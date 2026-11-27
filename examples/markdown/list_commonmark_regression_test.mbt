@@ -251,3 +251,24 @@ test "CommonMark list regressions: padded first child blocks stay in the item" {
     "+ i  > ",
   )
 }
+
+///|
+test "CommonMark list regressions: indented markers continue a paragraph as text" {
+  // Four or more columns cannot interrupt a paragraph, so every marker on
+  // the continuation line, not only the first, stays paragraph text.
+  let cases : Array[(Int32, String, String)] = [
+    (39701, "=\n    + - \n", "<p>=\n+ -</p>\n"),
+    (39702, "x  \n\t+  - x\n", "<p>x<br />\n+  - x</p>\n"),
+    (39703, "ab\n    + > x\n", "<p>ab\n+ &gt; x</p>\n"),
+    (39704, "ab\n    1. - x\n", "<p>ab\n1. - x</p>\n"),
+    (39705, "ab\n    > q\n", "<p>ab\n&gt; q</p>\n"),
+    (39706, "ab\n    > - q\n", "<p>ab\n&gt; - q</p>\n"),
+    (39707, "ab\n\t<div>\n", "<p>ab\n&lt;div&gt;</p>\n"),
+    (39708, "ab\n    <span>\n", "<p>ab\n&lt;span&gt;</p>\n"),
+    (39709, "ab\n  > q\n", "<p>ab</p>\n<blockquote>\n<p>q</p>\n</blockquote>\n"),
+  ]
+  for case in cases {
+    let (example, source, expected_html) = case
+    assert_commonmark_list_regression(example, source, expected_html)
+  }
+}

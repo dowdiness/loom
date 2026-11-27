@@ -478,14 +478,43 @@ fn observe_continuation_prefix(
   match next {
     Indentation(_) =>
       match ctx.peek_nth(offset + 1) {
-        ThematicBreak | ListMarker | OrderedListMarker(_) | HeadingMarker(_) =>
-          IndentedStructuralPrefix
+        // Four or more columns cannot interrupt a paragraph, so these
+        // markers continue it as text, as in `ab\n    > q`.
+        ThematicBreak
+        | ListMarker
+        | OrderedListMarker(_)
+        | HeadingMarker(_)
+        | BlockQuoteMarker
+        | HtmlBlockOpen(_) => IndentedStructuralPrefix
         _ => NoPrefix
       }
     ListMarker | OrderedListMarker(_) => ListMarkerPrefix
     HtmlBlockOpen(line) if !html_block_open_interrupts_paragraph(line) =>
       InlineHtmlPrefix
     _ => NoPrefix
+  }
+}
+
+///|
+/// The lexer emits nested block markers after a same-line list marker. Once
+/// a continuation line's leading marker is paragraph text, the markers after
+/// it on that line are text too: in `a\n    + - b` the `- ` cannot start a
+/// list in the middle of the paragraph.
+fn emit_same_line_prefix_tail_as_text(
+  ctx : @core.ParserContext[Token, SyntaxKind],
+) -> Unit {
+  while true {
+    match ctx.peek() {
+      ListMarker | OrderedListMarker(_) | BlockQuoteMarker | HeadingMarker(_) =>
+        ctx.emit_token(TextToken)
+      Text(text) if !direct_list_item_text_has_non_blank_content(text) &&
+        ctx.peek_nth(1)
+        is (ListMarker
+        | OrderedListMarker(_)
+        | BlockQuoteMarker
+        | HeadingMarker(_)) => ctx.emit_token(TextToken)
+      _ => break
+    }
   }
 }
 
@@ -497,9 +526,17 @@ fn emit_paragraph_continuation_prefix(
   match kind {
     IndentedStructuralPrefix => {
       ctx.emit_token(TextToken)
-      ctx.emit_token(TextToken)
+      if ctx.peek() is HtmlBlockOpen(_) {
+        ctx.node(InlineHtmlNode, fn() { ctx.emit_token(TextToken) })
+      } else {
+        ctx.emit_token(TextToken)
+        emit_same_line_prefix_tail_as_text(ctx)
+      }
     }
-    ListMarkerPrefix => ctx.emit_token(TextToken)
+    ListMarkerPrefix => {
+      ctx.emit_token(TextToken)
+      emit_same_line_prefix_tail_as_text(ctx)
+    }
     // Non-interrupting open lines are raw inline HTML inside the paragraph,
     // not escaped text (CommonMark 148/187).
     InlineHtmlPrefix =>
@@ -555,14 +592,17 @@ impl InlineContinuationAction for BlockContinuationAction with fn apply(
       ctx.emit_token(NewlineToken)
       ctx.emit_token(IndentationToken)
       match ctx.peek() {
-        ListMarker | OrderedListMarker(_) | HeadingMarker(_) =>
+        ListMarker | OrderedListMarker(_) | HeadingMarker(_) => {
           ctx.emit_token(TextToken)
+          emit_same_line_prefix_tail_as_text(ctx)
+        }
         _ => ()
       }
     }
     ContinueOrderedMarkerAsText => {
       ctx.emit_token(NewlineToken)
       ctx.emit_token(TextToken)
+      emit_same_line_prefix_tail_as_text(ctx)
     }
     ContinueQuoteMarker(prefix) => {
       ctx.emit_token(NewlineToken)
