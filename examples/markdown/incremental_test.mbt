@@ -930,3 +930,40 @@ test "incremental: last item gaining content absorbs following lazy lines" {
     "- a\n- x\nb\n",
   )
 }
+
+///|
+test "incremental: block ownership edits match full parse" {
+  let source_id = @core.SourceId("markdown-incremental-test-document")
+  // A type 7 tag cannot interrupt the paragraph before it.
+  assert_markdown_incremental_edit_matches_full_parse(
+    source_id,
+    "markdown html block after paragraph becomes inline html",
+    "x\n---  \n  ===\n<div>",
+    @core.Edit::new("x\n---  \n  ===\n<".length(), 3, 1),
+    "x\n---  \n  ===\n<v>",
+  )
+  // Deeper indentation moves a root fence into the preceding list item.
+  assert_markdown_incremental_edit_matches_full_parse(
+    source_id,
+    "markdown fence indentation changes its owning item",
+    "-  ab\nab\n\n  ```\t* ",
+    @core.Edit::insert("-  ab\nab\n\n".length(), 2),
+    "-  ab\nab\n\n    ```\t* ",
+  )
+  // After `> `, a tab is two columns wide, so `#` starts a heading.
+  assert_markdown_incremental_edit_matches_full_parse(
+    source_id,
+    "markdown quoted indented code becomes a tab-indented heading",
+    "\n> \t  > ------",
+    @core.Edit::insert("\n> \t".length(), 2),
+    "\n> \t#   > ------",
+  )
+  // Both markers of an indented continuation line are paragraph text.
+  assert_markdown_incremental_edit_matches_full_parse(
+    source_id,
+    "markdown indented continuation keeps its second marker as text",
+    "=\n    + - ",
+    @core.Edit::insert("=\n    +".length(), 1),
+    "=\n    +x - ",
+  )
+}

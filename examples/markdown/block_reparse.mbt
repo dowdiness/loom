@@ -438,6 +438,27 @@ fn starts_on_list_marker_line(node : @seam.SyntaxNode) -> Bool {
 }
 
 ///|
+/// A code block's leading indentation decides both whether it is indented
+/// code and which container owns it: `    ```` after `-  a` belongs to the
+/// item, and a tab after `> ` is two columns wide in place but four when
+/// detached. Keep the isolated reparse only while that indentation is the
+/// same text.
+fn code_block_leading_indent_changes(
+  node : @seam.SyntaxNode,
+  tokens : Array[@core.TokenInfo[Token]],
+) -> Bool {
+  let old_indent = match node.first_token() {
+    Some(token) if token.kind() == IndentationToken.to_raw() => token.text()
+    _ => ""
+  }
+  let new_indent = match tokens.get(0) {
+    Some({ token: Indentation(text), .. }) => text
+    _ => ""
+  }
+  old_indent != new_indent
+}
+
+///|
 fn parse_code_block_if_still_code_block(
   ctx : @core.ParserContext[Token, SyntaxKind],
   node : @seam.SyntaxNode,
@@ -701,12 +722,18 @@ fn list_interrupts_paragraph(node : @seam.SyntaxNode) -> Bool {
   } else {
     node
   }
-  guard list.parent() is Some(parent) else { return false }
+  block_interrupts_paragraph(list)
+}
+
+///|
+/// True when a paragraph sibling ends exactly where `block` starts.
+fn block_interrupts_paragraph(block : @seam.SyntaxNode) -> Bool {
+  guard block.parent() is Some(parent) else { return false }
   parent
   .children()
   .iter()
   .any(sibling => {
-    sibling.kind() == ParagraphNode.to_raw() && sibling.end() == list.start()
+    sibling.kind() == ParagraphNode.to_raw() && sibling.end() == block.start()
   })
 }
 
@@ -797,9 +824,20 @@ let markdown_block_reparse_spec : @core.BlockReparseSpec[Token, SyntaxKind] = @c
       ) {
       None
     } else if kind == CodeBlockNode.to_raw() {
-      Some(ctx => parse_code_block_if_still_code_block(ctx, node))
+      if code_block_leading_indent_changes(node, tokens) {
+        None
+      } else {
+        Some(ctx => parse_code_block_if_still_code_block(ctx, node))
+      }
     } else if kind == HtmlBlockNode.to_raw() {
-      if html_block_has_container_parent(node) {
+      // After a paragraph only an interrupting opening stays a block; a
+      // type 7 tag such as `<v>` continues the paragraph as inline HTML.
+      if html_block_has_container_parent(node) ||
+        (
+          block_interrupts_paragraph(node) &&
+          !(tokens.get(0) is Some({ token: HtmlBlockOpen(line), .. }) &&
+          html_block_open_interrupts_paragraph(line))
+        ) {
         None
       } else {
         Some(ctx => {
