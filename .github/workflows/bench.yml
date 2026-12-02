@@ -27,7 +27,10 @@ jobs:
   bench-check:
     name: Benchmark Regression Check
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # One wasm-gc bench-check run takes ~19 min on ubuntu-latest, so the
+    # three-run persistence filter needs ~60 min; 45 cancelled every
+    # scheduled run before it could report.
+    timeout-minutes: 90
     permissions:
       contents: read
       issues: write
@@ -98,17 +101,21 @@ jobs:
               break
             fi
             status=flagged
+            # A third run cannot revive a regression the first two disagree
+            # on, so stop once no flagged benchmark persists.
+            grep '^REGRESSION' "bench-report-$i.tsv" | cut -f2 | sort -u > "flagged-$i.txt" || true
+            if [[ "$i" -eq 1 ]]; then
+              cp flagged-1.txt persistent.txt
+            else
+              comm -12 persistent.txt "flagged-$i.txt" > persistent.tmp
+              mv persistent.tmp persistent.txt
+            fi
+            if [[ ! -s persistent.txt ]] && ! grep -q '^MISSING' "bench-report-$i.tsv"; then
+              break
+            fi
           done
 
           if [[ "$status" == flagged ]]; then
-            for i in $(seq 1 "$runs_done"); do
-              grep '^REGRESSION' "bench-report-$i.tsv" | cut -f2 | sort -u > "flagged-$i.txt" || true
-            done
-            cp "flagged-1.txt" persistent.txt
-            for i in $(seq 2 "$runs_done"); do
-              comm -12 persistent.txt "flagged-$i.txt" > persistent.tmp
-              mv persistent.tmp persistent.txt
-            done
             grep '^MISSING' "bench-report-$runs_done.tsv" | cut -f2 | sort -u > missing.txt || true
             if [[ -s persistent.txt || -s missing.txt ]]; then
               status=regression
