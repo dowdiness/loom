@@ -405,7 +405,7 @@ fn lex_heading_marker(
   input : String,
   token_pos : Int32,
   marker_pos : Int32,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?]?,
+  same_line_cache : Ref[SameLineListItemPrefixFacts?],
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   match @payload_lexer.step_lex(input, marker_pos) {
     @core.LexStep::Produced(info, next_offset=next) =>
@@ -453,7 +453,7 @@ fn lex_line_start(
   input : String,
   pos : Int32,
   line_end_hint : Int32?,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?]?,
+  same_line_cache : Ref[SameLineListItemPrefixFacts?],
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, LineStart)
@@ -462,26 +462,20 @@ fn lex_line_start(
     Some(cached) => cached
     None => find_line_end(input, pos)
   }
-  let same_line_facts = match same_line_cache {
-    Some(cache) =>
-      same_line_list_item_prefix_facts_with_cache(cache, input, pos)
-    None => same_line_list_item_prefix_facts(input, pos)
-  }
-  if same_line_facts.list_marker_count > 0 &&
-    same_line_facts.prefix_end == pos &&
-    char_at(input, pos) is Some('<') {
-    let line : StringView = input[pos:line_end]
-    match classify_html_block_opening(line) {
-      Some(Type6) =>
-        return produce_html_block_open(
-          input,
-          pos,
-          line_end,
-          Type6,
-          defer_type6_body=true,
-        )
-      Some(_) | None => ()
-    }
+  let same_line_facts = same_line_list_item_prefix_facts_with_cache(
+    same_line_cache, input, pos,
+  )
+  // Only `<` can open an HTML block; skip the parse, and its thematic-break
+  // scan, for the bullets that start most list lines.
+  if char_at(input, pos) is Some('<') &&
+    same_line_facts.nested_block_start(input, pos) is Some(HtmlBlockType6) {
+    return produce_html_block_open(
+      input,
+      pos,
+      line_end,
+      Type6,
+      defer_type6_body=true,
+    )
   }
   let starts_with_indentation = match char_at(input, pos) {
     Some(' ') | Some('\t') => true
@@ -594,7 +588,7 @@ fn lex_code_fence(
   input : String,
   pos : Int32,
   fence_character : Char,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?]?,
+  same_line_cache : Ref[SameLineListItemPrefixFacts?],
   quoted~ : Bool = false,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   if fence_character == '`' {
@@ -671,7 +665,7 @@ fn lex_block_quote_line_start(
   input : String,
   pos : Int32,
   line_end_hint : Int32?,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?]?,
+  same_line_cache : Ref[SameLineListItemPrefixFacts?],
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   match input.legacy_view(start=pos) {
     ['`', ..] => lex_code_fence(input, pos, '`', same_line_cache, quoted=true)
@@ -721,122 +715,112 @@ fn is_inline_special(ch : Char) -> Bool {
 fn lex_inline(
   input : String,
   pos : Int32,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?]?,
+  same_line_cache : Ref[SameLineListItemPrefixFacts?],
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, Inline)
   }
-  let same_line_facts = match same_line_cache {
-    Some(cache) =>
-      same_line_list_item_prefix_facts_with_cache(cache, input, pos)
-    None => same_line_list_item_prefix_facts(input, pos)
+  let same_line_facts = same_line_list_item_prefix_facts_with_cache(
+    same_line_cache, input, pos,
+  )
+  match same_line_facts.nested_block_start(input, pos) {
+    Some(start) =>
+      lex_nested_block_start(
+        input,
+        pos,
+        start,
+        same_line_facts.line_end,
+        same_line_cache,
+      )
+    None =>
+      match input.legacy_view(start=pos) {
+        ['\r', '\n', .. rest] | ['\r', .. rest] | ['\n', .. rest] =>
+          produced_until(Newline, pos, rest, LineStart)
+        ['*', .. rest] => produced_until(Star, pos, rest, Inline)
+        ['_', .. rest] => produced_until(Underscore, pos, rest, Inline)
+        ['`', ..] => {
+          let run_len = count_backticks(input, pos)
+          (
+            Produced(
+              @core.TokenInfo::new(Backtick, run_len),
+              next_offset=pos + run_len,
+            ),
+            Inline,
+          )
+        }
+        ['[', .. rest] => produced_until(LeftBracket, pos, rest, Inline)
+        [']', .. rest] => produced_until(RightBracket, pos, rest, Inline)
+        ['(', .. rest] => produced_until(LeftParen, pos, rest, Inline)
+        [')', .. rest] => produced_until(RightParen, pos, rest, Inline)
+        ['<', ..] =>
+          (
+            Produced(@core.TokenInfo::new(Text("<"), 1), next_offset=pos + 1),
+            Inline,
+          )
+        ['>', .. rest] => produced_until(Text(">"), pos, rest, Inline)
+        _ => {
+          // Text run: consume until next special char or newline
+          let mut end = @core.next_char_offset(input, pos)
+          while end < input.length() {
+            match char_at(input, end) {
+              // Keep padding separate from a nested block start, such as a
+              // bullet, ordered marker, or heading, that would not otherwise
+              // end an inline text run.
+              Some(_) if same_line_facts.nested_block_start(input, end)
+                is Some(_) => break
+              Some(ch) if is_inline_special(ch) =>
+                if ch != '`' &&
+                  ch != '>' &&
+                  ch != '\r' &&
+                  ch != '\n' &&
+                  end > pos &&
+                  preceded_by_odd_backslashes(input, end) {
+                  end = @core.next_char_offset(input, end)
+                } else {
+                  break
+                }
+              None => break
+              _ => end = @core.next_char_offset(input, end)
+            }
+          }
+          let text : StringView = input[pos:end]
+          (
+            Produced(
+              @core.TokenInfo::new(Text(detach_lexeme(text)), end - pos),
+              next_offset=end,
+            ),
+            Inline,
+          )
+        }
+      }
   }
-  if same_line_list_item_block_start_with_facts(input, pos, same_line_facts) {
-    match input.legacy_view(start=pos) {
-      ['-' | '*' | '+', ' ' | '\t', .. rest] =>
-        produced_until(ListMarker, pos, rest, Inline)
-      // The block-start check above also admits a bullet at the line end: a
-      // lone marker is an empty nested item, as in `lex_line_start`.
-      ['-' | '*' | '+', ..] => produce_token_from(ListMarker, pos, 1, Inline)
-      [ch, ..] if is_decimal_digit(ch) =>
-        match ordered_list_marker_at(input, pos) {
-          Some(marker) => {
-            let marker_len = count_ordered_marker_digits(input, pos) + 2
-            (
-              Produced(
-                @core.TokenInfo::new(OrderedListMarker(marker), marker_len),
-                next_offset=pos + marker_len,
-              ),
-              Inline,
-            )
-          }
-          None => lex_inline(input, pos, same_line_cache)
-        }
-      ['#', ..] => lex_heading_marker(input, pos, pos, same_line_cache)
-      ['>', ' ' | '\t', .. rest] =>
-        produced_until(BlockQuoteMarker, pos, rest, BlockQuoteLineStart)
-      ['>', ..] =>
-        produce_token_from(BlockQuoteMarker, pos, 1, BlockQuoteLineStart)
-      ['`', ..] => lex_code_fence(input, pos, '`', same_line_cache)
-      ['~', ..] => lex_code_fence(input, pos, '~', same_line_cache)
-      ['<', ..] => {
-        let line : StringView = input[pos:same_line_facts.line_end]
-        match classify_html_block_opening(line) {
-          Some(Type6) =>
-            produce_html_block_open(
-              input,
-              pos,
-              same_line_facts.line_end,
-              Type6,
-              defer_type6_body=true,
-            )
-          Some(_) | None => produce_token_from(Text("<"), pos, 1, Inline)
-        }
-      }
-      _ => lex_inline(input, pos, same_line_cache)
-    }
-  } else {
-    match input.legacy_view(start=pos) {
-      ['\r', '\n', .. rest] | ['\r', .. rest] | ['\n', .. rest] =>
-        produced_until(Newline, pos, rest, LineStart)
-      ['*', .. rest] => produced_until(Star, pos, rest, Inline)
-      ['_', .. rest] => produced_until(Underscore, pos, rest, Inline)
-      ['`', ..] => {
-        let run_len = count_backticks(input, pos)
-        (
-          Produced(
-            @core.TokenInfo::new(Backtick, run_len),
-            next_offset=pos + run_len,
-          ),
-          Inline,
-        )
-      }
-      ['[', .. rest] => produced_until(LeftBracket, pos, rest, Inline)
-      [']', .. rest] => produced_until(RightBracket, pos, rest, Inline)
-      ['(', .. rest] => produced_until(LeftParen, pos, rest, Inline)
-      [')', .. rest] => produced_until(RightParen, pos, rest, Inline)
-      ['<', ..] =>
-        (
-          Produced(@core.TokenInfo::new(Text("<"), 1), next_offset=pos + 1),
-          Inline,
-        )
-      ['>', .. rest] => produced_until(Text(">"), pos, rest, Inline)
-      _ => {
-        // Text run: consume until next special char or newline
-        let mut end = @core.next_char_offset(input, pos)
-        while end < input.length() {
-          match char_at(input, end) {
-            // Keep padding separate from a nested block start, such as a
-            // bullet, ordered marker, or heading, that would not otherwise
-            // end an inline text run.
-            Some(_) if same_line_list_item_block_start_with_facts(
-                input, end, same_line_facts,
-              ) => break
-            Some(ch) if is_inline_special(ch) =>
-              if ch != '`' &&
-                ch != '>' &&
-                ch != '\r' &&
-                ch != '\n' &&
-                end > pos &&
-                preceded_by_odd_backslashes(input, end) {
-                end = @core.next_char_offset(input, end)
-              } else {
-                break
-              }
-            None => break
-            _ => end = @core.next_char_offset(input, end)
-          }
-        }
-        let text : StringView = input[pos:end]
-        (
-          Produced(
-            @core.TokenInfo::new(Text(detach_lexeme(text)), end - pos),
-            next_offset=end,
-          ),
-          Inline,
-        )
-      }
-    }
+}
+
+///|
+fn lex_nested_block_start(
+  input : String,
+  pos : Int32,
+  start : NestedBlockStart,
+  line_end : Int32,
+  same_line_cache : Ref[SameLineListItemPrefixFacts?],
+) -> (@core.LexStep[Token], MarkdownLexMode) {
+  match start {
+    Bullet(len~) => produce_token_from(ListMarker, pos, len, Inline)
+    Ordered(marker, len~) =>
+      produce_token_from(OrderedListMarker(marker), pos, len, Inline)
+    Heading(level~, len~) =>
+      produce_token_from(HeadingMarker(level), pos, len, Inline)
+    BlockQuote(len~) =>
+      produce_token_from(BlockQuoteMarker, pos, len, BlockQuoteLineStart)
+    CodeFence(fence) => lex_code_fence(input, pos, fence, same_line_cache)
+    HtmlBlockType6 =>
+      produce_html_block_open(
+        input,
+        pos,
+        line_end,
+        Type6,
+        defer_type6_body=true,
+      )
   }
 }
 
@@ -1046,7 +1030,7 @@ fn lex_quoted_code_block(
   // A failed prefix at the physical line's start exits this quoted fence.
   let line_start = line_start_offset(input, pos)
   if input[line_start:pos].is_blank() {
-    return lex_line_start(input, pos, None, None)
+    return lex_line_start(input, pos, None, { val: None, })
   }
   lex_code_block_body(
     input,
@@ -1128,7 +1112,7 @@ fn lex_html_block_raw(
         lex_html_block_raw_newline_mode(input, rest.start_offset()),
       )
     _ if line_is_blank(input, pos, line_end) =>
-      lex_line_start(input, pos, Some(line_end), None)
+      lex_line_start(input, pos, Some(line_end), { val: None, })
     _ => emit_html_text_line(input, pos, line_end, HtmlBlockRaw)
   }
 }
@@ -1172,17 +1156,17 @@ fn markdown_lex_step_inner_with_context(
   mode : MarkdownLexMode,
   line_end_hint : Int32?,
   opening_indent : Int32?,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?]?,
+  same_line_cache : Ref[SameLineListItemPrefixFacts?],
   quote_indents~ : Array[Int32]? = None,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, mode)
   }
-  match mode {
+  let (step, next_mode) = match mode {
     LineStart => lex_line_start(input, pos, line_end_hint, same_line_cache)
     BlockQuoteLineStart =>
       lex_block_quote_line_start(input, pos, line_end_hint, same_line_cache)
-    Inline => lex_inline(input, pos, same_line_cache)
+    Inline | InlineAfterLineAnchor => lex_inline(input, pos, same_line_cache)
     CodeBlock(n, fence_character) =>
       lex_code_block_body(
         input,
@@ -1215,6 +1199,12 @@ fn markdown_lex_step_inner_with_context(
     HtmlBlockUntil(delimiter) => lex_html_block_until(input, pos, delimiter)
     HtmlBlockEndLine => lex_html_block_end_line(input, pos)
   }
+  guard next_mode is Inline else { return (step, next_mode) }
+  let next_pos = next_lex_step_offset(step, input)
+  let facts = same_line_list_item_prefix_facts_with_cache(
+    same_line_cache, input, next_pos,
+  )
+  (step, facts.inline_mode_at(next_pos))
 }
 
 ///|
@@ -1235,7 +1225,9 @@ pub fn markdown_lex_step(
   pos : Int32,
   mode : MarkdownLexMode,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
-  markdown_lex_step_inner_with_context(input, pos, mode, None, None, None)
+  markdown_lex_step_inner_with_context(input, pos, mode, None, None, {
+    val: None,
+  })
 }
 
 ///|

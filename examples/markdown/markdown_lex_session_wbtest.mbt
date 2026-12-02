@@ -353,3 +353,70 @@ test "incremental: production marker delimiter relex matches detached tokenize" 
     )
   }
 }
+
+///|
+test "incremental: mid-line relex stays local only after a plain line anchor" {
+  let source_id = @core.SourceId("markdown-incremental-line-anchor")
+  // Returns the relexed source range after replacing the first `target`
+  // character with `replacement`, checking the tokens against a fresh lex.
+  fn relex(source : String, target : String, replacement : String) raise {
+    let pos = source.find(target).unwrap()
+    let new_source = source[:pos].to_owned() +
+      replacement +
+      source[pos + target.length():].to_owned()
+    let edit = @core.Edit::new(pos, target.length(), replacement.length())
+    let buffer = @core.TokenBuffer::new_from_mode_relex(
+      source_id,
+      source,
+      factory=mode_factory,
+      eof_token=EOF,
+    )
+    buffer.update(edit, new_source)
+    let full = mode_factory.tokenize(source_id, new_source)
+    assert_eq(buffer.get_tokens(), full.tokens())
+    assert_eq(buffer.get_starts(), full.starts())
+    let damage = buffer.get_relex_damage().unwrap()
+    (damage.start, damage.new_end())
+  }
+
+  // After the anchor, the relex starts and converges inside the line.
+  debug_inspect(
+    relex("Text *a* tail *b* more\n", "tail", "Tail"),
+    content=(
+      #|(7, 14)
+    ),
+  )
+  debug_inspect(
+    relex("- item *a* tail *b* more\n", "tail", "Tail"),
+    content=(
+      #|(9, 16)
+    ),
+  )
+  debug_inspect(
+    relex("**Lead** *a* tail *b* more\n", "tail", "Tail"),
+    content=(
+      #|(11, 18)
+    ),
+  )
+  // Edits at the anchor, or on lines without one, restart at the line start:
+  // replacing the anchor makes a thematic break, and HTML openings and
+  // backtick fences read their whole line, so those lines have no anchor.
+  debug_inspect(
+    relex("** **b##a2.\n* 1.__#\n", "b#", "*\n"),
+    content=(
+      #|(0, 20)
+    ),
+  )
+  debug_inspect(
+    relex("<a>b *c*\nnext *line*\n", "b *c*", ""),
+    content=(
+      #|(0, 16)
+    ),
+  )
+  debug_inspect(
+    relex("```\\ * `**b<a>>!\n", "`*", ""),
+    content=(
+      #|(0, 15)
+    ),
+  )
+}

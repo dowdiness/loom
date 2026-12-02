@@ -2,6 +2,47 @@
 
 Historical snapshots from project benchmark runs (full suite and focused runs).
 
+## 2026-12-02 (Markdown line anchor: local mid-line relex)
+
+- Base revision: `19721d35` (RC1 merge). The slowdown bisects to `cff86ce1`,
+  which made Markdown `Inline` non-resumable, so a mid-line edit re-lexed from
+  the line start to the next line start.
+- Environment: Amp orb, Linux 6.1, x86_64; moonc `v1.0.0-rc1+3c0520448`,
+  release wasm-gc.
+- Commands, in `examples/markdown`: `moon bench --release --target wasm-gc -p
+  dowdiness/markdown -f mode_relex_storage_benchmark_wbtest.mbt` and `-f
+  performance_envelope_benchmark_wbtest.mbt`, plus a scratch TokenBuffer
+  edit-and-revert cycle over 100 paragraphs of each line shape.
+
+After the first plain character that ends a line's block prefix, the lexer
+now returns the resumable `InlineAfterLineAnchor`, so relex starts and
+converges inside the line. Lines whose later text can change their first
+tokens (thematic-break candidates, HTML openings, backtick and `~` fences,
+including `~~strike~~` paragraph lines) keep the whole-line relex.
+
+| Row | `cff86ce1` parent, 0.10.21 | `19721d35`, RC1 | Line anchor, RC1 |
+|---|---:|---:|---:|
+| isolated mode relex cycle 10 paragraphs | 1.46 µs | 3.79 µs | 1.58 µs |
+| isolated mode relex cycle 500 paragraphs | 1.55 µs | 3.86 µs | 1.98 µs |
+| token buffer update cycle 100 paragraphs | 5.37 µs | 7.96 µs | 5.86 µs |
+| token buffer update cycle 500 paragraphs | 5.92 µs | 8.10 µs | 6.19 µs |
+
+| Scratch cycle, 100 paragraphs | `19721d35` | Line anchor |
+|---|---:|---:|
+| plain paragraph | 6.92 µs | 5.24 µs |
+| `- ` list item | 7.82 µs | 5.48 µs |
+| `**Note:**` lead | 9.13 µs | 4.17 µs |
+| `# ` heading | 7.64 µs | 5.38 µs |
+| `> ` quote | 7.74 µs | 5.43 µs |
+| 1,000-character paragraph line | 95.40 µs | 8.36 µs |
+
+Making every `Inline` mode resumable again, which is incorrect, measures the
+same as the line anchor within run-to-run noise, so the remaining gap to the
+0.10.21 column is not lexer work.
+
+No ADR needed: a Markdown lexer mode refinement within the existing
+`resumable_mode` contract, with no core API or detector-policy change.
+
 ## 2026-11-25 (Old-token lookups: walk first, then the table)
 
 - Base revision: `c1afb523` (per-cursor table from `5561e49f`).

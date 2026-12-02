@@ -345,6 +345,7 @@ pub(all) enum MarkdownLexMode {
   LineStart
   BlockQuoteLineStart
   Inline
+  InlineAfterLineAnchor
   CodeBlock(Int32, Char)
   QuotedCodeBlock(Int32, Char)
   HtmlBlockRaw

@@ -14,6 +14,13 @@ Notable user-facing changes to Loom and its sibling modules.
   continuations and empty nested list items.
 - Keep incremental parsing consistent with a full parse when emptying the first
   list item or absorbing lazy continuation lines into the last item.
+- Markdown re-lexes a mid-line edit locally again once the line's first plain
+  character ends its block prefix, via the new resumable
+  `MarkdownLexMode::InlineAfterLineAnchor`. Same-line list-prefix fixes had
+  made every such edit re-lex its whole line (a 1,000-character paragraph line:
+  95 µs → 8.4 µs per edit cycle). Breaking: `markdown_lex_step` and
+  `markdown_mode_lexer` now return `InlineAfterLineAnchor` where they returned
+  `Inline`, and exhaustive matches on `MarkdownLexMode` need the new variant.
 
 ### Added
 

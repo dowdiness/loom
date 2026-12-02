@@ -268,7 +268,7 @@ pub fn MarkdownLexSession::step(
     mode,
     line_end_hint,
     detached_opening_indent,
-    Some(self.same_line_cache),
+    self.same_line_cache,
     quote_indents~,
   )
   let next_pos = next_lex_step_offset(step, input)

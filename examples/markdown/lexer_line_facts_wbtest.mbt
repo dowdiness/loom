@@ -1,19 +1,33 @@
 ///|
 test "lexer line facts: indented same-line thematic break" {
-  inspect(
-    same_line_list_item_prefix_facts("  - - - -\n", 4).line_is_thematic_break,
-    content="true",
+  assert_true(
+    same_line_list_item_prefix_facts_with_cache(
+      { val: None, },
+      "  - - - -\n",
+      4,
+    ).prefix
+    is NoListItemPrefix,
   )
 }
 
 ///|
 test "same-line facts are pure and repeatable" {
   let source = "  - nested\n"
-  let first = same_line_list_item_prefix_facts(source, 4)
-  let second = same_line_list_item_prefix_facts(source, 5)
+  let first = same_line_list_item_prefix_facts_with_cache(
+    { val: None, },
+    source,
+    4,
+  )
+  let second = same_line_list_item_prefix_facts_with_cache(
+    { val: None, },
+    source,
+    5,
+  )
   assert_eq(first.line_start, second.line_start)
-  assert_eq(first.prefix_end, second.prefix_end)
-  assert_eq(first.list_marker_count, second.list_marker_count)
+  assert_true(first.prefix is ListItemPrefix(end=4))
+  assert_true(second.prefix is ListItemPrefix(end=4))
+  assert_true(first.anchor is AnchoredAt(4))
+  assert_true(second.anchor is AnchoredAt(4))
 }
 
 ///|
