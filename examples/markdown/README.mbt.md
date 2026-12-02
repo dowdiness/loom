@@ -492,7 +492,6 @@ an explicit one-way export via `export_markdown_role_spans(spans)`. The
 ordered links and nested precedence. Do not introduce a shared role or
 role-span API yet.
 
-The stateless compatibility lexer can be wrapped for isolated experiments.
 Production mode-aware lexing is wired via the session-owning `mode_relex`
 factory in `grammar.mbt` and `Grammar::new`:
 
@@ -527,13 +526,10 @@ pub(all) enum MarkdownLexMode {
 }
 ```
 
-`markdown_lex_step(source, offset, mode)` returns `(LexStep[Token],
-MarkdownLexMode)` — the next token plus the mode to use for the
-following token. This is the stateless compatibility API.
-
-For repeated detached stepping, use an opaque `MarkdownLexSession`. It owns
-replay and line-fact caches for one lexer lifecycle without changing token
-semantics:
+For detached stepping, use an opaque `MarkdownLexSession`. `session.step`
+returns the next token plus the mode to use for the following token. The
+session owns replay and line-fact caches for one lexer lifecycle without
+changing token semantics:
 
 ```mbt nocheck
 ///|

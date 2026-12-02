@@ -49,10 +49,6 @@ pub fn markdown_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> Block) -> Bloc
 
 pub let markdown_grammar : @loom.Grammar[Token, SyntaxKind, Block]
 
-pub fn markdown_lex_step(String, Int32, MarkdownLexMode) -> (@core.LexStep[Token], MarkdownLexMode)
-
-pub let markdown_mode_lexer : @core.ModeLexer[Token, MarkdownLexMode]
-
 pub fn markdown_semantic_read_local_transform_rewrite(MarkdownSemanticSelection, replacement_text~ : String) -> String
 
 pub fn markdown_semantic_read_preserve_rewrite(MarkdownSemanticRead) -> String

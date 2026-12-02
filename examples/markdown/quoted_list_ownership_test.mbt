@@ -793,7 +793,7 @@ test "quoted fence ownership bands agree in cold and session stepping" {
       opening.length() - 1,
       QuotedCodeBlock(3, '`'),
     )
-    let (_, cold_mode) = @markdown.markdown_lex_step(
+    let (_, cold_mode) = @markdown.MarkdownLexSession().step(
       source,
       opening.length() - 1,
       QuotedCodeBlock(3, '`'),
@@ -809,7 +809,7 @@ test "quoted fence ownership bands agree in cold and session stepping" {
     )
     if owned {
       let (step, mode) = session.step(source, opening.length(), session_mode)
-      let (cold_step, _) = @markdown.markdown_lex_step(
+      let (cold_step, _) = @markdown.MarkdownLexSession().step(
         source,
         opening.length(),
         cold_mode,

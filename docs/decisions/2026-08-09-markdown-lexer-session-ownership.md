@@ -2,6 +2,8 @@
 
 **Date:** 2026-08-09
 **Status:** Accepted
+**Amended:** 2026-12-02 — `markdown_lex_step` and `markdown_mode_lexer` are no
+longer public; `MarkdownLexSession` is the only detached stepping API.
 **Issues:** [#908](https://github.com/dowdiness/loom/issues/908)
 **Implementation plan:** [Issue #908](https://github.com/dowdiness/loom/issues/908)
 
@@ -34,8 +36,10 @@ between sessions.
 
 The public APIs have distinct contracts:
 
-- `markdown_lex_step(source, position, mode)` remains the stateless compatibility
-  step and never mutates replay or line-fact caches.
+- `markdown_lex_step(source, position, mode)` is a package-private stateless
+  reference that white-box tests compare sessions against. It was public until
+  2026-12-02; it duplicated `session.step` on a fresh session, so it was
+  removed from the public surface rather than kept for compatibility.
 - `MarkdownLexSession()` constructs an opaque reusable session.
 - `session.step(source, position, mode)` performs stateful detached stepping.
 - `session.reset()` explicitly ends the session lifecycle.

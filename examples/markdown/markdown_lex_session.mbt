@@ -5,7 +5,7 @@
 /// functional core. This shell owns only derived state and cache lifecycle.
 pub struct MarkdownLexSession {
   priv detached_cache : Ref[DetachedCodeBlockIndentCache?]
-  priv same_line_cache : Ref[SameLineListItemPrefixFacts?]
+  priv line_facts_cache : LineFactsCache
   priv source_ref : Ref[String?]
   priv line_end_cache_start : Ref[Int32]
   priv line_end_cache_end : Ref[Int32]
@@ -22,7 +22,7 @@ pub struct MarkdownLexSession {
 pub fn MarkdownLexSession::MarkdownLexSession() -> MarkdownLexSession {
   {
     detached_cache: { val: None, },
-    same_line_cache: { val: None, },
+    line_facts_cache: LineFactsCache(),
     source_ref: { val: None, },
     line_end_cache_start: { val: -1, },
     line_end_cache_end: { val: -1, },
@@ -38,7 +38,7 @@ pub fn MarkdownLexSession::MarkdownLexSession() -> MarkdownLexSession {
 ///|
 pub fn MarkdownLexSession::reset(self : MarkdownLexSession) -> Unit {
   self.detached_cache.val = None
-  self.same_line_cache.val = None
+  self.line_facts_cache.clear()
   self.source_ref.val = None
   self.line_end_cache_start.val = -1
   self.line_end_cache_end.val = -1
@@ -78,7 +78,7 @@ fn MarkdownLexSession::ensure_source(
     }
     self.source_ref.val = Some(input)
     self.detached_cache.val = None
-    self.same_line_cache.val = None
+    self.line_facts_cache.clear()
     self.line_end_cache_start.val = -1
     self.line_end_cache_end.val = -1
     if unchanged_continuation {
@@ -268,7 +268,7 @@ pub fn MarkdownLexSession::step(
     mode,
     line_end_hint,
     detached_opening_indent,
-    self.same_line_cache,
+    self.line_facts_cache,
     quote_indents~,
   )
   let next_pos = next_lex_step_offset(step, input)
@@ -283,11 +283,7 @@ pub fn MarkdownLexSession::step(
       let next_quote_indents = match mode {
         CodeBlock(_, _) | QuotedCodeBlock(_, _) => quote_indents
         _ => {
-          let facts = same_line_list_item_prefix_facts_with_cache(
-            self.same_line_cache,
-            input,
-            pos,
-          )
+          let facts = self.line_facts_cache.facts_at(input, pos)
           source_fence_quote_indents(input, facts.line_start, pos)
         }
       }
@@ -335,7 +331,7 @@ pub fn MarkdownLexSession::step(
       }
   }
   if next_pos >= input.length() {
-    self.same_line_cache.val = None
+    self.line_facts_cache.clear()
   }
   (step, next_mode)
 }

@@ -118,10 +118,6 @@ rest of its line, pass `resumable_mode` to `erase_mode_lexer` or
 starts at the nearest earlier token whose mode is resumable and converges only
 at resumable modes. Markdown marks `Inline` and `BlockQuoteLineStart`
 non-resumable because same-line list prefixes decide how their tokens lex.
-Keep the non-resumable span as small as the dependency: Markdown switches to
-the resumable `InlineAfterLineAnchor` once a plain character ends the line's
-block prefix, so an edit after that character re-lexes locally. Edits in the
-prefix, and lines without such a character, still re-lex the whole line.
 
 There is no parser-local mode setter. Use the `ModeLexer`/`ModeRelexFactory`
 boundary for persistent lexical modes. The rationale is recorded in the

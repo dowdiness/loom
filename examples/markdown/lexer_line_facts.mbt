@@ -12,11 +12,7 @@ fn line_start_offset(input : String, pos : Int32) -> Int32 {
 }
 
 ///|
-/// One physical line, parsed once into the facts that decide how its inline
-/// positions lex. Every offset in `line_start..=line_end` classifies into
-/// exactly one `LinePosition`.
-priv struct SameLineListItemPrefixFacts {
-  source : String
+priv struct LineFacts {
   line_start : Int32
   line_end : Int32
   prefix : SameLineListPrefix
@@ -24,39 +20,18 @@ priv struct SameLineListItemPrefixFacts {
 }
 
 ///|
-/// Whether a block marker may start inside the line's block prefix.
 priv enum SameLineListPrefix {
-  /// No same-line list marker, or the marker run forms a thematic break.
   NoListItemPrefix
-  /// Same-line list markers: a nested block marker may start at any offset
-  /// up to `end`, where the prefix scan stopped.
   ListItemPrefix(end~ : Int32)
 }
 
 ///|
-/// Where text after the edit stops affecting the line's earlier tokens.
 priv enum LineAnchor {
-  /// Text anywhere on the line may change how its first tokens lex.
   Unanchored
-  /// The first plain character after the block prefix. It rules out a
-  /// thematic break, and prefix decisions read only the text before it.
   AnchoredAt(Int32)
 }
 
 ///|
-/// How an offset on the line lexes in inline mode.
-priv enum LinePosition {
-  /// Inside a same-line list prefix: a nested block marker may start here.
-  NestedBlockSlot
-  /// Plain inline, but text later on the line can change earlier tokens.
-  LineDependent
-  /// After the anchor: tokens depend only on the offset and the text after.
-  AfterAnchor
-}
-
-///|
-/// A nested block marker parsed at a `NestedBlockSlot`, carrying what the
-/// lexer needs to emit it.
 priv enum NestedBlockStart {
   Bullet(len~ : Int32)
   Ordered(OrderedListMarker, len~ : Int32)
@@ -67,11 +42,11 @@ priv enum NestedBlockStart {
 }
 
 ///|
-fn scan_same_line_list_item_prefix(
+fn scan_line_facts(
   input : String,
   line_start : Int32,
   line_end : Int32,
-) -> SameLineListItemPrefixFacts {
+) -> LineFacts {
   let mut cursor = line_start
   let mut list_marker_count = 0
   while cursor < line_end {
@@ -136,7 +111,6 @@ fn scan_same_line_list_item_prefix(
     }
   }
   {
-    source: input,
     line_start,
     line_end,
     prefix: if list_marker_count == 0 || line_is_thematic_break {
@@ -149,10 +123,6 @@ fn scan_same_line_list_item_prefix(
 }
 
 ///|
-/// Find the line's anchor after the block prefix ending at `prefix_end`.
-/// HTML openings and backtick and tilde fences read the rest of their line,
-/// so lines whose prefix ends at `<`, a backtick, or `~` are unanchored and
-/// re-lex in full.
 fn line_anchor(
   input : String,
   prefix_end : Int32,
@@ -161,8 +131,6 @@ fn line_anchor(
   guard prefix_end < line_end else { return Unanchored }
   match input.get_char(prefix_end) {
     Some('<' | '`' | '~') => Unanchored
-    // Bullets, emphasis, thematic markers, heading hashes, and ordered-list
-    // digits decide from a short window starting here; anchor after it.
     Some('-' | '*' | '+' | '_' | '#' | '0'..<='9') => {
       let mut pos = prefix_end + 1
       while pos < line_end {
@@ -193,62 +161,60 @@ fn line_anchor(
 }
 
 ///|
-fn same_line_list_item_prefix_facts_with_cache(
-  cache : Ref[SameLineListItemPrefixFacts?],
+priv struct LineFactsCache {
+  mut source : String
+  mut facts : LineFacts?
+}
+
+///|
+fn LineFactsCache::LineFactsCache() -> LineFactsCache {
+  { source: "", facts: None, }
+}
+
+///|
+fn LineFactsCache::clear(self : LineFactsCache) -> Unit {
+  self.facts = None
+}
+
+///|
+fn LineFactsCache::facts_at(
+  self : LineFactsCache,
   input : String,
   pos : Int32,
-) -> SameLineListItemPrefixFacts {
-  match cache.val {
-    Some(facts) if facts.line_start <= pos &&
-      pos <= facts.line_end &&
-      physical_equal(facts.source, input) => facts
+) -> LineFacts {
+  match self.facts {
+    Some(facts) if physical_equal(self.source, input) &&
+      facts.line_start <= pos &&
+      pos <= facts.line_end => facts
     _ => {
-      cache.val = None
       let line_start = line_start_offset(input, pos)
       let line_end = find_line_end(input, pos)
-      let facts = scan_same_line_list_item_prefix(input, line_start, line_end)
-      cache.val = Some(facts)
+      let facts = scan_line_facts(input, line_start, line_end)
+      self.source = input
+      self.facts = Some(facts)
       facts
     }
   }
 }
 
 ///|
-fn SameLineListItemPrefixFacts::position(
-  self : SameLineListItemPrefixFacts,
-  pos : Int32,
-) -> LinePosition {
-  // The anchor never precedes the prefix end, so the cases are disjoint.
-  match (self.prefix, self.anchor) {
-    (ListItemPrefix(end~), _) if pos <= end => NestedBlockSlot
-    (_, AnchoredAt(anchor)) if pos > anchor => AfterAnchor
-    _ => LineDependent
+fn LineFacts::inline_mode_at(self : LineFacts, pos : Int32) -> MarkdownLexMode {
+  match self.anchor {
+    AnchoredAt(anchor) if pos > anchor => InlineAfterLineAnchor
+    AnchoredAt(_) | Unanchored => Inline
   }
 }
 
 ///|
-/// The inline mode for a token starting at `pos`: resumable only after the
-/// anchor, where re-lexing may start and converge.
-fn SameLineListItemPrefixFacts::inline_mode_at(
-  self : SameLineListItemPrefixFacts,
-  pos : Int32,
-) -> MarkdownLexMode {
-  match self.position(pos) {
-    AfterAnchor => InlineAfterLineAnchor
-    NestedBlockSlot | LineDependent => Inline
-  }
-}
-
-///|
-/// Parse a block marker nested after a same-line list marker at `pos`.
-fn SameLineListItemPrefixFacts::nested_block_start(
-  self : SameLineListItemPrefixFacts,
+fn LineFacts::nested_block_start(
+  self : LineFacts,
   input : String,
   pos : Int32,
 ) -> NestedBlockStart? {
-  match self.position(pos) {
-    NestedBlockSlot => parse_nested_block_start(input, pos, self.line_end)
-    LineDependent | AfterAnchor => None
+  match self.prefix {
+    ListItemPrefix(end~) if pos <= end =>
+      parse_nested_block_start(input, pos, self.line_end)
+    ListItemPrefix(_) | NoListItemPrefix => None
   }
 }
 

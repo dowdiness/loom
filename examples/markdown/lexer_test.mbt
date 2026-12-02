@@ -251,7 +251,11 @@ test "lexer: three-space-prefixed closing fence closes code block" {
 
 ///|
 test "lexer: public code-block mode keeps the positive fence length" {
-  let (_, mode) = @markdown.markdown_lex_step("      ~~~~\n", 6, LineStart)
+  let (_, mode) = @markdown.MarkdownLexSession().step(
+    "      ~~~~\n",
+    6,
+    LineStart,
+  )
   match mode {
     CodeBlock(length, '~') => inspect(length, content="4")
     _ => fail("expected public CodeBlock mode")
@@ -264,7 +268,7 @@ test "lexer: blockquote fence produces QuotedCodeBlock mode" {
   let tokens = @markdown.tokenize(source)
   let fence_token = tokens[1]
   inspect(@debug.to_string(fence_token.token), content="CodeFenceOpen(3, \"\")")
-  let (_, mode) = @markdown.markdown_lex_step(
+  let (_, mode) = @markdown.MarkdownLexSession().step(
     source,
     "> ".length(),
     BlockQuoteLineStart,
@@ -277,7 +281,7 @@ test "lexer: blockquote fence produces QuotedCodeBlock mode" {
 
 ///|
 test "lexer: unquoted fence produces CodeBlock not QuotedCodeBlock" {
-  let (_, mode) = @markdown.markdown_lex_step("```\n", 0, LineStart)
+  let (_, mode) = @markdown.MarkdownLexSession().step("```\n", 0, LineStart)
   match mode {
     CodeBlock(3, '`') => ()
     _ => fail("expected CodeBlock mode, got " + @debug.to_string(mode))
@@ -298,11 +302,7 @@ test "lexer: deeply nested list fence closes beyond column four" {
 ///|
 test "lexer: public mode recovers deeply nested fence indentation" {
   let source = "- a\n  - b\n      ~~~~\n      code\n      ~~~~\n"
-  let (tokens, _) = @core.tokenize_with_modes(
-    @markdown.markdown_mode_lexer,
-    source,
-    EOF,
-  )
+  let tokens = @markdown.tokenize(source)
   inspect(
     tokens.map(token => @debug.to_string(token.token)).join("|"),
     content="ListMarker|Text(\"a\")|Newline|Indentation(\"  \")|ListMarker|Text(\"b\")|Newline|Indentation(\"      \")|CodeFenceOpen(4, \"\")|Newline|CodeText(\"      code\")|Newline|CodeFenceClose|EOF",
@@ -314,12 +314,12 @@ test "lexer: detached mode recovers list-owned opening indent" {
   let source = "- a\n    ~~~~\n    code\n    ~~~~\n"
   let content_pos = "- a\n    ~~~~\n".length()
   let close_pos = content_pos + "    code\n".length()
-  let (_, mode) = @markdown.markdown_lex_step(
+  let (_, mode) = @markdown.MarkdownLexSession().step(
     source,
     content_pos,
     CodeBlock(4, '~'),
   )
-  let (step, _) = @markdown.markdown_lex_step(source, close_pos, mode)
+  let (step, _) = @markdown.MarkdownLexSession().step(source, close_pos, mode)
   match step {
     @core.LexStep::Produced(info, next_offset~) => {
       ignore(next_offset)
@@ -334,12 +334,12 @@ test "lexer: detached mode ignores root indented code before nested fence" {
   let source = "    ~~~~\n- a\n    ~~~~\n    code\n    ~~~~\n"
   let content_pos = "    ~~~~\n- a\n    ~~~~\n".length()
   let close_pos = content_pos + "    code\n".length()
-  let (_, mode) = @markdown.markdown_lex_step(
+  let (_, mode) = @markdown.MarkdownLexSession().step(
     source,
     content_pos,
     CodeBlock(4, '~'),
   )
-  let (step, _) = @markdown.markdown_lex_step(source, close_pos, mode)
+  let (step, _) = @markdown.MarkdownLexSession().step(source, close_pos, mode)
   match step {
     @core.LexStep::Produced(info, next_offset~) => {
       ignore(next_offset)
@@ -354,12 +354,12 @@ test "lexer: detached mode rejects root code after wide ordered marker" {
   let source = "1234. a\n    ~~~~\n    code\n    ~~~~\n"
   let content_pos = "1234. a\n    ~~~~\n".length()
   let close_pos = content_pos + "    code\n".length()
-  let (_, mode) = @markdown.markdown_lex_step(
+  let (_, mode) = @markdown.MarkdownLexSession().step(
     source,
     content_pos,
     CodeBlock(4, '~'),
   )
-  let (step, _) = @markdown.markdown_lex_step(source, close_pos, mode)
+  let (step, _) = @markdown.MarkdownLexSession().step(source, close_pos, mode)
   match step {
     @core.LexStep::Produced(info, next_offset~) => {
       ignore(next_offset)
@@ -374,12 +374,12 @@ test "lexer: detached mode rejects malformed ordered marker ownership" {
   let source = "1234.foo\n      ~~~~\n      code\n      ~~~~\n"
   let content_pos = "1234.foo\n      ~~~~\n".length()
   let close_pos = content_pos + "      code\n".length()
-  let (_, mode) = @markdown.markdown_lex_step(
+  let (_, mode) = @markdown.MarkdownLexSession().step(
     source,
     content_pos,
     CodeBlock(4, '~'),
   )
-  let (step, _) = @markdown.markdown_lex_step(source, close_pos, mode)
+  let (step, _) = @markdown.MarkdownLexSession().step(source, close_pos, mode)
   match step {
     @core.LexStep::Produced(info, next_offset~) => {
       ignore(next_offset)
@@ -392,9 +392,11 @@ test "lexer: detached mode rejects malformed ordered marker ownership" {
 ///|
 test "lexer: detached public mode recovers repeated list fence indentation" {
   let source = "- - ```\n>>```\n     ```\n"
-  let (_, mode0) = @markdown.markdown_lex_step(source, 4, LineStart)
-  let (_, mode1) = @markdown.markdown_lex_step(source, 7, mode0)
-  let (content_step, mode2) = @markdown.markdown_lex_step(source, 8, mode1)
+  let (_, mode0) = @markdown.MarkdownLexSession().step(source, 4, LineStart)
+  let (_, mode1) = @markdown.MarkdownLexSession().step(source, 7, mode0)
+  let (content_step, mode2) = @markdown.MarkdownLexSession().step(
+    source, 8, mode1,
+  )
   match content_step {
     @core.LexStep::Produced(info, next_offset~) => {
       inspect(@debug.to_string(info.token), content="CodeText(\">>```\")")
@@ -402,8 +404,8 @@ test "lexer: detached public mode recovers repeated list fence indentation" {
     }
     _ => fail("expected quote-like code content")
   }
-  let (_, mode3) = @markdown.markdown_lex_step(source, 13, mode2)
-  let (step, _) = @markdown.markdown_lex_step(source, 14, mode3)
+  let (_, mode3) = @markdown.MarkdownLexSession().step(source, 13, mode2)
+  let (step, _) = @markdown.MarkdownLexSession().step(source, 14, mode3)
   match step {
     @core.LexStep::Produced(info, next_offset~) => {
       inspect(@debug.to_string(info.token), content="CodeText(\"     ```\")")
@@ -416,9 +418,11 @@ test "lexer: detached public mode recovers repeated list fence indentation" {
 ///|
 test "lexer: detached public mode ignores repeated-list code content" {
   let source = "- - ```\n- - ```\n    ```\n"
-  let (_, mode0) = @markdown.markdown_lex_step(source, 4, LineStart)
-  let (_, mode1) = @markdown.markdown_lex_step(source, 7, mode0)
-  let (content_step, mode2) = @markdown.markdown_lex_step(source, 8, mode1)
+  let (_, mode0) = @markdown.MarkdownLexSession().step(source, 4, LineStart)
+  let (_, mode1) = @markdown.MarkdownLexSession().step(source, 7, mode0)
+  let (content_step, mode2) = @markdown.MarkdownLexSession().step(
+    source, 8, mode1,
+  )
   match content_step {
     @core.LexStep::Produced(info, next_offset~) => {
       inspect(@debug.to_string(info.token), content="CodeText(\"- - ```\")")
@@ -426,8 +430,8 @@ test "lexer: detached public mode ignores repeated-list code content" {
     }
     _ => fail("expected repeated-list code content")
   }
-  let (_, mode3) = @markdown.markdown_lex_step(source, 15, mode2)
-  let (close_step, _) = @markdown.markdown_lex_step(source, 16, mode3)
+  let (_, mode3) = @markdown.MarkdownLexSession().step(source, 15, mode2)
+  let (close_step, _) = @markdown.MarkdownLexSession().step(source, 16, mode3)
   match close_step {
     @core.LexStep::Produced(info, next_offset~) => {
       inspect(@debug.to_string(info.token), content="CodeFenceClose")

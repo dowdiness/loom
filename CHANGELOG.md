@@ -18,9 +18,12 @@ Notable user-facing changes to Loom and its sibling modules.
   character ends its block prefix, via the new resumable
   `MarkdownLexMode::InlineAfterLineAnchor`. Same-line list-prefix fixes had
   made every such edit re-lex its whole line (a 1,000-character paragraph line:
-  95 µs → 8.4 µs per edit cycle). Breaking: `markdown_lex_step` and
-  `markdown_mode_lexer` now return `InlineAfterLineAnchor` where they returned
-  `Inline`, and exhaustive matches on `MarkdownLexMode` need the new variant.
+  95 µs → 8.4 µs per edit cycle). Breaking: `MarkdownLexSession::step` can
+  return `InlineAfterLineAnchor` where it returned `Inline`, and exhaustive
+  matches on `MarkdownLexMode` need the new variant.
+- Breaking: `markdown_lex_step` and `markdown_mode_lexer` are no longer public.
+  Use `MarkdownLexSession::step` for detached stepping and `tokenize` for a
+  full token stream.
 
 ### Added
 

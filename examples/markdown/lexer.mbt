@@ -405,7 +405,7 @@ fn lex_heading_marker(
   input : String,
   token_pos : Int32,
   marker_pos : Int32,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?],
+  line_facts_cache : LineFactsCache,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   match @payload_lexer.step_lex(input, marker_pos) {
     @core.LexStep::Produced(info, next_offset=next) =>
@@ -421,7 +421,7 @@ fn lex_heading_marker(
             ),
             Inline,
           )
-        _ => lex_inline(input, token_pos, same_line_cache)
+        _ => lex_inline(input, token_pos, line_facts_cache)
       }
     _ => {
       let n = count_hashes(input, marker_pos)
@@ -438,10 +438,10 @@ fn lex_heading_marker(
               ),
               Inline,
             )
-          _ => lex_inline(input, token_pos, same_line_cache)
+          _ => lex_inline(input, token_pos, line_facts_cache)
         }
       } else {
-        lex_inline(input, token_pos, same_line_cache)
+        lex_inline(input, token_pos, line_facts_cache)
       }
     }
   }
@@ -453,7 +453,7 @@ fn lex_line_start(
   input : String,
   pos : Int32,
   line_end_hint : Int32?,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?],
+  line_facts_cache : LineFactsCache,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, LineStart)
@@ -462,13 +462,11 @@ fn lex_line_start(
     Some(cached) => cached
     None => find_line_end(input, pos)
   }
-  let same_line_facts = same_line_list_item_prefix_facts_with_cache(
-    same_line_cache, input, pos,
-  )
+  let line_facts = line_facts_cache.facts_at(input, pos)
   // Only `<` can open an HTML block; skip the parse, and its thematic-break
   // scan, for the bullets that start most list lines.
   if char_at(input, pos) is Some('<') &&
-    same_line_facts.nested_block_start(input, pos) is Some(HtmlBlockType6) {
+    line_facts.nested_block_start(input, pos) is Some(HtmlBlockType6) {
     return produce_html_block_open(
       input,
       pos,
@@ -518,7 +516,7 @@ fn lex_line_start(
         )
       }
     }
-    ['#', ..] => lex_heading_marker(input, pos, pos, same_line_cache)
+    ['#', ..] => lex_heading_marker(input, pos, pos, line_facts_cache)
     ['>', ' ' | '\t', .. rest] =>
       produced_until(BlockQuoteMarker, pos, rest, BlockQuoteLineStart)
     ['>', ..] =>
@@ -532,7 +530,7 @@ fn lex_line_start(
       match char_at(input, pos + 1) {
         Some('\n') | Some('\r') | None =>
           produce_token_from(ListMarker, pos, 1, Inline)
-        _ => lex_inline(input, pos, same_line_cache)
+        _ => lex_inline(input, pos, line_facts_cache)
       }
     [ch, ..] if is_decimal_digit(ch) =>
       match ordered_list_marker_at(input, pos) {
@@ -562,9 +560,9 @@ fn lex_line_start(
                     digits + 1,
                     Inline,
                   )
-                None => lex_inline(input, pos, same_line_cache)
+                None => lex_inline(input, pos, line_facts_cache)
               }
-            _ => lex_inline(input, pos, same_line_cache)
+            _ => lex_inline(input, pos, line_facts_cache)
           }
         }
       }
@@ -572,14 +570,14 @@ fn lex_line_start(
       let line : StringView = input[pos:line_end]
       match classify_html_block_opening(line) {
         Some(kind) => produce_html_block_open(input, pos, line_end, kind)
-        None => lex_inline(input, pos, same_line_cache)
+        None => lex_inline(input, pos, line_facts_cache)
       }
     }
-    ['`', ..] => lex_code_fence(input, pos, '`', same_line_cache)
-    ['~', ..] => lex_code_fence(input, pos, '~', same_line_cache)
+    ['`', ..] => lex_code_fence(input, pos, '`', line_facts_cache)
+    ['~', ..] => lex_code_fence(input, pos, '~', line_facts_cache)
     _ =>
       // No block marker recognized — switch to inline for paragraph content
-      lex_inline(input, pos, same_line_cache)
+      lex_inline(input, pos, line_facts_cache)
   }
 }
 
@@ -588,7 +586,7 @@ fn lex_code_fence(
   input : String,
   pos : Int32,
   fence_character : Char,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?],
+  line_facts_cache : LineFactsCache,
   quoted~ : Bool = false,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   if fence_character == '`' {
@@ -625,14 +623,14 @@ fn lex_code_fence(
                 mode,
               )
             }
-          _ => lex_inline(input, pos, same_line_cache)
+          _ => lex_inline(input, pos, line_facts_cache)
         }
-      _ => lex_inline(input, pos, same_line_cache)
+      _ => lex_inline(input, pos, line_facts_cache)
     }
   } else {
     let n = count_fence_characters(input, pos, fence_character)
     if n < 3 {
-      return lex_inline(input, pos, same_line_cache)
+      return lex_inline(input, pos, line_facts_cache)
     }
     let mut info_end = pos + n
     while info_end < input.length() {
@@ -665,11 +663,11 @@ fn lex_block_quote_line_start(
   input : String,
   pos : Int32,
   line_end_hint : Int32?,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?],
+  line_facts_cache : LineFactsCache,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   match input.legacy_view(start=pos) {
-    ['`', ..] => lex_code_fence(input, pos, '`', same_line_cache, quoted=true)
-    ['~', ..] => lex_code_fence(input, pos, '~', same_line_cache, quoted=true)
+    ['`', ..] => lex_code_fence(input, pos, '`', line_facts_cache, quoted=true)
+    ['~', ..] => lex_code_fence(input, pos, '~', line_facts_cache, quoted=true)
     ['<', ..] => {
       let line_end = line_end_hint.unwrap_or_else(() => {
         find_line_end(input, pos)
@@ -684,12 +682,12 @@ fn lex_block_quote_line_start(
             kind,
             defer_type6_body=true,
           )
-        None => lex_line_start(input, pos, Some(line_end), same_line_cache)
+        None => lex_line_start(input, pos, Some(line_end), line_facts_cache)
       }
     }
     _ => {
       let (step, mode) = lex_line_start(
-        input, pos, line_end_hint, same_line_cache,
+        input, pos, line_end_hint, line_facts_cache,
       )
       let next_mode = match step {
         Produced(info, next_offset=_) if info.token is Indentation(_) =>
@@ -715,22 +713,20 @@ fn is_inline_special(ch : Char) -> Bool {
 fn lex_inline(
   input : String,
   pos : Int32,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?],
+  line_facts_cache : LineFactsCache,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, Inline)
   }
-  let same_line_facts = same_line_list_item_prefix_facts_with_cache(
-    same_line_cache, input, pos,
-  )
-  match same_line_facts.nested_block_start(input, pos) {
+  let line_facts = line_facts_cache.facts_at(input, pos)
+  match line_facts.nested_block_start(input, pos) {
     Some(start) =>
       lex_nested_block_start(
         input,
         pos,
         start,
-        same_line_facts.line_end,
-        same_line_cache,
+        line_facts.line_end,
+        line_facts_cache,
       )
     None =>
       match input.legacy_view(start=pos) {
@@ -766,8 +762,8 @@ fn lex_inline(
               // Keep padding separate from a nested block start, such as a
               // bullet, ordered marker, or heading, that would not otherwise
               // end an inline text run.
-              Some(_) if same_line_facts.nested_block_start(input, end)
-                is Some(_) => break
+              Some(_) if line_facts.nested_block_start(input, end) is Some(_) =>
+                break
               Some(ch) if is_inline_special(ch) =>
                 if ch != '`' &&
                   ch != '>' &&
@@ -802,7 +798,7 @@ fn lex_nested_block_start(
   pos : Int32,
   start : NestedBlockStart,
   line_end : Int32,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?],
+  line_facts_cache : LineFactsCache,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   match start {
     Bullet(len~) => produce_token_from(ListMarker, pos, len, Inline)
@@ -812,7 +808,7 @@ fn lex_nested_block_start(
       produce_token_from(HeadingMarker(level), pos, len, Inline)
     BlockQuote(len~) =>
       produce_token_from(BlockQuoteMarker, pos, len, BlockQuoteLineStart)
-    CodeFence(fence) => lex_code_fence(input, pos, fence, same_line_cache)
+    CodeFence(fence) => lex_code_fence(input, pos, fence, line_facts_cache)
     HtmlBlockType6 =>
       produce_html_block_open(
         input,
@@ -1019,6 +1015,7 @@ fn lex_quoted_code_block(
   opening_indent : Int32?,
   mode : MarkdownLexMode,
   quote_indents : Array[Int32]?,
+  line_facts_cache : LineFactsCache,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, mode)
@@ -1030,7 +1027,7 @@ fn lex_quoted_code_block(
   // A failed prefix at the physical line's start exits this quoted fence.
   let line_start = line_start_offset(input, pos)
   if input[line_start:pos].is_blank() {
-    return lex_line_start(input, pos, None, { val: None, })
+    return lex_line_start(input, pos, None, line_facts_cache)
   }
   lex_code_block_body(
     input,
@@ -1091,6 +1088,7 @@ fn lex_html_block_raw_newline_mode(
 fn lex_html_block_raw(
   input : String,
   pos : Int32,
+  line_facts_cache : LineFactsCache,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, HtmlBlockRaw)
@@ -1112,7 +1110,7 @@ fn lex_html_block_raw(
         lex_html_block_raw_newline_mode(input, rest.start_offset()),
       )
     _ if line_is_blank(input, pos, line_end) =>
-      lex_line_start(input, pos, Some(line_end), { val: None, })
+      lex_line_start(input, pos, Some(line_end), line_facts_cache)
     _ => emit_html_text_line(input, pos, line_end, HtmlBlockRaw)
   }
 }
@@ -1156,17 +1154,17 @@ fn markdown_lex_step_inner_with_context(
   mode : MarkdownLexMode,
   line_end_hint : Int32?,
   opening_indent : Int32?,
-  same_line_cache : Ref[SameLineListItemPrefixFacts?],
+  line_facts_cache : LineFactsCache,
   quote_indents~ : Array[Int32]? = None,
 ) -> (@core.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, mode)
   }
   let (step, next_mode) = match mode {
-    LineStart => lex_line_start(input, pos, line_end_hint, same_line_cache)
+    LineStart => lex_line_start(input, pos, line_end_hint, line_facts_cache)
     BlockQuoteLineStart =>
-      lex_block_quote_line_start(input, pos, line_end_hint, same_line_cache)
-    Inline | InlineAfterLineAnchor => lex_inline(input, pos, same_line_cache)
+      lex_block_quote_line_start(input, pos, line_end_hint, line_facts_cache)
+    Inline | InlineAfterLineAnchor => lex_inline(input, pos, line_facts_cache)
     CodeBlock(n, fence_character) =>
       lex_code_block_body(
         input,
@@ -1192,18 +1190,16 @@ fn markdown_lex_step_inner_with_context(
         }
       }
       lex_quoted_code_block(
-        input, pos, n, fence_character, indent, mode, indents,
+        input, pos, n, fence_character, indent, mode, indents, line_facts_cache,
       )
     }
-    HtmlBlockRaw => lex_html_block_raw(input, pos)
+    HtmlBlockRaw => lex_html_block_raw(input, pos, line_facts_cache)
     HtmlBlockUntil(delimiter) => lex_html_block_until(input, pos, delimiter)
     HtmlBlockEndLine => lex_html_block_end_line(input, pos)
   }
   guard next_mode is Inline else { return (step, next_mode) }
   let next_pos = next_lex_step_offset(step, input)
-  let facts = same_line_list_item_prefix_facts_with_cache(
-    same_line_cache, input, next_pos,
-  )
+  let facts = line_facts_cache.facts_at(input, next_pos)
   (step, facts.inline_mode_at(next_pos))
 }
 
@@ -1218,19 +1214,6 @@ fn next_lex_step_offset(step : @core.LexStep[Token], input : String) -> Int32 {
 }
 
 ///|
-/// Stateless compatibility step. Reusable replay belongs to
-/// `MarkdownLexSession::step`; this function never mutates cache state.
-pub fn markdown_lex_step(
-  input : String,
-  pos : Int32,
-  mode : MarkdownLexMode,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
-  markdown_lex_step_inner_with_context(input, pos, mode, None, None, {
-    val: None,
-  })
-}
-
-///|
 /// Build one lexer shell with all derived state owned by one Markdown session.
 /// The core lexer remains pure; this shell only handles lifecycle and cache
 /// reuse. `ModeRelexFactory` calls this builder once per parser session.
@@ -1240,13 +1223,6 @@ fn new_markdown_mode_lexer() -> @core.ModeLexer[Token, MarkdownLexMode] {
     session.step(input, pos, mode)
   }
   { lex_step, initial_mode: LineStart, }
-}
-
-///|
-/// The ModeLexer instance for Markdown.
-pub let markdown_mode_lexer : @core.ModeLexer[Token, MarkdownLexMode] = {
-  lex_step: markdown_lex_step,
-  initial_mode: LineStart,
 }
 
 ///|
