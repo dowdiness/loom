@@ -1,598 +1,598 @@
-rebuild: stable e-graph (100 classes)	23220.00
-rebuild: stable e-graph (1000 classes)	317600.00
-rebuild: setup + one union + rebuild	143180.00
-isolate: map alloc + populate + copy-back at 1000 entries	80900.00
-push efficiency: input set, 100 reachable derived subs, no push nodes (baseline)	51.54
-push efficiency: input set, 100 reachable derived subs, distant reactive (mixed)	64.36
-push efficiency: input set, 1000 reachable derived subs, distant reactive (mixed)	62.65
-ui-static-probe: layered 1000 eager via dynamic Derived	311950.00
-ui-static-probe: layered 1000 eager via static Derived	298170.00
-ui-static-probe: tree 1023 dynamic Derived + 512 eager leaves	706750.00
-ui-static-probe: tree 1023 static Derived + 512 eager leaves	624390.00
-integrated-applicative-probe: map1 dynamic Derived stale	443.05
-integrated-applicative-probe: map1 static Derived private stale	318.30
-integrated-applicative-probe: map2 dynamic Derived stale	565.63
-integrated-applicative-probe: map2 static Derived private stale	327.89
-integrated-applicative-probe: map3 dynamic Derived stale	631.52
-integrated-applicative-probe: map3 static Derived private stale	346.92
-accumulator restore on abort: N=5 (claimed negligible)	396.60
-accumulator restore on abort: N=20 (medium driver load)	1810.00
-accumulator restore on abort: N=100 (worst case)	16900.00
-ui: flat 100 reactives (root mutation)	21340.00
-ui: flat 1000 reactives (root mutation)	275180.00
-ui: layered 1000 reactives via 1 memo (root mutation)	295910.00
-ui: flat 1000 reactives, only 10 subscribed (sparse mutation)	2080.00
-ui: tree 1023 memos + 512 leaf reactives (root mutation)	747260.00
-applicative-probe: map1 dynamic Derived stale	452.22
-applicative-probe: map1 manual fixed-dep lower bound	71.01
-applicative-probe: map2 dynamic Derived stale	541.38
-applicative-probe: map2 manual fixed-dep lower bound	79.87
-applicative-probe: map3 dynamic Derived stale	645.37
-applicative-probe: map3 manual fixed-dep lower bound	87.00
-scope collect: 100 live keyed entries	9250.00
-scope collect: refill and retire 100 stale keyed entries	896730.00
-scope collect: shared runtime with two 50-entry scopes	6880.00
-derived map: gc plus stale key self-heal	104150.00
-retention 1: uncomputed pull fanout n=1k	70.66
-retention 1: uncomputed pull fanout n=10k	67.47
-retention 2: primed pull fanout no push n=1k	68.88
-retention 2: primed pull fanout no push n=10k	68.76
-retention 3: primed pull fanout distant push n=1k	82.64
-retention 3: primed pull fanout distant push n=10k	80.12
-retention 4: primed pull fanout same-root live push n=1k	19010.00
-retention 4: primed pull fanout same-root live push n=10k	604150.00
-retention 5: dynamic subgraph churn same-root n=1k	22110.00
-retention 5: dynamic subgraph churn same-root n=10k	579400.00
-retention 6: abandoned eager fanout n=1k	271730.00
-retention 6: abandoned eager fanout n=10k	4200000.00
-retention 7a: scan disposed control n=1k	1690.00
-retention 7a: scan disposed control n=10k	10770.00
-retention 7b: scan gc control n=1k	1710.00
-retention 7b: scan gc control n=10k	10740.00
-retention 7c: eager disposed control n=1k	69.48
-retention 7c: eager disposed control n=10k	71.46
-retention 7d: eager gc control n=1k	70.28
-retention 7d: eager gc control n=10k	66.31
-retention 7e: disposed pull no push n=1k	67.56
-retention 7e: disposed pull no push n=10k	66.20
-retention 7f: gc pull no push n=1k	67.79
-retention 7f: gc pull no push n=10k	72.69
-retention 8a: chain depth=1 n=1k	18870.00
-retention 8a: chain depth=1 n=10k	617840.00
-retention 8a: chain depth=4 n=1k	32080.00
-retention 8a: chain depth=4 n=10k	809200.00
-retention 8b: fan-in one root n=1k	1280000.00
-retention 8b: fan-in one root n=10k	18370000.00
-retention 8b: fan-in all roots batch n=1k	1520000.00
-retention 8b: fan-in all roots batch n=10k	26080000.00
-graph editor: coarse parameter edit full render 100 nodes	7650.00
-graph editor: coarse parameter edit full render 1000 nodes	56980.00
-graph editor: per-node DerivedMap parameter edit full render 100 nodes	61820.00
-graph editor: per-node DerivedMap parameter edit full render 1000 nodes	711420.00
-graph editor: ReachableDerived sparse inspector parameter edit 100 nodes	5150.00
-graph editor: ReachableDerived sparse inspector parameter edit 1000 nodes	32490.00
-graph editor: coarse viewport pan/zoom full render 1000 nodes	12690.00
-graph editor: per-node DerivedMap viewport pan/zoom full render 1000 nodes	280250.00
-graph editor: ReachableDerived sparse inspector hover change 1000 nodes	1410.00
-graph editor: coarse live drag preview 60 frames full render 1000 nodes	856180.00
-graph editor: per-node DerivedMap live drag preview 60 frames full render 1000 nodes	16850000.00
-graph editor: coarse MoveNodes commit full render 1000 nodes	59370.00
-dsl authoring: coarse staged pipeline 20 nodes	4230.00
-dsl authoring: coarse staged pipeline 100 nodes	9190.00
-dsl authoring: coarse staged pipeline 500 nodes	29230.00
-dsl authoring: coarse staged pipeline 1000 nodes	54630.00
-dsl authoring: per-node DerivedMap full terminal 20 nodes	11740.00
-dsl authoring: per-node DerivedMap full terminal 100 nodes	57360.00
-dsl authoring: per-node DerivedMap full terminal 500 nodes	300470.00
-dsl authoring: per-node DerivedMap full terminal 1000 nodes	644700.00
-dsl authoring: ReachableDerived sparse inspector 20 nodes	2150.00
-dsl authoring: ReachableDerived sparse inspector 100 nodes	3370.00
-dsl authoring: ReachableDerived sparse inspector 500 nodes	9270.00
-dsl authoring: ReachableDerived sparse inspector 1000 nodes	16540.00
-runtime: new (full, all modes)	259.51
-input: get	18.59
-input: set same value (no-op)	7.58
-input: set new value	53.64
-memo: get warm (up-to-date, no recompute)	177.91
-memo: get stale (input changed, recompute)	596.11
-memo: deep chain get (100 levels, stale)	31580.00
-memo: wide fanout get (1 input, 50 memos, stale)	26000.00
-memo: no-accumulator recompute fanout	26220.00
-hybrid: get warm (up-to-date, no recompute)	183.08
-hybrid: get stale (input changed, recompute)	624.70
-batch: 10 inputs, single revision	1320.00
-baseline: input.set with clean runtime	53.62
-baseline: input.set with 10k unreferenced memos	48.95
-baseline: memo creation cost (monotonic SoA growth)	1560.00
-baseline: push propagation with 100 live reactives	21160.00
-baseline: push propagation with 100 disposed reactives	50.52
-baseline: push propagation with 100 abandoned reactives (handle dropped)	21540.00
-baseline: reactive create-dispose cycle (existing free list)	1970.00
-layer1: memo create-dispose cycle (free list)	2100.00
-layer1: input create-dispose cycle (free list)	1090.00
-layer2: scope create and dispose (empty)	21.91
-layer2: scope create 10 inputs and dispose	9520.00
-layer2: scope bulk dispose 100 mixed cells	144820.00
-layer2: nested scope (3 levels) create and dispose	3430.00
-watch: read_or_abort warm (memo)	40.66
-watch: watch + dispose cycle	180.55
-gc: sweep 1k all-live	155340.00
-gc: sweep 1k all-dead	3270.00
-gc: sweep 1k 50pct dead	69580.00
-runtime: read one-shot	181.93
-fixpoint: one iteration, empty delta (stable convergence)	76.91
-fixpoint: one iteration, single fact delta (identity rule)	1590.00
-diagnostic: input set with cold runtime (no reactives ever created)	53.10
-diagnostic: input set with 100 disposed reactives on separate input	51.16
-linklist-port: fanout 500 reactives, steady-state set	121770.00
-linklist-port: fanout 1000 reactives, steady-state set	272050.00
-linklist-port: branchy-rebind 100 reactives	58680.00
-json: 20-member object - full reparse	48040.00
-json: 20-member object - incremental (edit last value)	149480.00
-json: 50-member object - full reparse	113600.00
-json: 50-member object - incremental (edit inner object)	105450.00
-json: 100-member object - full reparse	222430.00
-json: 100-member object - incremental (edit inner object)	189310.00
-json: 50-element array - full reparse	87430.00
-json: 50-element array - incremental (edit nested object)	84370.00
-authoring parser: apply_edit start + syntax read	151590.00
-authoring parser: apply_edit middle + syntax read	157100.00
-authoring parser: apply_edit end + syntax read	158960.00
-authoring parser: set_source full replace + syntax read	117980.00
-authoring parser: malformed -> recovery + diagnostics reads	114980.00
-authoring pipeline: apply_edit start + semantic read	285470.00
-authoring pipeline: apply_edit middle + semantic read	293480.00
-authoring pipeline: apply_edit end + semantic read	289900.00
-authoring pipeline: set_source full replace + semantic read	1970000.00
-authoring pipeline: parser failure -> recovery	929480.00
-authoring pipeline: projection failure -> recovery	990050.00
-authoring pipeline: cold construction + initial semantic read	283760.00
-zero-copy: tokenize - integers (baseline)	9370.00
-zero-copy: tokenize - short identifiers	9490.00
-zero-copy: tokenize - long identifiers	34820.00
-zero-copy: full parse - integers (baseline)	38720.00
-zero-copy: full parse - short identifiers	38920.00
-zero-copy: full parse - long identifiers	68660.00
-parser: cold - new + ast()	26200.00
-parser: warm - ast() with no source change	40.79
-parser: identity - set_source(same) + ast()	73.37
-parser: full recompute - set_source(new) + ast()	21240.00
-parser: undo/redo cycle (set_source)	21510.00
-parser: apply_edit - single char flip in nested lambda	27800.00
-parity: imperative edit - let init edit	13550.00
-parity: parser apply_edit - let init edit	20530.00
-parser: diagnostics - valid ↔ malformed cycle	7580.00
-realistic: 40 defs - full reparse	359780.00
-realistic: 40 defs - incremental (edit tail)	527610.00
-realistic: 40 defs - incremental (edit head block)	235430.00
-realistic: 40 defs - incremental (edit middle block)	236860.00
-realistic: 80 defs - full reparse	712810.00
-realistic: 80 defs - incremental (edit tail)	1210000.00
-realistic: 80 defs - incremental (edit middle block)	475740.00
-realistic: 160 defs - full reparse	1630000.00
-realistic: 160 defs - incremental (edit tail)	2370000.00
-realistic: 160 defs - incremental (edit middle block)	984830.00
-profile: 80 lets - tokenize only	32640.00
-profile: 80 lets - full reparse	121390.00
-profile: 80 lets - incremental (edit tail)	244340.00
-profile: 80 lets - incremental (edit head)	224900.00
-profile: 320 lets - tokenize only	139280.00
-profile: 320 lets - full reparse	499610.00
-profile: 320 lets - incremental (edit tail)	1020000.00
-profile: 320 lets - incremental (edit head)	980600.00
-profile: 80 lets - tree build (normal events)	68840.00
-profile: 80 lets - tree build (ReuseNode events)	40080.00
-profile: 320 lets - tree build (normal events)	350680.00
-profile: 320 lets - tree build (ReuseNode events)	187570.00
-profile: 20 deep lets - full reparse	156700.00
-profile: 20 deep lets - incremental (edit tail)	250100.00
-profile: 20 very deep lets - full reparse	303440.00
-profile: 20 very deep lets - incremental (edit tail)	454120.00
-profile: 20 deep lets - build_tree (ReuseNode)	45740.00
-profile: 20 deep lets - build_tree_fully_interned (ReuseNode)	65910.00
-profile: closure call overhead - 960 calls	2210.00
-profile: direct array access - 960 calls	2210.00
-parse scaling - small (5 tokens)	2970.00
-parse scaling - medium (15 tokens)	14000.00
-parse scaling - large (30+ tokens)	26660.00
-incremental vs full - edit at start	34530.00
-incremental vs full - edit at end	45300.00
-incremental vs full - edit in middle	46010.00
-sequential edits - typing simulation	6320.00
-sequential edits - backspace simulation	6700.00
-incremental state baseline - repeated parsing	20030.00
-incremental state baseline - similar expressions	8160.00
-memory pressure - large document	66590.00
-worst case - full invalidation	32170.00
-best case - cosmetic change	10010.00
-phase1: full tokenize - 110 tokens	9450.00
-phase1: incremental tokenize - edit at start (110 tokens)	12560.00
-phase1: incremental tokenize - edit in middle (110 tokens)	12500.00
-phase1: incremental tokenize - edit at end (110 tokens)	12190.00
-phase1: full re-tokenize after edit - 110 tokens	9370.00
-parse_cst - small	1870.00
-parse_cst - large	14800.00
-phase3: full CST reparse, no cursor - 110 tokens	27580.00
-phase3: cursor reuse, edit at end - 110 tokens	42310.00
-phase3: cursor reuse, edit at start - 110 tokens	32150.00
-phase4: let body edit - full reparse, no cursor (baseline)	1860.00
-phase4: let body edit - init IntLiteral reused via cursor	1810.00
-phase4: let init edit - cursor	2370.00
-phase4: nested let body edit - multiple inits reused	2820.00
-let-chain: 80 lets - initial parse	267100.00
-let-chain: 320 lets - initial parse	1090000.00
-let-chain: 80 lets - incremental single edit at tail	489270.00
-let-chain: 320 lets - incremental single edit at tail	1960000.00
-let-chain: 80 lets - edit-only at tail	234910.00
-let-chain: 320 lets - edit-only at tail	1040000.00
-let-chain: 80 lets - full reparse	212460.00
-let-chain: 320 lets - full reparse	852990.00
-let-chain: 80 lets - 50-edit session incremental	11600000.00
-let-chain: 80 lets - 50-edit session full reparse	11160000.00
-let-chain: 320 lets - 50-edit session incremental	70170000.00
-let-chain: 320 lets - 50-edit session full reparse	47240000.00
-let-chain: 20 lambda lets - initial parse	238720.00
-let-chain: 20 lambda lets - edit-only at tail	254560.00
-let-chain: 20 lambda lets - full reparse	274370.00
-heavy: large document - initial parse	169640.00
-heavy: wide arithmetic 100 terms - initial parse	147570.00
-heavy: nested application depth 50 - initial parse	657820.00
-heavy: large document - cst parse only	100650.00
-heavy: typing session - 100 edits at end	9570000.00
-heavy: typing session - 100 edits in middle	16230000.00
-heavy: refactoring session - 100 scattered replacements	8560000.00
-heavy: FULL REPARSE - 100 edits at end	16910000.00
-heavy: FULL REPARSE - 100 edits in middle	18430000.00
-heavy: FULL REPARSE - 100 scattered replacements	8060000.00
-heavy: FULL REPARSE - large document initial parse	147000.00
-scale: 100 terms - full reparse	102920.00
-scale: 100 terms - incremental single edit	318300.00
-scale: 100 terms - 50-edit session incremental	8670000.00
-scale: 100 terms - 50-edit session full reparse	5700000.00
-scale: 500 terms - full reparse	527920.00
-scale: 500 terms - incremental single edit	1660000.00
-scale: 500 terms - 50-edit session incremental	56750000.00
-scale: 500 terms - 50-edit session full reparse	27720000.00
-scale: 1000 terms - full reparse	1070000.00
-scale: 1000 terms - incremental single edit	3380000.00
-scale: 1000 terms - 50-edit session incremental	111630000.00
-scale: 1000 terms - 50-edit session full reparse	61500000.00
-grammar A (hand): let-chain 80 - initial parse	132310.00
-grammar B (interp): let-chain 80 - initial parse	245090.00
-grammar A (hand): deep lambda tree - full parse	170220.00
-grammar B (interp): deep lambda tree - full parse	323090.00
-grammar A (hand): let-chain 80 - incremental edit session (8 edits)	799710.00
-grammar B (interp): let-chain 80 - incremental edit session (8 edits)	830880.00
-grammar A (hand): deep lambda tree - incremental edit session	882950.00
-grammar B (interp): deep lambda tree - incremental edit session	949750.00
-fold benchmark: 80 lets - initial parse+fold	264180.00
-fold benchmark: 80 lets - incremental fold after single edit	235130.00
-fold benchmark: 320 lets - initial parse+fold	1090000.00
-fold benchmark: 320 lets - incremental fold after single edit	1040000.00
-concrete-syntax-tree - token constructor	32.44
-concrete-syntax-tree - node constructor from 32 children	187.50
-concrete-syntax-tree - equality identical 32 children	329.64
-concrete-syntax-tree - equality mismatch hash fast path	14.01
-interner - intern_token cold miss	121.24
-interner - intern_token warm hit	45.83
-build_tree - x + 1	415.28
-build_tree_interned - x + 1, cold interner	639.37
-build_tree_interned - x + 1, warm interner	464.63
-build_tree - 100 identical ident tokens	3010.00
-build_tree_interned - 100 identical tokens, warm interner	3900.00
-build_tree_fully_interned - x + x, cold	818.15
-build_tree_fully_interned - x + x, warm	619.39
-build_tree_interned - x + x, warm	466.74
-build_tree - x + x	425.05
-node_interner - intern_node cold miss	98.58
-node_interner - intern_node warm hit	92.55
-parse_cst - end-to-end	4600.00
-block-reparse: 80 blocks - edit inside block	310930.00
-block-reparse: 320 blocks - edit inside block	1510000.00
-block-reparse: 80 blocks - full reparse (baseline)	750920.00
-block-reparse: 320 blocks - full reparse (baseline)	3070000.00
-block-reparse: 80 blocks - 50-edit session	26220000.00
-block-reparse: 320 blocks - 50-edit session	108910000.00
-full parse - simple	1390.00
-full parse - lambda	4050.00
-full parse - nested lambdas	7790.00
-full parse - arithmetic	5230.00
-full parse - complex	14180.00
-tokenization	633.59
-incremental - initial parse	1880.00
-incremental - small edit	6290.00
-incremental - multiple edits	11790.00
-incremental - replacement	10320.00
-damage tracking	18.51
-error recovery - valid	3950.00
-error recovery - error	5100.00
-full parse - let	4270.00
-full parse - nested let	8600.00
-incremental - let body edit	12230.00
-incremental - let init edit	13490.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=0	3070.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=1	4860.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=2	5670.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=4	7620.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=8	10590.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=16	17520.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=0	3640.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=1	4890.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=2	6140.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=4	9420.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=8	16380.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=16	39690.00
-bench: zero-width boundary reuse regular items=4 old=plain zw=8	4920.00
-bench: zero-width boundary reuse repeat items=16 old=plain zw=8	5210.00
-bench: zero-width boundary reuse regular items=8 old=token-interned zw=16	17760.00
-bench: zero-width boundary reuse regular items=8 old=fully-interned zw=16	17850.00
-bench: zero-width boundary reuse repeat items=64 old=token-interned zw=16	39360.00
-bench: zero-width boundary reuse repeat items=64 old=fully-interned zw=16	38600.00
-core ownership: LexResult::with_starts 10000 tokens	53270.00
-block reparse: direct isolated parse and diagnostics	1010.00
-generated lexer: 32 candidate scaling	251440.00
-generated lexer: full prefix lex	724210.00
-generated lexer: TokenBuffer construction	1210000.00
-generated lexer: TokenBuffer edit and restore	2680000.00
-markdown: recovery-parity-heavy doc - lowering SyntaxNode -> Block	559930.00
-markdown: recovery-parity-heavy doc - lowering SyntaxNode -> MarkdownIR -> Block	1730000.00
-perf residual: mixed 10k tokenize	9700000.00
-perf residual: mixed 10k CST	61430000.00
-perf residual: mixed 2k CST plus AST	10290000.00
-perf residual: mixed 10k CST plus AST	72420000.00
-perf residual: mixed 2k direct Block lowering	2120000.00
-perf residual: mixed 10k direct Block lowering	12320000.00
-perf residual: mixed 2k recursive Block lowering	1260000.00
-perf residual: mixed 10k recursive Block lowering	6940000.00
-perf residual: mixed 2k MarkdownIR to Block	5620000.00
-perf residual: mixed 10k MarkdownIR to Block	45650000.00
-perf residual: mixed 2k MarkdownIR construction	5470000.00
-perf residual: mixed 10k MarkdownIR construction	37560000.00
-perf residual: mixed 2k MarkdownIR Block adapter	219370.00
-perf residual: mixed 10k MarkdownIR Block adapter	1140000.00
-perf residual: heading 2k CST	4140000.00
-perf residual: heading 10k CST	22080000.00
-perf residual: paragraph 2k CST	21950000.00
-perf residual: paragraph 10k CST	135800000.00
-perf residual: list 2k CST	26810000.00
-perf residual: list 10k CST	159010000.00
-perf residual: fenced code 2k CST	1180000.00
-perf residual: fenced code 10k CST	7410000.00
-perf residual: heading 2k recursive Block	1480000.00
-perf residual: heading 10k recursive Block	8220000.00
-perf residual: paragraph 2k recursive Block	2520000.00
-perf residual: paragraph 10k recursive Block	19800000.00
-perf residual: list 2k recursive Block	3220000.00
-perf residual: list 10k recursive Block	22970000.00
-perf residual: fenced code 2k recursive Block	659900.00
-perf residual: fenced code 10k recursive Block	3500000.00
-perf residual: real README excerpt CST	195850.00
-perf residual: real README excerpt CST plus AST	268040.00
-perf residual: real README excerpt direct Block lowering	64490.00
-perf residual: real README excerpt MarkdownIR to Block	154370.00
-perf residual: mixed 10k heading edit at start	143390.00
-perf residual: mixed 10k list edit in first third	453740.00
-perf residual: mixed 10k paragraph edit in middle	617800.00
-perf residual: mixed 10k code edit at end	1260000.00
-perf envelope: tokenize 10 paragraphs	31080.00
-perf envelope: tokenize 100 paragraphs	298980.00
-perf envelope: tokenize 500 paragraphs	1640000.00
-perf envelope: CST 10 paragraphs	112900.00
-perf envelope: CST 100 paragraphs	1140000.00
-perf envelope: CST 500 paragraphs	5970000.00
-perf envelope: CST plus AST 10 paragraphs	137090.00
-perf envelope: CST plus AST 100 paragraphs	1340000.00
-perf envelope: CST plus AST 500 paragraphs	6910000.00
-perf envelope: isolated AST fold 10 paragraphs	27500.00
-perf envelope: isolated AST fold 100 paragraphs	273390.00
-perf envelope: isolated AST fold 500 paragraphs	1460000.00
-perf envelope: isolated MarkdownIR 100 paragraphs	861490.00
-perf envelope: isolated MarkdownIR 500 paragraphs	4130000.00
-perf envelope: imperative AST cycle 10 paragraphs	35240.00
-perf envelope: imperative AST cycle 100 paragraphs	43550.00
-perf envelope: imperative AST cycle 500 paragraphs	81210.00
-perf envelope: reactive syntax cycle 10 paragraphs	40670.00
-perf envelope: reactive syntax cycle 100 paragraphs	60020.00
-perf envelope: reactive syntax cycle 500 paragraphs	154400.00
-perf envelope: reactive AST cycle 10 paragraphs	45420.00
-perf envelope: reactive AST cycle 100 paragraphs	93700.00
-perf envelope: reactive AST cycle 500 paragraphs	263580.00
-markdown: 10x (~200 lines) - tokenize	93360.00
-markdown: 10x (~200 lines) - full parse	704390.00
-markdown: 10x (~200 lines) - incremental	18840.00
-markdown: 50x (~1000 lines) - tokenize	467110.00
-markdown: 50x (~1000 lines) - full parse	3430000.00
-markdown: 50x (~1000 lines) - incremental	89010.00
-markdown: 100x (~2000 lines) - tokenize	954840.00
-markdown: 100x (~2000 lines) - full parse	6890000.00
-markdown: 100x (~2000 lines) - incremental	111590.00
-markdown: realistic doc - full parse (CST)	209710.00
-markdown: realistic doc - full parse (CST+AST)	268220.00
-markdown: realistic doc - tokenize only	45030.00
-markdown: realistic doc - lowering SyntaxNode -> Block	57090.00
-markdown: realistic doc - lowering SyntaxNode -> MarkdownIR -> Block	153700.00
-markdown: 50x doc - lowering SyntaxNode -> Block	693930.00
-markdown: 50x doc - lowering SyntaxNode -> MarkdownIR -> Block	1980000.00
-markdown: realistic doc - incremental (edit paragraph)	72950.00
-markdown: realistic doc - incremental (edit heading)	11490.00
-markdown: realistic doc - incremental (edit list item)	42530.00
-markdown: realistic doc - incremental (edit code block)	19790.00
-source list ownership walk: 16 nested levels	7550.00
-source list ownership walk: 64 nested levels	96780.00
-source list ownership walk: 256 nested levels	1440000.00
-same-line list facts: 1024 markers	3710000.00
-same-line list facts: 1024 markers stateless control	24980000.00
-reference definition: consecutive 256 tokenize	253930.00
-reference definition: consecutive 256 parse	905040.00
-reference definition: consecutive 1024 parse	3770000.00
-reactive keyed MarkdownIR: direct full cycle 2500 blocks	59610000.00
-reactive keyed MarkdownIR: shell full cycle 2500 blocks	10450000.00
-reactive keyed MarkdownIR: instrumented shell calibration 2500 blocks	10550000.00
-Markdown projection: direct IR to Block full cycle 2500 blocks	61360000.00
-Markdown projection: keyed attachment full cycle 2500 blocks	11410000.00
-Markdown projection: compatibility Block parser full cycle 2500 blocks	909740.00
-Markdown semantic: keyed attachment full cycle 2500 blocks	12620000.00
-Markdown semantic: Loomark late replacement full cycle 500 blocks	1860000.00
-Markdown semantic: direct Parser Block full cycle 2500 blocks	67820000.00
-Markdown semantic: direct initial read 2500 blocks	34510000.00
-Markdown semantic: syntax-only direct initial read 2500 blocks	29820000.00
-Markdown semantic: attachment initial read 2500 blocks	68740000.00
-Markdown semantic: projection initial read 2500 blocks	82300000.00
-perf source-aware IR Block projection mixed 2k	401100.00
-perf source-aware IR Block projection mixed 10k	2170000.00
-perf indented source: compatibility fold 2k	1650000.00
-perf indented source: compatibility fold 10k	8950000.00
-perf indented source: source-aware fold 2k	1090000.00
-perf indented source: source-aware fold 10k	5550000.00
-perf envelope: token buffer build 10 paragraphs	34200.00
-perf envelope: token buffer build 100 paragraphs	329620.00
-perf envelope: token buffer build 500 paragraphs	1680000.00
-perf envelope: pretokenized CST 10 paragraphs	75320.00
-perf envelope: pretokenized CST 100 paragraphs	786650.00
-perf envelope: pretokenized CST 500 paragraphs	3900000.00
-perf envelope: token buffer rebuild cycle 100 paragraphs	674810.00
-perf envelope: token buffer rebuild cycle 500 paragraphs	3360000.00
-perf envelope: token buffer update cycle 100 paragraphs	5130.00
-perf envelope: token buffer update cycle 500 paragraphs	5220.00
-nested blockquote stack: depth 8 with 64 lines	331430.00
-nested blockquote stack: depth 1 with 64 lines	134330.00
-nested blockquote stack: depth 32 with 64 lines	1590000.00
-nested blockquote stack: depth 128 with 64 lines	13870000.00
-nested blockquote stack: depth 8 with 128 lines	646610.00
-nested blockquote stack: depth 8 with 256 lines	1290000.00
-nested blockquote stack control: paragraph	1140000.00
-nested blockquote stack control: mixed	2440000.00
-nested blockquote stack control: HTML	678630.00
-nested blockquote stack control: fenced code	429720.00
-perf envelope: isolated block reparse cycle 10 paragraphs	26360.00
-perf envelope: isolated block reparse cycle 100 paragraphs	31430.00
-perf envelope: isolated block reparse cycle 500 paragraphs	51250.00
-perf envelope: isolated mode relex cycle 10 paragraphs	1310.00
-perf envelope: isolated mode relex cycle 100 paragraphs	1310.00
-perf envelope: isolated mode relex cycle 500 paragraphs	1330.00
-core ownership: equal-cardinality mode relex cycle 500 paragraphs	1340.00
-integrated session replay: 1024 lines	278200.00
-integrated stateless replay control: 1024 lines	33990000.00
-markdown canonical checked first-candidate success	5880.00
-markdown canonical checked late success	20460.00
-markdown canonical checked bounded failure	15720.00
-markdown canonical checked flat adjacency	34900.00
-markdown canonical checked recursive nesting	37110.00
-markdown canonical checked marker-backslash-heavy text	97090.00
-markdown canonical checked link-code opacity	83490.00
-markdown canonical checked Unicode punctuation	24900.00
-Markdown document updates: practical 500-block exact edits	1090000.00
-Markdown document updates: scaling 2500-block exact edits	5290000.00
-Markdown document updates: 2500-block insertion fallback	17370000.00
-Markdown document updates: 2500-block definition fallback	31710000.00
-perf source-bound benchmark control	9.69
-perf source-bound parse_document 100 paragraphs	2610000.00
-perf source-bound semantic_read 100 paragraphs	10.88
-perf source-bound Block adapter 100 paragraphs	129510.00
-perf source-bound mdast adapter 100 paragraphs	664950.00
-perf source-bound preserve rewrite 100 paragraphs	19.88
-perf source-bound local rewrite selection	823.32
-perf source-bound IR-only target through read	109250.00
-perf source-bound attachment source_document	1390.00
-bench: deep unclosed shortcut unwind 512	16040.00
-bench: deep unclosed shortcut unwind 2048	66930.00
-bench: deep unclosed parenthesis unwind 512	5690.00
-bench: deep unclosed parenthesis unwind 2048	22860.00
-bench: deep balanced shortcut resolution 512	6050000.00
-bench: deep balanced shortcut resolution 2048	21990000.00
-bench: deep balanced parenthesis projection 512	22160.00
-bench: deep balanced parenthesis projection 2048	94040.00
-line-end cache: depth 1 uncached	74510.00
-line-end cache: depth 1 cached	53350.00
-line-end cache: depth 8 uncached	387450.00
-line-end cache: depth 8 cached	139560.00
-line-end cache: depth 32 uncached	3010000.00
-line-end cache: depth 32 cached	608460.00
-line-end cache: depth 128 uncached	38830000.00
-line-end cache: depth 128 cached	5010000.00
-markdown unterminated inline comments 1024x tokenize	227550.00
-markdown unterminated inline comments 4096x tokenize	1220000.00
-markdown angle-free 4096x production tokenize	8280000.00
-markdown angle-free 4096x stateless tokenize	20090000000.00
-markdown greater-than-heavy 4096x production tokenize	7840000.00
-markdown greater-than-heavy 4096x stateless tokenize	18550000000.00
-markdown successful single-line inline HTML 512x production tokenize	1140000.00
-markdown successful single-line inline HTML 512x stateless tokenize	2280000.00
-markdown successful multiline inline HTML 512x production tokenize	1290000.00
-markdown successful multiline inline HTML 512x stateless tokenize	1930000.00
-markdown successful single-line inline HTML 512x CST	5230000.00
-markdown successful multiline inline HTML 512x CST	7170000.00
-markdown backtick-bearing inline HTML 512x CST	3750000.00
-markdown successful single-line inline HTML 512x CST plus IR	6900000.00
-markdown successful multiline inline HTML 512x CST plus IR	8970000.00
-markdown backtick-bearing inline HTML 512x CST plus IR	4930000.00
-perf residual: inline code index 512 motifs	101020.00
-perf residual: inline code index 2048 motifs	592170.00
-perf residual: inline link index 512 motifs	762430.00
-perf residual: inline link index 2048 motifs	3640000.00
-perf residual: inline delimiter plan 512 motifs	1050000.00
-perf residual: inline delimiter plan 2048 motifs	5960000.00
-perf residual: complete inline analysis 512 motifs	2010000.00
-perf residual: complete inline analysis 2048 motifs	10240000.00
-detached fence source scan: 256 lines	2120000.00
-detached fence source scan: 1024 lines	33830000.00
-detached fence replay from middle: 1024 lines	274610.00
-detached fence replay from middle: 1024 lines stateless control	34310000.00
-detached fence replay: 256 lines	40390.00
-detached fence replay: 1024 lines	157120.00
-bench: delimiter resolver failed opener search R=512	48760.00
-bench: delimiter resolver failed opener search R=1024	100780.00
-bench: delimiter resolver failed opener search R=2048	204720.00
-delimiter prototype: representative CST	1910000.00
-delimiter prototype: representative CST and MarkdownIR	3520000.00
+rebuild: stable e-graph (100 classes)	24480.00
+rebuild: stable e-graph (1000 classes)	344170.00
+rebuild: setup + one union + rebuild	157710.00
+isolate: map alloc + populate + copy-back at 1000 entries	96280.00
+push efficiency: input set, 100 reachable derived subs, no push nodes (baseline)	52.40
+push efficiency: input set, 100 reachable derived subs, distant reactive (mixed)	64.68
+push efficiency: input set, 1000 reachable derived subs, distant reactive (mixed)	63.52
+ui-static-probe: layered 1000 eager via dynamic Derived	291060.00
+ui-static-probe: layered 1000 eager via static Derived	299110.00
+ui-static-probe: tree 1023 dynamic Derived + 512 eager leaves	739580.00
+ui-static-probe: tree 1023 static Derived + 512 eager leaves	646340.00
+integrated-applicative-probe: map1 dynamic Derived stale	424.05
+integrated-applicative-probe: map1 static Derived private stale	316.71
+integrated-applicative-probe: map2 dynamic Derived stale	531.96
+integrated-applicative-probe: map2 static Derived private stale	332.98
+integrated-applicative-probe: map3 dynamic Derived stale	606.92
+integrated-applicative-probe: map3 static Derived private stale	371.37
+accumulator restore on abort: N=5 (claimed negligible)	406.55
+accumulator restore on abort: N=20 (medium driver load)	1890.00
+accumulator restore on abort: N=100 (worst case)	17860.00
+ui: flat 100 reactives (root mutation)	23570.00
+ui: flat 1000 reactives (root mutation)	266290.00
+ui: layered 1000 reactives via 1 memo (root mutation)	333210.00
+ui: flat 1000 reactives, only 10 subscribed (sparse mutation)	2390.00
+ui: tree 1023 memos + 512 leaf reactives (root mutation)	757690.00
+applicative-probe: map1 dynamic Derived stale	439.47
+applicative-probe: map1 manual fixed-dep lower bound	73.06
+applicative-probe: map2 dynamic Derived stale	551.93
+applicative-probe: map2 manual fixed-dep lower bound	78.42
+applicative-probe: map3 dynamic Derived stale	624.51
+applicative-probe: map3 manual fixed-dep lower bound	90.18
+scope collect: 100 live keyed entries	9480.00
+scope collect: refill and retire 100 stale keyed entries	914350.00
+scope collect: shared runtime with two 50-entry scopes	7290.00
+derived map: gc plus stale key self-heal	98190.00
+retention 1: uncomputed pull fanout n=1k	74.51
+retention 1: uncomputed pull fanout n=10k	72.26
+retention 2: primed pull fanout no push n=1k	75.53
+retention 2: primed pull fanout no push n=10k	70.66
+retention 3: primed pull fanout distant push n=1k	84.95
+retention 3: primed pull fanout distant push n=10k	87.43
+retention 4: primed pull fanout same-root live push n=1k	18480.00
+retention 4: primed pull fanout same-root live push n=10k	609750.00
+retention 5: dynamic subgraph churn same-root n=1k	20470.00
+retention 5: dynamic subgraph churn same-root n=10k	583100.00
+retention 6: abandoned eager fanout n=1k	278540.00
+retention 6: abandoned eager fanout n=10k	5210000.00
+retention 7a: scan disposed control n=1k	1720.00
+retention 7a: scan disposed control n=10k	11490.00
+retention 7b: scan gc control n=1k	1740.00
+retention 7b: scan gc control n=10k	11510.00
+retention 7c: eager disposed control n=1k	75.85
+retention 7c: eager disposed control n=10k	72.56
+retention 7d: eager gc control n=1k	72.37
+retention 7d: eager gc control n=10k	73.97
+retention 7e: disposed pull no push n=1k	72.09
+retention 7e: disposed pull no push n=10k	71.36
+retention 7f: gc pull no push n=1k	73.26
+retention 7f: gc pull no push n=10k	72.64
+retention 8a: chain depth=1 n=1k	19450.00
+retention 8a: chain depth=1 n=10k	583860.00
+retention 8a: chain depth=4 n=1k	25850.00
+retention 8a: chain depth=4 n=10k	855450.00
+retention 8b: fan-in one root n=1k	1470000.00
+retention 8b: fan-in one root n=10k	24190000.00
+retention 8b: fan-in all roots batch n=1k	1690000.00
+retention 8b: fan-in all roots batch n=10k	33650000.00
+graph editor: coarse parameter edit full render 100 nodes	8290.00
+graph editor: coarse parameter edit full render 1000 nodes	64660.00
+graph editor: per-node DerivedMap parameter edit full render 100 nodes	63890.00
+graph editor: per-node DerivedMap parameter edit full render 1000 nodes	681400.00
+graph editor: ReachableDerived sparse inspector parameter edit 100 nodes	5980.00
+graph editor: ReachableDerived sparse inspector parameter edit 1000 nodes	36610.00
+graph editor: coarse viewport pan/zoom full render 1000 nodes	14370.00
+graph editor: per-node DerivedMap viewport pan/zoom full render 1000 nodes	271500.00
+graph editor: ReachableDerived sparse inspector hover change 1000 nodes	1520.00
+graph editor: coarse live drag preview 60 frames full render 1000 nodes	859290.00
+graph editor: per-node DerivedMap live drag preview 60 frames full render 1000 nodes	16050000.00
+graph editor: coarse MoveNodes commit full render 1000 nodes	65000.00
+dsl authoring: coarse staged pipeline 20 nodes	4150.00
+dsl authoring: coarse staged pipeline 100 nodes	8910.00
+dsl authoring: coarse staged pipeline 500 nodes	32700.00
+dsl authoring: coarse staged pipeline 1000 nodes	61560.00
+dsl authoring: per-node DerivedMap full terminal 20 nodes	12300.00
+dsl authoring: per-node DerivedMap full terminal 100 nodes	56160.00
+dsl authoring: per-node DerivedMap full terminal 500 nodes	303360.00
+dsl authoring: per-node DerivedMap full terminal 1000 nodes	652290.00
+dsl authoring: ReachableDerived sparse inspector 20 nodes	2240.00
+dsl authoring: ReachableDerived sparse inspector 100 nodes	3630.00
+dsl authoring: ReachableDerived sparse inspector 500 nodes	10440.00
+dsl authoring: ReachableDerived sparse inspector 1000 nodes	18770.00
+runtime: new (full, all modes)	288.62
+input: get	31.33
+input: set same value (no-op)	8.36
+input: set new value	52.23
+memo: get warm (up-to-date, no recompute)	191.27
+memo: get stale (input changed, recompute)	614.21
+memo: deep chain get (100 levels, stale)	33270.00
+memo: wide fanout get (1 input, 50 memos, stale)	27270.00
+memo: no-accumulator recompute fanout	27240.00
+hybrid: get warm (up-to-date, no recompute)	195.94
+hybrid: get stale (input changed, recompute)	636.55
+batch: 10 inputs, single revision	1340.00
+baseline: input.set with clean runtime	51.85
+baseline: input.set with 10k unreferenced memos	51.74
+baseline: memo creation cost (monotonic SoA growth)	1400.00
+baseline: push propagation with 100 live reactives	23630.00
+baseline: push propagation with 100 disposed reactives	53.70
+baseline: push propagation with 100 abandoned reactives (handle dropped)	23600.00
+baseline: reactive create-dispose cycle (existing free list)	2170.00
+layer1: memo create-dispose cycle (free list)	2230.00
+layer1: input create-dispose cycle (free list)	1080.00
+layer2: scope create and dispose (empty)	22.51
+layer2: scope create 10 inputs and dispose	10540.00
+layer2: scope bulk dispose 100 mixed cells	135870.00
+layer2: nested scope (3 levels) create and dispose	3830.00
+watch: read_or_abort warm (memo)	43.10
+watch: watch + dispose cycle	185.14
+gc: sweep 1k all-live	138560.00
+gc: sweep 1k all-dead	3660.00
+gc: sweep 1k 50pct dead	63790.00
+runtime: read one-shot	188.05
+fixpoint: one iteration, empty delta (stable convergence)	82.72
+fixpoint: one iteration, single fact delta (identity rule)	1670.00
+diagnostic: input set with cold runtime (no reactives ever created)	51.89
+diagnostic: input set with 100 disposed reactives on separate input	53.37
+linklist-port: fanout 500 reactives, steady-state set	127190.00
+linklist-port: fanout 1000 reactives, steady-state set	274620.00
+linklist-port: branchy-rebind 100 reactives	61220.00
+json: 20-member object - full reparse	51470.00
+json: 20-member object - incremental (edit last value)	153200.00
+json: 50-member object - full reparse	121650.00
+json: 50-member object - incremental (edit inner object)	103970.00
+json: 100-member object - full reparse	240360.00
+json: 100-member object - incremental (edit inner object)	192140.00
+json: 50-element array - full reparse	96740.00
+json: 50-element array - incremental (edit nested object)	83820.00
+authoring parser: apply_edit start + syntax read	160560.00
+authoring parser: apply_edit middle + syntax read	161600.00
+authoring parser: apply_edit end + syntax read	167350.00
+authoring parser: set_source full replace + syntax read	127820.00
+authoring parser: malformed -> recovery + diagnostics reads	123290.00
+authoring pipeline: apply_edit start + semantic read	290060.00
+authoring pipeline: apply_edit middle + semantic read	294820.00
+authoring pipeline: apply_edit end + semantic read	303670.00
+authoring pipeline: set_source full replace + semantic read	2110000.00
+authoring pipeline: parser failure -> recovery	979770.00
+authoring pipeline: projection failure -> recovery	1020000.00
+authoring pipeline: cold construction + initial semantic read	291220.00
+zero-copy: tokenize - integers (baseline)	9250.00
+zero-copy: tokenize - short identifiers	9250.00
+zero-copy: tokenize - long identifiers	38160.00
+zero-copy: full parse - integers (baseline)	41210.00
+zero-copy: full parse - short identifiers	40020.00
+zero-copy: full parse - long identifiers	74220.00
+parser: cold - new + ast()	22000.00
+parser: warm - ast() with no source change	45.54
+parser: identity - set_source(same) + ast()	82.48
+parser: full recompute - set_source(new) + ast()	21380.00
+parser: undo/redo cycle (set_source)	21640.00
+parser: apply_edit - single char flip in nested lambda	27170.00
+parity: imperative edit - let init edit	12860.00
+parity: parser apply_edit - let init edit	17030.00
+parser: diagnostics - valid ↔ malformed cycle	7760.00
+realistic: 40 defs - full reparse	371970.00
+realistic: 40 defs - incremental (edit tail)	533300.00
+realistic: 40 defs - incremental (edit head block)	231390.00
+realistic: 40 defs - incremental (edit middle block)	231800.00
+realistic: 80 defs - full reparse	747990.00
+realistic: 80 defs - incremental (edit tail)	1190000.00
+realistic: 80 defs - incremental (edit middle block)	463860.00
+realistic: 160 defs - full reparse	1670000.00
+realistic: 160 defs - incremental (edit tail)	2460000.00
+realistic: 160 defs - incremental (edit middle block)	994580.00
+profile: 80 lets - tokenize only	33210.00
+profile: 80 lets - full reparse	129950.00
+profile: 80 lets - incremental (edit tail)	241420.00
+profile: 80 lets - incremental (edit head)	232550.00
+profile: 320 lets - tokenize only	137410.00
+profile: 320 lets - full reparse	533220.00
+profile: 320 lets - incremental (edit tail)	1030000.00
+profile: 320 lets - incremental (edit head)	979140.00
+profile: 80 lets - tree build (normal events)	70390.00
+profile: 80 lets - tree build (ReuseNode events)	46020.00
+profile: 320 lets - tree build (normal events)	359060.00
+profile: 320 lets - tree build (ReuseNode events)	194020.00
+profile: 20 deep lets - full reparse	173420.00
+profile: 20 deep lets - incremental (edit tail)	231060.00
+profile: 20 very deep lets - full reparse	320400.00
+profile: 20 very deep lets - incremental (edit tail)	443020.00
+profile: 20 deep lets - build_tree (ReuseNode)	51720.00
+profile: 20 deep lets - build_tree_fully_interned (ReuseNode)	71020.00
+profile: closure call overhead - 960 calls	2060.00
+profile: direct array access - 960 calls	2060.00
+parse scaling - small (5 tokens)	3090.00
+parse scaling - medium (15 tokens)	14250.00
+parse scaling - large (30+ tokens)	26400.00
+incremental vs full - edit at start	31300.00
+incremental vs full - edit at end	39860.00
+incremental vs full - edit in middle	41430.00
+sequential edits - typing simulation	6270.00
+sequential edits - backspace simulation	6790.00
+incremental state baseline - repeated parsing	19480.00
+incremental state baseline - similar expressions	8610.00
+memory pressure - large document	61660.00
+worst case - full invalidation	28360.00
+best case - cosmetic change	9550.00
+phase1: full tokenize - 110 tokens	9180.00
+phase1: incremental tokenize - edit at start (110 tokens)	12490.00
+phase1: incremental tokenize - edit in middle (110 tokens)	12450.00
+phase1: incremental tokenize - edit at end (110 tokens)	12080.00
+phase1: full re-tokenize after edit - 110 tokens	9180.00
+parse_cst - small	1950.00
+parse_cst - large	15880.00
+phase3: full CST reparse, no cursor - 110 tokens	29330.00
+phase3: cursor reuse, edit at end - 110 tokens	42800.00
+phase3: cursor reuse, edit at start - 110 tokens	33710.00
+phase4: let body edit - full reparse, no cursor (baseline)	1950.00
+phase4: let body edit - init IntLiteral reused via cursor	1850.00
+phase4: let init edit - cursor	2450.00
+phase4: nested let body edit - multiple inits reused	2750.00
+let-chain: 80 lets - initial parse	290000.00
+let-chain: 320 lets - initial parse	1160000.00
+let-chain: 80 lets - incremental single edit at tail	504540.00
+let-chain: 320 lets - incremental single edit at tail	2090000.00
+let-chain: 80 lets - edit-only at tail	239080.00
+let-chain: 320 lets - edit-only at tail	1020000.00
+let-chain: 80 lets - full reparse	223220.00
+let-chain: 320 lets - full reparse	882120.00
+let-chain: 80 lets - 50-edit session incremental	11970000.00
+let-chain: 80 lets - 50-edit session full reparse	12230000.00
+let-chain: 320 lets - 50-edit session incremental	74560000.00
+let-chain: 320 lets - 50-edit session full reparse	50470000.00
+let-chain: 20 lambda lets - initial parse	248440.00
+let-chain: 20 lambda lets - edit-only at tail	263570.00
+let-chain: 20 lambda lets - full reparse	291030.00
+heavy: large document - initial parse	167930.00
+heavy: wide arithmetic 100 terms - initial parse	153680.00
+heavy: nested application depth 50 - initial parse	662010.00
+heavy: large document - cst parse only	105770.00
+heavy: typing session - 100 edits at end	9380000.00
+heavy: typing session - 100 edits in middle	16180000.00
+heavy: refactoring session - 100 scattered replacements	8460000.00
+heavy: FULL REPARSE - 100 edits at end	17100000.00
+heavy: FULL REPARSE - 100 edits in middle	18730000.00
+heavy: FULL REPARSE - 100 scattered replacements	7880000.00
+heavy: FULL REPARSE - large document initial parse	152400.00
+scale: 100 terms - full reparse	108820.00
+scale: 100 terms - incremental single edit	327110.00
+scale: 100 terms - 50-edit session incremental	8200000.00
+scale: 100 terms - 50-edit session full reparse	6070000.00
+scale: 500 terms - full reparse	545290.00
+scale: 500 terms - incremental single edit	1720000.00
+scale: 500 terms - 50-edit session incremental	54480000.00
+scale: 500 terms - 50-edit session full reparse	28620000.00
+scale: 1000 terms - full reparse	1160000.00
+scale: 1000 terms - incremental single edit	3630000.00
+scale: 1000 terms - 50-edit session incremental	117880000.00
+scale: 1000 terms - 50-edit session full reparse	64400000.00
+grammar A (hand): let-chain 80 - initial parse	136990.00
+grammar B (interp): let-chain 80 - initial parse	244850.00
+grammar A (hand): deep lambda tree - full parse	183680.00
+grammar B (interp): deep lambda tree - full parse	329130.00
+grammar A (hand): let-chain 80 - incremental edit session (8 edits)	666750.00
+grammar B (interp): let-chain 80 - incremental edit session (8 edits)	718230.00
+grammar A (hand): deep lambda tree - incremental edit session	1120000.00
+grammar B (interp): deep lambda tree - incremental edit session	979810.00
+fold benchmark: 80 lets - initial parse+fold	278790.00
+fold benchmark: 80 lets - incremental fold after single edit	243170.00
+fold benchmark: 320 lets - initial parse+fold	1160000.00
+fold benchmark: 320 lets - incremental fold after single edit	1020000.00
+concrete-syntax-tree - token constructor	33.37
+concrete-syntax-tree - node constructor from 32 children	198.35
+concrete-syntax-tree - equality identical 32 children	330.78
+concrete-syntax-tree - equality mismatch hash fast path	14.55
+interner - intern_token cold miss	132.26
+interner - intern_token warm hit	52.37
+build_tree - x + 1	415.57
+build_tree_interned - x + 1, cold interner	651.65
+build_tree_interned - x + 1, warm interner	463.91
+build_tree - 100 identical ident tokens	3060.00
+build_tree_interned - 100 identical tokens, warm interner	4020.00
+build_tree_fully_interned - x + x, cold	852.28
+build_tree_fully_interned - x + x, warm	636.56
+build_tree_interned - x + x, warm	501.86
+build_tree - x + x	435.40
+node_interner - intern_node cold miss	104.72
+node_interner - intern_node warm hit	92.30
+parse_cst - end-to-end	4830.00
+block-reparse: 80 blocks - edit inside block	327500.00
+block-reparse: 320 blocks - edit inside block	1560000.00
+block-reparse: 80 blocks - full reparse (baseline)	751440.00
+block-reparse: 320 blocks - full reparse (baseline)	3310000.00
+block-reparse: 80 blocks - 50-edit session	27020000.00
+block-reparse: 320 blocks - 50-edit session	116140000.00
+full parse - simple	1530.00
+full parse - lambda	4090.00
+full parse - nested lambdas	7870.00
+full parse - arithmetic	5190.00
+full parse - complex	13790.00
+tokenization	653.36
+incremental - initial parse	1960.00
+incremental - small edit	6300.00
+incremental - multiple edits	11640.00
+incremental - replacement	9880.00
+damage tracking	18.18
+error recovery - valid	4110.00
+error recovery - error	4850.00
+full parse - let	4370.00
+full parse - nested let	8760.00
+incremental - let body edit	11220.00
+incremental - let init edit	12970.00
+bench: zero-width boundary reuse regular items=8 old=plain zw=0	3350.00
+bench: zero-width boundary reuse regular items=8 old=plain zw=1	4690.00
+bench: zero-width boundary reuse regular items=8 old=plain zw=2	5750.00
+bench: zero-width boundary reuse regular items=8 old=plain zw=4	7340.00
+bench: zero-width boundary reuse regular items=8 old=plain zw=8	10010.00
+bench: zero-width boundary reuse regular items=8 old=plain zw=16	16780.00
+bench: zero-width boundary reuse repeat items=64 old=plain zw=0	1580.00
+bench: zero-width boundary reuse repeat items=64 old=plain zw=1	2360.00
+bench: zero-width boundary reuse repeat items=64 old=plain zw=2	2820.00
+bench: zero-width boundary reuse repeat items=64 old=plain zw=4	3730.00
+bench: zero-width boundary reuse repeat items=64 old=plain zw=8	5520.00
+bench: zero-width boundary reuse repeat items=64 old=plain zw=16	9460.00
+bench: zero-width boundary reuse regular items=4 old=plain zw=8	5370.00
+bench: zero-width boundary reuse repeat items=16 old=plain zw=8	3400.00
+bench: zero-width boundary reuse regular items=8 old=token-interned zw=16	16430.00
+bench: zero-width boundary reuse regular items=8 old=fully-interned zw=16	16620.00
+bench: zero-width boundary reuse repeat items=64 old=token-interned zw=16	9340.00
+bench: zero-width boundary reuse repeat items=64 old=fully-interned zw=16	9310.00
+core ownership: LexResult::with_starts 10000 tokens	56540.00
+block reparse: direct isolated parse and diagnostics	1060.00
+generated lexer: 32 candidate scaling	294790.00
+generated lexer: full prefix lex	721480.00
+generated lexer: TokenBuffer construction	1260000.00
+generated lexer: TokenBuffer edit and restore	2690000.00
+markdown: recovery-parity-heavy doc - lowering SyntaxNode -> Block	556900.00
+markdown: recovery-parity-heavy doc - lowering SyntaxNode -> MarkdownIR -> Block	1760000.00
+perf residual: mixed 10k tokenize	10680000.00
+perf residual: mixed 10k CST	63950000.00
+perf residual: mixed 2k CST plus AST	10490000.00
+perf residual: mixed 10k CST plus AST	76160000.00
+perf residual: mixed 2k direct Block lowering	2140000.00
+perf residual: mixed 10k direct Block lowering	13000000.00
+perf residual: mixed 2k recursive Block lowering	1300000.00
+perf residual: mixed 10k recursive Block lowering	7000000.00
+perf residual: mixed 2k MarkdownIR to Block	5510000.00
+perf residual: mixed 10k MarkdownIR to Block	37600000.00
+perf residual: mixed 2k MarkdownIR construction	5210000.00
+perf residual: mixed 10k MarkdownIR construction	38920000.00
+perf residual: mixed 2k MarkdownIR Block adapter	227150.00
+perf residual: mixed 10k MarkdownIR Block adapter	1150000.00
+perf residual: heading 2k CST	4170000.00
+perf residual: heading 10k CST	25480000.00
+perf residual: paragraph 2k CST	23470000.00
+perf residual: paragraph 10k CST	140230000.00
+perf residual: list 2k CST	28390000.00
+perf residual: list 10k CST	162040000.00
+perf residual: fenced code 2k CST	1220000.00
+perf residual: fenced code 10k CST	7540000.00
+perf residual: heading 2k recursive Block	1290000.00
+perf residual: heading 10k recursive Block	7780000.00
+perf residual: paragraph 2k recursive Block	2460000.00
+perf residual: paragraph 10k recursive Block	19570000.00
+perf residual: list 2k recursive Block	3460000.00
+perf residual: list 10k recursive Block	25530000.00
+perf residual: fenced code 2k recursive Block	685480.00
+perf residual: fenced code 10k recursive Block	3350000.00
+perf residual: real README excerpt CST	214820.00
+perf residual: real README excerpt CST plus AST	261080.00
+perf residual: real README excerpt direct Block lowering	63220.00
+perf residual: real README excerpt MarkdownIR to Block	143620.00
+perf residual: mixed 10k heading edit at start	204300.00
+perf residual: mixed 10k list edit in first third	461340.00
+perf residual: mixed 10k paragraph edit in middle	678180.00
+perf residual: mixed 10k code edit at end	1270000.00
+perf envelope: tokenize 10 paragraphs	33880.00
+perf envelope: tokenize 100 paragraphs	326540.00
+perf envelope: tokenize 500 paragraphs	1700000.00
+perf envelope: CST 10 paragraphs	122250.00
+perf envelope: CST 100 paragraphs	1220000.00
+perf envelope: CST 500 paragraphs	6600000.00
+perf envelope: CST plus AST 10 paragraphs	141540.00
+perf envelope: CST plus AST 100 paragraphs	1440000.00
+perf envelope: CST plus AST 500 paragraphs	7500000.00
+perf envelope: isolated AST fold 10 paragraphs	27540.00
+perf envelope: isolated AST fold 100 paragraphs	269660.00
+perf envelope: isolated AST fold 500 paragraphs	1450000.00
+perf envelope: isolated MarkdownIR 100 paragraphs	868500.00
+perf envelope: isolated MarkdownIR 500 paragraphs	4440000.00
+perf envelope: imperative AST cycle 10 paragraphs	37490.00
+perf envelope: imperative AST cycle 100 paragraphs	46960.00
+perf envelope: imperative AST cycle 500 paragraphs	80840.00
+perf envelope: reactive syntax cycle 10 paragraphs	41610.00
+perf envelope: reactive syntax cycle 100 paragraphs	62030.00
+perf envelope: reactive syntax cycle 500 paragraphs	152870.00
+perf envelope: reactive AST cycle 10 paragraphs	46210.00
+perf envelope: reactive AST cycle 100 paragraphs	89480.00
+perf envelope: reactive AST cycle 500 paragraphs	265640.00
+markdown: 10x (~200 lines) - tokenize	98360.00
+markdown: 10x (~200 lines) - full parse	676990.00
+markdown: 10x (~200 lines) - incremental	20570.00
+markdown: 50x (~1000 lines) - tokenize	506370.00
+markdown: 50x (~1000 lines) - full parse	3380000.00
+markdown: 50x (~1000 lines) - incremental	92800.00
+markdown: 100x (~2000 lines) - tokenize	1080000.00
+markdown: 100x (~2000 lines) - full parse	6940000.00
+markdown: 100x (~2000 lines) - incremental	124270.00
+markdown: realistic doc - full parse (CST)	200520.00
+markdown: realistic doc - full parse (CST+AST)	254000.00
+markdown: realistic doc - tokenize only	47130.00
+markdown: realistic doc - lowering SyntaxNode -> Block	55660.00
+markdown: realistic doc - lowering SyntaxNode -> MarkdownIR -> Block	138900.00
+markdown: 50x doc - lowering SyntaxNode -> Block	715870.00
+markdown: 50x doc - lowering SyntaxNode -> MarkdownIR -> Block	1840000.00
+markdown: realistic doc - incremental (edit paragraph)	71690.00
+markdown: realistic doc - incremental (edit heading)	11910.00
+markdown: realistic doc - incremental (edit list item)	40880.00
+markdown: realistic doc - incremental (edit code block)	21220.00
+source list ownership walk: 16 nested levels	7080.00
+source list ownership walk: 64 nested levels	99720.00
+source list ownership walk: 256 nested levels	1510000.00
+same-line list facts: 1024 markers	4190000.00
+same-line list facts: 1024 markers stateless control	28660000.00
+reference definition: consecutive 256 tokenize	264140.00
+reference definition: consecutive 256 parse	955960.00
+reference definition: consecutive 1024 parse	3830000.00
+reactive keyed MarkdownIR: direct full cycle 2500 blocks	62160000.00
+reactive keyed MarkdownIR: shell full cycle 2500 blocks	11690000.00
+reactive keyed MarkdownIR: instrumented shell calibration 2500 blocks	13140000.00
+Markdown projection: direct IR to Block full cycle 2500 blocks	64540000.00
+Markdown projection: keyed attachment full cycle 2500 blocks	13600000.00
+Markdown projection: compatibility Block parser full cycle 2500 blocks	967460.00
+Markdown semantic: keyed attachment full cycle 2500 blocks	13850000.00
+Markdown semantic: Loomark late replacement full cycle 500 blocks	1940000.00
+Markdown semantic: direct Parser Block full cycle 2500 blocks	71320000.00
+Markdown semantic: direct initial read 2500 blocks	34220000.00
+Markdown semantic: syntax-only direct initial read 2500 blocks	30720000.00
+Markdown semantic: attachment initial read 2500 blocks	67000000.00
+Markdown semantic: projection initial read 2500 blocks	81470000.00
+perf source-aware IR Block projection mixed 2k	384320.00
+perf source-aware IR Block projection mixed 10k	2010000.00
+perf indented source: compatibility fold 2k	1770000.00
+perf indented source: compatibility fold 10k	10190000.00
+perf indented source: source-aware fold 2k	1170000.00
+perf indented source: source-aware fold 10k	6130000.00
+perf envelope: token buffer build 10 paragraphs	37110.00
+perf envelope: token buffer build 100 paragraphs	364250.00
+perf envelope: token buffer build 500 paragraphs	1850000.00
+perf envelope: pretokenized CST 10 paragraphs	81040.00
+perf envelope: pretokenized CST 100 paragraphs	827240.00
+perf envelope: pretokenized CST 500 paragraphs	4190000.00
+perf envelope: token buffer rebuild cycle 100 paragraphs	726370.00
+perf envelope: token buffer rebuild cycle 500 paragraphs	3750000.00
+perf envelope: token buffer update cycle 100 paragraphs	5520.00
+perf envelope: token buffer update cycle 500 paragraphs	5710.00
+nested blockquote stack: depth 8 with 64 lines	338680.00
+nested blockquote stack: depth 1 with 64 lines	138420.00
+nested blockquote stack: depth 32 with 64 lines	1720000.00
+nested blockquote stack: depth 128 with 64 lines	15650000.00
+nested blockquote stack: depth 8 with 128 lines	687100.00
+nested blockquote stack: depth 8 with 256 lines	1350000.00
+nested blockquote stack control: paragraph	1230000.00
+nested blockquote stack control: mixed	2550000.00
+nested blockquote stack control: HTML	608790.00
+nested blockquote stack control: fenced code	426960.00
+perf envelope: isolated block reparse cycle 10 paragraphs	28700.00
+perf envelope: isolated block reparse cycle 100 paragraphs	33760.00
+perf envelope: isolated block reparse cycle 500 paragraphs	53280.00
+perf envelope: isolated mode relex cycle 10 paragraphs	1370.00
+perf envelope: isolated mode relex cycle 100 paragraphs	1410.00
+perf envelope: isolated mode relex cycle 500 paragraphs	1460.00
+core ownership: equal-cardinality mode relex cycle 500 paragraphs	1420.00
+integrated session replay: 1024 lines	257510.00
+integrated stateless replay control: 1024 lines	37840000.00
+markdown canonical checked first-candidate success	5280.00
+markdown canonical checked late success	14130.00
+markdown canonical checked bounded failure	10550.00
+markdown canonical checked flat adjacency	27110.00
+markdown canonical checked recursive nesting	32900.00
+markdown canonical checked marker-backslash-heavy text	70070.00
+markdown canonical checked link-code opacity	54770.00
+markdown canonical checked Unicode punctuation	21440.00
+Markdown document updates: practical 500-block exact edits	1200000.00
+Markdown document updates: scaling 2500-block exact edits	5940000.00
+Markdown document updates: 2500-block insertion fallback	19010000.00
+Markdown document updates: 2500-block definition fallback	36940000.00
+perf source-bound benchmark control	8.90
+perf source-bound parse_document 100 paragraphs	2630000.00
+perf source-bound semantic_read 100 paragraphs	9.97
+perf source-bound Block adapter 100 paragraphs	127030.00
+perf source-bound mdast adapter 100 paragraphs	714770.00
+perf source-bound preserve rewrite 100 paragraphs	19.66
+perf source-bound local rewrite selection	734.21
+perf source-bound IR-only target through read	102270.00
+perf source-bound attachment source_document	1410.00
+bench: deep unclosed shortcut unwind 512	19290.00
+bench: deep unclosed shortcut unwind 2048	80110.00
+bench: deep unclosed parenthesis unwind 512	6390.00
+bench: deep unclosed parenthesis unwind 2048	26260.00
+bench: deep balanced shortcut resolution 512	7380000.00
+bench: deep balanced shortcut resolution 2048	20330000.00
+bench: deep balanced parenthesis projection 512	26460.00
+bench: deep balanced parenthesis projection 2048	108460.00
+line-end cache: depth 1 uncached	74570.00
+line-end cache: depth 1 cached	54690.00
+line-end cache: depth 8 uncached	404210.00
+line-end cache: depth 8 cached	151290.00
+line-end cache: depth 32 uncached	3400000.00
+line-end cache: depth 32 cached	666920.00
+line-end cache: depth 128 uncached	44960000.00
+line-end cache: depth 128 cached	5740000.00
+markdown unterminated inline comments 1024x tokenize	241470.00
+markdown unterminated inline comments 4096x tokenize	1230000.00
+markdown angle-free 4096x production tokenize	9330000.00
+markdown angle-free 4096x stateless tokenize	25870000000.00
+markdown greater-than-heavy 4096x production tokenize	8460000.00
+markdown greater-than-heavy 4096x stateless tokenize	23660000000.00
+markdown successful single-line inline HTML 512x production tokenize	1240000.00
+markdown successful single-line inline HTML 512x stateless tokenize	2380000.00
+markdown successful multiline inline HTML 512x production tokenize	1400000.00
+markdown successful multiline inline HTML 512x stateless tokenize	1870000.00
+markdown successful single-line inline HTML 512x CST	5430000.00
+markdown successful multiline inline HTML 512x CST	7620000.00
+markdown backtick-bearing inline HTML 512x CST	4030000.00
+markdown successful single-line inline HTML 512x CST plus IR	6980000.00
+markdown successful multiline inline HTML 512x CST plus IR	9240000.00
+markdown backtick-bearing inline HTML 512x CST plus IR	5090000.00
+perf residual: inline code index 512 motifs	92500.00
+perf residual: inline code index 2048 motifs	527760.00
+perf residual: inline link index 512 motifs	841050.00
+perf residual: inline link index 2048 motifs	3980000.00
+perf residual: inline delimiter plan 512 motifs	1080000.00
+perf residual: inline delimiter plan 2048 motifs	6220000.00
+perf residual: complete inline analysis 512 motifs	2200000.00
+perf residual: complete inline analysis 2048 motifs	10780000.00
+detached fence source scan: 256 lines	2350000.00
+detached fence source scan: 1024 lines	37580000.00
+detached fence replay from middle: 1024 lines	257340.00
+detached fence replay from middle: 1024 lines stateless control	38030000.00
+detached fence replay: 256 lines	45670.00
+detached fence replay: 1024 lines	180980.00
+bench: delimiter resolver failed opener search R=512	55250.00
+bench: delimiter resolver failed opener search R=1024	114120.00
+bench: delimiter resolver failed opener search R=2048	224600.00
+delimiter prototype: representative CST	2030000.00
+delimiter prototype: representative CST and MarkdownIR	3540000.00
 delimiter prototype: matched plain CST	1030000.00
-delimiter prototype: mixed Markdown CST	2170000.00
-delimiter prototype: HTML control CST	392640.00
-delimiter prototype: fenced-code control CST	241070.00
-delimiter prototype: representative tokenize only	412290.00
-delimiter prototype: representative incremental edit and restore	79630.00
-markdown code-conflict 64x full parse	1060000.00
-markdown code-conflict token-count control 64x full parse	1060000.00
-markdown code-conflict 256x full parse	4670000.00
-markdown code-conflict token-count control 256x full parse	4920000.00
-markdown adversarial unmatched opener small full parse	5570000.00
-markdown adversarial unmatched opener small plain control	205400.00
-markdown adversarial unmatched opener large full parse	36940000.00
-markdown adversarial unmatched opener large plain control	1030000.00
-markdown adversarial nested-link depth 32 full parse	105440.00
-markdown adversarial nested-link depth 48 full parse	152900.00
-markdown delimiter-heavy 64x full parse	3390000.00
-markdown plain-control 64x full parse	250440.00
-markdown delimiter-heavy 256x full parse	16380000.00
-markdown plain-control 256x full parse	1040000.00
-markdown delimiter-heavy 64x incremental edit+restore	7820000.00
-markdown plain-control 64x incremental edit+restore	990960.00
-markdown delimiter-heavy 256x incremental edit+restore	39170000.00
-markdown plain-control 256x incremental edit+restore	3970000.00
-bench: code-span delimiter index R=512	26670.00
-bench: code-span delimiter index R=1024	58410.00
-bench: code-span delimiter index R=2048	131250.00
-atomic multi-edit: bounded forest 2500 blocks, 10 edits	1200000.00
-atomic multi-edit: bounded forest 2500 blocks, 32 edits	2870000.00
-atomic multi-edit: full-parse fallback 2500 blocks, 100 edits	9120000.00
-payload generated lexer: full prefix lex	627710.00
-payload generated lexer: TokenBuffer construction	166190000.00
-payload generated lexer: TokenBuffer edit and restore	345610000.00
-bench: token_at_offset interior hit mid-tree	1970.00
-bench: token_at_offset boundary Between mid-tree	3710.00
-bench: token_at_offset out-of-range miss (full scan)	3970.00
-bench: build_tree with ReuseNode (rebuild_subtree)	122490.00
-bench: build_tree_interned with ReuseNode (re_intern_tokens_only)	311420.00
-bench: EventBuffer push_parser_reuse_node_rebased (matching source rebase)	166170.00
-bench: EventBuffer push_parser_reuse_node_rebased_unchecked (validated source rebase)	123090.00
-bench: text_len hand-written	705800.00
-bench: text_len via accept_fold[TextLen]	491640.00
-bench: text_len via closure fold	1050000.00
-bench: node_count hand-written	429480.00
-bench: node_count via accept_transform_fold[NodeCount]	421940.00
-bench: node_count via closure transform_fold	646250.00
-bench: token_count (trivia filter) via CstElement::token_count	658730.00
-core ownership: CST public construction from 32 children	187.09
-core ownership: CST package-owned construction from 32 children	136.61
-classified CST: package-owned construction from 32 token children	234.19
-classified CST: package-owned construction from 32 node children	170.37
+delimiter prototype: mixed Markdown CST	2280000.00
+delimiter prototype: HTML control CST	382240.00
+delimiter prototype: fenced-code control CST	243450.00
+delimiter prototype: representative tokenize only	443340.00
+delimiter prototype: representative incremental edit and restore	77070.00
+markdown code-conflict 64x full parse	1190000.00
+markdown code-conflict token-count control 64x full parse	1120000.00
+markdown code-conflict 256x full parse	5040000.00
+markdown code-conflict token-count control 256x full parse	4990000.00
+markdown adversarial unmatched opener small full parse	6000000.00
+markdown adversarial unmatched opener small plain control	230930.00
+markdown adversarial unmatched opener large full parse	38720000.00
+markdown adversarial unmatched opener large plain control	966990.00
+markdown adversarial nested-link depth 32 full parse	109360.00
+markdown adversarial nested-link depth 48 full parse	163380.00
+markdown delimiter-heavy 64x full parse	3470000.00
+markdown plain-control 64x full parse	261560.00
+markdown delimiter-heavy 256x full parse	18180000.00
+markdown plain-control 256x full parse	1080000.00
+markdown delimiter-heavy 64x incremental edit+restore	8460000.00
+markdown plain-control 64x incremental edit+restore	1030000.00
+markdown delimiter-heavy 256x incremental edit+restore	42790000.00
+markdown plain-control 256x incremental edit+restore	4200000.00
+bench: code-span delimiter index R=512	29620.00
+bench: code-span delimiter index R=1024	65180.00
+bench: code-span delimiter index R=2048	138060.00
+atomic multi-edit: bounded forest 2500 blocks, 10 edits	1230000.00
+atomic multi-edit: bounded forest 2500 blocks, 32 edits	3110000.00
+atomic multi-edit: full-parse fallback 2500 blocks, 100 edits	9590000.00
+payload generated lexer: full prefix lex	636470.00
+payload generated lexer: TokenBuffer construction	167600000.00
+payload generated lexer: TokenBuffer edit and restore	352240000.00
+bench: token_at_offset interior hit mid-tree	2150.00
+bench: token_at_offset boundary Between mid-tree	4060.00
+bench: token_at_offset out-of-range miss (full scan)	4340.00
+bench: build_tree with ReuseNode (rebuild_subtree)	133610.00
+bench: build_tree_interned with ReuseNode (re_intern_tokens_only)	328590.00
+bench: EventBuffer push_parser_reuse_node_rebased (matching source rebase)	174240.00
+bench: EventBuffer push_parser_reuse_node_rebased_unchecked (validated source rebase)	127440.00
+bench: text_len hand-written	928930.00
+bench: text_len via accept_fold[TextLen]	549330.00
+bench: text_len via closure fold	1110000.00
+bench: node_count hand-written	452390.00
+bench: node_count via accept_transform_fold[NodeCount]	448890.00
+bench: node_count via closure transform_fold	653160.00
+bench: token_count (trivia filter) via CstElement::token_count	695360.00
+core ownership: CST public construction from 32 children	196.30
+core ownership: CST package-owned construction from 32 children	151.92
+classified CST: package-owned construction from 32 token children	237.74
+classified CST: package-owned construction from 32 node children	174.15
