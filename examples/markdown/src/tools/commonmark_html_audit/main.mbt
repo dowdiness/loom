@@ -27,7 +27,7 @@ struct LoadedCorpus {
 
 ///|
 #derive(Eq, Debug)
-enum AuditOutcome {
+pub(all) enum AuditOutcome {
   Pass
   LexError
   ParserDiagnostics
@@ -298,15 +298,11 @@ fn markdown_ir_assistance(ir : @markdown.MarkdownIR) -> MarkdownIRAssistance {
 ///|
 fn CommonMarkSpecExample::assessment(
   self : CommonMarkSpecExample,
-) -> AuditAssessment raise {
+) -> AuditAssessment {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-audit:" + self.example.to_string(),
   )
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, self.markdown) catch {
-    @core.LexError(_) =>
-      return AuditAssessment::{ outcome: LexError, html_matches: false, }
-    error => raise error
-  }
+  let (cst, diagnostics) = @markdown.parse_cst(source_id, self.markdown)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),
@@ -399,7 +395,7 @@ fn flush_section(state : SectionState?) -> Unit {
 }
 
 ///|
-fn audit_examples(examples : Array[CommonMarkSpecExample]) -> AuditCounts raise {
+fn audit_examples(examples : Array[CommonMarkSpecExample]) -> AuditCounts {
   for
     example in examples
     section = (None : SectionState?), total = AuditCounts::empty() {
@@ -462,13 +458,7 @@ fn main {
     "\tpinned=true",
   )
   println("kind\tsection\texample\tcategory\thtml-match")
-  let counts = audit_examples(corpus.examples) catch {
-    err => {
-      println("error: " + err.to_string())
-      @sys.exit(1)
-      return
-    }
-  }
+  let counts = audit_examples(corpus.examples)
   print_counts("total", "all", counts)
   println(
     "completion\tall\tcomplete=" +

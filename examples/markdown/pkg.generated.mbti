@@ -56,7 +56,7 @@ pub fn markdown_semantic_read_to_block(MarkdownSemanticRead) -> Block
 
 pub fn markdown_semantic_read_to_mdast_json_with_positions(MarkdownSemanticRead) -> @json.Json
 
-pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : MarkdownExtensions) -> MarkdownDocument raise Failure
+pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : MarkdownExtensions) -> MarkdownDocument
 
 pub fn parse_block_ast(@diagnostic.SourceId, String) -> Block
 
@@ -100,7 +100,7 @@ pub impl Show for Block
 pub(all) struct IncrementalParser {
   // private fields
 }
-pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : MarkdownExtensions) -> Self raise Failure
+pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : MarkdownExtensions) -> Self
 pub fn IncrementalParser::snapshot(Self) -> MarkdownDocument
 pub fn IncrementalParser::update(Self, String, changes? : @text_change.ChangeSet) -> Unit raise
 

@@ -390,7 +390,7 @@ fn produce_html_block_open(
 ///|
 fn produce_token_from(
   token : Token,
-  start : Int32,
+  _start : Int32,
   len : Int32,
   mode : MarkdownLexMode,
 ) -> (@loom.LexStep[Token], MarkdownLexMode) {

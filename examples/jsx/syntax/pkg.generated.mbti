@@ -2,6 +2,7 @@
 package "dowdiness/jsx/syntax"
 
 import {
+  "dowdiness/loom",
   "dowdiness/seam",
   "moonbitlang/core/debug",
 }
@@ -50,6 +51,7 @@ pub fn SyntaxKind::output(Self, &Logger) -> Unit
 pub fn SyntaxKind::to_raw(Self) -> @seam.RawKind
 pub fn SyntaxKind::to_repr(Self) -> @debug.Repr
 pub fn SyntaxKind::to_string(Self) -> String
+pub impl @loom.SyntaxKinds for SyntaxKind
 pub impl @seam.FromRawKind for SyntaxKind
 pub impl @seam.IsError for SyntaxKind
 pub impl @seam.IsTrivia for SyntaxKind

@@ -2408,15 +2408,6 @@ fn token_is_indented_code_leftover(token : Token) -> Bool {
 }
 
 ///|
-fn leftover_token_payload_indent(token : Token) -> Int32? {
-  match token {
-    HtmlBlockOpen(text) | HtmlText(text) | CodeText(text) =>
-      Some(count_leading_indent(text))
-    _ => None
-  }
-}
-
-///|
 /// HTML and fence openers may already have switched the lexer mode after a
 /// four-space indent. Keep leftover same-line tokens inside the opener, but
 /// only continue onto later lines that still meet the indent requirement.
@@ -2773,11 +2764,6 @@ fn parse_list_item_with_marker_start_column_in_context(
       quote_context~,
     )
   })
-}
-
-///|
-fn parse_list_item(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
-  parse_list_item_with_marker_start_column(ctx, None)
 }
 
 ///|

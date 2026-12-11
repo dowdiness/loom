@@ -20,7 +20,7 @@ pub fn IncrementalParser::IncrementalParser(
   source : String,
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
   extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
-) -> IncrementalParser raise Failure {
+) -> IncrementalParser {
   let document = parse(source, source_id~, extensions~)
   { source_id, extensions, source, document, }
 }

@@ -93,9 +93,7 @@ fn markdown_ir_canonical_candidate_matches(
   markdown : String,
   extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
 ) -> Bool {
-  let (cst, diagnostics) = parse_cst(source_id, markdown) catch {
-    _ => return false
-  }
+  let (cst, diagnostics) = parse_cst(source_id, markdown)
   let reparsed = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),
