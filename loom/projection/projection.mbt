@@ -53,30 +53,12 @@ pub fn[Id] IdentityBaseline::from_leaves(
   { leaves: ReadOnlyArray::from_array(out) }
 }
 
-fn target_source_length(changes : @text_change.ChangeSet) -> Int {
-  let mut total = changes.source_length()
-  changes.each(fn(ch) {
-    match ch {
-      ReplaceRange(delete_len~, inserted~, ..) =>
-        total += inserted.length() - delete_len
-      ReplaceAll(_) => abort("unreachable: ChangeSet rejects ReplaceAll")
-    }
-  })
-  total
-}
-
-priv struct ProjectedSpan {
-  range : @diagnostic.TextRange
-  touched : Bool
-}
-
 fn project_offset(
   offset : Int,
   changes : @text_change.ChangeSet,
   bias_end : Bool,
-) -> (Int, Bool) {
+) -> Int {
   let mut delta = 0
-  let mut touched = false
   changes.each(fn(ch) {
     match ch {
       ReplaceRange(start~, delete_len~, inserted~) => {
@@ -86,7 +68,6 @@ fn project_offset(
           delta += ins_len - delete_len
         } else if start < offset ||
           (start == offset && bias_end && delete_len == 0) {
-          touched = true
           if bias_end {
             delta += start + ins_len - offset
           } else {
@@ -97,23 +78,22 @@ fn project_offset(
       ReplaceAll(_) => abort("unreachable: ChangeSet rejects ReplaceAll")
     }
   })
-  (offset + delta, touched)
+  offset + delta
 }
 
 fn project_range(
   range : @diagnostic.TextRange,
   changes : @text_change.ChangeSet,
   new_len : Int,
-) -> ProjectedSpan {
-  let (ps, t1) = project_offset(range.start().value(), changes, false)
-  let (pe, t2) = project_offset(range.end().value(), changes, true)
+) -> @diagnostic.TextRange {
+  let ps = project_offset(range.start().value(), changes, false)
+  let pe = project_offset(range.end().value(), changes, true)
   if ps < 0 || pe < ps || pe > new_len {
     abort("internal invariant violated: projected range out of bounds")
   }
-  let projected_range = @diagnostic.TextRange::from_offsets(ps, pe) catch {
+  @diagnostic.TextRange::from_offsets(ps, pe) catch {
     _ => abort("unreachable: validated projected range")
   }
-  { range: projected_range, touched: t1 || t2 }
 }
 
 fn ranges_overlap(a : @diagnostic.TextRange, b : @diagnostic.TextRange) -> Bool {
@@ -136,8 +116,8 @@ pub fn[Id] IdentityBaseline::realign(
 ) -> ReadOnlyArray[IdentifiedLeaf[Id]] {
   let old_n = self.leaves.length()
   let new_n = leaves.length()
-  let new_len = target_source_length(changes)
-  let projected : Array[ProjectedSpan] = Array(capacity=old_n)
+  let new_len = changes.result_length()
+  let projected : Array[@diagnostic.TextRange] = Array(capacity=old_n)
   for old in self.leaves {
     projected.push(project_range(old.range, changes, new_len))
   }
@@ -150,7 +130,7 @@ pub fn[Id] IdentityBaseline::realign(
     for i = 0; i < old_n; i = i + 1 {
       if !used[i] &&
         self.leaves[i].key == leaf.key &&
-        projected[i].range == leaf.range {
+        projected[i] == leaf.range {
         used[i] = true
         matched[j] = Some(self.leaves[i].id)
         break
@@ -171,7 +151,7 @@ pub fn[Id] IdentityBaseline::realign(
     for i = 0; i < old_n; i = i + 1 {
       if !used[i] &&
         self.leaves[i].key == leaf.key &&
-        ranges_overlap(projected[i].range, leaf.range) {
+        ranges_overlap(projected[i], leaf.range) {
         old_cand_count[i] += 1
         new_cand_count[j] += 1
         new_cand_old[j] = i

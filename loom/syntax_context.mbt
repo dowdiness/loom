@@ -7,6 +7,9 @@ pub(all) suberror Recover
 /// Handle to a completed syntax node that can be wrapped via `SyntaxContext::wrap`.
 pub struct CompletedMarker {
   priv pos : Int
+  priv start_offset : Int
+  priv start_tok_pos : Int
+  priv lookahead_end : Int
 }
 
 /// Context key for context-sensitive subtree reuse.
@@ -51,6 +54,8 @@ pub struct SyntaxContext[T, K] {
   priv scope_stack : Array[ReuseScope]
   priv lookahead_stack : Array[Int]
   priv recorded_meta : @hashmap.HashMap[NodeLookupKey, NodeReuseMeta]
+  priv mut speculative_depth : Int
+  priv meta_undo : Array[(NodeLookupKey, NodeReuseMeta?)]
   priv policy : @seam.CstMetadataPolicy
   priv trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
   priv eof_raw_kind : @seam.RawKind
@@ -86,12 +91,38 @@ fn[T, K] SyntaxContext::new(
     scope_stack: [],
     lookahead_stack: [],
     recorded_meta: @hashmap.HashMap([]),
+    speculative_depth: 0,
+    meta_undo: [],
     policy,
     trivia_raw_kinds,
     eof_raw_kind,
     reuse,
     reuse_count: 0,
     _marker: None,
+  }
+}
+
+fn[T, K] SyntaxContext::record_meta(
+  self : SyntaxContext[T, K],
+  key : NodeLookupKey,
+  meta : NodeReuseMeta,
+) -> Unit {
+  if self.speculative_depth > 0 {
+    self.meta_undo.push((key, self.recorded_meta.get(key)))
+  }
+  self.recorded_meta.set(key, meta)
+}
+
+fn[T, K] SyntaxContext::rollback_meta(
+  self : SyntaxContext[T, K],
+  saved_undo : Int,
+) -> Unit {
+  while self.meta_undo.length() > saved_undo {
+    match self.meta_undo.pop() {
+      Some((key, Some(prev))) => self.recorded_meta.set(key, prev)
+      Some((key, None)) => self.recorded_meta.remove(key)
+      None => break
+    }
   }
 }
 
@@ -224,6 +255,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
   }
   self.flush_leading_trivia()
   let start_offset = self.current_byte_offset()
+  let start_tok_pos = self.pos
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   let scope = self.current_scope()
   let (candidate, old_start, new_lookahead_end, token_count) = match
@@ -235,17 +267,24 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
     return None
   }
   self.record_lookahead_end(new_lookahead_end)
-  self.recorded_meta.set(
+  self.record_meta(
     { start: start_offset, kind: raw_kind },
     { scope, lookahead_end: new_lookahead_end, token_count },
   )
-  reuse.copy_descendant_meta(candidate, old_start, start_offset, self.recorded_meta)
+  reuse.copy_descendant_meta(candidate, old_start, start_offset, (k, m) => self.record_meta(
+    k, m,
+  ))
   let ev_pos = self.events.length()
   self.events.push(
     Reuse(node=candidate, source_start=start_offset, forward_parent=None),
   )
   self.reuse_count += 1
-  Some({ pos: ev_pos })
+  Some({
+    pos: ev_pos,
+    start_offset,
+    start_tok_pos,
+    lookahead_end: new_lookahead_end,
+  })
 }
 
 fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
@@ -536,7 +575,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   }
   body()
   let lookahead_end = self.pop_lookahead()
-  self.recorded_meta.set(
+  self.record_meta(
     { start: start_offset, kind: raw_kind },
     {
       scope: self.current_scope(),
@@ -545,7 +584,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
     },
   )
   self.events.push(Finish)
-  { pos: start_pos }
+  { pos: start_pos, start_offset, start_tok_pos, lookahead_end }
 }
 
 /// Handle for an explicitly opened syntax node (for iterative stack-based parsers).
@@ -580,7 +619,7 @@ pub fn[T, K] SyntaxContext::close_node(
     abort("SyntaxContext::close_node called out of LIFO order")
   }
   let lookahead_end = self.pop_lookahead()
-  self.recorded_meta.set(
+  self.record_meta(
     { start: open.start_offset, kind: open.raw_kind },
     {
       scope: self.current_scope(),
@@ -589,7 +628,12 @@ pub fn[T, K] SyntaxContext::close_node(
     },
   )
   self.events.push(Finish)
-  { pos: open.start_pos }
+  {
+    pos: open.start_pos,
+    start_offset: open.start_offset,
+    start_tok_pos: open.start_tok_pos,
+    lookahead_end,
+  }
 }
 
 pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
@@ -601,6 +645,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
   let new_pos = self.events.length()
   let prev_event = self.events[completed.pos]
   let raw_kind = @seam.ToRawKind::to_raw(kind)
+  self.lookahead_stack.push(completed.lookahead_end)
   self.events.push(Start(kind=raw_kind, forward_parent=None))
   match prev_event {
     Start(kind=child_kind, forward_parent=None) =>
@@ -617,12 +662,27 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
     _ => abort("wrap called on invalid or already-wrapped CompletedMarker")
   }
   errdefer {
+    let _ = self.pop_lookahead()
     self.events[completed.pos] = prev_event
     self.events.truncate(new_pos)
   }
   body()
+  let lookahead_end = self.pop_lookahead()
+  self.record_meta(
+    { start: completed.start_offset, kind: raw_kind },
+    {
+      scope: self.current_scope(),
+      lookahead_end,
+      token_count: self.pos - completed.start_tok_pos,
+    },
+  )
   self.events.push(Finish)
-  { pos: new_pos }
+  {
+    pos: new_pos,
+    start_offset: completed.start_offset,
+    start_tok_pos: completed.start_tok_pos,
+    lookahead_end,
+  }
 }
 
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
@@ -651,7 +711,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
   }
   self.events.push(Finish)
   let lookahead_end = self.pop_lookahead()
-  self.recorded_meta.set(
+  self.record_meta(
     { start: start_offset, kind: raw_kind },
     {
       scope: self.current_scope(),
@@ -659,7 +719,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
       token_count: self.pos - start_tok_pos,
     },
   )
-  { pos: start_pos }
+  { pos: start_pos, start_offset, start_tok_pos, lookahead_end }
 }
 
 pub fn[T, K, R] SyntaxContext::try_parse(
@@ -671,6 +731,14 @@ pub fn[T, K, R] SyntaxContext::try_parse(
   let saved_diags = self.diagnostics.length()
   let saved_limit = self.error_limit_reached
   let saved_reuse = self.reuse_count
+  let saved_undo = self.meta_undo.length()
+  self.speculative_depth += 1
+  defer {
+    self.speculative_depth -= 1
+    if self.speculative_depth == 0 {
+      self.meta_undo.clear()
+    }
+  }
   try {
     Some(body())
   } catch {
@@ -680,6 +748,7 @@ pub fn[T, K, R] SyntaxContext::try_parse(
       self.diagnostics.truncate(saved_diags)
       self.error_limit_reached = saved_limit
       self.reuse_count = saved_reuse
+      self.rollback_meta(saved_undo)
       None
     }
   }
@@ -694,12 +763,19 @@ pub fn[T, K, R] SyntaxContext::lookahead(
   let saved_diags = self.diagnostics.length()
   let saved_limit = self.error_limit_reached
   let saved_reuse = self.reuse_count
+  let saved_undo = self.meta_undo.length()
+  self.speculative_depth += 1
   defer {
     self.pos = saved_pos
     self.events.truncate(saved_events)
     self.diagnostics.truncate(saved_diags)
     self.error_limit_reached = saved_limit
     self.reuse_count = saved_reuse
+    self.rollback_meta(saved_undo)
+    self.speculative_depth -= 1
+    if self.speculative_depth == 0 {
+      self.meta_undo.clear()
+    }
   }
   body()
 }

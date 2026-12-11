@@ -448,3 +448,87 @@ test "Parser::apply_changes short-circuits empty ChangeSet without false damage"
   assert_eq(s1.syntax, s0.syntax)
   assert_eq(s1.diagnostics, s0.diagnostics)
 }
+
+test "SyntaxContext::wrap records reuse metadata for left-recursive nodes" {
+  let expr_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
+    lexer=Stateless(step_mini),
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        let mut lhs = ctx.node(BinaryExpr, () => {
+          if ctx.at(Ident) {
+            ctx.bump(IdentTok)
+          } else {
+            ctx.bump(IntTok)
+          }
+        })
+        while ctx.at(Plus) {
+          lhs = ctx.wrap(lhs, BinaryExpr, () => {
+            ctx.bump(PunctTok)
+            if ctx.at(Ident) {
+              ctx.bump(IdentTok)
+            } else {
+              ctx.bump(IntTok)
+            }
+          })
+        }
+        ignore(ctx.eat(Semi, as_=PunctTok))
+      }
+    },
+    reuse_threshold=4,
+  )
+  let id = @diagnostic.SourceId("wrap-reuse.mini")
+  let old_src = "alpha + beta + gamma; delta + epsilon;"
+  let cs = @text_change.ChangeSet(
+    source_length=old_src.length(),
+    changes=[@text_change.ReplaceRange(start=30, delete_len=7, inserted="zeta")],
+  )
+  let reused = @testing.assert_changes_match_full_parse(
+    id, old_src, cs, expr_lang, label="wrap reuse",
+  )
+  assert_true(reused > 0)
+}
+
+test "SyntaxContext::try_parse rolls back recorded_meta on Backtrack" {
+  let spec_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
+    lexer=Stateless(step_mini),
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        // Speculatively build a BlockStmt node, then always backtrack unless Arrow follows.
+        let matched = ctx.try_parse(fn() raise @loom.Backtrack {
+          let _ = ctx.node(BlockStmt, () => {
+            if ctx.at(Ident) {
+              ctx.bump(IdentTok)
+            }
+          })
+          if !ctx.at(Arrow) {
+            raise @loom.Backtrack
+          }
+          ctx.bump(PunctTok)
+        })
+        if matched is None {
+          let _ = ctx.node(BinaryExpr, () => {
+            if ctx.at(Ident) {
+              ctx.bump(IdentTok)
+            } else {
+              ctx.bump_as_error()
+            }
+          })
+        }
+        ignore(ctx.eat(Semi, as_=PunctTok))
+      }
+    },
+    reuse_threshold=2,
+  )
+  let id = @diagnostic.SourceId("spec-rollback.mini")
+  let old_src = "alpha; beta;"
+  // Turn "alpha;" into "alpha =>; beta;" so the speculative BlockStmt path succeeds on edit.
+  // If the failed speculative BlockStmt metadata from revision 0 had leaked into ReuseIndex,
+  // try_reuse_node(BlockStmt) would falsely reuse the 5-char speculative node without Arrow check.
+  let cs = @text_change.ChangeSet(
+    source_length=old_src.length(),
+    changes=[@text_change.ReplaceRange(start=5, delete_len=0, inserted=" =>")],
+  )
+  let _ = @testing.assert_changes_match_full_parse(
+    id, old_src, cs, spec_lang, label="speculative meta rollback",
+  )
+}

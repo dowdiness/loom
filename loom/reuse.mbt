@@ -116,7 +116,7 @@ fn ReuseIndex::copy_descendant_meta(
   node : @seam.CstNode,
   old_start : Int,
   new_start : Int,
-  target : @hashmap.HashMap[NodeLookupKey, NodeReuseMeta],
+  record : (NodeLookupKey, NodeReuseMeta) -> Unit,
 ) -> Unit {
   let shift = new_start - old_start
   fn walk(n : @seam.CstNode, old_offset : Int) -> Unit {
@@ -127,7 +127,7 @@ fn ReuseIndex::copy_descendant_meta(
           let old_key : NodeLookupKey = { start: child_old, kind: child.kind() }
           match self.old_meta.get(old_key) {
             Some(meta) =>
-              target.set(
+              record(
                 { start: child_old + shift, kind: child.kind() },
                 {
                   scope: meta.scope,

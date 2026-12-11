@@ -8,47 +8,32 @@ priv struct DamageRange {
 }
 
 fn DamageRange::from_change_set(changes : @text_change.ChangeSet) -> DamageRange? {
-  let mut has_any = false
+  if changes.is_empty() {
+    return None
+  }
+  let mut first = true
   let mut min_old_start = 0
   let mut max_old_end = 0
-  let mut total_delta = 0
   changes.each(fn(ch) {
     match ch {
-      ReplaceRange(start~, delete_len~, inserted~) => {
-        let old_end = start + delete_len
-        if !has_any {
-          has_any = true
+      ReplaceRange(start~, delete_len~, ..) => {
+        if first {
+          first = false
           min_old_start = start
-          max_old_end = old_end
-        } else {
-          if start < min_old_start {
-            min_old_start = start
-          }
-          if old_end > max_old_end {
-            max_old_end = old_end
-          }
         }
-        total_delta += inserted.length() - delete_len
+        max_old_end = start + delete_len
       }
-      ReplaceAll(inserted) => {
-        has_any = true
-        min_old_start = 0
-        max_old_end = changes.source_length()
-        total_delta = inserted.length() - changes.source_length()
-      }
+      ReplaceAll(_) => abort("unreachable: ChangeSet rejects ReplaceAll")
     }
   })
-  if !has_any {
-    None
-  } else {
-    Some({
-      old_start: min_old_start,
-      old_end: max_old_end,
-      new_start: min_old_start,
-      new_end: max_old_end + total_delta,
-      delta: total_delta,
-    })
-  }
+  let delta = changes.result_length() - changes.source_length()
+  Some({
+    old_start: min_old_start,
+    old_end: max_old_end,
+    new_start: min_old_start,
+    new_end: max_old_end + delta,
+    delta,
+  })
 }
 
 fn DamageRange::map_new_to_old(self : DamageRange, new_pos : Int) -> Int? {

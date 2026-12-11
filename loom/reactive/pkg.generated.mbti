@@ -34,12 +34,14 @@ pub struct ReactiveParser {
 }
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(@diagnostic.SourceId, String, @loom.Language[T, K], runtime? : @cells.Runtime) -> Self
 pub fn ReactiveParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
+pub fn ReactiveParser::current_snapshot(Self) -> @loom.ParseSnapshot
 pub fn[Ast : Eq] ReactiveParser::derive_ast(Self, @loom.CstFold[Ast]) -> @cells.Derived[Ast]
 pub fn ReactiveParser::diagnostics(Self) -> @cells.Derived[@loom.DiagnosticSet]
 pub fn ReactiveParser::replace_source(Self, String) -> Unit
 pub fn ReactiveParser::runtime(Self) -> @cells.Runtime
 pub fn ReactiveParser::snapshot(Self) -> @cells.Derived[@loom.ParseSnapshot]
 pub fn ReactiveParser::source(Self) -> @cells.Derived[String]
+pub fn ReactiveParser::source_id(Self) -> @diagnostic.SourceId
 pub fn ReactiveParser::syntax_tree(Self) -> @cells.Derived[@seam.SyntaxNode]
 pub fn[M, R] ReactiveParser::watch_semantic(Self, (Accepted[M]?, @loom.ParseSnapshot, @text_change.ChangeSet) -> AnalysisDecision[M, R]) -> SemanticWatch[M, R]
 
