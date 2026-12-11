@@ -532,3 +532,81 @@ test "SyntaxContext::try_parse rolls back recorded_meta on Backtrack" {
     id, old_src, cs, spec_lang, label="speculative meta rollback",
   )
 }
+
+test "reuse cursor resolves flat heterogeneous and balanced repeat_group children across edits" {
+  let lang = mini_language
+  let id = @diagnostic.SourceId("mixed-and-grouped.mini")
+  // 1) Heterogeneous flat siblings (alternating LetStmt and BlockStmt):
+  //    @seam leaves these flat because consecutive kinds differ.
+  let hetero = StringBuilder()
+  for i = 0; i < 20; i = i + 1 {
+    hetero.write_string("let a" + i.to_string() + " = 100;\n")
+    hetero.write_string("{ let b" + i.to_string() + " = 200; }\n")
+  }
+  let hetero_src = hetero.to_string()
+  let parser = @loom.Parser(id, hetero_src, lang)
+  let edit_idx = match hetero_src.find("let a10 = 100;") {
+    Some(i) => i
+    None => fail("expected target statement")
+  }
+  let cs1 = @text_change.ChangeSet(
+    source_length=hetero_src.length(),
+    changes=[
+      @text_change.ReplaceRange(
+        start=edit_idx + 10,
+        delete_len=3,
+        inserted="999",
+      ),
+    ],
+  )
+  let snap1 = parser.apply_changes(cs1)
+  let full1 = lang.parse_once(id, snap1.source)
+  assert_eq(snap1.syntax, full1.syntax)
+  assert_true(snap1.reuse_count >= 30)
+  // Second edit on reused MetaNode tree verifies cst_slot persistence across revisions.
+  let edit_idx2 = match snap1.source.find("let b15 = 200;") {
+    Some(i) => i
+    None => fail("expected second target statement")
+  }
+  let cs2 = @text_change.ChangeSet(
+    source_length=snap1.source.length(),
+    changes=[
+      @text_change.ReplaceRange(
+        start=edit_idx2 + 10,
+        delete_len=3,
+        inserted="777",
+      ),
+    ],
+  )
+  let snap2 = parser.apply_changes(cs2)
+  let full2 = lang.parse_once(id, snap2.source)
+  assert_eq(snap2.syntax, full2.syntax)
+  assert_true(snap2.reuse_count >= 30)
+
+  // 2) Homogeneous siblings (30 LetStmt nodes):
+  //    @seam wraps runs > 8 into balanced repeat_group_kind subtrees.
+  let homo = StringBuilder()
+  for i = 0; i < 30; i = i + 1 {
+    homo.write_string("let item" + i.to_string() + " = 12345;\n")
+  }
+  let homo_src = homo.to_string()
+  let h_parser = @loom.Parser(id, homo_src, lang)
+  let h_idx = match homo_src.find("let item15 = 12345;") {
+    Some(i) => i
+    None => fail("expected homogeneous target statement")
+  }
+  let h_cs = @text_change.ChangeSet(
+    source_length=homo_src.length(),
+    changes=[
+      @text_change.ReplaceRange(
+        start=h_idx + 13,
+        delete_len=5,
+        inserted="67890",
+      ),
+    ],
+  )
+  let h_snap = h_parser.apply_changes(h_cs)
+  let h_full = lang.parse_once(id, h_snap.source)
+  assert_eq(h_snap.syntax, h_full.syntax)
+  assert_true(h_snap.reuse_count >= 25)
+}

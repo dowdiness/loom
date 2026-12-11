@@ -1,10 +1,15 @@
 /// Child pointer inside a persistent reuse metadata tree.
 /// Offsets and lengths are relative to the parent node, so reused
 /// subtrees share their `MetaNode` in O(1) with zero descendant copying.
+/// `cst_slot` is the direct index into the parent `CstNode::children()`
+/// (either the child itself or the enclosing `@seam.repeat_group_kind` root),
+/// and `slot_rel_offset` is that slot's offset relative to the parent.
 priv struct MetaChild {
   rel_offset : Int
   text_len : Int
   kind : @seam.RawKind
+  cst_slot : Int
+  slot_rel_offset : Int
   meta : MetaNode
 }
 
@@ -21,7 +26,9 @@ fn MetaNode::empty() -> MetaNode {
 }
 
 /// O(1)-constructed top-down cursor over the previous CST and metadata tree.
-/// Lookups descend only along the path to `old_start` in O(depth * log(branching)).
+/// Lookups descend along the path to `old_start` in O(depth * log(branching)):
+/// direct children resolve in O(1) via `cst_slot`, and children inside a
+/// balanced `@seam.repeat_group_kind` subtree resolve in O(log_8(run_len)).
 priv struct ReuseCursor {
   old_root : @seam.CstNode
   old_meta : MetaNode
@@ -58,17 +65,18 @@ fn find_child_index(children : ReadOnlyArray[MetaChild], target : Int) -> Int? {
   Some(lo - 1)
 }
 
-/// Locates a logical child `CstNode` inside `parent`, transparently descending
-/// through any balanced repeat-group nodes inserted by `@seam`.
-fn find_cst_child_at(
-  parent : @seam.CstNode,
+/// Descends through a balanced `@seam.repeat_group_kind` subtree (branching <= 8)
+/// in O(log_8(run_len)) to locate the exact logical child node.
+fn find_in_repeat_group(
+  group : @seam.CstNode,
+  group_rel_offset : Int,
   target_rel_offset : Int,
   target_len : Int,
   target_kind : @seam.RawKind,
 ) -> @seam.CstNode? {
   let target_end = target_rel_offset + target_len
-  let mut cur = parent
-  let mut cur_rel = 0
+  let mut cur = group
+  let mut cur_rel = group_rel_offset
   while true {
     let mut next_hop : (@seam.CstNode, Int)? = None
     let mut off = cur_rel
@@ -79,17 +87,17 @@ fn find_cst_child_at(
       }
       let elem_end = off + elem_len
       match elem {
-        Node(n) => {
-          if off == target_rel_offset &&
+        Node(n) =>
+          if n.kind() == @seam.repeat_group_kind {
+            if off <= target_rel_offset && target_end <= elem_end {
+              next_hop = Some((n, off))
+              break
+            }
+          } else if off == target_rel_offset &&
             elem_len == target_len &&
             n.kind() == target_kind {
             return Some(n)
           }
-          if off <= target_rel_offset && target_end <= elem_end {
-            next_hop = Some((n, off))
-            break
-          }
-        }
         Token(_) => ()
       }
       off = elem_end
@@ -131,10 +139,32 @@ fn ReuseCursor::try_find(
     if old_start >= child_end && !(child_len == 0 && child_start == old_start) {
       return None
     }
-    let child_cst = match
-      find_cst_child_at(cur_cst, child.rel_offset, child_len, child.kind) {
-      Some(n) => n
-      None => return None
+    let slot_children = cur_cst.children()
+    if child.cst_slot < 0 || child.cst_slot >= slot_children.length() {
+      return None
+    }
+    let child_cst = match slot_children[child.cst_slot] {
+      Node(n) =>
+        if n.kind() == @seam.repeat_group_kind {
+          match
+            find_in_repeat_group(
+              n,
+              child.slot_rel_offset,
+              child.rel_offset,
+              child_len,
+              child.kind,
+            ) {
+            Some(found) => found
+            None => return None
+          }
+        } else if child.slot_rel_offset == child.rel_offset &&
+          n.text_len() == child_len &&
+          n.kind() == child.kind {
+          n
+        } else {
+          return None
+        }
+      Token(_) => return None
     }
     if child_start == old_start &&
       child.kind == kind &&
