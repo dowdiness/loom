@@ -1,0 +1,54 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/loom/reactive"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/incr/cells",
+  "dowdiness/loom",
+  "dowdiness/seam",
+  "dowdiness/text_change",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Accepted[M] {
+  value : M
+  snapshot : @loom.ParseSnapshot
+}
+
+pub(all) enum AnalysisDecision[M, R] {
+  Accept(M)
+  Reject(R)
+}
+
+pub enum AnalysisState[M, R] {
+  Current(Accepted[M])
+  Rejected(revision~ : Int32, source~ : String, reason~ : R, last_accepted~ : Accepted[M]?)
+}
+
+pub struct ReactiveParser {
+  // private fields
+}
+pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(@diagnostic.SourceId, String, @loom.Language[T, K], runtime? : @cells.Runtime) -> Self
+pub fn ReactiveParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
+pub fn[Ast : Eq] ReactiveParser::derive_ast(Self, @loom.CstFold[Ast]) -> @cells.Derived[Ast]
+pub fn ReactiveParser::diagnostics(Self) -> @cells.Derived[@loom.DiagnosticSet]
+pub fn ReactiveParser::replace_source(Self, String) -> Unit
+pub fn ReactiveParser::runtime(Self) -> @cells.Runtime
+pub fn ReactiveParser::snapshot(Self) -> @cells.Derived[@loom.ParseSnapshot]
+pub fn ReactiveParser::source(Self) -> @cells.Derived[String]
+pub fn ReactiveParser::syntax_tree(Self) -> @cells.Derived[@seam.SyntaxNode]
+pub fn[M, R] ReactiveParser::watch_semantic(Self, (Accepted[M]?, @loom.ParseSnapshot, @text_change.ChangeSet) -> AnalysisDecision[M, R]) -> SemanticWatch[M, R]
+
+pub struct SemanticWatch[M, R] {
+  // private fields
+}
+pub fn[M, R] SemanticWatch::evaluate(Self[M, R]) -> AnalysisState[M, R]
+pub fn[M, R] SemanticWatch::last_state(Self[M, R]) -> AnalysisState[M, R]?
+
+// Type aliases
+
+// Traits

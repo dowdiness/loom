@@ -1,0 +1,21 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/loom/testing"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom",
+  "dowdiness/seam",
+  "dowdiness/text_change",
+}
+
+// Values
+#callsite(autofill(loc))
+pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] assert_changes_match_full_parse(@diagnostic.SourceId, String, @text_change.ChangeSet, @loom.Language[T, K], label? : String, loc~ : SourceLoc) -> Int32 raise
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

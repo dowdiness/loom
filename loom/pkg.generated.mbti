@@ -3,253 +3,158 @@ package "dowdiness/loom"
 
 import {
   "dowdiness/diagnostic",
-  "dowdiness/incr/cells",
-  "dowdiness/loom/core",
-  "dowdiness/loom/incremental",
-  "dowdiness/loom/pipeline",
-  "dowdiness/loom/projection",
   "dowdiness/seam",
+  "dowdiness/text_change",
+  "moonbitlang/core/debug",
 }
 
 // Values
-pub fn[T : Eq + @seam.IsTrivia + @seam.ToRawKind, K : @seam.ToRawKind] assert_incremental_edit_matches_full_parse(@diagnostic.SourceId, String, String, @core.Edit, String, SyntaxGrammar[T, K]) -> Int32
-
-pub fn[T] build_starts(Array[@core.TokenInfo[T]]) -> Array[Int32]
-
-pub fn build_tree(Array[@seam.ParseEvent], @seam.RawKind, policy~ : @seam.CstMetadataPolicy) -> @seam.CstNode raise
-
-pub fn build_tree_fully_interned(Array[@seam.ParseEvent], @seam.RawKind, @seam.Interner, @seam.NodeInterner, policy~ : @seam.CstMetadataPolicy) -> @seam.CstNode raise
-
-pub fn build_tree_interned(Array[@seam.ParseEvent], @seam.RawKind, @seam.Interner, policy~ : @seam.CstMetadataPolicy) -> @seam.CstNode raise
-
-pub fn[T, M : Eq] erase_mode_lexer(@core.ModeLexer[T, M], T, error_token~ : T, error_token_from_message? : ((String) -> T)?, resumable_mode? : (M) -> Bool) -> @core.ModeRelexFactory[T]
-
-pub fn[T, M : Eq] erase_mode_lexer_factory(() -> @core.ModeLexer[T, M], T, error_token~ : T, error_token_from_message? : ((String) -> T)?, resumable_mode? : (M) -> Bool) -> @core.ModeRelexFactory[T]
-
-pub fn lexer_diagnostic(String) -> @diagnostic.Diagnostic
-
-pub fn lexer_diagnostic_at(@diagnostic.SourceId, String, Int32, Int32, String) -> @diagnostic.Diagnostic
-
-pub fn[T : Eq + @seam.IsTrivia + @seam.ToRawKind, K : @seam.ToRawKind, Ast] new_imperative_parser(@diagnostic.SourceId, String, Grammar[T, K, Ast]) -> @incremental.ImperativeParser[Ast]
-
-pub fn[T : Eq + @seam.IsTrivia + @seam.ToRawKind, K : @seam.ToRawKind, Ast : Eq] new_parser(@diagnostic.SourceId, String, Grammar[T, K, Ast], runtime? : @cells.Runtime) -> @pipeline.Parser[Ast] raise Failure
-
-pub fn[T : Eq + @seam.IsTrivia + @seam.ToRawKind, K : @seam.ToRawKind] new_syntax_parser(@diagnostic.SourceId, String, SyntaxGrammar[T, K], runtime? : @cells.Runtime) -> @pipeline.SyntaxParser raise Failure
-
-pub fn[T : @seam.IsTrivia + @seam.ToRawKind, K : @seam.ToRawKind] parse_tokens_indexed(@diagnostic.SourceId, String, Int32, (Int32) -> T, (Int32) -> Int32, (Int32) -> Int32, @core.LanguageSpec[T, K], cursor? : @core.ReuseCursor[T, K]?, prev_diagnostics? : @core.DiagnosticSet?, on_reuse_dependencies? : (@core.ReuseDependencies) -> Unit) -> (@seam.CstNode, @core.DiagnosticSet, Int32) raise Failure
-
-pub fn[Id] realign_projection_identities(@projection.ProjectionIdentityBaseline[Id], String, Array[@projection.ProjectionLeaf], (@projection.ProjectionLeaf) -> Id, edit? : @core.Edit) -> Array[@projection.StableProjectionLeaf[Id]]
-
-pub fn[Id] realign_projection_identities_with_optional_edit(@projection.ProjectionIdentityBaseline[Id], String, Array[@projection.ProjectionLeaf], (@projection.ProjectionLeaf) -> Id, @core.Edit?) -> Array[@projection.StableProjectionLeaf[Id]]
-
-pub fn[Item, Id, StableItem] realign_projection_items(@projection.ProjectionIdentityBaseline[Id], String, Array[Item], (Item) -> @projection.ProjectionLeaf, (Item, Id) -> StableItem, (@projection.ProjectionLeaf) -> Id, edit? : @core.Edit) -> Array[StableItem]
-
-pub fn[Item, Id, StableItem] realign_projection_items_with_optional_edit(@projection.ProjectionIdentityBaseline[Id], String, Array[Item], (Item) -> @projection.ProjectionLeaf, (Item, Id) -> StableItem, (@projection.ProjectionLeaf) -> Id, @core.Edit?) -> Array[StableItem]
-
-pub fn[R : @diagnostic.SourceResolver, D : @diagnostic.TextDisplay] render_diagnostics_plain_with_display(ArrayView[@diagnostic.Diagnostic], R, D) -> String raise @diagnostic.DiagnosticRenderError
-
-pub fn text_to_delta(String, String) -> Array[@core.TextDelta]
-
-pub fn to_edits(Array[@core.TextDelta]) -> Array[@core.Edit]
-
-pub fn[T] tokenize_via_steps((String, Int32) -> @core.LexStep[T], String, T) -> Array[@core.TokenInfo[T]] raise @core.LexError
-
-pub fn[T] tokenize_via_steps_result((String, Int32) -> @core.LexStep[T], String, T) -> @core.LexResult[T] raise @core.LexError
-
-pub fn[T, M] tokenize_with_modes(@core.ModeLexer[T, M], String, T) -> (Array[@core.TokenInfo[T]], Array[M]) raise @core.LexError
 
 // Errors
+pub(all) suberror Backtrack
+
+pub(all) suberror Recover
+
+#derive(Eq, @debug.Debug)
+pub suberror SourceMismatch
 
 // Types and methods
-pub struct Grammar[T, K, Ast] {
-  spec : @core.LanguageSpec[T, K]
-  lex : (@diagnostic.SourceId, String) -> @core.LexResult[T]
-  fold_node : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast
-  incremental_relex_enabled : Bool
-  block_reparse_spec : @core.BlockReparseSpec[T, K]?
-  mode_relex : @core.ModeRelexFactory[T]?
+pub struct CompletedMarker {
+  // private fields
 }
-pub fn[T, K, Ast] Grammar::new(spec~ : @core.LanguageSpec[T, K], lex~ : (@diagnostic.SourceId, String) -> @core.LexResult[T], fold_node~ : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast, incremental_relex_enabled? : Bool, block_reparse_spec? : @core.BlockReparseSpec[T, K]?, mode_relex? : @core.ModeRelexFactory[T]?) -> Self[T, K, Ast]
-pub fn[T : Eq + @seam.IsTrivia + @seam.ToRawKind, K : @seam.ToRawKind, Ast] Grammar::parse_cst(Self[T, K, Ast], @diagnostic.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet) raise
-pub fn[T, K, Ast] Grammar::to_syntax_grammar(Self[T, K, Ast]) -> SyntaxGrammar[T, K]
 
-pub struct SyntaxGrammar[T, K] {
-  spec : @core.LanguageSpec[T, K]
-  lex : (@diagnostic.SourceId, String) -> @core.LexResult[T]
-  incremental_relex_enabled : Bool
-  block_reparse_spec : @core.BlockReparseSpec[T, K]?
-  mode_relex : @core.ModeRelexFactory[T]?
+pub struct CstFold[Ast] {
+  // private fields
 }
-pub fn[T, K] SyntaxGrammar::new(spec~ : @core.LanguageSpec[T, K], lex~ : (@diagnostic.SourceId, String) -> @core.LexResult[T], incremental_relex_enabled? : Bool, block_reparse_spec? : @core.BlockReparseSpec[T, K]?, mode_relex? : @core.ModeRelexFactory[T]?) -> Self[T, K]
-pub fn[T : Eq + @seam.IsTrivia + @seam.ToRawKind, K : @seam.ToRawKind] SyntaxGrammar::parse_cst(Self[T, K], @diagnostic.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet) raise
+pub fn[Ast] CstFold::CstFold((@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast) -> Self[Ast]
+pub fn[Ast] CstFold::fold(Self[Ast], @seam.SyntaxNode) -> Ast
+pub fn[Ast] CstFold::stats(Self[Ast]) -> FoldStats
+
+#derive(Eq, @debug.Debug)
+pub struct DiagnosticSet {
+  // private fields
+}
+pub fn DiagnosticSet::empty() -> Self
+pub fn DiagnosticSet::format(Self) -> Array[String]
+pub fn DiagnosticSet::format_with_line_col(Self, @diagnostic.LineIndex) -> Array[String]
+pub fn DiagnosticSet::is_empty(Self) -> Bool
+pub fn DiagnosticSet::items(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
+pub fn DiagnosticSet::length(Self) -> Int32
+pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render_plain(Self, R) -> String raise @diagnostic.DiagnosticRenderError
+
+#derive(@debug.Debug)
+pub struct FoldStats {
+  reused : Int32
+  recomputed : Int32
+  unvisited : Int32
+}
+
+pub struct Language[T, K] {
+  // private fields
+}
+pub fn[T, K] Language::Language(lexer~ : Lexer[T], parse~ : (SyntaxContext[T, K]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32) -> Self[T, K]
+pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(Self[T, K], @diagnostic.SourceId, String) -> ParseSnapshot
+
+#derive(Eq, @debug.Debug)
+pub struct LexResult[T] {
+  // private fields
+}
+pub fn[T] LexResult::LexResult(ArrayView[TokenInfo[T]], diagnostics? : DiagnosticSet) -> Self[T]
+pub fn[T] LexResult::diagnostics(Self[T]) -> DiagnosticSet
+pub fn[T] LexResult::starts(Self[T]) -> ReadOnlyArray[Int32]
+pub fn[T] LexResult::tokens(Self[T]) -> ReadOnlyArray[TokenInfo[T]]
+
+pub(all) enum LexStep[T] {
+  Token(T, len~ : Int32)
+  Invalid(offset~ : Int32, len~ : Int32, message~ : String)
+  Incomplete(expected~ : String)
+  Done
+}
+
+pub(all) enum Lexer[T] {
+  Stateless((StringView) -> LexStep[T])
+  Stateful(StatefulLexer[T])
+  Batch((@diagnostic.SourceId, String) -> LexResult[T])
+}
+
+#derive(Eq, @debug.Debug)
+pub struct ParseSnapshot {
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : DiagnosticSet
+  reuse_count : Int32
+  revision : Int32
+}
+
+pub struct Parser {
+  // private fields
+}
+pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(@diagnostic.SourceId, String, Language[T, K]) -> Self
+pub fn Parser::apply_changes(Self, @text_change.ChangeSet) -> ParseSnapshot raise SourceMismatch
+pub fn Parser::replace_source(Self, String) -> ParseSnapshot
+pub fn Parser::snapshot(Self) -> ParseSnapshot
+
+#derive(Eq, Hash)
+pub struct ReuseScope {
+  // private fields
+}
+pub fn[C : Hash] ReuseScope::ReuseScope(C, parent? : Self) -> Self
+
+pub struct StatefulLexer[T] {
+  // private fields
+}
+pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(initial_mode~ : M, step~ : (StringView, M) -> (LexStep[T], M), can_resume? : (M) -> Bool) -> Self[T]
+
+pub struct SyntaxContext[T, K] {
+  // private fields
+}
+pub fn[T : TokenKinds, K] SyntaxContext::at(Self[T, K], T) -> Bool
+pub fn[T : TokenKinds, K] SyntaxContext::at_eof(Self[T, K]) -> Bool
+pub fn[T : TokenKinds, K] SyntaxContext::at_immediately(Self[T, K], T) -> Bool
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump(Self[T, K], K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_as_error(Self[T, K]) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_while(Self[T, K], (T) -> Bool, as_~ : K) -> Unit
+pub fn[T : TokenKinds, K] SyntaxContext::current_range(Self[T, K]) -> @diagnostic.TextRange
+pub fn[T : TokenKinds, K] SyntaxContext::current_text(Self[T, K]) -> StringView
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::eat(Self[T, K], T, as_~ : K) -> Bool
+pub fn[T, K] SyntaxContext::error_at(Self[T, K], @diagnostic.TextRange, String, code? : @diagnostic.DiagnosticCode) -> Unit
+pub fn[T : TokenKinds, K] SyntaxContext::error_at_current(Self[T, K], String, code? : @diagnostic.DiagnosticCode) -> Unit
+pub fn[T : TokenKinds, K] SyntaxContext::error_expected(Self[T, K], String, code? : @diagnostic.DiagnosticCode) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect(Self[T, K], T, as_~ : K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_immediately(Self[T, K], T, as_~ : K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_or_recover(Self[T, K], T, as_~ : K) -> Unit raise Recover
+pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(Self[T, K], K) -> Unit
+pub fn[T, K, R] SyntaxContext::lookahead(Self[T, K], () -> R raise?) -> R raise?
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(Self[T, K], K, () -> Unit raise?) -> CompletedMarker raise?
+pub fn[T : TokenKinds, K] SyntaxContext::peek(Self[T, K]) -> T
+pub fn[T : TokenKinds, K] SyntaxContext::peek_ahead(Self[T, K], Int32) -> T
+pub fn[T : TokenKinds, K] SyntaxContext::peek_past(Self[T, K], (T) -> Bool) -> T
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(Self[T, K], K, sync_at~ : (T) -> Bool, () -> Unit raise Recover) -> CompletedMarker
+pub fn[T, K] SyntaxContext::report(Self[T, K], @diagnostic.Diagnostic) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until(Self[T, K], (T) -> Bool) -> Int32
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until_balanced(Self[T, K], (T) -> Bool, (T) -> Bool) -> Int32
+pub fn[T, K, R] SyntaxContext::try_parse(Self[T, K], () -> R raise Backtrack) -> R?
+pub fn[T, K, R] SyntaxContext::with_reuse_scope(Self[T, K], ReuseScope, () -> R raise?) -> R raise?
+pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(Self[T, K], CompletedMarker, K, () -> Unit raise?) -> CompletedMarker raise?
+
+#derive(Eq, @debug.Debug)
+pub struct TokenInfo[T] {
+  token : T
+  len : Int32
+}
+pub fn[T] TokenInfo::TokenInfo(T, len~ : Int32) -> Self[T]
 
 // Type aliases
-pub using @core {type BlockReparseSpec}
-
-pub using @seam {type CstElement}
-
-pub using @core {type CstFold}
-
-pub using @seam {type CstNode}
-
-pub using @seam {type CstToken}
-
-pub using @diagnostic {type Diagnostic}
-
-pub using @diagnostic {type DiagnosticBuildError}
-
-pub using @diagnostic {type DiagnosticCode}
-
-pub using @diagnostic {type DiagnosticFix}
-
-pub using @diagnostic {type DiagnosticFixError}
-
-pub using @diagnostic {type DiagnosticLabel}
-
-pub using @diagnostic {type DiagnosticOrigin}
-
-pub using @diagnostic {type DiagnosticRenderError}
-
-pub using @core {type DiagnosticSet}
-
-pub using @diagnostic {type DiagnosticSeverity}
-
-pub using @core {type Edit}
-
-pub using @diagnostic {type FixApplicability}
-
-pub using @core {type FoldStats}
-
-pub using @incremental {type ImperativeParser}
-
-pub using @seam {type Interner}
-
-pub using @diagnostic {type LabelStyle}
-
-pub using @core {type LanguageSpec}
-
-pub using @core {type LexCursor}
-
-pub using @core {type LexError}
-
-pub using @core {type LexResult}
-
-pub using @core {type LexResultError}
-
-pub using @core {type LexStep}
-
-pub using @diagnostic {type LineCol}
-
-pub using @diagnostic {type LineIndex}
-
-pub using @diagnostic {type LineRange}
-
-pub using @core {type LocatedToken}
-
-pub using @core {type ModeLexer}
-
-pub using @core {type ModeRelexFactory}
-
-pub using @core {type ModeRelexResult}
-
-pub using @core {type ModeRelexState}
-
-pub using @seam {type NodeInterner}
-
-pub using @core {type OldTokenStarts}
-
-pub using @seam {type ParseEvent}
-
-pub using @incremental {type ParseSnapshot}
-
-pub using @pipeline {type Parser}
-
-pub using @core {type ParserContext}
-
-pub using @pipeline {type ParserUpdateError}
-
-pub using @core {type PrefixLexer}
-
-pub using @projection {type ProjectionIdentityBaseline}
-
-pub using @projection {type ProjectionIdentityTracker}
-
-pub using @projection {type ProjectionLeaf}
-
-pub using @projection {type ProjectionStringIdAllocator}
-
-pub using @core {type Range}
-
-pub using @seam {type RawKind}
-
-pub using @core {type ReuseCursor}
-
-pub using @pipeline {type SemanticAccepted}
-
-pub using @pipeline {type SemanticAnalysis}
-
-pub using @pipeline {type SemanticChange}
-
-pub using @pipeline {type SemanticDecision}
-
-pub using @pipeline {type SemanticObservation}
-
-pub using @pipeline {type SemanticSnapshot}
-
-pub using @pipeline {type SemanticStatus}
-
-pub using @core {type SourceEdit}
-
-pub using @diagnostic {type SourceId}
-
-pub using @diagnostic {type SourceSnapshot}
-
-pub using @diagnostic {type SourceSpan}
-
-pub using @projection {type StableProjectionLeaf}
-
-pub using @seam {type SyntaxElement}
-
-pub using @seam {type SyntaxNode}
-
-pub using @pipeline {type SyntaxParser}
-
-pub using @pipeline {type SyntaxSnapshot}
-
-pub using @seam {type SyntaxToken}
-
-pub using @core {type TextDelta}
-
-pub using @diagnostic {type TextOffset}
-
-pub using @diagnostic {type TextRange}
-
-pub using @diagnostic {type TextReplacement}
-
-pub using @core {type TokenBuffer}
-
-pub using @core {type TokenInfo}
-
-pub using @seam {trait AstView}
-
-pub using @seam {trait FromRawKind}
-
-pub using @seam {trait IsEof}
-
-pub using @seam {trait IsError}
-
-pub using @seam {trait IsTrivia}
-
-pub using @core {trait Renderable}
-
-pub using @diagnostic {trait SourceResolver}
-
-pub using @diagnostic {trait TextDisplay}
-
-pub using @diagnostic {trait ToDiagnostic}
-
-pub using @seam {trait ToRawKind}
-
-pub using @core {trait TreeNode}
 
 // Traits
+pub(open) trait SyntaxKinds : @seam.ToRawKind {
+  fn root() -> Self
+  fn error() -> Self
+  fn incomplete() -> Self = _
+}
+
+pub(open) trait TokenKinds : Eq + Show + @seam.IsTrivia + @seam.IsEof + @seam.ToRawKind {
+  fn eof() -> Self
+  fn error() -> Self
+}

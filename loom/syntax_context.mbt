@@ -1,0 +1,744 @@
+/// Control-flow signal to roll back a speculative `try_parse` attempt.
+pub(all) suberror Backtrack
+
+/// Control-flow signal to unwind to the nearest `recover` boundary.
+pub(all) suberror Recover
+
+/// Handle to a completed syntax node that can be wrapped via `SyntaxContext::wrap`.
+pub struct CompletedMarker {
+  priv pos : Int
+}
+
+/// Context key for context-sensitive subtree reuse.
+#derive(Eq, Hash)
+pub struct ReuseScope {
+  priv hash : Int
+}
+
+pub fn[C : Hash] ReuseScope::ReuseScope(
+  value : C,
+  parent? : ReuseScope,
+) -> ReuseScope {
+  let hasher = Hasher()
+  match parent {
+    Some(p) => hasher.combine_int(p.hash)
+    None => ()
+  }
+  value.hash_combine(hasher)
+  { hash: hasher.finalize() }
+}
+
+priv enum RawEvent {
+  Start(kind~ : @seam.RawKind, forward_parent~ : Int?)
+  Reuse(node~ : @seam.CstNode, source_start~ : Int, forward_parent~ : Int?)
+  Finish
+  Token(@seam.RawKind, StringView)
+  SyntheticZeroWidth(@seam.RawKind)
+  Tombstone
+}
+
+/// Structured, error-polymorphic parsing context passed to grammar rules.
+pub struct SyntaxContext[T, K] {
+  priv source_id : @diagnostic.SourceId
+  priv source : String
+  priv tokens : ReadOnlyArray[TokenInfo[T]]
+  priv starts : ReadOnlyArray[Int]
+  priv mut pos : Int
+  priv events : Array[RawEvent]
+  priv diagnostics : Array[@diagnostic.Diagnostic]
+  priv max_errors : Int
+  priv mut error_limit_reached : Bool
+  priv scope_stack : Array[ReuseScope]
+  priv lookahead_stack : Array[Int]
+  priv recorded_meta : @hashmap.HashMap[NodeLookupKey, NodeReuseMeta]
+  priv reuse : ReuseIndex?
+  priv mut reuse_count : Int
+  priv _marker : K?
+}
+
+fn[T, K] SyntaxContext::new(
+  source_id : @diagnostic.SourceId,
+  source : String,
+  lex : LexResult[T],
+  max_errors : Int,
+  reuse? : ReuseIndex,
+) -> SyntaxContext[T, K] {
+  let diags : Array[@diagnostic.Diagnostic] = []
+  for d in lex.diagnostics.items() {
+    diags.push(d)
+  }
+  {
+    source_id,
+    source,
+    tokens: lex.tokens,
+    starts: lex.starts,
+    pos: 0,
+    events: [],
+    diagnostics: diags,
+    max_errors,
+    error_limit_reached: false,
+    scope_stack: [],
+    lookahead_stack: [],
+    recorded_meta: @hashmap.HashMap([]),
+    reuse,
+    reuse_count: 0,
+    _marker: None,
+  }
+}
+
+fn[T, K] SyntaxContext::record_lookahead_end(
+  self : SyntaxContext[T, K],
+  end_offset : Int,
+) -> Unit {
+  let n = self.lookahead_stack.length()
+  if n > 0 && end_offset > self.lookahead_stack[n - 1] {
+    self.lookahead_stack[n - 1] = end_offset
+  }
+}
+
+fn[T, K] SyntaxContext::record_token_peek(
+  self : SyntaxContext[T, K],
+  idx : Int,
+) -> Unit {
+  let end_offset = if idx < self.tokens.length() {
+    self.starts[idx] + self.tokens[idx].len
+  } else {
+    self.source.length()
+  }
+  self.record_lookahead_end(end_offset)
+}
+
+fn[T, K] SyntaxContext::pop_lookahead(self : SyntaxContext[T, K]) -> Int {
+  let top = self.lookahead_stack.pop().unwrap_or(0)
+  self.record_lookahead_end(top)
+  top
+}
+
+fn[T, K] SyntaxContext::current_scope(
+  self : SyntaxContext[T, K],
+) -> ReuseScope? {
+  let len = self.scope_stack.length()
+  if len == 0 {
+    None
+  } else {
+    Some(self.scope_stack[len - 1])
+  }
+}
+
+fn[T, K] SyntaxContext::current_byte_offset(self : SyntaxContext[T, K]) -> Int {
+  if self.pos < self.starts.length() {
+    self.starts[self.pos]
+  } else {
+    self.source.length()
+  }
+}
+
+fn[T, K] SyntaxContext::advance_by_length(
+  self : SyntaxContext[T, K],
+  target_len : Int,
+) -> Bool {
+  let start_offset = self.current_byte_offset()
+  let target_end = start_offset + target_len
+  let mut idx = self.pos
+  let len = self.tokens.length()
+  while idx < len && self.starts[idx] < target_end {
+    idx += 1
+  }
+  let reached = if idx < len { self.starts[idx] } else { self.source.length() }
+  if reached == target_end {
+    self.pos = idx
+    true
+  } else {
+    false
+  }
+}
+
+fn[T : TokenKinds, K] SyntaxContext::next_non_trivia_index(
+  self : SyntaxContext[T, K],
+  from : Int,
+) -> Int {
+  let mut i = from
+  let len = self.tokens.length()
+  while i < len && @seam.IsTrivia::is_trivia(self.tokens[i].token) {
+    i += 1
+  }
+  i
+}
+
+fn[T : TokenKinds, K] SyntaxContext::flush_leading_trivia(
+  self : SyntaxContext[T, K],
+) -> Unit {
+  let len = self.tokens.length()
+  while self.pos < len && @seam.IsTrivia::is_trivia(self.tokens[self.pos].token) {
+    let info = self.tokens[self.pos]
+    let start = self.starts[self.pos]
+    let text = self.source[start:start + info.len]
+    self.events.push(Token(@seam.ToRawKind::to_raw(info.token), text))
+    self.pos += 1
+  }
+}
+
+fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
+  self : SyntaxContext[T, K],
+  kind : K,
+) -> CompletedMarker? {
+  let reuse = match self.reuse {
+    Some(r) => r
+    None => return None
+  }
+  self.flush_leading_trivia()
+  let start_offset = self.current_byte_offset()
+  let raw_kind = @seam.ToRawKind::to_raw(kind)
+  let scope = self.current_scope()
+  let (candidate, new_lookahead_end) = match
+    reuse.try_find(start_offset, raw_kind, scope) {
+    Some(pair) => pair
+    None => return None
+  }
+  if !self.advance_by_length(candidate.text_len()) {
+    return None
+  }
+  self.record_lookahead_end(new_lookahead_end)
+  self.recorded_meta.set(
+    { start: start_offset, kind: raw_kind },
+    { scope, lookahead_end: new_lookahead_end },
+  )
+  let ev_pos = self.events.length()
+  self.events.push(
+    Reuse(node=candidate, source_start=start_offset, forward_parent=None),
+  )
+  self.reuse_count += 1
+  Some({ pos: ev_pos })
+}
+
+fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
+  self : SyntaxContext[T, K],
+) -> (
+  @seam.SyntaxNode,
+  DiagnosticSet,
+  Int,
+  @hashmap.HashMap[NodeLookupKey, NodeReuseMeta],
+) {
+  self.flush_leading_trivia()
+  let buf = @seam.EventBuffer::new()
+  let n = self.events.length()
+  for i = 0; i < n; i = i + 1 {
+    match self.events[i] {
+      Start(kind=k, forward_parent~) => {
+        let chain : Array[@seam.RawKind] = [k]
+        let mut next = forward_parent
+        while next is Some(parent_idx) {
+          match self.events[parent_idx] {
+            Start(kind=pk, forward_parent=fp) => {
+              chain.push(pk)
+              self.events[parent_idx] = Tombstone
+              next = fp
+            }
+            _ => break
+          }
+        }
+        for j = chain.length() - 1; j >= 0; j = j - 1 {
+          buf.push(StartNode(chain[j]))
+        }
+      }
+      Reuse(node~, source_start~, forward_parent~) => {
+        let chain : Array[@seam.RawKind] = []
+        let mut next = forward_parent
+        while next is Some(parent_idx) {
+          match self.events[parent_idx] {
+            Start(kind=pk, forward_parent=fp) => {
+              chain.push(pk)
+              self.events[parent_idx] = Tombstone
+              next = fp
+            }
+            _ => break
+          }
+        }
+        for j = chain.length() - 1; j >= 0; j = j - 1 {
+          buf.push(StartNode(chain[j]))
+        }
+        buf.push_parser_reuse_node_rebased(node, self.source, source_start)
+      }
+      Tombstone => ()
+      Finish => buf.push(FinishNode)
+      Token(k, text) => buf.push(Token(k, text))
+      SyntheticZeroWidth(k) => buf.push_parser_synthetic_zero_width_token(k)
+    }
+  }
+  let trivia : Array[@seam.RawKind] = []
+  let seen_trivia : @hashmap.HashMap[@seam.RawKind, Unit] = @hashmap.HashMap([])
+  for info in self.tokens {
+    if @seam.IsTrivia::is_trivia(info.token) {
+      let rk = @seam.ToRawKind::to_raw(info.token)
+      if seen_trivia.get(rk) is None {
+        seen_trivia[rk] = ()
+        trivia.push(rk)
+      }
+    }
+  }
+  let policy = @seam.CstMetadataPolicy::new(
+    trivia,
+    error_kind=Some(@seam.ToRawKind::to_raw(K::error())),
+    incomplete_kind=Some(@seam.ToRawKind::to_raw(K::incomplete())),
+  )
+  let cst = buf.build_tree(@seam.ToRawKind::to_raw(K::root()), policy~) catch {
+    e => abort("internal CST event stream error: " + @debug.to_string(e))
+  }
+  (
+    @seam.SyntaxNode::from_cst(cst),
+    DiagnosticSet::from_array(self.diagnostics),
+    self.reuse_count,
+    self.recorded_meta,
+  )
+}
+
+// --- Lookahead & inspection ---
+
+pub fn[T : TokenKinds, K] SyntaxContext::peek(
+  self : SyntaxContext[T, K],
+) -> T {
+  let idx = self.next_non_trivia_index(self.pos)
+  self.record_token_peek(idx)
+  if idx < self.tokens.length() {
+    self.tokens[idx].token
+  } else {
+    T::eof()
+  }
+}
+
+pub fn[T : TokenKinds, K] SyntaxContext::peek_ahead(
+  self : SyntaxContext[T, K],
+  offset : Int,
+) -> T {
+  let mut idx = self.next_non_trivia_index(self.pos)
+  let mut remaining = offset
+  let len = self.tokens.length()
+  while remaining > 0 && idx < len {
+    idx = self.next_non_trivia_index(idx + 1)
+    remaining -= 1
+  }
+  self.record_token_peek(idx)
+  if idx < len {
+    self.tokens[idx].token
+  } else {
+    T::eof()
+  }
+}
+
+pub fn[T : TokenKinds, K] SyntaxContext::peek_past(
+  self : SyntaxContext[T, K],
+  skip : (T) -> Bool,
+) -> T {
+  let mut idx = self.next_non_trivia_index(self.pos)
+  let len = self.tokens.length()
+  while idx < len && skip(self.tokens[idx].token) {
+    idx = self.next_non_trivia_index(idx + 1)
+  }
+  self.record_token_peek(idx)
+  if idx < len {
+    self.tokens[idx].token
+  } else {
+    T::eof()
+  }
+}
+
+pub fn[T : TokenKinds, K] SyntaxContext::at(
+  self : SyntaxContext[T, K],
+  token : T,
+) -> Bool {
+  self.peek() == token
+}
+
+pub fn[T : TokenKinds, K] SyntaxContext::at_immediately(
+  self : SyntaxContext[T, K],
+  token : T,
+) -> Bool {
+  self.record_token_peek(self.pos)
+  if self.pos < self.tokens.length() {
+    self.tokens[self.pos].token == token
+  } else {
+    token == T::eof()
+  }
+}
+
+pub fn[T : TokenKinds, K] SyntaxContext::at_eof(
+  self : SyntaxContext[T, K],
+) -> Bool {
+  let idx = self.next_non_trivia_index(self.pos)
+  self.record_token_peek(idx)
+  idx >= self.tokens.length() || @seam.IsEof::is_eof(self.tokens[idx].token)
+}
+
+pub fn[T : TokenKinds, K] SyntaxContext::current_text(
+  self : SyntaxContext[T, K],
+) -> StringView {
+  let idx = self.next_non_trivia_index(self.pos)
+  self.record_token_peek(idx)
+  if idx < self.tokens.length() {
+    let start = self.starts[idx]
+    self.source[start:start + self.tokens[idx].len]
+  } else {
+    self.source[self.source.length():]
+  }
+}
+
+pub fn[T : TokenKinds, K] SyntaxContext::current_range(
+  self : SyntaxContext[T, K],
+) -> @diagnostic.TextRange {
+  let idx = self.next_non_trivia_index(self.pos)
+  self.record_token_peek(idx)
+  let (start, end) = if idx < self.tokens.length() {
+    let s = self.starts[idx]
+    (s, s + self.tokens[idx].len)
+  } else {
+    let e = self.source.length()
+    (e, e)
+  }
+  @diagnostic.TextRange::from_offsets(start, end) catch {
+    _ => abort("unreachable: validated token range")
+  }
+}
+
+// --- Token consumption & placeholders ---
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump(
+  self : SyntaxContext[T, K],
+  kind : K,
+) -> Unit {
+  self.flush_leading_trivia()
+  if self.pos < self.tokens.length() {
+    let info = self.tokens[self.pos]
+    let start = self.starts[self.pos]
+    let text = self.source[start:start + info.len]
+    self.record_lookahead_end(start + info.len)
+    self.events.push(Token(@seam.ToRawKind::to_raw(kind), text))
+    self.pos += 1
+  }
+}
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_as_error(
+  self : SyntaxContext[T, K],
+) -> Unit {
+  self.bump(K::error())
+}
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::eat(
+  self : SyntaxContext[T, K],
+  token : T,
+  as_~ : K,
+) -> Bool {
+  if self.at(token) {
+    self.bump(as_)
+    true
+  } else {
+    false
+  }
+}
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect(
+  self : SyntaxContext[T, K],
+  token : T,
+  as_~ : K,
+) -> Unit {
+  if !self.eat(token, as_=as_) {
+    self.error_expected(Show::to_string(token))
+  }
+}
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_immediately(
+  self : SyntaxContext[T, K],
+  token : T,
+  as_~ : K,
+) -> Unit {
+  if self.at_immediately(token) && self.pos < self.tokens.length() {
+    let info = self.tokens[self.pos]
+    let start = self.starts[self.pos]
+    let text = self.source[start:start + info.len]
+    self.record_lookahead_end(start + info.len)
+    self.events.push(Token(@seam.ToRawKind::to_raw(as_), text))
+    self.pos += 1
+  } else {
+    self.error_expected(Show::to_string(token))
+  }
+}
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_or_recover(
+  self : SyntaxContext[T, K],
+  token : T,
+  as_~ : K,
+) -> Unit raise Recover {
+  if !self.eat(token, as_=as_) {
+    self.error_expected(Show::to_string(token))
+    raise Recover
+  }
+}
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_while(
+  self : SyntaxContext[T, K],
+  pred : (T) -> Bool,
+  as_~ : K,
+) -> Unit {
+  while !self.at_eof() && pred(self.peek()) {
+    self.bump(as_)
+  }
+}
+
+pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(
+  self : SyntaxContext[T, K],
+  kind : K,
+) -> Unit {
+  self.events.push(SyntheticZeroWidth(@seam.ToRawKind::to_raw(kind)))
+}
+
+
+// --- Structured nodes, backtracking & recovery ---
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
+  self : SyntaxContext[T, K],
+  kind : K,
+  body : () -> Unit raise?,
+) -> CompletedMarker raise? {
+  match self.try_reuse_node(kind) {
+    Some(cm) => return cm
+    None => ()
+  }
+  self.flush_leading_trivia()
+  let start_offset = self.current_byte_offset()
+  self.lookahead_stack.push(start_offset)
+  let raw_kind = @seam.ToRawKind::to_raw(kind)
+  let start_pos = self.events.length()
+  self.events.push(Start(kind=raw_kind, forward_parent=None))
+  errdefer {
+    let _ = self.pop_lookahead()
+    self.events.truncate(start_pos)
+  }
+  body()
+  let lookahead_end = self.pop_lookahead()
+  self.recorded_meta.set(
+    { start: start_offset, kind: raw_kind },
+    { scope: self.current_scope(), lookahead_end },
+  )
+  self.events.push(Finish)
+  { pos: start_pos }
+}
+
+pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
+  self : SyntaxContext[T, K],
+  completed : CompletedMarker,
+  kind : K,
+  body : () -> Unit raise?,
+) -> CompletedMarker raise? {
+  let new_pos = self.events.length()
+  let prev_event = self.events[completed.pos]
+  let raw_kind = @seam.ToRawKind::to_raw(kind)
+  self.events.push(Start(kind=raw_kind, forward_parent=None))
+  match prev_event {
+    Start(kind=child_kind, forward_parent=None) =>
+      self.events[completed.pos] = Start(
+        kind=child_kind,
+        forward_parent=Some(new_pos),
+      )
+    Reuse(node~, source_start~, forward_parent=None) =>
+      self.events[completed.pos] = Reuse(
+        node~,
+        source_start~,
+        forward_parent=Some(new_pos),
+      )
+    _ => abort("wrap called on invalid or already-wrapped CompletedMarker")
+  }
+  errdefer {
+    self.events[completed.pos] = prev_event
+    self.events.truncate(new_pos)
+  }
+  body()
+  self.events.push(Finish)
+  { pos: new_pos }
+}
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
+  self : SyntaxContext[T, K],
+  kind : K,
+  sync_at~ : (T) -> Bool,
+  body : () -> Unit raise Recover,
+) -> CompletedMarker {
+  match self.try_reuse_node(kind) {
+    Some(cm) => return cm
+    None => ()
+  }
+  self.flush_leading_trivia()
+  let start_offset = self.current_byte_offset()
+  self.lookahead_stack.push(start_offset)
+  let raw_kind = @seam.ToRawKind::to_raw(kind)
+  let start_pos = self.events.length()
+  self.events.push(Start(kind=raw_kind, forward_parent=None))
+  try {
+    body()
+  } catch {
+    Recover => {
+      let _ = self.skip_until(sync_at)
+    }
+  }
+  self.events.push(Finish)
+  let lookahead_end = self.pop_lookahead()
+  self.recorded_meta.set(
+    { start: start_offset, kind: raw_kind },
+    { scope: self.current_scope(), lookahead_end },
+  )
+  { pos: start_pos }
+}
+
+pub fn[T, K, R] SyntaxContext::try_parse(
+  self : SyntaxContext[T, K],
+  body : () -> R raise Backtrack,
+) -> R? {
+  let saved_pos = self.pos
+  let saved_events = self.events.length()
+  let saved_diags = self.diagnostics.length()
+  let saved_limit = self.error_limit_reached
+  let saved_reuse = self.reuse_count
+  try {
+    Some(body())
+  } catch {
+    Backtrack => {
+      self.pos = saved_pos
+      self.events.truncate(saved_events)
+      self.diagnostics.truncate(saved_diags)
+      self.error_limit_reached = saved_limit
+      self.reuse_count = saved_reuse
+      None
+    }
+  }
+}
+
+pub fn[T, K, R] SyntaxContext::lookahead(
+  self : SyntaxContext[T, K],
+  body : () -> R raise?,
+) -> R raise? {
+  let saved_pos = self.pos
+  let saved_events = self.events.length()
+  let saved_diags = self.diagnostics.length()
+  let saved_limit = self.error_limit_reached
+  let saved_reuse = self.reuse_count
+  defer {
+    self.pos = saved_pos
+    self.events.truncate(saved_events)
+    self.diagnostics.truncate(saved_diags)
+    self.error_limit_reached = saved_limit
+    self.reuse_count = saved_reuse
+  }
+  body()
+}
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until(
+  self : SyntaxContext[T, K],
+  stop : (T) -> Bool,
+) -> Int {
+  let mut skipped = 0
+  while !self.at_eof() && !stop(self.peek()) {
+    self.bump_as_error()
+    skipped += 1
+  }
+  skipped
+}
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until_balanced(
+  self : SyntaxContext[T, K],
+  open : (T) -> Bool,
+  close : (T) -> Bool,
+) -> Int {
+  let mut depth = 0
+  let mut skipped = 0
+  while !self.at_eof() {
+    let tok = self.peek()
+    if open(tok) {
+      depth += 1
+      self.bump_as_error()
+      skipped += 1
+    } else if close(tok) {
+      if depth == 0 {
+        break
+      }
+      depth -= 1
+      self.bump_as_error()
+      skipped += 1
+    } else {
+      self.bump_as_error()
+      skipped += 1
+    }
+  }
+  skipped
+}
+
+// --- Incremental reuse scope ---
+
+pub fn[T, K, R] SyntaxContext::with_reuse_scope(
+  self : SyntaxContext[T, K],
+  scope : ReuseScope,
+  body : () -> R raise?,
+) -> R raise? {
+  self.scope_stack.push(scope)
+  defer {
+    let _ = self.scope_stack.pop()
+  }
+  body()
+}
+
+// --- Diagnostics ---
+
+pub fn[T, K] SyntaxContext::report(
+  self : SyntaxContext[T, K],
+  diagnostic : @diagnostic.Diagnostic,
+) -> Unit {
+  if self.error_limit_reached {
+    return
+  }
+  if self.diagnostics.length() >= self.max_errors {
+    self.error_limit_reached = true
+    let end = self.source.length()
+    self.diagnostics.push(
+      make_diagnostic(
+        self.source_id,
+        "parser",
+        end,
+        end,
+        "error limit reached; suppressing further diagnostics",
+      ),
+    )
+    return
+  }
+  self.diagnostics.push(diagnostic)
+}
+
+pub fn[T : TokenKinds, K] SyntaxContext::error_at_current(
+  self : SyntaxContext[T, K],
+  message : String,
+  code? : @diagnostic.DiagnosticCode,
+) -> Unit {
+  self.error_at(self.current_range(), message, code?)
+}
+
+pub fn[T, K] SyntaxContext::error_at(
+  self : SyntaxContext[T, K],
+  range : @diagnostic.TextRange,
+  message : String,
+  code? : @diagnostic.DiagnosticCode,
+) -> Unit {
+  self.report(
+    make_diagnostic(
+      self.source_id,
+      "parser",
+      range.start().value(),
+      range.end().value(),
+      message,
+      code?,
+    ),
+  )
+}
+
+pub fn[T : TokenKinds, K] SyntaxContext::error_expected(
+  self : SyntaxContext[T, K],
+  expected : String,
+  code? : @diagnostic.DiagnosticCode,
+) -> Unit {
+  self.error_at_current("expected " + expected, code?)
+}

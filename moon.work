@@ -3,6 +3,7 @@ members = [
   "./diagnostic-moji",
   "./diagnostic-pretty",
   "./loom",
+  "./viz",
   "./seam",
   "./pretty",
   "./text-change",

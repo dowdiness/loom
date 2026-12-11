@@ -2,83 +2,46 @@
 package "dowdiness/loom/projection"
 
 import {
-  "dowdiness/loom/core",
+  "dowdiness/diagnostic",
+  "dowdiness/text_change",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn[Id] realign_projection_identities(ProjectionIdentityBaseline[Id], String, Array[ProjectionLeaf], (ProjectionLeaf) -> Id, edit? : @core.Edit) -> Array[StableProjectionLeaf[Id]]
-
-pub fn[Id] realign_projection_identities_with_optional_edit(ProjectionIdentityBaseline[Id], String, Array[ProjectionLeaf], (ProjectionLeaf) -> Id, @core.Edit?) -> Array[StableProjectionLeaf[Id]]
-
-pub fn[Item, Id, StableItem] realign_projection_items(ProjectionIdentityBaseline[Id], String, Array[Item], (Item) -> ProjectionLeaf, (Item, Id) -> StableItem, (ProjectionLeaf) -> Id, edit? : @core.Edit) -> Array[StableItem]
-
-pub fn[Item, Id, StableItem] realign_projection_items_with_optional_edit(ProjectionIdentityBaseline[Id], String, Array[Item], (Item) -> ProjectionLeaf, (Item, Id) -> StableItem, (ProjectionLeaf) -> Id, @core.Edit?) -> Array[StableItem]
 
 // Errors
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub struct ProjectionIdentityBaseline[Id] {
-  // private fields
-}
-pub fn[Id] ProjectionIdentityBaseline::advance(Self[Id], String, Array[ProjectionLeaf], (ProjectionLeaf) -> Id, edit? : @core.Edit) -> Self[Id]
-pub fn[Id] ProjectionIdentityBaseline::advance_with_optional_edit(Self[Id], String, Array[ProjectionLeaf], (ProjectionLeaf) -> Id, @core.Edit?) -> Self[Id]
-pub fn[Id : Eq] ProjectionIdentityBaseline::equal(Self[Id], Self[Id]) -> Bool
-pub fn[Id] ProjectionIdentityBaseline::leaves(Self[Id]) -> Array[StableProjectionLeaf[Id]]
-pub fn[Id] ProjectionIdentityBaseline::new(String, Array[StableProjectionLeaf[Id]]) -> Self[Id]
-pub fn[Id : Eq] ProjectionIdentityBaseline::not_equal(Self[Id], Self[Id]) -> Bool
-pub fn[Id] ProjectionIdentityBaseline::source(Self[Id]) -> String
-pub fn[Id : @debug.Debug] ProjectionIdentityBaseline::to_repr(Self[Id]) -> @debug.Repr
-
-pub struct ProjectionIdentityTracker[Id] {
-  // private fields
-}
-#alias(new, deprecated)
-pub fn[Id] ProjectionIdentityTracker::ProjectionIdentityTracker() -> Self[Id]
-pub fn[Id] ProjectionIdentityTracker::baseline(Self[Id]) -> ProjectionIdentityBaseline[Id]?
-pub fn[Id] ProjectionIdentityTracker::commit_success(Self[Id], String, Array[StableProjectionLeaf[Id]]) -> Unit
-pub fn[Id] ProjectionIdentityTracker::from_baseline(ProjectionIdentityBaseline[Id]) -> Self[Id]
-pub fn[Id] ProjectionIdentityTracker::realign_success(Self[Id], String, Array[ProjectionLeaf], (ProjectionLeaf) -> Id, edit? : @core.Edit) -> Array[StableProjectionLeaf[Id]]
-pub fn[Id] ProjectionIdentityTracker::realign_success_with_optional_edit(Self[Id], String, Array[ProjectionLeaf], (ProjectionLeaf) -> Id, @core.Edit?) -> Array[StableProjectionLeaf[Id]]
-pub fn[Id] ProjectionIdentityTracker::record_failed_input(Self[Id], String, source_before_edit? : String, edit? : @core.Edit) -> Unit
-pub fn[Id] ProjectionIdentityTracker::record_failed_input_with_optional_edit(Self[Id], String, String?, @core.Edit?) -> Unit
-
-#derive(Eq, @debug.Debug)
-type ProjectionIdentityWindow
-pub fn ProjectionIdentityWindow::equal(Self, Self) -> Bool
-pub fn ProjectionIdentityWindow::not_equal(Self, Self) -> Bool
-pub fn ProjectionIdentityWindow::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct ProjectionLeaf {
-  start : Int32
-  end : Int32
-  key : String
-}
-pub fn ProjectionLeaf::equal(Self, Self) -> Bool
-pub fn ProjectionLeaf::new(Int32, Int32, String) -> Self
-pub fn ProjectionLeaf::not_equal(Self, Self) -> Bool
-pub fn ProjectionLeaf::to_repr(Self) -> @debug.Repr
-
-pub struct ProjectionStringIdAllocator {
-  // private fields
-}
-pub fn ProjectionStringIdAllocator::allocate(Self, ProjectionLeaf) -> String
-pub fn ProjectionStringIdAllocator::from_baseline(ProjectionIdentityBaseline[String], (String, Int32) -> String) -> Self
-pub fn ProjectionStringIdAllocator::new((String, Int32) -> String) -> Self
-
-#derive(Eq, @debug.Debug)
-pub struct StableProjectionLeaf[Id] {
-  start : Int32
-  end : Int32
+pub struct IdentifiedLeaf[Id] {
+  range : @diagnostic.TextRange
   key : String
   id : Id
 }
-pub fn[Id : Eq] StableProjectionLeaf::equal(Self[Id], Self[Id]) -> Bool
-pub fn[Id] StableProjectionLeaf::new(Int32, Int32, String, Id) -> Self[Id]
-pub fn[Id : Eq] StableProjectionLeaf::not_equal(Self[Id], Self[Id]) -> Bool
-pub fn[Id : @debug.Debug] StableProjectionLeaf::to_repr(Self[Id]) -> @debug.Repr
+pub fn[Id] IdentifiedLeaf::IdentifiedLeaf(range~ : @diagnostic.TextRange, key~ : String, id~ : Id) -> Self[Id]
+
+#derive(Eq, @debug.Debug)
+pub struct IdentityBaseline[Id] {
+  leaves : ReadOnlyArray[IdentifiedLeaf[Id]]
+}
+pub fn[Id] IdentityBaseline::IdentityBaseline(ArrayView[IdentifiedLeaf[Id]]) -> Self[Id]
+pub fn[Id] IdentityBaseline::advance(Self[Id], ArrayView[LeafSpan], @text_change.ChangeSet, allocate~ : (LeafSpan) -> Id) -> Self[Id]
+pub fn[Id] IdentityBaseline::from_leaves(ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
+pub fn[Id] IdentityBaseline::realign(Self[Id], ArrayView[LeafSpan], @text_change.ChangeSet, allocate~ : (LeafSpan) -> Id) -> ReadOnlyArray[IdentifiedLeaf[Id]]
+pub fn[Item, Id, StableItem] IdentityBaseline::realign_items(Self[Id], ArrayView[Item], @text_change.ChangeSet, to_leaf~ : (Item) -> LeafSpan, attach_id~ : (Item, Id) -> StableItem, allocate~ : (LeafSpan) -> Id) -> ReadOnlyArray[StableItem]
+
+#derive(Eq, @debug.Debug)
+pub struct LeafSpan {
+  range : @diagnostic.TextRange
+  key : String
+}
+pub fn LeafSpan::LeafSpan(range~ : @diagnostic.TextRange, key~ : String) -> Self
+
+pub struct StringIdPool {
+  // private fields
+}
+pub fn StringIdPool::StringIdPool(format~ : (String, Int32) -> String, baseline? : IdentityBaseline[String]) -> Self
+pub fn StringIdPool::allocate(Self, LeafSpan) -> String
 
 // Type aliases
 
