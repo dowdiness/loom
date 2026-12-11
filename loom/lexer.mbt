@@ -32,8 +32,8 @@ pub fn[T] LexResult::LexResult(
   let starts : Array[Int] = Array(capacity=tokens.length())
   let mut offset = 0
   for info in tokens {
-    if info.len <= 0 {
-      abort("LexResult: TokenInfo length must be positive")
+    if info.len < 0 {
+      abort("LexResult: TokenInfo length must be non-negative")
     }
     starts.push(offset)
     offset += info.len

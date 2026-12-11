@@ -145,20 +145,24 @@ fn[T, K] SyntaxContext::current_byte_offset(self : SyntaxContext[T, K]) -> Int {
   }
 }
 
-fn[T, K] SyntaxContext::advance_by_length(
+fn[T, K] SyntaxContext::advance_reused(
   self : SyntaxContext[T, K],
+  token_count : Int,
   target_len : Int,
 ) -> Bool {
-  let start_offset = self.current_byte_offset()
-  let target_end = start_offset + target_len
-  let mut idx = self.pos
+  let next_pos = self.pos + token_count
   let len = self.tokens.length()
-  while idx < len && self.starts[idx] < target_end {
-    idx += 1
+  if next_pos > len {
+    return false
   }
-  let reached = if idx < len { self.starts[idx] } else { self.source.length() }
+  let target_end = self.current_byte_offset() + target_len
+  let reached = if next_pos < len {
+    self.starts[next_pos]
+  } else {
+    self.source.length()
+  }
   if reached == target_end {
-    self.pos = idx
+    self.pos = next_pos
     true
   } else {
     false
@@ -222,18 +226,18 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
   let start_offset = self.current_byte_offset()
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   let scope = self.current_scope()
-  let (candidate, old_start, new_lookahead_end) = match
+  let (candidate, old_start, new_lookahead_end, token_count) = match
     reuse.try_find(start_offset, raw_kind, scope) {
-    Some(triple) => triple
+    Some(quad) => quad
     None => return None
   }
-  if !self.advance_by_length(candidate.text_len()) {
+  if !self.advance_reused(token_count, candidate.text_len()) {
     return None
   }
   self.record_lookahead_end(new_lookahead_end)
   self.recorded_meta.set(
     { start: start_offset, kind: raw_kind },
-    { scope, lookahead_end: new_lookahead_end },
+    { scope, lookahead_end: new_lookahead_end, token_count },
   )
   reuse.copy_descendant_meta(candidate, old_start, start_offset, self.recorded_meta)
   let ev_pos = self.events.length()
@@ -521,6 +525,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   }
   self.flush_leading_trivia()
   let start_offset = self.current_byte_offset()
+  let start_tok_pos = self.pos
   self.lookahead_stack.push(start_offset)
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   let start_pos = self.events.length()
@@ -533,7 +538,11 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   let lookahead_end = self.pop_lookahead()
   self.recorded_meta.set(
     { start: start_offset, kind: raw_kind },
-    { scope: self.current_scope(), lookahead_end },
+    {
+      scope: self.current_scope(),
+      lookahead_end,
+      token_count: self.pos - start_tok_pos,
+    },
   )
   self.events.push(Finish)
   { pos: start_pos }
@@ -584,6 +593,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
   }
   self.flush_leading_trivia()
   let start_offset = self.current_byte_offset()
+  let start_tok_pos = self.pos
   self.lookahead_stack.push(start_offset)
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   let start_pos = self.events.length()
@@ -599,7 +609,11 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
   let lookahead_end = self.pop_lookahead()
   self.recorded_meta.set(
     { start: start_offset, kind: raw_kind },
-    { scope: self.current_scope(), lookahead_end },
+    {
+      scope: self.current_scope(),
+      lookahead_end,
+      token_count: self.pos - start_tok_pos,
+    },
   )
   { pos: start_pos }
 }

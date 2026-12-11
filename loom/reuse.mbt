@@ -8,6 +8,7 @@ priv struct NodeLookupKey {
 priv struct NodeReuseMeta {
   scope : ReuseScope?
   lookahead_end : Int
+  token_count : Int
 }
 
 /// Pre-validated reusable subtree entry from the previous parse revision.
@@ -15,6 +16,7 @@ priv struct ReusableNode {
   node : @seam.CstNode
   scope : ReuseScope?
   effective_end : Int
+  token_count : Int
 }
 
 /// O(1) index of pre-validated reusable subtrees from the previous parse revision.
@@ -47,7 +49,7 @@ fn ReuseIndex::build(
           }
           if damage.is_old_span_clean(offset, effective_end) &&
             !entries.contains(key) {
-            entries.set(key, { node, scope: meta.scope, effective_end })
+            entries.set(key, { node, scope: meta.scope, effective_end, token_count: meta.token_count })
           }
         }
         None => ()
@@ -82,7 +84,7 @@ fn ReuseIndex::try_find(
   new_start : Int,
   kind : @seam.RawKind,
   current_scope : ReuseScope?,
-) -> (@seam.CstNode, Int, Int)? {
+) -> (@seam.CstNode, Int, Int, Int)? {
   let old_start = match self.damage.map_new_to_old(new_start) {
     Some(pos) => pos
     None => return None
@@ -104,7 +106,7 @@ fn ReuseIndex::try_find(
   } else {
     entry.effective_end + self.damage.delta
   }
-  Some((entry.node, old_start, new_lookahead_end))
+  Some((entry.node, old_start, new_lookahead_end, entry.token_count))
 }
 
 /// Propagates shifted reuse metadata for descendants of a reused subtree so
@@ -130,6 +132,7 @@ fn ReuseIndex::copy_descendant_meta(
                 {
                   scope: meta.scope,
                   lookahead_end: meta.lookahead_end + shift,
+                  token_count: meta.token_count,
                 },
               )
             None => ()
