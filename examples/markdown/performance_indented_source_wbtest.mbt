@@ -20,7 +20,7 @@ test "perf indented source: corpus dimensions and lowering parity" {
   let code_blocks : Array[@seam.SyntaxNode] = []
   collect_code_block_nodes(syntax, code_blocks)
   assert_eq(code_blocks.length(), 500)
-  let compatibility = @core.CstFold::new(markdown_fold_node).fold(syntax)
+  let compatibility = @loom.CstFold(markdown_fold_node).fold(syntax)
   assert_eq(compatibility, fold_markdown_syntax_with_source(syntax, source_2k))
   let mut source_reconstructions = 0
   for code_block in code_blocks {

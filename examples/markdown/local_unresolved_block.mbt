@@ -195,7 +195,7 @@ priv enum LocalBlockPlacement {
 #derive(Eq)
 #warnings("-unused_value")
 priv struct LocalBlockPlan {
-  source_id : @core.SourceId
+  source_id : @diagnostic.SourceId
   source : String
   unresolved : MarkdownIR
   reference_candidates : Array[LocalReferenceCandidate]
@@ -392,7 +392,7 @@ fn resolve_local_markdown_ir(
 ///|
 #warnings("-unused_value")
 fn lower_local_unresolved_block(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   cst : @seam.CstNode,
 ) -> LocalBlockPlan {
   let root = @seam.SyntaxNode::from_cst(cst)
@@ -432,11 +432,11 @@ fn resolved_local_block_requires_context(block : ResolvedLocalBlock) -> Bool {
 ///|
 #warnings("-unused_value")
 fn lower_contextual_resolved_block(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   block : @seam.SyntaxNode,
   source : String,
   lookup : (String) -> LinkReferenceDefinition?,
-  diagnostics_in_block : (MarkdownIROrigin) -> Array[@core.Diagnostic],
+  diagnostics_in_block : (MarkdownIROrigin) -> Array[@diagnostic.Diagnostic],
   extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
 ) -> ResolvedLocalBlock {
   let context : MarkdownIRLoweringContext = {

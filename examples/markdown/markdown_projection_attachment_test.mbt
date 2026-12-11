@@ -1,18 +1,18 @@
 ///|
 fn projection_attachment_test_parser(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> @loom.SyntaxParser {
-  try! @loom.new_syntax_parser(
+) -> @reactive.ReactiveParser {
+  try! @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
 }
 
 ///|
 fn direct_block_from_syntax_parser(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> @markdown.Block {
   let snapshot = parser.snapshot().read_or_abort()
   @markdown.experimental_markdown_ir_to_block(
@@ -26,7 +26,7 @@ fn direct_block_from_syntax_parser(
 
 ///|
 fn fresh_direct_block(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.Block {
   direct_block_from_syntax_parser(
@@ -36,7 +36,7 @@ fn fresh_direct_block(
 
 ///|
 test "markdown projection attachment matches the direct Block adapter" {
-  let source_id = @core.SourceId("markdown-projection-attachment-initial")
+  let source_id = @diagnostic.SourceId("markdown-projection-attachment-initial")
   let parser = projection_attachment_test_parser(
     source_id, "# heading [ref]\n\nparagraph\n\n[ref]: /url \"title\"\n",
   )
@@ -47,20 +47,20 @@ test "markdown projection attachment matches the direct Block adapter" {
 
 ///|
 test "markdown projection attachment stays in parity across edit and reversal" {
-  let source_id = @core.SourceId("markdown-projection-attachment-edit")
+  let source_id = @diagnostic.SourceId("markdown-projection-attachment-edit")
   let source = "alpha [x]\n\nbeta\n\n[x]: /one\n"
   let updated = "alpha [x]\n\nBETA\n\n[x]: /two\n"
   let parser = projection_attachment_test_parser(source_id, source)
   let attachment = @markdown.attach_markdown_projection(parser)
-  parser.apply_edit(
-    @core.Edit::new(0, source.length(), updated.length()),
+  apply_test_edit(parser, 
+    TestEdit::new(0, source.length(), updated.length()),
     updated,
   )
   assert_eq(attachment.projection(), direct_block_from_syntax_parser(parser))
   attachment.collect()
   assert_eq(attachment.projection(), direct_block_from_syntax_parser(parser))
-  parser.apply_edit(
-    @core.Edit::new(0, updated.length(), source.length()),
+  apply_test_edit(parser, 
+    TestEdit::new(0, updated.length(), source.length()),
     source,
   )
   assert_eq(attachment.projection(), direct_block_from_syntax_parser(parser))
@@ -77,18 +77,18 @@ test "markdown projection attachment matches fresh Block families and recovery" 
   ]
   for index, fixture in fixtures {
     let (source, updated) = fixture
-    let source_id = @core.SourceId(
+    let source_id = @diagnostic.SourceId(
       "markdown-projection-attachment-family-" + index.to_string(),
     )
     let parser = projection_attachment_test_parser(source_id, source)
     let attachment = @markdown.attach_markdown_projection(parser)
-    parser.apply_edit(
-      @core.Edit::new(0, source.length(), updated.length()),
+    apply_test_edit(parser, 
+      TestEdit::new(0, source.length(), updated.length()),
       updated,
     )
     assert_eq(attachment.projection(), fresh_direct_block(source_id, updated))
-    parser.apply_edit(
-      @core.Edit::new(0, updated.length(), source.length()),
+    apply_test_edit(parser, 
+      TestEdit::new(0, updated.length(), source.length()),
       source,
     )
     assert_eq(attachment.projection(), fresh_direct_block(source_id, source))
@@ -99,7 +99,7 @@ test "markdown projection attachment matches fresh Block families and recovery" 
 ///|
 test "markdown projection attachment disposal is idempotent" {
   let parser = projection_attachment_test_parser(
-    @core.SourceId("markdown-projection-attachment-dispose"),
+    @diagnostic.SourceId("markdown-projection-attachment-dispose"),
     "# heading\n",
   )
   let attachment = @markdown.attach_markdown_projection(parser)
@@ -112,7 +112,7 @@ test "markdown projection attachment disposal is idempotent" {
 ///|
 test "markdown projection attachment returns detached Block values" {
   let parser = projection_attachment_test_parser(
-    @core.SourceId("markdown-projection-attachment-detached"),
+    @diagnostic.SourceId("markdown-projection-attachment-detached"),
     "# heading\n\nparagraph\n",
   )
   let attachment = @markdown.attach_markdown_projection(parser)

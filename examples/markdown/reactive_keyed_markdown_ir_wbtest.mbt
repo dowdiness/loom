@@ -1,18 +1,18 @@
 ///|
 fn reactive_keyed_markdown_test_parser(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> @loom.SyntaxParser {
-  try! @loom.new_syntax_parser(
+) -> @reactive.ReactiveParser {
+  try! @reactive.ReactiveParser(
     source_id,
     source,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   )
 }
 
 ///|
 fn direct_markdown_ir_from_syntax_parser(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> MarkdownIR {
   experimental_markdown_ir_from_syntax_snapshot(
     parser.snapshot().read_or_abort(),
@@ -24,16 +24,16 @@ fn assert_reactive_keyed_full_replacement_matches_direct(
   source : String,
   updated : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId("markdown-reactive-keyed-replacement")
+  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-replacement")
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_reactive_keyed_markdown_ir(parser)
-  parser.apply_edit(
-    @core.Edit::new(0, source.length(), updated.length()),
+  apply_test_edit(parser, 
+    TestEdit::new(0, source.length(), updated.length()),
     updated,
   )
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
-  parser.apply_edit(
-    @core.Edit::new(0, updated.length(), source.length()),
+  apply_test_edit(parser, 
+    TestEdit::new(0, updated.length(), source.length()),
     source,
   )
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
@@ -42,7 +42,7 @@ fn assert_reactive_keyed_full_replacement_matches_direct(
 
 ///|
 test "reactive keyed MarkdownIR: initial value matches direct lowering" {
-  let source_id = @core.SourceId("markdown-reactive-keyed-initial")
+  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-initial")
   let parser = reactive_keyed_markdown_test_parser(
     source_id, "# heading [ref]\n\nparagraph\n\n[ref]: /url \"title\"\n",
   )
@@ -54,7 +54,7 @@ test "reactive keyed MarkdownIR: initial value matches direct lowering" {
 ///|
 test "reactive keyed MarkdownIR: root CST discriminator preserves exact fallback" {
   let parser = reactive_keyed_markdown_test_parser(
-    @core.SourceId("markdown-reactive-keyed-discriminator"),
+    @diagnostic.SourceId("markdown-reactive-keyed-discriminator"),
     "paragraph\n",
   )
   let snapshot = parser.snapshot().read_or_abort()
@@ -85,13 +85,13 @@ test "reactive keyed MarkdownIR: root CST discriminator preserves exact fallback
 
 ///|
 test "reactive keyed MarkdownIR: local edit recomputes one structural block" {
-  let source_id = @core.SourceId("markdown-reactive-keyed-local-edit")
+  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-local-edit")
   let source = "alpha\n\nbeta\n\ngamma\n"
   let updated = "alpha\n\nBETA\n\ngamma\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_instrumented_reactive_keyed_markdown_ir(parser)
   shell.reset_counters()
-  parser.apply_edit(@core.Edit::new(7, 11, 11), updated)
+  apply_test_edit(parser, TestEdit::replace(7, 11, 11), updated)
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
   assert_eq(shell.counter_snapshot(), {
     local_lowering: 1,
@@ -105,13 +105,13 @@ test "reactive keyed MarkdownIR: local edit recomputes one structural block" {
 
 ///|
 test "reactive keyed MarkdownIR: definition edit resolves only matching labels" {
-  let source_id = @core.SourceId("markdown-reactive-keyed-definition-edit")
+  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-definition-edit")
   let source = "[x]\n\n[y]\n\n[x]: /one\n[y]: /two\n"
   let updated = "[x]\n\n[y]\n\n[x]: /uno\n[y]: /two\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_instrumented_reactive_keyed_markdown_ir(parser)
   shell.reset_counters()
-  parser.apply_edit(@core.Edit::new(15, 19, 19), updated)
+  apply_test_edit(parser, TestEdit::replace(15, 19, 19), updated)
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
   assert_eq(shell.counter_snapshot(), {
     local_lowering: 0,
@@ -125,7 +125,7 @@ test "reactive keyed MarkdownIR: definition edit resolves only matching labels" 
 
 ///|
 test "reactive keyed MarkdownIR: definition add and remove reuse local plans" {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-reactive-keyed-definition-transition",
   )
   let source = "[target]\n"
@@ -133,8 +133,8 @@ test "reactive keyed MarkdownIR: definition add and remove reuse local plans" {
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_instrumented_reactive_keyed_markdown_ir(parser)
   shell.reset_counters()
-  parser.apply_edit(
-    @core.Edit::new(source.length(), source.length(), updated.length()),
+  apply_test_edit(parser, 
+    TestEdit::replace(source.length(), source.length(), updated.length()),
     updated,
   )
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
@@ -146,8 +146,8 @@ test "reactive keyed MarkdownIR: definition add and remove reuse local plans" {
     contextual_fallback: 0,
   })
   shell.reset_counters()
-  parser.apply_edit(
-    @core.Edit::new(source.length(), updated.length(), source.length()),
+  apply_test_edit(parser, 
+    TestEdit::replace(source.length(), updated.length(), source.length()),
     source,
   )
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
@@ -163,13 +163,13 @@ test "reactive keyed MarkdownIR: definition add and remove reuse local plans" {
 
 ///|
 test "reactive keyed MarkdownIR: dense shared label resolves every dependent key" {
-  let source_id = @core.SourceId("markdown-reactive-keyed-dense-label")
+  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-dense-label")
   let source = "first [x]\n\nsecond [x]\n\n[x]: /one\n"
   let updated = "first [x]\n\nsecond [x]\n\n[x]: /two\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_instrumented_reactive_keyed_markdown_ir(parser)
   shell.reset_counters()
-  parser.apply_edit(@core.Edit::new(28, 32, 32), updated)
+  apply_test_edit(parser, TestEdit::replace(28, 32, 32), updated)
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
   assert_eq(shell.counter_snapshot(), {
     local_lowering: 0,
@@ -183,13 +183,13 @@ test "reactive keyed MarkdownIR: dense shared label resolves every dependent key
 
 ///|
 test "reactive keyed MarkdownIR: prepend reuses existing local plans" {
-  let source_id = @core.SourceId("markdown-reactive-keyed-prepend")
+  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-prepend")
   let source = "one\n\ntwo\n"
   let updated = "prep\n\none\n\ntwo\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_instrumented_reactive_keyed_markdown_ir(parser)
   shell.reset_counters()
-  parser.apply_edit(@core.Edit::new(0, 0, 6), updated)
+  apply_test_edit(parser, TestEdit::new(0, 0, 6), updated)
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
   assert_eq(shell.counter_snapshot(), {
     local_lowering: 1,
@@ -203,13 +203,13 @@ test "reactive keyed MarkdownIR: prepend reuses existing local plans" {
 
 ///|
 test "reactive keyed MarkdownIR: unresolved bracket stays on the local path" {
-  let source_id = @core.SourceId("markdown-reactive-keyed-contextual")
+  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-contextual")
   let source = "# prefix\n\n[unclosed\n"
   let updated = "# prefix\n\n[changed!\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_instrumented_reactive_keyed_markdown_ir(parser)
   shell.reset_counters()
-  parser.apply_edit(@core.Edit::new(11, 19, 19), updated)
+  apply_test_edit(parser, TestEdit::replace(11, 19, 19), updated)
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
   assert_eq(shell.counter_snapshot(), {
     local_lowering: 1,
@@ -223,15 +223,15 @@ test "reactive keyed MarkdownIR: unresolved bracket stays on the local path" {
 
 ///|
 test "reactive keyed MarkdownIR: unresolved bracket stays local after gc" {
-  let source_id = @core.SourceId("markdown-reactive-keyed-contextual-after-gc")
+  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-contextual-after-gc")
   let source = "ok\n"
   let updated = "[unclosed\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_instrumented_reactive_keyed_markdown_ir(parser)
   ignore(shell.collect_stale())
   shell.reset_counters()
-  parser.apply_edit(
-    @core.Edit::new(0, source.length(), updated.length()),
+  apply_test_edit(parser, 
+    TestEdit::new(0, source.length(), updated.length()),
     updated,
   )
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
@@ -241,14 +241,14 @@ test "reactive keyed MarkdownIR: unresolved bracket stays local after gc" {
 
 ///|
 test "reactive keyed MarkdownIR: returned document survives later edit and gc" {
-  let source_id = @core.SourceId("markdown-reactive-keyed-retained-document")
+  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-retained-document")
   let source = "alpha\n\nbeta\n"
   let updated = "alpha\n\nBETA\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_reactive_keyed_markdown_ir(parser)
   let retained = shell.read()
   let expected = direct_markdown_ir_from_syntax_parser(parser)
-  parser.apply_edit(@core.Edit::new(7, 11, 11), updated)
+  apply_test_edit(parser, TestEdit::replace(7, 11, 11), updated)
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
   ignore(shell.collect_stale())
   assert_eq(retained, expected)
@@ -271,20 +271,20 @@ test "reactive keyed MarkdownIR: block family replacements match direct lowering
 
 ///|
 test "reactive keyed MarkdownIR: gc and sweep retire dead keyed generations" {
-  let source_id = @core.SourceId("markdown-reactive-keyed-sweep")
+  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-sweep")
   let source = "keep [x]\n\n[x]: /x\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_reactive_keyed_markdown_ir(parser)
   for index = 0; index < 5; index = index + 1 {
     let label = "y" + index.to_string()
     let updated = source + "\ntemp [" + label + "]\n\n[" + label + "]: /y\n"
-    parser.apply_edit(
-      @core.Edit::new(source.length(), source.length(), updated.length()),
+    apply_test_edit(parser, 
+      TestEdit::replace(source.length(), source.length(), updated.length()),
       updated,
     )
     ignore(shell.read())
-    parser.apply_edit(
-      @core.Edit::new(source.length(), updated.length(), source.length()),
+    apply_test_edit(parser, 
+      TestEdit::replace(source.length(), updated.length(), source.length()),
       source,
     )
     ignore(shell.read())

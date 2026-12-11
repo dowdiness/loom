@@ -80,33 +80,33 @@ fn delimiter_plan_find(source : String, target : String) -> Int32 {
 }
 
 ///|
-fn delimiter_plan_edit_fixture() -> (String, String, @core.Edit) {
+fn delimiter_plan_edit_fixture() -> (String, String, TestEdit) {
   let source = delimiter_plan_representative_excerpt()
   let start = delimiter_plan_find(source, "*ordinary emphasis*")
   guard start >= 0 else { abort("delimiter-plan edit target not found") }
   (
     source,
     source[:start].to_owned() + "_" + source[start + 1:].to_owned(),
-    @core.Edit::new(start, 1, 1),
+    TestEdit::new(start, 1, 1),
   )
 }
 
 ///|
 fn delimiter_plan_new_parser(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> @loom.SyntaxParser {
-  try! @loom.new_syntax_parser(
+) -> @reactive.ReactiveParser {
+  try! @reactive.ReactiveParser(
     source_id,
     source,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   )
 }
 
 ///|
 fn delimiter_plan_parser_ir(
-  source_id : @core.SourceId,
-  parser : @loom.SyntaxParser,
+  source_id : @diagnostic.SourceId,
+  parser : @reactive.ReactiveParser,
 ) -> MarkdownIR {
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
@@ -117,9 +117,9 @@ fn delimiter_plan_parser_ir(
 
 ///|
 fn assert_delimiter_plan_parser_matches_fresh(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   label : String,
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
   source : String,
 ) -> Unit raise {
   let fresh = delimiter_plan_new_parser(source_id, source)
@@ -142,9 +142,9 @@ fn assert_delimiter_plan_parser_matches_fresh(
 
 ///|
 fn delimiter_plan_parse_cst(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> (@seam.CstNode, @core.DiagnosticSet) {
+) -> (@seam.CstNode, @loom.DiagnosticSet) {
   parse_cst(source_id, source) catch {
     _ => abort("delimiter-plan representative parse failed")
   }
@@ -153,7 +153,7 @@ fn delimiter_plan_parse_cst(
 ///|
 fn benchmark_delimiter_plan_cst(
   b : @bench.T,
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> Unit {
   b.bench(() => {
@@ -166,7 +166,7 @@ fn benchmark_delimiter_plan_cst(
 ///|
 fn benchmark_delimiter_plan_cst_ir(
   b : @bench.T,
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> Unit {
   b.bench(() => {
@@ -184,7 +184,7 @@ fn benchmark_delimiter_plan_cst_ir(
 ///|
 test "delimiter prototype: representative oracle is deterministic" {
   let source = delimiter_plan_representative_excerpt()
-  let source_id = @core.SourceId("markdown-delimiter-prototype-oracle")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-prototype-oracle")
   let (first_cst, first_diagnostics) = delimiter_plan_parse_cst(
     source_id, source,
   )
@@ -209,14 +209,14 @@ test "delimiter prototype: representative oracle is deterministic" {
 
 ///|
 test "delimiter prototype: incremental edit and restore match fresh parses" {
-  let source_id = @core.SourceId("markdown-delimiter-prototype-incremental")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-prototype-incremental")
   let (source, edited, edit) = delimiter_plan_edit_fixture()
   let parser = delimiter_plan_new_parser(source_id, source)
-  try! parser.apply_edit(edit, edited)
+  try! apply_test_edit(parser, edit, edited)
   assert_delimiter_plan_parser_matches_fresh(
     source_id, "after edit", parser, edited,
   )
-  try! parser.apply_edit(edit, source)
+  try! apply_test_edit(parser, edit, source)
   assert_delimiter_plan_parser_matches_fresh(
     source_id, "after restore", parser, source,
   )
@@ -226,7 +226,7 @@ test "delimiter prototype: incremental edit and restore match fresh parses" {
 test "delimiter prototype: representative CST" (b : @bench.T) {
   benchmark_delimiter_plan_cst(
     b,
-    @core.SourceId("markdown-delimiter-prototype-representative"),
+    @diagnostic.SourceId("markdown-delimiter-prototype-representative"),
     delimiter_plan_representative_excerpt(),
   )
 }
@@ -235,7 +235,7 @@ test "delimiter prototype: representative CST" (b : @bench.T) {
 test "delimiter prototype: representative CST and MarkdownIR" (b : @bench.T) {
   benchmark_delimiter_plan_cst_ir(
     b,
-    @core.SourceId("markdown-delimiter-prototype-representative-ir"),
+    @diagnostic.SourceId("markdown-delimiter-prototype-representative-ir"),
     delimiter_plan_representative_excerpt(),
   )
 }
@@ -245,7 +245,7 @@ test "delimiter prototype: matched plain CST" (b : @bench.T) {
   let source = delimiter_plan_representative_excerpt()
   benchmark_delimiter_plan_cst(
     b,
-    @core.SourceId("markdown-delimiter-prototype-plain"),
+    @diagnostic.SourceId("markdown-delimiter-prototype-plain"),
     delimiter_plan_plain_control(source),
   )
 }
@@ -254,7 +254,7 @@ test "delimiter prototype: matched plain CST" (b : @bench.T) {
 test "delimiter prototype: mixed Markdown CST" (b : @bench.T) {
   benchmark_delimiter_plan_cst(
     b,
-    @core.SourceId("markdown-delimiter-prototype-mixed"),
+    @diagnostic.SourceId("markdown-delimiter-prototype-mixed"),
     delimiter_plan_mixed_control(64),
   )
 }
@@ -263,7 +263,7 @@ test "delimiter prototype: mixed Markdown CST" (b : @bench.T) {
 test "delimiter prototype: HTML control CST" (b : @bench.T) {
   benchmark_delimiter_plan_cst(
     b,
-    @core.SourceId("markdown-delimiter-prototype-html"),
+    @diagnostic.SourceId("markdown-delimiter-prototype-html"),
     "<div>\nraw <span>payload</span>\n</div>\n\n".repeat(128),
   )
 }
@@ -272,7 +272,7 @@ test "delimiter prototype: HTML control CST" (b : @bench.T) {
 test "delimiter prototype: fenced-code control CST" (b : @bench.T) {
   benchmark_delimiter_plan_cst(
     b,
-    @core.SourceId("markdown-delimiter-prototype-fenced"),
+    @diagnostic.SourceId("markdown-delimiter-prototype-fenced"),
     delimiter_plan_fenced_control(128),
   )
 }
@@ -292,14 +292,14 @@ test "delimiter prototype: representative tokenize only" (b : @bench.T) {
 test "delimiter prototype: representative incremental edit and restore" (
   b : @bench.T,
 ) {
-  let source_id = @core.SourceId("markdown-delimiter-prototype-incremental")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-prototype-incremental")
   let (source, edited, edit) = delimiter_plan_edit_fixture()
   let parser = delimiter_plan_new_parser(source_id, source)
   ignore(parser.syntax_tree().read_or_abort())
   b.bench(() => {
-    try! parser.apply_edit(edit, edited)
+    try! apply_test_edit(parser, edit, edited)
     b.keep(parser.syntax_tree().read_or_abort())
-    try! parser.apply_edit(edit, source)
+    try! apply_test_edit(parser, edit, source)
     b.keep(parser.syntax_tree().read_or_abort())
   })
 }

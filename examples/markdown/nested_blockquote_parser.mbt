@@ -4,36 +4,37 @@
 
 ///|
 fn consume_current_block_quote_marker(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
 ) -> (Int32, Int32)? {
   if ownership is QuotedListOwned(quote, indent) {
-    let checkpoint = ctx.checkpoint()
-    if consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
-      is Some(_) {
-      if consume_current_block_quote_marker(ctx, ListOwned(indent))
-        is Some(columns) {
-        return Some(columns)
+    return ctx.try_parse(fn() raise @loom.Backtrack {
+      guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
+        is Some(_) else {
+        raise @loom.Backtrack
       }
-    }
-    ctx.restore(checkpoint)
-    return None
+      guard consume_current_block_quote_marker(ctx, ListOwned(indent))
+        is Some(columns) else {
+        raise @loom.Backtrack
+      }
+      columns
+    })
   }
   if ctx.peek() is BlockQuoteMarker && !ownership.accepts_marker_indent(0) {
     return None
   }
   if prefixed_block_quote_marker(ctx, ownership) {
-    ctx.emit_token(IndentationToken)
+    ctx.bump(IndentationToken)
   }
   guard ctx.peek() is BlockQuoteMarker else { return None }
   let columns = current_block_quote_marker_columns(ctx)
-  ctx.emit_token(BlockQuoteMarkerToken)
+  ctx.bump(BlockQuoteMarkerToken)
   Some(columns)
 }
 
 ///|
 fn consume_block_quote_marker_count(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   count : Int32,
 ) -> (Int32, Int32)? {
@@ -54,19 +55,19 @@ fn consume_block_quote_marker_count(
 
 ///|
 fn consume_repeated_nested_block_quote_line_prefix(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   depth : Int32,
 ) -> (Int32, Int32)? {
   if ctx.peek() is Newline {
-    ctx.emit_token(NewlineToken)
+    ctx.bump(NewlineToken)
   }
   consume_block_quote_marker_count(ctx, ownership, depth)
 }
 
 ///|
 fn repeated_nested_block_quote_paragraph_starts(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   columns : (Int32, Int32),
 ) -> Bool {
   // At a block start, every ordered marker can open a list; the paragraph
@@ -76,7 +77,7 @@ fn repeated_nested_block_quote_paragraph_starts(
       ctx.peek() is Indentation(_) &&
       (
         current_quoted_content_indent(ctx, columns) >= 4 ||
-        is_block_boundary(ctx.peek_nth(1))
+        is_block_boundary(ctx.peek_ahead(1))
       )
     ) {
     return false
@@ -87,13 +88,13 @@ fn repeated_nested_block_quote_paragraph_starts(
 
 ///|
 fn next_repeated_nested_block_quote_depth(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
 ) -> Int32 {
   ctx.lookahead(() => {
     match ctx.peek() {
-      Newline => ctx.emit_token(NewlineToken)
-      BlankLine => ctx.emit_token(BlankLineToken)
+      Newline => ctx.bump(NewlineToken)
+      BlankLine => ctx.bump(BlankLineToken)
       _ => ()
     }
     let mut depth = 0
@@ -114,12 +115,12 @@ fn next_repeated_nested_block_quote_depth(
 
 ///|
 fn repeated_nested_block_quote_depth(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   prefix : LinePrefix?,
 ) -> Int32? {
   ctx.lookahead(() => {
     match prefix {
-      Some(_) => ctx.emit_token(IndentationToken)
+      Some(_) => ctx.bump(IndentationToken)
       None => ()
     }
     let mut depth = 0
@@ -142,7 +143,7 @@ priv enum RepeatedNestedBlockQuoteContinuation {
 
 ///|
 fn repeated_nested_block_quote_paragraph_continuation(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   depth : Int32,
 ) -> ContinuationDecision[RepeatedNestedBlockQuoteContinuation] {
@@ -151,13 +152,13 @@ fn repeated_nested_block_quote_paragraph_continuation(
   if ownership is QuotedListOwned(quote, _) &&
     ctx.lookahead(() => {
       guard ctx.peek() is Newline else { return false }
-      ctx.emit_token(NewlineToken)
+      ctx.bump(NewlineToken)
       guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
         is Some(_) else {
         return false
       }
       if ctx.peek() is Indentation(_) {
-        ctx.emit_token(IndentationToken)
+        ctx.bump(IndentationToken)
       }
       token_continues_paragraph_after_softbreak(ctx.peek())
     }) {
@@ -165,9 +166,9 @@ fn repeated_nested_block_quote_paragraph_continuation(
   }
   let nested_marker_count = ctx.lookahead(() => {
     guard ctx.peek() is Newline else { return None }
-    ctx.emit_token(NewlineToken)
+    ctx.bump(NewlineToken)
     let marked = ctx.peek() is BlockQuoteMarker ||
-      (ctx.peek() is Indentation(_) && ctx.peek_nth(1) is BlockQuoteMarker)
+      (ctx.peek() is Indentation(_) && ctx.peek_ahead(1) is BlockQuoteMarker)
     let mut count = 0
     while count < depth &&
           consume_current_block_quote_marker(
@@ -223,7 +224,7 @@ impl InlineContinuationAction for RepeatedNestedBlockQuoteContinuation with fn a
 
 ///|
 fn repeated_nested_block_quote_decider(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   depth : Int32,
 ) -> () -> ContinuationDecision[RepeatedNestedBlockQuoteContinuation] {
@@ -234,7 +235,7 @@ fn repeated_nested_block_quote_decider(
 
 ///|
 fn parse_repeated_nested_block_quote_paragraph(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   depth : Int32,
 ) -> Unit {
@@ -246,7 +247,7 @@ fn parse_repeated_nested_block_quote_paragraph(
 
 ///|
 fn repeated_nested_block_quote_setext_underline_depth(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   depth : Int32,
 ) -> Int32? {
@@ -266,7 +267,7 @@ fn repeated_nested_block_quote_setext_underline_depth(
 
 ///|
 fn repeated_nested_block_quote_starts_setext_heading(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   depth : Int32,
 ) -> Bool {
@@ -282,7 +283,7 @@ fn repeated_nested_block_quote_starts_setext_heading(
 
 ///|
 fn consume_repeated_nested_block_quote_setext_underline(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   depth : Int32,
 ) -> Unit {
@@ -295,7 +296,7 @@ fn consume_repeated_nested_block_quote_setext_underline(
 
 ///|
 fn try_parse_repeated_nested_block_quote_setext_heading(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   depth : Int32,
 ) -> Bool {
@@ -315,15 +316,15 @@ fn try_parse_repeated_nested_block_quote_setext_heading(
 
 ///|
 fn parse_repeated_nested_block_quote_block(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   depth : Int32,
   content_column : Int32,
   marker_end_column : Int32,
 ) -> Unit {
-  ctx.with_reuse_context(
-    block_quote_content_reuse_context(
-      ctx, content_column, marker_end_column, depth,
+  ctx.with_reuse_scope(
+    block_quote_content_reuse_scope(
+      content_column, marker_end_column, depth,
     ),
     fn() {
       if repeated_nested_block_quote_paragraph_starts(
@@ -349,14 +350,14 @@ fn parse_repeated_nested_block_quote_block(
 
 ///|
 fn parse_repeated_nested_block_quote(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   depth : Int32,
   prefix : LinePrefix?,
 ) -> Unit {
-  ctx.node(BlockQuoteNode, fn() {
+  let _ = ctx.node(BlockQuoteNode, fn() {
     match prefix {
-      Some(_) => ctx.emit_token(IndentationToken)
+      Some(_) => ctx.bump(IndentationToken)
       None => ()
     }
     guard consume_current_block_quote_marker(ctx, Root)
@@ -365,8 +366,9 @@ fn parse_repeated_nested_block_quote(
     }
     let mut content_column = first_content_column
     let mut marker_end_column = first_marker_end_column
+    let open_nodes : Array[@loom.OpenNode] = []
     for index = 1; index < depth; index = index + 1 {
-      ctx.start_node(BlockQuoteNode)
+      open_nodes.push(ctx.open_node(BlockQuoteNode))
       match consume_current_block_quote_marker(ctx, Root) {
         Some((next_content_column, next_marker_end_column)) => {
           content_column = next_content_column
@@ -383,12 +385,12 @@ fn parse_repeated_nested_block_quote(
       let next_depth = next_repeated_nested_block_quote_depth(ctx, ownership)
       guard next_depth > 0 else { break }
       while open_depth > next_depth {
-        ctx.finish_node()
+        let _ = ctx.close_node(open_nodes.pop().unwrap())
         open_depth -= 1
       }
       match ctx.peek() {
-        Newline => ctx.emit_token(NewlineToken)
-        BlankLine => ctx.emit_token(BlankLineToken)
+        Newline => ctx.bump(NewlineToken)
+        BlankLine => ctx.bump(BlankLineToken)
         _ => ()
       }
       let preserved_depth = open_depth
@@ -398,7 +400,7 @@ fn parse_repeated_nested_block_quote(
           marker_index < next_depth
           marker_index = marker_index + 1 {
         if marker_index >= preserved_depth {
-          ctx.start_node(BlockQuoteNode)
+          open_nodes.push(ctx.open_node(BlockQuoteNode))
           open_depth += 1
         }
         match
@@ -422,7 +424,7 @@ fn parse_repeated_nested_block_quote(
       )
     }
     while open_depth > 1 {
-      ctx.finish_node()
+      let _ = ctx.close_node(open_nodes.pop().unwrap())
       open_depth -= 1
     }
   })
@@ -430,7 +432,7 @@ fn parse_repeated_nested_block_quote(
 
 ///|
 fn try_parse_repeated_nested_block_quote(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   prefix : LinePrefix?,
   ownership : BlockQuotePrefixOwnership,
 ) -> Bool {

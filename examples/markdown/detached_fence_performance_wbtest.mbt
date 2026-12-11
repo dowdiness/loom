@@ -139,7 +139,7 @@ fn detached_fence_replay_workload(
   let mut checksum = 0
   for pos in line_starts {
     let (step, next_mode) = markdown_lex_step(source, pos, mode)
-    checksum += next_lex_step_offset(step, source)
+    checksum += next_lex_step_offset(step, pos, source)
     mode = next_mode
   }
   checksum
@@ -154,7 +154,7 @@ fn detached_middle_replay_workload(
   let mut checksum = 0
   for i = 1; i < line_starts.length() - 1; i = i + 1 {
     let (step, _) = session.step(source, line_starts[i], CodeBlock(3, '`'))
-    checksum += next_lex_step_offset(step, source)
+    checksum += next_lex_step_offset(step, line_starts[i], source)
   }
   checksum
 }
@@ -174,7 +174,7 @@ fn detached_middle_replay_uncached_workload(
   let mut checksum = 0
   for i = 1; i < line_starts.length() - 1; i = i + 1 {
     let (step, _) = markdown_lex_step(source, line_starts[i], CodeBlock(3, '`'))
-    checksum += next_lex_step_offset(step, source)
+    checksum += next_lex_step_offset(step, line_starts[i], source)
   }
   checksum
 }

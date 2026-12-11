@@ -1,6 +1,6 @@
 ///|
 fn code_block_markdown(info : String, value : String) -> String {
-  @core.Renderable::unparse(Block::CodeBlock(info, value))
+  (Block::CodeBlock(info, value).unparse())
 }
 
 ///|
@@ -242,7 +242,7 @@ fn canonical_format_with_list_marker(
 
 ///|
 pub fn experimental_markdown_ir_canonical_format(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   ir : MarkdownIR,
 ) -> String {
   match ir.node {

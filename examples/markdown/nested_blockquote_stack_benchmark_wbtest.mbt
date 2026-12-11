@@ -8,7 +8,7 @@ fn bench_nested_blockquote_stack_cst(
   source : String,
 ) -> Unit {
   b.bench(() => {
-    let (cst, diagnostics) = parse_cst(@core.SourceId(source_id), source) catch {
+    let (cst, diagnostics) = parse_cst(@diagnostic.SourceId(source_id), source) catch {
       _ => abort("nested blockquote stack benchmark failed to lex")
     }
     b.keep(cst)

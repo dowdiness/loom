@@ -1,9 +1,9 @@
 ///|
 test "incremental delimiter edit matches fresh projections" {
-  let source_id = @core.SourceId("markdown-delimiter-incremental-opener-change")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-incremental-opener-change")
   let source = "Before *alpha* after\n\nTail paragraph\n"
   let updated = "Before _alpha* after\n\nTail paragraph\n"
-  let edit = @core.Edit::new("Before ".length(), 1, 1)
+  let edit = TestEdit::new("Before ".length(), 1, 1)
   assert_delimiter_incremental_projection_parity(
     source_id, "markdown emphasis opener changes from asterisk to underscore", source,
     edit, updated, "<p>Before _alpha* after</p>\n<p>Tail paragraph</p>\n",
@@ -12,10 +12,10 @@ test "incremental delimiter edit matches fresh projections" {
 
 ///|
 fn assert_delimiter_incremental_projection_parity(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   label : String,
   source : String,
-  edit : @core.Edit,
+  edit : TestEdit,
   updated : String,
   expected_html : String,
 ) -> Unit raise {
@@ -23,17 +23,17 @@ fn assert_delimiter_incremental_projection_parity(
     source_id, label, source, edit, updated,
   )
 
-  let incremental = @loom.new_parser(
-    source_id, source, @markdown.markdown_grammar,
+  let incremental = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
-  incremental.apply_edit(edit, updated)
-  let fresh = @loom.new_parser(source_id, updated, @markdown.markdown_grammar)
+  apply_test_edit(incremental, edit, updated)
+  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
-  let incremental_block = incremental.ast().read_or_abort()
-  let fresh_block = fresh.ast().read_or_abort()
+  let incremental_block = parser_block_ast(incremental)
+  let fresh_block = parser_block_ast(fresh)
   let incremental_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id, incremental_syntax, incremental_diagnostics,
   )
@@ -73,13 +73,13 @@ fn assert_delimiter_incremental_projection_parity(
     )
   }
 
-  let role_parser = @loom.new_syntax_parser(
+  let role_parser = @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let role_attachment = @markdown.attach_markdown_role_spans(role_parser)
-  role_parser.apply_edit(edit, updated)
+  apply_test_edit(role_parser, edit, updated)
   guard role_attachment.spans() == fresh_roles else {
     role_attachment.dispose()
     fail(
@@ -91,28 +91,28 @@ fn assert_delimiter_incremental_projection_parity(
 
 ///|
 test "incremental delimiter run-length and flanking edits match fresh projections" {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-delimiter-incremental-flanking-matrix",
   )
-  let cases : Array[(String, String, @core.Edit, String, String)] = [
+  let cases : Array[(String, String, TestEdit, String, String)] = [
     (
       "markdown partial triple opener becomes a strong opener",
       "***foo**\n\nTail\n",
-      @core.Edit::delete(0, 1),
+      TestEdit::delete(0, 1),
       "**foo**\n\nTail\n",
       "<p><strong>foo</strong></p>\n<p>Tail</p>\n",
     ),
     (
       "markdown whitespace edit makes an asterisk opener left-flanking",
       "x * b* z\n\nTail\n",
-      @core.Edit::delete("x *".length(), "x * ".length()),
+      TestEdit::delete("x *".length(), "x * ".length()),
       "x *b* z\n\nTail\n",
       "<p>x <em>b</em> z</p>\n<p>Tail</p>\n",
     ),
     (
       "markdown punctuation edit makes an underscore opener eligible",
       "a_b_.\n\nTail\n",
-      @core.Edit::new(0, 1, 1),
+      TestEdit::new(0, 1, 1),
       "._b_.\n\nTail\n",
       "<p>.<em>b</em>.</p>\n<p>Tail</p>\n",
     ),
@@ -127,42 +127,42 @@ test "incremental delimiter run-length and flanking edits match fresh projection
 
 ///|
 test "incremental delimiter semantic-boundary edits match fresh projections" {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-delimiter-incremental-boundary-matrix",
   )
-  let cases : Array[(String, String, @core.Edit, String, String)] = [
+  let cases : Array[(String, String, TestEdit, String, String)] = [
     (
       "markdown rule-of-three middle run gains a marker",
       "*a**a*\n\nTail\n",
-      @core.Edit::insert("*a**".length(), "*".length()),
+      TestEdit::insert("*a**".length(), "*".length()),
       "*a***a*\n\nTail\n",
       "<p><em>a</em>*<em>a</em></p>\n<p>Tail</p>\n",
     ),
     (
       "markdown adjacent nested strong closer gains a marker",
       "*foo**bar*baz*\n\nTail\n",
-      @core.Edit::insert("*foo**bar*".length(), "*".length()),
+      TestEdit::insert("*foo**bar*".length(), "*".length()),
       "*foo**bar**baz*\n\nTail\n",
       "<p><em>foo<strong>bar</strong>baz</em></p>\n<p>Tail</p>\n",
     ),
     (
       "markdown link label gains a scoped delimiter marker",
       "*[bar](/url)\n\nTail\n",
-      @core.Edit::insert("*[bar".length(), "*".length()),
+      TestEdit::insert("*[bar".length(), "*".length()),
       "*[bar*](/url)\n\nTail\n",
       "<p>*<a href=\"/url\">bar*</a></p>\n<p>Tail</p>\n",
     ),
     (
       "markdown code span content becomes an opaque delimiter marker",
       "_a `x`_\n\nTail\n",
-      @core.Edit::new("_a `".length(), "x".length(), "_".length()),
+      TestEdit::new("_a `".length(), "x".length(), "_".length()),
       "_a `_`_\n\nTail\n",
       "<p><em>a <code>_</code></em></p>\n<p>Tail</p>\n",
     ),
     (
       "markdown CommonMark Unicode punctuation adjacency gains a marker",
       "*£bravo.\n\nTail\n",
-      @core.Edit::insert("*£".length(), "*".length()),
+      TestEdit::insert("*£".length(), "*".length()),
       "*£*bravo.\n\nTail\n",
       "<p>*£*bravo.</p>\n<p>Tail</p>\n",
     ),

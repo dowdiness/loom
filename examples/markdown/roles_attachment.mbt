@@ -4,7 +4,7 @@
 // projection into the parser's `@incr` runtime.
 
 ///|
-/// A GC-rooted role-span projection attached to a Markdown syntax parser.
+/// A GC-rooted role-span projection attached to a Markdown reactive parser.
 pub struct MarkdownRoleSpansAttachment {
   priv scope : @incr.Scope
   priv watch : @incr.Watch[Array[MarkdownRoleSpan]]
@@ -15,16 +15,16 @@ fn MarkdownRoleSpansAttachment::MarkdownRoleSpansAttachment(
   scope~ : @incr.Scope,
   watch~ : @incr.Watch[Array[MarkdownRoleSpan]],
 ) -> MarkdownRoleSpansAttachment {
-  { scope, watch, }
+  { scope, watch }
 }
 
 ///|
-/// Attach Markdown role spans to an existing syntax parser.
+/// Attach Markdown role spans to an existing reactive parser.
 ///
 /// The derived closure reads the parser syntax tree with `get_or_abort()` and
 /// the persistent watch roots the downstream chain through runtime GC.
 pub fn attach_markdown_role_spans(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> MarkdownRoleSpansAttachment {
   let scope = @incr.Scope::new(parser.runtime())
   let spans = scope.derived(

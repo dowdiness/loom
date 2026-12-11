@@ -1,19 +1,14 @@
 ///|
 fn assert_heading_payload(
   source : String,
-  expected : Int32,
-  width : Int32,
+  expected : Int,
+  width : Int,
 ) -> Unit raise {
   match step_lex(source, 0) {
-    @core.LexStep::Produced(info, next_offset=next) =>
-      match info.token {
-        HeadingMarker(level) => {
-          inspect(level, content=expected.to_string())
-          inspect(info.len, content=width.to_string())
-          inspect(next, content=width.to_string())
-        }
-        _ => fail("expected heading marker")
-      }
+    @loom.LexStep::Token(HeadingMarker(level), len~) => {
+      inspect(level, content=expected.to_string())
+      inspect(len, content=width.to_string())
+    }
     _ => fail("expected produced heading token")
   }
 }
@@ -27,27 +22,17 @@ test "generated heading payload levels" {
 ///|
 test "generated payload offsets remain absolute after a prefix" {
   match step_lex("prefix abc", 7) {
-    @core.LexStep::Produced(info, next_offset=next) =>
-      match info.token {
-        OffsetWord(start) => {
-          inspect(start, content="710")
-          inspect(info.len, content="3")
-          inspect(next, content="10")
-        }
-        _ => fail("expected offset payload token")
-      }
+    @loom.LexStep::Token(OffsetWord(start), len~) => {
+      inspect(start, content="710")
+      inspect(len, content="3")
+    }
     _ => fail("expected produced offset token")
   }
   match step_lex("😈prefix abc", 9) {
-    @core.LexStep::Produced(info, next_offset=next) =>
-      match info.token {
-        OffsetWord(start) => {
-          inspect(start, content="912")
-          inspect(info.len, content="3")
-          inspect(next, content="12")
-        }
-        _ => fail("expected non-BMP offset payload token")
-      }
+    @loom.LexStep::Token(OffsetWord(start), len~) => {
+      inspect(start, content="912")
+      inspect(len, content="3")
+    }
     _ => fail("expected produced non-BMP offset token")
   }
 }
@@ -56,19 +41,14 @@ test "generated payload offsets remain absolute after a prefix" {
 fn assert_fence_payload(
   source : String,
   expected : String,
-  width : Int32,
+  width : Int,
 ) -> Unit raise {
   match step_lex(source, 0) {
-    @core.LexStep::Produced(info, next_offset=next) =>
-      match info.token {
-        CodeFenceOpen(length, text) => {
-          inspect(length, content="3")
-          inspect(text, content=expected)
-          inspect(info.len, content=width.to_string())
-          inspect(next, content=width.to_string())
-        }
-        _ => fail("expected code fence token")
-      }
+    @loom.LexStep::Token(CodeFenceOpen(length, text), len~) => {
+      inspect(length, content="3")
+      inspect(text, content=expected)
+      inspect(len, content=width.to_string())
+    }
     _ => fail("expected produced fence token")
   }
 }

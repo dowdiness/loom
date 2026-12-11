@@ -3,12 +3,12 @@ test "markdown projection attachment collection retires the prior revision" {
   let source = "old [x]\n\n[x]: /x\n"
   let updated = "new [y]\n\n[y]: /y\n"
   let parser = reactive_keyed_markdown_test_parser(
-    @core.SourceId("markdown-projection-attachment-collect"),
+    @diagnostic.SourceId("markdown-projection-attachment-collect"),
     source,
   )
   let attachment = attach_markdown_projection(parser)
-  parser.apply_edit(
-    @core.Edit::new(0, source.length(), updated.length()),
+  apply_test_edit(parser, 
+    TestEdit::new(0, source.length(), updated.length()),
     updated,
   )
   ignore(attachment.projection())

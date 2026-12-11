@@ -1,12 +1,12 @@
 ///|
 fn markdown_test_roles(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> Array[@markdown.MarkdownRoleSpan] {
-  let parser = try! @loom.new_syntax_parser(
+  let parser = try! @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   @markdown.project_markdown_roles(parser.syntax_tree().read_or_abort())
 }
@@ -39,7 +39,7 @@ fn markdown_test_find_link_node(node : @seam.SyntaxNode) -> @seam.SyntaxNode? {
 ///|
 test "markdown roles heading marker and UTF-16 text" {
   let roles = markdown_test_roles(
-    @core.SourceId("markdown-roles-heading-utf16"),
+    @diagnostic.SourceId("markdown-roles-heading-utf16"),
     "## café 😀\n",
   )
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = [
@@ -54,7 +54,7 @@ test "markdown roles heading marker and UTF-16 text" {
 ///|
 test "markdown roles preserve the shared role for setext underlines" {
   let roles = markdown_test_roles(
-    @core.SourceId("markdown-roles-setext-underline"),
+    @diagnostic.SourceId("markdown-roles-setext-underline"),
     "Title\n---\n",
   )
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = [
@@ -68,7 +68,7 @@ test "markdown roles preserve the shared role for setext underlines" {
 
 ///|
 test "markdown roles unordered and ordered list marker and content" {
-  let source_id = @core.SourceId("markdown-roles-list-markers")
+  let source_id = @diagnostic.SourceId("markdown-roles-list-markers")
   let unordered = markdown_test_roles(source_id, "- item\n")
   let ordered = markdown_test_roles(source_id, "1. item\n")
   guard markdown_test_observations(unordered) ==
@@ -84,7 +84,7 @@ test "markdown roles unordered and ordered list marker and content" {
 ///|
 test "markdown roles fenced code delimiters and content" {
   let roles = markdown_test_roles(
-    @core.SourceId("markdown-roles-fenced-code"),
+    @diagnostic.SourceId("markdown-roles-fenced-code"),
     "```js\ncode\n```\n",
   )
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = [
@@ -100,7 +100,7 @@ test "markdown roles fenced code delimiters and content" {
 ///|
 test "markdown roles inline code delimiter and content" {
   let roles = markdown_test_roles(
-    @core.SourceId("markdown-roles-inline-code"),
+    @diagnostic.SourceId("markdown-roles-inline-code"),
     "`code`\n",
   )
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = [
@@ -116,7 +116,7 @@ test "markdown roles inline code delimiter and content" {
 ///|
 test "markdown roles bold and italic delimiters and content" {
   let roles = markdown_test_roles(
-    @core.SourceId("markdown-roles-emphasis"),
+    @diagnostic.SourceId("markdown-roles-emphasis"),
     "**bold** and *italic*\n",
   )
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = [
@@ -134,7 +134,7 @@ test "markdown roles bold and italic delimiters and content" {
 
 ///|
 test "markdown roles classify underscore delimiters with exact spans" {
-  let source_id = @core.SourceId("markdown-roles-underscore-delimiters")
+  let source_id = @diagnostic.SourceId("markdown-roles-underscore-delimiters")
   let cases : Array[(String, Array[(@markdown.MarkdownRole, Int32, Int32)])] = [
     (
       "_foo_\n",
@@ -164,7 +164,7 @@ test "markdown roles classify underscore delimiters with exact spans" {
 
 ///|
 test "markdown roles distinguish literal and consumed run portions" {
-  let source_id = @core.SourceId("markdown-roles-run-portions")
+  let source_id = @diagnostic.SourceId("markdown-roles-run-portions")
   let commonmark_412 : Array[(@markdown.MarkdownRole, Int32, Int32)] = [
     (EmphasisDelimiter, 0, 1),
     (EmphasisContent, 1, 4),
@@ -204,7 +204,7 @@ test "markdown roles distinguish literal and consumed run portions" {
 ///|
 test "markdown roles link punctuation label and balanced destination" {
   let roles = markdown_test_roles(
-    @core.SourceId("markdown-roles-balanced-link"),
+    @diagnostic.SourceId("markdown-roles-balanced-link"),
     "[text](page_(C).html)\n",
   )
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = [
@@ -226,11 +226,11 @@ test "markdown roles link punctuation label and balanced destination" {
 
 ///|
 test "markdown roles project a LinkNode directly like its document root" {
-  let source_id = @core.SourceId("markdown-roles-direct-link-node")
-  let parser = @loom.new_syntax_parser(
+  let source_id = @diagnostic.SourceId("markdown-roles-direct-link-node")
+  let parser = @reactive.ReactiveParser(
     source_id,
     "[text](page_(C).html)\n",
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let root = parser.syntax_tree().read_or_abort()
   let root_roles = @markdown.project_markdown_roles(root)
@@ -258,11 +258,11 @@ test "markdown roles project a LinkNode directly like its document root" {
 
 ///|
 test "markdown roles leave unmatched emphasis as ordinary text" {
-  let source_id = @core.SourceId("markdown-roles-unmatched-emphasis")
-  let parser = @loom.new_syntax_parser(
+  let source_id = @diagnostic.SourceId("markdown-roles-unmatched-emphasis")
+  let parser = @reactive.ReactiveParser(
     source_id,
     "**unclosed\n",
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let roles = @markdown.project_markdown_roles(
     parser.syntax_tree().read_or_abort(),
@@ -276,7 +276,7 @@ test "markdown roles leave unmatched emphasis as ordinary text" {
 ///|
 test "markdown roles omit block quote wrapper but project supported descendants" {
   let roles = markdown_test_roles(
-    @core.SourceId("markdown-roles-blockquote-descendants"),
+    @diagnostic.SourceId("markdown-roles-blockquote-descendants"),
     "> # heading\n",
   )
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = [
@@ -290,7 +290,7 @@ test "markdown roles omit block quote wrapper but project supported descendants"
 
 ///|
 test "markdown roles omit unsupported thematic break and HTML wrappers" {
-  let source_id = @core.SourceId("markdown-roles-unsupported-wrappers")
+  let source_id = @diagnostic.SourceId("markdown-roles-unsupported-wrappers")
   let thematic_break = markdown_test_roles(source_id, "---\n")
   let html = markdown_test_roles(source_id, "<div>\ntext\n</div>\n")
   guard thematic_break.is_empty() && html.is_empty() else {
@@ -300,7 +300,7 @@ test "markdown roles omit unsupported thematic break and HTML wrappers" {
 
 ///|
 test "markdown role exports use stable lower-kebab names" {
-  let source_id = @core.SourceId("markdown-role-export-names")
+  let source_id = @diagnostic.SourceId("markdown-role-export-names")
   let sources = [
     "## text\n", "- item\n", "```js\ncode\n```\n", "`code`\n", "**bold**\n", "[text](page)\n",
     "**unclosed\n",
@@ -326,7 +326,7 @@ test "markdown role exports use stable lower-kebab names" {
 test "markdown role exports preserve exact source order" {
   let exported = @markdown.export_markdown_role_spans(
     markdown_test_roles(
-      @core.SourceId("markdown-role-export-source-order"),
+      @diagnostic.SourceId("markdown-role-export-source-order"),
       "[text](page_(C).html)\n",
     ),
   )
@@ -340,22 +340,22 @@ test "markdown role exports preserve exact source order" {
 
 ///|
 test "markdown role spans after edit match fresh parser" {
-  let source_id = @core.SourceId("markdown-role-spans-after-edit")
+  let source_id = @diagnostic.SourceId("markdown-role-spans-after-edit")
   let source = "# Hello\n"
   let updated = "## World\n"
-  let parser = @loom.new_syntax_parser(
+  let parser = @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
-  parser.apply_edit(@core.Edit::new(0, 8, 9), updated)
+  apply_test_edit(parser, TestEdit::new(0, 8, 9), updated)
   let incremental_roles = @markdown.project_markdown_roles(
     parser.syntax_tree().read_or_abort(),
   )
-  let fresh_parser = @loom.new_syntax_parser(
+  let fresh_parser = @reactive.ReactiveParser(
     source_id,
     updated,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let fresh_roles = @markdown.project_markdown_roles(
     fresh_parser.syntax_tree().read_or_abort(),
@@ -368,7 +368,7 @@ test "markdown role spans after edit match fresh parser" {
 ///|
 test "markdown roles use node-local precedence in heading text" {
   let roles = markdown_test_roles(
-    @core.SourceId("markdown-roles-heading-precedence"),
+    @diagnostic.SourceId("markdown-roles-heading-precedence"),
     "## café **bold** 😀\n",
   )
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = [
@@ -387,7 +387,7 @@ test "markdown roles use node-local precedence in heading text" {
 ///|
 test "markdown roles use node-local precedence in list content" {
   let roles = markdown_test_roles(
-    @core.SourceId("markdown-roles-list-precedence"),
+    @diagnostic.SourceId("markdown-roles-list-precedence"),
     "- café **bold** 😀\n",
   )
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = [
@@ -406,7 +406,7 @@ test "markdown roles use node-local precedence in list content" {
 ///|
 test "markdown roles use node-local precedence in link label text" {
   let roles = markdown_test_roles(
-    @core.SourceId("markdown-roles-link-precedence"),
+    @diagnostic.SourceId("markdown-roles-link-precedence"),
     "[café **bold** 😀](dest)\n",
   )
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = [

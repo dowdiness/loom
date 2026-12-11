@@ -299,7 +299,7 @@ fn markdown_ir_assistance(ir : @markdown.MarkdownIR) -> MarkdownIRAssistance {
 fn CommonMarkSpecExample::assessment(
   self : CommonMarkSpecExample,
 ) -> AuditAssessment raise {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-audit:" + self.example.to_string(),
   )
   let (cst, diagnostics) = @markdown.parse_cst(source_id, self.markdown) catch {

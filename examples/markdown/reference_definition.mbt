@@ -80,7 +80,7 @@ fn reference_backslash_escape_end(input : String, start : Int32) -> Int32? {
   }
   match char_at(input, start + 1) {
     Some(ch) if ch.is_ascii_punctuation() =>
-      Some(@core.next_char_offset(input, start + 1))
+      Some(next_char_offset(input, start + 1))
     _ => None
   }
 }
@@ -99,7 +99,7 @@ fn consume_reference_destination(input : String, start : Int32) -> Int32? {
             Some(after_escape) => cursor = after_escape
             None => cursor = cursor + 1
           }
-        Some(_) => cursor = @core.next_char_offset(input, cursor)
+        Some(_) => cursor = next_char_offset(input, cursor)
       }
     }
     return None
@@ -125,7 +125,7 @@ fn consume_reference_destination(input : String, start : Int32) -> Int32? {
       Some(')') => return None
       Some(' ') | Some('\t') | Some('\r') | Some('\n') | None => break
       Some(ch) if ch.to_int() < 0x20 || ch.to_int() == 0x7F => return None
-      Some(_) => cursor = @core.next_char_offset(input, cursor)
+      Some(_) => cursor = next_char_offset(input, cursor)
     }
   }
   if cursor > start && depth == 0 {
@@ -165,7 +165,7 @@ fn consume_reference_title(input : String, start : Int32) -> Int32? {
           Some(after_escape) => cursor = after_escape
           None => cursor = cursor + 1
         }
-      Some(_) => cursor = @core.next_char_offset(input, cursor)
+      Some(_) => cursor = next_char_offset(input, cursor)
     }
   }
   None
@@ -721,26 +721,34 @@ fn collect_link_reference_definitions(
 
 ///|
 fn current_reference_definition_scan(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> ReferenceDefinitionScanOutcome {
-  let start = ctx.cursor_position()
-  let cursor = new_reference_definition_cursor(offset => {
-    match ctx.peek_index(offset) {
-      EOF | BlankLine => None
-      _ => Some(ctx.token_text_at(start + offset))
-    }
+  ctx.lookahead(fn() {
+    let texts : Array[StringView] = []
+    let cursor = new_reference_definition_cursor(offset => {
+      while texts.length() <= offset {
+        match ctx.peek() {
+          EOF | BlankLine => return None
+          _ => {
+            texts.push(ctx.current_text())
+            ctx.bump(TextToken)
+          }
+        }
+      }
+      Some(texts[offset])
+    })
+    scan_reference_definition_cursor(cursor)
   })
-  scan_reference_definition_cursor(cursor)
 }
 
 ///|
 fn current_link_reference_definition(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> LinkReferenceDefinitionMatch? {
   let possible_opener = match ctx.peek() {
     LeftBracket => true
     Indentation(_) =>
-      current_token_leading_indent(ctx) <= 3 && ctx.peek_nth(1) is LeftBracket
+      current_token_leading_indent(ctx) <= 3 && ctx.peek_ahead(1) is LeftBracket
     _ => false
   }
   guard possible_opener else { return None }
@@ -752,19 +760,19 @@ fn current_link_reference_definition(
 
 ///|
 fn current_line_is_link_reference_definition(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> Bool {
   current_link_reference_definition(ctx) is Some(_)
 }
 
 ///|
 fn current_line_has_invalid_reference_definition_angle_destination(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> Bool {
   let possible_opener = match ctx.peek() {
     LeftBracket => true
     Indentation(_) =>
-      current_token_leading_indent(ctx) <= 3 && ctx.peek_nth(1) is LeftBracket
+      current_token_leading_indent(ctx) <= 3 && ctx.peek_ahead(1) is LeftBracket
     _ => false
   }
   possible_opener &&
@@ -773,15 +781,15 @@ fn current_line_has_invalid_reference_definition_angle_destination(
 
 ///|
 fn parse_link_reference_definition(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> Unit {
   guard current_link_reference_definition(ctx) is Some(definition) else {
     abort("reference-definition parser requires a complete definition")
   }
-  ctx.node(LinkReferenceDefinitionNode, fn() {
+  let _ = ctx.node(LinkReferenceDefinitionNode, fn() {
     let mut consumed = 0
     while consumed < definition.end {
-      let token_length = ctx.current_token_text().length()
+      let token_length = ctx.current_text().length()
       guard token_length > 0 else {
         abort("reference-definition parser stopped before its classified end")
       }
@@ -802,9 +810,9 @@ fn parse_link_reference_definition(
 /// ownership emits its tokens literally so inline recovery cannot reinterpret
 /// the candidate.
 fn parse_invalid_reference_definition_angle_destination_paragraph(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> Unit {
-  ctx.node(ParagraphNode, fn() {
+  let _ = ctx.node(ParagraphNode, fn() {
     parse_indexed_inline_angles_in_literal_line(
       ctx,
       InlineParsePolicy::paragraph(),
@@ -813,7 +821,7 @@ fn parse_invalid_reference_definition_angle_destination_paragraph(
       decide_root_paragraph_continuation(ctx)
     })
     if ctx.peek() is Newline {
-      ctx.emit_token(NewlineToken)
+      ctx.bump(NewlineToken)
     }
   })
 }

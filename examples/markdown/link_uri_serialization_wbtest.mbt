@@ -1,6 +1,6 @@
 ///|
 fn link_uri_serialization_ir_from_source(source : String) -> MarkdownIR {
-  let source_id = @core.SourceId("markdown-link-uri-serialization")
+  let source_id = @diagnostic.SourceId("markdown-link-uri-serialization")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("Markdown link URI serialization parse failed")
   }

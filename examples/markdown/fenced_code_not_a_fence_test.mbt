@@ -4,7 +4,7 @@ fn assert_commonmark_fenced_not_a_fence(
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-commonmark-fenced-not-a-fence-" + example.to_string(),
   )
   let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
@@ -53,7 +53,7 @@ test "incremental: backtick info fence fallback matches full parse" {
     assert_block_container_incremental_parity(
       "fenced-code info backtick turns opener into code span",
       "``` aa\nfoo\n```\n",
-      @core.Edit::insert("``` aa".length(), " ```".length()),
+      TestEdit::insert("``` aa".length(), " ```".length()),
       "``` aa ```\nfoo\n```\n",
     ),
   )

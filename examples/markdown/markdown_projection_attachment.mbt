@@ -100,7 +100,7 @@ fn copy_markdown_projection_block(block : Block) -> Block {
 ///
 /// Direct one-shot MarkdownIR lowering remains independent of this attachment.
 pub fn attach_markdown_projection(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> MarkdownProjectionAttachment {
   let shell = attach_reactive_keyed_markdown_ir_for_projection(parser)
   // Block ignores source origins. Cache each non-recovery projection by the

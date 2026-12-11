@@ -29,7 +29,7 @@ fn benchmark_consecutive_reference_definition_parse(
   count : Int32,
 ) -> Unit {
   let source = consecutive_reference_definitions_source(count)
-  let source_id = @core.SourceId("markdown-reference-definition-performance")
+  let source_id = @diagnostic.SourceId("markdown-reference-definition-performance")
   b.bench(fn() {
     let parsed = parse_cst(source_id, source) catch {
       _ => abort("reference-definition parse failed")
@@ -44,7 +44,7 @@ fn consecutive_reference_definition_lookahead_work(
 ) -> (Int32, Int32, Int32) raise {
   let source = consecutive_reference_definitions_source(count)
   let tokens = tokenize(source)
-  let starts = @core.build_starts(tokens)
+  let starts = wbtest_build_starts(tokens)
   let mut token_index = 0
   let mut definitions = 0
   let mut inspected = 0

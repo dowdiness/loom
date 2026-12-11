@@ -9,14 +9,14 @@
 /// decline blank-line/container-widening edits so the normal incremental path can
 /// reparse the affected region.
 fn current_unordered_list_marker(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> UnorderedListMarker? {
   match ctx.peek() {
     ListMarker =>
-      unordered_list_marker_from_text(ctx.current_token_text().to_owned())
+      unordered_list_marker_from_text(ctx.current_text().to_owned())
     Indentation(_) =>
       ctx.lookahead(() => {
-        ctx.emit_token(IndentationToken)
+        ctx.bump(IndentationToken)
         current_unordered_list_marker(ctx)
       })
     _ => None
@@ -27,7 +27,7 @@ fn current_unordered_list_marker(
 /// Returns true when the current token is a list marker with the same explicit
 /// marker metadata as the list's opening marker.
 fn list_marker_matches(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   opening_marker : UnorderedListMarker,
 ) -> Bool {
   current_unordered_list_marker(ctx) == Some(opening_marker)
@@ -35,13 +35,13 @@ fn list_marker_matches(
 
 ///|
 fn current_list_marker_indent(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> Int32? {
   match ctx.peek() {
     Indentation(_) => Some(current_token_leading_indent(ctx))
     ListMarker | OrderedListMarker(_) =>
       marker_indent_columns_after_optional_indent(
-        ctx.current_token_text().to_owned(),
+        ctx.current_text().to_owned(),
         0,
       )
     _ => None
@@ -50,7 +50,7 @@ fn current_list_marker_indent(
 
 ///|
 fn list_marker_matches_at_min_indent(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   opening_marker : UnorderedListMarker,
   min_indent : Int32,
 ) -> Bool {
@@ -59,19 +59,40 @@ fn list_marker_matches_at_min_indent(
 }
 
 ///|
+fn first_token_text_cst(node : @seam.CstNode) -> String? {
+  for child in node.children() {
+    match child {
+      @seam.CstElement::Token(tok) => return Some(tok.text().to_owned())
+      @seam.CstElement::Node(sub) =>
+        match first_token_text_cst(sub) {
+          Some(text) => return Some(text)
+          None => ()
+        }
+    }
+  }
+  None
+}
+
+///|
+fn first_token_text(node : @seam.SyntaxNode) -> String? {
+  first_token_text_cst(node.cst_node())
+}
+
+///|
+#warnings("-unused_value")
 fn first_unordered_list_marker(node : @seam.SyntaxNode) -> UnorderedListMarker? {
   first_token_text(node).bind(unordered_list_marker_from_text)
 }
 
 ///|
 fn current_ordered_list_marker(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> OrderedListMarker? {
   match ctx.peek() {
     OrderedListMarker(marker) => Some(marker)
     Indentation(_) =>
       ctx.lookahead(() => {
-        ctx.emit_token(IndentationToken)
+        ctx.bump(IndentationToken)
         current_ordered_list_marker(ctx)
       })
     _ => None
@@ -83,7 +104,7 @@ fn current_ordered_list_marker(
 /// delimiter as the list's opening marker. The item number itself does not
 /// split a CommonMark ordered list; only the opening marker supplies `start`.
 fn ordered_list_marker_matches(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   opening_marker : OrderedListMarker,
 ) -> Bool {
   current_ordered_list_marker(ctx).map_or(false, marker => {
@@ -93,7 +114,7 @@ fn ordered_list_marker_matches(
 
 ///|
 fn ordered_list_marker_matches_at_min_indent(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   opening_marker : OrderedListMarker,
   min_indent : Int32,
 ) -> Bool {
@@ -103,13 +124,13 @@ fn ordered_list_marker_matches_at_min_indent(
 
 ///|
 fn blank_line_run_is_followed_by_marker_matching(
-  ctx : @core.ParserContext[Token, SyntaxKind],
-  matches_marker : (@core.ParserContext[Token, SyntaxKind]) -> Bool,
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  matches_marker : (@loom.SyntaxContext[Token, SyntaxKind]) -> Bool,
 ) -> Bool {
   guard ctx.peek() is BlankLine else { return false }
   ctx.lookahead(() => {
     while ctx.peek() is BlankLine {
-      ctx.emit_token(BlankLineToken)
+      ctx.bump(BlankLineToken)
     }
     matches_marker(ctx)
   })
@@ -119,7 +140,7 @@ fn blank_line_run_is_followed_by_marker_matching(
 /// Returns true when a run of blank lines is followed by another list item with
 /// the same marker metadata as the list's opening marker.
 fn blank_line_run_is_followed_by_matching_list_marker_at_min_indent(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   opening_marker : UnorderedListMarker,
   min_indent : Int32,
 ) -> Bool {
@@ -133,7 +154,7 @@ fn blank_line_run_is_followed_by_matching_list_marker_at_min_indent(
 
 ///|
 fn blank_line_run_is_followed_by_matching_ordered_list_marker_at_min_indent(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   opening_marker : OrderedListMarker,
   min_indent : Int32,
 ) -> Bool {
@@ -147,18 +168,18 @@ fn blank_line_run_is_followed_by_matching_ordered_list_marker_at_min_indent(
 
 ///|
 fn consume_ordered_list_item_separator_at_min_indent(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   opening_marker : OrderedListMarker,
   min_indent : Int32,
 ) -> Unit {
   if ctx.peek() is Newline {
-    ctx.emit_token(NewlineToken)
+    ctx.bump(NewlineToken)
   }
   if blank_line_run_is_followed_by_matching_ordered_list_marker_at_min_indent(
       ctx, opening_marker, min_indent,
     ) {
     while ctx.peek() is BlankLine {
-      ctx.emit_token(BlankLineToken)
+      ctx.bump(BlankLineToken)
     }
   }
 }

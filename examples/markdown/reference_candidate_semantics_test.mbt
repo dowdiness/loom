@@ -3,11 +3,11 @@ fn reference_candidate_semantics_ir(
   source : String,
   extensions~ : @markdown.MarkdownExtensions = @markdown.MarkdownExtensions::none(),
 ) -> @markdown.MarkdownIR raise {
-  let source_id = @core.SourceId("markdown-reference-candidate-semantics")
-  let parser = try! @loom.new_syntax_parser(
+  let source_id = @diagnostic.SourceId("markdown-reference-candidate-semantics")
+  let parser = try! @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let snapshot = parser.snapshot().read_or_abort()
   assert_eq(snapshot.source_id, source_id)
@@ -109,10 +109,10 @@ test "container whitespace has identical source origins in fresh and keyed IR" {
     "> > - [label]\n> >   next\n\n[label]: /url\n", "- first\n\n    [label]\n\n[label]: /url\n",
   ]
   for source in sources {
-    let parser = @loom.new_parser(
-      @core.SourceId("markdown"),
+    let parser = @reactive.ReactiveParser(
+      @diagnostic.SourceId("markdown"),
       source,
-      @markdown.markdown_grammar,
+      @markdown.markdown_language,
     )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
@@ -120,7 +120,7 @@ test "container whitespace has identical source origins in fresh and keyed IR" {
     let direct = @markdown.parse(source).semantic_read().ir()
     assert_eq(attachment.document(), direct)
     let shifted = "prefix\n\n" + source
-    parser.apply_edit(@core.Edit::new(0, 0, 8), shifted)
+    apply_test_edit(parser, TestEdit::new(0, 0, 8), shifted)
     assert_eq(
       attachment.document(),
       @markdown.parse(shifted).semantic_read().ir(),
@@ -161,10 +161,10 @@ test "list inline sequences complete references and images" {
       @markdown.experimental_markdown_ir_to_commonmark_html(direct),
       expected_html,
     )
-    let parser = @loom.new_parser(
-      @core.SourceId("markdown"),
+    let parser = @reactive.ReactiveParser(
+      @diagnostic.SourceId("markdown"),
       source,
-      @markdown.markdown_grammar,
+      @markdown.markdown_language,
     )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
@@ -183,17 +183,17 @@ test "definition-only list content keeps its source anchor in keyed lowering" {
   assert_eq(paragraph.origin().end(), 2)
   assert_true(paragraph.content_origin() is None)
   assert_true(paragraph.children().is_empty())
-  let parser = @loom.new_parser(
-    @core.SourceId("markdown"),
+  let parser = @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )
   assert_eq(attachment.document(), direct)
   let shifted = "prefix\n\n" + source
-  parser.apply_edit(@core.Edit::new(0, 0, 8), shifted)
+  apply_test_edit(parser, TestEdit::new(0, 0, 8), shifted)
   assert_eq(
     attachment.document(),
     @markdown.parse(shifted).semantic_read().ir(),
@@ -211,10 +211,10 @@ test "container references survive definition removal and restoration without ch
     let definition = "[label]: /url\n"
     let initial = block + definition
     let changed = block + "[label]: /new\n"
-    let parser = @loom.new_parser(
-      @core.SourceId("markdown"),
+    let parser = @reactive.ReactiveParser(
+      @diagnostic.SourceId("markdown"),
       initial,
-      @markdown.markdown_grammar,
+      @markdown.markdown_language,
     )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
@@ -225,7 +225,7 @@ test "container references survive definition removal and restoration without ch
       original,
     )
     assert_true(original_html.contains("/url"))
-    parser.apply_edit(@core.Edit::new(block.length() + 9, 4, 4), changed)
+    apply_test_edit(parser, TestEdit::new(block.length() + 9, 4, 4), changed)
     let updated = attachment.document()
     assert_eq(updated, @markdown.parse(changed).semantic_read().ir())
     let updated_html = @markdown.experimental_markdown_ir_to_commonmark_html(
@@ -233,8 +233,8 @@ test "container references survive definition removal and restoration without ch
     )
     assert_true(updated_html.contains("/new"))
     assert_false(updated_html.contains("/url"))
-    parser.apply_edit(
-      @core.Edit::new(block.length(), definition.length(), 0),
+    apply_test_edit(parser, 
+      TestEdit::new(block.length(), definition.length(), 0),
       block,
     )
     let missing = attachment.document()
@@ -244,8 +244,8 @@ test "container references survive definition removal and restoration without ch
     )
     assert_true(missing_html.contains("[label]"))
     assert_false(missing_html.contains("/url"))
-    parser.apply_edit(
-      @core.Edit::new(block.length(), 0, definition.length()),
+    apply_test_edit(parser, 
+      TestEdit::new(block.length(), 0, definition.length()),
       initial,
     )
     assert_eq(attachment.document(), original)
@@ -278,10 +278,10 @@ test "paragraph and heading whitespace precedes deferred reference completion" {
     ),
   ]
   for (source, expected_html) in cases {
-    let parser = @loom.new_parser(
-      @core.SourceId("markdown"),
+    let parser = @reactive.ReactiveParser(
+      @diagnostic.SourceId("markdown"),
       source,
-      @markdown.markdown_grammar,
+      @markdown.markdown_language,
     )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,

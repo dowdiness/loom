@@ -48,7 +48,7 @@ priv struct ReactiveMarkdownDocument {
 priv struct ReactiveMarkdownSnapshot {
   source : String
   syntax : @seam.SyntaxNode
-  diagnostics : @core.DiagnosticSet
+  diagnostics : @loom.DiagnosticSet
 }
 
 ///|
@@ -92,7 +92,7 @@ priv struct ReactiveKeyedMarkdownIRCacheSweep {
 ///|
 priv struct ReactiveKeyedMarkdownIR {
   scope : @incr.Scope
-  source_id : @core.SourceId
+  source_id : @diagnostic.SourceId
   snapshot_view : @incr.Derived[ReactiveMarkdownSnapshot]
   document_layout : @incr.Derived[ReactiveMarkdownDocumentLayout]
   plan_by_cst : @incr.DerivedMap[@seam.CstNode, LocalBlockPlan]
@@ -154,7 +154,7 @@ fn reactive_markdown_document_layout(
 
 ///|
 fn reactive_markdown_contextual_block(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   snapshot_view : @incr.Derived[ReactiveMarkdownSnapshot],
   definition_by_label : @incr.DerivedMap[String, LinkReferenceDefinition?],
   slot : ReactiveMarkdownBlockSlot,
@@ -182,7 +182,7 @@ fn reactive_markdown_contextual_block(
 
 ///|
 fn reactive_markdown_resolve_slot(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   snapshot_view : @incr.Derived[ReactiveMarkdownSnapshot],
   definition_by_label : @incr.DerivedMap[String, LinkReferenceDefinition?],
   resolved_by_cst : @incr.DerivedMap[@seam.CstNode, ResolvedLocalBlock],
@@ -204,7 +204,7 @@ fn reactive_markdown_resolve_slot(
 ///|
 #warnings("-unused_value")
 fn attach_reactive_keyed_markdown_ir_from_snapshot(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   scope : @incr.Scope,
   snapshot_view : @incr.Derived[ReactiveMarkdownSnapshot],
   counters_enabled : Bool,
@@ -307,7 +307,7 @@ fn attach_reactive_keyed_markdown_ir_from_snapshot(
 
 ///|
 fn attach_reactive_keyed_markdown_ir_with_counters(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
   counters_enabled : Bool,
   root_document : Bool,
 ) -> ReactiveKeyedMarkdownIR {
@@ -325,7 +325,7 @@ fn attach_reactive_keyed_markdown_ir_with_counters(
     label="markdown_ir_coherent_syntax_snapshot",
   )
   attach_reactive_keyed_markdown_ir_from_snapshot(
-    parser.source_id(),
+    parser_snapshot.read_or_abort().source_id,
     scope,
     snapshot_view,
     counters_enabled,
@@ -334,42 +334,16 @@ fn attach_reactive_keyed_markdown_ir_with_counters(
 }
 
 ///|
-fn attach_reactive_keyed_markdown_ir_from_block_parser(
-  parser : @loom.Parser[Block],
-) -> ReactiveKeyedMarkdownIR {
-  let scope = @incr.Scope::new(parser.runtime())
-  let parser_snapshot = parser.snapshot()
-  let snapshot_view = scope.derived(
-    () => {
-      let snapshot = parser_snapshot.get_or_abort()
-      {
-        source: snapshot.source,
-        syntax: snapshot.syntax,
-        diagnostics: snapshot.diagnostics,
-      }
-    },
-    label="markdown_ir_coherent_parser_snapshot",
-  )
-  attach_reactive_keyed_markdown_ir_from_snapshot(
-    parser.source_id(),
-    scope,
-    snapshot_view,
-    false,
-    true,
-  )
-}
-
-///|
 #warnings("-unused_value")
 fn attach_reactive_keyed_markdown_ir(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> ReactiveKeyedMarkdownIR {
   attach_reactive_keyed_markdown_ir_with_counters(parser, false, true)
 }
 
 ///|
 fn attach_reactive_keyed_markdown_ir_for_projection(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> ReactiveKeyedMarkdownIR {
   // The Block projection installs its own terminal Watch before returning.
   // Leaving the full positioned MarkdownIR unrooted prevents its stale
@@ -380,7 +354,7 @@ fn attach_reactive_keyed_markdown_ir_for_projection(
 ///|
 #warnings("-unused_value")
 fn attach_instrumented_reactive_keyed_markdown_ir(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> ReactiveKeyedMarkdownIR {
   attach_reactive_keyed_markdown_ir_with_counters(parser, true, true)
 }

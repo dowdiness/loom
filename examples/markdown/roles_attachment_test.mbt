@@ -1,11 +1,11 @@
 ///|
 test "markdown role attachment matches pure initial projection" {
-  let source_id = @core.SourceId("markdown-role-attachment-initial")
+  let source_id = @diagnostic.SourceId("markdown-role-attachment-initial")
   let source = "# Hello\n"
-  let parser = @loom.new_syntax_parser(
+  let parser = @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let attachment = @markdown.attach_markdown_role_spans(parser)
   let expected = @markdown.project_markdown_roles(
@@ -19,20 +19,20 @@ test "markdown role attachment matches pure initial projection" {
 
 ///|
 test "markdown role attachment updates after syntax parser edit" {
-  let source_id = @core.SourceId("markdown-role-attachment-edit")
+  let source_id = @diagnostic.SourceId("markdown-role-attachment-edit")
   let source = "# Hello\n"
   let updated = "# World\n"
-  let parser = @loom.new_syntax_parser(
+  let parser = @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let attachment = @markdown.attach_markdown_role_spans(parser)
-  parser.apply_edit(@core.Edit::new(2, 5, 5), updated)
-  let fresh_parser = @loom.new_syntax_parser(
+  apply_test_edit(parser, TestEdit::new(2, 5, 5), updated)
+  let fresh_parser = @reactive.ReactiveParser(
     source_id,
     updated,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let expected = @markdown.project_markdown_roles(
     fresh_parser.syntax_tree().read_or_abort(),
@@ -45,12 +45,12 @@ test "markdown role attachment updates after syntax parser edit" {
 
 ///|
 test "markdown role attachment survives parser runtime gc" {
-  let source_id = @core.SourceId("markdown-role-attachment-gc")
+  let source_id = @diagnostic.SourceId("markdown-role-attachment-gc")
   let source = "`code`\n"
-  let parser = @loom.new_syntax_parser(
+  let parser = @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let attachment = @markdown.attach_markdown_role_spans(parser)
   parser.runtime().gc()
@@ -65,12 +65,12 @@ test "markdown role attachment survives parser runtime gc" {
 
 ///|
 test "markdown role attachment exports pure spans" {
-  let source_id = @core.SourceId("markdown-role-attachment-export")
+  let source_id = @diagnostic.SourceId("markdown-role-attachment-export")
   let source = "[text](page_(C).html)\n"
-  let parser = @loom.new_syntax_parser(
+  let parser = @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let attachment = @markdown.attach_markdown_role_spans(parser)
   let expected = @markdown.export_markdown_role_spans(
@@ -84,12 +84,12 @@ test "markdown role attachment exports pure spans" {
 
 ///|
 test "markdown role attachment leaves unmatched emphasis as ordinary text" {
-  let source_id = @core.SourceId("markdown-role-attachment-unmatched-emphasis")
+  let source_id = @diagnostic.SourceId("markdown-role-attachment-unmatched-emphasis")
   let source = "**unclosed\n"
-  let parser = @loom.new_syntax_parser(
+  let parser = @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let attachment = @markdown.attach_markdown_role_spans(parser)
   let expected : Array[(@markdown.MarkdownRole, Int32, Int32)] = []
@@ -101,13 +101,13 @@ test "markdown role attachment leaves unmatched emphasis as ordinary text" {
 
 ///|
 test "markdown role attachment leaves diagnostics parser-owned" {
-  let source_id = @core.SourceId("markdown-role-attachment-parser-diagnostics")
+  let source_id = @diagnostic.SourceId("markdown-role-attachment-parser-diagnostics")
   let source = "**unclosed\n"
   let updated = "**changed\n"
-  let parser = @loom.new_syntax_parser(
+  let parser = @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let before = parser.diagnostics().read_or_abort().format()
   let attachment = @markdown.attach_markdown_role_spans(parser)
@@ -117,11 +117,11 @@ test "markdown role attachment leaves diagnostics parser-owned" {
   guard before == after_attach else {
     fail("expected role attachment reads not to change diagnostics")
   }
-  parser.apply_edit(@core.Edit::new(2, 8, 7), updated)
-  let fresh_parser = @loom.new_syntax_parser(
+  apply_test_edit(parser, TestEdit::new(2, 8, 7), updated)
+  let fresh_parser = @reactive.ReactiveParser(
     source_id,
     updated,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let edited = parser.diagnostics().read_or_abort().format()
   let fresh = fresh_parser.diagnostics().read_or_abort().format()
@@ -133,12 +133,12 @@ test "markdown role attachment leaves diagnostics parser-owned" {
 
 ///|
 test "markdown role attachment returns defensive span copies" {
-  let source_id = @core.SourceId("markdown-role-attachment-defensive-copy")
+  let source_id = @diagnostic.SourceId("markdown-role-attachment-defensive-copy")
   let source = "# Hello\n"
-  let parser = @loom.new_syntax_parser(
+  let parser = @reactive.ReactiveParser(
     source_id,
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let attachment = @markdown.attach_markdown_role_spans(parser)
   let copy = attachment.spans()
@@ -154,11 +154,11 @@ test "markdown role attachment returns defensive span copies" {
 
 ///|
 test "markdown role attachment disposal is idempotent" {
-  let source_id = @core.SourceId("markdown-role-attachment-dispose")
-  let parser = @loom.new_syntax_parser(
+  let source_id = @diagnostic.SourceId("markdown-role-attachment-dispose")
+  let parser = @reactive.ReactiveParser(
     source_id,
     "# Hello\n",
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let attachment = @markdown.attach_markdown_role_spans(parser)
   attachment.dispose()

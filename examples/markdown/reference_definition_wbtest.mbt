@@ -1,6 +1,6 @@
 ///|
 fn reference_definition_ir_from_source(source : String) -> MarkdownIR {
-  let source_id = @core.SourceId("markdown-reference-definition-basic")
+  let source_id = @diagnostic.SourceId("markdown-reference-definition-basic")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("Markdown reference-definition parse failed")
   }
@@ -13,7 +13,7 @@ fn reference_definition_ir_from_source(source : String) -> MarkdownIR {
 
 ///|
 fn reference_definition_syntax_from_source(source : String) -> @seam.SyntaxNode {
-  let source_id = @core.SourceId("markdown-reference-definition-table")
+  let source_id = @diagnostic.SourceId("markdown-reference-definition-table")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("Markdown reference-definition syntax parse failed")
   }
@@ -408,7 +408,7 @@ test "reference definition: unescaped nested parenthesized title remains paragra
 ///|
 test "reference definition: CommonMark 201 invalid angle destination remains diagnostic-free paragraph" {
   let source = "[foo]: <bar>(baz)\n\n[foo]\n"
-  let source_id = @core.SourceId("markdown-reference-definition-commonmark-201")
+  let source_id = @diagnostic.SourceId("markdown-reference-definition-commonmark-201")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("CommonMark 201 parse failed")
   }
@@ -499,7 +499,7 @@ test "reference definition: malformed angle candidate keeps lazy paragraph conti
 ///|
 test "reference definition: CommonMark 211 indented candidate remains code" {
   let source = "    [foo]: /url \"title\"\n\n[foo]\n"
-  let source_id = @core.SourceId("markdown-reference-definition-commonmark-211")
+  let source_id = @diagnostic.SourceId("markdown-reference-definition-commonmark-211")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("CommonMark 211 parse failed")
   }
@@ -519,7 +519,7 @@ test "reference definition: CommonMark 211 indented candidate remains code" {
 ///|
 test "reference definition: CommonMark 195 multiline title remains semantic" {
   let source = "[Foo bar]:\n<my url>\n'title'\n\n[Foo bar]\n"
-  let source_id = @core.SourceId("markdown-reference-definition-commonmark-195")
+  let source_id = @diagnostic.SourceId("markdown-reference-definition-commonmark-195")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("CommonMark 195 parse failed")
   }

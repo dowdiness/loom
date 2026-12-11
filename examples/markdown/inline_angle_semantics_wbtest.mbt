@@ -1,6 +1,6 @@
 ///|
 fn inline_angle_ir_from_source(source : String) -> MarkdownIR {
-  let source_id = @core.SourceId("inline-angle-semantics")
+  let source_id = @diagnostic.SourceId("inline-angle-semantics")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("Markdown parse failed")
   }
@@ -106,7 +106,7 @@ test "issue 893: CommonMark 345 and 346 resolve code and URI ownership" {
   for angle_case in cases {
     let (source, expected_autolinks, expected_code, expected_html) = angle_case
     let (cst, diagnostics) = parse_cst(
-      @core.SourceId("markdown-issue-893-code-uri-precedence"),
+      @diagnostic.SourceId("markdown-issue-893-code-uri-precedence"),
       source,
     ) catch {
       _ => abort("Issue #893 parse failed")
@@ -139,7 +139,7 @@ test "issue 894: CommonMark 343 and 344 resolve code and HTML ownership" {
   for angle_case in cases {
     let (source, expected_html_nodes, expected_code, expected_html) = angle_case
     let (cst, diagnostics) = parse_cst(
-      @core.SourceId("markdown-issue-894-code-html-precedence"),
+      @diagnostic.SourceId("markdown-issue-894-code-html-precedence"),
       source,
     ) catch {
       _ => abort("Issue #894 parse failed")
@@ -179,7 +179,7 @@ test "issue 894: inline HTML ownership follows label and suffix boundaries" {
   for angle_case in cases {
     let (source, expected_html_nodes, expected_html) = angle_case
     let (cst, diagnostics) = parse_cst(
-      @core.SourceId("markdown-issue-894-html-boundaries"),
+      @diagnostic.SourceId("markdown-issue-894-html-boundaries"),
       source,
     ) catch {
       _ => abort("Issue #894 boundary parse failed")
@@ -227,7 +227,7 @@ test "issue 893: link and image suffixes remain structural around autolinks" {
   for angle_case in cases {
     let (source, expected_html, expected_autolinks) = angle_case
     let (cst, diagnostics) = parse_cst(
-      @core.SourceId("markdown-issue-893-link-image-controls"),
+      @diagnostic.SourceId("markdown-issue-893-link-image-controls"),
       source,
     ) catch {
       _ => abort("Issue #893 control parse failed")
@@ -394,7 +394,7 @@ test "issue 894: multiline inline HTML preserves spelling and origins" {
     let (label, candidate, terminator) = angle_case
     let source = "x " + candidate + terminator
     let (cst, diagnostics) = parse_cst(
-      @core.SourceId("markdown-issue-894-multiline-" + label),
+      @diagnostic.SourceId("markdown-issue-894-multiline-" + label),
       source,
     ) catch {
       _ => abort("Issue #894 multiline parse failed")
@@ -431,7 +431,7 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
   let source = "> x <a title=\"line `\n> line two\">y\n"
   let expected = "<blockquote>\n<p>x <a title=\"line `\nline two\">y</p>\n</blockquote>\n"
   let (cst, diagnostics) = parse_cst(
-    @core.SourceId("markdown-issue-894-container-segments"),
+    @diagnostic.SourceId("markdown-issue-894-container-segments"),
     source,
   ) catch {
     _ => abort("Issue #894 container parse failed")
@@ -447,7 +447,7 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
   let list_source = "- x <a title=\"line `\n  line two\">y\n"
   let list_expected = "<ul>\n<li>x <a title=\"line `\nline two\">y</li>\n</ul>\n"
   let (list_cst, list_diagnostics) = parse_cst(
-    @core.SourceId("markdown-issue-894-list-segments"),
+    @diagnostic.SourceId("markdown-issue-894-list-segments"),
     list_source,
   ) catch {
     _ => abort("Issue #894 list segment parse failed")
@@ -499,7 +499,7 @@ test "issue 893: an autolink deactivates an enclosing ordinary link" {
     ]),
   ])
   assert_eq(
-    parse_block_ast(@core.SourceId("issue-893-direct-nested-autolink"), source),
+    parse_block_ast(@diagnostic.SourceId("issue-893-direct-nested-autolink"), source),
     expected,
   )
   assert_eq(
@@ -535,7 +535,7 @@ test "issue 893: an autolink deactivates every enclosing ordinary link" {
   ])
   assert_eq(
     parse_block_ast(
-      @core.SourceId("issue-893-direct-nested-autolink-stack"),
+      @diagnostic.SourceId("issue-893-direct-nested-autolink-stack"),
       source,
     ),
     expected,
@@ -554,7 +554,7 @@ test "issue 893: multiple autolinks deactivate one enclosing link label" {
   let source = "[<http://a> <http://b>](url)\n"
   let expected_html = "<p>[<a href=\"http://a\">http://a</a> <a href=\"http://b\">http://b</a>](url)</p>\n"
   let (cst, diagnostics) = parse_cst(
-    @core.SourceId("issue-893-multi-autolink-label"),
+    @diagnostic.SourceId("issue-893-multi-autolink-label"),
     source,
   ) catch {
     _ => abort("Issue #893 multi-autolink parse failed")
@@ -578,7 +578,7 @@ test "inline angle MarkdownIR uses legacy editor types without changing links" {
       inline_angle_ir_from_source(ordinary_link_source),
     ),
     parse_block_ast(
-      @core.SourceId("inline-angle-existing-link-projection"),
+      @diagnostic.SourceId("inline-angle-existing-link-projection"),
       ordinary_link_source,
     ),
   )

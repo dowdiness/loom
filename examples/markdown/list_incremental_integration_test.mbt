@@ -14,12 +14,12 @@ fn list_incremental_html(ir : @markdown.MarkdownIR) -> String raise {
 fn assert_list_incremental_parity(
   label : String,
   source : String,
-  edit : @core.Edit,
+  edit : TestEdit,
   updated : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId("markdown-list-incremental-" + label)
-  let incremental = @loom.new_parser(
-    source_id, source, @markdown.markdown_grammar,
+  let source_id = @diagnostic.SourceId("markdown-list-incremental-" + label)
+  let incremental = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
   assert_true(edit.start >= 0 && edit.old_len >= 0 && edit.new_len >= 0)
   assert_true(edit.old_end() <= source.length())
@@ -29,36 +29,30 @@ fn assert_list_incremental_parity(
     source[edit.old_end():].to_owned(),
     updated[edit.new_end():].to_owned(),
   )
-  incremental.apply_edit(edit, updated)
-  let fresh = @loom.new_parser(source_id, updated, @markdown.markdown_grammar)
+  apply_test_edit(incremental, edit, updated)
+  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let (direct_cst, direct_diagnostics) = try! @markdown.parse_cst(
     source_id, updated,
   )
   let direct_syntax = @seam.SyntaxNode::from_cst(direct_cst)
-  let incremental_diff = @core.tree_diff(
-    incremental_syntax.cst_node(),
-    direct_cst,
-  )
-  if !incremental_diff.is_empty() {
+  if incremental_syntax.cst_node() != direct_cst {
     fail(
       label +
-      ": " +
-      @debug.to_string(incremental_diff) +
       "\ninc=" +
       @debug.to_string(incremental_syntax) +
       "\ndirect=" +
       @debug.to_string(direct_syntax),
     )
   }
-  assert_true(@core.tree_diff(fresh_syntax.cst_node(), direct_cst).is_empty())
+  assert_true(fresh_syntax.cst_node() == direct_cst)
   assert_eq(
     incremental.diagnostics().read_or_abort(),
     fresh.diagnostics().read_or_abort(),
   )
   assert_eq(fresh.diagnostics().read_or_abort(), direct_diagnostics)
-  assert_eq(incremental.ast().read_or_abort(), fresh.ast().read_or_abort())
+  assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   assert_eq(
     @markdown.project_markdown_roles(incremental_syntax),
     @markdown.project_markdown_roles(fresh_syntax),
@@ -96,31 +90,31 @@ fn assert_list_incremental_parity(
 
 ///|
 test "list incremental construction destruction boundaries content and recovery stay fresh-parity" {
-  let cases : Array[(String, String, @core.Edit, String)] = [
+  let cases : Array[(String, String, TestEdit, String)] = [
     (
       "construction",
       "- a\n- b\n",
-      @core.Edit::new("- a\n".length(), 3, 5),
+      TestEdit::new("- a\n".length(), 3, 5),
       "- a\n  - b\n",
     ),
     (
       "destruction",
       "- a\n  - b\n",
-      @core.Edit::delete("- a\n".length(), "- a\n  - b\n".length()),
+      TestEdit::delete("- a\n".length(), "- a\n  - b\n".length()),
       "- a\n",
     ),
     (
       "boundary-movement",
       "- a\n- b\n",
-      @core.Edit::insert("- a\n".length(), 1),
+      TestEdit::insert("- a\n".length(), 1),
       "- a\n\n- b\n",
     ),
-    ("content-edit", "- foo\n", @core.Edit::new(2, 3, 3), "- bar\n"),
-    ("malformed-intermediate", "- [a](u)\n", @core.Edit::new(2, 6, 2), "- [a\n"),
+    ("content-edit", "- foo\n", TestEdit::new(2, 3, 3), "- bar\n"),
+    ("malformed-intermediate", "- [a](u)\n", TestEdit::new(2, 6, 2), "- [a\n"),
     (
       "blank-blockquote-boundary",
       "- a\n\n  >\n\n  b\n",
-      @core.Edit::new("- a\n\n  >\n\n  ".length(), 1, 1),
+      TestEdit::new("- a\n\n  >\n\n  ".length(), 1, 1),
       "- a\n\n  >\n\n  c\n",
     ),
   ]

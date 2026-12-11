@@ -1,6 +1,6 @@
 import {
   "dowdiness/markdown",
-  "dowdiness/loom/core",
+  "dowdiness/loom",
   "dowdiness/seam",
   "moonbitlang/core/argparse",
   "moonbitlang/core/env",

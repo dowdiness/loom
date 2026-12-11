@@ -86,7 +86,7 @@ test "quoted list continuation keeps CST ownership and lossless text" {
     "> - [label]\n>   next\n\n[label]: /url\n", "> - plain\n>   next\n", "> > - plain\n> >   next\n",
   ]
   for source in sources {
-    let source_id = @core.SourceId("markdown-quoted-list-continuation-cst")
+    let source_id = @diagnostic.SourceId("markdown-quoted-list-continuation-cst")
     let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
     assert_true(diagnostics.is_empty())
     let root = @seam.SyntaxNode::from_cst(cst)
@@ -127,10 +127,10 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
     "> - plain\\\n>   next\n", "> - plain\n>   next\n> - second\n",
   ]
   for source in sources {
-    let parser = @loom.new_parser(
-      @core.SourceId("markdown"),
+    let parser = @reactive.ReactiveParser(
+      @diagnostic.SourceId("markdown"),
       source,
-      @markdown.markdown_grammar,
+      @markdown.markdown_language,
     )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
@@ -138,7 +138,7 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
     let direct = @markdown.parse(source).semantic_read().ir()
     assert_eq(attachment.document(), direct)
     let shifted = "prefix\n\n" + source
-    parser.apply_edit(@core.Edit::new(0, 0, 8), shifted)
+    apply_test_edit(parser, TestEdit::new(0, 0, 8), shifted)
     assert_eq(
       attachment.document(),
       @markdown.parse(shifted).semantic_read().ir(),
@@ -153,10 +153,10 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
 /// validated change set, so the edit evidence and the text cannot drift.
 test "quoted list continuation tracks indentation edits" {
   let source = "> - plain\n>   next\n"
-  let parser = @loom.new_parser(
-    @core.SourceId("markdown"),
+  let parser = @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
@@ -168,7 +168,7 @@ test "quoted list continuation tracks indentation edits" {
   ])
   let wider = widen.apply(source).unwrap()
   assert_eq(wider, "> - plain\n>    next\n")
-  parser.apply_changes(widen, wider)
+  parser.apply_changes(widen)
   assert_eq(attachment.document(), @markdown.parse(wider).semantic_read().ir())
   // Continuation indent 3 -> 1 columns (still a lazy continuation line).
   let narrow = @text_change.ChangeSet::ChangeSet(source_length=wider.length(), changes=[
@@ -176,7 +176,7 @@ test "quoted list continuation tracks indentation edits" {
   ])
   let narrower = narrow.apply(wider).unwrap()
   assert_eq(narrower, "> - plain\n>  next\n")
-  parser.apply_changes(narrow, narrower)
+  parser.apply_changes(narrow)
   assert_eq(
     attachment.document(),
     @markdown.parse(narrower).semantic_read().ir(),
@@ -194,7 +194,7 @@ test "quoted list continuation tracks indentation edits" {
   )
   let restored = restore.apply(narrower).unwrap()
   assert_eq(restored, source)
-  parser.apply_changes(restore, restored)
+  parser.apply_changes(restore)
   assert_eq(attachment.document(), @markdown.parse(source).semantic_read().ir())
   attachment.dispose()
 }
@@ -203,10 +203,10 @@ test "quoted list continuation tracks indentation edits" {
 /// Exercise the incremental edit API separately from validated atomic changes.
 test "quoted list continuation tracks apply_edit indentation changes" {
   let source = "> - plain\n>   next\n"
-  let parser = @loom.new_parser(
-    @core.SourceId("markdown"),
+  let parser = @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
@@ -215,12 +215,12 @@ test "quoted list continuation tracks apply_edit indentation changes" {
   // Insert one space at 12: continuation indent 2 -> 3 columns.
   let wider = source[:12].to_owned() + " " + source[12:].to_owned()
   assert_eq(wider, "> - plain\n>    next\n")
-  parser.apply_edit(@core.Edit::new(12, 0, 1), wider)
+  apply_test_edit(parser, TestEdit::new(12, 0, 1), wider)
   assert_eq(attachment.document(), @markdown.parse(wider).semantic_read().ir())
   // Delete two spaces at 12: continuation indent 3 -> 1 columns.
   let narrower = wider[:12].to_owned() + wider[14:].to_owned()
   assert_eq(narrower, "> - plain\n>  next\n")
-  parser.apply_edit(@core.Edit::new(12, 2, 0), narrower)
+  apply_test_edit(parser, TestEdit::new(12, 2, 0), narrower)
   assert_eq(
     attachment.document(),
     @markdown.parse(narrower).semantic_read().ir(),
@@ -228,7 +228,7 @@ test "quoted list continuation tracks apply_edit indentation changes" {
   // Insert one space at 12: continuation indent 1 -> 2 columns.
   let restored = narrower[:12].to_owned() + " " + narrower[12:].to_owned()
   assert_eq(restored, source)
-  parser.apply_edit(@core.Edit::new(12, 0, 1), restored)
+  apply_test_edit(parser, TestEdit::new(12, 0, 1), restored)
   assert_eq(attachment.document(), @markdown.parse(source).semantic_read().ir())
   attachment.dispose()
 }

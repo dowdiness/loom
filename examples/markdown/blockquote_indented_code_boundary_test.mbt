@@ -5,7 +5,7 @@ fn assert_commonmark_blockquote_html_regression(
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-commonmark-blockquote-" + kind + "-" + label,
   )
   let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)

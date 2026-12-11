@@ -5,29 +5,23 @@
 fn assert_block_container_incremental_parity(
   label : String,
   source : String,
-  edit : @core.Edit,
+  edit : TestEdit,
   updated : String,
 ) -> Int32 raise {
-  let source_id = @core.SourceId("markdown-block-container-decision-core")
-  let incremental = @loom.new_parser(
-    source_id, source, @markdown.markdown_grammar,
+  let source_id = @diagnostic.SourceId("markdown-block-container-decision-core")
+  let incremental = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
-  incremental.apply_edit(edit, updated)
-  let fresh = @loom.new_parser(source_id, updated, @markdown.markdown_grammar)
+  apply_test_edit(incremental, edit, updated)
+  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let (direct_cst, direct_diagnostics) = try! @markdown.parse_cst(
     source_id, updated,
   )
   let direct_syntax = @seam.SyntaxNode::from_cst(direct_cst)
-  assert_eq(
-    @core.tree_diff(incremental_syntax.cst_node(), direct_cst).is_empty(),
-    true,
-  )
-  assert_eq(
-    @core.tree_diff(fresh_syntax.cst_node(), direct_cst).is_empty(),
-    true,
-  )
+  assert_eq(incremental_syntax.cst_node(), direct_cst)
+  assert_eq(fresh_syntax.cst_node(), direct_cst)
   assert_eq(
     @markdown.project_markdown_roles(incremental_syntax),
     @markdown.project_markdown_roles(fresh_syntax),
@@ -41,7 +35,7 @@ fn assert_block_container_incremental_parity(
     fresh.diagnostics().read_or_abort(),
   )
   assert_eq(fresh.diagnostics().read_or_abort(), direct_diagnostics)
-  assert_eq(incremental.ast().read_or_abort(), fresh.ast().read_or_abort())
+  assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   let incremental_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     incremental_syntax,
@@ -72,7 +66,7 @@ fn assert_block_container_incremental_parity(
 priv struct ContainerIndentationEditCase {
   label : String
   source : String
-  edit : @core.Edit
+  edit : TestEdit
   updated : String
   expected_before_html : String
   expected_html : String
@@ -81,7 +75,7 @@ priv struct ContainerIndentationEditCase {
 
 ///|
 fn direct_commonmark_html(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> String {
   let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
@@ -99,7 +93,7 @@ test "block container core: indentation boundary edits preserve fresh parser and
     {
       label: "empty item code threshold",
       source: "-\n     code\n",
-      edit: @core.Edit::insert("-\n".length(), 1),
+      edit: TestEdit::insert("-\n".length(), 1),
       updated: "-\n      code\n",
       expected_before_html: "<ul>\n<li>code</li>\n</ul>\n",
       expected_html: "<ul>\n<li>\n<pre><code>code\n</code></pre>\n</li>\n</ul>\n",
@@ -108,7 +102,7 @@ test "block container core: indentation boundary edits preserve fresh parser and
     {
       label: "tab-expanded list continuation",
       source: "- foo\n\n\tbar\n",
-      edit: @core.Edit::insert("- foo\n\n\t".length(), 1),
+      edit: TestEdit::insert("- foo\n\n\t".length(), 1),
       updated: "- foo\n\n\t\tbar\n",
       expected_before_html: "<ul>\n<li>\n<p>foo</p>\n<p>bar</p>\n</li>\n</ul>\n",
       expected_html: "<ul>\n<li>\n<p>foo</p>\n<pre><code>  bar\n</code></pre>\n</li>\n</ul>\n",
@@ -117,7 +111,7 @@ test "block container core: indentation boundary edits preserve fresh parser and
     {
       label: "tab-expanded block quote code",
       source: ">\tfoo\n",
-      edit: @core.Edit::insert(">\t".length(), 1),
+      edit: TestEdit::insert(">\t".length(), 1),
       updated: ">\t\tfoo\n",
       expected_before_html: "<blockquote>\n<p>foo</p>\n</blockquote>\n",
       expected_html: "<blockquote>\n<pre><code>  foo\n</code></pre>\n</blockquote>\n",
@@ -126,7 +120,7 @@ test "block container core: indentation boundary edits preserve fresh parser and
     {
       label: "tab-expanded initial code",
       source: "-\tfoo\n",
-      edit: @core.Edit::insert("-\t".length(), 1),
+      edit: TestEdit::insert("-\t".length(), 1),
       updated: "-\t\tfoo\n",
       expected_before_html: "<ul>\n<li>foo</li>\n</ul>\n",
       expected_html: "<ul>\n<li>\n<pre><code>  foo\n</code></pre>\n</li>\n</ul>\n",
@@ -135,7 +129,7 @@ test "block container core: indentation boundary edits preserve fresh parser and
     {
       label: "blank marker tail code threshold",
       source: "-   \n     code\n",
-      edit: @core.Edit::insert("-   \n".length(), 1),
+      edit: TestEdit::insert("-   \n".length(), 1),
       updated: "-   \n      code\n",
       expected_before_html: "<ul>\n<li>code</li>\n</ul>\n",
       expected_html: "<ul>\n<li>\n<pre><code>code\n</code></pre>\n</li>\n</ul>\n",
@@ -144,7 +138,7 @@ test "block container core: indentation boundary edits preserve fresh parser and
     {
       label: "quoted tab marker",
       source: ">  - foo\n",
-      edit: @core.Edit::new("> ".length(), 1, 1),
+      edit: TestEdit::new("> ".length(), 1, 1),
       updated: "> \t- foo\n",
       expected_before_html: "<blockquote>\n<ul>\n<li>foo</li>\n</ul>\n</blockquote>\n",
       expected_html: "<blockquote>\n<ul>\n<li>foo</li>\n</ul>\n</blockquote>\n",
@@ -153,7 +147,7 @@ test "block container core: indentation boundary edits preserve fresh parser and
     {
       label: "nonempty item code threshold",
       source: "- foo\n\n     code\n",
-      edit: @core.Edit::insert("- foo\n\n".length(), 1),
+      edit: TestEdit::insert("- foo\n\n".length(), 1),
       updated: "- foo\n\n      code\n",
       expected_before_html: "<ul>\n<li>\n<p>foo</p>\n<p>code</p>\n</li>\n</ul>\n",
       expected_html: "<ul>\n<li>\n<p>foo</p>\n<pre><code>code\n</code></pre>\n</li>\n</ul>\n",
@@ -161,7 +155,7 @@ test "block container core: indentation boundary edits preserve fresh parser and
     },
   ]
   for case in cases {
-    let source_id = @core.SourceId(
+    let source_id = @diagnostic.SourceId(
       "markdown-container-indentation-edit-" + case.label,
     )
     assert_eq(
@@ -181,12 +175,12 @@ test "block container core: indentation boundary edits preserve fresh parser and
     if case.assert_nonlocal_reparse {
       inspect(reuse_count != 1, content="true")
     }
-    let parser = @loom.new_parser(
+    let parser = @reactive.ReactiveParser(
       source_id,
       case.source,
-      @markdown.markdown_grammar,
+      @markdown.markdown_language,
     )
-    parser.apply_edit(case.edit, case.updated)
+    apply_test_edit(parser, case.edit, case.updated)
     let syntax = parser.syntax_tree().read_or_abort()
     let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
       source_id,
@@ -206,7 +200,7 @@ test "block container core: migrated edit families match fresh semantic projecti
     assert_block_container_incremental_parity(
       "block container indentation boundary",
       "paragraph\n   # heading\n",
-      @core.Edit::insert("paragraph\n".length(), " ".length()),
+      TestEdit::insert("paragraph\n".length(), " ".length()),
       "paragraph\n    # heading\n",
     ),
   )
@@ -214,7 +208,7 @@ test "block container core: migrated edit families match fresh semantic projecti
     assert_block_container_incremental_parity(
       "block container blank-line boundary",
       "- one\n- two\n",
-      @core.Edit::insert("- one\n".length(), "\n".length()),
+      TestEdit::insert("- one\n".length(), "\n".length()),
       "- one\n\n- two\n",
     ),
   )
@@ -222,7 +216,7 @@ test "block container core: migrated edit families match fresh semantic projecti
     assert_block_container_incremental_parity(
       "block container blockquote lazy continuation",
       "> bar\n> baz\n",
-      @core.Edit::delete("> bar\n".length(), "> bar\n> ".length()),
+      TestEdit::delete("> bar\n".length(), "> bar\n> ".length()),
       "> bar\nbaz\n",
     ),
   )
@@ -230,7 +224,7 @@ test "block container core: migrated edit families match fresh semantic projecti
     assert_block_container_incremental_parity(
       "block container marker boundary",
       "- one\n- two\n- three\n",
-      @core.Edit::new("- one\n".length(), "-".length(), "*".length()),
+      TestEdit::new("- one\n".length(), "-".length(), "*".length()),
       "- one\n* two\n- three\n",
     ),
   )
@@ -238,7 +232,7 @@ test "block container core: migrated edit families match fresh semantic projecti
     assert_block_container_incremental_parity(
       "block container fence boundary",
       "`` text\nTail\n",
-      @core.Edit::insert("``".length(), "`".length()),
+      TestEdit::insert("``".length(), "`".length()),
       "``` text\nTail\n",
     ),
   )

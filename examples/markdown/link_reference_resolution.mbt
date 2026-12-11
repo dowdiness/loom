@@ -255,7 +255,7 @@ fn link_reference_label_is_within_limit(
     cursor = match reference_line_ending_end(source, cursor) {
       Some(after_line_ending) if after_line_ending <= origin.end() =>
         after_line_ending
-      _ => @core.next_char_offset(source, cursor)
+      _ => next_char_offset(source, cursor)
     }
     character_count = character_count + 1
   }

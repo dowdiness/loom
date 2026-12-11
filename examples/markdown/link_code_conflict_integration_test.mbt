@@ -1,6 +1,6 @@
 ///|
 fn issue_892_ir(source : String) -> @markdown.MarkdownIR raise {
-  let source_id = @core.SourceId("markdown-issue-892")
+  let source_id = @diagnostic.SourceId("markdown-issue-892")
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
     _ => abort("Issue #892 parse failed: " + source)
   }
@@ -103,7 +103,7 @@ test "issue 892: conflicting bracket endpoints are literal without recovery" {
       expected_html,
     )
     assert_source_fidelity(
-      @core.SourceId("markdown-issue-892-fresh-fidelity-" + index.to_string()),
+      @diagnostic.SourceId("markdown-issue-892-fresh-fidelity-" + index.to_string()),
       source,
     )
   }
@@ -115,7 +115,7 @@ test "issue 892: conflicting pair does not hide a later valid link" {
   let ir = issue_892_ir(source)
   issue_892_assert_no_recovery(ir)
   assert_source_fidelity(
-    @core.SourceId("markdown-issue-892-later-link-fidelity"),
+    @diagnostic.SourceId("markdown-issue-892-later-link-fidelity"),
     source,
   )
   assert_eq(
@@ -130,7 +130,7 @@ test "issue 892: an active link owns its conflicting bracket pair" {
   let ir = issue_892_ir(source)
   issue_892_assert_no_recovery(ir)
   assert_source_fidelity(
-    @core.SourceId("markdown-issue-892-active-link-fidelity"),
+    @diagnostic.SourceId("markdown-issue-892-active-link-fidelity"),
     source,
   )
   assert_eq(
@@ -143,16 +143,16 @@ test "issue 892: an active link owns its conflicting bracket pair" {
 fn issue_892_incremental_conflict_case(
   label : String,
   source : String,
-  edit : @core.Edit,
+  edit : TestEdit,
   updated : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId("markdown-issue-892-incremental-" + label)
-  let incremental = @loom.new_parser(
-    source_id, source, @markdown.markdown_grammar,
+  let source_id = @diagnostic.SourceId("markdown-issue-892-incremental-" + label)
+  let incremental = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
-  incremental.apply_edit(edit, updated)
-  let fresh = @loom.new_parser(source_id, updated, @markdown.markdown_grammar)
+  apply_test_edit(incremental, edit, updated)
+  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
@@ -170,7 +170,7 @@ fn issue_892_incremental_conflict_case(
   issue_892_assert_no_recovery(incremental_ir)
   issue_892_assert_no_recovery(fresh_ir)
   assert_source_fidelity(
-    @core.SourceId("markdown-issue-892-incremental-fidelity-" + label),
+    @diagnostic.SourceId("markdown-issue-892-incremental-fidelity-" + label),
     updated,
   )
   assert_eq(
@@ -187,16 +187,16 @@ fn issue_892_incremental_conflict_case(
 fn issue_892_incremental_case(
   label : String,
   source : String,
-  edit : @core.Edit,
+  edit : TestEdit,
   updated : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId("markdown-issue-892-" + label)
-  let incremental = @loom.new_parser(
-    source_id, source, @markdown.markdown_grammar,
+  let source_id = @diagnostic.SourceId("markdown-issue-892-" + label)
+  let incremental = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
-  incremental.apply_edit(edit, updated)
-  let fresh = @loom.new_parser(source_id, updated, @markdown.markdown_grammar)
+  apply_test_edit(incremental, edit, updated)
+  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
@@ -214,7 +214,7 @@ fn issue_892_incremental_case(
   issue_892_assert_no_recovery(incremental_ir)
   issue_892_assert_no_recovery(fresh_ir)
   assert_source_fidelity(
-    @core.SourceId("markdown-issue-892-fidelity-" + label),
+    @diagnostic.SourceId("markdown-issue-892-fidelity-" + label),
     updated,
   )
   assert_eq(
@@ -225,46 +225,46 @@ fn issue_892_incremental_case(
 
 ///|
 test "issue 892: fresh and incremental conflict matrix agrees" {
-  let cases : Array[(String, String, @core.Edit, String, String)] = [
+  let cases : Array[(String, String, TestEdit, String, String)] = [
     (
       "plain",
       "[a `x] b]\n",
-      @core.Edit::insert("[a `x]".length(), 1),
+      TestEdit::insert("[a `x]".length(), 1),
       "[a `x]` b]\n",
       "<p>[a <code>x]</code> b]</p>\n",
     ),
     (
       "nested",
       "[[a `x] b]\n",
-      @core.Edit::insert("[[a `x]".length(), 1),
+      TestEdit::insert("[[a `x]".length(), 1),
       "[[a `x]` b]\n",
       "<p>[[a <code>x]</code> b]</p>\n",
     ),
     (
       "image",
       "![a `x] b]\n",
-      @core.Edit::insert("![a `x]".length(), 1),
+      TestEdit::insert("![a `x]".length(), 1),
       "![a `x]` b]\n",
       "<p>![a <code>x]</code> b]</p>\n",
     ),
     (
       "multiline",
       "[a `x]\n b]\n",
-      @core.Edit::insert("[a `x]\n".length(), 1),
+      TestEdit::insert("[a `x]\n".length(), 1),
       "[a `x]\n` b]\n",
       "<p>[a <code>x] </code> b]</p>\n",
     ),
     (
       "multiple-spans",
       "[a `x]` b] [c `y] d]\n",
-      @core.Edit::insert("[a `x]` b] [c `y]".length(), 1),
+      TestEdit::insert("[a `x]` b] [c `y]".length(), 1),
       "[a `x]` b] [c `y]` d]\n",
       "<p>[a <code>x]</code> b] [c <code>y]</code> d]</p>\n",
     ),
     (
       "later-link",
       "[[a `x] b] [ok](url)\n",
-      @core.Edit::insert("[[a `x]".length(), 1),
+      TestEdit::insert("[[a `x]".length(), 1),
       "[[a `x]` b] [ok](url)\n",
       "<p>[[a <code>x]</code> b] <a href=\"url\">ok</a></p>\n",
     ),
@@ -279,39 +279,39 @@ test "issue 892: fresh and incremental conflict matrix agrees" {
 
 ///|
 test "issue 892: fresh and incremental edits agree at label and suffix boundaries" {
-  let cases : Array[(String, String, @core.Edit, String, String)] = [
+  let cases : Array[(String, String, TestEdit, String, String)] = [
     (
       "insert-label-code-closer",
       "[link `code](/uri)\n",
-      @core.Edit::insert("[link `code".length(), 1),
+      TestEdit::insert("[link `code".length(), 1),
       "[link `code`](/uri)\n",
       "<p><a href=\"/uri\">link <code>code</code></a></p>\n",
     ),
     (
       "remove-label-code-opener",
       "[link `code`](/uri)\n",
-      @core.Edit::delete("[link ".length(), "[link `".length()),
+      TestEdit::delete("[link ".length(), "[link `".length()),
       "[link code`](/uri)\n",
       "<p><a href=\"/uri\">link code`</a></p>\n",
     ),
     (
       "lengthen-label-code-opener",
       "[link `code`](/uri)\n",
-      @core.Edit::insert("[link ".length(), 1),
+      TestEdit::insert("[link ".length(), 1),
       "[link ``code`](/uri)\n",
       "<p><a href=\"/uri\">link ``code`</a></p>\n",
     ),
     (
       "restore-suffix-backtick",
       "[x](foobar)\n",
-      @core.Edit::insert("[x](foo".length(), 1),
+      TestEdit::insert("[x](foo".length(), 1),
       "[x](foo`bar)\n",
       "<p><a href=\"foo%60bar\">x</a></p>\n",
     ),
     (
       "restore-shortened-suffix-run",
       "[x](foo``bar)\n",
-      @core.Edit::delete("[x](foo`".length(), "[x](foo``".length()),
+      TestEdit::delete("[x](foo`".length(), "[x](foo``".length()),
       "[x](foo`bar)\n",
       "<p><a href=\"foo%60bar\">x</a></p>\n",
     ),

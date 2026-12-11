@@ -19,13 +19,7 @@ test "line-end cache preserves deep-prefix tokenization" {
     let cached = tokenize(source) catch {
       _ => abort("cached deep-prefix tokenization failed")
     }
-    let (uncached, _) = @core.tokenize_with_modes(
-      markdown_mode_lexer,
-      source,
-      EOF,
-    ) catch {
-      _ => abort("uncached deep-prefix tokenization failed")
-    }
+    let (uncached, _) = wbtest_tokenize_with_modes(markdown_lex_step, source)
     assert_eq(cached, uncached)
   }
 }
@@ -40,40 +34,22 @@ test "line-end cache preserves quote forms and line terminators" {
     let cached = tokenize(source) catch {
       _ => abort("cached quote-form tokenization failed")
     }
-    let (uncached, _) = @core.tokenize_with_modes(
-      markdown_mode_lexer,
-      source,
-      EOF,
-    ) catch {
-      _ => abort("uncached quote-form tokenization failed")
-    }
+    let (uncached, _) = wbtest_tokenize_with_modes(markdown_lex_step, source)
     assert_eq(cached, uncached)
   }
 }
 
 ///|
 test "line-end cache resets before earlier incremental relex" {
-  let source_id = @core.SourceId("markdown-line-end-cache-relex")
+  let source_id = @diagnostic.SourceId("markdown-line-end-cache-relex")
   let source = line_end_cache_nested_quote_doc(128, 100)
-  let initial = mode_factory.tokenize(source_id, source)
-  let buffer = @core.TokenBuffer::new_from_mode_relex(
-    source_id,
-    source,
-    factory=mode_factory,
-    eof_token=EOF,
-  )
+  let parser = @loom.Parser(source_id, source, markdown_language)
+  let initial = parser.snapshot()
   let edited = "!" + source[1:].to_owned()
-  let edit = @core.Edit::replace(0, 1, 1)
-  buffer.update(edit, edited) catch {
-    _ => abort("line-end cache earlier relex failed")
-  }
-  let edited_full = mode_factory.tokenize(source_id, edited)
-  assert_eq(buffer.get_tokens(), edited_full.tokens())
-  assert_eq(buffer.get_starts(), edited_full.starts())
-
-  buffer.update(edit, source) catch {
-    _ => abort("line-end cache restore relex failed")
-  }
-  assert_eq(buffer.get_tokens(), initial.tokens())
-  assert_eq(buffer.get_starts(), initial.starts())
+  let edit = TestEdit::replace(0, 1, 1)
+  let after = apply_imperative_test_edit(parser, edit, edited)
+  let edited_full = markdown_language.parse_once(source_id, edited)
+  assert_eq(after.syntax.cst_node(), edited_full.syntax.cst_node())
+  let restored = apply_imperative_test_edit(parser, edit, source)
+  assert_eq(restored.syntax.cst_node(), initial.syntax.cst_node())
 }

@@ -1,6 +1,6 @@
 ///|
 fn entity_reference_ir(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> MarkdownIR {
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
@@ -73,7 +73,7 @@ test "CommonMark entities: invalid and escaped references stay literal" {
 ///|
 test "CommonMark entities: MarkdownIR keeps decoded text over source origins" {
   let source = "before &copy; and &#x1F600; after\n"
-  let ir = entity_reference_ir(@core.SourceId("markdown-entity-origin"), source)
+  let ir = entity_reference_ir(@diagnostic.SourceId("markdown-entity-origin"), source)
   debug_inspect(
     experimental_markdown_ir_to_block(ir),
     content="Document([Paragraph([Text(\"before © and 😀 after\")])])",
@@ -119,7 +119,7 @@ test "CommonMark entities: decoded whitespace never becomes source syntax" {
   for index, entity_case in cases {
     let (source, expected_html) = entity_case
     let ir = entity_reference_ir(
-      @core.SourceId("markdown-entity-source-whitespace-" + index.to_string()),
+      @diagnostic.SourceId("markdown-entity-source-whitespace-" + index.to_string()),
       source,
     )
     inspect(
@@ -133,7 +133,7 @@ test "CommonMark entities: decoded whitespace never becomes source syntax" {
 test "CommonMark entities: code content and raw HTML do not decode" {
   let source = "``` f&ouml;&ouml;\nf&ouml;\n```\n\n`f&ouml;`\n\n<a href=\"&ouml;\">\n"
   let ir = entity_reference_ir(
-    @core.SourceId("markdown-entity-non-text-contexts"),
+    @diagnostic.SourceId("markdown-entity-non-text-contexts"),
     source,
   )
   match experimental_markdown_ir_to_block(ir) {
@@ -200,7 +200,7 @@ test "CommonMark entities: owned examples 25-31 and 34-40 match mdast" {
   for entity_case in cases {
     let (example, source, expected) = entity_case
     let ir = entity_reference_ir(
-      @core.SourceId("markdown-entity-mdast-" + example.to_string()),
+      @diagnostic.SourceId("markdown-entity-mdast-" + example.to_string()),
       source,
     )
     inspect(

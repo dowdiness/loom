@@ -4,8 +4,7 @@ package "dowdiness/markdown"
 import {
   "dowdiness/diagnostic",
   "dowdiness/loom",
-  "dowdiness/loom/core",
-  "dowdiness/loom/pipeline",
+  "dowdiness/loom/reactive",
   "dowdiness/seam",
   "dowdiness/text_change",
   "moonbitlang/core/debug",
@@ -13,9 +12,9 @@ import {
 }
 
 // Values
-pub fn attach_markdown_projection(@pipeline.SyntaxParser) -> MarkdownProjectionAttachment
+pub fn attach_markdown_projection(@reactive.ReactiveParser) -> MarkdownProjectionAttachment
 
-pub fn attach_markdown_role_spans(@pipeline.SyntaxParser) -> MarkdownRoleSpansAttachment
+pub fn attach_markdown_role_spans(@reactive.ReactiveParser) -> MarkdownRoleSpansAttachment
 
 pub fn experimental_markdown_ir_canonical_format(@diagnostic.SourceId, MarkdownIR) -> String
 
@@ -23,9 +22,9 @@ pub fn experimental_markdown_ir_canonical_format_checked(@diagnostic.SourceId, M
 
 pub fn experimental_markdown_ir_from_syntax(@diagnostic.SourceId, @seam.SyntaxNode, extensions? : MarkdownExtensions) -> MarkdownIR
 
-pub fn experimental_markdown_ir_from_syntax_snapshot(@pipeline.SyntaxSnapshot, extensions? : MarkdownExtensions) -> MarkdownIR
+pub fn experimental_markdown_ir_from_syntax_snapshot(@loom.ParseSnapshot, extensions? : MarkdownExtensions) -> MarkdownIR
 
-pub fn experimental_markdown_ir_from_syntax_with_diagnostics(@diagnostic.SourceId, @seam.SyntaxNode, @core.DiagnosticSet, extensions? : MarkdownExtensions) -> MarkdownIR
+pub fn experimental_markdown_ir_from_syntax_with_diagnostics(@diagnostic.SourceId, @seam.SyntaxNode, @loom.DiagnosticSet, extensions? : MarkdownExtensions) -> MarkdownIR
 
 pub fn experimental_markdown_ir_local_transform_rewrite(MarkdownIR, String, target_origin~ : MarkdownIROrigin, replacement_text~ : String) -> String
 
@@ -47,7 +46,7 @@ pub fn html(MarkdownDocument) -> String
 
 pub fn markdown_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> Block) -> Block
 
-pub let markdown_grammar : @loom.Grammar[Token, SyntaxKind, Block]
+pub let markdown_language : @loom.Language[Token, SyntaxKind]
 
 pub fn markdown_semantic_read_local_transform_rewrite(MarkdownSemanticSelection, replacement_text~ : String) -> String
 
@@ -57,17 +56,15 @@ pub fn markdown_semantic_read_to_block(MarkdownSemanticRead) -> Block
 
 pub fn markdown_semantic_read_to_mdast_json_with_positions(MarkdownSemanticRead) -> @json.Json
 
-pub let markdown_spec : @core.LanguageSpec[Token, SyntaxKind]
-
 pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : MarkdownExtensions) -> MarkdownDocument raise Failure
 
-pub fn parse_block_ast(@diagnostic.SourceId, String) -> Block raise Failure
+pub fn parse_block_ast(@diagnostic.SourceId, String) -> Block
 
-pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet) raise
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
 
 pub fn project_markdown_roles(@seam.SyntaxNode) -> Array[MarkdownRoleSpan]
 
-pub fn tokenize(String) -> Array[@core.TokenInfo[Token]] raise @core.LexError
+pub fn tokenize(String) -> Array[@loom.TokenInfo[Token]]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -92,19 +89,12 @@ pub(all) enum Block {
   HtmlBlock(String)
   Error(String)
 }
-pub fn Block::children(Self) -> Array[Self]
 pub fn Block::equal(Self, Self) -> Bool
-pub fn Block::kind_tag(Self) -> String
-pub fn Block::label(Self) -> String
 pub fn Block::not_equal(Self, Self) -> Bool
 pub fn Block::output(Self, &Logger) -> Unit
-pub fn Block::placeholder(Self) -> String
-pub fn Block::same_kind(Self, Self) -> Bool
 pub fn Block::to_repr(Self) -> @debug.Repr
 pub fn Block::to_string(Self) -> String
 pub fn Block::unparse(Self) -> String
-pub impl @core.Renderable for Block
-pub impl @core.TreeNode for Block
 pub impl Show for Block
 
 pub(all) struct IncrementalParser {
@@ -123,19 +113,12 @@ pub(all) enum Inline {
   Link(Array[Inline], String)
   Error(String)
 }
-pub fn Inline::children(Self) -> Array[Self]
 pub fn Inline::equal(Self, Self) -> Bool
-pub fn Inline::kind_tag(Self) -> String
-pub fn Inline::label(Self) -> String
 pub fn Inline::not_equal(Self, Self) -> Bool
 pub fn Inline::output(Self, &Logger) -> Unit
-pub fn Inline::placeholder(Self) -> String
-pub fn Inline::same_kind(Self, Self) -> Bool
 pub fn Inline::to_repr(Self) -> @debug.Repr
 pub fn Inline::to_string(Self) -> String
 pub fn Inline::unparse(Self) -> String
-pub impl @core.Renderable for Inline
-pub impl @core.TreeNode for Inline
 pub impl Show for Inline
 
 #derive(Eq, @debug.Debug)
@@ -150,7 +133,7 @@ pub fn MarkdownAutolinkKind::to_repr(Self) -> @debug.Repr
 pub struct MarkdownDocument {
   // private fields
 }
-pub fn MarkdownDocument::diagnostics(Self) -> @core.DiagnosticSet
+pub fn MarkdownDocument::diagnostics(Self) -> @loom.DiagnosticSet
 pub fn MarkdownDocument::resolve_source(Self, @diagnostic.SourceId) -> @diagnostic.SourceSnapshot?
 pub fn MarkdownDocument::root(Self) -> MarkdownNode
 pub fn MarkdownDocument::selection(Self, MarkdownNode, kind~ : MarkdownSemanticSelectionKind) -> MarkdownSemanticSelection?
@@ -170,7 +153,7 @@ pub fn MarkdownDocumentUpdate::top_level_blocks(Self, previous~ : MarkdownPrevio
 pub struct MarkdownDocumentUpdates {
   // private fields
 }
-pub fn MarkdownDocumentUpdates::MarkdownDocumentUpdates(@pipeline.SyntaxParser, extensions? : MarkdownExtensions) -> Self
+pub fn MarkdownDocumentUpdates::MarkdownDocumentUpdates(@reactive.ReactiveParser, extensions? : MarkdownExtensions) -> Self
 pub fn MarkdownDocumentUpdates::document_update(Self) -> MarkdownDocumentUpdate
 
 #derive(Eq, @debug.Debug)
@@ -357,7 +340,7 @@ pub struct MarkdownLexSession {
 }
 pub fn MarkdownLexSession::MarkdownLexSession() -> Self
 pub fn MarkdownLexSession::reset(Self) -> Unit
-pub fn MarkdownLexSession::step(Self, String, Int32, MarkdownLexMode) -> (@core.LexStep[Token], MarkdownLexMode)
+pub fn MarkdownLexSession::step(Self, String, Int32, MarkdownLexMode) -> (@loom.LexStep[Token], MarkdownLexMode)
 
 pub(all) struct MarkdownNode {
   // private fields
@@ -459,7 +442,7 @@ pub fn MarkdownRoleSpansAttachment::spans(Self) -> Array[MarkdownRoleSpan]
 pub struct MarkdownSemanticAttachment {
   // private fields
 }
-pub fn MarkdownSemanticAttachment::MarkdownSemanticAttachment(@pipeline.Parser[Block]) -> Self
+pub fn MarkdownSemanticAttachment::MarkdownSemanticAttachment(@reactive.ReactiveParser) -> Self
 pub fn MarkdownSemanticAttachment::dispose(Self) -> Unit
 pub fn MarkdownSemanticAttachment::document(Self) -> MarkdownIR
 pub fn MarkdownSemanticAttachment::source_document(Self) -> MarkdownDocument
@@ -592,6 +575,7 @@ pub fn SyntaxKind::output(Self, &Logger) -> Unit
 pub fn SyntaxKind::to_raw(Self) -> @seam.RawKind
 pub fn SyntaxKind::to_repr(Self) -> @debug.Repr
 pub fn SyntaxKind::to_string(Self) -> String
+pub impl @loom.SyntaxKinds for SyntaxKind
 pub impl @seam.FromRawKind for SyntaxKind
 pub impl @seam.ToRawKind for SyntaxKind
 pub impl Show for SyntaxKind
@@ -624,15 +608,12 @@ pub(all) enum Token {
   EOF
 }
 pub fn Token::equal(Self, Self) -> Bool
-pub fn Token::is_eof(Self) -> Bool
-pub fn Token::is_trivia(Self) -> Bool
 pub fn Token::not_equal(Self, Self) -> Bool
 pub fn Token::output(Self, &Logger) -> Unit
 pub fn Token::to_raw(Self) -> @seam.RawKind
 pub fn Token::to_repr(Self) -> @debug.Repr
 pub fn Token::to_string(Self) -> String
-pub impl @seam.IsEof for Token
-pub impl @seam.IsTrivia for Token
+pub impl @loom.TokenKinds for Token
 pub impl @seam.ToRawKind for Token
 pub impl Show for Token
 

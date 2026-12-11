@@ -12,7 +12,7 @@ priv struct CachedMarkdownDocument {
 /// position-independent matches to its direct previous result and never
 /// allocates renderer keys. The caller owns and mutates the `SyntaxParser`.
 pub struct MarkdownDocumentUpdates {
-  priv parser : @loom.SyntaxParser
+  priv parser : @reactive.ReactiveParser
   priv extensions : MarkdownExtensions
   priv mut previous : CachedMarkdownDocument?
   priv domain : Ref[Unit]
@@ -26,7 +26,7 @@ pub struct MarkdownDocumentUpdates {
 /// Extensions are fixed for the producer lifetime. A replacement producer has
 /// a distinct update domain even when it observes the same parser and source.
 pub fn MarkdownDocumentUpdates::MarkdownDocumentUpdates(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
   extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
 ) -> MarkdownDocumentUpdates {
   {
@@ -42,7 +42,7 @@ pub fn MarkdownDocumentUpdates::MarkdownDocumentUpdates(
 ///|
 fn MarkdownDocumentUpdates::direct_document(
   self : MarkdownDocumentUpdates,
-  snapshot : @loom.SyntaxSnapshot,
+  snapshot : @loom.ParseSnapshot,
 ) -> (MarkdownIR, Array[Int32?], CachedMarkdownDocument) {
   let root = reactive_markdown_document_root(snapshot.syntax)
   let document = experimental_markdown_ir_from_syntax_snapshot(
@@ -135,7 +135,7 @@ fn document_update_has_boundary_continuity(
       document_update_first_cst_child(previous.cst),
       document_update_first_cst_child(current.cst),
     ) {
-    (Some(before), Some(after)) if physical_equal(before, after) => return true
+    (Some(before), Some(after)) if before == after => return true
     _ => ()
   }
   match
@@ -143,7 +143,7 @@ fn document_update_has_boundary_continuity(
       document_update_last_cst_child(previous.cst),
       document_update_last_cst_child(current.cst),
     ) {
-    (Some(before), Some(after)) => physical_equal(before, after)
+    (Some(before), Some(after)) => before == after
     _ => false
   }
 }
@@ -151,14 +151,14 @@ fn document_update_has_boundary_continuity(
 ///|
 fn MarkdownDocumentUpdates::next_document(
   self : MarkdownDocumentUpdates,
-  snapshot : @loom.SyntaxSnapshot,
+  snapshot : @loom.ParseSnapshot,
   previous : CachedMarkdownDocument,
 ) -> (MarkdownIR, Array[Int32?], CachedMarkdownDocument) {
   let current_root = reactive_markdown_document_root(snapshot.syntax)
   if previous.diagnostics_clean &&
     snapshot.diagnostics.is_empty() &&
     previous.root.start == current_root.start &&
-    physical_equal(previous.root.cst, current_root.cst) {
+    previous.root.cst == current_root.cst {
     return (
       previous.document,
       Array::makei(previous.document.children().length(), index => Some(index)),
@@ -191,7 +191,7 @@ fn MarkdownDocumentUpdates::next_document(
   fn reusable(index : Int32) -> Bool {
     let before = previous_layout.blocks[index]
     let after = current_layout.blocks[index]
-    physical_equal(before.cst, after.cst) &&
+    before.cst == after.cst &&
     (
       before.start == after.start ||
       document_update_can_shift(previous_children[index])
@@ -228,13 +228,13 @@ fn MarkdownDocumentUpdates::next_document(
       }
       children.push(
         lower_contextual_resolved_block(
-          self.parser.source_id(),
+          snapshot.source_id,
           current,
           snapshot.source,
           label => definitions.lookup(label),
           origin => {
             diagnostics_in_origin(
-              self.parser.source_id(),
+              snapshot.source_id,
               snapshot.diagnostics,
               origin,
             )
@@ -297,8 +297,7 @@ pub fn MarkdownDocumentUpdates::document_update(
   let matches = validated_document_update_matches(
     raw_matches, previous_block_count,
   )
-  let document = markdown_document_from_syntax_snapshot(
-    self.parser.source_id(),
+  let document = markdown_document_from_snapshot(
     snapshot,
     ir,
   )

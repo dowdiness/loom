@@ -18,7 +18,7 @@ priv enum PerfResidualSyntaxFamily {
 priv struct PerfResidualEditFixture {
   source : String
   edited : String
-  edit : @core.Edit
+  edit : TestEdit
 }
 
 ///|
@@ -121,7 +121,7 @@ fn perf_residual_edit_fixture(
   {
     source,
     edited: source[:pos].to_owned() + replacement + source[pos + 1:].to_owned(),
-    edit: @core.Edit::replace(pos, pos + 1, pos + 1),
+    edit: TestEdit::replace(pos, pos + 1, pos + 1),
   }
 }
 
@@ -154,22 +154,22 @@ fn perf_residual_project_readme_excerpt() -> String {
     #|This section highlights the main entry points.
     #|
     #|```mbt nocheck
-    #|pub let markdown_grammar : @loom.Grammar[Token, SyntaxKind, Block]
+    #|pub let markdown_language : @loom.Grammar[Token, SyntaxKind, Block]
     #|pub let markdown_spec : @core.LanguageSpec[Token, SyntaxKind]
     #|pub let markdown_mode_lexer : @core.ModeLexer[Token, MarkdownLexMode]
     #|
     #|pub fn parse(
     #|  String,
-    #|  source_id? : @core.SourceId,
+    #|  source_id? : @diagnostic.SourceId,
     #|) -> MarkdownDocument raise Failure
-    #|pub fn parse_block_ast(@core.SourceId, String) -> Block raise Failure
+    #|pub fn parse_block_ast(@diagnostic.SourceId, String) -> Block raise Failure
     #|pub fn parse_cst(
-    #|  @core.SourceId,
+    #|  @diagnostic.SourceId,
     #|  String,
-    #|) -> (@seam.CstNode, @core.DiagnosticSet) raise @core.LexError
+    #|) -> (@seam.CstNode, @loom.DiagnosticSet) raise @core.LexError
     #|
     #|pub fn experimental_markdown_ir_from_syntax(
-    #|  @core.SourceId,
+    #|  @diagnostic.SourceId,
     #|  @seam.SyntaxNode,
     #|) -> MarkdownIR
     #|pub fn experimental_markdown_ir_to_block(MarkdownIR) -> Block
@@ -225,7 +225,7 @@ fn perf_residual_project_readme_excerpt() -> String {
 ///|
 fn perf_residual_syntax(source : String) -> @seam.SyntaxNode {
   let (cst, _) = @markdown.parse_cst(
-    @core.SourceId("markdown-performance-residual"),
+    @diagnostic.SourceId("markdown-performance-residual"),
     source,
   ) catch {
     _ => abort("residual performance parse failed")
@@ -245,7 +245,7 @@ fn bench_perf_residual_tokenize(b : @bench.T, source : String) -> Unit {
 fn bench_perf_residual_cst(b : @bench.T, source : String) -> Unit {
   b.bench(fn() {
     let (cst, diagnostics) = @markdown.parse_cst(
-      @core.SourceId("markdown-performance-residual"),
+      @diagnostic.SourceId("markdown-performance-residual"),
       source,
     ) catch {
       _ => abort("residual performance parse failed")
@@ -260,7 +260,7 @@ fn bench_perf_residual_ast(b : @bench.T, source : String) -> Unit {
   b.bench(fn() {
     b.keep(
       try! @markdown.parse_block_ast(
-        @core.SourceId("markdown-performance-residual"),
+        @diagnostic.SourceId("markdown-performance-residual"),
         source,
       ),
     )
@@ -271,7 +271,7 @@ fn bench_perf_residual_ast(b : @bench.T, source : String) -> Unit {
 fn bench_perf_residual_direct_block(b : @bench.T, source : String) -> Unit {
   let syntax = perf_residual_syntax(source)
   b.bench(fn() {
-    let fold = @core.CstFold::new(@markdown.markdown_fold_node)
+    let fold = @loom.CstFold(@markdown.markdown_fold_node)
     b.keep(fold.fold(syntax))
   })
 }
@@ -296,7 +296,7 @@ fn bench_perf_residual_ir_construction(b : @bench.T, source : String) -> Unit {
   b.bench(fn() {
     b.keep(
       @markdown.experimental_markdown_ir_from_syntax(
-        @core.SourceId("markdown-performance-residual"),
+        @diagnostic.SourceId("markdown-performance-residual"),
         syntax,
       ),
     )
@@ -306,7 +306,7 @@ fn bench_perf_residual_ir_construction(b : @bench.T, source : String) -> Unit {
 ///|
 fn bench_perf_residual_ir_adapter(b : @bench.T, source : String) -> Unit {
   let ir = @markdown.experimental_markdown_ir_from_syntax(
-    @core.SourceId("markdown-performance-residual"),
+    @diagnostic.SourceId("markdown-performance-residual"),
     perf_residual_syntax(source),
   )
   b.bench(fn() { b.keep(@markdown.experimental_markdown_ir_to_block(ir)) })
@@ -317,7 +317,7 @@ fn bench_perf_residual_ir_block(b : @bench.T, source : String) -> Unit {
   let syntax = perf_residual_syntax(source)
   b.bench(fn() {
     let ir = @markdown.experimental_markdown_ir_from_syntax(
-      @core.SourceId("markdown-performance-residual"),
+      @diagnostic.SourceId("markdown-performance-residual"),
       syntax,
     )
     b.keep(@markdown.experimental_markdown_ir_to_block(ir))
@@ -329,17 +329,17 @@ fn bench_perf_residual_syntax_cycle(
   b : @bench.T,
   fixture : PerfResidualEditFixture,
 ) -> Unit {
-  let parser = try! @loom.new_syntax_parser(
-    @core.SourceId("markdown-performance-residual-edit"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-performance-residual-edit"),
     fixture.source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let syntax = parser.syntax_tree()
   ignore(syntax.read_or_abort())
   b.bench(fn() {
-    try! parser.apply_edit(fixture.edit, fixture.edited)
+    try! apply_test_edit(parser, fixture.edit, fixture.edited)
     b.keep(syntax.read_or_abort())
-    try! parser.apply_edit(fixture.edit, fixture.source)
+    try! apply_test_edit(parser, fixture.edit, fixture.source)
     b.keep(syntax.read_or_abort())
   })
 }
@@ -381,16 +381,16 @@ test "perf residual: 10k edit matrix covers position and block kind" {
   assert_true(cases[2].edit.start < source_length * 3 / 4)
   assert_true(cases[3].edit.start > source_length * 9 / 10)
   for fixture in cases {
-    let incremental = try! @loom.new_syntax_parser(
-      @core.SourceId("markdown-performance-residual-parity"),
+    let incremental = try! @reactive.ReactiveParser(
+      @diagnostic.SourceId("markdown-performance-residual-parity"),
       fixture.source,
-      @markdown.markdown_grammar.to_syntax_grammar(),
+      @markdown.markdown_language,
     )
-    incremental.apply_edit(fixture.edit, fixture.edited)
-    let fresh = try! @loom.new_syntax_parser(
-      @core.SourceId("markdown-performance-residual-parity"),
+    apply_test_edit(incremental, fixture.edit, fixture.edited)
+    let fresh = try! @reactive.ReactiveParser(
+      @diagnostic.SourceId("markdown-performance-residual-parity"),
       fixture.edited,
-      @markdown.markdown_grammar.to_syntax_grammar(),
+      @markdown.markdown_language,
     )
     assert_eq(
       incremental.syntax_tree().read_or_abort(),

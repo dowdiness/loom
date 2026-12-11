@@ -1,0 +1,151 @@
+///|
+#derive(Eq, Debug)
+priv struct TestEdit {
+  start : Int
+  old_len : Int
+  new_len : Int
+}
+
+///|
+#warnings("-unused_value")
+fn TestEdit::new(start : Int, old_len : Int, new_len : Int) -> TestEdit {
+  { start, old_len, new_len }
+}
+
+///|
+#warnings("-unused_value")
+fn TestEdit::insert(pos : Int, len : Int) -> TestEdit {
+  { start: pos, old_len: 0, new_len: len }
+}
+
+///|
+#warnings("-unused_value")
+fn TestEdit::delete(start : Int, end : Int) -> TestEdit {
+  { start, old_len: end - start, new_len: 0 }
+}
+
+///|
+#warnings("-unused_value")
+fn TestEdit::replace(start : Int, old_end : Int, new_end : Int) -> TestEdit {
+  { start, old_len: old_end - start, new_len: new_end - start }
+}
+
+///|
+#warnings("-unused_value")
+fn test_edit_to_changes(
+  old_source : String,
+  edit : TestEdit,
+  new_source : String,
+) -> @text_change.ChangeSet {
+  let inserted = new_source
+    .unsafe_view(start=edit.start, end=edit.start + edit.new_len)
+    .to_owned()
+  @text_change.ChangeSet(
+    source_length=old_source.length(),
+    changes=[
+      @text_change.ReplaceRange(
+        start=edit.start,
+        delete_len=edit.old_len,
+        inserted~,
+      ),
+    ],
+  ) catch {
+    e => abort("invalid TestEdit: " + @debug.to_string(e))
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn apply_test_edit(
+  parser : @reactive.ReactiveParser,
+  edit : TestEdit,
+  new_source : String,
+) -> Unit {
+  let old_source = parser.current_snapshot().source
+  let changes = test_edit_to_changes(old_source, edit, new_source)
+  parser.apply_changes(changes) catch {
+    e => abort("apply_changes failed: " + @debug.to_string(e))
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn apply_imperative_test_edit(
+  parser : @loom.Parser,
+  edit : TestEdit,
+  new_source : String,
+) -> @loom.ParseSnapshot {
+  let old_source = parser.snapshot().source
+  let changes = test_edit_to_changes(old_source, edit, new_source)
+  parser.apply_changes(changes) catch {
+    e => abort("apply_changes failed: " + @debug.to_string(e))
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn parser_block_ast(parser : @reactive.ReactiveParser) -> @markdown.Block {
+  let snap = parser.snapshot().read_or_abort()
+  @markdown.parse_block_ast(snap.source_id, snap.source)
+}
+
+///|
+#warnings("-unused_value")
+fn assert_test_edit_matches_full_parse(
+  source_id : @diagnostic.SourceId,
+  _label : String,
+  old_source : String,
+  edit : TestEdit,
+  new_source : String,
+  language : @loom.Language[@markdown.Token, @markdown.SyntaxKind],
+) -> Int raise {
+  let changes = test_edit_to_changes(old_source, edit, new_source)
+  @testing.assert_changes_match_full_parse(
+    source_id, old_source, changes, language,
+  )
+}
+
+///|
+#warnings("-unused_value")
+fn TestEdit::old_end(self : TestEdit) -> Int {
+  self.start + self.old_len
+}
+
+///|
+#warnings("-unused_value")
+fn TestEdit::new_end(self : TestEdit) -> Int {
+  self.start + self.new_len
+}
+
+///|
+#warnings("-unused_value")
+fn syntax_block_ast(syntax : @seam.SyntaxNode) -> @markdown.Block {
+  @loom.CstFold(@markdown.markdown_fold_node).fold(syntax)
+}
+
+///|
+#warnings("-unused_value")
+fn test_lexer_diagnostic_at(
+  source_id : @diagnostic.SourceId,
+  message : String,
+  start : Int,
+  end : Int,
+  code : String,
+) -> @diagnostic.Diagnostic {
+  let range = @diagnostic.TextRange::from_offsets(start, end) catch {
+    _ => abort("invalid diagnostic range")
+  }
+  @diagnostic.Diagnostic(
+    severity=@diagnostic.DiagnosticSeverity::Error,
+    origin=@diagnostic.DiagnosticOrigin("lexer"),
+    code=Some(@diagnostic.DiagnosticCode(code)),
+    message~,
+    labels=[
+      @diagnostic.DiagnosticLabel(
+        @diagnostic.LabelStyle::Primary,
+        @diagnostic.SourceSpan(source_id, range),
+        Some(message),
+      ),
+    ],
+  )
+}

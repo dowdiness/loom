@@ -204,7 +204,7 @@ test "typed angle CST lowers at the MarkdownIR seam with source origins" {
       (uri_end - 1, uri_end),
     ],
   )
-  let source_id = @core.SourceId("typed-angle-cst-fixture")
+  let source_id = @diagnostic.SourceId("typed-angle-cst-fixture")
   let ir = experimental_markdown_ir_from_syntax(source_id, syntax)
   match ir.children() {
     [paragraph] =>
@@ -286,9 +286,9 @@ test "generic text does not rediscover typed angle semantics" {
     let (source, escaped) = angle_case
     let syntax = typed_angle_fixture_document(source, [])
     let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
-      @core.SourceId("issue-894-generic-angle-text"),
+      @diagnostic.SourceId("issue-894-generic-angle-text"),
       syntax,
-      @core.DiagnosticSet::empty(),
+      @loom.DiagnosticSet::empty(),
     )
     match ir.children() {
       [paragraph] =>
@@ -315,7 +315,7 @@ test "typed angle fixture preserves legacy roles and editor adapter shape" {
   ])
   assert_eq(project_markdown_roles(syntax), [])
   let ir = experimental_markdown_ir_from_syntax(
-    @core.SourceId("typed-angle-adapter-fixture"),
+    @diagnostic.SourceId("typed-angle-adapter-fixture"),
     syntax,
   )
   assert_eq(ir, inline_angle_ir_from_source(source))
@@ -332,7 +332,7 @@ test "typed angle fixture preserves legacy roles and editor adapter shape" {
   )
   assert_eq(
     experimental_markdown_ir_canonical_format(
-      @core.SourceId("typed-angle-canonical-fixture"),
+      @diagnostic.SourceId("typed-angle-canonical-fixture"),
       ir,
     ),
     source,

@@ -1,6 +1,6 @@
 ///|
 fn line_break_semantics_ir(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> MarkdownIR {
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
@@ -17,7 +17,7 @@ fn line_break_semantics_ir(
 test "line breaks: MarkdownIR owns typed soft and hard surfaces with origins" {
   let source = "soft\nbreak\n\nspaces  \nbreak\n\nslash\\\nbreak\n"
   let ir = line_break_semantics_ir(
-    @core.SourceId("markdown-line-break-surfaces"),
+    @diagnostic.SourceId("markdown-line-break-surfaces"),
     source,
   )
   match ir.children() {
@@ -63,7 +63,7 @@ test "line breaks: MarkdownIR owns typed soft and hard surfaces with origins" {
 test "line breaks: HTML, mdast, and editor compatibility preserve semantics" {
   let source = "soft\nbreak\n\nspaces  \nbreak\n\nslash\\\nbreak\n"
   let ir = line_break_semantics_ir(
-    @core.SourceId("markdown-line-break-adapters"),
+    @diagnostic.SourceId("markdown-line-break-adapters"),
     source,
   )
   inspect(
@@ -92,7 +92,7 @@ test "line breaks: HTML, mdast, and editor compatibility preserve semantics" {
 test "line breaks: odd backslash runs own the break marker only" {
   let source = "even\\\\\nbreak\n\nodd\\\\\\\nbreak\n"
   let ir = line_break_semantics_ir(
-    @core.SourceId("markdown-line-break-backslash-runs"),
+    @diagnostic.SourceId("markdown-line-break-backslash-runs"),
     source,
   )
   match ir.children() {
@@ -122,12 +122,12 @@ test "line breaks: odd backslash runs own the break marker only" {
 test "line breaks: canonical formatting preserves both hard-break surfaces" {
   let source = "spaces     \nbreak\n\nslash\\\nbreak\n"
   let ir = line_break_semantics_ir(
-    @core.SourceId("markdown-line-break-canonical-surfaces"),
+    @diagnostic.SourceId("markdown-line-break-canonical-surfaces"),
     source,
   )
   inspect(
     experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-line-break-canonical-surfaces"),
+      @diagnostic.SourceId("markdown-line-break-canonical-surfaces"),
       ir,
     ),
     content="spaces     \nbreak\n\nslash\\\nbreak",

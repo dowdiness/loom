@@ -1,6 +1,6 @@
 ///|
 fn markdown_ir_from_source(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.MarkdownIR {
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
@@ -13,9 +13,9 @@ fn markdown_ir_from_source(
 
 ///|
 fn experimental_markdown_ir_from_cst_with_diagnostics(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   cst : @seam.CstNode,
-  diagnostics : @core.DiagnosticSet,
+  diagnostics : @loom.DiagnosticSet,
 ) -> @markdown.MarkdownIR {
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
@@ -28,11 +28,11 @@ fn experimental_markdown_ir_from_cst_with_diagnostics(
 /// Compare the two Block adapter paths for lex-valid current-subset fixtures.
 fn assert_markdown_ir_block_matches_direct_parse(source : String) -> Unit raise {
   let direct = @markdown.parse_block_ast(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   let via_ir = @markdown.experimental_markdown_ir_to_block(
-    markdown_ir_from_source(@core.SourceId("markdown-ir-test-document"), source),
+    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
   )
   inspect(via_ir, content=@debug.to_string(direct))
 }
@@ -43,7 +43,7 @@ fn assert_malformed_link_raws_preserved(
   expected_raw_text : String,
 ) -> Unit raise {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -88,27 +88,23 @@ fn origin_source(
 
 ///|
 fn malformed_link_raw_diagnostics(
-  source_id : @core.SourceId,
-) -> @core.DiagnosticSet {
-  let diagnostics = @core.DiagnosticSet::empty()
-  diagnostics.push(
-    @core.lexer_diagnostic_at(
+  source_id : @diagnostic.SourceId,
+) -> @loom.DiagnosticSet {
+  @loom.DiagnosticSet([
+    test_lexer_diagnostic_at(
       source_id, "synthetic raw bracket diagnostic", 5, 6, "synthetic-raw",
     ),
-  )
-  diagnostics.push(
-    @core.lexer_diagnostic_at(
+    test_lexer_diagnostic_at(
       source_id, "synthetic raw paren diagnostic", 6, 7, "synthetic-raw",
     ),
-  )
-  diagnostics
+  ])
 }
 
 ///|
 test "experimental MarkdownIR: heading lowers with origin and Block adapter" {
   let source = "# Title\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(ir.kind_tag(), content="Document")
@@ -140,7 +136,7 @@ test "experimental MarkdownIR: CommonMark example 91 preserves block origins" {
   let fixture = commonmark_html_fixture_case_by_example(91).unwrap()
   let source = fixture.source
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-commonmark-example-91"),
+    @diagnostic.SourceId("markdown-ir-commonmark-example-91"),
     source,
   )
   match ir.children() {
@@ -181,7 +177,7 @@ test "experimental MarkdownIR: CommonMark example 91 preserves block origins" {
 test "experimental MarkdownIR: paragraph lowers with text origin and Block adapter" {
   let source = "Hello world\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -216,7 +212,7 @@ test "experimental MarkdownIR: paragraph lowers with text origin and Block adapt
 test "experimental MarkdownIR: text escapes decode semantically and retain raw origin" {
   let source = "\\!\\A\\φ\\\\z\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -238,7 +234,7 @@ test "experimental MarkdownIR: text escapes decode semantically and retain raw o
   }
   let trailing_source = "\\"
   let trailing_ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     trailing_source,
   )
   match trailing_ir.children() {
@@ -264,7 +260,7 @@ test "experimental MarkdownIR: text escapes decode semantically and retain raw o
 test "experimental MarkdownIR: escaped delimiter tails stay semantic text" {
   let source = "\\*not emphasized*\n\\[not a link](/foo)\n\\[\\[x]]\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -318,7 +314,7 @@ test "experimental MarkdownIR: escaped delimiter tails stay semantic text" {
 test "experimental MarkdownIR: literal angle link unescapes split escaped closer" {
   let source = "[link](<foo\\>)\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-literal-angle-link"),
+    @diagnostic.SourceId("markdown-ir-test-literal-angle-link"),
     source,
   )
   match ir.children() {
@@ -342,7 +338,7 @@ test "experimental MarkdownIR: literal angle link unescapes split escaped closer
 test "experimental MarkdownIR: literal link unescapes split escaped backtick" {
   let source = "[\\`x](<foo\\>)\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-literal-escaped-backtick"),
+    @diagnostic.SourceId("markdown-ir-test-literal-escaped-backtick"),
     source,
   )
   match ir.children() {
@@ -364,7 +360,7 @@ test "experimental MarkdownIR: literal link unescapes split escaped backtick" {
 test "experimental MarkdownIR: escaped emphasis recovery handles non-BMP flanking text" {
   let source = "\\*😈*\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -389,7 +385,7 @@ test "experimental MarkdownIR: escaped emphasis recovery handles non-BMP flankin
 test "experimental MarkdownIR: child syntax lowering keeps document-relative escape origins" {
   let source = "😀 prefix\n\n\\*literal*\n"
   let (cst, _) = @markdown.parse_cst(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   ) catch {
     _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
@@ -409,7 +405,7 @@ test "experimental MarkdownIR: child syntax lowering keeps document-relative esc
     [_, second] => {
       inspect(second.start(), content="11")
       let ir = @markdown.experimental_markdown_ir_from_syntax(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         second,
       )
       inspect(ir.kind_tag(), content="Paragraph")
@@ -438,7 +434,7 @@ test "experimental MarkdownIR: child syntax lowering keeps document-relative esc
 test "experimental MarkdownIR: normalized whitespace adjusts text origins" {
   let paragraph_source = "   Foo\n"
   let paragraph_ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     paragraph_source,
   )
   match paragraph_ir.children() {
@@ -463,7 +459,7 @@ test "experimental MarkdownIR: normalized whitespace adjusts text origins" {
   }
   let leading_heading_source = "   Foo\n---\n"
   let leading_heading_ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     leading_heading_source,
   )
   match leading_heading_ir.children() {
@@ -491,7 +487,7 @@ test "experimental MarkdownIR: normalized whitespace adjusts text origins" {
   }
   let trailing_heading_source = "Foo  \n---\n"
   let trailing_heading_ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     trailing_heading_source,
   )
   match trailing_heading_ir.children() {
@@ -523,7 +519,7 @@ test "experimental MarkdownIR: normalized whitespace adjusts text origins" {
 test "experimental MarkdownIR: mdast JSON snapshots for current parser subset" {
   let source = current_parser_subset_source()
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -537,7 +533,7 @@ test "experimental MarkdownIR: mdast JSON snapshots for current parser subset" {
 ///|
 test "experimental MarkdownIR: mdast JSON includes recovery metadata" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "[text](\n",
   )
   inspect(
@@ -571,7 +567,7 @@ test "experimental MarkdownIR: Block adapter matches direct parse for unordered 
 ///|
 test "experimental MarkdownIR: list items expose flow-content paragraphs" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "- one\n- two\n",
   )
   match ir.children() {
@@ -601,7 +597,7 @@ test "experimental MarkdownIR: list items expose flow-content paragraphs" {
 test "experimental MarkdownIR: nested list item lowers as flow child" {
   let source = "- parent\n  - child\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -632,7 +628,7 @@ test "experimental MarkdownIR: nested list item lowers as flow child" {
 test "experimental MarkdownIR: adjacent nested marker boundary stays in list item flow" {
   let source = "- parent\n  - child\n  + child2\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -645,7 +641,7 @@ test "experimental MarkdownIR: adjacent nested marker boundary stays in list ite
           )
           inspect(
             @markdown.experimental_markdown_ir_canonical_format(
-              @core.SourceId("markdown-ir-test-document"),
+              @diagnostic.SourceId("markdown-ir-test-document"),
               ir,
             ),
             content="- parent\n  - child\n  + child2",
@@ -662,7 +658,7 @@ test "experimental MarkdownIR: adjacent nested marker boundary stays in list ite
 test "experimental MarkdownIR: multi-item nested list lowers as one flow child" {
   let source = "- a\n  - b\n  - c\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -684,7 +680,7 @@ test "experimental MarkdownIR: multi-item nested list lowers as one flow child" 
               )
               inspect(
                 @markdown.experimental_markdown_ir_canonical_format(
-                  @core.SourceId("markdown-ir-test-document"),
+                  @diagnostic.SourceId("markdown-ir-test-document"),
                   ir,
                 ),
                 content="- a\n  - b\n  - c",
@@ -708,7 +704,7 @@ test "experimental MarkdownIR: multi-item nested list lowers as one flow child" 
 test "experimental MarkdownIR: outdented marker resumes top-level list after nested flow" {
   let source = "- a\n  - b\n- c\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -731,7 +727,7 @@ test "experimental MarkdownIR: outdented marker resumes top-level list after nes
           )
           inspect(
             @markdown.experimental_markdown_ir_canonical_format(
-              @core.SourceId("markdown-ir-test-document"),
+              @diagnostic.SourceId("markdown-ir-test-document"),
               ir,
             ),
             content="- a\n  - b\n- c",
@@ -748,7 +744,7 @@ test "experimental MarkdownIR: outdented marker resumes top-level list after nes
 test "experimental MarkdownIR: list item lazy continuation stays in item paragraph" {
   let source = "- a\nb\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -777,7 +773,7 @@ test "experimental MarkdownIR: list item lazy continuation stays in item paragra
 test "experimental MarkdownIR: non-one ordered marker lazy continuation stays in item paragraph" {
   let source = "- a\n2. b\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -793,7 +789,7 @@ test "experimental MarkdownIR: non-one ordered marker lazy continuation stays in
 test "experimental MarkdownIR: indented non-one ordered marker starts nested ordered list" {
   let source = "- a\n  2. b\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -809,7 +805,7 @@ test "experimental MarkdownIR: indented non-one ordered marker starts nested ord
 test "experimental MarkdownIR: list item preserves whitespace-only inline syntax" {
   let source = "- ` `\n- [](/)\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -836,7 +832,7 @@ test "experimental MarkdownIR: direct list-item inline filtering matches Block a
 test "experimental MarkdownIR: loose list separator sets list spread" {
   let source = "- one\n\n- two\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -864,7 +860,7 @@ test "experimental MarkdownIR: loose list separator sets list spread" {
 test "experimental MarkdownIR: CRLF loose list separator sets list spread" {
   let source = "- one\r\n\r\n- two\r\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-crlf-loose-list"),
+    @diagnostic.SourceId("markdown-ir-test-crlf-loose-list"),
     source,
   )
   match ir.children() {
@@ -893,7 +889,7 @@ test "experimental MarkdownIR: CRLF loose list separator sets list spread" {
 test "experimental MarkdownIR: same-marker loose list carries marker metadata" {
   let source = "- one\n\n- two\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -915,7 +911,7 @@ test "experimental MarkdownIR: same-marker loose list carries marker metadata" {
 test "experimental MarkdownIR: marker-change boundary carries marker metadata" {
   let source = "- one\n\n+ two\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -931,7 +927,7 @@ test "experimental MarkdownIR: marker-change boundary carries marker metadata" {
 test "experimental MarkdownIR: ordered list delimiter boundary carries start metadata" {
   let source = "1. one\n2. two\n3) three\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -974,7 +970,7 @@ test "experimental MarkdownIR: ordered list delimiter boundary carries start met
 test "experimental MarkdownIR: blank-line-separated marker change stays separate lists" {
   let source = "- one\n\n+ two\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -1012,7 +1008,7 @@ test "experimental MarkdownIR: Block adapter matches direct parse for inline for
 test "experimental MarkdownIR: unresolved link openers stay literal" {
   for source in ["[unclosed\n", "[text\n"] {
     let ir = markdown_ir_from_source(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       source,
     )
     assert_false(ir.children()[0].children().any(child => child.is_recovered()))
@@ -1034,22 +1030,22 @@ test "experimental MarkdownIR: lex-valid malformed heading/list recovery matches
 test "experimental MarkdownIR: diagnostics do not reclassify literal emphasis" {
   let source = "\\*literal*\n"
   let (cst, _) = @markdown.parse_cst(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   ) catch {
     _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
   }
-  let diagnostic = @core.lexer_diagnostic_at(
-    @core.SourceId("markdown-ir-test-document"),
+  let diagnostic = test_lexer_diagnostic_at(
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "synthetic literal diagnostic",
     9,
     10,
     "synthetic-literal",
   )
   let ir = experimental_markdown_ir_from_cst_with_diagnostics(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     cst,
-    @core.DiagnosticSet::single(diagnostic),
+    @loom.DiagnosticSet([diagnostic]),
   )
   match ir.children() {
     [paragraph] =>
@@ -1072,15 +1068,15 @@ test "experimental MarkdownIR: diagnostics do not reclassify literal emphasis" {
 test "experimental MarkdownIR: incoming diagnostics are attached to raw nodes" {
   let source = "[text](\n"
   let (cst, _) = @markdown.parse_cst(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   ) catch {
     _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
   }
   let ir = experimental_markdown_ir_from_cst_with_diagnostics(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     cst,
-    malformed_link_raw_diagnostics(@core.SourceId("markdown-ir-test-document")),
+    malformed_link_raw_diagnostics(@diagnostic.SourceId("markdown-ir-test-document")),
   )
   match ir.children() {
     [paragraph] =>
@@ -1116,7 +1112,7 @@ test "experimental MarkdownIR: incoming diagnostics are attached to raw nodes" {
 test "experimental MarkdownIR: unclosed link parens keep opener text and orphan raw tokens" {
   let source = "[text](\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   let via_ir = @markdown.experimental_markdown_ir_to_block(ir)
@@ -1124,7 +1120,7 @@ test "experimental MarkdownIR: unclosed link parens keep opener text and orphan 
     via_ir,
     content=@debug.to_string(
       @markdown.parse_block_ast(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         source,
       ),
     ),
@@ -1159,15 +1155,15 @@ test "experimental MarkdownIR: unclosed link parens keep opener text and orphan 
 test "experimental MarkdownIR: mdastRaw export carries injected diagnostics" {
   let source = "[text](\n"
   let (cst, _) = @markdown.parse_cst(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   ) catch {
     _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
   }
   let ir = experimental_markdown_ir_from_cst_with_diagnostics(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     cst,
-    malformed_link_raw_diagnostics(@core.SourceId("markdown-ir-test-document")),
+    malformed_link_raw_diagnostics(@diagnostic.SourceId("markdown-ir-test-document")),
   )
   inspect(
     @markdown.experimental_markdown_ir_to_mdast_json(ir).stringify(),
@@ -1181,7 +1177,7 @@ test "experimental MarkdownIR: mdastRaw export carries injected diagnostics" {
 test "experimental MarkdownIR: mdast position export converts UTF-16 origins to unist points" {
   let source = "# T\n\n😀a"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1196,7 +1192,7 @@ test "experimental MarkdownIR: mdast position export converts UTF-16 origins to 
 test "experimental MarkdownIR: mdast position export covers literal and raw nodes" {
   let source = "[text](\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1211,7 +1207,7 @@ test "experimental MarkdownIR: mdast position export covers literal and raw node
 test "experimental MarkdownIR: mdast position export trims code block separator blank lines" {
   let source = "```\nx\n```\n\nnext"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1226,7 +1222,7 @@ test "experimental MarkdownIR: mdast position export trims code block separator 
 test "experimental MarkdownIR: mdast position export trims tilde code block separator blank lines" {
   let source = "~~~\nx\n~~~\n\nnext"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1241,7 +1237,7 @@ test "experimental MarkdownIR: mdast position export trims tilde code block sepa
 test "experimental MarkdownIR: mdast position export finds indented tilde close fence" {
   let source = "~~~\nx\n  ~~~\n\nnext"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1256,7 +1252,7 @@ test "experimental MarkdownIR: mdast position export finds indented tilde close 
 test "experimental MarkdownIR: mdast position export handles CRLF code fences" {
   let source = "```\r\nx\r\n```\r\n\r\nnext"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1271,7 +1267,7 @@ test "experimental MarkdownIR: mdast position export handles CRLF code fences" {
 test "experimental MarkdownIR: mdast position export includes closing fence trailing spaces" {
   let source = "```\nx\n```  \nnext"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1286,7 +1282,7 @@ test "experimental MarkdownIR: mdast position export includes closing fence trai
 test "experimental MarkdownIR: mdast position export preserves unclosed CRLF code fence" {
   let source = "```\r\ncode\r\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1301,7 +1297,7 @@ test "experimental MarkdownIR: mdast position export preserves unclosed CRLF cod
 test "experimental MarkdownIR: mdast position export treats CRLF as paragraph newline" {
   let source = "Hello\r\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1316,7 +1312,7 @@ test "experimental MarkdownIR: mdast position export treats CRLF as paragraph ne
 test "experimental MarkdownIR: mdast position export uses empty list item content range" {
   let source = "- \n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1339,14 +1335,14 @@ test "experimental MarkdownIR: adjacent malformed links preserve raw delimiters"
 test "experimental MarkdownIR: unclosed code fence remains a code block" {
   let source = "```\ncode without close\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
     @markdown.experimental_markdown_ir_to_block(ir),
     content=@debug.to_string(
       @markdown.parse_block_ast(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         source,
       ),
     ),
@@ -1377,7 +1373,7 @@ test "experimental MarkdownIR: Block adapter matches direct parse for current su
 test "experimental MarkdownIR: preserve rewrite keeps source slices" {
   let source = "# Title\nParagraph text\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1403,7 +1399,7 @@ test "experimental MarkdownIR: preserve rewrite keeps source slices" {
 test "experimental MarkdownIR: preserve rewrite round-trips code block" {
   let source = "```moonbit\nlet x = 1\n```\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -1418,7 +1414,7 @@ fn local_code_block_content_rewrite(
   replacement_text : String,
 ) -> String raise {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -1489,7 +1485,7 @@ test "experimental MarkdownIR: local transform widens code fence for backticks" 
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       result,
     ),
     content="Document([CodeBlock(\"\", \"line\\n```\\nline\")])",
@@ -1503,7 +1499,7 @@ test "experimental MarkdownIR: local transform preserves unclosed code fence" {
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       result,
     ),
     content="Document([CodeBlock(\"\", \"new\")])",
@@ -1517,7 +1513,7 @@ test "experimental MarkdownIR: local transform widens unclosed code fence" {
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       result,
     ),
     content="Document([CodeBlock(\"\", \"line\\n```\\nline\")])",
@@ -1542,7 +1538,7 @@ test "experimental MarkdownIR: local transform preserves CRLF code fence" {
 test "experimental MarkdownIR: local transform rewrites empty closed code fence" {
   let source = "```\n```\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -1560,7 +1556,7 @@ test "experimental MarkdownIR: local transform rewrites empty closed code fence"
           inspect(result, content="```\nnew\n```\n")
           inspect(
             @markdown.parse_block_ast(
-              @core.SourceId("markdown-ir-test-document"),
+              @diagnostic.SourceId("markdown-ir-test-document"),
               result,
             ),
             content="Document([CodeBlock(\"\", \"new\")])",
@@ -1576,7 +1572,7 @@ test "experimental MarkdownIR: local transform rewrites empty closed code fence"
 test "experimental MarkdownIR: local transform rewrites empty unclosed code fence" {
   let source = "```\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -1594,7 +1590,7 @@ test "experimental MarkdownIR: local transform rewrites empty unclosed code fenc
           inspect(result, content="```\nnew\n")
           inspect(
             @markdown.parse_block_ast(
-              @core.SourceId("markdown-ir-test-document"),
+              @diagnostic.SourceId("markdown-ir-test-document"),
               result,
             ),
             content="Document([CodeBlock(\"\", \"new\")])",
@@ -1610,7 +1606,7 @@ test "experimental MarkdownIR: local transform rewrites empty unclosed code fenc
 test "experimental MarkdownIR: local transform rewrites empty EOF code fence" {
   let source = "```"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -1628,7 +1624,7 @@ test "experimental MarkdownIR: local transform rewrites empty EOF code fence" {
           inspect(result, content="```\nnew\n")
           inspect(
             @markdown.parse_block_ast(
-              @core.SourceId("markdown-ir-test-document"),
+              @diagnostic.SourceId("markdown-ir-test-document"),
               result,
             ),
             content="Document([CodeBlock(\"\", \"new\")])",
@@ -1647,7 +1643,7 @@ test "experimental MarkdownIR: empty code fence rewrite preserves replacement tr
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       result,
     ),
     content="Document([CodeBlock(\"\", \"new\\n\")])",
@@ -1661,7 +1657,7 @@ test "experimental MarkdownIR: unclosed EOF code fence preserves replacement tra
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       result,
     ),
     content="Document([CodeBlock(\"\", \"new\\n\")])",
@@ -1672,7 +1668,7 @@ test "experimental MarkdownIR: unclosed EOF code fence preserves replacement tra
 test "experimental MarkdownIR: local transform rewrites code block full origin" {
   let source = "```\nold code\n```\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -1693,7 +1689,7 @@ test "experimental MarkdownIR: local transform rewrites code block full origin" 
 test "experimental MarkdownIR: local transform sibling preserves code block" {
   let source = "Para.\n\n```\ncode here\n```\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -1718,7 +1714,7 @@ test "experimental MarkdownIR: local transform sibling preserves code block" {
 test "experimental MarkdownIR: unmatched inline delimiters adapt to text" {
   let source = "Hello *\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   let block = @markdown.experimental_markdown_ir_to_block(ir)
@@ -1727,7 +1723,7 @@ test "experimental MarkdownIR: unmatched inline delimiters adapt to text" {
     block,
     content=@debug.to_string(
       @markdown.parse_block_ast(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         source,
       ),
     ),
@@ -1749,7 +1745,7 @@ test "experimental MarkdownIR: unmatched inline delimiters adapt to text" {
 test "experimental MarkdownIR: local transform splices changed text" {
   let source = "# Title\nParagraph text\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -1786,11 +1782,11 @@ test "experimental MarkdownIR: Block adapter matches nested inline soft breaks" 
 test "experimental MarkdownIR: canonical format preserves hard breaks" {
   let source = "aaa     \nbbb     \n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     ir,
   )
   inspect(canonical, content="aaa     \nbbb")
@@ -1810,7 +1806,7 @@ test "experimental MarkdownIR: canonical format preserves hard breaks" {
     _ => inspect("unexpected child count", content="one paragraph")
   }
   let reparsed = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     canonical,
   )
   inspect(
@@ -1819,7 +1815,7 @@ test "experimental MarkdownIR: canonical format preserves hard breaks" {
   )
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       reparsed,
     ),
     content=canonical,
@@ -1829,7 +1825,7 @@ test "experimental MarkdownIR: canonical format preserves hard breaks" {
 ///|
 test "experimental MarkdownIR: inline delimiter close flushes pending breaks" {
   let strong_hard = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "**foo  \nbar**\n",
   )
   inspect(
@@ -1838,7 +1834,7 @@ test "experimental MarkdownIR: inline delimiter close flushes pending breaks" {
   )
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       strong_hard,
     ),
     content="**foo  \nbar**",
@@ -1852,7 +1848,7 @@ test "experimental MarkdownIR: inline delimiter close flushes pending breaks" {
   inspect(
     @markdown.experimental_markdown_ir_to_commonmark_html(
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         "**foo\nbar**\n",
       ),
     ),
@@ -1864,7 +1860,7 @@ test "experimental MarkdownIR: inline delimiter close flushes pending breaks" {
 test "experimental MarkdownIR: local transform renders paragraph soft breaks" {
   let source = "line one\nline two\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -1890,7 +1886,7 @@ test "experimental MarkdownIR: local transform renders paragraph soft breaks" {
 test "experimental MarkdownIR: local transform rewrites link destination origin" {
   let source = "[label](old)\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -1918,7 +1914,7 @@ test "experimental MarkdownIR: local transform rewrites link destination origin"
 ///|
 test "experimental MarkdownIR: link label origin excludes brackets" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "[label](old)\n",
   )
   match ir.children() {
@@ -1941,7 +1937,7 @@ test "experimental MarkdownIR: link label origin excludes brackets" {
 ///|
 test "experimental MarkdownIR: formatted link label origin includes delimiters" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "[**label**](old)\n",
   )
   match ir.children() {
@@ -1965,7 +1961,7 @@ test "experimental MarkdownIR: formatted link label origin includes delimiters" 
 test "experimental MarkdownIR: local transform rewrites inline code content origin" {
   let source = "`code`\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2003,7 +1999,7 @@ test "experimental MarkdownIR: local transform rewrites inline code content orig
 test "experimental MarkdownIR: local transform preserves noncanonical inline code sibling" {
   let source = "`` foo ` bar ``old\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2020,13 +2016,13 @@ test "experimental MarkdownIR: local transform preserves noncanonical inline cod
           inspect(
             @markdown.experimental_markdown_ir_to_mdast_json(
               markdown_ir_from_source(
-                @core.SourceId("markdown-ir-test-document"),
+                @diagnostic.SourceId("markdown-ir-test-document"),
                 local_rewrite,
               ),
             ).stringify(),
             content=@markdown.experimental_markdown_ir_to_mdast_json(
               markdown_ir_from_source(
-                @core.SourceId("markdown-ir-test-document"),
+                @diagnostic.SourceId("markdown-ir-test-document"),
                 "`` foo ` bar ``new\n",
               ),
             ).stringify(),
@@ -2046,7 +2042,7 @@ test "experimental MarkdownIR: local transform preserves noncanonical inline cod
 test "experimental MarkdownIR: local transform rewrites container content origins" {
   let source = "# Old\n\nHello **world**\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2086,7 +2082,7 @@ test "experimental MarkdownIR: local transform rewrites container content origin
 test "experimental MarkdownIR: local transform rewrites full node origins" {
   let source = "# Old\n\nParagraph\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2107,7 +2103,7 @@ test "experimental MarkdownIR: local transform rewrites full node origins" {
 test "experimental MarkdownIR: local transform preserves inline container siblings" {
   let source = "Hello **world** tail\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2132,7 +2128,7 @@ test "experimental MarkdownIR: local transform preserves inline container siblin
 test "experimental MarkdownIR: local transform preserves escaped text sibling" {
   let source = "\\*literal* and **old**\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2171,7 +2167,7 @@ test "experimental MarkdownIR: local transform preserves underscore emphasis del
   for case in [("_old_\n", "_new_\n"), ("__old__\n", "__new__\n")] {
     let (source, expected) = case
     let ir = markdown_ir_from_source(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       source,
     )
     match ir.children() {
@@ -2201,7 +2197,7 @@ test "experimental MarkdownIR: local transform preserves underscore emphasis del
 test "experimental MarkdownIR: local transform preserves CRLF block ending" {
   let source = "# Old\r\nParagraph\r\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2225,12 +2221,12 @@ test "experimental MarkdownIR: local transform preserves CRLF block ending" {
 ///|
 test "experimental MarkdownIR: canonical formatter renders inline containers" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "Hello **world** and [link](u(1))\n",
   )
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       ir,
     ),
     content="Hello **world** and [link](u(1))",
@@ -2240,18 +2236,18 @@ test "experimental MarkdownIR: canonical formatter renders inline containers" {
 ///|
 test "experimental MarkdownIR: checked canonical formatter preserves literal marker semantics" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "\\*a\\*\n",
   )
   match
     @markdown.experimental_markdown_ir_canonical_format_checked(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       ir,
     ) {
     Ok(formatted) => {
       assert_eq(formatted, "\\*a\\*")
       let reparsed = markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         formatted,
       )
       assert_eq(
@@ -2266,17 +2262,17 @@ test "experimental MarkdownIR: checked canonical formatter preserves literal mar
 ///|
 fn assert_checked_canonical_round_trip(source : String) -> String raise {
   let intended = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match
     @markdown.experimental_markdown_ir_canonical_format_checked(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       intended,
     ) {
     Ok(formatted) => {
       let reparsed = markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         formatted,
       )
       assert_eq(
@@ -2285,7 +2281,7 @@ fn assert_checked_canonical_round_trip(source : String) -> String raise {
       )
       assert_eq(
         @markdown.experimental_markdown_ir_canonical_format_checked(
-          @core.SourceId("markdown-ir-test-document"),
+          @diagnostic.SourceId("markdown-ir-test-document"),
           reparsed,
         ),
         Ok(formatted),
@@ -2319,7 +2315,7 @@ test "experimental MarkdownIR: checked canonical formatter validates block conte
   assert_eq(formatted, "\\-\\-\\-")
   assert_eq(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       formatted,
     ),
     Document([Paragraph([Text("---")])]),
@@ -2329,21 +2325,21 @@ test "experimental MarkdownIR: checked canonical formatter validates block conte
 ///|
 test "experimental MarkdownIR: checked and compatibility roots stay distinct" {
   let document = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "plain\n",
   )
   match document.children() {
     [paragraph] => {
       assert_eq(
         @markdown.experimental_markdown_ir_canonical_format_checked(
-          @core.SourceId("markdown-ir-test-document"),
+          @diagnostic.SourceId("markdown-ir-test-document"),
           paragraph,
         ),
         Err(ExpectedDocument),
       )
       assert_eq(
         @markdown.experimental_markdown_ir_canonical_format(
-          @core.SourceId("markdown-ir-test-document"),
+          @diagnostic.SourceId("markdown-ir-test-document"),
           paragraph,
         ),
         "plain",
@@ -2356,12 +2352,12 @@ test "experimental MarkdownIR: checked and compatibility roots stay distinct" {
 ///|
 test "experimental MarkdownIR: checked formatter rejects opaque compatibility input" {
   let document = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "[text](url\n",
   )
   match
     @markdown.experimental_markdown_ir_canonical_format_checked(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       document,
     ) {
     Err(OpaqueNode(kind, Some(_))) =>
@@ -2371,7 +2367,7 @@ test "experimental MarkdownIR: checked formatter rejects opaque compatibility in
   }
   assert_eq(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       document,
     ),
     "[text](url",
@@ -2381,16 +2377,16 @@ test "experimental MarkdownIR: checked formatter rejects opaque compatibility in
 ///|
 test "experimental MarkdownIR: canonical code fence exceeds content backtick run" {
   let formatted = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       "````\n```\n````\n",
     ),
   )
   inspect(formatted, content="````\n```\n````")
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       formatted,
     ),
     content="Document([CodeBlock(\"\", \"```\")])",
@@ -2401,20 +2397,20 @@ test "experimental MarkdownIR: canonical code fence exceeds content backtick run
 test "experimental MarkdownIR: canonical inline code protects interior backticks" {
   let source = "``foo ` bar``\n"
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@core.SourceId("markdown-ir-test-document"), source),
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
   )
   inspect(canonical, content="``foo ` bar``")
   inspect(
     @markdown.experimental_markdown_ir_to_mdast_json(
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         canonical,
       ),
     ).stringify(),
     content=@markdown.experimental_markdown_ir_to_mdast_json(
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         source,
       ),
     ).stringify(),
@@ -2425,20 +2421,20 @@ test "experimental MarkdownIR: canonical inline code protects interior backticks
 test "experimental MarkdownIR: canonical inline code preserves boundary spaces around backticks" {
   let source = "``  `  ``\n"
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@core.SourceId("markdown-ir-test-document"), source),
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
   )
   inspect(canonical, content="``  `  ``")
   inspect(
     @markdown.experimental_markdown_ir_to_mdast_json(
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         canonical,
       ),
     ).stringify(),
     content=@markdown.experimental_markdown_ir_to_mdast_json(
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         source,
       ),
     ).stringify(),
@@ -2449,20 +2445,20 @@ test "experimental MarkdownIR: canonical inline code preserves boundary spaces a
 test "experimental MarkdownIR: canonical inline code keeps all and one-sided spaces" {
   let source = "`  ` ``  foo `` `` foo  ``\n"
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@core.SourceId("markdown-ir-test-document"), source),
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
   )
   inspect(canonical, content="`  ` ` foo` `foo `")
   inspect(
     @markdown.experimental_markdown_ir_to_mdast_json(
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         canonical,
       ),
     ).stringify(),
     content=@markdown.experimental_markdown_ir_to_mdast_json(
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         source,
       ),
     ).stringify(),
@@ -2473,20 +2469,20 @@ test "experimental MarkdownIR: canonical inline code keeps all and one-sided spa
 test "experimental MarkdownIR: canonical inline code protects edge and maximal runs" {
   let source = "`` `foo `` `` foo` `` ```foo `` bar```\n"
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@core.SourceId("markdown-ir-test-document"), source),
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
   )
   inspect(canonical, content="`` `foo `` `` foo` `` ```foo `` bar```")
   inspect(
     @markdown.experimental_markdown_ir_to_mdast_json(
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         canonical,
       ),
     ).stringify(),
     content=@markdown.experimental_markdown_ir_to_mdast_json(
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         source,
       ),
     ).stringify(),
@@ -2496,16 +2492,16 @@ test "experimental MarkdownIR: canonical inline code protects edge and maximal r
 ///|
 test "experimental MarkdownIR: canonical format preserves code block info string" {
   let formatted = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       "```moonbit\nlet x = 1\n```\n",
     ),
   )
   inspect(formatted, content="```moonbit\nlet x = 1\n```")
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       formatted,
     ),
     content="Document([CodeBlock(\"moonbit\", \"let x = 1\")])",
@@ -2516,12 +2512,12 @@ test "experimental MarkdownIR: canonical format preserves code block info string
 test "experimental MarkdownIR: rewrite modes are distinguishable" {
   let source = "# Title\nParagraph text\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   let preserve = @markdown.experimental_markdown_ir_preserve_rewrite(ir, source)
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     ir,
   )
   match ir.children() {
@@ -2550,7 +2546,7 @@ test "experimental MarkdownIR: rewrite modes are distinguishable" {
 test "experimental MarkdownIR: Inline adapter renders raw children as text" {
   let source = "[text](url\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   let block = @markdown.experimental_markdown_ir_to_block(ir)
@@ -2558,7 +2554,7 @@ test "experimental MarkdownIR: Inline adapter renders raw children as text" {
     block,
     content=@debug.to_string(
       @markdown.parse_block_ast(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         source,
       ),
     ),
@@ -2577,8 +2573,8 @@ test "experimental MarkdownIR: Inline adapter renders raw children as text" {
 test "experimental MarkdownIR: canonical formatter preserves recovered source text" {
   let source = "Hello *\n"
   let formatted = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@core.SourceId("markdown-ir-test-document"), source),
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
   )
   inspect(formatted, content="Hello *")
 }
@@ -2587,8 +2583,8 @@ test "experimental MarkdownIR: canonical formatter preserves recovered source te
 test "experimental MarkdownIR: canonical formatter passes raw text through" {
   let source = "[text](url\n"
   let formatted = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@core.SourceId("markdown-ir-test-document"), source),
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
   )
   inspect(formatted, content="[text](url")
 }
@@ -2597,7 +2593,7 @@ test "experimental MarkdownIR: canonical formatter passes raw text through" {
 test "experimental MarkdownIR: preserve rewrite keeps unresolved bracket text" {
   let source = "[unclosed\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -2622,7 +2618,7 @@ test "experimental MarkdownIR: preserve rewrite keeps unresolved bracket text" {
 test "experimental MarkdownIR: local transform replaces unresolved bracket text" {
   let source = "[unclosed\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2647,7 +2643,7 @@ test "experimental MarkdownIR: local transform replaces unresolved bracket text"
 test "experimental MarkdownIR: preserve rewrite round-trips valid link" {
   let source = "[text](url)\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -2672,7 +2668,7 @@ test "experimental MarkdownIR: preserve rewrite round-trips valid link" {
 test "experimental MarkdownIR: local transform rewrites link label" {
   let source = "[old](url)\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2701,7 +2697,7 @@ test "experimental MarkdownIR: local transform rewrites link label" {
 test "experimental MarkdownIR: local transform preserves sibling link" {
   let source = "Hello [link](url) world\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2727,7 +2723,7 @@ test "experimental MarkdownIR: local transform preserves sibling link" {
 test "experimental MarkdownIR: local transform replaces raw delimiter in malformed link" {
   let source = "[text](\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2756,7 +2752,7 @@ test "experimental MarkdownIR: local transform replaces raw delimiter in malform
 test "experimental MarkdownIR: local transform replaces literal prefix in malformed link" {
   let source = "[text](\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2784,7 +2780,7 @@ test "experimental MarkdownIR: local transform replaces literal prefix in malfor
 ///|
 test "experimental MarkdownIR: canonical formatter renders rich and multiple links" {
   let bold_link = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "[**bold** text](url)",
   )
   match bold_link.children() {
@@ -2809,14 +2805,14 @@ test "experimental MarkdownIR: canonical formatter renders rich and multiple lin
   }
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       bold_link,
     ),
     content="[**bold** text](url)",
   )
 
   let code_link = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "[`code` here](url)",
   )
   match code_link.children() {
@@ -2841,14 +2837,14 @@ test "experimental MarkdownIR: canonical formatter renders rich and multiple lin
   }
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       code_link,
     ),
     content="[`code` here](url)",
   )
 
   let multiple_links = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "[a](u1) and [b](u2)\n",
   )
   match multiple_links.children() {
@@ -2868,7 +2864,7 @@ test "experimental MarkdownIR: canonical formatter renders rich and multiple lin
   }
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       multiple_links,
     ),
     content="[a](u1) and [b](u2)",
@@ -2879,7 +2875,7 @@ test "experimental MarkdownIR: canonical formatter renders rich and multiple lin
 test "experimental MarkdownIR: heading preserve rewrite keeps source slices" {
   let source = "### Deep\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -2900,9 +2896,9 @@ test "experimental MarkdownIR: heading preserve rewrite keeps source slices" {
 test "experimental MarkdownIR: heading canonical format keeps ATX depth" {
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         "### Deep\n",
       ),
     ),
@@ -2910,9 +2906,9 @@ test "experimental MarkdownIR: heading canonical format keeps ATX depth" {
   )
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         "# Shallow\n",
       ),
     ),
@@ -2924,7 +2920,7 @@ test "experimental MarkdownIR: heading canonical format keeps ATX depth" {
 test "experimental MarkdownIR: heading local transform rewrites content origin" {
   let source = "### Old\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -2950,12 +2946,12 @@ test "experimental MarkdownIR: heading local transform rewrites content origin" 
 test "experimental MarkdownIR: heading rewrite modes are distinguishable" {
   let source = "# Title\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   let preserve = @markdown.experimental_markdown_ir_preserve_rewrite(ir, source)
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     ir,
   )
   match ir.children() {
@@ -2985,7 +2981,7 @@ test "experimental MarkdownIR: heading rewrite modes are distinguishable" {
 test "experimental MarkdownIR: unordered list preserve rewrite keeps source slices" {
   let source = "- one\n- two\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -3019,26 +3015,26 @@ test "experimental MarkdownIR: unordered list preserve rewrite keeps source slic
 ///|
 test "experimental MarkdownIR: unordered list canonical format keeps items" {
   let formatted = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       "- one\n- two\n",
     ),
   )
   inspect(formatted, content="- one\n- two")
   let normalized_marker_formatted = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       "* one\n* two\n",
     ),
   )
   inspect(normalized_marker_formatted, content="- one\n- two")
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         formatted,
       ),
     ),
@@ -3046,27 +3042,27 @@ test "experimental MarkdownIR: unordered list canonical format keeps items" {
   )
 
   let boundary_formatted = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       "* one\n+ two\n",
     ),
   )
   inspect(boundary_formatted, content="- one\n\n+ two")
 
   let rich_formatted = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       "- **bold** item\n- `code`\n",
     ),
   )
   inspect(rich_formatted, content="- **bold** item\n- `code`")
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-test-document"),
+        @diagnostic.SourceId("markdown-ir-test-document"),
         rich_formatted,
       ),
     ),
@@ -3078,12 +3074,12 @@ test "experimental MarkdownIR: unordered list canonical format keeps items" {
 test "experimental MarkdownIR: unordered list local transform and modes are distinguishable" {
   let source = "- old\n- two\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   let preserve = @markdown.experimental_markdown_ir_preserve_rewrite(ir, source)
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     ir,
   )
   match ir.children() {
@@ -3117,7 +3113,7 @@ test "experimental MarkdownIR: unordered list local transform and modes are dist
 test "experimental MarkdownIR: nested unordered list rewrites preserve flow children" {
   let source = "- parent\n  - child\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -3126,7 +3122,7 @@ test "experimental MarkdownIR: nested unordered list rewrites preserve flow chil
   )
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       ir,
     ),
     content="- parent\n  - child",
@@ -3177,7 +3173,7 @@ test "experimental MarkdownIR: nested unordered list rewrites preserve flow chil
 test "experimental MarkdownIR: ordered list local transform preserves marker source" {
   let source = "01. old\n02. two\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -3205,7 +3201,7 @@ test "experimental MarkdownIR: ordered list local transform preserves marker sou
 ///|
 test "experimental MarkdownIR: unmatched maximal backtick run remains literal text" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "``unclosed\n",
   )
   inspect(
@@ -3219,7 +3215,7 @@ test "experimental MarkdownIR: unmatched maximal backtick run remains literal te
 ///|
 test "experimental MarkdownIR: escaped literal backtick spans token boundaries" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "\\`\n",
   )
   inspect(
@@ -3234,7 +3230,7 @@ test "experimental MarkdownIR: escaped literal backtick spans token boundaries" 
 test "experimental MarkdownIR: escaped literal backtick joins adjacent text" {
   let source = "\\`literal\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   match ir.children() {
@@ -3256,7 +3252,7 @@ test "experimental MarkdownIR: escaped literal backtick joins adjacent text" {
 ///|
 test "experimental MarkdownIR: code spans normalize line endings and boundaries" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "` a\nb `\n",
   )
   inspect(
@@ -3271,7 +3267,7 @@ test "experimental MarkdownIR: code spans normalize line endings and boundaries"
 test "experimental MarkdownIR: code spans normalize CRLF and carriage returns" {
   for source in ["`a\r\nb`\n", "`a\rb`\n"] {
     let ir = markdown_ir_from_source(
-      @core.SourceId("markdown-ir-test-document"),
+      @diagnostic.SourceId("markdown-ir-test-document"),
       source,
     )
     inspect(
@@ -3287,7 +3283,7 @@ test "experimental MarkdownIR: code spans normalize CRLF and carriage returns" {
 test "experimental MarkdownIR: code spans retain root indentation and content origin" {
   let source = "`a\n  b`\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
   inspect(
@@ -3314,7 +3310,7 @@ test "experimental MarkdownIR: code spans retain root indentation and content or
 ///|
 test "experimental MarkdownIR: code spans retain excess list continuation indentation" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "- `a\n    b`\n",
   )
   inspect(
@@ -3328,7 +3324,7 @@ test "experimental MarkdownIR: code spans retain excess list continuation indent
 ///|
 test "experimental MarkdownIR: code spans crossing a block quote have no content origin" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "> `a\n> b`\n",
   )
   match ir.children() {
@@ -3349,7 +3345,7 @@ test "experimental MarkdownIR: code spans crossing a block quote have no content
 ///|
 test "experimental MarkdownIR: code spans crossing a list continuation have no content origin" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "- `a\n  b`\n",
   )
   match ir.children() {
@@ -3378,7 +3374,7 @@ test "experimental MarkdownIR: code spans crossing a list continuation have no c
 ///|
 test "experimental MarkdownIR: link label retains escaped literal backtick" {
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-test-document"),
+    @diagnostic.SourceId("markdown-ir-test-document"),
     "[\\`literal](/)\n",
   )
   inspect(

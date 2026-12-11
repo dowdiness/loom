@@ -9,7 +9,7 @@
 priv struct DelimiterPerformanceFixture {
   source : String
   edited : String
-  edit : @core.Edit
+  edit : TestEdit
 }
 
 ///|
@@ -111,7 +111,7 @@ fn delimiter_performance_workloads(
   guard edit_start >= 0 else {
     abort("delimiter performance edit site was not generated")
   }
-  let edit = @core.Edit::new(edit_start, 1, 1)
+  let edit = TestEdit::new(edit_start, 1, 1)
   {
     delimiter_heavy: {
       source: delimiter_source,
@@ -259,7 +259,7 @@ fn delimiter_performance_resolver_event_bank(
 fn assert_delimiter_performance_parser_matches_fresh(
   source_identity : String,
   label : String,
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
   source : String,
 ) -> Unit raise {
   let fresh = delimiter_performance_new_syntax_parser(source_identity, source)
@@ -286,14 +286,14 @@ fn assert_delimiter_performance_incremental_parity(
     source_identity,
     fixture.source,
   )
-  try! parser.apply_edit(fixture.edit, fixture.edited)
+  try! apply_test_edit(parser, fixture.edit, fixture.edited)
   assert_delimiter_performance_parser_matches_fresh(
     source_identity,
     label + " after edit",
     parser,
     fixture.edited,
   )
-  try! parser.apply_edit(fixture.edit, fixture.source)
+  try! apply_test_edit(parser, fixture.edit, fixture.source)
   assert_delimiter_performance_parser_matches_fresh(
     source_identity,
     label + " after restore",
@@ -356,7 +356,7 @@ test "Markdown adversarial complexity fixtures preserve complete source" {
   for fixture in fixtures {
     let (label, source) = fixture
     let (cst, _) = parse_cst(
-      @core.SourceId("markdown-adversarial-complexity-" + label),
+      @diagnostic.SourceId("markdown-adversarial-complexity-" + label),
       source,
     ) catch {
       _ => fail("adversarial fixture parse failed: " + label)
@@ -369,7 +369,7 @@ test "Markdown adversarial complexity fixtures preserve complete source" {
 test "Markdown adversarial nested-link fixtures preserve link semantics" {
   for depth in [32, 48] {
     let source = markdown_adversarial_nested_link_source(depth)
-    let source_id = @core.SourceId(
+    let source_id = @diagnostic.SourceId(
       "markdown-adversarial-nested-link-semantics-\{depth}",
     )
     let (cst, diagnostics) = try! parse_cst(source_id, source)
@@ -540,9 +540,9 @@ fn benchmark_delimiter_performance_incremental_cycle(
     fixture.source,
   )
   b.bench(() => {
-    try! parser.apply_edit(fixture.edit, fixture.edited)
+    try! apply_test_edit(parser, fixture.edit, fixture.edited)
     b.keep(parser.syntax_tree().read_or_abort())
-    try! parser.apply_edit(fixture.edit, fixture.source)
+    try! apply_test_edit(parser, fixture.edit, fixture.source)
     b.keep(parser.syntax_tree().read_or_abort())
   })
 }

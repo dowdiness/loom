@@ -88,7 +88,7 @@ fn markdown_ir_contains_task_list_item(ir : MarkdownIR) -> Bool {
 
 ///|
 fn markdown_ir_canonical_candidate_matches(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   expected : MarkdownIRCanonicalSemantic,
   markdown : String,
   extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
@@ -110,7 +110,7 @@ fn markdown_ir_canonical_candidate_matches(
 
 ///|
 fn markdown_ir_canonical_format_attempt(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   ir : MarkdownIR,
   limits : MarkdownIRCanonicalFormatLimits,
 ) -> MarkdownIRCanonicalFormatAttempt {
@@ -203,7 +203,7 @@ fn markdown_ir_canonical_format_attempt(
 /// semantics. Non-document roots, opaque nodes, unrepresentable trees, and
 /// bounded-search exhaustion return structured failures.
 pub fn experimental_markdown_ir_canonical_format_checked(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   ir : MarkdownIR,
 ) -> Result[String, MarkdownIRCanonicalFormatFailure] {
   markdown_ir_canonical_format_attempt(

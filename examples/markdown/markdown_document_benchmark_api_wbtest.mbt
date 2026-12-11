@@ -1,6 +1,6 @@
 ///|
 fn markdown_document_benchmark_parse_runner(source : String) -> () -> String {
-  let source_id = @core.SourceId("markdown-document-benchmark-source")
+  let source_id = @diagnostic.SourceId("markdown-document-benchmark-source")
   () => {
     let document = parse(source, source_id~) catch {
       _ => abort("source-bound parse benchmark failed")
@@ -13,7 +13,7 @@ fn markdown_document_benchmark_parse_runner(source : String) -> () -> String {
 fn markdown_document_benchmark_semantic_read_runner(
   source : String,
 ) -> () -> MarkdownIR {
-  let source_id = @core.SourceId("markdown-document-benchmark-read")
+  let source_id = @diagnostic.SourceId("markdown-document-benchmark-read")
   let document = parse(source, source_id~) catch {
     _ => abort("source-bound semantic-read setup failed")
   }
@@ -22,7 +22,7 @@ fn markdown_document_benchmark_semantic_read_runner(
 
 ///|
 fn markdown_document_benchmark_block_runner(source : String) -> () -> Block {
-  let source_id = @core.SourceId("markdown-document-benchmark-block")
+  let source_id = @diagnostic.SourceId("markdown-document-benchmark-block")
   let document = parse(source, source_id~) catch {
     _ => abort("source-bound Block setup failed")
   }
@@ -32,7 +32,7 @@ fn markdown_document_benchmark_block_runner(source : String) -> () -> Block {
 
 ///|
 fn markdown_document_benchmark_mdast_runner(source : String) -> () -> Json {
-  let source_id = @core.SourceId("markdown-document-benchmark-mdast")
+  let source_id = @diagnostic.SourceId("markdown-document-benchmark-mdast")
   let document = parse(source, source_id~) catch {
     _ => abort("source-bound mdast setup failed")
   }
@@ -42,7 +42,7 @@ fn markdown_document_benchmark_mdast_runner(source : String) -> () -> Json {
 
 ///|
 fn markdown_document_benchmark_preserve_runner(source : String) -> () -> String {
-  let source_id = @core.SourceId("markdown-document-benchmark-preserve")
+  let source_id = @diagnostic.SourceId("markdown-document-benchmark-preserve")
   let document = parse(source, source_id~) catch {
     _ => abort("source-bound preserve setup failed")
   }
@@ -54,7 +54,7 @@ fn markdown_document_benchmark_preserve_runner(source : String) -> () -> String 
 fn markdown_document_benchmark_local_rewrite_runner(
   source : String,
 ) -> () -> String {
-  let source_id = @core.SourceId("markdown-document-benchmark-local")
+  let source_id = @diagnostic.SourceId("markdown-document-benchmark-local")
   let document = parse(source, source_id~) catch {
     _ => abort("source-bound local-rewrite setup failed")
   }
@@ -85,7 +85,7 @@ fn markdown_document_benchmark_local_rewrite_runner(
 
 ///|
 fn markdown_document_benchmark_ir_only_runner(source : String) -> () -> String {
-  let source_id = @core.SourceId("markdown-document-benchmark-ir-only")
+  let source_id = @diagnostic.SourceId("markdown-document-benchmark-ir-only")
   let document = parse(source, source_id~) catch {
     _ => abort("source-bound IR-only setup failed")
   }
@@ -97,8 +97,8 @@ fn markdown_document_benchmark_ir_only_runner(source : String) -> () -> String {
 fn markdown_document_benchmark_attachment_runner(
   source : String,
 ) -> () -> String {
-  let source_id = @core.SourceId("markdown-document-benchmark-attachment")
-  let parser = @loom.new_parser(source_id, source, markdown_grammar) catch {
+  let source_id = @diagnostic.SourceId("markdown-document-benchmark-attachment")
+  let parser = @reactive.ReactiveParser(source_id, source, markdown_language) catch {
     _ => abort("source-bound attachment setup failed")
   }
   let attachment = MarkdownSemanticAttachment::MarkdownSemanticAttachment(

@@ -1,6 +1,6 @@
 ///|
 fn link_reference_ir_from_source(source : String) -> MarkdownIR {
-  let source_id = @core.SourceId("markdown-link-reference-surface")
+  let source_id = @diagnostic.SourceId("markdown-link-reference-surface")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("Markdown link/reference surface parse failed")
   }
@@ -175,7 +175,7 @@ fn assert_image_completion_grade(node : MarkdownIR) -> Unit raise {
 
 ///|
 fn image_completion_ir(source : String) -> MarkdownIR raise {
-  let source_id = @core.SourceId("markdown-image-completion")
+  let source_id = @diagnostic.SourceId("markdown-image-completion")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("Markdown image completion parse failed")
   }
@@ -413,7 +413,7 @@ test "typed inline before an unclosed bracket stays literal" {
 fn deep_unclosed_shortcut_fixture(
   depth : Int32,
 ) -> (Array[MarkdownIR], MarkdownIRLoweringContext) {
-  let source_id = @core.SourceId("deep-unclosed-shortcut")
+  let source_id = @diagnostic.SourceId("deep-unclosed-shortcut")
   let source = "[".repeat(depth) + "x"
   let children : Array[MarkdownIR] = []
   for offset = 0; offset < depth; offset = offset + 1 {
@@ -441,7 +441,7 @@ fn deep_unclosed_shortcut_fixture(
 
 ///|
 test "incomplete full-reference suffix preserves every atom at EOF" {
-  let source_id = @core.SourceId("incomplete-full-reference-suffix")
+  let source_id = @diagnostic.SourceId("incomplete-full-reference-suffix")
   let source = "[foo][bar"
   let children : Array[MarkdownIR] = [
     MarkdownIR::reference_link_opener(MarkdownIROrigin(start=0, end=1)),
@@ -587,7 +587,7 @@ test "final lowering counts CRLF as one reference label character" {
 
 ///|
 fn deep_unclosed_parenthesis_fixture(depth : Int32) -> Array[MarkdownIR] {
-  let source_id = @core.SourceId("deep-unclosed-parenthesis")
+  let source_id = @diagnostic.SourceId("deep-unclosed-parenthesis")
   let children : Array[MarkdownIR] = []
   for offset = 0; offset < depth; offset = offset + 1 {
     children.push(
@@ -609,7 +609,7 @@ fn deep_unclosed_parenthesis_fixture(depth : Int32) -> Array[MarkdownIR] {
 fn deep_balanced_shortcut_fixture(
   depth : Int32,
 ) -> (Array[MarkdownIR], MarkdownIRLoweringContext) {
-  let source_id = @core.SourceId("deep-balanced-shortcut")
+  let source_id = @diagnostic.SourceId("deep-balanced-shortcut")
   let source = "[".repeat(depth) + "x" + "]".repeat(depth)
   let children : Array[MarkdownIR] = []
   for offset = 0; offset < depth; offset = offset + 1 {
@@ -643,7 +643,7 @@ fn deep_balanced_shortcut_fixture(
 
 ///|
 fn deep_balanced_parenthesis_fixture(depth : Int32) -> Array[MarkdownIR] {
-  let source_id = @core.SourceId("deep-balanced-parenthesis")
+  let source_id = @diagnostic.SourceId("deep-balanced-parenthesis")
   let children : Array[MarkdownIR] = []
   for offset = 0; offset < depth; offset = offset + 1 {
     children.push(

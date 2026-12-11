@@ -321,9 +321,9 @@ test "lexer: detached mode recovers list-owned opening indent" {
   )
   let (step, _) = @markdown.MarkdownLexSession().step(source, close_pos, mode)
   match step {
-    @core.LexStep::Produced(info, next_offset~) => {
-      ignore(next_offset)
-      inspect(@debug.to_string(info.token), content="CodeFenceClose")
+    @loom.LexStep::Token(tok, len~) => {
+      ignore(len)
+      inspect(@debug.to_string(tok), content="CodeFenceClose")
     }
     _ => fail("expected detached list-owned fence to close")
   }
@@ -341,9 +341,9 @@ test "lexer: detached mode ignores root indented code before nested fence" {
   )
   let (step, _) = @markdown.MarkdownLexSession().step(source, close_pos, mode)
   match step {
-    @core.LexStep::Produced(info, next_offset~) => {
-      ignore(next_offset)
-      inspect(@debug.to_string(info.token), content="CodeFenceClose")
+    @loom.LexStep::Token(tok, len~) => {
+      ignore(len)
+      inspect(@debug.to_string(tok), content="CodeFenceClose")
     }
     _ => fail("expected detached nested fence to close")
   }
@@ -361,9 +361,9 @@ test "lexer: detached mode rejects root code after wide ordered marker" {
   )
   let (step, _) = @markdown.MarkdownLexSession().step(source, close_pos, mode)
   match step {
-    @core.LexStep::Produced(info, next_offset~) => {
-      ignore(next_offset)
-      inspect(@debug.to_string(info.token), content="CodeText(\"    ~~~~\")")
+    @loom.LexStep::Token(tok, len~) => {
+      ignore(len)
+      inspect(@debug.to_string(tok), content="CodeText(\"    ~~~~\")")
     }
     _ => fail("expected root indented code to remain code text")
   }
@@ -381,9 +381,9 @@ test "lexer: detached mode rejects malformed ordered marker ownership" {
   )
   let (step, _) = @markdown.MarkdownLexSession().step(source, close_pos, mode)
   match step {
-    @core.LexStep::Produced(info, next_offset~) => {
-      ignore(next_offset)
-      inspect(@debug.to_string(info.token), content="CodeText(\"      ~~~~\")")
+    @loom.LexStep::Token(tok, len~) => {
+      ignore(len)
+      inspect(@debug.to_string(tok), content="CodeText(\"      ~~~~\")")
     }
     _ => fail("expected malformed marker context to remain code text")
   }
@@ -398,18 +398,18 @@ test "lexer: detached public mode recovers repeated list fence indentation" {
     source, 8, mode1,
   )
   match content_step {
-    @core.LexStep::Produced(info, next_offset~) => {
-      inspect(@debug.to_string(info.token), content="CodeText(\">>```\")")
-      inspect(next_offset, content="13")
+    @loom.LexStep::Token(tok, len~) => {
+      inspect(@debug.to_string(tok), content="CodeText(\">>```\")")
+      inspect(8 + len, content="13")
     }
     _ => fail("expected quote-like code content")
   }
   let (_, mode3) = @markdown.MarkdownLexSession().step(source, 13, mode2)
   let (step, _) = @markdown.MarkdownLexSession().step(source, 14, mode3)
   match step {
-    @core.LexStep::Produced(info, next_offset~) => {
-      inspect(@debug.to_string(info.token), content="CodeText(\"     ```\")")
-      inspect(next_offset, content="22")
+    @loom.LexStep::Token(tok, len~) => {
+      inspect(@debug.to_string(tok), content="CodeText(\"     ```\")")
+      inspect(14 + len, content="22")
     }
     _ => fail("expected over-indented fence to remain code text")
   }
@@ -424,18 +424,18 @@ test "lexer: detached public mode ignores repeated-list code content" {
     source, 8, mode1,
   )
   match content_step {
-    @core.LexStep::Produced(info, next_offset~) => {
-      inspect(@debug.to_string(info.token), content="CodeText(\"- - ```\")")
-      inspect(next_offset, content="15")
+    @loom.LexStep::Token(tok, len~) => {
+      inspect(@debug.to_string(tok), content="CodeText(\"- - ```\")")
+      inspect(8 + len, content="15")
     }
     _ => fail("expected repeated-list code content")
   }
   let (_, mode3) = @markdown.MarkdownLexSession().step(source, 15, mode2)
   let (close_step, _) = @markdown.MarkdownLexSession().step(source, 16, mode3)
   match close_step {
-    @core.LexStep::Produced(info, next_offset~) => {
-      inspect(@debug.to_string(info.token), content="CodeFenceClose")
-      inspect(next_offset, content="24")
+    @loom.LexStep::Token(tok, len~) => {
+      inspect(@debug.to_string(tok), content="CodeFenceClose")
+      inspect(16 + len, content="24")
     }
     _ => fail("expected literal-indentation fence close")
   }

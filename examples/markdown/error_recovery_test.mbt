@@ -2,7 +2,7 @@
 test "literal fallback: unclosed bold delimiter" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-error-recovery-unclosed-bold"),
+      @diagnostic.SourceId("markdown-error-recovery-unclosed-bold"),
       "**unclosed\n",
     ),
     content="Document([Paragraph([Text(\"**unclosed\")])])",
@@ -13,7 +13,7 @@ test "literal fallback: unclosed bold delimiter" {
 test "literal fallback: unclosed link opener" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-error-recovery-unclosed-link"),
+      @diagnostic.SourceId("markdown-error-recovery-unclosed-link"),
       "[unclosed\n",
     ),
     content="Document([Paragraph([Text(\"[\"), Text(\"unclosed\")])])",
@@ -24,7 +24,7 @@ test "literal fallback: unclosed link opener" {
 test "error recovery: unclosed code fence" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-error-recovery-unclosed-fence"),
+      @diagnostic.SourceId("markdown-error-recovery-unclosed-fence"),
       "```\ncode without close\n",
     ),
     content="Document([CodeBlock(\"\", \"code without close\")])",
@@ -35,7 +35,7 @@ test "error recovery: unclosed code fence" {
 test "error recovery: unmatched code-span run stays literal" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-error-recovery-unmatched-code-span"),
+      @diagnostic.SourceId("markdown-error-recovery-unmatched-code-span"),
       "``unclosed *em*\n",
     ),
     content="Document([Paragraph([Text(\"``\"), Text(\"unclosed \"), Italic([Text(\"em\")])])])",

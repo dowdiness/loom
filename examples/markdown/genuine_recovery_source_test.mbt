@@ -1,8 +1,8 @@
 ///|
 fn genuine_recovery_source_ir(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-  diagnostics~ : @core.DiagnosticSet = @core.DiagnosticSet::empty(),
+  diagnostics~ : @loom.DiagnosticSet = @loom.DiagnosticSet::empty(),
 ) -> @markdown.MarkdownIR {
   let error = try! @seam.CstNode::new_unclassified(
     @seam.ToRawKind::to_raw(@markdown.SyntaxKind::ErrorNode),
@@ -28,7 +28,7 @@ fn genuine_recovery_source_ir(
 
 ///|
 test "genuine parser recovery preserves exact source and separates diagnostics" {
-  let source_id = @core.SourceId("markdown-genuine-recovery-source")
+  let source_id = @diagnostic.SourceId("markdown-genuine-recovery-source")
   let source = "𐐀<unexpected>"
   let ir = genuine_recovery_source_ir(source_id, source)
   match ir.children() {
@@ -85,9 +85,9 @@ test "genuine parser recovery preserves exact source and separates diagnostics" 
 
 ///|
 test "genuine parser recovery keeps an incoming diagnostic reason" {
-  let source_id = @core.SourceId("markdown-genuine-recovery-diagnostic")
+  let source_id = @diagnostic.SourceId("markdown-genuine-recovery-diagnostic")
   let source = "unexpected"
-  let diagnostic = @core.lexer_diagnostic_at(
+  let diagnostic = test_lexer_diagnostic_at(
     source_id,
     "specific parser reason",
     0,
@@ -97,7 +97,7 @@ test "genuine parser recovery keeps an incoming diagnostic reason" {
   let ir = genuine_recovery_source_ir(
     source_id,
     source,
-    diagnostics=@core.DiagnosticSet::single(diagnostic),
+    diagnostics=@loom.DiagnosticSet([diagnostic]),
   )
   match ir.children() {
     [recovered] => {

@@ -1,22 +1,17 @@
 ///|
 pub fn parse_cst(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> (@seam.CstNode, @core.DiagnosticSet) raise {
-  markdown_grammar.parse_cst(source_id, source)
+) -> (@seam.CstNode, @loom.DiagnosticSet) {
+  let snapshot = markdown_language.parse_once(source_id, source)
+  (snapshot.syntax.cst_node(), snapshot.diagnostics)
 }
 
 ///|
 pub fn parse_block_ast(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> Block raise Failure {
-  // Tolerant parse — lex errors become Block::Error; parser recovery folds the
-  // current CST, preserving recoverable inline text where possible.
-  let (cst, _diags) = parse_cst(source_id, source) catch {
-    Failure::Failure(_) as failure => raise failure
-    _ => return Block::Error("lex error")
-  }
-  let syntax = @seam.SyntaxNode::from_cst(cst)
-  fold_markdown_syntax_with_source(syntax, source)
+) -> Block {
+  let snapshot = markdown_language.parse_once(source_id, source)
+  fold_markdown_syntax_with_source(snapshot.syntax, source)
 }

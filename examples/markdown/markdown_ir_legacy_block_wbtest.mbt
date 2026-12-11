@@ -2,7 +2,7 @@
 fn assert_markdown_ir_legacy_block_matches_direct_fold(
   source : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId("markdown-ir-legacy-block-test")
+  let source_id = @diagnostic.SourceId("markdown-ir-legacy-block-test")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
   }
@@ -159,15 +159,15 @@ test "source-aware legacy fold keeps identical code blocks position-aware" {
 test "parser Block projection keeps identical code blocks position-aware" {
   let source = "- item\n\n      code\n"
   let updated = "      code\n"
-  let parser = try! @loom.new_parser(
-    @core.SourceId("markdown-parser-position-aware-code"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-parser-position-aware-code"),
     source,
-    markdown_grammar,
+    markdown_language,
   )
-  ignore(parser.ast().read_or_abort())
-  parser.apply_edit(@core.Edit::delete(0, "- item\n\n".length()), updated)
+  ignore(parser_block_ast(parser))
+  apply_test_edit(parser, TestEdit::delete(0, "- item\n\n".length()), updated)
   assert_eq(
-    parser.ast().read_or_abort(),
+    parser_block_ast(parser),
     Block::Document([Block::CodeBlock("", "  code")]),
   )
 }
@@ -199,7 +199,7 @@ test "panic source-aware Block projection rejects uncovered nested origins" {
 
 ///|
 test "experimental MarkdownIR: public Block projection retains list paragraphs" {
-  let source_id = @core.SourceId("markdown-ir-public-block-test")
+  let source_id = @diagnostic.SourceId("markdown-ir-public-block-test")
   let source = "- first\n\n  second\n"
   let (cst, diagnostics) = try! parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(

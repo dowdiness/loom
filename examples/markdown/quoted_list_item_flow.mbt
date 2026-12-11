@@ -2,18 +2,18 @@
 /// Inspect content only after the enclosing quote's complete physical prefix.
 /// Indentation belongs to the list item, not to its paragraph continuation.
 fn quoted_list_item_next_line_starts_block(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   quote : BlockQuoteLineContext,
 ) -> Bool {
   ctx.lookahead(() => {
     guard ctx.peek() is Newline else { return false }
-    ctx.emit_token(NewlineToken)
+    ctx.bump(NewlineToken)
     guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
       is Some(_) else {
       return false
     }
     if ctx.peek() is Indentation(_) {
-      ctx.emit_token(IndentationToken)
+      ctx.bump(IndentationToken)
     }
     is_block_boundary(ctx.peek()) ||
     current_line_is_link_reference_definition(ctx)
@@ -24,12 +24,12 @@ fn quoted_list_item_next_line_starts_block(
 /// Consume quote-owned separators transactionally. A blank quoted line is
 /// provisional until the following block meets the item's content indent.
 fn consume_quoted_list_item_block_prefix(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   quote : BlockQuoteLineContext,
   content_indent : Int32,
 ) -> (Int32, Int32)? {
   if ctx.peek() is Newline {
-    ctx.emit_token(NewlineToken)
+    ctx.bump(NewlineToken)
   }
   while true {
     guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
@@ -37,7 +37,7 @@ fn consume_quoted_list_item_block_prefix(
       return None
     }
     if ctx.peek() is BlankLine {
-      ctx.emit_token(BlankLineToken)
+      ctx.bump(BlankLineToken)
       continue
     }
     return if ctx.peek() is Indentation(_) &&
@@ -52,7 +52,7 @@ fn consume_quoted_list_item_block_prefix(
 
 ///|
 fn parse_quoted_list_item_flow(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   item : ListItemFlowContext,
   quote : BlockQuoteLineContext,
 ) -> Unit {
@@ -74,7 +74,7 @@ fn parse_quoted_list_item_flow(
       )
       continue
     }
-    match ctx.peek_nth(1) {
+    match ctx.peek_ahead(1) {
       ListMarker =>
         parse_block_quote_list_at_min_indent(
           ctx,
@@ -118,15 +118,17 @@ fn parse_quoted_list_item_flow(
       _ if current_line_is_link_reference_definition(ctx) =>
         parse_link_reference_definition(ctx)
       _ =>
-        ctx.node(ParagraphNode, fn() {
-          ctx.emit_token(IndentationToken)
-          parse_list_item_inline_content(
-            ctx,
-            item.content_indent,
-            allow_ordered_marker=item.allow_ordered_marker,
-            quote_context=Some(quote),
-          )
-        })
+        ignore(
+          ctx.node(ParagraphNode, fn() {
+            ctx.bump(IndentationToken)
+            parse_list_item_inline_content(
+              ctx,
+              item.content_indent,
+              allow_ordered_marker=item.allow_ordered_marker,
+              quote_context=Some(quote),
+            )
+          }),
+        )
     }
   }
 }

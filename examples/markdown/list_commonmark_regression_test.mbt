@@ -4,7 +4,7 @@ fn assert_commonmark_list_regression(
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-commonmark-list-regression-" + example.to_string(),
   )
   let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
@@ -166,24 +166,24 @@ test "CommonMark list regressions: lone bullet after a marker is an empty nested
   }
   // Typing the second marker is the editor path that reached the loop.
   assert_markdown_incremental_edit_matches_full_parse(
-    @core.SourceId("markdown-lone-nested-bullet"),
+    @diagnostic.SourceId("markdown-lone-nested-bullet"),
     "lone bullet typed after list marker",
     "- \n",
-    @core.Edit::new(2, 0, 1),
+    TestEdit::new(2, 0, 1),
     "- *\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
-    @core.SourceId("markdown-padded-nested-bullet"),
+    @diagnostic.SourceId("markdown-padded-nested-bullet"),
     "extra padding turns a nested list into indented code",
     "-    *\n",
-    @core.Edit::new(4, 0, 1),
+    TestEdit::new(4, 0, 1),
     "-     *\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
-    @core.SourceId("markdown-padded-plus-bullet"),
+    @diagnostic.SourceId("markdown-padded-plus-bullet"),
     "deleting text turns a literal plus into a nested marker",
     "-  +1\n",
-    @core.Edit::new(4, 1, 0),
+    TestEdit::new(4, 1, 0),
     "-  +\n",
   )
 }
@@ -244,10 +244,10 @@ test "CommonMark list regressions: padded first child blocks stay in the item" {
   }
   // Editing the nested bullet into text used to keep a root-level quote.
   assert_markdown_incremental_edit_matches_full_parse(
-    @core.SourceId("markdown-padded-quote-after-nested-bullet"),
+    @diagnostic.SourceId("markdown-padded-quote-after-nested-bullet"),
     "nested bullet before a padded quote becomes text",
     "+ *  > ",
-    @core.Edit::new(2, 1, 1),
+    TestEdit::new(2, 1, 1),
     "+ i  > ",
   )
 }

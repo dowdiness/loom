@@ -4,8 +4,8 @@
 /// split a surrogate pair, which loom spans legitimately do.
 fn String::legacy_view(
   self : String,
-  start~ : Int32 = 0,
-  end? : Int32,
+  start~ : Int = 0,
+  end? : Int,
 ) -> StringView {
   let end = match end {
     Some(end) => end
@@ -15,4 +15,13 @@ fn String::legacy_view(
     abort("legacy_view: offsets out of range")
   }
   self.unsafe_view(start~, end~)
+}
+
+///|
+/// Advance by one Unicode scalar value (1 or 2 UTF-16 code units).
+fn next_char_offset(source : String, pos : Int) -> Int {
+  match source.get_char(pos) {
+    Some(ch) => pos + ch.utf16_len()
+    None => pos
+  }
 }

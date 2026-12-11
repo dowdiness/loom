@@ -1,11 +1,11 @@
 ///|
 fn line_at_offset_is_thematic_break(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   offset : Int32,
 ) -> Bool {
   let line = StringBuilder()
   for i = offset {
-    match ctx.peek_nth(i) {
+    match ctx.peek_ahead(i) {
       ThematicBreak => break true
       Newline | EOF =>
         break is_valid_thematic_break_markers(line.to_string()[:])
@@ -20,7 +20,7 @@ fn line_at_offset_is_thematic_break(
 
 ///|
 fn next_unquoted_line_is_thematic_break(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> Bool {
   line_at_offset_is_thematic_break(ctx, 1)
 }

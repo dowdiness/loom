@@ -242,8 +242,8 @@ priv enum MarkdownIRNode {
   SoftBreak(MarkdownIROrigin?)
   HardBreak(HardBreakSurface, MarkdownIROrigin?)
   Unsupported(String)
-  Raw(String, Array[@core.Diagnostic])
-  Recovered(String, Array[@core.Diagnostic])
+  Raw(String, Array[@diagnostic.Diagnostic])
+  Recovered(String, Array[@diagnostic.Diagnostic])
 }
 
 ///|
@@ -544,10 +544,10 @@ fn MarkdownIR::unsupported(
 
 ///|
 fn MarkdownIR::raw(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   value : String,
   origin : MarkdownIROrigin,
-  diagnostics : Array[@core.Diagnostic],
+  diagnostics : Array[@diagnostic.Diagnostic],
 ) -> MarkdownIR {
   {
     node: Raw(
@@ -562,10 +562,10 @@ fn MarkdownIR::raw(
 
 ///|
 fn MarkdownIR::recovered(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   value : String,
   origin : MarkdownIROrigin,
-  diagnostics : Array[@core.Diagnostic],
+  diagnostics : Array[@diagnostic.Diagnostic],
 ) -> MarkdownIR {
   {
     node: Recovered(
@@ -885,7 +885,7 @@ pub fn MarkdownIR::is_unsupported(self : MarkdownIR) -> Bool {
 }
 
 ///|
-pub fn MarkdownIR::diagnostics(self : MarkdownIR) -> Array[@core.Diagnostic] {
+pub fn MarkdownIR::diagnostics(self : MarkdownIR) -> Array[@diagnostic.Diagnostic] {
   match self.node {
     Raw(_, diagnostics) | Recovered(_, diagnostics) => diagnostics.copy()
     _ => []
@@ -894,20 +894,20 @@ pub fn MarkdownIR::diagnostics(self : MarkdownIR) -> Array[@core.Diagnostic] {
 
 ///|
 fn recovery_diagnostic(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   message : String,
   origin : MarkdownIROrigin,
-) -> @core.Diagnostic {
-  let range = try! @core.TextRange::from_offsets(origin.start(), origin.end())
-  @core.Diagnostic::Diagnostic(
-    origin=@core.DiagnosticOrigin("parser"),
-    severity=@core.DiagnosticSeverity::all()[0],
-    code=Some(@core.DiagnosticCode("markdown-ir.recovery")),
+) -> @diagnostic.Diagnostic {
+  let range = try! @diagnostic.TextRange::from_offsets(origin.start(), origin.end())
+  @diagnostic.Diagnostic::Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("parser"),
+    severity=@diagnostic.DiagnosticSeverity::all()[0],
+    code=Some(@diagnostic.DiagnosticCode("markdown-ir.recovery")),
     message~,
     labels=[
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Primary,
-        @core.SourceSpan::SourceSpan(source_id, range),
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Primary,
+        @diagnostic.SourceSpan::SourceSpan(source_id, range),
         None,
       ),
     ],
@@ -916,11 +916,11 @@ fn recovery_diagnostic(
 
 ///|
 fn recovery_diagnostics(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   message : String,
   origin : MarkdownIROrigin,
-  diagnostics : Array[@core.Diagnostic],
-) -> Array[@core.Diagnostic] {
+  diagnostics : Array[@diagnostic.Diagnostic],
+) -> Array[@diagnostic.Diagnostic] {
   if diagnostics.length() > 0 {
     diagnostics.copy()
   } else {

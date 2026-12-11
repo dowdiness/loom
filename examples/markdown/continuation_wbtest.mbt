@@ -1,12 +1,11 @@
 ///|
-fn continuation_context(
-  source_id : @core.SourceId,
+fn run_with_continuation_context(
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> @core.ParserContext[Token, SyntaxKind] {
-  let tokens = tokenize(source) catch {
-    _ => abort("continuation test tokenization failed")
-  }
-  @core.ParserContext::new(source_id, tokens, source, markdown_spec)
+  f : (@loom.SyntaxContext[Token, SyntaxKind]) -> Unit,
+) -> Unit {
+  let lang = @loom.Language(lexer=make_markdown_lexer(), parse=f)
+  ignore(lang.parse_once(source_id, source))
 }
 
 ///|
@@ -14,13 +13,13 @@ fn continuation_context(
 /// tokenizes that leading break as BlankLine, which is not the observation
 /// point used by the inline continuation driver.
 fn seek_continuation_newline(
-  ctx : @core.ParserContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> Unit {
   while !(ctx.peek() is Newline) && ctx.peek() != EOF {
     match ctx.peek() {
-      BlankLine => ctx.emit_token(BlankLineToken)
-      Text(_) => ctx.emit_token(TextToken)
-      Indentation(_) => ctx.emit_token(IndentationToken)
+      BlankLine => ctx.bump(BlankLineToken)
+      Text(_) => ctx.bump(TextToken)
+      Indentation(_) => ctx.bump(IndentationToken)
       _ => abort("continuation fixture could not reach newline")
     }
   }
@@ -30,38 +29,54 @@ fn seek_continuation_newline(
 }
 
 ///|
-fn continuation_context_at_newline(
-  source_id : @core.SourceId,
+fn assert_decision_at_newline_pure(
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> @core.ParserContext[Token, SyntaxKind] {
-  let ctx = continuation_context(source_id, source)
-  seek_continuation_newline(ctx)
-  ctx
+  decision : (@loom.SyntaxContext[Token, SyntaxKind]) -> Unit,
+) -> Unit raise {
+  let mut failure : String? = None
+  run_with_continuation_context(source_id, source, fn(ctx) {
+    seek_continuation_newline(ctx)
+    let before_range = ctx.current_range()
+    decision(ctx)
+    if ctx.current_range() != before_range {
+      failure = Some(
+        "expected token range \{@debug.to_string(before_range)}, got \{@debug.to_string(ctx.current_range())}",
+      )
+    }
+  })
+  match failure {
+    Some(msg) => fail(msg)
+    None => ()
+  }
 }
 
 ///|
-fn assert_decision_public_state_pure(
-  ctx : @core.ParserContext[Token, SyntaxKind],
-  decision : () -> Unit,
+fn assert_decision_at_start_pure(
+  source_id : @diagnostic.SourceId,
+  source : String,
+  decision : (@loom.SyntaxContext[Token, SyntaxKind]) -> Unit,
 ) -> Unit raise {
-  let before_range = ctx.current_token_range()
-  let before_node = ctx.current_node_kind()
-  let before_mark = ctx.mark()
-  decision()
-  let after_mark = ctx.mark()
-  inspect(ctx.current_token_range(), content=before_range.to_string())
-  inspect(
-    @debug.to_string(ctx.current_node_kind()),
-    content=@debug.to_string(before_node),
-  )
-  inspect(after_mark, content=(before_mark + 1).to_string())
+  let mut failure : String? = None
+  run_with_continuation_context(source_id, source, fn(ctx) {
+    let before_range = ctx.current_range()
+    decision(ctx)
+    if ctx.current_range() != before_range {
+      failure = Some(
+        "expected token range \{@debug.to_string(before_range)}, got \{@debug.to_string(ctx.current_range())}",
+      )
+    }
+  })
+  match failure {
+    Some(msg) => fail(msg)
+    None => ()
+  }
 }
 
 ///|
 test "continuation decisions: root variants" {
-  let source_id = @core.SourceId("markdown-continuation-root-variants")
-  let no_prefix = continuation_context_at_newline(source_id, "para\nbar\n")
-  assert_decision_public_state_pure(no_prefix, () => {
+  let source_id = @diagnostic.SourceId("markdown-continuation-root-variants")
+  assert_decision_at_newline_pure(source_id, "para\nbar\n", no_prefix => {
     match decide_root_paragraph_continuation(no_prefix) {
       Continue(ContinueNoPrefix) => ()
       _ => abort("expected root NoPrefix")
@@ -70,8 +85,7 @@ test "continuation decisions: root variants" {
 
   // Indented thematic-break-looking line (indent >= 4) continues as text.
   // Bare "\n---\n" / "\n ---\n" stop via prefix dispatch or block boundary.
-  let thematic = continuation_context_at_newline(source_id, "para\n    ---\n")
-  assert_decision_public_state_pure(thematic, () => {
+  assert_decision_at_newline_pure(source_id, "para\n    ---\n", thematic => {
     match decide_root_paragraph_continuation(thematic) {
       Continue(ContinueIndentedStructuralPrefix) => ()
       _ => abort("expected root IndentedStructuralPrefix")
@@ -79,8 +93,7 @@ test "continuation decisions: root variants" {
   })
 
   // Lone list marker continues as text; "\n- item\n" interrupts as a list.
-  let list_marker = continuation_context_at_newline(source_id, "para\n-\n")
-  assert_decision_public_state_pure(list_marker, () => {
+  assert_decision_at_newline_pure(source_id, "para\n-\n", list_marker => {
     match decide_root_paragraph_continuation(list_marker) {
       Continue(ContinueListMarkerPrefix) => ()
       _ => abort("expected root ListMarkerPrefix")
@@ -88,8 +101,7 @@ test "continuation decisions: root variants" {
   })
 
   // Ordered markers with start != 1 are ListMarkerPrefix continuations.
-  let ordered = continuation_context_at_newline(source_id, "para\n2. x\n")
-  assert_decision_public_state_pure(ordered, () => {
+  assert_decision_at_newline_pure(source_id, "para\n2. x\n", ordered => {
     match decide_root_paragraph_continuation(ordered) {
       Continue(ContinueListMarkerPrefix) => ()
       _ => abort("expected root ListMarkerPrefix for non-1 ordered marker")
@@ -97,10 +109,7 @@ test "continuation decisions: root variants" {
   })
 
   // Type 7 HTML block opens do not interrupt paragraphs.
-  let type7 = continuation_context_at_newline(
-    source_id, "Foo\n<a href=\"bar\">\nbaz\n",
-  )
-  assert_decision_public_state_pure(type7, () => {
+  assert_decision_at_newline_pure(source_id, "Foo\n<a href=\"bar\">\nbaz\n", type7 => {
     match decide_root_paragraph_continuation(type7) {
       Continue(ContinueInlineHtmlPrefix) => ()
       _ => abort("expected root InlineHtmlPrefix for type 7")
@@ -110,33 +119,29 @@ test "continuation decisions: root variants" {
 
 ///|
 test "continuation decisions: root Stop" {
-  let source_id = @core.SourceId("markdown-continuation-root-stop")
-  let blank = continuation_context_at_newline(source_id, "para\n\n")
-  assert_decision_public_state_pure(blank, () => {
+  let source_id = @diagnostic.SourceId("markdown-continuation-root-stop")
+  assert_decision_at_newline_pure(source_id, "para\n\n", blank => {
     match decide_root_paragraph_continuation(blank) {
       Stop => ()
       _ => abort("expected root Stop for blank line")
     }
   })
 
-  let thematic = continuation_context_at_newline(source_id, "para\n---\n")
-  assert_decision_public_state_pure(thematic, () => {
+  assert_decision_at_newline_pure(source_id, "para\n---\n", thematic => {
     match decide_root_paragraph_continuation(thematic) {
       Stop => ()
       _ => abort("expected root Stop for bare thematic break")
     }
   })
 
-  let list_item = continuation_context_at_newline(source_id, "para\n- item\n")
-  assert_decision_public_state_pure(list_item, () => {
+  assert_decision_at_newline_pure(source_id, "para\n- item\n", list_item => {
     match decide_root_paragraph_continuation(list_item) {
       Stop => ()
       _ => abort("expected root Stop for list item")
     }
   })
 
-  let ordered_one = continuation_context_at_newline(source_id, "para\n1. x\n")
-  assert_decision_public_state_pure(ordered_one, () => {
+  assert_decision_at_newline_pure(source_id, "para\n1. x\n", ordered_one => {
     match decide_root_paragraph_continuation(ordered_one) {
       Stop => ()
       _ => abort("expected root Stop for ordered start 1")
@@ -144,8 +149,7 @@ test "continuation decisions: root Stop" {
   })
 
   // Type 6 HTML block opens interrupt paragraphs.
-  let type6 = continuation_context_at_newline(source_id, "para\n</td>\n")
-  assert_decision_public_state_pure(type6, () => {
+  assert_decision_at_newline_pure(source_id, "para\n</td>\n", type6 => {
     match decide_root_paragraph_continuation(type6) {
       Stop => ()
       _ => abort("expected root Stop for type 6 HtmlBlockOpen")
@@ -155,9 +159,8 @@ test "continuation decisions: root Stop" {
 
 ///|
 test "continuation decisions: setext variants" {
-  let source_id = @core.SourceId("markdown-continuation-setext-variants")
-  let no_prefix = continuation_context_at_newline(source_id, "para\nbar\n")
-  assert_decision_public_state_pure(no_prefix, () => {
+  let source_id = @diagnostic.SourceId("markdown-continuation-setext-variants")
+  assert_decision_at_newline_pure(source_id, "para\nbar\n", no_prefix => {
     match decide_setext_continuation(no_prefix) {
       Continue(ContinueNoPrefix) => ()
       _ => abort("expected setext NoPrefix")
@@ -165,8 +168,7 @@ test "continuation decisions: setext variants" {
   })
 
   // Ordered marker at the post-newline cursor becomes text when start != 1.
-  let ordered = continuation_context_at_newline(source_id, "para\n2. x\n")
-  assert_decision_public_state_pure(ordered, () => {
+  assert_decision_at_newline_pure(source_id, "para\n2. x\n", ordered => {
     match decide_setext_continuation(ordered) {
       Continue(ContinueOrderedMarkerAsText) => ()
       _ => abort("expected setext OrderedMarkerAsText")
@@ -176,33 +178,29 @@ test "continuation decisions: setext variants" {
 
 ///|
 test "continuation decisions: setext Stop" {
-  let source_id = @core.SourceId("markdown-continuation-setext-stop")
-  let not_newline = continuation_context(source_id, "bar\n")
-  assert_decision_public_state_pure(not_newline, () => {
+  let source_id = @diagnostic.SourceId("markdown-continuation-setext-stop")
+  assert_decision_at_start_pure(source_id, "bar\n", not_newline => {
     match decide_setext_continuation(not_newline) {
       Stop => ()
       _ => abort("expected setext Stop when not at newline")
     }
   })
 
-  let underline = continuation_context_at_newline(source_id, "para\n===\n")
-  assert_decision_public_state_pure(underline, () => {
+  assert_decision_at_newline_pure(source_id, "para\n===\n", underline => {
     match decide_setext_continuation(underline) {
       Stop => ()
       _ => abort("expected setext Stop for underline")
     }
   })
 
-  let thematic = continuation_context_at_newline(source_id, "para\n---\n")
-  assert_decision_public_state_pure(thematic, () => {
+  assert_decision_at_newline_pure(source_id, "para\n---\n", thematic => {
     match decide_setext_continuation(thematic) {
       Stop => ()
       _ => abort("expected setext Stop for thematic underline")
     }
   })
 
-  let ordered_one = continuation_context_at_newline(source_id, "para\n1. x\n")
-  assert_decision_public_state_pure(ordered_one, () => {
+  assert_decision_at_newline_pure(source_id, "para\n1. x\n", ordered_one => {
     match decide_setext_continuation(ordered_one) {
       Stop => ()
       _ => abort("expected setext Stop for ordered start 1")
@@ -215,50 +213,59 @@ fn assert_root_setext_candidate_is_complete(
   source : String,
   prefixed : Bool,
 ) -> Unit {
-  let source_id = @core.SourceId("markdown-root-setext-candidate-parity")
-  let candidate_ctx = continuation_context(source_id, source)
-  let parse_ctx = continuation_context(source_id, source)
+  let source_id = @diagnostic.SourceId("markdown-root-setext-candidate-parity")
   let prefix = current_line_prefix(prefixed)
-  let candidate = root_paragraph_has_setext_candidate(candidate_ctx, prefix)
-  let parsed = try_parse_setext_heading(parse_ctx, prefix)
+  let mut candidate = false
+  let mut parsed = false
+  run_with_continuation_context(source_id, source, fn(ctx) {
+    candidate = root_paragraph_has_setext_candidate(ctx, prefix)
+  })
+  run_with_continuation_context(source_id, source, fn(ctx) {
+    parsed = try_parse_setext_heading(ctx, prefix)
+  })
   guard !parsed || candidate else {
     abort("root Setext candidate scan rejected a valid heading")
   }
 }
 
 ///|
-fn list_item_setext_body_context(
-  source_id : @core.SourceId,
+fn run_with_list_item_setext_body_context(
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> (@core.ParserContext[Token, SyntaxKind], Int32) {
-  let ctx = continuation_context(source_id, source)
-  let marker_start_column = consume_list_item_prefix(ctx)
-  let content_indent = current_list_item_content_indent(
-    ctx, marker_start_column,
-  )
-  ctx.emit_token(ListMarkerToken)
-  (ctx, content_indent)
+  f : (@loom.SyntaxContext[Token, SyntaxKind], Int32) -> Unit,
+) -> Unit {
+  run_with_continuation_context(source_id, source, fn(ctx) {
+    let marker_start_column = consume_list_item_prefix(ctx)
+    let content_indent = current_list_item_content_indent(
+      ctx, marker_start_column,
+    )
+    ctx.bump(ListMarkerToken)
+    f(ctx, content_indent)
+  })
 }
 
 ///|
 fn assert_list_item_setext_candidate_is_complete(source : String) -> Unit {
-  let source_id = @core.SourceId("markdown-list-setext-candidate-parity")
-  let (candidate_ctx, candidate_indent) = list_item_setext_body_context(
-    source_id, source,
-  )
-  let (parse_ctx, parse_indent) = list_item_setext_body_context(
-    source_id, source,
-  )
-  let candidate = list_item_has_setext_candidate(
-    candidate_ctx,
-    candidate_indent,
-    allow_ordered_marker=true,
-  )
-  let parsed = try_parse_list_item_setext_heading(
-    parse_ctx,
-    parse_indent,
-    allow_ordered_marker=true,
-  )
+  let source_id = @diagnostic.SourceId("markdown-list-setext-candidate-parity")
+  let mut candidate = false
+  let mut parsed = false
+  run_with_list_item_setext_body_context(source_id, source, fn(
+    ctx,
+    indent,
+  ) {
+    candidate = list_item_has_setext_candidate(
+      ctx,
+      indent,
+      allow_ordered_marker=true,
+    )
+  })
+  run_with_list_item_setext_body_context(source_id, source, fn(ctx, indent) {
+    parsed = try_parse_list_item_setext_heading(
+      ctx,
+      indent,
+      allow_ordered_marker=true,
+    )
+  })
   guard !parsed || candidate else {
     abort("list-item Setext candidate scan rejected a valid heading")
   }
@@ -287,11 +294,8 @@ test "Setext candidate scan admits every full-parser success" {
 
 ///|
 test "continuation decisions: block-quote variants" {
-  let source_id = @core.SourceId("markdown-continuation-block-quote-variants")
-  let marker_no_prefix = continuation_context_at_newline(
-    source_id, "para\n> bar\n",
-  )
-  assert_decision_public_state_pure(marker_no_prefix, () => {
+  let source_id = @diagnostic.SourceId("markdown-continuation-block-quote-variants")
+  assert_decision_at_newline_pure(source_id, "para\n> bar\n", marker_no_prefix => {
     match decide_block_quote_paragraph_continuation(marker_no_prefix) {
       Continue(ContinueQuoteMarker(ContinuationPrefixKind::NoPrefix)) => ()
       _ => abort("expected MarkerAndPrefix(NoPrefix)")
@@ -299,10 +303,7 @@ test "continuation decisions: block-quote variants" {
   })
 
   // Indented thematic-break-looking line after `>` continues as text.
-  let marker_thematic = continuation_context_at_newline(
-    source_id, "para\n>    ---\n",
-  )
-  assert_decision_public_state_pure(marker_thematic, () => {
+  assert_decision_at_newline_pure(source_id, "para\n>    ---\n", marker_thematic => {
     match decide_block_quote_paragraph_continuation(marker_thematic) {
       Continue(ContinueQuoteMarker(IndentedStructuralPrefix)) => ()
       _ => abort("expected MarkerAndPrefix(IndentedStructuralPrefix)")
@@ -310,8 +311,7 @@ test "continuation decisions: block-quote variants" {
   })
 
   // Ordered markers with start != 1 continue as text after `>`.
-  let marker_list = continuation_context_at_newline(source_id, "para\n>2. x\n")
-  assert_decision_public_state_pure(marker_list, () => {
+  assert_decision_at_newline_pure(source_id, "para\n>2. x\n", marker_list => {
     match decide_block_quote_paragraph_continuation(marker_list) {
       Continue(ContinueQuoteMarker(ListMarkerPrefix)) => ()
       _ => abort("expected MarkerAndPrefix(ListMarkerPrefix)")
@@ -320,10 +320,7 @@ test "continuation decisions: block-quote variants" {
 
   // Four or more literal columns before `>` are not an explicit quote
   // continuation marker.
-  let over_indented_marker = continuation_context_at_newline(
-    source_id, "para\n    > bar\n",
-  )
-  assert_decision_public_state_pure(over_indented_marker, () => {
+  assert_decision_at_newline_pure(source_id, "para\n    > bar\n", over_indented_marker => {
     match decide_block_quote_paragraph_continuation(over_indented_marker) {
       Continue(ContinueQuoteMarker(_)) =>
         abort("over-indented quote must not be an explicit marker")
@@ -331,18 +328,14 @@ test "continuation decisions: block-quote variants" {
     }
   })
 
-  let prefix_only = continuation_context_at_newline(source_id, "para\nbar\n")
-  assert_decision_public_state_pure(prefix_only, () => {
+  assert_decision_at_newline_pure(source_id, "para\nbar\n", prefix_only => {
     match decide_block_quote_paragraph_continuation(prefix_only) {
       Continue(ContinueQuoteLazy(ContinuationPrefixKind::NoPrefix)) => ()
       _ => abort("expected PrefixOnly(NoPrefix)")
     }
   })
 
-  let prefix_thematic = continuation_context_at_newline(
-    source_id, "para\n    ---\n",
-  )
-  assert_decision_public_state_pure(prefix_thematic, () => {
+  assert_decision_at_newline_pure(source_id, "para\n    ---\n", prefix_thematic => {
     match decide_block_quote_paragraph_continuation(prefix_thematic) {
       Continue(ContinueQuoteLazy(IndentedStructuralPrefix)) => ()
       _ => abort("expected PrefixOnly(IndentedStructuralPrefix)")
@@ -350,10 +343,7 @@ test "continuation decisions: block-quote variants" {
   })
 
   // CommonMark 238: ≥4-space indented list marker is lazy paragraph text.
-  let prefix_indented_list = continuation_context_at_newline(
-    source_id, "para\n    - bar\n",
-  )
-  assert_decision_public_state_pure(prefix_indented_list, () => {
+  assert_decision_at_newline_pure(source_id, "para\n    - bar\n", prefix_indented_list => {
     match decide_block_quote_paragraph_continuation(prefix_indented_list) {
       Continue(ContinueQuoteLazy(IndentedStructuralPrefix)) => ()
       _ =>
@@ -361,8 +351,7 @@ test "continuation decisions: block-quote variants" {
     }
   })
 
-  let prefix_list = continuation_context_at_newline(source_id, "para\n2. x\n")
-  assert_decision_public_state_pure(prefix_list, () => {
+  assert_decision_at_newline_pure(source_id, "para\n2. x\n", prefix_list => {
     match decide_block_quote_paragraph_continuation(prefix_list) {
       Continue(ContinueQuoteLazy(ListMarkerPrefix)) => ()
       _ => abort("expected PrefixOnly(ListMarkerPrefix)")
@@ -372,17 +361,15 @@ test "continuation decisions: block-quote variants" {
 
 ///|
 test "continuation decisions: block-quote Stop" {
-  let source_id = @core.SourceId("markdown-continuation-block-quote-stop")
-  let thematic = continuation_context_at_newline(source_id, "para\n---\n")
-  assert_decision_public_state_pure(thematic, () => {
+  let source_id = @diagnostic.SourceId("markdown-continuation-block-quote-stop")
+  assert_decision_at_newline_pure(source_id, "para\n---\n", thematic => {
     match decide_block_quote_paragraph_continuation(thematic) {
       Stop => ()
       _ => abort("expected block-quote Stop for thematic break")
     }
   })
 
-  let list_item = continuation_context_at_newline(source_id, "para\n- item\n")
-  assert_decision_public_state_pure(list_item, () => {
+  assert_decision_at_newline_pure(source_id, "para\n- item\n", list_item => {
     match decide_block_quote_paragraph_continuation(list_item) {
       Stop => ()
       _ => abort("expected block-quote Stop for list item")
@@ -392,19 +379,17 @@ test "continuation decisions: block-quote Stop" {
 
 ///|
 test "continuation decisions: block-quote setext variants" {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-continuation-block-quote-setext-variants",
   )
-  let marker = continuation_context_at_newline(source_id, "para\n> bar\n")
-  assert_decision_public_state_pure(marker, () => {
+  assert_decision_at_newline_pure(source_id, "para\n> bar\n", marker => {
     match decide_block_quote_heading_continuation(marker) {
       Continue(ContinueQuoteMarker(ContinuationPrefixKind::NoPrefix)) => ()
       _ => abort("expected block-quote setext MarkerAndPrefix(NoPrefix)")
     }
   })
 
-  let ordered = continuation_context_at_newline(source_id, "para\n>2. x\n")
-  assert_decision_public_state_pure(ordered, () => {
+  assert_decision_at_newline_pure(source_id, "para\n>2. x\n", ordered => {
     match decide_block_quote_heading_continuation(ordered) {
       Continue(ContinueQuoteMarker(ListMarkerPrefix)) => ()
       _ =>
@@ -415,29 +400,24 @@ test "continuation decisions: block-quote setext variants" {
 
 ///|
 test "continuation decisions: block-quote setext Stop" {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-continuation-block-quote-setext-stop",
   )
-  let not_newline = continuation_context(source_id, "bar\n")
-  assert_decision_public_state_pure(not_newline, () => {
+  assert_decision_at_start_pure(source_id, "bar\n", not_newline => {
     match decide_block_quote_heading_continuation(not_newline) {
       Stop => ()
       _ => abort("expected block-quote setext Stop when not at newline")
     }
   })
 
-  let underline = continuation_context_at_newline(source_id, "para\n> ===\n")
-  assert_decision_public_state_pure(underline, () => {
+  assert_decision_at_newline_pure(source_id, "para\n> ===\n", underline => {
     match decide_block_quote_heading_continuation(underline) {
       Stop => ()
       _ => abort("expected block-quote setext Stop for underline")
     }
   })
 
-  let thematic_underline = continuation_context_at_newline(
-    source_id, "para\n> ---\n",
-  )
-  assert_decision_public_state_pure(thematic_underline, () => {
+  assert_decision_at_newline_pure(source_id, "para\n> ---\n", thematic_underline => {
     match decide_block_quote_heading_continuation(thematic_underline) {
       Stop => ()
       _ => abort("expected block-quote setext Stop for thematic underline")
@@ -447,9 +427,8 @@ test "continuation decisions: block-quote setext Stop" {
 
 ///|
 test "continuation decisions: list-item variants" {
-  let source_id = @core.SourceId("markdown-continuation-list-item-variants")
-  let no_prefix = continuation_context_at_newline(source_id, "para\nchild\n")
-  assert_decision_public_state_pure(no_prefix, () => {
+  let source_id = @diagnostic.SourceId("markdown-continuation-list-item-variants")
+  assert_decision_at_newline_pure(source_id, "para\nchild\n", no_prefix => {
     match
       decide_list_item_continuation(
         no_prefix,
@@ -462,10 +441,7 @@ test "continuation decisions: list-item variants" {
     }
   })
 
-  let indentation = continuation_context_at_newline(
-    source_id, "para\n  child\n",
-  )
-  assert_decision_public_state_pure(indentation, () => {
+  assert_decision_at_newline_pure(source_id, "para\n  child\n", indentation => {
     match
       decide_list_item_continuation(
         indentation,
@@ -478,8 +454,7 @@ test "continuation decisions: list-item variants" {
     }
   })
 
-  let ordered = continuation_context_at_newline(source_id, "para\n2. child\n")
-  assert_decision_public_state_pure(ordered, () => {
+  assert_decision_at_newline_pure(source_id, "para\n2. child\n", ordered => {
     match
       decide_list_item_continuation(
         ordered,
@@ -495,9 +470,8 @@ test "continuation decisions: list-item variants" {
 
 ///|
 test "continuation decisions: list-item Stop" {
-  let source_id = @core.SourceId("markdown-continuation-list-item-stop")
-  let no_paragraph = continuation_context_at_newline(source_id, "para\nchild\n")
-  assert_decision_public_state_pure(no_paragraph, () => {
+  let source_id = @diagnostic.SourceId("markdown-continuation-list-item-stop")
+  assert_decision_at_newline_pure(source_id, "para\nchild\n", no_paragraph => {
     match
       decide_list_item_continuation(
         no_paragraph,
@@ -510,8 +484,7 @@ test "continuation decisions: list-item Stop" {
     }
   })
 
-  let boundary = continuation_context_at_newline(source_id, "para\n# heading\n")
-  assert_decision_public_state_pure(boundary, () => {
+  assert_decision_at_newline_pure(source_id, "para\n# heading\n", boundary => {
     match
       decide_list_item_continuation(
         boundary,
@@ -527,11 +500,10 @@ test "continuation decisions: list-item Stop" {
 
 ///|
 test "continuation decisions: list-item setext variants" {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-continuation-list-item-setext-variants",
   )
-  let no_prefix = continuation_context_at_newline(source_id, "para\nchild\n")
-  assert_decision_public_state_pure(no_prefix, () => {
+  assert_decision_at_newline_pure(source_id, "para\nchild\n", no_prefix => {
     match
       decide_list_item_setext_continuation(
         no_prefix,
@@ -543,10 +515,7 @@ test "continuation decisions: list-item setext variants" {
     }
   })
 
-  let indentation = continuation_context_at_newline(
-    source_id, "para\n  child\n",
-  )
-  assert_decision_public_state_pure(indentation, () => {
+  assert_decision_at_newline_pure(source_id, "para\n  child\n", indentation => {
     match
       decide_list_item_setext_continuation(
         indentation,
@@ -558,8 +527,7 @@ test "continuation decisions: list-item setext variants" {
     }
   })
 
-  let ordered = continuation_context_at_newline(source_id, "para\n2. child\n")
-  assert_decision_public_state_pure(ordered, () => {
+  assert_decision_at_newline_pure(source_id, "para\n2. child\n", ordered => {
     match
       decide_list_item_setext_continuation(
         ordered,
@@ -574,9 +542,8 @@ test "continuation decisions: list-item setext variants" {
 
 ///|
 test "continuation decisions: list-item setext Stop" {
-  let source_id = @core.SourceId("markdown-continuation-list-item-setext-stop")
-  let underline = continuation_context_at_newline(source_id, "para\n===\n")
-  assert_decision_public_state_pure(underline, () => {
+  let source_id = @diagnostic.SourceId("markdown-continuation-list-item-setext-stop")
+  assert_decision_at_newline_pure(source_id, "para\n===\n", underline => {
     match
       decide_list_item_setext_continuation(
         underline,
@@ -588,8 +555,7 @@ test "continuation decisions: list-item setext Stop" {
     }
   })
 
-  let boundary = continuation_context_at_newline(source_id, "para\n# heading\n")
-  assert_decision_public_state_pure(boundary, () => {
+  assert_decision_at_newline_pure(source_id, "para\n# heading\n", boundary => {
     match
       decide_list_item_setext_continuation(
         boundary,
@@ -603,17 +569,14 @@ test "continuation decisions: list-item setext Stop" {
 }
 
 ///|
-test "continuation action rolls back with ParserContext lookahead" {
-  let source_id = @core.SourceId("markdown-continuation-action-rollback")
-  let ctx = continuation_context_at_newline(source_id, "para\nchild\n")
-  let before_range = ctx.current_token_range()
-  let before_event = ctx.mark()
-  ctx.lookahead(() => {
-    match decide_root_paragraph_continuation(ctx) {
-      Continue(action) => InlineContinuationAction::apply(action, ctx)
-      Stop => abort("expected paragraph continuation")
-    }
+test "continuation action rolls back with SyntaxContext lookahead" {
+  let source_id = @diagnostic.SourceId("markdown-continuation-action-rollback")
+  assert_decision_at_newline_pure(source_id, "para\nchild\n", ctx => {
+    ctx.lookahead(() => {
+      match decide_root_paragraph_continuation(ctx) {
+        Continue(action) => InlineContinuationAction::apply(action, ctx)
+        Stop => abort("expected paragraph continuation")
+      }
+    })
   })
-  inspect(ctx.current_token_range(), content=before_range.to_string())
-  inspect(ctx.mark(), content=(before_event + 1).to_string())
 }

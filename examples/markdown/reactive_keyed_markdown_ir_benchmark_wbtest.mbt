@@ -10,7 +10,7 @@
 priv struct ReactiveKeyedMarkdownIRBenchmarkInput {
   source : String
   edited : String
-  edit : @core.Edit
+  edit : TestEdit
 }
 
 ///|
@@ -51,7 +51,7 @@ fn reactive_keyed_markdown_ir_benchmark_input(
   {
     source,
     edited,
-    edit: @core.Edit::replace(position, position + 1, position + 1),
+    edit: TestEdit::replace(position, position + 1, position + 1),
   }
 }
 
@@ -74,13 +74,13 @@ fn reactive_keyed_markdown_ir_benchmark_loomark_input(
   {
     source,
     edited,
-    edit: @core.Edit::replace(position, position + 1, position + 1),
+    edit: TestEdit::replace(position, position + 1, position + 1),
   }
 }
 
 ///|
 fn reactive_keyed_markdown_ir_benchmark_direct_read(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> MarkdownIR {
   experimental_markdown_ir_from_syntax_snapshot(
     parser.snapshot().read_or_abort(),
@@ -89,11 +89,11 @@ fn reactive_keyed_markdown_ir_benchmark_direct_read(
 
 ///|
 fn markdown_semantic_benchmark_direct_read(
-  parser : @loom.Parser[Block],
+  parser : @reactive.ReactiveParser,
 ) -> MarkdownIR {
   let snapshot = parser.snapshot().read_or_abort()
   experimental_markdown_ir_from_syntax_with_diagnostics(
-    parser.source_id(),
+    parser.snapshot().read_or_abort().source_id,
     snapshot.syntax,
     snapshot.diagnostics,
   )
@@ -101,7 +101,7 @@ fn markdown_semantic_benchmark_direct_read(
 
 ///|
 fn reactive_keyed_markdown_ir_benchmark_direct_block_read(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> Block {
   experimental_markdown_ir_to_block(
     reactive_keyed_markdown_ir_benchmark_direct_read(parser),
@@ -114,16 +114,16 @@ fn benchmark_reactive_keyed_markdown_ir_direct(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @loom.new_syntax_parser(
-    @core.SourceId("markdown-reactive-keyed-benchmark-direct"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-reactive-keyed-benchmark-direct"),
     input.source,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   )
   ignore(reactive_keyed_markdown_ir_benchmark_direct_read(parser))
   b.bench(() => {
-    try! parser.apply_edit(input.edit, input.edited)
+    try! apply_test_edit(parser, input.edit, input.edited)
     b.keep(reactive_keyed_markdown_ir_benchmark_direct_read(parser))
-    try! parser.apply_edit(input.edit, input.source)
+    try! apply_test_edit(parser, input.edit, input.source)
     b.keep(reactive_keyed_markdown_ir_benchmark_direct_read(parser))
   })
 }
@@ -135,10 +135,10 @@ fn benchmark_reactive_keyed_markdown_ir_shell(
   instrumented : Bool,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @loom.new_syntax_parser(
-    @core.SourceId("markdown-reactive-keyed-benchmark-shell"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-reactive-keyed-benchmark-shell"),
     input.source,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   )
   let shell = if instrumented {
     attach_instrumented_reactive_keyed_markdown_ir(parser)
@@ -146,9 +146,9 @@ fn benchmark_reactive_keyed_markdown_ir_shell(
     attach_reactive_keyed_markdown_ir(parser)
   }
   b.bench(() => {
-    try! parser.apply_edit(input.edit, input.edited)
+    try! apply_test_edit(parser, input.edit, input.edited)
     b.keep(shell.read())
-    try! parser.apply_edit(input.edit, input.source)
+    try! apply_test_edit(parser, input.edit, input.source)
     b.keep(shell.read())
   })
   shell.dispose()
@@ -160,16 +160,16 @@ fn benchmark_reactive_keyed_markdown_direct_block(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @loom.new_syntax_parser(
-    @core.SourceId("markdown-reactive-keyed-benchmark-direct-block"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-reactive-keyed-benchmark-direct-block"),
     input.source,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   )
   ignore(reactive_keyed_markdown_ir_benchmark_direct_block_read(parser))
   b.bench(() => {
-    try! parser.apply_edit(input.edit, input.edited)
+    try! apply_test_edit(parser, input.edit, input.edited)
     b.keep(reactive_keyed_markdown_ir_benchmark_direct_block_read(parser))
-    try! parser.apply_edit(input.edit, input.source)
+    try! apply_test_edit(parser, input.edit, input.source)
     b.keep(reactive_keyed_markdown_ir_benchmark_direct_block_read(parser))
   })
 }
@@ -180,16 +180,16 @@ fn benchmark_markdown_projection_attachment(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @loom.new_syntax_parser(
-    @core.SourceId("markdown-projection-attachment-benchmark"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-projection-attachment-benchmark"),
     input.source,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   )
   let attachment = attach_markdown_projection(parser)
   b.bench(() => {
-    try! parser.apply_edit(input.edit, input.edited)
+    try! apply_test_edit(parser, input.edit, input.edited)
     b.keep(attachment.projection())
-    try! parser.apply_edit(input.edit, input.source)
+    try! apply_test_edit(parser, input.edit, input.source)
     b.keep(attachment.projection())
   })
   attachment.dispose()
@@ -201,19 +201,19 @@ fn benchmark_markdown_semantic_attachment_input(
   input : ReactiveKeyedMarkdownIRBenchmarkInput,
   source_id : String,
 ) -> Unit {
-  let parser = try! @loom.new_parser(
-    @core.SourceId(source_id),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId(source_id),
     input.source,
-    markdown_grammar,
+    markdown_language,
   )
   let attachment = MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )
   ignore(attachment.document())
   b.bench(() => {
-    try! parser.apply_edit(input.edit, input.edited)
+    try! apply_test_edit(parser, input.edit, input.edited)
     b.keep(attachment.document())
-    try! parser.apply_edit(input.edit, input.source)
+    try! apply_test_edit(parser, input.edit, input.source)
     b.keep(attachment.document())
   })
   attachment.dispose()
@@ -237,16 +237,16 @@ fn benchmark_markdown_semantic_direct(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @loom.new_parser(
-    @core.SourceId("markdown-semantic-direct-benchmark"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-semantic-direct-benchmark"),
     input.source,
-    markdown_grammar,
+    markdown_language,
   )
   ignore(markdown_semantic_benchmark_direct_read(parser))
   b.bench(() => {
-    try! parser.apply_edit(input.edit, input.edited)
+    try! apply_test_edit(parser, input.edit, input.edited)
     b.keep(markdown_semantic_benchmark_direct_read(parser))
-    try! parser.apply_edit(input.edit, input.source)
+    try! apply_test_edit(parser, input.edit, input.source)
     b.keep(markdown_semantic_benchmark_direct_read(parser))
   })
 }
@@ -257,10 +257,10 @@ fn benchmark_markdown_direct_initial_read(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @loom.new_parser(
-    @core.SourceId("markdown-direct-initial-read-benchmark"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-direct-initial-read-benchmark"),
     input.source,
-    markdown_grammar,
+    markdown_language,
   )
   b.bench(() => b.keep(markdown_semantic_benchmark_direct_read(parser)))
 }
@@ -271,10 +271,10 @@ fn benchmark_markdown_syntax_direct_initial_read(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @loom.new_syntax_parser(
-    @core.SourceId("markdown-syntax-direct-initial-read-benchmark"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-syntax-direct-initial-read-benchmark"),
     input.source,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   )
   b.bench(() => b.keep(reactive_keyed_markdown_ir_benchmark_direct_read(parser)))
 }
@@ -285,10 +285,10 @@ fn benchmark_markdown_semantic_initial_read(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @loom.new_parser(
-    @core.SourceId("markdown-semantic-initial-read-benchmark"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-semantic-initial-read-benchmark"),
     input.source,
-    markdown_grammar,
+    markdown_language,
   )
   b.bench(() => {
     let attachment = MarkdownSemanticAttachment::MarkdownSemanticAttachment(
@@ -305,10 +305,10 @@ fn benchmark_markdown_projection_initial_read(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @loom.new_syntax_parser(
-    @core.SourceId("markdown-projection-initial-read-benchmark"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-projection-initial-read-benchmark"),
     input.source,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   )
   b.bench(() => {
     let attachment = attach_markdown_projection(parser)
@@ -323,17 +323,17 @@ fn benchmark_markdown_compatibility_block_parser(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @loom.new_parser(
-    @core.SourceId("markdown-compatibility-block-benchmark"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-compatibility-block-benchmark"),
     input.source,
-    markdown_grammar,
+    markdown_language,
   )
-  ignore(parser.ast().read_or_abort())
+  ignore(parser_block_ast(parser))
   b.bench(() => {
-    try! parser.apply_edit(input.edit, input.edited)
-    b.keep(parser.ast().read_or_abort())
-    try! parser.apply_edit(input.edit, input.source)
-    b.keep(parser.ast().read_or_abort())
+    try! apply_test_edit(parser, input.edit, input.edited)
+    b.keep(parser_block_ast(parser))
+    try! apply_test_edit(parser, input.edit, input.source)
+    b.keep(parser_block_ast(parser))
   })
 }
 
