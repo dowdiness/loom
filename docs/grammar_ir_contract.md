@@ -32,7 +32,7 @@ emitter) can dispatch any `Choice` by a single-token peek without a tiebreaker.
 
 The interpreter's `Choice` dispatch at runtime simply walks `Alt[]` in declaration
 order and runs the first whose `starts` matches (see
-[`interpreter.mbt`](../loom/grammar/interpreter.mbt), `run_expr`, the
+`interpreter.mbt` *(removed in loom 1.0)*, `run_expr`, the
 `Choice(alts)` arm). It **never** sees a conflict because the build gate already
 enforced one.
 
@@ -41,7 +41,7 @@ enforced one.
 ## 3. Produced `Expr` Nodes
 
 The `#loom.rule` annotation subset lowers to exactly six `@grammar.Expr` variants
-([`emit_grammar_ir.mbt`](../loomgen/emit_grammar_ir.mbt), function `lower`):
+(`emit_grammar_ir.mbt` *(removed in loom 1.0)*, function `lower`):
 
 | EBNF form | Generated `Expr` node | Semantics |
 |---|---|---|
@@ -187,7 +187,7 @@ generation fails closed. Rewrite as `(A | B)?`.
 ### 4.4 For the interpreter: no runtime overlap check
 
 The interpreter's `Choice` dispatch
-([`interpreter.mbt`](../loom/grammar/interpreter.mbt)) is a simple first-match
+(`interpreter.mbt` *(removed in loom 1.0)*) is a simple first-match
 keeps the hot path tight.
 
 ---

@@ -103,7 +103,9 @@ test "recover from mismatched close tag at root" {
   inspect(diagnostics.length() >= 1, content="true")
   let items = diagnostics.items()
   guard items.any(diagnostic => {
-    diagnostic.labels().any(label => label.style() is @diagnostic.LabelStyle::Primary)
+    diagnostic
+    .labels()
+    .any(label => label.style() is @diagnostic.LabelStyle::Primary)
   }) else {
     fail("expected malformed HTML diagnostics to include a primary label")
   }
@@ -124,9 +126,7 @@ test "script content is raw text" {
   // Regression for loom #626: <script>/<style> content must lex as
   // @token.RawText (RawTextLeaf in the tree), not @token.Text (TextLeaf).
   let source_id = @diagnostic.SourceId("html-parser-script-raw-text")
-  let result = @html.parse_cst(
-    source_id, "<script>var x = 1;</script>",
-  )
+  let result = @html.parse_cst(source_id, "<script>var x = 1;</script>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   let raw_text_kind = @syntax.SyntaxKind::RawTextToken.to_raw()
@@ -159,9 +159,7 @@ test "compiled HTML root isolates parse-local native state" {
 ///|
 test "mismatched close tags report diagnostics through close boundary" {
   let source_id = @diagnostic.SourceId("html-parser-close-boundary")
-  let result = @html.parse_cst(
-    source_id, "<div><span></div></span>",
-  )
+  let result = @html.parse_cst(source_id, "<div><span></div></span>")
   let (_, diagnostics) = result
   inspect(diagnostics.length() >= 1, content="true")
 }
@@ -205,9 +203,7 @@ test "unclosed tags report diagnostics after stack remains nonempty" {
 ///|
 test "nested tags and void elements preserve sibling structure" {
   let source_id = @diagnostic.SourceId("html-parser-nested-void-siblings")
-  let result = @html.parse_cst(
-    source_id, "<div><br><span>ok</span></div>",
-  )
+  let result = @html.parse_cst(source_id, "<div><br><span>ok</span></div>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -221,9 +217,7 @@ test "nested tags and void elements preserve sibling structure" {
 ///|
 test "mismatched nesting preserves a valid sibling" {
   let source_id = @diagnostic.SourceId("html-parser-mismatched-valid-sibling")
-  let result = @html.parse_cst(
-    source_id, "<div><span></div><p>ok</p>",
-  )
+  let result = @html.parse_cst(source_id, "<div><span></div><p>ok</p>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length() >= 1, content="true")
   inspect(
@@ -235,9 +229,7 @@ test "mismatched nesting preserves a valid sibling" {
 ///|
 test "extra mismatched close does not prevent the following sibling" {
   let source_id = @diagnostic.SourceId("html-parser-extra-close-sibling")
-  let result = @html.parse_cst(
-    source_id, "<div><span></div></span><p>ok</p>",
-  )
+  let result = @html.parse_cst(source_id, "<div><span></div></span><p>ok</p>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length() >= 1, content="true")
   inspect(
@@ -305,7 +297,9 @@ test "MAX_DEPTH recovery does not poison a later parse" {
   for _ in 0..<520 {
     deep.write_string("<div>")
   }
-  let first_source_id = @diagnostic.SourceId("html-parser-depth-poison-malformed")
+  let first_source_id = @diagnostic.SourceId(
+    "html-parser-depth-poison-malformed",
+  )
   let first = @html.parse_cst(first_source_id, deep.to_string())
   let (_, first_diags) = first
   inspect(first_diags.length() >= 1, content="true")

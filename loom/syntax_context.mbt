@@ -1,23 +1,28 @@
+///|
 /// Control-flow signal to roll back a speculative `try_parse` attempt.
 pub(all) suberror Backtrack
 
+///|
 /// Control-flow signal to unwind to the nearest `recover` boundary.
 pub(all) suberror Recover
 
+///|
 /// Handle to a completed syntax node that can be wrapped via `SyntaxContext::wrap`.
 pub struct CompletedMarker {
-  priv pos : Int
-  priv start_offset : Int
-  priv start_tok_pos : Int
-  priv lookahead_end : Int
+  priv pos : Int32
+  priv start_offset : Int32
+  priv start_tok_pos : Int32
+  priv lookahead_end : Int32
 }
 
+///|
 /// Context key for context-sensitive subtree reuse.
 #derive(Eq, Hash)
 pub struct ReuseScope {
-  priv hash : Int
+  priv hash : Int32
 }
 
+///|
 pub fn[C : Hash] ReuseScope::ReuseScope(
   value : C,
   parent? : ReuseScope,
@@ -28,56 +33,62 @@ pub fn[C : Hash] ReuseScope::ReuseScope(
     None => ()
   }
   value.hash_combine(hasher)
-  { hash: hasher.finalize() }
+  { hash: hasher.finalize(), }
 }
 
+///|
 priv enum RawEvent {
-  Start(kind~ : @seam.RawKind, forward_parent~ : Int?)
+  Start(kind~ : @seam.RawKind, forward_parent~ : Int32?)
   Reuse(
     node~ : @seam.CstNode,
     meta~ : MetaNode,
-    source_start~ : Int,
-    forward_parent~ : Int?,
+    source_start~ : Int32,
+    forward_parent~ : Int32?,
   )
-  Finish(scope~ : ReuseScope?, lookahead_len~ : Int, token_count~ : Int)
+  Finish(scope~ : ReuseScope?, lookahead_len~ : Int32, token_count~ : Int32)
   Token(@seam.RawKind, StringView)
   SyntheticZeroWidth(@seam.RawKind)
   Tombstone
 }
 
+///|
 priv enum MetaChildSource {
   Reused(MetaNode)
   Fresh(MetaNodeDraft)
 }
 
+///|
 priv struct MetaChildDraft {
-  rel_offset : Int
-  text_len : Int
+  rel_offset : Int32
+  text_len : Int32
   kind : @seam.RawKind
   source : MetaChildSource
 }
 
+///|
 priv struct MetaNodeDraft {
   scope : ReuseScope?
-  lookahead_len : Int
-  token_count : Int
+  lookahead_len : Int32
+  token_count : Int32
   children : Array[MetaChildDraft]
 }
 
+///|
 priv struct MetaFrame {
   kind : @seam.RawKind
-  start_rel_offset : Int
-  mut byte_len : Int
+  start_rel_offset : Int32
+  mut byte_len : Int32
   children : Array[MetaChildDraft]
 }
 
+///|
 fn bind_repeat_group_children(
   rg : @seam.CstNode,
-  slot : Int,
-  rg_start : Int,
+  slot : Int32,
+  rg_start : Int32,
   draft_children : Array[MetaChildDraft],
   out : Array[MetaChild],
-  mc_idx : Ref[Int],
+  mc_idx : Ref[Int32],
 ) -> Unit {
   for elem in rg.children() {
     match elem {
@@ -89,7 +100,9 @@ fn bind_repeat_group_children(
         } else {
           let i = mc_idx.val
           if i >= draft_children.length() {
-            abort("internal invariant violated: CST child exceeds MetaNode draft")
+            abort(
+              "internal invariant violated: CST child exceeds MetaNode draft",
+            )
           }
           let dc = draft_children[i]
           let meta = match dc.source {
@@ -111,6 +124,7 @@ fn bind_repeat_group_children(
   }
 }
 
+///|
 fn bind_meta_tree(cst : @seam.CstNode, draft : MetaNodeDraft) -> MetaNode {
   let draft_children = draft.children
   if draft_children.is_empty() {
@@ -122,7 +136,7 @@ fn bind_meta_tree(cst : @seam.CstNode, draft : MetaNodeDraft) -> MetaNode {
     }
   }
   let out : Array[MetaChild] = Array(capacity=draft_children.length())
-  let mc_idx : Ref[Int] = Ref(0)
+  let mc_idx : Ref[Int32] = Ref(0)
   let mut off = 0
   let cst_children = cst.children()
   for slot = 0; slot < cst_children.length(); slot = slot + 1 {
@@ -135,7 +149,9 @@ fn bind_meta_tree(cst : @seam.CstNode, draft : MetaNodeDraft) -> MetaNode {
         } else {
           let i = mc_idx.val
           if i >= draft_children.length() {
-            abort("internal invariant violated: CST child exceeds MetaNode draft")
+            abort(
+              "internal invariant violated: CST child exceeds MetaNode draft",
+            )
           }
           let dc = draft_children[i]
           let meta = match dc.source {
@@ -167,32 +183,34 @@ fn bind_meta_tree(cst : @seam.CstNode, draft : MetaNodeDraft) -> MetaNode {
   }
 }
 
+///|
 /// Structured, error-polymorphic parsing context passed to grammar rules.
 pub struct SyntaxContext[T, K] {
   priv source_id : @diagnostic.SourceId
   priv source : String
   priv tokens : ReadOnlyArray[TokenInfo[T]]
-  priv starts : ReadOnlyArray[Int]
-  priv mut pos : Int
+  priv starts : ReadOnlyArray[Int32]
+  priv mut pos : Int32
   priv events : Array[RawEvent]
   priv diagnostics : Array[@diagnostic.Diagnostic]
-  priv max_errors : Int
+  priv max_errors : Int32
   priv mut error_limit_reached : Bool
   priv scope_stack : Array[ReuseScope]
-  priv lookahead_stack : Array[Int]
+  priv lookahead_stack : Array[Int32]
   priv policy : @seam.CstMetadataPolicy
   priv trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
   priv eof_raw_kind : @seam.RawKind
   priv reuse : ReuseCursor?
-  priv mut reuse_count : Int
+  priv mut reuse_count : Int32
   priv _marker : K?
 }
 
+///|
 fn[T, K] SyntaxContext::new(
   source_id : @diagnostic.SourceId,
   source : String,
   lex : LexResult[T],
-  max_errors : Int,
+  max_errors : Int32,
   policy : @seam.CstMetadataPolicy,
   trivia_raw_kinds : ReadOnlyArray[@seam.RawKind],
   eof_raw_kind : @seam.RawKind,
@@ -223,9 +241,10 @@ fn[T, K] SyntaxContext::new(
   }
 }
 
+///|
 fn[T, K] SyntaxContext::record_lookahead_end(
   self : SyntaxContext[T, K],
-  end_offset : Int,
+  end_offset : Int32,
 ) -> Unit {
   let n = self.lookahead_stack.length()
   if n > 0 && end_offset > self.lookahead_stack[n - 1] {
@@ -233,9 +252,10 @@ fn[T, K] SyntaxContext::record_lookahead_end(
   }
 }
 
+///|
 fn[T, K] SyntaxContext::record_token_peek(
   self : SyntaxContext[T, K],
-  idx : Int,
+  idx : Int32,
 ) -> Unit {
   let end_offset = if idx < self.tokens.length() {
     self.starts[idx] + self.tokens[idx].len
@@ -245,7 +265,8 @@ fn[T, K] SyntaxContext::record_token_peek(
   self.record_lookahead_end(end_offset)
 }
 
-fn[T, K] SyntaxContext::pop_lookahead(self : SyntaxContext[T, K]) -> Int {
+///|
+fn[T, K] SyntaxContext::pop_lookahead(self : SyntaxContext[T, K]) -> Int32 {
   let top = match self.lookahead_stack.pop() {
     Some(v) => v
     None => abort("internal invariant violated: lookahead_stack underflow")
@@ -254,6 +275,7 @@ fn[T, K] SyntaxContext::pop_lookahead(self : SyntaxContext[T, K]) -> Int {
   top
 }
 
+///|
 fn[T, K] SyntaxContext::current_scope(
   self : SyntaxContext[T, K],
 ) -> ReuseScope? {
@@ -265,7 +287,10 @@ fn[T, K] SyntaxContext::current_scope(
   }
 }
 
-fn[T, K] SyntaxContext::current_byte_offset(self : SyntaxContext[T, K]) -> Int {
+///|
+fn[T, K] SyntaxContext::current_byte_offset(
+  self : SyntaxContext[T, K],
+) -> Int32 {
   if self.pos < self.starts.length() {
     self.starts[self.pos]
   } else {
@@ -273,10 +298,11 @@ fn[T, K] SyntaxContext::current_byte_offset(self : SyntaxContext[T, K]) -> Int {
   }
 }
 
+///|
 fn[T, K] SyntaxContext::advance_reused(
   self : SyntaxContext[T, K],
-  token_count : Int,
-  target_len : Int,
+  token_count : Int32,
+  target_len : Int32,
 ) -> Bool {
   let next_pos = self.pos + token_count
   let len = self.tokens.length()
@@ -297,6 +323,7 @@ fn[T, K] SyntaxContext::advance_reused(
   }
 }
 
+///|
 fn[T : @seam.ToRawKind, K] SyntaxContext::is_trivia_token(
   self : SyntaxContext[T, K],
   tok : T,
@@ -317,10 +344,11 @@ fn[T : @seam.ToRawKind, K] SyntaxContext::is_trivia_token(
   false
 }
 
+///|
 fn[T : TokenKinds, K] SyntaxContext::next_non_trivia_index(
   self : SyntaxContext[T, K],
-  from : Int,
-) -> Int {
+  from : Int32,
+) -> Int32 {
   let mut i = from
   let len = self.tokens.length()
   while i < len && self.is_trivia_token(self.tokens[i].token) {
@@ -329,6 +357,7 @@ fn[T : TokenKinds, K] SyntaxContext::next_non_trivia_index(
   i
 }
 
+///|
 fn[T : TokenKinds, K] SyntaxContext::flush_leading_trivia(
   self : SyntaxContext[T, K],
 ) -> Unit {
@@ -342,6 +371,7 @@ fn[T : TokenKinds, K] SyntaxContext::flush_leading_trivia(
   }
 }
 
+///|
 fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
   self : SyntaxContext[T, K],
   kind : K,
@@ -366,12 +396,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
   self.record_lookahead_end(new_lookahead_end)
   let ev_pos = self.events.length()
   self.events.push(
-    Reuse(
-      node=candidate,
-      meta~,
-      source_start=start_offset,
-      forward_parent=None,
-    ),
+    Reuse(node=candidate, meta~, source_start=start_offset, forward_parent=None),
   )
   self.reuse_count += 1
   Some({
@@ -382,9 +407,10 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
   })
 }
 
+///|
 fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
   self : SyntaxContext[T, K],
-) -> (@seam.SyntaxNode, DiagnosticSet, Int, MetaNode) {
+) -> (@seam.SyntaxNode, DiagnosticSet, Int32, MetaNode) {
   self.flush_leading_trivia()
   let buf = @seam.EventBuffer::new()
   let frames : Array[MetaFrame] = [
@@ -461,7 +487,8 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
         buf.push(FinishNode)
         let frame = match frames.pop() {
           Some(f) => f
-          None => abort("internal invariant violated: MetaFrame stack underflow")
+          None =>
+            abort("internal invariant violated: MetaFrame stack underflow")
         }
         let draft : MetaNodeDraft = {
           scope,
@@ -486,7 +513,10 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
       SyntheticZeroWidth(k) => buf.push_parser_synthetic_zero_width_token(k)
     }
   }
-  let cst = buf.build_tree(@seam.ToRawKind::to_raw(K::root()), policy=self.policy) catch {
+  let cst = buf.build_tree(
+    @seam.ToRawKind::to_raw(K::root()),
+    policy=self.policy,
+  ) catch {
     e => abort("internal CST event stream error: " + @debug.to_string(e))
   }
   let root_frame = frames[0]
@@ -506,9 +536,8 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
 
 // --- Lookahead & inspection ---
 
-pub fn[T : TokenKinds, K] SyntaxContext::peek(
-  self : SyntaxContext[T, K],
-) -> T {
+///|
+pub fn[T : TokenKinds, K] SyntaxContext::peek(self : SyntaxContext[T, K]) -> T {
   let idx = self.next_non_trivia_index(self.pos)
   self.record_token_peek(idx)
   if idx < self.tokens.length() {
@@ -518,9 +547,10 @@ pub fn[T : TokenKinds, K] SyntaxContext::peek(
   }
 }
 
+///|
 pub fn[T : TokenKinds, K] SyntaxContext::peek_ahead(
   self : SyntaxContext[T, K],
-  offset : Int,
+  offset : Int32,
 ) -> T {
   let mut idx = self.next_non_trivia_index(self.pos)
   let mut remaining = offset
@@ -537,6 +567,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::peek_ahead(
   }
 }
 
+///|
 pub fn[T : TokenKinds, K] SyntaxContext::peek_past(
   self : SyntaxContext[T, K],
   skip : (T) -> Bool,
@@ -554,6 +585,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::peek_past(
   }
 }
 
+///|
 pub fn[T : TokenKinds, K] SyntaxContext::at(
   self : SyntaxContext[T, K],
   token : T,
@@ -561,6 +593,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::at(
   self.peek() == token
 }
 
+///|
 pub fn[T : TokenKinds, K] SyntaxContext::at_immediately(
   self : SyntaxContext[T, K],
   token : T,
@@ -573,14 +606,17 @@ pub fn[T : TokenKinds, K] SyntaxContext::at_immediately(
   }
 }
 
+///|
 pub fn[T : TokenKinds, K] SyntaxContext::at_eof(
   self : SyntaxContext[T, K],
 ) -> Bool {
   let idx = self.next_non_trivia_index(self.pos)
   self.record_token_peek(idx)
-  idx >= self.tokens.length() || @seam.ToRawKind::to_raw(self.tokens[idx].token) == self.eof_raw_kind
+  idx >= self.tokens.length() ||
+  @seam.ToRawKind::to_raw(self.tokens[idx].token) == self.eof_raw_kind
 }
 
+///|
 pub fn[T : TokenKinds, K] SyntaxContext::current_text(
   self : SyntaxContext[T, K],
 ) -> StringView {
@@ -594,6 +630,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::current_text(
   }
 }
 
+///|
 pub fn[T : TokenKinds, K] SyntaxContext::current_range(
   self : SyntaxContext[T, K],
 ) -> @diagnostic.TextRange {
@@ -613,6 +650,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::current_range(
 
 // --- Token consumption & placeholders ---
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump(
   self : SyntaxContext[T, K],
   kind : K,
@@ -628,12 +666,14 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump(
   }
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_as_error(
   self : SyntaxContext[T, K],
 ) -> Unit {
   self.bump(K::error())
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::eat(
   self : SyntaxContext[T, K],
   token : T,
@@ -647,16 +687,18 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::eat(
   }
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect(
   self : SyntaxContext[T, K],
   token : T,
   as_~ : K,
 ) -> Unit {
-  if !self.eat(token, as_=as_) {
+  if !self.eat(token, as_~) {
     self.error_expected(Show::to_string(token))
   }
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_immediately(
   self : SyntaxContext[T, K],
   token : T,
@@ -674,17 +716,19 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_immediately(
   }
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_or_recover(
   self : SyntaxContext[T, K],
   token : T,
   as_~ : K,
 ) -> Unit raise Recover {
-  if !self.eat(token, as_=as_) {
+  if !self.eat(token, as_~) {
     self.error_expected(Show::to_string(token))
     raise Recover
   }
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_while(
   self : SyntaxContext[T, K],
   pred : (T) -> Bool,
@@ -695,6 +739,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_while(
   }
 }
 
+///|
 pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(
   self : SyntaxContext[T, K],
   kind : K,
@@ -704,6 +749,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(
 
 // --- Structured nodes, backtracking & recovery ---
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   self : SyntaxContext[T, K],
   kind : K,
@@ -733,9 +779,10 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
       token_count=self.pos - start_tok_pos,
     ),
   )
-  { pos: start_pos, start_offset, start_tok_pos, lookahead_end }
+  { pos: start_pos, start_offset, start_tok_pos, lookahead_end, }
 }
 
+///|
 pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
   self : SyntaxContext[T, K],
   completed : CompletedMarker,
@@ -784,6 +831,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
   }
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
   self : SyntaxContext[T, K],
   kind : K,
@@ -801,9 +849,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   let start_pos = self.events.length()
   self.events.push(Start(kind=raw_kind, forward_parent=None))
-  try {
-    body()
-  } catch {
+  body() catch {
     Recover => {
       let _ = self.skip_until(sync_at)
     }
@@ -816,9 +862,10 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
       token_count=self.pos - start_tok_pos,
     ),
   )
-  { pos: start_pos, start_offset, start_tok_pos, lookahead_end }
+  { pos: start_pos, start_offset, start_tok_pos, lookahead_end, }
 }
 
+///|
 pub fn[T, K, R] SyntaxContext::try_parse(
   self : SyntaxContext[T, K],
   body : () -> R raise Backtrack,
@@ -828,9 +875,7 @@ pub fn[T, K, R] SyntaxContext::try_parse(
   let saved_diags = self.diagnostics.length()
   let saved_limit = self.error_limit_reached
   let saved_reuse = self.reuse_count
-  try {
-    Some(body())
-  } catch {
+  Some(body()) catch {
     Backtrack => {
       self.pos = saved_pos
       self.events.truncate(saved_events)
@@ -842,6 +887,7 @@ pub fn[T, K, R] SyntaxContext::try_parse(
   }
 }
 
+///|
 pub fn[T, K, R] SyntaxContext::lookahead(
   self : SyntaxContext[T, K],
   body : () -> R raise?,
@@ -861,10 +907,11 @@ pub fn[T, K, R] SyntaxContext::lookahead(
   body()
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until(
   self : SyntaxContext[T, K],
   stop : (T) -> Bool,
-) -> Int {
+) -> Int32 {
   let mut skipped = 0
   while !self.at_eof() && !stop(self.peek()) {
     self.bump_as_error()
@@ -873,11 +920,12 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until(
   skipped
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until_balanced(
   self : SyntaxContext[T, K],
   open : (T) -> Bool,
   close : (T) -> Bool,
-) -> Int {
+) -> Int32 {
   let mut depth = 0
   let mut skipped = 0
   while !self.at_eof() {
@@ -903,6 +951,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until_balanced(
 
 // --- Incremental reuse scope ---
 
+///|
 pub fn[T, K, R] SyntaxContext::with_reuse_scope(
   self : SyntaxContext[T, K],
   scope : ReuseScope,
@@ -954,6 +1003,7 @@ pub fn[T, K] SyntaxContext::report(
   self.diagnostics.push(diagnostic)
 }
 
+///|
 pub fn[T : TokenKinds, K] SyntaxContext::error_at_current(
   self : SyntaxContext[T, K],
   message : String,
@@ -962,6 +1012,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::error_at_current(
   self.error_at(self.current_range(), message, code?)
 }
 
+///|
 pub fn[T, K] SyntaxContext::error_at(
   self : SyntaxContext[T, K],
   range : @diagnostic.TextRange,
@@ -980,6 +1031,7 @@ pub fn[T, K] SyntaxContext::error_at(
   )
 }
 
+///|
 pub fn[T : TokenKinds, K] SyntaxContext::error_expected(
   self : SyntaxContext[T, K],
   expected : String,

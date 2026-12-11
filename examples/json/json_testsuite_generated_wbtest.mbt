@@ -63,7 +63,10 @@
 // - n_structure_single_eacute.json
 
 ///|
-fn json_testsuite_accepts(source_id : @diagnostic.SourceId, source : String) -> Bool {
+fn json_testsuite_accepts(
+  source_id : @diagnostic.SourceId,
+  source : String,
+) -> Bool {
   try parse(source_id, source) catch {
     _ => false
   } noraise {

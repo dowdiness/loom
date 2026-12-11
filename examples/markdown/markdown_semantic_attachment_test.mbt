@@ -34,7 +34,8 @@ fn markdown_semantic_attachment_test_replace_all(
   current : String,
   updated : String,
 ) -> Unit {
-  try! apply_test_edit(parser, 
+  try! apply_test_edit(
+    parser,
     TestEdit::new(0, current.length(), updated.length()),
     updated,
   )
@@ -123,7 +124,9 @@ test "Markdown semantic attachment follows edits and fresh semantic lowering" {
 
 ///|
 test "Markdown semantic attachment keeps opaque diagnostic arrays defensive" {
-  let source_id = @diagnostic.SourceId("markdown-semantic-attachment-diagnostics")
+  let source_id = @diagnostic.SourceId(
+    "markdown-semantic-attachment-diagnostics",
+  )
   let source = "[text](\n"
   let parser = markdown_semantic_attachment_test_parser(source_id, source)
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
@@ -182,7 +185,9 @@ test "Markdown semantic attachment returns retained owning documents" {
 
 ///|
 test "Markdown semantic attachment source_document reads are independent" {
-  let source_id = @diagnostic.SourceId("markdown-semantic-attachment-source-reads")
+  let source_id = @diagnostic.SourceId(
+    "markdown-semantic-attachment-source-reads",
+  )
   let source = "# old\n\nparagraph\n"
   let updated = "> new\n\nparagraph\n"
   let parser = markdown_semantic_attachment_test_parser(source_id, source)
@@ -216,7 +221,9 @@ test "Markdown semantic attachment source_document reads are independent" {
 
 ///|
 test "Markdown semantic attachment disposal before first read is safe" {
-  let source_id = @diagnostic.SourceId("markdown-semantic-attachment-early-dispose")
+  let source_id = @diagnostic.SourceId(
+    "markdown-semantic-attachment-early-dispose",
+  )
   let source = "# heading\n"
   let parser = markdown_semantic_attachment_test_parser(source_id, source)
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
@@ -247,7 +254,9 @@ test "panic Markdown semantic attachment rejects reads after disposal" {
 ///|
 test "panic Markdown semantic attachment rejects source_document after disposal" {
   let parser = markdown_semantic_attachment_test_parser(
-    @diagnostic.SourceId("markdown-semantic-attachment-disposed-source-document"),
+    @diagnostic.SourceId(
+      "markdown-semantic-attachment-disposed-source-document",
+    ),
     "paragraph\n",
   )
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(

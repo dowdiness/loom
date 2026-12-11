@@ -86,7 +86,9 @@ test "quoted list continuation keeps CST ownership and lossless text" {
     "> - [label]\n>   next\n\n[label]: /url\n", "> - plain\n>   next\n", "> > - plain\n> >   next\n",
   ]
   for source in sources {
-    let source_id = @diagnostic.SourceId("markdown-quoted-list-continuation-cst")
+    let source_id = @diagnostic.SourceId(
+      "markdown-quoted-list-continuation-cst",
+    )
     let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
     assert_true(diagnostics.is_empty())
     let root = @seam.SyntaxNode::from_cst(cst)

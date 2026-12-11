@@ -4,9 +4,10 @@ test "official lexer adapter keeps ASI and EOF" {
     @diagnostic.SourceId("moonbit-lexer-asi"),
     "let x = 1\nlet y = 2\n",
   )
-  let summary = tokens.iter().map(fn(info) {
-    info.token.to_string() + ":" + info.len.to_string()
-  }).to_array()
+  let summary = tokens
+    .iter()
+    .map(fn(info) { info.token.to_string() + ":" + info.len.to_string() })
+    .to_array()
   debug_inspect(
     summary,
     content=(

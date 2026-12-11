@@ -5,7 +5,9 @@ fn assert_inline_angle_parser_matches_fresh(
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let fresh = @reactive.ReactiveParser(source_id, source, @markdown.markdown_language)
+  let fresh = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
+  )
   assert_eq(parser.source().read_or_abort(), source)
   let syntax = parser.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
@@ -176,11 +178,15 @@ test "incremental inline angle candidates match fresh parsing at every boundary"
 
 ///|
 test "CommonMark example 91 edits and restores match fresh parsing" {
-  let source_id = @diagnostic.SourceId("markdown-commonmark-example-91-incremental")
+  let source_id = @diagnostic.SourceId(
+    "markdown-commonmark-example-91-incremental",
+  )
   let fixture = commonmark_html_fixture_case_by_example(91).unwrap()
   let source = fixture.source
   let expected = fixture.expected_html
-  let parser = @reactive.ReactiveParser(source_id, source, @markdown.markdown_language)
+  let parser = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
+  )
   assert_inline_angle_parser_matches_fresh(source_id, parser, source, expected)
 
   guard source.find("\n---\nof dashes") is Some(anchor_start) else {
@@ -190,7 +196,11 @@ test "CommonMark example 91 edits and restores match fresh parsing" {
   let invalid_underline = source[:underline_start].to_owned() +
     "-x-" +
     source[underline_start + 3:].to_owned()
-  apply_test_edit(parser, TestEdit::new(underline_start, 3, 3), invalid_underline)
+  apply_test_edit(
+    parser,
+    TestEdit::new(underline_start, 3, 3),
+    invalid_underline,
+  )
   assert_inline_angle_parser_matches_fresh(
     source_id, parser, invalid_underline, "<h2>`Foo</h2>\n<p>`</p>\n<p><a title=\"a lot\n-x-\nof dashes\"/></p>\n",
   )
@@ -204,14 +214,16 @@ test "CommonMark example 91 edits and restores match fresh parsing" {
   let edited_content = source[:content_start].to_owned() +
     inserted +
     source[content_start:].to_owned()
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::insert(content_start, inserted.length()),
     edited_content,
   )
   assert_inline_angle_parser_matches_fresh(
     source_id, parser, edited_content, "<h2>`Foo</h2>\n<p>`</p>\n<h2>&lt;a title=&quot;very a lot</h2>\n<p>of dashes&quot;/&gt;</p>\n",
   )
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::delete(content_start, content_start + inserted.length()),
     source,
   )
@@ -232,11 +244,13 @@ test "inline angle index invalidation is isolated across parser sessions" {
   let parser_b = @reactive.ReactiveParser(
     source_id_b, source_b, @markdown.markdown_language,
   )
-  apply_test_edit(parser_a, 
+  apply_test_edit(
+    parser_a,
     TestEdit::insert("x <!--open".length(), "-->".length()),
     updated_a,
   )
-  apply_test_edit(parser_b, 
+  apply_test_edit(
+    parser_b,
     TestEdit::new("x <?pi".length(), "?>".length(), 0),
     updated_b,
   )

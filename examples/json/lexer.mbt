@@ -94,7 +94,7 @@ fn lex_string(view : StringView) -> @loom.LexStep[Token] {
       i = i + next_cu_len(view, i)
     }
   }
-  @loom.LexStep::Invalid(offset=0, len=len, message="unterminated string")
+  @loom.LexStep::Invalid(offset=0, len~, message="unterminated string")
 }
 
 ///|
@@ -244,7 +244,9 @@ pub fn print_token_info(token_info : @loom.TokenInfo[Token]) -> String {
 
 ///|
 /// Format an array of TokenInfos for display.
-pub fn print_token_infos(tokens : ReadOnlyArray[@loom.TokenInfo[Token]]) -> String {
+pub fn print_token_infos(
+  tokens : ReadOnlyArray[@loom.TokenInfo[Token]],
+) -> String {
   let parts : Array[String] = []
   for token_info in tokens {
     parts.push(print_token_info(token_info))

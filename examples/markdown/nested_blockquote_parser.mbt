@@ -323,9 +323,7 @@ fn parse_repeated_nested_block_quote_block(
   marker_end_column : Int32,
 ) -> Unit {
   ctx.with_reuse_scope(
-    block_quote_content_reuse_scope(
-      content_column, marker_end_column, depth,
-    ),
+    block_quote_content_reuse_scope(content_column, marker_end_column, depth),
     fn() {
       if repeated_nested_block_quote_paragraph_starts(
           ctx,
@@ -368,7 +366,13 @@ fn parse_nested_block_quote_level(
       abort("nested blockquote marker depth changed after lookahead")
     }
     let mut next_depth = if level < target_depth {
-      parse_nested_block_quote_level(ctx, ownership, level + 1, target_depth, None)
+      parse_nested_block_quote_level(
+        ctx,
+        ownership,
+        level + 1,
+        target_depth,
+        None,
+      )
     } else {
       parse_repeated_nested_block_quote_block(
         ctx, ownership, level, content_column, marker_end_column,
@@ -404,7 +408,11 @@ fn parse_nested_block_quote_level(
       }
       if next_depth > level {
         next_depth = parse_nested_block_quote_level(
-          ctx, ownership, level + 1, next_depth, None,
+          ctx,
+          ownership,
+          level + 1,
+          next_depth,
+          None,
         )
       } else {
         parse_repeated_nested_block_quote_block(

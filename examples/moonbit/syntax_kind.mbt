@@ -683,16 +683,16 @@ pub extend MoonbitSyntaxKind with Eq::{equal, not_equal}
 pub extend MoonbitSyntaxKind with Show::{output, to_string}
 
 ///|
-pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with root() {
+pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with fn root() {
   SourceFileNode
 }
 
 ///|
-pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with error() {
+pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with fn error() {
   ErrorToken
 }
 
 ///|
-pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with incomplete() {
+pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with fn incomplete() {
   IncompleteToken
 }

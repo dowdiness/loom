@@ -89,9 +89,9 @@ priv struct BlockQuoteLineContext {
 /// Both quote parsers carry physical layout and effective depth into child nodes.
 /// Prefix ownership is already part of the enclosing quote's context.
 fn block_quote_content_reuse_scope(
-  content_column : Int,
-  marker_end_column : Int,
-  depth : Int,
+  content_column : Int32,
+  marker_end_column : Int32,
+  depth : Int32,
 ) -> @loom.ReuseScope {
   @loom.ReuseScope((60, marker_end_column, content_column, depth))
 }
@@ -373,11 +373,9 @@ fn try_parse_setext_heading(
         Some(_) => ctx.bump(IndentationToken)
         None => ()
       }
-      parse_indexed_inline_container(
-        ctx,
-        InlineParsePolicy::setext_heading(),
-        () => decide_setext_continuation(ctx),
-      )
+      parse_indexed_inline_container(ctx, InlineParsePolicy::setext_heading(), () => {
+        decide_setext_continuation(ctx)
+      })
       if !consume_setext_underline_after_newline(
           ctx,
           allow_list_marker=true,
@@ -893,7 +891,11 @@ fn parse_block_quote_marker_scoped_list(
 ) -> Unit {
   let scope = @loom.ReuseScope(
     (
-      if list_kind is UnorderedListNode { 10 } else { 11 },
+      if list_kind is UnorderedListNode {
+        10
+      } else {
+        11
+      },
       content_column,
       marker_end_column,
       quote.depth,
@@ -906,7 +908,8 @@ fn parse_block_quote_marker_scoped_list(
           break
         }
         parse_item(ctx)
-        match block_quote_list_continuation_columns(ctx, marker_matches, quote) {
+        match
+          block_quote_list_continuation_columns(ctx, marker_matches, quote) {
           Some((next_content_column, next_marker_end_column)) => {
             ignore(
               consume_quoted_list_item_separator_if_matching(
@@ -2506,18 +2509,15 @@ fn parse_indented_code_block_from_current_line(
   ctx : @loom.SyntaxContext[Token, SyntaxKind],
   min_indent~ : Int32,
 ) -> Unit {
-  ctx.with_reuse_scope(
-    @loom.ReuseScope((52, min_indent)),
-    fn() {
-      let _ = ctx.node(CodeBlockNode, fn() {
-        emit_indented_code_line(ctx)
-        if ctx.peek() is Newline {
-          ctx.bump(NewlineToken)
-        }
-        consume_indented_code_body(ctx, min_indent)
-      })
-    },
-  )
+  ctx.with_reuse_scope(@loom.ReuseScope((52, min_indent)), fn() {
+    let _ = ctx.node(CodeBlockNode, fn() {
+      emit_indented_code_line(ctx)
+      if ctx.peek() is Newline {
+        ctx.bump(NewlineToken)
+      }
+      consume_indented_code_body(ctx, min_indent)
+    })
+  })
 }
 
 ///|
@@ -2795,21 +2795,24 @@ fn parse_ordered_list_at_min_indent_with_first_item_column(
   first_item_marker_start_column : Int32?,
 ) -> Unit {
   ctx.with_reuse_scope(
-    @loom.ReuseScope((42, min_indent, first_item_marker_start_column.unwrap_or(-1))),
+    @loom.ReuseScope(
+      (42, min_indent, first_item_marker_start_column.unwrap_or(-1)),
+    ),
     fn() {
-    let _ = ctx.node(OrderedListNode, fn() {
-      match current_ordered_list_marker(ctx) {
-        Some(opening_marker) =>
-          parse_list_items_at_min_indent(
-            ctx,
-            Ordered(opening_marker),
-            min_indent,
-            first_item_marker_start_column,
-          )
-        None => ()
-      }
-    })
-  })
+      let _ = ctx.node(OrderedListNode, fn() {
+        match current_ordered_list_marker(ctx) {
+          Some(opening_marker) =>
+            parse_list_items_at_min_indent(
+              ctx,
+              Ordered(opening_marker),
+              min_indent,
+              first_item_marker_start_column,
+            )
+          None => ()
+        }
+      })
+    },
+  )
 }
 
 ///|
@@ -3131,39 +3134,36 @@ fn parse_quoted_code_block_with_prefix(
   prefix : LinePrefix?,
   quote_depth~ : Int32,
 ) -> Unit {
-  ctx.with_reuse_scope(
-    @loom.ReuseScope((51, quote_depth)),
-    fn() {
-      let _ = ctx.node(CodeBlockNode, fn() {
-        match prefix {
-          Some(_) => ctx.bump(IndentationToken)
-          None => ()
-        }
-        ctx.bump(CodeFenceOpenToken)
-        while ctx.peek() != EOF {
-          match ctx.peek() {
-            CodeFenceClose => {
-              ctx.bump(CodeFenceCloseToken)
-              if ctx.peek() is Newline {
-                ctx.bump(NewlineToken)
-              }
-              break
+  ctx.with_reuse_scope(@loom.ReuseScope((51, quote_depth)), fn() {
+    let _ = ctx.node(CodeBlockNode, fn() {
+      match prefix {
+        Some(_) => ctx.bump(IndentationToken)
+        None => ()
+      }
+      ctx.bump(CodeFenceOpenToken)
+      while ctx.peek() != EOF {
+        match ctx.peek() {
+          CodeFenceClose => {
+            ctx.bump(CodeFenceCloseToken)
+            if ctx.peek() is Newline {
+              ctx.bump(NewlineToken)
             }
-            CodeText(_) => ctx.bump(CodeTextToken)
-            Indentation(_) if ctx.peek_ahead(1) is BlockQuoteMarker &&
-              ctx.lookahead(() => {
-                ctx.bump(IndentationToken)
-                quote_marker_count(ctx.current_text()) == quote_depth
-              }) => ctx.bump(IndentationToken)
-            BlockQuoteMarker if quote_marker_count(ctx.current_text()) ==
-              quote_depth => ctx.bump(BlockQuoteMarkerToken)
-            Newline => ctx.bump(NewlineToken)
-            BlankLine | _ => break
+            break
           }
+          CodeText(_) => ctx.bump(CodeTextToken)
+          Indentation(_) if ctx.peek_ahead(1) is BlockQuoteMarker &&
+            ctx.lookahead(() => {
+              ctx.bump(IndentationToken)
+              quote_marker_count(ctx.current_text()) == quote_depth
+            }) => ctx.bump(IndentationToken)
+          BlockQuoteMarker if quote_marker_count(ctx.current_text()) ==
+            quote_depth => ctx.bump(BlockQuoteMarkerToken)
+          Newline => ctx.bump(NewlineToken)
+          BlankLine | _ => break
         }
-      })
-    },
-  )
+      }
+    })
+  })
 }
 
 ///|
@@ -3174,19 +3174,16 @@ fn parse_indented_code_block_at_min_indent(
   ctx : @loom.SyntaxContext[Token, SyntaxKind],
   min_indent : Int32,
 ) -> Unit {
-  ctx.with_reuse_scope(
-    @loom.ReuseScope((53, min_indent)),
-    fn() {
-      let _ = ctx.node(CodeBlockNode, fn() {
-        consume_indented_code_body(ctx, min_indent)
-        if ctx.peek() is Newline {
-          ctx.bump(NewlineToken)
-        } else if ctx.peek() is BlankLine {
-          ctx.bump(BlankLineToken)
-        }
-      })
-    },
-  )
+  ctx.with_reuse_scope(@loom.ReuseScope((53, min_indent)), fn() {
+    let _ = ctx.node(CodeBlockNode, fn() {
+      consume_indented_code_body(ctx, min_indent)
+      if ctx.peek() is Newline {
+        ctx.bump(NewlineToken)
+      } else if ctx.peek() is BlankLine {
+        ctx.bump(BlankLineToken)
+      }
+    })
+  })
 }
 
 ///|

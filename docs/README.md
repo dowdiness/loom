@@ -33,6 +33,7 @@ Framework-level:
 - [../diagnostic-moji/README.mbt.md](../diagnostic-moji/README.mbt.md) — opt-in grapheme-aware display-cell rendering for structured diagnostics
 - [../diagnostic-pretty/README.mbt.md](../diagnostic-pretty/README.mbt.md) — opt-in width-aware Unicode report layouts with semantic annotations
 - [api/choosing-a-parser.md](api/choosing-a-parser.md) — when to reach for `ImperativeParser` directly instead of the unified `Parser[Ast]`
+- [api/loom-api-specification.md](api/loom-api-specification.md) — MoonBit 1.0 `loom` API specification
 - [api/api-contract.md](api/api-contract.md) — `Parser[Ast]` API contract and stability guarantees
 - [api/imperative-api-contract.md](api/imperative-api-contract.md) — `ImperativeParser` API contract
 - [api/projection-guide.md](api/projection-guide.md) — CST → private IR → semantic model projection guide, including direct CST shape validation
@@ -236,7 +237,7 @@ Point-in-time diagnoses. Dated snapshots — verify against current code before 
 
 ### Examples
 
-Each example demonstrates a different `@loom.Grammar` feature axis:
+Each example demonstrates a different `@loom.Language` feature axis:
 
 
 - [../examples/css/](../examples/css/) — `#loom.rule` EBNF syntax `~` (Emit), `!` (EmitOr), `@until` (ErrorUntil) with parity-verified CSS declaration-list grammar

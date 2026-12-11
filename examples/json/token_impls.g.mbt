@@ -1,5 +1,5 @@
 ///|
-pub impl Show for Token with output(self, logger) {
+pub impl Show for Token with fn output(self, logger) {
   logger.write_string(
     match self {
       LBrace => "{"
@@ -22,7 +22,7 @@ pub impl Show for Token with output(self, logger) {
 
 ///|
 /// Maps tokens to the same raw-kind space as SyntaxKind.
-pub impl @seam.ToRawKind for Token with to_raw(self) {
+pub impl @seam.ToRawKind for Token with fn to_raw(self) {
   let n : Int32 = match self {
     LBrace => 0
     RBrace => 1
@@ -43,17 +43,17 @@ pub impl @seam.ToRawKind for Token with to_raw(self) {
 }
 
 ///|
-pub impl @loom.TokenKinds for Token with eof() {
+pub impl @loom.TokenKinds for Token with fn eof() {
   EOF
 }
 
 ///|
-pub impl @loom.TokenKinds for Token with error() {
+pub impl @loom.TokenKinds for Token with fn error() {
   Error("")
 }
 
 ///|
-pub impl @loom.TokenKinds for Token with trivia() {
+pub impl @loom.TokenKinds for Token with fn trivia() {
   [Whitespace]
 }
 

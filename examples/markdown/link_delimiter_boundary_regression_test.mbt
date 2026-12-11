@@ -128,7 +128,9 @@ fn assert_link_delimiter_boundary_incremental_parity(
   updated : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @diagnostic.SourceId("markdown-link-delimiter-boundary-" + label)
+  let source_id = @diagnostic.SourceId(
+    "markdown-link-delimiter-boundary-" + label,
+  )
   ignore(
     markdown_incremental_edit_reuse_count(
       source_id, label, source, edit, updated,
@@ -138,7 +140,9 @@ fn assert_link_delimiter_boundary_incremental_parity(
     source_id, source, @markdown.markdown_language,
   )
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
+  let fresh = @reactive.ReactiveParser(
+    source_id, updated, @markdown.markdown_language,
+  )
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()

@@ -10,14 +10,14 @@ first porting step for the real MoonBit grammar.
 ## What exists now
 
 - `lex_moonbit` adapts `moonbitlang/lexer` output to
-  `@core.LexResult[MoonToken]` through `@core.LexResult::from_located_tokens`.
+  `@loom.LexResult[MoonToken]` through `@loom.Lexer::Batch`.
 - `MoonToken` stores the official `@tokens.TokenKind` and maps every official
   token kind to a stable `MoonbitSyntaxKind` token variant while keeping Loom's
   synthetic trivia/error/EOF kinds separate.
-- `moonbit_syntax_grammar` is a real `@loom.SyntaxGrammar` value that can be
-  passed to `@loom.new_syntax_parser` without an AST fold or `Ast : Eq`.
+- `moonbit_language` is a `@loom.Language[MoonToken, SyntaxKind]` value that can be
+  passed to `@loom.Parser` or `@reactive.ReactiveParser` without an AST fold.
 - `moonbit_grammar` remains available for placeholder AST smoke tests,
-  `@loom.new_parser`, and `@loom.new_imperative_parser` experiments.
+  `@reactive.ReactiveParser`, and `@loom.Parser` experiments.
 - The internal root parser creates coarse top-level item nodes (`LetItemNode`,
   `FunctionItemNode`, `StructItemNode`, `EnumItemNode`, `TypeItemNode`, or
   fallback `SourceItemNode`) split by official ASI semicolon tokens while
@@ -32,7 +32,7 @@ first porting step for the real MoonBit grammar.
 
 ## Intended milestones
 
-1. Port the official handrolled parser rules to `@core.ParserContext` methods.
+1. Port the official handrolled parser rules to `@loom.SyntaxContext` methods.
 2. Add a CST-to-official-AST fold and docstring attachment pass.
 3. Extend the differential suite from top-level item summaries to real MoonBit
    source fixtures and, once available, CST-to-official-AST projection checks.

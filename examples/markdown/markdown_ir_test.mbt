@@ -32,7 +32,10 @@ fn assert_markdown_ir_block_matches_direct_parse(source : String) -> Unit raise 
     source,
   )
   let via_ir = @markdown.experimental_markdown_ir_to_block(
-    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
   )
   inspect(via_ir, content=@debug.to_string(direct))
 }
@@ -1076,7 +1079,9 @@ test "experimental MarkdownIR: incoming diagnostics are attached to raw nodes" {
   let ir = experimental_markdown_ir_from_cst_with_diagnostics(
     @diagnostic.SourceId("markdown-ir-test-document"),
     cst,
-    malformed_link_raw_diagnostics(@diagnostic.SourceId("markdown-ir-test-document")),
+    malformed_link_raw_diagnostics(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+    ),
   )
   match ir.children() {
     [paragraph] =>
@@ -1163,7 +1168,9 @@ test "experimental MarkdownIR: mdastRaw export carries injected diagnostics" {
   let ir = experimental_markdown_ir_from_cst_with_diagnostics(
     @diagnostic.SourceId("markdown-ir-test-document"),
     cst,
-    malformed_link_raw_diagnostics(@diagnostic.SourceId("markdown-ir-test-document")),
+    malformed_link_raw_diagnostics(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+    ),
   )
   inspect(
     @markdown.experimental_markdown_ir_to_mdast_json(ir).stringify(),
@@ -2398,7 +2405,10 @@ test "experimental MarkdownIR: canonical inline code protects interior backticks
   let source = "``foo ` bar``\n"
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
     @diagnostic.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
   )
   inspect(canonical, content="``foo ` bar``")
   inspect(
@@ -2422,7 +2432,10 @@ test "experimental MarkdownIR: canonical inline code preserves boundary spaces a
   let source = "``  `  ``\n"
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
     @diagnostic.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
   )
   inspect(canonical, content="``  `  ``")
   inspect(
@@ -2446,7 +2459,10 @@ test "experimental MarkdownIR: canonical inline code keeps all and one-sided spa
   let source = "`  ` ``  foo `` `` foo  ``\n"
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
     @diagnostic.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
   )
   inspect(canonical, content="`  ` ` foo` `foo `")
   inspect(
@@ -2470,7 +2486,10 @@ test "experimental MarkdownIR: canonical inline code protects edge and maximal r
   let source = "`` `foo `` `` foo` `` ```foo `` bar```\n"
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
     @diagnostic.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
   )
   inspect(canonical, content="`` `foo `` `` foo` `` ```foo `` bar```")
   inspect(
@@ -2574,7 +2593,10 @@ test "experimental MarkdownIR: canonical formatter preserves recovered source te
   let source = "Hello *\n"
   let formatted = @markdown.experimental_markdown_ir_canonical_format(
     @diagnostic.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
   )
   inspect(formatted, content="Hello *")
 }
@@ -2584,7 +2606,10 @@ test "experimental MarkdownIR: canonical formatter passes raw text through" {
   let source = "[text](url\n"
   let formatted = @markdown.experimental_markdown_ir_canonical_format(
     @diagnostic.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(@diagnostic.SourceId("markdown-ir-test-document"), source),
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
   )
   inspect(formatted, content="[text](url")
 }

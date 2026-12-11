@@ -132,9 +132,7 @@ fn lambda_expect(
         @diagnostic.Diagnostic(
           origin=@diagnostic.DiagnosticOrigin("parser"),
           severity=@diagnostic.DiagnosticSeverity::all()[0],
-          code=Some(
-            @diagnostic.DiagnosticCode("loom.lambda.expected_else"),
-          ),
+          code=Some(@diagnostic.DiagnosticCode("loom.lambda.expected_else")),
           message="Expected else",
           labels=[
             @diagnostic.DiagnosticLabel(
@@ -320,9 +318,7 @@ pub fn parse_block_expr(
     while token_starts_definition(ctx.peek()) {
       parse_definition_item(ctx)
       let delim_count = consume_delimiters(ctx)
-      if delim_count == 0 &&
-        ctx.peek() != @token.RBrace &&
-        !ctx.at_eof() {
+      if delim_count == 0 && ctx.peek() != @token.RBrace && !ctx.at_eof() {
         ctx.error_at_current("Expected ';' or newline between definitions")
       }
     }
@@ -629,7 +625,9 @@ fn parse_type(
             ctx.bump(@syntax.LeftParenToken)
             parse_type(ctx)
             let _ = lambda_expect(
-              ctx, @token.RightParen, @syntax.RightParenToken,
+              ctx,
+              @token.RightParen,
+              @syntax.RightParenToken,
             )
             ctx.bump(@syntax.ArrowToken)
             parse_type(ctx)

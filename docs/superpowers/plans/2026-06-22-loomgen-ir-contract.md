@@ -16,7 +16,7 @@
 
 **Goal:** Build the minimal `loom/src/grammar/` IR contract from the approved loomgen design: generic `[T,K]` grammar data, reified predicates, dense rule-slot interpretation, a tree-walking interpreter, lambda spike migration, and fresh D1/D2a/D2b oracle validation.
 
-**Architecture:** Add a new one-way `dowdiness/loom/grammar` package that depends on `dowdiness/loom/core` and produces only `parse_root : (@core.ParserContext[T,K]) -> Unit` closures for existing `@core.LanguageSpec`. The engine remains unaware of the IR. Lambda consumes the new package by replacing its spike-local closure IR with reified generic data and re-running the parity oracle. The committed backend is only the tree-walking interpreter.
+**Architecture:** Add a new one-way `dowdiness/loom/grammar` package that depends on `dowdiness/loom/core` and produces only `parse_root : (@core.ParserContext[T,K]) -> Unit` closures for existing `@core.LanguageSpec`. The engine remains unaware of the IR. Lambda consumes the new package by replacing its spike-local closure IR with reified generic data and re-running the parity oracle. The committed backend is only the tree-walking interpreter. <!-- docs:skip-symbol-check -->
 
 **Tech Stack:** MoonBit 0.10.0+84519ca0a; packages `dowdiness/loom/grammar`, `dowdiness/loom/core`, `dowdiness/lambda/spike`, `@lambda`, `@token`, `@syntax`, `@lexer`, `@loom`, `@core`, `@seam`, `@pipeline`, `@cells`.
 
@@ -642,7 +642,7 @@ Code snippets in Tasks 6-10 are illustrative; executor fixes MoonBit surface det
 - Enriches `RepeatTopLevel` from `(item, starts, tail)` to a delimiter-aware form such as `RepeatTopLevel(item : RuleName, starts : Pred[T], delim : Pred[T], delim_kind : K, between : Pred[T], between_msg : String, after_msg : String)`.
 - Open question: keep this enriched signature or split a dedicated top-level node from the simpler `RepeatTopLevel`; either way, delimiter consumption after reuse hits is required.
 
-- [ ] Write failing blackbox tests routed through `@core.parse_with(src, spec, lex, parse_root)` and `diagnostics.is_empty()`; one test per new node, plus one `RepeatTopLevel` reuse/delimiter test.
+- [ ] Write failing blackbox tests routed through `@core.parse_with(src, spec, lex, parse_root)` and `diagnostics.is_empty()`; one test per new node, plus one `RepeatTopLevel` reuse/delimiter test. <!-- docs:skip-symbol-check -->
 - [ ] For `Fail`, expect FAIL until the node calls `error(msg)` and `emit_error_placeholder()`.
 - [ ] For `EmitOr(T,K,msg)`, expect FAIL until success emits `K` at `T` and failure emits the diagnostic placeholder.
 - [ ] For `DiagnoseIf(Pred,msg)`, expect FAIL until matching `peek()` records a diagnostic without consuming.
@@ -731,14 +731,14 @@ Code snippets in Tasks 6-10 are illustrative; executor fixes MoonBit surface det
 **Interfaces**
 
 - Consumes A as lambda's normalized hand parser and B as the shared `@grammar` interpreter output.
-- Consumes `@core.tree_diff(@seam.CstNode, @seam.CstNode) -> Array[@core.Edit]`.
+- Consumes `@core.tree_diff(@seam.CstNode, @seam.CstNode) -> Array[@core.Edit]`. <!-- docs:skip-symbol-check -->
 - Consumes `pub fn[T : Eq + @seam.IsTrivia + @seam.ToRawKind, K : @seam.ToRawKind] @loom.new_syntax_parser(String, SyntaxGrammar[T,K], runtime? : @cells.Runtime) -> @pipeline.SyntaxParser`.
 - Produces fresh reified-IR results for D1 fresh CST parity, D2a incremental-vs-full parity, and D2b projection identity parity.
 
 - [ ] Rewrite the oracle setup so no PASS result is inherited from the closure spike; every comparison must run against the reified `@grammar` path.
 - [ ] Write failing test `reified grammar IR passes D1 D2a D2b oracle or records residue` that asserts D1/D2a/D2b true and fails on `WrongModelStop`.
 - [ ] Run `cd examples/lambda && NEW_MOON_MOD=0 moon test -p dowdiness/lambda/spike`; expect FAIL until the oracle calls the reified IR path.
-- [ ] Port D1: parse every fixture with A and B, compare CSTs with `@core.tree_diff`, and fail on non-empty diffs unless explicitly classified as accepted newline residue.
+- [ ] Port D1: parse every fixture with A and B, compare CSTs with `@core.tree_diff`, and fail on non-empty diffs unless explicitly classified as accepted newline residue. <!-- docs:skip-symbol-check -->
 - [ ] Port D2a: for every edit sequence, apply incremental edits to B and compare against B full parse after each edit.
 - [ ] Port D2b: preserve projection identity comparison with the same leaf extractor as the spike; report mismatches as `WrongModelStop` unless tied to accepted newline residue.
 - [ ] Keep reuse cripple toggling in the oracle harness only; do not add it back to `Expr`.

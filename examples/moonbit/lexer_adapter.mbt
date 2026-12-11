@@ -1,5 +1,5 @@
 ///|
-fn is_blank_gap(source : String, start : Int, end : Int) -> Bool {
+fn is_blank_gap(source : String, start : Int32, end : Int32) -> Bool {
   for i = start; i < end; i = i + 1 {
     let c = source[i]
     if c != ' ' && c != '\t' && c != '\r' && c != '\n' {
@@ -13,8 +13,8 @@ fn is_blank_gap(source : String, start : Int, end : Int) -> Bool {
 fn make_lexer_diagnostic(
   source_id : @diagnostic.SourceId,
   message : String,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
 ) -> @diagnostic.Diagnostic {
   let range = @diagnostic.TextRange::from_offsets(start, end) catch {
     _ => abort("invalid lexer diagnostic range")

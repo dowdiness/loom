@@ -35,13 +35,9 @@ fn build_settings_model(
       })
   }
   let settings = Array::makei(raws.length(), i => {
-    Setting(
-      id=next_baseline.leaves[i].id,
-      key=raws[i].key,
-      value=raws[i].value,
-    )
+    Setting(id=next_baseline.leaves[i].id, key=raws[i].key, value=raws[i].value)
   })
-  { doc: SettingsDoc(settings), baseline: next_baseline }
+  { doc: SettingsDoc(settings), baseline: next_baseline, }
 }
 
 ///|
@@ -79,7 +75,7 @@ pub enum SettingsState {
 }
 
 ///|
-pub impl Show for SettingsState with output(self, logger) {
+pub impl Show for SettingsState with fn output(self, logger) {
   logger.write_string(
     match self {
       Current => "Current"
@@ -108,7 +104,7 @@ pub fn SettingsAttachment::SettingsAttachment(
   let watch = parser.watch_semantic((previous, snapshot, changes) => {
     project_settings_candidate(previous, snapshot, changes)
   })
-  let self = { parser, watch }
+  let self = { parser, watch, }
   ignore(self.watch.evaluate())
   self
 }

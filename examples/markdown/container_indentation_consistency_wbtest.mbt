@@ -41,7 +41,9 @@ fn collect_ir_code_block_facts(
 fn assert_container_indentation_case(
   case : ContainerIndentationCase,
 ) -> Unit raise {
-  let source_id = @diagnostic.SourceId("markdown-container-indentation-" + case.label)
+  let source_id = @diagnostic.SourceId(
+    "markdown-container-indentation-" + case.label,
+  )
   let (cst, diagnostics) = try! parse_cst(source_id, case.source)
   assert_eq(diagnostics.is_empty(), true)
   let syntax = @seam.SyntaxNode::from_cst(cst)

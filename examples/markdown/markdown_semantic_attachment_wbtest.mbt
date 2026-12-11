@@ -1,6 +1,8 @@
 ///|
 test "Markdown semantic attachment bounds keyed work across 10000 edits" {
-  let source_id = @diagnostic.SourceId("markdown-semantic-attachment-long-churn")
+  let source_id = @diagnostic.SourceId(
+    "markdown-semantic-attachment-long-churn",
+  )
   let initial = "seed\n"
   let parser = @reactive.ReactiveParser(source_id, initial, markdown_language)
   let attachment = MarkdownSemanticAttachment::MarkdownSemanticAttachment(
@@ -10,7 +12,8 @@ test "Markdown semantic attachment bounds keyed work across 10000 edits" {
   let mut current = initial
   for index = 0; index < 5000; index = index + 1 {
     let replacement = "unique-" + index.to_string() + "\n"
-    apply_test_edit(parser, 
+    apply_test_edit(
+      parser,
       TestEdit::new(0, current.length(), replacement.length()),
       replacement,
     )

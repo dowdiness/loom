@@ -394,7 +394,7 @@ fn produce_token_from(
   len : Int32,
   mode : MarkdownLexMode,
 ) -> (@loom.LexStep[Token], MarkdownLexMode) {
-  (@loom.LexStep::Token(token, len=len), mode)
+  (@loom.LexStep::Token(token, len~), mode)
 }
 
 ///|
@@ -413,14 +413,18 @@ fn lex_heading_marker(
         ),
         Inline,
       )
-    @loom.LexStep::Token(_, ..) => lex_inline(input, token_pos, line_facts_cache)
+    @loom.LexStep::Token(_, ..) =>
+      lex_inline(input, token_pos, line_facts_cache)
     _ => {
       let n = count_hashes(input, marker_pos)
       if n > 0 && n <= 6 {
         match char_at(input, marker_pos + n) {
           Some('\r') | Some('\n') | None =>
             (
-              @loom.LexStep::Token(HeadingMarker(n), len=marker_pos - token_pos + n),
+              @loom.LexStep::Token(
+                HeadingMarker(n),
+                len=marker_pos - token_pos + n,
+              ),
               Inline,
             )
           _ => lex_inline(input, token_pos, line_facts_cache)
@@ -481,13 +485,13 @@ fn lex_line_start(
       let (end, _) = leading_indent_end_offset_and_column(input, pos, 0)
       if line_is_blank(input, pos, line_end) {
         let blank_end = line_end_including_break(input, line_end)
-        (
-          @loom.LexStep::Token(BlankLine, len=blank_end - pos),
-          LineStart,
-        )
+        (@loom.LexStep::Token(BlankLine, len=blank_end - pos), LineStart)
       } else {
         (
-          @loom.LexStep::Token(Indentation(detach_lexeme(input[pos:end])), len=end - pos),
+          @loom.LexStep::Token(
+            Indentation(detach_lexeme(input[pos:end])),
+            len=end - pos,
+          ),
           LineStart,
         )
       }
@@ -610,7 +614,10 @@ fn lex_code_fence(
       CodeBlock(n, fence_character)
     }
     (
-      @loom.LexStep::Token(CodeFenceOpen(n, detach_lexeme(info)), len=info_end - pos),
+      @loom.LexStep::Token(
+        CodeFenceOpen(n, detach_lexeme(info)),
+        len=info_end - pos,
+      ),
       mode,
     )
   }
@@ -648,8 +655,7 @@ fn lex_block_quote_line_start(
         input, pos, line_end_hint, line_facts_cache,
       )
       let next_mode = match step {
-        @loom.LexStep::Token(Indentation(_), ..) =>
-          BlockQuoteLineStart
+        @loom.LexStep::Token(Indentation(_), ..) => BlockQuoteLineStart
         _ => mode
       }
       (step, next_mode)
@@ -694,20 +700,13 @@ fn lex_inline(
         ['_', .. rest] => produced_until(Underscore, pos, rest, Inline)
         ['`', ..] => {
           let run_len = count_backticks(input, pos)
-          (
-            @loom.LexStep::Token(Backtick, len=run_len),
-            Inline,
-          )
+          (@loom.LexStep::Token(Backtick, len=run_len), Inline)
         }
         ['[', .. rest] => produced_until(LeftBracket, pos, rest, Inline)
         [']', .. rest] => produced_until(RightBracket, pos, rest, Inline)
         ['(', .. rest] => produced_until(LeftParen, pos, rest, Inline)
         [')', .. rest] => produced_until(RightParen, pos, rest, Inline)
-        ['<', ..] =>
-          (
-            @loom.LexStep::Token(Text("<"), len=1),
-            Inline,
-          )
+        ['<', ..] => (@loom.LexStep::Token(Text("<"), len=1), Inline)
         ['>', .. rest] => produced_until(Text(">"), pos, rest, Inline)
         _ => {
           // Text run: consume until next special char or newline
@@ -820,7 +819,10 @@ fn lex_quoted_code_block_line_prefix(
       }
       Some(
         (
-          @loom.LexStep::Token(Indentation(detach_lexeme(input[pos:end])), len=end - pos),
+          @loom.LexStep::Token(
+            Indentation(detach_lexeme(input[pos:end])),
+            len=end - pos,
+          ),
           mode,
         ),
       )
@@ -830,12 +832,7 @@ fn lex_quoted_code_block_line_prefix(
         is Some(end) else {
         return None
       }
-      Some(
-        (
-          @loom.LexStep::Token(BlockQuoteMarker, len=end - pos),
-          mode,
-        ),
-      )
+      Some((@loom.LexStep::Token(BlockQuoteMarker, len=end - pos), mode))
     }
     _ => None
   }
@@ -930,10 +927,7 @@ fn lex_code_block_body(
       input, pos, fence_len, fence_character, opening_indent,
     ) {
     Some(fence_end) =>
-      (
-        @loom.LexStep::Token(CodeFenceClose, len=fence_end - pos),
-        LineStart,
-      )
+      (@loom.LexStep::Token(CodeFenceClose, len=fence_end - pos), LineStart)
     None =>
       match input.legacy_view(start=pos) {
         ['\r', '\n', .. rest] | ['\r', .. rest] | ['\n', .. rest] =>
@@ -1137,9 +1131,9 @@ fn markdown_lex_step_inner_with_context(
 ///|
 fn next_lex_step_offset(
   step : @loom.LexStep[Token],
-  pos : Int,
+  pos : Int32,
   input : String,
-) -> Int {
+) -> Int32 {
   match step {
     @loom.LexStep::Token(_, len~) => pos + len
     @loom.LexStep::Invalid(offset~, len~, ..) => pos + offset + len
@@ -1151,7 +1145,10 @@ fn next_lex_step_offset(
 ///|
 /// Tokenize a full Markdown source string.
 pub fn tokenize(input : String) -> Array[@loom.TokenInfo[Token]] {
-  let result = make_markdown_lexer().lex(@diagnostic.SourceId("markdown"), input)
+  let result = make_markdown_lexer().lex(
+    @diagnostic.SourceId("markdown"),
+    input,
+  )
   let tokens = result.tokens().iter().collect()
   tokens.push(@loom.TokenInfo(EOF, len=0))
   tokens

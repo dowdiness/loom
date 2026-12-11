@@ -297,10 +297,7 @@ pub fn MarkdownDocumentUpdates::document_update(
   let matches = validated_document_update_matches(
     raw_matches, previous_block_count,
   )
-  let document = markdown_document_from_snapshot(
-    snapshot,
-    ir,
-  )
+  let document = markdown_document_from_snapshot(snapshot, ir)
   let nodes = document.root().children()
   guard nodes.length() == matches.length() else {
     abort("Markdown document update block count mismatch")

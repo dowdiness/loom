@@ -6,7 +6,7 @@ pub suberror ParseError {
 }
 
 ///|
-pub impl Show for ParseError with output(self, logger) {
+pub impl Show for ParseError with fn output(self, logger) {
   match self {
     ParseError(msg) => logger.write_string("ParseError(" + msg + ")")
   }

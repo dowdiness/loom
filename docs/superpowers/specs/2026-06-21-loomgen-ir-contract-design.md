@@ -9,7 +9,7 @@
 
 ## 1. Problem and scope
 
-The spike ([results](../../analysis/2026-06-20-parser-generation-spike-results.md)) returned an unconditional **GO**: a hand-authored `GrammarIr` value, interpreted into a `parse_root` closure, drives loom's incremental engine via `@core.ParserContext[T,K]` with D1/D2a/D2b parity to the hand-written lambda parser (E1 = 5/7, E3 = 5/5). The spike IR lives at `examples/lambda/src/spike/`.
+The spike ([results](../../analysis/2026-06-20-parser-generation-spike-results.md)) returned an unconditional **GO**: a hand-authored `GrammarIr` value, interpreted into a `parse_root` closure, drives loom's incremental engine via `@core.ParserContext[T,K]` with D1/D2a/D2b parity to the hand-written lambda parser (E1 = 5/7, E3 = 5/5). The spike IR lives at `examples/lambda/src/spike/`. <!-- docs:skip-symbol-check -->
 
 That IR was built to *prove the mechanism*, not to be a contract. It is monomorphic to lambda's `@token.Token`/`@syntax.SyntaxKind`, its predicates are opaque host closures, and four of its variants (`ManualDefinition`, `ManualParamList`, `ManualBlockDelimiterCheck`, `ManualNewlineAppExpr`) are lambda-specific escape hatches. This spec designs the **minimal** promotion of that IR into a reusable, cross-language loom contract.
 

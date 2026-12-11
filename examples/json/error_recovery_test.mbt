@@ -157,9 +157,7 @@ test "error recovery: non-sync array element stays an error child" {
 // omits the separator between members; the second member must be recovered.
 test "error recovery: missing comma between object members" {
   let source_id = @diagnostic.SourceId("json-error-missing-object-comma")
-  let (value, diagnostics) = @json.parse_json(
-    source_id, "{\"a\":1 \"b\":2}",
-  )
+  let (value, diagnostics) = @json.parse_json(source_id, "{\"a\":1 \"b\":2}")
   inspect(diagnostics.length() > 0, content="true")
   match value {
     Object(members) => {

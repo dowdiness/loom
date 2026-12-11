@@ -5,7 +5,7 @@
 // namespace handling, entity references, and attribute value resolution.
 
 ///|
-const MAX_DEPTH : Int = 512
+const MAX_DEPTH : Int32 = 512
 
 ///|
 fn close_matches_top(
@@ -34,7 +34,7 @@ fn skip_until_progress(
 fn parse_element(
   ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   tag_stack : Array[String],
-  depth~ : Int,
+  depth~ : Int32,
 ) -> Unit {
   if depth > MAX_DEPTH {
     ctx.error_at_current("Maximum HTML nesting depth exceeded")
@@ -94,7 +94,7 @@ fn parse_content(
   ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   tag_stack : Array[String],
   tag_name : String,
-  depth~ : Int,
+  depth~ : Int32,
 ) -> Unit {
   while !ctx.at_eof() {
     match ctx.peek() {

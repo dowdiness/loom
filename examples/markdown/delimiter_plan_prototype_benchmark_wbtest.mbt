@@ -96,11 +96,7 @@ fn delimiter_plan_new_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  try! @reactive.ReactiveParser(
-    source_id,
-    source,
-    markdown_language,
-  )
+  try! @reactive.ReactiveParser(source_id, source, markdown_language)
 }
 
 ///|
@@ -209,7 +205,9 @@ test "delimiter prototype: representative oracle is deterministic" {
 
 ///|
 test "delimiter prototype: incremental edit and restore match fresh parses" {
-  let source_id = @diagnostic.SourceId("markdown-delimiter-prototype-incremental")
+  let source_id = @diagnostic.SourceId(
+    "markdown-delimiter-prototype-incremental",
+  )
   let (source, edited, edit) = delimiter_plan_edit_fixture()
   let parser = delimiter_plan_new_parser(source_id, source)
   try! apply_test_edit(parser, edit, edited)
@@ -292,7 +290,9 @@ test "delimiter prototype: representative tokenize only" (b : @bench.T) {
 test "delimiter prototype: representative incremental edit and restore" (
   b : @bench.T,
 ) {
-  let source_id = @diagnostic.SourceId("markdown-delimiter-prototype-incremental")
+  let source_id = @diagnostic.SourceId(
+    "markdown-delimiter-prototype-incremental",
+  )
   let (source, edited, edit) = delimiter_plan_edit_fixture()
   let parser = delimiter_plan_new_parser(source_id, source)
   ignore(parser.syntax_tree().read_or_abort())

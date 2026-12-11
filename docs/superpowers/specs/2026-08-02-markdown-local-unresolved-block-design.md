@@ -179,7 +179,7 @@ repeating syntax interpretation and unrelated reference resolution; it does not
 claim sublinear full-value materialization.
 
 The shell is one private deep module. Its production-facing interface is limited
-to construction from an existing `@loom.SyntaxParser`, reading the watched final
+to construction from an existing `@loom.SyntaxParser`, reading the watched final <!-- docs:skip-symbol-check -->
 `MarkdownIR`, collecting stale keyed entries, and disposal. Counter and cache
 snapshots are private white-box test instrumentation, not additional production
 interfaces. The shell shares `parser.runtime()` and reads parser views with

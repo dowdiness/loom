@@ -117,8 +117,12 @@ fn bench_perf_imperative_ast_cycle(b : @bench.T, count : Int32) -> Unit {
   )
   let _ = parser.snapshot()
   b.bench(fn() {
-    b.keep(syntax_block_ast(apply_imperative_test_edit(parser, edit, edited).syntax))
-    b.keep(syntax_block_ast(apply_imperative_test_edit(parser, edit, source).syntax))
+    b.keep(
+      syntax_block_ast(apply_imperative_test_edit(parser, edit, edited).syntax),
+    )
+    b.keep(
+      syntax_block_ast(apply_imperative_test_edit(parser, edit, source).syntax),
+    )
   })
 }
 

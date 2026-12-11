@@ -30,7 +30,9 @@ fn assert_list_incremental_parity(
     updated[edit.new_end():].to_owned(),
   )
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
+  let fresh = @reactive.ReactiveParser(
+    source_id, updated, @markdown.markdown_language,
+  )
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let (direct_cst, direct_diagnostics) = try! @markdown.parse_cst(

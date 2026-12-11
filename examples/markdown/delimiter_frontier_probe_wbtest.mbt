@@ -341,4 +341,3 @@ test "delimiter frontier: third run remains unmatched" {
   inspect(first.token_index, content="2")
   inspect(third is None, content="true")
 }
-

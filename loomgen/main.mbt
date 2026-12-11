@@ -540,7 +540,9 @@ fn main {
   }
 
   match
-    token_set_output_conflict(te, term_enum_decl, token_out, syntax_out, skip_syntax) {
+    token_set_output_conflict(
+      te, term_enum_decl, token_out, syntax_out, skip_syntax,
+    ) {
     Some(message) => {
       println("error: " + message)
       @sys.exit(1)

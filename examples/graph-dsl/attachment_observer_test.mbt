@@ -7,7 +7,7 @@
 test "subscribe fires the listener on replace_source" {
   let source_id = @diagnostic.SourceId("graph-dsl-observer-replace-source")
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let count : Ref[Int32] = { val: 0 }
+  let count : Ref[Int32] = { val: 0, }
   let _sub = attachment.subscribe(() => count.val = count.val + 1)
   attachment.replace_source("osc = sine(freq: 880Hz)")
   inspect(count.val, content="1")
@@ -19,7 +19,7 @@ test "subscribe fires the listener on apply_changes" {
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
   let before = ok_current(attachment.current_result())
   let lowered = ok_lowered(before.lower_set_numeric("osc", "freq", "880"))
-  let count : Ref[Int32] = { val: 0 }
+  let count : Ref[Int32] = { val: 0, }
   let _sub = attachment.subscribe(() => count.val = count.val + 1)
   attachment.apply_changes(lowered.change_set())
   inspect(count.val, content="1")
@@ -29,7 +29,7 @@ test "subscribe fires the listener on apply_changes" {
 test "the constructor settle does not fire listeners subscribed afterwards" {
   let source_id = @diagnostic.SourceId("graph-dsl-observer-constructor-settle")
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let count : Ref[Int32] = { val: 0 }
+  let count : Ref[Int32] = { val: 0, }
   let _sub = attachment.subscribe(() => count.val = count.val + 1)
   inspect(count.val, content="0")
 }
@@ -38,8 +38,8 @@ test "the constructor settle does not fire listeners subscribed afterwards" {
 test "every listener fires on a single settle" {
   let source_id = @diagnostic.SourceId("graph-dsl-observer-every-listener")
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let a : Ref[Int32] = { val: 0 }
-  let b : Ref[Int32] = { val: 0 }
+  let a : Ref[Int32] = { val: 0, }
+  let b : Ref[Int32] = { val: 0, }
   let _s1 = attachment.subscribe(() => a.val = a.val + 1)
   let _s2 = attachment.subscribe(() => b.val = b.val + 1)
   attachment.replace_source("osc = sine(freq: 880Hz)")
@@ -51,7 +51,7 @@ test "every listener fires on a single settle" {
 test "the listener fires when the new source is parser-blocked" {
   let source_id = @diagnostic.SourceId("graph-dsl-observer-parser-blocked")
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let count : Ref[Int32] = { val: 0 }
+  let count : Ref[Int32] = { val: 0, }
   let _sub = attachment.subscribe(() => count.val = count.val + 1)
   attachment.replace_source("osc = sine(freq: )")
   inspect(attachment.state(), content="ParserBlocked")
@@ -62,8 +62,8 @@ test "the listener fires when the new source is parser-blocked" {
 test "a listener may unsubscribe itself during notification" {
   let source_id = @diagnostic.SourceId("graph-dsl-observer-self-unsubscribe")
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let count : Ref[Int32] = { val: 0 }
-  let holder : Ref[@graph-dsl.GraphAttachmentSubscription?] = { val: None }
+  let count : Ref[Int32] = { val: 0, }
+  let holder : Ref[@graph-dsl.GraphAttachmentSubscription?] = { val: None, }
   let sub = attachment.subscribe(() => {
     count.val = count.val + 1
     match holder.val {
@@ -82,7 +82,7 @@ test "a listener may unsubscribe itself during notification" {
 test "the listener fires even when the new source is projection-blocked" {
   let source_id = @diagnostic.SourceId("graph-dsl-observer-projection-blocked")
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let count : Ref[Int32] = { val: 0 }
+  let count : Ref[Int32] = { val: 0, }
   let _sub = attachment.subscribe(() => count.val = count.val + 1)
   attachment.replace_source("osc = sine(input: missing)")
   inspect(attachment.state(), content="ProjectionBlocked")
@@ -93,7 +93,7 @@ test "the listener fires even when the new source is projection-blocked" {
 test "unsubscribe stops notifications" {
   let source_id = @diagnostic.SourceId("graph-dsl-observer-unsubscribe")
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let count : Ref[Int32] = { val: 0 }
+  let count : Ref[Int32] = { val: 0, }
   let sub = attachment.subscribe(() => count.val = count.val + 1)
   attachment.replace_source("osc = sine(freq: 880Hz)")
   inspect(count.val, content="1")
@@ -108,7 +108,7 @@ test "unsubscribe is idempotent" {
     "graph-dsl-observer-idempotent-unsubscribe",
   )
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let count : Ref[Int32] = { val: 0 }
+  let count : Ref[Int32] = { val: 0, }
   let sub = attachment.subscribe(() => count.val = count.val + 1)
   sub.unsubscribe()
   sub.unsubscribe()
@@ -122,8 +122,8 @@ test "one listener detaching does not affect the others" {
     "graph-dsl-observer-independent-listeners",
   )
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let a : Ref[Int32] = { val: 0 }
-  let b : Ref[Int32] = { val: 0 }
+  let a : Ref[Int32] = { val: 0, }
+  let b : Ref[Int32] = { val: 0, }
   let s1 = attachment.subscribe(() => a.val = a.val + 1)
   let _s2 = attachment.subscribe(() => b.val = b.val + 1)
   s1.unsubscribe()
@@ -136,7 +136,7 @@ test "one listener detaching does not affect the others" {
 test "dispose clears listeners and unsubscribe stays safe afterwards" {
   let source_id = @diagnostic.SourceId("graph-dsl-observer-dispose")
   let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let count : Ref[Int32] = { val: 0 }
+  let count : Ref[Int32] = { val: 0, }
   let sub = attachment.subscribe(() => count.val = count.val + 1)
   attachment.dispose()
   sub.unsubscribe()

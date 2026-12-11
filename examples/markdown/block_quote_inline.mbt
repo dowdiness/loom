@@ -19,12 +19,16 @@ fn[T : InlineContinuationAction] parse_block_quote_paragraph_with_continuation(
 fn[T : InlineContinuationAction] try_parse_block_quote_setext_heading_with_continuation(
   ctx : @loom.SyntaxContext[Token, SyntaxKind],
   decide : () -> ContinuationDecision[T],
-  underline_depth : () -> Int?,
+  underline_depth : () -> Int32?,
   consume_underline : () -> Unit,
 ) -> Bool {
   ctx.try_parse(fn() raise @loom.Backtrack {
     let _ = ctx.node(HeadingNode, fn() raise @loom.Backtrack {
-      parse_indexed_inline_container(ctx, InlineParsePolicy::paragraph(), decide)
+      parse_indexed_inline_container(
+        ctx,
+        InlineParsePolicy::paragraph(),
+        decide,
+      )
       if underline_depth() is Some(_) {
         consume_underline()
       } else {

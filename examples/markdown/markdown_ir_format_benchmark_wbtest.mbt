@@ -58,7 +58,9 @@ fn markdown_ir_canonical_benchmark_cases() -> Array[
   [
     {
       label: "first-candidate success",
-      source_id: @diagnostic.SourceId("markdown-canonical-benchmark:first-candidate"),
+      source_id: @diagnostic.SourceId(
+        "markdown-canonical-benchmark:first-candidate",
+      ),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:first-candidate"),
         "plain text\n",
@@ -67,7 +69,9 @@ fn markdown_ir_canonical_benchmark_cases() -> Array[
     },
     {
       label: "late success",
-      source_id: @diagnostic.SourceId("markdown-canonical-benchmark:late-success"),
+      source_id: @diagnostic.SourceId(
+        "markdown-canonical-benchmark:late-success",
+      ),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:late-success"),
         "\\*a\\*\n",
@@ -76,13 +80,17 @@ fn markdown_ir_canonical_benchmark_cases() -> Array[
     },
     {
       label: "bounded failure",
-      source_id: @diagnostic.SourceId("markdown-canonical-benchmark:bounded-failure"),
+      source_id: @diagnostic.SourceId(
+        "markdown-canonical-benchmark:bounded-failure",
+      ),
       ir: markdown_ir_canonical_bounded_failure_ir(),
       limits: markdown_ir_canonical_bounded_failure_limits(),
     },
     {
       label: "flat adjacency",
-      source_id: @diagnostic.SourceId("markdown-canonical-benchmark:flat-adjacency"),
+      source_id: @diagnostic.SourceId(
+        "markdown-canonical-benchmark:flat-adjacency",
+      ),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:flat-adjacency"),
         "_a_*b*\n",
@@ -102,7 +110,9 @@ fn markdown_ir_canonical_benchmark_cases() -> Array[
     },
     {
       label: "marker-backslash-heavy text",
-      source_id: @diagnostic.SourceId("markdown-canonical-benchmark:marker-heavy"),
+      source_id: @diagnostic.SourceId(
+        "markdown-canonical-benchmark:marker-heavy",
+      ),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:marker-heavy"),
         "\\*\\_\\[\\]\\(\\)\\&\\<\\>\\`\\\\\n",

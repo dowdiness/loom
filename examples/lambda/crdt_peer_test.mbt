@@ -11,7 +11,7 @@ struct Peer {
 ///|
 fn Peer::new(source_id : @diagnostic.SourceId, source : String) -> Peer {
   let parser = @lambda.new_parser(source_id, source)
-  { text: source, parser }
+  { text: source, parser, }
 }
 
 ///|

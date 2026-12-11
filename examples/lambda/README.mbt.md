@@ -46,13 +46,20 @@ test "grammar example: imperative parser" {
 ///|
 test "grammar example: reactive parser + set_source" {
   let source_id = @diagnostic.SourceId("lambda-readme-reactive")
-  let parser = @reactive.ReactiveParser(source_id, "1 + 2", @lambda.lambda_language)
+  let parser = @reactive.ReactiveParser(
+    source_id, "1 + 2", @lambda.lambda_language,
+  )
   parser.replace_source("42")
-  inspect(@ast.print_term(@lambda.syntax_node_to_term(parser.syntax_tree().read_or_abort())), content="42")
+  inspect(
+    @ast.print_term(
+      @lambda.syntax_node_to_term(parser.syntax_tree().read_or_abort()),
+    ),
+    content="42",
+  )
 }
 ```
 
-`@loom.Grammar[T, K, Ast]` is the description any language provides —
+`@loom.Language[T, K]` is the description any language provides —
 `spec`, `lex`, and `fold_node`. The factories erase `T`/`K` internally, so
 consumers only see `Ast`. Grammar authors never write vtable wiring
 (`ImperativeLanguage`) by hand.
@@ -92,7 +99,7 @@ impl @viz.DotNode for TermDotNode with ...
 unwraps transparently — callers always work with plain `@ast.Term`.
 
 The same pattern applies whenever you need to bridge two foreign
-packages. See [`viz/README.md`](../../loom/viz/README.md) in the loom
+packages. See [`viz/README.md`](../../viz/README.md) in the loom
 package for the `DotNode` trait contract.
 
 ## Roadmap

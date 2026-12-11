@@ -228,9 +228,9 @@ without the concrete type leaking into the struct's signature?
 
 | Pattern | Location | What is abstracted |
 |---|---|---|
-| Generic `[T, K]` | `@core.parse_tokens_indexed` | token type + kind type |
+| Generic `[T, K]` | `@loom.SyntaxContext` | token type + kind type |
 | Generic `[Ast]` | `@incremental.ImperativeParser` | AST output type |
-| Struct-of-closures | `@loom.Grammar[T,K,Ast]` + `@loom` factories | token/kind types erased by factory; `Grammar` is the grammar-author API |
+| Struct-of-closures | `@loom.Language[T, K]` + `@loom.Parser` | token/kind types erased by `@loom.Parser`; `Language` is the grammar-author API |
 | Struct-of-closures | `@incremental.ImperativeLanguage[Ast]` | token type (erased into closures) — used internally by `@loom`, escape hatch for custom wiring |
-| Struct-of-closures | `@core.LanguageSpec[T, K]` | grammar entry point + token predicates |
+| Struct-of-closures | `@loom.Language[T, K]` | grammar entry point + lexer + token predicates |
 | Defunctionalization | (not used — would break `@core` ↔ `@lambda` layering) | — |

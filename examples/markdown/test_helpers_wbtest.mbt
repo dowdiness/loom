@@ -1,33 +1,37 @@
 ///|
 #derive(Eq, Debug)
 priv struct TestEdit {
-  start : Int
-  old_len : Int
-  new_len : Int
+  start : Int32
+  old_len : Int32
+  new_len : Int32
 }
 
 ///|
 #warnings("-unused_value")
-fn TestEdit::new(start : Int, old_len : Int, new_len : Int) -> TestEdit {
-  { start, old_len, new_len }
+fn TestEdit::new(start : Int32, old_len : Int32, new_len : Int32) -> TestEdit {
+  { start, old_len, new_len, }
 }
 
 ///|
 #warnings("-unused_value")
-fn TestEdit::insert(pos : Int, len : Int) -> TestEdit {
-  { start: pos, old_len: 0, new_len: len }
+fn TestEdit::insert(pos : Int32, len : Int32) -> TestEdit {
+  { start: pos, old_len: 0, new_len: len, }
 }
 
 ///|
 #warnings("-unused_value")
-fn TestEdit::delete(start : Int, end : Int) -> TestEdit {
-  { start, old_len: end - start, new_len: 0 }
+fn TestEdit::delete(start : Int32, end : Int32) -> TestEdit {
+  { start, old_len: end - start, new_len: 0, }
 }
 
 ///|
 #warnings("-unused_value")
-fn TestEdit::replace(start : Int, old_end : Int, new_end : Int) -> TestEdit {
-  { start, old_len: old_end - start, new_len: new_end - start }
+fn TestEdit::replace(
+  start : Int32,
+  old_end : Int32,
+  new_end : Int32,
+) -> TestEdit {
+  { start, old_len: old_end - start, new_len: new_end - start, }
 }
 
 ///|
@@ -40,16 +44,13 @@ fn test_edit_to_changes(
   let inserted = new_source
     .unsafe_view(start=edit.start, end=edit.start + edit.new_len)
     .to_owned()
-  @text_change.ChangeSet(
-    source_length=old_source.length(),
-    changes=[
-      @text_change.ReplaceRange(
-        start=edit.start,
-        delete_len=edit.old_len,
-        inserted~,
-      ),
-    ],
-  ) catch {
+  @text_change.ChangeSet(source_length=old_source.length(), changes=[
+    @text_change.ReplaceRange(
+      start=edit.start,
+      delete_len=edit.old_len,
+      inserted~,
+    ),
+  ]) catch {
     e => abort("invalid TestEdit: " + @debug.to_string(e))
   }
 }
@@ -98,7 +99,7 @@ fn assert_test_edit_matches_full_parse(
   edit : TestEdit,
   new_source : String,
   language : @loom.Language[Token, SyntaxKind],
-) -> Int raise {
+) -> Int32 raise {
   let changes = test_edit_to_changes(old_source, edit, new_source)
   @testing.assert_changes_match_full_parse(
     source_id, old_source, changes, language,
@@ -108,7 +109,10 @@ fn assert_test_edit_matches_full_parse(
 ///|
 #warnings("-unused_value")
 fn wbtest_tokenize_with_modes(
-  step_fn : (String, Int, MarkdownLexMode) -> (@loom.LexStep[Token], MarkdownLexMode),
+  step_fn : (String, Int32, MarkdownLexMode) -> (
+    @loom.LexStep[Token],
+    MarkdownLexMode,
+  ),
   source : String,
 ) -> (Array[@loom.TokenInfo[Token]], Array[MarkdownLexMode]) {
   let tokens : Array[@loom.TokenInfo[Token]] = []
@@ -145,8 +149,8 @@ fn wbtest_tokenize_with_modes(
 #warnings("-unused_value")
 fn wbtest_lexer_diagnostic_at(
   source_id : @diagnostic.SourceId,
-  start : Int,
-  end : Int,
+  start : Int32,
+  end : Int32,
   message : String,
 ) -> @diagnostic.Diagnostic {
   let range = @diagnostic.TextRange::from_offsets(start, end) catch {
@@ -169,8 +173,8 @@ fn wbtest_lexer_diagnostic_at(
 
 ///|
 #warnings("-unused_value")
-fn wbtest_build_starts(tokens : Array[@loom.TokenInfo[Token]]) -> Array[Int] {
-  let starts : Array[Int] = Array(capacity=tokens.length())
+fn wbtest_build_starts(tokens : Array[@loom.TokenInfo[Token]]) -> Array[Int32] {
+  let starts : Array[Int32] = Array(capacity=tokens.length())
   let mut offset = 0
   for info in tokens {
     starts.push(offset)

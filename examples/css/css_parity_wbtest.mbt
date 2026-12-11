@@ -85,16 +85,13 @@ test "demo: empty rule" {
 ///|
 test "incremental: editing a declaration matches full reparse" {
   let source = "body { color: red; margin: 0; }\nh1 { font-size: 16; }"
-  let changes = @text_change.ChangeSet(
-    source_length=source.length(),
-    changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=14,
-        delete_len=3,
-        inserted="blue",
-      ),
-    ],
-  )
+  let changes = @text_change.ChangeSet(source_length=source.length(), changes=[
+    @text_change.TextChange::ReplaceRange(
+      start=14,
+      delete_len=3,
+      inserted="blue",
+    ),
+  ])
   let _ = @testing.assert_changes_match_full_parse(
     @diagnostic.SourceId("css-incremental"),
     source,

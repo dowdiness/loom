@@ -6,7 +6,7 @@
 
 ## Context
 
-`#loom.line_pattern` generates mode functions that inspect the current line and produce a block token when a pattern matches. Before this change, a no-match path emitted `LexStep::Invalid`. `@core.tokenize_with_modes` treats `Invalid` as a lexer error, so ordinary line content such as Markdown paragraph text cannot fall through to an inline lexer.
+`#loom.line_pattern` generates mode functions that inspect the current line and produce a block token when a pattern matches. Before this change, a no-match path emitted `LexStep::Invalid`. `@core.tokenize_with_modes` treats `Invalid` as a lexer error, so ordinary line content such as Markdown paragraph text cannot fall through to an inline lexer. <!-- docs:skip-symbol-check -->
 
 The existing mode-aware lexer contract is:
 

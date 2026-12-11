@@ -112,5 +112,8 @@ fn project_settings(
 /// Build an identity leaf from a raw setting: the key token's UTF-16 span plus
 /// the decoded key as the domain equality key.
 fn raw_setting_to_leaf(raw : RawSetting) -> @projection.LeafSpan {
-  @projection.LeafSpan(range=try! @diagnostic.TextRange::from_offsets(raw.key_start, raw.key_end), key=raw.key)
+  @projection.LeafSpan(
+    range=try! @diagnostic.TextRange::from_offsets(raw.key_start, raw.key_end),
+    key=raw.key,
+  )
 }

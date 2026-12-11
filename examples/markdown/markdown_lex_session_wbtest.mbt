@@ -6,7 +6,10 @@
 ///|
 fn session_tokenize_for_test(source : String) -> Array[@loom.TokenInfo[Token]] {
   let session = MarkdownLexSession()
-  wbtest_tokenize_with_modes(fn(src, pos, mode) { session.step(src, pos, mode) }, source).0
+  wbtest_tokenize_with_modes(
+    fn(src, pos, mode) { session.step(src, pos, mode) },
+    source,
+  ).0
 }
 
 ///|
@@ -83,8 +86,16 @@ fn assert_lex_step_equal_for_test(
       assert_eq(actual_len, expected_len)
     }
     (
-      @loom.LexStep::Invalid(offset=actual_at, len=actual_width, message=actual_message),
-      @loom.LexStep::Invalid(offset=expected_at, len=expected_width, message=expected_message),
+      @loom.LexStep::Invalid(
+        offset=actual_at,
+        len=actual_width,
+        message=actual_message,
+      ),
+      @loom.LexStep::Invalid(
+        offset=expected_at,
+        len=expected_width,
+        message=expected_message,
+      ),
     ) => {
       assert_eq(actual_at, expected_at)
       assert_eq(actual_width, expected_width)
@@ -204,12 +215,20 @@ test "parser sessions keep fenced relex state independent" {
   let edit_b = TestEdit::insert(code_b, inserted.length())
   let source_id_a = @diagnostic.SourceId("markdown-session-parser-a")
   let source_id_b = @diagnostic.SourceId("markdown-session-parser-b")
-  let parser_a = @reactive.ReactiveParser(source_id_a, source_a, markdown_language)
-  let parser_b = @reactive.ReactiveParser(source_id_b, source_b, markdown_language)
+  let parser_a = @reactive.ReactiveParser(
+    source_id_a, source_a, markdown_language,
+  )
+  let parser_b = @reactive.ReactiveParser(
+    source_id_b, source_b, markdown_language,
+  )
   apply_test_edit(parser_a, edit_a, updated_a)
   apply_test_edit(parser_b, edit_b, updated_b)
-  let fresh_a = @reactive.ReactiveParser(source_id_a, updated_a, markdown_language)
-  let fresh_b = @reactive.ReactiveParser(source_id_b, updated_b, markdown_language)
+  let fresh_a = @reactive.ReactiveParser(
+    source_id_a, updated_a, markdown_language,
+  )
+  let fresh_b = @reactive.ReactiveParser(
+    source_id_b, updated_b, markdown_language,
+  )
   assert_eq(
     parser_a.syntax_tree().read_or_abort(),
     fresh_a.syntax_tree().read_or_abort(),
@@ -228,11 +247,13 @@ test "parser sessions keep fenced relex state independent" {
   )
   assert_eq(parser_block_ast(parser_a), parser_block_ast(fresh_a))
   assert_eq(parser_block_ast(parser_b), parser_block_ast(fresh_b))
-  apply_test_edit(parser_a, 
+  apply_test_edit(
+    parser_a,
     TestEdit::delete(code_a, code_a + inserted.length()),
     source_a,
   )
-  apply_test_edit(parser_b, 
+  apply_test_edit(
+    parser_b,
     TestEdit::delete(code_b, code_b + inserted.length()),
     source_b,
   )
@@ -250,14 +271,8 @@ test "parser sessions keep fenced relex state independent" {
     parser_b.syntax_tree().read_or_abort(),
     restored_fresh_b.syntax_tree().read_or_abort(),
   )
-  assert_eq(
-    parser_block_ast(parser_a),
-    parser_block_ast(restored_fresh_a),
-  )
-  assert_eq(
-    parser_block_ast(parser_b),
-    parser_block_ast(restored_fresh_b),
-  )
+  assert_eq(parser_block_ast(parser_a), parser_block_ast(restored_fresh_a))
+  assert_eq(parser_block_ast(parser_b), parser_block_ast(restored_fresh_b))
 }
 
 ///|
@@ -309,11 +324,6 @@ test "incremental: production marker delimiter relex matches detached tokenize" 
     new_len: ")".length(),
   }
   let _ = assert_test_edit_matches_full_parse(
-    source_id,
-    "production marker delimiter relex",
-    source,
-    edit,
-    new_source,
-    markdown_language,
+    source_id, "production marker delimiter relex", source, edit, new_source, markdown_language,
   )
 }

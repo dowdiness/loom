@@ -991,7 +991,7 @@ test "parse: multi-line paragraph unparse keeps soft break" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "line one\nline two\n\n",
   )
-  inspect((block).unparse(), content="line one line two")
+  inspect(block.unparse(), content="line one line two")
 }
 
 ///|
@@ -1331,7 +1331,7 @@ test "parse: ordered list unparse preserves start and delimiter" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "3) three\n4) four\n",
   )
-  inspect((block).unparse(), content="3) three\n4) four")
+  inspect(block.unparse(), content="3) three\n4) four")
 }
 
 ///|

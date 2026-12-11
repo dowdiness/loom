@@ -184,7 +184,11 @@ test "Parser: apply_changes updates source, ast, diagnostics" {
   )
   inspect(parser.diagnostics().read_or_abort().length(), content="0")
   let changes = @text_change.ChangeSet(source_length=5, changes=[
-    @text_change.TextChange::ReplaceRange(start=0, delete_len=5, inserted="3 + 4"),
+    @text_change.TextChange::ReplaceRange(
+      start=0,
+      delete_len=5,
+      inserted="3 + 4",
+    ),
   ])
   let _ = try! parser.apply_changes(changes)
   inspect(parser.source().read_or_abort(), content="3 + 4")
@@ -229,9 +233,7 @@ test "Parser: parity with parse" {
   for source in sources {
     let source_id = unified_parser_test_source_id()
     let parser = @reactive.ReactiveParser(
-      source_id,
-      source,
-      @lambda.lambda_language,
+      source_id, source, @lambda.lambda_language,
     )
     let ast = parser.derive_ast(@lambda.lambda_fold())
     let direct = @lambda.parse(source_id, source) catch {

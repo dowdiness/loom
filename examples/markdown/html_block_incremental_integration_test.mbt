@@ -15,7 +15,9 @@ fn assert_html_block_incremental_projection_parity(
     source_id, source, @markdown.markdown_language,
   )
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
+  let fresh = @reactive.ReactiveParser(
+    source_id, updated, @markdown.markdown_language,
+  )
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
@@ -73,7 +75,9 @@ fn assert_html_closing_character_edit_falls_back(
 
 ///|
 test "incremental HTML type-1 terminator edits fall back after projection parity" {
-  let source_id = @diagnostic.SourceId("markdown-html-incremental-type-1-terminators")
+  let source_id = @diagnostic.SourceId(
+    "markdown-html-incremental-type-1-terminators",
+  )
   let cases : Array[(String, String, String, String, String)] = [
     (
       "markdown pre closing angle edit falls back", "<pre>\nbody\n</pre", ">", "x",
@@ -106,7 +110,9 @@ test "incremental HTML type-1 terminator edits fall back after projection parity
 
 ///|
 test "incremental HTML type-2 terminator edits fall back after projection parity" {
-  let source_id = @diagnostic.SourceId("markdown-html-incremental-type-2-terminators")
+  let source_id = @diagnostic.SourceId(
+    "markdown-html-incremental-type-2-terminators",
+  )
   let cases : Array[(String, String, String, String, String)] = [
     (
       "markdown comment terminator edit falls back", "<!--\nbody\n--", ">", "x",
@@ -164,7 +170,9 @@ test "incremental HTML body edits retain safe block reuse after projection parit
 
 ///|
 test "incremental HTML type-7 boundary edits match fresh parse" {
-  let source_id = @diagnostic.SourceId("markdown-html-incremental-type-7-boundaries")
+  let source_id = @diagnostic.SourceId(
+    "markdown-html-incremental-type-7-boundaries",
+  )
   let cases : Array[(String, String, TestEdit, String, String)] = [
     (
       "create type 7 continuation inside paragraph",
@@ -251,11 +259,7 @@ test "incremental HTML container boundary edits match fresh parse" {
         source_id,
         label,
         source,
-        TestEdit::new(
-          prefix.length(),
-          original.length(),
-          replacement.length(),
-        ),
+        TestEdit::new(prefix.length(), original.length(), replacement.length()),
         updated,
         expected_html,
       ),

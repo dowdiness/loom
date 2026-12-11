@@ -209,7 +209,9 @@ test "MarkdownIR identity leaves: reference targets do not duplicate definition 
 
 ///|
 test "MarkdownIR identity leaves: anchor parsed paragraph and list item payloads" {
-  let source_id = @diagnostic.SourceId("markdown-identity-paragraph-list-payloads")
+  let source_id = @diagnostic.SourceId(
+    "markdown-identity-paragraph-list-payloads",
+  )
   inspect(
     @debug.to_string(parsed_markdown_identity_leaves(source_id, "text\n")),
     content=@debug.to_string([
@@ -321,7 +323,9 @@ fn successful_identity_transition(
     None,
   )
   tracker.commit_success(initial_source, initial)
-  let changes = edit.map(e => test_edit_to_changes(initial_source, e, next_source))
+  let changes = edit.map(e => {
+    test_edit_to_changes(initial_source, e, next_source)
+  })
   let next = tracker.realign_success(
     next_source,
     parsed_markdown_ir(source_id, next_source),
@@ -402,7 +406,9 @@ test "MarkdownIR identity tracker: surface rewrites preserve unchanged payload i
 
 ///|
 test "MarkdownIR identity tracker: distinct list payloads survive a surface rewrite" {
-  let source_id = @diagnostic.SourceId("markdown-identity-distinct-list-payloads")
+  let source_id = @diagnostic.SourceId(
+    "markdown-identity-distinct-list-payloads",
+  )
   let (dash, star) = successful_identity_transition(
     source_id,
     "- first\n- second\n",
@@ -510,7 +516,9 @@ test "MarkdownIR identity tracker: semantic changes reset their owner" {
 
 ///|
 test "MarkdownIR identity tracker: failed input retains the last-good baseline" {
-  let source_id = @diagnostic.SourceId("markdown-identity-failed-input-baseline")
+  let source_id = @diagnostic.SourceId(
+    "markdown-identity-failed-input-baseline",
+  )
   let tracker = MarkdownProjectionIdentityTracker::new()
   let source = "# Title\n"
   let initial = tracker.realign_success(

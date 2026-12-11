@@ -28,10 +28,9 @@ fn single_change(
   delete_len : Int32,
   inserted : String,
 ) -> @text_change.ChangeSet {
-  try! @text_change.ChangeSet(
-    source_length=source_len,
-    changes=[@text_change.ReplaceRange(start~, delete_len~, inserted~)],
-  )
+  try! @text_change.ChangeSet(source_length=source_len, changes=[
+    @text_change.ReplaceRange(start~, delete_len~, inserted~),
+  ])
 }
 
 ///|

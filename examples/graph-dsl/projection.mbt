@@ -52,7 +52,7 @@ fn RawGraphProjection::RawGraphProjection(
   nodes~ : Array[RawGraphNode],
   tokens~ : Array[GraphToken],
 ) -> RawGraphProjection {
-  { source, nodes: nodes.copy(), tokens: tokens.copy() }
+  { source, nodes: nodes.copy(), tokens: tokens.copy(), }
 }
 
 ///|
@@ -351,10 +351,9 @@ fn build_doc_from_baseline(
 fn build_doc_with_fresh_ids(raw : RawGraphProjection) -> GraphDoc {
   let pool = @projection.StringIdPool(format=make_node_id)
   let leaves = raw.nodes.map(raw_node_to_leaf)
-  let baseline = @projection.IdentityBaseline::from_leaves(
-    leaves[:],
-    allocate=leaf => pool.allocate(leaf),
-  )
+  let baseline = @projection.IdentityBaseline::from_leaves(leaves[:], allocate=leaf => {
+    pool.allocate(leaf)
+  })
   build_doc_from_baseline(raw, baseline)
 }
 

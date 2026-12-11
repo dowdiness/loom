@@ -12,8 +12,7 @@ fn current_unordered_list_marker(
   ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> UnorderedListMarker? {
   match ctx.peek() {
-    ListMarker =>
-      unordered_list_marker_from_text(ctx.current_text().to_owned())
+    ListMarker => unordered_list_marker_from_text(ctx.current_text().to_owned())
     Indentation(_) =>
       ctx.lookahead(() => {
         ctx.bump(IndentationToken)

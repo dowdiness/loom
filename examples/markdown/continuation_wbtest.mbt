@@ -249,10 +249,7 @@ fn assert_list_item_setext_candidate_is_complete(source : String) -> Unit {
   let source_id = @diagnostic.SourceId("markdown-list-setext-candidate-parity")
   let mut candidate = false
   let mut parsed = false
-  run_with_list_item_setext_body_context(source_id, source, fn(
-    ctx,
-    indent,
-  ) {
+  run_with_list_item_setext_body_context(source_id, source, fn(ctx, indent) {
     candidate = list_item_has_setext_candidate(
       ctx,
       indent,
@@ -294,7 +291,9 @@ test "Setext candidate scan admits every full-parser success" {
 
 ///|
 test "continuation decisions: block-quote variants" {
-  let source_id = @diagnostic.SourceId("markdown-continuation-block-quote-variants")
+  let source_id = @diagnostic.SourceId(
+    "markdown-continuation-block-quote-variants",
+  )
   assert_decision_at_newline_pure(source_id, "para\n> bar\n", marker_no_prefix => {
     match decide_block_quote_paragraph_continuation(marker_no_prefix) {
       Continue(ContinueQuoteMarker(ContinuationPrefixKind::NoPrefix)) => ()
@@ -427,7 +426,9 @@ test "continuation decisions: block-quote setext Stop" {
 
 ///|
 test "continuation decisions: list-item variants" {
-  let source_id = @diagnostic.SourceId("markdown-continuation-list-item-variants")
+  let source_id = @diagnostic.SourceId(
+    "markdown-continuation-list-item-variants",
+  )
   assert_decision_at_newline_pure(source_id, "para\nchild\n", no_prefix => {
     match
       decide_list_item_continuation(
@@ -542,7 +543,9 @@ test "continuation decisions: list-item setext variants" {
 
 ///|
 test "continuation decisions: list-item setext Stop" {
-  let source_id = @diagnostic.SourceId("markdown-continuation-list-item-setext-stop")
+  let source_id = @diagnostic.SourceId(
+    "markdown-continuation-list-item-setext-stop",
+  )
   assert_decision_at_newline_pure(source_id, "para\n===\n", underline => {
     match
       decide_list_item_setext_continuation(

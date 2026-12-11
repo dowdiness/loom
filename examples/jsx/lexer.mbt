@@ -51,7 +51,7 @@ priv enum ExprOrigin {
 priv enum JsxLexMode {
   Children
   TagBody(expects_tag_name~ : Bool)
-  JsExprRaw(depth~ : Int, origin~ : ExprOrigin)
+  JsExprRaw(depth~ : Int32, origin~ : ExprOrigin)
 }
 
 ///|
@@ -156,7 +156,7 @@ fn lex_tag_body(
 fn lex_expr_string_literal(
   src : StringView,
   quote : UInt16,
-  depth : Int,
+  depth : Int32,
   origin : ExprOrigin,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
   let len = src.length()
@@ -180,7 +180,7 @@ fn lex_expr_string_literal(
 ///|
 fn lex_expr_raw(
   src : StringView,
-  depth : Int,
+  depth : Int32,
   origin : ExprOrigin,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
   let len = src.length()

@@ -173,7 +173,9 @@ test "nested blockquote stack: inline content keeps CommonMark semantics" {
 
 ///|
 test "nested blockquote stack: repeated depth owns following block transitions" {
-  let source_id = @diagnostic.SourceId("markdown-nested-blockquote-stack-blocks")
+  let source_id = @diagnostic.SourceId(
+    "markdown-nested-blockquote-stack-blocks",
+  )
   let source = "> > alpha\n> > # heading\n"
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("nested blockquote block transition failed to lex")
@@ -199,7 +201,9 @@ test "nested blockquote stack: repeated depth owns following block transitions" 
 
 ///|
 test "nested blockquote stack: shallower block transition retains outer quotes" {
-  let source_id = @diagnostic.SourceId("markdown-nested-blockquote-stack-shallower")
+  let source_id = @diagnostic.SourceId(
+    "markdown-nested-blockquote-stack-shallower",
+  )
   let source = "> > > alpha\n> > # beta\n"
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("shallower nested blockquote transition failed to lex")
@@ -289,7 +293,9 @@ test "nested blockquote stack: shallower block forms preserve source and increme
 
 ///|
 test "nested blockquote stack: list-owned indentation retains repeated quote" {
-  let source_id = @diagnostic.SourceId("markdown-nested-blockquote-stack-list-owned")
+  let source_id = @diagnostic.SourceId(
+    "markdown-nested-blockquote-stack-list-owned",
+  )
   let source = "- item\n    > > one\n    > > two\n"
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("list-owned nested blockquote failed to lex")
@@ -324,7 +330,9 @@ test "nested blockquote stack: list-owned indentation retains repeated quote" {
 
 ///|
 test "nested blockquote stack: list-owned indentation accepts its column range" {
-  let source_id = @diagnostic.SourceId("markdown-nested-blockquote-stack-list-range")
+  let source_id = @diagnostic.SourceId(
+    "markdown-nested-blockquote-stack-list-range",
+  )
   let source = "- item\n    > > one\n     > > two\n\t> > three\n"
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("list-owned range nested blockquote failed to lex")
@@ -355,7 +363,9 @@ test "nested blockquote stack: list-owned indentation accepts its column range" 
 
 ///|
 test "nested blockquote stack: incremental edit and restore match fresh parse" {
-  let source_id = @diagnostic.SourceId("markdown-nested-blockquote-stack-incremental")
+  let source_id = @diagnostic.SourceId(
+    "markdown-nested-blockquote-stack-incremental",
+  )
   let source = line_end_cache_nested_quote_doc(8, 128) + "\nTail\n"
   let edit_start = perf_work_find_from(source, "payload 64", 0)
   guard edit_start >= 0 else {
@@ -370,17 +380,15 @@ test "nested blockquote stack: incremental edit and restore match fresh parse" {
     edit_start + "changed".length(),
   )
   let reuse_count = assert_test_edit_matches_full_parse(
-    source_id,
-    "nested blockquote stack edit preserves trailing sibling reuse",
-    source,
-    edit,
-    edited,
-    markdown_language,
+    source_id, "nested blockquote stack edit preserves trailing sibling reuse", source,
+    edit, edited, markdown_language,
   )
   assert_true(reuse_count > 0)
   let parser = @reactive.ReactiveParser(source_id, source, markdown_language)
   apply_test_edit(parser, edit, edited)
-  let edited_fresh = @reactive.ReactiveParser(source_id, edited, markdown_language)
+  let edited_fresh = @reactive.ReactiveParser(
+    source_id, edited, markdown_language,
+  )
   assert_eq(
     parser.syntax_tree().read_or_abort().cst_node(),
     edited_fresh.syntax_tree().read_or_abort().cst_node(),
@@ -392,7 +400,9 @@ test "nested blockquote stack: incremental edit and restore match fresh parse" {
   assert_eq(parser_block_ast(parser), parser_block_ast(edited_fresh))
 
   apply_test_edit(parser, edit, source)
-  let restored_fresh = @reactive.ReactiveParser(source_id, source, markdown_language)
+  let restored_fresh = @reactive.ReactiveParser(
+    source_id, source, markdown_language,
+  )
   assert_eq(
     parser.syntax_tree().read_or_abort().cst_node(),
     restored_fresh.syntax_tree().read_or_abort().cst_node(),

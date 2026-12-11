@@ -9,19 +9,16 @@ fn assert_link_reference_incremental_parity(
   let source_id = @diagnostic.SourceId("markdown-link-reference-" + label)
   ignore(
     assert_test_edit_matches_full_parse(
-      source_id,
-      label,
-      source,
-      edit,
-      updated,
-      @markdown.markdown_language,
+      source_id, label, source, edit, updated, @markdown.markdown_language,
     ),
   )
   let incremental = @reactive.ReactiveParser(
     source_id, source, @markdown.markdown_language,
   )
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
+  let fresh = @reactive.ReactiveParser(
+    source_id, updated, @markdown.markdown_language,
+  )
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
@@ -102,10 +99,7 @@ test "incremental links and images: resolution, form, definition, and image edit
   assert_link_reference_incremental_parity(
     "destroy-definition",
     definition_prefix + ": /url \"title\"\n[other]: /x\n",
-    TestEdit::delete(
-      definition_prefix.length(),
-      definition_prefix.length() + 1,
-    ),
+    TestEdit::delete(definition_prefix.length(), definition_prefix.length() + 1),
     definition_prefix + " /url \"title\"\n[other]: /x\n",
     "<p>[foo][bar]</p>\n<p>[bar] /url &quot;title&quot;\n[other]: /x</p>\n",
   )
@@ -289,7 +283,9 @@ test "unresolved shortcut and invalid direct link remain literal text" {
 ///|
 test "malformed nested reference delimiters remain literal without recovery" {
   let source = "[foo][ref[]\n\n[ref[]: /uri\n"
-  let source_id = @diagnostic.SourceId("markdown-invalid-reference-stays-literal")
+  let source_id = @diagnostic.SourceId(
+    "markdown-invalid-reference-stays-literal",
+  )
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
     _ => abort("Markdown invalid-reference parse failed")
   }

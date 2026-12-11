@@ -3,11 +3,7 @@ fn projection_attachment_test_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  try! @reactive.ReactiveParser(
-    source_id,
-    source,
-    @markdown.markdown_language,
-  )
+  try! @reactive.ReactiveParser(source_id, source, @markdown.markdown_language)
 }
 
 ///|
@@ -52,14 +48,16 @@ test "markdown projection attachment stays in parity across edit and reversal" {
   let updated = "alpha [x]\n\nBETA\n\n[x]: /two\n"
   let parser = projection_attachment_test_parser(source_id, source)
   let attachment = @markdown.attach_markdown_projection(parser)
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::new(0, source.length(), updated.length()),
     updated,
   )
   assert_eq(attachment.projection(), direct_block_from_syntax_parser(parser))
   attachment.collect()
   assert_eq(attachment.projection(), direct_block_from_syntax_parser(parser))
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::new(0, updated.length(), source.length()),
     source,
   )
@@ -82,12 +80,14 @@ test "markdown projection attachment matches fresh Block families and recovery" 
     )
     let parser = projection_attachment_test_parser(source_id, source)
     let attachment = @markdown.attach_markdown_projection(parser)
-    apply_test_edit(parser, 
+    apply_test_edit(
+      parser,
       TestEdit::new(0, source.length(), updated.length()),
       updated,
     )
     assert_eq(attachment.projection(), fresh_direct_block(source_id, updated))
-    apply_test_edit(parser, 
+    apply_test_edit(
+      parser,
       TestEdit::new(0, updated.length(), source.length()),
       source,
     )

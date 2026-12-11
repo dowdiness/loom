@@ -130,7 +130,8 @@ test "document updates hide matches for insert delete move and definitions" {
   let inserted_source = document_update_replace(
     source, insertion, 0, inserted_text,
   )
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::insert(insertion, inserted_text.length()),
     inserted_source,
   )
@@ -140,7 +141,8 @@ test "document updates hide matches for insert delete move and definitions" {
     [None, None, None],
   )
 
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::delete(insertion, insertion + inserted_text.length()),
     source,
   )
@@ -152,7 +154,8 @@ test "document updates hide matches for insert delete move and definitions" {
 
   let definition = source.find("/a").unwrap() + 1
   let changed_definition = document_update_replace(source, definition, 1, "b")
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::replace(definition, definition + 1, definition + 1),
     changed_definition,
   )
@@ -181,7 +184,8 @@ test "document updates preserve task semantics and recover after fallback" {
 
   let task_position = source.find("[ ]").unwrap() + 1
   let checked_source = document_update_replace(source, task_position, 1, "x")
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::replace(task_position, task_position + 1, task_position + 1),
     checked_source,
   )
@@ -216,7 +220,8 @@ test "document updates fail closed for moves and duplicate block content" {
   let updates = MarkdownDocumentUpdates(parser)
   let initial = updates.document_update()
   let moved_source = "Same.\n\nSame.\n\nMiddle.\n"
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::replace(0, source.length(), moved_source.length()),
     moved_source,
   )
@@ -284,11 +289,7 @@ test "document update match validation rejects duplicate and invalid indexes" {
 test "document update nodes belong only to their update document" {
   let source = "Alpha.\n\nBeta.\n"
   let source_id = @diagnostic.SourceId("document-update-node-membership")
-  let parser = @reactive.ReactiveParser(
-    source_id,
-    source,
-    markdown_language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, markdown_language)
   let update = MarkdownDocumentUpdates(parser).document_update()
   let document = update.document()
   let node = update.top_level_blocks(previous=None)[0].node()

@@ -6,12 +6,16 @@
 
 ///|
 /// Compute a minimal single-range ChangeSet transforming old_text into new_text.
-fn diff_to_changeset(old_text : String, new_text : String) -> @text_change.ChangeSet {
+fn diff_to_changeset(
+  old_text : String,
+  new_text : String,
+) -> @text_change.ChangeSet {
   let old_len = old_text.length()
   let new_len = new_text.length()
   let min_len = if old_len < new_len { old_len } else { new_len }
   let mut prefix = 0
-  while prefix < min_len && old_text.code_unit_at(prefix) == new_text.code_unit_at(prefix) {
+  while prefix < min_len &&
+        old_text.code_unit_at(prefix) == new_text.code_unit_at(prefix) {
     prefix += 1
   }
   let mut suffix = 0
@@ -53,7 +57,7 @@ fn EgwPeer::new(
 ) -> EgwPeer raise @egw.TextError {
   let doc = @egw.TextState::new(agent_id)
   let parser = @lambda.new_parser(source_id, "")
-  { doc, parser }
+  { doc, parser, }
 }
 
 ///|

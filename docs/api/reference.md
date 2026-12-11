@@ -65,7 +65,7 @@ private, and collection accessors return defensive copies.
 pub fn tokenize(String) -> Array[Token] raise @core.LexError
 ```
 
-Converts an input string into an array of tokens. Raises `@core.LexError` if the input contains invalid characters.
+Converts an input string into an array of tokens. Records diagnostics in `@loom.DiagnosticSet` if the input contains invalid characters.
 
 **Example:**
 
@@ -147,7 +147,7 @@ pub(all) enum Term {
 
 `Term` also implements `ToJson` for use as a CRDT JSON bridge — e.g. serializing the AST for transport over a CRDT log.
 
-### `@core.LexError`
+### Lexer Diagnostics (`@loom.DiagnosticSet`)
 
 Raised when the lexer encounters an invalid character or encoding issue.
 
@@ -236,7 +236,7 @@ pub struct Grammar[T, K, Ast] {
 
 Describes a complete language grammar. Construct with
 `Grammar::new(spec~, lex~, fold_node~)`. The lambda implementation is
-`@lambda.lambda_grammar`.
+`@lambda.lambda_language`.
 
 `lex` is the high-level parser boundary. It returns tokens, token starts, and
 lexer diagnostics in one `LexResult`; malformed user input should be recovered

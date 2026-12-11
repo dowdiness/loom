@@ -117,7 +117,11 @@ fn graph_step_lexer(input : StringView) -> @loom.LexStep[Token] {
     return @loom.LexStep::Token(Identifier, len=i)
   }
   // Consume one Unicode scalar (handling surrogate pairs).
-  let width : Int32 = if cu >= 0xD800 && cu <= 0xDBFF && len >= 2 { 2 } else { 1 }
+  let width : Int32 = if cu >= 0xD800 && cu <= 0xDBFF && len >= 2 {
+    2
+  } else {
+    1
+  }
   @loom.LexStep::Invalid(
     offset=0,
     len=width,

@@ -5,9 +5,7 @@ fn reference_candidate_semantics_ir(
 ) -> @markdown.MarkdownIR raise {
   let source_id = @diagnostic.SourceId("markdown-reference-candidate-semantics")
   let parser = try! @reactive.ReactiveParser(
-    source_id,
-    source,
-    @markdown.markdown_language,
+    source_id, source, @markdown.markdown_language,
   )
   let snapshot = parser.snapshot().read_or_abort()
   assert_eq(snapshot.source_id, source_id)
@@ -233,7 +231,8 @@ test "container references survive definition removal and restoration without ch
     )
     assert_true(updated_html.contains("/new"))
     assert_false(updated_html.contains("/url"))
-    apply_test_edit(parser, 
+    apply_test_edit(
+      parser,
       TestEdit::new(block.length(), definition.length(), 0),
       block,
     )
@@ -244,7 +243,8 @@ test "container references survive definition removal and restoration without ch
     )
     assert_true(missing_html.contains("[label]"))
     assert_false(missing_html.contains("/url"))
-    apply_test_edit(parser, 
+    apply_test_edit(
+      parser,
       TestEdit::new(block.length(), 0, definition.length()),
       initial,
     )

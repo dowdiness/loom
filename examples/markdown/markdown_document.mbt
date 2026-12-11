@@ -48,7 +48,9 @@ fn markdown_document_from_snapshot(
 }
 
 ///|
-pub fn MarkdownDocument::source_id(self : MarkdownDocument) -> @diagnostic.SourceId {
+pub fn MarkdownDocument::source_id(
+  self : MarkdownDocument,
+) -> @diagnostic.SourceId {
   self.source_id
 }
 

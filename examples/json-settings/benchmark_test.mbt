@@ -26,10 +26,9 @@ test "benchmark: settings attachment incremental value edit (50 keys)" (
   b.bench(fn() {
     let repl = if toggle { "0" } else { "9" }
     toggle = !toggle
-    let changes = try! @text_change.ChangeSet(
-      source_length=source.length(),
-      changes=[@text_change.ReplaceRange(start=6, delete_len=1, inserted=repl)],
-    )
+    let changes = try! @text_change.ChangeSet(source_length=source.length(), changes=[
+      @text_change.ReplaceRange(start=6, delete_len=1, inserted=repl),
+    ])
     try! attachment.apply_changes(changes)
     b.keep(attachment.state())
   })

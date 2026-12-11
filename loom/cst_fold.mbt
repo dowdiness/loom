@@ -1,22 +1,26 @@
+///|
 /// Memoization statistics for the most recent `CstFold::fold` call.
 #derive(Eq, @debug.Debug)
 pub struct FoldStats {
-  reused : Int
-  recomputed : Int
+  reused : Int32
+  recomputed : Int32
 }
 
+///|
 /// Rebuild the cache often enough to bound stale edit-generation retention,
 /// while amortizing the O(current tree) reachability walk across folds.
-let cst_fold_compaction_interval : Int = 64
+let cst_fold_compaction_interval : Int32 = 64
 
+///|
 /// Memoizing CST-to-AST fold keyed by green `CstNode`.
 pub struct CstFold[Ast] {
   priv algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast
   priv mut cache : @hashmap.HashMap[@seam.CstNode, Ast]
-  priv mut folds_since_compaction : Int
+  priv mut folds_since_compaction : Int32
   priv mut last_stats : FoldStats
 }
 
+///|
 pub fn[Ast] CstFold::CstFold(
   algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast,
 ) -> CstFold[Ast] {
@@ -24,10 +28,11 @@ pub fn[Ast] CstFold::CstFold(
     algebra,
     cache: @hashmap.HashMap([]),
     folds_since_compaction: 0,
-    last_stats: { reused: 0, recomputed: 0 },
+    last_stats: { reused: 0, recomputed: 0, },
   }
 }
 
+///|
 /// Retain only cache entries structurally reachable from `root`, refreshing
 /// keys so unchanged subtrees do not pin older backing source strings.
 fn[Ast] CstFold::compact_reachable(
@@ -48,10 +53,8 @@ fn[Ast] CstFold::compact_reachable(
   self.cache = retained
 }
 
-pub fn[Ast] CstFold::fold(
-  self : CstFold[Ast],
-  node : @seam.SyntaxNode,
-) -> Ast {
+///|
+pub fn[Ast] CstFold::fold(self : CstFold[Ast], node : @seam.SyntaxNode) -> Ast {
   let mut reused = 0
   let mut recomputed = 0
   fn visit(n : @seam.SyntaxNode) -> Ast {
@@ -70,7 +73,7 @@ pub fn[Ast] CstFold::fold(
     }
   }
   let result = visit(node)
-  self.last_stats = { reused, recomputed }
+  self.last_stats = { reused, recomputed, }
   self.folds_since_compaction += 1
   if self.folds_since_compaction >= cst_fold_compaction_interval {
     self.compact_reachable(node)
@@ -79,6 +82,7 @@ pub fn[Ast] CstFold::fold(
   result
 }
 
+///|
 pub fn[Ast] CstFold::stats(self : CstFold[Ast]) -> FoldStats {
   self.last_stats
 }

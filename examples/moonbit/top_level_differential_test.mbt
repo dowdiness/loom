@@ -209,9 +209,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "parser rejects unclosed nested control-flow block",
-      source_id: @diagnostic.SourceId(
-        "moonbit-differential-unclosed-nested",
-      ),
+      source_id: @diagnostic.SourceId("moonbit-differential-unclosed-nested"),
       source: (
         #|fn broken() { if true {
         #|

@@ -5,7 +5,7 @@
 // benchmark isolates physical-line-end reuse from inline-angle ownership.
 fn line_end_cache_uncached_step(
   input : String,
-  pos : Int,
+  pos : Int32,
   mode : MarkdownLexMode,
 ) -> (@loom.LexStep[Token], MarkdownLexMode) {
   markdown_lex_step_inner_with_context(
@@ -31,7 +31,9 @@ fn bench_line_end_cache_nested_quotes(
         _ => abort("cached nested-quote benchmark failed")
       }
     } else {
-      let (tokens, _) = wbtest_tokenize_with_modes(line_end_cache_uncached_step, source) catch {
+      let (tokens, _) = wbtest_tokenize_with_modes(
+        line_end_cache_uncached_step, source,
+      ) catch {
         _ => abort("uncached nested-quote benchmark failed")
       }
       tokens

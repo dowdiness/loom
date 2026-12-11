@@ -181,13 +181,16 @@ test "differential-fast: malformed input sequences terminate" {
 
     // After malformed churn, parser should still recover on valid input.
     let repair = "x + 1"
-    let repair_changes = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=0,
-        delete_len=source.length(),
-        inserted=repair,
-      ),
-    ])
+    let repair_changes = try! @text_change.ChangeSet(
+      source_length=source.length(),
+      changes=[
+        @text_change.TextChange::ReplaceRange(
+          start=0,
+          delete_len=source.length(),
+          inserted=repair,
+        ),
+      ],
+    )
     let repaired_snap = try! parser.apply_changes(repair_changes)
     let repaired = @lambda.syntax_node_to_term(repaired_snap.syntax)
     let full_repaired = try! @lambda.parse(source_id, repair)
@@ -254,8 +257,22 @@ fn idf_source_file_changes(
     let start_raw = s.abs() % (len + 1)
     s = idf_next_seed(s)
     let end_raw = s.abs() % (len + 1)
-    let from = idf_clamp(if start_raw <= end_raw { start_raw } else { end_raw }, len)
-    let to = idf_clamp(if start_raw <= end_raw { end_raw } else { start_raw }, len)
+    let from = idf_clamp(
+      if start_raw <= end_raw {
+        start_raw
+      } else {
+        end_raw
+      },
+      len,
+    )
+    let to = idf_clamp(
+      if start_raw <= end_raw {
+        end_raw
+      } else {
+        start_raw
+      },
+      len,
+    )
     let inserted = if op == 1 { "" } else { frag }
     let changes = try! @text_change.ChangeSet(source_length=len, changes=[
       @text_change.TextChange::ReplaceRange(

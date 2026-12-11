@@ -121,8 +121,12 @@ impl @quickcheck.Shrink for LexEditCase with fn shrink(self) {
 }
 
 ///|
-fn lex_property_starts(source : String) -> Array[Int] {
-  make_markdown_lexer().lex(@diagnostic.SourceId("lexer-property"), source).starts().iter().collect()
+fn lex_property_starts(source : String) -> Array[Int32] {
+  make_markdown_lexer()
+  .lex(@diagnostic.SourceId("lexer-property"), source)
+  .starts()
+  .iter()
+  .collect()
 }
 
 ///|
@@ -271,4 +275,3 @@ test "lexer property: a shared line facts cache answers like a fresh scan" {
     seed=5,
   )
 }
-

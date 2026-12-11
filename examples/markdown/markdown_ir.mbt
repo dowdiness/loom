@@ -885,7 +885,9 @@ pub fn MarkdownIR::is_unsupported(self : MarkdownIR) -> Bool {
 }
 
 ///|
-pub fn MarkdownIR::diagnostics(self : MarkdownIR) -> Array[@diagnostic.Diagnostic] {
+pub fn MarkdownIR::diagnostics(
+  self : MarkdownIR,
+) -> Array[@diagnostic.Diagnostic] {
   match self.node {
     Raw(_, diagnostics) | Recovered(_, diagnostics) => diagnostics.copy()
     _ => []
@@ -898,7 +900,10 @@ fn recovery_diagnostic(
   message : String,
   origin : MarkdownIROrigin,
 ) -> @diagnostic.Diagnostic {
-  let range = try! @diagnostic.TextRange::from_offsets(origin.start(), origin.end())
+  let range = try! @diagnostic.TextRange::from_offsets(
+    origin.start(),
+    origin.end(),
+  )
   @diagnostic.Diagnostic::Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("parser"),
     severity=@diagnostic.DiagnosticSeverity::all()[0],

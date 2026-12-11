@@ -2,11 +2,7 @@
 test "json roles distinguish property key strings from string values" {
   let source_id = @diagnostic.SourceId("json-roles-property-key")
   let source = "{ \"name\": \"Alice\" }"
-  let parser = @reactive.ReactiveParser(
-    source_id,
-    source,
-    @json.json_language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @json.json_language)
   let roles = @json.project_json_roles(parser.syntax_tree().read_or_abort())
   let expected : Array[@json.JsonRoleSpan] = [
     JsonRoleSpan(role=Punctuation, start=0, end=1),
@@ -45,11 +41,7 @@ test "json role export names are stable" {
 test "json role spans export editor-neutral JSON shape" {
   let source_id = @diagnostic.SourceId("json-roles-export-shape")
   let source = "{\"a\": [\"x\", 1, true, null]}"
-  let parser = @reactive.ReactiveParser(
-    source_id,
-    source,
-    @json.json_language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @json.json_language)
   let exported = @json.export_json_role_spans(
     @json.project_json_roles(parser.syntax_tree().read_or_abort()),
   )
@@ -68,11 +60,7 @@ test "json role spans export editor-neutral JSON shape" {
 ///|
 test "json roles expose recovered syntax errors and diagnostics" {
   let source_id = @diagnostic.SourceId("json-roles-recovered-syntax")
-  let parser = @reactive.ReactiveParser(
-    source_id,
-    "]",
-    @json.json_language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, "]", @json.json_language)
   let roles = @json.project_json_roles(parser.syntax_tree().read_or_abort())
   let diagnostics = parser.diagnostics().read_or_abort()
   guard diagnostics.length() > 0 else {
@@ -88,9 +76,7 @@ test "json roles surface diagnostic-only recoveries as error spans" {
   let source_id = @diagnostic.SourceId("json-roles-diagnostic-recoveries")
   for source in ["{\"a\" 1}", "{\"a\":1,}", "[1,]", "[1 2]", ""] {
     let parser = @reactive.ReactiveParser(
-      source_id,
-      source,
-      @json.json_language,
+      source_id, source, @json.json_language,
     )
     let roles = @json.project_json_roles(parser.syntax_tree().read_or_abort())
     let diagnostics = parser.diagnostics().read_or_abort()
@@ -108,19 +94,17 @@ test "json roles after syntax parser edit match fresh parse" {
   let source_id = @diagnostic.SourceId("json-roles-edit-comparison")
   let source = "{ \"name\": \"Alice\" }"
   let updated = "{ \"name\": \"Bob\" }"
-  let parser = @reactive.ReactiveParser(
-    source_id,
-    source,
-    @json.json_language,
+  let parser = @reactive.ReactiveParser(source_id, source, @json.json_language)
+  try! parser.apply_changes(
+    try! @text_change.ChangeSet(source_length=source.length(), changes=[
+      @text_change.ReplaceRange(start=11, delete_len=5, inserted="Bob"),
+    ]),
   )
-  try! parser.apply_changes(try! @text_change.ChangeSet(source_length=source.length(), changes=[@text_change.ReplaceRange(start=11, delete_len=5, inserted="Bob")]))
   let incremental_roles = @json.project_json_roles(
     parser.syntax_tree().read_or_abort(),
   )
   let fresh_parser = @reactive.ReactiveParser(
-    source_id,
-    updated,
-    @json.json_language,
+    source_id, updated, @json.json_language,
   )
   let fresh_roles = @json.project_json_roles(
     fresh_parser.syntax_tree().read_or_abort(),

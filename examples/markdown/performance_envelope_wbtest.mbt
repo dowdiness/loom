@@ -60,7 +60,7 @@ test "perf envelope: isolated full-parse stages preserve the production result" 
 }
 
 ///|
-fn perf_local_edit_work(count : Int) -> (Int, Int, Int) {
+fn perf_local_edit_work(count : Int32) -> (Int32, Int32, Int32) {
   let source = perf_work_paragraph_doc(count)
   let (edited, edit) = perf_work_middle_edit(source)
   let parser = @loom.Parser(

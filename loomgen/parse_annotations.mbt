@@ -158,7 +158,7 @@ fn parse_annotations(source : String) -> Result[AnnotatedEnums, String] {
             Ok(sets) => sets
             Err(msg) => return Err(msg)
           }
-          token_enum = Some({ name: td.tycon, variants, token_sets })
+          token_enum = Some({ name: td.tycon, variants, token_sets, })
         } else {
           if term_enum is Some(_) {
             return Err("multiple #loom.term enums found")
@@ -167,13 +167,13 @@ fn parse_annotations(source : String) -> Result[AnnotatedEnums, String] {
             Err(msg) => return Err(msg)
             Ok(_) => ()
           }
-          term_enum = Some({ name: td.tycon, variants, token_sets: [] })
+          term_enum = Some({ name: td.tycon, variants, token_sets: [], })
         }
       }
       _ => ()
     }
   }
-  Ok({ token_enum, term_enum })
+  Ok({ token_enum, term_enum, })
 }
 
 ///|
@@ -226,7 +226,9 @@ fn parse_variants(
       let candidate : SyntaxRole? = match matched.name {
         "keyword" => {
           if count_apply_args(attr.parsed) != 1 {
-            return Err("#loom.keyword on " + vname + " requires exactly 1 argument")
+            return Err(
+              "#loom.keyword on " + vname + " requires exactly 1 argument",
+            )
           }
           match first_string_from_apply(attr.parsed) {
             Some(s) => Some(Keyword(s))
@@ -238,7 +240,9 @@ fn parse_variants(
         }
         "punct" => {
           if count_apply_args(attr.parsed) != 1 {
-            return Err("#loom.punct on " + vname + " requires exactly 1 argument")
+            return Err(
+              "#loom.punct on " + vname + " requires exactly 1 argument",
+            )
           }
           match first_string_from_apply(attr.parsed) {
             Some(s) => Some(Punct(s))
@@ -260,7 +264,9 @@ fn parse_variants(
               Some(override_name) => kind_override = Some(override_name)
               None =>
                 return Err(
-                  "#loom.literal on " + vname + " argument must be a string literal",
+                  "#loom.literal on " +
+                  vname +
+                  " argument must be a string literal",
                 )
             }
           }
@@ -275,13 +281,17 @@ fn parse_variants(
             )
           }
           if count_apply_args(attr.parsed) != 1 {
-            return Err("#loom.display on " + vname + " requires exactly 1 argument")
+            return Err(
+              "#loom.display on " + vname + " requires exactly 1 argument",
+            )
           }
           match first_string_from_apply(attr.parsed) {
             Some(s) => display = Some(s)
             None =>
               return Err(
-                "#loom.display on " + vname + " argument must be a string literal",
+                "#loom.display on " +
+                vname +
+                " argument must be a string literal",
               )
           }
           None
@@ -372,7 +382,9 @@ fn parse_variants(
             )
           }
           if count_apply_args(attr.parsed) > 0 {
-            return Err("#loom.rawtext on " + vname + " does not accept arguments")
+            return Err(
+              "#loom.rawtext on " + vname + " does not accept arguments",
+            )
           }
           is_rawtext = true
           None
@@ -429,7 +441,9 @@ fn parse_variants(
               )
             None =>
               return Err(
-                "#loom.recovery on " + vname + " argument must be a string literal",
+                "#loom.recovery on " +
+                vname +
+                " argument must be a string literal",
               )
           }
           None
@@ -483,7 +497,11 @@ fn parse_variants(
     if is_token_role(role) != is_token {
       let kind = if is_token { "token" } else { "term" }
       return Err(
-        "variant " + vname + " has role incompatible with #loom." + kind + " enum",
+        "variant " +
+        vname +
+        " has role incompatible with #loom." +
+        kind +
+        " enum",
       )
     }
     if is_void && is_rawtext {
@@ -547,7 +565,12 @@ fn validate_term_enum(variants : Array[VariantDecl]) -> Result[Unit, String] {
         match seen_tags.get(tag) {
           Some(prev) =>
             return Err(
-              "duplicate #loom.tag \"" + tag + "\" on " + prev + " and " + v.name,
+              "duplicate #loom.tag \"" +
+              tag +
+              "\" on " +
+              prev +
+              " and " +
+              v.name,
             )
           None => seen_tags.set(tag, v.name)
         }
@@ -747,7 +770,7 @@ fn extract_token_sets(
             )
           }
         }
-        sets.push({ name, variants: member_names })
+        sets.push({ name, variants: member_names, })
       }
       Some(@attribute.Ident(id)) if id.qual == Some("loom") &&
         id.name == "token_set" =>

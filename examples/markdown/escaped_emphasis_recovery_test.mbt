@@ -37,7 +37,9 @@ fn escaped_emphasis_origin_source(
 
 ///|
 test "escaped emphasis recovery: direct and MarkdownIR lowering parity matrix" {
-  let source_id = @diagnostic.SourceId("markdown-escaped-emphasis-parity-matrix")
+  let source_id = @diagnostic.SourceId(
+    "markdown-escaped-emphasis-parity-matrix",
+  )
   let sources = [
     "\\*literal*\n",
     "\\*\\*literal**\n",

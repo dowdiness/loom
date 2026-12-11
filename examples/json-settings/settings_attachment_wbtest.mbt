@@ -30,12 +30,13 @@ test "failed candidate does not consume ids from accepted baseline" {
   )
   // Insert invalid setting `"c":"bad",` at offset 1 -> rejected at projection
   try! a.apply_changes(
-    try! @text_change.ChangeSet(
-      source_length=source.length(),
-      changes=[
-        @text_change.ReplaceRange(start=1, delete_len=0, inserted="\"c\":\"bad\","),
-      ],
-    ),
+    try! @text_change.ChangeSet(source_length=source.length(), changes=[
+      @text_change.ReplaceRange(
+        start=1,
+        delete_len=0,
+        inserted="\"c\":\"bad\",",
+      ),
+    ]),
   )
   inspect(a.state(), content="ProjectionBlocked")
   let retained = a.last_good().unwrap()
@@ -45,18 +46,18 @@ test "failed candidate does not consume ids from accepted baseline" {
   // Fix `"bad"` -> `0` (offset 5, delete 5) -> now valid; `c` gets `setting#2`, `a`/`b` keep `setting#0`/`setting#1`
   let broken_len = "{\"c\":\"bad\",\"a\":1,\"b\":2}".length()
   try! a.apply_changes(
-    try! @text_change.ChangeSet(
-      source_length=broken_len,
-      changes=[@text_change.ReplaceRange(start=5, delete_len=5, inserted="0")],
-    ),
+    try! @text_change.ChangeSet(source_length=broken_len, changes=[
+      @text_change.ReplaceRange(start=5, delete_len=5, inserted="0"),
+    ]),
   )
   inspect(a.state(), content="Current")
   let recovered = match a.current_result() {
     Ok(doc) => doc
     Err(msg) => abort("expected recovery, got: " + msg)
   }
-  @debug.assert_eq(
-    recovered.settings().map(s => (s.key, s.id)),
-    [("c", "setting#2"), ("a", "setting#0"), ("b", "setting#1")],
-  )
+  @debug.assert_eq(recovered.settings().map(s => (s.key, s.id)), [
+    ("c", "setting#2"),
+    ("a", "setting#0"),
+    ("b", "setting#1"),
+  ])
 }

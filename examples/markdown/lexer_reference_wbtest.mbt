@@ -3,7 +3,7 @@
 /// benchmarks use it as the stateless reference for `MarkdownLexSession::step`.
 fn markdown_lex_step(
   input : String,
-  pos : Int,
+  pos : Int32,
   mode : MarkdownLexMode,
 ) -> (@loom.LexStep[Token], MarkdownLexMode) {
   markdown_lex_step_inner_with_context(

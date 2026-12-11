@@ -1,19 +1,21 @@
+///|
 /// Immutable language definition bundling lexing, parsing, and incremental settings.
 pub struct Language[T, K] {
   priv lexer : Lexer[T]
   priv parse : (SyntaxContext[T, K]) -> Unit
-  priv reuse_threshold : Int
-  priv max_errors : Int
+  priv reuse_threshold : Int32
+  priv max_errors : Int32
   priv policy : @seam.CstMetadataPolicy
   priv trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
   priv eof_raw_kind : @seam.RawKind
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   lexer~ : Lexer[T],
   parse~ : (SyntaxContext[T, K]) -> Unit,
-  reuse_threshold? : Int,
-  max_errors? : Int,
+  reuse_threshold? : Int32,
+  max_errors? : Int32,
 ) -> Language[T, K] {
   let trivia_tokens = T::trivia()
   let trivia_raw : Array[@seam.RawKind] = []
@@ -39,6 +41,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   }
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
   self : Language[T, K],
   source_id : @diagnostic.SourceId,
@@ -56,5 +59,5 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
   )
   (self.parse)(ctx)
   let (syntax, diagnostics, reuse_count, _) = ctx.finish()
-  { source_id, source, syntax, diagnostics, reuse_count, revision: 0 }
+  { source_id, source, syntax, diagnostics, reuse_count, revision: 0, }
 }

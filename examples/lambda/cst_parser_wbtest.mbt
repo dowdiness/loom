@@ -12,12 +12,9 @@ fn apply_single_change(
   inserted : String,
 ) -> @loom.ParseSnapshot {
   let parser = @loom.Parser(source_id, old_source, lambda_language)
-  let changes = try! @text_change.ChangeSet(
-    source_length=old_source.length(),
-    changes=[
-      @text_change.TextChange::ReplaceRange(start~, delete_len~, inserted~),
-    ],
-  )
+  let changes = try! @text_change.ChangeSet(source_length=old_source.length(), changes=[
+    @text_change.TextChange::ReplaceRange(start~, delete_len~, inserted~),
+  ])
   try! parser.apply_changes(changes)
 }
 
@@ -76,7 +73,9 @@ test "incremental reuse: preserves diagnostics on unchanged invalid subtree" {
   ignore(old_tree)
   inspect(old_errors.length() > 0, content="true")
   let snap = apply_single_change(source_id, source, 25, 1, "z")
-  let (full_tree, full_errors) = parse_cst(source_id, "let a = (x) => +\nlet b = z\nb")
+  let (full_tree, full_errors) = parse_cst(
+    source_id, "let a = (x) => +\nlet b = z\nb",
+  )
   inspect(snap.syntax.cst_node() == full_tree, content="true")
   inspect(snap.diagnostics.length(), content=full_errors.length().to_string())
 }

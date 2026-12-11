@@ -2282,7 +2282,7 @@ fn diagnostic_primary_overlaps_origin(
     let span = label.span()
     label.style() == @diagnostic.LabelStyle::Primary &&
     span.source_id() == source_id &&
-    {
+    ({
       let a_start = span.range().start().value()
       let a_end = span.range().end().value()
       let b_start = origin.start()
@@ -2292,7 +2292,7 @@ fn diagnostic_primary_overlaps_origin(
       } else {
         a_start < b_end && b_start < a_end
       }
-    }
+    })
   })
 }
 

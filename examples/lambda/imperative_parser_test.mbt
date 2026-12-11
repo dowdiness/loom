@@ -609,12 +609,7 @@ test "Differential: systematic edit matrix matches full reparse" {
     "integer token split", "12", 1, 0, " ", "1 2",
   )
   let sibling_reuse = assert_lambda_incremental_edit_matches_full(
-    "same-length let def replacement",
-    "let a = 1\nlet b = 2\nb",
-    8,
-    1,
-    "9",
-    "let a = 9\nlet b = 2\nb",
+    "same-length let def replacement", "let a = 1\nlet b = 2\nb", 8, 1, "9", "let a = 9\nlet b = 2\nb",
   )
   inspect(sibling_reuse >= 0, content="true")
 }
@@ -633,10 +628,7 @@ test "Differential: repeated edit sequence matches full reparse after each step"
   assert_lambda_terms_match("repeated edit 1", incremental1, full1)
 
   let incremental2 = imp_apply(parser, 9, 0, " + d")
-  let full2 = @lambda.parse(
-    imperative_parser_test_source_id(),
-    "a + x + c + d",
-  ) catch {
+  let full2 = @lambda.parse(imperative_parser_test_source_id(), "a + x + c + d") catch {
     _ => abort("parse failed")
   }
   assert_lambda_terms_match("repeated edit 2", incremental2, full2)
@@ -960,7 +952,10 @@ test "Parser::replace_source parses new source fresh" {
     @lambda.lambda_language,
   )
   let snap = parser.replace_source("(x) => x")
-  inspect(@ast.print_term(@lambda.syntax_node_to_term(snap.syntax)), content="(x) => x")
+  inspect(
+    @ast.print_term(@lambda.syntax_node_to_term(snap.syntax)),
+    content="(x) => x",
+  )
 }
 
 ///|
@@ -1008,7 +1003,9 @@ test "source file: incremental parse == full reparse after first def edit" {
     imperative_parser_test_source_id(),
     "let id = 5\nlet const = 2\nid",
   )
-  let full_term = @lambda.syntax_node_to_term(@seam.SyntaxNode::from_cst(full_cst))
+  let full_term = @lambda.syntax_node_to_term(
+    @seam.SyntaxNode::from_cst(full_cst),
+  )
   inspect(@ast.print_term(incr_term), content=@ast.print_term(full_term))
 }
 

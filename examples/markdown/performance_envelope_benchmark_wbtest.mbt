@@ -1,7 +1,7 @@
 // Private lexer-buffer probes for #838.
 
 ///|
-fn bench_perf_buffer_build(b : @bench.T, count : Int) -> Unit {
+fn bench_perf_buffer_build(b : @bench.T, count : Int32) -> Unit {
   let source_id = @diagnostic.SourceId("markdown-perf-buffer")
   let source = perf_work_paragraph_doc(count)
   let lexer = make_markdown_lexer()
@@ -13,7 +13,7 @@ fn bench_perf_buffer_build(b : @bench.T, count : Int) -> Unit {
 }
 
 ///|
-fn bench_perf_pretokenized_cst(b : @bench.T, count : Int) -> Unit {
+fn bench_perf_pretokenized_cst(b : @bench.T, count : Int32) -> Unit {
   let source_id = @diagnostic.SourceId("markdown-perf-pretokenized-cst")
   let source = perf_work_paragraph_doc(count)
   b.bench(fn() {

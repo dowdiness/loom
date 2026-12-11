@@ -29,17 +29,17 @@ pub impl Show for MoonToken with fn output(self, logger) {
 }
 
 ///|
-pub impl @loom.TokenKinds for MoonToken with eof() {
+pub impl @loom.TokenKinds for MoonToken with fn eof() {
   EOF
 }
 
 ///|
-pub impl @loom.TokenKinds for MoonToken with error() {
+pub impl @loom.TokenKinds for MoonToken with fn error() {
   Error("")
 }
 
 ///|
-pub impl @loom.TokenKinds for MoonToken with trivia() {
+pub impl @loom.TokenKinds for MoonToken with fn trivia() {
   [Whitespace]
 }
 

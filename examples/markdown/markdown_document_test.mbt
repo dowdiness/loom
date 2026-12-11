@@ -175,9 +175,7 @@ test "direct MarkdownIR lowering opts in to task-list semantics" {
   let (cst, diagnostics) = try! @markdown.parse_cst(source_id, "- [x] done\n")
   let syntax = @seam.SyntaxNode::from_cst(cst)
   let commonmark = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
-    source_id,
-    syntax,
-    diagnostics,
+    source_id, syntax, diagnostics,
   )
   let task_list_without_diagnostics = @markdown.experimental_markdown_ir_from_syntax(
     source_id,
@@ -345,7 +343,9 @@ test "MarkdownSemanticRead follows the GFM task marker boundary" {
 test "MarkdownSemanticRead permits definitions before the first task paragraph" {
   let read = @markdown.parse(
     "- [ref]: /url\n  [x] task\n",
-    source_id=@diagnostic.SourceId("markdown-semantic-read-task-after-definition"),
+    source_id=@diagnostic.SourceId(
+      "markdown-semantic-read-task-after-definition",
+    ),
     extensions=@markdown.MarkdownExtensions::task_list(),
   ).semantic_read()
   let states : Array[Bool?] = []
@@ -376,7 +376,9 @@ test "MarkdownSemanticRead permits definitions before the first task paragraph" 
 
 ///|
 test "MarkdownSemanticRead does not promote a later paragraph task marker" {
-  let source_id = @diagnostic.SourceId("markdown-semantic-read-later-task-marker")
+  let source_id = @diagnostic.SourceId(
+    "markdown-semantic-read-later-task-marker",
+  )
   let read = @markdown.parse(
     "- first\n\n  [x] second\n",
     source_id~,
@@ -658,7 +660,9 @@ test "MarkdownSemanticRead survives its source document" {
 
 ///|
 test "MarkdownSemanticAttachment source_document tracks parser snapshots" {
-  let source_id = @diagnostic.SourceId("markdown-semantic-attachment-source-document")
+  let source_id = @diagnostic.SourceId(
+    "markdown-semantic-attachment-source-document",
+  )
   let parser = markdown_document_test_parser(source_id, "first\n")
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
@@ -703,7 +707,10 @@ test "MarkdownDocument resolves only its own source snapshot" {
   assert_eq(snapshot.name(), "notes/readme.md")
   assert_eq(snapshot.text(), "first\nsecond\n")
   assert_true(
-    @diagnostic.SourceResolver::resolve_source(document, @diagnostic.SourceId("other.md"))
+    @diagnostic.SourceResolver::resolve_source(
+      document,
+      @diagnostic.SourceId("other.md"),
+    )
     is None,
   )
 }

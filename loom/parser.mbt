@@ -1,7 +1,9 @@
+///|
 /// Error raised by `Parser::apply_changes` when a `ChangeSet` does not match the parser's current source.
 #derive(Eq, @debug.Debug)
 pub suberror SourceMismatch
 
+///|
 /// Immutable parse result for a single document revision.
 #derive(Eq, @debug.Debug)
 pub struct ParseSnapshot {
@@ -9,17 +11,19 @@ pub struct ParseSnapshot {
   source : String
   syntax : @seam.SyntaxNode
   diagnostics : DiagnosticSet
-  reuse_count : Int
-  revision : Int
+  reuse_count : Int32
+  revision : Int32
 }
 
+///|
 /// Live incremental parser state for a single document.
 pub struct Parser {
   priv reparse_incremental : (ParseSnapshot, String, DamageRange) -> ParseSnapshot
-  priv reparse_full : (@diagnostic.SourceId, String, Int) -> ParseSnapshot
+  priv reparse_full : (@diagnostic.SourceId, String, Int32) -> ParseSnapshot
   priv mut current : ParseSnapshot
 }
 
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   source_id : @diagnostic.SourceId,
   source : String,
@@ -30,7 +34,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   let run_full = fn(
     id : @diagnostic.SourceId,
     src : String,
-    revision : Int,
+    revision : Int32,
   ) -> ParseSnapshot {
     let lex = (lex_session.lex_full)(id, src)
     let ctx : SyntaxContext[T, K] = SyntaxContext::new(
@@ -45,7 +49,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
     (language.parse)(ctx)
     let (syntax, diagnostics, reuse_count, meta) = ctx.finish()
     last_meta = meta
-    { source_id: id, source: src, syntax, diagnostics, reuse_count, revision }
+    { source_id: id, source: src, syntax, diagnostics, reuse_count, revision, }
   }
   let run_incremental = fn(
     prev : ParseSnapshot,
@@ -93,6 +97,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   }
 }
 
+///|
 pub fn Parser::source_id(self : Parser) -> @diagnostic.SourceId {
   self.current.source_id
 }
@@ -102,6 +107,7 @@ pub fn Parser::snapshot(self : Parser) -> ParseSnapshot {
   self.current
 }
 
+///|
 pub fn Parser::apply_changes(
   self : Parser,
   changes : @text_change.ChangeSet,
@@ -133,6 +139,7 @@ pub fn Parser::apply_changes(
   next
 }
 
+///|
 pub fn Parser::replace_source(self : Parser, source : String) -> ParseSnapshot {
   let prev = self.current
   let next = (self.reparse_full)(prev.source_id, source, prev.revision + 1)

@@ -595,7 +595,9 @@ fn parse_block_expr(
     if !ctx.at_eof() && is_rbrace(ctx.peek()) {
       ctx.bump(RbraceToken)
     } else {
-      ctx.error_at_current("moonbit skeleton parser reached EOF with an unclosed block")
+      ctx.error_at_current(
+        "moonbit skeleton parser reached EOF with an unclosed block",
+      )
       ctx.insert_empty(IncompleteToken)
     }
   })

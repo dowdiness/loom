@@ -108,7 +108,7 @@ The close-boundary HostGuard compares canonical ASCII names while diagnostics pr
 
 ## Native tag-stack and HostGuard
 
-The HTML integration chooses one concrete path: keep `@loom.Grammar::new` as the public entry point and add an HTML-side compiled-interpreter adapter.
+The HTML integration chooses one concrete path: keep `@loom.Grammar::new` as the public entry point and add an HTML-side compiled-interpreter adapter. <!-- docs:skip-symbol-check -->
 
 The adapter is constructed once:
 
@@ -176,7 +176,7 @@ parse_root(ctx) =
   @grammar.interpret_compiled(compiled_ir, natives~, guards~)(ctx)
 ```
 
-`@loom.Grammar::new` receives this `parse_root` through the generated `LanguageSpec` factory. No parse calls `@grammar.interpret`, so compilation is not repeated. The adapter's construction function and registry functions are part of the #607 implementation contract.
+`@loom.Grammar::new` receives this `parse_root` through the generated `LanguageSpec` factory. No parse calls `@grammar.interpret`, so compilation is not repeated. The adapter's construction function and registry functions are part of the #607 implementation contract. <!-- docs:skip-symbol-check -->
 
 ## Responsibility map and removals
 

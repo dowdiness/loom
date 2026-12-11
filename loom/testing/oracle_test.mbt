@@ -1,3 +1,4 @@
+///|
 #derive(Eq)
 enum MiniToken {
   Let
@@ -16,7 +17,8 @@ enum MiniToken {
   Eof
 }
 
-impl Show for MiniToken with output(self, logger) {
+///|
+impl Show for MiniToken with fn output(self, logger) {
   let s = match self {
     Let => "'let'"
     Ident => "identifier"
@@ -36,7 +38,8 @@ impl Show for MiniToken with output(self, logger) {
   logger.write_string(s)
 }
 
-impl @seam.ToRawKind for MiniToken with to_raw(self) {
+///|
+impl @seam.ToRawKind for MiniToken with fn to_raw(self) {
   let n = match self {
     Let => 1
     Ident => 2
@@ -56,18 +59,22 @@ impl @seam.ToRawKind for MiniToken with to_raw(self) {
   @seam.RawKind(n)
 }
 
-impl @loom.TokenKinds for MiniToken with eof() {
+///|
+impl @loom.TokenKinds for MiniToken with fn eof() {
   Eof
 }
 
-impl @loom.TokenKinds for MiniToken with error() {
+///|
+impl @loom.TokenKinds for MiniToken with fn error() {
   Err
 }
 
-impl @loom.TokenKinds for MiniToken with trivia() {
+///|
+impl @loom.TokenKinds for MiniToken with fn trivia() {
   [Ws]
 }
 
+///|
 enum MiniKind {
   Root
   LetStmt
@@ -81,7 +88,8 @@ enum MiniKind {
   ErrKind
 }
 
-impl @seam.ToRawKind for MiniKind with to_raw(self) {
+///|
+impl @seam.ToRawKind for MiniKind with fn to_raw(self) {
   let n = match self {
     Root => 100
     LetStmt => 101
@@ -97,26 +105,32 @@ impl @seam.ToRawKind for MiniKind with to_raw(self) {
   @seam.RawKind(n)
 }
 
-impl @loom.SyntaxKinds for MiniKind with root() {
+///|
+impl @loom.SyntaxKinds for MiniKind with fn root() {
   Root
 }
 
-impl @loom.SyntaxKinds for MiniKind with error() {
+///|
+impl @loom.SyntaxKinds for MiniKind with fn error() {
   ErrKind
 }
 
+///|
 fn is_space(c : UInt16) -> Bool {
   c == ' ' || c == '\t' || c == '\n' || c == '\r'
 }
 
+///|
 fn is_digit(c : UInt16) -> Bool {
   c >= '0' && c <= '9'
 }
 
+///|
 fn is_alpha(c : UInt16) -> Bool {
   (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
 }
 
+///|
 fn step_mini(src : StringView) -> @loom.LexStep[MiniToken] {
   if src.length() == 0 {
     return Done
@@ -173,7 +187,10 @@ fn step_mini(src : StringView) -> @loom.LexStep[MiniToken] {
   Invalid(offset=0, len=1, message="unexpected character")
 }
 
-fn parse_atom(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> @loom.CompletedMarker {
+///|
+fn parse_atom(
+  ctx : @loom.SyntaxContext[MiniToken, MiniKind],
+) -> @loom.CompletedMarker {
   if ctx.at(IntLit) {
     ctx.node(IntTok, () => ctx.bump(IntTok))
   } else if ctx.at(Ident) {
@@ -188,7 +205,10 @@ fn parse_atom(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> @loom.Completed
   }
 }
 
-fn parse_expr(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> @loom.CompletedMarker {
+///|
+fn parse_expr(
+  ctx : @loom.SyntaxContext[MiniToken, MiniKind],
+) -> @loom.CompletedMarker {
   let mut lhs = parse_atom(ctx)
   while ctx.at(Plus) {
     lhs = ctx.wrap(lhs, BinaryExpr, () => {
@@ -199,6 +219,7 @@ fn parse_expr(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> @loom.Completed
   lhs
 }
 
+///|
 fn parse_lambda_params(
   ctx : @loom.SyntaxContext[MiniToken, MiniKind],
 ) -> @loom.CompletedMarker? {
@@ -212,6 +233,7 @@ fn parse_lambda_params(
   })
 }
 
+///|
 fn parse_block(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> Unit {
   let _ = ctx.node(BlockStmt, () => {
     ctx.expect(LBrace, as_=PunctTok)
@@ -222,6 +244,7 @@ fn parse_block(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> Unit {
   })
 }
 
+///|
 fn parse_stmt(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> Unit {
   if ctx.at(Let) {
     let _ = ctx.recover(LetStmt, sync_at=t => t == Semi, () => {
@@ -253,18 +276,21 @@ fn parse_stmt(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> Unit {
   }
 }
 
+///|
 fn parse_root(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> Unit {
   while !ctx.at_eof() {
     parse_stmt(ctx)
   }
 }
 
+///|
 let mini_language : @loom.Language[MiniToken, MiniKind] = @loom.Language(
   lexer=Stateless(step_mini),
   parse=parse_root,
   reuse_threshold=4,
 )
 
+///|
 test "end-to-end parse, wrap, recover, try_parse, and SourceMismatch rollback" {
   let id = @diagnostic.SourceId("test.mini")
   let src0 = "let x = 1 + 2; (a) => a + 1;"
@@ -274,20 +300,18 @@ test "end-to-end parse, wrap, recover, try_parse, and SourceMismatch rollback" {
   assert_eq(snap0.revision, 0)
   assert_eq(snap0.syntax.text(), src0)
 
-  let cs1 = @text_change.ChangeSet(
-    source_length=src0.length(),
-    changes=[@text_change.ReplaceRange(start=8, delete_len=1, inserted="10")],
-  )
+  let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
+    @text_change.ReplaceRange(start=8, delete_len=1, inserted="10"),
+  ])
   let snap1 = parser.apply_changes(cs1)
   assert_true(snap1.diagnostics.is_empty())
   assert_eq(snap1.revision, 1)
   assert_eq(snap1.source, "let x = 10 + 2; (a) => a + 1;")
 
   let mut caught = false
-  let wrong_len = @text_change.ChangeSet(
-    source_length=1,
-    changes=[@text_change.ReplaceRange(start=0, delete_len=1, inserted="x")],
-  )
+  let wrong_len = @text_change.ChangeSet(source_length=1, changes=[
+    @text_change.ReplaceRange(start=0, delete_len=1, inserted="x"),
+  ])
   try {
     let _ = parser.apply_changes(wrong_len)
   } catch {
@@ -301,13 +325,13 @@ test "end-to-end parse, wrap, recover, try_parse, and SourceMismatch rollback" {
   assert_eq(broken.syntax.text(), "let = 1; let y = 2;")
 }
 
+///|
 test "incremental subtree reuse fires and matches full parse" {
   let id = @diagnostic.SourceId("reuse.mini")
   let src = "let first = 1 + 2; let second = 3 + 4; let third = 5 + 6;"
-  let single = @text_change.ChangeSet(
-    source_length=src.length(),
-    changes=[@text_change.ReplaceRange(start=32, delete_len=1, inserted="300")],
-  )
+  let single = @text_change.ChangeSet(source_length=src.length(), changes=[
+    @text_change.ReplaceRange(start=32, delete_len=1, inserted="300"),
+  ])
   let reused = @testing.assert_changes_match_full_parse(
     id,
     src,
@@ -317,13 +341,10 @@ test "incremental subtree reuse fires and matches full parse" {
   )
   assert_true(reused >= 2)
 
-  let cs = @text_change.ChangeSet(
-    source_length=src.length(),
-    changes=[
-      @text_change.ReplaceRange(start=32, delete_len=1, inserted="30"),
-      @text_change.ReplaceRange(start=36, delete_len=1, inserted="40"),
-    ],
-  )
+  let cs = @text_change.ChangeSet(source_length=src.length(), changes=[
+    @text_change.ReplaceRange(start=32, delete_len=1, inserted="30"),
+    @text_change.ReplaceRange(start=36, delete_len=1, inserted="40"),
+  ])
   let reused_multi = @testing.assert_changes_match_full_parse(
     id,
     src,
@@ -334,6 +355,7 @@ test "incremental subtree reuse fires and matches full parse" {
   assert_true(reused_multi >= 2)
 }
 
+///|
 test "stateful lexer incremental re-lex matches full parse" {
   let id = @diagnostic.SourceId("stateful.mini")
   let stateful_lexer = @loom.StatefulLexer(
@@ -355,10 +377,9 @@ test "stateful lexer incremental re-lex matches full parse" {
     reuse_threshold=4,
   )
   let src = "let a = 1; { let b = 2; } let c = 3;"
-  let cs = @text_change.ChangeSet(
-    source_length=src.length(),
-    changes=[@text_change.ReplaceRange(start=21, delete_len=1, inserted="22")],
-  )
+  let cs = @text_change.ChangeSet(source_length=src.length(), changes=[
+    @text_change.ReplaceRange(start=21, delete_len=1, inserted="22"),
+  ])
   let reused = @testing.assert_changes_match_full_parse(
     id,
     src,
@@ -369,6 +390,7 @@ test "stateful lexer incremental re-lex matches full parse" {
   assert_true(reused >= 2)
 }
 
+///|
 test "automatic lookahead tracking prevents false reuse when peeked token changes" {
   let id = @diagnostic.SourceId("lookahead.mini")
   let lookahead_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
@@ -392,10 +414,9 @@ test "automatic lookahead tracking prevents false reuse when peeked token change
     reuse_threshold=4,
   )
   let src = "let a = 1; let b = 2;"
-  let cs = @text_change.ChangeSet(
-    source_length=src.length(),
-    changes=[@text_change.ReplaceRange(start=11, delete_len=5, inserted="b +")],
-  )
+  let cs = @text_change.ChangeSet(source_length=src.length(), changes=[
+    @text_change.ReplaceRange(start=11, delete_len=5, inserted="b +"),
+  ])
   let _ = @testing.assert_changes_match_full_parse(
     id,
     src,
@@ -405,6 +426,7 @@ test "automatic lookahead tracking prevents false reuse when peeked token change
   )
 }
 
+///|
 test "max_errors caps diagnostics without raising and CstFold memoizes" {
   let id = @diagnostic.SourceId("caps.mini")
   let capped_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
@@ -415,7 +437,7 @@ test "max_errors caps diagnostics without raising and CstFold memoizes" {
   let snap = capped_lang.parse_once(id, "let = ; let = ; let = ; let = ;")
   assert_eq(snap.diagnostics.length(), 3)
 
-  let fold : @loom.CstFold[Int] = @loom.CstFold(fn(node, recurse) {
+  let fold : @loom.CstFold[Int32] = @loom.CstFold(fn(node, recurse) {
     let mut count = 1
     for child in node.children() {
       count += recurse(child)
@@ -436,6 +458,7 @@ test "max_errors caps diagnostics without raising and CstFold memoizes" {
   assert_true(fold.stats().reused > 0)
 }
 
+///|
 test "Parser::apply_changes short-circuits empty ChangeSet without false damage" {
   let id = @diagnostic.SourceId("empty-change.mini")
   let src = "let a = 1 + 2; let b = 3 + 4;"
@@ -449,6 +472,7 @@ test "Parser::apply_changes short-circuits empty ChangeSet without false damage"
   assert_eq(s1.diagnostics, s0.diagnostics)
 }
 
+///|
 test "SyntaxContext::wrap records reuse metadata for left-recursive nodes" {
   let expr_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateless(step_mini),
@@ -478,16 +502,20 @@ test "SyntaxContext::wrap records reuse metadata for left-recursive nodes" {
   )
   let id = @diagnostic.SourceId("wrap-reuse.mini")
   let old_src = "alpha + beta + gamma; delta + epsilon;"
-  let cs = @text_change.ChangeSet(
-    source_length=old_src.length(),
-    changes=[@text_change.ReplaceRange(start=30, delete_len=7, inserted="zeta")],
-  )
+  let cs = @text_change.ChangeSet(source_length=old_src.length(), changes=[
+    @text_change.ReplaceRange(start=30, delete_len=7, inserted="zeta"),
+  ])
   let reused = @testing.assert_changes_match_full_parse(
-    id, old_src, cs, expr_lang, label="wrap reuse",
+    id,
+    old_src,
+    cs,
+    expr_lang,
+    label="wrap reuse",
   )
   assert_true(reused > 0)
 }
 
+///|
 test "SyntaxContext::try_parse rolls back recorded_meta on Backtrack" {
   let spec_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateless(step_mini),
@@ -524,15 +552,19 @@ test "SyntaxContext::try_parse rolls back recorded_meta on Backtrack" {
   // Turn "alpha;" into "alpha =>; beta;" so the speculative BlockStmt path succeeds on edit.
   // If the failed speculative BlockStmt metadata from revision 0 had leaked into reuse metadata,
   // try_reuse_node(BlockStmt) would falsely reuse the 5-char speculative node without Arrow check.
-  let cs = @text_change.ChangeSet(
-    source_length=old_src.length(),
-    changes=[@text_change.ReplaceRange(start=5, delete_len=0, inserted=" =>")],
-  )
+  let cs = @text_change.ChangeSet(source_length=old_src.length(), changes=[
+    @text_change.ReplaceRange(start=5, delete_len=0, inserted=" =>"),
+  ])
   let _ = @testing.assert_changes_match_full_parse(
-    id, old_src, cs, spec_lang, label="speculative meta rollback",
+    id,
+    old_src,
+    cs,
+    spec_lang,
+    label="speculative meta rollback",
   )
 }
 
+///|
 test "reuse cursor resolves flat heterogeneous and balanced repeat_group children across edits" {
   let lang = mini_language
   let id = @diagnostic.SourceId("mixed-and-grouped.mini")
@@ -549,16 +581,9 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     Some(i) => i
     None => fail("expected target statement")
   }
-  let cs1 = @text_change.ChangeSet(
-    source_length=hetero_src.length(),
-    changes=[
-      @text_change.ReplaceRange(
-        start=edit_idx + 10,
-        delete_len=3,
-        inserted="999",
-      ),
-    ],
-  )
+  let cs1 = @text_change.ChangeSet(source_length=hetero_src.length(), changes=[
+    @text_change.ReplaceRange(start=edit_idx + 10, delete_len=3, inserted="999"),
+  ])
   let snap1 = parser.apply_changes(cs1)
   let full1 = lang.parse_once(id, snap1.source)
   assert_eq(snap1.syntax, full1.syntax)
@@ -568,16 +593,13 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     Some(i) => i
     None => fail("expected second target statement")
   }
-  let cs2 = @text_change.ChangeSet(
-    source_length=snap1.source.length(),
-    changes=[
-      @text_change.ReplaceRange(
-        start=edit_idx2 + 10,
-        delete_len=3,
-        inserted="777",
-      ),
-    ],
-  )
+  let cs2 = @text_change.ChangeSet(source_length=snap1.source.length(), changes=[
+    @text_change.ReplaceRange(
+      start=edit_idx2 + 10,
+      delete_len=3,
+      inserted="777",
+    ),
+  ])
   let snap2 = parser.apply_changes(cs2)
   let full2 = lang.parse_once(id, snap2.source)
   assert_eq(snap2.syntax, full2.syntax)
@@ -595,16 +617,9 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     Some(i) => i
     None => fail("expected homogeneous target statement")
   }
-  let h_cs = @text_change.ChangeSet(
-    source_length=homo_src.length(),
-    changes=[
-      @text_change.ReplaceRange(
-        start=h_idx + 13,
-        delete_len=5,
-        inserted="67890",
-      ),
-    ],
-  )
+  let h_cs = @text_change.ChangeSet(source_length=homo_src.length(), changes=[
+    @text_change.ReplaceRange(start=h_idx + 13, delete_len=5, inserted="67890"),
+  ])
   let h_snap = h_parser.apply_changes(h_cs)
   let h_full = lang.parse_once(id, h_snap.source)
   assert_eq(h_snap.syntax, h_full.syntax)

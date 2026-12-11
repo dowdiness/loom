@@ -1,3 +1,4 @@
+///|
 /// Validated source range and semantic key of a projected leaf element.
 #derive(Eq, @debug.Debug)
 pub struct LeafSpan {
@@ -5,13 +6,15 @@ pub struct LeafSpan {
   key : String
 }
 
+///|
 pub fn LeafSpan::LeafSpan(
   range~ : @diagnostic.TextRange,
   key~ : String,
 ) -> LeafSpan {
-  { range, key }
+  { range, key, }
 }
 
+///|
 /// Projected leaf paired with its stable identifier.
 #derive(Eq, @debug.Debug)
 pub struct IdentifiedLeaf[Id] {
@@ -20,44 +23,47 @@ pub struct IdentifiedLeaf[Id] {
   id : Id
 }
 
+///|
 pub fn[Id] IdentifiedLeaf::IdentifiedLeaf(
   range~ : @diagnostic.TextRange,
   key~ : String,
   id~ : Id,
 ) -> IdentifiedLeaf[Id] {
-  { range, key, id }
+  { range, key, id, }
 }
 
+///|
 /// Accepted baseline of identified leaves for a source revision.
 #derive(Eq, @debug.Debug)
 pub struct IdentityBaseline[Id] {
   leaves : ReadOnlyArray[IdentifiedLeaf[Id]]
 }
 
+///|
 pub fn[Id] IdentityBaseline::IdentityBaseline(
   leaves : ArrayView[IdentifiedLeaf[Id]],
 ) -> IdentityBaseline[Id] {
-  { leaves: ReadOnlyArray::from_iter(leaves.iter()) }
+  { leaves: ReadOnlyArray::from_iter(leaves.iter()), }
 }
 
+///|
 pub fn[Id] IdentityBaseline::from_leaves(
   leaves : ArrayView[LeafSpan],
   allocate~ : (LeafSpan) -> Id,
 ) -> IdentityBaseline[Id] {
   let out : Array[IdentifiedLeaf[Id]] = Array(capacity=leaves.length())
   for leaf in leaves {
-    out.push(
-      IdentifiedLeaf(range=leaf.range, key=leaf.key, id=allocate(leaf)),
-    )
+    out.push(IdentifiedLeaf(range=leaf.range, key=leaf.key, id=allocate(leaf)))
   }
-  { leaves: ReadOnlyArray::from_array(out) }
+  { leaves: ReadOnlyArray::from_array(out), }
 }
 
+///|
 fn project_offset(
-  offset : Int,
+  offset : Int32,
   changes : @text_change.ChangeSet,
   bias_end : Bool,
-) -> Int {
+) -> Int32 {
   let mut delta = 0
   changes.each(fn(ch) {
     match ch {
@@ -81,10 +87,11 @@ fn project_offset(
   offset + delta
 }
 
+///|
 fn project_range(
   range : @diagnostic.TextRange,
   changes : @text_change.ChangeSet,
-  new_len : Int,
+  new_len : Int32,
 ) -> @diagnostic.TextRange {
   let ps = project_offset(range.start().value(), changes, false)
   let pe = project_offset(range.end().value(), changes, true)
@@ -96,6 +103,7 @@ fn project_range(
   }
 }
 
+///|
 fn ranges_overlap(a : @diagnostic.TextRange, b : @diagnostic.TextRange) -> Bool {
   let a_start = a.start().value()
   let a_end = a.end().value()
@@ -108,17 +116,19 @@ fn ranges_overlap(a : @diagnostic.TextRange, b : @diagnostic.TextRange) -> Bool 
   }
 }
 
+///|
 #derive(Eq, Hash)
 priv struct ExactLeafKey {
   key : String
-  start : Int
-  end : Int
+  start : Int32
+  end : Int32
 }
 
+///|
 fn compare_range_bounds(
   a : @diagnostic.TextRange,
   b : @diagnostic.TextRange,
-) -> Int {
+) -> Int32 {
   let s = a.start().value().compare(b.start().value())
   if s != 0 {
     s
@@ -127,6 +137,7 @@ fn compare_range_bounds(
   }
 }
 
+///|
 pub fn[Id] IdentityBaseline::realign(
   self : IdentityBaseline[Id],
   leaves : ArrayView[LeafSpan],
@@ -145,8 +156,7 @@ pub fn[Id] IdentityBaseline::realign(
 
   // Pass 1: exact projected range + key match in O(old_n + new_n).
   // Push old indices in reverse so pop() consumes matches in ascending index order.
-  let exact_buckets : @hashmap.HashMap[ExactLeafKey, Array[Int]] = @hashmap.HashMap(
-    [],
+  let exact_buckets : @hashmap.HashMap[ExactLeafKey, Array[Int32]] = @hashmap.HashMap([],
   )
   for i = old_n - 1; i >= 0; i = i - 1 {
     let r = projected[i]
@@ -182,7 +192,7 @@ pub fn[Id] IdentityBaseline::realign(
 
   // Pass 2: unique 1-to-1 same-key overlapping projected range via per-key sweep.
   // Ambiguous overlaps (such as reordered or duplicated same-key siblings) reallocate.
-  let old_by_key : @hashmap.HashMap[String, Array[Int]] = @hashmap.HashMap([])
+  let old_by_key : @hashmap.HashMap[String, Array[Int32]] = @hashmap.HashMap([])
   for i = 0; i < old_n; i = i + 1 {
     if !used[i] {
       let key = self.leaves[i].key
@@ -192,7 +202,7 @@ pub fn[Id] IdentityBaseline::realign(
       }
     }
   }
-  let new_by_key : @hashmap.HashMap[String, Array[Int]] = @hashmap.HashMap([])
+  let new_by_key : @hashmap.HashMap[String, Array[Int32]] = @hashmap.HashMap([])
   for j = 0; j < new_n; j = j + 1 {
     if matched[j] is None {
       let key = leaves[j].key
@@ -204,16 +214,16 @@ pub fn[Id] IdentityBaseline::realign(
       }
     }
   }
-  let old_cand_count : Array[Int] = Array::make(old_n, 0)
-  let new_cand_count : Array[Int] = Array::make(new_n, 0)
-  let new_cand_old : Array[Int] = Array::make(new_n, -1)
+  let old_cand_count : Array[Int32] = Array::make(old_n, 0)
+  let new_cand_count : Array[Int32] = Array::make(new_n, 0)
+  let new_cand_old : Array[Int32] = Array::make(new_n, -1)
   new_by_key.each(fn(key, news) {
     guard old_by_key.get(key) is Some(olds) else { return }
     olds.sort_by(fn(a, b) { compare_range_bounds(projected[a], projected[b]) })
     news.sort_by(fn(a, b) {
       compare_range_bounds(leaves[a].range, leaves[b].range)
     })
-    let prefix_max_end : Array[Int] = Array(capacity=olds.length())
+    let prefix_max_end : Array[Int32] = Array(capacity=olds.length())
     let mut cur_max = -1
     for i in olds {
       let e = projected[i].end().value()
@@ -269,6 +279,7 @@ pub fn[Id] IdentityBaseline::realign(
   ReadOnlyArray::from_array(out)
 }
 
+///|
 pub fn[Item, Id, StableItem] IdentityBaseline::realign_items(
   self : IdentityBaseline[Id],
   items : ArrayView[Item],
@@ -289,6 +300,7 @@ pub fn[Item, Id, StableItem] IdentityBaseline::realign_items(
   ReadOnlyArray::from_array(out)
 }
 
+///|
 pub fn[Id] IdentityBaseline::advance(
   self : IdentityBaseline[Id],
   leaves : ArrayView[LeafSpan],
@@ -296,21 +308,23 @@ pub fn[Id] IdentityBaseline::advance(
   allocate~ : (LeafSpan) -> Id,
 ) -> IdentityBaseline[Id] {
   let next_leaves = self.realign(leaves, changes, allocate~)
-  { leaves: next_leaves }
+  { leaves: next_leaves, }
 }
 
+///|
 /// Collision-free string ID allocator seeded from an optional existing baseline.
 pub struct StringIdPool {
-  priv format : (String, Int) -> String
-  priv counters : @hashmap.HashMap[String, Int]
+  priv format : (String, Int32) -> String
+  priv counters : @hashmap.HashMap[String, Int32]
   priv used : @hashmap.HashMap[String, Bool]
 }
 
+///|
 pub fn StringIdPool::StringIdPool(
-  format~ : (String, Int) -> String,
+  format~ : (String, Int32) -> String,
   baseline? : IdentityBaseline[String],
 ) -> StringIdPool {
-  let counters : @hashmap.HashMap[String, Int] = @hashmap.HashMap([])
+  let counters : @hashmap.HashMap[String, Int32] = @hashmap.HashMap([])
   let used : @hashmap.HashMap[String, Bool] = @hashmap.HashMap([])
   match baseline {
     Some(base) =>
@@ -321,9 +335,10 @@ pub fn StringIdPool::StringIdPool(
       }
     None => ()
   }
-  { format, counters, used }
+  { format, counters, used, }
 }
 
+///|
 pub fn StringIdPool::allocate(self : StringIdPool, leaf : LeafSpan) -> String {
   let mut next = self.counters.get(leaf.key).unwrap_or(0)
   while true {

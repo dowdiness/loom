@@ -1367,7 +1367,8 @@ fn emit_planned_delimiter_range(
   let mut inferred_marker : EmphasisDelimiterMarker? = marker
   while offset < end {
     let current = ctx.current_range()
-    guard current.start().value() == offset && current.end().value() - current.start().value() == 1 else {
+    guard current.start().value() == offset &&
+      current.end().value() - current.start().value() == 1 else {
       abort("delimiter plan range must align with one-character lexer facts")
     }
     let current_marker = match ctx.peek() {
@@ -1446,7 +1447,10 @@ fn try_emit_planned_delimiter(
                     abort("delimiter plan emitted an unbalanced emphasis close")
                   }
                   emit_planned_delimiter_range(
-                    ctx, close_range, EmphasisDelimiterToken, None,
+                    ctx,
+                    close_range,
+                    EmphasisDelimiterToken,
+                    None,
                   )
                   cursor.event_index = cursor.event_index + 1
                   cursor.emphasis_depth = cursor.emphasis_depth - 1
@@ -1764,7 +1768,10 @@ fn parse_indexed_inline_angles_in_literal_line(
   while !token_is_inline_end(ctx.peek(), policy) {
     let candidate = match angles {
       Some(angles) =>
-        inline_autolink_candidate_at(angles, ctx.current_range().start().value())
+        inline_autolink_candidate_at(
+          angles,
+          ctx.current_range().start().value(),
+        )
       None => None
     }
     match candidate {
@@ -1785,11 +1792,16 @@ fn parse_inline(
   delimiter_cursor : InlineDelimiterPlanCursor,
   continue_line : () -> Bool,
 ) -> Unit {
-  if try_emit_planned_delimiter(ctx, policy, delimiters, links, delimiter_cursor, continue_line) {
+  if try_emit_planned_delimiter(
+      ctx, policy, delimiters, links, delimiter_cursor, continue_line,
+    ) {
     return
   }
   match
-    inline_autolink_candidate_for_opener(links, ctx.current_range().start().value()) {
+    inline_autolink_candidate_for_opener(
+      links,
+      ctx.current_range().start().value(),
+    ) {
     Some(candidate) => {
       parse_indexed_inline_autolink(ctx, candidate, continue_line)
       return
@@ -1847,185 +1859,190 @@ fn parse_link(
   }
   let label_closer_start = candidate.label_closer_start
   let _ = ctx.node(LinkNode, fn() {
-  ctx.bump(LeftBracketToken) // [
-  // The link index owns bracket matching. Earlier unmatched brackets are
-  // literal label text and must not terminate a confirmed outer label.
-  while !token_is_inline_block_boundary(ctx.peek(), policy) &&
-        ctx.current_range().start().value() != label_closer_start {
-    if ctx.peek() is Newline {
-      guard continue_line() else {
-        abort("indexed link label crossed its container boundary")
+    ctx.bump(LeftBracketToken) // [
+    // The link index owns bracket matching. Earlier unmatched brackets are
+    // literal label text and must not terminate a confirmed outer label.
+    while !token_is_inline_block_boundary(ctx.peek(), policy) &&
+          ctx.current_range().start().value() != label_closer_start {
+      if ctx.peek() is Newline {
+        guard continue_line() else {
+          abort("indexed link label crossed its container boundary")
+        }
+        continue
       }
-      continue
+      match ctx.peek() {
+        LeftBracket =>
+          match
+            inline_link_candidate_for_opener(
+              links,
+              ctx.current_range().start().value(),
+            ) {
+            None => ctx.bump(TextToken)
+            Some(_) =>
+              parse_inline(
+                ctx, policy, delimiters, links, delimiter_cursor, continue_line,
+              )
+          }
+        RightBracket => ctx.bump(TextToken)
+        _ =>
+          parse_inline(
+            ctx, policy, delimiters, links, delimiter_cursor, continue_line,
+          )
+      }
     }
-    match ctx.peek() {
-      LeftBracket =>
-        match
-          inline_link_candidate_for_opener(
-            links,
-            ctx.current_range().start().value(),
-          ) {
-          None => ctx.bump(TextToken)
-          Some(_) =>
-            parse_inline(
-              ctx, policy, delimiters, links, delimiter_cursor, continue_line,
-            )
-        }
-      RightBracket => ctx.bump(TextToken)
-      _ =>
-        parse_inline(
-          ctx, policy, delimiters, links, delimiter_cursor, continue_line,
-        )
+    if token_is_inline_block_boundary(ctx.peek(), policy) ||
+      ctx.current_range().start().value() != label_closer_start ||
+      !(ctx.peek() is RightBracket) {
+      abort("pre-indexed link label did not reach its closing bracket")
     }
-  }
-  if token_is_inline_block_boundary(ctx.peek(), policy) ||
-    ctx.current_range().start().value() != label_closer_start ||
-    !(ctx.peek() is RightBracket) {
-    abort("pre-indexed link label did not reach its closing bracket")
-  }
-  ctx.bump(RightBracketToken) // ]
-  match candidate.form {
-    InlineTargetForm =>
-      match candidate.disposition {
-        ValidLinkDisposition => {
-          guard ctx.peek() is LeftParen else {
-            abort("pre-indexed link label did not reach its destination")
-          }
-          guard ctx.current_range().start().value() == candidate.suffix_start else {
-            abort("pre-indexed link label did not reach its destination start")
-          }
-          ctx.bump(LeftParenToken)
-          // The analysis pass is the single owner of destination balancing.
-          while !token_is_inline_block_boundary(ctx.peek(), policy) &&
-                ctx.current_range().end().value() < candidate.suffix_end {
-            match ctx.peek() {
-              Newline => {
-                guard continue_line() else {
-                  abort(
-                    "indexed link destination crossed its container boundary",
-                  )
-                }
-              }
-              LeftParen => ctx.bump(LeftParenToken)
-              RightParen => ctx.bump(RightParenToken)
-              Text(_) => ctx.bump(TextToken)
-              Indentation(_) => ctx.bump(TextToken)
-              Star | StarStar | Underscore => ctx.bump(TextToken)
-              Backtick => ctx.bump(BacktickToken)
-              LeftBracket => ctx.bump(LeftBracketToken)
-              RightBracket => ctx.bump(RightBracketToken)
-              _ => ctx.bump_as_error()
+    ctx.bump(RightBracketToken) // ]
+    match candidate.form {
+      InlineTargetForm =>
+        match candidate.disposition {
+          ValidLinkDisposition => {
+            guard ctx.peek() is LeftParen else {
+              abort("pre-indexed link label did not reach its destination")
             }
-          }
-          guard !is_inline_end(ctx.peek()) &&
-            ctx.current_range().end().value() == candidate.suffix_end &&
-            ctx.peek() is RightParen else {
-            abort(
-              "pre-indexed link destination did not reach its closing parenthesis",
-            )
-          }
-          ctx.bump(RightParenToken)
-        }
-        LiteralLinkDisposition => {
-          // Keep a malformed-but-bounded candidate in one LinkNode envelope.
-          // Every token in the arena range is typed TextToken; lowering can
-          // then preserve typed inline HTML atoms without recovery Raw nodes.
-          while !token_is_inline_block_boundary(ctx.peek(), policy) &&
-                ctx.current_range().start().value() < candidate.suffix_start {
-            if ctx.peek() is Newline {
-              guard continue_line() else {
-                abort("literal link suffix crossed its container boundary")
-              }
-            } else {
-              ctx.bump(TextToken)
+            guard ctx.current_range().start().value() == candidate.suffix_start else {
+              abort(
+                "pre-indexed link label did not reach its destination start",
+              )
             }
-          }
-          guard ctx.current_range().start().value() == candidate.suffix_start else {
-            abort("pre-indexed literal link did not reach its suffix start")
-          }
-          while ctx.current_range().start().value() < candidate.suffix_end {
-            match
-              inline_autolink_candidate_for_opener(
-                links,
-                ctx.current_range().start().value(),
-              ) {
-              Some(angle) if angle.kind is InlineHtmlAngle =>
-                parse_indexed_inline_autolink(ctx, angle, continue_line)
-              _ =>
-                if ctx.peek() is Newline {
+            ctx.bump(LeftParenToken)
+            // The analysis pass is the single owner of destination balancing.
+            while !token_is_inline_block_boundary(ctx.peek(), policy) &&
+                  ctx.current_range().end().value() < candidate.suffix_end {
+              match ctx.peek() {
+                Newline => {
                   guard continue_line() else {
                     abort(
-                      "literal link destination crossed its container boundary",
+                      "indexed link destination crossed its container boundary",
                     )
                   }
-                } else {
-                  match ctx.peek() {
-                    Text(_)
-                    | Indentation(_)
-                    | Star
-                    | StarStar
-                    | Underscore
-                    | Backtick
-                    | LeftBracket
-                    | RightBracket
-                    | LeftParen
-                    | RightParen => ctx.bump(TextToken)
-                    OrderedListMarker(_) if policy.allows_ordered_marker() =>
-                      ctx.bump(TextToken)
-                    _ => ctx.bump_as_error()
-                  }
                 }
+                LeftParen => ctx.bump(LeftParenToken)
+                RightParen => ctx.bump(RightParenToken)
+                Text(_) => ctx.bump(TextToken)
+                Indentation(_) => ctx.bump(TextToken)
+                Star | StarStar | Underscore => ctx.bump(TextToken)
+                Backtick => ctx.bump(BacktickToken)
+                LeftBracket => ctx.bump(LeftBracketToken)
+                RightBracket => ctx.bump(RightBracketToken)
+                _ => ctx.bump_as_error()
+              }
+            }
+            guard !is_inline_end(ctx.peek()) &&
+              ctx.current_range().end().value() == candidate.suffix_end &&
+              ctx.peek() is RightParen else {
+              abort(
+                "pre-indexed link destination did not reach its closing parenthesis",
+              )
+            }
+            ctx.bump(RightParenToken)
+          }
+          LiteralLinkDisposition => {
+            // Keep a malformed-but-bounded candidate in one LinkNode envelope.
+            // Every token in the arena range is typed TextToken; lowering can
+            // then preserve typed inline HTML atoms without recovery Raw nodes.
+            while !token_is_inline_block_boundary(ctx.peek(), policy) &&
+                  ctx.current_range().start().value() < candidate.suffix_start {
+              if ctx.peek() is Newline {
+                guard continue_line() else {
+                  abort("literal link suffix crossed its container boundary")
+                }
+              } else {
+                ctx.bump(TextToken)
+              }
+            }
+            guard ctx.current_range().start().value() == candidate.suffix_start else {
+              abort("pre-indexed literal link did not reach its suffix start")
+            }
+            while ctx.current_range().start().value() < candidate.suffix_end {
+              match
+                inline_autolink_candidate_for_opener(
+                  links,
+                  ctx.current_range().start().value(),
+                ) {
+                Some(angle) if angle.kind is InlineHtmlAngle =>
+                  parse_indexed_inline_autolink(ctx, angle, continue_line)
+                _ =>
+                  if ctx.peek() is Newline {
+                    guard continue_line() else {
+                      abort(
+                        "literal link destination crossed its container boundary",
+                      )
+                    }
+                  } else {
+                    match ctx.peek() {
+                      Text(_)
+                      | Indentation(_)
+                      | Star
+                      | StarStar
+                      | Underscore
+                      | Backtick
+                      | LeftBracket
+                      | RightBracket
+                      | LeftParen
+                      | RightParen => ctx.bump(TextToken)
+                      OrderedListMarker(_) if policy.allows_ordered_marker() =>
+                        ctx.bump(TextToken)
+                      _ => ctx.bump_as_error()
+                    }
+                  }
+              }
+            }
+            guard ctx.current_range().start().value() == candidate.suffix_end else {
+              abort(
+                "pre-indexed literal link did not reach its bounded destination",
+              )
             }
           }
-          guard ctx.current_range().start().value() == candidate.suffix_end else {
-            abort(
-              "pre-indexed literal link did not reach its bounded destination",
-            )
-          }
         }
-      }
-    FullReferenceForm | CollapsedReferenceForm => {
-      guard ctx.peek() is LeftBracket else {
-        abort("pre-indexed reference link did not reach its reference label")
-      }
-      guard ctx.current_range().start().value() == candidate.suffix_start else {
-        abort("pre-indexed reference link did not reach its reference start")
-      }
-      let literal_suffix = candidate.disposition is LiteralLinkDisposition
-      if literal_suffix {
-        ctx.bump(TextToken)
-      } else {
-        ctx.bump(LeftBracketToken)
-      }
-      while !token_is_inline_block_boundary(ctx.peek(), policy) &&
-            ctx.current_range().end().value() < candidate.suffix_end {
-        if ctx.peek() is Newline {
-          guard continue_line() else {
-            abort("indexed reference label crossed its container boundary")
-          }
-        } else if literal_suffix {
+      FullReferenceForm | CollapsedReferenceForm => {
+        guard ctx.peek() is LeftBracket else {
+          abort("pre-indexed reference link did not reach its reference label")
+        }
+        guard ctx.current_range().start().value() == candidate.suffix_start else {
+          abort("pre-indexed reference link did not reach its reference start")
+        }
+        let literal_suffix = candidate.disposition is LiteralLinkDisposition
+        if literal_suffix {
           ctx.bump(TextToken)
         } else {
-          match ctx.peek() {
-            LeftBracket => ctx.bump(LeftBracketToken)
-            RightBracket => ctx.bump(RightBracketToken)
-            Backtick => ctx.bump(BacktickToken)
-            _ => ctx.bump(TextToken)
+          ctx.bump(LeftBracketToken)
+        }
+        while !token_is_inline_block_boundary(ctx.peek(), policy) &&
+              ctx.current_range().end().value() < candidate.suffix_end {
+          if ctx.peek() is Newline {
+            guard continue_line() else {
+              abort("indexed reference label crossed its container boundary")
+            }
+          } else if literal_suffix {
+            ctx.bump(TextToken)
+          } else {
+            match ctx.peek() {
+              LeftBracket => ctx.bump(LeftBracketToken)
+              RightBracket => ctx.bump(RightBracketToken)
+              Backtick => ctx.bump(BacktickToken)
+              _ => ctx.bump(TextToken)
+            }
           }
         }
-      }
-      guard !token_is_inline_block_boundary(ctx.peek(), policy) &&
-        ctx.current_range().end().value() == candidate.suffix_end &&
-        ctx.peek() is RightBracket else {
-        abort("pre-indexed reference label did not reach its closing bracket")
-      }
-      if literal_suffix {
-        ctx.bump(TextToken)
-      } else {
-        ctx.bump(RightBracketToken)
+        guard !token_is_inline_block_boundary(ctx.peek(), policy) &&
+          ctx.current_range().end().value() == candidate.suffix_end &&
+          ctx.peek() is RightBracket else {
+          abort("pre-indexed reference label did not reach its closing bracket")
+        }
+        if literal_suffix {
+          ctx.bump(TextToken)
+        } else {
+          ctx.bump(RightBracketToken)
+        }
       }
     }
-  }
   })
-  advance_delimiter_cursor_past(delimiter_cursor, ctx.current_range().start().value())
+  advance_delimiter_cursor_past(
+    delimiter_cursor,
+    ctx.current_range().start().value(),
+  )
 }

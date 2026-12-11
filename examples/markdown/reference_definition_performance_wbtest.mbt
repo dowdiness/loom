@@ -29,7 +29,9 @@ fn benchmark_consecutive_reference_definition_parse(
   count : Int32,
 ) -> Unit {
   let source = consecutive_reference_definitions_source(count)
-  let source_id = @diagnostic.SourceId("markdown-reference-definition-performance")
+  let source_id = @diagnostic.SourceId(
+    "markdown-reference-definition-performance",
+  )
   b.bench(fn() {
     let parsed = parse_cst(source_id, source) catch {
       _ => abort("reference-definition parse failed")

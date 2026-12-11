@@ -1,33 +1,38 @@
+///|
 /// Last accepted semantic model paired with its parse snapshot.
 pub struct Accepted[M] {
   value : M
   snapshot : @loom.ParseSnapshot
 }
 
+///|
 /// Outcome returned by a semantic evaluator callback.
 pub(all) enum AnalysisDecision[M, R] {
   Accept(M)
   Reject(R)
 }
 
+///|
 /// Sum-type state of a `SemanticWatch` evaluation making invalid states unrepresentable.
 pub enum AnalysisState[M, R] {
   Current(Accepted[M])
   Rejected(
-    revision~ : Int,
+    revision~ : Int32,
     source~ : String,
     reason~ : R,
     last_accepted~ : Accepted[M]?,
   )
 }
 
-fn[M, R] AnalysisState::revision(self : AnalysisState[M, R]) -> Int {
+///|
+fn[M, R] AnalysisState::revision(self : AnalysisState[M, R]) -> Int32 {
   match self {
     Current(acc) => acc.snapshot.revision
     Rejected(revision~, ..) => revision
   }
 }
 
+///|
 fn[M, R] AnalysisState::source(self : AnalysisState[M, R]) -> String {
   match self {
     Current(acc) => acc.snapshot.source
@@ -35,11 +40,13 @@ fn[M, R] AnalysisState::source(self : AnalysisState[M, R]) -> String {
   }
 }
 
+///|
 priv enum LastTransition {
   FullReplace
   Step(from~ : String, changes~ : @text_change.ChangeSet)
 }
 
+///|
 fn compute_transition_changes(
   baseline_source : String,
   source : String,
@@ -51,16 +58,11 @@ fn compute_transition_changes(
     }
   }
   match last_transition {
-    Step(from~, changes~) =>
-      if from == baseline_source {
-        return changes
-      }
+    Step(from~, changes~) => if from == baseline_source { return changes }
     FullReplace => ()
   }
-  let range_change = match @text_change.compute_text_change(
-    baseline_source,
-    source,
-  ) {
+  let range_change = match
+    @text_change.compute_text_change(baseline_source, source) {
     ReplaceRange(..) as ch => ch
     ReplaceAll(inserted) =>
       @text_change.ReplaceRange(
@@ -69,14 +71,14 @@ fn compute_transition_changes(
         inserted~,
       )
   }
-  @text_change.ChangeSet(
-    source_length=baseline_source.length(),
-    changes=[range_change],
-  ) catch {
+  @text_change.ChangeSet(source_length=baseline_source.length(), changes=[
+    range_change,
+  ]) catch {
     _ => abort("unreachable: validated diff ChangeSet")
   }
 }
 
+///|
 /// Reactive wrapper owning a `@loom.Parser` exclusively and publishing `@incr` cells.
 pub struct ReactiveParser {
   priv parser : @loom.Parser
@@ -89,6 +91,7 @@ pub struct ReactiveParser {
   priv mut last_transition : LastTransition
 }
 
+///|
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(
   source_id : @diagnostic.SourceId,
   source : String,
@@ -134,7 +137,10 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
   }
 }
 
-pub fn ReactiveParser::current_snapshot(self : ReactiveParser) -> @loom.ParseSnapshot {
+///|
+pub fn ReactiveParser::current_snapshot(
+  self : ReactiveParser,
+) -> @loom.ParseSnapshot {
   self.parser.snapshot()
 }
 
@@ -148,28 +154,33 @@ pub fn ReactiveParser::runtime(self : ReactiveParser) -> @cells.Runtime {
   self.rt
 }
 
+///|
 pub fn ReactiveParser::snapshot(
   self : ReactiveParser,
 ) -> @cells.Derived[@loom.ParseSnapshot] {
   self.snapshot_view
 }
 
+///|
 pub fn ReactiveParser::source(self : ReactiveParser) -> @cells.Derived[String] {
   self.source_view
 }
 
+///|
 pub fn ReactiveParser::syntax_tree(
   self : ReactiveParser,
 ) -> @cells.Derived[@seam.SyntaxNode] {
   self.syntax_view
 }
 
+///|
 pub fn ReactiveParser::diagnostics(
   self : ReactiveParser,
 ) -> @cells.Derived[@loom.DiagnosticSet] {
   self.diagnostics_view
 }
 
+///|
 pub fn ReactiveParser::apply_changes(
   self : ReactiveParser,
   changes : @text_change.ChangeSet,
@@ -180,6 +191,7 @@ pub fn ReactiveParser::apply_changes(
   self.rt.batch(() => self.snapshot_input.set(next))
 }
 
+///|
 pub fn ReactiveParser::replace_source(
   self : ReactiveParser,
   source : String,
@@ -189,6 +201,7 @@ pub fn ReactiveParser::replace_source(
   self.rt.batch(() => self.snapshot_input.set(next))
 }
 
+///|
 pub fn[Ast : Eq] ReactiveParser::derive_ast(
   self : ReactiveParser,
   fold : @loom.CstFold[Ast],
@@ -201,6 +214,7 @@ pub fn[Ast : Eq] ReactiveParser::derive_ast(
   )
 }
 
+///|
 /// Last-good semantic watcher attached to a `ReactiveParser`.
 pub struct SemanticWatch[M, R] {
   priv owner : ReactiveParser
@@ -212,6 +226,7 @@ pub struct SemanticWatch[M, R] {
   priv mut last_observed : AnalysisState[M, R]?
 }
 
+///|
 pub fn[M, R] ReactiveParser::watch_semantic(
   self : ReactiveParser,
   evaluate : (Accepted[M]?, @loom.ParseSnapshot, @text_change.ChangeSet) -> AnalysisDecision[
@@ -219,14 +234,10 @@ pub fn[M, R] ReactiveParser::watch_semantic(
     R,
   ],
 ) -> SemanticWatch[M, R] {
-  {
-    owner: self,
-    evaluate_fn: evaluate,
-    accepted: None,
-    last_observed: None,
-  }
+  { owner: self, evaluate_fn: evaluate, accepted: None, last_observed: None, }
 }
 
+///|
 pub fn[M, R] SemanticWatch::evaluate(
   self : SemanticWatch[M, R],
 ) -> AnalysisState[M, R] {
@@ -248,13 +259,10 @@ pub fn[M, R] SemanticWatch::evaluate(
     snap.source,
     self.owner.last_transition,
   )
-  let state : AnalysisState[M, R] = match (self.evaluate_fn)(
-    self.accepted,
-    snap,
-    changes,
-  ) {
+  let state : AnalysisState[M, R] = match
+    (self.evaluate_fn)(self.accepted, snap, changes) {
     Accept(model) => {
-      let acc : Accepted[M] = { value: model, snapshot: snap }
+      let acc : Accepted[M] = { value: model, snapshot: snap, }
       self.accepted = Some(acc)
       Current(acc)
     }
@@ -270,6 +278,7 @@ pub fn[M, R] SemanticWatch::evaluate(
   state
 }
 
+///|
 pub fn[M, R] SemanticWatch::last_state(
   self : SemanticWatch[M, R],
 ) -> AnalysisState[M, R]? {

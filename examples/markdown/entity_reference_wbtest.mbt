@@ -73,7 +73,10 @@ test "CommonMark entities: invalid and escaped references stay literal" {
 ///|
 test "CommonMark entities: MarkdownIR keeps decoded text over source origins" {
   let source = "before &copy; and &#x1F600; after\n"
-  let ir = entity_reference_ir(@diagnostic.SourceId("markdown-entity-origin"), source)
+  let ir = entity_reference_ir(
+    @diagnostic.SourceId("markdown-entity-origin"),
+    source,
+  )
   debug_inspect(
     experimental_markdown_ir_to_block(ir),
     content="Document([Paragraph([Text(\"before © and 😀 after\")])])",
@@ -119,7 +122,9 @@ test "CommonMark entities: decoded whitespace never becomes source syntax" {
   for index, entity_case in cases {
     let (source, expected_html) = entity_case
     let ir = entity_reference_ir(
-      @diagnostic.SourceId("markdown-entity-source-whitespace-" + index.to_string()),
+      @diagnostic.SourceId(
+        "markdown-entity-source-whitespace-" + index.to_string(),
+      ),
       source,
     )
     inspect(

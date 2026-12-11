@@ -1,7 +1,7 @@
 // Recursive descent parser for simplified JSX with streaming-prefix error recovery.
 
 ///|
-const MAX_DEPTH : Int = 512
+const MAX_DEPTH : Int32 = 512
 
 ///|
 fn skip_until_progress(
@@ -109,7 +109,7 @@ fn parse_attribute(
 ///|
 fn parse_element(
   ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  depth~ : Int,
+  depth~ : Int32,
 ) -> Unit {
   if depth > MAX_DEPTH {
     ctx.error_at_current("Maximum JSX nesting depth exceeded")
@@ -155,7 +155,7 @@ fn parse_element(
 fn parse_content(
   ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   tag_name : String,
-  depth~ : Int,
+  depth~ : Int32,
 ) -> Unit {
   while !ctx.at_eof() {
     if at_close_tag(ctx) {
@@ -205,7 +205,7 @@ fn parse_content(
 ///|
 fn parse_fragment(
   ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  depth~ : Int,
+  depth~ : Int32,
 ) -> Unit {
   if depth > MAX_DEPTH {
     ctx.error_at_current("Maximum JSX nesting depth exceeded")
@@ -221,7 +221,7 @@ fn parse_fragment(
 ///|
 fn parse_fragment_content(
   ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  depth~ : Int,
+  depth~ : Int32,
 ) -> Unit {
   while !ctx.at_eof() {
     if at_close_tag(ctx) {

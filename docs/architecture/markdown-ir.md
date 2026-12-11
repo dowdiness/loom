@@ -372,7 +372,7 @@ Compatibility floor:
   tolerant `Block` adapter used by legacy projection tests and structural
   consumers. It is not a wrapper around the common document API.
 - `parse_cst(source_id, source)` remains the CST entry point, returning
-  `(@seam.CstNode, @core.DiagnosticSet)` and possibly raising `@core.LexError`.
+  `(@seam.CstNode, @loom.DiagnosticSet)` without raising lexer exceptions.
   It must not start returning MarkdownIR or hiding parser diagnostics.
 - A single detached document may use the default source identity because the
   document resolves its own source snapshot. Callers aggregating diagnostics

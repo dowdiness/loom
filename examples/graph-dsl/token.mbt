@@ -17,7 +17,7 @@ pub enum Token {
 }
 
 ///|
-pub impl Show for Token with output(self, logger) {
+pub impl Show for Token with fn output(self, logger) {
   logger.write_string(
     match self {
       Identifier => "<identifier>"
@@ -38,17 +38,17 @@ pub impl Show for Token with output(self, logger) {
 }
 
 ///|
-pub impl @seam.IsTrivia for Token with is_trivia(self) {
+pub impl @seam.IsTrivia for Token with fn is_trivia(self) {
   self == Whitespace
 }
 
 ///|
-pub impl @seam.IsEof for Token with is_eof(self) {
+pub impl @seam.IsEof for Token with fn is_eof(self) {
   self == EOF
 }
 
 ///|
-pub impl @seam.ToRawKind for Token with to_raw(self) {
+pub impl @seam.ToRawKind for Token with fn to_raw(self) {
   let n : Int32 = match self {
     Identifier => 0
     Number => 1
@@ -68,17 +68,17 @@ pub impl @seam.ToRawKind for Token with to_raw(self) {
 }
 
 ///|
-pub impl @loom.TokenKinds for Token with eof() {
+pub impl @loom.TokenKinds for Token with fn eof() {
   EOF
 }
 
 ///|
-pub impl @loom.TokenKinds for Token with error() {
+pub impl @loom.TokenKinds for Token with fn error() {
   Error("")
 }
 
 ///|
-pub impl @loom.TokenKinds for Token with trivia() {
+pub impl @loom.TokenKinds for Token with fn trivia() {
   [Whitespace]
 }
 

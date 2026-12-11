@@ -2,7 +2,7 @@
 /// Property-based (QuickCheck) and negative validation tests for `loomgen`.
 
 ///|
-fn qc_pick(random : @splitmix.RandomState, bound : Int) -> Int {
+fn qc_pick(random : @splitmix.RandomState, bound : Int32) -> Int32 {
   if bound <= 1 {
     0
   } else {
@@ -26,7 +26,7 @@ struct RegistryCase {
 }
 
 ///|
-impl @quickcheck.Arbitrary for RegistryCase with arbitrary(_size, random) {
+impl @quickcheck.Arbitrary for RegistryCase with fn arbitrary(_size, random) {
   let n_init = 1 + qc_pick(random, 8)
   let initial : Array[String] = []
   let kept_mask : Array[Bool] = []
@@ -39,7 +39,7 @@ impl @quickcheck.Arbitrary for RegistryCase with arbitrary(_size, random) {
   for i in 0..<n_add {
     added.push("NewKind" + i.to_string())
   }
-  { initial, kept_mask, added }
+  { initial, kept_mask, added, }
 }
 
 ///|
@@ -127,7 +127,7 @@ struct PathCase {
 }
 
 ///|
-impl @quickcheck.Arbitrary for PathCase with arbitrary(_size, random) {
+impl @quickcheck.Arbitrary for PathCase with fn arbitrary(_size, random) {
   let alphabet = ["", ".", "..", "src", "token", "syntax", "out"]
   let absolute = qc_bool(random)
   let count = 1 + qc_pick(random, 6)
@@ -160,7 +160,7 @@ struct TagCase {
 }
 
 ///|
-impl @quickcheck.Arbitrary for TagCase with arbitrary(_size, random) {
+impl @quickcheck.Arbitrary for TagCase with fn arbitrary(_size, random) {
   let first_chars = ["a", "z", "A", "Z", "h", "M"]
   let rest_chars = ["a", "Z", "0", "9", "-", ":", "x", "B"]
   let b = StringBuilder()
@@ -169,7 +169,7 @@ impl @quickcheck.Arbitrary for TagCase with arbitrary(_size, random) {
   for _ in 0..<len {
     b.write_string(rest_chars[qc_pick(random, rest_chars.length())])
   }
-  { raw: b.to_string() }
+  { raw: b.to_string(), }
 }
 
 ///|
@@ -195,13 +195,13 @@ struct SpecCase {
   has_void_elem : Bool
   has_rawtext_elem : Bool
   has_tag : Bool
-  view_cardinalities : Array[Int]
+  view_cardinalities : Array[Int32]
 }
 
 ///|
-impl @quickcheck.Arbitrary for SpecCase with arbitrary(_size, random) {
+impl @quickcheck.Arbitrary for SpecCase with fn arbitrary(_size, random) {
   let n_views = qc_pick(random, 5)
-  let view_cardinalities : Array[Int] = []
+  let view_cardinalities : Array[Int32] = []
   for _ in 0..<n_views {
     view_cardinalities.push(qc_pick(random, 4))
   }
@@ -311,8 +311,12 @@ test "property: all 6 emitters generate valid MoonBit 1.0 syntax and consistent 
 
     let tok_impls = emit_token_impls(te, build.kinds)
     assert_valid_mbt_source("token_impls.g.mbt", tok_impls)
-    assert_true(tok_impls.contains("pub impl @loom.TokenKinds for Token with eof()"))
-    assert_true(tok_impls.contains("pub impl @loom.TokenKinds for Token with error()"))
+    assert_true(
+      tok_impls.contains("pub impl @loom.TokenKinds for Token with eof()"),
+    )
+    assert_true(
+      tok_impls.contains("pub impl @loom.TokenKinds for Token with error()"),
+    )
 
     let syn_kind = emit_syntax_kind(
       build.kinds,
@@ -324,10 +328,20 @@ test "property: all 6 emitters generate valid MoonBit 1.0 syntax and consistent 
       [],
     )
     assert_valid_mbt_source("syntax_kind.mbt", syn_kind)
-    assert_true(syn_kind.contains("abort(\"unknown raw kind: \" + n.to_string())"))
+    assert_true(
+      syn_kind.contains("abort(\"unknown raw kind: \" + n.to_string())"),
+    )
     if case.has_root {
-      assert_true(syn_kind.contains("pub impl @loom.SyntaxKinds for SyntaxKind with root()"))
-      assert_true(syn_kind.contains("pub impl @loom.SyntaxKinds for SyntaxKind with error()"))
+      assert_true(
+        syn_kind.contains(
+          "pub impl @loom.SyntaxKinds for SyntaxKind with root()",
+        ),
+      )
+      assert_true(
+        syn_kind.contains(
+          "pub impl @loom.SyntaxKinds for SyntaxKind with error()",
+        ),
+      )
     } else {
       assert_true(!syn_kind.contains("@loom.SyntaxKinds"))
     }
@@ -354,13 +368,19 @@ test "property: all 6 emitters generate valid MoonBit 1.0 syntax and consistent 
         assert_eq(props.contains("pub fn classify_element"), case.has_tag)
       }
       None =>
-        assert_true(!case.has_void_elem && !case.has_rawtext_elem && !case.has_tag)
+        assert_true(
+          !case.has_void_elem && !case.has_rawtext_elem && !case.has_tag,
+        )
     }
 
     let views = emit_view_accessors(term, "SyntaxKind")
     assert_valid_mbt_source("views.g.mbt", views)
     if case.view_cardinalities.length() > 0 {
-      assert_true(views.contains("pub impl @seam.AstView for ExprNodeProj with syntax_node(self)"))
+      assert_true(
+        views.contains(
+          "pub impl @seam.AstView for ExprNodeProj with syntax_node(self)",
+        ),
+      )
       for i in 0..<case.view_cardinalities.length() {
         if case.view_cardinalities[i] == 2 {
           // ViewZeroOrMore must not emit an unused `message~` parameter
@@ -382,18 +402,12 @@ test "property: all 6 emitters generate valid MoonBit 1.0 syntax and consistent 
 ///|
 test "parse_annotations rejects removed legacy annotations" {
   let removed = [
-    "#loom.pattern(\"[0-9]+\")",
-    "#loom.line_pattern(\"^#\")",
-    "#loom.custom_lex(\"lex_str\")",
-    "#loom.payload(\"$0\")",
-    "#loom.lexmode(\"Block\")",
-    "#loom.line_mode",
-    "#loom.fallback_lex(\"lex_text\")",
+    "#loom.pattern(\"[0-9]+\")", "#loom.line_pattern(\"^#\")", "#loom.custom_lex(\"lex_str\")",
+    "#loom.payload(\"$0\")", "#loom.lexmode(\"Block\")", "#loom.line_mode", "#loom.fallback_lex(\"lex_text\")",
     "#loom.rule(\"Expr\")",
   ]
   for ann in removed {
-    let src =
-      "#loom.token\npub(all) enum T {\n  " +
+    let src = "#loom.token\npub(all) enum T {\n  " +
       ann +
       "\n  #loom.punct(\"x\")\n  X\n}\n"
     match parse_annotations(src) {
@@ -482,7 +496,5 @@ test "token_set_output_conflict detects collisions with generated element props"
   assert_true(
     token_set_output_conflict(te, term, "tok_out", "syn_out", false) is None,
   )
-  assert_true(
-    token_set_output_conflict(te, term, "out", "out", true) is None,
-  )
+  assert_true(token_set_output_conflict(te, term, "out", "out", true) is None)
 }

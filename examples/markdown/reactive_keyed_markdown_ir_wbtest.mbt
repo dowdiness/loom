@@ -3,11 +3,7 @@ fn reactive_keyed_markdown_test_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  try! @reactive.ReactiveParser(
-    source_id,
-    source,
-    markdown_language,
-  )
+  try! @reactive.ReactiveParser(source_id, source, markdown_language)
 }
 
 ///|
@@ -27,12 +23,14 @@ fn assert_reactive_keyed_full_replacement_matches_direct(
   let source_id = @diagnostic.SourceId("markdown-reactive-keyed-replacement")
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_reactive_keyed_markdown_ir(parser)
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::new(0, source.length(), updated.length()),
     updated,
   )
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::new(0, updated.length(), source.length()),
     source,
   )
@@ -105,7 +103,9 @@ test "reactive keyed MarkdownIR: local edit recomputes one structural block" {
 
 ///|
 test "reactive keyed MarkdownIR: definition edit resolves only matching labels" {
-  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-definition-edit")
+  let source_id = @diagnostic.SourceId(
+    "markdown-reactive-keyed-definition-edit",
+  )
   let source = "[x]\n\n[y]\n\n[x]: /one\n[y]: /two\n"
   let updated = "[x]\n\n[y]\n\n[x]: /uno\n[y]: /two\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
@@ -133,7 +133,8 @@ test "reactive keyed MarkdownIR: definition add and remove reuse local plans" {
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_instrumented_reactive_keyed_markdown_ir(parser)
   shell.reset_counters()
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::replace(source.length(), source.length(), updated.length()),
     updated,
   )
@@ -146,7 +147,8 @@ test "reactive keyed MarkdownIR: definition add and remove reuse local plans" {
     contextual_fallback: 0,
   })
   shell.reset_counters()
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::replace(source.length(), updated.length(), source.length()),
     source,
   )
@@ -223,14 +225,17 @@ test "reactive keyed MarkdownIR: unresolved bracket stays on the local path" {
 
 ///|
 test "reactive keyed MarkdownIR: unresolved bracket stays local after gc" {
-  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-contextual-after-gc")
+  let source_id = @diagnostic.SourceId(
+    "markdown-reactive-keyed-contextual-after-gc",
+  )
   let source = "ok\n"
   let updated = "[unclosed\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_instrumented_reactive_keyed_markdown_ir(parser)
   ignore(shell.collect_stale())
   shell.reset_counters()
-  apply_test_edit(parser, 
+  apply_test_edit(
+    parser,
     TestEdit::new(0, source.length(), updated.length()),
     updated,
   )
@@ -241,7 +246,9 @@ test "reactive keyed MarkdownIR: unresolved bracket stays local after gc" {
 
 ///|
 test "reactive keyed MarkdownIR: returned document survives later edit and gc" {
-  let source_id = @diagnostic.SourceId("markdown-reactive-keyed-retained-document")
+  let source_id = @diagnostic.SourceId(
+    "markdown-reactive-keyed-retained-document",
+  )
   let source = "alpha\n\nbeta\n"
   let updated = "alpha\n\nBETA\n"
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
@@ -278,12 +285,14 @@ test "reactive keyed MarkdownIR: gc and sweep retire dead keyed generations" {
   for index = 0; index < 5; index = index + 1 {
     let label = "y" + index.to_string()
     let updated = source + "\ntemp [" + label + "]\n\n[" + label + "]: /y\n"
-    apply_test_edit(parser, 
+    apply_test_edit(
+      parser,
       TestEdit::replace(source.length(), source.length(), updated.length()),
       updated,
     )
     ignore(shell.read())
-    apply_test_edit(parser, 
+    apply_test_edit(
+      parser,
       TestEdit::replace(source.length(), updated.length(), source.length()),
       source,
     )

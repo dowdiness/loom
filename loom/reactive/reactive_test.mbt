@@ -1,3 +1,4 @@
+///|
 #derive(Eq)
 enum RToken {
   Word
@@ -6,7 +7,8 @@ enum RToken {
   Eof
 }
 
-impl Show for RToken with output(self, logger) {
+///|
+impl Show for RToken with fn output(self, logger) {
   let s = match self {
     Word => "word"
     Ws => "whitespace"
@@ -16,7 +18,8 @@ impl Show for RToken with output(self, logger) {
   logger.write_string(s)
 }
 
-impl @seam.ToRawKind for RToken with to_raw(self) {
+///|
+impl @seam.ToRawKind for RToken with fn to_raw(self) {
   @seam.RawKind(
     match self {
       Word => 1
@@ -27,25 +30,30 @@ impl @seam.ToRawKind for RToken with to_raw(self) {
   )
 }
 
-impl @loom.TokenKinds for RToken with eof() {
+///|
+impl @loom.TokenKinds for RToken with fn eof() {
   Eof
 }
 
-impl @loom.TokenKinds for RToken with error() {
+///|
+impl @loom.TokenKinds for RToken with fn error() {
   Err
 }
 
-impl @loom.TokenKinds for RToken with trivia() {
+///|
+impl @loom.TokenKinds for RToken with fn trivia() {
   [Ws]
 }
 
+///|
 enum RKind {
   Root
   WordNode
   ErrKind
 }
 
-impl @seam.ToRawKind for RKind with to_raw(self) {
+///|
+impl @seam.ToRawKind for RKind with fn to_raw(self) {
   @seam.RawKind(
     match self {
       Root => 10
@@ -55,14 +63,17 @@ impl @seam.ToRawKind for RKind with to_raw(self) {
   )
 }
 
-impl @loom.SyntaxKinds for RKind with root() {
+///|
+impl @loom.SyntaxKinds for RKind with fn root() {
   Root
 }
 
-impl @loom.SyntaxKinds for RKind with error() {
+///|
+impl @loom.SyntaxKinds for RKind with fn error() {
   ErrKind
 }
 
+///|
 fn step_word(src : StringView) -> @loom.LexStep[RToken] {
   if src.length() == 0 {
     return Done
@@ -78,7 +89,7 @@ fn step_word(src : StringView) -> @loom.LexStep[RToken] {
   if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') {
     let mut i = 1
     while i < src.length() &&
-      ((src[i] >= 'a' && src[i] <= 'z') || (src[i] >= 'A' && src[i] <= 'Z')) {
+          ((src[i] >= 'a' && src[i] <= 'z') || (src[i] >= 'A' && src[i] <= 'Z')) {
       i += 1
     }
     return Token(Word, len=i)
@@ -86,6 +97,7 @@ fn step_word(src : StringView) -> @loom.LexStep[RToken] {
   Invalid(offset=0, len=1, message="invalid char")
 }
 
+///|
 let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
   lexer=Stateless(step_word),
   parse=fn(ctx) {
@@ -101,10 +113,11 @@ let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
   reuse_threshold=2,
 )
 
+///|
 test "ReactiveParser derives memoized AST and propagates edits" {
   let id = @diagnostic.SourceId("reactive.txt")
   let rp = @reactive.ReactiveParser(id, "hello world", word_lang)
-  let fold : @loom.CstFold[Int] = @loom.CstFold(fn(node, recurse) {
+  let fold : @loom.CstFold[Int32] = @loom.CstFold(fn(node, recurse) {
     let mut count = if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
       1
     } else {
@@ -119,15 +132,15 @@ test "ReactiveParser derives memoized AST and propagates edits" {
   assert_eq(word_count.read_or_abort(), 2)
   assert_eq(rp.source().read_or_abort(), "hello world")
 
-  let cs = @text_change.ChangeSet(
-    source_length=11,
-    changes=[@text_change.ReplaceRange(start=11, delete_len=0, inserted=" moonbit")],
-  )
+  let cs = @text_change.ChangeSet(source_length=11, changes=[
+    @text_change.ReplaceRange(start=11, delete_len=0, inserted=" moonbit"),
+  ])
   rp.apply_changes(cs)
   assert_eq(word_count.read_or_abort(), 3)
   assert_eq(rp.snapshot().read_or_abort().revision, 1)
 }
 
+///|
 test "SemanticWatch retains last-good model as sum-type AnalysisState" {
   let id = @diagnostic.SourceId("watch.txt")
   let rp = @reactive.ReactiveParser(id, "alpha beta", word_lang)

@@ -4,9 +4,7 @@ fn markdown_test_roles(
   source : String,
 ) -> Array[@markdown.MarkdownRoleSpan] {
   let parser = try! @reactive.ReactiveParser(
-    source_id,
-    source,
-    @markdown.markdown_language,
+    source_id, source, @markdown.markdown_language,
   )
   @markdown.project_markdown_roles(parser.syntax_tree().read_or_abort())
 }
@@ -228,9 +226,7 @@ test "markdown roles link punctuation label and balanced destination" {
 test "markdown roles project a LinkNode directly like its document root" {
   let source_id = @diagnostic.SourceId("markdown-roles-direct-link-node")
   let parser = @reactive.ReactiveParser(
-    source_id,
-    "[text](page_(C).html)\n",
-    @markdown.markdown_language,
+    source_id, "[text](page_(C).html)\n", @markdown.markdown_language,
   )
   let root = parser.syntax_tree().read_or_abort()
   let root_roles = @markdown.project_markdown_roles(root)
@@ -260,9 +256,7 @@ test "markdown roles project a LinkNode directly like its document root" {
 test "markdown roles leave unmatched emphasis as ordinary text" {
   let source_id = @diagnostic.SourceId("markdown-roles-unmatched-emphasis")
   let parser = @reactive.ReactiveParser(
-    source_id,
-    "**unclosed\n",
-    @markdown.markdown_language,
+    source_id, "**unclosed\n", @markdown.markdown_language,
   )
   let roles = @markdown.project_markdown_roles(
     parser.syntax_tree().read_or_abort(),
@@ -344,18 +338,14 @@ test "markdown role spans after edit match fresh parser" {
   let source = "# Hello\n"
   let updated = "## World\n"
   let parser = @reactive.ReactiveParser(
-    source_id,
-    source,
-    @markdown.markdown_language,
+    source_id, source, @markdown.markdown_language,
   )
   apply_test_edit(parser, TestEdit::new(0, 8, 9), updated)
   let incremental_roles = @markdown.project_markdown_roles(
     parser.syntax_tree().read_or_abort(),
   )
   let fresh_parser = @reactive.ReactiveParser(
-    source_id,
-    updated,
-    @markdown.markdown_language,
+    source_id, updated, @markdown.markdown_language,
   )
   let fresh_roles = @markdown.project_markdown_roles(
     fresh_parser.syntax_tree().read_or_abort(),

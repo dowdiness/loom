@@ -98,7 +98,9 @@ test "malformed input retains the last good document" {
 ```mbt check
 ///|
 test "projection-invalid input retains the last good document" {
-  let source_id = @diagnostic.SourceId("json-settings-readme-projection-retention")
+  let source_id = @diagnostic.SourceId(
+    "json-settings-readme-projection-retention",
+  )
   let settings = @json-settings.SettingsAttachment::SettingsAttachment(
     source_id, "{\"gain\":1}",
   )

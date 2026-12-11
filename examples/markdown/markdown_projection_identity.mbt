@@ -32,7 +32,7 @@ fn MarkdownNodeId::new(value : String) -> MarkdownNodeId {
 priv struct MarkdownProjectionIdentityTracker {
   mut baseline : @projection.IdentityBaseline[MarkdownNodeId]?
   mut baseline_source : String?
-  mut next_id : Int
+  mut next_id : Int32
   mut last_good_candidates : Array[MarkdownIdentityCandidate]?
   mut preview_candidates : Array[MarkdownIdentityCandidate]?
 }
@@ -56,10 +56,7 @@ fn markdown_changes_between(
   hint : @text_change.ChangeSet?,
 ) -> @text_change.ChangeSet {
   match hint {
-    Some(cs) =>
-      if cs.apply(from) == Some(to) {
-        return cs
-      }
+    Some(cs) => if cs.apply(from) == Some(to) { return cs }
     None => ()
   }
   if from == to {
@@ -90,13 +87,17 @@ fn MarkdownProjectionIdentityTracker::realign_success(
   let preview = match (self.baseline, self.baseline_source) {
     (Some(base), Some(base_src)) => {
       let cs = markdown_changes_between(base_src, source, changes)
-      base.realign(leaves[:], cs, allocate=fn(_leaf) { self.allocate_id() }).iter().collect()
+      base
+      .realign(leaves[:], cs, allocate=fn(_leaf) { self.allocate_id() })
+      .iter()
+      .collect()
     }
     _ =>
-      @projection.IdentityBaseline::from_leaves(
-        leaves[:],
-        allocate=fn(_leaf) { self.allocate_id() },
-      ).leaves.iter().collect()
+      @projection.IdentityBaseline::from_leaves(leaves[:], allocate=fn(_leaf) {
+        self.allocate_id()
+      }).leaves
+      .iter()
+      .collect()
   }
   self.preview_candidates = Some(candidates)
   apply_markdown_local_identity_overrides(

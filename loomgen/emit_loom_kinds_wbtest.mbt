@@ -20,8 +20,14 @@ test "emit_token_impls emits @loom.TokenKinds for unit Error and Eof" {
   let registry = RawKindRegistry::new()
   let kinds = build_kind_entries(te, registry)
   let out = emit_token_impls(te, kinds)
-  assert_true(out.contains("pub impl @loom.TokenKinds for Token with eof() {\n  EOF\n}"))
-  assert_true(out.contains("pub impl @loom.TokenKinds for Token with error() {\n  Error\n}"))
+  assert_true(
+    out.contains("pub impl @loom.TokenKinds for Token with eof() {\n  EOF\n}"),
+  )
+  assert_true(
+    out.contains(
+      "pub impl @loom.TokenKinds for Token with error() {\n  Error\n}",
+    ),
+  )
   assert_true(!out.contains("with fn "))
 }
 
@@ -40,8 +46,14 @@ test "emit_token_impls emits @loom.TokenKinds for payload Error(String)" {
   let registry = RawKindRegistry::new()
   let kinds = build_kind_entries(te, registry)
   let out = emit_token_impls(te, kinds)
-  assert_true(out.contains("pub impl @loom.TokenKinds for Token with eof() {\n  EOF\n}"))
-  assert_true(out.contains("pub impl @loom.TokenKinds for Token with error() {\n  Error(\"\")\n}"))
+  assert_true(
+    out.contains("pub impl @loom.TokenKinds for Token with eof() {\n  EOF\n}"),
+  )
+  assert_true(
+    out.contains(
+      "pub impl @loom.TokenKinds for Token with error() {\n  Error(\"\")\n}",
+    ),
+  )
 }
 
 ///|
@@ -79,8 +91,16 @@ test "emit_syntax_kind emits @loom.SyntaxKinds when root and error exist" {
     build.error_node_name,
     [],
   )
-  assert_true(out.contains("pub impl @loom.SyntaxKinds for SyntaxKind with root() {\n  Root\n}"))
-  assert_true(out.contains("pub impl @loom.SyntaxKinds for SyntaxKind with error() {\n  ErrorNode\n}"))
+  assert_true(
+    out.contains(
+      "pub impl @loom.SyntaxKinds for SyntaxKind with root() {\n  Root\n}",
+    ),
+  )
+  assert_true(
+    out.contains(
+      "pub impl @loom.SyntaxKinds for SyntaxKind with error() {\n  ErrorNode\n}",
+    ),
+  )
   assert_true(out.contains("self == ErrorNode || self == ErrorToken"))
   assert_true(!out.contains("with fn "))
 }

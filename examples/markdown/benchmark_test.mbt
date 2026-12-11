@@ -111,9 +111,13 @@ test "markdown: 10x (~200 lines) - incremental" (b : @bench.T) {
   let edited = md_replace_at(source, mid, "X")
   let edit = TestEdit::replace(mid, mid + 1, mid + 1)
   b.bench(() => {
-    let tree = syntax_block_ast(apply_imperative_test_edit(parser, edit, edited).syntax)
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = syntax_block_ast(apply_imperative_test_edit(parser, edit, source).syntax)
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
@@ -151,9 +155,13 @@ test "markdown: 50x (~1000 lines) - incremental" (b : @bench.T) {
   let edited = md_replace_at(source, mid, "X")
   let edit = TestEdit::replace(mid, mid + 1, mid + 1)
   b.bench(() => {
-    let tree = syntax_block_ast(apply_imperative_test_edit(parser, edit, edited).syntax)
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = syntax_block_ast(apply_imperative_test_edit(parser, edit, source).syntax)
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
@@ -191,9 +199,13 @@ test "markdown: 100x (~2000 lines) - incremental" (b : @bench.T) {
   let edited = md_replace_at(source, mid, "X")
   let edit = TestEdit::replace(mid, mid + 1, mid + 1)
   b.bench(() => {
-    let tree = syntax_block_ast(apply_imperative_test_edit(parser, edit, edited).syntax)
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = syntax_block_ast(apply_imperative_test_edit(parser, edit, source).syntax)
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
@@ -325,9 +337,13 @@ test "markdown: realistic doc - incremental (edit paragraph)" (b : @bench.T) {
   let edited = md_replace_at(source, edit_pos, "C")
   let edit = TestEdit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
   b.bench(() => {
-    let tree = syntax_block_ast(apply_imperative_test_edit(parser, edit, edited).syntax)
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = syntax_block_ast(apply_imperative_test_edit(parser, edit, source).syntax)
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
@@ -347,9 +363,13 @@ test "markdown: realistic doc - incremental (edit heading)" (b : @bench.T) {
   let edited = md_replace_at(source, edit_pos, "a")
   let edit = TestEdit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
   b.bench(() => {
-    let tree = syntax_block_ast(apply_imperative_test_edit(parser, edit, edited).syntax)
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = syntax_block_ast(apply_imperative_test_edit(parser, edit, source).syntax)
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
@@ -369,9 +389,13 @@ test "markdown: realistic doc - incremental (edit list item)" (b : @bench.T) {
   let edited = md_replace_at(source, edit_pos, "s")
   let edit = TestEdit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
   b.bench(() => {
-    let tree = syntax_block_ast(apply_imperative_test_edit(parser, edit, edited).syntax)
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = syntax_block_ast(apply_imperative_test_edit(parser, edit, source).syntax)
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
@@ -391,8 +415,12 @@ test "markdown: realistic doc - incremental (edit code block)" (b : @bench.T) {
   let edited = md_replace_at(source, edit_pos, "F")
   let edit = TestEdit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
   b.bench(() => {
-    let tree = syntax_block_ast(apply_imperative_test_edit(parser, edit, edited).syntax)
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = syntax_block_ast(apply_imperative_test_edit(parser, edit, source).syntax)
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }

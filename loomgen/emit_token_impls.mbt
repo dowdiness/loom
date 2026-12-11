@@ -70,8 +70,7 @@ fn show_expr_for(variant : VariantDecl) -> String {
     Some(text) => "\"" + escape_string(text) + "\""
     None =>
       match variant.role {
-        ErrorToken if variant.single_string_arg =>
-          "\"<error: \" + msg + \">\""
+        ErrorToken if variant.single_string_arg => "\"<error: \" + msg + \">\""
         _ => "\"" + escape_string(show_literal_for(variant)) + "\""
       }
   }
@@ -190,9 +189,15 @@ fn emit_token_impls(
   }
 
   b.write_string("\n///|\n")
-  b.write_string("pub extend " + token_enum.name + " with @dowdiness/seam.ToRawKind::{to_raw}\n\n")
+  b.write_string(
+    "pub extend " +
+    token_enum.name +
+    " with @dowdiness/seam.ToRawKind::{to_raw}\n\n",
+  )
   b.write_string("///|\n")
-  b.write_string("pub extend " + token_enum.name + " with Show::{output, to_string}\n")
+  b.write_string(
+    "pub extend " + token_enum.name + " with Show::{output, to_string}\n",
+  )
 
   b.to_string()
 }

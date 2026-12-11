@@ -1,17 +1,20 @@
+///|
 /// Static contract for a language's token type.
-pub(open) trait TokenKinds : Eq + Show + @seam.ToRawKind {
-  eof() -> Self
-  error() -> Self
-  trivia() -> ReadOnlyArray[Self]
+pub(open) trait TokenKinds: Eq + Show + @seam.ToRawKind {
+  fn eof() -> Self
+  fn error() -> Self
+  fn trivia() -> ReadOnlyArray[Self]
 }
 
+///|
 /// Static contract for a language's syntax node/token kind type.
-pub(open) trait SyntaxKinds : @seam.ToRawKind {
-  root() -> Self
-  error() -> Self
-  incomplete() -> Self = _
+pub(open) trait SyntaxKinds: @seam.ToRawKind {
+  fn root() -> Self
+  fn error() -> Self
+  fn incomplete() -> Self = _
 }
 
-impl SyntaxKinds with incomplete() {
+///|
+impl SyntaxKinds with fn incomplete() {
   Self::error()
 }

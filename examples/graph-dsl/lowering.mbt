@@ -12,7 +12,7 @@ fn SourceReplacement::SourceReplacement(
   old_len~ : Int32,
   new_text~ : String,
 ) -> SourceReplacement {
-  { start, old_len, new_text }
+  { start, old_len, new_text, }
 }
 
 ///|
@@ -60,7 +60,7 @@ fn LoweredGraphEdit::LoweredGraphEdit(
   new_source~ : String,
   source_length~ : Int32,
 ) -> LoweredGraphEdit {
-  { replacements: replacements.copy(), new_source, source_length }
+  { replacements: replacements.copy(), new_source, source_length, }
 }
 
 ///|
@@ -156,7 +156,7 @@ fn lowered_from_replacements(
   }
   let ordered = sorted_replacements(replacements)
   match apply_replacements(source, ordered) {
-    Some(new_source) => {
+    Some(new_source) =>
       Some(
         LoweredGraphEdit(
           replacements=ordered,
@@ -164,7 +164,6 @@ fn lowered_from_replacements(
           source_length=source.length(),
         ),
       )
-    }
     None => None
   }
 }

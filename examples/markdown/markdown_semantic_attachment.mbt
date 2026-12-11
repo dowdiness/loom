@@ -23,11 +23,7 @@ pub struct MarkdownSemanticAttachment {
 pub fn MarkdownSemanticAttachment::MarkdownSemanticAttachment(
   parser : @reactive.ReactiveParser,
 ) -> MarkdownSemanticAttachment {
-  {
-    parser,
-    shell: attach_reactive_keyed_markdown_ir(parser),
-    disposed: false,
-  }
+  { parser, shell: attach_reactive_keyed_markdown_ir(parser), disposed: false, }
 }
 
 ///|

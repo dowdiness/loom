@@ -73,7 +73,7 @@ renderer key. This is an advanced parser-lifetime API; common consumers should
 prefer `IncrementalParser` and detached `MarkdownDocument` snapshots.
 
 The package also demonstrates mode-aware lexing with
-`@core.ModeLexer[Token, Mode]` for grammars whose tokens depend on line-start,
+`@loom.StatefulLexer[Token]` for grammars whose tokens depend on line-start,
 inline, and fenced-code context.
 
 Full signatures: [`pkg.generated.mbti`](pkg.generated.mbti).
@@ -470,9 +470,7 @@ them, and parser diagnostics remain a separate current-state view on
 test "quick start: parser-backed Markdown role spans" {
   let source_id = @diagnostic.SourceId("markdown-readme-role-spans")
   let parser = @reactive.ReactiveParser(
-    source_id,
-    "[text](page_(C).html)\n",
-    @markdown.markdown_language,
+    source_id, "[text](page_(C).html)\n", @markdown.markdown_language,
   )
   let attachment = @markdown.attach_markdown_role_spans(parser)
   let spans = attachment.spans()
@@ -574,7 +572,7 @@ pub(all) enum Inline {
 }
 ```
 
-Both implement `Show`, `@core.Renderable`, and `@core.TreeNode`.
+Both implement `Show` and `@viz.DotNode`.
 
 For ordered lists, the container marker records the opening marker for the list
 and each `OrderedListItem` records its own source marker. When both are present,

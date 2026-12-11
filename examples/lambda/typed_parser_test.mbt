@@ -89,7 +89,15 @@ test "attach_typecheck: edit flows through apply_edit (clean → error)" {
   )
   let typed = @lambda.attach_typecheck(parser)
   inspect(typed.get().all_diagnostics.length(), content="0")
-  parser.apply_changes(@text_change.ChangeSet(source_length=5, changes=[@text_change.TextChange::ReplaceRange(start=0, delete_len=5, inserted="x + 1")]))
+  parser.apply_changes(
+    @text_change.ChangeSet(source_length=5, changes=[
+      @text_change.TextChange::ReplaceRange(
+        start=0,
+        delete_len=5,
+        inserted="x + 1",
+      ),
+    ]),
+  )
   let r = typed.get()
   inspect(r.all_diagnostics.length(), content="1")
   inspect(r.all_diagnostics[0].message, content="unbound variable: x")
@@ -149,7 +157,11 @@ test "attach_typecheck: dispose cleans up without affecting parser" {
   typed.dispose()
   // Parser still works after typechecker scope is disposed.
   parser.replace_source("42")
-  inspect(@lambda.syntax_node_to_term(parser.syntax_tree().read_or_abort()) |> @ast.print_term, content="42")
+  inspect(
+    @lambda.syntax_node_to_term(parser.syntax_tree().read_or_abort())
+    |> @ast.print_term,
+    content="42",
+  )
 }
 
 ///|

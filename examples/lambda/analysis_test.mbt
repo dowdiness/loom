@@ -99,7 +99,15 @@ test "LambdaAnalysis: apply_edit recomputes diagnostics" {
     "x + 1",
   )
   inspect(analysis.diagnostics().length(), content="1")
-  analysis.apply_changes(@text_change.ChangeSet(source_length=5, changes=[@text_change.TextChange::ReplaceRange(start=0, delete_len=5, inserted="1 + 2")]))
+  analysis.apply_changes(
+    @text_change.ChangeSet(source_length=5, changes=[
+      @text_change.TextChange::ReplaceRange(
+        start=0,
+        delete_len=5,
+        inserted="1 + 2",
+      ),
+    ]),
+  )
   inspect(analysis.diagnostics().length(), content="0")
 }
 
@@ -129,5 +137,9 @@ test "LambdaAnalysis: dispose does not dispose parser" {
   ignore(analysis.diagnostics())
   analysis.dispose()
   parser.replace_source("42")
-  inspect(@lambda.syntax_node_to_term(parser.syntax_tree().read_or_abort()) |> @ast.print_term, content="42")
+  inspect(
+    @lambda.syntax_node_to_term(parser.syntax_tree().read_or_abort())
+    |> @ast.print_term,
+    content="42",
+  )
 }

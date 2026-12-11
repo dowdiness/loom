@@ -285,7 +285,9 @@ test "truncated expression inside string emits both diagnostics" {
 
 ///|
 test "expression string truncated at trailing backslash" {
-  let source_id = @diagnostic.SourceId("jsx-parser-expression-trailing-backslash")
+  let source_id = @diagnostic.SourceId(
+    "jsx-parser-expression-trailing-backslash",
+  )
   let result = @jsx.parse_cst(source_id, "<p>{\"x\\")
   let (tree, diagnostics) = result
   inspect(
@@ -321,7 +323,9 @@ test "mismatched close tag unwinds to matching ancestor" {
   )
   let items = diagnostics.items()
   guard items.any(diagnostic => {
-    diagnostic.labels().any(label => label.style() is @diagnostic.LabelStyle::Primary)
+    diagnostic
+    .labels()
+    .any(label => label.style() is @diagnostic.LabelStyle::Primary)
   }) else {
     fail("expected malformed JSX diagnostics to include a primary label")
   }

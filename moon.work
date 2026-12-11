@@ -21,9 +21,6 @@ members = [
   "./incr/incr",
   "./egraph",
   "./egglog",
-  "./fixtures/grammar_ir_regression",
   "./fixtures/diagnostic_consumer",
   "./fixtures/diagnostic_pretty_consumer",
-  "./fixtures/line_lexer_regression",
-  "./fixtures/pattern_lexer_regression",
 ]

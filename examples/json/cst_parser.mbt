@@ -45,7 +45,11 @@ fn parse_value(
       if is_sync_point(ctx.peek()) || ctx.at_eof() {
         ignore(ctx.node(ErrorNode, () => ctx.insert_empty(ErrorToken)))
       } else {
-        ignore(ctx.node(ErrorNode, () => ignore(ctx.skip_until(t => is_sync_point(t) || t == EOF))))
+        ignore(
+          ctx.node(ErrorNode, () => {
+            ignore(ctx.skip_until(t => is_sync_point(t) || t == EOF))
+          }),
+        )
       }
     }
   }

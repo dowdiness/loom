@@ -335,7 +335,10 @@ test "incremental: fix missing lambda body by editing" {
   ])
   let snap = parser.apply_changes(changes)
   inspect(snap.diagnostics.length(), content="0")
-  inspect(@ast.print_term(@lambda.syntax_node_to_term(snap.syntax)), content="(x) => x")
+  inspect(
+    @ast.print_term(@lambda.syntax_node_to_term(snap.syntax)),
+    content="(x) => x",
+  )
 }
 
 ///|
@@ -366,7 +369,10 @@ test "incremental: fix missing paren by appending" {
   ])
   let snap = parser.apply_changes(changes)
   inspect(snap.diagnostics.length(), content="0")
-  inspect(@ast.print_term(@lambda.syntax_node_to_term(snap.syntax)), content="(x) => x")
+  inspect(
+    @ast.print_term(@lambda.syntax_node_to_term(snap.syntax)),
+    content="(x) => x",
+  )
 }
 
 ///|
@@ -382,7 +388,10 @@ test "incremental: error to error edit" {
   ])
   let snap = parser.apply_changes(changes)
   inspect(snap.diagnostics.length() > 0, content="true")
-  inspect(@ast.print_term(@lambda.syntax_node_to_term(snap.syntax)).contains("<error"), content="true")
+  inspect(
+    @ast.print_term(@lambda.syntax_node_to_term(snap.syntax)).contains("<error"),
+    content="true",
+  )
 }
 
 // ============================================================================

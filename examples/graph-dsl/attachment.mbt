@@ -32,7 +32,7 @@ fn build_graph_model(
         pool.allocate(leaf)
       })
   }
-  { doc: build_doc_from_baseline(raw, next_baseline), baseline: next_baseline }
+  { doc: build_doc_from_baseline(raw, next_baseline), baseline: next_baseline, }
 }
 
 ///|
@@ -69,7 +69,7 @@ pub enum GraphAttachmentState {
 }
 
 ///|
-pub impl Show for GraphAttachmentState with output(self, logger) {
+pub impl Show for GraphAttachmentState with fn output(self, logger) {
   logger.write_string(
     match self {
       Current => "Current"
@@ -103,7 +103,7 @@ pub fn GraphAttachment::GraphAttachment(
   )
   let watch = parser.watch_semantic(project_graph_candidate)
   ignore(watch.evaluate())
-  { parser, watch, listeners: [], next_listener_id: 0 }
+  { parser, watch, listeners: [], next_listener_id: 0, }
 }
 
 ///|
@@ -194,8 +194,8 @@ pub fn GraphAttachment::subscribe(
 ) -> GraphAttachmentSubscription {
   let id = self.next_listener_id
   self.next_listener_id = id + 1
-  self.listeners.push({ id, callback: listener })
-  { attachment: self, id }
+  self.listeners.push({ id, callback: listener, })
+  { attachment: self, id, }
 }
 
 ///|

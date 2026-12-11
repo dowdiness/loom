@@ -129,9 +129,7 @@ test "tokenize whitespace mixed" {
 ///|
 test "tokenize full JSON object" {
   let source_id = @diagnostic.SourceId("json-lexer-full-object")
-  let tokens = @json.lex(
-    source_id, "{\"key\": 42, \"arr\": [1, true, null]}",
-  )
+  let tokens = @json.lex(source_id, "{\"key\": 42, \"arr\": [1, true, null]}")
   let s = @json.print_token_infos(tokens.tokens())
   inspect(s.contains("{"), content="true")
   inspect(s.contains("}"), content="true")
@@ -201,8 +199,16 @@ test "tokenize nested structure" {
   let tokens = @json.lex(source_id, "{\"a\":{\"b\":1}}")
   let s = @json.print_token_infos(tokens.tokens())
   // Should have two LBrace, two RBrace
-  let lbrace_count = tokens.tokens().iter().filter(t => t.token == LBrace).count()
-  let rbrace_count = tokens.tokens().iter().filter(t => t.token == RBrace).count()
+  let lbrace_count = tokens
+    .tokens()
+    .iter()
+    .filter(t => t.token == LBrace)
+    .count()
+  let rbrace_count = tokens
+    .tokens()
+    .iter()
+    .filter(t => t.token == RBrace)
+    .count()
   inspect(lbrace_count, content="2")
   inspect(rbrace_count, content="2")
   inspect(s.contains("EOF"), content="false")
@@ -235,7 +241,11 @@ test "tokenize whitespace between tokens preserved" {
   let has_whitespace = tokens.tokens().iter().any(t => t.token == Whitespace)
   inspect(has_whitespace, content="true")
   // Count whitespace tokens: before 1, after 1, after comma, after 2 = 4
-  let ws_count = tokens.tokens().iter().filter(t => t.token == Whitespace).count()
+  let ws_count = tokens
+    .tokens()
+    .iter()
+    .filter(t => t.token == Whitespace)
+    .count()
   inspect(ws_count, content="4")
 }
 

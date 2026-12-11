@@ -35,7 +35,10 @@ test "MarkdownIR recovery ignores foreign primary and local secondary labels" {
       inspect(attached[0].origin().name(), content="parser")
       match attached[0].labels() {
         [label] => {
-          inspect(label.style() is @diagnostic.LabelStyle::Primary, content="true")
+          inspect(
+            label.style() is @diagnostic.LabelStyle::Primary,
+            content="true",
+          )
           inspect(label.span().source_id() == source_a, content="true")
         }
         _ => fail("expected one fallback primary label")

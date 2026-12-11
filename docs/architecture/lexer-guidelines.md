@@ -8,7 +8,7 @@ doing so can split non-BMP characters such as emoji.
 
 ## Preferred Patterns
 
-- Use `@core.LexCursor` for step lexers. It centralizes clamping, current
+- Use `@loom.StatefulLexer` or `@loom.Lexer::Stateless` for step lexers. It centralizes clamping, current
   `StringView`, token length normalization, and Unicode-scalar advancement.
 - Use `LexCursor::view()` and `StringView` pattern matching for keyword,
   operator, and delimiter dispatch. This keeps lexer branches readable and
@@ -17,10 +17,10 @@ doing so can split non-BMP characters such as emoji.
   returns the unmatched suffix.
 - Use `LexCursor::advance_char()` when consuming one Unicode scalar value from
   a cursor.
-- Use `@core.next_char_offset(source, pos)` when a lexer scans with local
+- Use UTF-16 slice advancement (`LexStep::Token(tok, len~)`) when a lexer scans with local
   integer offsets instead of a `LexCursor`.
 - For external lexers that already return positioned tokens, adapt through
-  `@core.LocatedToken` and `@core.LexResult::from_located_tokens` instead of
+  `@loom.TokenInfo` and `@loom.LexResult` instead of
   hand-building parallel token/start arrays. Configure gap tokens only when the
   external lexer intentionally omits trivia; keep non-blank gaps diagnostic by
   default unless the external lexer has already reported the same error.
@@ -123,8 +123,7 @@ There is no parser-local mode setter. Use the `ModeLexer`/`ModeRelexFactory`
 boundary for persistent lexical modes. The rationale is recorded in the
 [accepted lex-mode lifecycle decision](../decisions/2026-07-26-parser-context-lex-mode-lifecycle.md).
 
-The checked mixed-context recipe is in the [mode lexer fixture](../../loom/core/mode_lexer_wbtest.mbt)
-and its [incremental re-lex test](../../loom/core/mode_relex_wbtest.mbt).
+The checked mixed-context recipe is in [`loom/lexer.mbt`](../../loom/lexer.mbt).
 Related in-repository recipes cover [Markdown code fences](../../examples/markdown/lexer.mbt),
 [Markdown's container-local parser angle plan](../../examples/markdown/inline_parser.mbt),
 [HTML raw text](../../examples/html/lexer.mbt), and [JSX opaque braces](../../examples/jsx/lexer.mbt).

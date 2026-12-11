@@ -499,7 +499,10 @@ test "issue 893: an autolink deactivates an enclosing ordinary link" {
     ]),
   ])
   assert_eq(
-    parse_block_ast(@diagnostic.SourceId("issue-893-direct-nested-autolink"), source),
+    parse_block_ast(
+      @diagnostic.SourceId("issue-893-direct-nested-autolink"),
+      source,
+    ),
     expected,
   )
   assert_eq(

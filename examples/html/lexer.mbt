@@ -34,7 +34,7 @@ fn is_tag_name_cu(c : UInt16) -> Bool {
 }
 
 ///|
-fn starts_with_at(src : StringView, pos : Int, prefix : String) -> Bool {
+fn starts_with_at(src : StringView, pos : Int32, prefix : String) -> Bool {
   let plen = prefix.length()
   if pos + plen > src.length() {
     return false
@@ -48,7 +48,7 @@ fn starts_with_at(src : StringView, pos : Int, prefix : String) -> Bool {
 }
 
 ///|
-fn skip_ws(src : StringView, pos : Int) -> Int {
+fn skip_ws(src : StringView, pos : Int32) -> Int32 {
   let mut i = pos
   let len = src.length()
   while i < len && is_whitespace_code_unit(src[i]) {
@@ -58,7 +58,7 @@ fn skip_ws(src : StringView, pos : Int) -> Int {
 }
 
 ///|
-fn read_tag_name(src : StringView, pos : Int) -> (String, Int) {
+fn read_tag_name(src : StringView, pos : Int32) -> (String, Int32) {
   let mut i = pos
   let len = src.length()
   while i < len && is_tag_name_cu(src[i]) {
@@ -68,7 +68,7 @@ fn read_tag_name(src : StringView, pos : Int) -> (String, Int) {
 }
 
 ///|
-fn read_attr_value(src : StringView, pos : Int) -> Int {
+fn read_attr_value(src : StringView, pos : Int32) -> Int32 {
   let len = src.length()
   if pos >= len {
     return pos
@@ -105,7 +105,7 @@ fn read_attr_value(src : StringView, pos : Int) -> Int {
 }
 
 ///|
-fn read_open_tag_body(src : StringView, pos : Int) -> (String, Int) {
+fn read_open_tag_body(src : StringView, pos : Int32) -> (String, Int32) {
   let len = src.length()
   let mut i = skip_ws(src, pos)
   let (name, next_i) = read_tag_name(src, i)
@@ -143,7 +143,7 @@ fn read_open_tag_body(src : StringView, pos : Int) -> (String, Int) {
 }
 
 ///|
-fn read_close_tag_body(src : StringView, pos : Int) -> (String, Int) {
+fn read_close_tag_body(src : StringView, pos : Int32) -> (String, Int32) {
   let len = src.length()
   let mut i = skip_ws(src, pos)
   let (name, next_i) = read_tag_name(src, i)
@@ -226,7 +226,7 @@ priv enum HtmlLexMode {
 }
 
 ///|
-fn matches_raw_text_close(src : StringView, pos : Int, tag : String) -> Bool {
+fn matches_raw_text_close(src : StringView, pos : Int32, tag : String) -> Bool {
   let len = src.length()
   let tlen = tag.length()
   if pos + 2 + tlen > len {
@@ -251,7 +251,7 @@ fn matches_raw_text_close(src : StringView, pos : Int, tag : String) -> Bool {
 }
 
 ///|
-fn find_raw_text_close(src : StringView, tag : String) -> Int {
+fn find_raw_text_close(src : StringView, tag : String) -> Int32 {
   let len = src.length()
   let mut i = 0
   while i < len {

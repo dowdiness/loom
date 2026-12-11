@@ -103,7 +103,9 @@ test "issue 892: conflicting bracket endpoints are literal without recovery" {
       expected_html,
     )
     assert_source_fidelity(
-      @diagnostic.SourceId("markdown-issue-892-fresh-fidelity-" + index.to_string()),
+      @diagnostic.SourceId(
+        "markdown-issue-892-fresh-fidelity-" + index.to_string(),
+      ),
       source,
     )
   }
@@ -147,12 +149,16 @@ fn issue_892_incremental_conflict_case(
   updated : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @diagnostic.SourceId("markdown-issue-892-incremental-" + label)
+  let source_id = @diagnostic.SourceId(
+    "markdown-issue-892-incremental-" + label,
+  )
   let incremental = @reactive.ReactiveParser(
     source_id, source, @markdown.markdown_language,
   )
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
+  let fresh = @reactive.ReactiveParser(
+    source_id, updated, @markdown.markdown_language,
+  )
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
@@ -196,7 +202,9 @@ fn issue_892_incremental_case(
     source_id, source, @markdown.markdown_language,
   )
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(source_id, updated, @markdown.markdown_language)
+  let fresh = @reactive.ReactiveParser(
+    source_id, updated, @markdown.markdown_language,
+  )
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()

@@ -69,7 +69,9 @@ fn recovery_benchmark_ir_block(
 
 ///|
 test "recovery benchmark workload is output-equivalent" {
-  let source_id = @diagnostic.SourceId("markdown-recovery-benchmark:equivalence")
+  let source_id = @diagnostic.SourceId(
+    "markdown-recovery-benchmark:equivalence",
+  )
   let syntax = recovery_benchmark_parse_to_syntax(
     source_id,
     recovery_parity_heavy_markdown_doc(128),
