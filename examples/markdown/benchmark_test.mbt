@@ -90,7 +90,7 @@ test "markdown: 10x (~200 lines) - full parse" (b : @bench.T) {
   let source = scaled_markdown_doc(10)
   b.bench(() => {
     let ast = try! @markdown.parse_block_ast(
-      @core.SourceId("markdown-benchmark-document"),
+      @diagnostic.SourceId("markdown-benchmark-document"),
       source,
     )
     b.keep(ast)
@@ -100,20 +100,24 @@ test "markdown: 10x (~200 lines) - full parse" (b : @bench.T) {
 ///|
 test "markdown: 10x (~200 lines) - incremental" (b : @bench.T) {
   let source = scaled_markdown_doc(10)
-  let parser = @loom.new_imperative_parser(
-    @core.SourceId("markdown-benchmark-document"),
+  let parser = @loom.Parser(
+    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
-  let _ = try! parser.parse().ast
+  let _ = syntax_block_ast(parser.snapshot().syntax)
   // Edit in the middle: change a character in a paragraph
   let mid = source.length() / 2
   let edited = md_replace_at(source, mid, "X")
-  let edit = @core.Edit::replace(mid, mid + 1, mid + 1)
+  let edit = TestEdit::replace(mid, mid + 1, mid + 1)
   b.bench(() => {
-    let tree = try! parser.edit(edit, edited).ast
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = try! parser.edit(edit, source).ast
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
@@ -131,7 +135,7 @@ test "markdown: 50x (~1000 lines) - full parse" (b : @bench.T) {
   let source = scaled_markdown_doc(50)
   b.bench(() => {
     let ast = try! @markdown.parse_block_ast(
-      @core.SourceId("markdown-benchmark-document"),
+      @diagnostic.SourceId("markdown-benchmark-document"),
       source,
     )
     b.keep(ast)
@@ -141,19 +145,23 @@ test "markdown: 50x (~1000 lines) - full parse" (b : @bench.T) {
 ///|
 test "markdown: 50x (~1000 lines) - incremental" (b : @bench.T) {
   let source = scaled_markdown_doc(50)
-  let parser = @loom.new_imperative_parser(
-    @core.SourceId("markdown-benchmark-document"),
+  let parser = @loom.Parser(
+    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
-  let _ = try! parser.parse().ast
+  let _ = syntax_block_ast(parser.snapshot().syntax)
   let mid = source.length() / 2
   let edited = md_replace_at(source, mid, "X")
-  let edit = @core.Edit::replace(mid, mid + 1, mid + 1)
+  let edit = TestEdit::replace(mid, mid + 1, mid + 1)
   b.bench(() => {
-    let tree = try! parser.edit(edit, edited).ast
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = try! parser.edit(edit, source).ast
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
@@ -171,7 +179,7 @@ test "markdown: 100x (~2000 lines) - full parse" (b : @bench.T) {
   let source = scaled_markdown_doc(100)
   b.bench(() => {
     let ast = try! @markdown.parse_block_ast(
-      @core.SourceId("markdown-benchmark-document"),
+      @diagnostic.SourceId("markdown-benchmark-document"),
       source,
     )
     b.keep(ast)
@@ -181,19 +189,23 @@ test "markdown: 100x (~2000 lines) - full parse" (b : @bench.T) {
 ///|
 test "markdown: 100x (~2000 lines) - incremental" (b : @bench.T) {
   let source = scaled_markdown_doc(100)
-  let parser = @loom.new_imperative_parser(
-    @core.SourceId("markdown-benchmark-document"),
+  let parser = @loom.Parser(
+    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
-  let _ = try! parser.parse().ast
+  let _ = syntax_block_ast(parser.snapshot().syntax)
   let mid = source.length() / 2
   let edited = md_replace_at(source, mid, "X")
-  let edit = @core.Edit::replace(mid, mid + 1, mid + 1)
+  let edit = TestEdit::replace(mid, mid + 1, mid + 1)
   b.bench(() => {
-    let tree = try! parser.edit(edit, edited).ast
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = try! parser.edit(edit, source).ast
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
@@ -206,7 +218,7 @@ test "markdown: realistic doc - full parse (CST)" (b : @bench.T) {
   let source = realistic_markdown_doc()
   b.bench(() => {
     let (cst, _) = @markdown.parse_cst(
-      @core.SourceId("markdown-benchmark-document"),
+      @diagnostic.SourceId("markdown-benchmark-document"),
       source,
     ) catch {
       _ => abort("parse failed")
@@ -220,7 +232,7 @@ test "markdown: realistic doc - full parse (CST+AST)" (b : @bench.T) {
   let source = realistic_markdown_doc()
   b.bench(() => {
     let ast = try! @markdown.parse_block_ast(
-      @core.SourceId("markdown-benchmark-document"),
+      @diagnostic.SourceId("markdown-benchmark-document"),
       source,
     )
     b.keep(ast)
@@ -245,7 +257,7 @@ test "markdown: realistic doc - tokenize only" (b : @bench.T) {
 /// only the fold, not the parser.
 fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
   let (cst, _) = @markdown.parse_cst(
-    @core.SourceId("markdown-benchmark-document"),
+    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
   ) catch {
     _ => abort("parse failed")
@@ -257,7 +269,7 @@ fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
 test "markdown: realistic doc - lowering SyntaxNode -> Block" (b : @bench.T) {
   let syntax = parse_to_syntax(realistic_markdown_doc())
   b.bench(() => {
-    let fold = @core.CstFold::new(@markdown.markdown_fold_node)
+    let fold = @loom.CstFold(@markdown.markdown_fold_node)
     let block = fold.fold(syntax)
     b.keep(block)
   })
@@ -270,7 +282,7 @@ test "markdown: realistic doc - lowering SyntaxNode -> MarkdownIR -> Block" (
   let syntax = parse_to_syntax(realistic_markdown_doc())
   b.bench(() => {
     let ir = @markdown.experimental_markdown_ir_from_syntax(
-      @core.SourceId("markdown-benchmark-document"),
+      @diagnostic.SourceId("markdown-benchmark-document"),
       syntax,
     )
     let block = @markdown.experimental_markdown_ir_to_block(ir)
@@ -282,7 +294,7 @@ test "markdown: realistic doc - lowering SyntaxNode -> MarkdownIR -> Block" (
 test "markdown: 50x doc - lowering SyntaxNode -> Block" (b : @bench.T) {
   let syntax = parse_to_syntax(scaled_markdown_doc(50))
   b.bench(() => {
-    let fold = @core.CstFold::new(@markdown.markdown_fold_node)
+    let fold = @loom.CstFold(@markdown.markdown_fold_node)
     let block = fold.fold(syntax)
     b.keep(block)
   })
@@ -295,7 +307,7 @@ test "markdown: 50x doc - lowering SyntaxNode -> MarkdownIR -> Block" (
   let syntax = parse_to_syntax(scaled_markdown_doc(50))
   b.bench(() => {
     let ir = @markdown.experimental_markdown_ir_from_syntax(
-      @core.SourceId("markdown-benchmark-document"),
+      @diagnostic.SourceId("markdown-benchmark-document"),
       syntax,
     )
     let block = @markdown.experimental_markdown_ir_to_block(ir)
@@ -312,87 +324,103 @@ test "markdown: 50x doc - lowering SyntaxNode -> MarkdownIR -> Block" (
 ///|
 test "markdown: realistic doc - incremental (edit paragraph)" (b : @bench.T) {
   let source = realistic_markdown_doc()
-  let parser = @loom.new_imperative_parser(
-    @core.SourceId("markdown-benchmark-document"),
+  let parser = @loom.Parser(
+    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
-  let _ = try! parser.parse().ast
+  let _ = syntax_block_ast(parser.snapshot().syntax)
   // Edit inside "comprehensive" -> change 'c' to 'C' in a paragraph
   let target = "comprehensive"
   let edit_pos = find_substring(source, target)
   guard edit_pos >= 0 else { abort("edit target not found") }
   let edited = md_replace_at(source, edit_pos, "C")
-  let edit = @core.Edit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
+  let edit = TestEdit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
   b.bench(() => {
-    let tree = try! parser.edit(edit, edited).ast
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = try! parser.edit(edit, source).ast
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
 ///|
 test "markdown: realistic doc - incremental (edit heading)" (b : @bench.T) {
   let source = realistic_markdown_doc()
-  let parser = @loom.new_imperative_parser(
-    @core.SourceId("markdown-benchmark-document"),
+  let parser = @loom.Parser(
+    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
-  let _ = try! parser.parse().ast
+  let _ = syntax_block_ast(parser.snapshot().syntax)
   // Edit inside "Architecture" heading -> change 'A' to 'a'
   let target = "Architecture"
   let edit_pos = find_substring(source, target)
   guard edit_pos >= 0 else { abort("edit target not found") }
   let edited = md_replace_at(source, edit_pos, "a")
-  let edit = @core.Edit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
+  let edit = TestEdit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
   b.bench(() => {
-    let tree = try! parser.edit(edit, edited).ast
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = try! parser.edit(edit, source).ast
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
 ///|
 test "markdown: realistic doc - incremental (edit list item)" (b : @bench.T) {
   let source = realistic_markdown_doc()
-  let parser = @loom.new_imperative_parser(
-    @core.SourceId("markdown-benchmark-document"),
+  let parser = @loom.Parser(
+    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
-  let _ = try! parser.parse().ast
+  let _ = syntax_block_ast(parser.snapshot().syntax)
   // Edit inside "Second item" -> change 'S' to 's'
   let target = "Second item"
   let edit_pos = find_substring(source, target)
   guard edit_pos >= 0 else { abort("edit target not found") }
   let edited = md_replace_at(source, edit_pos, "s")
-  let edit = @core.Edit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
+  let edit = TestEdit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
   b.bench(() => {
-    let tree = try! parser.edit(edit, edited).ast
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = try! parser.edit(edit, source).ast
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }
 
 ///|
 test "markdown: realistic doc - incremental (edit code block)" (b : @bench.T) {
   let source = realistic_markdown_doc()
-  let parser = @loom.new_imperative_parser(
-    @core.SourceId("markdown-benchmark-document"),
+  let parser = @loom.Parser(
+    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
-  let _ = try! parser.parse().ast
+  let _ = syntax_block_ast(parser.snapshot().syntax)
   // Edit inside code block: "fibonacci" -> change 'f' to 'F'
   let target = "fibonacci"
   let edit_pos = find_substring(source, target)
   guard edit_pos >= 0 else { abort("edit target not found") }
   let edited = md_replace_at(source, edit_pos, "F")
-  let edit = @core.Edit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
+  let edit = TestEdit::replace(edit_pos, edit_pos + 1, edit_pos + 1)
   b.bench(() => {
-    let tree = try! parser.edit(edit, edited).ast
+    let tree = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, edited).syntax,
+    )
     b.keep(tree)
-    let _ = try! parser.edit(edit, source).ast
+    let _ = syntax_block_ast(
+      apply_imperative_test_edit(parser, edit, source).syntax,
+    )
   })
 }

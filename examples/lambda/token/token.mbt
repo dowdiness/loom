@@ -70,7 +70,7 @@ pub(all) enum Token {
 }
 
 ///|
-pub using @core {type TokenInfo}
+pub using @loom {type TokenInfo}
 
 ///|
 /// Print a TokenInfo (position-independent: shows token(len) format)

@@ -15,7 +15,7 @@ fn perf_indented_source_doc(block_count : Int32) -> String {
 ///|
 fn perf_indented_source_syntax(source : String) -> @seam.SyntaxNode {
   let (cst, diagnostics) = parse_cst(
-    @core.SourceId("markdown-perf-indented-source"),
+    @diagnostic.SourceId("markdown-perf-indented-source"),
     source,
   ) catch {
     _ => abort("indented-source performance parse failed")
@@ -31,7 +31,7 @@ fn bench_indented_compatibility_fold(b : @bench.T, block_count : Int32) -> Unit 
   let source = perf_indented_source_doc(block_count)
   let syntax = perf_indented_source_syntax(source)
   b.bench(fn() {
-    let fold = @core.CstFold::new(markdown_fold_node)
+    let fold = @loom.CstFold(markdown_fold_node)
     b.keep(fold.fold(syntax))
   })
 }
@@ -57,7 +57,7 @@ fn perf_source_aware_block_doc(block_count : Int32) -> String {
 
 ///|
 fn perf_source_aware_block_ir(source : String) -> MarkdownIR {
-  let source_id = @core.SourceId("markdown-perf-source-aware-block")
+  let source_id = @diagnostic.SourceId("markdown-perf-source-aware-block")
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("source-aware Block performance parse failed")
   }

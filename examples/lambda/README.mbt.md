@@ -17,9 +17,9 @@ pub let lambda_grammar_no_threshold : @loom.Grammar[...]   // reuse size thresho
 
 // ── High-level parsing ────────────────────────────────────────────────────────
 
-pub fn parse(@core.SourceId, String) -> @ast.Term raise
-pub fn parse_cst(@core.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet) raise @core.LexError
-pub fn new_imperative_parser(@core.SourceId, String) -> @incremental.ImperativeParser[@ast.Term]
+pub fn parse(@diagnostic.SourceId, String) -> @ast.Term raise
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @diagnostic.DiagnosticSet) raise @lexer.LexError
+pub fn new_imperative_parser(@diagnostic.SourceId, String) -> @incremental.ImperativeParser[@ast.Term]
 
 // ── Visualization ─────────────────────────────────────────────────────────────
 
@@ -37,22 +37,29 @@ unified reactive `Parser[@ast.Term]`:
 ```mbt check
 ///|
 test "grammar example: imperative parser" {
-  let source_id = @core.SourceId::SourceId("lambda-readme-imperative")
-  let imp = @loom.new_imperative_parser(source_id, "42", @lambda.lambda_grammar)
-  let term = imp.parse().ast
+  let source_id = @diagnostic.SourceId("lambda-readme-imperative")
+  let imp = @loom.Parser(source_id, "42", @lambda.lambda_language)
+  let term = @lambda.syntax_node_to_term(imp.snapshot().syntax)
   inspect(@ast.print_term(term), content="42")
 }
 
 ///|
 test "grammar example: reactive parser + set_source" {
-  let source_id = @core.SourceId::SourceId("lambda-readme-reactive")
-  let parser = @loom.new_parser(source_id, "1 + 2", @lambda.lambda_grammar)
-  parser.set_source("42")
-  inspect(@ast.print_term(parser.ast().read_or_abort()), content="42")
+  let source_id = @diagnostic.SourceId("lambda-readme-reactive")
+  let parser = @reactive.ReactiveParser(
+    source_id, "1 + 2", @lambda.lambda_language,
+  )
+  parser.replace_source("42")
+  inspect(
+    @ast.print_term(
+      @lambda.syntax_node_to_term(parser.syntax_tree().read_or_abort()),
+    ),
+    content="42",
+  )
 }
 ```
 
-`@loom.Grammar[T, K, Ast]` is the description any language provides —
+`@loom.Language[T, K]` is the description any language provides —
 `spec`, `lex`, and `fold_node`. The factories erase `T`/`K` internally, so
 consumers only see `Ast`. Grammar authors never write vtable wiring
 (`ImperativeLanguage`) by hand.
@@ -92,7 +99,7 @@ impl @viz.DotNode for TermDotNode with ...
 unwraps transparently — callers always work with plain `@ast.Term`.
 
 The same pattern applies whenever you need to bridge two foreign
-packages. See [`viz/README.md`](../../loom/viz/README.md) in the loom
+packages. See [`viz/README.md`](../../viz/README.md) in the loom
 package for the `DotNode` trait contract.
 
 ## Roadmap

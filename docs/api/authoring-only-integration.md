@@ -5,7 +5,7 @@ CST projection, or authoring tools, but does **not** want Loom to become part
 of its runtime or browser-reachable dependency graph.
 
 This boundary is optional. Applications that are happy to use Loom at runtime
-can call `@loom.new_parser` directly from their production packages.
+can call `@reactive.ReactiveParser` (or `@loom.Parser`) directly from their production packages.
 
 ## Intended boundary
 

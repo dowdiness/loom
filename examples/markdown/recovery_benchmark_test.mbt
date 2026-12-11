@@ -40,7 +40,7 @@ fn recovery_parity_heavy_markdown_doc(repeats : Int32) -> String {
 /// syntax-only lowering work shared by the direct and MarkdownIR lanes.
 /// Diagnostic attachment is covered separately by MarkdownIR recovery tests.
 fn recovery_benchmark_parse_to_syntax(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> @seam.SyntaxNode {
   let (cst, _) = @markdown.parse_cst(source_id, source) catch {
@@ -53,13 +53,13 @@ fn recovery_benchmark_parse_to_syntax(
 fn recovery_benchmark_direct_block(
   syntax : @seam.SyntaxNode,
 ) -> @markdown.Block {
-  let fold = @core.CstFold::new(@markdown.markdown_fold_node)
+  let fold = @loom.CstFold(@markdown.markdown_fold_node)
   fold.fold(syntax)
 }
 
 ///|
 fn recovery_benchmark_ir_block(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   syntax : @seam.SyntaxNode,
 ) -> @markdown.Block {
   @markdown.experimental_markdown_ir_to_block(
@@ -69,7 +69,9 @@ fn recovery_benchmark_ir_block(
 
 ///|
 test "recovery benchmark workload is output-equivalent" {
-  let source_id = @core.SourceId("markdown-recovery-benchmark:equivalence")
+  let source_id = @diagnostic.SourceId(
+    "markdown-recovery-benchmark:equivalence",
+  )
   let syntax = recovery_benchmark_parse_to_syntax(
     source_id,
     recovery_parity_heavy_markdown_doc(128),
@@ -85,7 +87,7 @@ test "recovery benchmark workload is output-equivalent" {
 test "markdown: recovery-parity-heavy doc - lowering SyntaxNode -> Block" (
   b : @bench.T,
 ) {
-  let source_id = @core.SourceId("markdown-recovery-benchmark:direct")
+  let source_id = @diagnostic.SourceId("markdown-recovery-benchmark:direct")
   let syntax = recovery_benchmark_parse_to_syntax(
     source_id,
     recovery_parity_heavy_markdown_doc(128),
@@ -97,7 +99,7 @@ test "markdown: recovery-parity-heavy doc - lowering SyntaxNode -> Block" (
 test "markdown: recovery-parity-heavy doc - lowering SyntaxNode -> MarkdownIR -> Block" (
   b : @bench.T,
 ) {
-  let source_id = @core.SourceId("markdown-recovery-benchmark:ir")
+  let source_id = @diagnostic.SourceId("markdown-recovery-benchmark:ir")
   let syntax = recovery_benchmark_parse_to_syntax(
     source_id,
     recovery_parity_heavy_markdown_doc(128),

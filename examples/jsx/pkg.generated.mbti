@@ -6,21 +6,22 @@ import {
   "dowdiness/jsx/syntax",
   "dowdiness/jsx/token",
   "dowdiness/loom",
-  "dowdiness/loom/core",
   "dowdiness/seam",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub let jsx_grammar : @loom.Grammar[@token.Token, @syntax.SyntaxKind, JsxNode]
+pub fn jsx_fold() -> @loom.CstFold[JsxNode]
 
-pub fn lex(@diagnostic.SourceId, String) -> @core.LexResult[@token.Token]
+pub fn jsx_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> JsxNode) -> JsxNode
 
-pub fn make_jsx_spec((@core.ParserContext[@token.Token, @syntax.SyntaxKind]) -> Unit, reuse_size_threshold? : Int32, incomplete_kind? : @syntax.SyntaxKind) -> @core.LanguageSpec[@token.Token, @syntax.SyntaxKind]
+pub let jsx_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
 
-pub fn parse_ast(@diagnostic.SourceId, String) -> (JsxNode, @core.DiagnosticSet) raise
+pub fn lex(@diagnostic.SourceId, String) -> @loom.LexResult[@token.Token]
 
-pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet) raise
+pub fn parse_ast(@diagnostic.SourceId, String) -> (JsxNode, @loom.DiagnosticSet)
+
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
 
 // Errors
 
@@ -54,17 +55,9 @@ pub(all) enum JsxNode {
   ExprSpan(raw~ : String)
   Error(String)
 }
-pub fn JsxNode::children(Self) -> Array[Self]
 pub fn JsxNode::equal(Self, Self) -> Bool
-pub fn JsxNode::kind_tag(Self) -> String
-pub fn JsxNode::label(Self) -> String
 pub fn JsxNode::not_equal(Self, Self) -> Bool
-pub fn JsxNode::placeholder(Self) -> String
-pub fn JsxNode::same_kind(Self, Self) -> Bool
 pub fn JsxNode::to_repr(Self) -> @debug.Repr
-pub fn JsxNode::unparse(Self) -> String
-pub impl @core.Renderable for JsxNode
-pub impl @core.TreeNode for JsxNode
 
 // Type aliases
 

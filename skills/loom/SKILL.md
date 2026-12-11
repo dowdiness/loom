@@ -17,7 +17,7 @@ parser-framework package itself lives at `loom/src/`; the lambda example at
 
 ## When to Use
 
-Parser/reactive triggers: `@loom.new_parser`, `@loom.Parser`,
+Parser/reactive triggers: `@reactive.ReactiveParser`, `@loom.Parser`,
 `@incremental.ImperativeParser`, `apply_edit`, `set_source`, `syntax_tree`,
 `parser.runtime()`, `Grammar`, `<lang>_grammar`, `ParserContext`,
 `separated_list`, or any code building a parser inside a reactive closure.
@@ -72,12 +72,12 @@ let derived = scope.derived(
 **Don't call `@incremental.ImperativeParser::new` directly in user code.** The
 two sanctioned entry points are:
 
-- `@loom.new_parser(source_id, source, grammar, runtime?)` — the default. Use
+- `@reactive.ReactiveParser(source_id, source, language, runtime?)` — the default. Use
   this for every reactive / attached pipeline AND for one-shot tests where you
   would otherwise want a throwaway parser. The reactive wrapping cost is not
   interesting in a test, and the call site stays liftable into a real reactive
   context without rewiring.
-- `@loom.new_imperative_parser(source_id, source, grammar)` — use only when you
+- `@loom.Parser(source_id, source, language)` — use only when you
   intentionally need the non-reactive engine without the input/derived layer:
   engine fuzz tests, differential tests against the unified parser, performance
   probes targeting the engine, one-shot batch tools, or subsystems that own
@@ -87,8 +87,8 @@ two sanctioned entry points are:
 
 | Goal | Call | Notes |
 |------|------|-------|
-| Build a unified, incr-integrated parser | `@loom.new_parser(source_id, source, grammar, runtime?)` | Returns `@loom.Parser[Ast]`. `Ast : Eq`; grammar tokens must satisfy the factory bounds. Pass `runtime~` to join an existing graph; omit for a fresh `Runtime` owned by the parser. |
-| Build the raw engine (rarely needed in user code) | `@loom.new_imperative_parser(source_id, source, grammar)` | Intentional non-reactive engine cases only: engine tests/probes, batch tools, or runtime-lifecycle constraints — not a general "skip the wrapper" escape hatch. |
+| Build a unified, incr-integrated parser | `@reactive.ReactiveParser(source_id, source, language, runtime?)` | Returns `@reactive.ReactiveParser`. Pass `runtime~` to join an existing graph; omit for a fresh `Runtime` owned by the parser. |
+| Build the raw engine (rarely needed in user code) | `@loom.Parser(source_id, source, language)` | Intentional non-reactive engine cases only: engine tests/probes, batch tools, or runtime-lifecycle constraints — not a general "skip the wrapper" escape hatch. |
 | Get the parser's stable source identity | `parser.source_id()` | `-> @loom.SourceId`; unchanged by `apply_edit` and `set_source`. |
 | Get the reactive source text view | `parser.source()` | `-> @incr.Derived[String]` |
 | Get the reactive syntax tree view | `parser.syntax_tree()` | `-> @incr.Derived[@seam.SyntaxNode]` |
@@ -178,7 +178,7 @@ Canonical references: `examples/lambda/src/typed_parser.mbt` and
 ## One-Shot Parsing (Tests, Pure Extraction)
 
 For tests or helpers that just need to parse a string and walk the tree once, a
-throwaway `@loom.new_parser` followed by `read_or_abort()` is idiomatic — you
+throwaway `@loom.Language::parse_once` is idiomatic — you
 don't have to construct an `ImperativeParser` manually.
 
 ```moonbit
@@ -235,7 +235,7 @@ let next_baseline = old_string_baseline.advance(
 )
 ```
 
-If you already have domain items, use `@loom.realign_projection_items` /
+If you already have domain items, use `@projection.IdentityBaseline::realign` /
 `realign_projection_items_with_optional_edit` to extract leaves and zip IDs back
 onto caller-owned item shapes.
 
@@ -325,8 +325,8 @@ location from ordering or message text.
 ## Red Flags — Pause and Verify
 
 - About to write `@incremental.ImperativeParser` anywhere in user code that isn't
-  the loom framework itself → reach for `@loom.new_parser` or
-  `@loom.new_imperative_parser` instead.
+  the loom framework itself → reach for `@reactive.ReactiveParser` or
+  `@loom.Parser` instead.
 - Building a parser inside a `scope.derived` / `scope.memo` closure → stop,
   hoist it.
 - New `Runtime::new()` in code that already has a parser in scope → use

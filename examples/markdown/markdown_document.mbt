@@ -4,9 +4,9 @@
 /// The document owns source text, diagnostics, and its complete semantic root.
 /// It does not retain a parser runtime or require one for later reads.
 pub struct MarkdownDocument {
-  priv source_id : @core.SourceId
+  priv source_id : @diagnostic.SourceId
   priv source : String
-  priv diagnostics : @core.DiagnosticSet
+  priv diagnostics : @loom.DiagnosticSet
   priv ir : MarkdownIR
   priv node_marker : Ref[Unit]
 }
@@ -18,14 +18,10 @@ pub struct MarkdownDocument {
 /// raised `Failure` indicates an internal parser or tree-construction defect.
 pub fn parse(
   source : String,
-  source_id~ : @core.SourceId = @core.SourceId("markdown"),
+  source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
   extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
-) -> MarkdownDocument raise Failure {
-  let (cst, parse_diagnostics) = parse_cst(source_id, source) catch {
-    Failure::Failure(_) as failure => raise failure
-    error => fail("internal Markdown parse failure: " + @debug.to_string(error))
-  }
-  let diagnostics = parse_diagnostics.copy()
+) -> MarkdownDocument {
+  let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_core(
     source_id,
     @seam.SyntaxNode::from_cst(cst),
@@ -39,37 +35,22 @@ pub fn parse(
 ///|
 /// Build a document from one parser-owned complete snapshot.
 fn markdown_document_from_snapshot(
-  source_id : @core.SourceId,
-  snapshot : @loom.ParseSnapshot[Block],
+  snapshot : @loom.ParseSnapshot,
   ir : MarkdownIR,
 ) -> MarkdownDocument {
   {
-    source_id,
+    source_id: snapshot.source_id,
     source: snapshot.source,
-    diagnostics: snapshot.diagnostics.copy(),
+    diagnostics: snapshot.diagnostics,
     ir,
     node_marker: Ref::Ref(()),
   }
 }
 
 ///|
-/// Build a document from one parser-owned syntax snapshot.
-fn markdown_document_from_syntax_snapshot(
-  source_id : @core.SourceId,
-  snapshot : @loom.SyntaxSnapshot,
-  ir : MarkdownIR,
-) -> MarkdownDocument {
-  {
-    source_id,
-    source: snapshot.source,
-    diagnostics: snapshot.diagnostics.copy(),
-    ir,
-    node_marker: Ref::Ref(()),
-  }
-}
-
-///|
-pub fn MarkdownDocument::source_id(self : MarkdownDocument) -> @core.SourceId {
+pub fn MarkdownDocument::source_id(
+  self : MarkdownDocument,
+) -> @diagnostic.SourceId {
   self.source_id
 }
 
@@ -81,8 +62,8 @@ pub fn MarkdownDocument::source(self : MarkdownDocument) -> String {
 ///|
 pub fn MarkdownDocument::diagnostics(
   self : MarkdownDocument,
-) -> @core.DiagnosticSet {
-  self.diagnostics.copy()
+) -> @loom.DiagnosticSet {
+  self.diagnostics
 }
 
 ///|
@@ -161,19 +142,19 @@ fn markdown_semantic_selection_origin(
 pub fn MarkdownDocument::source_span(
   self : MarkdownDocument,
   node : MarkdownNode,
-) -> @core.SourceSpan? {
+) -> @diagnostic.SourceSpan? {
   guard physical_equal(self.node_marker, node.document_marker) else {
     return None
   }
   let origin = node.node.origin()
   let range = try
-    @core.TextRange::from_offsets(origin.start(), origin.end())
+    @diagnostic.TextRange::from_offsets(origin.start(), origin.end())
   catch {
     _ => abort("invalid retained Markdown node origin")
   } noraise {
     range => range
   }
-  Some(@core.SourceSpan::SourceSpan(self.source_id, range))
+  Some(@diagnostic.SourceSpan::SourceSpan(self.source_id, range))
 }
 
 ///|
@@ -216,7 +197,7 @@ pub fn markdown_semantic_read_to_mdast_json_with_positions(
   markdown_ir_to_mdast_json(
     read.ir,
     Some({
-      line_index: @core.LineIndex::new(read.document.source),
+      line_index: @diagnostic.LineIndex::new(read.document.source),
       source: read.document.source,
     }),
   )
@@ -252,10 +233,10 @@ pub impl @diagnostic.SourceResolver for MarkdownDocument with fn resolve_source(
 ) {
   guard source_id == self.source_id else { return None }
   Some(
-    @core.SourceSnapshot::SourceSnapshot(
+    @diagnostic.SourceSnapshot::SourceSnapshot(
       source_id.value(),
       self.source,
-      @core.LineIndex::new(self.source),
+      @diagnostic.LineIndex::new(self.source),
     ),
   )
 }

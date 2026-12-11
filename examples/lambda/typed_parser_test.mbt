@@ -2,16 +2,16 @@
 // to the bidirectional type checker and verifies end-to-end flow on edit.
 
 ///|
-fn typed_parser_test_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-typed-parser-test")
+fn typed_parser_test_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-typed-parser-test")
 }
 
 ///|
 test "attach_typecheck: clean program has zero diagnostics" {
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     typed_parser_test_source_id(),
     "1 + 2",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let typed = @lambda.attach_typecheck(parser)
   let result = typed.get()
@@ -22,10 +22,10 @@ test "attach_typecheck: clean program has zero diagnostics" {
 
 ///|
 test "attach_typecheck: unbound variable surfaces diagnostic" {
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     typed_parser_test_source_id(),
     "x + 1",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let typed = @lambda.attach_typecheck(parser)
   let result = typed.get()
@@ -36,10 +36,10 @@ test "attach_typecheck: unbound variable surfaces diagnostic" {
 
 ///|
 test "attach_typecheck: unannotated lambda surfaces diagnostic" {
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     typed_parser_test_source_id(),
     "(x) => x",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let typed = @lambda.attach_typecheck(parser)
   let result = typed.get()
@@ -50,14 +50,14 @@ test "attach_typecheck: unannotated lambda surfaces diagnostic" {
 
 ///|
 test "attach_typecheck: edit flows through set_source (clean → error)" {
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     typed_parser_test_source_id(),
     "1 + 2",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let typed = @lambda.attach_typecheck(parser)
   inspect(typed.get().all_diagnostics.length(), content="0")
-  parser.set_source("x + 1")
+  parser.replace_source("x + 1")
   let r = typed.get()
   inspect(r.all_diagnostics.length(), content="1")
   inspect(r.all_diagnostics[0].message, content="unbound variable: x")
@@ -65,14 +65,14 @@ test "attach_typecheck: edit flows through set_source (clean → error)" {
 
 ///|
 test "attach_typecheck: edit flows through set_source (error → clean)" {
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     typed_parser_test_source_id(),
     "x + 1",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let typed = @lambda.attach_typecheck(parser)
   inspect(typed.get().all_diagnostics.length(), content="1")
-  parser.set_source("1 + 2")
+  parser.replace_source("1 + 2")
   let r = typed.get()
   inspect(r.body_type.typ, content="Int")
   inspect(r.all_diagnostics.length(), content="0")
@@ -82,14 +82,22 @@ test "attach_typecheck: edit flows through set_source (error → clean)" {
 test "attach_typecheck: edit flows through apply_edit (clean → error)" {
   // apply_edit is the CST-reuse path — covers the same publication contract
   // as set_source but exercises the incremental engine underneath.
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     typed_parser_test_source_id(),
     "1 + 2",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let typed = @lambda.attach_typecheck(parser)
   inspect(typed.get().all_diagnostics.length(), content="0")
-  parser.apply_edit(@core.Edit::new(0, 5, 5), "x + 1")
+  parser.apply_changes(
+    @text_change.ChangeSet(source_length=5, changes=[
+      @text_change.TextChange::ReplaceRange(
+        start=0,
+        delete_len=5,
+        inserted="x + 1",
+      ),
+    ]),
+  )
   let r = typed.get()
   inspect(r.all_diagnostics.length(), content="1")
   inspect(r.all_diagnostics[0].message, content="unbound variable: x")
@@ -100,14 +108,14 @@ test "attach_typecheck: parse error does not abort the pipeline" {
   // "(x) =>" is a parse error — the grammar cannot complete the lambda body.
   // Pipeline must still produce a ModuleTypeResult; reading it must not
   // abort. Recovery on a subsequent edit is also exercised.
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     typed_parser_test_source_id(),
     "(x) =>",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let typed = @lambda.attach_typecheck(parser)
   let _ = typed.get()
-  parser.set_source("1 + 2")
+  parser.replace_source("1 + 2")
   let r = typed.get()
   inspect(r.body_type.typ, content="Int")
   inspect(r.all_diagnostics.length(), content="0")
@@ -121,17 +129,17 @@ test "attach_typecheck: unrecognized source produces a diagnostic, recovers on e
   // arm and emits a `TypedTerm::Error` the typechecker surfaces as a
   // diagnostic. Covers the CST-error branch of the bridge and recovery on
   // a subsequent clean edit.
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     typed_parser_test_source_id(),
     "@invalid",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let typed = @lambda.attach_typecheck(parser)
   let initial = typed.get()
   inspect(initial.body_type.had_error, content="true")
   inspect(initial.all_diagnostics.length(), content="1")
-  inspect(initial.all_diagnostics[0].message, content="unhandled CST kind")
-  parser.set_source("1 + 2")
+  inspect(initial.all_diagnostics[0].message, content="error node")
+  parser.replace_source("1 + 2")
   let r = typed.get()
   inspect(r.body_type.typ, content="Int")
   inspect(r.all_diagnostics.length(), content="0")
@@ -139,17 +147,21 @@ test "attach_typecheck: unrecognized source produces a diagnostic, recovers on e
 
 ///|
 test "attach_typecheck: dispose cleans up without affecting parser" {
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     typed_parser_test_source_id(),
     "1 + 2",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let typed = @lambda.attach_typecheck(parser)
   let _ = typed.get()
   typed.dispose()
   // Parser still works after typechecker scope is disposed.
-  parser.set_source("42")
-  inspect(parser.ast().read_or_abort() |> @ast.print_term, content="42")
+  parser.replace_source("42")
+  inspect(
+    @lambda.syntax_node_to_term(parser.syntax_tree().read_or_abort())
+    |> @ast.print_term,
+    content="42",
+  )
 }
 
 ///|
@@ -158,15 +170,15 @@ test "attach_typecheck: chain survives Runtime::gc()" {
   // reactive chain reachable — bridge Derived, parser syntax-tree Derived,
   // internal inputs. Without it, `rt.gc()` would dispose all interior
   // cells and the next read would abort.
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     typed_parser_test_source_id(),
     "1 + 2",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let typed = @lambda.attach_typecheck(parser)
   let _ = typed.get()
   parser.runtime().gc()
-  parser.set_source("3 + 4")
+  parser.replace_source("3 + 4")
   let r = typed.get()
   inspect(r.body_type.typ, content="Int")
   inspect(r.all_diagnostics.length(), content="0")

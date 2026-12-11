@@ -109,7 +109,7 @@ pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {
     20 => NullValue
     21 => ErrorNode
     22 => RootNode
-    _ => ErrorNode
+    _ => abort("unknown raw kind: " + n.to_string())
   }
 }
 
@@ -120,7 +120,17 @@ pub impl @seam.IsTrivia for SyntaxKind with fn is_trivia(self) {
 
 ///|
 pub impl @seam.IsError for SyntaxKind with fn is_error(self) {
-  self == ErrorToken
+  self == ErrorNode || self == ErrorToken
+}
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with fn root() {
+  RootNode
+}
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with fn error() {
+  ErrorNode
 }
 
 ///|
@@ -134,12 +144,6 @@ pub extend SyntaxKind with @dowdiness/seam.IsTrivia::{is_trivia}
 
 ///|
 pub extend SyntaxKind with @dowdiness/seam.ToRawKind::{to_raw}
-
-///|
-pub extend SyntaxKind with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SyntaxKind with Eq::{equal, not_equal}
 
 ///|
 pub extend SyntaxKind with Show::{output, to_string}

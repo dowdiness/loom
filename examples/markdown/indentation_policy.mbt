@@ -28,8 +28,8 @@ fn leading_indent_end_offset_and_column(
 ) -> (Int32, Int32) {
   for i = pos, col = start_col; i < text.length(); {
     match char_at(text, i) {
-      Some(' ') => continue @core.next_char_offset(text, i), col + 1
-      Some('\t') => continue @core.next_char_offset(text, i), next_tab_stop(col)
+      Some(' ') => continue next_char_offset(text, i), col + 1
+      Some('\t') => continue next_char_offset(text, i), next_tab_stop(col)
       _ => break (i, col)
     }
   } nobreak {
@@ -91,7 +91,7 @@ fn block_quote_marker_gt_offset(text : String) -> Int32? {
   for i = 0; i < text.length(); {
     match char_at(text, i) {
       Some('>') => break Some(i)
-      Some(_) => continue @core.next_char_offset(text, i)
+      Some(_) => continue next_char_offset(text, i)
       None => break None
     }
   } nobreak {

@@ -13,7 +13,7 @@ fn emit_element_props(term_enum_decl : EnumDecl) -> String? {
   let tagged : Array[(String, String)] = []
   for v in term_enum_decl.variants {
     match v.role {
-      Some(Leaf | Node | ErrorNode | Root) => {
+      Leaf | Node | ErrorNode | Root => {
         if v.is_void {
           void_kinds.push(v.name)
         }

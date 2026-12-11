@@ -1,9 +1,9 @@
 ///|
 fn assert_html_block_incremental_projection_parity(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   label : String,
   source : String,
-  edit : @core.Edit,
+  edit : TestEdit,
   updated : String,
   expected_html : String,
 ) -> Int32 raise {
@@ -11,11 +11,13 @@ fn assert_html_block_incremental_projection_parity(
   let reuse_count = markdown_incremental_edit_reuse_count(
     source_id, label, source, edit, updated,
   )
-  let incremental = @loom.new_parser(
-    source_id, source, @markdown.markdown_grammar,
+  let incremental = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
-  incremental.apply_edit(edit, updated)
-  let fresh = @loom.new_parser(source_id, updated, @markdown.markdown_grammar)
+  apply_test_edit(incremental, edit, updated)
+  let fresh = @reactive.ReactiveParser(
+    source_id, updated, @markdown.markdown_language,
+  )
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
@@ -50,7 +52,7 @@ fn assert_html_block_incremental_projection_parity(
 
 ///|
 fn assert_html_closing_character_edit_falls_back(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   label : String,
   prefix : String,
   original : String,
@@ -63,7 +65,7 @@ fn assert_html_closing_character_edit_falls_back(
     source_id,
     label,
     source,
-    @core.Edit::new(prefix.length(), original.length(), replacement.length()),
+    TestEdit::new(prefix.length(), original.length(), replacement.length()),
     updated,
     updated,
   )
@@ -73,7 +75,9 @@ fn assert_html_closing_character_edit_falls_back(
 
 ///|
 test "incremental HTML type-1 terminator edits fall back after projection parity" {
-  let source_id = @core.SourceId("markdown-html-incremental-type-1-terminators")
+  let source_id = @diagnostic.SourceId(
+    "markdown-html-incremental-type-1-terminators",
+  )
   let cases : Array[(String, String, String, String, String)] = [
     (
       "markdown pre closing angle edit falls back", "<pre>\nbody\n</pre", ">", "x",
@@ -106,7 +110,9 @@ test "incremental HTML type-1 terminator edits fall back after projection parity
 
 ///|
 test "incremental HTML type-2 terminator edits fall back after projection parity" {
-  let source_id = @core.SourceId("markdown-html-incremental-type-2-terminators")
+  let source_id = @diagnostic.SourceId(
+    "markdown-html-incremental-type-2-terminators",
+  )
   let cases : Array[(String, String, String, String, String)] = [
     (
       "markdown comment terminator edit falls back", "<!--\nbody\n--", ">", "x",
@@ -135,7 +141,7 @@ test "incremental HTML type-2 terminator edits fall back after projection parity
 
 ///|
 test "incremental HTML body edits retain safe block reuse after projection parity" {
-  let source_id = @core.SourceId("markdown-html-incremental-body-edits")
+  let source_id = @diagnostic.SourceId("markdown-html-incremental-body-edits")
   let cases : Array[(String, String, String, String, String, String)] = [
     (
       "markdown pre body edit retains safe block reuse", "<pre>\n", "body", "BODY",
@@ -154,7 +160,7 @@ test "incremental HTML body edits retain safe block reuse after projection parit
       source_id,
       label,
       source,
-      @core.Edit::new(prefix.length(), original.length(), replacement.length()),
+      TestEdit::new(prefix.length(), original.length(), replacement.length()),
       updated,
       expected_html,
     )
@@ -164,26 +170,28 @@ test "incremental HTML body edits retain safe block reuse after projection parit
 
 ///|
 test "incremental HTML type-7 boundary edits match fresh parse" {
-  let source_id = @core.SourceId("markdown-html-incremental-type-7-boundaries")
-  let cases : Array[(String, String, @core.Edit, String, String)] = [
+  let source_id = @diagnostic.SourceId(
+    "markdown-html-incremental-type-7-boundaries",
+  )
+  let cases : Array[(String, String, TestEdit, String, String)] = [
     (
       "create type 7 continuation inside paragraph",
       "Foo\n href=\"bar\">\nbaz\n",
-      @core.Edit::insert("Foo\n".length(), 2),
+      TestEdit::insert("Foo\n".length(), 2),
       "Foo\n<a href=\"bar\">\nbaz\n",
       "<p>Foo\n<a href=\"bar\">\nbaz</p>\n",
     ),
     (
       "type 7 becomes interrupting type 6",
       "Foo\n<x>\nbaz\n",
-      @core.Edit::new("Foo\n<".length(), 1, 3),
+      TestEdit::new("Foo\n<".length(), 1, 3),
       "Foo\n<div>\nbaz\n",
       "<p>Foo</p>\n<div>\nbaz\n",
     ),
     (
       "blank line splits standalone type 7 block",
       "<x>\nbody\nTail\n",
-      @core.Edit::insert("<x>\nbody\n".length(), 1),
+      TestEdit::insert("<x>\nbody\n".length(), 1),
       "<x>\nbody\n\nTail\n",
       "<x>\nbody\n<p>Tail</p>\n",
     ),
@@ -203,10 +211,10 @@ test "incremental HTML type-1 cross-tag termination matches fresh parse" {
   let prefix = "<pre>\nbody\n</"
   ignore(
     assert_html_block_incremental_projection_parity(
-      @core.SourceId("markdown-html-incremental-type-1-cross-tag"),
+      @diagnostic.SourceId("markdown-html-incremental-type-1-cross-tag"),
       "replace matching terminator with another type 1 terminator",
       prefix + "pre>\n*tail*\n",
-      @core.Edit::new(prefix.length(), 3, 6),
+      TestEdit::new(prefix.length(), 3, 6),
       prefix + "script>\n*tail*\n",
       "<pre>\nbody\n</script>\n<p><em>tail</em></p>\n",
     ),
@@ -215,7 +223,7 @@ test "incremental HTML type-1 cross-tag termination matches fresh parse" {
 
 ///|
 test "incremental HTML container boundary edits match fresh parse" {
-  let source_id = @core.SourceId("markdown-html-incremental-containers")
+  let source_id = @diagnostic.SourceId("markdown-html-incremental-containers")
   let cases : Array[(String, String, String, String, String, String)] = [
     (
       "blockquote text becomes a type 6 HTML block", "> ", "text", "<div>", "\n> foo\n\nbar\n",
@@ -251,11 +259,7 @@ test "incremental HTML container boundary edits match fresh parse" {
         source_id,
         label,
         source,
-        @core.Edit::new(
-          prefix.length(),
-          original.length(),
-          replacement.length(),
-        ),
+        TestEdit::new(prefix.length(), original.length(), replacement.length()),
         updated,
         expected_html,
       ),

@@ -1,23 +1,23 @@
 ///|
 test "MarkdownIR recovery ignores foreign primary and local secondary labels" {
-  let source_a = @core.SourceId("markdown-source-a")
-  let source_b = @core.SourceId("markdown-source-b")
+  let source_a = @diagnostic.SourceId("markdown-source-a")
+  let source_b = @diagnostic.SourceId("markdown-source-b")
   let source = "unexpected"
-  let overlap = try! @core.TextRange::from_offsets(0, 1)
-  let incoming = @core.Diagnostic::Diagnostic(
-    origin=@core.DiagnosticOrigin("lexer"),
-    severity=@core.DiagnosticSeverity::all()[0],
-    code=Some(@core.DiagnosticCode("markdown-test.foreign-primary")),
+  let overlap = try! @diagnostic.TextRange::from_offsets(0, 1)
+  let incoming = @diagnostic.Diagnostic::Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("lexer"),
+    severity=@diagnostic.DiagnosticSeverity::all()[0],
+    code=Some(@diagnostic.DiagnosticCode("markdown-test.foreign-primary")),
     message="foreign primary must not select",
     labels=[
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Primary,
-        @core.SourceSpan::SourceSpan(source_b, overlap),
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Primary,
+        @diagnostic.SourceSpan::SourceSpan(source_b, overlap),
         Some("foreign primary"),
       ),
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Secondary,
-        @core.SourceSpan::SourceSpan(source_a, overlap),
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Secondary,
+        @diagnostic.SourceSpan::SourceSpan(source_a, overlap),
         Some("local secondary"),
       ),
     ],
@@ -25,7 +25,7 @@ test "MarkdownIR recovery ignores foreign primary and local secondary labels" {
   let ir = genuine_recovery_source_ir(
     source_a,
     source,
-    diagnostics=@core.DiagnosticSet::single(incoming),
+    diagnostics=@loom.DiagnosticSet([incoming]),
   )
   match ir.children() {
     [recovered] => {
@@ -35,7 +35,10 @@ test "MarkdownIR recovery ignores foreign primary and local secondary labels" {
       inspect(attached[0].origin().name(), content="parser")
       match attached[0].labels() {
         [label] => {
-          inspect(label.style() is @core.LabelStyle::Primary, content="true")
+          inspect(
+            label.style() is @diagnostic.LabelStyle::Primary,
+            content="true",
+          )
           inspect(label.span().source_id() == source_a, content="true")
         }
         _ => fail("expected one fallback primary label")
@@ -47,42 +50,42 @@ test "MarkdownIR recovery ignores foreign primary and local secondary labels" {
 
 ///|
 test "MarkdownIR recovery preserves ordered styled labels from the current source" {
-  let source_a = @core.SourceId("markdown-multi-label-a")
-  let source_b = @core.SourceId("markdown-multi-label-b")
+  let source_a = @diagnostic.SourceId("markdown-multi-label-a")
+  let source_b = @diagnostic.SourceId("markdown-multi-label-b")
   let source = "unexpected"
-  let overlap = try! @core.TextRange::from_offsets(0, 1)
+  let overlap = try! @diagnostic.TextRange::from_offsets(0, 1)
   let labels = [
-    @core.DiagnosticLabel::DiagnosticLabel(
-      @core.LabelStyle::Secondary,
-      @core.SourceSpan::SourceSpan(source_b, overlap),
+    @diagnostic.DiagnosticLabel::DiagnosticLabel(
+      @diagnostic.LabelStyle::Secondary,
+      @diagnostic.SourceSpan::SourceSpan(source_b, overlap),
       Some("foreign secondary"),
     ),
-    @core.DiagnosticLabel::DiagnosticLabel(
-      @core.LabelStyle::Primary,
-      @core.SourceSpan::SourceSpan(source_b, overlap),
+    @diagnostic.DiagnosticLabel::DiagnosticLabel(
+      @diagnostic.LabelStyle::Primary,
+      @diagnostic.SourceSpan::SourceSpan(source_b, overlap),
       Some("foreign primary"),
     ),
-    @core.DiagnosticLabel::DiagnosticLabel(
-      @core.LabelStyle::Secondary,
-      @core.SourceSpan::SourceSpan(source_a, overlap),
+    @diagnostic.DiagnosticLabel::DiagnosticLabel(
+      @diagnostic.LabelStyle::Secondary,
+      @diagnostic.SourceSpan::SourceSpan(source_a, overlap),
       Some("local secondary"),
     ),
-    @core.DiagnosticLabel::DiagnosticLabel(
-      @core.LabelStyle::Primary,
-      @core.SourceSpan::SourceSpan(source_a, overlap),
+    @diagnostic.DiagnosticLabel::DiagnosticLabel(
+      @diagnostic.LabelStyle::Primary,
+      @diagnostic.SourceSpan::SourceSpan(source_a, overlap),
       Some("local primary"),
     ),
   ]
-  let incoming = @core.Diagnostic::Diagnostic(
-    origin=@core.DiagnosticOrigin("lexer"),
-    severity=@core.DiagnosticSeverity::all()[0],
+  let incoming = @diagnostic.Diagnostic::Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("lexer"),
+    severity=@diagnostic.DiagnosticSeverity::all()[0],
     message="preserve all labels",
     labels~,
   )
   let ir = genuine_recovery_source_ir(
     source_a,
     source,
-    diagnostics=@core.DiagnosticSet::single(incoming),
+    diagnostics=@loom.DiagnosticSet([incoming]),
   )
   match ir.children() {
     [recovered] => {
@@ -100,34 +103,27 @@ test "MarkdownIR recovery preserves ordered styled labels from the current sourc
 
 ///|
 test "MarkdownIR recovery uses positive half-open overlap in the current source" {
-  let source_a = @core.SourceId("markdown-half-open-a")
-  let source_b = @core.SourceId("markdown-half-open-b")
+  let source_a = @diagnostic.SourceId("markdown-half-open-a")
+  let source_b = @diagnostic.SourceId("markdown-half-open-b")
   let source = "unexpected"
-  let diagnostics = @core.DiagnosticSet::empty()
-  diagnostics.push(
-    @core.lexer_diagnostic_at(
+  let diagnostics = @loom.DiagnosticSet([
+    test_lexer_diagnostic_at(
       source_a, "zero-width start", 0, 0, "markdown-test.zero",
     ),
-  )
-  diagnostics.push(
-    @core.lexer_diagnostic_at(
+    test_lexer_diagnostic_at(
       source_a, "positive local overlap", 0, 1, "markdown-test.positive",
     ),
-  )
-  diagnostics.push(
-    @core.lexer_diagnostic_at(
+    test_lexer_diagnostic_at(
       source_a,
       "zero-width end",
       source.length(),
       source.length(),
       "markdown-test.zero",
     ),
-  )
-  diagnostics.push(
-    @core.lexer_diagnostic_at(
+    test_lexer_diagnostic_at(
       source_b, "foreign numeric overlap", 0, 1, "markdown-test.foreign",
     ),
-  )
+  ])
   let ir = genuine_recovery_source_ir(source_a, source, diagnostics~)
   match ir.children() {
     [recovered] =>

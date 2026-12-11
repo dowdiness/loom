@@ -35,12 +35,12 @@ pub let html_grammar : @loom.Grammar[@token.Token, @syntax.SyntaxKind, Unit]
 
 // ── Parsing ────────────────────────────────────────────────────────────────────
 
-pub fn parse_cst(@core.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet)
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet)
   raise @core.LexError
 
 // ── Lexing ─────────────────────────────────────────────────────────────────────
 
-pub fn lex(@core.SourceId, String) -> @core.LexResult[@token.Token]
+pub fn lex(@diagnostic.SourceId, String) -> @core.LexResult[@token.Token]
 ```
 
 Full signatures: [`pkg.generated.mbti`](pkg.generated.mbti).
@@ -53,15 +53,15 @@ It is separate from both source text and diagnostic-producer identity.
 ```mbt check
 ///|
 test "parse a simple HTML document" {
-  let source_id = @core.SourceId("html-readme-simple-document")
+  let source_id = @diagnostic.SourceId("html-readme-simple-document")
   let (tree, _) = @html.parse_cst(source_id, "<p>hello</p>")
   inspect(@syntax.SyntaxKind::from_raw(tree.kind()), content="RootNode")
 }
 
 ///|
 test "parse nested elements with diagnostics" {
-  let source_id = @core.SourceId("html-readme-nested-elements")
-  let (_, diagnostics) = @html.html_grammar.parse_cst(
+  let source_id = @diagnostic.SourceId("html-readme-nested-elements")
+  let (_, diagnostics) = @html.parse_cst(
     source_id, "<ul><li>a</li><li>b</li></ul>",
   )
   inspect(diagnostics.length(), content="0")
@@ -69,22 +69,22 @@ test "parse nested elements with diagnostics" {
 
 ///|
 test "parse void element" {
-  let source_id = @core.SourceId("html-readme-void-element")
-  let (_, diagnostics) = @html.html_grammar.parse_cst(source_id, "<br>")
+  let source_id = @diagnostic.SourceId("html-readme-void-element")
+  let (_, diagnostics) = @html.parse_cst(source_id, "<br>")
   inspect(diagnostics.length(), content="0")
 }
 
 ///|
 test "report mismatched close tag" {
-  let source_id = @core.SourceId("html-readme-mismatched-close")
-  let (_, diagnostics) = @html.html_grammar.parse_cst(source_id, "<div></span>")
+  let source_id = @diagnostic.SourceId("html-readme-mismatched-close")
+  let (_, diagnostics) = @html.parse_cst(source_id, "<div></span>")
   inspect(diagnostics.length() >= 1, content="true")
 }
 
 ///|
 test "report unclosed element" {
-  let source_id = @core.SourceId("html-readme-unclosed-element")
-  let (_, diagnostics) = @html.html_grammar.parse_cst(source_id, "<div><p>text")
+  let source_id = @diagnostic.SourceId("html-readme-unclosed-element")
+  let (_, diagnostics) = @html.parse_cst(source_id, "<div><p>text")
   inspect(diagnostics.length() >= 1, content="true")
 }
 ```

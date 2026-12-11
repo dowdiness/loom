@@ -36,8 +36,14 @@ pub fn SourceReplacement::old_end(self : SourceReplacement) -> Int32 {
 }
 
 ///|
-pub fn SourceReplacement::edit(self : SourceReplacement) -> @loom.Edit {
-  @loom.Edit::new(self.start, self.old_len, self.new_text.length())
+pub fn SourceReplacement::to_text_change(
+  self : SourceReplacement,
+) -> @text_change.TextChange {
+  @text_change.TextChange::ReplaceRange(
+    start=self.start,
+    delete_len=self.old_len,
+    inserted=self.new_text,
+  )
 }
 
 ///|
@@ -45,16 +51,16 @@ pub fn SourceReplacement::edit(self : SourceReplacement) -> @loom.Edit {
 pub struct LoweredGraphEdit {
   priv replacements : Array[SourceReplacement]
   priv new_source : String
-  priv incremental_edit : @loom.Edit?
+  priv source_length : Int32
 }
 
 ///|
 fn LoweredGraphEdit::LoweredGraphEdit(
   replacements~ : Array[SourceReplacement],
   new_source~ : String,
-  incremental_edit~ : @loom.Edit?,
+  source_length~ : Int32,
 ) -> LoweredGraphEdit {
-  { replacements: replacements.copy(), new_source, incremental_edit, }
+  { replacements: replacements.copy(), new_source, source_length, }
 }
 
 ///|
@@ -70,10 +76,13 @@ pub fn LoweredGraphEdit::new_source(self : LoweredGraphEdit) -> String {
 }
 
 ///|
-pub fn LoweredGraphEdit::incremental_edit(
+pub fn LoweredGraphEdit::change_set(
   self : LoweredGraphEdit,
-) -> @loom.Edit? {
-  self.incremental_edit
+) -> @text_change.ChangeSet {
+  try! @text_change.ChangeSet(
+    source_length=self.source_length,
+    changes=self.replacements.map(r => r.to_text_change()),
+  )
 }
 
 ///|
@@ -147,16 +156,14 @@ fn lowered_from_replacements(
   }
   let ordered = sorted_replacements(replacements)
   match apply_replacements(source, ordered) {
-    Some(new_source) => {
-      let incremental_edit = if ordered.length() == 1 {
-        Some(ordered[0].edit())
-      } else {
-        None
-      }
+    Some(new_source) =>
       Some(
-        LoweredGraphEdit(replacements=ordered, new_source~, incremental_edit~),
+        LoweredGraphEdit(
+          replacements=ordered,
+          new_source~,
+          source_length=source.length(),
+        ),
       )
-    }
     None => None
   }
 }
@@ -166,13 +173,8 @@ fn lexes_as_single_token(text : String, expected : Token) -> Bool {
   if text.length() == 0 {
     return false
   }
-  match graph_step_lexer(text, 0) {
-    Produced(info, next_offset~) if info.token == expected &&
-      next_offset == text.length() =>
-      match graph_step_lexer(text, next_offset) {
-        Done => true
-        _ => false
-      }
+  match graph_step_lexer(text[:]) {
+    Token(tok, len~) if tok == expected && len == text.length() => true
     _ => false
   }
 }
@@ -343,11 +345,7 @@ fn removal_replacement_for_param(
 }
 
 ///|
-/// Lower a parameter edit such as `freq: 440Hz` → `freq: 880Hz`.
-///
-/// Only the numeric token is replaced; a following unit token keeps its source
-/// range and text. Invalid numeric token text is rejected instead of generating
-/// parser-invalid source.
+/// Lower a parameter edit such as `freq: 440Hz` -> `freq: 880Hz`.
 pub fn GraphDoc::lower_set_numeric(
   self : GraphDoc,
   binding : String,
@@ -377,9 +375,8 @@ pub fn GraphDoc::lower_set_numeric(
 
 ///|
 /// Lower a rename by replacing the binding token and every input-reference token
-/// that points at the old binding. Because this can be a multi-range edit,
-/// `incremental_edit` is `None` unless only one token changed; callers should
-/// use `set_source` for the multi-edit path.
+/// that points at the old binding. Multi-range edits are represented directly
+/// in `change_set()`.
 pub fn GraphDoc::lower_rename_node_binding(
   self : GraphDoc,
   old_name : String,
@@ -416,9 +413,7 @@ pub fn GraphDoc::lower_rename_node_binding(
 
 ///|
 /// Lower an edge insertion by adding an `input: <binding>` argument before the
-/// constructor call's closing parenthesis. The source binding must exist, and
-/// this minimal example rejects a second `input` argument rather than emitting a
-/// duplicate edge slot.
+/// constructor call's closing parenthesis.
 pub fn GraphDoc::lower_add_connection(
   self : GraphDoc,
   binding : String,
@@ -447,9 +442,7 @@ pub fn GraphDoc::lower_add_connection(
 
 ///|
 /// Lower an edge removal by deleting the matching input-reference parameter from
-/// the target binding's constructor call. The target node and source binding
-/// must both exist, and only the parameter whose name and input-reference token
-/// match is removed; all graph node bindings remain in the generated source.
+/// the target binding's constructor call.
 pub fn GraphDoc::lower_remove_connection(
   self : GraphDoc,
   binding : String,
@@ -478,9 +471,7 @@ pub fn GraphDoc::lower_remove_connection(
 }
 
 ///|
-/// Lower a new graph node insertion by appending a fresh binding line. Binding
-/// and constructor names must be lexical identifiers, and duplicate bindings are
-/// rejected before source is generated.
+/// Lower a new graph node insertion by appending a fresh binding line.
 pub fn GraphDoc::lower_insert_node_binding(
   self : GraphDoc,
   binding : String,

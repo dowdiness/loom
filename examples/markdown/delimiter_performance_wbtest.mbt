@@ -9,7 +9,9 @@
 priv struct DelimiterPerformanceFixture {
   source : String
   edited : String
-  edit : @core.Edit
+  edit_start : Int32
+  old_len : Int32
+  new_len : Int32
 }
 
 ///|
@@ -111,19 +113,22 @@ fn delimiter_performance_workloads(
   guard edit_start >= 0 else {
     abort("delimiter performance edit site was not generated")
   }
-  let edit = @core.Edit::new(edit_start, 1, 1)
   {
     delimiter_heavy: {
       source: delimiter_source,
       edited: delimiter_performance_replace_one(
         delimiter_source, edit_start, "_",
       ),
-      edit,
+      edit_start,
+      old_len: 1,
+      new_len: 1,
     },
     plain_control: {
       source: plain_source,
       edited: delimiter_performance_replace_one(plain_source, edit_start, "y"),
-      edit,
+      edit_start,
+      old_len: 1,
+      new_len: 1,
     },
   }
 }
@@ -256,27 +261,6 @@ fn delimiter_performance_resolver_event_bank(
 }
 
 ///|
-fn assert_delimiter_performance_parser_matches_fresh(
-  source_identity : String,
-  label : String,
-  parser : @loom.SyntaxParser,
-  source : String,
-) -> Unit raise {
-  let fresh = delimiter_performance_new_syntax_parser(source_identity, source)
-  guard parser.source().read_or_abort() == source else {
-    fail("unexpected incremental source: " + label)
-  }
-  guard parser.syntax_tree().read_or_abort() ==
-    fresh.syntax_tree().read_or_abort() else {
-    fail("incremental syntax differs from a fresh parse: " + label)
-  }
-  guard parser.diagnostics().read_or_abort().format() ==
-    fresh.diagnostics().read_or_abort().format() else {
-    fail("incremental diagnostics differ from a fresh parse: " + label)
-  }
-}
-
-///|
 fn assert_delimiter_performance_incremental_parity(
   source_identity : String,
   label : String,
@@ -286,15 +270,27 @@ fn assert_delimiter_performance_incremental_parity(
     source_identity,
     fixture.source,
   )
-  try! parser.apply_edit(fixture.edit, fixture.edited)
-  assert_delimiter_performance_parser_matches_fresh(
+  delimiter_performance_apply_edit(
+    parser,
+    fixture.edit_start,
+    fixture.old_len,
+    fixture.new_len,
+    fixture.edited,
+  )
+  delimiter_performance_assert_matches_fresh(
     source_identity,
     label + " after edit",
     parser,
     fixture.edited,
   )
-  try! parser.apply_edit(fixture.edit, fixture.source)
-  assert_delimiter_performance_parser_matches_fresh(
+  delimiter_performance_apply_edit(
+    parser,
+    fixture.edit_start,
+    fixture.new_len,
+    fixture.old_len,
+    fixture.source,
+  )
+  delimiter_performance_assert_matches_fresh(
     source_identity,
     label + " after restore",
     parser,
@@ -356,11 +352,11 @@ test "Markdown adversarial complexity fixtures preserve complete source" {
   for fixture in fixtures {
     let (label, source) = fixture
     let (cst, _) = parse_cst(
-      @core.SourceId("markdown-adversarial-complexity-" + label),
+      delimiter_performance_source_id(
+        "markdown-adversarial-complexity-" + label,
+      ),
       source,
-    ) catch {
-      _ => fail("adversarial fixture parse failed: " + label)
-    }
+    )
     assert_eq(@seam.SyntaxNode::from_cst(cst).text(), source)
   }
 }
@@ -369,10 +365,10 @@ test "Markdown adversarial complexity fixtures preserve complete source" {
 test "Markdown adversarial nested-link fixtures preserve link semantics" {
   for depth in [32, 48] {
     let source = markdown_adversarial_nested_link_source(depth)
-    let source_id = @core.SourceId(
+    let source_id = delimiter_performance_source_id(
       "markdown-adversarial-nested-link-semantics-\{depth}",
     )
-    let (cst, diagnostics) = try! parse_cst(source_id, source)
+    let (cst, diagnostics) = parse_cst(source_id, source)
     assert_true(diagnostics.is_empty())
     let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
       source_id,
@@ -409,10 +405,10 @@ test "delimiter performance workload is deterministic and length matched" {
       first.delimiter_heavy.source.length(),
       first.delimiter_heavy.edited.length(),
     )
-    assert_eq(first.delimiter_heavy.edit.old_len, 1)
-    assert_eq(first.delimiter_heavy.edit.new_len, 1)
-    assert_eq(first.delimiter_heavy.edit.start, first.plain_control.edit.start)
-    let edit_start = first.delimiter_heavy.edit.start
+    assert_eq(first.delimiter_heavy.old_len, 1)
+    assert_eq(first.delimiter_heavy.new_len, 1)
+    assert_eq(first.delimiter_heavy.edit_start, first.plain_control.edit_start)
+    let edit_start = first.delimiter_heavy.edit_start
     assert_eq(
       first.delimiter_heavy.source[edit_start:edit_start + 1].to_owned(),
       "*",
@@ -540,9 +536,21 @@ fn benchmark_delimiter_performance_incremental_cycle(
     fixture.source,
   )
   b.bench(() => {
-    try! parser.apply_edit(fixture.edit, fixture.edited)
+    delimiter_performance_apply_edit(
+      parser,
+      fixture.edit_start,
+      fixture.old_len,
+      fixture.new_len,
+      fixture.edited,
+    )
     b.keep(parser.syntax_tree().read_or_abort())
-    try! parser.apply_edit(fixture.edit, fixture.source)
+    delimiter_performance_apply_edit(
+      parser,
+      fixture.edit_start,
+      fixture.new_len,
+      fixture.old_len,
+      fixture.source,
+    )
     b.keep(parser.syntax_tree().read_or_abort())
   })
 }

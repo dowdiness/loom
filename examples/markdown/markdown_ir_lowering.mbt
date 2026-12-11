@@ -264,10 +264,10 @@ priv enum EscapedInlineRecoveryState {
 /// `source` is reconstructed once at the public boundary so nested inline
 /// recovery normalization never walks and joins the entire syntax root again.
 priv struct MarkdownIRLoweringContext {
-  source_id : @core.SourceId
+  source_id : @diagnostic.SourceId
   source : String
   reference_definition_lookup : (String) -> LinkReferenceDefinition?
-  diagnostics_in_origin : (MarkdownIROrigin) -> Array[@core.Diagnostic]
+  diagnostics_in_origin : (MarkdownIROrigin) -> Array[@diagnostic.Diagnostic]
   deferred_reference_candidates : Array[LocalReferenceCandidate]?
   extensions : MarkdownExtensions
 }
@@ -344,7 +344,7 @@ fn escaped_inline_recovery_transition(
 fn normalize_escaped_inline_recoveries(
   children : Array[MarkdownIR],
   source : String,
-  diagnostics_in_origin : (MarkdownIROrigin) -> Array[@core.Diagnostic],
+  diagnostics_in_origin : (MarkdownIROrigin) -> Array[@diagnostic.Diagnostic],
 ) -> Array[MarkdownIR] {
   let normalized : Array[MarkdownIR] = []
   let mut state = NoEscapedInlineRecovery
@@ -2272,28 +2272,36 @@ fn experimental_markdown_ir_fold_node(
 
 ///|
 fn diagnostic_primary_overlaps_origin(
-  diagnostic : @core.Diagnostic,
-  source_id : @core.SourceId,
+  diagnostic : @diagnostic.Diagnostic,
+  source_id : @diagnostic.SourceId,
   origin : MarkdownIROrigin,
 ) -> Bool {
   diagnostic
   .labels()
   .any(label => {
     let span = label.span()
-    label.style() == @core.LabelStyle::Primary &&
+    label.style() == @diagnostic.LabelStyle::Primary &&
     span.source_id() == source_id &&
-    @core.Range::new(span.range().start().value(), span.range().end().value()).overlaps(
-      @core.Range::new(origin.start(), origin.end()),
-    )
+    ({
+      let a_start = span.range().start().value()
+      let a_end = span.range().end().value()
+      let b_start = origin.start()
+      let b_end = origin.end()
+      if a_start == a_end && b_start == b_end {
+        a_start == b_start
+      } else {
+        a_start < b_end && b_start < a_end
+      }
+    })
   })
 }
 
 ///|
 fn diagnostics_in_origin(
-  source_id : @core.SourceId,
-  diagnostics : @core.DiagnosticSet,
+  source_id : @diagnostic.SourceId,
+  diagnostics : @loom.DiagnosticSet,
   origin : MarkdownIROrigin,
-) -> Array[@core.Diagnostic] {
+) -> Array[@diagnostic.Diagnostic] {
   diagnostics
   .items()
   .iter()
@@ -2313,10 +2321,10 @@ fn diagnostics_in_origin(
 /// would return stale origins after position-shifting edits. See
 /// `docs/decisions/2026-06-16-markdown-ir-performance-policy.md`.
 fn experimental_markdown_ir_from_syntax_core(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   root : @seam.SyntaxNode,
   source : String,
-  diagnostics : @core.DiagnosticSet?,
+  diagnostics : @loom.DiagnosticSet?,
   extensions : MarkdownExtensions,
 ) -> MarkdownIR {
   let document_root = syntax_root(root)
@@ -2347,7 +2355,7 @@ fn experimental_markdown_ir_from_syntax_core(
 ///|
 /// Source-aware lowering from one coherent parser snapshot.
 pub fn experimental_markdown_ir_from_syntax_snapshot(
-  snapshot : @loom.SyntaxSnapshot,
+  snapshot : @loom.ParseSnapshot,
   extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
 ) -> MarkdownIR {
   experimental_markdown_ir_from_syntax_core(
@@ -2361,7 +2369,7 @@ pub fn experimental_markdown_ir_from_syntax_snapshot(
 
 ///|
 pub fn experimental_markdown_ir_from_syntax(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   root : @seam.SyntaxNode,
   extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
 ) -> MarkdownIR {
@@ -2379,9 +2387,9 @@ pub fn experimental_markdown_ir_from_syntax(
 ///
 /// Pass `extensions` to promote supported extension syntax in the returned IR.
 pub fn experimental_markdown_ir_from_syntax_with_diagnostics(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   root : @seam.SyntaxNode,
-  diagnostics : @core.DiagnosticSet,
+  diagnostics : @loom.DiagnosticSet,
   extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
 ) -> MarkdownIR {
   experimental_markdown_ir_from_syntax_core(

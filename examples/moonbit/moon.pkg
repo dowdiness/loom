@@ -1,5 +1,5 @@
 import {
-  "dowdiness/loom/core",
+  "dowdiness/diagnostic",
   "dowdiness/seam",
   "dowdiness/loom",
   "moonbitlang/core/debug",
@@ -8,6 +8,7 @@ import {
 }
 
 import {
+  "dowdiness/text_change",
   "moonbitlang/parser",
   "moonbitlang/parser/syntax",
 } for "test"

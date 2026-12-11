@@ -6,12 +6,22 @@ pub suberror ParseError {
 }
 
 ///|
-/// Parse the input string into a Term (without position information).
-pub fn parse(source_id : @core.SourceId, input : String) -> @ast.Term raise {
-  let (term, diags) = parse_term(source_id, input) catch {
-    @core.LexError(msg) => raise ParseError(msg)
-    error => raise error
+pub impl Show for ParseError with fn output(self, logger) {
+  match self {
+    ParseError(msg) => logger.write_string("ParseError(" + msg + ")")
   }
+}
+
+///|
+pub extend ParseError with Show::{output, to_string}
+
+///|
+/// Parse the input string into a Term (without position information).
+pub fn parse(
+  source_id : @diagnostic.SourceId,
+  input : String,
+) -> @ast.Term raise ParseError {
+  let (term, diags) = parse_term(source_id, input)
   if diags.length() > 0 {
     let diagnostic = diags.items()[0]
     raise ParseError(diagnostic.format())
@@ -21,14 +31,10 @@ pub fn parse(source_id : @core.SourceId, input : String) -> @ast.Term raise {
 
 ///|
 /// Parse a source string (LetDef* Expression?) and convert to Term.
-///
-/// Definitions are right-folded into nested Let terms with Unit as terminal
-/// when no final expression is present.
 pub fn parse_term(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> (@ast.Term, @core.DiagnosticSet) raise {
-  let (cst, diags) = parse_cst(source_id, source)
-  let syntax = @seam.SyntaxNode::from_cst(cst)
-  (syntax_node_to_term(syntax), diags)
+) -> (@ast.Term, @loom.DiagnosticSet) {
+  let snap = @loom.Parser(source_id, source, lambda_language).snapshot()
+  (syntax_node_to_term(snap.syntax), snap.diagnostics)
 }

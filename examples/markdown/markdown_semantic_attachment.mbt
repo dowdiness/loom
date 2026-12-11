@@ -10,7 +10,7 @@
 /// stale-work maintenance before returning. Call `dispose()` when the consumer
 /// lifetime ends; repeated disposal is safe and never disposes the parser.
 pub struct MarkdownSemanticAttachment {
-  priv parser : @loom.Parser[Block]
+  priv parser : @reactive.ReactiveParser
   priv shell : ReactiveKeyedMarkdownIR
   priv mut disposed : Bool
 }
@@ -21,13 +21,9 @@ pub struct MarkdownSemanticAttachment {
 /// The attachment observes the parser's complete coherent snapshot and joins
 /// its runtime. It does not create, mutate, own, or dispose the parser.
 pub fn MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-  parser : @loom.Parser[Block],
+  parser : @reactive.ReactiveParser,
 ) -> MarkdownSemanticAttachment {
-  {
-    parser,
-    shell: attach_reactive_keyed_markdown_ir_from_block_parser(parser),
-    disposed: false,
-  }
+  { parser, shell: attach_reactive_keyed_markdown_ir(parser), disposed: false, }
 }
 
 ///|
@@ -56,11 +52,7 @@ pub fn MarkdownSemanticAttachment::source_document(
   guard !self.disposed else { abort("MarkdownSemanticAttachment is disposed") }
   let snapshot = self.parser.snapshot().read_or_abort()
   let ir = self.shell.read()
-  let document = markdown_document_from_snapshot(
-    self.parser.source_id(),
-    snapshot,
-    ir,
-  )
+  let document = markdown_document_from_snapshot(snapshot, ir)
   self.shell.scope.collect()
   document
 }

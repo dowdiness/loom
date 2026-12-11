@@ -62,7 +62,7 @@ fn assert_markdown_property_heading_case(
   let marker = "#".repeat(depth)
   let source = marker + " " + text + "\n"
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-property-document"),
+    @diagnostic.SourceId("markdown-ir-property-document"),
     source,
   )
   inspect(
@@ -71,7 +71,7 @@ fn assert_markdown_property_heading_case(
   )
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-property-document"),
+      @diagnostic.SourceId("markdown-ir-property-document"),
       ir,
     ),
     content=marker + " " + text,
@@ -92,7 +92,7 @@ fn assert_markdown_property_heading_case(
           inspect(
             local_rewrite !=
             @markdown.experimental_markdown_ir_canonical_format(
-              @core.SourceId("markdown-ir-property-document"),
+              @diagnostic.SourceId("markdown-ir-property-document"),
               ir,
             ),
             content="true",
@@ -116,7 +116,7 @@ fn assert_markdown_property_list_case(
     trailing_newline=false,
   )
   let ir = markdown_ir_from_source(
-    @core.SourceId("markdown-ir-property-document"),
+    @diagnostic.SourceId("markdown-ir-property-document"),
     source,
   )
   inspect(
@@ -124,15 +124,15 @@ fn assert_markdown_property_list_case(
     content=source,
   )
   let canonical = @markdown.experimental_markdown_ir_canonical_format(
-    @core.SourceId("markdown-ir-property-document"),
+    @diagnostic.SourceId("markdown-ir-property-document"),
     ir,
   )
   inspect(canonical, content=canonical_source)
   inspect(
     @markdown.experimental_markdown_ir_canonical_format(
-      @core.SourceId("markdown-ir-property-document"),
+      @diagnostic.SourceId("markdown-ir-property-document"),
       markdown_ir_from_source(
-        @core.SourceId("markdown-ir-property-document"),
+        @diagnostic.SourceId("markdown-ir-property-document"),
         canonical,
       ),
     ),

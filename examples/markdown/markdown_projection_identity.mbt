@@ -30,7 +30,8 @@ fn MarkdownNodeId::new(value : String) -> MarkdownNodeId {
 
 ///|
 priv struct MarkdownProjectionIdentityTracker {
-  tracker : @projection.ProjectionIdentityTracker[MarkdownNodeId]
+  mut baseline : @projection.IdentityBaseline[MarkdownNodeId]?
+  mut baseline_source : String?
   mut next_id : Int32
   mut last_good_candidates : Array[MarkdownIdentityCandidate]?
   mut preview_candidates : Array[MarkdownIdentityCandidate]?
@@ -40,10 +41,36 @@ priv struct MarkdownProjectionIdentityTracker {
 #warnings("-unused_value")
 fn MarkdownProjectionIdentityTracker::new() -> MarkdownProjectionIdentityTracker {
   {
-    tracker: @projection.ProjectionIdentityTracker(),
+    baseline: None,
+    baseline_source: None,
     next_id: 0,
     last_good_candidates: None,
     preview_candidates: None,
+  }
+}
+
+///|
+fn markdown_changes_between(
+  from : String,
+  to : String,
+  hint : @text_change.ChangeSet?,
+) -> @text_change.ChangeSet {
+  match hint {
+    Some(cs) => if cs.apply(from) == Some(to) { return cs }
+    None => ()
+  }
+  if from == to {
+    return @text_change.ChangeSet::empty(from.length()) catch {
+      _ => abort("unreachable: empty ChangeSet")
+    }
+  }
+  let change = match @text_change.compute_text_change(from, to) {
+    ReplaceRange(..) as ch => ch
+    ReplaceAll(inserted) =>
+      @text_change.ReplaceRange(start=0, delete_len=from.length(), inserted~)
+  }
+  @text_change.ChangeSet(source_length=from.length(), changes=[change]) catch {
+    _ => abort("unreachable: validated ChangeSet")
   }
 }
 
@@ -53,20 +80,28 @@ fn MarkdownProjectionIdentityTracker::realign_success(
   self : MarkdownProjectionIdentityTracker,
   source : String,
   ir : MarkdownIR,
-  edit : @core.Edit?,
-) -> Array[@projection.StableProjectionLeaf[MarkdownNodeId]] {
+  changes : @text_change.ChangeSet?,
+) -> Array[@projection.IdentifiedLeaf[MarkdownNodeId]] {
   let candidates = markdown_ir_identity_candidates(ir)
   let leaves = candidates.map(candidate => candidate.projection_leaf())
-  let baseline = self.tracker.baseline()
-  let preview = self.tracker.realign_success_with_optional_edit(
-    source,
-    leaves,
-    fn(_leaf) { self.allocate_id() },
-    edit,
-  )
+  let preview = match (self.baseline, self.baseline_source) {
+    (Some(base), Some(base_src)) => {
+      let cs = markdown_changes_between(base_src, source, changes)
+      base
+      .realign(leaves[:], cs, allocate=fn(_leaf) { self.allocate_id() })
+      .iter()
+      .collect()
+    }
+    _ =>
+      @projection.IdentityBaseline::from_leaves(leaves[:], allocate=fn(_leaf) {
+        self.allocate_id()
+      }).leaves
+      .iter()
+      .collect()
+  }
   self.preview_candidates = Some(candidates)
   apply_markdown_local_identity_overrides(
-    baseline,
+    self.baseline,
     self.last_good_candidates,
     candidates,
     preview,
@@ -78,14 +113,11 @@ fn MarkdownProjectionIdentityTracker::realign_success(
 #warnings("-unused_value")
 fn MarkdownProjectionIdentityTracker::record_failed_input(
   self : MarkdownProjectionIdentityTracker,
-  current_source : String,
-  source_before_edit : String?,
-  edit : @core.Edit?,
+  _current_source : String,
+  _source_before_edit : String?,
+  _changes : @text_change.ChangeSet?,
 ) -> Unit {
   self.preview_candidates = None
-  self.tracker.record_failed_input_with_optional_edit(
-    current_source, source_before_edit, edit,
-  )
 }
 
 ///|
@@ -93,9 +125,10 @@ fn MarkdownProjectionIdentityTracker::record_failed_input(
 fn MarkdownProjectionIdentityTracker::commit_success(
   self : MarkdownProjectionIdentityTracker,
   source : String,
-  stable : Array[@projection.StableProjectionLeaf[MarkdownNodeId]],
+  stable : Array[@projection.IdentifiedLeaf[MarkdownNodeId]],
 ) -> Unit {
-  self.tracker.commit_success(source, stable)
+  self.baseline = Some(@projection.IdentityBaseline(stable[:]))
+  self.baseline_source = Some(source)
   self.last_good_candidates = self.preview_candidates
   self.preview_candidates = None
 }
@@ -112,7 +145,7 @@ fn MarkdownProjectionIdentityTracker::allocate_id(
 ///|
 fn MarkdownIdentityCandidate::projection_leaf(
   self : MarkdownIdentityCandidate,
-) -> @projection.ProjectionLeaf {
+) -> @projection.LeafSpan {
   self.leaf.projection_leaf()
 }
 
@@ -206,7 +239,7 @@ fn markdown_matching_candidate_index(
 
 ///|
 fn markdown_stable_id_is_used_elsewhere(
-  leaves : Array[@projection.StableProjectionLeaf[MarkdownNodeId]],
+  leaves : Array[@projection.IdentifiedLeaf[MarkdownNodeId]],
   id : MarkdownNodeId,
   except : Int32,
 ) -> Bool {
@@ -220,7 +253,7 @@ fn markdown_stable_id_is_used_elsewhere(
 
 ///|
 fn markdown_stable_id_is_in_baseline(
-  baseline : Array[@projection.StableProjectionLeaf[MarkdownNodeId]],
+  baseline : Array[@projection.IdentifiedLeaf[MarkdownNodeId]],
   id : MarkdownNodeId,
 ) -> Bool {
   for leaf in baseline {
@@ -233,26 +266,21 @@ fn markdown_stable_id_is_in_baseline(
 
 ///|
 fn markdown_refresh_preview_id_if_unproven(
-  baseline : Array[@projection.StableProjectionLeaf[MarkdownNodeId]],
+  baseline : Array[@projection.IdentifiedLeaf[MarkdownNodeId]],
   candidate : MarkdownIdentityCandidate,
-  preview : @projection.StableProjectionLeaf[MarkdownNodeId],
+  preview : @projection.IdentifiedLeaf[MarkdownNodeId],
   make_id : () -> MarkdownNodeId,
-) -> @projection.StableProjectionLeaf[MarkdownNodeId] {
+) -> @projection.IdentifiedLeaf[MarkdownNodeId] {
   if !markdown_stable_id_is_in_baseline(baseline, preview.id) {
     return preview
   }
   let leaf = candidate.projection_leaf()
-  @projection.StableProjectionLeaf::new(
-    leaf.start,
-    leaf.end,
-    leaf.key,
-    make_id(),
-  )
+  @projection.IdentifiedLeaf(range=leaf.range, key=leaf.key, id=make_id())
 }
 
 ///|
 fn markdown_stable_ids_are_unique(
-  leaves : Array[@projection.StableProjectionLeaf[MarkdownNodeId]],
+  leaves : Array[@projection.IdentifiedLeaf[MarkdownNodeId]],
 ) -> Bool {
   for i, leaf in leaves {
     if markdown_stable_id_is_used_elsewhere(leaves, leaf.id, i) {
@@ -264,19 +292,19 @@ fn markdown_stable_ids_are_unique(
 
 ///|
 fn apply_markdown_local_identity_overrides(
-  baseline : @projection.ProjectionIdentityBaseline[MarkdownNodeId]?,
+  baseline : @projection.IdentityBaseline[MarkdownNodeId]?,
   previous : Array[MarkdownIdentityCandidate]?,
   next : Array[MarkdownIdentityCandidate],
-  preview : Array[@projection.StableProjectionLeaf[MarkdownNodeId]],
+  preview : Array[@projection.IdentifiedLeaf[MarkdownNodeId]],
   make_id : () -> MarkdownNodeId,
-) -> Array[@projection.StableProjectionLeaf[MarkdownNodeId]] {
+) -> Array[@projection.IdentifiedLeaf[MarkdownNodeId]] {
   match baseline {
     None => preview
     Some(baseline) =>
       match previous {
         None => preview
         Some(previous) => {
-          let previous_stable = baseline.leaves()
+          let previous_stable = baseline.leaves.iter().collect()
           if previous_stable.length() != previous.length() {
             return preview
           }
@@ -318,11 +346,10 @@ fn apply_markdown_local_identity_overrides(
                       result, previous_id, next_index,
                     ) {
                     let next_leaf = next_candidate.projection_leaf()
-                    result[next_index] = @projection.StableProjectionLeaf::new(
-                      next_leaf.start,
-                      next_leaf.end,
-                      next_leaf.key,
-                      previous_id,
+                    result[next_index] = @projection.IdentifiedLeaf(
+                      range=next_leaf.range,
+                      key=next_leaf.key,
+                      id=previous_id,
                     )
                     matched_previous[next_index] = previous_index
                   }
@@ -387,12 +414,14 @@ fn MarkdownIdentityLeaf::new(
 ///|
 fn MarkdownIdentityLeaf::projection_leaf(
   self : MarkdownIdentityLeaf,
-) -> @projection.ProjectionLeaf {
-  @projection.ProjectionLeaf::new(
+) -> @projection.LeafSpan {
+  let range = @diagnostic.TextRange::from_offsets(
     self.anchor.start(),
     self.anchor.end(),
-    self.key.projection_key(),
-  )
+  ) catch {
+    _ => abort("invalid MarkdownIROrigin range")
+  }
+  @projection.LeafSpan(range~, key=self.key.projection_key())
 }
 
 ///|

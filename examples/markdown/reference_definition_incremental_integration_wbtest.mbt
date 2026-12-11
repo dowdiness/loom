@@ -2,32 +2,29 @@
 fn assert_reference_definition_incremental_parity(
   label : String,
   source : String,
-  edit : @core.Edit,
+  edit : TestEdit,
   updated : String,
   lookup_label : String?,
   expected_destination : String?,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId("markdown-reference-definition-" + label)
+  let source_id = @diagnostic.SourceId("markdown-reference-definition-" + label)
   ignore(
-    @loom.assert_incremental_edit_matches_full_parse(
-      source_id,
-      label,
-      source,
-      edit,
-      updated,
-      markdown_grammar.to_syntax_grammar(),
+    assert_test_edit_matches_full_parse(
+      source_id, label, source, edit, updated, markdown_language,
     ),
   )
-  let incremental = @loom.new_parser(source_id, source, markdown_grammar)
-  incremental.apply_edit(edit, updated)
-  let fresh = @loom.new_parser(source_id, updated, markdown_grammar)
+  let incremental = @reactive.ReactiveParser(
+    source_id, source, markdown_language,
+  )
+  apply_test_edit(incremental, edit, updated)
+  let fresh = @reactive.ReactiveParser(source_id, updated, markdown_language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
   assert_eq(incremental_diagnostics, fresh_diagnostics)
-  assert_eq(incremental.ast().read_or_abort(), fresh.ast().read_or_abort())
+  assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   let incremental_ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id, incremental_syntax, incremental_diagnostics,
   )
@@ -107,7 +104,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "construct-definition",
     "[foo] /url" + tail,
-    @core.Edit::insert("[foo]".length(), 1),
+    TestEdit::insert("[foo]".length(), 1),
     "[foo]: /url" + tail,
     Some("foo"),
     Some("/url"),
@@ -116,7 +113,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "destroy-definition",
     "[foo]: /url" + tail,
-    @core.Edit::new("[foo]".length(), 1, 0),
+    TestEdit::new("[foo]".length(), 1, 0),
     "[foo] /url" + tail,
     None,
     None,
@@ -126,7 +123,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "construct-duplicate",
     first_prefix + " /second" + tail,
-    @core.Edit::insert(first_prefix.length(), 1),
+    TestEdit::insert(first_prefix.length(), 1),
     first_prefix + ": /second" + tail,
     Some("foo"),
     Some("/first"),
@@ -135,7 +132,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "edit-normalized-label",
     "[Foo Bar]: /url" + tail,
-    @core.Edit::new(1, "Foo Bar".length(), "ΑΓΩ".length()),
+    TestEdit::new(1, "Foo Bar".length(), "ΑΓΩ".length()),
     "[ΑΓΩ]: /url" + tail,
     Some("αγω"),
     Some("/url"),
@@ -144,7 +141,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "construct-block-quote-definition",
     "> [foo]: x)y\n",
-    @core.Edit::new("> [foo]: x".length(), 1, 1),
+    TestEdit::new("> [foo]: x".length(), 1, 1),
     "> [foo]: xay\n",
     Some("foo"),
     Some("xay"),
@@ -153,7 +150,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "destroy-block-quote-definition",
     "> [foo]: xay\n",
-    @core.Edit::new("> [foo]: x".length(), 1, 1),
+    TestEdit::new("> [foo]: x".length(), 1, 1),
     "> [foo]: x)y\n",
     None,
     None,
@@ -163,7 +160,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "list-paragraph-does-not-become-definition",
     list_paragraph_prefix + " /url\n",
-    @core.Edit::insert(list_paragraph_prefix.length(), 1),
+    TestEdit::insert(list_paragraph_prefix.length(), 1),
     list_paragraph_prefix + ": /url\n",
     None,
     None,
@@ -173,7 +170,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "blank-separated-list-definition",
     blank_separated_prefix + " /url\n",
-    @core.Edit::insert(blank_separated_prefix.length(), 1),
+    TestEdit::insert(blank_separated_prefix.length(), 1),
     blank_separated_prefix + ": /url\n",
     Some("foo"),
     Some("/url"),
@@ -183,7 +180,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "empty-list-item-definition",
     empty_item_prefix + " /url\n",
-    @core.Edit::insert(empty_item_prefix.length(), 1),
+    TestEdit::insert(empty_item_prefix.length(), 1),
     empty_item_prefix + ": /url\n",
     Some("foo"),
     Some("/url"),
@@ -197,7 +194,7 @@ test "incremental reference definitions: official angle, title, and indentation 
   assert_reference_definition_incremental_parity(
     "commonmark-201-angle-boundary",
     angle_prefix + "\n",
-    @core.Edit::insert(angle_prefix.length(), 5),
+    TestEdit::insert(angle_prefix.length(), 5),
     angle_prefix + "(baz)\n",
     None,
     None,
@@ -207,11 +204,7 @@ test "incremental reference definitions: official angle, title, and indentation 
   assert_reference_definition_incremental_parity(
     "escaped-angle-destination",
     escaped_angle_prefix + "x>\n\n[foo]\n",
-    @core.Edit::replace(
-      escaped_angle_prefix.length(),
-      escaped_angle_prefix.length() + 1,
-      1,
-    ),
+    TestEdit::new(escaped_angle_prefix.length(), 1, 1),
     escaped_angle_prefix + "z>\n\n[foo]\n",
     Some("foo"),
     Some("bar>baz"),
@@ -221,11 +214,7 @@ test "incremental reference definitions: official angle, title, and indentation 
   assert_reference_definition_incremental_parity(
     "escaped-punctuation-destination",
     escaped_punctuation_prefix + "x>\n\n[foo]\n",
-    @core.Edit::replace(
-      escaped_punctuation_prefix.length(),
-      escaped_punctuation_prefix.length() + 1,
-      1,
-    ),
+    TestEdit::new(escaped_punctuation_prefix.length(), 1, 1),
     escaped_punctuation_prefix + "z>\n\n[foo]\n",
     Some("foo"),
     Some("bar*baz"),
@@ -235,7 +224,7 @@ test "incremental reference definitions: official angle, title, and indentation 
   assert_reference_definition_incremental_parity(
     "commonmark-201-paragraph-continuation-boundary",
     continuation_prefix + "\ncontinued\n",
-    @core.Edit::insert(continuation_prefix.length(), 5),
+    TestEdit::insert(continuation_prefix.length(), 5),
     continuation_prefix + "(baz)\ncontinued\n",
     None,
     None,
@@ -245,7 +234,7 @@ test "incremental reference definitions: official angle, title, and indentation 
   assert_reference_definition_incremental_parity(
     "multiline-title-boundary",
     title_prefix + " \"title\"\n",
-    @core.Edit::replace(title_prefix.length(), title_prefix.length() + 1, 1),
+    TestEdit::new(title_prefix.length(), 0, 1),
     title_prefix + "\n \"title\"\n",
     Some("foo"),
     Some("/url"),
@@ -255,7 +244,7 @@ test "incremental reference definitions: official angle, title, and indentation 
   assert_reference_definition_incremental_parity(
     "commonmark-211-indentation-boundary",
     indentation_prefix,
-    @core.Edit::insert(3, 1),
+    TestEdit::insert(3, 1),
     " " + indentation_prefix,
     None,
     None,
@@ -269,7 +258,7 @@ test "incremental reference definitions: multiline labels and consecutive candid
   assert_reference_definition_incremental_parity(
     "multiline-label-edit",
     label_prefix + "one\n",
-    @core.Edit::new(label_prefix.length(), "one".length(), "two".length()),
+    TestEdit::new(label_prefix.length(), "one".length(), "two".length()),
     label_prefix + "two\n",
     Some("foo"),
     Some("/two"),
@@ -279,7 +268,7 @@ test "incremental reference definitions: multiline labels and consecutive candid
   assert_reference_definition_incremental_parity(
     "consecutive-definition-edit",
     consecutive_prefix + "two\n",
-    @core.Edit::new(consecutive_prefix.length(), "two".length(), "dos".length()),
+    TestEdit::new(consecutive_prefix.length(), "two".length(), "dos".length()),
     consecutive_prefix + "dos\n",
     Some("bar"),
     Some("/dos"),

@@ -1,6 +1,6 @@
 ///|
 fn delimiter_integration_ir_from_source(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.MarkdownIR {
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
@@ -62,7 +62,7 @@ fn assert_delimiter_integration_text(
 
 ///|
 test "delimiter integration: official examples keep direct and MarkdownIR Block parity" {
-  let source_id = @core.SourceId("markdown-delimiter-official-parity")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-official-parity")
   let sources = [
     "_foo bar_\n", "__foo bar__\n", "***foo**\n", "**foo***\n", "***foo***\n", "*[bar*](/url)\n",
     "_a `_`_\n",
@@ -80,7 +80,7 @@ test "delimiter integration: official examples keep direct and MarkdownIR Block 
 
 ///|
 test "delimiter integration: CommonMark 0.31.2 rule of three uses original run lengths" {
-  let source_id = @core.SourceId("markdown-delimiter-rule-of-three")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-rule-of-three")
   let cases = [
     ("*a***a*\n", "<p><em>a</em>*<em>a</em></p>\n"),
     ("***a*a*a*\n", "<p><em><em><em>a</em>a</em>a</em></p>\n"),
@@ -101,7 +101,7 @@ test "delimiter integration: CommonMark 0.31.2 rule of three uses original run l
 
 ///|
 test "delimiter integration: underscore emphasis and strong origins retain spelling" {
-  let source_id = @core.SourceId("markdown-delimiter-underscore-origins")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-underscore-origins")
   let cases = [
     ("_foo bar_\n", "Italic", "_foo bar_", "foo bar"),
     ("__foo bar__\n", "Bold", "__foo bar__", "foo bar"),
@@ -127,7 +127,7 @@ test "delimiter integration: underscore emphasis and strong origins retain spell
 
 ///|
 test "delimiter integration: partial runs retain literal and matched origins" {
-  let source_id = @core.SourceId("markdown-delimiter-partial-runs")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-partial-runs")
   let opener_source = "***foo**\n"
   let opener_ir = delimiter_integration_ir_from_source(source_id, opener_source)
   match opener_ir.children() {
@@ -165,7 +165,7 @@ test "delimiter integration: partial runs retain literal and matched origins" {
 
 ///|
 test "delimiter integration: triple runs nest origins from the inside out" {
-  let source_id = @core.SourceId("markdown-delimiter-triple-run-origins")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-triple-run-origins")
   let source = "***foo***\n"
   let ir = delimiter_integration_ir_from_source(source_id, source)
   match ir.children() {
@@ -194,7 +194,7 @@ test "delimiter integration: triple runs nest origins from the inside out" {
 
 ///|
 test "delimiter integration: links scope delimiters and code spans stay opaque" {
-  let source_id = @core.SourceId("markdown-delimiter-link-and-code-scope")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-link-and-code-scope")
   let link_source = "*[bar*](/url)\n"
   let link_ir = delimiter_integration_ir_from_source(source_id, link_source)
   match link_ir.children() {
@@ -255,7 +255,7 @@ test "delimiter integration: links scope delimiters and code spans stay opaque" 
 
 ///|
 test "delimiter integration: literal marker after soft break preserves spacing" {
-  let source_id = @core.SourceId("markdown-delimiter-soft-break-spacing")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-soft-break-spacing")
   let source = "a\n_b\n"
   let direct = @markdown.parse_block_ast(source_id, source)
   inspect(
@@ -272,7 +272,7 @@ test "delimiter integration: literal marker after soft break preserves spacing" 
 
 ///|
 test "delimiter integration: literal marker coalescing respects source barriers" {
-  let source_id = @core.SourceId("markdown-delimiter-source-barriers")
+  let source_id = @diagnostic.SourceId("markdown-delimiter-source-barriers")
   let cases = [
     (
       "*a\n_b*\n", "Document([Paragraph([Italic([Text(\"a\"), Text(\"_b\")])])])",

@@ -9,8 +9,8 @@
 // parser robustness issue.
 
 ///|
-fn parser_byte_fuzz_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-parser-byte-fuzz")
+fn parser_byte_fuzz_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-parser-byte-fuzz")
 }
 
 ///|
@@ -78,15 +78,6 @@ fn bf_make_mixed_string(seed : Int32, len : Int32) -> (String, Int32) {
 }
 
 ///|
-/// Slice a string safely, returning empty string on invalid range.
-fn bf_slice(s : String, start : Int32, end : Int32) -> String {
-  if start < 0 || end < start || start > s.length() || end > s.length() {
-    return ""
-  }
-  s[start:end].to_owned()
-}
-
-///|
 /// Property: parse() never aborts on arbitrary byte streams.
 test "fuzz: parse handles raw byte streams" {
   for case_i = 0; case_i < 100; case_i = case_i + 1 {
@@ -108,30 +99,26 @@ test "fuzz: parse_term handles raw byte streams" {
     let seed = 13 + case_i * 83
     let len = seed.abs() % 50 + 1
     let (input, _) = bf_make_raw_string(seed, len)
-    try {
-      let (_term, _diags) = @lambda.parse_term(
-        parser_byte_fuzz_source_id(),
-        input,
-      )
-    } catch {
-      _ => ()
-    }
+    let (_term, _diags) = @lambda.parse_term(
+      parser_byte_fuzz_source_id(),
+      input,
+    )
   }
 }
 
 ///|
-/// Property: ImperativeParser never aborts on arbitrary byte streams.
-test "fuzz: imperative parser handles raw byte streams" {
+/// Property: Parser never aborts on arbitrary byte streams.
+test "fuzz: incremental parser handles raw byte streams" {
   for case_i = 0; case_i < 50; case_i = case_i + 1 {
     let seed = 31 + case_i * 67
     let len = seed.abs() % 50 + 1
     let (input, _) = bf_make_raw_string(seed, len)
-    let parser = @loom.new_imperative_parser(
+    let parser = @loom.Parser(
       parser_byte_fuzz_source_id(),
       input,
-      @lambda.lambda_grammar,
+      @lambda.lambda_language,
     )
-    let _term = parser.parse().ast
+    let _term = @lambda.syntax_node_to_term(parser.snapshot().syntax)
   }
 }
 
@@ -144,12 +131,11 @@ test "fuzz: incremental edit with raw byte streams" {
     let len = seed.abs() % 30 + 5
     let (source, next_seed) = bf_make_raw_string(seed, len)
     seed = next_seed
-    let parser = @loom.new_imperative_parser(
+    let parser = @loom.Parser(
       parser_byte_fuzz_source_id(),
       source,
-      @lambda.lambda_grammar,
+      @lambda.lambda_language,
     )
-    let _ = parser.parse().ast
     let mut current_source = source
     for _edit_i = 0; _edit_i < 8; _edit_i = _edit_i + 1 {
       // Generate a random raw-byte fragment to insert/replace
@@ -165,34 +151,43 @@ test "fuzz: incremental edit with raw byte streams" {
       if op == 0 || src_len == 0 {
         // Insert
         let pos = if src_len == 0 { 0 } else { seed.abs() % src_len }
-        let left = bf_slice(current_source, 0, pos)
-        let right = bf_slice(current_source, pos, src_len)
-        let new_source = left + frag + right
-        let edit = @core.Edit::insert(pos, frag.length())
-        let _ = parser.edit(edit, new_source).ast
-        current_source = new_source
+        let changes = @text_change.ChangeSet(source_length=src_len, changes=[
+          @text_change.TextChange::ReplaceRange(
+            start=pos,
+            delete_len=0,
+            inserted=frag,
+          ),
+        ])
+        let snap = parser.apply_changes(changes)
+        current_source = snap.source
       } else if op == 1 && src_len > 0 {
         // Delete
         let start = seed.abs() % src_len
         seed = bf_next_seed(seed)
         let end = start + seed.abs() % (src_len - start + 1)
-        let left = bf_slice(current_source, 0, start)
-        let right = bf_slice(current_source, end, src_len)
-        let new_source = left + right
-        let edit = @core.Edit::delete(start, end)
-        let _ = parser.edit(edit, new_source).ast
-        current_source = new_source
+        let changes = @text_change.ChangeSet(source_length=src_len, changes=[
+          @text_change.TextChange::ReplaceRange(
+            start~,
+            delete_len=end - start,
+            inserted="",
+          ),
+        ])
+        let snap = parser.apply_changes(changes)
+        current_source = snap.source
       } else if src_len > 0 {
         // Replace
         let start = seed.abs() % src_len
         seed = bf_next_seed(seed)
         let end = start + seed.abs() % (src_len - start + 1)
-        let left = bf_slice(current_source, 0, start)
-        let right = bf_slice(current_source, end, src_len)
-        let new_source = left + frag + right
-        let edit = @core.Edit::replace(start, end, start + frag.length())
-        let _ = parser.edit(edit, new_source).ast
-        current_source = new_source
+        let changes = @text_change.ChangeSet(source_length=src_len, changes=[
+          @text_change.TextChange::ReplaceRange(
+            start~,
+            delete_len=end - start,
+            inserted=frag,
+          ),
+        ])
+        let snap = parser.apply_changes(changes)
+        current_source = snap.source
       }
     }
   }

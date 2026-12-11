@@ -1,328 +1,252 @@
-// Step-based lexer for JSON tokens
+// Stateless StringView step lexer for RFC 8259 JSON tokens.
 
 ///|
-fn is_digit(code : Int32) -> Bool {
-  code >= 48 && code <= 57 // '0'..'9'
+fn is_digit_cu(cu : UInt16) -> Bool {
+  cu >= '0' && cu <= '9'
 }
 
 ///|
-fn is_digit_char(ch : Char) -> Bool {
-  is_digit(ch.to_int())
+fn is_hex_cu(cu : UInt16) -> Bool {
+  (cu >= '0' && cu <= '9') ||
+  (cu >= 'a' && cu <= 'f') ||
+  (cu >= 'A' && cu <= 'F')
 }
 
 ///|
-fn is_hex_digit(code : Int32) -> Bool {
-  (code >= 48 && code <= 57) ||
-  (code >= 65 && code <= 70) ||
-  (code >= 97 && code <= 102)
+fn is_ws_cu(cu : UInt16) -> Bool {
+  cu == ' ' || cu == '\t' || cu == '\n' || cu == '\r'
 }
 
 ///|
-fn is_whitespace_char(c : Char) -> Bool {
-  c == ' ' || c == '\t' || c == '\n' || c == '\r'
-}
-
-///|
-fn invalid_end_at_cursor(input : String, cursor : @core.LexCursor) -> Int32 {
-  let cursor_pos = cursor.position()
-  if cursor_pos < input.length() {
-    @core.next_char_offset(input, cursor_pos)
-  } else {
-    cursor_pos
+fn next_cu_len(view : StringView, pos : Int32) -> Int32 {
+  if pos >= view.length() {
+    return 0
   }
+  let cu = view[pos]
+  if cu >= 0xD800 && cu <= 0xDBFF && pos + 1 < view.length() {
+    let next = view[pos + 1]
+    if next >= 0xDC00 && next <= 0xDFFF {
+      return 2
+    }
+  }
+  1
 }
 
 ///|
-fn read_string(cursor : @core.LexCursor) -> (String, Int32)? {
-  // cursor points at the opening '"'
-  ignore(cursor.consume_char('"'))
-  let input = cursor.source()
-  while !cursor.is_done() {
-    match cursor.peek() {
-      Some('"') => {
-        ignore(cursor.advance_char())
-        return None
-      }
-      Some('\\') => {
-        // Skip escape sequence
-        ignore(cursor.advance_char())
-        if cursor.is_done() {
-          return Some(("unterminated string", cursor.position()))
-        }
-        match cursor.peek() {
-          Some('u') => {
-            // \uXXXX — need 4 hex digits
-            ignore(cursor.advance_char())
-            let mut hex_count = 0
-            while hex_count < 4 {
-              match cursor.peek() {
-                Some(ch) if is_hex_digit(ch.to_int()) => {
-                  ignore(cursor.advance_char())
-                  hex_count = hex_count + 1
-                }
-                _ => break
-              }
-            }
-            if hex_count != 4 {
-              return Some(
-                ("Invalid \\u escape", invalid_end_at_cursor(input, cursor)),
-              )
-            }
-          }
-          Some('"')
-          | Some('\\')
-          | Some('/')
-          | Some('b')
-          | Some('f')
-          | Some('n')
-          | Some('r')
-          | Some('t') => ignore(cursor.advance_char())
-          Some(_) => {
-            ignore(cursor.advance_char())
-            return Some(("Invalid escape sequence", cursor.position()))
-          }
-          None => return Some(("unterminated string", cursor.position()))
-        }
-      }
-      Some(ch) => {
-        if ch.to_int() >= 0 && ch.to_int() <= 0x1F {
-          return Some(
-            (
-              "Invalid control character in string",
-              invalid_end_at_cursor(input, cursor),
-            ),
-          )
-        }
-        ignore(cursor.advance_char())
-      }
-      None =>
-        return Some(
-          ("Invalid character in string", invalid_end_at_cursor(input, cursor)),
+fn lex_string(view : StringView) -> @loom.LexStep[Token] {
+  let len = view.length()
+  let mut i = 1 // skip opening '"'
+  while i < len {
+    let cu = view[i]
+    if cu == '"' {
+      return @loom.LexStep::Token(StringLit, len=i + 1)
+    }
+    if cu == '\\' {
+      let esc_start = i
+      i = i + 1
+      if i >= len {
+        return @loom.LexStep::Invalid(
+          offset=0,
+          len=i,
+          message="unterminated string",
         )
-    }
-  }
-  // Reached end without closing quote
-  Some(("unterminated string", cursor.position()))
-}
-
-///|
-fn read_number(cursor : @core.LexCursor) -> Unit {
-  // Optional leading '-'
-  match cursor.peek() {
-    Some('-') => ignore(cursor.advance_char())
-    _ => ()
-  }
-  // Integer part
-  match cursor.peek() {
-    Some('0') =>
-      // '0' — just consume it (no leading zeros allowed after 0)
-      ignore(cursor.advance_char())
-    Some(ch) if ch.to_int() >= 49 && ch.to_int() <= 57 => {
-      // '1'..'9'
-      ignore(cursor.advance_char())
-      ignore(cursor.take_while(is_digit_char))
-    }
-    _ => ()
-  }
-  // Optional fraction
-  match cursor.peek() {
-    Some('.') =>
-      // Check next char is a digit before consuming '.'
-      if cursor.position() + 1 < cursor.source().length() &&
-        is_digit(cursor.source().code_unit_at(cursor.position() + 1).to_int()) {
-        ignore(cursor.advance_char()) // consume '.'
-        ignore(cursor.take_while(is_digit_char))
       }
-    // else: don't consume '.', it's not part of the number
-    _ => ()
-  }
-  // Optional exponent
-  match cursor.peek() {
-    Some('e') | Some('E') => {
-      let saved = cursor.position()
-      ignore(cursor.advance_char()) // consume 'e'/'E'
-      match cursor.peek() {
-        Some('+') | Some('-') => ignore(cursor.advance_char())
-        _ => ()
-      }
-      match cursor.peek() {
-        Some(ch) if is_digit_char(ch) =>
-          // Valid exponent — consume digits
-          ignore(cursor.take_while(is_digit_char))
-        _ =>
-          // No digit after exponent — restore
-          cursor.set_position(saved)
-      }
-    }
-    _ => ()
-  }
-}
-
-///|
-fn invalid_width_from_end(input : String, pos : Int32, end : Int32) -> Int32 {
-  let bounded_end = if end < pos {
-    pos
-  } else if end > input.length() {
-    input.length()
-  } else {
-    end
-  }
-  let width = bounded_end - pos
-  if width > 0 {
-    width
-  } else {
-    @core.next_char_offset(input, pos) - pos
-  }
-}
-
-///|
-/// Step-based lexer: returns one LexStep per call.
-fn step_lex(input : String, pos : Int32) -> @core.LexStep[Token] {
-  let cursor = @core.LexCursor::new(input, pos)
-  if cursor.is_done() {
-    return Done
-  }
-  match cursor.view() {
-    ['{', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(LBrace)
-    }
-    ['}', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(RBrace)
-    }
-    ['[', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(LBracket)
-    }
-    [']', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(RBracket)
-    }
-    [':', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(Colon)
-    }
-    [',', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(Comma)
-    }
-    [ws, ..] if is_whitespace_char(ws) => {
-      ignore(cursor.take_while(is_whitespace_char))
-      cursor.produced(Whitespace)
-    }
-    ['"', ..] =>
-      match read_string(cursor) {
-        Some((msg, end)) =>
-          @core.LexStep::Invalid(
-            at=pos,
-            width=invalid_width_from_end(input, pos, end),
-            message=msg,
+      let esc = view[i]
+      if esc == 'u' {
+        i = i + 1
+        let mut hex = 0
+        while hex < 4 && i < len && is_hex_cu(view[i]) {
+          i = i + 1
+          hex = hex + 1
+        }
+        if hex != 4 {
+          let err_end = i + next_cu_len(view, i)
+          return @loom.LexStep::Invalid(
+            offset=esc_start,
+            len=err_end - esc_start,
+            message="Invalid \\u escape",
           )
-        None => cursor.produced(StringLit)
+        }
+      } else if esc == '"' ||
+        esc == '\\' ||
+        esc == '/' ||
+        esc == 'b' ||
+        esc == 'f' ||
+        esc == 'n' ||
+        esc == 'r' ||
+        esc == 't' {
+        i = i + 1
+      } else {
+        let step = next_cu_len(view, i)
+        return @loom.LexStep::Invalid(
+          offset=esc_start,
+          len=1 + step,
+          message="Invalid escape sequence",
+        )
       }
-    ['-', d, ..] if is_digit_char(d) => {
-      read_number(cursor)
-      cursor.produced(NumberLit)
-    }
-    ['-', .. rest] => {
-      cursor.set_view(rest)
-      @core.LexStep::Invalid(
-        at=pos,
-        width=cursor.len(),
-        message="Unexpected character: -",
+    } else if cu <= 0x1F {
+      return @loom.LexStep::Invalid(
+        offset=i,
+        len=1,
+        message="Invalid control character in string",
       )
+    } else {
+      i = i + next_cu_len(view, i)
     }
-    [d, ..] if is_digit_char(d) => {
-      read_number(cursor)
-      cursor.produced(NumberLit)
+  }
+  @loom.LexStep::Invalid(offset=0, len~, message="unterminated string")
+}
+
+///|
+fn lex_number(view : StringView) -> @loom.LexStep[Token] {
+  let len = view.length()
+  let mut i = 0
+  if i < len && view[i] == '-' {
+    i = i + 1
+  }
+  if i < len && view[i] == '0' {
+    i = i + 1
+  } else if i < len && view[i] >= '1' && view[i] <= '9' {
+    i = i + 1
+    while i < len && is_digit_cu(view[i]) {
+      i = i + 1
     }
-    [.. "true", .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(True)
+  }
+  if i < len && view[i] == '.' && i + 1 < len && is_digit_cu(view[i + 1]) {
+    i = i + 1
+    while i < len && is_digit_cu(view[i]) {
+      i = i + 1
     }
-    [.. "false", .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(False)
+  }
+  if i < len && (view[i] == 'e' || view[i] == 'E') {
+    let saved = i
+    i = i + 1
+    if i < len && (view[i] == '+' || view[i] == '-') {
+      i = i + 1
     }
-    [.. "null", .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(Null)
+    if i < len && is_digit_cu(view[i]) {
+      while i < len && is_digit_cu(view[i]) {
+        i = i + 1
+      }
+    } else {
+      i = saved
     }
-    [ch, .. rest] => {
-      cursor.set_view(rest)
-      @core.LexStep::Invalid(
-        at=pos,
-        width=cursor.len(),
+  }
+  @loom.LexStep::Token(NumberLit, len=i)
+}
+
+///|
+/// Stateless step lexer for JSON tokens.
+pub fn json_step_lexer(view : StringView) -> @loom.LexStep[Token] {
+  if view.length() == 0 {
+    return @loom.LexStep::Done
+  }
+  let cu = view[0]
+  if cu == '{' {
+    return @loom.LexStep::Token(LBrace, len=1)
+  }
+  if cu == '}' {
+    return @loom.LexStep::Token(RBrace, len=1)
+  }
+  if cu == '[' {
+    return @loom.LexStep::Token(LBracket, len=1)
+  }
+  if cu == ']' {
+    return @loom.LexStep::Token(RBracket, len=1)
+  }
+  if cu == ':' {
+    return @loom.LexStep::Token(Colon, len=1)
+  }
+  if cu == ',' {
+    return @loom.LexStep::Token(Comma, len=1)
+  }
+  if is_ws_cu(cu) {
+    let mut i = 1
+    while i < view.length() && is_ws_cu(view[i]) {
+      i = i + 1
+    }
+    return @loom.LexStep::Token(Whitespace, len=i)
+  }
+  if cu == '"' {
+    return lex_string(view)
+  }
+  if cu == '-' {
+    if view.length() > 1 && is_digit_cu(view[1]) {
+      return lex_number(view)
+    }
+    return @loom.LexStep::Invalid(
+      offset=0,
+      len=1,
+      message="Unexpected character: -",
+    )
+  }
+  if is_digit_cu(cu) {
+    return lex_number(view)
+  }
+  match view {
+    [.. "true", ..] => @loom.LexStep::Token(True, len=4)
+    [.. "false", ..] => @loom.LexStep::Token(False, len=5)
+    [.. "null", ..] => @loom.LexStep::Token(Null, len=4)
+    [ch, ..] =>
+      @loom.LexStep::Invalid(
+        offset=0,
+        len=next_cu_len(view, 0),
         message="Unexpected character: \{ch.to_string()}",
       )
-    }
-    _ => cursor.invalid("Invalid character")
+    _ =>
+      @loom.LexStep::Invalid(
+        offset=0,
+        len=next_cu_len(view, 0),
+        message="Invalid character",
+      )
   }
 }
 
 ///|
-/// Public step-based lexer for JSON.
-pub fn json_step_lexer(source : String, start : Int32) -> @core.LexStep[Token] {
-  step_lex(source, start)
-}
-
-///|
-fn tokenize_recoverable(
-  source_id : @core.SourceId,
-  input : String,
-) -> Array[@core.TokenInfo[Token]] {
-  @core.TokenBuffer::new_from_steps(
-    source_id,
-    input,
-    @core.PrefixLexer::new(lex_step=json_step_lexer),
-    eof_token=EOF,
-    error_token=Error(""),
-    error_token_from_message=Some(msg => Error(msg)),
-  ).get_tokens()
-}
-
-///|
-/// Total structured lexer used by the high-level Grammar boundary.
+/// Tokenize a full JSON source string using the stateless step lexer.
 pub fn lex(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   input : String,
-) -> @core.LexResult[Token] {
-  let buffer = @core.TokenBuffer::new_from_steps(
-    source_id,
-    input,
-    @core.PrefixLexer::new(lex_step=json_step_lexer),
-    eof_token=EOF,
-    error_token=Error(""),
-    error_token_from_message=Some(msg => Error(msg)),
-  )
-  @core.LexResult::with_starts(
-    buffer.get_tokens(),
-    buffer.get_starts(),
-    diagnostics=buffer.get_diagnostics(),
-  )
-}
-
-///|
-/// Batch tokenize: loop step_lex until Done, appending EOF.
-#warnings("-unused_error_type")
-pub fn tokenize(
-  source_id : @core.SourceId,
-  input : String,
-) -> Array[@core.TokenInfo[Token]] raise @core.LexError {
-  tokenize_recoverable(source_id, input)
+) -> @loom.LexResult[Token] {
+  let tokens : Array[@loom.TokenInfo[Token]] = []
+  let mut pos = 0
+  let len = input.length()
+  while pos < len {
+    let slice = input.unsafe_view(start=pos, end=len)
+    match json_step_lexer(slice) {
+      @loom.LexStep::Token(tok, len=tlen) => {
+        tokens.push(@loom.TokenInfo(tok, len=tlen))
+        pos = pos + tlen
+      }
+      @loom.LexStep::Invalid(offset~, len=elen, message~) => {
+        let advance = offset + elen
+        tokens.push(@loom.TokenInfo(Error(message), len=advance))
+        pos = pos + advance
+      }
+      @loom.LexStep::Incomplete(expected~) => {
+        let rem = len - pos
+        tokens.push(@loom.TokenInfo(Error(expected), len=rem))
+        pos = len
+      }
+      @loom.LexStep::Done => break
+    }
+  }
+  ignore(source_id)
+  @loom.LexResult(tokens[:])
 }
 
 ///|
 /// Format a single TokenInfo for display.
-pub fn print_token_info(token_info : @core.TokenInfo[Token]) -> String {
+pub fn print_token_info(token_info : @loom.TokenInfo[Token]) -> String {
   let tok_str = token_info.token.to_string()
   tok_str + "(" + token_info.len.to_string() + ")"
 }
 
 ///|
 /// Format an array of TokenInfos for display.
-pub fn print_token_infos(tokens : Array[@core.TokenInfo[Token]]) -> String {
+pub fn print_token_infos(
+  tokens : ReadOnlyArray[@loom.TokenInfo[Token]],
+) -> String {
   let parts : Array[String] = []
   for token_info in tokens {
     parts.push(print_token_info(token_info))

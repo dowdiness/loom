@@ -150,7 +150,7 @@ fn line_anchor(
             | '.'
             | ')'
             | '0'..<='9',
-          ) => pos = @core.next_char_offset(input, pos)
+          ) => pos = next_char_offset(input, pos)
           _ => return AnchoredAt(pos)
         }
       }

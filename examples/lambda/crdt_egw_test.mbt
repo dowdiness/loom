@@ -1,50 +1,62 @@
 // event-graph-walker integration demo.
-// EgwPeer wraps a TextState (real CRDT) + ImperativeParser.
+// EgwPeer wraps a TextState (real CRDT) + @loom.Parser.
 // local_insert() drives both the CRDT doc and the incremental parser.
-// bridge_sync() receives a SyncMessage, converts the resulting text change
-// to a TextDelta via text_to_delta, then drives the incremental parser.
-//
-// Both methods share drive_parser_update() to avoid duplicated loops.
+// bridge_sync() receives a SyncMessage, computes the minimal ChangeSet,
+// and drives the incremental parser.
 
 ///|
-/// Drive an incremental parser from old_text to new_text using the
-/// text_to_delta → to_edits pipeline.
-///
-/// Each edit's start is in the coordinate space of the text after all
-/// previous edits have been applied, so current threads state across iterations.
+/// Compute a minimal single-range ChangeSet transforming old_text into new_text.
+fn diff_to_changeset(
+  old_text : String,
+  new_text : String,
+) -> @text_change.ChangeSet {
+  let old_len = old_text.length()
+  let new_len = new_text.length()
+  let min_len = if old_len < new_len { old_len } else { new_len }
+  let mut prefix = 0
+  while prefix < min_len &&
+        old_text.code_unit_at(prefix) == new_text.code_unit_at(prefix) {
+    prefix += 1
+  }
+  let mut suffix = 0
+  while suffix < min_len - prefix &&
+        old_text.code_unit_at(old_len - 1 - suffix) ==
+        new_text.code_unit_at(new_len - 1 - suffix) {
+    suffix += 1
+  }
+  let delete_len = old_len - prefix - suffix
+  let inserted = new_text[prefix:new_len - suffix].to_owned()
+  try! @text_change.ChangeSet(source_length=old_len, changes=[
+    @text_change.TextChange::ReplaceRange(start=prefix, delete_len~, inserted~),
+  ])
+}
+
+///|
 fn drive_parser_update(
-  parser : @incremental.ImperativeParser[@ast.Term],
+  parser : @loom.Parser,
   old_text : String,
   new_text : String,
 ) -> Unit {
   if old_text == new_text {
     return
   }
-  let edits = @core.text_to_delta(old_text, new_text) |> @core.to_edits
-  let mut current = old_text
-  for edit in edits {
-    let inserted = new_text[edit.start:edit.start + edit.new_len].to_owned()
-    let prefix = current[0:edit.start].to_owned()
-    let suffix = current[edit.start + edit.old_len:].to_owned()
-    current = prefix + inserted + suffix
-    try! (parser.edit(edit, current) |> ignore)
-  }
+  let changes = diff_to_changeset(old_text, new_text)
+  try! (parser.apply_changes(changes) |> ignore)
 }
 
 ///|
 struct EgwPeer {
   doc : @egw.TextState
-  parser : @incremental.ImperativeParser[@ast.Term]
+  parser : @loom.Parser
 }
 
 ///|
 fn EgwPeer::new(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   agent_id : String,
 ) -> EgwPeer raise @egw.TextError {
   let doc = @egw.TextState::new(agent_id)
-  let parser = @lambda.new_imperative_parser(source_id, "")
-  let _ = try! parser.parse().ast
+  let parser = @lambda.new_parser(source_id, "")
   { doc, parser, }
 }
 
@@ -61,8 +73,8 @@ fn EgwPeer::local_insert(
 }
 
 ///|
-/// Apply a SyncMessage to the local doc, compute the resulting TextDelta,
-/// and drive the incremental parser with those edits.
+/// Apply a SyncMessage to the local doc, compute the resulting ChangeSet,
+/// and drive the incremental parser.
 fn EgwPeer::bridge_sync(
   self : EgwPeer,
   message : @egw.SyncMessage,
@@ -79,7 +91,7 @@ fn EgwPeer::bridge_sync(
 
 ///|
 test "egw two peers converge: same text and parse tree after sync" {
-  let source_id = @core.SourceId::SourceId("lambda-crdt-egw-test")
+  let source_id = @diagnostic.SourceId("lambda-crdt-egw-test")
   // Peer A types "42" locally — both doc and parser are updated.
   let peer_a = EgwPeer::new(source_id, "a")
   let peer_b = EgwPeer::new(source_id, "b")
@@ -93,7 +105,7 @@ test "egw two peers converge: same text and parse tree after sync" {
   inspect(peer_a.doc.text() == peer_b.doc.text(), content="true")
   inspect(peer_a.doc.text(), content="42")
   // Both incremental parse trees are structurally identical.
-  let tree_a = peer_a.parser.get_tree().unwrap()
-  let tree_b = peer_b.parser.get_tree().unwrap()
+  let tree_a = @lambda.syntax_node_to_term(peer_a.parser.snapshot().syntax)
+  let tree_b = @lambda.syntax_node_to_term(peer_b.parser.snapshot().syntax)
   inspect(tree_a == tree_b, content="true")
 }

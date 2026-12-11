@@ -1,10 +1,7 @@
 import {
+  "dowdiness/diagnostic",
   "dowdiness/seam",
-  "dowdiness/incr",
-  "dowdiness/loom/core",
-  "dowdiness/loom/incremental",
-  "dowdiness/loom/pipeline",
-  "dowdiness/loom/projection",
   "dowdiness/text_change",
   "moonbitlang/core/debug",
+  "moonbitlang/core/hashmap",
 }

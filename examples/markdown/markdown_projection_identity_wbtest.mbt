@@ -1,6 +1,6 @@
 ///|
 fn parsed_markdown_identity_leaves(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> Array[MarkdownIdentityLeaf] raise {
   let (cst, _) = parse_cst(source_id, source)
@@ -57,7 +57,7 @@ test "MarkdownIR identity leaves: emit semantic anchors in preorder" {
 
 ///|
 test "MarkdownIR identity leaves: omit unsafe and non-semantic nodes" {
-  let source_id = @core.SourceId("markdown-identity-unsafe-nodes")
+  let source_id = @diagnostic.SourceId("markdown-identity-unsafe-nodes")
   let origin = MarkdownIROrigin(start=0, end=1)
   let ir = MarkdownIR::document(
     [
@@ -77,8 +77,11 @@ test "MarkdownIR identity keys: encode component lengths injectively" {
   let key = MarkdownSemanticKey::LinkDestination("1:2|3:")
   inspect(key.projection_key(), content="15:LinkDestination6:1:2|3:")
   let leaf = MarkdownIdentityLeaf::new(origin, key).projection_leaf()
-  let expected_leaf = @projection.ProjectionLeaf::new(
-    2, 8, "15:LinkDestination6:1:2|3:",
+  let expected_leaf = @projection.LeafSpan(
+    range=@diagnostic.TextRange::from_offsets(2, 8) catch {
+      _ => abort("invalid range")
+    },
+    key="15:LinkDestination6:1:2|3:",
   )
   inspect(leaf == expected_leaf, content="true")
   let heading_twelve = MarkdownSemanticKey::Heading(12).projection_key()
@@ -139,7 +142,7 @@ test "MarkdownIR identity keys: link label fingerprint retains child boundaries"
 
 ///|
 test "MarkdownIR identity leaves: preserve parsed semantic anchor order" {
-  let source_id = @core.SourceId("markdown-identity-parsed-anchor-order")
+  let source_id = @diagnostic.SourceId("markdown-identity-parsed-anchor-order")
   let source = "# [*plain*](u)\n"
   let (cst, _) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax(
@@ -171,7 +174,7 @@ test "MarkdownIR identity leaves: preserve parsed semantic anchor order" {
 
 ///|
 test "MarkdownIR identity leaves: reference targets do not duplicate definition anchors" {
-  let source_id = @core.SourceId("markdown-identity-reference-definition")
+  let source_id = @diagnostic.SourceId("markdown-identity-reference-definition")
   let source = "[a][ref] [b][ref]\n\n[ref]: /url \"t\"\n"
   inspect(
     @debug.to_string(parsed_markdown_identity_leaves(source_id, source)),
@@ -206,7 +209,9 @@ test "MarkdownIR identity leaves: reference targets do not duplicate definition 
 
 ///|
 test "MarkdownIR identity leaves: anchor parsed paragraph and list item payloads" {
-  let source_id = @core.SourceId("markdown-identity-paragraph-list-payloads")
+  let source_id = @diagnostic.SourceId(
+    "markdown-identity-paragraph-list-payloads",
+  )
   inspect(
     @debug.to_string(parsed_markdown_identity_leaves(source_id, "text\n")),
     content=@debug.to_string([
@@ -258,7 +263,7 @@ test "MarkdownIR identity leaves: anchor parsed paragraph and list item payloads
 
 ///|
 test "MarkdownIR identity leaves: anchor parsed code payloads" {
-  let source_id = @core.SourceId("markdown-identity-code-payloads")
+  let source_id = @diagnostic.SourceId("markdown-identity-code-payloads")
   inspect(
     @debug.to_string(
       parsed_markdown_identity_leaves(source_id, "```rust\ncode\n```\n"),
@@ -287,7 +292,7 @@ test "MarkdownIR identity leaves: anchor parsed code payloads" {
 
 ///|
 fn parsed_markdown_ir(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> MarkdownIR raise {
   let (cst, _) = parse_cst(source_id, source)
@@ -299,17 +304,17 @@ fn parsed_markdown_ir(
 
 ///|
 fn stable_markdown_identity_ids(
-  leaves : Array[@projection.StableProjectionLeaf[MarkdownNodeId]],
+  leaves : Array[@projection.IdentifiedLeaf[MarkdownNodeId]],
 ) -> Array[String] {
   leaves.map(leaf => leaf.id.value)
 }
 
 ///|
 fn successful_identity_transition(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   initial_source : String,
   next_source : String,
-  edit : @core.Edit?,
+  edit : TestEdit?,
 ) -> (Array[String], Array[String]) raise {
   let tracker = MarkdownProjectionIdentityTracker::new()
   let initial = tracker.realign_success(
@@ -318,17 +323,20 @@ fn successful_identity_transition(
     None,
   )
   tracker.commit_success(initial_source, initial)
+  let changes = edit.map(e => {
+    test_edit_to_changes(initial_source, e, next_source)
+  })
   let next = tracker.realign_success(
     next_source,
     parsed_markdown_ir(source_id, next_source),
-    edit,
+    changes,
   )
   (stable_markdown_identity_ids(initial), stable_markdown_identity_ids(next))
 }
 
 ///|
 test "MarkdownIR identity tracker: formatting a link label preserves semantic identities" {
-  let source_id = @core.SourceId("markdown-identity-format-link-label")
+  let source_id = @diagnostic.SourceId("markdown-identity-format-link-label")
   let tracker = MarkdownProjectionIdentityTracker::new()
   let plain_source = "[plain](u)\n"
   let plain = tracker.realign_success(
@@ -351,7 +359,7 @@ test "MarkdownIR identity tracker: formatting a link label preserves semantic id
 
 ///|
 test "MarkdownIR identity tracker: changed link label receives a fresh id" {
-  let source_id = @core.SourceId("markdown-identity-changed-link-label")
+  let source_id = @diagnostic.SourceId("markdown-identity-changed-link-label")
   let tracker = MarkdownProjectionIdentityTracker::new()
   let plain_source = "[plain](u)\n"
   let plain = tracker.realign_success(
@@ -371,19 +379,19 @@ test "MarkdownIR identity tracker: changed link label receives a fresh id" {
 
 ///|
 test "MarkdownIR identity tracker: surface rewrites preserve unchanged payload ids" {
-  let source_id = @core.SourceId("markdown-identity-surface-rewrites")
+  let source_id = @diagnostic.SourceId("markdown-identity-surface-rewrites")
   let (atx, setext) = successful_identity_transition(
     source_id,
     "# Title\n",
     "Title\n=====\n",
-    Some(@core.Edit::new(0, 8, 12)),
+    Some(TestEdit::new(0, 8, 12)),
   )
   inspect(atx == setext, content="true")
   let (dash, star) = successful_identity_transition(
     source_id,
     "- item\n",
     "* item\n",
-    Some(@core.Edit::new(0, 1, 1)),
+    Some(TestEdit::new(0, 1, 1)),
   )
   inspect(dash == star, content="true")
   let (backtick, tilde) = successful_identity_transition(
@@ -398,7 +406,9 @@ test "MarkdownIR identity tracker: surface rewrites preserve unchanged payload i
 
 ///|
 test "MarkdownIR identity tracker: distinct list payloads survive a surface rewrite" {
-  let source_id = @core.SourceId("markdown-identity-distinct-list-payloads")
+  let source_id = @diagnostic.SourceId(
+    "markdown-identity-distinct-list-payloads",
+  )
   let (dash, star) = successful_identity_transition(
     source_id,
     "- first\n- second\n",
@@ -410,7 +420,7 @@ test "MarkdownIR identity tracker: distinct list payloads survive a surface rewr
 
 ///|
 test "MarkdownIR identity tracker: sibling reorders reallocate moved payload ids" {
-  let source_id = @core.SourceId("markdown-identity-sibling-reorder")
+  let source_id = @diagnostic.SourceId("markdown-identity-sibling-reorder")
   let (before, after) = successful_identity_transition(
     source_id,
     "- first\n- second\n",
@@ -425,7 +435,7 @@ test "MarkdownIR identity tracker: sibling reorders reallocate moved payload ids
 
 ///|
 test "MarkdownIR identity tracker: duplicate list siblings remain ambiguous" {
-  let source_id = @core.SourceId("markdown-identity-duplicate-siblings")
+  let source_id = @diagnostic.SourceId("markdown-identity-duplicate-siblings")
   let (dash, star) = successful_identity_transition(
     source_id,
     "- same\n* same\n",
@@ -472,12 +482,12 @@ test "MarkdownIR identity matching: duplicate payloads remain ambiguous" {
 
 ///|
 test "MarkdownIR identity tracker: semantic changes reset their owner" {
-  let source_id = @core.SourceId("markdown-identity-semantic-changes")
+  let source_id = @diagnostic.SourceId("markdown-identity-semantic-changes")
   let (heading, deeper_heading) = successful_identity_transition(
     source_id,
     "# Title\n",
     "## Title\n",
-    Some(@core.Edit::new(1, 0, 1)),
+    Some(TestEdit::new(1, 0, 1)),
   )
   inspect(heading[0] == deeper_heading[0], content="false")
   let (named_code, other_code) = successful_identity_transition(
@@ -491,14 +501,14 @@ test "MarkdownIR identity tracker: semantic changes reset their owner" {
     source_id,
     "# Title\n",
     "# Renamed\n",
-    Some(@core.Edit::new(2, 5, 7)),
+    Some(TestEdit::new(2, 5, 7)),
   )
   inspect(title[0] == renamed[0], content="false")
   let (link_before, link_after) = successful_identity_transition(
     source_id,
     "[label](one)\n",
     "[label](two)\n",
-    Some(@core.Edit::new(8, 3, 3)),
+    Some(TestEdit::new(8, 3, 3)),
   )
   inspect(link_before[1] == link_after[1], content="true")
   inspect(link_before[2] == link_after[2], content="false")
@@ -506,7 +516,9 @@ test "MarkdownIR identity tracker: semantic changes reset their owner" {
 
 ///|
 test "MarkdownIR identity tracker: failed input retains the last-good baseline" {
-  let source_id = @core.SourceId("markdown-identity-failed-input-baseline")
+  let source_id = @diagnostic.SourceId(
+    "markdown-identity-failed-input-baseline",
+  )
   let tracker = MarkdownProjectionIdentityTracker::new()
   let source = "# Title\n"
   let initial = tracker.realign_success(
@@ -519,7 +531,7 @@ test "MarkdownIR identity tracker: failed input retains the last-good baseline" 
   tracker.record_failed_input(
     malformed,
     Some(source),
-    Some(@core.Edit::new(8, 0, 1)),
+    Some(test_edit_to_changes(source, TestEdit::new(8, 0, 1), malformed)),
   )
   let recovered = tracker.realign_success(
     source,

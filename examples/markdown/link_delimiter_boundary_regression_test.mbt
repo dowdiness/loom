@@ -1,6 +1,6 @@
 ///|
 fn link_delimiter_boundary_ir(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.MarkdownIR raise {
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
@@ -43,7 +43,7 @@ fn assert_link_delimiter_boundary_official_case(
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-link-delimiter-boundary-official-" + example.to_string(),
   )
   let ir = link_delimiter_boundary_ir(source_id, source)
@@ -124,28 +124,32 @@ test "link delimiter boundaries: Issue 827 official CommonMark cases" {
 fn assert_link_delimiter_boundary_incremental_parity(
   label : String,
   source : String,
-  edit : @core.Edit,
+  edit : TestEdit,
   updated : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId("markdown-link-delimiter-boundary-" + label)
+  let source_id = @diagnostic.SourceId(
+    "markdown-link-delimiter-boundary-" + label,
+  )
   ignore(
     markdown_incremental_edit_reuse_count(
       source_id, label, source, edit, updated,
     ),
   )
-  let incremental = @loom.new_parser(
-    source_id, source, @markdown.markdown_grammar,
+  let incremental = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
-  incremental.apply_edit(edit, updated)
-  let fresh = @loom.new_parser(source_id, updated, @markdown.markdown_grammar)
+  apply_test_edit(incremental, edit, updated)
+  let fresh = @reactive.ReactiveParser(
+    source_id, updated, @markdown.markdown_language,
+  )
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   assert_eq(incremental_diagnostics.length(), 0)
-  assert_eq(incremental.ast().read_or_abort(), fresh.ast().read_or_abort())
+  assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   let incremental_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id, incremental_syntax, incremental_diagnostics,
   )
@@ -178,53 +182,53 @@ test "link delimiter boundaries: requested incremental forms match fresh origins
   let full_prefix = "[foo][bar"
   let collapsed_label_start = "[foo][".length()
   let shortcut_prefix = "[foo]"
-  let cases : Array[(String, String, @core.Edit, String, String)] = [
+  let cases : Array[(String, String, TestEdit, String, String)] = [
     (
       "complete-angle-destination",
       angle_prefix + "\n",
-      @core.Edit::insert(angle_prefix.length(), 1),
+      TestEdit::insert(angle_prefix.length(), 1),
       angle_prefix + ")\n",
       "<p><a href=\"b)c\">a</a></p>\n",
     ),
     (
       "complete-multiline-title",
       title_prefix + "\n",
-      @core.Edit::insert(title_prefix.length(), 1),
+      TestEdit::insert(title_prefix.length(), 1),
       title_prefix + ")\n",
       "<p><a href=\"/uri\" title=\"title\">link</a></p>\n",
     ),
     (
       "complete-disallowed-nested-link",
       outer_prefix + "\n",
-      @core.Edit::insert(outer_prefix.length(), 1),
+      TestEdit::insert(outer_prefix.length(), 1),
       outer_prefix + ")\n",
       "<p>[foo <a href=\"/uri\">bar</a>](/uri)</p>\n",
     ),
     (
       "complete-full-reference",
       full_prefix + "\n\n[bar]: /url\n",
-      @core.Edit::insert(full_prefix.length(), 1),
+      TestEdit::insert(full_prefix.length(), 1),
       full_prefix + "]\n\n[bar]: /url\n",
       "<p><a href=\"/url\">foo</a></p>\n",
     ),
     (
       "full-to-collapsed-reference",
       "[foo][x]\n\n[foo]: /url\n",
-      @core.Edit::delete(collapsed_label_start, collapsed_label_start + 1),
+      TestEdit::delete(collapsed_label_start, collapsed_label_start + 1),
       "[foo][]\n\n[foo]: /url\n",
       "<p><a href=\"/url\">foo</a></p>\n",
     ),
     (
       "complete-shortcut-reference",
       shortcut_prefix + "x\n\n[foo]: /url\n",
-      @core.Edit::delete(shortcut_prefix.length(), shortcut_prefix.length() + 1),
+      TestEdit::delete(shortcut_prefix.length(), shortcut_prefix.length() + 1),
       shortcut_prefix + "\n\n[foo]: /url\n",
       "<p><a href=\"/url\">foo</a></p>\n",
     ),
     (
       "link-to-image",
       "[moon](moon.jpg)\n",
-      @core.Edit::insert(0, 1),
+      TestEdit::insert(0, 1),
       "![moon](moon.jpg)\n",
       "<p><img src=\"moon.jpg\" alt=\"moon\" /></p>\n",
     ),
@@ -249,7 +253,7 @@ test "link delimiter boundaries: long mixed delimiter input completes structural
     final_html_fragment +
     "</p>\n"
   let ir = link_delimiter_boundary_ir(
-    @core.SourceId("markdown-link-delimiter-boundary-long-mixed"),
+    @diagnostic.SourceId("markdown-link-delimiter-boundary-long-mixed"),
     source,
   )
   assert_link_delimiter_boundary_has_no_raw_or_recovered(ir)

@@ -52,11 +52,7 @@ test "production inline angle lexing matches the stateless reference" {
     let production = tokenize(source) catch {
       _ => fail("production lex failed")
     }
-    let (reference, _) = @core.tokenize_with_modes(
-      markdown_mode_lexer,
-      source,
-      EOF,
-    ) catch {
+    let (reference, _) = wbtest_tokenize_with_modes(markdown_lex_step, source) catch {
       _ => fail("stateless reference lex failed")
     }
     assert_eq(production, reference)
@@ -96,11 +92,7 @@ test "markdown angle-free 4096x production tokenize" (b : @bench.T) {
 test "markdown angle-free 4096x stateless tokenize" (b : @bench.T) {
   let source = angle_free_inline_workload(4096)
   b.bench(() => {
-    let (tokens, _) = @core.tokenize_with_modes(
-      markdown_mode_lexer,
-      source,
-      EOF,
-    ) catch {
+    let (tokens, _) = wbtest_tokenize_with_modes(markdown_lex_step, source) catch {
       _ => abort("stateless lex failed")
     }
     b.keep(tokens)
@@ -133,11 +125,7 @@ test "markdown greater-than-heavy 4096x production tokenize" (b : @bench.T) {
 test "markdown greater-than-heavy 4096x stateless tokenize" (b : @bench.T) {
   let source = greater_than_heavy_inline_workload(4096)
   b.bench(() => {
-    let (tokens, _) = @core.tokenize_with_modes(
-      markdown_mode_lexer,
-      source,
-      EOF,
-    ) catch {
+    let (tokens, _) = wbtest_tokenize_with_modes(markdown_lex_step, source) catch {
       _ => abort("stateless lex failed")
     }
     b.keep(tokens)
@@ -172,11 +160,7 @@ test "markdown successful single-line inline HTML 512x stateless tokenize" (
 ) {
   let source = successful_single_line_inline_html_workload(512)
   b.bench(() => {
-    let (tokens, _) = @core.tokenize_with_modes(
-      markdown_mode_lexer,
-      source,
-      EOF,
-    ) catch {
+    let (tokens, _) = wbtest_tokenize_with_modes(markdown_lex_step, source) catch {
       _ => abort("stateless lex failed")
     }
     b.keep(tokens)
@@ -211,11 +195,7 @@ test "markdown successful multiline inline HTML 512x stateless tokenize" (
 ) {
   let source = successful_multiline_inline_html_workload(512)
   b.bench(() => {
-    let (tokens, _) = @core.tokenize_with_modes(
-      markdown_mode_lexer,
-      source,
-      EOF,
-    ) catch {
+    let (tokens, _) = wbtest_tokenize_with_modes(markdown_lex_step, source) catch {
       _ => abort("stateless lex failed")
     }
     b.keep(tokens)
@@ -225,7 +205,7 @@ test "markdown successful multiline inline HTML 512x stateless tokenize" (
 ///|
 fn benchmark_inline_html_cst(
   b : @bench.T,
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> Unit {
   b.bench(() => {
@@ -241,7 +221,7 @@ fn benchmark_inline_html_cst(
 test "markdown successful single-line inline HTML 512x CST" (b : @bench.T) {
   benchmark_inline_html_cst(
     b,
-    @core.SourceId("markdown-inline-html-single-line-cst"),
+    @diagnostic.SourceId("markdown-inline-html-single-line-cst"),
     successful_single_line_inline_html_workload(512),
   )
 }
@@ -250,7 +230,7 @@ test "markdown successful single-line inline HTML 512x CST" (b : @bench.T) {
 test "markdown successful multiline inline HTML 512x CST" (b : @bench.T) {
   benchmark_inline_html_cst(
     b,
-    @core.SourceId("markdown-inline-html-multiline-cst"),
+    @diagnostic.SourceId("markdown-inline-html-multiline-cst"),
     successful_multiline_inline_html_workload(512),
   )
 }
@@ -259,7 +239,7 @@ test "markdown successful multiline inline HTML 512x CST" (b : @bench.T) {
 test "markdown backtick-bearing inline HTML 512x CST" (b : @bench.T) {
   benchmark_inline_html_cst(
     b,
-    @core.SourceId("markdown-inline-html-backtick-cst"),
+    @diagnostic.SourceId("markdown-inline-html-backtick-cst"),
     "prefix <a title=\"`\">` suffix\n".repeat(512),
   )
 }
@@ -267,7 +247,7 @@ test "markdown backtick-bearing inline HTML 512x CST" (b : @bench.T) {
 ///|
 fn benchmark_inline_html_cst_ir(
   b : @bench.T,
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> Unit {
   b.bench(() => {
@@ -290,7 +270,7 @@ test "markdown successful single-line inline HTML 512x CST plus IR" (
 ) {
   benchmark_inline_html_cst_ir(
     b,
-    @core.SourceId("markdown-inline-html-single-line-cst-ir"),
+    @diagnostic.SourceId("markdown-inline-html-single-line-cst-ir"),
     successful_single_line_inline_html_workload(512),
   )
 }
@@ -299,7 +279,7 @@ test "markdown successful single-line inline HTML 512x CST plus IR" (
 test "markdown successful multiline inline HTML 512x CST plus IR" (b : @bench.T) {
   benchmark_inline_html_cst_ir(
     b,
-    @core.SourceId("markdown-inline-html-multiline-cst-ir"),
+    @diagnostic.SourceId("markdown-inline-html-multiline-cst-ir"),
     successful_multiline_inline_html_workload(512),
   )
 }
@@ -308,7 +288,7 @@ test "markdown successful multiline inline HTML 512x CST plus IR" (b : @bench.T)
 test "markdown backtick-bearing inline HTML 512x CST plus IR" (b : @bench.T) {
   benchmark_inline_html_cst_ir(
     b,
-    @core.SourceId("markdown-inline-html-backtick-cst-ir"),
+    @diagnostic.SourceId("markdown-inline-html-backtick-cst-ir"),
     "prefix <a title=\"`\">` suffix\n".repeat(512),
   )
 }

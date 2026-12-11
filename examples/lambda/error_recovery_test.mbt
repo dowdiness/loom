@@ -1,25 +1,23 @@
 // Tests for error recovery — migrated to parse_cst API.
 
 ///|
-fn recovery_test_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-error-recovery-test")
+fn recovery_test_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-error-recovery-test")
 }
 
 ///|
 fn parse_cst_or_fail_recovery(
   source : String,
-) -> (@seam.CstNode, @core.DiagnosticSet) raise {
-  @lambda.parse_cst(recovery_test_source_id(), source) catch {
-    _ => fail("lex error on " + source)
-  }
+) -> (@seam.CstNode, @loom.DiagnosticSet) {
+  @lambda.parse_cst(recovery_test_source_id(), source)
 }
 
 ///|
-fn diagnostic_start(diag : @core.Diagnostic) -> Int32 {
+fn diagnostic_start(diag : @diagnostic.Diagnostic) -> Int32 {
   guard diag
     .labels()
     .iter()
-    .find_first(label => label.style() == @core.LabelStyle::Primary)
+    .find_first(label => label.style() == @diagnostic.LabelStyle::Primary)
     is Some(label) else {
     abort("expected diagnostic primary label")
   }
@@ -65,7 +63,7 @@ test "parse_cst missing else offers a valid insertion fix" {
   inspect(fixes.length(), content="1")
   inspect(fixes[0].title(), content="Insert missing else branch")
   inspect(
-    fixes[0].applicability() == @core.FixApplicability::Always,
+    fixes[0].applicability() == @diagnostic.FixApplicability::Always,
     content="true",
   )
   let fixed = fixes[0].apply(recovery_test_source_id(), source) catch {
@@ -326,75 +324,74 @@ test "node_with_recovery: malformed if missing then" {
 
 ///|
 test "incremental: fix missing lambda body by editing" {
-  // 1. Parse broken input: "(x) =>" (missing body)
-  let parser = @loom.new_imperative_parser(
+  let parser = @loom.Parser(
     recovery_test_source_id(),
     "(x) =>",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
-  let _ = parser.parse().ast
-  inspect(parser.diagnostics().length() > 0, content="true")
-
-  // 2. Append " x" → "(x) => x"
-  let edit = @core.Edit::insert(6, 2)
-  let new_tree = parser.edit(edit, "(x) => x").ast
-  inspect(parser.diagnostics().length(), content="0")
-  // The fixed tree should parse correctly
-  inspect(@ast.print_term(new_tree), content="(x) => x")
+  inspect(parser.snapshot().diagnostics.length() > 0, content="true")
+  let changes = @text_change.ChangeSet(source_length=6, changes=[
+    @text_change.TextChange::ReplaceRange(start=6, delete_len=0, inserted=" x"),
+  ])
+  let snap = parser.apply_changes(changes)
+  inspect(snap.diagnostics.length(), content="0")
+  inspect(
+    @ast.print_term(@lambda.syntax_node_to_term(snap.syntax)),
+    content="(x) => x",
+  )
 }
 
 ///|
 test "incremental: introduce error by deleting lambda body" {
-  // 1. Parse valid input: "(x) => x"
-  let parser = @loom.new_imperative_parser(
+  let parser = @loom.Parser(
     recovery_test_source_id(),
     "(x) => x",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
-  let _ = parser.parse().ast
-  inspect(parser.diagnostics().length(), content="0")
-
-  // 2. Delete the body → "(x) =>"
-  let edit = @core.Edit::delete(6, 8)
-  let _ = parser.edit(edit, "(x) =>").ast
-  inspect(parser.diagnostics().length() > 0, content="true")
+  inspect(parser.snapshot().diagnostics.length(), content="0")
+  let changes = @text_change.ChangeSet(source_length=8, changes=[
+    @text_change.TextChange::ReplaceRange(start=6, delete_len=2, inserted=""),
+  ])
+  let snap = parser.apply_changes(changes)
+  inspect(snap.diagnostics.length() > 0, content="true")
 }
 
 ///|
 test "incremental: fix missing paren by appending" {
-  // 1. Parse broken input: "((x) => x" (missing closing paren)
-  let parser = @loom.new_imperative_parser(
+  let parser = @loom.Parser(
     recovery_test_source_id(),
     "((x) => x",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
-  let _ = parser.parse().ast
-  inspect(parser.diagnostics().length() > 0, content="true")
-
-  // 2. Append ")" at end → "((x) => x)"
-  let edit = @core.Edit::insert(9, 1)
-  let new_tree = parser.edit(edit, "((x) => x)").ast
-  inspect(parser.diagnostics().length(), content="0")
-  inspect(@ast.print_term(new_tree), content="(x) => x")
+  inspect(parser.snapshot().diagnostics.length() > 0, content="true")
+  let changes = @text_change.ChangeSet(source_length=9, changes=[
+    @text_change.TextChange::ReplaceRange(start=9, delete_len=0, inserted=")"),
+  ])
+  let snap = parser.apply_changes(changes)
+  inspect(snap.diagnostics.length(), content="0")
+  inspect(
+    @ast.print_term(@lambda.syntax_node_to_term(snap.syntax)),
+    content="(x) => x",
+  )
 }
 
 ///|
 test "incremental: error to error edit" {
-  // 1. Parse broken input with a missing parameter.
-  let parser = @loom.new_imperative_parser(
+  let parser = @loom.Parser(
     recovery_test_source_id(),
     "(,) => x",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
-  let _ = parser.parse().ast
-  inspect(parser.diagnostics().length() > 0, content="true")
-
-  // 2. Change "x" to "y" — still broken but different.
-  let edit = @core.Edit::replace(7, 8, 8)
-  let new_tree = parser.edit(edit, "(,) => y").ast
-  // Should still have diagnostics but produce a valid error tree.
-  inspect(parser.diagnostics().length() > 0, content="true")
-  inspect(@ast.print_term(new_tree).contains("<error"), content="true")
+  inspect(parser.snapshot().diagnostics.length() > 0, content="true")
+  let changes = @text_change.ChangeSet(source_length=8, changes=[
+    @text_change.TextChange::ReplaceRange(start=7, delete_len=1, inserted="y"),
+  ])
+  let snap = parser.apply_changes(changes)
+  inspect(snap.diagnostics.length() > 0, content="true")
+  inspect(
+    @ast.print_term(@lambda.syntax_node_to_term(snap.syntax)).contains("<error"),
+    content="true",
+  )
 }
 
 // ============================================================================

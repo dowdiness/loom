@@ -1,9 +1,9 @@
 ///|
 fn markdown_document_test_parser(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> @loom.Parser[@markdown.Block] {
-  try! @loom.new_parser(source_id, source, @markdown.markdown_grammar)
+) -> @reactive.ReactiveParser {
+  try! @reactive.ReactiveParser(source_id, source, @markdown.markdown_language)
 }
 
 ///|
@@ -117,7 +117,7 @@ fn markdown_document_test_expect_selection(
 
 ///|
 test "MarkdownDocument owns one parser snapshot" {
-  let source_id = @core.SourceId("markdown-document-snapshot")
+  let source_id = @diagnostic.SourceId("markdown-document-snapshot")
   let source = "# heading\n\nparagraph\n"
   let document = @markdown.parse(source, source_id~)
   assert_eq(document.source_id(), source_id)
@@ -132,7 +132,7 @@ test "MarkdownDocument owns one parser snapshot" {
 
 ///|
 test "MarkdownDocument keeps GFM task syntax literal by default" {
-  let source_id = @core.SourceId("markdown-commonmark-task-list-literal")
+  let source_id = @diagnostic.SourceId("markdown-commonmark-task-list-literal")
   let document = @markdown.parse("- [ ] todo\n", source_id~)
   assert_eq(document.diagnostics().length(), 0)
   let read = document.semantic_read()
@@ -171,13 +171,11 @@ test "MarkdownDocument keeps GFM task syntax literal by default" {
 
 ///|
 test "direct MarkdownIR lowering opts in to task-list semantics" {
-  let source_id = @core.SourceId("markdown-direct-task-list-extension")
+  let source_id = @diagnostic.SourceId("markdown-direct-task-list-extension")
   let (cst, diagnostics) = try! @markdown.parse_cst(source_id, "- [x] done\n")
   let syntax = @seam.SyntaxNode::from_cst(cst)
   let commonmark = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
-    source_id,
-    syntax,
-    diagnostics.copy(),
+    source_id, syntax, diagnostics,
   )
   let task_list_without_diagnostics = @markdown.experimental_markdown_ir_from_syntax(
     source_id,
@@ -217,7 +215,7 @@ test "direct MarkdownIR lowering opts in to task-list semantics" {
 
 ///|
 test "MarkdownSemanticRead exposes an unchecked GFM task list item" {
-  let source_id = @core.SourceId("markdown-semantic-read-task-list")
+  let source_id = @diagnostic.SourceId("markdown-semantic-read-task-list")
   let document = @markdown.parse(
     "- [ ] todo\n",
     source_id~,
@@ -270,7 +268,7 @@ test "MarkdownSemanticRead exposes an unchecked GFM task list item" {
 test "MarkdownSemanticRead recognizes a task marker before continued content" {
   let read = @markdown.parse(
     "- [x]\n  continued\n",
-    source_id=@core.SourceId("markdown-semantic-read-continued-task"),
+    source_id=@diagnostic.SourceId("markdown-semantic-read-continued-task"),
     extensions=@markdown.MarkdownExtensions::task_list(),
   ).semantic_read()
   match read.root().children() {
@@ -315,7 +313,7 @@ test "MarkdownSemanticRead follows the GFM task marker boundary" {
     #|
   let read = @markdown.parse(
     source,
-    source_id=@core.SourceId("markdown-semantic-read-task-boundary"),
+    source_id=@diagnostic.SourceId("markdown-semantic-read-task-boundary"),
     extensions=@markdown.MarkdownExtensions::task_list(),
   ).semantic_read()
   let states : Array[Bool?] = []
@@ -345,7 +343,9 @@ test "MarkdownSemanticRead follows the GFM task marker boundary" {
 test "MarkdownSemanticRead permits definitions before the first task paragraph" {
   let read = @markdown.parse(
     "- [ref]: /url\n  [x] task\n",
-    source_id=@core.SourceId("markdown-semantic-read-task-after-definition"),
+    source_id=@diagnostic.SourceId(
+      "markdown-semantic-read-task-after-definition",
+    ),
     extensions=@markdown.MarkdownExtensions::task_list(),
   ).semantic_read()
   let states : Array[Bool?] = []
@@ -376,7 +376,9 @@ test "MarkdownSemanticRead permits definitions before the first task paragraph" 
 
 ///|
 test "MarkdownSemanticRead does not promote a later paragraph task marker" {
-  let source_id = @core.SourceId("markdown-semantic-read-later-task-marker")
+  let source_id = @diagnostic.SourceId(
+    "markdown-semantic-read-later-task-marker",
+  )
   let read = @markdown.parse(
     "- first\n\n  [x] second\n",
     source_id~,
@@ -413,7 +415,7 @@ test "MarkdownSemanticRead does not promote a later paragraph task marker" {
 test "MarkdownSemanticRead requires the first content block to be a paragraph" {
   let read = @markdown.parse(
     "- # heading\n\n  [x] later\n",
-    source_id=@core.SourceId("markdown-semantic-read-task-after-heading"),
+    source_id=@diagnostic.SourceId("markdown-semantic-read-task-after-heading"),
     extensions=@markdown.MarkdownExtensions::task_list(),
   ).semantic_read()
   let states : Array[Bool?] = []
@@ -425,7 +427,7 @@ test "MarkdownSemanticRead requires the first content block to be a paragraph" {
 test "MarkdownSemanticRead keeps an unresolved bracket as ordinary text" {
   let document = @markdown.parse(
     "[unclosed\n",
-    source_id=@core.SourceId("markdown-semantic-read-unresolved-bracket"),
+    source_id=@diagnostic.SourceId("markdown-semantic-read-unresolved-bracket"),
   )
   assert_eq(document.diagnostics().length(), 0)
   let read = document.semantic_read()
@@ -455,7 +457,7 @@ test "MarkdownSemanticRead keeps an unresolved bracket as ordinary text" {
 
 ///|
 test "MarkdownSemanticRead adapters reuse captured source" {
-  let source_id = @core.SourceId("markdown-semantic-read-adapters")
+  let source_id = @diagnostic.SourceId("markdown-semantic-read-adapters")
   let source = "[old](https://example.test \"title\")\n"
   let read = @markdown.parse(source, source_id~).semantic_read()
   assert_eq(@markdown.markdown_semantic_read_preserve_rewrite(read), source)
@@ -472,7 +474,7 @@ test "MarkdownSemanticRead adapters reuse captured source" {
 
 ///|
 test "MarkdownSemanticRead selections rewrite only their read snapshot" {
-  let source_id = @core.SourceId("markdown-semantic-read-selections")
+  let source_id = @diagnostic.SourceId("markdown-semantic-read-selections")
   let source = "# old\n\n[link](https://example.test \"title\")\n\n<https://example.org>\n"
   let read = @markdown.parse(source, source_id~).semantic_read()
   let root = read.root()
@@ -547,7 +549,7 @@ test "MarkdownSemanticRead selections rewrite only their read snapshot" {
 test "MarkdownSemanticRead selections cover whole nodes and missing targets" {
   let read = @markdown.parse(
     "# heading\n\n[link](https://example.test)\n",
-    source_id=@core.SourceId("markdown-semantic-read-selection-kinds"),
+    source_id=@diagnostic.SourceId("markdown-semantic-read-selection-kinds"),
   ).semantic_read()
   let root = read.root()
   assert_true(
@@ -608,7 +610,7 @@ test "MarkdownSemanticRead content selections rewrite link and image labels" {
   let source = "[link label](https://example.test)\n\n![image alt](https://image.test)\n"
   let read = @markdown.parse(
     source,
-    source_id=@core.SourceId("markdown-semantic-read-content-selections"),
+    source_id=@diagnostic.SourceId("markdown-semantic-read-content-selections"),
   ).semantic_read()
   let root = read.root()
   let link = markdown_document_test_expect_node(
@@ -645,7 +647,7 @@ test "MarkdownSemanticRead content selections rewrite link and image labels" {
 
 ///|
 test "MarkdownSemanticRead survives its source document" {
-  let source_id = @core.SourceId("markdown-semantic-read-detached")
+  let source_id = @diagnostic.SourceId("markdown-semantic-read-detached")
   let read = {
     let document = @markdown.parse("detached\n", source_id~)
     document.semantic_read()
@@ -658,14 +660,16 @@ test "MarkdownSemanticRead survives its source document" {
 
 ///|
 test "MarkdownSemanticAttachment source_document tracks parser snapshots" {
-  let source_id = @core.SourceId("markdown-semantic-attachment-source-document")
+  let source_id = @diagnostic.SourceId(
+    "markdown-semantic-attachment-source-document",
+  )
   let parser = markdown_document_test_parser(source_id, "first\n")
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )
   let first = attachment.source_document()
   assert_eq(first.source(), "first\n")
-  parser.set_source("second\n")
+  parser.replace_source("second\n")
   let second = attachment.source_document()
   assert_eq(second.source(), "second\n")
   assert_eq(first.source(), "first\n")
@@ -681,29 +685,32 @@ test "MarkdownSemanticAttachment source_document tracks parser snapshots" {
 test "parse creates a detached document with a default source identity" {
   let document = @markdown.parse("# Hello\n")
   assert_eq(document.source(), "# Hello\n")
-  assert_eq(document.source_id(), @core.SourceId("markdown"))
+  assert_eq(document.source_id(), @diagnostic.SourceId("markdown"))
   assert_eq(document.root().view(), @markdown.MarkdownNodeView::Document)
 }
 
 ///|
 test "parse preserves an explicit source identity" {
-  let source_id = @core.SourceId("notes/readme.md")
+  let source_id = @diagnostic.SourceId("notes/readme.md")
   let document = @markdown.parse("body\n", source_id~)
   assert_eq(document.source_id(), source_id)
 }
 
 ///|
 test "MarkdownDocument resolves only its own source snapshot" {
-  let source_id = @core.SourceId("notes/readme.md")
+  let source_id = @diagnostic.SourceId("notes/readme.md")
   let document = @markdown.parse("first\nsecond\n", source_id~)
-  let snapshot = @core.SourceResolver::resolve_source(document, source_id)
+  let snapshot = @diagnostic.SourceResolver::resolve_source(document, source_id)
   guard snapshot is Some(snapshot) else {
     fail("expected document source snapshot")
   }
   assert_eq(snapshot.name(), "notes/readme.md")
   assert_eq(snapshot.text(), "first\nsecond\n")
   assert_true(
-    @core.SourceResolver::resolve_source(document, @core.SourceId("other.md"))
+    @diagnostic.SourceResolver::resolve_source(
+      document,
+      @diagnostic.SourceId("other.md"),
+    )
     is None,
   )
 }

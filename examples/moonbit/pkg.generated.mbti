@@ -4,24 +4,23 @@ package "dowdiness/moonbit-example"
 import {
   "dowdiness/diagnostic",
   "dowdiness/loom",
-  "dowdiness/loom/core",
   "dowdiness/seam",
   "moonbitlang/core/debug",
   "moonbitlang/lexer/tokens",
 }
 
 // Values
-pub fn lex_moonbit(@diagnostic.SourceId, String, name? : String) -> @core.LexResult[MoonToken]
+pub fn lex_moonbit(@diagnostic.SourceId, String, name? : String) -> @loom.LexResult[MoonToken]
 
-pub let moonbit_grammar : @loom.Grammar[MoonToken, MoonbitSyntaxKind, MoonbitParseShell]
+pub fn moonbit_fold() -> @loom.CstFold[MoonbitParseShell]
 
-pub let moonbit_syntax_grammar : @loom.SyntaxGrammar[MoonToken, MoonbitSyntaxKind]
+pub let moonbit_language : @loom.Language[MoonToken, MoonbitSyntaxKind]
 
-pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet) raise
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
 
-pub fn parse_moonbit(@diagnostic.SourceId, String) -> (MoonbitParseShell, @core.DiagnosticSet) raise Failure
+pub fn parse_moonbit(@diagnostic.SourceId, String) -> (MoonbitParseShell, @loom.DiagnosticSet)
 
-pub fn tokenize(@diagnostic.SourceId, String) -> Array[@core.TokenInfo[MoonToken]]
+pub fn tokenize(@diagnostic.SourceId, String) -> ReadOnlyArray[@loom.TokenInfo[MoonToken]]
 
 // Errors
 
@@ -34,15 +33,12 @@ pub(all) enum MoonToken {
   EOF
 }
 pub fn MoonToken::equal(Self, Self) -> Bool
-pub fn MoonToken::is_eof(Self) -> Bool
-pub fn MoonToken::is_trivia(Self) -> Bool
 pub fn MoonToken::not_equal(Self, Self) -> Bool
 pub fn MoonToken::output(Self, &Logger) -> Unit
 pub fn MoonToken::to_raw(Self) -> @seam.RawKind
 pub fn MoonToken::to_repr(Self) -> @debug.Repr
 pub fn MoonToken::to_string(Self) -> String
-pub impl @seam.IsEof for MoonToken
-pub impl @seam.IsTrivia for MoonToken
+pub impl @loom.TokenKinds for MoonToken
 pub impl @seam.ToRawKind for MoonToken
 pub impl Show for MoonToken
 
@@ -225,6 +221,7 @@ pub fn MoonbitSyntaxKind::output(Self, &Logger) -> Unit
 pub fn MoonbitSyntaxKind::to_raw(Self) -> @seam.RawKind
 pub fn MoonbitSyntaxKind::to_repr(Self) -> @debug.Repr
 pub fn MoonbitSyntaxKind::to_string(Self) -> String
+pub impl @loom.SyntaxKinds for MoonbitSyntaxKind
 pub impl @seam.FromRawKind for MoonbitSyntaxKind
 pub impl @seam.ToRawKind for MoonbitSyntaxKind
 pub impl Show for MoonbitSyntaxKind

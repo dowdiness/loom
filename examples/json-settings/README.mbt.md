@@ -1,11 +1,9 @@
 # `dowdiness/json-settings`
 
 A **tested, copyable** example of the *last-good semantic projection attachment*
-pattern for [`dowdiness/loom`](../../loom/). It is the checked counterpart of the
-`nocheck` template in
-[`docs/api/last-good-semantic-attachment.md`](../../docs/api/last-good-semantic-attachment.md).
+pattern for [`dowdiness/loom`](../../loom/).
 
-It reuses [`@json.json_grammar`](../json/) and layers a small **settings
+It reuses [`@json.json_language`](../json/) and layers a small **settings
 document** on top: a flat JSON object mapping string keys to numbers, enforcing
 three rules the grammar cannot —
 
@@ -16,53 +14,44 @@ three rules the grammar cannot —
 ## What this example demonstrates
 
 - **Parser-owned semantic layer.** `SettingsAttachment` attaches one
-  `@loom.SemanticAnalysis` to the existing JSON parser. The callback consumes
-  the captured `SemanticSnapshot`, performs parser-diagnostic gating and the
-  real settings projection, then returns one complete accepted model or a
+  `@reactive.SemanticWatch` to `@reactive.ReactiveParser`. The callback consumes
+  the previous accepted model, the new `@loom.ParseSnapshot`, and the
+  `@text_change.ChangeSet`, performs parser-diagnostic gating and the real
+  settings projection, then returns one complete accepted model or a
   language-owned rejection. It never reparses or mutates retained state.
-- **Last-good ownership.** The semantic analysis owns accepted observations,
-  pending edit metadata, identity baselines, and graph lifetime. The example
-  facade translates those observations to `SettingsState`, `current_result()`,
-  and `last_good()`; it does not maintain a parallel tracker or cache.
-- **Honest failure split.** Parser/projection failures are language rejections,
-  candidate exceptions become `CandidateBlocked`, and a boundary
-  `@incr.ReadError` remains a distinct `GraphBlocked` state. Every failed
-  candidate retains the last accepted document.
+- **Last-good ownership.** `SemanticWatch` owns accepted observations, pending
+  change accumulation, and reactive graph lifetime. The example facade
+  translates those observations to `SettingsState`, `current_result()`, and
+  `last_good()`; it does not maintain a parallel tracker or cache.
 - **Stable identity across edits.** Each accepted model owns an immutable
-  `@loom.ProjectionIdentityBaseline`. A baseline-local allocator reuses
-  unchanged setting IDs while allocating fresh IDs for changed-window leaves.
-  Failed candidates do not commit a baseline or consume IDs; `retry()` can
-  settle the same revision again.
-- **Explicit semantic intent.** Incremental edits, including nonempty
-  same-text replacements, are delivered through the parser's semantic
-  transition metadata. `set_source` remains a source replacement and a
-  same-text no-op.
+  `@projection.IdentityBaseline`. A baseline-local `@projection.StringIdPool`
+  reuses unchanged setting IDs while allocating fresh IDs for changed-window
+  leaves. Failed candidates do not commit a baseline or consume IDs.
+- **Explicit semantic intent.** Incremental edits are delivered as
+  `@text_change.ChangeSet` via `apply_changes`, and whole-document replacements
+  use `replace_source`.
 
 ## Public API
 
 ```mbt nocheck
 pub fn SettingsAttachment::SettingsAttachment(
-  @core.SourceId,
+  @diagnostic.SourceId,
   String,
-) -> SettingsAttachment raise Failure
+) -> SettingsAttachment
 pub fn SettingsAttachment::state(Self) -> SettingsState
 pub fn SettingsAttachment::current_result(Self) -> Result[SettingsDoc, String]
 pub fn SettingsAttachment::last_good(Self) -> SettingsDoc?
-pub fn SettingsAttachment::apply_edit(
+pub fn SettingsAttachment::apply_changes(
   Self,
-  @core.Edit,
-  String,
-) -> Unit raise Failure
-pub fn SettingsAttachment::set_source(Self, String) -> Unit raise Failure
-pub fn SettingsAttachment::retry(Self) -> Unit raise Failure
+  @text_change.ChangeSet,
+) -> Unit raise @loom.SourceMismatch
+pub fn SettingsAttachment::replace_source(Self, String) -> Unit
 pub fn SettingsAttachment::dispose(Self) -> Unit
 
 pub enum SettingsState {
   Current
   ParserBlocked
   ProjectionBlocked
-  CandidateBlocked
-  GraphBlocked
 }
 pub struct Setting { id : String; key : String; value : Double } // read-only fields
 pub struct SettingsDoc { /* settings() -> Array[Setting] */ }
@@ -70,15 +59,12 @@ pub struct SettingsDoc { /* settings() -> Array[Setting] */ }
 
 Full signatures: [`pkg.generated.mbti`](pkg.generated.mbti).
 
-`SourceId` is a stable identity owned by the caller for the source being parsed.
-It is distinct from both source text and diagnostic-producer identity.
-
 ## Valid input projects to `Current`
 
 ```mbt check
 ///|
 test "valid settings object is Current" {
-  let source_id = @core.SourceId("json-settings-readme-valid")
+  let source_id = @diagnostic.SourceId("json-settings-readme-valid")
   let settings = @json-settings.SettingsAttachment::SettingsAttachment(
     source_id, "{\"gain\":1,\"cutoff\":2}",
   )
@@ -96,11 +82,11 @@ test "valid settings object is Current" {
 ```mbt check
 ///|
 test "malformed input retains the last good document" {
-  let source_id = @core.SourceId("json-settings-readme-parser-retention")
+  let source_id = @diagnostic.SourceId("json-settings-readme-parser-retention")
   let settings = @json-settings.SettingsAttachment::SettingsAttachment(
     source_id, "{\"gain\":1}",
   )
-  settings.set_source("{\"gain\":}") // syntactically broken
+  settings.replace_source("{\"gain\":}") // syntactically broken
   inspect(settings.state(), content="ParserBlocked")
   inspect(settings.current_result() is Err(_), content="true")
   inspect(settings.last_good() is Some(_), content="true")
@@ -112,11 +98,13 @@ test "malformed input retains the last good document" {
 ```mbt check
 ///|
 test "projection-invalid input retains the last good document" {
-  let source_id = @core.SourceId("json-settings-readme-projection-retention")
+  let source_id = @diagnostic.SourceId(
+    "json-settings-readme-projection-retention",
+  )
   let settings = @json-settings.SettingsAttachment::SettingsAttachment(
     source_id, "{\"gain\":1}",
   )
-  settings.set_source("{\"gain\":\"loud\"}") // parses, but value is not a number
+  settings.replace_source("{\"gain\":\"loud\"}") // parses, but value is not a number
   inspect(settings.state(), content="ProjectionBlocked")
   inspect(settings.last_good() is Some(_), content="true")
 }
@@ -127,12 +115,12 @@ test "projection-invalid input retains the last good document" {
 ```mbt check
 ///|
 test "recovery after a failure returns to Current" {
-  let source_id = @core.SourceId("json-settings-readme-recovery")
+  let source_id = @diagnostic.SourceId("json-settings-readme-recovery")
   let settings = @json-settings.SettingsAttachment::SettingsAttachment(
     source_id, "{\"gain\":1}",
   )
-  settings.set_source("{\"gain\":}") // fail
-  settings.set_source("{\"gain\":5}") // recover
+  settings.replace_source("{\"gain\":}") // fail
+  settings.replace_source("{\"gain\":5}") // recover
   inspect(settings.state(), content="Current")
 }
 ```
@@ -143,12 +131,3 @@ test "recovery after a failure returns to Current" {
 cd examples/json-settings
 moon test    # behavior matrix + semantic-coordination regressions + doctests
 ```
-
-## Learn More
-
-- [Last-good semantic attachment](../../docs/api/last-good-semantic-attachment.md)
-  — the pattern this example checks.
-- [Projection guide](../../docs/api/projection-guide.md#stable-identity-across-edits)
-  — `ProjectionIdentityBaseline` and the shared alignment policy.
-- [`examples/lambda`](../lambda/) — the canonical parser-attached pipeline
-  (`TypecheckAttachment`), the shape reference for this example.

@@ -23,12 +23,12 @@ fn document_update_benchmark_source(
 fn benchmark_document_update_cycle(
   b : @bench.T,
   initial : String,
-  operations : Array[(@core.Edit, String)],
+  operations : Array[(TestEdit, String)],
 ) -> Unit {
-  let parser = @loom.new_syntax_parser(
-    @core.SourceId("document-update-benchmark"),
+  let parser = @reactive.ReactiveParser(
+    @diagnostic.SourceId("document-update-benchmark"),
     initial,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   ) catch {
     _ => abort("document update benchmark parser setup failed")
   }
@@ -37,7 +37,7 @@ fn benchmark_document_update_cycle(
   let mut index = 0
   b.bench(() => {
     let (edit, source) = operations[index]
-    parser.apply_edit(edit, source) catch {
+    apply_test_edit(parser, edit, source) catch {
       _ => abort("document update benchmark edit failed")
     }
     b.keep(updates.document_update())
@@ -51,8 +51,8 @@ test "Markdown document updates: practical 500-block exact edits" (b : @bench.T)
   let position = initial.find("Paragraph 250").unwrap()
   let changed = document_update_replace(initial, position, 1, "Z")
   benchmark_document_update_cycle(b, initial, [
-    (@core.Edit::replace(position, position + 1, position + 1), changed),
-    (@core.Edit::replace(position, position + 1, position + 1), initial),
+    (TestEdit::replace(position, position + 1, position + 1), changed),
+    (TestEdit::replace(position, position + 1, position + 1), initial),
   ])
 }
 
@@ -62,8 +62,8 @@ test "Markdown document updates: scaling 2500-block exact edits" (b : @bench.T) 
   let position = initial.find("Paragraph 1250").unwrap()
   let changed = document_update_replace(initial, position, 1, "Z")
   benchmark_document_update_cycle(b, initial, [
-    (@core.Edit::replace(position, position + 1, position + 1), changed),
-    (@core.Edit::replace(position, position + 1, position + 1), initial),
+    (TestEdit::replace(position, position + 1, position + 1), changed),
+    (TestEdit::replace(position, position + 1, position + 1), initial),
   ])
 }
 
@@ -74,8 +74,8 @@ test "Markdown document updates: 2500-block insertion fallback" (b : @bench.T) {
   let inserted = "Inserted block.\n\n"
   let changed = document_update_replace(initial, position, 0, inserted)
   benchmark_document_update_cycle(b, initial, [
-    (@core.Edit::insert(position, inserted.length()), changed),
-    (@core.Edit::delete(position, position + inserted.length()), initial),
+    (TestEdit::insert(position, inserted.length()), changed),
+    (TestEdit::delete(position, position + inserted.length()), initial),
   ])
 }
 
@@ -85,7 +85,7 @@ test "Markdown document updates: 2500-block definition fallback" (b : @bench.T) 
   let position = initial.find("/a").unwrap() + 1
   let changed = document_update_replace(initial, position, 1, "b")
   benchmark_document_update_cycle(b, initial, [
-    (@core.Edit::replace(position, position + 1, position + 1), changed),
-    (@core.Edit::replace(position, position + 1, position + 1), initial),
+    (TestEdit::replace(position, position + 1, position + 1), changed),
+    (TestEdit::replace(position, position + 1, position + 1), initial),
   ])
 }

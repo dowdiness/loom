@@ -1,12 +1,13 @@
 ///|
 test "official lexer adapter keeps ASI and EOF" {
   let tokens = @moonbit-example.tokenize(
-    @core.SourceId::SourceId("moonbit-lexer-asi"),
+    @diagnostic.SourceId("moonbit-lexer-asi"),
     "let x = 1\nlet y = 2\n",
   )
-  let summary = tokens.map(fn(info) {
-    info.token.to_string() + ":" + info.len.to_string()
-  })
+  let summary = tokens
+    .iter()
+    .map(fn(info) { info.token.to_string() + ":" + info.len.to_string() })
+    .to_array()
   debug_inspect(
     summary,
     content=(
@@ -29,7 +30,6 @@ test "official lexer adapter keeps ASI and EOF" {
       #|  "INT/IntToken:1",
       #|  "SEMI/SemiToken:0",
       #|  "NEWLINE/NewlineToken:1",
-      #|  "EOF:0",
       #|]
     ),
   )
@@ -38,7 +38,7 @@ test "official lexer adapter keeps ASI and EOF" {
 ///|
 test "official lexer diagnostics are preserved" {
   let result = @moonbit-example.lex_moonbit(
-    @core.SourceId::SourceId("moonbit-lexer-preservation"),
+    @diagnostic.SourceId("moonbit-lexer-preservation"),
     "let x = `",
   )
   inspect(result.diagnostics().length(), content="1")
@@ -47,8 +47,8 @@ test "official lexer diagnostics are preserved" {
 ///|
 test "official lexer diagnostics retain supplied source IDs independently of names" {
   let source = "let x = `"
-  let source_a = @core.SourceId::SourceId("moonbit-lexer-a")
-  let source_b = @core.SourceId::SourceId("moonbit-lexer-b")
+  let source_a = @diagnostic.SourceId("moonbit-lexer-a")
+  let source_b = @diagnostic.SourceId("moonbit-lexer-b")
   let result_a = @moonbit-example.lex_moonbit(
     source_a,
     source,
@@ -63,7 +63,7 @@ test "official lexer diagnostics retain supplied source IDs independently of nam
   let diagnostic_b = result_b.diagnostics().items()[0]
   inspect(diagnostic_a.origin().name(), content="lexer")
   inspect(diagnostic_a.code().unwrap().value(), content="moonbitlang/lexer")
-  guard diagnostic_a.labels()[0].style() is @core.LabelStyle::Primary else {
+  guard diagnostic_a.labels()[0].style() is @diagnostic.LabelStyle::Primary else {
     fail("expected a primary lexer label")
   }
   inspect(

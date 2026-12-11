@@ -171,9 +171,9 @@ conversion code. It does not need to become public API.
 ## Stable identity across edits
 
 When a semantic model has user-facing leaf IDs, keep a last-good
-`@loom.ProjectionIdentityBaseline` beside the last-good semantic document. After
-a successful parse and projection, extract new `@loom.ProjectionLeaf` values in
-source order and call `@loom.realign_projection_identities` (or
+`@projection.IdentityBaseline` beside the last-good semantic document. After
+a successful parse and projection, extract new `@projection.LeafSpan` values in
+source order and call `IdentityBaseline::realign` (or
 `baseline.advance`). Pass `edit=...` when the edit is relative to the last-good
 baseline; omit it after `set_source` or malformed intermediate input to use the
 source-diff fallback.
@@ -197,7 +197,7 @@ let new_baseline = old_baseline.advance(
 ```
 
 If an authoring facade needs to survive malformed intermediate input, use
-`@loom.ProjectionIdentityTracker` to keep the identity baseline and pending
+`@projection.IdentityBaseline` to keep the identity baseline and pending
 baseline-relative edit together. The pending baseline edit is validated against
 the next successful source before use, so malformed text may carry additional
 syntax damage. Later failed or recovery edits that are relative to the malformed
@@ -227,7 +227,7 @@ tracker.commit_success(recovered_source, stable)
 ```
 
 If you already have domain items and only need IDs zipped back onto them, use
-`@loom.realign_projection_items` to combine leaf extraction, realignment, and
+`IdentityBaseline::realign` to combine leaf extraction, realignment, and
 reconstruction:
 
 ```mbt nocheck

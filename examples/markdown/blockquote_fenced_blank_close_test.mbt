@@ -4,7 +4,7 @@ fn assert_commonmark_blockquote_fenced_blank_close(
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-commonmark-blockquote-fenced-blank-close-" + label,
   )
   let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
@@ -49,7 +49,7 @@ test "incremental: blank line closes blockquote fenced code" {
     assert_block_container_incremental_parity(
       "blank line closes blockquote fenced code",
       "> ```\n> aaa\n> bbb\n",
-      @core.Edit::new("> ```\n> aaa\n".length(), "> ".length(), "\n".length()),
+      TestEdit::new("> ```\n> aaa\n".length(), "> ".length(), "\n".length()),
       "> ```\n> aaa\n\nbbb\n",
     ),
   )
@@ -61,7 +61,7 @@ test "incremental: blank line closes blockquote fenced code after multiple lines
     assert_block_container_incremental_parity(
       "blank line closes blockquote fenced code after multiple lines",
       "> ```\n> aaa\n> bbb\n> ccc\n",
-      @core.Edit::new(
+      TestEdit::new(
         "> ```\n> aaa\n> bbb\n".length(),
         "> ".length(),
         "\n".length(),

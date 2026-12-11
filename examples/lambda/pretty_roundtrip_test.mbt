@@ -1,6 +1,6 @@
 ///|
-fn pretty_roundtrip_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-pretty-roundtrip")
+fn pretty_roundtrip_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-pretty-roundtrip")
 }
 
 ///|

@@ -1,13 +1,10 @@
 import {
   "dowdiness/diagnostic",
-  "dowdiness/loom/core",
   "dowdiness/lambda/lexer",
   "dowdiness/lambda",
-  "dowdiness/loom/incremental",
-  "dowdiness/lambda/token",
-  "dowdiness/lambda/syntax",
-  "dowdiness/seam",
-  "moonbitlang/core/bench",
   "dowdiness/loom",
-  "dowdiness/lambda/spike",
+  "dowdiness/loom/reactive",
+  "dowdiness/seam",
+  "dowdiness/text_change",
+  "moonbitlang/core/bench",
 }

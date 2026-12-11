@@ -1,82 +1,49 @@
 // Private lexer-buffer probes for #838.
 
 ///|
-fn perf_new_markdown_buffer(source : String) -> @core.TokenBuffer[Token] {
-  let source_id = @core.SourceId("markdown-perf-buffer")
-  @core.TokenBuffer::new_from_mode_relex(
-    source_id,
-    source,
-    factory=mode_factory,
-    eof_token=EOF,
-  )
-}
-
-///|
 fn bench_perf_buffer_build(b : @bench.T, count : Int32) -> Unit {
+  let source_id = @diagnostic.SourceId("markdown-perf-buffer")
   let source = perf_work_paragraph_doc(count)
+  let lexer = make_markdown_lexer()
   b.bench(fn() {
-    let buffer = perf_new_markdown_buffer(source)
-    b.keep(buffer.token_count())
-    b.keep(buffer.get_diagnostics())
+    let res = lexer.lex(source_id, source)
+    b.keep(res.tokens().length())
+    b.keep(res.diagnostics())
   })
 }
 
 ///|
-fn perf_parse_buffer(
-  source_id : @core.SourceId,
-  source : String,
-  buffer : @core.TokenBuffer[Token],
-) -> (@seam.CstNode, @core.DiagnosticSet, Int32) {
-  try! @core.parse_tokens_indexed(
-    source_id,
-    source,
-    buffer.token_count(),
-    fn(index) { buffer.get_token(index) },
-    fn(index) { buffer.get_start(index) },
-    fn(index) { buffer.get_end(index) },
-    markdown_spec,
-  )
-}
-
-///|
 fn bench_perf_pretokenized_cst(b : @bench.T, count : Int32) -> Unit {
-  let source_id = @core.SourceId("markdown-perf-pretokenized-cst")
+  let source_id = @diagnostic.SourceId("markdown-perf-pretokenized-cst")
   let source = perf_work_paragraph_doc(count)
-  let buffer = perf_new_markdown_buffer(source)
   b.bench(fn() {
-    let (cst, diagnostics, reuse_count) = perf_parse_buffer(
-      source_id, source, buffer,
-    )
-    b.keep(cst)
-    b.keep(diagnostics)
-    b.keep(reuse_count)
+    let snap = markdown_language.parse_once(source_id, source)
+    b.keep(snap.syntax)
+    b.keep(snap.diagnostics)
   })
 }
 
 ///|
 fn bench_perf_buffer_rebuild_cycle(b : @bench.T, count : Int32) -> Unit {
+  let source_id = @diagnostic.SourceId("markdown-perf-rebuild")
   let source = perf_work_paragraph_doc(count)
   let (edited, _) = perf_work_middle_edit(source)
+  let lexer = make_markdown_lexer()
   b.bench(fn() {
-    b.keep(perf_new_markdown_buffer(edited).token_count())
-    b.keep(perf_new_markdown_buffer(source).token_count())
+    b.keep(lexer.lex(source_id, edited).tokens().length())
+    b.keep(lexer.lex(source_id, source).tokens().length())
   })
 }
 
 ///|
 fn bench_perf_buffer_update_cycle(b : @bench.T, count : Int32) -> Unit {
+  let source_id = @diagnostic.SourceId("markdown-perf-update")
   let source = perf_work_paragraph_doc(count)
   let (edited, edit) = perf_work_middle_edit(source)
-  let buffer = perf_new_markdown_buffer(source)
+  let parser = @loom.Parser(source_id, source, markdown_language)
   b.bench(fn() {
-    buffer.update(edit, edited) catch {
-      _ => abort("incremental relex failed")
-    }
-    b.keep(buffer.token_count())
-    buffer.update(edit, source) catch {
-      _ => abort("restore relex failed")
-    }
-    b.keep(buffer.token_count())
+    b.keep(apply_imperative_test_edit(parser, edit, edited).syntax)
+    b.keep(apply_imperative_test_edit(parser, edit, source).syntax)
   })
 }
 

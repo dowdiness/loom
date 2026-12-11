@@ -26,8 +26,8 @@ fn first_lambda_message(
 }
 
 ///|
-fn lambda_analysis_test_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-analysis-test")
+fn lambda_analysis_test_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-analysis-test")
 }
 
 ///|
@@ -88,7 +88,7 @@ test "LambdaAnalysis: edit-to-clean recomputes diagnostics" {
     "x + 1",
   )
   inspect(analysis.diagnostics().length(), content="1")
-  analysis.set_source("1 + 2")
+  analysis.replace_source("1 + 2")
   inspect(analysis.diagnostics().length(), content="0")
 }
 
@@ -99,7 +99,15 @@ test "LambdaAnalysis: apply_edit recomputes diagnostics" {
     "x + 1",
   )
   inspect(analysis.diagnostics().length(), content="1")
-  analysis.apply_edit(@core.Edit::new(0, 5, 5), "1 + 2")
+  analysis.apply_changes(
+    @text_change.ChangeSet(source_length=5, changes=[
+      @text_change.TextChange::ReplaceRange(
+        start=0,
+        delete_len=5,
+        inserted="1 + 2",
+      ),
+    ]),
+  )
   inspect(analysis.diagnostics().length(), content="0")
 }
 
@@ -114,20 +122,24 @@ test "LambdaAnalysis: diagnostics survive Runtime::gc" {
     content="true",
   )
   analysis.parser.runtime().gc()
-  analysis.set_source("1 + 2")
+  analysis.replace_source("1 + 2")
   inspect(analysis.diagnostics().length(), content="0")
 }
 
 ///|
 test "LambdaAnalysis: dispose does not dispose parser" {
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     lambda_analysis_test_source_id(),
     "1 + 2",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let analysis = @lambda.attach_lambda_analysis(parser)
   ignore(analysis.diagnostics())
   analysis.dispose()
-  parser.set_source("42")
-  inspect(parser.ast().read_or_abort() |> @ast.print_term, content="42")
+  parser.replace_source("42")
+  inspect(
+    @lambda.syntax_node_to_term(parser.syntax_tree().read_or_abort())
+    |> @ast.print_term,
+    content="42",
+  )
 }

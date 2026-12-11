@@ -25,9 +25,9 @@ fn produced_until(
   pos : Int32,
   rest : StringView,
   mode : MarkdownLexMode,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   let end = rest.start_offset()
-  (Produced(@core.TokenInfo::new(token, end - pos), next_offset=end), mode)
+  (@loom.LexStep::Token(token, len=end - pos), mode)
 }
 
 ///|
@@ -106,7 +106,7 @@ fn find_line_end(input : String, pos : Int32) -> Int32 {
   while line_end < input.length() {
     match char_at(input, line_end) {
       Some('\r') | Some('\n') | None => break
-      _ => line_end = @core.next_char_offset(input, line_end)
+      _ => line_end = next_char_offset(input, line_end)
     }
   }
   line_end
@@ -124,14 +124,14 @@ fn line_end_including_break(input : String, line_end : Int32) -> Int32 {
   } else {
     match char_at(input, line_end) {
       Some('\r') => {
-        let next = @core.next_char_offset(input, line_end)
+        let next = next_char_offset(input, line_end)
         if next < input.length() && char_at(input, next) == Some('\n') {
-          @core.next_char_offset(input, next)
+          next_char_offset(input, next)
         } else {
           next
         }
       }
-      Some('\n') => @core.next_char_offset(input, line_end)
+      Some('\n') => next_char_offset(input, line_end)
       _ => line_end
     }
   }
@@ -379,13 +379,10 @@ fn produce_html_block_open(
   line_end : Int32,
   kind : HtmlBlockKind,
   defer_type6_body~ : Bool = false,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   let line : StringView = input[pos:line_end]
   (
-    Produced(
-      @core.TokenInfo::new(HtmlBlockOpen(detach_lexeme(line)), line_end - pos),
-      next_offset=line_end,
-    ),
+    @loom.LexStep::Token(HtmlBlockOpen(detach_lexeme(line)), len=line_end - pos),
     html_block_mode_after_open(line, kind, defer_type6_body),
   )
 }
@@ -393,11 +390,11 @@ fn produce_html_block_open(
 ///|
 fn produce_token_from(
   token : Token,
-  start : Int32,
+  _start : Int32,
   len : Int32,
   mode : MarkdownLexMode,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
-  (Produced(@core.TokenInfo::new(token, len), next_offset=start + len), mode)
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
+  (@loom.LexStep::Token(token, len~), mode)
 }
 
 ///|
@@ -406,35 +403,27 @@ fn lex_heading_marker(
   token_pos : Int32,
   marker_pos : Int32,
   line_facts_cache : LineFactsCache,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   match @payload_lexer.step_lex(input, marker_pos) {
-    @core.LexStep::Produced(info, next_offset=next) =>
-      match info.token {
-        @payload_lexer.Token::HeadingMarker(level) =>
-          (
-            Produced(
-              @core.TokenInfo::new(
-                HeadingMarker(level),
-                info.len + marker_pos - token_pos,
-              ),
-              next_offset=next,
-            ),
-            Inline,
-          )
-        _ => lex_inline(input, token_pos, line_facts_cache)
-      }
+    @loom.LexStep::Token(@payload_lexer.Token::HeadingMarker(level), len~) =>
+      (
+        @loom.LexStep::Token(
+          HeadingMarker(level),
+          len=len + marker_pos - token_pos,
+        ),
+        Inline,
+      )
+    @loom.LexStep::Token(_, ..) =>
+      lex_inline(input, token_pos, line_facts_cache)
     _ => {
       let n = count_hashes(input, marker_pos)
       if n > 0 && n <= 6 {
         match char_at(input, marker_pos + n) {
           Some('\r') | Some('\n') | None =>
             (
-              Produced(
-                @core.TokenInfo::new(
-                  HeadingMarker(n),
-                  marker_pos - token_pos + n,
-                ),
-                next_offset=marker_pos + n,
+              @loom.LexStep::Token(
+                HeadingMarker(n),
+                len=marker_pos - token_pos + n,
               ),
               Inline,
             )
@@ -454,7 +443,7 @@ fn lex_line_start(
   pos : Int32,
   line_end_hint : Int32?,
   line_facts_cache : LineFactsCache,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, LineStart)
   }
@@ -496,21 +485,12 @@ fn lex_line_start(
       let (end, _) = leading_indent_end_offset_and_column(input, pos, 0)
       if line_is_blank(input, pos, line_end) {
         let blank_end = line_end_including_break(input, line_end)
-        (
-          Produced(
-            @core.TokenInfo::new(BlankLine, blank_end - pos),
-            next_offset=blank_end,
-          ),
-          LineStart,
-        )
+        (@loom.LexStep::Token(BlankLine, len=blank_end - pos), LineStart)
       } else {
         (
-          Produced(
-            @core.TokenInfo::new(
-              Indentation(detach_lexeme(input[pos:end])),
-              end - pos,
-            ),
-            next_offset=end,
+          @loom.LexStep::Token(
+            Indentation(detach_lexeme(input[pos:end])),
+            len=end - pos,
           ),
           LineStart,
         )
@@ -537,10 +517,7 @@ fn lex_line_start(
         Some(marker) => {
           let marker_len = count_ordered_marker_digits(input, pos) + 2
           (
-            Produced(
-              @core.TokenInfo::new(OrderedListMarker(marker), marker_len),
-              next_offset=pos + marker_len,
-            ),
+            @loom.LexStep::Token(OrderedListMarker(marker), len=marker_len),
             Inline,
           )
         }
@@ -588,43 +565,34 @@ fn lex_code_fence(
   fence_character : Char,
   line_facts_cache : LineFactsCache,
   quoted~ : Bool = false,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if fence_character == '`' {
     match @payload_lexer.step_lex(input, pos) {
-      @core.LexStep::Produced(info, next_offset=next) =>
-        match info.token {
-          @payload_lexer.Token::CodeFenceOpen(length, info_text) =>
-            // CommonMark: a backtick opening fence is invalid when the info
-            // string contains a backtick. Emit the marker run as inline
-            // backticks instead of calling `lex_inline`, which can re-enter
-            // this fence path after a list marker on the same line.
-            if info_text.contains("`") {
-              (
-                Produced(
-                  @core.TokenInfo::new(Backtick, length),
-                  next_offset=pos + length,
-                ),
-                Inline,
-              )
-            } else {
-              let mode = if quoted {
-                QuotedCodeBlock(length, fence_character)
-              } else {
-                CodeBlock(length, fence_character)
-              }
-              (
-                Produced(
-                  @core.TokenInfo::new(
-                    CodeFenceOpen(length, detach_lexeme(info_text[:])),
-                    info.len,
-                  ),
-                  next_offset=next,
-                ),
-                mode,
-              )
-            }
-          _ => lex_inline(input, pos, line_facts_cache)
+      @loom.LexStep::Token(
+        @payload_lexer.Token::CodeFenceOpen(length, info_text),
+        len~,
+      ) =>
+        // CommonMark: a backtick opening fence is invalid when the info
+        // string contains a backtick. Emit the marker run as inline
+        // backticks instead of calling `lex_inline`, which can re-enter
+        // this fence path after a list marker on the same line.
+        if info_text.contains("`") {
+          (@loom.LexStep::Token(Backtick, len=length), Inline)
+        } else {
+          let mode = if quoted {
+            QuotedCodeBlock(length, fence_character)
+          } else {
+            CodeBlock(length, fence_character)
+          }
+          (
+            @loom.LexStep::Token(
+              CodeFenceOpen(length, detach_lexeme(info_text[:])),
+              len~,
+            ),
+            mode,
+          )
         }
+      @loom.LexStep::Token(_, ..) => lex_inline(input, pos, line_facts_cache)
       _ => lex_inline(input, pos, line_facts_cache)
     }
   } else {
@@ -636,7 +604,7 @@ fn lex_code_fence(
     while info_end < input.length() {
       match char_at(input, info_end) {
         Some('\r') | Some('\n') | None => break
-        _ => info_end = @core.next_char_offset(input, info_end)
+        _ => info_end = next_char_offset(input, info_end)
       }
     }
     let info : StringView = input[pos + n:info_end]
@@ -646,12 +614,9 @@ fn lex_code_fence(
       CodeBlock(n, fence_character)
     }
     (
-      Produced(
-        @core.TokenInfo::new(
-          CodeFenceOpen(n, detach_lexeme(info)),
-          info_end - pos,
-        ),
-        next_offset=info_end,
+      @loom.LexStep::Token(
+        CodeFenceOpen(n, detach_lexeme(info)),
+        len=info_end - pos,
       ),
       mode,
     )
@@ -664,7 +629,7 @@ fn lex_block_quote_line_start(
   pos : Int32,
   line_end_hint : Int32?,
   line_facts_cache : LineFactsCache,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   match input.legacy_view(start=pos) {
     ['`', ..] => lex_code_fence(input, pos, '`', line_facts_cache, quoted=true)
     ['~', ..] => lex_code_fence(input, pos, '~', line_facts_cache, quoted=true)
@@ -690,8 +655,7 @@ fn lex_block_quote_line_start(
         input, pos, line_end_hint, line_facts_cache,
       )
       let next_mode = match step {
-        Produced(info, next_offset=_) if info.token is Indentation(_) =>
-          BlockQuoteLineStart
+        @loom.LexStep::Token(Indentation(_), ..) => BlockQuoteLineStart
         _ => mode
       }
       (step, next_mode)
@@ -714,7 +678,7 @@ fn lex_inline(
   input : String,
   pos : Int32,
   line_facts_cache : LineFactsCache,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, Inline)
   }
@@ -736,27 +700,17 @@ fn lex_inline(
         ['_', .. rest] => produced_until(Underscore, pos, rest, Inline)
         ['`', ..] => {
           let run_len = count_backticks(input, pos)
-          (
-            Produced(
-              @core.TokenInfo::new(Backtick, run_len),
-              next_offset=pos + run_len,
-            ),
-            Inline,
-          )
+          (@loom.LexStep::Token(Backtick, len=run_len), Inline)
         }
         ['[', .. rest] => produced_until(LeftBracket, pos, rest, Inline)
         [']', .. rest] => produced_until(RightBracket, pos, rest, Inline)
         ['(', .. rest] => produced_until(LeftParen, pos, rest, Inline)
         [')', .. rest] => produced_until(RightParen, pos, rest, Inline)
-        ['<', ..] =>
-          (
-            Produced(@core.TokenInfo::new(Text("<"), 1), next_offset=pos + 1),
-            Inline,
-          )
+        ['<', ..] => (@loom.LexStep::Token(Text("<"), len=1), Inline)
         ['>', .. rest] => produced_until(Text(">"), pos, rest, Inline)
         _ => {
           // Text run: consume until next special char or newline
-          let mut end = @core.next_char_offset(input, pos)
+          let mut end = next_char_offset(input, pos)
           while end < input.length() {
             match char_at(input, end) {
               // Keep padding separate from a nested block start, such as a
@@ -771,20 +725,17 @@ fn lex_inline(
                   ch != '\n' &&
                   end > pos &&
                   preceded_by_odd_backslashes(input, end) {
-                  end = @core.next_char_offset(input, end)
+                  end = next_char_offset(input, end)
                 } else {
                   break
                 }
               None => break
-              _ => end = @core.next_char_offset(input, end)
+              _ => end = next_char_offset(input, end)
             }
           }
           let text : StringView = input[pos:end]
           (
-            Produced(
-              @core.TokenInfo::new(Text(detach_lexeme(text)), end - pos),
-              next_offset=end,
-            ),
+            @loom.LexStep::Token(Text(detach_lexeme(text)), len=end - pos),
             Inline,
           )
         }
@@ -799,7 +750,7 @@ fn lex_nested_block_start(
   start : NestedBlockStart,
   line_end : Int32,
   line_facts_cache : LineFactsCache,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   match start {
     Bullet(len~) => produce_token_from(ListMarker, pos, len, Inline)
     Ordered(marker, len~) =>
@@ -835,20 +786,17 @@ fn emit_code_text_line(
   input : String,
   pos : Int32,
   mode : MarkdownLexMode,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   let mut line_end = pos
   while line_end < input.length() {
     match char_at(input, line_end) {
       Some('\r') | Some('\n') | None => break
-      _ => line_end = @core.next_char_offset(input, line_end)
+      _ => line_end = next_char_offset(input, line_end)
     }
   }
   let text : StringView = input[pos:line_end]
   (
-    Produced(
-      @core.TokenInfo::new(CodeText(detach_lexeme(text)), line_end - pos),
-      next_offset=line_end,
-    ),
+    @loom.LexStep::Token(CodeText(detach_lexeme(text)), len=line_end - pos),
     mode,
   )
 }
@@ -859,7 +807,7 @@ fn lex_quoted_code_block_line_prefix(
   pos : Int32,
   mode : MarkdownLexMode,
   quote_indents : Array[Int32]?,
-) -> (@core.LexStep[Token], MarkdownLexMode)? {
+) -> (@loom.LexStep[Token], MarkdownLexMode)? {
   let line_start = line_start_offset(input, pos)
   guard input[line_start:pos].is_blank() else { return None }
   match input.legacy_view(start=pos) {
@@ -871,12 +819,9 @@ fn lex_quoted_code_block_line_prefix(
       }
       Some(
         (
-          Produced(
-            @core.TokenInfo::new(
-              Indentation(detach_lexeme(input[pos:end])),
-              end - pos,
-            ),
-            next_offset=end,
+          @loom.LexStep::Token(
+            Indentation(detach_lexeme(input[pos:end])),
+            len=end - pos,
           ),
           mode,
         ),
@@ -887,15 +832,7 @@ fn lex_quoted_code_block_line_prefix(
         is Some(end) else {
         return None
       }
-      Some(
-        (
-          Produced(
-            @core.TokenInfo::new(BlockQuoteMarker, end - pos),
-            next_offset=end,
-          ),
-          mode,
-        ),
-      )
+      Some((@loom.LexStep::Token(BlockQuoteMarker, len=end - pos), mode))
     }
     _ => None
   }
@@ -908,7 +845,7 @@ fn lex_code_block_newline(
   rest : StringView,
   mode : MarkdownLexMode,
   quote_indents : Array[Int32]?,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   let after_newline = rest.start_offset()
   let next_mode = match mode {
     QuotedCodeBlock(_, _) =>
@@ -981,7 +918,7 @@ fn lex_code_block_body(
   opening_indent : Int32?,
   mode : MarkdownLexMode,
   quote_indents~ : Array[Int32]? = None,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, mode)
   }
@@ -990,13 +927,7 @@ fn lex_code_block_body(
       input, pos, fence_len, fence_character, opening_indent,
     ) {
     Some(fence_end) =>
-      (
-        Produced(
-          @core.TokenInfo::new(CodeFenceClose, fence_end - pos),
-          next_offset=fence_end,
-        ),
-        LineStart,
-      )
+      (@loom.LexStep::Token(CodeFenceClose, len=fence_end - pos), LineStart)
     None =>
       match input.legacy_view(start=pos) {
         ['\r', '\n', .. rest] | ['\r', .. rest] | ['\n', .. rest] =>
@@ -1016,7 +947,7 @@ fn lex_quoted_code_block(
   mode : MarkdownLexMode,
   quote_indents : Array[Int32]?,
   line_facts_cache : LineFactsCache,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, mode)
   }
@@ -1044,7 +975,7 @@ fn lex_quoted_code_block(
 fn lex_html_block_end_line(
   input : String,
   pos : Int32,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   match input.legacy_view(start=pos) {
     ['\r', '\n', .. rest] | ['\r', .. rest] | ['\n', .. rest] =>
       produced_until(Newline, pos, rest, LineStart)
@@ -1058,13 +989,10 @@ fn emit_html_text_line(
   pos : Int32,
   line_end : Int32,
   mode : MarkdownLexMode,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   let text : StringView = input[pos:line_end]
   (
-    Produced(
-      @core.TokenInfo::new(HtmlText(detach_lexeme(text)), line_end - pos),
-      next_offset=line_end,
-    ),
+    @loom.LexStep::Token(HtmlText(detach_lexeme(text)), len=line_end - pos),
     mode,
   )
 }
@@ -1089,7 +1017,7 @@ fn lex_html_block_raw(
   input : String,
   pos : Int32,
   line_facts_cache : LineFactsCache,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, HtmlBlockRaw)
   }
@@ -1120,7 +1048,7 @@ fn lex_html_block_until(
   input : String,
   pos : Int32,
   delimiter : String,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, HtmlBlockUntil(delimiter))
   }
@@ -1136,10 +1064,7 @@ fn lex_html_block_until(
         HtmlBlockUntil(delimiter)
       }
       (
-        Produced(
-          @core.TokenInfo::new(HtmlText(detach_lexeme(text)), line_end - pos),
-          next_offset=line_end,
-        ),
+        @loom.LexStep::Token(HtmlText(detach_lexeme(text)), len=line_end - pos),
         next_mode,
       )
     }
@@ -1156,7 +1081,7 @@ fn markdown_lex_step_inner_with_context(
   opening_indent : Int32?,
   line_facts_cache : LineFactsCache,
   quote_indents~ : Array[Int32]? = None,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, mode)
   }
@@ -1198,42 +1123,33 @@ fn markdown_lex_step_inner_with_context(
     HtmlBlockEndLine => lex_html_block_end_line(input, pos)
   }
   guard next_mode is Inline else { return (step, next_mode) }
-  let next_pos = next_lex_step_offset(step, input)
+  let next_pos = next_lex_step_offset(step, pos, input)
   let facts = line_facts_cache.facts_at(input, next_pos)
   (step, facts.inline_mode_at(next_pos))
 }
 
 ///|
-fn next_lex_step_offset(step : @core.LexStep[Token], input : String) -> Int32 {
+fn next_lex_step_offset(
+  step : @loom.LexStep[Token],
+  pos : Int32,
+  input : String,
+) -> Int32 {
   match step {
-    @core.LexStep::Produced(_, next_offset~) => next_offset
-    @core.LexStep::Invalid(at~, width~, ..) => at + width
-    @core.LexStep::Incomplete(at~, ..) => at
-    @core.LexStep::Done => input.length()
+    @loom.LexStep::Token(_, len~) => pos + len
+    @loom.LexStep::Invalid(offset~, len~, ..) => pos + offset + len
+    @loom.LexStep::Incomplete(..) => pos
+    @loom.LexStep::Done => input.length()
   }
-}
-
-///|
-/// Build one lexer shell with all derived state owned by one Markdown session.
-/// The core lexer remains pure; this shell only handles lifecycle and cache
-/// reuse. `ModeRelexFactory` calls this builder once per parser session.
-fn new_markdown_mode_lexer() -> @core.ModeLexer[Token, MarkdownLexMode] {
-  let session = MarkdownLexSession()
-  let lex_step = fn(input : String, pos : Int32, mode : MarkdownLexMode) {
-    session.step(input, pos, mode)
-  }
-  { lex_step, initial_mode: LineStart, }
 }
 
 ///|
 /// Tokenize a full Markdown source string.
-pub fn tokenize(
-  input : String,
-) -> Array[@core.TokenInfo[Token]] raise @core.LexError {
-  let (tokens, _modes) = @core.tokenize_with_modes(
-    new_markdown_mode_lexer(),
+pub fn tokenize(input : String) -> Array[@loom.TokenInfo[Token]] {
+  let result = make_markdown_lexer().lex(
+    @diagnostic.SourceId("markdown"),
     input,
-    EOF,
   )
+  let tokens = result.tokens().iter().collect()
+  tokens.push(@loom.TokenInfo(EOF, len=0))
   tokens
 }

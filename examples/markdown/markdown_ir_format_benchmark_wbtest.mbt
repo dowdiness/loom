@@ -1,6 +1,6 @@
 ///|
 fn markdown_ir_canonical_benchmark_ir_from_source(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> MarkdownIR {
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
@@ -46,7 +46,7 @@ fn markdown_ir_canonical_bounded_failure_limits() -> MarkdownIRCanonicalFormatLi
 ///|
 priv struct MarkdownIRCanonicalBenchmarkCase {
   label : String
-  source_id : @core.SourceId
+  source_id : @diagnostic.SourceId
   ir : MarkdownIR
   limits : MarkdownIRCanonicalFormatLimits
 }
@@ -58,71 +58,81 @@ fn markdown_ir_canonical_benchmark_cases() -> Array[
   [
     {
       label: "first-candidate success",
-      source_id: @core.SourceId("markdown-canonical-benchmark:first-candidate"),
+      source_id: @diagnostic.SourceId(
+        "markdown-canonical-benchmark:first-candidate",
+      ),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
-        @core.SourceId("markdown-canonical-benchmark:first-candidate"),
+        @diagnostic.SourceId("markdown-canonical-benchmark:first-candidate"),
         "plain text\n",
       ),
       limits: markdown_ir_canonical_default_limits(),
     },
     {
       label: "late success",
-      source_id: @core.SourceId("markdown-canonical-benchmark:late-success"),
+      source_id: @diagnostic.SourceId(
+        "markdown-canonical-benchmark:late-success",
+      ),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
-        @core.SourceId("markdown-canonical-benchmark:late-success"),
+        @diagnostic.SourceId("markdown-canonical-benchmark:late-success"),
         "\\*a\\*\n",
       ),
       limits: markdown_ir_canonical_default_limits(),
     },
     {
       label: "bounded failure",
-      source_id: @core.SourceId("markdown-canonical-benchmark:bounded-failure"),
+      source_id: @diagnostic.SourceId(
+        "markdown-canonical-benchmark:bounded-failure",
+      ),
       ir: markdown_ir_canonical_bounded_failure_ir(),
       limits: markdown_ir_canonical_bounded_failure_limits(),
     },
     {
       label: "flat adjacency",
-      source_id: @core.SourceId("markdown-canonical-benchmark:flat-adjacency"),
+      source_id: @diagnostic.SourceId(
+        "markdown-canonical-benchmark:flat-adjacency",
+      ),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
-        @core.SourceId("markdown-canonical-benchmark:flat-adjacency"),
+        @diagnostic.SourceId("markdown-canonical-benchmark:flat-adjacency"),
         "_a_*b*\n",
       ),
       limits: markdown_ir_canonical_default_limits(),
     },
     {
       label: "recursive nesting",
-      source_id: @core.SourceId(
+      source_id: @diagnostic.SourceId(
         "markdown-canonical-benchmark:recursive-nesting",
       ),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
-        @core.SourceId("markdown-canonical-benchmark:recursive-nesting"),
+        @diagnostic.SourceId("markdown-canonical-benchmark:recursive-nesting"),
         "**x *y **z** y* x**\n",
       ),
       limits: markdown_ir_canonical_default_limits(),
     },
     {
       label: "marker-backslash-heavy text",
-      source_id: @core.SourceId("markdown-canonical-benchmark:marker-heavy"),
+      source_id: @diagnostic.SourceId(
+        "markdown-canonical-benchmark:marker-heavy",
+      ),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
-        @core.SourceId("markdown-canonical-benchmark:marker-heavy"),
+        @diagnostic.SourceId("markdown-canonical-benchmark:marker-heavy"),
         "\\*\\_\\[\\]\\(\\)\\&\\<\\>\\`\\\\\n",
       ),
       limits: markdown_ir_canonical_default_limits(),
     },
     {
       label: "link-code opacity",
-      source_id: @core.SourceId("markdown-canonical-benchmark:link-code"),
+      source_id: @diagnostic.SourceId("markdown-canonical-benchmark:link-code"),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
-        @core.SourceId("markdown-canonical-benchmark:link-code"),
+        @diagnostic.SourceId("markdown-canonical-benchmark:link-code"),
         "[\\*literal\\* and `code * _`](u)\n",
       ),
       limits: markdown_ir_canonical_default_limits(),
     },
     {
       label: "Unicode punctuation",
-      source_id: @core.SourceId("markdown-canonical-benchmark:unicode"),
+      source_id: @diagnostic.SourceId("markdown-canonical-benchmark:unicode"),
       ir: markdown_ir_canonical_benchmark_ir_from_source(
-        @core.SourceId("markdown-canonical-benchmark:unicode"),
+        @diagnostic.SourceId("markdown-canonical-benchmark:unicode"),
         "。_a_→*b*😈\n",
       ),
       limits: markdown_ir_canonical_default_limits(),

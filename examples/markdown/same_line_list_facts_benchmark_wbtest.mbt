@@ -24,7 +24,7 @@ fn same_line_list_facts_workload(
   let mut checksum = 0
   for pos in positions {
     let (step, _) = session.step(source, pos, Inline)
-    checksum += next_lex_step_offset(step, source)
+    checksum += next_lex_step_offset(step, pos, source)
   }
   checksum
 }
@@ -37,7 +37,7 @@ fn same_line_list_facts_stateless_workload(
   let mut checksum = 0
   for pos in positions {
     let (step, _) = markdown_lex_step(source, pos, Inline)
-    checksum += next_lex_step_offset(step, source)
+    checksum += next_lex_step_offset(step, pos, source)
   }
   checksum
 }

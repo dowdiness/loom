@@ -4,7 +4,7 @@ fn line_end_offset(source : String, start : Int32, limit : Int32) -> Int32 {
   while pos < limit {
     match char_at(source, pos) {
       Some('\r') | Some('\n') | None => break
-      _ => pos = @core.next_char_offset(source, pos)
+      _ => pos = next_char_offset(source, pos)
     }
   }
   pos
@@ -70,7 +70,7 @@ fn code_fence_close_line_start(
       let mut pos = marker_end
       while pos < line_end {
         match char_at(source, pos) {
-          Some(' ') | Some('\t') => pos = @core.next_char_offset(source, pos)
+          Some(' ') | Some('\t') => pos = next_char_offset(source, pos)
           _ => {
             is_close = false
             break

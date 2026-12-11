@@ -342,13 +342,18 @@ pub impl Show for Token with fn output(self, logger) {
 }
 
 ///|
-pub impl @seam.IsTrivia for Token with fn is_trivia(_self) {
-  false
+pub impl @loom.TokenKinds for Token with fn eof() {
+  EOF
 }
 
 ///|
-pub impl @seam.IsEof for Token with fn is_eof(self) {
-  self == EOF
+pub impl @loom.TokenKinds for Token with fn error() {
+  Error("lex error")
+}
+
+///|
+pub impl @loom.TokenKinds for Token with fn trivia() {
+  []
 }
 
 ///|
@@ -434,12 +439,6 @@ pub extend OrderedListMarker with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub extend OrderedListMarker with Eq::{equal, not_equal}
-
-///|
-pub extend Token with @dowdiness/seam.IsEof::{is_eof}
-
-///|
-pub extend Token with @dowdiness/seam.IsTrivia::{is_trivia}
 
 ///|
 pub extend Token with @dowdiness/seam.ToRawKind::{to_raw}

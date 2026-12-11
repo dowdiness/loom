@@ -1,7 +1,7 @@
 ///|
 test "inline: bold" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "**bold**\n",
   )
   inspect(block, content="Document([Paragraph([Bold([Text(\"bold\")])])])")
@@ -10,7 +10,7 @@ test "inline: bold" {
 ///|
 test "inline: italic" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "*italic*\n",
   )
   inspect(block, content="Document([Paragraph([Italic([Text(\"italic\")])])])")
@@ -20,56 +20,56 @@ test "inline: italic" {
 test "inline: emphasis honors preceding backslash parity" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\" + "\\" + "*em*\n",
     ),
     content="Document([Paragraph([Text(\"\\\\\"), Italic([Text(\"em\")])])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\" + "\\" + "\\" + "\\" + "*em*\n",
     ),
     content="Document([Paragraph([Text(\"\\\\\\\\\"), Italic([Text(\"em\")])])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\" + "\\" + "\\" + "*em*\n",
     ),
     content="Document([Paragraph([Text(\"\\\\*em*\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\* literal *unclosed\n",
     ),
     content="Document([Paragraph([Text(\"* literal *unclosed\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\* literal!*unclosed\n",
     ),
     content="Document([Paragraph([Text(\"* literal!*unclosed\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "[x](\\*u) tail*\n",
     ),
     content="Document([Paragraph([Link([Text(\"x\")], \"\\\\*u\"), Text(\" tail*\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a **b** c*\n",
     ),
     content="Document([Paragraph([Text(\"*a \"), Bold([Text(\"b\")]), Text(\" c*\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "[\\*literal*](/)\n",
     ),
     content="Document([Paragraph([Link([Text(\"*literal*\")], \"/\")])])",
@@ -80,7 +80,7 @@ test "inline: emphasis honors preceding backslash parity" {
 test "inline: escaped emphasis stays literal beside non-BMP text" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*😈*\n",
     ),
     content="Document([Paragraph([Text(\"*😈*\")])])",
@@ -91,35 +91,35 @@ test "inline: escaped emphasis stays literal beside non-BMP text" {
 test "inline: escaped and unmatched emphasis stays literal" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a b**\n",
     ),
     content="Document([Paragraph([Text(\"*a b**\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*\\*literal**\n",
     ),
     content="Document([Paragraph([Text(\"**literal**\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a \\*b***\n",
     ),
     content="Document([Paragraph([Text(\"*a *b***\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a \\*b\nc**\n",
     ),
     content="Document([Paragraph([Text(\"*a *b\"), Text(\" \"), Text(\"c**\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a [oops tail*\n",
     ),
     content="Document([Paragraph([Text(\"*a \"), Text(\"[\"), Text(\"oops tail*\")])])",
@@ -130,21 +130,21 @@ test "inline: escaped and unmatched emphasis stays literal" {
 test "inline: literal emphasis markers stay container-local" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a [x**](/) b*\n",
     ),
     content="Document([Paragraph([Text(\"*a \"), Link([Text(\"x**\")], \"/\"), Text(\" b*\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "[\\*\\*😈**](/)\n",
     ),
     content="Document([Paragraph([Link([Text(\"**😈**\")], \"/\")])])",
   )
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "- \\*a \\*b**\n",
     ),
     content="Document([UnorderedList([UnorderedListItem([Text(\"*a *b**\")])])])",
@@ -154,7 +154,7 @@ test "inline: literal emphasis markers stay container-local" {
 ///|
 test "inline: italic can contain bold" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "*foo **bar** baz*\n",
   )
   inspect(
@@ -166,7 +166,7 @@ test "inline: italic can contain bold" {
 ///|
 test "inline: ordered marker can remain paragraph text inside multiline emphasis" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "*foo\n2. bar*\n",
   )
   inspect(
@@ -178,7 +178,7 @@ test "inline: ordered marker can remain paragraph text inside multiline emphasis
 ///|
 test "inline: unmatched emphasis stays literal at ordered list boundaries" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "1. *foo\n2. bar*\n",
   )
   inspect(
@@ -202,7 +202,7 @@ test "inline: unmatched emphasis stays literal at ordered list boundaries" {
 ///|
 test "inline: inline code" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "`code`\n",
   )
   inspect(block, content="Document([Paragraph([InlineCode(\"code\")])])")
@@ -211,7 +211,7 @@ test "inline: inline code" {
 ///|
 test "inline: link" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "[click](http://example.com)\n",
   )
   inspect(
@@ -223,7 +223,7 @@ test "inline: link" {
 ///|
 test "inline: link destination preserves balanced parentheses" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "[wiki](page_(C).html)\n",
   )
   inspect(
@@ -235,7 +235,7 @@ test "inline: link destination preserves balanced parentheses" {
 ///|
 test "inline: link destination preserves delimiter characters" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "[api](docs/*items*`v1`)\n",
   )
   inspect(
@@ -247,7 +247,7 @@ test "inline: link destination preserves delimiter characters" {
 ///|
 test "inline: bold inside paragraph" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "Hello **world** end\n",
   )
   inspect(
@@ -259,7 +259,7 @@ test "inline: bold inside paragraph" {
 ///|
 test "inline: bold in heading" {
   let block = @markdown.parse_block_ast(
-    @core.SourceId("markdown-inline-test-document"),
+    @diagnostic.SourceId("markdown-inline-test-document"),
     "# **Bold** title\n",
   )
   inspect(
@@ -272,7 +272,7 @@ test "inline: bold in heading" {
 test "inline: equal-length code span preserves unequal interior delimiter run" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "`a``b`\n",
     ),
     content="Document([Paragraph([InlineCode(\"a``b\")])])",
@@ -283,7 +283,7 @@ test "inline: equal-length code span preserves unequal interior delimiter run" {
 test "inline: unmatched code-span run preserves following inline syntax" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "``unclosed *em* [link](/)\n",
     ),
     content=(
@@ -308,7 +308,7 @@ test "inline: unmatched code-span run preserves following inline syntax" {
 test "inline: escaped outer run stays literal before a later code span" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\`literal `code`\n",
     ),
     content="Document([Paragraph([Text(\"`literal \"), InlineCode(\"code\")])])",
@@ -319,7 +319,7 @@ test "inline: escaped outer run stays literal before a later code span" {
 test "inline: escaped literal backtick joins text in link display" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "[\\`literal](/)\n",
     ),
     content="Document([Paragraph([Link([Text(\"`literal\")], \"/\")])])",
@@ -330,7 +330,7 @@ test "inline: escaped literal backtick joins text in link display" {
 test "inline: even backslash parity permits a code span" {
   match
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "\\\\``code``\n",
     ) {
     Document([Paragraph([Text(prefix), InlineCode(value)])]) => {
@@ -345,7 +345,7 @@ test "inline: even backslash parity permits a code span" {
 test "inline: backslash before code-span closer remains raw content" {
   match
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "`a\\`\n",
     ) {
     Document([Paragraph([InlineCode(value)])]) => inspect(value, content="a\\")
@@ -357,7 +357,7 @@ test "inline: backslash before code-span closer remains raw content" {
 test "inline: emphasis delegates maximal code spans to the container index" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "*`a``b`*\n",
     ),
     content="Document([Paragraph([Italic([InlineCode(\"a``b\")])])])",
@@ -368,7 +368,7 @@ test "inline: emphasis delegates maximal code spans to the container index" {
 test "inline: link text delegates maximal code spans to the container index" {
   inspect(
     @markdown.parse_block_ast(
-      @core.SourceId("markdown-inline-test-document"),
+      @diagnostic.SourceId("markdown-inline-test-document"),
       "[`a``b`](/)\n",
     ),
     content="Document([Paragraph([Link([InlineCode(\"a``b\")], \"/\")])])",

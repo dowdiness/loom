@@ -1,13 +1,52 @@
 ///|
+fn delimiter_performance_source_id(
+  source_identity : String,
+) -> @diagnostic.SourceId {
+  @diagnostic.SourceId(source_identity)
+}
+
+///|
 fn delimiter_performance_new_syntax_parser(
   source_identity : String,
   source : String,
-) -> @loom.SyntaxParser {
-  try! @loom.new_syntax_parser(
-    @core.SourceId(source_identity),
+) -> @reactive.ReactiveParser {
+  @reactive.ReactiveParser(
+    @diagnostic.SourceId(source_identity),
     source,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   )
+}
+
+///|
+fn delimiter_performance_apply_edit(
+  parser : @reactive.ReactiveParser,
+  start : Int32,
+  old_len : Int32,
+  new_len : Int32,
+  updated : String,
+) -> Unit {
+  apply_test_edit(parser, TestEdit::new(start, old_len, new_len), updated)
+}
+
+///|
+fn delimiter_performance_assert_matches_fresh(
+  source_identity : String,
+  label : String,
+  parser : @reactive.ReactiveParser,
+  source : String,
+) -> Unit raise {
+  let fresh = delimiter_performance_new_syntax_parser(source_identity, source)
+  guard parser.source().read_or_abort() == source else {
+    fail("unexpected incremental source: " + label)
+  }
+  guard parser.syntax_tree().read_or_abort() ==
+    fresh.syntax_tree().read_or_abort() else {
+    fail("incremental syntax differs from a fresh parse: " + label)
+  }
+  guard parser.diagnostics().read_or_abort().format() ==
+    fresh.diagnostics().read_or_abort().format() else {
+    fail("incremental diagnostics differ from a fresh parse: " + label)
+  }
 }
 
 ///|
@@ -15,11 +54,9 @@ fn delimiter_performance_full_parse_runner(
   source_identity : String,
   source : String,
 ) -> () -> @seam.CstNode {
-  let source_id = @core.SourceId(source_identity)
+  let source_id = @diagnostic.SourceId(source_identity)
   () => {
-    let (cst, _) = parse_cst(source_id, source) catch {
-      _ => abort("parse failed")
-    }
+    let (cst, _) = parse_cst(source_id, source)
     cst
   }
 }

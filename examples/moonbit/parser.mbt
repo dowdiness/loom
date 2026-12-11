@@ -1,20 +1,19 @@
 ///|
 /// Parse to the placeholder AST and diagnostics.
 pub fn parse_moonbit(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> (MoonbitParseShell, @core.DiagnosticSet) raise Failure {
-  let parser = @loom.new_imperative_parser(source_id, source, moonbit_grammar)
-  let snapshot = parser.parse()
-  (snapshot.ast, snapshot.diagnostics)
+) -> (MoonbitParseShell, @loom.DiagnosticSet) {
+  let snap = moonbit_language.parse_once(source_id, source)
+  (moonbit_fold().fold(snap.syntax), snap.diagnostics)
 }
 
 ///|
-/// Parse to a CST and diagnostics through the syntax-only grammar boundary.
-#warnings("-unused_error_type")
+/// Parse to a CST and diagnostics.
 pub fn parse_cst(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> (@seam.CstNode, @core.DiagnosticSet) raise {
-  moonbit_syntax_grammar.parse_cst(source_id, source)
+) -> (@seam.CstNode, @loom.DiagnosticSet) {
+  let snap = moonbit_language.parse_once(source_id, source)
+  (snap.syntax.cst_node(), snap.diagnostics)
 }

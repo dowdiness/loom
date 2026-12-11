@@ -188,7 +188,9 @@ test "issue 966 quoted-list ownership matches CommonMark HTML and CST" {
     assert_commonmark_blockquote_html_regression(
       "quoted-list-ownership", label, source, expected_html,
     )
-    let source_id = @core.SourceId("markdown-quoted-list-ownership-" + label)
+    let source_id = @diagnostic.SourceId(
+      "markdown-quoted-list-ownership-" + label,
+    )
     let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
     assert_true(diagnostics.is_empty())
     let root = @seam.SyntaxNode::from_cst(cst)
@@ -250,7 +252,7 @@ test "issue 966 quoted-list ownership matches CommonMark HTML and CST" {
 
 ///|
 fn quoted_ownership_assert_owned_quote_cst(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> Unit raise {
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
@@ -275,7 +277,7 @@ fn quoted_ownership_assert_owned_quote_cst(
 
 ///|
 fn quoted_ownership_assert_syntax_clean(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> Unit raise {
   assert_true(parser.snapshot().read_or_abort().diagnostics.is_empty())
 }
@@ -283,7 +285,7 @@ fn quoted_ownership_assert_syntax_clean(
 ///|
 fn quoted_ownership_assert_incremental_parity(
   label : String,
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
   expected_html : String,
   widen_continuation~ : Bool = true,
@@ -295,7 +297,9 @@ fn quoted_ownership_assert_incremental_parity(
       Passthrough,
     ).unwrap()
   }
-  let parser = @loom.new_parser(source_id, source, @markdown.markdown_grammar)
+  let parser = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
+  )
   // Semantic attachment collection only retains observed parser views.
   let diagnostics_watch = parser.diagnostics().watch()
   defer diagnostics_watch.dispose()
@@ -303,10 +307,8 @@ fn quoted_ownership_assert_incremental_parity(
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )
-  let syntax_parser = @loom.new_syntax_parser(
-    source_id,
-    source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+  let syntax_parser = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
   let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
   quoted_ownership_assert_syntax_clean(syntax_parser)
@@ -321,7 +323,7 @@ fn quoted_ownership_assert_incremental_parity(
 
   // Insert a blank physical prefix; it does not alter the expected rendered blocks.
   let prefixed = "\n" + source
-  parser.apply_edit(@core.Edit::insert(0, 1), prefixed)
+  apply_test_edit(parser, TestEdit::insert(0, 1), prefixed)
   let prefix_change = @text_change.ChangeSet::ChangeSet(
     source_length=source.length(),
     changes=[
@@ -332,7 +334,7 @@ fn quoted_ownership_assert_incremental_parity(
       ),
     ],
   )
-  syntax_parser.apply_changes(prefix_change, prefixed)
+  syntax_parser.apply_changes(prefix_change)
   quoted_ownership_assert_syntax_clean(syntax_parser)
   let fresh_prefixed = @markdown.parse(prefixed, source_id~)
     .semantic_read()
@@ -356,7 +358,7 @@ fn quoted_ownership_assert_incremental_parity(
     let owned_source = prefixed[:ownership_start].to_owned() +
       "  " +
       prefixed[ownership_start:].to_owned()
-    parser.apply_edit(@core.Edit::insert(ownership_start, 2), owned_source)
+    apply_test_edit(parser, TestEdit::insert(ownership_start, 2), owned_source)
     let owned_change = @text_change.ChangeSet::ChangeSet(
       source_length=prefixed.length(),
       changes=[
@@ -367,7 +369,7 @@ fn quoted_ownership_assert_incremental_parity(
         ),
       ],
     )
-    syntax_parser.apply_changes(owned_change, owned_source)
+    syntax_parser.apply_changes(owned_change)
     quoted_ownership_assert_owned_quote_cst(source_id, owned_source)
     quoted_ownership_assert_syntax_clean(syntax_parser)
     let expected_owned_html = if label is "26-quote-exits-list-with-list" {
@@ -388,8 +390,9 @@ fn quoted_ownership_assert_incremental_parity(
     assert_eq(render(fresh_owned), expected_owned_html)
     let restored_source = owned_source[:ownership_start].to_owned() +
       owned_source[ownership_start + 2:].to_owned()
-    parser.apply_edit(
-      @core.Edit::delete(ownership_start, ownership_start + 2),
+    apply_test_edit(
+      parser,
+      TestEdit::delete(ownership_start, ownership_start + 2),
       restored_source,
     )
     let restore_change = @text_change.ChangeSet::ChangeSet(
@@ -402,7 +405,7 @@ fn quoted_ownership_assert_incremental_parity(
         ),
       ],
     )
-    syntax_parser.apply_changes(restore_change, restored_source)
+    syntax_parser.apply_changes(restore_change)
     quoted_ownership_assert_syntax_clean(syntax_parser)
     let fresh_restored = @markdown.parse(restored_source, source_id~)
       .semantic_read()
@@ -425,7 +428,7 @@ fn quoted_ownership_assert_incremental_parity(
       let wider = prefixed[:edit_start].to_owned() +
         " " +
         prefixed[edit_start:].to_owned()
-      parser.apply_edit(@core.Edit::insert(edit_start, 1), wider)
+      apply_test_edit(parser, TestEdit::insert(edit_start, 1), wider)
       let wide_change = @text_change.ChangeSet::ChangeSet(
         source_length=prefixed.length(),
         changes=[
@@ -436,7 +439,7 @@ fn quoted_ownership_assert_incremental_parity(
           ),
         ],
       )
-      syntax_parser.apply_changes(wide_change, wider)
+      syntax_parser.apply_changes(wide_change)
       quoted_ownership_assert_syntax_clean(syntax_parser)
       let fresh_wider = @markdown.parse(wider, source_id~).semantic_read().ir()
       assert_true(parser.diagnostics().read_or_abort().is_empty())
@@ -454,8 +457,9 @@ fn quoted_ownership_assert_incremental_parity(
         let narrow_start = edit_start
         let narrower = wider[:narrow_start].to_owned() +
           wider[narrow_start + 2:].to_owned()
-        parser.apply_edit(
-          @core.Edit::delete(narrow_start, narrow_start + 2),
+        apply_test_edit(
+          parser,
+          TestEdit::delete(narrow_start, narrow_start + 2),
           narrower,
         )
         let narrow_change = @text_change.ChangeSet::ChangeSet(
@@ -468,7 +472,7 @@ fn quoted_ownership_assert_incremental_parity(
             ),
           ],
         )
-        syntax_parser.apply_changes(narrow_change, narrower)
+        syntax_parser.apply_changes(narrow_change)
         quoted_ownership_assert_syntax_clean(syntax_parser)
         let fresh_narrower = @markdown.parse(narrower, source_id~)
           .semantic_read()
@@ -487,7 +491,7 @@ fn quoted_ownership_assert_incremental_parity(
         let restored = narrower[:narrow_start].to_owned() +
           "  " +
           narrower[narrow_start:].to_owned()
-        parser.apply_edit(@core.Edit::insert(narrow_start, 2), restored)
+        apply_test_edit(parser, TestEdit::insert(narrow_start, 2), restored)
         let restore_change = @text_change.ChangeSet::ChangeSet(
           source_length=narrower.length(),
           changes=[
@@ -498,7 +502,7 @@ fn quoted_ownership_assert_incremental_parity(
             ),
           ],
         )
-        syntax_parser.apply_changes(restore_change, restored)
+        syntax_parser.apply_changes(restore_change)
         quoted_ownership_assert_syntax_clean(syntax_parser)
         let fresh_restored = @markdown.parse(restored, source_id~)
           .semantic_read()
@@ -523,7 +527,7 @@ test "issue 966 quoted ownership remains fresh across keyed and document updates
   for (label, source, expected_html) in quoted_ownership_cases() {
     quoted_ownership_assert_incremental_parity(
       label,
-      @core.SourceId("markdown-quoted-list-updates-" + label),
+      @diagnostic.SourceId("markdown-quoted-list-updates-" + label),
       source,
       expected_html,
     )
@@ -549,7 +553,7 @@ test "quoted list sibling separators retain the next marker columns" {
     )
     quoted_ownership_assert_incremental_parity(
       label,
-      @core.SourceId("quoted-sibling-" + label),
+      @diagnostic.SourceId("quoted-sibling-" + label),
       source,
       expected,
       widen_continuation=false,
@@ -569,22 +573,22 @@ test "nested quoted fence edits preserve literal quote content" {
       "  > literal\n" +
       prefix +
       "  ```\n"
-    let source_id = @core.SourceId("nested-quoted-fence")
+    let source_id = @diagnostic.SourceId("nested-quoted-fence")
     let expected = Array::make(depth, "<blockquote>\n").join("") +
       "<ul>\n<li>plain\n<pre><code>&gt; literal\n</code></pre>\n</li>\n</ul>\n" +
       Array::make(depth, "</blockquote>\n").join("")
     quoted_ownership_assert_incremental_parity(
       "nested-fence", source_id, source, expected,
     )
-    let parser = @loom.new_parser(source_id, source, @markdown.markdown_grammar)
+    let parser = @reactive.ReactiveParser(
+      source_id, source, @markdown.markdown_language,
+    )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
     )
     defer attachment.dispose()
-    let syntax_parser = @loom.new_syntax_parser(
-      source_id,
-      source,
-      @markdown.markdown_grammar.to_syntax_grammar(),
+    let syntax_parser = @reactive.ReactiveParser(
+      source_id, source, @markdown.markdown_language,
     )
     let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
     let initial = @markdown.parse(source, source_id~).semantic_read().ir()
@@ -597,7 +601,7 @@ test "nested quoted fence edits preserve literal quote content" {
     let changed = source[:start].to_owned() +
       "edited" +
       source[start + 7:].to_owned()
-    parser.apply_edit(@core.Edit::new(start, 7, 6), changed)
+    apply_test_edit(parser, TestEdit::new(start, 7, 6), changed)
     syntax_parser.apply_changes(
       @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
         @text_change.TextChange::ReplaceRange(
@@ -606,7 +610,6 @@ test "nested quoted fence edits preserve literal quote content" {
           inserted="edited",
         ),
       ]),
-      changed,
     )
     let fresh = @markdown.parse(changed, source_id~).semantic_read().ir()
     assert_eq(attachment.document(), fresh)
@@ -631,7 +634,7 @@ test "quoted fence ends when its physical quote depth decreases" {
   let expected = "<blockquote>\n<blockquote>\n<pre><code></code></pre>\n</blockquote>\n<p>only outer</p>\n<blockquote>\n<pre><code></code></pre>\n</blockquote>\n</blockquote>\n"
   quoted_ownership_assert_incremental_parity(
     "fence-depth-exit",
-    @core.SourceId("fence-depth-exit"),
+    @diagnostic.SourceId("fence-depth-exit"),
     source,
     expected,
   )
@@ -644,14 +647,15 @@ test "detached quoted fence replay stops at the preceding quoted close" {
   let session = @markdown.MarkdownLexSession::MarkdownLexSession()
   let (prefix, mode) = session.step(source, start, QuotedCodeBlock(3, '`'))
   match prefix {
-    Produced(info, next_offset~) => {
-      assert_true(info.token is BlockQuoteMarker)
+    @loom.LexStep::Token(tok, len~) => {
+      assert_true(tok is BlockQuoteMarker)
+      let next_offset = start + len
       assert_eq(next_offset, start + 2)
       let (body, _) = session.step(source, next_offset, mode)
       match body {
-        Produced(info, next_offset~) => {
-          assert_true(info.token is CodeText("new"))
-          assert_eq(next_offset, start + 5)
+        @loom.LexStep::Token(tok, len~) => {
+          assert_true(tok is CodeText("new"))
+          assert_eq(next_offset + len, start + 5)
         }
         _ => fail("expected the later fence's code body")
       }
@@ -673,9 +677,9 @@ test "detached quoted fence EOF retains its depth for an appended line" {
   let appended = source + "> > new\n> > ```\n"
   let (prefix, _) = session.step(appended, source.length(), mode)
   match prefix {
-    Produced(info, next_offset~) => {
-      assert_true(info.token is BlockQuoteMarker)
-      assert_eq(next_offset, source.length() + 4)
+    @loom.LexStep::Token(tok, len~) => {
+      assert_true(tok is BlockQuoteMarker)
+      assert_eq(source.length() + len, source.length() + 4)
     }
     _ => fail("expected both retained quote markers after EOF append")
   }
@@ -711,7 +715,7 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
     ),
   ]
   for (label, source, expected) in cases {
-    let source_id = @core.SourceId("list-owned-fence-" + label)
+    let source_id = @diagnostic.SourceId("list-owned-fence-" + label)
     quoted_ownership_assert_incremental_parity(
       label,
       source_id,
@@ -719,7 +723,9 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
       expected,
       widen_continuation=false,
     )
-    let parser = @loom.new_parser(source_id, source, @markdown.markdown_grammar)
+    let parser = @reactive.ReactiveParser(
+      source_id, source, @markdown.markdown_language,
+    )
     let diagnostics = parser.diagnostics().watch()
     defer diagnostics.dispose()
     assert_true(diagnostics.read_or_abort().is_empty())
@@ -727,10 +733,8 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
       parser,
     )
     defer attachment.dispose()
-    let syntax_parser = @loom.new_syntax_parser(
-      source_id,
-      source,
-      @markdown.markdown_grammar.to_syntax_grammar(),
+    let syntax_parser = @reactive.ReactiveParser(
+      source_id, source, @markdown.markdown_language,
     )
     let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
     let initial = attachment.document()
@@ -742,7 +746,7 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
     let changed = source[:start].to_owned() +
       "edited" +
       source[start + 4:].to_owned()
-    parser.apply_edit(@core.Edit::new(start, 4, 6), changed)
+    apply_test_edit(parser, TestEdit::new(start, 4, 6), changed)
     syntax_parser.apply_changes(
       @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
         @text_change.TextChange::ReplaceRange(
@@ -751,7 +755,6 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
           inserted="edited",
         ),
       ]),
-      changed,
     )
     let fresh = @markdown.parse(changed, source_id~).semantic_read().ir()
     assert_eq(attachment.document(), fresh)
@@ -816,8 +819,9 @@ test "quoted fence ownership bands agree in cold and session stepping" {
       )
       for path, prefix_step in [step, cold_step] {
         match prefix_step {
-          Produced(info, next_offset~) => {
-            assert_true(info.token is BlockQuoteMarker)
+          @loom.LexStep::Token(tok, len~) => {
+            assert_true(tok is BlockQuoteMarker)
+            let next_offset = opening.length() + len
             if next_offset != opening.length() + prefix.length() {
               fail("prefix \{Repr(prefix)}, path \{path}: \{next_offset}")
             }
@@ -831,9 +835,12 @@ test "quoted fence ownership bands agree in cold and session stepping" {
         mode,
       )
       match body {
-        Produced(info, next_offset~) => {
-          assert_true(info.token is CodeText("code"))
-          assert_eq(next_offset, opening.length() + prefix.length() + 4)
+        @loom.LexStep::Token(tok, len~) => {
+          assert_true(tok is CodeText("code"))
+          assert_eq(
+            opening.length() + prefix.length() + len,
+            opening.length() + prefix.length() + 4,
+          )
         }
         _ => fail("expected code after the list-owned quote prefix")
       }
@@ -845,9 +852,9 @@ test "quoted fence ownership bands agree in cold and session stepping" {
   let appended = source + ">     > new\n>     > ```\n"
   let (prefix, _) = session.step(appended, source.length(), mode)
   match prefix {
-    Produced(info, next_offset~) => {
-      assert_true(info.token is BlockQuoteMarker)
-      assert_eq(next_offset, source.length() + 8)
+    @loom.LexStep::Token(tok, len~) => {
+      assert_true(tok is BlockQuoteMarker)
+      assert_eq(source.length() + len, source.length() + 8)
     }
     _ => fail("expected retained list indentation after EOF append")
   }
@@ -872,7 +879,7 @@ test "review 967 quoted list tabs use physical columns" {
     ] {
     quoted_ownership_assert_incremental_parity(
       "physical-tab-columns",
-      @core.SourceId("physical-tab-columns"),
+      @diagnostic.SourceId("physical-tab-columns"),
       source,
       expected,
       widen_continuation=false,
@@ -899,7 +906,7 @@ test "review 967 indented code consumes every enclosing quote" {
     ] {
     quoted_ownership_assert_incremental_parity(
       "indented-quote-depth",
-      @core.SourceId("indented-quote-depth"),
+      @diagnostic.SourceId("indented-quote-depth"),
       source,
       expected,
       widen_continuation=false,
@@ -938,7 +945,7 @@ test "review 967 quoted HTML preserves list ownership" {
     ] {
     quoted_ownership_assert_incremental_parity(
       "quoted-list-html",
-      @core.SourceId("quoted-list-html"),
+      @diagnostic.SourceId("quoted-list-html"),
       source,
       expected,
       widen_continuation=false,
@@ -970,18 +977,18 @@ test "review 967 body and ownership edits agree across parser APIs" {
         "<blockquote>\n<ul>\n<li>foo\n<div>\noutside\n</li>\n</ul>\n</blockquote>\n",
       ),
     ] {
-    let source_id = @core.SourceId(label)
-    let parser = @loom.new_parser(source_id, source, @markdown.markdown_grammar)
+    let source_id = @diagnostic.SourceId(label)
+    let parser = @reactive.ReactiveParser(
+      source_id, source, @markdown.markdown_language,
+    )
     let diagnostics = parser.diagnostics().watch()
     defer diagnostics.dispose()
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
     )
     defer attachment.dispose()
-    let syntax_parser = @loom.new_syntax_parser(
-      source_id,
-      source,
-      @markdown.markdown_grammar.to_syntax_grammar(),
+    let syntax_parser = @reactive.ReactiveParser(
+      source_id, source, @markdown.markdown_language,
     )
     let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
     let initial = @markdown.parse(source, source_id~).semantic_read().ir()
@@ -1012,8 +1019,9 @@ test "review 967 body and ownership edits agree across parser APIs" {
         (source, changed, deleted, inserted),
         (changed, source, inserted, deleted),
       ] {
-      parser.apply_edit(
-        @core.Edit::new(start, removed.length(), added.length()),
+      apply_test_edit(
+        parser,
+        TestEdit::new(start, removed.length(), added.length()),
         after,
       )
       syntax_parser.apply_changes(
@@ -1024,7 +1032,6 @@ test "review 967 body and ownership edits agree across parser APIs" {
             inserted=added,
           ),
         ]),
-        after,
       )
       let fresh = @markdown.parse(after, source_id~).semantic_read().ir()
       assert_eq(attachment.document(), fresh)
@@ -1055,17 +1062,17 @@ test "review 967 body and ownership edits agree across parser APIs" {
 
 ///|
 test "quoted list body edit then ownership edit and undo stays consumer-safe" {
-  let source_id = @core.SourceId("quoted-list-body-ownership-undo")
+  let source_id = @diagnostic.SourceId("quoted-list-body-ownership-undo")
   let source = "> 10. foo\n> \t# bar\n"
-  let parser = @loom.new_parser(source_id, source, @markdown.markdown_grammar)
+  let parser = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
+  )
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )
   defer attachment.dispose()
-  let syntax_parser = @loom.new_syntax_parser(
-    source_id,
-    source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+  let syntax_parser = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
   let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
   let check = fn(current : String, expected_html : String) raise {
@@ -1086,7 +1093,7 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
   let body_edited = source[:body_start].to_owned() +
     "FOO" +
     source[body_start + 3:].to_owned()
-  parser.apply_edit(@core.Edit::new(body_start, 3, 3), body_edited)
+  apply_test_edit(parser, TestEdit::new(body_start, 3, 3), body_edited)
   syntax_parser.apply_changes(
     @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
       @text_change.TextChange::ReplaceRange(
@@ -1095,7 +1102,6 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
         inserted="FOO",
       ),
     ]),
-    body_edited,
   )
   check(
     body_edited, "<blockquote>\n<ol start=\"10\">\n<li>FOO</li>\n</ol>\n<h1>bar</h1>\n</blockquote>\n",
@@ -1106,7 +1112,7 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
   let owned = body_edited[:ownership_start].to_owned() +
     "  " +
     body_edited[ownership_start:].to_owned()
-  parser.apply_edit(@core.Edit::insert(ownership_start, 2), owned)
+  apply_test_edit(parser, TestEdit::insert(ownership_start, 2), owned)
   syntax_parser.apply_changes(
     @text_change.ChangeSet::ChangeSet(source_length=body_edited.length(), changes=[
       @text_change.TextChange::ReplaceRange(
@@ -1115,7 +1121,6 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
         inserted="  ",
       ),
     ]),
-    owned,
   )
   check(
     owned, "<blockquote>\n<ol start=\"10\">\n<li>FOO\n<h1>bar</h1>\n</li>\n</ol>\n</blockquote>\n",
@@ -1123,8 +1128,9 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
 
   let restored = owned[:ownership_start].to_owned() +
     owned[ownership_start + 2:].to_owned()
-  parser.apply_edit(
-    @core.Edit::delete(ownership_start, ownership_start + 2),
+  apply_test_edit(
+    parser,
+    TestEdit::delete(ownership_start, ownership_start + 2),
     restored,
   )
   syntax_parser.apply_changes(
@@ -1135,7 +1141,6 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
         inserted="",
       ),
     ]),
-    restored,
   )
   check(
     restored, "<blockquote>\n<ol start=\"10\">\n<li>FOO</li>\n</ol>\n<h1>bar</h1>\n</blockquote>\n",
@@ -1144,25 +1149,26 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
 
 ///|
 test "nested quoted list code at EOF invalidates on appended owned line" {
-  let source_id = @core.SourceId("nested-quoted-list-code-eof-append")
+  let source_id = @diagnostic.SourceId("nested-quoted-list-code-eof-append")
   let source = "> > - foo\n> >\n> >       one"
   let appended = source + "\n> >       two\n"
-  let parser = @loom.new_parser(source_id, source, @markdown.markdown_grammar)
+  let parser = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
+  )
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )
   defer attachment.dispose()
-  let syntax_parser = @loom.new_syntax_parser(
-    source_id,
-    source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+  let syntax_parser = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
   let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
   let initial = @markdown.parse(source, source_id~).semantic_read().ir()
   assert_eq(attachment.document(), initial)
   assert_eq(updates.document_update().document().semantic_read().ir(), initial)
-  parser.apply_edit(
-    @core.Edit::insert(source.length(), appended.length() - source.length()),
+  apply_test_edit(
+    parser,
+    TestEdit::insert(source.length(), appended.length() - source.length()),
     appended,
   )
   syntax_parser.apply_changes(
@@ -1173,7 +1179,6 @@ test "nested quoted list code at EOF invalidates on appended owned line" {
         inserted=appended[source.length():].to_owned(),
       ),
     ]),
-    appended,
   )
   let fresh = @markdown.parse(appended, source_id~).semantic_read().ir()
   quoted_ownership_assert_no_recovery(fresh)
@@ -1190,14 +1195,7 @@ test "nested quoted list code at EOF invalidates on appended owned line" {
 
 ///|
 test "quoted fallback preserves entry context and reuses certified items" {
-  let base = @markdown.markdown_grammar.to_syntax_grammar()
-  let grammar = @loom.SyntaxGrammar::new(
-    spec=base.spec,
-    lex=base.lex,
-    incremental_relex_enabled=base.incremental_relex_enabled,
-    mode_relex=base.mode_relex,
-    block_reparse_spec=None,
-  )
+  let grammar = @markdown.markdown_language
   let rows : Array[String] = []
   for index in 0..<20 {
     rows.push(
@@ -1209,12 +1207,12 @@ test "quoted fallback preserves entry context and reuses certified items" {
   let source = rows.join("")
   let start = source.find("item_10").unwrap()
   let changed = source[:start].to_owned() + "I" + source[start + 1:].to_owned()
-  let source_id = @core.SourceId("quoted-list-certified-reuse")
-  let parser = @loom.new_syntax_parser(source_id, source, grammar)
+  let source_id = @diagnostic.SourceId("quoted-list-certified-reuse")
+  let parser = @reactive.ReactiveParser(source_id, source, grammar)
   let snapshot = parser.snapshot().watch()
   defer snapshot.dispose()
   ignore(snapshot.read_or_abort())
-  parser.apply_edit(@core.Edit::new(start, 1, 1), changed)
+  apply_test_edit(parser, TestEdit::new(start, 1, 1), changed)
   let after = snapshot.read_or_abort()
   let (fresh, diagnostics) = @markdown.parse_cst(source_id, changed)
   assert_eq(after.syntax.cst_node(), fresh)
@@ -1227,26 +1225,27 @@ test "quoted fallback preserves entry context and reuses certified items" {
       (
         "> 9. lead\n>\n>      <div>\n>      body\n>    outside\n>\n",
         "> 10. lead\n>\n>      <div>\n>      body\n>    outside\n>\n",
-        @core.Edit::new(2, 1, 2),
+        TestEdit::new(2, 1, 2),
       ),
       (
         "> > first paragraph\n> > continued\n> >\n> > second paragraph\n> > continued\n",
         "> first paragraph\n> > continued\n> >\n> > second paragraph\n> > continued\n",
-        @core.Edit::new(0, 2, 0),
+        TestEdit::new(0, 2, 0),
       ),
     ] {
-    let contextual = @loom.new_syntax_parser(source_id, original, grammar)
+    let contextual = @reactive.ReactiveParser(source_id, original, grammar)
     let watched = contextual.snapshot().watch()
     defer watched.dispose()
     let initial = watched.read_or_abort()
-    contextual.apply_edit(edit, updated)
+    apply_test_edit(contextual, edit, updated)
     let result = watched.read_or_abort()
     let (expected, diagnostics) = @markdown.parse_cst(source_id, updated)
     assert_eq(result.syntax.cst_node(), expected)
     assert_eq(result.diagnostics, diagnostics)
     assert_eq(result.syntax.text(), updated)
-    contextual.apply_edit(
-      @core.Edit::new(edit.start, edit.new_len, edit.old_len),
+    apply_test_edit(
+      contextual,
+      TestEdit::new(edit.start, edit.new_len, edit.old_len),
       original,
     )
     let restored = watched.read_or_abort()

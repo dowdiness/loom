@@ -213,3 +213,13 @@ pub extend SyntaxKind with Eq::{equal, not_equal}
 
 ///|
 pub extend SyntaxKind with Show::{output, to_string}
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with fn root() {
+  DocumentNode
+}
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with fn error() {
+  ErrorNode
+}

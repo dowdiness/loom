@@ -231,7 +231,7 @@ pub fn MarkdownLexSession::step(
   input : String,
   pos : Int32,
   mode : MarkdownLexMode,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   self.ensure_source(input, pos)
   let (detached_opening_indent, quote_indents) = match mode {
     CodeBlock(fence_length, fence_character)
@@ -271,7 +271,7 @@ pub fn MarkdownLexSession::step(
     self.line_facts_cache,
     quote_indents~,
   )
-  let next_pos = next_lex_step_offset(step, input)
+  let next_pos = next_lex_step_offset(step, pos, input)
   match next_mode {
     CodeBlock(fence_length, fence_character)
     | QuotedCodeBlock(fence_length, fence_character) => {

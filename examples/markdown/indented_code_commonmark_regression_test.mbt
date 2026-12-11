@@ -4,7 +4,7 @@ fn assert_commonmark_indented_code_regression(
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-commonmark-indented-code-" + example.to_string(),
   )
   let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
@@ -95,7 +95,7 @@ test "incremental: indented code content edit matches full parse" {
     assert_block_container_incremental_parity(
       "indented-code content edit",
       "    foo\n",
-      @core.Edit::new("    ".length(), "foo".length(), "bar".length()),
+      TestEdit::new("    ".length(), "foo".length(), "bar".length()),
       "    bar\n",
     ),
   )
@@ -107,7 +107,7 @@ test "incremental: indented code indent boundary matches full parse" {
     assert_block_container_incremental_parity(
       "indented-code indent boundary three to four spaces",
       "   foo\n",
-      @core.Edit::insert(0, " ".length()),
+      TestEdit::insert(0, " ".length()),
       "    foo\n",
     ),
   )
@@ -119,7 +119,7 @@ test "incremental: indented code construction matches full parse" {
     assert_block_container_incremental_parity(
       "indented-code construct four-space prefix",
       "foo\n",
-      @core.Edit::insert(0, "    ".length()),
+      TestEdit::insert(0, "    ".length()),
       "    foo\n",
     ),
   )
@@ -131,7 +131,7 @@ test "incremental: indented code destruction matches full parse" {
     assert_block_container_incremental_parity(
       "indented-code destroy four-space prefix",
       "    foo\n",
-      @core.Edit::delete(0, "    ".length()),
+      TestEdit::delete(0, "    ".length()),
       "foo\n",
     ),
   )
@@ -143,7 +143,7 @@ test "incremental: indented code html continuation matches full parse" {
     assert_block_container_incremental_parity(
       "indented-code html literal continuation",
       "    <a/>\n",
-      @core.Edit::insert("    <a/>\n".length(), "    *hi*\n".length()),
+      TestEdit::insert("    <a/>\n".length(), "    *hi*\n".length()),
       "    <a/>\n    *hi*\n",
     ),
   )
@@ -155,7 +155,7 @@ test "incremental: indented code extra content line matches full parse" {
     assert_block_container_incremental_parity(
       "indented-code insert interior content line",
       "    foo\n    baz\n",
-      @core.Edit::insert("    foo\n".length(), "    bar\n".length()),
+      TestEdit::insert("    foo\n".length(), "    bar\n".length()),
       "    foo\n    bar\n    baz\n",
     ),
   )
@@ -167,7 +167,7 @@ test "incremental: fence-looking indented closer matches full parse" {
     assert_block_container_incremental_parity(
       "indented-code 134 closer",
       "    ```\n    aaa\n",
-      @core.Edit::insert("    ```\n    aaa\n".length(), "    ```\n".length()),
+      TestEdit::insert("    ```\n    aaa\n".length(), "    ```\n".length()),
       "    ```\n    aaa\n    ```\n",
     ),
   )
@@ -180,7 +180,7 @@ test "incremental: relex does not borrow a later fence indent" {
     assert_block_container_incremental_parity(
       "earlier fence relex with later open fence",
       source,
-      @core.Edit::replace(4, 10, 12),
+      TestEdit::replace(4, 10, 12),
       "```\n    ```\n```\n- item\n    ```\nlater\n",
     ),
   )
@@ -192,7 +192,7 @@ test "incremental: list-item fence at document column four stays fenced" {
     assert_block_container_incremental_parity(
       "list-item fence closer at column four",
       "- item\n    ```\n    aaa\n",
-      @core.Edit::insert(
+      TestEdit::insert(
         "- item\n    ```\n    aaa\n".length(),
         "    ```\n".length(),
       ),

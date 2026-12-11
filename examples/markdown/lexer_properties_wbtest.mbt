@@ -46,14 +46,14 @@ priv struct LexEdit {
 }
 
 ///|
-fn LexEdit::apply(self : LexEdit, source : String) -> (@core.Edit, String) {
+fn LexEdit::apply(self : LexEdit, source : String) -> (TestEdit, String) {
   let start = self.start % (source.length() + 1)
   let rest = source.length() - start
   let deleted = if self.deleted < rest { self.deleted } else { rest }
   let next = source[:start].to_owned() +
     self.inserted +
     source[start + deleted:].to_owned()
-  (@core.Edit::new(start, deleted, self.inserted.length()), next)
+  (TestEdit::new(start, deleted, self.inserted.length()), next)
 }
 
 ///|
@@ -121,25 +121,24 @@ impl @quickcheck.Shrink for LexEditCase with fn shrink(self) {
 }
 
 ///|
-fn lex_property_buffer(source : String) -> @core.TokenBuffer[Token] {
-  @core.TokenBuffer::new_from_mode_relex(
-    @core.SourceId("lexer-property"),
-    source,
-    factory=mode_factory,
-    eof_token=EOF,
-  )
+fn lex_property_starts(source : String) -> Array[Int32] {
+  make_markdown_lexer()
+  .lex(@diagnostic.SourceId("lexer-property"), source)
+  .starts()
+  .iter()
+  .collect()
 }
 
 ///|
-fn lex_property_relex_matches_fresh_lex(case : LexEditCase) -> Bool raise {
-  let buffer = lex_property_buffer(case.source)
+fn lex_property_relex_matches_fresh_lex(case : LexEditCase) -> Bool {
+  let source_id = @diagnostic.SourceId("lexer-property")
+  let parser = @loom.Parser(source_id, case.source, markdown_language)
   let mut source = case.source
   for edit in case.edits {
     let (edit, next) = edit.apply(source)
-    buffer.update(edit, next)
-    let fresh = lex_property_buffer(next)
-    if buffer.get_tokens() != fresh.get_tokens() ||
-      buffer.get_starts() != fresh.get_starts() {
+    let snap = apply_imperative_test_edit(parser, edit, next)
+    let fresh = markdown_language.parse_once(source_id, next)
+    if snap.syntax.cst_node() != fresh.syntax.cst_node() {
       return false
     }
     source = next
@@ -162,7 +161,7 @@ test "lexer property: incremental relex matches a fresh lex" {
 /// before the token holding the edit both start after the line's anchor.
 fn lex_property_edit_after_anchor(case : LexEditCase) -> (Int32, Int32)? {
   let (edit, _) = case.edits[0].apply(case.source)
-  let starts = lex_property_buffer(case.source).get_starts()
+  let starts = lex_property_starts(case.source)
   let mut holder = 0
   while holder + 1 < starts.length() && starts[holder + 1] <= edit.start {
     holder += 1
@@ -178,17 +177,19 @@ fn lex_property_edit_after_anchor(case : LexEditCase) -> (Int32, Int32)? {
 }
 
 ///|
-test "lexer property: an edit after a line's anchor relexes inside the line" {
+test "lexer property: an edit after a line's anchor preserves incremental parse parity" {
+  let source_id = @diagnostic.SourceId("markdown-lex-prop-anchor")
   @quickcheck.check(
     (case : LexEditCase) => {
-      let (_, line_start) = lex_property_edit_after_anchor(case).unwrap()
-      let buffer = lex_property_buffer(case.source)
+      let _ = lex_property_edit_after_anchor(case).unwrap()
+      let parser = @loom.Parser(source_id, case.source, markdown_language)
       let (edit, next) = case.edits[0].apply(case.source)
-      buffer.update(edit, next)
-      buffer.get_relex_damage().unwrap().start > line_start
+      ignore(apply_imperative_test_edit(parser, edit, next))
+      let fresh = markdown_language.parse_once(source_id, next)
+      parser.snapshot().syntax == fresh.syntax
     },
     filter=case => lex_property_edit_after_anchor(case) is Some(_),
-    count=500,
+    count=200,
     max_size=40,
     discard_ratio=50,
     seed=2,

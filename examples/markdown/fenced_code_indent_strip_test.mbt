@@ -4,7 +4,7 @@ fn assert_commonmark_fenced_indent_strip(
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-commonmark-fenced-indent-strip-" + example.to_string(),
   )
   let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
@@ -55,7 +55,7 @@ test "incremental: fenced indent strip matches full parse" {
     assert_block_container_incremental_parity(
       "fenced-code indent-strip opening space",
       "```\n aaa\naaa\n```\n",
-      @core.Edit::insert(0, " ".length()),
+      TestEdit::insert(0, " ".length()),
       " ```\n aaa\naaa\n```\n",
     ),
   )

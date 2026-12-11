@@ -68,9 +68,9 @@ fn probe_kind(token : Token) -> ProbeTokenKind {
 fn probe_container_from_source(
   source : String,
   container_end : Int32,
-) -> ProbeContainer raise @core.LexError {
+) -> ProbeContainer raise Failure {
   guard 0 <= container_end && container_end <= source.length() else {
-    raise @core.LexError("container end is outside source")
+    raise Failure("container end is outside source")
   }
   let infos = tokenize(source)
   let tokens : Array[ProbeToken] = []
@@ -87,7 +87,7 @@ fn probe_container_from_source(
     }
   }
   guard boundary_aligned else {
-    raise @core.LexError("container end must align to a token boundary")
+    raise Failure("container end must align to a token boundary")
   }
   { tokens, end: container_end, }
 }
@@ -206,13 +206,13 @@ test "delimiter frontier: rejects non-boundary and out-of-range ends" {
     let _ = probe_container_from_source("abc", 1)
     false
   } catch {
-    @core.LexError(_) => true
+    Failure(_) => true
   }
   let outside_raised = try {
     let _ = probe_container_from_source("abc", 4)
     false
   } catch {
-    @core.LexError(_) => true
+    Failure(_) => true
   }
   inspect(interior_raised, content="true")
   inspect(outside_raised, content="true")
@@ -341,31 +341,3 @@ test "delimiter frontier: third run remains unmatched" {
   inspect(first.token_index, content="2")
   inspect(third is None, content="true")
 }
-
-///|
-test "parser context baseline token_at scans delimiter facts without moving" {
-  let source_id = @core.SourceId("markdown-delimiter-frontier-parser-context")
-  let source = "`a\n`b`"
-  let tokens = tokenize(source) catch { _ => abort("lexer failed") }
-  let ctx = @core.ParserContext::new(source_id, tokens, source, markdown_spec)
-  let before = ctx.peek_index(0)
-  let before_third = ctx.peek_index(2)
-  let (first, first_end) = ctx.token_at(0, 0)
-  let (second, second_end) = ctx.token_at(first_end, 0)
-  let (third, third_end) = ctx.token_at(second_end, 0)
-  let (after_boundary, after_boundary_end) = ctx.token_at(third_end, 0)
-  inspect(second is Text(_), content="true")
-  inspect(before is Backtick, content="true")
-  inspect(first is Backtick, content="true")
-  inspect(first_end, content="1")
-  inspect(second_end, content="2")
-  inspect(third is Newline, content="true")
-  inspect(third_end, content="3")
-  inspect(after_boundary is Backtick, content="true")
-  inspect(after_boundary_end, content="4")
-  inspect(ctx.peek_index(0) == before, content="true")
-  inspect(ctx.peek_index(2) == before_third, content="true")
-}
-
-///|
-pub extend ProbeTokenKind with Eq::{equal, not_equal}

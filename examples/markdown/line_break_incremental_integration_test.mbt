@@ -1,9 +1,9 @@
 ///|
 fn assert_line_break_incremental_projection_parity(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   label : String,
   source : String,
-  edit : @core.Edit,
+  edit : TestEdit,
   updated : String,
   expected_html : String,
 ) -> Unit raise {
@@ -12,11 +12,13 @@ fn assert_line_break_incremental_projection_parity(
       source_id, label, source, edit, updated,
     ),
   )
-  let incremental = @loom.new_parser(
-    source_id, source, @markdown.markdown_grammar,
+  let incremental = @reactive.ReactiveParser(
+    source_id, source, @markdown.markdown_language,
   )
-  incremental.apply_edit(edit, updated)
-  let fresh = @loom.new_parser(source_id, updated, @markdown.markdown_grammar)
+  apply_test_edit(incremental, edit, updated)
+  let fresh = @reactive.ReactiveParser(
+    source_id, updated, @markdown.markdown_language,
+  )
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
@@ -28,7 +30,7 @@ fn assert_line_break_incremental_projection_parity(
     source_id, fresh_syntax, fresh_diagnostics,
   )
   assert_eq(incremental_diagnostics, fresh_diagnostics)
-  assert_eq(incremental.ast().read_or_abort(), fresh.ast().read_or_abort())
+  assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   assert_eq(incremental_ir, fresh_ir)
   assert_eq(
     @markdown.project_markdown_roles(incremental_syntax),
@@ -50,39 +52,39 @@ fn assert_line_break_incremental_projection_parity(
 
 ///|
 test "incremental line breaks: construction, destruction, surfaces, and neighbors match fresh" {
-  let cases : Array[(String, String, @core.Edit, String, String)] = [
+  let cases : Array[(String, String, TestEdit, String, String)] = [
     (
       "soft break construction",
       "foobar\n\nTail\n",
-      @core.Edit::insert("foo".length(), 1),
+      TestEdit::insert("foo".length(), 1),
       "foo\nbar\n\nTail\n",
       "<p>foo\nbar</p>\n<p>Tail</p>\n",
     ),
     (
       "trailing-space hard break construction",
       "foo \nbar\n\nTail\n",
-      @core.Edit::insert("foo ".length(), 1),
+      TestEdit::insert("foo ".length(), 1),
       "foo  \nbar\n\nTail\n",
       "<p>foo<br />\nbar</p>\n<p>Tail</p>\n",
     ),
     (
       "hard break destruction",
       "foo  \nbar\n\nTail\n",
-      @core.Edit::delete("foo ".length(), 1),
+      TestEdit::new("foo ".length(), 1, 0),
       "foo \nbar\n\nTail\n",
       "<p>foo\nbar</p>\n<p>Tail</p>\n",
     ),
     (
       "hard break surface changes from spaces to backslash",
       "foo  \nbar\n\nTail\n",
-      @core.Edit::replace("foo".length(), 2, 1),
+      TestEdit::new("foo".length(), 2, 1),
       "foo\\\nbar\n\nTail\n",
       "<p>foo<br />\nbar</p>\n<p>Tail</p>\n",
     ),
     (
       "neighboring inline edit beside nested hard break",
       "*foo\\\nbar*\n\nTail\n",
-      @core.Edit::replace("*foo\\\n".length(), "bar".length(), 3),
+      TestEdit::new("*foo\\\n".length(), "bar".length(), 3),
       "*foo\\\nBAR*\n\nTail\n",
       "<p><em>foo<br />\nBAR</em></p>\n<p>Tail</p>\n",
     ),
@@ -90,7 +92,7 @@ test "incremental line breaks: construction, destruction, surfaces, and neighbor
   for line_break_case in cases {
     let (label, source, edit, updated, expected_html) = line_break_case
     assert_line_break_incremental_projection_parity(
-      @core.SourceId("markdown-line-break-incremental-" + label),
+      @diagnostic.SourceId("markdown-line-break-incremental-" + label),
       label,
       source,
       edit,

@@ -1,5 +1,4 @@
 ///|
-#derive(Eq)
 priv struct RawGraphNode {
   binding : String
   binding_token : GraphToken
@@ -41,7 +40,6 @@ fn RawGraphNode::RawGraphNode(
 }
 
 ///|
-#derive(Eq)
 priv struct RawGraphProjection {
   source : String
   nodes : Array[RawGraphNode]
@@ -310,11 +308,13 @@ fn validate_projection(raw : RawGraphProjection) -> Array[String] {
 }
 
 ///|
-fn raw_node_to_leaf(raw : RawGraphNode) -> @loom.ProjectionLeaf {
-  @loom.ProjectionLeaf::new(
-    raw.binding_token.start,
-    raw.binding_token.end,
-    raw.binding,
+fn raw_node_to_leaf(raw : RawGraphNode) -> @projection.LeafSpan {
+  @projection.LeafSpan(
+    range=try! @diagnostic.TextRange::from_offsets(
+      raw.binding_token.start,
+      raw.binding_token.end,
+    ),
+    key=raw.binding,
   )
 }
 
@@ -324,46 +324,37 @@ fn make_node_id(key : String, occurrence : Int32) -> String {
 }
 
 ///|
-fn build_doc_from_stable(
+fn build_doc_from_baseline(
   raw : RawGraphProjection,
-  stable : Array[@loom.StableProjectionLeaf[String]],
+  baseline : @projection.IdentityBaseline[String],
 ) -> GraphDoc {
-  let nodes : Array[GraphNode] = []
-  for i, raw_node in raw.nodes {
-    nodes.push(
-      GraphNode(
-        id=stable[i].id,
-        binding=raw_node.binding,
-        binding_token=raw_node.binding_token,
-        constructor_name=raw_node.constructor_name,
-        constructor_token=raw_node.constructor_token,
-        params=raw_node.params,
-        output_tokens=raw_node.output_tokens,
-        start=raw_node.start,
-        end=raw_node.end,
-        argument_insert_offset=raw_node.argument_insert_offset,
-        connection_separator=raw_node.connection_separator,
-      ),
+  let nodes = Array::makei(raw.nodes.length(), i => {
+    let raw_node = raw.nodes[i]
+    GraphNode(
+      id=baseline.leaves[i].id,
+      binding=raw_node.binding,
+      binding_token=raw_node.binding_token,
+      constructor_name=raw_node.constructor_name,
+      constructor_token=raw_node.constructor_token,
+      params=raw_node.params,
+      output_tokens=raw_node.output_tokens,
+      start=raw_node.start,
+      end=raw_node.end,
+      argument_insert_offset=raw_node.argument_insert_offset,
+      connection_separator=raw_node.connection_separator,
     )
-  }
+  })
   GraphDoc(source=raw.source, nodes~, tokens=raw.tokens)
 }
 
 ///|
 fn build_doc_with_fresh_ids(raw : RawGraphProjection) -> GraphDoc {
-  let stable : Array[@loom.StableProjectionLeaf[String]] = []
-  for i, raw_node in raw.nodes {
-    let leaf = raw_node_to_leaf(raw_node)
-    stable.push(
-      @loom.StableProjectionLeaf::new(
-        leaf.start,
-        leaf.end,
-        leaf.key,
-        make_node_id(leaf.key, i),
-      ),
-    )
-  }
-  build_doc_from_stable(raw, stable)
+  let pool = @projection.StringIdPool(format=make_node_id)
+  let leaves = raw.nodes.map(raw_node_to_leaf)
+  let baseline = @projection.IdentityBaseline::from_leaves(leaves[:], allocate=leaf => {
+    pool.allocate(leaf)
+  })
+  build_doc_from_baseline(raw, baseline)
 }
 
 ///|
@@ -407,16 +398,14 @@ fn project_graph_raw(
 
 ///|
 pub fn project_graph_source(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> Result[GraphDoc, Array[String]] raise Failure {
-  let parser = @loom.new_parser(source_id, source, graph_grammar)
-  let diagnostics = parser.diagnostics().read_or_abort()
-  if !diagnostics.is_empty() {
-    return Err(diagnostics.format())
+) -> Result[GraphDoc, Array[String]] {
+  let snap = @loom.Parser(source_id, source, graph_language).snapshot()
+  if !snap.diagnostics.is_empty() {
+    return Err(snap.diagnostics.format())
   }
-  let syntax = parser.syntax_tree().read_or_abort()
-  match project_graph_raw(source, syntax) {
+  match project_graph_raw(source, snap.syntax) {
     Ok(raw) => Ok(build_doc_with_fresh_ids(raw))
     Err(messages) => Err(messages)
   }

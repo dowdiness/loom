@@ -17,7 +17,7 @@
 //     (scope=LambdaScope). Consumers filter on `.scope` if needed.
 
 ///|
-fn callers_test_source_id() -> @core.SourceId {
+fn callers_test_source_id() -> @diagnostic.SourceId {
   @diagnostic.SourceId("lambda-callers-test")
 }
 
@@ -26,10 +26,10 @@ fn callers_test_source_id() -> @core.SourceId {
 /// the pure-extraction tests below, which don't care about incremental
 /// re-derivation.
 fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
-  let parser = try! @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     callers_test_source_id(),
     source,
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   parser.syntax_tree().read_or_abort()
 }
@@ -112,10 +112,10 @@ test "pipeline: apply_edit re-derives index incrementally" {
   // Initial source:  "let f = 1\nlet g = f x\n" (length 22)
   //                   012345678901234567890123
   //                             1111111111222
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     callers_test_source_id(),
     "let f = 1\nlet g = f x\n",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let pipe = @callers.CallersPipeline::from_parser(parser)
 
@@ -123,14 +123,19 @@ test "pipeline: apply_edit re-derives index incrementally" {
   inspect(pipe.callers_of("f").length(), content="1")
 
   // Append "let h = f x\n" at position 22 (insert 12 chars, old_len=0).
-  parser.apply_edit(
-    @core.Edit::new(22, 0, 12),
-    "let f = 1\nlet g = f x\nlet h = f x\n",
+  parser.apply_changes(
+    @text_change.ChangeSet(source_length=22, changes=[
+      @text_change.TextChange::ReplaceRange(start=22, delete_len=0, inserted="let h = f x\n"),
+    ]),
   )
   inspect(pipe.callers_of("f").length(), content="2")
 
   // Delete "let h = f x\n" (12 chars at position 22).
-  parser.apply_edit(@core.Edit::new(22, 12, 0), "let f = 1\nlet g = f x\n")
+  parser.apply_changes(
+    @text_change.ChangeSet(source_length=34, changes=[
+      @text_change.TextChange::ReplaceRange(start=22, delete_len=12, inserted=""),
+    ]),
+  )
   inspect(pipe.callers_of("f").length(), content="1")
 
   // Rename `f` to `fff` in "let f = 1": replace 1 char at position 4 with
@@ -138,7 +143,11 @@ test "pipeline: apply_edit re-derives index incrementally" {
   // call site at `f x` still says "f", which is now undefined — but the
   // projection still records it as a top-scope caller of "f" (Tier 1
   // doesn't distinguish bound-to-top vs unbound).
-  parser.apply_edit(@core.Edit::new(4, 1, 3), "let fff = 1\nlet g = f x\n")
+  parser.apply_changes(
+    @text_change.ChangeSet(source_length=22, changes=[
+      @text_change.TextChange::ReplaceRange(start=4, delete_len=1, inserted="fff"),
+    ]),
+  )
   inspect(pipe.callers_of("f").length(), content="1")
   inspect(pipe.callers_of("fff").length(), content="0")
   inspect(pipe.defs_of("fff").length(), content="1")
@@ -150,14 +159,14 @@ test "pipeline: set_source forces full reparse" {
   // set_source discards incremental state — exercised once here to
   // confirm the pipeline still re-derives correctly through that path
   // (e.g., file-open or a non-edit-shaped source change).
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     callers_test_source_id(),
     "let f = 1\n",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let pipe = @callers.CallersPipeline::from_parser(parser)
   inspect(pipe.callers_of("f").length(), content="0")
-  parser.set_source("let f = 1\nlet g = f x\nlet h = f x\n")
+  parser.replace_source("let f = 1\nlet g = f x\nlet h = f x\n")
   inspect(pipe.callers_of("f").length(), content="2")
 }
 
@@ -176,10 +185,10 @@ test "pipeline: survives rt.gc() between queries" {
   // Watch anchoring the index Derived, rt.gc() would sweep the interior
   // facts/index cells (they have no other reachability path) and
   // subsequent reads would abort instead of returning empty arrays.
-  let parser = @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     callers_test_source_id(),
     "let f = 1\nlet g = f x\nlet h = f x\n",
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let pipe = @callers.CallersPipeline::from_parser(parser)
   let rt = parser.runtime()
@@ -403,10 +412,10 @@ test "extract_facts wrapper: backward-compat 2-tuple shape preserved" {
 /// for tests that need to mutate via parser (apply_edit, set_source, gc),
 /// construct parser and pipeline separately.
 fn build_test_pipeline(source : String) -> @callers.CallersPipeline {
-  let parser = try! @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     callers_test_source_id(),
     source,
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   @callers.CallersPipeline::from_parser(parser)
 }

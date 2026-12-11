@@ -3,8 +3,7 @@ package "dowdiness/lambda/callers"
 
 import {
   "dowdiness/incr/cells",
-  "dowdiness/lambda/ast",
-  "dowdiness/loom/pipeline",
+  "dowdiness/loom/reactive",
   "dowdiness/seam",
   "moonbitlang/core/debug",
   "moonbitlang/core/hashmap",
@@ -43,7 +42,7 @@ pub fn CallersPipeline::callers_of(Self, String) -> Array[Call]
 pub fn CallersPipeline::defs_of(Self, String) -> Array[Def]
 pub fn CallersPipeline::dispose(Self) -> Unit
 pub fn CallersPipeline::facts(Self) -> (Array[Def], Array[Call], Array[(ScopeId, ScopeId)])
-pub fn CallersPipeline::from_parser(@pipeline.Parser[@ast.Term]) -> Self
+pub fn CallersPipeline::from_parser(@reactive.ReactiveParser) -> Self
 pub fn CallersPipeline::visible_from(Self, ScopeId, String) -> Bool
 
 #derive(Eq, @debug.Debug)

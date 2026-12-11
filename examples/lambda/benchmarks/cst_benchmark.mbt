@@ -3,8 +3,8 @@
 // Run with: moon bench --package dowdiness/loom/benchmarks --release
 
 ///|
-fn cst_benchmark_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-benchmarks-cst")
+fn cst_benchmark_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-benchmarks-cst")
 }
 
 ///|
@@ -367,9 +367,7 @@ test "parse_cst - end-to-end" (b : @bench.T) {
     let result = @lambda.parse_cst(
       cst_benchmark_source_id(),
       "(f, x) => f (f x)",
-    ) catch {
-      _ => abort("benchmark failed")
-    }
+    )
     b.keep(result)
   })
 }

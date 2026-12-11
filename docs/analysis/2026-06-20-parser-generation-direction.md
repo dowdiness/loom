@@ -70,7 +70,7 @@ every named rule is a frame and therefore a reuse window.
    `term_convert`/`cst_convert`). The loomgen estimate still holds, arguably grew.
 4. **The existing differential oracle** (`loom/src/test_support.mbt:11`,
    `assert_incremental_edit_matches_full_parse`) compares
-   `incremental.syntax.cst_node()` vs `full_cst` via `@core.tree_diff` plus
+   `incremental.syntax.cst_node()` vs `full_cst` via `@core.tree_diff` plus <!-- docs:skip-symbol-check -->
    `diagnostics.equal` — i.e. **CST + diagnostics, same-parser
    incremental-vs-fresh.** Deliberately syntax-only so AST folding cannot mask
    CST/diagnostic divergence. It does **not** check Term, projection identity,
@@ -306,7 +306,7 @@ preconditions. Three checks, all running the same edit sequence through A and B:
 - **D1 — internal consistency (reuse existing infra).** Run
   `assert_incremental_edit_matches_full_parse` on parser B. Proves B is itself
   incrementally correct (B-incremental == B-fresh). Zero new code.
-- **D2a — CST + diagnostics parity.** Assert `@core.tree_diff(A_cst, B_cst)` is
+- **D2a — CST + diagnostics parity.** Assert `@core.tree_diff(A_cst, B_cst)` is <!-- docs:skip-symbol-check -->
   empty (collision-safe structural identity — `loom/core/diff.mbt`)
   **and** `A_diagnostics.equal(B_diagnostics)` at **every step.** Catches the
   root-cause divergence (the four churn cases are all CST-shape facts).

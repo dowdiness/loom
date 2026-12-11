@@ -1,6 +1,6 @@
 ///|
 fn markdown_ir_view_test_document(source : String) -> @markdown.MarkdownIR {
-  let source_id = @core.SourceId("markdown-ir-public-view")
+  let source_id = @diagnostic.SourceId("markdown-ir-public-view")
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
     _ => abort("MarkdownIR public-view fixture failed to parse")
   }
@@ -279,7 +279,7 @@ test "MarkdownIR public view exposes link and image reference surfaces" {
 ///|
 test "MarkdownIR public view keeps genuine recovery and returned arrays detached" {
   let document = genuine_recovery_source_ir(
-    @core.SourceId("markdown-ir-public-view-recovery"),
+    @diagnostic.SourceId("markdown-ir-public-view-recovery"),
     "unexpected",
   )
   let recovered = markdown_ir_view_test_first_recovered(document).unwrap()

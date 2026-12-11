@@ -4,7 +4,7 @@ fn assert_commonmark_atx_paragraph_interrupt(
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let source_id = @core.SourceId(
+  let source_id = @diagnostic.SourceId(
     "markdown-commonmark-atx-paragraph-interrupt-" + label,
   )
   let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
@@ -56,7 +56,7 @@ test "incremental: over-indented ATX stays a paragraph continuation" {
     assert_block_container_incremental_parity(
       "ATX heading indent crosses the paragraph-interrupt boundary",
       "foo\n   # bar\n",
-      @core.Edit::insert("foo\n".length(), " ".length()),
+      TestEdit::insert("foo\n".length(), " ".length()),
       "foo\n    # bar\n",
     ),
   )

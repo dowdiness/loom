@@ -1,7 +1,7 @@
 // Rename + conflict-detection consumer of `CallersPipeline`.
 //
 // `plan_rename(source_id, pipeline, source, syntax, offset, new_name)` returns a
-// `RenamePlan` carrying source edits and `@core.Diagnostic` conflicts.
+// `RenamePlan` carrying source edits and `@diagnostic.Diagnostic` conflicts.
 // Three conflict classes are detected: sibling-def collision, capture
 // (two-pass: forward + converse), and shadow.
 //
@@ -36,14 +36,14 @@ pub impl Show for TextEdit with fn output(self, logger) {
 pub struct RenamePlan {
   target : @callers.Def?
   edits : Array[TextEdit]
-  diagnostics : Array[@core.Diagnostic]
+  diagnostics : Array[@diagnostic.Diagnostic]
 }
 
 ///|
 /// Plan a rename from a source offset: locate the target binding, compute
 /// edits, and collect conservative conflict diagnostics.
 pub fn plan_rename(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   pipeline : @callers.CallersPipeline,
   _source : String,
   syntax : @seam.SyntaxNode,
@@ -69,7 +69,7 @@ pub fn plan_rename(
         let edits = compute_edits(
           target, defs, calls, enclosing, syntax, new_name,
         )
-        let diagnostics : Array[@core.Diagnostic] = []
+        let diagnostics : Array[@diagnostic.Diagnostic] = []
         match
           check_sibling_collision(source_id, target, new_name, defs, syntax) {
           Some(d) => diagnostics.push(d)
@@ -343,30 +343,30 @@ fn consider_scope(
 }
 
 ///|
-fn make_no_target_diagnostic(offset : Int32) -> @core.Diagnostic {
-  @core.Diagnostic::Diagnostic(
-    origin=@core.DiagnosticOrigin("rename"),
+fn make_no_target_diagnostic(offset : Int32) -> @diagnostic.Diagnostic {
+  @diagnostic.Diagnostic::Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_error(),
     message="No binding identifier at offset \{offset}",
     code=Some(
-      @core.DiagnosticCode::DiagnosticCode("rename.no_target_at_offset"),
+      @diagnostic.DiagnosticCode::DiagnosticCode("rename.no_target_at_offset"),
     ),
   )
 }
 
 ///|
-fn make_no_op_diagnostic() -> @core.Diagnostic {
-  @core.Diagnostic::Diagnostic(
-    origin=@core.DiagnosticOrigin("rename"),
+fn make_no_op_diagnostic() -> @diagnostic.Diagnostic {
+  @diagnostic.Diagnostic::Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_info(),
     message="new_name equals existing name; nothing to do",
-    code=Some(@core.DiagnosticCode::DiagnosticCode("rename.no_op")),
+    code=Some(@diagnostic.DiagnosticCode::DiagnosticCode("rename.no_op")),
   )
 }
 
 ///|
-fn severity_info() -> @core.DiagnosticSeverity {
-  @core.DiagnosticSeverity::all()[2]
+fn severity_info() -> @diagnostic.DiagnosticSeverity {
+  @diagnostic.DiagnosticSeverity::all()[2]
 }
 
 ///|

@@ -5,7 +5,7 @@ fn markdown_lex_step(
   input : String,
   pos : Int32,
   mode : MarkdownLexMode,
-) -> (@core.LexStep[Token], MarkdownLexMode) {
+) -> (@loom.LexStep[Token], MarkdownLexMode) {
   markdown_lex_step_inner_with_context(
     input,
     pos,
@@ -14,11 +14,4 @@ fn markdown_lex_step(
     None,
     LineFactsCache(),
   )
-}
-
-///|
-/// A stateless ModeLexer, the reference that session lexing is tested against.
-let markdown_mode_lexer : @core.ModeLexer[Token, MarkdownLexMode] = {
-  lex_step: markdown_lex_step,
-  initial_mode: LineStart,
 }

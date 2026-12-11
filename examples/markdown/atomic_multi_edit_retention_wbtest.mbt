@@ -31,10 +31,10 @@ test "atomic multi-edit does not retain prior roots across 5000 batches" {
   let backward = atomic_multi_edit_benchmark_changes(
     source, block_count, edit_count, "P",
   )
-  let parser = @loom.new_syntax_parser(
-    @core.SourceId("atomic-multi-edit-retention"),
+  let parser = @reactive.ReactiveParser(
+    @diagnostic.SourceId("atomic-multi-edit-retention"),
     source,
-    markdown_grammar.to_syntax_grammar(),
+    markdown_language,
   ) catch {
     _ => abort("atomic multi-edit retention parser setup failed")
   }
@@ -42,11 +42,11 @@ test "atomic multi-edit does not retain prior roots across 5000 batches" {
   let mut checkpoint_heap = 0
   for iteration in 0..<5000 {
     if forward_next {
-      parser.apply_changes(forward, updated) catch {
+      parser.apply_changes(forward) catch {
         _ => abort("atomic multi-edit retention forward update failed")
       }
     } else {
-      parser.apply_changes(backward, source) catch {
+      parser.apply_changes(backward) catch {
         _ => abort("atomic multi-edit retention backward update failed")
       }
     }

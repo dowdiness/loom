@@ -1,8 +1,8 @@
 ///|
 fn local_unresolved_test_syntax(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> (@seam.SyntaxNode, @core.DiagnosticSet) {
+) -> (@seam.SyntaxNode, @loom.DiagnosticSet) {
   let (cst, diagnostics) = parse_cst(source_id, source) catch {
     _ => abort("Markdown local unresolved block parse failed")
   }
@@ -25,7 +25,7 @@ fn first_local_unresolved_test_block(
 
 ///|
 fn assert_local_unresolved_blocks_match_direct(source : String) -> Unit raise {
-  let source_id = @core.SourceId("markdown-local-unresolved-differential")
+  let source_id = @diagnostic.SourceId("markdown-local-unresolved-differential")
   let (syntax, diagnostics) = local_unresolved_test_syntax(source_id, source)
   guard diagnostics.length() == 0 else {
     abort("valid local unresolved block differential produced diagnostics")
@@ -61,7 +61,7 @@ fn assert_local_unresolved_blocks_match_direct(source : String) -> Unit raise {
 
 ///|
 test "local unresolved block: shortcut reference resolves after local lowering" {
-  let source_id = @core.SourceId("markdown-local-unresolved-shortcut")
+  let source_id = @diagnostic.SourceId("markdown-local-unresolved-shortcut")
   let source = "[target]: /docs \"Docs\"\n\nRead [target].\n"
   let (syntax, diagnostics) = local_unresolved_test_syntax(source_id, source)
   guard diagnostics.length() == 0 else {
@@ -102,7 +102,7 @@ test "local unresolved block: nested link and image precedence matches direct lo
 
 ///|
 test "local unresolved block: one plan supports unresolved and resolved transitions" {
-  let source_id = @core.SourceId("markdown-local-unresolved-transition")
+  let source_id = @diagnostic.SourceId("markdown-local-unresolved-transition")
   let block_source = "[target] and ![image][target]\n"
   let defined_source = block_source + "\n[target]: /after \"After\"\n"
   let (unresolved_syntax, unresolved_diagnostics) = local_unresolved_test_syntax(
@@ -160,21 +160,20 @@ test "local unresolved block: unresolved and bounded labels match direct lowerin
 
 ///|
 test "local unresolved block: unresolved bracket remains locally placeable" {
-  let source_id = @core.SourceId("markdown-local-unresolved-contextual")
+  let source_id = @diagnostic.SourceId("markdown-local-unresolved-contextual")
   let prefix = "# prefix\n\n"
   let recovery = "[unclosed\n"
   let source = prefix + recovery
   let recovery_start = prefix.length()
   let (syntax, _) = local_unresolved_test_syntax(source_id, source)
-  let diagnostics = @core.DiagnosticSet::single(
-    @core.lexer_diagnostic_at(
+  let diagnostics = @loom.DiagnosticSet([
+    wbtest_lexer_diagnostic_at(
       source_id,
-      "synthetic local recovery diagnostic",
       recovery_start,
       recovery_start + 1,
-      "synthetic-local-recovery",
+      "synthetic local recovery diagnostic",
     ),
-  )
+  ])
   let root = syntax_root(syntax)
   let block = root.children().last().unwrap()
   let definitions = collect_link_reference_definitions(root)
@@ -211,7 +210,7 @@ test "local unresolved block: normalized duplicate definitions keep first value"
 
 ///|
 test "local unresolved block: equal structural blocks share one relative plan" {
-  let source_id = @core.SourceId("markdown-local-unresolved-duplicates")
+  let source_id = @diagnostic.SourceId("markdown-local-unresolved-duplicates")
   let source = "same [ref]\n\nsame [ref]\n\n[ref]: /url\n"
   let (syntax, diagnostics) = local_unresolved_test_syntax(source_id, source)
   let root = syntax_root(syntax)

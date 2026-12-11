@@ -35,9 +35,8 @@ echo ""
 echo "Rule 1: engine packages must not import dowdiness/loom/projection"
 
 ENGINE_PKGS=(
-  "loom/core"
-  "loom/incremental"
-  "loom/pipeline"
+  "loom"
+  "loom/reactive"
 )
 
 for pkg in "${ENGINE_PKGS[@]}"; do
@@ -52,6 +51,14 @@ for pkg in "${ENGINE_PKGS[@]}"; do
     ok "$pkg/moon.pkg: no projection import"
   fi
 done
+
+echo ""
+echo "Rule 1b: loom root engine must not import dowdiness/incr"
+if grep -q '"dowdiness/incr' "loom/moon.pkg"; then
+  fail "loom/moon.pkg imports dowdiness/incr — reactive integration belongs in dowdiness/loom/reactive"
+else
+  ok "loom/moon.pkg: no incr import"
+fi
 
 echo ""
 echo "Rule 2: seam must not import dowdiness/loom"

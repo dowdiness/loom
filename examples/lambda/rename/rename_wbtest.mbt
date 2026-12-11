@@ -7,10 +7,10 @@ fn wb_facts(
   Array[@callers.Call],
   Array[(@callers.ScopeId, @callers.ScopeId)],
 ) {
-  let parser = try! @loom.new_parser(
-    @core.SourceId::SourceId("lambda-rename-wbtest"),
+  let parser = @reactive.ReactiveParser(
+    @diagnostic.SourceId::SourceId("lambda-rename-wbtest"),
     source,
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let pipeline = @callers.CallersPipeline::from_parser(parser)
   let syntax = parser.syntax_tree().read_or_abort()

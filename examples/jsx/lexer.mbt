@@ -1,58 +1,52 @@
-// Mode-aware lexer for simplified JSX, implementing the embedded-expression
-// mode-switch design validated in the 2026-07-10 Task 1.1 design gate
-// (canopy docs/plans/2026-07-09-jsx-incremental-parser-generative-ui.md,
-// "Design A — embedded-expression mode switch").
+// Mode-aware stateful lexer for simplified JSX with embedded `{...}` expressions.
 
 ///|
-fn is_jsx_whitespace(c : Char) -> Bool {
+fn is_jsx_whitespace_cu(c : UInt16) -> Bool {
   c == ' ' || c == '\t' || c == '\n' || c == '\r'
 }
 
 ///|
-fn is_jsx_name_start_char(c : Char) -> Bool {
-  let n = c.to_int()
-  n is ('a'..<='z') || n is ('A'..<='Z') || c == '_'
+fn is_jsx_name_start_cu(c : UInt16) -> Bool {
+  (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
 }
 
 ///|
-fn is_jsx_name_char(c : Char) -> Bool {
-  let n = c.to_int()
-  n is ('a'..<='z') ||
-  n is ('A'..<='Z') ||
-  n is ('0'..<='9') ||
+fn is_jsx_name_cu(c : UInt16) -> Bool {
+  (c >= 'a' && c <= 'z') ||
+  (c >= 'A' && c <= 'Z') ||
+  (c >= '0' && c <= '9') ||
   c == '-' ||
   c == '_' ||
   c == ':'
 }
 
 ///|
-fn is_jsx_quote(c : Char) -> Bool {
+fn is_jsx_quote_cu(c : UInt16) -> Bool {
   c == '"' || c == '\'' || c == '`'
 }
 
 ///|
-/// Lex mode. `TagBody(expects_tag_name~)` is Task 1.2's mechanical
-/// extension of Design A's `TagBody` (the design gate explicitly scoped
-/// "how TagBody recognizes an attribute name vs `>`/`/>`" out of Task 1.1) —
-/// `expects_tag_name` is true immediately after `OpenTagStart`/`Slash`
-/// (the next identifier is the tag's own name), false afterward (subsequent
-/// identifiers are attribute names).
-///
-/// `JsExprRaw(depth~, origin~)` is Design A's brace-depth-in-mode shape,
-/// following the `CodeBlock(fence_len)`/`HtmlBlockUntil(delimiter)`
-/// precedent in `examples/markdown/lexer.mbt`.
-///
-/// Design A also describes a `JsExprString(quote~, depth~, origin~)` mode
-/// for string-literal scanning inside an expression. This lexer realizes
-/// that behavior without a persisted mode value: `lex_expr_string_literal`
-/// below scans an entire quoted literal (open quote to matching close, or
-/// EOF) within a single `lex_step` call — the same one-call-spans-many-
-/// characters shape `read_attr_value`/`OpenTag` already use in
-/// `examples/html/lexer.mbt` — then returns directly to `JsExprRaw` with
-/// depth carried through unchanged. This produces the exact token stream
-/// Design A/B specify (a separate `ExprRawText`/`ExprStringUnterminated`
-/// token per string boundary, so the parser can see where a string starts
-/// and ends) without needing a fifth mode variant to thread across calls.
+fn starts_with_prefix(src : StringView, prefix : String) -> Bool {
+  let plen = prefix.length()
+  if plen > src.length() {
+    return false
+  }
+  for i = 0; i < plen; i = i + 1 {
+    if src[i] != prefix[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+#derive(Eq)
+priv enum ExprOrigin {
+  FromChildren
+  FromAttrValue
+}
+
+///|
 #derive(Eq)
 priv enum JsxLexMode {
   Children
@@ -61,267 +55,197 @@ priv enum JsxLexMode {
 }
 
 ///|
-/// Which context an embedded `{...}` expression was entered from, so its
-/// closing `}` knows which mode to resume — `TagBody` is the one concrete
-/// resume state for `FromAttrValue` (Design A, Codex round-2 fix).
-#derive(Eq)
-priv enum ExprOrigin {
-  FromChildren
-  FromAttrValue
-}
-
-///|
-fn lex_children(
-  source : String,
-  pos : Int32,
-) -> (@core.LexStep[@token.Token], JsxLexMode) {
-  let cursor = @core.LexCursor::new(source, pos)
-  match cursor.peek() {
-    Some('<') =>
-      if cursor.starts_with("</>") {
-        ignore(cursor.advance_code_units(3))
-        (cursor.produced(@token.FragmentClose), Children)
-      } else if cursor.starts_with("<>") {
-        ignore(cursor.advance_code_units(2))
-        (cursor.produced(@token.FragmentOpen), Children)
-      } else {
-        ignore(cursor.advance_char())
-        (cursor.produced(@token.OpenTagStart), TagBody(expects_tag_name=true))
-      }
-    Some('{') => {
-      ignore(cursor.advance_char())
-      (
-        cursor.produced(@token.BraceOpen),
-        JsExprRaw(depth=1, origin=FromChildren),
-      )
+fn lex_children(src : StringView) -> (@loom.LexStep[@token.Token], JsxLexMode) {
+  let len = src.length()
+  if len == 0 {
+    return (Done, Children)
+  }
+  let ch = src[0]
+  if ch == '<' {
+    if starts_with_prefix(src, "</>") {
+      (Token(@token.FragmentClose, len=3), Children)
+    } else if starts_with_prefix(src, "<>") {
+      (Token(@token.FragmentOpen, len=2), Children)
+    } else {
+      (Token(@token.OpenTagStart, len=1), TagBody(expects_tag_name=true))
     }
-    Some(_) => {
-      while !cursor.is_done() {
-        match cursor.peek() {
-          Some('<') | Some('{') => break
-          _ => ignore(cursor.advance_char())
-        }
-      }
-      (cursor.produced(@token.Text), Children)
+  } else if ch == '{' {
+    (Token(@token.BraceOpen, len=1), JsExprRaw(depth=1, origin=FromChildren))
+  } else {
+    let mut i = 1
+    while i < len && src[i] != '<' && src[i] != '{' {
+      i += 1
     }
-    None => (Done, Children)
+    (Token(@token.Text, len=i), Children)
   }
 }
 
 ///|
-/// Scan a quoted attribute value from the opening quote, preserving
-/// whatever was scanned as a normal `Produced` token even if EOF is hit
-/// before the closing quote — `AttrStringLitUnterminated` instead of a
-/// framework-injected error token, per Design B case 3 (Codex round 1).
 fn lex_attr_string(
-  cursor : @core.LexCursor,
-  quote : Char,
-) -> (@core.LexStep[@token.Token], JsxLexMode) {
-  ignore(cursor.advance_char())
-  while !cursor.is_done() {
-    match cursor.peek() {
-      Some(ch) if ch == quote => {
-        ignore(cursor.advance_char())
-        return (
-          cursor.produced(@token.AttrStringLit),
-          TagBody(expects_tag_name=false),
-        )
+  src : StringView,
+  quote : UInt16,
+) -> (@loom.LexStep[@token.Token], JsxLexMode) {
+  let len = src.length()
+  let mut i = 1
+  while i < len {
+    let c = src[i]
+    if c == quote {
+      return (
+        Token(@token.AttrStringLit, len=i + 1),
+        TagBody(expects_tag_name=false),
+      )
+    } else if c == '\\' {
+      i += 1
+      if i < len {
+        i += 1
       }
-      Some('\\') => {
-        ignore(cursor.advance_char())
-        if !cursor.is_done() {
-          ignore(cursor.advance_char())
-        }
-      }
-      _ => ignore(cursor.advance_char())
+    } else {
+      i += 1
     }
   }
   (
-    cursor.produced(@token.AttrStringLitUnterminated),
+    Token(@token.AttrStringLitUnterminated, len=i),
     TagBody(expects_tag_name=false),
   )
 }
 
 ///|
 fn lex_tag_body(
-  source : String,
-  pos : Int32,
+  src : StringView,
   expects_tag_name : Bool,
-) -> (@core.LexStep[@token.Token], JsxLexMode) {
-  let cursor = @core.LexCursor::new(source, pos)
-  match cursor.peek() {
-    Some(ch) if is_jsx_whitespace(ch) => {
-      ignore(cursor.take_while(is_jsx_whitespace))
-      (cursor.produced(@token.Whitespace), TagBody(expects_tag_name~))
+) -> (@loom.LexStep[@token.Token], JsxLexMode) {
+  let len = src.length()
+  if len == 0 {
+    return (Done, TagBody(expects_tag_name~))
+  }
+  let ch = src[0]
+  if is_jsx_whitespace_cu(ch) {
+    let mut i = 1
+    while i < len && is_jsx_whitespace_cu(src[i]) {
+      i += 1
     }
-    Some('/') if cursor.starts_with("/>") => {
-      ignore(cursor.advance_code_units(2))
-      (cursor.produced(@token.SelfCloseEnd), Children)
+    (Token(@token.Whitespace, len=i), TagBody(expects_tag_name~))
+  } else if ch == '/' && starts_with_prefix(src, "/>") {
+    (Token(@token.SelfCloseEnd, len=2), Children)
+  } else if ch == '/' {
+    (Token(@token.Slash, len=1), TagBody(expects_tag_name~))
+  } else if ch == '>' {
+    (Token(@token.TagEnd, len=1), Children)
+  } else if ch == '=' {
+    (Token(@token.Eq, len=1), TagBody(expects_tag_name=false))
+  } else if ch == '{' {
+    (Token(@token.BraceOpen, len=1), JsExprRaw(depth=1, origin=FromAttrValue))
+  } else if is_jsx_quote_cu(ch) {
+    lex_attr_string(src, ch)
+  } else if is_jsx_name_start_cu(ch) {
+    let mut i = 1
+    while i < len && is_jsx_name_cu(src[i]) {
+      i += 1
     }
-    Some('/') => {
-      ignore(cursor.advance_char())
-      (cursor.produced(@token.Slash), TagBody(expects_tag_name~))
-    }
-    Some('>') => {
-      ignore(cursor.advance_char())
-      (cursor.produced(@token.TagEnd), Children)
-    }
-    Some('=') => {
-      ignore(cursor.advance_char())
-      (cursor.produced(@token.Eq), TagBody(expects_tag_name=false))
-    }
-    Some('{') => {
-      ignore(cursor.advance_char())
-      (
-        cursor.produced(@token.BraceOpen),
-        JsExprRaw(depth=1, origin=FromAttrValue),
-      )
-    }
-    Some(quote) if is_jsx_quote(quote) => lex_attr_string(cursor, quote)
-    Some(ch) if is_jsx_name_start_char(ch) => {
-      ignore(cursor.take_while(is_jsx_name_char))
-      let kind = if expects_tag_name { @token.TagName } else { @token.AttrName }
-      (cursor.produced(kind), TagBody(expects_tag_name=false))
-    }
-    Some(_) => {
-      ignore(cursor.advance_char())
-      (
-        cursor.invalid("unexpected character in tag"),
-        TagBody(expects_tag_name~),
-      )
-    }
-    None => (Done, TagBody(expects_tag_name~))
+    let kind = if expects_tag_name { @token.TagName } else { @token.AttrName }
+    (Token(kind, len=i), TagBody(expects_tag_name=false))
+  } else {
+    (
+      Invalid(offset=0, len=1, message="unexpected character in tag"),
+      TagBody(expects_tag_name~),
+    )
   }
 }
 
 ///|
-/// Scan a string/template literal inside an embedded expression, from the
-/// opening quote through the matching unescaped quote or EOF. Depth is
-/// carried through unchanged — string content never participates in brace
-/// counting, not even backtick literals containing `${...}` (Design A
-/// explicitly scopes nested template-literal `${}` tracking out of Phase 1;
-/// a bare `` ` `` here is just another opaque delimiter, same rule as
-/// `"`/`'`). Returns `ExprStringUnterminated` instead of `ExprRawText` when
-/// EOF is hit inside the string, so the parser can push an additive
-/// "unterminated string literal in expression" diagnostic distinct from
-/// "missing `}`" (Design B case 4, Codex round-2 gap).
 fn lex_expr_string_literal(
-  cursor : @core.LexCursor,
-  quote : Char,
+  src : StringView,
+  quote : UInt16,
   depth : Int32,
   origin : ExprOrigin,
-) -> (@core.LexStep[@token.Token], JsxLexMode) {
-  ignore(cursor.advance_char())
-  while !cursor.is_done() {
-    match cursor.peek() {
-      Some(ch) if ch == quote => {
-        ignore(cursor.advance_char())
-        return (cursor.produced(@token.ExprRawText), JsExprRaw(depth~, origin~))
+) -> (@loom.LexStep[@token.Token], JsxLexMode) {
+  let len = src.length()
+  let mut i = 1
+  while i < len {
+    let c = src[i]
+    if c == quote {
+      return (Token(@token.ExprRawText, len=i + 1), JsExprRaw(depth~, origin~))
+    } else if c == '\\' {
+      i += 1
+      if i < len {
+        i += 1
       }
-      Some('\\') => {
-        ignore(cursor.advance_char())
-        if !cursor.is_done() {
-          ignore(cursor.advance_char())
-        }
-      }
-      _ => ignore(cursor.advance_char())
+    } else {
+      i += 1
     }
   }
-  (cursor.produced(@token.ExprStringUnterminated), JsExprRaw(depth~, origin~))
+  (Token(@token.ExprStringUnterminated, len=i), JsExprRaw(depth~, origin~))
 }
 
 ///|
-/// Scan raw expression content, tracking depth locally starting from the
-/// mode's current depth. Stops (without consuming) at a quote character —
-/// handing off to `lex_expr_string_literal` on the next call — or at the
-/// `}` that closes depth back to the outermost level, so that closing
-/// brace becomes its own `BraceClose` token on the following call. Nested
-/// `{`/`}` are counted but never separately tokenized: they are ordinary
-/// characters within this `ExprRawText` run (Design B case 4 / Codex
-/// round-2 "multiple tokens don't imply multiple projection nodes").
 fn lex_expr_raw(
-  source : String,
-  pos : Int32,
+  src : StringView,
   depth : Int32,
   origin : ExprOrigin,
-) -> (@core.LexStep[@token.Token], JsxLexMode) {
-  let cursor = @core.LexCursor::new(source, pos)
-  match cursor.peek() {
-    None => (Done, JsExprRaw(depth~, origin~))
-    Some(quote) if is_jsx_quote(quote) =>
-      lex_expr_string_literal(cursor, quote, depth, origin)
-    Some('}') if depth == 1 => {
-      ignore(cursor.advance_char())
-      let return_mode = match origin {
-        FromChildren => Children
-        FromAttrValue => TagBody(expects_tag_name=false)
-      }
-      (cursor.produced(@token.BraceClose), return_mode)
+) -> (@loom.LexStep[@token.Token], JsxLexMode) {
+  let len = src.length()
+  if len == 0 {
+    return (Done, JsExprRaw(depth~, origin~))
+  }
+  let ch = src[0]
+  if is_jsx_quote_cu(ch) {
+    return lex_expr_string_literal(src, ch, depth, origin)
+  }
+  if ch == '}' && depth == 1 {
+    let return_mode = match origin {
+      FromChildren => Children
+      FromAttrValue => TagBody(expects_tag_name=false)
     }
-    Some(_) => {
-      let mut local_depth = depth
-      let mut stop = false
-      while !cursor.is_done() && !stop {
-        match cursor.peek() {
-          Some('{') => {
-            local_depth = local_depth + 1
-            ignore(cursor.advance_char())
-          }
-          Some('}') =>
-            if local_depth == 1 {
-              stop = true
-            } else {
-              local_depth = local_depth - 1
-              ignore(cursor.advance_char())
-            }
-          Some(q) if is_jsx_quote(q) => stop = true
-          _ => ignore(cursor.advance_char())
-        }
+    return (Token(@token.BraceClose, len=1), return_mode)
+  }
+  let mut local_depth = depth
+  let mut i = 0
+  while i < len {
+    let c = src[i]
+    if c == '{' {
+      local_depth += 1
+      i += 1
+    } else if c == '}' {
+      if local_depth == 1 {
+        break
       }
-      (
-        cursor.produced(@token.ExprRawText),
-        JsExprRaw(depth=local_depth, origin~),
-      )
+      local_depth -= 1
+      i += 1
+    } else if is_jsx_quote_cu(c) {
+      break
+    } else {
+      i += 1
     }
   }
+  (Token(@token.ExprRawText, len=i), JsExprRaw(depth=local_depth, origin~))
 }
 
 ///|
-/// Mode-aware lex step. Dispatches to mode-specific lexer.
 fn jsx_lex_step(
-  source : String,
-  pos : Int32,
+  src : StringView,
   mode : JsxLexMode,
-) -> (@core.LexStep[@token.Token], JsxLexMode) {
-  if pos >= source.length() {
+) -> (@loom.LexStep[@token.Token], JsxLexMode) {
+  if src.length() == 0 {
     return (Done, mode)
   }
   match mode {
-    Children => lex_children(source, pos)
-    TagBody(expects_tag_name~) => lex_tag_body(source, pos, expects_tag_name)
-    JsExprRaw(depth~, origin~) => lex_expr_raw(source, pos, depth, origin)
+    Children => lex_children(src)
+    TagBody(expects_tag_name~) => lex_tag_body(src, expects_tag_name)
+    JsExprRaw(depth~, origin~) => lex_expr_raw(src, depth, origin)
   }
 }
 
 ///|
-/// The ModeLexer instance for JSX.
-let jsx_mode_lexer : @core.ModeLexer[@token.Token, JsxLexMode] = {
-  lex_step: jsx_lex_step,
-  initial_mode: Children,
-}
-
-///|
-let jsx_mode_relex_factory : @core.ModeRelexFactory[@token.Token] = @core.erase_mode_lexer(
-  jsx_mode_lexer,
-  @token.EOF,
-  error_token=@token.Error(""),
-  error_token_from_message=Some(msg => @token.Error(msg)),
+let jsx_stateful_lexer : @loom.StatefulLexer[@token.Token] = @loom.StatefulLexer(
+  initial_mode=Children,
+  step=jsx_lex_step,
+  can_resume=mode => mode == Children,
 )
 
 ///|
 pub fn lex(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   input : String,
-) -> @core.LexResult[@token.Token] {
-  jsx_mode_relex_factory.tokenize(source_id, input)
+) -> @loom.LexResult[@token.Token] {
+  @loom.Lexer::Stateful(jsx_stateful_lexer).lex(source_id, input)
 }

@@ -1,243 +1,180 @@
 // Lexer for Lambda Calculus
 
 ///|
-fn is_big_alphabet(code : Int32) -> Bool {
-  code >= 65 && code <= 90
+fn is_big_alphabet_cu(cu : UInt16) -> Bool {
+  cu >= 'A' && cu <= 'Z'
 }
 
 ///|
-fn is_small_alphabet(code : Int32) -> Bool {
-  code >= 97 && code <= 122
+fn is_small_alphabet_cu(cu : UInt16) -> Bool {
+  cu >= 'a' && cu <= 'z'
 }
 
 ///|
-fn is_alphabet(code : Int32) -> Bool {
-  is_big_alphabet(code) || is_small_alphabet(code)
+fn is_alphabet_cu(cu : UInt16) -> Bool {
+  is_big_alphabet_cu(cu) || is_small_alphabet_cu(cu)
 }
 
 ///|
-fn is_numeric(code : Int32) -> Bool {
-  code >= 48 && code <= 57
+fn is_numeric_cu(cu : UInt16) -> Bool {
+  cu >= '0' && cu <= '9'
 }
 
 ///|
-fn is_identifier_char(ch : Char) -> Bool {
-  let code = ch.to_int()
-  is_alphabet(code) || is_numeric(code)
+fn is_identifier_cu(cu : UInt16) -> Bool {
+  is_alphabet_cu(cu) || is_numeric_cu(cu)
 }
 
 ///|
-fn is_numeric_char(ch : Char) -> Bool {
-  is_numeric(ch.to_int())
+fn is_horizontal_ws_cu(cu : UInt16) -> Bool {
+  cu == ' ' || cu == '\t'
 }
 
 ///|
-fn is_whitespace_char(ch : Char, layout : Bool) -> Bool {
-  match ch {
-    ' ' | '\t' => true
-    '\n' | '\r' => !layout
-    _ => false
+/// Stateless step lexer for the lambda grammar (newlines as separate tokens).
+pub fn lambda_step_lexer(input : StringView) -> @loom.LexStep[@token.Token] {
+  let len = input.length()
+  if len == 0 {
+    return @loom.LexStep::Done
   }
-}
-
-///|
-/// Tokenize by stepping through step_lex, raising LexError on Invalid/Incomplete.
-fn tokenize_via_steps(
-  input : String,
-  layout~ : Bool,
-) -> Array[@core.TokenInfo[@token.Token]] raise @core.LexError {
-  @core.tokenize_via_steps(
-    fn(s, p) { step_lex(s, p, layout~) },
-    input,
-    @token.EOF,
+  let cu = input[0]
+  if cu == '\n' {
+    return @loom.LexStep::Token(@token.Newline, len=1)
+  }
+  if cu == '\r' {
+    if len >= 2 && input[1] == '\n' {
+      return @loom.LexStep::Token(@token.Newline, len=2)
+    }
+    return @loom.LexStep::Token(@token.Newline, len=1)
+  }
+  if is_horizontal_ws_cu(cu) {
+    let mut i : Int32 = 1
+    while i < len && is_horizontal_ws_cu(input[i]) {
+      i = i + 1
+    }
+    return @loom.LexStep::Token(@token.Whitespace, len=i)
+  }
+  if cu == 'λ' || cu == '\\' {
+    return @loom.LexStep::Token(@token.Lambda, len=1)
+  }
+  if cu == '.' {
+    return @loom.LexStep::Token(@token.Dot, len=1)
+  }
+  if cu == '(' {
+    return @loom.LexStep::Token(@token.LeftParen, len=1)
+  }
+  if cu == ')' {
+    return @loom.LexStep::Token(@token.RightParen, len=1)
+  }
+  if cu == '+' {
+    return @loom.LexStep::Token(@token.Plus, len=1)
+  }
+  if cu == '-' {
+    if len >= 2 && input[1] == '>' {
+      return @loom.LexStep::Token(@token.Arrow, len=2)
+    }
+    return @loom.LexStep::Token(@token.Minus, len=1)
+  }
+  if cu == '=' {
+    if len >= 2 && input[1] == '>' {
+      return @loom.LexStep::Token(@token.FatArrow, len=2)
+    }
+    return @loom.LexStep::Token(@token.Eq, len=1)
+  }
+  if cu == '{' {
+    return @loom.LexStep::Token(@token.LBrace, len=1)
+  }
+  if cu == '}' {
+    return @loom.LexStep::Token(@token.RBrace, len=1)
+  }
+  if cu == ',' {
+    return @loom.LexStep::Token(@token.Comma, len=1)
+  }
+  if cu == ';' {
+    return @loom.LexStep::Token(@token.Semicolon, len=1)
+  }
+  if cu == ':' {
+    return @loom.LexStep::Token(@token.Colon, len=1)
+  }
+  if cu == '_' {
+    return @loom.LexStep::Token(@token.Hole, len=1)
+  }
+  if is_alphabet_cu(cu) {
+    let mut i : Int32 = 1
+    while i < len && is_identifier_cu(input[i]) {
+      i = i + 1
+    }
+    let text = input[:i]
+    let token = match text {
+      "if" => @token.Token::If
+      "then" => @token.Token::Then
+      "else" => @token.Token::Else
+      "fn" => @token.Token::Fn
+      "let" => @token.Token::Let
+      _ => @token.Token::Identifier
+    }
+    return @loom.LexStep::Token(token, len=i)
+  }
+  if is_numeric_cu(cu) {
+    let mut i : Int32 = 1
+    while i < len && is_numeric_cu(input[i]) {
+      i = i + 1
+    }
+    return @loom.LexStep::Token(@token.Integer, len=i)
+  }
+  let width : Int32 = if cu >= 0xD800 && cu <= 0xDBFF && len >= 2 { 2 } else { 1 }
+  @loom.LexStep::Invalid(
+    offset=0,
+    len=width,
+    message="unexpected character: " + input[:width].to_owned(),
   )
 }
 
 ///|
-/// Step-based lexer: returns one LexStep per call.
-/// When ~layout=false (default), newlines fold into whitespace.
-/// When ~layout=true, newlines are separate Newline tokens.
-fn step_lex(
+/// Lexer error raised by `tokenize` on invalid characters.
+pub suberror LexError {
+  LexError(String)
+}
+
+///|
+/// Tokenize a full source string, raising `LexError` on invalid input.
+/// Returns non-empty tokens (without a synthetic EOF token).
+pub fn tokenize(
   input : String,
-  pos : Int32,
-  layout~ : Bool,
-) -> @core.LexStep[@token.Token] {
-  let cursor = @core.LexCursor::new(input, pos)
-  if cursor.is_done() {
-    return Done
-  }
-  match cursor.view() {
-    ['\n', .. rest] if layout => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Newline)
-    }
-    ['\r', '\n', .. rest] if layout => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Newline)
-    }
-    ['\r', .. rest] if layout => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Newline)
-    }
-    [ch, ..] if is_whitespace_char(ch, layout) => {
-      ignore(cursor.take_while(fn(c) { is_whitespace_char(c, layout) }))
-      cursor.produced(@token.Whitespace)
-    }
-    ['λ', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Lambda)
-    }
-    ['\\', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Lambda)
-    }
-    ['.', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Dot)
-    }
-    ['(', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.LeftParen)
-    }
-    [')', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.RightParen)
-    }
-    ['+', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Plus)
-    }
-    [.. "->", .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Arrow)
-    }
-    ['-', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Minus)
-    }
-    [.. "=>", .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.FatArrow)
-    }
-    ['=', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Eq)
-    }
-    ['{', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.LBrace)
-    }
-    ['}', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.RBrace)
-    }
-    [',', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Comma)
-    }
-    [';', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Semicolon)
-    }
-    [':', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Colon)
-    }
-    ['_', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(@token.Hole)
-    }
-    [c, ..] if is_alphabet(c.to_int()) => {
-      ignore(cursor.take_while(is_identifier_char))
-      let text : StringView = input[pos:cursor.position()]
-      let token = match text {
-        "if" => @token.Token::If
-        "then" => @token.Token::Then
-        "else" => @token.Token::Else
-        "fn" => @token.Token::Fn
-        "let" => @token.Token::Let
-        _ => @token.Token::Identifier
+) -> Array[@loom.TokenInfo[@token.Token]] raise LexError {
+  let tokens : Array[@loom.TokenInfo[@token.Token]] = []
+  let mut pos : Int32 = 0
+  let len = input.length()
+  while pos < len {
+    match lambda_step_lexer(input[pos:]) {
+      @loom.LexStep::Token(tok, len=tlen) => {
+        tokens.push(@loom.TokenInfo(tok, len=tlen))
+        pos = pos + tlen
       }
-      cursor.produced(token)
+      @loom.LexStep::Invalid(message~, ..) => raise LexError(message)
+      @loom.LexStep::Incomplete(expected~) =>
+        raise LexError("incomplete token: expected " + expected)
+      @loom.LexStep::Done => break
     }
-    [c, ..] if is_numeric_char(c) => {
-      ignore(cursor.take_while(is_numeric_char))
-      cursor.produced(@token.Integer)
-    }
-    _ =>
-      match cursor.peek() {
-        Some(ch) =>
-          @core.LexStep::Invalid(
-            at=pos,
-            width=1,
-            message="unexpected character: \{ch.to_string()} at position \{pos}",
-          )
-        None =>
-          @core.LexStep::Invalid(
-            at=pos,
-            width=1,
-            message="Error to read character at position \{pos}",
-          )
-      }
   }
+  tokens
 }
 
 ///|
-/// PrefixLexer for the lambda grammar (newlines as separate tokens).
-pub fn lambda_step_lexer(
-  source : String,
-  start : Int32,
-) -> @core.LexStep[@token.Token] {
-  step_lex(source, start, layout=true)
-}
-
-///|
-/// Tokenize a slice of the input string and return tokens without EOF.
+/// Tokenize a slice of the input string and return tokens.
 pub fn tokenize_range(
   input : String,
   start : Int32,
   end : Int32,
-) -> Array[@core.TokenInfo[@token.Token]] raise @core.LexError {
-  let slice = input[start:end]
-  let tokens = tokenize(slice.to_owned())
-  // Tokens are position-independent — no offset adjustment needed.
-  // Just strip the trailing EOF.
-  let result : Array[@core.TokenInfo[@token.Token]] = []
-  for token_info in tokens {
-    match token_info.token {
-      @token.EOF => ()
-      _ => result.push(token_info)
-    }
-  }
-  result
+) -> Array[@loom.TokenInfo[@token.Token]] raise LexError {
+  tokenize(input[start:end].to_owned())
 }
 
 ///|
-/// Tokenizer: emits Newline tokens for \n/\r\n (separate from Whitespace for
-/// spaces/tabs) so that newlines act as definition delimiters.
-pub fn tokenize(
-  input : String,
-) -> Array[@core.TokenInfo[@token.Token]] raise @core.LexError {
-  tokenize_via_steps(input, layout=true)
-}
-
-///|
-/// Total structured lexer used by the high-level Grammar boundary.
+/// Total structured lexer returning non-empty tokens and lexer diagnostics.
 pub fn lex(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   input : String,
-) -> @core.LexResult[@token.Token] {
-  let buffer = @core.TokenBuffer::new_from_steps(
-    source_id,
-    input,
-    @core.PrefixLexer::new(lex_step=lambda_step_lexer),
-    eof_token=@token.EOF,
-    error_token=@token.Error(""),
-    error_token_from_message=Some(msg => @token.Error(msg)),
-  )
-  @core.LexResult::with_starts(
-    buffer.get_tokens(),
-    buffer.get_starts(),
-    diagnostics=buffer.get_diagnostics(),
-  )
+) -> @loom.LexResult[@token.Token] {
+  @loom.Lexer::Stateless(lambda_step_lexer).lex(source_id, input)
 }

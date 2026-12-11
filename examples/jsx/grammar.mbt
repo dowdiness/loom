@@ -1,22 +1,12 @@
-// JSX grammar wiring and CST → JsxNode fold (Task 1.2 Step 5), following
-// examples/json's value_convert.mbt pattern: one algebra dispatching on
-// SyntaxKind, plus a cache-free local recursion wrapper for the one-shot
-// parse_ast entry point.
+// JSX language wiring and CST → JsxNode fold.
 
 ///|
-/// Strip the quotes a lexed attribute-string token carries: always the
-/// leading quote, and the trailing one only when the literal actually
-/// closed (AttrStringLit vs AttrStringLitUnterminated).
 fn attr_string_content(text : String, terminated~ : Bool) -> String {
   let end = if terminated { text.length() - 1 } else { text.length() }
   text[1:end].to_owned()
 }
 
 ///|
-/// Concatenate an ExprSpanNode's expression content: every ExprRawText /
-/// ExprStringUnterminated chunk between the braces, in source order. The
-/// chunking exists for the parser's diagnostics; the AST re-joins it into
-/// one opaque raw string (Design B case 4).
 fn expr_span_raw(node : @seam.SyntaxNode) -> String {
   let raw_text = @syntax.SyntaxKind::ExprRawTextToken.to_raw()
   let unterminated = @syntax.SyntaxKind::ExprStringUnterminatedToken.to_raw()
@@ -57,11 +47,7 @@ fn fold_attr(node : @seam.SyntaxNode) -> JsxAttr {
 }
 
 ///|
-/// The fold algebra. AttrNodes are folded out of band by fold_attr (they
-/// are not JsxNodes); when CstFold's cache warming hands one to this
-/// function directly it falls to the catch-all, whose value is cached but
-/// never read by any consumer.
-fn jsx_fold_node(
+pub fn jsx_fold_node(
   node : @seam.SyntaxNode,
   recurse : (@seam.SyntaxNode) -> JsxNode,
 ) -> JsxNode {
@@ -89,26 +75,23 @@ fn jsx_fold_node(
 }
 
 ///|
-/// Cache-free recursion wrapper (json's syntax_node_to_json precedent).
-fn jsx_fold(node : @seam.SyntaxNode) -> JsxNode {
-  jsx_fold_node(node, jsx_fold)
+pub fn jsx_fold() -> @loom.CstFold[JsxNode] {
+  @loom.CstFold(jsx_fold_node)
 }
 
 ///|
-/// JSX grammar: tokenizer, parser, and AST fold wired together.
-pub let jsx_grammar : @loom.Grammar[@token.Token, @syntax.SyntaxKind, JsxNode] = @loom.Grammar::new(
-  spec=jsx_spec,
-  lex~,
-  fold_node=jsx_fold_node,
-  incremental_relex_enabled=false,
-  mode_relex=Some(jsx_mode_relex_factory),
+pub let jsx_language : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
+  lexer=Stateful(jsx_stateful_lexer),
+  parse=parse_jsx_root,
+  reuse_threshold=0,
+  max_errors=50,
 )
 
 ///|
 pub fn parse_ast(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> (JsxNode, @core.DiagnosticSet) raise {
-  let (cst, diagnostics) = jsx_grammar.parse_cst(source_id, source)
-  (jsx_fold(@seam.SyntaxNode::from_cst(cst)), diagnostics)
+) -> (JsxNode, @loom.DiagnosticSet) {
+  let snap = jsx_language.parse_once(source_id, source)
+  (jsx_fold().fold(snap.syntax), snap.diagnostics)
 }

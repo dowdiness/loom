@@ -1,6 +1,6 @@
 ///|
 fn escaped_emphasis_ir_from_source(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.MarkdownIR {
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
@@ -19,7 +19,7 @@ fn escaped_emphasis_ir_from_source(
 
 ///|
 fn escaped_emphasis_ir_block(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.Block {
   @markdown.experimental_markdown_ir_to_block(
@@ -37,7 +37,9 @@ fn escaped_emphasis_origin_source(
 
 ///|
 test "escaped emphasis recovery: direct and MarkdownIR lowering parity matrix" {
-  let source_id = @core.SourceId("markdown-escaped-emphasis-parity-matrix")
+  let source_id = @diagnostic.SourceId(
+    "markdown-escaped-emphasis-parity-matrix",
+  )
   let sources = [
     "\\*literal*\n",
     "\\*\\*literal**\n",
@@ -61,7 +63,7 @@ test "escaped emphasis recovery: direct and MarkdownIR lowering parity matrix" {
 
 ///|
 test "delimiter lowering: unmatched closer capacity is literal text" {
-  let source_id = @core.SourceId("markdown-unmatched-closer-literal")
+  let source_id = @diagnostic.SourceId("markdown-unmatched-closer-literal")
   let source = "\\*a b**\n"
   inspect(
     @markdown.parse_block_ast(source_id, source),
@@ -75,7 +77,7 @@ test "delimiter lowering: unmatched closer capacity is literal text" {
 
 ///|
 test "delimiter lowering: list-item literal markers stay coalesced" {
-  let source_id = @core.SourceId("markdown-list-item-literal-markers")
+  let source_id = @diagnostic.SourceId("markdown-list-item-literal-markers")
   let source = "- \\*a \\*b**\n"
   inspect(
     @markdown.parse_block_ast(source_id, source),
@@ -89,7 +91,7 @@ test "delimiter lowering: list-item literal markers stay coalesced" {
 
 ///|
 test "delimiter model: nested emphasis origins retain delimiters and content" {
-  let source_id = @core.SourceId("markdown-nested-emphasis-origins")
+  let source_id = @diagnostic.SourceId("markdown-nested-emphasis-origins")
   let source = "**outer *inner* tail**\n"
   let ir = escaped_emphasis_ir_from_source(source_id, source)
   match ir.children() {

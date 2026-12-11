@@ -1,59 +1,101 @@
 ///|
-/// Lex MoonBit source with the official `moonbitlang/parser` lexer and adapt it
-/// to Loom's position-independent token stream.
-///
-/// This is the first integration seam for the full project: keep official
-/// tokenization/ASI behavior, then incrementally replace the parser layer with
-/// Loom CST rules.
+fn is_blank_gap(source : String, start : Int32, end : Int32) -> Bool {
+  for i = start; i < end; i = i + 1 {
+    let c = source[i]
+    if c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn make_lexer_diagnostic(
+  source_id : @diagnostic.SourceId,
+  message : String,
+  start : Int32,
+  end : Int32,
+) -> @diagnostic.Diagnostic {
+  let range = @diagnostic.TextRange::from_offsets(start, end) catch {
+    _ => abort("invalid lexer diagnostic range")
+  }
+  let span = @diagnostic.SourceSpan(source_id, range)
+  let label = @diagnostic.DiagnosticLabel(Primary, span, Some(message))
+  @diagnostic.Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("lexer"),
+    severity=Error,
+    message~,
+    code=Some(@diagnostic.DiagnosticCode("moonbitlang/lexer")),
+    labels=[label],
+  )
+}
+
+///|
+/// Lex MoonBit source with the official `moonbitlang/lexer` and adapt it
+/// to Loom's lossless `LexResult[MoonToken]` (preserving zero-length ASI `TK_SEMI`).
 pub fn lex_moonbit(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
   name~ : String = "",
-) -> @core.LexResult[MoonToken] {
+) -> @loom.LexResult[MoonToken] {
   let official = @lexer.tokens_from_string_with_utf16_location(
     source,
     comment=true,
     name~,
   )
-  let located_tokens : Array[@core.LocatedToken[MoonToken]] = []
-  let diagnostics = @core.DiagnosticSet::empty()
+  let diags : Array[@diagnostic.Diagnostic] = []
   for error in official.errors {
     let (start_pos, end_pos, err) = error
-    diagnostics.push(
-      @core.lexer_diagnostic_at(
+    diags.push(
+      make_lexer_diagnostic(
         source_id,
         Show::to_string(err),
         start_pos.cnum,
         end_pos.cnum,
-        "moonbitlang/lexer",
       ),
     )
   }
+  let tokens : Array[@loom.TokenInfo[MoonToken]] = []
+  let mut cursor = 0
+  let total = source.length()
   for triple in official.tokens {
     let (official_token, start_pos, end_pos) = triple
-    located_tokens.push(
-      @core.LocatedToken::LocatedToken(
-        MoonToken::from_official(official_token),
-        start=start_pos.cnum,
-        end=end_pos.cnum,
-      ),
-    )
+    let tok = MoonToken::from_official(official_token)
+    if tok == EOF {
+      continue
+    }
+    let start = start_pos.cnum
+    let end = end_pos.cnum
+    if start > cursor {
+      let gap_tok = if is_blank_gap(source, cursor, start) {
+        Whitespace
+      } else {
+        Error("unlexed source")
+      }
+      tokens.push(@loom.TokenInfo(gap_tok, len=start - cursor))
+      cursor = start
+    }
+    let len = if end >= cursor { end - cursor } else { 0 }
+    tokens.push(@loom.TokenInfo(tok, len~))
+    if end > cursor {
+      cursor = end
+    }
   }
-  @core.LexResult::from_located_tokens(
-    source_id,
-    source,
-    located_tokens,
-    gap_token=fn(_text, _start, _end) { Whitespace },
-    gap_error_token=fn(_text, _start, _end) { Error("unlexed source") },
-    diagnostics~,
-    diagnose_nonblank_gaps=false,
-  )
+  if cursor < total {
+    let gap_tok = if is_blank_gap(source, cursor, total) {
+      Whitespace
+    } else {
+      Error("unlexed source")
+    }
+    tokens.push(@loom.TokenInfo(gap_tok, len=total - cursor))
+  }
+  @loom.LexResult(tokens[:], diagnostics=@loom.DiagnosticSet(diags[:]))
 }
 
 ///|
 pub fn tokenize(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> Array[@core.TokenInfo[MoonToken]] {
+) -> ReadOnlyArray[@loom.TokenInfo[MoonToken]] {
   lex_moonbit(source_id, source).tokens()
 }

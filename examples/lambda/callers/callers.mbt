@@ -578,7 +578,7 @@ pub fn CallersPipeline::CallersPipeline(
 /// The returned pipeline owns its scope/watch lifecycle only; `dispose()`
 /// does not dispose the parser or its runtime.
 pub fn CallersPipeline::from_parser(
-  parser : @loom.Parser[@ast.Term],
+  parser : @reactive.ReactiveParser,
 ) -> CallersPipeline {
   CallersPipeline::CallersPipeline(parser.runtime(), parser.syntax_tree())
 }

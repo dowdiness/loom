@@ -6,7 +6,7 @@
 
 **Architecture:** `compile` receives authored `GrammarIr` plus explicit native/guard/dependency declarations and lowers every reference to deterministic opaque slots. `CompiledGrammar` owns its arrays privately but exposes defensive snapshots and `slot_for_name` for the lambda spike. `bind` converts host registries into an opaque `ExecutableGrammar`; runtime evaluates only compiled predicates and per-native capabilities, never name-keyed fallback paths.
 
-**Tech Stack:** MoonBit 0.10.0+84519ca0a; `dowdiness/loom/grammar`; `@core.ParserContext`; `@seam` traits; MoonBit generated `.mbti` interfaces; existing loom grammar, HTML parser, and lambda spike tests.
+**Tech Stack:** MoonBit 0.10.0+84519ca0a; `dowdiness/loom/grammar`; `@core.ParserContext`; `@seam` traits; MoonBit generated `.mbti` interfaces; existing loom grammar, HTML parser, and lambda spike tests. <!-- docs:skip-symbol-check -->
 
 ## Global Constraints
 

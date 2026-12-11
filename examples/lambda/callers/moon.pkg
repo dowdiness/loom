@@ -1,9 +1,8 @@
 import {
   "dowdiness/seam",
-  "dowdiness/lambda/ast",
   "dowdiness/lambda/syntax",
   "dowdiness/incr",
-  "dowdiness/loom",
+  "dowdiness/loom/reactive",
   "moonbitlang/core/hashmap",
   "moonbitlang/core/hashset",
   "moonbitlang/core/debug",
@@ -12,13 +11,13 @@ import {
 import {
   "dowdiness/diagnostic",
   "dowdiness/lambda",
-  "dowdiness/loom",
-  "dowdiness/loom/core",
+  "dowdiness/loom/reactive",
+  "dowdiness/text_change",
 } for "test"
 
 import {
   "dowdiness/diagnostic",
   "dowdiness/lambda",
-  "dowdiness/loom",
-  "dowdiness/loom/core",
+  "dowdiness/loom/reactive",
+  "dowdiness/text_change",
 } for "wbtest"

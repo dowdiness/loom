@@ -27,19 +27,19 @@ fn perf_find_from(source : String, target : String, start : Int32) -> Int32 {
 }
 
 ///|
-fn perf_middle_edit(source : String) -> (String, @core.Edit) {
+fn perf_middle_edit(source : String) -> (String, TestEdit) {
   let pos = perf_find_from(source, "sample", source.length() / 2)
   guard pos >= 0 else { abort("middle edit target not found") }
   (
     source[:pos].to_owned() + "S" + source[pos + 1:].to_owned(),
-    @core.Edit::replace(pos, pos + 1, pos + 1),
+    TestEdit::replace(pos, pos + 1, pos + 1),
   )
 }
 
 ///|
 fn perf_syntax(source : String) -> @seam.SyntaxNode {
   let (cst, _) = @markdown.parse_cst(
-    @core.SourceId("markdown-perf-envelope"),
+    @diagnostic.SourceId("markdown-perf-envelope"),
     source,
   ) catch {
     _ => abort("parse failed")
@@ -61,7 +61,7 @@ fn bench_perf_cst(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   b.bench(fn() {
     let (cst, diagnostics) = @markdown.parse_cst(
-      @core.SourceId("markdown-perf-envelope"),
+      @diagnostic.SourceId("markdown-perf-envelope"),
       source,
     ) catch {
       _ => abort("parse failed")
@@ -77,7 +77,7 @@ fn bench_perf_ast(b : @bench.T, count : Int32) -> Unit {
   b.bench(fn() {
     b.keep(
       try! @markdown.parse_block_ast(
-        @core.SourceId("markdown-perf-envelope"),
+        @diagnostic.SourceId("markdown-perf-envelope"),
         source,
       ),
     )
@@ -88,7 +88,7 @@ fn bench_perf_ast(b : @bench.T, count : Int32) -> Unit {
 fn bench_perf_fold(b : @bench.T, count : Int32) -> Unit {
   let syntax = perf_syntax(perf_paragraph_doc(count))
   b.bench(fn() {
-    let fold = @core.CstFold::new(@markdown.markdown_fold_node)
+    let fold = @loom.CstFold(@markdown.markdown_fold_node)
     b.keep(fold.fold(syntax))
   })
 }
@@ -99,7 +99,7 @@ fn bench_perf_ir(b : @bench.T, count : Int32) -> Unit {
   b.bench(fn() {
     b.keep(
       @markdown.experimental_markdown_ir_from_syntax(
-        @core.SourceId("markdown-perf-envelope"),
+        @diagnostic.SourceId("markdown-perf-envelope"),
         syntax,
       ),
     )
@@ -110,15 +110,19 @@ fn bench_perf_ir(b : @bench.T, count : Int32) -> Unit {
 fn bench_perf_imperative_ast_cycle(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   let (edited, edit) = perf_middle_edit(source)
-  let parser = @loom.new_imperative_parser(
-    @core.SourceId("markdown-perf-envelope"),
+  let parser = @loom.Parser(
+    @diagnostic.SourceId("markdown-perf-envelope"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
-  let _ = try! parser.parse()
+  let _ = parser.snapshot()
   b.bench(fn() {
-    b.keep(try! parser.edit(edit, edited).ast)
-    b.keep(try! parser.edit(edit, source).ast)
+    b.keep(
+      syntax_block_ast(apply_imperative_test_edit(parser, edit, edited).syntax),
+    )
+    b.keep(
+      syntax_block_ast(apply_imperative_test_edit(parser, edit, source).syntax),
+    )
   })
 }
 
@@ -126,17 +130,17 @@ fn bench_perf_imperative_ast_cycle(b : @bench.T, count : Int32) -> Unit {
 fn bench_perf_reactive_syntax_cycle(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   let (edited, edit) = perf_middle_edit(source)
-  let parser = try! @loom.new_syntax_parser(
-    @core.SourceId("markdown-perf-envelope"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-perf-envelope"),
     source,
-    @markdown.markdown_grammar.to_syntax_grammar(),
+    @markdown.markdown_language,
   )
   let syntax = parser.syntax_tree()
   ignore(syntax.read_or_abort())
   b.bench(fn() {
-    try! parser.apply_edit(edit, edited)
+    try! apply_test_edit(parser, edit, edited)
     b.keep(syntax.read_or_abort())
-    try! parser.apply_edit(edit, source)
+    try! apply_test_edit(parser, edit, source)
     b.keep(syntax.read_or_abort())
   })
 }
@@ -145,17 +149,17 @@ fn bench_perf_reactive_syntax_cycle(b : @bench.T, count : Int32) -> Unit {
 fn bench_perf_reactive_ast_cycle(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   let (edited, edit) = perf_middle_edit(source)
-  let parser = try! @loom.new_parser(
-    @core.SourceId("markdown-perf-envelope"),
+  let parser = try! @reactive.ReactiveParser(
+    @diagnostic.SourceId("markdown-perf-envelope"),
     source,
-    @markdown.markdown_grammar,
+    @markdown.markdown_language,
   )
-  let ast = parser.ast()
+  let ast = parser.syntax_tree()
   ignore(ast.read_or_abort())
   b.bench(fn() {
-    try! parser.apply_edit(edit, edited)
+    try! apply_test_edit(parser, edit, edited)
     b.keep(ast.read_or_abort())
-    try! parser.apply_edit(edit, source)
+    try! apply_test_edit(parser, edit, source)
     b.keep(ast.read_or_abort())
   })
 }

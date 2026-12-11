@@ -736,19 +736,19 @@ fn origin_json(origin : MarkdownIROrigin) -> Json {
 }
 
 ///|
-fn diagnostics_json(diagnostics : Array[@core.Diagnostic]) -> Json {
+fn diagnostics_json(diagnostics : Array[@diagnostic.Diagnostic]) -> Json {
   Json::array(diagnostics.map(diagnostic => Json::string(diagnostic.format())))
 }
 
 ///|
-fn unist_point_json(point : @core.LineCol, offset : Int32) -> Json {
+fn unist_point_json(point : @diagnostic.LineCol, offset : Int32) -> Json {
   { "line": point.line + 1, "column": point.column + 1, "offset": offset }
 }
 
 ///|
 fn unist_position_json(
   origin : MarkdownIROrigin,
-  line_index : @core.LineIndex,
+  line_index : @diagnostic.LineIndex,
 ) -> Json {
   let range = line_index.line_range(origin.start(), origin.end())
   {
@@ -759,7 +759,7 @@ fn unist_position_json(
 
 ///|
 priv struct MdastPositionContext {
-  line_index : @core.LineIndex
+  line_index : @diagnostic.LineIndex
   source : String
 }
 
@@ -1090,6 +1090,6 @@ pub fn experimental_markdown_ir_to_mdast_json_with_positions(
   }
   markdown_ir_to_mdast_json(
     ir,
-    Some({ line_index: @core.LineIndex::new(source), source, }),
+    Some({ line_index: @diagnostic.LineIndex::new(source), source, }),
   )
 }

@@ -68,6 +68,21 @@ pub impl @seam.ToRawKind for Token with fn to_raw(self) {
 }
 
 ///|
+pub impl @loom.TokenKinds for Token with fn eof() {
+  EOF
+}
+
+///|
+pub impl @loom.TokenKinds for Token with fn error() {
+  Error("")
+}
+
+///|
+pub impl @loom.TokenKinds for Token with fn trivia() {
+  [Whitespace]
+}
+
+///|
 pub extend Token with @dowdiness/seam.IsEof::{is_eof}
 
 ///|

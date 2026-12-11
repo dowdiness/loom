@@ -2,7 +2,7 @@
 package "dowdiness/lambda/token"
 
 import {
-  "dowdiness/loom/core",
+  "dowdiness/loom",
   "dowdiness/seam",
   "moonbitlang/core/debug",
 }
@@ -12,9 +12,9 @@ pub fn is_sync_point(Token) -> Bool
 
 pub fn print_token(Token) -> String
 
-pub fn print_token_info(@core.TokenInfo[Token]) -> String
+pub fn print_token_info(@loom.TokenInfo[Token]) -> String
 
-pub fn print_token_infos(Array[@core.TokenInfo[Token]]) -> String
+pub fn print_token_infos(Array[@loom.TokenInfo[Token]]) -> String
 
 pub fn print_tokens(Array[Token]) -> String
 
@@ -51,19 +51,16 @@ pub(all) enum Token {
   EOF
 }
 pub fn Token::equal(Self, Self) -> Bool
-pub fn Token::is_eof(Self) -> Bool
-pub fn Token::is_trivia(Self) -> Bool
 pub fn Token::not_equal(Self, Self) -> Bool
 pub fn Token::output(Self, &Logger) -> Unit
 pub fn Token::to_raw(Self) -> @seam.RawKind
 pub fn Token::to_repr(Self) -> @debug.Repr
 pub fn Token::to_string(Self) -> String
-pub impl @seam.IsEof for Token
-pub impl @seam.IsTrivia for Token
+pub impl @loom.TokenKinds for Token
 pub impl @seam.ToRawKind for Token
 pub impl Show for Token
 
 // Type aliases
-pub using @core {type TokenInfo}
+pub using @loom {type TokenInfo}
 
 // Traits

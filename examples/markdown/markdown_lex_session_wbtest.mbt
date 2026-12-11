@@ -4,37 +4,17 @@
 // and pin cache ownership and lifecycle invariants.
 
 ///|
-fn session_tokenize_for_test(source : String) -> Array[@core.TokenInfo[Token]] {
+fn session_tokenize_for_test(source : String) -> Array[@loom.TokenInfo[Token]] {
   let session = MarkdownLexSession()
-  let tokens : Array[@core.TokenInfo[Token]] = []
-  let mut pos = 0
-  let mut mode = LineStart
-  while pos < source.length() {
-    let (step, next_mode) = session.step(source, pos, mode)
-    match step {
-      Produced(info, next_offset~) => {
-        guard next_offset > pos else { break }
-        tokens.push(info)
-        pos = next_offset
-        mode = next_mode
-      }
-      Invalid(at~, width~, ..) => {
-        pos = at + width
-        mode = next_mode
-      }
-      Incomplete(..) => break
-      Done => break
-    }
-  }
-  tokens.push(@core.TokenInfo::new(EOF, 0))
-  tokens
+  wbtest_tokenize_with_modes(
+    fn(src, pos, mode) { session.step(src, pos, mode) },
+    source,
+  ).0
 }
 
 ///|
-fn baseline_tokenize_for_test(
-  source : String,
-) -> Array[@core.TokenInfo[Token]] raise @core.LexError {
-  @core.tokenize_with_modes(markdown_mode_lexer, source, EOF).0
+fn baseline_tokenize_for_test(source : String) -> Array[@loom.TokenInfo[Token]] {
+  wbtest_tokenize_with_modes(markdown_lex_step, source).0
 }
 
 ///|
@@ -86,41 +66,46 @@ test "integrated session tokenization matches baseline" {
 
 ///|
 fn assert_lex_step_equal_for_test(
-  actual : @core.LexStep[Token],
+  actual : @loom.LexStep[Token],
   actual_mode : MarkdownLexMode,
-  expected : @core.LexStep[Token],
+  expected : @loom.LexStep[Token],
   expected_mode : MarkdownLexMode,
   source : String,
 ) -> Unit raise {
   assert_eq(actual_mode, expected_mode)
   assert_eq(
-    next_lex_step_offset(actual, source),
-    next_lex_step_offset(expected, source),
+    next_lex_step_offset(actual, 0, source),
+    next_lex_step_offset(expected, 0, source),
   )
   match (actual, expected) {
     (
-      Produced(actual_info, next_offset=actual_next_offset),
-      Produced(expected_info, next_offset=expected_next_offset),
+      @loom.LexStep::Token(actual_tok, len=actual_len),
+      @loom.LexStep::Token(expected_tok, len=expected_len),
     ) => {
-      assert_eq(actual_info, expected_info)
-      assert_eq(actual_next_offset, expected_next_offset)
+      assert_eq(actual_tok, expected_tok)
+      assert_eq(actual_len, expected_len)
     }
     (
-      Invalid(at=actual_at, width=actual_width, message=actual_message),
-      Invalid(at=expected_at, width=expected_width, message=expected_message),
+      @loom.LexStep::Invalid(
+        offset=actual_at,
+        len=actual_width,
+        message=actual_message,
+      ),
+      @loom.LexStep::Invalid(
+        offset=expected_at,
+        len=expected_width,
+        message=expected_message,
+      ),
     ) => {
       assert_eq(actual_at, expected_at)
       assert_eq(actual_width, expected_width)
       assert_eq(actual_message, expected_message)
     }
     (
-      Incomplete(at=actual_at, expected=actual_expected),
-      Incomplete(at=expected_at, expected=expected_expected),
-    ) => {
-      assert_eq(actual_at, expected_at)
-      assert_eq(actual_expected, expected_expected)
-    }
-    (Done, Done) => ()
+      @loom.LexStep::Incomplete(expected=actual_expected),
+      @loom.LexStep::Incomplete(expected=expected_expected),
+    ) => assert_eq(actual_expected, expected_expected)
+    (@loom.LexStep::Done, @loom.LexStep::Done) => ()
     _ => fail("lex step variants differ")
   }
 }
@@ -226,16 +211,24 @@ test "parser sessions keep fenced relex state independent" {
   let updated_b = source_b[:code_b].to_owned() +
     inserted +
     source_b[code_b:].to_owned()
-  let edit_a = @core.Edit::insert(code_a, inserted.length())
-  let edit_b = @core.Edit::insert(code_b, inserted.length())
-  let source_id_a = @core.SourceId("markdown-session-parser-a")
-  let source_id_b = @core.SourceId("markdown-session-parser-b")
-  let parser_a = @loom.new_parser(source_id_a, source_a, markdown_grammar)
-  let parser_b = @loom.new_parser(source_id_b, source_b, markdown_grammar)
-  parser_a.apply_edit(edit_a, updated_a)
-  parser_b.apply_edit(edit_b, updated_b)
-  let fresh_a = @loom.new_parser(source_id_a, updated_a, markdown_grammar)
-  let fresh_b = @loom.new_parser(source_id_b, updated_b, markdown_grammar)
+  let edit_a = TestEdit::insert(code_a, inserted.length())
+  let edit_b = TestEdit::insert(code_b, inserted.length())
+  let source_id_a = @diagnostic.SourceId("markdown-session-parser-a")
+  let source_id_b = @diagnostic.SourceId("markdown-session-parser-b")
+  let parser_a = @reactive.ReactiveParser(
+    source_id_a, source_a, markdown_language,
+  )
+  let parser_b = @reactive.ReactiveParser(
+    source_id_b, source_b, markdown_language,
+  )
+  apply_test_edit(parser_a, edit_a, updated_a)
+  apply_test_edit(parser_b, edit_b, updated_b)
+  let fresh_a = @reactive.ReactiveParser(
+    source_id_a, updated_a, markdown_language,
+  )
+  let fresh_b = @reactive.ReactiveParser(
+    source_id_b, updated_b, markdown_language,
+  )
   assert_eq(
     parser_a.syntax_tree().read_or_abort(),
     fresh_a.syntax_tree().read_or_abort(),
@@ -252,21 +245,23 @@ test "parser sessions keep fenced relex state independent" {
     parser_b.diagnostics().read_or_abort(),
     fresh_b.diagnostics().read_or_abort(),
   )
-  assert_eq(parser_a.ast().read_or_abort(), fresh_a.ast().read_or_abort())
-  assert_eq(parser_b.ast().read_or_abort(), fresh_b.ast().read_or_abort())
-  parser_a.apply_edit(
-    @core.Edit::delete(code_a, code_a + inserted.length()),
+  assert_eq(parser_block_ast(parser_a), parser_block_ast(fresh_a))
+  assert_eq(parser_block_ast(parser_b), parser_block_ast(fresh_b))
+  apply_test_edit(
+    parser_a,
+    TestEdit::delete(code_a, code_a + inserted.length()),
     source_a,
   )
-  parser_b.apply_edit(
-    @core.Edit::delete(code_b, code_b + inserted.length()),
+  apply_test_edit(
+    parser_b,
+    TestEdit::delete(code_b, code_b + inserted.length()),
     source_b,
   )
-  let restored_fresh_a = @loom.new_parser(
-    source_id_a, source_a, markdown_grammar,
+  let restored_fresh_a = @reactive.ReactiveParser(
+    source_id_a, source_a, markdown_language,
   )
-  let restored_fresh_b = @loom.new_parser(
-    source_id_b, source_b, markdown_grammar,
+  let restored_fresh_b = @reactive.ReactiveParser(
+    source_id_b, source_b, markdown_language,
   )
   assert_eq(
     parser_a.syntax_tree().read_or_abort(),
@@ -276,14 +271,8 @@ test "parser sessions keep fenced relex state independent" {
     parser_b.syntax_tree().read_or_abort(),
     restored_fresh_b.syntax_tree().read_or_abort(),
   )
-  assert_eq(
-    parser_a.ast().read_or_abort(),
-    restored_fresh_a.ast().read_or_abort(),
-  )
-  assert_eq(
-    parser_b.ast().read_or_abort(),
-    restored_fresh_b.ast().read_or_abort(),
-  )
+  assert_eq(parser_block_ast(parser_a), parser_block_ast(restored_fresh_a))
+  assert_eq(parser_block_ast(parser_b), parser_block_ast(restored_fresh_b))
 }
 
 ///|
@@ -292,7 +281,7 @@ fn session_replay_workload(source : String, positions : Array[Int32]) -> Int32 {
   let mut checksum = 0
   for i = 1; i < positions.length() - 1; i = i + 1 {
     let (step, _) = session.step(source, positions[i], CodeBlock(3, '`'))
-    checksum += next_lex_step_offset(step, source)
+    checksum += next_lex_step_offset(step, positions[i], source)
   }
   checksum
 }
@@ -305,7 +294,7 @@ fn stateless_replay_workload(
   let mut checksum = 0
   for i = 1; i < positions.length() - 1; i = i + 1 {
     let (step, _) = markdown_lex_step(source, positions[i], CodeBlock(3, '`'))
-    checksum += next_lex_step_offset(step, source)
+    checksum += next_lex_step_offset(step, positions[i], source)
   }
   checksum
 }
@@ -326,30 +315,15 @@ test "integrated stateless replay control: 1024 lines" (b : @bench.T) {
 
 ///|
 test "incremental: production marker delimiter relex matches detached tokenize" {
-  let source_id = @core.SourceId("markdown-incremental-marker-relex")
+  let source_id = @diagnostic.SourceId("markdown-incremental-marker-relex")
   let source = "1. one\n2. two\n"
   let new_source = "1. one\n2) two\n"
-  let edit : @core.Edit = {
+  let edit : TestEdit = {
     start: "1. one\n2".length(),
     old_len: ".".length(),
     new_len: ")".length(),
   }
-  let buffer = @core.TokenBuffer::new_from_mode_relex(
-    source_id,
-    source,
-    factory=mode_factory,
-    eof_token=EOF,
+  let _ = assert_test_edit_matches_full_parse(
+    source_id, "production marker delimiter relex", source, edit, new_source, markdown_language,
   )
-  buffer.update(edit, new_source)
-  let full = mode_factory.tokenize(source_id, new_source)
-  inspect(buffer.get_tokens() == full.tokens(), content="true")
-  inspect(buffer.get_starts() == full.starts(), content="true")
-  for i in 0..<buffer.token_count() {
-    let start = full.starts()[i]
-    let end = start + full.tokens()[i].len
-    inspect(
-      buffer.get_view(i) == new_source.legacy_view(start~, end~),
-      content="true",
-    )
-  }
 }

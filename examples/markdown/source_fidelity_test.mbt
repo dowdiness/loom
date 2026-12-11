@@ -17,7 +17,7 @@ fn collect_leaf_texts(node : @seam.SyntaxNode) -> String {
 
 ///|
 fn assert_source_fidelity(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> Unit raise {
   let (cst, _) = @markdown.parse_cst(source_id, source)
@@ -28,7 +28,7 @@ fn assert_source_fidelity(
 ///|
 test "source fidelity: heading" {
   assert_source_fidelity(
-    @core.SourceId("markdown-source-fidelity-heading"),
+    @diagnostic.SourceId("markdown-source-fidelity-heading"),
     "# Hello\n",
   )
 }
@@ -36,7 +36,7 @@ test "source fidelity: heading" {
 ///|
 test "source fidelity: paragraph with bold" {
   assert_source_fidelity(
-    @core.SourceId("markdown-source-fidelity-bold-paragraph"),
+    @diagnostic.SourceId("markdown-source-fidelity-bold-paragraph"),
     "Hello **bold** world\n",
   )
 }
@@ -44,7 +44,7 @@ test "source fidelity: paragraph with bold" {
 ///|
 test "source fidelity: code block" {
   assert_source_fidelity(
-    @core.SourceId("markdown-source-fidelity-code-block"),
+    @diagnostic.SourceId("markdown-source-fidelity-code-block"),
     "```python\nx = 1\n```\n",
   )
 }
@@ -52,7 +52,7 @@ test "source fidelity: code block" {
 ///|
 test "source fidelity: mixed document" {
   assert_source_fidelity(
-    @core.SourceId("markdown-source-fidelity-mixed-document"),
+    @diagnostic.SourceId("markdown-source-fidelity-mixed-document"),
     "# Title\n\nText here\n\n- item one\n- item two\n\n```\ncode\n```\n",
   )
 }
@@ -60,7 +60,7 @@ test "source fidelity: mixed document" {
 ///|
 test "source fidelity: list" {
   assert_source_fidelity(
-    @core.SourceId("markdown-source-fidelity-list"),
+    @diagnostic.SourceId("markdown-source-fidelity-list"),
     "- one\n- two\n",
   )
 }
@@ -68,7 +68,7 @@ test "source fidelity: list" {
 ///|
 test "source fidelity: link with balanced parentheses" {
   assert_source_fidelity(
-    @core.SourceId("markdown-source-fidelity-balanced-link"),
+    @diagnostic.SourceId("markdown-source-fidelity-balanced-link"),
     "[wiki](page_(C).html)\n",
   )
 }

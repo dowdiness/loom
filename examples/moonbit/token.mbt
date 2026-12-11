@@ -29,13 +29,18 @@ pub impl Show for MoonToken with fn output(self, logger) {
 }
 
 ///|
-pub impl @seam.IsTrivia for MoonToken with fn is_trivia(self) {
-  self == Whitespace
+pub impl @loom.TokenKinds for MoonToken with fn eof() {
+  EOF
 }
 
 ///|
-pub impl @seam.IsEof for MoonToken with fn is_eof(self) {
-  self == EOF
+pub impl @loom.TokenKinds for MoonToken with fn error() {
+  Error("")
+}
+
+///|
+pub impl @loom.TokenKinds for MoonToken with fn trivia() {
+  [Whitespace]
 }
 
 ///|
@@ -299,12 +304,6 @@ fn MoonToken::from_official(token : @tokens.Token) -> MoonToken {
     kind => Official(kind~)
   }
 }
-
-///|
-pub extend MoonToken with @dowdiness/seam.IsEof::{is_eof}
-
-///|
-pub extend MoonToken with @dowdiness/seam.IsTrivia::{is_trivia}
 
 ///|
 pub extend MoonToken with @dowdiness/seam.ToRawKind::{to_raw}

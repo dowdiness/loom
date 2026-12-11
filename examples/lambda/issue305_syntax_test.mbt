@@ -1,6 +1,6 @@
 ///|
-fn issue305_test_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-issue305-syntax-test")
+fn issue305_test_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-issue305-syntax-test")
 }
 
 ///|
@@ -57,9 +57,7 @@ test "issue305: top-level fn requires newline before trailing expression" {
   let (_, diagnostics) = @lambda.parse_term(
     issue305_test_source_id(),
     "fn id(x) { x } id 1",
-  ) catch {
-    _ => fail("lex failed")
-  }
+  )
   inspect(diagnostics.length() > 0, content="true")
   inspect(
     diagnostics.items()[0].message(),
@@ -89,9 +87,7 @@ test "issue305: arrow block lambda with local defs roundtrips" {
 
 ///|
 test "issue305: old lambda abstraction is now rejected" {
-  let (_, diagnostics) = @lambda.parse_term(issue305_test_source_id(), "\\x.x") catch {
-    _ => fail("lex failed")
-  }
+  let (_, diagnostics) = @lambda.parse_term(issue305_test_source_id(), "\\x.x")
   inspect(diagnostics.length() > 0, content="true")
 }
 
@@ -100,8 +96,6 @@ test "issue305: let parameter-list function sugar is rejected" {
   let (_, diagnostics) = @lambda.parse_term(
     issue305_test_source_id(),
     "let id(x) = x\nid 1",
-  ) catch {
-    _ => fail("lex failed")
-  }
+  )
   inspect(diagnostics.length() > 0, content="true")
 }
