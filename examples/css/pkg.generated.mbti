@@ -4,14 +4,11 @@ package "dowdiness/css-example"
 import {
   "dowdiness/css-example/syntax",
   "dowdiness/css-example/token",
-  "dowdiness/loom/core",
-  "dowdiness/loom/grammar",
+  "dowdiness/loom",
 }
 
 // Values
-pub let css_grammar_ir : @grammar.GrammarIr[@token.Token, @syntax.SyntaxKind]
-
-pub fn make_css_spec((@core.ParserContext[@token.Token, @syntax.SyntaxKind]) -> Unit, reuse_size_threshold? : Int32, incomplete_kind? : @syntax.SyntaxKind) -> @core.LanguageSpec[@token.Token, @syntax.SyntaxKind]
+pub let css_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
 
 // Errors
 

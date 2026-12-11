@@ -35,8 +35,8 @@ cd examples/lambda && moon bench --release
 Run a single package or file:
 ```bash
 # From loom/
-moon test -p dowdiness/loom/core
-moon test -p dowdiness/loom/core -f edit_test.mbt
+moon test -p dowdiness/loom
+moon test -p dowdiness/loom/reactive
 
 # From examples/lambda/
 moon test -p dowdiness/lambda/lexer
@@ -51,12 +51,11 @@ moon test -p dowdiness/lambda/lexer -f lexer_test.mbt
 
 | Package | Purpose |
 |---------|---------|
-| `loom/src/` (root) | Public API facade (`loom.mbt`, pure `pub using` re-export); `Grammar[T,K,Ast]`, `new_imperative_parser`, `new_parser` |
-| `loom/src/core/` | `Edit`, `Range`, `TextDelta`, `ReuseSlot`, `Editable`, `TokenBuffer`, `ReuseCursor`, `ParserContext[T,K]`, `LanguageSpec` — shared primitives |
-| `loom/src/projection/` | `ProjectionIdentityTracker`, `ProjectionIdentityBaseline`, `ProjectionLeaf`, `ProjectionStringIdAllocator`, `realign_projection_*` — stable cross-edit semantic IDs; consumer layer above core (engine MUST NOT import) |
-| `loom/src/pipeline/` | `Parser[Ast]` — unified wrapper: owns `ImperativeParser` engine + publishes source/syntax/ast/diagnostics as `@incr.Input`/`@incr.Derived` cells (post Stage 6, 2026-04-17) |
-| `loom/src/incremental/` | `ImperativeParser`, damage tracking |
-| `loom/src/viz/` | DOT graph renderer (`DotNode` trait) |
+| `loom/` (root) | Core incremental parser (`Language[T,K]`, `Lexer[T]`, `Parser`, `ParseSnapshot`, `SyntaxContext[T,K]`, `OpenNode`, `TokenKinds`, `SyntaxKinds`, `CstFold`, `DiagnosticSet`) |
+| `loom/projection/` | `LeafSpan`, `IdentifiedLeaf`, `IdentityBaseline`, `StringIdPool` — stable 1-to-1 cross-edit semantic IDs (engine MUST NOT import) |
+| `loom/reactive/` | `ReactiveParser`, `SemanticWatch`, `AnalysisDecision`, `AnalysisState` — `@incr` reactive cells wrapping `@loom.Parser` |
+| `loom/testing/` | Incremental parity, lookahead, and recovery test helpers (`assert_incremental_parity`, `assert_edit_sequence_parity`) |
+| `viz/` (`dowdiness/loom_viz`) | Standalone DOT graph renderer (`DotNode` trait) |
 
 **`dowdiness/seam`** (`seam/`) — language-agnostic CST (`CstNode`, `SyntaxNode`)
 

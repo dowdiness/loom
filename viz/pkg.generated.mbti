@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "dowdiness/loom/viz"
+package "dowdiness/loom_viz"
 
 import {
   "dowdiness/graphviz/lib/parser",

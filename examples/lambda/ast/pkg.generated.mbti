@@ -2,7 +2,6 @@
 package "dowdiness/lambda/ast"
 
 import {
-  "dowdiness/loom/core",
   "dowdiness/pretty",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -93,22 +92,16 @@ pub(all) enum Term {
 pub fn Term::app(Self, Self) -> Self
 pub fn Term::arbitrary(Int32, @splitmix.RandomState) -> Self
 pub fn Term::bop(Bop, Self, Self) -> Self
-pub fn Term::canonical(Self) -> Self
-pub fn Term::children(Self) -> Array[Self]
 pub fn Term::equal(Self, Self) -> Bool
 pub fn Term::error_term(String) -> Self
 pub fn Term::hole(Int32) -> Self
 pub fn Term::if_then_else(Self, Self, Self) -> Self
 pub fn Term::int_lit(Int32) -> Self
-pub fn Term::kind_tag(Self) -> String
-pub fn Term::label(Self) -> String
 pub fn Term::lam(String, Self) -> Self
 pub fn Term::let_def(String, Self) -> Self
 pub fn Term::mod(Array[(String, Self)], Self) -> Self
 pub fn Term::not_equal(Self, Self) -> Bool
 pub fn Term::output(Self, &Logger) -> Unit
-pub fn Term::placeholder(Self) -> String
-pub fn Term::same_kind(Self, Self) -> Bool
 pub fn Term::shrink(Self) -> Iter[Self]
 pub fn Term::to_json(Self) -> @json.Json
 pub fn Term::to_layout(Self) -> @pretty.Layout[@pretty.SyntaxCategory]
@@ -117,12 +110,8 @@ pub fn Term::to_source(Self) -> String
 pub fn Term::to_string(Self) -> String
 pub fn Term::unbound(String) -> Self
 pub fn Term::unit() -> Self
-pub fn Term::unparse(Self) -> String
 pub fn Term::variable(String) -> Self
 pub impl TermSym for Term
-pub impl @core.Canonical for Term
-pub impl @core.Renderable for Term
-pub impl @core.TreeNode for Term
 pub impl @pretty.Pretty for Term
 pub impl @pretty.Printable for Term
 pub impl @pretty.Source for Term

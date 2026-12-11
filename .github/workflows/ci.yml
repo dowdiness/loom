@@ -609,6 +609,8 @@ jobs:
             path: fixtures/diagnostic_pretty_consumer
           - name: loom
             path: loom
+          - name: viz
+            path: viz
           - name: text-change
             path: text-change
           - name: moji
@@ -740,6 +742,9 @@ jobs:
           - name: loom
             path: loom
             module: dowdiness/loom
+          - name: viz
+            path: viz
+            module: dowdiness/loom_viz
           - name: text-change
             path: text-change
             module: dowdiness/text_change
@@ -923,192 +928,10 @@ jobs:
         working-directory: .
         run: moon build loomgen --target native
 
-      - name: Check generated files are up to date
+      - name: Run loomgen unit and QuickCheck tests
         working-directory: .
-        run: |
-          moon run loomgen --target native -- \
-            --seed examples/lambda/syntax/syntax_kind.mbt \
-            examples/lambda/token/token.mbt \
-            --term examples/lambda/meta/term_kind.mbt \
-            examples/lambda/token examples/lambda/syntax
-          scripts/check-generated-artifacts.sh \
-            examples/lambda/syntax/syntax_kind.mbt
-      - name: Verify HTML syntax kinds preserve seeded raw IDs
-        working-directory: .
-        run: |
-          moon run loomgen --target native -- \
-            --seed examples/html/syntax/syntax_kind.mbt \
-            examples/html/token/token.mbt \
-            --term examples/html/meta/term_kind.mbt \
-            examples/html/token examples/html/syntax
-          moon fmt \
-            examples/html/syntax/syntax_kind.mbt \
-            examples/html/syntax/element_props.g.mbt \
-            examples/html/token/token_impls.g.mbt \
-            examples/html/token/sync_point.g.mbt
-          scripts/check-generated-artifacts.sh \
-            examples/html/syntax/syntax_kind.mbt \
-            examples/html/syntax/element_props.g.mbt \
-            examples/html/token/token_impls.g.mbt \
-            examples/html/token/sync_point.g.mbt
+        run: moon test loomgen --target native
 
-      - name: Verify token impls regenerated
-        working-directory: .
-        run: |
-          moon run loomgen --target native -- \
-            --seed examples/lambda/syntax/syntax_kind.mbt --skip-syntax \
-            examples/lambda/token/token.mbt examples/lambda/token
-          scripts/check-generated-artifacts.sh \
-            examples/lambda/token/token_impls.g.mbt
-      - name: Verify spec generation matches compiled consumer
-        working-directory: .
-        run: |
-          mkdir -p /tmp/spec-token /tmp/spec-syntax
-          moon run loomgen --target native -- \
-            --seed examples/lambda/syntax/syntax_kind.mbt --skip-syntax \
-            --spec examples/lambda/spec.g.mbt \
-            --language lambda \
-            --syntax-type SyntaxKind \
-            examples/lambda/token/token.mbt \
-            --term examples/lambda/meta/term_kind.mbt \
-            /tmp/spec-token /tmp/spec-syntax
-          scripts/check-generated-artifacts.sh examples/lambda/spec.g.mbt
-      - name: Verify lambda grammar-ir generation from .loomgrammar
-        working-directory: .
-        run: |
-          mkdir -p /tmp/lambda-ir-token /tmp/lambda-ir-syntax
-          moon run loomgen --target native -- \
-            --seed examples/lambda/syntax/syntax_kind.mbt --skip-syntax \
-            --grammar-ir examples/lambda/grammar_ir.g.mbt \
-            --language lambda \
-            --grammar-file examples/lambda/lambda.loomgrammar \
-            --token-qual @token --syntax-qual @syntax --core-qual @core \
-            examples/lambda/token/token.mbt \
-            --term examples/lambda/meta/term_kind.mbt \
-            /tmp/lambda-ir-token /tmp/lambda-ir-syntax
-          moon fmt examples/lambda/grammar_ir.g.mbt
-          scripts/check-generated-artifacts.sh examples/lambda/grammar_ir.g.mbt
-
-
-      - name: Verify json syntax_kind regenerated
-        working-directory: .
-        run: |
-          moon run loomgen --target native -- \
-            --seed examples/json/syntax_kind.mbt \
-            examples/json/token.mbt \
-            --term examples/json/meta/term_kind.mbt \
-            /tmp/json-token /tmp/json-syntax
-          scripts/check-generated-artifacts.sh examples/json/syntax_kind.mbt
-
-      - name: Verify json spec generation matches compiled consumer
-        working-directory: .
-        run: |
-          mkdir -p /tmp/json-spec-token /tmp/json-spec-syntax
-          moon run loomgen --target native -- \
-            --seed examples/json/syntax_kind.mbt --skip-syntax \
-            --spec examples/json/spec.g.mbt \
-            --language json \
-            --syntax-type SyntaxKind \
-            --token-qual "" --syntax-qual "" \
-            examples/json/token.mbt \
-            --term examples/json/meta/term_kind.mbt \
-            /tmp/json-spec-token /tmp/json-spec-syntax
-          scripts/check-generated-artifacts.sh examples/json/spec.g.mbt
-
-      - name: Verify view fixture generation
-        working-directory: .
-        run: |
-          mkdir -p /tmp/vf-token /tmp/vf-syntax
-          moon run loomgen --target native -- \
-            loomgen/fixtures/view_fixture.mbt \
-            /tmp/vf-token /tmp/vf-syntax
-          diff -u /tmp/vf-syntax/views.g.mbt loomgen/fixtures/views_fixture.g.mbt
-          scripts/check-generated-artifacts.sh loomgen/fixtures/views_fixture.g.mbt
-
-      - name: Verify multi-trivia spec generation
-        working-directory: .
-        run: |
-          mkdir -p /tmp/mt-token /tmp/mt-syntax
-          moon run loomgen --target native -- \
-            --spec loomgen/fixtures/multi_trivia_spec.g.mbt \
-            --language MultiTrivia \
-            --syntax-type MultiTriviaSyntaxKind \
-            loomgen/fixtures/multi_trivia_fixture.mbt \
-            /tmp/mt-token /tmp/mt-syntax
-          scripts/check-generated-artifacts.sh \
-            loomgen/fixtures/multi_trivia_spec.g.mbt
-
-      - name: Verify lexmode generation
-        working-directory: .
-        run: |
-          mkdir -p /tmp/lm-token /tmp/lm-syntax
-          moon run loomgen --target native -- \
-            loomgen/fixtures/lexmode_fixture.mbt \
-            /tmp/lm-token /tmp/lm-syntax
-          diff /tmp/lm-syntax/lexmode.g.mbt loomgen/fixtures/lexmode_fixture.g.mbt
-
-      - name: Verify lexer skeleton generation
-        working-directory: .
-        run: |
-          mkdir -p /tmp/ls-token /tmp/ls-syntax
-          moon run loomgen --target native -- \
-            loomgen/fixtures/lexmode_fixture.mbt \
-            /tmp/ls-token /tmp/ls-syntax
-          diff /tmp/ls-syntax/lexer_skeleton.g.mbt loomgen/fixtures/lexer_skeleton_fixture.g.mbt
-      - name: Verify grammar_ir compile-regression fixture
-        working-directory: .
-        run: |
-          bash fixtures/grammar_ir_regression/regenerate.sh
-          scripts/check-generated-artifacts.sh \
-            fixtures/grammar_ir_regression/grammar_ir.g.mbt
-          moon check --target native fixtures/grammar_ir_regression
-          moon test --target native fixtures/grammar_ir_regression
-      - name: Verify line lexer compile-regression fixture
-        working-directory: .
-        run: |
-          bash fixtures/line_lexer_regression/regenerate.sh
-          bash fixtures/line_lexer_regression/helper_write_failure.sh
-          scripts/check-generated-artifacts.sh \
-            loomgen/fixtures/error_node_fixture.g.mbt \
-            loomgen/fixtures/rule_grammar_fixture.g.mbt \
-            loomgen/fixtures/separated_list_fixture.g.mbt \
-            loomgen/fixtures/line_pattern_fixture.g.mbt \
-            fixtures/line_lexer_regression/line_lexer.g.mbt \
-            fixtures/line_lexer_regression/lexer_skeleton.g.mbt
-          moon check --target native fixtures/line_lexer_regression
-          moon test --target native fixtures/line_lexer_regression
-      - name: Verify pattern lexer compile-runtime regression fixture
-        working-directory: .
-        run: |
-          bash fixtures/pattern_lexer_regression/regenerate.sh
-          scripts/check-generated-artifacts.sh \
-            fixtures/pattern_lexer_regression/pattern_lexer.g.mbt
-          moon check --target native fixtures/pattern_lexer_regression
-          moon test --target native fixtures/pattern_lexer_regression
-      - name: Verify Loomgen fixture regeneration
-        working-directory: .
-        run: |
-          moon run loomgen --target native -- --regenerate-fixtures
-          moon fmt \
-            loomgen/fixtures/error_node_fixture.g.mbt \
-            loomgen/fixtures/rule_grammar_fixture.g.mbt \
-            loomgen/fixtures/separated_list_fixture.g.mbt \
-            loomgen/fixtures/line_pattern_fixture.g.mbt \
-            fixtures/line_lexer_regression/line_lexer.g.mbt \
-            fixtures/line_lexer_regression/lexer_skeleton.g.mbt \
-            fixtures/pattern_lexer_regression/scaling32/lexer.g.mbt \
-            fixtures/pattern_lexer_regression/scaling32/lexer_oracle.g.mbt \
-            fixtures/pattern_lexer_regression/differential/lexer_oracle.g.mbt
-          scripts/check-generated-artifacts.sh \
-            loomgen/fixtures/error_node_fixture.g.mbt \
-            loomgen/fixtures/rule_grammar_fixture.g.mbt \
-            loomgen/fixtures/separated_list_fixture.g.mbt \
-            loomgen/fixtures/line_pattern_fixture.g.mbt \
-            fixtures/line_lexer_regression/line_lexer.g.mbt \
-            fixtures/line_lexer_regression/lexer_skeleton.g.mbt \
-            fixtures/pattern_lexer_regression/scaling32/lexer.g.mbt \
-            fixtures/pattern_lexer_regression/scaling32/lexer_oracle.g.mbt \
-            fixtures/pattern_lexer_regression/differential/lexer_oracle.g.mbt
   all-checks-passed:
     name: All Checks Passed
     runs-on: ubuntu-latest

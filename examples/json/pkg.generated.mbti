@@ -4,15 +4,14 @@ package "dowdiness/json"
 import {
   "dowdiness/diagnostic",
   "dowdiness/loom",
-  "dowdiness/loom/core",
-  "dowdiness/loom/pipeline",
+  "dowdiness/loom/reactive",
   "dowdiness/pretty",
   "dowdiness/seam",
   "moonbitlang/core/debug",
 }
 
 // Values
-pub fn attach_json_role_spans(@pipeline.SyntaxParser) -> JsonRoleSpansAttachment
+pub fn attach_json_role_spans(@reactive.ReactiveParser) -> JsonRoleSpansAttachment
 
 pub fn export_json_role_spans(Array[JsonRoleSpan]) -> Array[JsonRoleSpanExport]
 
@@ -20,47 +19,31 @@ pub fn is_sync_point(Token) -> Bool
 
 pub fn is_value_start(Token) -> Bool
 
-pub let json_block_reparse_spec : @core.BlockReparseSpec[Token, SyntaxKind]
-
 pub fn json_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> JsonValue) -> JsonValue
 
-pub let json_grammar : @loom.Grammar[Token, SyntaxKind, JsonValue]
+pub let json_language : @loom.Language[Token, SyntaxKind]
 
-pub fn json_step_lexer(String, Int32) -> @core.LexStep[Token]
+pub fn json_step_lexer(StringView) -> @loom.LexStep[Token]
 
-pub fn lex(@diagnostic.SourceId, String) -> @core.LexResult[Token]
+pub fn lex(@diagnostic.SourceId, String) -> @loom.LexResult[Token]
 
-pub fn make_json_spec((@core.ParserContext[Token, SyntaxKind]) -> Unit, reuse_size_threshold? : Int32, incomplete_kind? : SyntaxKind) -> @core.LanguageSpec[Token, SyntaxKind]
+pub fn parse(@diagnostic.SourceId, String) -> JsonValue raise ParseError
 
-pub fn make_reuse_cursor(@seam.CstNode, Int32, Int32, Array[@core.TokenInfo[Token]], String, allow_left_adjacent_reuse? : Bool, new_damage_end? : Int32) -> @core.ReuseCursor[Token, SyntaxKind]
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
 
-pub fn make_reuse_cursor_with_edit(@seam.CstNode, @core.Edit, Array[@core.TokenInfo[Token]], String, allow_left_adjacent_reuse? : Bool) -> @core.ReuseCursor[Token, SyntaxKind]
-
-pub fn parse(@diagnostic.SourceId, String) -> JsonValue raise
-
-pub fn parse_array(@core.ParserContext[Token, SyntaxKind]) -> Unit
-
-pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet) raise
-
-pub fn parse_cst_recover_with_tokens(@diagnostic.SourceId, String, Array[@core.TokenInfo[Token]], @core.ReuseCursor[Token, SyntaxKind]?, prev_diagnostics? : @core.DiagnosticSet?) -> (@seam.CstNode, @core.DiagnosticSet, Int32) raise Failure
-
-pub fn parse_json(@diagnostic.SourceId, String) -> (JsonValue, @core.DiagnosticSet) raise
+pub fn parse_json(@diagnostic.SourceId, String) -> (JsonValue, @loom.DiagnosticSet)
 
 pub fn parse_json_string(String) -> String
 
-pub fn parse_object(@core.ParserContext[Token, SyntaxKind]) -> Unit
-
 pub fn print_token(Token) -> String
 
-pub fn print_token_info(@core.TokenInfo[Token]) -> String
+pub fn print_token_info(@loom.TokenInfo[Token]) -> String
 
-pub fn print_token_infos(Array[@core.TokenInfo[Token]]) -> String
+pub fn print_token_infos(ReadOnlyArray[@loom.TokenInfo[Token]]) -> String
 
 pub fn project_json_roles(@seam.SyntaxNode) -> Array[JsonRoleSpan]
 
 pub fn syntax_node_to_json(@seam.SyntaxNode) -> JsonValue
-
-pub fn tokenize(@diagnostic.SourceId, String) -> Array[@core.TokenInfo[Token]] raise @core.LexError
 
 // Errors
 pub suberror ParseError {
@@ -125,24 +108,14 @@ pub(all) enum JsonValue {
   Object(Array[(String, JsonValue)])
   Error(String)
 }
-pub fn JsonValue::canonical(Self) -> Self
-pub fn JsonValue::children(Self) -> Array[Self]
 pub fn JsonValue::equal(Self, Self) -> Bool
-pub fn JsonValue::kind_tag(Self) -> String
-pub fn JsonValue::label(Self) -> String
 pub fn JsonValue::not_equal(Self, Self) -> Bool
 pub fn JsonValue::output(Self, &Logger) -> Unit
-pub fn JsonValue::placeholder(Self) -> String
-pub fn JsonValue::same_kind(Self, Self) -> Bool
 pub fn JsonValue::to_json(Self) -> @moonbitlang/core/json.Json
 pub fn JsonValue::to_layout(Self) -> @pretty.Layout[@pretty.SyntaxCategory]
 pub fn JsonValue::to_repr(Self) -> @debug.Repr
 pub fn JsonValue::to_source(Self) -> String
 pub fn JsonValue::to_string(Self) -> String
-pub fn JsonValue::unparse(Self) -> String
-pub impl @core.Canonical for JsonValue
-pub impl @core.Renderable for JsonValue
-pub impl @core.TreeNode for JsonValue
 pub impl @pretty.Pretty for JsonValue
 pub impl @pretty.Printable for JsonValue
 pub impl @pretty.Source for JsonValue
@@ -174,16 +147,14 @@ pub(all) enum SyntaxKind {
   ErrorNode
   RootNode
 }
-pub fn SyntaxKind::equal(Self, Self) -> Bool
 pub fn SyntaxKind::from_raw(@seam.RawKind) -> Self
 pub fn SyntaxKind::is_error(Self) -> Bool
 pub fn SyntaxKind::is_token(Self) -> Bool
 pub fn SyntaxKind::is_trivia(Self) -> Bool
-pub fn SyntaxKind::not_equal(Self, Self) -> Bool
 pub fn SyntaxKind::output(Self, &Logger) -> Unit
 pub fn SyntaxKind::to_raw(Self) -> @seam.RawKind
-pub fn SyntaxKind::to_repr(Self) -> @debug.Repr
 pub fn SyntaxKind::to_string(Self) -> String
+pub impl @loom.SyntaxKinds for SyntaxKind
 pub impl @seam.FromRawKind for SyntaxKind
 pub impl @seam.IsError for SyntaxKind
 pub impl @seam.IsTrivia for SyntaxKind
@@ -208,15 +179,12 @@ pub(all) enum Token {
   EOF
 }
 pub fn Token::equal(Self, Self) -> Bool
-pub fn Token::is_eof(Self) -> Bool
-pub fn Token::is_trivia(Self) -> Bool
 pub fn Token::not_equal(Self, Self) -> Bool
 pub fn Token::output(Self, &Logger) -> Unit
 pub fn Token::to_raw(Self) -> @seam.RawKind
 pub fn Token::to_repr(Self) -> @debug.Repr
 pub fn Token::to_string(Self) -> String
-pub impl @seam.IsEof for Token
-pub impl @seam.IsTrivia for Token
+pub impl @loom.TokenKinds for Token
 pub impl @seam.ToRawKind for Token
 pub impl Show for Token
 
