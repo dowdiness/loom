@@ -435,3 +435,16 @@ test "max_errors caps diagnostics without raising and CstFold memoizes" {
   assert_true(c3 > c1)
   assert_true(fold.stats().reused > 0)
 }
+
+test "Parser::apply_changes short-circuits empty ChangeSet without false damage" {
+  let id = @diagnostic.SourceId("empty-change.mini")
+  let src = "let a = 1 + 2; let b = 3 + 4;"
+  let parser = @loom.Parser(id, src, mini_language)
+  let s0 = parser.snapshot()
+  let empty = @text_change.ChangeSet::empty(src.length())
+  let s1 = parser.apply_changes(empty)
+  assert_eq(s1.revision, 1)
+  assert_eq(s1.reuse_count, 1)
+  assert_eq(s1.syntax, s0.syntax)
+  assert_eq(s1.diagnostics, s0.diagnostics)
+}

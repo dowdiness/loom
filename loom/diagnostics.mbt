@@ -70,10 +70,8 @@ fn make_diagnostic(
   message : String,
   code? : @diagnostic.DiagnosticCode,
 ) -> @diagnostic.Diagnostic {
-  let safe_start = if start < 0 { 0 } else { start }
-  let safe_end = if end < safe_start { safe_start } else { end }
-  let range = @diagnostic.TextRange::from_offsets(safe_start, safe_end) catch {
-    _ => abort("unreachable: validated diagnostic text range")
+  let range = @diagnostic.TextRange::from_offsets(start, end) catch {
+    _ => abort("internal invariant violated: invalid diagnostic range")
   }
   let span = @diagnostic.SourceSpan(source_id, range)
   let label = @diagnostic.DiagnosticLabel(Primary, span, Some(message))

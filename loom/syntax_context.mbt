@@ -118,7 +118,10 @@ fn[T, K] SyntaxContext::record_token_peek(
 }
 
 fn[T, K] SyntaxContext::pop_lookahead(self : SyntaxContext[T, K]) -> Int {
-  let top = self.lookahead_stack.pop().unwrap_or(0)
+  let top = match self.lookahead_stack.pop() {
+    Some(v) => v
+    None => abort("internal invariant violated: lookahead_stack underflow")
+  }
   self.record_lookahead_end(top)
   top
 }
@@ -219,9 +222,9 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
   let start_offset = self.current_byte_offset()
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   let scope = self.current_scope()
-  let (candidate, new_lookahead_end) = match
+  let (candidate, old_start, new_lookahead_end) = match
     reuse.try_find(start_offset, raw_kind, scope) {
-    Some(pair) => pair
+    Some(triple) => triple
     None => return None
   }
   if !self.advance_by_length(candidate.text_len()) {
@@ -232,6 +235,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
     { start: start_offset, kind: raw_kind },
     { scope, lookahead_end: new_lookahead_end },
   )
+  reuse.copy_descendant_meta(candidate, old_start, start_offset, self.recorded_meta)
   let ev_pos = self.events.length()
   self.events.push(
     Reuse(node=candidate, source_start=start_offset, forward_parent=None),

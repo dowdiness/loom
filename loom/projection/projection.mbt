@@ -107,10 +107,11 @@ fn project_range(
 ) -> ProjectedSpan {
   let (ps, t1) = project_offset(range.start().value(), changes, false)
   let (pe, t2) = project_offset(range.end().value(), changes, true)
-  let cs = if ps < 0 { 0 } else if ps > new_len { new_len } else { ps }
-  let ce = if pe < cs { cs } else if pe > new_len { new_len } else { pe }
-  let projected_range = @diagnostic.TextRange::from_offsets(cs, ce) catch {
-    _ => abort("unreachable: ordered non-negative projected range")
+  if ps < 0 || pe < ps || pe > new_len {
+    abort("internal invariant violated: projected range out of bounds")
+  }
+  let projected_range = @diagnostic.TextRange::from_offsets(ps, pe) catch {
+    _ => abort("unreachable: validated projected range")
   }
   { range: projected_range, touched: t1 || t2 }
 }

@@ -1,5 +1,5 @@
 ///|
-/// Emit `token_impls.g.mbt` — Show, IsTrivia, IsEof, ToRawKind, and @loom.TokenKinds for Token.
+/// Emit `token_impls.g.mbt` — Show, ToRawKind, and @loom.TokenKinds for Token.
 
 ///|
 /// Escape special characters for MoonBit string literal embedding.
@@ -120,43 +120,8 @@ fn emit_token_impls(
   b.write_string("  )\n")
   b.write_string("}\n\n")
 
-  // IsTrivia
   let trivia_variants = annotated.filter(fn(v) { v.role is Trivia })
-  let trivia_self = if trivia_variants.length() == 0 { "_self" } else { "self" }
-  b.write_string("///|\n")
-  b.write_string("pub impl @seam.IsTrivia for " + token_enum.name)
-  b.write_string(" with is_trivia(" + trivia_self + ") {\n")
-  if trivia_variants.length() == 0 {
-    b.write_string("  false\n")
-  } else {
-    b.write_string("  match self {\n")
-    for v in trivia_variants {
-      let pat = pattern_for(v, false)
-      b.write_string("    " + pat + " => true\n")
-    }
-    b.write_string("    _ => false\n")
-    b.write_string("  }\n")
-  }
-  b.write_string("}\n\n")
-
-  // IsEof
   let eof_variants = annotated.filter(fn(v) { v.role is Eof })
-  let eof_self = if eof_variants.length() == 0 { "_self" } else { "self" }
-  b.write_string("///|\n")
-  b.write_string("pub impl @seam.IsEof for " + token_enum.name)
-  b.write_string(" with is_eof(" + eof_self + ") {\n")
-  if eof_variants.length() == 0 {
-    b.write_string("  false\n")
-  } else {
-    b.write_string("  match self {\n")
-    for v in eof_variants {
-      let pat = pattern_for(v, false)
-      b.write_string("    " + pat + " => true\n")
-    }
-    b.write_string("    _ => false\n")
-    b.write_string("  }\n")
-  }
-  b.write_string("}\n\n")
 
   // ToRawKind
   b.write_string("///|\n")
@@ -181,8 +146,14 @@ fn emit_token_impls(
     let err_v = error_variants[0]
     let err_expr = if err_v.arg_count == 0 {
       err_v.name
-    } else {
+    } else if err_v.single_string_arg {
       err_v.name + "(\"\")"
+    } else {
+      abort(
+        "unsupported payload on #loom.error_token variant `" +
+        err_v.name +
+        "`: expected 0 args or single String arg",
+      )
     }
     b.write_string("\n///|\n")
     b.write_string(
@@ -200,8 +171,14 @@ fn emit_token_impls(
     for tv in trivia_variants {
       if tv.arg_count == 0 {
         trivia_exprs.push(tv.name)
-      } else {
+      } else if tv.single_string_arg {
         trivia_exprs.push(tv.name + "(\"\")")
+      } else {
+        abort(
+          "unsupported payload on #loom.trivia variant `" +
+          tv.name +
+          "`: expected 0 args or single String arg",
+        )
       }
     }
     b.write_string("///|\n")
@@ -213,10 +190,6 @@ fn emit_token_impls(
   }
 
   b.write_string("\n///|\n")
-  b.write_string("pub extend " + token_enum.name + " with @dowdiness/seam.IsEof::{is_eof}\n\n")
-  b.write_string("///|\n")
-  b.write_string("pub extend " + token_enum.name + " with @dowdiness/seam.IsTrivia::{is_trivia}\n\n")
-  b.write_string("///|\n")
   b.write_string("pub extend " + token_enum.name + " with @dowdiness/seam.ToRawKind::{to_raw}\n\n")
   b.write_string("///|\n")
   b.write_string("pub extend " + token_enum.name + " with Show::{output, to_string}\n")

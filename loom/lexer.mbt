@@ -94,11 +94,8 @@ fn shift_diagnostic(
     let old_range = span.range()
     let ns = old_range.start().value() + delta
     let ne = old_range.end().value() + delta
-    let range = @diagnostic.TextRange::from_offsets(
-      if ns < 0 { 0 } else { ns },
-      if ne < ns { ns } else { ne },
-    ) catch {
-      _ => old_range
+    let range = @diagnostic.TextRange::from_offsets(ns, ne) catch {
+      _ => abort("internal invariant violated: shifted diagnostic range out of bounds")
     }
     new_labels.push(
       @diagnostic.DiagnosticLabel(

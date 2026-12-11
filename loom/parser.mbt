@@ -60,8 +60,6 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       last_meta,
       damage,
       language.reuse_threshold,
-      prev.source,
-      new_source,
     )
     let ctx : SyntaxContext[T, K] = SyntaxContext::new(
       prev.source_id,
@@ -112,8 +110,18 @@ pub fn Parser::apply_changes(
     Some(s) => s
     None => raise SourceMismatch
   }
-  let damage = DamageRange::from_change_set(changes)
-  let next = (self.reparse_incremental)(prev, next_source, damage)
+  let next = match DamageRange::from_change_set(changes) {
+    Some(damage) => (self.reparse_incremental)(prev, next_source, damage)
+    None =>
+      {
+        source_id: prev.source_id,
+        source: prev.source,
+        syntax: prev.syntax,
+        diagnostics: prev.diagnostics,
+        reuse_count: 1,
+        revision: prev.revision + 1,
+      }
+  }
   self.current = next
   next
 }

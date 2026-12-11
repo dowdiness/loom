@@ -1,4 +1,4 @@
-/// Bounding damaged UTF-16 interval between an old source and an edited source.
+/// Non-empty bounding damaged UTF-16 interval between an old source and an edited source.
 priv struct DamageRange {
   old_start : Int
   old_end : Int
@@ -7,7 +7,7 @@ priv struct DamageRange {
   delta : Int
 }
 
-fn DamageRange::from_change_set(changes : @text_change.ChangeSet) -> DamageRange {
+fn DamageRange::from_change_set(changes : @text_change.ChangeSet) -> DamageRange? {
   let mut has_any = false
   let mut min_old_start = 0
   let mut max_old_end = 0
@@ -39,15 +39,15 @@ fn DamageRange::from_change_set(changes : @text_change.ChangeSet) -> DamageRange
     }
   })
   if !has_any {
-    { old_start: 0, old_end: 0, new_start: 0, new_end: 0, delta: 0 }
+    None
   } else {
-    {
+    Some({
       old_start: min_old_start,
       old_end: max_old_end,
       new_start: min_old_start,
       new_end: max_old_end + total_delta,
       delta: total_delta,
-    }
+    })
   }
 }
 

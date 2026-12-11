@@ -35,23 +35,27 @@ fn[M, R] AnalysisState::source(self : AnalysisState[M, R]) -> String {
   }
 }
 
+priv enum LastTransition {
+  FullReplace
+  Step(from~ : String, changes~ : @text_change.ChangeSet)
+}
+
 fn compute_transition_changes(
   baseline_source : String,
   source : String,
-  last_step_from : String,
-  last_step_changes : @text_change.ChangeSet?,
+  last_transition : LastTransition,
 ) -> @text_change.ChangeSet {
   if baseline_source == source {
     return @text_change.ChangeSet::empty(source.length()) catch {
       _ => abort("unreachable: empty ChangeSet")
     }
   }
-  match last_step_changes {
-    Some(cs) =>
-      if last_step_from == baseline_source {
-        return cs
+  match last_transition {
+    Step(from~, changes~) =>
+      if from == baseline_source {
+        return changes
       }
-    None => ()
+    FullReplace => ()
   }
   let range_change = match @text_change.compute_text_change(
     baseline_source,
@@ -82,8 +86,7 @@ pub struct ReactiveParser {
   priv source_view : @cells.Derived[String]
   priv syntax_view : @cells.Derived[@seam.SyntaxNode]
   priv diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
-  priv mut last_step_from : String
-  priv mut last_step_changes : @text_change.ChangeSet?
+  priv mut last_transition : LastTransition
 }
 
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(
@@ -127,8 +130,7 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
     source_view,
     syntax_view,
     diagnostics_view,
-    last_step_from: source,
-    last_step_changes: None,
+    last_transition: FullReplace,
   }
 }
 
@@ -164,8 +166,7 @@ pub fn ReactiveParser::apply_changes(
 ) -> Unit raise @loom.SourceMismatch {
   let prev_source = self.parser.snapshot().source
   let next = self.parser.apply_changes(changes)
-  self.last_step_from = prev_source
-  self.last_step_changes = Some(changes)
+  self.last_transition = Step(from=prev_source, changes~)
   self.rt.batch(() => self.snapshot_input.set(next))
 }
 
@@ -173,10 +174,8 @@ pub fn ReactiveParser::replace_source(
   self : ReactiveParser,
   source : String,
 ) -> Unit {
-  let prev_source = self.parser.snapshot().source
   let next = self.parser.replace_source(source)
-  self.last_step_from = prev_source
-  self.last_step_changes = None
+  self.last_transition = FullReplace
   self.rt.batch(() => self.snapshot_input.set(next))
 }
 
@@ -237,8 +236,7 @@ pub fn[M, R] SemanticWatch::evaluate(
   let changes = compute_transition_changes(
     baseline_source,
     snap.source,
-    self.owner.last_step_from,
-    self.owner.last_step_changes,
+    self.owner.last_transition,
   )
   let state : AnalysisState[M, R] = match (self.evaluate_fn)(
     self.accepted,
