@@ -102,22 +102,13 @@ jobs:
           head_adapter_source="perf-head/$DELIMITER_PERF_ADAPTER_PATH"
           head_adapter_snapshot="$snapshot_dir/head-delimiter-performance-api-wbtest.mbt"
 
-          if grep -q 'fn delimiter_performance_apply_edit(' "$base_adapter_source"; then
-            base_harness_source="$source_path"
-          else
-            base_harness_source="perf-base/$DELIMITER_PERF_HARNESS_PATH"
-          fi
-          base_harness_snapshot="$snapshot_dir/base-delimiter-performance-wbtest.mbt"
-
           git -C perf-head ls-files --error-unmatch -- \
             "$DELIMITER_PERF_HARNESS_PATH" \
             "$DELIMITER_PERF_ADAPTER_PATH" >/dev/null
           git -C perf-base ls-files --error-unmatch -- \
-            "$DELIMITER_PERF_HARNESS_PATH" \
             "$DELIMITER_PERF_ADAPTER_PATH" >/dev/null
           for tracked_input in \
             "$source_path" \
-            "$base_harness_source" \
             "$base_adapter_source" \
             "$head_adapter_source"; do
             if [[ ! -f "$tracked_input" || -L "$tracked_input" ]]; then
@@ -128,24 +119,19 @@ jobs:
 
           install -d -m 0755 "$snapshot_dir"
           install -m 0644 "$source_path" "$snapshot_path"
-          install -m 0644 "$base_harness_source" "$base_harness_snapshot"
           install -m 0644 "$base_adapter_source" "$base_adapter_snapshot"
           install -m 0644 "$head_adapter_source" "$head_adapter_snapshot"
           harness_sha256=$(sha256sum "$snapshot_path" | awk '{print $1}')
-          base_harness_sha256=$(sha256sum "$base_harness_snapshot" | awk '{print $1}')
           base_adapter_sha256=$(sha256sum "$base_adapter_snapshot" | awk '{print $1}')
           head_adapter_sha256=$(sha256sum "$head_adapter_snapshot" | awk '{print $1}')
 
-          echo "Markdown delimiter head harness SHA-256: $harness_sha256"
-          echo "Markdown delimiter base harness SHA-256: $base_harness_sha256"
+          echo "Markdown delimiter benchmark harness SHA-256: $harness_sha256"
           echo "Markdown delimiter base adapter SHA-256: $base_adapter_sha256"
           echo "Markdown delimiter head adapter SHA-256: $head_adapter_sha256"
           echo "Benchmark refs: base=$base_sha head=$head_sha"
           {
             echo "DELIMITER_PERF_HARNESS_SNAPSHOT=$snapshot_path"
             echo "DELIMITER_PERF_HARNESS_SHA256=$harness_sha256"
-            echo "DELIMITER_PERF_BASE_HARNESS_SNAPSHOT=$base_harness_snapshot"
-            echo "DELIMITER_PERF_BASE_HARNESS_SHA256=$base_harness_sha256"
             echo "DELIMITER_PERF_BASE_ADAPTER_SNAPSHOT=$base_adapter_snapshot"
             echo "DELIMITER_PERF_BASE_ADAPTER_SHA256=$base_adapter_sha256"
             echo "DELIMITER_PERF_HEAD_ADAPTER_SNAPSHOT=$head_adapter_snapshot"
@@ -256,15 +242,13 @@ jobs:
 
           verify_overlay() {
             local checkout="$1"
-            local harness_sha256="$DELIMITER_PERF_HARNESS_SHA256"
             local adapter_sha256="$DELIMITER_PERF_HEAD_ADAPTER_SHA256"
             if [[ "$checkout" == "perf-base" ]]; then
-              harness_sha256="$DELIMITER_PERF_BASE_HARNESS_SHA256"
               adapter_sha256="$DELIMITER_PERF_BASE_ADAPTER_SHA256"
             fi
             verify_file_hash \
               "$checkout/$DELIMITER_PERF_HARNESS_PATH" \
-              "$harness_sha256" \
+              "$DELIMITER_PERF_HARNESS_SHA256" \
               "delimiter benchmark harness overlay in $checkout" || return 1
             verify_file_hash \
               "$checkout/$DELIMITER_PERF_ADAPTER_PATH" \
@@ -289,15 +273,11 @@ jobs:
 
           install_overlay() {
             local checkout="$1"
-            local harness_snapshot="$DELIMITER_PERF_HARNESS_SNAPSHOT"
-            local harness_sha256="$DELIMITER_PERF_HARNESS_SHA256"
             local adapter_snapshot="$DELIMITER_PERF_HEAD_ADAPTER_SNAPSHOT"
             local adapter_sha256="$DELIMITER_PERF_HEAD_ADAPTER_SHA256"
             local source_adapter_snapshot="$SOURCE_BOUND_PERF_HEAD_ADAPTER_SNAPSHOT"
             local source_adapter_sha256="$SOURCE_BOUND_PERF_HEAD_ADAPTER_SHA256"
             if [[ "$checkout" == "perf-base" ]]; then
-              harness_snapshot="$DELIMITER_PERF_BASE_HARNESS_SNAPSHOT"
-              harness_sha256="$DELIMITER_PERF_BASE_HARNESS_SHA256"
               adapter_snapshot="$DELIMITER_PERF_BASE_ADAPTER_SNAPSHOT"
               adapter_sha256="$DELIMITER_PERF_BASE_ADAPTER_SHA256"
               source_adapter_snapshot="$SOURCE_BOUND_PERF_BASE_ADAPTER_SNAPSHOT"
@@ -305,8 +285,8 @@ jobs:
             fi
             remove_overlay "$checkout"
             verify_file_hash \
-              "$harness_snapshot" \
-              "$harness_sha256" \
+              "$DELIMITER_PERF_HARNESS_SNAPSHOT" \
+              "$DELIMITER_PERF_HARNESS_SHA256" \
               "delimiter benchmark harness snapshot" || return 1
             verify_file_hash \
               "$adapter_snapshot" \
@@ -320,7 +300,7 @@ jobs:
               "$source_adapter_snapshot" \
               "$source_adapter_sha256" \
               "source-bound benchmark API adapter snapshot" || return 1
-            install -m 0644 "$harness_snapshot" \
+            install -m 0644 "$DELIMITER_PERF_HARNESS_SNAPSHOT" \
               "$checkout/$DELIMITER_PERF_HARNESS_PATH"
             install -m 0644 "$adapter_snapshot" \
               "$checkout/$DELIMITER_PERF_ADAPTER_PATH"
