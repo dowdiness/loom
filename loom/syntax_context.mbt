@@ -548,6 +548,50 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   { pos: start_pos }
 }
 
+/// Handle for an explicitly opened syntax node (for iterative stack-based parsers).
+pub struct OpenNode {
+  priv start_pos : Int
+  priv start_offset : Int
+  priv start_tok_pos : Int
+  priv raw_kind : @seam.RawKind
+  priv expected_depth : Int
+}
+
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::open_node(
+  self : SyntaxContext[T, K],
+  kind : K,
+) -> OpenNode {
+  self.flush_leading_trivia()
+  let start_offset = self.current_byte_offset()
+  let start_tok_pos = self.pos
+  self.lookahead_stack.push(start_offset)
+  let expected_depth = self.lookahead_stack.length()
+  let raw_kind = @seam.ToRawKind::to_raw(kind)
+  let start_pos = self.events.length()
+  self.events.push(Start(kind=raw_kind, forward_parent=None))
+  { start_pos, start_offset, start_tok_pos, raw_kind, expected_depth }
+}
+
+pub fn[T, K] SyntaxContext::close_node(
+  self : SyntaxContext[T, K],
+  open : OpenNode,
+) -> CompletedMarker {
+  if self.lookahead_stack.length() != open.expected_depth {
+    abort("SyntaxContext::close_node called out of LIFO order")
+  }
+  let lookahead_end = self.pop_lookahead()
+  self.recorded_meta.set(
+    { start: open.start_offset, kind: open.raw_kind },
+    {
+      scope: self.current_scope(),
+      lookahead_end,
+      token_count: self.pos - open.start_tok_pos,
+    },
+  )
+  self.events.push(Finish)
+  { pos: open.start_pos }
+}
+
 pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
   self : SyntaxContext[T, K],
   completed : CompletedMarker,
@@ -707,7 +751,11 @@ pub fn[T, K, R] SyntaxContext::with_reuse_scope(
   scope : ReuseScope,
   body : () -> R raise?,
 ) -> R raise? {
-  self.scope_stack.push(scope)
+  let chained = match self.current_scope() {
+    Some(parent) => ReuseScope(scope, parent~)
+    None => scope
+  }
+  self.scope_stack.push(chained)
   defer {
     let _ = self.scope_stack.pop()
   }

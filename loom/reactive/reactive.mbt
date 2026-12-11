@@ -134,6 +134,16 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
   }
 }
 
+pub fn ReactiveParser::current_snapshot(self : ReactiveParser) -> @loom.ParseSnapshot {
+  self.parser.snapshot()
+}
+
+///|
+pub fn ReactiveParser::source_id(self : ReactiveParser) -> @diagnostic.SourceId {
+  self.parser.source_id()
+}
+
+///|
 pub fn ReactiveParser::runtime(self : ReactiveParser) -> @cells.Runtime {
   self.rt
 }

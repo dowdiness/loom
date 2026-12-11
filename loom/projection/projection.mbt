@@ -128,10 +128,6 @@ fn ranges_overlap(a : @diagnostic.TextRange, b : @diagnostic.TextRange) -> Bool 
   }
 }
 
-fn abs_int(n : Int) -> Int {
-  if n < 0 { -n } else { n }
-}
-
 pub fn[Id] IdentityBaseline::realign(
   self : IdentityBaseline[Id],
   leaves : ArrayView[LeafSpan],
@@ -162,41 +158,33 @@ pub fn[Id] IdentityBaseline::realign(
     }
   }
 
-  // Pass 2: same-key overlapping projected range (e.g., edited in place).
+  // Pass 2: unique 1-to-1 same-key overlapping projected range (e.g., edited in place).
+  // Ambiguous overlaps (such as reordered or duplicated same-key siblings) reallocate.
+  let old_cand_count : Array[Int] = Array::make(old_n, 0)
+  let new_cand_count : Array[Int] = Array::make(new_n, 0)
+  let new_cand_old : Array[Int] = Array::make(new_n, -1)
   for j = 0; j < new_n; j = j + 1 {
     if matched[j] is Some(_) {
       continue
     }
     let leaf = leaves[j]
-    let mut best_idx : Int? = None
-    let mut best_dist = 0
     for i = 0; i < old_n; i = i + 1 {
       if !used[i] &&
         self.leaves[i].key == leaf.key &&
-        (ranges_overlap(projected[i].range, leaf.range) || projected[i].touched) {
-        let dist = abs_int(
-            projected[i].range.start().value() - leaf.range.start().value(),
-          ) +
-          abs_int(projected[i].range.end().value() - leaf.range.end().value())
-        match best_idx {
-          None => {
-            best_idx = Some(i)
-            best_dist = dist
-          }
-          Some(_) =>
-            if dist < best_dist {
-              best_idx = Some(i)
-              best_dist = dist
-            }
-        }
+        ranges_overlap(projected[i].range, leaf.range) {
+        old_cand_count[i] += 1
+        new_cand_count[j] += 1
+        new_cand_old[j] = i
       }
     }
-    match best_idx {
-      Some(i) => {
+  }
+  for j = 0; j < new_n; j = j + 1 {
+    if matched[j] is None && new_cand_count[j] == 1 {
+      let i = new_cand_old[j]
+      if !used[i] && old_cand_count[i] == 1 {
         used[i] = true
         matched[j] = Some(self.leaves[i].id)
       }
-      None => ()
     }
   }
 

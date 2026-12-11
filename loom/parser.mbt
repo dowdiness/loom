@@ -54,11 +54,15 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
     new_source : String,
     damage : DamageRange,
   ) -> ParseSnapshot {
-    let lex = (lex_session.lex_incremental)(prev.source_id, new_source, damage)
+    let (lex, eff_damage) = (lex_session.lex_incremental)(
+      prev.source_id,
+      new_source,
+      damage,
+    )
     let reuse_index = ReuseIndex::build(
       prev.syntax.cst_node(),
       last_meta,
-      damage,
+      eff_damage,
       language.reuse_threshold,
     )
     let ctx : SyntaxContext[T, K] = SyntaxContext::new(
@@ -91,6 +95,11 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   }
 }
 
+pub fn Parser::source_id(self : Parser) -> @diagnostic.SourceId {
+  self.current.source_id
+}
+
+///|
 pub fn Parser::snapshot(self : Parser) -> ParseSnapshot {
   self.current
 }

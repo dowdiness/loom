@@ -181,9 +181,79 @@ fn[T : TokenKinds] apply_lex_step(
 }
 
 /// Type-erased incremental session shared by `Stateless` and `Stateful` lexers.
+/// Computes the exact minimal damaged interval covering both the text edit
+/// and any re-lexed tokens whose kind or span changed (e.g. stateful lexer mode shifts).
+fn[T : Eq] compute_effective_damage(
+  prev_tokens : ReadOnlyArray[TokenInfo[T]],
+  prev_starts : ReadOnlyArray[Int],
+  prev_total : Int,
+  new_tokens : ReadOnlyArray[TokenInfo[T]],
+  new_starts : ReadOnlyArray[Int],
+  new_total : Int,
+  damage : DamageRange,
+  relex_start_idx : Int,
+  converged_old_idx : Int?,
+) -> DamageRange {
+  let old_len = prev_tokens.length()
+  let new_len = new_tokens.length()
+  let mut i = relex_start_idx
+  while i < old_len &&
+    i < new_len &&
+    prev_starts[i] + prev_tokens[i].len <= damage.old_start &&
+    new_starts[i] == prev_starts[i] &&
+    new_tokens[i] == prev_tokens[i] {
+    i += 1
+  }
+  let eff_old_start = if i < old_len && prev_starts[i] < damage.old_start {
+    prev_starts[i]
+  } else {
+    damage.old_start
+  }
+  let (old_end_idx, new_end_idx, raw_old_end) = match converged_old_idx {
+    Some(oi) => {
+      let suffix_len = old_len - oi
+      (oi, new_len - suffix_len, prev_starts[oi])
+    }
+    None => (old_len, new_len, prev_total)
+  }
+  let mut oi = old_end_idx
+  let mut ni = new_end_idx
+  let mut eff_old_end = raw_old_end
+  while oi > i &&
+    ni > i &&
+    prev_starts[oi - 1] >= damage.old_end &&
+    new_starts[ni - 1] == prev_starts[oi - 1] + damage.delta &&
+    new_tokens[ni - 1] == prev_tokens[oi - 1] {
+    oi -= 1
+    ni -= 1
+    eff_old_end = prev_starts[oi]
+  }
+  if eff_old_end < damage.old_end {
+    eff_old_end = damage.old_end
+  }
+  let eff_new_end = eff_old_end + damage.delta
+  let clamped_new_end = if eff_new_end > new_total {
+    new_total
+  } else if eff_new_end < eff_old_start {
+    eff_old_start
+  } else {
+    eff_new_end
+  }
+  {
+    old_start: eff_old_start,
+    old_end: eff_old_end,
+    new_start: eff_old_start,
+    new_end: clamped_new_end,
+    delta: damage.delta,
+  }
+}
+
 priv struct LexerSession[T] {
   lex_full : (@diagnostic.SourceId, String) -> LexResult[T]
-  lex_incremental : (@diagnostic.SourceId, String, DamageRange) -> LexResult[T]
+  lex_incremental : (@diagnostic.SourceId, String, DamageRange) -> (
+    LexResult[T],
+    DamageRange,
+  )
 }
 
 /// Type-erased stateful lexer storing pure mode transitions.
@@ -202,6 +272,7 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
     let mut prev_starts : ReadOnlyArray[Int] = []
     let mut prev_modes : ReadOnlyArray[M] = []
     let mut prev_diags : DiagnosticSet = DiagnosticSet::empty()
+    let mut prev_total : Int = 0
     let lex_full = fn(
       source_id : @diagnostic.SourceId,
       source : String,
@@ -228,13 +299,14 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
       prev_starts = ReadOnlyArray::from_array(starts)
       prev_modes = ReadOnlyArray::from_array(modes)
       prev_diags = DiagnosticSet::from_array(diags)
+      prev_total = total
       { tokens: prev_tokens, starts: prev_starts, diagnostics: prev_diags }
     }
     let lex_incremental = fn(
       source_id : @diagnostic.SourceId,
       source : String,
       damage : DamageRange,
-    ) -> LexResult[T] {
+    ) -> (LexResult[T], DamageRange) {
       let old_len = prev_tokens.length()
       let mut keep_count = 0
       while keep_count < old_len &&
@@ -280,7 +352,7 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
           let old_pos = pos - damage.delta
           match find_start_index(prev_starts, old_pos) {
             Some(old_idx) =>
-              if prev_modes[old_idx] == mode {
+              if prev_modes[old_idx] == mode && resume_pred(mode) {
                 converged_old_idx = Some(old_idx)
                 break
               }
@@ -313,11 +385,28 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
         }
         None => ()
       }
-      prev_tokens = ReadOnlyArray::from_array(tokens)
-      prev_starts = ReadOnlyArray::from_array(starts)
+      let next_tokens = ReadOnlyArray::from_array(tokens)
+      let next_starts = ReadOnlyArray::from_array(starts)
+      let eff_damage = compute_effective_damage(
+        prev_tokens,
+        prev_starts,
+        prev_total,
+        next_tokens,
+        next_starts,
+        total,
+        damage,
+        keep_count,
+        converged_old_idx,
+      )
+      prev_tokens = next_tokens
+      prev_starts = next_starts
       prev_modes = ReadOnlyArray::from_array(modes)
       prev_diags = DiagnosticSet::from_array(diags)
-      { tokens: prev_tokens, starts: prev_starts, diagnostics: prev_diags }
+      prev_total = total
+      (
+        { tokens: prev_tokens, starts: prev_starts, diagnostics: prev_diags },
+        eff_damage,
+      )
     }
     { lex_full, lex_incremental }
   }
@@ -343,8 +432,36 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
     }
     Stateful(s) => (s.create_session)()
     Batch(f) => {
-      lex_full: f,
-      lex_incremental: fn(id, src, _damage) { f(id, src) },
+      let mut prev_tokens : ReadOnlyArray[TokenInfo[T]] = []
+      let mut prev_starts : ReadOnlyArray[Int] = []
+      let mut prev_total : Int = 0
+      {
+        lex_full: fn(id, src) {
+          let res = f(id, src)
+          prev_tokens = res.tokens
+          prev_starts = res.starts
+          prev_total = src.length()
+          res
+        },
+        lex_incremental: fn(id, src, damage) {
+          let res = f(id, src)
+          let eff_damage = compute_effective_damage(
+            prev_tokens,
+            prev_starts,
+            prev_total,
+            res.tokens,
+            res.starts,
+            src.length(),
+            damage,
+            0,
+            None,
+          )
+          prev_tokens = res.tokens
+          prev_starts = res.starts
+          prev_total = src.length()
+          (res, eff_damage)
+        },
+      }
     }
   }
 }

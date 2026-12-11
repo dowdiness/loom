@@ -78,6 +78,10 @@ pub(all) enum Lexer[T] {
 }
 pub fn[T : TokenKinds] Lexer::lex(Self[T], @diagnostic.SourceId, String) -> LexResult[T]
 
+pub struct OpenNode {
+  // private fields
+}
+
 #derive(Eq, @debug.Debug)
 pub struct ParseSnapshot {
   source_id : @diagnostic.SourceId
@@ -95,6 +99,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(@diagnostic.SourceId, Str
 pub fn Parser::apply_changes(Self, @text_change.ChangeSet) -> ParseSnapshot raise SourceMismatch
 pub fn Parser::replace_source(Self, String) -> ParseSnapshot
 pub fn Parser::snapshot(Self) -> ParseSnapshot
+pub fn Parser::source_id(Self) -> @diagnostic.SourceId
 
 #derive(Eq, Hash)
 pub struct ReuseScope {
@@ -116,6 +121,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::at_immediately(Self[T, K], T) -> Bool
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump(Self[T, K], K) -> Unit
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_as_error(Self[T, K]) -> Unit
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_while(Self[T, K], (T) -> Bool, as_~ : K) -> Unit
+pub fn[T, K] SyntaxContext::close_node(Self[T, K], OpenNode) -> CompletedMarker
 pub fn[T : TokenKinds, K] SyntaxContext::current_range(Self[T, K]) -> @diagnostic.TextRange
 pub fn[T : TokenKinds, K] SyntaxContext::current_text(Self[T, K]) -> StringView
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::eat(Self[T, K], T, as_~ : K) -> Bool
@@ -128,6 +134,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_or_recover(Self[T,
 pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(Self[T, K], K) -> Unit
 pub fn[T, K, R] SyntaxContext::lookahead(Self[T, K], () -> R raise?) -> R raise?
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(Self[T, K], K, () -> Unit raise?) -> CompletedMarker raise?
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::open_node(Self[T, K], K) -> OpenNode
 pub fn[T : TokenKinds, K] SyntaxContext::peek(Self[T, K]) -> T
 pub fn[T : TokenKinds, K] SyntaxContext::peek_ahead(Self[T, K], Int32) -> T
 pub fn[T : TokenKinds, K] SyntaxContext::peek_past(Self[T, K], (T) -> Bool) -> T
