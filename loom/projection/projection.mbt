@@ -108,6 +108,25 @@ fn ranges_overlap(a : @diagnostic.TextRange, b : @diagnostic.TextRange) -> Bool 
   }
 }
 
+#derive(Eq, Hash)
+priv struct ExactLeafKey {
+  key : String
+  start : Int
+  end : Int
+}
+
+fn compare_range_bounds(
+  a : @diagnostic.TextRange,
+  b : @diagnostic.TextRange,
+) -> Int {
+  let s = a.start().value().compare(b.start().value())
+  if s != 0 {
+    s
+  } else {
+    a.end().value().compare(b.end().value())
+  }
+}
+
 pub fn[Id] IdentityBaseline::realign(
   self : IdentityBaseline[Id],
   leaves : ArrayView[LeafSpan],
@@ -124,40 +143,109 @@ pub fn[Id] IdentityBaseline::realign(
   let used : Array[Bool] = Array::make(old_n, false)
   let matched : Array[Id?] = Array::make(new_n, None)
 
-  // Pass 1: exact projected range + key match.
+  // Pass 1: exact projected range + key match in O(old_n + new_n).
+  // Push old indices in reverse so pop() consumes matches in ascending index order.
+  let exact_buckets : @hashmap.HashMap[ExactLeafKey, Array[Int]] = @hashmap.HashMap(
+    [],
+  )
+  for i = old_n - 1; i >= 0; i = i - 1 {
+    let r = projected[i]
+    let k : ExactLeafKey = {
+      key: self.leaves[i].key,
+      start: r.start().value(),
+      end: r.end().value(),
+    }
+    match exact_buckets.get(k) {
+      Some(bucket) => bucket.push(i)
+      None => exact_buckets.set(k, [i])
+    }
+  }
   for j = 0; j < new_n; j = j + 1 {
     let leaf = leaves[j]
-    for i = 0; i < old_n; i = i + 1 {
-      if !used[i] &&
-        self.leaves[i].key == leaf.key &&
-        projected[i] == leaf.range {
-        used[i] = true
-        matched[j] = Some(self.leaves[i].id)
-        break
-      }
+    let k : ExactLeafKey = {
+      key: leaf.key,
+      start: leaf.range.start().value(),
+      end: leaf.range.end().value(),
+    }
+    match exact_buckets.get(k) {
+      Some(bucket) =>
+        match bucket.pop() {
+          Some(i) => {
+            used[i] = true
+            matched[j] = Some(self.leaves[i].id)
+          }
+          None => ()
+        }
+      None => ()
     }
   }
 
-  // Pass 2: unique 1-to-1 same-key overlapping projected range (e.g., edited in place).
+  // Pass 2: unique 1-to-1 same-key overlapping projected range via per-key sweep.
   // Ambiguous overlaps (such as reordered or duplicated same-key siblings) reallocate.
-  let old_cand_count : Array[Int] = Array::make(old_n, 0)
-  let new_cand_count : Array[Int] = Array::make(new_n, 0)
-  let new_cand_old : Array[Int] = Array::make(new_n, -1)
-  for j = 0; j < new_n; j = j + 1 {
-    if matched[j] is Some(_) {
-      continue
-    }
-    let leaf = leaves[j]
-    for i = 0; i < old_n; i = i + 1 {
-      if !used[i] &&
-        self.leaves[i].key == leaf.key &&
-        ranges_overlap(projected[i], leaf.range) {
-        old_cand_count[i] += 1
-        new_cand_count[j] += 1
-        new_cand_old[j] = i
+  let old_by_key : @hashmap.HashMap[String, Array[Int]] = @hashmap.HashMap([])
+  for i = 0; i < old_n; i = i + 1 {
+    if !used[i] {
+      let key = self.leaves[i].key
+      match old_by_key.get(key) {
+        Some(arr) => arr.push(i)
+        None => old_by_key.set(key, [i])
       }
     }
   }
+  let new_by_key : @hashmap.HashMap[String, Array[Int]] = @hashmap.HashMap([])
+  for j = 0; j < new_n; j = j + 1 {
+    if matched[j] is None {
+      let key = leaves[j].key
+      if old_by_key.contains(key) {
+        match new_by_key.get(key) {
+          Some(arr) => arr.push(j)
+          None => new_by_key.set(key, [j])
+        }
+      }
+    }
+  }
+  let old_cand_count : Array[Int] = Array::make(old_n, 0)
+  let new_cand_count : Array[Int] = Array::make(new_n, 0)
+  let new_cand_old : Array[Int] = Array::make(new_n, -1)
+  new_by_key.each(fn(key, news) {
+    guard old_by_key.get(key) is Some(olds) else { return }
+    olds.sort_by(fn(a, b) { compare_range_bounds(projected[a], projected[b]) })
+    news.sort_by(fn(a, b) {
+      compare_range_bounds(leaves[a].range, leaves[b].range)
+    })
+    let prefix_max_end : Array[Int] = Array(capacity=olds.length())
+    let mut cur_max = -1
+    for i in olds {
+      let e = projected[i].end().value()
+      if e > cur_max {
+        cur_max = e
+      }
+      prefix_max_end.push(cur_max)
+    }
+    let mut left = 0
+    for j in news {
+      let new_range = leaves[j].range
+      let b_start = new_range.start().value()
+      let b_end = new_range.end().value()
+      while left < olds.length() && prefix_max_end[left] < b_start {
+        left += 1
+      }
+      let mut k = left
+      while k < olds.length() {
+        let old_idx = olds[k]
+        let old_range = projected[old_idx]
+        if old_range.start().value() > b_end {
+          break
+        }
+        if ranges_overlap(old_range, new_range) {
+          old_cand_count[old_idx] += 1
+          new_cand_count[j] += 1
+          new_cand_old[j] = old_idx
+        }
+        k += 1
+      }
+    }
+  })
   for j = 0; j < new_n; j = j + 1 {
     if matched[j] is None && new_cand_count[j] == 1 {
       let i = new_cand_old[j]

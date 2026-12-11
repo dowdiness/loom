@@ -45,7 +45,7 @@ priv struct CodeSpanDelimiterIndex {
 priv struct InlineDelimiterPlanCursor {
   events : ReadOnlyArray[DelimiterPlanEvent]
   mut event_index : Int32
-  emphasis_stack : Array[(ResolvedEmphasisKind, @loom.OpenNode)]
+  mut emphasis_depth : Int32
 }
 
 ///|
@@ -1392,9 +1392,30 @@ fn emit_planned_delimiter_range(
 }
 
 ///|
+fn advance_delimiter_cursor_past(
+  cursor : InlineDelimiterPlanCursor,
+  pos : Int32,
+) -> Unit {
+  while cursor.event_index < cursor.events.length() {
+    let DelimiterSourceRange(_, end) = delimiter_event_range(
+      cursor.events[cursor.event_index],
+    )
+    if end <= pos {
+      cursor.event_index = cursor.event_index + 1
+    } else {
+      break
+    }
+  }
+}
+
+///|
 fn try_emit_planned_delimiter(
   ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  policy : InlineParsePolicy,
+  delimiters : CodeSpanDelimiterIndex,
+  links : InlineLinkDelimiterIndex,
   cursor : InlineDelimiterPlanCursor,
+  continue_line : () -> Bool,
 ) -> Bool {
   guard cursor.event_index < cursor.events.length() else { return false }
   let event = cursor.events[cursor.event_index]
@@ -1407,27 +1428,62 @@ fn try_emit_planned_delimiter(
   }
   match event {
     OpenEmphasisDelimiter(kind, range) => {
-      let open = ctx.open_node(
-        match kind {
-          ResolvedEmphasis => ItalicNode
-          ResolvedStrong => BoldNode
-        },
-      )
-      cursor.emphasis_stack.push((kind, open))
-      emit_planned_delimiter_range(ctx, range, EmphasisDelimiterToken, None)
-    }
-    CloseEmphasisDelimiter(kind, range) => {
-      emit_planned_delimiter_range(ctx, range, EmphasisDelimiterToken, None)
-      guard cursor.emphasis_stack.pop() is Some((open_kind, open)) &&
-        open_kind == kind else {
-        abort("delimiter plan emitted an unbalanced emphasis close")
+      let node_kind = match kind {
+        ResolvedEmphasis => ItalicNode
+        ResolvedStrong => BoldNode
       }
-      let _ = ctx.close_node(open)
+      let _ = ctx.node(node_kind, fn() {
+        emit_planned_delimiter_range(ctx, range, EmphasisDelimiterToken, None)
+        cursor.event_index = cursor.event_index + 1
+        cursor.emphasis_depth = cursor.emphasis_depth + 1
+        while true {
+          if cursor.event_index < cursor.events.length() {
+            match cursor.events[cursor.event_index] {
+              CloseEmphasisDelimiter(close_kind, close_range) => {
+                let DelimiterSourceRange(close_start, _) = close_range
+                if close_start == ctx.current_range().start().value() {
+                  guard close_kind == kind else {
+                    abort("delimiter plan emitted an unbalanced emphasis close")
+                  }
+                  emit_planned_delimiter_range(
+                    ctx, close_range, EmphasisDelimiterToken, None,
+                  )
+                  cursor.event_index = cursor.event_index + 1
+                  cursor.emphasis_depth = cursor.emphasis_depth - 1
+                  break
+                }
+              }
+              _ => ()
+            }
+          }
+          if ctx.peek() is Newline {
+            guard continue_line() else {
+              abort("inline container ended with unclosed emphasis nodes")
+            }
+            continue
+          }
+          guard !token_is_inline_end(ctx.peek(), policy) else {
+            abort("inline container ended with unclosed emphasis nodes")
+          }
+          match ctx.peek() {
+            Backtick =>
+              parse_indexed_inline_code(ctx, delimiters, continue_line)
+            _ =>
+              parse_inline(
+                ctx, policy, delimiters, links, cursor, continue_line,
+              )
+          }
+        }
+      })
+      advance_delimiter_cursor_past(cursor, ctx.current_range().start().value())
     }
-    LiteralEmphasisDelimiter(marker, range) =>
+    CloseEmphasisDelimiter(_, _) =>
+      abort("delimiter plan emitted an unbalanced emphasis close")
+    LiteralEmphasisDelimiter(marker, range) => {
       emit_planned_delimiter_range(ctx, range, TextToken, Some(marker))
+      cursor.event_index = cursor.event_index + 1
+    }
   }
-  cursor.event_index = cursor.event_index + 1
   true
 }
 
@@ -1577,7 +1633,7 @@ fn parse_indexed_inline_container_with_continue_line(
   let delimiter_cursor : InlineDelimiterPlanCursor = {
     events: delimiter_plan.events,
     event_index: 0,
-    emphasis_stack: [],
+    emphasis_depth: 0,
   }
   while true {
     while !token_is_inline_end(ctx.peek(), policy) {
@@ -1594,7 +1650,7 @@ fn parse_indexed_inline_container_with_continue_line(
   validate_delimiter_cursor_completion(
     event_index=delimiter_cursor.event_index,
     event_count=delimiter_cursor.events.length(),
-    emphasis_depth=delimiter_cursor.emphasis_stack.length(),
+    emphasis_depth=delimiter_cursor.emphasis_depth,
   )
 }
 
@@ -1631,31 +1687,31 @@ fn parse_indexed_inline_code(
     ctx.bump(BacktickToken)
     return
   }
-  let open_code = ctx.open_node(InlineCodeNode)
-  ctx.bump(BacktickToken)
-  while ctx.current_range().start().value() != closer_start {
-    if ctx.peek() is Newline {
-      guard continue_line() else {
-        abort("indexed code span crossed its container boundary")
+  let _ = ctx.node(InlineCodeNode, fn() {
+    ctx.bump(BacktickToken)
+    while ctx.current_range().start().value() != closer_start {
+      if ctx.peek() is Newline {
+        guard continue_line() else {
+          abort("indexed code span crossed its container boundary")
+        }
+        continue
       }
-      continue
+      match ctx.peek() {
+        Text(_) => ctx.bump(TextToken)
+        Indentation(_) => ctx.bump(TextToken)
+        Star => ctx.bump(StarToken)
+        StarStar => ctx.bump(StarStarToken)
+        Underscore => ctx.bump(TextToken)
+        Backtick => ctx.bump(BacktickToken)
+        LeftBracket => ctx.bump(LeftBracketToken)
+        RightBracket => ctx.bump(RightBracketToken)
+        LeftParen => ctx.bump(LeftParenToken)
+        RightParen => ctx.bump(RightParenToken)
+        _ => ctx.bump_as_error()
+      }
     }
-    match ctx.peek() {
-      Text(_) => ctx.bump(TextToken)
-      Indentation(_) => ctx.bump(TextToken)
-      Star => ctx.bump(StarToken)
-      StarStar => ctx.bump(StarStarToken)
-      Underscore => ctx.bump(TextToken)
-      Backtick => ctx.bump(BacktickToken)
-      LeftBracket => ctx.bump(LeftBracketToken)
-      RightBracket => ctx.bump(RightBracketToken)
-      LeftParen => ctx.bump(LeftParenToken)
-      RightParen => ctx.bump(RightParenToken)
-      _ => ctx.bump_as_error()
-    }
-  }
-  ctx.bump(BacktickToken)
-  let _ = ctx.close_node(open_code)
+    ctx.bump(BacktickToken)
+  })
 }
 
 ///|
@@ -1672,23 +1728,23 @@ fn parse_indexed_inline_autolink(
     InlineAngleKind::EmailAutolink => EmailAutolinkNode
     InlineAngleKind::InlineHtmlAngle => InlineHtmlNode
   }
-  let open_angle = ctx.open_node(kind)
-  while ctx.current_range().start().value() < candidate.end {
-    if ctx.peek() is Newline {
-      guard continue_line() else {
-        abort("indexed angle candidate crossed its inline container boundary")
+  let _ = ctx.node(kind, fn() {
+    while ctx.current_range().start().value() < candidate.end {
+      if ctx.peek() is Newline {
+        guard continue_line() else {
+          abort("indexed angle candidate crossed its inline container boundary")
+        }
+      } else {
+        guard !is_inline_end(ctx.peek()) else {
+          abort("indexed angle candidate crossed its inline container boundary")
+        }
+        emit_current_token(ctx)
       }
-    } else {
-      guard !is_inline_end(ctx.peek()) else {
-        abort("indexed angle candidate crossed its inline container boundary")
-      }
-      emit_current_token(ctx)
     }
-  }
-  guard ctx.current_range().start().value() == candidate.end else {
-    abort("indexed autolink did not end on a lexer token boundary")
-  }
-  let _ = ctx.close_node(open_angle)
+    guard ctx.current_range().start().value() == candidate.end else {
+      abort("indexed autolink did not end on a lexer token boundary")
+    }
+  })
 }
 
 ///|
@@ -1729,7 +1785,7 @@ fn parse_inline(
   delimiter_cursor : InlineDelimiterPlanCursor,
   continue_line : () -> Bool,
 ) -> Unit {
-  if try_emit_planned_delimiter(ctx, delimiter_cursor) {
+  if try_emit_planned_delimiter(ctx, policy, delimiters, links, delimiter_cursor, continue_line) {
     return
   }
   match
@@ -1790,7 +1846,7 @@ fn parse_link(
     abort("parse_link requires a pre-indexed confirmed link")
   }
   let label_closer_start = candidate.label_closer_start
-  let open_link = ctx.open_node(LinkNode)
+  let _ = ctx.node(LinkNode, fn() {
   ctx.bump(LeftBracketToken) // [
   // The link index owns bracket matching. Earlier unmatched brackets are
   // literal label text and must not terminate a confirmed outer label.
@@ -1970,5 +2026,6 @@ fn parse_link(
       }
     }
   }
-  let _ = ctx.close_node(open_link)
+  })
+  advance_delimiter_cursor_past(delimiter_cursor, ctx.current_range().start().value())
 }

@@ -26,9 +26,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   language : Language[T, K],
 ) -> Parser {
   let lex_session = language.lexer.open_session()
-  let mut last_meta : @hashmap.HashMap[NodeLookupKey, NodeReuseMeta] = @hashmap.HashMap(
-    [],
-  )
+  let mut last_meta : MetaNode = MetaNode::empty()
   let run_full = fn(
     id : @diagnostic.SourceId,
     src : String,
@@ -59,7 +57,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       new_source,
       damage,
     )
-    let reuse_index = ReuseIndex::build(
+    let reuse_cursor = ReuseCursor::new(
       prev.syntax.cst_node(),
       last_meta,
       eff_damage,
@@ -73,7 +71,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       language.policy,
       language.trivia_raw_kinds,
       language.eof_raw_kind,
-      reuse=reuse_index,
+      reuse=reuse_cursor,
     )
     (language.parse)(ctx)
     let (syntax, diagnostics, reuse_count, meta) = ctx.finish()

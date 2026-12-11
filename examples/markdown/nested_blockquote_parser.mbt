@@ -349,60 +349,43 @@ fn parse_repeated_nested_block_quote_block(
 }
 
 ///|
-fn parse_repeated_nested_block_quote(
+fn parse_nested_block_quote_level(
   ctx : @loom.SyntaxContext[Token, SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
+  level : Int32,
+  target_depth : Int32,
   prefix : LinePrefix?,
-) -> Unit {
+) -> Int32 {
   let _ = ctx.node(BlockQuoteNode, fn() {
-    match prefix {
-      Some(_) => ctx.bump(IndentationToken)
-      None => ()
+    if level == 1 {
+      match prefix {
+        Some(_) => ctx.bump(IndentationToken)
+        None => ()
+      }
     }
     guard consume_current_block_quote_marker(ctx, Root)
-      is Some((first_content_column, first_marker_end_column)) else {
-      abort("nested blockquote parser requires an opening marker")
+      is Some((content_column, marker_end_column)) else {
+      abort("nested blockquote marker depth changed after lookahead")
     }
-    let mut content_column = first_content_column
-    let mut marker_end_column = first_marker_end_column
-    let open_nodes : Array[@loom.OpenNode] = []
-    for index = 1; index < depth; index = index + 1 {
-      open_nodes.push(ctx.open_node(BlockQuoteNode))
-      match consume_current_block_quote_marker(ctx, Root) {
-        Some((next_content_column, next_marker_end_column)) => {
-          content_column = next_content_column
-          marker_end_column = next_marker_end_column
-        }
-        None => abort("nested blockquote marker depth changed after lookahead")
-      }
+    let mut next_depth = if level < target_depth {
+      parse_nested_block_quote_level(ctx, ownership, level + 1, target_depth, None)
+    } else {
+      parse_repeated_nested_block_quote_block(
+        ctx, ownership, level, content_column, marker_end_column,
+      )
+      next_repeated_nested_block_quote_depth(ctx, ownership)
     }
-    let mut open_depth = depth
-    parse_repeated_nested_block_quote_block(
-      ctx, ownership, open_depth, content_column, marker_end_column,
-    )
-    while true {
-      let next_depth = next_repeated_nested_block_quote_depth(ctx, ownership)
-      guard next_depth > 0 else { break }
-      while open_depth > next_depth {
-        let _ = ctx.close_node(open_nodes.pop().unwrap())
-        open_depth -= 1
-      }
+    while next_depth >= level {
       match ctx.peek() {
         Newline => ctx.bump(NewlineToken)
         BlankLine => ctx.bump(BlankLineToken)
         _ => ()
       }
-      let preserved_depth = open_depth
       let mut next_content_column = 0
       let mut next_marker_end_column = 0
       for marker_index = 0
-          marker_index < next_depth
+          marker_index < level
           marker_index = marker_index + 1 {
-        if marker_index >= preserved_depth {
-          open_nodes.push(ctx.open_node(BlockQuoteNode))
-          open_depth += 1
-        }
         match
           consume_current_block_quote_marker(
             ctx,
@@ -419,15 +402,30 @@ fn parse_repeated_nested_block_quote(
           None => abort("nested blockquote depth changed after lookahead")
         }
       }
-      parse_repeated_nested_block_quote_block(
-        ctx, ownership, open_depth, next_content_column, next_marker_end_column,
-      )
+      if next_depth > level {
+        next_depth = parse_nested_block_quote_level(
+          ctx, ownership, level + 1, next_depth, None,
+        )
+      } else {
+        parse_repeated_nested_block_quote_block(
+          ctx, ownership, level, next_content_column, next_marker_end_column,
+        )
+        next_depth = next_repeated_nested_block_quote_depth(ctx, ownership)
+      }
     }
-    while open_depth > 1 {
-      let _ = ctx.close_node(open_nodes.pop().unwrap())
-      open_depth -= 1
-    }
+    ignore(next_depth)
   })
+  next_repeated_nested_block_quote_depth(ctx, ownership)
+}
+
+///|
+fn parse_repeated_nested_block_quote(
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ownership : BlockQuotePrefixOwnership,
+  depth : Int32,
+  prefix : LinePrefix?,
+) -> Unit {
+  let _ = parse_nested_block_quote_level(ctx, ownership, 1, depth, prefix)
 }
 
 ///|

@@ -3080,13 +3080,10 @@ fn parse_html_block(
   }
   let may_reuse = container is HtmlRoot &&
     root_html_block_reuse_is_context_free(ctx, prefix)
-  if may_reuse {
+  let scope_tag = if may_reuse { 0 } else { 1 }
+  ctx.with_reuse_scope(@loom.ReuseScope(("html_block", scope_tag)), fn() {
     let _ = ctx.node(HtmlBlockNode, parse_body)
-  } else {
-    let open = ctx.open_node(HtmlBlockNode)
-    parse_body()
-    let _ = ctx.close_node(open)
-  }
+  })
 }
 
 ///|

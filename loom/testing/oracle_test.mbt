@@ -522,7 +522,7 @@ test "SyntaxContext::try_parse rolls back recorded_meta on Backtrack" {
   let id = @diagnostic.SourceId("spec-rollback.mini")
   let old_src = "alpha; beta;"
   // Turn "alpha;" into "alpha =>; beta;" so the speculative BlockStmt path succeeds on edit.
-  // If the failed speculative BlockStmt metadata from revision 0 had leaked into ReuseIndex,
+  // If the failed speculative BlockStmt metadata from revision 0 had leaked into reuse metadata,
   // try_reuse_node(BlockStmt) would falsely reuse the 5-char speculative node without Arrow check.
   let cs = @text_change.ChangeSet(
     source_length=old_src.length(),

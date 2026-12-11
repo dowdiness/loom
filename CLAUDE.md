@@ -51,7 +51,7 @@ moon test -p dowdiness/lambda/lexer -f lexer_test.mbt
 
 | Package | Purpose |
 |---------|---------|
-| `loom/` (root) | Core incremental parser (`Language[T,K]`, `Lexer[T]`, `Parser`, `ParseSnapshot`, `SyntaxContext[T,K]`, `OpenNode`, `TokenKinds`, `SyntaxKinds`, `CstFold`, `DiagnosticSet`) |
+| `loom/` (root) | Core incremental parser (`Language[T,K]`, `Lexer[T]`, `Parser`, `ParseSnapshot`, `SyntaxContext[T,K]`, `TokenKinds`, `SyntaxKinds`, `CstFold`, `DiagnosticSet`) |
 | `loom/projection/` | `LeafSpan`, `IdentifiedLeaf`, `IdentityBaseline`, `StringIdPool` — stable 1-to-1 cross-edit semantic IDs (engine MUST NOT import) |
 | `loom/reactive/` | `ReactiveParser`, `SemanticWatch`, `AnalysisDecision`, `AnalysisState` — `@incr` reactive cells wrapping `@loom.Parser` |
 | `loom/testing/` | Incremental parity, lookahead, and recovery test helpers (`assert_incremental_parity`, `assert_edit_sequence_parity`) |
