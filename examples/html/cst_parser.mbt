@@ -3,28 +3,42 @@
 // This is a simplified tree builder, NOT a full HTML5 spec parser.
 // Out of scope: optional closing tags, implied elements, foster parenting,
 // namespace handling, entity references, and attribute value resolution.
-// See AGENTS.md for the design rationale.
 
 ///|
-const MAX_ERRORS : Int32 = 50
+const MAX_DEPTH : Int = 512
 
 ///|
-const MAX_DEPTH : Int32 = 512
+fn close_matches_top(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  tag_stack : Array[String],
+) -> Bool {
+  match (ctx.peek(), tag_stack.last()) {
+    (@token.CloseTag(close_name), Some(open_name)) =>
+      ascii_lower_tag_name(close_name) == ascii_lower_tag_name(open_name)
+    _ => false
+  }
+}
+
+///|
+fn skip_until_progress(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  stop : (@token.Token) -> Bool,
+) -> Unit {
+  if !ctx.at_eof() && stop(ctx.peek()) {
+    ctx.bump_as_error()
+  }
+  let _ = ctx.skip_until(stop)
+}
 
 ///|
 fn parse_element(
-  ctx : @core.ParserContext[@token.Token, @syntax.SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   tag_stack : Array[String],
-  close_boundary : () -> Bool,
-  depth~ : Int32,
+  depth~ : Int,
 ) -> Unit {
   if depth > MAX_DEPTH {
-    ctx.error("Maximum HTML nesting depth exceeded")
-    let _ = ctx.skip_until_progress(@token.is_sync_point)
-    return
-  }
-  if ctx.too_many_errors(MAX_ERRORS) {
-    let _ = ctx.skip_until_progress(@token.is_sync_point)
+    ctx.error_at_current("Maximum HTML nesting depth exceeded")
+    skip_until_progress(ctx, @token.is_sync_point)
     return
   }
 
@@ -40,157 +54,142 @@ fn parse_element(
         Some(value) => @syntax.is_raw_text_element(value)
         None => false
       }
-      ctx.start_node(@syntax.ElementNode)
-      ctx.emit_token(@syntax.OpenTagToken)
-
-      if is_void {
-        ctx.finish_node()
-        return
-      }
-
-      let base = tag_stack.length()
-      tag_stack.push(tag_name)
-      if is_raw {
-        match ctx.peek() {
-          @token.RawText => {
-            ctx.start_node(@syntax.RawTextLeaf)
-            ctx.emit_token(@syntax.RawTextToken)
-            ctx.finish_node()
-          }
-          _ => ()
+      let _ = ctx.node(@syntax.ElementNode, fn() {
+        ctx.bump(@syntax.OpenTagToken)
+        if is_void {
+          return
         }
-        finish_element(ctx, tag_stack, close_boundary, tag_name)
+        let base = tag_stack.length()
+        tag_stack.push(tag_name)
+        if is_raw {
+          match ctx.peek() {
+            @token.RawText => {
+              let _ = ctx.node(@syntax.RawTextLeaf, () => {
+                ctx.bump(@syntax.RawTextToken)
+              })
+            }
+            _ => ()
+          }
+          finish_element(ctx, tag_stack, tag_name)
+          while tag_stack.length() > base {
+            ignore(tag_stack.pop())
+          }
+          return
+        }
+        parse_content(ctx, tag_stack, tag_name, depth=depth + 1)
         while tag_stack.length() > base {
           ignore(tag_stack.pop())
         }
-        ctx.finish_node()
-        return
-      }
-
-      parse_content(ctx, tag_stack, close_boundary, tag_name, depth=depth + 1)
-      while tag_stack.length() > base {
-        ignore(tag_stack.pop())
-      }
-      ctx.finish_node()
+      })
     }
     _ => {
-      ctx.error("Expected HTML element")
-      ctx.emit_error_placeholder()
+      ctx.error_at_current("Expected HTML element")
+      ctx.insert_empty(@syntax.ErrorNode)
     }
   }
 }
 
 ///|
 fn parse_content(
-  ctx : @core.ParserContext[@token.Token, @syntax.SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   tag_stack : Array[String],
-  close_boundary : () -> Bool,
   tag_name : String,
-  depth~ : Int32,
+  depth~ : Int,
 ) -> Unit {
   while !ctx.at_eof() {
     match ctx.peek() {
       @token.CloseTag(name) => {
-        if close_boundary() {
-          ctx.emit_token(@syntax.CloseTagToken)
+        if close_matches_top(ctx, tag_stack) {
+          ctx.bump(@syntax.CloseTagToken)
           return
         }
-        let expected = tag_stack.last()
-        match expected {
+        match tag_stack.last() {
           Some(expected_name) =>
-            ctx.error(
+            ctx.error_at_current(
               "Mismatched close tag: expected </" +
               expected_name +
               ">, got </" +
               name +
               ">",
             )
-          None => ctx.error("Unexpected close tag: </" + name + ">")
+          None => ctx.error_at_current("Unexpected close tag: </" + name + ">")
         }
-        ctx.emit_error_placeholder()
+        ctx.insert_empty(@syntax.ErrorNode)
         return
       }
-      @token.OpenTag(_) => parse_element(ctx, tag_stack, close_boundary, depth~)
+      @token.OpenTag(_) => parse_element(ctx, tag_stack, depth~)
       @token.Text => {
-        ctx.start_node(@syntax.TextLeaf)
-        ctx.emit_token(@syntax.TextToken)
-        ctx.finish_node()
+        let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump(@syntax.TextToken))
       }
       _ => {
-        ctx.error("Unexpected token in element content")
-        let _ = ctx.skip_until_progress(@token.is_sync_point)
+        ctx.error_at_current("Unexpected token in element content")
+        skip_until_progress(ctx, @token.is_sync_point)
       }
     }
   }
-  ctx.error("Unclosed element: " + tag_name)
+  ctx.error_at_current("Unclosed element: " + tag_name)
 }
 
 ///|
 fn finish_element(
-  ctx : @core.ParserContext[@token.Token, @syntax.SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   tag_stack : Array[String],
-  close_boundary : () -> Bool,
   tag_name : String,
 ) -> Unit {
   match ctx.peek() {
     @token.CloseTag(name) =>
-      if close_boundary() {
-        ctx.emit_token(@syntax.CloseTagToken)
+      if close_matches_top(ctx, tag_stack) {
+        ctx.bump(@syntax.CloseTagToken)
       } else {
-        let expected = tag_stack.last()
-        match expected {
+        match tag_stack.last() {
           Some(expected_name) =>
-            ctx.error(
+            ctx.error_at_current(
               "Mismatched close tag: expected </" +
               expected_name +
               ">, got </" +
               name +
               ">",
             )
-          None => ctx.error("Unexpected close tag: </" + name + ">")
+          None => ctx.error_at_current("Unexpected close tag: </" + name + ">")
         }
-        ctx.emit_error_placeholder()
+        ctx.insert_empty(@syntax.ErrorNode)
       }
     _ => {
-      ctx.error("Expected </" + tag_name + ">")
-      ctx.emit_error_placeholder()
+      ctx.error_at_current("Expected </" + tag_name + ">")
+      ctx.insert_empty(@syntax.ErrorNode)
     }
   }
 }
 
 ///|
 fn parse_html_root(
-  ctx : @core.ParserContext[@token.Token, @syntax.SyntaxKind],
-  tag_stack : Array[String],
-  close_boundary : () -> Bool,
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
-  if ctx.peek() == @token.EOF {
-    ctx.error("Empty HTML input")
-    ctx.emit_error_placeholder()
+  let tag_stack : Array[String] = []
+  if ctx.at_eof() {
+    ctx.error_at_current("Empty HTML input")
+    ctx.insert_empty(@syntax.ErrorNode)
     return
   }
   while !ctx.at_eof() {
     match ctx.peek() {
-      @token.OpenTag(_) =>
-        parse_element(ctx, tag_stack, close_boundary, depth=0)
+      @token.OpenTag(_) => parse_element(ctx, tag_stack, depth=0)
       @token.Comment => {
-        ctx.start_node(@syntax.CommentNode)
-        ctx.emit_token(@syntax.CommentToken)
-        ctx.finish_node()
+        let _ = ctx.node(@syntax.CommentNode, () => {
+          ctx.bump(@syntax.CommentToken)
+        })
       }
       @token.Doctype => {
-        ctx.start_node(@syntax.DoctypeNode)
-        ctx.emit_token(@syntax.DoctypeToken)
-        ctx.finish_node()
+        let _ = ctx.node(@syntax.DoctypeNode, () => {
+          ctx.bump(@syntax.DoctypeToken)
+        })
       }
       @token.Text => {
-        ctx.start_node(@syntax.TextLeaf)
-        ctx.emit_token(@syntax.TextToken)
-        ctx.finish_node()
+        let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump(@syntax.TextToken))
       }
       _ => {
-        ctx.error("Unexpected token")
-        let _ = ctx.skip_until_progress(@token.is_sync_point)
+        ctx.error_at_current("Unexpected token")
+        skip_until_progress(ctx, @token.is_sync_point)
       }
     }
   }
@@ -198,8 +197,9 @@ fn parse_html_root(
 
 ///|
 pub fn parse_cst(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> (@seam.CstNode, @core.DiagnosticSet) raise {
-  html_grammar.parse_cst(source_id, source)
+) -> (@seam.CstNode, @loom.DiagnosticSet) {
+  let snap = html_language.parse_once(source_id, source)
+  (snap.syntax.cst_node(), snap.diagnostics)
 }

@@ -180,3 +180,13 @@ pub extend SyntaxKind with Eq::{equal, not_equal}
 
 ///|
 pub extend SyntaxKind with Show::{output, to_string}
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with root() {
+  RootNode
+}
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with error() {
+  ErrorNode
+}

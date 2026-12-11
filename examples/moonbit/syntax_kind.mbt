@@ -681,3 +681,18 @@ pub extend MoonbitSyntaxKind with Eq::{equal, not_equal}
 
 ///|
 pub extend MoonbitSyntaxKind with Show::{output, to_string}
+
+///|
+pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with root() {
+  SourceFileNode
+}
+
+///|
+pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with error() {
+  ErrorToken
+}
+
+///|
+pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with incomplete() {
+  IncompleteToken
+}

@@ -31,10 +31,8 @@ fn dump_element(elem : @seam.CstElement) -> String? {
 
 ///|
 test "parse simple element" {
-  let source_id = @core.SourceId("jsx-parser-simple-element")
-  let result = @jsx.parse_cst(source_id, "<div></div>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-simple-element")
+  let result = @jsx.parse_cst(source_id, "<div></div>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -47,10 +45,8 @@ test "parse simple element" {
 
 ///|
 test "parse nested elements" {
-  let source_id = @core.SourceId("jsx-parser-nested-elements")
-  let result = @jsx.parse_cst(source_id, "<div><span>hi</span></div>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-nested-elements")
+  let result = @jsx.parse_cst(source_id, "<div><span>hi</span></div>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -63,10 +59,8 @@ test "parse nested elements" {
 
 ///|
 test "parse fragment" {
-  let source_id = @core.SourceId("jsx-parser-fragment")
-  let result = @jsx.parse_cst(source_id, "<><p>x</p></>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-fragment")
+  let result = @jsx.parse_cst(source_id, "<><p>x</p></>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -79,10 +73,8 @@ test "parse fragment" {
 
 ///|
 test "parse self-closing tag" {
-  let source_id = @core.SourceId("jsx-parser-self-closing-tag")
-  let result = @jsx.parse_cst(source_id, "<br/>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-self-closing-tag")
+  let result = @jsx.parse_cst(source_id, "<br/>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -95,10 +87,8 @@ test "parse self-closing tag" {
 
 ///|
 test "parse attribute with string value" {
-  let source_id = @core.SourceId("jsx-parser-string-attribute")
-  let result = @jsx.parse_cst(source_id, "<div class=\"foo\"></div>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-string-attribute")
+  let result = @jsx.parse_cst(source_id, "<div class=\"foo\"></div>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -111,10 +101,8 @@ test "parse attribute with string value" {
 
 ///|
 test "parse attribute with expression value" {
-  let source_id = @core.SourceId("jsx-parser-expression-attribute")
-  let result = @jsx.parse_cst(source_id, "<div id={x}/>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-expression-attribute")
+  let result = @jsx.parse_cst(source_id, "<div id={x}/>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -127,10 +115,8 @@ test "parse attribute with expression value" {
 
 ///|
 test "parse text child" {
-  let source_id = @core.SourceId("jsx-parser-text-child")
-  let result = @jsx.parse_cst(source_id, "<p>hello</p>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-text-child")
+  let result = @jsx.parse_cst(source_id, "<p>hello</p>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -143,10 +129,8 @@ test "parse text child" {
 
 ///|
 test "parse expression child" {
-  let source_id = @core.SourceId("jsx-parser-expression-child")
-  let result = @jsx.parse_cst(source_id, "<p>{x}</p>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-expression-child")
+  let result = @jsx.parse_cst(source_id, "<p>{x}</p>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -159,10 +143,8 @@ test "parse expression child" {
 
 ///|
 test "attribute expression exit resumes tag body" {
-  let source_id = @core.SourceId("jsx-parser-attribute-expression-resume")
-  let result = @jsx.parse_cst(source_id, "<div a={f()} b=\"c\"></div>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-attribute-expression-resume")
+  let result = @jsx.parse_cst(source_id, "<div a={f()} b=\"c\"></div>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -175,10 +157,8 @@ test "attribute expression exit resumes tag body" {
 
 ///|
 test "stray closing brace in children is literal text" {
-  let source_id = @core.SourceId("jsx-parser-stray-closing-brace")
-  let result = @jsx.parse_cst(source_id, "<p>}x</p>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-stray-closing-brace")
+  let result = @jsx.parse_cst(source_id, "<p>}x</p>")
   let (tree, diagnostics) = result
   inspect(diagnostics.length(), content="0")
   inspect(
@@ -191,10 +171,8 @@ test "stray closing brace in children is literal text" {
 
 ///|
 test "unclosed element keeps already-parsed children" {
-  let source_id = @core.SourceId("jsx-parser-unclosed-element-children")
-  let result = @jsx.parse_cst(source_id, "<div><span>text") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-unclosed-element-children")
+  let result = @jsx.parse_cst(source_id, "<div><span>text")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),
@@ -212,10 +190,8 @@ test "unclosed element keeps already-parsed children" {
 
 ///|
 test "truncated tag mid tag name" {
-  let source_id = @core.SourceId("jsx-parser-truncated-tag-name")
-  let result = @jsx.parse_cst(source_id, "<di") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-truncated-tag-name")
+  let result = @jsx.parse_cst(source_id, "<di")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),
@@ -233,10 +209,8 @@ test "truncated tag mid tag name" {
 
 ///|
 test "truncated tag after attribute name" {
-  let source_id = @core.SourceId("jsx-parser-truncated-attribute-name")
-  let result = @jsx.parse_cst(source_id, "<div cla") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-truncated-attribute-name")
+  let result = @jsx.parse_cst(source_id, "<div cla")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),
@@ -254,10 +228,8 @@ test "truncated tag after attribute name" {
 
 ///|
 test "truncated quoted attribute value" {
-  let source_id = @core.SourceId("jsx-parser-truncated-attribute-string")
-  let result = @jsx.parse_cst(source_id, "<div class=\"foo") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-truncated-attribute-string")
+  let result = @jsx.parse_cst(source_id, "<div class=\"foo")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),
@@ -275,10 +247,8 @@ test "truncated quoted attribute value" {
 
 ///|
 test "truncated expression missing closing brace" {
-  let source_id = @core.SourceId("jsx-parser-truncated-expression")
-  let result = @jsx.parse_cst(source_id, "<p>{foo.bar(") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-truncated-expression")
+  let result = @jsx.parse_cst(source_id, "<p>{foo.bar(")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),
@@ -296,10 +266,8 @@ test "truncated expression missing closing brace" {
 
 ///|
 test "truncated expression inside string emits both diagnostics" {
-  let source_id = @core.SourceId("jsx-parser-truncated-expression-string")
-  let result = @jsx.parse_cst(source_id, "<p>{\"x") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-truncated-expression-string")
+  let result = @jsx.parse_cst(source_id, "<p>{\"x")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),
@@ -317,10 +285,8 @@ test "truncated expression inside string emits both diagnostics" {
 
 ///|
 test "expression string truncated at trailing backslash" {
-  let source_id = @core.SourceId("jsx-parser-expression-trailing-backslash")
-  let result = @jsx.parse_cst(source_id, "<p>{\"x\\") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-expression-trailing-backslash")
+  let result = @jsx.parse_cst(source_id, "<p>{\"x\\")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),
@@ -338,10 +304,8 @@ test "expression string truncated at trailing backslash" {
 
 ///|
 test "mismatched close tag unwinds to matching ancestor" {
-  let source_id = @core.SourceId("jsx-parser-mismatched-close-source")
-  let result = @jsx.parse_cst(source_id, "<div><span></div>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-mismatched-close-source")
+  let result = @jsx.parse_cst(source_id, "<div><span></div>")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),
@@ -357,7 +321,7 @@ test "mismatched close tag unwinds to matching ancestor" {
   )
   let items = diagnostics.items()
   guard items.any(diagnostic => {
-    diagnostic.labels().any(label => label.style() is @core.LabelStyle::Primary)
+    diagnostic.labels().any(label => label.style() is @diagnostic.LabelStyle::Primary)
   }) else {
     fail("expected malformed JSX diagnostics to include a primary label")
   }
@@ -365,7 +329,7 @@ test "mismatched close tag unwinds to matching ancestor" {
     diagnostic
     .labels()
     .all(label => {
-      !(label.style() is @core.LabelStyle::Primary) ||
+      !(label.style() is @diagnostic.LabelStyle::Primary) ||
       label.span().source_id() == source_id
     })
   }) else {
@@ -377,10 +341,8 @@ test "mismatched close tag unwinds to matching ancestor" {
 
 ///|
 test "stray close tag at root" {
-  let source_id = @core.SourceId("jsx-parser-stray-close-tag")
-  let result = @jsx.parse_cst(source_id, "</span>") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-stray-close-tag")
+  let result = @jsx.parse_cst(source_id, "</span>")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),
@@ -398,10 +360,8 @@ test "stray close tag at root" {
 
 ///|
 test "empty input" {
-  let source_id = @core.SourceId("jsx-parser-empty-input")
-  let result = @jsx.parse_cst(source_id, "") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-empty-input")
+  let result = @jsx.parse_cst(source_id, "")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),
@@ -423,10 +383,8 @@ test "error-limit circuit breaker terminates on pathological input" {
   // MAX_ERRORS; the breaker must degrade to error tokens and terminate,
   // never spin. The assertion is completion plus the error volume.
   let source = "</x>".repeat(51) + "<div></div>"
-  let source_id = @core.SourceId("jsx-parser-error-limit")
-  let result = @jsx.parse_cst(source_id, source) catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-error-limit")
+  let result = @jsx.parse_cst(source_id, source)
   let (_, diagnostics) = result
   inspect(diagnostics.length() >= 50, content="true")
 }
@@ -436,10 +394,8 @@ test "depth-limit circuit breaker terminates on deep nesting" {
   // Codex post-implementation-review case: nesting beyond MAX_DEPTH must
   // diagnose and keep making progress to EOF, never spin.
   let source = "<a>".repeat(520)
-  let source_id = @core.SourceId("jsx-parser-depth-limit")
-  let result = @jsx.parse_cst(source_id, source) catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-depth-limit")
+  let result = @jsx.parse_cst(source_id, source)
   let (_, diagnostics) = result
   inspect(
     diagnostics
@@ -452,10 +408,8 @@ test "depth-limit circuit breaker terminates on deep nesting" {
 
 ///|
 test "unclosed fragment keeps children" {
-  let source_id = @core.SourceId("jsx-parser-unclosed-fragment")
-  let result = @jsx.parse_cst(source_id, "<>text") catch {
-    _ => return fail("lex error")
-  }
+  let source_id = @diagnostic.SourceId("jsx-parser-unclosed-fragment")
+  let result = @jsx.parse_cst(source_id, "<>text")
   let (tree, diagnostics) = result
   inspect(
     diagnostics.items().map(d => d.message()).join(" | "),

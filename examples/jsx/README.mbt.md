@@ -37,9 +37,9 @@ Out of scope (Phase 1 limitations, recorded in the canopy plan):
 
 ```mbt nocheck
 pub let jsx_grammar : @loom.Grammar[@token.Token, @syntax.SyntaxKind, JsxNode]
-pub fn lex(@core.SourceId, String) -> @core.LexResult[@token.Token]
-pub fn parse_cst(@core.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet) raise @core.LexError
-pub fn parse_ast(@core.SourceId, String) -> (JsxNode, @core.DiagnosticSet) raise @core.LexError
+pub fn lex(@diagnostic.SourceId, String) -> @core.LexResult[@token.Token]
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @core.DiagnosticSet) raise @core.LexError
+pub fn parse_ast(@diagnostic.SourceId, String) -> (JsxNode, @core.DiagnosticSet) raise @core.LexError
 pub(all) enum JsxNode { Root(..); Element(..); Fragment(..); Text(..); ExprSpan(..); Error(..) }
 ```
 
@@ -57,7 +57,7 @@ growing span keeps its projection identity) and `Renderable` (normalized
 ```mbt check
 ///|
 test "parse a closed tree" {
-  let source_id = @core.SourceId("jsx-readme-closed-tree")
+  let source_id = @diagnostic.SourceId("jsx-readme-closed-tree")
   let (_, diagnostics) = @jsx.parse_ast(
     source_id, "<div class=\"foo\"><p>hi{x}</p></div>",
   )
@@ -66,7 +66,7 @@ test "parse a closed tree" {
 
 ///|
 test "a truncated streaming prefix keeps its children" {
-  let source_id = @core.SourceId("jsx-readme-streaming-prefix")
+  let source_id = @diagnostic.SourceId("jsx-readme-streaming-prefix")
   let (ast, diagnostics) = @jsx.parse_ast(source_id, "<div><span>text")
   inspect(diagnostics.length(), content="2")
   @debug.assert_eq(
@@ -83,7 +83,7 @@ test "a truncated streaming prefix keeps its children" {
 
 ///|
 test "a truncated expression is diagnosed, not discarded" {
-  let source_id = @core.SourceId("jsx-readme-truncated-expression")
+  let source_id = @diagnostic.SourceId("jsx-readme-truncated-expression")
   let (ast, _) = @jsx.parse_ast(source_id, "<p>{foo.bar(")
   guard ast is Root(children=[Element(children=[ExprSpan(raw~)], ..)]) else {
     fail("unexpected shape")

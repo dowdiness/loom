@@ -9,7 +9,7 @@
 #derive(Debug, Eq)
 struct TopLevelDifferentialFixture {
   name : String
-  source_id : @core.SourceId
+  source_id : @diagnostic.SourceId
   source : String
   expected_official_accepts : Bool
   expected_skeleton_errors : Bool
@@ -64,7 +64,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
   [
     {
       name: "let declarations",
-      source_id: @core.SourceId::SourceId("moonbit-differential-let"),
+      source_id: @diagnostic.SourceId("moonbit-differential-let"),
       source: (
         #|let x = 1
         #|let y = 2
@@ -75,7 +75,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "pub all struct with layout payload",
-      source_id: @core.SourceId::SourceId("moonbit-differential-pub-struct"),
+      source_id: @diagnostic.SourceId("moonbit-differential-pub-struct"),
       source: (
         #|pub // keep payload pending
         #|(all) struct S {}
@@ -86,7 +86,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "extern c imported function",
-      source_id: @core.SourceId::SourceId("moonbit-differential-extern"),
+      source_id: @diagnostic.SourceId("moonbit-differential-extern"),
       source: (
         #|extern "c" fn native(x : Int) -> Int = "native"
         #|
@@ -96,7 +96,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "function brace and equals bodies",
-      source_id: @core.SourceId::SourceId("moonbit-differential-functions"),
+      source_id: @diagnostic.SourceId("moonbit-differential-functions"),
       source: (
         #|fn f() { 1 }
         #|fn wasm() -> Int = "mod" "func"
@@ -107,7 +107,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "tuple and record structs",
-      source_id: @core.SourceId::SourceId("moonbit-differential-structs"),
+      source_id: @diagnostic.SourceId("moonbit-differential-structs"),
       source: (
         #|struct UserName(String)
         #|struct Point { x : Int }
@@ -118,7 +118,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "enum declaration",
-      source_id: @core.SourceId::SourceId("moonbit-differential-enum"),
+      source_id: @diagnostic.SourceId("moonbit-differential-enum"),
       source: (
         #|enum Color {
         #|  Red
@@ -131,7 +131,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "equals type alias",
-      source_id: @core.SourceId::SourceId("moonbit-differential-type-alias"),
+      source_id: @diagnostic.SourceId("moonbit-differential-type-alias"),
       source: (
         #|type Other = String
         #|
@@ -143,7 +143,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     // Keep it here because PR #241 taught the skeleton where that body starts.
     {
       name: "legacy type body boundary",
-      source_id: @core.SourceId::SourceId("moonbit-differential-legacy-type"),
+      source_id: @diagnostic.SourceId("moonbit-differential-legacy-type"),
       source: (
         #|type Name String
         #|
@@ -153,7 +153,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "attribute before function",
-      source_id: @core.SourceId::SourceId("moonbit-differential-attribute"),
+      source_id: @diagnostic.SourceId("moonbit-differential-attribute"),
       source: (
         #|#alias("native")
         #|fn aliased() -> Unit { () }
@@ -164,7 +164,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "comments around asi boundaries",
-      source_id: @core.SourceId::SourceId("moonbit-differential-comments"),
+      source_id: @diagnostic.SourceId("moonbit-differential-comments"),
       source: (
         #|// leading
         #|let x = 1
@@ -177,7 +177,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "comment inside function header group",
-      source_id: @core.SourceId::SourceId("moonbit-differential-header-comment"),
+      source_id: @diagnostic.SourceId("moonbit-differential-header-comment"),
       source: (
         #|fn f(
         #|  x : Int, // argument
@@ -189,7 +189,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "parser rejects unclosed function header",
-      source_id: @core.SourceId::SourceId("moonbit-differential-unclosed"),
+      source_id: @diagnostic.SourceId("moonbit-differential-unclosed"),
       source: (
         #|fn broken(
         #|
@@ -199,7 +199,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "parser rejects unclosed function body",
-      source_id: @core.SourceId::SourceId("moonbit-differential-unclosed-body"),
+      source_id: @diagnostic.SourceId("moonbit-differential-unclosed-body"),
       source: (
         #|fn broken() {
         #|
@@ -209,7 +209,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "parser rejects unclosed nested control-flow block",
-      source_id: @core.SourceId::SourceId(
+      source_id: @diagnostic.SourceId(
         "moonbit-differential-unclosed-nested",
       ),
       source: (
@@ -221,7 +221,7 @@ fn top_level_differential_fixtures() -> Array[TopLevelDifferentialFixture] {
     },
     {
       name: "lexer rejects invalid token",
-      source_id: @core.SourceId::SourceId("moonbit-differential-invalid-token"),
+      source_id: @diagnostic.SourceId("moonbit-differential-invalid-token"),
       source: "let broken = `",
       expected_official_accepts: false,
       expected_skeleton_errors: true,
@@ -357,15 +357,13 @@ fn top_level_item_boundary_snapshot(
 
 ///|
 fn skeleton_top_level_summary(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
 ) -> SkeletonTopLevelSummary {
-  let parser = try! @loom.new_parser(
-    source_id, source, @moonbit-example.moonbit_grammar,
-  )
-  let root = parser.syntax_tree().read_or_abort()
-  let ast = parser.ast().read_or_abort()
-  let diagnostics = parser.diagnostics().read_or_abort()
+  let snap = @moonbit-example.moonbit_language.parse_once(source_id, source)
+  let root = snap.syntax
+  let ast = @moonbit-example.moonbit_fold().fold(root)
+  let diagnostics = snap.diagnostics
   let item_boundaries = root.children().map(top_level_item_boundary_snapshot)
   {
     item_kinds: item_boundaries.map(fn(boundary) { boundary.item_kind }),

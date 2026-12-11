@@ -1,9 +1,8 @@
 ///|
-/// HTML grammar: wires tokenizer, parser, and CST construction together.
-pub let html_grammar : @loom.Grammar[@token.Token, @syntax.SyntaxKind, Unit] = @loom.Grammar::new(
-  spec=html_spec,
-  lex~,
-  fold_node=(_node, _recurse) => (),
-  incremental_relex_enabled=false,
-  mode_relex=Some(html_mode_relex_factory),
+/// HTML language definition: wires stateful raw-text lexer and parser together.
+pub let html_language : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
+  lexer=Stateful(html_stateful_lexer),
+  parse=parse_html_root,
+  reuse_threshold=0,
+  max_errors=50,
 )
