@@ -69,7 +69,7 @@ fn RawKindRegistry::seed_retired(self : Self, rawns : Array[Int32]) -> Unit {
         abort("seed_retired: raw " + raw.to_string() + " is still active")
       }
     }
-    self.tombstones.add(raw)
+    self.tombstones.insert(raw)
     if raw >= self.next_raw {
       self.next_raw = raw + 1
     }

@@ -1,5 +1,5 @@
 ///|
-/// Emit `syntax_kind.mbt` — SyntaxKind enum with seam traits for tokens and terms.
+/// Emit `syntax_kind.mbt` — SyntaxKind enum with seam traits and @loom.SyntaxKinds.
 fn capitalize(s : String) -> String {
   if s.length() == 0 {
     s
@@ -28,11 +28,7 @@ fn derive_kind_name(
         ErrorToken => "ErrorToken"
         Eof => "EofToken"
         // Term roles — use variant name as-is for CST nodes
-        Leaf => variant_name
-        Node => variant_name
-        ErrorNode => variant_name
-        Root => variant_name
-        View(_, _, _) => variant_name
+        Leaf | Node | ErrorNode | Root | View(_, _, _) => variant_name
       }
   }
 }
@@ -46,14 +42,8 @@ fn build_kind_entries(
   let seen : @hashset.HashSet[String] = @hashset.HashSet([])
   let first_role : Map[String, SyntaxRole] = Map([])
   for variant in enum_decl.variants {
-    // #loom.line_pattern tokens may not have a role — synthesize a kind name
-    // directly using variant name + "Token" suffix.
-    let (kind_name, role) = match variant.role {
-      Some(r) => (derive_kind_name(variant.name, r, variant.kind_override), r)
-      None if variant.line_pattern is Some(_) =>
-        (variant.name + "Token", Punct(variant.name))
-      None => continue
-    }
+    let role = variant.role
+    let kind_name = derive_kind_name(variant.name, role, variant.kind_override)
     if seen.contains(kind_name) {
       match first_role.get(kind_name) {
         Some(existing) => {
@@ -73,7 +63,7 @@ fn build_kind_entries(
       }
       continue
     }
-    seen.add(kind_name)
+    seen.insert(kind_name)
     first_role.set(kind_name, role)
     kinds.push((kind_name, registry.assign(kind_name)))
   }
@@ -86,6 +76,7 @@ fn emit_syntax_kind(
   term_kinds : Array[(String, Int32)],
   trivia_set : @hashset.HashSet[String],
   error_set : @hashset.HashSet[String],
+  root_node_name : String?,
   error_node_name : String?,
   retired_rawns : Array[Int32],
 ) -> String {
@@ -102,9 +93,7 @@ fn emit_syntax_kind(
   b.write_string("\n}\n\n")
 
   b.write_string("///|\n")
-  b.write_string(
-    "pub impl Show for SyntaxKind with fn output(self, logger) {\n",
-  )
+  b.write_string("pub impl Show for SyntaxKind with output(self, logger) {\n")
   b.write_string("  logger.write_string(@debug.to_string(self))\n")
   b.write_string("}\n\n")
 
@@ -123,7 +112,7 @@ fn emit_syntax_kind(
 
   b.write_string("///|\n")
   b.write_string(
-    "pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {\n",
+    "pub impl @seam.ToRawKind for SyntaxKind with to_raw(self) {\n",
   )
   b.write_string("  let n : Int32 = match self {\n")
   for pair in all {
@@ -133,9 +122,10 @@ fn emit_syntax_kind(
   b.write_string("  }\n")
   b.write_string("  @seam.RawKind(n)\n")
   b.write_string("}\n\n")
+
   b.write_string("///|\n")
   b.write_string(
-    "pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {\n",
+    "pub impl @seam.FromRawKind for SyntaxKind with from_raw(raw) {\n",
   )
   b.write_string("  let @seam.RawKind(n) = raw\n")
   b.write_string("  match n {\n")
@@ -143,25 +133,19 @@ fn emit_syntax_kind(
     let (name, raw) = pair
     b.write_string("    " + raw.to_string() + " => " + name + "\n")
   }
-  let fallback = match error_node_name {
-    Some(name) => name
-    None =>
-      if error_set.contains("ErrorToken") {
-        "ErrorToken"
-      } else {
-        "abort(\"unknown raw kind\")"
-      }
-  }
-  b.write_string("    _ => " + fallback + "\n")
+  b.write_string("    _ => abort(\"unknown raw kind: \" + n.to_string())\n")
   b.write_string("  }\n")
   b.write_string("}\n\n")
 
-  b.write_string("///|\n")
-  b.write_string(
-    "pub impl @seam.IsTrivia for SyntaxKind with fn is_trivia(self) {\n",
-  )
   let trivia_names = trivia_set.to_array()
   trivia_names.sort()
+  let trivia_self = if trivia_names.length() == 0 { "_self" } else { "self" }
+  b.write_string("///|\n")
+  b.write_string(
+    "pub impl @seam.IsTrivia for SyntaxKind with is_trivia(" +
+    trivia_self +
+    ") {\n",
+  )
   if trivia_names.length() == 0 {
     b.write_string("  false\n")
   } else {
@@ -170,12 +154,15 @@ fn emit_syntax_kind(
   }
   b.write_string("}\n\n")
 
-  b.write_string("///|\n")
-  b.write_string(
-    "pub impl @seam.IsError for SyntaxKind with fn is_error(self) {\n",
-  )
   let error_names = error_set.to_array()
   error_names.sort()
+  let error_self = if error_names.length() == 0 { "_self" } else { "self" }
+  b.write_string("///|\n")
+  b.write_string(
+    "pub impl @seam.IsError for SyntaxKind with is_error(" +
+    error_self +
+    ") {\n",
+  )
   if error_names.length() == 0 {
     b.write_string("  false\n")
   } else {
@@ -184,34 +171,37 @@ fn emit_syntax_kind(
   }
   b.write_string("}\n")
 
-  b.write_string("\n///|\n")
-  b.write_string(
-    "pub extend SyntaxKind with @dowdiness/seam.FromRawKind::{from_raw}\n\n",
-  )
-  b.write_string("///|\n")
-  b.write_string(
-    "pub extend SyntaxKind with @dowdiness/seam.IsError::{is_error}\n\n",
-  )
-  b.write_string("///|\n")
-  b.write_string(
-    "pub extend SyntaxKind with @dowdiness/seam.IsTrivia::{is_trivia}\n\n",
-  )
-  b.write_string("///|\n")
-  b.write_string(
-    "pub extend SyntaxKind with @dowdiness/seam.ToRawKind::{to_raw}\n\n",
-  )
-  b.write_string("///|\n")
-  b.write_string(
-    "pub extend SyntaxKind with @moonbitlang/core/debug.Debug::{to_repr}\n\n",
-  )
-  b.write_string("///|\n")
-  b.write_string("pub extend SyntaxKind with Eq::{equal, not_equal}\n\n")
-  b.write_string("///|\n")
-  b.write_string("pub extend SyntaxKind with Show::{output, to_string}\n")
+  // @loom.SyntaxKinds (emitted when both a root node and an error kind exist)
+  let syntax_error_name : String? = match error_node_name {
+    Some(name) => Some(name)
+    None =>
+      if error_set.contains("ErrorToken") {
+        Some("ErrorToken")
+      } else {
+        None
+      }
+  }
+  match (root_node_name, syntax_error_name) {
+    (Some(root_name), Some(err_name)) => {
+      b.write_string("\n///|\n")
+      b.write_string(
+        "pub impl @loom.SyntaxKinds for SyntaxKind with root() {\n",
+      )
+      b.write_string("  " + root_name + "\n")
+      b.write_string("}\n\n")
+      b.write_string("///|\n")
+      b.write_string(
+        "pub impl @loom.SyntaxKinds for SyntaxKind with error() {\n",
+      )
+      b.write_string("  " + err_name + "\n")
+      b.write_string("}\n")
+    }
+    _ => ()
+  }
 
   // Tombstoned raw numbers — persisted so future --seed runs can block reuse.
   if retired_rawns.length() > 0 {
-    b.write_string("// #loom.retired: ")
+    b.write_string("\n// #loom.retired: ")
     let parts = retired_rawns.map(fn(r) { r.to_string() })
     b.write_string(parts.join(", "))
     b.write_string("\n")
