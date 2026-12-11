@@ -36,14 +36,6 @@ impl Show for MiniToken with output(self, logger) {
   logger.write_string(s)
 }
 
-impl @seam.IsTrivia for MiniToken with is_trivia(self) {
-  self == Ws
-}
-
-impl @seam.IsEof for MiniToken with is_eof(self) {
-  self == Eof
-}
-
 impl @seam.ToRawKind for MiniToken with to_raw(self) {
   let n = match self {
     Let => 1
@@ -70,6 +62,10 @@ impl @loom.TokenKinds for MiniToken with eof() {
 
 impl @loom.TokenKinds for MiniToken with error() {
   Err
+}
+
+impl @loom.TokenKinds for MiniToken with trivia() {
+  [Ws]
 }
 
 enum MiniKind {
@@ -433,4 +429,9 @@ test "max_errors caps diagnostics without raising and CstFold memoizes" {
   let c2 = fold.fold(s1.syntax)
   assert_eq(c1, c2)
   assert_eq(fold.stats().reused, 1)
+  // Root cache hit must not evict descendant entries for subsequent edits.
+  let s2 = mini_language.parse_once(id, "let x = 1 + 2; let y = 3;")
+  let c3 = fold.fold(s2.syntax)
+  assert_true(c3 > c1)
+  assert_true(fold.stats().reused > 0)
 }

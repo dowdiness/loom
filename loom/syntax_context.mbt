@@ -51,6 +51,9 @@ pub struct SyntaxContext[T, K] {
   priv scope_stack : Array[ReuseScope]
   priv lookahead_stack : Array[Int]
   priv recorded_meta : @hashmap.HashMap[NodeLookupKey, NodeReuseMeta]
+  priv policy : @seam.CstMetadataPolicy
+  priv trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
+  priv eof_raw_kind : @seam.RawKind
   priv reuse : ReuseIndex?
   priv mut reuse_count : Int
   priv _marker : K?
@@ -61,6 +64,9 @@ fn[T, K] SyntaxContext::new(
   source : String,
   lex : LexResult[T],
   max_errors : Int,
+  policy : @seam.CstMetadataPolicy,
+  trivia_raw_kinds : ReadOnlyArray[@seam.RawKind],
+  eof_raw_kind : @seam.RawKind,
   reuse? : ReuseIndex,
 ) -> SyntaxContext[T, K] {
   let diags : Array[@diagnostic.Diagnostic] = []
@@ -80,6 +86,9 @@ fn[T, K] SyntaxContext::new(
     scope_stack: [],
     lookahead_stack: [],
     recorded_meta: @hashmap.HashMap([]),
+    policy,
+    trivia_raw_kinds,
+    eof_raw_kind,
     reuse,
     reuse_count: 0,
     _marker: None,
@@ -153,13 +162,33 @@ fn[T, K] SyntaxContext::advance_by_length(
   }
 }
 
+fn[T : @seam.ToRawKind, K] SyntaxContext::is_trivia_token(
+  self : SyntaxContext[T, K],
+  tok : T,
+) -> Bool {
+  let len = self.trivia_raw_kinds.length()
+  if len == 0 {
+    return false
+  }
+  let raw = @seam.ToRawKind::to_raw(tok)
+  if len == 1 {
+    return raw == self.trivia_raw_kinds[0]
+  }
+  for k in self.trivia_raw_kinds {
+    if k == raw {
+      return true
+    }
+  }
+  false
+}
+
 fn[T : TokenKinds, K] SyntaxContext::next_non_trivia_index(
   self : SyntaxContext[T, K],
   from : Int,
 ) -> Int {
   let mut i = from
   let len = self.tokens.length()
-  while i < len && @seam.IsTrivia::is_trivia(self.tokens[i].token) {
+  while i < len && self.is_trivia_token(self.tokens[i].token) {
     i += 1
   }
   i
@@ -169,7 +198,7 @@ fn[T : TokenKinds, K] SyntaxContext::flush_leading_trivia(
   self : SyntaxContext[T, K],
 ) -> Unit {
   let len = self.tokens.length()
-  while self.pos < len && @seam.IsTrivia::is_trivia(self.tokens[self.pos].token) {
+  while self.pos < len && self.is_trivia_token(self.tokens[self.pos].token) {
     let info = self.tokens[self.pos]
     let start = self.starts[self.pos]
     let text = self.source[start:start + info.len]
@@ -265,23 +294,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
       SyntheticZeroWidth(k) => buf.push_parser_synthetic_zero_width_token(k)
     }
   }
-  let trivia : Array[@seam.RawKind] = []
-  let seen_trivia : @hashmap.HashMap[@seam.RawKind, Unit] = @hashmap.HashMap([])
-  for info in self.tokens {
-    if @seam.IsTrivia::is_trivia(info.token) {
-      let rk = @seam.ToRawKind::to_raw(info.token)
-      if seen_trivia.get(rk) is None {
-        seen_trivia[rk] = ()
-        trivia.push(rk)
-      }
-    }
-  }
-  let policy = @seam.CstMetadataPolicy::new(
-    trivia,
-    error_kind=Some(@seam.ToRawKind::to_raw(K::error())),
-    incomplete_kind=Some(@seam.ToRawKind::to_raw(K::incomplete())),
-  )
-  let cst = buf.build_tree(@seam.ToRawKind::to_raw(K::root()), policy~) catch {
+  let cst = buf.build_tree(@seam.ToRawKind::to_raw(K::root()), policy=self.policy) catch {
     e => abort("internal CST event stream error: " + @debug.to_string(e))
   }
   (
@@ -366,7 +379,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::at_eof(
 ) -> Bool {
   let idx = self.next_non_trivia_index(self.pos)
   self.record_token_peek(idx)
-  idx >= self.tokens.length() || @seam.IsEof::is_eof(self.tokens[idx].token)
+  idx >= self.tokens.length() || @seam.ToRawKind::to_raw(self.tokens[idx].token) == self.eof_raw_kind
 }
 
 pub fn[T : TokenKinds, K] SyntaxContext::current_text(
@@ -685,6 +698,15 @@ pub fn[T, K, R] SyntaxContext::with_reuse_scope(
 
 // --- Diagnostics ---
 
+///|
+/// Return the caller-owned source identity for the current parse.
+pub fn[T, K] SyntaxContext::source_id(
+  self : SyntaxContext[T, K],
+) -> @diagnostic.SourceId {
+  self.source_id
+}
+
+///|
 pub fn[T, K] SyntaxContext::report(
   self : SyntaxContext[T, K],
   diagnostic : @diagnostic.Diagnostic,

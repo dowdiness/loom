@@ -195,8 +195,31 @@ fn emit_token_impls(
       "pub impl @loom.TokenKinds for " + token_enum.name + " with error() {\n",
     )
     b.write_string("  " + err_expr + "\n")
+    b.write_string("}\n\n")
+    let trivia_exprs : Array[String] = []
+    for tv in trivia_variants {
+      if tv.arg_count == 0 {
+        trivia_exprs.push(tv.name)
+      } else {
+        trivia_exprs.push(tv.name + "(\"\")")
+      }
+    }
+    b.write_string("///|\n")
+    b.write_string(
+      "pub impl @loom.TokenKinds for " + token_enum.name + " with trivia() {\n",
+    )
+    b.write_string("  [" + trivia_exprs.join(", ") + "]\n")
     b.write_string("}\n")
   }
+
+  b.write_string("\n///|\n")
+  b.write_string("pub extend " + token_enum.name + " with @dowdiness/seam.IsEof::{is_eof}\n\n")
+  b.write_string("///|\n")
+  b.write_string("pub extend " + token_enum.name + " with @dowdiness/seam.IsTrivia::{is_trivia}\n\n")
+  b.write_string("///|\n")
+  b.write_string("pub extend " + token_enum.name + " with @dowdiness/seam.ToRawKind::{to_raw}\n\n")
+  b.write_string("///|\n")
+  b.write_string("pub extend " + token_enum.name + " with Show::{output, to_string}\n")
 
   b.to_string()
 }

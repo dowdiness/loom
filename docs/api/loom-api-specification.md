@@ -64,9 +64,10 @@ Loom は依存関係が単方向となる4つのパッケージで構成され�
 言語のトークン型 `T` と構文種別型 `K` に静的に紐づく定数・分類・表示名はトレイトとして定義します。手書きで実装できるほか、Loom 付属のコード生成器 `loomgen` を使って自動生成することもできます。
 
 ```
-pub(open) trait TokenKinds : Eq + Show + @seam.IsTrivia + @seam.IsEof + @seam.ToRawKind {
+pub(open) trait TokenKinds : Eq + Show + @seam.ToRawKind {
   fn eof() -> Self
   fn error() -> Self
+  fn trivia() -> ReadOnlyArray[Self]
 }
 
 pub(open) trait SyntaxKinds : @seam.ToRawKind {
@@ -90,7 +91,7 @@ pub(open) trait SyntaxKinds : @seam.ToRawKind {
 
 * `SyntaxKinds::error()` / `incomplete()`: エラー回復時および入力途切れ（EOF 打ち切り）時に挿入されるノード種別。
 
-* トリビア種別は `TokenKinds` の `@seam.IsTrivia` と `@seam.ToRawKind` から CST 構築時に自動収集されます。
+* `TokenKinds::trivia()`: トリビアとして扱うトークン種別の一覧。`Language` 構築時に `@seam.CstMetadataPolicy` として1度だけ事前計算・キャッシュされ、入力テキストに依らず言語単位で一定のポリシーを保証します。
 
 ### 4.2 字句解析
 
@@ -259,11 +260,10 @@ pub fn Parser::replace_source(self : Parser, source : String) -> ParseSnapshot
 CST から型付き AST へ変換する際は、再利用されたサブツリーの変換結果を自動メモ化する `CstFold[Ast]` を利用できます。
 
 ```
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub struct FoldStats {
   reused : Int32
   recomputed : Int32
-  unvisited : Int32
 }
 
 pub struct CstFold[Ast] {
@@ -598,6 +598,7 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] assert_changes_match_full_pa
 ```
 pub impl @loom.TokenKinds for Token with eof() { EOF }
 pub impl @loom.TokenKinds for Token with error() { Error }
+pub impl @loom.TokenKinds for Token with trivia() { [Whitespace] }
 
 pub impl @loom.SyntaxKinds for SyntaxKind with root() { Document }
 pub impl @loom.SyntaxKinds for SyntaxKind with error() { ErrorNode }

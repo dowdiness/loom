@@ -1,15 +1,19 @@
 /// Memoization statistics for the most recent `CstFold::fold` call.
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub struct FoldStats {
   reused : Int
   recomputed : Int
-  unvisited : Int
 }
+
+/// Rebuild the cache often enough to bound stale edit-generation retention,
+/// while amortizing the O(current tree) reachability walk across folds.
+let cst_fold_compaction_interval : Int = 64
 
 /// Memoizing CST-to-AST fold keyed by green `CstNode`.
 pub struct CstFold[Ast] {
   priv algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast
   priv mut cache : @hashmap.HashMap[@seam.CstNode, Ast]
+  priv mut folds_since_compaction : Int
   priv mut last_stats : FoldStats
 }
 
@@ -19,42 +23,59 @@ pub fn[Ast] CstFold::CstFold(
   {
     algebra,
     cache: @hashmap.HashMap([]),
-    last_stats: { reused: 0, recomputed: 0, unvisited: 0 },
+    folds_since_compaction: 0,
+    last_stats: { reused: 0, recomputed: 0 },
   }
+}
+
+/// Retain only cache entries structurally reachable from `root`, refreshing
+/// keys so unchanged subtrees do not pin older backing source strings.
+fn[Ast] CstFold::compact_reachable(
+  self : CstFold[Ast],
+  root : @seam.SyntaxNode,
+) -> Unit {
+  let retained : @hashmap.HashMap[@seam.CstNode, Ast] = @hashmap.HashMap([])
+  for element in @seam.CstElement::Node(root.cst_node()).iter() {
+    match element {
+      @seam.CstElement::Node(cst) =>
+        match self.cache.get(cst) {
+          Some(result) => retained.set(cst, result)
+          None => ()
+        }
+      @seam.CstElement::Token(_) => ()
+    }
+  }
+  self.cache = retained
 }
 
 pub fn[Ast] CstFold::fold(
   self : CstFold[Ast],
   node : @seam.SyntaxNode,
 ) -> Ast {
-  let prev_size = self.cache.length()
-  let next_cache : @hashmap.HashMap[@seam.CstNode, Ast] = @hashmap.HashMap([])
   let mut reused = 0
   let mut recomputed = 0
   fn visit(n : @seam.SyntaxNode) -> Ast {
     let green = n.cst_node()
-    match next_cache.get(green) {
-      Some(v) => v
-      None =>
-        match self.cache.get(green) {
-          Some(v) => {
-            reused += 1
-            next_cache.set(green, v)
-            v
-          }
-          None => {
-            recomputed += 1
-            let v = (self.algebra)(n, visit)
-            next_cache.set(green, v)
-            v
-          }
-        }
+    match self.cache.get(green) {
+      Some(v) => {
+        reused += 1
+        v
+      }
+      None => {
+        recomputed += 1
+        let v = (self.algebra)(n, visit)
+        self.cache.set(green, v)
+        v
+      }
     }
   }
   let result = visit(node)
-  let unvisited = if prev_size > reused { prev_size - reused } else { 0 }
-  self.cache = next_cache
-  self.last_stats = { reused, recomputed, unvisited }
+  self.last_stats = { reused, recomputed }
+  self.folds_since_compaction += 1
+  if self.folds_since_compaction >= cst_fold_compaction_interval {
+    self.compact_reachable(node)
+    self.folds_since_compaction = 0
+  }
   result
 }
 

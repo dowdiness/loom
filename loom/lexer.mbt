@@ -352,7 +352,7 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
   }
 }
 
-fn[T : TokenKinds] Lexer::lex(
+pub fn[T : TokenKinds] Lexer::lex(
   self : Lexer[T],
   source_id : @diagnostic.SourceId,
   source : String,

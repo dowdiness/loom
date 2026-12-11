@@ -34,6 +34,7 @@ pub fn[Ast] CstFold::stats(Self[Ast]) -> FoldStats
 pub struct DiagnosticSet {
   // private fields
 }
+pub fn DiagnosticSet::DiagnosticSet(ArrayView[@diagnostic.Diagnostic]) -> Self
 pub fn DiagnosticSet::empty() -> Self
 pub fn DiagnosticSet::format(Self) -> Array[String]
 pub fn DiagnosticSet::format_with_line_col(Self, @diagnostic.LineIndex) -> Array[String]
@@ -42,17 +43,16 @@ pub fn DiagnosticSet::items(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::length(Self) -> Int32
 pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render_plain(Self, R) -> String raise @diagnostic.DiagnosticRenderError
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub struct FoldStats {
   reused : Int32
   recomputed : Int32
-  unvisited : Int32
 }
 
 pub struct Language[T, K] {
   // private fields
 }
-pub fn[T, K] Language::Language(lexer~ : Lexer[T], parse~ : (SyntaxContext[T, K]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32) -> Self[T, K]
+pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], parse~ : (SyntaxContext[T, K]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32) -> Self[T, K]
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(Self[T, K], @diagnostic.SourceId, String) -> ParseSnapshot
 
 #derive(Eq, @debug.Debug)
@@ -76,6 +76,7 @@ pub(all) enum Lexer[T] {
   Stateful(StatefulLexer[T])
   Batch((@diagnostic.SourceId, String) -> LexResult[T])
 }
+pub fn[T : TokenKinds] Lexer::lex(Self[T], @diagnostic.SourceId, String) -> LexResult[T]
 
 #derive(Eq, @debug.Debug)
 pub struct ParseSnapshot {
@@ -134,6 +135,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(Self[T, K], K, sy
 pub fn[T, K] SyntaxContext::report(Self[T, K], @diagnostic.Diagnostic) -> Unit
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until(Self[T, K], (T) -> Bool) -> Int32
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until_balanced(Self[T, K], (T) -> Bool, (T) -> Bool) -> Int32
+pub fn[T, K] SyntaxContext::source_id(Self[T, K]) -> @diagnostic.SourceId
 pub fn[T, K, R] SyntaxContext::try_parse(Self[T, K], () -> R raise Backtrack) -> R?
 pub fn[T, K, R] SyntaxContext::with_reuse_scope(Self[T, K], ReuseScope, () -> R raise?) -> R raise?
 pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(Self[T, K], CompletedMarker, K, () -> Unit raise?) -> CompletedMarker raise?
@@ -154,7 +156,8 @@ pub(open) trait SyntaxKinds : @seam.ToRawKind {
   fn incomplete() -> Self = _
 }
 
-pub(open) trait TokenKinds : Eq + Show + @seam.IsTrivia + @seam.IsEof + @seam.ToRawKind {
+pub(open) trait TokenKinds : Eq + Show + @seam.ToRawKind {
   fn eof() -> Self
   fn error() -> Self
+  fn trivia() -> ReadOnlyArray[Self]
 }

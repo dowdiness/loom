@@ -4,6 +4,14 @@ pub struct DiagnosticSet {
   priv items : ReadOnlyArray[@diagnostic.Diagnostic]
 }
 
+///|
+pub fn DiagnosticSet::DiagnosticSet(
+  items : ArrayView[@diagnostic.Diagnostic],
+) -> DiagnosticSet {
+  { items: ReadOnlyArray::from_iter(items.iter()) }
+}
+
+///|
 pub fn DiagnosticSet::empty() -> DiagnosticSet {
   { items: [] }
 }

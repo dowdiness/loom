@@ -40,6 +40,9 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       src,
       lex,
       language.max_errors,
+      language.policy,
+      language.trivia_raw_kinds,
+      language.eof_raw_kind,
     )
     (language.parse)(ctx)
     let (syntax, diagnostics, reuse_count, meta) = ctx.finish()
@@ -65,6 +68,9 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       new_source,
       lex,
       language.max_errors,
+      language.policy,
+      language.trivia_raw_kinds,
+      language.eof_raw_kind,
       reuse=reuse_index,
     )
     (language.parse)(ctx)

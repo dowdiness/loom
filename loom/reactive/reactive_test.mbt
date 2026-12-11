@@ -16,14 +16,6 @@ impl Show for RToken with output(self, logger) {
   logger.write_string(s)
 }
 
-impl @seam.IsTrivia for RToken with is_trivia(self) {
-  self == Ws
-}
-
-impl @seam.IsEof for RToken with is_eof(self) {
-  self == Eof
-}
-
 impl @seam.ToRawKind for RToken with to_raw(self) {
   @seam.RawKind(
     match self {
@@ -41,6 +33,10 @@ impl @loom.TokenKinds for RToken with eof() {
 
 impl @loom.TokenKinds for RToken with error() {
   Err
+}
+
+impl @loom.TokenKinds for RToken with trivia() {
+  [Ws]
 }
 
 enum RKind {
