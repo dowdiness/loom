@@ -10,14 +10,14 @@ pub(all) enum LambdaDiagnosticPhase {
 /// A lambda diagnostic produced by parser or type analysis.
 #derive(Eq, Debug)
 pub(all) enum LambdaDiagnostic {
-  ParseDiagnostic(@core.Diagnostic)
+  ParseDiagnostic(@diagnostic.Diagnostic)
   TypecheckDiagnostic(@typecheck.TypeDiagnostic)
 }
 
 ///|
 /// Build a lambda diagnostic from a parser diagnostic.
 pub fn LambdaDiagnostic::from_parse(
-  diagnostic : @core.Diagnostic,
+  diagnostic : @diagnostic.Diagnostic,
 ) -> LambdaDiagnostic {
   ParseDiagnostic(diagnostic)
 }
@@ -51,37 +51,27 @@ pub fn LambdaDiagnostic::message(self : LambdaDiagnostic) -> String {
 }
 
 ///|
-/// A lambda-owned analysis attachment over a unified parser.
-///
-/// The facade composes parser diagnostics with `attach_typecheck` results on
-/// the parser's runtime. Its terminal diagnostics `Watch` keeps both the
-/// parser diagnostic view and typecheck result reachable across `Runtime::gc()`
-/// after the first `diagnostics()` read has recorded upstream dependencies.
-/// This constructor registers but does not prime the watch.
-///
-/// `dispose()` tears down only the analysis/typecheck scopes; the parser remains
-/// usable by its owner. If the parser must survive a later `Runtime::gc()` after
-/// disposal, another owner must keep a watch/root for the needed parser views.
+/// A lambda-owned analysis attachment over a `ReactiveParser`.
 pub(all) struct LambdaAnalysis {
-  parser : @loom.Parser[@ast.Term]
+  parser : @reactive.ReactiveParser
   typecheck : TypecheckAttachment
   scope : @incr.Scope
   watch : @incr.Watch[Array[LambdaDiagnostic]]
 }
 
 ///|
-/// Create a lambda analysis facade with a fresh parser for `source`.
+/// Create a lambda analysis facade with a fresh reactive parser for `source`.
 pub fn LambdaAnalysis::LambdaAnalysis(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   source : String,
-) -> LambdaAnalysis raise Failure {
-  attach_lambda_analysis(@loom.new_parser(source_id, source, lambda_grammar))
+) -> LambdaAnalysis {
+  attach_lambda_analysis(new_reactive_parser(source_id, source))
 }
 
 ///|
-/// Attach lambda analysis to an existing parser.
+/// Attach lambda analysis to an existing reactive parser.
 pub fn attach_lambda_analysis(
-  parser : @loom.Parser[@ast.Term],
+  parser : @reactive.ReactiveParser,
 ) -> LambdaAnalysis {
   let typecheck = attach_typecheck(parser)
   let scope = @incr.Scope::new(parser.runtime())
@@ -99,7 +89,7 @@ pub fn attach_lambda_analysis(
     label="lambda_analysis_diagnostics",
   )
   let watch = scope.add_watch(combined.watch())
-  { parser, typecheck, scope, watch, }
+  { parser, typecheck, scope, watch }
 }
 
 ///|
@@ -120,21 +110,20 @@ pub fn LambdaAnalysis::typecheck_result(
 
 ///|
 /// Replace the parser source and publish a coherent analysis update.
-pub fn LambdaAnalysis::set_source(
+pub fn LambdaAnalysis::replace_source(
   self : LambdaAnalysis,
   source : String,
-) -> Unit raise Failure {
-  self.parser.set_source(source)
+) -> Unit {
+  self.parser.replace_source(source)
 }
 
 ///|
-/// Apply an incremental parser edit and publish a coherent analysis update.
-pub fn LambdaAnalysis::apply_edit(
+/// Apply an incremental parser change set and publish a coherent analysis update.
+pub fn LambdaAnalysis::apply_changes(
   self : LambdaAnalysis,
-  edit : @core.Edit,
-  new_source : String,
-) -> Unit raise Failure {
-  self.parser.apply_edit(edit, new_source)
+  changes : @text_change.ChangeSet,
+) -> Unit raise @loom.SourceMismatch {
+  self.parser.apply_changes(changes)
 }
 
 ///|

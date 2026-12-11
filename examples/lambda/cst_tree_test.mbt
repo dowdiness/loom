@@ -1,8 +1,8 @@
 // Tests for Phase 2 CST implementation
 
 ///|
-fn cst_tree_test_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-cst-tree-test")
+fn cst_tree_test_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-cst-tree-test")
 }
 
 // ============================================================================
@@ -11,17 +11,13 @@ fn cst_tree_test_source_id() -> @core.SourceId {
 
 ///|
 fn test_parse_cst(source : String) -> @seam.CstNode {
-  let (cst, _) = @lambda.parse_cst(cst_tree_test_source_id(), source) catch {
-    _ => abort("lex error")
-  }
+  let (cst, _) = @lambda.parse_cst(cst_tree_test_source_id(), source)
   cst
 }
 
 ///|
 fn test_parse_syntax(source : String) -> @seam.SyntaxNode {
-  let (cst, _) = @lambda.parse_cst(cst_tree_test_source_id(), source) catch {
-    _ => abort("lex error")
-  }
+  let (cst, _) = @lambda.parse_cst(cst_tree_test_source_id(), source)
   @seam.SyntaxNode::from_cst(cst)
 }
 
@@ -191,7 +187,7 @@ test "cst: SyntaxNode child positions in application" {
   inspect(app_children.length(), content="2")
   inspect(app_children[0].start(), content="0")
   inspect(app_children[0].end(), content="1")
-  inspect(app_children[1].start(), content="1")
+  inspect(app_children[1].start(), content="2")
   inspect(app_children[1].end(), content="3")
 }
 
@@ -515,9 +511,7 @@ test "cst: error recovery - missing param produces ErrorToken" {
   let (cst, diagnostics) = @lambda.parse_cst(
     cst_tree_test_source_id(),
     "(,) => x",
-  ) catch {
-    _ => abort("lex error")
-  }
+  )
   inspect(
     cst.has_errors(@syntax.ErrorNode.to_raw(), @syntax.ErrorToken.to_raw()),
     content="true",
@@ -532,9 +526,7 @@ test "cst: error recovery - missing param produces ErrorToken" {
 
 ///|
 test "cst: error recovery - extra tokens wrapped in ErrorNode" {
-  let (cst, diagnostics) = @lambda.parse_cst(cst_tree_test_source_id(), "42 )") catch {
-    _ => abort("lex error")
-  }
+  let (cst, diagnostics) = @lambda.parse_cst(cst_tree_test_source_id(), "42 )")
   inspect(diagnostics.length() > 0, content="true")
   // SourceFile should have IntLiteral + ErrorNode
   let root = @seam.SyntaxNode::from_cst(cst)
@@ -556,9 +548,7 @@ test "cst: error recovery - missing else in if" {
   let (cst, diagnostics) = @lambda.parse_cst(
     cst_tree_test_source_id(),
     "if x then y",
-  ) catch {
-    _ => abort("lex error")
-  }
+  )
   inspect(diagnostics.length() > 0, content="true")
   let root = @seam.SyntaxNode::from_cst(cst)
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
@@ -568,9 +558,7 @@ test "cst: error recovery - missing else in if" {
 
 ///|
 test "cst: error recovery - text_len preserved" {
-  let (cst, _) = @lambda.parse_cst(cst_tree_test_source_id(), "(,) => x") catch {
-    _ => abort("lex error")
-  }
+  let (cst, _) = @lambda.parse_cst(cst_tree_test_source_id(), "(,) => x")
   // text_len should cover the entire source
   inspect(cst.text_len(), content="8")
 }
@@ -580,9 +568,7 @@ test "cst: error recovery - multiple errors" {
   let (cst, diagnostics) = @lambda.parse_cst(
     cst_tree_test_source_id(),
     "(,) => x + )",
-  ) catch {
-    _ => abort("lex error")
-  }
+  )
   // Should have at least 2 errors: missing param, extra ")"
   inspect(diagnostics.length() >= 2, content="true")
   let root = @seam.SyntaxNode::from_cst(cst)
@@ -599,9 +585,7 @@ test "cst: error recovery preserves valid input" {
     let (recovered, diagnostics) = @lambda.parse_cst(
       cst_tree_test_source_id(),
       input,
-    ) catch {
-      _ => abort("lex error")
-    }
+    )
     inspect(diagnostics.length(), content="0")
     // Just verify the tree is valid
     let root = @seam.SyntaxNode::from_cst(recovered)
@@ -725,9 +709,7 @@ test "source file: leading newlines before def + final expression" {
   let (cst, diagnostics) = @lambda.parse_cst(
     cst_tree_test_source_id(),
     "\nlet id = 1\nid",
-  ) catch {
-    _ => abort("lex error")
-  }
+  )
   inspect(diagnostics.length(), content="0")
   let root = @seam.SyntaxNode::from_cst(cst)
   let node_kinds : Array[String] = []
@@ -740,9 +722,7 @@ test "source file: leading newlines before def + final expression" {
 ///|
 test "source file: trailing tokens after final expression produce error" {
   // "1 )" has a trailing ')' that can't be part of any expression
-  let (cst, diagnostics) = @lambda.parse_cst(cst_tree_test_source_id(), "1 )") catch {
-    _ => abort("lex error")
-  }
+  let (cst, diagnostics) = @lambda.parse_cst(cst_tree_test_source_id(), "1 )")
   inspect(diagnostics.length() > 0, content="true")
   let root = @seam.SyntaxNode::from_cst(cst)
   let node_kinds : Array[String] = []
@@ -758,9 +738,7 @@ test "source file: in is a valid identifier after deprecation" {
   let (cst, diagnostics) = @lambda.parse_cst(
     cst_tree_test_source_id(),
     "1 in x",
-  ) catch {
-    _ => abort("lex error")
-  }
+  )
   inspect(diagnostics.length(), content="0")
   let root = @seam.SyntaxNode::from_cst(cst)
   let node_kinds : Array[String] = []

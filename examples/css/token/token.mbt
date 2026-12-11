@@ -1,6 +1,5 @@
 ///|
-/// CSS token enum for the #610 CSS parser capstone.
-/// Exercises #loom.rule operators ~ (Emit), ! (EmitOr), @until (ErrorUntil).
+/// CSS token enum.
 #derive(Eq, Debug)
 #loom.token
 pub(all) enum Token {
@@ -23,9 +22,6 @@ pub(all) enum Token {
   #loom.eof
   EOF // end of input
 }
-
-///|
-pub using @core {type TokenInfo}
 
 ///|
 pub fn print_token(token : Token) -> String {

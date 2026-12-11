@@ -2,12 +2,12 @@
 /// Sibling-def collision check: returns Some(diagnostic) iff another
 /// def shares target's scope and has the proposed new name.
 pub fn check_sibling_collision(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   target : @callers.Def,
   new_name : String,
   defs : Array[@callers.Def],
   syntax : @seam.SyntaxNode,
-) -> @core.Diagnostic? {
+) -> @diagnostic.Diagnostic? {
   for d in defs {
     if !(d == target) &&
       d.name == new_name &&
@@ -88,14 +88,14 @@ fn is_ancestor_from_parent(
 /// Forward-capture check: references edited from target.name to
 /// `new_name` must still resolve to the renamed target.
 pub fn check_forward_capture(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   target : @callers.Def,
   new_name : String,
   defs : Array[@callers.Def],
   calls : Array[@callers.Call],
   enclosing : Array[(@callers.ScopeId, @callers.ScopeId)],
   syntax : @seam.SyntaxNode,
-) -> @core.Diagnostic? {
+) -> @diagnostic.Diagnostic? {
   for c in calls {
     if c.callee == target.name {
       let (call_start, _) = call_name_range_of(c, syntax)
@@ -230,13 +230,13 @@ fn binding_matches_renamed_name(
 /// Converse-capture check: if an existing call to `new_name` resolves at
 /// an ancestor-or-equal scope, the renamed target may intercept it.
 pub fn check_converse_capture(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   target : @callers.Def,
   new_name : String,
   calls : Array[@callers.Call],
   enclosing : Array[(@callers.ScopeId, @callers.ScopeId)],
   syntax : @seam.SyntaxNode,
-) -> @core.Diagnostic? {
+) -> @diagnostic.Diagnostic? {
   for c in calls {
     if c.callee == new_name {
       let (call_start, call_end) = call_name_range_of(c, syntax)
@@ -273,13 +273,13 @@ fn target_visible_at_source_position(
 /// Shadow check: renaming to an outer visible binding name is legal but
 /// changes readability and should be surfaced as a warning.
 pub fn check_shadow(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   target : @callers.Def,
   new_name : String,
   defs : Array[@callers.Def],
   enclosing : Array[(@callers.ScopeId, @callers.ScopeId)],
   syntax : @seam.SyntaxNode,
-) -> @core.Diagnostic? {
+) -> @diagnostic.Diagnostic? {
   let (target_start, target_end) = name_range_of(target, syntax)
   match shadow_lookup_scope(target, enclosing) {
     Some(scope) => {
@@ -320,34 +320,34 @@ fn shadow_lookup_scope(
 
 ///|
 fn make_sibling_diagnostic(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   target_start : Int32,
   target_end : Int32,
   collider_start : Int32,
   collider_end : Int32,
   new_name : String,
-) -> @core.Diagnostic {
-  let primary_span = @core.SourceSpan::SourceSpan(
+) -> @diagnostic.Diagnostic {
+  let primary_span = @diagnostic.SourceSpan::SourceSpan(
     source_id,
     text_range_or_abort(target_start, target_end),
   )
-  let collider_span = @core.SourceSpan::SourceSpan(
+  let collider_span = @diagnostic.SourceSpan::SourceSpan(
     source_id,
     text_range_or_abort(collider_start, collider_end),
   )
-  @core.Diagnostic::Diagnostic(
-    origin=@core.DiagnosticOrigin("rename"),
+  @diagnostic.Diagnostic::Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_error(),
     message="Cannot rename to '\{new_name}': another binding with that name already exists in the same scope",
-    code=Some(@core.DiagnosticCode::DiagnosticCode("rename.sibling_collision")),
+    code=Some(@diagnostic.DiagnosticCode::DiagnosticCode("rename.sibling_collision")),
     labels=[
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Primary,
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Primary,
         primary_span,
         None,
       ),
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Secondary,
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Secondary,
         collider_span,
         Some("existing binding"),
       ),
@@ -357,34 +357,34 @@ fn make_sibling_diagnostic(
 
 ///|
 fn make_forward_capture_diagnostic(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   target_start : Int32,
   target_end : Int32,
   capture_start : Int32,
   capture_end : Int32,
   new_name : String,
-) -> @core.Diagnostic {
-  let primary_span = @core.SourceSpan::SourceSpan(
+) -> @diagnostic.Diagnostic {
+  let primary_span = @diagnostic.SourceSpan::SourceSpan(
     source_id,
     text_range_or_abort(target_start, target_end),
   )
-  let capture_span = @core.SourceSpan::SourceSpan(
+  let capture_span = @diagnostic.SourceSpan::SourceSpan(
     source_id,
     text_range_or_abort(capture_start, capture_end),
   )
-  @core.Diagnostic::Diagnostic(
-    origin=@core.DiagnosticOrigin("rename"),
+  @diagnostic.Diagnostic::Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_error(),
     message="Cannot rename to '\{new_name}': an existing binding with that name would capture references",
-    code=Some(@core.DiagnosticCode::DiagnosticCode("rename.capture")),
+    code=Some(@diagnostic.DiagnosticCode::DiagnosticCode("rename.capture")),
     labels=[
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Primary,
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Primary,
         primary_span,
         None,
       ),
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Secondary,
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Secondary,
         capture_span,
         Some("capturing binding"),
       ),
@@ -394,34 +394,34 @@ fn make_forward_capture_diagnostic(
 
 ///|
 fn make_converse_capture_diagnostic(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   call_start : Int32,
   call_end : Int32,
   target_start : Int32,
   target_end : Int32,
   new_name : String,
-) -> @core.Diagnostic {
-  let primary_span = @core.SourceSpan::SourceSpan(
+) -> @diagnostic.Diagnostic {
+  let primary_span = @diagnostic.SourceSpan::SourceSpan(
     source_id,
     text_range_or_abort(call_start, call_end),
   )
-  let target_span = @core.SourceSpan::SourceSpan(
+  let target_span = @diagnostic.SourceSpan::SourceSpan(
     source_id,
     text_range_or_abort(target_start, target_end),
   )
-  @core.Diagnostic::Diagnostic(
-    origin=@core.DiagnosticOrigin("rename"),
+  @diagnostic.Diagnostic::Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_error(),
     message="Cannot rename to '\{new_name}': an existing reference to that name may be captured",
-    code=Some(@core.DiagnosticCode::DiagnosticCode("rename.capture")),
+    code=Some(@diagnostic.DiagnosticCode::DiagnosticCode("rename.capture")),
     labels=[
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Primary,
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Primary,
         primary_span,
         None,
       ),
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Secondary,
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Secondary,
         target_span,
         Some("renamed binding would intercept"),
       ),
@@ -434,34 +434,34 @@ fn make_converse_capture_diagnostic(
 
 ///|
 fn make_shadow_diagnostic(
-  source_id : @core.SourceId,
+  source_id : @diagnostic.SourceId,
   target_start : Int32,
   target_end : Int32,
   shadowed_start : Int32,
   shadowed_end : Int32,
   new_name : String,
-) -> @core.Diagnostic {
-  let primary_span = @core.SourceSpan::SourceSpan(
+) -> @diagnostic.Diagnostic {
+  let primary_span = @diagnostic.SourceSpan::SourceSpan(
     source_id,
     text_range_or_abort(target_start, target_end),
   )
-  let shadowed_span = @core.SourceSpan::SourceSpan(
+  let shadowed_span = @diagnostic.SourceSpan::SourceSpan(
     source_id,
     text_range_or_abort(shadowed_start, shadowed_end),
   )
-  @core.Diagnostic::Diagnostic(
-    origin=@core.DiagnosticOrigin("rename"),
+  @diagnostic.Diagnostic::Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_warning(),
     message="Renaming to '\{new_name}' shadows an outer binding",
-    code=Some(@core.DiagnosticCode::DiagnosticCode("rename.shadow")),
+    code=Some(@diagnostic.DiagnosticCode::DiagnosticCode("rename.shadow")),
     labels=[
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Primary,
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Primary,
         primary_span,
         None,
       ),
-      @core.DiagnosticLabel::DiagnosticLabel(
-        @core.LabelStyle::Secondary,
+      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+        @diagnostic.LabelStyle::Secondary,
         shadowed_span,
         Some("shadowed binding"),
       ),
@@ -470,8 +470,8 @@ fn make_shadow_diagnostic(
 }
 
 ///|
-fn text_range_or_abort(start : Int32, end : Int32) -> @core.TextRange {
-  try @core.TextRange::from_offsets(start, end) catch {
+fn text_range_or_abort(start : Int32, end : Int32) -> @diagnostic.TextRange {
+  try @diagnostic.TextRange::from_offsets(start, end) catch {
     _ => abort("rename: invalid diagnostic range")
   } noraise {
     range => range
@@ -479,11 +479,11 @@ fn text_range_or_abort(start : Int32, end : Int32) -> @core.TextRange {
 }
 
 ///|
-fn severity_error() -> @core.DiagnosticSeverity {
-  @core.DiagnosticSeverity::all()[0]
+fn severity_error() -> @diagnostic.DiagnosticSeverity {
+  @diagnostic.DiagnosticSeverity::all()[0]
 }
 
 ///|
-fn severity_warning() -> @core.DiagnosticSeverity {
-  @core.DiagnosticSeverity::all()[1]
+fn severity_warning() -> @diagnostic.DiagnosticSeverity {
+  @diagnostic.DiagnosticSeverity::all()[1]
 }

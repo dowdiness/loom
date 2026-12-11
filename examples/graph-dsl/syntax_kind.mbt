@@ -16,6 +16,7 @@ pub enum SyntaxKind {
   ErrorToken
   // Node kinds
   RootNode
+  ErrorNode
   BindingNode
   CallNode
   ArgumentNode
@@ -24,12 +25,12 @@ pub enum SyntaxKind {
 }
 
 ///|
-pub impl Show for SyntaxKind with fn output(self, logger) {
+pub impl Show for SyntaxKind with output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
 ///|
-pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
+pub impl @seam.ToRawKind for SyntaxKind with to_raw(self) {
   let n : Int32 = match self {
     IdentifierToken => 0
     NumberToken => 1
@@ -44,14 +45,71 @@ pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
     WhitespaceToken => 10
     ErrorToken => 11
     RootNode => 13
-    BindingNode => 14
-    CallNode => 15
-    ArgumentNode => 16
-    ValueNode => 17
-    OutputNode => 18
+    ErrorNode => 14
+    BindingNode => 15
+    CallNode => 16
+    ArgumentNode => 17
+    ValueNode => 18
+    OutputNode => 19
   }
   @seam.RawKind(n)
 }
+
+///|
+pub impl @seam.FromRawKind for SyntaxKind with from_raw(raw) {
+  let @seam.RawKind(n) = raw
+  match n {
+    0 => IdentifierToken
+    1 => NumberToken
+    2 => StringToken
+    3 => EqualToken
+    4 => LParenToken
+    5 => RParenToken
+    6 => ColonToken
+    7 => CommaToken
+    8 => ArrowToken
+    9 => NewlineToken
+    10 => WhitespaceToken
+    11 => ErrorToken
+    13 => RootNode
+    14 => ErrorNode
+    15 => BindingNode
+    16 => CallNode
+    17 => ArgumentNode
+    18 => ValueNode
+    19 => OutputNode
+    _ => abort("unknown raw kind: " + n.to_string())
+  }
+}
+
+///|
+pub impl @seam.IsTrivia for SyntaxKind with is_trivia(self) {
+  self == WhitespaceToken
+}
+
+///|
+pub impl @seam.IsError for SyntaxKind with is_error(self) {
+  self == ErrorNode || self == ErrorToken
+}
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with root() {
+  RootNode
+}
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with error() {
+  ErrorNode
+}
+
+///|
+pub extend SyntaxKind with @dowdiness/seam.FromRawKind::{from_raw}
+
+///|
+pub extend SyntaxKind with @dowdiness/seam.IsError::{is_error}
+
+///|
+pub extend SyntaxKind with @dowdiness/seam.IsTrivia::{is_trivia}
 
 ///|
 pub extend SyntaxKind with @dowdiness/seam.ToRawKind::{to_raw}

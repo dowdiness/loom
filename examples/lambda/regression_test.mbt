@@ -1,8 +1,8 @@
 // Test for function application parsing bug
 
 ///|
-fn regression_test_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-regression-test")
+fn regression_test_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-regression-test")
 }
 
 ///|

@@ -2,8 +2,8 @@
 // Based on ReScript Parser_test.res implementation
 
 ///|
-fn parser_test_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-parser-test")
+fn parser_test_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-parser-test")
 }
 
 ///|
@@ -16,10 +16,8 @@ fn parse_or_fail(source : String) -> @ast.Term raise {
 ///|
 fn parse_cst_or_fail_parser(
   source : String,
-) -> (@seam.CstNode, @core.DiagnosticSet) raise {
-  @lambda.parse_cst(parser_test_source_id(), source) catch {
-    _ => fail("lex error on " + source)
-  }
+) -> (@seam.CstNode, @loom.DiagnosticSet) {
+  @lambda.parse_cst(parser_test_source_id(), source)
 }
 
 // ===== Parser Tests =====
@@ -246,7 +244,6 @@ test "parse error reports formatted parser diagnostic" {
   try @lambda.parse(parser_test_source_id(), "x)") catch {
     @lambda.ParseError::ParseError(message) =>
       inspect(message, content="Unexpected tokens after expression [1,2]")
-    _ => fail("expected ParseError")
   } noraise {
     _ => fail("expected parse failure")
   }
@@ -256,8 +253,7 @@ test "parse error reports formatted parser diagnostic" {
 test "parse error reports formatted lexer diagnostic" {
   try @lambda.parse(parser_test_source_id(), "@") catch {
     @lambda.ParseError::ParseError(message) =>
-      inspect(message, content="unexpected character: @ at position 0 [0,1]")
-    _ => fail("expected ParseError")
+      inspect(message, content="unexpected character: @ [0,1]")
   } noraise {
     _ => fail("expected parse failure")
   }
@@ -265,7 +261,7 @@ test "parse error reports formatted lexer diagnostic" {
 
 ///|
 test "parser diagnostic preserves caller source and parser producer" {
-  let source_id = @core.SourceId::SourceId("lambda-parser-malformed")
+  let source_id = @diagnostic.SourceId("lambda-parser-malformed")
   let (_, diagnostic_set) = @lambda.parse_cst(source_id, "x)")
   let diagnostics = diagnostic_set.items()
   inspect(diagnostics.length(), content="1")
@@ -273,7 +269,7 @@ test "parser diagnostic preserves caller source and parser producer" {
   inspect(diagnostic.origin().name(), content="parser")
   let labels = diagnostic.labels()
   inspect(labels.length(), content="1")
-  inspect(labels[0].style() is @core.LabelStyle::Primary, content="true")
+  inspect(labels[0].style() is @diagnostic.LabelStyle::Primary, content="true")
   inspect(labels[0].span().source_id() == source_id, content="true")
   inspect(labels[0].span().range().start().value(), content="1")
   inspect(labels[0].span().range().end().value(), content="2")

@@ -1,175 +1,126 @@
 ///|
-fn is_digit_char(ch : Char) -> Bool {
-  let code = ch.to_int()
-  code >= 48 && code <= 57
+fn is_digit_cu(cu : UInt16) -> Bool {
+  cu >= '0' && cu <= '9'
 }
 
 ///|
-fn is_identifier_start(ch : Char) -> Bool {
-  let code = ch.to_int()
-  (code >= 65 && code <= 90) || (code >= 97 && code <= 122) || ch == '_'
+fn is_identifier_start_cu(cu : UInt16) -> Bool {
+  (cu >= 'A' && cu <= 'Z') || (cu >= 'a' && cu <= 'z') || cu == '_'
 }
 
 ///|
-fn is_identifier_char(ch : Char) -> Bool {
-  is_identifier_start(ch) || is_digit_char(ch)
+fn is_identifier_cu(cu : UInt16) -> Bool {
+  is_identifier_start_cu(cu) || is_digit_cu(cu)
 }
 
 ///|
-fn is_horizontal_whitespace(ch : Char) -> Bool {
-  ch == ' ' || ch == '\t' || ch == '\r'
+fn is_horizontal_ws_cu(cu : UInt16) -> Bool {
+  cu == ' ' || cu == '\t' || cu == '\r'
 }
 
 ///|
-fn read_number(cursor : @core.LexCursor) -> Unit {
-  match cursor.peek() {
-    Some('-') => ignore(cursor.advance_char())
-    _ => ()
+fn scan_number_len(input : StringView) -> Int32 {
+  let len = input.length()
+  let mut i : Int32 = 0
+  if i < len && input[i] == '-' {
+    i = i + 1
   }
-  ignore(cursor.take_while(is_digit_char))
-  match cursor.peek() {
-    Some('.') => {
-      let saved = cursor.position()
-      ignore(cursor.advance_char())
-      match cursor.peek() {
-        Some(ch) if is_digit_char(ch) =>
-          ignore(cursor.take_while(is_digit_char))
-        _ => cursor.set_position(saved)
+  while i < len && is_digit_cu(input[i]) {
+    i = i + 1
+  }
+  if i + 1 < len && input[i] == '.' && is_digit_cu(input[i + 1]) {
+    i = i + 1
+    while i < len && is_digit_cu(input[i]) {
+      i = i + 1
+    }
+  }
+  i
+}
+
+///|
+fn scan_string(input : StringView) -> @loom.LexStep[Token] {
+  let len = input.length()
+  let mut i : Int32 = 1 // skip opening '"'
+  while i < len {
+    let cu = input[i]
+    if cu == '"' {
+      return @loom.LexStep::Token(StringLit, len=i + 1)
+    } else if cu == '\\' {
+      i = i + 1
+      if i >= len {
+        return @loom.LexStep::Invalid(
+          offset=0,
+          len=i,
+          message="unterminated string",
+        )
       }
+      i = i + 1
+    } else if cu == '\n' || cu == '\r' {
+      return @loom.LexStep::Invalid(
+        offset=0,
+        len=i,
+        message="unterminated string",
+      )
+    } else {
+      i = i + 1
     }
-    _ => ()
   }
+  @loom.LexStep::Invalid(offset=0, len=i, message="unterminated string")
 }
 
 ///|
-fn read_string(cursor : @core.LexCursor) -> (String, Int32)? {
-  ignore(cursor.consume_char('"'))
-  while !cursor.is_done() {
-    match cursor.peek() {
-      Some('"') => {
-        ignore(cursor.advance_char())
-        return None
-      }
-      Some('\\') => {
-        ignore(cursor.advance_char())
-        if cursor.is_done() {
-          return Some(("unterminated string", cursor.position()))
-        }
-        ignore(cursor.advance_char())
-      }
-      Some('\n') | Some('\r') =>
-        return Some(("unterminated string", cursor.position()))
-      Some(_) => ignore(cursor.advance_char())
-      None => return Some(("unterminated string", cursor.position()))
-    }
+fn graph_step_lexer(input : StringView) -> @loom.LexStep[Token] {
+  let len = input.length()
+  if len == 0 {
+    return @loom.LexStep::Done
   }
-  Some(("unterminated string", cursor.position()))
-}
-
-///|
-fn invalid_width(input : String, start : Int32, end : Int32) -> Int32 {
-  let bounded_end = if end < start {
-    start
-  } else if end > input.length() {
-    input.length()
-  } else {
-    end
+  let cu = input[0]
+  if cu == '-' && len >= 2 && input[1] == '>' {
+    return @loom.LexStep::Token(Arrow, len=2)
   }
-  let width = bounded_end - start
-  if width > 0 {
-    width
-  } else {
-    @core.next_char_offset(input, start) - start
+  if cu == '=' {
+    return @loom.LexStep::Token(Equal, len=1)
   }
-}
-
-///|
-fn graph_step_lex(input : String, pos : Int32) -> @core.LexStep[Token] {
-  let cursor = @core.LexCursor::new(input, pos)
-  if cursor.is_done() {
-    return Done
+  if cu == '(' {
+    return @loom.LexStep::Token(LParen, len=1)
   }
-  match cursor.view() {
-    ['-', '>', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(Arrow)
-    }
-    ['=', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(Equal)
-    }
-    ['(', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(LParen)
-    }
-    [')', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(RParen)
-    }
-    [':', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(Colon)
-    }
-    [',', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(Comma)
-    }
-    ['\n', .. rest] => {
-      cursor.set_view(rest)
-      cursor.produced(Newline)
-    }
-    [ws, ..] if is_horizontal_whitespace(ws) => {
-      ignore(cursor.take_while(is_horizontal_whitespace))
-      cursor.produced(Whitespace)
-    }
-    ['"', ..] =>
-      match read_string(cursor) {
-        Some((message, end)) =>
-          @core.LexStep::Invalid(
-            at=pos,
-            width=invalid_width(input, pos, end),
-            message~,
-          )
-        None => cursor.produced(StringLit)
-      }
-    ['-', d, ..] if is_digit_char(d) => {
-      read_number(cursor)
-      cursor.produced(Number)
-    }
-    [d, ..] if is_digit_char(d) => {
-      read_number(cursor)
-      cursor.produced(Number)
-    }
-    [ch, ..] if is_identifier_start(ch) => {
-      ignore(cursor.take_while(is_identifier_char))
-      cursor.produced(Identifier)
-    }
-    [ch, .. rest] => {
-      cursor.set_view(rest)
-      cursor.invalid("unexpected character: " + ch.to_string())
-    }
-    _ => cursor.invalid("invalid character")
+  if cu == ')' {
+    return @loom.LexStep::Token(RParen, len=1)
   }
-}
-
-///|
-fn graph_step_lexer(source : String, start : Int32) -> @core.LexStep[Token] {
-  graph_step_lex(source, start)
-}
-
-///|
-fn lex(source_id : @core.SourceId, input : String) -> @core.LexResult[Token] {
-  let buffer = @core.TokenBuffer::new_from_steps(
-    source_id,
-    input,
-    @core.PrefixLexer::new(lex_step=graph_step_lexer),
-    eof_token=EOF,
-    error_token=Error(""),
-    error_token_from_message=Some(message => Error(message)),
-  )
-  @core.LexResult::with_starts(
-    buffer.get_tokens(),
-    buffer.get_starts(),
-    diagnostics=buffer.get_diagnostics(),
+  if cu == ':' {
+    return @loom.LexStep::Token(Colon, len=1)
+  }
+  if cu == ',' {
+    return @loom.LexStep::Token(Comma, len=1)
+  }
+  if cu == '\n' {
+    return @loom.LexStep::Token(Newline, len=1)
+  }
+  if is_horizontal_ws_cu(cu) {
+    let mut i : Int32 = 1
+    while i < len && is_horizontal_ws_cu(input[i]) {
+      i = i + 1
+    }
+    return @loom.LexStep::Token(Whitespace, len=i)
+  }
+  if cu == '"' {
+    return scan_string(input)
+  }
+  if (cu == '-' && len >= 2 && is_digit_cu(input[1])) || is_digit_cu(cu) {
+    return @loom.LexStep::Token(Number, len=scan_number_len(input))
+  }
+  if is_identifier_start_cu(cu) {
+    let mut i : Int32 = 1
+    while i < len && is_identifier_cu(input[i]) {
+      i = i + 1
+    }
+    return @loom.LexStep::Token(Identifier, len=i)
+  }
+  // Consume one Unicode scalar (handling surrogate pairs).
+  let width : Int32 = if cu >= 0xD800 && cu <= 0xDBFF && len >= 2 { 2 } else { 1 }
+  @loom.LexStep::Invalid(
+    offset=0,
+    len=width,
+    message="unexpected character: " + input[:width].to_owned(),
   )
 }

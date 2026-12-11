@@ -1,17 +1,19 @@
 // Microbenchmarks for zero-copy lexing investigation (issue #61).
-// Isolates string allocation cost by varying identifier length
-// while keeping parse structure identical.
-//
 // Run with: moon bench --release -p dowdiness/lambda/benchmarks -f zero_copy_benchmark.mbt
 
 ///|
-fn zero_copy_benchmark_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-benchmarks-zero-copy")
+fn zero_copy_benchmark_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-benchmarks-zero-copy")
 }
 
-// --- Input generators ---
-// All three produce 55 values + 54 "+" operators = 109 tokens + EOF.
-// make_token_source() from performance_benchmark.mbt produces integers: "1 + 2 + 3 + ... + 55"
+///|
+fn make_token_source() -> String {
+  let mut s = "1"
+  for i = 2; i <= 55; i = i + 1 {
+    s = s + " + " + i.to_string()
+  }
+  s
+}
 
 ///|
 fn make_short_id_source() -> String {
@@ -35,47 +37,29 @@ fn make_long_id_source() -> String {
   }
 }
 
-// --- Tokenize-only benchmarks ---
-// Isolates lexer string building cost (read_identifier accumulator).
-
 ///|
 test "zero-copy: tokenize - integers (baseline)" (b : @bench.T) {
   let source = make_token_source()
-  b.bench(fn() {
-    let result = @lexer.tokenize(source) catch { _ => abort("bench failed") }
-    b.keep(result)
-  })
+  b.bench(fn() { b.keep(try! @lexer.tokenize(source)) })
 }
 
 ///|
 test "zero-copy: tokenize - short identifiers" (b : @bench.T) {
   let source = make_short_id_source()
-  b.bench(fn() {
-    let result = @lexer.tokenize(source) catch { _ => abort("bench failed") }
-    b.keep(result)
-  })
+  b.bench(fn() { b.keep(try! @lexer.tokenize(source)) })
 }
 
 ///|
 test "zero-copy: tokenize - long identifiers" (b : @bench.T) {
   let source = make_long_id_source()
-  b.bench(fn() {
-    let result = @lexer.tokenize(source) catch { _ => abort("bench failed") }
-    b.keep(result)
-  })
+  b.bench(fn() { b.keep(try! @lexer.tokenize(source)) })
 }
-
-// --- Full parse benchmarks ---
-// Measures tokenize + parse + tree build. The difference from tokenize-only
-// shows the combined cost of token_text_at extraction + interning + tree build.
 
 ///|
 test "zero-copy: full parse - integers (baseline)" (b : @bench.T) {
   let source = make_token_source()
   b.bench(fn() {
-    let (tree, _) = @lambda.parse_cst(zero_copy_benchmark_source_id(), source) catch {
-      _ => abort("bench failed")
-    }
+    let (tree, _) = @lambda.parse_cst(zero_copy_benchmark_source_id(), source)
     b.keep(tree)
   })
 }
@@ -84,9 +68,7 @@ test "zero-copy: full parse - integers (baseline)" (b : @bench.T) {
 test "zero-copy: full parse - short identifiers" (b : @bench.T) {
   let source = make_short_id_source()
   b.bench(fn() {
-    let (tree, _) = @lambda.parse_cst(zero_copy_benchmark_source_id(), source) catch {
-      _ => abort("bench failed")
-    }
+    let (tree, _) = @lambda.parse_cst(zero_copy_benchmark_source_id(), source)
     b.keep(tree)
   })
 }
@@ -95,9 +77,7 @@ test "zero-copy: full parse - short identifiers" (b : @bench.T) {
 test "zero-copy: full parse - long identifiers" (b : @bench.T) {
   let source = make_long_id_source()
   b.bench(fn() {
-    let (tree, _) = @lambda.parse_cst(zero_copy_benchmark_source_id(), source) catch {
-      _ => abort("bench failed")
-    }
+    let (tree, _) = @lambda.parse_cst(zero_copy_benchmark_source_id(), source)
     b.keep(tree)
   })
 }

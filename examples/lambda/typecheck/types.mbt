@@ -36,7 +36,7 @@ pub impl Show for Type with fn output(self, logger) {
 pub(all) struct TypeDiagnostic {
   message : String
   def_name : String?
-  range : @core.Range?
+  range : @diagnostic.TextRange?
 }
 
 ///|

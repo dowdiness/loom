@@ -1,14 +1,16 @@
 import {
-  "dowdiness/loom/core",
-  "dowdiness/pretty",
-  "moonbitlang/core/debug",
-  "dowdiness/seam",
+  "dowdiness/diagnostic",
   "dowdiness/loom",
+  "dowdiness/loom/reactive",
+  "dowdiness/pretty",
+  "dowdiness/seam",
   "dowdiness/incr",
+  "moonbitlang/core/debug",
   "moonbitlang/core/string",
 }
 
 import {
-  "moonbitlang/core/quickcheck/splitmix",
+  "dowdiness/loom/testing",
+  "dowdiness/text_change",
   "moonbitlang/core/bench",
 } for "test"

@@ -2,16 +2,16 @@
 // each implementation task lands. See plan file for the fixture list.
 
 ///|
-fn rename_test_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-rename-test")
+fn rename_test_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId::SourceId("lambda-rename-test")
 }
 
 ///|
 fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
-  let parser = try! @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     rename_test_source_id(),
     source,
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   parser.syntax_tree().read_or_abort()
 }
@@ -49,10 +49,10 @@ fn facts_for_test(
   Array[@callers.Call],
   Array[(@callers.ScopeId, @callers.ScopeId)],
 ) {
-  let parser = try! @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     rename_test_source_id(),
     source,
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let syntax = parser.syntax_tree().read_or_abort()
   let pipeline = @callers.CallersPipeline::from_parser(parser)
@@ -65,10 +65,10 @@ fn facts_for_test(
 fn setup_pipeline(
   source : String,
 ) -> (@callers.CallersPipeline, @seam.SyntaxNode) {
-  let parser = try! @loom.new_parser(
+  let parser = @reactive.ReactiveParser(
     rename_test_source_id(),
     source,
-    @lambda.lambda_grammar,
+    @lambda.lambda_language,
   )
   let pipeline = @callers.CallersPipeline::from_parser(parser)
   let syntax = parser.syntax_tree().read_or_abort()
@@ -77,7 +77,7 @@ fn setup_pipeline(
 
 ///|
 fn diagnostics_have_code(
-  diagnostics : Array[@core.Diagnostic],
+  diagnostics : Array[@diagnostic.Diagnostic],
   code : String,
 ) -> Bool {
   for d in diagnostics {
@@ -91,7 +91,7 @@ fn diagnostics_have_code(
 
 ///|
 fn assert_rename_diagnostic_labels(
-  diagnostic : @core.Diagnostic,
+  diagnostic : @diagnostic.Diagnostic,
   primary_start : Int32,
   primary_end : Int32,
   secondary_start : Int32,
@@ -102,7 +102,7 @@ fn assert_rename_diagnostic_labels(
   inspect(diagnostic.origin().name(), content="rename")
   let labels = diagnostic.labels()
   inspect(labels.length(), content="2")
-  inspect(labels[0].style() is @core.LabelStyle::Primary, content="true")
+  inspect(labels[0].style() is @diagnostic.LabelStyle::Primary, content="true")
   inspect(labels[0].message() is None, content="true")
   inspect(labels[0].span().source_id() == source_id, content="true")
   inspect(
@@ -110,7 +110,7 @@ fn assert_rename_diagnostic_labels(
     content="true",
   )
   inspect(labels[0].span().range().end().value() == primary_end, content="true")
-  inspect(labels[1].style() is @core.LabelStyle::Secondary, content="true")
+  inspect(labels[1].style() is @diagnostic.LabelStyle::Secondary, content="true")
   inspect(labels[1].message() == Some(secondary_message), content="true")
   inspect(labels[1].span().source_id() == source_id, content="true")
   inspect(
@@ -300,7 +300,7 @@ test "check_sibling_collision: same-scope name match fires" {
   )
   inspect(result is Some(_), content="true")
   let diag = result.unwrap()
-  inspect(diag.severity() is @core.DiagnosticSeverity::Error, content="true")
+  inspect(diag.severity() is @diagnostic.DiagnosticSeverity::Error, content="true")
   assert_rename_diagnostic_labels(diag, 4, 5, 14, 15, "existing binding")
 }
 
@@ -387,7 +387,7 @@ test "check_forward_capture: descendant binding fires" {
   )
   inspect(result is Some(_), content="true")
   inspect(
-    result.unwrap().severity() is @core.DiagnosticSeverity::Error,
+    result.unwrap().severity() is @diagnostic.DiagnosticSeverity::Error,
     content="true",
   )
   assert_rename_diagnostic_labels(
@@ -450,7 +450,7 @@ test "check_forward_capture: block-local let can capture edited reference" {
   )
   inspect(result is Some(_), content="true")
   inspect(
-    result.unwrap().severity() is @core.DiagnosticSeverity::Error,
+    result.unwrap().severity() is @diagnostic.DiagnosticSeverity::Error,
     content="true",
   )
 }
@@ -487,7 +487,7 @@ test "check_converse_capture: existing call to new_name with target as descendan
   )
   inspect(result is Some(_), content="true")
   inspect(
-    result.unwrap().severity() is @core.DiagnosticSeverity::Error,
+    result.unwrap().severity() is @diagnostic.DiagnosticSeverity::Error,
     content="true",
   )
   assert_rename_diagnostic_labels(
@@ -563,7 +563,7 @@ test "check_shadow: param shadows outer let binding" {
   )
   inspect(result is Some(_), content="true")
   inspect(
-    result.unwrap().severity() is @core.DiagnosticSeverity::Warning,
+    result.unwrap().severity() is @diagnostic.DiagnosticSeverity::Warning,
     content="true",
   )
   assert_rename_diagnostic_labels(
@@ -623,7 +623,7 @@ test "check_shadow: block let shadows enclosing parameter" {
   )
   inspect(result is Some(_), content="true")
   inspect(
-    result.unwrap().severity() is @core.DiagnosticSeverity::Warning,
+    result.unwrap().severity() is @diagnostic.DiagnosticSeverity::Warning,
     content="true",
   )
 }
@@ -1166,7 +1166,7 @@ test "fixture 8 (no-op): rename f -> f produces single Info diagnostic" {
     content="true",
   )
   inspect(
-    plan.diagnostics[0].severity() is @core.DiagnosticSeverity::Info,
+    plan.diagnostics[0].severity() is @diagnostic.DiagnosticSeverity::Info,
     content="true",
   )
   inspect(plan.diagnostics[0].labels().length(), content="0")

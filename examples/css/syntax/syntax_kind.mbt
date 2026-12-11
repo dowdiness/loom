@@ -18,7 +18,7 @@ pub(all) enum SyntaxKind {
 }
 
 ///|
-pub impl Show for SyntaxKind with fn output(self, logger) {
+pub impl Show for SyntaxKind with output(self, logger) {
   logger.write_string(@debug.to_string(self))
 }
 
@@ -39,7 +39,7 @@ pub fn SyntaxKind::is_token(self : SyntaxKind) -> Bool {
 }
 
 ///|
-pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
+pub impl @seam.ToRawKind for SyntaxKind with to_raw(self) {
   let n : Int32 = match self {
     IdentToken => 0
     ColonToken => 1
@@ -60,7 +60,7 @@ pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
 }
 
 ///|
-pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {
+pub impl @seam.FromRawKind for SyntaxKind with from_raw(raw) {
   let @seam.RawKind(n) = raw
   match n {
     0 => IdentToken
@@ -77,18 +77,28 @@ pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {
     11 => Decls
     12 => Decl
     13 => ErrorNode
-    _ => ErrorNode
+    _ => abort("unknown raw kind: " + n.to_string())
   }
 }
 
 ///|
-pub impl @seam.IsTrivia for SyntaxKind with fn is_trivia(self) {
+pub impl @seam.IsTrivia for SyntaxKind with is_trivia(self) {
   self == WhitespaceToken
 }
 
 ///|
-pub impl @seam.IsError for SyntaxKind with fn is_error(self) {
-  self == ErrorToken
+pub impl @seam.IsError for SyntaxKind with is_error(self) {
+  self == ErrorNode || self == ErrorToken
+}
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with root() {
+  Stylesheet
+}
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with error() {
+  ErrorNode
 }
 
 ///|
@@ -102,12 +112,6 @@ pub extend SyntaxKind with @dowdiness/seam.IsTrivia::{is_trivia}
 
 ///|
 pub extend SyntaxKind with @dowdiness/seam.ToRawKind::{to_raw}
-
-///|
-pub extend SyntaxKind with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SyntaxKind with Eq::{equal, not_equal}
 
 ///|
 pub extend SyntaxKind with Show::{output, to_string}

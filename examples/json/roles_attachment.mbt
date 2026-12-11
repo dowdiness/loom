@@ -1,16 +1,6 @@
 // Parser-backed JSON role span attachment.
-//
-// The pure classifier lives in `roles.mbt`; this file only wires that pure
-// projection into the parser's `@incr` runtime so consumers can keep a stable
-// GC-rooted role-span view across syntax parser updates.
 
 ///|
-/// A GC-rooted role-span projection attached to a JSON syntax parser.
-///
-/// The attachment shares `parser.runtime()` and derives spans from
-/// `parser.syntax_tree()`, so `SyntaxParser::apply_edit` publishes coherent role
-/// updates without constructing another parser. `dispose()` releases only this
-/// attachment's scope; the parser remains owned by its caller.
 pub struct JsonRoleSpansAttachment {
   priv scope : @incr.Scope
   priv watch : @incr.Watch[Array[JsonRoleSpan]]
@@ -21,18 +11,13 @@ fn JsonRoleSpansAttachment::JsonRoleSpansAttachment(
   scope~ : @incr.Scope,
   watch~ : @incr.Watch[Array[JsonRoleSpan]],
 ) -> JsonRoleSpansAttachment {
-  { scope, watch, }
+  { scope, watch }
 }
 
 ///|
-/// Attach JSON role-span projection to an existing syntax parser.
-///
-/// The derived closure reads the parser's syntax tree with `get_or_abort()` so
-/// dependency tracking stays inside the parser runtime. The persistent `Watch`
-/// is registered with the scope and primed immediately, keeping the chain alive
-/// even if `parser.runtime().gc()` runs before the first external read.
+/// Attach JSON role-span projection to an existing reactive JSON parser.
 pub fn attach_json_role_spans(
-  parser : @loom.SyntaxParser,
+  parser : @reactive.ReactiveParser,
 ) -> JsonRoleSpansAttachment {
   let scope = @incr.Scope::new(parser.runtime())
   let spans = scope.derived(
@@ -45,10 +30,6 @@ pub fn attach_json_role_spans(
 }
 
 ///|
-/// Read the latest parser-backed JSON role spans.
-///
-/// The returned array is a copy so callers cannot mutate the cached derived
-/// value held by the attachment.
 pub fn JsonRoleSpansAttachment::spans(
   self : JsonRoleSpansAttachment,
 ) -> Array[JsonRoleSpan] {
@@ -56,7 +37,6 @@ pub fn JsonRoleSpansAttachment::spans(
 }
 
 ///|
-/// Read the latest parser-backed role spans in the editor-neutral export shape.
 pub fn JsonRoleSpansAttachment::export_spans(
   self : JsonRoleSpansAttachment,
 ) -> Array[JsonRoleSpanExport] {
@@ -64,7 +44,6 @@ pub fn JsonRoleSpansAttachment::export_spans(
 }
 
 ///|
-/// Dispose the attachment scope. Idempotent; does not dispose the parser.
 pub fn JsonRoleSpansAttachment::dispose(self : JsonRoleSpansAttachment) -> Unit {
   self.scope.dispose()
 }

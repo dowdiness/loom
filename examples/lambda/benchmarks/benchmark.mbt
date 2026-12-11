@@ -1,9 +1,21 @@
 // Benchmarks for incremental parser performance
-// Run with: moon bench --package dowdiness/loom/benchmarks --release
+// Run with: moon bench --package dowdiness/lambda/benchmarks --release
 
 ///|
-fn benchmark_source_id() -> @core.SourceId {
+fn benchmark_source_id() -> @diagnostic.SourceId {
   @diagnostic.SourceId("lambda-benchmarks-core")
+}
+
+///|
+fn bench_replace(
+  source_length : Int32,
+  start : Int32,
+  delete_len : Int32,
+  inserted : String,
+) -> @text_change.ChangeSet {
+  try! @text_change.ChangeSet(source_length~, changes=[
+    @text_change.TextChange::ReplaceRange(start~, delete_len~, inserted~),
+  ])
 }
 
 ///|
@@ -68,9 +80,7 @@ test "full parse - complex" (b : @bench.T) {
 /// Benchmark: Tokenization
 test "tokenization" (b : @bench.T) {
   b.bench(fn() {
-    let result = @lexer.tokenize("(f, x) => f x") catch {
-      _ => abort("benchmark failed")
-    }
+    let result = try! @lexer.tokenize("(f, x) => f x")
     b.keep(result)
   })
 }
@@ -79,13 +89,12 @@ test "tokenization" (b : @bench.T) {
 /// Benchmark: Incremental parser - initial parse
 test "incremental - initial parse" (b : @bench.T) {
   b.bench(fn() {
-    let parser = @loom.new_imperative_parser(
+    let parser = @loom.Parser(
       benchmark_source_id(),
       "x",
-      @lambda.lambda_grammar,
+      @lambda.lambda_language,
     )
-    let result = try! parser.parse()
-    b.keep(result)
+    b.keep(parser.snapshot())
   })
 }
 
@@ -93,14 +102,12 @@ test "incremental - initial parse" (b : @bench.T) {
 /// Benchmark: Incremental parser - small edit
 test "incremental - small edit" (b : @bench.T) {
   b.bench(fn() {
-    let parser = @loom.new_imperative_parser(
+    let parser = @loom.Parser(
       benchmark_source_id(),
       "x",
-      @lambda.lambda_grammar,
+      @lambda.lambda_language,
     )
-    let _ = try! parser.parse()
-    let edit = @core.Edit::insert(1, 4)
-    let result = try! parser.edit(edit, "x + 1")
+    let result = try! parser.apply_changes(bench_replace(1, 1, 0, " + 1"))
     b.keep(result)
   })
 }
@@ -109,16 +116,13 @@ test "incremental - small edit" (b : @bench.T) {
 /// Benchmark: Incremental parser - multiple edits
 test "incremental - multiple edits" (b : @bench.T) {
   b.bench(fn() {
-    let parser = @loom.new_imperative_parser(
+    let parser = @loom.Parser(
       benchmark_source_id(),
       "x",
-      @lambda.lambda_grammar,
+      @lambda.lambda_language,
     )
-    let _ = try! parser.parse()
-    let edit1 = @core.Edit::insert(1, 4)
-    let _ = try! parser.edit(edit1, "x + 1")
-    let edit2 = @core.Edit::replace(4, 5, 5)
-    let result = try! parser.edit(edit2, "x + 2")
+    let _ = try! parser.apply_changes(bench_replace(1, 1, 0, " + 1"))
+    let result = try! parser.apply_changes(bench_replace(5, 4, 1, "2"))
     b.keep(result)
   })
 }
@@ -127,25 +131,13 @@ test "incremental - multiple edits" (b : @bench.T) {
 /// Benchmark: Incremental parser - replacement edit
 test "incremental - replacement" (b : @bench.T) {
   b.bench(fn() {
-    let parser = @loom.new_imperative_parser(
+    let parser = @loom.Parser(
       benchmark_source_id(),
       "(x) => x",
-      @lambda.lambda_grammar,
+      @lambda.lambda_language,
     )
-    let _ = try! parser.parse()
-    let edit = @core.Edit::replace(0, 1, 1)
-    let result = try! parser.edit(edit, "(x) => x")
+    let result = try! parser.apply_changes(bench_replace(8, 1, 1, "y"))
     b.keep(result)
-  })
-}
-
-///|
-/// Benchmark: Damage tracking
-test "damage tracking" (b : @bench.T) {
-  b.bench(fn() {
-    let edit = @core.Edit::insert(4, 4)
-    let damage = @incremental.DamageTracker::new(edit)
-    b.keep(damage)
   })
 }
 
@@ -164,10 +156,8 @@ test "error recovery - valid" (b : @bench.T) {
 /// Benchmark: Error recovery - error input
 test "error recovery - error" (b : @bench.T) {
   b.bench(fn() {
-    let result = @lambda.parse(benchmark_source_id(), "(,) => x") catch {
-      _ => @lambda.Term::Error("benchmark")
-    }
-    b.keep(result)
+    let (term, _) = @lambda.parse_term(benchmark_source_id(), "(,) => x")
+    b.keep(term)
   })
 }
 
@@ -175,9 +165,7 @@ test "error recovery - error" (b : @bench.T) {
 /// Benchmark: Full parse of let definition + expression.
 test "full parse - let" (b : @bench.T) {
   b.bench(fn() {
-    let (term, _) = @lambda.parse_term(benchmark_source_id(), "let x = 1\nx") catch {
-      _ => abort("benchmark failed")
-    }
+    let (term, _) = @lambda.parse_term(benchmark_source_id(), "let x = 1\nx")
     b.keep(term)
   })
 }
@@ -189,43 +177,35 @@ test "full parse - nested let" (b : @bench.T) {
     let (term, _) = @lambda.parse_term(
       benchmark_source_id(),
       "let x = 1\nlet y = x + 1\ny",
-    ) catch {
-      _ => abort("benchmark failed")
-    }
+    )
     b.keep(term)
   })
 }
 
 ///|
 /// Benchmark: Incremental parser - let body edit.
-/// "let x = 1\ny" → "let x = 1\nz": damage at [10,11).
 test "incremental - let body edit" (b : @bench.T) {
   b.bench(fn() {
-    let parser = @loom.new_imperative_parser(
+    let parser = @loom.Parser(
       benchmark_source_id(),
       "let x = 1\ny",
-      @lambda.lambda_grammar,
+      @lambda.lambda_language,
     )
-    let _ = try! parser.parse()
-    let edit = @core.Edit::replace(10, 11, 11)
-    let result = try! parser.edit(edit, "let x = 1\nz")
+    let result = try! parser.apply_changes(bench_replace(11, 10, 1, "z"))
     b.keep(result)
   })
 }
 
 ///|
 /// Benchmark: Incremental parser - let init edit.
-/// "let x = 1\ny" → "let x = 2\ny": damage at [8,9).
 test "incremental - let init edit" (b : @bench.T) {
   b.bench(fn() {
-    let parser = @loom.new_imperative_parser(
+    let parser = @loom.Parser(
       benchmark_source_id(),
       "let x = 1\ny",
-      @lambda.lambda_grammar,
+      @lambda.lambda_language,
     )
-    let _ = try! parser.parse()
-    let edit = @core.Edit::replace(8, 9, 9)
-    let result = try! parser.edit(edit, "let x = 2\ny")
+    let result = try! parser.apply_changes(bench_replace(11, 8, 1, "2"))
     b.keep(result)
   })
 }

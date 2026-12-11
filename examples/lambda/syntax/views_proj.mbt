@@ -16,7 +16,7 @@ pub fn IfExprProj::cast(n : @seam.SyntaxNode) -> IfExprProj? {
 }
 
 ///|
-pub impl @core.AstView for IfExprProj with fn syntax_node(self) {
+pub impl @seam.AstView for IfExprProj with fn syntax_node(self) {
   self.node
 }
 
@@ -59,7 +59,7 @@ pub fn LambdaExprProj::cast(n : @seam.SyntaxNode) -> LambdaExprProj? {
 }
 
 ///|
-pub impl @core.AstView for LambdaExprProj with fn syntax_node(self) {
+pub impl @seam.AstView for LambdaExprProj with fn syntax_node(self) {
   self.node
 }
 
@@ -86,7 +86,7 @@ pub fn IfConditionProj::cast(n : @seam.SyntaxNode) -> IfConditionProj? {
 }
 
 ///|
-pub impl @core.AstView for IfConditionProj with fn syntax_node(self) {
+pub impl @seam.AstView for IfConditionProj with fn syntax_node(self) {
   self.node
 }
 
@@ -105,7 +105,7 @@ pub fn LambdaBodyProj::cast(n : @seam.SyntaxNode) -> LambdaBodyProj? {
 }
 
 ///|
-pub impl @core.AstView for LambdaBodyProj with fn syntax_node(self) {
+pub impl @seam.AstView for LambdaBodyProj with fn syntax_node(self) {
   self.node
 }
 
@@ -148,7 +148,7 @@ pub fn BlockExprProj::cast(n : @seam.SyntaxNode) -> BlockExprProj? {
 }
 
 ///|
-pub impl @core.AstView for BlockExprProj with fn syntax_node(self) {
+pub impl @seam.AstView for BlockExprProj with fn syntax_node(self) {
   self.node
 }
 

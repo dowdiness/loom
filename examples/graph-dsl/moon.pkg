@@ -1,7 +1,9 @@
 import {
-  "dowdiness/incr",
+  "dowdiness/diagnostic",
   "dowdiness/loom",
-  "dowdiness/loom/core",
+  "dowdiness/loom/projection",
+  "dowdiness/loom/reactive",
   "dowdiness/seam",
+  "dowdiness/text_change",
   "moonbitlang/core/debug",
 }

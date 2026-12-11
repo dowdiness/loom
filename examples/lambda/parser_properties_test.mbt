@@ -3,8 +3,8 @@
 // These tests verify parser robustness and correctness using random inputs
 
 ///|
-fn parser_properties_source_id() -> @core.SourceId {
-  @core.SourceId::SourceId("lambda-parser-properties")
+fn parser_properties_source_id() -> @diagnostic.SourceId {
+  @diagnostic.SourceId("lambda-parser-properties")
 }
 
 ///|
