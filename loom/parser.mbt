@@ -30,12 +30,11 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   language : Language[T, K],
 ) -> Parser {
   let lex_session = language.lexer.open_session()
-  let mut last_meta : MetaNode = MetaNode::empty()
-  let run_full = fn(
+  let parse_full = fn(
     id : @diagnostic.SourceId,
     src : String,
     revision : Int32,
-  ) -> ParseSnapshot {
+  ) -> (ParseSnapshot, ReuseMeta) {
     let lex = (lex_session.lex_full)(id, src)
     let ctx : SyntaxContext[T, K] = SyntaxContext::new(
       id,
@@ -47,9 +46,29 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       language.eof_raw_kind,
     )
     (language.parse)(ctx)
-    let (syntax, diagnostics, reuse_count, meta) = ctx.finish()
-    last_meta = meta
-    { source_id: id, source: src, syntax, diagnostics, reuse_count, revision, }
+    let parsed = ctx.finish_incremental(language.reuse_threshold)
+    (
+      {
+        source_id: id,
+        source: src,
+        syntax: parsed.syntax,
+        diagnostics: parsed.diagnostics,
+        reuse_count: parsed.reuse_count,
+        revision,
+      },
+      parsed.reuse_meta,
+    )
+  }
+  let (initial, initial_meta) = parse_full(source_id, source, 0)
+  let mut last_reuse_meta = initial_meta
+  let run_full = fn(
+    id : @diagnostic.SourceId,
+    src : String,
+    revision : Int32,
+  ) -> ParseSnapshot {
+    let (snapshot, reuse_meta) = parse_full(id, src, revision)
+    last_reuse_meta = reuse_meta
+    snapshot
   }
   let run_incremental = fn(
     prev : ParseSnapshot,
@@ -61,11 +80,10 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       new_source,
       damage,
     )
-    let reuse_cursor = ReuseCursor::new(
+    let reuse_cursor = ReuseCursor(
       prev.syntax.cst_node(),
-      last_meta,
+      last_reuse_meta,
       eff_damage,
-      language.reuse_threshold,
     )
     let ctx : SyntaxContext[T, K] = SyntaxContext::new(
       prev.source_id,
@@ -78,18 +96,17 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       reuse=reuse_cursor,
     )
     (language.parse)(ctx)
-    let (syntax, diagnostics, reuse_count, meta) = ctx.finish()
-    last_meta = meta
+    let parsed = ctx.finish_incremental(language.reuse_threshold)
+    last_reuse_meta = parsed.reuse_meta
     {
       source_id: prev.source_id,
       source: new_source,
-      syntax,
-      diagnostics,
-      reuse_count,
+      syntax: parsed.syntax,
+      diagnostics: parsed.diagnostics,
+      reuse_count: parsed.reuse_count,
       revision: prev.revision + 1,
     }
   }
-  let initial = run_full(source_id, source, 0)
   {
     reparse_incremental: run_incremental,
     reparse_full: run_full,

@@ -625,3 +625,67 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
   assert_eq(h_snap.syntax, h_full.syntax)
   assert_true(h_snap.reuse_count >= 25)
 }
+
+///|
+test "reuse alignment holds across SyntheticZeroWidth tokens and wrapped Reuse nodes" {
+  // Preceding SyntheticZeroWidth token must occupy a child slot so later siblings stay
+  // aligned with CstNode::children(), and wrap() over a reused node must preserve
+  // child alignment across subsequent revisions.
+  let aligned_lang = @loom.Language(
+    lexer=Stateless(step_mini),
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        if ctx.at(Let) {
+          ctx.insert_empty(KeywordTok)
+          let inner = ctx.node(LetStmt, fn() {
+            ctx.bump(KeywordTok)
+            ignore(ctx.eat(Ident, as_=IdentTok))
+            ignore(ctx.eat(Eq, as_=PunctTok))
+            ignore(ctx.eat(IntLit, as_=IntTok))
+            ignore(ctx.eat(Semi, as_=PunctTok))
+          })
+          if ctx.at(Plus) {
+            ignore(
+              ctx.wrap(inner, BlockStmt, fn() {
+                ctx.bump(PunctTok)
+                ignore(ctx.eat(IntLit, as_=IntTok))
+                ignore(ctx.eat(Semi, as_=PunctTok))
+              }),
+            )
+          }
+        } else {
+          ctx.bump_as_error()
+        }
+      }
+    },
+    reuse_threshold=4,
+  )
+  let id = @diagnostic.SourceId("aligned-reuse.mini")
+  let src0 = "let a = 111; + 222;\nlet b = 333;\nlet c = 444;\n"
+  let parser = @loom.Parser(id, src0, aligned_lang)
+  // Edit 1: modify trailing "+ 222;" -> "+ 999;" so inner `let a = 111;` is reused AND wrapped by BlockStmt,
+  // while `let b = 333;` and `let c = 444;` (preceded by SyntheticZeroWidth tokens) are reused directly.
+  let idx1 = match src0.find("222") {
+    Some(i) => i
+    None => fail("expected 222")
+  }
+  let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
+    @text_change.ReplaceRange(start=idx1, delete_len=3, inserted="999"),
+  ])
+  let snap1 = parser.apply_changes(cs1)
+  let full1 = aligned_lang.parse_once(id, snap1.source)
+  assert_eq(snap1.syntax, full1.syntax)
+  assert_true(snap1.reuse_count >= 3)
+  // Edit 2: modify `let c = 444;` -> `let c = 555;`; the wrapped BlockStmt and `let b = 333;` must both be reused.
+  let idx2 = match snap1.source.find("444") {
+    Some(i) => i
+    None => fail("expected 444")
+  }
+  let cs2 = @text_change.ChangeSet(source_length=snap1.source.length(), changes=[
+    @text_change.ReplaceRange(start=idx2, delete_len=3, inserted="555"),
+  ])
+  let snap2 = parser.apply_changes(cs2)
+  let full2 = aligned_lang.parse_once(id, snap2.source)
+  assert_eq(snap2.syntax, full2.syntax)
+  assert_true(snap2.reuse_count >= 2)
+}

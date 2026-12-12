@@ -62,8 +62,6 @@ pub fn CstMetadataPolicy::unclassified() -> Self
 pub struct CstNode {
   // private fields
 }
-pub fn CstNode::child_at_offset(Self, Int32) -> (CstElement, Int32)?
-pub fn CstNode::child_node_at_offset(Self, Int32) -> (Self, Int32)?
 pub fn CstNode::children(Self) -> ArrayView[CstElement]
 pub fn CstNode::equal(Self, Self) -> Bool
 pub fn CstNode::first_token(Self, (RawKind) -> Bool) -> CstToken?
@@ -72,6 +70,7 @@ pub fn CstNode::has_errors(Self, RawKind, RawKind) -> Bool
 pub fn CstNode::hash(Self) -> Int32
 pub fn CstNode::hash_combine(Self, Hasher) -> Unit
 pub fn CstNode::kind(Self) -> RawKind
+pub fn CstNode::locate_child(Self, Int32) -> LocatedChild?
 pub fn CstNode::new(RawKind, Array[CstElement], policy~ : CstMetadataPolicy) -> Self raise Failure
 pub fn CstNode::new_unclassified(RawKind, Array[CstElement]) -> Self raise Failure
 pub fn CstNode::not_equal(Self, Self) -> Bool
@@ -150,6 +149,13 @@ pub(all) enum Interning {
   Disabled
   Tokens(Interner)
   Full(Interner, NodeInterner)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LocatedChild {
+  element : CstElement
+  index : Int32
+  offset : Int32
 }
 
 #derive(@debug.Debug)

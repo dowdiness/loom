@@ -61,3 +61,17 @@ fn DamageRange::is_old_span_clean(
   // (e.g. extending an identifier or operator) never trigger false reuse.
   old_end < self.old_start || old_start > self.old_end
 }
+
+///|
+/// Map an old-source offset belonging to a clean (damage-disjoint) span into
+/// new-source coordinates.
+fn DamageRange::shift_clean_old_offset(
+  self : DamageRange,
+  old_offset : Int32,
+) -> Int32 {
+  if old_offset < self.old_start {
+    old_offset
+  } else {
+    old_offset + self.delta
+  }
+}

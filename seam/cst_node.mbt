@@ -505,29 +505,34 @@ fn CstNode::first_child_reaching_offset(
 }
 
 ///|
-/// Locate the direct child element (`CstToken` or `CstNode`) whose half-open
-/// relative span `[child_rel_offset, child_rel_offset + elem.text_len())`
-/// contains `rel_offset`, returning `(elem, child_rel_offset)`.
+/// A direct child located within a `CstNode`, pairing the child element with
+/// its position in `CstNode::children()` and its UTF-16 offset relative to the
+/// parent node.
+#derive(Eq, Debug)
+pub(all) struct LocatedChild {
+  element : CstElement
+  index : Int32
+  offset : Int32
+}
+
+///|
+/// Locate the direct child whose half-open relative span
+/// `[child.offset, child.offset + child.element.text_len())` contains `offset`.
 ///
-/// Returns `None` when `rel_offset` is outside `[0, self.text_len())`.
+/// Returns `None` when `offset` is outside `[0, self.text_len())`.
 /// Zero-width children have empty half-open spans and are skipped automatically.
 ///
 /// Runs in `O(log B)` via `child_ends` binary search for nodes with more than
 /// 8 children, and `O(1)` linear scan for smaller nodes.
-pub fn CstNode::child_at_offset(
-  self : CstNode,
-  rel_offset : Int32,
-) -> (CstElement, Int32)? {
-  if rel_offset < 0 || rel_offset >= self.text_len {
-    return None
-  }
+pub fn CstNode::locate_child(self : CstNode, offset : Int32) -> LocatedChild? {
+  guard offset >= 0 && offset < self.text_len else { return None }
   match self.child_ends {
     Some(ends) => {
       let mut lo = 0
       let mut hi = ends.length()
       while lo < hi {
         let mid = lo + (hi - lo) / 2
-        if ends[mid] <= rel_offset {
+        if ends[mid] <= offset {
           lo = mid + 1
         } else {
           hi = mid
@@ -535,39 +540,23 @@ pub fn CstNode::child_at_offset(
       }
       if lo < self.children.length() {
         let start = if lo == 0 { 0 } else { ends[lo - 1] }
-        Some((self.children[lo], start))
+        Some({ element: self.children[lo], index: lo, offset: start, })
       } else {
         None
       }
     }
     None => {
-      let mut off = 0
-      for elem in self.children {
-        let end = off + elem.text_len()
-        if end > rel_offset {
-          return Some((elem, off))
+      let mut child_offset = 0
+      for index = 0; index < self.children.length(); index = index + 1 {
+        let element = self.children[index]
+        let child_end = child_offset + element.text_len()
+        if child_end > offset {
+          return Some({ element, index, offset: child_offset, })
         }
-        off = end
+        child_offset = child_end
       }
       None
     }
-  }
-}
-
-///|
-/// Locate the direct child `CstNode` whose half-open relative span
-/// `[child_rel_offset, child_rel_offset + child.text_len())` contains
-/// `rel_offset`, returning `(child, child_rel_offset)`.
-///
-/// Returns `None` when `rel_offset` is outside `[0, self.text_len())` or falls
-/// on a direct `CstToken` rather than a `CstNode`.
-pub fn CstNode::child_node_at_offset(
-  self : CstNode,
-  rel_offset : Int32,
-) -> (CstNode, Int32)? {
-  match self.child_at_offset(rel_offset) {
-    Some((Node(child), rel)) => Some((child, rel))
-    _ => None
   }
 }
 

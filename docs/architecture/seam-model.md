@@ -24,7 +24,7 @@ The infrastructure separates structure from position through two complementary t
 
 Once constructed, `children` must not be mutated — `text_len`, `hash`, and `token_count` are cached at construction time. Structural equality is content-based: two subtrees with identical structure and token text have the same hash even if their token spans point into different source strings. Incremental parsing emits parser-owned reuse events for unchanged regions; tree building rebases those reused token spans onto the current source buffer.
 
-Nodes with more than 8 direct children cache a cumulative `child_ends` offset index (`FixedArray[Int32]`) for `O(log B)` offset-based child lookup (`CstNode::child_at_offset`, `CstNode::child_node_at_offset`, `SyntaxNode::find_at`, and `SyntaxNode::token_at_offset`), without introducing hidden wrapper nodes.
+Nodes with more than 8 direct children cache a cumulative `child_ends` offset index (`FixedArray[Int32]`) for `O(log B)` offset-based child lookup (`CstNode::locate_child`, `SyntaxNode::find_at`, and `SyntaxNode::token_at_offset`), without introducing hidden wrapper nodes.
 
 ### CstToken
 
