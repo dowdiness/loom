@@ -108,13 +108,12 @@ priv struct InlineAnalysisToken {
 priv struct InlineLinkDelimiterIndex {
   candidates : Array[InlineLinkCandidate]
   autolinks : InlineAutolinkIndex?
-  bracket_matches : Map[Int32, InlineBracketMatch]
   candidate_by_opener : Map[Int32, Int32]
   candidate_by_suffix : Map[Int32, Int32]
   candidate_by_label_closer : Map[Int32, Int32]
-  code_conflict_openers : Map[Int32, Bool]
-  code_conflict_closers : Map[Int32, Bool]
-  code_conflict_parens : Map[Int32, Bool]
+  reference_openers : Set[Int32]
+  code_conflict_closers : Set[Int32]
+  code_conflict_parens : Set[Int32]
 }
 
 ///|
@@ -233,6 +232,8 @@ fn close_inline_link_label_frame(
 fn finalize_inline_link_candidates(
   links : InlineLinkDelimiterIndex,
   tokens : Array[InlineAnalysisToken],
+  bracket_matches : Map[Int32, InlineBracketMatch],
+  literal_openers : Set[Int32],
 ) -> Unit {
   let destination_starts : Map[Int32, Int32] = Map([])
   let destination_ends : Map[Int32, Int32] = Map([])
@@ -299,13 +300,14 @@ fn finalize_inline_link_candidates(
   // opener was eventually popped by a visible closer. Defer both endpoint
   // marks until active candidates have claimed their pair; otherwise a later
   // valid link candidate must remain visible to the parser.
-  for opener_index, bracket_match in links.bracket_matches {
-    if bracket_match.code_conflict {
-      let opener_start = tokens[opener_index].start
-      let closer_start = tokens[bracket_match.closer_index].start
-      if links.candidate_by_opener.get(opener_start) is None {
-        links.code_conflict_openers[opener_start] = true
-        links.code_conflict_closers[closer_start] = true
+  for opener_index, bracket_match in bracket_matches {
+    let opener_start = tokens[opener_index].start
+    if links.candidate_by_opener.get(opener_start) is None {
+      if bracket_match.code_conflict {
+        let closer_start = tokens[bracket_match.closer_index].start
+        links.code_conflict_closers.add(closer_start)
+      } else if !literal_openers.contains(opener_start) {
+        links.reference_openers.add(opener_start)
       }
     }
   }
@@ -395,19 +397,51 @@ fn inline_analysis_token_kind(
 }
 
 ///|
-/// True only when analysis can emit the same `TextToken` as the full parser.
-/// The analysis kind excludes angle text and every indexed delimiter.
-fn inline_analysis_token_can_commit(
+/// True only when a token can be committed directly as `TextToken` without
+/// running inline delimiter/link indexing. `LeftBracket` is included because
+/// it can only become a link or reference opener if a later `RightBracket`
+/// appears, which forces backtracking to the indexed pass.
+fn inline_token_is_plain_text(
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
   token : Token,
-  kind : InlineAnalysisTokenKind,
   policy : InlineParsePolicy,
 ) -> Bool {
-  guard kind == AnalysisOther else { return false }
   match token {
-    Text(_) | Indentation(_) | StarStar => true
+    LeftBracket | Indentation(_) | StarStar => true
     OrderedListMarker(_) => policy.allows_ordered_marker()
+    Text(_) => {
+      let text = ctx.current_text()
+      text != "<" && text != ">"
+    }
     _ => false
   }
+}
+
+///|
+fn try_parse_plain_inline_container(
+  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  policy : InlineParsePolicy,
+  continue_line : () -> Bool,
+) -> Bool {
+  ctx.try_parse(fn() raise @loom.Backtrack {
+    while true {
+      while !token_is_inline_end(ctx.peek(), policy) {
+        let token = ctx.peek()
+        if !inline_token_is_plain_text(ctx, token, policy) {
+          raise @loom.Backtrack
+        }
+        ctx.bump(TextToken)
+      }
+      if ctx.peek() is Newline {
+        if !continue_line() {
+          break
+        }
+      } else {
+        break
+      }
+    }
+  })
+  is Some(_)
 }
 
 ///|
@@ -415,19 +449,14 @@ fn collect_inline_analysis_tokens(
   ctx : @loom.SyntaxContext[Token, SyntaxKind],
   policy : InlineParsePolicy,
   continue_line : () -> Bool,
-) -> (Array[InlineAnalysisToken], Bool) {
+) -> Array[InlineAnalysisToken] {
   let tokens : Array[InlineAnalysisToken] = []
-  let mut can_commit = true
   while true {
     while !token_is_inline_end(ctx.peek(), policy) {
       let token = ctx.peek()
       let range = ctx.current_range()
       let text = ctx.current_text()
       let kind = inline_analysis_token_kind(token, text)
-      let token_can_commit = inline_analysis_token_can_commit(
-        token, kind, policy,
-      )
-      can_commit = can_commit && token_can_commit
       tokens.push({
         kind,
         text,
@@ -438,11 +467,7 @@ fn collect_inline_analysis_tokens(
         ends_with_odd_backslashes: token is Text(_) &&
         text_ends_with_odd_backslashes(text),
       })
-      if token_can_commit {
-        ctx.bump(TextToken)
-      } else {
-        emit_current_token(ctx)
-      }
+      emit_current_token(ctx)
     }
     if ctx.peek() is Newline {
       let boundary_start = ctx.current_range().start().value()
@@ -464,7 +489,7 @@ fn collect_inline_analysis_tokens(
       break
     }
   }
-  (tokens, can_commit)
+  tokens
 }
 
 ///|
@@ -898,14 +923,13 @@ fn index_inline_links(
 ) -> InlineLinkDelimiterIndex {
   let bracket_matches : Map[Int32, InlineBracketMatch] = Map([])
   let bracket_stack : Array[InlineBracketFrame] = []
-  // A bracket opened before an opaque code span cannot be closed by a right
-  // bracket inside that span. Keep this fact in the same indexed authority so
-  // the parser can emit the opener literally when no later source closer
-  // makes the label valid. A generation records the fact without walking all
-  // open brackets for every code span.
-  let code_conflict_openers : Map[Int32, Bool] = Map([])
-  let code_conflict_closers : Map[Int32, Bool] = Map([])
-  let code_conflict_parens : Map[Int32, Bool] = Map([])
+  // A bracket opened before an opaque code span containing `]` cannot form a
+  // valid reference label with a later closer. A generation counter records
+  // that conflict in O(1) per code span without walking open brackets; only
+  // matched, non-conflicting openers are admitted to `reference_openers`.
+  let reference_openers : Set[Int32] = Set::new()
+  let code_conflict_closers : Set[Int32] = Set::new()
+  let code_conflict_parens : Set[Int32] = Set::new()
   let autolinks = if code_delimiters.has_angle_open {
     Some(index_inline_autolinks(tokens, code_delimiters))
   } else {
@@ -929,7 +953,7 @@ fn index_inline_links(
           code_conflict_generation = code_conflict_generation + 1
           if closer + 1 < tokens.length() &&
             tokens[closer + 1].kind == AnalysisRightParen {
-            code_conflict_parens[tokens[closer + 1].start] = true
+            code_conflict_parens.add(tokens[closer + 1].start)
           }
         }
         index = closer + 1
@@ -957,23 +981,20 @@ fn index_inline_links(
       }
     }
   }
-  for opener in bracket_stack {
-    if opener.code_conflict_generation < code_conflict_generation {
-      code_conflict_openers[tokens[opener.index].start] = true
-    }
-  }
-  let destination_boundaries = index_inline_destinations(tokens)
   let links : InlineLinkDelimiterIndex = {
     candidates: [],
     autolinks,
-    bracket_matches,
     candidate_by_opener: Map([]),
     candidate_by_suffix: Map([]),
     candidate_by_label_closer: Map([]),
-    code_conflict_openers,
+    reference_openers,
     code_conflict_closers,
     code_conflict_parens,
   }
+  if bracket_matches.is_empty() {
+    return links
+  }
+  let destination_boundaries = index_inline_destinations(tokens)
   index = 0
   while index < tokens.length() {
     match analysis_code_closer_index(tokens, index, code_delimiters) {
@@ -981,7 +1002,7 @@ fn index_inline_links(
       None => {
         match tokens[index].kind {
           AnalysisLeftBracket =>
-            match links.bracket_matches.get(index) {
+            match bracket_matches.get(index) {
               Some(label_match) => {
                 let label_closer = label_match.closer_index
                 let after_label = label_closer + 1
@@ -1018,8 +1039,7 @@ fn index_inline_links(
                   }
                 } else if after_label < tokens.length() &&
                   tokens[after_label].kind == AnalysisLeftBracket &&
-                  links.bracket_matches.get(after_label)
-                  is Some(reference_match) {
+                  bracket_matches.get(after_label) is Some(reference_match) {
                   let reference_closer = reference_match.closer_index
                   let form = if reference_closer == after_label + 1 {
                     CollapsedReferenceForm
@@ -1078,8 +1098,11 @@ fn index_inline_links(
       }
     }
   }
-  resolve_inline_autolink_link_conflicts(links, tokens)
-  finalize_inline_link_candidates(links, tokens)
+  let literal_openers : Set[Int32] = Set::new()
+  resolve_inline_autolink_link_conflicts(links, tokens, literal_openers)
+  finalize_inline_link_candidates(
+    links, tokens, bracket_matches, literal_openers,
+  )
   links
 }
 
@@ -1087,17 +1110,18 @@ fn index_inline_links(
 fn mark_inline_link_candidate_literal_boundaries(
   links : InlineLinkDelimiterIndex,
   candidate : InlineLinkCandidate,
+  literal_openers : Set[Int32],
 ) -> Unit {
-  links.code_conflict_openers[candidate.opener_start] = true
-  links.code_conflict_closers[candidate.label_closer_start] = true
+  literal_openers.add(candidate.opener_start)
+  links.code_conflict_closers.add(candidate.label_closer_start)
   match candidate.form {
     InlineTargetForm => {
-      links.code_conflict_parens[candidate.suffix_start] = true
-      links.code_conflict_parens[candidate.suffix_end - 1] = true
+      links.code_conflict_parens.add(candidate.suffix_start)
+      links.code_conflict_parens.add(candidate.suffix_end - 1)
     }
     FullReferenceForm | CollapsedReferenceForm => {
-      links.code_conflict_openers[candidate.suffix_start] = true
-      links.code_conflict_closers[candidate.suffix_end - 1] = true
+      literal_openers.add(candidate.suffix_start)
+      links.code_conflict_closers.add(candidate.suffix_end - 1)
     }
   }
 }
@@ -1106,6 +1130,7 @@ fn mark_inline_link_candidate_literal_boundaries(
 fn resolve_inline_autolink_link_conflicts(
   links : InlineLinkDelimiterIndex,
   tokens : Array[InlineAnalysisToken],
+  literal_openers : Set[Int32],
 ) -> Unit {
   guard links.autolinks is Some(autolinks) else { return }
   guard links.candidates.length() > 0 else { return }
@@ -1188,7 +1213,9 @@ fn resolve_inline_autolink_link_conflicts(
               break
             }
             link.active = false
-            mark_inline_link_candidate_literal_boundaries(links, link)
+            mark_inline_link_candidate_literal_boundaries(
+              links, link, literal_openers,
+            )
           }
         }
       }
@@ -1615,20 +1642,12 @@ fn parse_indexed_inline_container_with_continue_line(
   policy : InlineParsePolicy,
   continue_line : () -> Bool,
 ) -> Unit {
-  let mut saved_tokens : Array[InlineAnalysisToken] = []
-  let committed = ctx.try_parse(fn() raise @loom.Backtrack {
-    let (analysis_tokens, can_commit) = collect_inline_analysis_tokens(
-      ctx, policy, continue_line,
-    )
-    if !can_commit {
-      saved_tokens = analysis_tokens
-      raise @loom.Backtrack
-    }
-  })
-  if committed is Some(_) {
+  if try_parse_plain_inline_container(ctx, policy, continue_line) {
     return
   }
-  let analysis_tokens = saved_tokens
+  let analysis_tokens = ctx.lookahead(() => {
+    collect_inline_analysis_tokens(ctx, policy, continue_line)
+  })
   let delimiters = build_code_span_delimiter_index(analysis_tokens)
   let links = index_inline_links(analysis_tokens, delimiters)
   let delimiter_plan = build_inline_delimiter_plan(
@@ -1756,7 +1775,7 @@ fn parse_indexed_inline_angles_in_literal_line(
   ctx : @loom.SyntaxContext[Token, SyntaxKind],
   policy : InlineParsePolicy,
 ) -> Unit {
-  let (analysis_tokens, _) = ctx.lookahead(() => {
+  let analysis_tokens = ctx.lookahead(() => {
     collect_inline_analysis_tokens(ctx, policy, () => false)
   })
   let delimiters = build_code_span_delimiter_index(analysis_tokens)
@@ -1811,26 +1830,24 @@ fn parse_inline(
   match ctx.peek() {
     Star | StarStar | Underscore => ctx.bump(TextToken)
     Backtick => parse_indexed_inline_code(ctx, delimiters, continue_line)
-    LeftParen | RightParen if links.code_conflict_parens
-      .get(ctx.current_range().start().value())
-      .unwrap_or(false) => ctx.bump(TextToken)
-    RightBracket if links.code_conflict_closers
-      .get(ctx.current_range().start().value())
-      .unwrap_or(false) => ctx.bump(TextToken)
+    LeftParen | RightParen if links.code_conflict_parens.contains(
+        ctx.current_range().start().value(),
+      ) => ctx.bump(TextToken)
+    RightBracket if links.code_conflict_closers.contains(
+        ctx.current_range().start().value(),
+      ) => ctx.bump(TextToken)
     LeftBracket => {
       let opener_start = ctx.current_range().start().value()
       if inline_link_candidate_for_opener(links, opener_start) is Some(_) {
         parse_link(
           ctx, policy, delimiters, links, delimiter_cursor, continue_line,
         )
-      } else if links.code_conflict_openers.get(opener_start).unwrap_or(false) {
-        // The code-span index has already made the crossing link boundary
-        // literal. Do not manufacture recovery for a bracket that code owns.
-        ctx.bump(TextToken)
-      } else {
+      } else if links.reference_openers.contains(opener_start) {
         let _ = ctx.node(ReferenceLinkOpenerNode, fn() {
           ctx.bump(LeftBracketToken)
         })
+      } else {
+        ctx.bump(TextToken)
       }
     }
     Text(_) => ctx.bump(TextToken)
