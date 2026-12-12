@@ -588,7 +588,7 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
   let full1 = lang.parse_once(id, snap1.source)
   assert_eq(snap1.syntax, full1.syntax)
   assert_true(snap1.reuse_count >= 30)
-  // Second edit on reused MetaNode tree verifies cst_slot persistence across revisions.
+  // Second edit on reused MetaNode tree verifies offset lookup persistence across revisions.
   let edit_idx2 = match snap1.source.find("let b15 = 200;") {
     Some(i) => i
     None => fail("expected second target statement")

@@ -71,6 +71,7 @@ pub fn CstMetadataPolicy::unclassified() -> Self
 pub struct CstNode {
   // private fields
 }
+pub fn CstNode::child_node_at_offset(Self, Int32) -> (Self, Int32)?
 pub fn CstNode::children(Self) -> ArrayView[CstElement]
 pub fn CstNode::direct_elements_iter(Self) -> Iter[CstElement]
 pub fn CstNode::each(Self, (CstElement) -> Bool) -> Bool

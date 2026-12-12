@@ -2,15 +2,10 @@
 /// Child pointer inside a persistent reuse metadata tree.
 /// Offsets and lengths are relative to the parent node, so reused
 /// subtrees share their `MetaNode` in O(1) with zero descendant copying.
-/// `cst_slot` is the direct index into the parent `CstNode::children()`
-/// (either the child itself or the enclosing `@seam.repeat_group_kind` root),
-/// and `slot_rel_offset` is that slot's offset relative to the parent.
 priv struct MetaChild {
   rel_offset : Int32
   text_len : Int32
   kind : @seam.RawKind
-  cst_slot : Int32
-  slot_rel_offset : Int32
   meta : MetaNode
 }
 
@@ -30,9 +25,8 @@ fn MetaNode::empty() -> MetaNode {
 
 ///|
 /// O(1)-constructed top-down cursor over the previous CST and metadata tree.
-/// Lookups descend along the path to `old_start` in O(depth * log(branching)):
-/// direct children resolve in O(1) via `cst_slot`, and children inside a
-/// balanced `@seam.repeat_group_kind` subtree resolve in O(log_8(run_len)).
+/// Lookups descend along the path to `old_start` in O(depth * log(branching))
+/// via `MetaNode` binary search and `@seam.CstNode::child_node_at_offset`.
 priv struct ReuseCursor {
   old_root : @seam.CstNode
   old_meta : MetaNode
@@ -75,55 +69,6 @@ fn find_child_index(
 }
 
 ///|
-/// Descends through a balanced `@seam.repeat_group_kind` subtree (branching <= 8)
-/// in O(log_8(run_len)) to locate the exact logical child node.
-fn find_in_repeat_group(
-  group : @seam.CstNode,
-  group_rel_offset : Int32,
-  target_rel_offset : Int32,
-  target_len : Int32,
-  target_kind : @seam.RawKind,
-) -> @seam.CstNode? {
-  let target_end = target_rel_offset + target_len
-  let mut cur = group
-  let mut cur_rel = group_rel_offset
-  while true {
-    let mut next_hop : (@seam.CstNode, Int32)? = None
-    let mut off = cur_rel
-    for elem in cur.children() {
-      let elem_len = match elem {
-        Node(n) => n.text_len()
-        Token(t) => t.text_len()
-      }
-      let elem_end = off + elem_len
-      match elem {
-        Node(n) =>
-          if n.kind() == @seam.repeat_group_kind {
-            if off <= target_rel_offset && target_end <= elem_end {
-              next_hop = Some((n, off))
-              break
-            }
-          } else if off == target_rel_offset &&
-            elem_len == target_len &&
-            n.kind() == target_kind {
-            return Some(n)
-          }
-        Token(_) => ()
-      }
-      off = elem_end
-    }
-    match next_hop {
-      Some((next_node, next_off)) => {
-        cur = next_node
-        cur_rel = next_off
-      }
-      None => return None
-    }
-  }
-  None
-}
-
-///|
 fn ReuseCursor::try_find(
   self : ReuseCursor,
   new_start : Int32,
@@ -147,35 +92,14 @@ fn ReuseCursor::try_find(
     let child_start = cur_offset + child.rel_offset
     let child_len = child.text_len
     let child_end = child_start + child_len
-    if old_start >= child_end && !(child_len == 0 && child_start == old_start) {
+    if child_len == 0 || old_start >= child_end {
       return None
     }
-    let slot_children = cur_cst.children()
-    if child.cst_slot < 0 || child.cst_slot >= slot_children.length() {
-      return None
-    }
-    let child_cst = match slot_children[child.cst_slot] {
-      Node(n) =>
-        if n.kind() == @seam.repeat_group_kind {
-          match
-            find_in_repeat_group(
-              n,
-              child.slot_rel_offset,
-              child.rel_offset,
-              child_len,
-              child.kind,
-            ) {
-            Some(found) => found
-            None => return None
-          }
-        } else if child.slot_rel_offset == child.rel_offset &&
-          n.text_len() == child_len &&
-          n.kind() == child.kind {
-          n
-        } else {
-          return None
-        }
-      Token(_) => return None
+    let child_cst = match cur_cst.child_node_at_offset(child.rel_offset) {
+      Some((n, found_rel)) if found_rel == child.rel_offset &&
+        n.text_len() == child_len &&
+        n.kind() == child.kind => n
+      _ => return None
     }
     if child_start == old_start &&
       child.kind == kind &&
