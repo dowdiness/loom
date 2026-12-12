@@ -1,67 +1,76 @@
-# Loom API Architecture and Specification
+# Loom API Specification
 
 **Module:** `dowdiness/loom`
-**Target Toolchain:** MoonBit 1.0 (`1.0.0-rc1+`)
-**Target Audience:** Contributors new to Loom and developers building new language parsers on top of Loom
+**MoonBit:** 1.0
 
-## 1. Overview and Design Philosophy
+Loom is a general-purpose incremental parser framework for MoonBit. Given a language's lexer and grammar rules, it maintains a lossless Concrete Syntax Tree (CST) and structured diagnostics across text edits, reusing unchanged subtrees automatically and optionally integrating with a reactive computation graph.
 
-Loom is a general-purpose incremental parser framework for MoonBit. Given a language-specific lexer and grammar rules, it provides a lossless Concrete Syntax Tree (CST) that tracks edits, structured diagnostics (`Diagnostic`), subtree reuse, error recovery, and optional reactive integration.
+## 1. How Loom Works
 
-### Relationship with Foundation Modules
+Every parse follows a single pipeline:
 
-Loom is built on four foundation modules with clearly separated responsibilities:
+1. **Text & Edits (`dowdiness/text_change`)**: A document starts as a `String` and evolves through validated `ChangeSet` edits in UTF-16 code-unit coordinates.
+2. **Total Lexing (`Lexer[T]`)**: The lexer tokenizes every character—including whitespace and comments (*trivia*)—into a gap-free `LexResult[T]`. On edit, stateless and stateful lexers re-lex only the affected region.
+3. **Structured Parsing (`SyntaxContext[T, K]`)**: Grammar rules consume tokens and build a lossless CST (`@seam.SyntaxNode`) alongside a `DiagnosticSet`, reusing unchanged subtrees from the previous parse whenever their tokens, lookahead extent, and context scope still match.
+4. **Optional Downstream Layers**:
+   - **AST Lowering (`CstFold[Ast]`)**: Folds the CST into a typed AST while memoizing reused subtrees.
+   - **Reactive Graph (`dowdiness/loom/reactive`)**: Exposes parse outputs as reactive cells and maintains last-good semantic state during broken intermediate edits.
+   - **Identity Projection (`dowdiness/loom/projection`)**: Preserves stable IDs for projected items (outline entries, settings, graph nodes) across edits.
 
-| Module | Role |
-| ----- | ----- |
-| `dowdiness/seam` | Language-agnostic lossless CST representation (immutable green tree `CstNode`, positioned view `SyntaxNode`, and kind traits) |
-| `dowdiness/diagnostic` | Document identifier `SourceId`, UTF-16 span `TextRange`, structured `Diagnostic`, and rendering infrastructure |
-| `dowdiness/text_change` | Text edit representation in UTF-16 code unit coordinates (single edit `TextChange` and atomic multi-edit `ChangeSet`) |
-| `dowdiness/incr` | Salsa-style reactive computation graph (`Runtime`, `Derived`); depended on only by `dowdiness/loom/reactive` |
+### Foundation Modules
 
-### Six Design Principles
+Loom builds on four focused libraries:
 
-1. **Lossless CST as the Single Core**: The parser's responsibility is focused on always producing and updating a complete CST (`@seam.SyntaxNode`) and diagnostic set (`DiagnosticSet`) from source text and edit diffs. AST lowering and semantic analysis attach as independent layers on top of the CST.
+| Module | Responsibility |
+| --- | --- |
+| `dowdiness/seam` | Language-agnostic lossless CST: immutable position-independent `CstNode`, positioned cursor view `SyntaxNode`, and raw kind traits |
+| `dowdiness/diagnostic` | Document identity (`SourceId`), UTF-16 spans (`TextRange`), structured `Diagnostic` values, and plain-text rendering |
+| `dowdiness/text_change` | UTF-16 text edits: single `TextChange` and validated, atomic multi-edit `ChangeSet` |
+| `dowdiness/incr` | Demand-driven reactive computation graph (`Runtime`, `Derived`); imported only by `dowdiness/loom/reactive` |
 
-2. **Total, Deterministic, Lossless Lexing**: The lexer always terminates on any input (including incomplete or malformed text) and returns a `LexResult[T]` that covers every character—including whitespace and comments—without gaps. Lexical errors are represented as data via error tokens and diagnostics rather than exceptions.
+### Package Layout
 
-3. **Single Edit Model (`ChangeSet` Consistency)**: Single edits, multi-cursor batch edits, and full-source replacements are all represented via `dowdiness/text_change`, propagating `ChangeSet` consistently through reactive transitions and projection ID realignment.
+Loom is organized into four packages with unidirectional dependencies:
 
-4. **Compile-Time Ownership and Immutability**: Value types such as snapshots are exposed as MoonBit `pub struct` (externally read-only). Owned arrays use `ReadOnlyArray[T]` and input array parameters use `ArrayView[T]`, guaranteeing zero-copy boundaries that cannot mutate internal buffers.
+| Package | When to Import | Key Public Types |
+| --- | --- | --- |
+| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K]`, `CompletedMarker`, `ReuseScope`, `Backtrack`, `Recover` |
+| `dowdiness/loom/reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `ReactiveParser`, `Accepted[M]`, `AnalysisDecision[M, R]`, `AnalysisState[M, R]`, `SemanticWatch[M, R]` |
+| `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `LeafSpan`, `IdentifiedLeaf[Id]`, `IdentityBaseline[Id]`, `StringIdPool` |
+| `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
 
-5. **Four-Tier Zero-Cost Error Handling**: Source input mistakes, caller contract violations, intra-grammar control flow, and internal invariant violations each use the most appropriate language mechanism.
+Grammar rules can be written directly in MoonBit against `SyntaxContext[T, K]` or generated with `loomgen`.
 
-6. **Idiomatic MoonBit 1.0 Throughout**: Makes full use of unified constructors (`Type::Type(...)`), optional argument forwarding (`label?` / `label?=`), `Unit`-returning DSL methods that compose with the cascade operator (`..`), error polymorphism (`raise?`) with `defer` / `errdefer`, and `#callsite(autofill(loc))`.
+## 2. Core Concepts
 
-## 2. Error Model
+### Lossless CST and Trivia
 
-Loom strictly separates four distinct categories of errors:
+A Loom CST preserves every character of the input source verbatim, including whitespace and comments (*trivia*). Lookahead methods on `SyntaxContext` (`peek`, `at`, etc.) automatically skip trivia so grammar rules focus on significant tokens, while the framework attaches trivia to the CST transparently.
 
-| Category | Representation | Boundary and Behavior |
-| ----- | ----- | ----- |
-| **Source input errors** (syntax/lexical mistakes in user code) | Data (`DiagnosticSet` + recovered `SyntaxNode`) | Never `raise`s across the `Parser` boundary. Even broken input always produces a valid `ParseSnapshot`. When the diagnostic count reaches `max_errors`, one limit-reached diagnostic is recorded, further diagnostics are suppressed, and parsing completes safely. |
-| **Caller contract violations** (source mismatch, render resolution failure) | Concrete `suberror` (`SourceMismatch`, `DiagnosticRenderError`) | Reported via `raise E`. State-mutating `Parser::apply_changes` uses `errdefer` to guarantee that the previous accepted snapshot is never corrupted on failure. |
-| **Intra-grammar control flow** (speculative backtracking, sync-point recovery) | Concrete `suberror` (`Backtrack`, `Recover`) + `raise?` | Caught by `SyntaxContext` combinators (`try_parse`, `recover`). Ordinary grammar rules that do not use them remain `noraise`. |
-| **Internal invariant violations** (non-positive or out-of-bounds `LexStep`, double `wrap`, corrupted event stream) | `abort` | Indicates a bug in the framework or grammar driver. Detected immediately rather than hidden with silent clamping. |
+### UTF-16 Coordinates and `ChangeSet`
 
-## 3. Package Layout
+All offsets and lengths are UTF-16 code units matching MoonBit's `String`. Single-cursor edits, multi-cursor batch edits, and full-document replacements are represented uniformly using `dowdiness/text_change`, ensuring consistent edit propagation across parsing, reactive watches, and identity projection.
 
-Loom consists of four packages with strictly unidirectional dependencies:
+### Immutability and Zero-Copy Boundaries
 
-| Package | Responsibility | Key Public Types |
-| ----- | ----- | ----- |
-| `dowdiness/loom` | Incremental CST parser core, language definition, total lexing, structured parsing DSL, memoized CST fold (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K]`, `CompletedMarker`, `ReuseScope`, `Backtrack`, `Recover` |
-| `dowdiness/loom/reactive` | `@incr` reactive graph integration, derived AST cells, last-good semantic watch | `ReactiveParser`, `Accepted[M]`, `AnalysisDecision[M, R]`, `AnalysisState[M, R]`, `SemanticWatch[M, R]` |
-| `dowdiness/loom/projection` | Stable syntax-leaf identity tracking across `ChangeSet` edits | `LeafSpan`, `IdentifiedLeaf[Id]`, `IdentityBaseline[Id]`, `StringIdPool` |
-| `dowdiness/loom/testing` | Equivalence verification helpers comparing incremental parse against full parse | `assert_changes_match_full_parse` |
+Output types such as `ParseSnapshot` are `pub struct` values (readable externally, immutable by callers). Owned collections are exposed as `ReadOnlyArray[T]`, and collection inputs accept `ArrayView[T]`, allowing zero-copy sharing without exposing mutable internal buffers.
 
-Batch tools, compilers, and embedded environments that do not need a reactive graph can depend solely on `dowdiness/loom`. Add `dowdiness/loom/reactive` when building IDEs or live editors that require reactive incremental propagation. Grammar rules can be written directly against `SyntaxContext[T, K]` in MoonBit or statically generated by the `loomgen` code generator.
+### Four-Tier Error Model
 
-## 4. Core Package (`dowdiness/loom`)
+Loom separates four kinds of failure into distinct mechanisms:
 
-### 4.1 Static Language Contracts (Traits)
+| Failure Kind | Mechanism | Behavior |
+| --- | --- | --- |
+| **Invalid user input** (lexical or syntax errors) | Data (`DiagnosticSet` + recovered `SyntaxNode`) | Never raises across `Parser`. Every input produces a valid `ParseSnapshot`. Once diagnostics reach `max_errors`, one limit-reached diagnostic is appended and parsing finishes safely without recording more. |
+| **Caller contract violation** (e.g., edit length mismatch or source resolution failure) | Concrete `suberror` (`SourceMismatch`, `DiagnosticRenderError`) | Reported with `raise`. Mutating calls like `Parser::apply_changes` roll back on error, leaving the last accepted snapshot intact. |
+| **Grammar control flow** (speculative parse or sync-point recovery) | Concrete `suberror` (`Backtrack`, `Recover`) + `raise?` | Handled internally by `SyntaxContext::try_parse` and `SyntaxContext::recover`. Rules that do not use them remain `noraise`. |
+| **Framework or grammar driver bug** (e.g., non-progressing `LexStep`, wrapping a lookahead-only marker) | `abort` | Fails fast so implementation bugs surface immediately during development. |
 
-Constants, classifications, and display names statically bound to a language's token type `T` and syntax kind type `K` are defined via traits. They can be implemented by hand or generated automatically using `loomgen`.
+## 3. Core Package (`dowdiness/loom`)
+
+### 3.1 Language Traits
+
+Each language defines its token enum `T` and syntax kind enum `K` and implements `TokenKinds` and `SyntaxKinds` (either by hand or via `loomgen`):
 
 ```moonbit
 pub(open) trait TokenKinds : Eq + Show + @seam.ToRawKind {
@@ -73,35 +82,28 @@ pub(open) trait TokenKinds : Eq + Show + @seam.ToRawKind {
 pub(open) trait SyntaxKinds : @seam.ToRawKind {
   fn root() -> Self
   fn error() -> Self
-  fn incomplete() -> Self = _                  // default: Self::error()
+  fn incomplete() -> Self = _ // defaults to Self::error()
 }
 ```
 
-* `TokenKinds::eof()`: Sentinel token representing end of input. `Show` is used for token display names in `expect`-style diagnostic messages.
+- `TokenKinds::eof()`: End-of-input sentinel token. `Show` provides token names for expected-token diagnostics.
+- `TokenKinds::error()`: Token kind emitted for unrecognized input.
+- `TokenKinds::trivia()`: Token kinds skipped during lookahead and attached automatically to the CST. Cached once in `Language` as a `@seam.CstMetadataPolicy`.
+- `SyntaxKinds::root()`: Kind of the root CST node.
+- `SyntaxKinds::error()` / `incomplete()`: Node kinds used for error recovery and truncated input at EOF.
 
-* `SyntaxKinds::root()`: Kind of the root CST node.
+### 3.2 Lexing
 
-* `SyntaxKinds::error()` / `incomplete()`: Node kinds inserted during error recovery and truncated input (EOF cut-off).
+Choose one of three `Lexer[T]` strategies depending on your language:
 
-* `TokenKinds::trivia()`: List of token kinds treated as trivia. Precomputed and cached once as a `@seam.CstMetadataPolicy` when constructing `Language`, guaranteeing a consistent per-language policy independent of input text.
+- **`Stateless((StringView) -> LexStep[T])`**: Context-free lexer. Each token depends only on the remaining slice, so edits automatically re-lex only the local changed region.
+- **`Stateful(StatefulLexer[T])`**: Mode-dependent lexer (e.g., fenced code blocks, nested comments, string interpolation). All state lives in an immutable mode value `M : Eq`; Loom checkpoints `M` per token and resumes incremental re-lexing from boundaries where `can_resume(mode)` holds.
+- **`Batch((@diagnostic.SourceId, String) -> LexResult[T])`**: Whole-source lexer for integrating an existing external tokenizer. Supports zero-length synthetic tokens (such as automatic semicolon insertion) with exact UTF-16 offset tracking.
 
-### 4.2 Lexing
-
-All offsets and lengths are measured in **UTF-16 code units**, matching MoonBit `String`. Language authors choose one of three `Lexer[T]` strategies that best fits their language:
-
-* **`Stateless`**: Context-free step function `(StringView) -> LexStep[T]`. Because each token depends only on the remaining string slice, edits automatically trigger local incremental re-lexing around the changed range.
-
-* **`Stateful`**: Pure state-transition function `(StringView, M) -> (LexStep[T], M)` wrapped in `StatefulLexer[T]`. Loom records the mode `M` per token and resumes/converges incremental re-lexing from boundaries where `can_resume(mode)` returns true.
-
-* **`Batch`**: Whole-source lossless lexer `(@diagnostic.SourceId, String) -> LexResult[T]`, used when integrating an existing external lexer. Supports zero-length synthetic tokens (such as automatic semicolon insertion) with exact UTF-16 offset advancement.
-
-Step functions (`Stateless` and `Stateful`) must satisfy three contracts:
-
-1. **Determinism**: Always return the same `LexStep` for the same input slice (and mode).
-
-2. **Strict progress**: Consume at least one code unit for every variant other than `Done`, without splitting a UTF-16 surrogate pair.
-
-3. **Totality and losslessness**: Never raise; tokenize every character including whitespace and comments without gaps, returning `Invalid` for malformed input and `Incomplete` for truncated input.
+`Stateless` and `Stateful` step functions must be:
+1. **Deterministic**: Identical input slice (and mode) always yields the identical `LexStep`.
+2. **Strictly progressing**: Every variant except `Done` consumes at least one UTF-16 code unit without splitting a surrogate pair.
+3. **Total and lossless**: Never raise; cover every character without gaps, reporting malformed spans via `Invalid` and truncated constructs via `Incomplete`.
 
 ```moonbit
 pub(all) enum LexStep[T] {
@@ -128,9 +130,7 @@ pub fn[T] LexResult::tokens(self : LexResult[T]) -> ReadOnlyArray[TokenInfo[T]]
 pub fn[T] LexResult::starts(self : LexResult[T]) -> ReadOnlyArray[Int32]
 pub fn[T] LexResult::diagnostics(self : LexResult[T]) -> DiagnosticSet
 
-pub struct StatefulLexer[T] {
-  // private fields
-}
+pub struct StatefulLexer[T] { /* private */ }
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
   initial_mode~ : M,
   step~ : (StringView, M) -> (LexStep[T], M),
@@ -149,18 +149,14 @@ pub fn[T : TokenKinds] Lexer::lex(
 ) -> LexResult[T]
 ```
 
-* `offset` and `len` in `LexStep::Invalid` are relative to the start of the current `StringView`, enabling pinpoint diagnostics inside compound tokens (such as `\q` in `"hello \q world"`).
+In `LexStep::Invalid`, `offset` and `len` are relative to the start of the current `StringView`, allowing exact diagnostics inside compound tokens (for example, highlighting `\q` inside `"hello \q world"`).
 
-* `StatefulLexer` keeps all lexer state inside an immutable mode value `M`, guaranteeing safe checkpointing and incremental resumption at any token boundary.
+### 3.3 Language Configuration
 
-### 4.3 Language Definition
-
-`Language[T, K]` is an immutable bundle of everything required to incrementally parse a language. It is typically defined once as a module-level `pub let`.
+`Language[T, K]` bundles a lexer, root grammar function, and parser tuning parameters into an immutable value, typically defined once as a module-level `pub let`:
 
 ```moonbit
-pub struct Language[T, K] {
-  // private fields
-}
+pub struct Language[T, K] { /* private */ }
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   lexer~ : Lexer[T],
   parse~ : (SyntaxContext[T, K]) -> Unit,
@@ -174,24 +170,20 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
 ) -> ParseSnapshot
 ```
 
-* `reuse_threshold`: Minimum code-unit length for a subtree to be eligible for reuse (default: `16`).
+- `reuse_threshold`: Minimum UTF-16 length for a subtree to be considered for reuse (default: `16`).
+- `max_errors`: Maximum diagnostics recorded per parse before suppressing further entries (default: `50`).
+- `parse_once`: Convenience entry point for one-shot parses when incremental state is not needed.
 
-* `max_errors`: Maximum number of diagnostics recorded per parse (default: `50`). When the limit is reached, one limit-reached diagnostic is recorded, further diagnostics are suppressed, and parsing completes safely without raising.
+### 3.4 Incremental Parser and Snapshots
 
-Lookahead extent tracking is performed automatically by `SyntaxContext` across all `peek`-family calls, so no manual flags are needed on `Language`.
-
-### 4.4 Incremental Parser, Snapshots, and Memoized Fold
-
-`Parser` holds the live incremental parse state for a single document identified by a stable `@diagnostic.SourceId`. Each update computes the minimal effective damage range (covering both the text edit and any re-lexed tokens whose kind or span changed, such as stateful mode shifts from an unclosed code fence or block comment) and reuses unchanged subtrees top-down via a persistent offset-independent metadata tree in $O(\text{depth} \times \log B)$. Each update returns an immutable `ParseSnapshot` whose fields are directly readable as a `pub struct`.
+`Parser` manages incremental parsing for one document identified by a stable `@diagnostic.SourceId`. On each edit, it computes the minimal damaged token range (including any downstream tokens whose kind or span changed due to lexer mode shifts) and reuses unchanged subtrees top-down using an offset-independent reuse metadata tree. Each update returns an immutable `ParseSnapshot`.
 
 ```moonbit
 #derive(Eq, @debug.Debug)
 pub suberror SourceMismatch
 
 #derive(Eq, @debug.Debug)
-pub struct DiagnosticSet {
-  // private fields
-}
+pub struct DiagnosticSet { /* private */ }
 pub fn DiagnosticSet::DiagnosticSet(ArrayView[@diagnostic.Diagnostic]) -> DiagnosticSet
 pub fn DiagnosticSet::empty() -> DiagnosticSet
 pub fn DiagnosticSet::is_empty(self : DiagnosticSet) -> Bool
@@ -214,9 +206,7 @@ pub struct ParseSnapshot {
   revision : Int32
 }
 
-pub struct Parser {
-  // private fields
-}
+pub struct Parser { /* private */ }
 pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   source_id : @diagnostic.SourceId,
   source : String,
@@ -231,11 +221,12 @@ pub fn Parser::apply_changes(
 pub fn Parser::replace_source(self : Parser, source : String) -> ParseSnapshot
 ```
 
-* `apply_changes(changes)`: Atomically applies a validated `ChangeSet` (single or multi-edit). Raises `SourceMismatch` if the source length does not match, preserving the previous accepted state via `errdefer`.
+- `apply_changes(changes)`: Applies a validated `ChangeSet` atomically. Raises `SourceMismatch` if `changes.source_length()` does not match the current source length, leaving the previous snapshot untouched.
+- `replace_source(source)`: Replaces the entire document text when no structured diff is available.
 
-* `replace_source(source)`: Replaces the entire source text when no structured edit diff is available.
+### 3.5 Memoized CST Folding
 
-When lowering a CST into a typed AST, `CstFold[Ast]` automatically memoizes fold results for reused subtrees:
+`CstFold[Ast]` lowers a CST into a typed AST while caching results by subtree identity so reused subtrees are not re-lowered across edits:
 
 ```moonbit
 #derive(Eq, @debug.Debug)
@@ -244,9 +235,7 @@ pub struct FoldStats {
   recomputed : Int32
 }
 
-pub struct CstFold[Ast] {
-  // private fields
-}
+pub struct CstFold[Ast] { /* private */ }
 pub fn[Ast] CstFold::CstFold(
   (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast,
 ) -> CstFold[Ast]
@@ -254,17 +243,14 @@ pub fn[Ast] CstFold::fold(self : CstFold[Ast], node : @seam.SyntaxNode) -> Ast
 pub fn[Ast] CstFold::stats(self : CstFold[Ast]) -> FoldStats
 ```
 
-### 4.5 Structured Parsing DSL (`SyntaxContext`, `CompletedMarker`)
+### 3.6 Structured Grammar DSL (`SyntaxContext`)
 
-Grammar rules are written as functions taking `SyntaxContext[T, K]`. The DSL is built from a minimal orthogonal set of primitives following four consistent conventions:
+Grammar rules take a `SyntaxContext[T, K]` and compose a small set of orthogonal primitives:
 
-1. **Significant Tokens vs. Raw Stream**: `peek`, `peek_ahead`, `peek_past`, `at`, and `at_immediately` inspect significant tokens by skipping trivia (`at_immediately` requires adjacency with no intervening trivia).
-
-2. **Advancing vs. Testing**: Operations that consume, insert, or expect tokens (`bump`, `expect`, `insert_*`) return `Unit` so they chain cleanly with MoonBit's cascade operator `..`. Predicates (`at`, `eat`) return `Bool`.
-
-3. **Error Polymorphism (`raise?`)**: `node`, `lookahead`, and `with_reuse_scope` transparently propagate any error raised by their callback, while remaining `noraise` for rules that do not raise.
-
-4. **Structured Node Framing (Impossible to Forget Closing)**: Nodes are always constructed via scoped `ctx.node(kind, body)`, `ctx.recover(kind, sync_at~, body)`, and left-recursive `ctx.wrap(completed, kind, body)`. Because there are no manual open/close handles, unclosed or double-closed nodes are structurally impossible.
+- **Trivia-skipping lookahead**: `peek`, `peek_ahead`, `peek_past`, and `at` inspect significant tokens; `at_immediately` requires adjacency with no intervening trivia. Every lookahead call automatically records its reach so incremental reuse invalidates a node if tokens within its lookahead window are edited.
+- **Cascade-friendly actions**: Token-consuming and diagnostic methods (`bump`, `expect`, `insert_empty`) return `Unit` so they chain with MoonBit's `..` operator; predicates (`at`, `eat`) return `Bool`.
+- **Scoped node construction**: Nodes are created with `node(kind, body)`, `recover(kind, sync_at~, body)`, and left-recursive `wrap(completed, kind, body)`. Callbacks are error-polymorphic (`raise?`), so rules that do not raise stay `noraise`.
+- **Context-sensitive reuse**: `with_reuse_scope(scope, body)` attaches any `Hash`-implementing grammar state (such as indentation level or nesting context) so subtrees are reused only under a matching scope.
 
 ```moonbit
 pub(all) suberror Backtrack
@@ -302,7 +288,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_or_recover(self : 
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_while(self : SyntaxContext[T, K], pred : (T) -> Bool, as_~ : K) -> Unit
 pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(self : SyntaxContext[T, K], kind : K) -> Unit
 
-// Structured nodes, backtracking, and error recovery
+// Structured nodes, backtracking, lookahead, and error recovery
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   self : SyntaxContext[T, K],
   kind : K,
@@ -362,13 +348,15 @@ pub fn[T : TokenKinds, K] SyntaxContext::error_expected(
 ) -> Unit
 ```
 
-* **Context-Sensitive Reuse (`with_reuse_scope`)**: Wrap any `Hash`-implementing context value (such as indentation depth or blockquote nesting) in a `ReuseScope` to declare that subtrees may only be reused under the same context. Lookahead extent (`peek` / `peek_ahead` / `at`, etc.) is recorded automatically by `SyntaxContext` to prevent unsound reuse when tokens past a node's end are edited.
+`SyntaxContext::lookahead` executes `body` without emitting events or diagnostics, restores the token position on exit, and preserves the maximum lookahead reach for incremental reuse.
 
-## 5. Reactive Integration (`dowdiness/loom/reactive`)
+## 4. Reactive Integration (`dowdiness/loom/reactive`)
 
-`ReactiveParser` exclusively owns an internal `@loom.Parser` and publishes each snapshot into an `@incr` reactive graph. Preventing direct external mutation of the underlying `Parser` structurally eliminates state divergence between the parser and reactive cells.
+`ReactiveParser` owns an internal `@loom.Parser` and publishes its snapshot, source, syntax tree, and diagnostics as `@incr` derived cells.
 
-Omitting `runtime` creates a dedicated `@cells.Runtime` for the parser; passing `runtime=rt` attaches it to an existing caller-managed runtime. Downstream derived cells must always be constructed on `parser.runtime()`. `source_id()` and `current_snapshot()` provide synchronous read access for downstream attachments and diagnostic consumers.
+- Omit `runtime` to create a dedicated `@cells.Runtime`, or pass `runtime=rt` to share an existing runtime.
+- Build any downstream derived cells on `parser.runtime()`.
+- Use `source_id()` and `current_snapshot()` when synchronous read access is needed outside a reactive cell.
 
 ```moonbit
 pub struct ReactiveParser { /* private */ }
@@ -398,11 +386,11 @@ pub fn[Ast : Eq] ReactiveParser::derive_ast(
 ) -> @cells.Derived[Ast]
 ```
 
-AST types implementing `Eq` can be derived with `derive_ast`, gaining automatic backdating (skipping downstream recomputation when the output is unchanged). AST types that contain closures or references and cannot easily implement `Eq` can subscribe to `syntax_tree()` directly or use `SemanticWatch` below.
+`derive_ast` automatically skips downstream recomputation whenever a newly folded AST is equal (`Eq`) to the previous one. For semantic models that do not implement `Eq` or need last-good retention, subscribe to `syntax_tree()` directly or use `watch_semantic`.
 
 ### Last-Good Semantic Watch
 
-During in-progress editing, UIs and type checkers often need to retain the most recent valid semantic model even while the current input is broken. `watch_semantic` handles candidate evaluation, cumulative `ChangeSet` composition from the last accepted baseline, and retention of the last accepted state in one place.
+During interactive editing, tools often need to keep the most recent valid semantic model while the user is mid-keystroke. `watch_semantic` evaluates each new snapshot against the last accepted baseline, supplying the composed `ChangeSet` covering all edits since that baseline:
 
 ```moonbit
 pub struct Accepted[M] {
@@ -434,11 +422,13 @@ pub fn[M, R] SemanticWatch::evaluate(self : SemanticWatch[M, R]) -> AnalysisStat
 pub fn[M, R] SemanticWatch::last_state(self : SemanticWatch[M, R]) -> AnalysisState[M, R]?
 ```
 
-The third argument (`@text_change.ChangeSet`) to the `evaluate` callback always delivers the composed edits from the last accepted baseline to the current source (single edits, multi-edits, and full-source replacements all arrive in the same type).
+## 5. Stable Identity Projection (`dowdiness/loom/projection`)
 
-## 6. Stable Identity Projection (`dowdiness/loom/projection`)
+When projecting syntax items into editor panels, outlines, or graph views, existing items should keep stable IDs across text insertions and deletions. `IdentityBaseline` maps each new `LeafSpan` to its prior ID using the edit `ChangeSet`:
 
-When projecting text into editor settings, graph nodes, or outline entries, existing items need stable IDs across insertions and deletions. `dowdiness/loom/projection` realigns new leaf nodes (`LeafSpan`) against the last accepted baseline (`IdentityBaseline`) using the edit diff (`ChangeSet`). Exact range matches are paired first, followed by unique 1-to-1 same-key overlaps; ambiguous sibling reorders and genuinely new elements receive fresh IDs from `allocate` rather than guessing.
+1. **Exact mapped range match**: Leaves whose mapped span matches a previous leaf with the same `key` keep their existing ID.
+2. **Unique 1-to-1 same-key overlap**: Remaining leaves that overlap uniquely with a single unmatched previous leaf of the same `key` keep its ID.
+3. **Fresh allocation**: Genuinely new leaves and ambiguous reorders receive fresh IDs from `allocate`.
 
 ```moonbit
 #derive(Eq, @debug.Debug)
@@ -503,9 +493,9 @@ pub fn StringIdPool::StringIdPool(
 pub fn StringIdPool::allocate(self : StringIdPool, leaf : LeafSpan) -> String
 ```
 
-## 7. Testing Helpers (`dowdiness/loom/testing`)
+## 6. Incremental Equivalence Testing (`dowdiness/loom/testing`)
 
-Incremental optimizations (local re-lexing and subtree reuse with automatic lookahead tracking) must produce a CST and diagnostic set identical to parsing the edited source from scratch. `dowdiness/loom/testing` provides an oracle verification helper that automatically captures the caller's file and line location.
+An incremental parse must produce the exact same CST and diagnostics as parsing the edited source from scratch. `assert_changes_match_full_parse` checks that invariant and automatically records the caller's source location on failure:
 
 ```moonbit
 #callsite(autofill(loc))
@@ -519,99 +509,88 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] assert_changes_match_full_pa
 ) -> Int32 raise
 ```
 
-The return value is the number of subtrees reused during the incremental parse; assert on it only in tests that specifically verify reuse triggers.
+The returned `Int32` is the number of subtrees reused during the incremental parse, which tests can assert on when specifically verifying reuse behavior.
 
-## 8. End-to-End Usage Guide
+## 7. End-to-End Example
 
-### 8.1 Defining a Language
+The following walkthrough builds a tiny `let`-binding expression language (`let x = 1 + 2;`) from traits through incremental testing.
 
-Implement `TokenKinds` and `SyntaxKinds` (or generate them with `loomgen`), then combine your `Lexer[T]` and root parse function into a `Language[T, K]`.
+### 7.1 Define Traits, Lexer, and `Language`
 
 ```moonbit
-pub impl @loom.TokenKinds for Token with eof() { EOF }
-pub impl @loom.TokenKinds for Token with error() { Error }
-pub impl @loom.TokenKinds for Token with trivia() { [Whitespace] }
+pub impl @loom.TokenKinds for Tok with eof() { Eof }
+pub impl @loom.TokenKinds for Tok with error() { Err }
+pub impl @loom.TokenKinds for Tok with trivia() { [Space] }
 
-pub impl @loom.SyntaxKinds for SyntaxKind with root() { Document }
-pub impl @loom.SyntaxKinds for SyntaxKind with error() { ErrorNode }
+pub impl @loom.SyntaxKinds for Kind with root() { Program }
+pub impl @loom.SyntaxKinds for Kind with error() { ErrorNode }
 
-let markdown_lexer = @loom.StatefulLexer(
-  initial_mode=LineStart,
-  step=step_markdown_token,
-  can_resume=mode => mode == LineStart,
-)
-
-pub let markdown_language : @loom.Language[Token, SyntaxKind] = @loom.Language(
-  lexer=Stateful(markdown_lexer),
-  parse=parse_markdown_document,
+pub let expr_language : @loom.Language[Tok, Kind] = @loom.Language(
+  lexer=Stateless(step_token),
+  parse=parse_program,
 )
 ```
 
-### 8.2 Writing Grammar Rules (Cascade, `wrap`, Backtracking, Recovery)
-
-Combining `ctx.node(...)`, `ctx.wrap(...)`, the cascade operator `..`, and `try_parse` / `recover` lets grammar structure read directly as code. Callbacks that may raise use arrow functions `() => { ... }`.
+### 7.2 Write Grammar Rules
 
 ```moonbit
-fn parse_let_statement(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> @loom.CompletedMarker {
-  ctx.recover(LetStmt, sync_at=is_stmt_boundary, () => {
+fn parse_let_stmt(ctx : @loom.SyntaxContext[Tok, Kind]) -> @loom.CompletedMarker {
+  ctx.recover(LetStmt, sync_at=tok => tok is Semi || tok is Eof, () => {
     ctx
-    ..bump(LetKeyword)
-    ..expect_or_recover(Ident, as_=IdentToken)
-    .expect_or_recover(Eq, as_=EqToken)
-    let _ = parse_expression(ctx)
+    ..bump(LetKw)
+    ..expect_or_recover(Ident, as_=IdentTok)
+    .expect_or_recover(Eq, as_=EqTok)
+    let _ = parse_expr(ctx)
+    let _ = ctx.eat(Semi, as_=SemiTok)
   })
 }
 
-fn parse_lambda_params(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> @loom.CompletedMarker? {
-  ctx.try_parse(() => {
-    ctx.node(LambdaParams, () => {
-      guard ctx.eat(LParen, as_=LParenToken) else { raise @loom.Backtrack }
-      parse_param_list(ctx)
-      guard ctx.eat(RParen, as_=RParenToken) else { raise @loom.Backtrack }
-      guard ctx.at(Arrow) else { raise @loom.Backtrack }
-    })
-  })
-}
-
-fn parse_binary(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> @loom.CompletedMarker {
+fn parse_expr(ctx : @loom.SyntaxContext[Tok, Kind]) -> @loom.CompletedMarker {
   let mut lhs = parse_atom(ctx)
   while ctx.at(Plus) {
     lhs = ctx.wrap(lhs, BinaryExpr, () => {
-      ctx.bump(PlusToken)
+      ctx.bump(PlusTok)
       let _ = parse_atom(ctx)
     })
   }
   lhs
 }
+
+fn parse_paren_expr(ctx : @loom.SyntaxContext[Tok, Kind]) -> @loom.CompletedMarker? {
+  ctx.try_parse(() => {
+    ctx.node(ParenExpr, () => {
+      guard ctx.eat(LParen, as_=LParenTok) else { raise @loom.Backtrack }
+      let _ = parse_expr(ctx)
+      guard ctx.eat(RParen, as_=RParenTok) else { raise @loom.Backtrack }
+    })
+  })
+}
 ```
 
-### 8.3 Direct Parsing and Reactive Parsing
-
-Use `@loom.Parser` for standalone tools and batch processing, or `@reactive.ReactiveParser` when reactive diff propagation and derived ASTs are needed.
+### 7.3 Parse Directly or Reactively
 
 ```moonbit
-let source_id = @diagnostic.SourceId("doc.md")
-let source = "# Hello\n"
-
-// Direct incremental parse
-let parser = @loom.Parser(source_id, source, markdown_language)
+let source_id = @diagnostic.SourceId("example.expr")
+let source = "let x = 1 + 2;"
 let changes = @text_change.ChangeSet(
   source_length=source.length(),
-  changes=[@text_change.ReplaceRange(start=7, delete_len=0, inserted=" World")],
+  changes=[@text_change.ReplaceRange(start=12, delete_len=1, inserted="3")],
 )
+
+// Direct incremental parse
+let parser = @loom.Parser(source_id, source, expr_language)
 let snap = parser.apply_changes(changes)
 let root = snap.syntax
 let diags = snap.diagnostics
 
-// Reactive parse and memoized AST derivation
-let reactive = @reactive.ReactiveParser(source_id, source, markdown_language)
-let ast = reactive.derive_ast(@loom.CstFold(markdown_fold_node))
+// Reactive parse with memoized AST derivation
+let reactive = @reactive.ReactiveParser(source_id, source, expr_language)
+let ast = reactive.derive_ast(@loom.CstFold(fold_expr_node))
+reactive.apply_changes(changes)
 let value = ast.read_or_abort()
 ```
 
-### 8.4 Tracking Stable Projection IDs
-
-Pass the composed `@text_change.ChangeSet` directly to `IdentityBaseline::realign` to realign leaf IDs uniformly across single and multi-edits:
+### 7.4 Track Stable Projection IDs
 
 ```moonbit
 fn update_identities(
@@ -628,21 +607,21 @@ fn update_identities(
 }
 ```
 
-### 8.5 Verifying Incremental Equivalence
+### 7.5 Verify Incremental Equivalence
 
 ```moonbit
-test "heading edit matches full parse" {
-  let source_id = @diagnostic.SourceId("test.md")
-  let source = "# Hello\n"
+test "numeric literal edit matches full parse" {
+  let source_id = @diagnostic.SourceId("test.expr")
+  let source = "let x = 1 + 2;"
   let changes = @text_change.ChangeSet(
     source_length=source.length(),
-    changes=[@text_change.ReplaceRange(start=7, delete_len=0, inserted=" World")],
+    changes=[@text_change.ReplaceRange(start=12, delete_len=1, inserted="3")],
   )
   let _ = @testing.assert_changes_match_full_parse(
     source_id,
     source,
     changes,
-    markdown_language,
+    expr_language,
   )
 }
 ```
