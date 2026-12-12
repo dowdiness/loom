@@ -121,8 +121,8 @@ into a semantic model. Prefer the explicit direct-child helpers for that work:
   return `ProjectionShapeError` with the projection-supplied message plus source
   range and actual count.
 - `children()`, `all_children()`, `tokens()`, `find_token()`, and
-  `tokens_of_kind()` also operate on direct visible children. `RepeatGroup`
-  nodes are transparent, but ordinary nested nodes are not searched.
+  `tokens_of_kind()` also operate on direct children only; nested nodes are
+  not searched.
 
 This distinction matters for callback or nested argument syntax: validating
 `.fast(2)` should look for a direct `NumberToken` on the method-call node;

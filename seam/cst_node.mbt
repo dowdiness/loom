@@ -10,11 +10,6 @@ pub impl Show for RawKind with fn output(self, logger) {
 }
 
 ///|
-/// Reserved RawKind for transparent repeat-group nodes.
-/// SyntaxNode methods flatten these — consumers see flat sibling lists.
-pub let repeat_group_kind : RawKind = RawKind(-1)
-
-///|
 /// A leaf token in the CST.
 ///
 /// ## Invariants
@@ -347,36 +342,6 @@ fn CstNode::new_owned(
 }
 
 ///|
-/// Create a new CstNode with one child replaced. Pure function — original unchanged.
-/// Reuses the receiver policy and recomputes cached metadata.
-pub fn CstNode::with_replaced_child(
-  self : CstNode,
-  index : Int32,
-  new_child : CstElement,
-) -> CstNode raise Failure {
-  let new_children = self.children.copy()
-  new_children[index] = new_child
-  CstNode::new_owned(self.kind, new_children, policy=self.policy)
-}
-
-///|
-/// Return `new_root` after verifying that it belongs to the receiver's
-/// metadata domain. Pure function — both nodes remain unchanged.
-///
-/// This is the root-level counterpart of `with_replaced_child`: it lets
-/// reconstruction code preserve the receiver policy without exposing that
-/// policy as public state.
-pub fn CstNode::with_replaced_root(
-  self : CstNode,
-  new_root : CstNode,
-) -> CstNode raise Failure {
-  guard policy_equal(self.policy, new_root.policy) else {
-    fail("CstNode::with_replaced_root: metadata policy mismatch")
-  }
-  new_root
-}
-
-///|
 /// Variant-tagged child hash, aligned with `CstElement::Hash`.
 /// Reduces cross-variant collisions: a Token and Node with identical raw
 /// hashes will not produce the same contribution to the parent's cached hash.
@@ -415,47 +380,6 @@ pub fn CstNode::has_any_error(self : CstNode) -> Bool {
 /// Direct children as a read-only view.
 pub fn CstNode::children(self : CstNode) -> ArrayView[CstElement] {
   self.children[:]
-}
-
-///|
-/// Return the unique direct child element and its start offset whose half-open
-/// span `[start, end)` covers `local_offset`, using `child_ends` binary search
-/// when indexed or a bounded linear scan for small nodes.
-fn CstNode::direct_child_covering(
-  self : CstNode,
-  local_offset : Int32,
-) -> (CstElement, Int32)? {
-  match self.child_ends {
-    Some(ends) => {
-      let mut lo = 0
-      let mut hi = ends.length()
-      while lo < hi {
-        let mid = lo + (hi - lo) / 2
-        if ends[mid] <= local_offset {
-          lo = mid + 1
-        } else {
-          hi = mid
-        }
-      }
-      if lo < self.children.length() {
-        let start = if lo == 0 { 0 } else { ends[lo - 1] }
-        Some((self.children[lo], start))
-      } else {
-        None
-      }
-    }
-    None => {
-      let mut off = 0
-      for elem in self.children {
-        let end = off + elem.text_len()
-        if end > local_offset {
-          return Some((elem, off))
-        }
-        off = end
-      }
-      None
-    }
-  }
 }
 
 ///|
@@ -500,16 +424,15 @@ fn CstNode::first_child_reaching_offset(
 }
 
 ///|
-/// Locate the direct logical child element (`CstToken` or `CstNode`,
-/// flattening transparent `repeat_group_kind` wrappers) whose half-open
+/// Locate the direct child element (`CstToken` or `CstNode`) whose half-open
 /// relative span `[child_rel_offset, child_rel_offset + elem.text_len())`
 /// contains `rel_offset`, returning `(elem, child_rel_offset)`.
 ///
 /// Returns `None` when `rel_offset` is outside `[0, self.text_len())`.
 /// Zero-width children have empty half-open spans and are skipped automatically.
 ///
-/// Runs in `O(log B)` for both homogeneous (`repeat_group_kind`-balanced)
-/// and heterogeneous (flat) child lists.
+/// Runs in `O(log B)` via `child_ends` binary search for nodes with more than
+/// 8 children, and `O(1)` linear scan for smaller nodes.
 pub fn CstNode::child_at_offset(
   self : CstNode,
   rel_offset : Int32,
@@ -517,34 +440,46 @@ pub fn CstNode::child_at_offset(
   if rel_offset < 0 || rel_offset >= self.text_len {
     return None
   }
-  let mut cur = self
-  let mut base_offset = 0
-  while true {
-    let local_target = rel_offset - base_offset
-    match cur.direct_child_covering(local_target) {
-      Some((Node(child), child_local_start)) if child.kind == repeat_group_kind => {
-        cur = child
-        base_offset = base_offset + child_local_start
+  match self.child_ends {
+    Some(ends) => {
+      let mut lo = 0
+      let mut hi = ends.length()
+      while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if ends[mid] <= rel_offset {
+          lo = mid + 1
+        } else {
+          hi = mid
+        }
       }
-      Some((elem, child_local_start)) =>
-        return Some((elem, base_offset + child_local_start))
-      None => return None
+      if lo < self.children.length() {
+        let start = if lo == 0 { 0 } else { ends[lo - 1] }
+        Some((self.children[lo], start))
+      } else {
+        None
+      }
+    }
+    None => {
+      let mut off = 0
+      for elem in self.children {
+        let end = off + elem.text_len()
+        if end > rel_offset {
+          return Some((elem, off))
+        }
+        off = end
+      }
+      None
     }
   }
-  None
 }
 
 ///|
-/// Locate the direct logical child `CstNode` (flattening transparent
-/// `repeat_group_kind` wrappers) whose half-open relative span
+/// Locate the direct child `CstNode` whose half-open relative span
 /// `[child_rel_offset, child_rel_offset + child.text_len())` contains
 /// `rel_offset`, returning `(child, child_rel_offset)`.
 ///
 /// Returns `None` when `rel_offset` is outside `[0, self.text_len())` or falls
 /// on a direct `CstToken` rather than a `CstNode`.
-///
-/// Runs in `O(log B)` for both homogeneous (`repeat_group_kind`-balanced)
-/// and heterogeneous (flat) child lists.
 pub fn CstNode::child_node_at_offset(
   self : CstNode,
   rel_offset : Int32,

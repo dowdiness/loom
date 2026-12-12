@@ -106,8 +106,6 @@ array are private; use the accessors below.
 | `CstMetadataPolicy::unclassified() -> CstMetadataPolicy` | Stable | Returns the package-level immutable singleton |
 | `CstNode::new(RawKind, Array[CstElement], policy~ : CstMetadataPolicy) -> Self raise Failure` | Stable | Copies children and rejects a node child from a different metadata domain |
 | `CstNode::new_unclassified(RawKind, Array[CstElement]) -> Self raise Failure` | Stable | Explicit language-agnostic construction |
-| `CstNode::with_replaced_child(Self, Int, CstElement) -> Self raise Failure` | Stable | Preserves receiver policy; rejects mismatched replacement |
-| `CstNode::with_replaced_root(Self, CstNode) -> Self raise Failure` | Stable | Accepts a root replacement only from an equivalent metadata domain; does not expose the policy |
 | `CstNode::kind(Self) -> RawKind` | Stable | Language-agnostic node kind |
 | `CstNode::children(Self) -> ArrayView[CstElement]` | Stable | Read-only child view |
 | `CstNode::text_len(Self) -> Int` | Stable | Cached UTF-16 code-unit length |

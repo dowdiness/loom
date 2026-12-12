@@ -109,57 +109,6 @@ fn push_children_reversed(
 }
 
 ///|
-fn direct_elements_iter_flat(children : Array[CstElement]) -> Iter[CstElement] {
-  let stack : Array[CstElement] = []
-  push_children_reversed(stack, children)
-  Iter(() => {
-    while !stack.is_empty() {
-      // Safety: is_empty() check above guarantees stack is non-empty.
-      let current = stack.unsafe_pop()
-      match current {
-        Node(node) =>
-          if node.kind == repeat_group_kind {
-            push_children_reversed(stack, node.children)
-          } else {
-            return Some(current)
-          }
-        Token(_) => return Some(current)
-      }
-    }
-    None
-  })
-}
-
-///|
-/// Iterator over the direct visible children of a raw CST node.
-///
-/// `RepeatGroup` nodes are transparent: their children are yielded in source
-/// order as direct visible children, and the `RepeatGroup` wrapper itself is
-/// skipped. Non-repeat child nodes are yielded without recursively traversing
-/// into them.
-///
-/// The iterator is single-pass. Request a fresh iterator from the node when you
-/// need to traverse the visible children again.
-pub fn CstNode::direct_elements_iter(self : CstNode) -> Iter[CstElement] {
-  direct_elements_iter_flat(self.children)
-}
-
-///|
-/// Callback over the direct visible children of a raw CST node.
-///
-/// Equivalent to consuming `self.direct_elements_iter()`, including its
-/// `RepeatGroup` transparency. Returns `true` if traversal completed, or
-/// `false` when `f` returned `false` to request early termination.
-pub fn CstNode::each(self : CstNode, f : (CstElement) -> Bool) -> Bool {
-  for elem in self.direct_elements_iter() {
-    if !f(elem) {
-      return false
-    }
-  }
-  true
-}
-
-///|
 /// Depth-first pre-order iterator over all elements in the tree.
 ///
 /// Uses an explicit stack. Suitable for stdlib composition

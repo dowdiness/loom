@@ -3,9 +3,9 @@
 ///|
 /// Mutable visitor for positioned syntax trees.
 ///
-/// Traversal is source-order and uses the same repeat-group flattening as
-/// `SyntaxNode::all_children`: `RepeatGroup` CST nodes are transparent, so
-/// callbacks receive visible `SyntaxNode` and `SyntaxToken` values only.
+/// Traversal is source-order over the direct children of each node, matching
+/// `SyntaxNode::all_children`, so callbacks receive `SyntaxNode` and
+/// `SyntaxToken` values in source order.
 ///
 /// `enter_node` runs before visible children. Return `false` to skip that
 /// node's subtree; skipped nodes do not receive `exit_node`.
@@ -18,10 +18,10 @@ pub(open) trait SyntaxMutVisitor {
 ///|
 /// Walk `self` with a mutable positioned visitor.
 ///
-/// The root node is visited first, then visible direct children in source
-/// order. Interior children recurse depth-first; direct tokens call
-/// `visit_token`. `RepeatGroup` nodes are flattened transparently, matching
-/// `SyntaxNode::children`, `SyntaxNode::all_children`, and related accessors.
+/// The root node is visited first, then direct children in source order.
+/// Interior children recurse depth-first; direct tokens call `visit_token`,
+/// matching `SyntaxNode::children`, `SyntaxNode::all_children`, and related
+/// accessors.
 pub fn[V : SyntaxMutVisitor] SyntaxNode::accept_visitor(
   self : SyntaxNode,
   visitor : V,

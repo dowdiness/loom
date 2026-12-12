@@ -553,8 +553,7 @@ fn build_tree_interned_buffered(
           Some(k) => k
           None => raise EventStreamError::UnbalancedFinish
         }
-        let children = balance_children(raw_children, policy)
-        let node = CstNode::new_owned(kind, children, policy~)
+        let node = CstNode::new_owned(kind, raw_children, policy~)
         match stack.last() {
           Some(parent) => parent.push(Node(node))
           None => raise EventStreamError::UnbalancedFinish
@@ -607,8 +606,7 @@ fn build_tree_interned_buffered(
   if stack.length() != 1 {
     raise EventStreamError::UnbalancedStart(missing_finishes=stack.length() - 1)
   }
-  let root_children = balance_children(stack[0], policy)
-  CstNode::new_owned(root_kind, root_children, policy~)
+  CstNode::new_owned(root_kind, stack[0], policy~)
 }
 
 ///|
@@ -693,9 +691,8 @@ fn build_tree_fully_interned_buffered(
           Some(k) => k
           None => raise EventStreamError::UnbalancedFinish
         }
-        let children = balance_children(raw_children, policy)
         let node = node_interner.intern_node(
-          CstNode::new_owned(kind, children, policy~),
+          CstNode::new_owned(kind, raw_children, policy~),
         )
         match stack.last() {
           Some(parent) => parent.push(Node(node))
@@ -753,10 +750,7 @@ fn build_tree_fully_interned_buffered(
   if stack.length() != 1 {
     raise EventStreamError::UnbalancedStart(missing_finishes=stack.length() - 1)
   }
-  let root_children = balance_children(stack[0], policy)
-  node_interner.intern_node(
-    CstNode::new_owned(root_kind, root_children, policy~),
-  )
+  node_interner.intern_node(CstNode::new_owned(root_kind, stack[0], policy~))
 }
 
 ///|
@@ -807,11 +801,10 @@ fn build_tree_buffered(
           Some(k) => k
           None => raise EventStreamError::UnbalancedFinish
         }
-        let children = balance_children(raw_children, policy)
-        let node = CstNode::new_owned(kind, children, policy~)
+        let node = CstNode::new_owned(kind, raw_children, policy~)
         let element = CstElement::Node(node)
-        let element = if children.length() == 1 &&
-          children[0] is CstElement::Token(_) {
+        let element = if raw_children.length() == 1 &&
+          raw_children[0] is CstElement::Token(_) {
           match previous_single_token_node {
             Some(previous) if previous == element => previous
             _ => {
@@ -873,180 +866,7 @@ fn build_tree_buffered(
   if stack.length() != 1 {
     raise EventStreamError::UnbalancedStart(missing_finishes=stack.length() - 1)
   }
-  let root_children = balance_children(stack[0], policy)
-  CstNode::new_owned(root_kind, root_children, policy~)
-}
-
-///|
-/// Minimum run length to trigger grouping. Runs of same-kind node siblings
-/// shorter than this are left as flat children.
-let balance_threshold : Int32 = 8
-
-///|
-/// Append an element while recursively expanding RepeatGroup wrappers.
-fn append_flattened_repeat_group_element(
-  out : Array[CstElement],
-  element : CstElement,
-) -> Unit {
-  match element {
-    CstElement::Node(node) =>
-      if node.kind == repeat_group_kind {
-        for child in node.children {
-          append_flattened_repeat_group_element(out, child)
-        }
-      } else {
-        out.push(element)
-      }
-    CstElement::Token(_) => out.push(element)
-  }
-}
-
-///|
-/// Remove RepeatGroup wrappers that were already present in an event frame.
-///
-/// Reused RepeatGroup fragments must be rebalanced with their newly parsed
-/// siblings so incremental trees keep the same canonical physical shape as a
-/// full reparse.
-fn flatten_repeat_group_children(
-  children : Array[CstElement],
-) -> Array[CstElement] {
-  for i, child in children {
-    match child {
-      CstElement::Node(node) =>
-        if node.kind == repeat_group_kind {
-          let flattened : Array[CstElement] = Array(capacity=children.length())
-          for j in 0..<i {
-            flattened.push(children[j])
-          }
-          append_flattened_repeat_group_element(flattened, child)
-          for j in (i + 1)..<children.length() {
-            append_flattened_repeat_group_element(flattened, children[j])
-          }
-          return flattened
-        }
-      CstElement::Token(_) => ()
-    }
-  }
-  children
-}
-
-///|
-/// Balance long runs of consecutive same-kind node siblings into a binary
-/// tree of RepeatGroup sub-nodes. Token children and short or mixed runs
-/// are left untouched.
-///
-/// Separator tokens between same-kind nodes are absorbed into the group.
-/// This allows `LetDef \n LetDef \n ...` patterns to form balanced trees
-/// even though delimiter tokens interleave the nodes.
-///
-/// This reduces O(n) reuse checks during incremental parsing to O(log n)
-/// by letting the incremental parser skip entire groups as single units.
-fn balance_children(
-  children : Array[CstElement],
-  policy : CstMetadataPolicy,
-) -> Array[CstElement] raise Failure {
-  let children = flatten_repeat_group_children(children)
-  if children.length() <= balance_threshold {
-    return children
-  }
-  let result : Array[CstElement] = []
-  let mut i = 0
-  while i < children.length() {
-    // Check if this child is a Node (not Token)
-    match children[i] {
-      CstElement::Node(n) => {
-        // Find the run of consecutive Node children with the same kind,
-        // absorbing interleaved separator tokens into the run.
-        let run_kind = n.kind
-        let run_start = i
-        let mut node_count = 1
-        i = i + 1
-        while i < children.length() {
-          match children[i] {
-            CstElement::Node(m) =>
-              if m.kind == run_kind {
-                node_count = node_count + 1
-                i = i + 1
-              } else {
-                break
-              }
-            CstElement::Token(_) =>
-              // Absorb separator token if followed by another same-kind node.
-              // Peek ahead to decide whether to include the token in the run.
-              if i + 1 < children.length() {
-                match children[i + 1] {
-                  CstElement::Node(m) =>
-                    if m.kind == run_kind {
-                      i = i + 1 // absorb the separator token
-                    } else {
-                      break
-                    }
-                  _ => break
-                }
-              } else {
-                break
-              }
-          }
-        }
-        if node_count > balance_threshold {
-          // Build balanced groups from the run (index-based, no copy)
-          build_balanced_group(children, run_start, i, policy, result)
-        } else {
-          // Short run — copy as-is
-          for j = run_start; j < i; j = j + 1 {
-            result.push(children[j])
-          }
-        }
-      }
-      CstElement::Token(_) => {
-        result.push(children[i])
-        i = i + 1
-      }
-    }
-  }
-  result
-}
-
-///|
-/// Recursively split a range of elements into balanced binary RepeatGroup
-/// sub-nodes until each group has at most `balance_threshold` elements.
-/// Appends the resulting RepeatGroup wrapper node(s) to `out`.
-/// Operates on index ranges [start, end) to avoid intermediate array copies.
-fn build_balanced_group(
-  elements : Array[CstElement],
-  start : Int32,
-  end : Int32,
-  policy : CstMetadataPolicy,
-  out : Array[CstElement],
-) -> Unit raise Failure {
-  let len = end - start
-  if len <= balance_threshold {
-    // Base case: copy this range into a single RepeatGroup
-    let children : Array[CstElement] = Array(capacity=len)
-    for j = start; j < end; j = j + 1 {
-      children.push(elements[j])
-    }
-    let group = CstNode::new_owned(repeat_group_kind, children, policy~)
-    out.push(CstElement::Node(group))
-    return
-  }
-  // Split in half — find the nearest node boundary at or after midpoint
-  let mut mid = start + len / 2
-  while mid < end {
-    match elements[mid] {
-      CstElement::Node(_) => break
-      CstElement::Token(_) => mid = mid + 1
-    }
-  }
-  if mid >= end {
-    mid = start + len / 2
-  }
-  // Recurse into left and right halves, collecting into a shared buffer
-  let group_children : Array[CstElement] = []
-  build_balanced_group(elements, start, mid, policy, group_children)
-  build_balanced_group(elements, mid, end, policy, group_children)
-  let group = CstNode::new_owned(repeat_group_kind, group_children, policy~)
-  out.push(CstElement::Node(group))
+  CstNode::new_owned(root_kind, stack[0], policy~)
 }
 
 ///|

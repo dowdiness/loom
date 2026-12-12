@@ -93,9 +93,8 @@ fallback.
 
 The `SyntaxNode` navigation surface is intentionally direct by default:
 `children()`, `all_children()`, `tokens()`, `find_token()`,
-`tokens_of_kind()`, and the `direct_*` helpers all inspect direct visible
-children only. `RepeatGroup` nodes are transparent so repeated grammar elements
-still look like siblings, but ordinary interior nodes are not searched.
+`tokens_of_kind()`, and the `direct_*` helpers all inspect direct children
+only; nested interior nodes are not searched.
 
 For semantic projection and argument-shape validation, prefer the explicit
 `direct_*` names. A method projection that accepts `.fast(2)` should require a

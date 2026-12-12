@@ -606,7 +606,7 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
   assert_true(snap2.reuse_count >= 30)
 
   // 2) Homogeneous siblings (30 LetStmt nodes):
-  //    @seam wraps runs > 8 into balanced repeat_group_kind subtrees.
+  //    @seam indexes parents with > 8 children via child_ends binary search.
   let homo = StringBuilder()
   for i = 0; i < 30; i = i + 1 {
     homo.write_string("let item" + i.to_string() + " = 12345;\n")

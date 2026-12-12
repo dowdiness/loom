@@ -232,33 +232,31 @@ pub fn SyntaxNode::children_from(
 }
 
 ///|
-/// Iterator over all direct visible children as positioned `SyntaxElement`s,
+/// Iterator over all direct children as positioned `SyntaxElement`s,
 /// preserving source order.
-///
-/// `RepeatGroup` nodes are transparent: their children are yielded as direct
-/// visible children of `self`, and the `RepeatGroup` wrapper itself is skipped.
-/// Non-repeat child nodes are yielded without recursively traversing into them.
-///
-/// The iterator is single-pass. Request a fresh iterator from the node when you
-/// need to traverse the visible children again.
 pub fn SyntaxNode::direct_elements_iter(
   self : SyntaxNode,
 ) -> Iter[SyntaxElement] {
-  let iter = self.cst.direct_elements_iter()
+  let children = self.cst.children
+  let mut i = 0
   let mut pos = self.offset
   Iter(() => {
-    match iter.next() {
-      Some(CstElement::Node(child)) => {
-        let elem = SyntaxElement::Node(SyntaxNode::new(child, Some(self), pos))
+    if i >= children.length() {
+      return None
+    }
+    let elem = children[i]
+    i = i + 1
+    match elem {
+      CstElement::Node(child) => {
+        let out = SyntaxElement::Node(SyntaxNode::new(child, Some(self), pos))
         pos = pos + child.text_len
-        Some(elem)
+        Some(out)
       }
-      Some(CstElement::Token(tok)) => {
-        let elem = SyntaxElement::Token(SyntaxToken::new(tok, pos))
+      CstElement::Token(tok) => {
+        let out = SyntaxElement::Token(SyntaxToken::new(tok, pos))
         pos = pos + tok.text_len()
-        Some(elem)
+        Some(out)
       }
-      None => None
     }
   })
 }
@@ -343,8 +341,6 @@ fn apply_group_op(groups : Array[Array[SyntaxElement]], op : GroupOp) -> Unit {
 /// raw kind do not. When `trivia_kind` is provided, tokens of that kind are
 /// excluded from groups (same convention as `nodes_and_tokens`).
 ///
-/// `RepeatGroup` nodes are transparent: their children are grouped as direct
-/// visible children of `self`.
 pub fn SyntaxNode::direct_elements_grouped_by(
   self : SyntaxNode,
   separator : RawKind,
@@ -364,8 +360,6 @@ pub fn SyntaxNode::direct_elements_grouped_by(
 ///|
 /// Direct leaf tokens only (child nodes are skipped).
 ///
-/// `RepeatGroup` nodes are transparent: their token children are reported as
-/// direct visible children of `self`. Other interior nodes are not searched.
 pub fn SyntaxNode::tokens(self : SyntaxNode) -> Array[SyntaxToken] {
   self
   .direct_elements_iter()
@@ -381,8 +375,6 @@ pub fn SyntaxNode::tokens(self : SyntaxNode) -> Array[SyntaxToken] {
 ///|
 /// Direct child nodes whose kind matches `kind`, in source order.
 ///
-/// `RepeatGroup` nodes are transparent: their node children are reported as
-/// direct visible children of `self`. Other interior nodes are not searched.
 pub fn SyntaxNode::direct_children_of_kind(
   self : SyntaxNode,
   kind : RawKind,
@@ -414,8 +406,6 @@ pub fn SyntaxNode::direct_token_of_kind(
 /// True when this node has at least one direct token child matching `kind`.
 ///
 /// Uses the same direct visible-child semantics as `direct_token_of_kind`:
-/// `RepeatGroup` nodes are transparent, and other interior nodes are not
-/// searched.
 pub fn SyntaxNode::has_direct_token_of_kind(
   self : SyntaxNode,
   kind : RawKind,
@@ -438,8 +428,6 @@ pub fn SyntaxNode::direct_tokens_of_kind(
 ///|
 /// First direct token child matching `kind`, with its absolute offset.
 ///
-/// `RepeatGroup` nodes are transparent: their token children are considered
-/// direct visible children of `self`. Other interior nodes are not searched.
 pub fn SyntaxNode::find_token(
   self : SyntaxNode,
   kind : RawKind,
@@ -468,8 +456,6 @@ pub fn SyntaxNode::token_text(self : SyntaxNode, kind : RawKind) -> String {
 ///|
 /// All direct token children matching `kind`, in source order.
 ///
-/// `RepeatGroup` nodes are transparent: their token children are considered
-/// direct visible children of `self`. Other interior nodes are not searched.
 pub fn SyntaxNode::tokens_of_kind(
   self : SyntaxNode,
   kind : RawKind,

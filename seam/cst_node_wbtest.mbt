@@ -186,41 +186,6 @@ test "CstNode::first_token: returns None when all tokens are trivia" {
 }
 
 ///|
-test "with_replaced_child replaces correctly" {
-  let tok_a = CstToken::CstToken(RawKind(1), "a")
-  let tok_b = CstToken::CstToken(RawKind(2), "b")
-  let tok_c = CstToken::CstToken(RawKind(3), "c")
-  let root = CstNode::new_unclassified(RawKind(100), [
-    CstElement::Token(tok_a),
-    CstElement::Token(tok_b),
-  ])
-  inspect(root.text_len, content="2")
-  let new_root = root.with_replaced_child(1, CstElement::Token(tok_c))
-  inspect(new_root.text_len, content="2")
-  inspect(new_root.kind, content="RawKind(100)")
-  // Original unchanged
-  inspect(root.children[1].text_len(), content="1")
-}
-
-///|
-test "with_replaced_child recomputes metadata" {
-  let tok_a = CstToken::CstToken(RawKind(1), "a")
-  let tok_bc = CstToken::CstToken(RawKind(2), "bc")
-  let root = CstNode::new_unclassified(RawKind(100), [CstElement::Token(tok_a)])
-  inspect(root.text_len, content="1")
-  inspect(root.token_count, content="1")
-  let new_root = root.with_replaced_child(0, CstElement::Token(tok_bc))
-  // Verify actual child was replaced
-  match new_root.children[0] {
-    CstElement::Token(t) => inspect(t.text(), content="bc")
-    _ => abort("expected token child")
-  }
-  inspect(new_root.text_len, content="2")
-  inspect(new_root.token_count, content="1")
-  inspect(root.hash == new_root.hash, content="false")
-}
-
-///|
 test "CstNode collections resolve forced cached-hash collisions with Eq" {
   let first = CstNode::new_unclassified(RawKind(10), [
     CstElement::Token(CstToken::CstToken(RawKind(1), "first")),
@@ -277,7 +242,7 @@ test "CstNode::child_node_at_offset large flat heterogeneous node (binary search
   let expected : Array[(CstNode, Int32, Int32)] = []
   let mut off = 0
   for i = 0; i < 30; i = i + 1 {
-    // Alternate node kinds so balance_children would never group them
+    // Alternate node kinds (heterogeneous sibling list)
     let kind = RawKind(10 + i % 3)
     let text = if i % 2 == 0 { "aa" } else { "bbb" }
     let node = CstNode::new_unclassified(kind, [
@@ -333,7 +298,7 @@ test "CstNode::child_node_at_offset skips zero-width tokens and nodes" {
 }
 
 ///|
-test "CstNode::child_node_at_offset traverses balanced repeat_group_kind transparently" {
+test "CstNode::child_node_at_offset indexes large homogeneous sibling lists" {
   let buf = EventBuffer::new()
   let item_kind = RawKind(50)
   let tok_kind = RawKind(2)
@@ -351,15 +316,8 @@ test "CstNode::child_node_at_offset traverses balanced repeat_group_kind transpa
     RawKind(100),
     policy=CstMetadataPolicy::unclassified(),
   )
-  // Verify EventBuffer actually produced repeat_group_kind wrappers
-  let mut has_rg = false
-  for elem in root.children() {
-    match elem {
-      Node(n) if n.kind() == repeat_group_kind => has_rg = true
-      _ => ()
-    }
-  }
-  assert_true(has_rg)
+  assert_true(root.child_ends is Some(_))
+  assert_eq(root.children().length(), count * 2 - 1)
   // Every item starts at i * 5 with length 4; separator at i * 5 + 4
   for i = 0; i < count; i = i + 1 {
     let start = i * 5
@@ -382,33 +340,7 @@ test "CstNode::child_node_at_offset traverses balanced repeat_group_kind transpa
 }
 
 ///|
-test "CstNode::with_replaced_child refreshes child_ends offset index" {
-  let children : Array[CstElement] = []
-  for i = 0; i < 12; i = i + 1 {
-    let node = CstNode::new_unclassified(RawKind(10 + i % 3), [
-      CstElement::Token(CstToken::CstToken(RawKind(2), "xx")),
-    ])
-    children.push(CstElement::Node(node))
-  }
-  let parent = CstNode::new_unclassified(RawKind(99), children)
-  let wider = CstNode::new_unclassified(RawKind(77), [
-    CstElement::Token(CstToken::CstToken(RawKind(2), "12345")),
-  ])
-  let updated = parent.with_replaced_child(2, CstElement::Node(wider))
-  // Child 2 is now at [4..9), child 3 shifts from 6 to 9
-  assert_eq(updated.child_node_at_offset(4), Some((wider, 4)))
-  assert_eq(updated.child_node_at_offset(8), Some((wider, 4)))
-  match updated.child_node_at_offset(9) {
-    Some((n, rel)) => {
-      assert_eq(n.kind(), RawKind(10))
-      assert_eq(rel, 9)
-    }
-    None => abort("expected shifted child 3 at offset 9")
-  }
-}
-
-///|
-test "CstNode::child_at_offset returns both tokens and nodes across flat and repeat_group" {
+test "CstNode::child_at_offset returns both tokens and nodes on indexed parents" {
   let buf = EventBuffer::new()
   let item_kind = RawKind(50)
   let tok_kind = RawKind(2)

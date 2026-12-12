@@ -64,15 +64,12 @@ fn syntax_visitor_node(
 }
 
 ///|
-test "SyntaxNode::accept_visitor walks source order and flattens repeat groups" {
-  let repeated = CstNode::new_unclassified(repeat_group_kind, [
-    syntax_visitor_token(4, "c"),
-    syntax_visitor_node(5, [syntax_visitor_token(6, "d")]),
-  ])
+test "SyntaxNode::accept_visitor walks source order" {
   let root = CstNode::new_unclassified(RawKind(0), [
     syntax_visitor_token(1, "a"),
     syntax_visitor_node(2, [syntax_visitor_token(3, "b")]),
-    Node(repeated),
+    syntax_visitor_token(4, "c"),
+    syntax_visitor_node(5, [syntax_visitor_token(6, "d")]),
     syntax_visitor_token(7, "e"),
   ])
   let visitor = RecordingSyntaxVisitor::{ log: [], skip_kind: None, }
