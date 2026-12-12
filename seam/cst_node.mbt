@@ -418,21 +418,102 @@ pub fn CstNode::children(self : CstNode) -> ArrayView[CstElement] {
 }
 
 ///|
-/// Locate the direct logical child `CstNode` (flattening transparent
-/// `repeat_group_kind` wrappers) whose half-open relative span
-/// `[child_rel_offset, child_rel_offset + child.text_len())` contains
-/// `rel_offset`, returning `(child, child_rel_offset)`.
+/// Return the unique direct child element and its start offset whose half-open
+/// span `[start, end)` covers `local_offset`, using `child_ends` binary search
+/// when indexed or a bounded linear scan for small nodes.
+fn CstNode::direct_child_covering(
+  self : CstNode,
+  local_offset : Int32,
+) -> (CstElement, Int32)? {
+  match self.child_ends {
+    Some(ends) => {
+      let mut lo = 0
+      let mut hi = ends.length()
+      while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if ends[mid] <= local_offset {
+          lo = mid + 1
+        } else {
+          hi = mid
+        }
+      }
+      if lo < self.children.length() {
+        let start = if lo == 0 { 0 } else { ends[lo - 1] }
+        Some((self.children[lo], start))
+      } else {
+        None
+      }
+    }
+    None => {
+      let mut off = 0
+      for elem in self.children {
+        let end = off + elem.text_len()
+        if end > local_offset {
+          return Some((elem, off))
+        }
+        off = end
+      }
+      None
+    }
+  }
+}
+
+///|
+/// Return `(index, start_offset)` of the first direct child whose exclusive
+/// end offset satisfies `end >= local_offset` (lower bound on `child_ends`).
+/// Used by closed-span boundary queries such as `SyntaxNode::token_at_offset`.
+fn CstNode::first_child_reaching_offset(
+  self : CstNode,
+  local_offset : Int32,
+) -> (Int32, Int32)? {
+  match self.child_ends {
+    Some(ends) => {
+      let mut lo = 0
+      let mut hi = ends.length()
+      while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if ends[mid] < local_offset {
+          lo = mid + 1
+        } else {
+          hi = mid
+        }
+      }
+      if lo < self.children.length() {
+        let start = if lo == 0 { 0 } else { ends[lo - 1] }
+        Some((lo, start))
+      } else {
+        None
+      }
+    }
+    None => {
+      let mut off = 0
+      for i = 0; i < self.children.length(); i = i + 1 {
+        let end = off + self.children[i].text_len()
+        if end >= local_offset {
+          return Some((i, off))
+        }
+        off = end
+      }
+      None
+    }
+  }
+}
+
+///|
+/// Locate the direct logical child element (`CstToken` or `CstNode`,
+/// flattening transparent `repeat_group_kind` wrappers) whose half-open
+/// relative span `[child_rel_offset, child_rel_offset + elem.text_len())`
+/// contains `rel_offset`, returning `(elem, child_rel_offset)`.
 ///
-/// Returns `None` when `rel_offset` is outside `[0, self.text_len())` or falls
-/// on a direct `CstToken` rather than a `CstNode`. Zero-width children have
-/// empty half-open spans and are skipped automatically.
+/// Returns `None` when `rel_offset` is outside `[0, self.text_len())`.
+/// Zero-width children have empty half-open spans and are skipped automatically.
 ///
 /// Runs in `O(log B)` for both homogeneous (`repeat_group_kind`-balanced)
 /// and heterogeneous (flat) child lists.
-pub fn CstNode::child_node_at_offset(
+pub fn CstNode::child_at_offset(
   self : CstNode,
   rel_offset : Int32,
-) -> (CstNode, Int32)? {
+) -> (CstElement, Int32)? {
   if rel_offset < 0 || rel_offset >= self.text_len {
     return None
   }
@@ -440,53 +521,38 @@ pub fn CstNode::child_node_at_offset(
   let mut base_offset = 0
   while true {
     let local_target = rel_offset - base_offset
-    let found : (CstElement, Int32)? = match cur.child_ends {
-      Some(ends) => {
-        let mut lo = 0
-        let mut hi = ends.length()
-        while lo < hi {
-          let mid = lo + (hi - lo) / 2
-          if ends[mid] <= local_target {
-            lo = mid + 1
-          } else {
-            hi = mid
-          }
-        }
-        if lo < cur.children.length() {
-          let start = if lo == 0 { 0 } else { ends[lo - 1] }
-          Some((cur.children[lo], start))
-        } else {
-          None
-        }
+    match cur.direct_child_covering(local_target) {
+      Some((Node(child), child_local_start)) if child.kind == repeat_group_kind => {
+        cur = child
+        base_offset = base_offset + child_local_start
       }
-      None => {
-        let mut off = 0
-        let mut res : (CstElement, Int32)? = None
-        for elem in cur.children {
-          let end = off + elem.text_len()
-          if end > local_target {
-            res = Some((elem, off))
-            break
-          }
-          off = end
-        }
-        res
-      }
-    }
-    match found {
-      Some((Node(child), child_local_start)) => {
-        let child_rel = base_offset + child_local_start
-        if child.kind == repeat_group_kind {
-          cur = child
-          base_offset = child_rel
-        } else {
-          return Some((child, child_rel))
-        }
-      }
-      _ => return None
+      Some((elem, child_local_start)) =>
+        return Some((elem, base_offset + child_local_start))
+      None => return None
     }
   }
   None
+}
+
+///|
+/// Locate the direct logical child `CstNode` (flattening transparent
+/// `repeat_group_kind` wrappers) whose half-open relative span
+/// `[child_rel_offset, child_rel_offset + child.text_len())` contains
+/// `rel_offset`, returning `(child, child_rel_offset)`.
+///
+/// Returns `None` when `rel_offset` is outside `[0, self.text_len())` or falls
+/// on a direct `CstToken` rather than a `CstNode`.
+///
+/// Runs in `O(log B)` for both homogeneous (`repeat_group_kind`-balanced)
+/// and heterogeneous (flat) child lists.
+pub fn CstNode::child_node_at_offset(
+  self : CstNode,
+  rel_offset : Int32,
+) -> (CstNode, Int32)? {
+  match self.child_at_offset(rel_offset) {
+    Some((Node(child), rel)) => Some((child, rel))
+    _ => None
+  }
 }
 
 ///|

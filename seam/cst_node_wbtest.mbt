@@ -406,3 +406,47 @@ test "CstNode::with_replaced_child refreshes child_ends offset index" {
     None => abort("expected shifted child 3 at offset 9")
   }
 }
+
+///|
+test "CstNode::child_at_offset returns both tokens and nodes across flat and repeat_group" {
+  let buf = EventBuffer::new()
+  let item_kind = RawKind(50)
+  let tok_kind = RawKind(2)
+  let sep_kind = RawKind(3)
+  let count = 20
+  for i = 0; i < count; i = i + 1 {
+    buf.push(StartNode(item_kind))
+    buf.push(Token(tok_kind, "ab"))
+    buf.push(FinishNode)
+    if i + 1 < count {
+      buf.push(Token(sep_kind, ","))
+    }
+  }
+  let root = buf.build_tree(
+    RawKind(100),
+    policy=CstMetadataPolicy::unclassified(),
+  )
+  // Item i at [3*i, 3*i+2), comma at [3*i+2, 3*i+3)
+  for i = 0; i < count; i = i + 1 {
+    let start = i * 3
+    match root.child_at_offset(start) {
+      Some((Node(n), rel)) => {
+        assert_eq(n.kind(), item_kind)
+        assert_eq(rel, start)
+      }
+      _ => abort("expected item node")
+    }
+    if i + 1 < count {
+      match root.child_at_offset(start + 2) {
+        Some((Token(t), rel)) => {
+          assert_eq(t.kind, sep_kind)
+          assert_eq(t.text(), ",")
+          assert_eq(rel, start + 2)
+        }
+        _ => abort("expected separator token")
+      }
+    }
+  }
+  assert_eq(root.child_at_offset(-1), None)
+  assert_eq(root.child_at_offset(root.text_len()), None)
+}
