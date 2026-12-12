@@ -135,3 +135,27 @@ test "initial malformed source has no last_good" {
   inspect(a.state(), content="ParserBlocked")
   assert_true(a.last_good() is None)
 }
+
+///|
+test "fresh IDs fill baseline holes without colliding with preserved suffix IDs" {
+  let source = "{\"a\":1,\"b\":2,\"c\":3}"
+  let a = @json-settings.SettingsAttachment(
+    @diagnostic.SourceId("json-settings-id-holes"),
+    source,
+  )
+  let initial = ok_doc(a.current_result())
+  let retired_id = doc_id_of(initial, "b").unwrap()
+  try! a.apply_changes(single_change(source.length(), 7, 6, ""))
+  let retained = ok_doc(a.current_result())
+  @debug.assert_eq(doc_id_of(retained, "a"), doc_id_of(initial, "a"))
+  @debug.assert_eq(doc_id_of(retained, "c"), doc_id_of(initial, "c"))
+  try! a.apply_changes(single_change(13, 7, 0, "\"d\":4,\"e\":5,"))
+  let current = ok_doc(a.current_result())
+  @debug.assert_eq(doc_id_of(current, "a"), doc_id_of(retained, "a"))
+  @debug.assert_eq(doc_id_of(current, "c"), doc_id_of(retained, "c"))
+  @debug.assert_eq(doc_id_of(current, "d"), Some(retired_id))
+  let next_id = doc_id_of(current, "e").unwrap()
+  for setting in initial.settings() {
+    assert_true(next_id != setting.id)
+  }
+}

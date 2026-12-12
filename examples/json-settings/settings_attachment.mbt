@@ -19,20 +19,27 @@ fn build_settings_model(
   changes : @text_change.ChangeSet,
 ) -> SettingsModel {
   let leaves = raws.map(raw_setting_to_leaf)
-  let pool = match previous {
-    Some(model) =>
-      @projection.StringIdPool(format=make_setting_id, baseline=model.baseline)
-    None => @projection.StringIdPool(format=make_setting_id)
+  let reserved : Set[String] = Set([])
+  if previous is Some(model) {
+    for leaf in model.baseline.leaves {
+      reserved.insert(leaf.id)
+    }
+  }
+  // All keys share one opaque ID namespace (`setting#0`, `setting#1`, ...).
+  // Scan it once per candidate rather than restarting at 0 for each key.
+  let mut next : Int32 = 0
+  let allocate = (_leaf : @projection.LeafSpan) => {
+    let mut id = make_setting_id(next)
+    while reserved.contains(id) {
+      next += 1
+      id = make_setting_id(next)
+    }
+    next += 1
+    id
   }
   let next_baseline = match previous {
-    Some(model) =>
-      model.baseline.advance(leaves[:], changes, allocate=leaf => {
-        pool.allocate(leaf)
-      })
-    None =>
-      @projection.IdentityBaseline::from_leaves(leaves[:], allocate=leaf => {
-        pool.allocate(leaf)
-      })
+    Some(model) => model.baseline.advance(leaves[:], changes, allocate~)
+    None => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
   }
   let settings = Array::makei(raws.length(), i => {
     Setting(id=next_baseline.leaves[i].id, key=raws[i].key, value=raws[i].value)
@@ -174,7 +181,7 @@ pub fn SettingsAttachment::replace_source(
 }
 
 ///|
-fn make_setting_id(_key : String, occurrence : Int32) -> String {
+fn make_setting_id(occurrence : Int32) -> String {
   "setting#" + occurrence.to_string()
 }
 

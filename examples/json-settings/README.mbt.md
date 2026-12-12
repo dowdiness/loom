@@ -24,9 +24,10 @@ three rules the grammar cannot —
   translates those observations to `SettingsState`, `current_result()`, and
   `last_good()`; it does not maintain a parallel tracker or cache.
 - **Stable identity across edits.** Each accepted model owns an immutable
-  `@projection.IdentityBaseline`. A baseline-local `@projection.StringIdPool`
-  reuses unchanged setting IDs while allocating fresh IDs for changed-window
-  leaves. Failed candidates do not commit a baseline or consume IDs.
+  `@projection.IdentityBaseline`. Unchanged setting IDs are preserved while
+  fresh leaves draw from a candidate-local `setting#<n>` cursor that skips
+  baseline-reserved IDs in a single pass. Failed candidates do not commit a
+  baseline or consume IDs.
 - **Explicit semantic intent.** Incremental edits are delivered as
   `@text_change.ChangeSet` via `apply_changes`, and whole-document replacements
   use `replace_source`.
