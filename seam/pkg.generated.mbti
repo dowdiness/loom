@@ -16,8 +16,6 @@ pub fn build_tree_interned(Array[ParseEvent], RawKind, Interner, policy~ : CstMe
 
 pub fn combine_hash(Int32, Int32) -> Int32
 
-pub let repeat_group_kind : RawKind
-
 pub fn string_hash(StringView) -> Int32
 
 // Errors

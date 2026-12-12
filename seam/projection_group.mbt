@@ -78,7 +78,7 @@ pub fn DirectElementGroup::is_empty(self : DirectElementGroup) -> Bool {
 ///
 /// Grouping semantics match `direct_elements_grouped_by` exactly (N
 /// separators yield N+1 groups, empty groups are preserved, `trivia_kind`
-/// tokens are excluded, `RepeatGroup` nodes are transparent), but each group
+/// tokens are excluded), but each group
 /// also records its slot span, computed during the separator walk so that
 /// empty slots stay diagnosable. Use the raw API when only the element
 /// arrays are needed.

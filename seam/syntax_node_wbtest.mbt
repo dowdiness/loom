@@ -74,19 +74,16 @@ test "SyntaxNode::direct_elements_iter preserves mixed order and offsets" {
   let inner = CstNode::new_unclassified(RawKind(2), [
     CstElement::Token(CstToken::CstToken(RawKind(3), "bb")),
   ])
-  let repeated = CstNode::new_unclassified(repeat_group_kind, [
-    CstElement::Token(CstToken::CstToken(RawKind(4), "c")),
-    CstElement::Node(
-      CstNode::new_unclassified(RawKind(5), [
-        CstElement::Token(CstToken::CstToken(RawKind(6), "de")),
-      ]),
-    ),
+  let mid_tok = CstToken::CstToken(RawKind(4), "c")
+  let mid_node = CstNode::new_unclassified(RawKind(5), [
+    CstElement::Token(CstToken::CstToken(RawKind(6), "de")),
   ])
   let trailing = CstToken::CstToken(RawKind(7), "f")
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(leading),
     CstElement::Node(inner),
-    CstElement::Node(repeated),
+    CstElement::Token(mid_tok),
+    CstElement::Node(mid_node),
     CstElement::Token(trailing),
   ])
   let sn = SyntaxNode::from_cst(root, offset=10)
@@ -1296,20 +1293,6 @@ test "SyntaxNode::text on an empty node returns empty string" {
 }
 
 ///|
-test "SyntaxNode::text includes tokens inside RepeatGroup wrappers" {
-  let repeated = CstNode::new_unclassified(repeat_group_kind, [
-    CstElement::Token(CstToken::CstToken(RawKind(4), "b")),
-    CstElement::Token(CstToken::CstToken(RawKind(4), "c")),
-  ])
-  let root = CstNode::new_unclassified(RawKind(0), [
-    CstElement::Token(CstToken::CstToken(RawKind(1), "a")),
-    CstElement::Node(repeated),
-    CstElement::Token(CstToken::CstToken(RawKind(1), "d")),
-  ])
-  inspect(SyntaxNode::from_cst(root).text(), content="abcd")
-}
-
-///|
 test "SyntaxNode::text is offset-independent and matches span length" {
   let inner = CstNode::new_unclassified(RawKind(2), [
     CstElement::Token(CstToken::CstToken(RawKind(3), "abc")),
@@ -1461,22 +1444,4 @@ test "SyntaxNode::direct_elements_grouped_by does not split on nodes sharing the
   ])
   let groups = SyntaxNode::from_cst(root).direct_elements_grouped_by(RawKind(1))
   inspect(render_groups(groups), content="t9:a@0-1|n1@1-2|t9:b@2-3")
-}
-
-///|
-test "SyntaxNode::direct_elements_grouped_by splits on separators inside RepeatGroup wrappers" {
-  // RepeatGroup transparency: repeated parse rules emit `elem sep elem` inside
-  // a RepeatGroup wrapper; those separators must split exactly like direct ones.
-  let repeated = CstNode::new_unclassified(repeat_group_kind, [
-    CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
-    CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
-    CstElement::Token(CstToken::CstToken(RawKind(9), "c")),
-  ])
-  let root = CstNode::new_unclassified(RawKind(0), [
-    CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
-    CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
-    CstElement::Node(repeated),
-  ])
-  let groups = SyntaxNode::from_cst(root).direct_elements_grouped_by(RawKind(1))
-  inspect(render_groups(groups), content="t9:a@0-1 || t9:b@2-3 || t9:c@4-5")
 }

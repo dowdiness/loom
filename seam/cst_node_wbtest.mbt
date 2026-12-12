@@ -277,7 +277,7 @@ test "CstNode::child_node_at_offset large flat heterogeneous node (binary search
   let expected : Array[(CstNode, Int32, Int32)] = []
   let mut off = 0
   for i = 0; i < 30; i = i + 1 {
-    // Alternate node kinds so balance_children would never group them
+    // Alternate node kinds (heterogeneous sibling list)
     let kind = RawKind(10 + i % 3)
     let text = if i % 2 == 0 { "aa" } else { "bbb" }
     let node = CstNode::new_unclassified(kind, [
@@ -333,7 +333,7 @@ test "CstNode::child_node_at_offset skips zero-width tokens and nodes" {
 }
 
 ///|
-test "CstNode::child_node_at_offset traverses balanced repeat_group_kind transparently" {
+test "CstNode::child_node_at_offset indexes large homogeneous sibling lists" {
   let buf = EventBuffer::new()
   let item_kind = RawKind(50)
   let tok_kind = RawKind(2)
@@ -351,15 +351,8 @@ test "CstNode::child_node_at_offset traverses balanced repeat_group_kind transpa
     RawKind(100),
     policy=CstMetadataPolicy::unclassified(),
   )
-  // Verify EventBuffer actually produced repeat_group_kind wrappers
-  let mut has_rg = false
-  for elem in root.children() {
-    match elem {
-      Node(n) if n.kind() == repeat_group_kind => has_rg = true
-      _ => ()
-    }
-  }
-  assert_true(has_rg)
+  assert_true(root.child_ends is Some(_))
+  assert_eq(root.children().length(), count * 2 - 1)
   // Every item starts at i * 5 with length 4; separator at i * 5 + 4
   for i = 0; i < count; i = i + 1 {
     let start = i * 5
@@ -408,7 +401,7 @@ test "CstNode::with_replaced_child refreshes child_ends offset index" {
 }
 
 ///|
-test "CstNode::child_at_offset returns both tokens and nodes across flat and repeat_group" {
+test "CstNode::child_at_offset returns both tokens and nodes on indexed parents" {
   let buf = EventBuffer::new()
   let item_kind = RawKind(50)
   let tok_kind = RawKind(2)

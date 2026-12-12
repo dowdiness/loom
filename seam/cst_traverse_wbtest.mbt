@@ -147,15 +147,7 @@ test "each: single token" {
 }
 
 ///|
-test "CstNode::each: visible direct children flatten repeat groups" {
-  let repeated = CstNode::new_unclassified(repeat_group_kind, [
-    Token(CstToken::CstToken(RawKind(4), "c")),
-    Node(
-      CstNode::new_unclassified(RawKind(5), [
-        Token(CstToken::CstToken(RawKind(6), "d")),
-      ]),
-    ),
-  ])
+test "CstNode::each: visits direct children in source order" {
   let root = CstNode::new_unclassified(RawKind(0), [
     Token(CstToken::CstToken(RawKind(1), "a")),
     Node(
@@ -163,7 +155,12 @@ test "CstNode::each: visible direct children flatten repeat groups" {
         Token(CstToken::CstToken(RawKind(3), "b")),
       ]),
     ),
-    Node(repeated),
+    Token(CstToken::CstToken(RawKind(4), "c")),
+    Node(
+      CstNode::new_unclassified(RawKind(5), [
+        Token(CstToken::CstToken(RawKind(6), "d")),
+      ]),
+    ),
     Token(CstToken::CstToken(RawKind(7), "e")),
   ])
   let seen : Array[String] = []
@@ -186,12 +183,8 @@ test "CstNode::each: visible direct children flatten repeat groups" {
 test "CstNode::each: early termination" {
   let root = CstNode::new_unclassified(RawKind(0), [
     Token(CstToken::CstToken(RawKind(1), "a")),
-    Node(
-      CstNode::new_unclassified(repeat_group_kind, [
-        Token(CstToken::CstToken(RawKind(2), "b")),
-        Token(CstToken::CstToken(RawKind(3), "c")),
-      ]),
-    ),
+    Token(CstToken::CstToken(RawKind(2), "b")),
+    Token(CstToken::CstToken(RawKind(3), "c")),
     Token(CstToken::CstToken(RawKind(4), "d")),
   ])
   let seen : Array[String] = []
@@ -210,15 +203,7 @@ test "CstNode::each: early termination" {
 }
 
 ///|
-test "CstNode::direct_elements_iter: visible direct children flatten repeat groups" {
-  let repeated = CstNode::new_unclassified(repeat_group_kind, [
-    Token(CstToken::CstToken(RawKind(4), "c")),
-    Node(
-      CstNode::new_unclassified(RawKind(5), [
-        Token(CstToken::CstToken(RawKind(6), "d")),
-      ]),
-    ),
-  ])
+test "CstNode::direct_elements_iter: visits direct children in source order" {
   let root = CstNode::new_unclassified(RawKind(0), [
     Token(CstToken::CstToken(RawKind(1), "a")),
     Node(
@@ -226,7 +211,12 @@ test "CstNode::direct_elements_iter: visible direct children flatten repeat grou
         Token(CstToken::CstToken(RawKind(3), "b")),
       ]),
     ),
-    Node(repeated),
+    Token(CstToken::CstToken(RawKind(4), "c")),
+    Node(
+      CstNode::new_unclassified(RawKind(5), [
+        Token(CstToken::CstToken(RawKind(6), "d")),
+      ]),
+    ),
     Token(CstToken::CstToken(RawKind(7), "e")),
   ])
   let seen = root
