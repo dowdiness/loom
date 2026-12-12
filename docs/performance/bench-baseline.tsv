@@ -417,9 +417,6 @@ markdown: realistic doc - incremental (edit paragraph)	71690.00
 markdown: realistic doc - incremental (edit heading)	11910.00
 markdown: realistic doc - incremental (edit list item)	40880.00
 markdown: realistic doc - incremental (edit code block)	21220.00
-source list ownership walk: 16 nested levels	7080.00
-source list ownership walk: 64 nested levels	99720.00
-source list ownership walk: 256 nested levels	1510000.00
 same-line list facts: 1024 markers	4190000.00
 same-line list facts: 1024 markers stateless control	28660000.00
 reference definition: consecutive 256 tokenize	264140.00
@@ -534,12 +531,6 @@ perf residual: inline delimiter plan 512 motifs	1080000.00
 perf residual: inline delimiter plan 2048 motifs	6220000.00
 perf residual: complete inline analysis 512 motifs	2200000.00
 perf residual: complete inline analysis 2048 motifs	10780000.00
-detached fence source scan: 256 lines	2350000.00
-detached fence source scan: 1024 lines	37580000.00
-detached fence replay from middle: 1024 lines	257340.00
-detached fence replay from middle: 1024 lines stateless control	38030000.00
-detached fence replay: 256 lines	45670.00
-detached fence replay: 1024 lines	180980.00
 bench: delimiter resolver failed opener search R=512	55250.00
 bench: delimiter resolver failed opener search R=1024	114120.00
 bench: delimiter resolver failed opener search R=2048	224600.00

@@ -513,33 +513,12 @@ pub let markdown_grammar : @loom.Grammar[Token, SyntaxKind, Block] = @loom.Gramm
 )
 ```
 
-`MarkdownLexMode` tracks whether the lexer is at a line start, inside
-inline text, or inside a fenced code block (carrying the open fence
-length and fence character):
-
-```mbt nocheck
-///|
-pub(all) enum MarkdownLexMode {
-  LineStart
-  Inline
-  CodeBlock(Int32, Char)
-}
-```
-
-For detached stepping, use an opaque `MarkdownLexSession`. `session.step`
-returns the next token plus the mode to use for the following token. The
-session owns replay and line-fact caches for one lexer lifecycle without
-changing token semantics:
-
-```mbt nocheck
-///|
-let session = MarkdownLexSession()
-let (step, next_mode) = session.step(source, offset, mode)
-```
-
-A session automatically invalidates source-derived state when the source
-changes. Call `session.reset()` when the caller explicitly ends a lifecycle.
-Do not share a session between independent source streams.
+The internal `MarkdownLexMode` tracks whether the lexer is at a line start,
+inside inline text, inside an HTML block, or inside a fenced code block
+(carrying the open fence length, fence character, opening indentation, and
+any enclosing blockquote indentations). Each parser's lexer shell owns a
+private `MarkdownLexSession` that caches per-source line facts and line-end
+hints without exposing mutable lexer state in the public API.
 
 ## AST
 

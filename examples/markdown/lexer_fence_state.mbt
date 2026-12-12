@@ -1,12 +1,5 @@
 ///|
-priv struct SourceFenceCandidate {
-  marker_start : Int32
-  run_len : Int32
-}
-
-///|
 priv struct SourceListMarkerFacts {
-  marker_indent : Int32
   content_indent : Int32
   content_start : Int32
 }
@@ -73,115 +66,7 @@ fn source_line_list_marker_facts(
   } else {
     content_column
   }
-  Some(SourceListMarkerFacts::{ marker_indent, content_indent, content_start, })
-}
-
-///|
-/// True when an indented line is structurally owned by a preceding list item.
-/// Root-level four-space code must not become a detached fence candidate, while
-/// fences nested below a list marker still need their opening column recovered.
-fn source_line_is_list_owned(
-  input : String,
-  line_start : Int32,
-  line_indent : Int32,
-) -> Bool {
-  let mut cursor = line_start
-  let mut required_indent = line_indent
-  while cursor > 0 {
-    let previous_start = previous_source_line_start(input, cursor).unwrap()
-    let previous_end = find_line_end(input, previous_start)
-    if line_is_blank(input, previous_start, previous_end) {
-      cursor = previous_start
-      continue
-    }
-    let (_, previous_indent) = leading_indent_end_offset_and_column(
-      input, previous_start, 0,
-    )
-    match source_line_list_marker_facts(input, previous_start, previous_end) {
-      Some(facts) if facts.content_indent <= required_indent &&
-        required_indent < facts.content_indent + 4 => {
-        if facts.marker_indent <= 3 {
-          return true
-        }
-        required_indent = facts.marker_indent
-        cursor = previous_start
-        continue
-      }
-      Some(_) => return false
-      None if previous_indent == 0 => return false
-      None => cursor = previous_start
-    }
-  }
-  false
-}
-
-///|
-/// Find a fence marker at the start of a source line, after the line's
-/// whitespace and block-container prefixes. This is only a source-derived
-/// fallback for detached/public mode stepping; the stateful lexer records the
-/// opening column when it enters CodeBlock mode.
-fn source_fence_candidate(
-  input : String,
-  line_start : Int32,
-  line_end : Int32,
-  fence_len : Int32,
-  fence_character : Char,
-) -> SourceFenceCandidate? {
-  let (start, leading_indent) = leading_indent_end_offset_and_column(
-    input, line_start, 0,
-  )
-  guard leading_indent <= 3 ||
-    source_line_is_list_owned(input, line_start, leading_indent) else {
-    return None
-  }
-  let mut cursor = start
-  let mut scanning_prefix = true
-  while scanning_prefix {
-    scanning_prefix = false
-    while cursor < line_end {
-      match char_at(input, cursor) {
-        Some(' ') | Some('\t') => cursor += 1
-        _ => break
-      }
-    }
-    match char_at(input, cursor) {
-      Some('>') => {
-        cursor += 1
-        scanning_prefix = true
-      }
-      Some('-') | Some('*') | Some('+') if cursor + 1 < line_end =>
-        match char_at(input, cursor + 1) {
-          Some(' ') | Some('\t') => {
-            cursor += 2
-            scanning_prefix = true
-          }
-          _ => ()
-        }
-      Some(ch) if is_decimal_digit(ch) =>
-        match ordered_list_marker_at(input, cursor) {
-          Some(_) => {
-            cursor += count_ordered_marker_digits(input, cursor) + 2
-            scanning_prefix = true
-          }
-          None => ()
-        }
-      _ => ()
-    }
-  }
-  while cursor < line_end {
-    match char_at(input, cursor) {
-      Some(' ') | Some('\t') => cursor += 1
-      _ => break
-    }
-  }
-  let marker_start = cursor
-  let run_len = count_fence_characters(input, marker_start, fence_character)
-  guard run_len >= fence_len else { return None }
-  let info_start = marker_start + run_len
-  if fence_character == '`' && input[info_start:line_end].contains("`") {
-    return None
-  }
-  Some(SourceFenceCandidate::{ marker_start, run_len, })
+  Some(SourceListMarkerFacts::{ content_indent, content_start, })
 }
 
 ///|
@@ -207,8 +92,7 @@ fn source_quote_marker_list_indent(
   let mut line = line_start
   while previous_source_line_start(input, line) is Some(previous) {
     line = previous
-    guard quoted_code_prefix_end(input, line, Some(outer_indents))
-      is Some(start) else {
+    guard quoted_code_prefix_end(input, line, outer_indents) is Some(start) else {
       return 0
     }
     let line_end = find_line_end(input, start)
@@ -255,14 +139,14 @@ fn source_quote_marker_list_indent(
 }
 
 ///|
-/// Required list indentation before each physical quote marker. Record it once
-/// at the opening fence; quote-local optional indentation remains a 0..3 band.
+/// Required list indentation before each physical quote marker. Recorded once
+/// into `QuotedCodeBlock` when opening the fence; quote-local optional
+/// indentation remains a 0..3 band.
 fn source_fence_quote_indents(
   input : String,
   line_start : Int32,
   fence_start : Int32,
-) -> Array[Int32]? {
-  guard input[line_start:fence_start].contains(">") else { return None }
+) -> Array[Int32] {
   let indents : Array[Int32] = []
   let mut cursor = line_start
   let mut owned_indent = 0
@@ -317,10 +201,9 @@ fn source_fence_quote_indents(
     }
   }
   if indents.is_empty() {
-    None
-  } else {
-    Some(indents)
+    abort("QuotedCodeBlock requires at least one '>' prefix")
   }
+  indents
 }
 
 ///|
@@ -328,24 +211,16 @@ fn source_fence_quote_indents(
 fn quoted_code_prefix_end(
   input : String,
   start : Int32,
-  quote_indents : Array[Int32]?,
+  quote_indents : Array[Int32],
 ) -> Int32? {
-  let depth = match quote_indents {
-    Some(indents) => indents.length()
-    None => 1
-  }
   let mut end = start
   let mut column = 0
   let mut content_column = 0
-  for index = 0; index < depth; index = index + 1 {
+  for required_indent in quote_indents {
     let (marker, marker_column) = leading_indent_end_offset_and_column(
       input, end, column,
     )
     let indent = marker_column - content_column
-    let required_indent = match quote_indents {
-      Some(indents) => indents[index]
-      None => 0
-    }
     guard indent >= required_indent &&
       indent <= required_indent + 3 &&
       char_at(input, marker) is Some('>') else {
@@ -369,31 +244,10 @@ fn quoted_code_prefix_end(
 ///|
 /// The closing fence may be preceded by up to three literal spaces, or by
 /// the opening indentation when that indentation is deeper.
-fn code_block_max_leading_spaces(opening_indent : Int32?) -> Int32 {
-  match opening_indent {
-    Some(indent) if indent >= 4 => indent
-    _ => 3
+fn code_block_max_leading_spaces(opening_indent : Int32) -> Int32 {
+  if opening_indent >= 4 {
+    opening_indent
+  } else {
+    3
   }
-}
-
-///|
-/// Mirror lex_code_block's raw closing-fence rule for detached mode replay:
-/// only literal leading spaces are skipped, and the fence tail must be blank.
-fn source_code_block_close_candidate(
-  input : String,
-  line_start : Int32,
-  fence_len : Int32,
-  fence_character : Char,
-  opening_indent : Int32,
-) -> Bool {
-  let max_leading_spaces = code_block_max_leading_spaces(Some(opening_indent))
-  let mut fence_start = line_start
-  let mut leading_spaces = 0
-  while leading_spaces < max_leading_spaces &&
-        char_at(input, fence_start) is Some(' ') {
-    fence_start += 1
-    leading_spaces += 1
-  }
-  code_fence_close_end(input, fence_start, fence_len, fence_character)
-  is Some(_)
 }

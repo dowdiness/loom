@@ -559,6 +559,25 @@ fn lex_line_start(
 }
 
 ///|
+fn opening_fence_mode(
+  input : String,
+  pos : Int32,
+  fence_len : Int32,
+  fence_char : Char,
+  line_facts_cache : LineFactsCache,
+  quoted : Bool,
+) -> MarkdownLexMode {
+  let opening_indent = visual_column_at_offset(input, pos)
+  if quoted {
+    let facts = line_facts_cache.facts_at(input, pos)
+    let quote_indents = source_fence_quote_indents(input, facts.line_start, pos)
+    QuotedCodeBlock(fence_len~, fence_char~, opening_indent~, quote_indents~)
+  } else {
+    CodeBlock(fence_len~, fence_char~, opening_indent~)
+  }
+}
+
+///|
 fn lex_code_fence(
   input : String,
   pos : Int32,
@@ -579,11 +598,9 @@ fn lex_code_fence(
         if info_text.contains("`") {
           (@loom.LexStep::Token(Backtick, len=length), Inline)
         } else {
-          let mode = if quoted {
-            QuotedCodeBlock(length, fence_character)
-          } else {
-            CodeBlock(length, fence_character)
-          }
+          let mode = opening_fence_mode(
+            input, pos, length, fence_character, line_facts_cache, quoted,
+          )
           (
             @loom.LexStep::Token(
               CodeFenceOpen(length, detach_lexeme(info_text[:])),
@@ -608,11 +625,9 @@ fn lex_code_fence(
       }
     }
     let info : StringView = input[pos + n:info_end]
-    let mode = if quoted {
-      QuotedCodeBlock(n, fence_character)
-    } else {
-      CodeBlock(n, fence_character)
-    }
+    let mode = opening_fence_mode(
+      input, pos, n, fence_character, line_facts_cache, quoted,
+    )
     (
       @loom.LexStep::Token(
         CodeFenceOpen(n, detach_lexeme(info)),
@@ -806,7 +821,7 @@ fn lex_quoted_code_block_line_prefix(
   input : String,
   pos : Int32,
   mode : MarkdownLexMode,
-  quote_indents : Array[Int32]?,
+  quote_indents : Array[Int32],
 ) -> (@loom.LexStep[Token], MarkdownLexMode)? {
   let line_start = line_start_offset(input, pos)
   guard input[line_start:pos].is_blank() else { return None }
@@ -844,11 +859,10 @@ fn lex_code_block_newline(
   pos : Int32,
   rest : StringView,
   mode : MarkdownLexMode,
-  quote_indents : Array[Int32]?,
 ) -> (@loom.LexStep[Token], MarkdownLexMode) {
   let after_newline = rest.start_offset()
   let next_mode = match mode {
-    QuotedCodeBlock(_, _) =>
+    QuotedCodeBlock(quote_indents~, ..) =>
       if quoted_code_prefix_end(input, after_newline, quote_indents) is None {
         LineStart
       } else {
@@ -895,7 +909,7 @@ fn code_block_close_end_at(
   pos : Int32,
   fence_len : Int32,
   fence_character : Char,
-  opening_indent : Int32?,
+  opening_indent : Int32,
 ) -> Int32? {
   let max_leading_spaces = code_block_max_leading_spaces(opening_indent)
   let mut fence_start = pos
@@ -915,9 +929,8 @@ fn lex_code_block_body(
   pos : Int32,
   fence_len : Int32,
   fence_character : Char,
-  opening_indent : Int32?,
+  opening_indent : Int32,
   mode : MarkdownLexMode,
-  quote_indents~ : Array[Int32]? = None,
 ) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, mode)
@@ -931,7 +944,7 @@ fn lex_code_block_body(
     None =>
       match input.legacy_view(start=pos) {
         ['\r', '\n', .. rest] | ['\r', .. rest] | ['\n', .. rest] =>
-          lex_code_block_newline(input, pos, rest, mode, quote_indents)
+          lex_code_block_newline(input, pos, rest, mode)
         _ => emit_code_text_line(input, pos, mode)
       }
   }
@@ -943,9 +956,9 @@ fn lex_quoted_code_block(
   pos : Int32,
   fence_len : Int32,
   fence_character : Char,
-  opening_indent : Int32?,
+  opening_indent : Int32,
   mode : MarkdownLexMode,
-  quote_indents : Array[Int32]?,
+  quote_indents : Array[Int32],
   line_facts_cache : LineFactsCache,
 ) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
@@ -961,13 +974,7 @@ fn lex_quoted_code_block(
     return lex_line_start(input, pos, None, line_facts_cache)
   }
   lex_code_block_body(
-    input,
-    pos,
-    fence_len,
-    fence_character,
-    opening_indent,
-    mode,
-    quote_indents~,
+    input, pos, fence_len, fence_character, opening_indent, mode,
   )
 }
 
@@ -1072,15 +1079,13 @@ fn lex_html_block_until(
 }
 
 ///|
-/// Mode-aware lex step with private context supplied by the imperative shell.
-fn markdown_lex_step_inner_with_context(
+/// Mode-aware lex step with session-owned acceleration caches.
+fn lex_step(
   input : String,
   pos : Int32,
   mode : MarkdownLexMode,
   line_end_hint : Int32?,
-  opening_indent : Int32?,
   line_facts_cache : LineFactsCache,
-  quote_indents~ : Array[Int32]? = None,
 ) -> (@loom.LexStep[Token], MarkdownLexMode) {
   if pos >= input.length() {
     return (Done, mode)
@@ -1090,34 +1095,14 @@ fn markdown_lex_step_inner_with_context(
     BlockQuoteLineStart =>
       lex_block_quote_line_start(input, pos, line_end_hint, line_facts_cache)
     Inline | InlineAfterLineAnchor => lex_inline(input, pos, line_facts_cache)
-    CodeBlock(n, fence_character) =>
+    CodeBlock(fence_len~, fence_char~, opening_indent~) =>
       lex_code_block_body(
-        input,
-        pos,
-        n,
-        fence_character,
-        match opening_indent {
-          Some(_) => opening_indent
-          None =>
-            source_derived_code_block_indent(input, pos, n, fence_character)
-        },
-        mode,
+        input, pos, fence_len, fence_char, opening_indent, mode,
       )
-    QuotedCodeBlock(n, fence_character) => {
-      let (indent, indents) = match opening_indent {
-        Some(indent) => (Some(indent), quote_indents)
-        None => {
-          let (_, indent, indents) = source_fence_replay_until(
-            source_fence_replay_initial(input, n, fence_character),
-            pos,
-          )
-          (indent, indents)
-        }
-      }
+    QuotedCodeBlock(fence_len~, fence_char~, opening_indent~, quote_indents~) =>
       lex_quoted_code_block(
-        input, pos, n, fence_character, indent, mode, indents, line_facts_cache,
+        input, pos, fence_len, fence_char, opening_indent, mode, quote_indents, line_facts_cache,
       )
-    }
     HtmlBlockRaw => lex_html_block_raw(input, pos, line_facts_cache)
     HtmlBlockUntil(delimiter) => lex_html_block_until(input, pos, delimiter)
     HtmlBlockEndLine => lex_html_block_end_line(input, pos)

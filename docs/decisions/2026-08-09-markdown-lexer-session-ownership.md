@@ -4,7 +4,13 @@
 **Status:** Accepted
 **Amended:** 2026-12-02 — `markdown_lex_step` and `markdown_mode_lexer` are no
 longer public; `MarkdownLexSession` is the only detached stepping API.
-**Issues:** [#908](https://github.com/dowdiness/loom/issues/908)
+**Amended:** 2026-12-12 ([#973](https://github.com/dowdiness/loom/issues/973)) —
+`MarkdownLexMode` and `MarkdownLexSession` are package-private; `CodeBlock` and
+`QuotedCodeBlock` carry `opening_indent` (and `quote_indents`) directly in the
+mode, removing `detached_fence_replay.mbt`, `DetachedCodeBlockIndentCache`,
+fence continuation fields, and source-replay fallbacks. `MarkdownLexSession` now
+owns only a single `cache : SourceCache?` (`source`, `line_facts`, `line_end`).
+**Issues:** [#908](https://github.com/dowdiness/loom/issues/908), [#973](https://github.com/dowdiness/loom/issues/973)
 **Implementation plan:** [Issue #908](https://github.com/dowdiness/loom/issues/908)
 
 ## Context

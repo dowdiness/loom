@@ -319,29 +319,6 @@ pub fn MarkdownIRView::equal(Self, Self) -> Bool
 pub fn MarkdownIRView::not_equal(Self, Self) -> Bool
 pub fn MarkdownIRView::to_repr(Self) -> @debug.Repr
 
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownLexMode {
-  LineStart
-  BlockQuoteLineStart
-  Inline
-  InlineAfterLineAnchor
-  CodeBlock(Int32, Char)
-  QuotedCodeBlock(Int32, Char)
-  HtmlBlockRaw
-  HtmlBlockUntil(String)
-  HtmlBlockEndLine
-}
-pub fn MarkdownLexMode::equal(Self, Self) -> Bool
-pub fn MarkdownLexMode::not_equal(Self, Self) -> Bool
-pub fn MarkdownLexMode::to_repr(Self) -> @debug.Repr
-
-pub struct MarkdownLexSession {
-  // private fields
-}
-pub fn MarkdownLexSession::MarkdownLexSession() -> Self
-pub fn MarkdownLexSession::reset(Self) -> Unit
-pub fn MarkdownLexSession::step(Self, String, Int32, MarkdownLexMode) -> (@loom.LexStep[Token], MarkdownLexMode)
-
 pub(all) struct MarkdownNode {
   // private fields
 }

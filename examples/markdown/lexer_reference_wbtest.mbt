@@ -6,12 +6,5 @@ fn markdown_lex_step(
   pos : Int32,
   mode : MarkdownLexMode,
 ) -> (@loom.LexStep[Token], MarkdownLexMode) {
-  markdown_lex_step_inner_with_context(
-    input,
-    pos,
-    mode,
-    None,
-    None,
-    LineFactsCache(),
-  )
+  lex_step(input, pos, mode, None, LineFactsCache())
 }
