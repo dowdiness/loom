@@ -425,7 +425,7 @@ fn rebase_subtree_to_source_unchecked(
   source_start : Int32,
   policy : CstMetadataPolicy,
 ) -> CstNode raise Failure {
-  let children : Array[CstElement] = []
+  let children : Array[CstElement] = Array(capacity=node.children.length())
   let mut offset = source_start
   for child in node.children {
     match child {
@@ -468,6 +468,65 @@ fn rebuild_subtree_for_source(
 }
 
 ///|
+/// Rebuild a reused subtree while interning every source-backed token.
+fn rebuild_subtree_interned(
+  node : CstNode,
+  interner : Interner,
+  policy : CstMetadataPolicy,
+) -> CstNode raise Failure {
+  let children : Array[CstElement] = Array(capacity=node.children.length())
+  for child in node.children {
+    match child {
+      CstElement::Token(t) => {
+        let token = if t.is_source_backed() {
+          interner.intern_token(t.kind, t.text())
+        } else {
+          CstToken::synthetic_zero_width(t.kind)
+        }
+        children.push(CstElement::Token(token))
+      }
+      CstElement::Node(n) => {
+        let rebuilt = rebuild_subtree_interned(n, interner, policy)
+        children.push(CstElement::Node(rebuilt))
+      }
+    }
+  }
+  CstNode::new_owned(node.kind, children, policy~)
+}
+
+///|
+/// Recursively re-intern a CstNode subtree: every token passes through
+/// intern_token, every node through intern_node. For already-interned trees
+/// (from a previous build_tree_fully_interned call), all lookups are O(1)
+/// cache hits via physical_equal. For non-interned trees, this ensures the
+/// result is fully canonical.
+fn re_intern_subtree(
+  node : CstNode,
+  interner : Interner,
+  node_interner : NodeInterner,
+  policy : CstMetadataPolicy,
+) -> CstNode raise Failure {
+  let children : Array[CstElement] = Array(capacity=node.children.length())
+  for child in node.children {
+    match child {
+      CstElement::Token(t) => {
+        let token = if t.is_source_backed() {
+          interner.intern_token(t.kind, t.text())
+        } else {
+          CstToken::synthetic_zero_width(t.kind)
+        }
+        children.push(CstElement::Token(token))
+      }
+      CstElement::Node(n) => {
+        let interned = re_intern_subtree(n, interner, node_interner, policy)
+        children.push(CstElement::Node(interned))
+      }
+    }
+  }
+  node_interner.intern_node(CstNode::new_owned(node.kind, children, policy~))
+}
+
+///|
 /// Validate every reused subtree before construction or interning begins.
 fn preflight_reuse_policies(
   events : Array[BufferedEvent],
@@ -486,6 +545,297 @@ fn preflight_reuse_policies(
       _ => ()
     }
   }
+}
+
+///|
+/// Statically-dispatched materialization strategy for the shared buffered
+/// event-stream walker.
+priv trait BufferedTreeMaterializer {
+  fn materialize_token(Self, RawKind, StringView) -> CstToken
+  fn finish_node(Self, RawKind, Array[CstElement], CstMetadataPolicy) -> CstElement raise Failure
+  fn finish_root(Self, RawKind, Array[CstElement], CstMetadataPolicy) -> CstNode raise Failure = _
+  fn reuse_node(Self, CstNode, CstMetadataPolicy) -> CstElement raise Failure
+  fn reuse_node_at(Self, CstNode, String, Int32, CstMetadataPolicy) -> CstElement raise Failure = _
+  fn reuse_node_at_unchecked(Self, CstNode, String, Int32, CstMetadataPolicy) -> CstElement raise Failure = _
+}
+
+///|
+impl BufferedTreeMaterializer with fn finish_root(
+  _self,
+  root_kind,
+  children,
+  policy,
+) {
+  CstNode::new_owned(root_kind, children, policy~)
+}
+
+///|
+/// Interned strategies canonicalize every source-backed token onto its own
+/// short owned string, so rebased reuse delegates directly to `reuse_node`.
+impl BufferedTreeMaterializer with fn reuse_node_at(
+  self,
+  node,
+  _source,
+  _source_start,
+  policy,
+) {
+  self.reuse_node(node, policy)
+}
+
+///|
+impl BufferedTreeMaterializer with fn reuse_node_at_unchecked(
+  self,
+  node,
+  _source,
+  _source_start,
+  policy,
+) {
+  self.reuse_node(node, policy)
+}
+
+///|
+priv struct PlainTreeMaterializer {
+  // Share repeated single-token nodes without retaining an unbounded intern table.
+  // Restrict comparisons to these leaves so Eq cannot traverse a large subtree.
+  mut previous_single_token_node : CstElement?
+}
+
+///|
+impl BufferedTreeMaterializer for PlainTreeMaterializer with fn materialize_token(
+  _self,
+  kind,
+  text,
+) {
+  CstToken::CstToken(kind, text)
+}
+
+///|
+impl BufferedTreeMaterializer for PlainTreeMaterializer with fn finish_node(
+  self,
+  kind,
+  raw_children,
+  policy,
+) {
+  let node = CstNode::new_owned(kind, raw_children, policy~)
+  let element = CstElement::Node(node)
+  if raw_children.length() == 1 && raw_children[0] is CstElement::Token(_) {
+    match self.previous_single_token_node {
+      Some(previous) if previous == element => previous
+      _ => {
+        self.previous_single_token_node = Some(element)
+        element
+      }
+    }
+  } else {
+    element
+  }
+}
+
+///|
+impl BufferedTreeMaterializer for PlainTreeMaterializer with fn reuse_node(
+  _self,
+  node,
+  policy,
+) {
+  CstElement::Node(rebuild_subtree_owned(node, policy))
+}
+
+///|
+impl BufferedTreeMaterializer for PlainTreeMaterializer with fn reuse_node_at(
+  _self,
+  node,
+  source,
+  source_start,
+  policy,
+) {
+  CstElement::Node(
+    rebuild_subtree_for_source(node, source, source_start, policy),
+  )
+}
+
+///|
+impl BufferedTreeMaterializer for PlainTreeMaterializer with fn reuse_node_at_unchecked(
+  _self,
+  node,
+  source,
+  source_start,
+  policy,
+) {
+  CstElement::Node(
+    rebase_subtree_to_source_unchecked(node, source, source_start, policy),
+  )
+}
+
+///|
+priv struct InternedTreeMaterializer {
+  interner : Interner
+}
+
+///|
+impl BufferedTreeMaterializer for InternedTreeMaterializer with fn materialize_token(
+  self,
+  kind,
+  text,
+) {
+  self.interner.intern_token(kind, text)
+}
+
+///|
+impl BufferedTreeMaterializer for InternedTreeMaterializer with fn finish_node(
+  _self,
+  kind,
+  raw_children,
+  policy,
+) {
+  CstElement::Node(CstNode::new_owned(kind, raw_children, policy~))
+}
+
+///|
+impl BufferedTreeMaterializer for InternedTreeMaterializer with fn reuse_node(
+  self,
+  node,
+  policy,
+) {
+  CstElement::Node(rebuild_subtree_interned(node, self.interner, policy))
+}
+
+///|
+priv struct FullyInternedTreeMaterializer {
+  interner : Interner
+  node_interner : NodeInterner
+}
+
+///|
+impl BufferedTreeMaterializer for FullyInternedTreeMaterializer with fn materialize_token(
+  self,
+  kind,
+  text,
+) {
+  self.interner.intern_token(kind, text)
+}
+
+///|
+impl BufferedTreeMaterializer for FullyInternedTreeMaterializer with fn finish_node(
+  self,
+  kind,
+  raw_children,
+  policy,
+) {
+  CstElement::Node(
+    self.node_interner.intern_node(
+      CstNode::new_owned(kind, raw_children, policy~),
+    ),
+  )
+}
+
+///|
+impl BufferedTreeMaterializer for FullyInternedTreeMaterializer with fn finish_root(
+  self,
+  root_kind,
+  children,
+  policy,
+) {
+  self.node_interner.intern_node(
+    CstNode::new_owned(root_kind, children, policy~),
+  )
+}
+
+///|
+impl BufferedTreeMaterializer for FullyInternedTreeMaterializer with fn reuse_node(
+  self,
+  node,
+  policy,
+) {
+  CstElement::Node(
+    re_intern_subtree(node, self.interner, self.node_interner, policy),
+  )
+}
+
+///|
+/// Shared buffered event-stream walker parameterized by a statically-dispatched
+/// materialization strategy.
+fn[M : BufferedTreeMaterializer] build_tree_buffered_with(
+  events : Array[BufferedEvent],
+  root_kind : RawKind,
+  policy : CstMetadataPolicy,
+  materializer : M,
+) -> CstNode raise {
+  preflight_reuse_policies(events, policy)
+  // stack and kinds move in lockstep:
+  // - StartNode pushes one frame + one kind
+  // - FinishNode pops one frame + one kind
+  //
+  // stack[0] / kinds[0] represent the implicit root passed in root_kind.
+  let stack : Array[Array[CstElement]] = [[]]
+  let kinds : Array[RawKind] = [root_kind]
+  for event in events {
+    match event {
+      BufferedStartNode(kind) => {
+        stack.push([])
+        kinds.push(kind)
+      }
+      BufferedFinishNode => {
+        let raw_children = match stack.pop() {
+          Some(c) => c
+          None => raise EventStreamError::UnbalancedFinish
+        }
+        let kind = match kinds.pop() {
+          Some(k) => k
+          None => raise EventStreamError::UnbalancedFinish
+        }
+        let element = M::finish_node(materializer, kind, raw_children, policy)
+        match stack.last() {
+          Some(parent) => parent.push(element)
+          None => raise EventStreamError::UnbalancedFinish
+        }
+      }
+      BufferedToken(kind, text) => {
+        let token = M::materialize_token(materializer, kind, text)
+        match stack.last() {
+          Some(top) => top.push(CstElement::Token(token))
+          None => raise EventStreamError::OrphanedEvent
+        }
+      }
+      BufferedSyntheticZeroWidthToken(kind) => {
+        let token = CstToken::synthetic_zero_width(kind)
+        match stack.last() {
+          Some(top) => top.push(CstElement::Token(token))
+          None => raise EventStreamError::OrphanedEvent
+        }
+      }
+      BufferedReuseNode(node) => {
+        let element = M::reuse_node(materializer, node, policy)
+        match stack.last() {
+          Some(parent) => parent.push(element)
+          None => raise EventStreamError::OrphanedEvent
+        }
+      }
+      BufferedReuseNodeAt(node, source, source_start) => {
+        let element = M::reuse_node_at(
+          materializer, node, source, source_start, policy,
+        )
+        match stack.last() {
+          Some(parent) => parent.push(element)
+          None => raise EventStreamError::OrphanedEvent
+        }
+      }
+      BufferedReuseNodeAtUnchecked(node, source, source_start) => {
+        let element = M::reuse_node_at_unchecked(
+          materializer, node, source, source_start, policy,
+        )
+        match stack.last() {
+          Some(parent) => parent.push(element)
+          None => raise EventStreamError::OrphanedEvent
+        }
+      }
+      // Unclaimed marks are expected and intentionally ignored.
+      BufferedTombstone => ()
+    }
+  }
+  if stack.length() != 1 {
+    raise EventStreamError::UnbalancedStart(missing_finishes=stack.length() - 1)
+  }
+  M::finish_root(materializer, root_kind, stack[0], policy)
 }
 
 ///|
@@ -511,134 +861,15 @@ pub fn build_tree_interned(
 }
 
 ///|
-fn intern_reuse_tokens_only(
-  node : CstNode,
-  interner : Interner,
-) -> CstElement raise Failure {
-  CstElement::Node(node).map(elem => {
-    match elem {
-      Token(t) =>
-        if t.is_source_backed() {
-          Token(interner.intern_token(t.kind, t.text()))
-        } else {
-          Token(CstToken::synthetic_zero_width(t.kind))
-        }
-      _ => elem
-    }
-  })
-}
-
-///|
 fn build_tree_interned_buffered(
   events : Array[BufferedEvent],
   root_kind : RawKind,
   interner : Interner,
   policy~ : CstMetadataPolicy,
 ) -> CstNode raise {
-  preflight_reuse_policies(events, policy)
-  let stack : Array[Array[CstElement]] = [[]]
-  let kinds : Array[RawKind] = [root_kind]
-  for event in events {
-    match event {
-      BufferedStartNode(kind) => {
-        stack.push([])
-        kinds.push(kind)
-      }
-      BufferedFinishNode => {
-        let raw_children = match stack.pop() {
-          Some(c) => c
-          None => raise EventStreamError::UnbalancedFinish
-        }
-        let kind = match kinds.pop() {
-          Some(k) => k
-          None => raise EventStreamError::UnbalancedFinish
-        }
-        let node = CstNode::new_owned(kind, raw_children, policy~)
-        match stack.last() {
-          Some(parent) => parent.push(Node(node))
-          None => raise EventStreamError::UnbalancedFinish
-        }
-      }
-      BufferedToken(kind, text) => {
-        let token = interner.intern_token(kind, text)
-        match stack.last() {
-          Some(top) => top.push(CstElement::Token(token))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedSyntheticZeroWidthToken(kind) => {
-        let token = CstToken::synthetic_zero_width(kind)
-        match stack.last() {
-          Some(top) => top.push(CstElement::Token(token))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedReuseNode(node) => {
-        let interned = intern_reuse_tokens_only(node, interner)
-        match stack.last() {
-          Some(parent) => parent.push(interned)
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedReuseNodeAt(node, source, source_start) => {
-        let rebased = rebuild_subtree_for_source(
-          node, source, source_start, policy,
-        )
-        let interned = intern_reuse_tokens_only(rebased, interner)
-        match stack.last() {
-          Some(parent) => parent.push(interned)
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedReuseNodeAtUnchecked(node, source, source_start) => {
-        let rebased = rebase_subtree_to_source_unchecked(
-          node, source, source_start, policy,
-        )
-        let interned = intern_reuse_tokens_only(rebased, interner)
-        match stack.last() {
-          Some(parent) => parent.push(interned)
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedTombstone => ()
-    }
-  }
-  if stack.length() != 1 {
-    raise EventStreamError::UnbalancedStart(missing_finishes=stack.length() - 1)
-  }
-  CstNode::new_owned(root_kind, stack[0], policy~)
-}
-
-///|
-/// Recursively re-intern a CstNode subtree: every token passes through
-/// intern_token, every node through intern_node. For already-interned trees
-/// (from a previous build_tree_fully_interned call), all lookups are O(1)
-/// cache hits via physical_equal. For non-interned trees, this ensures the
-/// result is fully canonical.
-fn re_intern_subtree(
-  node : CstNode,
-  interner : Interner,
-  node_interner : NodeInterner,
-  policy : CstMetadataPolicy,
-) -> CstNode raise Failure {
-  let children : Array[CstElement] = []
-  for child in node.children {
-    match child {
-      CstElement::Token(t) => {
-        let token = if t.is_source_backed() {
-          interner.intern_token(t.kind, t.text())
-        } else {
-          CstToken::synthetic_zero_width(t.kind)
-        }
-        children.push(CstElement::Token(token))
-      }
-      CstElement::Node(n) => {
-        let interned = re_intern_subtree(n, interner, node_interner, policy)
-        children.push(CstElement::Node(interned))
-      }
-    }
-  }
-  node_interner.intern_node(CstNode::new_owned(node.kind, children, policy~))
+  build_tree_buffered_with(events, root_kind, policy, InternedTreeMaterializer::{
+    interner,
+  })
 }
 
 ///|
@@ -673,84 +904,10 @@ fn build_tree_fully_interned_buffered(
   node_interner : NodeInterner,
   policy~ : CstMetadataPolicy,
 ) -> CstNode raise {
-  preflight_reuse_policies(events, policy)
-  let stack : Array[Array[CstElement]] = [[]]
-  let kinds : Array[RawKind] = [root_kind]
-  for event in events {
-    match event {
-      BufferedStartNode(kind) => {
-        stack.push([])
-        kinds.push(kind)
-      }
-      BufferedFinishNode => {
-        let raw_children = match stack.pop() {
-          Some(c) => c
-          None => raise EventStreamError::UnbalancedFinish
-        }
-        let kind = match kinds.pop() {
-          Some(k) => k
-          None => raise EventStreamError::UnbalancedFinish
-        }
-        let node = node_interner.intern_node(
-          CstNode::new_owned(kind, raw_children, policy~),
-        )
-        match stack.last() {
-          Some(parent) => parent.push(Node(node))
-          None => raise EventStreamError::UnbalancedFinish
-        }
-      }
-      BufferedToken(kind, text) => {
-        let token = interner.intern_token(kind, text)
-        match stack.last() {
-          Some(top) => top.push(CstElement::Token(token))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedSyntheticZeroWidthToken(kind) => {
-        let token = CstToken::synthetic_zero_width(kind)
-        match stack.last() {
-          Some(top) => top.push(CstElement::Token(token))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedReuseNode(node) => {
-        let interned = re_intern_subtree(node, interner, node_interner, policy)
-        match stack.last() {
-          Some(parent) => parent.push(Node(interned))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedReuseNodeAt(node, source, source_start) => {
-        let rebased = rebuild_subtree_for_source(
-          node, source, source_start, policy,
-        )
-        let interned = re_intern_subtree(
-          rebased, interner, node_interner, policy,
-        )
-        match stack.last() {
-          Some(parent) => parent.push(Node(interned))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedReuseNodeAtUnchecked(node, source, source_start) => {
-        let rebased = rebase_subtree_to_source_unchecked(
-          node, source, source_start, policy,
-        )
-        let interned = re_intern_subtree(
-          rebased, interner, node_interner, policy,
-        )
-        match stack.last() {
-          Some(parent) => parent.push(Node(interned))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedTombstone => ()
-    }
-  }
-  if stack.length() != 1 {
-    raise EventStreamError::UnbalancedStart(missing_finishes=stack.length() - 1)
-  }
-  node_interner.intern_node(CstNode::new_owned(root_kind, stack[0], policy~))
+  build_tree_buffered_with(events, root_kind, policy, FullyInternedTreeMaterializer::{
+    interner,
+    node_interner,
+  })
 }
 
 ///|
@@ -775,98 +932,9 @@ fn build_tree_buffered(
   root_kind : RawKind,
   policy~ : CstMetadataPolicy,
 ) -> CstNode raise {
-  preflight_reuse_policies(events, policy)
-  // stack and kinds move in lockstep:
-  // - StartNode pushes one frame + one kind
-  // - FinishNode pops one frame + one kind
-  //
-  // stack[0] / kinds[0] represent the implicit root passed in root_kind.
-  let stack : Array[Array[CstElement]] = [[]]
-  let kinds : Array[RawKind] = [root_kind]
-  // Share repeated single-token nodes without retaining an unbounded intern table.
-  // Restrict comparisons to these leaves so Eq cannot traverse a large subtree.
-  let mut previous_single_token_node : CstElement? = None
-  for event in events {
-    match event {
-      BufferedStartNode(kind) => {
-        stack.push([])
-        kinds.push(kind)
-      }
-      BufferedFinishNode => {
-        let raw_children = match stack.pop() {
-          Some(c) => c
-          None => raise EventStreamError::UnbalancedFinish
-        }
-        let kind = match kinds.pop() {
-          Some(k) => k
-          None => raise EventStreamError::UnbalancedFinish
-        }
-        let node = CstNode::new_owned(kind, raw_children, policy~)
-        let element = CstElement::Node(node)
-        let element = if raw_children.length() == 1 &&
-          raw_children[0] is CstElement::Token(_) {
-          match previous_single_token_node {
-            Some(previous) if previous == element => previous
-            _ => {
-              previous_single_token_node = Some(element)
-              element
-            }
-          }
-        } else {
-          element
-        }
-        match stack.last() {
-          Some(parent) => parent.push(element)
-          None => raise EventStreamError::UnbalancedFinish
-        }
-      }
-      BufferedToken(kind, text) => {
-        let token = CstToken::CstToken(kind, text)
-        match stack.last() {
-          Some(top) => top.push(CstElement::Token(token))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedSyntheticZeroWidthToken(kind) => {
-        let token = CstToken::synthetic_zero_width(kind)
-        match stack.last() {
-          Some(top) => top.push(CstElement::Token(token))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedReuseNode(node) => {
-        let rebuilt = rebuild_subtree_owned(node, policy)
-        match stack.last() {
-          Some(parent) => parent.push(Node(rebuilt))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedReuseNodeAt(node, source, source_start) => {
-        let rebased = rebuild_subtree_for_source(
-          node, source, source_start, policy,
-        )
-        match stack.last() {
-          Some(parent) => parent.push(Node(rebased))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      BufferedReuseNodeAtUnchecked(node, source, source_start) => {
-        let rebased = rebase_subtree_to_source_unchecked(
-          node, source, source_start, policy,
-        )
-        match stack.last() {
-          Some(parent) => parent.push(Node(rebased))
-          None => raise EventStreamError::OrphanedEvent
-        }
-      }
-      // Unclaimed marks are expected and intentionally ignored.
-      BufferedTombstone => ()
-    }
-  }
-  if stack.length() != 1 {
-    raise EventStreamError::UnbalancedStart(missing_finishes=stack.length() - 1)
-  }
-  CstNode::new_owned(root_kind, stack[0], policy~)
+  build_tree_buffered_with(events, root_kind, policy, PlainTreeMaterializer::{
+    previous_single_token_node: None,
+  })
 }
 
 ///|
