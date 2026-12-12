@@ -453,11 +453,19 @@ fn[E : EventItem] preflight_events(
 /// Statically-dispatched materialization strategy for the shared event-stream
 /// walker.
 priv trait BufferedTreeMaterializer {
+  fn requires_preflight(Self) -> Bool = _
   fn materialize_token(Self, RawKind, StringView) -> CstToken
   fn reuse_token(Self, RawKind, StringView) -> CstToken = _
   fn finish_node(Self, RawKind, Array[CstElement], CstMetadataPolicy) -> CstElement
   fn finish_root(Self, RawKind, Array[CstElement], CstMetadataPolicy) -> CstNode = _
   fn reuse_node_at(Self, CstNode, String, Int32, CstMetadataPolicy) -> CstElement = _
+}
+
+///|
+/// Interned strategies mutate external interners, so they validate the entire
+/// stream before construction begins.
+impl BufferedTreeMaterializer with fn requires_preflight(_self) {
+  true
 }
 
 ///|
@@ -490,6 +498,15 @@ impl BufferedTreeMaterializer with fn reuse_node_at(
 
 ///|
 priv struct PlainMaterializer {}
+
+///|
+/// Plain construction has no external mutable state, so inline validation in
+/// the single walker pass preserves exact error priority and atomicity.
+impl BufferedTreeMaterializer for PlainMaterializer with fn requires_preflight(
+  _self,
+) {
+  false
+}
 
 ///|
 impl BufferedTreeMaterializer for PlainMaterializer with fn materialize_token(
@@ -602,7 +619,9 @@ fn[E : EventItem, M : BufferedTreeMaterializer] build_tree_with(
   policy : CstMetadataPolicy,
   materializer : M,
 ) -> CstNode raise EventStreamError {
-  preflight_events(events, policy)
+  if M::requires_preflight(materializer) {
+    preflight_events(events, policy)
+  }
   // stack and kinds move in lockstep; stack[0] / kinds[0] hold the implicit
   // root frame, so stack.length() >= 1 holds throughout the loop.
   let stack : Array[Array[CstElement]] = [[]]
@@ -631,10 +650,22 @@ fn[E : EventItem, M : BufferedTreeMaterializer] build_tree_with(
           CstElement::Token(CstToken::synthetic_zero_width(kind)),
         )
       BufferedReuseNode(node) => {
+        if !M::requires_preflight(materializer) &&
+          !policy_equal(node.policy, policy) {
+          raise EventStreamError::ReusePolicyMismatch
+        }
         let element = rebuild_subtree_with(materializer, node, policy)
         stack[stack.length() - 1].push(element)
       }
       BufferedReuseNodeAt(node, source, source_start) => {
+        if !M::requires_preflight(materializer) {
+          if !policy_equal(node.policy, policy) {
+            raise EventStreamError::ReusePolicyMismatch
+          }
+          if !subtree_matches_source(node, source, source_start) {
+            raise EventStreamError::ReuseSpanMismatch
+          }
+        }
         let element = M::reuse_node_at(
           materializer, node, source, source_start, policy,
         )
