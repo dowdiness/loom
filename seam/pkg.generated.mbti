@@ -8,23 +8,21 @@ import {
 }
 
 // Values
-pub fn build_tree(Array[ParseEvent], RawKind, policy~ : CstMetadataPolicy) -> CstNode raise
-
-pub fn build_tree_fully_interned(Array[ParseEvent], RawKind, Interner, NodeInterner, policy~ : CstMetadataPolicy) -> CstNode raise
-
-pub fn build_tree_interned(Array[ParseEvent], RawKind, Interner, policy~ : CstMetadataPolicy) -> CstNode raise
+pub fn build_tree(ArrayView[ParseEvent], RawKind, policy~ : CstMetadataPolicy, interning? : Interning) -> CstNode raise EventStreamError
 
 pub fn combine_hash(Int32, Int32) -> Int32
 
 pub fn string_hash(StringView) -> Int32
 
 // Errors
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) suberror EventStreamError {
   UnbalancedFinish
   UnbalancedStart(missing_finishes~ : Int32)
-  OrphanedEvent
+  ReusePolicyMismatch
 }
+pub fn EventStreamError::equal(Self, Self) -> Bool
+pub fn EventStreamError::not_equal(Self, Self) -> Bool
 pub fn EventStreamError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
@@ -128,19 +126,13 @@ pub fn DirectElementGroup::start(Self) -> Int32
 pub struct EventBuffer {
   // private fields
 }
-pub fn EventBuffer::build_tree(Self, RawKind, policy~ : CstMetadataPolicy) -> CstNode raise
-pub fn EventBuffer::build_tree_fully_interned(Self, RawKind, Interner, NodeInterner, policy~ : CstMetadataPolicy) -> CstNode raise
-pub fn EventBuffer::build_tree_interned(Self, RawKind, Interner, policy~ : CstMetadataPolicy) -> CstNode raise
+pub fn EventBuffer::build_tree(Self, RawKind, policy~ : CstMetadataPolicy, interning? : Interning) -> CstNode raise EventStreamError
 pub fn EventBuffer::checkpoint(Self) -> EventCheckpoint
 pub fn EventBuffer::length(Self) -> Int32
 pub fn EventBuffer::mark(Self) -> Int32
 pub fn EventBuffer::new() -> Self
 pub fn EventBuffer::push(Self, ParseEvent) -> Unit
-#alias(push_reuse_node_at, deprecated)
 pub fn EventBuffer::push_parser_reuse_node_rebased(Self, CstNode, String, Int32) -> Unit
-#alias(push_reuse_node_at_unchecked, deprecated)
-pub fn EventBuffer::push_parser_reuse_node_rebased_unchecked(Self, CstNode, String, Int32) -> Unit
-#alias(push_synthetic_zero_width_token, deprecated)
 pub fn EventBuffer::push_parser_synthetic_zero_width_token(Self, RawKind) -> Unit
 pub fn EventBuffer::restore(Self, EventCheckpoint) -> Unit
 pub fn EventBuffer::start_at(Self, Int32, RawKind) -> Unit
@@ -155,6 +147,12 @@ pub fn Interner::clear(Self) -> Unit
 pub fn Interner::intern_token(Self, RawKind, StringView) -> CstToken
 pub fn Interner::new() -> Self
 pub fn Interner::size(Self) -> Int32
+
+pub(all) enum Interning {
+  Disabled
+  Tokens(Interner)
+  Full(Interner, NodeInterner)
+}
 
 #derive(@debug.Debug)
 pub(all) struct NodeCount(Int32)

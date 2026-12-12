@@ -107,32 +107,27 @@ test "EventBuffer policy preflight leaves buffer and interners reusable" {
   buffer.push(@seam.ParseEvent::ReuseNode(reused))
   let interner = @seam.Interner::new()
   let node_interner = @seam.NodeInterner::new()
-  expect_policy_failure(() => {
-    let _ = buffer.build_tree(RawKind(1), policy=foreign_policy)
-  })
-  expect_policy_failure(() => {
-    let _ = buffer.build_tree_interned(
-      RawKind(1),
-      interner,
-      policy=foreign_policy,
-    )
-  })
-  expect_policy_failure(() => {
-    let _ = buffer.build_tree_fully_interned(
-      RawKind(1),
-      interner,
-      node_interner,
-      policy=foreign_policy,
-    )
-  })
+  for
+    interning in [
+      @seam.Interning::Disabled,
+      @seam.Interning::Tokens(interner),
+      @seam.Interning::Full(interner, node_interner),
+    ] {
+    let err : @seam.EventStreamError? = try {
+      let _ = buffer.build_tree(RawKind(1), policy=foreign_policy, interning~)
+      None
+    } catch {
+      e => Some(e)
+    }
+    assert_eq(err, Some(@seam.EventStreamError::ReusePolicyMismatch))
+  }
   assert_eq(buffer.length(), 2)
   assert_eq(interner.size(), 0)
   assert_eq(node_interner.size(), 0)
-  let recovered = buffer.build_tree_fully_interned(
+  let recovered = buffer.build_tree(
     RawKind(1),
-    interner,
-    node_interner,
     policy=source_policy,
+    interning=Full(interner, node_interner),
   )
   assert_eq(recovered.text_len(), 2)
   assert_true(interner.size() > 0)

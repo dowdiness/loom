@@ -8,7 +8,7 @@
 ///
 /// ## Equality cost and the `physical_equal` invariant
 ///
-/// `intern_node` is called from `build_tree_fully_interned`, which constructs
+/// `intern_node` is called from `build_tree(..., interning=Full(...))`, which constructs
 /// nodes bottom-up. By the time a parent is interned, all its children have
 /// already been interned and replaced with canonical references. This means
 /// the HashMap's equality check (`CstNode::Eq`) compares children that are

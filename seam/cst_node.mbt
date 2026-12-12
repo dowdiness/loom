@@ -276,6 +276,72 @@ pub fn CstNode::new_unclassified(
 ///
 /// Exclusive array ownership does not imply policy compatibility, so this path
 /// performs the same child-policy validation as public construction.
+
+///|
+/// Construct from a package-owned child array whose child nodes are already
+/// proven to share `policy` (for example after `preflight_reuse_policies`).
+fn CstNode::new_owned_validated(
+  kind : RawKind,
+  children : Array[CstElement],
+  policy~ : CstMetadataPolicy,
+) -> CstNode {
+  let RawKind(k) = kind
+  let is_unclassified = physical_equal(
+    policy,
+    CstMetadataPolicy::unclassified(),
+  )
+  let len = children.length()
+  let child_ends : FixedArray[Int32]? = if len > child_offset_index_threshold {
+    Some(FixedArray::make(len, 0))
+  } else {
+    None
+  }
+  let mut text_len = 0
+  let mut h = combine_hash(policy.semantic_hash, k)
+  let mut token_count = 0
+  let mut has_any_error = if is_unclassified {
+    false
+  } else {
+    policy.is_error_signal(kind)
+  }
+  for i = 0; i < len; i = i + 1 {
+    let child = children[i]
+    text_len = text_len + child.text_len()
+    match child_ends {
+      Some(ends) => ends[i] = text_len
+      None => ()
+    }
+    h = combine_hash(h, child_hash(child))
+    match child {
+      Token(t) => {
+        if is_unclassified || !policy.is_trivia(t.kind) {
+          token_count = token_count + 1
+        }
+        if !is_unclassified && !has_any_error && policy.is_error_signal(t.kind) {
+          has_any_error = true
+        }
+      }
+      Node(n) => {
+        token_count = token_count + n.token_count
+        if !has_any_error && n.has_any_error {
+          has_any_error = true
+        }
+      }
+    }
+  }
+  {
+    kind,
+    children,
+    policy,
+    text_len,
+    token_count,
+    has_any_error,
+    hash: h,
+    child_ends,
+  }
+}
+
+///|
 fn CstNode::new_owned(
   kind : RawKind,
   children : Array[CstElement],
@@ -498,7 +564,7 @@ pub fn CstNode::child_node_at_offset(
 ///
 /// ## Why `physical_equal` comes first
 ///
-/// `build_tree_fully_interned` constructs trees bottom-up: children are
+/// `build_tree(..., interning=Full(...))` constructs trees bottom-up: children are
 /// interned via `NodeInterner` *before* their parent is built. When the
 /// parent is then interned, its children are already canonical references
 /// from the interner. The HashMap calls this `Eq` to confirm a hash-bucket

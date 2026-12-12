@@ -15,7 +15,12 @@ fn build_test_tree_interned(
   root_kind : RawKind,
   interner : Interner,
 ) -> CstNode raise {
-  build_tree_interned(events, root_kind, interner, policy=event_test_policy)
+  build_tree(
+    events,
+    root_kind,
+    policy=event_test_policy,
+    interning=Tokens(interner),
+  )
 }
 
 ///|
@@ -142,17 +147,15 @@ test "build_tree_fully_interned: token provenance prevents node collapse" {
   synthetic_buf.push(ParseEvent::StartNode(RawKind(1)))
   synthetic_buf.push_parser_synthetic_zero_width_token(RawKind(9))
   synthetic_buf.push(ParseEvent::FinishNode)
-  let source_tree = source_buf.build_tree_fully_interned(
+  let source_tree = source_buf.build_tree(
     RawKind(0),
-    interner,
-    node_interner,
     policy=event_test_policy,
+    interning=Full(interner, node_interner),
   )
-  let synthetic_tree = synthetic_buf.build_tree_fully_interned(
+  let synthetic_tree = synthetic_buf.build_tree(
     RawKind(0),
-    interner,
-    node_interner,
     policy=event_test_policy,
+    interning=Full(interner, node_interner),
   )
   match (source_tree.children[0], synthetic_tree.children[0]) {
     (CstElement::Node(source_node), CstElement::Node(synthetic_node)) => {
@@ -220,38 +223,6 @@ test "EventBuffer: push_parser_reuse_node_rebased rebases token spans" {
         }
         _ => abort("expected token")
       }
-    _ => abort("expected node")
-  }
-}
-
-///|
-test "EventBuffer: push_parser_reuse_node_rebased_unchecked rebases without direct splice" {
-  let old_source = "secret keep"
-  let token = CstToken::CstToken(
-    RawKind(9),
-    old_source.legacy_view(start=7, end=11),
-  )
-  let reused = CstNode::new_unclassified(RawKind(1), [CstElement::Token(token)])
-  let current_source = ">>> keep <<<"
-  let buf = EventBuffer::new()
-  buf.push_parser_reuse_node_rebased_unchecked(reused, current_source, 4)
-  let root = buf.build_tree(RawKind(0), policy=event_test_policy)
-  match root.children[0] {
-    CstElement::Node(node) => {
-      inspect(physical_equal(node, reused), content="false")
-      match node.children[0] {
-        CstElement::Token(tok) => {
-          inspect(tok.text(), content="keep")
-          inspect(
-            physical_equal(tok.unsafe_backing_source(), current_source),
-            content="true",
-          )
-          inspect(tok.start_offset(), content="4")
-          inspect(tok.end_offset(), content="8")
-        }
-        _ => abort("expected token")
-      }
-    }
     _ => abort("expected node")
   }
 }
@@ -526,8 +497,8 @@ test "build_tree_fully_interned: identical subtrees share canonical reference" {
   let ws = RawKind(99)
   let policy = CstMetadataPolicy::new([ws])
   let root_kind = RawKind(0)
-  let t1 = build_tree_fully_interned(events, root_kind, interner, ni, policy~)
-  let t2 = build_tree_fully_interned(events, root_kind, interner, ni, policy~)
+  let t1 = build_tree(events, root_kind, policy~, interning=Full(interner, ni))
+  let t2 = build_tree(events, root_kind, policy~, interning=Full(interner, ni))
   inspect(t1 == t2, content="true")
   inspect(ni.size() <= 2, content="true") // root + child, no duplication
 }
