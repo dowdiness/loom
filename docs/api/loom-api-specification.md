@@ -93,9 +93,9 @@ All offsets and lengths are measured in **UTF-16 code units**, matching MoonBit 
 
 * **`Stateful`**: Pure state-transition function `(StringView, M) -> (LexStep[T], M)` wrapped in `StatefulLexer[T]`. Loom records the mode `M` per token and resumes/converges incremental re-lexing from boundaries where `can_resume(mode)` returns true.
 
-* **`Batch`**: Whole-source lossless lexer `(@diagnostic.SourceId, String) -> LexResult[T]`, used when integrating an existing external lexer.
+* **`Batch`**: Whole-source lossless lexer `(@diagnostic.SourceId, String) -> LexResult[T]`, used when integrating an existing external lexer. Supports zero-length synthetic tokens (such as automatic semicolon insertion) with exact UTF-16 offset advancement.
 
-Step functions must satisfy three contracts:
+Step functions (`Stateless` and `Stateful`) must satisfy three contracts:
 
 1. **Determinism**: Always return the same `LexStep` for the same input slice (and mode).
 
@@ -142,6 +142,11 @@ pub(all) enum Lexer[T] {
   Stateful(StatefulLexer[T])
   Batch((@diagnostic.SourceId, String) -> LexResult[T])
 }
+pub fn[T : TokenKinds] Lexer::lex(
+  self : Lexer[T],
+  source_id : @diagnostic.SourceId,
+  source : String,
+) -> LexResult[T]
 ```
 
 * `offset` and `len` in `LexStep::Invalid` are relative to the start of the current `StringView`, enabling pinpoint diagnostics inside compound tokens (such as `\q` in `"hello \q world"`).
@@ -156,7 +161,7 @@ pub(all) enum Lexer[T] {
 pub struct Language[T, K] {
   // private fields
 }
-pub fn[T, K] Language::Language(
+pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   lexer~ : Lexer[T],
   parse~ : (SyntaxContext[T, K]) -> Unit,
   reuse_threshold? : Int32,
@@ -177,7 +182,7 @@ Lookahead extent tracking is performed automatically by `SyntaxContext` across a
 
 ### 4.4 Incremental Parser, Snapshots, and Memoized Fold
 
-`Parser` holds the live incremental parse state for a single document identified by a stable `@diagnostic.SourceId`. Each update returns an immutable `ParseSnapshot` whose fields are directly readable as a `pub struct`.
+`Parser` holds the live incremental parse state for a single document identified by a stable `@diagnostic.SourceId`. Each update computes the minimal effective damage range (covering both the text edit and any re-lexed tokens whose kind or span changed, such as stateful mode shifts from an unclosed code fence or block comment) and reuses unchanged subtrees top-down via a persistent offset-independent metadata tree in $O(\text{depth} \times \log B)$. Each update returns an immutable `ParseSnapshot` whose fields are directly readable as a `pub struct`.
 
 ```moonbit
 #derive(Eq, @debug.Debug)
@@ -187,6 +192,7 @@ pub suberror SourceMismatch
 pub struct DiagnosticSet {
   // private fields
 }
+pub fn DiagnosticSet::DiagnosticSet(ArrayView[@diagnostic.Diagnostic]) -> DiagnosticSet
 pub fn DiagnosticSet::empty() -> DiagnosticSet
 pub fn DiagnosticSet::is_empty(self : DiagnosticSet) -> Bool
 pub fn DiagnosticSet::length(self : DiagnosticSet) -> Int32
@@ -216,6 +222,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   source : String,
   language : Language[T, K],
 ) -> Parser
+pub fn Parser::source_id(self : Parser) -> @diagnostic.SourceId
 pub fn Parser::snapshot(self : Parser) -> ParseSnapshot
 pub fn Parser::apply_changes(
   self : Parser,
@@ -274,7 +281,8 @@ pub fn[C : Hash] ReuseScope::ReuseScope(
 
 pub struct SyntaxContext[T, K] { /* private */ }
 
-// Lookahead (significant tokens)
+// Source metadata and lookahead (significant tokens)
+pub fn[T, K] SyntaxContext::source_id(self : SyntaxContext[T, K]) -> @diagnostic.SourceId
 pub fn[T : TokenKinds, K] SyntaxContext::peek(self : SyntaxContext[T, K]) -> T
 pub fn[T : TokenKinds, K] SyntaxContext::peek_ahead(self : SyntaxContext[T, K], offset : Int32) -> T
 pub fn[T : TokenKinds, K] SyntaxContext::peek_past(self : SyntaxContext[T, K], skip : (T) -> Bool) -> T
@@ -360,7 +368,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::error_expected(
 
 `ReactiveParser` exclusively owns an internal `@loom.Parser` and publishes each snapshot into an `@incr` reactive graph. Preventing direct external mutation of the underlying `Parser` structurally eliminates state divergence between the parser and reactive cells.
 
-Omitting `runtime` creates a dedicated `@cells.Runtime` for the parser; passing `runtime=rt` attaches it to an existing caller-managed runtime. Downstream derived cells must always be constructed on `parser.runtime()`.
+Omitting `runtime` creates a dedicated `@cells.Runtime` for the parser; passing `runtime=rt` attaches it to an existing caller-managed runtime. Downstream derived cells must always be constructed on `parser.runtime()`. `source_id()` and `current_snapshot()` provide synchronous read access for downstream attachments and diagnostic consumers.
 
 ```moonbit
 pub struct ReactiveParser { /* private */ }
@@ -370,6 +378,8 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
   language : @loom.Language[T, K],
   runtime? : @cells.Runtime,
 ) -> ReactiveParser
+pub fn ReactiveParser::source_id(self : ReactiveParser) -> @diagnostic.SourceId
+pub fn ReactiveParser::current_snapshot(self : ReactiveParser) -> @loom.ParseSnapshot
 pub fn ReactiveParser::runtime(self : ReactiveParser) -> @cells.Runtime
 pub fn ReactiveParser::snapshot(self : ReactiveParser) -> @cells.Derived[@loom.ParseSnapshot]
 pub fn ReactiveParser::source(self : ReactiveParser) -> @cells.Derived[String]
@@ -428,7 +438,7 @@ The third argument (`@text_change.ChangeSet`) to the `evaluate` callback always 
 
 ## 6. Stable Identity Projection (`dowdiness/loom/projection`)
 
-When projecting text into editor settings, graph nodes, or outline entries, existing items need stable IDs across insertions and deletions. `dowdiness/loom/projection` realigns new leaf nodes (`LeafSpan`) against the last accepted baseline (`IdentityBaseline`) using the edit diff (`ChangeSet`), allocating fresh IDs only for genuinely new elements.
+When projecting text into editor settings, graph nodes, or outline entries, existing items need stable IDs across insertions and deletions. `dowdiness/loom/projection` realigns new leaf nodes (`LeafSpan`) against the last accepted baseline (`IdentityBaseline`) using the edit diff (`ChangeSet`). Exact range matches are paired first, followed by unique 1-to-1 same-key overlaps; ambiguous sibling reorders and genuinely new elements receive fresh IDs from `allocate` rather than guessing.
 
 ```moonbit
 #derive(Eq, @debug.Debug)
@@ -581,18 +591,20 @@ Use `@loom.Parser` for standalone tools and batch processing, or `@reactive.Reac
 
 ```moonbit
 let source_id = @diagnostic.SourceId("doc.md")
+let source = "# Hello\n"
 
 // Direct incremental parse
-let parser = @loom.Parser(source_id, "# Hello\n", markdown_language)
-let changes = @text_change.ChangeSet::from_change(
-  @text_change.TextChange::replace(start=7, delete_len=0, inserted=" World"),
+let parser = @loom.Parser(source_id, source, markdown_language)
+let changes = @text_change.ChangeSet(
+  source_length=source.length(),
+  changes=[@text_change.ReplaceRange(start=7, delete_len=0, inserted=" World")],
 )
 let snap = parser.apply_changes(changes)
 let root = snap.syntax
 let diags = snap.diagnostics
 
 // Reactive parse and memoized AST derivation
-let reactive = @reactive.ReactiveParser(source_id, "# Hello\n", markdown_language)
+let reactive = @reactive.ReactiveParser(source_id, source, markdown_language)
 let ast = reactive.derive_ast(@loom.CstFold(markdown_fold_node))
 let value = ast.read_or_abort()
 ```
@@ -621,21 +633,16 @@ fn update_identities(
 ```moonbit
 test "heading edit matches full parse" {
   let source_id = @diagnostic.SourceId("test.md")
-  let changes = @text_change.ChangeSet::from_change(
-    @text_change.TextChange::replace(start=7, delete_len=0, inserted=" World"),
+  let source = "# Hello\n"
+  let changes = @text_change.ChangeSet(
+    source_length=source.length(),
+    changes=[@text_change.ReplaceRange(start=7, delete_len=0, inserted=" World")],
   )
   let _ = @testing.assert_changes_match_full_parse(
     source_id,
-    "# Hello\n",
+    source,
     changes,
     markdown_language,
   )
 }
 ```
-
-## 9. Implementation Additions (Verified Across All 9 Example Grammars)
-
-- **Sound Effective Damage & Persistent `ReuseMeta` Reuse**: Incremental lexing (`Stateless`, `Stateful`, and `Batch`) computes the exact minimal `DamageRange` covering both the text edit and any re-lexed tokens whose kind or span changed (e.g., stateful lexer mode shifts such as an unclosed code fence or block comment). Subtree reuse builds a persistent offset-independent `ReuseMeta` tree in O(edited + reused-roots) and queries candidates top-down via `ReuseCursor` in O(depth × log B) using `token_count`, staying sound for arbitrary stateful grammars.
-- **Zero-Length Batch Tokens**: `Lexer::Batch` supports zero-length synthetic tokens (such as MoonBit automatic semicolon insertion) with exact UTF-16 offset advancement.
-- **1-to-1 Projection Realignment**: `IdentityBaseline::realign` requires a unique 1-to-1 same-key overlap in Pass 2; ambiguous sibling reorders reallocate fresh IDs rather than guessing.
-- **Parser Inspection Helpers**: `Parser::source_id()`, `ReactiveParser::source_id()`, and `ReactiveParser::current_snapshot()` provide synchronous read access for downstream attachments and diagnostic consumers.
