@@ -41,7 +41,7 @@ priv enum RawEvent {
   Start(kind~ : @seam.RawKind, forward_parent~ : Int32?)
   Reuse(
     node~ : @seam.CstNode,
-    meta~ : MetaNode,
+    meta~ : ReuseMeta,
     source_start~ : Int32,
     forward_parent~ : Int32?,
   )
@@ -49,14 +49,6 @@ priv enum RawEvent {
   Token(@seam.RawKind, StringView)
   SyntheticZeroWidth(@seam.RawKind)
   Tombstone
-}
-
-///|
-priv struct MetaFrame {
-  kind : @seam.RawKind
-  start_rel_offset : Int32
-  mut byte_len : Int32
-  children : Array[MetaChild]
 }
 
 ///|
@@ -252,162 +244,179 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
   self : SyntaxContext[T, K],
   kind : K,
 ) -> CompletedMarker? {
-  let reuse = match self.reuse {
-    Some(r) => r
-    None => return None
-  }
+  guard self.reuse is Some(reuse) else { return None }
   self.flush_leading_trivia()
   let start_offset = self.current_byte_offset()
   let start_tok_pos = self.pos
   let raw_kind = @seam.ToRawKind::to_raw(kind)
-  let scope = self.current_scope()
-  let (candidate, meta, new_lookahead_end) = match
-    reuse.try_find(start_offset, raw_kind, scope) {
-    Some(triple) => triple
-    None => return None
-  }
-  if !self.advance_reused(meta.token_count, candidate.text_len()) {
+  guard reuse.find_reusable(start_offset, raw_kind, self.current_scope())
+    is Some(reused) else {
     return None
   }
-  self.record_lookahead_end(new_lookahead_end)
+  guard self.advance_reused(reused.meta.token_count, reused.node.text_len()) else {
+    return None
+  }
+  self.record_lookahead_end(reused.lookahead_end)
   let ev_pos = self.events.length()
   self.events.push(
-    Reuse(node=candidate, meta~, source_start=start_offset, forward_parent=None),
+    Reuse(
+      node=reused.node,
+      meta=reused.meta,
+      source_start=start_offset,
+      forward_parent=None,
+    ),
   )
   self.reuse_count += 1
   Some({
     pos: ev_pos,
     start_offset,
     start_tok_pos,
-    lookahead_end: new_lookahead_end,
+    lookahead_end: reused.lookahead_end,
   })
 }
 
 ///|
-fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
+/// Completed result of an incremental parse revision, including the reuse
+/// metadata needed by the next edit.
+priv struct ParsedRevision {
+  syntax : @seam.SyntaxNode
+  diagnostics : DiagnosticSet
+  reuse_count : Int32
+  reuse_meta : ReuseMeta
+}
+
+///|
+fn[T, K] SyntaxContext::collect_wrapper_kinds(
   self : SyntaxContext[T, K],
-) -> (@seam.SyntaxNode, DiagnosticSet, Int32, MetaNode) {
-  self.flush_leading_trivia()
-  let buf = @seam.EventBuffer::new()
-  let frames : Array[MetaFrame] = [
-    {
-      kind: @seam.ToRawKind::to_raw(K::root()),
-      start_rel_offset: 0,
-      byte_len: 0,
-      children: [],
-    },
-  ]
-  let n = self.events.length()
-  for i = 0; i < n; i = i + 1 {
+  first_parent : Int32,
+  wrapper_kinds : Array[@seam.RawKind],
+) -> Unit {
+  let mut next_parent : Int32? = Some(first_parent)
+  while next_parent is Some(parent_index) {
+    match self.events[parent_index] {
+      Start(kind=parent_kind, forward_parent=outer_parent) => {
+        wrapper_kinds.push(parent_kind)
+        self.events[parent_index] = Tombstone
+        next_parent = outer_parent
+      }
+      _ => break
+    }
+  }
+}
+
+///|
+fn[T, K] SyntaxContext::lower_events(
+  self : SyntaxContext[T, K],
+  event_buffer : @seam.EventBuffer,
+  meta_builder : ReuseMetaBuilder?,
+) -> Unit {
+  let wrapper_kinds : Array[@seam.RawKind] = []
+  for i = 0; i < self.events.length(); i = i + 1 {
     match self.events[i] {
-      Start(kind=k, forward_parent~) => {
-        let chain : Array[@seam.RawKind] = [k]
-        let mut next = forward_parent
-        while next is Some(parent_idx) {
-          match self.events[parent_idx] {
-            Start(kind=pk, forward_parent=fp) => {
-              chain.push(pk)
-              self.events[parent_idx] = Tombstone
-              next = fp
-            }
-            _ => break
-          }
+      Start(kind~, forward_parent=None) => {
+        event_buffer.push(StartNode(kind))
+        if meta_builder is Some(builder) {
+          builder.open_node()
         }
-        for j = chain.length() - 1; j >= 0; j = j - 1 {
-          buf.push(StartNode(chain[j]))
-          let top = frames[frames.length() - 1]
-          frames.push({
-            kind: chain[j],
-            start_rel_offset: top.byte_len,
-            byte_len: 0,
-            children: [],
-          })
+      }
+      Start(kind~, forward_parent=Some(first_parent)) => {
+        wrapper_kinds.clear()
+        wrapper_kinds.push(kind)
+        self.collect_wrapper_kinds(first_parent, wrapper_kinds)
+        for j = wrapper_kinds.length() - 1; j >= 0; j = j - 1 {
+          event_buffer.push(StartNode(wrapper_kinds[j]))
+          if meta_builder is Some(builder) {
+            builder.open_node()
+          }
         }
       }
       Reuse(node~, meta~, source_start~, forward_parent~) => {
-        let chain : Array[@seam.RawKind] = []
-        let mut next = forward_parent
-        while next is Some(parent_idx) {
-          match self.events[parent_idx] {
-            Start(kind=pk, forward_parent=fp) => {
-              chain.push(pk)
-              self.events[parent_idx] = Tombstone
-              next = fp
+        if forward_parent is Some(first_parent) {
+          wrapper_kinds.clear()
+          self.collect_wrapper_kinds(first_parent, wrapper_kinds)
+          for j = wrapper_kinds.length() - 1; j >= 0; j = j - 1 {
+            event_buffer.push(StartNode(wrapper_kinds[j]))
+            if meta_builder is Some(builder) {
+              builder.open_node()
             }
-            _ => break
           }
         }
-        for j = chain.length() - 1; j >= 0; j = j - 1 {
-          buf.push(StartNode(chain[j]))
-          let top = frames[frames.length() - 1]
-          frames.push({
-            kind: chain[j],
-            start_rel_offset: top.byte_len,
-            byte_len: 0,
-            children: [],
-          })
+        event_buffer.push_parser_reuse_node_rebased(
+          node,
+          self.source,
+          source_start,
+        )
+        if meta_builder is Some(builder) {
+          builder.record_reused_node(meta, node.text_len())
         }
-        buf.push_parser_reuse_node_rebased(node, self.source, source_start)
-        let top = frames[frames.length() - 1]
-        let reused_len = node.text_len()
-        top.children.push({
-          rel_offset: top.byte_len,
-          text_len: reused_len,
-          kind: node.kind(),
-          meta,
-        })
-        top.byte_len += reused_len
       }
       Tombstone => ()
       Finish(scope~, lookahead_len~, token_count~) => {
-        buf.push(FinishNode)
-        let frame = match frames.pop() {
-          Some(f) => f
-          None =>
-            abort("internal invariant violated: MetaFrame stack underflow")
+        event_buffer.push(FinishNode)
+        if meta_builder is Some(builder) {
+          builder.close_node(scope~, lookahead_len~, token_count~)
         }
-        let meta : MetaNode = {
-          scope,
-          lookahead_len,
-          token_count,
-          children: ReadOnlyArray::from_array(frame.children),
+      }
+      Token(kind, text) => {
+        event_buffer.push(Token(kind, text))
+        if meta_builder is Some(builder) {
+          builder.record_token(text.length())
         }
-        let parent = frames[frames.length() - 1]
-        parent.children.push({
-          rel_offset: frame.start_rel_offset,
-          text_len: frame.byte_len,
-          kind: frame.kind,
-          meta,
-        })
-        parent.byte_len += frame.byte_len
       }
-      Token(k, text) => {
-        buf.push(Token(k, text))
-        let top = frames[frames.length() - 1]
-        top.byte_len += text.length()
+      SyntheticZeroWidth(kind) => {
+        event_buffer.push_parser_synthetic_zero_width_token(kind)
+        if meta_builder is Some(builder) {
+          builder.record_token(0)
+        }
       }
-      SyntheticZeroWidth(k) => buf.push_parser_synthetic_zero_width_token(k)
     }
   }
-  let cst = buf.build_tree(
+}
+
+///|
+fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
+  self : SyntaxContext[T, K],
+  event_buffer : @seam.EventBuffer,
+) -> @seam.SyntaxNode {
+  let cst = event_buffer.build_tree(
     @seam.ToRawKind::to_raw(K::root()),
     policy=self.policy,
   ) catch {
-    e => abort("internal CST event stream error: " + @debug.to_string(e))
+    err => abort("internal CST event stream error: " + @debug.to_string(err))
   }
-  let root_frame = frames[0]
-  let root_meta : MetaNode = {
-    scope: None,
-    lookahead_len: root_frame.byte_len,
-    token_count: self.tokens.length(),
-    children: ReadOnlyArray::from_array(root_frame.children),
-  }
+  @seam.SyntaxNode::from_cst(cst)
+}
+
+///|
+/// Finalize a one-shot parse without constructing incremental reuse metadata.
+fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_once(
+  self : SyntaxContext[T, K],
+) -> (@seam.SyntaxNode, DiagnosticSet) {
+  self.flush_leading_trivia()
+  let event_buffer = @seam.EventBuffer::new()
+  self.lower_events(event_buffer, None)
   (
-    @seam.SyntaxNode::from_cst(cst),
+    self.build_syntax_tree(event_buffer),
     DiagnosticSet::from_array(self.diagnostics),
-    self.reuse_count,
-    root_meta,
   )
+}
+
+///|
+/// Finalize an incremental parse revision and build `ReuseMeta` for the next edit.
+fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_incremental(
+  self : SyntaxContext[T, K],
+  reuse_threshold : Int32,
+) -> ParsedRevision {
+  self.flush_leading_trivia()
+  let event_buffer = @seam.EventBuffer::new()
+  let meta_builder = ReuseMetaBuilder(reuse_threshold)
+  self.lower_events(event_buffer, Some(meta_builder))
+  {
+    syntax: self.build_syntax_tree(event_buffer),
+    diagnostics: DiagnosticSet::from_array(self.diagnostics),
+    reuse_count: self.reuse_count,
+    reuse_meta: meta_builder.finish_root(self.tokens.length()),
+  }
 }
 
 // --- Lookahead & inspection ---

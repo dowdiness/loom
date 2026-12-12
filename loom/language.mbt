@@ -58,6 +58,6 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
     self.eof_raw_kind,
   )
   (self.parse)(ctx)
-  let (syntax, diagnostics, reuse_count, _) = ctx.finish()
-  { source_id, source, syntax, diagnostics, reuse_count, revision: 0, }
+  let (syntax, diagnostics) = ctx.finish_once()
+  { source_id, source, syntax, diagnostics, reuse_count: 0, revision: 0, }
 }

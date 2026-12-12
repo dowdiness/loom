@@ -596,15 +596,13 @@ pub fn SyntaxNode::child_of_kind(
 /// well-formed tree should ensure the offset is within the root's span;
 /// out-of-range offsets will silently produce the root rather than a deep node.
 pub fn SyntaxNode::find_at(self : SyntaxNode, offset : Int32) -> SyntaxNode {
-  let mut cur = self
-  while true {
-    match cur.cst.child_node_at_offset(offset - cur.offset) {
-      Some((child_cst, rel_offset)) =>
-        cur = SyntaxNode::new(child_cst, Some(cur), cur.offset + rel_offset)
-      None => return cur
+  for cur = self {
+    match cur.cst.locate_child(offset - cur.offset) {
+      Some({ element: Node(child_cst), offset: rel_offset, .. }) =>
+        continue SyntaxNode::new(child_cst, Some(cur), cur.offset + rel_offset)
+      _ => break cur
     }
   }
-  cur
 }
 
 ///|

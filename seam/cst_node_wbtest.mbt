@@ -208,7 +208,7 @@ test "CstNode collections resolve forced cached-hash collisions with Eq" {
 }
 
 ///|
-test "CstNode::child_node_at_offset small flat node (linear path)" {
+test "CstNode::locate_child small flat node (linear path)" {
   let ws = CstElement::Token(CstToken::CstToken(RawKind(1), " "))
   let a = CstNode::new_unclassified(RawKind(10), [
     CstElement::Token(CstToken::CstToken(RawKind(2), "abc")),
@@ -224,64 +224,83 @@ test "CstNode::child_node_at_offset small flat node (linear path)" {
     CstElement::Node(b),
   ])
   assert_true(parent.child_ends is None)
-  assert_eq(parent.child_node_at_offset(-1), None)
-  assert_eq(parent.child_node_at_offset(0), None)
-  assert_eq(parent.child_node_at_offset(1), Some((a, 1)))
-  assert_eq(parent.child_node_at_offset(2), Some((a, 1)))
-  assert_eq(parent.child_node_at_offset(3), Some((a, 1)))
-  assert_eq(parent.child_node_at_offset(4), None)
-  assert_eq(parent.child_node_at_offset(5), Some((b, 5)))
-  assert_eq(parent.child_node_at_offset(6), Some((b, 5)))
-  assert_eq(parent.child_node_at_offset(7), None)
-  assert_eq(parent.child_node_at_offset(100), None)
+  assert_eq(parent.locate_child(-1), None)
+  assert_eq(parent.locate_child(0), Some({ element: ws, index: 0, offset: 0, }))
+  assert_eq(
+    parent.locate_child(1),
+    Some({ element: CstElement::Node(a), index: 1, offset: 1, }),
+  )
+  assert_eq(
+    parent.locate_child(2),
+    Some({ element: CstElement::Node(a), index: 1, offset: 1, }),
+  )
+  assert_eq(
+    parent.locate_child(3),
+    Some({ element: CstElement::Node(a), index: 1, offset: 1, }),
+  )
+  assert_eq(parent.locate_child(4), Some({ element: ws, index: 2, offset: 4, }))
+  assert_eq(
+    parent.locate_child(5),
+    Some({ element: CstElement::Node(b), index: 3, offset: 5, }),
+  )
+  assert_eq(
+    parent.locate_child(6),
+    Some({ element: CstElement::Node(b), index: 3, offset: 5, }),
+  )
+  assert_eq(parent.locate_child(7), None)
+  assert_eq(parent.locate_child(100), None)
 }
 
 ///|
-test "CstNode::child_node_at_offset large flat heterogeneous node (binary search path)" {
+test "CstNode::locate_child large flat heterogeneous node (binary search path)" {
   let children : Array[CstElement] = []
-  let expected : Array[(CstNode, Int32, Int32)] = []
+  let expected : Array[(CstNode, Int32, Int32, Int32)] = []
+  let sep = CstElement::Token(CstToken::CstToken(RawKind(1), ","))
   let mut off = 0
   for i = 0; i < 30; i = i + 1 {
-    // Alternate node kinds (heterogeneous sibling list)
     let kind = RawKind(10 + i % 3)
     let text = if i % 2 == 0 { "aa" } else { "bbb" }
     let node = CstNode::new_unclassified(kind, [
       CstElement::Token(CstToken::CstToken(RawKind(2), text)),
     ])
     let len = node.text_len()
-    expected.push((node, off, off + len))
+    expected.push((node, i * 2, off, off + len))
     children.push(CstElement::Node(node))
     off = off + len
-    // Interleave a 1-byte separator token
-    children.push(CstElement::Token(CstToken::CstToken(RawKind(1), ",")))
+    children.push(sep)
     off = off + 1
   }
   let parent = CstNode::new_unclassified(RawKind(99), children)
   assert_true(parent.child_ends is Some(_))
   for entry in expected {
-    let (node, start, end) = entry
+    let (node, index, start, end) = entry
     for pos = start; pos < end; pos = pos + 1 {
-      assert_eq(parent.child_node_at_offset(pos), Some((node, start)))
+      assert_eq(
+        parent.locate_child(pos),
+        Some({ element: CstElement::Node(node), index, offset: start, }),
+      )
     }
-    // The separator token right after this node returns None
-    assert_eq(parent.child_node_at_offset(end), None)
+    assert_eq(
+      parent.locate_child(end),
+      Some({ element: sep, index: index + 1, offset: end, }),
+    )
   }
-  assert_eq(parent.child_node_at_offset(-1), None)
-  assert_eq(parent.child_node_at_offset(parent.text_len()), None)
+  assert_eq(parent.locate_child(-1), None)
+  assert_eq(parent.locate_child(parent.text_len()), None)
 }
 
 ///|
-test "CstNode::child_node_at_offset skips zero-width tokens and nodes" {
+test "CstNode::locate_child skips zero-width tokens and nodes" {
   let zero_tok = CstElement::Token(CstToken::CstToken(RawKind(1), ""))
   let zero_node = CstElement::Node(CstNode::new_unclassified(RawKind(20), []))
   let children : Array[CstElement] = [zero_tok, zero_node]
-  let expected : Array[(CstNode, Int32)] = []
+  let expected : Array[(CstNode, Int32, Int32)] = []
   let mut off = 0
   for i = 0; i < 12; i = i + 1 {
     let node = CstNode::new_unclassified(RawKind(30 + i % 2), [
       CstElement::Token(CstToken::CstToken(RawKind(2), "ab")),
     ])
-    expected.push((node, off))
+    expected.push((node, children.length(), off))
     children.push(CstElement::Node(node))
     children.push(zero_node)
     children.push(zero_tok)
@@ -290,15 +309,21 @@ test "CstNode::child_node_at_offset skips zero-width tokens and nodes" {
   let parent = CstNode::new_unclassified(RawKind(99), children)
   assert_true(parent.child_ends is Some(_))
   for entry in expected {
-    let (node, start) = entry
-    assert_eq(parent.child_node_at_offset(start), Some((node, start)))
-    assert_eq(parent.child_node_at_offset(start + 1), Some((node, start)))
+    let (node, index, start) = entry
+    assert_eq(
+      parent.locate_child(start),
+      Some({ element: CstElement::Node(node), index, offset: start, }),
+    )
+    assert_eq(
+      parent.locate_child(start + 1),
+      Some({ element: CstElement::Node(node), index, offset: start, }),
+    )
   }
-  assert_eq(parent.child_node_at_offset(off), None)
+  assert_eq(parent.locate_child(off), None)
 }
 
 ///|
-test "CstNode::child_node_at_offset indexes large homogeneous sibling lists" {
+test "CstNode::locate_child indexes large homogeneous sibling lists" {
   let buf = EventBuffer::new()
   let item_kind = RawKind(50)
   let tok_kind = RawKind(2)
@@ -318,67 +343,32 @@ test "CstNode::child_node_at_offset indexes large homogeneous sibling lists" {
   )
   assert_true(root.child_ends is Some(_))
   assert_eq(root.children().length(), count * 2 - 1)
-  // Every item starts at i * 5 with length 4; separator at i * 5 + 4
   for i = 0; i < count; i = i + 1 {
     let start = i * 5
+    let item_index = i * 2
     for delta = 0; delta < 4; delta = delta + 1 {
-      match root.child_node_at_offset(start + delta) {
-        Some((n, rel)) => {
+      match root.locate_child(start + delta) {
+        Some({ element: Node(n), index, offset, }) => {
           assert_eq(n.kind(), item_kind)
           assert_eq(n.text_len(), 4)
-          assert_eq(rel, start)
+          assert_eq(index, item_index)
+          assert_eq(offset, start)
         }
-        None =>
+        _ =>
           abort("expected item node at offset " + (start + delta).to_string())
       }
     }
     if i + 1 < count {
-      assert_eq(root.child_node_at_offset(start + 4), None)
-    }
-  }
-  assert_eq(root.child_node_at_offset(root.text_len()), None)
-}
-
-///|
-test "CstNode::child_at_offset returns both tokens and nodes on indexed parents" {
-  let buf = EventBuffer::new()
-  let item_kind = RawKind(50)
-  let tok_kind = RawKind(2)
-  let sep_kind = RawKind(3)
-  let count = 20
-  for i = 0; i < count; i = i + 1 {
-    buf.push(StartNode(item_kind))
-    buf.push(Token(tok_kind, "ab"))
-    buf.push(FinishNode)
-    if i + 1 < count {
-      buf.push(Token(sep_kind, ","))
-    }
-  }
-  let root = buf.build_tree(
-    RawKind(100),
-    policy=CstMetadataPolicy::unclassified(),
-  )
-  // Item i at [3*i, 3*i+2), comma at [3*i+2, 3*i+3)
-  for i = 0; i < count; i = i + 1 {
-    let start = i * 3
-    match root.child_at_offset(start) {
-      Some((Node(n), rel)) => {
-        assert_eq(n.kind(), item_kind)
-        assert_eq(rel, start)
-      }
-      _ => abort("expected item node")
-    }
-    if i + 1 < count {
-      match root.child_at_offset(start + 2) {
-        Some((Token(t), rel)) => {
+      match root.locate_child(start + 4) {
+        Some({ element: Token(t), index, offset, }) => {
           assert_eq(t.kind, sep_kind)
           assert_eq(t.text(), ",")
-          assert_eq(rel, start + 2)
+          assert_eq(index, item_index + 1)
+          assert_eq(offset, start + 4)
         }
         _ => abort("expected separator token")
       }
     }
   }
-  assert_eq(root.child_at_offset(-1), None)
-  assert_eq(root.child_at_offset(root.text_len()), None)
+  assert_eq(root.locate_child(root.text_len()), None)
 }
