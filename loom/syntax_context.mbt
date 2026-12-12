@@ -9,7 +9,7 @@ pub(all) suberror Recover
 ///|
 /// Handle to a completed syntax node that can be wrapped via `SyntaxContext::wrap`.
 pub struct CompletedMarker {
-  priv pos : Int32
+  priv pos : Int32?
   priv start_offset : Int32
   priv start_tok_pos : Int32
   priv lookahead_end : Int32
@@ -70,6 +70,7 @@ pub struct SyntaxContext[T, K] {
   priv eof_raw_kind : @seam.RawKind
   priv reuse : ReuseCursor?
   priv mut reuse_count : Int32
+  priv mut lookahead_depth : Int32
   priv _marker : K?
 }
 
@@ -105,6 +106,7 @@ fn[T, K] SyntaxContext::new(
     eof_raw_kind,
     reuse,
     reuse_count: 0,
+    lookahead_depth: 0,
     _marker: None,
   }
 }
@@ -230,6 +232,12 @@ fn[T : TokenKinds, K] SyntaxContext::flush_leading_trivia(
   self : SyntaxContext[T, K],
 ) -> Unit {
   let len = self.tokens.length()
+  if self.lookahead_depth > 0 {
+    while self.pos < len && self.is_trivia_token(self.tokens[self.pos].token) {
+      self.pos += 1
+    }
+    return
+  }
   while self.pos < len && self.is_trivia_token(self.tokens[self.pos].token) {
     let info = self.tokens[self.pos]
     let start = self.starts[self.pos]
@@ -268,7 +276,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
   )
   self.reuse_count += 1
   Some({
-    pos: ev_pos,
+    pos: Some(ev_pos),
     start_offset,
     start_tok_pos,
     lookahead_end: reused.lookahead_end,
@@ -544,9 +552,11 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump(
   if self.pos < self.tokens.length() {
     let info = self.tokens[self.pos]
     let start = self.starts[self.pos]
-    let text = self.source[start:start + info.len]
     self.record_lookahead_end(start + info.len)
-    self.events.push(Token(@seam.ToRawKind::to_raw(kind), text))
+    if self.lookahead_depth == 0 {
+      let text = self.source[start:start + info.len]
+      self.events.push(Token(@seam.ToRawKind::to_raw(kind), text))
+    }
     self.pos += 1
   }
 }
@@ -592,9 +602,11 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_immediately(
   if self.at_immediately(token) && self.pos < self.tokens.length() {
     let info = self.tokens[self.pos]
     let start = self.starts[self.pos]
-    let text = self.source[start:start + info.len]
     self.record_lookahead_end(start + info.len)
-    self.events.push(Token(@seam.ToRawKind::to_raw(as_), text))
+    if self.lookahead_depth == 0 {
+      let text = self.source[start:start + info.len]
+      self.events.push(Token(@seam.ToRawKind::to_raw(as_), text))
+    }
     self.pos += 1
   } else {
     self.error_expected(Show::to_string(token))
@@ -629,7 +641,9 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(
   self : SyntaxContext[T, K],
   kind : K,
 ) -> Unit {
-  self.events.push(SyntheticZeroWidth(@seam.ToRawKind::to_raw(kind)))
+  if self.lookahead_depth == 0 {
+    self.events.push(SyntheticZeroWidth(@seam.ToRawKind::to_raw(kind)))
+  }
 }
 
 // --- Structured nodes, backtracking & recovery ---
@@ -640,6 +654,18 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   kind : K,
   body : () -> Unit raise?,
 ) -> CompletedMarker raise? {
+  if self.lookahead_depth > 0 {
+    self.flush_leading_trivia()
+    let start_offset = self.current_byte_offset()
+    let start_tok_pos = self.pos
+    self.lookahead_stack.push(start_offset)
+    errdefer {
+      let _ = self.pop_lookahead()
+    }
+    body()
+    let lookahead_end = self.pop_lookahead()
+    return { pos: None, start_offset, start_tok_pos, lookahead_end, }
+  }
   match self.try_reuse_node(kind) {
     Some(cm) => return cm
     None => ()
@@ -664,7 +690,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
       token_count=self.pos - start_tok_pos,
     ),
   )
-  { pos: start_pos, start_offset, start_tok_pos, lookahead_end, }
+  { pos: Some(start_pos), start_offset, start_tok_pos, lookahead_end, }
 }
 
 ///|
@@ -674,19 +700,36 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
   kind : K,
   body : () -> Unit raise?,
 ) -> CompletedMarker raise? {
+  if self.lookahead_depth > 0 {
+    self.lookahead_stack.push(completed.lookahead_end)
+    errdefer {
+      let _ = self.pop_lookahead()
+    }
+    body()
+    let lookahead_end = self.pop_lookahead()
+    return {
+      pos: None,
+      start_offset: completed.start_offset,
+      start_tok_pos: completed.start_tok_pos,
+      lookahead_end,
+    }
+  }
+  guard completed.pos is Some(completed_pos) else {
+    abort("wrap called on CompletedMarker created inside lookahead")
+  }
   let new_pos = self.events.length()
-  let prev_event = self.events[completed.pos]
+  let prev_event = self.events[completed_pos]
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   self.lookahead_stack.push(completed.lookahead_end)
   self.events.push(Start(kind=raw_kind, forward_parent=None))
   match prev_event {
     Start(kind=child_kind, forward_parent=None) =>
-      self.events[completed.pos] = Start(
+      self.events[completed_pos] = Start(
         kind=child_kind,
         forward_parent=Some(new_pos),
       )
     Reuse(node~, meta~, source_start~, forward_parent=None) =>
-      self.events[completed.pos] = Reuse(
+      self.events[completed_pos] = Reuse(
         node~,
         meta~,
         source_start~,
@@ -696,7 +739,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
   }
   errdefer {
     let _ = self.pop_lookahead()
-    self.events[completed.pos] = prev_event
+    self.events[completed_pos] = prev_event
     self.events.truncate(new_pos)
   }
   body()
@@ -709,7 +752,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
     ),
   )
   {
-    pos: new_pos,
+    pos: Some(new_pos),
     start_offset: completed.start_offset,
     start_tok_pos: completed.start_tok_pos,
     lookahead_end,
@@ -723,6 +766,19 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
   sync_at~ : (T) -> Bool,
   body : () -> Unit raise Recover,
 ) -> CompletedMarker {
+  if self.lookahead_depth > 0 {
+    self.flush_leading_trivia()
+    let start_offset = self.current_byte_offset()
+    let start_tok_pos = self.pos
+    self.lookahead_stack.push(start_offset)
+    body() catch {
+      Recover => {
+        let _ = self.skip_until(sync_at)
+      }
+    }
+    let lookahead_end = self.pop_lookahead()
+    return { pos: None, start_offset, start_tok_pos, lookahead_end, }
+  }
   match self.try_reuse_node(kind) {
     Some(cm) => return cm
     None => ()
@@ -747,7 +803,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
       token_count=self.pos - start_tok_pos,
     ),
   )
-  { pos: start_pos, start_offset, start_tok_pos, lookahead_end, }
+  { pos: Some(start_pos), start_offset, start_tok_pos, lookahead_end, }
 }
 
 ///|
@@ -778,16 +834,10 @@ pub fn[T, K, R] SyntaxContext::lookahead(
   body : () -> R raise?,
 ) -> R raise? {
   let saved_pos = self.pos
-  let saved_events = self.events.length()
-  let saved_diags = self.diagnostics.length()
-  let saved_limit = self.error_limit_reached
-  let saved_reuse = self.reuse_count
+  self.lookahead_depth += 1
   defer {
+    self.lookahead_depth -= 1
     self.pos = saved_pos
-    self.events.truncate(saved_events)
-    self.diagnostics.truncate(saved_diags)
-    self.error_limit_reached = saved_limit
-    self.reuse_count = saved_reuse
   }
   body()
 }
@@ -868,7 +918,7 @@ pub fn[T, K] SyntaxContext::report(
   self : SyntaxContext[T, K],
   diagnostic : @diagnostic.Diagnostic,
 ) -> Unit {
-  if self.error_limit_reached {
+  if self.lookahead_depth > 0 || self.error_limit_reached {
     return
   }
   if self.diagnostics.length() >= self.max_errors {
