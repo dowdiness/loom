@@ -221,6 +221,15 @@ pub impl Hash for CstElement with fn hash_combine(self, hasher) {
 ///   under this node, computed as the sum of `child.text_len()` at construction time.
 ///
 /// - `token_count` is the non-trivia leaf token count (see field doc below).
+
+///|
+/// Minimum direct child count above which `CstNode` caches a cumulative
+/// child-end offset array for O(log B) binary-search lookup.
+/// Nodes with at most this many direct children use linear scan with zero
+/// extra heap allocation.
+let child_offset_index_threshold : Int32 = 8
+
+///|
 #derive(Debug(ignore=[CstMetadataPolicy]))
 pub struct CstNode {
   priv kind : RawKind
@@ -239,6 +248,10 @@ pub struct CstNode {
   /// for healthy reused nodes.
   priv has_any_error : Bool
   priv policy : CstMetadataPolicy
+  /// Cumulative exclusive end offsets for `children`, populated only when
+  /// `children.length() > child_offset_index_threshold`.
+  /// `child_ends[i]` equals the sum of `children[0..=i].text_len()`.
+  priv child_ends : FixedArray[Int32]?
 }
 
 ///|
@@ -278,6 +291,12 @@ fn CstNode::new_owned(
     policy,
     CstMetadataPolicy::unclassified(),
   )
+  let len = children.length()
+  let child_ends : FixedArray[Int32]? = if len > child_offset_index_threshold {
+    Some(FixedArray::make(len, 0))
+  } else {
+    None
+  }
   let mut text_len = 0
   let mut h = combine_hash(policy.semantic_hash, k)
   let mut token_count = 0
@@ -286,8 +305,13 @@ fn CstNode::new_owned(
   } else {
     policy.is_error_signal(kind)
   }
-  for child in children {
+  for i = 0; i < len; i = i + 1 {
+    let child = children[i]
     text_len = text_len + child.text_len()
+    match child_ends {
+      Some(ends) => ends[i] = text_len
+      None => ()
+    }
     h = combine_hash(h, child_hash(child))
     match child {
       Token(t) => {
@@ -318,6 +342,7 @@ fn CstNode::new_owned(
     token_count,
     has_any_error,
     policy,
+    child_ends,
   }
 }
 
@@ -390,6 +415,144 @@ pub fn CstNode::has_any_error(self : CstNode) -> Bool {
 /// Direct children as a read-only view.
 pub fn CstNode::children(self : CstNode) -> ArrayView[CstElement] {
   self.children[:]
+}
+
+///|
+/// Return the unique direct child element and its start offset whose half-open
+/// span `[start, end)` covers `local_offset`, using `child_ends` binary search
+/// when indexed or a bounded linear scan for small nodes.
+fn CstNode::direct_child_covering(
+  self : CstNode,
+  local_offset : Int32,
+) -> (CstElement, Int32)? {
+  match self.child_ends {
+    Some(ends) => {
+      let mut lo = 0
+      let mut hi = ends.length()
+      while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if ends[mid] <= local_offset {
+          lo = mid + 1
+        } else {
+          hi = mid
+        }
+      }
+      if lo < self.children.length() {
+        let start = if lo == 0 { 0 } else { ends[lo - 1] }
+        Some((self.children[lo], start))
+      } else {
+        None
+      }
+    }
+    None => {
+      let mut off = 0
+      for elem in self.children {
+        let end = off + elem.text_len()
+        if end > local_offset {
+          return Some((elem, off))
+        }
+        off = end
+      }
+      None
+    }
+  }
+}
+
+///|
+/// Return `(index, start_offset)` of the first direct child whose exclusive
+/// end offset satisfies `end >= local_offset` (lower bound on `child_ends`).
+/// Used by closed-span boundary queries such as `SyntaxNode::token_at_offset`.
+fn CstNode::first_child_reaching_offset(
+  self : CstNode,
+  local_offset : Int32,
+) -> (Int32, Int32)? {
+  match self.child_ends {
+    Some(ends) => {
+      let mut lo = 0
+      let mut hi = ends.length()
+      while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if ends[mid] < local_offset {
+          lo = mid + 1
+        } else {
+          hi = mid
+        }
+      }
+      if lo < self.children.length() {
+        let start = if lo == 0 { 0 } else { ends[lo - 1] }
+        Some((lo, start))
+      } else {
+        None
+      }
+    }
+    None => {
+      let mut off = 0
+      for i = 0; i < self.children.length(); i = i + 1 {
+        let end = off + self.children[i].text_len()
+        if end >= local_offset {
+          return Some((i, off))
+        }
+        off = end
+      }
+      None
+    }
+  }
+}
+
+///|
+/// Locate the direct logical child element (`CstToken` or `CstNode`,
+/// flattening transparent `repeat_group_kind` wrappers) whose half-open
+/// relative span `[child_rel_offset, child_rel_offset + elem.text_len())`
+/// contains `rel_offset`, returning `(elem, child_rel_offset)`.
+///
+/// Returns `None` when `rel_offset` is outside `[0, self.text_len())`.
+/// Zero-width children have empty half-open spans and are skipped automatically.
+///
+/// Runs in `O(log B)` for both homogeneous (`repeat_group_kind`-balanced)
+/// and heterogeneous (flat) child lists.
+pub fn CstNode::child_at_offset(
+  self : CstNode,
+  rel_offset : Int32,
+) -> (CstElement, Int32)? {
+  if rel_offset < 0 || rel_offset >= self.text_len {
+    return None
+  }
+  let mut cur = self
+  let mut base_offset = 0
+  while true {
+    let local_target = rel_offset - base_offset
+    match cur.direct_child_covering(local_target) {
+      Some((Node(child), child_local_start)) if child.kind == repeat_group_kind => {
+        cur = child
+        base_offset = base_offset + child_local_start
+      }
+      Some((elem, child_local_start)) =>
+        return Some((elem, base_offset + child_local_start))
+      None => return None
+    }
+  }
+  None
+}
+
+///|
+/// Locate the direct logical child `CstNode` (flattening transparent
+/// `repeat_group_kind` wrappers) whose half-open relative span
+/// `[child_rel_offset, child_rel_offset + child.text_len())` contains
+/// `rel_offset`, returning `(child, child_rel_offset)`.
+///
+/// Returns `None` when `rel_offset` is outside `[0, self.text_len())` or falls
+/// on a direct `CstToken` rather than a `CstNode`.
+///
+/// Runs in `O(log B)` for both homogeneous (`repeat_group_kind`-balanced)
+/// and heterogeneous (flat) child lists.
+pub fn CstNode::child_node_at_offset(
+  self : CstNode,
+  rel_offset : Int32,
+) -> (CstNode, Int32)? {
+  match self.child_at_offset(rel_offset) {
+    Some((Node(child), rel)) => Some((child, rel))
+    _ => None
+  }
 }
 
 ///|

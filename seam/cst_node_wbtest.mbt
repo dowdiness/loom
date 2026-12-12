@@ -241,3 +241,212 @@ test "CstNode collections resolve forced cached-hash collisions with Eq" {
   let _ = interner.intern_node(forced_collision)
   assert_eq(interner.size(), 2)
 }
+
+///|
+test "CstNode::child_node_at_offset small flat node (linear path)" {
+  let ws = CstElement::Token(CstToken::CstToken(RawKind(1), " "))
+  let a = CstNode::new_unclassified(RawKind(10), [
+    CstElement::Token(CstToken::CstToken(RawKind(2), "abc")),
+  ])
+  let b = CstNode::new_unclassified(RawKind(11), [
+    CstElement::Token(CstToken::CstToken(RawKind(2), "xy")),
+  ])
+  // Layout: [0..1)=" ", [1..4)=a("abc"), [4..5)=" ", [5..7)=b("xy")
+  let parent = CstNode::new_unclassified(RawKind(99), [
+    ws,
+    CstElement::Node(a),
+    ws,
+    CstElement::Node(b),
+  ])
+  assert_true(parent.child_ends is None)
+  assert_eq(parent.child_node_at_offset(-1), None)
+  assert_eq(parent.child_node_at_offset(0), None)
+  assert_eq(parent.child_node_at_offset(1), Some((a, 1)))
+  assert_eq(parent.child_node_at_offset(2), Some((a, 1)))
+  assert_eq(parent.child_node_at_offset(3), Some((a, 1)))
+  assert_eq(parent.child_node_at_offset(4), None)
+  assert_eq(parent.child_node_at_offset(5), Some((b, 5)))
+  assert_eq(parent.child_node_at_offset(6), Some((b, 5)))
+  assert_eq(parent.child_node_at_offset(7), None)
+  assert_eq(parent.child_node_at_offset(100), None)
+}
+
+///|
+test "CstNode::child_node_at_offset large flat heterogeneous node (binary search path)" {
+  let children : Array[CstElement] = []
+  let expected : Array[(CstNode, Int32, Int32)] = []
+  let mut off = 0
+  for i = 0; i < 30; i = i + 1 {
+    // Alternate node kinds so balance_children would never group them
+    let kind = RawKind(10 + i % 3)
+    let text = if i % 2 == 0 { "aa" } else { "bbb" }
+    let node = CstNode::new_unclassified(kind, [
+      CstElement::Token(CstToken::CstToken(RawKind(2), text)),
+    ])
+    let len = node.text_len()
+    expected.push((node, off, off + len))
+    children.push(CstElement::Node(node))
+    off = off + len
+    // Interleave a 1-byte separator token
+    children.push(CstElement::Token(CstToken::CstToken(RawKind(1), ",")))
+    off = off + 1
+  }
+  let parent = CstNode::new_unclassified(RawKind(99), children)
+  assert_true(parent.child_ends is Some(_))
+  for entry in expected {
+    let (node, start, end) = entry
+    for pos = start; pos < end; pos = pos + 1 {
+      assert_eq(parent.child_node_at_offset(pos), Some((node, start)))
+    }
+    // The separator token right after this node returns None
+    assert_eq(parent.child_node_at_offset(end), None)
+  }
+  assert_eq(parent.child_node_at_offset(-1), None)
+  assert_eq(parent.child_node_at_offset(parent.text_len()), None)
+}
+
+///|
+test "CstNode::child_node_at_offset skips zero-width tokens and nodes" {
+  let zero_tok = CstElement::Token(CstToken::CstToken(RawKind(1), ""))
+  let zero_node = CstElement::Node(CstNode::new_unclassified(RawKind(20), []))
+  let children : Array[CstElement] = [zero_tok, zero_node]
+  let expected : Array[(CstNode, Int32)] = []
+  let mut off = 0
+  for i = 0; i < 12; i = i + 1 {
+    let node = CstNode::new_unclassified(RawKind(30 + i % 2), [
+      CstElement::Token(CstToken::CstToken(RawKind(2), "ab")),
+    ])
+    expected.push((node, off))
+    children.push(CstElement::Node(node))
+    children.push(zero_node)
+    children.push(zero_tok)
+    off = off + 2
+  }
+  let parent = CstNode::new_unclassified(RawKind(99), children)
+  assert_true(parent.child_ends is Some(_))
+  for entry in expected {
+    let (node, start) = entry
+    assert_eq(parent.child_node_at_offset(start), Some((node, start)))
+    assert_eq(parent.child_node_at_offset(start + 1), Some((node, start)))
+  }
+  assert_eq(parent.child_node_at_offset(off), None)
+}
+
+///|
+test "CstNode::child_node_at_offset traverses balanced repeat_group_kind transparently" {
+  let buf = EventBuffer::new()
+  let item_kind = RawKind(50)
+  let tok_kind = RawKind(2)
+  let sep_kind = RawKind(3)
+  let count = 70
+  for i = 0; i < count; i = i + 1 {
+    buf.push(StartNode(item_kind))
+    buf.push(Token(tok_kind, "item"))
+    buf.push(FinishNode)
+    if i + 1 < count {
+      buf.push(Token(sep_kind, ","))
+    }
+  }
+  let root = buf.build_tree(
+    RawKind(100),
+    policy=CstMetadataPolicy::unclassified(),
+  )
+  // Verify EventBuffer actually produced repeat_group_kind wrappers
+  let mut has_rg = false
+  for elem in root.children() {
+    match elem {
+      Node(n) if n.kind() == repeat_group_kind => has_rg = true
+      _ => ()
+    }
+  }
+  assert_true(has_rg)
+  // Every item starts at i * 5 with length 4; separator at i * 5 + 4
+  for i = 0; i < count; i = i + 1 {
+    let start = i * 5
+    for delta = 0; delta < 4; delta = delta + 1 {
+      match root.child_node_at_offset(start + delta) {
+        Some((n, rel)) => {
+          assert_eq(n.kind(), item_kind)
+          assert_eq(n.text_len(), 4)
+          assert_eq(rel, start)
+        }
+        None =>
+          abort("expected item node at offset " + (start + delta).to_string())
+      }
+    }
+    if i + 1 < count {
+      assert_eq(root.child_node_at_offset(start + 4), None)
+    }
+  }
+  assert_eq(root.child_node_at_offset(root.text_len()), None)
+}
+
+///|
+test "CstNode::with_replaced_child refreshes child_ends offset index" {
+  let children : Array[CstElement] = []
+  for i = 0; i < 12; i = i + 1 {
+    let node = CstNode::new_unclassified(RawKind(10 + i % 3), [
+      CstElement::Token(CstToken::CstToken(RawKind(2), "xx")),
+    ])
+    children.push(CstElement::Node(node))
+  }
+  let parent = CstNode::new_unclassified(RawKind(99), children)
+  let wider = CstNode::new_unclassified(RawKind(77), [
+    CstElement::Token(CstToken::CstToken(RawKind(2), "12345")),
+  ])
+  let updated = parent.with_replaced_child(2, CstElement::Node(wider))
+  // Child 2 is now at [4..9), child 3 shifts from 6 to 9
+  assert_eq(updated.child_node_at_offset(4), Some((wider, 4)))
+  assert_eq(updated.child_node_at_offset(8), Some((wider, 4)))
+  match updated.child_node_at_offset(9) {
+    Some((n, rel)) => {
+      assert_eq(n.kind(), RawKind(10))
+      assert_eq(rel, 9)
+    }
+    None => abort("expected shifted child 3 at offset 9")
+  }
+}
+
+///|
+test "CstNode::child_at_offset returns both tokens and nodes across flat and repeat_group" {
+  let buf = EventBuffer::new()
+  let item_kind = RawKind(50)
+  let tok_kind = RawKind(2)
+  let sep_kind = RawKind(3)
+  let count = 20
+  for i = 0; i < count; i = i + 1 {
+    buf.push(StartNode(item_kind))
+    buf.push(Token(tok_kind, "ab"))
+    buf.push(FinishNode)
+    if i + 1 < count {
+      buf.push(Token(sep_kind, ","))
+    }
+  }
+  let root = buf.build_tree(
+    RawKind(100),
+    policy=CstMetadataPolicy::unclassified(),
+  )
+  // Item i at [3*i, 3*i+2), comma at [3*i+2, 3*i+3)
+  for i = 0; i < count; i = i + 1 {
+    let start = i * 3
+    match root.child_at_offset(start) {
+      Some((Node(n), rel)) => {
+        assert_eq(n.kind(), item_kind)
+        assert_eq(rel, start)
+      }
+      _ => abort("expected item node")
+    }
+    if i + 1 < count {
+      match root.child_at_offset(start + 2) {
+        Some((Token(t), rel)) => {
+          assert_eq(t.kind, sep_kind)
+          assert_eq(t.text(), ",")
+          assert_eq(rel, start + 2)
+        }
+        _ => abort("expected separator token")
+      }
+    }
+  }
+  assert_eq(root.child_at_offset(-1), None)
+  assert_eq(root.child_at_offset(root.text_len()), None)
+}

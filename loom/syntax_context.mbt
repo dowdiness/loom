@@ -52,135 +52,11 @@ priv enum RawEvent {
 }
 
 ///|
-priv enum MetaChildSource {
-  Reused(MetaNode)
-  Fresh(MetaNodeDraft)
-}
-
-///|
-priv struct MetaChildDraft {
-  rel_offset : Int32
-  text_len : Int32
-  kind : @seam.RawKind
-  source : MetaChildSource
-}
-
-///|
-priv struct MetaNodeDraft {
-  scope : ReuseScope?
-  lookahead_len : Int32
-  token_count : Int32
-  children : Array[MetaChildDraft]
-}
-
-///|
 priv struct MetaFrame {
   kind : @seam.RawKind
   start_rel_offset : Int32
   mut byte_len : Int32
-  children : Array[MetaChildDraft]
-}
-
-///|
-fn bind_repeat_group_children(
-  rg : @seam.CstNode,
-  slot : Int32,
-  rg_start : Int32,
-  draft_children : Array[MetaChildDraft],
-  out : Array[MetaChild],
-  mc_idx : Ref[Int32],
-) -> Unit {
-  for elem in rg.children() {
-    match elem {
-      Node(n) =>
-        if n.kind() == @seam.repeat_group_kind {
-          bind_repeat_group_children(
-            n, slot, rg_start, draft_children, out, mc_idx,
-          )
-        } else {
-          let i = mc_idx.val
-          if i >= draft_children.length() {
-            abort(
-              "internal invariant violated: CST child exceeds MetaNode draft",
-            )
-          }
-          let dc = draft_children[i]
-          let meta = match dc.source {
-            Reused(m) => m
-            Fresh(child_draft) => bind_meta_tree(n, child_draft)
-          }
-          out.push({
-            rel_offset: dc.rel_offset,
-            text_len: dc.text_len,
-            kind: dc.kind,
-            cst_slot: slot,
-            slot_rel_offset: rg_start,
-            meta,
-          })
-          mc_idx.val = i + 1
-        }
-      Token(_) => ()
-    }
-  }
-}
-
-///|
-fn bind_meta_tree(cst : @seam.CstNode, draft : MetaNodeDraft) -> MetaNode {
-  let draft_children = draft.children
-  if draft_children.is_empty() {
-    return {
-      scope: draft.scope,
-      lookahead_len: draft.lookahead_len,
-      token_count: draft.token_count,
-      children: [],
-    }
-  }
-  let out : Array[MetaChild] = Array(capacity=draft_children.length())
-  let mc_idx : Ref[Int32] = Ref(0)
-  let mut off = 0
-  let cst_children = cst.children()
-  for slot = 0; slot < cst_children.length(); slot = slot + 1 {
-    match cst_children[slot] {
-      Token(t) => off += t.text_len()
-      Node(n) => {
-        let len = n.text_len()
-        if n.kind() == @seam.repeat_group_kind {
-          bind_repeat_group_children(n, slot, off, draft_children, out, mc_idx)
-        } else {
-          let i = mc_idx.val
-          if i >= draft_children.length() {
-            abort(
-              "internal invariant violated: CST child exceeds MetaNode draft",
-            )
-          }
-          let dc = draft_children[i]
-          let meta = match dc.source {
-            Reused(m) => m
-            Fresh(child_draft) => bind_meta_tree(n, child_draft)
-          }
-          out.push({
-            rel_offset: dc.rel_offset,
-            text_len: dc.text_len,
-            kind: dc.kind,
-            cst_slot: slot,
-            slot_rel_offset: off,
-            meta,
-          })
-          mc_idx.val = i + 1
-        }
-        off += len
-      }
-    }
-  }
-  if mc_idx.val != draft_children.length() {
-    abort("internal invariant violated: MetaNode draft child count mismatch")
-  }
-  {
-    scope: draft.scope,
-    lookahead_len: draft.lookahead_len,
-    token_count: draft.token_count,
-    children: ReadOnlyArray::from_array(out),
-  }
+  children : Array[MetaChild]
 }
 
 ///|
@@ -478,7 +354,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
           rel_offset: top.byte_len,
           text_len: reused_len,
           kind: node.kind(),
-          source: Reused(meta),
+          meta,
         })
         top.byte_len += reused_len
       }
@@ -490,18 +366,18 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
           None =>
             abort("internal invariant violated: MetaFrame stack underflow")
         }
-        let draft : MetaNodeDraft = {
+        let meta : MetaNode = {
           scope,
           lookahead_len,
           token_count,
-          children: frame.children,
+          children: ReadOnlyArray::from_array(frame.children),
         }
         let parent = frames[frames.length() - 1]
         parent.children.push({
           rel_offset: frame.start_rel_offset,
           text_len: frame.byte_len,
           kind: frame.kind,
-          source: Fresh(draft),
+          meta,
         })
         parent.byte_len += frame.byte_len
       }
@@ -520,12 +396,12 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish(
     e => abort("internal CST event stream error: " + @debug.to_string(e))
   }
   let root_frame = frames[0]
-  let root_meta = bind_meta_tree(cst, {
+  let root_meta : MetaNode = {
     scope: None,
     lookahead_len: root_frame.byte_len,
     token_count: self.tokens.length(),
-    children: root_frame.children,
-  })
+    children: ReadOnlyArray::from_array(root_frame.children),
+  }
   (
     @seam.SyntaxNode::from_cst(cst),
     DiagnosticSet::from_array(self.diagnostics),

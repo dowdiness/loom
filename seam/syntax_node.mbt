@@ -610,23 +610,15 @@ pub fn SyntaxNode::child_of_kind(
 /// well-formed tree should ensure the offset is within the root's span;
 /// out-of-range offsets will silently produce the root rather than a deep node.
 pub fn SyntaxNode::find_at(self : SyntaxNode, offset : Int32) -> SyntaxNode {
-  self
-  .direct_elements_iter()
-  .filter_map(elem => {
-    match elem {
-      // Children tile the span disjointly, so at most one node covers offset;
-      // zero-width children (start == end) never cover.
-      Node(n) =>
-        if n.start() <= offset && offset < n.end() {
-          Some(n)
-        } else {
-          None
-        }
-      Token(_) => None
+  let mut cur = self
+  while true {
+    match cur.cst.child_node_at_offset(offset - cur.offset) {
+      Some((child_cst, rel_offset)) =>
+        cur = SyntaxNode::new(child_cst, Some(cur), cur.offset + rel_offset)
+      None => return cur
     }
-  })
-  .head()
-  .map_or_else(() => self, child => child.find_at(offset))
+  }
+  cur
 }
 
 ///|
@@ -722,53 +714,63 @@ pub fn SyntaxNode::deep_tokens_iter(self : SyntaxNode) -> Iter[SyntaxToken] {
 /// adjacent tokens (`left.end() == offset == right.start()`).
 /// Returns `None` when no token covers the offset.
 ///
-/// Performs an inlined DFS with early exit on strict interior match —
-/// no intermediate allocation. Deliberately imperative: a declarative
-/// two-pass formulation over `deep_tokens_iter` benchmarked 2.4-6.8x
-/// slower (see syntax_node_bench_wbtest.mbt, which guards this path).
+/// Uses `CstNode::first_child_reaching_offset` to prune subtrees outside
+/// `offset` in O(log B) per level with zero intermediate `SyntaxNode`
+/// allocations, returning in O(1) for out-of-range offsets.
 pub fn SyntaxNode::token_at_offset(
   self : SyntaxNode,
   offset : Int32,
 ) -> TokenAtOffset {
+  if offset < self.offset || offset > self.offset + self.cst.text_len {
+    return TokenAtOffset::None
+  }
   let mut left : SyntaxToken? = None
   let mut right : SyntaxToken? = None
   let mut found : TokenAtOffset? = None
-  fn scan(node : SyntaxNode) -> Unit {
+  fn scan(cst : CstNode, node_offset : Int32) -> Unit {
     if found is Some(_) {
       return
     }
-    let mut pos = node.offset
-    for elem in node.cst.children {
-      if found is Some(_) {
+    let local_offset = offset - node_offset
+    let (start_idx, start_rel) = match
+      cst.first_child_reaching_offset(local_offset) {
+      Some(pair) => pair
+      None => return
+    }
+    let mut pos = node_offset + start_rel
+    let children = cst.children
+    for i = start_idx; i < children.length(); i = i + 1 {
+      if found is Some(_) || pos > offset {
         break
       }
-      match elem {
+      match children[i] {
         CstElement::Token(tok) => {
-          let syn = SyntaxToken::new(tok, pos)
-          if syn.start() == offset && syn.end() == offset {
-            found = Some(Single(syn))
+          let len = tok.text_len()
+          let end = pos + len
+          if pos == offset && end == offset {
+            found = Some(Single(SyntaxToken::new(tok, pos)))
             break
           }
-          if syn.start() < offset && offset < syn.end() {
-            found = Some(Single(syn))
+          if pos < offset && offset < end {
+            found = Some(Single(SyntaxToken::new(tok, pos)))
             break
           }
-          if syn.end() == offset {
-            left = Some(syn)
+          if end == offset {
+            left = Some(SyntaxToken::new(tok, pos))
           }
-          if syn.start() == offset {
-            right = Some(syn)
+          if pos == offset {
+            right = Some(SyntaxToken::new(tok, pos))
           }
-          pos = pos + tok.text_len()
+          pos = end
         }
         CstElement::Node(child_cst) => {
-          scan(SyntaxNode::new(child_cst, None, pos))
+          scan(child_cst, pos)
           pos = pos + child_cst.text_len
         }
       }
     }
   }
-  scan(self)
+  scan(self.cst, self.offset)
   match found {
     Some(r) => r
     None =>
