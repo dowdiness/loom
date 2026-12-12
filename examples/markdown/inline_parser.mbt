@@ -305,9 +305,9 @@ fn finalize_inline_link_candidates(
     if links.candidate_by_opener.get(opener_start) is None {
       if bracket_match.code_conflict {
         let closer_start = tokens[bracket_match.closer_index].start
-        links.code_conflict_closers.add(closer_start)
+        links.code_conflict_closers.insert(closer_start)
       } else if !literal_openers.contains(opener_start) {
-        links.reference_openers.add(opener_start)
+        links.reference_openers.insert(opener_start)
       }
     }
   }
@@ -927,9 +927,9 @@ fn index_inline_links(
   // valid reference label with a later closer. A generation counter records
   // that conflict in O(1) per code span without walking open brackets; only
   // matched, non-conflicting openers are admitted to `reference_openers`.
-  let reference_openers : Set[Int32] = Set::new()
-  let code_conflict_closers : Set[Int32] = Set::new()
-  let code_conflict_parens : Set[Int32] = Set::new()
+  let reference_openers : Set[Int32] = Set([])
+  let code_conflict_closers : Set[Int32] = Set([])
+  let code_conflict_parens : Set[Int32] = Set([])
   let autolinks = if code_delimiters.has_angle_open {
     Some(index_inline_autolinks(tokens, code_delimiters))
   } else {
@@ -953,7 +953,7 @@ fn index_inline_links(
           code_conflict_generation = code_conflict_generation + 1
           if closer + 1 < tokens.length() &&
             tokens[closer + 1].kind == AnalysisRightParen {
-            code_conflict_parens.add(tokens[closer + 1].start)
+            code_conflict_parens.insert(tokens[closer + 1].start)
           }
         }
         index = closer + 1
@@ -1098,7 +1098,7 @@ fn index_inline_links(
       }
     }
   }
-  let literal_openers : Set[Int32] = Set::new()
+  let literal_openers : Set[Int32] = Set([])
   resolve_inline_autolink_link_conflicts(links, tokens, literal_openers)
   finalize_inline_link_candidates(
     links, tokens, bracket_matches, literal_openers,
@@ -1112,16 +1112,16 @@ fn mark_inline_link_candidate_literal_boundaries(
   candidate : InlineLinkCandidate,
   literal_openers : Set[Int32],
 ) -> Unit {
-  literal_openers.add(candidate.opener_start)
-  links.code_conflict_closers.add(candidate.label_closer_start)
+  literal_openers.insert(candidate.opener_start)
+  links.code_conflict_closers.insert(candidate.label_closer_start)
   match candidate.form {
     InlineTargetForm => {
-      links.code_conflict_parens.add(candidate.suffix_start)
-      links.code_conflict_parens.add(candidate.suffix_end - 1)
+      links.code_conflict_parens.insert(candidate.suffix_start)
+      links.code_conflict_parens.insert(candidate.suffix_end - 1)
     }
     FullReferenceForm | CollapsedReferenceForm => {
-      literal_openers.add(candidate.suffix_start)
-      links.code_conflict_closers.add(candidate.suffix_end - 1)
+      literal_openers.insert(candidate.suffix_start)
+      links.code_conflict_closers.insert(candidate.suffix_end - 1)
     }
   }
 }
