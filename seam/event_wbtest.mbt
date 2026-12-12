@@ -228,7 +228,7 @@ test "EventBuffer: push_parser_reuse_node_rebased rebases token spans" {
 }
 
 ///|
-test "EventBuffer: push_parser_reuse_node_rebased falls back when source mismatches" {
+test "EventBuffer: push_parser_reuse_node_rebased rejects source mismatch" {
   let old_source = "secret keep"
   let token = CstToken::CstToken(
     RawKind(9),
@@ -238,40 +238,26 @@ test "EventBuffer: push_parser_reuse_node_rebased falls back when source mismatc
   let current_source = ">>> nope <<<"
   let buf = EventBuffer::new()
   buf.push_parser_reuse_node_rebased(reused, current_source, 4)
-  let root = buf.build_tree(RawKind(0), policy=event_test_policy)
-  match root.children[0] {
-    CstElement::Node(node) =>
-      match node.children[0] {
-        CstElement::Token(tok) => {
-          inspect(tok.text(), content="keep")
-          inspect(tok.unsafe_backing_source(), content="keep")
-          inspect(tok.start_offset(), content="0")
-          inspect(tok.end_offset(), content="4")
-        }
-        _ => abort("expected token")
-      }
-    _ => abort("expected node")
+  let result : Result[CstNode, EventStreamError] = Ok(
+    buf.build_tree(RawKind(0), policy=event_test_policy),
+  ) catch {
+    e => Err(e)
   }
+  assert_eq(result, Err(EventStreamError::ReuseSpanMismatch))
 }
 
 ///|
-test "EventBuffer: push_parser_reuse_node_rebased falls back when span is out of bounds" {
+test "EventBuffer: push_parser_reuse_node_rebased rejects out-of-bounds span" {
   let token = CstToken::CstToken(RawKind(9), "keep")
   let reused = CstNode::new_unclassified(RawKind(1), [CstElement::Token(token)])
   let buf = EventBuffer::new()
   buf.push_parser_reuse_node_rebased(reused, "tiny", 99)
-  let root = buf.build_tree(RawKind(0), policy=event_test_policy)
-  match root.children[0] {
-    CstElement::Node(node) =>
-      match node.children[0] {
-        CstElement::Token(tok) => {
-          inspect(tok.text(), content="keep")
-          inspect(tok.unsafe_backing_source(), content="keep")
-        }
-        _ => abort("expected token")
-      }
-    _ => abort("expected node")
+  let result : Result[CstNode, EventStreamError] = Ok(
+    buf.build_tree(RawKind(0), policy=event_test_policy),
+  ) catch {
+    e => Err(e)
   }
+  assert_eq(result, Err(EventStreamError::ReuseSpanMismatch))
 }
 
 ///|
@@ -325,7 +311,7 @@ test "EventBuffer mark and start_at" {
   let m = buf.mark()
   buf.push(ParseEvent::Token(RawKind(9), "x"))
   buf.start_at(m, RawKind(20)) // retroactively set mark to VarRef
-  inspect(buf.events[m] == BufferedStartNode(RawKind(20)), content="true")
+  inspect(buf.events[m.index] is BufferedStartNode(RawKind(20)), content="true")
 }
 
 ///|
@@ -380,48 +366,26 @@ test "EventBuffer checkpoint supports repeated restore and alternate mark claims
 }
 
 ///|
-test "EventBuffer truncate invalidates claims before reusing their slot" {
+test "EventBuffer: unclaimed mark (BufferedTombstone) is ignored by build_tree" {
   let buf = EventBuffer::new()
-  let checkpoint = buf.checkpoint()
-  let removed_mark = buf.mark()
-  buf.start_at(removed_mark, RawKind(31))
-  buf.truncate(0)
-
-  let mark = buf.mark()
-  buf.push(Token(RawKind(9), "x"))
-  buf.start_at(mark, RawKind(32))
-  buf.restore(checkpoint)
-  let restored_mark = buf.mark()
-  buf.start_at(restored_mark, RawKind(33))
-  buf.push(Token(RawKind(9), "x"))
-  buf.push(FinishNode)
-  let root = buf.build_tree(RawKind(0), policy=event_test_policy)
-  let wrapped = match root.children[0] {
-    CstElement::Node(node) => node
-    CstElement::Token(_) => abort("expected wrapped node")
-  }
-  inspect(wrapped.kind, content="RawKind(33)")
-  inspect(wrapped.token_count, content="1")
-}
-
-///|
-test "Tombstone events are ignored by build_tree" {
-  let events = [ParseEvent::Tombstone, ParseEvent::Token(RawKind(10), "1")]
-  let root = build_test_tree(events, RawKind(22))
+  let _ = buf.mark()
+  buf.push(ParseEvent::Token(RawKind(10), "1"))
+  let root = buf.build_tree(RawKind(22), policy=event_test_policy)
   inspect(root.children.length(), content="1")
 }
 
 ///|
 test "panic EventBuffer::start_at rejects out-of-bounds mark" {
   let buf = EventBuffer::new()
-  buf.start_at(0, RawKind(20))
+  buf.start_at({ index: 0, }, RawKind(20))
 }
 
 ///|
-test "panic EventBuffer::start_at rejects non-Tombstone mark" {
+test "panic EventBuffer::start_at rejects already-claimed mark" {
   let buf = EventBuffer::new()
-  buf.push(ParseEvent::Token(RawKind(9), "x"))
-  buf.start_at(0, RawKind(20))
+  let mark = buf.mark()
+  buf.start_at(mark, RawKind(20))
+  buf.start_at(mark, RawKind(21))
 }
 
 ///|
