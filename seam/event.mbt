@@ -300,6 +300,44 @@ pub fn EventBuffer::length(self : EventBuffer) -> Int32 {
 }
 
 ///|
+/// Inner span-verification walk assuming the root bounds check has already
+/// proven `[source_start, source_start + node.text_len]` lies within `source`.
+fn subtree_matches_source_unchecked(
+  node : CstNode,
+  source : String,
+  source_start : Int32,
+) -> Bool {
+  let mut offset = source_start
+  for child in node.children {
+    match child {
+      CstElement::Token(t) => {
+        let len = t.end - t.start
+        if len > 0 {
+          let tok_source = t.source
+          let tok_start = t.start
+          if !(physical_equal(tok_source, source) && tok_start == offset) {
+            for i in 0..<len {
+              if source.code_unit_at(offset + i) !=
+                tok_source.code_unit_at(tok_start + i) {
+                return false
+              }
+            }
+          }
+          offset = offset + len
+        }
+      }
+      CstElement::Node(n) => {
+        if !subtree_matches_source_unchecked(n, source, offset) {
+          return false
+        }
+        offset = offset + n.text_len
+      }
+    }
+  }
+  true
+}
+
+///|
 /// True when `node`'s token text matches `source` at `source_start`.
 fn subtree_matches_source(
   node : CstNode,
@@ -309,25 +347,7 @@ fn subtree_matches_source(
   if source_start < 0 || source_start + node.text_len > source.length() {
     return false
   }
-  let mut offset = source_start
-  for child in node.children {
-    match child {
-      CstElement::Token(t) => {
-        let end = offset + t.text_len()
-        if source.legacy_view(start=offset, end~) != t.text() {
-          return false
-        }
-        offset = end
-      }
-      CstElement::Node(n) => {
-        if !subtree_matches_source(n, source, offset) {
-          return false
-        }
-        offset = offset + n.text_len
-      }
-    }
-  }
-  true
+  subtree_matches_source_unchecked(node, source, source_start)
 }
 
 ///|
@@ -347,9 +367,9 @@ fn rebase_subtree_to_source(
   for child in node.children {
     match child {
       CstElement::Token(t) => {
-        let end = offset + t.text_len()
+        let end = offset + (t.end - t.start)
         let token = if t.is_source_backed() {
-          CstToken::CstToken(t.kind, source.legacy_view(start=offset, end~))
+          t.rebased_to(source, offset, end)
         } else {
           CstToken::synthetic_zero_width(t.kind)
         }

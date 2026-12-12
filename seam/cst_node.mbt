@@ -63,6 +63,21 @@ fn CstToken::synthetic_zero_width(kind : RawKind) -> CstToken {
 }
 
 ///|
+/// Rebase a validated source-backed token onto `source[start..end]` without
+/// recomputing its structural hash or allocating an intermediate `StringView`.
+///
+/// Precondition: `self.source_backed` is true and `source[start..end]` matches
+/// `self.text()`.
+fn CstToken::rebased_to(
+  self : CstToken,
+  source : String,
+  start : Int32,
+  end : Int32,
+) -> CstToken {
+  { kind: self.kind, source, start, end, hash: self.hash, source_backed: true, }
+}
+
+///|
 /// Return true when this token came from a source-backed lexer span rather
 /// than a parser-synthetic placeholder.
 ///
