@@ -1,7 +1,7 @@
-// #908 session-owned Markdown lexer integration tests.
+// #908 / #973 session-owned Markdown lexer tests.
 //
-// These tests compare the session path with the stateless compatibility path
-// and pin cache ownership and lifecycle invariants.
+// Compares `MarkdownLexSession` against the stateless `markdown_lex_step`
+// reference and pins mode-carried fence indentation and session lifecycle.
 
 ///|
 fn session_tokenize_for_test(source : String) -> Array[@loom.TokenInfo[Token]] {
@@ -65,6 +65,110 @@ test "integrated session tokenization matches baseline" {
 }
 
 ///|
+test "lexer mode carries fence length, character, opening indent, and quote indents" {
+  let (_, plain_mode) = MarkdownLexSession().step("      ~~~~\n", 6, LineStart)
+  assert_true(
+    plain_mode == CodeBlock(fence_len=4, fence_char='~', opening_indent=6),
+  )
+  let (_, root_mode) = MarkdownLexSession().step("```\n", 0, LineStart)
+  assert_true(
+    root_mode == CodeBlock(fence_len=3, fence_char='`', opening_indent=0),
+  )
+  let quoted_source = "> ```\n> code\n"
+  let (_, quoted_mode) = MarkdownLexSession().step(
+    quoted_source,
+    "> ".length(),
+    BlockQuoteLineStart,
+  )
+  assert_true(
+    quoted_mode ==
+    QuotedCodeBlock(fence_len=3, fence_char='`', opening_indent=2, quote_indents=[
+      0,
+    ]),
+  )
+}
+
+///|
+test "quoted fence ownership bands agree between session and stateless stepping" {
+  let opening = "> 10. > ```\n"
+  let fence_pos = "> 10. > ".length()
+  let (_, opening_mode) = MarkdownLexSession().step(
+    opening,
+    fence_pos,
+    BlockQuoteLineStart,
+  )
+  assert_true(
+    opening_mode ==
+    QuotedCodeBlock(fence_len=3, fence_char='`', opening_indent=8, quote_indents=[
+      0, 4,
+    ]),
+  )
+  for
+    (prefix, owned) in [
+      (">     > ", true),
+      (">        > ", true),
+      ("> \t  > ", true),
+      (">\t  > ", true),
+      (">    > ", false),
+      (">         > ", false),
+      ("> \t> ", false),
+      ("> ", false),
+    ] {
+    let source = opening + prefix + "code\n>     > ```\n"
+    let session = MarkdownLexSession()
+    let (_, session_mode) = session.step(
+      source,
+      opening.length() - 1,
+      opening_mode,
+    )
+    let (_, cold_mode) = markdown_lex_step(
+      source,
+      opening.length() - 1,
+      opening_mode,
+    )
+    assert_true(session_mode == cold_mode)
+    assert_true(session_mode == (if owned { opening_mode } else { LineStart }))
+    if owned {
+      let (step, mode) = session.step(source, opening.length(), session_mode)
+      let (cold_step, _) = markdown_lex_step(
+        source,
+        opening.length(),
+        cold_mode,
+      )
+      for path, prefix_step in [step, cold_step] {
+        match prefix_step {
+          @loom.LexStep::Token(tok, len~) => {
+            assert_true(tok is BlockQuoteMarker)
+            let next_offset = opening.length() + len
+            if next_offset != opening.length() + prefix.length() {
+              fail(
+                "prefix \{@debug.to_string(prefix)}, path \{path}: \{next_offset}",
+              )
+            }
+          }
+          _ => fail("expected the complete owned quote prefix")
+        }
+      }
+      let (body, _) = session.step(
+        source,
+        opening.length() + prefix.length(),
+        mode,
+      )
+      match body {
+        @loom.LexStep::Token(tok, len~) => {
+          assert_true(tok is CodeText("code"))
+          assert_eq(
+            opening.length() + prefix.length() + len,
+            opening.length() + prefix.length() + 4,
+          )
+        }
+        _ => fail("expected code after the list-owned quote prefix")
+      }
+    }
+  }
+}
+
+///|
 fn assert_lex_step_equal_for_test(
   actual : @loom.LexStep[Token],
   actual_mode : MarkdownLexMode,
@@ -72,7 +176,7 @@ fn assert_lex_step_equal_for_test(
   expected_mode : MarkdownLexMode,
   source : String,
 ) -> Unit raise {
-  assert_eq(actual_mode, expected_mode)
+  assert_true(actual_mode == expected_mode)
   assert_eq(
     next_lex_step_offset(actual, 0, source),
     next_lex_step_offset(expected, 0, source),
@@ -114,6 +218,16 @@ fn assert_lex_step_equal_for_test(
 test "integrated sessions remain independent when interleaved" {
   let first = session_test_source(32, "  ")
   let second = session_test_source(32, "    ")
+  let first_mode_in = MarkdownLexMode::CodeBlock(
+    fence_len=3,
+    fence_char='`',
+    opening_indent=2,
+  )
+  let second_mode_in = MarkdownLexMode::CodeBlock(
+    fence_len=3,
+    fence_char='`',
+    opening_indent=4,
+  )
   let first_session = MarkdownLexSession()
   let second_session = MarkdownLexSession()
   let first_positions = session_test_line_starts(first)
@@ -122,24 +236,16 @@ test "integrated sessions remain independent when interleaved" {
     let first_pos = first_positions[i]
     let second_pos = second_positions[i]
     let (first_step, first_mode) = first_session.step(
-      first,
-      first_pos,
-      CodeBlock(3, '`'),
+      first, first_pos, first_mode_in,
     )
     let (second_step, second_mode) = second_session.step(
-      second,
-      second_pos,
-      CodeBlock(3, '`'),
+      second, second_pos, second_mode_in,
     )
     let (first_expected, first_expected_mode) = markdown_lex_step(
-      first,
-      first_pos,
-      CodeBlock(3, '`'),
+      first, first_pos, first_mode_in,
     )
     let (second_expected, second_expected_mode) = markdown_lex_step(
-      second,
-      second_pos,
-      CodeBlock(3, '`'),
+      second, second_pos, second_mode_in,
     )
     assert_lex_step_equal_for_test(
       first_step, first_mode, first_expected, first_expected_mode, first,
@@ -151,46 +257,37 @@ test "integrated sessions remain independent when interleaved" {
 }
 
 ///|
-test "integrated session source replacement and reset" {
+test "integrated session replaces cache on source change" {
   let first = session_test_source(16, "  ")
   let second = session_test_source(16, "    ")
+  let first_mode_in = MarkdownLexMode::CodeBlock(
+    fence_len=3,
+    fence_char='`',
+    opening_indent=2,
+  )
+  let second_mode_in = MarkdownLexMode::CodeBlock(
+    fence_len=3,
+    fence_char='`',
+    opening_indent=4,
+  )
   let session = MarkdownLexSession()
   let first_pos = session_test_line_starts(first)[8]
   let second_pos = session_test_line_starts(second)[8]
-  let (first_step, first_mode) = session.step(
-    first,
-    first_pos,
-    CodeBlock(3, '`'),
-  )
+  let (first_step, first_mode) = session.step(first, first_pos, first_mode_in)
   let (second_step, second_mode) = session.step(
-    second,
-    second_pos,
-    CodeBlock(3, '`'),
+    second, second_pos, second_mode_in,
   )
   let (first_expected, first_expected_mode) = markdown_lex_step(
-    first,
-    first_pos,
-    CodeBlock(3, '`'),
+    first, first_pos, first_mode_in,
   )
   let (second_expected, second_expected_mode) = markdown_lex_step(
-    second,
-    second_pos,
-    CodeBlock(3, '`'),
+    second, second_pos, second_mode_in,
   )
   assert_lex_step_equal_for_test(
     first_step, first_mode, first_expected, first_expected_mode, first,
   )
   assert_lex_step_equal_for_test(
     second_step, second_mode, second_expected, second_expected_mode, second,
-  )
-  session.reset()
-  let (reset_step, reset_mode) = session.step(
-    first,
-    first_pos,
-    CodeBlock(3, '`'),
-  )
-  assert_lex_step_equal_for_test(
-    reset_step, reset_mode, first_expected, first_expected_mode, first,
   )
 }
 
@@ -278,9 +375,14 @@ test "parser sessions keep fenced relex state independent" {
 ///|
 fn session_replay_workload(source : String, positions : Array[Int32]) -> Int32 {
   let session = MarkdownLexSession()
+  let mode = MarkdownLexMode::CodeBlock(
+    fence_len=3,
+    fence_char='`',
+    opening_indent=2,
+  )
   let mut checksum = 0
   for i = 1; i < positions.length() - 1; i = i + 1 {
-    let (step, _) = session.step(source, positions[i], CodeBlock(3, '`'))
+    let (step, _) = session.step(source, positions[i], mode)
     checksum += next_lex_step_offset(step, positions[i], source)
   }
   checksum
@@ -291,9 +393,14 @@ fn stateless_replay_workload(
   source : String,
   positions : Array[Int32],
 ) -> Int32 {
+  let mode = MarkdownLexMode::CodeBlock(
+    fence_len=3,
+    fence_char='`',
+    opening_indent=2,
+  )
   let mut checksum = 0
   for i = 1; i < positions.length() - 1; i = i + 1 {
-    let (step, _) = markdown_lex_step(source, positions[i], CodeBlock(3, '`'))
+    let (step, _) = markdown_lex_step(source, positions[i], mode)
     checksum += next_lex_step_offset(step, positions[i], source)
   }
   checksum

@@ -172,11 +172,6 @@ fn LineFactsCache::LineFactsCache() -> LineFactsCache {
 }
 
 ///|
-fn LineFactsCache::clear(self : LineFactsCache) -> Unit {
-  self.facts = None
-}
-
-///|
 fn LineFactsCache::facts_at(
   self : LineFactsCache,
   input : String,

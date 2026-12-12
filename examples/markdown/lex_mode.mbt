@@ -1,19 +1,18 @@
 ///|
-#derive(Eq, Debug)
-pub(all) enum MarkdownLexMode {
+#derive(Eq)
+priv enum MarkdownLexMode {
   LineStart
   BlockQuoteLineStart
   Inline
   InlineAfterLineAnchor
-  CodeBlock(Int32, Char)
-  QuotedCodeBlock(Int32, Char)
+  CodeBlock(fence_len~ : Int32, fence_char~ : Char, opening_indent~ : Int32)
+  QuotedCodeBlock(
+    fence_len~ : Int32,
+    fence_char~ : Char,
+    opening_indent~ : Int32,
+    quote_indents~ : Array[Int32],
+  )
   HtmlBlockRaw
   HtmlBlockUntil(String)
   HtmlBlockEndLine
 }
-
-///|
-pub extend MarkdownLexMode with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend MarkdownLexMode with Eq::{equal, not_equal}
