@@ -156,7 +156,7 @@ CST → private IR → semantic model workflow and review checklist.
 
 **Why two trees?** `CstNode`s can be structurally shared and content-addressed.
 Tokens store source spans; parser-owned reuse uses the explicitly unstable
-`EventBuffer::push_parser_reuse_node_rebased*` hooks to rebase validated reused
+`EventBuffer::push_parser_reuse_node_rebased` hooks to rebase validated reused
 token spans onto the current source buffer, while public `ReuseNode` and
 interner APIs canonicalize or copy token text to avoid retaining old full source
 buffers. Parser-synthetic recovery placeholders use the explicitly unstable
@@ -169,13 +169,13 @@ information without polluting the shared layer.
 
 ## Token interning
 
-Use `build_tree_interned` when you explicitly want to deduplicate identical tokens
+Use `build_tree(..., interning=Tokens(interner))` when you explicitly want to deduplicate identical tokens
 with canonical owned token text:
 
 ```mbt nocheck
 let interner = @seam.Interner::new()
-let root1 = buf1.build_tree_interned!(FILE, interner)
-let root2 = buf2.build_tree_interned!(FILE, interner)
+let root1 = buf1.build_tree(FILE, policy~, interning=Tokens(interner))
+let root2 = buf2.build_tree(FILE, policy~, interning=Tokens(interner))
 // Tokens with the same (kind, text) in root1 and root2 share the same CstToken.
 ```
 
