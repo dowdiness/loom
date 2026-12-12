@@ -467,7 +467,7 @@ fn collect_inline_analysis_tokens(
         ends_with_odd_backslashes: token is Text(_) &&
         text_ends_with_odd_backslashes(text),
       })
-      emit_current_token(ctx)
+      ctx.bump(TextToken)
     }
     if ctx.peek() is Newline {
       let boundary_start = ctx.current_range().start().value()
