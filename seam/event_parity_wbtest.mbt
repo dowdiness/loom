@@ -101,16 +101,6 @@ test "parity: all BufferedEvent variants, trivia/error/incomplete metadata, and 
     ],
     policy~,
   )
-  let reused_mismatch = CstNode::new(
-    RawKind(11),
-    [
-      CstElement::Token(
-        CstToken::CstToken(ident, old_source.legacy_view(start=12, end=14)),
-      ),
-    ],
-    policy~,
-  )
-
   let current_source = "x keep  keep!"
   let buf = EventBuffer::new()
 
@@ -130,13 +120,9 @@ test "parity: all BufferedEvent variants, trivia/error/incomplete metadata, and 
   buf.push(ParseEvent::Token(ident, "discard"))
   buf.restore(cp)
 
-  // ReuseNode (owned fallback), ReuseNodeAt (matching), ReuseNodeAt (mismatch),
-  // ReuseNodeAt (out-of-bounds), ReuseNodeAt (negative offset)
+  // ReuseNode (owned copy) and ReuseNodeAt (validated rebase)
   buf.push(ParseEvent::ReuseNode(reused_matching))
   buf.push_parser_reuse_node_rebased(reused_matching, current_source, 1)
-  buf.push_parser_reuse_node_rebased(reused_mismatch, current_source, 0)
-  buf.push_parser_reuse_node_rebased(reused_mismatch, current_source, 999)
-  buf.push_parser_reuse_node_rebased(reused_mismatch, current_source, -1)
 
   // Error and incomplete nodes to verify metadata propagation
   buf.push(ParseEvent::StartNode(err_kind))
@@ -195,7 +181,7 @@ test "parity: all BufferedEvent variants, trivia/error/incomplete metadata, and 
     }
   }
   // 3. Fully-interned shares canonical references for repeated identical nodes
-  match (fully_interned.children[8], fully_interned.children[9]) {
+  match (fully_interned.children[5], fully_interned.children[6]) {
     (CstElement::Node(a), CstElement::Node(b)) =>
       assert_eq(physical_equal(a, b), true)
     _ => abort("expected repeated nodes")
@@ -330,6 +316,65 @@ test "parity: reuse policy mismatch fails preflight before interning" {
 }
 
 ///|
+test "parity: reuse span mismatch fails preflight before interning" {
+  let tok = RawKind(2)
+  let policy = CstMetadataPolicy::new([RawKind(1)])
+  let old_source = "secret keep"
+  let reused = CstNode::new(
+    RawKind(10),
+    [
+      CstElement::Token(
+        CstToken::CstToken(tok, old_source.legacy_view(start=7, end=11)),
+      ),
+    ],
+    policy~,
+  )
+  let current_source = ">>> nope <<<"
+
+  let b_mismatch = EventBuffer::new()
+  b_mismatch.push(ParseEvent::Token(tok, "before"))
+  b_mismatch.push_parser_reuse_node_rebased(reused, current_source, 4)
+
+  let b_oob = EventBuffer::new()
+  b_oob.push(ParseEvent::Token(tok, "before"))
+  b_oob.push_parser_reuse_node_rebased(reused, current_source, 999)
+
+  let b_neg = EventBuffer::new()
+  b_neg.push(ParseEvent::Token(tok, "before"))
+  b_neg.push_parser_reuse_node_rebased(reused, current_source, -1)
+
+  for buf in [b_mismatch, b_oob, b_neg] {
+    assert_buffer_builders_same_error(
+      buf,
+      RawKind(0),
+      policy,
+      EventStreamError::ReuseSpanMismatch,
+    )
+    let interner = Interner::new()
+    try {
+      let _ = buf.build_tree(RawKind(0), policy~, interning=Tokens(interner))
+    } catch {
+      _ => ()
+    }
+    assert_eq(interner.size(), 0)
+
+    let interner2 = Interner::new()
+    let node_interner = NodeInterner::new()
+    try {
+      let _ = buf.build_tree(
+        RawKind(0),
+        policy~,
+        interning=Full(interner2, node_interner),
+      )
+    } catch {
+      _ => ()
+    }
+    assert_eq(interner2.size(), 0)
+    assert_eq(node_interner.size(), 0)
+  }
+}
+
+///|
 test "parity: public build_tree accepts ArrayView across all Interning strategies" {
   let ws = RawKind(1)
   let tok = RawKind(2)
@@ -343,23 +388,30 @@ test "parity: public build_tree accepts ArrayView across all Interning strategie
     policy~,
   )
   let events : Array[ParseEvent] = [
-    ParseEvent::Tombstone,
+    ParseEvent::Token(ws, " "),
     ParseEvent::StartNode(RawKind(20)),
     ParseEvent::Token(tok, "a"),
     ParseEvent::ReuseNode(reused),
     ParseEvent::FinishNode,
     ParseEvent::Token(tok, ""),
   ]
-  let plain = build_tree(events, RawKind(0), policy~)
+  let sub : Array[ParseEvent] = [
+    ParseEvent::StartNode(RawKind(20)),
+    ParseEvent::Token(tok, "a"),
+    ParseEvent::ReuseNode(reused),
+    ParseEvent::FinishNode,
+    ParseEvent::Token(tok, ""),
+  ]
+  let plain = build_tree(sub, RawKind(0), policy~)
   let sliced = build_tree(events[1:], RawKind(0), policy~)
   let interned = build_tree(
-    events,
+    events[1:],
     RawKind(0),
     policy~,
     interning=Tokens(Interner::new()),
   )
   let fully = build_tree(
-    events,
+    events[1:],
     RawKind(0),
     policy~,
     interning=Full(Interner::new(), NodeInterner::new()),

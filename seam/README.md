@@ -66,7 +66,7 @@ Use `mark` when you don't know the node kind yet at the start of parsing:
 
 ```mbt nocheck
 let buf = @seam.EventBuffer::new()
-let m = buf.mark()                          // reserve a Tombstone slot
+let m = buf.mark()                          // reserve a mark slot
 buf.push(@seam.ParseEvent::Token(NUM, "1"))
 buf.push(@seam.ParseEvent::Token(PLUS, "+"))
 buf.push(@seam.ParseEvent::Token(NUM, "2"))
