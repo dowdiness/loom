@@ -84,19 +84,7 @@ test "replacement and map preserve the receiver metadata domain" {
     [@seam.CstElement::Token(@seam.CstToken::CstToken(RawKind(2), "x"))],
     policy=receiver_policy,
   )
-  let equivalent = @seam.CstNode::new(
-    RawKind(4),
-    [],
-    policy=@seam.CstMetadataPolicy::new([RawKind(8), RawKind(8)]),
-  )
   let foreign = @seam.CstNode::new(RawKind(3), [], policy=foreign_policy)
-  assert_eq(receiver.with_replaced_root(equivalent).kind(), RawKind(4))
-  expect_policy_failure(() => {
-    let _ = receiver.with_replaced_root(foreign)
-  })
-  expect_policy_failure(() => {
-    let _ = receiver.with_replaced_child(0, @seam.CstElement::Node(foreign))
-  })
   expect_policy_failure(() => {
     let _ = @seam.CstElement::Node(receiver).map(_ => {
       @seam.CstElement::Node(foreign)

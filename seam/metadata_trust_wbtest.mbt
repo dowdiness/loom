@@ -22,16 +22,3 @@ test "metadata policy: map preserves receiver classification" {
   assert_true(node.has_any_error)
   assert_true(policy_equal(node.policy, policy))
 }
-
-///|
-test "metadata policy: child replacement preserves receiver classification" {
-  let error_kind = RawKind(99)
-  let policy = error_policy(error_kind)
-  let error_token = CstElement::Token(CstToken::CstToken(error_kind, "?"))
-  let clean_token = CstElement::Token(CstToken::CstToken(RawKind(2), "x"))
-  let parent = CstNode::new(RawKind(5), [error_token, clean_token], policy~)
-  let replacement = CstElement::Token(CstToken::CstToken(RawKind(2), "y"))
-  let rebuilt = parent.with_replaced_child(1, replacement)
-  assert_true(rebuilt.has_any_error)
-  assert_true(policy_equal(rebuilt.policy, policy))
-}

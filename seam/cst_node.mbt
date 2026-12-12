@@ -342,36 +342,6 @@ fn CstNode::new_owned(
 }
 
 ///|
-/// Create a new CstNode with one child replaced. Pure function — original unchanged.
-/// Reuses the receiver policy and recomputes cached metadata.
-pub fn CstNode::with_replaced_child(
-  self : CstNode,
-  index : Int32,
-  new_child : CstElement,
-) -> CstNode raise Failure {
-  let new_children = self.children.copy()
-  new_children[index] = new_child
-  CstNode::new_owned(self.kind, new_children, policy=self.policy)
-}
-
-///|
-/// Return `new_root` after verifying that it belongs to the receiver's
-/// metadata domain. Pure function — both nodes remain unchanged.
-///
-/// This is the root-level counterpart of `with_replaced_child`: it lets
-/// reconstruction code preserve the receiver policy without exposing that
-/// policy as public state.
-pub fn CstNode::with_replaced_root(
-  self : CstNode,
-  new_root : CstNode,
-) -> CstNode raise Failure {
-  guard policy_equal(self.policy, new_root.policy) else {
-    fail("CstNode::with_replaced_root: metadata policy mismatch")
-  }
-  new_root
-}
-
-///|
 /// Variant-tagged child hash, aligned with `CstElement::Hash`.
 /// Reduces cross-variant collisions: a Token and Node with identical raw
 /// hashes will not produce the same contribution to the parent's cached hash.
@@ -410,47 +380,6 @@ pub fn CstNode::has_any_error(self : CstNode) -> Bool {
 /// Direct children as a read-only view.
 pub fn CstNode::children(self : CstNode) -> ArrayView[CstElement] {
   self.children[:]
-}
-
-///|
-/// Return the unique direct child element and its start offset whose half-open
-/// span `[start, end)` covers `local_offset`, using `child_ends` binary search
-/// when indexed or a bounded linear scan for small nodes.
-fn CstNode::direct_child_covering(
-  self : CstNode,
-  local_offset : Int32,
-) -> (CstElement, Int32)? {
-  match self.child_ends {
-    Some(ends) => {
-      let mut lo = 0
-      let mut hi = ends.length()
-      while lo < hi {
-        let mid = lo + (hi - lo) / 2
-        if ends[mid] <= local_offset {
-          lo = mid + 1
-        } else {
-          hi = mid
-        }
-      }
-      if lo < self.children.length() {
-        let start = if lo == 0 { 0 } else { ends[lo - 1] }
-        Some((self.children[lo], start))
-      } else {
-        None
-      }
-    }
-    None => {
-      let mut off = 0
-      for elem in self.children {
-        let end = off + elem.text_len()
-        if end > local_offset {
-          return Some((elem, off))
-        }
-        off = end
-      }
-      None
-    }
-  }
 }
 
 ///|
@@ -511,7 +440,37 @@ pub fn CstNode::child_at_offset(
   if rel_offset < 0 || rel_offset >= self.text_len {
     return None
   }
-  self.direct_child_covering(rel_offset)
+  match self.child_ends {
+    Some(ends) => {
+      let mut lo = 0
+      let mut hi = ends.length()
+      while lo < hi {
+        let mid = lo + (hi - lo) / 2
+        if ends[mid] <= rel_offset {
+          lo = mid + 1
+        } else {
+          hi = mid
+        }
+      }
+      if lo < self.children.length() {
+        let start = if lo == 0 { 0 } else { ends[lo - 1] }
+        Some((self.children[lo], start))
+      } else {
+        None
+      }
+    }
+    None => {
+      let mut off = 0
+      for elem in self.children {
+        let end = off + elem.text_len()
+        if end > rel_offset {
+          return Some((elem, off))
+        }
+        off = end
+      }
+      None
+    }
+  }
 }
 
 ///|

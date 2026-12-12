@@ -109,28 +109,6 @@ fn push_children_reversed(
 }
 
 ///|
-/// Iterator over the direct children of a raw CST node in source order.
-///
-/// Non-leaf child nodes are yielded without recursively traversing into them.
-pub fn CstNode::direct_elements_iter(self : CstNode) -> Iter[CstElement] {
-  self.children.iter()
-}
-
-///|
-/// Callback over the direct children of a raw CST node in source order.
-///
-/// Returns `true` if traversal completed, or `false` when `f` returned
-/// `false` to request early termination.
-pub fn CstNode::each(self : CstNode, f : (CstElement) -> Bool) -> Bool {
-  for elem in self.children {
-    if !f(elem) {
-      return false
-    }
-  }
-  true
-}
-
-///|
 /// Depth-first pre-order iterator over all elements in the tree.
 ///
 /// Uses an explicit stack. Suitable for stdlib composition

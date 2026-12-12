@@ -72,8 +72,6 @@ pub struct CstNode {
 pub fn CstNode::child_at_offset(Self, Int32) -> (CstElement, Int32)?
 pub fn CstNode::child_node_at_offset(Self, Int32) -> (Self, Int32)?
 pub fn CstNode::children(Self) -> ArrayView[CstElement]
-pub fn CstNode::direct_elements_iter(Self) -> Iter[CstElement]
-pub fn CstNode::each(Self, (CstElement) -> Bool) -> Bool
 pub fn CstNode::equal(Self, Self) -> Bool
 pub fn CstNode::first_token(Self, (RawKind) -> Bool) -> CstToken?
 pub fn CstNode::has_any_error(Self) -> Bool
@@ -87,8 +85,6 @@ pub fn CstNode::not_equal(Self, Self) -> Bool
 pub fn CstNode::text_len(Self) -> Int32
 pub fn CstNode::to_repr(Self) -> @debug.Repr
 pub fn CstNode::token_count(Self) -> Int32
-pub fn CstNode::with_replaced_child(Self, Int32, CstElement) -> Self raise Failure
-pub fn CstNode::with_replaced_root(Self, Self) -> Self raise Failure
 pub impl Eq for CstNode
 pub impl Hash for CstNode
 
