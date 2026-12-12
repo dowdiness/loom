@@ -124,15 +124,19 @@ pub struct EventBuffer {
 pub fn EventBuffer::build_tree(Self, RawKind, policy~ : CstMetadataPolicy, interning? : Interning) -> CstNode raise EventStreamError
 pub fn EventBuffer::checkpoint(Self) -> EventCheckpoint
 pub fn EventBuffer::length(Self) -> Int32
-pub fn EventBuffer::mark(Self) -> Int32
+pub fn EventBuffer::mark(Self) -> EventMark
 pub fn EventBuffer::new() -> Self
 pub fn EventBuffer::push(Self, ParseEvent) -> Unit
 pub fn EventBuffer::push_parser_reuse_node_rebased(Self, CstNode, String, Int32) -> Unit
 pub fn EventBuffer::push_parser_synthetic_zero_width_token(Self, RawKind) -> Unit
 pub fn EventBuffer::restore(Self, EventCheckpoint) -> Unit
-pub fn EventBuffer::start_at(Self, Int32, RawKind) -> Unit
+pub fn EventBuffer::start_at(Self, EventMark, RawKind) -> Unit
 
 pub struct EventCheckpoint {
+  // private fields
+}
+
+pub struct EventMark {
   // private fields
 }
 

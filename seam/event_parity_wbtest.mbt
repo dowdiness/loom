@@ -260,6 +260,31 @@ test "parity: malformed event streams raise identical EventStreamError" {
     policy,
     EventStreamError::UnbalancedStart(missing_finishes=3),
   )
+
+  // Structural errors must also fail preflight without mutating interners.
+  for buf in [buf_extra, buf_unclosed1, buf_unclosed3] {
+    let interner = Interner::new()
+    try {
+      let _ = buf.build_tree(root, policy~, interning=Tokens(interner))
+    } catch {
+      _ => ()
+    }
+    assert_eq(interner.size(), 0)
+
+    let interner2 = Interner::new()
+    let node_interner = NodeInterner::new()
+    try {
+      let _ = buf.build_tree(
+        root,
+        policy~,
+        interning=Full(interner2, node_interner),
+      )
+    } catch {
+      _ => ()
+    }
+    assert_eq(interner2.size(), 0)
+    assert_eq(node_interner.size(), 0)
+  }
 }
 
 ///|

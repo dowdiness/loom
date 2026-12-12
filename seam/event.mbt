@@ -73,7 +73,7 @@ fn buffered_event_of_parse_event(event : ParseEvent) -> BufferedEvent {
 /// intermediate array.
 priv trait EventItem {
   fn to_buffered(Self) -> BufferedEvent
-  fn preflight(Self, CstMetadataPolicy) -> Unit raise EventStreamError
+  fn preflight(Self, CstMetadataPolicy, Int32) -> Int32 raise EventStreamError
 }
 
 ///|
@@ -82,9 +82,20 @@ impl EventItem for ParseEvent with fn to_buffered(self) {
 }
 
 ///|
-impl EventItem for ParseEvent with fn preflight(self, policy) {
-  if self is ReuseNode(node) && !policy_equal(node.policy, policy) {
-    raise EventStreamError::ReusePolicyMismatch
+impl EventItem for ParseEvent with fn preflight(self, policy, depth) {
+  match self {
+    StartNode(_) => depth + 1
+    FinishNode => {
+      guard depth > 0 else { raise EventStreamError::UnbalancedFinish }
+      depth - 1
+    }
+    ReuseNode(node) => {
+      if !policy_equal(node.policy, policy) {
+        raise EventStreamError::ReusePolicyMismatch
+      }
+      depth
+    }
+    Token(_, _) => depth
   }
 }
 
@@ -94,12 +105,19 @@ impl EventItem for BufferedEvent with fn to_buffered(self) {
 }
 
 ///|
-impl EventItem for BufferedEvent with fn preflight(self, policy) {
+impl EventItem for BufferedEvent with fn preflight(self, policy, depth) {
   match self {
-    BufferedReuseNode(node) =>
+    BufferedStartNode(_) => depth + 1
+    BufferedFinishNode => {
+      guard depth > 0 else { raise EventStreamError::UnbalancedFinish }
+      depth - 1
+    }
+    BufferedReuseNode(node) => {
       if !policy_equal(node.policy, policy) {
         raise EventStreamError::ReusePolicyMismatch
       }
+      depth
+    }
     BufferedReuseNodeAt(node, source, source_start) => {
       if !policy_equal(node.policy, policy) {
         raise EventStreamError::ReusePolicyMismatch
@@ -107,16 +125,21 @@ impl EventItem for BufferedEvent with fn preflight(self, policy) {
       if !subtree_matches_source(node, source, source_start) {
         raise EventStreamError::ReuseSpanMismatch
       }
+      depth
     }
-    _ => ()
+    BufferedToken(_, _)
+    | BufferedSyntheticZeroWidthToken(_)
+    | BufferedTombstone => depth
   }
 }
 
 ///|
-/// A destructive mark claim needed by checkpoints taken before the claim.
-priv struct EventStartAtUndo {
-  position : Int32
-  mark : Int32
+/// Opaque handle to a reserved slot in an `EventBuffer` created by `mark()`.
+///
+/// Marks are buffer-specific and may only be claimed once via `start_at()`
+/// (unless the claim is rolled back by `restore()`).
+pub struct EventMark {
+  priv index : Int32
 }
 
 ///|
@@ -125,7 +148,7 @@ priv struct EventStartAtUndo {
 /// Checkpoints are buffer-specific and may only be restored backward.
 pub struct EventCheckpoint {
   priv events_len : Int32
-  priv undo_position : Int32
+  priv undo_len : Int32
 }
 
 ///|
@@ -139,7 +162,7 @@ pub struct EventCheckpoint {
 ///   owned reuse rebased to the current source buffer (validated on build)
 /// - `push_parser_synthetic_zero_width_token(kind)` — append a parser-owned
 ///   recovery placeholder with synthetic, non-source provenance
-/// - `mark()` — reserve an unclaimed slot and return its index
+/// - `mark()` — reserve an unclaimed slot and return an opaque `EventMark`
 /// - `start_at(mark, kind)` — retroactively fill a reserved slot with `StartNode`
 ///
 /// Rollback is performed strictly through `checkpoint()` / `restore(cp)`.
@@ -148,14 +171,13 @@ pub struct EventCheckpoint {
 /// mark/start_at contract.
 pub struct EventBuffer {
   priv events : Array[BufferedEvent]
-  priv start_at_undos : Array[EventStartAtUndo]
-  priv mut next_undo_position : Int32
+  priv start_at_undos : Array[Int32]
 }
 
 ///|
 /// Create an empty `EventBuffer`.
 pub fn EventBuffer::new() -> EventBuffer {
-  { events: [], start_at_undos: [], next_undo_position: 0, }
+  { events: [], start_at_undos: [], }
 }
 
 ///|
@@ -164,7 +186,7 @@ pub fn EventBuffer::new() -> EventBuffer {
 /// The checkpoint is constant-size and is valid only for this buffer. Restore
 /// checkpoints only backward; restoring never replays events or claims.
 pub fn EventBuffer::checkpoint(self : EventBuffer) -> EventCheckpoint {
-  { events_len: self.events.length(), undo_position: self.next_undo_position, }
+  { events_len: self.events.length(), undo_len: self.start_at_undos.length(), }
 }
 
 ///|
@@ -178,14 +200,9 @@ pub fn EventBuffer::restore(
   self : EventBuffer,
   checkpoint : EventCheckpoint,
 ) -> Unit {
-  while self.start_at_undos.length() > 0 {
-    let last_index = self.start_at_undos.length() - 1
-    let undo = self.start_at_undos[last_index]
-    if undo.position < checkpoint.undo_position {
-      break
-    }
-    self.events[undo.mark] = BufferedTombstone
-    let _ = self.start_at_undos.pop()
+  while self.start_at_undos.length() > checkpoint.undo_len {
+    let mark = self.start_at_undos.unsafe_pop()
+    self.events[mark] = BufferedTombstone
   }
   self.events.truncate(checkpoint.events_len)
 }
@@ -251,13 +268,13 @@ pub fn EventBuffer::push_parser_synthetic_zero_width_token(
 }
 
 ///|
-/// Reserve a slot and return its index for a possible retroactive node claim.
-/// The slot must either be claimed via `start_at()` or remain unclaimed
-/// (which `build_tree` ignores).
-pub fn EventBuffer::mark(self : EventBuffer) -> Int32 {
+/// Reserve a slot and return an opaque `EventMark` for a possible retroactive
+/// node claim. The slot must either be claimed via `start_at()` or remain
+/// unclaimed (which `build_tree` ignores).
+pub fn EventBuffer::mark(self : EventBuffer) -> EventMark {
   let index = self.events.length()
   self.events.push(BufferedTombstone)
-  index
+  { index, }
 }
 
 ///|
@@ -268,27 +285,27 @@ pub fn EventBuffer::mark(self : EventBuffer) -> Int32 {
 /// the mark/start_at contract: `mark` must be in bounds and still unclaimed.
 pub fn EventBuffer::start_at(
   self : EventBuffer,
-  mark : Int32,
+  mark : EventMark,
   kind : RawKind,
 ) -> Unit {
-  if mark < 0 || mark >= self.events.length() {
+  let index = mark.index
+  if index < 0 || index >= self.events.length() {
     abort(
       "EventBuffer::start_at: mark out of bounds, mark=" +
-      mark.to_string() +
+      index.to_string() +
       ", len=" +
       self.events.length().to_string(),
     )
   }
-  match self.events[mark] {
+  match self.events[index] {
     BufferedTombstone => {
-      self.events[mark] = BufferedStartNode(kind)
-      self.start_at_undos.push({ position: self.next_undo_position, mark, })
-      self.next_undo_position = self.next_undo_position + 1
+      self.events[index] = BufferedStartNode(kind)
+      self.start_at_undos.push(index)
     }
     _ =>
       abort(
         "EventBuffer::start_at: mark does not point to Tombstone, mark=" +
-        mark.to_string(),
+        index.to_string(),
       )
   }
 }
@@ -353,7 +370,7 @@ fn subtree_matches_source(
 ///|
 /// Rebuild a reused subtree with token spans into the current source buffer.
 ///
-/// Precondition: `preflight_reuse_events` has already verified that
+/// Precondition: `preflight_events` has already verified that
 /// `subtree_matches_source(node, source, source_start)` is true and that
 /// `node`'s metadata policy matches `policy`.
 fn rebase_subtree_to_source(
@@ -390,7 +407,7 @@ fn rebase_subtree_to_source(
 ///|
 /// Rebuild a reused subtree using the statically-dispatched materializer.
 ///
-/// Precondition: `preflight_reuse_events` has already verified `node`'s
+/// Precondition: `preflight_events` has already verified `node`'s
 /// metadata policy against `policy`.
 fn[M : BufferedTreeMaterializer] rebuild_subtree_with(
   materializer : M,
@@ -416,14 +433,19 @@ fn[M : BufferedTreeMaterializer] rebuild_subtree_with(
 }
 
 ///|
-/// Validate every reused subtree before construction or interning begins so
-/// interners are never mutated on policy or span mismatch.
-fn[E : EventItem] preflight_reuse_events(
+/// Validate structural balance, metadata policy, and rebased spans across the
+/// entire event stream before construction or interning begins so interners
+/// are never mutated on any `EventStreamError`.
+fn[E : EventItem] preflight_events(
   events : ArrayView[E],
   policy : CstMetadataPolicy,
 ) -> Unit raise EventStreamError {
+  let mut depth = 0
   for event in events {
-    E::preflight(event, policy)
+    depth = E::preflight(event, policy, depth)
+  }
+  guard depth == 0 else {
+    raise EventStreamError::UnbalancedStart(missing_finishes=depth)
   }
 }
 
@@ -580,7 +602,7 @@ fn[E : EventItem, M : BufferedTreeMaterializer] build_tree_with(
   policy : CstMetadataPolicy,
   materializer : M,
 ) -> CstNode raise EventStreamError {
-  preflight_reuse_events(events, policy)
+  preflight_events(events, policy)
   // stack and kinds move in lockstep; stack[0] / kinds[0] hold the implicit
   // root frame, so stack.length() >= 1 holds throughout the loop.
   let stack : Array[Array[CstElement]] = [[]]

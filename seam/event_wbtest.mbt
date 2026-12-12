@@ -311,7 +311,7 @@ test "EventBuffer mark and start_at" {
   let m = buf.mark()
   buf.push(ParseEvent::Token(RawKind(9), "x"))
   buf.start_at(m, RawKind(20)) // retroactively set mark to VarRef
-  inspect(buf.events[m] is BufferedStartNode(RawKind(20)), content="true")
+  inspect(buf.events[m.index] is BufferedStartNode(RawKind(20)), content="true")
 }
 
 ///|
@@ -377,14 +377,15 @@ test "EventBuffer: unclaimed mark (BufferedTombstone) is ignored by build_tree" 
 ///|
 test "panic EventBuffer::start_at rejects out-of-bounds mark" {
   let buf = EventBuffer::new()
-  buf.start_at(0, RawKind(20))
+  buf.start_at({ index: 0, }, RawKind(20))
 }
 
 ///|
-test "panic EventBuffer::start_at rejects non-Tombstone mark" {
+test "panic EventBuffer::start_at rejects already-claimed mark" {
   let buf = EventBuffer::new()
-  buf.push(ParseEvent::Token(RawKind(9), "x"))
-  buf.start_at(0, RawKind(20))
+  let mark = buf.mark()
+  buf.start_at(mark, RawKind(20))
+  buf.start_at(mark, RawKind(21))
 }
 
 ///|
