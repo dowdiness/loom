@@ -265,3 +265,113 @@ test "panic Markdown semantic attachment rejects source_document after disposal"
   attachment.dispose()
   ignore(attachment.source_document())
 }
+
+///|
+fn markdown_semantic_attachment_test_first_link_or_image_label_origin(
+  node : @markdown.MarkdownIR,
+) -> @markdown.MarkdownIROrigin? {
+  match node.view() {
+    Link(..) | Image(..) => return node.label_origin()
+    _ => ()
+  }
+  for child in node.children() {
+    match
+      markdown_semantic_attachment_test_first_link_or_image_label_origin(child) {
+      Some(origin) => return Some(origin)
+      None => ()
+    }
+  }
+  None
+}
+
+///|
+test "Markdown semantic attachment preserves empty-label origins across fresh lowering and edits" {
+  let source_id = @diagnostic.SourceId("markdown")
+  let cases = [
+    (
+      "- [](./target.md)\n", 3, "prefix\n\n- [](./target.md)\n", 11, "prefix\n\n- [](./updated.md)\n",
+      15, 26, 27,
+    ),
+    (
+      "- []()\n", 3, "prefix\n\n- []()\n", 11, "prefix\n\n- [](/dest)\n", 13, 13,
+      18,
+    ),
+    (
+      "- ![](/url)\n", 4, "prefix\n\n- ![](/url)\n", 12, "prefix\n\n- ![](/image.png)\n",
+      14, 18, 24,
+    ),
+  ]
+  for case in cases {
+    let (
+      initial,
+      initial_offset,
+      prefixed,
+      prefixed_offset,
+      edited_dest,
+      edit_start,
+      old_end,
+      new_end,
+    ) = case
+    let parser = @reactive.ReactiveParser(
+      source_id, initial, @markdown.markdown_language,
+    )
+    let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
+      parser,
+    )
+    let fresh_initial = @markdown.parse(initial, source_id~)
+      .semantic_read()
+      .ir()
+    let keyed_initial = attachment.document()
+    assert_eq(keyed_initial, fresh_initial)
+    match
+      markdown_semantic_attachment_test_first_link_or_image_label_origin(
+        keyed_initial,
+      ) {
+      Some(origin) => {
+        assert_eq(origin.start(), initial_offset)
+        assert_eq(origin.end(), initial_offset)
+      }
+      None => fail("expected preserved empty-label origin on initial parse")
+    }
+
+    apply_test_edit(parser, TestEdit::insert(0, 8), prefixed)
+    let fresh_prefixed = @markdown.parse(prefixed, source_id~)
+      .semantic_read()
+      .ir()
+    let keyed_prefixed = attachment.document()
+    assert_eq(keyed_prefixed, fresh_prefixed)
+    match
+      markdown_semantic_attachment_test_first_link_or_image_label_origin(
+        keyed_prefixed,
+      ) {
+      Some(origin) => {
+        assert_eq(origin.start(), prefixed_offset)
+        assert_eq(origin.end(), prefixed_offset)
+      }
+      None => fail("expected preserved empty-label origin after prefix insert")
+    }
+
+    apply_test_edit(
+      parser,
+      TestEdit::replace(edit_start, old_end, new_end),
+      edited_dest,
+    )
+    let fresh_edited = @markdown.parse(edited_dest, source_id~)
+      .semantic_read()
+      .ir()
+    let keyed_edited = attachment.document()
+    assert_eq(keyed_edited, fresh_edited)
+    match
+      markdown_semantic_attachment_test_first_link_or_image_label_origin(
+        keyed_edited,
+      ) {
+      Some(origin) => {
+        assert_eq(origin.start(), prefixed_offset)
+        assert_eq(origin.end(), prefixed_offset)
+      }
+      None =>
+        fail("expected preserved empty-label origin after destination edit")
+    }
+    attachment.dispose()
+  }
+}

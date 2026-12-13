@@ -57,10 +57,10 @@ const LOCAL_DEFERRED_INLINE_FINALIZE = "private local inline finalize"
 fn mark_local_deferred_inline_finalize(
   children : Array[MarkdownIR],
 ) -> Array[MarkdownIR] {
-  let start = match children {
-    [first, ..] => first.origin().start()
-    [] => 0
+  if children.is_empty() {
+    return children
   }
+  let start = children[0].origin().start()
   let marked = [
     MarkdownIR::unsupported(
       LOCAL_DEFERRED_INLINE_FINALIZE,

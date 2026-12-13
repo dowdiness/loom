@@ -953,9 +953,12 @@ fn lower_link_node_atoms_with_diags(
     }
   }
   let normalized_display = finalize_inline_reference_children(display, context)
+  let (_, label_children) = take_local_deferred_inline_finalize(
+    normalized_display,
+  )
   let label_origin = match (label_start, label_end) {
     (Some(start), Some(end)) if start <= end =>
-      contiguous_label_origin(normalized_display, start, end)
+      contiguous_label_origin(label_children, start, end)
     _ => None
   }
   match (target_start, target_end) {

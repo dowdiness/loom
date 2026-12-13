@@ -1941,6 +1941,15 @@ fn gfm_task_has_following_content(
     match ctx.peek_ahead(index) {
       Text(text) if direct_list_item_text_has_non_blank_content(text) =>
         break true
+      Star
+      | StarStar
+      | Underscore
+      | Backtick
+      | LeftBracket
+      | RightBracket
+      | LeftParen
+      | RightParen
+      | Error(_) => break true
       Text(_) | Indentation(_) | Newline => continue index + 1
       _ => break false
     }
