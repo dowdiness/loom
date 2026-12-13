@@ -730,3 +730,105 @@ test "html escapes raw HTML by default" {
     "&lt;script&gt;alert(1)&lt;/script&gt;\n",
   )
 }
+
+///|
+test "MarkdownSemanticRead recognizes task markers before reference links and inline delimiters" {
+  let extensions = @markdown.MarkdownExtensions::task_list()
+  let cases = [
+    (
+      "- [x] [label]\n\n[label]: /url\n",
+      Some(true),
+      "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> <a href=\"/url\">label</a></li>\n</ul>\n",
+    ),
+    (
+      "- [ ] [label]\n\n[label]: /url\n",
+      Some(false),
+      "<ul>\n<li><input type=\"checkbox\" disabled=\"\" /> <a href=\"/url\">label</a></li>\n</ul>\n",
+    ),
+    (
+      "- [X] [label]\n\n[label]: /url\n",
+      Some(true),
+      "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> <a href=\"/url\">label</a></li>\n</ul>\n",
+    ),
+    (
+      "- [x] *emph*\n",
+      Some(true),
+      "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> <em>emph</em></li>\n</ul>\n",
+    ),
+    (
+      "- [x] `code`\n",
+      Some(true),
+      "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> <code>code</code></li>\n</ul>\n",
+    ),
+    (
+      "- [x]\n  [label]\n\n[label]: /url\n",
+      Some(true),
+      "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> <a href=\"/url\">label</a></li>\n</ul>\n",
+    ),
+    ("- [x]\n", None, "<ul>\n<li>[x]</li>\n</ul>\n"),
+  ]
+  for case in cases {
+    let (source, expected_checked, expected_html) = case
+    let document = @markdown.parse(source, extensions~)
+    let read = document.semantic_read()
+    let states : Array[Bool?] = []
+    markdown_document_test_collect_task_states(read.root(), states)
+    assert_eq(states, [expected_checked])
+    assert_eq(@markdown.html(document), expected_html)
+  }
+
+  // Disabled extension mode preserves literal `[x]` while still resolving `[label]`.
+  let disabled = @markdown.parse(
+    "- [x] [label]\n\n[label]: /url\n",
+    extensions=@markdown.MarkdownExtensions::none(),
+  )
+  let disabled_states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(
+    disabled.semantic_read().root(),
+    disabled_states,
+  )
+  assert_eq(disabled_states, [None])
+  assert_eq(
+    @markdown.html(disabled),
+    "<ul>\n<li>[x] <a href=\"/url\">label</a></li>\n</ul>\n",
+  )
+}
+
+///|
+test "MarkdownDocumentUpdates agrees with fresh parse across task-marker toggles before reference links" {
+  let source_id = @diagnostic.SourceId("markdown-task-marker-toggle-ref")
+  let extensions = @markdown.MarkdownExtensions::task_list()
+  let checked_source = "- [x] [label]\n\n[label]: /url\n"
+  let unchecked_source = "- [ ] [label]\n\n[label]: /url\n"
+  let uppercase_source = "- [X] [label]\n\n[label]: /url\n"
+  let literal_source = "- [y] [label]\n\n[label]: /url\n"
+  let parser = @reactive.ReactiveParser(
+    source_id, checked_source, @markdown.markdown_language,
+  )
+  let updates = @markdown.MarkdownDocumentUpdates(parser, extensions~)
+  let steps = [
+    (checked_source, Some(true)),
+    (unchecked_source, Some(false)),
+    (uppercase_source, Some(true)),
+    (literal_source, None),
+    (checked_source, Some(true)),
+  ]
+  for index, step in steps {
+    let (source, expected_checked) = step
+    if index > 0 {
+      apply_test_edit(parser, TestEdit::replace(3, 4, 4), source)
+    }
+    let update = updates.document_update()
+    let fresh = @markdown.parse(source, source_id~, extensions~)
+    assert_eq(
+      update.document().semantic_read().ir(),
+      fresh.semantic_read().ir(),
+    )
+    let states : Array[Bool?] = []
+    markdown_document_test_collect_task_states(
+      fresh.semantic_read().root(),
+      states,
+    )
+    assert_eq(states, [expected_checked])
+  }
+}

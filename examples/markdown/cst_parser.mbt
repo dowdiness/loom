@@ -1938,11 +1938,14 @@ fn gfm_task_has_following_content(
   }
   guard first_is_whitespace else { return false }
   for index = follow_index {
-    match ctx.peek_ahead(index) {
-      Text(text) if direct_list_item_text_has_non_blank_content(text) =>
-        break true
-      Text(_) | Indentation(_) | Newline => continue index + 1
-      _ => break false
+    let token = ctx.peek_ahead(index)
+    match token {
+      Text(text) if !direct_list_item_text_has_non_blank_content(text) =>
+        continue index + 1
+      Indentation(_) | Newline => continue index + 1
+      CodeFenceClose | HtmlText(_) | CodeText(_) => break false
+      _ if is_block_boundary(token) => break false
+      _ => break true
     }
   }
 }
