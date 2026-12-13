@@ -50,7 +50,7 @@ pub fn PrettyLayout::if_then_else(Self, Self, Self) -> Self
 pub fn PrettyLayout::int_lit(Int32) -> Self
 pub fn PrettyLayout::lam(String, Self) -> Self
 pub fn PrettyLayout::let_def(String, Self) -> Self
-pub fn PrettyLayout::mod(Array[(String, Self)], Self) -> Self
+pub fn PrettyLayout::mod(ReadOnlyArray[(String, Self)], Self) -> Self
 pub fn PrettyLayout::unbound(String) -> Self
 pub fn PrettyLayout::unit() -> Self
 pub fn PrettyLayout::variable(String) -> Self
@@ -68,7 +68,7 @@ pub fn SourceText::if_then_else(Self, Self, Self) -> Self
 pub fn SourceText::int_lit(Int32) -> Self
 pub fn SourceText::lam(String, Self) -> Self
 pub fn SourceText::let_def(String, Self) -> Self
-pub fn SourceText::mod(Array[(String, Self)], Self) -> Self
+pub fn SourceText::mod(ReadOnlyArray[(String, Self)], Self) -> Self
 pub fn SourceText::unbound(String) -> Self
 pub fn SourceText::unit() -> Self
 pub fn SourceText::variable(String) -> Self
@@ -83,7 +83,7 @@ pub(all) enum Term {
   Bop(Bop, Term, Term)
   If(Term, Term, Term)
   LetDef(String, Term)
-  Module(Array[(String, Term)], Term)
+  Module(ReadOnlyArray[(String, Term)], Term)
   Unit
   Unbound(String)
   Error(String)
@@ -99,7 +99,7 @@ pub fn Term::if_then_else(Self, Self, Self) -> Self
 pub fn Term::int_lit(Int32) -> Self
 pub fn Term::lam(String, Self) -> Self
 pub fn Term::let_def(String, Self) -> Self
-pub fn Term::mod(Array[(String, Self)], Self) -> Self
+pub fn Term::mod(ReadOnlyArray[(String, Self)], Self) -> Self
 pub fn Term::not_equal(Self, Self) -> Bool
 pub fn Term::output(Self, &Logger) -> Unit
 pub fn Term::shrink(Self) -> Iter[Self]
@@ -131,7 +131,7 @@ pub(open) trait TermSym {
   fn bop(Bop, Self, Self) -> Self
   fn if_then_else(Self, Self, Self) -> Self
   fn let_def(String, Self) -> Self
-  fn mod(Array[(String, Self)], Self) -> Self
+  fn mod(ReadOnlyArray[(String, Self)], Self) -> Self
   fn unit() -> Self
   fn unbound(String) -> Self
   fn error_term(String) -> Self

@@ -4,7 +4,15 @@ test "inline: bold" {
     @diagnostic.SourceId("markdown-inline-test-document"),
     "**bold**\n",
   )
-  inspect(block, content="Document([Paragraph([Bold([Text(\"bold\")])])])")
+  inspect(
+    block,
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Bold(<ReadOnlyArray: [Text("bold")]>)]>)]>,
+      #|)
+    ),
+  )
 }
 
 ///|
@@ -13,7 +21,15 @@ test "inline: italic" {
     @diagnostic.SourceId("markdown-inline-test-document"),
     "*italic*\n",
   )
-  inspect(block, content="Document([Paragraph([Italic([Text(\"italic\")])])])")
+  inspect(
+    block,
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Italic(<ReadOnlyArray: [Text("italic")]>)]>)]>,
+      #|)
+    ),
+  )
 }
 
 ///|
@@ -23,56 +39,103 @@ test "inline: emphasis honors preceding backslash parity" {
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\" + "\\" + "*em*\n",
     ),
-    content="Document([Paragraph([Text(\"\\\\\"), Italic([Text(\"em\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("\\"), Italic(<ReadOnlyArray: [Text("em")]>)]>)]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\" + "\\" + "\\" + "\\" + "*em*\n",
     ),
-    content="Document([Paragraph([Text(\"\\\\\\\\\"), Italic([Text(\"em\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("\\\\"), Italic(<ReadOnlyArray: [Text("em")]>)]>)]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\" + "\\" + "\\" + "*em*\n",
     ),
-    content="Document([Paragraph([Text(\"\\\\*em*\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("\\*em*")]>)]>)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\* literal *unclosed\n",
     ),
-    content="Document([Paragraph([Text(\"* literal *unclosed\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("* literal *unclosed")]>)]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\* literal!*unclosed\n",
     ),
-    content="Document([Paragraph([Text(\"* literal!*unclosed\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("* literal!*unclosed")]>)]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "[x](\\*u) tail*\n",
     ),
-    content="Document([Paragraph([Link([Text(\"x\")], \"\\\\*u\"), Text(\" tail*\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [Link(<ReadOnlyArray: [Text("x")]>, "\\*u"), Text(" tail*")]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a **b** c*\n",
     ),
-    content="Document([Paragraph([Text(\"*a \"), Bold([Text(\"b\")]), Text(\" c*\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [Text("*a "), Bold(<ReadOnlyArray: [Text("b")]>), Text(" c*")]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "[\\*literal*](/)\n",
     ),
-    content="Document([Paragraph([Link([Text(\"*literal*\")], \"/\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Link(<ReadOnlyArray: [Text("*literal*")]>, "/")]>)]>,
+      #|)
+    ),
   )
 }
 
@@ -83,7 +146,9 @@ test "inline: escaped emphasis stays literal beside non-BMP text" {
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*😈*\n",
     ),
-    content="Document([Paragraph([Text(\"*😈*\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*😈*")]>)]>)
+    ),
   )
 }
 
@@ -94,35 +159,51 @@ test "inline: escaped and unmatched emphasis stays literal" {
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a b**\n",
     ),
-    content="Document([Paragraph([Text(\"*a b**\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*a b**")]>)]>)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*\\*literal**\n",
     ),
-    content="Document([Paragraph([Text(\"**literal**\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("**literal**")]>)]>)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a \\*b***\n",
     ),
-    content="Document([Paragraph([Text(\"*a *b***\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*a *b***")]>)]>)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a \\*b\nc**\n",
     ),
-    content="Document([Paragraph([Text(\"*a *b\"), Text(\" \"), Text(\"c**\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("*a *b"), Text(" "), Text("c**")]>)]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a [oops tail*\n",
     ),
-    content="Document([Paragraph([Text(\"*a \"), Text(\"[\"), Text(\"oops tail*\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("*a "), Text("["), Text("oops tail*")]>)]>,
+      #|)
+    ),
   )
 }
 
@@ -133,21 +214,46 @@ test "inline: literal emphasis markers stay container-local" {
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\*a [x**](/) b*\n",
     ),
-    content="Document([Paragraph([Text(\"*a \"), Link([Text(\"x**\")], \"/\"), Text(\" b*\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [Text("*a "), Link(<ReadOnlyArray: [Text("x**")]>, "/"), Text(" b*")]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "[\\*\\*😈**](/)\n",
     ),
-    content="Document([Paragraph([Link([Text(\"**😈**\")], \"/\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Link(<ReadOnlyArray: [Text("**😈**")]>, "/")]>)]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-inline-test-document"),
       "- \\*a \\*b**\n",
     ),
-    content="Document([UnorderedList([UnorderedListItem([Text(\"*a *b**\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [Text("*a *b**")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -159,7 +265,22 @@ test "inline: italic can contain bold" {
   )
   inspect(
     block,
-    content="Document([Paragraph([Italic([Text(\"foo \"), Bold([Text(\"bar\")]), Text(\" baz\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [
+      #|            Italic(
+      #|              <ReadOnlyArray:
+      #|                [Text("foo "), Bold(<ReadOnlyArray: [Text("bar")]>), Text(" baz")]>,
+      #|            ),
+      #|          ]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -171,7 +292,17 @@ test "inline: ordered marker can remain paragraph text inside multiline emphasis
   )
   inspect(
     block,
-    content="Document([Paragraph([Italic([Text(\"foo\"), Text(\"2. \"), Text(\"bar\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [Italic(<ReadOnlyArray: [Text("foo"), Text("2. "), Text("bar")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -185,15 +316,23 @@ test "inline: unmatched emphasis stays literal at ordered list boundaries" {
     block,
     content=(
       #|Document(
-      #|  [
-      #|    OrderedList(
-      #|      [
-      #|        OrderedListItem([Text("*foo")], Some({ start: 1, delimiter: Period })),
-      #|        OrderedListItem([Text("bar*")], Some({ start: 2, delimiter: Period })),
-      #|      ],
-      #|      Some({ start: 1, delimiter: Period }),
-      #|    ),
-      #|  ],
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      OrderedList(
+      #|        <ReadOnlyArray:
+      #|          [
+      #|            OrderedListItem(
+      #|              <ReadOnlyArray: [Text("*foo")]>,
+      #|              Some({ start: 1, delimiter: Period }),
+      #|            ),
+      #|            OrderedListItem(
+      #|              <ReadOnlyArray: [Text("bar*")]>,
+      #|              Some({ start: 2, delimiter: Period }),
+      #|            ),
+      #|          ]>,
+      #|        Some({ start: 1, delimiter: Period }),
+      #|      ),
+      #|    ]>,
       #|)
     ),
   )
@@ -205,7 +344,12 @@ test "inline: inline code" {
     @diagnostic.SourceId("markdown-inline-test-document"),
     "`code`\n",
   )
-  inspect(block, content="Document([Paragraph([InlineCode(\"code\")])])")
+  inspect(
+    block,
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [InlineCode("code")]>)]>)
+    ),
+  )
 }
 
 ///|
@@ -216,7 +360,17 @@ test "inline: link" {
   )
   inspect(
     block,
-    content="Document([Paragraph([Link([Text(\"click\")], \"http://example.com\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [Link(<ReadOnlyArray: [Text("click")]>, "http://example.com")]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -228,7 +382,17 @@ test "inline: link destination preserves balanced parentheses" {
   )
   inspect(
     block,
-    content="Document([Paragraph([Link([Text(\"wiki\")], \"page_(C).html\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [Link(<ReadOnlyArray: [Text("wiki")]>, "page_(C).html")]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -240,7 +404,17 @@ test "inline: link destination preserves delimiter characters" {
   )
   inspect(
     block,
-    content="Document([Paragraph([Link([Text(\"api\")], \"docs/*items*`v1`\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [Link(<ReadOnlyArray: [Text("api")]>, "docs/*items*`v1`")]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -252,7 +426,17 @@ test "inline: bold inside paragraph" {
   )
   inspect(
     block,
-    content="Document([Paragraph([Text(\"Hello \"), Bold([Text(\"world\")]), Text(\" end\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [Text("Hello "), Bold(<ReadOnlyArray: [Text("world")]>), Text(" end")]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -264,7 +448,18 @@ test "inline: bold in heading" {
   )
   inspect(
     block,
-    content="Document([Heading(1, [Bold([Text(\"Bold\")]), Text(\" title\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Heading(
+      #|        1,
+      #|        <ReadOnlyArray:
+      #|          [Bold(<ReadOnlyArray: [Text("Bold")]>), Text(" title")]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -275,7 +470,9 @@ test "inline: equal-length code span preserves unequal interior delimiter run" {
       @diagnostic.SourceId("markdown-inline-test-document"),
       "`a``b`\n",
     ),
-    content="Document([Paragraph([InlineCode(\"a``b\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [InlineCode("a``b")]>)]>)
+    ),
   )
 }
 
@@ -288,17 +485,19 @@ test "inline: unmatched code-span run preserves following inline syntax" {
     ),
     content=(
       #|Document(
-      #|  [
-      #|    Paragraph(
-      #|      [
-      #|        Text("``"),
-      #|        Text("unclosed "),
-      #|        Italic([Text("em")]),
-      #|        Text(" "),
-      #|        Link([Text("link")], "/"),
-      #|      ],
-      #|    ),
-      #|  ],
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [
+      #|            Text("``"),
+      #|            Text("unclosed "),
+      #|            Italic(<ReadOnlyArray: [Text("em")]>),
+      #|            Text(" "),
+      #|            Link(<ReadOnlyArray: [Text("link")]>, "/"),
+      #|          ]>,
+      #|      ),
+      #|    ]>,
       #|)
     ),
   )
@@ -311,7 +510,12 @@ test "inline: escaped outer run stays literal before a later code span" {
       @diagnostic.SourceId("markdown-inline-test-document"),
       "\\`literal `code`\n",
     ),
-    content="Document([Paragraph([Text(\"`literal \"), InlineCode(\"code\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("`literal "), InlineCode("code")]>)]>,
+      #|)
+    ),
   )
 }
 
@@ -322,7 +526,12 @@ test "inline: escaped literal backtick joins text in link display" {
       @diagnostic.SourceId("markdown-inline-test-document"),
       "[\\`literal](/)\n",
     ),
-    content="Document([Paragraph([Link([Text(\"`literal\")], \"/\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Link(<ReadOnlyArray: [Text("`literal")]>, "/")]>)]>,
+      #|)
+    ),
   )
 }
 
@@ -360,7 +569,12 @@ test "inline: emphasis delegates maximal code spans to the container index" {
       @diagnostic.SourceId("markdown-inline-test-document"),
       "*`a``b`*\n",
     ),
-    content="Document([Paragraph([Italic([InlineCode(\"a``b\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Italic(<ReadOnlyArray: [InlineCode("a``b")]>)]>)]>,
+      #|)
+    ),
   )
 }
 
@@ -371,6 +585,11 @@ test "inline: link text delegates maximal code spans to the container index" {
       @diagnostic.SourceId("markdown-inline-test-document"),
       "[`a``b`](/)\n",
     ),
-    content="Document([Paragraph([Link([InlineCode(\"a``b\")], \"/\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Link(<ReadOnlyArray: [InlineCode("a``b")]>, "/")]>)]>,
+      #|)
+    ),
   )
 }

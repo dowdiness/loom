@@ -50,9 +50,17 @@ test "convert Lam (no annotation)" {
 ///|
 test "convert Module" {
   let defs : Array[(@ast.VarName, @ast.Term)] = [("a", @ast.Term::Int(1))]
-  let term = @ast.Term::Module(defs, @ast.Term::Var("a"))
+  let term = @ast.Term::Module(
+    ReadOnlyArray::from_array(defs),
+    @ast.Term::Var("a"),
+  )
   let result = convert(term)
-  inspect(result, content="Module([(\"a\", Int(1))], Var(\"a\"))")
+  inspect(
+    result,
+    content=(
+      #|Module(<ReadOnlyArray: [("a", Int(1))]>, Var("a"))
+    ),
+  )
 }
 
 ///|
@@ -314,7 +322,10 @@ test "TypeEnv lookup: shadowing" {
 test "infer module" {
   // let a = 1 in a
   let defs : Array[(String, TypedTerm)] = [("a", TypedTerm::Int(1))]
-  let term = TypedTerm::Module(defs, TypedTerm::Var("a"))
+  let term = TypedTerm::Module(
+    ReadOnlyArray::from_array(defs),
+    TypedTerm::Var("a"),
+  )
   let result = infer(TypeEnv::Empty, term)
   inspect(result.typ, content="Int")
   inspect(result.had_error, content="false")

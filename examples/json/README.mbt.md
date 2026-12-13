@@ -11,7 +11,12 @@ test "parse json" {
   let value = try! @json.parse(source_id, "{\"hello\": [1, true, null]}")
   inspect(
     value,
-    content="Object([(\"hello\", Array([Number(1), Bool(true), Null]))])",
+    content=(
+      #|Object(
+      #|  <ReadOnlyArray:
+      #|    [("hello", Array(<ReadOnlyArray: [Number(1), Bool(true), Null]>))]>,
+      #|)
+    ),
   )
 }
 ```
@@ -30,7 +35,9 @@ test "incremental json edit" {
   let snap = try! parser.apply_changes(changes)
   inspect(
     @json.syntax_node_to_json(snap.syntax),
-    content="Object([(\"count\", Number(2))])",
+    content=(
+      #|Object(<ReadOnlyArray: [("count", Number(2))]>)
+    ),
   )
 }
 ```

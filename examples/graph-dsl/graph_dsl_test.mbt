@@ -296,22 +296,20 @@ test "lowering rejects edits that would generate invalid graph source" {
 }
 
 ///|
-test "public accessors return defensive array copies" {
-  let source_id = @diagnostic.SourceId("graph-defensive-copies")
+test "public accessors return immutable ReadOnlyArray sequences" {
+  let source_id = @diagnostic.SourceId("graph-immutable-accessors")
   let doc = ok_doc(@graph-dsl.project_graph_source(source_id, SAMPLE_SOURCE))
-  let tokens = doc.tokens()
-  let token_count = tokens.length()
-  tokens.push(tokens[0])
-  @debug.assert_eq(doc.tokens().length(), token_count)
+  let tokens : ReadOnlyArray[@graph-dsl.GraphToken] = doc.tokens()
+  assert_true(tokens.length() > 0)
 
   let node = match doc.find_node("osc") {
     Some(node) => node
     None => abort("missing osc")
   }
-  let params = node.params()
-  let param_count = params.length()
-  params.push(params[0])
-  @debug.assert_eq(node.params().length(), param_count)
+  let params : ReadOnlyArray[@graph-dsl.GraphParam] = node.params()
+  assert_true(params.length() > 0)
+  let value_tokens : ReadOnlyArray[@graph-dsl.GraphToken] = params[0].value_tokens()
+  assert_true(value_tokens.length() > 0)
 
   let lowered = ok_lowered(doc.lower_set_numeric("osc", "freq", "880"))
   let replacements = lowered.replacements()

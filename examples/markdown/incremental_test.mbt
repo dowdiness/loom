@@ -150,7 +150,9 @@ test "incremental: escaped emphasis recovery handles non-BMP flanking text" {
   )
   inspect(
     parser_block_ast(parser),
-    content="Document([Paragraph([Text(\"*😈*\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*😈*")]>)]>)
+    ),
   )
 }
 

@@ -5,7 +5,9 @@ test "literal fallback: unclosed bold delimiter" {
       @diagnostic.SourceId("markdown-error-recovery-unclosed-bold"),
       "**unclosed\n",
     ),
-    content="Document([Paragraph([Text(\"**unclosed\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("**unclosed")]>)]>)
+    ),
   )
 }
 
@@ -16,7 +18,12 @@ test "literal fallback: unclosed link opener" {
       @diagnostic.SourceId("markdown-error-recovery-unclosed-link"),
       "[unclosed\n",
     ),
-    content="Document([Paragraph([Text(\"[\"), Text(\"unclosed\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("["), Text("unclosed")]>)]>,
+      #|)
+    ),
   )
 }
 
@@ -27,7 +34,9 @@ test "error recovery: unclosed code fence" {
       @diagnostic.SourceId("markdown-error-recovery-unclosed-fence"),
       "```\ncode without close\n",
     ),
-    content="Document([CodeBlock(\"\", \"code without close\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("", "code without close")]>)
+    ),
   )
 }
 
@@ -38,6 +47,16 @@ test "error recovery: unmatched code-span run stays literal" {
       @diagnostic.SourceId("markdown-error-recovery-unmatched-code-span"),
       "``unclosed *em*\n",
     ),
-    content="Document([Paragraph([Text(\"``\"), Text(\"unclosed \"), Italic([Text(\"em\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [Text("``"), Text("unclosed "), Italic(<ReadOnlyArray: [Text("em")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }

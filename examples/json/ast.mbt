@@ -5,8 +5,8 @@ pub(all) enum JsonValue {
   Bool(Bool)
   Number(Double)
   String(String)
-  Array(Array[JsonValue])
-  Object(Array[(String, JsonValue)])
+  Array(ReadOnlyArray[JsonValue])
+  Object(ReadOnlyArray[(String, JsonValue)])
   Error(String)
 }
 

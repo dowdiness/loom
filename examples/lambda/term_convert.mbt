@@ -59,7 +59,7 @@ fn convert_function_body(
     } else if defs.is_empty() {
       final_term
     } else {
-      @ast.Term::Module(defs, final_term)
+      @ast.Term::Module(ReadOnlyArray::from_array(defs), final_term)
     }
   } else {
     recurse(node)
@@ -79,7 +79,7 @@ pub fn lambda_fold_node(
       if defs.is_empty() {
         final_term
       } else {
-        @ast.Term::Module(defs, final_term)
+        @ast.Term::Module(ReadOnlyArray::from_array(defs), final_term)
       }
     }
     _ => fold_node_inner(node, recurse)
@@ -191,7 +191,7 @@ fn fold_node_inner(
       if defs.is_empty() && final_term == @ast.Term::Unit {
         @ast.Term::Error("empty block")
       } else {
-        @ast.Term::Module(defs, final_term)
+        @ast.Term::Module(ReadOnlyArray::from_array(defs), final_term)
       }
     }
     @syntax.HoleLiteral => @ast.Term::Hole(0)

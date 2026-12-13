@@ -289,14 +289,11 @@ test "MarkdownIR public view keeps genuine recovery and returned arrays detached
   }
   let diagnostic_count = recovered.diagnostics().length()
   assert_true(diagnostic_count > 0)
-  let diagnostics = recovered.diagnostics()
-  ignore(diagnostics.pop())
-  assert_eq(recovered.diagnostics().length(), diagnostic_count)
+  let diagnostics : ReadOnlyArray[@diagnostic.Diagnostic] = recovered.diagnostics()
+  assert_eq(diagnostics.length(), diagnostic_count)
 
-  let child_count = document.children().length()
-  let children = document.children()
-  ignore(children.pop())
-  assert_eq(document.children().length(), child_count)
+  let children : ReadOnlyArray[@markdown.MarkdownIR] = document.children()
+  assert_true(children.length() > 0)
 
   let raw_document = markdown_ir_view_test_document("[text](url\n")
   let tags : Array[String] = []

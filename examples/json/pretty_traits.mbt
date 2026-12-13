@@ -61,7 +61,7 @@ fn json_to_layout(value : JsonValue) -> @pretty.Layout[@pretty.SyntaxCategory] {
       )
     Array([]) => json_punc("[]")
     Array(elems) => {
-      let items = elems.map(json_to_layout)
+      let items = Array::from_iter(elems.iter().map(json_to_layout))
       let sep = json_punc(",") + @pretty.line()
       @pretty.group(
         json_punc("[") +
@@ -72,16 +72,20 @@ fn json_to_layout(value : JsonValue) -> @pretty.Layout[@pretty.SyntaxCategory] {
     }
     Object([]) => json_punc("{}")
     Object(pairs) => {
-      let entries = pairs.map(fn(pair) {
-        let (key, val) = pair
-        @pretty.annotate(
-          @pretty.SyntaxCategory::StringLit,
-          @pretty.text("\"" + escape_json_string(key) + "\""),
-        ) +
-        json_punc(":") +
-        @pretty.text(" ") +
-        json_to_layout(val)
-      })
+      let entries = Array::from_iter(
+        pairs
+        .iter()
+        .map(fn(pair) {
+          let (key, val) = pair
+          @pretty.annotate(
+            @pretty.SyntaxCategory::StringLit,
+            @pretty.text("\"" + escape_json_string(key) + "\""),
+          ) +
+          json_punc(":") +
+          @pretty.text(" ") +
+          json_to_layout(val)
+        }),
+      )
       let sep = json_punc(",") + @pretty.line()
       @pretty.group(
         json_punc("{") +

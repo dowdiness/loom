@@ -39,7 +39,7 @@ fn inline_code_markdown(value : String) -> String {
 }
 
 ///|
-fn canonical_inline_text(children : Array[MarkdownIR]) -> String {
+fn canonical_inline_text(children : ReadOnlyArray[MarkdownIR]) -> String {
   children.map(child => canonical_format_with_list_marker(child, Dash)).join("")
 }
 
@@ -113,7 +113,7 @@ fn canonical_nested_flow_children(
 ///|
 fn canonical_list_item_flow(
   marker_text : String,
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   task : MarkdownIRTask?,
   list_marker : UnorderedListMarker,
 ) -> String {
@@ -150,7 +150,7 @@ fn boundary_preserving_list_marker(
 }
 
 ///|
-fn canonical_document_format(children : Array[MarkdownIR]) -> String {
+fn canonical_document_format(children : ReadOnlyArray[MarkdownIR]) -> String {
   let buf = StringBuilder::StringBuilder()
   let mut previous_list_marker : UnorderedListMarker? = None
   for i, child in children {

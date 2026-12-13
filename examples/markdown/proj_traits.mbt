@@ -2,7 +2,7 @@
 /// Serialize inline AST back to Markdown source text.
 /// Uses a shared StringBuilder to avoid intermediate string allocations
 /// at each nesting level (bold inside link, etc.).
-fn inline_text_to(inlines : Array[Inline], buf : StringBuilder) -> Unit {
+fn inline_text_to(inlines : ReadOnlyArray[Inline], buf : StringBuilder) -> Unit {
   for item in inlines {
     match item {
       Text(s) => buf.write_string(s)
@@ -34,7 +34,7 @@ fn inline_text_to(inlines : Array[Inline], buf : StringBuilder) -> Unit {
 }
 
 ///|
-fn inline_text(inlines : Array[Inline]) -> String {
+fn inline_text(inlines : ReadOnlyArray[Inline]) -> String {
   let buf = StringBuilder()
   inline_text_to(inlines, buf)
   buf.to_string()

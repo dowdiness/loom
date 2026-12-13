@@ -120,7 +120,7 @@ pub(all) enum TypedTerm {
   App(TypedTerm, TypedTerm)
   Bop(@ast.Bop, TypedTerm, TypedTerm)
   If(TypedTerm, TypedTerm, TypedTerm)
-  Module(Array[(String, TypedTerm)], TypedTerm)
+  Module(ReadOnlyArray[(String, TypedTerm)], TypedTerm)
   Unbound(String)
   Error(String)
   Hole(Int32)

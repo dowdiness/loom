@@ -44,7 +44,7 @@ pub(open) trait TermSym {
   fn bop(Bop, Self, Self) -> Self
   fn if_then_else(Self, Self, Self) -> Self
   fn let_def(VarName, Self) -> Self
-  fn mod(Array[(VarName, Self)], Self) -> Self
+  fn mod(ReadOnlyArray[(VarName, Self)], Self) -> Self
   fn unit() -> Self
   /// Name that failed name resolution. Implement as abort() if you only
   /// process well-resolved trees.
@@ -131,7 +131,10 @@ pub fn children_of(term : Term) -> Array[Term] {
     If(c, t, e) => [c, t, e]
     LetDef(_, init) => [init]
     Module(defs, body) => {
-      let result = defs.map(fn(d) { LetDef(d.0, d.1) })
+      let result : Array[Term] = Array(capacity=defs.length() + 1)
+      for d in defs {
+        result.push(LetDef(d.0, d.1))
+      }
       result.push(body)
       result
     }
@@ -172,7 +175,7 @@ pub fn rebuild_from(shape : Term, children : Array[Term]) -> Term {
             }
           }
         }
-        Module(new_defs, children[last])
+        Module(ReadOnlyArray::from_array(new_defs), children[last])
       } else {
         Module([], Error("missing"))
       }
@@ -194,7 +197,9 @@ pub fn[T : TermSym] interpret(term : Term) -> T {
     If(c, t, e) => T::if_then_else(interpret(c), interpret(t), interpret(e))
     LetDef(name, init) => T::let_def(name, interpret(init))
     Module(defs, body) => {
-      let mapped : Array[(String, T)] = defs.map(fn(d) { (d.0, interpret(d.1)) })
+      let mapped : ReadOnlyArray[(String, T)] = defs.map(fn(d) {
+        (d.0, interpret(d.1))
+      })
       T::mod(mapped, interpret(body))
     }
     Unit => T::unit()

@@ -201,12 +201,237 @@ fn decode_markdown_info_string_entities(text : String) -> String {
 }
 
 ///|
-fn decode_markdown_ir_entity_children(
-  children : Array[MarkdownIR],
-  source : String,
-) -> Unit {
+fn map_markdown_ir_children_if_changed(
+  children : ReadOnlyArray[MarkdownIR],
+  transform : (MarkdownIR) -> (MarkdownIR, Bool),
+) -> (ReadOnlyArray[MarkdownIR], Bool) {
+  let mut updated : Array[MarkdownIR]? = None
   for index, child in children {
-    children[index] = decode_markdown_ir_text_entities(child, source)
+    let (next, changed) = transform(child)
+    if changed {
+      let buf = match updated {
+        Some(existing) => existing
+        None => {
+          let fresh : Array[MarkdownIR] = Array(capacity=children.length())
+          for i in 0..<index {
+            fresh.push(children[i])
+          }
+          updated = Some(fresh)
+          fresh
+        }
+      }
+      buf.push(next)
+    } else if updated is Some(buf) {
+      buf.push(child)
+    }
+  }
+  match updated {
+    Some(buf) => (ReadOnlyArray::from_array(buf), true)
+    None => (children, false)
+  }
+}
+
+///|
+fn with_updated_markdown_ir_children(
+  ir : MarkdownIR,
+  transform : (MarkdownIR) -> (MarkdownIR, Bool),
+) -> (MarkdownIR, Bool) {
+  match ir.node {
+    Document(children) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        ({ node: Document(next), origin: ir.origin, }, true)
+      } else {
+        (ir, false)
+      }
+    }
+    Heading(depth, children, content_origin) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        (
+          { node: Heading(depth, next, content_origin), origin: ir.origin, },
+          true,
+        )
+      } else {
+        (ir, false)
+      }
+    }
+    Paragraph(children, content_origin) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        ({ node: Paragraph(next, content_origin), origin: ir.origin, }, true)
+      } else {
+        (ir, false)
+      }
+    }
+    BlockQuote(children) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        ({ node: BlockQuote(next), origin: ir.origin, }, true)
+      } else {
+        (ir, false)
+      }
+    }
+    UnorderedList(children, spread, marker) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        (
+          { node: UnorderedList(next, spread, marker), origin: ir.origin, },
+          true,
+        )
+      } else {
+        (ir, false)
+      }
+    }
+    OrderedList(children, spread, marker) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        ({ node: OrderedList(next, spread, marker), origin: ir.origin, }, true)
+      } else {
+        (ir, false)
+      }
+    }
+    ListItem(children, spread, content_origin, marker, task) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        (
+          {
+            node: ListItem(next, spread, content_origin, marker, task),
+            origin: ir.origin,
+          },
+          true,
+        )
+      } else {
+        (ir, false)
+      }
+    }
+    OrderedListItem(children, spread, content_origin, marker, task) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        (
+          {
+            node: OrderedListItem(next, spread, content_origin, marker, task),
+            origin: ir.origin,
+          },
+          true,
+        )
+      } else {
+        (ir, false)
+      }
+    }
+    Bold(children, content_origin) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        ({ node: Bold(next, content_origin), origin: ir.origin, }, true)
+      } else {
+        (ir, false)
+      }
+    }
+    Italic(children, content_origin) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        ({ node: Italic(next, content_origin), origin: ir.origin, }, true)
+      } else {
+        (ir, false)
+      }
+    }
+    Link(children, destination, title, surface) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        (
+          { node: Link(next, destination, title, surface), origin: ir.origin, },
+          true,
+        )
+      } else {
+        (ir, false)
+      }
+    }
+    Image(children, destination, title, surface) => {
+      let (next, changed) = map_markdown_ir_children_if_changed(
+        children, transform,
+      )
+      if changed {
+        (
+          { node: Image(next, destination, title, surface), origin: ir.origin, },
+          true,
+        )
+      } else {
+        (ir, false)
+      }
+    }
+    _ => (ir, false)
+  }
+}
+
+///|
+fn decode_markdown_ir_text_entities_changed(
+  ir : MarkdownIR,
+  source : String,
+) -> (MarkdownIR, Bool) {
+  match ir.node {
+    Document(_)
+    | Heading(_, _, _)
+    | Paragraph(_, _)
+    | BlockQuote(_)
+    | UnorderedList(_, _, _)
+    | OrderedList(_, _, _)
+    | ListItem(_, _, _, _, _)
+    | OrderedListItem(_, _, _, _, _)
+    | Bold(_, _)
+    | Italic(_, _)
+    | Link(_, _, _, _)
+    | Image(_, _, _, _) =>
+      with_updated_markdown_ir_children(ir, fn(child) {
+        decode_markdown_ir_text_entities_changed(child, source)
+      })
+    Text(value) => {
+      let origin = ir.origin()
+      let raw = source[origin.start():origin.end()].to_owned()
+      // Some pre-existing lowering paths intentionally normalize source text
+      // (for example CRLF to LF). Preserve those values unless the origin is
+      // an exact backslash-unescape witness for this Text node.
+      guard strip_backslash_escapes(raw) == value else { return (ir, false) }
+      let decoded = decode_markdown_inline_text(raw)
+      if decoded == value {
+        (ir, false)
+      } else {
+        (MarkdownIR::text(decoded, origin), true)
+      }
+    }
+    ReferenceLinkOpener
+    | CodeBlock(_, _, _)
+    | HtmlBlock(_, _)
+    | Autolink(_, _, _, _, _)
+    | InlineHtml(_, _)
+    | ThematicBreak
+    | InlineCode(_, _)
+    | SoftBreak(_)
+    | HardBreak(_, _)
+    | Unsupported(_)
+    | Raw(_, _)
+    | Recovered(_, _) => (ir, false)
   }
 }
 
@@ -220,74 +445,30 @@ fn decode_markdown_ir_text_entities(
   ir : MarkdownIR,
   source : String,
 ) -> MarkdownIR {
-  match ir.node {
-    Document(children)
-    | Heading(_, children, _)
-    | Paragraph(children, _)
-    | BlockQuote(children)
-    | UnorderedList(children, _, _)
-    | OrderedList(children, _, _)
-    | ListItem(children, _, _, _, _)
-    | OrderedListItem(children, _, _, _, _)
-    | Bold(children, _)
-    | Italic(children, _)
-    | Link(children, _, _, _)
-    | Image(children, _, _, _) => {
-      decode_markdown_ir_entity_children(children, source)
-      ir
-    }
-    Text(value) => {
-      let origin = ir.origin()
-      let raw = source[origin.start():origin.end()].to_owned()
-      // Some pre-existing lowering paths intentionally normalize source text
-      // (for example CRLF to LF). Preserve those values unless the origin is
-      // an exact backslash-unescape witness for this Text node.
-      guard strip_backslash_escapes(raw) == value else { return ir }
-      MarkdownIR::text(decode_markdown_inline_text(raw), origin)
-    }
-    ReferenceLinkOpener
-    | CodeBlock(_, _, _)
-    | HtmlBlock(_, _)
-    | Autolink(_, _, _, _, _)
-    | InlineHtml(_, _)
-    | ThematicBreak
-    | InlineCode(_, _)
-    | SoftBreak(_)
-    | HardBreak(_, _)
-    | Unsupported(_)
-    | Raw(_, _)
-    | Recovered(_, _) => ir
-  }
+  decode_markdown_ir_text_entities_changed(ir, source).0
 }
 
 ///|
-fn finalize_reference_link_opener_children(
-  children : Array[MarkdownIR],
-) -> Unit {
-  for index, child in children {
-    children[index] = finalize_reference_link_openers(child)
-  }
-}
-
-///|
-fn finalize_reference_link_openers(ir : MarkdownIR) -> MarkdownIR {
+fn finalize_reference_link_openers_changed(
+  ir : MarkdownIR,
+) -> (MarkdownIR, Bool) {
   match ir.node {
-    Document(children)
-    | Heading(_, children, _)
-    | Paragraph(children, _)
-    | BlockQuote(children)
-    | UnorderedList(children, _, _)
-    | OrderedList(children, _, _)
-    | ListItem(children, _, _, _, _)
-    | OrderedListItem(children, _, _, _, _)
-    | Bold(children, _)
-    | Italic(children, _)
-    | Link(children, _, _, _)
-    | Image(children, _, _, _) => {
-      finalize_reference_link_opener_children(children)
-      ir
-    }
-    ReferenceLinkOpener => MarkdownIR::text("[", ir.origin())
+    Document(_)
+    | Heading(_, _, _)
+    | Paragraph(_, _)
+    | BlockQuote(_)
+    | UnorderedList(_, _, _)
+    | OrderedList(_, _, _)
+    | ListItem(_, _, _, _, _)
+    | OrderedListItem(_, _, _, _, _)
+    | Bold(_, _)
+    | Italic(_, _)
+    | Link(_, _, _, _)
+    | Image(_, _, _, _) =>
+      with_updated_markdown_ir_children(
+        ir, finalize_reference_link_openers_changed,
+      )
+    ReferenceLinkOpener => (MarkdownIR::text("[", ir.origin()), true)
     CodeBlock(_, _, _)
     | HtmlBlock(_, _)
     | ThematicBreak
@@ -299,6 +480,11 @@ fn finalize_reference_link_openers(ir : MarkdownIR) -> MarkdownIR {
     | HardBreak(_, _)
     | Unsupported(_)
     | Raw(_, _)
-    | Recovered(_, _) => ir
+    | Recovered(_, _) => (ir, false)
   }
+}
+
+///|
+fn finalize_reference_link_openers(ir : MarkdownIR) -> MarkdownIR {
+  finalize_reference_link_openers_changed(ir).0
 }

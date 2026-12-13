@@ -78,13 +78,13 @@ pub fn MarkdownUpdateError::to_repr(Self) -> @debug.Repr
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum Block {
-  Document(Array[Block])
-  Heading(Int32, Array[Inline])
-  Paragraph(Array[Inline])
-  UnorderedList(Array[Block])
-  OrderedList(Array[Block], OrderedListMarker?)
-  UnorderedListItem(Array[Inline])
-  OrderedListItem(Array[Inline], OrderedListMarker?)
+  Document(ReadOnlyArray[Block])
+  Heading(Int32, ReadOnlyArray[Inline])
+  Paragraph(ReadOnlyArray[Inline])
+  UnorderedList(ReadOnlyArray[Block])
+  OrderedList(ReadOnlyArray[Block], OrderedListMarker?)
+  UnorderedListItem(ReadOnlyArray[Inline])
+  OrderedListItem(ReadOnlyArray[Inline], OrderedListMarker?)
   CodeBlock(String, String)
   HtmlBlock(String)
   Error(String)
@@ -107,10 +107,10 @@ pub fn IncrementalParser::update(Self, String, changes? : @text_change.ChangeSet
 #derive(Eq, @debug.Debug)
 pub(all) enum Inline {
   Text(String)
-  Bold(Array[Inline])
-  Italic(Array[Inline])
+  Bold(ReadOnlyArray[Inline])
+  Italic(ReadOnlyArray[Inline])
   InlineCode(String)
-  Link(Array[Inline], String)
+  Link(ReadOnlyArray[Inline], String)
   Error(String)
 }
 pub fn Inline::equal(Self, Self) -> Bool
@@ -179,10 +179,10 @@ pub fn MarkdownHardBreakForm::to_repr(Self) -> @debug.Repr
 pub struct MarkdownIR {
   // private fields
 }
-pub fn MarkdownIR::children(Self) -> Array[Self]
+pub fn MarkdownIR::children(Self) -> ReadOnlyArray[Self]
 pub fn MarkdownIR::content_origin(Self) -> MarkdownIROrigin?
 pub fn MarkdownIR::destination_origin(Self) -> MarkdownIROrigin?
-pub fn MarkdownIR::diagnostics(Self) -> Array[@diagnostic.Diagnostic]
+pub fn MarkdownIR::diagnostics(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
 pub fn MarkdownIR::equal(Self, Self) -> Bool
 pub fn MarkdownIR::heading_depth(Self) -> Int32?
 pub fn MarkdownIR::is_raw(Self) -> Bool

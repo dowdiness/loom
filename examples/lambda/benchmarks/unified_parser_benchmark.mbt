@@ -15,7 +15,7 @@ test "parser: cold - new + derive_ast" (b : @bench.T) {
       "(f, x) => if f x then x + 1 else x - 1",
       @lambda.lambda_language,
     )
-    let ast = parser.derive_ast(@lambda.lambda_fold())
+    let ast = parser.derive_ast(@lambda.lambda_fold_node)
     b.keep(ast.read_or_abort())
   })
 }
@@ -27,7 +27,7 @@ test "parser: warm - ast read with no source change" (b : @bench.T) {
     "(f, x) => if f x then x + 1 else x - 1",
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let _ = ast.read_or_abort()
   b.bench(fn() { b.keep(ast.read_or_abort()) })
 }
@@ -39,7 +39,7 @@ test "parser: full recompute - replace_source + ast" (b : @bench.T) {
     "(f, x) => if f x then x + 1 else x - 1",
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let _ = ast.read_or_abort()
   b.bench(fn() {
     let _ = parser.replace_source("(f, x) => if f x then x + 2 else x - 1")
@@ -58,7 +58,7 @@ test "parser: apply_changes - single char flip in nested lambda" (b : @bench.T) 
     s1,
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let _ = ast.read_or_abort()
   let target = match s1.find("x + 1") {
     Some(i) => i + 4
@@ -94,7 +94,7 @@ test "parity: ReactiveParser apply_changes - let init edit" (b : @bench.T) {
       "let x = 1\ny",
       @lambda.lambda_language,
     )
-    let ast = parser.derive_ast(@lambda.lambda_fold())
+    let ast = parser.derive_ast(@lambda.lambda_fold_node)
     let _ = ast.read_or_abort()
     let _ = try! parser.apply_changes(bench_replace(11, 8, 1, "2"))
     b.keep(ast.read_or_abort())

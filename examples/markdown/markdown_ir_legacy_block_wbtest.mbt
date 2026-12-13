@@ -209,7 +209,16 @@ test "experimental MarkdownIR: public Block projection retains list paragraphs" 
   )
   inspect(
     experimental_markdown_ir_to_block(ir),
-    content="Document([UnorderedList([UnorderedListItem([" +
-      "Text(\"first\"), Text(\"second\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [Text("first"), Text("second")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }

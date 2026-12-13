@@ -37,39 +37,42 @@ fn markdown_fold_node_with_code_value(
           _ => () // skip BlankLine/Newline tokens at top level
         }
       }
-      Block::Document(blocks)
+      Block::Document(ReadOnlyArray::from_array(blocks))
     }
     HeadingNode => {
       // Heading form is preserved by its CST token kind. Re-parse only the
       // level payload from delimiter text because CST tokens store raw text.
       let level = heading_depth_from_marker(node).unwrap_or(1)
       let inlines = convert_inline_children(node)
-      Block::Heading(level, inlines)
+      Block::Heading(level, ReadOnlyArray::from_array(inlines))
     }
     ParagraphNode => {
       let inlines = convert_inline_children_with_newline(node, " ")
-      Block::Paragraph(inlines)
+      Block::Paragraph(ReadOnlyArray::from_array(inlines))
     }
     BlockQuoteNode =>
       Block::Paragraph([Inline::Text(trim_trailing_line_ending(node.text()))])
-    UnorderedListNode => Block::UnorderedList(node.children().map(recurse))
+    UnorderedListNode =>
+      Block::UnorderedList(
+        ReadOnlyArray::from_array(node.children().map(recurse)),
+      )
     OrderedListNode => {
       let items = node.children().map(recurse)
       let marker = match items {
         [OrderedListItem(_, marker), ..] => marker
         _ => None
       }
-      Block::OrderedList(items, marker)
+      Block::OrderedList(ReadOnlyArray::from_array(items), marker)
     }
     ListItemNode => {
       let inlines = convert_direct_inline_children_with_newline(node, "\n")
       match node.direct_token_of_kind(OrderedListMarkerToken.to_raw()) {
         Some(token) =>
           Block::OrderedListItem(
-            inlines,
+            ReadOnlyArray::from_array(inlines),
             ordered_list_marker_from_text(token.text()),
           )
-        None => Block::UnorderedListItem(inlines)
+        None => Block::UnorderedListItem(ReadOnlyArray::from_array(inlines))
       }
     }
     CodeBlockNode => {

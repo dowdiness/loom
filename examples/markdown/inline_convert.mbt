@@ -401,7 +401,7 @@ fn convert_inline_node(
         Some(EmphasisDelimiterToken),
         None,
       )
-      inlines.push(Inline::Bold(inner))
+      inlines.push(Inline::Bold(ReadOnlyArray::from_array(inner)))
     }
     ItalicNode => {
       let inner = convert_inline_children_skip(
@@ -409,7 +409,7 @@ fn convert_inline_node(
         Some(EmphasisDelimiterToken),
         None,
       )
-      inlines.push(Inline::Italic(inner))
+      inlines.push(Inline::Italic(ReadOnlyArray::from_array(inner)))
     }
     InlineCodeNode => {
       let (value, _) = lower_code_span(child)
@@ -509,7 +509,9 @@ fn convert_inline_node(
           }
         }
       }
-      inlines.push(Inline::Link(display, url_buf.to_string()))
+      inlines.push(
+        Inline::Link(ReadOnlyArray::from_array(display), url_buf.to_string()),
+      )
     }
     ReferenceLinkOpenerNode => inlines.push(Inline::Text(child.text()))
     ErrorNode =>

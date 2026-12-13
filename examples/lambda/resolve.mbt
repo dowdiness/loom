@@ -85,7 +85,7 @@ fn resolve_walk(
         new_defs.push((def.0, new_init))
       }
       let new_body = resolve_walk(body, cur_env, cur_depth, counter, res)
-      @ast.Term::Module(new_defs, new_body)
+      @ast.Term::Module(ReadOnlyArray::from_array(new_defs), new_body)
     }
     @ast.Term::App(f, a) => {
       let new_f = resolve_walk(f, env, depth, counter, res)

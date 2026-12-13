@@ -79,7 +79,12 @@ test "CommonMark entities: MarkdownIR keeps decoded text over source origins" {
   )
   debug_inspect(
     experimental_markdown_ir_to_block(ir),
-    content="Document([Paragraph([Text(\"before © and 😀 after\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("before © and 😀 after")]>)]>,
+      #|)
+    ),
   )
   match ir.children() {
     [paragraph] =>

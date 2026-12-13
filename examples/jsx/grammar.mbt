@@ -53,7 +53,10 @@ pub fn jsx_fold_node(
 ) -> JsxNode {
   let attr_kind = @syntax.SyntaxKind::AttrNode.to_raw()
   match @syntax.SyntaxKind::from_raw(node.kind()) {
-    @syntax.RootNode => JsxNode::Root(children=node.children().map(recurse))
+    @syntax.RootNode =>
+      JsxNode::Root(
+        children=ReadOnlyArray::from_array(node.children().map(recurse)),
+      )
     @syntax.ElementNode => {
       let tag = node
         .direct_token_of_kind(@syntax.SyntaxKind::TagNameToken.to_raw())
@@ -63,10 +66,16 @@ pub fn jsx_fold_node(
         .children()
         .filter(c => c.kind() != attr_kind)
         .map(recurse)
-      JsxNode::Element(tag~, attrs~, children~)
+      JsxNode::Element(
+        tag~,
+        attrs=ReadOnlyArray::from_array(attrs),
+        children=ReadOnlyArray::from_array(children),
+      )
     }
     @syntax.FragmentNode =>
-      JsxNode::Fragment(children=node.children().map(recurse))
+      JsxNode::Fragment(
+        children=ReadOnlyArray::from_array(node.children().map(recurse)),
+      )
     @syntax.TextLeaf => JsxNode::Text(node.text())
     @syntax.ExprSpanNode => JsxNode::ExprSpan(raw=expr_span_raw(node))
     @syntax.ErrorNode => JsxNode::Error(node.text())

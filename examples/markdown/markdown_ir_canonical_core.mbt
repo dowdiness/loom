@@ -91,7 +91,7 @@ priv enum MarkdownIRCanonicalSemantic {
 
 ///|
 fn markdown_ir_canonical_semantic_children(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
 ) -> Array[MarkdownIRCanonicalSemantic]? {
   let result : Array[MarkdownIRCanonicalSemantic] = []
   let mut text_buf = StringBuilder::StringBuilder()
@@ -702,7 +702,7 @@ fn MarkdownIRCanonicalAssignmentReader::choose(
 
 ///|
 fn markdown_ir_canonical_candidate_inline_text(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   reader : MarkdownIRCanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
@@ -770,7 +770,7 @@ fn markdown_ir_canonical_candidate_nested_flow_children(
 ///|
 fn markdown_ir_canonical_candidate_list_item_flow(
   marker_text : String,
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   task : MarkdownIRTask?,
   list_marker : UnorderedListMarker,
   reader : MarkdownIRCanonicalAssignmentReader,
@@ -802,7 +802,7 @@ fn markdown_ir_canonical_candidate_list_item_flow(
 
 ///|
 fn markdown_ir_canonical_candidate_list_children(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   list_marker : UnorderedListMarker,
   reader : MarkdownIRCanonicalAssignmentReader,
 ) -> String {
@@ -822,7 +822,7 @@ fn markdown_ir_canonical_candidate_list_children(
 
 ///|
 fn markdown_ir_canonical_candidate_document_format(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   reader : MarkdownIRCanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()

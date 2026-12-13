@@ -296,7 +296,9 @@ test "convert_from_cst: parens transparent" {
 test "convert_from_cst: let-def value form" {
   inspect(
     typed_from_source("let a = 1\na"),
-    content="Module([(\"a\", Int(1))], Var(\"a\"))",
+    content=(
+      #|Module(<ReadOnlyArray: [("a", Int(1))]>, Var("a"))
+    ),
   )
 }
 
@@ -304,7 +306,12 @@ test "convert_from_cst: let-def value form" {
 test "convert_from_cst: let-def single annotated param" {
   inspect(
     typed_from_source("fn f(x : Int) { x }\nf"),
-    content="Module([(\"f\", Lam(\"x\", Some(TInt), Var(\"x\")))], Var(\"f\"))",
+    content=(
+      #|Module(
+      #|  <ReadOnlyArray: [("f", Lam("x", Some(TInt), Var("x")))]>,
+      #|  Var("f"),
+      #|)
+    ),
   )
 }
 
@@ -314,16 +321,17 @@ test "convert_from_cst: let-def two annotated params" {
     typed_from_source("fn f(x : Int, y : Int) { x + y }\nf"),
     content=(
       #|Module(
-      #|  [
-      #|    (
-      #|      "f",
-      #|      Lam(
-      #|        "x",
-      #|        Some(TInt),
-      #|        Lam("y", Some(TInt), Bop(Plus, Var("x"), Var("y"))),
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      (
+      #|        "f",
+      #|        Lam(
+      #|          "x",
+      #|          Some(TInt),
+      #|          Lam("y", Some(TInt), Bop(Plus, Var("x"), Var("y"))),
+      #|        ),
       #|      ),
-      #|    ),
-      #|  ],
+      #|    ]>,
       #|  Var("f"),
       #|)
     ),
@@ -336,12 +344,13 @@ test "convert_from_cst: let-def mixed annotated and unannotated" {
     typed_from_source("fn f(x : Int, y) { x + y }\nf"),
     content=(
       #|Module(
-      #|  [
-      #|    (
-      #|      "f",
-      #|      Lam("x", Some(TInt), Lam("y", None, Bop(Plus, Var("x"), Var("y")))),
-      #|    ),
-      #|  ],
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      (
+      #|        "f",
+      #|        Lam("x", Some(TInt), Lam("y", None, Bop(Plus, Var("x"), Var("y")))),
+      #|      ),
+      #|    ]>,
       #|  Var("f"),
       #|)
     ),
@@ -360,7 +369,12 @@ test "convert_from_cst: let-def typechecks with annotations" {
 test "convert_from_cst: two defs with body" {
   inspect(
     typed_from_source("let a = 1\nlet b = 2\na + b"),
-    content="Module([(\"a\", Int(1)), (\"b\", Int(2))], Bop(Plus, Var(\"a\"), Var(\"b\")))",
+    content=(
+      #|Module(
+      #|  <ReadOnlyArray: [("a", Int(1)), ("b", Int(2))]>,
+      #|  Bop(Plus, Var("a"), Var("b")),
+      #|)
+    ),
   )
 }
 
@@ -368,7 +382,9 @@ test "convert_from_cst: two defs with body" {
 test "convert_from_cst: defs-only source" {
   inspect(
     typed_from_source("let a = 1"),
-    content="Module([(\"a\", Int(1))], Unit)",
+    content=(
+      #|Module(<ReadOnlyArray: [("a", Int(1))]>, Unit)
+    ),
   )
 }
 
@@ -430,7 +446,7 @@ test "convert_from_cst: empty fn param list degrades to value binding" {
   inspect(
     typed_from_source("fn f() { 1 }\nf"),
     content=(
-      #|Module([("f", Int(1))], Var("f"))
+      #|Module(<ReadOnlyArray: [("f", Int(1))]>, Var("f"))
     ),
   )
 }
@@ -469,7 +485,10 @@ test "convert_from_cst: trailing junk after body → Error in body" {
   inspect(
     typed_from_source("let a = 1\nx )"),
     content=(
-      #|Module([("a", Int(1))], Error("trailing junk after expression"))
+      #|Module(
+      #|  <ReadOnlyArray: [("a", Int(1))]>,
+      #|  Error("trailing junk after expression"),
+      #|)
     ),
   )
 }
@@ -513,7 +532,11 @@ test "convert_from_cst: missing let name → Error" {
   inspect(
     typed_from_source("let = 1"),
     content=(
-      #|Module([("", Error("malformed let definition: missing name"))], Unit)
+      #|Module(
+      #|  <ReadOnlyArray:
+      #|    [("", Error("malformed let definition: missing name"))]>,
+      #|  Unit,
+      #|)
     ),
   )
 }
@@ -526,7 +549,7 @@ test "convert_from_cst: defs-only block preserves Module" {
   inspect(
     typed_from_source("{ let x = 1 }"),
     content=(
-      #|Module([("x", Int(1))], Unit)
+      #|Module(<ReadOnlyArray: [("x", Int(1))]>, Unit)
     ),
   )
 }

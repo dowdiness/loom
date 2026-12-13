@@ -56,7 +56,7 @@ fn assert_local_unresolved_blocks_match_direct(source : String) -> Unit raise {
       actual.push(place_resolved_local_block(resolved, block.start()))
     }
   }
-  assert_eq(actual, expected)
+  assert_eq(ReadOnlyArray::from_array(actual), expected)
 }
 
 ///|
@@ -240,7 +240,7 @@ test "local unresolved block: equal structural blocks share one relative plan" {
     resolve_local_block(second_plan, label => definitions.lookup(label)),
     blocks[1].start(),
   )
-  assert_eq([first, second], expected)
+  assert_eq(ReadOnlyArray::from_array([first, second]), expected)
 }
 
 ///|

@@ -13,7 +13,7 @@
 priv struct PipelineState {
   intern_table : @incr.InternTable[DefEntry]
   mut chain_scope : @incr.Scope?
-  mut prev_def_names : Array[String]
+  mut prev_def_names : ReadOnlyArray[String]
   // Name → position of the FIRST occurrence in `prev_def_names` /
   // `type_memos`. Rebuilt from scratch on every structural change in
   // `rebuild_chain`, left untouched during `update_terms` (structure is
@@ -187,7 +187,9 @@ pub fn build_typecheck_pipeline_with_index(
 /// body without running resolution. O(top-level defs), not O(module AST).
 /// This is the lightweight replacement for `resolve_typed` at the parent
 /// Derived boundary — per-def resolve happens inside `resolve_memos[i]`.
-fn split_defs(term : TypedTerm) -> (Array[(String, TypedTerm)], TypedTerm) {
+fn split_defs(
+  term : TypedTerm,
+) -> (ReadOnlyArray[(String, TypedTerm)], TypedTerm) {
   match term {
     Module(defs, body) => (defs, body)
     _ => ([], term)
@@ -229,7 +231,7 @@ fn sync_pipeline_state(
 fn rebuild_chain(
   state : PipelineState,
   parent_scope : @incr.Scope,
-  defs : Array[(String, TypedTerm)],
+  defs : ReadOnlyArray[(String, TypedTerm)],
   body : TypedTerm,
 ) -> Unit {
   // Dispose previous chain scope if it exists. Disposing the scope also
@@ -402,7 +404,7 @@ fn rebuild_chain(
 /// on `Input::set` means only the edited def's resolve fires.
 fn update_terms(
   state : PipelineState,
-  defs : Array[(String, TypedTerm)],
+  defs : ReadOnlyArray[(String, TypedTerm)],
   body : TypedTerm,
 ) -> Unit {
   for i, def in defs {

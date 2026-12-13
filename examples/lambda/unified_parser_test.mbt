@@ -27,7 +27,7 @@ test "Parser: step-based recovery produces parse tree not ErrorNode" {
     "@invalid",
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let term = ast.read_or_abort()
   inspect(
     match term {
@@ -81,7 +81,7 @@ test "Parser: valid input - integer addition" {
     "1 + 2",
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   inspect(
     @ast.print_term(ast.read_or_abort()),
     content=(
@@ -97,7 +97,7 @@ test "Parser: valid input - lambda expression" {
     "(x) => x",
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   match ast.read_or_abort() {
     @ast.Term::Lam("x", _) => ()
     other => abort("expected Lam(x,...), got: " + other.to_string())
@@ -123,7 +123,7 @@ test "Parser: replace_source updates ast" {
     "1",
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let t1 = ast.read_or_abort()
   let _ = parser.replace_source("2")
   let t2 = ast.read_or_abort()
@@ -139,7 +139,7 @@ test "Parser: replace_source same value preserves ast (Eq)" {
     source,
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let t1 = ast.read_or_abort()
   let _ = parser.replace_source(source)
   let t2 = ast.read_or_abort()
@@ -153,7 +153,7 @@ test "Parser: replace_source from error-recovery input to valid" {
     "@invalid",
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   ignore(parser.syntax_tree().read_or_abort())
   let _ = parser.replace_source("1 + 2")
   ignore(parser.syntax_tree().read_or_abort())
@@ -175,7 +175,7 @@ test "Parser: apply_changes updates source, ast, diagnostics" {
     "1 + 2",
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   inspect(
     @ast.print_term(ast.read_or_abort()),
     content=(
@@ -208,7 +208,7 @@ test "Parser: apply_changes from error state to valid" {
     "(x) =>",
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   assert_eq(parser.diagnostics().read_or_abort().length() > 0, true)
   let changes = @text_change.ChangeSet(source_length=6, changes=[
     @text_change.TextChange::ReplaceRange(start=6, delete_len=0, inserted=" x"),
@@ -235,7 +235,7 @@ test "Parser: parity with parse" {
     let parser = @reactive.ReactiveParser(
       source_id, source, @lambda.lambda_language,
     )
-    let ast = parser.derive_ast(@lambda.lambda_fold())
+    let ast = parser.derive_ast(@lambda.lambda_fold_node)
     let direct = @lambda.parse(source_id, source) catch {
       _ => abort("unexpected parse error in valid source: " + source)
     }
@@ -253,11 +253,52 @@ test "Parser: Term Eq holds after round-trip source change" {
     "(x) => x",
     @lambda.lambda_language,
   )
-  let ast = parser.derive_ast(@lambda.lambda_fold())
+  let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let t1 = ast.read_or_abort()
   let _ = parser.replace_source("y")
   let _ = ast.read_or_abort()
   let _ = parser.replace_source("(x) => x")
   let t3 = ast.read_or_abort()
   inspect(t1 == t3, content="true")
+}
+
+///|
+test "derive_ast with ReadOnlyArray Module backdates on trivia and no-op edits" {
+  let id = @diagnostic.SourceId("lambda-derive-ast-backdate")
+  let source = "let x = 1\nx + 2"
+  let parser = @reactive.ReactiveParser(id, source, @lambda.lambda_language)
+  let mut fold_calls = 0
+  let ast = parser.derive_ast(fn(node, recurse) {
+    fold_calls += 1
+    @lambda.lambda_fold_node(node, recurse)
+  })
+  let mut downstream_runs = 0
+  let def_count = @incr.Derived(
+    parser.runtime(),
+    () => {
+      downstream_runs += 1
+      match ast.read_or_abort() {
+        @ast.Term::Module(defs, _) => defs.length()
+        _ => 0
+      }
+    },
+    label="lambda_def_count",
+  )
+  assert_eq(def_count.read_or_abort(), 1)
+  assert_eq(downstream_runs, 1)
+
+  // Trivia-only edit: AST is structurally equal so downstream backdates.
+  let trivia_edit = try! @text_change.ChangeSet(source_length=source.length(), changes=[
+    @text_change.ReplaceRange(start=5, delete_len=1, inserted="   "),
+  ])
+  try! parser.apply_changes(trivia_edit)
+  assert_eq(def_count.read_or_abort(), 1)
+  assert_eq(downstream_runs, 1)
+
+  // Identical source replacement: syntax_view backdates and skips fold.
+  let fold_calls_before_noop = fold_calls
+  parser.replace_source(parser.source().read_or_abort())
+  assert_eq(def_count.read_or_abort(), 1)
+  assert_eq(downstream_runs, 1)
+  assert_eq(fold_calls, fold_calls_before_noop)
 }

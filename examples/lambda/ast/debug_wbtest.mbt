@@ -20,7 +20,7 @@ test "debug output - complex nested" {
     @debug.to_string(term),
     content=(
       #|Module(
-      #|  [("f", Lam("x", Bop(Plus, Var("x"), Int(1))))],
+      #|  <ReadOnlyArray: [("f", Lam("x", Bop(Plus, Var("x"), Int(1))))]>,
       #|  App(Var("f"), Int(2)),
       #|)
     ),

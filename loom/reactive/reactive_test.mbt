@@ -117,7 +117,7 @@ let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
 test "ReactiveParser derives memoized AST and propagates edits" {
   let id = @diagnostic.SourceId("reactive.txt")
   let rp = @reactive.ReactiveParser(id, "hello world", word_lang)
-  let fold : @loom.CstFold[Int32] = @loom.CstFold(fn(node, recurse) {
+  let word_count : @cells.Derived[Int32] = rp.derive_ast(fn(node, recurse) {
     let mut count = if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
       1
     } else {
@@ -128,7 +128,6 @@ test "ReactiveParser derives memoized AST and propagates edits" {
     }
     count
   })
-  let word_count = rp.derive_ast(fold)
   assert_eq(word_count.read_or_abort(), 2)
   assert_eq(rp.source().read_or_abort(), "hello world")
 
@@ -201,11 +200,13 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
   let id = @diagnostic.SourceId("immutable_ast.txt")
   let rp = @reactive.ReactiveParser(id, "alpha beta", word_lang)
   let mut fold_root_calls = 0
-  let fold : @loom.CstFold[ImmutableWordAst] = @loom.CstFold(fn(node, recurse) {
+  let mut fold_word_calls = 0
+  let ast : @cells.Derived[ImmutableWordAst] = rp.derive_ast(fn(node, recurse) {
     if node.kind() == @seam.ToRawKind::to_raw(Root) {
       fold_root_calls += 1
     }
     if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
+      fold_word_calls += 1
       WordLeaf(node.text())
     } else {
       let children : Array[ImmutableWordAst] = []
@@ -215,7 +216,6 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
       Doc(ReadOnlyArray::from_array(children))
     }
   })
-  let ast = rp.derive_ast(fold)
   let mut downstream_runs = 0
   let summary = @incr.Derived(
     rp.runtime(),
@@ -248,7 +248,7 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
   rp.apply_changes(trivia_edit)
   assert_eq(summary.read_or_abort(), 2)
   assert_eq(downstream_runs, 1)
-  assert_true(fold.stats().reused > 0)
+  assert_eq(fold_word_calls, 2)
 
   // Structural edit: appends a third word; previous two WordNodes stay reused.
   let cur_len = rp.source().read_or_abort().length()
@@ -258,7 +258,7 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
   rp.apply_changes(add_word)
   assert_eq(summary.read_or_abort(), 3)
   assert_eq(downstream_runs, 2)
-  assert_true(fold.stats().reused >= 2)
+  assert_eq(fold_word_calls, 3)
   let root_calls_before_noop = fold_root_calls
 
   // Identical source replacement: syntax_view backdates so derive_ast skips

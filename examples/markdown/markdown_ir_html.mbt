@@ -150,7 +150,7 @@ fn render_valid_raw_html(
 
 ///|
 fn markdown_ir_nodes_to_commonmark_html(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   parent_list_spread~ : Bool,
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Result[String, MarkdownIRHtmlRenderError] {
@@ -171,7 +171,7 @@ fn markdown_ir_nodes_to_commonmark_html(
 
 ///|
 fn markdown_ir_children_to_commonmark_html(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Result[String, MarkdownIRHtmlRenderError] {
   markdown_ir_nodes_to_commonmark_html(
@@ -183,7 +183,7 @@ fn markdown_ir_children_to_commonmark_html(
 
 ///|
 fn markdown_ir_inline_children_to_commonmark_html(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Result[String, MarkdownIRHtmlRenderError] {
   markdown_ir_nodes_to_commonmark_html(
@@ -229,7 +229,7 @@ fn markdown_ir_child_is_paragraph(ir : MarkdownIR) -> Bool {
 
 ///|
 fn markdown_ir_list_item_children_to_commonmark_html(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   render_paragraphs~ : Bool,
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Result[String, MarkdownIRHtmlRenderError] {

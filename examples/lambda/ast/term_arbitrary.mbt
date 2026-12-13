@@ -45,7 +45,7 @@ fn gen_term(rs : @splitmix.RandomState, depth : Int32) -> Term {
           let def_name = names[i % names.length()]
           defs.push((def_name, gen_term(rs, depth - 1)))
         }
-        Module(defs, gen_term(rs, depth - 1))
+        Module(ReadOnlyArray::from_array(defs), gen_term(rs, depth - 1))
       }
     }
   }

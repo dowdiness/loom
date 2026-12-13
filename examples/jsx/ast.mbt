@@ -14,9 +14,13 @@
 ///|
 #derive(Eq, Debug)
 pub(all) enum JsxNode {
-  Root(children~ : Array[JsxNode])
-  Element(tag~ : String, attrs~ : Array[JsxAttr], children~ : Array[JsxNode])
-  Fragment(children~ : Array[JsxNode])
+  Root(children~ : ReadOnlyArray[JsxNode])
+  Element(
+    tag~ : String,
+    attrs~ : ReadOnlyArray[JsxAttr],
+    children~ : ReadOnlyArray[JsxNode],
+  )
+  Fragment(children~ : ReadOnlyArray[JsxNode])
   Text(String)
   // opaque {...} content, unparsed; string-literal chunks keep their
   // quote characters — they are expression source text
