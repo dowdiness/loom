@@ -206,17 +206,17 @@ pub fn ReactiveParser::replace_source(
 ///
 /// Ownership contract: `Derived[Ast]` caches and publishes `Ast` values by
 /// reference and uses `Eq` for reactive backdating. `Ast` must be externally
-/// immutable (e.g. `ReadOnlyArray[T]` payloads or opaque read-only structs).
-/// For mutable or non-`Eq` semantic state, use `syntax_tree()` or
+/// immutable, with `ReadOnlyArray[T]` for any exposed sequence payload or
+/// accessor. For mutable or non-`Eq` semantic state, use `syntax_tree()` or
 /// `watch_semantic` instead.
 pub fn[Ast : Eq] ReactiveParser::derive_ast(
   self : ReactiveParser,
   fold : @loom.CstFold[Ast],
 ) -> @cells.Derived[Ast] {
-  let snapshot_input = self.snapshot_input
+  let syntax_view = self.syntax_view
   @incr.Derived(
     self.rt,
-    () => fold.fold(snapshot_input.get().syntax),
+    () => fold.fold(syntax_view.read_or_abort()),
     label="loom_derived_ast",
   )
 }

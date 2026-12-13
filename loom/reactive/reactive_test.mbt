@@ -200,7 +200,11 @@ enum ImmutableWordAst {
 test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating" {
   let id = @diagnostic.SourceId("immutable_ast.txt")
   let rp = @reactive.ReactiveParser(id, "alpha beta", word_lang)
+  let mut fold_root_calls = 0
   let fold : @loom.CstFold[ImmutableWordAst] = @loom.CstFold(fn(node, recurse) {
+    if node.kind() == @seam.ToRawKind::to_raw(Root) {
+      fold_root_calls += 1
+    }
     if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
       WordLeaf(node.text())
     } else {
@@ -255,4 +259,12 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
   assert_eq(summary.read_or_abort(), 3)
   assert_eq(downstream_runs, 2)
   assert_true(fold.stats().reused >= 2)
+  let root_calls_before_noop = fold_root_calls
+
+  // Identical source replacement: syntax_view backdates so derive_ast skips
+  // invoking fold altogether.
+  rp.replace_source(rp.source().read_or_abort())
+  assert_eq(summary.read_or_abort(), 3)
+  assert_eq(downstream_runs, 2)
+  assert_eq(fold_root_calls, root_calls_before_noop)
 }
