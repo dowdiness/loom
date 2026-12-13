@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub fn jsx_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> JsxNode) -> JsxNode
+pub fn jsx_fold_node(@seam.CstNode, (@seam.CstNode) -> JsxNode) -> JsxNode
 
 pub let jsx_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
 

@@ -272,16 +272,16 @@ fn bench_perf_residual_direct_block(b : @bench.T, source : String) -> Unit {
   let syntax = perf_residual_syntax(source)
   b.bench(fn() {
     let fold = @loom.CstFold(@markdown.markdown_fold_node)
-    b.keep(fold.fold(syntax))
+    b.keep(fold.fold(syntax.cst_node()))
   })
 }
 
 ///|
 fn perf_residual_recursive_block(root : @seam.SyntaxNode) -> @markdown.Block {
-  fn lower(node : @seam.SyntaxNode) -> @markdown.Block {
+  fn lower(node : @seam.CstNode) -> @markdown.Block {
     @markdown.markdown_fold_node(node, lower)
   }
-  lower(root)
+  lower(root.cst_node())
 }
 
 ///|

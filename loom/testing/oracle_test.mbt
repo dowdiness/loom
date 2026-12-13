@@ -439,21 +439,21 @@ test "max_errors caps diagnostics without raising and CstFold memoizes" {
 
   let fold : @loom.CstFold[Int32] = @loom.CstFold(fn(node, recurse) {
     let mut count = 1
-    for child in node.children() {
+    for child in node.child_nodes() {
       count += recurse(child)
     }
     count
   })
   let s1 = mini_language.parse_once(id, "let x = 1 + 2;")
-  let c1 = fold.fold(s1.syntax)
+  let c1 = fold.fold(s1.syntax.cst_node())
   assert_true(c1 > 1)
   assert_eq(fold.stats().reused, 0)
-  let c2 = fold.fold(s1.syntax)
+  let c2 = fold.fold(s1.syntax.cst_node())
   assert_eq(c1, c2)
   assert_eq(fold.stats().reused, 1)
   // Root cache hit must not evict descendant entries for subsequent edits.
   let s2 = mini_language.parse_once(id, "let x = 1 + 2; let y = 3;")
-  let c3 = fold.fold(s2.syntax)
+  let c3 = fold.fold(s2.syntax.cst_node())
   assert_true(c3 > c1)
   assert_true(fold.stats().reused > 0)
 }

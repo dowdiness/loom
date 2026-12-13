@@ -21,7 +21,7 @@ pub fn attach_lambda_analysis(@reactive.ReactiveParser) -> LambdaAnalysis
 
 pub fn attach_typecheck(@reactive.ReactiveParser) -> TypecheckAttachment
 
-pub fn lambda_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> @ast.Term) -> @ast.Term
+pub fn lambda_fold_node(@seam.CstNode, (@seam.CstNode) -> @ast.Term) -> @ast.Term
 
 pub let lambda_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
 

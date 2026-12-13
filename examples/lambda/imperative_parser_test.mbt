@@ -1044,7 +1044,7 @@ test "CstFold cache reuses unchanged subtrees after edit" {
     @lambda.lambda_language,
   )
   let fold = @loom.CstFold(@lambda.lambda_fold_node)
-  let t1 = fold.fold(parser.snapshot().syntax)
+  let t1 = fold.fold(parser.snapshot().syntax.cst_node())
   inspect(
     @ast.print_term(t1),
     content=(
@@ -1052,7 +1052,7 @@ test "CstFold cache reuses unchanged subtrees after edit" {
     ),
   )
   let snap2 = imp_apply_snap(parser, 4, 1, "3")
-  let t2 = fold.fold(snap2.syntax)
+  let t2 = fold.fold(snap2.syntax.cst_node())
   inspect(
     @ast.print_term(t2),
     content=(

@@ -406,7 +406,7 @@ test "grammar example: imperative parser returns a Block" {
   let source_id = @diagnostic.SourceId("markdown-readme-imperative")
   let imp = @loom.Parser(source_id, "# Hello\n", @markdown.markdown_language)
   let doc = @loom.CstFold(@markdown.markdown_fold_node).fold(
-    imp.snapshot().syntax,
+    imp.snapshot().syntax.cst_node(),
   )
   // The top-level Block is always a Document containing the parsed blocks.
   match doc {
@@ -423,7 +423,7 @@ test "grammar example: reactive parser + set_source" {
   )
   parser.replace_source("## World\n")
   let doc : @markdown.Block = @loom.CstFold(@markdown.markdown_fold_node).fold(
-    parser.syntax_tree().read_or_abort(),
+    parser.syntax_tree().read_or_abort().cst_node(),
   )
   match doc {
     Document(_) => ()

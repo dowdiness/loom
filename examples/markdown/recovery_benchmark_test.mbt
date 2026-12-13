@@ -54,7 +54,7 @@ fn recovery_benchmark_direct_block(
   syntax : @seam.SyntaxNode,
 ) -> @markdown.Block {
   let fold = @loom.CstFold(@markdown.markdown_fold_node)
-  fold.fold(syntax)
+  fold.fold(syntax.cst_node())
 }
 
 ///|

@@ -270,7 +270,7 @@ test "markdown: realistic doc - lowering SyntaxNode -> Block" (b : @bench.T) {
   let syntax = parse_to_syntax(realistic_markdown_doc())
   b.bench(() => {
     let fold = @loom.CstFold(@markdown.markdown_fold_node)
-    let block = fold.fold(syntax)
+    let block = fold.fold(syntax.cst_node())
     b.keep(block)
   })
 }
@@ -295,7 +295,7 @@ test "markdown: 50x doc - lowering SyntaxNode -> Block" (b : @bench.T) {
   let syntax = parse_to_syntax(scaled_markdown_doc(50))
   b.bench(() => {
     let fold = @loom.CstFold(@markdown.markdown_fold_node)
-    let block = fold.fold(syntax)
+    let block = fold.fold(syntax.cst_node())
     b.keep(block)
   })
 }

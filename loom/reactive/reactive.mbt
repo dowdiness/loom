@@ -211,13 +211,13 @@ pub fn ReactiveParser::replace_source(
 /// `watch_semantic` instead.
 pub fn[Ast : Eq] ReactiveParser::derive_ast(
   self : ReactiveParser,
-  algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast,
+  algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast,
 ) -> @cells.Derived[Ast] {
   let syntax_view = self.syntax_view
   let fold = @loom.CstFold(algebra)
   @incr.Derived(
     self.rt,
-    () => fold.fold(syntax_view.read_or_abort()),
+    () => fold.fold(syntax_view.read_or_abort().cst_node()),
     label="loom_derived_ast",
   )
 }

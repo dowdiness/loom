@@ -51,7 +51,7 @@ fn is_literal_emphasis_marker_text(text : String) -> Bool {
 /// Convert the inline children of a node to an Array[Inline].
 /// `skip_kind` optionally specifies a delimiter token kind to skip.
 fn convert_inline_children_skip(
-  node : @seam.SyntaxNode,
+  node : @seam.CstNode,
   skip_kind : SyntaxKind?,
   newline_text : String?,
 ) -> Array[Inline] {
@@ -98,11 +98,11 @@ fn convert_inline_children_skip(
     }
     inlines.push(item)
   }
-  for elem in node.direct_elements_iter() {
+  for elem in node.children() {
     match elem {
-      @seam.SyntaxElement::Token(tok) => {
-        let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind())
-        let tok_text = tok.text()
+      @seam.CstElement::Token(tok) => {
+        let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind)
+        let tok_text = tok.text().to_owned()
         if skip_kind is Some(k) && tok_kind == k {
           preceding_text_ends_escaped = false
           previous_was_escaped_backtick = false
@@ -176,7 +176,7 @@ fn convert_inline_children_skip(
           }
         }
       }
-      @seam.SyntaxElement::Node(child) => {
+      @seam.CstElement::Node(child) => {
         preceding_text_ends_escaped = false
         previous_was_escaped_backtick = false
         previous_was_literal_emphasis_marker = false
@@ -222,14 +222,14 @@ fn convert_inline_children_skip(
 ///|
 /// Convert the inline children of a node to an Array[Inline].
 /// No delimiter tokens are skipped.
-fn convert_inline_children(node : @seam.SyntaxNode) -> Array[Inline] {
+fn convert_inline_children(node : @seam.CstNode) -> Array[Inline] {
   convert_inline_children_skip(node, None, None)
 }
 
 ///|
 /// Convert inline children and render line-internal newlines as soft-break text.
 fn convert_inline_children_with_newline(
-  node : @seam.SyntaxNode,
+  node : @seam.CstNode,
   newline_text : String,
 ) -> Array[Inline] {
   convert_inline_children_skip(node, None, Some(newline_text))
@@ -245,7 +245,7 @@ fn inline_has_non_blank_content(inline : Inline) -> Bool {
 
 ///|
 fn convert_direct_inline_children_with_newline(
-  node : @seam.SyntaxNode,
+  node : @seam.CstNode,
   newline_text : String,
 ) -> Array[Inline] {
   let inlines : Array[Inline] = []
@@ -270,11 +270,11 @@ fn convert_direct_inline_children_with_newline(
       pending_newline = false
     }
   }
-  for elem in node.direct_elements_iter() {
+  for elem in node.children() {
     match elem {
-      @seam.SyntaxElement::Token(tok) => {
-        let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind())
-        let tok_text = tok.text()
+      @seam.CstElement::Token(tok) => {
+        let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind)
+        let tok_text = tok.text().to_owned()
         match tok_kind {
           NewlineToken => {
             pending_newline = true
@@ -340,7 +340,7 @@ fn convert_direct_inline_children_with_newline(
           }
         }
       }
-      @seam.SyntaxElement::Node(child) => {
+      @seam.CstElement::Node(child) => {
         preceding_text_ends_escaped = false
         previous_was_escaped_backtick = false
         previous_was_literal_emphasis_marker = false
@@ -372,7 +372,7 @@ fn convert_direct_inline_children_with_newline(
 
 ///|
 /// Convert an inline CST node to Inline values and push into the inlines array.
-fn convert_typed_inline_angle_node(node : @seam.SyntaxNode) -> Inline {
+fn convert_typed_inline_angle_node(node : @seam.CstNode) -> Inline {
   let text = node.text()
   guard text.length() >= 2 else { return Inline::Text(text) }
   let value = text[1:text.length() - 1].to_owned()
@@ -389,10 +389,7 @@ fn convert_typed_inline_angle_node(node : @seam.SyntaxNode) -> Inline {
 }
 
 ///|
-fn convert_inline_node(
-  child : @seam.SyntaxNode,
-  inlines : Array[Inline],
-) -> Unit {
+fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
   let child_kind : SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
   match child_kind {
     BoldNode => {
@@ -412,7 +409,7 @@ fn convert_inline_node(
       inlines.push(Inline::Italic(ReadOnlyArray::from_array(inner)))
     }
     InlineCodeNode => {
-      let (value, _) = lower_code_span(child)
+      let value = lower_code_span_green(child)
       inlines.push(Inline::InlineCode(value))
     }
     UriAutolinkNode | EmailAutolinkNode | InlineHtmlNode =>
@@ -427,11 +424,11 @@ fn convert_inline_node(
       let mut previous_was_escaped_backtick = false
       let mut previous_was_literal_emphasis_marker = false
       let mut previous_was_text_token = false
-      for inner_elem in child.direct_elements_iter() {
+      for inner_elem in child.children() {
         match inner_elem {
-          @seam.SyntaxElement::Token(t) => {
-            let k : SyntaxKind = @seam.FromRawKind::from_raw(t.kind())
-            let text = t.text()
+          @seam.CstElement::Token(t) => {
+            let k : SyntaxKind = @seam.FromRawKind::from_raw(t.kind)
+            let text = t.text().to_owned()
             match k {
               LeftBracketToken if !past_bracket && url_depth == 0 => {
                 preceding_text_ends_escaped = false
@@ -497,7 +494,7 @@ fn convert_inline_node(
               }
             }
           }
-          @seam.SyntaxElement::Node(inner_node) => {
+          @seam.CstElement::Node(inner_node) => {
             preceding_text_ends_escaped = false
             previous_was_escaped_backtick = false
             previous_was_literal_emphasis_marker = false
@@ -521,4 +518,30 @@ fn convert_inline_node(
     ThematicBreakNode => inlines.push(Inline::Text(child.text()))
     _ => ()
   }
+}
+
+///|
+fn lower_code_span_green(node : @seam.CstNode) -> String {
+  let buf = StringBuilder()
+  let node_len = node.text_len()
+  let mut offset = 0
+  for element in node.children() {
+    match element {
+      @seam.CstElement::Token(token) => {
+        let tok_len = token.text_len()
+        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind)
+        match token_kind {
+          BlockQuoteMarkerToken | ListMarkerToken | OrderedListMarkerToken => ()
+          BacktickToken =>
+            if offset != 0 && offset + tok_len != node_len {
+              buf.write_stringview(token.text())
+            }
+          _ => buf.write_stringview(token.text())
+        }
+        offset += tok_len
+      }
+      @seam.CstElement::Node(child) => offset += child.text_len()
+    }
+  }
+  normalize_inline_code_value(buf.to_string())
 }

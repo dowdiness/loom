@@ -26,8 +26,8 @@ pub struct CompletedMarker {
 pub struct CstFold[Ast] {
   // private fields
 }
-pub fn[Ast] CstFold::CstFold((@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast) -> Self[Ast]
-pub fn[Ast] CstFold::fold(Self[Ast], @seam.SyntaxNode) -> Ast
+pub fn[Ast] CstFold::CstFold((@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast) -> Self[Ast]
+pub fn[Ast] CstFold::fold(Self[Ast], @seam.CstNode) -> Ast
 pub fn[Ast] CstFold::stats(Self[Ast]) -> FoldStats
 
 #derive(Eq, @debug.Debug)

@@ -182,16 +182,7 @@ pub fn SyntaxNode::kind(self : SyntaxNode) -> RawKind {
 /// Allocates a fresh `String` per call; `text().length()` equals
 /// `end() - start()`.
 pub fn SyntaxNode::text(self : SyntaxNode) -> String {
-  CstElement::Node(self.cst)
-  .iter()
-  .filter_map(element => {
-    match element {
-      Token(token) => Some(token.text())
-      // iter() is depth-first; a node's tokens arrive on their own
-      Node(_) => None
-    }
-  })
-  .join("")
+  self.cst.text()
 }
 
 ///|

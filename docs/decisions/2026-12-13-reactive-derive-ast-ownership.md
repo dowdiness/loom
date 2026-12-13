@@ -12,7 +12,7 @@ In Loom 1.0 (#976), `Parser` became syntax-only and `ParseSnapshot` exposes excl
 However, AST memoization and reactive publication share `Ast` values by reference across two caches:
 
 1. **`@loom.CstFold[Ast]`** (`loom/cst_fold.mbt`) caches `Ast` values in `HashMap[@seam.CstNode, Ast]` and returns the cached reference on equal-CST subtree reuse.
-2. **`@reactive.ReactiveParser::derive_ast`** (`loom/reactive/reactive.mbt`) wraps `fold.fold(syntax_view.read_or_abort())` in `@cells.Derived[Ast]`, which publishes the cached `Ast` by reference and compares `new_ast == old_ast` (`Eq`) for reactive backdating.
+2. **`@reactive.ReactiveParser::derive_ast`** (`loom/reactive/reactive.mbt`) wraps `fold.fold(syntax_view.read_or_abort().cst_node())` in `@cells.Derived[Ast]`, which publishes the cached `Ast` by reference and compares `new_ast == old_ast` (`Eq`) for reactive backdating.
 
 If an `Ast` type exposes mutable collections (such as `Array[T]`, `FixedArray[T]`, `Map[K, V]`, `Ref[T]`, or public `mut` fields), an external caller reading `derived.read_or_abort()` can mutate the cached AST in place without a parser transition. That silently corrupts both `Derived[Ast]` and `CstFold[Ast]`'s subtree cache, and breaks reactive backdating (comparing a mutated cache against itself).
 
@@ -33,8 +33,8 @@ Adopt **value-level immutability by construction** with a single collection rule
 
 1. **Contract on `CstFold[Ast]` and `ReactiveParser::derive_ast`**:
    - Keep the existing zero-overhead signatures:
-     - `CstFold[Ast]::fold(self, node : @seam.SyntaxNode) -> Ast`
-     - `pub fn[Ast : Eq] ReactiveParser::derive_ast(self, algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast) -> @cells.Derived[Ast]` (exclusively owning its internal `CstFold[Ast]` cache)
+     - `CstFold[Ast]::fold(self, node : @seam.CstNode) -> Ast`
+     - `pub fn[Ast : Eq] ReactiveParser::derive_ast(self, algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast) -> @cells.Derived[Ast]` (exclusively owning its internal `CstFold[Ast]` cache)
    - Explicitly specify that `Ast` values cached in `CstFold[Ast]` or published via `ReactiveParser::derive_ast` **must be externally immutable**: no public variant payload, public field, or public accessor may expose a mutable alias (`Array`, `FixedArray`, `Map`, `Ref`, or `mut` field) reachable from the returned value.
    - Because MoonBit has no compiler-checked `Immutable` auto-trait, this is a semantic precondition on `Ast`—alongside `Eq` equivalence and `Hash` consistency—and is enforced statically on every first-party AST type by construction.
 

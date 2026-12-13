@@ -577,11 +577,6 @@ fn lower_code_span_with_source(
 }
 
 ///|
-fn lower_code_span(node : @seam.SyntaxNode) -> (String, MarkdownIROrigin?) {
-  lower_code_span_with_source(node, None)
-}
-
-///|
 fn span_token_origins(origins : Array[MarkdownIROrigin]) -> MarkdownIROrigin? {
   match origins {
     [] => None
@@ -1224,11 +1219,12 @@ fn trim_setext_heading_children(
 }
 
 ///|
-fn heading_depth_from_marker(node : @seam.SyntaxNode) -> Int32? {
+fn heading_depth_from_marker(node : @seam.CstNode) -> Int32? {
   match node.direct_token_of_kind(AtxHeadingMarkerToken.to_raw()) {
     Some(marker) => {
-      let marker_start = skip_leading_spaces(marker.text(), 0)
-      let n = count_hashes(marker.text(), marker_start)
+      let text = marker.text().to_owned()
+      let marker_start = skip_leading_spaces(text, 0)
+      let n = count_hashes(text, marker_start)
       // count_hashes caps at 6, so n <= 6 is guaranteed.
       if n >= 1 {
         Some(n)
@@ -1238,7 +1234,7 @@ fn heading_depth_from_marker(node : @seam.SyntaxNode) -> Int32? {
     }
     None =>
       match node.direct_token_of_kind(SetextHeadingUnderlineToken.to_raw()) {
-        Some(underline) => parse_setext_underline_depth(underline.text()[:])
+        Some(underline) => parse_setext_underline_depth(underline.text())
         None => None
       }
   }
@@ -2139,7 +2135,7 @@ fn experimental_markdown_ir_fold_node_with_diags(
       } else {
         children
       }
-      match heading_depth_from_marker(node) {
+      match heading_depth_from_marker(node.cst_node()) {
         Some(depth) => {
           let content_origin = span_origin_of_children(content_children)
           MarkdownIR::heading(

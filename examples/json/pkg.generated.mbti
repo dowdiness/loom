@@ -19,7 +19,7 @@ pub fn is_sync_point(Token) -> Bool
 
 pub fn is_value_start(Token) -> Bool
 
-pub fn json_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> JsonValue) -> JsonValue
+pub fn json_fold_node(@seam.CstNode, (@seam.CstNode) -> JsonValue) -> JsonValue
 
 pub let json_language : @loom.Language[Token, SyntaxKind]
 
@@ -33,7 +33,7 @@ pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.Diagnost
 
 pub fn parse_json(@diagnostic.SourceId, String) -> (JsonValue, @loom.DiagnosticSet)
 
-pub fn parse_json_string(String) -> String
+pub fn parse_json_string(StringView) -> String
 
 pub fn print_token(Token) -> String
 

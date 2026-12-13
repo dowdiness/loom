@@ -123,7 +123,7 @@ test "ReactiveParser derives memoized AST and propagates edits" {
     } else {
       0
     }
-    for child in node.children() {
+    for child in node.child_nodes() {
       count += recurse(child)
     }
     count
@@ -210,7 +210,7 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
       WordLeaf(node.text())
     } else {
       let children : Array[ImmutableWordAst] = []
-      for child in node.children() {
+      for child in node.child_nodes() {
         children.push(recurse(child))
       }
       Doc(ReadOnlyArray::from_array(children))
