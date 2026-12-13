@@ -409,9 +409,9 @@ markdown plain-control 256x incremental edit+restore	1340000.00
 bench: code-span delimiter index R=512	17630.00
 bench: code-span delimiter index R=1024	45030.00
 bench: code-span delimiter index R=2048	129190.00
-atomic multi-edit: bounded forest 2500 blocks, 10 edits	3720000.00
-atomic multi-edit: bounded forest 2500 blocks, 32 edits	3860000.00
-atomic multi-edit: full-parse fallback 2500 blocks, 100 edits	3960000.00
+atomic multi-edit: 2500 blocks, 10 edits	3720000.00
+atomic multi-edit: 2500 blocks, 32 edits	3860000.00
+atomic multi-edit: 2500 blocks, 100 edits	3960000.00
 payload generated lexer: full stateless lex	547400.00
 bench: token_at_offset interior hit mid-tree	86.49
 bench: token_at_offset boundary Between mid-tree	94.41

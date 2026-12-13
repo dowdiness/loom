@@ -232,6 +232,7 @@ run_case "$fixture/empty" 1
 assert_no_report
 run_command_failure_case "$fixture/ok"
 assert_no_report
+assert_stderr_contains 'gated row'
 
 
 run_case "$fixture/unknown-unit" 1
