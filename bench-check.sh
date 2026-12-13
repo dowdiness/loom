@@ -194,9 +194,11 @@ run_benchmarks() {
   local raw
   if ! raw=$(cd "$MODULE_DIR" && moon bench --release --target "$TARGET" 2>&1); then
     printf '%s\n' "$raw" >&2
+    fail "Benchmark command failed — verifier infrastructure error" >&2
     return 1
   fi
   if ! printf '%s\n' "$raw" | parse_bench_output; then
+    fail "Benchmark output parsing failed — verifier infrastructure error" >&2
     return 1
   fi
 }
@@ -226,7 +228,6 @@ if [[ "${1:-}" == "--update" ]]; then
   info "Running: $(format_bench_cmd)"
 
   if ! parsed=$(run_benchmarks); then
-    fail "Benchmark output parsing failed — verifier infrastructure error"
     exit 1
   fi
   if [[ -z "$parsed" ]]; then
@@ -294,7 +295,6 @@ echo "Benchmark regression check (threshold: ${THRESHOLD}%, gated rows)"
 echo "------------------------------------------------------"
 info "Running: $(format_bench_cmd)"
 if ! current_tsv=$(run_benchmarks); then
-  fail "Benchmark output parsing failed — verifier infrastructure error"
   exit 1
 fi
 if [[ -z "$current_tsv" ]]; then

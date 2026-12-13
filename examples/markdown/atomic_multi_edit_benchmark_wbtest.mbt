@@ -1,29 +1,35 @@
 ///|
-fn atomic_multi_edit_benchmark_offsets(
+fn atomic_multi_edit_benchmark_pair(
   source : String,
   block_count : Int32,
   edit_count : Int32,
-) -> Array[Int32] {
-  let offsets : Array[Int32] = []
+) -> (@text_change.ChangeSet, @text_change.ChangeSet) {
+  let forward_changes : Array[@text_change.TextChange] = []
+  let backward_changes : Array[@text_change.TextChange] = []
   for index in 0..<edit_count {
     let block = (index + 1) * block_count / (edit_count + 1)
-    offsets.push(source.find("Paragraph \{block}").unwrap())
+    let start = source.find("Paragraph \{block}").unwrap()
+    forward_changes.push(
+      @text_change.TextChange::ReplaceRange(start~, delete_len=1, inserted="Z"),
+    )
+    backward_changes.push(
+      @text_change.TextChange::ReplaceRange(start~, delete_len=1, inserted="P"),
+    )
   }
-  offsets
-}
-
-///|
-fn atomic_multi_edit_benchmark_changes(
-  source_length : Int32,
-  offsets : Array[Int32],
-  inserted : String,
-) -> @text_change.ChangeSet {
-  let changes = offsets.map(start => {
-    @text_change.TextChange::ReplaceRange(start~, delete_len=1, inserted~)
-  })
-  @text_change.ChangeSet::ChangeSet(source_length~, changes~) catch {
-    _ => abort("atomic multi-edit benchmark ChangeSet failed")
+  let source_length = source.length()
+  let forward = @text_change.ChangeSet::ChangeSet(
+    source_length~,
+    changes=forward_changes,
+  ) catch {
+    _ => abort("atomic multi-edit benchmark forward ChangeSet failed")
   }
+  let backward = @text_change.ChangeSet::ChangeSet(
+    source_length~,
+    changes=backward_changes,
+  ) catch {
+    _ => abort("atomic multi-edit benchmark backward ChangeSet failed")
+  }
+  (forward, backward)
 }
 
 ///|
@@ -34,18 +40,8 @@ fn bench_atomic_multi_edit(
 ) -> Unit {
   let block_count = 2500
   let source = document_update_benchmark_source(block_count)
-  let offsets = atomic_multi_edit_benchmark_offsets(
+  let (forward, backward) = atomic_multi_edit_benchmark_pair(
     source, block_count, edit_count,
-  )
-  let forward = atomic_multi_edit_benchmark_changes(
-    source.length(),
-    offsets,
-    "Z",
-  )
-  let backward = atomic_multi_edit_benchmark_changes(
-    source.length(),
-    offsets,
-    "P",
   )
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId(source_id),

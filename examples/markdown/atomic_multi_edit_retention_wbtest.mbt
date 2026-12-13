@@ -26,19 +26,14 @@ test "atomic multi-edit does not retain prior roots across 5000 batches" {
   let block_count = 2500
   let edit_count = 10
   let source = document_update_benchmark_source(block_count)
-  let forward = atomic_multi_edit_benchmark_changes(
-    source, block_count, edit_count, "Z",
-  )
-  let backward = atomic_multi_edit_benchmark_changes(
-    source, block_count, edit_count, "P",
+  let (forward, backward) = atomic_multi_edit_benchmark_pair(
+    source, block_count, edit_count,
   )
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("atomic-multi-edit-retention"),
     source,
     markdown_language,
-  ) catch {
-    _ => abort("atomic multi-edit retention parser setup failed")
-  }
+  )
   let mut forward_next = true
   let mut checkpoint_heap = 0
   for iteration in 0..<5000 {
