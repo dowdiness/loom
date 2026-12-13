@@ -110,7 +110,7 @@ test "markdown projection attachment disposal is idempotent" {
 }
 
 ///|
-test "markdown projection attachment returns detached Block values" {
+test "markdown projection attachment exposes immutable ReadOnlyArray Block values" {
   let parser = projection_attachment_test_parser(
     @diagnostic.SourceId("markdown-projection-attachment-detached"),
     "# heading\n\nparagraph\n",

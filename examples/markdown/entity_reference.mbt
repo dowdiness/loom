@@ -391,21 +391,6 @@ fn decode_markdown_ir_text_entities_changed(
   source : String,
 ) -> (MarkdownIR, Bool) {
   match ir.node {
-    Document(_)
-    | Heading(_, _, _)
-    | Paragraph(_, _)
-    | BlockQuote(_)
-    | UnorderedList(_, _, _)
-    | OrderedList(_, _, _)
-    | ListItem(_, _, _, _, _)
-    | OrderedListItem(_, _, _, _, _)
-    | Bold(_, _)
-    | Italic(_, _)
-    | Link(_, _, _, _)
-    | Image(_, _, _, _) =>
-      with_updated_markdown_ir_children(ir, fn(child) {
-        decode_markdown_ir_text_entities_changed(child, source)
-      })
     Text(value) => {
       let origin = ir.origin()
       let raw = source[origin.start():origin.end()].to_owned()
@@ -420,18 +405,10 @@ fn decode_markdown_ir_text_entities_changed(
         (MarkdownIR::text(decoded, origin), true)
       }
     }
-    ReferenceLinkOpener
-    | CodeBlock(_, _, _)
-    | HtmlBlock(_, _)
-    | Autolink(_, _, _, _, _)
-    | InlineHtml(_, _)
-    | ThematicBreak
-    | InlineCode(_, _)
-    | SoftBreak(_)
-    | HardBreak(_, _)
-    | Unsupported(_)
-    | Raw(_, _)
-    | Recovered(_, _) => (ir, false)
+    _ =>
+      with_updated_markdown_ir_children(ir, fn(child) {
+        decode_markdown_ir_text_entities_changed(child, source)
+      })
   }
 }
 
@@ -453,34 +430,11 @@ fn finalize_reference_link_openers_changed(
   ir : MarkdownIR,
 ) -> (MarkdownIR, Bool) {
   match ir.node {
-    Document(_)
-    | Heading(_, _, _)
-    | Paragraph(_, _)
-    | BlockQuote(_)
-    | UnorderedList(_, _, _)
-    | OrderedList(_, _, _)
-    | ListItem(_, _, _, _, _)
-    | OrderedListItem(_, _, _, _, _)
-    | Bold(_, _)
-    | Italic(_, _)
-    | Link(_, _, _, _)
-    | Image(_, _, _, _) =>
+    ReferenceLinkOpener => (MarkdownIR::text("[", ir.origin()), true)
+    _ =>
       with_updated_markdown_ir_children(
         ir, finalize_reference_link_openers_changed,
       )
-    ReferenceLinkOpener => (MarkdownIR::text("[", ir.origin()), true)
-    CodeBlock(_, _, _)
-    | HtmlBlock(_, _)
-    | ThematicBreak
-    | Text(_)
-    | InlineCode(_, _)
-    | Autolink(_, _, _, _, _)
-    | InlineHtml(_, _)
-    | SoftBreak(_)
-    | HardBreak(_, _)
-    | Unsupported(_)
-    | Raw(_, _)
-    | Recovered(_, _) => (ir, false)
   }
 }
 

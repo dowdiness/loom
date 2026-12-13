@@ -5,7 +5,7 @@ pub fn parse_moonbit(
   source : String,
 ) -> (MoonbitParseShell, @loom.DiagnosticSet) {
   let snap = moonbit_language.parse_once(source_id, source)
-  (moonbit_fold().fold(snap.syntax), snap.diagnostics)
+  (@loom.CstFold(moonbit_fold_node).fold(snap.syntax), snap.diagnostics)
 }
 
 ///|

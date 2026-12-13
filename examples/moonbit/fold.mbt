@@ -4,7 +4,7 @@
 /// It deliberately reports only coarse shape information. This makes the Loom
 /// parser usable in tests while leaving the official AST projection as an
 /// explicit future milestone.
-fn moonbit_fold_node(
+pub fn moonbit_fold_node(
   node : @seam.SyntaxNode,
   recurse : (@seam.SyntaxNode) -> MoonbitParseShell,
 ) -> MoonbitParseShell {

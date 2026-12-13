@@ -180,8 +180,12 @@ pub fn json_fold_node(
         JsonValue::Object(ReadOnlyArray::from_array(members))
       }
     }
-    ArrayNode =>
-      JsonValue::Array(ReadOnlyArray::from_array(node.children().map(recurse)))
+    ArrayNode => {
+      let children = node.children()
+      JsonValue::Array(
+        ReadOnlyArray::makei(children.length(), i => recurse(children[i])),
+      )
+    }
     StringValue =>
       match node.direct_token_of_kind(StringToken.to_raw()) {
         Some(tok) => {

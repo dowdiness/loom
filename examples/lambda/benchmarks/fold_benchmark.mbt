@@ -26,7 +26,7 @@ test "CstFold stats: 80-let incremental edit reuses most subtrees" {
     source,
     @lambda.lambda_language,
   )
-  let fold = @lambda.lambda_fold()
+  let fold = @loom.CstFold(@lambda.lambda_fold_node)
   let _ = fold.fold(parser.snapshot().syntax)
   let edit_start = tail_literal_offset(source)
   let snap2 = try! parser.apply_changes(
@@ -46,7 +46,7 @@ test "fold benchmark: 80 lets - initial parse+fold" (b : @bench.T) {
       source,
       @lambda.lambda_language,
     )
-    let fold = @lambda.lambda_fold()
+    let fold = @loom.CstFold(@lambda.lambda_fold_node)
     b.keep(fold.fold(parser.snapshot().syntax))
   })
 }
@@ -61,7 +61,7 @@ test "fold benchmark: 80 lets - incremental fold after single edit" (
     source,
     @lambda.lambda_language,
   )
-  let fold = @lambda.lambda_fold()
+  let fold = @loom.CstFold(@lambda.lambda_fold_node)
   let _ = fold.fold(parser.snapshot().syntax)
   let edit_start = tail_literal_offset(source)
   let fwd = bench_replace(source.length(), edit_start, 1, "1")
@@ -83,7 +83,7 @@ test "fold benchmark: 320 lets - initial parse+fold" (b : @bench.T) {
       source,
       @lambda.lambda_language,
     )
-    let fold = @lambda.lambda_fold()
+    let fold = @loom.CstFold(@lambda.lambda_fold_node)
     b.keep(fold.fold(parser.snapshot().syntax))
   })
 }
@@ -98,7 +98,7 @@ test "fold benchmark: 320 lets - incremental fold after single edit" (
     source,
     @lambda.lambda_language,
   )
-  let fold = @lambda.lambda_fold()
+  let fold = @loom.CstFold(@lambda.lambda_fold_node)
   let _ = fold.fold(parser.snapshot().syntax)
   let edit_start = tail_literal_offset(source)
   let fwd = bench_replace(source.length(), edit_start, 1, "1")

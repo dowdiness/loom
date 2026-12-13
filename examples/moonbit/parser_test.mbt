@@ -373,7 +373,7 @@ test "skeleton grammar works with parser" {
     @moonbit-example.moonbit_language,
   )
   let snap = parser.snapshot()
-  let ast = @moonbit-example.moonbit_fold().fold(snap.syntax)
+  let ast = @loom.CstFold(@moonbit-example.moonbit_fold_node).fold(snap.syntax)
   inspect(ast.item_count, content="2")
   inspect(ast.contains_errors, content="false")
 }
@@ -414,7 +414,9 @@ test "skeleton grammar reuses CST nodes after edits" {
   ])
   let snapshot = try! parser.apply_changes(cs)
   assert_true(snapshot.reuse_count >= 1)
-  let ast = @moonbit-example.moonbit_fold().fold(snapshot.syntax)
+  let ast = @loom.CstFold(@moonbit-example.moonbit_fold_node).fold(
+    snapshot.syntax,
+  )
   inspect(ast.item_count, content="2")
 }
 
@@ -449,7 +451,9 @@ test "skeleton grammar reuses sibling top-level items after function edit" {
   ])
   let snapshot = try! parser.apply_changes(cs)
   assert_true(snapshot.reuse_count >= 1)
-  let ast = @moonbit-example.moonbit_fold().fold(snapshot.syntax)
+  let ast = @loom.CstFold(@moonbit-example.moonbit_fold_node).fold(
+    snapshot.syntax,
+  )
   inspect(ast.item_count, content="2")
 }
 

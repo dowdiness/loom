@@ -1043,7 +1043,7 @@ test "CstFold cache reuses unchanged subtrees after edit" {
     "1 + 2",
     @lambda.lambda_language,
   )
-  let fold = @lambda.lambda_fold()
+  let fold = @loom.CstFold(@lambda.lambda_fold_node)
   let t1 = fold.fold(parser.snapshot().syntax)
   inspect(
     @ast.print_term(t1),
