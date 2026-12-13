@@ -5,7 +5,7 @@ pub suberror SourceMismatch
 
 ///|
 /// Immutable parse result for a single document revision.
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub struct ParseSnapshot {
   source_id : @diagnostic.SourceId
   source : String
@@ -13,6 +13,19 @@ pub struct ParseSnapshot {
   diagnostics : DiagnosticSet
   reuse_count : Int32
   revision : Int32
+}
+
+///|
+pub impl Eq for ParseSnapshot with fn equal(self, other) {
+  if physical_equal(self, other) {
+    return true
+  }
+  self.revision == other.revision &&
+  self.source_id == other.source_id &&
+  self.reuse_count == other.reuse_count &&
+  self.syntax == other.syntax &&
+  self.diagnostics == other.diagnostics &&
+  self.source == other.source
 }
 
 ///|
@@ -30,6 +43,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   language : Language[T, K],
 ) -> Parser {
   let lex_session = language.lexer.open_session()
+  let token_interner = @seam.Interner::new()
   let parse_full = fn(
     id : @diagnostic.SourceId,
     src : String,
@@ -46,7 +60,10 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       language.eof_raw_kind,
     )
     (language.parse)(ctx)
-    let parsed = ctx.finish_incremental(language.reuse_threshold)
+    let parsed = ctx.finish_incremental(
+      language.reuse_threshold,
+      token_interner,
+    )
     (
       {
         source_id: id,
@@ -66,6 +83,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
     src : String,
     revision : Int32,
   ) -> ParseSnapshot {
+    token_interner.clear()
     let (snapshot, reuse_meta) = parse_full(id, src, revision)
     last_reuse_meta = reuse_meta
     snapshot
@@ -96,7 +114,10 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       reuse=reuse_cursor,
     )
     (language.parse)(ctx)
-    let parsed = ctx.finish_incremental(language.reuse_threshold)
+    let parsed = ctx.finish_incremental(
+      language.reuse_threshold,
+      token_interner,
+    )
     last_reuse_meta = parsed.reuse_meta
     {
       source_id: prev.source_id,

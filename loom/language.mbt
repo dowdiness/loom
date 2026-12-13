@@ -47,7 +47,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> ParseSnapshot {
-  let lex = self.lexer.lex(source_id, source)
+  let lex = (self.lexer.open_session().lex_full)(source_id, source)
   let ctx : SyntaxContext[T, K] = SyntaxContext::new(
     source_id,
     source,

@@ -198,69 +198,6 @@ test "build_tree: public ReuseNode copies token backing source" {
 }
 
 ///|
-test "EventBuffer: push_parser_reuse_node_rebased rebases token spans" {
-  let old_source = "secret keep"
-  let token = CstToken::CstToken(
-    RawKind(9),
-    old_source.legacy_view(start=7, end=11),
-  )
-  let reused = CstNode::new_unclassified(RawKind(1), [CstElement::Token(token)])
-  let current_source = ">>> keep <<<"
-  let buf = EventBuffer::new()
-  buf.push_parser_reuse_node_rebased(reused, current_source, 4)
-  let root = buf.build_tree(RawKind(0), policy=event_test_policy)
-  match root.children[0] {
-    CstElement::Node(node) =>
-      match node.children[0] {
-        CstElement::Token(tok) => {
-          inspect(tok.text(), content="keep")
-          inspect(
-            physical_equal(tok.unsafe_backing_source(), current_source),
-            content="true",
-          )
-          inspect(tok.start_offset(), content="4")
-          inspect(tok.end_offset(), content="8")
-        }
-        _ => abort("expected token")
-      }
-    _ => abort("expected node")
-  }
-}
-
-///|
-test "EventBuffer: push_parser_reuse_node_rebased rejects source mismatch" {
-  let old_source = "secret keep"
-  let token = CstToken::CstToken(
-    RawKind(9),
-    old_source.legacy_view(start=7, end=11),
-  )
-  let reused = CstNode::new_unclassified(RawKind(1), [CstElement::Token(token)])
-  let current_source = ">>> nope <<<"
-  let buf = EventBuffer::new()
-  buf.push_parser_reuse_node_rebased(reused, current_source, 4)
-  let result : Result[CstNode, EventStreamError] = Ok(
-    buf.build_tree(RawKind(0), policy=event_test_policy),
-  ) catch {
-    e => Err(e)
-  }
-  assert_eq(result, Err(EventStreamError::ReuseSpanMismatch))
-}
-
-///|
-test "EventBuffer: push_parser_reuse_node_rebased rejects out-of-bounds span" {
-  let token = CstToken::CstToken(RawKind(9), "keep")
-  let reused = CstNode::new_unclassified(RawKind(1), [CstElement::Token(token)])
-  let buf = EventBuffer::new()
-  buf.push_parser_reuse_node_rebased(reused, "tiny", 99)
-  let result : Result[CstNode, EventStreamError] = Ok(
-    buf.build_tree(RawKind(0), policy=event_test_policy),
-  ) catch {
-    e => Err(e)
-  }
-  assert_eq(result, Err(EventStreamError::ReuseSpanMismatch))
-}
-
-///|
 test "build_tree: public ReuseNode accepts equivalent metadata policy" {
   let ws = RawKind(0)
   let id = RawKind(1)
@@ -549,4 +486,85 @@ test "build_tree handles empty children" {
     CstElement::Token(_) => abort("expected node")
   }
   inspect(parent.children.length(), content="0")
+}
+
+///|
+test "build_tree: ReuseNode shares detached node in O(1) for plain and token-interned materializers" {
+  let interner = Interner::new()
+  let initial = build_test_tree_interned(
+    [
+      ParseEvent::StartNode(RawKind(1)),
+      ParseEvent::Token(RawKind(9), "keep"),
+      ParseEvent::FinishNode,
+    ],
+    RawKind(0),
+    interner,
+  )
+  let detached_child = match initial.children[0] {
+    CstElement::Node(n) => n
+    CstElement::Token(_) => abort("expected node")
+  }
+  inspect(detached_child.detached, content="true")
+
+  // PlainMaterializer shares detached node directly when policy matches.
+  let plain_reused = build_test_tree(
+    [ParseEvent::ReuseNode(detached_child)],
+    RawKind(0),
+  )
+  match plain_reused.children[0] {
+    CstElement::Node(n) =>
+      inspect(physical_equal(n, detached_child), content="true")
+    CstElement::Token(_) => abort("expected node")
+  }
+
+  // TokenInternedMaterializer shares detached node directly when policy matches.
+  let interned_reused = build_test_tree_interned(
+    [ParseEvent::ReuseNode(detached_child)],
+    RawKind(0),
+    interner,
+  )
+  match interned_reused.children[0] {
+    CstElement::Node(n) =>
+      inspect(physical_equal(n, detached_child), content="true")
+    CstElement::Token(_) => abort("expected node")
+  }
+}
+
+///|
+test "build_tree: ReuseNode detaches source-sliced node from old buffer" {
+  let old_source = "prefix keep suffix"
+  let sliced_tok = CstToken::CstToken(
+    RawKind(9),
+    old_source.legacy_view(start=7, end=11),
+  )
+  let non_detached = CstNode::new(
+    RawKind(1),
+    [CstElement::Token(sliced_tok)],
+    policy=event_test_policy,
+  )
+  inspect(non_detached.detached, content="false")
+
+  let interner = Interner::new()
+  let rebuilt = build_test_tree_interned(
+    [ParseEvent::ReuseNode(non_detached)],
+    RawKind(0),
+    interner,
+  )
+  match rebuilt.children[0] {
+    CstElement::Node(n) => {
+      inspect(physical_equal(n, non_detached), content="false")
+      inspect(n.detached, content="true")
+      match n.children[0] {
+        CstElement::Token(tok) => {
+          inspect(tok.text(), content="keep")
+          inspect(
+            physical_equal(tok.unsafe_backing_source(), old_source),
+            content="false",
+          )
+        }
+        _ => abort("expected token")
+      }
+    }
+    CstElement::Token(_) => abort("expected node")
+  }
 }

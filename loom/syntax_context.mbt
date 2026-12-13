@@ -39,12 +39,7 @@ pub fn[C : Hash] ReuseScope::ReuseScope(
 ///|
 priv enum RawEvent {
   Start(kind~ : @seam.RawKind, forward_parent~ : Int32?)
-  Reuse(
-    node~ : @seam.CstNode,
-    meta~ : ReuseMeta,
-    source_start~ : Int32,
-    forward_parent~ : Int32?,
-  )
+  Reuse(node~ : @seam.CstNode, meta~ : ReuseMeta, forward_parent~ : Int32?)
   Finish(scope~ : ReuseScope?, lookahead_len~ : Int32, token_count~ : Int32)
   Token(@seam.RawKind, StringView)
   SyntheticZeroWidth(@seam.RawKind)
@@ -56,8 +51,8 @@ priv enum RawEvent {
 pub struct SyntaxContext[T, K] {
   priv source_id : @diagnostic.SourceId
   priv source : String
-  priv tokens : ReadOnlyArray[TokenInfo[T]]
-  priv starts : ReadOnlyArray[Int32]
+  priv tokens : ArrayView[TokenInfo[T]]
+  priv starts : ArrayView[Int32]
   priv mut pos : Int32
   priv events : Array[RawEvent]
   priv diagnostics : Array[@diagnostic.Diagnostic]
@@ -78,7 +73,7 @@ pub struct SyntaxContext[T, K] {
 fn[T, K] SyntaxContext::new(
   source_id : @diagnostic.SourceId,
   source : String,
-  lex : LexResult[T],
+  lex : SessionLexResult[T],
   max_errors : Int32,
   policy : @seam.CstMetadataPolicy,
   trivia_raw_kinds : ReadOnlyArray[@seam.RawKind],
@@ -267,12 +262,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
   self.record_lookahead_end(reused.lookahead_end)
   let ev_pos = self.events.length()
   self.events.push(
-    Reuse(
-      node=reused.node,
-      meta=reused.meta,
-      source_start=start_offset,
-      forward_parent=None,
-    ),
+    Reuse(node=reused.node, meta=reused.meta, forward_parent=None),
   )
   self.reuse_count += 1
   Some({
@@ -338,7 +328,7 @@ fn[T, K] SyntaxContext::lower_events(
           }
         }
       }
-      Reuse(node~, meta~, source_start~, forward_parent~) => {
+      Reuse(node~, meta~, forward_parent~) => {
         if forward_parent is Some(first_parent) {
           wrapper_kinds.clear()
           self.collect_wrapper_kinds(first_parent, wrapper_kinds)
@@ -349,11 +339,7 @@ fn[T, K] SyntaxContext::lower_events(
             }
           }
         }
-        event_buffer.push_parser_reuse_node_rebased(
-          node,
-          self.source,
-          source_start,
-        )
+        event_buffer.push(@seam.ParseEvent::ReuseNode(node))
         if meta_builder is Some(builder) {
           builder.record_reused_node(meta, node.text_len())
         }
@@ -385,10 +371,12 @@ fn[T, K] SyntaxContext::lower_events(
 fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
   self : SyntaxContext[T, K],
   event_buffer : @seam.EventBuffer,
+  interning~ : @seam.Interning = Disabled,
 ) -> @seam.SyntaxNode {
   let cst = event_buffer.build_tree(
     @seam.ToRawKind::to_raw(K::root()),
     policy=self.policy,
+    interning~,
   ) catch {
     err => abort("internal CST event stream error: " + @debug.to_string(err))
   }
@@ -414,13 +402,14 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_once(
 fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_incremental(
   self : SyntaxContext[T, K],
   reuse_threshold : Int32,
+  interner : @seam.Interner,
 ) -> ParsedRevision {
   self.flush_leading_trivia()
   let event_buffer = @seam.EventBuffer::new()
   let meta_builder = ReuseMetaBuilder(reuse_threshold)
   self.lower_events(event_buffer, Some(meta_builder))
   {
-    syntax: self.build_syntax_tree(event_buffer),
+    syntax: self.build_syntax_tree(event_buffer, interning=Tokens(interner)),
     diagnostics: DiagnosticSet::from_array(self.diagnostics),
     reuse_count: self.reuse_count,
     reuse_meta: meta_builder.finish_root(self.tokens.length()),
@@ -728,11 +717,10 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
         kind=child_kind,
         forward_parent=Some(new_pos),
       )
-    Reuse(node~, meta~, source_start~, forward_parent=None) =>
+    Reuse(node~, meta~, forward_parent=None) =>
       self.events[completed_pos] = Reuse(
         node~,
         meta~,
-        source_start~,
         forward_parent=Some(new_pos),
       )
     _ => abort("wrap called on invalid or already-wrapped CompletedMarker")

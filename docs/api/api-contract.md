@@ -153,10 +153,6 @@ pub struct EventBuffer { /* private fields */ }
 |---|---|---|
 | `EventBuffer::new() -> Self` | Stable | |
 | `EventBuffer::push(Self, ParseEvent) -> Unit` | Stable | Append any public event directly; application reuse should use `ParseEvent::ReuseNode` |
-| `EventBuffer::push_parser_reuse_node_rebased(Self, CstNode, String, Int) -> Unit` | **Unstable** | Trusted parser-owned source-span rebase path; rebases reused token spans onto the provided current source when text matches, otherwise falls back to owned token text |
-| `EventBuffer::push_reuse_node_at(Self, CstNode, String, Int) -> Unit` | **Deprecated** | Compatibility alias for `push_parser_reuse_node_rebased` |
-| `EventBuffer::push_parser_reuse_node_rebased_unchecked(Self, CstNode, String, Int) -> Unit` | **Unstable** | Parser-validated source-span rebase path; skips redundant text validation, rebases before normal tree-builder handling, and never direct-splices the old subtree |
-| `EventBuffer::push_reuse_node_at_unchecked(Self, CstNode, String, Int) -> Unit` | **Deprecated** | Compatibility alias for `push_parser_reuse_node_rebased_unchecked` |
 | `EventBuffer::push_parser_synthetic_zero_width_token(Self, RawKind) -> Unit` | **Unstable** | Trusted parser-owned recovery hook for synthetic zero-width placeholders. Public `ParseEvent` intentionally has no synthetic-token variant; application code should emit source-backed `ParseEvent::Token` values |
 | `EventBuffer::push_synthetic_zero_width_token(Self, RawKind) -> Unit` | **Deprecated** | Compatibility alias for `push_parser_synthetic_zero_width_token` |
 | `EventBuffer::mark(Self) -> Int` | Stable | Reserve a `Tombstone` slot; returns its index |

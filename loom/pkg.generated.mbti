@@ -78,7 +78,7 @@ pub(all) enum Lexer[T] {
 }
 pub fn[T : TokenKinds] Lexer::lex(Self[T], @diagnostic.SourceId, String) -> LexResult[T]
 
-#derive(Eq, @debug.Debug)
+#derive(@debug.Debug)
 pub struct ParseSnapshot {
   source_id : @diagnostic.SourceId
   source : String
@@ -87,6 +87,7 @@ pub struct ParseSnapshot {
   reuse_count : Int32
   revision : Int32
 }
+pub impl Eq for ParseSnapshot
 
 pub struct Parser {
   // private fields

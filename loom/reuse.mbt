@@ -164,6 +164,8 @@ priv struct ReuseCursor {
   old_root : @seam.CstNode
   old_meta : ReuseMeta
   damage : DamageRange
+  mut root_hint_index : Int32
+  mut root_hint_offset : Int32
 }
 
 ///|
@@ -172,7 +174,48 @@ fn ReuseCursor::ReuseCursor(
   old_meta : ReuseMeta,
   damage : DamageRange,
 ) -> ReuseCursor {
-  { old_root, old_meta, damage, }
+  { old_root, old_meta, damage, root_hint_index: 0, root_hint_offset: 0, }
+}
+
+///|
+/// Locate the root child containing `target_old_start` in O(1) when advancing
+/// sequentially across siblings, falling back to `CstNode::locate_child`.
+fn ReuseCursor::locate_root_child(
+  self : ReuseCursor,
+  target_old_start : Int32,
+) -> @seam.LocatedChild? {
+  let children = self.old_root.children()
+  let len = children.length()
+  if target_old_start >= self.root_hint_offset && self.root_hint_index < len {
+    let mut idx = self.root_hint_index
+    let mut off = self.root_hint_offset
+    // Check current hinted child and immediate next sibling (skipping zero-width).
+    for _ in 0..<2 {
+      while idx < len && children[idx].text_len() == 0 {
+        idx += 1
+      }
+      if idx >= len {
+        break
+      }
+      let elem = children[idx]
+      let next_off = off + elem.text_len()
+      if target_old_start < next_off {
+        self.root_hint_index = idx
+        self.root_hint_offset = off
+        return Some({ element: elem, index: idx, offset: off, })
+      }
+      idx += 1
+      off = next_off
+    }
+  }
+  match self.old_root.locate_child(target_old_start) {
+    Some(located) => {
+      self.root_hint_index = located.index
+      self.root_hint_offset = located.offset
+      Some(located)
+    }
+    None => None
+  }
 }
 
 ///|
@@ -213,20 +256,24 @@ fn ReuseCursor::find_reusable(
   guard self.damage.map_new_to_old(new_start) is Some(target_old_start) else {
     return None
   }
-  for current_node = self.old_root, current_meta = self.old_meta, current_offset = 0 {
-    guard current_node.locate_child(target_old_start - current_offset)
-      is Some({ element: Node(child_node), index, offset, }) else {
-      break None
-    }
-    guard current_meta[index] is Some(child_meta) else { break None }
-    let child_old_start = current_offset + offset
+  guard self.locate_root_child(target_old_start)
+    is Some({ element: Node(root_child), index: root_idx, offset: root_off, }) else {
+    return None
+  }
+  guard self.old_meta[root_idx] is Some(root_child_meta) else { return None }
+  for current_node = root_child, current_meta = root_child_meta, current_offset = root_off {
     if self.match_candidate(
-        child_node, child_meta, child_old_start, target_old_start, expected_kind,
+        current_node, current_meta, current_offset, target_old_start, expected_kind,
         expected_scope,
       )
       is Some(reused) {
       break Some(reused)
     }
-    continue child_node, child_meta, child_old_start
+    guard current_node.locate_child(target_old_start - current_offset)
+      is Some({ element: Node(child_node), index, offset, }) else {
+      break None
+    }
+    guard current_meta[index] is Some(child_meta) else { break None }
+    continue child_node, child_meta, current_offset + offset
   }
 }
