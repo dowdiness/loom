@@ -154,18 +154,16 @@ CST → private IR → semantic model workflow and review checklist.
 | Language-agnostic kind | `RawKind` | `SyntaxKind` |
 | Event-driven builder | `EventBuffer` + `ParseEvent` | `GreenNodeBuilder` |
 
-**Why two trees?** `CstNode`s can be structurally shared and content-addressed.
-Tokens store source spans; parser-owned reuse uses the explicitly unstable
-`EventBuffer::push_parser_reuse_node_rebased` hooks to rebase validated reused
-token spans onto the current source buffer, while public `ReuseNode` and
-interner APIs canonicalize or copy token text to avoid retaining old full source
-buffers. Parser-synthetic recovery placeholders use the explicitly unstable
-`EventBuffer::push_parser_synthetic_zero_width_token` hook; public
-`ParseEvent` intentionally has no synthetic-token emission variant. Rebasing
-rebuilds current-source tokens/nodes rather than direct-splicing old
-subtrees, so stable physical identity across parses is not part of the generic
-parser contract. `SyntaxNode`s are cheap to create on demand and carry position
-information without polluting the shared layer.
+**Why two trees?** `CstNode`s are immutable and offset-independent so unchanged
+subtrees can be structurally shared across edits in O(1). One-shot parses keep
+zero-copy source spans (`Interning::Disabled`), while incremental sessions
+intern tokens onto exact-length owned strings (`Interning::Tokens`) so
+`ParseEvent::ReuseNode` shares detached subtrees directly without retaining old
+source buffers. Parser-synthetic recovery placeholders use the explicitly
+unstable `EventBuffer::push_parser_synthetic_zero_width_token` hook; public
+`ParseEvent` intentionally has no synthetic-token emission variant.
+`SyntaxNode`s are cheap to create on demand and carry position information
+without polluting the shared layer.
 
 ## Token interning
 

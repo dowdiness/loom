@@ -120,9 +120,8 @@ test "parity: all BufferedEvent variants, trivia/error/incomplete metadata, and 
   buf.push(ParseEvent::Token(ident, "discard"))
   buf.restore(cp)
 
-  // ReuseNode (owned copy) and ReuseNodeAt (validated rebase)
+  // ReuseNode (detaches source-sliced subtree from old_source)
   buf.push(ParseEvent::ReuseNode(reused_matching))
-  buf.push_parser_reuse_node_rebased(reused_matching, current_source, 1)
 
   // Error and incomplete nodes to verify metadata propagation
   buf.push(ParseEvent::StartNode(err_kind))
@@ -150,27 +149,14 @@ test "parity: all BufferedEvent variants, trivia/error/incomplete metadata, and 
   assert_true(fully_interned.child_ends is Some(_))
   assert_true(node_interner.size() > 0)
 
-  // 1. Plain builder rebases matching ReuseNodeAt onto current_source
-  match plain.children[2] {
-    CstElement::Node(n) =>
-      match n.children[1] {
-        CstElement::Token(tok) =>
-          assert_eq(
-            physical_equal(tok.unsafe_backing_source(), current_source),
-            true,
-          )
-        _ => abort("expected token")
-      }
-    _ => abort("expected node")
-  }
-  // 2. Interned and fully-interned builders never retain current_source on reused tokens
-  for tree in [interned, fully_interned] {
-    match tree.children[2] {
+  // 1. All builders detach source-sliced ReuseNode from old_source
+  for tree in [plain, interned, fully_interned] {
+    match tree.children[1] {
       CstElement::Node(n) =>
         match n.children[1] {
           CstElement::Token(tok) => {
             assert_eq(
-              physical_equal(tok.unsafe_backing_source(), current_source),
+              physical_equal(tok.unsafe_backing_source(), old_source),
               false,
             )
             assert_eq(tok.text(), "keep")
@@ -180,8 +166,8 @@ test "parity: all BufferedEvent variants, trivia/error/incomplete metadata, and 
       _ => abort("expected node")
     }
   }
-  // 3. Fully-interned shares canonical references for repeated identical nodes
-  match (fully_interned.children[5], fully_interned.children[6]) {
+  // 2. Fully-interned shares canonical references for repeated identical nodes
+  match (fully_interned.children[4], fully_interned.children[5]) {
     (CstElement::Node(a), CstElement::Node(b)) =>
       assert_eq(physical_equal(a, b), true)
     _ => abort("expected repeated nodes")
@@ -204,13 +190,12 @@ test "parity: equivalent metadata policies accepted across all builders" {
   )
   let buf = EventBuffer::new()
   buf.push(ParseEvent::ReuseNode(reused))
-  buf.push_parser_reuse_node_rebased(reused, " x", 0)
   let (plain, _, _, _, _, _) = assert_buffer_builders_parity(
     buf,
     RawKind(0),
     build_policy,
   )
-  assert_eq(plain.token_count, 2)
+  assert_eq(plain.token_count, 1)
 }
 
 ///|
@@ -301,11 +286,7 @@ test "parity: reuse policy mismatch fails preflight before interning" {
   b1.push(ParseEvent::Token(RawKind(3), "before"))
   b1.push(ParseEvent::ReuseNode(mismatched))
 
-  let b2 = EventBuffer::new()
-  b2.push(ParseEvent::Token(RawKind(3), "before"))
-  b2.push_parser_reuse_node_rebased(mismatched, "x", 0)
-
-  for buf in [b1, b2] {
+  for buf in [b1] {
     assert_buffer_builders_same_error(
       buf,
       RawKind(0),
@@ -330,65 +311,6 @@ test "parity: reuse policy mismatch fails preflight before interning" {
       let _ = buf.build_tree(
         RawKind(0),
         policy=policy_b,
-        interning=Full(interner2, node_interner),
-      )
-    } catch {
-      _ => ()
-    }
-    assert_eq(interner2.size(), 0)
-    assert_eq(node_interner.size(), 0)
-  }
-}
-
-///|
-test "parity: reuse span mismatch fails preflight before interning" {
-  let tok = RawKind(2)
-  let policy = CstMetadataPolicy::new([RawKind(1)])
-  let old_source = "secret keep"
-  let reused = CstNode::new(
-    RawKind(10),
-    [
-      CstElement::Token(
-        CstToken::CstToken(tok, old_source.legacy_view(start=7, end=11)),
-      ),
-    ],
-    policy~,
-  )
-  let current_source = ">>> nope <<<"
-
-  let b_mismatch = EventBuffer::new()
-  b_mismatch.push(ParseEvent::Token(tok, "before"))
-  b_mismatch.push_parser_reuse_node_rebased(reused, current_source, 4)
-
-  let b_oob = EventBuffer::new()
-  b_oob.push(ParseEvent::Token(tok, "before"))
-  b_oob.push_parser_reuse_node_rebased(reused, current_source, 999)
-
-  let b_neg = EventBuffer::new()
-  b_neg.push(ParseEvent::Token(tok, "before"))
-  b_neg.push_parser_reuse_node_rebased(reused, current_source, -1)
-
-  for buf in [b_mismatch, b_oob, b_neg] {
-    assert_buffer_builders_same_error(
-      buf,
-      RawKind(0),
-      policy,
-      EventStreamError::ReuseSpanMismatch,
-    )
-    let interner = Interner::new()
-    try {
-      let _ = buf.build_tree(RawKind(0), policy~, interning=Tokens(interner))
-    } catch {
-      _ => ()
-    }
-    assert_eq(interner.size(), 0)
-
-    let interner2 = Interner::new()
-    let node_interner = NodeInterner::new()
-    try {
-      let _ = buf.build_tree(
-        RawKind(0),
-        policy~,
         interning=Full(interner2, node_interner),
       )
     } catch {

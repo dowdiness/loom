@@ -20,7 +20,6 @@ pub(all) suberror EventStreamError {
   UnbalancedFinish
   UnbalancedStart(missing_finishes~ : Int32)
   ReusePolicyMismatch
-  ReuseSpanMismatch
 }
 pub fn EventStreamError::equal(Self, Self) -> Bool
 pub fn EventStreamError::not_equal(Self, Self) -> Bool
@@ -126,7 +125,6 @@ pub fn EventBuffer::length(Self) -> Int32
 pub fn EventBuffer::mark(Self) -> EventMark
 pub fn EventBuffer::new() -> Self
 pub fn EventBuffer::push(Self, ParseEvent) -> Unit
-pub fn EventBuffer::push_parser_reuse_node_rebased(Self, CstNode, String, Int32) -> Unit
 pub fn EventBuffer::push_parser_synthetic_zero_width_token(Self, RawKind) -> Unit
 pub fn EventBuffer::restore(Self, EventCheckpoint) -> Unit
 pub fn EventBuffer::start_at(Self, EventMark, RawKind) -> Unit

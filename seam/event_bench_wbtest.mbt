@@ -54,36 +54,6 @@ fn make_reuse_events(
 }
 
 ///|
-fn make_reuse_source(size : Int32, reuse_count : Int32) -> String {
-  let mut segment = ""
-  for i = 0; i < size; i = i + 1 {
-    segment = segment + "tok" + i.to_string()
-  }
-  let mut source = ""
-  for i = 0; i < reuse_count; i = i + 1 {
-    source = source + segment
-    let _ = i
-  }
-  source
-}
-
-///|
-fn make_reuse_at_buffer(
-  subtree : CstNode,
-  source : String,
-  reuse_count : Int32,
-) -> EventBuffer {
-  let buf = EventBuffer::new()
-  let mut offset = 0
-  for i = 0; i < reuse_count; i = i + 1 {
-    buf.push_parser_reuse_node_rebased(subtree, source, offset)
-    offset = offset + subtree.text_len
-    let _ = i
-  }
-  buf
-}
-
-///|
 test "bench: EventBuffer::build_tree (Disabled) fresh stream" (b : @bench.T) {
   let buf = make_fresh_stream_buffer(50, 100)
   let root_kind = RawKind(20)
@@ -156,55 +126,6 @@ test "bench: build_tree (Full) with ReuseNode" (b : @bench.T) {
   b.bench(fn() {
     let tree = try! build_tree(
       events,
-      root_kind,
-      policy=event_bench_policy,
-      interning=Full(Interner::new(), NodeInterner::new()),
-    )
-    b.keep(tree)
-  })
-}
-
-///|
-test "bench: EventBuffer::build_tree (Disabled) with rebased reuse" (
-  b : @bench.T,
-) {
-  let subtree = make_reuse_subtree(100)
-  let reuse_count = 50
-  let source = make_reuse_source(100, reuse_count)
-  let buf = make_reuse_at_buffer(subtree, source, reuse_count)
-  let root_kind = RawKind(20)
-  b.bench(fn() {
-    let tree = try! buf.build_tree(root_kind, policy=event_bench_policy)
-    b.keep(tree)
-  })
-}
-
-///|
-test "bench: EventBuffer::build_tree (Tokens) with rebased reuse" (b : @bench.T) {
-  let subtree = make_reuse_subtree(100)
-  let reuse_count = 50
-  let source = make_reuse_source(100, reuse_count)
-  let buf = make_reuse_at_buffer(subtree, source, reuse_count)
-  let root_kind = RawKind(20)
-  b.bench(fn() {
-    let tree = try! buf.build_tree(
-      root_kind,
-      policy=event_bench_policy,
-      interning=Tokens(Interner::new()),
-    )
-    b.keep(tree)
-  })
-}
-
-///|
-test "bench: EventBuffer::build_tree (Full) with rebased reuse" (b : @bench.T) {
-  let subtree = make_reuse_subtree(100)
-  let reuse_count = 50
-  let source = make_reuse_source(100, reuse_count)
-  let buf = make_reuse_at_buffer(subtree, source, reuse_count)
-  let root_kind = RawKind(20)
-  b.bench(fn() {
-    let tree = try! buf.build_tree(
       root_kind,
       policy=event_bench_policy,
       interning=Full(Interner::new(), NodeInterner::new()),
