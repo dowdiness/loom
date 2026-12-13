@@ -458,6 +458,7 @@ priv trait BufferedTreeMaterializer {
   fn reuse_token(Self, RawKind, StringView) -> CstToken = _
   fn finish_node(Self, RawKind, Array[CstElement], CstMetadataPolicy) -> CstElement
   fn finish_root(Self, RawKind, Array[CstElement], CstMetadataPolicy) -> CstNode = _
+  fn reuse_node(Self, CstNode, CstMetadataPolicy) -> CstElement = _
   fn reuse_node_at(Self, CstNode, String, Int32, CstMetadataPolicy) -> CstElement = _
 }
 
@@ -484,8 +485,13 @@ impl BufferedTreeMaterializer with fn finish_root(
 }
 
 ///|
+impl BufferedTreeMaterializer with fn reuse_node(self, node, policy) {
+  rebuild_subtree_with(self, node, policy)
+}
+
+///|
 /// Interned strategies canonicalize every source-backed token onto its own
-/// short owned string, so rebased reuse delegates directly to `rebuild_subtree_with`.
+/// short owned string, so rebased reuse delegates to `reuse_node`.
 impl BufferedTreeMaterializer with fn reuse_node_at(
   self,
   node,
@@ -493,7 +499,7 @@ impl BufferedTreeMaterializer with fn reuse_node_at(
   _source_start,
   policy,
 ) {
-  rebuild_subtree_with(self, node, policy)
+  self.reuse_node(node, policy)
 }
 
 ///|
@@ -537,6 +543,19 @@ impl BufferedTreeMaterializer for PlainMaterializer with fn finish_node(
 }
 
 ///|
+impl BufferedTreeMaterializer for PlainMaterializer with fn reuse_node(
+  self,
+  node,
+  policy,
+) {
+  if node.detached && physical_equal(node.policy, policy) {
+    CstElement::Node(node)
+  } else {
+    rebuild_subtree_with(self, node, policy)
+  }
+}
+
+///|
 impl BufferedTreeMaterializer for PlainMaterializer with fn reuse_node_at(
   _self,
   node,
@@ -567,6 +586,19 @@ impl BufferedTreeMaterializer for TokenInternedMaterializer with fn finish_node(
   policy,
 ) {
   CstElement::Node(CstNode::new_owned_validated(kind, raw_children, policy~))
+}
+
+///|
+impl BufferedTreeMaterializer for TokenInternedMaterializer with fn reuse_node(
+  self,
+  node,
+  policy,
+) {
+  if node.detached && physical_equal(node.policy, policy) {
+    CstElement::Node(node)
+  } else {
+    rebuild_subtree_with(self, node, policy)
+  }
 }
 
 ///|
@@ -654,7 +686,7 @@ fn[E : EventItem, M : BufferedTreeMaterializer] build_tree_with(
           !policy_equal(node.policy, policy) {
           raise EventStreamError::ReusePolicyMismatch
         }
-        let element = rebuild_subtree_with(materializer, node, policy)
+        let element = M::reuse_node(materializer, node, policy)
         stack[stack.length() - 1].push(element)
       }
       BufferedReuseNodeAt(node, source, source_start) => {

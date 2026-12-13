@@ -81,7 +81,11 @@ fn make_lookahead_test_ctx(
   SyntaxContext::new(
     @diagnostic.SourceId("lookahead-test"),
     source,
-    lex,
+    {
+      tokens: lex.tokens[:],
+      starts: lex.starts[:],
+      diagnostics: lex.diagnostics,
+    },
     64,
     @seam.CstMetadataPolicy::new(
       [@seam.RawKind(1)],
@@ -141,4 +145,122 @@ test "SyntaxContext::lookahead restores depth and position on error" {
   assert_eq(ctx.pos, 0)
   assert_eq(ctx.lookahead_depth, 0)
   assert_eq(ctx.events.length(), 0)
+}
+
+///|
+fn wbtest_step_word(view : StringView) -> LexStep[LookaheadTestTok] {
+  if view.length() == 0 {
+    return Done
+  }
+  if view.code_unit_at(0).to_int() == 0x20 {
+    return Token(Space, len=1)
+  }
+  let mut len = 1
+  while len < view.length() && view.code_unit_at(len).to_int() != 0x20 {
+    len += 1
+  }
+  Token(Ident, len~)
+}
+
+///|
+test "Parser::apply_changes preserves physical_equal on reused CST subtrees" {
+  let lexer : Lexer[LookaheadTestTok] = Lexer::Stateless(wbtest_step_word)
+  let language : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer~,
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        let _ = ctx.node(Item, () => ctx.bump(IdentTok))
+      }
+    },
+    reuse_threshold=1,
+  )
+  let src0 = "aa bb cc dd"
+  let parser = Parser(@diagnostic.SourceId("reuse-id"), src0, language)
+  let before = parser.snapshot()
+  let before_children = before.syntax.cst_node().children()
+
+  // Edit only "bb" -> "bbb" (grow)
+  let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
+    @text_change.ReplaceRange(start=3, delete_len=2, inserted="bbb"),
+  ])
+  let after1 = parser.apply_changes(cs1)
+  assert_true(after1.reuse_count > 0)
+  let after1_children = after1.syntax.cst_node().children()
+  match (before_children[0], after1_children[0]) {
+    (@seam.CstElement::Node(a), @seam.CstElement::Node(b)) =>
+      assert_true(physical_equal(a, b))
+    _ => abort("expected leading Item node")
+  }
+  match
+    (
+      before_children[before_children.length() - 1],
+      after1_children[after1_children.length() - 1],
+    ) {
+    (@seam.CstElement::Node(a), @seam.CstElement::Node(b)) =>
+      assert_true(physical_equal(a, b))
+    _ => abort("expected trailing Item node")
+  }
+
+  // Edit "bbb" -> "b" (shrink)
+  let cs2 = @text_change.ChangeSet(source_length=after1.source.length(), changes=[
+    @text_change.ReplaceRange(start=3, delete_len=3, inserted="b"),
+  ])
+  let after2 = parser.apply_changes(cs2)
+  assert_eq(after2.source, "aa b cc dd")
+  assert_true(after2.reuse_count > 0)
+
+  // Edit "b" -> "z" (same token count, zero delta)
+  let cs3 = @text_change.ChangeSet(source_length=after2.source.length(), changes=[
+    @text_change.ReplaceRange(start=3, delete_len=1, inserted="z"),
+  ])
+  let after3 = parser.apply_changes(cs3)
+  assert_eq(after3.source, "aa z cc dd")
+  assert_true(after3.reuse_count > 0)
+
+  // Edit "z" -> "x y" (token count grows) and back "x y" -> "q" (token count shrinks)
+  let cs4 = @text_change.ChangeSet(source_length=after3.source.length(), changes=[
+    @text_change.ReplaceRange(start=3, delete_len=1, inserted="x y"),
+  ])
+  let after4 = parser.apply_changes(cs4)
+  assert_eq(after4.source, "aa x y cc dd")
+  assert_eq(after4.syntax.text(), "aa x y cc dd")
+
+  let cs5 = @text_change.ChangeSet(source_length=after4.source.length(), changes=[
+    @text_change.ReplaceRange(start=3, delete_len=3, inserted="q"),
+  ])
+  let after5 = parser.apply_changes(cs5)
+  assert_eq(after5.source, "aa q cc dd")
+  assert_eq(after5.syntax.text(), "aa q cc dd")
+}
+
+///|
+test "StatefulLexer in-place splice matches full lex across grow, shrink, and same-len edits" {
+  let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
+    StatefulLexer(initial_mode=0, step=fn(view, mode) {
+      (wbtest_step_word(view), mode)
+    }),
+  )
+  let source_id = @diagnostic.SourceId("splice-test")
+  let session = lexer.open_session()
+  let mut src = "one two three four"
+  let _ = (session.lex_full)(source_id, src)
+  let edits = [
+    @text_change.ReplaceRange(start=4, delete_len=3, inserted="two_longer"),
+    @text_change.ReplaceRange(start=4, delete_len=10, inserted="a b c"),
+    @text_change.ReplaceRange(start=4, delete_len=5, inserted="z"),
+    @text_change.ReplaceRange(start=4, delete_len=1, inserted="w"),
+  ]
+  for edit in edits {
+    let cs = @text_change.ChangeSet(source_length=src.length(), changes=[edit])
+    let damage = DamageRange::from_change_set(cs).unwrap()
+    src = cs.apply(src).unwrap()
+    let (inc, _) = (session.lex_incremental)(source_id, src, damage)
+    let fresh = lexer.lex(source_id, src)
+    assert_eq(inc.tokens.length(), fresh.tokens().length())
+    assert_eq(inc.starts.length(), fresh.starts().length())
+    for i in 0..<inc.tokens.length() {
+      assert_true(inc.tokens[i] == fresh.tokens()[i])
+      assert_eq(inc.starts[i], fresh.starts()[i])
+    }
+  }
 }

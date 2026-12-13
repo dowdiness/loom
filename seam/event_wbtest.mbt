@@ -550,3 +550,84 @@ test "build_tree handles empty children" {
   }
   inspect(parent.children.length(), content="0")
 }
+
+///|
+test "build_tree: ReuseNode shares detached node in O(1) for plain and token-interned materializers" {
+  let interner = Interner::new()
+  let initial = build_test_tree_interned(
+    [
+      ParseEvent::StartNode(RawKind(1)),
+      ParseEvent::Token(RawKind(9), "keep"),
+      ParseEvent::FinishNode,
+    ],
+    RawKind(0),
+    interner,
+  )
+  let detached_child = match initial.children[0] {
+    CstElement::Node(n) => n
+    CstElement::Token(_) => abort("expected node")
+  }
+  inspect(detached_child.detached, content="true")
+
+  // PlainMaterializer shares detached node directly when policy matches.
+  let plain_reused = build_test_tree(
+    [ParseEvent::ReuseNode(detached_child)],
+    RawKind(0),
+  )
+  match plain_reused.children[0] {
+    CstElement::Node(n) =>
+      inspect(physical_equal(n, detached_child), content="true")
+    CstElement::Token(_) => abort("expected node")
+  }
+
+  // TokenInternedMaterializer shares detached node directly when policy matches.
+  let interned_reused = build_test_tree_interned(
+    [ParseEvent::ReuseNode(detached_child)],
+    RawKind(0),
+    interner,
+  )
+  match interned_reused.children[0] {
+    CstElement::Node(n) =>
+      inspect(physical_equal(n, detached_child), content="true")
+    CstElement::Token(_) => abort("expected node")
+  }
+}
+
+///|
+test "build_tree: ReuseNode detaches source-sliced node from old buffer" {
+  let old_source = "prefix keep suffix"
+  let sliced_tok = CstToken::CstToken(
+    RawKind(9),
+    old_source.legacy_view(start=7, end=11),
+  )
+  let non_detached = CstNode::new(
+    RawKind(1),
+    [CstElement::Token(sliced_tok)],
+    policy=event_test_policy,
+  )
+  inspect(non_detached.detached, content="false")
+
+  let interner = Interner::new()
+  let rebuilt = build_test_tree_interned(
+    [ParseEvent::ReuseNode(non_detached)],
+    RawKind(0),
+    interner,
+  )
+  match rebuilt.children[0] {
+    CstElement::Node(n) => {
+      inspect(physical_equal(n, non_detached), content="false")
+      inspect(n.detached, content="true")
+      match n.children[0] {
+        CstElement::Token(tok) => {
+          inspect(tok.text(), content="keep")
+          inspect(
+            physical_equal(tok.unsafe_backing_source(), old_source),
+            content="false",
+          )
+        }
+        _ => abort("expected token")
+      }
+    }
+    CstElement::Token(_) => abort("expected node")
+  }
+}

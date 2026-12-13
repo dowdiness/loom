@@ -164,6 +164,8 @@ priv struct ReuseCursor {
   old_root : @seam.CstNode
   old_meta : ReuseMeta
   damage : DamageRange
+  mut root_hint_index : Int32
+  mut root_hint_offset : Int32
 }
 
 ///|
@@ -172,7 +174,40 @@ fn ReuseCursor::ReuseCursor(
   old_meta : ReuseMeta,
   damage : DamageRange,
 ) -> ReuseCursor {
-  { old_root, old_meta, damage, }
+  { old_root, old_meta, damage, root_hint_index: 0, root_hint_offset: 0, }
+}
+
+///|
+fn ReuseCursor::locate_root_child(
+  self : ReuseCursor,
+  target_old_start : Int32,
+) -> @seam.LocatedChild? {
+  let children = self.old_root.children()
+  let len = children.length()
+  if target_old_start >= self.root_hint_offset && self.root_hint_index < len {
+    let mut idx = self.root_hint_index
+    let mut off = self.root_hint_offset
+    let limit = if idx + 4 < len { idx + 4 } else { len }
+    while idx < limit {
+      let elem = children[idx]
+      let next_off = off + elem.text_len()
+      if target_old_start < next_off {
+        self.root_hint_index = idx
+        self.root_hint_offset = off
+        return Some({ element: elem, index: idx, offset: off, })
+      }
+      idx += 1
+      off = next_off
+    }
+  }
+  match self.old_root.locate_child(target_old_start) {
+    Some(located) => {
+      self.root_hint_index = located.index
+      self.root_hint_offset = located.offset
+      Some(located)
+    }
+    None => None
+  }
 }
 
 ///|
@@ -213,9 +248,15 @@ fn ReuseCursor::find_reusable(
   guard self.damage.map_new_to_old(new_start) is Some(target_old_start) else {
     return None
   }
+  let mut at_root = true
   for current_node = self.old_root, current_meta = self.old_meta, current_offset = 0 {
-    guard current_node.locate_child(target_old_start - current_offset)
-      is Some({ element: Node(child_node), index, offset, }) else {
+    let located = if at_root {
+      at_root = false
+      self.locate_root_child(target_old_start)
+    } else {
+      current_node.locate_child(target_old_start - current_offset)
+    }
+    guard located is Some({ element: Node(child_node), index, offset, }) else {
       break None
     }
     guard current_meta[index] is Some(child_meta) else { break None }

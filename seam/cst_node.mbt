@@ -91,6 +91,13 @@ pub fn CstToken::is_source_backed(self : CstToken) -> Bool {
 }
 
 ///|
+/// True when this token does not retain any characters outside its own span
+/// (either a synthetic zero-width token or backed by an exact-length string).
+fn CstToken::is_detached(self : CstToken) -> Bool {
+  !self.source_backed || (self.start == 0 && self.end == self.source.length())
+}
+
+///|
 /// Return this token's text as a zero-copy view into `source`.
 pub fn CstToken::text(self : CstToken) -> StringView {
   self.source.legacy_view(start=self.start, end=self.end)
@@ -262,6 +269,10 @@ pub struct CstNode {
   /// `children.length() > child_offset_index_threshold`.
   /// `child_ends[i]` equals the sum of `children[0..=i].text_len()`.
   priv child_ends : FixedArray[Int32]?
+  /// True when every descendant token is detached from larger source buffers
+  /// (synthetic zero-width or backed by an exact-length canonical string),
+  /// allowing O(1) structural-sharing reuse without retaining old documents.
+  priv detached : Bool
 }
 
 ///|
@@ -314,6 +325,7 @@ fn CstNode::new_owned_validated(
   let mut text_len = 0
   let mut h = combine_hash(policy.semantic_hash, k)
   let mut token_count = 0
+  let mut detached = true
   let mut has_any_error = if is_unclassified {
     false
   } else {
@@ -329,6 +341,9 @@ fn CstNode::new_owned_validated(
     h = combine_hash(h, child_hash(child))
     match child {
       Token(t) => {
+        if detached && !t.is_detached() {
+          detached = false
+        }
         if is_unclassified || !policy.is_trivia(t.kind) {
           token_count = token_count + 1
         }
@@ -337,6 +352,9 @@ fn CstNode::new_owned_validated(
         }
       }
       Node(n) => {
+        if detached && !n.detached {
+          detached = false
+        }
         token_count = token_count + n.token_count
         if !has_any_error && n.has_any_error {
           has_any_error = true
@@ -353,6 +371,7 @@ fn CstNode::new_owned_validated(
     has_any_error,
     hash: h,
     child_ends,
+    detached,
   }
 }
 
@@ -376,6 +395,7 @@ fn CstNode::new_owned(
   let mut text_len = 0
   let mut h = combine_hash(policy.semantic_hash, k)
   let mut token_count = 0
+  let mut detached = true
   let mut has_any_error = if is_unclassified {
     false
   } else {
@@ -391,6 +411,9 @@ fn CstNode::new_owned(
     h = combine_hash(h, child_hash(child))
     match child {
       Token(t) => {
+        if detached && !t.is_detached() {
+          detached = false
+        }
         if is_unclassified || !policy.is_trivia(t.kind) {
           token_count = token_count + 1
         }
@@ -401,6 +424,9 @@ fn CstNode::new_owned(
       Node(n) => {
         if !physical_equal(n.policy, policy) && !policy_equal(n.policy, policy) {
           fail("CstNode: child metadata policy mismatch")
+        }
+        if detached && !n.detached {
+          detached = false
         }
         token_count = token_count + n.token_count
         if !has_any_error && n.has_any_error {
@@ -419,6 +445,7 @@ fn CstNode::new_owned(
     has_any_error,
     policy,
     child_ends,
+    detached,
   }
 }
 

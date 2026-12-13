@@ -56,8 +56,8 @@ priv enum RawEvent {
 pub struct SyntaxContext[T, K] {
   priv source_id : @diagnostic.SourceId
   priv source : String
-  priv tokens : ReadOnlyArray[TokenInfo[T]]
-  priv starts : ReadOnlyArray[Int32]
+  priv tokens : ArrayView[TokenInfo[T]]
+  priv starts : ArrayView[Int32]
   priv mut pos : Int32
   priv events : Array[RawEvent]
   priv diagnostics : Array[@diagnostic.Diagnostic]
@@ -78,7 +78,7 @@ pub struct SyntaxContext[T, K] {
 fn[T, K] SyntaxContext::new(
   source_id : @diagnostic.SourceId,
   source : String,
-  lex : LexResult[T],
+  lex : SessionLexResult[T],
   max_errors : Int32,
   policy : @seam.CstMetadataPolicy,
   trivia_raw_kinds : ReadOnlyArray[@seam.RawKind],
@@ -317,6 +317,7 @@ fn[T, K] SyntaxContext::lower_events(
   self : SyntaxContext[T, K],
   event_buffer : @seam.EventBuffer,
   meta_builder : ReuseMetaBuilder?,
+  direct_reuse : Bool,
 ) -> Unit {
   let wrapper_kinds : Array[@seam.RawKind] = []
   for i = 0; i < self.events.length(); i = i + 1 {
@@ -349,11 +350,15 @@ fn[T, K] SyntaxContext::lower_events(
             }
           }
         }
-        event_buffer.push_parser_reuse_node_rebased(
-          node,
-          self.source,
-          source_start,
-        )
+        if direct_reuse {
+          event_buffer.push(@seam.ParseEvent::ReuseNode(node))
+        } else {
+          event_buffer.push_parser_reuse_node_rebased(
+            node,
+            self.source,
+            source_start,
+          )
+        }
         if meta_builder is Some(builder) {
           builder.record_reused_node(meta, node.text_len())
         }
@@ -385,10 +390,12 @@ fn[T, K] SyntaxContext::lower_events(
 fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
   self : SyntaxContext[T, K],
   event_buffer : @seam.EventBuffer,
+  interning~ : @seam.Interning = Disabled,
 ) -> @seam.SyntaxNode {
   let cst = event_buffer.build_tree(
     @seam.ToRawKind::to_raw(K::root()),
     policy=self.policy,
+    interning~,
   ) catch {
     err => abort("internal CST event stream error: " + @debug.to_string(err))
   }
@@ -402,7 +409,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_once(
 ) -> (@seam.SyntaxNode, DiagnosticSet) {
   self.flush_leading_trivia()
   let event_buffer = @seam.EventBuffer::new()
-  self.lower_events(event_buffer, None)
+  self.lower_events(event_buffer, None, false)
   (
     self.build_syntax_tree(event_buffer),
     DiagnosticSet::from_array(self.diagnostics),
@@ -414,13 +421,14 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_once(
 fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_incremental(
   self : SyntaxContext[T, K],
   reuse_threshold : Int32,
+  interner : @seam.Interner,
 ) -> ParsedRevision {
   self.flush_leading_trivia()
   let event_buffer = @seam.EventBuffer::new()
   let meta_builder = ReuseMetaBuilder(reuse_threshold)
-  self.lower_events(event_buffer, Some(meta_builder))
+  self.lower_events(event_buffer, Some(meta_builder), true)
   {
-    syntax: self.build_syntax_tree(event_buffer),
+    syntax: self.build_syntax_tree(event_buffer, interning=Tokens(interner)),
     diagnostics: DiagnosticSet::from_array(self.diagnostics),
     reuse_count: self.reuse_count,
     reuse_meta: meta_builder.finish_root(self.tokens.length()),
