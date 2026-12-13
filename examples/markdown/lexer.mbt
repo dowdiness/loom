@@ -76,20 +76,6 @@ fn preceded_by_odd_backslashes(input : String, pos : Int32) -> Bool {
 }
 
 ///|
-fn ordered_list_marker_at(input : String, pos : Int32) -> OrderedListMarker? {
-  let digits = count_ordered_marker_digits(input, pos)
-  guard digits > 0 else { return None }
-  guard char_at(input, pos + digits + 1) is Some(' ' | '\t') else {
-    return None
-  }
-  match char_at(input, pos + digits) {
-    Some('.') | Some(')') =>
-      ordered_list_marker_from_text(input[pos:pos + digits + 1].to_owned())
-    _ => None
-  }
-}
-
-///|
 fn find_line_end(input : String, pos : Int32) -> Int32 {
   let mut line_end = pos
   while line_end < input.length() {
@@ -220,28 +206,81 @@ fn is_type6_tag_name(tag : String) -> Bool {
 }
 
 ///|
-fn extract_html_tag_name(line : StringView, pos : Int32) -> (String, Int32)? {
-  guard line.get_char(pos).map_or(false, is_ascii_letter) else { return None }
-  let mut end = pos
-  while end < line.length() {
-    match line.get_char(end) {
-      Some(ch) if is_html_name_char(ch) => end = end + 1
-      _ => break
-    }
-  }
-  Some((line[pos:end].to_owned(), end))
+/// Line-bounded reader that automatically tracks the furthest offset inspected
+/// (`max_read`) across prefix decisions so incremental relex boundaries derive
+/// directly from actual reads without manual extent bookkeeping.
+priv struct LineReader {
+  input : String
+  line_end : Int32
+  mut max_read : Int32
 }
 
 ///|
-fn html_tag_name_follow_is_valid(line : StringView, tag_end : Int32) -> Bool {
-  if tag_end >= line.length() {
-    true
+fn LineReader::new(
+  input : String,
+  start : Int32,
+  line_end : Int32,
+) -> LineReader {
+  { input, line_end, max_read: start, }
+}
+
+///|
+fn LineReader::mark(self : LineReader, end : Int32) -> Unit {
+  let clamped = if end <= self.line_end { end } else { self.line_end }
+  if clamped > self.max_read {
+    self.max_read = clamped
+  }
+}
+
+///|
+/// Peek the character at `pos` within the line, recording the read.
+fn LineReader::peek(self : LineReader, pos : Int32) -> Char? {
+  if pos >= self.line_end {
+    self.mark(self.line_end)
+    None
   } else {
-    match line.get_char(tag_end) {
-      Some(' ') | Some('\t') | Some('/') | Some('>') => true
-      _ => false
+    let next = next_char_offset(self.input, pos)
+    self.mark(next)
+    char_at(self.input, pos)
+  }
+}
+
+///|
+/// Check whether `self.input[pos:self.line_end]` starts with ASCII `prefix`,
+/// recording the furthest offset compared.
+fn LineReader::has_prefix(
+  self : LineReader,
+  pos : Int32,
+  prefix : String,
+) -> Bool {
+  let plen = prefix.length()
+  let mut i = 0
+  while i < plen {
+    match self.peek(pos + i) {
+      Some(ch) if ch == prefix.get_char(i).unwrap() => i += 1
+      _ => return false
     }
   }
+  true
+}
+
+///|
+/// Count consecutive occurrences of ASCII `target` starting at `pos` (up to
+/// `limit` when `limit > 0`), recording the terminating character read.
+fn LineReader::count_char(
+  self : LineReader,
+  pos : Int32,
+  target : Char,
+  limit~ : Int32 = 0,
+) -> Int32 {
+  let mut n = 0
+  while limit == 0 || n < limit {
+    match self.peek(pos + n) {
+      Some(ch) if ch == target => n += 1
+      _ => break
+    }
+  }
+  n
 }
 
 ///|
@@ -296,119 +335,96 @@ fn HtmlBlockKind::interrupts_paragraph(self : HtmlBlockKind) -> Bool {
 }
 
 ///|
-fn classify_html_block_opening(line : StringView) -> HtmlBlockKind? {
-  let trimmed = line.trim_start()
-  guard trimmed.has_prefix("<") else { return None }
-  if trimmed.has_prefix("<!--") {
+/// Classify an HTML block opening at `pos` through `reader`, recording every
+/// character inspected automatically in `reader.max_read`.
+fn classify_html_block_opening_at(
+  reader : LineReader,
+  pos : Int32,
+) -> HtmlBlockKind? {
+  guard reader.peek(pos) is Some('<') else { return None }
+  if reader.has_prefix(pos, "<!--") {
+    reader.mark(reader.line_end)
     return Some(Until("-->"))
   }
-  if trimmed.has_prefix("<?") {
+  if reader.has_prefix(pos, "<?") {
+    reader.mark(reader.line_end)
     return Some(Until("?>"))
   }
-  if trimmed.has_prefix("<![CDATA[") {
+  if reader.has_prefix(pos, "<![CDATA[") {
+    reader.mark(reader.line_end)
     return Some(Until("]]>"))
   }
-  if trimmed.has_prefix("<!") {
-    match trimmed.get_char(2) {
-      Some(ch) if is_ascii_letter(ch) => return Some(Until(">"))
-      _ => return None
+  if reader.has_prefix(pos, "<!") {
+    return match reader.peek(pos + 2) {
+      Some(ch) if is_ascii_letter(ch) => {
+        reader.mark(reader.line_end)
+        Some(Until(">"))
+      }
+      _ => None
     }
   }
-  let name_start = if trimmed.has_prefix("</") { 2 } else { 1 }
-  match extract_html_tag_name(trimmed, name_start) {
-    // Type 1 is open tags only (`<pre>`, not `</pre>`), and any complete
-    // closing tag from the Type 1 set terminates the block.
-    Some((tag, tag_end)) if name_start == 1 &&
-      html_tag_name_follow_is_valid(trimmed, tag_end) &&
-      is_type1_tag_name(tag) => Some(Type1("</" + tag.to_lower() + ">"))
-    Some((tag, tag_end)) if html_tag_name_follow_is_valid(trimmed, tag_end) &&
-      is_type6_tag_name(tag) => Some(Type6)
-    Some((_tag, tag_end)) if html_tag_name_follow_is_valid(trimmed, tag_end) &&
-      (name_start == 1 || name_start == 2) &&
-      line_is_complete_type7_html_tag(trimmed) => Some(Type7)
-    _ => None
+  let is_close = reader.peek(pos + 1) is Some('/')
+  let name_start = if is_close { pos + 2 } else { pos + 1 }
+  guard reader.peek(name_start).map_or(false, is_ascii_letter) else {
+    return None
   }
-}
-
-///|
-
-///|
-fn max_i32(a : Int32, b : Int32) -> Int32 {
-  if a > b {
-    a
+  let mut tag_end = name_start + 1
+  let follow = while true {
+    match reader.peek(tag_end) {
+      Some(ch) if is_html_name_char(ch) => tag_end += 1
+      other => break other
+    }
+  } nobreak {
+    None
+  }
+  let valid_follow = match follow {
+    None | Some(' ' | '\t' | '/' | '>') => true
+    _ => false
+  }
+  guard valid_follow else { return None }
+  let tag = reader.input[name_start:tag_end].to_owned()
+  if !is_close && is_type1_tag_name(tag) {
+    reader.mark(reader.line_end)
+    return Some(Type1("</" + tag.to_lower() + ">"))
+  }
+  if is_type6_tag_name(tag) {
+    reader.mark(reader.line_end)
+    return Some(Type6)
+  }
+  reader.mark(reader.line_end)
+  if line_is_complete_type7_html_tag(reader.input[pos:reader.line_end]) {
+    Some(Type7)
   } else {
-    b
+    None
   }
 }
 
 ///|
-fn next_char_clamped(input : String, offset : Int32, limit : Int32) -> Int32 {
-  if offset >= limit {
-    limit
-  } else {
-    next_char_offset(input, offset)
-  }
+fn classify_html_block_opening(line : StringView) -> HtmlBlockKind? {
+  let trimmed = line.trim_start()
+  let start = trimmed.start_offset()
+  let reader = LineReader::new(trimmed.data(), start, start + trimmed.length())
+  classify_html_block_opening_at(reader, start)
 }
 
 ///|
-/// Check whether `input[pos:line_end]` is a thematic break, returning
-/// `(is_thematic_break, read_extent)` where `read_extent` is the furthest
-/// offset inspected.
-fn check_thematic_break(
-  input : String,
-  pos : Int32,
-  line_end : Int32,
-) -> (Bool, Int32) {
-  guard pos < line_end else { return (false, pos) }
-  let marker = match char_at(input, pos) {
+/// Check whether `reader` has a thematic break starting at `pos`.
+fn check_thematic_break(reader : LineReader, pos : Int32) -> Bool {
+  let marker = match reader.peek(pos) {
     Some('-' | '_' | '*' as ch) => ch
-    Some(_) => return (false, next_char_offset(input, pos))
-    None => return (false, pos)
+    _ => return false
   }
   let mut count = 1
-  let mut i = next_char_offset(input, pos)
-  while i < line_end {
-    let next = next_char_offset(input, i)
-    match char_at(input, i) {
+  let mut i = pos + 1
+  while i < reader.line_end {
+    match reader.peek(i) {
       Some(ch) if ch == marker => count += 1
       Some(' ' | '\t') => ()
-      _ => return (false, next)
+      _ => return false
     }
-    i = next
+    i = next_char_offset(reader.input, i)
   }
-  (count >= 3, line_end)
-}
-
-///|
-/// Classify an HTML block opening at `pos` (where `input[pos] == '<'`),
-/// returning `(kind, read_extent)` where `read_extent` is the furthest offset
-/// inspected to make the decision.
-fn classify_html_block_opening_with_extent(
-  input : String,
-  pos : Int32,
-  line_end : Int32,
-) -> (HtmlBlockKind?, Int32) {
-  let line : StringView = input[pos:line_end]
-  match classify_html_block_opening(line) {
-    Some(kind) => (Some(kind), line_end)
-    None => {
-      if line.has_prefix("<!") {
-        let extent = if pos + 9 < line_end { pos + 9 } else { line_end }
-        return (None, extent)
-      }
-      let name_start = if line.has_prefix("</") { 2 } else { 1 }
-      match extract_html_tag_name(line, name_start) {
-        Some((_, tag_end)) =>
-          if html_tag_name_follow_is_valid(line, tag_end) {
-            // Reached Type 7 check which inspects through line_end.
-            (None, line_end)
-          } else {
-            (None, next_char_clamped(input, pos + tag_end, line_end))
-          }
-        None => (None, next_char_clamped(input, pos + name_start, line_end))
-      }
-    }
-  }
+  count >= 3
 }
 
 ///|
@@ -481,13 +497,13 @@ fn opening_fence_mode(
 }
 
 ///|
-fn find_backtick_in_slice(input : String, start : Int32, end : Int32) -> Int32? {
+fn find_backtick_in_line(reader : LineReader, start : Int32) -> Int32? {
   let mut i = start
-  while i < end {
-    match char_at(input, i) {
+  while i < reader.line_end {
+    match reader.peek(i) {
       Some('`') => return Some(i)
       None => break
-      _ => i = next_char_offset(input, i)
+      _ => i = next_char_offset(reader.input, i)
     }
   }
   None
@@ -496,87 +512,43 @@ fn find_backtick_in_slice(input : String, start : Int32, end : Int32) -> Int32? 
 ///|
 priv enum FenceAttempt {
   Opened(MarkdownLexMode)
-  InlineBackticks(len~ : Int32, read_extent~ : Int32)
-  NotAFence(read_extent~ : Int32)
+  InlineBackticks(len~ : Int32)
+  NotAFence
 }
 
 ///|
 fn try_emit_code_fence_line(
-  input : String,
+  reader : LineReader,
   line_start : Int32,
   pos : Int32,
-  line_end : Int32,
   break_end : Int32,
   fence_character : Char,
   quoted : Bool,
+  emit_padding : () -> Unit,
   emit : @loom.LexEmitter[Token],
 ) -> FenceAttempt {
-  if fence_character == '`' {
-    match @payload_lexer.step_lex(input, pos) {
-      @loom.LexStep::Token(
-        @payload_lexer.Token::CodeFenceOpen(length, info_text),
-        len~,
-      ) =>
-        match find_backtick_in_slice(input, pos + length, line_end) {
-          Some(bt_pos) => {
-            emit.token(Backtick, len=length)
-            InlineBackticks(len=length, read_extent=bt_pos + 1)
-          }
-          None => {
-            let mode = opening_fence_mode(
-              input, line_start, pos, length, fence_character, quoted,
-            )
-            emit.token(CodeFenceOpen(length, detach_lexeme(info_text[:])), len~)
-            emit_newline_if_present(emit, line_end, break_end)
-            Opened(mode)
-          }
-        }
-      _ => {
-        let n = count_backticks(input, pos)
-        NotAFence(read_extent=next_char_clamped(input, pos + n, line_end))
-      }
-    }
-  } else {
-    let n = count_fence_characters(input, pos, fence_character)
-    if n < 3 {
-      return NotAFence(read_extent=next_char_clamped(input, pos + n, line_end))
-    }
-    let info : StringView = input[pos + n:line_end]
-    let mode = opening_fence_mode(
-      input, line_start, pos, n, fence_character, quoted,
-    )
-    emit.token(CodeFenceOpen(n, detach_lexeme(info)), len=line_end - pos)
-    emit_newline_if_present(emit, line_end, break_end)
-    Opened(mode)
+  let n = reader.count_char(pos, fence_character)
+  if n < 3 {
+    return NotAFence
   }
-}
-
-///|
-fn try_emit_heading_marker(
-  input : String,
-  pos : Int32,
-  line_end : Int32,
-  emit : @loom.LexEmitter[Token],
-) -> (Int32?, Int32) {
-  match @payload_lexer.step_lex(input, pos) {
-    @loom.LexStep::Token(@payload_lexer.Token::HeadingMarker(level), len~) => {
-      emit.token(HeadingMarker(level), len~)
-      (Some(pos + len), pos + len)
-    }
-    _ => {
-      let n = count_hashes(input, pos)
-      if n > 0 && n <= 6 {
-        if pos + n == line_end {
-          emit.token(HeadingMarker(n), len=n)
-          (Some(line_end), line_end)
-        } else {
-          (None, next_char_clamped(input, pos + n, line_end))
-        }
-      } else {
-        (None, next_char_clamped(input, pos + n, line_end))
-      }
-    }
+  emit_padding()
+  if fence_character == '`' && find_backtick_in_line(reader, pos + n) is Some(_) {
+    emit.token(Backtick, len=n)
+    return InlineBackticks(len=n)
   }
+  reader.mark(reader.line_end)
+  let info : StringView = reader.input[pos + n:reader.line_end]
+  let mode = opening_fence_mode(
+    reader.input,
+    line_start,
+    pos,
+    n,
+    fence_character,
+    quoted,
+  )
+  emit.token(CodeFenceOpen(n, detach_lexeme(info)), len=reader.line_end - pos)
+  emit_newline_if_present(emit, reader.line_end, break_end)
+  Opened(mode)
 }
 
 ///|
@@ -667,10 +639,10 @@ priv enum PrefixState {
 }
 
 ///|
-/// Lex from `LineStart` as a single chunk: parse the line's prefix once,
-/// tracking the exact `read_extent` of every prefix decision, then emit
-/// inline tokens until `cur >= read_extent` (switching to resumable `Inline`)
-/// or until the end of the line (switching to `LineStart`).
+/// Lex from `LineStart` as a single chunk: parse the line's prefix once through
+/// `LineReader` (automatically recording `max_read`), then emit inline tokens
+/// until `cur >= reader.max_read` (switching to resumable `Inline`) or until
+/// line end (switching to `LineStart`).
 fn lex_line_start_chunk(
   input : String,
   line_start : Int32,
@@ -678,410 +650,208 @@ fn lex_line_start_chunk(
 ) -> MarkdownLexMode {
   let line_end = find_line_end(input, line_start)
   let break_end = line_end_including_break(input, line_end)
+  let reader = LineReader::new(input, line_start, line_end)
   let mut cur = line_start
-  let mut read_extent = line_start
   let mut state = AtLineStart
   // Memoize the most recent failed thematic-break scan on this line so
   // repeated identical markers (e.g. 1024 `- ` markers) stay O(N).
   let mut non_tb_char : Char = '\u{0}'
   let mut non_tb_stop : Int32 = -1
   let check_tb = fn(pos : Int32) -> Bool {
-    match char_at(input, pos) {
+    match reader.peek(pos) {
       Some(ch) if ch == non_tb_char && pos < non_tb_stop => {
-        read_extent = max_i32(read_extent, non_tb_stop)
+        reader.mark(non_tb_stop)
         false
       }
       Some('-' | '_' | '*' as ch) => {
-        let (is_tb, extent) = check_thematic_break(input, pos, line_end)
-        read_extent = max_i32(read_extent, extent)
+        let prev_max = reader.max_read
+        reader.max_read = pos
+        let is_tb = check_thematic_break(reader, pos)
+        let extent = reader.max_read
+        reader.mark(prev_max)
         if !is_tb {
           non_tb_char = ch
           non_tb_stop = extent
         }
         is_tb
       }
-      _ => {
-        read_extent = max_i32(
-          read_extent,
-          next_char_clamped(input, pos, line_end),
-        )
-        false
-      }
+      _ => false
     }
   }
   while cur < line_end {
-    match state {
-      AtLineStart | AfterBlockQuote => {
-        let quoted = state is AfterBlockQuote
-        match char_at(input, cur) {
-          Some(' ' | '\t') => {
-            let (indent_end, _) = leading_indent_end_offset_and_column(
-              input, cur, 0,
-            )
-            if indent_end >= line_end {
-              emit.token(BlankLine, len=break_end - cur)
-              return LineStart
-            }
-            read_extent = max_i32(
-              read_extent,
-              next_char_clamped(input, indent_end, line_end),
-            )
-            emit.token(
-              Indentation(detach_lexeme(input[cur:indent_end])),
-              len=indent_end - cur,
-            )
-            cur = indent_end
-            continue
-          }
-          Some('<') => {
-            let (kind, extent) = classify_html_block_opening_with_extent(
-              input, cur, line_end,
-            )
-            read_extent = max_i32(read_extent, extent)
-            match kind {
-              Some(kind) =>
-                return emit_html_block_open_line(
-                  input,
-                  cur,
-                  line_end,
-                  break_end,
-                  kind,
-                  emit,
-                  defer_type6_body=quoted,
-                )
-              None => break
-            }
-          }
-          Some('`' | '~' as fence) =>
-            match
-              try_emit_code_fence_line(
-                input, line_start, cur, line_end, break_end, fence, quoted, emit,
-              ) {
-              Opened(mode) => return mode
-              InlineBackticks(len~, read_extent=extent) => {
-                read_extent = max_i32(read_extent, extent)
-                cur += len
-                break
-              }
-              NotAFence(read_extent=extent) => {
-                read_extent = max_i32(read_extent, extent)
-                break
-              }
-            }
-          Some('-' | '_' | '*' as ch) => {
-            if check_tb(cur) {
-              emit.token(ThematicBreak, len=line_end - cur)
-              if break_end > line_end {
-                emit.token(BlankLine, len=break_end - line_end)
-              }
-              return LineStart
-            }
-            if ch == '_' {
-              break
-            }
-            match char_at(input, cur + 1) {
-              Some(' ' | '\t') => {
-                read_extent = max_i32(read_extent, cur + 2)
-                emit.token(ListMarker, len=2)
-                cur += 2
-                state = AfterListMarker
-                continue
-              }
-              _ if cur + 1 == line_end => {
-                read_extent = max_i32(read_extent, line_end)
-                emit.token(ListMarker, len=1)
-                cur = line_end
-                state = AfterListMarker
-                break
-              }
-              _ => {
-                read_extent = max_i32(
-                  read_extent,
-                  next_char_clamped(input, cur + 1, line_end),
-                )
-                break
-              }
-            }
-          }
-          Some('+') =>
-            match char_at(input, cur + 1) {
-              Some(' ' | '\t') => {
-                read_extent = max_i32(read_extent, cur + 2)
-                emit.token(ListMarker, len=2)
-                cur += 2
-                state = AfterListMarker
-                continue
-              }
-              _ if cur + 1 == line_end => {
-                read_extent = max_i32(read_extent, line_end)
-                emit.token(ListMarker, len=1)
-                cur = line_end
-                state = AfterListMarker
-                break
-              }
-              _ => {
-                read_extent = max_i32(
-                  read_extent,
-                  next_char_clamped(input, cur + 1, line_end),
-                )
-                break
-              }
-            }
-          Some('#') => {
-            let (next_cur, extent) = try_emit_heading_marker(
-              input, cur, line_end, emit,
-            )
-            read_extent = max_i32(read_extent, extent)
-            match next_cur {
-              Some(next_cur) => cur = next_cur
-              None => ()
-            }
-            break
-          }
-          Some('>') => {
-            let len = match char_at(input, cur + 1) {
-              Some(' ' | '\t') => 2
-              _ => 1
-            }
-            read_extent = max_i32(
-              read_extent,
-              next_char_clamped(input, cur + 1, line_end),
-            )
-            emit.token(BlockQuoteMarker, len~)
-            cur += len
-            state = AfterBlockQuote
-            continue
-          }
-          Some(ch) if is_decimal_digit(ch) => {
-            let digits = count_ordered_marker_digits(input, cur)
-            match ordered_list_marker_at(input, cur) {
-              Some(marker) => {
-                let marker_len = digits + 2
-                read_extent = max_i32(read_extent, cur + marker_len)
-                emit.token(OrderedListMarker(marker), len=marker_len)
-                cur += marker_len
-                state = AfterListMarker
-                continue
-              }
-              None => {
-                let delim_pos = cur + digits
-                if delim_pos + 1 == line_end &&
-                  char_at(input, delim_pos) is Some('.' | ')') {
-                  match
-                    ordered_list_marker_from_text(
-                      input[cur:delim_pos + 1].to_owned(),
-                    ) {
-                    Some(marker) => {
-                      read_extent = max_i32(read_extent, line_end)
-                      emit.token(OrderedListMarker(marker), len=digits + 1)
-                      cur = line_end
-                      state = AfterListMarker
-                      break
-                    }
-                    None => {
-                      read_extent = max_i32(read_extent, line_end)
-                      break
-                    }
-                  }
-                }
-                let probe_end = if delim_pos + 1 < line_end {
-                  next_char_clamped(input, delim_pos + 1, line_end)
-                } else {
-                  line_end
-                }
-                read_extent = max_i32(read_extent, probe_end)
-                break
-              }
-            }
-          }
-          _ => {
-            read_extent = max_i32(
-              read_extent,
-              next_char_clamped(input, cur, line_end),
-            )
-            break
-          }
-        }
+    let after_list = state is AfterListMarker
+    let quoted = state is AfterBlockQuote
+    let mut probe = cur
+    if after_list {
+      // Optional spaces/tabs before a nested block start are emitted as `Text`
+      // only when a nested block start follows; otherwise they merge into the
+      // following inline `Text` token.
+      while reader.peek(probe) is Some(' ' | '\t') {
+        probe += 1
       }
-      AfterListMarker => {
-        // Optional spaces/tabs before a nested block start are emitted as
-        // `Text` ONLY when a nested block start actually follows; otherwise
-        // they stay merged with the following inline text run.
-        let mut probe = cur
-        while probe < line_end && char_at(input, probe) is Some(' ' | '\t') {
-          probe += 1
+      if probe >= line_end {
+        break
+      }
+    } else if reader.peek(cur) is Some(' ' | '\t') {
+      let (indent_end, _) = leading_indent_end_offset_and_column(input, cur, 0)
+      if indent_end >= line_end {
+        reader.mark(line_end)
+        emit.token(BlankLine, len=break_end - cur)
+        return LineStart
+      }
+      ignore(reader.peek(indent_end))
+      emit.token(
+        Indentation(detach_lexeme(input[cur:indent_end])),
+        len=indent_end - cur,
+      )
+      cur = indent_end
+      continue
+    }
+    let emit_padding = fn() {
+      if probe > cur {
+        emit.token(Text(detach_lexeme(input[cur:probe])), len=probe - cur)
+      }
+    }
+    match reader.peek(probe) {
+      Some('-' | '_' | '*' | '+' as ch) => {
+        if ch != '+' && check_tb(probe) {
+          if after_list {
+            break
+          }
+          emit.token(ThematicBreak, len=line_end - probe)
+          if break_end > line_end {
+            emit.token(BlankLine, len=break_end - line_end)
+          }
+          return LineStart
         }
-        if probe >= line_end {
+        if ch == '_' {
           break
         }
-        let emit_padding = fn() {
-          if probe > cur {
-            emit.token(Text(detach_lexeme(input[cur:probe])), len=probe - cur)
+        match reader.peek(probe + 1) {
+          Some(' ' | '\t') => {
+            emit_padding()
+            emit.token(ListMarker, len=2)
+            cur = probe + 2
+            state = AfterListMarker
+            continue
+          }
+          None => {
+            emit_padding()
+            emit.token(ListMarker, len=1)
+            cur = line_end
+            state = AfterListMarker
+            break
+          }
+          Some(_) => break
+        }
+      }
+      Some(ch) if is_decimal_digit(ch) => {
+        let mut digits = 1
+        while digits < 9 {
+          match reader.peek(probe + digits) {
+            Some(d) if is_decimal_digit(d) => digits += 1
+            _ => break
           }
         }
-        match char_at(input, probe) {
-          Some('-' | '*' | '+') => {
-            let is_tb = if char_at(input, probe) is Some('+') {
-              false
-            } else {
-              check_tb(probe)
-            }
-            if is_tb {
-              break
-            }
-            match char_at(input, probe + 1) {
-              Some(' ' | '\t') => {
-                read_extent = max_i32(read_extent, probe + 2)
-                emit_padding()
-                emit.token(ListMarker, len=2)
-                cur = probe + 2
-                continue
-              }
-              _ if probe + 1 == line_end => {
-                read_extent = max_i32(read_extent, line_end)
-                emit_padding()
-                emit.token(ListMarker, len=1)
-                cur = line_end
-                break
-              }
-              _ => {
-                read_extent = max_i32(
-                  read_extent,
-                  next_char_clamped(input, probe + 1, line_end),
-                )
-                break
-              }
-            }
-          }
-          Some(ch) if is_decimal_digit(ch) => {
-            let digits = count_ordered_marker_digits(input, probe)
-            match ordered_list_marker_at(input, probe) {
+        let delim_pos = probe + digits
+        guard reader.peek(delim_pos) is Some('.' | ')') else { break }
+        match reader.peek(delim_pos + 1) {
+          Some(' ' | '\t') =>
+            match
+              ordered_list_marker_from_text(
+                input[probe:delim_pos + 1].to_owned(),
+              ) {
               Some(marker) => {
                 let marker_len = digits + 2
-                read_extent = max_i32(read_extent, probe + marker_len)
                 emit_padding()
                 emit.token(OrderedListMarker(marker), len=marker_len)
                 cur = probe + marker_len
+                state = AfterListMarker
                 continue
               }
-              None => {
-                let probe_end = if probe + digits + 1 < line_end {
-                  next_char_clamped(input, probe + digits + 1, line_end)
-                } else {
-                  line_end
-                }
-                read_extent = max_i32(read_extent, probe_end)
+              None => break
+            }
+          None if !after_list =>
+            match
+              ordered_list_marker_from_text(
+                input[probe:delim_pos + 1].to_owned(),
+              ) {
+              Some(marker) => {
+                emit_padding()
+                emit.token(OrderedListMarker(marker), len=digits + 1)
+                cur = line_end
+                state = AfterListMarker
                 break
               }
+              None => break
             }
-          }
-          Some('#') => {
-            let n = count_hashes(input, probe)
-            if n > 0 && n <= 6 {
-              match char_at(input, probe + n) {
-                Some(' ' | '\t') => {
-                  read_extent = max_i32(read_extent, probe + n + 1)
-                  emit_padding()
-                  emit.token(HeadingMarker(n), len=n + 1)
-                  cur = probe + n + 1
-                  break
-                }
-                _ if probe + n == line_end => {
-                  read_extent = max_i32(read_extent, line_end)
-                  emit_padding()
-                  emit.token(HeadingMarker(n), len=n)
-                  cur = line_end
-                  break
-                }
-                _ => {
-                  read_extent = max_i32(
-                    read_extent,
-                    next_char_clamped(input, probe + n, line_end),
-                  )
-                  break
-                }
-              }
-            } else {
-              read_extent = max_i32(
-                read_extent,
-                next_char_clamped(input, probe + n, line_end),
-              )
-              break
-            }
-          }
-          Some('>') => {
-            let len = match char_at(input, probe + 1) {
-              Some(' ' | '\t') => 2
-              _ => 1
-            }
-            read_extent = max_i32(
-              read_extent,
-              next_char_clamped(input, probe + 1, line_end),
-            )
-            emit_padding()
-            emit.token(BlockQuoteMarker, len~)
-            cur = probe + len
-            state = AfterBlockQuote
-            continue
-          }
-          Some('`' | '~' as fence) => {
-            let n = count_fence_characters(input, probe, fence)
-            if n >= 3 {
-              emit_padding()
-              match
-                try_emit_code_fence_line(
-                  input, line_start, probe, line_end, break_end, fence, false, emit,
-                ) {
-                Opened(mode) => return mode
-                InlineBackticks(len~, read_extent=extent) => {
-                  read_extent = max_i32(read_extent, extent)
-                  cur = probe + len
-                  break
-                }
-                NotAFence(read_extent=extent) => {
-                  read_extent = max_i32(read_extent, extent)
-                  cur = probe
-                  break
-                }
-              }
-            } else {
-              read_extent = max_i32(
-                read_extent,
-                next_char_clamped(input, probe + n, line_end),
-              )
-              break
-            }
-          }
-          Some('<') => {
-            let (kind, extent) = classify_html_block_opening_with_extent(
-              input, probe, line_end,
-            )
-            read_extent = max_i32(read_extent, extent)
-            match kind {
-              Some(Type6) => {
-                emit_padding()
-                return emit_html_block_open_line(
-                  input,
-                  probe,
-                  line_end,
-                  break_end,
-                  Type6,
-                  emit,
-                  defer_type6_body=true,
-                )
-              }
-              _ => break
-            }
-          }
-          _ => {
-            read_extent = max_i32(
-              read_extent,
-              next_char_clamped(input, probe, line_end),
-            )
-            break
-          }
+          _ => break
         }
       }
+      Some('#') => {
+        let n = reader.count_char(probe, '#', limit=6)
+        match reader.peek(probe + n) {
+          Some(' ' | '\t') => {
+            emit_padding()
+            emit.token(HeadingMarker(n), len=n + 1)
+            cur = probe + n + 1
+          }
+          None => {
+            emit_padding()
+            emit.token(HeadingMarker(n), len=n)
+            cur = line_end
+          }
+          Some(_) => ()
+        }
+        break
+      }
+      Some('>') => {
+        let len = if reader.peek(probe + 1) is Some(' ' | '\t') { 2 } else { 1 }
+        emit_padding()
+        emit.token(BlockQuoteMarker, len~)
+        cur = probe + len
+        state = AfterBlockQuote
+        continue
+      }
+      Some('`' | '~' as fence) =>
+        match
+          try_emit_code_fence_line(
+            reader, line_start, probe, break_end, fence, quoted, emit_padding, emit,
+          ) {
+          Opened(mode) => return mode
+          InlineBackticks(len~) => {
+            cur = probe + len
+            break
+          }
+          NotAFence => break
+        }
+      Some('<') =>
+        match classify_html_block_opening_at(reader, probe) {
+          Some(Type6) if after_list => {
+            emit_padding()
+            return emit_html_block_open_line(
+              input,
+              probe,
+              line_end,
+              break_end,
+              Type6,
+              emit,
+              defer_type6_body=true,
+            )
+          }
+          Some(kind) if !after_list =>
+            return emit_html_block_open_line(
+              input,
+              probe,
+              line_end,
+              break_end,
+              kind,
+              emit,
+              defer_type6_body=quoted,
+            )
+          _ => break
+        }
+      _ => break
     }
   }
   // Empty line or trailing empty after BlockQuoteMarker -> BlankLine.
@@ -1095,10 +865,10 @@ fn lex_line_start_chunk(
     }
     return LineStart
   }
-  // Emit inline tokens until we have passed `read_extent`, so the subsequent
-  // `Inline` step boundary is guaranteed not to have been read by any prefix
-  // decision.
-  while cur < line_end && (cur < read_extent || cur == line_start) {
+  // Emit inline tokens until we have passed `reader.max_read`, so the
+  // subsequent `Inline` step boundary is guaranteed not to have been read by
+  // any prefix decision.
+  while cur < line_end && (cur < reader.max_read || cur == line_start) {
     cur = emit_inline_token(input, cur, emit)
   }
   if cur < line_end {

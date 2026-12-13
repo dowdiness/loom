@@ -150,53 +150,100 @@ fn diag_end(diag : @diagnostic.Diagnostic) -> Int32 {
 }
 
 ///|
-/// Applies one `LexStep` at `pos`, appending to `tokens`/`starts`/`diags`.
-/// Returns `Some(next_pos)` to continue or `None` on `Done`.
-fn[T : TokenKinds] apply_lex_step(
+/// Token sink for lexer steps, used directly by `StatefulLexer::chunked`
+/// and internally by single-token stateless/stateful lexers.
+///
+/// Tokens emitted within one chunk form an atomic lookahead unit: only the
+/// chunk's entry boundary (when `can_resume(mode)` is true) is eligible for
+/// incremental relex resumption and convergence.
+pub struct LexEmitter[T] {
+  priv mut pos : Int32
+  priv total : Int32
+  priv source_id : @diagnostic.SourceId
+  priv tokens : Array[TokenInfo[T]]
+  priv starts : Array[Int32]
+  priv diags : Array[@diagnostic.Diagnostic]
+  priv mut count : Int32
+}
+
+///|
+pub fn[T] LexEmitter::token(
+  self : LexEmitter[T],
+  tok : T,
+  len~ : Int32,
+) -> Unit {
+  if len <= 0 || self.pos + len > self.total {
+    abort(
+      "LexEmitter::token length must be positive and within remaining source",
+    )
+  }
+  self.tokens.push(TokenInfo(tok, len~))
+  self.starts.push(self.pos)
+  self.pos += len
+  self.count += 1
+}
+
+///|
+pub fn[T : TokenKinds] LexEmitter::invalid(
+  self : LexEmitter[T],
+  offset~ : Int32,
+  len~ : Int32,
+  message~ : String,
+) -> Unit {
+  if offset < 0 || len <= 0 || self.pos + offset + len > self.total {
+    abort(
+      "LexEmitter::invalid span must be positive and within remaining source",
+    )
+  }
+  let step_len = offset + len
+  let diag_start = self.pos + offset
+  let diag_end = diag_start + len
+  self.tokens.push(TokenInfo(T::error(), len=step_len))
+  self.starts.push(self.pos)
+  self.diags.push(
+    make_diagnostic(self.source_id, "lexer", diag_start, diag_end, message),
+  )
+  self.pos += step_len
+  self.count += 1
+}
+
+///|
+pub fn[T : TokenKinds] LexEmitter::incomplete(
+  self : LexEmitter[T],
+  expected~ : String,
+) -> Unit {
+  let rem_len = self.total - self.pos
+  let msg = "incomplete token: expected " + expected
+  self.tokens.push(TokenInfo(T::error(), len=rem_len))
+  self.starts.push(self.pos)
+  self.diags.push(
+    make_diagnostic(self.source_id, "lexer", self.pos, self.total, msg),
+  )
+  self.pos = self.total
+  self.count += 1
+}
+
+///|
+/// Applies one `LexStep` to this emitter. Returns `true` to continue or `false`
+/// on `Done`.
+fn[T : TokenKinds] LexEmitter::apply_step(
+  self : LexEmitter[T],
   lex_step : LexStep[T],
-  pos : Int32,
-  total : Int32,
-  source_id : @diagnostic.SourceId,
-  tokens : Array[TokenInfo[T]],
-  starts : Array[Int32],
-  diags : Array[@diagnostic.Diagnostic],
-) -> Int32? {
+) -> Bool {
   match lex_step {
     Token(tok, len~) => {
-      if len <= 0 || pos + len > total {
-        abort(
-          "LexStep::Token length must be positive and within remaining source",
-        )
-      }
-      tokens.push(TokenInfo(tok, len~))
-      starts.push(pos)
-      Some(pos + len)
+      self.token(tok, len~)
+      true
     }
     Invalid(offset~, len~, message~) => {
-      if offset < 0 || len <= 0 || pos + offset + len > total {
-        abort(
-          "LexStep::Invalid span must be positive and within remaining source",
-        )
-      }
-      let step_len = offset + len
-      let diag_start = pos + offset
-      let diag_end = diag_start + len
-      tokens.push(TokenInfo(T::error(), len=step_len))
-      starts.push(pos)
-      diags.push(
-        make_diagnostic(source_id, "lexer", diag_start, diag_end, message),
-      )
-      Some(pos + step_len)
+      self.invalid(offset~, len~, message~)
+      true
     }
     Incomplete(expected~) => {
-      let rem_len = total - pos
-      let msg = "incomplete token: expected " + expected
-      tokens.push(TokenInfo(T::error(), len=rem_len))
-      starts.push(pos)
-      diags.push(make_diagnostic(source_id, "lexer", pos, total, msg))
-      Some(total)
+      self.incomplete(expected~)
+      true
     }
-    Done => None
+    Done => false
   }
 }
 
@@ -445,21 +492,19 @@ fn[T : TokenKinds] open_stateless_session(
     let tokens : Array[TokenInfo[T]] = []
     let starts : Array[Int32] = []
     let diags : Array[@diagnostic.Diagnostic] = []
-    let mut pos = 0
     let total = source.length()
-    while pos < total {
-      match
-        apply_lex_step(
-          step(source[pos:]),
-          pos,
-          total,
-          source_id,
-          tokens,
-          starts,
-          diags,
-        ) {
-        Some(next_pos) => pos = next_pos
-        None => break
+    let emitter : LexEmitter[T] = {
+      pos: 0,
+      total,
+      source_id,
+      tokens,
+      starts,
+      diags,
+      count: 0,
+    }
+    while emitter.pos < total {
+      if !emitter.apply_step(step(source[emitter.pos:])) {
+        break
       }
     }
     prev_tokens = tokens
@@ -496,12 +541,20 @@ fn[T : TokenKinds] open_stateless_session(
         diags.push(d)
       }
     }
-    let mut pos = relex_start
     let total = source.length()
+    let emitter : LexEmitter[T] = {
+      pos: relex_start,
+      total,
+      source_id,
+      tokens: mid_tokens,
+      starts: mid_starts,
+      diags,
+      count: 0,
+    }
     let mut converged_old_idx : Int32? = None
-    while pos < total {
-      if pos > damage.new_end {
-        let old_pos = pos - damage.delta
+    while emitter.pos < total {
+      if emitter.pos > damage.new_end {
+        let old_pos = emitter.pos - damage.delta
         match find_start_index(prev_starts[:], old_pos) {
           Some(old_idx) => {
             converged_old_idx = Some(old_idx)
@@ -510,18 +563,8 @@ fn[T : TokenKinds] open_stateless_session(
           None => ()
         }
       }
-      match
-        apply_lex_step(
-          step(source[pos:]),
-          pos,
-          total,
-          source_id,
-          mid_tokens,
-          mid_starts,
-          diags,
-        ) {
-        Some(next_pos) => pos = next_pos
-        None => break
+      if !emitter.apply_step(step(source[emitter.pos:])) {
+        break
       }
     }
     match converged_old_idx {
@@ -590,79 +633,6 @@ fn[T] find_keep_count(
     }
   }
   lo
-}
-
-///|
-/// Token sink for multi-token (`StatefulLexer::chunked`) lexer steps.
-///
-/// Tokens emitted within one chunk form an atomic lookahead unit: only the
-/// chunk's entry boundary (when `can_resume(mode)` is true) is eligible for
-/// incremental relex resumption and convergence.
-pub struct LexEmitter[T] {
-  priv mut pos : Int32
-  priv total : Int32
-  priv source_id : @diagnostic.SourceId
-  priv tokens : Array[TokenInfo[T]]
-  priv starts : Array[Int32]
-  priv diags : Array[@diagnostic.Diagnostic]
-  priv mut count : Int32
-}
-
-///|
-pub fn[T] LexEmitter::token(
-  self : LexEmitter[T],
-  tok : T,
-  len~ : Int32,
-) -> Unit {
-  if len <= 0 || self.pos + len > self.total {
-    abort(
-      "LexEmitter::token length must be positive and within remaining source",
-    )
-  }
-  self.tokens.push(TokenInfo(tok, len~))
-  self.starts.push(self.pos)
-  self.pos += len
-  self.count += 1
-}
-
-///|
-pub fn[T : TokenKinds] LexEmitter::invalid(
-  self : LexEmitter[T],
-  offset~ : Int32,
-  len~ : Int32,
-  message~ : String,
-) -> Unit {
-  if offset < 0 || len <= 0 || self.pos + offset + len > self.total {
-    abort(
-      "LexEmitter::invalid span must be positive and within remaining source",
-    )
-  }
-  let step_len = offset + len
-  let diag_start = self.pos + offset
-  let diag_end = diag_start + len
-  self.tokens.push(TokenInfo(T::error(), len=step_len))
-  self.starts.push(self.pos)
-  self.diags.push(
-    make_diagnostic(self.source_id, "lexer", diag_start, diag_end, message),
-  )
-  self.pos += step_len
-  self.count += 1
-}
-
-///|
-pub fn[T : TokenKinds] LexEmitter::incomplete(
-  self : LexEmitter[T],
-  expected~ : String,
-) -> Unit {
-  let rem_len = self.total - self.pos
-  let msg = "incomplete token: expected " + expected
-  self.tokens.push(TokenInfo(T::error(), len=rem_len))
-  self.starts.push(self.pos)
-  self.diags.push(
-    make_diagnostic(self.source_id, "lexer", self.pos, self.total, msg),
-  )
-  self.pos = self.total
-  self.count += 1
 }
 
 ///|
@@ -872,13 +842,7 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
     initial_mode~,
     step=fn(view, mode, emit) {
       let (lex_step, next_mode) = step(view, mode)
-      match lex_step {
-        Token(tok, len~) => emit.token(tok, len~)
-        Invalid(offset~, len~, message~) =>
-          emit.invalid(offset~, len~, message~)
-        Incomplete(expected~) => emit.incomplete(expected~)
-        Done => ()
-      }
+      ignore(emit.apply_step(lex_step))
       next_mode
     },
     can_resume=resume_pred,

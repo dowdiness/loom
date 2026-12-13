@@ -68,10 +68,12 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(
 
 Markdown switches to `StatefulLexer::chunked(..., can_resume=fn(_) { true })`:
 
-- `LineStart` lexes the line prefix (and, when a prefix decision reads further
-  into the line, continues emitting inline tokens until the cursor reaches the
-  furthest offset read, `read_extent`) within a single chunk before returning
-  `Inline` (or `LineStart` at line end, or a block mode for code/HTML blocks).
+- `LineStart` lexes the line prefix through a stack-local `LineReader` that
+  automatically records `max_read` (`read_extent`) on every character peek,
+  prefix check, or count read. When a prefix decision reads further into the
+  line, the chunk continues emitting inline tokens until the cursor reaches
+  `read_extent` before returning `Inline` (or `LineStart` at line end, or a
+  block mode for code/HTML blocks).
 - Because all tokens up to `read_extent` are interior tokens of that chunk,
   their `prev_modes` entries are `None` automatically. Every subsequent token
   on the line enters `Inline` as a standalone single-token chunk with
@@ -80,7 +82,8 @@ Markdown switches to `StatefulLexer::chunked(..., can_resume=fn(_) { true })`:
   `CodeBlock`, `QuotedCodeBlock`, `HtmlBlockRaw`, `HtmlBlockUntil`), removing
   `BlockQuoteLineStart`, `InlineAfterLineAnchor`, and `HtmlBlockEndLine`.
 - `lexer_line_facts.mbt`, `markdown_lex_session.mbt`, `LineFactsCache`,
-  `SourceCache`, `CachedLineEnd`, and `MarkdownLexSession` are deleted.
+  `SourceCache`, `CachedLineEnd`, `MarkdownLexSession`, and the partial
+  `@payload_lexer` delegation in `examples/markdown/lexer.mbt` are deleted.
 - Within a single `LineStart` chunk, repeated thematic-break checks across
   chained same-line list markers (e.g. 1024 `- ` markers) use a 2-variable
   stack-local memo `(non_tb_char, non_tb_stop)` to preserve $O(N)$ scanning
@@ -104,11 +107,11 @@ Measured with `moon bench --release` on `feat/chunked-lexer-markdown-read-extent
 
 | Benchmark | Target | Before (baseline) | After (`#972`) |
 | --- | --- | ---: | ---: |
-| `same-line list facts: 1024 markers` | wasm-gc | `3.14 ms` (`bench-baseline.tsv`) | `180.73 µs ± 2.54 µs` |
-| `same-line list facts: 1024 markers stateless control` | wasm-gc | `17.75 ms` (`bench-baseline.tsv`) | `176.58 µs ± 3.41 µs` |
+| `same-line list facts: 1024 markers` | wasm-gc | `3.14 ms` (`bench-baseline.tsv`) | `226.16 µs ± 5.16 µs` |
+| `same-line list facts: 1024 markers stateless control` | wasm-gc | `17.75 ms` (`bench-baseline.tsv`) | `220.92 µs ± 3.83 µs` |
 | `same-line list facts: 1024 markers` | JS | — | `125.06 µs ± 4.45 µs` |
-| `integrated session replay: 1024 lines` | wasm-gc | `433.33 µs` (`2026-08-09` ADR) | `398.96 µs ± 29.99 µs` |
-| `integrated stateless replay control: 1024 lines` | wasm-gc | `70.24 ms` (`2026-08-09` ADR) | `362.27 µs ± 4.45 µs` |
+| `integrated session replay: 1024 lines` | wasm-gc | `433.33 µs` (`2026-08-09` ADR) | `356.42 µs ± 7.72 µs` |
+| `integrated stateless replay control: 1024 lines` | wasm-gc | `70.24 ms` (`2026-08-09` ADR) | `356.47 µs ± 12.32 µs` |
 | `integrated session replay: 1024 lines` | JS | `370.55 µs` (`2026-08-09` ADR) | `482.26 µs ± 5.62 µs` |
 | `integrated stateless replay control: 1024 lines` | JS | `59.70 ms` (`2026-08-09` ADR) | `504.88 µs ± 8.66 µs` |
 
