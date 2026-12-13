@@ -13,6 +13,11 @@ let cst_fold_compaction_interval : Int32 = 64
 
 ///|
 /// Memoizing CST-to-AST fold keyed by green `CstNode`.
+///
+/// Ownership contract: `CstFold` caches and returns `Ast` values by reference
+/// on equal-CST subtree hits. `Ast` must be externally immutable, using
+/// `ReadOnlyArray[T]` for any exposed sequence payload or accessor; mutating a
+/// returned `Ast` in place corrupts cached subtrees.
 pub struct CstFold[Ast] {
   priv algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast
   priv mut cache : @hashmap.HashMap[@seam.CstNode, Ast]

@@ -188,3 +188,83 @@ test "SemanticWatch retains last-good model as sum-type AnalysisState" {
     Rejected(..) => fail("expected Current")
   }
 }
+
+///|
+#derive(Eq, Debug)
+enum ImmutableWordAst {
+  Doc(ReadOnlyArray[ImmutableWordAst])
+  WordLeaf(String)
+}
+
+///|
+test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating" {
+  let id = @diagnostic.SourceId("immutable_ast.txt")
+  let rp = @reactive.ReactiveParser(id, "alpha beta", word_lang)
+  let mut fold_root_calls = 0
+  let fold : @loom.CstFold[ImmutableWordAst] = @loom.CstFold(fn(node, recurse) {
+    if node.kind() == @seam.ToRawKind::to_raw(Root) {
+      fold_root_calls += 1
+    }
+    if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
+      WordLeaf(node.text())
+    } else {
+      let children : Array[ImmutableWordAst] = []
+      for child in node.children() {
+        children.push(recurse(child))
+      }
+      Doc(ReadOnlyArray::from_array(children))
+    }
+  })
+  let ast = rp.derive_ast(fold)
+  let mut downstream_runs = 0
+  let summary = @incr.Derived(
+    rp.runtime(),
+    () => {
+      downstream_runs += 1
+      match ast.read_or_abort() {
+        Doc(items) => items.length()
+        WordLeaf(_) => 1
+      }
+    },
+    label="immutable_ast_summary",
+  )
+
+  assert_eq(summary.read_or_abort(), 2)
+  assert_eq(downstream_runs, 1)
+  match ast.read_or_abort() {
+    Doc(items) => {
+      assert_eq(items.length(), 2)
+      assert_eq(items[0], WordLeaf("alpha"))
+      assert_eq(items[1], WordLeaf("beta"))
+    }
+    WordLeaf(_) => fail("expected Doc")
+  }
+
+  // Trivia-only edit: AST is structurally equal, so Derived backdates and
+  // downstream does not recompute while CstFold reuses unchanged WordNodes.
+  let trivia_edit = @text_change.ChangeSet(source_length=10, changes=[
+    @text_change.ReplaceRange(start=5, delete_len=1, inserted="   "),
+  ])
+  rp.apply_changes(trivia_edit)
+  assert_eq(summary.read_or_abort(), 2)
+  assert_eq(downstream_runs, 1)
+  assert_true(fold.stats().reused > 0)
+
+  // Structural edit: appends a third word; previous two WordNodes stay reused.
+  let cur_len = rp.source().read_or_abort().length()
+  let add_word = @text_change.ChangeSet(source_length=cur_len, changes=[
+    @text_change.ReplaceRange(start=cur_len, delete_len=0, inserted=" gamma"),
+  ])
+  rp.apply_changes(add_word)
+  assert_eq(summary.read_or_abort(), 3)
+  assert_eq(downstream_runs, 2)
+  assert_true(fold.stats().reused >= 2)
+  let root_calls_before_noop = fold_root_calls
+
+  // Identical source replacement: syntax_view backdates so derive_ast skips
+  // invoking fold altogether.
+  rp.replace_source(rp.source().read_or_abort())
+  assert_eq(summary.read_or_abort(), 3)
+  assert_eq(downstream_runs, 2)
+  assert_eq(fold_root_calls, root_calls_before_noop)
+}
