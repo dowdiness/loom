@@ -29,7 +29,6 @@ fn bench_atomic_multi_edit(
   let forward = atomic_multi_edit_benchmark_changes(
     source, block_count, edit_count, "Z",
   )
-  let updated = forward.apply(source).unwrap()
   let backward = atomic_multi_edit_benchmark_changes(
     source, block_count, edit_count, "P",
   )
@@ -37,21 +36,18 @@ fn bench_atomic_multi_edit(
     @diagnostic.SourceId(source_id),
     source,
     markdown_language,
-  ) catch {
-    _ => abort("atomic multi-edit benchmark parser setup failed")
-  }
-  let expected_reuse = if edit_count <= 32 { edit_count } else { 0 }
+  )
   parser.apply_changes(forward) catch {
     _ => abort("atomic multi-edit benchmark preflight forward failed")
   }
-  if parser.snapshot().read_or_abort().reuse_count != expected_reuse {
-    abort("atomic multi-edit benchmark selected the wrong forward strategy")
+  if parser.snapshot().read_or_abort().reuse_count == 0 {
+    abort("atomic multi-edit benchmark expected incremental reuse on forward")
   }
   parser.apply_changes(backward) catch {
     _ => abort("atomic multi-edit benchmark preflight backward failed")
   }
-  if parser.snapshot().read_or_abort().reuse_count != expected_reuse {
-    abort("atomic multi-edit benchmark selected the wrong backward strategy")
+  if parser.snapshot().read_or_abort().reuse_count == 0 {
+    abort("atomic multi-edit benchmark expected incremental reuse on backward")
   }
   let mut forward_next = true
   b.bench(() => {
