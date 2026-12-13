@@ -35,7 +35,7 @@ fn code_block_info_string(node : @seam.CstNode) -> String {
 fn html_block_value_green(node : @seam.CstNode) -> String {
   let buf = StringBuilder()
   let mut in_html = false
-  for element in node.children() {
+  for element in node.elements() {
     match element {
       @seam.CstElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind)
@@ -69,7 +69,7 @@ pub fn markdown_fold_node(
   match kind {
     DocumentNode => {
       let blocks : Array[Block] = []
-      for child in node.child_nodes() {
+      for child in node.children() {
         let child_kind : SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
         // Skip BlankLine nodes at document level (they're structural separators)
         match child_kind {
@@ -102,10 +102,10 @@ pub fn markdown_fold_node(
       Block::Paragraph([Inline::Text(trim_trailing_line_ending(node.text()))])
     UnorderedListNode =>
       Block::UnorderedList(
-        ReadOnlyArray::from_iter(node.child_nodes().map(recurse)),
+        ReadOnlyArray::from_iter(node.children().map(recurse)),
       )
     OrderedListNode => {
-      let items = node.child_nodes().map(recurse).to_array()
+      let items = node.children().map(recurse).to_array()
       let marker = match items {
         [OrderedListItem(_, marker), ..] => marker
         _ => None

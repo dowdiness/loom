@@ -145,7 +145,7 @@ pub fn json_fold_node(
   match SyntaxKind::from_raw(node.kind()) {
     RootNode =>
       // Root has one child: the value
-      match node.first_child_node() {
+      match node.first_child() {
         Some(child) => recurse(child)
         None => JsonValue::Error("empty document")
       }
@@ -162,7 +162,7 @@ pub fn json_fold_node(
             } else {
               raw.to_owned()
             }
-            let value = match child.first_child_node() {
+            let value = match child.first_child() {
               Some(v) => recurse(v)
               None => JsonValue::Error("missing member value")
             }
@@ -174,9 +174,7 @@ pub fn json_fold_node(
       JsonValue::Object(ReadOnlyArray::from_array(members))
     }
     ArrayNode =>
-      JsonValue::Array(
-        ReadOnlyArray::from_iter(node.child_nodes().map(recurse)),
-      )
+      JsonValue::Array(ReadOnlyArray::from_iter(node.children().map(recurse)))
     StringValue =>
       match node.direct_token_of_kind(StringToken.to_raw()) {
         Some(tok) => {

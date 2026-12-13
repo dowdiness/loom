@@ -57,8 +57,7 @@ pub fn LambdaExprView::param(self : LambdaExprView) -> String {
 ///|
 fn param_names_from_param_list(node : @seam.SyntaxNode) -> Array[String] {
   node
-  .all_children()
-  .iter()
+  .elements()
   .filter_map(elem => {
     match elem {
       @seam.SyntaxElement::Token(t) =>
@@ -153,7 +152,7 @@ pub fn AppExprView::arg(self : AppExprView) -> @seam.SyntaxNode? {
 /// The grammar produces flat n-ary AppExpr nodes for chains like `f x y z`.
 /// Use this method to access all arguments; `func()` gives the callee.
 pub fn AppExprView::args(self : AppExprView) -> Array[@seam.SyntaxNode] {
-  self.node.children_from(1)
+  self.node.children().drop(1).to_array()
 }
 
 ///|
@@ -210,7 +209,7 @@ pub fn BinaryExprView::rhs(self : BinaryExprView) -> @seam.SyntaxNode? {
 pub fn BinaryExprView::operands(
   self : BinaryExprView,
 ) -> Array[@seam.SyntaxNode] {
-  self.node.children()
+  self.node.children().to_array()
 }
 
 ///|
@@ -538,7 +537,7 @@ pub impl @seam.AstView for BlockExprView with fn syntax_node(self) {
 ///|
 /// Let definitions contained directly in the block, in source order.
 pub fn BlockExprView::defs(self : BlockExprView) -> Array[LetDefView] {
-  self.node.children().iter().filter_map(LetDefView::cast).to_array()
+  self.node.children().filter_map(LetDefView::cast).to_array()
 }
 
 ///|

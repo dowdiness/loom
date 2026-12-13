@@ -34,7 +34,7 @@ fn find_call_ident_in(
   if node.end() <= call.start || node.start() >= call.end {
     return None
   }
-  for child in node.all_children() {
+  for child in node.elements() {
     match child {
       @seam.SyntaxElement::Token(tok) =>
         if @syntax.SyntaxKind::from_raw(tok.kind()) == @syntax.IdentToken &&

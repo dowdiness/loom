@@ -232,7 +232,7 @@ pub struct SyntaxToken { /* private fields */ }
 pub(all) enum SyntaxElement { Node(SyntaxNode); Token(SyntaxToken) }
 ```
 
-**Stable.** Positioned union of a child node or leaf token. Returned by `SyntaxNode::all_children`.
+**Stable.** Positioned union of a child node or leaf token. Returned by `SyntaxNode::elements`.
 
 | Symbol | Stability | Notes |
 |---|---|---|
@@ -264,14 +264,13 @@ pub struct SyntaxNode {
 | `SyntaxNode::start(Self) -> Int` | Stable | Returns `offset` |
 | `SyntaxNode::end(Self) -> Int` | Stable | Returns `offset + cst.text_len` |
 | `SyntaxNode::kind(Self) -> RawKind` | Stable | |
-| `SyntaxNode::children(Self) -> Array[Self]` | Stable | Direct child `SyntaxNode`s with computed offsets; skips leaf tokens |
-| `SyntaxNode::all_children(Self) -> Array[SyntaxElement]` | Stable | Direct children including leaf tokens, in source order |
-| `SyntaxNode::tokens(Self) -> Array[SyntaxToken]` | Stable | Direct leaf tokens only; skips child nodes |
-| `SyntaxNode::direct_children_of_kind(Self, RawKind) -> Array[Self]` | Stable | Direct child nodes matching the given kind |
-| `SyntaxNode::direct_token_of_kind(Self, RawKind) -> SyntaxToken?` | Stable | First direct token of the given kind; explicit projection-validation helper |
-| `SyntaxNode::direct_tokens_of_kind(Self, RawKind) -> Array[SyntaxToken]` | Stable | All direct tokens of the given kind; explicit projection-validation helper |
-| `SyntaxNode::find_token(Self, RawKind) -> SyntaxToken?` | Stable | First direct token of the given kind in this node |
-| `SyntaxNode::tokens_of_kind(Self, RawKind) -> Array[SyntaxToken]` | Stable | All direct tokens of the given kind in this node |
+| `SyntaxNode::elements(Self) -> Iter[SyntaxElement]` | Stable | Direct elements (nodes and leaf tokens) in source order |
+| `SyntaxNode::children(Self) -> Iter[Self]` | Stable | Direct child `SyntaxNode`s with computed offsets; skips leaf tokens |
+| `SyntaxNode::tokens(Self) -> Iter[SyntaxToken]` | Stable | Direct leaf tokens only; skips child nodes |
+| `SyntaxNode::direct_child_of_kind(Self, RawKind) -> Self?` | Stable | First direct child node matching the given kind |
+| `SyntaxNode::direct_children_of_kind(Self, RawKind) -> Iter[Self]` | Stable | Direct child nodes matching the given kind |
+| `SyntaxNode::direct_token_of_kind(Self, RawKind) -> SyntaxToken?` | Stable | First direct token of the given kind |
+| `SyntaxNode::direct_tokens_of_kind(Self, RawKind) -> Iter[SyntaxToken]` | Stable | All direct tokens of the given kind |
 | `SyntaxNode::token_text(Self, RawKind) -> String` | Stable | Display-oriented shortcut for first direct token text, returning `""` when absent; prefer `direct_token_of_kind` for semantic validation |
 | `SyntaxNode::tight_span(Self, trivia_kind? : RawKind?) -> (Int, Int)` | Stable | Start/end skipping leading/trailing trivia tokens |
 | `SyntaxNode::find_at(Self, Int) -> Self` | Stable | Deepest descendant whose span contains the UTF-16 code-unit offset; falls back to `self` |

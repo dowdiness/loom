@@ -154,7 +154,7 @@ fn json_token_role(
 fn json_role_spans_iter(node : @seam.SyntaxNode) -> Iter[JsonRoleSpan] {
   let parent_kind = SyntaxKind::from_raw(node.kind())
   node
-  .direct_elements_iter()
+  .elements()
   .flat_map(element => {
     match element {
       Node(child) => json_role_spans_iter(child)

@@ -271,9 +271,9 @@ The direct-visible-child contract is:
 - `RepeatGroup` nodes are transparent, so repeated grammar elements appear as
   direct siblings.
 - Ordinary nested nodes are not searched.
-- `find_token()` and `tokens_of_kind()` are also direct-visible-child helpers,
-  but projection and semantic-validation code should use `direct_*` names so the
-  boundary is visible at the call site.
+- `elements()`, `children()`, and `tokens()` also operate on direct children
+  only; use `direct_*` names for kind-filtered queries so the boundary is
+  visible at the call site.
 
 `token_text(kind)` is a display-oriented convenience for typed views and JSON
 presentation where an empty string is an acceptable fallback. Do not use it for
@@ -359,7 +359,7 @@ recursive walk directly.
 
 Before shipping projection code, check:
 
-- Does each semantic slot use `direct_*`, `nth_child`, `child_of_kind`,
+- Does each semantic slot use `direct_*`, `nth_child`, `first_child`,
   `nodes_and_tokens`, or another direct helper?
 - Are parser diagnostics checked before producing a trusted semantic model?
 - If the projection is stateful, does malformed parser or projection state retain

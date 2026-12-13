@@ -19,8 +19,8 @@ for the underlying `CstNode` (immutable, position-independent) / `SyntaxNode`
 ## 1. Positioned typed queries — `SyntaxNode` + `direct_*`
 
 The idiom for almost all consumer code. `SyntaxNode` carries source offsets and
-its `direct_child_of_kind` / `direct_token_of_kind` / `direct_elements_iter` /
-`child_of_kind` helpers let you navigate by the language's typed kinds. Use this
+its `elements` / `children` / `tokens` / `direct_child_of_kind` /
+`direct_token_of_kind` helpers let you navigate by the language's typed kinds. Use this
 whenever you need *where* something is in the source, or want to match on typed
 syntax kinds — i.e. AST construction, diagnostics, rename, projection.
 

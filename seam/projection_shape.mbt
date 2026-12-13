@@ -125,19 +125,6 @@ fn child_shape_error(
 }
 
 ///|
-/// First direct child node matching `kind`, or `None` when no direct child of
-/// that kind exists.
-///
-/// Alias with an explicit name for projection code that validates concrete
-/// argument shape. Equivalent to `child_of_kind(kind)`.
-pub fn SyntaxNode::direct_child_of_kind(
-  self : SyntaxNode,
-  kind : RawKind,
-) -> SyntaxNode? {
-  self.child_of_kind(kind)
-}
-
-///|
 /// Require zero direct tokens of `kind`.
 ///
 /// Returns `Err` with the projection-supplied message and the matching token
@@ -147,7 +134,7 @@ pub fn SyntaxNode::expect_no_direct_tokens_of_kind(
   kind : RawKind,
   message~ : String,
 ) -> Result[Unit, ProjectionShapeError] {
-  let matches = self.direct_tokens_of_kind(kind)
+  let matches = self.direct_tokens_of_kind(kind).to_array()
   if matches.length() == 0 {
     Ok(())
   } else {
@@ -162,7 +149,7 @@ pub fn SyntaxNode::optional_direct_token_of_kind(
   kind : RawKind,
   message~ : String,
 ) -> Result[SyntaxToken?, ProjectionShapeError] {
-  let matches = self.direct_tokens_of_kind(kind)
+  let matches = self.direct_tokens_of_kind(kind).to_array()
   match matches.length() {
     0 => Ok(None)
     1 => Ok(Some(matches[0]))
@@ -177,7 +164,7 @@ pub fn SyntaxNode::required_direct_token_of_kind(
   kind : RawKind,
   message~ : String,
 ) -> Result[SyntaxToken, ProjectionShapeError] {
-  let matches = self.direct_tokens_of_kind(kind)
+  let matches = self.direct_tokens_of_kind(kind).to_array()
   match matches.length() {
     1 => Ok(matches[0])
     _ => Err(token_shape_error(self, kind, matches, ExpectedOne, message~))
@@ -191,7 +178,7 @@ pub fn SyntaxNode::required_direct_tokens_of_kind(
   kind : RawKind,
   message~ : String,
 ) -> Result[Array[SyntaxToken], ProjectionShapeError] {
-  let matches = self.direct_tokens_of_kind(kind)
+  let matches = self.direct_tokens_of_kind(kind).to_array()
   if matches.length() > 0 {
     Ok(matches)
   } else {
@@ -254,7 +241,7 @@ pub fn SyntaxNode::expect_no_direct_children_of_kind(
   kind : RawKind,
   message~ : String,
 ) -> Result[Unit, ProjectionShapeError] {
-  let matches = self.direct_children_of_kind(kind)
+  let matches = self.direct_children_of_kind(kind).to_array()
   if matches.length() == 0 {
     Ok(())
   } else {
@@ -269,7 +256,7 @@ pub fn SyntaxNode::optional_direct_child_of_kind(
   kind : RawKind,
   message~ : String,
 ) -> Result[SyntaxNode?, ProjectionShapeError] {
-  let matches = self.direct_children_of_kind(kind)
+  let matches = self.direct_children_of_kind(kind).to_array()
   match matches.length() {
     0 => Ok(None)
     1 => Ok(Some(matches[0]))
@@ -284,7 +271,7 @@ pub fn SyntaxNode::required_direct_child_of_kind(
   kind : RawKind,
   message~ : String,
 ) -> Result[SyntaxNode, ProjectionShapeError] {
-  let matches = self.direct_children_of_kind(kind)
+  let matches = self.direct_children_of_kind(kind).to_array()
   match matches.length() {
     1 => Ok(matches[0])
     _ => Err(child_shape_error(self, kind, matches, ExpectedOne, message~))
@@ -298,7 +285,7 @@ pub fn SyntaxNode::required_direct_children_of_kind(
   kind : RawKind,
   message~ : String,
 ) -> Result[Array[SyntaxNode], ProjectionShapeError] {
-  let matches = self.direct_children_of_kind(kind)
+  let matches = self.direct_children_of_kind(kind).to_array()
   if matches.length() > 0 {
     Ok(matches)
   } else {

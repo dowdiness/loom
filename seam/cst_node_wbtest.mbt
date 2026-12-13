@@ -342,7 +342,7 @@ test "CstNode::locate_child indexes large homogeneous sibling lists" {
     policy=CstMetadataPolicy::unclassified(),
   )
   assert_true(root.child_ends is Some(_))
-  assert_eq(root.children().length(), count * 2 - 1)
+  assert_eq(root.elements().length(), count * 2 - 1)
   for i = 0; i < count; i = i + 1 {
     let start = i * 5
     let item_index = i * 2
@@ -393,13 +393,14 @@ test "CstNode green-tree query helpers" {
     CstElement::Node(c),
   ])
 
-  assert_eq(parent.child_nodes().to_array(), [a, b, c])
-  assert_eq(parent.first_child_node(), Some(a))
-  assert_eq(parent.nth_child_node(-1), None)
-  assert_eq(parent.nth_child_node(0), Some(a))
-  assert_eq(parent.nth_child_node(1), Some(b))
-  assert_eq(parent.nth_child_node(2), Some(c))
-  assert_eq(parent.nth_child_node(3), None)
+  assert_eq(parent.elements().length(), 6)
+  assert_eq(parent.children().to_array(), [a, b, c])
+  assert_eq(parent.first_child(), Some(a))
+  assert_eq(parent.nth_child(-1), None)
+  assert_eq(parent.nth_child(0), Some(a))
+  assert_eq(parent.nth_child(1), Some(b))
+  assert_eq(parent.nth_child(2), Some(c))
+  assert_eq(parent.nth_child(3), None)
 
   assert_eq(parent.tokens().to_array(), [ws, plus, ws])
 
@@ -411,6 +412,8 @@ test "CstNode green-tree query helpers" {
 
   assert_eq(parent.direct_token_of_kind(RawKind(2)), Some(plus))
   assert_eq(parent.direct_token_of_kind(RawKind(3)), None)
+  assert_eq(parent.direct_tokens_of_kind(RawKind(1)).to_array(), [ws, ws])
+  assert_eq(parent.direct_tokens_of_kind(RawKind(42)).to_array(), [])
 
   assert_eq(parent.text(), "1 + 23")
   assert_eq(SyntaxNode::from_cst(parent).text(), "1 + 23")

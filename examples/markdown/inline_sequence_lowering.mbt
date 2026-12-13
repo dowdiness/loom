@@ -37,7 +37,7 @@ fn collect_inline_children(
     }
     children.push(child)
   }
-  for element in node.direct_elements_iter() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())

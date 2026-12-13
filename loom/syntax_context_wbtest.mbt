@@ -177,7 +177,7 @@ test "Parser::apply_changes preserves physical_equal on reused CST subtrees" {
   let src0 = "aa bb cc dd"
   let parser = Parser(@diagnostic.SourceId("reuse-id"), src0, language)
   let before = parser.snapshot()
-  let before_children = before.syntax.cst_node().children()
+  let before_children = before.syntax.cst_node().elements()
 
   // Edit only "bb" -> "bbb" (grow)
   let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
@@ -185,7 +185,7 @@ test "Parser::apply_changes preserves physical_equal on reused CST subtrees" {
   ])
   let after1 = parser.apply_changes(cs1)
   assert_true(after1.reuse_count > 0)
-  let after1_children = after1.syntax.cst_node().children()
+  let after1_children = after1.syntax.cst_node().elements()
   match (before_children[0], after1_children[0]) {
     (@seam.CstElement::Node(a), @seam.CstElement::Node(b)) =>
       assert_true(physical_equal(a, b))

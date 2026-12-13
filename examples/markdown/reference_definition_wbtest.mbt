@@ -417,7 +417,7 @@ test "reference definition: CommonMark 201 invalid angle destination remains dia
   assert_true(diagnostics.is_empty())
   let syntax = @seam.SyntaxNode::from_cst(cst)
   debug_inspect(reference_definition_node_texts(source), content="[]")
-  match syntax.children() {
+  match syntax.children().to_array() {
     [paragraph, ..] => {
       let kind : SyntaxKind = @seam.FromRawKind::from_raw(paragraph.kind())
       assert_eq(kind, ParagraphNode)
@@ -482,7 +482,7 @@ test "reference definition: malformed angle candidate keeps lazy paragraph conti
   let source = "[foo]: <bar>(baz)\ncontinued\n"
   let syntax = reference_definition_syntax_from_source(source)
   debug_inspect(reference_definition_node_texts(source), content="[]")
-  match syntax.children() {
+  match syntax.children().to_array() {
     [paragraph] => {
       let kind : SyntaxKind = @seam.FromRawKind::from_raw(paragraph.kind())
       assert_eq(kind, ParagraphNode)

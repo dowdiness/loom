@@ -147,7 +147,7 @@ test "typed angle fixture nodes compose under the markdown_spec metadata domain"
   )
   let syntax = @seam.SyntaxNode::from_cst(document)
   assert_eq(syntax.text(), source)
-  assert_eq(syntax.children().length(), 1)
+  assert_eq(syntax.children().count(), 1)
 }
 
 ///|
@@ -187,10 +187,10 @@ test "typed angle CST lowers at the MarkdownIR seam with source origins" {
     UriAutolinkNode,
     [(0, 1), (1, uri_end - 1), (uri_end - 1, uri_end)],
   )
-  let typed_uri = fidelity_syntax.children()[0].children()[0]
+  let typed_uri = fidelity_syntax.first_child().unwrap().first_child().unwrap()
   assert_eq(
     typed_uri
-    .direct_elements_iter()
+    .elements()
     .filter_map(element => {
       match element {
         @seam.SyntaxElement::Token(token) => Some((token.start(), token.end()))

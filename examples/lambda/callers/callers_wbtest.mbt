@@ -121,7 +121,11 @@ test "from_parser: parser apply_edit updates first callers query" {
   // enough to attach the facts Derived to the parser's syntax view.
   parser.apply_changes(
     @text_change.ChangeSet(source_length=22, changes=[
-      @text_change.TextChange::ReplaceRange(start=22, delete_len=0, inserted="let h = f x\n"),
+      @text_change.TextChange::ReplaceRange(
+        start=22,
+        delete_len=0,
+        inserted="let h = f x\n",
+      ),
     ]),
   )
   inspect(p.callers_of("f").length(), content="2")
@@ -142,7 +146,11 @@ test "pipeline: dispose does not dispose parser runtime cells" {
 
   parser.apply_changes(
     @text_change.ChangeSet(source_length=10, changes=[
-      @text_change.TextChange::ReplaceRange(start=4, delete_len=1, inserted="fff"),
+      @text_change.TextChange::ReplaceRange(
+        start=4,
+        delete_len=1,
+        inserted="fff",
+      ),
     ]),
   )
   inspect(parser.source().read_or_abort(), content="let fff = 1\n")

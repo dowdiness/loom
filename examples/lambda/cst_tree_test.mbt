@@ -29,8 +29,8 @@ fn test_parse_syntax(source : String) -> @seam.SyntaxNode {
 test "cst: simple integer" {
   let root = test_parse_syntax("42")
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  inspect(root.children().length() > 0, content="true")
-  let child = root.children()[0]
+  inspect(root.children().count() > 0, content="true")
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="IntLiteral")
 }
 
@@ -38,7 +38,7 @@ test "cst: simple integer" {
 test "cst: simple variable" {
   let root = test_parse_syntax("x")
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="VarRef")
 }
 
@@ -46,7 +46,7 @@ test "cst: simple variable" {
 test "cst: lambda expression" {
   let root = test_parse_syntax("(x) => x")
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="LambdaExpr")
 }
 
@@ -54,7 +54,7 @@ test "cst: lambda expression" {
 test "cst: application" {
   let root = test_parse_syntax("f x")
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="AppExpr")
 }
 
@@ -62,7 +62,7 @@ test "cst: application" {
 test "cst: binary operation" {
   let root = test_parse_syntax("1 + 2")
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="BinaryExpr")
 }
 
@@ -70,7 +70,7 @@ test "cst: binary operation" {
 test "cst: if-then-else" {
   let root = test_parse_syntax("if x then 1 else 2")
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="IfExpr")
 }
 
@@ -82,7 +82,7 @@ test "cst: if-then-else" {
 test "cst: ParenExpr is present" {
   let root = test_parse_syntax("(x)")
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   // (x) should have ParenExpr as the outer node
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="ParenExpr")
 }
@@ -91,8 +91,8 @@ test "cst: ParenExpr is present" {
 test "cst: x vs (x) have different structure" {
   let root_bare = test_parse_syntax("x")
   let root_paren = test_parse_syntax("(x)")
-  let bare_child = root_bare.children()[0]
-  let paren_child = root_paren.children()[0]
+  let bare_child = root_bare.first_child().unwrap()
+  let paren_child = root_paren.first_child().unwrap()
   // bare x is VarRef, (x) is ParenExpr
   inspect(@syntax.SyntaxKind::from_raw(bare_child.kind()), content="VarRef")
   inspect(@syntax.SyntaxKind::from_raw(paren_child.kind()), content="ParenExpr")
@@ -103,7 +103,7 @@ test "cst: x vs (x) have different structure" {
 ///|
 test "cst: nested parentheses ((x))" {
   let root = test_parse_syntax("((x))")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="ParenExpr")
   // The inner expression should also be a ParenExpr
   let mut inner_paren_found = false
@@ -133,7 +133,7 @@ test "cst: deeply nested parentheses (((1)))" {
     }
   }
 
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(count_paren_depth(child), content="3")
 }
 
@@ -165,7 +165,7 @@ test "cst: SyntaxNode positions for lambda" {
 ///|
 test "cst: SyntaxNode children positions" {
   let syntax = test_parse_syntax("1 + 2")
-  let children = syntax.children()
+  let children = syntax.children().to_array()
   inspect(children.length(), content="1")
   let binary_expr = children[0]
   inspect(
@@ -179,11 +179,11 @@ test "cst: SyntaxNode children positions" {
 ///|
 test "cst: SyntaxNode child positions in application" {
   let syntax = test_parse_syntax("f x")
-  let children = syntax.children()
+  let children = syntax.children().to_array()
   inspect(children.length(), content="1")
   let app_expr = children[0]
   inspect(@syntax.SyntaxKind::from_raw(app_expr.kind()), content="AppExpr")
-  let app_children = app_expr.children()
+  let app_children = app_expr.children().to_array()
   inspect(app_children.length(), content="2")
   inspect(app_children[0].start(), content="0")
   inspect(app_children[0].end(), content="1")
@@ -410,7 +410,7 @@ test "cst: token text is preserved correctly" {
 test "cst: lambda with application body" {
   let root = test_parse_syntax("(f) => f x")
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="LambdaExpr")
 }
 
@@ -418,28 +418,28 @@ test "cst: lambda with application body" {
 test "cst: nested if-then-else" {
   let root = test_parse_syntax("if x then if y then 1 else 2 else 3")
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="IfExpr")
 }
 
 ///|
 test "cst: parenthesized lambda" {
   let root = test_parse_syntax("((x) => x)")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="ParenExpr")
 }
 
 ///|
 test "cst: application with parenthesized argument" {
   let root = test_parse_syntax("f (x)")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="AppExpr")
 }
 
 ///|
 test "cst: binary with parenthesized operands" {
   let root = test_parse_syntax("(1) + (2)")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="BinaryExpr")
 }
 
@@ -454,14 +454,14 @@ test "cst: text_len is computed correctly" {
 ///|
 test "cst: CstElement kind accessor" {
   let root = test_parse_syntax("42")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="IntLiteral")
 }
 
 ///|
 test "cst: CstElement text_len accessor" {
   let root = test_parse_syntax("42")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(child.end() - child.start(), content="2")
 }
 
@@ -479,8 +479,8 @@ test "cst: structural sharing - identical CstNodes are equal" {
   let cst2 = test_parse_cst("x")
   let root1 = @seam.SyntaxNode::from_cst(cst1)
   let root2 = @seam.SyntaxNode::from_cst(cst2)
-  let node1 = root1.children()[0]
-  let node2 = root2.children()[0]
+  let node1 = root1.first_child().unwrap()
+  let node2 = root2.first_child().unwrap()
   inspect(node1.cst_node() == node2.cst_node(), content="true")
 }
 
@@ -520,7 +520,7 @@ test "cst: error recovery - missing param produces ErrorToken" {
   // Should still have SourceFile > LambdaExpr structure
   let root = @seam.SyntaxNode::from_cst(cst)
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="LambdaExpr")
 }
 
@@ -552,7 +552,7 @@ test "cst: error recovery - missing else in if" {
   inspect(diagnostics.length() > 0, content="true")
   let root = @seam.SyntaxNode::from_cst(cst)
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="IfExpr")
 }
 
@@ -598,7 +598,7 @@ test "cst: error recovery preserves valid input" {
 fn collect_leaf_texts(node : @seam.SyntaxNode) -> String {
   let parts : Array[String] = []
   fn walk(n : @seam.SyntaxNode) -> Unit {
-    for elem in n.all_children() {
+    for elem in n.elements() {
       match elem {
         @seam.SyntaxElement::Token(t) => parts.push(t.text())
         @seam.SyntaxElement::Node(child) => walk(child)
@@ -637,14 +637,14 @@ test "parse preserves internal whitespace in application" {
 ///|
 test "cst: let definition" {
   let root = test_parse_syntax("let x = 1\nx")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="LetDef")
 }
 
 ///|
 test "cst: nested let defs" {
   let root = test_parse_syntax("let x = 1\nlet y = 2\nx")
-  let child = root.children()[0]
+  let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="LetDef")
 }
 
@@ -664,11 +664,11 @@ test "source file: two LetDef children" {
 ///|
 test "source file: LetDef has correct token structure" {
   let root = test_parse_syntax("let id = 1")
-  let letdef = root.children()[0]
+  let letdef = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(letdef.kind()), content="LetDef")
   // Non-whitespace children: LetKeyword, IdentToken, EqToken, IntLiteral node
   let non_ws : Array[String] = []
-  for elem in letdef.all_children() {
+  for elem in letdef.elements() {
     match elem {
       @seam.SyntaxElement::Token(t) =>
         if @syntax.SyntaxKind::from_raw(t.kind()) != @syntax.WhitespaceToken {
@@ -759,7 +759,6 @@ test "cst: let with single param" {
   inspect(@syntax.SyntaxKind::from_raw(let_def.kind()), content="LetDef")
   let has_param_list = let_def
     .children()
-    .iter()
     .any(c => @syntax.SyntaxKind::from_raw(c.kind()) == @syntax.ParamList)
   inspect(has_param_list, content="true")
 }
@@ -778,7 +777,6 @@ test "cst: let without params unchanged" {
   inspect(@syntax.SyntaxKind::from_raw(let_def.kind()), content="LetDef")
   let has_param_list = let_def
     .children()
-    .iter()
     .any(c => @syntax.SyntaxKind::from_raw(c.kind()) == @syntax.ParamList)
   inspect(has_param_list, content="false")
 }

@@ -15,16 +15,19 @@ fn top_level_kind_names(source : String) -> Array[String] {
     )
     kind.to_string()
   })
+  .to_array()
 }
 
 ///|
-fn syntax_token_kind_names(tokens : Array[@seam.SyntaxToken]) -> Array[String] {
-  tokens.map(fn(token) {
+fn syntax_token_kind_names(tokens : Iter[@seam.SyntaxToken]) -> Array[String] {
+  tokens
+  .map(fn(token) {
     let kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
       token.kind(),
     )
     kind.to_string()
   })
+  .to_array()
 }
 
 ///|
@@ -37,7 +40,7 @@ fn root_token_kind_names(source : String) -> Array[String] {
 fn first_item_token_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [item, ..] => item.tokens() |> syntax_token_kind_names
     [] => []
   }
@@ -50,25 +53,26 @@ fn top_level_header_kind_names(source : String) -> Array[String] {
   root
   .children()
   .map(fn(item) {
-    match item.children() {
-      [header, ..] => {
+    match item.first_child() {
+      Some(header) => {
         let kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
           header.kind(),
         )
         kind.to_string()
       }
-      [] => ""
+      None => ""
     }
   })
+  .to_array()
 }
 
 ///|
 fn first_item_header_token_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [item, ..] =>
-      match item.children() {
+      match item.children().to_array() {
         [header, ..] => header.tokens() |> syntax_token_kind_names
         [] => []
       }
@@ -465,9 +469,9 @@ test "skeleton grammar reuses sibling top-level items after function edit" {
 fn first_child_of_first_item_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [item, ..] =>
-      match item.children() {
+      match item.children().to_array() {
         [_, rest, ..] => {
           // rest is the block/expression node; return its kind
           let kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
@@ -498,15 +502,15 @@ test "skeleton grammar parses if expression inside function body" {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
   let root = @seam.SyntaxNode::from_cst(cst)
   // FunctionItemNode contains [header, if_expr]
-  match root.children() {
+  match root.children().to_array() {
     [item, ..] =>
-      match item.children() {
+      match item.children().to_array() {
         [_, body, ..] => {
           let body_kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
             body.kind(),
           )
           inspect(body_kind.to_string(), content="BlockExprNode")
-          match body.children() {
+          match body.children().to_array() {
             [if_node, ..] => {
               let if_kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
                 if_node.kind(),
@@ -539,16 +543,16 @@ test "skeleton grammar parses if without else" {
     #|
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [item, ..] =>
-      match item.children() {
+      match item.children().to_array() {
         [_, body, ..] => {
           let body_kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
             body.kind(),
           )
           inspect(body_kind.to_string(), content="BlockExprNode")
           // Check children: should have at least 1 (if_node) 
-          match body.children() {
+          match body.children().to_array() {
             [if_node, ..] => {
               let if_kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
                 if_node.kind(),
@@ -600,17 +604,17 @@ test "skeleton grammar parses nested if expressions" {
     #|
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [item, ..] =>
-      match item.children() {
+      match item.children().to_array() {
         [_, body, ..] => {
           let body_kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
             body.kind(),
           )
           inspect(body_kind.to_string(), content="BlockExprNode")
-          match body.children() {
+          match body.children().to_array() {
             [outer_if] =>
-              match outer_if.children() {
+              match outer_if.children().to_array() {
                 [condition, then_block, else_block] => {
                   let cond_kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
                     condition.kind(),
@@ -625,7 +629,7 @@ test "skeleton grammar parses nested if expressions" {
                   )
                   inspect(else_kind.to_string(), content="BlockExprNode")
                   // Inner if is inside then_block
-                  inspect(then_block.tokens().length() > 0, content="true")
+                  inspect(then_block.tokens().count() > 0, content="true")
                 }
                 _ => abort("outer if should have 3 children (cond, then, else)")
               }
@@ -651,15 +655,15 @@ test "skeleton grammar parses while expression" {
     #|
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [item, ..] =>
-      match item.children() {
+      match item.children().to_array() {
         [_, body, ..] => {
           let body_kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
             body.kind(),
           )
           inspect(body_kind.to_string(), content="BlockExprNode")
-          match body.children() {
+          match body.children().to_array() {
             [while_node, ..] => {
               let wc_kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
                 while_node.kind(),
@@ -695,9 +699,9 @@ test "skeleton grammar parses while and if together" {
 fn block_child_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [item, ..] =>
-      match item.children() {
+      match item.children().to_array() {
         [_, block, ..] =>
           block
           .children()
@@ -707,6 +711,7 @@ fn block_child_kind_names(source : String) -> Array[String] {
             )
             kind.to_string()
           })
+          .to_array()
         [_] => []
         [] => []
       }
@@ -745,15 +750,15 @@ test "skeleton grammar creates nested BinExprNode for operator precedence" {
     "fn f() { 1 + 2 * 3 }\n",
   )
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [item, ..] =>
-      match item.children() {
+      match item.children().to_array() {
         [_, block, ..] => {
           let block_kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
             block.kind(),
           )
           inspect(block_kind.to_string(), content="BlockExprNode")
-          let outer_bin = match block.children() {
+          let outer_bin = match block.children().to_array() {
             [n, ..] => n
             [] => abort("no children in block")
           }
@@ -762,8 +767,8 @@ test "skeleton grammar creates nested BinExprNode for operator precedence" {
           )
           inspect(outer_kind.to_string(), content="BinExprNode")
           // Outer BinExprNode should have 1 child (inner BinExprNode for `2 * 3`)
-          inspect(outer_bin.children().length(), content="1")
-          let inner_bin = match outer_bin.children() {
+          inspect(outer_bin.children().count(), content="1")
+          let inner_bin = match outer_bin.children().to_array() {
             [n, ..] => n
             [] => abort("outer bin has no children")
           }
@@ -772,7 +777,7 @@ test "skeleton grammar creates nested BinExprNode for operator precedence" {
           )
           inspect(inner_kind.to_string(), content="BinExprNode")
           // Inner BinExprNode should have 1 child (innermost BinExprNode for `3`)
-          inspect(inner_bin.children().length(), content="1")
+          inspect(inner_bin.children().count(), content="1")
         }
         [_] => abort("unexpected single child")
         [] => abort("no children in function item")
@@ -816,15 +821,15 @@ test "skeleton grammar parses condition as BinExprNode in if expression" {
     #|
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [item, ..] =>
-      match item.children() {
+      match item.children().to_array() {
         [_, body, ..] => {
           let body_kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
             body.kind(),
           )
           inspect(body_kind.to_string(), content="BlockExprNode")
-          let if_node = match body.children() {
+          let if_node = match body.children().to_array() {
             [n, ..] => n
             [] => abort("no children in block")
           }
@@ -833,7 +838,7 @@ test "skeleton grammar parses condition as BinExprNode in if expression" {
           )
           inspect(if_kind.to_string(), content="IfExprNode")
           // First child of IfExprNode should be condition BinExprNode
-          let cond = match if_node.children() {
+          let cond = match if_node.children().to_array() {
             [n, ..] => n
             [] => abort("if expr has no children")
           }

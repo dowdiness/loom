@@ -120,9 +120,9 @@ into a semantic model. Prefer the explicit direct-child helpers for that work:
   `expect_no_direct_*s` helpers validate zero/optional/one/many cardinality and
   return `ProjectionShapeError` with the projection-supplied message plus source
   range and actual count.
-- `children()`, `all_children()`, `tokens()`, `find_token()`, and
-  `tokens_of_kind()` also operate on direct children only; nested nodes are
-  not searched.
+- `elements()`, `children()`, and `tokens()` also operate on direct children
+  only; nested nodes are not searched. Both `CstNode` and `SyntaxNode` expose
+  the same unified query names.
 
 This distinction matters for callback or nested argument syntax: validating
 `.fast(2)` should look for a direct `NumberToken` on the method-call node;

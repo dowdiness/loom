@@ -57,7 +57,7 @@ pub fn jsx_fold_node(
   match @syntax.SyntaxKind::from_raw(node.kind()) {
     @syntax.RootNode =>
       JsxNode::Root(
-        children=ReadOnlyArray::from_iter(node.child_nodes().map(recurse)),
+        children=ReadOnlyArray::from_iter(node.children().map(recurse)),
       )
     @syntax.ElementNode => {
       let tag = node
@@ -65,7 +65,7 @@ pub fn jsx_fold_node(
         .map_or("", t => t.text().to_owned())
       let attrs : Array[JsxAttr] = []
       let children : Array[JsxNode] = []
-      for child in node.child_nodes() {
+      for child in node.children() {
         if child.kind() == attr_kind {
           attrs.push(fold_attr(child))
         } else {
@@ -80,7 +80,7 @@ pub fn jsx_fold_node(
     }
     @syntax.FragmentNode =>
       JsxNode::Fragment(
-        children=ReadOnlyArray::from_iter(node.child_nodes().map(recurse)),
+        children=ReadOnlyArray::from_iter(node.children().map(recurse)),
       )
     @syntax.TextLeaf => JsxNode::Text(node.text())
     @syntax.ExprSpanNode => JsxNode::ExprSpan(raw=expr_span_raw(node))

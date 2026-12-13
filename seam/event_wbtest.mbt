@@ -86,9 +86,10 @@ test "build_tree: distinct node kinds token kinds and text stay distinct" {
   let actual = syntax
     .children()
     .map(node => {
-      let token = node.tokens()[0]
+      let token = node.tokens().head().unwrap()
       (node.kind(), token.kind(), token.text())
     })
+    .to_array()
   assert_eq(actual, expected)
 }
 
@@ -435,8 +436,8 @@ test "build_tree keeps >8 same-kind siblings flat with offset index" {
   inspect(parent.children.length(), content="16")
   assert_true(parent.child_ends is Some(_))
   let syn = SyntaxNode::from_cst(tree)
-  let parent_syn = syn.children()[0]
-  inspect(parent_syn.children().length(), content="16")
+  let parent_syn = syn.first_child().unwrap()
+  inspect(parent_syn.children().count(), content="16")
 }
 
 ///|
@@ -451,8 +452,8 @@ test "build_tree preserves offsets for >8 siblings" {
   events.push(FinishNode)
   let tree = build_test_tree(events, RawKind(0))
   let syn = SyntaxNode::from_cst(tree)
-  let parent_syn = syn.children()[0]
-  let children = parent_syn.children()
+  let parent_syn = syn.first_child().unwrap()
+  let children = parent_syn.children().to_array()
   inspect(children.length(), content="12")
   for i = 0; i < children.length(); i = i + 1 {
     inspect(children[i].start() == i * 2, content="true")

@@ -10,19 +10,19 @@ test "native regression: CommonMark 254 list-relative quote makes progress" {
   let syntax = @seam.SyntaxNode::from_cst(cst)
   inspect(syntax.text(), content=source)
   inspect(diagnostics.is_empty(), content="true")
-  match syntax.children() {
+  match syntax.children().to_array() {
     [list] => {
       let list_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
         list.kind(),
       )
       inspect(list_kind, content="OrderedListNode")
-      match list.children() {
+      match list.children().to_array() {
         [item] => {
           let item_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
             item.kind(),
           )
           inspect(item_kind, content="ListItemNode")
-          match item.children() {
+          match item.children().to_array() {
             [quote] => {
               let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
                 quote.kind(),
@@ -30,13 +30,13 @@ test "native regression: CommonMark 254 list-relative quote makes progress" {
               inspect(quote_kind, content="BlockQuoteNode")
               inspect(quote.text(), content="    > y\n")
             }
-            _ => inspect(item.children().length(), content="one block quote")
+            _ => inspect(item.children().count(), content="one block quote")
           }
         }
-        _ => inspect(list.children().length(), content="one list item")
+        _ => inspect(list.children().count(), content="one list item")
       }
     }
-    _ => inspect(syntax.children().length(), content="one ordered list")
+    _ => inspect(syntax.children().count(), content="one ordered list")
   }
 }
 

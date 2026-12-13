@@ -4,7 +4,7 @@
 /// Mutable visitor for positioned syntax trees.
 ///
 /// Traversal is source-order over the direct children of each node, matching
-/// `SyntaxNode::all_children`, so callbacks receive `SyntaxNode` and
+/// `SyntaxNode::elements`, so callbacks receive `SyntaxNode` and
 /// `SyntaxToken` values in source order.
 ///
 /// `enter_node` runs before visible children. Return `false` to skip that
@@ -20,7 +20,7 @@ pub(open) trait SyntaxMutVisitor {
 ///
 /// The root node is visited first, then direct children in source order.
 /// Interior children recurse depth-first; direct tokens call `visit_token`,
-/// matching `SyntaxNode::children`, `SyntaxNode::all_children`, and related
+/// matching `SyntaxNode::children`, `SyntaxNode::elements`, and related
 /// accessors.
 pub fn[V : SyntaxMutVisitor] SyntaxNode::accept_visitor(
   self : SyntaxNode,
@@ -29,7 +29,7 @@ pub fn[V : SyntaxMutVisitor] SyntaxNode::accept_visitor(
   if !V::enter_node(visitor, self) {
     return
   }
-  for elem in self.direct_elements_iter() {
+  for elem in self.elements() {
     match elem {
       Node(n) => n.accept_visitor(visitor)
       Token(t) => V::visit_token(visitor, t)

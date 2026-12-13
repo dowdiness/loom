@@ -10,8 +10,8 @@ test "CstNode public construction copies children and exposes read-only metadata
   assert_eq(node.text_len(), 1)
   assert_eq(node.token_count(), 1)
   assert_false(node.has_any_error())
-  assert_eq(node.children().length(), 1)
-  assert_eq(node.children()[0].kind(), RawKind(1))
+  assert_eq(node.elements().length(), 1)
+  assert_eq(node.elements()[0].kind(), RawKind(1))
 }
 
 ///|
@@ -51,7 +51,7 @@ test "equivalent policies compose while role-swapped policies fail" {
     [@seam.CstElement::Node(child)],
     policy=equivalent,
   )
-  assert_eq(parent.children().length(), 1)
+  assert_eq(parent.elements().length(), 1)
   expect_policy_failure(() => {
     let _ = @seam.CstNode::new(
       RawKind(1),

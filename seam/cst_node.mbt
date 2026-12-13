@@ -470,14 +470,14 @@ pub fn CstNode::has_any_error(self : CstNode) -> Bool {
 }
 
 ///|
-/// Direct children as a read-only view.
-pub fn CstNode::children(self : CstNode) -> ArrayView[CstElement] {
+/// All direct elements (interior nodes and leaf tokens) in source order.
+pub fn CstNode::elements(self : CstNode) -> ArrayView[CstElement] {
   self.children[:]
 }
 
 ///|
 /// Direct interior child nodes in source order (leaf tokens are skipped).
-pub fn CstNode::child_nodes(self : CstNode) -> Iter[CstNode] {
+pub fn CstNode::children(self : CstNode) -> Iter[CstNode] {
   self.children
   .iter()
   .filter_map(fn(elem) {
@@ -490,14 +490,14 @@ pub fn CstNode::child_nodes(self : CstNode) -> Iter[CstNode] {
 
 ///|
 /// First direct interior child node, or `None` if this node has no child nodes.
-pub fn CstNode::first_child_node(self : CstNode) -> CstNode? {
-  self.nth_child_node(0)
+pub fn CstNode::first_child(self : CstNode) -> CstNode? {
+  self.nth_child(0)
 }
 
 ///|
 /// Return the `n`-th direct interior child node (0-indexed, leaf tokens skipped),
 /// or `None` if `n < 0` or out of bounds.
-pub fn CstNode::nth_child_node(self : CstNode, n : Int32) -> CstNode? {
+pub fn CstNode::nth_child(self : CstNode, n : Int32) -> CstNode? {
   if n < 0 {
     return None
   }
@@ -573,6 +573,22 @@ pub fn CstNode::direct_token_of_kind(
     }
   }
   None
+}
+
+///|
+/// Direct leaf tokens whose kind matches `kind`, in source order.
+pub fn CstNode::direct_tokens_of_kind(
+  self : CstNode,
+  kind : RawKind,
+) -> Iter[CstToken] {
+  self.children
+  .iter()
+  .filter_map(fn(elem) {
+    match elem {
+      Token(t) if t.kind == kind => Some(t)
+      _ => None
+    }
+  })
 }
 
 ///|

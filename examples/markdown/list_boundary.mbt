@@ -59,7 +59,7 @@ fn list_marker_matches_at_min_indent(
 
 ///|
 fn first_token_text_cst(node : @seam.CstNode) -> String? {
-  for child in node.children() {
+  for child in node.elements() {
     match child {
       @seam.CstElement::Token(tok) => return Some(tok.text().to_owned())
       @seam.CstElement::Node(sub) =>

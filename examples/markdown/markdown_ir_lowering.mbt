@@ -159,7 +159,7 @@ fn typed_inline_html_semantic_text(
   }
   let buf = StringBuilder::StringBuilder()
   let mut crosses_structural_prefix = false
-  for element in node.direct_elements_iter() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -522,7 +522,7 @@ fn lower_code_span_with_source(
   let content_tokens : Array[MarkdownIROrigin] = []
   let mut continuation_source : String? = None
   let mut continuation_content_column = 0
-  for element in node.direct_elements_iter() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -677,7 +677,7 @@ fn lower_literal_link_node_atoms(
   let atoms : Array[MarkdownIR] = []
   let mut contains_nested_link = false
   let mut preceding_text_ends_escaped = false
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -760,7 +760,7 @@ fn is_literal_link_node_envelope(node : @seam.SyntaxNode) -> Bool {
   let mut saw_label_closer = false
   let mut saw_post_label_text = false
   let mut saw_structural_suffix = false
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -806,7 +806,7 @@ fn lower_link_node_atoms_with_diags(
   let mut preceding_text_ends_escaped = false
   let mut previous_was_escaped_backtick = false
   let mut previous_was_literal_emphasis_marker = false
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -1074,7 +1074,7 @@ fn emphasis_content_origin_from_boundaries(
   boundary_width : Int32,
 ) -> MarkdownIROrigin? {
   let boundaries : Array[MarkdownIROrigin] = []
-  for element in node.direct_elements_iter() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -1867,7 +1867,7 @@ fn html_block_value(node : @seam.SyntaxNode, source : String?) -> String {
   }
   let buf = StringBuilder::StringBuilder()
   let mut in_html = false
-  let elements = node.all_children()
+  let elements = node.elements().to_array()
   for index, element in elements {
     match element {
       @seam.SyntaxElement::Token(token) => {
@@ -1917,7 +1917,7 @@ fn html_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
   // Unlike code_block_content_origin, include HtmlBlockOpenToken: HTML blocks
   // have no close fence, and the opening line is content.
   let content_tokens : Array[@seam.SyntaxToken] = []
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -1947,7 +1947,7 @@ fn code_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
   }
   let mut in_code = false
   let content_tokens : Array[@seam.SyntaxToken] = []
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -2063,7 +2063,7 @@ fn list_node_has_structural_blank_line(node : @seam.SyntaxNode) -> Bool {
   }
   let mut previous_was_setext_heading = false
   let mut found_structural_blank = false
-  for element in node.direct_elements_iter() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Node(child) =>
         previous_was_setext_heading = child.direct_token_of_kind(

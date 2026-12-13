@@ -226,7 +226,7 @@ fn fenced_code_block_value(node : @seam.SyntaxNode, source : String) -> String {
     0
   }
   let mut in_code = false
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -277,7 +277,7 @@ fn indented_code_block_value_with_line_stripper(
       None => ()
     }
   }
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -349,7 +349,7 @@ fn code_block_is_indented_form_green(node : @seam.CstNode) -> Bool {
 fn fenced_code_block_value_green(node : @seam.CstNode) -> String {
   let buf = StringBuilder()
   let mut in_code = false
-  for element in node.children() {
+  for element in node.elements() {
     match element {
       @seam.CstElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind)
@@ -384,7 +384,7 @@ fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {
       has_indented_token = false
     }
   }
-  for element in node.children() {
+  for element in node.elements() {
     match element {
       @seam.CstElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind)
