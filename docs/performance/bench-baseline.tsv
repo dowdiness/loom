@@ -127,144 +127,18 @@ diagnostic: input set with 100 disposed reactives on separate input	53.37
 linklist-port: fanout 500 reactives, steady-state set	127190.00
 linklist-port: fanout 1000 reactives, steady-state set	274620.00
 linklist-port: branchy-rebind 100 reactives	61220.00
-json: 20-member object - full reparse	51470.00
-json: 20-member object - incremental (edit last value)	153200.00
-json: 50-member object - full reparse	121650.00
-json: 50-member object - incremental (edit inner object)	103970.00
-json: 100-member object - full reparse	240360.00
-json: 100-member object - incremental (edit inner object)	192140.00
-json: 50-element array - full reparse	96740.00
-json: 50-element array - incremental (edit nested object)	83820.00
-authoring parser: apply_edit start + syntax read	160560.00
-authoring parser: apply_edit middle + syntax read	161600.00
-authoring parser: apply_edit end + syntax read	167350.00
-authoring parser: set_source full replace + syntax read	127820.00
-authoring parser: malformed -> recovery + diagnostics reads	123290.00
-authoring pipeline: apply_edit start + semantic read	290060.00
-authoring pipeline: apply_edit middle + semantic read	294820.00
-authoring pipeline: apply_edit end + semantic read	303670.00
-authoring pipeline: set_source full replace + semantic read	2110000.00
-authoring pipeline: parser failure -> recovery	979770.00
-authoring pipeline: projection failure -> recovery	1020000.00
-authoring pipeline: cold construction + initial semantic read	291220.00
 zero-copy: tokenize - integers (baseline)	9250.00
 zero-copy: tokenize - short identifiers	9250.00
 zero-copy: tokenize - long identifiers	38160.00
 zero-copy: full parse - integers (baseline)	41210.00
 zero-copy: full parse - short identifiers	40020.00
 zero-copy: full parse - long identifiers	74220.00
-parser: cold - new + ast()	22000.00
-parser: warm - ast() with no source change	45.54
-parser: identity - set_source(same) + ast()	82.48
-parser: full recompute - set_source(new) + ast()	21380.00
-parser: undo/redo cycle (set_source)	21640.00
-parser: apply_edit - single char flip in nested lambda	27170.00
-parity: imperative edit - let init edit	12860.00
-parity: parser apply_edit - let init edit	17030.00
-parser: diagnostics - valid ↔ malformed cycle	7760.00
-realistic: 40 defs - full reparse	371970.00
-realistic: 40 defs - incremental (edit tail)	533300.00
-realistic: 40 defs - incremental (edit head block)	231390.00
-realistic: 40 defs - incremental (edit middle block)	231800.00
-realistic: 80 defs - full reparse	747990.00
-realistic: 80 defs - incremental (edit tail)	1190000.00
-realistic: 80 defs - incremental (edit middle block)	463860.00
-realistic: 160 defs - full reparse	1670000.00
-realistic: 160 defs - incremental (edit tail)	2460000.00
-realistic: 160 defs - incremental (edit middle block)	994580.00
-profile: 80 lets - tokenize only	33210.00
-profile: 80 lets - full reparse	129950.00
-profile: 80 lets - incremental (edit tail)	241420.00
-profile: 80 lets - incremental (edit head)	232550.00
-profile: 320 lets - tokenize only	137410.00
-profile: 320 lets - full reparse	533220.00
-profile: 320 lets - incremental (edit tail)	1030000.00
-profile: 320 lets - incremental (edit head)	979140.00
-profile: 80 lets - tree build (normal events)	70390.00
-profile: 80 lets - tree build (ReuseNode events)	46020.00
-profile: 320 lets - tree build (normal events)	359060.00
-profile: 320 lets - tree build (ReuseNode events)	194020.00
-profile: 20 deep lets - full reparse	173420.00
-profile: 20 deep lets - incremental (edit tail)	231060.00
-profile: 20 very deep lets - full reparse	320400.00
-profile: 20 very deep lets - incremental (edit tail)	443020.00
-profile: 20 deep lets - build_tree (ReuseNode)	51720.00
-profile: 20 deep lets - build_tree_fully_interned (ReuseNode)	71020.00
-profile: closure call overhead - 960 calls	2060.00
-profile: direct array access - 960 calls	2060.00
-parse scaling - small (5 tokens)	3090.00
-parse scaling - medium (15 tokens)	14250.00
-parse scaling - large (30+ tokens)	26400.00
-incremental vs full - edit at start	31300.00
-incremental vs full - edit at end	39860.00
-incremental vs full - edit in middle	41430.00
-sequential edits - typing simulation	6270.00
-sequential edits - backspace simulation	6790.00
-incremental state baseline - repeated parsing	19480.00
-incremental state baseline - similar expressions	8610.00
-memory pressure - large document	61660.00
-worst case - full invalidation	28360.00
-best case - cosmetic change	9550.00
-phase1: full tokenize - 110 tokens	9180.00
-phase1: incremental tokenize - edit at start (110 tokens)	12490.00
-phase1: incremental tokenize - edit in middle (110 tokens)	12450.00
-phase1: incremental tokenize - edit at end (110 tokens)	12080.00
-phase1: full re-tokenize after edit - 110 tokens	9180.00
-parse_cst - small	1950.00
-parse_cst - large	15880.00
-phase3: full CST reparse, no cursor - 110 tokens	29330.00
-phase3: cursor reuse, edit at end - 110 tokens	42800.00
-phase3: cursor reuse, edit at start - 110 tokens	33710.00
-phase4: let body edit - full reparse, no cursor (baseline)	1950.00
-phase4: let body edit - init IntLiteral reused via cursor	1850.00
-phase4: let init edit - cursor	2450.00
-phase4: nested let body edit - multiple inits reused	2750.00
 let-chain: 80 lets - initial parse	290000.00
 let-chain: 320 lets - initial parse	1160000.00
-let-chain: 80 lets - incremental single edit at tail	504540.00
-let-chain: 320 lets - incremental single edit at tail	2090000.00
 let-chain: 80 lets - edit-only at tail	239080.00
 let-chain: 320 lets - edit-only at tail	1020000.00
 let-chain: 80 lets - full reparse	223220.00
 let-chain: 320 lets - full reparse	882120.00
-let-chain: 80 lets - 50-edit session incremental	11970000.00
-let-chain: 80 lets - 50-edit session full reparse	12230000.00
-let-chain: 320 lets - 50-edit session incremental	74560000.00
-let-chain: 320 lets - 50-edit session full reparse	50470000.00
-let-chain: 20 lambda lets - initial parse	248440.00
-let-chain: 20 lambda lets - edit-only at tail	263570.00
-let-chain: 20 lambda lets - full reparse	291030.00
-heavy: large document - initial parse	167930.00
-heavy: wide arithmetic 100 terms - initial parse	153680.00
-heavy: nested application depth 50 - initial parse	662010.00
-heavy: large document - cst parse only	105770.00
-heavy: typing session - 100 edits at end	9380000.00
-heavy: typing session - 100 edits in middle	16180000.00
-heavy: refactoring session - 100 scattered replacements	8460000.00
-heavy: FULL REPARSE - 100 edits at end	17100000.00
-heavy: FULL REPARSE - 100 edits in middle	18730000.00
-heavy: FULL REPARSE - 100 scattered replacements	7880000.00
-heavy: FULL REPARSE - large document initial parse	152400.00
-scale: 100 terms - full reparse	108820.00
-scale: 100 terms - incremental single edit	327110.00
-scale: 100 terms - 50-edit session incremental	8200000.00
-scale: 100 terms - 50-edit session full reparse	6070000.00
-scale: 500 terms - full reparse	545290.00
-scale: 500 terms - incremental single edit	1720000.00
-scale: 500 terms - 50-edit session incremental	54480000.00
-scale: 500 terms - 50-edit session full reparse	28620000.00
-scale: 1000 terms - full reparse	1160000.00
-scale: 1000 terms - incremental single edit	3630000.00
-scale: 1000 terms - 50-edit session incremental	117880000.00
-scale: 1000 terms - 50-edit session full reparse	64400000.00
-grammar A (hand): let-chain 80 - initial parse	136990.00
-grammar B (interp): let-chain 80 - initial parse	244850.00
-grammar A (hand): deep lambda tree - full parse	183680.00
-grammar B (interp): deep lambda tree - full parse	329130.00
-grammar A (hand): let-chain 80 - incremental edit session (8 edits)	666750.00
-grammar B (interp): let-chain 80 - incremental edit session (8 edits)	718230.00
-grammar A (hand): deep lambda tree - incremental edit session	1120000.00
-grammar B (interp): deep lambda tree - incremental edit session	979810.00
 fold benchmark: 80 lets - initial parse+fold	278790.00
 fold benchmark: 80 lets - incremental fold after single edit	243170.00
 fold benchmark: 320 lets - initial parse+fold	1160000.00
@@ -287,12 +161,6 @@ build_tree - x + x	435.40
 node_interner - intern_node cold miss	104.72
 node_interner - intern_node warm hit	92.30
 parse_cst - end-to-end	4830.00
-block-reparse: 80 blocks - edit inside block	327500.00
-block-reparse: 320 blocks - edit inside block	1560000.00
-block-reparse: 80 blocks - full reparse (baseline)	751440.00
-block-reparse: 320 blocks - full reparse (baseline)	3310000.00
-block-reparse: 80 blocks - 50-edit session	27020000.00
-block-reparse: 320 blocks - 50-edit session	116140000.00
 full parse - simple	1530.00
 full parse - lambda	4090.00
 full parse - nested lambdas	7870.00
@@ -303,37 +171,12 @@ incremental - initial parse	1960.00
 incremental - small edit	6300.00
 incremental - multiple edits	11640.00
 incremental - replacement	9880.00
-damage tracking	18.18
 error recovery - valid	4110.00
 error recovery - error	4850.00
 full parse - let	4370.00
 full parse - nested let	8760.00
 incremental - let body edit	11220.00
 incremental - let init edit	12970.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=0	3350.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=1	4690.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=2	5750.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=4	7340.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=8	10010.00
-bench: zero-width boundary reuse regular items=8 old=plain zw=16	16780.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=0	1580.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=1	2360.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=2	2820.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=4	3730.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=8	5520.00
-bench: zero-width boundary reuse repeat items=64 old=plain zw=16	9460.00
-bench: zero-width boundary reuse regular items=4 old=plain zw=8	5370.00
-bench: zero-width boundary reuse repeat items=16 old=plain zw=8	3400.00
-bench: zero-width boundary reuse regular items=8 old=token-interned zw=16	16430.00
-bench: zero-width boundary reuse regular items=8 old=fully-interned zw=16	16620.00
-bench: zero-width boundary reuse repeat items=64 old=token-interned zw=16	9340.00
-bench: zero-width boundary reuse repeat items=64 old=fully-interned zw=16	9310.00
-core ownership: LexResult::with_starts 10000 tokens	56540.00
-block reparse: direct isolated parse and diagnostics	1060.00
-generated lexer: 32 candidate scaling	294790.00
-generated lexer: full prefix lex	721480.00
-generated lexer: TokenBuffer construction	1260000.00
-generated lexer: TokenBuffer edit and restore	2690000.00
 markdown: recovery-parity-heavy doc - lowering SyntaxNode -> Block	556900.00
 markdown: recovery-parity-heavy doc - lowering SyntaxNode -> MarkdownIR -> Block	1760000.00
 perf residual: mixed 10k tokenize	10680000.00
@@ -461,13 +304,6 @@ nested blockquote stack control: paragraph	1230000.00
 nested blockquote stack control: mixed	2550000.00
 nested blockquote stack control: HTML	608790.00
 nested blockquote stack control: fenced code	426960.00
-perf envelope: isolated block reparse cycle 10 paragraphs	28700.00
-perf envelope: isolated block reparse cycle 100 paragraphs	33760.00
-perf envelope: isolated block reparse cycle 500 paragraphs	53280.00
-perf envelope: isolated mode relex cycle 10 paragraphs	1370.00
-perf envelope: isolated mode relex cycle 100 paragraphs	1410.00
-perf envelope: isolated mode relex cycle 500 paragraphs	1460.00
-core ownership: equal-cardinality mode relex cycle 500 paragraphs	1420.00
 integrated session replay: 1024 lines	257510.00
 integrated stateless replay control: 1024 lines	37840000.00
 markdown canonical checked first-candidate success	5280.00
@@ -566,16 +402,9 @@ bench: code-span delimiter index R=2048	138060.00
 atomic multi-edit: bounded forest 2500 blocks, 10 edits	1230000.00
 atomic multi-edit: bounded forest 2500 blocks, 32 edits	3110000.00
 atomic multi-edit: full-parse fallback 2500 blocks, 100 edits	9590000.00
-payload generated lexer: full prefix lex	636470.00
-payload generated lexer: TokenBuffer construction	167600000.00
-payload generated lexer: TokenBuffer edit and restore	352240000.00
 bench: token_at_offset interior hit mid-tree	2150.00
 bench: token_at_offset boundary Between mid-tree	4060.00
 bench: token_at_offset out-of-range miss (full scan)	4340.00
-bench: build_tree with ReuseNode (rebuild_subtree)	133610.00
-bench: build_tree_interned with ReuseNode (re_intern_tokens_only)	328590.00
-bench: EventBuffer push_parser_reuse_node_rebased (matching source rebase)	174240.00
-bench: EventBuffer push_parser_reuse_node_rebased_unchecked (validated source rebase)	127440.00
 bench: text_len hand-written	928930.00
 bench: text_len via accept_fold[TextLen]	549330.00
 bench: text_len via closure fold	1110000.00
