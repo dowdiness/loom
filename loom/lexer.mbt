@@ -593,22 +593,99 @@ fn[T] find_keep_count(
 }
 
 ///|
+/// Token sink for multi-token (`StatefulLexer::chunked`) lexer steps.
+///
+/// Tokens emitted within one chunk form an atomic lookahead unit: only the
+/// chunk's entry boundary (when `can_resume(mode)` is true) is eligible for
+/// incremental relex resumption and convergence.
+pub struct LexEmitter[T] {
+  priv mut pos : Int32
+  priv total : Int32
+  priv source_id : @diagnostic.SourceId
+  priv tokens : Array[TokenInfo[T]]
+  priv starts : Array[Int32]
+  priv diags : Array[@diagnostic.Diagnostic]
+  priv mut count : Int32
+}
+
+///|
+pub fn[T] LexEmitter::token(
+  self : LexEmitter[T],
+  tok : T,
+  len~ : Int32,
+) -> Unit {
+  if len <= 0 || self.pos + len > self.total {
+    abort(
+      "LexEmitter::token length must be positive and within remaining source",
+    )
+  }
+  self.tokens.push(TokenInfo(tok, len~))
+  self.starts.push(self.pos)
+  self.pos += len
+  self.count += 1
+}
+
+///|
+pub fn[T : TokenKinds] LexEmitter::invalid(
+  self : LexEmitter[T],
+  offset~ : Int32,
+  len~ : Int32,
+  message~ : String,
+) -> Unit {
+  if offset < 0 || len <= 0 || self.pos + offset + len > self.total {
+    abort(
+      "LexEmitter::invalid span must be positive and within remaining source",
+    )
+  }
+  let step_len = offset + len
+  let diag_start = self.pos + offset
+  let diag_end = diag_start + len
+  self.tokens.push(TokenInfo(T::error(), len=step_len))
+  self.starts.push(self.pos)
+  self.diags.push(
+    make_diagnostic(self.source_id, "lexer", diag_start, diag_end, message),
+  )
+  self.pos += step_len
+  self.count += 1
+}
+
+///|
+pub fn[T : TokenKinds] LexEmitter::incomplete(
+  self : LexEmitter[T],
+  expected~ : String,
+) -> Unit {
+  let rem_len = self.total - self.pos
+  let msg = "incomplete token: expected " + expected
+  self.tokens.push(TokenInfo(T::error(), len=rem_len))
+  self.starts.push(self.pos)
+  self.diags.push(
+    make_diagnostic(self.source_id, "lexer", self.pos, self.total, msg),
+  )
+  self.pos = self.total
+  self.count += 1
+}
+
+///|
 /// Type-erased stateful lexer storing pure mode transitions.
 pub struct StatefulLexer[T] {
   priv create_session : () -> LexerSession[T]
 }
 
 ///|
-pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
+/// Construct a stateful lexer whose step emits one or more tokens per chunk.
+///
+/// Only the entry boundary of a chunk is resumable (when `can_resume(mode)`
+/// holds); interior tokens emitted in the same chunk are non-resumable, so
+/// lookahead decisions over a line or prefix stay atomic without extra modes.
+pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(
   initial_mode~ : M,
-  step~ : (StringView, M) -> (LexStep[T], M),
-  can_resume? : (M) -> Bool,
+  step~ : (StringView, M, LexEmitter[T]) -> M,
+  can_resume~ : (M) -> Bool,
 ) -> StatefulLexer[T] {
-  let resume_pred = can_resume.unwrap_or(fn(m) { m == initial_mode })
   let create_session = fn() -> LexerSession[T] {
     let mut prev_tokens : Array[TokenInfo[T]] = []
     let mut prev_starts : Array[Int32] = []
-    let mut prev_modes : Array[M] = []
+    let mut prev_modes : Array[M?] = []
     let mut prev_diags : DiagnosticSet = DiagnosticSet::empty()
     let mut prev_total : Int32 = 0
     let lex_full = fn(
@@ -617,19 +694,29 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
     ) -> SessionLexResult[T] {
       let tokens : Array[TokenInfo[T]] = []
       let starts : Array[Int32] = []
-      let modes : Array[M] = []
+      let modes : Array[M?] = []
       let diags : Array[@diagnostic.Diagnostic] = []
-      let mut pos = 0
-      let mut mode = initial_mode
       let total = source.length()
-      while pos < total {
-        modes.push(mode)
-        let (lex_step, next_mode) = step(source[pos:], mode)
-        mode = next_mode
-        match
-          apply_lex_step(lex_step, pos, total, source_id, tokens, starts, diags) {
-          Some(next_pos) => pos = next_pos
-          None => break
+      let emitter : LexEmitter[T] = {
+        pos: 0,
+        total,
+        source_id,
+        tokens,
+        starts,
+        diags,
+        count: 0,
+      }
+      let mut mode = initial_mode
+      while emitter.pos < total {
+        emitter.count = 0
+        let entry_mode = mode
+        mode = step(source[emitter.pos:], entry_mode, emitter)
+        if emitter.count == 0 {
+          break
+        }
+        modes.push(if can_resume(entry_mode) { Some(entry_mode) } else { None })
+        for _ in 1..<emitter.count {
+          modes.push(None)
         }
       }
       prev_tokens = tokens
@@ -658,7 +745,7 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
       if keep_count > 0 {
         keep_count -= 1
       }
-      while keep_count > 0 && !resume_pred(prev_modes[keep_count]) {
+      while keep_count > 0 && prev_modes[keep_count] is None {
         keep_count -= 1
       }
       let relex_start = if keep_count < old_len {
@@ -667,43 +754,60 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
         0
       }
       let mut mode = if keep_count < old_len {
-        prev_modes[keep_count]
+        match prev_modes[keep_count] {
+          Some(m) => m
+          None => initial_mode
+        }
       } else {
         initial_mode
       }
       let mid_tokens : Array[TokenInfo[T]] = []
       let mid_starts : Array[Int32] = []
-      let mid_modes : Array[M] = []
+      let mid_modes : Array[M?] = []
       let diags : Array[@diagnostic.Diagnostic] = []
       for d in prev_diags.items() {
         if diag_end(d) <= relex_start {
           diags.push(d)
         }
       }
-      let mut pos = relex_start
       let total = source.length()
+      let emitter : LexEmitter[T] = {
+        pos: relex_start,
+        total,
+        source_id,
+        tokens: mid_tokens,
+        starts: mid_starts,
+        diags,
+        count: 0,
+      }
       let mut converged_old_idx : Int32? = None
-      while pos < total {
-        if pos > damage.new_end {
-          let old_pos = pos - damage.delta
+      while emitter.pos < total {
+        if emitter.pos > damage.new_end && can_resume(mode) {
+          let old_pos = emitter.pos - damage.delta
           match find_start_index(prev_starts[:], old_pos) {
             Some(old_idx) =>
-              if prev_modes[old_idx] == mode && resume_pred(mode) {
+              if prev_modes[old_idx] == Some(mode) {
                 converged_old_idx = Some(old_idx)
                 break
               }
             None => ()
           }
         }
-        mid_modes.push(mode)
-        let (lex_step, next_mode) = step(source[pos:], mode)
-        mode = next_mode
-        match
-          apply_lex_step(
-            lex_step, pos, total, source_id, mid_tokens, mid_starts, diags,
-          ) {
-          Some(next_pos) => pos = next_pos
-          None => break
+        emitter.count = 0
+        let entry_mode = mode
+        mode = step(source[emitter.pos:], entry_mode, emitter)
+        if emitter.count == 0 {
+          break
+        }
+        mid_modes.push(
+          if can_resume(entry_mode) {
+            Some(entry_mode)
+          } else {
+            None
+          },
+        )
+        for _ in 1..<emitter.count {
+          mid_modes.push(None)
         }
       }
       match converged_old_idx {
@@ -755,6 +859,30 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
     { lex_full, lex_incremental, }
   }
   { create_session, }
+}
+
+///|
+pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
+  initial_mode~ : M,
+  step~ : (StringView, M) -> (LexStep[T], M),
+  can_resume? : (M) -> Bool,
+) -> StatefulLexer[T] {
+  let resume_pred = can_resume.unwrap_or(fn(m) { m == initial_mode })
+  StatefulLexer::chunked(
+    initial_mode~,
+    step=fn(view, mode, emit) {
+      let (lex_step, next_mode) = step(view, mode)
+      match lex_step {
+        Token(tok, len~) => emit.token(tok, len~)
+        Invalid(offset~, len~, message~) =>
+          emit.invalid(offset~, len~, message~)
+        Incomplete(expected~) => emit.incomplete(expected~)
+        Done => ()
+      }
+      next_mode
+    },
+    can_resume=resume_pred,
+  )
 }
 
 ///|

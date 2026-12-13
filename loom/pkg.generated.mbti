@@ -55,6 +55,13 @@ pub struct Language[T, K] {
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], parse~ : (SyntaxContext[T, K]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32) -> Self[T, K]
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(Self[T, K], @diagnostic.SourceId, String) -> ParseSnapshot
 
+pub struct LexEmitter[T] {
+  // private fields
+}
+pub fn[T : TokenKinds] LexEmitter::incomplete(Self[T], expected~ : String) -> Unit
+pub fn[T : TokenKinds] LexEmitter::invalid(Self[T], offset~ : Int32, len~ : Int32, message~ : String) -> Unit
+pub fn[T] LexEmitter::token(Self[T], T, len~ : Int32) -> Unit
+
 #derive(Eq, @debug.Debug)
 pub struct LexResult[T] {
   // private fields
@@ -108,6 +115,7 @@ pub struct StatefulLexer[T] {
   // private fields
 }
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(initial_mode~ : M, step~ : (StringView, M) -> (LexStep[T], M), can_resume? : (M) -> Bool) -> Self[T]
+pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(initial_mode~ : M, step~ : (StringView, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
 
 pub struct SyntaxContext[T, K] {
   // private fields

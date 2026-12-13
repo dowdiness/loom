@@ -1,13 +1,12 @@
 ///|
 fn make_markdown_lexer() -> @loom.Lexer[Token] {
-  let session = MarkdownLexSession()
   @loom.Lexer::Stateful(
-    @loom.StatefulLexer(
+    @loom.StatefulLexer::chunked(
       initial_mode=MarkdownLexMode::LineStart,
-      step=fn(src : StringView, mode : MarkdownLexMode) {
-        session.step(src.data(), src.start_offset(), mode)
+      step=fn(src : StringView, mode : MarkdownLexMode, emit) {
+        lex_chunk(src.data(), src.start_offset(), mode, emit)
       },
-      can_resume=fn(mode) { mode is MarkdownLexMode::LineStart },
+      can_resume=fn(_) { true },
     ),
   )
 }

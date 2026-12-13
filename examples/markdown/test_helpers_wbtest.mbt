@@ -108,45 +108,6 @@ fn assert_test_edit_matches_full_parse(
 
 ///|
 #warnings("-unused_value")
-fn wbtest_tokenize_with_modes(
-  step_fn : (String, Int32, MarkdownLexMode) -> (
-    @loom.LexStep[Token],
-    MarkdownLexMode,
-  ),
-  source : String,
-) -> (Array[@loom.TokenInfo[Token]], Array[MarkdownLexMode]) {
-  let tokens : Array[@loom.TokenInfo[Token]] = []
-  let modes : Array[MarkdownLexMode] = []
-  let mut pos = 0
-  let mut mode = MarkdownLexMode::LineStart
-  while pos < source.length() {
-    modes.push(mode)
-    let (step, next_mode) = step_fn(source, pos, mode)
-    match step {
-      @loom.LexStep::Token(tok, len~) => {
-        tokens.push(@loom.TokenInfo(tok, len~))
-        pos += len
-        mode = next_mode
-      }
-      @loom.LexStep::Invalid(offset~, len~, message~) => {
-        tokens.push(@loom.TokenInfo(Error(message), len=offset + len))
-        pos += offset + len
-        mode = next_mode
-      }
-      @loom.LexStep::Incomplete(expected~) => {
-        tokens.push(@loom.TokenInfo(Error(expected), len=source.length() - pos))
-        break
-      }
-      @loom.LexStep::Done => break
-    }
-  }
-  modes.push(mode)
-  tokens.push(@loom.TokenInfo(EOF, len=0))
-  (tokens, modes)
-}
-
-///|
-#warnings("-unused_value")
 fn wbtest_lexer_diagnostic_at(
   source_id : @diagnostic.SourceId,
   start : Int32,

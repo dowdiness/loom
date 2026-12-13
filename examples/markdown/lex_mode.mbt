@@ -2,9 +2,7 @@
 #derive(Eq)
 priv enum MarkdownLexMode {
   LineStart
-  BlockQuoteLineStart
   Inline
-  InlineAfterLineAnchor
   CodeBlock(fence_len~ : Int32, fence_char~ : Char, opening_indent~ : Int32)
   QuotedCodeBlock(
     fence_len~ : Int32,
@@ -14,5 +12,4 @@ priv enum MarkdownLexMode {
   )
   HtmlBlockRaw
   HtmlBlockUntil(String)
-  HtmlBlockEndLine
 }

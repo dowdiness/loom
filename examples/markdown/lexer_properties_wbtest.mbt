@@ -121,15 +121,6 @@ impl @quickcheck.Shrink for LexEditCase with fn shrink(self) {
 }
 
 ///|
-fn lex_property_starts(source : String) -> Array[Int32] {
-  make_markdown_lexer()
-  .lex(@diagnostic.SourceId("lexer-property"), source)
-  .starts()
-  .iter()
-  .collect()
-}
-
-///|
 fn lex_property_relex_matches_fresh_lex(case : LexEditCase) -> Bool {
   let source_id = @diagnostic.SourceId("lexer-property")
   let parser = @loom.Parser(source_id, case.source, markdown_language)
@@ -157,121 +148,53 @@ test "lexer property: incremental relex matches a fresh lex" {
 }
 
 ///|
-/// The first edit's start, and the start of its line, when the two tokens
-/// before the token holding the edit both start after the line's anchor.
-fn lex_property_edit_after_anchor(case : LexEditCase) -> (Int32, Int32)? {
-  let (edit, _) = case.edits[0].apply(case.source)
-  let starts = lex_property_starts(case.source)
-  let mut holder = 0
-  while holder + 1 < starts.length() && starts[holder + 1] <= edit.start {
-    holder += 1
-  }
-  guard holder >= 2 else { return None }
-  let facts = LineFactsCache().facts_at(case.source, starts[holder - 2])
-  guard facts.anchor is AnchoredAt(anchor) &&
-    starts[holder - 2] > anchor &&
-    edit.start <= facts.line_end else {
-    return None
-  }
-  Some((edit.start, facts.line_start))
-}
-
-///|
-test "lexer property: an edit after a line's anchor preserves incremental parse parity" {
-  let source_id = @diagnostic.SourceId("markdown-lex-prop-anchor")
+test "lexer property: chunked lexer emits positive contiguous spans covering source" {
   @quickcheck.check(
     (case : LexEditCase) => {
-      let _ = lex_property_edit_after_anchor(case).unwrap()
-      let parser = @loom.Parser(source_id, case.source, markdown_language)
-      let (edit, next) = case.edits[0].apply(case.source)
-      ignore(apply_imperative_test_edit(parser, edit, next))
-      let fresh = markdown_language.parse_once(source_id, next)
-      parser.snapshot().syntax == fresh.syntax
+      let source = case.source
+      let res = make_markdown_lexer().lex(
+        @diagnostic.SourceId("lexer-span"),
+        source,
+      )
+      let tokens = res.tokens()
+      let starts = res.starts()
+      if tokens.length() != starts.length() {
+        return false
+      }
+      let mut expected = 0
+      for i in 0..<tokens.length() {
+        if starts[i] != expected || tokens[i].len <= 0 {
+          return false
+        }
+        expected += tokens[i].len
+      }
+      expected == source.length()
     },
-    filter=case => lex_property_edit_after_anchor(case) is Some(_),
-    count=200,
+    count=1000,
     max_size=40,
-    discard_ratio=50,
     seed=2,
   )
 }
 
 ///|
-test "lexer property: line facts are the same from every offset of a line" {
-  @quickcheck.check(
-    (case : LexEditCase) => {
-      let source = case.source
-      for pos in 0..<source.length() {
-        guard !(source[pos] is ('\n' | '\r')) else { continue }
-        let here = LineFactsCache().facts_at(source, pos)
-        let next = LineFactsCache().facts_at(source, pos + 1)
-        if here.line_start != next.line_start || here.line_end != next.line_end {
-          return false
-        }
-        for at in 0..<=source.length() {
-          let here_nested = here.nested_block_start(source, at) is Some(_)
-          let next_nested = next.nested_block_start(source, at) is Some(_)
-          if here.inline_mode_at(at) != next.inline_mode_at(at) ||
-            here_nested != next_nested {
-            return false
-          }
-        }
-      }
-      true
-    },
-    count=500,
-    max_size=40,
-    seed=3,
-  )
-}
-
-///|
-test "lexer property: no nested block starts after a line's anchor" {
-  @quickcheck.check(
-    (case : LexEditCase) => {
-      let source = case.source
-      for pos in 0..<=source.length() {
-        let facts = LineFactsCache().facts_at(source, pos)
-        if facts.inline_mode_at(pos) is InlineAfterLineAnchor &&
-          facts.nested_block_start(source, pos) is Some(_) {
-          return false
-        }
-      }
-      true
-    },
-    count=1000,
-    max_size=40,
-    seed=4,
-  )
-}
-
-///|
-test "lexer property: a shared line facts cache answers like a fresh scan" {
-  @quickcheck.check(
-    (case : LexEditCase) => {
-      let cache = LineFactsCache()
-      let mut source = case.source
-      for edit in case.edits {
-        let (_, next) = edit.apply(source)
-        for text in [source, next] {
-          for pos in 0..<=text.length() {
-            let shared = cache.facts_at(text, pos)
-            let fresh = LineFactsCache().facts_at(text, pos)
-            if shared.line_start != fresh.line_start ||
-              shared.line_end != fresh.line_end ||
-              shared.inline_mode_at(pos) != fresh.inline_mode_at(pos) ||
-              (shared.nested_block_start(text, pos) is Some(_)) !=
-              (fresh.nested_block_start(text, pos) is Some(_)) {
-              return false
-            }
-          }
-        }
-        source = next
-      }
-      true
-    },
-    count=500,
-    max_size=40,
-    seed=5,
-  )
+test "lexer property: mid-line edits after prefix read extent match fresh parse" {
+  let source_id = @diagnostic.SourceId("lexer-midline-resume")
+  for
+    (source, target, replacement) in [
+      ("> hello *world* foo bar\n", "foo", "baz"),
+      ("- - - a *b* c d\n", "c", "xyz"),
+      ("# heading *emph* tail\n", "tail", "updated"),
+      ("~~strike~~ plain *more* text\n", "more", "changed"),
+      ("plain paragraph " + "word ".repeat(200) + "end\n", "end", "fin"),
+    ] {
+    let parser = @loom.Parser(source_id, source, markdown_language)
+    let pos = source.find(target).unwrap()
+    let next = source[:pos].to_owned() +
+      replacement +
+      source[pos + target.length():].to_owned()
+    let edit = TestEdit::new(pos, target.length(), replacement.length())
+    let snap = apply_imperative_test_edit(parser, edit, next)
+    let fresh = markdown_language.parse_once(source_id, next)
+    assert_eq(snap.syntax.cst_node(), fresh.syntax.cst_node())
+  }
 }

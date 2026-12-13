@@ -112,12 +112,13 @@ In both forms, edits re-lex from the damage frontier until both source position
 and lexical mode converge, then reuse the unchanged suffix.
 
 Convergence assumes a token depends only on its mode and the source from its
-start onward. When a mode also reads context around the token, such as the
-rest of its line, pass `resumable_mode` to `erase_mode_lexer` or
-`erase_mode_lexer_factory` and return false for that mode. Re-lexing then
-starts at the nearest earlier token whose mode is resumable and converges only
-at resumable modes. Markdown marks `Inline` and `BlockQuoteLineStart`
-non-resumable because same-line list prefixes decide how their tokens lex.
+start onward. When a decision reads past the first token (for example, a
+line-prefix rule that inspects the rest of the line), use
+`StatefulLexer::chunked` to emit all tokens through that decision's
+`read_extent` in a single chunk; interior tokens of a chunk are automatically
+non-resumable. When an entire mode depends on surrounding context, return
+`false` from `can_resume` for that mode so re-lexing rewinds to and converges
+only at resumable chunk boundaries.
 
 There is no parser-local mode setter. Use the `ModeLexer`/`ModeRelexFactory`
 boundary for persistent lexical modes. The rationale is recorded in the

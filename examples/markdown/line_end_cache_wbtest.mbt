@@ -1,4 +1,4 @@
-// Regression coverage for session-local physical-line-end reuse.
+// Regression coverage for deep nested block-quote prefix tokenization.
 
 ///|
 fn line_end_cache_nested_quote_doc(depth : Int32, line_count : Int32) -> String {
@@ -16,11 +16,12 @@ fn line_end_cache_nested_quote_doc(depth : Int32, line_count : Int32) -> String 
 test "line-end cache preserves deep-prefix tokenization" {
   for depth in [1, 8, 32, 128] {
     let source = line_end_cache_nested_quote_doc(depth, 100)
-    let cached = tokenize(source) catch {
-      _ => abort("cached deep-prefix tokenization failed")
-    }
-    let (uncached, _) = wbtest_tokenize_with_modes(markdown_lex_step, source)
-    assert_eq(cached, uncached)
+    let tokens = tokenize(source)
+    let quote_count = tokens
+      .iter()
+      .filter(tok => tok.token is BlockQuoteMarker)
+      .count()
+    assert_eq(quote_count, depth * 100)
   }
 }
 
@@ -31,11 +32,8 @@ test "line-end cache preserves quote forms and line terminators" {
       "> payload\n", ">payload\r\n", "  > payload\r", "\t> payload\n", "> > payload",
       ">\n", "> \r\n", "> first\n>second\r\n  > third\r> > fourth",
     ] {
-    let cached = tokenize(source) catch {
-      _ => abort("cached quote-form tokenization failed")
-    }
-    let (uncached, _) = wbtest_tokenize_with_modes(markdown_lex_step, source)
-    assert_eq(cached, uncached)
+    let tokens = tokenize(source)
+    assert_true(tokens.iter().any(tok => tok.token is BlockQuoteMarker))
   }
 }
 
