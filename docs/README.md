@@ -94,6 +94,8 @@ Understanding how the layers fit together. Principles only — no specific types
 
 Short records of the *why* behind significant design choices. Most recent first.
 
+- [decisions/2026-12-13-reactive-derive-ast-ownership.md](decisions/2026-12-13-reactive-derive-ast-ownership.md) — **Accepted** value-level immutability by construction (`ReadOnlyArray` for open enum ASTs, opaque structs for semantic IRs) for `ReactiveParser::derive_ast` and `CstFold[Ast]` (#784)
+- [decisions/2026-12-13-chunked-stateful-lexer-and-markdown-read-extents.md](decisions/2026-12-13-chunked-stateful-lexer-and-markdown-read-extents.md) — **Accepted** `LexEmitter[T]` / `StatefulLexer::chunked` API and `LineReader` read-extent-driven Markdown lexer (#972)
 - [decisions/2026-09-12-semantic-publication-ownership.md](decisions/2026-09-12-semantic-publication-ownership.md) — **Accepted** core-owned model/baseline publication, caller-chosen eager settlement, partial success and fault continuation; JSON settings production migration
 - [decisions/2026-08-30-editor-neutral-atomic-parser-transitions.md](decisions/2026-08-30-editor-neutral-atomic-parser-transitions.md) — **Accepted** validated `ChangeSet` transitions, transactional full parsing, and one final reactive publication (#928)
 - [decisions/2026-08-30-markdown-document-update-evidence.md](decisions/2026-08-30-markdown-document-update-evidence.md) — **Accepted** canonical Markdown document updates, gated direct-previous block matches, lightweight semantic nodes, and renderer-owned reuse keys

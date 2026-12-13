@@ -202,6 +202,13 @@ pub fn ReactiveParser::replace_source(
 }
 
 ///|
+/// Derive a memoized reactive AST cell from this parser's syntax tree.
+///
+/// Ownership contract: `Derived[Ast]` caches and publishes `Ast` values by
+/// reference and uses `Eq` for reactive backdating. `Ast` must be externally
+/// immutable (e.g. `ReadOnlyArray[T]` payloads or opaque read-only structs).
+/// For mutable or non-`Eq` semantic state, use `syntax_tree()` or
+/// `watch_semantic` instead.
 pub fn[Ast : Eq] ReactiveParser::derive_ast(
   self : ReactiveParser,
   fold : @loom.CstFold[Ast],

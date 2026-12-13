@@ -386,7 +386,9 @@ pub fn[Ast : Eq] ReactiveParser::derive_ast(
 ) -> @cells.Derived[Ast]
 ```
 
-`derive_ast` automatically skips downstream recomputation whenever a newly folded AST is equal (`Eq`) to the previous one. For semantic models that do not implement `Eq` or need last-good retention, subscribe to `syntax_tree()` directly or use `watch_semantic`.
+`derive_ast` automatically skips downstream recomputation whenever a newly folded AST is equal (`Eq`) to the previous one.
+
+**Ownership contract:** Both `CstFold[Ast]` and `Derived[Ast]` cache and publish `Ast` values by reference without copying. Types passed to `CstFold[Ast]` / `derive_ast` must therefore be **externally immutable**—no reachable mutable `Array`, `FixedArray`, `Map`, `Ref`, or public `mut` field may be exposed through public variants or accessors. Use `ReadOnlyArray[T]` for sequence payloads in open `pub(all) enum` ASTs, or opaque structs with read-only accessors for invariant-bearing IRs (see [ADR 2026-12-13](../decisions/2026-12-13-reactive-derive-ast-ownership.md)). For semantic models that are mutable, do not implement `Eq`, or need last-good retention, subscribe to `syntax_tree()` directly or use `watch_semantic`.
 
 ### Last-Good Semantic Watch
 
