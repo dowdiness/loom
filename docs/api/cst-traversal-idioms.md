@@ -11,7 +11,7 @@ for the underlying `CstNode` (immutable, position-independent) / `SyntaxNode`
 | You need… | Use | Lives in |
 |-----------|-----|----------|
 | Source offsets and/or the language's typed kinds (AST lowering, diagnostics, rename, queries) | **`SyntaxNode` + `direct_*` queries** | `seam/syntax_node.mbt` |
-| CST→AST lowering with incremental reuse across edits | **`CstFold`** (memoized positioned catamorphism) | `loom/src/core/cst_fold.mbt` |
+| CST→AST lowering with incremental reuse across edits | **`CstFold`** (memoized green-tree catamorphism) | `loom/cst_fold.mbt` |
 | An offset-free structural value over the immutable tree (rare) | **`CstElement` combinators** (`transform` / `fold` / `map` / `Finder`) | `seam/cst_traverse.mbt` |
 
 **Default to the first two.** The third is rarely the right answer (see below).
@@ -38,10 +38,10 @@ match node.direct_token_of_kind(SetextHeadingUnderlineToken.to_raw()) {
 Heading form is encoded by these distinct token kinds; consumers do not need
 to infer it from token text or source position.
 
-## 2. `CstFold` — memoized positioned catamorphism
+## 2. `CstFold` — memoized green-tree catamorphism
 
 For CST→AST lowering that should reuse work across edits. You provide an
-*algebra* `(SyntaxNode, recurse) -> Ast`; `CstFold` owns the tree walk and a
+*algebra* `(@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast`; `CstFold` owns the tree walk and a
 cache keyed by the position-independent `CstNode` value. Cached `Hash` makes
 the normal lookup path constant-time and structural `Eq` resolves collisions,
 so unchanged subtrees remain cheap to reuse after an edit shifts their absolute
@@ -49,8 +49,8 @@ position. This is how the `lambda` / `markdown` / `json` examples lower their
 trees.
 
 ```moonbit
-let cst_fold = CstFold::new(grammar.fold_node)   // algebra: (SyntaxNode, recurse) -> Ast
-let ast = cst_fold.fold(syntax_root)
+let cst_fold = @loom.CstFold(fold_node)   // algebra: (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast
+let ast = cst_fold.fold(snap.syntax.cst_node())
 ```
 
 The cache is lifetime-bounded without a public tuning surface. After every 64
@@ -60,16 +60,14 @@ descendant entries remain warm even when a root cache hit skipped their
 algebras. Between compactions, the cache contains the current tree plus a
 finite window of recent fold generations.
 
-> **Caveat — a cache hit returns the prior `Ast` verbatim, with no offset
-> adjustment.** The key is the position-independent `CstNode`, and on a hit
-> `fold_node` returns the previously computed result unchanged. So your algebra's
-> `Ast` must itself be **position-independent**: store relative widths, or
-> re-derive positions from the live `SyntaxNode` at use time. If the algebra bakes
-> absolute `node.start()` / `node.end()` into the result (source spans, diagnostic
-> ranges), a cache hit *after a position-shifting edit returns stale offsets* —
-> the subtree is structurally identical, so it is reused even though it now sits
-> at a different absolute position. Position belongs to `SyntaxNode` (idiom 1); the
-> fold result should carry structure, not coordinates.
+> **Why `CstNode` instead of `SyntaxNode`:** A cache hit returns the prior
+> `Ast` verbatim with no offset adjustment because the cache is keyed by
+> offset-independent `CstNode`. Passing `CstNode` (rather than `SyntaxNode`) to
+> the algebra enforces this invariant at the type level: an algebra cannot
+> accidentally bake absolute `node.start()` / `node.end()` coordinates or
+> `parent()` lookups into a cached `Ast`. If your semantic model needs absolute
+> source offsets (e.g. diagnostics or span-carrying IRs), walk the live
+> `SyntaxNode` directly (idiom 1) instead of `CstFold`.
 
 `CstFold` is where loom's incremental-reuse contract reaches semantics: the green
 tree's structural identity drives both syntax reuse and fold-result reuse — which is

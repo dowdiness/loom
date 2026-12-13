@@ -139,13 +139,13 @@ pub fn parse_json_string(raw : String) -> String {
 ///|
 /// Algebra for CstFold: per-node conversion with framework-managed recursion.
 pub fn json_fold_node(
-  node : @seam.SyntaxNode,
-  recurse : (@seam.SyntaxNode) -> JsonValue,
+  node : @seam.CstNode,
+  recurse : (@seam.CstNode) -> JsonValue,
 ) -> JsonValue {
   match SyntaxKind::from_raw(node.kind()) {
     RootNode =>
       // Root has one child: the value
-      match node.nth_child(0) {
+      match node.first_child_node() {
         Some(child) => recurse(child)
         None => JsonValue::Error("empty document")
       }
@@ -158,13 +158,13 @@ pub fn json_fold_node(
           // This prevents picking up the value's string when the key is missing.
           match child.direct_token_of_kind(StringToken.to_raw()) {
             Some(t) => {
-              let key = t.text()
+              let key = t.text().to_owned()
               let parsed_key = if key.length() >= 2 {
                 parse_json_string(key)
               } else {
                 key
               }
-              let value = match child.nth_child(0) {
+              let value = match child.first_child_node() {
                 Some(v) => recurse(v)
                 None => JsonValue::Error("missing member value")
               }
@@ -181,7 +181,7 @@ pub fn json_fold_node(
       }
     }
     ArrayNode => {
-      let children = node.children()
+      let children = node.child_nodes()
       JsonValue::Array(
         ReadOnlyArray::makei(children.length(), i => recurse(children[i])),
       )
@@ -189,7 +189,7 @@ pub fn json_fold_node(
     StringValue =>
       match node.direct_token_of_kind(StringToken.to_raw()) {
         Some(tok) => {
-          let text = tok.text()
+          let text = tok.text().to_owned()
           if text.length() >= 2 {
             JsonValue::String(parse_json_string(text))
           } else {
@@ -201,7 +201,7 @@ pub fn json_fold_node(
     NumberValue =>
       match node.direct_token_of_kind(NumberToken.to_raw()) {
         Some(tok) => {
-          let text = tok.text()
+          let text = tok.text().to_owned()
           let n = @string.parse_double(text) catch {
             _ => return JsonValue::Error("invalid number: " + text)
           }
@@ -229,7 +229,10 @@ pub fn json_fold_node(
 
 ///|
 /// Convenience wrapper: convert a SyntaxNode to JsonValue without caching.
-/// Delegates to json_fold_node with itself as the recursion function.
+/// Delegates to json_fold_node on the underlying green CstNode.
 pub fn syntax_node_to_json(root : @seam.SyntaxNode) -> JsonValue {
-  json_fold_node(root, syntax_node_to_json)
+  fn lower(node : @seam.CstNode) -> JsonValue {
+    json_fold_node(node, lower)
+  }
+  lower(root.cst_node())
 }

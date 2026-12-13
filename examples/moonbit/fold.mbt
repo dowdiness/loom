@@ -5,14 +5,14 @@
 /// parser usable in tests while leaving the official AST projection as an
 /// explicit future milestone.
 pub fn moonbit_fold_node(
-  node : @seam.SyntaxNode,
-  recurse : (@seam.SyntaxNode) -> MoonbitParseShell,
+  node : @seam.CstNode,
+  recurse : (@seam.CstNode) -> MoonbitParseShell,
 ) -> MoonbitParseShell {
   let kind : MoonbitSyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match kind {
     SourceFileNode => {
       let result = for
-        child in node.children()
+        child in node.child_nodes()
         result = MoonbitParseShell::empty() {
         continue result.combine(recurse(child))
       } nobreak {
@@ -53,15 +53,15 @@ pub fn moonbit_fold_node(
 }
 
 ///|
-fn node_has_parse_errors(node : @seam.SyntaxNode) -> Bool {
-  node.contains_errors(ErrorToken.to_raw(), ErrorToken.to_raw()) ||
-  node.contains_errors(IncompleteToken.to_raw(), IncompleteToken.to_raw())
+fn node_has_parse_errors(node : @seam.CstNode) -> Bool {
+  node.has_errors(ErrorToken.to_raw(), ErrorToken.to_raw()) ||
+  node.has_errors(IncompleteToken.to_raw(), IncompleteToken.to_raw())
 }
 
 ///|
-fn count_non_trivia_tokens(node : @seam.SyntaxNode) -> Int32 {
+fn count_non_trivia_tokens(node : @seam.CstNode) -> Int32 {
   let direct_count = for token in node.tokens(); count = 0 {
-    let kind : MoonbitSyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+    let kind : MoonbitSyntaxKind = @seam.FromRawKind::from_raw(token.kind)
     continue match kind {
         TriviaToken | EofToken => count
         _ => count + 1
@@ -69,7 +69,7 @@ fn count_non_trivia_tokens(node : @seam.SyntaxNode) -> Int32 {
   } nobreak {
     count
   }
-  for child in node.children(); count = direct_count {
+  for child in node.child_nodes(); count = direct_count {
     continue count + count_non_trivia_tokens(child)
   } nobreak {
     count

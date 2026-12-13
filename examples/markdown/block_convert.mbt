@@ -10,18 +10,65 @@ fn trim_trailing_line_ending(text : String) -> String {
 }
 
 ///|
-/// Algebra core for CstFold: convert SyntaxNode to Block with an explicit
-/// code-value capability.
-fn markdown_fold_node_with_code_value(
-  node : @seam.SyntaxNode,
-  recurse : (@seam.SyntaxNode) -> Block,
-  code_value : (@seam.SyntaxNode) -> String,
+fn code_block_info_string(node : @seam.CstNode) -> String {
+  match node.direct_token_of_kind(CodeFenceOpenToken.to_raw()) {
+    Some(fence_tok) => {
+      let text = fence_tok.text().to_owned()
+      let i = match text.get_char(0) {
+        Some(fence_character) =>
+          count_fence_characters(text, 0, fence_character)
+        None => 0
+      }
+      if i < text.length() {
+        text[i:].to_owned()
+      } else {
+        ""
+      }
+    }
+    None => ""
+  }
+}
+
+///|
+/// Position-independent HTML block content extraction for the Block projection.
+fn html_block_value_green(node : @seam.CstNode) -> String {
+  let buf = StringBuilder()
+  let mut in_html = false
+  for element in node.children() {
+    match element {
+      @seam.CstElement::Token(token) => {
+        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind)
+        match token_kind {
+          IndentationToken if !in_html => buf.write_stringview(token.text())
+          IndentationToken => ()
+          HtmlBlockOpenToken => {
+            in_html = true
+            buf.write_stringview(token.text())
+          }
+          HtmlTextToken | TextToken if in_html =>
+            buf.write_stringview(token.text())
+          NewlineToken if in_html => buf.write_string("\n")
+          _ => ()
+        }
+      }
+      _ => ()
+    }
+  }
+  buf.to_string()
+}
+
+///|
+/// Algebra for the structurally memoized compatibility fold on green `CstNode`.
+/// Source-sensitive lowering uses `fold_markdown_syntax_with_source` instead.
+pub fn markdown_fold_node(
+  node : @seam.CstNode,
+  recurse : (@seam.CstNode) -> Block,
 ) -> Block {
   let kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match kind {
     DocumentNode => {
       let blocks : Array[Block] = []
-      for child in node.children() {
+      for child in node.child_nodes() {
         let child_kind : SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
         // Skip BlankLine nodes at document level (they're structural separators)
         match child_kind {
@@ -54,10 +101,10 @@ fn markdown_fold_node_with_code_value(
       Block::Paragraph([Inline::Text(trim_trailing_line_ending(node.text()))])
     UnorderedListNode =>
       Block::UnorderedList(
-        ReadOnlyArray::from_array(node.children().map(recurse)),
+        ReadOnlyArray::from_array(node.child_nodes().map(recurse)),
       )
     OrderedListNode => {
-      let items = node.children().map(recurse)
+      let items = node.child_nodes().map(recurse)
       let marker = match items {
         [OrderedListItem(_, marker), ..] => marker
         _ => None
@@ -70,47 +117,20 @@ fn markdown_fold_node_with_code_value(
         Some(token) =>
           Block::OrderedListItem(
             ReadOnlyArray::from_array(inlines),
-            ordered_list_marker_from_text(token.text()),
+            ordered_list_marker_from_text(token.text().to_owned()),
           )
         None => Block::UnorderedListItem(ReadOnlyArray::from_array(inlines))
       }
     }
-    CodeBlockNode => {
-      // Re-parse info string from CST token text (same reason as heading level above).
-      let info = match node.direct_token_of_kind(CodeFenceOpenToken.to_raw()) {
-        Some(fence_tok) => {
-          let text = fence_tok.text()
-          let i = match text.get_char(0) {
-            Some(fence_character) =>
-              count_fence_characters(text, 0, fence_character)
-            None => 0
-          }
-          if i < text.length() {
-            text[i:].to_owned()
-          } else {
-            ""
-          }
-        }
-        None => ""
-      }
-      Block::CodeBlock(info, code_value(node))
-    }
-    HtmlBlockNode => Block::HtmlBlock(html_block_value(node, None))
+    CodeBlockNode =>
+      Block::CodeBlock(
+        code_block_info_string(node),
+        code_block_value_without_source(node),
+      )
+    HtmlBlockNode => Block::HtmlBlock(html_block_value_green(node))
     ThematicBreakNode =>
       Block::Paragraph([Inline::Text(trim_trailing_line_ending(node.text()))])
     ErrorNode => Block::Error(RECOVERED_PARSE_ERROR)
     _ => Block::Error("unknown node: " + kind.to_string())
   }
-}
-
-///|
-/// Algebra for the structurally memoized compatibility fold. Source-sensitive
-/// lowering uses `fold_markdown_syntax_with_source` instead.
-pub fn markdown_fold_node(
-  node : @seam.SyntaxNode,
-  recurse : (@seam.SyntaxNode) -> Block,
-) -> Block {
-  markdown_fold_node_with_code_value(
-    node, recurse, code_block_value_without_source,
-  )
 }

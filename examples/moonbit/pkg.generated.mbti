@@ -12,7 +12,7 @@ import {
 // Values
 pub fn lex_moonbit(@diagnostic.SourceId, String, name? : String) -> @loom.LexResult[MoonToken]
 
-pub fn moonbit_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> MoonbitParseShell) -> MoonbitParseShell
+pub fn moonbit_fold_node(@seam.CstNode, (@seam.CstNode) -> MoonbitParseShell) -> MoonbitParseShell
 
 pub let moonbit_language : @loom.Language[MoonToken, MoonbitSyntaxKind]
 

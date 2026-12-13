@@ -32,7 +32,7 @@ fn bench_indented_compatibility_fold(b : @bench.T, block_count : Int32) -> Unit 
   let syntax = perf_indented_source_syntax(source)
   b.bench(fn() {
     let fold = @loom.CstFold(markdown_fold_node)
-    b.keep(fold.fold(syntax))
+    b.keep(fold.fold(syntax.cst_node()))
   })
 }
 

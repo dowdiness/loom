@@ -360,7 +360,9 @@ fn skeleton_top_level_summary(
 ) -> SkeletonTopLevelSummary {
   let snap = @moonbit-example.moonbit_language.parse_once(source_id, source)
   let root = snap.syntax
-  let ast = @loom.CstFold(@moonbit-example.moonbit_fold_node).fold(root)
+  let ast = @loom.CstFold(@moonbit-example.moonbit_fold_node).fold(
+    root.cst_node(),
+  )
   let diagnostics = snap.diagnostics
   let item_boundaries = root.children().map(top_level_item_boundary_snapshot)
   {

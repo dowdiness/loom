@@ -237,9 +237,9 @@ pub struct FoldStats {
 
 pub struct CstFold[Ast] { /* private */ }
 pub fn[Ast] CstFold::CstFold(
-  (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast,
+  (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast,
 ) -> CstFold[Ast]
-pub fn[Ast] CstFold::fold(self : CstFold[Ast], node : @seam.SyntaxNode) -> Ast
+pub fn[Ast] CstFold::fold(self : CstFold[Ast], node : @seam.CstNode) -> Ast
 pub fn[Ast] CstFold::stats(self : CstFold[Ast]) -> FoldStats
 ```
 
@@ -382,7 +382,7 @@ pub fn ReactiveParser::replace_source(self : ReactiveParser, source : String) ->
 
 pub fn[Ast : Eq] ReactiveParser::derive_ast(
   self : ReactiveParser,
-  algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast,
+  algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast,
 ) -> @cells.Derived[Ast]
 ```
 

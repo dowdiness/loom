@@ -44,7 +44,7 @@ pub fn export_markdown_role_spans(Array[MarkdownRoleSpan]) -> @json.Json
 
 pub fn html(MarkdownDocument) -> String
 
-pub fn markdown_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> Block) -> Block
+pub fn markdown_fold_node(@seam.CstNode, (@seam.CstNode) -> Block) -> Block
 
 pub let markdown_language : @loom.Language[Token, SyntaxKind]
 

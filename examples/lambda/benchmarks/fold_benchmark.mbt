@@ -27,12 +27,12 @@ test "CstFold stats: 80-let incremental edit reuses most subtrees" {
     @lambda.lambda_language,
   )
   let fold = @loom.CstFold(@lambda.lambda_fold_node)
-  let _ = fold.fold(parser.snapshot().syntax)
+  let _ = fold.fold(parser.snapshot().syntax.cst_node())
   let edit_start = tail_literal_offset(source)
   let snap2 = try! parser.apply_changes(
     bench_replace(source.length(), edit_start, 1, "1"),
   )
-  let _ = fold.fold(snap2.syntax)
+  let _ = fold.fold(snap2.syntax.cst_node())
   let stats = fold.stats()
   inspect(stats.reused > stats.recomputed, content="true")
 }
@@ -47,7 +47,7 @@ test "fold benchmark: 80 lets - initial parse+fold" (b : @bench.T) {
       @lambda.lambda_language,
     )
     let fold = @loom.CstFold(@lambda.lambda_fold_node)
-    b.keep(fold.fold(parser.snapshot().syntax))
+    b.keep(fold.fold(parser.snapshot().syntax.cst_node()))
   })
 }
 
@@ -62,15 +62,15 @@ test "fold benchmark: 80 lets - incremental fold after single edit" (
     @lambda.lambda_language,
   )
   let fold = @loom.CstFold(@lambda.lambda_fold_node)
-  let _ = fold.fold(parser.snapshot().syntax)
+  let _ = fold.fold(parser.snapshot().syntax.cst_node())
   let edit_start = tail_literal_offset(source)
   let fwd = bench_replace(source.length(), edit_start, 1, "1")
   let bwd = bench_replace(source.length(), edit_start, 1, "0")
   b.bench(fn() {
     let s1 = try! parser.apply_changes(fwd)
-    let _ = fold.fold(s1.syntax)
+    let _ = fold.fold(s1.syntax.cst_node())
     let s2 = try! parser.apply_changes(bwd)
-    b.keep(fold.fold(s2.syntax))
+    b.keep(fold.fold(s2.syntax.cst_node()))
   })
 }
 
@@ -84,7 +84,7 @@ test "fold benchmark: 320 lets - initial parse+fold" (b : @bench.T) {
       @lambda.lambda_language,
     )
     let fold = @loom.CstFold(@lambda.lambda_fold_node)
-    b.keep(fold.fold(parser.snapshot().syntax))
+    b.keep(fold.fold(parser.snapshot().syntax.cst_node()))
   })
 }
 
@@ -99,14 +99,14 @@ test "fold benchmark: 320 lets - incremental fold after single edit" (
     @lambda.lambda_language,
   )
   let fold = @loom.CstFold(@lambda.lambda_fold_node)
-  let _ = fold.fold(parser.snapshot().syntax)
+  let _ = fold.fold(parser.snapshot().syntax.cst_node())
   let edit_start = tail_literal_offset(source)
   let fwd = bench_replace(source.length(), edit_start, 1, "1")
   let bwd = bench_replace(source.length(), edit_start, 1, "0")
   b.bench(fn() {
     let s1 = try! parser.apply_changes(fwd)
-    let _ = fold.fold(s1.syntax)
+    let _ = fold.fold(s1.syntax.cst_node())
     let s2 = try! parser.apply_changes(bwd)
-    b.keep(fold.fold(s2.syntax))
+    b.keep(fold.fold(s2.syntax.cst_node()))
   })
 }

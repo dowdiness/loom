@@ -476,6 +476,146 @@ pub fn CstNode::children(self : CstNode) -> ArrayView[CstElement] {
 }
 
 ///|
+/// Direct interior child nodes in source order (leaf tokens are skipped).
+pub fn CstNode::child_nodes(self : CstNode) -> Array[CstNode] {
+  let nodes : Array[CstNode] = []
+  for elem in self.children {
+    match elem {
+      Node(n) => nodes.push(n)
+      Token(_) => ()
+    }
+  }
+  nodes
+}
+
+///|
+/// First direct interior child node, or `None` if this node has no child nodes.
+pub fn CstNode::first_child_node(self : CstNode) -> CstNode? {
+  self.nth_child_node(0)
+}
+
+///|
+/// Return the `n`-th direct interior child node (0-indexed, leaf tokens skipped),
+/// or `None` if `n < 0` or out of bounds.
+pub fn CstNode::nth_child_node(self : CstNode, n : Int32) -> CstNode? {
+  if n < 0 {
+    return None
+  }
+  let mut idx = 0
+  for elem in self.children {
+    match elem {
+      Node(child) => {
+        if idx == n {
+          return Some(child)
+        }
+        idx += 1
+      }
+      Token(_) => ()
+    }
+  }
+  None
+}
+
+///|
+/// Direct leaf tokens in source order (child nodes are skipped).
+pub fn CstNode::tokens(self : CstNode) -> Array[CstToken] {
+  let out : Array[CstToken] = []
+  for elem in self.children {
+    match elem {
+      Token(t) => out.push(t)
+      Node(_) => ()
+    }
+  }
+  out
+}
+
+///|
+/// Partition direct children into interior nodes and leaf tokens.
+/// When `trivia_kind` is provided, tokens of that kind are excluded.
+pub fn CstNode::nodes_and_tokens(
+  self : CstNode,
+  trivia_kind~ : RawKind? = None,
+) -> (Array[CstNode], Array[CstToken]) {
+  let nodes : Array[CstNode] = []
+  let tokens : Array[CstToken] = []
+  for elem in self.children {
+    match elem {
+      Node(n) => nodes.push(n)
+      Token(t) => {
+        let keep = match trivia_kind {
+          Some(tk) => t.kind != tk
+          None => true
+        }
+        if keep {
+          tokens.push(t)
+        }
+      }
+    }
+  }
+  (nodes, tokens)
+}
+
+///|
+/// First direct interior child node whose kind matches `kind`.
+pub fn CstNode::direct_child_of_kind(
+  self : CstNode,
+  kind : RawKind,
+) -> CstNode? {
+  for elem in self.children {
+    match elem {
+      Node(n) if n.kind == kind => return Some(n)
+      _ => ()
+    }
+  }
+  None
+}
+
+///|
+/// Direct interior child nodes whose kind matches `kind`, in source order.
+pub fn CstNode::direct_children_of_kind(
+  self : CstNode,
+  kind : RawKind,
+) -> Array[CstNode] {
+  let out : Array[CstNode] = []
+  for elem in self.children {
+    match elem {
+      Node(n) if n.kind == kind => out.push(n)
+      _ => ()
+    }
+  }
+  out
+}
+
+///|
+/// First direct leaf token whose kind matches `kind`.
+pub fn CstNode::direct_token_of_kind(
+  self : CstNode,
+  kind : RawKind,
+) -> CstToken? {
+  for elem in self.children {
+    match elem {
+      Token(t) if t.kind == kind => return Some(t)
+      _ => ()
+    }
+  }
+  None
+}
+
+///|
+/// Covered source text of this node: the concatenation of every leaf token's
+/// text in this subtree, in source order (trivia included).
+pub fn CstNode::text(self : CstNode) -> String {
+  let buf = StringBuilder()
+  for element in CstElement::Node(self).iter() {
+    match element {
+      Token(token) => buf.write_stringview(token.text())
+      Node(_) => ()
+    }
+  }
+  buf.to_string()
+}
+
+///|
 /// Return `(index, start_offset)` of the first direct child whose exclusive
 /// end offset satisfies `end >= local_offset` (lower bound on `child_ends`).
 /// Used by closed-span boundary queries such as `SyntaxNode::token_at_offset`.

@@ -19,7 +19,7 @@ pub fn is_sync_point(Token) -> Bool
 
 pub fn is_value_start(Token) -> Bool
 
-pub fn json_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> JsonValue) -> JsonValue
+pub fn json_fold_node(@seam.CstNode, (@seam.CstNode) -> JsonValue) -> JsonValue
 
 pub let json_language : @loom.Language[Token, SyntaxKind]
 

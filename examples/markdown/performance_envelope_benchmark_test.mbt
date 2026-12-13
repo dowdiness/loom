@@ -89,7 +89,7 @@ fn bench_perf_fold(b : @bench.T, count : Int32) -> Unit {
   let syntax = perf_syntax(perf_paragraph_doc(count))
   b.bench(fn() {
     let fold = @loom.CstFold(@markdown.markdown_fold_node)
-    b.keep(fold.fold(syntax))
+    b.keep(fold.fold(syntax.cst_node()))
   })
 }
 

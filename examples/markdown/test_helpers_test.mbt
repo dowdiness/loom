@@ -121,7 +121,7 @@ fn TestEdit::new_end(self : TestEdit) -> Int32 {
 ///|
 #warnings("-unused_value")
 fn syntax_block_ast(syntax : @seam.SyntaxNode) -> @markdown.Block {
-  @loom.CstFold(@markdown.markdown_fold_node).fold(syntax)
+  @loom.CstFold(@markdown.markdown_fold_node).fold(syntax.cst_node())
 }
 
 ///|

@@ -55,7 +55,7 @@ test "perf envelope: isolated full-parse stages preserve the production result" 
   assert_eq(snap.syntax.cst_node(), production_cst)
   assert_eq(snap.diagnostics, production_diagnostics)
   let fold = @loom.CstFold(markdown_fold_node)
-  let staged_ast = fold.fold(snap.syntax)
+  let staged_ast = fold.fold(snap.syntax.cst_node())
   assert_eq(staged_ast, parse_block_ast(source_id, source))
 }
 
@@ -69,9 +69,9 @@ fn perf_local_edit_work(count : Int32) -> (Int32, Int32, Int32) {
     markdown_language,
   )
   let fold = @loom.CstFold(markdown_fold_node)
-  let _ = fold.fold(parser.snapshot().syntax)
+  let _ = fold.fold(parser.snapshot().syntax.cst_node())
   let snapshot = apply_imperative_test_edit(parser, edit, edited)
-  let _ = fold.fold(snapshot.syntax)
+  let _ = fold.fold(snapshot.syntax.cst_node())
   let stats = fold.stats()
   (snapshot.reuse_count, stats.reused, stats.recomputed)
 }

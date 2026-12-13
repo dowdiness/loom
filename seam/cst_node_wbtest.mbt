@@ -372,3 +372,54 @@ test "CstNode::locate_child indexes large homogeneous sibling lists" {
   }
   assert_eq(root.locate_child(root.text_len()), None)
 }
+
+///|
+test "CstNode green-tree query helpers" {
+  let ws = CstToken::CstToken(RawKind(1), " ")
+  let plus = CstToken::CstToken(RawKind(2), "+")
+  let a_tok = CstToken::CstToken(RawKind(3), "1")
+  let b_tok = CstToken::CstToken(RawKind(3), "2")
+  let a = CstNode::new_unclassified(RawKind(10), [CstElement::Token(a_tok)])
+  let b = CstNode::new_unclassified(RawKind(11), [CstElement::Token(b_tok)])
+  let c = CstNode::new_unclassified(RawKind(10), [
+    CstElement::Token(CstToken::CstToken(RawKind(3), "3")),
+  ])
+  let parent = CstNode::new_unclassified(RawKind(99), [
+    CstElement::Node(a),
+    CstElement::Token(ws),
+    CstElement::Token(plus),
+    CstElement::Token(ws),
+    CstElement::Node(b),
+    CstElement::Node(c),
+  ])
+
+  assert_eq(parent.child_nodes(), [a, b, c])
+  assert_eq(parent.first_child_node(), Some(a))
+  assert_eq(parent.nth_child_node(-1), None)
+  assert_eq(parent.nth_child_node(0), Some(a))
+  assert_eq(parent.nth_child_node(1), Some(b))
+  assert_eq(parent.nth_child_node(2), Some(c))
+  assert_eq(parent.nth_child_node(3), None)
+
+  assert_eq(parent.tokens(), [ws, plus, ws])
+  let (nodes_all, toks_all) = parent.nodes_and_tokens()
+  assert_eq(nodes_all, [a, b, c])
+  assert_eq(toks_all, [ws, plus, ws])
+  let (nodes_filtered, toks_filtered) = parent.nodes_and_tokens(
+    trivia_kind=Some(RawKind(1)),
+  )
+  assert_eq(nodes_filtered, [a, b, c])
+  assert_eq(toks_filtered, [plus])
+
+  assert_eq(parent.direct_child_of_kind(RawKind(10)), Some(a))
+  assert_eq(parent.direct_child_of_kind(RawKind(11)), Some(b))
+  assert_eq(parent.direct_child_of_kind(RawKind(42)), None)
+  assert_eq(parent.direct_children_of_kind(RawKind(10)), [a, c])
+  assert_eq(parent.direct_children_of_kind(RawKind(42)), [])
+
+  assert_eq(parent.direct_token_of_kind(RawKind(2)), Some(plus))
+  assert_eq(parent.direct_token_of_kind(RawKind(3)), None)
+
+  assert_eq(parent.text(), "1 + 23")
+  assert_eq(SyntaxNode::from_cst(parent).text(), "1 + 23")
+}

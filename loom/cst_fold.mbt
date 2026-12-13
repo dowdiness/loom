@@ -12,14 +12,14 @@ pub struct FoldStats {
 let cst_fold_compaction_interval : Int32 = 64
 
 ///|
-/// Memoizing CST-to-AST fold keyed by green `CstNode`.
+/// Memoizing CST-to-AST fold keyed by offset-independent green `CstNode`.
 ///
 /// Ownership contract: `CstFold` caches and returns `Ast` values by reference
 /// on equal-CST subtree hits. `Ast` must be externally immutable, using
 /// `ReadOnlyArray[T]` for any exposed sequence payload or accessor; mutating a
 /// returned `Ast` in place corrupts cached subtrees.
 pub struct CstFold[Ast] {
-  priv algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast
+  priv algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast
   priv mut cache : @hashmap.HashMap[@seam.CstNode, Ast]
   priv mut folds_since_compaction : Int32
   priv mut last_stats : FoldStats
@@ -27,7 +27,7 @@ pub struct CstFold[Ast] {
 
 ///|
 pub fn[Ast] CstFold::CstFold(
-  algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast,
+  algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast,
 ) -> CstFold[Ast] {
   {
     algebra,
@@ -42,10 +42,10 @@ pub fn[Ast] CstFold::CstFold(
 /// keys so unchanged subtrees do not pin older backing source strings.
 fn[Ast] CstFold::compact_reachable(
   self : CstFold[Ast],
-  root : @seam.SyntaxNode,
+  root : @seam.CstNode,
 ) -> Unit {
   let retained : @hashmap.HashMap[@seam.CstNode, Ast] = @hashmap.HashMap([])
-  for element in @seam.CstElement::Node(root.cst_node()).iter() {
+  for element in @seam.CstElement::Node(root).iter() {
     match element {
       @seam.CstElement::Node(cst) =>
         match self.cache.get(cst) {
@@ -59,12 +59,11 @@ fn[Ast] CstFold::compact_reachable(
 }
 
 ///|
-pub fn[Ast] CstFold::fold(self : CstFold[Ast], node : @seam.SyntaxNode) -> Ast {
+pub fn[Ast] CstFold::fold(self : CstFold[Ast], node : @seam.CstNode) -> Ast {
   let mut reused = 0
   let mut recomputed = 0
-  fn visit(n : @seam.SyntaxNode) -> Ast {
-    let green = n.cst_node()
-    match self.cache.get(green) {
+  fn visit(n : @seam.CstNode) -> Ast {
+    match self.cache.get(n) {
       Some(v) => {
         reused += 1
         v
@@ -72,7 +71,7 @@ pub fn[Ast] CstFold::fold(self : CstFold[Ast], node : @seam.SyntaxNode) -> Ast {
       None => {
         recomputed += 1
         let v = (self.algebra)(n, visit)
-        self.cache.set(green, v)
+        self.cache.set(n, v)
         v
       }
     }
