@@ -61,10 +61,10 @@ pub fn CstMetadataPolicy::unclassified() -> Self
 pub struct CstNode {
   // private fields
 }
-pub fn CstNode::child_nodes(Self) -> Array[Self]
+pub fn CstNode::child_nodes(Self) -> Iter[Self]
 pub fn CstNode::children(Self) -> ArrayView[CstElement]
 pub fn CstNode::direct_child_of_kind(Self, RawKind) -> Self?
-pub fn CstNode::direct_children_of_kind(Self, RawKind) -> Array[Self]
+pub fn CstNode::direct_children_of_kind(Self, RawKind) -> Iter[Self]
 pub fn CstNode::direct_token_of_kind(Self, RawKind) -> CstToken?
 pub fn CstNode::equal(Self, Self) -> Bool
 pub fn CstNode::first_child_node(Self) -> Self?
@@ -77,14 +77,13 @@ pub fn CstNode::kind(Self) -> RawKind
 pub fn CstNode::locate_child(Self, Int32) -> LocatedChild?
 pub fn CstNode::new(RawKind, Array[CstElement], policy~ : CstMetadataPolicy) -> Self raise Failure
 pub fn CstNode::new_unclassified(RawKind, Array[CstElement]) -> Self raise Failure
-pub fn CstNode::nodes_and_tokens(Self, trivia_kind? : RawKind?) -> (Array[Self], Array[CstToken])
 pub fn CstNode::not_equal(Self, Self) -> Bool
 pub fn CstNode::nth_child_node(Self, Int32) -> Self?
 pub fn CstNode::text(Self) -> String
 pub fn CstNode::text_len(Self) -> Int32
 pub fn CstNode::to_repr(Self) -> @debug.Repr
 pub fn CstNode::token_count(Self) -> Int32
-pub fn CstNode::tokens(Self) -> Array[CstToken]
+pub fn CstNode::tokens(Self) -> Iter[CstToken]
 pub impl Eq for CstNode
 pub impl Hash for CstNode
 

@@ -10,11 +10,13 @@ fn attr_string_content(text : StringView, terminated~ : Bool) -> String {
 fn expr_span_raw(node : @seam.CstNode) -> String {
   let raw_text = @syntax.SyntaxKind::ExprRawTextToken.to_raw()
   let unterminated = @syntax.SyntaxKind::ExprStringUnterminatedToken.to_raw()
-  node
-  .tokens()
-  .filter(t => t.kind == raw_text || t.kind == unterminated)
-  .map(t => t.text().to_owned())
-  .join("")
+  let buf = StringBuilder()
+  for t in node.tokens() {
+    if t.kind == raw_text || t.kind == unterminated {
+      buf.write_stringview(t.text())
+    }
+  }
+  buf.to_string()
 }
 
 ///|
@@ -53,40 +55,33 @@ pub fn jsx_fold_node(
 ) -> JsxNode {
   let attr_kind = @syntax.SyntaxKind::AttrNode.to_raw()
   match @syntax.SyntaxKind::from_raw(node.kind()) {
-    @syntax.RootNode => {
-      let children = node.child_nodes()
+    @syntax.RootNode =>
       JsxNode::Root(
-        children=ReadOnlyArray::makei(children.length(), i => {
-          recurse(children[i])
-        }),
+        children=ReadOnlyArray::from_iter(node.child_nodes().map(recurse)),
       )
-    }
     @syntax.ElementNode => {
       let tag = node
         .direct_token_of_kind(@syntax.SyntaxKind::TagNameToken.to_raw())
         .map_or("", t => t.text().to_owned())
-      let attr_nodes = node.direct_children_of_kind(attr_kind)
-      let attrs = ReadOnlyArray::makei(attr_nodes.length(), i => {
-        fold_attr(attr_nodes[i])
-      })
-      let children = node
-        .child_nodes()
-        .filter(c => c.kind() != attr_kind)
-        .map(recurse)
+      let attrs : Array[JsxAttr] = []
+      let children : Array[JsxNode] = []
+      for child in node.child_nodes() {
+        if child.kind() == attr_kind {
+          attrs.push(fold_attr(child))
+        } else {
+          children.push(recurse(child))
+        }
+      }
       JsxNode::Element(
         tag~,
-        attrs~,
+        attrs=ReadOnlyArray::from_array(attrs),
         children=ReadOnlyArray::from_array(children),
       )
     }
-    @syntax.FragmentNode => {
-      let children = node.child_nodes()
+    @syntax.FragmentNode =>
       JsxNode::Fragment(
-        children=ReadOnlyArray::makei(children.length(), i => {
-          recurse(children[i])
-        }),
+        children=ReadOnlyArray::from_iter(node.child_nodes().map(recurse)),
       )
-    }
     @syntax.TextLeaf => JsxNode::Text(node.text())
     @syntax.ExprSpanNode => JsxNode::ExprSpan(raw=expr_span_raw(node))
     @syntax.ErrorNode => JsxNode::Error(node.text())

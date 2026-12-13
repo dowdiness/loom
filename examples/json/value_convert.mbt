@@ -2,10 +2,10 @@
 
 ///|
 /// Parse JSON string escapes from raw token text (includes quotes).
-pub fn parse_json_string(raw : String) -> String {
+pub fn parse_json_string(raw : StringView) -> String {
   // Strip surrounding quotes
   if raw.length() < 2 {
-    return raw
+    return raw.to_owned()
   }
   let inner = raw[1:raw.length() - 1]
   // Process escape sequences
@@ -54,7 +54,7 @@ pub fn parse_json_string(raw : String) -> String {
             Some('u') =>
               // \uXXXX — parse 4 hex digits
               if i + 5 < len {
-                let hex = inner[i + 2:i + 6].to_owned()
+                let hex = inner[i + 2:i + 6]
                 let cp = @string.parse_int(hex, radix=16) catch {
                   _ => {
                     buf.write_char('\\')
@@ -64,8 +64,8 @@ pub fn parse_json_string(raw : String) -> String {
                 }
                 if cp >= 0xD800 && cp <= 0xDBFF {
                   // High surrogate — look for low surrogate \uXXXX
-                  if i + 11 < len && inner[i + 6:i + 8].to_owned() == "\\u" {
-                    let low_hex = inner[i + 8:i + 12].to_owned()
+                  if i + 11 < len && inner[i + 6:i + 8] == "\\u" {
+                    let low_hex = inner[i + 8:i + 12]
                     let low = @string.parse_int(low_hex, radix=16) catch {
                       _ => -1
                     }
@@ -150,46 +150,37 @@ pub fn json_fold_node(
         None => JsonValue::Error("empty document")
       }
     ObjectNode => {
-      let member_nodes = node.direct_children_of_kind(MemberNode.to_raw())
-      let members = member_nodes
-        .iter()
-        .filter_map(child => {
-          // Get key from first direct StringToken child only (not recursive).
-          // This prevents picking up the value's string when the key is missing.
-          match child.direct_token_of_kind(StringToken.to_raw()) {
-            Some(t) => {
-              let key = t.text().to_owned()
-              let parsed_key = if key.length() >= 2 {
-                parse_json_string(key)
-              } else {
-                key
-              }
-              let value = match child.first_child_node() {
-                Some(v) => recurse(v)
-                None => JsonValue::Error("missing member value")
-              }
-              Some((parsed_key, value))
+      let members : Array[(String, JsonValue)] = []
+      for child in node.direct_children_of_kind(MemberNode.to_raw()) {
+        // Get key from first direct StringToken child only (not recursive).
+        // This prevents picking up the value's string when the key is missing.
+        match child.direct_token_of_kind(StringToken.to_raw()) {
+          Some(t) => {
+            let raw = t.text()
+            let parsed_key = if raw.length() >= 2 {
+              parse_json_string(raw)
+            } else {
+              raw.to_owned()
             }
-            None => None
+            let value = match child.first_child_node() {
+              Some(v) => recurse(v)
+              None => JsonValue::Error("missing member value")
+            }
+            members.push((parsed_key, value))
           }
-        })
-        .to_array()
-      if members.length() < member_nodes.length() {
-        JsonValue::Error("missing member key")
-      } else {
-        JsonValue::Object(ReadOnlyArray::from_array(members))
+          None => return JsonValue::Error("missing member key")
+        }
       }
+      JsonValue::Object(ReadOnlyArray::from_array(members))
     }
-    ArrayNode => {
-      let children = node.child_nodes()
+    ArrayNode =>
       JsonValue::Array(
-        ReadOnlyArray::makei(children.length(), i => recurse(children[i])),
+        ReadOnlyArray::from_iter(node.child_nodes().map(recurse)),
       )
-    }
     StringValue =>
       match node.direct_token_of_kind(StringToken.to_raw()) {
         Some(tok) => {
-          let text = tok.text().to_owned()
+          let text = tok.text()
           if text.length() >= 2 {
             JsonValue::String(parse_json_string(text))
           } else {
@@ -201,9 +192,9 @@ pub fn json_fold_node(
     NumberValue =>
       match node.direct_token_of_kind(NumberToken.to_raw()) {
         Some(tok) => {
-          let text = tok.text().to_owned()
+          let text = tok.text()
           let n = @string.parse_double(text) catch {
-            _ => return JsonValue::Error("invalid number: " + text)
+            _ => return JsonValue::Error("invalid number: " + text.to_owned())
           }
           JsonValue::Number(n)
         }

@@ -4,7 +4,6 @@
 fn cst_param_names_from_param_list(node : @seam.CstNode) -> Array[String] {
   node
   .tokens()
-  .iter()
   .filter_map(t => {
     if @syntax.SyntaxKind::from_raw(t.kind) == @syntax.IdentToken {
       Some(t.text().to_owned())
@@ -31,7 +30,6 @@ fn convert_let_def(
 ) -> (@ast.VarName, @ast.Term) {
   let init_node = node
     .child_nodes()
-    .iter()
     .find_first(child => {
       @syntax.SyntaxKind::from_raw(child.kind()) != @syntax.ParamList
     })
@@ -54,23 +52,15 @@ fn collect_defs_and_body(
   node : @seam.CstNode,
   recurse : (@seam.CstNode) -> @ast.Term,
 ) -> (Array[(@ast.VarName, @ast.Term)], @ast.Term) {
-  let children = node.child_nodes()
-  let defs = children
-    .iter()
-    .filter_map(child => {
-      match @syntax.SyntaxKind::from_raw(child.kind()) {
-        @syntax.LetDef => Some(convert_let_def(child, recurse))
-        _ => None
-      }
-    })
-    .to_array()
-  let final_term = children
-    .iter()
-    .find_first(child => {
-      @syntax.SyntaxKind::from_raw(child.kind()) != @syntax.LetDef
-    })
-    .map_or(@ast.Term::Unit, recurse)
-  (defs, final_term)
+  let defs : Array[(@ast.VarName, @ast.Term)] = []
+  let mut final_term : @ast.Term? = None
+  for child in node.child_nodes() {
+    match @syntax.SyntaxKind::from_raw(child.kind()) {
+      @syntax.LetDef => defs.push(convert_let_def(child, recurse))
+      _ => if final_term is None { final_term = Some(recurse(child)) }
+    }
+  }
+  (defs, final_term.unwrap_or(@ast.Term::Unit))
 }
 
 ///|
@@ -135,7 +125,6 @@ fn fold_node_inner(
     @syntax.LambdaExpr => {
       let body_node = node
         .child_nodes()
-        .iter()
         .find_first(child => {
           let kind = @syntax.SyntaxKind::from_raw(child.kind())
           kind != @syntax.ParamList && kind != @syntax.TypeAnnot
@@ -159,30 +148,30 @@ fn fold_node_inner(
         })
       }
     }
-    @syntax.AppExpr =>
-      match node.child_nodes() {
-        [] => @ast.Term::Error("missing function in application")
-        [func_node, .. args] =>
-          args
-          .iter()
-          .fold(init=recurse(func_node), (result, arg) => {
-            @ast.Term::App(result, recurse(arg))
-          })
+    @syntax.AppExpr => {
+      let mut acc : @ast.Term? = None
+      for child in node.child_nodes() {
+        acc = match acc {
+          None => Some(recurse(child))
+          Some(func) => Some(@ast.Term::App(func, recurse(child)))
+        }
       }
+      acc.unwrap_or(@ast.Term::Error("missing function in application"))
+    }
     @syntax.BinaryExpr => {
-      let (children, all_tokens) = node.nodes_and_tokens()
-      let ops = all_tokens
-        .iter()
-        .filter_map(t => {
-          if t.kind == @syntax.PlusToken.to_raw() {
-            Some(@ast.Bop::Plus)
-          } else if t.kind == @syntax.MinusToken.to_raw() {
-            Some(@ast.Bop::Minus)
-          } else {
-            None
-          }
-        })
-        .to_array()
+      let children : Array[@seam.CstNode] = []
+      let ops : Array[@ast.Bop] = []
+      for elem in node.children() {
+        match elem {
+          @seam.CstElement::Node(n) => children.push(n)
+          @seam.CstElement::Token(t) =>
+            if t.kind == @syntax.PlusToken.to_raw() {
+              ops.push(@ast.Bop::Plus)
+            } else if t.kind == @syntax.MinusToken.to_raw() {
+              ops.push(@ast.Bop::Minus)
+            }
+        }
+      }
       match children {
         [first, _, ..] => {
           // Recovery or hand-built CSTs can leave operator and operand counts

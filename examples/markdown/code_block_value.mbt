@@ -339,7 +339,7 @@ fn code_block_is_indented_form_green(node : @seam.CstNode) -> Bool {
     None => true
     Some(_) =>
       match node.direct_token_of_kind(IndentationToken.to_raw()) {
-        Some(indent) => count_leading_indent(indent.text().to_owned()) >= 4
+        Some(indent) => count_leading_indent(indent.text()) >= 4
         None => false
       }
   }
@@ -374,13 +374,13 @@ fn fenced_code_block_value_green(node : @seam.CstNode) -> String {
 /// the observable top-level value without making the algebra position-sensitive.
 fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {
   let buf = StringBuilder()
-  let line_parts : Array[String] = []
+  let line_buf = StringBuilder()
   let mut has_indented_token = false
   let mut in_code = false
   fn flush_indented_line() -> Unit {
     if has_indented_token {
-      buf.write_string(strip_visual_columns(line_parts.join(""), 0, 4))
-      line_parts.clear()
+      buf.write_string(strip_visual_columns(line_buf.to_string(), 0, 4))
+      line_buf.reset()
       has_indented_token = false
     }
   }
@@ -402,7 +402,7 @@ fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {
           | TextToken => {
             in_code = true
             has_indented_token = true
-            line_parts.push(token.text().to_owned())
+            line_buf.write_stringview(token.text())
           }
           BlankLineToken if in_code => {
             flush_indented_line()
@@ -416,7 +416,7 @@ fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {
             flush_indented_line()
             buf.write_string("\n")
           }
-          _ if has_indented_token => line_parts.push(token.text().to_owned())
+          _ if has_indented_token => line_buf.write_stringview(token.text())
           _ => ()
         }
       }

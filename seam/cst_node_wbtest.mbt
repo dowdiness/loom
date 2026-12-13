@@ -393,7 +393,7 @@ test "CstNode green-tree query helpers" {
     CstElement::Node(c),
   ])
 
-  assert_eq(parent.child_nodes(), [a, b, c])
+  assert_eq(parent.child_nodes().to_array(), [a, b, c])
   assert_eq(parent.first_child_node(), Some(a))
   assert_eq(parent.nth_child_node(-1), None)
   assert_eq(parent.nth_child_node(0), Some(a))
@@ -401,21 +401,13 @@ test "CstNode green-tree query helpers" {
   assert_eq(parent.nth_child_node(2), Some(c))
   assert_eq(parent.nth_child_node(3), None)
 
-  assert_eq(parent.tokens(), [ws, plus, ws])
-  let (nodes_all, toks_all) = parent.nodes_and_tokens()
-  assert_eq(nodes_all, [a, b, c])
-  assert_eq(toks_all, [ws, plus, ws])
-  let (nodes_filtered, toks_filtered) = parent.nodes_and_tokens(
-    trivia_kind=Some(RawKind(1)),
-  )
-  assert_eq(nodes_filtered, [a, b, c])
-  assert_eq(toks_filtered, [plus])
+  assert_eq(parent.tokens().to_array(), [ws, plus, ws])
 
   assert_eq(parent.direct_child_of_kind(RawKind(10)), Some(a))
   assert_eq(parent.direct_child_of_kind(RawKind(11)), Some(b))
   assert_eq(parent.direct_child_of_kind(RawKind(42)), None)
-  assert_eq(parent.direct_children_of_kind(RawKind(10)), [a, c])
-  assert_eq(parent.direct_children_of_kind(RawKind(42)), [])
+  assert_eq(parent.direct_children_of_kind(RawKind(10)).to_array(), [a, c])
+  assert_eq(parent.direct_children_of_kind(RawKind(42)).to_array(), [])
 
   assert_eq(parent.direct_token_of_kind(RawKind(2)), Some(plus))
   assert_eq(parent.direct_token_of_kind(RawKind(3)), None)

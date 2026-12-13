@@ -477,15 +477,15 @@ pub fn CstNode::children(self : CstNode) -> ArrayView[CstElement] {
 
 ///|
 /// Direct interior child nodes in source order (leaf tokens are skipped).
-pub fn CstNode::child_nodes(self : CstNode) -> Array[CstNode] {
-  let nodes : Array[CstNode] = []
-  for elem in self.children {
+pub fn CstNode::child_nodes(self : CstNode) -> Iter[CstNode] {
+  self.children
+  .iter()
+  .filter_map(fn(elem) {
     match elem {
-      Node(n) => nodes.push(n)
-      Token(_) => ()
+      Node(n) => Some(n)
+      Token(_) => None
     }
-  }
-  nodes
+  })
 }
 
 ///|
@@ -518,41 +518,15 @@ pub fn CstNode::nth_child_node(self : CstNode, n : Int32) -> CstNode? {
 
 ///|
 /// Direct leaf tokens in source order (child nodes are skipped).
-pub fn CstNode::tokens(self : CstNode) -> Array[CstToken] {
-  let out : Array[CstToken] = []
-  for elem in self.children {
+pub fn CstNode::tokens(self : CstNode) -> Iter[CstToken] {
+  self.children
+  .iter()
+  .filter_map(fn(elem) {
     match elem {
-      Token(t) => out.push(t)
-      Node(_) => ()
+      Token(t) => Some(t)
+      Node(_) => None
     }
-  }
-  out
-}
-
-///|
-/// Partition direct children into interior nodes and leaf tokens.
-/// When `trivia_kind` is provided, tokens of that kind are excluded.
-pub fn CstNode::nodes_and_tokens(
-  self : CstNode,
-  trivia_kind~ : RawKind? = None,
-) -> (Array[CstNode], Array[CstToken]) {
-  let nodes : Array[CstNode] = []
-  let tokens : Array[CstToken] = []
-  for elem in self.children {
-    match elem {
-      Node(n) => nodes.push(n)
-      Token(t) => {
-        let keep = match trivia_kind {
-          Some(tk) => t.kind != tk
-          None => true
-        }
-        if keep {
-          tokens.push(t)
-        }
-      }
-    }
-  }
-  (nodes, tokens)
+  })
 }
 
 ///|
@@ -575,15 +549,15 @@ pub fn CstNode::direct_child_of_kind(
 pub fn CstNode::direct_children_of_kind(
   self : CstNode,
   kind : RawKind,
-) -> Array[CstNode] {
-  let out : Array[CstNode] = []
-  for elem in self.children {
+) -> Iter[CstNode] {
+  self.children
+  .iter()
+  .filter_map(fn(elem) {
     match elem {
-      Node(n) if n.kind == kind => out.push(n)
-      _ => ()
+      Node(n) if n.kind == kind => Some(n)
+      _ => None
     }
-  }
-  out
+  })
 }
 
 ///|
