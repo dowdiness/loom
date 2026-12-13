@@ -20,19 +20,6 @@ fn detach_lexeme(text : StringView) -> String {
 }
 
 ///|
-/// Count consecutive backticks starting at pos.
-fn count_backticks(input : String, pos : Int32) -> Int32 {
-  let mut n = 0
-  while pos + n < input.length() {
-    match char_at(input, pos + n) {
-      Some('`') => n = n + 1
-      _ => break
-    }
-  }
-  n
-}
-
-///|
 fn count_fence_characters(
   input : String,
   pos : Int32,
@@ -216,7 +203,7 @@ priv struct LineReader {
 }
 
 ///|
-fn LineReader::new(
+fn LineReader::LineReader(
   input : String,
   start : Int32,
   line_end : Int32,
@@ -239,9 +226,15 @@ fn LineReader::peek(self : LineReader, pos : Int32) -> Char? {
     self.mark(self.line_end)
     None
   } else {
-    let next = next_char_offset(self.input, pos)
-    self.mark(next)
-    char_at(self.input, pos)
+    let cu = self.input.unsafe_get(pos)
+    if cu < 0xD800 || cu > 0xDBFF {
+      self.mark(pos + 1)
+      Some(cu.to_int().unsafe_to_char())
+    } else {
+      let next = next_char_offset(self.input, pos)
+      self.mark(next)
+      char_at(self.input, pos)
+    }
   }
 }
 
@@ -256,9 +249,23 @@ fn LineReader::has_prefix(
   let plen = prefix.length()
   let mut i = 0
   while i < plen {
-    match self.peek(pos + i) {
-      Some(ch) if ch == prefix.get_char(i).unwrap() => i += 1
-      _ => return false
+    let offset = pos + i
+    if offset >= self.line_end {
+      self.mark(self.line_end)
+      return false
+    }
+    let cu = self.input.unsafe_get(offset)
+    if cu == prefix.unsafe_get(i) {
+      self.mark(offset + 1)
+      i += 1
+    } else {
+      let next = if cu >= 0xD800 && cu <= 0xDBFF {
+        offset + 2
+      } else {
+        offset + 1
+      }
+      self.mark(next)
+      return false
     }
   }
   true
@@ -310,11 +317,7 @@ fn is_type1_html_block_delimiter(delimiter : String) -> Bool {
 
 ///|
 fn line_contains_type1_html_block_end(line : StringView) -> Bool {
-  let lower = line.to_lower()
-  lower.contains("</script>") ||
-  lower.contains("</pre>") ||
-  lower.contains("</style>") ||
-  lower.contains("</textarea>")
+  line =~ re"(?i:</(?:script|pre|style|textarea)>)"
 }
 
 ///|
@@ -403,7 +406,7 @@ fn classify_html_block_opening_at(
 fn classify_html_block_opening(line : StringView) -> HtmlBlockKind? {
   let trimmed = line.trim_start()
   let start = trimmed.start_offset()
-  let reader = LineReader::new(trimmed.data(), start, start + trimmed.length())
+  let reader = LineReader(trimmed.data(), start, start + trimmed.length())
   classify_html_block_opening_at(reader, start)
 }
 
@@ -517,6 +520,7 @@ priv enum FenceAttempt {
 }
 
 ///|
+#locals(emit_padding)
 fn try_emit_code_fence_line(
   reader : LineReader,
   line_start : Int32,
@@ -552,15 +556,6 @@ fn try_emit_code_fence_line(
 }
 
 ///|
-/// Special characters that terminate a Text run in Inline mode.
-fn is_inline_special(ch : Char) -> Bool {
-  match ch {
-    '*' | '_' | '`' | '[' | ']' | '(' | ')' | '<' | '>' | '\r' | '\n' => true
-    _ => false
-  }
-}
-
-///|
 /// Emit one pure inline token at `pos` (strictly before a line break / EOF)
 /// and return the next offset.
 fn emit_inline_token(
@@ -568,66 +563,61 @@ fn emit_inline_token(
   pos : Int32,
   emit : @loom.LexEmitter[Token],
 ) -> Int32 {
-  match char_at(input, pos) {
-    Some('*') => {
+  match input.unsafe_get(pos) {
+    '*' => {
       emit.token(Star, len=1)
       pos + 1
     }
-    Some('_') => {
+    '_' => {
       emit.token(Underscore, len=1)
       pos + 1
     }
-    Some('`') => {
-      let run_len = count_backticks(input, pos)
-      emit.token(Backtick, len=run_len)
-      pos + run_len
+    '`' => {
+      let mut n : Int32 = 1
+      let len = input.length()
+      while pos + n < len && input.unsafe_get(pos + n) == '`' {
+        n += 1
+      }
+      emit.token(Backtick, len=n)
+      pos + n
     }
-    Some('[') => {
+    '[' => {
       emit.token(LeftBracket, len=1)
       pos + 1
     }
-    Some(']') => {
+    ']' => {
       emit.token(RightBracket, len=1)
       pos + 1
     }
-    Some('(') => {
+    '(' => {
       emit.token(LeftParen, len=1)
       pos + 1
     }
-    Some(')') => {
+    ')' => {
       emit.token(RightParen, len=1)
       pos + 1
     }
-    Some('<') => {
+    '<' => {
       emit.token(Text("<"), len=1)
       pos + 1
     }
-    Some('>') => {
+    '>' => {
       emit.token(Text(">"), len=1)
       pos + 1
     }
-    _ => {
-      let mut end = next_char_offset(input, pos)
-      while end < input.length() {
-        match char_at(input, end) {
-          Some(ch) if is_inline_special(ch) =>
-            if ch != '`' &&
-              ch != '>' &&
-              ch != '\r' &&
-              ch != '\n' &&
-              end > pos &&
-              preceded_by_odd_backslashes(input, end) {
-              end = next_char_offset(input, end)
-            } else {
-              break
-            }
-          None => break
-          _ => end = next_char_offset(input, end)
+    _ =>
+      lexmatch input[pos:] {
+        (re"^(?:(?:[^*_`\[\]()<>\r\n\\]|\\[^`>\r\n])+\\?|\\)" as text, after=_) => {
+          let len = text.length()
+          emit.token(Text(detach_lexeme(text)), len~)
+          pos + len
+        }
+        _ => {
+          let end = next_char_offset(input, pos)
+          emit.token(Text(detach_lexeme(input[pos:end])), len=end - pos)
+          end
         }
       }
-      emit.token(Text(detach_lexeme(input[pos:end])), len=end - pos)
-      end
-    }
   }
 }
 
@@ -650,14 +640,14 @@ fn lex_line_start_chunk(
 ) -> MarkdownLexMode {
   let line_end = find_line_end(input, line_start)
   let break_end = line_end_including_break(input, line_end)
-  let reader = LineReader::new(input, line_start, line_end)
+  let reader = LineReader(input, line_start, line_end)
   let mut cur = line_start
   let mut state = AtLineStart
   // Memoize the most recent failed thematic-break scan on this line so
   // repeated identical markers (e.g. 1024 `- ` markers) stay O(N).
   let mut non_tb_char : Char = '\u{0}'
   let mut non_tb_stop : Int32 = -1
-  let check_tb = fn(pos : Int32) -> Bool {
+  fn check_tb(pos : Int32) -> Bool {
     match reader.peek(pos) {
       Some(ch) if ch == non_tb_char && pos < non_tb_stop => {
         reader.mark(non_tb_stop)
@@ -707,7 +697,7 @@ fn lex_line_start_chunk(
       cur = indent_end
       continue
     }
-    let emit_padding = fn() {
+    fn emit_padding() -> Unit {
       if probe > cur {
         emit.token(Text(detach_lexeme(input[cur:probe])), len=probe - cur)
       }
@@ -885,19 +875,21 @@ fn lex_inline_chunk(
   pos : Int32,
   emit : @loom.LexEmitter[Token],
 ) -> MarkdownLexMode {
-  match input.legacy_view(start=pos) {
-    ['\r', '\n', ..] => {
-      emit.token(Newline, len=2)
-      LineStart
+  let cu = input.unsafe_get(pos)
+  if cu == '\r' {
+    let len = if pos + 1 < input.length() && input.unsafe_get(pos + 1) == '\n' {
+      2
+    } else {
+      1
     }
-    ['\r', ..] | ['\n', ..] => {
-      emit.token(Newline, len=1)
-      LineStart
-    }
-    _ => {
-      ignore(emit_inline_token(input, pos, emit))
-      Inline
-    }
+    emit.token(Newline, len~)
+    LineStart
+  } else if cu == '\n' {
+    emit.token(Newline, len=1)
+    LineStart
+  } else {
+    ignore(emit_inline_token(input, pos, emit))
+    Inline
   }
 }
 
@@ -929,7 +921,7 @@ fn code_fence_close_end(
     }
   }
   if after < input.length() {
-    match input.legacy_view(start=after) {
+    match input[after:] {
       ['\r', '\n', .. rest] => Some(rest.start_offset())
       ['\r', .. rest] | ['\n', .. rest] => Some(rest.start_offset())
       _ => Some(after)

@@ -647,186 +647,208 @@ pub struct StatefulLexer[T] {
 /// Only the entry boundary of a chunk is resumable (when `can_resume(mode)`
 /// holds); interior tokens emitted in the same chunk are non-resumable, so
 /// lookahead decisions over a line or prefix stay atomic without extra modes.
+priv struct ChunkedSession[T, M] {
+  initial_mode : M
+  step : (StringView, M, LexEmitter[T]) -> M
+  can_resume : (M) -> Bool
+  mut prev_tokens : Array[TokenInfo[T]]
+  mut prev_starts : Array[Int32]
+  mut prev_modes : Array[M?]
+  mut prev_diags : DiagnosticSet
+  mut prev_total : Int32
+}
+
+///|
+fn[T, M] ChunkedSession::lex_full(
+  self : ChunkedSession[T, M],
+  source_id : @diagnostic.SourceId,
+  source : String,
+) -> SessionLexResult[T] {
+  let tokens : Array[TokenInfo[T]] = []
+  let starts : Array[Int32] = []
+  let modes : Array[M?] = []
+  let diags : Array[@diagnostic.Diagnostic] = []
+  let total = source.length()
+  let emitter : LexEmitter[T] = {
+    pos: 0,
+    total,
+    source_id,
+    tokens,
+    starts,
+    diags,
+    count: 0,
+  }
+  let mut mode = self.initial_mode
+  while emitter.pos < total {
+    emitter.count = 0
+    let entry_mode = mode
+    mode = (self.step)(source[emitter.pos:], entry_mode, emitter)
+    if emitter.count == 0 {
+      break
+    }
+    modes.push(
+      if (self.can_resume)(entry_mode) {
+        Some(entry_mode)
+      } else {
+        None
+      },
+    )
+    for _ in 1..<emitter.count {
+      modes.push(None)
+    }
+  }
+  self.prev_tokens = tokens
+  self.prev_starts = starts
+  self.prev_modes = modes
+  self.prev_diags = DiagnosticSet::from_array(diags)
+  self.prev_total = total
+  {
+    tokens: self.prev_tokens[:],
+    starts: self.prev_starts[:],
+    diagnostics: self.prev_diags,
+  }
+}
+
+///|
+fn[T : Eq, M : Eq] ChunkedSession::lex_incremental(
+  self : ChunkedSession[T, M],
+  source_id : @diagnostic.SourceId,
+  source : String,
+  damage : DamageRange,
+) -> (SessionLexResult[T], DamageRange) {
+  let old_len = self.prev_tokens.length()
+  let mut keep_count = find_keep_count(
+    self.prev_tokens[:],
+    self.prev_starts[:],
+    damage.old_start,
+  )
+  // 1-token conservative lookback so boundary token merges are re-lexed.
+  if keep_count > 0 {
+    keep_count -= 1
+  }
+  while keep_count > 0 && self.prev_modes[keep_count] is None {
+    keep_count -= 1
+  }
+  let relex_start = if keep_count < old_len {
+    self.prev_starts[keep_count]
+  } else {
+    0
+  }
+  let mut mode = if keep_count < old_len {
+    self.prev_modes[keep_count].unwrap_or(self.initial_mode)
+  } else {
+    self.initial_mode
+  }
+  let mid_tokens : Array[TokenInfo[T]] = []
+  let mid_starts : Array[Int32] = []
+  let mid_modes : Array[M?] = []
+  let diags : Array[@diagnostic.Diagnostic] = []
+  for d in self.prev_diags.items() {
+    if diag_end(d) <= relex_start {
+      diags.push(d)
+    }
+  }
+  let total = source.length()
+  let emitter : LexEmitter[T] = {
+    pos: relex_start,
+    total,
+    source_id,
+    tokens: mid_tokens,
+    starts: mid_starts,
+    diags,
+    count: 0,
+  }
+  let mut converged_old_idx : Int32? = None
+  while emitter.pos < total {
+    if emitter.pos > damage.new_end && (self.can_resume)(mode) {
+      let old_pos = emitter.pos - damage.delta
+      if find_start_index(self.prev_starts[:], old_pos) is Some(old_idx) &&
+        self.prev_modes[old_idx] == Some(mode) {
+        converged_old_idx = Some(old_idx)
+        break
+      }
+    }
+    emitter.count = 0
+    let entry_mode = mode
+    mode = (self.step)(source[emitter.pos:], entry_mode, emitter)
+    if emitter.count == 0 {
+      break
+    }
+    mid_modes.push(
+      if (self.can_resume)(entry_mode) {
+        Some(entry_mode)
+      } else {
+        None
+      },
+    )
+    for _ in 1..<emitter.count {
+      mid_modes.push(None)
+    }
+  }
+  if converged_old_idx is Some(old_idx) {
+    let old_conv_pos = self.prev_starts[old_idx]
+    for d in self.prev_diags.items() {
+      if diag_start(d) >= old_conv_pos {
+        diags.push(shift_diagnostic(source_id, d, damage.delta))
+      }
+    }
+  }
+  let eff_damage = compute_effective_damage_mid(
+    self.prev_tokens[:],
+    self.prev_starts[:],
+    self.prev_total,
+    mid_tokens,
+    mid_starts,
+    total,
+    damage,
+    keep_count,
+    converged_old_idx,
+  )
+  let splice_end = converged_old_idx.unwrap_or(old_len)
+  splice_array_in_place(self.prev_tokens, keep_count, splice_end, mid_tokens)
+  splice_starts_in_place(
+    self.prev_starts,
+    keep_count,
+    splice_end,
+    mid_starts,
+    damage.delta,
+  )
+  splice_array_in_place(self.prev_modes, keep_count, splice_end, mid_modes)
+  self.prev_diags = DiagnosticSet::from_array(diags)
+  self.prev_total = total
+  (
+    {
+      tokens: self.prev_tokens[:],
+      starts: self.prev_starts[:],
+      diagnostics: self.prev_diags,
+    },
+    eff_damage,
+  )
+}
+
+///|
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(
   initial_mode~ : M,
   step~ : (StringView, M, LexEmitter[T]) -> M,
   can_resume~ : (M) -> Bool,
 ) -> StatefulLexer[T] {
   let create_session = fn() -> LexerSession[T] {
-    let mut prev_tokens : Array[TokenInfo[T]] = []
-    let mut prev_starts : Array[Int32] = []
-    let mut prev_modes : Array[M?] = []
-    let mut prev_diags : DiagnosticSet = DiagnosticSet::empty()
-    let mut prev_total : Int32 = 0
-    let lex_full = fn(
-      source_id : @diagnostic.SourceId,
-      source : String,
-    ) -> SessionLexResult[T] {
-      let tokens : Array[TokenInfo[T]] = []
-      let starts : Array[Int32] = []
-      let modes : Array[M?] = []
-      let diags : Array[@diagnostic.Diagnostic] = []
-      let total = source.length()
-      let emitter : LexEmitter[T] = {
-        pos: 0,
-        total,
-        source_id,
-        tokens,
-        starts,
-        diags,
-        count: 0,
-      }
-      let mut mode = initial_mode
-      while emitter.pos < total {
-        emitter.count = 0
-        let entry_mode = mode
-        mode = step(source[emitter.pos:], entry_mode, emitter)
-        if emitter.count == 0 {
-          break
-        }
-        modes.push(if can_resume(entry_mode) { Some(entry_mode) } else { None })
-        for _ in 1..<emitter.count {
-          modes.push(None)
-        }
-      }
-      prev_tokens = tokens
-      prev_starts = starts
-      prev_modes = modes
-      prev_diags = DiagnosticSet::from_array(diags)
-      prev_total = total
-      {
-        tokens: prev_tokens[:],
-        starts: prev_starts[:],
-        diagnostics: prev_diags,
-      }
+    let session : ChunkedSession[T, M] = {
+      initial_mode,
+      step,
+      can_resume,
+      prev_tokens: [],
+      prev_starts: [],
+      prev_modes: [],
+      prev_diags: DiagnosticSet::empty(),
+      prev_total: 0,
     }
-    let lex_incremental = fn(
-      source_id : @diagnostic.SourceId,
-      source : String,
-      damage : DamageRange,
-    ) -> (SessionLexResult[T], DamageRange) {
-      let old_len = prev_tokens.length()
-      let mut keep_count = find_keep_count(
-        prev_tokens[:],
-        prev_starts[:],
-        damage.old_start,
-      )
-      // 1-token conservative lookback so boundary token merges are re-lexed.
-      if keep_count > 0 {
-        keep_count -= 1
-      }
-      while keep_count > 0 && prev_modes[keep_count] is None {
-        keep_count -= 1
-      }
-      let relex_start = if keep_count < old_len {
-        prev_starts[keep_count]
-      } else {
-        0
-      }
-      let mut mode = if keep_count < old_len {
-        match prev_modes[keep_count] {
-          Some(m) => m
-          None => initial_mode
-        }
-      } else {
-        initial_mode
-      }
-      let mid_tokens : Array[TokenInfo[T]] = []
-      let mid_starts : Array[Int32] = []
-      let mid_modes : Array[M?] = []
-      let diags : Array[@diagnostic.Diagnostic] = []
-      for d in prev_diags.items() {
-        if diag_end(d) <= relex_start {
-          diags.push(d)
-        }
-      }
-      let total = source.length()
-      let emitter : LexEmitter[T] = {
-        pos: relex_start,
-        total,
-        source_id,
-        tokens: mid_tokens,
-        starts: mid_starts,
-        diags,
-        count: 0,
-      }
-      let mut converged_old_idx : Int32? = None
-      while emitter.pos < total {
-        if emitter.pos > damage.new_end && can_resume(mode) {
-          let old_pos = emitter.pos - damage.delta
-          match find_start_index(prev_starts[:], old_pos) {
-            Some(old_idx) =>
-              if prev_modes[old_idx] == Some(mode) {
-                converged_old_idx = Some(old_idx)
-                break
-              }
-            None => ()
-          }
-        }
-        emitter.count = 0
-        let entry_mode = mode
-        mode = step(source[emitter.pos:], entry_mode, emitter)
-        if emitter.count == 0 {
-          break
-        }
-        mid_modes.push(
-          if can_resume(entry_mode) {
-            Some(entry_mode)
-          } else {
-            None
-          },
-        )
-        for _ in 1..<emitter.count {
-          mid_modes.push(None)
-        }
-      }
-      match converged_old_idx {
-        Some(old_idx) => {
-          let old_conv_pos = prev_starts[old_idx]
-          for d in prev_diags.items() {
-            if diag_start(d) >= old_conv_pos {
-              diags.push(shift_diagnostic(source_id, d, damage.delta))
-            }
-          }
-        }
-        None => ()
-      }
-      let eff_damage = compute_effective_damage_mid(
-        prev_tokens[:],
-        prev_starts[:],
-        prev_total,
-        mid_tokens,
-        mid_starts,
-        total,
-        damage,
-        keep_count,
-        converged_old_idx,
-      )
-      let splice_end = match converged_old_idx {
-        Some(old_idx) => old_idx
-        None => old_len
-      }
-      splice_array_in_place(prev_tokens, keep_count, splice_end, mid_tokens)
-      splice_starts_in_place(
-        prev_starts,
-        keep_count,
-        splice_end,
-        mid_starts,
-        damage.delta,
-      )
-      splice_array_in_place(prev_modes, keep_count, splice_end, mid_modes)
-      prev_diags = DiagnosticSet::from_array(diags)
-      prev_total = total
-      (
-        {
-          tokens: prev_tokens[:],
-          starts: prev_starts[:],
-          diagnostics: prev_diags,
-        },
-        eff_damage,
-      )
+    {
+      lex_full: fn(id, src) { session.lex_full(id, src) },
+      lex_incremental: fn(id, src, dmg) {
+        session.lex_incremental(id, src, dmg)
+      },
     }
-    { lex_full, lex_incremental, }
   }
   { create_session, }
 }
