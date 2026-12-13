@@ -11,8 +11,6 @@ import {
 }
 
 // Values
-pub fn jsx_fold() -> @loom.CstFold[JsxNode]
-
 pub fn jsx_fold_node(@seam.SyntaxNode, (@seam.SyntaxNode) -> JsxNode) -> JsxNode
 
 pub let jsx_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
@@ -48,9 +46,9 @@ pub fn JsxAttrValue::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum JsxNode {
-  Root(children~ : Array[JsxNode])
-  Element(tag~ : String, attrs~ : Array[JsxAttr], children~ : Array[JsxNode])
-  Fragment(children~ : Array[JsxNode])
+  Root(children~ : ReadOnlyArray[JsxNode])
+  Element(tag~ : String, attrs~ : ReadOnlyArray[JsxAttr], children~ : ReadOnlyArray[JsxNode])
+  Fragment(children~ : ReadOnlyArray[JsxNode])
   Text(String)
   ExprSpan(raw~ : String)
   Error(String)

@@ -260,7 +260,12 @@ test "delimiter integration: literal marker after soft break preserves spacing" 
   let direct = @markdown.parse_block_ast(source_id, source)
   inspect(
     direct,
-    content="Document([Paragraph([Text(\"a\"), Text(\" \"), Text(\"_b\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("a"), Text(" "), Text("_b")]>)]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.experimental_markdown_ir_to_block(
@@ -273,24 +278,22 @@ test "delimiter integration: literal marker after soft break preserves spacing" 
 ///|
 test "delimiter integration: literal marker coalescing respects source barriers" {
   let source_id = @diagnostic.SourceId("markdown-delimiter-source-barriers")
-  let cases = [
-    (
-      "*a\n_b*\n", "Document([Paragraph([Italic([Text(\"a\"), Text(\"_b\")])])])",
-    ),
-    ("]_\n", "Document([Paragraph([Text(\"]\"), Text(\"_\")])])"),
-    ("`_\n", "Document([Paragraph([Text(\"`_\")])])"),
-    ("*`_*\n", "Document([Paragraph([Italic([Text(\"`_\")])])])"),
-    ("[`_](u)\n", "Document([Paragraph([Link([Text(\"`_\")], \"u\")])])"),
+  let cases : Array[(String, @markdown.Block)] = [
+    ("*a\n_b*\n", Document([Paragraph([Italic([Text("a"), Text("_b")])])])),
+    ("]_\n", Document([Paragraph([Text("]"), Text("_")])])),
+    ("`_\n", Document([Paragraph([Text("`_")])])),
+    ("*`_*\n", Document([Paragraph([Italic([Text("`_")])])])),
+    ("[`_](u)\n", Document([Paragraph([Link([Text("`_")], "u")])])),
   ]
   for case in cases {
     let (source, expected) = case
     let direct = @markdown.parse_block_ast(source_id, source)
-    inspect(direct, content=expected)
-    inspect(
+    assert_eq(direct, expected)
+    assert_eq(
       @markdown.experimental_markdown_ir_to_block(
         delimiter_integration_ir_from_source(source_id, source),
       ),
-      content=@debug.to_string(direct),
+      direct,
     )
   }
 }

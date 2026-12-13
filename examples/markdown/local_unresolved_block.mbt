@@ -239,8 +239,15 @@ fn resolve_local_markdown_ir(
     }
     resolved
   }
-  fn resolve_inline(children : Array[MarkdownIR]) -> Array[MarkdownIR] {
-    finish_local_inline_resolution(resolve_sequence(children), context)
+  fn resolve_inline(
+    children : ReadOnlyArray[MarkdownIR],
+  ) -> ReadOnlyArray[MarkdownIR] {
+    ReadOnlyArray::from_array(
+      finish_local_inline_resolution(
+        resolve_sequence(Array::from_iter(children.iter())),
+        context,
+      ),
+    )
   }
   let node : MarkdownIRNode = match ir.node {
     Document(children) =>

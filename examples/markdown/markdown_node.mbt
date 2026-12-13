@@ -99,9 +99,12 @@ pub fn MarkdownNode::view(self : MarkdownNode) -> MarkdownNodeView {
 ///|
 /// Return detached opaque child nodes.
 pub fn MarkdownNode::children(self : MarkdownNode) -> Array[MarkdownNode] {
-  self.node
-  .children()
-  .map(node => { document_marker: self.document_marker, node, })
+  Array::from_iter(
+    self.node
+    .children()
+    .iter()
+    .map(node => { document_marker: self.document_marker, node, }),
+  )
 }
 
 ///|

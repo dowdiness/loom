@@ -259,7 +259,7 @@ fn convert_source_file(n : @seam.SyntaxNode) -> TypedTerm {
   if defs.is_empty() {
     body
   } else {
-    TypedTerm::Module(defs, body)
+    TypedTerm::Module(ReadOnlyArray::from_array(defs), body)
   }
 }
 
@@ -279,13 +279,13 @@ fn convert_block_expr(n : @seam.SyntaxNode) -> TypedTerm {
         // `{ fn x() { 1 } }` — defs only, no trailing expression. Matches
         // the Term-based convert's behaviour of wrapping in Module with
         // a Unit body; typecheck will flag the missing body if needed.
-        TypedTerm::Module(defs, TypedTerm::Unit)
+        TypedTerm::Module(ReadOnlyArray::from_array(defs), TypedTerm::Unit)
       }
     Some(body) =>
       if defs.is_empty() {
         body
       } else {
-        TypedTerm::Module(defs, body)
+        TypedTerm::Module(ReadOnlyArray::from_array(defs), body)
       }
   }
 }

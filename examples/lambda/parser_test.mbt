@@ -573,7 +573,12 @@ test "desugar let without params unchanged" {
   let (cst, _) = parse_cst_or_fail_parser("let x = 42\nx")
   let tree = @seam.SyntaxNode::from_cst(cst)
   let term = @lambda.syntax_node_to_term(tree)
-  inspect(term, content="Module([(\"x\", Int(42))], Var(\"x\"))")
+  inspect(
+    term,
+    content=(
+      #|Module(<ReadOnlyArray: [("x", Int(42))]>, Var("x"))
+    ),
+  )
 }
 
 // ===== BlockExpr → Module Conversion Tests =====
@@ -585,7 +590,9 @@ test "desugar block expr" {
   let term = @lambda.syntax_node_to_term(tree)
   inspect(
     term,
-    content="Module([(\"a\", Int(1))], Bop(Plus, Var(\"a\"), Int(1)))",
+    content=(
+      #|Module(<ReadOnlyArray: [("a", Int(1))]>, Bop(Plus, Var("a"), Int(1)))
+    ),
   )
 }
 
@@ -594,7 +601,12 @@ test "desugar block expr only" {
   let (cst, _) = parse_cst_or_fail_parser("{ 42 }")
   let tree = @seam.SyntaxNode::from_cst(cst)
   let term = @lambda.syntax_node_to_term(tree)
-  inspect(term, content="Module([], Int(42))")
+  inspect(
+    term,
+    content=(
+      #|Module(<ReadOnlyArray: []>, Int(42))
+    ),
+  )
 }
 
 ///|
@@ -602,7 +614,12 @@ test "desugar defs-only block" {
   let (cst, _) = parse_cst_or_fail_parser("{ let a = 1 }")
   let tree = @seam.SyntaxNode::from_cst(cst)
   let term = @lambda.syntax_node_to_term(tree)
-  inspect(term, content="Module([(\"a\", Int(1))], Unit)")
+  inspect(
+    term,
+    content=(
+      #|Module(<ReadOnlyArray: [("a", Int(1))]>, Unit)
+    ),
+  )
 }
 
 ///|
@@ -621,7 +638,12 @@ test "parse nested blocks" {
   let (cst, _) = parse_cst_or_fail_parser("{ { 1 } }")
   let tree = @seam.SyntaxNode::from_cst(cst)
   let term = @lambda.syntax_node_to_term(tree)
-  inspect(term, content="Module([], Module([], Int(1)))")
+  inspect(
+    term,
+    content=(
+      #|Module(<ReadOnlyArray: []>, Module(<ReadOnlyArray: []>, Int(1)))
+    ),
+  )
 }
 
 ///|

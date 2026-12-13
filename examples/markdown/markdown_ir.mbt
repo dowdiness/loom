@@ -207,21 +207,21 @@ fn hard_break_surface_text(surface : HardBreakSurface) -> String {
 ///|
 #derive(Eq, Debug)
 priv enum MarkdownIRNode {
-  Document(Array[MarkdownIR])
-  Heading(Int32, Array[MarkdownIR], MarkdownIROrigin?)
-  Paragraph(Array[MarkdownIR], MarkdownIROrigin?)
-  BlockQuote(Array[MarkdownIR])
-  UnorderedList(Array[MarkdownIR], Bool, UnorderedListMarker?)
-  OrderedList(Array[MarkdownIR], Bool, OrderedListMarker?)
+  Document(ReadOnlyArray[MarkdownIR])
+  Heading(Int32, ReadOnlyArray[MarkdownIR], MarkdownIROrigin?)
+  Paragraph(ReadOnlyArray[MarkdownIR], MarkdownIROrigin?)
+  BlockQuote(ReadOnlyArray[MarkdownIR])
+  UnorderedList(ReadOnlyArray[MarkdownIR], Bool, UnorderedListMarker?)
+  OrderedList(ReadOnlyArray[MarkdownIR], Bool, OrderedListMarker?)
   ListItem(
-    Array[MarkdownIR],
+    ReadOnlyArray[MarkdownIR],
     Bool,
     MarkdownIROrigin?,
     UnorderedListMarker?,
     MarkdownIRTask?,
   )
   OrderedListItem(
-    Array[MarkdownIR],
+    ReadOnlyArray[MarkdownIR],
     Bool,
     MarkdownIROrigin?,
     OrderedListMarker?,
@@ -232,18 +232,18 @@ priv enum MarkdownIRNode {
   ThematicBreak
   Text(String)
   ReferenceLinkOpener
-  Bold(Array[MarkdownIR], MarkdownIROrigin?)
-  Italic(Array[MarkdownIR], MarkdownIROrigin?)
+  Bold(ReadOnlyArray[MarkdownIR], MarkdownIROrigin?)
+  Italic(ReadOnlyArray[MarkdownIR], MarkdownIROrigin?)
   InlineCode(String, MarkdownIROrigin?)
-  Link(Array[MarkdownIR], String, String?, LinkSurface)
-  Image(Array[MarkdownIR], String, String?, LinkSurface)
+  Link(ReadOnlyArray[MarkdownIR], String, String?, LinkSurface)
+  Image(ReadOnlyArray[MarkdownIR], String, String?, LinkSurface)
   Autolink(AutolinkKind, String, String, MarkdownIROrigin?, MarkdownIROrigin?)
   InlineHtml(String, MarkdownIROrigin?)
   SoftBreak(MarkdownIROrigin?)
   HardBreak(HardBreakSurface, MarkdownIROrigin?)
   Unsupported(String)
-  Raw(String, Array[@diagnostic.Diagnostic])
-  Recovered(String, Array[@diagnostic.Diagnostic])
+  Raw(String, ReadOnlyArray[@diagnostic.Diagnostic])
+  Recovered(String, ReadOnlyArray[@diagnostic.Diagnostic])
 }
 
 ///|
@@ -263,7 +263,7 @@ fn MarkdownIR::document(
   children : Array[MarkdownIR],
   origin : MarkdownIROrigin,
 ) -> MarkdownIR {
-  { node: Document(children), origin, }
+  { node: Document(ReadOnlyArray::from_array(children)), origin, }
 }
 
 ///|
@@ -276,7 +276,10 @@ fn MarkdownIR::heading(
   guard depth >= 1 && depth <= 6 else {
     abort("MarkdownIR heading depth must be in 1..6")
   }
-  { node: Heading(depth, children, content_origin), origin, }
+  {
+    node: Heading(depth, ReadOnlyArray::from_array(children), content_origin),
+    origin,
+  }
 }
 
 ///|
@@ -285,7 +288,10 @@ fn MarkdownIR::paragraph(
   origin : MarkdownIROrigin,
   content_origin : MarkdownIROrigin?,
 ) -> MarkdownIR {
-  { node: Paragraph(children, content_origin), origin, }
+  {
+    node: Paragraph(ReadOnlyArray::from_array(children), content_origin),
+    origin,
+  }
 }
 
 ///|
@@ -293,7 +299,7 @@ fn MarkdownIR::block_quote(
   children : Array[MarkdownIR],
   origin : MarkdownIROrigin,
 ) -> MarkdownIR {
-  { node: BlockQuote(children), origin, }
+  { node: BlockQuote(ReadOnlyArray::from_array(children)), origin, }
 }
 
 ///|
@@ -303,7 +309,10 @@ fn MarkdownIR::unordered_list(
   spread~ : Bool,
   marker~ : UnorderedListMarker?,
 ) -> MarkdownIR {
-  { node: UnorderedList(children, spread, marker), origin, }
+  {
+    node: UnorderedList(ReadOnlyArray::from_array(children), spread, marker),
+    origin,
+  }
 }
 
 ///|
@@ -313,7 +322,10 @@ fn MarkdownIR::ordered_list(
   spread~ : Bool,
   marker~ : OrderedListMarker?,
 ) -> MarkdownIR {
-  { node: OrderedList(children, spread, marker), origin, }
+  {
+    node: OrderedList(ReadOnlyArray::from_array(children), spread, marker),
+    origin,
+  }
 }
 
 ///|
@@ -325,7 +337,16 @@ fn MarkdownIR::list_item(
   marker~ : UnorderedListMarker?,
   task? : MarkdownIRTask,
 ) -> MarkdownIR {
-  { node: ListItem(children, spread, content_origin, marker, task), origin, }
+  {
+    node: ListItem(
+      ReadOnlyArray::from_array(children),
+      spread,
+      content_origin,
+      marker,
+      task,
+    ),
+    origin,
+  }
 }
 
 ///|
@@ -338,7 +359,13 @@ fn MarkdownIR::ordered_list_item(
   task? : MarkdownIRTask,
 ) -> MarkdownIR {
   {
-    node: OrderedListItem(children, spread, content_origin, marker, task),
+    node: OrderedListItem(
+      ReadOnlyArray::from_array(children),
+      spread,
+      content_origin,
+      marker,
+      task,
+    ),
     origin,
   }
 }
@@ -383,7 +410,7 @@ fn MarkdownIR::bold(
   origin : MarkdownIROrigin,
   content_origin : MarkdownIROrigin?,
 ) -> MarkdownIR {
-  { node: Bold(children, content_origin), origin, }
+  { node: Bold(ReadOnlyArray::from_array(children), content_origin), origin, }
 }
 
 ///|
@@ -392,7 +419,7 @@ fn MarkdownIR::italic(
   origin : MarkdownIROrigin,
   content_origin : MarkdownIROrigin?,
 ) -> MarkdownIR {
-  { node: Italic(children, content_origin), origin, }
+  { node: Italic(ReadOnlyArray::from_array(children), content_origin), origin, }
 }
 
 ///|
@@ -466,7 +493,7 @@ fn MarkdownIR::link_with_target_metadata(
   target_origin : MarkdownIROrigin?,
 ) -> MarkdownIR {
   {
-    node: Link(children, destination, title, {
+    node: Link(ReadOnlyArray::from_array(children), destination, title, {
       form,
       label_origin,
       reference_label_origin,
@@ -710,7 +737,7 @@ pub fn MarkdownIR::kind_tag(self : MarkdownIR) -> String {
 }
 
 ///|
-pub fn MarkdownIR::children(self : MarkdownIR) -> Array[MarkdownIR] {
+pub fn MarkdownIR::children(self : MarkdownIR) -> ReadOnlyArray[MarkdownIR] {
   match self.node {
     Document(children)
     | Heading(_, children, _)
@@ -723,7 +750,7 @@ pub fn MarkdownIR::children(self : MarkdownIR) -> Array[MarkdownIR] {
     | Bold(children, _)
     | Italic(children, _)
     | Link(children, _, _, _)
-    | Image(children, _, _, _) => children.copy()
+    | Image(children, _, _, _) => children
     CodeBlock(_, _, _)
     | HtmlBlock(_, _)
     | ThematicBreak
@@ -818,7 +845,7 @@ pub fn MarkdownIR::destination_origin(self : MarkdownIR) -> MarkdownIROrigin? {
 }
 
 ///|
-fn markdown_ir_plain_text(children : Array[MarkdownIR]) -> String {
+fn markdown_ir_plain_text(children : ReadOnlyArray[MarkdownIR]) -> String {
   let builder = StringBuilder::StringBuilder()
   fn append(node : MarkdownIR) -> Unit {
     match node.node {
@@ -887,9 +914,9 @@ pub fn MarkdownIR::is_unsupported(self : MarkdownIR) -> Bool {
 ///|
 pub fn MarkdownIR::diagnostics(
   self : MarkdownIR,
-) -> Array[@diagnostic.Diagnostic] {
+) -> ReadOnlyArray[@diagnostic.Diagnostic] {
   match self.node {
-    Raw(_, diagnostics) | Recovered(_, diagnostics) => diagnostics.copy()
+    Raw(_, diagnostics) | Recovered(_, diagnostics) => diagnostics
     _ => []
   }
 }
@@ -925,9 +952,9 @@ fn recovery_diagnostics(
   message : String,
   origin : MarkdownIROrigin,
   diagnostics : Array[@diagnostic.Diagnostic],
-) -> Array[@diagnostic.Diagnostic] {
+) -> ReadOnlyArray[@diagnostic.Diagnostic] {
   if diagnostics.length() > 0 {
-    diagnostics.copy()
+    ReadOnlyArray::from_array(diagnostics)
   } else {
     [recovery_diagnostic(source_id, message, origin)]
   }

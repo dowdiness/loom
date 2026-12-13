@@ -168,7 +168,9 @@ test "rebuild_from: Module preserves def names" {
   let rebuilt = @ast.rebuild_from(shape, new_children)
   inspect(
     rebuilt,
-    content="Module([(\"x\", Int(10)), (\"y\", Int(20))], Var(\"z\"))",
+    content=(
+      #|Module(<ReadOnlyArray: [("x", Int(10)), ("y", Int(20))]>, Var("z"))
+    ),
   )
 }
 
@@ -186,7 +188,9 @@ test "rebuild_from: Module accepts legacy init children" {
   let rebuilt = @ast.rebuild_from(shape, new_children)
   inspect(
     rebuilt,
-    content="Module([(\"x\", Int(10)), (\"y\", Int(20))], Var(\"z\"))",
+    content=(
+      #|Module(<ReadOnlyArray: [("x", Int(10)), ("y", Int(20))]>, Var("z"))
+    ),
   )
 }
 
@@ -203,5 +207,10 @@ test "rebuild_from: missing children produce Error" {
 test "rebuild_from: empty Module children" {
   let shape = @ast.Term::Module([("x", @ast.Term::Int(1))], @ast.Term::Unit)
   let rebuilt = @ast.rebuild_from(shape, [])
-  inspect(rebuilt, content="Module([], Error(\"missing\"))")
+  inspect(
+    rebuilt,
+    content=(
+      #|Module(<ReadOnlyArray: []>, Error("missing"))
+    ),
+  )
 }

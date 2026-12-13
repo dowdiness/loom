@@ -138,9 +138,8 @@ test "Markdown semantic attachment keeps opaque diagnostic arrays defensive" {
   ).unwrap()
   let diagnostic_count = recovered.diagnostics().length()
   assert_true(diagnostic_count > 0)
-  let diagnostics = recovered.diagnostics()
-  ignore(diagnostics.pop())
-  assert_eq(recovered.diagnostics().length(), diagnostic_count)
+  let diagnostics : ReadOnlyArray[@diagnostic.Diagnostic] = recovered.diagnostics()
+  assert_eq(diagnostics.length(), diagnostic_count)
   assert_eq(
     attachment.document(),
     markdown_semantic_attachment_test_fresh_source(source_id, source),
@@ -161,8 +160,8 @@ test "Markdown semantic attachment returns retained owning documents" {
   let expected_retained = markdown_semantic_attachment_test_fresh_source(
     source_id, source,
   )
-  let retained_children = retained.children()
-  ignore(retained_children.pop())
+  let retained_children : ReadOnlyArray[@markdown.MarkdownIR] = retained.children()
+  assert_true(retained_children.length() > 0)
   assert_eq(retained, expected_retained)
 
   markdown_semantic_attachment_test_replace_all(parser, source, updated)

@@ -129,7 +129,7 @@ pub struct GraphParam {
   priv name : String
   priv name_token : GraphToken
   priv value_kind : GraphValueKind
-  priv value_tokens : Array[GraphToken]
+  priv value_tokens : ReadOnlyArray[GraphToken]
 }
 
 ///|
@@ -139,7 +139,12 @@ fn GraphParam::GraphParam(
   value_kind~ : GraphValueKind,
   value_tokens~ : Array[GraphToken],
 ) -> GraphParam {
-  { name, name_token, value_kind, value_tokens: value_tokens.copy(), }
+  {
+    name,
+    name_token,
+    value_kind,
+    value_tokens: ReadOnlyArray::from_array(value_tokens),
+  }
 }
 
 ///|
@@ -158,8 +163,8 @@ pub fn GraphParam::value_kind(self : GraphParam) -> GraphValueKind {
 }
 
 ///|
-pub fn GraphParam::value_tokens(self : GraphParam) -> Array[GraphToken] {
-  self.value_tokens.copy()
+pub fn GraphParam::value_tokens(self : GraphParam) -> ReadOnlyArray[GraphToken] {
+  self.value_tokens
 }
 
 ///|
@@ -170,8 +175,8 @@ pub struct GraphNode {
   priv binding_token : GraphToken
   priv constructor_name : String
   priv constructor_token : GraphToken
-  priv params : Array[GraphParam]
-  priv output_tokens : Array[GraphToken]
+  priv params : ReadOnlyArray[GraphParam]
+  priv output_tokens : ReadOnlyArray[GraphToken]
   priv start : Int32
   priv end : Int32
   priv argument_insert_offset : Int32
@@ -198,8 +203,8 @@ fn GraphNode::GraphNode(
     binding_token,
     constructor_name,
     constructor_token,
-    params: params.copy(),
-    output_tokens: output_tokens.copy(),
+    params: ReadOnlyArray::from_array(params),
+    output_tokens: ReadOnlyArray::from_array(output_tokens),
     start,
     end,
     argument_insert_offset,
@@ -233,13 +238,13 @@ pub fn GraphNode::constructor_token(self : GraphNode) -> GraphToken {
 }
 
 ///|
-pub fn GraphNode::params(self : GraphNode) -> Array[GraphParam] {
-  self.params.copy()
+pub fn GraphNode::params(self : GraphNode) -> ReadOnlyArray[GraphParam] {
+  self.params
 }
 
 ///|
-pub fn GraphNode::output_tokens(self : GraphNode) -> Array[GraphToken] {
-  self.output_tokens.copy()
+pub fn GraphNode::output_tokens(self : GraphNode) -> ReadOnlyArray[GraphToken] {
+  self.output_tokens
 }
 
 ///|
@@ -256,8 +261,8 @@ pub fn GraphNode::end(self : GraphNode) -> Int32 {
 #derive(Eq, Debug)
 pub struct GraphDoc {
   priv source : String
-  priv nodes : Array[GraphNode]
-  priv tokens : Array[GraphToken]
+  priv nodes : ReadOnlyArray[GraphNode]
+  priv tokens : ReadOnlyArray[GraphToken]
 }
 
 ///|
@@ -266,7 +271,11 @@ fn GraphDoc::GraphDoc(
   nodes~ : Array[GraphNode],
   tokens~ : Array[GraphToken],
 ) -> GraphDoc {
-  { source, nodes: nodes.copy(), tokens: tokens.copy(), }
+  {
+    source,
+    nodes: ReadOnlyArray::from_array(nodes),
+    tokens: ReadOnlyArray::from_array(tokens),
+  }
 }
 
 ///|
@@ -275,13 +284,13 @@ pub fn GraphDoc::source(self : GraphDoc) -> String {
 }
 
 ///|
-pub fn GraphDoc::nodes(self : GraphDoc) -> Array[GraphNode] {
-  self.nodes.copy()
+pub fn GraphDoc::nodes(self : GraphDoc) -> ReadOnlyArray[GraphNode] {
+  self.nodes
 }
 
 ///|
-pub fn GraphDoc::tokens(self : GraphDoc) -> Array[GraphToken] {
-  self.tokens.copy()
+pub fn GraphDoc::tokens(self : GraphDoc) -> ReadOnlyArray[GraphToken] {
+  self.tokens
 }
 
 ///|

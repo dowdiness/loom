@@ -61,7 +61,10 @@ fn resolve_walk(term : TypedTerm, env : ResolveEnv) -> TypedTerm {
         inner_env = inner_env.bind(def.0)
         resolved_defs.push((def.0, resolved))
       }
-      Module(resolved_defs, resolve_walk(body, inner_env))
+      Module(
+        ReadOnlyArray::from_array(resolved_defs),
+        resolve_walk(body, inner_env),
+      )
     }
     _ => term // Int, Unit, Unbound, Error, Hole unchanged
   }

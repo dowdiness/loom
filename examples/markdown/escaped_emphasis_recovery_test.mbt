@@ -67,11 +67,15 @@ test "delimiter lowering: unmatched closer capacity is literal text" {
   let source = "\\*a b**\n"
   inspect(
     @markdown.parse_block_ast(source_id, source),
-    content="Document([Paragraph([Text(\"*a b**\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*a b**")]>)]>)
+    ),
   )
   inspect(
     escaped_emphasis_ir_block(source_id, source),
-    content="Document([Paragraph([Text(\"*a b**\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*a b**")]>)]>)
+    ),
   )
 }
 
@@ -81,11 +85,31 @@ test "delimiter lowering: list-item literal markers stay coalesced" {
   let source = "- \\*a \\*b**\n"
   inspect(
     @markdown.parse_block_ast(source_id, source),
-    content="Document([UnorderedList([UnorderedListItem([Text(\"*a *b**\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [Text("*a *b**")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
   inspect(
     escaped_emphasis_ir_block(source_id, source),
-    content="Document([UnorderedList([UnorderedListItem([Text(\"*a *b**\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [Text("*a *b**")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 

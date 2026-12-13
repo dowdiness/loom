@@ -110,16 +110,60 @@ test "markdown projection attachment disposal is idempotent" {
 }
 
 ///|
-test "markdown projection attachment returns detached Block values" {
+test "markdown projection attachment exposes immutable ReadOnlyArray Block values" {
   let parser = projection_attachment_test_parser(
     @diagnostic.SourceId("markdown-projection-attachment-detached"),
     "# heading\n\nparagraph\n",
   )
   let attachment = @markdown.attach_markdown_projection(parser)
   match attachment.projection() {
-    Document(children) => ignore(children.pop())
+    Document(children) => {
+      let readonly_children : ReadOnlyArray[@markdown.Block] = children
+      assert_eq(readonly_children.length(), 2)
+    }
     _ => fail("expected a document projection")
   }
   assert_eq(attachment.projection(), direct_block_from_syntax_parser(parser))
   attachment.dispose()
+}
+
+///|
+test "derive_ast with ReadOnlyArray Block backdates on trivia and no-op edits" {
+  let id = @diagnostic.SourceId("markdown-derive-ast-backdate")
+  let source = "# Hello\n\nworld\n"
+  let parser = @reactive.ReactiveParser(id, source, @markdown.markdown_language)
+  let mut fold_calls = 0
+  let ast = parser.derive_ast(fn(node, recurse) {
+    fold_calls += 1
+    @markdown.markdown_fold_node(node, recurse)
+  })
+  let mut downstream_runs = 0
+  let block_count = @incr.Derived(
+    parser.runtime(),
+    () => {
+      downstream_runs += 1
+      match ast.read_or_abort() {
+        Document(blocks) => blocks.length()
+        _ => 0
+      }
+    },
+    label="markdown_block_count",
+  )
+  assert_eq(block_count.read_or_abort(), 2)
+  assert_eq(downstream_runs, 1)
+
+  // Blank-line spacing edit: AST is structurally equal so downstream backdates.
+  let trivia_edit = try! @text_change.ChangeSet(source_length=source.length(), changes=[
+    @text_change.ReplaceRange(start=8, delete_len=0, inserted="\n"),
+  ])
+  try! parser.apply_changes(trivia_edit)
+  assert_eq(block_count.read_or_abort(), 2)
+  assert_eq(downstream_runs, 1)
+
+  // Identical source replacement: syntax_view backdates and skips fold.
+  let fold_calls_before_noop = fold_calls
+  parser.replace_source(parser.source().read_or_abort())
+  assert_eq(block_count.read_or_abort(), 2)
+  assert_eq(downstream_runs, 1)
+  assert_eq(fold_calls, fold_calls_before_noop)
 }

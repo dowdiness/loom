@@ -60,11 +60,11 @@ pub fn GraphDoc::lower_insert_node_binding(Self, String, String) -> LoweredGraph
 pub fn GraphDoc::lower_remove_connection(Self, String, String, String) -> LoweredGraphEdit?
 pub fn GraphDoc::lower_rename_node_binding(Self, String, String) -> LoweredGraphEdit?
 pub fn GraphDoc::lower_set_numeric(Self, String, String, String) -> LoweredGraphEdit?
-pub fn GraphDoc::nodes(Self) -> Array[GraphNode]
+pub fn GraphDoc::nodes(Self) -> ReadOnlyArray[GraphNode]
 pub fn GraphDoc::not_equal(Self, Self) -> Bool
 pub fn GraphDoc::source(Self) -> String
 pub fn GraphDoc::to_repr(Self) -> @debug.Repr
-pub fn GraphDoc::tokens(Self) -> Array[GraphToken]
+pub fn GraphDoc::tokens(Self) -> ReadOnlyArray[GraphToken]
 pub fn GraphDoc::tokens_for_role(Self, GraphTokenRole) -> Array[GraphToken]
 
 #derive(Eq, @debug.Debug)
@@ -79,8 +79,8 @@ pub fn GraphNode::end(Self) -> Int32
 pub fn GraphNode::equal(Self, Self) -> Bool
 pub fn GraphNode::id(Self) -> String
 pub fn GraphNode::not_equal(Self, Self) -> Bool
-pub fn GraphNode::output_tokens(Self) -> Array[GraphToken]
-pub fn GraphNode::params(Self) -> Array[GraphParam]
+pub fn GraphNode::output_tokens(Self) -> ReadOnlyArray[GraphToken]
+pub fn GraphNode::params(Self) -> ReadOnlyArray[GraphParam]
 pub fn GraphNode::start(Self) -> Int32
 pub fn GraphNode::to_repr(Self) -> @debug.Repr
 
@@ -94,7 +94,7 @@ pub fn GraphParam::name_token(Self) -> GraphToken
 pub fn GraphParam::not_equal(Self, Self) -> Bool
 pub fn GraphParam::to_repr(Self) -> @debug.Repr
 pub fn GraphParam::value_kind(Self) -> GraphValueKind
-pub fn GraphParam::value_tokens(Self) -> Array[GraphToken]
+pub fn GraphParam::value_tokens(Self) -> ReadOnlyArray[GraphToken]
 
 #derive(Eq, @debug.Debug)
 pub struct GraphToken {

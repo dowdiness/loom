@@ -102,9 +102,15 @@ test "MarkdownIR identity keys: link label fingerprint erases formatting only" {
     ),
   ]
   let changed = [MarkdownIR::text("changed", text_origin)]
-  let plain_fingerprint = normalized_link_label_fingerprint(plain)
-  let formatted_fingerprint = normalized_link_label_fingerprint(formatted)
-  let changed_fingerprint = normalized_link_label_fingerprint(changed)
+  let plain_fingerprint = normalized_link_label_fingerprint(
+    ReadOnlyArray::from_array(plain),
+  )
+  let formatted_fingerprint = normalized_link_label_fingerprint(
+    ReadOnlyArray::from_array(formatted),
+  )
+  let changed_fingerprint = normalized_link_label_fingerprint(
+    ReadOnlyArray::from_array(changed),
+  )
   inspect(plain_fingerprint == formatted_fingerprint, content="true")
   inspect(plain_fingerprint != changed_fingerprint, content="true")
 }
@@ -132,10 +138,10 @@ test "MarkdownIR identity keys: link label fingerprint retains child boundaries"
     ),
   ]
   let split_fingerprint = normalized_link_label_fingerprint(
-    link_with_one_child_then_text,
+    ReadOnlyArray::from_array(link_with_one_child_then_text),
   )
   let nested_fingerprint = normalized_link_label_fingerprint(
-    link_with_two_children,
+    ReadOnlyArray::from_array(link_with_two_children),
   )
   inspect(split_fingerprint != nested_fingerprint, content="true")
 }

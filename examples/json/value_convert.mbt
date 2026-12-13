@@ -177,10 +177,15 @@ pub fn json_fold_node(
       if members.length() < member_nodes.length() {
         JsonValue::Error("missing member key")
       } else {
-        JsonValue::Object(members)
+        JsonValue::Object(ReadOnlyArray::from_array(members))
       }
     }
-    ArrayNode => JsonValue::Array(node.children().map(recurse))
+    ArrayNode => {
+      let children = node.children()
+      JsonValue::Array(
+        ReadOnlyArray::makei(children.length(), i => recurse(children[i])),
+      )
+    }
     StringValue =>
       match node.direct_token_of_kind(StringToken.to_raw()) {
         Some(tok) => {

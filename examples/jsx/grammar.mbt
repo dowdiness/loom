@@ -53,30 +53,45 @@ pub fn jsx_fold_node(
 ) -> JsxNode {
   let attr_kind = @syntax.SyntaxKind::AttrNode.to_raw()
   match @syntax.SyntaxKind::from_raw(node.kind()) {
-    @syntax.RootNode => JsxNode::Root(children=node.children().map(recurse))
+    @syntax.RootNode => {
+      let children = node.children()
+      JsxNode::Root(
+        children=ReadOnlyArray::makei(children.length(), i => {
+          recurse(children[i])
+        }),
+      )
+    }
     @syntax.ElementNode => {
       let tag = node
         .direct_token_of_kind(@syntax.SyntaxKind::TagNameToken.to_raw())
         .map_or("", t => t.text())
-      let attrs = node.direct_children_of_kind(attr_kind).map(fold_attr)
+      let attr_nodes = node.direct_children_of_kind(attr_kind)
+      let attrs = ReadOnlyArray::makei(attr_nodes.length(), i => {
+        fold_attr(attr_nodes[i])
+      })
       let children = node
         .children()
         .filter(c => c.kind() != attr_kind)
         .map(recurse)
-      JsxNode::Element(tag~, attrs~, children~)
+      JsxNode::Element(
+        tag~,
+        attrs~,
+        children=ReadOnlyArray::from_array(children),
+      )
     }
-    @syntax.FragmentNode =>
-      JsxNode::Fragment(children=node.children().map(recurse))
+    @syntax.FragmentNode => {
+      let children = node.children()
+      JsxNode::Fragment(
+        children=ReadOnlyArray::makei(children.length(), i => {
+          recurse(children[i])
+        }),
+      )
+    }
     @syntax.TextLeaf => JsxNode::Text(node.text())
     @syntax.ExprSpanNode => JsxNode::ExprSpan(raw=expr_span_raw(node))
     @syntax.ErrorNode => JsxNode::Error(node.text())
     other => JsxNode::Error("unexpected node kind: " + other.to_string())
   }
-}
-
-///|
-pub fn jsx_fold() -> @loom.CstFold[JsxNode] {
-  @loom.CstFold(jsx_fold_node)
 }
 
 ///|
@@ -93,5 +108,5 @@ pub fn parse_ast(
   source : String,
 ) -> (JsxNode, @loom.DiagnosticSet) {
   let snap = jsx_language.parse_once(source_id, source)
-  (jsx_fold().fold(snap.syntax), snap.diagnostics)
+  (@loom.CstFold(jsx_fold_node).fold(snap.syntax), snap.diagnostics)
 }

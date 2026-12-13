@@ -382,7 +382,7 @@ pub fn ReactiveParser::replace_source(self : ReactiveParser, source : String) ->
 
 pub fn[Ast : Eq] ReactiveParser::derive_ast(
   self : ReactiveParser,
-  fold : @loom.CstFold[Ast],
+  algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast,
 ) -> @cells.Derived[Ast]
 ```
 
@@ -587,7 +587,7 @@ let diags = snap.diagnostics
 
 // Reactive parse with memoized AST derivation
 let reactive = @reactive.ReactiveParser(source_id, source, expr_language)
-let ast = reactive.derive_ast(@loom.CstFold(fold_expr_node))
+let ast = reactive.derive_ast(fold_expr_node)
 reactive.apply_changes(changes)
 let value = ast.read_or_abort()
 ```

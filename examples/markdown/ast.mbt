@@ -1,13 +1,13 @@
 ///|
 #derive(Eq, Debug)
 pub(all) enum Block {
-  Document(Array[Block])
-  Heading(Int32, Array[Inline])
-  Paragraph(Array[Inline])
-  UnorderedList(Array[Block])
-  OrderedList(Array[Block], OrderedListMarker?)
-  UnorderedListItem(Array[Inline])
-  OrderedListItem(Array[Inline], OrderedListMarker?)
+  Document(ReadOnlyArray[Block])
+  Heading(Int32, ReadOnlyArray[Inline])
+  Paragraph(ReadOnlyArray[Inline])
+  UnorderedList(ReadOnlyArray[Block])
+  OrderedList(ReadOnlyArray[Block], OrderedListMarker?)
+  UnorderedListItem(ReadOnlyArray[Inline])
+  OrderedListItem(ReadOnlyArray[Inline], OrderedListMarker?)
   CodeBlock(String, String)
   HtmlBlock(String)
   Error(String)
@@ -22,10 +22,10 @@ pub impl Show for Block with fn output(self, logger) {
 #derive(Eq, Debug)
 pub(all) enum Inline {
   Text(String)
-  Bold(Array[Inline])
-  Italic(Array[Inline])
+  Bold(ReadOnlyArray[Inline])
+  Italic(ReadOnlyArray[Inline])
   InlineCode(String)
-  Link(Array[Inline], String)
+  Link(ReadOnlyArray[Inline], String)
   Error(String)
 }
 

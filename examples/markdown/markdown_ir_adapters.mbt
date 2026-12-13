@@ -50,7 +50,9 @@ fn experimental_markdown_ir_to_editor_inline(ir : MarkdownIR) -> Inline {
 }
 
 ///|
-fn ir_children_to_inlines(children : Array[MarkdownIR]) -> Array[Inline] {
+fn ir_children_to_inlines(
+  children : ReadOnlyArray[MarkdownIR],
+) -> ReadOnlyArray[Inline] {
   children.map(experimental_markdown_ir_to_inline)
 }
 
@@ -60,19 +62,20 @@ fn ir_children_to_inlines(children : Array[MarkdownIR]) -> Array[Inline] {
 /// paragraphs, `"\n"` for list-item paragraphs); inline-formatting soft breaks
 /// use `None` to match the direct CST adapter.
 fn ir_children_to_editor_inlines(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   newline_text : String?,
-) -> Array[Inline] {
-  children
-  .iter()
-  .filter_map(child => {
-    match child.node {
-      SoftBreak(_) => newline_text.map(text => Inline::Text(text))
-      HardBreak(_, _) => Some(Inline::Text("\n"))
-      _ => Some(experimental_markdown_ir_to_editor_inline(child))
-    }
-  })
-  .collect()
+) -> ReadOnlyArray[Inline] {
+  ReadOnlyArray::from_iter(
+    children
+    .iter()
+    .filter_map(child => {
+      match child.node {
+        SoftBreak(_) => newline_text.map(text => Inline::Text(text))
+        HardBreak(_, _) => Some(Inline::Text("\n"))
+        _ => Some(experimental_markdown_ir_to_editor_inline(child))
+      }
+    }),
+  )
 }
 
 ///|
@@ -199,7 +202,7 @@ fn markdown_ir_legacy_bracket(
 
 ///|
 fn markdown_ir_legacy_unresolved_full_reference_children(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   source : String,
 ) -> Array[MarkdownIR] {
   let result : Array[MarkdownIR] = []
@@ -329,10 +332,10 @@ fn markdown_ir_legacy_split_bracket_text(
 
 ///|
 fn markdown_ir_children_to_legacy_editor_inlines(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   newline_text : String?,
   source : String,
-) -> Array[Inline] {
+) -> ReadOnlyArray[Inline] {
   let inlines : Array[Inline] = []
   let trim_spaces = newline_text is Some(_)
   let projected_children = markdown_ir_legacy_split_bracket_text(
@@ -397,15 +400,15 @@ fn markdown_ir_children_to_legacy_editor_inlines(
       _ => inlines.push(markdown_ir_to_legacy_editor_inline(child, source))
     }
   }
-  inlines
+  ReadOnlyArray::from_array(inlines)
 }
 
 ///|
 fn markdown_ir_legacy_editor_inlines(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   newline_text : String?,
   source : String?,
-) -> Array[Inline] {
+) -> ReadOnlyArray[Inline] {
   match source {
     Some(source) =>
       markdown_ir_children_to_legacy_editor_inlines(
@@ -423,7 +426,7 @@ fn markdown_ir_to_legacy_inline(ir : MarkdownIR, source : String) -> Inline {
 ///|
 fn list_item_flow_child_to_legacy_editor_inlines(
   child : MarkdownIR,
-) -> Array[Inline] {
+) -> ReadOnlyArray[Inline] {
   match child.node {
     Paragraph(paragraph_children, _) =>
       ir_children_to_editor_inlines(paragraph_children, Some("\n"))
@@ -437,19 +440,22 @@ fn list_item_flow_child_to_legacy_editor_inlines(
 
 ///|
 fn list_item_flow_children_to_legacy_editor_inlines(
-  children : Array[MarkdownIR],
-) -> Array[Inline] {
-  children
-  .iter()
-  .flat_map(child => list_item_flow_child_to_legacy_editor_inlines(child).iter())
-  .collect()
+  children : ReadOnlyArray[MarkdownIR],
+) -> ReadOnlyArray[Inline] {
+  ReadOnlyArray::from_iter(
+    children
+    .iter()
+    .flat_map(child => {
+      list_item_flow_child_to_legacy_editor_inlines(child).iter()
+    }),
+  )
 }
 
 ///|
 fn list_item_flow_child_to_editor_inlines(
   child : MarkdownIR,
   source : String?,
-) -> Array[Inline] {
+) -> ReadOnlyArray[Inline] {
   match child.node {
     Paragraph(paragraph_children, _) =>
       markdown_ir_legacy_editor_inlines(paragraph_children, Some("\n"), source)
@@ -471,9 +477,9 @@ fn list_item_flow_child_to_editor_inlines(
 
 ///|
 fn list_item_flow_children_to_editor_inlines(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   source : String?,
-) -> Array[Inline] {
+) -> ReadOnlyArray[Inline] {
   let inlines : Array[Inline] = []
   let mut seen_paragraph = false
   for child in children {
@@ -486,7 +492,7 @@ fn list_item_flow_children_to_editor_inlines(
       _ => inlines.append(list_item_flow_child_to_editor_inlines(child, source))
     }
   }
-  inlines
+  ReadOnlyArray::from_array(inlines)
 }
 
 ///|
@@ -524,21 +530,28 @@ fn markdown_ir_legacy_list_prefix(item : MarkdownIR, source : String) -> String 
 
 ///|
 fn markdown_ir_prepend_legacy_list_prefix(
-  inlines : Array[Inline],
+  inlines : ReadOnlyArray[Inline],
   prefix : String,
-) -> Array[Inline] {
+) -> ReadOnlyArray[Inline] {
   if prefix == "" || inlines.length() == 0 {
     return inlines
   }
   match inlines[0] {
     Inline::Text(value) => {
-      inlines[0] = Inline::Text(prefix + value)
-      inlines
+      let result : Array[Inline] = Array(capacity=inlines.length())
+      result.push(Inline::Text(prefix + value))
+      for i in 1..<inlines.length() {
+        result.push(inlines[i])
+      }
+      ReadOnlyArray::from_array(result)
     }
     _ => {
-      let result : Array[Inline] = [Inline::Text(prefix)]
-      result.append(inlines)
-      result
+      let result : Array[Inline] = Array(capacity=inlines.length() + 1)
+      result.push(Inline::Text(prefix))
+      for inline in inlines {
+        result.push(inline)
+      }
+      ReadOnlyArray::from_array(result)
     }
   }
 }
@@ -546,9 +559,9 @@ fn markdown_ir_prepend_legacy_list_prefix(
 ///|
 fn markdown_ir_legacy_list_item_inlines(
   item : MarkdownIR,
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   source : String?,
-) -> Array[Inline] {
+) -> ReadOnlyArray[Inline] {
   let inlines = match source {
     None => list_item_flow_children_to_legacy_editor_inlines(children)
     Some(_) => list_item_flow_children_to_editor_inlines(children, source)
@@ -736,8 +749,14 @@ fn origin_json(origin : MarkdownIROrigin) -> Json {
 }
 
 ///|
-fn diagnostics_json(diagnostics : Array[@diagnostic.Diagnostic]) -> Json {
-  Json::array(diagnostics.map(diagnostic => Json::string(diagnostic.format())))
+fn diagnostics_json(
+  diagnostics : ReadOnlyArray[@diagnostic.Diagnostic],
+) -> Json {
+  Json::array(
+    Array::from_iter(
+      diagnostics.iter().map(diagnostic => Json::string(diagnostic.format())),
+    ),
+  )
 }
 
 ///|
@@ -889,11 +908,14 @@ fn mdast_json_with_optional_ordered_start(
 
 ///|
 fn mdast_children_json(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   context : MdastPositionContext?,
 ) -> Array[Json] {
   match context {
-    Some(_) => children.map(child => markdown_ir_to_mdast_json(child, context))
+    Some(_) =>
+      Array::from_iter(
+        children.iter().map(child => markdown_ir_to_mdast_json(child, context)),
+      )
     None => {
       let json_children : Array[Json] = []
       let pending_text = StringBuilder()

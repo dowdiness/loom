@@ -703,7 +703,7 @@ fn literalize_balanced_raw_parentheses(
 
 ///|
 fn emphasis_with_literal_reference_open(node : MarkdownIR) -> MarkdownIR? {
-  let replace = fn(children : Array[MarkdownIR]) {
+  let replace = fn(children : ReadOnlyArray[MarkdownIR]) {
     let rewritten : Array[MarkdownIR] = []
     let mut found = false
     for child in children {

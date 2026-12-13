@@ -213,7 +213,7 @@ fn find_param(node : GraphNode, name : String) -> GraphParam? {
 
 ///|
 fn first_token_with_role(
-  tokens : Array[GraphToken],
+  tokens : ReadOnlyArray[GraphToken],
   role : GraphTokenRole,
 ) -> GraphToken? {
   for token in tokens {
@@ -290,7 +290,7 @@ fn graph_param_input_reference(param : GraphParam) -> String? {
 
 ///|
 fn connection_param_index(
-  params : Array[GraphParam],
+  params : ReadOnlyArray[GraphParam],
   parameter : String,
   input_ref : String,
 ) -> Int32? {
@@ -306,7 +306,7 @@ fn connection_param_index(
 ///|
 fn removal_replacement_for_param(
   source : String,
-  params : Array[GraphParam],
+  params : ReadOnlyArray[GraphParam],
   index : Int32,
 ) -> SourceReplacement? {
   if index < 0 || index >= params.length() {

@@ -78,11 +78,12 @@ test "line breaks: HTML, mdast, and editor compatibility preserve semantics" {
     experimental_markdown_ir_to_block(ir),
     content=(
       #|Document(
-      #|  [
-      #|    Paragraph([Text("soft"), Text(" "), Text("break")]),
-      #|    Paragraph([Text("spaces"), Text("\n"), Text("break")]),
-      #|    Paragraph([Text("slash"), Text("\n"), Text("break")]),
-      #|  ],
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(<ReadOnlyArray: [Text("soft"), Text(" "), Text("break")]>),
+      #|      Paragraph(<ReadOnlyArray: [Text("spaces"), Text("\n"), Text("break")]>),
+      #|      Paragraph(<ReadOnlyArray: [Text("slash"), Text("\n"), Text("break")]>),
+      #|    ]>,
       #|)
     ),
   )

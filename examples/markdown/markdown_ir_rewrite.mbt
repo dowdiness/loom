@@ -29,7 +29,7 @@ fn original_block_trailing_newline(
 
 ///|
 fn local_transform_inline_text(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   source : String,
   target_origin : MarkdownIROrigin,
   replacement_text : String,

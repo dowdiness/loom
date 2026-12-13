@@ -262,7 +262,12 @@ test "parse: heading" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "# Hello\n",
   )
-  inspect(block, content="Document([Heading(1, [Text(\"Hello\")])])")
+  inspect(
+    block,
+    content=(
+      #|Document(<ReadOnlyArray: [Heading(1, <ReadOnlyArray: [Text("Hello")]>)]>)
+    ),
+  )
 }
 
 ///|
@@ -272,7 +277,15 @@ test "parse: ATX heading keeps unmatched emphasis literal at line ending" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "# *foo\nbar*\n",
     ),
-    content="Document([Heading(1, [Text(\"*foo\")]), Paragraph([Text(\"bar*\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Heading(1, <ReadOnlyArray: [Text("*foo")]>),
+      #|      Paragraph(<ReadOnlyArray: [Text("bar*")]>),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -283,35 +296,51 @@ test "parse: setext heading preserves legacy heading depth" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "Foo\n---\n",
     ),
-    content="Document([Heading(2, [Text(\"Foo\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [Text("Foo")]>)]>)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-parser-test-document"),
       "Foo\n- \n",
     ),
-    content="Document([Heading(2, [Text(\"Foo\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [Text("Foo")]>)]>)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-parser-test-document"),
       "Foo\n-  \n",
     ),
-    content="Document([Heading(2, [Text(\"Foo\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [Text("Foo")]>)]>)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-parser-test-document"),
       "First\nsecond\n---\n",
     ),
-    content="Document([Heading(2, [Text(\"First\"), Text(\"second\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Heading(2, <ReadOnlyArray: [Text("First"), Text("second")]>)]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-parser-test-document"),
       "First\nsecond\n===\n",
     ),
-    content="Document([Heading(1, [Text(\"First\"), Text(\"second\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Heading(1, <ReadOnlyArray: [Text("First"), Text("second")]>)]>,
+      #|)
+    ),
   )
 }
 
@@ -322,7 +351,15 @@ test "parse: setext underline bounds literal unmatched emphasis" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "Foo *bar\n====\nbaz*\n",
     ),
-    content="Document([Heading(1, [Text(\"Foo *bar\")]), Paragraph([Text(\"baz*\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Heading(1, <ReadOnlyArray: [Text("Foo *bar")]>),
+      #|      Paragraph(<ReadOnlyArray: [Text("baz*")]>),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -335,10 +372,11 @@ test "parse: setext continuation bounds literal unmatched emphasis" {
     ),
     content=(
       #|Document(
-      #|  [
-      #|    Heading(1, [Text("Foo"), Text("bar *baz")]),
-      #|    Paragraph([Text("qux*")]),
-      #|  ],
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Heading(1, <ReadOnlyArray: [Text("Foo"), Text("bar *baz")]>),
+      #|      Paragraph(<ReadOnlyArray: [Text("qux*")]>),
+      #|    ]>,
       #|)
     ),
   )
@@ -353,16 +391,24 @@ test "parse: ordered list item setext probe stops at ordered item boundary" {
     ),
     content=(
       #|Document(
-      #|  [
-      #|    OrderedList(
-      #|      [
-      #|        OrderedListItem([Text("Foo")], Some({ start: 1, delimiter: Period })),
-      #|        OrderedListItem([Text("bar")], Some({ start: 2, delimiter: Period })),
-      #|      ],
-      #|      Some({ start: 1, delimiter: Period }),
-      #|    ),
-      #|    Paragraph([Text("---")]),
-      #|  ],
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      OrderedList(
+      #|        <ReadOnlyArray:
+      #|          [
+      #|            OrderedListItem(
+      #|              <ReadOnlyArray: [Text("Foo")]>,
+      #|              Some({ start: 1, delimiter: Period }),
+      #|            ),
+      #|            OrderedListItem(
+      #|              <ReadOnlyArray: [Text("bar")]>,
+      #|              Some({ start: 2, delimiter: Period }),
+      #|            ),
+      #|          ]>,
+      #|        Some({ start: 1, delimiter: Period }),
+      #|      ),
+      #|      Paragraph(<ReadOnlyArray: [Text("---")]>),
+      #|    ]>,
       #|)
     ),
   )
@@ -374,7 +420,12 @@ test "parse: paragraph" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "Hello world\n",
   )
-  inspect(block, content="Document([Paragraph([Text(\"Hello world\")])])")
+  inspect(
+    block,
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("Hello world")]>)]>)
+    ),
+  )
 }
 
 ///|
@@ -384,7 +435,9 @@ test "parse: three-space-prefixed fence is code block" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "   ```\ncode\n   ```\n",
     ),
-    content="Document([CodeBlock(\"\", \"code\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("", "code")]>)
+    ),
   )
 }
 
@@ -395,7 +448,9 @@ test "parse: tilde fence is code block" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "~~~moonbit\nlet x = 1\n~~~\n",
     ),
-    content="Document([CodeBlock(\"moonbit\", \"let x = 1\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("moonbit", "let x = 1")]>)
+    ),
   )
 }
 
@@ -406,7 +461,9 @@ test "parse: tilde fence retains backticks in info string" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "~~~`moonbit\nlet x = 1\n~~~\n",
     ),
-    content="Document([CodeBlock(\"`moonbit\", \"let x = 1\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("`moonbit", "let x = 1")]>)
+    ),
   )
 }
 
@@ -417,7 +474,12 @@ test "parse: indented fence interrupts root paragraph" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "foo\n  ```\ncode\n```\n",
     ),
-    content="Document([Paragraph([Text(\"foo\")]), CodeBlock(\"\", \"code\")])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("foo")]>), CodeBlock("", "code")]>,
+      #|)
+    ),
   )
 }
 
@@ -593,7 +655,12 @@ test "parse: blockquote preserves legacy text projection" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "> quote\n",
   )
-  inspect(block, content="Document([Paragraph([Text(\"> quote\")])])")
+  inspect(
+    block,
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("> quote")]>)]>)
+    ),
+  )
 }
 
 ///|
@@ -629,7 +696,12 @@ test "parse: blockquote lazy continuation preserves legacy text projection" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "> bar\nbaz\n",
   )
-  inspect(block, content="Document([Paragraph([Text(\"> bar\\nbaz\")])])")
+  inspect(
+    block,
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("> bar\nbaz")]>)]>)
+    ),
+  )
 }
 
 ///|
@@ -661,7 +733,12 @@ test "parse: thematic break preserves legacy text projection" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "---\n",
   )
-  inspect(block, content="Document([Paragraph([Text(\"---\")])])")
+  inspect(
+    block,
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("---")]>)]>)
+    ),
+  )
 }
 
 ///|
@@ -805,7 +882,12 @@ test "parse: list-item thematic break preserves legacy text projection" {
   )
   inspect(
     block,
-    content="Document([UnorderedList([UnorderedListItem([Text(\"* * *\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [UnorderedList(<ReadOnlyArray: [UnorderedListItem(<ReadOnlyArray: [Text("* * *")]>)]>)]>,
+      #|)
+    ),
   )
 }
 
@@ -981,7 +1063,12 @@ test "parse: multi-line paragraph" {
   )
   inspect(
     block,
-    content="Document([Paragraph([Text(\"line one\"), Text(\" \"), Text(\"line two\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("line one"), Text(" "), Text("line two")]>)]>,
+      #|)
+    ),
   )
 }
 
@@ -1000,7 +1087,12 @@ test "parse: code block" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "```python\nx = 1\n```\n",
   )
-  inspect(block, content="Document([CodeBlock(\"python\", \"x = 1\")])")
+  inspect(
+    block,
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("python", "x = 1")]>)
+    ),
+  )
 }
 
 ///|
@@ -1011,7 +1103,20 @@ test "parse: list" {
   )
   inspect(
     block,
-    content="Document([UnorderedList([UnorderedListItem([Text(\"one\")]), UnorderedListItem([Text(\"two\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [
+      #|            UnorderedListItem(<ReadOnlyArray: [Text("one")]>),
+      #|            UnorderedListItem(<ReadOnlyArray: [Text("two")]>),
+      #|          ]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -1023,7 +1128,17 @@ test "parse: nested list stays editor-compatible" {
   )
   inspect(
     block,
-    content="Document([UnorderedList([UnorderedListItem([Text(\"parent\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [Text("parent")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -1124,7 +1239,20 @@ test "parse: loose list separated by blank line" {
   )
   inspect(
     block,
-    content="Document([UnorderedList([UnorderedListItem([Text(\"one\")]), UnorderedListItem([Text(\"two\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [
+      #|            UnorderedListItem(<ReadOnlyArray: [Text("one")]>),
+      #|            UnorderedListItem(<ReadOnlyArray: [Text("two")]>),
+      #|          ]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -1136,7 +1264,17 @@ test "parse: list item lazy continuation stays in item" {
   )
   inspect(
     block,
-    content="Document([UnorderedList([UnorderedListItem([Text(\"a\"), Text(\"\\n\"), Text(\"b\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [Text("a"), Text("\n"), Text("b")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -1148,7 +1286,17 @@ test "parse: non-one ordered marker lazy continuation stays in item" {
   )
   inspect(
     block,
-    content="Document([UnorderedList([UnorderedListItem([Text(\"a\"), Text(\"\\n\"), Text(\"2. \"), Text(\"b\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [Text("a"), Text("\n"), Text("2. "), Text("b")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -1159,14 +1307,30 @@ test "parse: empty list item does not start lazy continuation paragraph" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "- \nfoo\n",
     ),
-    content="Document([UnorderedList([UnorderedListItem([])]), Paragraph([Text(\"foo\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(<ReadOnlyArray: [UnorderedListItem(<ReadOnlyArray: []>)]>),
+      #|      Paragraph(<ReadOnlyArray: [Text("foo")]>),
+      #|    ]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-parser-test-document"),
       "-   \nfoo\n",
     ),
-    content="Document([UnorderedList([UnorderedListItem([])]), Paragraph([Text(\"foo\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(<ReadOnlyArray: [UnorderedListItem(<ReadOnlyArray: []>)]>),
+      #|      Paragraph(<ReadOnlyArray: [Text("foo")]>),
+      #|    ]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
@@ -1175,13 +1339,20 @@ test "parse: empty list item does not start lazy continuation paragraph" {
     ),
     content=(
       #|Document(
-      #|  [
-      #|    UnorderedList([UnorderedListItem([])]),
-      #|    OrderedList(
-      #|      [OrderedListItem([Text("foo")], Some({ start: 2, delimiter: Period }))],
-      #|      Some({ start: 2, delimiter: Period }),
-      #|    ),
-      #|  ],
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(<ReadOnlyArray: [UnorderedListItem(<ReadOnlyArray: []>)]>),
+      #|      OrderedList(
+      #|        <ReadOnlyArray:
+      #|          [
+      #|            OrderedListItem(
+      #|              <ReadOnlyArray: [Text("foo")]>,
+      #|              Some({ start: 2, delimiter: Period }),
+      #|            ),
+      #|          ]>,
+      #|        Some({ start: 2, delimiter: Period }),
+      #|      ),
+      #|    ]>,
       #|)
     ),
   )
@@ -1192,13 +1363,20 @@ test "parse: empty list item does not start lazy continuation paragraph" {
     ),
     content=(
       #|Document(
-      #|  [
-      #|    UnorderedList([UnorderedListItem([])]),
-      #|    OrderedList(
-      #|      [OrderedListItem([Text("foo")], Some({ start: 2, delimiter: Period }))],
-      #|      Some({ start: 2, delimiter: Period }),
-      #|    ),
-      #|  ],
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(<ReadOnlyArray: [UnorderedListItem(<ReadOnlyArray: []>)]>),
+      #|      OrderedList(
+      #|        <ReadOnlyArray:
+      #|          [
+      #|            OrderedListItem(
+      #|              <ReadOnlyArray: [Text("foo")]>,
+      #|              Some({ start: 2, delimiter: Period }),
+      #|            ),
+      #|          ]>,
+      #|        Some({ start: 2, delimiter: Period }),
+      #|      ),
+      #|    ]>,
       #|)
     ),
   )
@@ -1211,14 +1389,34 @@ test "parse: list item preserves whitespace-only inline syntax" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "- ` `\n",
     ),
-    content="Document([UnorderedList([UnorderedListItem([InlineCode(\" \")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [InlineCode(" ")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
   inspect(
     @markdown.parse_block_ast(
       @diagnostic.SourceId("markdown-parser-test-document"),
       "- [](/)\n",
     ),
-    content="Document([UnorderedList([UnorderedListItem([Link([], \"/\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [Link(<ReadOnlyArray: []>, "/")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -1230,7 +1428,20 @@ test "parse: blank-line-separated marker change starts a new list" {
   )
   inspect(
     same,
-    content="Document([UnorderedList([UnorderedListItem([Text(\"one\")]), UnorderedListItem([Text(\"two\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [
+      #|            UnorderedListItem(<ReadOnlyArray: [Text("one")]>),
+      #|            UnorderedListItem(<ReadOnlyArray: [Text("two")]>),
+      #|          ]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
   let block = @markdown.parse_block_ast(
     @diagnostic.SourceId("markdown-parser-test-document"),
@@ -1403,10 +1614,11 @@ test "parse: blank line does not supply a code-span closer" {
     ),
     content=(
       #|Document(
-      #|  [
-      #|    Paragraph([Text("`"), Text("open")]),
-      #|    Paragraph([Text("close"), Text("`")]),
-      #|  ],
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(<ReadOnlyArray: [Text("`"), Text("open")]>),
+      #|      Paragraph(<ReadOnlyArray: [Text("close"), Text("`")]>),
+      #|    ]>,
       #|)
     ),
   )
@@ -1480,7 +1692,9 @@ test "parse: ATX heading uses maximal code-span runs" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "# ``a`b``\n",
     ),
-    content="Document([Heading(1, [InlineCode(\"a`b\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Heading(1, <ReadOnlyArray: [InlineCode("a`b")]>)]>)
+    ),
   )
 }
 
@@ -1491,7 +1705,9 @@ test "parse: setext heading uses maximal code-span runs" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "``a`b``\n---\n",
     ),
-    content="Document([Heading(2, [InlineCode(\"a`b\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [InlineCode("a`b")]>)]>)
+    ),
   )
 }
 
@@ -1502,7 +1718,9 @@ test "parse: setext heading code span crosses soft-line continuation" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "``a\nb``\n---\n",
     ),
-    content="Document([Heading(2, [InlineCode(\"a b\")])])",
+    content=(
+      #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [InlineCode("a b")]>)]>)
+    ),
   )
 }
 
@@ -1513,7 +1731,17 @@ test "parse: code span crosses a list item lazy continuation" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       "- `code\nmore`\n",
     ),
-    content="Document([UnorderedList([UnorderedListItem([InlineCode(\"code more\")])])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [InlineCode("code more")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
+    ),
   )
 }
 
@@ -1526,10 +1754,14 @@ test "parse: code span does not cross a list-item paragraph boundary" {
     ),
     content=(
       #|Document(
-      #|  [
-      #|    UnorderedList([UnorderedListItem([Text("`"), Text("open")])]),
-      #|    Paragraph([Text("`"), Text("close")]),
-      #|  ],
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      UnorderedList(
+      #|        <ReadOnlyArray:
+      #|          [UnorderedListItem(<ReadOnlyArray: [Text("`"), Text("open")]>)]>,
+      #|      ),
+      #|      Paragraph(<ReadOnlyArray: [Text("`"), Text("close")]>),
+      #|    ]>,
       #|)
     ),
   )

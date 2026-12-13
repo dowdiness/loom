@@ -494,7 +494,9 @@ fn MarkdownSemanticKey::projection_key(self : MarkdownSemanticKey) -> String {
 }
 
 ///|
-fn normalized_link_label_fingerprint(children : Array[MarkdownIR]) -> String {
+fn normalized_link_label_fingerprint(
+  children : ReadOnlyArray[MarkdownIR],
+) -> String {
   let buf = StringBuilder()
   for child in children {
     append_normalized_link_label_node(buf, child)
@@ -873,7 +875,7 @@ fn collect_markdown_ir_identity_candidates(
 
 ///|
 fn collect_markdown_ir_identity_children(
-  children : Array[MarkdownIR],
+  children : ReadOnlyArray[MarkdownIR],
   candidates : Array[MarkdownIdentityCandidate],
   parent : Int32?,
 ) -> Unit {

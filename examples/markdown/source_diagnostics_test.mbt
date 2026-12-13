@@ -89,12 +89,11 @@ test "MarkdownIR recovery preserves ordered styled labels from the current sourc
   )
   match ir.children() {
     [recovered] => {
-      let attached = recovered.diagnostics()
+      let attached : ReadOnlyArray[@diagnostic.Diagnostic] = recovered.diagnostics()
       inspect(attached == [incoming], content="true")
       let copied_labels = attached[0].labels()
       copied_labels.push(copied_labels[0])
       inspect(attached[0].labels().length(), content="4")
-      attached.push(incoming)
       inspect(recovered.diagnostics().length(), content="1")
     }
     _ => fail("expected one recovered MarkdownIR child")

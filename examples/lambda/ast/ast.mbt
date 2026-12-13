@@ -33,7 +33,7 @@ pub(all) enum Term {
   // Let definition — projection/display wrapper for a module binding row
   LetDef(VarName, Term)
   // Module — flattened definitions with a body expression
-  Module(Array[(VarName, Term)], Term)
+  Module(ReadOnlyArray[(VarName, Term)], Term)
   // Unit — terminal for definition-only source files
   Unit
   // Unbound variable — semantic error from name resolution

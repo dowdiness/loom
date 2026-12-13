@@ -73,14 +73,24 @@ test "parse string" {
 test "parse empty object" {
   let source_id = @diagnostic.SourceId("json-parser-empty-object")
   let v = try! @json.parse(source_id, "{}")
-  inspect(v, content="Object([])")
+  inspect(
+    v,
+    content=(
+      #|Object(<ReadOnlyArray: []>)
+    ),
+  )
 }
 
 ///|
 test "parse empty array" {
   let source_id = @diagnostic.SourceId("json-parser-empty-array")
   let v = try! @json.parse(source_id, "[]")
-  inspect(v, content="Array([])")
+  inspect(
+    v,
+    content=(
+      #|Array(<ReadOnlyArray: []>)
+    ),
+  )
 }
 
 ///|

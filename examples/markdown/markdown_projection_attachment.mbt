@@ -137,7 +137,7 @@ pub fn attach_markdown_projection(
           RelativeLocalBlock => blocks.push(block_by_cst.get_or_abort(slot.cst))
         }
       }
-      Block::Document(blocks)
+      Block::Document(ReadOnlyArray::from_array(blocks))
     },
     label="markdown_block_projection",
   )

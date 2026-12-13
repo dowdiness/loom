@@ -35,7 +35,7 @@ pub struct ReactiveParser {
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(@diagnostic.SourceId, String, @loom.Language[T, K], runtime? : @cells.Runtime) -> Self
 pub fn ReactiveParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn ReactiveParser::current_snapshot(Self) -> @loom.ParseSnapshot
-pub fn[Ast : Eq] ReactiveParser::derive_ast(Self, @loom.CstFold[Ast]) -> @cells.Derived[Ast]
+pub fn[Ast : Eq] ReactiveParser::derive_ast(Self, (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast) -> @cells.Derived[Ast]
 pub fn ReactiveParser::diagnostics(Self) -> @cells.Derived[@loom.DiagnosticSet]
 pub fn ReactiveParser::replace_source(Self, String) -> Unit
 pub fn ReactiveParser::runtime(Self) -> @cells.Runtime

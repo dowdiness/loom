@@ -205,7 +205,7 @@ fn assert_inline_image_surface(
       assert_eq(surface.reference_label_origin, None)
       assert_eq(surface.destination_origin, Some(expected_destination_origin))
       assert_eq(surface.title_origin, None)
-      children
+      Array::from_iter(children.iter())
     }
     _ => abort("expected a typed MarkdownIR Image")
   }
@@ -271,7 +271,10 @@ test "CommonMark images 574 and 575 retain typed nested label semantics" {
       [first, nested] =>
         match first.node {
           Text("foo ") => {
-            assert_eq(markdown_ir_plain_text(children), "foo bar")
+            assert_eq(
+              markdown_ir_plain_text(ReadOnlyArray::from_array(children)),
+              "foo bar",
+            )
             if nested_is_image {
               ignore(
                 assert_inline_image_surface(
@@ -459,7 +462,7 @@ test "incomplete full-reference suffix preserves every atom at EOF" {
     extensions: MarkdownExtensions::none(),
   })
   assert_eq(resolved.length(), 5)
-  assert_eq(markdown_ir_plain_text(resolved), source)
+  assert_eq(markdown_ir_plain_text(ReadOnlyArray::from_array(resolved)), source)
   assert_true(resolved[0].node is Text("["))
   assert_true(resolved[1].node is Text("foo"))
   assert_true(resolved[2].node is Text("]"))
@@ -709,7 +712,10 @@ test "deep balanced shortcut and parenthesis frames project exactly once" {
   let (shortcut_children, context) = deep_balanced_shortcut_fixture(depth)
   let shortcuts = resolve_shortcut_references(shortcut_children, context)
   assert_eq(shortcuts.length(), depth * 2 + 1)
-  assert_eq(markdown_ir_plain_text(shortcuts), context.source)
+  assert_eq(
+    markdown_ir_plain_text(ReadOnlyArray::from_array(shortcuts)),
+    context.source,
+  )
   for index = 0; index < depth; index = index + 1 {
     assert_true(shortcuts[index].node is Text("["))
     assert_eq(

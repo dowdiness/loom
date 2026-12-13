@@ -6,8 +6,3 @@ pub let moonbit_language : @loom.Language[MoonToken, MoonbitSyntaxKind] = @loom.
   reuse_threshold=0,
   max_errors=50,
 )
-
-///|
-pub fn moonbit_fold() -> @loom.CstFold[MoonbitParseShell] {
-  @loom.CstFold(moonbit_fold_node)
-}

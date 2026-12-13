@@ -34,7 +34,7 @@ Adopt **value-level immutability by construction** with a single collection rule
 1. **Contract on `CstFold[Ast]` and `ReactiveParser::derive_ast`**:
    - Keep the existing zero-overhead signatures:
      - `CstFold[Ast]::fold(self, node : @seam.SyntaxNode) -> Ast`
-     - `pub fn[Ast : Eq] ReactiveParser::derive_ast(self, fold : @loom.CstFold[Ast]) -> @cells.Derived[Ast]`
+     - `pub fn[Ast : Eq] ReactiveParser::derive_ast(self, algebra : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast) -> @cells.Derived[Ast]` (exclusively owning its internal `CstFold[Ast]` cache)
    - Explicitly specify that `Ast` values cached in `CstFold[Ast]` or published via `ReactiveParser::derive_ast` **must be externally immutable**: no public variant payload, public field, or public accessor may expose a mutable alias (`Array`, `FixedArray`, `Map`, `Ref`, or `mut` field) reachable from the returned value.
    - Because MoonBit has no compiler-checked `Immutable` auto-trait, this is a semantic precondition on `Ast`—alongside `Eq` equivalence and `Hash` consistency—and is enforced statically on every first-party AST type by construction.
 
@@ -78,6 +78,6 @@ After this ADR is merged, bounded follow-up implementation work covers:
 
 ## Impact Summary
 
-- **Core Public API & `.mbti` (`loom`, `loom/reactive`)**: No breaking signature or `.mbti` changes. `derive_ast` now depends on `syntax_view` instead of `snapshot_input`, avoiding redundant `fold` runs on unchanged CSTs.
+- **Core Public API & `.mbti` (`loom`, `loom/reactive`)**: `ReactiveParser::derive_ast` takes the fold algebra directly and exclusively owns its internal `CstFold[Ast]` cache, reading `syntax_view` instead of `snapshot_input` to skip redundant `fold` runs on unchanged CSTs.
 - **Example Language `.mbti`**: Follow-up migration changes exposed `Array[T]` payloads/accessors to `ReadOnlyArray[T]`, with paired Canopy updates for downstream consumers.
 - **Performance**: `derive_ast` reads, `CstFold` cache hits, and `@cells.Derived[Ast]` backdating remain O(1) zero-copy; `syntax_view` backdating additionally skips `fold.fold` on identical CSTs.

@@ -127,7 +127,9 @@ test "experimental MarkdownIR: heading lowers with origin and Block adapter" {
       }
       inspect(
         @markdown.experimental_markdown_ir_to_block(ir),
-        content="Document([Heading(1, [Text(\"Title\")])])",
+        content=(
+          #|Document(<ReadOnlyArray: [Heading(1, <ReadOnlyArray: [Text("Title")]>)]>)
+        ),
       )
     }
     _ => inspect("unexpected child count", content="one heading")
@@ -204,7 +206,9 @@ test "experimental MarkdownIR: paragraph lowers with text origin and Block adapt
       }
       inspect(
         @markdown.experimental_markdown_ir_to_block(ir),
-        content="Document([Paragraph([Text(\"Hello world\")])])",
+        content=(
+          #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("Hello world")]>)]>)
+        ),
       )
     }
     _ => inspect("unexpected child count", content="one paragraph")
@@ -582,11 +586,15 @@ test "experimental MarkdownIR: list items expose flow-content paragraphs" {
           debug_inspect(second.spread(), content="Some(false)")
           debug_inspect(
             first.children().map(child => child.kind_tag()),
-            content="[\"Paragraph\"]",
+            content=(
+              #|<ReadOnlyArray: ["Paragraph"]>
+            ),
           )
           debug_inspect(
             second.children().map(child => child.kind_tag()),
-            content="[\"Paragraph\"]",
+            content=(
+              #|<ReadOnlyArray: ["Paragraph"]>
+            ),
           )
           assert_markdown_ir_block_matches_direct_parse("- one\n- two\n")
         }
@@ -611,7 +619,9 @@ test "experimental MarkdownIR: nested list item lowers as flow child" {
           debug_inspect(item.spread(), content="Some(false)")
           debug_inspect(
             item.children().map(child => child.kind_tag()),
-            content="[\"Paragraph\", \"UnorderedList\"]",
+            content=(
+              #|<ReadOnlyArray: ["Paragraph", "UnorderedList"]>
+            ),
           )
           inspect(
             @markdown.experimental_markdown_ir_to_mdast_json(ir).stringify(),
@@ -640,7 +650,9 @@ test "experimental MarkdownIR: adjacent nested marker boundary stays in list ite
         [item] => {
           debug_inspect(
             item.children().map(child => child.kind_tag()),
-            content="[\"Paragraph\", \"UnorderedList\", \"UnorderedList\"]",
+            content=(
+              #|<ReadOnlyArray: ["Paragraph", "UnorderedList", "UnorderedList"]>
+            ),
           )
           inspect(
             @markdown.experimental_markdown_ir_canonical_format(
@@ -670,7 +682,9 @@ test "experimental MarkdownIR: multi-item nested list lowers as one flow child" 
         [item] => {
           debug_inspect(
             item.children().map(child => child.kind_tag()),
-            content="[\"Paragraph\", \"UnorderedList\"]",
+            content=(
+              #|<ReadOnlyArray: ["Paragraph", "UnorderedList"]>
+            ),
           )
           match item.children() {
             [_, nested] => {
@@ -716,11 +730,15 @@ test "experimental MarkdownIR: outdented marker resumes top-level list after nes
         [first, second] => {
           debug_inspect(
             first.children().map(child => child.kind_tag()),
-            content="[\"Paragraph\", \"UnorderedList\"]",
+            content=(
+              #|<ReadOnlyArray: ["Paragraph", "UnorderedList"]>
+            ),
           )
           debug_inspect(
             second.children().map(child => child.kind_tag()),
-            content="[\"Paragraph\"]",
+            content=(
+              #|<ReadOnlyArray: ["Paragraph"]>
+            ),
           )
           inspect(
             @markdown.experimental_markdown_ir_to_mdast_json(ir).stringify(),
@@ -756,7 +774,9 @@ test "experimental MarkdownIR: list item lazy continuation stays in item paragra
         [item] => {
           debug_inspect(
             item.children().map(child => child.kind_tag()),
-            content="[\"Paragraph\"]",
+            content=(
+              #|<ReadOnlyArray: ["Paragraph"]>
+            ),
           )
           inspect(
             @markdown.experimental_markdown_ir_to_mdast_json(ir).stringify(),
@@ -947,19 +967,33 @@ test "experimental MarkdownIR: ordered list delimiter boundary carries start met
         @markdown.experimental_markdown_ir_to_block(ir),
         content=(
           #|Document(
-          #|  [
-          #|    OrderedList(
-          #|      [
-          #|        OrderedListItem([Text("one")], Some({ start: 1, delimiter: Period })),
-          #|        OrderedListItem([Text("two")], Some({ start: 2, delimiter: Period })),
-          #|      ],
-          #|      Some({ start: 1, delimiter: Period }),
-          #|    ),
-          #|    OrderedList(
-          #|      [OrderedListItem([Text("three")], Some({ start: 3, delimiter: Paren }))],
-          #|      Some({ start: 3, delimiter: Paren }),
-          #|    ),
-          #|  ],
+          #|  <ReadOnlyArray:
+          #|    [
+          #|      OrderedList(
+          #|        <ReadOnlyArray:
+          #|          [
+          #|            OrderedListItem(
+          #|              <ReadOnlyArray: [Text("one")]>,
+          #|              Some({ start: 1, delimiter: Period }),
+          #|            ),
+          #|            OrderedListItem(
+          #|              <ReadOnlyArray: [Text("two")]>,
+          #|              Some({ start: 2, delimiter: Period }),
+          #|            ),
+          #|          ]>,
+          #|        Some({ start: 1, delimiter: Period }),
+          #|      ),
+          #|      OrderedList(
+          #|        <ReadOnlyArray:
+          #|          [
+          #|            OrderedListItem(
+          #|              <ReadOnlyArray: [Text("three")]>,
+          #|              Some({ start: 3, delimiter: Paren }),
+          #|            ),
+          #|          ]>,
+          #|        Some({ start: 3, delimiter: Paren }),
+          #|      ),
+          #|    ]>,
           #|)
         ),
       )
@@ -1495,7 +1529,9 @@ test "experimental MarkdownIR: local transform widens code fence for backticks" 
       @diagnostic.SourceId("markdown-ir-test-document"),
       result,
     ),
-    content="Document([CodeBlock(\"\", \"line\\n```\\nline\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("", "line\n```\nline")]>)
+    ),
   )
 }
 
@@ -1509,7 +1545,9 @@ test "experimental MarkdownIR: local transform preserves unclosed code fence" {
       @diagnostic.SourceId("markdown-ir-test-document"),
       result,
     ),
-    content="Document([CodeBlock(\"\", \"new\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
+    ),
   )
 }
 
@@ -1523,7 +1561,9 @@ test "experimental MarkdownIR: local transform widens unclosed code fence" {
       @diagnostic.SourceId("markdown-ir-test-document"),
       result,
     ),
-    content="Document([CodeBlock(\"\", \"line\\n```\\nline\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("", "line\n```\nline")]>)
+    ),
   )
 }
 
@@ -1566,7 +1606,9 @@ test "experimental MarkdownIR: local transform rewrites empty closed code fence"
               @diagnostic.SourceId("markdown-ir-test-document"),
               result,
             ),
-            content="Document([CodeBlock(\"\", \"new\")])",
+            content=(
+              #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
+            ),
           )
         }
         None => inspect("missing", content="code block content origin")
@@ -1600,7 +1642,9 @@ test "experimental MarkdownIR: local transform rewrites empty unclosed code fenc
               @diagnostic.SourceId("markdown-ir-test-document"),
               result,
             ),
-            content="Document([CodeBlock(\"\", \"new\")])",
+            content=(
+              #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
+            ),
           )
         }
         None => inspect("missing", content="code block content origin")
@@ -1634,7 +1678,9 @@ test "experimental MarkdownIR: local transform rewrites empty EOF code fence" {
               @diagnostic.SourceId("markdown-ir-test-document"),
               result,
             ),
-            content="Document([CodeBlock(\"\", \"new\")])",
+            content=(
+              #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
+            ),
           )
         }
         None => inspect("missing", content="code block content origin")
@@ -1653,7 +1699,9 @@ test "experimental MarkdownIR: empty code fence rewrite preserves replacement tr
       @diagnostic.SourceId("markdown-ir-test-document"),
       result,
     ),
-    content="Document([CodeBlock(\"\", \"new\\n\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("", "new\n")]>)
+    ),
   )
 }
 
@@ -1667,7 +1715,9 @@ test "experimental MarkdownIR: unclosed EOF code fence preserves replacement tra
       @diagnostic.SourceId("markdown-ir-test-document"),
       result,
     ),
-    content="Document([CodeBlock(\"\", \"new\\n\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("", "new\n")]>)
+    ),
   )
 }
 
@@ -1725,7 +1775,12 @@ test "experimental MarkdownIR: unmatched inline delimiters adapt to text" {
     source,
   )
   let block = @markdown.experimental_markdown_ir_to_block(ir)
-  inspect(block, content="Document([Paragraph([Text(\"Hello *\")])])")
+  inspect(
+    block,
+    content=(
+      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("Hello *")]>)]>)
+    ),
+  )
   inspect(
     block,
     content=@debug.to_string(
@@ -1799,7 +1854,12 @@ test "experimental MarkdownIR: canonical format preserves hard breaks" {
   inspect(canonical, content="aaa     \nbbb")
   inspect(
     @markdown.experimental_markdown_ir_to_block(ir),
-    content="Document([Paragraph([Text(\"aaa\"), Text(\"\\n\"), Text(\"bbb\")])])",
+    content=(
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [Paragraph(<ReadOnlyArray: [Text("aaa"), Text("\n"), Text("bbb")]>)]>,
+      #|)
+    ),
   )
   match ir.children() {
     [paragraph] =>
@@ -1849,7 +1909,15 @@ test "experimental MarkdownIR: inline delimiter close flushes pending breaks" {
   inspect(
     @markdown.experimental_markdown_ir_to_block(strong_hard),
     content=(
-      #|Document([Paragraph([Bold([Text("foo"), Text("\n"), Text("bar")])])])
+      #|Document(
+      #|  <ReadOnlyArray:
+      #|    [
+      #|      Paragraph(
+      #|        <ReadOnlyArray:
+      #|          [Bold(<ReadOnlyArray: [Text("foo"), Text("\n"), Text("bar")]>)]>,
+      #|      ),
+      #|    ]>,
+      #|)
     ),
   )
   inspect(
@@ -2396,7 +2464,9 @@ test "experimental MarkdownIR: canonical code fence exceeds content backtick run
       @diagnostic.SourceId("markdown-ir-test-document"),
       formatted,
     ),
-    content="Document([CodeBlock(\"\", \"```\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("", "```")]>)
+    ),
   )
 }
 
@@ -2523,7 +2593,9 @@ test "experimental MarkdownIR: canonical format preserves code block info string
       @diagnostic.SourceId("markdown-ir-test-document"),
       formatted,
     ),
-    content="Document([CodeBlock(\"moonbit\", \"let x = 1\")])",
+    content=(
+      #|Document(<ReadOnlyArray: [CodeBlock("moonbit", "let x = 1")]>)
+    ),
   )
 }
 
