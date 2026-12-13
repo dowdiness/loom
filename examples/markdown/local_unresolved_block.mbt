@@ -51,60 +51,16 @@ fn find_local_reference_candidate(
 const LOCAL_NESTED_LINK_OPENER = "private local nested-link opener"
 
 ///|
-const LOCAL_DEFERRED_INLINE_FINALIZE = "private local inline finalize"
-
-///|
-fn mark_local_deferred_inline_finalize(
-  children : Array[MarkdownIR],
-) -> Array[MarkdownIR] {
-  if children.is_empty() {
-    return children
-  }
-  let start = children[0].origin().start()
-  let marked = [
-    MarkdownIR::unsupported(
-      LOCAL_DEFERRED_INLINE_FINALIZE,
-      MarkdownIROrigin(start~, end=start),
-    ),
-  ]
-  for child in children {
-    marked.push(child)
-  }
-  marked
-}
-
-///|
-fn take_local_deferred_inline_finalize(
-  children : Array[MarkdownIR],
-) -> (Bool, Array[MarkdownIR]) {
-  match children {
-    [first, ..] if first.node is Unsupported(LOCAL_DEFERRED_INLINE_FINALIZE) => {
-      let unmarked : Array[MarkdownIR] = []
-      for index = 1; index < children.length(); index = index + 1 {
-        unmarked.push(children[index])
-      }
-      (true, unmarked)
-    }
-    _ => (false, children)
-  }
-}
-
-///|
 fn finish_local_inline_resolution(
   children : Array[MarkdownIR],
-  should_finalize : Bool,
   context : MarkdownIRLoweringContext,
 ) -> Array[MarkdownIR] {
-  if should_finalize {
-    restore_local_nested_link_openers(
-      resolve_normalized_inline_reference_children(
-        protect_local_nested_link_openers(children, context.source),
-        context,
-      ),
-    )
-  } else {
-    children
-  }
+  restore_local_nested_link_openers(
+    resolve_normalized_inline_reference_children(
+      protect_local_nested_link_openers(children, context.source),
+      context,
+    ),
+  )
 }
 
 ///|
@@ -234,12 +190,8 @@ fn resolve_local_markdown_ir(
           }
           match definition {
             Some(definition) => {
-              let (should_finalize, display_children) = take_local_deferred_inline_finalize(
-                candidate.display,
-              )
               let display = finish_local_inline_resolution(
-                resolve_sequence(display_children),
-                should_finalize,
+                resolve_sequence(candidate.display),
                 context,
               )
               let link = MarkdownIR::link_with_metadata(
@@ -288,14 +240,7 @@ fn resolve_local_markdown_ir(
     resolved
   }
   fn resolve_inline(children : Array[MarkdownIR]) -> Array[MarkdownIR] {
-    let (should_finalize, inline_children) = take_local_deferred_inline_finalize(
-      children,
-    )
-    finish_local_inline_resolution(
-      resolve_sequence(inline_children),
-      should_finalize,
-      context,
-    )
+    finish_local_inline_resolution(resolve_sequence(children), context)
   }
   let node : MarkdownIRNode = match ir.node {
     Document(children) =>

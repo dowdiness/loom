@@ -397,7 +397,7 @@ fn finalize_inline_reference_children(
     context.diagnostics_in_origin,
   )
   if context.deferred_reference_candidates is Some(_) {
-    mark_local_deferred_inline_finalize(normalized)
+    normalized
   } else {
     resolve_normalized_inline_reference_children(normalized, context)
   }
@@ -953,12 +953,9 @@ fn lower_link_node_atoms_with_diags(
     }
   }
   let normalized_display = finalize_inline_reference_children(display, context)
-  let (_, label_children) = take_local_deferred_inline_finalize(
-    normalized_display,
-  )
   let label_origin = match (label_start, label_end) {
     (Some(start), Some(end)) if start <= end =>
-      contiguous_label_origin(label_children, start, end)
+      contiguous_label_origin(normalized_display, start, end)
     _ => None
   }
   match (target_start, target_end) {
@@ -1248,8 +1245,7 @@ fn heading_depth_from_marker(node : @seam.SyntaxNode) -> Int32? {
 }
 
 ///|
-// Complete a source-normalized paragraph in one place: determine source facts
-// before finalization can prepend a private deferred-work marker.
+// Complete a source-normalized paragraph in one place.
 fn complete_paragraph(
   node : @seam.SyntaxNode,
   children : Array[MarkdownIR],
