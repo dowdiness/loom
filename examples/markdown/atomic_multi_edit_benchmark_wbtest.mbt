@@ -1,21 +1,35 @@
 ///|
-fn atomic_multi_edit_benchmark_changes(
+fn atomic_multi_edit_benchmark_pair(
   source : String,
   block_count : Int32,
   edit_count : Int32,
-  inserted : String,
-) -> @text_change.ChangeSet {
-  let changes : Array[@text_change.TextChange] = []
+) -> (@text_change.ChangeSet, @text_change.ChangeSet) {
+  let forward_changes : Array[@text_change.TextChange] = []
+  let backward_changes : Array[@text_change.TextChange] = []
   for index in 0..<edit_count {
     let block = (index + 1) * block_count / (edit_count + 1)
     let start = source.find("Paragraph \{block}").unwrap()
-    changes.push(
-      @text_change.TextChange::ReplaceRange(start~, delete_len=1, inserted~),
+    forward_changes.push(
+      @text_change.TextChange::ReplaceRange(start~, delete_len=1, inserted="Z"),
+    )
+    backward_changes.push(
+      @text_change.TextChange::ReplaceRange(start~, delete_len=1, inserted="P"),
     )
   }
-  @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes~) catch {
-    _ => abort("atomic multi-edit benchmark ChangeSet failed")
+  let source_length = source.length()
+  let forward = @text_change.ChangeSet::ChangeSet(
+    source_length~,
+    changes=forward_changes,
+  ) catch {
+    _ => abort("atomic multi-edit benchmark forward ChangeSet failed")
   }
+  let backward = @text_change.ChangeSet::ChangeSet(
+    source_length~,
+    changes=backward_changes,
+  ) catch {
+    _ => abort("atomic multi-edit benchmark backward ChangeSet failed")
+  }
+  (forward, backward)
 }
 
 ///|
@@ -26,32 +40,25 @@ fn bench_atomic_multi_edit(
 ) -> Unit {
   let block_count = 2500
   let source = document_update_benchmark_source(block_count)
-  let forward = atomic_multi_edit_benchmark_changes(
-    source, block_count, edit_count, "Z",
-  )
-  let updated = forward.apply(source).unwrap()
-  let backward = atomic_multi_edit_benchmark_changes(
-    source, block_count, edit_count, "P",
+  let (forward, backward) = atomic_multi_edit_benchmark_pair(
+    source, block_count, edit_count,
   )
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId(source_id),
     source,
     markdown_language,
-  ) catch {
-    _ => abort("atomic multi-edit benchmark parser setup failed")
-  }
-  let expected_reuse = if edit_count <= 32 { edit_count } else { 0 }
+  )
   parser.apply_changes(forward) catch {
     _ => abort("atomic multi-edit benchmark preflight forward failed")
   }
-  if parser.snapshot().read_or_abort().reuse_count != expected_reuse {
-    abort("atomic multi-edit benchmark selected the wrong forward strategy")
+  if parser.snapshot().read_or_abort().reuse_count == 0 {
+    abort("atomic multi-edit benchmark expected incremental reuse on forward")
   }
   parser.apply_changes(backward) catch {
     _ => abort("atomic multi-edit benchmark preflight backward failed")
   }
-  if parser.snapshot().read_or_abort().reuse_count != expected_reuse {
-    abort("atomic multi-edit benchmark selected the wrong backward strategy")
+  if parser.snapshot().read_or_abort().reuse_count == 0 {
+    abort("atomic multi-edit benchmark expected incremental reuse on backward")
   }
   let mut forward_next = true
   b.bench(() => {
@@ -70,18 +77,16 @@ fn bench_atomic_multi_edit(
 }
 
 ///|
-test "atomic multi-edit: bounded forest 2500 blocks, 10 edits" (b : @bench.T) {
+test "atomic multi-edit: 2500 blocks, 10 edits" (b : @bench.T) {
   bench_atomic_multi_edit(b, 10, "atomic-multi-edit-benchmark-10")
 }
 
 ///|
-test "atomic multi-edit: bounded forest 2500 blocks, 32 edits" (b : @bench.T) {
+test "atomic multi-edit: 2500 blocks, 32 edits" (b : @bench.T) {
   bench_atomic_multi_edit(b, 32, "atomic-multi-edit-benchmark-32")
 }
 
 ///|
-test "atomic multi-edit: full-parse fallback 2500 blocks, 100 edits" (
-  b : @bench.T,
-) {
+test "atomic multi-edit: 2500 blocks, 100 edits" (b : @bench.T) {
   bench_atomic_multi_edit(b, 100, "atomic-multi-edit-benchmark-100")
 }

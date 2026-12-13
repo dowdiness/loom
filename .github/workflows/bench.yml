@@ -58,7 +58,6 @@ jobs:
         run: moon version --all
 
       - name: moon update
-        working-directory: examples/lambda
         run: moon update
 
       - name: Refresh baseline (--update)

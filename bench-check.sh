@@ -13,7 +13,7 @@ set -euo pipefail
 BASELINE="${BENCH_BASELINE:-docs/performance/bench-baseline.tsv}"
 POLICY_FILE="${BENCH_POLICY:-docs/performance/bench-detector-policy.tsv}"
 THRESHOLD=15   # % regression that triggers failure for gated rows
-MODULE_DIR="${BENCH_MODULE_DIR:-examples/lambda}"
+MODULE_DIR="${BENCH_MODULE_DIR:-.}"
 # The baseline is measured on wasm-gc. Name the target explicitly: since 0.10.5,
 # moon defaults to the linear-memory wasm backend, which runs these rows 3-5x
 # slower and silently shifted every comparison when CI moved past 0.10.4.
@@ -182,12 +182,23 @@ validate_policy() {
 }
 
 # --- run benchmarks once and parse output ---
+format_bench_cmd() {
+  if [[ "$MODULE_DIR" == "." ]]; then
+    printf 'moon bench --release --target %s' "$TARGET"
+  else
+    printf 'cd %s && moon bench --release --target %s' "$MODULE_DIR" "$TARGET"
+  fi
+}
+
 run_benchmarks() {
   local raw
   if ! raw=$(cd "$MODULE_DIR" && moon bench --release --target "$TARGET" 2>&1); then
+    printf '%s\n' "$raw" >&2
+    fail "Benchmark command failed — verifier infrastructure error" >&2
     return 1
   fi
   if ! printf '%s\n' "$raw" | parse_bench_output; then
+    fail "Benchmark output parsing failed — verifier infrastructure error" >&2
     return 1
   fi
 }
@@ -214,10 +225,9 @@ fi
 if [[ "${1:-}" == "--update" ]]; then
   echo "Benchmark baseline update"
   echo "-------------------------"
-  info "Running: cd $MODULE_DIR && moon bench --release --target $TARGET"
+  info "Running: $(format_bench_cmd)"
 
   if ! parsed=$(run_benchmarks); then
-    fail "Benchmark output parsing failed — verifier infrastructure error"
     exit 1
   fi
   if [[ -z "$parsed" ]]; then
@@ -283,9 +293,8 @@ fi
 
 echo "Benchmark regression check (threshold: ${THRESHOLD}%, gated rows)"
 echo "------------------------------------------------------"
-info "Running: cd $MODULE_DIR && moon bench --release --target $TARGET"
+info "Running: $(format_bench_cmd)"
 if ! current_tsv=$(run_benchmarks); then
-  fail "Benchmark output parsing failed — verifier infrastructure error"
   exit 1
 fi
 if [[ -z "$current_tsv" ]]; then
