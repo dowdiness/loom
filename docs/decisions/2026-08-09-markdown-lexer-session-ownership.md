@@ -1,7 +1,7 @@
 # ADR: Markdown Lexer Session Ownership and Replay API
 
 **Date:** 2026-08-09
-**Status:** Accepted
+**Status:** Superseded by [2026-12-13-chunked-stateful-lexer-and-markdown-read-extents.md](2026-12-13-chunked-stateful-lexer-and-markdown-read-extents.md) ([#972](https://github.com/dowdiness/loom/issues/972))
 **Amended:** 2026-12-02 — `markdown_lex_step` and `markdown_mode_lexer` are no
 longer public; `MarkdownLexSession` is the only detached stepping API.
 **Amended:** 2026-12-12 ([#973](https://github.com/dowdiness/loom/issues/973)) —

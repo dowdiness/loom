@@ -492,33 +492,25 @@ an explicit one-way export via `export_markdown_role_spans(spans)`. The
 ordered links and nested precedence. Do not introduce a shared role or
 role-span API yet.
 
-Production mode-aware lexing is wired via the session-owning `mode_relex`
-factory in `grammar.mbt` and `Grammar::new`:
+Production mode-aware lexing is wired via `@loom.StatefulLexer::chunked`
+in `grammar.mbt`:
 
 ```mbt nocheck
 ///|
-let mode_factory : @core.ModeRelexFactory[Token] = @core.erase_mode_lexer_factory(
-  new_markdown_mode_lexer,
-  EOF,
-  error_token=Error("lex error"),
-  error_token_from_message=Some(msg => Error(msg)),
-)
-
-///|
-pub let markdown_grammar : @loom.Grammar[Token, SyntaxKind, Block] = @loom.Grammar::new(
-  spec=markdown_spec,
-  lex=lex_for_grammar,
-  fold_node=markdown_fold_node,
-  mode_relex=Some(mode_factory),
+let markdown_lexer : @loom.StatefulLexer[Token] = @loom.StatefulLexer::chunked(
+  initial_mode=LineStart,
+  step=lex_chunk,
+  can_resume=fn(_) { true },
 )
 ```
 
 The internal `MarkdownLexMode` tracks whether the lexer is at a line start,
 inside inline text, inside an HTML block, or inside a fenced code block
 (carrying the open fence length, fence character, opening indentation, and
-any enclosing blockquote indentations). Each parser's lexer shell owns a
-private `MarkdownLexSession` that caches per-source line facts and line-end
-hints without exposing mutable lexer state in the public API.
+any enclosing blockquote indentations). Line-start chunks emit tokens through
+the furthest offset read by prefix decisions (`read_extent`) before
+transitioning to resumable `Inline` mode, so incremental relex boundaries are
+derived directly from read extents without a separate session cache.
 
 ## AST
 

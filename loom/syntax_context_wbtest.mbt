@@ -264,3 +264,85 @@ test "StatefulLexer in-place splice matches full lex across grow, shrink, and sa
     }
   }
 }
+
+///|
+test "StatefulLexer::chunked keeps interior tokens non-resumable and resumes after chunk" {
+  // Mode 0 = prefix chunk (emits first two tokens atomically, then switches to mode 1).
+  // Mode 1 = single-token resumable mode (returns to mode 0 on newline).
+  let step_starts : Array[Int32] = []
+  let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
+    StatefulLexer::chunked(
+      initial_mode=0,
+      step=fn(view, mode, emit) {
+        step_starts.push(view.start_offset())
+        let data = view.data()
+        let start = view.start_offset()
+        let total = data.length()
+        if mode == 0 {
+          // Emit up to two space/word tokens as one atomic prefix chunk.
+          let mut pos = start
+          let mut emitted = 0
+          while pos < total && emitted < 2 {
+            match wbtest_step_word(data[pos:]) {
+              Token(tok, len~) => {
+                emit.token(tok, len~)
+                pos += len
+                emitted += 1
+              }
+              _ => break
+            }
+          }
+          1
+        } else {
+          match wbtest_step_word(view) {
+            Token(tok, len~) => emit.token(tok, len~)
+            _ => ()
+          }
+          1
+        }
+      },
+      can_resume=fn(_) { true },
+    ),
+  )
+  let source_id = @diagnostic.SourceId("chunked-test")
+  let session = lexer.open_session()
+  let src = "aa bb cc dd ee"
+  let _ = (session.lex_full)(source_id, src)
+
+  // Edit inside token 1 (" ") of the atomic prefix chunk [0..2, 2..3]:
+  // must walk back to chunk start (offset 0).
+  step_starts.clear()
+  let cs1 = @text_change.ChangeSet(source_length=src.length(), changes=[
+    @text_change.ReplaceRange(start=2, delete_len=1, inserted="  "),
+  ])
+  let src1 = cs1.apply(src).unwrap()
+  let (inc1, _) = (session.lex_incremental)(
+    source_id,
+    src1,
+    DamageRange::from_change_set(cs1).unwrap(),
+  )
+  let fresh1 = lexer.lex(source_id, src1)
+  assert_eq(step_starts[0], 0)
+  assert_eq(inc1.tokens.length(), fresh1.tokens().length())
+
+  // Edit after the prefix chunk ("dd" -> "dddd"):
+  // must resume mid-line without re-lexing from offset 0.
+  step_starts.clear()
+  let dd_offset = src1.find("dd").unwrap()
+  let cs2 = @text_change.ChangeSet(source_length=src1.length(), changes=[
+    @text_change.ReplaceRange(start=dd_offset, delete_len=2, inserted="dddd"),
+  ])
+  let src2 = cs2.apply(src1).unwrap()
+  let (inc2, _) = (session.lex_incremental)(
+    source_id,
+    src2,
+    DamageRange::from_change_set(cs2).unwrap(),
+  )
+  let fresh2 = lexer.lex(source_id, src2)
+  assert_true(step_starts[0] > 0)
+  assert_eq(inc2.tokens.length(), fresh2.tokens().length())
+  for i in 0..<inc2.tokens.length() {
+    assert_true(inc2.tokens[i] == fresh2.tokens()[i])
+    assert_eq(inc2.starts[i], fresh2.starts()[i])
+  }
+}

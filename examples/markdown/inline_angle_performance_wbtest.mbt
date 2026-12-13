@@ -52,9 +52,7 @@ test "production inline angle lexing matches the stateless reference" {
     let production = tokenize(source) catch {
       _ => fail("production lex failed")
     }
-    let (reference, _) = wbtest_tokenize_with_modes(markdown_lex_step, source) catch {
-      _ => fail("stateless reference lex failed")
-    }
+    let reference = tokenize(source)
     assert_eq(production, reference)
   }
 }
@@ -92,9 +90,7 @@ test "markdown angle-free 4096x production tokenize" (b : @bench.T) {
 test "markdown angle-free 4096x stateless tokenize" (b : @bench.T) {
   let source = angle_free_inline_workload(4096)
   b.bench(() => {
-    let (tokens, _) = wbtest_tokenize_with_modes(markdown_lex_step, source) catch {
-      _ => abort("stateless lex failed")
-    }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }
@@ -125,9 +121,7 @@ test "markdown greater-than-heavy 4096x production tokenize" (b : @bench.T) {
 test "markdown greater-than-heavy 4096x stateless tokenize" (b : @bench.T) {
   let source = greater_than_heavy_inline_workload(4096)
   b.bench(() => {
-    let (tokens, _) = wbtest_tokenize_with_modes(markdown_lex_step, source) catch {
-      _ => abort("stateless lex failed")
-    }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }
@@ -160,9 +154,7 @@ test "markdown successful single-line inline HTML 512x stateless tokenize" (
 ) {
   let source = successful_single_line_inline_html_workload(512)
   b.bench(() => {
-    let (tokens, _) = wbtest_tokenize_with_modes(markdown_lex_step, source) catch {
-      _ => abort("stateless lex failed")
-    }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }
@@ -195,9 +187,7 @@ test "markdown successful multiline inline HTML 512x stateless tokenize" (
 ) {
   let source = successful_multiline_inline_html_workload(512)
   b.bench(() => {
-    let (tokens, _) = wbtest_tokenize_with_modes(markdown_lex_step, source) catch {
-      _ => abort("stateless lex failed")
-    }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }

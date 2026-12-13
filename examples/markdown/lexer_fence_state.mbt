@@ -17,7 +17,7 @@ fn previous_source_line_start(input : String, line_start : Int32) -> Int32? {
   if break_start == 0 {
     Some(0)
   } else {
-    Some(line_start_offset(input, break_start))
+    Some(line_start_offset_before(input, break_start))
   }
 }
 
