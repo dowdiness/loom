@@ -2,7 +2,7 @@
 /// Renders span-carrying groups compactly for slot-span assertions:
 /// `g<index>@<start>-<end>:<body>` where body is `_` for an empty group or
 /// `#<element count>` otherwise, groups joined by " || ".
-fn render_group_spans(groups : Array[DirectElementGroup]) -> String {
+fn render_group_spans(groups : Array[ElementGroup]) -> String {
   groups
   .map(group => {
     let body = if group.is_empty() {
@@ -16,7 +16,7 @@ fn render_group_spans(groups : Array[DirectElementGroup]) -> String {
 }
 
 ///|
-test "SyntaxNode::direct_element_groups_by non-empty groups span their element extent" {
+test "SyntaxNode::element_groups_by non-empty groups span their element extent" {
   // Same stack-call shape as the raw-API test, at base offset 10:
   // `stack`@10-15 `(`@15-16 n2@16-17 `,`@17-18 n2@18-19 n3@19-21 `,`@21-22 `42`@22-24 `)`@24-25
   let arg = (kind : Int32, text : String) => {
@@ -38,27 +38,26 @@ test "SyntaxNode::direct_element_groups_by non-empty groups span their element e
     CstElement::Token(CstToken::CstToken(RawKind(7), ")")),
   ])
   let node = SyntaxNode::from_cst(root, offset=10)
-  let groups = node.direct_element_groups_by(RawKind(1))
+  let groups = node.element_groups_by(RawKind(1))
   inspect(
     render_group_spans(groups),
     content="g0@10-17:#3 || g1@18-21:#2 || g2@22-25:#2",
   )
-  // Element parity with the raw grouping API.
   inspect(
-    render_groups(groups.map(group => group.elements().to_owned())),
-    content=render_groups(node.direct_elements_grouped_by(RawKind(1))),
+    render_groups(groups),
+    content="t5:stack@10-15|t6:(@15-16|n2@16-17 || n2@18-19|n3@19-21 || t4:42@22-24|t7:)@24-25",
   )
 }
 
 ///|
-test "SyntaxNode::direct_element_groups_by leading empty group spans parent start to first separator" {
+test "SyntaxNode::element_groups_by leading empty group spans parent start to first separator" {
   // ` `@0-1 (trivia) `,`@1-2 `a`@2-3 — the leading slot covers the trivia.
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
     CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
     CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
   ])
-  let groups = SyntaxNode::from_cst(root).direct_element_groups_by(
+  let groups = SyntaxNode::from_cst(root).element_groups_by(
     RawKind(1),
     trivia_kind=Some(RawKind(8)),
   )
@@ -66,14 +65,14 @@ test "SyntaxNode::direct_element_groups_by leading empty group spans parent star
 }
 
 ///|
-test "SyntaxNode::direct_element_groups_by trailing empty group spans after last separator" {
+test "SyntaxNode::element_groups_by trailing empty group spans after last separator" {
   // `a`@0-1 `,`@1-2 ` `@2-3 (trivia) — the trailing slot covers the trivia.
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
     CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
     CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
   ])
-  let groups = SyntaxNode::from_cst(root).direct_element_groups_by(
+  let groups = SyntaxNode::from_cst(root).element_groups_by(
     RawKind(1),
     trivia_kind=Some(RawKind(8)),
   )
@@ -81,7 +80,7 @@ test "SyntaxNode::direct_element_groups_by trailing empty group spans after last
 }
 
 ///|
-test "SyntaxNode::direct_element_groups_by doubled separator empty group spans the gap" {
+test "SyntaxNode::element_groups_by doubled separator empty group spans the gap" {
   // `a`@0-1 `,`@1-2 ` `@2-3 (trivia) `,`@3-4 `b`@4-5 — middle slot is 2..3.
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
@@ -90,7 +89,7 @@ test "SyntaxNode::direct_element_groups_by doubled separator empty group spans t
     CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
     CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
   ])
-  let groups = SyntaxNode::from_cst(root).direct_element_groups_by(
+  let groups = SyntaxNode::from_cst(root).element_groups_by(
     RawKind(1),
     trivia_kind=Some(RawKind(8)),
   )
@@ -101,7 +100,7 @@ test "SyntaxNode::direct_element_groups_by doubled separator empty group spans t
 }
 
 ///|
-test "SyntaxNode::direct_element_groups_by edge separators without trivia yield zero-width slot spans" {
+test "SyntaxNode::element_groups_by edge separators without trivia yield zero-width slot spans" {
   // `,`@0-1 `a`@1-2 — leading slot collapses to 0..0 (parent start, separator start).
   let leading = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
@@ -109,7 +108,7 @@ test "SyntaxNode::direct_element_groups_by edge separators without trivia yield 
   ])
   inspect(
     render_group_spans(
-      SyntaxNode::from_cst(leading).direct_element_groups_by(RawKind(1)),
+      SyntaxNode::from_cst(leading).element_groups_by(RawKind(1)),
     ),
     content="g0@0-0:_ || g1@1-2:#1",
   )
@@ -120,14 +119,14 @@ test "SyntaxNode::direct_element_groups_by edge separators without trivia yield 
   ])
   inspect(
     render_group_spans(
-      SyntaxNode::from_cst(trailing).direct_element_groups_by(RawKind(1)),
+      SyntaxNode::from_cst(trailing).element_groups_by(RawKind(1)),
     ),
     content="g0@0-1:#1 || g1@2-2:_",
   )
 }
 
 ///|
-test "SyntaxNode::direct_element_groups_by handles zero-width separator tokens" {
+test "SyntaxNode::element_groups_by handles zero-width separator tokens" {
   // `a`@0-1, zero-width seps @1-1, `b`@1-2 — the doubled slot collapses to 1..1.
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
@@ -135,7 +134,7 @@ test "SyntaxNode::direct_element_groups_by handles zero-width separator tokens" 
     CstElement::Token(CstToken::CstToken(RawKind(1), "")),
     CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
   ])
-  let groups = SyntaxNode::from_cst(root).direct_element_groups_by(RawKind(1))
+  let groups = SyntaxNode::from_cst(root).element_groups_by(RawKind(1))
   inspect(
     render_group_spans(groups),
     content="g0@0-1:#1 || g1@1-1:_ || g2@1-2:#1",
@@ -143,15 +142,15 @@ test "SyntaxNode::direct_element_groups_by handles zero-width separator tokens" 
 }
 
 ///|
-test "SyntaxNode::direct_element_groups_by on empty node yields one empty group over the node span" {
-  let groups = SyntaxNode::from_cst(CstNode::new_unclassified(RawKind(0), [])).direct_element_groups_by(
+test "SyntaxNode::element_groups_by on empty node yields one empty group over the node span" {
+  let groups = SyntaxNode::from_cst(CstNode::new_unclassified(RawKind(0), [])).element_groups_by(
     RawKind(1),
   )
   inspect(render_group_spans(groups), content="g0@0-0:_")
 }
 
 ///|
-test "DirectElementGroup cardinality helpers accept well-shaped groups" {
+test "ElementGroup cardinality helpers accept well-shaped groups" {
   // `2`@0-1 `,`@1-2 n73@2-5 — group 0 holds the count token, group 1 the callback node.
   let number_kind = RawKind(71)
   let comma_kind = RawKind(72)
@@ -166,31 +165,35 @@ test "DirectElementGroup cardinality helpers accept well-shaped groups" {
       CstElement::Node(callback),
     ]),
   )
-  let groups = call.direct_element_groups_by(comma_kind)
+  let groups = call.element_groups_by(comma_kind)
   inspect(groups.length(), content="2")
-  match groups[0].required_token_of_kind(number_kind, message="one count") {
-    Ok(tok) => inspect(tok.text(), content="2")
-    Err(_) => fail("expected exactly one count token in group 0")
-  }
-  match
-    groups[1].required_child_of_kind(callback_kind, message="one callback") {
-    Ok(node) => inspect(node.kind().0, content="73")
-    Err(_) => fail("expected exactly one callback child in group 1")
-  }
-  match
-    groups[0].optional_token_of_kind(RawKind(99), message="optional missing") {
-    Ok(None) => inspect("none", content="none")
-    Ok(Some(_)) => fail("missing optional token should be None")
-    Err(_) => fail("missing optional token should not error")
-  }
-  match groups[1].expect_no_tokens_of_kind(number_kind, message="no count") {
-    Ok(_) => inspect("ok", content="ok")
-    Err(_) => fail("group 1 holds no count token")
-  }
+  let tok = groups[0].required_token_of_kind(number_kind, message="one count")
+  inspect(tok.text(), content="2")
+  let node = groups[1].required_child_of_kind(
+    callback_kind,
+    message="one callback",
+  )
+  inspect(node.kind().0, content="73")
+  let opt = groups[0].optional_token_of_kind(
+    RawKind(99),
+    message="optional missing",
+  )
+  inspect(opt is None, content="true")
+  groups[1].expect_no_tokens_of_kind(number_kind, message="no count")
+  let toks = groups[0].required_tokens_of_kind(
+    number_kind,
+    message="at least one count",
+  )
+  inspect(toks.length(), content="1")
+  let nodes = groups[1].required_children_of_kind(
+    callback_kind,
+    message="at least one callback",
+  )
+  inspect(nodes.length(), content="1")
 }
 
 ///|
-test "DirectElementGroup required_token_of_kind reports the slot span for an empty group" {
+test "ElementGroup required_token_of_kind reports the slot span for an empty group" {
   // `2`@0-1 `,`@1-2 ` `@2-3 (trivia) — trailing empty slot is 2..3.
   let number_kind = RawKind(71)
   let comma_kind = RawKind(72)
@@ -201,23 +204,32 @@ test "DirectElementGroup required_token_of_kind reports the slot span for an emp
       CstElement::Token(CstToken::CstToken(RawKind(74), " ")),
     ]),
   )
-  let groups = call.direct_element_groups_by(
-    comma_kind,
-    trivia_kind=Some(RawKind(74)),
-  )
+  let groups = call.element_groups_by(comma_kind, trivia_kind=Some(RawKind(74)))
   inspect(groups.length(), content="2")
-  match groups[1].required_token_of_kind(number_kind, message="argument 2") {
-    Ok(_) => fail("empty group must reject required cardinality")
-    Err(err) => {
-      inspect(err.message, content="argument 2")
-      inspect(err.node_kind.0, content="70")
-      inspect(err.target_kind.0, content="71")
-      inspect(err.element == TokenElement, content="true")
-      inspect(err.expectation == ExpectedOne, content="true")
-      inspect(err.actual, content="0")
-      inspect(err.start, content="2")
-      inspect(err.end, content="3")
+  try
+    groups[1].required_token_of_kind(number_kind, message="argument 2")
+  catch {
+    ProjectionShapeError(
+      message~,
+      node_kind~,
+      target_kind~,
+      element~,
+      expectation~,
+      actual~,
+      start~,
+      end~,
+    ) => {
+      inspect(message, content="argument 2")
+      inspect(node_kind.0, content="70")
+      inspect(target_kind.0, content="71")
+      inspect(element == TokenElement, content="true")
+      inspect(expectation == ExpectedOne, content="true")
+      inspect(actual, content="0")
+      inspect(start, content="2")
+      inspect(end, content="3")
     }
+  } noraise {
+    _ => fail("empty group must reject required cardinality")
   }
 }
 
@@ -233,30 +245,20 @@ fn project_every(
   callback_kind~ : RawKind,
   separator~ : RawKind,
   trivia~ : RawKind,
-) -> Result[(String, SyntaxNode), ProjectionShapeError] {
-  let groups = args.direct_element_groups_by(
-    separator,
-    trivia_kind=Some(trivia),
-  )
+) -> (String, SyntaxNode) raise ProjectionShapeError {
+  let groups = args.element_groups_by(separator, trivia_kind=Some(trivia))
   guard groups.length() == 2 else {
     abort("arity validation is projection-owned and out of scope here")
   }
-  match
-    groups[0].required_token_of_kind(
-      number_kind,
-      message="argument 1: expected interval count",
-    ) {
-    Ok(count) =>
-      match
-        groups[1].required_child_of_kind(
-          callback_kind,
-          message="argument 2: expected callback",
-        ) {
-        Ok(callback) => Ok((count.text(), callback))
-        Err(err) => Err(err)
-      }
-    Err(err) => Err(err)
-  }
+  let count = groups[0].required_token_of_kind(
+    number_kind,
+    message="argument 1: expected interval count",
+  )
+  let callback = groups[1].required_child_of_kind(
+    callback_kind,
+    message="argument 2: expected callback",
+  )
+  (count.text().to_owned(), callback)
 }
 
 ///|
@@ -275,20 +277,15 @@ test "checked .every(count, callback) example projects well-formed argument list
       CstElement::Token(CstToken::CstToken(RawKind(87), ")")),
     ]),
   )
-  match
-    project_every(
-      args,
-      number_kind=RawKind(82),
-      callback_kind=RawKind(85),
-      separator=RawKind(83),
-      trivia=RawKind(84),
-    ) {
-    Ok((count, callback)) => {
-      inspect(count, content="2")
-      inspect(callback.kind().0, content="85")
-    }
-    Err(_) => fail("well-formed .every arguments must project")
-  }
+  let (count, projected_callback) = project_every(
+    args,
+    number_kind=RawKind(82),
+    callback_kind=RawKind(85),
+    separator=RawKind(83),
+    trivia=RawKind(84),
+  )
+  inspect(count, content="2")
+  inspect(projected_callback.kind().0, content="85")
 }
 
 ///|
@@ -302,23 +299,33 @@ test "checked .every(count, callback) example rejects a missing callback argumen
       CstElement::Token(CstToken::CstToken(RawKind(87), ")")),
     ]),
   )
-  match
+  try
     project_every(
       args,
       number_kind=RawKind(82),
       callback_kind=RawKind(85),
       separator=RawKind(83),
       trivia=RawKind(84),
-    ) {
-    Ok(_) => fail("missing callback must be rejected")
-    Err(err) => {
-      inspect(err.message, content="argument 2: expected callback")
-      inspect(err.element == ChildElement, content="true")
-      inspect(err.expectation == ExpectedOne, content="true")
-      inspect(err.actual, content="0")
+    )
+  catch {
+    ProjectionShapeError(
+      message~,
+      element~,
+      expectation~,
+      actual~,
+      start~,
+      end~,
+      ..
+    ) => {
+      inspect(message, content="argument 2: expected callback")
+      inspect(element == ChildElement, content="true")
+      inspect(expectation == ExpectedOne, content="true")
+      inspect(actual, content="0")
       // No callback child: the error falls back to the group span (the rparen).
-      inspect(err.start, content="3")
-      inspect(err.end, content="4")
+      inspect(start, content="3")
+      inspect(end, content="4")
     }
+  } noraise {
+    _ => fail("missing callback must be rejected")
   }
 }

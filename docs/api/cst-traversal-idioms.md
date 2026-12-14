@@ -10,13 +10,13 @@ for the underlying `CstNode` (immutable, position-independent) / `SyntaxNode`
 
 | You need… | Use | Lives in |
 |-----------|-----|----------|
-| Source offsets and/or the language's typed kinds (AST lowering, diagnostics, rename, queries) | **`SyntaxNode` + `direct_*` queries** | `seam/syntax_node.mbt` |
+| Source offsets and/or the language's typed kinds (AST lowering, diagnostics, rename, queries) | **`SyntaxNode` direct-child queries** | `seam/syntax_node.mbt` |
 | CST→AST lowering with incremental reuse across edits | **`CstFold`** (memoized green-tree catamorphism) | `loom/cst_fold.mbt` |
 | An offset-free structural value over the immutable tree (rare) | **`CstElement` combinators** (`transform` / `fold` / `map` / `Finder`) | `seam/cst_traverse.mbt` |
 
 **Default to the first two.** The third is rarely the right answer (see below).
 
-## 1. Positioned typed queries — `SyntaxNode` + `direct_*`
+## 1. Positioned typed queries — `SyntaxNode` direct-child queries
 
 The idiom for almost all consumer code. `SyntaxNode` carries source offsets and
 its `elements` / `children` / `tokens` / `child_of_kind` /

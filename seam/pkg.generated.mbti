@@ -25,6 +25,14 @@ pub fn EventStreamError::equal(Self, Self) -> Bool
 pub fn EventStreamError::not_equal(Self, Self) -> Bool
 pub fn EventStreamError::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror ProjectionShapeError {
+  ProjectionShapeError(message~ : String, node_kind~ : RawKind, target_kind~ : RawKind, element~ : ProjectionShapeElement, expectation~ : ProjectionShapeExpectation, actual~ : Int32, start~ : Int32, end~ : Int32)
+}
+pub fn ProjectionShapeError::equal(Self, Self) -> Bool
+pub fn ProjectionShapeError::not_equal(Self, Self) -> Bool
+pub fn ProjectionShapeError::to_repr(Self) -> @debug.Repr
+
 // Types and methods
 #derive(@debug.Debug)
 pub(all) enum CstElement {
@@ -61,9 +69,9 @@ pub fn CstMetadataPolicy::unclassified() -> Self
 pub struct CstNode {
   // private fields
 }
-pub fn CstNode::child_of_kind(Self, RawKind) -> Self?
+pub fn[K : ToRawKind] CstNode::child_of_kind(Self, K) -> Self?
 pub fn CstNode::children(Self) -> Iter[Self]
-pub fn CstNode::children_of_kind(Self, RawKind) -> Iter[Self]
+pub fn[K : ToRawKind] CstNode::children_of_kind(Self, K) -> Iter[Self]
 pub fn CstNode::deep_tokens(Self) -> Iter[CstToken]
 pub fn CstNode::elements(Self) -> ArrayView[CstElement]
 pub fn CstNode::equal(Self, Self) -> Bool
@@ -83,9 +91,9 @@ pub fn CstNode::text(Self) -> String
 pub fn CstNode::text_len(Self) -> Int32
 pub fn CstNode::to_repr(Self) -> @debug.Repr
 pub fn CstNode::token_count(Self) -> Int32
-pub fn CstNode::token_of_kind(Self, RawKind) -> CstToken?
+pub fn[K : ToRawKind] CstNode::token_of_kind(Self, K) -> CstToken?
 pub fn CstNode::tokens(Self) -> Iter[CstToken]
-pub fn CstNode::tokens_of_kind(Self, RawKind) -> Iter[CstToken]
+pub fn[K : ToRawKind] CstNode::tokens_of_kind(Self, K) -> Iter[CstToken]
 pub impl Eq for CstNode
 pub impl Hash for CstNode
 
@@ -109,20 +117,22 @@ pub fn CstToken::unsafe_backing_source(Self) -> String
 pub impl Eq for CstToken
 pub impl Hash for CstToken
 
-pub struct DirectElementGroup {
+pub struct ElementGroup {
   // private fields
 }
-pub fn DirectElementGroup::elements(Self) -> ArrayView[SyntaxElement]
-pub fn DirectElementGroup::end(Self) -> Int32
-pub fn DirectElementGroup::expect_no_children_of_kind(Self, RawKind, message~ : String) -> Result[Unit, ProjectionShapeError]
-pub fn DirectElementGroup::expect_no_tokens_of_kind(Self, RawKind, message~ : String) -> Result[Unit, ProjectionShapeError]
-pub fn DirectElementGroup::index(Self) -> Int32
-pub fn DirectElementGroup::is_empty(Self) -> Bool
-pub fn DirectElementGroup::optional_child_of_kind(Self, RawKind, message~ : String) -> Result[SyntaxNode?, ProjectionShapeError]
-pub fn DirectElementGroup::optional_token_of_kind(Self, RawKind, message~ : String) -> Result[SyntaxToken?, ProjectionShapeError]
-pub fn DirectElementGroup::required_child_of_kind(Self, RawKind, message~ : String) -> Result[SyntaxNode, ProjectionShapeError]
-pub fn DirectElementGroup::required_token_of_kind(Self, RawKind, message~ : String) -> Result[SyntaxToken, ProjectionShapeError]
-pub fn DirectElementGroup::start(Self) -> Int32
+pub fn ElementGroup::elements(Self) -> ArrayView[SyntaxElement]
+pub fn ElementGroup::end(Self) -> Int32
+pub fn[K : ToRawKind] ElementGroup::expect_no_children_of_kind(Self, K, message~ : String) -> Unit raise ProjectionShapeError
+pub fn[K : ToRawKind] ElementGroup::expect_no_tokens_of_kind(Self, K, message~ : String) -> Unit raise ProjectionShapeError
+pub fn ElementGroup::index(Self) -> Int32
+pub fn ElementGroup::is_empty(Self) -> Bool
+pub fn[K : ToRawKind] ElementGroup::optional_child_of_kind(Self, K, message~ : String) -> SyntaxNode? raise ProjectionShapeError
+pub fn[K : ToRawKind] ElementGroup::optional_token_of_kind(Self, K, message~ : String) -> SyntaxToken? raise ProjectionShapeError
+pub fn[K : ToRawKind] ElementGroup::required_child_of_kind(Self, K, message~ : String) -> SyntaxNode raise ProjectionShapeError
+pub fn[K : ToRawKind] ElementGroup::required_children_of_kind(Self, K, message~ : String) -> Array[SyntaxNode] raise ProjectionShapeError
+pub fn[K : ToRawKind] ElementGroup::required_token_of_kind(Self, K, message~ : String) -> SyntaxToken raise ProjectionShapeError
+pub fn[K : ToRawKind] ElementGroup::required_tokens_of_kind(Self, K, message~ : String) -> Array[SyntaxToken] raise ProjectionShapeError
+pub fn ElementGroup::start(Self) -> Int32
 
 pub struct EventBuffer {
   // private fields
@@ -202,22 +212,6 @@ pub fn ProjectionShapeElement::not_equal(Self, Self) -> Bool
 pub fn ProjectionShapeElement::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct ProjectionShapeError {
-  message : String
-  node_kind : RawKind
-  target_kind : RawKind
-  element : ProjectionShapeElement
-  expectation : ProjectionShapeExpectation
-  actual : Int32
-  start : Int32
-  end : Int32
-}
-pub fn ProjectionShapeError::ProjectionShapeError(SyntaxNode, RawKind, ProjectionShapeElement, ProjectionShapeExpectation, Int32, Int32, Int32, message~ : String) -> Self
-pub fn ProjectionShapeError::equal(Self, Self) -> Bool
-pub fn ProjectionShapeError::not_equal(Self, Self) -> Bool
-pub fn ProjectionShapeError::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) enum ProjectionShapeExpectation {
   ExpectedZero
   ExpectedOptional
@@ -232,16 +226,17 @@ pub fn ProjectionShapeExpectation::to_repr(Self) -> @debug.Repr
 pub(all) struct RawKind(Int32)
 pub fn RawKind::compare(Self, Self) -> Int32
 pub fn RawKind::equal(Self, Self) -> Bool
+pub fn RawKind::ge(Self, Self) -> Bool
+pub fn RawKind::gt(Self, Self) -> Bool
 pub fn RawKind::hash(Self) -> Int32
 pub fn RawKind::hash_combine(Self, Hasher) -> Unit
+pub fn RawKind::le(Self, Self) -> Bool
+pub fn RawKind::lt(Self, Self) -> Bool
 pub fn RawKind::not_equal(Self, Self) -> Bool
-pub fn RawKind::op_ge(Self, Self) -> Bool
-pub fn RawKind::op_gt(Self, Self) -> Bool
-pub fn RawKind::op_le(Self, Self) -> Bool
-pub fn RawKind::op_lt(Self, Self) -> Bool
 pub fn RawKind::output(Self, &Logger) -> Unit
 pub fn RawKind::to_repr(Self) -> @debug.Repr
 pub fn RawKind::to_string(Self) -> String
+pub impl ToRawKind for RawKind
 pub impl Show for RawKind
 
 #derive(@debug.Debug)
@@ -258,40 +253,36 @@ pub struct SyntaxNode {
   // private fields
 }
 pub fn[V : SyntaxMutVisitor] SyntaxNode::accept_visitor(Self, V) -> Unit
-pub fn SyntaxNode::child_of_kind(Self, RawKind) -> Self?
+pub fn[K : ToRawKind] SyntaxNode::child_of_kind(Self, K) -> Self?
 pub fn SyntaxNode::children(Self) -> Iter[Self]
-pub fn SyntaxNode::children_of_kind(Self, RawKind) -> Iter[Self]
-pub fn SyntaxNode::contains_errors(Self, RawKind, RawKind) -> Bool
+pub fn[K : ToRawKind] SyntaxNode::children_of_kind(Self, K) -> Iter[Self]
+pub fn[N : ToRawKind, T : ToRawKind] SyntaxNode::contains_errors(Self, N, T) -> Bool
 pub fn SyntaxNode::cst_node(Self) -> CstNode
 pub fn SyntaxNode::deep_tokens(Self) -> Iter[SyntaxToken]
-pub fn SyntaxNode::direct_element_groups_by(Self, RawKind, trivia_kind? : RawKind?) -> Array[DirectElementGroup]
-pub fn SyntaxNode::direct_elements_grouped_by(Self, RawKind, trivia_kind? : RawKind?) -> Array[Array[SyntaxElement]]
+pub fn[K : ToRawKind] SyntaxNode::element_groups_by(Self, K, trivia_kind? : RawKind?) -> Array[ElementGroup]
 pub fn SyntaxNode::elements(Self) -> Iter[SyntaxElement]
 pub fn SyntaxNode::end(Self) -> Int32
 pub fn SyntaxNode::equal(Self, Self) -> Bool
-pub fn SyntaxNode::expect_no_direct_children_of_kind(Self, RawKind, message~ : String) -> Result[Unit, ProjectionShapeError]
-pub fn SyntaxNode::expect_no_direct_tokens_of_kind(Self, RawKind, message~ : String) -> Result[Unit, ProjectionShapeError]
+pub fn[K : ToRawKind] SyntaxNode::expect_no_children_of_kind(Self, K, message~ : String) -> Unit raise ProjectionShapeError
+pub fn[K : ToRawKind] SyntaxNode::expect_no_tokens_of_kind(Self, K, message~ : String) -> Unit raise ProjectionShapeError
 pub fn SyntaxNode::find_at(Self, Int32) -> Self
 pub fn SyntaxNode::find_at_checked(Self, Int32) -> Self?
 pub fn SyntaxNode::first_child(Self) -> Self?
 pub fn SyntaxNode::first_token(Self) -> SyntaxToken?
 pub fn SyntaxNode::from_cst(CstNode, offset? : Int32) -> Self
-pub fn SyntaxNode::is_error(Self, RawKind) -> Bool
+pub fn[K : ToRawKind] SyntaxNode::is_error(Self, K) -> Bool
 pub fn SyntaxNode::kind(Self) -> RawKind
 pub fn SyntaxNode::nodes_and_tokens(Self, trivia_kind? : RawKind?) -> (Array[Self], Array[SyntaxToken])
 pub fn SyntaxNode::not_equal(Self, Self) -> Bool
 pub fn SyntaxNode::nth_child(Self, Int32) -> Self?
-pub fn SyntaxNode::optional_direct_child_of_kind(Self, RawKind, message~ : String) -> Result[Self?, ProjectionShapeError]
-pub fn SyntaxNode::optional_direct_token_of_kind(Self, RawKind, message~ : String) -> Result[SyntaxToken?, ProjectionShapeError]
-pub fn SyntaxNode::optional_direct_token_text_of_kind(Self, RawKind, message~ : String) -> Result[String?, ProjectionShapeError]
+pub fn[K : ToRawKind] SyntaxNode::optional_child_of_kind(Self, K, message~ : String) -> Self? raise ProjectionShapeError
+pub fn[K : ToRawKind] SyntaxNode::optional_token_of_kind(Self, K, message~ : String) -> SyntaxToken? raise ProjectionShapeError
 pub fn SyntaxNode::output(Self, &Logger) -> Unit
 pub fn SyntaxNode::parent(Self) -> Self?
-pub fn SyntaxNode::required_direct_child_of_kind(Self, RawKind, message~ : String) -> Result[Self, ProjectionShapeError]
-pub fn SyntaxNode::required_direct_children_of_kind(Self, RawKind, message~ : String) -> Result[Array[Self], ProjectionShapeError]
-pub fn SyntaxNode::required_direct_token_of_kind(Self, RawKind, message~ : String) -> Result[SyntaxToken, ProjectionShapeError]
-pub fn SyntaxNode::required_direct_token_text_of_kind(Self, RawKind, message~ : String) -> Result[String, ProjectionShapeError]
-pub fn SyntaxNode::required_direct_tokens_of_kind(Self, RawKind, message~ : String) -> Result[Array[SyntaxToken], ProjectionShapeError]
-pub fn SyntaxNode::required_direct_tokens_text_of_kind(Self, RawKind, message~ : String) -> Result[Array[String], ProjectionShapeError]
+pub fn[K : ToRawKind] SyntaxNode::required_child_of_kind(Self, K, message~ : String) -> Self raise ProjectionShapeError
+pub fn[K : ToRawKind] SyntaxNode::required_children_of_kind(Self, K, message~ : String) -> Array[Self] raise ProjectionShapeError
+pub fn[K : ToRawKind] SyntaxNode::required_token_of_kind(Self, K, message~ : String) -> SyntaxToken raise ProjectionShapeError
+pub fn[K : ToRawKind] SyntaxNode::required_tokens_of_kind(Self, K, message~ : String) -> Array[SyntaxToken] raise ProjectionShapeError
 pub fn SyntaxNode::start(Self) -> Int32
 pub fn SyntaxNode::text(Self) -> String
 pub fn SyntaxNode::tight_span(Self, trivia_kind? : RawKind?) -> (Int32, Int32)
@@ -299,9 +290,9 @@ pub fn SyntaxNode::to_json(Self) -> @json.Json
 pub fn SyntaxNode::to_repr(Self) -> @debug.Repr
 pub fn SyntaxNode::to_string(Self) -> String
 pub fn SyntaxNode::token_at_offset(Self, Int32) -> TokenAtOffset
-pub fn SyntaxNode::token_of_kind(Self, RawKind) -> SyntaxToken?
+pub fn[K : ToRawKind] SyntaxNode::token_of_kind(Self, K) -> SyntaxToken?
 pub fn SyntaxNode::tokens(Self) -> Iter[SyntaxToken]
-pub fn SyntaxNode::tokens_of_kind(Self, RawKind) -> Iter[SyntaxToken]
+pub fn[K : ToRawKind] SyntaxNode::tokens_of_kind(Self, K) -> Iter[SyntaxToken]
 pub impl Eq for SyntaxNode
 pub impl Show for SyntaxNode
 pub impl @json.ToJson for SyntaxNode
@@ -316,8 +307,7 @@ pub fn SyntaxToken::kind(Self) -> RawKind
 pub fn SyntaxToken::new(CstToken, Int32) -> Self
 pub fn SyntaxToken::output(Self, &Logger) -> Unit
 pub fn SyntaxToken::start(Self) -> Int32
-pub fn SyntaxToken::text(Self) -> String
-pub fn SyntaxToken::text_view(Self) -> StringView
+pub fn SyntaxToken::text(Self) -> StringView
 pub fn SyntaxToken::to_repr(Self) -> @debug.Repr
 pub fn SyntaxToken::to_string(Self) -> String
 pub impl Show for SyntaxToken

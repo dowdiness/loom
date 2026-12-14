@@ -529,10 +529,14 @@ pub fn CstNode::tokens(self : CstNode) -> Iter[CstToken] {
 
 ///|
 /// First direct interior child node whose kind matches `kind`.
-pub fn CstNode::child_of_kind(self : CstNode, kind : RawKind) -> CstNode? {
+pub fn[K : ToRawKind] CstNode::child_of_kind(
+  self : CstNode,
+  kind : K,
+) -> CstNode? {
+  let raw = kind.to_raw()
   for elem in self.children {
     match elem {
-      Node(n) if n.kind == kind => return Some(n)
+      Node(n) if n.kind == raw => return Some(n)
       _ => ()
     }
   }
@@ -541,15 +545,16 @@ pub fn CstNode::child_of_kind(self : CstNode, kind : RawKind) -> CstNode? {
 
 ///|
 /// Direct interior child nodes whose kind matches `kind`, in source order.
-pub fn CstNode::children_of_kind(
+pub fn[K : ToRawKind] CstNode::children_of_kind(
   self : CstNode,
-  kind : RawKind,
+  kind : K,
 ) -> Iter[CstNode] {
+  let raw = kind.to_raw()
   self.children
   .iter()
   .filter_map(fn(elem) {
     match elem {
-      Node(n) if n.kind == kind => Some(n)
+      Node(n) if n.kind == raw => Some(n)
       _ => None
     }
   })
@@ -557,10 +562,14 @@ pub fn CstNode::children_of_kind(
 
 ///|
 /// First direct leaf token whose kind matches `kind`.
-pub fn CstNode::token_of_kind(self : CstNode, kind : RawKind) -> CstToken? {
+pub fn[K : ToRawKind] CstNode::token_of_kind(
+  self : CstNode,
+  kind : K,
+) -> CstToken? {
+  let raw = kind.to_raw()
   for elem in self.children {
     match elem {
-      Token(t) if t.kind == kind => return Some(t)
+      Token(t) if t.kind == raw => return Some(t)
       _ => ()
     }
   }
@@ -569,15 +578,16 @@ pub fn CstNode::token_of_kind(self : CstNode, kind : RawKind) -> CstToken? {
 
 ///|
 /// Direct leaf tokens whose kind matches `kind`, in source order.
-pub fn CstNode::tokens_of_kind(
+pub fn[K : ToRawKind] CstNode::tokens_of_kind(
   self : CstNode,
-  kind : RawKind,
+  kind : K,
 ) -> Iter[CstToken] {
+  let raw = kind.to_raw()
   self.children
   .iter()
   .filter_map(fn(elem) {
     match elem {
-      Token(t) if t.kind == kind => Some(t)
+      Token(t) if t.kind == raw => Some(t)
       _ => None
     }
   })
@@ -818,7 +828,12 @@ pub extend RawKind with Eq::{not_equal, equal}
 pub extend RawKind with Hash::{hash, hash_combine}
 
 ///|
-pub extend RawKind with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+pub impl ToRawKind for RawKind with fn to_raw(self) {
+  self
+}
+
+///|
+pub extend RawKind with Compare::{lt, le, ge, compare, gt}
 
 ///|
 pub extend RawKind with @moonbitlang/core/debug.Debug::{to_repr}

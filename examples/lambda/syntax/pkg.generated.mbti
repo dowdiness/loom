@@ -31,24 +31,24 @@ pub struct IfExprProj {
   node : @seam.SyntaxNode
 }
 pub fn IfExprProj::cast(@seam.SyntaxNode) -> Self?
-pub fn IfExprProj::condition(Self, message? : String) -> Result[@seam.SyntaxNode, @seam.ProjectionShapeError]
-pub fn IfExprProj::else_branch(Self, message? : String) -> Result[@seam.SyntaxNode?, @seam.ProjectionShapeError]
+pub fn IfExprProj::condition(Self, message? : String) -> @seam.SyntaxNode raise @seam.ProjectionShapeError
+pub fn IfExprProj::else_branch(Self, message? : String) -> @seam.SyntaxNode? raise @seam.ProjectionShapeError
 pub fn IfExprProj::syntax_node(Self) -> @seam.SyntaxNode
-pub fn IfExprProj::then_branch(Self, message? : String) -> Result[@seam.SyntaxNode, @seam.ProjectionShapeError]
+pub fn IfExprProj::then_branch(Self, message? : String) -> @seam.SyntaxNode raise @seam.ProjectionShapeError
 pub impl @seam.AstView for IfExprProj
 
 pub struct LambdaBodyProj {
   node : @seam.SyntaxNode
 }
 pub fn LambdaBodyProj::cast(@seam.SyntaxNode) -> Self?
-pub fn LambdaBodyProj::inner(Self, message? : String) -> Result[@seam.SyntaxNode, @seam.ProjectionShapeError]
+pub fn LambdaBodyProj::inner(Self, message? : String) -> @seam.SyntaxNode raise @seam.ProjectionShapeError
 pub fn LambdaBodyProj::syntax_node(Self) -> @seam.SyntaxNode
 pub impl @seam.AstView for LambdaBodyProj
 
 pub struct LambdaExprProj {
   node : @seam.SyntaxNode
 }
-pub fn LambdaExprProj::body(Self, message? : String) -> Result[@seam.SyntaxNode, @seam.ProjectionShapeError]
+pub fn LambdaExprProj::body(Self, message? : String) -> @seam.SyntaxNode raise @seam.ProjectionShapeError
 pub fn LambdaExprProj::cast(@seam.SyntaxNode) -> Self?
 pub fn LambdaExprProj::syntax_node(Self) -> @seam.SyntaxNode
 pub impl @seam.AstView for LambdaExprProj

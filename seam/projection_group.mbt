@@ -1,5 +1,5 @@
 ///|
-/// One element slot produced by `SyntaxNode::direct_element_groups_by`: the
+/// One element slot produced by `SyntaxNode::element_groups_by`: the
 /// direct elements between two adjacent separator tokens, plus the slot's
 /// source span recorded while the separators were still visible.
 ///
@@ -7,10 +7,10 @@
 /// an empty group they cover the slot itself: parent start to first separator
 /// (leading), previous separator end to next separator start (doubled
 /// separator), or previous separator end to parent end (trailing) — positions
-/// the raw `Array[Array[SyntaxElement]]` groups cannot reconstruct after the
-/// walk discards the separators.
-pub struct DirectElementGroup {
-  priv parent : SyntaxNode
+/// raw element arrays cannot reconstruct after the walk discards the
+/// separators.
+pub struct ElementGroup {
+  priv node_kind : RawKind
   priv index : Int32
   priv elements : Array[SyntaxElement]
   priv start : Int32
@@ -20,24 +20,24 @@ pub struct DirectElementGroup {
 ///|
 /// Build one group from the walk state: non-empty groups span their element
 /// extent, empty groups span the slot between the surrounding boundaries.
-fn DirectElementGroup::DirectElementGroup(
-  parent : SyntaxNode,
+fn ElementGroup::ElementGroup(
+  node_kind : RawKind,
   index : Int32,
   elements : Array[SyntaxElement],
   slot_start : Int32,
   slot_end : Int32,
-) -> DirectElementGroup {
+) -> ElementGroup {
   let (start, end) = if elements.length() == 0 {
     (slot_start, slot_end)
   } else {
     (elements[0].start(), elements[elements.length() - 1].end())
   }
-  { parent, index, elements, start, end, }
+  { node_kind, index, elements, start, end, }
 }
 
 ///|
 /// Zero-based position of this group among the N+1 slots of its parent walk.
-pub fn DirectElementGroup::index(self : DirectElementGroup) -> Int32 {
+pub fn ElementGroup::index(self : ElementGroup) -> Int32 {
   self.index
 }
 
@@ -45,30 +45,27 @@ pub fn DirectElementGroup::index(self : DirectElementGroup) -> Int32 {
 /// Elements of this group in source order (never separator or trivia tokens),
 /// as a read-only view: the wrapper's job is to keep `elements` consistent
 /// with the slot span computed at construction, so the backing array is not
-/// exposed for mutation. Use `direct_elements_grouped_by` when raw arrays are
-/// needed.
-pub fn DirectElementGroup::elements(
-  self : DirectElementGroup,
-) -> ArrayView[SyntaxElement] {
+/// exposed for mutation.
+pub fn ElementGroup::elements(self : ElementGroup) -> ArrayView[SyntaxElement] {
   self.elements[:]
 }
 
 ///|
 /// Absolute start of the group span (element extent, or slot span when empty).
-pub fn DirectElementGroup::start(self : DirectElementGroup) -> Int32 {
+pub fn ElementGroup::start(self : ElementGroup) -> Int32 {
   self.start
 }
 
 ///|
 /// Absolute end of the group span (element extent, or slot span when empty).
-pub fn DirectElementGroup::end(self : DirectElementGroup) -> Int32 {
+pub fn ElementGroup::end(self : ElementGroup) -> Int32 {
   self.end
 }
 
 ///|
 /// True when this slot holds no elements (leading, trailing, or doubled
 /// separator).
-pub fn DirectElementGroup::is_empty(self : DirectElementGroup) -> Bool {
+pub fn ElementGroup::is_empty(self : ElementGroup) -> Bool {
   self.elements.length() == 0
 }
 
@@ -76,28 +73,29 @@ pub fn DirectElementGroup::is_empty(self : DirectElementGroup) -> Bool {
 /// Split direct children into span-carrying element groups delimited by
 /// `separator` tokens.
 ///
-/// Grouping semantics match `direct_elements_grouped_by` exactly (N
-/// separators yield N+1 groups, empty groups are preserved, `trivia_kind`
-/// tokens are excluded), but each group
-/// also records its slot span, computed during the separator walk so that
-/// empty slots stay diagnosable. Use the raw API when only the element
-/// arrays are needed.
-pub fn SyntaxNode::direct_element_groups_by(
+/// N separators always yield N+1 groups; empty groups are preserved
+/// (leading, trailing, and doubled separators). Separator tokens themselves
+/// appear in no group, and only *tokens* of the separator kind split — nodes
+/// sharing the raw kind do not. When `trivia_kind` is provided, tokens of that
+/// kind are excluded from groups (same convention as `nodes_and_tokens`). Each
+/// group also records its slot span, computed during the separator walk so
+/// that empty slots stay diagnosable.
+pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
   self : SyntaxNode,
-  separator : RawKind,
+  separator : K,
   trivia_kind~ : RawKind? = None,
-) -> Array[DirectElementGroup] {
-  // Builder state: a group closes at each separator token, whose span is the
-  // only place the enclosing slot boundaries are visible.
-  let groups : Array[DirectElementGroup] = []
+) -> Array[ElementGroup] {
+  let sep_raw = separator.to_raw()
+  let node_kind = self.kind()
+  let groups : Array[ElementGroup] = []
   let mut elements : Array[SyntaxElement] = []
   let mut slot_start = self.start()
   for elem in self.elements() {
-    match element_to_group_op(elem, separator, trivia_kind) {
-      Some(StartGroup(sep)) => {
+    match elem {
+      Token(sep) if sep.kind() == sep_raw => {
         groups.push(
-          DirectElementGroup(
-            self,
+          ElementGroup(
+            node_kind,
             groups.length(),
             elements,
             slot_start,
@@ -107,195 +105,126 @@ pub fn SyntaxNode::direct_element_groups_by(
         elements = []
         slot_start = sep.end()
       }
-      Some(AppendElement(elem)) => elements.push(elem)
-      None => ()
+      Token(t) if trivia_kind is Some(k) && t.kind() == k => ()
+      _ => elements.push(elem)
     }
   }
   groups.push(
-    DirectElementGroup(self, groups.length(), elements, slot_start, self.end()),
+    ElementGroup(node_kind, groups.length(), elements, slot_start, self.end()),
   )
   groups
 }
 
 ///|
-/// Tokens of this group matching `kind`, in source order.
-fn DirectElementGroup::tokens_of_kind(
-  self : DirectElementGroup,
-  kind : RawKind,
-) -> Array[SyntaxToken] {
+impl ProjectionScope for ElementGroup with fn scope_node_kind(self) {
+  self.node_kind
+}
+
+///|
+impl ProjectionScope for ElementGroup with fn scope_span(self) {
+  (self.start, self.end)
+}
+
+///|
+impl ProjectionScope for ElementGroup with fn scope_tokens_of_kind(self, kind) {
   self.elements
   .iter()
   .filter_map(elem => {
     match elem {
-      SyntaxElement::Token(t) => if t.kind() == kind { Some(t) } else { None }
-      SyntaxElement::Node(_) => None
+      SyntaxElement::Token(t) if t.kind() == kind => Some(t)
+      _ => None
     }
   })
-  .collect()
 }
 
 ///|
-/// Child nodes of this group matching `kind`, in source order.
-fn DirectElementGroup::children_of_kind(
-  self : DirectElementGroup,
-  kind : RawKind,
-) -> Array[SyntaxNode] {
+impl ProjectionScope for ElementGroup with fn scope_children_of_kind(self, kind) {
   self.elements
   .iter()
   .filter_map(elem => {
     match elem {
-      SyntaxElement::Node(n) => if n.kind() == kind { Some(n) } else { None }
-      SyntaxElement::Token(_) => None
+      SyntaxElement::Node(n) if n.kind() == kind => Some(n)
+      _ => None
     }
   })
-  .collect()
 }
 
 ///|
-/// Shape error for a group-level token check: matched tokens when present,
-/// the group span (slot span for an empty group) when none matched.
-fn DirectElementGroup::token_error(
-  self : DirectElementGroup,
-  kind : RawKind,
-  matches : Array[SyntaxToken],
-  expectation : ProjectionShapeExpectation,
+/// Require zero tokens of `kind` within this group.
+pub fn[K : ToRawKind] ElementGroup::expect_no_tokens_of_kind(
+  self : ElementGroup,
+  kind : K,
   message~ : String,
-) -> ProjectionShapeError {
-  let (start, end) = if matches.length() == 0 {
-    (self.start, self.end)
-  } else {
-    (matches[0].start(), matches[matches.length() - 1].end())
-  }
-  ProjectionShapeError(
-    self.parent,
-    kind,
-    TokenElement,
-    expectation,
-    matches.length(),
-    start,
-    end,
-    message~,
-  )
+) -> Unit raise ProjectionShapeError {
+  scope_expect_no_tokens(self, kind.to_raw(), message~)
 }
 
 ///|
-/// Shape error for a group-level child check: matched children when present,
-/// the group span (slot span for an empty group) when none matched.
-fn DirectElementGroup::child_error(
-  self : DirectElementGroup,
-  kind : RawKind,
-  matches : Array[SyntaxNode],
-  expectation : ProjectionShapeExpectation,
+/// Accept zero or one token of `kind` within this group; reject two or more.
+pub fn[K : ToRawKind] ElementGroup::optional_token_of_kind(
+  self : ElementGroup,
+  kind : K,
   message~ : String,
-) -> ProjectionShapeError {
-  let (start, end) = if matches.length() == 0 {
-    (self.start, self.end)
-  } else {
-    (matches[0].start(), matches[matches.length() - 1].end())
-  }
-  ProjectionShapeError(
-    self.parent,
-    kind,
-    ChildElement,
-    expectation,
-    matches.length(),
-    start,
-    end,
-    message~,
-  )
+) -> SyntaxToken? raise ProjectionShapeError {
+  scope_optional_token(self, kind.to_raw(), message~)
 }
 
 ///|
-/// Require zero tokens of `kind` in this group.
-///
-/// Group-level analogue of `SyntaxNode::expect_no_direct_tokens_of_kind`:
-/// `node_kind` is the parent node's kind, and the group index belongs in the
-/// projection-supplied `message` (e.g. "argument 2: unexpected count").
-pub fn DirectElementGroup::expect_no_tokens_of_kind(
-  self : DirectElementGroup,
-  kind : RawKind,
+/// Require exactly one token of `kind` within this group.
+pub fn[K : ToRawKind] ElementGroup::required_token_of_kind(
+  self : ElementGroup,
+  kind : K,
   message~ : String,
-) -> Result[Unit, ProjectionShapeError] {
-  let matches = self.tokens_of_kind(kind)
-  if matches.length() == 0 {
-    Ok(())
-  } else {
-    Err(self.token_error(kind, matches, ExpectedZero, message~))
-  }
+) -> SyntaxToken raise ProjectionShapeError {
+  scope_required_token(self, kind.to_raw(), message~)
 }
 
 ///|
-/// Accept zero or one token of `kind` in this group; reject two or more.
-pub fn DirectElementGroup::optional_token_of_kind(
-  self : DirectElementGroup,
-  kind : RawKind,
+/// Require at least one token of `kind` within this group, preserving source order.
+pub fn[K : ToRawKind] ElementGroup::required_tokens_of_kind(
+  self : ElementGroup,
+  kind : K,
   message~ : String,
-) -> Result[SyntaxToken?, ProjectionShapeError] {
-  let matches = self.tokens_of_kind(kind)
-  match matches.length() {
-    0 => Ok(None)
-    1 => Ok(Some(matches[0]))
-    _ => Err(self.token_error(kind, matches, ExpectedOptional, message~))
-  }
+) -> Array[SyntaxToken] raise ProjectionShapeError {
+  scope_required_tokens(self, kind.to_raw(), message~)
 }
 
 ///|
-/// Require exactly one token of `kind` in this group. An empty group reports
-/// its slot span, so a missing argument is underlined where it should appear.
-pub fn DirectElementGroup::required_token_of_kind(
-  self : DirectElementGroup,
-  kind : RawKind,
+/// Require zero child nodes of `kind` within this group.
+pub fn[K : ToRawKind] ElementGroup::expect_no_children_of_kind(
+  self : ElementGroup,
+  kind : K,
   message~ : String,
-) -> Result[SyntaxToken, ProjectionShapeError] {
-  let matches = self.tokens_of_kind(kind)
-  match matches.length() {
-    1 => Ok(matches[0])
-    _ => Err(self.token_error(kind, matches, ExpectedOne, message~))
-  }
+) -> Unit raise ProjectionShapeError {
+  scope_expect_no_children(self, kind.to_raw(), message~)
 }
 
 ///|
-/// Require zero child nodes of `kind` in this group.
-pub fn DirectElementGroup::expect_no_children_of_kind(
-  self : DirectElementGroup,
-  kind : RawKind,
+/// Accept zero or one child node of `kind` within this group; reject two or more.
+pub fn[K : ToRawKind] ElementGroup::optional_child_of_kind(
+  self : ElementGroup,
+  kind : K,
   message~ : String,
-) -> Result[Unit, ProjectionShapeError] {
-  let matches = self.children_of_kind(kind)
-  if matches.length() == 0 {
-    Ok(())
-  } else {
-    Err(self.child_error(kind, matches, ExpectedZero, message~))
-  }
+) -> SyntaxNode? raise ProjectionShapeError {
+  scope_optional_child(self, kind.to_raw(), message~)
 }
 
 ///|
-/// Accept zero or one child node of `kind` in this group; reject two or more.
-pub fn DirectElementGroup::optional_child_of_kind(
-  self : DirectElementGroup,
-  kind : RawKind,
+/// Require exactly one child node of `kind` within this group.
+pub fn[K : ToRawKind] ElementGroup::required_child_of_kind(
+  self : ElementGroup,
+  kind : K,
   message~ : String,
-) -> Result[SyntaxNode?, ProjectionShapeError] {
-  let matches = self.children_of_kind(kind)
-  match matches.length() {
-    0 => Ok(None)
-    1 => Ok(Some(matches[0]))
-    _ => Err(self.child_error(kind, matches, ExpectedOptional, message~))
-  }
+) -> SyntaxNode raise ProjectionShapeError {
+  scope_required_child(self, kind.to_raw(), message~)
 }
 
 ///|
-/// Require exactly one child node of `kind` in this group. An empty group
-/// reports its slot span, so a missing argument is underlined where it should
-/// appear.
-pub fn DirectElementGroup::required_child_of_kind(
-  self : DirectElementGroup,
-  kind : RawKind,
+/// Require at least one child node of `kind` within this group, preserving source order.
+pub fn[K : ToRawKind] ElementGroup::required_children_of_kind(
+  self : ElementGroup,
+  kind : K,
   message~ : String,
-) -> Result[SyntaxNode, ProjectionShapeError] {
-  let matches = self.children_of_kind(kind)
-  match matches.length() {
-    1 => Ok(matches[0])
-    _ => Err(self.child_error(kind, matches, ExpectedOne, message~))
-  }
+) -> Array[SyntaxNode] raise ProjectionShapeError {
+  scope_required_children(self, kind.to_raw(), message~)
 }

@@ -219,8 +219,7 @@ pub struct SyntaxToken { /* private fields */ }
 | `SyntaxToken::start(Self) -> Int` | Stable | Absolute code-unit start |
 | `SyntaxToken::end(Self) -> Int` | Stable | Absolute code-unit end |
 | `SyntaxToken::kind(Self) -> RawKind` | Stable | Token kind |
-| `SyntaxToken::text(Self) -> String` | Stable | Owned token text (compatibility/display helper) |
-| `SyntaxToken::text_view(Self) -> StringView` | Stable | Zero-copy token text view |
+| `SyntaxToken::text(Self) -> StringView` | Stable | Zero-copy token text view |
 | `Show` | Stable | `"TokenKind@[start,end)"` format |
 | `Debug` | Stable | |
 

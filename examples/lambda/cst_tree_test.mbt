@@ -324,7 +324,7 @@ test "cst: identical integer tokens have same text" {
     let tokens : Array[String] = []
     for t in node.tokens() {
       if t.kind() == @syntax.IntToken.to_raw() {
-        tokens.push(t.text())
+        tokens.push(t.text().to_owned())
       }
     }
     for child in node.children() {
@@ -347,7 +347,7 @@ test "cst: identical identifier tokens have same text" {
     let tokens : Array[String] = []
     for t in node.tokens() {
       if t.kind() == @syntax.IdentToken.to_raw() {
-        tokens.push(t.text())
+        tokens.push(t.text().to_owned())
       }
     }
     for child in node.children() {
@@ -369,7 +369,7 @@ test "cst: token text is preserved correctly" {
   fn find_first_ident(node : @seam.SyntaxNode) -> String? {
     for t in node.tokens() {
       if t.kind() == @syntax.IdentToken.to_raw() {
-        return Some(t.text())
+        return Some(t.text().to_owned())
       }
     }
     for child in node.children() {
@@ -385,7 +385,7 @@ test "cst: token text is preserved correctly" {
   fn find_first_int(node : @seam.SyntaxNode) -> String? {
     for t in node.tokens() {
       if t.kind() == @syntax.IntToken.to_raw() {
-        return Some(t.text())
+        return Some(t.text().to_owned())
       }
     }
     for child in node.children() {
@@ -600,7 +600,7 @@ fn collect_leaf_texts(node : @seam.SyntaxNode) -> String {
   fn walk(n : @seam.SyntaxNode) -> Unit {
     for elem in n.elements() {
       match elem {
-        @seam.SyntaxElement::Token(t) => parts.push(t.text())
+        @seam.SyntaxElement::Token(t) => parts.push(t.text().to_owned())
         @seam.SyntaxElement::Node(child) => walk(child)
       }
     }

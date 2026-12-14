@@ -64,7 +64,7 @@ fn collect_inline_children(
             if token.text() == ">" && preceding_text_ends_escaped {
               append_escaped_inline_delimiter_ir(
                 children,
-                token.text(),
+                token.text().to_owned(),
                 origin_from_token(token),
                 true,
               )
@@ -74,8 +74,10 @@ fn collect_inline_children(
               continue
             }
             let origin = origin_from_token(token)
-            let text = strip_backslash_escapes(token.text())
-            let literal_marker = is_literal_emphasis_marker_text(token.text())
+            let text = strip_backslash_escapes(token.text().to_owned())
+            let literal_marker = is_literal_emphasis_marker_text(
+              token.text().to_owned(),
+            )
             if pending_newline is None &&
               (
                 previous_was_escaped_backtick ||
@@ -98,12 +100,12 @@ fn collect_inline_children(
             if escaped {
               append_escaped_inline_delimiter_ir(
                 children,
-                token.text(),
+                token.text().to_owned(),
                 origin,
                 true,
               )
             } else {
-              push_child(MarkdownIR::text(token.text(), origin))
+              push_child(MarkdownIR::text(token.text().to_owned(), origin))
             }
             preceding_text_ends_escaped = false
             previous_was_escaped_backtick = escaped
@@ -114,7 +116,7 @@ fn collect_inline_children(
             push_child(
               MarkdownIR::raw(
                 context.source_id,
-                token.text(),
+                token.text().to_owned(),
                 origin,
                 (context.diagnostics_in_origin)(origin),
               ),

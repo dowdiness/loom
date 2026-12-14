@@ -46,7 +46,7 @@ impl SyntaxMutVisitor for RecordingSyntaxVisitor with fn visit_token(
     syntax_visitor_kind_text(token.kind()) +
     syntax_visitor_span_text(token.start(), token.end()) +
     ":" +
-    token.text(),
+    token.text().to_owned(),
   )
 }
 

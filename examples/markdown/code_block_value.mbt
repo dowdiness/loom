@@ -27,7 +27,8 @@ fn list_item_content_column_from_node(
     OrderedListMarkerToken => true
     _ => false
   }
-  guard list_marker_body_end_offset(marker.text(), ordered~) is Some(body_end) else {
+  guard list_marker_body_end_offset(marker.text().to_owned(), ordered~)
+    is Some(body_end) else {
     return None
   }
   let body_end_offset = marker.start() + body_end
@@ -57,7 +58,7 @@ fn block_quote_content_column_from_node(
   guard node.token_of_kind(BlockQuoteMarkerToken.to_raw()) is Some(marker) else {
     return None
   }
-  let text = marker.text()
+  let text = marker.text().to_owned()
   guard block_quote_marker_gt_offset(text) is Some(gt_offset) else {
     return None
   }
@@ -233,7 +234,7 @@ fn fenced_code_block_value(node : @seam.SyntaxNode, source : String) -> String {
           CodeFenceOpenToken => in_code = true
           CodeFenceCloseToken => in_code = false
           CodeTextToken if in_code => {
-            let raw_text = token.text()
+            let raw_text = token.text().to_owned()
             if structural_indent == 0 {
               buf.write_string(raw_text)
             } else {
@@ -296,11 +297,11 @@ fn indented_code_block_value_with_line_stripper(
             if first_indented_token is None {
               first_indented_token = Some(token)
             }
-            line_parts.push(token.text())
+            line_parts.push(token.text().to_owned())
           }
           BlankLineToken if in_code => {
             flush_indented_line()
-            let spaces = blank_line_spaces(token.text())
+            let spaces = blank_line_spaces(token.text().to_owned())
             if count_leading_indent(spaces) >= 4 {
               buf.write_string(strip_line(token, spaces))
             }
@@ -310,7 +311,8 @@ fn indented_code_block_value_with_line_stripper(
             flush_indented_line()
             buf.write_string("\n")
           }
-          _ if first_indented_token is Some(_) => line_parts.push(token.text())
+          _ if first_indented_token is Some(_) =>
+            line_parts.push(token.text().to_owned())
           _ => ()
         }
       }

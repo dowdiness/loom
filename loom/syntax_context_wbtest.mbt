@@ -1,10 +1,21 @@
 ///|
-#derive(Eq, Show)
+#derive(Eq)
 priv enum LookaheadTestTok {
   Ident
   Space
   Err
   Eof
+}
+
+///|
+impl Show for LookaheadTestTok with fn output(self, logger) {
+  let name = match self {
+    Ident => "Ident"
+    Space => "Space"
+    Err => "Err"
+    Eof => "Eof"
+  }
+  logger.write_string(name)
 }
 
 ///|

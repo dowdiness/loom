@@ -28,13 +28,10 @@ pub fn SyntaxToken::kind(self : SyntaxToken) -> RawKind {
 }
 
 ///|
-pub fn SyntaxToken::text(self : SyntaxToken) -> String {
-  self.cst.text().to_owned()
-}
 
 ///|
 /// Zero-copy view of this token's text.
-pub fn SyntaxToken::text_view(self : SyntaxToken) -> StringView {
+pub fn SyntaxToken::text(self : SyntaxToken) -> StringView {
   self.cst.text()
 }
 
@@ -281,68 +278,6 @@ pub fn SyntaxNode::nodes_and_tokens(
 }
 
 ///|
-/// How one direct element affects separator grouping: a separator token opens
-/// the next group, any other (non-trivia) element joins the current group.
-/// `StartGroup` carries the separator token so span-aware consumers
-/// (`direct_element_groups_by`) can read slot boundaries during the walk.
-priv enum GroupOp {
-  StartGroup(SyntaxToken)
-  AppendElement(SyntaxElement)
-}
-
-///|
-/// Classify one direct element for `direct_elements_grouped_by`: separator
-/// tokens become `StartGroup`, filtered trivia becomes `None`, everything
-/// else is `AppendElement`. Separator classification wins over trivia when
-/// the two kinds collide.
-fn element_to_group_op(
-  elem : SyntaxElement,
-  separator : RawKind,
-  trivia_kind : RawKind?,
-) -> GroupOp? {
-  match elem {
-    Token(t) if t.kind() == separator => Some(StartGroup(t))
-    Token(t) if trivia_kind is Some(k) && t.kind() == k => None
-    _ => Some(AppendElement(elem))
-  }
-}
-
-///|
-/// Apply one grouping operation to the builder state.
-fn apply_group_op(groups : Array[Array[SyntaxElement]], op : GroupOp) -> Unit {
-  match op {
-    StartGroup(_) => groups.push([])
-    AppendElement(elem) => groups[groups.length() - 1].push(elem)
-  }
-}
-
-///|
-/// Split direct children into element groups delimited by `separator` tokens.
-///
-/// N separator tokens always yield N+1 groups; empty groups are preserved
-/// (leading, trailing, and doubled separators), so element-slot boundaries
-/// are never silently dropped. Separator tokens themselves appear in no
-/// group, and only *tokens* of the separator kind split — nodes sharing the
-/// raw kind do not. When `trivia_kind` is provided, tokens of that kind are
-/// excluded from groups (same convention as `nodes_and_tokens`).
-///
-pub fn SyntaxNode::direct_elements_grouped_by(
-  self : SyntaxNode,
-  separator : RawKind,
-  trivia_kind~ : RawKind? = None,
-) -> Array[Array[SyntaxElement]] {
-  // Builder state: groups grows append-only while streaming the element iter.
-  let groups : Array[Array[SyntaxElement]] = [[]]
-  for elem in self.elements() {
-    match element_to_group_op(elem, separator, trivia_kind) {
-      Some(op) => apply_group_op(groups, op)
-      None => ()
-    }
-  }
-  groups
-}
-
-///|
 /// Direct leaf tokens in source order (child nodes are skipped).
 pub fn SyntaxNode::tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
   let children = self.cst.children
@@ -367,10 +302,11 @@ pub fn SyntaxNode::tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
 
 ///|
 /// Direct interior child nodes whose kind matches `kind`, in source order.
-pub fn SyntaxNode::children_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::children_of_kind(
   self : SyntaxNode,
-  kind : RawKind,
+  kind : K,
 ) -> Iter[SyntaxNode] {
+  let raw = kind.to_raw()
   let children = self.cst.children
   let mut i = 0
   let mut pos = self.offset
@@ -382,7 +318,7 @@ pub fn SyntaxNode::children_of_kind(
         CstElement::Node(child) => {
           let start = pos
           pos = pos + child.text_len
-          if child.kind == kind {
+          if child.kind == raw {
             return Some(SyntaxNode::new(child, Some(self), start))
           }
         }
@@ -395,15 +331,16 @@ pub fn SyntaxNode::children_of_kind(
 
 ///|
 /// First direct leaf token whose kind matches `kind`, with its absolute offset.
-pub fn SyntaxNode::token_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::token_of_kind(
   self : SyntaxNode,
-  kind : RawKind,
+  kind : K,
 ) -> SyntaxToken? {
+  let raw = kind.to_raw()
   let mut pos = self.offset
   for elem in self.cst.children {
     match elem {
       CstElement::Token(tok) => {
-        if tok.kind == kind {
+        if tok.kind == raw {
           return Some(SyntaxToken::new(tok, pos))
         }
         pos = pos + tok.text_len()
@@ -416,10 +353,11 @@ pub fn SyntaxNode::token_of_kind(
 
 ///|
 /// Direct leaf tokens whose kind matches `kind`, in source order.
-pub fn SyntaxNode::tokens_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::tokens_of_kind(
   self : SyntaxNode,
-  kind : RawKind,
+  kind : K,
 ) -> Iter[SyntaxToken] {
+  let raw = kind.to_raw()
   let children = self.cst.children
   let mut i = 0
   let mut pos = self.offset
@@ -431,7 +369,7 @@ pub fn SyntaxNode::tokens_of_kind(
         CstElement::Token(tok) => {
           let start = pos
           pos = pos + tok.text_len()
-          if tok.kind == kind {
+          if tok.kind == raw {
             return Some(SyntaxToken::new(tok, start))
           }
         }
@@ -544,15 +482,16 @@ pub fn SyntaxNode::nth_child(self : SyntaxNode, n : Int32) -> SyntaxNode? {
 
 ///|
 /// First direct interior child node whose kind matches `kind`, or None.
-pub fn SyntaxNode::child_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::child_of_kind(
   self : SyntaxNode,
-  kind : RawKind,
+  kind : K,
 ) -> SyntaxNode? {
+  let raw = kind.to_raw()
   let mut pos = self.offset
   for elem in self.cst.children {
     match elem {
       CstElement::Node(child) => {
-        if child.kind == kind {
+        if child.kind == raw {
           return Some(SyntaxNode::new(child, Some(self), pos))
         }
         pos = pos + child.text_len
@@ -606,20 +545,23 @@ pub fn SyntaxNode::find_at_checked(
 ///|
 /// True when this node's kind equals error_kind.
 /// Does not traverse children — use contains_errors for subtree checking.
-pub fn SyntaxNode::is_error(self : SyntaxNode, error_kind : RawKind) -> Bool {
-  self.kind() == error_kind
+pub fn[K : ToRawKind] SyntaxNode::is_error(
+  self : SyntaxNode,
+  error_kind : K,
+) -> Bool {
+  self.kind() == error_kind.to_raw()
 }
 
 ///|
 /// True when the subtree rooted at this node contains any error node
 /// (kind == error_node_kind) or any error token (kind == error_token_kind).
 /// Delegates to CstNode::has_errors.
-pub fn SyntaxNode::contains_errors(
+pub fn[N : ToRawKind, T : ToRawKind] SyntaxNode::contains_errors(
   self : SyntaxNode,
-  error_node_kind : RawKind,
-  error_token_kind : RawKind,
+  error_node_kind : N,
+  error_token_kind : T,
 ) -> Bool {
-  self.cst.has_errors(error_node_kind, error_token_kind)
+  self.cst.has_errors(error_node_kind.to_raw(), error_token_kind.to_raw())
 }
 
 ///|

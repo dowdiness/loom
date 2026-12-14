@@ -72,7 +72,7 @@ fallback.
 ```moonbit
 is_error(error_kind : RawKind) -> Bool
 contains_errors(error_node_kind : RawKind, error_token_kind : RawKind) -> Bool
-required_token_of_kind(kind, message~) -> Result[SyntaxToken, ProjectionShapeError]
+required_token_of_kind(kind, message~) -> SyntaxToken raise ProjectionShapeError
 ```
 
 `CstNode::has_errors` exists at the concrete layer. `SyntaxNode` exposes both
@@ -92,12 +92,12 @@ fallback.
 ## Direct vs recursive queries
 
 The `SyntaxNode` navigation surface is intentionally direct by default:
-`elements()`, `children()`, `tokens()`, and the `direct_*` helpers all inspect
-direct children
-only; nested interior nodes are not searched.
+`elements()`, `children()`, `tokens()`, `child_of_kind()`, `token_of_kind()`,
+and the `required_*` / `optional_*` / `expect_no_*` cardinality helpers all
+inspect direct children only; nested interior nodes are not searched.
 
-For semantic projection and argument-shape validation, prefer the explicit
-`direct_*` names. A method projection that accepts `.fast(2)` should require a
+For semantic projection and argument-shape validation, prefer these direct-child
+helpers. A method projection that accepts `.fast(2)` should require a
 direct `NumberToken` on the method-call node; `.fast(slow(2))` must not pass
 validation merely because the callback child contains a descendant number token.
 If a projection needs recursive extraction, write that traversal at the call

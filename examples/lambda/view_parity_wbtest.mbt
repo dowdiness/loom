@@ -87,35 +87,29 @@ test "property: ifexpr_proj accessors match raw projections" {
     inspect(proj.syntax_node() == ifexpr_child, content="true")
 
     // Invariant 2: Accessor parity — condition is required
-    let cond_raw = ifexpr_child.required_direct_child_of_kind(
-      @syntax.IfCondition.to_raw(),
+    let cond_raw = ifexpr_child.required_child_of_kind(
+      @syntax.IfCondition,
       message="",
     )
     inspect(proj.condition() == cond_raw, content="true")
 
     // then_branch is required
-    let then_raw = ifexpr_child.required_direct_child_of_kind(
-      @syntax.IfThen.to_raw(),
+    let then_raw = ifexpr_child.required_child_of_kind(
+      @syntax.IfThen,
       message="",
     )
     inspect(proj.then_branch() == then_raw, content="true")
 
     // else_branch is optional
-    let else_raw = ifexpr_child.optional_direct_child_of_kind(
-      @syntax.IfElse.to_raw(),
+    let else_raw = ifexpr_child.optional_child_of_kind(
+      @syntax.IfElse,
       message="",
     )
     inspect(proj.else_branch() == else_raw, content="true")
 
     // Invariant 6: Nested views — condition child castable to IfConditionProj
-    match proj.condition() {
-      Ok(cond_node) =>
-        inspect(
-          @syntax.IfConditionProj::cast(cond_node) is Some(_),
-          content="true",
-        )
-      _ => abort("expected Ok from condition()")
-    }
+    let cond_node = proj.condition()
+    inspect(@syntax.IfConditionProj::cast(cond_node) is Some(_), content="true")
   }
   inspect(hit_count >= 1, content="true")
 }
@@ -140,20 +134,10 @@ test "property: ifexpr_proj stress (seed-free)" {
       None => abort("IfExprProj::cast returned None for IfExpr node")
     }
     inspect(proj.syntax_node() == ifexpr_child, content="true")
-    inspect(proj.condition() is Ok(_), content="true")
-    inspect(proj.then_branch() is Ok(_), content="true")
-    inspect(
-      proj.else_branch() is Ok(_) || proj.else_branch() is Ok(None),
-      content="true",
-    )
-    match proj.condition() {
-      Ok(cond_node) =>
-        inspect(
-          @syntax.IfConditionProj::cast(cond_node) is Some(_),
-          content="true",
-        )
-      _ => abort("expected Ok from condition()")
-    }
+    let cond_node = proj.condition()
+    let _ = proj.then_branch()
+    let _ = proj.else_branch()
+    inspect(@syntax.IfConditionProj::cast(cond_node) is Some(_), content="true")
   }
 }
 //|
@@ -177,7 +161,7 @@ test "cast_failure" {
 }
 
 ///|
-/// When the else branch is absent, optional accessor returns Ok(None).
+/// When the else branch is absent, optional accessor returns None.
 test "missing_optional" {
   let syn = parse_to_syn("if 1 then 2")
   let if_child = syn.first_child().unwrap()
@@ -185,9 +169,9 @@ test "missing_optional" {
     Some(p) => p
     None => abort("expected IfExpr")
   }
-  inspect(proj.condition() is Ok(_), content="true")
-  inspect(proj.then_branch() is Ok(_), content="true")
-  inspect(proj.else_branch() is Ok(None), content="true")
+  let _ = proj.condition()
+  let _ = proj.then_branch()
+  inspect(proj.else_branch() is None, content="true")
 }
 
 ///|
@@ -199,20 +183,12 @@ test "error_resilience" {
     Some(p) => p
     None => abort("expected IfExpr even with errors")
   }
-  inspect(
-    proj.condition() is Ok(_) || proj.condition() is Err(_),
-    content="true",
-  )
-  inspect(
-    proj.then_branch() is Ok(_) || proj.then_branch() is Err(_),
-    content="true",
-  )
-  inspect(
-    proj.else_branch() is Ok(_) ||
-    proj.else_branch() is Ok(None) ||
-    proj.else_branch() is Err(_),
-    content="true",
-  )
+  let cond_res = Ok(proj.condition()) catch { e => Err(e) }
+  inspect(cond_res is Ok(_) || cond_res is Err(_), content="true")
+  let then_res = Ok(proj.then_branch()) catch { e => Err(e) }
+  inspect(then_res is Ok(_) || then_res is Err(_), content="true")
+  let else_res = Ok(proj.else_branch()) catch { e => Err(e) }
+  inspect(else_res is Ok(_) || else_res is Err(_), content="true")
 }
 
 ///|
@@ -224,10 +200,7 @@ test "nested_view" {
     Some(p) => p
     None => abort("expected IfExpr")
   }
-  let cond_node = match proj.condition() {
-    Ok(n) => n
-    _ => abort("expected Ok from condition()")
-  }
+  let cond_node = proj.condition()
   inspect(
     @syntax.SyntaxKind::from_raw(cond_node.kind()) == @syntax.IfCondition,
     content="true",
@@ -244,24 +217,17 @@ test "lambda_proj_parity" {
   inspect(@syntax.LambdaExprProj::cast(lam_child) is Some(_), content="true")
   let proj = @syntax.LambdaExprProj::cast(lam_child).unwrap()
   inspect(proj.syntax_node() == lam_child, content="true")
-  let body_raw = lam_child.required_direct_child_of_kind(
-    @syntax.LambdaBody.to_raw(),
+  let body_raw = lam_child.required_child_of_kind(
+    @syntax.LambdaBody,
     message="",
   )
-  inspect(proj.body() == body_raw, content="true")
-  match proj.body() {
-    Ok(body_node) => {
-      inspect(
-        @syntax.LambdaBodyProj::cast(body_node) is Some(_),
-        content="true",
-      )
-      inspect(
-        @syntax.SyntaxKind::from_raw(body_node.kind()) == @syntax.LambdaBody,
-        content="true",
-      )
-    }
-    _ => abort("expected Ok from body()")
-  }
+  let body_node = proj.body()
+  inspect(body_node == body_raw, content="true")
+  inspect(@syntax.LambdaBodyProj::cast(body_node) is Some(_), content="true")
+  inspect(
+    @syntax.SyntaxKind::from_raw(body_node.kind()) == @syntax.LambdaBody,
+    content="true",
+  )
 }
 //|
 
@@ -310,15 +276,8 @@ test "reactive_pipeline: syntax_tree() exposes castable nodes" {
   inspect(proj is Some(_), content="true")
   let p = proj.unwrap()
   inspect(p.syntax_node() == if_child.unwrap(), content="true")
-  inspect(p.condition() is Ok(_), content="true")
-  inspect(p.then_branch() is Ok(_), content="true")
-  inspect(p.else_branch() is Ok(_), content="true")
-  match p.condition() {
-    Ok(cond_node) =>
-      inspect(
-        @syntax.IfConditionProj::cast(cond_node) is Some(_),
-        content="true",
-      )
-    _ => abort("expected Ok from condition()")
-  }
+  let cond_node = p.condition()
+  let _ = p.then_branch()
+  inspect(p.else_branch() is Some(_), content="true")
+  inspect(@syntax.IfConditionProj::cast(cond_node) is Some(_), content="true")
 }
