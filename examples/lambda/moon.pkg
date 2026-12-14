@@ -21,8 +21,3 @@ import {
   "dowdiness/pretty",
   "dowdiness/event-graph-walker/text" @egw,
 } for "test"
-
-import {
-  "dowdiness/pretty",
-  "moonbitlang/core/quickcheck",
-} for "wbtest"
