@@ -72,7 +72,7 @@ fn emit_view_accessors(
     b.write_string("\n///|\n")
     b.write_string("pub impl @seam.AstView for ")
     b.write_string(view_struct_name)
-    b.write_string(" with fn syntax_node(self) {\n  self.0\n}\n")
+    b.write_string(" with syntax_node(self) {\n  self.0\n}\n")
 
     b.write_string("\n///|\n")
     b.write_string("pub extend ")
