@@ -3,8 +3,9 @@
 /// `#loom.view` annotation in a `#loom.term` enum.
 ///
 /// For each target node with one or more `#loom.view` edges, generates:
-///   - A `*Proj` struct wrapping `@seam.SyntaxNode`
+///   - An unboxed `*Proj(@seam.SyntaxNode)` tuple struct
 ///   - A `cast` function to narrow a SyntaxNode to that projection
+///   - `@seam.AstView` impl + `pub extend` for dot-method `syntax_node()`
 ///   - Named accessor methods that wrap projection_shape helpers
 
 ///|
@@ -44,21 +45,13 @@ fn emit_view_accessors(
 
   for target in sorted_targets {
     let edges = view_groups.get(target).unwrap()
-    edges.sort_by(fn(a, b) {
-      if a.1 < b.1 {
-        -1
-      } else if a.1 > b.1 {
-        1
-      } else {
-        0
-      }
-    })
+    edges.sort_by((a, b) => a.1.compare(b.1))
     let view_struct_name = target + "Proj"
 
     b.write_string("\n///|\n")
     b.write_string("pub struct ")
     b.write_string(view_struct_name)
-    b.write_string(" {\n  node : @seam.SyntaxNode\n}\n")
+    b.write_string("(@seam.SyntaxNode)\n")
 
     b.write_string("\n///|\n")
     b.write_string("pub fn ")
@@ -71,13 +64,20 @@ fn emit_view_accessors(
     b.write_string("::from_raw(n.kind()) == ")
     b.write_string(target)
     b.write_string(" {\n")
-    b.write_string("    Some({ node: n })\n")
+    b.write_string("    Some(")
+    b.write_string(view_struct_name)
+    b.write_string("(n))\n")
     b.write_string("  } else {\n    None\n  }\n}\n")
 
     b.write_string("\n///|\n")
     b.write_string("pub impl @seam.AstView for ")
     b.write_string(view_struct_name)
-    b.write_string(" with syntax_node(self) {\n  self.node\n}\n")
+    b.write_string(" with syntax_node(self) {\n  self.0\n}\n")
+
+    b.write_string("\n///|\n")
+    b.write_string("pub extend ")
+    b.write_string(view_struct_name)
+    b.write_string(" with @dowdiness/seam.AstView::{syntax_node}\n")
 
     for edge in edges {
       let (variant_name, property_name, cardinality) = edge
@@ -99,7 +99,7 @@ fn emit_view_accessors(
         b.write_string(") -> ")
         b.write_string(raw_return_type)
         b.write_string(" {\n")
-        b.write_string("  self.node.")
+        b.write_string("  self.0.")
         b.write_string(helper_name)
         b.write_string("(")
         b.write_string(variant_name)
@@ -126,11 +126,11 @@ fn emit_view_accessors(
         b.write_string(",\n) -> ")
         b.write_string(raw_return_type)
         b.write_string(" raise @seam.ProjectionShapeError {\n")
-        b.write_string("  self.node.")
+        b.write_string("  self.0.")
         b.write_string(helper_name)
         b.write_string("(")
         b.write_string(variant_name)
-        b.write_string(", message=message)\n")
+        b.write_string(", message~)\n")
         b.write_string("}\n")
       }
     }

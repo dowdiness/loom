@@ -376,9 +376,16 @@ test "property: all 6 emitters generate valid MoonBit 1.0 syntax and consistent 
     let views = emit_view_accessors(term, "SyntaxKind")
     assert_valid_mbt_source("views.g.mbt", views)
     if case.view_cardinalities.length() > 0 {
+      assert_true(views.contains("pub struct ExprNodeProj(@seam.SyntaxNode)"))
+      assert_true(views.contains("Some(ExprNodeProj(n))"))
       assert_true(
         views.contains(
           "pub impl @seam.AstView for ExprNodeProj with syntax_node(self)",
+        ),
+      )
+      assert_true(
+        views.contains(
+          "pub extend ExprNodeProj with @dowdiness/seam.AstView::{syntax_node}",
         ),
       )
       for i in 0..<case.view_cardinalities.length() {

@@ -2,14 +2,12 @@
 /// Generated typed projection accessors from #loom.view annotations.
 
 ///|
-pub struct IfExprProj {
-  node : @seam.SyntaxNode
-}
+pub struct IfExprProj(@seam.SyntaxNode)
 
 ///|
 pub fn IfExprProj::cast(n : @seam.SyntaxNode) -> IfExprProj? {
   if SyntaxKind::from_raw(n.kind()) == IfExpr {
-    Some({ node: n, })
+    Some(IfExprProj(n))
   } else {
     None
   }
@@ -17,7 +15,7 @@ pub fn IfExprProj::cast(n : @seam.SyntaxNode) -> IfExprProj? {
 
 ///|
 pub impl @seam.AstView for IfExprProj with fn syntax_node(self) {
-  self.node
+  self.0
 }
 
 ///|
@@ -25,7 +23,7 @@ pub fn IfExprProj::condition(
   self : IfExprProj,
   message~ : String = "view IfExpr.condition expects exactly one IfCondition",
 ) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
-  self.node.required_child_of_kind(IfCondition, message~)
+  self.0.required_child_of_kind(IfCondition, message~)
 }
 
 ///|
@@ -33,7 +31,7 @@ pub fn IfExprProj::then_branch(
   self : IfExprProj,
   message~ : String = "view IfExpr.then_branch expects exactly one IfThen",
 ) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
-  self.node.required_child_of_kind(IfThen, message~)
+  self.0.required_child_of_kind(IfThen, message~)
 }
 
 ///|
@@ -41,18 +39,16 @@ pub fn IfExprProj::else_branch(
   self : IfExprProj,
   message~ : String = "view IfExpr.else_branch expects at most one IfElse",
 ) -> @seam.SyntaxNode? raise @seam.ProjectionShapeError {
-  self.node.optional_child_of_kind(IfElse, message~)
+  self.0.optional_child_of_kind(IfElse, message~)
 }
 
 ///|
-pub struct LambdaExprProj {
-  node : @seam.SyntaxNode
-}
+pub struct LambdaExprProj(@seam.SyntaxNode)
 
 ///|
 pub fn LambdaExprProj::cast(n : @seam.SyntaxNode) -> LambdaExprProj? {
   if SyntaxKind::from_raw(n.kind()) == LambdaExpr {
-    Some({ node: n, })
+    Some(LambdaExprProj(n))
   } else {
     None
   }
@@ -60,7 +56,7 @@ pub fn LambdaExprProj::cast(n : @seam.SyntaxNode) -> LambdaExprProj? {
 
 ///|
 pub impl @seam.AstView for LambdaExprProj with fn syntax_node(self) {
-  self.node
+  self.0
 }
 
 ///|
@@ -68,18 +64,16 @@ pub fn LambdaExprProj::body(
   self : LambdaExprProj,
   message~ : String = "view LambdaExpr.body expects exactly one LambdaBody",
 ) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
-  self.node.required_child_of_kind(LambdaBody, message~)
+  self.0.required_child_of_kind(LambdaBody, message~)
 }
 
 ///|
-pub struct IfConditionProj {
-  node : @seam.SyntaxNode
-}
+pub struct IfConditionProj(@seam.SyntaxNode)
 
 ///|
 pub fn IfConditionProj::cast(n : @seam.SyntaxNode) -> IfConditionProj? {
   if SyntaxKind::from_raw(n.kind()) == IfCondition {
-    Some({ node: n, })
+    Some(IfConditionProj(n))
   } else {
     None
   }
@@ -87,18 +81,16 @@ pub fn IfConditionProj::cast(n : @seam.SyntaxNode) -> IfConditionProj? {
 
 ///|
 pub impl @seam.AstView for IfConditionProj with fn syntax_node(self) {
-  self.node
+  self.0
 }
 
 ///|
-pub struct LambdaBodyProj {
-  node : @seam.SyntaxNode
-}
+pub struct LambdaBodyProj(@seam.SyntaxNode)
 
 ///|
 pub fn LambdaBodyProj::cast(n : @seam.SyntaxNode) -> LambdaBodyProj? {
   if SyntaxKind::from_raw(n.kind()) == LambdaBody {
-    Some({ node: n, })
+    Some(LambdaBodyProj(n))
   } else {
     None
   }
@@ -106,7 +98,7 @@ pub fn LambdaBodyProj::cast(n : @seam.SyntaxNode) -> LambdaBodyProj? {
 
 ///|
 pub impl @seam.AstView for LambdaBodyProj with fn syntax_node(self) {
-  self.node
+  self.0
 }
 
 ///|
@@ -115,31 +107,29 @@ pub fn LambdaBodyProj::inner(
   self : LambdaBodyProj,
   message~ : String = "view LambdaBody.inner expects exactly one child expression",
 ) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
-  match self.node.nth_child(0) {
+  match self.0.first_child() {
     Some(child) => child
     None =>
       raise @seam.ProjectionShapeError::ProjectionShapeError(
         message~,
-        node_kind=self.node.kind(),
+        node_kind=self.0.kind(),
         target_kind=LambdaBody.to_raw(),
         element=@seam.ProjectionShapeElement::ChildElement,
         expectation=@seam.ProjectionShapeExpectation::ExpectedOne,
         actual=0,
-        start=self.node.start(),
-        end=self.node.end(),
+        start=self.0.start(),
+        end=self.0.end(),
       )
   }
 }
 
 ///|
-pub struct BlockExprProj {
-  node : @seam.SyntaxNode
-}
+pub struct BlockExprProj(@seam.SyntaxNode)
 
 ///|
 pub fn BlockExprProj::cast(n : @seam.SyntaxNode) -> BlockExprProj? {
   if SyntaxKind::from_raw(n.kind()) == BlockExpr {
-    Some({ node: n, })
+    Some(BlockExprProj(n))
   } else {
     None
   }
@@ -147,12 +137,12 @@ pub fn BlockExprProj::cast(n : @seam.SyntaxNode) -> BlockExprProj? {
 
 ///|
 pub impl @seam.AstView for BlockExprProj with fn syntax_node(self) {
-  self.node
+  self.0
 }
 
 ///|
 pub fn BlockExprProj::defs(self : BlockExprProj) -> Array[@seam.SyntaxNode] {
-  self.node.children_of_kind(LetDef).to_array()
+  self.0.children_of_kind(LetDef).to_array()
 }
 
 ///|
