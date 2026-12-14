@@ -25,7 +25,7 @@ pub fn IfExprProj::condition(
   self : IfExprProj,
   message~ : String = "view IfExpr.condition expects exactly one IfCondition",
 ) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
-  self.node.required_child_of_kind(IfCondition.to_raw(), message~)
+  self.node.required_child_of_kind(IfCondition, message~)
 }
 
 ///|
@@ -33,7 +33,7 @@ pub fn IfExprProj::then_branch(
   self : IfExprProj,
   message~ : String = "view IfExpr.then_branch expects exactly one IfThen",
 ) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
-  self.node.required_child_of_kind(IfThen.to_raw(), message~)
+  self.node.required_child_of_kind(IfThen, message~)
 }
 
 ///|
@@ -41,7 +41,7 @@ pub fn IfExprProj::else_branch(
   self : IfExprProj,
   message~ : String = "view IfExpr.else_branch expects at most one IfElse",
 ) -> @seam.SyntaxNode? raise @seam.ProjectionShapeError {
-  self.node.optional_child_of_kind(IfElse.to_raw(), message~)
+  self.node.optional_child_of_kind(IfElse, message~)
 }
 
 ///|
@@ -68,7 +68,7 @@ pub fn LambdaExprProj::body(
   self : LambdaExprProj,
   message~ : String = "view LambdaExpr.body expects exactly one LambdaBody",
 ) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
-  self.node.required_child_of_kind(LambdaBody.to_raw(), message~)
+  self.node.required_child_of_kind(LambdaBody, message~)
 }
 
 ///|

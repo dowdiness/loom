@@ -545,20 +545,23 @@ pub fn SyntaxNode::find_at_checked(
 ///|
 /// True when this node's kind equals error_kind.
 /// Does not traverse children — use contains_errors for subtree checking.
-pub fn SyntaxNode::is_error(self : SyntaxNode, error_kind : RawKind) -> Bool {
-  self.kind() == error_kind
+pub fn[K : ToRawKind] SyntaxNode::is_error(
+  self : SyntaxNode,
+  error_kind : K,
+) -> Bool {
+  self.kind() == error_kind.to_raw()
 }
 
 ///|
 /// True when the subtree rooted at this node contains any error node
 /// (kind == error_node_kind) or any error token (kind == error_token_kind).
 /// Delegates to CstNode::has_errors.
-pub fn SyntaxNode::contains_errors(
+pub fn[N : ToRawKind, T : ToRawKind] SyntaxNode::contains_errors(
   self : SyntaxNode,
-  error_node_kind : RawKind,
-  error_token_kind : RawKind,
+  error_node_kind : N,
+  error_token_kind : T,
 ) -> Bool {
-  self.cst.has_errors(error_node_kind, error_token_kind)
+  self.cst.has_errors(error_node_kind.to_raw(), error_token_kind.to_raw())
 }
 
 ///|

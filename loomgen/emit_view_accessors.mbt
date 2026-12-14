@@ -103,7 +103,7 @@ fn emit_view_accessors(
         b.write_string(helper_name)
         b.write_string("(")
         b.write_string(variant_name)
-        b.write_string(".to_raw()).to_array()\n")
+        b.write_string(").to_array()\n")
         b.write_string("}\n")
       } else {
         let cardinality_desc = match cardinality {
@@ -130,7 +130,7 @@ fn emit_view_accessors(
         b.write_string(helper_name)
         b.write_string("(")
         b.write_string(variant_name)
-        b.write_string(".to_raw(), message=message)\n")
+        b.write_string(", message=message)\n")
         b.write_string("}\n")
       }
     }

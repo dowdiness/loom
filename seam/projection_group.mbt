@@ -10,7 +10,7 @@
 /// raw element arrays cannot reconstruct after the walk discards the
 /// separators.
 pub struct ElementGroup {
-  priv parent : SyntaxNode
+  priv node_kind : RawKind
   priv index : Int32
   priv elements : Array[SyntaxElement]
   priv start : Int32
@@ -21,7 +21,7 @@ pub struct ElementGroup {
 /// Build one group from the walk state: non-empty groups span their element
 /// extent, empty groups span the slot between the surrounding boundaries.
 fn ElementGroup::ElementGroup(
-  parent : SyntaxNode,
+  node_kind : RawKind,
   index : Int32,
   elements : Array[SyntaxElement],
   slot_start : Int32,
@@ -32,7 +32,7 @@ fn ElementGroup::ElementGroup(
   } else {
     (elements[0].start(), elements[elements.length() - 1].end())
   }
-  { parent, index, elements, start, end, }
+  { node_kind, index, elements, start, end, }
 }
 
 ///|
@@ -86,6 +86,7 @@ pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
   trivia_kind~ : RawKind? = None,
 ) -> Array[ElementGroup] {
   let sep_raw = separator.to_raw()
+  let node_kind = self.kind()
   let groups : Array[ElementGroup] = []
   let mut elements : Array[SyntaxElement] = []
   let mut slot_start = self.start()
@@ -93,7 +94,13 @@ pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
     match elem {
       Token(sep) if sep.kind() == sep_raw => {
         groups.push(
-          ElementGroup(self, groups.length(), elements, slot_start, sep.start()),
+          ElementGroup(
+            node_kind,
+            groups.length(),
+            elements,
+            slot_start,
+            sep.start(),
+          ),
         )
         elements = []
         slot_start = sep.end()
@@ -103,26 +110,23 @@ pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
     }
   }
   groups.push(
-    ElementGroup(self, groups.length(), elements, slot_start, self.end()),
+    ElementGroup(node_kind, groups.length(), elements, slot_start, self.end()),
   )
   groups
 }
 
 ///|
-pub impl ProjectionScope for ElementGroup with fn scope_node(self) {
-  self.parent
+impl ProjectionScope for ElementGroup with fn scope_node_kind(self) {
+  self.node_kind
 }
 
 ///|
-pub impl ProjectionScope for ElementGroup with fn scope_span(self) {
+impl ProjectionScope for ElementGroup with fn scope_span(self) {
   (self.start, self.end)
 }
 
 ///|
-pub impl ProjectionScope for ElementGroup with fn scope_tokens_of_kind(
-  self,
-  kind,
-) {
+impl ProjectionScope for ElementGroup with fn scope_tokens_of_kind(self, kind) {
   self.elements
   .iter()
   .filter_map(elem => {
@@ -134,10 +138,7 @@ pub impl ProjectionScope for ElementGroup with fn scope_tokens_of_kind(
 }
 
 ///|
-pub impl ProjectionScope for ElementGroup with fn scope_children_of_kind(
-  self,
-  kind,
-) {
+impl ProjectionScope for ElementGroup with fn scope_children_of_kind(self, kind) {
   self.elements
   .iter()
   .filter_map(elem => {
@@ -149,13 +150,81 @@ pub impl ProjectionScope for ElementGroup with fn scope_children_of_kind(
 }
 
 ///|
-pub extend ElementGroup with ProjectionScope::{
-  expect_no_tokens_of_kind,
-  optional_token_of_kind,
-  required_token_of_kind,
-  required_tokens_of_kind,
-  expect_no_children_of_kind,
-  optional_child_of_kind,
-  required_child_of_kind,
-  required_children_of_kind,
+/// Require zero tokens of `kind` within this group.
+pub fn[K : ToRawKind] ElementGroup::expect_no_tokens_of_kind(
+  self : ElementGroup,
+  kind : K,
+  message~ : String,
+) -> Unit raise ProjectionShapeError {
+  scope_expect_no_tokens(self, kind.to_raw(), message~)
+}
+
+///|
+/// Accept zero or one token of `kind` within this group; reject two or more.
+pub fn[K : ToRawKind] ElementGroup::optional_token_of_kind(
+  self : ElementGroup,
+  kind : K,
+  message~ : String,
+) -> SyntaxToken? raise ProjectionShapeError {
+  scope_optional_token(self, kind.to_raw(), message~)
+}
+
+///|
+/// Require exactly one token of `kind` within this group.
+pub fn[K : ToRawKind] ElementGroup::required_token_of_kind(
+  self : ElementGroup,
+  kind : K,
+  message~ : String,
+) -> SyntaxToken raise ProjectionShapeError {
+  scope_required_token(self, kind.to_raw(), message~)
+}
+
+///|
+/// Require at least one token of `kind` within this group, preserving source order.
+pub fn[K : ToRawKind] ElementGroup::required_tokens_of_kind(
+  self : ElementGroup,
+  kind : K,
+  message~ : String,
+) -> Array[SyntaxToken] raise ProjectionShapeError {
+  scope_required_tokens(self, kind.to_raw(), message~)
+}
+
+///|
+/// Require zero child nodes of `kind` within this group.
+pub fn[K : ToRawKind] ElementGroup::expect_no_children_of_kind(
+  self : ElementGroup,
+  kind : K,
+  message~ : String,
+) -> Unit raise ProjectionShapeError {
+  scope_expect_no_children(self, kind.to_raw(), message~)
+}
+
+///|
+/// Accept zero or one child node of `kind` within this group; reject two or more.
+pub fn[K : ToRawKind] ElementGroup::optional_child_of_kind(
+  self : ElementGroup,
+  kind : K,
+  message~ : String,
+) -> SyntaxNode? raise ProjectionShapeError {
+  scope_optional_child(self, kind.to_raw(), message~)
+}
+
+///|
+/// Require exactly one child node of `kind` within this group.
+pub fn[K : ToRawKind] ElementGroup::required_child_of_kind(
+  self : ElementGroup,
+  kind : K,
+  message~ : String,
+) -> SyntaxNode raise ProjectionShapeError {
+  scope_required_child(self, kind.to_raw(), message~)
+}
+
+///|
+/// Require at least one child node of `kind` within this group, preserving source order.
+pub fn[K : ToRawKind] ElementGroup::required_children_of_kind(
+  self : ElementGroup,
+  kind : K,
+  message~ : String,
+) -> Array[SyntaxNode] raise ProjectionShapeError {
+  scope_required_children(self, kind.to_raw(), message~)
 }

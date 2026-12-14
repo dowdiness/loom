@@ -287,7 +287,7 @@ recursive search would be wrong: `{ : "value" }` must not borrow the value token
 as the missing key.
 
 ```mbt nocheck
-let key_text = match member.token_of_kind(StringToken.to_raw()) {
+let key_text = match member.token_of_kind(StringToken) {
   Some(tok) => tok.text()
   None => "" // or a private-IR error variant
 }
@@ -298,7 +298,7 @@ cardinality helper that preserves the projection-owned message:
 
 ```mbt nocheck
 let key = member.required_token_of_kind(
-  StringToken.to_raw(),
+  StringToken,
   message="JSON member requires exactly one direct string key",
 ) catch {
   @seam.ProjectionShapeError(message~, ..) =>

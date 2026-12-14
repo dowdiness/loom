@@ -67,7 +67,7 @@ fn required_token(
   kind : SyntaxKind,
   message : String,
 ) -> Result[@seam.SyntaxToken, String] {
-  Ok(node.required_token_of_kind(kind.to_raw(), message~)) catch {
+  Ok(node.required_token_of_kind(kind, message~)) catch {
     error => Err(shape_error(error))
   }
 }
@@ -78,7 +78,7 @@ fn required_child(
   kind : SyntaxKind,
   message : String,
 ) -> Result[@seam.SyntaxNode, String] {
-  Ok(node.required_child_of_kind(kind.to_raw(), message~)) catch {
+  Ok(node.required_child_of_kind(kind, message~)) catch {
     error => Err(shape_error(error))
   }
 }
