@@ -1,48 +1,20 @@
-// term_convert.mbt — Green CstNode → Term conversion.
+// term_convert.mbt — Green CstNode → Term conversion via unboxed green views.
 
 ///|
-fn cst_param_names_from_param_list(node : @seam.CstNode) -> Array[String] {
-  node
-  .tokens()
-  .filter_map(t => {
-    if @syntax.SyntaxKind::from_raw(t.kind) == @syntax.IdentToken {
-      Some(t.text().to_owned())
-    } else {
-      None
-    }
-  })
-  .to_array()
-}
-
-///|
-fn cst_ident_text(node : @seam.CstNode) -> String {
-  node
-  .token_of_kind(@syntax.IdentToken.to_raw())
-  .map_or("", t => t.text().to_owned())
-}
-
-///|
-/// Convert a LetDef CST node to (name, term) pair.
+/// Convert a LetDef green view to (name, term) pair.
 /// Applies ParamList desugaring: right-folds params into nested Lam.
 fn convert_let_def(
-  node : @seam.CstNode,
+  def : LetDefCst,
   recurse : (@seam.CstNode) -> @ast.Term,
 ) -> (@ast.VarName, @ast.Term) {
-  let init_node = node
-    .children()
-    .find_first(child => {
-      @syntax.SyntaxKind::from_raw(child.kind()) != @syntax.ParamList
-    })
-  let init = match init_node {
+  let init = match def.init() {
     Some(expr_node) => convert_function_body(expr_node, recurse)
     None => @ast.Term::Error("missing LetDef init")
   }
-  let params = match node.child_of_kind(@syntax.ParamList.to_raw()) {
-    None => []
-    Some(param_list) => cst_param_names_from_param_list(param_list)
-  }
-  let body = params.rev_fold(init~, (body, param) => @ast.Term::Lam(param, body))
-  (cst_ident_text(node), body)
+  let body = def
+    .params()
+    .rev_fold(init~, (body, param) => @ast.Term::Lam(param, body))
+  (def.name(), body)
 }
 
 ///|
@@ -55,9 +27,9 @@ fn collect_defs_and_body(
   let defs : Array[(@ast.VarName, @ast.Term)] = []
   let mut final_term : @ast.Term? = None
   for child in node.children() {
-    match @syntax.SyntaxKind::from_raw(child.kind()) {
-      @syntax.LetDef => defs.push(convert_let_def(child, recurse))
-      _ => if final_term is None { final_term = Some(recurse(child)) }
+    match LetDefCst::cast(child) {
+      Some(def) => defs.push(convert_let_def(def, recurse))
+      None => if final_term is None { final_term = Some(recurse(child)) }
     }
   }
   (defs, final_term.unwrap_or(@ast.Term::Unit))
@@ -112,34 +84,19 @@ fn fold_node_inner(
 ) -> @ast.Term {
   match @syntax.SyntaxKind::from_raw(node.kind()) {
     @syntax.IntLiteral =>
-      match node.token_of_kind(@syntax.IntToken.to_raw()) {
-        Some(t) => {
-          let n = @string.parse_int(t.text()) catch {
-            _ => return @ast.Term::Error("invalid integer literal")
-          }
-          @ast.Term::Int(n)
-        }
+      match IntLiteralCst(node).value() {
+        Some(n) => @ast.Term::Int(n)
         None => @ast.Term::Error("invalid integer literal")
       }
-    @syntax.VarRef => @ast.Term::Var(cst_ident_text(node))
+    @syntax.VarRef => @ast.Term::Var(VarRefCst(node).name())
     @syntax.LambdaExpr => {
-      let body_node = node
-        .children()
-        .find_first(child => {
-          let kind = @syntax.SyntaxKind::from_raw(child.kind())
-          kind != @syntax.ParamList && kind != @syntax.TypeAnnot
+      let lam = LambdaExprCst(node)
+      let body = lam
+        .body()
+        .map_or(@ast.Term::Error("missing lambda body"), expr_node => {
+          convert_function_body(expr_node, recurse)
         })
-      let body = body_node.map_or(@ast.Term::Error("missing lambda body"), expr_node => {
-        convert_function_body(expr_node, recurse)
-      })
-      let params = match node.child_of_kind(@syntax.ParamList.to_raw()) {
-        Some(param_list) => cst_param_names_from_param_list(param_list)
-        None =>
-          match cst_ident_text(node) {
-            "" => []
-            param => [param]
-          }
-      }
+      let params = lam.params()
       if params.is_empty() {
         @ast.Term::Error("missing lambda parameter")
       } else {
@@ -149,29 +106,21 @@ fn fold_node_inner(
       }
     }
     @syntax.AppExpr => {
-      let mut acc : @ast.Term? = None
-      for child in node.children() {
-        acc = match acc {
-          None => Some(recurse(child))
-          Some(func) => Some(@ast.Term::App(func, recurse(child)))
-        }
+      let app = AppExprCst(node)
+      match app.func() {
+        None => @ast.Term::Error("missing function in application")
+        Some(func) =>
+          app
+          .args()
+          .fold(init=recurse(func), (acc, arg) => {
+            @ast.Term::App(acc, recurse(arg))
+          })
       }
-      acc.unwrap_or(@ast.Term::Error("missing function in application"))
     }
     @syntax.BinaryExpr => {
-      let children : Array[@seam.CstNode] = []
-      let ops : Array[@ast.Bop] = []
-      for elem in node.elements() {
-        match elem {
-          @seam.CstElement::Node(n) => children.push(n)
-          @seam.CstElement::Token(t) =>
-            if t.kind == @syntax.PlusToken.to_raw() {
-              ops.push(@ast.Bop::Plus)
-            } else if t.kind == @syntax.MinusToken.to_raw() {
-              ops.push(@ast.Bop::Minus)
-            }
-        }
-      }
+      let bin = BinaryExprCst(node)
+      let children = bin.operands().to_array()
+      let ops = bin.ops().to_array()
       match children {
         [first, _, ..] => {
           // Recovery or hand-built CSTs can leave operator and operand counts
@@ -197,19 +146,22 @@ fn fold_node_inner(
       }
     }
     @syntax.IfExpr => {
-      let cond = node
-        .nth_child(0)
+      let if_expr = IfExprCst(node)
+      let cond = if_expr
+        .condition()
         .map_or(@ast.Term::Error("missing if condition"), recurse)
-      let then_ = node
-        .nth_child(1)
+      let then_ = if_expr
+        .then_branch()
         .map_or(@ast.Term::Error("missing then branch"), recurse)
-      let else_ = node
-        .nth_child(2)
+      let else_ = if_expr
+        .else_branch()
         .map_or(@ast.Term::Error("missing else branch"), recurse)
       @ast.Term::If(cond, then_, else_)
     }
     @syntax.ParenExpr =>
-      node.first_child().map_or(@ast.Term::Error("empty parentheses"), recurse)
+      ParenExprCst(node)
+      .inner()
+      .map_or(@ast.Term::Error("empty parentheses"), recurse)
     @syntax.BlockExpr => {
       let (defs, final_term) = collect_defs_and_body(node, recurse)
       if defs.is_empty() && final_term == @ast.Term::Unit {

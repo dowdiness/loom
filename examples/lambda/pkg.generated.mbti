@@ -54,9 +54,14 @@ pub fn ParseError::to_string(Self) -> String
 pub impl Show for ParseError
 
 // Types and methods
-pub struct AppExprView {
-  node : @seam.SyntaxNode
-}
+pub struct AppExprCst(@seam.CstNode)
+pub fn AppExprCst::arg(Self) -> @seam.CstNode?
+pub fn AppExprCst::args(Self) -> Iter[@seam.CstNode]
+pub fn AppExprCst::cast(@seam.CstNode) -> Self?
+pub fn AppExprCst::cst_node(Self) -> @seam.CstNode
+pub fn AppExprCst::func(Self) -> @seam.CstNode?
+
+pub struct AppExprView(@seam.SyntaxNode)
 pub fn AppExprView::arg(Self) -> @seam.SyntaxNode?
 pub fn AppExprView::args(Self) -> Array[@seam.SyntaxNode]
 pub fn AppExprView::cast(@seam.SyntaxNode) -> Self?
@@ -66,9 +71,16 @@ pub fn AppExprView::to_json(Self) -> @json.Json
 pub impl @seam.AstView for AppExprView
 pub impl @json.ToJson for AppExprView
 
-pub struct BinaryExprView {
-  node : @seam.SyntaxNode
-}
+pub struct BinaryExprCst(@seam.CstNode)
+pub fn BinaryExprCst::cast(@seam.CstNode) -> Self?
+pub fn BinaryExprCst::cst_node(Self) -> @seam.CstNode
+pub fn BinaryExprCst::lhs(Self) -> @seam.CstNode?
+pub fn BinaryExprCst::op(Self) -> @ast.Bop?
+pub fn BinaryExprCst::operands(Self) -> Iter[@seam.CstNode]
+pub fn BinaryExprCst::ops(Self) -> Iter[@ast.Bop]
+pub fn BinaryExprCst::rhs(Self) -> @seam.CstNode?
+
+pub struct BinaryExprView(@seam.SyntaxNode)
 pub fn BinaryExprView::cast(@seam.SyntaxNode) -> Self?
 pub fn BinaryExprView::lhs(Self) -> @seam.SyntaxNode?
 pub fn BinaryExprView::op(Self) -> @ast.Bop?
@@ -80,9 +92,13 @@ pub fn BinaryExprView::to_json(Self) -> @json.Json
 pub impl @seam.AstView for BinaryExprView
 pub impl @json.ToJson for BinaryExprView
 
-pub struct BlockExprView {
-  node : @seam.SyntaxNode
-}
+pub struct BlockExprCst(@seam.CstNode)
+pub fn BlockExprCst::body(Self) -> @seam.CstNode?
+pub fn BlockExprCst::cast(@seam.CstNode) -> Self?
+pub fn BlockExprCst::cst_node(Self) -> @seam.CstNode
+pub fn BlockExprCst::defs(Self) -> Iter[LetDefCst]
+
+pub struct BlockExprView(@seam.SyntaxNode)
 pub fn BlockExprView::body(Self) -> @seam.SyntaxNode?
 pub fn BlockExprView::cast(@seam.SyntaxNode) -> Self?
 pub fn BlockExprView::defs(Self) -> Array[LetDefView]
@@ -91,18 +107,21 @@ pub fn BlockExprView::to_json(Self) -> @json.Json
 pub impl @seam.AstView for BlockExprView
 pub impl @json.ToJson for BlockExprView
 
-pub struct HoleLiteralView {
-  node : @seam.SyntaxNode
-}
+pub struct HoleLiteralView(@seam.SyntaxNode)
 pub fn HoleLiteralView::cast(@seam.SyntaxNode) -> Self?
 pub fn HoleLiteralView::syntax_node(Self) -> @seam.SyntaxNode
 pub fn HoleLiteralView::to_json(Self) -> @json.Json
 pub impl @seam.AstView for HoleLiteralView
 pub impl @json.ToJson for HoleLiteralView
 
-pub struct IfExprView {
-  node : @seam.SyntaxNode
-}
+pub struct IfExprCst(@seam.CstNode)
+pub fn IfExprCst::cast(@seam.CstNode) -> Self?
+pub fn IfExprCst::condition(Self) -> @seam.CstNode?
+pub fn IfExprCst::cst_node(Self) -> @seam.CstNode
+pub fn IfExprCst::else_branch(Self) -> @seam.CstNode?
+pub fn IfExprCst::then_branch(Self) -> @seam.CstNode?
+
+pub struct IfExprView(@seam.SyntaxNode)
 pub fn IfExprView::cast(@seam.SyntaxNode) -> Self?
 pub fn IfExprView::condition(Self) -> @seam.SyntaxNode?
 pub fn IfExprView::else_branch(Self) -> @seam.SyntaxNode?
@@ -112,9 +131,12 @@ pub fn IfExprView::to_json(Self) -> @json.Json
 pub impl @seam.AstView for IfExprView
 pub impl @json.ToJson for IfExprView
 
-pub struct IntLiteralView {
-  node : @seam.SyntaxNode
-}
+pub struct IntLiteralCst(@seam.CstNode)
+pub fn IntLiteralCst::cast(@seam.CstNode) -> Self?
+pub fn IntLiteralCst::cst_node(Self) -> @seam.CstNode
+pub fn IntLiteralCst::value(Self) -> Int32?
+
+pub struct IntLiteralView(@seam.SyntaxNode)
 pub fn IntLiteralView::cast(@seam.SyntaxNode) -> Self?
 pub fn IntLiteralView::syntax_node(Self) -> @seam.SyntaxNode
 pub fn IntLiteralView::to_json(Self) -> @json.Json
@@ -157,9 +179,14 @@ pub fn LambdaDiagnosticPhase::equal(Self, Self) -> Bool
 pub fn LambdaDiagnosticPhase::not_equal(Self, Self) -> Bool
 pub fn LambdaDiagnosticPhase::to_repr(Self) -> @debug.Repr
 
-pub struct LambdaExprView {
-  node : @seam.SyntaxNode
-}
+pub struct LambdaExprCst(@seam.CstNode)
+pub fn LambdaExprCst::body(Self) -> @seam.CstNode?
+pub fn LambdaExprCst::cast(@seam.CstNode) -> Self?
+pub fn LambdaExprCst::cst_node(Self) -> @seam.CstNode
+pub fn LambdaExprCst::param(Self) -> String
+pub fn LambdaExprCst::params(Self) -> Array[String]
+
+pub struct LambdaExprView(@seam.SyntaxNode)
 pub fn LambdaExprView::body(Self) -> @seam.SyntaxNode?
 pub fn LambdaExprView::cast(@seam.SyntaxNode) -> Self?
 pub fn LambdaExprView::param(Self) -> String
@@ -169,9 +196,14 @@ pub fn LambdaExprView::to_json(Self) -> @json.Json
 pub impl @seam.AstView for LambdaExprView
 pub impl @json.ToJson for LambdaExprView
 
-pub struct LetDefView {
-  node : @seam.SyntaxNode
-}
+pub struct LetDefCst(@seam.CstNode)
+pub fn LetDefCst::cast(@seam.CstNode) -> Self?
+pub fn LetDefCst::cst_node(Self) -> @seam.CstNode
+pub fn LetDefCst::init(Self) -> @seam.CstNode?
+pub fn LetDefCst::name(Self) -> String
+pub fn LetDefCst::params(Self) -> Array[String]
+
+pub struct LetDefView(@seam.SyntaxNode)
 pub fn LetDefView::cast(@seam.SyntaxNode) -> Self?
 pub fn LetDefView::init(Self) -> @seam.SyntaxNode?
 pub fn LetDefView::name(Self) -> String
@@ -181,9 +213,17 @@ pub fn LetDefView::to_json(Self) -> @json.Json
 pub impl @seam.AstView for LetDefView
 pub impl @json.ToJson for LetDefView
 
-pub struct ParenExprView {
-  node : @seam.SyntaxNode
-}
+pub struct ParamListCst(@seam.CstNode)
+pub fn ParamListCst::cast(@seam.CstNode) -> Self?
+pub fn ParamListCst::cst_node(Self) -> @seam.CstNode
+pub fn ParamListCst::names(Self) -> Array[String]
+
+pub struct ParenExprCst(@seam.CstNode)
+pub fn ParenExprCst::cast(@seam.CstNode) -> Self?
+pub fn ParenExprCst::cst_node(Self) -> @seam.CstNode
+pub fn ParenExprCst::inner(Self) -> @seam.CstNode?
+
+pub struct ParenExprView(@seam.SyntaxNode)
 pub fn ParenExprView::cast(@seam.SyntaxNode) -> Self?
 pub fn ParenExprView::inner(Self) -> @seam.SyntaxNode?
 pub fn ParenExprView::syntax_node(Self) -> @seam.SyntaxNode
@@ -199,9 +239,12 @@ pub fn Resolution::equal(Self, Self) -> Bool
 pub fn Resolution::not_equal(Self, Self) -> Bool
 pub fn Resolution::to_repr(Self) -> @debug.Repr
 
-pub struct TypeAnnotView {
-  node : @seam.SyntaxNode
-}
+pub struct TypeAnnotCst(@seam.CstNode)
+pub fn TypeAnnotCst::cast(@seam.CstNode) -> Self?
+pub fn TypeAnnotCst::cst_node(Self) -> @seam.CstNode
+pub fn TypeAnnotCst::to_type(Self) -> @typecheck.Type?
+
+pub struct TypeAnnotView(@seam.SyntaxNode)
 pub fn TypeAnnotView::cast(@seam.SyntaxNode) -> Self?
 pub fn TypeAnnotView::syntax_node(Self) -> @seam.SyntaxNode
 pub fn TypeAnnotView::to_type(Self) -> @typecheck.Type?
@@ -216,9 +259,12 @@ pub(all) struct TypecheckAttachment {
 pub fn TypecheckAttachment::dispose(Self) -> Unit
 pub fn TypecheckAttachment::get(Self) -> @typecheck.ModuleTypeResult
 
-pub struct VarRefView {
-  node : @seam.SyntaxNode
-}
+pub struct VarRefCst(@seam.CstNode)
+pub fn VarRefCst::cast(@seam.CstNode) -> Self?
+pub fn VarRefCst::cst_node(Self) -> @seam.CstNode
+pub fn VarRefCst::name(Self) -> String
+
+pub struct VarRefView(@seam.SyntaxNode)
 pub fn VarRefView::cast(@seam.SyntaxNode) -> Self?
 pub fn VarRefView::name(Self) -> String
 pub fn VarRefView::syntax_node(Self) -> @seam.SyntaxNode
