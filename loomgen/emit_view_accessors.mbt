@@ -72,7 +72,7 @@ fn emit_view_accessors(
     b.write_string("\n///|\n")
     b.write_string("pub impl @seam.AstView for ")
     b.write_string(view_struct_name)
-    b.write_string(" with syntax_node(self) {\n  self.0\n}\n")
+    b.write_string(" with fn syntax_node(self) {\n  self.0\n}\n")
 
     b.write_string("\n///|\n")
     b.write_string("pub extend ")
@@ -84,7 +84,7 @@ fn emit_view_accessors(
       let (helper_name, raw_return_type) = match cardinality {
         ViewOne => ("required_child_of_kind", "@seam.SyntaxNode")
         ViewOptional => ("optional_child_of_kind", "@seam.SyntaxNode?")
-        ViewZeroOrMore => ("children_of_kind", "Array[@seam.SyntaxNode]")
+        ViewZeroOrMore => ("children_of_kind", "Iter[@seam.SyntaxNode]")
         ViewOneOrMore =>
           ("required_children_of_kind", "Array[@seam.SyntaxNode]")
       }
@@ -103,7 +103,7 @@ fn emit_view_accessors(
         b.write_string(helper_name)
         b.write_string("(")
         b.write_string(variant_name)
-        b.write_string(").to_array()\n")
+        b.write_string(")\n")
         b.write_string("}\n")
       } else {
         let cardinality_desc = match cardinality {

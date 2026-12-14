@@ -380,7 +380,7 @@ test "property: all 6 emitters generate valid MoonBit 1.0 syntax and consistent 
       assert_true(views.contains("Some(ExprNodeProj(n))"))
       assert_true(
         views.contains(
-          "pub impl @seam.AstView for ExprNodeProj with syntax_node(self)",
+          "pub impl @seam.AstView for ExprNodeProj with fn syntax_node(self)",
         ),
       )
       assert_true(
@@ -395,7 +395,7 @@ test "property: all 6 emitters generate valid MoonBit 1.0 syntax and consistent 
             views.contains(
               "pub fn ExprNodeProj::child_" +
               i.to_string() +
-              "(self : ExprNodeProj) -> Array[@seam.SyntaxNode]",
+              "(self : ExprNodeProj) -> Iter[@seam.SyntaxNode]",
             ),
           )
         }

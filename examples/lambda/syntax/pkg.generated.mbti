@@ -31,17 +31,6 @@ pub fn BlockExprCst::cast(@seam.CstNode) -> Self?
 pub fn BlockExprCst::cst_node(Self) -> @seam.CstNode
 pub fn BlockExprCst::defs(Self) -> Iter[LetDefCst]
 
-pub struct BlockExprProj(@seam.SyntaxNode)
-pub fn BlockExprProj::cast(@seam.SyntaxNode) -> Self?
-pub fn BlockExprProj::defs(Self) -> Array[@seam.SyntaxNode]
-pub fn BlockExprProj::syntax_node(Self) -> @seam.SyntaxNode
-pub impl @seam.AstView for BlockExprProj
-
-pub struct IfConditionProj(@seam.SyntaxNode)
-pub fn IfConditionProj::cast(@seam.SyntaxNode) -> Self?
-pub fn IfConditionProj::syntax_node(Self) -> @seam.SyntaxNode
-pub impl @seam.AstView for IfConditionProj
-
 pub struct IfExprCst(@seam.CstNode)
 pub fn IfExprCst::cast(@seam.CstNode) -> Self?
 pub fn IfExprCst::condition(Self) -> @seam.CstNode?
@@ -49,24 +38,10 @@ pub fn IfExprCst::cst_node(Self) -> @seam.CstNode
 pub fn IfExprCst::else_branch(Self) -> @seam.CstNode?
 pub fn IfExprCst::then_branch(Self) -> @seam.CstNode?
 
-pub struct IfExprProj(@seam.SyntaxNode)
-pub fn IfExprProj::cast(@seam.SyntaxNode) -> Self?
-pub fn IfExprProj::condition(Self, message? : String) -> @seam.SyntaxNode raise @seam.ProjectionShapeError
-pub fn IfExprProj::else_branch(Self, message? : String) -> @seam.SyntaxNode? raise @seam.ProjectionShapeError
-pub fn IfExprProj::syntax_node(Self) -> @seam.SyntaxNode
-pub fn IfExprProj::then_branch(Self, message? : String) -> @seam.SyntaxNode raise @seam.ProjectionShapeError
-pub impl @seam.AstView for IfExprProj
-
 pub struct IntLiteralCst(@seam.CstNode)
 pub fn IntLiteralCst::cast(@seam.CstNode) -> Self?
 pub fn IntLiteralCst::cst_node(Self) -> @seam.CstNode
 pub fn IntLiteralCst::value(Self) -> Int32?
-
-pub struct LambdaBodyProj(@seam.SyntaxNode)
-pub fn LambdaBodyProj::cast(@seam.SyntaxNode) -> Self?
-pub fn LambdaBodyProj::inner(Self, message? : String) -> @seam.SyntaxNode raise @seam.ProjectionShapeError
-pub fn LambdaBodyProj::syntax_node(Self) -> @seam.SyntaxNode
-pub impl @seam.AstView for LambdaBodyProj
 
 pub struct LambdaExprCst(@seam.CstNode)
 pub fn LambdaExprCst::body(Self) -> @seam.CstNode?
@@ -74,12 +49,6 @@ pub fn LambdaExprCst::cast(@seam.CstNode) -> Self?
 pub fn LambdaExprCst::cst_node(Self) -> @seam.CstNode
 pub fn LambdaExprCst::param_list(Self) -> ParamListCst?
 pub fn LambdaExprCst::params(Self) -> Array[String]
-
-pub struct LambdaExprProj(@seam.SyntaxNode)
-pub fn LambdaExprProj::body(Self, message? : String) -> @seam.SyntaxNode raise @seam.ProjectionShapeError
-pub fn LambdaExprProj::cast(@seam.SyntaxNode) -> Self?
-pub fn LambdaExprProj::syntax_node(Self) -> @seam.SyntaxNode
-pub impl @seam.AstView for LambdaExprProj
 
 pub struct LetDefCst(@seam.CstNode)
 pub fn LetDefCst::cast(@seam.CstNode) -> Self?
