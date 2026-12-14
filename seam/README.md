@@ -118,7 +118,7 @@ into a semantic model. Prefer the explicit direct-child helpers for that work:
   order matters, such as binary operator + operand pairs.
 - `required_*`, `optional_*`, `required_*s`, and
   `expect_no_*s` helpers validate zero/optional/one/many cardinality and
-  return `ProjectionShapeError` with the projection-supplied message plus source
+  raise `ProjectionShapeError` with the projection-supplied message plus source
   range and actual count.
 - `elements()`, `children()`, and `tokens()` also operate on direct children
   only; nested nodes are not searched. Both `CstNode` and `SyntaxNode` expose

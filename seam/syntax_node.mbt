@@ -302,10 +302,11 @@ pub fn SyntaxNode::tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
 
 ///|
 /// Direct interior child nodes whose kind matches `kind`, in source order.
-pub fn SyntaxNode::children_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::children_of_kind(
   self : SyntaxNode,
-  kind : RawKind,
+  kind : K,
 ) -> Iter[SyntaxNode] {
+  let raw = kind.to_raw()
   let children = self.cst.children
   let mut i = 0
   let mut pos = self.offset
@@ -317,7 +318,7 @@ pub fn SyntaxNode::children_of_kind(
         CstElement::Node(child) => {
           let start = pos
           pos = pos + child.text_len
-          if child.kind == kind {
+          if child.kind == raw {
             return Some(SyntaxNode::new(child, Some(self), start))
           }
         }
@@ -330,15 +331,16 @@ pub fn SyntaxNode::children_of_kind(
 
 ///|
 /// First direct leaf token whose kind matches `kind`, with its absolute offset.
-pub fn SyntaxNode::token_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::token_of_kind(
   self : SyntaxNode,
-  kind : RawKind,
+  kind : K,
 ) -> SyntaxToken? {
+  let raw = kind.to_raw()
   let mut pos = self.offset
   for elem in self.cst.children {
     match elem {
       CstElement::Token(tok) => {
-        if tok.kind == kind {
+        if tok.kind == raw {
           return Some(SyntaxToken::new(tok, pos))
         }
         pos = pos + tok.text_len()
@@ -351,10 +353,11 @@ pub fn SyntaxNode::token_of_kind(
 
 ///|
 /// Direct leaf tokens whose kind matches `kind`, in source order.
-pub fn SyntaxNode::tokens_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::tokens_of_kind(
   self : SyntaxNode,
-  kind : RawKind,
+  kind : K,
 ) -> Iter[SyntaxToken] {
+  let raw = kind.to_raw()
   let children = self.cst.children
   let mut i = 0
   let mut pos = self.offset
@@ -366,7 +369,7 @@ pub fn SyntaxNode::tokens_of_kind(
         CstElement::Token(tok) => {
           let start = pos
           pos = pos + tok.text_len()
-          if tok.kind == kind {
+          if tok.kind == raw {
             return Some(SyntaxToken::new(tok, start))
           }
         }
@@ -479,15 +482,16 @@ pub fn SyntaxNode::nth_child(self : SyntaxNode, n : Int32) -> SyntaxNode? {
 
 ///|
 /// First direct interior child node whose kind matches `kind`, or None.
-pub fn SyntaxNode::child_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::child_of_kind(
   self : SyntaxNode,
-  kind : RawKind,
+  kind : K,
 ) -> SyntaxNode? {
+  let raw = kind.to_raw()
   let mut pos = self.offset
   for elem in self.cst.children {
     match elem {
       CstElement::Node(child) => {
-        if child.kind == kind {
+        if child.kind == raw {
           return Some(SyntaxNode::new(child, Some(self), pos))
         }
         pos = pos + child.text_len

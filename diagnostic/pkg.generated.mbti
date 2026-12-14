@@ -213,14 +213,14 @@ pub struct TextOffset {
 pub fn TextOffset::TextOffset(Int32) -> Self raise DiagnosticBuildError
 pub fn TextOffset::compare(Self, Self) -> Int32
 pub fn TextOffset::equal(Self, Self) -> Bool
+pub fn TextOffset::ge(Self, Self) -> Bool
+pub fn TextOffset::gt(Self, Self) -> Bool
 pub fn TextOffset::hash(Self) -> Int32
 pub fn TextOffset::hash_combine(Self, Hasher) -> Unit
+pub fn TextOffset::le(Self, Self) -> Bool
+pub fn TextOffset::lt(Self, Self) -> Bool
 pub fn TextOffset::not_equal(Self, Self) -> Bool
 pub fn TextOffset::offset_by(Self, Int32) -> Self raise DiagnosticBuildError
-pub fn TextOffset::op_ge(Self, Self) -> Bool
-pub fn TextOffset::op_gt(Self, Self) -> Bool
-pub fn TextOffset::op_le(Self, Self) -> Bool
-pub fn TextOffset::op_lt(Self, Self) -> Bool
 pub fn TextOffset::to_repr(Self) -> @debug.Repr
 pub fn TextOffset::value(Self) -> Int32
 
@@ -233,15 +233,15 @@ pub fn TextRange::compare(Self, Self) -> Int32
 pub fn TextRange::end(Self) -> TextOffset
 pub fn TextRange::equal(Self, Self) -> Bool
 pub fn TextRange::from_offsets(Int32, Int32) -> Self raise DiagnosticBuildError
+pub fn TextRange::ge(Self, Self) -> Bool
+pub fn TextRange::gt(Self, Self) -> Bool
 pub fn TextRange::hash(Self) -> Int32
 pub fn TextRange::hash_combine(Self, Hasher) -> Unit
+pub fn TextRange::le(Self, Self) -> Bool
 pub fn TextRange::length(Self) -> Int32
+pub fn TextRange::lt(Self, Self) -> Bool
 pub fn TextRange::not_equal(Self, Self) -> Bool
 pub fn TextRange::offset_by(Self, Int32, TextOffset) -> Self raise DiagnosticBuildError
-pub fn TextRange::op_ge(Self, Self) -> Bool
-pub fn TextRange::op_gt(Self, Self) -> Bool
-pub fn TextRange::op_le(Self, Self) -> Bool
-pub fn TextRange::op_lt(Self, Self) -> Bool
 pub fn TextRange::start(Self) -> TextOffset
 pub fn TextRange::to_repr(Self) -> @debug.Repr
 

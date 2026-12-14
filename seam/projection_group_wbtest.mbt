@@ -167,25 +167,29 @@ test "ElementGroup cardinality helpers accept well-shaped groups" {
   )
   let groups = call.element_groups_by(comma_kind)
   inspect(groups.length(), content="2")
-  match groups[0].required_token_of_kind(number_kind, message="one count") {
-    Ok(tok) => inspect(tok.text(), content="2")
-    Err(_) => fail("expected exactly one count token in group 0")
-  }
-  match
-    groups[1].required_child_of_kind(callback_kind, message="one callback") {
-    Ok(node) => inspect(node.kind().0, content="73")
-    Err(_) => fail("expected exactly one callback child in group 1")
-  }
-  match
-    groups[0].optional_token_of_kind(RawKind(99), message="optional missing") {
-    Ok(None) => inspect("none", content="none")
-    Ok(Some(_)) => fail("missing optional token should be None")
-    Err(_) => fail("missing optional token should not error")
-  }
-  match groups[1].expect_no_tokens_of_kind(number_kind, message="no count") {
-    Ok(_) => inspect("ok", content="ok")
-    Err(_) => fail("group 1 holds no count token")
-  }
+  let tok = groups[0].required_token_of_kind(number_kind, message="one count")
+  inspect(tok.text(), content="2")
+  let node = groups[1].required_child_of_kind(
+    callback_kind,
+    message="one callback",
+  )
+  inspect(node.kind().0, content="73")
+  let opt = groups[0].optional_token_of_kind(
+    RawKind(99),
+    message="optional missing",
+  )
+  inspect(opt is None, content="true")
+  groups[1].expect_no_tokens_of_kind(number_kind, message="no count")
+  let toks = groups[0].required_tokens_of_kind(
+    number_kind,
+    message="at least one count",
+  )
+  inspect(toks.length(), content="1")
+  let nodes = groups[1].required_children_of_kind(
+    callback_kind,
+    message="at least one callback",
+  )
+  inspect(nodes.length(), content="1")
 }
 
 ///|
@@ -202,18 +206,30 @@ test "ElementGroup required_token_of_kind reports the slot span for an empty gro
   )
   let groups = call.element_groups_by(comma_kind, trivia_kind=Some(RawKind(74)))
   inspect(groups.length(), content="2")
-  match groups[1].required_token_of_kind(number_kind, message="argument 2") {
-    Ok(_) => fail("empty group must reject required cardinality")
-    Err(err) => {
-      inspect(err.message, content="argument 2")
-      inspect(err.node_kind.0, content="70")
-      inspect(err.target_kind.0, content="71")
-      inspect(err.element == TokenElement, content="true")
-      inspect(err.expectation == ExpectedOne, content="true")
-      inspect(err.actual, content="0")
-      inspect(err.start, content="2")
-      inspect(err.end, content="3")
+  try
+    groups[1].required_token_of_kind(number_kind, message="argument 2")
+  catch {
+    ProjectionShapeError(
+      message~,
+      node_kind~,
+      target_kind~,
+      element~,
+      expectation~,
+      actual~,
+      start~,
+      end~,
+    ) => {
+      inspect(message, content="argument 2")
+      inspect(node_kind.0, content="70")
+      inspect(target_kind.0, content="71")
+      inspect(element == TokenElement, content="true")
+      inspect(expectation == ExpectedOne, content="true")
+      inspect(actual, content="0")
+      inspect(start, content="2")
+      inspect(end, content="3")
     }
+  } noraise {
+    _ => fail("empty group must reject required cardinality")
   }
 }
 
@@ -229,27 +245,20 @@ fn project_every(
   callback_kind~ : RawKind,
   separator~ : RawKind,
   trivia~ : RawKind,
-) -> Result[(String, SyntaxNode), ProjectionShapeError] {
+) -> (String, SyntaxNode) raise ProjectionShapeError {
   let groups = args.element_groups_by(separator, trivia_kind=Some(trivia))
   guard groups.length() == 2 else {
     abort("arity validation is projection-owned and out of scope here")
   }
-  match
-    groups[0].required_token_of_kind(
-      number_kind,
-      message="argument 1: expected interval count",
-    ) {
-    Ok(count) =>
-      match
-        groups[1].required_child_of_kind(
-          callback_kind,
-          message="argument 2: expected callback",
-        ) {
-        Ok(callback) => Ok((count.text().to_owned(), callback))
-        Err(err) => Err(err)
-      }
-    Err(err) => Err(err)
-  }
+  let count = groups[0].required_token_of_kind(
+    number_kind,
+    message="argument 1: expected interval count",
+  )
+  let callback = groups[1].required_child_of_kind(
+    callback_kind,
+    message="argument 2: expected callback",
+  )
+  (count.text().to_owned(), callback)
 }
 
 ///|
@@ -268,20 +277,15 @@ test "checked .every(count, callback) example projects well-formed argument list
       CstElement::Token(CstToken::CstToken(RawKind(87), ")")),
     ]),
   )
-  match
-    project_every(
-      args,
-      number_kind=RawKind(82),
-      callback_kind=RawKind(85),
-      separator=RawKind(83),
-      trivia=RawKind(84),
-    ) {
-    Ok((count, callback)) => {
-      inspect(count, content="2")
-      inspect(callback.kind().0, content="85")
-    }
-    Err(_) => fail("well-formed .every arguments must project")
-  }
+  let (count, projected_callback) = project_every(
+    args,
+    number_kind=RawKind(82),
+    callback_kind=RawKind(85),
+    separator=RawKind(83),
+    trivia=RawKind(84),
+  )
+  inspect(count, content="2")
+  inspect(projected_callback.kind().0, content="85")
 }
 
 ///|
@@ -295,23 +299,33 @@ test "checked .every(count, callback) example rejects a missing callback argumen
       CstElement::Token(CstToken::CstToken(RawKind(87), ")")),
     ]),
   )
-  match
+  try
     project_every(
       args,
       number_kind=RawKind(82),
       callback_kind=RawKind(85),
       separator=RawKind(83),
       trivia=RawKind(84),
-    ) {
-    Ok(_) => fail("missing callback must be rejected")
-    Err(err) => {
-      inspect(err.message, content="argument 2: expected callback")
-      inspect(err.element == ChildElement, content="true")
-      inspect(err.expectation == ExpectedOne, content="true")
-      inspect(err.actual, content="0")
+    )
+  catch {
+    ProjectionShapeError(
+      message~,
+      element~,
+      expectation~,
+      actual~,
+      start~,
+      end~,
+      ..
+    ) => {
+      inspect(message, content="argument 2: expected callback")
+      inspect(element == ChildElement, content="true")
+      inspect(expectation == ExpectedOne, content="true")
+      inspect(actual, content="0")
       // No callback child: the error falls back to the group span (the rparen).
-      inspect(err.start, content="3")
-      inspect(err.end, content="4")
+      inspect(start, content="3")
+      inspect(end, content="4")
     }
+  } noraise {
+    _ => fail("missing callback must be rejected")
   }
 }

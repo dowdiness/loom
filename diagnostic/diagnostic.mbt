@@ -424,7 +424,7 @@ pub extend TextOffset with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend TextOffset with Hash::{hash, hash_combine}
 
 ///|
-pub extend TextOffset with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+pub extend TextOffset with Compare::{lt, le, ge, compare, gt}
 
 ///|
 pub extend DiagnosticBuildError with @moonbitlang/core/debug.Debug::{to_repr}
@@ -439,7 +439,7 @@ pub extend TextRange with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend TextRange with Hash::{hash, hash_combine}
 
 ///|
-pub extend TextRange with Compare::{op_lt, op_le, op_ge, compare, op_gt}
+pub extend TextRange with Compare::{lt, le, ge, compare, gt}
 
 ///|
 pub extend DiagnosticSeverity with Eq::{not_equal, equal}

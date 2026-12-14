@@ -297,12 +297,12 @@ For stronger error reporting, either branch into a private IR variant or use a
 cardinality helper that preserves the projection-owned message:
 
 ```mbt nocheck
-let key = match member.required_token_of_kind(
+let key = member.required_token_of_kind(
   StringToken.to_raw(),
   message="JSON member requires exactly one direct string key",
-) {
-  Ok(tok) => tok.text()
-  Err(err) => return MemberIr::MalformedMember(message=err.message)
+) catch {
+  @seam.ProjectionShapeError(message~, ..) =>
+    return MemberIr::MalformedMember(message~)
 }
 ```
 

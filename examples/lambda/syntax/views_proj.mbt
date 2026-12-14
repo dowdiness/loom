@@ -24,7 +24,7 @@ pub impl @seam.AstView for IfExprProj with fn syntax_node(self) {
 pub fn IfExprProj::condition(
   self : IfExprProj,
   message~ : String = "view IfExpr.condition expects exactly one IfCondition",
-) -> Result[@seam.SyntaxNode, @seam.ProjectionShapeError] {
+) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
   self.node.required_child_of_kind(IfCondition.to_raw(), message~)
 }
 
@@ -32,7 +32,7 @@ pub fn IfExprProj::condition(
 pub fn IfExprProj::then_branch(
   self : IfExprProj,
   message~ : String = "view IfExpr.then_branch expects exactly one IfThen",
-) -> Result[@seam.SyntaxNode, @seam.ProjectionShapeError] {
+) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
   self.node.required_child_of_kind(IfThen.to_raw(), message~)
 }
 
@@ -40,7 +40,7 @@ pub fn IfExprProj::then_branch(
 pub fn IfExprProj::else_branch(
   self : IfExprProj,
   message~ : String = "view IfExpr.else_branch expects at most one IfElse",
-) -> Result[@seam.SyntaxNode?, @seam.ProjectionShapeError] {
+) -> @seam.SyntaxNode? raise @seam.ProjectionShapeError {
   self.node.optional_child_of_kind(IfElse.to_raw(), message~)
 }
 
@@ -67,7 +67,7 @@ pub impl @seam.AstView for LambdaExprProj with fn syntax_node(self) {
 pub fn LambdaExprProj::body(
   self : LambdaExprProj,
   message~ : String = "view LambdaExpr.body expects exactly one LambdaBody",
-) -> Result[@seam.SyntaxNode, @seam.ProjectionShapeError] {
+) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
   self.node.required_child_of_kind(LambdaBody.to_raw(), message~)
 }
 
@@ -114,21 +114,19 @@ pub impl @seam.AstView for LambdaBodyProj with fn syntax_node(self) {
 pub fn LambdaBodyProj::inner(
   self : LambdaBodyProj,
   message~ : String = "view LambdaBody.inner expects exactly one child expression",
-) -> Result[@seam.SyntaxNode, @seam.ProjectionShapeError] {
+) -> @seam.SyntaxNode raise @seam.ProjectionShapeError {
   match self.node.nth_child(0) {
-    Some(child) => Ok(child)
+    Some(child) => child
     None =>
-      Err(
-        @seam.ProjectionShapeError::ProjectionShapeError(
-          self.node,
-          LambdaBody.to_raw(),
-          @seam.ProjectionShapeElement::ChildElement,
-          @seam.ProjectionShapeExpectation::ExpectedOne,
-          0,
-          self.node.start(),
-          self.node.end(),
-          message~,
-        ),
+      raise @seam.ProjectionShapeError::ProjectionShapeError(
+        message~,
+        node_kind=self.node.kind(),
+        target_kind=LambdaBody.to_raw(),
+        element=@seam.ProjectionShapeElement::ChildElement,
+        expectation=@seam.ProjectionShapeExpectation::ExpectedOne,
+        actual=0,
+        start=self.node.start(),
+        end=self.node.end(),
       )
   }
 }
@@ -154,7 +152,7 @@ pub impl @seam.AstView for BlockExprProj with fn syntax_node(self) {
 
 ///|
 pub fn BlockExprProj::defs(self : BlockExprProj) -> Array[@seam.SyntaxNode] {
-  self.node.children_of_kind(LetDef.to_raw()).to_array()
+  self.node.children_of_kind(LetDef).to_array()
 }
 
 ///|
