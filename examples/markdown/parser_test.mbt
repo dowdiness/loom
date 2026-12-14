@@ -68,7 +68,9 @@ fn markdown_leaf_kind_signature(source : String) -> Array[String] {
             token.kind(),
           )
           signature.push(
-            @debug.to_string(kind) + ":" + @debug.to_string(token.text()),
+            @debug.to_string(kind) +
+            ":" +
+            @debug.to_string(token.text().to_owned()),
           )
         }
       }

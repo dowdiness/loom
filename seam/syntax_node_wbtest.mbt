@@ -96,7 +96,7 @@ test "SyntaxNode::elements preserves mixed order and offsets" {
           "token:" +
           kind.0.to_string() +
           ":" +
-          tok.text() +
+          tok.text().to_owned() +
           "@" +
           tok.start().to_string() +
           "-" +
@@ -261,12 +261,11 @@ test "projection token cardinality helpers accept exactly one direct token" {
       CstElement::Token(CstToken::CstToken(number_kind, "2")),
     ]),
   )
-  match call.required_direct_token_of_kind(number_kind, message="one number") {
+  match call.required_token_of_kind(number_kind, message="one number") {
     Ok(tok) => inspect(tok.text(), content="2")
     Err(_) => fail("expected exactly one direct number")
   }
-  match
-    call.optional_direct_token_of_kind(RawKind(99), message="optional missing") {
+  match call.optional_token_of_kind(RawKind(99), message="optional missing") {
     Ok(None) => inspect("none", content="none")
     Ok(Some(_)) => fail("missing optional token should be None")
     Err(_) => fail("missing optional token should not error")
@@ -282,25 +281,18 @@ test "projection token text helpers return direct token text" {
       CstElement::Token(CstToken::CstToken(number_kind, "2")),
     ]),
   )
-  match
-    single.required_direct_token_text_of_kind(number_kind, message="one number") {
+  match single.required_token_text_of_kind(number_kind, message="one number") {
     Ok(text) => inspect(text, content="2")
     Err(_) => fail("expected exactly one direct number text")
   }
   match
-    single.optional_direct_token_text_of_kind(
-      number_kind,
-      message="optional number",
-    ) {
+    single.optional_token_text_of_kind(number_kind, message="optional number") {
     Ok(Some(text)) => inspect(text, content="2")
     Ok(None) => fail("present optional token text should be Some")
     Err(_) => fail("present optional token text should not error")
   }
   match
-    single.optional_direct_token_text_of_kind(
-      RawKind(99),
-      message="optional missing",
-    ) {
+    single.optional_token_text_of_kind(RawKind(99), message="optional missing") {
     Ok(None) => inspect("none", content="none")
     Ok(Some(_)) => fail("missing optional token text should be None")
     Err(_) => fail("missing optional token text should not error")
@@ -312,8 +304,7 @@ test "projection token text helpers return direct token text" {
       CstElement::Token(CstToken::CstToken(number_kind, "2")),
     ]),
   )
-  match
-    many.required_direct_tokens_text_of_kind(number_kind, message="numbers") {
+  match many.required_tokens_text_of_kind(number_kind, message="numbers") {
     Ok(texts) => {
       inspect(texts.length(), content="2")
       inspect(texts[0], content="1")
@@ -334,11 +325,7 @@ test "projection token text helpers reuse cardinality errors" {
     ]),
   )
 
-  match
-    call.optional_direct_token_text_of_kind(
-      number_kind,
-      message="optional text",
-    ) {
+  match call.optional_token_text_of_kind(number_kind, message="optional text") {
     Ok(_) => fail("two direct number texts should reject optional cardinality")
     Err(err) => {
       inspect(err.message, content="optional text")
@@ -352,10 +339,7 @@ test "projection token text helpers reuse cardinality errors" {
 
   let empty = SyntaxNode::from_cst(CstNode::new_unclassified(call_kind, []))
   match
-    empty.required_direct_token_text_of_kind(
-      number_kind,
-      message="required text",
-    ) {
+    empty.required_token_text_of_kind(number_kind, message="required text") {
     Ok(_) =>
       fail("missing direct token text should reject required cardinality")
     Err(err) => {
@@ -367,10 +351,7 @@ test "projection token text helpers reuse cardinality errors" {
     }
   }
   match
-    empty.required_direct_tokens_text_of_kind(
-      number_kind,
-      message="required texts",
-    ) {
+    empty.required_tokens_text_of_kind(number_kind, message="required texts") {
     Ok(_) =>
       fail("missing direct token texts should reject required cardinality")
     Err(err) => {
@@ -399,7 +380,7 @@ test "projection token cardinality helpers reject malformed direct slots" {
     ]),
   )
 
-  match call.expect_no_direct_tokens_of_kind(comma_kind, message="no comma") {
+  match call.expect_no_tokens_of_kind(comma_kind, message="no comma") {
     Ok(_) => fail("direct comma should be rejected")
     Err(err) => {
       inspect(err.message, content="no comma")
@@ -410,8 +391,7 @@ test "projection token cardinality helpers reject malformed direct slots" {
       inspect(err.end, content="2")
     }
   }
-  match
-    call.optional_direct_token_of_kind(number_kind, message="optional number") {
+  match call.optional_token_of_kind(number_kind, message="optional number") {
     Ok(_) => fail("two direct numbers should reject optional cardinality")
     Err(err) => {
       inspect(err.expectation == ExpectedOptional, content="true")
@@ -420,7 +400,7 @@ test "projection token cardinality helpers reject malformed direct slots" {
       inspect(err.end, content="3")
     }
   }
-  match call.required_direct_tokens_of_kind(number_kind, message="numbers") {
+  match call.required_tokens_of_kind(number_kind, message="numbers") {
     Ok(tokens) => {
       inspect(tokens.length(), content="2")
       inspect(tokens[0].text(), content="1")
@@ -442,7 +422,7 @@ test "projection token cardinality helpers do not accept nested callback tokens"
     CstNode::new_unclassified(method_kind, [CstElement::Node(callback)]),
   )
   match
-    call.required_direct_token_of_kind(
+    call.required_token_of_kind(
       number_kind,
       message="expected direct numeric argument",
     ) {
@@ -478,15 +458,14 @@ test "projection child cardinality helpers preserve direct child ranges" {
     ]),
   )
 
-  match root.required_direct_child_of_kind(other_kind, message="one other") {
+  match root.required_child_of_kind(other_kind, message="one other") {
     Ok(node) => {
       inspect(node.start(), content="2")
       inspect(node.end(), content="3")
     }
     Err(_) => fail("expected one other child")
   }
-  match
-    root.optional_direct_child_of_kind(child_kind, message="optional child") {
+  match root.optional_child_of_kind(child_kind, message="optional child") {
     Ok(_) => fail("two children should reject optional cardinality")
     Err(err) => {
       inspect(err.element == ChildElement, content="true")
@@ -498,7 +477,7 @@ test "projection child cardinality helpers preserve direct child ranges" {
   }
   inspect(root.child_of_kind(other_kind) is Some(_), content="true")
   inspect(
-    root.expect_no_direct_children_of_kind(RawKind(99), message="none") is Ok(_),
+    root.expect_no_children_of_kind(RawKind(99), message="none") is Ok(_),
     content="true",
   )
 }
@@ -1254,8 +1233,9 @@ test "SyntaxNode::text is offset-independent and matches span length" {
 /// Renders grouped elements compactly for grouping assertions:
 /// groups joined by " || ", elements by "|", tokens as `t<kind>:<text>@<start>-<end>`,
 /// nodes as `n<kind>@<start>-<end>`, empty groups as `_`.
-fn render_groups(groups : Array[Array[SyntaxElement]]) -> String {
+fn render_groups(groups : Array[ElementGroup]) -> String {
   groups
+  .map(g => g.elements().to_owned())
   .map(group => {
     if group.length() == 0 {
       "_"
@@ -1276,7 +1256,7 @@ fn render_groups(groups : Array[Array[SyntaxElement]]) -> String {
 }
 
 ///|
-test "SyntaxNode::direct_elements_grouped_by with no separator returns one group" {
+test "SyntaxNode::element_groups_by with no separator returns one group" {
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
     CstElement::Node(
@@ -1285,44 +1265,44 @@ test "SyntaxNode::direct_elements_grouped_by with no separator returns one group
       ]),
     ),
   ])
-  let groups = SyntaxNode::from_cst(root).direct_elements_grouped_by(RawKind(1))
+  let groups = SyntaxNode::from_cst(root).element_groups_by(RawKind(1))
   inspect(render_groups(groups), content="t9:a@0-1|n2@1-3")
 }
 
 ///|
-test "SyntaxNode::direct_elements_grouped_by leading separator yields empty first group" {
+test "SyntaxNode::element_groups_by leading separator yields empty first group" {
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
     CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
   ])
-  let groups = SyntaxNode::from_cst(root).direct_elements_grouped_by(RawKind(1))
+  let groups = SyntaxNode::from_cst(root).element_groups_by(RawKind(1))
   inspect(render_groups(groups), content="_ || t9:a@1-2")
 }
 
 ///|
-test "SyntaxNode::direct_elements_grouped_by trailing separator yields empty last group" {
+test "SyntaxNode::element_groups_by trailing separator yields empty last group" {
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
     CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
   ])
-  let groups = SyntaxNode::from_cst(root).direct_elements_grouped_by(RawKind(1))
+  let groups = SyntaxNode::from_cst(root).element_groups_by(RawKind(1))
   inspect(render_groups(groups), content="t9:a@0-1 || _")
 }
 
 ///|
-test "SyntaxNode::direct_elements_grouped_by doubled separator yields empty middle group" {
+test "SyntaxNode::element_groups_by doubled separator yields empty middle group" {
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
     CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
     CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
     CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
   ])
-  let groups = SyntaxNode::from_cst(root).direct_elements_grouped_by(RawKind(1))
+  let groups = SyntaxNode::from_cst(root).element_groups_by(RawKind(1))
   inspect(render_groups(groups), content="t9:a@0-1 || _ || t9:b@3-4")
 }
 
 ///|
-test "SyntaxNode::direct_elements_grouped_by filters trivia when trivia_kind given" {
+test "SyntaxNode::element_groups_by filters trivia when trivia_kind given" {
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
     CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
@@ -1331,17 +1311,14 @@ test "SyntaxNode::direct_elements_grouped_by filters trivia when trivia_kind giv
     CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
   ])
   let sn = SyntaxNode::from_cst(root)
-  let filtered = sn.direct_elements_grouped_by(
-    RawKind(1),
-    trivia_kind=Some(RawKind(8)),
-  )
+  let filtered = sn.element_groups_by(RawKind(1), trivia_kind=Some(RawKind(8)))
   inspect(render_groups(filtered), content="t9:a@0-1 || t9:b@4-5")
-  let kept = sn.direct_elements_grouped_by(RawKind(1))
+  let kept = sn.element_groups_by(RawKind(1))
   inspect(render_groups(kept), content="t9:a@0-1|t8: @1-2 || t8: @3-4|t9:b@4-5")
 }
 
 ///|
-test "SyntaxNode::direct_elements_grouped_by keeps mixed node+token groups in source order" {
+test "SyntaxNode::element_groups_by keeps mixed node+token groups in source order" {
   // stack-call shape: `stack(arg1, arg2a arg2b, 42)` with delimiters in edge groups
   let arg = (kind : Int32, text : String) => {
     CstElement::Node(
@@ -1361,7 +1338,7 @@ test "SyntaxNode::direct_elements_grouped_by keeps mixed node+token groups in so
     CstElement::Token(CstToken::CstToken(RawKind(4), "42")),
     CstElement::Token(CstToken::CstToken(RawKind(7), ")")),
   ])
-  let groups = SyntaxNode::from_cst(root, offset=10).direct_elements_grouped_by(
+  let groups = SyntaxNode::from_cst(root, offset=10).element_groups_by(
     RawKind(1),
   )
   inspect(
@@ -1371,8 +1348,8 @@ test "SyntaxNode::direct_elements_grouped_by keeps mixed node+token groups in so
 }
 
 ///|
-test "SyntaxNode::direct_elements_grouped_by on empty node returns one empty group" {
-  let groups = SyntaxNode::from_cst(CstNode::new_unclassified(RawKind(0), [])).direct_elements_grouped_by(
+test "SyntaxNode::element_groups_by on empty node returns one empty group" {
+  let groups = SyntaxNode::from_cst(CstNode::new_unclassified(RawKind(0), [])).element_groups_by(
     RawKind(1),
   )
   inspect(groups.length(), content="1")
@@ -1380,7 +1357,7 @@ test "SyntaxNode::direct_elements_grouped_by on empty node returns one empty gro
 }
 
 ///|
-test "SyntaxNode::direct_elements_grouped_by does not split on nodes sharing the separator kind" {
+test "SyntaxNode::element_groups_by does not split on nodes sharing the separator kind" {
   let root = CstNode::new_unclassified(RawKind(0), [
     CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
     CstElement::Node(
@@ -1390,6 +1367,6 @@ test "SyntaxNode::direct_elements_grouped_by does not split on nodes sharing the
     ),
     CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
   ])
-  let groups = SyntaxNode::from_cst(root).direct_elements_grouped_by(RawKind(1))
+  let groups = SyntaxNode::from_cst(root).element_groups_by(RawKind(1))
   inspect(render_groups(groups), content="t9:a@0-1|n1@1-2|t9:b@2-3")
 }

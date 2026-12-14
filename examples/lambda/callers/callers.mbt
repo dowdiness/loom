@@ -213,7 +213,7 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn enter_node(self, node) {
         Some(param_list) =>
           for tok in param_list.tokens() {
             if @syntax.SyntaxKind::from_raw(tok.kind()) == @syntax.IdentToken {
-              let name = tok.text()
+              let name = tok.text().to_owned()
               names.push(name)
               self.defs.push({
                 name,
@@ -228,7 +228,7 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn enter_node(self, node) {
         None =>
           match ident_after_lead(node, @syntax.LambdaToken) {
             Some(tok) => {
-              let name = tok.text()
+              let name = tok.text().to_owned()
               names.push(name)
               self.defs.push({
                 name,
@@ -257,7 +257,7 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn enter_node(self, node) {
       match name_token {
         Some(tok) =>
           self.defs.push({
-            name: tok.text(),
+            name: tok.text().to_owned(),
             scope: outer_scope,
             start: node.start(),
             end: node.end(),
@@ -276,7 +276,7 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn enter_node(self, node) {
           let names : Array[String] = []
           for tok in node.tokens() {
             if @syntax.SyntaxKind::from_raw(tok.kind()) == @syntax.IdentToken {
-              let name = tok.text()
+              let name = tok.text().to_owned()
               names.push(name)
               self.defs.push({
                 name,
@@ -301,7 +301,7 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn enter_node(self, node) {
     @syntax.VarRef => {
       match node.token_of_kind(@syntax.IdentToken.to_raw()) {
         Some(tok) => {
-          let name = tok.text()
+          let name = tok.text().to_owned()
           self.calls.push({
             callee: name,
             resolved_scope: resolve_in_stack(name, self.stack),

@@ -70,7 +70,7 @@ fn required_token(
   kind : SyntaxKind,
   message : String,
 ) -> Result[@seam.SyntaxToken, String] {
-  match node.required_direct_token_of_kind(kind.to_raw(), message~) {
+  match node.required_token_of_kind(kind.to_raw(), message~) {
     Ok(token) => Ok(token)
     Err(error) => Err(shape_error(error))
   }
@@ -82,7 +82,7 @@ fn required_child(
   kind : SyntaxKind,
   message : String,
 ) -> Result[@seam.SyntaxNode, String] {
-  match node.required_direct_child_of_kind(kind.to_raw(), message~) {
+  match node.required_child_of_kind(kind.to_raw(), message~) {
     Ok(child) => Ok(child)
     Err(error) => Err(shape_error(error))
   }
@@ -93,7 +93,12 @@ fn token_with_role(
   role : GraphTokenRole,
   token : @seam.SyntaxToken,
 ) -> GraphToken {
-  GraphToken(role~, text=token.text(), start=token.start(), end=token.end())
+  GraphToken(
+    role~,
+    text=token.text().to_owned(),
+    start=token.start(),
+    end=token.end(),
+  )
 }
 
 ///|
@@ -123,7 +128,7 @@ fn project_argument(
     Ok(child) => child
     Err(message) => return Err(message)
   }
-  let name = name_syntax.text()
+  let name = name_syntax.text().to_owned()
   let name_token = token_with_role(ParameterName, name_syntax)
   let value_tokens : Array[GraphToken] = []
   let value_kind = match value.token_of_kind(NumberToken.to_raw()) {
@@ -255,9 +260,9 @@ fn project_binding(node : @seam.SyntaxNode) -> Result[RawGraphNode, String] {
   }
   Ok(
     RawGraphNode(
-      binding=binding_syntax.text(),
+      binding=binding_syntax.text().to_owned(),
       binding_token=token_with_role(NodeBindingName, binding_syntax),
-      constructor_name=constructor_syntax.text(),
+      constructor_name=constructor_syntax.text().to_owned(),
       constructor_token=token_with_role(ConstructorName, constructor_syntax),
       params~,
       output_tokens~,

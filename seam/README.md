@@ -116,8 +116,8 @@ into a semantic model. Prefer the explicit direct-child helpers for that work:
   node children only.
 - `nodes_and_tokens()` keeps the direct node/token sequence available when
   order matters, such as binary operator + operand pairs.
-- `required_direct_*`, `optional_direct_*`, `required_direct_*s`, and
-  `expect_no_direct_*s` helpers validate zero/optional/one/many cardinality and
+- `required_*`, `optional_*`, `required_*s`, and
+  `expect_no_*s` helpers validate zero/optional/one/many cardinality and
   return `ProjectionShapeError` with the projection-supplied message plus source
   range and actual count.
 - `elements()`, `children()`, and `tokens()` also operate on direct children

@@ -5,7 +5,7 @@ fn collect_leaf_texts(node : @seam.SyntaxNode) -> String {
   fn walk(n : @seam.SyntaxNode) -> Unit {
     for elem in n.elements() {
       match elem {
-        @seam.SyntaxElement::Token(t) => parts.push(t.text())
+        @seam.SyntaxElement::Token(t) => parts.push(t.text().to_owned())
         @seam.SyntaxElement::Node(child) => walk(child)
       }
     }

@@ -54,7 +54,7 @@ pub fn convert_from_cst(n : @seam.SyntaxNode) -> TypedTerm {
     }
     @syntax.SyntaxKind::VarRef =>
       match n.token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw()) {
-        Some(t) => TypedTerm::Var(t.text())
+        Some(t) => TypedTerm::Var(t.text().to_owned())
         None => TypedTerm::Error("malformed variable reference: missing name")
       }
     @syntax.SyntaxKind::HoleLiteral => TypedTerm::Hole(0)
@@ -183,7 +183,7 @@ fn convert_legacy_lambda(n : @seam.SyntaxNode, body : TypedTerm) -> TypedTerm {
             None => Some(TError)
           }
       }
-      TypedTerm::Lam(t.text(), annot, body)
+      TypedTerm::Lam(t.text().to_owned(), annot, body)
     }
   }
 }
@@ -313,7 +313,7 @@ fn convert_let_def_entry(n : @seam.SyntaxNode) -> (String, TypedTerm) {
   match ident {
     None => ("", TypedTerm::Error("malformed let definition: missing name"))
     Some(t) => {
-      let name = t.text()
+      let name = t.text().to_owned()
       let init_term = match init {
         Some(e) => convert_function_body(e)
         None => TypedTerm::Error("missing LetDef init")
@@ -357,7 +357,7 @@ fn convert_param_list(pl : @seam.SyntaxNode) -> Array[(String, Type?)] {
             }
             None => ()
           }
-          pending_name = Some(t.text())
+          pending_name = Some(t.text().to_owned())
         } else if kind == @syntax.SyntaxKind::CommaToken ||
           kind == @syntax.SyntaxKind::RightParenToken {
           // Flush on comma or closing paren

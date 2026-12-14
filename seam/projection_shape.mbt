@@ -129,7 +129,7 @@ fn child_shape_error(
 ///
 /// Returns `Err` with the projection-supplied message and the matching token
 /// span when one or more tokens are present.
-pub fn SyntaxNode::expect_no_direct_tokens_of_kind(
+pub fn SyntaxNode::expect_no_tokens_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,
@@ -144,7 +144,7 @@ pub fn SyntaxNode::expect_no_direct_tokens_of_kind(
 
 ///|
 /// Accept zero or one direct token of `kind`; reject two or more.
-pub fn SyntaxNode::optional_direct_token_of_kind(
+pub fn SyntaxNode::optional_token_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,
@@ -159,7 +159,7 @@ pub fn SyntaxNode::optional_direct_token_of_kind(
 
 ///|
 /// Require exactly one direct token of `kind`.
-pub fn SyntaxNode::required_direct_token_of_kind(
+pub fn SyntaxNode::required_token_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,
@@ -173,7 +173,7 @@ pub fn SyntaxNode::required_direct_token_of_kind(
 
 ///|
 /// Require at least one direct token of `kind`, preserving source order.
-pub fn SyntaxNode::required_direct_tokens_of_kind(
+pub fn SyntaxNode::required_tokens_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,
@@ -189,15 +189,15 @@ pub fn SyntaxNode::required_direct_tokens_of_kind(
 ///|
 /// Accept zero or one direct token of `kind`, returning only token text.
 ///
-/// Reuses `optional_direct_token_of_kind`, so malformed cardinality returns the
+/// Reuses `optional_token_of_kind`, so malformed cardinality returns the
 /// same `ProjectionShapeError` callers would get from the lower-level helper.
-pub fn SyntaxNode::optional_direct_token_text_of_kind(
+pub fn SyntaxNode::optional_token_text_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,
 ) -> Result[String?, ProjectionShapeError] {
-  match self.optional_direct_token_of_kind(kind, message~) {
-    Ok(Some(token)) => Ok(Some(token.text()))
+  match self.optional_token_of_kind(kind, message~) {
+    Ok(Some(token)) => Ok(Some(token.text().to_owned()))
     Ok(None) => Ok(None)
     Err(err) => Err(err)
   }
@@ -206,14 +206,14 @@ pub fn SyntaxNode::optional_direct_token_text_of_kind(
 ///|
 /// Require exactly one direct token of `kind`, returning only token text.
 ///
-/// Reuses `required_direct_token_of_kind`, preserving its cardinality errors.
-pub fn SyntaxNode::required_direct_token_text_of_kind(
+/// Reuses `required_token_of_kind`, preserving its cardinality errors.
+pub fn SyntaxNode::required_token_text_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,
 ) -> Result[String, ProjectionShapeError] {
-  match self.required_direct_token_of_kind(kind, message~) {
-    Ok(token) => Ok(token.text())
+  match self.required_token_of_kind(kind, message~) {
+    Ok(token) => Ok(token.text().to_owned())
     Err(err) => Err(err)
   }
 }
@@ -222,21 +222,21 @@ pub fn SyntaxNode::required_direct_token_text_of_kind(
 /// Require at least one direct token of `kind`, returning token text in source
 /// order.
 ///
-/// Reuses `required_direct_tokens_of_kind`, preserving its cardinality errors.
-pub fn SyntaxNode::required_direct_tokens_text_of_kind(
+/// Reuses `required_tokens_of_kind`, preserving its cardinality errors.
+pub fn SyntaxNode::required_tokens_text_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,
 ) -> Result[Array[String], ProjectionShapeError] {
-  match self.required_direct_tokens_of_kind(kind, message~) {
-    Ok(tokens) => Ok(tokens.map(token => token.text()))
+  match self.required_tokens_of_kind(kind, message~) {
+    Ok(tokens) => Ok(tokens.map(token => token.text().to_owned()))
     Err(err) => Err(err)
   }
 }
 
 ///|
 /// Require zero direct child nodes of `kind`.
-pub fn SyntaxNode::expect_no_direct_children_of_kind(
+pub fn SyntaxNode::expect_no_children_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,
@@ -251,7 +251,7 @@ pub fn SyntaxNode::expect_no_direct_children_of_kind(
 
 ///|
 /// Accept zero or one direct child node of `kind`; reject two or more.
-pub fn SyntaxNode::optional_direct_child_of_kind(
+pub fn SyntaxNode::optional_child_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,
@@ -266,7 +266,7 @@ pub fn SyntaxNode::optional_direct_child_of_kind(
 
 ///|
 /// Require exactly one direct child node of `kind`.
-pub fn SyntaxNode::required_direct_child_of_kind(
+pub fn SyntaxNode::required_child_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,
@@ -280,7 +280,7 @@ pub fn SyntaxNode::required_direct_child_of_kind(
 
 ///|
 /// Require at least one direct child node of `kind`, preserving source order.
-pub fn SyntaxNode::required_direct_children_of_kind(
+pub fn SyntaxNode::required_children_of_kind(
   self : SyntaxNode,
   kind : RawKind,
   message~ : String,

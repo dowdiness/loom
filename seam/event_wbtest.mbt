@@ -87,7 +87,7 @@ test "build_tree: distinct node kinds token kinds and text stay distinct" {
     .children()
     .map(node => {
       let token = node.tokens().head().unwrap()
-      (node.kind(), token.kind(), token.text())
+      (node.kind(), token.kind(), token.text().to_owned())
     })
     .to_array()
   assert_eq(actual, expected)

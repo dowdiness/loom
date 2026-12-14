@@ -271,9 +271,8 @@ The direct-visible-child contract is:
 - `RepeatGroup` nodes are transparent, so repeated grammar elements appear as
   direct siblings.
 - Ordinary nested nodes are not searched.
-- `elements()`, `children()`, and `tokens()` also operate on direct children
-  only; use `direct_*` names for kind-filtered queries so the boundary is
-  visible at the call site.
+- `elements()`, `children()`, `tokens()`, `child_of_kind()`, and `token_of_kind()`
+  all operate on direct children only.
 
 `token_text(kind)` is a display-oriented convenience for typed views and JSON
 presentation where an empty string is an acceptable fallback. Do not use it for
@@ -359,8 +358,9 @@ recursive walk directly.
 
 Before shipping projection code, check:
 
-- Does each semantic slot use `direct_*`, `nth_child`, `first_child`,
-  `nodes_and_tokens`, or another direct helper?
+- Does each semantic slot use `child_of_kind`, `token_of_kind`, `required_*`,
+  `optional_*`, `nth_child`, `first_child`, `nodes_and_tokens`, or another
+  direct-child helper?
 - Are parser diagnostics checked before producing a trusted semantic model?
 - If the projection is stateful, does malformed parser or projection state retain
   the last-good semantic document instead of replacing it?
@@ -372,4 +372,4 @@ Before shipping projection code, check:
   a recursive descendant search?
 
 See [ADR 2026-05-25](../decisions/2026-05-25-direct-cst-projection-queries.md)
-for the decision behind the `direct_*` helper names and cardinality helpers.
+for the decision behind direct-child projection queries and cardinality helpers.

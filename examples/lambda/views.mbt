@@ -62,7 +62,7 @@ fn param_names_from_param_list(node : @seam.SyntaxNode) -> Array[String] {
     match elem {
       @seam.SyntaxElement::Token(t) =>
         if @syntax.SyntaxKind::from_raw(t.kind()) == @syntax.IdentToken {
-          Some(t.text())
+          Some(t.text().to_owned())
         } else {
           None
         }
@@ -79,7 +79,7 @@ pub fn LambdaExprView::params(self : LambdaExprView) -> Array[String] {
     Some(param_list) => param_names_from_param_list(param_list)
     None =>
       match self.node.token_of_kind(@syntax.IdentToken.to_raw()) {
-        Some(t) if !t.text_view().is_empty() => [t.text()]
+        Some(t) if !t.text().is_empty() => [t.text().to_owned()]
         _ => []
       }
   }
@@ -435,7 +435,9 @@ pub impl @seam.AstView for VarRefView with fn syntax_node(self) {
 
 ///|
 pub fn VarRefView::name(self : VarRefView) -> String {
-  self.node.token_of_kind(@syntax.IdentToken.to_raw()).map_or("", t => t.text())
+  self.node
+  .token_of_kind(@syntax.IdentToken.to_raw())
+  .map_or("", t => t.text().to_owned())
 }
 
 ///|
@@ -472,7 +474,9 @@ pub impl @seam.AstView for LetDefView with fn syntax_node(self) {
 ///|
 /// The binding name (first IdentToken in the node).
 pub fn LetDefView::name(self : LetDefView) -> String {
-  self.node.token_of_kind(@syntax.IdentToken.to_raw()).map_or("", t => t.text())
+  self.node
+  .token_of_kind(@syntax.IdentToken.to_raw())
+  .map_or("", t => t.text().to_owned())
 }
 
 ///|

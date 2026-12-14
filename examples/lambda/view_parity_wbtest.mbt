@@ -87,21 +87,21 @@ test "property: ifexpr_proj accessors match raw projections" {
     inspect(proj.syntax_node() == ifexpr_child, content="true")
 
     // Invariant 2: Accessor parity — condition is required
-    let cond_raw = ifexpr_child.required_direct_child_of_kind(
+    let cond_raw = ifexpr_child.required_child_of_kind(
       @syntax.IfCondition.to_raw(),
       message="",
     )
     inspect(proj.condition() == cond_raw, content="true")
 
     // then_branch is required
-    let then_raw = ifexpr_child.required_direct_child_of_kind(
+    let then_raw = ifexpr_child.required_child_of_kind(
       @syntax.IfThen.to_raw(),
       message="",
     )
     inspect(proj.then_branch() == then_raw, content="true")
 
     // else_branch is optional
-    let else_raw = ifexpr_child.optional_direct_child_of_kind(
+    let else_raw = ifexpr_child.optional_child_of_kind(
       @syntax.IfElse.to_raw(),
       message="",
     )
@@ -244,7 +244,7 @@ test "lambda_proj_parity" {
   inspect(@syntax.LambdaExprProj::cast(lam_child) is Some(_), content="true")
   let proj = @syntax.LambdaExprProj::cast(lam_child).unwrap()
   inspect(proj.syntax_node() == lam_child, content="true")
-  let body_raw = lam_child.required_direct_child_of_kind(
+  let body_raw = lam_child.required_child_of_kind(
     @syntax.LambdaBody.to_raw(),
     message="",
   )

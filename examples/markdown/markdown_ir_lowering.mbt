@@ -168,16 +168,16 @@ fn typed_inline_html_semantic_text(
           IndentationToken => {
             let token_column = visual_column_at_offset(source, token.start())
             let stripped = strip_visual_columns(
-              token.text(),
+              token.text().to_owned(),
               token_column,
               (content_column - token_column).max(0),
             )
-            if stripped != token.text() {
+            if stripped != token.text().to_owned() {
               crosses_structural_prefix = true
             }
             buf.write_string(stripped)
           }
-          _ => buf.write_string(token.text())
+          _ => buf.write_stringview(token.text())
         }
       }
       @seam.SyntaxElement::Node(child) => buf.write_string(child.text())
@@ -242,7 +242,7 @@ fn lower_typed_inline_angle_node(
 ///|
 fn lower_inline_text_token(token : @seam.SyntaxToken) -> MarkdownIR {
   MarkdownIR::text(
-    strip_backslash_escapes(token.text()),
+    strip_backslash_escapes(token.text().to_owned()),
     origin_from_token(token),
   )
 }
@@ -545,22 +545,22 @@ fn lower_code_span_with_source(
             }
             let token_column = visual_column_at_offset(source, token.start())
             let stripped = strip_visual_columns(
-              token.text(),
+              token.text().to_owned(),
               token_column,
               (continuation_content_column - token_column).max(0),
             )
-            if stripped != token.text() {
+            if stripped != token.text().to_owned() {
               crosses_structural_prefix = true
             }
             buf.write_string(stripped)
           }
           BacktickToken =>
             if token.start() != node.start() && token.end() != node.end() {
-              buf.write_string(token.text())
+              buf.write_stringview(token.text())
               content_tokens.push(origin_from_token(token))
             }
           _ => {
-            buf.write_string(token.text())
+            buf.write_stringview(token.text())
             content_tokens.push(origin_from_token(token))
           }
         }
@@ -615,12 +615,13 @@ fn lower_literal_link_token(
   let origin = origin_from_token(token)
   match kind {
     TextToken => Some(lower_inline_text_token(token))
-    BacktickToken => Some(MarkdownIR::text(token.text(), origin))
+    BacktickToken => Some(MarkdownIR::text(token.text().to_owned(), origin))
     NewlineToken => Some(MarkdownIR::soft_break(origin))
     // This helper is used exclusively for the parser-confirmed
     // LiteralLinkDisposition envelope.  Its recovery tokens spell literal
     // Markdown, unlike recovery elsewhere in the document.
-    ErrorToken | ErrorNode => Some(MarkdownIR::text(token.text(), origin))
+    ErrorToken | ErrorNode =>
+      Some(MarkdownIR::text(token.text().to_owned(), origin))
     _ => delimiter_text(kind).map(text => MarkdownIR::text(text, origin))
   }
 }
@@ -689,7 +690,7 @@ fn lower_literal_link_node_atoms(
           // source tokens.
           append_escaped_inline_delimiter_ir(
             atoms,
-            token.text(),
+            token.text().to_owned(),
             origin_from_token(token),
             true,
           )
@@ -832,12 +833,12 @@ fn lower_link_node_atoms_with_diags(
             in_angle_destination = false
           }
           LeftParenToken if past_bracket && in_angle_destination => {
-            destination_buf.write_string(token.text())
+            destination_buf.write_stringview(token.text())
             destination_origins.push(origin_from_token(token))
           }
           LeftParenToken if past_bracket => {
             url_depth = url_depth + 1
-            destination_buf.write_string(token.text())
+            destination_buf.write_stringview(token.text())
             destination_origins.push(origin_from_token(token))
           }
           RightParenToken if url_depth > 1 || in_angle_destination => {
@@ -845,7 +846,7 @@ fn lower_link_node_atoms_with_diags(
             if in_angle_destination {
               url_depth = url_depth + 1
             }
-            destination_buf.write_string(token.text())
+            destination_buf.write_stringview(token.text())
             destination_origins.push(origin_from_token(token))
           }
           RightParenToken if url_depth == 1 => {
@@ -858,20 +859,22 @@ fn lower_link_node_atoms_with_diags(
               token.text().has_prefix("<") {
               in_angle_destination = true
             }
-            destination_buf.write_string(token.text())
+            destination_buf.write_stringview(token.text())
             destination_origins.push(origin)
             if in_angle_destination && token.text().has_suffix(">") {
               in_angle_destination = false
             }
           }
           _ if url_depth > 0 => {
-            destination_buf.write_string(token.text())
+            destination_buf.write_stringview(token.text())
             destination_origins.push(origin_from_token(token))
           }
           TextToken if !past_bracket => {
             let origin = origin_from_token(token)
-            let text = strip_backslash_escapes(token.text())
-            let literal_marker = is_literal_emphasis_marker_text(token.text())
+            let text = strip_backslash_escapes(token.text().to_owned())
+            let literal_marker = is_literal_emphasis_marker_text(
+              token.text().to_owned(),
+            )
             if previous_was_escaped_backtick ||
               previous_was_literal_emphasis_marker ||
               literal_marker {
@@ -880,7 +883,7 @@ fn lower_link_node_atoms_with_diags(
               display.push(MarkdownIR::text(text, origin))
             }
             preceding_text_ends_escaped = text_ends_with_odd_backslashes(
-              token.text(),
+              token.text().to_owned(),
             )
             previous_was_escaped_backtick = false
             previous_was_literal_emphasis_marker = literal_marker
@@ -891,12 +894,12 @@ fn lower_link_node_atoms_with_diags(
             if escaped {
               append_escaped_inline_delimiter_ir(
                 display,
-                token.text(),
+                token.text().to_owned(),
                 origin,
                 true,
               )
             } else {
-              display.push(MarkdownIR::text(token.text(), origin))
+              display.push(MarkdownIR::text(token.text().to_owned(), origin))
             }
             preceding_text_ends_escaped = false
             previous_was_escaped_backtick = escaped
@@ -907,7 +910,7 @@ fn lower_link_node_atoms_with_diags(
             display.push(
               MarkdownIR::raw(
                 context.source_id,
-                token.text(),
+                token.text().to_owned(),
                 origin,
                 (context.diagnostics_in_origin)(origin),
               ),
@@ -1329,7 +1332,7 @@ fn lower_container_child_with_diags(
 ///|
 fn list_marker_from_node(node : @seam.SyntaxNode) -> UnorderedListMarker? {
   match node.token_of_kind(ListMarkerToken.to_raw()) {
-    Some(marker) => unordered_list_marker_from_text(marker.text())
+    Some(marker) => unordered_list_marker_from_text(marker.text().to_owned())
     None => None
   }
 }
@@ -1337,7 +1340,7 @@ fn list_marker_from_node(node : @seam.SyntaxNode) -> UnorderedListMarker? {
 ///|
 fn ordered_list_marker_from_node(node : @seam.SyntaxNode) -> OrderedListMarker? {
   match node.token_of_kind(OrderedListMarkerToken.to_raw()) {
-    Some(marker) => ordered_list_marker_from_text(marker.text())
+    Some(marker) => ordered_list_marker_from_text(marker.text().to_owned())
     None => None
   }
 }
@@ -1574,7 +1577,7 @@ fn code_block_info(node : @seam.SyntaxNode) -> String {
   }
   match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
     Some(fence_token) => {
-      let text = fence_token.text()
+      let text = fence_token.text().to_owned()
       let i = count_leading_fence_characters(text)
       if i < text.length() {
         commonmark_info_string_language(
@@ -1883,23 +1886,24 @@ fn html_block_value(node : @seam.SyntaxNode, source : String?) -> String {
             let column = visual_column_at_offset(source, token.start())
             buf.write_string(
               strip_visual_columns(
-                token.text(),
+                token.text().to_owned(),
                 column,
                 (container_column - column).max(0),
               ),
             )
           }
-          IndentationToken if !in_html => buf.write_string(token.text())
+          IndentationToken if !in_html => buf.write_stringview(token.text())
           IndentationToken => ()
           HtmlBlockOpenToken => {
             in_html = true
             // NB: HtmlBlockOpen text does not include the trailing newline;
             // the lexer emits that separately as a NewlineToken.
-            buf.write_string(token.text())
+            buf.write_stringview(token.text())
           }
           // Defensive: the parser guarantees HtmlBlockOpenToken is first, so
           // in_html is always true here for well-formed CSTs.
-          HtmlTextToken | TextToken if in_html => buf.write_string(token.text())
+          HtmlTextToken | TextToken if in_html =>
+            buf.write_stringview(token.text())
           // HTML block parsing emits newline runs as NewlineToken; BlankLineToken
           // remains structural outside code blocks.
           NewlineToken if in_html => buf.write_string("\n")

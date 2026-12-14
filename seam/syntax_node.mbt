@@ -28,13 +28,10 @@ pub fn SyntaxToken::kind(self : SyntaxToken) -> RawKind {
 }
 
 ///|
-pub fn SyntaxToken::text(self : SyntaxToken) -> String {
-  self.cst.text().to_owned()
-}
 
 ///|
 /// Zero-copy view of this token's text.
-pub fn SyntaxToken::text_view(self : SyntaxToken) -> StringView {
+pub fn SyntaxToken::text(self : SyntaxToken) -> StringView {
   self.cst.text()
 }
 
@@ -278,68 +275,6 @@ pub fn SyntaxNode::nodes_and_tokens(
     }
   }
   (nodes, tokens)
-}
-
-///|
-/// How one direct element affects separator grouping: a separator token opens
-/// the next group, any other (non-trivia) element joins the current group.
-/// `StartGroup` carries the separator token so span-aware consumers
-/// (`direct_element_groups_by`) can read slot boundaries during the walk.
-priv enum GroupOp {
-  StartGroup(SyntaxToken)
-  AppendElement(SyntaxElement)
-}
-
-///|
-/// Classify one direct element for `direct_elements_grouped_by`: separator
-/// tokens become `StartGroup`, filtered trivia becomes `None`, everything
-/// else is `AppendElement`. Separator classification wins over trivia when
-/// the two kinds collide.
-fn element_to_group_op(
-  elem : SyntaxElement,
-  separator : RawKind,
-  trivia_kind : RawKind?,
-) -> GroupOp? {
-  match elem {
-    Token(t) if t.kind() == separator => Some(StartGroup(t))
-    Token(t) if trivia_kind is Some(k) && t.kind() == k => None
-    _ => Some(AppendElement(elem))
-  }
-}
-
-///|
-/// Apply one grouping operation to the builder state.
-fn apply_group_op(groups : Array[Array[SyntaxElement]], op : GroupOp) -> Unit {
-  match op {
-    StartGroup(_) => groups.push([])
-    AppendElement(elem) => groups[groups.length() - 1].push(elem)
-  }
-}
-
-///|
-/// Split direct children into element groups delimited by `separator` tokens.
-///
-/// N separator tokens always yield N+1 groups; empty groups are preserved
-/// (leading, trailing, and doubled separators), so element-slot boundaries
-/// are never silently dropped. Separator tokens themselves appear in no
-/// group, and only *tokens* of the separator kind split — nodes sharing the
-/// raw kind do not. When `trivia_kind` is provided, tokens of that kind are
-/// excluded from groups (same convention as `nodes_and_tokens`).
-///
-pub fn SyntaxNode::direct_elements_grouped_by(
-  self : SyntaxNode,
-  separator : RawKind,
-  trivia_kind~ : RawKind? = None,
-) -> Array[Array[SyntaxElement]] {
-  // Builder state: groups grows append-only while streaming the element iter.
-  let groups : Array[Array[SyntaxElement]] = [[]]
-  for elem in self.elements() {
-    match element_to_group_op(elem, separator, trivia_kind) {
-      Some(op) => apply_group_op(groups, op)
-      None => ()
-    }
-  }
-  groups
 }
 
 ///|

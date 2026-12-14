@@ -31,7 +31,7 @@ fn project_settings(
 ) -> Result[Array[RawSetting], Array[String]] {
   // Rule 1: the document root must contain a single JSON object.
   let object = match
-    root.required_direct_child_of_kind(
+    root.required_child_of_kind(
       @json.SyntaxKind::ObjectNode.to_raw(),
       message="settings document root must be a JSON object",
     ) {
@@ -46,7 +46,7 @@ fn project_settings(
       @json.SyntaxKind::MemberNode.to_raw(),
     ) {
     let key_token = match
-      member_node.required_direct_token_of_kind(
+      member_node.required_token_of_kind(
         @json.SyntaxKind::StringToken.to_raw(),
         message="settings member must have a string key",
       ) {
@@ -59,13 +59,13 @@ fn project_settings(
     let key = @json.parse_json_string(key_token.text())
     // Rule 2: a member's value must be a JSON number.
     let number_token = match
-      member_node.required_direct_child_of_kind(
+      member_node.required_child_of_kind(
         @json.SyntaxKind::NumberValue.to_raw(),
         message="value of '" + key + "' must be a number",
       ) {
       Ok(number_value) =>
         match
-          number_value.required_direct_token_of_kind(
+          number_value.required_token_of_kind(
             @json.SyntaxKind::NumberToken.to_raw(),
             message="value of '" + key + "' must be a number literal",
           ) {
@@ -83,7 +83,10 @@ fn project_settings(
     let value = @string.parse_double(number_token.text()) catch {
       _ => {
         errors.push(
-          "value of '" + key + "' is not a valid number: " + number_token.text(),
+          "value of '" +
+          key +
+          "' is not a valid number: " +
+          number_token.text().to_owned(),
         )
         continue
       }
