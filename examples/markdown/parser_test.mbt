@@ -12,11 +12,11 @@ fn heading_form_token_kinds(source : String) -> String {
     if node_kind is HeadingNode {
       let atx_kind : @markdown.SyntaxKind = AtxHeadingMarkerToken
       let setext_kind : @markdown.SyntaxKind = SetextHeadingUnderlineToken
-      match node.direct_token_of_kind(atx_kind.to_raw()) {
+      match node.token_of_kind(atx_kind.to_raw()) {
         Some(_) => kinds.push(@debug.to_string(atx_kind))
         None => ()
       }
-      match node.direct_token_of_kind(setext_kind.to_raw()) {
+      match node.token_of_kind(setext_kind.to_raw()) {
         Some(_) => kinds.push(@debug.to_string(setext_kind))
         None => ()
       }

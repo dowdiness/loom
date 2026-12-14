@@ -175,11 +175,11 @@ test "SyntaxNode::direct_token_of_kind returns first matching token" {
     CstElement::Token(dot),
   ])
   let sn = SyntaxNode::from_cst(root)
-  match sn.direct_token_of_kind(RawKind(2)) {
+  match sn.token_of_kind(RawKind(2)) {
     Some(t) => inspect(t.text(), content=".")
     None => inspect("none", content=".")
   }
-  match sn.direct_token_of_kind(RawKind(99)) {
+  match sn.token_of_kind(RawKind(99)) {
     Some(_) => inspect("found", content="none")
     None => inspect("none", content="none")
   }
@@ -196,7 +196,7 @@ test "SyntaxNode::direct_tokens_of_kind collects all matching tokens" {
     CstElement::Token(plus2),
   ])
   let sn = SyntaxNode::from_cst(root)
-  let ops = sn.direct_tokens_of_kind(RawKind(5)).to_array()
+  let ops = sn.tokens_of_kind(RawKind(5)).to_array()
   inspect(ops.length(), content="2")
   inspect(ops[0].start(), content="0")
   inspect(ops[1].start(), content="2")
@@ -213,13 +213,11 @@ test "direct query helpers expose direct tokens and nodes only" {
     CstElement::Node(child),
   ])
   let sn = SyntaxNode::from_cst(root)
-  let numbers = sn.direct_tokens_of_kind(RawKind(5)).to_array()
-  let children = sn.direct_children_of_kind(RawKind(20)).to_array()
+  let numbers = sn.tokens_of_kind(RawKind(5)).to_array()
+  let children = sn.children_of_kind(RawKind(20)).to_array()
   inspect(numbers.length(), content="1")
-  inspect(sn.direct_token_of_kind(RawKind(5)) is Some(_), content="true")
-  inspect(sn.direct_token_of_kind(RawKind(6)) is None, content="true")
-  inspect(sn.has_direct_token_of_kind(RawKind(5)), content="true")
-  inspect(sn.has_direct_token_of_kind(RawKind(6)), content="false")
+  inspect(sn.token_of_kind(RawKind(5)) is Some(_), content="true")
+  inspect(sn.token_of_kind(RawKind(6)) is None, content="true")
   inspect(children.length(), content="1")
   inspect(children[0].start(), content="1")
 }
@@ -249,15 +247,9 @@ test "direct token validation rejects nested callback argument tokens" {
       CstElement::Node(callback),
     ]),
   )
-  inspect(
-    direct_call.direct_tokens_of_kind(number_kind).count() == 1,
-    content="true",
-  )
-  inspect(
-    nested_call.direct_tokens_of_kind(number_kind).count() == 0,
-    content="true",
-  )
-  inspect(nested_call.direct_token_of_kind(number_kind) is None, content="true")
+  inspect(direct_call.tokens_of_kind(number_kind).count() == 1, content="true")
+  inspect(nested_call.tokens_of_kind(number_kind).count() == 0, content="true")
+  inspect(nested_call.token_of_kind(number_kind) is None, content="true")
 }
 
 ///|
@@ -504,7 +496,7 @@ test "projection child cardinality helpers preserve direct child ranges" {
       inspect(err.end, content="5")
     }
   }
-  inspect(root.direct_child_of_kind(other_kind) is Some(_), content="true")
+  inspect(root.child_of_kind(other_kind) is Some(_), content="true")
   inspect(
     root.expect_no_direct_children_of_kind(RawKind(99), message="none") is Ok(_),
     content="true",
@@ -676,12 +668,12 @@ test "nth_child: skips token children" {
 }
 
 ///|
-test "direct_child_of_kind: finds matching child" {
+test "child_of_kind: finds matching child" {
   let inner = CstElement::Node(CstNode::new_unclassified(RawKind(7), []))
   let root = CstNode::new_unclassified(RawKind(0), [inner])
   let syn = SyntaxNode::from_cst(root)
-  inspect(syn.direct_child_of_kind(RawKind(7)) is Some(_), content="true")
-  inspect(syn.direct_child_of_kind(RawKind(99)) is None, content="true")
+  inspect(syn.child_of_kind(RawKind(7)) is Some(_), content="true")
+  inspect(syn.child_of_kind(RawKind(99)) is None, content="true")
 }
 
 ///|
@@ -739,7 +731,7 @@ test "SyntaxNode::first_token: descends into nested node child" {
 }
 
 ///|
-test "SyntaxNode::deep_tokens_iter yields all subtree tokens positioned in source order" {
+test "SyntaxNode::deep_tokens yields all subtree tokens positioned in source order" {
   let inner = CstNode::new_unclassified(RawKind(3), [
     CstElement::Token(CstToken::CstToken(RawKind(9), "cd")),
   ])
@@ -753,7 +745,7 @@ test "SyntaxNode::deep_tokens_iter yields all subtree tokens positioned in sourc
   ])
   let sn = SyntaxNode::from_cst(root, offset=10)
   let seen = sn
-    .deep_tokens_iter()
+    .deep_tokens()
     .map(t => t.text() + "@" + t.start().to_string())
     .collect()
   inspect(seen.join("|"), content="ab@10|cd@12| @14|ef@15")
@@ -976,45 +968,6 @@ test "SyntaxNode::token_at_offset: None (offset past end)" {
 }
 
 ///|
-test "SyntaxNode::token_text returns text of matching token" {
-  let ident = CstToken::CstToken(RawKind(9), "foo")
-  let dot = CstToken::CstToken(RawKind(2), ".")
-  let root = CstNode::new_unclassified(RawKind(22), [
-    CstElement::Token(dot),
-    CstElement::Token(ident),
-  ])
-  let sn = SyntaxNode::from_cst(root)
-  inspect(sn.token_text(RawKind(9)), content="foo")
-}
-
-///|
-test "SyntaxNode::token_text returns empty string when no match" {
-  let tok = CstToken::CstToken(RawKind(9), "x")
-  let root = CstNode::new_unclassified(RawKind(22), [CstElement::Token(tok)])
-  let sn = SyntaxNode::from_cst(root)
-  inspect(sn.token_text(RawKind(99)), content="")
-}
-
-///|
-test "SyntaxNode::token_text returns first match when multiple exist" {
-  let a = CstToken::CstToken(RawKind(9), "first")
-  let b = CstToken::CstToken(RawKind(9), "second")
-  let root = CstNode::new_unclassified(RawKind(22), [
-    CstElement::Token(a),
-    CstElement::Token(b),
-  ])
-  let sn = SyntaxNode::from_cst(root)
-  inspect(sn.token_text(RawKind(9)), content="first")
-}
-
-///|
-test "SyntaxNode::token_text on empty node returns empty string" {
-  let root = CstNode::new_unclassified(RawKind(22), [])
-  let sn = SyntaxNode::from_cst(root)
-  inspect(sn.token_text(RawKind(9)), content="")
-}
-
-///|
 test "SyntaxNode::children().drop skips first N node children" {
   let a = CstNode::new_unclassified(RawKind(1), [])
   let b = CstNode::new_unclassified(RawKind(2), [])
@@ -1221,17 +1174,12 @@ test "SyntaxNode::nodes_and_tokens without trivia_kind includes all tokens" {
 }
 
 ///|
-test "SyntaxNode::token_text returns empty string for zero-width token" {
-  // Zero-width tokens (from error recovery) have text "".
-  // token_text returns "" for both "not found" and "found with empty text".
-  // Callers who need to distinguish should use direct_token_of_kind directly.
+test "SyntaxNode::token_of_kind distinguishes zero-width token from missing" {
   let zw = CstToken::CstToken(RawKind(9), "")
   let root = CstNode::new_unclassified(RawKind(22), [CstElement::Token(zw)])
   let sn = SyntaxNode::from_cst(root)
-  // token_text finds the zero-width token and returns its (empty) text
-  inspect(sn.token_text(RawKind(9)), content="")
-  // direct_token_of_kind distinguishes: it returns Some for a present zero-width token
-  inspect(sn.direct_token_of_kind(RawKind(9)) is Some(_), content="true")
+  inspect(sn.token_of_kind(RawKind(9)) is Some(_), content="true")
+  inspect(sn.token_of_kind(RawKind(99)) is None, content="true")
 }
 
 ///|

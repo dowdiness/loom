@@ -11,7 +11,7 @@ fn trim_trailing_line_ending(text : String) -> String {
 
 ///|
 fn code_block_info_string(node : @seam.CstNode) -> String {
-  match node.direct_token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
     Some(fence_tok) => {
       let text = fence_tok.text()
       guard text.length() > 0 else { return "" }
@@ -114,7 +114,7 @@ pub fn markdown_fold_node(
     }
     ListItemNode => {
       let inlines = convert_direct_inline_children_with_newline(node, "\n")
-      match node.direct_token_of_kind(OrderedListMarkerToken.to_raw()) {
+      match node.token_of_kind(OrderedListMarkerToken.to_raw()) {
         Some(token) =>
           Block::OrderedListItem(
             ReadOnlyArray::from_array(inlines),

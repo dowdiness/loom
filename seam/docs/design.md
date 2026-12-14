@@ -30,8 +30,8 @@ kind()                        -> RawKind
 elements()                    -> Iter[SyntaxElement]
 children()                    -> Iter[SyntaxNode]
 tokens()                      -> Iter[SyntaxToken]
-direct_children_of_kind(kind) -> Iter[SyntaxNode]
-direct_tokens_of_kind(kind)   -> Iter[SyntaxToken]
+children_of_kind(kind) -> Iter[SyntaxNode]
+tokens_of_kind(kind)   -> Iter[SyntaxToken]
 ```
 
 **Why:** IDEs always operate on partially-formed source. A panic mid-traversal
@@ -52,8 +52,8 @@ find_at_checked(offset)    -> SyntaxNode?   // None = offset outside span
 parent()                   -> SyntaxNode?   // None = this is the root
 first_child()              -> SyntaxNode?   // None = leaf or empty node
 first_token()              -> SyntaxToken?  // None = no tokens in subtree
-direct_child_of_kind(kind) -> SyntaxNode?   // None = no matching direct child
-direct_token_of_kind(kind) -> SyntaxToken?  // None = no matching direct token
+child_of_kind(kind) -> SyntaxNode?   // None = no matching direct child
+token_of_kind(kind) -> SyntaxToken?  // None = no matching direct token
 ```
 
 **Why:** Without this layer, every IDE caller must manually re-check spans after
@@ -72,7 +72,7 @@ fallback.
 ```moonbit
 is_error(error_kind : RawKind) -> Bool
 contains_errors(error_node_kind : RawKind, error_token_kind : RawKind) -> Bool
-required_direct_token_of_kind(kind, message~) -> Result[SyntaxToken, ProjectionShapeError]
+required_token_of_kind(kind, message~) -> Result[SyntaxToken, ProjectionShapeError]
 ```
 
 `CstNode::has_errors` exists at the concrete layer. `SyntaxNode` exposes both
@@ -103,11 +103,6 @@ validation merely because the callback child contains a descendant number token.
 If a projection needs recursive extraction, write that traversal at the call
 site so the recursion boundary is visible in review.
 
-`token_text(kind)` is intentionally a convenience helper, not a validation
-helper. It returns `""` when the token is absent, which is useful for display
-views but can hide missing semantic slots. Projection code that validates shape
-should keep the `Option` from `direct_token_of_kind(kind)` and branch explicitly.
-
 ## Anti-patterns to avoid
 
 | Pattern | Problem |
@@ -125,11 +120,11 @@ should keep the `Option` from `direct_token_of_kind(kind)` and branch explicitly
 **Complete.** All three layers are fully implemented and tested.
 
 - All `SyntaxNode` fields (`cst`, `parent`, `offset`) are `priv`.
-- Layer 1 total functions: `find_at`, `start`, `end`, `kind`, `elements`, `children`, `tokens`, `direct_children_of_kind`, `direct_tokens_of_kind`.
-- Layer 2 checked functions: `find_at_checked`, `parent`, `first_child`, `first_token`, `direct_child_of_kind`, `direct_token_of_kind`.
+- Layer 1 total functions: `find_at`, `start`, `end`, `kind`, `elements`, `children`, `tokens`, `children_of_kind`, `tokens_of_kind`.
+- Layer 2 checked functions: `find_at_checked`, `parent`, `first_child`, `first_token`, `child_of_kind`, `token_of_kind`.
 - Layer 3 error information: `is_error`, `contains_errors`, `ProjectionShapeError`, and direct cardinality helpers.
 - Additional navigation: `nth_child`, `tight_span`, `token_at_offset`, `cst_node`.
-- View helpers: `token_text`, `nodes_and_tokens` — reduce boilerplate when writing typed views and fold algebras.
+- View helpers: `nodes_and_tokens` — reduce boilerplate when writing typed views and fold algebras.
 
 The library satisfies all four structural independence properties (completeness,
 context-freedom, uniform error representation, transparent structure) described in

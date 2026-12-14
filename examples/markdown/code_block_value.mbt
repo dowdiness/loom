@@ -10,9 +10,9 @@ fn syntax_root(node : @seam.SyntaxNode) -> @seam.SyntaxNode {
 
 ///|
 fn list_item_marker_token(node : @seam.SyntaxNode) -> @seam.SyntaxToken? {
-  match node.direct_token_of_kind(ListMarkerToken.to_raw()) {
+  match node.token_of_kind(ListMarkerToken.to_raw()) {
     Some(marker) => Some(marker)
-    None => node.direct_token_of_kind(OrderedListMarkerToken.to_raw())
+    None => node.token_of_kind(OrderedListMarkerToken.to_raw())
   }
 }
 
@@ -54,8 +54,7 @@ fn block_quote_content_column_from_node(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Int32? {
-  guard node.direct_token_of_kind(BlockQuoteMarkerToken.to_raw())
-    is Some(marker) else {
+  guard node.token_of_kind(BlockQuoteMarkerToken.to_raw()) is Some(marker) else {
     return None
   }
   let text = marker.text()
@@ -146,7 +145,7 @@ fn code_block_is_indented_form_with_source(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Bool {
-  match node.direct_token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
     Some(_) =>
       fenced_code_block_structural_indent(node, source) >=
       nearest_container_content_column(node, source) + 4
@@ -156,7 +155,7 @@ fn code_block_is_indented_form_with_source(
 
 ///|
 fn code_block_is_indented_form(node : @seam.SyntaxNode) -> Bool {
-  match node.direct_token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
     None => true
     Some(_) =>
       if code_block_is_owned_by_list_or_quote(node) {
@@ -167,7 +166,7 @@ fn code_block_is_indented_form(node : @seam.SyntaxNode) -> Bool {
           }),
         )
       } else {
-        match node.direct_token_of_kind(IndentationToken.to_raw()) {
+        match node.token_of_kind(IndentationToken.to_raw()) {
           Some(indent) => count_leading_indent(indent.text()) >= 4
           None => false
         }
@@ -211,7 +210,7 @@ fn fenced_code_block_structural_indent(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Int32 {
-  match node.direct_token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
     Some(opening) => visual_column_at_offset(source, opening.start())
     None => 0
   }
@@ -335,10 +334,10 @@ fn indented_code_block_value(
 ///|
 /// Position-independent indented-form check on a green `CstNode`.
 fn code_block_is_indented_form_green(node : @seam.CstNode) -> Bool {
-  match node.direct_token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
     None => true
     Some(_) =>
-      match node.direct_token_of_kind(IndentationToken.to_raw()) {
+      match node.token_of_kind(IndentationToken.to_raw()) {
         Some(indent) => count_leading_indent(indent.text()) >= 4
         None => false
       }
@@ -486,7 +485,7 @@ fn code_block_source_with_fallback(
   node : @seam.SyntaxNode,
   reconstruct_source : () -> String,
 ) -> String {
-  match (node.cst_node().first_token(_ => false), node.first_token()) {
+  match (node.cst_node().first_token(), node.first_token()) {
     (Some(raw), Some(positioned)) if raw.is_source_backed() => {
       let source = raw.unsafe_backing_source()
       if raw.start_offset() == positioned.start() &&

@@ -267,11 +267,10 @@ pub struct SyntaxNode {
 | `SyntaxNode::elements(Self) -> Iter[SyntaxElement]` | Stable | Direct elements (nodes and leaf tokens) in source order |
 | `SyntaxNode::children(Self) -> Iter[Self]` | Stable | Direct child `SyntaxNode`s with computed offsets; skips leaf tokens |
 | `SyntaxNode::tokens(Self) -> Iter[SyntaxToken]` | Stable | Direct leaf tokens only; skips child nodes |
-| `SyntaxNode::direct_child_of_kind(Self, RawKind) -> Self?` | Stable | First direct child node matching the given kind |
-| `SyntaxNode::direct_children_of_kind(Self, RawKind) -> Iter[Self]` | Stable | Direct child nodes matching the given kind |
-| `SyntaxNode::direct_token_of_kind(Self, RawKind) -> SyntaxToken?` | Stable | First direct token of the given kind |
-| `SyntaxNode::direct_tokens_of_kind(Self, RawKind) -> Iter[SyntaxToken]` | Stable | All direct tokens of the given kind |
-| `SyntaxNode::token_text(Self, RawKind) -> String` | Stable | Display-oriented shortcut for first direct token text, returning `""` when absent; prefer `direct_token_of_kind` for semantic validation |
+| `SyntaxNode::child_of_kind(Self, RawKind) -> Self?` | Stable | First direct child node matching the given kind |
+| `SyntaxNode::children_of_kind(Self, RawKind) -> Iter[Self]` | Stable | Direct child nodes matching the given kind |
+| `SyntaxNode::token_of_kind(Self, RawKind) -> SyntaxToken?` | Stable | First direct token of the given kind |
+| `SyntaxNode::tokens_of_kind(Self, RawKind) -> Iter[SyntaxToken]` | Stable | All direct tokens of the given kind |
 | `SyntaxNode::tight_span(Self, trivia_kind? : RawKind?) -> (Int, Int)` | Stable | Start/end skipping leading/trailing trivia tokens |
 | `SyntaxNode::find_at(Self, Int) -> Self` | Stable | Deepest descendant whose span contains the UTF-16 code-unit offset; falls back to `self` |
 | `SyntaxNode::cst_node(Self) -> CstNode` | Stable | **Advanced use only.** Returns the underlying `CstNode` for infrastructure that requires it (e.g. reuse cursors). Prefer SyntaxNode API for all navigation. |

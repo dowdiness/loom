@@ -42,7 +42,7 @@ fn project_settings(
   let errors : Array[String] = []
   let seen : Map[String, Bool] = Map([])
   for
-    member_node in object.direct_children_of_kind(
+    member_node in object.children_of_kind(
       @json.SyntaxKind::MemberNode.to_raw(),
     ) {
     let key_token = match

@@ -154,7 +154,7 @@ pub impl @seam.AstView for BlockExprProj with fn syntax_node(self) {
 
 ///|
 pub fn BlockExprProj::defs(self : BlockExprProj) -> Array[@seam.SyntaxNode] {
-  self.node.direct_children_of_kind(LetDef.to_raw()).to_array()
+  self.node.children_of_kind(LetDef.to_raw()).to_array()
 }
 
 ///|

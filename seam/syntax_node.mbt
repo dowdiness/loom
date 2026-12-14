@@ -142,17 +142,23 @@ pub fn SyntaxNode::first_child(self : SyntaxNode) -> SyntaxNode? {
 /// First token anywhere in this subtree (depth-first, left-to-right).
 /// Returns None when the subtree contains no tokens.
 pub fn SyntaxNode::first_token(self : SyntaxNode) -> SyntaxToken? {
-  self
-  .elements()
-  .filter_map(elem => {
-    match elem {
-      Token(t) => Some(t)
-      // Recursive find-map: a token-free child yields None and is skipped,
-      // so scanning falls through to the next sibling.
-      Node(n) => n.first_token()
+  fn scan(cst : CstNode, node_offset : Int32) -> SyntaxToken? {
+    let mut pos = node_offset
+    for elem in cst.children {
+      match elem {
+        CstElement::Token(tok) => return Some(SyntaxToken::new(tok, pos))
+        CstElement::Node(n) => {
+          match scan(n, pos) {
+            Some(_) as found => return found
+            None => ()
+          }
+          pos = pos + n.text_len
+        }
+      }
     }
-  })
-  .head()
+    None
+  }
+  scan(self.cst, self.offset)
 }
 
 ///|
@@ -198,13 +204,23 @@ pub impl Show for SyntaxNode with fn output(self, logger) {
 ///|
 /// Direct interior child `SyntaxNode`s in source order (leaf tokens are skipped).
 pub fn SyntaxNode::children(self : SyntaxNode) -> Iter[SyntaxNode] {
-  self
-  .elements()
-  .filter_map(elem => {
-    match elem {
-      Node(n) => Some(n)
-      Token(_) => None
+  let children = self.cst.children
+  let mut i = 0
+  let mut pos = self.offset
+  Iter(() => {
+    while i < children.length() {
+      let elem = children[i]
+      i = i + 1
+      match elem {
+        CstElement::Node(child) => {
+          let out = SyntaxNode::new(child, Some(self), pos)
+          pos = pos + child.text_len
+          return Some(out)
+        }
+        CstElement::Token(tok) => pos = pos + tok.text_len()
+      }
     }
+    None
   })
 }
 
@@ -329,82 +345,101 @@ pub fn SyntaxNode::direct_elements_grouped_by(
 ///|
 /// Direct leaf tokens in source order (child nodes are skipped).
 pub fn SyntaxNode::tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
-  self
-  .elements()
-  .filter_map(elem => {
-    match elem {
-      Token(t) => Some(t)
-      Node(_) => None
+  let children = self.cst.children
+  let mut i = 0
+  let mut pos = self.offset
+  Iter(() => {
+    while i < children.length() {
+      let elem = children[i]
+      i = i + 1
+      match elem {
+        CstElement::Token(tok) => {
+          let out = SyntaxToken::new(tok, pos)
+          pos = pos + tok.text_len()
+          return Some(out)
+        }
+        CstElement::Node(child) => pos = pos + child.text_len
+      }
     }
+    None
   })
 }
 
 ///|
 /// Direct interior child nodes whose kind matches `kind`, in source order.
-pub fn SyntaxNode::direct_children_of_kind(
+pub fn SyntaxNode::children_of_kind(
   self : SyntaxNode,
   kind : RawKind,
 ) -> Iter[SyntaxNode] {
-  self
-  .elements()
-  .filter_map(elem => {
-    match elem {
-      Node(n) if n.kind() == kind => Some(n)
-      _ => None
+  let children = self.cst.children
+  let mut i = 0
+  let mut pos = self.offset
+  Iter(() => {
+    while i < children.length() {
+      let elem = children[i]
+      i = i + 1
+      match elem {
+        CstElement::Node(child) => {
+          let start = pos
+          pos = pos + child.text_len
+          if child.kind == kind {
+            return Some(SyntaxNode::new(child, Some(self), start))
+          }
+        }
+        CstElement::Token(tok) => pos = pos + tok.text_len()
+      }
     }
+    None
   })
 }
 
 ///|
 /// First direct leaf token whose kind matches `kind`, with its absolute offset.
-pub fn SyntaxNode::direct_token_of_kind(
+pub fn SyntaxNode::token_of_kind(
   self : SyntaxNode,
   kind : RawKind,
 ) -> SyntaxToken? {
-  self
-  .elements()
-  .filter_map(elem => {
+  let mut pos = self.offset
+  for elem in self.cst.children {
     match elem {
-      Token(t) if t.kind() == kind => Some(t)
-      _ => None
+      CstElement::Token(tok) => {
+        if tok.kind == kind {
+          return Some(SyntaxToken::new(tok, pos))
+        }
+        pos = pos + tok.text_len()
+      }
+      CstElement::Node(child) => pos = pos + child.text_len
     }
-  })
-  .head()
-}
-
-///|
-/// True when this node has at least one direct token child matching `kind`.
-pub fn SyntaxNode::has_direct_token_of_kind(
-  self : SyntaxNode,
-  kind : RawKind,
-) -> Bool {
-  self.direct_token_of_kind(kind) is Some(_)
+  }
+  None
 }
 
 ///|
 /// Direct leaf tokens whose kind matches `kind`, in source order.
-pub fn SyntaxNode::direct_tokens_of_kind(
+pub fn SyntaxNode::tokens_of_kind(
   self : SyntaxNode,
   kind : RawKind,
 ) -> Iter[SyntaxToken] {
-  self
-  .elements()
-  .filter_map(elem => {
-    match elem {
-      Token(t) if t.kind() == kind => Some(t)
-      _ => None
+  let children = self.cst.children
+  let mut i = 0
+  let mut pos = self.offset
+  Iter(() => {
+    while i < children.length() {
+      let elem = children[i]
+      i = i + 1
+      match elem {
+        CstElement::Token(tok) => {
+          let start = pos
+          pos = pos + tok.text_len()
+          if tok.kind == kind {
+            return Some(SyntaxToken::new(tok, start))
+          }
+        }
+        CstElement::Node(child) => pos = pos + child.text_len
+      }
     }
+    None
   })
-}
-
-///|
-/// Text of the first direct token child matching `kind`, or "" if not found.
-/// Shorthand for `direct_token_of_kind(kind).map(fn(t) { t.text() }).unwrap_or("")`.
-pub fn SyntaxNode::token_text(self : SyntaxNode, kind : RawKind) -> String {
-  match self.direct_token_of_kind(kind) {
-    Some(t) => t.text()
-    None => ""
-  }
 }
 
 ///|
@@ -490,16 +525,42 @@ pub impl ToJson for SyntaxNode with fn to_json(self) -> Json {
 /// Returns None if there are fewer than n+1 interior children.
 pub fn SyntaxNode::nth_child(self : SyntaxNode, n : Int32) -> SyntaxNode? {
   guard n >= 0 else { None }
-  self.children().drop(n).head()
+  let mut idx = 0
+  let mut pos = self.offset
+  for elem in self.cst.children {
+    match elem {
+      CstElement::Node(child) => {
+        if idx == n {
+          return Some(SyntaxNode::new(child, Some(self), pos))
+        }
+        idx = idx + 1
+        pos = pos + child.text_len
+      }
+      CstElement::Token(tok) => pos = pos + tok.text_len()
+    }
+  }
+  None
 }
 
 ///|
 /// First direct interior child node whose kind matches `kind`, or None.
-pub fn SyntaxNode::direct_child_of_kind(
+pub fn SyntaxNode::child_of_kind(
   self : SyntaxNode,
   kind : RawKind,
 ) -> SyntaxNode? {
-  self.direct_children_of_kind(kind).head()
+  let mut pos = self.offset
+  for elem in self.cst.children {
+    match elem {
+      CstElement::Node(child) => {
+        if child.kind == kind {
+          return Some(SyntaxNode::new(child, Some(self), pos))
+        }
+        pos = pos + child.text_len
+      }
+      CstElement::Token(tok) => pos = pos + tok.text_len()
+    }
+  }
+  None
 }
 
 ///|
@@ -591,7 +652,7 @@ fn push_positioned_reversed(
 /// Uses an explicit stack (same approach as `CstElement::iter`) so each
 /// pull is O(1) amortized regardless of tree depth — a recursive
 /// `flat_map` formulation benchmarked 11-25x slower on this hot path.
-pub fn SyntaxNode::deep_tokens_iter(self : SyntaxNode) -> Iter[SyntaxToken] {
+pub fn SyntaxNode::deep_tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
   let stack : Array[(CstElement, Int32)] = []
   push_positioned_reversed(stack, self.cst.children, self.end())
   Iter(() => {

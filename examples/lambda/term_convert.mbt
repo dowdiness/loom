@@ -17,7 +17,7 @@ fn cst_param_names_from_param_list(node : @seam.CstNode) -> Array[String] {
 ///|
 fn cst_ident_text(node : @seam.CstNode) -> String {
   node
-  .direct_token_of_kind(@syntax.IdentToken.to_raw())
+  .token_of_kind(@syntax.IdentToken.to_raw())
   .map_or("", t => t.text().to_owned())
 }
 
@@ -37,7 +37,7 @@ fn convert_let_def(
     Some(expr_node) => convert_function_body(expr_node, recurse)
     None => @ast.Term::Error("missing LetDef init")
   }
-  let params = match node.direct_child_of_kind(@syntax.ParamList.to_raw()) {
+  let params = match node.child_of_kind(@syntax.ParamList.to_raw()) {
     None => []
     Some(param_list) => cst_param_names_from_param_list(param_list)
   }
@@ -112,7 +112,7 @@ fn fold_node_inner(
 ) -> @ast.Term {
   match @syntax.SyntaxKind::from_raw(node.kind()) {
     @syntax.IntLiteral =>
-      match node.direct_token_of_kind(@syntax.IntToken.to_raw()) {
+      match node.token_of_kind(@syntax.IntToken.to_raw()) {
         Some(t) => {
           let n = @string.parse_int(t.text()) catch {
             _ => return @ast.Term::Error("invalid integer literal")
@@ -132,7 +132,7 @@ fn fold_node_inner(
       let body = body_node.map_or(@ast.Term::Error("missing lambda body"), expr_node => {
         convert_function_body(expr_node, recurse)
       })
-      let params = match node.direct_child_of_kind(@syntax.ParamList.to_raw()) {
+      let params = match node.child_of_kind(@syntax.ParamList.to_raw()) {
         Some(param_list) => cst_param_names_from_param_list(param_list)
         None =>
           match cst_ident_text(node) {

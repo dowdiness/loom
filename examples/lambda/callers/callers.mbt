@@ -299,7 +299,7 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn enter_node(self, node) {
         _ => true
       }
     @syntax.VarRef => {
-      match node.direct_token_of_kind(@syntax.IdentToken.to_raw()) {
+      match node.token_of_kind(@syntax.IdentToken.to_raw()) {
         Some(tok) => {
           let name = tok.text()
           self.calls.push({

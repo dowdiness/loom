@@ -46,15 +46,14 @@ pub fn convert_from_cst(n : @seam.SyntaxNode) -> TypedTerm {
   match @syntax.SyntaxKind::from_raw(n.kind()) {
     @syntax.SyntaxKind::SourceFile => convert_source_file(n)
     @syntax.SyntaxKind::IntLiteral => {
-      let value = match
-        n.direct_token_of_kind(@syntax.SyntaxKind::IntToken.to_raw()) {
+      let value = match n.token_of_kind(@syntax.SyntaxKind::IntToken.to_raw()) {
         None => 0
         Some(t) => @string.parse_int(t.text()) catch { _ => 0 }
       }
       TypedTerm::Int(value)
     }
     @syntax.SyntaxKind::VarRef =>
-      match n.direct_token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw()) {
+      match n.token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw()) {
         Some(t) => TypedTerm::Var(t.text())
         None => TypedTerm::Error("malformed variable reference: missing name")
       }
@@ -153,7 +152,7 @@ fn convert_lambda(n : @seam.SyntaxNode) -> TypedTerm {
     Some(b) => convert_function_body(b)
     None => TypedTerm::Error("missing lambda body")
   }
-  match n.direct_child_of_kind(@syntax.SyntaxKind::ParamList.to_raw()) {
+  match n.child_of_kind(@syntax.SyntaxKind::ParamList.to_raw()) {
     Some(param_list) => {
       let params = convert_param_list(param_list)
       if params.is_empty() || subtree_has_errors(param_list) {
@@ -171,10 +170,8 @@ fn convert_lambda(n : @seam.SyntaxNode) -> TypedTerm {
 
 ///|
 fn convert_legacy_lambda(n : @seam.SyntaxNode, body : TypedTerm) -> TypedTerm {
-  let ident = n.direct_token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw())
-  let annot_node = n.direct_child_of_kind(
-    @syntax.SyntaxKind::TypeAnnot.to_raw(),
-  )
+  let ident = n.token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw())
+  let annot_node = n.child_of_kind(@syntax.SyntaxKind::TypeAnnot.to_raw())
   match ident {
     None => TypedTerm::Error("malformed lambda: missing parameter name")
     Some(t) => {
@@ -301,9 +298,9 @@ fn convert_function_body(n : @seam.SyntaxNode) -> TypedTerm {
 /// original identifier text (or `""` if the name itself was an error
 /// placeholder) so left-to-right definition order is retained in Module.
 fn convert_let_def_entry(n : @seam.SyntaxNode) -> (String, TypedTerm) {
-  let ident = n.direct_token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw())
+  let ident = n.token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw())
   let param_list = n
-    .direct_children_of_kind(@syntax.SyntaxKind::ParamList.to_raw())
+    .children_of_kind(@syntax.SyntaxKind::ParamList.to_raw())
     .last()
   let init = n
     .children()

@@ -104,7 +104,7 @@ test "build_tree: identical leaves have distinct structural positions" {
   }
   let syntax = SyntaxNode::from_cst(build_test_tree(events, RawKind(0)))
   let spans = syntax
-    .deep_tokens_iter()
+    .deep_tokens()
     .map(token => (token.start(), token.end()))
     .to_array()
   assert_eq(spans, [(0, 1), (1, 2)])

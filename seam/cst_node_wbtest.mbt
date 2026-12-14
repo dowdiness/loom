@@ -143,19 +143,20 @@ test "has_errors returns false for clean node" {
 }
 
 ///|
-test "CstNode::first_token: returns first non-trivia token" {
-  // ws token (kind 11 = WhitespaceToken), then ident token (kind 9 = IdentToken)
+test "CstNode::first_token: returns first token in source order" {
   let ws = CstToken::CstToken(RawKind(11), " ")
   let id = CstToken::CstToken(RawKind(9), "x")
   let cst = CstNode::new_unclassified(RawKind(22), [
     CstElement::Token(ws),
     CstElement::Token(id),
   ])
-  let is_trivia = fn(k : RawKind) { k == RawKind(11) }
-  match cst.first_token(is_trivia) {
-    Some(t) => inspect(t.text(), content="x")
-    None => inspect("none", content="x")
+  match cst.first_token() {
+    Some(t) => inspect(t.text(), content=" ")
+    None => inspect("none", content=" ")
   }
+  // Trivia filtering composes with deep_tokens().find_first(...)
+  let non_trivia = cst.deep_tokens().find_first(t => t.kind != RawKind(11))
+  assert_eq(non_trivia.map(t => t.text().to_owned()), Some("x"))
 }
 
 ///|
@@ -163,8 +164,7 @@ test "CstNode::first_token: descends into child nodes" {
   let id = CstToken::CstToken(RawKind(9), "y")
   let inner = CstNode::new_unclassified(RawKind(20), [CstElement::Token(id)])
   let outer = CstNode::new_unclassified(RawKind(22), [CstElement::Node(inner)])
-  let is_trivia = fn(_k : RawKind) { false }
-  match outer.first_token(is_trivia) {
+  match outer.first_token() {
     Some(t) => inspect(t.text(), content="y")
     None => inspect("none", content="y")
   }
@@ -173,16 +173,24 @@ test "CstNode::first_token: descends into child nodes" {
 ///|
 test "CstNode::first_token: returns None for empty node" {
   let cst = CstNode::new_unclassified(RawKind(22), [])
-  let is_trivia = fn(_k : RawKind) { false }
-  inspect(cst.first_token(is_trivia) is None, content="true")
+  inspect(cst.first_token() is None, content="true")
 }
 
 ///|
-test "CstNode::first_token: returns None when all tokens are trivia" {
-  let ws = CstToken::CstToken(RawKind(11), " ")
-  let cst = CstNode::new_unclassified(RawKind(22), [CstElement::Token(ws)])
-  let is_trivia = fn(k : RawKind) { k == RawKind(11) }
-  inspect(cst.first_token(is_trivia) is None, content="true")
+test "CstNode::deep_tokens yields all subtree tokens in source order" {
+  let a = CstToken::CstToken(RawKind(1), "a")
+  let b = CstToken::CstToken(RawKind(2), "b")
+  let c = CstToken::CstToken(RawKind(3), "c")
+  let inner = CstNode::new_unclassified(RawKind(20), [
+    CstElement::Token(a),
+    CstElement::Token(b),
+  ])
+  let outer = CstNode::new_unclassified(RawKind(22), [
+    CstElement::Node(inner),
+    CstElement::Token(c),
+  ])
+  let texts = outer.deep_tokens().map(t => t.text().to_owned()).to_array()
+  assert_eq(texts, ["a", "b", "c"])
 }
 
 ///|
@@ -404,16 +412,16 @@ test "CstNode green-tree query helpers" {
 
   assert_eq(parent.tokens().to_array(), [ws, plus, ws])
 
-  assert_eq(parent.direct_child_of_kind(RawKind(10)), Some(a))
-  assert_eq(parent.direct_child_of_kind(RawKind(11)), Some(b))
-  assert_eq(parent.direct_child_of_kind(RawKind(42)), None)
-  assert_eq(parent.direct_children_of_kind(RawKind(10)).to_array(), [a, c])
-  assert_eq(parent.direct_children_of_kind(RawKind(42)).to_array(), [])
+  assert_eq(parent.child_of_kind(RawKind(10)), Some(a))
+  assert_eq(parent.child_of_kind(RawKind(11)), Some(b))
+  assert_eq(parent.child_of_kind(RawKind(42)), None)
+  assert_eq(parent.children_of_kind(RawKind(10)).to_array(), [a, c])
+  assert_eq(parent.children_of_kind(RawKind(42)).to_array(), [])
 
-  assert_eq(parent.direct_token_of_kind(RawKind(2)), Some(plus))
-  assert_eq(parent.direct_token_of_kind(RawKind(3)), None)
-  assert_eq(parent.direct_tokens_of_kind(RawKind(1)).to_array(), [ws, ws])
-  assert_eq(parent.direct_tokens_of_kind(RawKind(42)).to_array(), [])
+  assert_eq(parent.token_of_kind(RawKind(2)), Some(plus))
+  assert_eq(parent.token_of_kind(RawKind(3)), None)
+  assert_eq(parent.tokens_of_kind(RawKind(1)).to_array(), [ws, ws])
+  assert_eq(parent.tokens_of_kind(RawKind(42)).to_array(), [])
 
   assert_eq(parent.text(), "1 + 23")
   assert_eq(SyntaxNode::from_cst(parent).text(), "1 + 23")

@@ -163,7 +163,7 @@ test "LetDefView with params" {
   )
   let tree = @seam.SyntaxNode::from_cst(cst)
   let def = @lambda.LetDefView::cast(
-    tree.direct_child_of_kind(@syntax.LetDef.to_raw()).unwrap(),
+    tree.child_of_kind(@syntax.LetDef.to_raw()).unwrap(),
   ).unwrap()
   inspect(def.name(), content="f")
   inspect(!def.params().is_empty(), content="true")
@@ -178,7 +178,7 @@ test "LetDefView without params unchanged" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "let x = 42")
   let tree = @seam.SyntaxNode::from_cst(cst)
   let def = @lambda.LetDefView::cast(
-    tree.direct_child_of_kind(@syntax.LetDef.to_raw()).unwrap(),
+    tree.child_of_kind(@syntax.LetDef.to_raw()).unwrap(),
   ).unwrap()
   inspect(def.name(), content="x")
   inspect(def.params().is_empty(), content="true")

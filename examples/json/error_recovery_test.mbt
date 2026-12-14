@@ -97,7 +97,7 @@ test "error recovery: missing comma array CST shape stays wrapper-free" {
         _ => fail("expected two array values")
       }
       inspect(
-        array_node.direct_token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
+        array_node.token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
         is Some(_),
         content="true",
       )
@@ -123,7 +123,7 @@ test "error recovery: trailing comma array CST shape stays wrapper-free" {
         _ => fail("expected one array value")
       }
       inspect(
-        array_node.direct_token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
+        array_node.token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
         is Some(_),
         content="true",
       )
@@ -184,13 +184,13 @@ test "error recovery: missing comma object CST shape stays wrapper-free" {
       )
       match
         object_node
-        .direct_children_of_kind(@json.SyntaxKind::MemberNode.to_raw())
+        .children_of_kind(@json.SyntaxKind::MemberNode.to_raw())
         .to_array() {
         [_, _] => ()
         _ => fail("expected two object members")
       }
       inspect(
-        object_node.direct_token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
+        object_node.token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
         is Some(_),
         content="true",
       )
@@ -213,13 +213,13 @@ test "error recovery: trailing comma object CST shape stays wrapper-free" {
       )
       match
         object_node
-        .direct_children_of_kind(@json.SyntaxKind::MemberNode.to_raw())
+        .children_of_kind(@json.SyntaxKind::MemberNode.to_raw())
         .to_array() {
         [_] => ()
         _ => fail("expected one object member")
       }
       inspect(
-        object_node.direct_token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
+        object_node.token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
         is Some(_),
         content="true",
       )

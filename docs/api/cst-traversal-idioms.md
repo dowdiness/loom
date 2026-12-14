@@ -19,17 +19,17 @@ for the underlying `CstNode` (immutable, position-independent) / `SyntaxNode`
 ## 1. Positioned typed queries — `SyntaxNode` + `direct_*`
 
 The idiom for almost all consumer code. `SyntaxNode` carries source offsets and
-its `elements` / `children` / `tokens` / `direct_child_of_kind` /
-`direct_token_of_kind` helpers let you navigate by the language's typed kinds. Use this
+its `elements` / `children` / `tokens` / `child_of_kind` /
+`token_of_kind` helpers let you navigate by the language's typed kinds. Use this
 whenever you need *where* something is in the source, or want to match on typed
 syntax kinds — i.e. AST construction, diagnostics, rename, projection.
 
 ```moonbit
-match node.direct_token_of_kind(AtxHeadingMarkerToken.to_raw()) {
+match node.token_of_kind(AtxHeadingMarkerToken.to_raw()) {
   Some(prefix) => ...   // positioned ATX `#` prefix
   None => ...
 }
-match node.direct_token_of_kind(SetextHeadingUnderlineToken.to_raw()) {
+match node.token_of_kind(SetextHeadingUnderlineToken.to_raw()) {
   Some(underline) => ... // positioned `=` / `-` underline
   None => ...
 }

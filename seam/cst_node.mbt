@@ -39,7 +39,6 @@ pub struct CstToken {
 
 ///|
 /// Create a CstToken. Hash is computed from kind and text.
-#alias(new, deprecated="Use CstToken::CstToken(kind, text) instead")
 pub fn CstToken::CstToken(kind : RawKind, text : StringView) -> CstToken {
   let RawKind(k) = kind
   let h = combine_hash(combine_hash(k, string_hash(text)), 1)
@@ -95,7 +94,6 @@ pub fn CstToken::text(self : CstToken) -> StringView {
 /// content. Prefer `text()` for token content and `start_offset()` /
 /// `end_offset()` for span coordinates. This hook exists for parser-internal
 /// source-retention checks and may change before seam stabilization.
-#alias(source, deprecated="Use CstToken::text() for token content; backing-source identity is unstable. Use unsafe_backing_source only for white-box source-retention checks")
 pub fn CstToken::unsafe_backing_source(self : CstToken) -> String {
   self.source
 }
@@ -531,10 +529,7 @@ pub fn CstNode::tokens(self : CstNode) -> Iter[CstToken] {
 
 ///|
 /// First direct interior child node whose kind matches `kind`.
-pub fn CstNode::direct_child_of_kind(
-  self : CstNode,
-  kind : RawKind,
-) -> CstNode? {
+pub fn CstNode::child_of_kind(self : CstNode, kind : RawKind) -> CstNode? {
   for elem in self.children {
     match elem {
       Node(n) if n.kind == kind => return Some(n)
@@ -546,7 +541,7 @@ pub fn CstNode::direct_child_of_kind(
 
 ///|
 /// Direct interior child nodes whose kind matches `kind`, in source order.
-pub fn CstNode::direct_children_of_kind(
+pub fn CstNode::children_of_kind(
   self : CstNode,
   kind : RawKind,
 ) -> Iter[CstNode] {
@@ -562,10 +557,7 @@ pub fn CstNode::direct_children_of_kind(
 
 ///|
 /// First direct leaf token whose kind matches `kind`.
-pub fn CstNode::direct_token_of_kind(
-  self : CstNode,
-  kind : RawKind,
-) -> CstToken? {
+pub fn CstNode::token_of_kind(self : CstNode, kind : RawKind) -> CstToken? {
   for elem in self.children {
     match elem {
       Token(t) if t.kind == kind => return Some(t)
@@ -577,7 +569,7 @@ pub fn CstNode::direct_token_of_kind(
 
 ///|
 /// Direct leaf tokens whose kind matches `kind`, in source order.
-pub fn CstNode::direct_tokens_of_kind(
+pub fn CstNode::tokens_of_kind(
   self : CstNode,
   kind : RawKind,
 ) -> Iter[CstToken] {
@@ -592,15 +584,34 @@ pub fn CstNode::direct_tokens_of_kind(
 }
 
 ///|
+/// Lazy iterator over every leaf token in this subtree, in source order
+/// (trivia included).
+pub fn CstNode::deep_tokens(self : CstNode) -> Iter[CstToken] {
+  let stack : Array[CstElement] = []
+  for i = self.children.length() - 1; i >= 0; i = i - 1 {
+    stack.push(self.children[i])
+  }
+  Iter(() => {
+    for ;; {
+      match stack.pop() {
+        None => return None
+        Some(CstElement::Token(tok)) => return Some(tok)
+        Some(CstElement::Node(n)) =>
+          for i = n.children.length() - 1; i >= 0; i = i - 1 {
+            stack.push(n.children[i])
+          }
+      }
+    }
+  })
+}
+
+///|
 /// Covered source text of this node: the concatenation of every leaf token's
 /// text in this subtree, in source order (trivia included).
 pub fn CstNode::text(self : CstNode) -> String {
   let buf = StringBuilder()
-  for element in CstElement::Node(self).iter() {
-    match element {
-      Token(token) => buf.write_stringview(token.text())
-      Node(_) => ()
-    }
+  for token in self.deep_tokens() {
+    buf.write_stringview(token.text())
   }
   buf.to_string()
 }
@@ -758,18 +769,14 @@ pub impl Hash for CstNode with fn hash_combine(self, hasher) {
 }
 
 ///|
-/// First non-trivia token in this subtree (depth-first, left-to-right).
-/// `is_trivia` classifies tokens to skip (e.g. whitespace).
-/// Returns None when the subtree contains no non-trivia tokens.
-pub fn CstNode::first_token(
-  self : CstNode,
-  is_trivia : (RawKind) -> Bool,
-) -> CstToken? {
+/// First token anywhere in this subtree (depth-first, left-to-right).
+/// Returns None when the subtree contains no tokens.
+pub fn CstNode::first_token(self : CstNode) -> CstToken? {
   for child in self.children {
     match child {
-      CstElement::Token(t) => if !is_trivia(t.kind) { return Some(t) }
+      CstElement::Token(t) => return Some(t)
       CstElement::Node(n) =>
-        match n.first_token(is_trivia) {
+        match n.first_token() {
           Some(_) as found => return found
           None => ()
         }

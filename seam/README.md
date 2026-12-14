@@ -110,9 +110,9 @@ print_tree(@seam.SyntaxNode::from_cst(root), 0)
 Projection code often needs to validate the immediate CST shape before lowering
 into a semantic model. Prefer the explicit direct-child helpers for that work:
 
-- `direct_token_of_kind(kind)` / `direct_tokens_of_kind(kind)` inspect direct
+- `token_of_kind(kind)` / `tokens_of_kind(kind)` inspect direct
   token children only.
-- `direct_child_of_kind(kind)` / `direct_children_of_kind(kind)` inspect direct
+- `child_of_kind(kind)` / `children_of_kind(kind)` inspect direct
   node children only.
 - `nodes_and_tokens()` keeps the direct node/token sequence available when
   order matters, such as binary operator + operand pairs.
