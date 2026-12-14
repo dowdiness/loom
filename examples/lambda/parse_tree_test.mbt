@@ -44,13 +44,11 @@ test "parse_cstbinary operator" {
   let root = @seam.SyntaxNode::from_cst(cst)
   inspect(@ast.print_term(@lambda.syntax_node_to_term(root)), content="1 + 2")
   let node = root.nth_child(0).unwrap()
-  let v = match @lambda.BinaryExprView::cast(node) {
-    Some(v) => v
-    None => abort("expected BinaryExpr")
-  }
-  inspect(v.operands().length(), content="2")
-  inspect(v.operands()[0].start(), content="0")
-  inspect(v.operands()[1].start() >= 3, content="true")
+  let v = @syntax.BinaryExprCst::cast(node.cst_node()).unwrap()
+  inspect(v.operands().count(), content="2")
+  let children = node.children().to_array()
+  inspect(children[0].start(), content="0")
+  inspect(children[1].start() >= 3, content="true")
 }
 
 ///|
@@ -59,12 +57,9 @@ test "parse_cstapplication" {
   let root = @seam.SyntaxNode::from_cst(cst)
   inspect(@ast.print_term(@lambda.syntax_node_to_term(root)), content="f x")
   let node = root.nth_child(0).unwrap()
-  let v = match @lambda.AppExprView::cast(node) {
-    Some(v) => v
-    None => abort("expected AppExpr")
-  }
+  let v = @syntax.AppExprCst::cast(node.cst_node()).unwrap()
   // func + 1 arg = 2 children total
-  inspect(v.args().length() + 1, content="2")
+  inspect(v.args().count() + 1, content="2")
 }
 
 ///|
@@ -79,10 +74,7 @@ test "parse_cstif-then-else" {
     content="if x then y else z",
   )
   let node = root.nth_child(0).unwrap()
-  let v = match @lambda.IfExprView::cast(node) {
-    Some(v) => v
-    None => abort("expected IfExpr")
-  }
+  let v = @syntax.IfExprCst::cast(node.cst_node()).unwrap()
   // condition + then + else = 3 children
   inspect(
     [v.condition(), v.then_branch(), v.else_branch()]
@@ -100,10 +92,7 @@ test "parse_cstcomplex expression" {
   let printed = @ast.print_term(@lambda.syntax_node_to_term(root))
   inspect(printed, content="(f) => (x) => f x")
   let node = root.nth_child(0).unwrap()
-  let v = match @lambda.LambdaExprView::cast(node) {
-    Some(v) => v
-    None => abort("expected LambdaExpr")
-  }
+  let v = @syntax.LambdaExprCst::cast(node.cst_node()).unwrap()
   inspect(v.body() is Some(_), content="true")
 }
 
@@ -112,15 +101,16 @@ test "parse_cstpreserves source positions" {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), "  x  +  y  ")
   let root = @seam.SyntaxNode::from_cst(cst)
   let node = root.nth_child(0).unwrap()
-  let v = match @lambda.BinaryExprView::cast(node) {
-    Some(v) => v
-    None => abort("expected BinaryExpr")
-  }
+  inspect(
+    @syntax.BinaryExprCst::cast(node.cst_node()) is Some(_),
+    content="true",
+  )
+  let operands = node.children().to_array()
   // x and y positions: SyntaxNode.start() includes leading whitespace/trivia
   // so we just verify they're ordered correctly and y comes after x
-  inspect(v.operands()[0].start() >= 0, content="true")
-  inspect(v.operands()[0].end() >= 1, content="true")
-  inspect(v.operands()[1].start() > v.operands()[0].end(), content="true")
+  inspect(operands[0].start() >= 0, content="true")
+  inspect(operands[0].end() >= 1, content="true")
+  inspect(operands[1].start() > operands[0].end(), content="true")
 }
 
 ///|

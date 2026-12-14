@@ -13,7 +13,6 @@ import {
   "dowdiness/seam",
   "dowdiness/text_change",
   "moonbitlang/core/debug",
-  "moonbitlang/core/json",
 }
 
 // Values
@@ -54,74 +53,6 @@ pub fn ParseError::to_string(Self) -> String
 pub impl Show for ParseError
 
 // Types and methods
-pub struct AppExprView {
-  node : @seam.SyntaxNode
-}
-pub fn AppExprView::arg(Self) -> @seam.SyntaxNode?
-pub fn AppExprView::args(Self) -> Array[@seam.SyntaxNode]
-pub fn AppExprView::cast(@seam.SyntaxNode) -> Self?
-pub fn AppExprView::func(Self) -> @seam.SyntaxNode?
-pub fn AppExprView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn AppExprView::to_json(Self) -> @json.Json
-pub impl @seam.AstView for AppExprView
-pub impl @json.ToJson for AppExprView
-
-pub struct BinaryExprView {
-  node : @seam.SyntaxNode
-}
-pub fn BinaryExprView::cast(@seam.SyntaxNode) -> Self?
-pub fn BinaryExprView::lhs(Self) -> @seam.SyntaxNode?
-pub fn BinaryExprView::op(Self) -> @ast.Bop?
-pub fn BinaryExprView::operands(Self) -> Array[@seam.SyntaxNode]
-pub fn BinaryExprView::ops(Self) -> Array[@ast.Bop]
-pub fn BinaryExprView::rhs(Self) -> @seam.SyntaxNode?
-pub fn BinaryExprView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn BinaryExprView::to_json(Self) -> @json.Json
-pub impl @seam.AstView for BinaryExprView
-pub impl @json.ToJson for BinaryExprView
-
-pub struct BlockExprView {
-  node : @seam.SyntaxNode
-}
-pub fn BlockExprView::body(Self) -> @seam.SyntaxNode?
-pub fn BlockExprView::cast(@seam.SyntaxNode) -> Self?
-pub fn BlockExprView::defs(Self) -> Array[LetDefView]
-pub fn BlockExprView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn BlockExprView::to_json(Self) -> @json.Json
-pub impl @seam.AstView for BlockExprView
-pub impl @json.ToJson for BlockExprView
-
-pub struct HoleLiteralView {
-  node : @seam.SyntaxNode
-}
-pub fn HoleLiteralView::cast(@seam.SyntaxNode) -> Self?
-pub fn HoleLiteralView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn HoleLiteralView::to_json(Self) -> @json.Json
-pub impl @seam.AstView for HoleLiteralView
-pub impl @json.ToJson for HoleLiteralView
-
-pub struct IfExprView {
-  node : @seam.SyntaxNode
-}
-pub fn IfExprView::cast(@seam.SyntaxNode) -> Self?
-pub fn IfExprView::condition(Self) -> @seam.SyntaxNode?
-pub fn IfExprView::else_branch(Self) -> @seam.SyntaxNode?
-pub fn IfExprView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn IfExprView::then_branch(Self) -> @seam.SyntaxNode?
-pub fn IfExprView::to_json(Self) -> @json.Json
-pub impl @seam.AstView for IfExprView
-pub impl @json.ToJson for IfExprView
-
-pub struct IntLiteralView {
-  node : @seam.SyntaxNode
-}
-pub fn IntLiteralView::cast(@seam.SyntaxNode) -> Self?
-pub fn IntLiteralView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn IntLiteralView::to_json(Self) -> @json.Json
-pub fn IntLiteralView::value(Self) -> Int32?
-pub impl @seam.AstView for IntLiteralView
-pub impl @json.ToJson for IntLiteralView
-
 pub(all) struct LambdaAnalysis {
   parser : @reactive.ReactiveParser
   typecheck : TypecheckAttachment
@@ -157,40 +88,6 @@ pub fn LambdaDiagnosticPhase::equal(Self, Self) -> Bool
 pub fn LambdaDiagnosticPhase::not_equal(Self, Self) -> Bool
 pub fn LambdaDiagnosticPhase::to_repr(Self) -> @debug.Repr
 
-pub struct LambdaExprView {
-  node : @seam.SyntaxNode
-}
-pub fn LambdaExprView::body(Self) -> @seam.SyntaxNode?
-pub fn LambdaExprView::cast(@seam.SyntaxNode) -> Self?
-pub fn LambdaExprView::param(Self) -> String
-pub fn LambdaExprView::params(Self) -> Array[String]
-pub fn LambdaExprView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn LambdaExprView::to_json(Self) -> @json.Json
-pub impl @seam.AstView for LambdaExprView
-pub impl @json.ToJson for LambdaExprView
-
-pub struct LetDefView {
-  node : @seam.SyntaxNode
-}
-pub fn LetDefView::cast(@seam.SyntaxNode) -> Self?
-pub fn LetDefView::init(Self) -> @seam.SyntaxNode?
-pub fn LetDefView::name(Self) -> String
-pub fn LetDefView::params(Self) -> Array[String]
-pub fn LetDefView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn LetDefView::to_json(Self) -> @json.Json
-pub impl @seam.AstView for LetDefView
-pub impl @json.ToJson for LetDefView
-
-pub struct ParenExprView {
-  node : @seam.SyntaxNode
-}
-pub fn ParenExprView::cast(@seam.SyntaxNode) -> Self?
-pub fn ParenExprView::inner(Self) -> @seam.SyntaxNode?
-pub fn ParenExprView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn ParenExprView::to_json(Self) -> @json.Json
-pub impl @seam.AstView for ParenExprView
-pub impl @json.ToJson for ParenExprView
-
 #derive(Eq, @debug.Debug)
 pub(all) struct Resolution {
   vars : Map[Int32, VarStatus]
@@ -198,14 +95,6 @@ pub(all) struct Resolution {
 pub fn Resolution::equal(Self, Self) -> Bool
 pub fn Resolution::not_equal(Self, Self) -> Bool
 pub fn Resolution::to_repr(Self) -> @debug.Repr
-
-pub struct TypeAnnotView {
-  node : @seam.SyntaxNode
-}
-pub fn TypeAnnotView::cast(@seam.SyntaxNode) -> Self?
-pub fn TypeAnnotView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn TypeAnnotView::to_type(Self) -> @typecheck.Type?
-pub impl @seam.AstView for TypeAnnotView
 
 pub(all) struct TypecheckAttachment {
   scope : @cells.Scope
@@ -215,16 +104,6 @@ pub(all) struct TypecheckAttachment {
 }
 pub fn TypecheckAttachment::dispose(Self) -> Unit
 pub fn TypecheckAttachment::get(Self) -> @typecheck.ModuleTypeResult
-
-pub struct VarRefView {
-  node : @seam.SyntaxNode
-}
-pub fn VarRefView::cast(@seam.SyntaxNode) -> Self?
-pub fn VarRefView::name(Self) -> String
-pub fn VarRefView::syntax_node(Self) -> @seam.SyntaxNode
-pub fn VarRefView::to_json(Self) -> @json.Json
-pub impl @seam.AstView for VarRefView
-pub impl @json.ToJson for VarRefView
 
 #derive(Eq, @debug.Debug)
 pub(all) enum VarStatus {

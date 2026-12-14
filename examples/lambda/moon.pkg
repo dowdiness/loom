@@ -12,7 +12,6 @@ import {
   "dowdiness/seam",
   "dowdiness/text_change",
   "moonbitlang/core/debug",
-  "moonbitlang/core/string",
 }
 
 import {

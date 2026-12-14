@@ -6,5 +6,4 @@ import {
   "dowdiness/seam",
   "moonbitlang/core/debug",
   "moonbitlang/core/hashmap",
-  "moonbitlang/core/string",
 }
