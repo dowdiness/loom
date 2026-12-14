@@ -123,7 +123,7 @@ test "ReactiveParser derives memoized AST and propagates edits" {
     } else {
       0
     }
-    for child in node.child_nodes() {
+    for child in node.children() {
       count += recurse(child)
     }
     count
@@ -154,7 +154,7 @@ test "SemanticWatch retains last-good model as sum-type AnalysisState" {
     if !snap.diagnostics.is_empty() {
       return Reject("has syntax errors")
     }
-    Accept(snap.syntax.children().length())
+    Accept(snap.syntax.children().count())
   })
 
   match watch.evaluate() {
@@ -210,7 +210,7 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
       WordLeaf(node.text())
     } else {
       let children : Array[ImmutableWordAst] = []
-      for child in node.child_nodes() {
+      for child in node.children() {
         children.push(recurse(child))
       }
       Doc(ReadOnlyArray::from_array(children))

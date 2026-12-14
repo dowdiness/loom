@@ -27,11 +27,11 @@ find_at(offset)               -> SyntaxNode   // returns self when no child cove
 start()                       -> Int
 end()                         -> Int
 kind()                        -> RawKind
-children()                    -> Array[SyntaxNode]
-tokens()                      -> Array[SyntaxToken]
-all_children()                -> Array[SyntaxElement]
-direct_children_of_kind(kind) -> Array[SyntaxNode]
-direct_tokens_of_kind(kind)   -> Array[SyntaxToken]
+elements()                    -> Iter[SyntaxElement]
+children()                    -> Iter[SyntaxNode]
+tokens()                      -> Iter[SyntaxToken]
+children_of_kind(kind) -> Iter[SyntaxNode]
+tokens_of_kind(kind)   -> Iter[SyntaxToken]
 ```
 
 **Why:** IDEs always operate on partially-formed source. A panic mid-traversal
@@ -52,8 +52,8 @@ find_at_checked(offset)    -> SyntaxNode?   // None = offset outside span
 parent()                   -> SyntaxNode?   // None = this is the root
 first_child()              -> SyntaxNode?   // None = leaf or empty node
 first_token()              -> SyntaxToken?  // None = no tokens in subtree
-find_token(kind)           -> SyntaxToken?  // None = no matching direct token
-direct_token_of_kind(kind) -> SyntaxToken?  // None = no matching direct token
+child_of_kind(kind) -> SyntaxNode?   // None = no matching direct child
+token_of_kind(kind) -> SyntaxToken?  // None = no matching direct token
 ```
 
 **Why:** Without this layer, every IDE caller must manually re-check spans after
@@ -72,7 +72,7 @@ fallback.
 ```moonbit
 is_error(error_kind : RawKind) -> Bool
 contains_errors(error_node_kind : RawKind, error_token_kind : RawKind) -> Bool
-required_direct_token_of_kind(kind, message~) -> Result[SyntaxToken, ProjectionShapeError]
+required_token_of_kind(kind, message~) -> Result[SyntaxToken, ProjectionShapeError]
 ```
 
 `CstNode::has_errors` exists at the concrete layer. `SyntaxNode` exposes both
@@ -92,8 +92,8 @@ fallback.
 ## Direct vs recursive queries
 
 The `SyntaxNode` navigation surface is intentionally direct by default:
-`children()`, `all_children()`, `tokens()`, `find_token()`,
-`tokens_of_kind()`, and the `direct_*` helpers all inspect direct children
+`elements()`, `children()`, `tokens()`, and the `direct_*` helpers all inspect
+direct children
 only; nested interior nodes are not searched.
 
 For semantic projection and argument-shape validation, prefer the explicit
@@ -102,11 +102,6 @@ direct `NumberToken` on the method-call node; `.fast(slow(2))` must not pass
 validation merely because the callback child contains a descendant number token.
 If a projection needs recursive extraction, write that traversal at the call
 site so the recursion boundary is visible in review.
-
-`token_text(kind)` is intentionally a convenience helper, not a validation
-helper. It returns `""` when the token is absent, which is useful for display
-views but can hide missing semantic slots. Projection code that validates shape
-should keep the `Option` from `direct_token_of_kind(kind)` and branch explicitly.
 
 ## Anti-patterns to avoid
 
@@ -125,11 +120,11 @@ should keep the `Option` from `direct_token_of_kind(kind)` and branch explicitly
 **Complete.** All three layers are fully implemented and tested.
 
 - All `SyntaxNode` fields (`cst`, `parent`, `offset`) are `priv`.
-- Layer 1 total functions: `find_at`, `start`, `end`, `kind`, `children`, `tokens`, `all_children`, `direct_children_of_kind`, `direct_tokens_of_kind`.
-- Layer 2 checked functions: `find_at_checked`, `parent`, `first_child`, `first_token`, `find_token`, `direct_token_of_kind`.
+- Layer 1 total functions: `find_at`, `start`, `end`, `kind`, `elements`, `children`, `tokens`, `children_of_kind`, `tokens_of_kind`.
+- Layer 2 checked functions: `find_at_checked`, `parent`, `first_child`, `first_token`, `child_of_kind`, `token_of_kind`.
 - Layer 3 error information: `is_error`, `contains_errors`, `ProjectionShapeError`, and direct cardinality helpers.
-- Additional navigation: `nth_child`, `child_of_kind`, `direct_child_of_kind`, `tokens_of_kind`, `tight_span`, `token_at_offset`, `cst_node`.
-- View helpers: `token_text`, `children_from`, `nodes_and_tokens` — reduce boilerplate when writing typed views and fold algebras.
+- Additional navigation: `nth_child`, `tight_span`, `token_at_offset`, `cst_node`.
+- View helpers: `nodes_and_tokens` — reduce boilerplate when writing typed views and fold algebras.
 
 The library satisfies all four structural independence properties (completeness,
 context-freedom, uniform error representation, transparent structure) described in

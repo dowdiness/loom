@@ -164,7 +164,7 @@ test "property: ifexpr_proj stress (seed-free)" {
 /// IfExprProj::cast returns Some for a well-formed if-then-else CST node.
 test "cast_success" {
   let syn = parse_to_syn("if 1 then 2 else 3")
-  let if_child = syn.children()[0]
+  let if_child = syn.first_child().unwrap()
   inspect(@syntax.IfExprProj::cast(if_child) is Some(_), content="true")
 }
 
@@ -172,7 +172,7 @@ test "cast_success" {
 /// IfExprProj::cast returns None for a non-IfExpr CST node.
 test "cast_failure" {
   let syn = parse_to_syn("42")
-  let int_child = syn.children()[0]
+  let int_child = syn.first_child().unwrap()
   inspect(@syntax.IfExprProj::cast(int_child) is None, content="true")
 }
 
@@ -180,7 +180,7 @@ test "cast_failure" {
 /// When the else branch is absent, optional accessor returns Ok(None).
 test "missing_optional" {
   let syn = parse_to_syn("if 1 then 2")
-  let if_child = syn.children()[0]
+  let if_child = syn.first_child().unwrap()
   let proj = match @syntax.IfExprProj::cast(if_child) {
     Some(p) => p
     None => abort("expected IfExpr")
@@ -194,7 +194,7 @@ test "missing_optional" {
 /// Malformed input does not panic when calling adjacent accessors.
 test "error_resilience" {
   let syn = parse_to_syn("if ( then )")
-  let if_child = syn.children()[0]
+  let if_child = syn.first_child().unwrap()
   let proj = match @syntax.IfExprProj::cast(if_child) {
     Some(p) => p
     None => abort("expected IfExpr even with errors")
@@ -219,7 +219,7 @@ test "error_resilience" {
 /// The condition child of IfExprProj is castable to IfConditionProj.
 test "nested_view" {
   let syn = parse_to_syn("if 1 then 2 else 3")
-  let if_child = syn.children()[0]
+  let if_child = syn.first_child().unwrap()
   let proj = match @syntax.IfExprProj::cast(if_child) {
     Some(p) => p
     None => abort("expected IfExpr")
@@ -240,7 +240,7 @@ test "nested_view" {
 /// identity, and body() matches the raw LambdaBody child.
 test "lambda_proj_parity" {
   let syn = parse_to_syn("(x) => x")
-  let lam_child = syn.children()[0]
+  let lam_child = syn.first_child().unwrap()
   inspect(@syntax.LambdaExprProj::cast(lam_child) is Some(_), content="true")
   let proj = @syntax.LambdaExprProj::cast(lam_child).unwrap()
   inspect(proj.syntax_node() == lam_child, content="true")
@@ -269,7 +269,7 @@ test "lambda_proj_parity" {
 /// BlockExprProj::defs returns an empty array when there are no LetDef children.
 test "array_empty" {
   let syn = parse_to_syn("{}")
-  let block_child = syn.children()[0]
+  let block_child = syn.first_child().unwrap()
   let proj = match @syntax.BlockExprProj::cast(block_child) {
     Some(p) => p
     None => abort("expected BlockExpr")
@@ -282,7 +282,7 @@ test "array_empty" {
 /// AstView identity: proj.syntax_node() returns the original SyntaxNode.
 test "astview_identity" {
   let syn = parse_to_syn("if 1 then 2 else 3")
-  let if_child = syn.children()[0]
+  let if_child = syn.first_child().unwrap()
   let proj = match @syntax.IfExprProj::cast(if_child) {
     Some(p) => p
     None => abort("expected IfExpr")

@@ -77,13 +77,13 @@ test "error recovery: missing comma array CST shape stays wrapper-free" {
   let (cst, diagnostics) = @json.parse_cst(source_id, "[1 2]")
   inspect(diagnostics.length() > 0, content="true")
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [array_node] => {
       inspect(
         @json.SyntaxKind::from_raw(array_node.kind()),
         content="ArrayNode",
       )
-      match array_node.children() {
+      match array_node.children().to_array() {
         [first, second] => {
           inspect(
             @json.SyntaxKind::from_raw(first.kind()),
@@ -97,7 +97,7 @@ test "error recovery: missing comma array CST shape stays wrapper-free" {
         _ => fail("expected two array values")
       }
       inspect(
-        array_node.direct_token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
+        array_node.token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
         is Some(_),
         content="true",
       )
@@ -112,18 +112,18 @@ test "error recovery: trailing comma array CST shape stays wrapper-free" {
   let (cst, diagnostics) = @json.parse_cst(source_id, "[1,]")
   inspect(diagnostics.length() > 0, content="true")
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [array_node] => {
       inspect(
         @json.SyntaxKind::from_raw(array_node.kind()),
         content="ArrayNode",
       )
-      match array_node.children() {
+      match array_node.children().to_array() {
         [_] => ()
         _ => fail("expected one array value")
       }
       inspect(
-        array_node.direct_token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
+        array_node.token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
         is Some(_),
         content="true",
       )
@@ -138,9 +138,9 @@ test "error recovery: non-sync array element stays an error child" {
   let (cst, diagnostics) = @json.parse_cst(source_id, "[1, @, 2]")
   inspect(diagnostics.length() > 0, content="true")
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [array_node] =>
-      match array_node.children() {
+      match array_node.children().to_array() {
         [_, middle, _] =>
           inspect(
             @json.SyntaxKind::from_raw(middle.kind()),
@@ -176,21 +176,21 @@ test "error recovery: missing comma object CST shape stays wrapper-free" {
   let (cst, diagnostics) = @json.parse_cst(source_id, "{\"a\":1 \"b\":2}")
   inspect(diagnostics.length() > 0, content="true")
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [object_node] => {
       inspect(
         @json.SyntaxKind::from_raw(object_node.kind()),
         content="ObjectNode",
       )
       match
-        object_node.direct_children_of_kind(
-          @json.SyntaxKind::MemberNode.to_raw(),
-        ) {
+        object_node
+        .children_of_kind(@json.SyntaxKind::MemberNode.to_raw())
+        .to_array() {
         [_, _] => ()
         _ => fail("expected two object members")
       }
       inspect(
-        object_node.direct_token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
+        object_node.token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
         is Some(_),
         content="true",
       )
@@ -205,21 +205,21 @@ test "error recovery: trailing comma object CST shape stays wrapper-free" {
   let (cst, diagnostics) = @json.parse_cst(source_id, "{\"a\":1,}")
   inspect(diagnostics.length() > 0, content="true")
   let root = @seam.SyntaxNode::from_cst(cst)
-  match root.children() {
+  match root.children().to_array() {
     [object_node] => {
       inspect(
         @json.SyntaxKind::from_raw(object_node.kind()),
         content="ObjectNode",
       )
       match
-        object_node.direct_children_of_kind(
-          @json.SyntaxKind::MemberNode.to_raw(),
-        ) {
+        object_node
+        .children_of_kind(@json.SyntaxKind::MemberNode.to_raw())
+        .to_array() {
         [_] => ()
         _ => fail("expected one object member")
       }
       inspect(
-        object_node.direct_token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
+        object_node.token_of_kind(@json.SyntaxKind::ErrorToken.to_raw())
         is Some(_),
         content="true",
       )

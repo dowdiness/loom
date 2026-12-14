@@ -174,7 +174,7 @@ fn markdown_link_role_spans_iter(
   let mut depth = 0
   let mut previous_direct_token_kind : SyntaxKind? = None
   let spans : Array[MarkdownRoleSpan] = []
-  for element in node.direct_elements_iter() {
+  for element in node.elements() {
     match element {
       Node(child) => {
         for span in markdown_role_spans_iter_with_error(child, error_context) {
@@ -270,7 +270,7 @@ fn markdown_role_spans_iter_with_error(
     markdown_link_role_spans_iter(node, current_error)
   } else {
     node
-    .direct_elements_iter()
+    .elements()
     .flat_map(element => {
       match element {
         Node(child) => markdown_role_spans_iter_with_error(child, current_error)

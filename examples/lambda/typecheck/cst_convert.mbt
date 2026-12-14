@@ -31,7 +31,7 @@ pub fn type_of_node(n : @seam.SyntaxNode) -> Type {
     TypeUnit => TUnit
     TypeArrow =>
       // TypeArrow has two type children: lhs and rhs.
-      match n.children() {
+      match n.children().to_array() {
         [lhs, rhs, ..] => TArrow(type_of_node(lhs), type_of_node(rhs))
         _ => TError
       }
@@ -46,15 +46,14 @@ pub fn convert_from_cst(n : @seam.SyntaxNode) -> TypedTerm {
   match @syntax.SyntaxKind::from_raw(n.kind()) {
     @syntax.SyntaxKind::SourceFile => convert_source_file(n)
     @syntax.SyntaxKind::IntLiteral => {
-      let value = match
-        n.direct_token_of_kind(@syntax.SyntaxKind::IntToken.to_raw()) {
+      let value = match n.token_of_kind(@syntax.SyntaxKind::IntToken.to_raw()) {
         None => 0
         Some(t) => @string.parse_int(t.text()) catch { _ => 0 }
       }
       TypedTerm::Int(value)
     }
     @syntax.SyntaxKind::VarRef =>
-      match n.direct_token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw()) {
+      match n.token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw()) {
         Some(t) => TypedTerm::Var(t.text())
         None => TypedTerm::Error("malformed variable reference: missing name")
       }
@@ -66,7 +65,8 @@ pub fn convert_from_cst(n : @seam.SyntaxNode) -> TypedTerm {
         None => TypedTerm::Error("missing function in application")
         Some(func_node) =>
           n
-          .children_from(1)
+          .children()
+          .drop(1)
           .fold(init=convert_from_cst(func_node), (result, arg) => {
             TypedTerm::App(result, convert_from_cst(arg))
           })
@@ -107,7 +107,7 @@ pub fn convert_from_cst(n : @seam.SyntaxNode) -> TypedTerm {
       }
     }
     @syntax.SyntaxKind::IfExpr => {
-      let children = n.children()
+      let children = n.children().to_array()
       let cond = children
         .get(0)
         .map_or(TypedTerm::Error("missing if condition"), convert_from_cst)
@@ -141,9 +141,8 @@ pub fn convert_from_cst(n : @seam.SyntaxNode) -> TypedTerm {
 /// error-recovery placeholder for a missing parameter name. Without this
 /// check, `\. 1` silently becomes `Lam("", None, Int(1))`.
 fn convert_lambda(n : @seam.SyntaxNode) -> TypedTerm {
-  let children = n.children()
-  let body_node = children
-    .iter()
+  let body_node = n
+    .children()
     .find_first(c => {
       let kind = @syntax.SyntaxKind::from_raw(c.kind())
       kind != @syntax.SyntaxKind::ParamList &&
@@ -153,12 +152,7 @@ fn convert_lambda(n : @seam.SyntaxNode) -> TypedTerm {
     Some(b) => convert_function_body(b)
     None => TypedTerm::Error("missing lambda body")
   }
-  match
-    children
-    .iter()
-    .find_first(c => {
-      @syntax.SyntaxKind::from_raw(c.kind()) == @syntax.SyntaxKind::ParamList
-    }) {
+  match n.child_of_kind(@syntax.SyntaxKind::ParamList.to_raw()) {
     Some(param_list) => {
       let params = convert_param_list(param_list)
       if params.is_empty() || subtree_has_errors(param_list) {
@@ -176,26 +170,18 @@ fn convert_lambda(n : @seam.SyntaxNode) -> TypedTerm {
 
 ///|
 fn convert_legacy_lambda(n : @seam.SyntaxNode, body : TypedTerm) -> TypedTerm {
-  let ident = n.direct_token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw())
-  let annot_node = n
-    .children()
-    .iter()
-    .find_first(c => {
-      @syntax.SyntaxKind::from_raw(c.kind()) == @syntax.SyntaxKind::TypeAnnot
-    })
+  let ident = n.token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw())
+  let annot_node = n.child_of_kind(@syntax.SyntaxKind::TypeAnnot.to_raw())
   match ident {
     None => TypedTerm::Error("malformed lambda: missing parameter name")
     Some(t) => {
       let annot = match annot_node {
         None => None
-        Some(ann) => {
-          let cs = ann.children()
-          if cs.length() == 0 {
-            Some(TError)
-          } else {
-            Some(type_of_node(cs[0]))
+        Some(ann) =>
+          match ann.first_child() {
+            Some(c) => Some(type_of_node(c))
+            None => Some(TError)
           }
-        }
       }
       TypedTerm::Lam(t.text(), annot, body)
     }
@@ -218,7 +204,7 @@ fn convert_legacy_lambda(n : @seam.SyntaxNode, body : TypedTerm) -> TypedTerm {
 fn collect_typed_defs_and_body(
   node : @seam.SyntaxNode,
 ) -> (Array[(String, TypedTerm)], TypedTerm?) {
-  let children = node.children()
+  let children = node.children().to_array()
   let defs = children
     .iter()
     .filter_map(child => {
@@ -312,16 +298,12 @@ fn convert_function_body(n : @seam.SyntaxNode) -> TypedTerm {
 /// original identifier text (or `""` if the name itself was an error
 /// placeholder) so left-to-right definition order is retained in Module.
 fn convert_let_def_entry(n : @seam.SyntaxNode) -> (String, TypedTerm) {
-  let ident = n.direct_token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw())
-  let children = n.children()
-  let param_list = children
-    .iter()
-    .filter(c => {
-      @syntax.SyntaxKind::from_raw(c.kind()) == @syntax.SyntaxKind::ParamList
-    })
+  let ident = n.token_of_kind(@syntax.SyntaxKind::IdentToken.to_raw())
+  let param_list = n
+    .children_of_kind(@syntax.SyntaxKind::ParamList.to_raw())
     .last()
-  let init = children
-    .iter()
+  let init = n
+    .children()
     .find_first(c => {
       @syntax.SyntaxKind::from_raw(c.kind()) != @syntax.SyntaxKind::ParamList
     })
@@ -356,13 +338,13 @@ fn convert_let_def_entry(n : @seam.SyntaxNode) -> (String, TypedTerm) {
 }
 
 ///|
-/// Walk a ParamList's all_children(), pairing IdentTokens with optionally-following
+/// Walk a ParamList's elements(), pairing IdentTokens with optionally-following
 /// TypeAnnot nodes. Returns [(name, annot?), ...].
 fn convert_param_list(pl : @seam.SyntaxNode) -> Array[(String, Type?)] {
   let result : Array[(String, Type?)] = []
   let mut pending_name : String? = None
   let mut pending_annot : Type? = None
-  for elem in pl.all_children() {
+  for elem in pl.elements() {
     match elem {
       @seam.SyntaxElement::Token(t) => {
         let kind = @syntax.SyntaxKind::from_raw(t.kind())
@@ -392,11 +374,9 @@ fn convert_param_list(pl : @seam.SyntaxNode) -> Array[(String, Type?)] {
       @seam.SyntaxElement::Node(node) => {
         let kind = @syntax.SyntaxKind::from_raw(node.kind())
         if kind == @syntax.SyntaxKind::TypeAnnot {
-          let cs = node.children()
-          pending_annot = if cs.length() == 0 {
-            Some(TError)
-          } else {
-            Some(type_of_node(cs[0]))
+          pending_annot = match node.first_child() {
+            Some(c) => Some(type_of_node(c))
+            None => Some(TError)
           }
         }
       }

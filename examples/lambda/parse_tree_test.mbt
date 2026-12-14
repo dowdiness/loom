@@ -148,7 +148,7 @@ fn extract_type_node(src : String) -> @seam.SyntaxNode? {
   fn find_type_in(n : @seam.SyntaxNode) -> @seam.SyntaxNode? {
     if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.SyntaxKind::TypeAnnot {
       // first interior child of TypeAnnot is the type expression
-      let cs = n.children()
+      let cs = n.children().to_array()
       if cs.length() > 0 {
         return Some(cs[0])
       }
@@ -418,7 +418,7 @@ test "type_of_node: malformed returns TError" {
   }
   // When TypeAnnot has no children, type_of_node on the TypeAnnot itself gives TError
   let annot = find_type_annot(root).unwrap()
-  let cs = annot.children()
+  let cs = annot.children().to_array()
   // Empty TypeAnnot → TError via unknown-kind fallback
   if cs.length() == 0 {
     // No type child: simulate TError by checking what type_of_node does with TypeAnnot kind

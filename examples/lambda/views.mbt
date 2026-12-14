@@ -57,8 +57,7 @@ pub fn LambdaExprView::param(self : LambdaExprView) -> String {
 ///|
 fn param_names_from_param_list(node : @seam.SyntaxNode) -> Array[String] {
   node
-  .all_children()
-  .iter()
+  .elements()
   .filter_map(elem => {
     match elem {
       @seam.SyntaxElement::Token(t) =>
@@ -79,9 +78,9 @@ pub fn LambdaExprView::params(self : LambdaExprView) -> Array[String] {
   match child_of_kind(self.node, @syntax.ParamList) {
     Some(param_list) => param_names_from_param_list(param_list)
     None =>
-      match self.node.token_text(@syntax.IdentToken.to_raw()) {
-        "" => []
-        param => [param]
+      match self.node.token_of_kind(@syntax.IdentToken.to_raw()) {
+        Some(t) if !t.text_view().is_empty() => [t.text()]
+        _ => []
       }
   }
 }
@@ -91,7 +90,6 @@ pub fn LambdaExprView::params(self : LambdaExprView) -> Array[String] {
 pub fn LambdaExprView::body(self : LambdaExprView) -> @seam.SyntaxNode? {
   self.node
   .children()
-  .iter()
   .find_first(child => {
     let kind = @syntax.SyntaxKind::from_raw(child.kind())
     kind != @syntax.ParamList && kind != @syntax.TypeAnnot
@@ -153,7 +151,7 @@ pub fn AppExprView::arg(self : AppExprView) -> @seam.SyntaxNode? {
 /// The grammar produces flat n-ary AppExpr nodes for chains like `f x y z`.
 /// Use this method to access all arguments; `func()` gives the callee.
 pub fn AppExprView::args(self : AppExprView) -> Array[@seam.SyntaxNode] {
-  self.node.children_from(1)
+  self.node.children().drop(1).to_array()
 }
 
 ///|
@@ -210,7 +208,7 @@ pub fn BinaryExprView::rhs(self : BinaryExprView) -> @seam.SyntaxNode? {
 pub fn BinaryExprView::operands(
   self : BinaryExprView,
 ) -> Array[@seam.SyntaxNode] {
-  self.node.children()
+  self.node.children().to_array()
 }
 
 ///|
@@ -394,7 +392,7 @@ pub impl @seam.AstView for IntLiteralView with fn syntax_node(self) {
 /// Parse and return the integer value. Returns None if the token text is not
 /// a valid integer (should not happen in a well-formed tree).
 pub fn IntLiteralView::value(self : IntLiteralView) -> Int32? {
-  match self.node.direct_token_of_kind(@syntax.IntToken.to_raw()) {
+  match self.node.token_of_kind(@syntax.IntToken.to_raw()) {
     None => None
     Some(t) => {
       let n = @string.parse_int(t.text()) catch { _ => return None }
@@ -437,7 +435,7 @@ pub impl @seam.AstView for VarRefView with fn syntax_node(self) {
 
 ///|
 pub fn VarRefView::name(self : VarRefView) -> String {
-  self.node.token_text(@syntax.IdentToken.to_raw())
+  self.node.token_of_kind(@syntax.IdentToken.to_raw()).map_or("", t => t.text())
 }
 
 ///|
@@ -474,7 +472,7 @@ pub impl @seam.AstView for LetDefView with fn syntax_node(self) {
 ///|
 /// The binding name (first IdentToken in the node).
 pub fn LetDefView::name(self : LetDefView) -> String {
-  self.node.token_text(@syntax.IdentToken.to_raw())
+  self.node.token_of_kind(@syntax.IdentToken.to_raw()).map_or("", t => t.text())
 }
 
 ///|
@@ -483,7 +481,6 @@ pub fn LetDefView::name(self : LetDefView) -> String {
 pub fn LetDefView::init(self : LetDefView) -> @seam.SyntaxNode? {
   self.node
   .children()
-  .iter()
   .find_first(child => {
     @syntax.SyntaxKind::from_raw(child.kind()) != @syntax.ParamList
   })
@@ -538,16 +535,13 @@ pub impl @seam.AstView for BlockExprView with fn syntax_node(self) {
 ///|
 /// Let definitions contained directly in the block, in source order.
 pub fn BlockExprView::defs(self : BlockExprView) -> Array[LetDefView] {
-  self.node.children().iter().filter_map(LetDefView::cast).to_array()
+  self.node.children().filter_map(LetDefView::cast).to_array()
 }
 
 ///|
 /// The optional trailing expression after any block-local definitions.
 pub fn BlockExprView::body(self : BlockExprView) -> @seam.SyntaxNode? {
-  self.node
-  .children()
-  .iter()
-  .find_first(child => LetDefView::cast(child) is None)
+  self.node.children().find_first(child => LetDefView::cast(child) is None)
 }
 
 ///|

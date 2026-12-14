@@ -103,7 +103,7 @@ fn emit_view_accessors(
         b.write_string(helper_name)
         b.write_string("(")
         b.write_string(variant_name)
-        b.write_string(".to_raw())\n")
+        b.write_string(".to_raw()).to_array()\n")
         b.write_string("}\n")
       } else {
         let return_wrapper = "Result[" +

@@ -12,11 +12,11 @@ fn heading_form_token_kinds(source : String) -> String {
     if node_kind is HeadingNode {
       let atx_kind : @markdown.SyntaxKind = AtxHeadingMarkerToken
       let setext_kind : @markdown.SyntaxKind = SetextHeadingUnderlineToken
-      match node.direct_token_of_kind(atx_kind.to_raw()) {
+      match node.token_of_kind(atx_kind.to_raw()) {
         Some(_) => kinds.push(@debug.to_string(atx_kind))
         None => ()
       }
-      match node.direct_token_of_kind(setext_kind.to_raw()) {
+      match node.token_of_kind(setext_kind.to_raw()) {
         Some(_) => kinds.push(@debug.to_string(setext_kind))
         None => ()
       }
@@ -60,7 +60,7 @@ fn markdown_leaf_kind_signature(source : String) -> Array[String] {
   )
   let signature : Array[String] = []
   fn walk(node : @seam.SyntaxNode) -> Unit {
-    for element in node.direct_elements_iter() {
+    for element in node.elements() {
       match element {
         @seam.SyntaxElement::Node(child) => walk(child)
         @seam.SyntaxElement::Token(token) => {
@@ -490,14 +490,14 @@ test "parse: prefixed non-one ordered marker remains paragraph" {
     "foo\n  2. bar\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [paragraph] => {
       let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
         paragraph.kind(),
       )
       inspect(kind, content="ParagraphNode")
     }
-    _ => inspect(syntax.children().length(), content="one paragraph")
+    _ => inspect(syntax.children().count(), content="one paragraph")
   }
 }
 
@@ -508,14 +508,14 @@ test "parse: prefixed lone list marker preserves setext heading" {
     "foo\n  -\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [heading] => {
       let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
         heading.kind(),
       )
       inspect(kind, content="HeadingNode")
     }
-    _ => inspect(syntax.children().length(), content="one heading")
+    _ => inspect(syntax.children().count(), content="one heading")
   }
 }
 
@@ -526,14 +526,14 @@ test "parse: three-space-prefixed quote is block quote" {
     "   > quote\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] => {
       let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
         quote.kind(),
       )
       inspect(kind, content="BlockQuoteNode")
     }
-    _ => inspect(syntax.children().length(), content="one blockquote")
+    _ => inspect(syntax.children().count(), content="one blockquote")
   }
 }
 
@@ -544,18 +544,18 @@ test "parse: indented blockquote heading remains quoted CST child" {
     ">   # heading\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] =>
-      match quote.children() {
+      match quote.children().to_array() {
         [heading] => {
           let heading_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
             heading.kind(),
           )
           inspect(heading_kind, content="HeadingNode")
         }
-        _ => inspect(quote.children().length(), content="one heading")
+        _ => inspect(quote.children().count(), content="one heading")
       }
-    _ => inspect(syntax.children().length(), content="one blockquote")
+    _ => inspect(syntax.children().count(), content="one blockquote")
   }
 }
 
@@ -566,18 +566,18 @@ test "parse: indented blockquote fence remains quoted CST child" {
     ">   ```\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] =>
-      match quote.children() {
+      match quote.children().to_array() {
         [code] => {
           let code_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
             code.kind(),
           )
           inspect(code_kind, content="CodeBlockNode")
         }
-        _ => inspect(quote.children().length(), content="one code block")
+        _ => inspect(quote.children().count(), content="one code block")
       }
-    _ => inspect(syntax.children().length(), content="one blockquote")
+    _ => inspect(syntax.children().count(), content="one blockquote")
   }
 }
 
@@ -588,18 +588,18 @@ test "parse: indented blockquote HTML remains quoted CST child" {
     ">   <div>\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] =>
-      match quote.children() {
+      match quote.children().to_array() {
         [html] => {
           let html_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
             html.kind(),
           )
           inspect(html_kind, content="HtmlBlockNode")
         }
-        _ => inspect(quote.children().length(), content="one HTML block")
+        _ => inspect(quote.children().count(), content="one HTML block")
       }
-    _ => inspect(syntax.children().length(), content="one blockquote")
+    _ => inspect(syntax.children().count(), content="one blockquote")
   }
 }
 
@@ -610,18 +610,18 @@ test "parse: blockquote indented continuation remains one paragraph" {
     "> item\n>     code\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] =>
-      match quote.children() {
+      match quote.children().to_array() {
         [paragraph] => {
           let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
             paragraph.kind(),
           )
           inspect(kind, content="ParagraphNode")
         }
-        _ => inspect(quote.children().length(), content="one paragraph")
+        _ => inspect(quote.children().count(), content="one paragraph")
       }
-    _ => inspect(syntax.children().length(), content="one blockquote")
+    _ => inspect(syntax.children().count(), content="one blockquote")
   }
 }
 
@@ -632,7 +632,7 @@ test "parse: blank-line blockquote indented code remains quoted child" {
     "> item\n>\n>     code\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] => {
       let mut has_code = false
       for child in quote.children() {
@@ -645,7 +645,7 @@ test "parse: blank-line blockquote indented code remains quoted child" {
       }
       inspect(has_code, content="true")
     }
-    _ => inspect(syntax.children().length(), content="one blockquote")
+    _ => inspect(syntax.children().count(), content="one blockquote")
   }
 }
 
@@ -670,23 +670,23 @@ test "parse: blockquote lazy continuation stays in quoted paragraph CST" {
     "> bar\nbaz\n> foo\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] => {
       let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
         quote.kind(),
       )
       inspect(quote_kind, content="BlockQuoteNode")
-      match quote.children() {
+      match quote.children().to_array() {
         [paragraph] => {
           let paragraph_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
             paragraph.kind(),
           )
           inspect(paragraph_kind, content="ParagraphNode")
         }
-        _ => inspect(quote.children().length(), content="one paragraph")
+        _ => inspect(quote.children().count(), content="one paragraph")
       }
     }
-    _ => inspect(syntax.children().length(), content="one blockquote")
+    _ => inspect(syntax.children().count(), content="one blockquote")
   }
 }
 
@@ -711,7 +711,7 @@ test "parse: blockquote lazy continuation rejects thematic break line" {
     "> foo\n---\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote, separator] => {
       let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
         quote.kind(),
@@ -722,8 +722,7 @@ test "parse: blockquote lazy continuation rejects thematic break line" {
       inspect(quote_kind, content="BlockQuoteNode")
       inspect(separator_kind, content="ThematicBreakNode")
     }
-    _ =>
-      inspect(syntax.children().length(), content="blockquote then separator")
+    _ => inspect(syntax.children().count(), content="blockquote then separator")
   }
 }
 
@@ -748,22 +747,22 @@ test "parse: list-item thematic break after marker is CST block child" {
     "- Foo\n- * * *\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [list] =>
-      match list.children() {
+      match list.children().to_array() {
         [_, item] =>
-          match item.children() {
+          match item.children().to_array() {
             [separator] => {
               let separator_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
                 separator.kind(),
               )
               inspect(separator_kind, content="ThematicBreakNode")
             }
-            _ => inspect(item.children().length(), content="one thematic break")
+            _ => inspect(item.children().count(), content="one thematic break")
           }
-        _ => inspect(list.children().length(), content="two list items")
+        _ => inspect(list.children().count(), content="two list items")
       }
-    _ => inspect(syntax.children().length(), content="one list")
+    _ => inspect(syntax.children().count(), content="one list")
   }
 }
 
@@ -777,9 +776,9 @@ fn assert_list_item_prefixed_block_child(
     source,
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [list] =>
-      match list.children() {
+      match list.children().to_array() {
         [item] => {
           let mut found = false
           for child in item.children() {
@@ -792,9 +791,9 @@ fn assert_list_item_prefixed_block_child(
           }
           inspect(found, content="true")
         }
-        _ => inspect(list.children().length(), content="one list item")
+        _ => inspect(list.children().count(), content="one list item")
       }
-    _ => inspect(syntax.children().length(), content="one list")
+    _ => inspect(syntax.children().count(), content="one list")
   }
 }
 
@@ -818,16 +817,16 @@ test "parse: list-item indented continuation remains paragraph" {
     "- item\n      code\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [list] =>
-      match list.children() {
+      match list.children().to_array() {
         [item] => {
           inspect(item.text(), content="- item\n      code")
-          inspect(item.children().length(), content="0")
+          inspect(item.children().count(), content="0")
         }
-        _ => inspect(list.children().length(), content="one list item")
+        _ => inspect(list.children().count(), content="one list item")
       }
-    _ => inspect(syntax.children().length(), content="one list")
+    _ => inspect(syntax.children().count(), content="one list")
   }
 }
 
@@ -846,13 +845,13 @@ test "parse: blank-line empty quote does not create phantom list paragraph" {
     "- item\n\n  >\n\n  body\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [list, ..] =>
-      match list.children() {
-        [item, ..] => inspect(item.children().length(), content="0")
-        _ => inspect(list.children().length(), content="one list item")
+      match list.children().to_array() {
+        [item, ..] => inspect(item.children().count(), content="0")
+        _ => inspect(list.children().count(), content="one list item")
       }
-    _ => inspect(syntax.children().length(), content="one list")
+    _ => inspect(syntax.children().count(), content="one list")
   }
 }
 
@@ -898,9 +897,9 @@ test "parse: empty list item does not promote indented underline to setext headi
     "- \n  ---\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [list, ..] =>
-      match list.children() {
+      match list.children().to_array() {
         [item] => {
           for child in item.children() {
             let child_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -910,12 +909,11 @@ test "parse: empty list item does not promote indented underline to setext headi
               fail("empty list item must not contain a setext heading")
             }
           }
-          inspect(item.children().length(), content="0")
+          inspect(item.children().count(), content="0")
         }
-        _ => inspect(list.children().length(), content="one list item")
+        _ => inspect(list.children().count(), content="one list item")
       }
-    _ =>
-      inspect(syntax.children().length(), content="list plus following block")
+    _ => inspect(syntax.children().count(), content="list plus following block")
   }
 }
 
@@ -926,25 +924,25 @@ test "parse: list setext code span owns continuation indentation structurally" {
     "- x `a\n  b`\n  ---\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [list] =>
-      match list.children() {
+      match list.children().to_array() {
         [item] =>
-          match item.children() {
+          match item.children().to_array() {
             [heading] => {
               let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
                 heading.kind(),
               )
               inspect(kind, content="HeadingNode")
               let mut saw_structural_indentation = false
-              for element in heading.all_children() {
+              for element in heading.elements() {
                 match element {
                   @seam.SyntaxElement::Node(inline) => {
                     let inline_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
                       inline.kind(),
                     )
                     if inline_kind is InlineCodeNode {
-                      for element in inline.all_children() {
+                      for element in inline.elements() {
                         match element {
                           @seam.SyntaxElement::Token(token) => {
                             let token_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -964,11 +962,11 @@ test "parse: list setext code span owns continuation indentation structurally" {
               }
               inspect(saw_structural_indentation, content="true")
             }
-            _ => inspect(item.children().length(), content="one heading")
+            _ => inspect(item.children().count(), content="one heading")
           }
-        _ => inspect(list.children().length(), content="one list item")
+        _ => inspect(list.children().count(), content="one list item")
       }
-    _ => inspect(syntax.children().length(), content="one list")
+    _ => inspect(syntax.children().count(), content="one list")
   }
 }
 
@@ -980,23 +978,23 @@ test "parse: blockquote lazy continuation accepts indented thematic text" {
       source,
     )
     let syntax = @seam.SyntaxNode::from_cst(cst)
-    match syntax.children() {
+    match syntax.children().to_array() {
       [quote] => {
         let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
           quote.kind(),
         )
         inspect(quote_kind, content="BlockQuoteNode")
-        match quote.children() {
+        match quote.children().to_array() {
           [paragraph] => {
             let paragraph_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
               paragraph.kind(),
             )
             inspect(paragraph_kind, content="ParagraphNode")
           }
-          _ => inspect(quote.children().length(), content="one paragraph")
+          _ => inspect(quote.children().count(), content="one paragraph")
         }
       }
-      _ => inspect(syntax.children().length(), content="one blockquote")
+      _ => inspect(syntax.children().count(), content="one blockquote")
     }
   }
 }
@@ -1008,23 +1006,23 @@ test "parse: blockquote setext heading has heading CST child" {
     "> foo\n> ---\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] => {
       let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
         quote.kind(),
       )
       inspect(quote_kind, content="BlockQuoteNode")
-      match quote.children() {
+      match quote.children().to_array() {
         [heading] => {
           let heading_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
             heading.kind(),
           )
           inspect(heading_kind, content="HeadingNode")
         }
-        _ => inspect(quote.children().length(), content="one heading")
+        _ => inspect(quote.children().count(), content="one heading")
       }
     }
-    _ => inspect(syntax.children().length(), content="one blockquote")
+    _ => inspect(syntax.children().count(), content="one blockquote")
   }
 }
 
@@ -1035,11 +1033,11 @@ test "parse: quoted setext heading code span crosses soft-line continuation" {
     "> ``a\n> b``\n> ---\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] =>
-      match quote.children() {
+      match quote.children().to_array() {
         [heading] =>
-          match heading.children() {
+          match heading.children().to_array() {
             [inline_code] => {
               let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
                 inline_code.kind(),
@@ -1047,11 +1045,11 @@ test "parse: quoted setext heading code span crosses soft-line continuation" {
               inspect(kind, content="InlineCodeNode")
               inspect(inline_code.text(), content="``a\n> b``")
             }
-            _ => inspect(heading.children().length(), content="one inline code")
+            _ => inspect(heading.children().count(), content="one inline code")
           }
-        _ => inspect(quote.children().length(), content="one heading")
+        _ => inspect(quote.children().count(), content="one heading")
       }
-    _ => inspect(syntax.children().length(), content="one blockquote")
+    _ => inspect(syntax.children().count(), content="one blockquote")
   }
 }
 
@@ -1153,40 +1151,37 @@ fn assert_nested_list_cst_shape(
     source,
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [list] => {
       let list_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
         list.kind(),
       )
       inspect(list_kind, content="UnorderedListNode")
-      inspect(
-        list.children().length(),
-        content=top_level_item_count.to_string(),
-      )
-      match list.children() {
+      inspect(list.children().count(), content=top_level_item_count.to_string())
+      match list.children().to_array() {
         [item, ..] => {
           let item_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
             item.kind(),
           )
           inspect(item_kind, content="ListItemNode")
-          match item.children() {
+          match item.children().to_array() {
             [nested] => {
               let nested_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
                 nested.kind(),
               )
               inspect(nested_kind, content="UnorderedListNode")
               inspect(
-                nested.children().length(),
+                nested.children().count(),
                 content=nested_item_count.to_string(),
               )
             }
-            _ => inspect(item.children().length(), content="one nested list")
+            _ => inspect(item.children().count(), content="one nested list")
           }
         }
-        _ => inspect(list.children().length(), content="at least one item")
+        _ => inspect(list.children().count(), content="at least one item")
       }
     }
-    _ => inspect(syntax.children().length(), content="one list")
+    _ => inspect(syntax.children().count(), content="one list")
   }
 }
 
@@ -1212,22 +1207,22 @@ test "parse: indented non-one ordered marker starts nested ordered CST container
     "- a\n  2. b\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [list] =>
-      match list.children() {
+      match list.children().to_array() {
         [item] =>
-          match item.children() {
+          match item.children().to_array() {
             [nested] => {
               let nested_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
                 nested.kind(),
               )
               inspect(nested_kind, content="OrderedListNode")
             }
-            _ => inspect(item.children().length(), content="one nested list")
+            _ => inspect(item.children().count(), content="one nested list")
           }
-        _ => inspect(list.children().length(), content="one item")
+        _ => inspect(list.children().count(), content="one item")
       }
-    _ => inspect(syntax.children().length(), content="one list")
+    _ => inspect(syntax.children().count(), content="one list")
   }
 }
 
@@ -1564,9 +1559,9 @@ test "parse: code span owns equal-length delimiters and unequal raw interior" {
     "`a``b`\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [paragraph] =>
-      match paragraph.children() {
+      match paragraph.children().to_array() {
         [inline_code] => {
           let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
             inline_code.kind(),
@@ -1575,9 +1570,9 @@ test "parse: code span owns equal-length delimiters and unequal raw interior" {
           inspect(inline_code.text(), content="`a``b`")
         }
         _ =>
-          inspect(paragraph.children().length(), content="one inline code node")
+          inspect(paragraph.children().count(), content="one inline code node")
       }
-    _ => inspect(syntax.children().length(), content="one paragraph")
+    _ => inspect(syntax.children().count(), content="one paragraph")
   }
 }
 
@@ -1588,9 +1583,9 @@ test "parse: code span crosses a paragraph soft-line continuation" {
     "`code\nmore`\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [paragraph] =>
-      match paragraph.children() {
+      match paragraph.children().to_array() {
         [inline_code] => {
           let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
             inline_code.kind(),
@@ -1599,9 +1594,9 @@ test "parse: code span crosses a paragraph soft-line continuation" {
           inspect(inline_code.text(), content="`code\nmore`")
         }
         _ =>
-          inspect(paragraph.children().length(), content="one inline code node")
+          inspect(paragraph.children().count(), content="one inline code node")
       }
-    _ => inspect(syntax.children().length(), content="one paragraph")
+    _ => inspect(syntax.children().count(), content="one paragraph")
   }
 }
 
@@ -1631,11 +1626,11 @@ test "parse: code span crosses a block quote soft-line continuation" {
     "> `code\n> more`\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] =>
-      match quote.children() {
+      match quote.children().to_array() {
         [paragraph] =>
-          match paragraph.children() {
+          match paragraph.children().to_array() {
             [inline_code] => {
               let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
                 inline_code.kind(),
@@ -1644,11 +1639,11 @@ test "parse: code span crosses a block quote soft-line continuation" {
               inspect(inline_code.text(), content="`code\n> more`")
             }
             _ =>
-              inspect(paragraph.children().length(), content="one inline code")
+              inspect(paragraph.children().count(), content="one inline code")
           }
-        _ => inspect(quote.children().length(), content="one quote paragraph")
+        _ => inspect(quote.children().count(), content="one quote paragraph")
       }
-    _ => inspect(syntax.children().length(), content="one block quote")
+    _ => inspect(syntax.children().count(), content="one block quote")
   }
 }
 
@@ -1659,13 +1654,13 @@ test "parse: nested emphasis uses block quote code-span continuation" {
     "> *`code\n> more`*\n",
   )
   let syntax = @seam.SyntaxNode::from_cst(cst)
-  match syntax.children() {
+  match syntax.children().to_array() {
     [quote] =>
-      match quote.children() {
+      match quote.children().to_array() {
         [paragraph] =>
-          match paragraph.children() {
+          match paragraph.children().to_array() {
             [italic] =>
-              match italic.children() {
+              match italic.children().to_array() {
                 [inline_code] => {
                   let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
                     inline_code.kind(),
@@ -1673,15 +1668,14 @@ test "parse: nested emphasis uses block quote code-span continuation" {
                   inspect(kind, content="InlineCodeNode")
                   inspect(inline_code.text(), content="`code\n> more`")
                 }
-                _ =>
-                  inspect(italic.children().length(), content="one code node")
+                _ => inspect(italic.children().count(), content="one code node")
               }
             _ =>
-              inspect(paragraph.children().length(), content="one italic node")
+              inspect(paragraph.children().count(), content="one italic node")
           }
-        _ => inspect(quote.children().length(), content="one quote paragraph")
+        _ => inspect(quote.children().count(), content="one quote paragraph")
       }
-    _ => inspect(syntax.children().length(), content="one block quote")
+    _ => inspect(syntax.children().count(), content="one block quote")
   }
 }
 

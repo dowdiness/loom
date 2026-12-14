@@ -11,7 +11,7 @@ test "LambdaExprView::cast returns Some for LambdaExpr nodes" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "(x) => x")
   let syn = @seam.SyntaxNode::from_cst(cst)
   // SourceFile wraps LambdaExpr; find the LambdaExpr child
-  let lambda_child = syn.children()[0]
+  let lambda_child = syn.first_child().unwrap()
   inspect(@lambda.LambdaExprView::cast(lambda_child) is Some(_), content="true")
 }
 
@@ -19,7 +19,7 @@ test "LambdaExprView::cast returns Some for LambdaExpr nodes" {
 test "LambdaExprView::cast returns None for non-lambda nodes" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "42")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let int_child = syn.children()[0]
+  let int_child = syn.first_child().unwrap()
   inspect(@lambda.LambdaExprView::cast(int_child) is None, content="true")
 }
 
@@ -27,7 +27,7 @@ test "LambdaExprView::cast returns None for non-lambda nodes" {
 test "LambdaExprView::param returns bound name" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "(x) => x")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let view = match @lambda.LambdaExprView::cast(syn.children()[0]) {
+  let view = match @lambda.LambdaExprView::cast(syn.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected LambdaExpr")
   }
@@ -38,7 +38,7 @@ test "LambdaExprView::param returns bound name" {
 test "LambdaExprView::body returns Some for well-formed lambda" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "(x) => x")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let view = match @lambda.LambdaExprView::cast(syn.children()[0]) {
+  let view = match @lambda.LambdaExprView::cast(syn.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected LambdaExpr")
   }
@@ -49,7 +49,7 @@ test "LambdaExprView::body returns Some for well-formed lambda" {
 test "IntLiteralView::value returns parsed integer" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "42")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let view = match @lambda.IntLiteralView::cast(syn.children()[0]) {
+  let view = match @lambda.IntLiteralView::cast(syn.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected IntLiteral")
   }
@@ -60,7 +60,7 @@ test "IntLiteralView::value returns parsed integer" {
 test "VarRefView::name returns identifier text" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "myVar")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let view = match @lambda.VarRefView::cast(syn.children()[0]) {
+  let view = match @lambda.VarRefView::cast(syn.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected VarRef")
   }
@@ -71,7 +71,7 @@ test "VarRefView::name returns identifier text" {
 test "AppExprView::cast returns Some for application" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "f x")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let view = match @lambda.AppExprView::cast(syn.children()[0]) {
+  let view = match @lambda.AppExprView::cast(syn.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected AppExpr")
   }
@@ -86,7 +86,7 @@ test "AppExprView::cast returns Some for application" {
 test "AppExprView::args returns all args for chained application" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "f x y z")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let view = match @lambda.AppExprView::cast(syn.children()[0]) {
+  let view = match @lambda.AppExprView::cast(syn.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected AppExpr")
   }
@@ -99,7 +99,7 @@ test "AppExprView::args returns all args for chained application" {
 test "BinaryExprView::operands and ops return full flat sequence" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "a + b - c")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let view = match @lambda.BinaryExprView::cast(syn.children()[0]) {
+  let view = match @lambda.BinaryExprView::cast(syn.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected BinaryExpr")
   }
@@ -111,7 +111,7 @@ test "BinaryExprView::operands and ops return full flat sequence" {
 test "LetDefView::name returns binding name" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "let x = 1\nx")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let view = match @lambda.LetDefView::cast(syn.children()[0]) {
+  let view = match @lambda.LetDefView::cast(syn.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected LetDef")
   }
@@ -131,7 +131,7 @@ test "SyntaxNode::to_json produces valid JSON string" {
 test "LambdaExprView::to_json includes param and body keys" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "(x) => x")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let view = match @lambda.LambdaExprView::cast(syn.children()[0]) {
+  let view = match @lambda.LambdaExprView::cast(syn.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected LambdaExpr")
   }
@@ -145,7 +145,7 @@ test "LambdaExprView::to_json includes param and body keys" {
 test "LambdaExprView::to_json preserves all parameters" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "(x, y) => x")
   let syn = @seam.SyntaxNode::from_cst(cst)
-  let view = match @lambda.LambdaExprView::cast(syn.children()[0]) {
+  let view = match @lambda.LambdaExprView::cast(syn.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected LambdaExpr")
   }
@@ -162,12 +162,9 @@ test "LetDefView with params" {
     "fn f(x, y) { x + y }",
   )
   let tree = @seam.SyntaxNode::from_cst(cst)
-  let let_defs = tree
-    .children()
-    .filter(child => {
-      @syntax.SyntaxKind::from_raw(child.kind()) == @syntax.LetDef
-    })
-  let def = @lambda.LetDefView::cast(let_defs[0]).unwrap()
+  let def = @lambda.LetDefView::cast(
+    tree.child_of_kind(@syntax.LetDef.to_raw()).unwrap(),
+  ).unwrap()
   inspect(def.name(), content="f")
   inspect(!def.params().is_empty(), content="true")
   debug_inspect(
@@ -180,12 +177,9 @@ test "LetDefView with params" {
 test "LetDefView without params unchanged" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "let x = 42")
   let tree = @seam.SyntaxNode::from_cst(cst)
-  let let_defs = tree
-    .children()
-    .filter(child => {
-      @syntax.SyntaxKind::from_raw(child.kind()) == @syntax.LetDef
-    })
-  let def = @lambda.LetDefView::cast(let_defs[0]).unwrap()
+  let def = @lambda.LetDefView::cast(
+    tree.child_of_kind(@syntax.LetDef.to_raw()).unwrap(),
+  ).unwrap()
   inspect(def.name(), content="x")
   inspect(def.params().is_empty(), content="true")
   debug_inspect(
@@ -198,7 +192,7 @@ test "LetDefView without params unchanged" {
 test "BlockExprView::cast returns Some for block expressions" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "{ let x = 1; x }")
   let tree = @seam.SyntaxNode::from_cst(cst)
-  let block = tree.children()[0]
+  let block = tree.first_child().unwrap()
   inspect(@lambda.BlockExprView::cast(block) is Some(_), content="true")
 }
 
@@ -206,7 +200,7 @@ test "BlockExprView::cast returns Some for block expressions" {
 test "BlockExprView exposes defs and trailing body" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "{ let x = 1; x }")
   let tree = @seam.SyntaxNode::from_cst(cst)
-  let block = match @lambda.BlockExprView::cast(tree.children()[0]) {
+  let block = match @lambda.BlockExprView::cast(tree.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected BlockExpr")
   }
@@ -222,7 +216,7 @@ test "BlockExprView exposes defs and trailing body" {
 test "BlockExprView::body is None for defs-only block" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "{ let x = 1; }")
   let tree = @seam.SyntaxNode::from_cst(cst)
-  let block = match @lambda.BlockExprView::cast(tree.children()[0]) {
+  let block = match @lambda.BlockExprView::cast(tree.first_child().unwrap()) {
     Some(v) => v
     None => abort("expected BlockExpr")
   }
@@ -235,7 +229,7 @@ test "HoleLiteralView::cast returns Some for hole literals" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "_")
   let tree = @seam.SyntaxNode::from_cst(cst)
   inspect(
-    @lambda.HoleLiteralView::cast(tree.children()[0]) is Some(_),
+    @lambda.HoleLiteralView::cast(tree.first_child().unwrap()) is Some(_),
     content="true",
   )
 }
@@ -245,7 +239,7 @@ test "HoleLiteralView::cast returns None for non-hole nodes" {
   let (cst, _) = @lambda.parse_cst(views_test_source_id(), "42")
   let tree = @seam.SyntaxNode::from_cst(cst)
   inspect(
-    @lambda.HoleLiteralView::cast(tree.children()[0]) is None,
+    @lambda.HoleLiteralView::cast(tree.first_child().unwrap()) is None,
     content="true",
   )
 }

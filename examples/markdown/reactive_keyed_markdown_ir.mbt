@@ -163,11 +163,10 @@ fn reactive_markdown_contextual_block(
   let current_root = reactive_markdown_syntax_root(
     reactive_markdown_document_root(snapshot.syntax),
   )
-  let current_children = current_root.children()
-  guard slot.document_child_index < current_children.length() else {
-    abort("reactive Markdown layout child index is stale")
+  let current_block = match current_root.nth_child(slot.document_child_index) {
+    Some(block) => block
+    None => abort("reactive Markdown layout child index is stale")
   }
-  let current_block = current_children[slot.document_child_index]
   guard current_block.cst_node() == slot.cst else {
     abort("reactive Markdown child does not match its CST key")
   }

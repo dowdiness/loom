@@ -110,7 +110,10 @@ fn assert_rename_diagnostic_labels(
     content="true",
   )
   inspect(labels[0].span().range().end().value() == primary_end, content="true")
-  inspect(labels[1].style() is @diagnostic.LabelStyle::Secondary, content="true")
+  inspect(
+    labels[1].style() is @diagnostic.LabelStyle::Secondary,
+    content="true",
+  )
   inspect(labels[1].message() == Some(secondary_message), content="true")
   inspect(labels[1].span().source_id() == source_id, content="true")
   inspect(
@@ -300,7 +303,10 @@ test "check_sibling_collision: same-scope name match fires" {
   )
   inspect(result is Some(_), content="true")
   let diag = result.unwrap()
-  inspect(diag.severity() is @diagnostic.DiagnosticSeverity::Error, content="true")
+  inspect(
+    diag.severity() is @diagnostic.DiagnosticSeverity::Error,
+    content="true",
+  )
   assert_rename_diagnostic_labels(diag, 4, 5, 14, 15, "existing binding")
 }
 

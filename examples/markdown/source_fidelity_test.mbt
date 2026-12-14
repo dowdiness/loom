@@ -3,7 +3,7 @@
 fn collect_leaf_texts(node : @seam.SyntaxNode) -> String {
   let parts : Array[String] = []
   fn walk(n : @seam.SyntaxNode) -> Unit {
-    for elem in n.all_children() {
+    for elem in n.elements() {
       match elem {
         @seam.SyntaxElement::Token(t) => parts.push(t.text())
         @seam.SyntaxElement::Node(child) => walk(child)

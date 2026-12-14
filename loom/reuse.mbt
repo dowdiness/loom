@@ -184,7 +184,7 @@ fn ReuseCursor::locate_root_child(
   self : ReuseCursor,
   target_old_start : Int32,
 ) -> @seam.LocatedChild? {
-  let children = self.old_root.children()
+  let children = self.old_root.elements()
   let len = children.length()
   if target_old_start >= self.root_hint_offset && self.root_hint_index < len {
     let mut idx = self.root_hint_index

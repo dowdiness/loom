@@ -439,7 +439,7 @@ test "max_errors caps diagnostics without raising and CstFold memoizes" {
 
   let fold : @loom.CstFold[Int32] = @loom.CstFold(fn(node, recurse) {
     let mut count = 1
-    for child in node.child_nodes() {
+    for child in node.children() {
       count += recurse(child)
     }
     count

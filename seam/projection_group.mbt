@@ -92,7 +92,7 @@ pub fn SyntaxNode::direct_element_groups_by(
   let groups : Array[DirectElementGroup] = []
   let mut elements : Array[SyntaxElement] = []
   let mut slot_start = self.start()
-  for elem in self.direct_elements_iter() {
+  for elem in self.elements() {
     match element_to_group_op(elem, separator, trivia_kind) {
       Some(StartGroup(sep)) => {
         groups.push(

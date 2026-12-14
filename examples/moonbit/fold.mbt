@@ -12,7 +12,7 @@ pub fn moonbit_fold_node(
   match kind {
     SourceFileNode => {
       let result = for
-        child in node.child_nodes()
+        child in node.children()
         result = MoonbitParseShell::empty() {
         continue result.combine(recurse(child))
       } nobreak {
@@ -60,7 +60,7 @@ fn node_has_parse_errors(node : @seam.CstNode) -> Bool {
 
 ///|
 fn count_non_trivia_tokens(node : @seam.CstNode) -> Int32 {
-  for elem in node.children(); count = 0 {
+  for elem in node.elements(); count = 0 {
     continue match elem {
         @seam.CstElement::Token(token) => {
           let kind : MoonbitSyntaxKind = @seam.FromRawKind::from_raw(token.kind)

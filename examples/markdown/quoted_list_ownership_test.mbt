@@ -156,7 +156,7 @@ fn quoted_ownership_assert_cst(
       assert_true(
         quoted_ownership_syntax_has_descendant(list_item, BlockQuoteNode),
       )
-      match root.children() {
+      match root.children().to_array() {
         [list, quote] => {
           assert_true(quoted_ownership_syntax_kind(list) is UnorderedListNode)
           assert_true(quoted_ownership_syntax_kind(quote) is BlockQuoteNode)
@@ -259,7 +259,7 @@ fn quoted_ownership_assert_owned_quote_cst(
   assert_true(diagnostics.is_empty())
   let root = @seam.SyntaxNode::from_cst(cst)
   assert_eq(root.text(), source)
-  match root.children() {
+  match root.children().to_array() {
     [list] => {
       assert_true(quoted_ownership_syntax_kind(list) is UnorderedListNode)
       let item = quoted_ownership_find_list_item(list, "plain").unwrap()

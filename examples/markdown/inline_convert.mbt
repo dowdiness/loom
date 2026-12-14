@@ -98,7 +98,7 @@ fn convert_inline_children_skip(
     }
     inlines.push(item)
   }
-  for elem in node.children() {
+  for elem in node.elements() {
     match elem {
       @seam.CstElement::Token(tok) => {
         let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind)
@@ -270,7 +270,7 @@ fn convert_direct_inline_children_with_newline(
       pending_newline = false
     }
   }
-  for elem in node.children() {
+  for elem in node.elements() {
     match elem {
       @seam.CstElement::Token(tok) => {
         let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind)
@@ -424,7 +424,7 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
       let mut previous_was_escaped_backtick = false
       let mut previous_was_literal_emphasis_marker = false
       let mut previous_was_text_token = false
-      for inner_elem in child.children() {
+      for inner_elem in child.elements() {
         match inner_elem {
           @seam.CstElement::Token(t) => {
             let k : SyntaxKind = @seam.FromRawKind::from_raw(t.kind)
@@ -525,7 +525,7 @@ fn lower_code_span_green(node : @seam.CstNode) -> String {
   let buf = StringBuilder()
   let node_len = node.text_len()
   let mut offset = 0
-  for element in node.children() {
+  for element in node.elements() {
     match element {
       @seam.CstElement::Token(token) => {
         let tok_len = token.text_len()

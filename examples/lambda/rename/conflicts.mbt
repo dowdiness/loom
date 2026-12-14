@@ -339,7 +339,9 @@ fn make_sibling_diagnostic(
     origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_error(),
     message="Cannot rename to '\{new_name}': another binding with that name already exists in the same scope",
-    code=Some(@diagnostic.DiagnosticCode::DiagnosticCode("rename.sibling_collision")),
+    code=Some(
+      @diagnostic.DiagnosticCode::DiagnosticCode("rename.sibling_collision"),
+    ),
     labels=[
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,

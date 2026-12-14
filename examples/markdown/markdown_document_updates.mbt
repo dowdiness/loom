@@ -104,18 +104,12 @@ fn document_update_can_shift(ir : MarkdownIR) -> Bool {
 
 ///|
 fn document_update_first_cst_child(cst : @seam.CstNode) -> @seam.CstNode? {
-  for element in cst.children() {
-    match element {
-      @seam.CstElement::Node(node) => return Some(node)
-      @seam.CstElement::Token(_) => ()
-    }
-  }
-  None
+  cst.first_child()
 }
 
 ///|
 fn document_update_last_cst_child(cst : @seam.CstNode) -> @seam.CstNode? {
-  let children = cst.children()
+  let children = cst.elements()
   for offset in 0..<children.length() {
     match children[children.length() - offset - 1] {
       @seam.CstElement::Node(node) => return Some(node)
@@ -206,7 +200,7 @@ fn MarkdownDocumentUpdates::next_document(
   if block_count - hit_count != 1 {
     return self.direct_document(snapshot)
   }
-  let current_children = current_syntax.children()
+  let current_children = current_syntax.children().to_array()
   let children : Array[MarkdownIR] = []
   let matches : Array[Int32?] = []
   for index, slot in current_layout.blocks {

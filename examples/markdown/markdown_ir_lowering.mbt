@@ -159,7 +159,7 @@ fn typed_inline_html_semantic_text(
   }
   let buf = StringBuilder::StringBuilder()
   let mut crosses_structural_prefix = false
-  for element in node.direct_elements_iter() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -522,7 +522,7 @@ fn lower_code_span_with_source(
   let content_tokens : Array[MarkdownIROrigin] = []
   let mut continuation_source : String? = None
   let mut continuation_content_column = 0
-  for element in node.direct_elements_iter() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -677,7 +677,7 @@ fn lower_literal_link_node_atoms(
   let atoms : Array[MarkdownIR] = []
   let mut contains_nested_link = false
   let mut preceding_text_ends_escaped = false
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -760,7 +760,7 @@ fn is_literal_link_node_envelope(node : @seam.SyntaxNode) -> Bool {
   let mut saw_label_closer = false
   let mut saw_post_label_text = false
   let mut saw_structural_suffix = false
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -806,7 +806,7 @@ fn lower_link_node_atoms_with_diags(
   let mut preceding_text_ends_escaped = false
   let mut previous_was_escaped_backtick = false
   let mut previous_was_literal_emphasis_marker = false
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -1074,7 +1074,7 @@ fn emphasis_content_origin_from_boundaries(
   boundary_width : Int32,
 ) -> MarkdownIROrigin? {
   let boundaries : Array[MarkdownIROrigin] = []
-  for element in node.direct_elements_iter() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -1162,7 +1162,7 @@ fn lower_inline_node_with_diags(
 
 ///|
 fn is_setext_heading(node : @seam.SyntaxNode) -> Bool {
-  node.direct_token_of_kind(SetextHeadingUnderlineToken.to_raw()) is Some(_)
+  node.token_of_kind(SetextHeadingUnderlineToken.to_raw()) is Some(_)
 }
 
 ///|
@@ -1220,7 +1220,7 @@ fn trim_setext_heading_children(
 
 ///|
 fn heading_depth_from_marker(node : @seam.CstNode) -> Int32? {
-  match node.direct_token_of_kind(AtxHeadingMarkerToken.to_raw()) {
+  match node.token_of_kind(AtxHeadingMarkerToken.to_raw()) {
     Some(marker) => {
       let text = marker.text().to_owned()
       let marker_start = skip_leading_spaces(text, 0)
@@ -1233,7 +1233,7 @@ fn heading_depth_from_marker(node : @seam.CstNode) -> Int32? {
       }
     }
     None =>
-      match node.direct_token_of_kind(SetextHeadingUnderlineToken.to_raw()) {
+      match node.token_of_kind(SetextHeadingUnderlineToken.to_raw()) {
         Some(underline) => parse_setext_underline_depth(underline.text())
         None => None
       }
@@ -1328,7 +1328,7 @@ fn lower_container_child_with_diags(
 
 ///|
 fn list_marker_from_node(node : @seam.SyntaxNode) -> UnorderedListMarker? {
-  match node.direct_token_of_kind(ListMarkerToken.to_raw()) {
+  match node.token_of_kind(ListMarkerToken.to_raw()) {
     Some(marker) => unordered_list_marker_from_text(marker.text())
     None => None
   }
@@ -1336,7 +1336,7 @@ fn list_marker_from_node(node : @seam.SyntaxNode) -> UnorderedListMarker? {
 
 ///|
 fn ordered_list_marker_from_node(node : @seam.SyntaxNode) -> OrderedListMarker? {
-  match node.direct_token_of_kind(OrderedListMarkerToken.to_raw()) {
+  match node.token_of_kind(OrderedListMarkerToken.to_raw()) {
     Some(marker) => ordered_list_marker_from_text(marker.text())
     None => None
   }
@@ -1358,7 +1358,7 @@ fn task_from_list_item_node(
 ) -> MarkdownIRTask? {
   guard extensions.has_task_list() else { return None }
   let task_kind = @seam.ToRawKind::to_raw(TaskListMarkerNode)
-  let marker = match node.direct_child_of_kind(task_kind) {
+  let marker = match node.child_of_kind(task_kind) {
     Some(marker) => Some(marker)
     None if allow_prefixed =>
       match
@@ -1370,7 +1370,7 @@ fn task_from_list_item_node(
           LinkReferenceDefinitionNode
         }) {
         Some(first_block) if @seam.FromRawKind::from_raw(first_block.kind()) ==
-          ParagraphNode => first_block.direct_child_of_kind(task_kind)
+          ParagraphNode => first_block.child_of_kind(task_kind)
         _ => None
       }
     None => None
@@ -1403,10 +1403,10 @@ fn list_item_paragraph_origin(
   match content_origin {
     Some(origin) => origin
     None =>
-      match node.direct_token_of_kind(ListMarkerToken.to_raw()) {
+      match node.token_of_kind(ListMarkerToken.to_raw()) {
         Some(marker) => zero_width_origin_at(marker.end())
         None =>
-          match node.direct_token_of_kind(OrderedListMarkerToken.to_raw()) {
+          match node.token_of_kind(OrderedListMarkerToken.to_raw()) {
             Some(marker) => zero_width_origin_at(marker.end())
             None => zero_width_origin_at(node.end())
           }
@@ -1572,7 +1572,7 @@ fn code_block_info(node : @seam.SyntaxNode) -> String {
   if code_block_is_indented_form(node) {
     return ""
   }
-  match node.direct_token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
     Some(fence_token) => {
       let text = fence_token.text()
       let i = count_leading_fence_characters(text)
@@ -1867,7 +1867,7 @@ fn html_block_value(node : @seam.SyntaxNode, source : String?) -> String {
   }
   let buf = StringBuilder::StringBuilder()
   let mut in_html = false
-  let elements = node.all_children()
+  let elements = node.elements().to_array()
   for index, element in elements {
     match element {
       @seam.SyntaxElement::Token(token) => {
@@ -1917,7 +1917,7 @@ fn html_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
   // Unlike code_block_content_origin, include HtmlBlockOpenToken: HTML blocks
   // have no close fence, and the opening line is content.
   let content_tokens : Array[@seam.SyntaxToken] = []
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -1942,12 +1942,12 @@ fn code_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
   // that mapping is not necessarily a single source slice. Keep local rewrite
   // targets fenced-only until indented-code rewrites can reindent per line.
   guard !code_block_is_indented_form(node) &&
-    node.direct_token_of_kind(CodeFenceOpenToken.to_raw()) is Some(_) else {
+    node.token_of_kind(CodeFenceOpenToken.to_raw()) is Some(_) else {
     return None
   }
   let mut in_code = false
   let content_tokens : Array[@seam.SyntaxToken] = []
-  for element in node.all_children() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
         let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
@@ -2008,7 +2008,7 @@ fn code_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
     let last_token = content_tokens[content_tokens.length() - 1]
     Some(MarkdownIROrigin(start=last_token.end(), end=last_token.end()))
   } else {
-    match node.direct_token_of_kind(CodeFenceOpenToken.to_raw()) {
+    match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
       Some(fence_token) =>
         Some(MarkdownIROrigin(start=fence_token.end(), end=fence_token.end()))
       None => None
@@ -2063,10 +2063,10 @@ fn list_node_has_structural_blank_line(node : @seam.SyntaxNode) -> Bool {
   }
   let mut previous_was_setext_heading = false
   let mut found_structural_blank = false
-  for element in node.direct_elements_iter() {
+  for element in node.elements() {
     match element {
       @seam.SyntaxElement::Node(child) =>
-        previous_was_setext_heading = child.direct_token_of_kind(
+        previous_was_setext_heading = child.token_of_kind(
             SetextHeadingUnderlineToken.to_raw(),
           )
           is Some(_)

@@ -126,22 +126,22 @@ fn project_argument(
   let name = name_syntax.text()
   let name_token = token_with_role(ParameterName, name_syntax)
   let value_tokens : Array[GraphToken] = []
-  let value_kind = match value.direct_token_of_kind(NumberToken.to_raw()) {
+  let value_kind = match value.token_of_kind(NumberToken.to_raw()) {
     Some(number) => {
       value_tokens.push(token_with_role(NumericParameter, number))
-      for unit in value.direct_tokens_of_kind(IdentifierToken.to_raw()) {
+      for unit in value.tokens_of_kind(IdentifierToken.to_raw()) {
         value_tokens.push(token_with_role(Unit, unit))
       }
       GraphValueKind::Numeric
     }
     None =>
-      match value.direct_token_of_kind(StringToken.to_raw()) {
+      match value.token_of_kind(StringToken.to_raw()) {
         Some(string_token) => {
           value_tokens.push(token_with_role(StringField, string_token))
           GraphValueKind::StringValue
         }
         None =>
-          match value.direct_token_of_kind(IdentifierToken.to_raw()) {
+          match value.token_of_kind(IdentifierToken.to_raw()) {
             Some(identifier) =>
               if is_input_param(name) {
                 value_tokens.push(token_with_role(InputReference, identifier))
@@ -229,7 +229,7 @@ fn project_binding(node : @seam.SyntaxNode) -> Result[RawGraphNode, String] {
     token_with_role(NodeBindingName, binding_syntax),
     token_with_role(ConstructorName, constructor_syntax),
   ]
-  for arg in call.direct_children_of_kind(ArgumentNode.to_raw()) {
+  for arg in call.children_of_kind(ArgumentNode.to_raw()) {
     match project_argument(arg) {
       Ok((param, tokens)) => {
         params.push(param)
@@ -241,7 +241,7 @@ fn project_binding(node : @seam.SyntaxNode) -> Result[RawGraphNode, String] {
     }
   }
   let output_tokens : Array[GraphToken] = []
-  match node.direct_child_of_kind(OutputNode.to_raw()) {
+  match node.child_of_kind(OutputNode.to_raw()) {
     Some(output) =>
       match project_output(output) {
         Ok(tokens) =>
@@ -365,7 +365,7 @@ fn project_graph_raw(
   let nodes : Array[RawGraphNode] = []
   let tokens : Array[GraphToken] = []
   let errors : Array[String] = []
-  for binding in root.direct_children_of_kind(BindingNode.to_raw()) {
+  for binding in root.children_of_kind(BindingNode.to_raw()) {
     match project_binding(binding) {
       Ok(node) => {
         nodes.push(node)

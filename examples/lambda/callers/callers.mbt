@@ -126,7 +126,7 @@ fn ident_after_lead(
   lead_kind : @syntax.SyntaxKind,
 ) -> @seam.SyntaxToken? {
   let mut seen_lead = false
-  for elem in node.all_children() {
+  for elem in node.elements() {
     match elem {
       @seam.SyntaxElement::Token(tok) => {
         let k = @syntax.SyntaxKind::from_raw(tok.kind())
@@ -299,7 +299,7 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn enter_node(self, node) {
         _ => true
       }
     @syntax.VarRef => {
-      match node.direct_token_of_kind(@syntax.IdentToken.to_raw()) {
+      match node.token_of_kind(@syntax.IdentToken.to_raw()) {
         Some(tok) => {
           let name = tok.text()
           self.calls.push({

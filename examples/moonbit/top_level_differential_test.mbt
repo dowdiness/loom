@@ -322,21 +322,24 @@ fn differential_syntax_kind_name(node : @seam.SyntaxNode) -> String {
 
 ///|
 fn differential_token_kind_names(
-  tokens : Array[@seam.SyntaxToken],
+  tokens : Iter[@seam.SyntaxToken],
 ) -> Array[String] {
-  tokens.map(fn(token) {
+  tokens
+  .map(fn(token) {
     let kind : @moonbit-example.MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
       token.kind(),
     )
     kind.to_string()
   })
+  .to_array()
 }
 
 ///|
 fn top_level_item_boundary_snapshot(
   item : @seam.SyntaxNode,
 ) -> TopLevelItemBoundarySnapshot {
-  let (header_kind, header_tokens, body_tokens) = match item.children() {
+  let (header_kind, header_tokens, body_tokens) = match
+    item.children().to_array() {
     [header, ..] =>
       (
         differential_syntax_kind_name(header),
@@ -364,7 +367,10 @@ fn skeleton_top_level_summary(
     root.cst_node(),
   )
   let diagnostics = snap.diagnostics
-  let item_boundaries = root.children().map(top_level_item_boundary_snapshot)
+  let item_boundaries = root
+    .children()
+    .map(top_level_item_boundary_snapshot)
+    .to_array()
   {
     item_kinds: item_boundaries.map(fn(boundary) { boundary.item_kind }),
     diagnostic_count: diagnostics.length(),
