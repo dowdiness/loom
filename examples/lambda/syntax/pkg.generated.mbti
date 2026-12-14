@@ -2,6 +2,7 @@
 package "dowdiness/lambda/syntax"
 
 import {
+  "dowdiness/lambda/ast",
   "dowdiness/loom",
   "dowdiness/seam",
   "moonbitlang/core/debug",
@@ -12,6 +13,24 @@ import {
 // Errors
 
 // Types and methods
+pub struct AppExprCst(@seam.CstNode)
+pub fn AppExprCst::args(Self) -> Iter[@seam.CstNode]
+pub fn AppExprCst::cast(@seam.CstNode) -> Self?
+pub fn AppExprCst::cst_node(Self) -> @seam.CstNode
+pub fn AppExprCst::func(Self) -> @seam.CstNode?
+
+pub struct BinaryExprCst(@seam.CstNode)
+pub fn BinaryExprCst::cast(@seam.CstNode) -> Self?
+pub fn BinaryExprCst::cst_node(Self) -> @seam.CstNode
+pub fn BinaryExprCst::operands(Self) -> Iter[@seam.CstNode]
+pub fn BinaryExprCst::ops(Self) -> Iter[@ast.Bop]
+
+pub struct BlockExprCst(@seam.CstNode)
+pub fn BlockExprCst::body(Self) -> @seam.CstNode?
+pub fn BlockExprCst::cast(@seam.CstNode) -> Self?
+pub fn BlockExprCst::cst_node(Self) -> @seam.CstNode
+pub fn BlockExprCst::defs(Self) -> Iter[LetDefCst]
+
 pub struct BlockExprProj {
   node : @seam.SyntaxNode
 }
@@ -27,6 +46,13 @@ pub fn IfConditionProj::cast(@seam.SyntaxNode) -> Self?
 pub fn IfConditionProj::syntax_node(Self) -> @seam.SyntaxNode
 pub impl @seam.AstView for IfConditionProj
 
+pub struct IfExprCst(@seam.CstNode)
+pub fn IfExprCst::cast(@seam.CstNode) -> Self?
+pub fn IfExprCst::condition(Self) -> @seam.CstNode?
+pub fn IfExprCst::cst_node(Self) -> @seam.CstNode
+pub fn IfExprCst::else_branch(Self) -> @seam.CstNode?
+pub fn IfExprCst::then_branch(Self) -> @seam.CstNode?
+
 pub struct IfExprProj {
   node : @seam.SyntaxNode
 }
@@ -37,6 +63,11 @@ pub fn IfExprProj::syntax_node(Self) -> @seam.SyntaxNode
 pub fn IfExprProj::then_branch(Self, message? : String) -> @seam.SyntaxNode raise @seam.ProjectionShapeError
 pub impl @seam.AstView for IfExprProj
 
+pub struct IntLiteralCst(@seam.CstNode)
+pub fn IntLiteralCst::cast(@seam.CstNode) -> Self?
+pub fn IntLiteralCst::cst_node(Self) -> @seam.CstNode
+pub fn IntLiteralCst::value(Self) -> Int32?
+
 pub struct LambdaBodyProj {
   node : @seam.SyntaxNode
 }
@@ -45,6 +76,13 @@ pub fn LambdaBodyProj::inner(Self, message? : String) -> @seam.SyntaxNode raise 
 pub fn LambdaBodyProj::syntax_node(Self) -> @seam.SyntaxNode
 pub impl @seam.AstView for LambdaBodyProj
 
+pub struct LambdaExprCst(@seam.CstNode)
+pub fn LambdaExprCst::body(Self) -> @seam.CstNode?
+pub fn LambdaExprCst::cast(@seam.CstNode) -> Self?
+pub fn LambdaExprCst::cst_node(Self) -> @seam.CstNode
+pub fn LambdaExprCst::param_list(Self) -> ParamListCst?
+pub fn LambdaExprCst::params(Self) -> Array[String]
+
 pub struct LambdaExprProj {
   node : @seam.SyntaxNode
 }
@@ -52,6 +90,26 @@ pub fn LambdaExprProj::body(Self, message? : String) -> @seam.SyntaxNode raise @
 pub fn LambdaExprProj::cast(@seam.SyntaxNode) -> Self?
 pub fn LambdaExprProj::syntax_node(Self) -> @seam.SyntaxNode
 pub impl @seam.AstView for LambdaExprProj
+
+pub struct LetDefCst(@seam.CstNode)
+pub fn LetDefCst::cast(@seam.CstNode) -> Self?
+pub fn LetDefCst::cst_node(Self) -> @seam.CstNode
+pub fn LetDefCst::init(Self) -> @seam.CstNode?
+pub fn LetDefCst::name(Self) -> String
+pub fn LetDefCst::name_token(Self) -> @seam.CstToken?
+pub fn LetDefCst::param_list(Self) -> ParamListCst?
+pub fn LetDefCst::params(Self) -> Array[String]
+
+pub struct ParamListCst(@seam.CstNode)
+pub fn ParamListCst::cast(@seam.CstNode) -> Self?
+pub fn ParamListCst::cst_node(Self) -> @seam.CstNode
+pub fn ParamListCst::names(Self) -> Array[String]
+pub fn ParamListCst::params(Self) -> Array[(String, TypeAnnotCst?)]
+
+pub struct ParenExprCst(@seam.CstNode)
+pub fn ParenExprCst::cast(@seam.CstNode) -> Self?
+pub fn ParenExprCst::cst_node(Self) -> @seam.CstNode
+pub fn ParenExprCst::inner(Self) -> @seam.CstNode?
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SyntaxKind {
@@ -116,6 +174,17 @@ pub impl @seam.IsError for SyntaxKind
 pub impl @seam.IsTrivia for SyntaxKind
 pub impl @seam.ToRawKind for SyntaxKind
 pub impl Show for SyntaxKind
+
+pub struct TypeAnnotCst(@seam.CstNode)
+pub fn TypeAnnotCst::cast(@seam.CstNode) -> Self?
+pub fn TypeAnnotCst::cst_node(Self) -> @seam.CstNode
+pub fn TypeAnnotCst::type_node(Self) -> @seam.CstNode?
+
+pub struct VarRefCst(@seam.CstNode)
+pub fn VarRefCst::cast(@seam.CstNode) -> Self?
+pub fn VarRefCst::cst_node(Self) -> @seam.CstNode
+pub fn VarRefCst::name(Self) -> String
+pub fn VarRefCst::name_token(Self) -> @seam.CstToken?
 
 // Type aliases
 

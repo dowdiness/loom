@@ -8,7 +8,7 @@ fn term_convert_recovery_source_id() -> @diagnostic.SourceId {
 
 ///|
 test "recovery: int literal overflow yields Error term" {
-  // parse_int overflows on 20+ digit integers, so IntLiteralView::value
+  // parse_int overflows on 20+ digit integers, so IntLiteralCst::value
   // returns None. Recovery should emit Error, not Int(0).
   let (cst, _) = parse_cst(
     term_convert_recovery_source_id(),

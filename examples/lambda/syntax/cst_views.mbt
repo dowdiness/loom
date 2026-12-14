@@ -2,33 +2,41 @@
 //
 // Each view is a single-field tuple struct (`struct FooCst(@seam.CstNode)`),
 // which MoonBit guarantees to unbox with zero heap overhead. These views are
-// the single source of truth for position-independent structural extraction in
-// `examples/lambda`: both `term_convert.mbt` and the positioned `SyntaxNode`
-// views in `views.mbt` delegate to them.
-
-///|
-fn is_lambda_body_child(kind : @seam.RawKind) -> Bool {
-  let k = @syntax.SyntaxKind::from_raw(kind)
-  k != @syntax.ParamList && k != @syntax.TypeAnnot
-}
-
-///|
-fn is_let_init_child(kind : @seam.RawKind) -> Bool {
-  @syntax.SyntaxKind::from_raw(kind) != @syntax.ParamList
-}
-
-///|
-fn is_block_body_child(kind : @seam.RawKind) -> Bool {
-  @syntax.SyntaxKind::from_raw(kind) != @syntax.LetDef
-}
+// the single source of truth for position-independent structural extraction
+// across `dowdiness/lambda` (`term_convert`, `typecheck`, and tests).
 
 ///|
 fn token_to_bop(kind : @seam.RawKind) -> @ast.Bop? {
-  match @syntax.SyntaxKind::from_raw(kind) {
-    @syntax.PlusToken => Some(@ast.Bop::Plus)
-    @syntax.MinusToken => Some(@ast.Bop::Minus)
+  match SyntaxKind::from_raw(kind) {
+    PlusToken => Some(@ast.Bop::Plus)
+    MinusToken => Some(@ast.Bop::Minus)
     _ => None
   }
+}
+
+// ─── TypeAnnotCst ────────────────────────────────────────────────────────────
+
+///|
+pub struct TypeAnnotCst(@seam.CstNode)
+
+///|
+pub fn TypeAnnotCst::cast(n : @seam.CstNode) -> TypeAnnotCst? {
+  if SyntaxKind::from_raw(n.kind()) == TypeAnnot {
+    Some(TypeAnnotCst(n))
+  } else {
+    None
+  }
+}
+
+///|
+pub fn TypeAnnotCst::cst_node(self : TypeAnnotCst) -> @seam.CstNode {
+  self.0
+}
+
+///|
+/// The inner type expression node (`TypeInt`, `TypeUnit`, `TypeArrow`, ...).
+pub fn TypeAnnotCst::type_node(self : TypeAnnotCst) -> @seam.CstNode? {
+  self.0.first_child()
 }
 
 // ─── ParamListCst ────────────────────────────────────────────────────────────
@@ -38,7 +46,7 @@ pub struct ParamListCst(@seam.CstNode)
 
 ///|
 pub fn ParamListCst::cast(n : @seam.CstNode) -> ParamListCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.ParamList {
+  if SyntaxKind::from_raw(n.kind()) == ParamList {
     Some(ParamListCst(n))
   } else {
     None
@@ -53,10 +61,46 @@ pub fn ParamListCst::cst_node(self : ParamListCst) -> @seam.CstNode {
 ///|
 /// Parameter names in source order.
 pub fn ParamListCst::names(self : ParamListCst) -> Array[String] {
-  self.0
-  .tokens_of_kind(@syntax.IdentToken)
-  .map(t => t.text().to_owned())
-  .to_array()
+  self.0.tokens_of_kind(IdentToken).map(t => t.text().to_owned()).to_array()
+}
+
+///|
+/// Parameters in source order, each paired with its optional `TypeAnnotCst`.
+pub fn ParamListCst::params(
+  self : ParamListCst,
+) -> Array[(String, TypeAnnotCst?)] {
+  let result : Array[(String, TypeAnnotCst?)] = []
+  let mut pending_name : String? = None
+  let mut pending_annot : TypeAnnotCst? = None
+  for elem in self.0.elements() {
+    match elem {
+      @seam.CstElement::Token(t) =>
+        match SyntaxKind::from_raw(t.kind) {
+          IdentToken => {
+            if pending_name is Some(nm) {
+              result.push((nm, pending_annot))
+              pending_annot = None
+            }
+            pending_name = Some(t.text().to_owned())
+          }
+          CommaToken | RightParenToken =>
+            if pending_name is Some(nm) {
+              result.push((nm, pending_annot))
+              pending_name = None
+              pending_annot = None
+            }
+          _ => ()
+        }
+      @seam.CstElement::Node(node) =>
+        if TypeAnnotCst::cast(node) is Some(annot) {
+          pending_annot = Some(annot)
+        }
+    }
+  }
+  if pending_name is Some(nm) {
+    result.push((nm, pending_annot))
+  }
+  result
 }
 
 // ─── LambdaExprCst ───────────────────────────────────────────────────────────
@@ -66,7 +110,7 @@ pub struct LambdaExprCst(@seam.CstNode)
 
 ///|
 pub fn LambdaExprCst::cast(n : @seam.CstNode) -> LambdaExprCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.LambdaExpr {
+  if SyntaxKind::from_raw(n.kind()) == LambdaExpr {
     Some(LambdaExprCst(n))
   } else {
     None
@@ -79,29 +123,20 @@ pub fn LambdaExprCst::cst_node(self : LambdaExprCst) -> @seam.CstNode {
 }
 
 ///|
+pub fn LambdaExprCst::param_list(self : LambdaExprCst) -> ParamListCst? {
+  self.0.child_of_kind(ParamList).map(n => ParamListCst(n))
+}
+
+///|
 /// All bound parameter names in source order.
 pub fn LambdaExprCst::params(self : LambdaExprCst) -> Array[String] {
-  match self.0.child_of_kind(@syntax.ParamList) {
-    Some(param_list) => ParamListCst(param_list).names()
-    None =>
-      match self.0.token_of_kind(@syntax.IdentToken) {
-        Some(t) if !t.text().is_empty() => [t.text().to_owned()]
-        _ => []
-      }
-  }
+  self.param_list().map_or([], ParamListCst::names)
 }
 
 ///|
-/// The first bound parameter name (e.g. "x" in `(x) => body`).
-pub fn LambdaExprCst::param(self : LambdaExprCst) -> String {
-  let owner = self.0.child_of_kind(@syntax.ParamList).unwrap_or(self.0)
-  owner.token_of_kind(@syntax.IdentToken).map_or("", t => t.text().to_owned())
-}
-
-///|
-/// The body expression, skipping ParamList and TypeAnnot helper nodes.
+/// The `LambdaBody` wrapper node, if present.
 pub fn LambdaExprCst::body(self : LambdaExprCst) -> @seam.CstNode? {
-  self.0.children().find_first(child => is_lambda_body_child(child.kind()))
+  self.0.child_of_kind(LambdaBody)
 }
 
 // ─── LetDefCst ───────────────────────────────────────────────────────────────
@@ -111,7 +146,7 @@ pub struct LetDefCst(@seam.CstNode)
 
 ///|
 pub fn LetDefCst::cast(n : @seam.CstNode) -> LetDefCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.LetDef {
+  if SyntaxKind::from_raw(n.kind()) == LetDef {
     Some(LetDefCst(n))
   } else {
     None
@@ -124,25 +159,35 @@ pub fn LetDefCst::cst_node(self : LetDefCst) -> @seam.CstNode {
 }
 
 ///|
-/// The binding name (first IdentToken in the node).
-pub fn LetDefCst::name(self : LetDefCst) -> String {
-  self.0.token_of_kind(@syntax.IdentToken).map_or("", t => t.text().to_owned())
+/// The binding name token, if present.
+pub fn LetDefCst::name_token(self : LetDefCst) -> @seam.CstToken? {
+  self.0.token_of_kind(IdentToken)
 }
 
 ///|
-/// Parameter names from the ParamList, if present.
-/// Returns empty array for value bindings (no ParamList).
+/// The binding name (empty string if missing due to error recovery).
+pub fn LetDefCst::name(self : LetDefCst) -> String {
+  self.name_token().map_or("", t => t.text().to_owned())
+}
+
+///|
+/// The parameter list for `fn f(...)` definitions, if present.
+pub fn LetDefCst::param_list(self : LetDefCst) -> ParamListCst? {
+  self.0.children_of_kind(ParamList).last().map(n => ParamListCst(n))
+}
+
+///|
+/// Parameter names from the ParamList, or empty for value bindings.
 pub fn LetDefCst::params(self : LetDefCst) -> Array[String] {
-  match self.0.child_of_kind(@syntax.ParamList) {
-    Some(param_list) => ParamListCst(param_list).names()
-    None => []
-  }
+  self.param_list().map_or([], ParamListCst::names)
 }
 
 ///|
 /// Initializer expression (first child skipping ParamList).
 pub fn LetDefCst::init(self : LetDefCst) -> @seam.CstNode? {
-  self.0.children().find_first(child => is_let_init_child(child.kind()))
+  self.0
+  .children()
+  .find_first(child => SyntaxKind::from_raw(child.kind()) != ParamList)
 }
 
 // ─── AppExprCst ──────────────────────────────────────────────────────────────
@@ -152,7 +197,7 @@ pub struct AppExprCst(@seam.CstNode)
 
 ///|
 pub fn AppExprCst::cast(n : @seam.CstNode) -> AppExprCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.AppExpr {
+  if SyntaxKind::from_raw(n.kind()) == AppExpr {
     Some(AppExprCst(n))
   } else {
     None
@@ -170,11 +215,6 @@ pub fn AppExprCst::func(self : AppExprCst) -> @seam.CstNode? {
 }
 
 ///|
-pub fn AppExprCst::arg(self : AppExprCst) -> @seam.CstNode? {
-  self.0.nth_child(1)
-}
-
-///|
 pub fn AppExprCst::args(self : AppExprCst) -> Iter[@seam.CstNode] {
   self.0.children().drop(1)
 }
@@ -186,7 +226,7 @@ pub struct BinaryExprCst(@seam.CstNode)
 
 ///|
 pub fn BinaryExprCst::cast(n : @seam.CstNode) -> BinaryExprCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.BinaryExpr {
+  if SyntaxKind::from_raw(n.kind()) == BinaryExpr {
     Some(BinaryExprCst(n))
   } else {
     None
@@ -199,23 +239,8 @@ pub fn BinaryExprCst::cst_node(self : BinaryExprCst) -> @seam.CstNode {
 }
 
 ///|
-pub fn BinaryExprCst::lhs(self : BinaryExprCst) -> @seam.CstNode? {
-  self.0.nth_child(0)
-}
-
-///|
-pub fn BinaryExprCst::rhs(self : BinaryExprCst) -> @seam.CstNode? {
-  self.0.nth_child(1)
-}
-
-///|
 pub fn BinaryExprCst::operands(self : BinaryExprCst) -> Iter[@seam.CstNode] {
   self.0.children()
-}
-
-///|
-pub fn BinaryExprCst::op(self : BinaryExprCst) -> @ast.Bop? {
-  self.ops().next()
 }
 
 ///|
@@ -230,7 +255,7 @@ pub struct IfExprCst(@seam.CstNode)
 
 ///|
 pub fn IfExprCst::cast(n : @seam.CstNode) -> IfExprCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.IfExpr {
+  if SyntaxKind::from_raw(n.kind()) == IfExpr {
     Some(IfExprCst(n))
   } else {
     None
@@ -244,17 +269,17 @@ pub fn IfExprCst::cst_node(self : IfExprCst) -> @seam.CstNode {
 
 ///|
 pub fn IfExprCst::condition(self : IfExprCst) -> @seam.CstNode? {
-  self.0.nth_child(0)
+  self.0.child_of_kind(IfCondition)
 }
 
 ///|
 pub fn IfExprCst::then_branch(self : IfExprCst) -> @seam.CstNode? {
-  self.0.nth_child(1)
+  self.0.child_of_kind(IfThen)
 }
 
 ///|
 pub fn IfExprCst::else_branch(self : IfExprCst) -> @seam.CstNode? {
-  self.0.nth_child(2)
+  self.0.child_of_kind(IfElse)
 }
 
 // ─── ParenExprCst ────────────────────────────────────────────────────────────
@@ -264,7 +289,7 @@ pub struct ParenExprCst(@seam.CstNode)
 
 ///|
 pub fn ParenExprCst::cast(n : @seam.CstNode) -> ParenExprCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.ParenExpr {
+  if SyntaxKind::from_raw(n.kind()) == ParenExpr {
     Some(ParenExprCst(n))
   } else {
     None
@@ -278,7 +303,7 @@ pub fn ParenExprCst::cst_node(self : ParenExprCst) -> @seam.CstNode {
 
 ///|
 pub fn ParenExprCst::inner(self : ParenExprCst) -> @seam.CstNode? {
-  self.0.nth_child(0)
+  self.0.first_child()
 }
 
 // ─── IntLiteralCst ───────────────────────────────────────────────────────────
@@ -288,7 +313,7 @@ pub struct IntLiteralCst(@seam.CstNode)
 
 ///|
 pub fn IntLiteralCst::cast(n : @seam.CstNode) -> IntLiteralCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.IntLiteral {
+  if SyntaxKind::from_raw(n.kind()) == IntLiteral {
     Some(IntLiteralCst(n))
   } else {
     None
@@ -301,10 +326,10 @@ pub fn IntLiteralCst::cst_node(self : IntLiteralCst) -> @seam.CstNode {
 }
 
 ///|
-/// Parse and return the integer value. Returns None if the token text is not
-/// a valid integer (should not happen in a well-formed tree).
+/// Parse and return the integer value. Returns None if the token is missing
+/// or overflows `Int32`.
 pub fn IntLiteralCst::value(self : IntLiteralCst) -> Int32? {
-  match self.0.token_of_kind(@syntax.IntToken) {
+  match self.0.token_of_kind(IntToken) {
     None => None
     Some(t) => {
       let n = @string.parse_int(t.text()) catch { _ => return None }
@@ -320,7 +345,7 @@ pub struct VarRefCst(@seam.CstNode)
 
 ///|
 pub fn VarRefCst::cast(n : @seam.CstNode) -> VarRefCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.VarRef {
+  if SyntaxKind::from_raw(n.kind()) == VarRef {
     Some(VarRefCst(n))
   } else {
     None
@@ -333,8 +358,13 @@ pub fn VarRefCst::cst_node(self : VarRefCst) -> @seam.CstNode {
 }
 
 ///|
+pub fn VarRefCst::name_token(self : VarRefCst) -> @seam.CstToken? {
+  self.0.token_of_kind(IdentToken)
+}
+
+///|
 pub fn VarRefCst::name(self : VarRefCst) -> String {
-  self.0.token_of_kind(@syntax.IdentToken).map_or("", t => t.text().to_owned())
+  self.name_token().map_or("", t => t.text().to_owned())
 }
 
 // ─── BlockExprCst ────────────────────────────────────────────────────────────
@@ -344,7 +374,7 @@ pub struct BlockExprCst(@seam.CstNode)
 
 ///|
 pub fn BlockExprCst::cast(n : @seam.CstNode) -> BlockExprCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.BlockExpr {
+  if SyntaxKind::from_raw(n.kind()) == BlockExpr {
     Some(BlockExprCst(n))
   } else {
     None
@@ -363,51 +393,7 @@ pub fn BlockExprCst::defs(self : BlockExprCst) -> Iter[LetDefCst] {
 
 ///|
 pub fn BlockExprCst::body(self : BlockExprCst) -> @seam.CstNode? {
-  self.0.children().find_first(child => is_block_body_child(child.kind()))
-}
-
-// ─── TypeAnnotCst ────────────────────────────────────────────────────────────
-
-///|
-pub struct TypeAnnotCst(@seam.CstNode)
-
-///|
-pub fn TypeAnnotCst::cast(n : @seam.CstNode) -> TypeAnnotCst? {
-  if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.TypeAnnot {
-    Some(TypeAnnotCst(n))
-  } else {
-    None
-  }
-}
-
-///|
-pub fn TypeAnnotCst::cst_node(self : TypeAnnotCst) -> @seam.CstNode {
   self.0
-}
-
-///|
-/// Extract the Type from a TypeAnnot CST node.
-pub fn TypeAnnotCst::to_type(self : TypeAnnotCst) -> @typecheck.Type? {
-  match self.0.nth_child(0) {
-    None => None
-    Some(type_node) => cst_to_type(type_node)
-  }
-}
-
-///|
-fn cst_to_type(node : @seam.CstNode) -> @typecheck.Type? {
-  match @syntax.SyntaxKind::from_raw(node.kind()) {
-    @syntax.TypeInt => Some(@typecheck.Type::TInt)
-    @syntax.TypeUnit => Some(@typecheck.Type::TUnit)
-    @syntax.TypeArrow =>
-      match (node.nth_child(0), node.nth_child(1)) {
-        (Some(l), Some(r)) =>
-          match (cst_to_type(l), cst_to_type(r)) {
-            (Some(lt), Some(rt)) => Some(@typecheck.Type::TArrow(lt, rt))
-            _ => None
-          }
-        _ => None
-      }
-    _ => None
-  }
+  .children()
+  .find_first(child => SyntaxKind::from_raw(child.kind()) != LetDef)
 }

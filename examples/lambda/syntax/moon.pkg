@@ -1,5 +1,7 @@
 import {
+  "dowdiness/lambda/ast",
   "dowdiness/loom",
   "dowdiness/seam",
   "moonbitlang/core/debug",
+  "moonbitlang/core/string",
 }

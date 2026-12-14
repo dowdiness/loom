@@ -1,10 +1,10 @@
-// term_convert.mbt — Green CstNode → Term conversion via unboxed green views.
+// term_convert.mbt — Green CstNode → Term conversion via unboxed `@syntax.*Cst` views.
 
 ///|
 /// Convert a LetDef green view to (name, term) pair.
 /// Applies ParamList desugaring: right-folds params into nested Lam.
 fn convert_let_def(
-  def : LetDefCst,
+  def : @syntax.LetDefCst,
   recurse : (@seam.CstNode) -> @ast.Term,
 ) -> (@ast.VarName, @ast.Term) {
   let init = match def.init() {
@@ -27,7 +27,7 @@ fn collect_defs_and_body(
   let defs : Array[(@ast.VarName, @ast.Term)] = []
   let mut final_term : @ast.Term? = None
   for child in node.children() {
-    match LetDefCst::cast(child) {
+    match @syntax.LetDefCst::cast(child) {
       Some(def) => defs.push(convert_let_def(def, recurse))
       None => if final_term is None { final_term = Some(recurse(child)) }
     }
@@ -84,13 +84,14 @@ fn fold_node_inner(
 ) -> @ast.Term {
   match @syntax.SyntaxKind::from_raw(node.kind()) {
     @syntax.IntLiteral =>
-      match IntLiteralCst(node).value() {
+      match @syntax.IntLiteralCst::cast(node).unwrap().value() {
         Some(n) => @ast.Term::Int(n)
         None => @ast.Term::Error("invalid integer literal")
       }
-    @syntax.VarRef => @ast.Term::Var(VarRefCst(node).name())
+    @syntax.VarRef =>
+      @ast.Term::Var(@syntax.VarRefCst::cast(node).unwrap().name())
     @syntax.LambdaExpr => {
-      let lam = LambdaExprCst(node)
+      let lam = @syntax.LambdaExprCst::cast(node).unwrap()
       let body = lam
         .body()
         .map_or(@ast.Term::Error("missing lambda body"), expr_node => {
@@ -106,7 +107,7 @@ fn fold_node_inner(
       }
     }
     @syntax.AppExpr => {
-      let app = AppExprCst(node)
+      let app = @syntax.AppExprCst::cast(node).unwrap()
       match app.func() {
         None => @ast.Term::Error("missing function in application")
         Some(func) =>
@@ -118,7 +119,7 @@ fn fold_node_inner(
       }
     }
     @syntax.BinaryExpr => {
-      let bin = BinaryExprCst(node)
+      let bin = @syntax.BinaryExprCst::cast(node).unwrap()
       let children = bin.operands().to_array()
       let ops = bin.ops().to_array()
       match children {
@@ -146,7 +147,7 @@ fn fold_node_inner(
       }
     }
     @syntax.IfExpr => {
-      let if_expr = IfExprCst(node)
+      let if_expr = @syntax.IfExprCst::cast(node).unwrap()
       let cond = if_expr
         .condition()
         .map_or(@ast.Term::Error("missing if condition"), recurse)
@@ -159,7 +160,8 @@ fn fold_node_inner(
       @ast.Term::If(cond, then_, else_)
     }
     @syntax.ParenExpr =>
-      ParenExprCst(node)
+      @syntax.ParenExprCst::cast(node)
+      .unwrap()
       .inner()
       .map_or(@ast.Term::Error("empty parentheses"), recurse)
     @syntax.BlockExpr => {
