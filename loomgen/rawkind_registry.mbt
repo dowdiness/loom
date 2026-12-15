@@ -85,68 +85,174 @@ fn RawKindRegistry::tombstoned_rawns(self : Self) -> Array[Int32] {
 }
 
 ///|
-/// Extract (kind_name, raw) pairs from an existing syntax_kind.mbt file.
-/// Scans lines for `Name => number` or `Name => @seam.RawKind(number)` patterns
-/// in the ToRawKind impl or equivalent raw-kind assignment arms.
-fn extract_raw_pairs(source : String) -> Array[(String, Int32)] {
-  let pairs : Array[(String, Int32)] = []
-  let lines = source.split("\n").to_array()
-  for line in lines {
-    let trimmed = line.trim().to_owned()
-    let parts = trimmed.split(" => ").to_array()
-    if parts.length() != 2 {
-      continue
-    }
-    let name = parts[0].to_owned()
-    if name.length() == 0 {
-      continue
-    }
-    let raw_str = parts[1].to_owned()
-    let first_char = name[0]
-    if first_char < 'A' || first_char > 'Z' {
-      continue
-    }
-    // Accept bare numbers (Name => 14) or RawKind wrapper (Name => @seam.RawKind(14))
-    let raw_val = if is_all_digits(raw_str) {
-      Some(parse_int(raw_str))
-    } else {
-      // Try to extract from RawKind(N) wrapper
-      let stripped = raw_str.trim().to_owned()
-      // Match @seam.RawKind(N) or bare RawKind(N), no other prefix.
-      let inner_text : String? = if stripped.has_prefix("@seam.RawKind(") {
-        Some(stripped["@seam.RawKind(".length():].to_owned())
-      } else if stripped.has_prefix("RawKind(") {
-        Some(stripped["RawKind(".length():].to_owned())
+fn is_seam_pkg(pkg : String) -> Bool {
+  pkg == "seam" || pkg.has_suffix("/seam")
+}
+
+///|
+fn is_to_raw_kind_trait(trait_ : @syntax.TypeName) -> Bool {
+  match trait_.name {
+    @syntax.Dot(pkg~, id="ToRawKind") => is_seam_pkg(pkg)
+    @syntax.Ident(name="ToRawKind") => true
+    _ => false
+  }
+}
+
+///|
+fn is_syntax_kind_type(ty : @syntax.Type) -> Bool {
+  match ty {
+    @syntax.Name(constr_id~, tys~, ..) if tys.is_empty() =>
+      match constr_id.id {
+        @syntax.Ident(name="SyntaxKind") => true
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
+fn first_param_name(params : @list.List[@syntax.Parameter]) -> String? {
+  match params.head() {
+    Some(@syntax.Parameter::Positional(binder~, ..)) => Some(binder.name)
+    _ => None
+  }
+}
+
+///|
+fn is_ident_expr(expr : @syntax.Expr, name : String) -> Bool {
+  match expr {
+    @syntax.Expr::Group(expr=inner, ..) => is_ident_expr(inner, name)
+    @syntax.Expr::Ident(id~, ..) =>
+      match id.name {
+        @syntax.Ident(name=ident_name) => ident_name == name
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
+fn is_raw_kind_constr(constr : @syntax.Constructor) -> Bool {
+  if constr.name.name != "RawKind" {
+    return false
+  }
+  match constr.extra_info {
+    @syntax.NoExtraInfo => true
+    @syntax.Package(pkg) => is_seam_pkg(pkg)
+    _ => false
+  }
+}
+
+///|
+fn extract_syntax_kind_pat_name(pat : @syntax.Pattern) -> String? {
+  match pat {
+    @syntax.Pattern::Constr(constr~, args=None, ..) =>
+      match constr.extra_info {
+        @syntax.NoExtraInfo => Some(constr.name.name)
+        @syntax.TypeName(tn) =>
+          match tn.name {
+            @syntax.Ident(name="SyntaxKind") => Some(constr.name.name)
+            _ => None
+          }
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+fn extract_int_literal(expr : @syntax.Expr) -> Int32? {
+  match expr {
+    @syntax.Expr::Group(expr=inner, ..) => extract_int_literal(inner)
+    @syntax.Expr::Constant(c=@syntax.Constant::Int(lit), ..) =>
+      if is_all_digits(lit) {
+        Some(parse_int(lit))
       } else {
         None
       }
-      match inner_text {
-        Some(body) => {
-          // Find closing paren position
-          let mut close = -1
-          for j = 0; j < body.length(); j = j + 1 {
-            if body[j] == ')' {
-              close = j
-              break
-            }
-          }
-          if close >= 0 {
-            let inner = body[:close].trim().to_owned()
-            if is_all_digits(inner) {
-              Some(parse_int(inner))
-            } else {
-              None
-            }
-          } else {
-            None
-          }
+    _ => None
+  }
+}
+
+///|
+fn extract_raw_value(expr : @syntax.Expr) -> Int32? {
+  match expr {
+    @syntax.Expr::Group(expr=inner, ..) => extract_raw_value(inner)
+    @syntax.Expr::Constant(..) => extract_int_literal(expr)
+    @syntax.Expr::Apply(func=@syntax.Expr::Constr(constr~, ..), args~, ..) =>
+      if is_raw_kind_constr(constr) && args.length() == 1 {
+        match args.head() {
+          Some(arg) if arg.kind is @syntax.Positional =>
+            extract_int_literal(arg.value)
+          _ => None
         }
-        None => None
+      } else {
+        None
       }
+    _ => None
+  }
+}
+
+///|
+fn collect_match_raw_pairs(
+  expr : @syntax.Expr,
+  param_name : String,
+  pairs : Array[(String, Int32)],
+) -> Unit {
+  match expr {
+    @syntax.Expr::Match(expr=scrutinee, cases~, ..) if is_ident_expr(
+        scrutinee, param_name,
+      ) =>
+      for c in cases {
+        if c.guard_ is Some(_) {
+          continue
+        }
+        match
+          (extract_syntax_kind_pat_name(c.pattern), extract_raw_value(c.body)) {
+          (Some(name), Some(raw)) => pairs.push((name, raw))
+          _ => ()
+        }
+      }
+    @syntax.Expr::Let(expr=rhs, body~, ..) => {
+      collect_match_raw_pairs(rhs, param_name, pairs)
+      collect_match_raw_pairs(body, param_name, pairs)
     }
-    match raw_val {
-      Some(raw) => pairs.push((name, raw))
-      None => continue
+    @syntax.Expr::Sequence(exprs~, last_expr~, ..) => {
+      for e in exprs {
+        collect_match_raw_pairs(e, param_name, pairs)
+      }
+      collect_match_raw_pairs(last_expr, param_name, pairs)
+    }
+    @syntax.Expr::Group(expr=inner, ..) =>
+      collect_match_raw_pairs(inner, param_name, pairs)
+    _ => ()
+  }
+}
+
+///|
+/// Extract (kind_name, raw) pairs from an existing syntax_kind.mbt file.
+/// Parses the source with `moonbitlang/parser` and walks the `to_raw` body
+/// of the `@seam.ToRawKind` implementation for `SyntaxKind`.
+fn extract_raw_pairs(source : String) -> Array[(String, Int32)] {
+  let pairs : Array[(String, Int32)] = []
+  let (impls, _diagnostics) = @parser.parse_string(source)
+  for toplevel in impls {
+    match toplevel {
+      @syntax.TopImpl(
+        self_ty=Some(self_ty),
+        trait_~,
+        method_name~,
+        params~,
+        body=@syntax.DeclBody(expr~),
+        ..
+      ) if is_to_raw_kind_trait(trait_) &&
+        is_syntax_kind_type(self_ty) &&
+        method_name.name == "to_raw" =>
+        match first_param_name(params) {
+          Some(param_name) => collect_match_raw_pairs(expr, param_name, pairs)
+          None => ()
+        }
+      _ => ()
     }
   }
   pairs
