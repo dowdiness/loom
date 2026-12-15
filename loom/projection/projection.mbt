@@ -51,11 +51,11 @@ pub fn[Id] IdentityBaseline::from_leaves(
   leaves : ArrayView[LeafSpan],
   allocate~ : (LeafSpan) -> Id,
 ) -> IdentityBaseline[Id] {
-  let out : Array[IdentifiedLeaf[Id]] = Array(capacity=leaves.length())
-  for leaf in leaves {
-    out.push(IdentifiedLeaf(range=leaf.range, key=leaf.key, id=allocate(leaf)))
-  }
-  { leaves: ReadOnlyArray::from_array(out), }
+  let out = ReadOnlyArray::makei(leaves.length(), fn(i) {
+    let leaf = leaves[i]
+    IdentifiedLeaf(range=leaf.range, key=leaf.key, id=allocate(leaf))
+  })
+  { leaves: out, }
 }
 
 ///|
@@ -125,6 +125,23 @@ priv struct ExactLeafKey {
 }
 
 ///|
+fn exact_leaf_key(key : String, range : @diagnostic.TextRange) -> ExactLeafKey {
+  { key, start: range.start().value(), end: range.end().value(), }
+}
+
+///|
+fn[K : Eq + Hash, V] push_bucket(
+  map : @hashmap.HashMap[K, Array[V]],
+  key : K,
+  value : V,
+) -> Unit {
+  match map.get(key) {
+    Some(bucket) => bucket.push(value)
+    None => map.set(key, [value])
+  }
+}
+
+///|
 fn compare_range_bounds(
   a : @diagnostic.TextRange,
   b : @diagnostic.TextRange,
@@ -138,79 +155,56 @@ fn compare_range_bounds(
 }
 
 ///|
-pub fn[Id] IdentityBaseline::realign(
-  self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
-  changes : @text_change.ChangeSet,
-  allocate~ : (LeafSpan) -> Id,
-) -> ReadOnlyArray[IdentifiedLeaf[Id]] {
-  let old_n = self.leaves.length()
-  let new_n = leaves.length()
-  let new_len = changes.result_length()
-  let projected : Array[@diagnostic.TextRange] = Array(capacity=old_n)
-  for old in self.leaves {
-    projected.push(project_range(old.range, changes, new_len))
-  }
-  let used : Array[Bool] = Array::make(old_n, false)
-  let matched : Array[Id?] = Array::make(new_n, None)
-
-  // Pass 1: exact projected range + key match in O(old_n + new_n).
-  // Push old indices in reverse so pop() consumes matches in ascending index order.
-  let exact_buckets : @hashmap.HashMap[ExactLeafKey, Array[Int32]] = @hashmap.HashMap([],
+/// Pass 1: exact projected range + key match in O(old_n + new_n).
+/// Old indices are pushed in reverse so `pop()` consumes matches in ascending
+/// index order.
+fn[Id] match_exact_leaves(
+  old_leaves : ReadOnlyArray[IdentifiedLeaf[Id]],
+  projected : Array[@diagnostic.TextRange],
+  new_leaves : ArrayView[LeafSpan],
+  used : Array[Bool],
+  matched : Array[Id?],
+) -> Unit {
+  let buckets : @hashmap.HashMap[ExactLeafKey, Array[Int32]] = @hashmap.HashMap([],
   )
-  for i = old_n - 1; i >= 0; i = i - 1 {
-    let r = projected[i]
-    let k : ExactLeafKey = {
-      key: self.leaves[i].key,
-      start: r.start().value(),
-      end: r.end().value(),
-    }
-    match exact_buckets.get(k) {
-      Some(bucket) => bucket.push(i)
-      None => exact_buckets.set(k, [i])
+  for i = old_leaves.length() - 1; i >= 0; i = i - 1 {
+    push_bucket(buckets, exact_leaf_key(old_leaves[i].key, projected[i]), i)
+  }
+  for j = 0; j < new_leaves.length(); j = j + 1 {
+    let leaf = new_leaves[j]
+    if buckets.get(exact_leaf_key(leaf.key, leaf.range)) is Some(bucket) &&
+      bucket.pop() is Some(i) {
+      used[i] = true
+      matched[j] = Some(old_leaves[i].id)
     }
   }
-  for j = 0; j < new_n; j = j + 1 {
-    let leaf = leaves[j]
-    let k : ExactLeafKey = {
-      key: leaf.key,
-      start: leaf.range.start().value(),
-      end: leaf.range.end().value(),
-    }
-    match exact_buckets.get(k) {
-      Some(bucket) =>
-        match bucket.pop() {
-          Some(i) => {
-            used[i] = true
-            matched[j] = Some(self.leaves[i].id)
-          }
-          None => ()
-        }
-      None => ()
-    }
-  }
+}
 
-  // Pass 2: unique 1-to-1 same-key overlapping projected range via per-key sweep.
-  // Ambiguous overlaps (such as reordered or duplicated same-key siblings) reallocate.
+///|
+/// Pass 2: unique 1-to-1 same-key overlapping projected range via per-key sweep.
+/// Ambiguous overlaps (such as reordered or duplicated same-key siblings) are
+/// left unmatched so Pass 3 allocates fresh IDs.
+fn[Id] match_unique_overlaps(
+  old_leaves : ReadOnlyArray[IdentifiedLeaf[Id]],
+  projected : Array[@diagnostic.TextRange],
+  new_leaves : ArrayView[LeafSpan],
+  used : Array[Bool],
+  matched : Array[Id?],
+) -> Unit {
+  let old_n = old_leaves.length()
+  let new_n = new_leaves.length()
   let old_by_key : @hashmap.HashMap[String, Array[Int32]] = @hashmap.HashMap([])
   for i = 0; i < old_n; i = i + 1 {
     if !used[i] {
-      let key = self.leaves[i].key
-      match old_by_key.get(key) {
-        Some(arr) => arr.push(i)
-        None => old_by_key.set(key, [i])
-      }
+      push_bucket(old_by_key, old_leaves[i].key, i)
     }
   }
   let new_by_key : @hashmap.HashMap[String, Array[Int32]] = @hashmap.HashMap([])
   for j = 0; j < new_n; j = j + 1 {
     if matched[j] is None {
-      let key = leaves[j].key
+      let key = new_leaves[j].key
       if old_by_key.contains(key) {
-        match new_by_key.get(key) {
-          Some(arr) => arr.push(j)
-          None => new_by_key.set(key, [j])
-        }
+        push_bucket(new_by_key, key, j)
       }
     }
   }
@@ -221,7 +215,7 @@ pub fn[Id] IdentityBaseline::realign(
     guard old_by_key.get(key) is Some(olds) else { return }
     olds.sort_by(fn(a, b) { compare_range_bounds(projected[a], projected[b]) })
     news.sort_by(fn(a, b) {
-      compare_range_bounds(leaves[a].range, leaves[b].range)
+      compare_range_bounds(new_leaves[a].range, new_leaves[b].range)
     })
     let prefix_max_end : Array[Int32] = Array(capacity=olds.length())
     let mut cur_max = -1
@@ -234,14 +228,13 @@ pub fn[Id] IdentityBaseline::realign(
     }
     let mut left = 0
     for j in news {
-      let new_range = leaves[j].range
+      let new_range = new_leaves[j].range
       let b_start = new_range.start().value()
       let b_end = new_range.end().value()
       while left < olds.length() && prefix_max_end[left] < b_start {
         left += 1
       }
-      let mut k = left
-      while k < olds.length() {
+      for k = left; k < olds.length(); k = k + 1 {
         let old_idx = olds[k]
         let old_range = projected[old_idx]
         if old_range.start().value() > b_end {
@@ -252,7 +245,6 @@ pub fn[Id] IdentityBaseline::realign(
           new_cand_count[j] += 1
           new_cand_old[j] = old_idx
         }
-        k += 1
       }
     }
   })
@@ -261,22 +253,38 @@ pub fn[Id] IdentityBaseline::realign(
       let i = new_cand_old[j]
       if !used[i] && old_cand_count[i] == 1 {
         used[i] = true
-        matched[j] = Some(self.leaves[i].id)
+        matched[j] = Some(old_leaves[i].id)
       }
     }
   }
+}
 
+///|
+pub fn[Id] IdentityBaseline::realign(
+  self : IdentityBaseline[Id],
+  leaves : ArrayView[LeafSpan],
+  changes : @text_change.ChangeSet,
+  allocate~ : (LeafSpan) -> Id,
+) -> ReadOnlyArray[IdentifiedLeaf[Id]] {
+  let old_n = self.leaves.length()
+  let new_n = leaves.length()
+  let new_len = changes.result_length()
+  let projected = Array::makei(old_n, fn(i) {
+    project_range(self.leaves[i].range, changes, new_len)
+  })
+  let used : Array[Bool] = Array::make(old_n, false)
+  let matched : Array[Id?] = Array::make(new_n, None)
+  match_exact_leaves(self.leaves, projected, leaves, used, matched)
+  match_unique_overlaps(self.leaves, projected, leaves, used, matched)
   // Pass 3: allocate fresh IDs for truly new leaves.
-  let out : Array[IdentifiedLeaf[Id]] = Array(capacity=new_n)
-  for j = 0; j < new_n; j = j + 1 {
+  ReadOnlyArray::makei(new_n, fn(j) {
     let leaf = leaves[j]
     let id = match matched[j] {
       Some(existing) => existing
       None => allocate(leaf)
     }
-    out.push(IdentifiedLeaf(range=leaf.range, key=leaf.key, id~))
-  }
-  ReadOnlyArray::from_array(out)
+    IdentifiedLeaf(range=leaf.range, key=leaf.key, id~)
+  })
 }
 
 ///|
@@ -288,16 +296,11 @@ pub fn[Item, Id, StableItem] IdentityBaseline::realign_items(
   attach_id~ : (Item, Id) -> StableItem,
   allocate~ : (LeafSpan) -> Id,
 ) -> ReadOnlyArray[StableItem] {
-  let leaves : Array[LeafSpan] = Array(capacity=items.length())
-  for item in items {
-    leaves.push(to_leaf(item))
-  }
+  let leaves = Array::makei(items.length(), fn(i) { to_leaf(items[i]) })
   let identified = self.realign(leaves[:], changes, allocate~)
-  let out : Array[StableItem] = Array(capacity=items.length())
-  for i = 0; i < items.length(); i = i + 1 {
-    out.push(attach_id(items[i], identified[i].id))
-  }
-  ReadOnlyArray::from_array(out)
+  ReadOnlyArray::makei(items.length(), fn(i) {
+    attach_id(items[i], identified[i].id)
+  })
 }
 
 ///|
@@ -316,7 +319,7 @@ pub fn[Id] IdentityBaseline::advance(
 pub struct StringIdPool {
   priv format : (String, Int32) -> String
   priv counters : @hashmap.HashMap[String, Int32]
-  priv used : @hashmap.HashMap[String, Bool]
+  priv used : @hashset.HashSet[String]
 }
 
 ///|
@@ -325,30 +328,26 @@ pub fn StringIdPool::StringIdPool(
   baseline? : IdentityBaseline[String],
 ) -> StringIdPool {
   let counters : @hashmap.HashMap[String, Int32] = @hashmap.HashMap([])
-  let used : @hashmap.HashMap[String, Bool] = @hashmap.HashMap([])
-  match baseline {
-    Some(base) =>
-      for leaf in base.leaves {
-        used.set(leaf.id, true)
-        let prev = counters.get(leaf.key).unwrap_or(0)
-        counters.set(leaf.key, prev + 1)
-      }
-    None => ()
+  let used : @hashset.HashSet[String] = @hashset.HashSet([])
+  if baseline is Some(base) {
+    for leaf in base.leaves {
+      used.insert(leaf.id)
+      let prev = counters.get(leaf.key).unwrap_or(0)
+      counters.set(leaf.key, prev + 1)
+    }
   }
   { format, counters, used, }
 }
 
 ///|
 pub fn StringIdPool::allocate(self : StringIdPool, leaf : LeafSpan) -> String {
-  let mut next = self.counters.get(leaf.key).unwrap_or(0)
-  while true {
+  for next = self.counters.get(leaf.key).unwrap_or(0) {
     let candidate = (self.format)(leaf.key, next)
-    next += 1
     if !self.used.contains(candidate) {
-      self.counters.set(leaf.key, next)
-      self.used.set(candidate, true)
-      return candidate
+      self.counters.set(leaf.key, next + 1)
+      self.used.insert(candidate)
+      break candidate
     }
+    continue next + 1
   }
-  abort("unreachable")
 }

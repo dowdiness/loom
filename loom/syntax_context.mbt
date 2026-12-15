@@ -309,35 +309,31 @@ fn[T, K] SyntaxContext::lower_events(
   meta_builder : ReuseMetaBuilder?,
 ) -> Unit {
   let wrapper_kinds : Array[@seam.RawKind] = []
+  fn emit_start(kind : @seam.RawKind) -> Unit {
+    event_buffer.push(StartNode(kind))
+    if meta_builder is Some(builder) {
+      builder.open_node()
+    }
+  }
+  fn emit_wrappers() -> Unit {
+    for j = wrapper_kinds.length() - 1; j >= 0; j = j - 1 {
+      emit_start(wrapper_kinds[j])
+    }
+  }
   for i = 0; i < self.events.length(); i = i + 1 {
     match self.events[i] {
-      Start(kind~, forward_parent=None) => {
-        event_buffer.push(StartNode(kind))
-        if meta_builder is Some(builder) {
-          builder.open_node()
-        }
-      }
+      Start(kind~, forward_parent=None) => emit_start(kind)
       Start(kind~, forward_parent=Some(first_parent)) => {
         wrapper_kinds.clear()
         wrapper_kinds.push(kind)
         self.collect_wrapper_kinds(first_parent, wrapper_kinds)
-        for j = wrapper_kinds.length() - 1; j >= 0; j = j - 1 {
-          event_buffer.push(StartNode(wrapper_kinds[j]))
-          if meta_builder is Some(builder) {
-            builder.open_node()
-          }
-        }
+        emit_wrappers()
       }
       Reuse(node~, meta~, forward_parent~) => {
         if forward_parent is Some(first_parent) {
           wrapper_kinds.clear()
           self.collect_wrapper_kinds(first_parent, wrapper_kinds)
-          for j = wrapper_kinds.length() - 1; j >= 0; j = j - 1 {
-            event_buffer.push(StartNode(wrapper_kinds[j]))
-            if meta_builder is Some(builder) {
-              builder.open_node()
-            }
-          }
+          emit_wrappers()
         }
         event_buffer.push(@seam.ParseEvent::ReuseNode(node))
         if meta_builder is Some(builder) {
@@ -533,20 +529,28 @@ pub fn[T : TokenKinds, K] SyntaxContext::current_range(
 // --- Token consumption & placeholders ---
 
 ///|
+fn[T, K : SyntaxKinds] SyntaxContext::emit_current_token(
+  self : SyntaxContext[T, K],
+  kind : K,
+) -> Unit {
+  let info = self.tokens[self.pos]
+  let start = self.starts[self.pos]
+  self.record_lookahead_end(start + info.len)
+  if self.lookahead_depth == 0 {
+    let text = self.source[start:start + info.len]
+    self.events.push(Token(@seam.ToRawKind::to_raw(kind), text))
+  }
+  self.pos += 1
+}
+
+///|
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump(
   self : SyntaxContext[T, K],
   kind : K,
 ) -> Unit {
   self.flush_leading_trivia()
   if self.pos < self.tokens.length() {
-    let info = self.tokens[self.pos]
-    let start = self.starts[self.pos]
-    self.record_lookahead_end(start + info.len)
-    if self.lookahead_depth == 0 {
-      let text = self.source[start:start + info.len]
-      self.events.push(Token(@seam.ToRawKind::to_raw(kind), text))
-    }
-    self.pos += 1
+    self.emit_current_token(kind)
   }
 }
 
@@ -589,14 +593,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_immediately(
   as_~ : K,
 ) -> Unit {
   if self.at_immediately(token) && self.pos < self.tokens.length() {
-    let info = self.tokens[self.pos]
-    let start = self.starts[self.pos]
-    self.record_lookahead_end(start + info.len)
-    if self.lookahead_depth == 0 {
-      let text = self.source[start:start + info.len]
-      self.events.push(Token(@seam.ToRawKind::to_raw(as_), text))
-    }
-    self.pos += 1
+    self.emit_current_token(as_)
   } else {
     self.error_expected(Show::to_string(token))
   }
@@ -754,44 +751,11 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
   sync_at~ : (T) -> Bool,
   body : () -> Unit raise Recover,
 ) -> CompletedMarker {
-  if self.lookahead_depth > 0 {
-    self.flush_leading_trivia()
-    let start_offset = self.current_byte_offset()
-    let start_tok_pos = self.pos
-    self.lookahead_stack.push(start_offset)
+  self.node(kind, fn() {
     body() catch {
-      Recover => {
-        let _ = self.skip_until(sync_at)
-      }
+      Recover => ignore(self.skip_until(sync_at))
     }
-    let lookahead_end = self.pop_lookahead()
-    return { pos: None, start_offset, start_tok_pos, lookahead_end, }
-  }
-  match self.try_reuse_node(kind) {
-    Some(cm) => return cm
-    None => ()
-  }
-  self.flush_leading_trivia()
-  let start_offset = self.current_byte_offset()
-  let start_tok_pos = self.pos
-  self.lookahead_stack.push(start_offset)
-  let raw_kind = @seam.ToRawKind::to_raw(kind)
-  let start_pos = self.events.length()
-  self.events.push(Start(kind=raw_kind, forward_parent=None))
-  body() catch {
-    Recover => {
-      let _ = self.skip_until(sync_at)
-    }
-  }
-  let lookahead_end = self.pop_lookahead()
-  self.events.push(
-    Finish(
-      scope=self.current_scope(),
-      lookahead_len=lookahead_end - start_offset,
-      token_count=self.pos - start_tok_pos,
-    ),
-  )
-  { pos: Some(start_pos), start_offset, start_tok_pos, lookahead_end, }
+  })
 }
 
 ///|

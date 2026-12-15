@@ -3,4 +3,5 @@ import {
   "dowdiness/text_change",
   "moonbitlang/core/debug",
   "moonbitlang/core/hashmap",
+  "moonbitlang/core/hashset",
 }
