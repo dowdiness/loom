@@ -314,8 +314,8 @@ nested blockquote stack control: paragraph	571170.00
 nested blockquote stack control: mixed	1390000.00
 nested blockquote stack control: HTML	362730.00
 nested blockquote stack control: fenced code	224980.00
-integrated session replay: 1024 lines	92620.00
-integrated stateless replay control: 1024 lines	81330.00
+integrated session replay: 1024 lines	130990.00
+integrated stateless replay control: 1024 lines	128180.00
 markdown canonical checked first-candidate success	3500.00
 markdown canonical checked late success	9560.00
 markdown canonical checked bounded failure	7230.00
@@ -345,13 +345,9 @@ bench: deep balanced shortcut resolution 512	4810000.00
 bench: deep balanced shortcut resolution 2048	15460000.00
 bench: deep balanced parenthesis projection 512	14170.00
 bench: deep balanced parenthesis projection 2048	60570.00
-line-end cache: depth 1 uncached	48830.00
 line-end cache: depth 1 cached	42970.00
-line-end cache: depth 8 uncached	243450.00
 line-end cache: depth 8 cached	117730.00
-line-end cache: depth 32 uncached	1770000.00
 line-end cache: depth 32 cached	446820.00
-line-end cache: depth 128 uncached	21490000.00
 line-end cache: depth 128 cached	3170000.00
 markdown unterminated inline comments 1024x tokenize	161450.00
 markdown unterminated inline comments 4096x tokenize	843990.00
