@@ -544,7 +544,6 @@ fn try_emit_code_fence_line(
     return InlineBackticks(len=n)
   }
   reader.mark(reader.line_end)
-  let info : StringView = reader.input[pos + n:reader.line_end]
   let mode = opening_fence_mode(
     reader.input,
     line_start,
@@ -553,7 +552,13 @@ fn try_emit_code_fence_line(
     fence_character,
     quoted,
   )
-  emit.token(CodeFenceOpen(n, detach_lexeme(info)), len=reader.line_end - pos)
+  emit.token(
+    CodeFenceOpen(
+      n,
+      detach_lexeme_slice(reader.input, pos + n, reader.line_end),
+    ),
+    len=reader.line_end - pos,
+  )
   emit_newline_if_present(emit, reader.line_end, break_end)
   Opened(mode)
 }
@@ -617,7 +622,7 @@ fn emit_inline_token(
         }
         _ => {
           let end = next_char_offset(input, pos)
-          emit.token(Text(detach_lexeme(input[pos:end])), len=end - pos)
+          emit.token(Text(detach_lexeme_slice(input, pos, end)), len=end - pos)
           end
         }
       }
@@ -912,8 +917,7 @@ fn lex_inline_chunk(
 fn line_starts_with_block_quote_marker(input : String, pos : Int32) -> Bool {
   let line_end = find_line_end(input, pos)
   let (start, col) = leading_indent_end_offset_and_column(input, pos, 0)
-  guard start < line_end && col <= 3 else { return false }
-  char_at(input, start) is Some('>')
+  start < line_end && col <= 3 && input.unsafe_get(start) == '>'
 }
 
 ///|
@@ -996,13 +1000,14 @@ fn lex_quoted_code_block_chunk(
     None => lex_line_start_chunk(input, pos, emit)
     Some(prefix_end) => {
       let mut cur = pos
-      if char_at(input, cur) is Some(' ' | '\t') {
+      if cur < input.length() &&
+        (input.unsafe_get(cur) == ' ' || input.unsafe_get(cur) == '\t') {
         let (indent_end, _) = leading_indent_end_offset_and_column(
           input, cur, 0,
         )
         if indent_end > cur {
           emit.token(
-            Indentation(detach_lexeme(input[cur:indent_end])),
+            Indentation(detach_lexeme_slice(input, cur, indent_end)),
             len=indent_end - cur,
           )
           cur = indent_end
@@ -1033,7 +1038,10 @@ fn lex_html_block_raw_chunk(
     }
     LineStart
   } else {
-    emit.token(HtmlText(detach_lexeme(input[pos:line_end])), len=line_end - pos)
+    emit.token(
+      HtmlText(detach_lexeme_slice(input, pos, line_end)),
+      len=line_end - pos,
+    )
     emit_newline_if_present(emit, line_end, break_end)
     HtmlBlockRaw
   }

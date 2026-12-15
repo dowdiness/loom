@@ -66,6 +66,15 @@ pub fn[T] LexResult::diagnostics(self : LexResult[T]) -> DiagnosticSet {
 }
 
 ///|
+fn initial_token_capacity(total : Int32) -> Int32 {
+  if total > 0 {
+    total / 8 + 16
+  } else {
+    0
+  }
+}
+
+///|
 fn find_start_index(starts : ArrayView[Int32], target : Int32) -> Int32? {
   let mut lo = 0
   let mut hi = starts.length()
@@ -490,7 +499,7 @@ fn[T : TokenKinds] open_stateless_session(
     source : String,
   ) -> SessionLexResult[T] {
     let total = source.length()
-    let cap = if total > 0 { total / 8 + 16 } else { 0 }
+    let cap = initial_token_capacity(total)
     let tokens : Array[TokenInfo[T]] = Array(capacity=cap)
     let starts : Array[Int32] = Array(capacity=cap)
     let diags : Array[@diagnostic.Diagnostic] = []
@@ -666,7 +675,7 @@ fn[T, M] ChunkedSession::lex_full(
   source : String,
 ) -> SessionLexResult[T] {
   let total = source.length()
-  let cap = if total > 0 { total / 8 + 16 } else { 0 }
+  let cap = initial_token_capacity(total)
   let tokens : Array[TokenInfo[T]] = Array(capacity=cap)
   let starts : Array[Int32] = Array(capacity=cap)
   let modes : Array[M?] = Array(capacity=cap)
@@ -938,10 +947,15 @@ pub fn[T : TokenKinds] Lexer::lex(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> LexResult[T] {
-  let res = (self.open_session().lex_full)(source_id, source)
-  {
-    tokens: ReadOnlyArray::makei(res.tokens.length(), i => res.tokens[i]),
-    starts: ReadOnlyArray::makei(res.starts.length(), i => res.starts[i]),
-    diagnostics: res.diagnostics,
+  match self {
+    Batch(f) => f(source_id, source)
+    Stateless(_) | Stateful(_) => {
+      let res = (self.open_session().lex_full)(source_id, source)
+      {
+        tokens: ReadOnlyArray::makei(res.tokens.length(), i => res.tokens[i]),
+        starts: ReadOnlyArray::makei(res.starts.length(), i => res.starts[i]),
+        diagnostics: res.diagnostics,
+      }
+    }
   }
 }

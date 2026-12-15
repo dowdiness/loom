@@ -31,22 +31,24 @@ fn source_line_list_marker_facts(
   let (marker_start, marker_indent) = leading_indent_end_offset_and_column(
     input, line_start, start_column,
   )
-  let marker_end = match char_at(input, marker_start) {
-    Some('-') | Some('*') | Some('+') =>
+  guard marker_start < line_end else { return None }
+  let marker_cu = input.unsafe_get(marker_start)
+  let marker_end = match marker_cu {
+    '-' | '*' | '+' =>
       if marker_start + 1 >= line_end ||
-        char_at(input, marker_start + 1) is Some(' ' | '\t') {
+        input.unsafe_get(marker_start + 1) is (' ' | '\t') {
         marker_start + 1
       } else {
         return None
       }
-    Some(ch) if is_decimal_digit(ch) => {
+    '0'..<='9' => {
       let digits = count_ordered_marker_digits(input, marker_start)
-      guard digits > 0 else { return None }
+      guard digits > 0 && marker_start + digits < line_end else { return None }
       let delimiter_end = marker_start + digits + 1
-      match char_at(input, marker_start + digits) {
-        Some('.') | Some(')') => {
+      match input.unsafe_get(marker_start + digits) {
+        '.' | ')' => {
           guard delimiter_end >= line_end ||
-            char_at(input, delimiter_end) is Some(' ' | '\t') else {
+            input.unsafe_get(delimiter_end) is (' ' | '\t') else {
             return None
           }
           delimiter_end
@@ -100,8 +102,7 @@ fn source_quote_marker_list_indent(
       continue
     }
     let start_column = visual_column_at_offset(input, start)
-    let content_column = if start > line &&
-      char_at(input, start - 1) is Some('\t') {
+    let content_column = if start > line && input.unsafe_get(start - 1) == '\t' {
       visual_column_at_offset(input, start - 1) + 1
     } else {
       start_column
@@ -157,7 +158,7 @@ fn source_fence_quote_indents(
       input, cursor, column,
     )
     let indent = marker_column - content_column
-    if char_at(input, marker) is Some('>') {
+    if marker < fence_start && input.unsafe_get(marker) == '>' {
       indents.push(
         if owned_indent > 0 {
           owned_indent
@@ -170,17 +171,20 @@ fn source_fence_quote_indents(
       cursor = marker + 1
       column = marker_column + 1
       content_column = column
-      match char_at(input, cursor) {
-        Some(' ' | '\t' as space) => {
-          cursor += 1
-          content_column += 1
-          column = if space == '\t' {
-            next_tab_stop(column)
-          } else {
-            column + 1
+      if cursor < input.length() {
+        match input.unsafe_get(cursor) {
+          ' ' => {
+            cursor += 1
+            content_column += 1
+            column += 1
           }
+          '\t' => {
+            cursor += 1
+            content_column += 1
+            column = next_tab_stop(column)
+          }
+          _ => ()
         }
-        _ => ()
       }
       owned_indent = 0
     } else {
