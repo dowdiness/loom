@@ -257,70 +257,6 @@ fn[T : TokenKinds] LexEmitter::apply_step(
 }
 
 ///|
-/// Computes the exact minimal damaged interval covering both the text edit
-/// and any re-lexed tokens whose kind or span changed (e.g. stateful lexer mode shifts).
-fn[T : Eq] compute_effective_damage(
-  prev_tokens : ReadOnlyArray[TokenInfo[T]],
-  prev_starts : ReadOnlyArray[Int32],
-  prev_total : Int32,
-  new_tokens : ReadOnlyArray[TokenInfo[T]],
-  new_starts : ReadOnlyArray[Int32],
-  new_total : Int32,
-  damage : DamageRange,
-  relex_start_idx : Int32,
-  converged_old_idx : Int32?,
-) -> DamageRange {
-  let old_len = prev_tokens.length()
-  let new_len = new_tokens.length()
-  let mut i = relex_start_idx
-  while i < old_len &&
-        i < new_len &&
-        prev_starts[i] + prev_tokens[i].len <= damage.old_start &&
-        new_starts[i] == prev_starts[i] &&
-        new_tokens[i] == prev_tokens[i] {
-    i += 1
-  }
-  let eff_old_start = if i < old_len && prev_starts[i] < damage.old_start {
-    prev_starts[i]
-  } else {
-    damage.old_start
-  }
-  let (old_end_idx, new_end_idx, raw_old_end) = match converged_old_idx {
-    Some(oi) => {
-      let suffix_len = old_len - oi
-      (oi, new_len - suffix_len, prev_starts[oi])
-    }
-    None => (old_len, new_len, prev_total)
-  }
-  let mut oi = old_end_idx
-  let mut ni = new_end_idx
-  let mut eff_old_end = raw_old_end
-  while oi > i &&
-        ni > i &&
-        prev_starts[oi - 1] >= damage.old_end &&
-        new_starts[ni - 1] == prev_starts[oi - 1] + damage.delta &&
-        new_tokens[ni - 1] == prev_tokens[oi - 1] {
-    oi -= 1
-    ni -= 1
-    eff_old_end = prev_starts[oi]
-  }
-  if eff_old_end < damage.old_end {
-    eff_old_end = damage.old_end
-  }
-  let eff_new_end = eff_old_end + damage.delta
-  if eff_new_end < eff_old_start || eff_new_end > new_total {
-    abort("internal invariant violated: effective damage range out of bounds")
-  }
-  {
-    old_start: eff_old_start,
-    old_end: eff_old_end,
-    new_start: eff_old_start,
-    new_end: eff_new_end,
-    delta: damage.delta,
-  }
-}
-
-///|
 /// Internal view-backed lex result used by incremental parser sessions so
 /// `lex_incremental` can splice token/start arrays in place without copying
 /// unchanged prefix/suffix elements into fresh `ReadOnlyArray`s.
@@ -331,57 +267,62 @@ priv struct SessionLexResult[T] {
 }
 
 ///|
-/// Computes effective damage directly from the previous token stream and the
-/// newly re-lexed middle slice before splicing in place.
-fn[T : Eq] compute_effective_damage_mid(
-  prev_tokens : ArrayView[TokenInfo[T]],
-  prev_starts : ArrayView[Int32],
-  prev_total : Int32,
-  mid_tokens : Array[TokenInfo[T]],
-  mid_starts : Array[Int32],
-  new_total : Int32,
+priv struct TokenStreamView[T] {
+  tokens : ArrayView[TokenInfo[T]]
+  starts : ArrayView[Int32]
+  total : Int32
+}
+
+///|
+/// Computes the exact minimal damaged interval covering both the text edit
+/// and any re-lexed tokens whose kind or span changed (e.g. stateful lexer mode shifts).
+/// `mid` covers the newly re-lexed slice starting at `keep_count` (or the entire
+/// new token stream when `keep_count == 0` and `converged_old_idx is None`).
+fn[T : Eq] compute_effective_damage(
+  prev : TokenStreamView[T],
+  mid : TokenStreamView[T],
   damage : DamageRange,
-  keep_count : Int32,
-  converged_old_idx : Int32?,
+  keep_count~ : Int32 = 0,
+  converged_old_idx? : Int32,
 ) -> DamageRange {
-  let old_len = prev_tokens.length()
-  let mid_len = mid_tokens.length()
+  let old_len = prev.tokens.length()
+  let mid_len = mid.tokens.length()
   let mut k = 0
   while keep_count + k < old_len &&
         k < mid_len &&
-        prev_starts[keep_count + k] + prev_tokens[keep_count + k].len <=
+        prev.starts[keep_count + k] + prev.tokens[keep_count + k].len <=
         damage.old_start &&
-        mid_starts[k] == prev_starts[keep_count + k] &&
-        mid_tokens[k] == prev_tokens[keep_count + k] {
+        mid.starts[k] == prev.starts[keep_count + k] &&
+        mid.tokens[k] == prev.tokens[keep_count + k] {
     k += 1
   }
   let i = keep_count + k
-  let eff_old_start = if i < old_len && prev_starts[i] < damage.old_start {
-    prev_starts[i]
+  let eff_old_start = if i < old_len && prev.starts[i] < damage.old_start {
+    prev.starts[i]
   } else {
     damage.old_start
   }
   let (old_end_idx, raw_old_end) = match converged_old_idx {
-    Some(oi) => (oi, prev_starts[oi])
-    None => (old_len, prev_total)
+    Some(oi) => (oi, prev.starts[oi])
+    None => (old_len, prev.total)
   }
   let mut oi = old_end_idx
   let mut mi = mid_len
   let mut eff_old_end = raw_old_end
   while oi > i &&
         mi > k &&
-        prev_starts[oi - 1] >= damage.old_end &&
-        mid_starts[mi - 1] == prev_starts[oi - 1] + damage.delta &&
-        mid_tokens[mi - 1] == prev_tokens[oi - 1] {
+        prev.starts[oi - 1] >= damage.old_end &&
+        mid.starts[mi - 1] == prev.starts[oi - 1] + damage.delta &&
+        mid.tokens[mi - 1] == prev.tokens[oi - 1] {
     oi -= 1
     mi -= 1
-    eff_old_end = prev_starts[oi]
+    eff_old_end = prev.starts[oi]
   }
   if eff_old_end < damage.old_end {
     eff_old_end = damage.old_end
   }
   let eff_new_end = eff_old_end + damage.delta
-  if eff_new_end < eff_old_start || eff_new_end > new_total {
+  if eff_new_end < eff_old_start || eff_new_end > mid.total {
     abort("internal invariant violated: effective damage range out of bounds")
   }
   {
@@ -398,37 +339,20 @@ fn[A] splice_array_in_place(
   arr : Array[A],
   start : Int32,
   old_end : Int32,
-  mid : Array[A],
+  mid : ArrayView[A],
 ) -> Unit {
   let old_len = arr.length()
-  let old_mid_len = old_end - start
-  let new_mid_len = mid.length()
-  let diff = new_mid_len - old_mid_len
-  if diff == 0 {
-    for i = 0; i < new_mid_len; i = i + 1 {
-      arr[start + i] = mid[i]
-    }
-  } else if diff < 0 {
-    for i = 0; i < new_mid_len; i = i + 1 {
-      arr[start + i] = mid[i]
-    }
-    let dst = start + new_mid_len
-    let suffix_len = old_len - old_end
-    for i = 0; i < suffix_len; i = i + 1 {
-      arr[dst + i] = arr[old_end + i]
-    }
+  let new_end = start + mid.length()
+  let diff = new_end - old_end
+  if diff > 0 && old_end < old_len {
+    arr.resize(old_len + diff, mid[0])
+    arr[old_end:old_len].blit_to(arr, dst_offset=new_end)
+  } else if diff < 0 && old_end < old_len {
+    arr[old_end:old_len].blit_to(arr, dst_offset=new_end)
+  }
+  mid.blit_to(arr, dst_offset=start)
+  if diff < 0 {
     arr.truncate(old_len + diff)
-  } else {
-    let suffix_len = old_len - old_end
-    for _ in 0..<diff {
-      arr.push(mid[0])
-    }
-    for i = suffix_len - 1; i >= 0; i = i - 1 {
-      arr[old_end + diff + i] = arr[old_end + i]
-    }
-    for i = 0; i < new_mid_len; i = i + 1 {
-      arr[start + i] = mid[i]
-    }
   }
 }
 
@@ -437,192 +361,41 @@ fn splice_starts_in_place(
   arr : Array[Int32],
   start : Int32,
   old_end : Int32,
-  mid : Array[Int32],
+  mid : ArrayView[Int32],
   delta : Int32,
 ) -> Unit {
-  let old_len = arr.length()
-  let old_mid_len = old_end - start
-  let new_mid_len = mid.length()
-  let diff = new_mid_len - old_mid_len
-  if diff == 0 {
-    for i = 0; i < new_mid_len; i = i + 1 {
-      arr[start + i] = mid[i]
-    }
-    if delta != 0 {
-      for i = old_end; i < old_len; i = i + 1 {
-        arr[i] = arr[i] + delta
-      }
-    }
-  } else if diff < 0 {
-    for i = 0; i < new_mid_len; i = i + 1 {
-      arr[start + i] = mid[i]
-    }
-    let dst = start + new_mid_len
-    let suffix_len = old_len - old_end
-    for i = 0; i < suffix_len; i = i + 1 {
-      arr[dst + i] = arr[old_end + i] + delta
-    }
-    arr.truncate(old_len + diff)
-  } else {
-    let suffix_len = old_len - old_end
-    for _ in 0..<diff {
-      arr.push(0)
-    }
-    for i = suffix_len - 1; i >= 0; i = i - 1 {
-      arr[old_end + diff + i] = arr[old_end + i] + delta
-    }
-    for i = 0; i < new_mid_len; i = i + 1 {
-      arr[start + i] = mid[i]
+  splice_array_in_place(arr, start, old_end, mid)
+  if delta != 0 {
+    for i in (start + mid.length())..<arr.length() {
+      arr[i] += delta
     }
   }
 }
 
 ///|
-priv struct LexerSession[T] {
-  lex_full : (@diagnostic.SourceId, String) -> SessionLexResult[T]
-  lex_incremental : (@diagnostic.SourceId, String, DamageRange) -> (
-    SessionLexResult[T],
-    DamageRange,
-  )
+fn collect_prefix_diagnostics(
+  prev_diags : DiagnosticSet,
+  relex_start : Int32,
+) -> Array[@diagnostic.Diagnostic] {
+  prev_diags.items().iter().filter(d => diag_end(d) <= relex_start).collect()
 }
 
 ///|
-fn[T : TokenKinds] open_stateless_session(
-  step : (StringView) -> LexStep[T],
-) -> LexerSession[T] {
-  let mut prev_tokens : Array[TokenInfo[T]] = []
-  let mut prev_starts : Array[Int32] = []
-  let mut prev_diags : DiagnosticSet = DiagnosticSet::empty()
-  let mut prev_total : Int32 = 0
-  let lex_full = fn(
-    source_id : @diagnostic.SourceId,
-    source : String,
-  ) -> SessionLexResult[T] {
-    let total = source.length()
-    let cap = initial_token_capacity(total)
-    let tokens : Array[TokenInfo[T]] = Array(capacity=cap)
-    let starts : Array[Int32] = Array(capacity=cap)
-    let diags : Array[@diagnostic.Diagnostic] = []
-    let emitter : LexEmitter[T] = {
-      pos: 0,
-      total,
-      source_id,
-      tokens,
-      starts,
-      diags,
-      count: 0,
+fn append_shifted_suffix_diagnostics(
+  diags : Array[@diagnostic.Diagnostic],
+  prev_diags : DiagnosticSet,
+  source_id : @diagnostic.SourceId,
+  prev_starts : ArrayView[Int32],
+  converged_old_idx : Int32?,
+  delta : Int32,
+) -> Unit {
+  guard converged_old_idx is Some(old_idx) else { return }
+  let old_conv_pos = prev_starts[old_idx]
+  for d in prev_diags.items() {
+    if diag_start(d) >= old_conv_pos {
+      diags.push(shift_diagnostic(source_id, d, delta))
     }
-    while emitter.pos < total {
-      if !emitter.apply_step(step(source[emitter.pos:])) {
-        break
-      }
-    }
-    prev_tokens = tokens
-    prev_starts = starts
-    prev_diags = DiagnosticSet::from_array(diags)
-    prev_total = total
-    { tokens: prev_tokens[:], starts: prev_starts[:], diagnostics: prev_diags, }
   }
-  let lex_incremental = fn(
-    source_id : @diagnostic.SourceId,
-    source : String,
-    damage : DamageRange,
-  ) -> (SessionLexResult[T], DamageRange) {
-    let old_len = prev_tokens.length()
-    let mut keep_count = find_keep_count(
-      prev_tokens[:],
-      prev_starts[:],
-      damage.old_start,
-    )
-    // 1-token conservative lookback so boundary token merges are re-lexed.
-    if keep_count > 0 {
-      keep_count -= 1
-    }
-    let relex_start = if keep_count < old_len {
-      prev_starts[keep_count]
-    } else {
-      0
-    }
-    let mid_tokens : Array[TokenInfo[T]] = []
-    let mid_starts : Array[Int32] = []
-    let diags : Array[@diagnostic.Diagnostic] = []
-    for d in prev_diags.items() {
-      if diag_end(d) <= relex_start {
-        diags.push(d)
-      }
-    }
-    let total = source.length()
-    let emitter : LexEmitter[T] = {
-      pos: relex_start,
-      total,
-      source_id,
-      tokens: mid_tokens,
-      starts: mid_starts,
-      diags,
-      count: 0,
-    }
-    let mut converged_old_idx : Int32? = None
-    while emitter.pos < total {
-      if emitter.pos > damage.new_end {
-        let old_pos = emitter.pos - damage.delta
-        match find_start_index(prev_starts[:], old_pos) {
-          Some(old_idx) => {
-            converged_old_idx = Some(old_idx)
-            break
-          }
-          None => ()
-        }
-      }
-      if !emitter.apply_step(step(source[emitter.pos:])) {
-        break
-      }
-    }
-    match converged_old_idx {
-      Some(old_idx) => {
-        let old_conv_pos = prev_starts[old_idx]
-        for d in prev_diags.items() {
-          if diag_start(d) >= old_conv_pos {
-            diags.push(shift_diagnostic(source_id, d, damage.delta))
-          }
-        }
-      }
-      None => ()
-    }
-    let eff_damage = compute_effective_damage_mid(
-      prev_tokens[:],
-      prev_starts[:],
-      prev_total,
-      mid_tokens,
-      mid_starts,
-      total,
-      damage,
-      keep_count,
-      converged_old_idx,
-    )
-    let splice_end = match converged_old_idx {
-      Some(old_idx) => old_idx
-      None => old_len
-    }
-    splice_array_in_place(prev_tokens, keep_count, splice_end, mid_tokens)
-    splice_starts_in_place(
-      prev_starts,
-      keep_count,
-      splice_end,
-      mid_starts,
-      damage.delta,
-    )
-    prev_diags = DiagnosticSet::from_array(diags)
-    prev_total = total
-    (
-      {
-        tokens: prev_tokens[:],
-        starts: prev_starts[:],
-        diagnostics: prev_diags,
-      },
-      eff_damage,
-    )
-  }
-  { lex_full, lex_incremental, }
 }
 
 ///|
@@ -646,31 +419,60 @@ fn[T] find_keep_count(
 }
 
 ///|
-/// Type-erased stateful lexer storing pure mode transitions.
-pub struct StatefulLexer[T] {
-  priv create_session : () -> LexerSession[T]
+priv struct LexerSession[T] {
+  lex_full : (@diagnostic.SourceId, String) -> SessionLexResult[T]
+  lex_incremental : (@diagnostic.SourceId, String, DamageRange) -> (
+    SessionLexResult[T],
+    DamageRange,
+  )
 }
 
 ///|
-/// Construct a stateful lexer whose step emits one or more tokens per chunk.
-///
-/// Only the entry boundary of a chunk is resumable (when `can_resume(mode)`
-/// holds); interior tokens emitted in the same chunk are non-resumable, so
-/// lookahead decisions over a line or prefix stay atomic without extra modes.
-priv struct ChunkedSession[T, M] {
-  initial_mode : M
-  step : (StringView, M, LexEmitter[T]) -> M
-  can_resume : (M) -> Bool
+/// Strategy hooks capturing the only differences between stateless and
+/// mode-tracking chunked incremental lexing.
+priv struct LexDriver[T] {
+  rewind_keep_count : (Int32) -> Int32
+  lex_full_body : (String, LexEmitter[T]) -> Unit
+  lex_incremental_body : (
+    String,
+    Int32,
+    ArrayView[Int32],
+    DamageRange,
+    LexEmitter[T],
+  ) -> Int32?
+  commit_incremental_state : (Int32, Int32) -> Unit
+}
+
+///|
+/// Shared incremental lexing session backed by a `LexDriver`, avoiding
+/// per-token mode allocation for stateless lexers while keeping incremental
+/// relex, convergence, damage, and splice logic in one place.
+priv struct IncrementalSession[T] {
+  driver : LexDriver[T]
   mut prev_tokens : Array[TokenInfo[T]]
   mut prev_starts : Array[Int32]
-  mut prev_modes : Array[M?]
   mut prev_diags : DiagnosticSet
   mut prev_total : Int32
 }
 
 ///|
-fn[T, M] ChunkedSession::lex_full(
-  self : ChunkedSession[T, M],
+fn[T : Eq] IncrementalSession::open(driver : LexDriver[T]) -> LexerSession[T] {
+  let session : IncrementalSession[T] = {
+    driver,
+    prev_tokens: [],
+    prev_starts: [],
+    prev_diags: DiagnosticSet::empty(),
+    prev_total: 0,
+  }
+  {
+    lex_full: (id, src) => session.lex_full(id, src),
+    lex_incremental: (id, src, dmg) => session.lex_incremental(id, src, dmg),
+  }
+}
+
+///|
+fn[T] IncrementalSession::lex_full(
+  self : IncrementalSession[T],
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> SessionLexResult[T] {
@@ -678,7 +480,6 @@ fn[T, M] ChunkedSession::lex_full(
   let cap = initial_token_capacity(total)
   let tokens : Array[TokenInfo[T]] = Array(capacity=cap)
   let starts : Array[Int32] = Array(capacity=cap)
-  let modes : Array[M?] = Array(capacity=cap)
   let diags : Array[@diagnostic.Diagnostic] = []
   let emitter : LexEmitter[T] = {
     pos: 0,
@@ -689,28 +490,9 @@ fn[T, M] ChunkedSession::lex_full(
     diags,
     count: 0,
   }
-  let mut mode = self.initial_mode
-  while emitter.pos < total {
-    emitter.count = 0
-    let entry_mode = mode
-    mode = (self.step)(source[emitter.pos:], entry_mode, emitter)
-    if emitter.count == 0 {
-      break
-    }
-    modes.push(
-      if (self.can_resume)(entry_mode) {
-        Some(entry_mode)
-      } else {
-        None
-      },
-    )
-    for _ in 1..<emitter.count {
-      modes.push(None)
-    }
-  }
+  (self.driver.lex_full_body)(source, emitter)
   self.prev_tokens = tokens
   self.prev_starts = starts
-  self.prev_modes = modes
   self.prev_diags = DiagnosticSet::from_array(diags)
   self.prev_total = total
   {
@@ -721,8 +503,8 @@ fn[T, M] ChunkedSession::lex_full(
 }
 
 ///|
-fn[T : Eq, M : Eq] ChunkedSession::lex_incremental(
-  self : ChunkedSession[T, M],
+fn[T : Eq] IncrementalSession::lex_incremental(
+  self : IncrementalSession[T],
   source_id : @diagnostic.SourceId,
   source : String,
   damage : DamageRange,
@@ -737,28 +519,15 @@ fn[T : Eq, M : Eq] ChunkedSession::lex_incremental(
   if keep_count > 0 {
     keep_count -= 1
   }
-  while keep_count > 0 && self.prev_modes[keep_count] is None {
-    keep_count -= 1
-  }
+  keep_count = (self.driver.rewind_keep_count)(keep_count)
   let relex_start = if keep_count < old_len {
     self.prev_starts[keep_count]
   } else {
     0
   }
-  let mut mode = if keep_count < old_len {
-    self.prev_modes[keep_count].unwrap_or(self.initial_mode)
-  } else {
-    self.initial_mode
-  }
   let mid_tokens : Array[TokenInfo[T]] = []
   let mid_starts : Array[Int32] = []
-  let mid_modes : Array[M?] = []
-  let diags : Array[@diagnostic.Diagnostic] = []
-  for d in self.prev_diags.items() {
-    if diag_end(d) <= relex_start {
-      diags.push(d)
-    }
-  }
+  let diags = collect_prefix_diagnostics(self.prev_diags, relex_start)
   let total = source.length()
   let emitter : LexEmitter[T] = {
     pos: relex_start,
@@ -769,62 +538,42 @@ fn[T : Eq, M : Eq] ChunkedSession::lex_incremental(
     diags,
     count: 0,
   }
-  let mut converged_old_idx : Int32? = None
-  while emitter.pos < total {
-    if emitter.pos > damage.new_end && (self.can_resume)(mode) {
-      let old_pos = emitter.pos - damage.delta
-      if find_start_index(self.prev_starts[:], old_pos) is Some(old_idx) &&
-        self.prev_modes[old_idx] == Some(mode) {
-        converged_old_idx = Some(old_idx)
-        break
-      }
-    }
-    emitter.count = 0
-    let entry_mode = mode
-    mode = (self.step)(source[emitter.pos:], entry_mode, emitter)
-    if emitter.count == 0 {
-      break
-    }
-    mid_modes.push(
-      if (self.can_resume)(entry_mode) {
-        Some(entry_mode)
-      } else {
-        None
-      },
-    )
-    for _ in 1..<emitter.count {
-      mid_modes.push(None)
-    }
-  }
-  if converged_old_idx is Some(old_idx) {
-    let old_conv_pos = self.prev_starts[old_idx]
-    for d in self.prev_diags.items() {
-      if diag_start(d) >= old_conv_pos {
-        diags.push(shift_diagnostic(source_id, d, damage.delta))
-      }
-    }
-  }
-  let eff_damage = compute_effective_damage_mid(
-    self.prev_tokens[:],
-    self.prev_starts[:],
-    self.prev_total,
-    mid_tokens,
-    mid_starts,
-    total,
-    damage,
+  let converged_old_idx = (self.driver.lex_incremental_body)(
+    source,
     keep_count,
+    self.prev_starts[:],
+    damage,
+    emitter,
+  )
+  append_shifted_suffix_diagnostics(
+    diags,
+    self.prev_diags,
+    source_id,
+    self.prev_starts[:],
     converged_old_idx,
+    damage.delta,
+  )
+  let eff_damage = compute_effective_damage(
+    {
+      tokens: self.prev_tokens[:],
+      starts: self.prev_starts[:],
+      total: self.prev_total,
+    },
+    { tokens: mid_tokens[:], starts: mid_starts[:], total, },
+    damage,
+    keep_count~,
+    converged_old_idx?,
   )
   let splice_end = converged_old_idx.unwrap_or(old_len)
-  splice_array_in_place(self.prev_tokens, keep_count, splice_end, mid_tokens)
+  splice_array_in_place(self.prev_tokens, keep_count, splice_end, mid_tokens[:])
   splice_starts_in_place(
     self.prev_starts,
     keep_count,
     splice_end,
-    mid_starts,
+    mid_starts[:],
     damage.delta,
   )
-  splice_array_in_place(self.prev_modes, keep_count, splice_end, mid_modes)
+  (self.driver.commit_incremental_state)(keep_count, splice_end)
   self.prev_diags = DiagnosticSet::from_array(diags)
   self.prev_total = total
   (
@@ -838,30 +587,156 @@ fn[T : Eq, M : Eq] ChunkedSession::lex_incremental(
 }
 
 ///|
+fn[T : TokenKinds] stateless_driver(
+  step : (StringView) -> LexStep[T],
+) -> LexDriver[T] {
+  {
+    rewind_keep_count: k => k,
+    lex_full_body: (source, emitter) => {
+      while emitter.pos < emitter.total {
+        if !emitter.apply_step(step(source[emitter.pos:])) {
+          break
+        }
+      }
+    },
+    lex_incremental_body: (source, _keep_count, prev_starts, damage, emitter) => {
+      while emitter.pos < emitter.total {
+        if emitter.pos > damage.new_end &&
+          find_start_index(prev_starts, emitter.pos - damage.delta)
+          is Some(old_idx) {
+          return Some(old_idx)
+        }
+        if !emitter.apply_step(step(source[emitter.pos:])) {
+          break
+        }
+      }
+      None
+    },
+    commit_incremental_state: (_, _) => (),
+  }
+}
+
+///|
+/// Type-erased stateful lexer storing pure mode transitions.
+pub struct StatefulLexer[T] {
+  priv create_session : () -> LexerSession[T]
+}
+
+///|
+/// Mode-tracking state for a stateful lexer whose step emits one or more
+/// tokens per chunk. Only the entry boundary of a chunk is resumable (when
+/// `can_resume(mode)` holds); interior tokens emitted in the same chunk are
+/// non-resumable, so lookahead decisions over a line or prefix stay atomic.
+priv struct ChunkedState[T, M] {
+  initial_mode : M
+  step : (StringView, M, LexEmitter[T]) -> M
+  can_resume : (M) -> Bool
+  mut prev_modes : Array[M?]
+  mid_modes : Array[M?]
+}
+
+///|
+fn[T, M] ChunkedState::record_chunk_modes(
+  self : ChunkedState[T, M],
+  modes : Array[M?],
+  entry_mode : M,
+  count : Int32,
+) -> Unit {
+  modes.push(
+    if (self.can_resume)(entry_mode) {
+      Some(entry_mode)
+    } else {
+      None
+    },
+  )
+  for _ in 1..<count {
+    modes.push(None)
+  }
+}
+
+///|
+fn[T, M : Eq] ChunkedState::to_driver(
+  self : ChunkedState[T, M],
+) -> LexDriver[T] {
+  {
+    rewind_keep_count: keep_count => {
+      let mut k = keep_count
+      while k > 0 && self.prev_modes[k] is None {
+        k -= 1
+      }
+      k
+    },
+    lex_full_body: (source, emitter) => {
+      let modes : Array[M?] = Array(
+        capacity=initial_token_capacity(emitter.total),
+      )
+      let mut mode = self.initial_mode
+      while emitter.pos < emitter.total {
+        emitter.count = 0
+        let entry_mode = mode
+        mode = (self.step)(source[emitter.pos:], entry_mode, emitter)
+        if emitter.count == 0 {
+          break
+        }
+        self.record_chunk_modes(modes, entry_mode, emitter.count)
+      }
+      self.prev_modes = modes
+    },
+    lex_incremental_body: (source, keep_count, prev_starts, damage, emitter) => {
+      self.mid_modes.clear()
+      let mut mode = if keep_count < self.prev_modes.length() {
+        self.prev_modes[keep_count].unwrap_or(self.initial_mode)
+      } else {
+        self.initial_mode
+      }
+      while emitter.pos < emitter.total {
+        if emitter.pos > damage.new_end && (self.can_resume)(mode) {
+          let old_pos = emitter.pos - damage.delta
+          if find_start_index(prev_starts, old_pos) is Some(old_idx) &&
+            self.prev_modes[old_idx] == Some(mode) {
+            return Some(old_idx)
+          }
+        }
+        emitter.count = 0
+        let entry_mode = mode
+        mode = (self.step)(source[emitter.pos:], entry_mode, emitter)
+        if emitter.count == 0 {
+          break
+        }
+        self.record_chunk_modes(self.mid_modes, entry_mode, emitter.count)
+      }
+      None
+    },
+    commit_incremental_state: (keep_count, splice_end) => {
+      splice_array_in_place(
+        self.prev_modes,
+        keep_count,
+        splice_end,
+        self.mid_modes[:],
+      )
+      self.mid_modes.clear()
+    },
+  }
+}
+
+///|
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(
   initial_mode~ : M,
   step~ : (StringView, M, LexEmitter[T]) -> M,
   can_resume~ : (M) -> Bool,
 ) -> StatefulLexer[T] {
-  let create_session = fn() -> LexerSession[T] {
-    let session : ChunkedSession[T, M] = {
-      initial_mode,
-      step,
-      can_resume,
-      prev_tokens: [],
-      prev_starts: [],
-      prev_modes: [],
-      prev_diags: DiagnosticSet::empty(),
-      prev_total: 0,
-    }
-    {
-      lex_full: fn(id, src) { session.lex_full(id, src) },
-      lex_incremental: fn(id, src, dmg) {
-        session.lex_incremental(id, src, dmg)
-      },
-    }
+  {
+    create_session: () => {
+      let state : ChunkedState[T, M] = {
+        initial_mode,
+        step,
+        can_resume,
+        prev_modes: [],
+        mid_modes: [],
+      }
+      IncrementalSession::open(state.to_driver())
+    },
   }
-  { create_session, }
 }
 
 ///|
@@ -870,10 +745,10 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
   step~ : (StringView, M) -> (LexStep[T], M),
   can_resume? : (M) -> Bool,
 ) -> StatefulLexer[T] {
-  let resume_pred = can_resume.unwrap_or(fn(m) { m == initial_mode })
+  let resume_pred = can_resume.unwrap_or(m => m == initial_mode)
   StatefulLexer::chunked(
     initial_mode~,
-    step=fn(view, mode, emit) {
+    step=(view, mode, emit) => {
       let (lex_step, next_mode) = step(view, mode)
       ignore(emit.apply_step(lex_step))
       next_mode
@@ -893,14 +768,14 @@ pub(all) enum Lexer[T] {
 ///|
 fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
   match self {
-    Stateless(step) => open_stateless_session(step)
+    Stateless(step) => IncrementalSession::open(stateless_driver(step))
     Stateful(s) => (s.create_session)()
     Batch(f) => {
       let mut prev_tokens : ReadOnlyArray[TokenInfo[T]] = []
       let mut prev_starts : ReadOnlyArray[Int32] = []
       let mut prev_total : Int32 = 0
       {
-        lex_full: fn(id, src) {
+        lex_full: (id, src) => {
           let res = f(id, src)
           prev_tokens = res.tokens
           prev_starts = res.starts
@@ -911,18 +786,20 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
             diagnostics: res.diagnostics,
           }
         },
-        lex_incremental: fn(id, src, damage) {
+        lex_incremental: (id, src, damage) => {
           let res = f(id, src)
           let eff_damage = compute_effective_damage(
-            prev_tokens,
-            prev_starts,
-            prev_total,
-            res.tokens,
-            res.starts,
-            src.length(),
+            {
+              tokens: prev_tokens[:],
+              starts: prev_starts[:],
+              total: prev_total,
+            },
+            {
+              tokens: res.tokens[:],
+              starts: res.starts[:],
+              total: src.length(),
+            },
             damage,
-            0,
-            None,
           )
           prev_tokens = res.tokens
           prev_starts = res.starts
