@@ -566,6 +566,136 @@ fn[E : EventItem] build_tree_from_view(
 }
 
 ///|
+/// Streaming CST builder that constructs a `CstNode` directly on a stack
+/// without buffering an intermediate event array.
+pub struct TreeBuilder {
+  priv root_kind : RawKind
+  priv policy : CstMetadataPolicy
+  priv interning : Interning
+  priv stack : Array[Array[CstElement]]
+  priv kinds : Array[RawKind]
+}
+
+///|
+/// Create a new streaming `TreeBuilder` for an implicit root node of `root_kind`.
+pub fn TreeBuilder::TreeBuilder(
+  root_kind : RawKind,
+  policy~ : CstMetadataPolicy,
+  interning~ : Interning = Disabled,
+) -> TreeBuilder {
+  { root_kind, policy, interning, stack: [[]], kinds: [root_kind], }
+}
+
+///|
+/// Open a new interior node frame of `kind`.
+pub fn TreeBuilder::start_node(self : TreeBuilder, kind : RawKind) -> Unit {
+  self.stack.push([])
+  self.kinds.push(kind)
+}
+
+///|
+/// Close the most recently opened interior node frame and attach it to its parent.
+pub fn TreeBuilder::finish_node(
+  self : TreeBuilder,
+) -> Unit raise EventStreamError {
+  guard self.stack.length() > 1 else {
+    raise EventStreamError::UnbalancedFinish
+  }
+  let raw_children = self.stack.unsafe_pop()
+  let kind = self.kinds.unsafe_pop()
+  let node = CstNode::new_owned_validated(
+    kind,
+    raw_children,
+    policy=self.policy,
+  )
+  let element = match self.interning {
+    Disabled | Tokens(_) => CstElement::Node(node)
+    Full(_, node_interner) => CstElement::Node(node_interner.intern_node(node))
+  }
+  self.stack[self.stack.length() - 1].push(element)
+}
+
+///|
+/// Append a source-backed leaf token to the current node frame.
+pub fn TreeBuilder::token(
+  self : TreeBuilder,
+  kind : RawKind,
+  text : StringView,
+) -> Unit {
+  let token = match self.interning {
+    Disabled => CstToken::CstToken(kind, text)
+    Tokens(interner) | Full(interner, _) => interner.intern_token(kind, text)
+  }
+  self.stack[self.stack.length() - 1].push(CstElement::Token(token))
+}
+
+///|
+/// Append a parser-synthetic zero-width recovery token with non-source provenance.
+pub fn TreeBuilder::synthetic_zero_width_token(
+  self : TreeBuilder,
+  kind : RawKind,
+) -> Unit {
+  self.stack[self.stack.length() - 1].push(
+    CstElement::Token(CstToken::synthetic_zero_width(kind)),
+  )
+}
+
+///|
+/// Attach a pre-built CST subtree to the current node frame.
+pub fn TreeBuilder::reuse_node(
+  self : TreeBuilder,
+  node : CstNode,
+) -> Unit raise EventStreamError {
+  if !policy_equal(node.policy, self.policy) {
+    raise EventStreamError::ReusePolicyMismatch
+  }
+  let element = match self.interning {
+    Disabled =>
+      BufferedTreeMaterializer::reuse_node(
+        PlainMaterializer::{ },
+        node,
+        self.policy,
+      )
+    Tokens(interner) =>
+      BufferedTreeMaterializer::reuse_node(
+        TokenInternedMaterializer(interner),
+        node,
+        self.policy,
+      )
+    Full(interner, node_interner) =>
+      BufferedTreeMaterializer::reuse_node(
+        FullyInternedMaterializer::{ interner, node_interner, },
+        node,
+        self.policy,
+      )
+  }
+  self.stack[self.stack.length() - 1].push(element)
+}
+
+///|
+/// Finalize the root node and return the completed `CstNode`.
+pub fn TreeBuilder::finish(
+  self : TreeBuilder,
+) -> CstNode raise EventStreamError {
+  guard self.stack.length() == 1 else {
+    raise EventStreamError::UnbalancedStart(
+      missing_finishes=self.stack.length() - 1,
+    )
+  }
+  let children = self.stack[0]
+  self.stack[0] = []
+  let root = CstNode::new_owned_validated(
+    self.root_kind,
+    children,
+    policy=self.policy,
+  )
+  match self.interning {
+    Disabled | Tokens(_) => root
+    Full(_, node_interner) => node_interner.intern_node(root)
+  }
+}
+
+///|
 /// Build a concrete syntax tree from a flat event slice.
 /// `root_kind` is the kind of the implicit root node (e.g., SourceFile).
 pub fn build_tree(

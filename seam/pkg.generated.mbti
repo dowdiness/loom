@@ -331,6 +331,17 @@ pub enum TokenAtOffset {
 }
 pub fn TokenAtOffset::to_repr(Self) -> @debug.Repr
 
+pub struct TreeBuilder {
+  // private fields
+}
+pub fn TreeBuilder::TreeBuilder(RawKind, policy~ : CstMetadataPolicy, interning? : Interning) -> Self
+pub fn TreeBuilder::finish(Self) -> CstNode raise EventStreamError
+pub fn TreeBuilder::finish_node(Self) -> Unit raise EventStreamError
+pub fn TreeBuilder::reuse_node(Self, CstNode) -> Unit raise EventStreamError
+pub fn TreeBuilder::start_node(Self, RawKind) -> Unit
+pub fn TreeBuilder::synthetic_zero_width_token(Self, RawKind) -> Unit
+pub fn TreeBuilder::token(Self, RawKind, StringView) -> Unit
+
 // Type aliases
 
 // Traits
