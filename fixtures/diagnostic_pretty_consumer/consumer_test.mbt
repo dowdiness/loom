@@ -24,7 +24,7 @@ test "external consumer renders one typed layout at wide and narrow widths" {
           @diagnostic.SourceSnapshot(
             "src/main.mbt",
             source,
-            @diagnostic.LineIndex::new(source),
+            @diagnostic.LineIndex(source),
           ),
         )
       } else {

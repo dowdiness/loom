@@ -30,6 +30,23 @@ jobs:
       - name: Run check-deps.sh
         run: bash check-deps.sh
 
+  constructor-ratchet:
+    name: Constructor Ratchet Check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Constructor ratchet self-test
+        run: python -m unittest discover -s scripts/tests -p 'test_constructor_ratchet.py'
+      - name: Enforce Type::new constructor ratchet
+        run: python scripts/check-constructor-ratchet.py
+
   bench-detector-selftest:
     name: Benchmark Detector Self-Test
     runs-on: ubuntu-latest
@@ -518,6 +535,10 @@ jobs:
           python-version: "3.x"
       - name: Run agent-readiness unit tests
         run: python -m unittest discover -s scripts/tests -p 'test_agent_readiness.py'
+      - name: Run constructor ratchet unit tests
+        run: python -m unittest discover -s scripts/tests -p 'test_constructor_ratchet.py'
+      - name: Run constructor ratchet check
+        run: python scripts/check-constructor-ratchet.py
 
   mbti-check:
     name: Interface Drift Check

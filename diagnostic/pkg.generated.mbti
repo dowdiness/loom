@@ -45,9 +45,7 @@ pub fn DiagnosticRenderError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub struct Diagnostic {
-  // private fields
-}
+type Diagnostic
 pub fn Diagnostic::Diagnostic(origin~ : DiagnosticOrigin, severity~ : DiagnosticSeverity, message~ : String, code? : DiagnosticCode?, labels? : Array[DiagnosticLabel], notes? : Array[String], fixes? : Array[DiagnosticFix]) -> Self
 pub fn Diagnostic::code(Self) -> DiagnosticCode?
 pub fn Diagnostic::equal(Self, Self) -> Bool
@@ -67,9 +65,7 @@ pub fn Diagnostic::severity(Self) -> DiagnosticSeverity
 pub fn Diagnostic::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
-pub struct DiagnosticCode {
-  // private fields
-}
+type DiagnosticCode
 pub fn DiagnosticCode::DiagnosticCode(String) -> Self
 pub fn DiagnosticCode::equal(Self, Self) -> Bool
 pub fn DiagnosticCode::hash(Self) -> Int32
@@ -79,9 +75,7 @@ pub fn DiagnosticCode::to_repr(Self) -> @debug.Repr
 pub fn DiagnosticCode::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct DiagnosticFix {
-  // private fields
-}
+type DiagnosticFix
 pub fn DiagnosticFix::DiagnosticFix(String, FixApplicability, Array[TextReplacement]) -> Self raise DiagnosticFixError
 pub fn DiagnosticFix::applicability(Self) -> FixApplicability
 pub fn DiagnosticFix::apply(Self, SourceId, String) -> String raise DiagnosticFixError
@@ -92,9 +86,7 @@ pub fn DiagnosticFix::title(Self) -> String
 pub fn DiagnosticFix::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct DiagnosticLabel {
-  // private fields
-}
+type DiagnosticLabel
 pub fn DiagnosticLabel::DiagnosticLabel(LabelStyle, SourceSpan, String?) -> Self
 pub fn DiagnosticLabel::equal(Self, Self) -> Bool
 pub fn DiagnosticLabel::message(Self) -> String?
@@ -104,9 +96,7 @@ pub fn DiagnosticLabel::style(Self) -> LabelStyle
 pub fn DiagnosticLabel::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
-pub struct DiagnosticOrigin {
-  // private fields
-}
+type DiagnosticOrigin
 pub fn DiagnosticOrigin::DiagnosticOrigin(String) -> Self
 pub fn DiagnosticOrigin::equal(Self, Self) -> Bool
 pub fn DiagnosticOrigin::hash(Self) -> Int32
@@ -156,12 +146,10 @@ pub fn LineCol::equal(Self, Self) -> Bool
 pub fn LineCol::not_equal(Self, Self) -> Bool
 pub fn LineCol::to_repr(Self) -> @debug.Repr
 
-pub struct LineIndex {
-  // private fields
-}
+type LineIndex
+pub fn LineIndex::LineIndex(String) -> Self
 pub fn LineIndex::line_col(Self, Int32) -> LineCol
 pub fn LineIndex::line_range(Self, Int32, Int32) -> LineRange
-pub fn LineIndex::new(String) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LineRange {
@@ -173,9 +161,7 @@ pub fn LineRange::not_equal(Self, Self) -> Bool
 pub fn LineRange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
-pub struct SourceId {
-  // private fields
-}
+type SourceId
 pub fn SourceId::SourceId(String) -> Self
 pub fn SourceId::equal(Self, Self) -> Bool
 pub fn SourceId::hash(Self) -> Int32
@@ -184,9 +170,7 @@ pub fn SourceId::not_equal(Self, Self) -> Bool
 pub fn SourceId::to_repr(Self) -> @debug.Repr
 pub fn SourceId::value(Self) -> String
 
-pub struct SourceSnapshot {
-  // private fields
-}
+type SourceSnapshot
 pub fn SourceSnapshot::SourceSnapshot(String, String, LineIndex) -> Self
 pub fn SourceSnapshot::line_index(Self) -> LineIndex
 pub fn SourceSnapshot::name(Self) -> String
@@ -194,9 +178,7 @@ pub fn SourceSnapshot::text(Self) -> String
 pub fn SourceSnapshot::validate_for_source(Self, SourceId) -> Unit raise DiagnosticRenderError
 
 #derive(Eq, Hash, @debug.Debug)
-pub struct SourceSpan {
-  // private fields
-}
+type SourceSpan
 pub fn SourceSpan::SourceSpan(SourceId, TextRange) -> Self
 pub fn SourceSpan::equal(Self, Self) -> Bool
 pub fn SourceSpan::hash(Self) -> Int32
@@ -207,9 +189,7 @@ pub fn SourceSpan::source_id(Self) -> SourceId
 pub fn SourceSpan::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-pub struct TextOffset {
-  // private fields
-}
+type TextOffset
 pub fn TextOffset::TextOffset(Int32) -> Self raise DiagnosticBuildError
 pub fn TextOffset::compare(Self, Self) -> Int32
 pub fn TextOffset::equal(Self, Self) -> Bool
@@ -225,9 +205,7 @@ pub fn TextOffset::to_repr(Self) -> @debug.Repr
 pub fn TextOffset::value(Self) -> Int32
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-pub struct TextRange {
-  // private fields
-}
+type TextRange
 pub fn TextRange::TextRange(TextOffset, TextOffset) -> Self raise DiagnosticBuildError
 pub fn TextRange::compare(Self, Self) -> Int32
 pub fn TextRange::end(Self) -> TextOffset
@@ -246,9 +224,7 @@ pub fn TextRange::start(Self) -> TextOffset
 pub fn TextRange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct TextReplacement {
-  // private fields
-}
+type TextReplacement
 pub fn TextReplacement::TextReplacement(SourceSpan, String) -> Self
 pub fn TextReplacement::equal(Self, Self) -> Bool
 pub fn TextReplacement::not_equal(Self, Self) -> Bool

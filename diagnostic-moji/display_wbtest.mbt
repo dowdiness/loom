@@ -49,7 +49,7 @@ test "moji diagnostic renderer aligns CJK and tab markers" {
     snapshot: @diagnostic.SourceSnapshot(
       "width.mbt",
       source,
-      @diagnostic.LineIndex::new(source),
+      @diagnostic.LineIndex(source),
     ),
   }
   let diagnostic = @diagnostic.Diagnostic(
@@ -97,7 +97,7 @@ test "moji diagnostic renderer aligns a later marker after an astral prefix" {
     snapshot: @diagnostic.SourceSnapshot(
       "astral.js",
       source,
-      @diagnostic.LineIndex::new(source),
+      @diagnostic.LineIndex(source),
     ),
   }
   let diagnostic = @diagnostic.Diagnostic(
@@ -135,7 +135,7 @@ test "moji diagnostic renderer keeps a marker for a zero-width span" {
     snapshot: @diagnostic.SourceSnapshot(
       "zero.mbt",
       source,
-      @diagnostic.LineIndex::new(source),
+      @diagnostic.LineIndex(source),
     ),
   }
   let diagnostic = @diagnostic.Diagnostic(
@@ -167,7 +167,7 @@ test "moji diagnostic renderer expands interior spans to display units" {
     snapshot: @diagnostic.SourceSnapshot(
       "sequence.mbt",
       sequence,
-      @diagnostic.LineIndex::new(sequence),
+      @diagnostic.LineIndex(sequence),
     ),
   }
   let sequence_diagnostic = @diagnostic.Diagnostic(
@@ -195,7 +195,7 @@ test "moji diagnostic renderer expands interior spans to display units" {
     snapshot: @diagnostic.SourceSnapshot(
       "combining.mbt",
       combining,
-      @diagnostic.LineIndex::new(combining),
+      @diagnostic.LineIndex(combining),
     ),
   }
   let combining_diagnostic = @diagnostic.Diagnostic(
@@ -242,7 +242,7 @@ test "moji diagnostic renderer preserves line terminator positions" {
       snapshot: @diagnostic.SourceSnapshot(
         "lf.mbt",
         lf_source,
-        @diagnostic.LineIndex::new(lf_source),
+        @diagnostic.LineIndex(lf_source),
       ),
     }),
     content="error: LF\n--> lf.mbt\nprimary 1:3-2:1: line feed\n  1 | ab\n    |   ^",
@@ -269,7 +269,7 @@ test "moji diagnostic renderer preserves line terminator positions" {
       snapshot: @diagnostic.SourceSnapshot(
         "crlf.mbt",
         crlf_source,
-        @diagnostic.LineIndex::new(crlf_source),
+        @diagnostic.LineIndex(crlf_source),
       ),
     }),
     content="error: CRLF\n--> crlf.mbt\nprimary 1:4-2:1: inside CRLF\n  1 | ab\n    |    ^",
@@ -296,7 +296,7 @@ test "moji diagnostic renderer preserves line terminator positions" {
       snapshot: @diagnostic.SourceSnapshot(
         "cr.mbt",
         cr_source,
-        @diagnostic.LineIndex::new(cr_source),
+        @diagnostic.LineIndex(cr_source),
       ),
     }),
     content="error: CR\n--> cr.mbt\nprimary 1:3-2:1: carriage return\n  1 | ab\n    |   ^",

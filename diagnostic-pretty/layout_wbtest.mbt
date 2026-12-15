@@ -127,7 +127,7 @@ test "source names and label messages never place raw newlines in text nodes" {
         @diagnostic.SourceSnapshot(
           "src\tname\nnext",
           "x",
-          @diagnostic.LineIndex::new("x"),
+          @diagnostic.LineIndex("x"),
         ),
       )
     },
@@ -175,7 +175,7 @@ test "Unicode source markers use display cells tabs and zero-width fallback" {
           @diagnostic.SourceSnapshot(
             "unicode.mbt",
             source,
-            @diagnostic.LineIndex::new(source),
+            @diagnostic.LineIndex(source),
           ),
         )
       } else {
@@ -234,7 +234,7 @@ test "layout preserves source group and label order and resolves each source onc
           @diagnostic.SourceSnapshot(
             "first.mbt",
             "abc",
-            @diagnostic.LineIndex::new("abc"),
+            @diagnostic.LineIndex("abc"),
           ),
         )
       } else if source_id == second {
@@ -243,7 +243,7 @@ test "layout preserves source group and label order and resolves each source onc
           @diagnostic.SourceSnapshot(
             "second.mbt",
             "xyz",
-            @diagnostic.LineIndex::new("xyz"),
+            @diagnostic.LineIndex("xyz"),
           ),
         )
       } else {
@@ -299,18 +299,14 @@ test "layout preserves empty EOF multiline and line terminator ranges" {
     resolve: source_id => {
       if source_id == empty {
         Some(
-          @diagnostic.SourceSnapshot(
-            "empty.mbt",
-            "",
-            @diagnostic.LineIndex::new(""),
-          ),
+          @diagnostic.SourceSnapshot("empty.mbt", "", @diagnostic.LineIndex("")),
         )
       } else if source_id == eof {
         Some(
           @diagnostic.SourceSnapshot(
             "eof.mbt",
             "ab",
-            @diagnostic.LineIndex::new("ab"),
+            @diagnostic.LineIndex("ab"),
           ),
         )
       } else if source_id == multiline {
@@ -318,7 +314,7 @@ test "layout preserves empty EOF multiline and line terminator ranges" {
           @diagnostic.SourceSnapshot(
             "lf.mbt",
             "ab\ncd",
-            @diagnostic.LineIndex::new("ab\ncd"),
+            @diagnostic.LineIndex("ab\ncd"),
           ),
         )
       } else if source_id == crlf {
@@ -326,7 +322,7 @@ test "layout preserves empty EOF multiline and line terminator ranges" {
           @diagnostic.SourceSnapshot(
             "crlf.mbt",
             "ab\r\ncd",
-            @diagnostic.LineIndex::new("ab\r\ncd"),
+            @diagnostic.LineIndex("ab\r\ncd"),
           ),
         )
       } else if source_id == cr {
@@ -334,7 +330,7 @@ test "layout preserves empty EOF multiline and line terminator ranges" {
           @diagnostic.SourceSnapshot(
             "cr.mbt",
             "ab\rcd",
-            @diagnostic.LineIndex::new("ab\rcd"),
+            @diagnostic.LineIndex("ab\rcd"),
           ),
         )
       } else {
@@ -416,7 +412,7 @@ test "layout wraps every source validation failure without clamping" {
             @diagnostic.SourceSnapshot(
               "stale.mbt",
               "x",
-              @diagnostic.LineIndex::new("y\n"),
+              @diagnostic.LineIndex("y\n"),
             ),
           )
         },
@@ -443,7 +439,7 @@ test "layout wraps every source validation failure without clamping" {
             @diagnostic.SourceSnapshot(
               "short.mbt",
               "x",
-              @diagnostic.LineIndex::new("x"),
+              @diagnostic.LineIndex("x"),
             ),
           )
         },
@@ -472,7 +468,7 @@ test "layout wraps every source validation failure without clamping" {
             @diagnostic.SourceSnapshot(
               "emoji.mbt",
               "😈",
-              @diagnostic.LineIndex::new("😈"),
+              @diagnostic.LineIndex("😈"),
             ),
           )
         },
@@ -494,9 +490,7 @@ test "layout annotations preserve nesting and exact emitted UTF-16 spans" {
   let source_id = @diagnostic.SourceId("annotated")
   let resolver = PrettyTestResolver::{
     resolve: _ => {
-      Some(
-        @diagnostic.SourceSnapshot("s", "x", @diagnostic.LineIndex::new("x")),
-      )
+      Some(@diagnostic.SourceSnapshot("s", "x", @diagnostic.LineIndex("x")))
     },
   }
   let diagnostic = @diagnostic.Diagnostic(

@@ -10,7 +10,7 @@ fn render_line_range(range : LineRange) -> String {
 
 ///|
 test "LineIndex: empty source clamps to origin" {
-  let index = LineIndex::new("")
+  let index = LineIndex("")
   inspect(render_line_col(index.line_col(0)), content="0:0")
   inspect(render_line_col(index.line_col(-5)), content="0:0")
   inspect(render_line_col(index.line_col(99)), content="0:0")
@@ -18,7 +18,7 @@ test "LineIndex: empty source clamps to origin" {
 
 ///|
 test "LineIndex: single line offsets" {
-  let index = LineIndex::new("abc")
+  let index = LineIndex("abc")
   inspect(render_line_col(index.line_col(0)), content="0:0")
   inspect(render_line_col(index.line_col(2)), content="0:2")
   inspect(render_line_col(index.line_col(3)), content="0:3")
@@ -27,7 +27,7 @@ test "LineIndex: single line offsets" {
 
 ///|
 test "LineIndex: LF newline" {
-  let index = LineIndex::new("ab\ncd")
+  let index = LineIndex("ab\ncd")
   inspect(render_line_col(index.line_col(0)), content="0:0")
   inspect(render_line_col(index.line_col(2)), content="0:2")
   inspect(render_line_col(index.line_col(3)), content="1:0")
@@ -36,7 +36,7 @@ test "LineIndex: LF newline" {
 
 ///|
 test "LineIndex: CRLF newline counts as one line break" {
-  let index = LineIndex::new("ab\r\ncd")
+  let index = LineIndex("ab\r\ncd")
   inspect(render_line_col(index.line_col(0)), content="0:0")
   inspect(render_line_col(index.line_col(2)), content="0:2")
   inspect(render_line_col(index.line_col(3)), content="0:3")
@@ -46,7 +46,7 @@ test "LineIndex: CRLF newline counts as one line break" {
 
 ///|
 test "LineIndex: lone CR newline" {
-  let index = LineIndex::new("ab\rcd")
+  let index = LineIndex("ab\rcd")
   inspect(render_line_col(index.line_col(2)), content="0:2")
   inspect(render_line_col(index.line_col(3)), content="1:0")
   inspect(render_line_col(index.line_col(5)), content="1:2")
@@ -54,13 +54,13 @@ test "LineIndex: lone CR newline" {
 
 ///|
 test "LineIndex: trailing newline creates empty final line" {
-  let index = LineIndex::new("ab\n")
+  let index = LineIndex("ab\n")
   inspect(render_line_col(index.line_col(3)), content="1:0")
 }
 
 ///|
 test "LineIndex: non-BMP character uses UTF-16 column width" {
-  let index = LineIndex::new("a😈b\n😈")
+  let index = LineIndex("a😈b\n😈")
   inspect(render_line_col(index.line_col(0)), content="0:0")
   inspect(render_line_col(index.line_col(1)), content="0:1")
   inspect(render_line_col(index.line_col(3)), content="0:3")
@@ -72,20 +72,20 @@ test "LineIndex: non-BMP character uses UTF-16 column width" {
 ///|
 test "LineIndex: lone surrogate advances one UTF-16 code unit" {
   let lone_high_surrogate = (0xD800).unsafe_to_char().to_string()
-  let index = LineIndex::new(lone_high_surrogate + "\nx")
+  let index = LineIndex(lone_high_surrogate + "\nx")
   inspect(render_line_col(index.line_col(1)), content="0:1")
   inspect(render_line_col(index.line_col(2)), content="1:0")
 }
 
 ///|
 test "LineIndex: line range maps both endpoints" {
-  let index = LineIndex::new("ab\ncd")
+  let index = LineIndex("ab\ncd")
   inspect(render_line_range(index.line_range(1, 5)), content="0:1-1:2")
 }
 
 ///|
 test "format_diagnostic_with_line_col uses line range" {
-  let index = LineIndex::new("ab\ncd")
+  let index = LineIndex("ab\ncd")
   let range = try TextRange::from_offsets(1, 5) catch {
     _ => abort("expected valid diagnostic range")
   } noraise {
@@ -112,7 +112,7 @@ test "format_diagnostic_with_line_col uses line range" {
 ///|
 test "LineIndex strict inverse round-trips only valid UTF-16 boundaries" {
   let source = "a😈\r\nb"
-  let index = LineIndex::new(source)
+  let index = LineIndex(source)
   debug_inspect(
     index.strict_offset(source, { line: 0, column: 0, }),
     content="Some(0)",
@@ -155,7 +155,7 @@ test "LineIndex strict inverse round-trips only valid UTF-16 boundaries" {
 test "property: valid UTF-16 offsets round-trip and line columns are monotonic" {
   let sources : Array[String] = @quickcheck.samples(64)
   sources.each(source => {
-    let index = LineIndex::new(source)
+    let index = LineIndex(source)
     let valid_offsets = Array::makei(source.length() + 1, offset => offset).filter(offset => {
         match source.get_view(start=offset, end=offset) {
           Some(_) => true

@@ -197,7 +197,7 @@ pub fn markdown_semantic_read_to_mdast_json_with_positions(
   markdown_ir_to_mdast_json(
     read.ir,
     Some({
-      line_index: @diagnostic.LineIndex::new(read.document.source),
+      line_index: @diagnostic.LineIndex(read.document.source),
       source: read.document.source,
     }),
   )
@@ -236,7 +236,7 @@ pub impl @diagnostic.SourceResolver for MarkdownDocument with fn resolve_source(
     @diagnostic.SourceSnapshot::SourceSnapshot(
       source_id.value(),
       self.source,
-      @diagnostic.LineIndex::new(self.source),
+      @diagnostic.LineIndex(self.source),
     ),
   )
 }

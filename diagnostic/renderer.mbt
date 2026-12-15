@@ -1,9 +1,9 @@
 ///|
 /// One resolver-owned source snapshot used for diagnostic rendering.
-pub struct SourceSnapshot {
-  priv name : String
-  priv text : String
-  priv line_index : LineIndex
+struct SourceSnapshot {
+  name : String
+  text : String
+  line_index : LineIndex
 }
 
 ///|
@@ -137,7 +137,7 @@ fn diagnostic_label_marker(style : LabelStyle) -> String {
 
 ///|
 fn LineIndex::matches_source(self : LineIndex, source : String) -> Bool {
-  let expected = LineIndex::new(source)
+  let expected = LineIndex(source)
   self.source_len == expected.source_len &&
   self.line_starts == expected.line_starts
 }
