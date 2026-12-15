@@ -94,7 +94,7 @@ test "replacement and map preserve the receiver metadata domain" {
 }
 
 ///|
-test "EventBuffer policy preflight leaves buffer and interners reusable" {
+test "build_tree policy preflight leaves events and interners reusable" {
   let source_policy = @seam.CstMetadataPolicy::new([RawKind(8)])
   let foreign_policy = @seam.CstMetadataPolicy::new([RawKind(9)])
   let reused = @seam.CstNode::new(
@@ -102,9 +102,10 @@ test "EventBuffer policy preflight leaves buffer and interners reusable" {
     [@seam.CstElement::Token(@seam.CstToken::CstToken(RawKind(3), "x"))],
     policy=source_policy,
   )
-  let buffer = @seam.EventBuffer::new()
-  buffer.push(@seam.ParseEvent::Token(RawKind(4), "y"))
-  buffer.push(@seam.ParseEvent::ReuseNode(reused))
+  let events : Array[@seam.ParseEvent] = [
+    @seam.ParseEvent::Token(RawKind(4), "y"),
+    @seam.ParseEvent::ReuseNode(reused),
+  ]
   let interner = @seam.Interner::new()
   let node_interner = @seam.NodeInterner::new()
   for
@@ -114,17 +115,23 @@ test "EventBuffer policy preflight leaves buffer and interners reusable" {
       @seam.Interning::Full(interner, node_interner),
     ] {
     let err : @seam.EventStreamError? = try {
-      let _ = buffer.build_tree(RawKind(1), policy=foreign_policy, interning~)
+      let _ = @seam.build_tree(
+        events,
+        RawKind(1),
+        policy=foreign_policy,
+        interning~,
+      )
       None
     } catch {
       e => Some(e)
     }
     assert_eq(err, Some(@seam.EventStreamError::ReusePolicyMismatch))
   }
-  assert_eq(buffer.length(), 2)
+  assert_eq(events.length(), 2)
   assert_eq(interner.size(), 0)
   assert_eq(node_interner.size(), 0)
-  let recovered = buffer.build_tree(
+  let recovered = @seam.build_tree(
+    events,
     RawKind(1),
     policy=source_policy,
     interning=Full(interner, node_interner),

@@ -11,20 +11,20 @@ let event_bench_policy : CstMetadataPolicy = CstMetadataPolicy::new(
 )
 
 ///|
-/// Build a fresh EventBuffer with `node_count` nodes of `tokens_per_node` tokens.
-fn make_fresh_stream_buffer(
+/// Build a fresh event array with `node_count` nodes of `tokens_per_node` tokens.
+fn make_fresh_stream_events(
   node_count : Int32,
   tokens_per_node : Int32,
-) -> EventBuffer {
-  let buf = EventBuffer::new()
+) -> Array[ParseEvent] {
+  let events : Array[ParseEvent] = []
   for _ in 0..<node_count {
-    buf.push(ParseEvent::StartNode(RawKind(21)))
+    events.push(ParseEvent::StartNode(RawKind(21)))
     for j in 0..<tokens_per_node {
-      buf.push(ParseEvent::Token(RawKind(9), "tok" + j.to_string()))
+      events.push(ParseEvent::Token(RawKind(9), "tok" + j.to_string()))
     }
-    buf.push(ParseEvent::FinishNode)
+    events.push(ParseEvent::FinishNode)
   }
-  buf
+  events
 }
 
 ///|
@@ -54,21 +54,22 @@ fn make_reuse_events(
 }
 
 ///|
-test "bench: EventBuffer::build_tree (Disabled) fresh stream" (b : @bench.T) {
-  let buf = make_fresh_stream_buffer(50, 100)
+test "bench: build_tree (Disabled) fresh stream" (b : @bench.T) {
+  let events = make_fresh_stream_events(50, 100)
   let root_kind = RawKind(20)
   b.bench(fn() {
-    let tree = try! buf.build_tree(root_kind, policy=event_bench_policy)
+    let tree = try! build_tree(events, root_kind, policy=event_bench_policy)
     b.keep(tree)
   })
 }
 
 ///|
-test "bench: EventBuffer::build_tree (Tokens) fresh stream" (b : @bench.T) {
-  let buf = make_fresh_stream_buffer(50, 100)
+test "bench: build_tree (Tokens) fresh stream" (b : @bench.T) {
+  let events = make_fresh_stream_events(50, 100)
   let root_kind = RawKind(20)
   b.bench(fn() {
-    let tree = try! buf.build_tree(
+    let tree = try! build_tree(
+      events,
       root_kind,
       policy=event_bench_policy,
       interning=Tokens(Interner::new()),
@@ -78,11 +79,12 @@ test "bench: EventBuffer::build_tree (Tokens) fresh stream" (b : @bench.T) {
 }
 
 ///|
-test "bench: EventBuffer::build_tree (Full) fresh stream" (b : @bench.T) {
-  let buf = make_fresh_stream_buffer(50, 100)
+test "bench: build_tree (Full) fresh stream" (b : @bench.T) {
+  let events = make_fresh_stream_events(50, 100)
   let root_kind = RawKind(20)
   b.bench(fn() {
-    let tree = try! buf.build_tree(
+    let tree = try! build_tree(
+      events,
       root_kind,
       policy=event_bench_policy,
       interning=Full(Interner::new(), NodeInterner::new()),

@@ -1,8 +1,8 @@
 ///|
 /// Error type for malformed event streams.
 ///
-/// Raised by `build_tree` and `EventBuffer::build_tree` when the event stream
-/// violates structural or metadata-policy invariants.
+/// Raised by `TreeBuilder` and `build_tree` when the event stream violates
+/// structural or metadata-policy invariants.
 #derive(Debug, Eq)
 pub(all) suberror EventStreamError {
   /// FinishNode with no matching StartNode (stack underflow)

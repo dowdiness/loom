@@ -29,8 +29,8 @@ import { "dowdiness/seam" @seam }
 
 ## Quick start
 
-A parser emits `ParseEvent`s into an `EventBuffer`, then calls `build_tree` once to
-produce an immutable `CstNode` tree:
+Stream CST construction directly with `TreeBuilder` (or materialize a flat
+`ArrayView[ParseEvent]` with `build_tree`) to produce an immutable `CstNode`:
 
 ```mbt nocheck
 // 1. Define your language's kinds as a newtype over Int
@@ -38,16 +38,16 @@ let EXPR  = @seam.RawKind(0)
 let PLUS  = @seam.RawKind(1)
 let NUM   = @seam.RawKind(2)
 
-// 2. Emit events while parsing "1+2"
-let buf = @seam.EventBuffer::new()
-buf.push(@seam.ParseEvent::StartNode(EXPR))
-buf.push(@seam.ParseEvent::Token(NUM, "1"))
-buf.push(@seam.ParseEvent::Token(PLUS, "+"))
-buf.push(@seam.ParseEvent::Token(NUM, "2"))
-buf.push(@seam.ParseEvent::FinishNode)
+// 2. Stream nodes and tokens while parsing "1+2"
+let builder = @seam.TreeBuilder(EXPR, policy=@seam.CstMetadataPolicy::unclassified())
+builder.start_node(EXPR)
+builder.token(NUM, "1")
+builder.token(PLUS, "+")
+builder.token(NUM, "2")
+builder.finish_node()
 
-// 3. Build the immutable CST (raises EventStreamError on malformed events)
-let root : @seam.CstNode = buf.build_tree!(EXPR)
+// 3. Finalize the immutable CST (raises EventStreamError on malformed streams)
+let root : @seam.CstNode = builder.finish()
 
 // root.text_len  == 3
 // token text is available as zero-copy StringView via CstToken::text()
@@ -59,21 +59,6 @@ lexer/source-span tokens from parser-synthetic zero-width recovery placeholders.
 The backing source buffer is an unstable storage detail;
 `unsafe_backing_source()` exists only for parser/source-retention white-box
 checks.
-
-### Retroactive node wrapping with `mark`/`start_at`
-
-Use `mark` when you don't know the node kind yet at the start of parsing:
-
-```mbt nocheck
-let buf = @seam.EventBuffer::new()
-let m = buf.mark()                          // reserve a mark slot
-buf.push(@seam.ParseEvent::Token(NUM, "1"))
-buf.push(@seam.ParseEvent::Token(PLUS, "+"))
-buf.push(@seam.ParseEvent::Token(NUM, "2"))
-buf.start_at(m, EXPR)                       // retroactively wrap as EXPR
-buf.push(@seam.ParseEvent::FinishNode)
-let root = buf.build_tree!(FILE)
-```
 
 ## Traversal with SyntaxNode
 
@@ -152,28 +137,28 @@ CST → private IR → semantic model workflow and review checklist.
 | Immutable content node; offsets are external | `CstNode` | `GreenNode` |
 | Ephemeral positioned view | `SyntaxNode` | `SyntaxNode` |
 | Language-agnostic kind | `RawKind` | `SyntaxKind` |
-| Event-driven builder | `EventBuffer` + `ParseEvent` | `GreenNodeBuilder` |
+| Streaming / event-driven builder | `TreeBuilder` / `build_tree` | `GreenNodeBuilder` |
 
 **Why two trees?** `CstNode`s are immutable and offset-independent so unchanged
 subtrees can be structurally shared across edits in O(1). One-shot parses keep
 zero-copy source spans (`Interning::Disabled`), while incremental sessions
 intern tokens onto exact-length owned strings (`Interning::Tokens`) so
-`ParseEvent::ReuseNode` shares detached subtrees directly without retaining old
-source buffers. Parser-synthetic recovery placeholders use the explicitly
-unstable `EventBuffer::push_parser_synthetic_zero_width_token` hook; public
-`ParseEvent` intentionally has no synthetic-token emission variant.
+`TreeBuilder::reuse_node` / `ParseEvent::ReuseNode` shares detached subtrees
+directly without retaining old source buffers. Parser-synthetic recovery
+placeholders use `TreeBuilder::synthetic_zero_width_token`; public `ParseEvent`
+intentionally has no synthetic-token emission variant.
 `SyntaxNode`s are cheap to create on demand and carry position information
 without polluting the shared layer.
 
 ## Token interning
 
-Use `build_tree(..., interning=Tokens(interner))` when you explicitly want to deduplicate identical tokens
-with canonical owned token text:
+Pass `interning=Tokens(interner)` to `TreeBuilder` or `build_tree` when you
+explicitly want to deduplicate identical tokens with canonical owned token text:
 
 ```mbt nocheck
 let interner = @seam.Interner::new()
-let root1 = buf1.build_tree(FILE, policy~, interning=Tokens(interner))
-let root2 = buf2.build_tree(FILE, policy~, interning=Tokens(interner))
+let root1 = @seam.build_tree(events1, FILE, policy~, interning=Tokens(interner))
+let root2 = @seam.build_tree(events2, FILE, policy~, interning=Tokens(interner))
 // Tokens with the same (kind, text) in root1 and root2 share the same CstToken.
 ```
 

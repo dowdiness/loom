@@ -305,7 +305,7 @@ fn[T, K] SyntaxContext::collect_wrapper_kinds(
 ///|
 /// Build the CST directly from `self.events` via `@seam.TreeBuilder` in a single
 /// pass (updating `meta_builder` in lockstep when incremental reuse is active),
-/// without buffering an intermediate `@seam.EventBuffer`.
+/// without allocating an intermediate event buffer.
 fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
   self : SyntaxContext[T, K],
   meta_builder : ReuseMetaBuilder?,

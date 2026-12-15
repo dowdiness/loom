@@ -26,25 +26,34 @@ fn assert_cst_node_parity(a : CstNode, b : CstNode) -> Unit raise {
 }
 
 ///|
-fn assert_buffer_builders_parity(
-  buf : EventBuffer,
+fn assert_tree_builder_parity(
   root_kind : RawKind,
   policy : CstMetadataPolicy,
+  emit : (TreeBuilder) -> Unit raise EventStreamError,
 ) -> (CstNode, CstNode, CstNode, Interner, Interner, NodeInterner) raise {
-  let plain = buf.build_tree(root_kind, policy~)
+  let plain_builder = TreeBuilder(root_kind, policy~)
+  emit(plain_builder)
+  let plain = plain_builder.finish()
+
   let token_interner = Interner::new()
-  let interned = buf.build_tree(
+  let interned_builder = TreeBuilder(
     root_kind,
     policy~,
     interning=Tokens(token_interner),
   )
+  emit(interned_builder)
+  let interned = interned_builder.finish()
+
   let full_token_interner = Interner::new()
   let full_node_interner = NodeInterner::new()
-  let fully_interned = buf.build_tree(
+  let full_builder = TreeBuilder(
     root_kind,
     policy~,
     interning=Full(full_token_interner, full_node_interner),
   )
+  emit(full_builder)
+  let fully_interned = full_builder.finish()
+
   assert_cst_node_parity(plain, interned)
   assert_cst_node_parity(plain, fully_interned)
   (
@@ -53,8 +62,8 @@ fn assert_buffer_builders_parity(
 }
 
 ///|
-fn assert_buffer_builders_same_error(
-  buf : EventBuffer,
+fn assert_events_same_error(
+  events : Array[ParseEvent],
   root_kind : RawKind,
   policy : CstMetadataPolicy,
   expected : EventStreamError,
@@ -66,7 +75,7 @@ fn assert_buffer_builders_same_error(
   ]
   for interning in strategies {
     let actual : EventStreamError? = try {
-      let _ = buf.build_tree(root_kind, policy~, interning~)
+      let _ = build_tree(events, root_kind, policy~, interning~)
       None
     } catch {
       err => Some(err)
@@ -76,7 +85,7 @@ fn assert_buffer_builders_same_error(
 }
 
 ///|
-test "parity: all BufferedEvent variants, trivia/error/incomplete metadata, and marks" {
+test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
   let ws = RawKind(1)
   let ident = RawKind(2)
   let err_kind = RawKind(99)
@@ -102,46 +111,35 @@ test "parity: all BufferedEvent variants, trivia/error/incomplete metadata, and 
     policy~,
   )
   let current_source = "x keep  keep!"
-  let buf = EventBuffer::new()
 
-  // Unclaimed mark (BufferedTombstone) + claimed mark (mark/start_at)
-  let _unclaimed = buf.mark()
-  let claimed = buf.mark()
-  buf.push(ParseEvent::Token(ident, current_source.legacy_view(start=0, end=1)))
-  buf.push(ParseEvent::Token(ident, ""))
-  buf.push_parser_synthetic_zero_width_token(ident)
-  buf.start_at(claimed, RawKind(20))
-  buf.push(ParseEvent::FinishNode)
-
-  // Checkpoint + restore rolling back a speculative mark claim
-  let spec_mark = buf.mark()
-  let cp = buf.checkpoint()
-  buf.start_at(spec_mark, RawKind(21))
-  buf.push(ParseEvent::Token(ident, "discard"))
-  buf.restore(cp)
-
-  // ReuseNode (detaches source-sliced subtree from old_source)
-  buf.push(ParseEvent::ReuseNode(reused_matching))
-
-  // Error and incomplete nodes to verify metadata propagation
-  buf.push(ParseEvent::StartNode(err_kind))
-  buf.push(ParseEvent::Token(ws, " "))
-  buf.push(ParseEvent::FinishNode)
-  buf.push(ParseEvent::StartNode(incomplete_kind))
-  buf.push(ParseEvent::Token(ident, "y"))
-  buf.push(ParseEvent::FinishNode)
-
-  // Repeated single-token leaves (exercises full interning)
-  for _ in 0..<10 {
-    buf.push(ParseEvent::StartNode(RawKind(30)))
-    buf.push(ParseEvent::Token(ident, "dup"))
-    buf.push(ParseEvent::FinishNode)
-  }
-
-  let (plain, interned, fully_interned, _, _, node_interner) = assert_buffer_builders_parity(
-    buf,
+  let (plain, interned, fully_interned, _, _, node_interner) = assert_tree_builder_parity(
     RawKind(0),
     policy,
+    builder => {
+      builder.start_node(RawKind(20))
+      builder.token(ident, current_source.legacy_view(start=0, end=1))
+      builder.token(ident, "")
+      builder.synthetic_zero_width_token(ident)
+      builder.finish_node()
+
+      // ReuseNode (detaches source-sliced subtree from old_source)
+      builder.reuse_node(reused_matching)
+
+      // Error and incomplete nodes to verify metadata propagation
+      builder.start_node(err_kind)
+      builder.token(ws, " ")
+      builder.finish_node()
+      builder.start_node(incomplete_kind)
+      builder.token(ident, "y")
+      builder.finish_node()
+
+      // Repeated single-token leaves (exercises full interning)
+      for _ in 0..<10 {
+        builder.start_node(RawKind(30))
+        builder.token(ident, "dup")
+        builder.finish_node()
+      }
+    },
   )
   assert_eq(plain.has_any_error, true)
   assert_true(plain.child_ends is Some(_))
@@ -188,12 +186,10 @@ test "parity: equivalent metadata policies accepted across all builders" {
     ],
     policy=reused_policy,
   )
-  let buf = EventBuffer::new()
-  buf.push(ParseEvent::ReuseNode(reused))
-  let (plain, _, _, _, _, _) = assert_buffer_builders_parity(
-    buf,
+  let (plain, _, _, _, _, _) = assert_tree_builder_parity(
     RawKind(0),
     build_policy,
+    builder => builder.reuse_node(reused),
   )
   assert_eq(plain.token_count, 1)
 }
@@ -203,54 +199,56 @@ test "parity: malformed event streams raise identical EventStreamError" {
   let policy = event_test_policy
   let root = RawKind(0)
 
-  let buf_leading = EventBuffer::new()
-  buf_leading.push(ParseEvent::FinishNode)
-  assert_buffer_builders_same_error(
-    buf_leading,
+  let events_leading : Array[ParseEvent] = [ParseEvent::FinishNode]
+  assert_events_same_error(
+    events_leading,
     root,
     policy,
     EventStreamError::UnbalancedFinish,
   )
 
-  let buf_extra = EventBuffer::new()
-  buf_extra.push(ParseEvent::StartNode(RawKind(1)))
-  buf_extra.push(ParseEvent::Token(RawKind(2), "a"))
-  buf_extra.push(ParseEvent::FinishNode)
-  buf_extra.push(ParseEvent::FinishNode)
-  assert_buffer_builders_same_error(
-    buf_extra,
+  let events_extra : Array[ParseEvent] = [
+    ParseEvent::StartNode(RawKind(1)),
+    ParseEvent::Token(RawKind(2), "a"),
+    ParseEvent::FinishNode,
+    ParseEvent::FinishNode,
+  ]
+  assert_events_same_error(
+    events_extra,
     root,
     policy,
     EventStreamError::UnbalancedFinish,
   )
 
-  let buf_unclosed1 = EventBuffer::new()
-  buf_unclosed1.push(ParseEvent::StartNode(RawKind(1)))
-  buf_unclosed1.push(ParseEvent::Token(RawKind(2), "a"))
-  assert_buffer_builders_same_error(
-    buf_unclosed1,
+  let events_unclosed1 : Array[ParseEvent] = [
+    ParseEvent::StartNode(RawKind(1)),
+    ParseEvent::Token(RawKind(2), "a"),
+  ]
+  assert_events_same_error(
+    events_unclosed1,
     root,
     policy,
     EventStreamError::UnbalancedStart(missing_finishes=1),
   )
 
-  let buf_unclosed3 = EventBuffer::new()
-  buf_unclosed3.push(ParseEvent::StartNode(RawKind(1)))
-  buf_unclosed3.push(ParseEvent::StartNode(RawKind(2)))
-  buf_unclosed3.push(ParseEvent::StartNode(RawKind(3)))
-  buf_unclosed3.push(ParseEvent::Token(RawKind(4), "a"))
-  assert_buffer_builders_same_error(
-    buf_unclosed3,
+  let events_unclosed3 : Array[ParseEvent] = [
+    ParseEvent::StartNode(RawKind(1)),
+    ParseEvent::StartNode(RawKind(2)),
+    ParseEvent::StartNode(RawKind(3)),
+    ParseEvent::Token(RawKind(4), "a"),
+  ]
+  assert_events_same_error(
+    events_unclosed3,
     root,
     policy,
     EventStreamError::UnbalancedStart(missing_finishes=3),
   )
 
   // Structural errors must also fail preflight without mutating interners.
-  for buf in [buf_extra, buf_unclosed1, buf_unclosed3] {
+  for events in [events_extra, events_unclosed1, events_unclosed3] {
     let interner = Interner::new()
     try {
-      let _ = buf.build_tree(root, policy~, interning=Tokens(interner))
+      let _ = build_tree(events, root, policy~, interning=Tokens(interner))
     } catch {
       _ => ()
     }
@@ -259,7 +257,8 @@ test "parity: malformed event streams raise identical EventStreamError" {
     let interner2 = Interner::new()
     let node_interner = NodeInterner::new()
     try {
-      let _ = buf.build_tree(
+      let _ = build_tree(
+        events,
         root,
         policy~,
         interning=Full(interner2, node_interner),
@@ -282,43 +281,44 @@ test "parity: reuse policy mismatch fails preflight before interning" {
     policy=policy_a,
   )
 
-  let b1 = EventBuffer::new()
-  b1.push(ParseEvent::Token(RawKind(3), "before"))
-  b1.push(ParseEvent::ReuseNode(mismatched))
+  let events : Array[ParseEvent] = [
+    ParseEvent::Token(RawKind(3), "before"),
+    ParseEvent::ReuseNode(mismatched),
+  ]
 
-  for buf in [b1] {
-    assert_buffer_builders_same_error(
-      buf,
+  assert_events_same_error(
+    events,
+    RawKind(0),
+    policy_b,
+    EventStreamError::ReusePolicyMismatch,
+  )
+  let interner = Interner::new()
+  try {
+    let _ = build_tree(
+      events,
       RawKind(0),
-      policy_b,
-      EventStreamError::ReusePolicyMismatch,
+      policy=policy_b,
+      interning=Tokens(interner),
     )
-    let interner = Interner::new()
-    try {
-      let _ = buf.build_tree(
-        RawKind(0),
-        policy=policy_b,
-        interning=Tokens(interner),
-      )
-    } catch {
-      _ => ()
-    }
-    assert_eq(interner.size(), 0)
-
-    let interner2 = Interner::new()
-    let node_interner = NodeInterner::new()
-    try {
-      let _ = buf.build_tree(
-        RawKind(0),
-        policy=policy_b,
-        interning=Full(interner2, node_interner),
-      )
-    } catch {
-      _ => ()
-    }
-    assert_eq(interner2.size(), 0)
-    assert_eq(node_interner.size(), 0)
+  } catch {
+    _ => ()
   }
+  assert_eq(interner.size(), 0)
+
+  let interner2 = Interner::new()
+  let node_interner = NodeInterner::new()
+  try {
+    let _ = build_tree(
+      events,
+      RawKind(0),
+      policy=policy_b,
+      interning=Full(interner2, node_interner),
+    )
+  } catch {
+    _ => ()
+  }
+  assert_eq(interner2.size(), 0)
+  assert_eq(node_interner.size(), 0)
 }
 
 ///|

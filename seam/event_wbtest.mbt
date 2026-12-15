@@ -55,10 +55,10 @@ test "build_tree: token keeps source span" {
 }
 
 ///|
-test "EventBuffer: synthetic zero-width token records non-source provenance" {
-  let buf = EventBuffer::new()
-  buf.push_parser_synthetic_zero_width_token(RawKind(9))
-  let root = buf.build_tree(RawKind(22), policy=event_test_policy)
+test "TreeBuilder: synthetic zero-width token records non-source provenance" {
+  let builder = TreeBuilder(RawKind(22), policy=event_test_policy)
+  builder.synthetic_zero_width_token(RawKind(9))
+  let root = builder.finish()
   match root.children[0] {
     CstElement::Token(tok) => {
       inspect(tok.text(), content="")
@@ -111,19 +111,19 @@ test "build_tree: identical leaves have distinct structural positions" {
 }
 
 ///|
-test "EventBuffer: equal empty text does not erase token provenance" {
+test "TreeBuilder: equal empty text does not erase token provenance" {
   let source_backed = [true, true, false, false, true]
-  let buf = EventBuffer::new()
+  let builder = TreeBuilder(RawKind(0), policy=event_test_policy)
   for is_source_backed in source_backed {
-    buf.push(StartNode(RawKind(1)))
+    builder.start_node(RawKind(1))
     if is_source_backed {
-      buf.push(Token(RawKind(9), ""))
+      builder.token(RawKind(9), "")
     } else {
-      buf.push_parser_synthetic_zero_width_token(RawKind(9))
+      builder.synthetic_zero_width_token(RawKind(9))
     }
-    buf.push(FinishNode)
+    builder.finish_node()
   }
-  let root = buf.build_tree(RawKind(0), policy=event_test_policy)
+  let root = builder.finish()
   let actual = CstElement::Node(root)
     .iter()
     .filter_map(element => {
@@ -137,27 +137,27 @@ test "EventBuffer: equal empty text does not erase token provenance" {
 }
 
 ///|
-test "build_tree_fully_interned: token provenance prevents node collapse" {
+test "TreeBuilder (Full): token provenance prevents node collapse" {
   let interner = Interner::new()
   let node_interner = NodeInterner::new()
-  let source_buf = EventBuffer::new()
-  source_buf.push(ParseEvent::StartNode(RawKind(1)))
-  source_buf.push(ParseEvent::Token(RawKind(9), ""))
-  source_buf.push(ParseEvent::FinishNode)
-  let synthetic_buf = EventBuffer::new()
-  synthetic_buf.push(ParseEvent::StartNode(RawKind(1)))
-  synthetic_buf.push_parser_synthetic_zero_width_token(RawKind(9))
-  synthetic_buf.push(ParseEvent::FinishNode)
-  let source_tree = source_buf.build_tree(
+  let source_builder = TreeBuilder(
     RawKind(0),
     policy=event_test_policy,
     interning=Full(interner, node_interner),
   )
-  let synthetic_tree = synthetic_buf.build_tree(
+  source_builder.start_node(RawKind(1))
+  source_builder.token(RawKind(9), "")
+  source_builder.finish_node()
+  let synthetic_builder = TreeBuilder(
     RawKind(0),
     policy=event_test_policy,
     interning=Full(interner, node_interner),
   )
+  synthetic_builder.start_node(RawKind(1))
+  synthetic_builder.synthetic_zero_width_token(RawKind(9))
+  synthetic_builder.finish_node()
+  let source_tree = source_builder.finish()
+  let synthetic_tree = synthetic_builder.finish()
   match (source_tree.children[0], synthetic_tree.children[0]) {
     (CstElement::Node(source_node), CstElement::Node(synthetic_node)) => {
       inspect(physical_equal(source_node, synthetic_node), content="false")
@@ -241,89 +241,6 @@ test "build_tree: nested StartNode/FinishNode" {
   }
   inspect(child.kind == RawKind(19), content="true")
   inspect(child.text_len, content="1")
-}
-
-///|
-test "EventBuffer mark and start_at" {
-  let buf = EventBuffer::new()
-  let m = buf.mark()
-  buf.push(ParseEvent::Token(RawKind(9), "x"))
-  buf.start_at(m, RawKind(20)) // retroactively set mark to VarRef
-  inspect(buf.events[m.index] is BufferedStartNode(RawKind(20)), content="true")
-}
-
-///|
-test "EventBuffer checkpoint restores retroactive claims but preserves earlier wraps" {
-  let buf = EventBuffer::new()
-  let outer = buf.mark()
-  let inner = buf.mark()
-  buf.push(Token(RawKind(9), "x"))
-  buf.start_at(inner, RawKind(32))
-  buf.push(FinishNode)
-  let checkpoint = buf.checkpoint()
-
-  buf.start_at(outer, RawKind(31))
-  buf.push(FinishNode)
-  buf.restore(checkpoint)
-
-  buf.start_at(outer, RawKind(31))
-  buf.push(FinishNode)
-  let root = buf.build_tree(RawKind(0), policy=event_test_policy)
-  let outer_node = match root.children[0] {
-    CstElement::Node(node) => node
-    CstElement::Token(_) => abort("expected outer node")
-  }
-  inspect(outer_node.kind, content="RawKind(31)")
-  let inner_node = match outer_node.children[0] {
-    CstElement::Node(node) => node
-    CstElement::Token(_) => abort("expected committed inner wrapper")
-  }
-  inspect(inner_node.kind, content="RawKind(32)")
-  inspect(inner_node.token_count, content="1")
-}
-
-///|
-test "EventBuffer checkpoint supports repeated restore and alternate mark claims" {
-  let buf = EventBuffer::new()
-  let mark = buf.mark()
-  buf.push(Token(RawKind(9), "x"))
-  let checkpoint = buf.checkpoint()
-
-  buf.start_at(mark, RawKind(31))
-  buf.restore(checkpoint)
-  buf.start_at(mark, RawKind(32))
-  buf.restore(checkpoint)
-  buf.start_at(mark, RawKind(33))
-  buf.push(FinishNode)
-  let root = buf.build_tree(RawKind(0), policy=event_test_policy)
-  let wrapped = match root.children[0] {
-    CstElement::Node(node) => node
-    CstElement::Token(_) => abort("expected wrapped node")
-  }
-  inspect(wrapped.kind, content="RawKind(33)")
-}
-
-///|
-test "EventBuffer: unclaimed mark (BufferedTombstone) is ignored by build_tree" {
-  let buf = EventBuffer::new()
-  let _ = buf.mark()
-  buf.push(ParseEvent::Token(RawKind(10), "1"))
-  let root = buf.build_tree(RawKind(22), policy=event_test_policy)
-  inspect(root.children.length(), content="1")
-}
-
-///|
-test "panic EventBuffer::start_at rejects out-of-bounds mark" {
-  let buf = EventBuffer::new()
-  buf.start_at({ index: 0, }, RawKind(20))
-}
-
-///|
-test "panic EventBuffer::start_at rejects already-claimed mark" {
-  let buf = EventBuffer::new()
-  let mark = buf.mark()
-  buf.start_at(mark, RawKind(20))
-  buf.start_at(mark, RawKind(21))
 }
 
 ///|

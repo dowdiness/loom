@@ -332,23 +332,23 @@ test "CstNode::locate_child skips zero-width tokens and nodes" {
 
 ///|
 test "CstNode::locate_child indexes large homogeneous sibling lists" {
-  let buf = EventBuffer::new()
+  let builder = TreeBuilder(
+    RawKind(100),
+    policy=CstMetadataPolicy::unclassified(),
+  )
   let item_kind = RawKind(50)
   let tok_kind = RawKind(2)
   let sep_kind = RawKind(3)
   let count = 70
   for i = 0; i < count; i = i + 1 {
-    buf.push(StartNode(item_kind))
-    buf.push(Token(tok_kind, "item"))
-    buf.push(FinishNode)
+    builder.start_node(item_kind)
+    builder.token(tok_kind, "item")
+    builder.finish_node()
     if i + 1 < count {
-      buf.push(Token(sep_kind, ","))
+      builder.token(sep_kind, ",")
     }
   }
-  let root = buf.build_tree(
-    RawKind(100),
-    policy=CstMetadataPolicy::unclassified(),
-  )
+  let root = builder.finish()
   assert_true(root.child_ends is Some(_))
   assert_eq(root.elements().length(), count * 2 - 1)
   for i = 0; i < count; i = i + 1 {

@@ -134,27 +134,6 @@ pub fn[K : ToRawKind] ElementGroup::required_token_of_kind(Self, K, message~ : S
 pub fn[K : ToRawKind] ElementGroup::required_tokens_of_kind(Self, K, message~ : String) -> Array[SyntaxToken] raise ProjectionShapeError
 pub fn ElementGroup::start(Self) -> Int32
 
-pub struct EventBuffer {
-  // private fields
-}
-pub fn EventBuffer::build_tree(Self, RawKind, policy~ : CstMetadataPolicy, interning? : Interning) -> CstNode raise EventStreamError
-pub fn EventBuffer::checkpoint(Self) -> EventCheckpoint
-pub fn EventBuffer::length(Self) -> Int32
-pub fn EventBuffer::mark(Self) -> EventMark
-pub fn EventBuffer::new() -> Self
-pub fn EventBuffer::push(Self, ParseEvent) -> Unit
-pub fn EventBuffer::push_parser_synthetic_zero_width_token(Self, RawKind) -> Unit
-pub fn EventBuffer::restore(Self, EventCheckpoint) -> Unit
-pub fn EventBuffer::start_at(Self, EventMark, RawKind) -> Unit
-
-pub struct EventCheckpoint {
-  // private fields
-}
-
-pub struct EventMark {
-  // private fields
-}
-
 pub struct Interner(@hashmap.HashMap[RawKind, @hashmap.HashMap[StringView, CstToken]])
 pub fn Interner::clear(Self) -> Unit
 pub fn Interner::intern_token(Self, RawKind, StringView) -> CstToken
