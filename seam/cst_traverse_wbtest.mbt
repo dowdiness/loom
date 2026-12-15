@@ -302,87 +302,117 @@ test "transform: empty node" {
   inspect(result, content="1")
 }
 
-///|
-test "find: empty node no match" {
-  let node = CstNode(RawKind(20), [])
-  let found = CstElement::Node(node).find(NumberFinder::{ kind: RawKind(10), })
-  inspect(found is None, content="true")
-}
+// ── Token count with trivia filter (parameterized fold) ───────────────
 
 ///|
-struct NumberFinder {
-  kind : RawKind
-}
-
-///|
-pub impl Finder for NumberFinder with fn check(self, elem) {
-  match elem {
-    CstElement::Token(t) => t.kind == self.kind
-    _ => false
-  }
-}
-
-///|
-test "find: locates first number token" {
+test "token_count: filters trivia" {
   let tree = make_test_tree()
-  let found = tree.find(NumberFinder::{ kind: RawKind(10), })
-  match found {
-    Some(CstElement::Token(t)) => inspect(t.text().to_owned(), content="1")
-    _ => inspect("not found", content="")
-  }
+  let ws_kind = RawKind(11)
+  // 6 total tokens - 1 whitespace = 5
+  inspect(tree.token_count([ws_kind]), content="5")
 }
 
 ///|
-test "find: returns None when no match" {
-  let tree = make_test_tree()
-  let found = tree.find(NumberFinder::{ kind: RawKind(99), })
-  inspect(found is None, content="true")
-}
-
-///|
-struct NodeKindFinder {
-  kind : RawKind
-}
-
-///|
-pub impl Finder for NodeKindFinder with fn check(self, elem) {
-  match elem {
-    CstElement::Node(n) => n.kind == self.kind
-    _ => false
-  }
-}
-
-///|
-test "find: matches node element" {
-  let tree = make_test_tree()
-  let found = tree.find(NodeKindFinder::{ kind: RawKind(21), })
-  match found {
-    Some(CstElement::Node(n)) => inspect(n.kind == RawKind(21), content="true")
-    _ => inspect("not found", content="")
-  }
-}
-
-///|
-test "find: single token match" {
+test "token_count: single token non-trivia" {
   let tok = CstToken::CstToken(RawKind(9), "x")
   let elem = CstElement::Token(tok)
-  let found = elem.find(NumberFinder::{ kind: RawKind(9), })
-  match found {
-    Some(CstElement::Token(t)) => inspect(t.text().to_owned(), content="x")
-    _ => inspect("not found", content="")
+  inspect(elem.token_count([RawKind(11)]), content="1")
+}
+
+///|
+test "token_count: single token trivia" {
+  let tok = CstToken::CstToken(RawKind(11), " ")
+  let elem = CstElement::Token(tok)
+  inspect(elem.token_count([RawKind(11)]), content="0")
+}
+
+// ── Benchmarks ────────────────────────────────────────────────────────
+
+///|
+/// Build a large tree for benchmarking: depth levels, branching children per node.
+fn generate_large_cst(
+  depth : Int32,
+  branching : Int32,
+) -> CstElement raise Failure {
+  if depth <= 0 {
+    CstElement::Token(CstToken::CstToken(RawKind(9), "leaf"))
+  } else {
+    let children = Array(capacity=branching)
+    for i = 0; i < branching; i = i + 1 {
+      children.push(generate_large_cst(depth - 1, branching))
+      let _ = i
+    }
+    CstElement::Node(CstNode(RawKind(20), children))
   }
 }
 
 ///|
-test "find: single token no match" {
-  let tok = CstToken::CstToken(RawKind(9), "x")
-  let elem = CstElement::Token(tok)
-  let found = elem.find(NumberFinder::{ kind: RawKind(10), })
-  inspect(found is None, content="true")
+fn hand_written_text_len(elem : CstElement) -> Int32 {
+  match elem {
+    Token(t) => t.text().length()
+    Node(node) =>
+      for child in node.children; acc = 0 {
+        continue acc + hand_written_text_len(child)
+      } nobreak {
+        acc
+      }
+  }
 }
 
 ///|
-pub extend NodeKindFinder with Finder::{check}
+fn hand_written_node_count(elem : CstElement) -> Int32 {
+  match elem {
+    Token(_) => 1
+    Node(node) =>
+      for child in node.children; acc = 1 {
+        continue acc + hand_written_node_count(child)
+      } nobreak {
+        acc
+      }
+  }
+}
 
 ///|
-pub extend NumberFinder with Finder::{check}
+test "bench: text_len hand-written" (b : @bench.T) {
+  let tree = generate_large_cst(8, 4)
+  b.bench(() => {
+    let _ = hand_written_text_len(tree)
+  })
+}
+
+///|
+test "bench: text_len via closure fold" (b : @bench.T) {
+  let tree = generate_large_cst(8, 4)
+  b.bench(() => {
+    let _ = tree.fold(t => t.text().length(), (a, b) => a + b, 0)
+  })
+}
+
+///|
+test "bench: node_count hand-written" (b : @bench.T) {
+  let tree = generate_large_cst(8, 4)
+  b.bench(() => {
+    let _ = hand_written_node_count(tree)
+  })
+}
+
+///|
+test "bench: node_count via closure transform_fold" (b : @bench.T) {
+  let tree = generate_large_cst(8, 4)
+  b.bench(() => {
+    let _ = tree.transform_fold(_token => 1, _kind => 1, (_kind, acc, child) => {
+      acc + child
+    })
+  })
+}
+
+///|
+test "bench: token_count (trivia filter) via CstElement::token_count" (
+  b : @bench.T,
+) {
+  let tree = generate_large_cst(8, 4)
+  let trivia_kind = RawKind(11)
+  b.bench(() => {
+    let _ = tree.token_count([trivia_kind])
+  })
+}

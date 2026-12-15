@@ -82,7 +82,7 @@ moon test -p dowdiness/lambda/lexer -f lexer_test.mbt
 
 **Unified pipeline (post Stage 6, 2026-04-17):** `Parser[Ast]` wraps `ImperativeParser` and publishes source + syntax + AST + diagnostics as `@incr.Input` / `@incr.Derived` cells. `ReactiveParser` was removed in commit d85d5ff; prior ADRs about `TokenStage` (2026-02-27, 2026-03-15) and the two-parser design (2026-03-02) are superseded by `docs/decisions/2026-04-17-unified-parser-proposal.md`.
 
-**CST traversal primitives (seam/cst_traverse.mbt + seam/cst_traits.mbt, ported 2026-03-30 from a feasibility sandbox now removed; see `docs/performance/2026-03-30-cst-traversal-tiers.md`):** closure methods `transform`, `fold`, `transform_fold`, `each`, `iter`, `map` + `Finder`/`Folder`/`TransformFolder` traits (statically dispatched). ROADMAP #59/#60 cover remaining extensions. **Do not claim "no CST traversal abstraction exists" — it does.**
+**CST traversal primitives (`seam/cst_traverse.mbt`; see `docs/performance/2026-03-30-cst-traversal-tiers.md`):** closure methods `transform`, `fold`, `transform_fold`, `each`, `iter`, `map`, plus `token_count`. ROADMAP #59/#60 cover remaining extensions. **Do not claim "no CST traversal abstraction exists" — it does.**
 
 **Two-tree model:** `CstNode` (immutable, position-independent, structurally shareable) +
 `SyntaxNode` (ephemeral positioned facade). All callers use `SyntaxNode`; `.cst` is private.

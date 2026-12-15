@@ -107,7 +107,6 @@ array are private; use the accessors below.
 | `CstNode::text_len(Self) -> Int` | Stable | Cached UTF-16 code-unit length |
 | `CstNode::token_count(Self) -> Int` | Stable | Cached non-trivia leaf count |
 | `CstNode::has_any_error(Self) -> Bool` | Stable | Cached policy-relative error signal |
-| `CstNode::has_errors(Self, RawKind, RawKind) -> Bool` | Stable | Language-agnostic; caller supplies error kind values |
 | `Eq` | Stable | Physical/hash rejection paths, then semantic-policy and deep structural check |
 | `Hash` | Stable | Collection integration only; numeric contribution is not a persistent fingerprint |
 | `Show` | Stable | Debug representation; format not guaranteed stable |

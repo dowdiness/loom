@@ -489,21 +489,15 @@ test "cst: structural sharing - identical CstNodes are equal" {
 // ============================================================================
 
 ///|
-test "cst: has_errors on valid input" {
+test "cst: has_any_error on valid input" {
   let cst = test_parse_cst("42")
-  inspect(
-    cst.has_errors(@syntax.ErrorNode.to_raw(), @syntax.ErrorToken.to_raw()),
-    content="false",
-  )
+  inspect(cst.has_any_error(), content="false")
 }
 
 ///|
-test "cst: has_errors on valid lambda" {
+test "cst: has_any_error on valid lambda" {
   let cst = test_parse_cst("(x) => x")
-  inspect(
-    cst.has_errors(@syntax.ErrorNode.to_raw(), @syntax.ErrorToken.to_raw()),
-    content="false",
-  )
+  inspect(cst.has_any_error(), content="false")
 }
 
 ///|
@@ -512,10 +506,7 @@ test "cst: error recovery - missing param produces ErrorToken" {
     cst_tree_test_source_id(),
     "(,) => x",
   )
-  inspect(
-    cst.has_errors(@syntax.ErrorNode.to_raw(), @syntax.ErrorToken.to_raw()),
-    content="true",
-  )
+  inspect(cst.has_any_error(), content="true")
   inspect(diagnostics.length() > 0, content="true")
   // Should still have SourceFile > LambdaExpr structure
   let root = @seam.SyntaxNode(cst)

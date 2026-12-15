@@ -36,11 +36,8 @@ pub(all) enum CstElement {
   Token(CstToken)
   Node(CstNode)
 }
-pub fn[R : Folder] CstElement::accept_fold(Self) -> R
-pub fn[R : TransformFolder] CstElement::accept_transform_fold(Self) -> R
 pub fn CstElement::each(Self, (Self) -> Bool) -> Bool
 pub fn CstElement::equal(Self, Self) -> Bool
-pub fn[F : Finder] CstElement::find(Self, F) -> Self?
 pub fn[R] CstElement::fold(Self, (CstToken) -> R, (R, R) -> R, R) -> R
 pub fn CstElement::hash(Self) -> Int32
 pub fn CstElement::hash_combine(Self, Hasher) -> Unit
@@ -72,7 +69,6 @@ pub fn CstNode::equal(Self, Self) -> Bool
 pub fn CstNode::first_child(Self) -> Self?
 pub fn CstNode::first_token(Self) -> CstToken?
 pub fn CstNode::has_any_error(Self) -> Bool
-pub fn CstNode::has_errors(Self, RawKind, RawKind) -> Bool
 pub fn CstNode::hash(Self) -> Int32
 pub fn CstNode::hash_combine(Self, Hasher) -> Unit
 pub fn CstNode::kind(Self) -> RawKind
@@ -140,17 +136,6 @@ pub(all) struct LocatedChild {
   index : Int32
   offset : Int32
 }
-
-#derive(@debug.Debug)
-pub(all) struct NodeCount(Int32)
-pub fn NodeCount::output(Self, &Logger) -> Unit
-pub fn NodeCount::tf_child(Self, Self) -> Self
-pub fn NodeCount::tf_init(RawKind) -> Self
-pub fn NodeCount::tf_token(CstToken) -> Self
-pub fn NodeCount::to_repr(Self) -> @debug.Repr
-pub fn NodeCount::to_string(Self) -> String
-pub impl TransformFolder for NodeCount
-pub impl Show for NodeCount
 
 type NodeInterner
 pub fn NodeInterner::NodeInterner() -> Self
@@ -264,17 +249,6 @@ pub fn SyntaxToken::to_string(Self) -> String
 pub impl Show for SyntaxToken
 
 #derive(@debug.Debug)
-pub(all) struct TextLen(Int32)
-pub fn TextLen::fold_combine(Self, Self) -> Self
-pub fn TextLen::fold_empty() -> Self
-pub fn TextLen::fold_token(CstToken) -> Self
-pub fn TextLen::output(Self, &Logger) -> Unit
-pub fn TextLen::to_repr(Self) -> @debug.Repr
-pub fn TextLen::to_string(Self) -> String
-pub impl Folder for TextLen
-pub impl Show for TextLen
-
-#derive(@debug.Debug)
 pub enum TokenAtOffset {
   None
   Single(SyntaxToken)
@@ -296,16 +270,6 @@ pub fn[K : ToRawKind] TreeBuilder::token(Self, K, StringView) -> Unit
 // Traits
 pub(open) trait AstView {
   fn syntax_node(Self) -> SyntaxNode
-}
-
-pub(open) trait Finder {
-  fn check(Self, CstElement) -> Bool
-}
-
-pub(open) trait Folder {
-  fn fold_token(CstToken) -> Self
-  fn fold_combine(Self, Self) -> Self
-  fn fold_empty() -> Self
 }
 
 pub(open) trait FromRawKind {
@@ -332,10 +296,4 @@ pub(open) trait SyntaxMutVisitor {
 
 pub(open) trait ToRawKind {
   fn to_raw(Self) -> RawKind
-}
-
-pub(open) trait TransformFolder {
-  fn tf_token(CstToken) -> Self
-  fn tf_init(RawKind) -> Self
-  fn tf_child(Self, Self) -> Self
 }

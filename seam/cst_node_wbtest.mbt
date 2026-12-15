@@ -127,19 +127,29 @@ test "CstNode token_count: propagates through sub-nodes" {
 }
 
 ///|
-test "has_errors detects error node kind" {
+test "has_any_error detects error node kind" {
   let error_node_kind = RawKind(21)
   let error_token_kind = RawKind(12)
-  let err = CstNode(error_node_kind, [])
-  inspect(err.has_errors(error_node_kind, error_token_kind), content="true")
+  let policy = CstMetadataPolicy(
+    [],
+    error_kind=Some(error_node_kind),
+    incomplete_kind=Some(error_token_kind),
+  )
+  let err = CstNode(error_node_kind, [], policy~)
+  inspect(err.has_any_error(), content="true")
 }
 
 ///|
-test "has_errors returns false for clean node" {
+test "has_any_error returns false for clean node" {
   let error_node_kind = RawKind(21)
   let error_token_kind = RawKind(12)
-  let clean = CstNode(RawKind(22), [])
-  inspect(clean.has_errors(error_node_kind, error_token_kind), content="false")
+  let policy = CstMetadataPolicy(
+    [],
+    error_kind=Some(error_node_kind),
+    incomplete_kind=Some(error_token_kind),
+  )
+  let clean = CstNode(RawKind(22), [], policy~)
+  inspect(clean.has_any_error(), content="false")
 }
 
 ///|

@@ -75,7 +75,7 @@ contains_errors(error_node_kind : RawKind, error_token_kind : RawKind) -> Bool
 required_token_of_kind(kind, message~) -> SyntaxToken raise ProjectionShapeError
 ```
 
-`CstNode::has_errors` exists at the concrete layer. `SyntaxNode` exposes both
+`CstNode::has_any_error` exists at the concrete layer (O(1) cached from the metadata policy). `SyntaxNode` exposes both
 methods directly so callers do not need to reach through `.cst_node()`.
 
 Projection cardinality helpers are the direct-shape branch of this layer. They
