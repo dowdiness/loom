@@ -357,7 +357,7 @@ test "Markdown adversarial complexity fixtures preserve complete source" {
       ),
       source,
     )
-    assert_eq(@seam.SyntaxNode(cst).text(), source)
+    assert_eq(cst.text(), source)
   }
 }
 
@@ -368,19 +368,14 @@ test "Markdown adversarial nested-link fixtures preserve link semantics" {
     let source_id = delimiter_performance_source_id(
       "markdown-adversarial-nested-link-semantics-\{depth}",
     )
-    let (cst, diagnostics) = parse_cst(source_id, source)
-    assert_true(diagnostics.is_empty())
-    let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
-      source_id,
-      @seam.SyntaxNode(cst),
-      diagnostics,
-    )
+    let doc = parse(source, source_id~)
+    assert_true(doc.diagnostics().is_empty())
     let expected = "<p>" +
       "[".repeat(depth - 1) +
       "<a href=\"/u\">a</a>" +
       "](/u)".repeat(depth - 1) +
       "</p>\n"
-    assert_eq(experimental_markdown_ir_to_commonmark_html(ir), expected)
+    assert_eq(experimental_markdown_ir_to_commonmark_html(doc.ir), expected)
   }
 }
 
