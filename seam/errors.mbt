@@ -1,13 +1,13 @@
 ///|
-/// Error type for malformed event streams.
+/// Error type for malformed CST builder streams.
 ///
-/// Raised by `TreeBuilder` and `build_tree` when the event stream violates
-/// structural or metadata-policy invariants.
+/// Raised by `TreeBuilder` when method calls violate structural or
+/// metadata-policy invariants.
 #derive(Debug, Eq)
 pub(all) suberror EventStreamError {
-  /// FinishNode with no matching StartNode (stack underflow)
+  /// `finish_node` with no matching `start_node` (stack underflow)
   UnbalancedFinish
-  /// Unclosed StartNode(s) at end of event stream
+  /// Unclosed `start_node`(s) at `finish`
   UnbalancedStart(missing_finishes~ : Int32)
   /// Reused subtree was constructed under a different `CstMetadataPolicy`
   ReusePolicyMismatch

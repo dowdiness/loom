@@ -8,8 +8,6 @@ import {
 }
 
 // Values
-pub fn[K : ToRawKind] build_tree(ArrayView[ParseEvent], K, policy~ : CstMetadataPolicy, interning? : Interning) -> CstNode raise EventStreamError
-
 pub fn combine_hash(Int32, Int32) -> Int32
 
 pub fn string_hash(StringView) -> Int32
@@ -169,17 +167,6 @@ pub fn NodeInterner::clear(Self) -> Unit
 pub fn NodeInterner::intern_node(Self, CstNode) -> CstNode
 pub fn NodeInterner::new() -> Self
 pub fn NodeInterner::size(Self) -> Int32
-
-#derive(Eq, @debug.Debug)
-pub(all) enum ParseEvent {
-  StartNode(RawKind)
-  FinishNode
-  Token(RawKind, StringView)
-  ReuseNode(CstNode)
-}
-pub fn ParseEvent::equal(Self, Self) -> Bool
-pub fn ParseEvent::not_equal(Self, Self) -> Bool
-pub fn ParseEvent::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectionShapeElement {

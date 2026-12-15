@@ -1,5 +1,5 @@
-// event_bench_wbtest.mbt — Benchmarks for build_tree across Interning::Disabled,
-// Interning::Tokens, and Interning::Full on fresh streams and ReuseNode variants.
+// event_bench_wbtest.mbt — Benchmarks for TreeBuilder across Interning::Disabled,
+// Interning::Tokens, and Interning::Full on fresh streams and reuse_node variants.
 //
 // Run: cd seam && moon bench --release
 
@@ -11,20 +11,20 @@ let event_bench_policy : CstMetadataPolicy = CstMetadataPolicy::new(
 )
 
 ///|
-/// Build a fresh event array with `node_count` nodes of `tokens_per_node` tokens.
-fn make_fresh_stream_events(
+/// Drive a TreeBuilder with `node_count` nodes of `tokens_per_node` tokens.
+fn drive_fresh_stream(
+  builder : TreeBuilder,
   node_count : Int32,
   tokens_per_node : Int32,
-) -> Array[ParseEvent] {
-  let events : Array[ParseEvent] = []
+) -> CstNode raise EventStreamError {
   for _ in 0..<node_count {
-    events.push(ParseEvent::StartNode(RawKind(21)))
+    builder.start_node(RawKind(21))
     for j in 0..<tokens_per_node {
-      events.push(ParseEvent::Token(RawKind(9), "tok" + j.to_string()))
+      builder.token(RawKind(9), "tok" + j.to_string())
     }
-    events.push(ParseEvent::FinishNode)
+    builder.finish_node()
   }
-  events
+  builder.finish()
 }
 
 ///|
@@ -40,98 +40,93 @@ fn make_reuse_subtree(size : Int32) -> CstNode raise Failure {
 }
 
 ///|
-/// Build events that reuse a subtree N times within a root.
-fn make_reuse_events(
+/// Drive a TreeBuilder reusing `subtree` N times.
+fn drive_reuse_stream(
+  builder : TreeBuilder,
   subtree : CstNode,
   reuse_count : Int32,
-) -> Array[ParseEvent] {
-  let events : Array[ParseEvent] = []
-  for i = 0; i < reuse_count; i = i + 1 {
-    events.push(ParseEvent::ReuseNode(subtree))
-    let _ = i
+) -> CstNode raise EventStreamError {
+  for _ in 0..<reuse_count {
+    builder.reuse_node(subtree)
   }
-  events
+  builder.finish()
 }
 
 ///|
-test "bench: build_tree (Disabled) fresh stream" (b : @bench.T) {
-  let events = make_fresh_stream_events(50, 100)
+test "bench: TreeBuilder (Disabled) fresh stream" (b : @bench.T) {
   let root_kind = RawKind(20)
   b.bench(fn() {
-    let tree = try! build_tree(events, root_kind, policy=event_bench_policy)
+    let builder = TreeBuilder(root_kind, policy=event_bench_policy)
+    let tree = try! drive_fresh_stream(builder, 50, 100)
     b.keep(tree)
   })
 }
 
 ///|
-test "bench: build_tree (Tokens) fresh stream" (b : @bench.T) {
-  let events = make_fresh_stream_events(50, 100)
+test "bench: TreeBuilder (Tokens) fresh stream" (b : @bench.T) {
   let root_kind = RawKind(20)
   b.bench(fn() {
-    let tree = try! build_tree(
-      events,
+    let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
       interning=Tokens(Interner::new()),
     )
+    let tree = try! drive_fresh_stream(builder, 50, 100)
     b.keep(tree)
   })
 }
 
 ///|
-test "bench: build_tree (Full) fresh stream" (b : @bench.T) {
-  let events = make_fresh_stream_events(50, 100)
+test "bench: TreeBuilder (Full) fresh stream" (b : @bench.T) {
   let root_kind = RawKind(20)
   b.bench(fn() {
-    let tree = try! build_tree(
-      events,
+    let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
       interning=Full(Interner::new(), NodeInterner::new()),
     )
+    let tree = try! drive_fresh_stream(builder, 50, 100)
     b.keep(tree)
   })
 }
 
 ///|
-test "bench: build_tree (Disabled) with ReuseNode" (b : @bench.T) {
+test "bench: TreeBuilder (Disabled) with reuse_node" (b : @bench.T) {
   let subtree = make_reuse_subtree(100)
-  let events = make_reuse_events(subtree, 50)
   let root_kind = RawKind(20)
   b.bench(fn() {
-    let tree = try! build_tree(events, root_kind, policy=event_bench_policy)
+    let builder = TreeBuilder(root_kind, policy=event_bench_policy)
+    let tree = try! drive_reuse_stream(builder, subtree, 50)
     b.keep(tree)
   })
 }
 
 ///|
-test "bench: build_tree (Tokens) with ReuseNode" (b : @bench.T) {
+test "bench: TreeBuilder (Tokens) with reuse_node" (b : @bench.T) {
   let subtree = make_reuse_subtree(100)
-  let events = make_reuse_events(subtree, 50)
   let root_kind = RawKind(20)
   b.bench(fn() {
-    let tree = try! build_tree(
-      events,
+    let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
       interning=Tokens(Interner::new()),
     )
+    let tree = try! drive_reuse_stream(builder, subtree, 50)
     b.keep(tree)
   })
 }
 
 ///|
-test "bench: build_tree (Full) with ReuseNode" (b : @bench.T) {
+test "bench: TreeBuilder (Full) with reuse_node" (b : @bench.T) {
   let subtree = make_reuse_subtree(100)
-  let events = make_reuse_events(subtree, 50)
   let root_kind = RawKind(20)
   b.bench(fn() {
-    let tree = try! build_tree(
-      events,
+    let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
       interning=Full(Interner::new(), NodeInterner::new()),
     )
+    let tree = try! drive_reuse_stream(builder, subtree, 50)
     b.keep(tree)
   })
 }

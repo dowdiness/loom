@@ -62,11 +62,11 @@ fn assert_tree_builder_parity(
 }
 
 ///|
-fn assert_events_same_error(
-  events : Array[ParseEvent],
+fn assert_builders_same_error(
   root_kind : RawKind,
   policy : CstMetadataPolicy,
   expected : EventStreamError,
+  emit : (TreeBuilder) -> Unit raise EventStreamError,
 ) -> Unit raise {
   let strategies : Array[Interning] = [
     Disabled,
@@ -74,8 +74,10 @@ fn assert_events_same_error(
     Full(Interner::new(), NodeInterner::new()),
   ]
   for interning in strategies {
+    let builder = TreeBuilder(root_kind, policy~, interning~)
     let actual : EventStreamError? = try {
-      let _ = build_tree(events, root_kind, policy~, interning~)
+      emit(builder)
+      let _ = builder.finish()
       None
     } catch {
       err => Some(err)
@@ -122,7 +124,7 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
       builder.synthetic_zero_width_token(ident)
       builder.finish_node()
 
-      // ReuseNode (detaches source-sliced subtree from old_source)
+      // reuse_node (detaches source-sliced subtree from old_source)
       builder.reuse_node(reused_matching)
 
       // Error and incomplete nodes to verify metadata propagation
@@ -147,7 +149,7 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
   assert_true(fully_interned.child_ends is Some(_))
   assert_true(node_interner.size() > 0)
 
-  // 1. All builders detach source-sliced ReuseNode from old_source
+  // 1. All builders detach source-sliced reuse_node from old_source
   for tree in [plain, interned, fully_interned] {
     match tree.children[1] {
       CstElement::Node(n) =>
@@ -195,84 +197,46 @@ test "parity: equivalent metadata policies accepted across all builders" {
 }
 
 ///|
-test "parity: malformed event streams raise identical EventStreamError" {
+test "parity: malformed builder calls raise identical EventStreamError" {
   let policy = event_test_policy
   let root = RawKind(0)
 
-  let events_leading : Array[ParseEvent] = [ParseEvent::FinishNode]
-  assert_events_same_error(
-    events_leading,
-    root,
-    policy,
-    EventStreamError::UnbalancedFinish,
-  )
+  assert_builders_same_error(root, policy, EventStreamError::UnbalancedFinish, builder => {
+    builder.finish_node()
+  })
 
-  let events_extra : Array[ParseEvent] = [
-    ParseEvent::StartNode(RawKind(1)),
-    ParseEvent::Token(RawKind(2), "a"),
-    ParseEvent::FinishNode,
-    ParseEvent::FinishNode,
-  ]
-  assert_events_same_error(
-    events_extra,
-    root,
-    policy,
-    EventStreamError::UnbalancedFinish,
-  )
+  assert_builders_same_error(root, policy, EventStreamError::UnbalancedFinish, builder => {
+    builder.start_node(RawKind(1))
+    builder.token(RawKind(2), "a")
+    builder.finish_node()
+    builder.finish_node()
+  })
 
-  let events_unclosed1 : Array[ParseEvent] = [
-    ParseEvent::StartNode(RawKind(1)),
-    ParseEvent::Token(RawKind(2), "a"),
-  ]
-  assert_events_same_error(
-    events_unclosed1,
+  assert_builders_same_error(
     root,
     policy,
     EventStreamError::UnbalancedStart(missing_finishes=1),
+    builder => {
+      builder.start_node(RawKind(1))
+      builder.token(RawKind(2), "a")
+    },
   )
 
-  let events_unclosed3 : Array[ParseEvent] = [
-    ParseEvent::StartNode(RawKind(1)),
-    ParseEvent::StartNode(RawKind(2)),
-    ParseEvent::StartNode(RawKind(3)),
-    ParseEvent::Token(RawKind(4), "a"),
-  ]
-  assert_events_same_error(
-    events_unclosed3,
+  assert_builders_same_error(
     root,
     policy,
     EventStreamError::UnbalancedStart(missing_finishes=3),
+    builder => {
+      builder.start_node(RawKind(1))
+      builder.start_node(RawKind(2))
+      builder.start_node(RawKind(3))
+      builder.token(RawKind(4), "a")
+    },
   )
-
-  // Structural errors must also fail preflight without mutating interners.
-  for events in [events_extra, events_unclosed1, events_unclosed3] {
-    let interner = Interner::new()
-    try {
-      let _ = build_tree(events, root, policy~, interning=Tokens(interner))
-    } catch {
-      _ => ()
-    }
-    assert_eq(interner.size(), 0)
-
-    let interner2 = Interner::new()
-    let node_interner = NodeInterner::new()
-    try {
-      let _ = build_tree(
-        events,
-        root,
-        policy~,
-        interning=Full(interner2, node_interner),
-      )
-    } catch {
-      _ => ()
-    }
-    assert_eq(interner2.size(), 0)
-    assert_eq(node_interner.size(), 0)
-  }
 }
 
 ///|
-test "parity: reuse policy mismatch fails preflight before interning" {
+test "parity: reuse policy mismatch raises before interning reused node" {
   let policy_a = CstMetadataPolicy::new([RawKind(1)])
   let policy_b = CstMetadataPolicy::new([RawKind(2)])
   let mismatched = CstNode::new(
@@ -281,89 +245,30 @@ test "parity: reuse policy mismatch fails preflight before interning" {
     policy=policy_a,
   )
 
-  let events : Array[ParseEvent] = [
-    ParseEvent::Token(RawKind(3), "before"),
-    ParseEvent::ReuseNode(mismatched),
-  ]
-
-  assert_events_same_error(
-    events,
+  assert_builders_same_error(
     RawKind(0),
     policy_b,
     EventStreamError::ReusePolicyMismatch,
+    builder => builder.reuse_node(mismatched),
   )
+
   let interner = Interner::new()
-  try {
-    let _ = build_tree(
-      events,
-      RawKind(0),
-      policy=policy_b,
-      interning=Tokens(interner),
-    )
-  } catch {
+  let b1 = TreeBuilder(RawKind(0), policy=policy_b, interning=Tokens(interner))
+  b1.reuse_node(mismatched) catch {
     _ => ()
   }
   assert_eq(interner.size(), 0)
 
   let interner2 = Interner::new()
   let node_interner = NodeInterner::new()
-  try {
-    let _ = build_tree(
-      events,
-      RawKind(0),
-      policy=policy_b,
-      interning=Full(interner2, node_interner),
-    )
-  } catch {
+  let b2 = TreeBuilder(
+    RawKind(0),
+    policy=policy_b,
+    interning=Full(interner2, node_interner),
+  )
+  b2.reuse_node(mismatched) catch {
     _ => ()
   }
   assert_eq(interner2.size(), 0)
   assert_eq(node_interner.size(), 0)
-}
-
-///|
-test "parity: public build_tree accepts ArrayView across all Interning strategies" {
-  let ws = RawKind(1)
-  let tok = RawKind(2)
-  let policy = CstMetadataPolicy::new([ws])
-  let reused = CstNode::new(
-    RawKind(10),
-    [
-      CstElement::Token(CstToken::CstToken(ws, " ")),
-      CstElement::Token(CstToken::CstToken(tok, "z")),
-    ],
-    policy~,
-  )
-  let events : Array[ParseEvent] = [
-    ParseEvent::Token(ws, " "),
-    ParseEvent::StartNode(RawKind(20)),
-    ParseEvent::Token(tok, "a"),
-    ParseEvent::ReuseNode(reused),
-    ParseEvent::FinishNode,
-    ParseEvent::Token(tok, ""),
-  ]
-  let sub : Array[ParseEvent] = [
-    ParseEvent::StartNode(RawKind(20)),
-    ParseEvent::Token(tok, "a"),
-    ParseEvent::ReuseNode(reused),
-    ParseEvent::FinishNode,
-    ParseEvent::Token(tok, ""),
-  ]
-  let plain = build_tree(sub, RawKind(0), policy~)
-  let sliced = build_tree(events[1:], RawKind(0), policy~)
-  let interned = build_tree(
-    events[1:],
-    RawKind(0),
-    policy~,
-    interning=Tokens(Interner::new()),
-  )
-  let fully = build_tree(
-    events[1:],
-    RawKind(0),
-    policy~,
-    interning=Full(Interner::new(), NodeInterner::new()),
-  )
-  assert_cst_node_parity(plain, sliced)
-  assert_cst_node_parity(plain, interned)
-  assert_cst_node_parity(plain, fully)
 }

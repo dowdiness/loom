@@ -1,19 +1,10 @@
 ///|
-test "TreeBuilder matches build_tree across Disabled, Tokens, and Full interning" {
+test "TreeBuilder produces equal CST across Disabled, Tokens, and Full interning" {
   let policy = @seam.CstMetadataPolicy::new([@seam.RawKind(1)])
   let root_kind = @seam.RawKind(10)
   let expr_kind = @seam.RawKind(11)
   let ident_kind = @seam.RawKind(2)
   let ws_kind = @seam.RawKind(1)
-
-  let events : Array[@seam.ParseEvent] = [
-    StartNode(expr_kind),
-    Token(ident_kind, "x"),
-    Token(ws_kind, " "),
-    Token(ident_kind, "x"),
-    FinishNode,
-  ]
-  let expected = @seam.build_tree(events[:], root_kind, policy~)
 
   // Disabled
   let b1 = @seam.TreeBuilder(root_kind, policy~)
@@ -22,7 +13,7 @@ test "TreeBuilder matches build_tree across Disabled, Tokens, and Full interning
   b1.token(ws_kind, " ")
   b1.token(ident_kind, "x")
   b1.finish_node()
-  assert_eq(b1.finish(), expected)
+  let expected = b1.finish()
 
   // Tokens interning
   let interner = @seam.Interner::new()

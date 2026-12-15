@@ -88,21 +88,20 @@ test "concrete-syntax-tree - equality mismatch hash fast path" (b : @bench.T) {
 //   4  = PlusToken
 
 ///|
-/// Events for "x + 1": BinaryExpr(VarRef(x), +, IntLiteral(1)) under SourceFile root.
-fn make_x_plus_1_events() -> Array[@seam.ParseEvent] {
-  [
-    @seam.ParseEvent::StartNode(@seam.RawKind(16)), // BinaryExpr
-    @seam.ParseEvent::StartNode(@seam.RawKind(20)), // VarRef
-    @seam.ParseEvent::Token(@seam.RawKind(9), "x"),
-    @seam.ParseEvent::FinishNode,
-    @seam.ParseEvent::Token(@seam.RawKind(11), " "),
-    @seam.ParseEvent::Token(@seam.RawKind(4), "+"),
-    @seam.ParseEvent::Token(@seam.RawKind(11), " "),
-    @seam.ParseEvent::StartNode(@seam.RawKind(19)), // IntLiteral
-    @seam.ParseEvent::Token(@seam.RawKind(10), "1"),
-    @seam.ParseEvent::FinishNode,
-    @seam.ParseEvent::FinishNode,
-  ]
+/// Stream "x + 1": BinaryExpr(VarRef(x), +, IntLiteral(1)) under SourceFile root.
+fn emit_x_plus_1(builder : @seam.TreeBuilder) -> @seam.CstNode raise {
+  builder.start_node(@seam.RawKind(16)) // BinaryExpr
+  builder.start_node(@seam.RawKind(20)) // VarRef
+  builder.token(@seam.RawKind(9), "x")
+  builder.finish_node()
+  builder.token(@seam.RawKind(11), " ")
+  builder.token(@seam.RawKind(4), "+")
+  builder.token(@seam.RawKind(11), " ")
+  builder.start_node(@seam.RawKind(19)) // IntLiteral
+  builder.token(@seam.RawKind(10), "1")
+  builder.finish_node()
+  builder.finish_node()
+  builder.finish()
 }
 
 ///|
@@ -129,200 +128,192 @@ test "interner - intern_token warm hit" (b : @bench.T) {
 }
 
 ///|
-/// Benchmark: build_tree on "x + 1" (no interning, records source spans in fresh tokens).
-test "build_tree - x + 1" (b : @bench.T) {
-  let events = make_x_plus_1_events()
+/// Benchmark: TreeBuilder on "x + 1" (no interning, records source spans in fresh tokens).
+test "TreeBuilder - x + 1" (b : @bench.T) {
   b.bench(fn() {
-    let tree = try! @seam.build_tree(
-      events,
+    let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
     )
+    let tree = try! emit_x_plus_1(builder)
     b.keep(tree)
   })
 }
 
 ///|
-/// Benchmark: build_tree_interned on "x + 1" with a cold interner (first parse).
+/// Benchmark: TreeBuilder (Tokens) on "x + 1" with a cold interner (first parse).
 /// Overhead = warm-hit benchmark + miss cost for each distinct token.
-test "build_tree_interned - x + 1, cold interner" (b : @bench.T) {
-  let events = make_x_plus_1_events()
+test "TreeBuilder (Tokens) - x + 1, cold interner" (b : @bench.T) {
   b.bench(fn() {
     let interner = @seam.Interner::new()
-    let tree = try! @seam.build_tree(
-      events,
+    let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
       interning=Tokens(interner),
     )
+    let tree = try! emit_x_plus_1(builder)
     b.keep(tree)
   })
 }
 
 ///|
-/// Benchmark: build_tree_interned on "x + 1" with a warm interner (subsequent parses).
-/// Models steady-state: all tokens already cached, every Token event is a hit.
-test "build_tree_interned - x + 1, warm interner" (b : @bench.T) {
-  let events = make_x_plus_1_events()
+/// Benchmark: TreeBuilder (Tokens) on "x + 1" with a warm interner (subsequent parses).
+/// Models steady-state: all tokens already cached, every token is a hit.
+test "TreeBuilder (Tokens) - x + 1, warm interner" (b : @bench.T) {
   let interner = @seam.Interner::new()
-  let _ = try! @seam.build_tree(
-    events,
+  let warmup = @seam.TreeBuilder(
     @seam.RawKind(22),
     policy=cst_benchmark_policy,
     interning=Tokens(interner),
   )
+  let _ = try! emit_x_plus_1(warmup)
   b.bench(fn() {
-    let tree = try! @seam.build_tree(
-      events,
+    let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
       interning=Tokens(interner),
     )
+    let tree = try! emit_x_plus_1(builder)
     b.keep(tree)
   })
 }
 
 ///|
-fn make_repeated_ident_events(count : Int32) -> Array[@seam.ParseEvent] {
-  let events : Array[@seam.ParseEvent] = []
+fn emit_repeated_idents(
+  builder : @seam.TreeBuilder,
+  count : Int32,
+) -> @seam.CstNode raise {
   for i = 0; i < count; i = i + 1 {
-    events.push(@seam.ParseEvent::Token(@seam.RawKind(9), "x"))
+    builder.token(@seam.RawKind(9), "x")
   }
-  events
+  builder.finish()
 }
 
 ///|
-/// Benchmark: build_tree with 100 identical ident tokens (100 source-span CstToken::new calls).
+/// Benchmark: TreeBuilder with 100 identical ident tokens (100 source-span CstToken::new calls).
 /// Upper bound on token-level savings from interning when all tokens are identical.
-test "build_tree - 100 identical ident tokens" (b : @bench.T) {
-  let events = make_repeated_ident_events(100)
+test "TreeBuilder - 100 identical ident tokens" (b : @bench.T) {
   b.bench(fn() {
-    let tree = try! @seam.build_tree(
-      events,
+    let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
     )
+    let tree = try! emit_repeated_idents(builder, 100)
     b.keep(tree)
   })
 }
 
 ///|
-/// Benchmark: build_tree_interned with 100 identical ident tokens, warm interner.
+/// Benchmark: TreeBuilder (Tokens) with 100 identical ident tokens, warm interner.
 /// 1 miss + 99 hits; shows maximum deduplication benefit for tokens.
-test "build_tree_interned - 100 identical tokens, warm interner" (b : @bench.T) {
-  let events = make_repeated_ident_events(100)
+test "TreeBuilder (Tokens) - 100 identical tokens, warm interner" (b : @bench.T) {
   let interner = @seam.Interner::new()
-  let _ = try! @seam.build_tree(
-    events,
+  let warmup = @seam.TreeBuilder(
     @seam.RawKind(22),
     policy=cst_benchmark_policy,
     interning=Tokens(interner),
   )
+  let _ = try! emit_repeated_idents(warmup, 100)
   b.bench(fn() {
-    let tree = try! @seam.build_tree(
-      events,
+    let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
       interning=Tokens(interner),
     )
+    let tree = try! emit_repeated_idents(builder, 100)
     b.keep(tree)
   })
 }
 
 // --- Node interning benchmarks ---
-// Measure overhead and deduplication benefit of NodeInterner (build_tree_fully_interned).
+// Measure overhead and deduplication benefit of NodeInterner (Interning::Full).
 
 ///|
-/// Events for a nested tree: BinaryExpr(VarRef(x), +, VarRef(x)) — two identical subtrees.
-fn make_x_plus_x_events() -> Array[@seam.ParseEvent] {
-  [
-    @seam.ParseEvent::StartNode(@seam.RawKind(16)), // BinaryExpr
-    @seam.ParseEvent::StartNode(@seam.RawKind(20)), // VarRef
-    @seam.ParseEvent::Token(@seam.RawKind(9), "x"),
-    @seam.ParseEvent::FinishNode,
-    @seam.ParseEvent::Token(@seam.RawKind(11), " "),
-    @seam.ParseEvent::Token(@seam.RawKind(4), "+"),
-    @seam.ParseEvent::Token(@seam.RawKind(11), " "),
-    @seam.ParseEvent::StartNode(@seam.RawKind(20)), // VarRef
-    @seam.ParseEvent::Token(@seam.RawKind(9), "x"),
-    @seam.ParseEvent::FinishNode,
-    @seam.ParseEvent::FinishNode,
-  ]
+/// Stream a nested tree: BinaryExpr(VarRef(x), +, VarRef(x)) — two identical subtrees.
+fn emit_x_plus_x(builder : @seam.TreeBuilder) -> @seam.CstNode raise {
+  builder.start_node(@seam.RawKind(16)) // BinaryExpr
+  builder.start_node(@seam.RawKind(20)) // VarRef
+  builder.token(@seam.RawKind(9), "x")
+  builder.finish_node()
+  builder.token(@seam.RawKind(11), " ")
+  builder.token(@seam.RawKind(4), "+")
+  builder.token(@seam.RawKind(11), " ")
+  builder.start_node(@seam.RawKind(20)) // VarRef
+  builder.token(@seam.RawKind(9), "x")
+  builder.finish_node()
+  builder.finish_node()
+  builder.finish()
 }
 
 ///|
-/// Benchmark: build_tree_fully_interned on "x + x", cold interners (first parse).
-test "build_tree_fully_interned - x + x, cold" (b : @bench.T) {
-  let events = make_x_plus_x_events()
+/// Benchmark: TreeBuilder (Full) on "x + x", cold interners (first parse).
+test "TreeBuilder (Full) - x + x, cold" (b : @bench.T) {
   b.bench(fn() {
     let interner = @seam.Interner::new()
     let ni = @seam.NodeInterner::new()
-    let tree = try! @seam.build_tree(
-      events,
+    let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
       interning=Full(interner, ni),
     )
+    let tree = try! emit_x_plus_x(builder)
     b.keep(tree)
   })
 }
 
 ///|
-/// Benchmark: build_tree_fully_interned on "x + x", warm interners (subsequent parses).
+/// Benchmark: TreeBuilder (Full) on "x + x", warm interners (subsequent parses).
 /// Both VarRef(x) nodes should hit the NodeInterner on second build.
-test "build_tree_fully_interned - x + x, warm" (b : @bench.T) {
-  let events = make_x_plus_x_events()
+test "TreeBuilder (Full) - x + x, warm" (b : @bench.T) {
   let interner = @seam.Interner::new()
   let ni = @seam.NodeInterner::new()
-  let _ = try! @seam.build_tree(
-    events,
+  let warmup = @seam.TreeBuilder(
     @seam.RawKind(22),
     policy=cst_benchmark_policy,
     interning=Full(interner, ni),
   )
+  let _ = try! emit_x_plus_x(warmup)
   b.bench(fn() {
-    let tree = try! @seam.build_tree(
-      events,
+    let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
       interning=Full(interner, ni),
     )
+    let tree = try! emit_x_plus_x(builder)
     b.keep(tree)
   })
 }
 
 ///|
-/// Benchmark: build_tree_interned (token only) on "x + x" for comparison.
-test "build_tree_interned - x + x, warm" (b : @bench.T) {
-  let events = make_x_plus_x_events()
+/// Benchmark: TreeBuilder (Tokens) on "x + x" for comparison.
+test "TreeBuilder (Tokens) - x + x, warm" (b : @bench.T) {
   let interner = @seam.Interner::new()
-  let _ = try! @seam.build_tree(
-    events,
+  let warmup = @seam.TreeBuilder(
     @seam.RawKind(22),
     policy=cst_benchmark_policy,
     interning=Tokens(interner),
   )
+  let _ = try! emit_x_plus_x(warmup)
   b.bench(fn() {
-    let tree = try! @seam.build_tree(
-      events,
+    let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
       interning=Tokens(interner),
     )
+    let tree = try! emit_x_plus_x(builder)
     b.keep(tree)
   })
 }
 
 ///|
-/// Benchmark: build_tree (no interning) on "x + x" for baseline.
-test "build_tree - x + x" (b : @bench.T) {
-  let events = make_x_plus_x_events()
+/// Benchmark: TreeBuilder (Disabled) on "x + x" for baseline.
+test "TreeBuilder (Disabled) - x + x" (b : @bench.T) {
   b.bench(fn() {
-    let tree = try! @seam.build_tree(
-      events,
+    let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
     )
+    let tree = try! emit_x_plus_x(builder)
     b.keep(tree)
   })
 }

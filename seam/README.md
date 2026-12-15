@@ -29,8 +29,7 @@ import { "dowdiness/seam" @seam }
 
 ## Quick start
 
-Stream CST construction directly with `TreeBuilder` (or materialize a flat
-`ArrayView[ParseEvent]` with `build_tree`) to produce an immutable `CstNode`:
+Stream CST construction directly with `TreeBuilder` to produce an immutable `CstNode`:
 
 ```mbt nocheck
 // 1. Define your language's kinds as a newtype over Int
@@ -137,28 +136,31 @@ CST → private IR → semantic model workflow and review checklist.
 | Immutable content node; offsets are external | `CstNode` | `GreenNode` |
 | Ephemeral positioned view | `SyntaxNode` | `SyntaxNode` |
 | Language-agnostic kind | `RawKind` | `SyntaxKind` |
-| Streaming / event-driven builder | `TreeBuilder` / `build_tree` | `GreenNodeBuilder` |
+| Streaming CST builder | `TreeBuilder` | `GreenNodeBuilder` |
 
 **Why two trees?** `CstNode`s are immutable and offset-independent so unchanged
 subtrees can be structurally shared across edits in O(1). One-shot parses keep
 zero-copy source spans (`Interning::Disabled`), while incremental sessions
 intern tokens onto exact-length owned strings (`Interning::Tokens`) so
-`TreeBuilder::reuse_node` / `ParseEvent::ReuseNode` shares detached subtrees
-directly without retaining old source buffers. Parser-synthetic recovery
-placeholders use `TreeBuilder::synthetic_zero_width_token`; public `ParseEvent`
-intentionally has no synthetic-token emission variant.
+`TreeBuilder::reuse_node` shares detached subtrees directly without retaining old
+source buffers. Parser-synthetic recovery placeholders use
+`TreeBuilder::synthetic_zero_width_token`.
 `SyntaxNode`s are cheap to create on demand and carry position information
 without polluting the shared layer.
 
 ## Token interning
 
-Pass `interning=Tokens(interner)` to `TreeBuilder` or `build_tree` when you
-explicitly want to deduplicate identical tokens with canonical owned token text:
+Pass `interning=Tokens(interner)` to `TreeBuilder` when you explicitly want to
+deduplicate identical tokens with canonical owned token text:
 
 ```mbt nocheck
 let interner = @seam.Interner::new()
-let root1 = @seam.build_tree(events1, FILE, policy~, interning=Tokens(interner))
-let root2 = @seam.build_tree(events2, FILE, policy~, interning=Tokens(interner))
+let b1 = @seam.TreeBuilder(FILE, policy~, interning=Tokens(interner))
+// ... emit tokens ...
+let root1 = b1.finish()
+let b2 = @seam.TreeBuilder(FILE, policy~, interning=Tokens(interner))
+// ... emit tokens ...
+let root2 = b2.finish()
 // Tokens with the same (kind, text) in root1 and root2 share the same CstToken.
 ```
 
