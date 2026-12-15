@@ -506,8 +506,8 @@ test "SyntaxNode Eq: same CstNode pointer = equal" {
 ///|
 test "SyntaxNode Eq: different offset = still equal (offset ignored)" {
   let cst = CstNode(RawKind(0), [])
-  let s1 = SyntaxNode::new(cst, None, 0)
-  let s2 = SyntaxNode::new(cst, None, 99)
+  let s1 = SyntaxNode::with_parent(cst, None, 0)
+  let s2 = SyntaxNode::with_parent(cst, None, 99)
   inspect(s1 == s2, content="true")
 }
 
@@ -521,7 +521,7 @@ test "SyntaxNode Eq: different CstNode kind = not equal" {
 ///|
 test "SyntaxNode ToJson: produces kind, start, end, children keys" {
   let cst = CstNode(RawKind(5), [])
-  let syn = SyntaxNode::new(cst, None, 10)
+  let syn = SyntaxNode::with_parent(cst, None, 10)
   let j = ToJson::to_json(syn)
   let s = j.stringify()
   inspect(s.contains("\"kind\""), content="true")

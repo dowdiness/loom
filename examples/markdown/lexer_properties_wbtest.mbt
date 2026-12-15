@@ -53,7 +53,7 @@ fn LexEdit::apply(self : LexEdit, source : String) -> (TestEdit, String) {
   let next = source[:start].to_owned() +
     self.inserted +
     source[start + deleted:].to_owned()
-  (TestEdit::new(start, deleted, self.inserted.length()), next)
+  (TestEdit(start, deleted, self.inserted.length()), next)
 }
 
 ///|
@@ -192,7 +192,7 @@ test "lexer property: mid-line edits after prefix read extent match fresh parse"
     let next = source[:pos].to_owned() +
       replacement +
       source[pos + target.length():].to_owned()
-    let edit = TestEdit::new(pos, target.length(), replacement.length())
+    let edit = TestEdit(pos, target.length(), replacement.length())
     let snap = apply_imperative_test_edit(parser, edit, next)
     let fresh = markdown_language.parse_once(source_id, next)
     assert_eq(snap.syntax.cst_node(), fresh.syntax.cst_node())

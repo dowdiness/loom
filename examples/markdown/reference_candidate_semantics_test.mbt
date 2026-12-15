@@ -118,7 +118,7 @@ test "container whitespace has identical source origins in fresh and keyed IR" {
     let direct = @markdown.parse(source).semantic_read().ir()
     assert_eq(attachment.document(), direct)
     let shifted = "prefix\n\n" + source
-    apply_test_edit(parser, TestEdit::new(0, 0, 8), shifted)
+    apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
     assert_eq(
       attachment.document(),
       @markdown.parse(shifted).semantic_read().ir(),
@@ -191,7 +191,7 @@ test "definition-only list content keeps its source anchor in keyed lowering" {
   )
   assert_eq(attachment.document(), direct)
   let shifted = "prefix\n\n" + source
-  apply_test_edit(parser, TestEdit::new(0, 0, 8), shifted)
+  apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
   assert_eq(
     attachment.document(),
     @markdown.parse(shifted).semantic_read().ir(),
@@ -223,7 +223,7 @@ test "container references survive definition removal and restoration without ch
       original,
     )
     assert_true(original_html.contains("/url"))
-    apply_test_edit(parser, TestEdit::new(block.length() + 9, 4, 4), changed)
+    apply_test_edit(parser, TestEdit(block.length() + 9, 4, 4), changed)
     let updated = attachment.document()
     assert_eq(updated, @markdown.parse(changed).semantic_read().ir())
     let updated_html = @markdown.experimental_markdown_ir_to_commonmark_html(
@@ -233,7 +233,7 @@ test "container references survive definition removal and restoration without ch
     assert_false(updated_html.contains("/url"))
     apply_test_edit(
       parser,
-      TestEdit::new(block.length(), definition.length(), 0),
+      TestEdit(block.length(), definition.length(), 0),
       block,
     )
     let missing = attachment.document()
@@ -245,7 +245,7 @@ test "container references survive definition removal and restoration without ch
     assert_false(missing_html.contains("/url"))
     apply_test_edit(
       parser,
-      TestEdit::new(block.length(), 0, definition.length()),
+      TestEdit(block.length(), 0, definition.length()),
       initial,
     )
     assert_eq(attachment.document(), original)

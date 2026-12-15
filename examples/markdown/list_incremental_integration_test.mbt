@@ -94,7 +94,7 @@ test "list incremental construction destruction boundaries content and recovery 
     (
       "construction",
       "- a\n- b\n",
-      TestEdit::new("- a\n".length(), 3, 5),
+      TestEdit("- a\n".length(), 3, 5),
       "- a\n  - b\n",
     ),
     (
@@ -109,12 +109,12 @@ test "list incremental construction destruction boundaries content and recovery 
       TestEdit::insert("- a\n".length(), 1),
       "- a\n\n- b\n",
     ),
-    ("content-edit", "- foo\n", TestEdit::new(2, 3, 3), "- bar\n"),
-    ("malformed-intermediate", "- [a](u)\n", TestEdit::new(2, 6, 2), "- [a\n"),
+    ("content-edit", "- foo\n", TestEdit(2, 3, 3), "- bar\n"),
+    ("malformed-intermediate", "- [a](u)\n", TestEdit(2, 6, 2), "- [a\n"),
     (
       "blank-blockquote-boundary",
       "- a\n\n  >\n\n  b\n",
-      TestEdit::new("- a\n\n  >\n\n  ".length(), 1, 1),
+      TestEdit("- a\n\n  >\n\n  ".length(), 1, 1),
       "- a\n\n  >\n\n  c\n",
     ),
   ]

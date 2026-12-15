@@ -86,7 +86,7 @@ test "construct resolve and inspect a diagnostic layout" {
     snapshot: @diagnostic.SourceSnapshot(
       "main.mbt",
       source,
-      @diagnostic.LineIndex::new(source),
+      @diagnostic.LineIndex(source),
     ),
   }
   let options = try @diagnostic_pretty.DiagnosticPrettyOptions() catch {

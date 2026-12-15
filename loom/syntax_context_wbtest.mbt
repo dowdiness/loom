@@ -89,7 +89,7 @@ fn make_lookahead_test_ctx(
     i += 1
   }
   let lex = LexResult(tokens)
-  SyntaxContext::new(
+  SyntaxContext(
     @diagnostic.SourceId("lookahead-test"),
     source,
     {

@@ -73,7 +73,7 @@ test "external consumer converts renders and fixes a domain error" {
     snapshot: @diagnostic.SourceSnapshot(
       "main.mbt",
       source,
-      @diagnostic.LineIndex::new(source),
+      @diagnostic.LineIndex(source),
     ),
   }
   let diagnostic = @diagnostic.ToDiagnostic::to_diagnostic(
@@ -104,7 +104,7 @@ test "external consumer reads and validates an atomic source snapshot" {
   let snapshot = @diagnostic.SourceSnapshot(
     "snapshot.mbt",
     "a\nb",
-    @diagnostic.LineIndex::new("a\nb"),
+    @diagnostic.LineIndex("a\nb"),
   )
   inspect(snapshot.name(), content="snapshot.mbt")
   inspect(snapshot.text(), content="a\nb")
@@ -115,7 +115,7 @@ test "external consumer reads and validates an atomic source snapshot" {
   let stale = @diagnostic.SourceSnapshot(
     "stale.mbt",
     "x",
-    @diagnostic.LineIndex::new("y\n"),
+    @diagnostic.LineIndex("y\n"),
   )
   let result : Result[Unit, @diagnostic.DiagnosticRenderError] = Ok(
     stale.validate_for_source(source_id),

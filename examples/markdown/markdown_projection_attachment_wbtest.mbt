@@ -9,7 +9,7 @@ test "markdown projection attachment collection retires the prior revision" {
   let attachment = attach_markdown_projection(parser)
   apply_test_edit(
     parser,
-    TestEdit::new(0, source.length(), updated.length()),
+    TestEdit(0, source.length(), updated.length()),
     updated,
   )
   ignore(attachment.projection())

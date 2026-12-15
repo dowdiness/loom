@@ -17,7 +17,7 @@ test "emit_token_impls emits @loom.TokenKinds for unit Error and Eof" {
     #|}
   let annotated = parse_annotations(src).unwrap()
   let te = annotated.token_enum.unwrap()
-  let registry = RawKindRegistry::new()
+  let registry = RawKindRegistry()
   let kinds = build_kind_entries(te, registry)
   let out = emit_token_impls(te, kinds)
   assert_true(
@@ -43,7 +43,7 @@ test "emit_token_impls emits @loom.TokenKinds for payload Error(String)" {
     #|}
   let annotated = parse_annotations(src).unwrap()
   let te = annotated.token_enum.unwrap()
-  let registry = RawKindRegistry::new()
+  let registry = RawKindRegistry()
   let kinds = build_kind_entries(te, registry)
   let out = emit_token_impls(te, kinds)
   assert_true(
@@ -80,7 +80,7 @@ test "emit_syntax_kind emits @loom.SyntaxKinds when root and error exist" {
     #|}
   let annotated = parse_annotations(src).unwrap()
   let te = annotated.token_enum.unwrap()
-  let registry = RawKindRegistry::new()
+  let registry = RawKindRegistry()
   let build = build_kinds(te, registry, annotated.term_enum).unwrap()
   let out = emit_syntax_kind(
     build.kinds,

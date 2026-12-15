@@ -1,8 +1,8 @@
 ///|
 /// Type-safe UTF-16 code-unit offset into a source string.
 #derive(Eq, Debug, Hash, Compare)
-pub struct TextOffset {
-  priv value : Int32
+struct TextOffset {
+  value : Int32
 }
 
 ///|
@@ -49,9 +49,9 @@ fn TextOffset::offset_if_at_or_after(
 ///|
 /// Half-open UTF-16 code-unit source range `[start, end)`.
 #derive(Eq, Debug, Hash, Compare)
-pub struct TextRange {
-  priv start : TextOffset
-  priv end : TextOffset
+struct TextRange {
+  start : TextOffset
+  end : TextOffset
 }
 
 ///|
@@ -125,8 +125,8 @@ pub fn DiagnosticSeverity::all() -> Array[DiagnosticSeverity] {
 ///|
 /// Identifies the subsystem or domain that produced a diagnostic.
 #derive(Eq, Debug, Hash)
-pub struct DiagnosticOrigin {
-  priv name : String
+struct DiagnosticOrigin {
+  name : String
 }
 
 ///|
@@ -141,8 +141,8 @@ pub fn DiagnosticOrigin::name(self : DiagnosticOrigin) -> String {
 
 ///|
 #derive(Eq, Debug, Hash)
-pub struct DiagnosticCode {
-  priv value : String
+struct DiagnosticCode {
+  value : String
 }
 
 ///|
@@ -158,8 +158,8 @@ pub fn DiagnosticCode::value(self : DiagnosticCode) -> String {
 ///|
 /// Stable identity of source text within a resolver snapshot.
 #derive(Eq, Debug, Hash)
-pub struct SourceId {
-  priv value : String
+struct SourceId {
+  value : String
 }
 
 ///|
@@ -175,9 +175,9 @@ pub fn SourceId::value(self : SourceId) -> String {
 ///|
 /// Source-qualified half-open UTF-16 code-unit range.
 #derive(Eq, Debug, Hash)
-pub struct SourceSpan {
-  priv source_id : SourceId
-  priv range : TextRange
+struct SourceSpan {
+  source_id : SourceId
+  range : TextRange
 }
 
 ///|
@@ -221,10 +221,10 @@ pub(all) enum LabelStyle {
 
 ///|
 #derive(Eq, Debug)
-pub struct DiagnosticLabel {
-  priv style : LabelStyle
-  priv span : SourceSpan
-  priv message : String?
+struct DiagnosticLabel {
+  style : LabelStyle
+  span : SourceSpan
+  message : String?
 }
 
 ///|
@@ -268,14 +268,14 @@ fn DiagnosticLabel::offset_by(
 ///|
 /// Canonical structured diagnostic value for tools and applications.
 #derive(Eq, Debug)
-pub struct Diagnostic {
-  priv origin : DiagnosticOrigin
-  priv severity : DiagnosticSeverity
-  priv code : DiagnosticCode?
-  priv message : String
-  priv labels : Array[DiagnosticLabel]
-  priv notes : Array[String]
-  priv fixes : Array[DiagnosticFix]
+struct Diagnostic {
+  origin : DiagnosticOrigin
+  severity : DiagnosticSeverity
+  code : DiagnosticCode?
+  message : String
+  labels : Array[DiagnosticLabel]
+  notes : Array[String]
+  fixes : Array[DiagnosticFix]
 }
 
 ///|

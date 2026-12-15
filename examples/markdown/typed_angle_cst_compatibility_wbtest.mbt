@@ -340,15 +340,15 @@ test "typed angle fixture preserves legacy roles and editor adapter shape" {
   assert_eq(
     @debug.to_string(markdown_ir_identity_leaves(ir)),
     @debug.to_string([
-      MarkdownIdentityLeaf::new(
+      MarkdownIdentityLeaf(
         MarkdownIROrigin(start=0, end=source.length()),
         MarkdownSemanticKey::Paragraph,
       ),
-      MarkdownIdentityLeaf::new(
+      MarkdownIdentityLeaf(
         MarkdownIROrigin(start=1, end=source.length() - 1),
         MarkdownSemanticKey::LinkLabel,
       ),
-      MarkdownIdentityLeaf::new(
+      MarkdownIdentityLeaf(
         MarkdownIROrigin(start=1, end=source.length() - 1),
         MarkdownSemanticKey::LinkDestination("http://example.test"),
       ),

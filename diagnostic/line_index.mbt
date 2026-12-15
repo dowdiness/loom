@@ -16,13 +16,13 @@ pub(all) struct LineRange {
 
 ///|
 /// Derived index that maps canonical source offsets to line/column positions.
-pub struct LineIndex {
-  priv line_starts : Array[Int32]
-  priv source_len : Int32
+struct LineIndex {
+  line_starts : Array[Int32]
+  source_len : Int32
 }
 
 ///|
-pub fn LineIndex::new(source : String) -> LineIndex {
+pub fn LineIndex::LineIndex(source : String) -> LineIndex {
   let line_starts : Array[Int32] = []
   line_starts.push(0)
   let len = source.length()

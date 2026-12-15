@@ -9,9 +9,9 @@ pub(all) enum FixApplicability {
 ///|
 /// One source-qualified half-open UTF-16 text replacement.
 #derive(Eq, Debug)
-pub struct TextReplacement {
-  priv span : SourceSpan
-  priv replacement : String
+struct TextReplacement {
+  span : SourceSpan
+  replacement : String
 }
 
 ///|
@@ -48,10 +48,10 @@ pub suberror DiagnosticFixError {
 ///|
 /// One named, single-source diagnostic fix candidate.
 #derive(Eq, Debug)
-pub struct DiagnosticFix {
-  priv title : String
-  priv applicability : FixApplicability
-  priv edits : Array[TextReplacement]
+struct DiagnosticFix {
+  title : String
+  applicability : FixApplicability
+  edits : Array[TextReplacement]
 }
 
 ///|

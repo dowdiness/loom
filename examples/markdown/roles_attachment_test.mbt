@@ -24,7 +24,7 @@ test "markdown role attachment updates after syntax parser edit" {
     source_id, source, @markdown.markdown_language,
   )
   let attachment = @markdown.attach_markdown_role_spans(parser)
-  apply_test_edit(parser, TestEdit::new(2, 5, 5), updated)
+  apply_test_edit(parser, TestEdit(2, 5, 5), updated)
   let fresh_parser = @reactive.ReactiveParser(
     source_id, updated, @markdown.markdown_language,
   )
@@ -107,7 +107,7 @@ test "markdown role attachment leaves diagnostics parser-owned" {
   guard before == after_attach else {
     fail("expected role attachment reads not to change diagnostics")
   }
-  apply_test_edit(parser, TestEdit::new(2, 8, 7), updated)
+  apply_test_edit(parser, TestEdit(2, 8, 7), updated)
   let fresh_parser = @reactive.ReactiveParser(
     source_id, updated, @markdown.markdown_language,
   )

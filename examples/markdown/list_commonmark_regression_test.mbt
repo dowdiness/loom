@@ -169,21 +169,21 @@ test "CommonMark list regressions: lone bullet after a marker is an empty nested
     @diagnostic.SourceId("markdown-lone-nested-bullet"),
     "lone bullet typed after list marker",
     "- \n",
-    TestEdit::new(2, 0, 1),
+    TestEdit(2, 0, 1),
     "- *\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-padded-nested-bullet"),
     "extra padding turns a nested list into indented code",
     "-    *\n",
-    TestEdit::new(4, 0, 1),
+    TestEdit(4, 0, 1),
     "-     *\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-padded-plus-bullet"),
     "deleting text turns a literal plus into a nested marker",
     "-  +1\n",
-    TestEdit::new(4, 1, 0),
+    TestEdit(4, 1, 0),
     "-  +\n",
   )
 }
@@ -247,7 +247,7 @@ test "CommonMark list regressions: padded first child blocks stay in the item" {
     @diagnostic.SourceId("markdown-padded-quote-after-nested-bullet"),
     "nested bullet before a padded quote becomes text",
     "+ *  > ",
-    TestEdit::new(2, 1, 1),
+    TestEdit(2, 1, 1),
     "+ i  > ",
   )
 }

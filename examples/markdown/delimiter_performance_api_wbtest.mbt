@@ -25,7 +25,7 @@ fn delimiter_performance_apply_edit(
   new_len : Int32,
   updated : String,
 ) -> Unit {
-  apply_test_edit(parser, TestEdit::new(start, old_len, new_len), updated)
+  apply_test_edit(parser, TestEdit(start, old_len, new_len), updated)
 }
 
 ///|

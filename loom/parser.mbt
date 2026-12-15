@@ -50,7 +50,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
     revision : Int32,
   ) -> (ParseSnapshot, ReuseMeta) {
     let lex = (lex_session.lex_full)(id, src)
-    let ctx : SyntaxContext[T, K] = SyntaxContext::new(
+    let ctx : SyntaxContext[T, K] = SyntaxContext(
       id,
       src,
       lex,
@@ -103,7 +103,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       last_reuse_meta,
       eff_damage,
     )
-    let ctx : SyntaxContext[T, K] = SyntaxContext::new(
+    let ctx : SyntaxContext[T, K] = SyntaxContext(
       prev.source_id,
       new_source,
       lex,

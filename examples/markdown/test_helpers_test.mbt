@@ -7,7 +7,11 @@ priv struct TestEdit {
 
 ///|
 #warnings("-unused_value")
-fn TestEdit::new(start : Int32, old_len : Int32, new_len : Int32) -> TestEdit {
+fn TestEdit::TestEdit(
+  start : Int32,
+  old_len : Int32,
+  new_len : Int32,
+) -> TestEdit {
   { start, old_len, new_len, }
 }
 

@@ -63,7 +63,7 @@ test "diagnostics format offsets and derived line columns" {
   )
   inspect(diagnostic.format(), content="unexpected token [2,5]")
   inspect(
-    diagnostic.format_with_line_col(LineIndex::new("a\nbcd")),
+    diagnostic.format_with_line_col(LineIndex("a\nbcd")),
     content="unexpected token [1:0,1:3]",
   )
   let locationless = Diagnostic(

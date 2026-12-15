@@ -101,7 +101,7 @@ test "render and apply a structured diagnostic" {
     snapshot: @diagnostic.SourceSnapshot(
       "main.mbt",
       source,
-      @diagnostic.LineIndex::new(source),
+      @diagnostic.LineIndex(source),
     ),
   }
   inspect(

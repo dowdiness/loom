@@ -36,7 +36,7 @@ fn markdown_semantic_attachment_test_replace_all(
 ) -> Unit {
   apply_test_edit(
     parser,
-    TestEdit::new(0, current.length(), updated.length()),
+    TestEdit(0, current.length(), updated.length()),
     updated,
   )
 }
@@ -101,7 +101,7 @@ test "Markdown semantic attachment follows edits and fresh semantic lowering" {
     attachment.document(),
     markdown_semantic_attachment_test_fresh_source(source_id, structural),
   )
-  apply_test_edit(parser, TestEdit::new(0, 0, 10), prepended)
+  apply_test_edit(parser, TestEdit(0, 0, 10), prepended)
   assert_eq(
     attachment.document(),
     markdown_semantic_attachment_test_fresh_source(source_id, prepended),

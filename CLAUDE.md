@@ -144,3 +144,10 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
 - `ReuseCursor` uses trailing-context check (Option B) to prevent false reuse
 - `ParserContext` is generic `[T, K]` — any grammar can plug in via `LanguageSpec`
 - CST traversal lives in `seam/cst_traverse.mbt` — check there before proposing new traversal work
+
+## Constructor Conventions
+
+All primary constructors MUST use MoonBit custom constructors (`fn Type::Type(...) -> Type`, called as `Type(...)`) rather than `fn Type::new(...) -> Type` (or a descriptive named factory such as `with_parent` / `from_offsets` for secondary constructors).
+
+- **CI guard:** `python3 scripts/check-constructor-ratchet.py` enforces strictly zero `fn Type::new(...)` definitions across the repository (no legacy allowlist).
+- **Compatibility aliases:** Where external compatibility is ever required, attach `#alias(new, deprecated="Use Type(...) instead")` to the `Type::Type` custom constructor (permitted by the guard) rather than defining `fn Type::new(...)`.

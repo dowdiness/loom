@@ -1112,6 +1112,6 @@ pub fn experimental_markdown_ir_to_mdast_json_with_positions(
   }
   markdown_ir_to_mdast_json(
     ir,
-    Some({ line_index: @diagnostic.LineIndex::new(source), source, }),
+    Some({ line_index: @diagnostic.LineIndex(source), source, }),
   )
 }

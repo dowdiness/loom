@@ -79,7 +79,7 @@ test "plain diagnostic renderer renders a source-backed primary label" {
   }
   let provider = test_source_resolver(requested => {
     if requested == source_id {
-      Some(SourceSnapshot("src/main.mbt", source, LineIndex::new(source)))
+      Some(SourceSnapshot("src/main.mbt", source, LineIndex(source)))
     } else {
       None
     }
@@ -115,7 +115,7 @@ test "plain diagnostic renderer accepts an explicit text display capability" {
   let source = "abc"
   let resolver = test_source_resolver(requested => {
     if requested == source_id {
-      Some(SourceSnapshot("display.mbt", source, LineIndex::new(source)))
+      Some(SourceSnapshot("display.mbt", source, LineIndex(source)))
     } else {
       None
     }
@@ -148,7 +148,7 @@ test "plain diagnostic renderer groups styled labels in source order" {
   let provider = test_source_resolver(requested => {
     resolve_calls = resolve_calls + 1
     if requested == source_id {
-      Some(SourceSnapshot("main.mbt", source, LineIndex::new(source)))
+      Some(SourceSnapshot("main.mbt", source, LineIndex(source)))
     } else {
       None
     }
@@ -188,7 +188,7 @@ test "plain diagnostic renderer renders every line of a multiline half-open span
   let source = "abc\ndef\nghi"
   let provider = test_source_resolver(requested => {
     if requested == source_id {
-      Some(SourceSnapshot("multi.mbt", source, LineIndex::new(source)))
+      Some(SourceSnapshot("multi.mbt", source, LineIndex(source)))
     } else {
       None
     }
@@ -255,7 +255,7 @@ test "plain diagnostic array renderer resolves each source once per render" {
   let provider = test_source_resolver(requested => {
     resolve_calls = resolve_calls + 1
     if requested == source_id {
-      Some(SourceSnapshot("shared.mbt", source, LineIndex::new(source)))
+      Some(SourceSnapshot("shared.mbt", source, LineIndex(source)))
     } else {
       None
     }
@@ -316,7 +316,7 @@ test "plain diagnostic renderer reports typed source boundary failures" {
   let mismatched : Result[String, DiagnosticRenderError] = Ok(
     diagnostic_for(0, 1).render_plain(
       test_source_resolver(_ => {
-        Some(SourceSnapshot("bad.mbt", "x", LineIndex::new("\n")))
+        Some(SourceSnapshot("bad.mbt", "x", LineIndex("\n")))
       }),
     ),
   ) catch {
@@ -330,7 +330,7 @@ test "plain diagnostic renderer reports typed source boundary failures" {
   let out_of_bounds : Result[String, DiagnosticRenderError] = Ok(
     diagnostic_for(0, 2).render_plain(
       test_source_resolver(_ => {
-        Some(SourceSnapshot("short.mbt", "x", LineIndex::new("x")))
+        Some(SourceSnapshot("short.mbt", "x", LineIndex("x")))
       }),
     ),
   ) catch {
@@ -348,7 +348,7 @@ test "plain diagnostic renderer reports typed source boundary failures" {
   let surrogate : Result[String, DiagnosticRenderError] = Ok(
     diagnostic_for(1, 2).render_plain(
       test_source_resolver(_ => {
-        Some(SourceSnapshot("emoji.mbt", "😈", LineIndex::new("😈")))
+        Some(SourceSnapshot("emoji.mbt", "😈", LineIndex("😈")))
       }),
     ),
   ) catch {
@@ -372,16 +372,12 @@ test "plain diagnostic renderer preserves UTF-16 point and Unicode semantics" {
   let unicode_source = "a😈e\u0301"
   let provider = test_source_resolver(source_id => {
     if source_id == empty_id {
-      Some(SourceSnapshot("empty.mbt", "", LineIndex::new("")))
+      Some(SourceSnapshot("empty.mbt", "", LineIndex("")))
     } else if source_id == eof_id {
-      Some(SourceSnapshot("eof.mbt", "ab", LineIndex::new("ab")))
+      Some(SourceSnapshot("eof.mbt", "ab", LineIndex("ab")))
     } else if source_id == unicode_id {
       Some(
-        SourceSnapshot(
-          "unicode.mbt",
-          unicode_source,
-          LineIndex::new(unicode_source),
-        ),
+        SourceSnapshot("unicode.mbt", unicode_source, LineIndex(unicode_source)),
       )
     } else {
       None
@@ -456,11 +452,11 @@ test "plain diagnostic renderer preserves LF CRLF and CR terminator positions" {
   let cr_id = SourceId("cr")
   let provider = test_source_resolver(source_id => {
     if source_id == lf_id {
-      Some(SourceSnapshot("lf.mbt", "ab\ncd", LineIndex::new("ab\ncd")))
+      Some(SourceSnapshot("lf.mbt", "ab\ncd", LineIndex("ab\ncd")))
     } else if source_id == crlf_id {
-      Some(SourceSnapshot("crlf.mbt", "ab\r\ncd", LineIndex::new("ab\r\ncd")))
+      Some(SourceSnapshot("crlf.mbt", "ab\r\ncd", LineIndex("ab\r\ncd")))
     } else if source_id == cr_id {
-      Some(SourceSnapshot("cr.mbt", "ab\rcd", LineIndex::new("ab\rcd")))
+      Some(SourceSnapshot("cr.mbt", "ab\rcd", LineIndex("ab\rcd")))
     } else {
       None
     }
@@ -537,10 +533,10 @@ test "plain diagnostic renderer groups by source identity and keeps defensive co
   let provider = test_source_resolver(source_id => {
     if source_id == source_a {
       source_a_calls = source_a_calls + 1
-      Some(SourceSnapshot("same.mbt", "abc", LineIndex::new("abc")))
+      Some(SourceSnapshot("same.mbt", "abc", LineIndex("abc")))
     } else if source_id == source_b {
       source_b_calls = source_b_calls + 1
-      Some(SourceSnapshot("same.mbt", "abc", LineIndex::new("abc")))
+      Some(SourceSnapshot("same.mbt", "abc", LineIndex("abc")))
     } else {
       None
     }
@@ -587,7 +583,7 @@ test "plain diagnostic array rendering fails atomically" {
   let mut resolve_calls = 0
   let provider = test_source_resolver(_ => {
     resolve_calls = resolve_calls + 1
-    Some(SourceSnapshot("atomic.mbt", "x", LineIndex::new("x")))
+    Some(SourceSnapshot("atomic.mbt", "x", LineIndex("x")))
   })
   let rendered : Result[String, DiagnosticRenderError] = Ok(
     render_diagnostics_plain(diagnostics[:], provider),

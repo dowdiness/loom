@@ -70,7 +70,7 @@ struct SyntaxContext[T, K] {
 }
 
 ///|
-fn[T, K] SyntaxContext::new(
+fn[T, K] SyntaxContext::SyntaxContext(
   source_id : @diagnostic.SourceId,
   source : String,
   lex : SessionLexResult[T],
