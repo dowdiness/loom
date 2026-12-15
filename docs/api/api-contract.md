@@ -37,10 +37,7 @@ pub(all) struct RawKind(Int)
 ## `CstToken`
 
 ```moonbit
-pub struct CstToken {
-  kind : RawKind
-  // private source-span and hash fields
-}
+type CstToken
 ```
 
 **Stable content/provenance API, unstable backing-storage API.** Immutable leaf token. Token text is represented as a source span; use `text()` for the zero-copy content view. `is_source_backed()` is the stable provenance predicate for distinguishing lexer/source tokens from parser-synthetic zero-width recovery placeholders. The backing source buffer is intentionally not part of the stable application contract.
@@ -49,7 +46,7 @@ pub struct CstToken {
 
 | Symbol | Stability | Notes |
 |---|---|---|
-| `CstToken.kind : RawKind` | Stable | Read-only token kind |
+| `CstToken::kind(Self) -> RawKind` | Stable | Read-only token kind |
 | `CstToken::CstToken(RawKind, StringView) -> Self` | Stable | Computes and caches the private hash; records the input view's backing source and offsets without copying |
 | `CstToken::new(RawKind, StringView) -> Self` | **Deprecated** | Alias for `CstToken::CstToken`; retained for compatibility |
 | `CstToken::text(Self) -> StringView` | Stable | Zero-copy token-content view |
@@ -85,8 +82,8 @@ pub(all) enum CstElement { Token(CstToken); Node(CstNode) }
 ## `CstNode`
 
 ```moonbit
-pub struct CstMetadataPolicy { /* private fields */ }
-pub struct CstNode { /* private fields */ }
+type CstMetadataPolicy
+type CstNode
 ```
 
 **Stable.** Immutable interior node. Cached metadata and the retained child
@@ -102,10 +99,9 @@ array are private; use the accessors below.
 
 | Symbol | Stability | Notes |
 |---|---|---|
-| `CstMetadataPolicy::new(Array[RawKind], error_kind? : RawKind?, incomplete_kind? : RawKind?) -> CstMetadataPolicy` | Stable | Copies, sorts, and deduplicates trivia; computes its semantic hash once |
+| `CstMetadataPolicy::CstMetadataPolicy(Array[RawKind], error_kind? : RawKind?, incomplete_kind? : RawKind?) -> CstMetadataPolicy` | Stable | Copies, sorts, and deduplicates trivia; computes its semantic hash once |
 | `CstMetadataPolicy::unclassified() -> CstMetadataPolicy` | Stable | Returns the package-level immutable singleton |
-| `CstNode::new(RawKind, Array[CstElement], policy~ : CstMetadataPolicy) -> Self raise Failure` | Stable | Copies children and rejects a node child from a different metadata domain |
-| `CstNode::new_unclassified(RawKind, Array[CstElement]) -> Self raise Failure` | Stable | Explicit language-agnostic construction |
+| `CstNode::CstNode(RawKind, Array[CstElement], policy? : CstMetadataPolicy) -> Self raise Failure` | Stable | Copies children and rejects a node child from a different metadata domain; defaults to `CstMetadataPolicy::unclassified()` |
 | `CstNode::kind(Self) -> RawKind` | Stable | Language-agnostic node kind |
 | `CstNode::children(Self) -> ArrayView[CstElement]` | Stable | Read-only child view |
 | `CstNode::text_len(Self) -> Int` | Stable | Cached UTF-16 code-unit length |
@@ -174,7 +170,7 @@ Tuple struct — single-field wrapper is unboxed at runtime (no wrapper allocati
 
 | Symbol | Stability | Notes |
 |---|---|---|
-| `Interner::new() -> Self` | Stable | |
+| `Interner::Interner() -> Self` | Stable | |
 | `Interner::intern_token(Self, RawKind, StringView) -> CstToken` | Stable | Returns cached token on repeat calls; zero-alloc on hit path; miss path owns one canonical copy so source-backed views do not keep full source buffers alive |
 | `Interner::size(Self) -> Int` | Stable | Count of distinct `(kind, text)` pairs |
 | `Interner::clear(Self) -> Unit` | Stable | Reset; safe to reuse after clear |
@@ -196,7 +192,7 @@ share a canonical node.
 
 | Symbol | Stability | Notes |
 |---|---|---|
-| `NodeInterner::new() -> Self` | Stable | |
+| `NodeInterner::NodeInterner() -> Self` | Stable | |
 | `NodeInterner::intern_node(Self, CstNode) -> CstNode` | Stable | Returns first-seen reference for equal structure; O(children) per call with `physical_equal` fast-path |
 | `NodeInterner::size(Self) -> Int` | Stable | Count of distinct structures |
 | `NodeInterner::clear(Self) -> Unit` | Stable | Reset; safe to reuse after clear |
@@ -206,7 +202,7 @@ share a canonical node.
 ## `SyntaxToken`
 
 ```moonbit
-pub struct SyntaxToken { /* private fields */ }
+type SyntaxToken
 ```
 
 **Stable.** Ephemeral positioned view over a `CstToken`. Mirrors `SyntaxNode` for leaf tokens.
@@ -215,7 +211,7 @@ pub struct SyntaxToken { /* private fields */ }
 
 | Symbol | Stability | Notes |
 |---|---|---|
-| `SyntaxToken::new(CstToken, Int) -> Self` | Stable | Full constructor; `offset` is the absolute start code-unit offset |
+| `SyntaxToken::SyntaxToken(CstToken, Int) -> Self` | Stable | Full constructor; `offset` is the absolute start code-unit offset |
 | `SyntaxToken::start(Self) -> Int` | Stable | Absolute code-unit start |
 | `SyntaxToken::end(Self) -> Int` | Stable | Absolute code-unit end |
 | `SyntaxToken::kind(Self) -> RawKind` | Stable | Token kind |
@@ -245,20 +241,16 @@ pub(all) enum SyntaxElement { Node(SyntaxNode); Token(SyntaxToken) }
 ## `SyntaxNode`
 
 ```moonbit
-pub struct SyntaxNode {
-  // priv cst : CstNode
-  parent : SyntaxNode?
-  offset : Int
-}
+type SyntaxNode
 ```
 
-**Stable.** Ephemeral positioned view over a `CstNode`. `cst` is private; use `cst_node()` only when raw `CstNode` access is required (e.g. reuse cursors). `parent` and `offset` are public read-only fields.
+**Stable.** Ephemeral positioned view over a `CstNode`. Abstract type; use `parent()`, `start()`, `end()`, `kind()`, and `cst_node()` (only when raw `CstNode` access is required, e.g. reuse cursors).
 
 **Invariant:** `offset` is the absolute UTF-16 code-unit offset of this node's start in the source. `offset + cst.text_len` is the end (accessible via `end()`).
 
 | Symbol | Stability | Notes |
 |---|---|---|
-| `SyntaxNode::from_cst(CstNode) -> Self` | Stable | Creates a root node (offset = 0, no parent) |
+| `SyntaxNode::SyntaxNode(CstNode, offset? : Int32) -> Self` | Stable | Creates a root node (default `offset = 0`, no parent) |
 | `SyntaxNode::new(CstNode, Self?, Int) -> Self` | Stable | Full constructor; `parent` may be `None` for roots |
 | `SyntaxNode::start(Self) -> Int` | Stable | Returns `offset` |
 | `SyntaxNode::end(Self) -> Int` | Stable | Returns `offset + cst.text_len` |

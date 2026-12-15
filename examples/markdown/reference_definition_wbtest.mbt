@@ -4,7 +4,7 @@ fn reference_definition_ir_from_source(source : String) -> MarkdownIR {
   let (cst, diagnostics) = parse_cst(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
 }
@@ -16,7 +16,7 @@ fn reference_definition_syntax_from_source(source : String) -> @seam.SyntaxNode 
   guard diagnostics.length() == 0 else {
     abort("reference-definition syntax unexpectedly produced diagnostics")
   }
-  @seam.SyntaxNode::from_cst(cst)
+  @seam.SyntaxNode(cst)
 }
 
 ///|
@@ -409,7 +409,7 @@ test "reference definition: CommonMark 201 invalid angle destination remains dia
   )
   let (cst, diagnostics) = parse_cst(source_id, source)
   assert_true(diagnostics.is_empty())
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   debug_inspect(reference_definition_node_texts(source), content="[]")
   match syntax.children().to_array() {
     [paragraph, ..] => {
@@ -504,7 +504,7 @@ test "reference definition: CommonMark 211 indented candidate remains code" {
     experimental_markdown_ir_to_commonmark_html(
       experimental_markdown_ir_from_syntax_with_diagnostics(
         source_id,
-        @seam.SyntaxNode::from_cst(cst),
+        @seam.SyntaxNode(cst),
         diagnostics,
       ),
     ),
@@ -524,7 +524,7 @@ test "reference definition: CommonMark 195 multiline title remains semantic" {
     experimental_markdown_ir_to_commonmark_html(
       experimental_markdown_ir_from_syntax_with_diagnostics(
         source_id,
-        @seam.SyntaxNode::from_cst(cst),
+        @seam.SyntaxNode(cst),
         diagnostics,
       ),
     ),

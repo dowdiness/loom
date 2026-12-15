@@ -35,7 +35,7 @@ fn assert_tree_builder_parity(
   emit(plain_builder)
   let plain = plain_builder.finish()
 
-  let token_interner = Interner::new()
+  let token_interner = Interner()
   let interned_builder = TreeBuilder(
     root_kind,
     policy~,
@@ -44,8 +44,8 @@ fn assert_tree_builder_parity(
   emit(interned_builder)
   let interned = interned_builder.finish()
 
-  let full_token_interner = Interner::new()
-  let full_node_interner = NodeInterner::new()
+  let full_token_interner = Interner()
+  let full_node_interner = NodeInterner()
   let full_builder = TreeBuilder(
     root_kind,
     policy~,
@@ -70,8 +70,8 @@ fn assert_builders_same_error(
 ) -> Unit raise {
   let strategies : Array[Interning] = [
     Disabled,
-    Tokens(Interner::new()),
-    Full(Interner::new(), NodeInterner::new()),
+    Tokens(Interner()),
+    Full(Interner(), NodeInterner()),
   ]
   for interning in strategies {
     let builder = TreeBuilder(root_kind, policy~, interning~)
@@ -92,14 +92,14 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
   let ident = RawKind(2)
   let err_kind = RawKind(99)
   let incomplete_kind = RawKind(98)
-  let policy = CstMetadataPolicy::new(
+  let policy = CstMetadataPolicy(
     [ws],
     error_kind=Some(err_kind),
     incomplete_kind=Some(incomplete_kind),
   )
 
   let old_source = "secret keep ok"
-  let reused_matching = CstNode::new(
+  let reused_matching = CstNode(
     RawKind(10),
     [
       CstElement::Token(
@@ -178,9 +178,9 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
 test "parity: equivalent metadata policies accepted across all builders" {
   let ws = RawKind(1)
   let id = RawKind(2)
-  let reused_policy = CstMetadataPolicy::new([ws])
-  let build_policy = CstMetadataPolicy::new([ws, ws])
-  let reused = CstNode::new(
+  let reused_policy = CstMetadataPolicy([ws])
+  let build_policy = CstMetadataPolicy([ws, ws])
+  let reused = CstNode(
     RawKind(10),
     [
       CstElement::Token(CstToken::CstToken(ws, " ")),
@@ -237,9 +237,9 @@ test "parity: malformed builder calls raise identical TreeBuilderError" {
 
 ///|
 test "parity: reuse policy mismatch raises before interning reused node" {
-  let policy_a = CstMetadataPolicy::new([RawKind(1)])
-  let policy_b = CstMetadataPolicy::new([RawKind(2)])
-  let mismatched = CstNode::new(
+  let policy_a = CstMetadataPolicy([RawKind(1)])
+  let policy_b = CstMetadataPolicy([RawKind(2)])
+  let mismatched = CstNode(
     RawKind(10),
     [CstElement::Token(CstToken::CstToken(RawKind(3), "x"))],
     policy=policy_a,
@@ -252,15 +252,15 @@ test "parity: reuse policy mismatch raises before interning reused node" {
     builder => builder.reuse_node(mismatched),
   )
 
-  let interner = Interner::new()
+  let interner = Interner()
   let b1 = TreeBuilder(RawKind(0), policy=policy_b, interning=Tokens(interner))
   b1.reuse_node(mismatched) catch {
     _ => ()
   }
   assert_eq(interner.size(), 0)
 
-  let interner2 = Interner::new()
-  let node_interner = NodeInterner::new()
+  let interner2 = Interner()
+  let node_interner = NodeInterner()
   let b2 = TreeBuilder(
     RawKind(0),
     policy=policy_b,

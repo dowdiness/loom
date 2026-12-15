@@ -28,13 +28,13 @@ pub impl Show for RawKind with fn output(self, logger) {
 ///   after construction. Package internals must never mutate these fields after
 ///   construction; doing so invalidates the equality and hash semantics.
 #derive(Debug(ignore=[String]))
-pub struct CstToken {
+struct CstToken {
   kind : RawKind
-  priv source : String
-  priv start : Int32
-  priv end : Int32
-  priv hash : Int32
-  priv source_backed : Bool
+  source : String
+  start : Int32
+  end : Int32
+  hash : Int32
+  source_backed : Bool
 }
 
 ///|
@@ -59,6 +59,12 @@ fn CstToken::synthetic_zero_width(kind : RawKind) -> CstToken {
   let RawKind(k) = kind
   let h = combine_hash(combine_hash(k, string_hash(text)), 0)
   { kind, source: text, start: 0, end: 0, hash: h, source_backed: false, }
+}
+
+///|
+/// Return the language-agnostic kind of this token.
+pub fn CstToken::kind(self : CstToken) -> RawKind {
+  self.kind
 }
 
 ///|
@@ -231,53 +237,45 @@ let child_offset_index_threshold : Int32 = 8
 
 ///|
 #derive(Debug(ignore=[CstMetadataPolicy]))
-pub struct CstNode {
-  priv kind : RawKind
-  priv children : Array[CstElement]
-  priv text_len : Int32
-  priv hash : Int32
+struct CstNode {
+  kind : RawKind
+  children : Array[CstElement]
+  text_len : Int32
+  hash : Int32
   /// Non-trivia leaf token count. Equals the number of leaf tokens whose kind
   /// is not classified as trivia by this node's metadata policy.
   /// Used by the incremental parser to advance `position` (whitespace-free
   /// token index) without an O(subtree) traversal on every reuse.
-  priv token_count : Int32
+  token_count : Int32
   /// True if this node or any descendant has an error or incomplete kind.
   /// Computed at construction time from the policy's role-distinct error and
   /// incomplete kinds.
   /// Used by the incremental parser to skip O(subtree) error span collection
   /// for healthy reused nodes.
-  priv has_any_error : Bool
-  priv policy : CstMetadataPolicy
+  has_any_error : Bool
+  policy : CstMetadataPolicy
   /// Cumulative exclusive end offsets for `children`, populated only when
   /// `children.length() > child_offset_index_threshold`.
   /// `child_ends[i]` equals the sum of `children[0..=i].text_len()`.
-  priv child_ends : FixedArray[Int32]?
+  child_ends : FixedArray[Int32]?
   /// True when every descendant token is detached from larger source buffers
   /// (synthetic zero-width or backed by an exact-length canonical string),
   /// allowing O(1) structural-sharing reuse without retaining old documents.
-  priv detached : Bool
+  detached : Bool
 }
 
 ///|
-/// Create a classified CstNode.
+/// Create a CstNode.
 ///
 /// The child array is copied before it is retained. Every node child must use
-/// an equivalent metadata policy.
-pub fn CstNode::new(
+/// an equivalent metadata policy. Defaults to `CstMetadataPolicy::unclassified()`
+/// when `policy` is omitted.
+pub fn CstNode::CstNode(
   kind : RawKind,
   children : Array[CstElement],
-  policy~ : CstMetadataPolicy,
+  policy~ : CstMetadataPolicy = CstMetadataPolicy::unclassified(),
 ) -> CstNode raise Failure {
   CstNode::new_owned(kind, children.copy(), policy~)
-}
-
-///|
-/// Create a language-agnostic CstNode using the canonical unclassified policy.
-pub fn CstNode::new_unclassified(
-  kind : RawKind,
-  children : Array[CstElement],
-) -> CstNode raise Failure {
-  CstNode::new(kind, children, policy=CstMetadataPolicy::unclassified())
 }
 
 ///|

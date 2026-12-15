@@ -19,7 +19,7 @@ fn assert_block_container_incremental_parity(
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let (direct_cst, direct_diagnostics) = @markdown.parse_cst(source_id, updated)
-  let direct_syntax = @seam.SyntaxNode::from_cst(direct_cst)
+  let direct_syntax = @seam.SyntaxNode(direct_cst)
   assert_eq(incremental_syntax.cst_node(), direct_cst)
   assert_eq(fresh_syntax.cst_node(), direct_cst)
   assert_eq(
@@ -81,7 +81,7 @@ fn direct_commonmark_html(
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   @markdown.experimental_markdown_ir_to_commonmark_html(ir)

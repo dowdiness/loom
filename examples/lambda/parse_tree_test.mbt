@@ -8,7 +8,7 @@ fn parse_tree_test_source_id() -> @diagnostic.SourceId {
 ///|
 test "parse_cstsimple integer" {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), "42")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let node = root.nth_child(0).unwrap()
   inspect(@ast.print_term(@lambda.syntax_node_to_term(root)), content="42")
   inspect(node.start(), content="0")
@@ -18,7 +18,7 @@ test "parse_cstsimple integer" {
 ///|
 test "parse_cstsimple variable" {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), "x")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let node = root.nth_child(0).unwrap()
   inspect(@ast.print_term(@lambda.syntax_node_to_term(root)), content="x")
   inspect(node.start(), content="0")
@@ -28,7 +28,7 @@ test "parse_cstsimple variable" {
 ///|
 test "parse_cstidentity function" {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), "(x) => x")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let node = root.nth_child(0).unwrap()
   inspect(
     @ast.print_term(@lambda.syntax_node_to_term(root)),
@@ -41,7 +41,7 @@ test "parse_cstidentity function" {
 ///|
 test "parse_cstbinary operator" {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), "1 + 2")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   inspect(@ast.print_term(@lambda.syntax_node_to_term(root)), content="1 + 2")
   let node = root.nth_child(0).unwrap()
   let v = @syntax.BinaryExprCst::cast(node.cst_node()).unwrap()
@@ -54,7 +54,7 @@ test "parse_cstbinary operator" {
 ///|
 test "parse_cstapplication" {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), "f x")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   inspect(@ast.print_term(@lambda.syntax_node_to_term(root)), content="f x")
   let node = root.nth_child(0).unwrap()
   let v = @syntax.AppExprCst::cast(node.cst_node()).unwrap()
@@ -68,7 +68,7 @@ test "parse_cstif-then-else" {
     parse_tree_test_source_id(),
     "if x then y else z",
   )
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   inspect(
     @ast.print_term(@lambda.syntax_node_to_term(root)),
     content="if x then y else z",
@@ -88,7 +88,7 @@ test "parse_cstif-then-else" {
 ///|
 test "parse_cstcomplex expression" {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), "(f, x) => f x")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let printed = @ast.print_term(@lambda.syntax_node_to_term(root))
   inspect(printed, content="(f) => (x) => f x")
   let node = root.nth_child(0).unwrap()
@@ -99,7 +99,7 @@ test "parse_cstcomplex expression" {
 ///|
 test "parse_cstpreserves source positions" {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), "  x  +  y  ")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let node = root.nth_child(0).unwrap()
   inspect(
     @syntax.BinaryExprCst::cast(node.cst_node()) is Some(_),
@@ -116,7 +116,7 @@ test "parse_cstpreserves source positions" {
 ///|
 test "syntax_node_to_term: missing lambda body produces Term::Error" {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), "(x) =>")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(root)
   // Body of the lambda should be Term::Error — direct structural match
   inspect(
@@ -134,7 +134,7 @@ test "syntax_node_to_term: missing lambda body produces Term::Error" {
 // Helper: parse source, return the first TypeAnnot's type child.
 fn extract_type_node(src : String) -> @seam.SyntaxNode? {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), src)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   fn find_type_in(n : @seam.SyntaxNode) -> @seam.SyntaxNode? {
     if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.SyntaxKind::TypeAnnot {
       // first interior child of TypeAnnot is the type expression
@@ -182,7 +182,7 @@ test "type_of_node: right-associative arrow" {
 ///|
 fn typed_from_source(src : String) -> @typecheck.TypedTerm {
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), src)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   @typecheck.convert_from_cst(root)
 }
 
@@ -393,7 +393,7 @@ test "type_of_node: malformed returns TError" {
   // extract_type_node returns None. The TypeAnnot itself is the error signal.
   // We call type_of_node on the TypeAnnot node directly, which returns TError.
   let (cst, _) = @lambda.parse_cst(parse_tree_test_source_id(), "(x :) => x")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   fn find_type_annot(n : @seam.SyntaxNode) -> @seam.SyntaxNode? {
     if @syntax.SyntaxKind::from_raw(n.kind()) == @syntax.SyntaxKind::TypeAnnot {
       return Some(n)

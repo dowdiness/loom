@@ -65,7 +65,7 @@ checks.
 offset to every node without modifying the underlying `CstNode`:
 
 ```mbt nocheck
-let syntax_root = @seam.SyntaxNode::from_cst(root)
+let syntax_root = @seam.SyntaxNode(root)
 
 // syntax_root.start()  == 0
 // syntax_root.end()    == root.text_len
@@ -84,7 +84,7 @@ fn print_tree(node : @seam.SyntaxNode, depth : Int) -> Unit {
 }
 
 // Usage:
-print_tree(@seam.SyntaxNode::from_cst(root), 0)
+print_tree(@seam.SyntaxNode(root), 0)
 // EXPR [0:3]
 //   (tokens are skipped — only interior CstNode children appear)
 ```
@@ -154,7 +154,7 @@ Pass `interning=Tokens(interner)` to `TreeBuilder` when you explicitly want to
 deduplicate identical tokens with canonical owned token text:
 
 ```mbt nocheck
-let interner = @seam.Interner::new()
+let interner = @seam.Interner()
 let b1 = @seam.TreeBuilder(FILE, policy~, interning=Tokens(interner))
 // ... emit tokens ...
 let root1 = b1.finish()

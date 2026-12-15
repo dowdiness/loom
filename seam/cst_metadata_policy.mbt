@@ -3,11 +3,11 @@
 ///
 /// Trivia kinds are stored as a canonical sorted set. Error and incomplete
 /// kinds are role-bearing slots and therefore remain distinct.
-pub struct CstMetadataPolicy {
-  priv trivia_kinds : Array[RawKind]
-  priv error_kind : RawKind?
-  priv incomplete_kind : RawKind?
-  priv semantic_hash : Int32
+struct CstMetadataPolicy {
+  trivia_kinds : Array[RawKind]
+  error_kind : RawKind?
+  incomplete_kind : RawKind?
+  semantic_hash : Int32
 }
 
 ///|
@@ -59,7 +59,7 @@ let unclassified_policy : CstMetadataPolicy = {
 ///
 /// The input trivia array is copied, sorted, and deduplicated. A semantically
 /// empty policy canonicalizes to the package-level unclassified value.
-pub fn CstMetadataPolicy::new(
+pub fn CstMetadataPolicy::CstMetadataPolicy(
   trivia_kinds : Array[RawKind],
   error_kind~ : RawKind? = None,
   incomplete_kind~ : RawKind? = None,

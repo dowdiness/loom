@@ -18,11 +18,11 @@ let cst_fold_compaction_interval : Int32 = 64
 /// on equal-CST subtree hits. `Ast` must be externally immutable, using
 /// `ReadOnlyArray[T]` for any exposed sequence payload or accessor; mutating a
 /// returned `Ast` in place corrupts cached subtrees.
-pub struct CstFold[Ast] {
-  priv algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast
-  priv mut cache : @hashmap.HashMap[@seam.CstNode, Ast]
-  priv mut folds_since_compaction : Int32
-  priv mut last_stats : FoldStats
+struct CstFold[Ast] {
+  algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast
+  mut cache : @hashmap.HashMap[@seam.CstNode, Ast]
+  mut folds_since_compaction : Int32
+  mut last_stats : FoldStats
 }
 
 ///|

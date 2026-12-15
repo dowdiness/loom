@@ -4,7 +4,7 @@ fn genuine_recovery_source_ir(
   source : String,
   diagnostics~ : @loom.DiagnosticSet = @loom.DiagnosticSet::empty(),
 ) -> @markdown.MarkdownIR {
-  let error = try! @seam.CstNode::new_unclassified(
+  let error = try! @seam.CstNode(
     @seam.ToRawKind::to_raw(@markdown.SyntaxKind::ErrorNode),
     [
       @seam.CstElement::Token(
@@ -15,13 +15,13 @@ fn genuine_recovery_source_ir(
       ),
     ],
   )
-  let root = try! @seam.CstNode::new_unclassified(
+  let root = try! @seam.CstNode(
     @seam.ToRawKind::to_raw(@markdown.SyntaxKind::DocumentNode),
     [@seam.CstElement::Node(error)],
   )
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(root),
+    @seam.SyntaxNode(root),
     diagnostics,
   )
 }

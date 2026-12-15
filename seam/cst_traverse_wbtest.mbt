@@ -6,12 +6,12 @@ fn make_test_tree() -> CstElement raise Failure {
   let plus = CstToken::CstToken(RawKind(12), "+")
   let two = CstToken::CstToken(RawKind(10), "2")
   let eof = CstToken::CstToken(RawKind(13), "")
-  let bin_expr = CstNode::new_unclassified(RawKind(21), [
+  let bin_expr = CstNode(RawKind(21), [
     CstElement::Token(one),
     CstElement::Token(plus),
     CstElement::Token(two),
   ])
-  let root = CstNode::new_unclassified(RawKind(20), [
+  let root = CstNode(RawKind(20), [
     CstElement::Token(foo),
     CstElement::Token(ws),
     CstElement::Node(bin_expr),
@@ -174,7 +174,7 @@ test "iter: find_first" {
 
 ///|
 test "iter: empty node" {
-  let node = CstNode::new_unclassified(RawKind(20), [])
+  let node = CstNode(RawKind(20), [])
   let elem = CstElement::Node(node)
   let count = elem.iter().fold(init=0, (acc, _e) => acc + 1)
   inspect(count, content="1")
@@ -269,14 +269,14 @@ test "map: preserves receiver token classification" {
 
 ///|
 test "fold: empty node returns empty" {
-  let node = CstNode::new_unclassified(RawKind(20), [])
+  let node = CstNode(RawKind(20), [])
   let result = CstElement::Node(node).fold(_token => 1, (a, b) => a + b, 0)
   inspect(result, content="0")
 }
 
 ///|
 test "transform_fold: empty node returns init" {
-  let node = CstNode::new_unclassified(RawKind(20), [])
+  let node = CstNode(RawKind(20), [])
   let result = CstElement::Node(node).transform_fold(_token => 1, _kind => 42, (
     _kind,
     acc,
@@ -287,7 +287,7 @@ test "transform_fold: empty node returns init" {
 
 ///|
 test "transform: empty node" {
-  let node = CstNode::new_unclassified(RawKind(20), [])
+  let node = CstNode(RawKind(20), [])
   let result : Int32 = CstElement::Node(node).transform(_token => 1, (
     _kind,
     children,
@@ -304,7 +304,7 @@ test "transform: empty node" {
 
 ///|
 test "find: empty node no match" {
-  let node = CstNode::new_unclassified(RawKind(20), [])
+  let node = CstNode(RawKind(20), [])
   let found = CstElement::Node(node).find(NumberFinder::{ kind: RawKind(10), })
   inspect(found is None, content="true")
 }

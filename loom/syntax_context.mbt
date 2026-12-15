@@ -8,18 +8,18 @@ pub(all) suberror Recover
 
 ///|
 /// Handle to a completed syntax node that can be wrapped via `SyntaxContext::wrap`.
-pub struct CompletedMarker {
-  priv pos : Int32?
-  priv start_offset : Int32
-  priv start_tok_pos : Int32
-  priv lookahead_end : Int32
+struct CompletedMarker {
+  pos : Int32?
+  start_offset : Int32
+  start_tok_pos : Int32
+  lookahead_end : Int32
 }
 
 ///|
 /// Context key for context-sensitive subtree reuse.
 #derive(Eq, Hash)
-pub struct ReuseScope {
-  priv hash : Int32
+struct ReuseScope {
+  hash : Int32
 }
 
 ///|
@@ -48,25 +48,25 @@ priv enum RawEvent {
 
 ///|
 /// Structured, error-polymorphic parsing context passed to grammar rules.
-pub struct SyntaxContext[T, K] {
-  priv source_id : @diagnostic.SourceId
-  priv source : String
-  priv tokens : ArrayView[TokenInfo[T]]
-  priv starts : ArrayView[Int32]
-  priv mut pos : Int32
-  priv events : Array[RawEvent]
-  priv diagnostics : Array[@diagnostic.Diagnostic]
-  priv max_errors : Int32
-  priv mut error_limit_reached : Bool
-  priv scope_stack : Array[ReuseScope]
-  priv lookahead_stack : Array[Int32]
-  priv policy : @seam.CstMetadataPolicy
-  priv trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
-  priv eof_raw_kind : @seam.RawKind
-  priv reuse : ReuseCursor?
-  priv mut reuse_count : Int32
-  priv mut lookahead_depth : Int32
-  priv _marker : K?
+struct SyntaxContext[T, K] {
+  source_id : @diagnostic.SourceId
+  source : String
+  tokens : ArrayView[TokenInfo[T]]
+  starts : ArrayView[Int32]
+  mut pos : Int32
+  events : Array[RawEvent]
+  diagnostics : Array[@diagnostic.Diagnostic]
+  max_errors : Int32
+  mut error_limit_reached : Bool
+  scope_stack : Array[ReuseScope]
+  lookahead_stack : Array[Int32]
+  policy : @seam.CstMetadataPolicy
+  trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
+  eof_raw_kind : @seam.RawKind
+  reuse : ReuseCursor?
+  mut reuse_count : Int32
+  mut lookahead_depth : Int32
+  _marker : K?
 }
 
 ///|
@@ -369,7 +369,7 @@ fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
   } catch {
     err => abort("internal CST tree builder error: " + @debug.to_string(err))
   }
-  @seam.SyntaxNode::from_cst(cst)
+  @seam.SyntaxNode(cst)
 }
 
 ///|

@@ -21,7 +21,7 @@ fn phase3_test_source_id() -> @diagnostic.SourceId {
 ///|
 test "phase3: missing lambda parameter produces partial lambda" {
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), "(,) => x")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   // Should have error but still produce LambdaExpr
   inspect(errors.length() > 0, content="true")
   inspect(
@@ -34,7 +34,7 @@ test "phase3: missing lambda parameter produces partial lambda" {
 ///|
 test "phase3: missing lambda body produces partial lambda" {
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), "(x) =>")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   // Should have error for missing body, but still produce lambda structure
   inspect(errors.length() > 0, content="true")
   inspect(
@@ -47,7 +47,7 @@ test "phase3: missing lambda body produces partial lambda" {
 ///|
 test "phase3: unexpected operator in lambda body - recovery continues" {
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), "(x) => + y")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(errors.length(), content="1")
   inspect(
     @syntax.SyntaxKind::from_raw(tree.nth_child(0).unwrap().kind()) ==
@@ -59,7 +59,7 @@ test "phase3: unexpected operator in lambda body - recovery continues" {
 ///|
 test "phase3: unclosed paren produces partial ParenExpr" {
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), "(x + y")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   // Should report missing ), but parse the inner expression
   inspect(errors.length() > 0, content="true")
   inspect(tree.end() > 0, content="true")
@@ -71,7 +71,7 @@ test "phase3: missing if condition" {
     phase3_test_source_id(),
     "if then y else z",
   )
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   // Should report error but still produce IfExpr structure
   inspect(errors.length() > 0, content="true")
   inspect(
@@ -84,7 +84,7 @@ test "phase3: missing if condition" {
 ///|
 test "phase3: missing then branch" {
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), "if x else z")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   // Should report missing then
   inspect(errors.length() > 0, content="true")
   inspect(
@@ -97,7 +97,7 @@ test "phase3: missing then branch" {
 ///|
 test "phase3: missing else branch" {
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), "if x then y")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   // Should report missing else
   inspect(errors.length() > 0, content="true")
   inspect(
@@ -131,7 +131,7 @@ test "phase3: error in each clause of if" {
     phase3_test_source_id(),
     "if + then + else +",
   )
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   // Each + is unexpected, should get multiple errors
   inspect(errors.length() >= 3, content="true")
   inspect(
@@ -202,7 +202,7 @@ test "phase3-fuzz: random token inputs terminate" {
     // Parser must terminate without panic (lex error is ok, just skip)
     try {
       let (cst, _errors) = @lambda.parse_cst(phase3_test_source_id(), input)
-      let tree = @seam.SyntaxNode::from_cst(cst)
+      let tree = @seam.SyntaxNode(cst)
       assert_true(tree.start() >= 0)
     } catch {
       _ => () // Lex error is fine — just verifying termination
@@ -219,7 +219,7 @@ test "phase3-fuzz: very long random inputs terminate" {
     seed = phase3_lcg_next(seed)
     try {
       let (cst, _errors) = @lambda.parse_cst(phase3_test_source_id(), input)
-      let tree = @seam.SyntaxNode::from_cst(cst)
+      let tree = @seam.SyntaxNode(cst)
       assert_true(tree.start() >= 0)
     } catch {
       _ => ()
@@ -232,7 +232,7 @@ test "phase3-fuzz: pathological repeated operators" {
   // Input designed to hit error budget: repeated unexpected operators
   let input = "+ + + + + + + + + + + + + + + + + + + + + + + + + + + + + +"
   let (cst, _errors) = @lambda.parse_cst(phase3_test_source_id(), input)
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   // Should terminate (error budget prevents infinite loop)
   assert_true(tree.start() >= 0)
 }
@@ -242,7 +242,7 @@ test "phase3-fuzz: alternating valid/invalid constructs" {
   // Stress recovery by alternating operators and identifiers in wrong places
   let input = "+ x + y + z + if + then + else +"
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), input)
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   // Should produce tree with multiple errors
   assert_true(tree.start() >= 0)
   assert_true(errors.length() > 0)
@@ -252,7 +252,7 @@ test "phase3-fuzz: alternating valid/invalid constructs" {
 test "phase3-fuzz: deeply nested parens with errors" {
   let input = "(((((( + x )))))))"
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), input)
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   assert_true(tree.start() >= 0)
   assert_true(errors.length() > 0)
 }
@@ -261,7 +261,7 @@ test "phase3-fuzz: deeply nested parens with errors" {
 test "phase3-fuzz: lambda chain with errors" {
   let input = "(a, b, c, d, e) => + x"
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), input)
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   assert_true(tree.start() >= 0)
   assert_true(errors.length() > 0)
 }
@@ -282,7 +282,7 @@ test "phase3: valid inputs unchanged - comprehensive" {
     let source_id = phase3_test_source_id()
     let direct_term = @lambda.parse(source_id, input)
     let (cst, errors) = @lambda.parse_cst(source_id, input)
-    let recovered_tree = @seam.SyntaxNode::from_cst(cst)
+    let recovered_tree = @seam.SyntaxNode(cst)
 
     // No errors on valid input
     if errors.length() != 0 {
@@ -313,7 +313,7 @@ test "phase3: valid inputs unchanged - comprehensive" {
 test "phase3: recovery at right paren" {
   // Error (unexpected +) before ), then valid expression follows
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), "(+) x")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   assert_true(errors.length() > 0)
   // Should parse the x after the paren - tree should cover significant content
   assert_true(tree.end() >= 4)
@@ -323,7 +323,7 @@ test "phase3: recovery at right paren" {
 test "phase3: recovery at lambda" {
   // Error (leading +) then lambda should be parsed
   let (cst, errors) = @lambda.parse_cst(phase3_test_source_id(), "+ (x) => x")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   assert_true(errors.length() > 0)
   assert_true(tree.end() >= 6)
 }
@@ -335,7 +335,7 @@ test "phase3: recovery at if" {
     phase3_test_source_id(),
     "+ if x then y else z",
   )
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   assert_true(errors.length() > 0)
   // Tree should contain the if expression
   assert_true(tree.end() >= 10)
@@ -348,7 +348,7 @@ test "phase3: multiple sync point recoveries" {
     phase3_test_source_id(),
     "+ ) (x) => x + + if 1 then 2 else 3",
   )
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   assert_true(errors.length() > 0)
   // Parser should have recovered and parsed significant content
   assert_true(tree.end() > 10)

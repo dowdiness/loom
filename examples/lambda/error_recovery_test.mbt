@@ -157,7 +157,7 @@ test "real grammar: empty source is a valid empty module" {
 ///|
 /// Helper: verify CST text_len == source length (every code unit accounted for).
 fn assert_cst_complete(source : String, cst : @seam.CstNode) -> Unit raise {
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(tree.end() == source.length(), content="true")
 }
 
@@ -167,7 +167,7 @@ fn assert_first_child_kind(
   cst : @seam.CstNode,
   expected : @syntax.SyntaxKind,
 ) -> Unit raise {
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let kind = @syntax.SyntaxKind::from_raw(tree.nth_child(0).unwrap().kind())
   inspect(kind == expected, content="true")
 }
@@ -212,7 +212,7 @@ test "lambda_expect: missing ')' in if condition keeps then/else" {
   let source = "if (x then y else z"
   let (cst, diagnostics) = parse_cst_or_fail_recovery(source)
   assert_cst_complete(source, cst)
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(
     @ast.print_term(@lambda.syntax_node_to_term(tree)),
     content="if x then y else z",
@@ -238,7 +238,7 @@ test "skip_until: garbage before lambda recovers" {
   assert_cst_complete(source, cst)
   inspect(diagnostics.length() > 0, content="true")
   // Tree should cover the full input including the recovered lambda
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(tree.end(), content=source.length().to_string())
 }
 
@@ -258,7 +258,7 @@ test "skip_until: multiple garbage tokens before sync point" {
   assert_cst_complete(source, cst)
   inspect(diagnostics.length() > 0, content="true")
   // Tree should cover the full input including the recovered lambda
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(tree.end(), content=source.length().to_string())
 }
 

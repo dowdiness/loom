@@ -131,7 +131,7 @@ fn reactive_markdown_document_root(
 fn reactive_markdown_syntax_root(
   root : ReactiveMarkdownDocumentRoot,
 ) -> @seam.SyntaxNode {
-  @seam.SyntaxNode::from_cst(root.cst, offset=root.start)
+  @seam.SyntaxNode(root.cst, offset=root.start)
 }
 
 ///|

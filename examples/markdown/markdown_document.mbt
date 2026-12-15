@@ -24,7 +24,7 @@ pub fn parse(
   let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_core(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     source,
     Some(diagnostics),
     extensions,

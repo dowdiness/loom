@@ -193,7 +193,7 @@ test "issue 966 quoted-list ownership matches CommonMark HTML and CST" {
     )
     let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
     assert_true(diagnostics.is_empty())
-    let root = @seam.SyntaxNode::from_cst(cst)
+    let root = @seam.SyntaxNode(cst)
     quoted_ownership_assert_cst(label, source, root)
     let ir = @markdown.parse(source, source_id~).semantic_read().ir()
     quoted_ownership_assert_no_recovery(ir)
@@ -257,7 +257,7 @@ fn quoted_ownership_assert_owned_quote_cst(
 ) -> Unit raise {
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   assert_true(diagnostics.is_empty())
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   assert_eq(root.text(), source)
   match root.children().to_array() {
     [list] => {
@@ -618,7 +618,7 @@ test "nested quoted fence edits preserve literal quote content" {
     quoted_ownership_assert_no_recovery(fresh)
     let (cst, diagnostics) = @markdown.parse_cst(source_id, changed)
     assert_true(diagnostics.is_empty())
-    assert_eq(@seam.SyntaxNode::from_cst(cst).text(), changed)
+    assert_eq(@seam.SyntaxNode(cst).text(), changed)
     assert_eq(
       @markdown.experimental_markdown_ir_to_commonmark_html(fresh),
       Array::make(depth, "<blockquote>\n").join("") +
@@ -719,7 +719,7 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
     quoted_ownership_assert_no_recovery(fresh)
     let (cst, errors) = @markdown.parse_cst(source_id, changed)
     assert_true(errors.is_empty())
-    assert_eq(@seam.SyntaxNode::from_cst(cst).text(), changed)
+    assert_eq(@seam.SyntaxNode(cst).text(), changed)
     let expected_start = expected.find("code\n").unwrap()
     assert_eq(
       @markdown.experimental_markdown_ir_to_commonmark_html(fresh),
@@ -914,7 +914,7 @@ test "review 967 body and ownership edits agree across parser APIs" {
       quoted_ownership_assert_no_recovery(fresh)
       let (cst, errors) = @markdown.parse_cst(source_id, after)
       assert_true(errors.is_empty())
-      assert_eq(@seam.SyntaxNode::from_cst(cst).text(), after)
+      assert_eq(@seam.SyntaxNode(cst).text(), after)
       if after == changed {
         assert_eq(
           @markdown.experimental_markdown_ir_to_commonmark_html_with_raw_html_policy(
@@ -952,7 +952,7 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
     assert_eq(updates.document_update().document().semantic_read().ir(), fresh)
     let (cst, diagnostics) = @markdown.parse_cst(source_id, current)
     assert_true(diagnostics.is_empty())
-    assert_eq(@seam.SyntaxNode::from_cst(cst).text(), current)
+    assert_eq(@seam.SyntaxNode(cst).text(), current)
     assert_eq(
       @markdown.experimental_markdown_ir_to_commonmark_html(fresh),
       expected_html,
@@ -1060,7 +1060,7 @@ test "nested quoted list code at EOF invalidates on appended owned line" {
   )
   let (cst, diagnostics) = @markdown.parse_cst(source_id, appended)
   assert_true(diagnostics.is_empty())
-  assert_eq(@seam.SyntaxNode::from_cst(cst).text(), appended)
+  assert_eq(@seam.SyntaxNode(cst).text(), appended)
 }
 
 ///|

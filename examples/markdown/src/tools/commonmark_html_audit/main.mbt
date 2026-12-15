@@ -305,7 +305,7 @@ fn CommonMarkSpecExample::assessment(
   let (cst, diagnostics) = @markdown.parse_cst(source_id, self.markdown)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   let (actual, adapter_policy_rejected) = match

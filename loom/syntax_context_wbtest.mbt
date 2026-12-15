@@ -98,7 +98,7 @@ fn make_lookahead_test_ctx(
       diagnostics: lex.diagnostics,
     },
     64,
-    @seam.CstMetadataPolicy::new(
+    @seam.CstMetadataPolicy(
       [@seam.RawKind(1)],
       error_kind=Some(@seam.RawKind(14)),
     ),

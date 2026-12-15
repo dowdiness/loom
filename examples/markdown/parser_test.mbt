@@ -25,7 +25,7 @@ fn heading_form_token_kinds(source : String) -> String {
       walk(child)
     }
   }
-  walk(@seam.SyntaxNode::from_cst(cst))
+  walk(@seam.SyntaxNode(cst))
   kinds.join(",")
 }
 
@@ -48,7 +48,7 @@ fn inline_node_texts_of_kind(
       walk(child)
     }
   }
-  walk(@seam.SyntaxNode::from_cst(cst))
+  walk(@seam.SyntaxNode(cst))
   texts
 }
 
@@ -76,7 +76,7 @@ fn markdown_leaf_kind_signature(source : String) -> Array[String] {
       }
     }
   }
-  walk(@seam.SyntaxNode::from_cst(cst))
+  walk(@seam.SyntaxNode(cst))
   signature
 }
 
@@ -128,7 +128,7 @@ test "parse cst: delimiter link scopes stay balanced across soft lines" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     source,
   )
-  inspect(@seam.SyntaxNode::from_cst(cst).text(), content=source)
+  inspect(@seam.SyntaxNode(cst).text(), content=source)
   inspect(diagnostics.is_empty(), content="true")
 }
 
@@ -180,7 +180,7 @@ test "parse cst: backticks do not hide unbalanced destination parentheses" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     source,
   )
-  inspect(@seam.SyntaxNode::from_cst(cst).text(), content=source)
+  inspect(@seam.SyntaxNode(cst).text(), content=source)
   debug_inspect(inline_node_texts_of_kind(source, LinkNode), content="[]")
 
   let followed_by_emphasis = "[x](`(`)*a*)*b*\n"
@@ -188,10 +188,7 @@ test "parse cst: backticks do not hide unbalanced destination parentheses" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     followed_by_emphasis,
   )
-  inspect(
-    @seam.SyntaxNode::from_cst(followed_cst).text(),
-    content=followed_by_emphasis,
-  )
+  inspect(@seam.SyntaxNode(followed_cst).text(), content=followed_by_emphasis)
   debug_inspect(
     inline_node_texts_of_kind(followed_by_emphasis, ItalicNode),
     content="[\"*b*\"]",
@@ -491,7 +488,7 @@ test "parse: prefixed non-one ordered marker remains paragraph" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "foo\n  2. bar\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [paragraph] => {
       let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -509,7 +506,7 @@ test "parse: prefixed lone list marker preserves setext heading" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "foo\n  -\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [heading] => {
       let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -527,7 +524,7 @@ test "parse: three-space-prefixed quote is block quote" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "   > quote\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] => {
       let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -545,7 +542,7 @@ test "parse: indented blockquote heading remains quoted CST child" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     ">   # heading\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] =>
       match quote.children().to_array() {
@@ -567,7 +564,7 @@ test "parse: indented blockquote fence remains quoted CST child" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     ">   ```\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] =>
       match quote.children().to_array() {
@@ -589,7 +586,7 @@ test "parse: indented blockquote HTML remains quoted CST child" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     ">   <div>\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] =>
       match quote.children().to_array() {
@@ -611,7 +608,7 @@ test "parse: blockquote indented continuation remains one paragraph" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "> item\n>     code\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] =>
       match quote.children().to_array() {
@@ -633,7 +630,7 @@ test "parse: blank-line blockquote indented code remains quoted child" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "> item\n>\n>     code\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] => {
       let mut has_code = false
@@ -671,7 +668,7 @@ test "parse: blockquote lazy continuation stays in quoted paragraph CST" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "> bar\nbaz\n> foo\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] => {
       let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -712,7 +709,7 @@ test "parse: blockquote lazy continuation rejects thematic break line" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "> foo\n---\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote, separator] => {
       let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -748,7 +745,7 @@ test "parse: list-item thematic break after marker is CST block child" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "- Foo\n- * * *\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [list] =>
       match list.children().to_array() {
@@ -777,7 +774,7 @@ fn assert_list_item_prefixed_block_child(
     @diagnostic.SourceId("markdown-parser-test-document"),
     source,
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [list] =>
       match list.children().to_array() {
@@ -818,7 +815,7 @@ test "parse: list-item indented continuation remains paragraph" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "- item\n      code\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [list] =>
       match list.children().to_array() {
@@ -846,7 +843,7 @@ test "parse: blank-line empty quote does not create phantom list paragraph" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "- item\n\n  >\n\n  body\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [list, ..] =>
       match list.children().to_array() {
@@ -898,7 +895,7 @@ test "parse: empty list item does not promote indented underline to setext headi
     @diagnostic.SourceId("markdown-parser-test-document"),
     "- \n  ---\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [list, ..] =>
       match list.children().to_array() {
@@ -925,7 +922,7 @@ test "parse: list setext code span owns continuation indentation structurally" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "- x `a\n  b`\n  ---\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [list] =>
       match list.children().to_array() {
@@ -979,7 +976,7 @@ test "parse: blockquote lazy continuation accepts indented thematic text" {
       @diagnostic.SourceId("markdown-parser-test-document"),
       source,
     )
-    let syntax = @seam.SyntaxNode::from_cst(cst)
+    let syntax = @seam.SyntaxNode(cst)
     match syntax.children().to_array() {
       [quote] => {
         let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -1007,7 +1004,7 @@ test "parse: blockquote setext heading has heading CST child" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "> foo\n> ---\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] => {
       let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -1034,7 +1031,7 @@ test "parse: quoted setext heading code span crosses soft-line continuation" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "> ``a\n> b``\n> ---\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] =>
       match quote.children().to_array() {
@@ -1152,7 +1149,7 @@ fn assert_nested_list_cst_shape(
     @diagnostic.SourceId("markdown-parser-test-document"),
     source,
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [list] => {
       let list_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -1208,7 +1205,7 @@ test "parse: indented non-one ordered marker starts nested ordered CST container
     @diagnostic.SourceId("markdown-parser-test-document"),
     "- a\n  2. b\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [list] =>
       match list.children().to_array() {
@@ -1560,7 +1557,7 @@ test "parse: code span owns equal-length delimiters and unequal raw interior" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "`a``b`\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [paragraph] =>
       match paragraph.children().to_array() {
@@ -1584,7 +1581,7 @@ test "parse: code span crosses a paragraph soft-line continuation" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "`code\nmore`\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [paragraph] =>
       match paragraph.children().to_array() {
@@ -1627,7 +1624,7 @@ test "parse: code span crosses a block quote soft-line continuation" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "> `code\n> more`\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] =>
       match quote.children().to_array() {
@@ -1655,7 +1652,7 @@ test "parse: nested emphasis uses block quote code-span continuation" {
     @diagnostic.SourceId("markdown-parser-test-document"),
     "> *`code\n> more`*\n",
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] =>
       match quote.children().to_array() {

@@ -29,7 +29,7 @@ fn core_ownership_node_from_owned_children(
 ///|
 test "core ownership: CST public construction from 32 children" (b : @bench.T) {
   let children = core_ownership_children_32()
-  b.bench(fn() { b.keep(try! CstNode::new_unclassified(RawKind(20), children)) })
+  b.bench(fn() { b.keep(try! CstNode(RawKind(20), children)) })
 }
 
 ///|

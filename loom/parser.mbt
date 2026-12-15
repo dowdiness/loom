@@ -30,10 +30,10 @@ pub impl Eq for ParseSnapshot with fn equal(self, other) {
 
 ///|
 /// Live incremental parser state for a single document.
-pub struct Parser {
-  priv reparse_incremental : (ParseSnapshot, String, DamageRange) -> ParseSnapshot
-  priv reparse_full : (@diagnostic.SourceId, String, Int32) -> ParseSnapshot
-  priv mut current : ParseSnapshot
+struct Parser {
+  reparse_incremental : (ParseSnapshot, String, DamageRange) -> ParseSnapshot
+  reparse_full : (@diagnostic.SourceId, String, Int32) -> ParseSnapshot
+  mut current : ParseSnapshot
 }
 
 ///|
@@ -43,7 +43,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   language : Language[T, K],
 ) -> Parser {
   let lex_session = language.lexer.open_session()
-  let token_interner = @seam.Interner::new()
+  let token_interner = @seam.Interner()
   let parse_full = fn(
     id : @diagnostic.SourceId,
     src : String,

@@ -1,10 +1,10 @@
 ///|
 test "CstNode public construction copies children and exposes read-only metadata" {
-  let policy = @seam.CstMetadataPolicy::new([RawKind(2)])
+  let policy = @seam.CstMetadataPolicy([RawKind(2)])
   let children : Array[@seam.CstElement] = [
     Token(@seam.CstToken::CstToken(RawKind(1), "x")),
   ]
-  let node = @seam.CstNode::new(RawKind(10), children, policy~)
+  let node = @seam.CstNode(RawKind(10), children, policy~)
   children[0] = Token(@seam.CstToken::CstToken(RawKind(2), " "))
   assert_eq(node.kind(), RawKind(10))
   assert_eq(node.text_len(), 1)
@@ -30,30 +30,30 @@ fn expect_policy_failure(run : () -> Unit raise) -> Unit raise {
 test "equivalent policies compose while role-swapped policies fail" {
   let error_kind : @seam.RawKind = RawKind(90)
   let incomplete_kind : @seam.RawKind = RawKind(91)
-  let child_policy = @seam.CstMetadataPolicy::new(
+  let child_policy = @seam.CstMetadataPolicy(
     [RawKind(3), RawKind(1), RawKind(3)],
     error_kind=Some(error_kind),
     incomplete_kind=Some(incomplete_kind),
   )
-  let equivalent = @seam.CstMetadataPolicy::new(
+  let equivalent = @seam.CstMetadataPolicy(
     [RawKind(1), RawKind(3)],
     error_kind=Some(error_kind),
     incomplete_kind=Some(incomplete_kind),
   )
-  let swapped = @seam.CstMetadataPolicy::new(
+  let swapped = @seam.CstMetadataPolicy(
     [RawKind(1), RawKind(3)],
     error_kind=Some(incomplete_kind),
     incomplete_kind=Some(error_kind),
   )
-  let child = @seam.CstNode::new(RawKind(2), [], policy=child_policy)
-  let parent = @seam.CstNode::new(
+  let child = @seam.CstNode(RawKind(2), [], policy=child_policy)
+  let parent = @seam.CstNode(
     @seam.RawKind(1),
     [@seam.CstElement::Node(child)],
     policy=equivalent,
   )
   assert_eq(parent.elements().length(), 1)
   expect_policy_failure(() => {
-    let _ = @seam.CstNode::new(
+    let _ = @seam.CstNode(
       RawKind(1),
       [@seam.CstElement::Node(child)],
       policy=swapped,
@@ -65,8 +65,8 @@ test "equivalent policies compose while role-swapped policies fail" {
 ///|
 test "trivia and error classification axes overlap" {
   let signal : @seam.RawKind = RawKind(7)
-  let policy = @seam.CstMetadataPolicy::new([signal], error_kind=Some(signal))
-  let node = @seam.CstNode::new(
+  let policy = @seam.CstMetadataPolicy([signal], error_kind=Some(signal))
+  let node = @seam.CstNode(
     RawKind(1),
     [@seam.CstElement::Token(@seam.CstToken::CstToken(signal, "?"))],
     policy~,
@@ -77,14 +77,14 @@ test "trivia and error classification axes overlap" {
 
 ///|
 test "replacement and map preserve the receiver metadata domain" {
-  let receiver_policy = @seam.CstMetadataPolicy::new([RawKind(8)])
-  let foreign_policy = @seam.CstMetadataPolicy::new([RawKind(9)])
-  let receiver = @seam.CstNode::new(
+  let receiver_policy = @seam.CstMetadataPolicy([RawKind(8)])
+  let foreign_policy = @seam.CstMetadataPolicy([RawKind(9)])
+  let receiver = @seam.CstNode(
     RawKind(1),
     [@seam.CstElement::Token(@seam.CstToken::CstToken(RawKind(2), "x"))],
     policy=receiver_policy,
   )
-  let foreign = @seam.CstNode::new(RawKind(3), [], policy=foreign_policy)
+  let foreign = @seam.CstNode(RawKind(3), [], policy=foreign_policy)
   expect_policy_failure(() => {
     let _ = @seam.CstElement::Node(receiver).map(_ => {
       @seam.CstElement::Node(foreign)
@@ -95,15 +95,15 @@ test "replacement and map preserve the receiver metadata domain" {
 
 ///|
 test "TreeBuilder::reuse_node rejects foreign policy without mutating interners" {
-  let source_policy = @seam.CstMetadataPolicy::new([@seam.RawKind(8)])
-  let foreign_policy = @seam.CstMetadataPolicy::new([@seam.RawKind(9)])
-  let reused = @seam.CstNode::new(
+  let source_policy = @seam.CstMetadataPolicy([@seam.RawKind(8)])
+  let foreign_policy = @seam.CstMetadataPolicy([@seam.RawKind(9)])
+  let reused = @seam.CstNode(
     @seam.RawKind(2),
     [@seam.CstElement::Token(@seam.CstToken::CstToken(@seam.RawKind(3), "x"))],
     policy=source_policy,
   )
-  let interner = @seam.Interner::new()
-  let node_interner = @seam.NodeInterner::new()
+  let interner = @seam.Interner()
+  let node_interner = @seam.NodeInterner()
   for
     interning in [
       @seam.Interning::Disabled,

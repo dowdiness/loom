@@ -46,7 +46,7 @@ fn assert_container_indentation_case(
   )
   let (cst, diagnostics) = parse_cst(source_id, case.source)
   assert_eq(diagnostics.is_empty(), true)
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   let syntax_values : Array[String] = []
   collect_syntax_code_block_values(syntax, syntax_values)
   assert_eq(syntax_values, case.expected_code_values)
@@ -82,7 +82,7 @@ test "container indentation: list-owned fences preserve close and content column
     )
     let (cst, diagnostics) = parse_cst(source_id, source)
     assert_true(diagnostics.is_empty())
-    let syntax = @seam.SyntaxNode::from_cst(cst)
+    let syntax = @seam.SyntaxNode(cst)
     let syntax_values : Array[String] = []
     collect_syntax_code_block_values(syntax, syntax_values)
     assert_eq(syntax_values, expected_values)

@@ -5,7 +5,7 @@
 test "classified CST: package-owned construction from 32 token children" (
   b : @bench.T,
 ) {
-  let policy = CstMetadataPolicy::new(
+  let policy = CstMetadataPolicy(
     [RawKind(1), RawKind(2), RawKind(3)],
     error_kind=Some(RawKind(4)),
     incomplete_kind=Some(RawKind(5)),
@@ -20,7 +20,7 @@ test "classified CST: package-owned construction from 32 token children" (
 test "classified CST: package-owned construction from 32 node children" (
   b : @bench.T,
 ) {
-  let policy = CstMetadataPolicy::new(
+  let policy = CstMetadataPolicy(
     [RawKind(1), RawKind(2), RawKind(3)],
     error_kind=Some(RawKind(4)),
     incomplete_kind=Some(RawKind(5)),

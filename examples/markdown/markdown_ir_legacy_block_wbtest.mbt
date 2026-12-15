@@ -4,7 +4,7 @@ fn assert_markdown_ir_legacy_block_matches_direct_fold(
 ) -> Unit raise {
   let source_id = @diagnostic.SourceId("markdown-ir-legacy-block-test")
   let (cst, diagnostics) = parse_cst(source_id, source)
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   let direct = fold_markdown_syntax_with_source(syntax, source)
   let parsed = parse_block_ast(source_id, source)
   assert_eq(parsed, direct)
@@ -118,7 +118,7 @@ test "source-aware legacy fold keeps identical code blocks position-aware" {
     indentation : StringView,
     value : StringView,
   ) -> @seam.CstNode {
-    try! @seam.CstNode::new_unclassified(CodeBlockNode.to_raw(), [
+    try! @seam.CstNode(CodeBlockNode.to_raw(), [
       @seam.CstElement::Token(
         @seam.CstToken::CstToken(IndentationToken.to_raw(), indentation),
       ),
@@ -133,17 +133,14 @@ test "source-aware legacy fold keeps identical code blocks position-aware" {
   let first = code_block(source[0:4], source[4:8])
   let second = code_block(source[10:14], source[14:18])
   assert_eq(first, second)
-  let root = try! @seam.CstNode::new_unclassified(DocumentNode.to_raw(), [
+  let root = try! @seam.CstNode(DocumentNode.to_raw(), [
     @seam.CstElement::Node(first),
     @seam.CstElement::Token(
       @seam.CstToken::CstToken(BlockQuoteMarkerToken.to_raw(), source[9:10]),
     ),
     @seam.CstElement::Node(second),
   ])
-  let direct = fold_markdown_syntax_with_source(
-    @seam.SyntaxNode::from_cst(root),
-    source,
-  )
+  let direct = fold_markdown_syntax_with_source(@seam.SyntaxNode(root), source)
   assert_eq(
     direct,
     Block::Document([
@@ -202,7 +199,7 @@ test "experimental MarkdownIR: public Block projection retains list paragraphs" 
   let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(

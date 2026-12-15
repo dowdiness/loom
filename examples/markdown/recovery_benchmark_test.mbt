@@ -44,7 +44,7 @@ fn recovery_benchmark_parse_to_syntax(
   source : String,
 ) -> @seam.SyntaxNode {
   let (cst, _) = @markdown.parse_cst(source_id, source)
-  @seam.SyntaxNode::from_cst(cst)
+  @seam.SyntaxNode(cst)
 }
 
 ///|

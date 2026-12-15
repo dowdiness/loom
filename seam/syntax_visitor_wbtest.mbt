@@ -60,12 +60,12 @@ fn syntax_visitor_node(
   kind : Int32,
   children : Array[CstElement],
 ) -> CstElement raise Failure {
-  Node(CstNode::new_unclassified(RawKind(kind), children))
+  Node(CstNode(RawKind(kind), children))
 }
 
 ///|
 test "SyntaxNode::accept_visitor walks source order" {
-  let root = CstNode::new_unclassified(RawKind(0), [
+  let root = CstNode(RawKind(0), [
     syntax_visitor_token(1, "a"),
     syntax_visitor_node(2, [syntax_visitor_token(3, "b")]),
     syntax_visitor_token(4, "c"),
@@ -74,7 +74,7 @@ test "SyntaxNode::accept_visitor walks source order" {
   ])
   let visitor = RecordingSyntaxVisitor::{ log: [], skip_kind: None, }
 
-  SyntaxNode::from_cst(root).accept_visitor(visitor)
+  SyntaxNode(root).accept_visitor(visitor)
 
   inspect(
     visitor.log.join("|"),
@@ -84,7 +84,7 @@ test "SyntaxNode::accept_visitor walks source order" {
 
 ///|
 test "SyntaxNode::accept_visitor skips subtree when enter_node returns false" {
-  let root = CstNode::new_unclassified(RawKind(0), [
+  let root = CstNode(RawKind(0), [
     syntax_visitor_node(9, [syntax_visitor_token(1, "x")]),
     syntax_visitor_token(2, "y"),
   ])
@@ -93,7 +93,7 @@ test "SyntaxNode::accept_visitor skips subtree when enter_node returns false" {
     skip_kind: Some(RawKind(9)),
   }
 
-  SyntaxNode::from_cst(root).accept_visitor(visitor)
+  SyntaxNode(root).accept_visitor(visitor)
 
   inspect(
     visitor.log.join("|"),

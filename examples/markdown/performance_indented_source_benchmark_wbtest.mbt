@@ -21,7 +21,7 @@ fn perf_indented_source_syntax(source : String) -> @seam.SyntaxNode {
   guard diagnostics.is_empty() else {
     abort("indented-source performance fixture must parse without diagnostics")
   }
-  @seam.SyntaxNode::from_cst(cst)
+  @seam.SyntaxNode(cst)
 }
 
 ///|
@@ -64,7 +64,7 @@ fn perf_source_aware_block_ir(source : String) -> MarkdownIR {
   }
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
 }

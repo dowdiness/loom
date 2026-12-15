@@ -6,7 +6,7 @@ fn parsed_markdown_identity_leaves(
   let (cst, _) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
   )
   markdown_ir_identity_leaves(ir)
 }
@@ -153,7 +153,7 @@ test "MarkdownIR identity leaves: preserve parsed semantic anchor order" {
   let (cst, _) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
   )
   inspect(
     @debug.to_string(markdown_ir_identity_leaves(ir)),
@@ -302,10 +302,7 @@ fn parsed_markdown_ir(
   source : String,
 ) -> MarkdownIR {
   let (cst, _) = parse_cst(source_id, source)
-  experimental_markdown_ir_from_syntax(
-    source_id,
-    @seam.SyntaxNode::from_cst(cst),
-  )
+  experimental_markdown_ir_from_syntax(source_id, @seam.SyntaxNode(cst))
 }
 
 ///|

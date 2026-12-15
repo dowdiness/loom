@@ -1,6 +1,6 @@
 ///|
 test "Interner: same (kind, text) returns same token" {
-  let interner = Interner::new()
+  let interner = Interner()
   let k = RawKind(1)
   let t1 = interner.intern_token(k, "x")
   let t2 = interner.intern_token(k, "x")
@@ -9,7 +9,7 @@ test "Interner: same (kind, text) returns same token" {
 
 ///|
 test "Interner: different text returns different tokens" {
-  let interner = Interner::new()
+  let interner = Interner()
   let k = RawKind(1)
   let a = interner.intern_token(k, "x")
   let b = interner.intern_token(k, "y")
@@ -18,7 +18,7 @@ test "Interner: different text returns different tokens" {
 
 ///|
 test "Interner: different kind returns different tokens" {
-  let interner = Interner::new()
+  let interner = Interner()
   let a = interner.intern_token(RawKind(1), "x")
   let b = interner.intern_token(RawKind(2), "x")
   inspect(a == b, content="false")
@@ -26,7 +26,7 @@ test "Interner: different kind returns different tokens" {
 
 ///|
 test "Interner: size counts distinct pairs only" {
-  let interner = Interner::new()
+  let interner = Interner()
   let k = RawKind(1)
   let _ = interner.intern_token(k, "x")
   let _ = interner.intern_token(k, "x") // duplicate — no size increase
@@ -36,7 +36,7 @@ test "Interner: size counts distinct pairs only" {
 
 ///|
 test "Interner: clear resets size to zero" {
-  let interner = Interner::new()
+  let interner = Interner()
   let _ = interner.intern_token(RawKind(1), "x")
   inspect(interner.size(), content="1")
   interner.clear()
@@ -45,7 +45,7 @@ test "Interner: clear resets size to zero" {
 
 ///|
 test "Interner: intern_token result matches CstToken::new structurally" {
-  let interner = Interner::new()
+  let interner = Interner()
   let k = RawKind(7)
   let text = "lambda"
   let interned = interner.intern_token(k, text)
@@ -55,7 +55,7 @@ test "Interner: intern_token result matches CstToken::new structurally" {
 
 ///|
 test "Interner: source-backed view is copied into canonical token" {
-  let interner = Interner::new()
+  let interner = Interner()
   let source = "alpha beta"
   let token = interner.intern_token(
     RawKind(7),
@@ -70,7 +70,7 @@ test "Interner: source-backed view is copied into canonical token" {
 
 ///|
 test "Interner: intern_token works correctly after clear" {
-  let interner = Interner::new()
+  let interner = Interner()
   let k = RawKind(1)
   let _ = interner.intern_token(k, "x")
   interner.clear()

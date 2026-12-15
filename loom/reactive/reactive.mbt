@@ -80,15 +80,15 @@ fn compute_transition_changes(
 
 ///|
 /// Reactive wrapper owning a `@loom.Parser` exclusively and publishing `@incr` cells.
-pub struct ReactiveParser {
-  priv parser : @loom.Parser
-  priv rt : @cells.Runtime
-  priv snapshot_input : @cells.Input[@loom.ParseSnapshot]
-  priv snapshot_view : @cells.Derived[@loom.ParseSnapshot]
-  priv source_view : @cells.Derived[String]
-  priv syntax_view : @cells.Derived[@seam.SyntaxNode]
-  priv diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
-  priv mut last_transition : LastTransition
+struct ReactiveParser {
+  parser : @loom.Parser
+  rt : @cells.Runtime
+  snapshot_input : @cells.Input[@loom.ParseSnapshot]
+  snapshot_view : @cells.Derived[@loom.ParseSnapshot]
+  source_view : @cells.Derived[String]
+  syntax_view : @cells.Derived[@seam.SyntaxNode]
+  diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
+  mut last_transition : LastTransition
 }
 
 ///|
@@ -224,14 +224,14 @@ pub fn[Ast : Eq] ReactiveParser::derive_ast(
 
 ///|
 /// Last-good semantic watcher attached to a `ReactiveParser`.
-pub struct SemanticWatch[M, R] {
-  priv owner : ReactiveParser
-  priv evaluate_fn : (Accepted[M]?, @loom.ParseSnapshot, @text_change.ChangeSet) -> AnalysisDecision[
+struct SemanticWatch[M, R] {
+  owner : ReactiveParser
+  evaluate_fn : (Accepted[M]?, @loom.ParseSnapshot, @text_change.ChangeSet) -> AnalysisDecision[
     M,
     R,
   ]
-  priv mut accepted : Accepted[M]?
-  priv mut last_observed : AnalysisState[M, R]?
+  mut accepted : Accepted[M]?
+  mut last_observed : AnalysisState[M, R]?
 }
 
 ///|

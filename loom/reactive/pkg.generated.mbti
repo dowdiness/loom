@@ -29,9 +29,7 @@ pub enum AnalysisState[M, R] {
   Rejected(revision~ : Int32, source~ : String, reason~ : R, last_accepted~ : Accepted[M]?)
 }
 
-pub struct ReactiveParser {
-  // private fields
-}
+type ReactiveParser
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(@diagnostic.SourceId, String, @loom.Language[T, K], runtime? : @cells.Runtime) -> Self
 pub fn ReactiveParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn ReactiveParser::current_snapshot(Self) -> @loom.ParseSnapshot
@@ -45,9 +43,7 @@ pub fn ReactiveParser::source_id(Self) -> @diagnostic.SourceId
 pub fn ReactiveParser::syntax_tree(Self) -> @cells.Derived[@seam.SyntaxNode]
 pub fn[M, R] ReactiveParser::watch_semantic(Self, (Accepted[M]?, @loom.ParseSnapshot, @text_change.ChangeSet) -> AnalysisDecision[M, R]) -> SemanticWatch[M, R]
 
-pub struct SemanticWatch[M, R] {
-  // private fields
-}
+type SemanticWatch[M, R]
 pub fn[M, R] SemanticWatch::evaluate(Self[M, R]) -> AnalysisState[M, R]
 pub fn[M, R] SemanticWatch::last_state(Self[M, R]) -> AnalysisState[M, R]?
 

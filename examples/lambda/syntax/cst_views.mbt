@@ -75,7 +75,7 @@ pub fn ParamListCst::params(
   for elem in self.0.elements() {
     match elem {
       @seam.CstElement::Token(t) =>
-        match SyntaxKind::from_raw(t.kind) {
+        match SyntaxKind::from_raw(t.kind()) {
           IdentToken => {
             if pending_name is Some(nm) {
               result.push((nm, pending_annot))
@@ -245,7 +245,7 @@ pub fn BinaryExprCst::operands(self : BinaryExprCst) -> Iter[@seam.CstNode] {
 
 ///|
 pub fn BinaryExprCst::ops(self : BinaryExprCst) -> Iter[@ast.Bop] {
-  self.0.tokens().filter_map(t => token_to_bop(t.kind))
+  self.0.tokens().filter_map(t => token_to_bop(t.kind()))
 }
 
 // ─── IfExprCst ───────────────────────────────────────────────────────────────

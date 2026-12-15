@@ -1,6 +1,6 @@
 ///|
 fn typed_angle_fixture_policy() -> @seam.CstMetadataPolicy {
-  @seam.CstMetadataPolicy::new(
+  @seam.CstMetadataPolicy(
     [ErrorToken.to_raw()],
     error_kind=Some(ErrorNode.to_raw()),
     incomplete_kind=Some(ErrorNode.to_raw()),
@@ -26,7 +26,7 @@ fn typed_angle_fixture_node(
       ),
     )
   }
-  @seam.CstNode::new(kind.to_raw(), children, policy~) catch {
+  @seam.CstNode(kind.to_raw(), children, policy~) catch {
     _ => abort("typed angle fixture node construction failed")
   }
 }
@@ -39,21 +39,21 @@ fn typed_angle_fixture(
 ) -> @seam.SyntaxNode {
   let policy = typed_angle_fixture_policy()
   let typed = typed_angle_fixture_node(source, kind, pieces, policy)
-  let paragraph = @seam.CstNode::new(
+  let paragraph = @seam.CstNode(
     ParagraphNode.to_raw(),
     [@seam.CstElement::Node(typed)],
     policy~,
   ) catch {
     _ => abort("typed angle fixture paragraph construction failed")
   }
-  let document = @seam.CstNode::new(
+  let document = @seam.CstNode(
     DocumentNode.to_raw(),
     [@seam.CstElement::Node(paragraph)],
     policy~,
   ) catch {
     _ => abort("typed angle fixture document construction failed")
   }
-  @seam.SyntaxNode::from_cst(document)
+  @seam.SyntaxNode(document)
 }
 
 ///|
@@ -90,17 +90,17 @@ fn typed_angle_fixture_document(
       ),
     )
   }
-  let paragraph = @seam.CstNode::new(ParagraphNode.to_raw(), children, policy~) catch {
+  let paragraph = @seam.CstNode(ParagraphNode.to_raw(), children, policy~) catch {
     _ => abort("typed angle fixture paragraph construction failed")
   }
-  let document = @seam.CstNode::new(
+  let document = @seam.CstNode(
     DocumentNode.to_raw(),
     [@seam.CstElement::Node(paragraph)],
     policy~,
   ) catch {
     _ => abort("typed angle fixture document construction failed")
   }
-  @seam.SyntaxNode::from_cst(document)
+  @seam.SyntaxNode(document)
 }
 
 ///|
@@ -135,17 +135,17 @@ test "typed angle fixture nodes compose under the markdown_spec metadata domain"
     [(0, 1), (1, source.length() - 1), (source.length() - 1, source.length())],
     policy,
   )
-  let paragraph = @seam.CstNode::new(
+  let paragraph = @seam.CstNode(
     ParagraphNode.to_raw(),
     [@seam.CstElement::Node(typed)],
     policy~,
   )
-  let document = @seam.CstNode::new(
+  let document = @seam.CstNode(
     DocumentNode.to_raw(),
     [@seam.CstElement::Node(paragraph)],
     policy~,
   )
-  let syntax = @seam.SyntaxNode::from_cst(document)
+  let syntax = @seam.SyntaxNode(document)
   assert_eq(syntax.text(), source)
   assert_eq(syntax.children().count(), 1)
 }

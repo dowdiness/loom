@@ -63,7 +63,9 @@ fn count_non_trivia_tokens(node : @seam.CstNode) -> Int32 {
   for elem in node.elements(); count = 0 {
     continue match elem {
         @seam.CstElement::Token(token) => {
-          let kind : MoonbitSyntaxKind = @seam.FromRawKind::from_raw(token.kind)
+          let kind : MoonbitSyntaxKind = @seam.FromRawKind::from_raw(
+            token.kind(),
+          )
           match kind {
             TriviaToken | EofToken => count
             _ => count + 1

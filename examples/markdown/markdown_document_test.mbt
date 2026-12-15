@@ -173,7 +173,7 @@ test "MarkdownDocument keeps GFM task syntax literal by default" {
 test "direct MarkdownIR lowering opts in to task-list semantics" {
   let source_id = @diagnostic.SourceId("markdown-direct-task-list-extension")
   let (cst, diagnostics) = @markdown.parse_cst(source_id, "- [x] done\n")
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   let commonmark = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id, syntax, diagnostics,
   )

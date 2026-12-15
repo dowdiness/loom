@@ -167,7 +167,7 @@ fn benchmark_delimiter_plan_cst_ir(
     let (cst, diagnostics) = delimiter_plan_parse_cst(source_id, source)
     let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
       source_id,
-      @seam.SyntaxNode::from_cst(cst),
+      @seam.SyntaxNode(cst),
       diagnostics,
     )
     b.keep(cst)
@@ -190,12 +190,12 @@ test "delimiter prototype: representative oracle is deterministic" {
   assert_eq(first_diagnostics.length(), 0)
   let first_ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(first_cst),
+    @seam.SyntaxNode(first_cst),
     first_diagnostics,
   )
   let second_ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(second_cst),
+    @seam.SyntaxNode(second_cst),
     second_diagnostics,
   )
   assert_eq(first_ir, second_ir)

@@ -15,16 +15,14 @@
 /// spans into that canonical text. This keeps global interners from retaining
 /// full historical source buffers when callers pass source-backed spans.
 ///
-/// Tuple struct: single-field wrapper is automatically unboxed at runtime —
-/// Interner IS the HashMap, no wrapper allocation or indirection.
-pub struct Interner(
-  @hashmap.HashMap[RawKind, @hashmap.HashMap[StringView, CstToken]],
-)
+struct Interner {
+  map : @hashmap.HashMap[RawKind, @hashmap.HashMap[StringView, CstToken]]
+}
 
 ///|
 /// Create a new empty Interner.
-pub fn Interner::new() -> Interner {
-  Interner(@hashmap.HashMap([]))
+pub fn Interner::Interner() -> Interner {
+  { map: @hashmap.HashMap([]), }
 }
 
 ///|
@@ -38,7 +36,7 @@ pub fn Interner::intern_token(
   kind : RawKind,
   text : StringView,
 ) -> CstToken {
-  match self.0.get(kind) {
+  match self.map.get(kind) {
     Some(inner) =>
       match inner.get(text) {
         Some(token) => token
@@ -54,7 +52,7 @@ pub fn Interner::intern_token(
       let token = CstToken(kind, owned)
       let inner : @hashmap.HashMap[StringView, CstToken] = @hashmap.HashMap([])
       inner.set(token.text(), token)
-      self.0.set(kind, inner)
+      self.map.set(kind, inner)
       token
     }
   }
@@ -64,7 +62,7 @@ pub fn Interner::intern_token(
 /// Number of distinct (kind, text) pairs currently interned.
 pub fn Interner::size(self : Interner) -> Int32 {
   let mut total = 0
-  self.0.each(fn(_kind, inner) { total = total + inner.length() })
+  self.map.each(fn(_kind, inner) { total = total + inner.length() })
   total
 }
 
@@ -72,5 +70,5 @@ pub fn Interner::size(self : Interner) -> Int32 {
 /// Clear all interned tokens. The Interner can be reused after this call,
 /// e.g. when starting a new document in a long-lived language server session.
 pub fn Interner::clear(self : Interner) -> Unit {
-  self.0.clear()
+  self.map.clear()
 }

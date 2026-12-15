@@ -19,21 +19,15 @@ pub(all) suberror Recover
 pub suberror SourceMismatch
 
 // Types and methods
-pub struct CompletedMarker {
-  // private fields
-}
+type CompletedMarker
 
-pub struct CstFold[Ast] {
-  // private fields
-}
+type CstFold[Ast]
 pub fn[Ast] CstFold::CstFold((@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast) -> Self[Ast]
 pub fn[Ast] CstFold::fold(Self[Ast], @seam.CstNode) -> Ast
 pub fn[Ast] CstFold::stats(Self[Ast]) -> FoldStats
 
 #derive(Eq, @debug.Debug)
-pub struct DiagnosticSet {
-  // private fields
-}
+type DiagnosticSet
 pub fn DiagnosticSet::DiagnosticSet(ArrayView[@diagnostic.Diagnostic]) -> Self
 pub fn DiagnosticSet::empty() -> Self
 pub fn DiagnosticSet::format(Self) -> Array[String]
@@ -49,23 +43,17 @@ pub struct FoldStats {
   recomputed : Int32
 }
 
-pub struct Language[T, K] {
-  // private fields
-}
+type Language[T, K]
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], parse~ : (SyntaxContext[T, K]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32) -> Self[T, K]
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(Self[T, K], @diagnostic.SourceId, String) -> ParseSnapshot
 
-pub struct LexEmitter[T] {
-  // private fields
-}
+type LexEmitter[T]
 pub fn[T : TokenKinds] LexEmitter::incomplete(Self[T], expected~ : String) -> Unit
 pub fn[T : TokenKinds] LexEmitter::invalid(Self[T], offset~ : Int32, len~ : Int32, message~ : String) -> Unit
 pub fn[T] LexEmitter::token(Self[T], T, len~ : Int32) -> Unit
 
 #derive(Eq, @debug.Debug)
-pub struct LexResult[T] {
-  // private fields
-}
+type LexResult[T]
 pub fn[T] LexResult::LexResult(ArrayView[TokenInfo[T]], diagnostics? : DiagnosticSet) -> Self[T]
 pub fn[T] LexResult::diagnostics(Self[T]) -> DiagnosticSet
 pub fn[T] LexResult::starts(Self[T]) -> ReadOnlyArray[Int32]
@@ -96,9 +84,7 @@ pub struct ParseSnapshot {
 }
 pub impl Eq for ParseSnapshot
 
-pub struct Parser {
-  // private fields
-}
+type Parser
 pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(@diagnostic.SourceId, String, Language[T, K]) -> Self
 pub fn Parser::apply_changes(Self, @text_change.ChangeSet) -> ParseSnapshot raise SourceMismatch
 pub fn Parser::replace_source(Self, String) -> ParseSnapshot
@@ -106,20 +92,14 @@ pub fn Parser::snapshot(Self) -> ParseSnapshot
 pub fn Parser::source_id(Self) -> @diagnostic.SourceId
 
 #derive(Eq, Hash)
-pub struct ReuseScope {
-  // private fields
-}
+type ReuseScope
 pub fn[C : Hash] ReuseScope::ReuseScope(C, parent? : Self) -> Self
 
-pub struct StatefulLexer[T] {
-  // private fields
-}
+type StatefulLexer[T]
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(initial_mode~ : M, step~ : (StringView, M) -> (LexStep[T], M), can_resume? : (M) -> Bool) -> Self[T]
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(initial_mode~ : M, step~ : (StringView, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
 
-pub struct SyntaxContext[T, K] {
-  // private fields
-}
+type SyntaxContext[T, K]
 pub fn[T : TokenKinds, K] SyntaxContext::at(Self[T, K], T) -> Bool
 pub fn[T : TokenKinds, K] SyntaxContext::at_eof(Self[T, K]) -> Bool
 pub fn[T : TokenKinds, K] SyntaxContext::at_immediately(Self[T, K], T) -> Bool

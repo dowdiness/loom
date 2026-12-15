@@ -353,7 +353,7 @@ fn fenced_code_block_value_green(node : @seam.CstNode) -> String {
   for element in node.elements() {
     match element {
       @seam.CstElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind)
+        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
         match token_kind {
           CodeFenceOpenToken => in_code = true
           CodeFenceCloseToken => in_code = false
@@ -388,7 +388,7 @@ fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {
   for element in node.elements() {
     match element {
       @seam.CstElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind)
+        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
         match token_kind {
           IndentationToken
           | HtmlBlockOpenToken

@@ -23,7 +23,7 @@ fn make_flat_ident_node(count : Int32) -> @seam.CstNode {
       @seam.CstElement::Token(make_ident_token("x" + i.to_string())),
     )
   }
-  try! @seam.CstNode::new_unclassified(@seam.RawKind(20), children)
+  try! @seam.CstNode(@seam.RawKind(20), children)
 }
 
 ///|
@@ -45,7 +45,7 @@ test "concrete-syntax-tree - node constructor from 32 children" (b : @bench.T) {
     )
   }
   b.bench(fn() {
-    let n = try! @seam.CstNode::new_unclassified(@seam.RawKind(20), children)
+    let n = try! @seam.CstNode(@seam.RawKind(20), children)
     b.keep(n)
   })
 }
@@ -70,7 +70,7 @@ test "concrete-syntax-tree - equality mismatch hash fast path" (b : @bench.T) {
     let text = if i == 31 { "changed_tail" } else { "x" + i.to_string() }
     children.push(@seam.CstElement::Token(make_ident_token(text)))
   }
-  let right = try! @seam.CstNode::new_unclassified(@seam.RawKind(20), children)
+  let right = try! @seam.CstNode(@seam.RawKind(20), children)
   b.bench(fn() {
     let same = left == right
     b.keep(same)
@@ -109,7 +109,7 @@ fn emit_x_plus_1(builder : @seam.TreeBuilder) -> @seam.CstNode raise {
 /// Measures HashMap insert + one canonical token-text copy + CstToken::new.
 test "interner - intern_token cold miss" (b : @bench.T) {
   b.bench(fn() {
-    let interner = @seam.Interner::new()
+    let interner = @seam.Interner()
     let t = interner.intern_token(@seam.RawKind(9), "identifier_123")
     b.keep(t)
   })
@@ -119,7 +119,7 @@ test "interner - intern_token cold miss" (b : @bench.T) {
 /// Benchmark: Interner::intern_token - warm hit path (token already cached).
 /// Measures HashMap lookup only; no token-text copy or CstToken allocation.
 test "interner - intern_token warm hit" (b : @bench.T) {
-  let interner = @seam.Interner::new()
+  let interner = @seam.Interner()
   let _ = interner.intern_token(@seam.RawKind(9), "identifier_123")
   b.bench(fn() {
     let t = interner.intern_token(@seam.RawKind(9), "identifier_123")
@@ -145,7 +145,7 @@ test "TreeBuilder - x + 1" (b : @bench.T) {
 /// Overhead = warm-hit benchmark + miss cost for each distinct token.
 test "TreeBuilder (Tokens) - x + 1, cold interner" (b : @bench.T) {
   b.bench(fn() {
-    let interner = @seam.Interner::new()
+    let interner = @seam.Interner()
     let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
@@ -160,7 +160,7 @@ test "TreeBuilder (Tokens) - x + 1, cold interner" (b : @bench.T) {
 /// Benchmark: TreeBuilder (Tokens) on "x + 1" with a warm interner (subsequent parses).
 /// Models steady-state: all tokens already cached, every token is a hit.
 test "TreeBuilder (Tokens) - x + 1, warm interner" (b : @bench.T) {
-  let interner = @seam.Interner::new()
+  let interner = @seam.Interner()
   let warmup = @seam.TreeBuilder(
     @seam.RawKind(22),
     policy=cst_benchmark_policy,
@@ -207,7 +207,7 @@ test "TreeBuilder - 100 identical ident tokens" (b : @bench.T) {
 /// Benchmark: TreeBuilder (Tokens) with 100 identical ident tokens, warm interner.
 /// 1 miss + 99 hits; shows maximum deduplication benefit for tokens.
 test "TreeBuilder (Tokens) - 100 identical tokens, warm interner" (b : @bench.T) {
-  let interner = @seam.Interner::new()
+  let interner = @seam.Interner()
   let warmup = @seam.TreeBuilder(
     @seam.RawKind(22),
     policy=cst_benchmark_policy,
@@ -249,8 +249,8 @@ fn emit_x_plus_x(builder : @seam.TreeBuilder) -> @seam.CstNode raise {
 /// Benchmark: TreeBuilder (Full) on "x + x", cold interners (first parse).
 test "TreeBuilder (Full) - x + x, cold" (b : @bench.T) {
   b.bench(fn() {
-    let interner = @seam.Interner::new()
-    let ni = @seam.NodeInterner::new()
+    let interner = @seam.Interner()
+    let ni = @seam.NodeInterner()
     let builder = @seam.TreeBuilder(
       @seam.RawKind(22),
       policy=cst_benchmark_policy,
@@ -265,8 +265,8 @@ test "TreeBuilder (Full) - x + x, cold" (b : @bench.T) {
 /// Benchmark: TreeBuilder (Full) on "x + x", warm interners (subsequent parses).
 /// Both VarRef(x) nodes should hit the NodeInterner on second build.
 test "TreeBuilder (Full) - x + x, warm" (b : @bench.T) {
-  let interner = @seam.Interner::new()
-  let ni = @seam.NodeInterner::new()
+  let interner = @seam.Interner()
+  let ni = @seam.NodeInterner()
   let warmup = @seam.TreeBuilder(
     @seam.RawKind(22),
     policy=cst_benchmark_policy,
@@ -287,7 +287,7 @@ test "TreeBuilder (Full) - x + x, warm" (b : @bench.T) {
 ///|
 /// Benchmark: TreeBuilder (Tokens) on "x + x" for comparison.
 test "TreeBuilder (Tokens) - x + x, warm" (b : @bench.T) {
-  let interner = @seam.Interner::new()
+  let interner = @seam.Interner()
   let warmup = @seam.TreeBuilder(
     @seam.RawKind(22),
     policy=cst_benchmark_policy,
@@ -322,8 +322,8 @@ test "TreeBuilder (Disabled) - x + x" (b : @bench.T) {
 /// Benchmark: NodeInterner::intern_node cold miss.
 test "node_interner - intern_node cold miss" (b : @bench.T) {
   b.bench(fn() {
-    let ni = @seam.NodeInterner::new()
-    let node = try! @seam.CstNode::new_unclassified(@seam.RawKind(20), [
+    let ni = @seam.NodeInterner()
+    let node = try! @seam.CstNode(@seam.RawKind(20), [
       @seam.CstElement::Token(make_ident_token("x")),
     ])
     let r = ni.intern_node(node)
@@ -334,13 +334,13 @@ test "node_interner - intern_node cold miss" (b : @bench.T) {
 ///|
 /// Benchmark: NodeInterner::intern_node warm hit.
 test "node_interner - intern_node warm hit" (b : @bench.T) {
-  let ni = @seam.NodeInterner::new()
-  let node = try! @seam.CstNode::new_unclassified(@seam.RawKind(20), [
+  let ni = @seam.NodeInterner()
+  let node = try! @seam.CstNode(@seam.RawKind(20), [
     @seam.CstElement::Token(make_ident_token("x")),
   ])
   let _ = ni.intern_node(node)
   b.bench(fn() {
-    let node2 = try! @seam.CstNode::new_unclassified(@seam.RawKind(20), [
+    let node2 = try! @seam.CstNode(@seam.RawKind(20), [
       @seam.CstElement::Token(make_ident_token("x")),
     ])
     let r = ni.intern_node(node2)

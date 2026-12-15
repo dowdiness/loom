@@ -144,9 +144,7 @@ test "differential-fast: deterministic random edit sequences" {
       let incremental = @lambda.syntax_node_to_term(snap.syntax)
       let (cst, errors) = @lambda.parse_cst(source_id, new_source)
       if errors.length() == 0 {
-        let full_term = @lambda.syntax_node_to_term(
-          @seam.SyntaxNode::from_cst(cst),
-        )
+        let full_term = @lambda.syntax_node_to_term(@seam.SyntaxNode(cst))
         idf_assert_incremental_matches_full(
           incremental,
           full_term,
@@ -291,9 +289,7 @@ fn idf_assert_source_file_matches_full(
   full_cst : @seam.CstNode,
   context : String,
 ) -> Unit {
-  let full_term = @lambda.syntax_node_to_term(
-    @seam.SyntaxNode::from_cst(full_cst),
-  )
+  let full_term = @lambda.syntax_node_to_term(@seam.SyntaxNode(full_cst))
   if incr_term != full_term {
     abort(
       "Source-file differential mismatch (" +
@@ -350,9 +346,7 @@ test "differential-long: larger deterministic random edit sequences" {
       let incremental = @lambda.syntax_node_to_term(snap.syntax)
       let (cst, errors) = @lambda.parse_cst(source_id, new_source)
       if errors.length() == 0 {
-        let full_term = @lambda.syntax_node_to_term(
-          @seam.SyntaxNode::from_cst(cst),
-        )
+        let full_term = @lambda.syntax_node_to_term(@seam.SyntaxNode(cst))
         idf_assert_incremental_matches_full(
           incremental,
           full_term,

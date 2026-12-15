@@ -2,7 +2,7 @@
 test "error recovery: trailing comma in object" {
   let source_id = @diagnostic.SourceId("json-error-trailing-object")
   let (cst, diagnostics) = @json.parse_cst(source_id, "{\"a\": 1,}")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(tree.end() == "{\"a\": 1,}".length(), content="true")
   inspect(diagnostics.length() > 0, content="true")
 }
@@ -11,7 +11,7 @@ test "error recovery: trailing comma in object" {
 test "error recovery: trailing comma in array" {
   let source_id = @diagnostic.SourceId("json-error-trailing-array")
   let (cst, diagnostics) = @json.parse_cst(source_id, "[1,]")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(tree.end() == "[1,]".length(), content="true")
   inspect(diagnostics.length() > 0, content="true")
 }
@@ -20,7 +20,7 @@ test "error recovery: trailing comma in array" {
 test "error recovery: missing colon" {
   let source_id = @diagnostic.SourceId("json-error-missing-colon")
   let (cst, diagnostics) = @json.parse_cst(source_id, "{\"key\" 42}")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(tree.end() == "{\"key\" 42}".length(), content="true")
   inspect(diagnostics.length() > 0, content="true")
 }
@@ -29,7 +29,7 @@ test "error recovery: missing colon" {
 test "error recovery: missing closing brace" {
   let source_id = @diagnostic.SourceId("json-error-missing-object-close")
   let (cst, diagnostics) = @json.parse_cst(source_id, "{\"a\": 1")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(tree.end() == "{\"a\": 1".length(), content="true")
   inspect(diagnostics.length() > 0, content="true")
 }
@@ -38,7 +38,7 @@ test "error recovery: missing closing brace" {
 test "error recovery: empty input" {
   let source_id = @diagnostic.SourceId("json-error-empty")
   let (cst, diagnostics) = @json.parse_cst(source_id, "")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(tree.end(), content="0")
   inspect(diagnostics.length() > 0, content="true")
 }
@@ -47,7 +47,7 @@ test "error recovery: empty input" {
 test "error recovery: missing closing bracket" {
   let source_id = @diagnostic.SourceId("json-error-missing-array-close")
   let (cst, diagnostics) = @json.parse_cst(source_id, "[1, 2")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   inspect(tree.end() == "[1, 2".length(), content="true")
   inspect(diagnostics.length() > 0, content="true")
 }
@@ -76,7 +76,7 @@ test "error recovery: missing comma array CST shape stays wrapper-free" {
   let source_id = @diagnostic.SourceId("json-error-missing-array-comma-cst")
   let (cst, diagnostics) = @json.parse_cst(source_id, "[1 2]")
   inspect(diagnostics.length() > 0, content="true")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [array_node] => {
       inspect(
@@ -111,7 +111,7 @@ test "error recovery: trailing comma array CST shape stays wrapper-free" {
   let source_id = @diagnostic.SourceId("json-error-trailing-array-cst")
   let (cst, diagnostics) = @json.parse_cst(source_id, "[1,]")
   inspect(diagnostics.length() > 0, content="true")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [array_node] => {
       inspect(
@@ -137,7 +137,7 @@ test "error recovery: non-sync array element stays an error child" {
   let source_id = @diagnostic.SourceId("json-error-non-sync-array-element")
   let (cst, diagnostics) = @json.parse_cst(source_id, "[1, @, 2]")
   inspect(diagnostics.length() > 0, content="true")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [array_node] =>
       match array_node.children().to_array() {
@@ -175,7 +175,7 @@ test "error recovery: missing comma object CST shape stays wrapper-free" {
   let source_id = @diagnostic.SourceId("json-error-missing-object-comma-cst")
   let (cst, diagnostics) = @json.parse_cst(source_id, "{\"a\":1 \"b\":2}")
   inspect(diagnostics.length() > 0, content="true")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [object_node] => {
       inspect(
@@ -204,7 +204,7 @@ test "error recovery: trailing comma object CST shape stays wrapper-free" {
   let source_id = @diagnostic.SourceId("json-error-trailing-object-cst")
   let (cst, diagnostics) = @json.parse_cst(source_id, "{\"a\":1,}")
   inspect(diagnostics.length() > 0, content="true")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [object_node] => {
       inspect(

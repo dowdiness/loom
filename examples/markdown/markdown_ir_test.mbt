@@ -17,7 +17,7 @@ fn experimental_markdown_ir_from_cst_with_diagnostics(
 ) -> @markdown.MarkdownIR {
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
 }
@@ -393,7 +393,7 @@ test "experimental MarkdownIR: child syntax lowering keeps document-relative esc
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   let paragraphs : Array[@seam.SyntaxNode] = syntax
     .children()
     .iter()

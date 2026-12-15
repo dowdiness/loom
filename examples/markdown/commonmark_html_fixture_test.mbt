@@ -35,7 +35,7 @@ fn CommonMarkHtmlFixture::ir(
   let (cst, diagnostics) = @markdown.parse_cst(source_id, self.source)
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
 }
@@ -296,7 +296,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer supports setext headings
   )
   let blockquote_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(blockquote_cst),
+    @seam.SyntaxNode(blockquote_cst),
     blockquote_diagnostics,
   )
   inspect(
@@ -307,7 +307,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer supports setext headings
   let (list_cst, list_diagnostics) = @markdown.parse_cst(source_id, list_item)
   let list_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(list_cst),
+    @seam.SyntaxNode(list_cst),
     list_diagnostics,
   )
   inspect(
@@ -336,7 +336,7 @@ test "experimental MarkdownIR: setext underline must fill its whole line" {
     let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
     let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
       source_id,
-      @seam.SyntaxNode::from_cst(cst),
+      @seam.SyntaxNode(cst),
       diagnostics,
     )
     assert_eq(
@@ -353,7 +353,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer escapes text code and li
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -377,7 +377,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer preserves whitespace-onl
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -401,7 +401,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps tab continuation i
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -424,7 +424,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer stops list code block be
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -450,7 +450,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps quoted tab-indente
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -475,7 +475,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer preserves extra code ind
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -501,7 +501,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps column-relative bl
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -522,7 +522,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer normalizes tab paragraph
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -544,7 +544,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps tab-indented marke
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -564,7 +564,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer uses loose list spread" 
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -592,7 +592,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps multi-item nested 
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -620,7 +620,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer resumes top-level list a
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -648,7 +648,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps mixed-marker loose
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -674,7 +674,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer preserves marker-change 
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -705,7 +705,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer leaves empty loose list 
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -731,7 +731,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps quoted loose list 
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -761,7 +761,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps non-one quoted ord
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(

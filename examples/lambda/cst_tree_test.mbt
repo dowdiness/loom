@@ -18,7 +18,7 @@ fn test_parse_cst(source : String) -> @seam.CstNode {
 ///|
 fn test_parse_syntax(source : String) -> @seam.SyntaxNode {
   let (cst, _) = @lambda.parse_cst(cst_tree_test_source_id(), source)
-  @seam.SyntaxNode::from_cst(cst)
+  @seam.SyntaxNode(cst)
 }
 
 // ============================================================================
@@ -477,8 +477,8 @@ test "cst: position comparison" {
 test "cst: structural sharing - identical CstNodes are equal" {
   let cst1 = test_parse_cst("x")
   let cst2 = test_parse_cst("x")
-  let root1 = @seam.SyntaxNode::from_cst(cst1)
-  let root2 = @seam.SyntaxNode::from_cst(cst2)
+  let root1 = @seam.SyntaxNode(cst1)
+  let root2 = @seam.SyntaxNode(cst2)
   let node1 = root1.first_child().unwrap()
   let node2 = root2.first_child().unwrap()
   inspect(node1.cst_node() == node2.cst_node(), content="true")
@@ -518,7 +518,7 @@ test "cst: error recovery - missing param produces ErrorToken" {
   )
   inspect(diagnostics.length() > 0, content="true")
   // Should still have SourceFile > LambdaExpr structure
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
   let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="LambdaExpr")
@@ -529,7 +529,7 @@ test "cst: error recovery - extra tokens wrapped in ErrorNode" {
   let (cst, diagnostics) = @lambda.parse_cst(cst_tree_test_source_id(), "42 )")
   inspect(diagnostics.length() > 0, content="true")
   // SourceFile should have IntLiteral + ErrorNode
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let mut found_int = false
   let mut found_error = false
   for child in root.children() {
@@ -550,7 +550,7 @@ test "cst: error recovery - missing else in if" {
     "if x then y",
   )
   inspect(diagnostics.length() > 0, content="true")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
   let child = root.first_child().unwrap()
   inspect(@syntax.SyntaxKind::from_raw(child.kind()), content="IfExpr")
@@ -571,7 +571,7 @@ test "cst: error recovery - multiple errors" {
   )
   // Should have at least 2 errors: missing param, extra ")"
   inspect(diagnostics.length() >= 2, content="true")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
 }
 
@@ -588,7 +588,7 @@ test "cst: error recovery preserves valid input" {
     )
     inspect(diagnostics.length(), content="0")
     // Just verify the tree is valid
-    let root = @seam.SyntaxNode::from_cst(recovered)
+    let root = @seam.SyntaxNode(recovered)
     inspect(@syntax.SyntaxKind::from_raw(root.kind()), content="SourceFile")
   }
 }
@@ -711,7 +711,7 @@ test "source file: leading newlines before def + final expression" {
     "\nlet id = 1\nid",
   )
   inspect(diagnostics.length(), content="0")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let node_kinds : Array[String] = []
   for child in root.children() {
     node_kinds.push(@syntax.SyntaxKind::from_raw(child.kind()).to_string())
@@ -724,7 +724,7 @@ test "source file: trailing tokens after final expression produce error" {
   // "1 )" has a trailing ')' that can't be part of any expression
   let (cst, diagnostics) = @lambda.parse_cst(cst_tree_test_source_id(), "1 )")
   inspect(diagnostics.length() > 0, content="true")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let node_kinds : Array[String] = []
   for child in root.children() {
     node_kinds.push(@syntax.SyntaxKind::from_raw(child.kind()).to_string())
@@ -740,7 +740,7 @@ test "source file: in is a valid identifier after deprecation" {
     "1 in x",
   )
   inspect(diagnostics.length(), content="0")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let node_kinds : Array[String] = []
   for child in root.children() {
     node_kinds.push(@syntax.SyntaxKind::from_raw(child.kind()).to_string())

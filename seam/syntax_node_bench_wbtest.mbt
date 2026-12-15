@@ -27,26 +27,26 @@ fn make_position_tree(
       )
     }
   }
-  CstNode::new_unclassified(RawKind(21), children)
+  CstNode(RawKind(21), children)
 }
 
 ///|
 test "bench: token_at_offset interior hit mid-tree" (b : @bench.T) {
-  let root = SyntaxNode::from_cst(make_position_tree(6, 10, 2))
+  let root = SyntaxNode(make_position_tree(6, 10, 2))
   let mid_interior = root.end() / 2 + 1 // odd → strict interior
   b.bench(fn() { b.keep(root.token_at_offset(mid_interior)) })
 }
 
 ///|
 test "bench: token_at_offset boundary Between mid-tree" (b : @bench.T) {
-  let root = SyntaxNode::from_cst(make_position_tree(6, 10, 2))
+  let root = SyntaxNode(make_position_tree(6, 10, 2))
   let mid_boundary = root.end() / 2 // even → between two tokens
   b.bench(fn() { b.keep(root.token_at_offset(mid_boundary)) })
 }
 
 ///|
 test "bench: token_at_offset out-of-range miss (full scan)" (b : @bench.T) {
-  let root = SyntaxNode::from_cst(make_position_tree(6, 10, 2))
+  let root = SyntaxNode(make_position_tree(6, 10, 2))
   let beyond = root.end() + 5
   b.bench(fn() { b.keep(root.token_at_offset(beyond)) })
 }
