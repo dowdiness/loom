@@ -35,9 +35,7 @@ fn assert_list_incremental_parity(
   )
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
-  let (direct_cst, direct_diagnostics) = try! @markdown.parse_cst(
-    source_id, updated,
-  )
+  let (direct_cst, direct_diagnostics) = @markdown.parse_cst(source_id, updated)
   let direct_syntax = @seam.SyntaxNode::from_cst(direct_cst)
   if incremental_syntax.cst_node() != direct_cst {
     fail(

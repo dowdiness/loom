@@ -3,9 +3,7 @@ fn entity_reference_ir(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> MarkdownIR {
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("entity reference fixture parse failed")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),

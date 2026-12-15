@@ -18,7 +18,7 @@ fn benchmark_consecutive_reference_definition_tokenize(
 ) -> Unit {
   let source = consecutive_reference_definitions_source(count)
   b.bench(fn() {
-    let tokens = tokenize(source) catch { _ => abort("lex failed") }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }
@@ -33,9 +33,7 @@ fn benchmark_consecutive_reference_definition_parse(
     "markdown-reference-definition-performance",
   )
   b.bench(fn() {
-    let parsed = parse_cst(source_id, source) catch {
-      _ => abort("reference-definition parse failed")
-    }
+    let parsed = parse_cst(source_id, source)
     b.keep(parsed)
   })
 }
@@ -43,7 +41,7 @@ fn benchmark_consecutive_reference_definition_parse(
 ///|
 fn consecutive_reference_definition_lookahead_work(
   count : Int32,
-) -> (Int32, Int32, Int32) raise {
+) -> (Int32, Int32, Int32) {
   let source = consecutive_reference_definitions_source(count)
   let tokens = tokenize(source)
   let starts = wbtest_build_starts(tokens)

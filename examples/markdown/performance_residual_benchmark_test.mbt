@@ -227,16 +227,14 @@ fn perf_residual_syntax(source : String) -> @seam.SyntaxNode {
   let (cst, _) = @markdown.parse_cst(
     @diagnostic.SourceId("markdown-performance-residual"),
     source,
-  ) catch {
-    _ => abort("residual performance parse failed")
-  }
+  )
   @seam.SyntaxNode::from_cst(cst)
 }
 
 ///|
 fn bench_perf_residual_tokenize(b : @bench.T, source : String) -> Unit {
   b.bench(fn() {
-    let tokens = @markdown.tokenize(source) catch { _ => abort("lex failed") }
+    let tokens = @markdown.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -247,9 +245,7 @@ fn bench_perf_residual_cst(b : @bench.T, source : String) -> Unit {
     let (cst, diagnostics) = @markdown.parse_cst(
       @diagnostic.SourceId("markdown-performance-residual"),
       source,
-    ) catch {
-      _ => abort("residual performance parse failed")
-    }
+    )
     b.keep(cst)
     b.keep(diagnostics)
   })
@@ -259,7 +255,7 @@ fn bench_perf_residual_cst(b : @bench.T, source : String) -> Unit {
 fn bench_perf_residual_ast(b : @bench.T, source : String) -> Unit {
   b.bench(fn() {
     b.keep(
-      try! @markdown.parse_block_ast(
+      @markdown.parse_block_ast(
         @diagnostic.SourceId("markdown-performance-residual"),
         source,
       ),
@@ -329,7 +325,7 @@ fn bench_perf_residual_syntax_cycle(
   b : @bench.T,
   fixture : PerfResidualEditFixture,
 ) -> Unit {
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-performance-residual-edit"),
     fixture.source,
     @markdown.markdown_language,
@@ -337,9 +333,9 @@ fn bench_perf_residual_syntax_cycle(
   let syntax = parser.syntax_tree()
   ignore(syntax.read_or_abort())
   b.bench(fn() {
-    try! apply_test_edit(parser, fixture.edit, fixture.edited)
+    apply_test_edit(parser, fixture.edit, fixture.edited)
     b.keep(syntax.read_or_abort())
-    try! apply_test_edit(parser, fixture.edit, fixture.source)
+    apply_test_edit(parser, fixture.edit, fixture.source)
     b.keep(syntax.read_or_abort())
   })
 }
@@ -381,13 +377,13 @@ test "perf residual: 10k edit matrix covers position and block kind" {
   assert_true(cases[2].edit.start < source_length * 3 / 4)
   assert_true(cases[3].edit.start > source_length * 9 / 10)
   for fixture in cases {
-    let incremental = try! @reactive.ReactiveParser(
+    let incremental = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown-performance-residual-parity"),
       fixture.source,
       @markdown.markdown_language,
     )
     apply_test_edit(incremental, fixture.edit, fixture.edited)
-    let fresh = try! @reactive.ReactiveParser(
+    let fresh = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown-performance-residual-parity"),
       fixture.edited,
       @markdown.markdown_language,

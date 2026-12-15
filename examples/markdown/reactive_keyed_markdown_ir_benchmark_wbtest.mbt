@@ -114,16 +114,16 @@ fn benchmark_reactive_keyed_markdown_ir_direct(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-reactive-keyed-benchmark-direct"),
     input.source,
     markdown_language,
   )
   ignore(reactive_keyed_markdown_ir_benchmark_direct_read(parser))
   b.bench(() => {
-    try! apply_test_edit(parser, input.edit, input.edited)
+    apply_test_edit(parser, input.edit, input.edited)
     b.keep(reactive_keyed_markdown_ir_benchmark_direct_read(parser))
-    try! apply_test_edit(parser, input.edit, input.source)
+    apply_test_edit(parser, input.edit, input.source)
     b.keep(reactive_keyed_markdown_ir_benchmark_direct_read(parser))
   })
 }
@@ -135,7 +135,7 @@ fn benchmark_reactive_keyed_markdown_ir_shell(
   instrumented : Bool,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-reactive-keyed-benchmark-shell"),
     input.source,
     markdown_language,
@@ -146,9 +146,9 @@ fn benchmark_reactive_keyed_markdown_ir_shell(
     attach_reactive_keyed_markdown_ir(parser)
   }
   b.bench(() => {
-    try! apply_test_edit(parser, input.edit, input.edited)
+    apply_test_edit(parser, input.edit, input.edited)
     b.keep(shell.read())
-    try! apply_test_edit(parser, input.edit, input.source)
+    apply_test_edit(parser, input.edit, input.source)
     b.keep(shell.read())
   })
   shell.dispose()
@@ -160,16 +160,16 @@ fn benchmark_reactive_keyed_markdown_direct_block(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-reactive-keyed-benchmark-direct-block"),
     input.source,
     markdown_language,
   )
   ignore(reactive_keyed_markdown_ir_benchmark_direct_block_read(parser))
   b.bench(() => {
-    try! apply_test_edit(parser, input.edit, input.edited)
+    apply_test_edit(parser, input.edit, input.edited)
     b.keep(reactive_keyed_markdown_ir_benchmark_direct_block_read(parser))
-    try! apply_test_edit(parser, input.edit, input.source)
+    apply_test_edit(parser, input.edit, input.source)
     b.keep(reactive_keyed_markdown_ir_benchmark_direct_block_read(parser))
   })
 }
@@ -180,16 +180,16 @@ fn benchmark_markdown_projection_attachment(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-projection-attachment-benchmark"),
     input.source,
     markdown_language,
   )
   let attachment = attach_markdown_projection(parser)
   b.bench(() => {
-    try! apply_test_edit(parser, input.edit, input.edited)
+    apply_test_edit(parser, input.edit, input.edited)
     b.keep(attachment.projection())
-    try! apply_test_edit(parser, input.edit, input.source)
+    apply_test_edit(parser, input.edit, input.source)
     b.keep(attachment.projection())
   })
   attachment.dispose()
@@ -201,7 +201,7 @@ fn benchmark_markdown_semantic_attachment_input(
   input : ReactiveKeyedMarkdownIRBenchmarkInput,
   source_id : String,
 ) -> Unit {
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId(source_id),
     input.source,
     markdown_language,
@@ -211,9 +211,9 @@ fn benchmark_markdown_semantic_attachment_input(
   )
   ignore(attachment.document())
   b.bench(() => {
-    try! apply_test_edit(parser, input.edit, input.edited)
+    apply_test_edit(parser, input.edit, input.edited)
     b.keep(attachment.document())
-    try! apply_test_edit(parser, input.edit, input.source)
+    apply_test_edit(parser, input.edit, input.source)
     b.keep(attachment.document())
   })
   attachment.dispose()
@@ -237,16 +237,16 @@ fn benchmark_markdown_semantic_direct(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-semantic-direct-benchmark"),
     input.source,
     markdown_language,
   )
   ignore(markdown_semantic_benchmark_direct_read(parser))
   b.bench(() => {
-    try! apply_test_edit(parser, input.edit, input.edited)
+    apply_test_edit(parser, input.edit, input.edited)
     b.keep(markdown_semantic_benchmark_direct_read(parser))
-    try! apply_test_edit(parser, input.edit, input.source)
+    apply_test_edit(parser, input.edit, input.source)
     b.keep(markdown_semantic_benchmark_direct_read(parser))
   })
 }
@@ -257,7 +257,7 @@ fn benchmark_markdown_direct_initial_read(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-direct-initial-read-benchmark"),
     input.source,
     markdown_language,
@@ -271,7 +271,7 @@ fn benchmark_markdown_syntax_direct_initial_read(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-syntax-direct-initial-read-benchmark"),
     input.source,
     markdown_language,
@@ -285,7 +285,7 @@ fn benchmark_markdown_semantic_initial_read(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-semantic-initial-read-benchmark"),
     input.source,
     markdown_language,
@@ -305,7 +305,7 @@ fn benchmark_markdown_projection_initial_read(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-projection-initial-read-benchmark"),
     input.source,
     markdown_language,
@@ -323,16 +323,16 @@ fn benchmark_markdown_compatibility_block_parser(
   block_count : Int32,
 ) -> Unit {
   let input = reactive_keyed_markdown_ir_benchmark_input(block_count)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-compatibility-block-benchmark"),
     input.source,
     markdown_language,
   )
   ignore(parser_block_ast(parser))
   b.bench(() => {
-    try! apply_test_edit(parser, input.edit, input.edited)
+    apply_test_edit(parser, input.edit, input.edited)
     b.keep(parser_block_ast(parser))
-    try! apply_test_edit(parser, input.edit, input.source)
+    apply_test_edit(parser, input.edit, input.source)
     b.keep(parser_block_ast(parser))
   })
 }

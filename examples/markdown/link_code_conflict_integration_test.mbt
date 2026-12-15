@@ -1,9 +1,7 @@
 ///|
 fn issue_892_ir(source : String) -> @markdown.MarkdownIR raise {
   let source_id = @diagnostic.SourceId("markdown-issue-892")
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
-    _ => abort("Issue #892 parse failed: " + source)
-  }
+  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   assert_eq(diagnostics.length(), 0)
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,

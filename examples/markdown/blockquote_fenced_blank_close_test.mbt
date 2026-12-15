@@ -7,7 +7,7 @@ fn assert_commonmark_blockquote_fenced_blank_close(
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-blockquote-fenced-blank-close-" + label,
   )
-  let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   assert_true(diagnostics.is_empty())
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,

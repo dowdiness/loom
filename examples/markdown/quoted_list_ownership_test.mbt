@@ -191,7 +191,7 @@ test "issue 966 quoted-list ownership matches CommonMark HTML and CST" {
     let source_id = @diagnostic.SourceId(
       "markdown-quoted-list-ownership-" + label,
     )
-    let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
+    let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
     assert_true(diagnostics.is_empty())
     let root = @seam.SyntaxNode::from_cst(cst)
     quoted_ownership_assert_cst(label, source, root)

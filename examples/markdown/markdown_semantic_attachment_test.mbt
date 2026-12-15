@@ -3,7 +3,7 @@ fn markdown_semantic_attachment_test_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  try! @reactive.ReactiveParser(source_id, source, @markdown.markdown_language)
+  @reactive.ReactiveParser(source_id, source, @markdown.markdown_language)
 }
 
 ///|
@@ -34,7 +34,7 @@ fn markdown_semantic_attachment_test_replace_all(
   current : String,
   updated : String,
 ) -> Unit {
-  try! apply_test_edit(
+  apply_test_edit(
     parser,
     TestEdit::new(0, current.length(), updated.length()),
     updated,

@@ -96,7 +96,7 @@ fn delimiter_plan_new_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  try! @reactive.ReactiveParser(source_id, source, markdown_language)
+  @reactive.ReactiveParser(source_id, source, markdown_language)
 }
 
 ///|
@@ -141,9 +141,7 @@ fn delimiter_plan_parse_cst(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> (@seam.CstNode, @loom.DiagnosticSet) {
-  parse_cst(source_id, source) catch {
-    _ => abort("delimiter-plan representative parse failed")
-  }
+  parse_cst(source_id, source)
 }
 
 ///|
@@ -210,11 +208,11 @@ test "delimiter prototype: incremental edit and restore match fresh parses" {
   )
   let (source, edited, edit) = delimiter_plan_edit_fixture()
   let parser = delimiter_plan_new_parser(source_id, source)
-  try! apply_test_edit(parser, edit, edited)
+  apply_test_edit(parser, edit, edited)
   assert_delimiter_plan_parser_matches_fresh(
     source_id, "after edit", parser, edited,
   )
-  try! apply_test_edit(parser, edit, source)
+  apply_test_edit(parser, edit, source)
   assert_delimiter_plan_parser_matches_fresh(
     source_id, "after restore", parser, source,
   )
@@ -279,9 +277,7 @@ test "delimiter prototype: fenced-code control CST" (b : @bench.T) {
 test "delimiter prototype: representative tokenize only" (b : @bench.T) {
   let source = delimiter_plan_representative_excerpt()
   b.bench(() => {
-    let tokens = tokenize(source) catch {
-      _ => abort("delimiter-plan representative tokenize failed")
-    }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }
@@ -297,9 +293,9 @@ test "delimiter prototype: representative incremental edit and restore" (
   let parser = delimiter_plan_new_parser(source_id, source)
   ignore(parser.syntax_tree().read_or_abort())
   b.bench(() => {
-    try! apply_test_edit(parser, edit, edited)
+    apply_test_edit(parser, edit, edited)
     b.keep(parser.syntax_tree().read_or_abort())
-    try! apply_test_edit(parser, edit, source)
+    apply_test_edit(parser, edit, source)
     b.keep(parser.syntax_tree().read_or_abort())
   })
 }

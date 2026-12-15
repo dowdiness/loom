@@ -4,7 +4,7 @@ fn reference_candidate_semantics_ir(
   extensions~ : @markdown.MarkdownExtensions = @markdown.MarkdownExtensions::none(),
 ) -> @markdown.MarkdownIR raise {
   let source_id = @diagnostic.SourceId("markdown-reference-candidate-semantics")
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     source_id, source, @markdown.markdown_language,
   )
   let snapshot = parser.snapshot().read_or_abort()

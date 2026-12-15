@@ -3,7 +3,7 @@ fn reactive_keyed_markdown_test_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  try! @reactive.ReactiveParser(source_id, source, markdown_language)
+  @reactive.ReactiveParser(source_id, source, markdown_language)
 }
 
 ///|

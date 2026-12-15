@@ -1,9 +1,7 @@
 ///|
 fn reference_definition_ir_from_source(source : String) -> MarkdownIR {
   let source_id = @diagnostic.SourceId("markdown-reference-definition-basic")
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("Markdown reference-definition parse failed")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),
@@ -14,9 +12,7 @@ fn reference_definition_ir_from_source(source : String) -> MarkdownIR {
 ///|
 fn reference_definition_syntax_from_source(source : String) -> @seam.SyntaxNode {
   let source_id = @diagnostic.SourceId("markdown-reference-definition-table")
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("Markdown reference-definition syntax parse failed")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   guard diagnostics.length() == 0 else {
     abort("reference-definition syntax unexpectedly produced diagnostics")
   }
@@ -411,9 +407,7 @@ test "reference definition: CommonMark 201 invalid angle destination remains dia
   let source_id = @diagnostic.SourceId(
     "markdown-reference-definition-commonmark-201",
   )
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("CommonMark 201 parse failed")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   assert_true(diagnostics.is_empty())
   let syntax = @seam.SyntaxNode::from_cst(cst)
   debug_inspect(reference_definition_node_texts(source), content="[]")
@@ -504,9 +498,7 @@ test "reference definition: CommonMark 211 indented candidate remains code" {
   let source_id = @diagnostic.SourceId(
     "markdown-reference-definition-commonmark-211",
   )
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("CommonMark 211 parse failed")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   assert_true(diagnostics.is_empty())
   inspect(
     experimental_markdown_ir_to_commonmark_html(
@@ -526,9 +518,7 @@ test "reference definition: CommonMark 195 multiline title remains semantic" {
   let source_id = @diagnostic.SourceId(
     "markdown-reference-definition-commonmark-195",
   )
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("CommonMark 195 parse failed")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   assert_true(diagnostics.is_empty())
   inspect(
     experimental_markdown_ir_to_commonmark_html(

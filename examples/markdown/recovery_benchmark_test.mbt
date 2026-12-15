@@ -43,9 +43,7 @@ fn recovery_benchmark_parse_to_syntax(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @seam.SyntaxNode {
-  let (cst, _) = @markdown.parse_cst(source_id, source) catch {
-    _ => abort("parse failed")
-  }
+  let (cst, _) = @markdown.parse_cst(source_id, source)
   @seam.SyntaxNode::from_cst(cst)
 }
 

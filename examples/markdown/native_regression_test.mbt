@@ -6,7 +6,7 @@ test "native regression: CommonMark 254 list-relative quote makes progress" {
     "markdown-native-regression-commonmark-254-minimal",
   )
   let source = "1.  \n    > y\n"
-  let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let syntax = @seam.SyntaxNode::from_cst(cst)
   inspect(syntax.text(), content=source)
   inspect(diagnostics.is_empty(), content="true")
@@ -51,7 +51,7 @@ test "native regression: CommonMark 254 full input completes" {
     "        indented code\n" +
     "\n" +
     "    > A block quote.\n"
-  let (cst, diagnostics) = try! @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   inspect(@seam.SyntaxNode::from_cst(cst).text(), content=source)
   inspect(diagnostics.is_empty(), content="true")
 }
