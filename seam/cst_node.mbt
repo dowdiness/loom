@@ -28,13 +28,13 @@ pub impl Show for RawKind with fn output(self, logger) {
 ///   after construction. Package internals must never mutate these fields after
 ///   construction; doing so invalidates the equality and hash semantics.
 #derive(Debug(ignore=[String]))
-pub struct CstToken {
+struct CstToken {
   kind : RawKind
-  priv source : String
-  priv start : Int32
-  priv end : Int32
-  priv hash : Int32
-  priv source_backed : Bool
+  source : String
+  start : Int32
+  end : Int32
+  hash : Int32
+  source_backed : Bool
 }
 
 ///|
@@ -59,6 +59,12 @@ fn CstToken::synthetic_zero_width(kind : RawKind) -> CstToken {
   let RawKind(k) = kind
   let h = combine_hash(combine_hash(k, string_hash(text)), 0)
   { kind, source: text, start: 0, end: 0, hash: h, source_backed: false, }
+}
+
+///|
+/// Return the language-agnostic kind of this token.
+pub fn CstToken::kind(self : CstToken) -> RawKind {
+  self.kind
 }
 
 ///|
@@ -259,25 +265,17 @@ struct CstNode {
 }
 
 ///|
-/// Create a classified CstNode.
+/// Create a CstNode.
 ///
 /// The child array is copied before it is retained. Every node child must use
-/// an equivalent metadata policy.
+/// an equivalent metadata policy. Defaults to `CstMetadataPolicy::unclassified()`
+/// when `policy` is omitted.
 pub fn CstNode::CstNode(
   kind : RawKind,
   children : Array[CstElement],
-  policy~ : CstMetadataPolicy,
+  policy~ : CstMetadataPolicy = CstMetadataPolicy::unclassified(),
 ) -> CstNode raise Failure {
   CstNode::new_owned(kind, children.copy(), policy~)
-}
-
-///|
-/// Create a language-agnostic CstNode using the canonical unclassified policy.
-pub fn CstNode::new_unclassified(
-  kind : RawKind,
-  children : Array[CstElement],
-) -> CstNode raise Failure {
-  CstNode(kind, children, policy=CstMetadataPolicy::unclassified())
 }
 
 ///|

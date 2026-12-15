@@ -1003,9 +1003,7 @@ test "source file: incremental parse == full reparse after first def edit" {
     imperative_parser_test_source_id(),
     "let id = 5\nlet const = 2\nid",
   )
-  let full_term = @lambda.syntax_node_to_term(
-    @seam.SyntaxNode::from_cst(full_cst),
-  )
+  let full_term = @lambda.syntax_node_to_term(@seam.SyntaxNode(full_cst))
   inspect(@ast.print_term(incr_term), content=@ast.print_term(full_term))
 }
 

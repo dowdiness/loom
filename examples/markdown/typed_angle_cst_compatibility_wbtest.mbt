@@ -53,7 +53,7 @@ fn typed_angle_fixture(
   ) catch {
     _ => abort("typed angle fixture document construction failed")
   }
-  @seam.SyntaxNode::from_cst(document)
+  @seam.SyntaxNode(document)
 }
 
 ///|
@@ -100,7 +100,7 @@ fn typed_angle_fixture_document(
   ) catch {
     _ => abort("typed angle fixture document construction failed")
   }
-  @seam.SyntaxNode::from_cst(document)
+  @seam.SyntaxNode(document)
 }
 
 ///|
@@ -145,7 +145,7 @@ test "typed angle fixture nodes compose under the markdown_spec metadata domain"
     [@seam.CstElement::Node(paragraph)],
     policy~,
   )
-  let syntax = @seam.SyntaxNode::from_cst(document)
+  let syntax = @seam.SyntaxNode(document)
   assert_eq(syntax.text(), source)
   assert_eq(syntax.children().count(), 1)
 }

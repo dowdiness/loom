@@ -347,7 +347,7 @@ fn lower_local_unresolved_block(
   source_id : @diagnostic.SourceId,
   cst : @seam.CstNode,
 ) -> LocalBlockPlan {
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let source = root.text()
   let reference_candidates : Array[LocalReferenceCandidate] = []
   let context : MarkdownIRLoweringContext = {

@@ -78,7 +78,7 @@ fn assert_image_incremental_completion_parity(
   assert_eq(diagnostics.length(), 0)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   assert_image_incremental_completion_grade(ir)
@@ -241,7 +241,7 @@ test "link and image mdast adapters render only typed MarkdownIR data" {
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   let expected_mdast =
@@ -259,7 +259,7 @@ test "unresolved shortcut and invalid direct link remain literal text" {
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   let expected_mdast =
@@ -283,7 +283,7 @@ test "malformed nested reference delimiters remain literal without recovery" {
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   let expected_mdast =
@@ -312,7 +312,7 @@ test "link indexing preserves an immediately following emphasis opener" {
     let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
     let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
       source_id,
-      @seam.SyntaxNode::from_cst(cst),
+      @seam.SyntaxNode(cst),
       diagnostics,
     )
     inspect(

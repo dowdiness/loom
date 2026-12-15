@@ -357,7 +357,7 @@ test "Markdown adversarial complexity fixtures preserve complete source" {
       ),
       source,
     )
-    assert_eq(@seam.SyntaxNode::from_cst(cst).text(), source)
+    assert_eq(@seam.SyntaxNode(cst).text(), source)
   }
 }
 
@@ -372,7 +372,7 @@ test "Markdown adversarial nested-link fixtures preserve link semantics" {
     assert_true(diagnostics.is_empty())
     let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
       source_id,
-      @seam.SyntaxNode::from_cst(cst),
+      @seam.SyntaxNode(cst),
       diagnostics,
     )
     let expected = "<p>" +

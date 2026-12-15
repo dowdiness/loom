@@ -20,7 +20,7 @@ fn code_block_value_test_syntax(source : String) -> @seam.SyntaxNode {
   guard diagnostics.is_empty() else {
     abort("code-block performance fixture must parse without diagnostics")
   }
-  @seam.SyntaxNode::from_cst(cst)
+  @seam.SyntaxNode(cst)
 }
 
 ///|
@@ -96,9 +96,7 @@ test "code block value: source-backed indented corpus performs zero reconstructi
 
 ///|
 test "code block value: token-free compatibility tree uses reconstruction fallback" {
-  let empty = @seam.SyntaxNode::from_cst(
-    @seam.CstNode::new_unclassified(CodeBlockNode.to_raw(), []),
-  )
+  let empty = @seam.SyntaxNode(@seam.CstNode(CodeBlockNode.to_raw(), []))
   let mut source_reconstructions = 0
   let source = code_block_source_with_fallback(empty, fn() {
     source_reconstructions = source_reconstructions + 1
@@ -110,8 +108,8 @@ test "code block value: token-free compatibility tree uses reconstruction fallba
 
 ///|
 test "code block value: token-local backing string uses reconstruction fallback" {
-  let token_local = @seam.SyntaxNode::from_cst(
-    @seam.CstNode::new_unclassified(CodeBlockNode.to_raw(), [
+  let token_local = @seam.SyntaxNode(
+    @seam.CstNode(CodeBlockNode.to_raw(), [
       @seam.CstElement::Token(
         @seam.CstToken::CstToken(IndentationToken.to_raw(), "    "),
       ),

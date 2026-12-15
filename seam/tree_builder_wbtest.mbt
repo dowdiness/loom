@@ -86,7 +86,7 @@ test "TreeBuilder: distinct node kinds token kinds and text stay distinct" {
       builder.finish_node()
     }
   })
-  let syntax = SyntaxNode::from_cst(cst)
+  let syntax = SyntaxNode(cst)
   let actual = syntax
     .children()
     .map(node => {
@@ -107,7 +107,7 @@ test "TreeBuilder: identical leaves have distinct structural positions" {
       builder.finish_node()
     }
   })
-  let syntax = SyntaxNode::from_cst(cst)
+  let syntax = SyntaxNode(cst)
   let spans = syntax
     .deep_tokens()
     .map(token => (token.start(), token.end()))
@@ -186,7 +186,7 @@ test "TreeBuilder: reuse_node copies token backing source" {
     RawKind(9),
     old_source.legacy_view(start=7, end=11),
   )
-  let reused = CstNode::new_unclassified(RawKind(1), [CstElement::Token(token)])
+  let reused = CstNode(RawKind(1), [CstElement::Token(token)])
   let root = build_test_tree(RawKind(0), builder => builder.reuse_node(reused))
   match root.children[0] {
     CstElement::Node(node) =>
@@ -352,7 +352,7 @@ test "TreeBuilder keeps >8 same-kind siblings flat with offset index" {
   }
   inspect(parent.children.length(), content="16")
   assert_true(parent.child_ends is Some(_))
-  let syn = SyntaxNode::from_cst(tree)
+  let syn = SyntaxNode(tree)
   let parent_syn = syn.first_child().unwrap()
   inspect(parent_syn.children().count(), content="16")
 }
@@ -368,7 +368,7 @@ test "TreeBuilder preserves offsets for >8 siblings" {
     }
     builder.finish_node()
   })
-  let syn = SyntaxNode::from_cst(tree)
+  let syn = SyntaxNode(tree)
   let parent_syn = syn.first_child().unwrap()
   let children = parent_syn.children().to_array()
   inspect(children.length(), content="12")

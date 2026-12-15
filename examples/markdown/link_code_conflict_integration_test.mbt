@@ -5,7 +5,7 @@ fn issue_892_ir(source : String) -> @markdown.MarkdownIR raise {
   assert_eq(diagnostics.length(), 0)
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
 }

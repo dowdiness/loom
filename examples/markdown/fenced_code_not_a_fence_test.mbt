@@ -11,7 +11,7 @@ fn assert_commonmark_fenced_not_a_fence(
   assert_true(diagnostics.is_empty())
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   let actual = match

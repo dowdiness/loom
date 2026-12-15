@@ -562,7 +562,7 @@ test "parse_term: empty file" {
 ///|
 test "desugar fn with params to nested Lam" {
   let (cst, _) = parse_cst_or_fail_parser("fn f(x, y) { x + y }\nf 1 2")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(tree)
   let printed = @ast.print_term(term)
   inspect(printed.contains("let f = (x) => (y) =>"), content="true")
@@ -571,7 +571,7 @@ test "desugar fn with params to nested Lam" {
 ///|
 test "desugar let without params unchanged" {
   let (cst, _) = parse_cst_or_fail_parser("let x = 42\nx")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(tree)
   inspect(
     term,
@@ -586,7 +586,7 @@ test "desugar let without params unchanged" {
 ///|
 test "desugar block expr" {
   let (cst, _) = parse_cst_or_fail_parser("{ let a = 1; a + 1 }")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(tree)
   inspect(
     term,
@@ -599,7 +599,7 @@ test "desugar block expr" {
 ///|
 test "desugar block expr only" {
   let (cst, _) = parse_cst_or_fail_parser("{ 42 }")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(tree)
   inspect(
     term,
@@ -612,7 +612,7 @@ test "desugar block expr only" {
 ///|
 test "desugar defs-only block" {
   let (cst, _) = parse_cst_or_fail_parser("{ let a = 1 }")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(tree)
   inspect(
     term,
@@ -625,7 +625,7 @@ test "desugar defs-only block" {
 ///|
 test "desugar params plus block" {
   let (cst, _) = parse_cst_or_fail_parser("fn f(x) { let y = x + 1; y }")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(tree)
   let printed = @ast.print_term(term)
   inspect(printed.contains("let f = (x) =>"), content="true")
@@ -636,7 +636,7 @@ test "desugar params plus block" {
 ///|
 test "parse nested blocks" {
   let (cst, _) = parse_cst_or_fail_parser("{ { 1 } }")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(tree)
   inspect(
     term,
@@ -651,7 +651,7 @@ test "parse blocks in if-then-else" {
   let (cst, _) = parse_cst_or_fail_parser(
     "if x then { let a = 1; a } else { 0 }",
   )
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(tree)
   let printed = @ast.print_term(term)
   inspect(printed.contains("if"), content="true")
@@ -662,7 +662,7 @@ test "parse param list with block body" {
   let (cst, _) = parse_cst_or_fail_parser(
     "fn compute(x, y) {\n  let sum = x + y\n  sum\n}",
   )
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(tree)
   let printed = @ast.print_term(term)
   inspect(printed.contains("let compute = (x) => (y) =>"), content="true")
@@ -671,7 +671,7 @@ test "parse param list with block body" {
 ///|
 test "block as application argument" {
   let (cst, _) = parse_cst_or_fail_parser("double { let x = 3; x + 1 }")
-  let tree = @seam.SyntaxNode::from_cst(cst)
+  let tree = @seam.SyntaxNode(cst)
   let term = @lambda.syntax_node_to_term(tree)
   let printed = @ast.print_term(term)
   inspect(printed.contains("double"), content="true")

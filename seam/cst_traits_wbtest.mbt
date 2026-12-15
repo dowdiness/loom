@@ -8,12 +8,12 @@ fn make_trait_test_tree() -> CstElement raise Failure {
   let plus = CstToken::CstToken(RawKind(12), "+")
   let two = CstToken::CstToken(RawKind(10), "2")
   let eof = CstToken::CstToken(RawKind(13), "")
-  let bin_expr = CstNode::new_unclassified(RawKind(21), [
+  let bin_expr = CstNode(RawKind(21), [
     CstElement::Token(one),
     CstElement::Token(plus),
     CstElement::Token(two),
   ])
-  let root = CstNode::new_unclassified(RawKind(20), [
+  let root = CstNode(RawKind(20), [
     CstElement::Token(foo),
     CstElement::Token(ws),
     CstElement::Node(bin_expr),
@@ -47,7 +47,7 @@ test "accept_fold[TextLen]: single token" {
 
 ///|
 test "accept_fold[TextLen]: empty node" {
-  let node = CstNode::new_unclassified(RawKind(20), [])
+  let node = CstNode(RawKind(20), [])
   let elem = CstElement::Node(node)
   let result : TextLen = elem.accept_fold()
   inspect(result, content="TextLen(0)")
@@ -73,7 +73,7 @@ test "accept_transform_fold[NodeCount]: single token" {
 
 ///|
 test "accept_transform_fold[NodeCount]: empty node counts itself" {
-  let node = CstNode::new_unclassified(RawKind(20), [])
+  let node = CstNode(RawKind(20), [])
   let elem = CstElement::Node(node)
   let result : NodeCount = elem.accept_transform_fold()
   inspect(result, content="NodeCount(1)")
@@ -95,7 +95,7 @@ fn generate_large_cst(
       children.push(generate_large_cst(depth - 1, branching))
       let _ = i
     }
-    CstElement::Node(CstNode::new_unclassified(RawKind(20), children))
+    CstElement::Node(CstNode(RawKind(20), children))
   }
 }
 

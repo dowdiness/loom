@@ -101,7 +101,7 @@ let cst = build_tree(buf.to_events(), SourceFile)
 ```moonbit
 let source_id = @loom.SourceId("seam-model-document")
 let (cst, diagnostics) = parse_cst(source_id, "(x) => x + 1")
-let syntax = @seam.SyntaxNode::from_cst(cst)
+let syntax = @seam.SyntaxNode(cst)
 inspect(syntax.start())  // 0
 inspect(syntax.end())    // 12
 for child in syntax.children() {
@@ -109,7 +109,7 @@ for child in syntax.children() {
 }
 ```
 
-`SyntaxNode::from_cst(cst)` constructs a root `SyntaxNode` at offset 0. Each call to `children()` returns a fresh iterator that computes child offsets by summing text lengths, so positions are computed lazily and never stored in the `CstNode`.
+`SyntaxNode(cst)` constructs a root `SyntaxNode` at offset 0. Each call to `children()` returns a fresh iterator that computes child offsets by summing text lengths, so positions are computed lazily and never stored in the `CstNode`.
 
 ## Non-Goals
 

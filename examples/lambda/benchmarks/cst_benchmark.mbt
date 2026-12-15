@@ -23,7 +23,7 @@ fn make_flat_ident_node(count : Int32) -> @seam.CstNode {
       @seam.CstElement::Token(make_ident_token("x" + i.to_string())),
     )
   }
-  try! @seam.CstNode::new_unclassified(@seam.RawKind(20), children)
+  try! @seam.CstNode(@seam.RawKind(20), children)
 }
 
 ///|
@@ -45,7 +45,7 @@ test "concrete-syntax-tree - node constructor from 32 children" (b : @bench.T) {
     )
   }
   b.bench(fn() {
-    let n = try! @seam.CstNode::new_unclassified(@seam.RawKind(20), children)
+    let n = try! @seam.CstNode(@seam.RawKind(20), children)
     b.keep(n)
   })
 }
@@ -70,7 +70,7 @@ test "concrete-syntax-tree - equality mismatch hash fast path" (b : @bench.T) {
     let text = if i == 31 { "changed_tail" } else { "x" + i.to_string() }
     children.push(@seam.CstElement::Token(make_ident_token(text)))
   }
-  let right = try! @seam.CstNode::new_unclassified(@seam.RawKind(20), children)
+  let right = try! @seam.CstNode(@seam.RawKind(20), children)
   b.bench(fn() {
     let same = left == right
     b.keep(same)
@@ -323,7 +323,7 @@ test "TreeBuilder (Disabled) - x + x" (b : @bench.T) {
 test "node_interner - intern_node cold miss" (b : @bench.T) {
   b.bench(fn() {
     let ni = @seam.NodeInterner()
-    let node = try! @seam.CstNode::new_unclassified(@seam.RawKind(20), [
+    let node = try! @seam.CstNode(@seam.RawKind(20), [
       @seam.CstElement::Token(make_ident_token("x")),
     ])
     let r = ni.intern_node(node)
@@ -335,12 +335,12 @@ test "node_interner - intern_node cold miss" (b : @bench.T) {
 /// Benchmark: NodeInterner::intern_node warm hit.
 test "node_interner - intern_node warm hit" (b : @bench.T) {
   let ni = @seam.NodeInterner()
-  let node = try! @seam.CstNode::new_unclassified(@seam.RawKind(20), [
+  let node = try! @seam.CstNode(@seam.RawKind(20), [
     @seam.CstElement::Token(make_ident_token("x")),
   ])
   let _ = ni.intern_node(node)
   b.bench(fn() {
-    let node2 = try! @seam.CstNode::new_unclassified(@seam.RawKind(20), [
+    let node2 = try! @seam.CstNode(@seam.RawKind(20), [
       @seam.CstElement::Token(make_ident_token("x")),
     ])
     let r = ni.intern_node(node2)

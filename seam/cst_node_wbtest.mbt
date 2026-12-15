@@ -53,22 +53,22 @@ test "CstToken text_len" {
 test "CstNode constructor computes text_len and hash" {
   let tok = CstToken::CstToken(RawKind(9), "x")
   let elem = CstElement::Token(tok)
-  let node = CstNode::new_unclassified(RawKind(20), [elem])
+  let node = CstNode(RawKind(20), [elem])
   inspect(node.text_len, content="1")
   inspect(node.hash != 0, content="true")
 }
 
 ///|
 test "CstNode Eq: identical nodes are equal" {
-  let a = CstNode::new_unclassified(RawKind(0), [])
-  let b = CstNode::new_unclassified(RawKind(0), [])
+  let a = CstNode(RawKind(0), [])
+  let b = CstNode(RawKind(0), [])
   inspect(a == b, content="true")
 }
 
 ///|
 test "CstNode Eq: different kind not equal" {
-  let a = CstNode::new_unclassified(RawKind(0), [])
-  let b = CstNode::new_unclassified(RawKind(1), [])
+  let a = CstNode(RawKind(0), [])
+  let b = CstNode(RawKind(1), [])
   inspect(a == b, content="false")
 }
 
@@ -84,7 +84,7 @@ test "CstElement text_len and kind" {
 test "CstNode token_count: no trivia_kind counts all leaf tokens" {
   let ws_tok = CstToken::CstToken(RawKind(11), " ")
   let id_tok = CstToken::CstToken(RawKind(9), "x")
-  let node = CstNode::new_unclassified(RawKind(20), [
+  let node = CstNode(RawKind(20), [
     CstElement::Token(id_tok),
     CstElement::Token(ws_tok),
   ])
@@ -130,7 +130,7 @@ test "CstNode token_count: propagates through sub-nodes" {
 test "has_errors detects error node kind" {
   let error_node_kind = RawKind(21)
   let error_token_kind = RawKind(12)
-  let err = CstNode::new_unclassified(error_node_kind, [])
+  let err = CstNode(error_node_kind, [])
   inspect(err.has_errors(error_node_kind, error_token_kind), content="true")
 }
 
@@ -138,7 +138,7 @@ test "has_errors detects error node kind" {
 test "has_errors returns false for clean node" {
   let error_node_kind = RawKind(21)
   let error_token_kind = RawKind(12)
-  let clean = CstNode::new_unclassified(RawKind(22), [])
+  let clean = CstNode(RawKind(22), [])
   inspect(clean.has_errors(error_node_kind, error_token_kind), content="false")
 }
 
@@ -146,10 +146,7 @@ test "has_errors returns false for clean node" {
 test "CstNode::first_token: returns first token in source order" {
   let ws = CstToken::CstToken(RawKind(11), " ")
   let id = CstToken::CstToken(RawKind(9), "x")
-  let cst = CstNode::new_unclassified(RawKind(22), [
-    CstElement::Token(ws),
-    CstElement::Token(id),
-  ])
+  let cst = CstNode(RawKind(22), [CstElement::Token(ws), CstElement::Token(id)])
   match cst.first_token() {
     Some(t) => inspect(t.text(), content=" ")
     None => inspect("none", content=" ")
@@ -162,8 +159,8 @@ test "CstNode::first_token: returns first token in source order" {
 ///|
 test "CstNode::first_token: descends into child nodes" {
   let id = CstToken::CstToken(RawKind(9), "y")
-  let inner = CstNode::new_unclassified(RawKind(20), [CstElement::Token(id)])
-  let outer = CstNode::new_unclassified(RawKind(22), [CstElement::Node(inner)])
+  let inner = CstNode(RawKind(20), [CstElement::Token(id)])
+  let outer = CstNode(RawKind(22), [CstElement::Node(inner)])
   match outer.first_token() {
     Some(t) => inspect(t.text(), content="y")
     None => inspect("none", content="y")
@@ -172,7 +169,7 @@ test "CstNode::first_token: descends into child nodes" {
 
 ///|
 test "CstNode::first_token: returns None for empty node" {
-  let cst = CstNode::new_unclassified(RawKind(22), [])
+  let cst = CstNode(RawKind(22), [])
   inspect(cst.first_token() is None, content="true")
 }
 
@@ -181,11 +178,8 @@ test "CstNode::deep_tokens yields all subtree tokens in source order" {
   let a = CstToken::CstToken(RawKind(1), "a")
   let b = CstToken::CstToken(RawKind(2), "b")
   let c = CstToken::CstToken(RawKind(3), "c")
-  let inner = CstNode::new_unclassified(RawKind(20), [
-    CstElement::Token(a),
-    CstElement::Token(b),
-  ])
-  let outer = CstNode::new_unclassified(RawKind(22), [
+  let inner = CstNode(RawKind(20), [CstElement::Token(a), CstElement::Token(b)])
+  let outer = CstNode(RawKind(22), [
     CstElement::Node(inner),
     CstElement::Token(c),
   ])
@@ -195,10 +189,10 @@ test "CstNode::deep_tokens yields all subtree tokens in source order" {
 
 ///|
 test "CstNode collections resolve forced cached-hash collisions with Eq" {
-  let first = CstNode::new_unclassified(RawKind(10), [
+  let first = CstNode(RawKind(10), [
     CstElement::Token(CstToken::CstToken(RawKind(1), "first")),
   ])
-  let actual_second = CstNode::new_unclassified(RawKind(10), [
+  let actual_second = CstNode(RawKind(10), [
     CstElement::Token(CstToken::CstToken(RawKind(1), "second")),
   ])
   let forced_collision = CstNode::{ ..actual_second, hash: first.hash, }
@@ -218,14 +212,14 @@ test "CstNode collections resolve forced cached-hash collisions with Eq" {
 ///|
 test "CstNode::locate_child small flat node (linear path)" {
   let ws = CstElement::Token(CstToken::CstToken(RawKind(1), " "))
-  let a = CstNode::new_unclassified(RawKind(10), [
+  let a = CstNode(RawKind(10), [
     CstElement::Token(CstToken::CstToken(RawKind(2), "abc")),
   ])
-  let b = CstNode::new_unclassified(RawKind(11), [
+  let b = CstNode(RawKind(11), [
     CstElement::Token(CstToken::CstToken(RawKind(2), "xy")),
   ])
   // Layout: [0..1)=" ", [1..4)=a("abc"), [4..5)=" ", [5..7)=b("xy")
-  let parent = CstNode::new_unclassified(RawKind(99), [
+  let parent = CstNode(RawKind(99), [
     ws,
     CstElement::Node(a),
     ws,
@@ -268,7 +262,7 @@ test "CstNode::locate_child large flat heterogeneous node (binary search path)" 
   for i = 0; i < 30; i = i + 1 {
     let kind = RawKind(10 + i % 3)
     let text = if i % 2 == 0 { "aa" } else { "bbb" }
-    let node = CstNode::new_unclassified(kind, [
+    let node = CstNode(kind, [
       CstElement::Token(CstToken::CstToken(RawKind(2), text)),
     ])
     let len = node.text_len()
@@ -278,7 +272,7 @@ test "CstNode::locate_child large flat heterogeneous node (binary search path)" 
     children.push(sep)
     off = off + 1
   }
-  let parent = CstNode::new_unclassified(RawKind(99), children)
+  let parent = CstNode(RawKind(99), children)
   assert_true(parent.child_ends is Some(_))
   for entry in expected {
     let (node, index, start, end) = entry
@@ -300,12 +294,12 @@ test "CstNode::locate_child large flat heterogeneous node (binary search path)" 
 ///|
 test "CstNode::locate_child skips zero-width tokens and nodes" {
   let zero_tok = CstElement::Token(CstToken::CstToken(RawKind(1), ""))
-  let zero_node = CstElement::Node(CstNode::new_unclassified(RawKind(20), []))
+  let zero_node = CstElement::Node(CstNode(RawKind(20), []))
   let children : Array[CstElement] = [zero_tok, zero_node]
   let expected : Array[(CstNode, Int32, Int32)] = []
   let mut off = 0
   for i = 0; i < 12; i = i + 1 {
-    let node = CstNode::new_unclassified(RawKind(30 + i % 2), [
+    let node = CstNode(RawKind(30 + i % 2), [
       CstElement::Token(CstToken::CstToken(RawKind(2), "ab")),
     ])
     expected.push((node, children.length(), off))
@@ -314,7 +308,7 @@ test "CstNode::locate_child skips zero-width tokens and nodes" {
     children.push(zero_tok)
     off = off + 2
   }
-  let parent = CstNode::new_unclassified(RawKind(99), children)
+  let parent = CstNode(RawKind(99), children)
   assert_true(parent.child_ends is Some(_))
   for entry in expected {
     let (node, index, start) = entry
@@ -387,12 +381,12 @@ test "CstNode green-tree query helpers" {
   let plus = CstToken::CstToken(RawKind(2), "+")
   let a_tok = CstToken::CstToken(RawKind(3), "1")
   let b_tok = CstToken::CstToken(RawKind(3), "2")
-  let a = CstNode::new_unclassified(RawKind(10), [CstElement::Token(a_tok)])
-  let b = CstNode::new_unclassified(RawKind(11), [CstElement::Token(b_tok)])
-  let c = CstNode::new_unclassified(RawKind(10), [
+  let a = CstNode(RawKind(10), [CstElement::Token(a_tok)])
+  let b = CstNode(RawKind(11), [CstElement::Token(b_tok)])
+  let c = CstNode(RawKind(10), [
     CstElement::Token(CstToken::CstToken(RawKind(3), "3")),
   ])
-  let parent = CstNode::new_unclassified(RawKind(99), [
+  let parent = CstNode(RawKind(99), [
     CstElement::Node(a),
     CstElement::Token(ws),
     CstElement::Token(plus),
@@ -424,5 +418,5 @@ test "CstNode green-tree query helpers" {
   assert_eq(parent.tokens_of_kind(RawKind(42)).to_array(), [])
 
   assert_eq(parent.text(), "1 + 23")
-  assert_eq(SyntaxNode::from_cst(parent).text(), "1 + 23")
+  assert_eq(SyntaxNode(parent).text(), "1 + 23")
 }

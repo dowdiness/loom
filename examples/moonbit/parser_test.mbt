@@ -6,7 +6,7 @@ fn test_source_id() -> @diagnostic.SourceId {
 ///|
 fn top_level_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   root
   .children()
   .map(fn(child) {
@@ -33,13 +33,13 @@ fn syntax_token_kind_names(tokens : Iter[@seam.SyntaxToken]) -> Array[String] {
 ///|
 fn root_token_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  @seam.SyntaxNode::from_cst(cst).tokens() |> syntax_token_kind_names
+  @seam.SyntaxNode(cst).tokens() |> syntax_token_kind_names
 }
 
 ///|
 fn first_item_token_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [item, ..] => item.tokens() |> syntax_token_kind_names
     [] => []
@@ -49,7 +49,7 @@ fn first_item_token_kind_names(source : String) -> Array[String] {
 ///|
 fn top_level_header_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   root
   .children()
   .map(fn(item) {
@@ -69,7 +69,7 @@ fn top_level_header_kind_names(source : String) -> Array[String] {
 ///|
 fn first_item_header_token_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [item, ..] =>
       match item.children().to_array() {
@@ -468,7 +468,7 @@ test "skeleton grammar reuses sibling top-level items after function edit" {
 /// (used to inspect function body children at the top level).
 fn first_child_of_first_item_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [item, ..] =>
       match item.children().to_array() {
@@ -500,7 +500,7 @@ test "skeleton grammar parses if expression inside function body" {
     #|}
     #|
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   // FunctionItemNode contains [header, if_expr]
   match root.children().to_array() {
     [item, ..] =>
@@ -542,7 +542,7 @@ test "skeleton grammar parses if without else" {
     #|}
     #|
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [item, ..] =>
       match item.children().to_array() {
@@ -603,7 +603,7 @@ test "skeleton grammar parses nested if expressions" {
     #|}
     #|
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [item, ..] =>
       match item.children().to_array() {
@@ -654,7 +654,7 @@ test "skeleton grammar parses while expression" {
     #|}
     #|
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [item, ..] =>
       match item.children().to_array() {
@@ -698,7 +698,7 @@ test "skeleton grammar parses while and if together" {
 /// Extract the kind names of block (first body child of first item) children.
 fn block_child_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [item, ..] =>
       match item.children().to_array() {
@@ -749,7 +749,7 @@ test "skeleton grammar creates nested BinExprNode for operator precedence" {
     test_source_id(),
     "fn f() { 1 + 2 * 3 }\n",
   )
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [item, ..] =>
       match item.children().to_array() {
@@ -820,7 +820,7 @@ test "skeleton grammar parses condition as BinExprNode in if expression" {
     #|}
     #|
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
     [item, ..] =>
       match item.children().to_array() {

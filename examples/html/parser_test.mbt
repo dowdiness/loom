@@ -16,9 +16,9 @@ fn dump_element(elem : @seam.CstElement) -> String? {
     @seam.CstElement::Token(tok) => {
       let whitespace_kind = @syntax.SyntaxKind::WhitespaceToken.to_raw()
       let error_kind = @syntax.SyntaxKind::ErrorToken.to_raw()
-      if tok.kind == whitespace_kind {
+      if tok.kind() == whitespace_kind {
         None
-      } else if tok.kind == error_kind {
+      } else if tok.kind() == error_kind {
         Some("ERR:\"" + tok.text().to_owned() + "\"")
       } else {
         Some("\"" + tok.text().to_owned() + "\"")
@@ -134,7 +134,7 @@ test "script content is raw text" {
     .iter()
     .find_first(elem => {
       match elem {
-        @seam.CstElement::Token(t) => t.kind == raw_text_kind
+        @seam.CstElement::Token(t) => t.kind() == raw_text_kind
         _ => false
       }
     })

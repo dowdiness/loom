@@ -4,7 +4,7 @@ fn inline_angle_ir_from_source(source : String) -> MarkdownIR {
   let (cst, diagnostics) = parse_cst(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
 }
@@ -108,7 +108,7 @@ test "issue 893: CommonMark 345 and 346 resolve code and URI ownership" {
       source,
     )
     assert_eq(diagnostics.length(), 0)
-    let syntax = @seam.SyntaxNode::from_cst(cst)
+    let syntax = @seam.SyntaxNode(cst)
     assert_eq(
       issue_893_inline_node_texts(syntax, UriAutolinkNode),
       expected_autolinks,
@@ -139,7 +139,7 @@ test "issue 894: CommonMark 343 and 344 resolve code and HTML ownership" {
       source,
     )
     assert_eq(diagnostics.length(), 0)
-    let syntax = @seam.SyntaxNode::from_cst(cst)
+    let syntax = @seam.SyntaxNode(cst)
     assert_eq(
       issue_893_inline_node_texts(syntax, InlineHtmlNode),
       expected_html_nodes,
@@ -178,10 +178,7 @@ test "issue 894: inline HTML ownership follows label and suffix boundaries" {
     )
     assert_eq(diagnostics.length(), 0)
     assert_eq(
-      issue_893_inline_node_texts(
-        @seam.SyntaxNode::from_cst(cst),
-        InlineHtmlNode,
-      ),
+      issue_893_inline_node_texts(@seam.SyntaxNode(cst), InlineHtmlNode),
       expected_html_nodes,
     )
     assert_inline_angle_html(source, expected_html)
@@ -224,10 +221,7 @@ test "issue 893: link and image suffixes remain structural around autolinks" {
     )
     assert_eq(diagnostics.length(), 0)
     assert_eq(
-      issue_893_inline_node_texts(
-        @seam.SyntaxNode::from_cst(cst),
-        UriAutolinkNode,
-      ),
+      issue_893_inline_node_texts(@seam.SyntaxNode(cst), UriAutolinkNode),
       expected_autolinks,
     )
     assert_inline_angle_html(source, expected_html)
@@ -388,7 +382,7 @@ test "issue 894: multiline inline HTML preserves spelling and origins" {
       source,
     )
     assert_eq(diagnostics.length(), 0)
-    let syntax = @seam.SyntaxNode::from_cst(cst)
+    let syntax = @seam.SyntaxNode(cst)
     assert_eq(syntax.text(), source)
     assert_eq(issue_893_inline_node_texts(syntax, InlineHtmlNode), [candidate])
     match inline_angle_ir_from_source(source).children() {
@@ -423,7 +417,7 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
     source,
   )
   assert_eq(diagnostics.length(), 0)
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   assert_eq(syntax.text(), source)
   assert_eq(issue_893_inline_node_texts(syntax, InlineHtmlNode), [
     "<a title=\"line `\n> line two\">",
@@ -437,7 +431,7 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
     list_source,
   )
   assert_eq(list_diagnostics.length(), 0)
-  let list_syntax = @seam.SyntaxNode::from_cst(list_cst)
+  let list_syntax = @seam.SyntaxNode(list_cst)
   assert_eq(list_syntax.text(), list_source)
   assert_eq(issue_893_inline_node_texts(list_syntax, InlineHtmlNode), [
     "<a title=\"line `\n  line two\">",
@@ -546,10 +540,7 @@ test "issue 893: multiple autolinks deactivate one enclosing link label" {
   )
   assert_eq(diagnostics.length(), 0)
   assert_eq(
-    issue_893_inline_node_texts(
-      @seam.SyntaxNode::from_cst(cst),
-      UriAutolinkNode,
-    ),
+    issue_893_inline_node_texts(@seam.SyntaxNode(cst), UriAutolinkNode),
     ["<http://a>", "<http://b>"],
   )
   assert_inline_angle_html(source, expected_html)

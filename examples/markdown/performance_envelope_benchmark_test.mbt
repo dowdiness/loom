@@ -42,7 +42,7 @@ fn perf_syntax(source : String) -> @seam.SyntaxNode {
     @diagnostic.SourceId("markdown-perf-envelope"),
     source,
   )
-  @seam.SyntaxNode::from_cst(cst)
+  @seam.SyntaxNode(cst)
 }
 
 ///|

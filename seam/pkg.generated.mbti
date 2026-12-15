@@ -62,7 +62,7 @@ pub fn CstMetadataPolicy::unclassified() -> Self
 
 #derive(@debug.Debug)
 type CstNode
-pub fn CstNode::CstNode(RawKind, Array[CstElement], policy~ : CstMetadataPolicy) -> Self raise Failure
+pub fn CstNode::CstNode(RawKind, Array[CstElement], policy? : CstMetadataPolicy) -> Self raise Failure
 pub fn[K : ToRawKind] CstNode::child_of_kind(Self, K) -> Self?
 pub fn CstNode::children(Self) -> Iter[Self]
 pub fn[K : ToRawKind] CstNode::children_of_kind(Self, K) -> Iter[Self]
@@ -77,7 +77,6 @@ pub fn CstNode::hash(Self) -> Int32
 pub fn CstNode::hash_combine(Self, Hasher) -> Unit
 pub fn CstNode::kind(Self) -> RawKind
 pub fn CstNode::locate_child(Self, Int32) -> LocatedChild?
-pub fn CstNode::new_unclassified(RawKind, Array[CstElement]) -> Self raise Failure
 pub fn CstNode::not_equal(Self, Self) -> Bool
 pub fn CstNode::nth_child(Self, Int32) -> Self?
 pub fn CstNode::text(Self) -> String
@@ -91,16 +90,14 @@ pub impl Eq for CstNode
 pub impl Hash for CstNode
 
 #derive(@debug.Debug)
-pub struct CstToken {
-  kind : RawKind
-  // private fields
-}
+type CstToken
 pub fn CstToken::CstToken(RawKind, StringView) -> Self
 pub fn CstToken::end_offset(Self) -> Int32
 pub fn CstToken::equal(Self, Self) -> Bool
 pub fn CstToken::hash(Self) -> Int32
 pub fn CstToken::hash_combine(Self, Hasher) -> Unit
 pub fn CstToken::is_source_backed(Self) -> Bool
+pub fn CstToken::kind(Self) -> RawKind
 pub fn CstToken::not_equal(Self, Self) -> Bool
 pub fn CstToken::start_offset(Self) -> Int32
 pub fn CstToken::text(Self) -> StringView
@@ -209,6 +206,7 @@ pub fn SyntaxElement::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
 type SyntaxNode
+pub fn SyntaxNode::SyntaxNode(CstNode, offset? : Int32) -> Self
 pub fn[V : SyntaxMutVisitor] SyntaxNode::accept_visitor(Self, V) -> Unit
 pub fn[K : ToRawKind] SyntaxNode::child_of_kind(Self, K) -> Self?
 pub fn SyntaxNode::children(Self) -> Iter[Self]
@@ -226,7 +224,6 @@ pub fn SyntaxNode::find_at(Self, Int32) -> Self
 pub fn SyntaxNode::find_at_checked(Self, Int32) -> Self?
 pub fn SyntaxNode::first_child(Self) -> Self?
 pub fn SyntaxNode::first_token(Self) -> SyntaxToken?
-pub fn SyntaxNode::from_cst(CstNode, offset? : Int32) -> Self
 pub fn[K : ToRawKind] SyntaxNode::is_error(Self, K) -> Bool
 pub fn SyntaxNode::kind(Self) -> RawKind
 pub fn SyntaxNode::nodes_and_tokens(Self, trivia_kind? : RawKind?) -> (Array[Self], Array[SyntaxToken])
@@ -255,10 +252,7 @@ pub impl Show for SyntaxNode
 pub impl @json.ToJson for SyntaxNode
 
 #derive(@debug.Debug)
-pub struct SyntaxToken {
-  cst : CstToken
-  offset : Int32
-}
+type SyntaxToken
 pub fn SyntaxToken::SyntaxToken(CstToken, Int32) -> Self
 pub fn SyntaxToken::end(Self) -> Int32
 pub fn SyntaxToken::kind(Self) -> RawKind

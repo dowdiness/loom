@@ -14,7 +14,7 @@ test "recovery: int literal overflow yields Error term" {
     term_convert_recovery_source_id(),
     "99999999999999999999",
   )
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   let term = syntax_node_to_term(root)
   match term {
     @ast.Term::Error(msg) => inspect(msg, content="invalid integer literal")
@@ -25,6 +25,6 @@ test "recovery: int literal overflow yields Error term" {
 ///|
 test "recovery: valid int literal still produces Int" {
   let (cst, _) = parse_cst(term_convert_recovery_source_id(), "42")
-  let root = @seam.SyntaxNode::from_cst(cst)
+  let root = @seam.SyntaxNode(cst)
   inspect(syntax_node_to_term(root), content="Int(42)")
 }

@@ -23,9 +23,7 @@ fn nested_blockquote_stack_doc(
 
 ///|
 fn nested_blockquote_stack_max_quote_depth(cst : @seam.CstNode) -> Int32 {
-  let pending : Array[(@seam.SyntaxNode, Int32)] = [
-    (@seam.SyntaxNode::from_cst(cst), 0),
-  ]
+  let pending : Array[(@seam.SyntaxNode, Int32)] = [(@seam.SyntaxNode(cst), 0)]
   let mut max_quote_depth = 0
   while pending.pop() is Some((node, parent_quote_depth)) {
     let quote_depth = if node.kind() == BlockQuoteNode.to_raw() {
@@ -54,7 +52,7 @@ fn assert_nested_blockquote_stack_parse(
   guard diagnostics.length() == 0 else {
     abort("nested blockquote stack regression produced diagnostics: " + label)
   }
-  guard @seam.SyntaxNode::from_cst(cst).text() == source else {
+  guard @seam.SyntaxNode(cst).text() == source else {
     abort("nested blockquote stack regression lost source text: " + label)
   }
   guard nested_blockquote_stack_max_quote_depth(cst) == expected_depth else {
@@ -118,7 +116,7 @@ test "nested blockquote stack: lazy marker omission retains syntactic depth" {
   assert_eq(nested_blockquote_stack_max_quote_depth(cst), 3)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -148,7 +146,7 @@ test "nested blockquote stack: inline content keeps CommonMark semantics" {
   )
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     @diagnostic.SourceId("markdown-nested-blockquote-stack-html"),
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -174,7 +172,7 @@ test "nested blockquote stack: repeated depth owns following block transitions" 
   let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -200,7 +198,7 @@ test "nested blockquote stack: shallower block transition retains outer quotes" 
   let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -228,7 +226,7 @@ test "nested blockquote stack: setext and list blocks retain repeated depth" {
   let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -288,7 +286,7 @@ test "nested blockquote stack: list-owned indentation retains repeated quote" {
   let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
@@ -323,7 +321,7 @@ test "nested blockquote stack: list-owned indentation accepts its column range" 
   let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
-    @seam.SyntaxNode::from_cst(cst),
+    @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(

@@ -202,7 +202,7 @@ All CST types come from the `seam` package (`seam/`).
 ```moonbit
 let source_id = @loom.SourceId("cst-document")
 let (cst, diagnostics) = parse_cst(source_id, "(x) => x + 1")
-let syntax = @seam.SyntaxNode::from_cst(cst)
+let syntax = @seam.SyntaxNode(cst)
 // syntax.start() == 0, syntax.end() == 12
 
 let term = parse(source_id, "(x) => x + 1")

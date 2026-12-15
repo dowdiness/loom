@@ -200,7 +200,7 @@ fn perf_residual_project_readme_excerpt() -> String {
     #|
     #|```moonbit nocheck
     #|let (cst, diagnostics) = parse_cst(source_id, source)
-    #|let syntax = @seam.SyntaxNode::from_cst(cst)
+    #|let syntax = @seam.SyntaxNode(cst)
     #|let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     #|  source_id,
     #|  syntax,
@@ -228,7 +228,7 @@ fn perf_residual_syntax(source : String) -> @seam.SyntaxNode {
     @diagnostic.SourceId("markdown-performance-residual"),
     source,
   )
-  @seam.SyntaxNode::from_cst(cst)
+  @seam.SyntaxNode(cst)
 }
 
 ///|

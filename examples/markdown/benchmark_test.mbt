@@ -258,7 +258,7 @@ fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
     @diagnostic.SourceId("markdown-benchmark-document"),
     source,
   )
-  @seam.SyntaxNode::from_cst(cst)
+  @seam.SyntaxNode(cst)
 }
 
 ///|

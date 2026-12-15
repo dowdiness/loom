@@ -2,7 +2,7 @@
 /// Ephemeral positioned view over a `CstToken`.
 /// Mirrors `SyntaxNode` but for leaf tokens.
 #derive(Debug)
-pub struct SyntaxToken {
+struct SyntaxToken {
   cst : CstToken
   offset : Int32
 }
@@ -102,7 +102,7 @@ struct SyntaxNode {
 
 ///|
 /// Full constructor. `parent` is `None` for root nodes.
-/// Internal use only — callers outside seam use `from_cst`.
+/// Internal use only — callers outside seam use `SyntaxNode::SyntaxNode`.
 fn SyntaxNode::new(
   cst : CstNode,
   parent : SyntaxNode?,
@@ -118,7 +118,7 @@ fn SyntaxNode::new(
 /// defaulting to 0. Use a non-zero offset when the CST originates from a
 /// sub-range of a larger source (for example, embedding a partial parse result
 /// at a known position). The created node has no parent.
-pub fn SyntaxNode::from_cst(cst : CstNode, offset~ : Int32 = 0) -> SyntaxNode {
+pub fn SyntaxNode::SyntaxNode(cst : CstNode, offset~ : Int32 = 0) -> SyntaxNode {
   SyntaxNode::new(cst, None, offset)
 }
 

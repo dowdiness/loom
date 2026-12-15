@@ -7,7 +7,7 @@ test "native regression: CommonMark 254 list-relative quote makes progress" {
   )
   let source = "1.  \n    > y\n"
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
-  let syntax = @seam.SyntaxNode::from_cst(cst)
+  let syntax = @seam.SyntaxNode(cst)
   inspect(syntax.text(), content=source)
   inspect(diagnostics.is_empty(), content="true")
   match syntax.children().to_array() {
@@ -52,6 +52,6 @@ test "native regression: CommonMark 254 full input completes" {
     "\n" +
     "    > A block quote.\n"
   let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
-  inspect(@seam.SyntaxNode::from_cst(cst).text(), content=source)
+  inspect(@seam.SyntaxNode(cst).text(), content=source)
   inspect(diagnostics.is_empty(), content="true")
 }

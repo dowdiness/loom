@@ -78,7 +78,7 @@ test "property: SyntaxNode child offsets are contiguous" {
       }
       builder.finish_node()
     })
-    let root = SyntaxNode::from_cst(cst)
+    let root = SyntaxNode(cst)
     let children = root.children()
     let (final_cursor, all_ok) = children.fold(init=(root.start(), true), (
       acc,

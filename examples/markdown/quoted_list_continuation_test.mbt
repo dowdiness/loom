@@ -91,7 +91,7 @@ test "quoted list continuation keeps CST ownership and lossless text" {
     )
     let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
     assert_true(diagnostics.is_empty())
-    let root = @seam.SyntaxNode::from_cst(cst)
+    let root = @seam.SyntaxNode(cst)
     assert_eq(root.text(), source)
     // Fresh lowering agrees with the CST-backed path for the same source.
     let ir = @markdown.parse(source).semantic_read().ir()

@@ -16,7 +16,7 @@ fn cst_has_errors(n : @seam.CstNode) -> Bool {
   for elem in n.elements() {
     match elem {
       @seam.CstElement::Token(t) =>
-        if @syntax.SyntaxKind::from_raw(t.kind) == @syntax.ErrorToken {
+        if @syntax.SyntaxKind::from_raw(t.kind()) == @syntax.ErrorToken {
           return true
         }
       @seam.CstElement::Node(child) => if cst_has_errors(child) { return true }

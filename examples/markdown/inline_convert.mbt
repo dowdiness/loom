@@ -101,7 +101,7 @@ fn convert_inline_children_skip(
   for elem in node.elements() {
     match elem {
       @seam.CstElement::Token(tok) => {
-        let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind)
+        let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind())
         let tok_text = tok.text().to_owned()
         if skip_kind is Some(k) && tok_kind == k {
           preceding_text_ends_escaped = false
@@ -273,7 +273,7 @@ fn convert_direct_inline_children_with_newline(
   for elem in node.elements() {
     match elem {
       @seam.CstElement::Token(tok) => {
-        let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind)
+        let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind())
         let tok_text = tok.text().to_owned()
         match tok_kind {
           NewlineToken => {
@@ -427,7 +427,7 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
       for inner_elem in child.elements() {
         match inner_elem {
           @seam.CstElement::Token(t) => {
-            let k : SyntaxKind = @seam.FromRawKind::from_raw(t.kind)
+            let k : SyntaxKind = @seam.FromRawKind::from_raw(t.kind())
             let text = t.text().to_owned()
             match k {
               LeftBracketToken if !past_bracket && url_depth == 0 => {
@@ -529,7 +529,7 @@ fn lower_code_span_green(node : @seam.CstNode) -> String {
     match element {
       @seam.CstElement::Token(token) => {
         let tok_len = token.text_len()
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind)
+        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
         match token_kind {
           BlockQuoteMarkerToken | ListMarkerToken | OrderedListMarkerToken => ()
           BacktickToken =>
