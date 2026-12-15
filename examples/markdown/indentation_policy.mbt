@@ -26,10 +26,11 @@ fn leading_indent_end_offset_and_column(
   pos : Int32,
   start_col : Int32,
 ) -> (Int32, Int32) {
-  for i = pos, col = start_col; i < text.length(); {
-    match char_at(text, i) {
-      Some(' ') => continue next_char_offset(text, i), col + 1
-      Some('\t') => continue next_char_offset(text, i), next_tab_stop(col)
+  let len = text.length()
+  for i = pos, col = start_col; i < len; {
+    match text.unsafe_get(i) {
+      ' ' => continue i + 1, col + 1
+      '\t' => continue i + 1, next_tab_stop(col)
       _ => break (i, col)
     }
   } nobreak {
@@ -88,12 +89,12 @@ fn list_marker_body_end_offset(text : String, ordered~ : Bool) -> Int32? {
 
 ///|
 fn block_quote_marker_gt_offset(text : String) -> Int32? {
-  for i = 0; i < text.length(); {
-    match char_at(text, i) {
-      Some('>') => break Some(i)
-      Some(_) => continue next_char_offset(text, i)
-      None => break None
+  let len = text.length()
+  for i = 0; i < len; {
+    if text.unsafe_get(i) == '>' {
+      break Some(i)
     }
+    continue i + 1
   } nobreak {
     None
   }
@@ -103,8 +104,8 @@ fn block_quote_marker_gt_offset(text : String) -> Int32? {
 fn line_start_offset_before(source : String, offset : Int32) -> Int32 {
   for i = offset - 1 {
     guard i >= 0 else { break 0 }
-    match char_at(source, i) {
-      Some('\n') | Some('\r') => break i + 1
+    match source.unsafe_get(i) {
+      '\n' | '\r' => break i + 1
       _ => continue i - 1
     }
   }

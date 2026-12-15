@@ -314,8 +314,8 @@ nested blockquote stack control: paragraph	571170.00
 nested blockquote stack control: mixed	1390000.00
 nested blockquote stack control: HTML	362730.00
 nested blockquote stack control: fenced code	224980.00
-integrated session replay: 1024 lines	130990.00
-integrated stateless replay control: 1024 lines	128180.00
+integrated session replay: 1024 lines	92620.00
+integrated stateless replay control: 1024 lines	81330.00
 markdown canonical checked first-candidate success	3500.00
 markdown canonical checked late success	9560.00
 markdown canonical checked bounded failure	7230.00

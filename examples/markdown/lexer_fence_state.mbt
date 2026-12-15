@@ -8,8 +8,8 @@ priv struct SourceListMarkerFacts {
 fn previous_source_line_start(input : String, line_start : Int32) -> Int32? {
   guard line_start > 0 else { return None }
   let break_start = if line_start >= 2 &&
-    char_at(input, line_start - 2) == Some('\r') &&
-    char_at(input, line_start - 1) == Some('\n') {
+    input.unsafe_get(line_start - 2) == '\r' &&
+    input.unsafe_get(line_start - 1) == '\n' {
     line_start - 2
   } else {
     line_start - 1
@@ -73,7 +73,7 @@ fn source_line_list_marker_facts(
 fn quote_marker_count(prefix : StringView) -> Int32 {
   let mut depth = 0
   for offset = 0; offset < prefix.length(); offset = offset + 1 {
-    if prefix.get_char(offset) is Some('>') {
+    if prefix.unsafe_get(offset) == '>' {
       depth += 1
     }
   }
@@ -223,19 +223,27 @@ fn quoted_code_prefix_end(
     let indent = marker_column - content_column
     guard indent >= required_indent &&
       indent <= required_indent + 3 &&
-      char_at(input, marker) is Some('>') else {
+      marker < input.length() &&
+      input.unsafe_get(marker) == '>' else {
       return None
     }
     end = marker + 1
     column = marker_column + 1
     content_column = column
-    match char_at(input, end) {
-      Some(' ' | '\t' as space) => {
-        end += 1
-        content_column += 1
-        column = if space == '\t' { next_tab_stop(column) } else { column + 1 }
+    if end < input.length() {
+      match input.unsafe_get(end) {
+        ' ' => {
+          end += 1
+          content_column += 1
+          column += 1
+        }
+        '\t' => {
+          end += 1
+          content_column += 1
+          column = next_tab_stop(column)
+        }
+        _ => ()
       }
-      _ => ()
     }
   }
   Some(end)

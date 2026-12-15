@@ -20,17 +20,21 @@ fn detach_lexeme(text : StringView) -> String {
 }
 
 ///|
+fn detach_lexeme_slice(input : String, start : Int32, end : Int32) -> String {
+  detach_owned_lexeme(input.unsafe_substring(start~, end~))
+}
+
+///|
 fn count_fence_characters(
   input : String,
   pos : Int32,
   fence_character : Char,
 ) -> Int32 {
+  let len = input.length()
+  let target = fence_character.to_int().to_uint16()
   let mut n = 0
-  while pos + n < input.length() {
-    match char_at(input, pos + n) {
-      Some(ch) if ch == fence_character => n = n + 1
-      _ => break
-    }
+  while pos + n < len && input.unsafe_get(pos + n) == target {
+    n = n + 1
   }
   n
 }
@@ -38,12 +42,10 @@ fn count_fence_characters(
 ///|
 /// Count consecutive '#' starting at pos.
 fn count_hashes(input : String, pos : Int32) -> Int32 {
+  let len = input.length()
   let mut n = 0
-  while pos + n < input.length() && n < 6 {
-    match char_at(input, pos + n) {
-      Some('#') => n = n + 1
-      _ => break
-    }
+  while pos + n < len && n < 6 && input.unsafe_get(pos + n) == '#' {
+    n = n + 1
   }
   n
 }
@@ -53,10 +55,10 @@ fn count_hashes(input : String, pos : Int32) -> Int32 {
 /// backslash run (CommonMark §6.5: only odd runs escape the following char).
 fn preceded_by_odd_backslashes(input : String, pos : Int32) -> Bool {
   for i = pos - 1, count = 0; i >= 0; {
-    match char_at(input, i) {
-      Some('\\') => continue i - 1, count + 1
-      _ => break count % 2 == 1
+    if input.unsafe_get(i) == '\\' {
+      continue i - 1, count + 1
     }
+    break count % 2 == 1
   } nobreak {
     count % 2 == 1
   }
@@ -64,14 +66,16 @@ fn preceded_by_odd_backslashes(input : String, pos : Int32) -> Bool {
 
 ///|
 fn find_line_end(input : String, pos : Int32) -> Int32 {
-  let mut line_end = pos
-  while line_end < input.length() {
-    match char_at(input, line_end) {
-      Some('\r') | Some('\n') | None => break
-      _ => line_end = next_char_offset(input, line_end)
+  let len = input.length()
+  let mut i = pos
+  while i < len {
+    let u = input.unsafe_get(i)
+    if u == '\r' || u == '\n' {
+      break
     }
+    i = i + 1
   }
-  line_end
+  i
 }
 
 ///|
@@ -81,19 +85,18 @@ fn line_is_blank(input : String, pos : Int32, line_end : Int32) -> Bool {
 
 ///|
 fn line_end_including_break(input : String, line_end : Int32) -> Int32 {
-  if line_end >= input.length() {
+  let len = input.length()
+  if line_end >= len {
     line_end
   } else {
-    match char_at(input, line_end) {
-      Some('\r') => {
-        let next = next_char_offset(input, line_end)
-        if next < input.length() && char_at(input, next) == Some('\n') {
-          next_char_offset(input, next)
+    match input.unsafe_get(line_end) {
+      '\r' =>
+        if line_end + 1 < len && input.unsafe_get(line_end + 1) == '\n' {
+          line_end + 2
         } else {
-          next
+          line_end + 1
         }
-      }
-      Some('\n') => next_char_offset(input, line_end)
+      '\n' => line_end + 1
       _ => line_end
     }
   }
@@ -672,37 +675,49 @@ fn lex_line_start_chunk(
     let after_list = state is AfterListMarker
     let quoted = state is AfterBlockQuote
     let mut probe = cur
-    if after_list {
+    let next_ch = if after_list {
       // Optional spaces/tabs before a nested block start are emitted as `Text`
       // only when a nested block start follows; otherwise they merge into the
       // following inline `Text` token.
-      while reader.peek(probe) is Some(' ' | '\t') {
+      let mut ch = reader.peek(probe)
+      while ch is Some(' ' | '\t') {
         probe += 1
+        ch = reader.peek(probe)
       }
       if probe >= line_end {
         break
       }
-    } else if reader.peek(cur) is Some(' ' | '\t') {
-      let (indent_end, _) = leading_indent_end_offset_and_column(input, cur, 0)
-      if indent_end >= line_end {
-        reader.mark(line_end)
-        emit.token(BlankLine, len=break_end - cur)
-        return LineStart
+      ch
+    } else {
+      let ch = reader.peek(cur)
+      if ch is Some(' ' | '\t') {
+        let (indent_end, _) = leading_indent_end_offset_and_column(
+          input, cur, 0,
+        )
+        if indent_end >= line_end {
+          reader.mark(line_end)
+          emit.token(BlankLine, len=break_end - cur)
+          return LineStart
+        }
+        ignore(reader.peek(indent_end))
+        emit.token(
+          Indentation(detach_lexeme_slice(input, cur, indent_end)),
+          len=indent_end - cur,
+        )
+        cur = indent_end
+        continue
       }
-      ignore(reader.peek(indent_end))
-      emit.token(
-        Indentation(detach_lexeme(input[cur:indent_end])),
-        len=indent_end - cur,
-      )
-      cur = indent_end
-      continue
+      ch
     }
     fn emit_padding() -> Unit {
       if probe > cur {
-        emit.token(Text(detach_lexeme(input[cur:probe])), len=probe - cur)
+        emit.token(
+          Text(detach_lexeme_slice(input, cur, probe)),
+          len=probe - cur,
+        )
       }
     }
-    match reader.peek(probe) {
+    match next_ch {
       Some('-' | '_' | '*' | '+' as ch) => {
         if ch != '+' && check_tb(probe) {
           if after_list {
@@ -912,42 +927,16 @@ fn code_fence_close_end(
   if n < fence_len {
     return None
   }
+  let len = input.length()
   let mut after = fence_start + n
-  while after < input.length() {
-    match char_at(input, after) {
-      Some('\r') | Some('\n') | None => break
-      Some(' ') | Some('\t') => after = after + 1
+  while after < len {
+    match input.unsafe_get(after) {
+      '\r' | '\n' => break
+      ' ' | '\t' => after = after + 1
       _ => return None
     }
   }
-  if after < input.length() {
-    match input[after:] {
-      ['\r', '\n', .. rest] => Some(rest.start_offset())
-      ['\r', .. rest] | ['\n', .. rest] => Some(rest.start_offset())
-      _ => Some(after)
-    }
-  } else {
-    Some(after)
-  }
-}
-
-///|
-fn code_block_close_end_at(
-  input : String,
-  pos : Int32,
-  fence_len : Int32,
-  fence_character : Char,
-  opening_indent : Int32,
-) -> Int32? {
-  let max_leading_spaces = code_block_max_leading_spaces(opening_indent)
-  let mut fence_start = pos
-  let mut leading_spaces = 0
-  while leading_spaces < max_leading_spaces &&
-        char_at(input, fence_start) is Some(' ') {
-    fence_start = fence_start + 1
-    leading_spaces = leading_spaces + 1
-  }
-  code_fence_close_end(input, fence_start, fence_len, fence_character)
+  Some(line_end_including_break(input, after))
 }
 
 ///|
@@ -960,27 +949,36 @@ fn lex_code_block_body_line(
   mode : MarkdownLexMode,
   emit : @loom.LexEmitter[Token],
 ) -> MarkdownLexMode {
-  match
-    code_block_close_end_at(
-      input, pos, fence_len, fence_character, opening_indent,
-    ) {
-    Some(fence_end) => {
-      emit.token(CodeFenceClose, len=fence_end - pos)
-      LineStart
-    }
-    None => {
-      let line_end = find_line_end(input, pos)
-      let break_end = line_end_including_break(input, line_end)
-      if line_end > pos {
-        emit.token(
-          CodeText(detach_lexeme(input[pos:line_end])),
-          len=line_end - pos,
-        )
+  let len = input.length()
+  let max_leading_spaces = code_block_max_leading_spaces(opening_indent)
+  let mut fence_start = pos
+  let mut leading_spaces = 0
+  while leading_spaces < max_leading_spaces &&
+        fence_start < len &&
+        input.unsafe_get(fence_start) == ' ' {
+    fence_start = fence_start + 1
+    leading_spaces = leading_spaces + 1
+  }
+  let target = fence_character.to_int().to_uint16()
+  if fence_start < len && input.unsafe_get(fence_start) == target {
+    match code_fence_close_end(input, fence_start, fence_len, fence_character) {
+      Some(fence_end) => {
+        emit.token(CodeFenceClose, len=fence_end - pos)
+        return LineStart
       }
-      emit_newline_if_present(emit, line_end, break_end)
-      mode
+      None => ()
     }
   }
+  let line_end = find_line_end(input, fence_start)
+  let break_end = line_end_including_break(input, line_end)
+  if line_end > pos {
+    emit.token(
+      CodeText(detach_lexeme_slice(input, pos, line_end)),
+      len=line_end - pos,
+    )
+  }
+  emit_newline_if_present(emit, line_end, break_end)
+  mode
 }
 
 ///|
