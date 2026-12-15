@@ -137,7 +137,7 @@ test "incremental inline angle candidates match fresh parsing at every boundary"
     (
       "email destruction",
       "<foo@bar.example.com>\n",
-      TestEdit::new("<foo".length(), 1, 0),
+      TestEdit("<foo".length(), 1, 0),
       "<foobar.example.com>\n",
       "<p>&lt;foobar.example.com&gt;</p>\n",
     ),
@@ -196,15 +196,11 @@ test "CommonMark example 91 edits and restores match fresh parsing" {
   let invalid_underline = source[:underline_start].to_owned() +
     "-x-" +
     source[underline_start + 3:].to_owned()
-  apply_test_edit(
-    parser,
-    TestEdit::new(underline_start, 3, 3),
-    invalid_underline,
-  )
+  apply_test_edit(parser, TestEdit(underline_start, 3, 3), invalid_underline)
   assert_inline_angle_parser_matches_fresh(
     source_id, parser, invalid_underline, "<h2>`Foo</h2>\n<p>`</p>\n<p><a title=\"a lot\n-x-\nof dashes\"/></p>\n",
   )
-  apply_test_edit(parser, TestEdit::new(underline_start, 3, 3), source)
+  apply_test_edit(parser, TestEdit(underline_start, 3, 3), source)
   assert_inline_angle_parser_matches_fresh(source_id, parser, source, expected)
 
   guard source.find("a lot") is Some(content_start) else {
@@ -251,7 +247,7 @@ test "inline angle index invalidation is isolated across parser sessions" {
   )
   apply_test_edit(
     parser_b,
-    TestEdit::new("x <?pi".length(), "?>".length(), 0),
+    TestEdit("x <?pi".length(), "?>".length(), 0),
     updated_b,
   )
   let fresh_a = @reactive.ReactiveParser(

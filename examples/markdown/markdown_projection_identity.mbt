@@ -24,7 +24,7 @@ priv struct MarkdownNodeId {
 }
 
 ///|
-fn MarkdownNodeId::new(value : String) -> MarkdownNodeId {
+fn MarkdownNodeId::MarkdownNodeId(value : String) -> MarkdownNodeId {
   { value, }
 }
 
@@ -39,7 +39,7 @@ priv struct MarkdownProjectionIdentityTracker {
 
 ///|
 #warnings("-unused_value")
-fn MarkdownProjectionIdentityTracker::new() -> MarkdownProjectionIdentityTracker {
+fn MarkdownProjectionIdentityTracker::MarkdownProjectionIdentityTracker() -> MarkdownProjectionIdentityTracker {
   {
     baseline: None,
     baseline_source: None,
@@ -137,7 +137,7 @@ fn MarkdownProjectionIdentityTracker::commit_success(
 fn MarkdownProjectionIdentityTracker::allocate_id(
   self : MarkdownProjectionIdentityTracker,
 ) -> MarkdownNodeId {
-  let id = MarkdownNodeId::new("markdown#" + self.next_id.to_string())
+  let id = MarkdownNodeId("markdown#" + self.next_id.to_string())
   self.next_id += 1
   id
 }
@@ -404,7 +404,7 @@ priv struct MarkdownIdentityLeaf {
 }
 
 ///|
-fn MarkdownIdentityLeaf::new(
+fn MarkdownIdentityLeaf::MarkdownIdentityLeaf(
   anchor : MarkdownIROrigin,
   key : MarkdownSemanticKey,
 ) -> MarkdownIdentityLeaf {
@@ -432,13 +432,13 @@ priv struct MarkdownIdentityCandidate {
 }
 
 ///|
-fn MarkdownIdentityCandidate::new(
+fn MarkdownIdentityCandidate::MarkdownIdentityCandidate(
   anchor : MarkdownIROrigin,
   key : MarkdownSemanticKey,
   payload : String,
   parent : Int32?,
 ) -> MarkdownIdentityCandidate {
-  { leaf: MarkdownIdentityLeaf::new(anchor, key), payload, parent, }
+  { leaf: MarkdownIdentityLeaf(anchor, key), payload, parent, }
 }
 
 ///|
@@ -651,9 +651,7 @@ fn append_markdown_identity_candidate(
   match origin {
     Some(anchor) => {
       let index = candidates.length()
-      candidates.push(
-        MarkdownIdentityCandidate::new(anchor, key, payload, parent),
-      )
+      candidates.push(MarkdownIdentityCandidate(anchor, key, payload, parent))
       Some(index)
     }
     None => None
@@ -767,13 +765,9 @@ fn collect_markdown_ir_identity_candidates(
     | Recovered(_, _)
     | Unsupported(_) => ()
     Text(value) =>
-      candidates.push(
-        MarkdownIdentityCandidate::new(ir.origin, Text, value, parent),
-      )
+      candidates.push(MarkdownIdentityCandidate(ir.origin, Text, value, parent))
     ReferenceLinkOpener =>
-      candidates.push(
-        MarkdownIdentityCandidate::new(ir.origin, Text, "[", parent),
-      )
+      candidates.push(MarkdownIdentityCandidate(ir.origin, Text, "[", parent))
     Bold(children, _) | Italic(children, _) =>
       collect_markdown_ir_identity_children(children, candidates, parent)
     InlineCode(value, content_origin) =>

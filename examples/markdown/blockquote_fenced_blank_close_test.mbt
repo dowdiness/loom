@@ -49,7 +49,7 @@ test "incremental: blank line closes blockquote fenced code" {
     assert_block_container_incremental_parity(
       "blank line closes blockquote fenced code",
       "> ```\n> aaa\n> bbb\n",
-      TestEdit::new("> ```\n> aaa\n".length(), "> ".length(), "\n".length()),
+      TestEdit("> ```\n> aaa\n".length(), "> ".length(), "\n".length()),
       "> ```\n> aaa\n\nbbb\n",
     ),
   )
@@ -61,11 +61,7 @@ test "incremental: blank line closes blockquote fenced code after multiple lines
     assert_block_container_incremental_parity(
       "blank line closes blockquote fenced code after multiple lines",
       "> ```\n> aaa\n> bbb\n> ccc\n",
-      TestEdit::new(
-        "> ```\n> aaa\n> bbb\n".length(),
-        "> ".length(),
-        "\n".length(),
-      ),
+      TestEdit("> ```\n> aaa\n> bbb\n".length(), "> ".length(), "\n".length()),
       "> ```\n> aaa\n> bbb\n\nccc\n",
     ),
   )

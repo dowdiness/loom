@@ -77,7 +77,7 @@ test "atomic multi-edit uses a bounded reparse forest for safe paragraphs" {
     )
     .apply(updated)
     .unwrap()
-  apply_test_edit(parser, TestEdit::new(edit_start, 1, 1), next_source)
+  apply_test_edit(parser, TestEdit(edit_start, 1, 1), next_source)
   let after_edit = parser.snapshot().read_or_abort()
   let fresh_after_edit = @reactive.ReactiveParser(
     source_id, next_source, @markdown.markdown_language,

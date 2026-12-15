@@ -25,13 +25,13 @@ fn assert_reactive_keyed_full_replacement_matches_direct(
   let shell = attach_reactive_keyed_markdown_ir(parser)
   apply_test_edit(
     parser,
-    TestEdit::new(0, source.length(), updated.length()),
+    TestEdit(0, source.length(), updated.length()),
     updated,
   )
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
   apply_test_edit(
     parser,
-    TestEdit::new(0, updated.length(), source.length()),
+    TestEdit(0, updated.length(), source.length()),
     source,
   )
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
@@ -191,7 +191,7 @@ test "reactive keyed MarkdownIR: prepend reuses existing local plans" {
   let parser = reactive_keyed_markdown_test_parser(source_id, source)
   let shell = attach_instrumented_reactive_keyed_markdown_ir(parser)
   shell.reset_counters()
-  apply_test_edit(parser, TestEdit::new(0, 0, 6), updated)
+  apply_test_edit(parser, TestEdit(0, 0, 6), updated)
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))
   assert_eq(shell.counter_snapshot(), {
     local_lowering: 1,
@@ -236,7 +236,7 @@ test "reactive keyed MarkdownIR: unresolved bracket stays local after gc" {
   shell.reset_counters()
   apply_test_edit(
     parser,
-    TestEdit::new(0, source.length(), updated.length()),
+    TestEdit(0, source.length(), updated.length()),
     updated,
   )
   assert_eq(shell.read(), direct_markdown_ir_from_syntax_parser(parser))

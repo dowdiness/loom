@@ -340,7 +340,7 @@ test "markdown role spans after edit match fresh parser" {
   let parser = @reactive.ReactiveParser(
     source_id, source, @markdown.markdown_language,
   )
-  apply_test_edit(parser, TestEdit::new(0, 8, 9), updated)
+  apply_test_edit(parser, TestEdit(0, 8, 9), updated)
   let incremental_roles = @markdown.project_markdown_roles(
     parser.syntax_tree().read_or_abort(),
   )

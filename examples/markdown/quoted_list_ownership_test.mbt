@@ -601,7 +601,7 @@ test "nested quoted fence edits preserve literal quote content" {
     let changed = source[:start].to_owned() +
       "edited" +
       source[start + 7:].to_owned()
-    apply_test_edit(parser, TestEdit::new(start, 7, 6), changed)
+    apply_test_edit(parser, TestEdit(start, 7, 6), changed)
     syntax_parser.apply_changes(
       @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
         @text_change.TextChange::ReplaceRange(
@@ -701,7 +701,7 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
     let changed = source[:start].to_owned() +
       "edited" +
       source[start + 4:].to_owned()
-    apply_test_edit(parser, TestEdit::new(start, 4, 6), changed)
+    apply_test_edit(parser, TestEdit(start, 4, 6), changed)
     syntax_parser.apply_changes(
       @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
         @text_change.TextChange::ReplaceRange(
@@ -891,7 +891,7 @@ test "review 967 body and ownership edits agree across parser APIs" {
       ] {
       apply_test_edit(
         parser,
-        TestEdit::new(start, removed.length(), added.length()),
+        TestEdit(start, removed.length(), added.length()),
         after,
       )
       syntax_parser.apply_changes(
@@ -963,7 +963,7 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
   let body_edited = source[:body_start].to_owned() +
     "FOO" +
     source[body_start + 3:].to_owned()
-  apply_test_edit(parser, TestEdit::new(body_start, 3, 3), body_edited)
+  apply_test_edit(parser, TestEdit(body_start, 3, 3), body_edited)
   syntax_parser.apply_changes(
     @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
       @text_change.TextChange::ReplaceRange(
@@ -1082,7 +1082,7 @@ test "quoted fallback preserves entry context and reuses certified items" {
   let snapshot = parser.snapshot().watch()
   defer snapshot.dispose()
   ignore(snapshot.read_or_abort())
-  apply_test_edit(parser, TestEdit::new(start, 1, 1), changed)
+  apply_test_edit(parser, TestEdit(start, 1, 1), changed)
   let after = snapshot.read_or_abort()
   let (fresh, diagnostics) = @markdown.parse_cst(source_id, changed)
   assert_eq(after.syntax.cst_node(), fresh)
@@ -1095,12 +1095,12 @@ test "quoted fallback preserves entry context and reuses certified items" {
       (
         "> 9. lead\n>\n>      <div>\n>      body\n>    outside\n>\n",
         "> 10. lead\n>\n>      <div>\n>      body\n>    outside\n>\n",
-        TestEdit::new(2, 1, 2),
+        TestEdit(2, 1, 2),
       ),
       (
         "> > first paragraph\n> > continued\n> >\n> > second paragraph\n> > continued\n",
         "> first paragraph\n> > continued\n> >\n> > second paragraph\n> > continued\n",
-        TestEdit::new(0, 2, 0),
+        TestEdit(0, 2, 0),
       ),
     ] {
     let contextual = @reactive.ReactiveParser(source_id, original, grammar)
@@ -1115,7 +1115,7 @@ test "quoted fallback preserves entry context and reuses certified items" {
     assert_eq(result.syntax.text(), updated)
     apply_test_edit(
       contextual,
-      TestEdit::new(edit.start, edit.new_len, edit.old_len),
+      TestEdit(edit.start, edit.new_len, edit.old_len),
       original,
     )
     let restored = watched.read_or_abort()

@@ -140,7 +140,7 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
     let direct = @markdown.parse(source).semantic_read().ir()
     assert_eq(attachment.document(), direct)
     let shifted = "prefix\n\n" + source
-    apply_test_edit(parser, TestEdit::new(0, 0, 8), shifted)
+    apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
     assert_eq(
       attachment.document(),
       @markdown.parse(shifted).semantic_read().ir(),
@@ -217,12 +217,12 @@ test "quoted list continuation tracks apply_edit indentation changes" {
   // Insert one space at 12: continuation indent 2 -> 3 columns.
   let wider = source[:12].to_owned() + " " + source[12:].to_owned()
   assert_eq(wider, "> - plain\n>    next\n")
-  apply_test_edit(parser, TestEdit::new(12, 0, 1), wider)
+  apply_test_edit(parser, TestEdit(12, 0, 1), wider)
   assert_eq(attachment.document(), @markdown.parse(wider).semantic_read().ir())
   // Delete two spaces at 12: continuation indent 3 -> 1 columns.
   let narrower = wider[:12].to_owned() + wider[14:].to_owned()
   assert_eq(narrower, "> - plain\n>  next\n")
-  apply_test_edit(parser, TestEdit::new(12, 2, 0), narrower)
+  apply_test_edit(parser, TestEdit(12, 2, 0), narrower)
   assert_eq(
     attachment.document(),
     @markdown.parse(narrower).semantic_read().ir(),
@@ -230,7 +230,7 @@ test "quoted list continuation tracks apply_edit indentation changes" {
   // Insert one space at 12: continuation indent 1 -> 2 columns.
   let restored = narrower[:12].to_owned() + " " + narrower[12:].to_owned()
   assert_eq(restored, source)
-  apply_test_edit(parser, TestEdit::new(12, 0, 1), restored)
+  apply_test_edit(parser, TestEdit(12, 0, 1), restored)
   assert_eq(attachment.document(), @markdown.parse(source).semantic_read().ir())
   attachment.dispose()
 }

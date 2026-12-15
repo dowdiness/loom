@@ -8,7 +8,7 @@ struct RawKindRegistry {
 }
 
 ///|
-fn RawKindRegistry::new() -> Self {
+fn RawKindRegistry::RawKindRegistry() -> Self {
   { known: Map([]), next_raw: 0, tombstones: @hashset.HashSet([]), }
 }
 

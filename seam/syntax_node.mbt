@@ -103,7 +103,7 @@ struct SyntaxNode {
 ///|
 /// Full constructor. `parent` is `None` for root nodes.
 /// Internal use only — callers outside seam use `SyntaxNode::SyntaxNode`.
-fn SyntaxNode::new(
+fn SyntaxNode::with_parent(
   cst : CstNode,
   parent : SyntaxNode?,
   offset : Int32,
@@ -119,7 +119,7 @@ fn SyntaxNode::new(
 /// sub-range of a larger source (for example, embedding a partial parse result
 /// at a known position). The created node has no parent.
 pub fn SyntaxNode::SyntaxNode(cst : CstNode, offset~ : Int32 = 0) -> SyntaxNode {
-  SyntaxNode::new(cst, None, offset)
+  SyntaxNode::with_parent(cst, None, offset)
 }
 
 ///|
@@ -210,7 +210,7 @@ pub fn SyntaxNode::children(self : SyntaxNode) -> Iter[SyntaxNode] {
       i = i + 1
       match elem {
         CstElement::Node(child) => {
-          let out = SyntaxNode::new(child, Some(self), pos)
+          let out = SyntaxNode::with_parent(child, Some(self), pos)
           pos = pos + child.text_len
           return Some(out)
         }
@@ -236,7 +236,9 @@ pub fn SyntaxNode::elements(self : SyntaxNode) -> Iter[SyntaxElement] {
     i = i + 1
     match elem {
       CstElement::Node(child) => {
-        let out = SyntaxElement::Node(SyntaxNode::new(child, Some(self), pos))
+        let out = SyntaxElement::Node(
+          SyntaxNode::with_parent(child, Some(self), pos),
+        )
         pos = pos + child.text_len
         Some(out)
       }
@@ -319,7 +321,7 @@ pub fn[K : ToRawKind] SyntaxNode::children_of_kind(
           let start = pos
           pos = pos + child.text_len
           if child.kind == raw {
-            return Some(SyntaxNode::new(child, Some(self), start))
+            return Some(SyntaxNode::with_parent(child, Some(self), start))
           }
         }
         CstElement::Token(tok) => pos = pos + tok.text_len()
@@ -469,7 +471,7 @@ pub fn SyntaxNode::nth_child(self : SyntaxNode, n : Int32) -> SyntaxNode? {
     match elem {
       CstElement::Node(child) => {
         if idx == n {
-          return Some(SyntaxNode::new(child, Some(self), pos))
+          return Some(SyntaxNode::with_parent(child, Some(self), pos))
         }
         idx = idx + 1
         pos = pos + child.text_len
@@ -492,7 +494,7 @@ pub fn[K : ToRawKind] SyntaxNode::child_of_kind(
     match elem {
       CstElement::Node(child) => {
         if child.kind == raw {
-          return Some(SyntaxNode::new(child, Some(self), pos))
+          return Some(SyntaxNode::with_parent(child, Some(self), pos))
         }
         pos = pos + child.text_len
       }
@@ -518,7 +520,11 @@ pub fn SyntaxNode::find_at(self : SyntaxNode, offset : Int32) -> SyntaxNode {
   for cur = self {
     match cur.cst.locate_child(offset - cur.offset) {
       Some({ element: Node(child_cst), offset: rel_offset, .. }) =>
-        continue SyntaxNode::new(child_cst, Some(cur), cur.offset + rel_offset)
+        continue SyntaxNode::with_parent(
+            child_cst,
+            Some(cur),
+            cur.offset + rel_offset,
+          )
       _ => break cur
     }
   }

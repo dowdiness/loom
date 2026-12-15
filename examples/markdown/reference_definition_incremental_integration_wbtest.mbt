@@ -113,7 +113,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "destroy-definition",
     "[foo]: /url" + tail,
-    TestEdit::new("[foo]".length(), 1, 0),
+    TestEdit("[foo]".length(), 1, 0),
     "[foo] /url" + tail,
     None,
     None,
@@ -132,7 +132,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "edit-normalized-label",
     "[Foo Bar]: /url" + tail,
-    TestEdit::new(1, "Foo Bar".length(), "ΑΓΩ".length()),
+    TestEdit(1, "Foo Bar".length(), "ΑΓΩ".length()),
     "[ΑΓΩ]: /url" + tail,
     Some("αγω"),
     Some("/url"),
@@ -141,7 +141,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "construct-block-quote-definition",
     "> [foo]: x)y\n",
-    TestEdit::new("> [foo]: x".length(), 1, 1),
+    TestEdit("> [foo]: x".length(), 1, 1),
     "> [foo]: xay\n",
     Some("foo"),
     Some("xay"),
@@ -150,7 +150,7 @@ test "incremental reference definitions: construction, destruction, duplicate, a
   assert_reference_definition_incremental_parity(
     "destroy-block-quote-definition",
     "> [foo]: xay\n",
-    TestEdit::new("> [foo]: x".length(), 1, 1),
+    TestEdit("> [foo]: x".length(), 1, 1),
     "> [foo]: x)y\n",
     None,
     None,
@@ -204,7 +204,7 @@ test "incremental reference definitions: official angle, title, and indentation 
   assert_reference_definition_incremental_parity(
     "escaped-angle-destination",
     escaped_angle_prefix + "x>\n\n[foo]\n",
-    TestEdit::new(escaped_angle_prefix.length(), 1, 1),
+    TestEdit(escaped_angle_prefix.length(), 1, 1),
     escaped_angle_prefix + "z>\n\n[foo]\n",
     Some("foo"),
     Some("bar>baz"),
@@ -214,7 +214,7 @@ test "incremental reference definitions: official angle, title, and indentation 
   assert_reference_definition_incremental_parity(
     "escaped-punctuation-destination",
     escaped_punctuation_prefix + "x>\n\n[foo]\n",
-    TestEdit::new(escaped_punctuation_prefix.length(), 1, 1),
+    TestEdit(escaped_punctuation_prefix.length(), 1, 1),
     escaped_punctuation_prefix + "z>\n\n[foo]\n",
     Some("foo"),
     Some("bar*baz"),
@@ -234,7 +234,7 @@ test "incremental reference definitions: official angle, title, and indentation 
   assert_reference_definition_incremental_parity(
     "multiline-title-boundary",
     title_prefix + " \"title\"\n",
-    TestEdit::new(title_prefix.length(), 0, 1),
+    TestEdit(title_prefix.length(), 0, 1),
     title_prefix + "\n \"title\"\n",
     Some("foo"),
     Some("/url"),
@@ -258,7 +258,7 @@ test "incremental reference definitions: multiline labels and consecutive candid
   assert_reference_definition_incremental_parity(
     "multiline-label-edit",
     label_prefix + "one\n",
-    TestEdit::new(label_prefix.length(), "one".length(), "two".length()),
+    TestEdit(label_prefix.length(), "one".length(), "two".length()),
     label_prefix + "two\n",
     Some("foo"),
     Some("/two"),
@@ -268,7 +268,7 @@ test "incremental reference definitions: multiline labels and consecutive candid
   assert_reference_definition_incremental_parity(
     "consecutive-definition-edit",
     consecutive_prefix + "two\n",
-    TestEdit::new(consecutive_prefix.length(), "two".length(), "dos".length()),
+    TestEdit(consecutive_prefix.length(), "two".length(), "dos".length()),
     consecutive_prefix + "dos\n",
     Some("bar"),
     Some("/dos"),

@@ -20,7 +20,7 @@ spec.loader.exec_module(ratchet)
 
 
 class ConstructorRatchetTests(unittest.TestCase):
-    def _make_repo(self, files: dict[str, str], allowlist: str) -> tuple[Path, Path]:
+    def _make_repo(self, files: dict[str, str]) -> Path:
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
         root = Path(tmpdir.name)
@@ -28,25 +28,9 @@ class ConstructorRatchetTests(unittest.TestCase):
             target = root / rel_path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8")
-        allowlist_path = root / "scripts" / "constructor-ratchet-allowlist.txt"
-        allowlist_path.parent.mkdir(parents=True, exist_ok=True)
-        allowlist_path.write_text(allowlist, encoding="utf-8")
-        return root, allowlist_path
+        return root
 
-    def test_allowlisted_legacy_definition_passes(self) -> None:
-        root, allowlist = self._make_repo(
-            {
-                "pkg/legacy.mbt": (
-                    "struct Legacy {}\n"
-                    "pub fn Legacy::new() -> Legacy { Legacy::{} }\n"
-                ),
-            },
-            "pkg/legacy.mbt Legacy\n",
-        )
-        rc = ratchet.main(["--root", str(root), "--allowlist", str(allowlist)])
-        self.assertEqual(rc, 0)
-
-    def test_new_definition_fails(self) -> None:
+    def test_any_new_definition_fails(self) -> None:
         cases = [
             "fn Foo::new() -> Foo { Foo::{} }\n",
             "pub fn Foo::new(x : Int) -> Foo { Foo::{} }\n",
@@ -56,53 +40,38 @@ class ConstructorRatchetTests(unittest.TestCase):
         ]
         for snippet in cases:
             with self.subTest(snippet=snippet):
-                root, allowlist = self._make_repo({"pkg/foo.mbt": snippet}, "")
-                rc = ratchet.main(["--root", str(root), "--allowlist", str(allowlist)])
+                root = self._make_repo({"pkg/foo.mbt": snippet})
+                rc = ratchet.main(["--root", str(root)])
                 self.assertEqual(rc, 1)
 
     def test_custom_constructor_passes(self) -> None:
-        root, allowlist = self._make_repo(
+        root = self._make_repo(
             {
                 "pkg/modern.mbt": (
                     "struct Modern {}\n"
                     "pub fn Modern::Modern() -> Modern { Modern::{} }\n"
                     "pub fn[T] Generic::Generic(x : T) -> Generic[T] { Generic::{} }\n"
                 ),
-            },
-            "",
+            }
         )
-        rc = ratchet.main(["--root", str(root), "--allowlist", str(allowlist)])
+        rc = ratchet.main(["--root", str(root)])
         self.assertEqual(rc, 0)
 
     def test_deprecated_alias_on_custom_constructor_passes(self) -> None:
-        root, allowlist = self._make_repo(
+        root = self._make_repo(
             {
                 "pkg/compat.mbt": (
                     "struct Compat {}\n"
                     '#alias(new, deprecated="Use Compat(...) instead")\n'
                     "pub fn Compat::Compat() -> Compat { Compat::{} }\n"
                 ),
-            },
-            "",
+            }
         )
-        rc = ratchet.main(["--root", str(root), "--allowlist", str(allowlist)])
-        self.assertEqual(rc, 0)
-
-    def test_removing_allowlisted_definition_passes(self) -> None:
-        root, allowlist = self._make_repo(
-            {
-                "pkg/migrated.mbt": (
-                    "struct Migrated {}\n"
-                    "pub fn Migrated::Migrated() -> Migrated { Migrated::{} }\n"
-                ),
-            },
-            "pkg/migrated.mbt Migrated\n",
-        )
-        rc = ratchet.main(["--root", str(root), "--allowlist", str(allowlist)])
+        rc = ratchet.main(["--root", str(root)])
         self.assertEqual(rc, 0)
 
     def test_calls_comments_strings_and_alternate_factories_pass(self) -> None:
-        root, allowlist = self._make_repo(
+        root = self._make_repo(
             {
                 "pkg/misc.mbt": (
                     "// pub fn Commented::new() -> Commented\n"
@@ -117,15 +86,14 @@ class ConstructorRatchetTests(unittest.TestCase):
                     "  let _ = Factory::new()\n"
                     "}\n"
                 ),
-            },
-            "",
+            }
         )
-        rc = ratchet.main(["--root", str(root), "--allowlist", str(allowlist)])
+        rc = ratchet.main(["--root", str(root)])
         self.assertEqual(rc, 0)
 
     def test_excludes_generated_build_cache_and_submodules(self) -> None:
         bad = "pub fn Ignored::new() -> Ignored { Ignored::{} }\n"
-        root, allowlist = self._make_repo(
+        root = self._make_repo(
             {
                 "_build/a.mbt": bad,
                 ".mooncakes/a.mbt": bad,
@@ -133,25 +101,17 @@ class ConstructorRatchetTests(unittest.TestCase):
                 "pkg/pkg.generated.mbti": bad,
                 "pkg/foo_generated_wbtest.mbt": bad,
                 "pkg/gen.mbt": "// Generated by tool, DO NOT EDIT\n" + bad,
-            },
-            "",
+            }
         )
-        rc = ratchet.main(["--root", str(root), "--allowlist", str(allowlist)])
+        rc = ratchet.main(["--root", str(root)])
         self.assertEqual(rc, 0)
 
-    def test_missing_or_malformed_allowlist_fails_closed(self) -> None:
-        root, allowlist = self._make_repo({"pkg/a.mbt": "fn ok() -> Unit {}\n"}, "")
-        allowlist.unlink()
-        self.assertEqual(
-            ratchet.main(["--root", str(root), "--allowlist", str(allowlist)]), 2
-        )
+    def test_missing_root_fails_closed(self) -> None:
+        root = self._make_repo({})
+        missing = root / "does_not_exist"
+        self.assertEqual(ratchet.main(["--root", str(missing)]), 2)
 
-        allowlist.write_text("malformed_only_one_column\n", encoding="utf-8")
-        self.assertEqual(
-            ratchet.main(["--root", str(root), "--allowlist", str(allowlist)]), 2
-        )
-
-    def test_real_repository_passes(self) -> None:
+    def test_real_repository_has_zero_new_definitions(self) -> None:
         rc = ratchet.main(["--root", str(REPO_ROOT)])
         self.assertEqual(rc, 0)
 

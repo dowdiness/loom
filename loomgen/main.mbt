@@ -138,7 +138,7 @@ fn setup_registry(
   token_out : String,
   syntax_out : String,
 ) -> Result[RawKindRegistry, Unit] {
-  let registry = RawKindRegistry::new()
+  let registry = RawKindRegistry()
 
   match seed_path {
     Some(path) => {

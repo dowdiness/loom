@@ -5,7 +5,7 @@ test "incremental delimiter edit matches fresh projections" {
   )
   let source = "Before *alpha* after\n\nTail paragraph\n"
   let updated = "Before _alpha* after\n\nTail paragraph\n"
-  let edit = TestEdit::new("Before ".length(), 1, 1)
+  let edit = TestEdit("Before ".length(), 1, 1)
   assert_delimiter_incremental_projection_parity(
     source_id, "markdown emphasis opener changes from asterisk to underscore", source,
     edit, updated, "<p>Before _alpha* after</p>\n<p>Tail paragraph</p>\n",
@@ -114,7 +114,7 @@ test "incremental delimiter run-length and flanking edits match fresh projection
     (
       "markdown punctuation edit makes an underscore opener eligible",
       "a_b_.\n\nTail\n",
-      TestEdit::new(0, 1, 1),
+      TestEdit(0, 1, 1),
       "._b_.\n\nTail\n",
       "<p>.<em>b</em>.</p>\n<p>Tail</p>\n",
     ),
@@ -157,7 +157,7 @@ test "incremental delimiter semantic-boundary edits match fresh projections" {
     (
       "markdown code span content becomes an opaque delimiter marker",
       "_a `x`_\n\nTail\n",
-      TestEdit::new("_a `".length(), "x".length(), "_".length()),
+      TestEdit("_a `".length(), "x".length(), "_".length()),
       "_a `_`_\n\nTail\n",
       "<p><em>a <code>_</code></em></p>\n<p>Tail</p>\n",
     ),

@@ -47,7 +47,7 @@ priv struct PipelineState {
 }
 
 ///|
-fn PipelineState::new() -> PipelineState {
+fn PipelineState::PipelineState() -> PipelineState {
   {
     intern_table: @incr.InternTable::new(),
     chain_scope: None,
@@ -95,7 +95,7 @@ fn build_typecheck_pipeline_internal(
   parent_scope : @incr.Scope,
   source_term : @incr.Derived[TypedTerm],
 ) -> (@incr.Derived[ModuleTypeResult], PipelineState) {
-  let state = PipelineState::new()
+  let state = PipelineState()
   ignore(sync_pipeline_state(state, parent_scope, source_term))
   let _sync_listener = rt.add_on_change_listener(() => {
     if !state.syncing && !source_term.is_disposed() {
@@ -132,7 +132,7 @@ pub fn build_typecheck_pipeline_with_index(
   parent_scope : @incr.Scope,
   source_term : @incr.Derived[TypedTerm],
 ) -> (@incr.Derived[ModuleTypeResult], TypecheckIndex) {
-  let state = PipelineState::new()
+  let state = PipelineState()
   let derived_map = @incr.DerivedMap(
     rt,
     fn(def_id : @incr.InternId) -> TypeResult {

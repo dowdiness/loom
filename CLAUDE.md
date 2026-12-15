@@ -147,7 +147,7 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
 
 ## Constructor Conventions
 
-New primary constructors MUST use MoonBit custom constructors (`fn Type::Type(...) -> Type`, called as `Type(...)`) rather than `fn Type::new(...) -> Type`.
+All primary constructors MUST use MoonBit custom constructors (`fn Type::Type(...) -> Type`, called as `Type(...)`) rather than `fn Type::new(...) -> Type` (or a descriptive named factory such as `with_parent` / `from_offsets` for secondary constructors).
 
-- **CI ratchet:** `python3 scripts/check-constructor-ratchet.py` enforces this against `scripts/constructor-ratchet-allowlist.txt` and fails closed on any new `fn Type::new(...)` definition.
-- **Subsystem migrations:** Legacy `Type::new` constructors are migrated subsystem by subsystem rather than in one blanket sweep. Where external compatibility is required during a migration, attach `#alias(new, deprecated="Use Type(...) instead")` to the `Type::Type` constructor (permitted by the ratchet) and remove the retired entry from `scripts/constructor-ratchet-allowlist.txt`.
+- **CI guard:** `python3 scripts/check-constructor-ratchet.py` enforces strictly zero `fn Type::new(...)` definitions across the repository (no legacy allowlist).
+- **Compatibility aliases:** Where external compatibility is ever required, attach `#alias(new, deprecated="Use Type(...) instead")` to the `Type::Type` custom constructor (permitted by the guard) rather than defining `fn Type::new(...)`.

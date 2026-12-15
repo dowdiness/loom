@@ -34,7 +34,7 @@ test "incremental: paragraph text edit matches full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown paragraph text edit",
     source,
-    TestEdit::new(6, 4, 4),
+    TestEdit(6, 4, 4),
     new_source,
   )
   inspect(reuse_count, content="1")
@@ -50,21 +50,21 @@ test "incremental: task marker state and validity edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-task-marker-state"),
     "task marker becomes checked",
     unchecked,
-    TestEdit::new(state_offset, 1, 1),
+    TestEdit(state_offset, 1, 1),
     checked,
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-incremental-task-marker-validity"),
     "task marker becomes ordinary list content",
     checked,
-    TestEdit::new(state_offset, 1, 1),
+    TestEdit(state_offset, 1, 1),
     ordinary,
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-incremental-task-marker-recovery"),
     "ordinary list content becomes a task marker",
     ordinary,
-    TestEdit::new(state_offset, 1, 1),
+    TestEdit(state_offset, 1, 1),
     unchecked,
   )
 }
@@ -143,11 +143,7 @@ test "incremental: escaped emphasis recovery handles non-BMP flanking text" {
   let parser = @reactive.ReactiveParser(
     source_id, source, @markdown.markdown_language,
   )
-  apply_test_edit(
-    parser,
-    TestEdit::new(2, "a".length(), "😈".length()),
-    updated,
-  )
+  apply_test_edit(parser, TestEdit(2, "a".length(), "😈".length()), updated)
   inspect(
     parser_block_ast(parser),
     content=(
@@ -164,7 +160,7 @@ test "incremental: paragraph diagnostic text edit matches full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown paragraph diagnostic text edit",
     source,
-    TestEdit::new(1, "bad".length(), "good".length()),
+    TestEdit(1, "bad".length(), "good".length()),
     new_source,
   )
   inspect(reuse_count, content="0")
@@ -179,7 +175,7 @@ test "incremental: heading text edit uses block reparse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown heading text edit",
     source,
-    TestEdit::new(prefix.length(), "beta".length(), "zeta".length()),
+    TestEdit(prefix.length(), "beta".length(), "zeta".length()),
     new_source,
   )
   inspect(reuse_count, content="1")
@@ -214,7 +210,7 @@ test "incremental: ATX to setext heading edit matches full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown ATX heading becomes setext heading",
     source,
-    TestEdit::new(0, "# title".length(), replacement.length()),
+    TestEdit(0, "# title".length(), replacement.length()),
     replacement + "\nTail\n",
   )
 }
@@ -228,7 +224,7 @@ test "incremental: list item text edit uses block reparse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown list item text edit",
     source,
-    TestEdit::new(prefix.length(), "one".length(), "ONE".length()),
+    TestEdit(prefix.length(), "one".length(), "ONE".length()),
     new_source,
   )
   inspect(reuse_count, content="1")
@@ -243,7 +239,7 @@ test "incremental: unordered list last item edit uses block reparse matches full
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown unordered list last item text edit",
     source,
-    TestEdit::new(prefix.length(), "three".length(), "THREE".length()),
+    TestEdit(prefix.length(), "three".length(), "THREE".length()),
     new_source,
   )
   inspect(reuse_count, content="1")
@@ -310,21 +306,21 @@ test "incremental: unordered list explicit marker metadata edits match full pars
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown loose list second marker changes to boundary",
     "- one\n\n- two\n",
-    TestEdit::new("- one\n\n".length(), "-".length(), "+".length()),
+    TestEdit("- one\n\n".length(), "-".length(), "+".length()),
     "- one\n\n+ two\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown adjacent list marker changes to continuation",
     "- one\n+ two\n",
-    TestEdit::new("- one\n".length(), "+".length(), "-".length()),
+    TestEdit("- one\n".length(), "+".length(), "-".length()),
     "- one\n- two\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown loose list opening marker changes boundary",
     "- one\n\n- two\n",
-    TestEdit::new(0, "-".length(), "+".length()),
+    TestEdit(0, "-".length(), "+".length()),
     "+ one\n\n- two\n",
   )
 }
@@ -335,21 +331,21 @@ test "incremental: unordered list marker spelling boundary edits match full pars
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown unordered list changes middle marker from dash to star",
     "- one\n- two\n- three\n",
-    TestEdit::new("- one\n".length(), "-".length(), "*".length()),
+    TestEdit("- one\n".length(), "-".length(), "*".length()),
     "- one\n* two\n- three\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown unordered list changes middle marker from star to plus",
     "* one\n* two\n* three\n",
-    TestEdit::new("* one\n".length(), "*".length(), "+".length()),
+    TestEdit("* one\n".length(), "*".length(), "+".length()),
     "* one\n+ two\n* three\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown unordered list changes middle marker from plus to dash",
     "+ one\n+ two\n+ three\n",
-    TestEdit::new("+ one\n".length(), "+".length(), "-".length()),
+    TestEdit("+ one\n".length(), "+".length(), "-".length()),
     "+ one\n- two\n+ three\n",
   )
 }
@@ -360,14 +356,14 @@ test "incremental: ordered list marker boundary edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown ordered list delimiter changes to boundary",
     "1. one\n2. two\n",
-    TestEdit::new("1. one\n2".length(), ".".length(), ")".length()),
+    TestEdit("1. one\n2".length(), ".".length(), ")".length()),
     "1. one\n2) two\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown ordered list opening start changes",
     "1. one\n2. two\n",
-    TestEdit::new(0, "1".length(), "3".length()),
+    TestEdit(0, "1".length(), "3".length()),
     "3. one\n2. two\n",
   )
   let interruption_delete_start = "The number of windows is\n1".length()
@@ -428,11 +424,7 @@ test "incremental: nested list indentation edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown tab-indented nested list text edit matches full parse",
     " - foo\n   - bar\n\t - baz\n",
-    TestEdit::new(
-      " - foo\n   - bar\n\t - ".length(),
-      "baz".length(),
-      "BAZ".length(),
-    ),
+    TestEdit(" - foo\n   - bar\n\t - ".length(), "baz".length(), "BAZ".length()),
     " - foo\n   - bar\n\t - BAZ\n",
   )
   let nested_prefix = "- a\n  - b\n"
@@ -546,14 +538,14 @@ test "incremental: list item lazy continuation edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown lazy continuation text edit",
     "- a\nb\n",
-    TestEdit::new("- a\n".length(), "b".length(), "B".length()),
+    TestEdit("- a\n".length(), "b".length(), "B".length()),
     "- a\nB\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown non-one ordered marker lazy continuation text edit",
     "- a\n2. b\n",
-    TestEdit::new("- a\n2. ".length(), "b".length(), "B".length()),
+    TestEdit("- a\n2. ".length(), "b".length(), "B".length()),
     "- a\n2. B\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
@@ -567,7 +559,7 @@ test "incremental: list item lazy continuation edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown whitespace-only item rejects lazy paragraph continuation",
     "- a\nfoo\n",
-    TestEdit::new("- ".length(), "a".length(), "  ".length()),
+    TestEdit("- ".length(), "a".length(), "  ".length()),
     "-   \nfoo\n",
   )
   inspect(whitespace_only_reuse_count != 1, content="true")
@@ -582,7 +574,7 @@ test "incremental: list item lazy continuation edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown whitespace-only item rejects ordered-marker lazy continuation",
     "- a\n2. foo\n",
-    TestEdit::new("- ".length(), "a".length(), "  ".length()),
+    TestEdit("- ".length(), "a".length(), "  ".length()),
     "-   \n2. foo\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
@@ -627,7 +619,7 @@ test "incremental: blockquote list text edit preserves unquoted boundary" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown blockquote list text edit preserves unquoted list boundary",
     quoted_item + unquoted_item,
-    TestEdit::new(prefix.length(), "foo".length(), "FOO".length()),
+    TestEdit(prefix.length(), "foo".length(), "FOO".length()),
     prefix + "FOO\n" + unquoted_item,
   )
 }
@@ -660,7 +652,7 @@ test "incremental: fenced code text edit matches full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown fenced code text edit",
     source,
-    TestEdit::new(prefix.length(), 1, 1),
+    TestEdit(prefix.length(), 1, 1),
     new_source,
   )
   inspect(reuse_count, content="2")
@@ -677,11 +669,7 @@ test "incremental: early closing fence edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown introduce early closing fence",
     source,
-    TestEdit::new(
-      prefix.length(),
-      code_text_fence.length(),
-      closing_fence.length(),
-    ),
+    TestEdit(prefix.length(), code_text_fence.length(), closing_fence.length()),
     new_source,
   )
   inspect(introduce_reuse_count != 1, content="true")
@@ -689,11 +677,7 @@ test "incremental: early closing fence edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown remove early closing fence",
     new_source,
-    TestEdit::new(
-      prefix.length(),
-      closing_fence.length(),
-      code_text_fence.length(),
-    ),
+    TestEdit(prefix.length(), closing_fence.length(), code_text_fence.length()),
     source,
   )
   inspect(remove_reuse_count != 1, content="true")
@@ -706,29 +690,21 @@ test "incremental: paragraph edits introducing block boundaries match full parse
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown paragraph introduces heading boundary",
     prefix + "not a heading\nTail\n",
-    TestEdit::new(
-      prefix.length(),
-      "not a heading".length(),
-      "# heading".length(),
-    ),
+    TestEdit(prefix.length(), "not a heading".length(), "# heading".length()),
     prefix + "# heading\nTail\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown paragraph introduces list boundary",
     prefix + "not a list\nTail\n",
-    TestEdit::new(prefix.length(), "not a list".length(), "- item".length()),
+    TestEdit(prefix.length(), "not a list".length(), "- item".length()),
     prefix + "- item\nTail\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown paragraph introduces fence boundary",
     prefix + "not a fence\nTail\n",
-    TestEdit::new(
-      prefix.length(),
-      "not a fence".length(),
-      "```\ncode\n```".length(),
-    ),
+    TestEdit(prefix.length(), "not a fence".length(), "```\ncode\n```".length()),
     prefix + "```\ncode\n```\nTail\n",
   )
 }
@@ -741,7 +717,7 @@ test "incremental: paragraph interior boundary edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown paragraph interior introduces heading boundary",
     source,
-    TestEdit::new("Intro".length(), " tail".length(), "\n# heading".length()),
+    TestEdit("Intro".length(), " tail".length(), "\n# heading".length()),
     new_source,
   )
   inspect(reuse_count != 1, content="true")
@@ -767,7 +743,7 @@ test "incremental: fence length and info edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown fence info edit",
     "```js\ncode\n```\nAfter\n",
-    TestEdit::new("```".length(), "js".length(), "moonbit".length()),
+    TestEdit("```".length(), "js".length(), "moonbit".length()),
     "```moonbit\ncode\n```\nAfter\n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
@@ -781,7 +757,7 @@ test "incremental: fence length and info edits match full parse" {
     @diagnostic.SourceId("markdown-incremental-test-document"),
     "markdown interior opening fence deletion",
     "```js\ncode\n```\nAfter\n",
-    TestEdit::new(1, 1, 0),
+    TestEdit(1, 1, 0),
     "``js\ncode\n```\nAfter\n",
   )
   inspect(reuse_count != 1, content="true")
@@ -828,7 +804,7 @@ test "incremental: typing a setext underline under a paragraph matches full pars
       @diagnostic.SourceId("markdown-incremental-setext-underline"),
       "setext underline typed: " + label,
       source,
-      TestEdit::new(start, old_line.length(), new_line.length()),
+      TestEdit(start, old_line.length(), new_line.length()),
       new_source,
     )
     // Removing the underline turns the heading back into a paragraph.
@@ -836,7 +812,7 @@ test "incremental: typing a setext underline under a paragraph matches full pars
       @diagnostic.SourceId("markdown-incremental-setext-underline"),
       "setext underline removed: " + label,
       new_source,
-      TestEdit::new(start, new_line.length(), old_line.length()),
+      TestEdit(start, new_line.length(), old_line.length()),
       source,
     )
   }
@@ -850,7 +826,7 @@ test "incremental: same-line list prefix edits relex the whole line" {
     source_id,
     "markdown nested marker loses its outer bullet",
     "- *",
-    TestEdit::new(0, 1, 1),
+    TestEdit(0, 1, 1),
     "| *",
   )
   // The line stops being a thematic break, so the earlier `*` becomes a marker.
@@ -858,7 +834,7 @@ test "incremental: same-line list prefix edits relex the whole line" {
     source_id,
     "markdown item thematic break ends in text",
     "- * * *\n",
-    TestEdit::new("- * * ".length(), 1, 1),
+    TestEdit("- * * ".length(), 1, 1),
     "- * * a\n",
   )
   // A new outer bullet turns the later `>` into a nested quote.
@@ -866,7 +842,7 @@ test "incremental: same-line list prefix edits relex the whole line" {
     source_id,
     "markdown text gains an outer bullet before a quote",
     "x > a\n",
-    TestEdit::new(0, 1, 1),
+    TestEdit(0, 1, 1),
     "- > a\n",
   )
   // A nested fence becomes inline code, so relexing runs to the end.
@@ -874,7 +850,7 @@ test "incremental: same-line list prefix edits relex the whole line" {
     source_id,
     "markdown nested fence loses its outer bullet",
     "- ``` a\n",
-    TestEdit::new(0, 1, 1),
+    TestEdit(0, 1, 1),
     "x ``` a\n",
   )
 }
@@ -887,7 +863,7 @@ test "incremental: emptied first item after a paragraph rejoins the paragraph" {
     source_id,
     "markdown emptied dash item becomes setext underline",
     "x\n- i\n",
-    TestEdit::new("x\n- ".length(), 1, 0),
+    TestEdit("x\n- ".length(), 1, 0),
     "x\n- \n",
   )
   // A lone `*` cannot interrupt a paragraph, so it continues it as text.
@@ -895,14 +871,14 @@ test "incremental: emptied first item after a paragraph rejoins the paragraph" {
     source_id,
     "markdown emptied star item becomes paragraph text",
     "x\n* i\n",
-    TestEdit::new("x\n* ".length(), 1, 0),
+    TestEdit("x\n* ".length(), 1, 0),
     "x\n* \n",
   )
   assert_markdown_incremental_edit_matches_full_parse(
     source_id,
     "markdown emptied first of two items after paragraph",
     "x\n- i\n- j\n",
-    TestEdit::new("x\n- ".length(), 1, 0),
+    TestEdit("x\n- ".length(), 1, 0),
     "x\n- \n- j\n",
   )
 }
@@ -942,7 +918,7 @@ test "incremental: block ownership edits match full parse" {
     source_id,
     "markdown html block after paragraph becomes inline html",
     "x\n---  \n  ===\n<div>",
-    TestEdit::new("x\n---  \n  ===\n<".length(), 3, 1),
+    TestEdit("x\n---  \n  ===\n<".length(), 3, 1),
     "x\n---  \n  ===\n<v>",
   )
   // Deeper indentation moves a root fence into the preceding list item.

@@ -87,7 +87,7 @@ fn delimiter_plan_edit_fixture() -> (String, String, TestEdit) {
   (
     source,
     source[:start].to_owned() + "_" + source[start + 1:].to_owned(),
-    TestEdit::new(start, 1, 1),
+    TestEdit(start, 1, 1),
   )
 }
 

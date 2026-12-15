@@ -47,7 +47,7 @@ test "property: RawKindRegistry uniqueness, seed preservation, and tombstone non
   let cases : Array[RegistryCase] = @quickcheck.samples(64)
   for case in cases {
     // Run 1: assign initial kinds and emit syntax_kind.mbt
-    let reg1 = RawKindRegistry::new()
+    let reg1 = RawKindRegistry()
     let pairs1 : Array[(String, Int32)] = []
     let seen_raws1 : @hashset.HashSet[Int32] = @hashset.HashSet([])
     for name in case.initial {
@@ -70,7 +70,7 @@ test "property: RawKindRegistry uniqueness, seed preservation, and tombstone non
     assert_eq(extracted1.length(), pairs1.length())
 
     // Run 2: seed from Run 1, drop masked kinds (creating tombstones), add new kinds
-    let reg2 = RawKindRegistry::new()
+    let reg2 = RawKindRegistry()
     reg2.seed(extracted1)
     let kept_pairs : Array[(String, Int32)] = []
     let kept_map : Map[String, Int32] = Map([])
@@ -306,7 +306,7 @@ test "property: all 6 emitters generate valid MoonBit 1.0 syntax and consistent 
     let annotated = parse_annotations(src).unwrap()
     let te = annotated.token_enum.unwrap()
     let term = annotated.term_enum.unwrap()
-    let registry = RawKindRegistry::new()
+    let registry = RawKindRegistry()
     let build = build_kinds(te, registry, Some(term)).unwrap()
 
     let tok_impls = emit_token_impls(te, build.kinds)

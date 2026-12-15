@@ -51,7 +51,7 @@ struct EgwPeer {
 }
 
 ///|
-fn EgwPeer::new(
+fn EgwPeer::EgwPeer(
   source_id : @diagnostic.SourceId,
   agent_id : String,
 ) -> EgwPeer raise @egw.TextError {
@@ -93,8 +93,8 @@ fn EgwPeer::bridge_sync(
 test "egw two peers converge: same text and parse tree after sync" {
   let source_id = @diagnostic.SourceId("lambda-crdt-egw-test")
   // Peer A types "42" locally — both doc and parser are updated.
-  let peer_a = EgwPeer::new(source_id, "a")
-  let peer_b = EgwPeer::new(source_id, "b")
+  let peer_a = EgwPeer(source_id, "a")
+  let peer_b = EgwPeer(source_id, "b")
   peer_a.local_insert(@egw.Pos::at(0), "42")
   // Export peer A's ops and sync to peer B.
   let msg_a = peer_a.doc.sync().export_all() catch {

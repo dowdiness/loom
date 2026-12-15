@@ -138,7 +138,7 @@ test "block container core: indentation boundary edits preserve fresh parser and
     {
       label: "quoted tab marker",
       source: ">  - foo\n",
-      edit: TestEdit::new("> ".length(), 1, 1),
+      edit: TestEdit("> ".length(), 1, 1),
       updated: "> \t- foo\n",
       expected_before_html: "<blockquote>\n<ul>\n<li>foo</li>\n</ul>\n</blockquote>\n",
       expected_html: "<blockquote>\n<ul>\n<li>foo</li>\n</ul>\n</blockquote>\n",
@@ -224,7 +224,7 @@ test "block container core: migrated edit families match fresh semantic projecti
     assert_block_container_incremental_parity(
       "block container marker boundary",
       "- one\n- two\n- three\n",
-      TestEdit::new("- one\n".length(), "-".length(), "*".length()),
+      TestEdit("- one\n".length(), "-".length(), "*".length()),
       "- one\n* two\n- three\n",
     ),
   )

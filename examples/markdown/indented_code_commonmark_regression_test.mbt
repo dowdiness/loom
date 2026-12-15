@@ -95,7 +95,7 @@ test "incremental: indented code content edit matches full parse" {
     assert_block_container_incremental_parity(
       "indented-code content edit",
       "    foo\n",
-      TestEdit::new("    ".length(), "foo".length(), "bar".length()),
+      TestEdit("    ".length(), "foo".length(), "bar".length()),
       "    bar\n",
     ),
   )

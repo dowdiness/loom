@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Fail-closed CI ratchet against new `fn Type::new(...)` constructor definitions.
+"""Fail-closed CI guard rejecting `fn Type::new(...)` constructor definitions.
 
 MoonBit custom constructors (`fn Type::Type(...) -> Type`, called as `Type(...)`)
-are the project convention for new primary constructors. This script inventories
-legacy `fn Type::new(...)` definitions in a checked-in allowlist and rejects any
-newly introduced `fn Type::new(...)` definition not present in that allowlist.
-
-Allowlist entries may disappear without failing, so the legacy inventory shrinks
-monotonically over time.
+are the project convention for primary constructors. This script enforces strictly
+zero `fn Type::new(...)` definitions across the repository while permitting
+`Type::Type(...)`, `#alias(new, deprecated="Use Type(...) instead")` on a
+`Type::Type` constructor, named alternate factories, and call sites.
 """
 
 from __future__ import annotations
@@ -131,7 +129,6 @@ def find_new_definitions_in_text(rel_path: str, source: str) -> list[Constructor
     defs: list[ConstructorDef] = []
     for match in FN_NEW_DEF_RE.finditer(cleaned):
         receiver = match.group(1)
-        # Compute 1-based line number of the `Type::new` token itself.
         line = cleaned.count("\n", 0, match.start(1)) + 1
         defs.append(ConstructorDef(path=rel_path, receiver=receiver, line=line))
     return defs
@@ -156,60 +153,16 @@ def scan_repository(root: Path) -> list[ConstructorDef]:
     return sorted(found)
 
 
-def load_allowlist(allowlist_path: Path) -> set[tuple[str, str]]:
-    if not allowlist_path.is_file():
-        raise ValueError(f"allowlist file not found: {allowlist_path}")
-    entries: set[tuple[str, str]] = set()
-    for lineno, raw_line in enumerate(
-        allowlist_path.read_text(encoding="utf-8").splitlines(), start=1
-    ):
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        parts = line.split()
-        if len(parts) != 2:
-            raise ValueError(
-                f"{allowlist_path}:{lineno}: expected '<repo-relative-path> <ReceiverType>', got: {raw_line!r}"
-            )
-        rel_path, receiver = parts
-        if not rel_path.endswith(".mbt") or not re.fullmatch(r"[A-Z][A-Za-z0-9_]*", receiver):
-            raise ValueError(
-                f"{allowlist_path}:{lineno}: invalid allowlist entry: {raw_line!r}"
-            )
-        entries.add((rel_path, receiver))
-    return entries
-
-
-def check_ratchet(root: Path, allowlist_path: Path) -> tuple[list[ConstructorDef], list[ConstructorDef]]:
-    allowlist = load_allowlist(allowlist_path)
-    discovered = scan_repository(root)
-    violations = [
-        item for item in discovered if (item.path, item.receiver) not in allowlist
-    ]
-    return discovered, violations
-
-
 def main(argv: list[str] | None = None) -> int:
     default_root = Path(__file__).resolve().parent.parent
     parser = argparse.ArgumentParser(
-        description="Enforce CI ratchet against new MoonBit `fn Type::new(...)` definitions."
+        description="Enforce strictly zero MoonBit `fn Type::new(...)` constructor definitions."
     )
     parser.add_argument(
         "--root",
         type=Path,
         default=default_root,
         help="Repository root directory to scan (default: parent of scripts/).",
-    )
-    parser.add_argument(
-        "--allowlist",
-        type=Path,
-        default=None,
-        help="Path to legacy allowlist file (default: <root>/scripts/constructor-ratchet-allowlist.txt).",
-    )
-    parser.add_argument(
-        "--print-inventory",
-        action="store_true",
-        help="Print discovered legacy `fn Type::new(...)` definitions and exit 0.",
     )
     args = parser.parse_args(argv)
 
@@ -218,35 +171,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: root directory does not exist: {root}", file=sys.stderr)
         return 2
 
-    if args.print_inventory:
-        try:
-            discovered = scan_repository(root)
-        except RuntimeError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 2
-        seen: set[tuple[str, str]] = set()
-        for item in discovered:
-            key = (item.path, item.receiver)
-            if key not in seen:
-                seen.add(key)
-                print(f"{item.path} {item.receiver}")
-        return 0
-
-    allowlist_path = (
-        args.allowlist.resolve()
-        if args.allowlist is not None
-        else root / "scripts" / "constructor-ratchet-allowlist.txt"
-    )
-
     try:
-        discovered, violations = check_ratchet(root, allowlist_path)
-    except (ValueError, RuntimeError) as exc:
+        violations = scan_repository(root)
+    except RuntimeError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
     if violations:
         print(
-            "Constructor ratchet failed: new `fn Type::new(...)` definitions are not allowed.",
+            "Constructor guard failed: `fn Type::new(...)` definitions are not allowed.",
             file=sys.stderr,
         )
         print(
@@ -258,9 +191,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {item.path}:{item.line}: {item.receiver}::new", file=sys.stderr)
         return 1
 
-    print(
-        f"Constructor ratchet passed ({len(discovered)} legacy allowlisted definition(s), 0 new violations)."
-    )
+    print("Constructor guard passed (0 `fn Type::new(...)` definitions).")
     return 0
 
 

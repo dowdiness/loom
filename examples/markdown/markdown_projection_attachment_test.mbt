@@ -50,7 +50,7 @@ test "markdown projection attachment stays in parity across edit and reversal" {
   let attachment = @markdown.attach_markdown_projection(parser)
   apply_test_edit(
     parser,
-    TestEdit::new(0, source.length(), updated.length()),
+    TestEdit(0, source.length(), updated.length()),
     updated,
   )
   assert_eq(attachment.projection(), direct_block_from_syntax_parser(parser))
@@ -58,7 +58,7 @@ test "markdown projection attachment stays in parity across edit and reversal" {
   assert_eq(attachment.projection(), direct_block_from_syntax_parser(parser))
   apply_test_edit(
     parser,
-    TestEdit::new(0, updated.length(), source.length()),
+    TestEdit(0, updated.length(), source.length()),
     source,
   )
   assert_eq(attachment.projection(), direct_block_from_syntax_parser(parser))
@@ -82,13 +82,13 @@ test "markdown projection attachment matches fresh Block families and recovery" 
     let attachment = @markdown.attach_markdown_projection(parser)
     apply_test_edit(
       parser,
-      TestEdit::new(0, source.length(), updated.length()),
+      TestEdit(0, source.length(), updated.length()),
       updated,
     )
     assert_eq(attachment.projection(), fresh_direct_block(source_id, updated))
     apply_test_edit(
       parser,
-      TestEdit::new(0, updated.length(), source.length()),
+      TestEdit(0, updated.length(), source.length()),
       source,
     )
     assert_eq(attachment.projection(), fresh_direct_block(source_id, source))

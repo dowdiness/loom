@@ -63,7 +63,7 @@ test "incremental entities: construction, destruction, boundaries, and neighbors
     (
       "numeric reference destruction",
       "&#35;\n\nTail\n",
-      TestEdit::new("&#35".length(), 1, 1),
+      TestEdit("&#35".length(), 1, 1),
       "&#35x\n\nTail\n",
       "<p>&amp;#35x</p>\n<p>Tail</p>\n",
     ),
@@ -84,7 +84,7 @@ test "incremental entities: construction, destruction, boundaries, and neighbors
     (
       "neighboring inline text changes beside a stable reference",
       "left &copy; right\n\nTail\n",
-      TestEdit::new("left &copy; ".length(), "right".length(), 5),
+      TestEdit("left &copy; ".length(), "right".length(), 5),
       "left &copy; RIGHT\n\nTail\n",
       "<p>left © RIGHT</p>\n<p>Tail</p>\n",
     ),

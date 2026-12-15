@@ -9,7 +9,7 @@ struct Peer {
 }
 
 ///|
-fn Peer::new(source_id : @diagnostic.SourceId, source : String) -> Peer {
+fn Peer::Peer(source_id : @diagnostic.SourceId, source : String) -> Peer {
   let parser = @lambda.new_parser(source_id, source)
   { text: source, parser, }
 }
@@ -29,8 +29,8 @@ fn Peer::term(self : Peer) -> @ast.Term {
 test "two peers converge after sequential sync" {
   let source_id = @diagnostic.SourceId("lambda-crdt-peer-sequential")
   // Both peers start empty
-  let peer_a = Peer::new(source_id, "")
-  let peer_b = Peer::new(source_id, "")
+  let peer_a = Peer(source_id, "")
+  let peer_b = Peer(source_id, "")
   // Peer A types "(x) => x"
   let changes_a = @text_change.ChangeSet(source_length=0, changes=[
     @text_change.TextChange::ReplaceRange(
@@ -51,8 +51,8 @@ test "two peers converge after sequential sync" {
 ///|
 test "two peers converge after two rounds of sync" {
   let source_id = @diagnostic.SourceId("lambda-crdt-peer-two-rounds")
-  let peer_a = Peer::new(source_id, "")
-  let peer_b = Peer::new(source_id, "")
+  let peer_a = Peer(source_id, "")
+  let peer_b = Peer(source_id, "")
   // Round 1: A types initial expression, B gets it
   let changes1 = @text_change.ChangeSet(source_length=0, changes=[
     @text_change.TextChange::ReplaceRange(start=0, delete_len=0, inserted="42"),
@@ -78,7 +78,7 @@ test "two peers converge after two rounds of sync" {
 ///|
 test "tree_diff confirms incremental parse matches full reparse after sync" {
   let source_id = @diagnostic.SourceId("lambda-crdt-peer-tree-diff")
-  let peer = Peer::new(source_id, "42")
+  let peer = Peer(source_id, "42")
   let changes = @text_change.ChangeSet(source_length=2, changes=[
     @text_change.TextChange::ReplaceRange(
       start=2,
