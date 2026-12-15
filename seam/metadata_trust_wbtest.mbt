@@ -1,6 +1,6 @@
 ///|
 fn error_policy(error_kind : RawKind) -> CstMetadataPolicy {
-  CstMetadataPolicy::new([], error_kind=Some(error_kind))
+  CstMetadataPolicy([], error_kind=Some(error_kind))
 }
 
 ///|
@@ -9,7 +9,7 @@ fn make_error_bearing_node(
   policy : CstMetadataPolicy,
 ) -> CstNode raise Failure {
   let error_token = CstElement::Token(CstToken::CstToken(error_kind, "?"))
-  CstNode::new(RawKind(1), [error_token], policy~)
+  CstNode(RawKind(1), [error_token], policy~)
 }
 
 ///|

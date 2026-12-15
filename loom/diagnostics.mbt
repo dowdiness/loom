@@ -1,8 +1,8 @@
 ///|
 /// Immutable collection of diagnostics produced by lexing and parsing.
 #derive(Eq, @debug.Debug)
-pub struct DiagnosticSet {
-  priv items : ReadOnlyArray[@diagnostic.Diagnostic]
+struct DiagnosticSet {
+  items : ReadOnlyArray[@diagnostic.Diagnostic]
 }
 
 ///|

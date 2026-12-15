@@ -8,7 +8,7 @@ pub struct SyntaxToken {
 }
 
 ///|
-pub fn SyntaxToken::new(cst : CstToken, offset : Int32) -> SyntaxToken {
+pub fn SyntaxToken::SyntaxToken(cst : CstToken, offset : Int32) -> SyntaxToken {
   { cst, offset, }
 }
 
@@ -94,10 +94,10 @@ pub fn SyntaxElement::end(self : SyntaxElement) -> Int32 {
 ///
 /// **Invariant:** `offset + cst.text_len` is the exclusive end offset.
 #derive(Debug(ignore=[SyntaxNode]))
-pub struct SyntaxNode {
-  priv cst : CstNode
-  priv parent : SyntaxNode?
-  priv offset : Int32
+struct SyntaxNode {
+  cst : CstNode
+  parent : SyntaxNode?
+  offset : Int32
 }
 
 ///|
@@ -143,7 +143,7 @@ pub fn SyntaxNode::first_token(self : SyntaxNode) -> SyntaxToken? {
     let mut pos = node_offset
     for elem in cst.children {
       match elem {
-        CstElement::Token(tok) => return Some(SyntaxToken::new(tok, pos))
+        CstElement::Token(tok) => return Some(SyntaxToken(tok, pos))
         CstElement::Node(n) => {
           match scan(n, pos) {
             Some(_) as found => return found
@@ -241,7 +241,7 @@ pub fn SyntaxNode::elements(self : SyntaxNode) -> Iter[SyntaxElement] {
         Some(out)
       }
       CstElement::Token(tok) => {
-        let out = SyntaxElement::Token(SyntaxToken::new(tok, pos))
+        let out = SyntaxElement::Token(SyntaxToken(tok, pos))
         pos = pos + tok.text_len()
         Some(out)
       }
@@ -289,7 +289,7 @@ pub fn SyntaxNode::tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
       i = i + 1
       match elem {
         CstElement::Token(tok) => {
-          let out = SyntaxToken::new(tok, pos)
+          let out = SyntaxToken(tok, pos)
           pos = pos + tok.text_len()
           return Some(out)
         }
@@ -341,7 +341,7 @@ pub fn[K : ToRawKind] SyntaxNode::token_of_kind(
     match elem {
       CstElement::Token(tok) => {
         if tok.kind == raw {
-          return Some(SyntaxToken::new(tok, pos))
+          return Some(SyntaxToken(tok, pos))
         }
         pos = pos + tok.text_len()
       }
@@ -370,7 +370,7 @@ pub fn[K : ToRawKind] SyntaxNode::tokens_of_kind(
           let start = pos
           pos = pos + tok.text_len()
           if tok.kind == raw {
-            return Some(SyntaxToken::new(tok, start))
+            return Some(SyntaxToken(tok, start))
           }
         }
         CstElement::Node(child) => pos = pos + child.text_len
@@ -602,7 +602,7 @@ pub fn SyntaxNode::deep_tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
       match stack.pop() {
         None => return None
         Some((CstElement::Token(tok), off)) =>
-          return Some(SyntaxToken::new(tok, off))
+          return Some(SyntaxToken(tok, off))
         Some((CstElement::Node(n), off)) =>
           push_positioned_reversed(stack, n.children, off + n.text_len)
       }
@@ -654,18 +654,18 @@ pub fn SyntaxNode::token_at_offset(
           let len = tok.text_len()
           let end = pos + len
           if pos == offset && end == offset {
-            found = Some(Single(SyntaxToken::new(tok, pos)))
+            found = Some(Single(SyntaxToken(tok, pos)))
             break
           }
           if pos < offset && offset < end {
-            found = Some(Single(SyntaxToken::new(tok, pos)))
+            found = Some(Single(SyntaxToken(tok, pos)))
             break
           }
           if end == offset {
-            left = Some(SyntaxToken::new(tok, pos))
+            left = Some(SyntaxToken(tok, pos))
           }
           if pos == offset {
-            right = Some(SyntaxToken::new(tok, pos))
+            right = Some(SyntaxToken(tok, pos))
           }
           pos = end
         }

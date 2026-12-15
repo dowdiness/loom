@@ -231,31 +231,31 @@ let child_offset_index_threshold : Int32 = 8
 
 ///|
 #derive(Debug(ignore=[CstMetadataPolicy]))
-pub struct CstNode {
-  priv kind : RawKind
-  priv children : Array[CstElement]
-  priv text_len : Int32
-  priv hash : Int32
+struct CstNode {
+  kind : RawKind
+  children : Array[CstElement]
+  text_len : Int32
+  hash : Int32
   /// Non-trivia leaf token count. Equals the number of leaf tokens whose kind
   /// is not classified as trivia by this node's metadata policy.
   /// Used by the incremental parser to advance `position` (whitespace-free
   /// token index) without an O(subtree) traversal on every reuse.
-  priv token_count : Int32
+  token_count : Int32
   /// True if this node or any descendant has an error or incomplete kind.
   /// Computed at construction time from the policy's role-distinct error and
   /// incomplete kinds.
   /// Used by the incremental parser to skip O(subtree) error span collection
   /// for healthy reused nodes.
-  priv has_any_error : Bool
-  priv policy : CstMetadataPolicy
+  has_any_error : Bool
+  policy : CstMetadataPolicy
   /// Cumulative exclusive end offsets for `children`, populated only when
   /// `children.length() > child_offset_index_threshold`.
   /// `child_ends[i]` equals the sum of `children[0..=i].text_len()`.
-  priv child_ends : FixedArray[Int32]?
+  child_ends : FixedArray[Int32]?
   /// True when every descendant token is detached from larger source buffers
   /// (synthetic zero-width or backed by an exact-length canonical string),
   /// allowing O(1) structural-sharing reuse without retaining old documents.
-  priv detached : Bool
+  detached : Bool
 }
 
 ///|
@@ -263,7 +263,7 @@ pub struct CstNode {
 ///
 /// The child array is copied before it is retained. Every node child must use
 /// an equivalent metadata policy.
-pub fn CstNode::new(
+pub fn CstNode::CstNode(
   kind : RawKind,
   children : Array[CstElement],
   policy~ : CstMetadataPolicy,
@@ -277,7 +277,7 @@ pub fn CstNode::new_unclassified(
   kind : RawKind,
   children : Array[CstElement],
 ) -> CstNode raise Failure {
-  CstNode::new(kind, children, policy=CstMetadataPolicy::unclassified())
+  CstNode(kind, children, policy=CstMetadataPolicy::unclassified())
 }
 
 ///|

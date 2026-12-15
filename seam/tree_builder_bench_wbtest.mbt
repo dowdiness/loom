@@ -4,7 +4,7 @@
 // Run: cd seam && moon bench --release
 
 ///|
-let event_bench_policy : CstMetadataPolicy = CstMetadataPolicy::new(
+let event_bench_policy : CstMetadataPolicy = CstMetadataPolicy(
   [RawKind(11)],
   error_kind=Some(RawKind(99)),
   incomplete_kind=Some(RawKind(98)),
@@ -36,7 +36,7 @@ fn make_reuse_subtree(size : Int32) -> CstNode raise Failure {
       CstElement::Token(CstToken::CstToken(RawKind(9), "tok" + i.to_string())),
     )
   }
-  CstNode::new(RawKind(21), children, policy=event_bench_policy)
+  CstNode(RawKind(21), children, policy=event_bench_policy)
 }
 
 ///|
@@ -69,7 +69,7 @@ test "bench: TreeBuilder (Tokens) fresh stream" (b : @bench.T) {
     let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
-      interning=Tokens(Interner::new()),
+      interning=Tokens(Interner()),
     )
     let tree = try! drive_fresh_stream(builder, 50, 100)
     b.keep(tree)
@@ -83,7 +83,7 @@ test "bench: TreeBuilder (Full) fresh stream" (b : @bench.T) {
     let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
-      interning=Full(Interner::new(), NodeInterner::new()),
+      interning=Full(Interner(), NodeInterner()),
     )
     let tree = try! drive_fresh_stream(builder, 50, 100)
     b.keep(tree)
@@ -109,7 +109,7 @@ test "bench: TreeBuilder (Tokens) with reuse_node" (b : @bench.T) {
     let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
-      interning=Tokens(Interner::new()),
+      interning=Tokens(Interner()),
     )
     let tree = try! drive_reuse_stream(builder, subtree, 50)
     b.keep(tree)
@@ -124,7 +124,7 @@ test "bench: TreeBuilder (Full) with reuse_node" (b : @bench.T) {
     let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
-      interning=Full(Interner::new(), NodeInterner::new()),
+      interning=Full(Interner(), NodeInterner()),
     )
     let tree = try! drive_reuse_stream(builder, subtree, 50)
     b.keep(tree)

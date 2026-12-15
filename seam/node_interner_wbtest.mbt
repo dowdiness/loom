@@ -1,6 +1,6 @@
 ///|
 test "NodeInterner: intern_node returns structurally equal node" {
-  let ni = NodeInterner::new()
+  let ni = NodeInterner()
   let node = CstNode::new_unclassified(RawKind(1), [])
   let result = ni.intern_node(node)
   inspect(result == node, content="true")
@@ -8,7 +8,7 @@ test "NodeInterner: intern_node returns structurally equal node" {
 
 ///|
 test "NodeInterner: second call for equal structure does not grow size" {
-  let ni = NodeInterner::new()
+  let ni = NodeInterner()
   let _ = ni.intern_node(CstNode::new_unclassified(RawKind(1), []))
   let _ = ni.intern_node(CstNode::new_unclassified(RawKind(1), [])) // structurally equal
   inspect(ni.size(), content="1")
@@ -16,7 +16,7 @@ test "NodeInterner: second call for equal structure does not grow size" {
 
 ///|
 test "NodeInterner: distinct structures get distinct entries" {
-  let ni = NodeInterner::new()
+  let ni = NodeInterner()
   let _ = ni.intern_node(CstNode::new_unclassified(RawKind(1), []))
   let _ = ni.intern_node(CstNode::new_unclassified(RawKind(2), []))
   inspect(ni.size(), content="2")
@@ -24,7 +24,7 @@ test "NodeInterner: distinct structures get distinct entries" {
 
 ///|
 test "NodeInterner: clear resets size to zero" {
-  let ni = NodeInterner::new()
+  let ni = NodeInterner()
   let _ = ni.intern_node(CstNode::new_unclassified(RawKind(1), []))
   inspect(ni.size(), content="1")
   ni.clear()
@@ -33,7 +33,7 @@ test "NodeInterner: clear resets size to zero" {
 
 ///|
 test "NodeInterner: intern works correctly after clear" {
-  let ni = NodeInterner::new()
+  let ni = NodeInterner()
   let _ = ni.intern_node(CstNode::new_unclassified(RawKind(1), []))
   ni.clear()
   let _ = ni.intern_node(CstNode::new_unclassified(RawKind(1), []))
@@ -42,7 +42,7 @@ test "NodeInterner: intern works correctly after clear" {
 
 ///|
 test "NodeInterner: parent with interned children deduplicates" {
-  let ni = NodeInterner::new()
+  let ni = NodeInterner()
   let child = ni.intern_node(CstNode::new_unclassified(RawKind(1), []))
   let p1 = CstNode::new_unclassified(RawKind(2), [Node(child)])
   let p2 = CstNode::new_unclassified(RawKind(2), [Node(child)])
@@ -53,11 +53,11 @@ test "NodeInterner: parent with interned children deduplicates" {
 
 ///|
 test "NodeInterner: nodes differing only in has_any_error are distinct" {
-  let ni = NodeInterner::new()
+  let ni = NodeInterner()
   // Same structure, different has_any_error (built with vs without error_kind)
   let healthy = CstNode::new_unclassified(RawKind(1), [])
-  let error_policy = CstMetadataPolicy::new([], error_kind=Some(RawKind(1)))
-  let error_bearing = CstNode::new(RawKind(1), [], policy=error_policy)
+  let error_policy = CstMetadataPolicy([], error_kind=Some(RawKind(1)))
+  let error_bearing = CstNode(RawKind(1), [], policy=error_policy)
   inspect(healthy.has_any_error, content="false")
   inspect(error_bearing.has_any_error, content="true")
   let interned_healthy = ni.intern_node(healthy)

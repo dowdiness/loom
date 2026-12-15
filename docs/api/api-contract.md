@@ -102,9 +102,9 @@ array are private; use the accessors below.
 
 | Symbol | Stability | Notes |
 |---|---|---|
-| `CstMetadataPolicy::new(Array[RawKind], error_kind? : RawKind?, incomplete_kind? : RawKind?) -> CstMetadataPolicy` | Stable | Copies, sorts, and deduplicates trivia; computes its semantic hash once |
+| `CstMetadataPolicy::CstMetadataPolicy(Array[RawKind], error_kind? : RawKind?, incomplete_kind? : RawKind?) -> CstMetadataPolicy` | Stable | Copies, sorts, and deduplicates trivia; computes its semantic hash once |
 | `CstMetadataPolicy::unclassified() -> CstMetadataPolicy` | Stable | Returns the package-level immutable singleton |
-| `CstNode::new(RawKind, Array[CstElement], policy~ : CstMetadataPolicy) -> Self raise Failure` | Stable | Copies children and rejects a node child from a different metadata domain |
+| `CstNode::CstNode(RawKind, Array[CstElement], policy~ : CstMetadataPolicy) -> Self raise Failure` | Stable | Copies children and rejects a node child from a different metadata domain |
 | `CstNode::new_unclassified(RawKind, Array[CstElement]) -> Self raise Failure` | Stable | Explicit language-agnostic construction |
 | `CstNode::kind(Self) -> RawKind` | Stable | Language-agnostic node kind |
 | `CstNode::children(Self) -> ArrayView[CstElement]` | Stable | Read-only child view |
@@ -174,7 +174,7 @@ Tuple struct — single-field wrapper is unboxed at runtime (no wrapper allocati
 
 | Symbol | Stability | Notes |
 |---|---|---|
-| `Interner::new() -> Self` | Stable | |
+| `Interner::Interner() -> Self` | Stable | |
 | `Interner::intern_token(Self, RawKind, StringView) -> CstToken` | Stable | Returns cached token on repeat calls; zero-alloc on hit path; miss path owns one canonical copy so source-backed views do not keep full source buffers alive |
 | `Interner::size(Self) -> Int` | Stable | Count of distinct `(kind, text)` pairs |
 | `Interner::clear(Self) -> Unit` | Stable | Reset; safe to reuse after clear |
@@ -196,7 +196,7 @@ share a canonical node.
 
 | Symbol | Stability | Notes |
 |---|---|---|
-| `NodeInterner::new() -> Self` | Stable | |
+| `NodeInterner::NodeInterner() -> Self` | Stable | |
 | `NodeInterner::intern_node(Self, CstNode) -> CstNode` | Stable | Returns first-seen reference for equal structure; O(children) per call with `physical_equal` fast-path |
 | `NodeInterner::size(Self) -> Int` | Stable | Count of distinct structures |
 | `NodeInterner::clear(Self) -> Unit` | Stable | Reset; safe to reuse after clear |
@@ -215,7 +215,7 @@ pub struct SyntaxToken { /* private fields */ }
 
 | Symbol | Stability | Notes |
 |---|---|---|
-| `SyntaxToken::new(CstToken, Int) -> Self` | Stable | Full constructor; `offset` is the absolute start code-unit offset |
+| `SyntaxToken::SyntaxToken(CstToken, Int) -> Self` | Stable | Full constructor; `offset` is the absolute start code-unit offset |
 | `SyntaxToken::start(Self) -> Int` | Stable | Absolute code-unit start |
 | `SyntaxToken::end(Self) -> Int` | Stable | Absolute code-unit end |
 | `SyntaxToken::kind(Self) -> RawKind` | Stable | Token kind |

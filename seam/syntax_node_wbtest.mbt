@@ -9,7 +9,7 @@ test "SyntaxNode Show" {
 ///|
 test "SyntaxElement wraps node and token" {
   let tok = CstToken::CstToken(RawKind(9), "x")
-  let st = SyntaxToken::new(tok, 5)
+  let st = SyntaxToken(tok, 5)
   let elem_tok = SyntaxElement::Token(st)
   inspect(elem_tok.start(), content="5")
   inspect(elem_tok.end(), content="6")
@@ -32,7 +32,7 @@ test "SyntaxNode::from_cst creates root at offset 0" {
 ///|
 test "SyntaxToken::start and end" {
   let tok = CstToken::CstToken(RawKind(9), "hello")
-  let st = SyntaxToken::new(tok, 3)
+  let st = SyntaxToken(tok, 3)
   inspect(st.start(), content="3")
   inspect(st.end(), content="8")
 }
@@ -40,7 +40,7 @@ test "SyntaxToken::start and end" {
 ///|
 test "SyntaxToken::kind and text" {
   let tok = CstToken::CstToken(RawKind(9), "foo")
-  let st = SyntaxToken::new(tok, 0)
+  let st = SyntaxToken(tok, 0)
   inspect(st.kind() == RawKind(9), content="true")
   inspect(st.text(), content="foo")
 }
@@ -48,7 +48,7 @@ test "SyntaxToken::kind and text" {
 ///|
 test "SyntaxToken Show" {
   let tok = CstToken::CstToken(RawKind(9), "foo")
-  let st = SyntaxToken::new(tok, 3)
+  let st = SyntaxToken(tok, 3)
   inspect(st, content="SyntaxToken@[3,6)")
 }
 

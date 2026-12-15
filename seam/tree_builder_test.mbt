@@ -1,6 +1,6 @@
 ///|
 test "TreeBuilder produces equal CST across Disabled, Tokens, and Full interning" {
-  let policy = @seam.CstMetadataPolicy::new([@seam.RawKind(1)])
+  let policy = @seam.CstMetadataPolicy([@seam.RawKind(1)])
   let root_kind = @seam.RawKind(10)
   let expr_kind = @seam.RawKind(11)
   let ident_kind = @seam.RawKind(2)
@@ -16,7 +16,7 @@ test "TreeBuilder produces equal CST across Disabled, Tokens, and Full interning
   let expected = b1.finish()
 
   // Tokens interning
-  let interner = @seam.Interner::new()
+  let interner = @seam.Interner()
   let b2 = @seam.TreeBuilder(root_kind, policy~, interning=Tokens(interner))
   b2.start_node(expr_kind)
   b2.token(ident_kind, "x")
@@ -28,8 +28,8 @@ test "TreeBuilder produces equal CST across Disabled, Tokens, and Full interning
   assert_eq(interner.size(), 2)
 
   // Full interning
-  let interner3 = @seam.Interner::new()
-  let node_interner = @seam.NodeInterner::new()
+  let interner3 = @seam.Interner()
+  let node_interner = @seam.NodeInterner()
   let b3 = @seam.TreeBuilder(
     root_kind,
     policy~,
@@ -48,13 +48,13 @@ test "TreeBuilder produces equal CST across Disabled, Tokens, and Full interning
 
 ///|
 test "TreeBuilder supports synthetic zero-width tokens and subtree reuse" {
-  let policy = @seam.CstMetadataPolicy::new([])
+  let policy = @seam.CstMetadataPolicy([])
   let root_kind = @seam.RawKind(10)
   let item_kind = @seam.RawKind(11)
   let tok_kind = @seam.RawKind(2)
   let err_kind = @seam.RawKind(99)
 
-  let interner = @seam.Interner::new()
+  let interner = @seam.Interner()
   let b1 = @seam.TreeBuilder(root_kind, policy~, interning=Tokens(interner))
   b1.start_node(item_kind)
   b1.token(tok_kind, "abc")
@@ -77,8 +77,8 @@ test "TreeBuilder supports synthetic zero-width tokens and subtree reuse" {
 
 ///|
 test "TreeBuilder reports unbalanced frames and policy mismatch" {
-  let policy_a = @seam.CstMetadataPolicy::new([])
-  let policy_b = @seam.CstMetadataPolicy::new([@seam.RawKind(1)])
+  let policy_a = @seam.CstMetadataPolicy([])
+  let policy_b = @seam.CstMetadataPolicy([@seam.RawKind(1)])
   let root_kind = @seam.RawKind(10)
 
   // UnbalancedFinish

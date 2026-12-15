@@ -28,14 +28,14 @@
 /// Lifetime: own one NodeInterner per parse session (e.g. per IncrementalParser).
 /// Not thread-safe.
 ///
-/// Tuple struct: single-field wrapper is automatically unboxed at runtime —
-/// NodeInterner IS the HashMap, no wrapper allocation or indirection.
-pub struct NodeInterner(@hashmap.HashMap[CstNode, CstNode])
+struct NodeInterner {
+  map : @hashmap.HashMap[CstNode, CstNode]
+}
 
 ///|
 /// Create a new empty NodeInterner.
-pub fn NodeInterner::new() -> NodeInterner {
-  NodeInterner(@hashmap.HashMap([]))
+pub fn NodeInterner::NodeInterner() -> NodeInterner {
+  { map: @hashmap.HashMap([]), }
 }
 
 ///|
@@ -50,10 +50,10 @@ pub fn NodeInterner::intern_node(
   self : NodeInterner,
   node : CstNode,
 ) -> CstNode {
-  if self.0.get(node) is Some(n) {
+  if self.map.get(node) is Some(n) {
     n
   } else {
-    self.0.set(node, node)
+    self.map.set(node, node)
     node
   }
 }
@@ -61,11 +61,11 @@ pub fn NodeInterner::intern_node(
 ///|
 /// Number of distinct CstNode structures currently interned.
 pub fn NodeInterner::size(self : NodeInterner) -> Int32 {
-  self.0.length()
+  self.map.length()
 }
 
 ///|
 /// Clear all interned nodes. The NodeInterner can be reused after this call.
 pub fn NodeInterner::clear(self : NodeInterner) -> Unit {
-  self.0.clear()
+  self.map.clear()
 }

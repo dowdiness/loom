@@ -9,12 +9,12 @@
 /// separator), or previous separator end to parent end (trailing) — positions
 /// raw element arrays cannot reconstruct after the walk discards the
 /// separators.
-pub struct ElementGroup {
-  priv node_kind : RawKind
-  priv index : Int32
-  priv elements : Array[SyntaxElement]
-  priv start : Int32
-  priv end : Int32
+struct ElementGroup {
+  node_kind : RawKind
+  index : Int32
+  elements : Array[SyntaxElement]
+  start : Int32
+  end : Int32
 }
 
 ///|

@@ -94,10 +94,10 @@ test "CstNode token_count: no trivia_kind counts all leaf tokens" {
 ///|
 test "CstNode token_count: trivia_kind excludes whitespace" {
   let ws_kind = RawKind(11)
-  let policy = CstMetadataPolicy::new([ws_kind])
+  let policy = CstMetadataPolicy([ws_kind])
   let ws_tok = CstToken::CstToken(ws_kind, " ")
   let id_tok = CstToken::CstToken(RawKind(9), "x")
-  let node = CstNode::new(
+  let node = CstNode(
     RawKind(20),
     [CstElement::Token(id_tok), CstElement::Token(ws_tok)],
     policy~,
@@ -108,12 +108,12 @@ test "CstNode token_count: trivia_kind excludes whitespace" {
 ///|
 test "CstNode token_count: propagates through sub-nodes" {
   let ws_kind = RawKind(11)
-  let policy = CstMetadataPolicy::new([ws_kind])
+  let policy = CstMetadataPolicy([ws_kind])
   let ws_tok = CstToken::CstToken(ws_kind, " ")
   let id_tok = CstToken::CstToken(RawKind(9), "x")
   let int_tok = CstToken::CstToken(RawKind(10), "1")
-  let inner = CstNode::new(RawKind(19), [CstElement::Token(int_tok)], policy~)
-  let root = CstNode::new(
+  let inner = CstNode(RawKind(19), [CstElement::Token(int_tok)], policy~)
+  let root = CstNode(
     RawKind(16),
     [
       CstElement::Token(id_tok),
@@ -209,7 +209,7 @@ test "CstNode collections resolve forced cached-hash collisions with Eq" {
   assert_eq(values.length(), 2)
   assert_eq(values.get(first), Some("first"))
   assert_eq(values.get(forced_collision), Some("second"))
-  let interner = NodeInterner::new()
+  let interner = NodeInterner()
   let _ = interner.intern_node(first)
   let _ = interner.intern_node(forced_collision)
   assert_eq(interner.size(), 2)

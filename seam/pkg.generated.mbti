@@ -3,7 +3,6 @@ package "dowdiness/seam"
 
 import {
   "moonbitlang/core/debug",
-  "moonbitlang/core/hashmap",
   "moonbitlang/core/json",
 }
 
@@ -57,16 +56,13 @@ pub fn[R] CstElement::transform_fold(Self, (CstToken) -> R, (RawKind) -> R, (Raw
 pub impl Eq for CstElement
 pub impl Hash for CstElement
 
-pub struct CstMetadataPolicy {
-  // private fields
-}
-pub fn CstMetadataPolicy::new(Array[RawKind], error_kind? : RawKind?, incomplete_kind? : RawKind?) -> Self
+type CstMetadataPolicy
+pub fn CstMetadataPolicy::CstMetadataPolicy(Array[RawKind], error_kind? : RawKind?, incomplete_kind? : RawKind?) -> Self
 pub fn CstMetadataPolicy::unclassified() -> Self
 
 #derive(@debug.Debug)
-pub struct CstNode {
-  // private fields
-}
+type CstNode
+pub fn CstNode::CstNode(RawKind, Array[CstElement], policy~ : CstMetadataPolicy) -> Self raise Failure
 pub fn[K : ToRawKind] CstNode::child_of_kind(Self, K) -> Self?
 pub fn CstNode::children(Self) -> Iter[Self]
 pub fn[K : ToRawKind] CstNode::children_of_kind(Self, K) -> Iter[Self]
@@ -81,7 +77,6 @@ pub fn CstNode::hash(Self) -> Int32
 pub fn CstNode::hash_combine(Self, Hasher) -> Unit
 pub fn CstNode::kind(Self) -> RawKind
 pub fn CstNode::locate_child(Self, Int32) -> LocatedChild?
-pub fn CstNode::new(RawKind, Array[CstElement], policy~ : CstMetadataPolicy) -> Self raise Failure
 pub fn CstNode::new_unclassified(RawKind, Array[CstElement]) -> Self raise Failure
 pub fn CstNode::not_equal(Self, Self) -> Bool
 pub fn CstNode::nth_child(Self, Int32) -> Self?
@@ -115,9 +110,7 @@ pub fn CstToken::unsafe_backing_source(Self) -> String
 pub impl Eq for CstToken
 pub impl Hash for CstToken
 
-pub struct ElementGroup {
-  // private fields
-}
+type ElementGroup
 pub fn ElementGroup::elements(Self) -> ArrayView[SyntaxElement]
 pub fn ElementGroup::end(Self) -> Int32
 pub fn[K : ToRawKind] ElementGroup::expect_no_children_of_kind(Self, K, message~ : String) -> Unit raise ProjectionShapeError
@@ -132,10 +125,10 @@ pub fn[K : ToRawKind] ElementGroup::required_token_of_kind(Self, K, message~ : S
 pub fn[K : ToRawKind] ElementGroup::required_tokens_of_kind(Self, K, message~ : String) -> Array[SyntaxToken] raise ProjectionShapeError
 pub fn ElementGroup::start(Self) -> Int32
 
-pub struct Interner(@hashmap.HashMap[RawKind, @hashmap.HashMap[StringView, CstToken]])
+type Interner
+pub fn Interner::Interner() -> Self
 pub fn Interner::clear(Self) -> Unit
 pub fn Interner::intern_token(Self, RawKind, StringView) -> CstToken
-pub fn Interner::new() -> Self
 pub fn Interner::size(Self) -> Int32
 
 pub(all) enum Interning {
@@ -162,10 +155,10 @@ pub fn NodeCount::to_string(Self) -> String
 pub impl TransformFolder for NodeCount
 pub impl Show for NodeCount
 
-pub struct NodeInterner(@hashmap.HashMap[CstNode, CstNode])
+type NodeInterner
+pub fn NodeInterner::NodeInterner() -> Self
 pub fn NodeInterner::clear(Self) -> Unit
 pub fn NodeInterner::intern_node(Self, CstNode) -> CstNode
-pub fn NodeInterner::new() -> Self
 pub fn NodeInterner::size(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
@@ -215,9 +208,7 @@ pub fn SyntaxElement::start(Self) -> Int32
 pub fn SyntaxElement::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
-pub struct SyntaxNode {
-  // private fields
-}
+type SyntaxNode
 pub fn[V : SyntaxMutVisitor] SyntaxNode::accept_visitor(Self, V) -> Unit
 pub fn[K : ToRawKind] SyntaxNode::child_of_kind(Self, K) -> Self?
 pub fn SyntaxNode::children(Self) -> Iter[Self]
@@ -268,9 +259,9 @@ pub struct SyntaxToken {
   cst : CstToken
   offset : Int32
 }
+pub fn SyntaxToken::SyntaxToken(CstToken, Int32) -> Self
 pub fn SyntaxToken::end(Self) -> Int32
 pub fn SyntaxToken::kind(Self) -> RawKind
-pub fn SyntaxToken::new(CstToken, Int32) -> Self
 pub fn SyntaxToken::output(Self, &Logger) -> Unit
 pub fn SyntaxToken::start(Self) -> Int32
 pub fn SyntaxToken::text(Self) -> StringView

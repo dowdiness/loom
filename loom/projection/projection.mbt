@@ -326,10 +326,10 @@ pub fn[Id] IdentityBaseline::advance(
 
 ///|
 /// Collision-free string ID allocator seeded from an optional existing baseline.
-pub struct StringIdPool {
-  priv format : (String, Int32) -> String
-  priv counters : @hashmap.HashMap[String, Int32]
-  priv used : @hashset.HashSet[String]
+struct StringIdPool {
+  format : (String, Int32) -> String
+  counters : @hashmap.HashMap[String, Int32]
+  used : @hashset.HashSet[String]
 }
 
 ///|

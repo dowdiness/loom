@@ -2,17 +2,17 @@
 test "CstMetadataPolicy normalizes trivia as a set and preserves roles" {
   let error_kind = RawKind(90)
   let incomplete_kind = RawKind(91)
-  let left = CstMetadataPolicy::new(
+  let left = CstMetadataPolicy(
     [RawKind(3), RawKind(1), RawKind(3)],
     error_kind=Some(error_kind),
     incomplete_kind=Some(incomplete_kind),
   )
-  let reordered = CstMetadataPolicy::new(
+  let reordered = CstMetadataPolicy(
     [RawKind(1), RawKind(3)],
     error_kind=Some(error_kind),
     incomplete_kind=Some(incomplete_kind),
   )
-  let swapped = CstMetadataPolicy::new(
+  let swapped = CstMetadataPolicy(
     [RawKind(1), RawKind(3)],
     error_kind=Some(incomplete_kind),
     incomplete_kind=Some(error_kind),
@@ -26,7 +26,7 @@ test "CstMetadataPolicy normalizes trivia as a set and preserves roles" {
 test "CstMetadataPolicy canonicalizes semantic-empty construction" {
   let shared = CstMetadataPolicy::unclassified()
   let repeated = CstMetadataPolicy::unclassified()
-  let constructed = CstMetadataPolicy::new([])
+  let constructed = CstMetadataPolicy([])
   assert_true(physical_equal(shared, repeated))
   assert_true(physical_equal(shared, constructed))
 }

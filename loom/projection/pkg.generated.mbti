@@ -37,9 +37,7 @@ pub struct LeafSpan {
 }
 pub fn LeafSpan::LeafSpan(range~ : @diagnostic.TextRange, key~ : String) -> Self
 
-pub struct StringIdPool {
-  // private fields
-}
+type StringIdPool
 pub fn StringIdPool::StringIdPool(format~ : (String, Int32) -> String, baseline? : IdentityBaseline[String]) -> Self
 pub fn StringIdPool::allocate(Self, LeafSpan) -> String
 

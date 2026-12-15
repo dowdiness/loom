@@ -23,10 +23,10 @@ pub fn[T] TokenInfo::TokenInfo(token : T, len~ : Int32) -> TokenInfo[T] {
 ///|
 /// Complete, lossless token stream covering every UTF-16 code unit of a source.
 #derive(Eq, @debug.Debug)
-pub struct LexResult[T] {
-  priv tokens : ReadOnlyArray[TokenInfo[T]]
-  priv starts : ReadOnlyArray[Int32]
-  priv diagnostics : DiagnosticSet
+struct LexResult[T] {
+  tokens : ReadOnlyArray[TokenInfo[T]]
+  starts : ReadOnlyArray[Int32]
+  diagnostics : DiagnosticSet
 }
 
 ///|
@@ -165,14 +165,14 @@ fn diag_end(diag : @diagnostic.Diagnostic) -> Int32 {
 /// Tokens emitted within one chunk form an atomic lookahead unit: only the
 /// chunk's entry boundary (when `can_resume(mode)` is true) is eligible for
 /// incremental relex resumption and convergence.
-pub struct LexEmitter[T] {
-  priv mut pos : Int32
-  priv total : Int32
-  priv source_id : @diagnostic.SourceId
-  priv tokens : Array[TokenInfo[T]]
-  priv starts : Array[Int32]
-  priv diags : Array[@diagnostic.Diagnostic]
-  priv mut count : Int32
+struct LexEmitter[T] {
+  mut pos : Int32
+  total : Int32
+  source_id : @diagnostic.SourceId
+  tokens : Array[TokenInfo[T]]
+  starts : Array[Int32]
+  diags : Array[@diagnostic.Diagnostic]
+  mut count : Int32
 }
 
 ///|
@@ -618,8 +618,8 @@ fn[T : TokenKinds] stateless_driver(
 
 ///|
 /// Type-erased stateful lexer storing pure mode transitions.
-pub struct StatefulLexer[T] {
-  priv create_session : () -> LexerSession[T]
+struct StatefulLexer[T] {
+  create_session : () -> LexerSession[T]
 }
 
 ///|

@@ -143,8 +143,8 @@ test "TreeBuilder: equal empty text does not erase token provenance" {
 
 ///|
 test "TreeBuilder (Full): token provenance prevents node collapse" {
-  let interner = Interner::new()
-  let node_interner = NodeInterner::new()
+  let interner = Interner()
+  let node_interner = NodeInterner()
   let source_builder = TreeBuilder(
     RawKind(0),
     policy=event_test_policy,
@@ -207,9 +207,9 @@ test "TreeBuilder: reuse_node copies token backing source" {
 test "TreeBuilder: reuse_node accepts equivalent metadata policy" {
   let ws = RawKind(0)
   let id = RawKind(1)
-  let reused_policy = CstMetadataPolicy::new([ws])
-  let build_policy = CstMetadataPolicy::new([ws, ws])
-  let reused = CstNode::new(
+  let reused_policy = CstMetadataPolicy([ws])
+  let build_policy = CstMetadataPolicy([ws, ws])
+  let reused = CstNode(
     RawKind(2),
     [
       CstElement::Token(CstToken::CstToken(ws, " ")),
@@ -295,7 +295,7 @@ test "TreeBuilder (Tokens): structurally equal to Disabled" {
     builder.token(tok_kind, "x")
     builder.finish_node()
   })
-  let interner = Interner::new()
+  let interner = Interner()
   let interned = build_test_tree_interned(root_kind, interner, builder => {
     builder.start_node(node_kind)
     builder.token(tok_kind, "x")
@@ -307,10 +307,10 @@ test "TreeBuilder (Tokens): structurally equal to Disabled" {
 
 ///|
 test "TreeBuilder (Full): identical subtrees share canonical reference" {
-  let interner = Interner::new()
-  let ni = NodeInterner::new()
+  let interner = Interner()
+  let ni = NodeInterner()
   let ws = RawKind(99)
-  let policy = CstMetadataPolicy::new([ws])
+  let policy = CstMetadataPolicy([ws])
   let root_kind = RawKind(0)
   let b1 = TreeBuilder(root_kind, policy~, interning=Full(interner, ni))
   b1.token(RawKind(1), "x")
@@ -326,7 +326,7 @@ test "TreeBuilder (Full): identical subtrees share canonical reference" {
 test "TreeBuilder (Tokens): interner size bounded by vocabulary" {
   let root_kind = RawKind(0)
   let tok_kind = RawKind(1)
-  let interner = Interner::new()
+  let interner = Interner()
   let _ = build_test_tree_interned(root_kind, interner, builder => {
     for _ in 0..<100 {
       builder.token(tok_kind, "x")
@@ -408,7 +408,7 @@ test "TreeBuilder handles empty children" {
 
 ///|
 test "TreeBuilder: reuse_node shares detached node in O(1) for Disabled and Tokens" {
-  let interner = Interner::new()
+  let interner = Interner()
   let initial = build_test_tree_interned(RawKind(0), interner, builder => {
     builder.start_node(RawKind(1))
     builder.token(RawKind(9), "keep")
@@ -446,14 +446,14 @@ test "TreeBuilder: reuse_node detaches source-sliced node from old buffer" {
     RawKind(9),
     old_source.legacy_view(start=7, end=11),
   )
-  let non_detached = CstNode::new(
+  let non_detached = CstNode(
     RawKind(1),
     [CstElement::Token(sliced_tok)],
     policy=event_test_policy,
   )
   inspect(non_detached.detached, content="false")
 
-  let interner = Interner::new()
+  let interner = Interner()
   let rebuilt = build_test_tree_interned(RawKind(0), interner, builder => {
     builder.reuse_node(non_detached)
   })

@@ -1,13 +1,13 @@
 ///|
 /// Immutable language definition bundling lexing, parsing, and incremental settings.
-pub struct Language[T, K] {
-  priv lexer : Lexer[T]
-  priv parse : (SyntaxContext[T, K]) -> Unit
-  priv reuse_threshold : Int32
-  priv max_errors : Int32
-  priv policy : @seam.CstMetadataPolicy
-  priv trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
-  priv eof_raw_kind : @seam.RawKind
+struct Language[T, K] {
+  lexer : Lexer[T]
+  parse : (SyntaxContext[T, K]) -> Unit
+  reuse_threshold : Int32
+  max_errors : Int32
+  policy : @seam.CstMetadataPolicy
+  trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
+  eof_raw_kind : @seam.RawKind
 }
 
 ///|
@@ -25,7 +25,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
       trivia_raw.push(rk)
     }
   }
-  let policy = @seam.CstMetadataPolicy::new(
+  let policy = @seam.CstMetadataPolicy(
     trivia_raw,
     error_kind=Some(@seam.ToRawKind::to_raw(K::error())),
     incomplete_kind=Some(@seam.ToRawKind::to_raw(K::incomplete())),

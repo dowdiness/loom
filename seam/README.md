@@ -154,7 +154,7 @@ Pass `interning=Tokens(interner)` to `TreeBuilder` when you explicitly want to
 deduplicate identical tokens with canonical owned token text:
 
 ```mbt nocheck
-let interner = @seam.Interner::new()
+let interner = @seam.Interner()
 let b1 = @seam.TreeBuilder(FILE, policy~, interning=Tokens(interner))
 // ... emit tokens ...
 let root1 = b1.finish()
