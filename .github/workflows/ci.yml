@@ -839,7 +839,12 @@ jobs:
       - name: moon check
         if: matrix.name != 'incr'
         working-directory: ${{ matrix.path }}
-        run: moon check --deny-warn
+        run: |
+          args=(--deny-warn)
+          if [[ -n "${{ matrix.target }}" ]]; then
+            args+=(--target "${{ matrix.target }}")
+          fi
+          moon check "${args[@]}"
 
       - name: moon check incr library
         if: matrix.name == 'incr'
@@ -856,7 +861,7 @@ jobs:
           if [[ -n "${{ matrix.target }}" ]]; then
             args+=(--target "${{ matrix.target }}")
           fi
-          moon test "${args[@]}"
+          moon test "${args[@]}" --deny-warn
 
       - name: moon test incr library
         if: matrix.name == 'incr'
@@ -869,7 +874,7 @@ jobs:
       - name: Native Markdown CST safety regression
         if: matrix.name == 'examples-markdown'
         working-directory: examples/markdown
-        run: moon test native_regression_test.mbt --target native
+        run: moon test native_regression_test.mbt --target native --deny-warn
 
       - name: Native CommonMark audit taxonomy
         if: matrix.name == 'examples-markdown'
@@ -915,7 +920,7 @@ jobs:
 
       - name: moon test
         working-directory: ${{ matrix.path }}
-        run: moon test
+        run: moon test --deny-warn
 
 
   check-loomgen:
@@ -947,11 +952,11 @@ jobs:
 
       - name: Build loomgen
         working-directory: .
-        run: moon build loomgen --target native
+        run: moon build loomgen --target native --deny-warn
 
       - name: Run loomgen unit and QuickCheck tests
         working-directory: .
-        run: moon test loomgen --target native
+        run: moon test loomgen --target native --deny-warn
 
   all-checks-passed:
     name: All Checks Passed

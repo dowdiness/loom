@@ -39,8 +39,8 @@ moon test -p dowdiness/loom
 moon test -p dowdiness/loom/reactive
 
 # From examples/lambda/
-moon test -p dowdiness/lambda/lexer
-moon test -p dowdiness/lambda/lexer -f lexer_test.mbt
+moon test -p dowdiness/lambda
+moon test -p dowdiness/lambda -f cst_tree_test.mbt
 ```
 
 ## Package Map
