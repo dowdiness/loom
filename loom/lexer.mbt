@@ -327,34 +327,20 @@ fn[A] splice_array_in_place(
   arr : Array[A],
   start : Int32,
   old_end : Int32,
-  mid : Array[A],
+  mid : ArrayView[A],
 ) -> Unit {
   let old_len = arr.length()
-  let old_mid_len = old_end - start
-  let new_mid_len = mid.length()
-  let diff = new_mid_len - old_mid_len
-  let suffix_len = old_len - old_end
+  let new_end = start + mid.length()
+  let diff = new_end - old_end
+  if diff > 0 && old_end < old_len {
+    arr.resize(old_len + diff, mid[0])
+    arr[old_end:old_len].blit_to(arr, dst_offset=new_end)
+  } else if diff < 0 && old_end < old_len {
+    arr[old_end:old_len].blit_to(arr, dst_offset=new_end)
+  }
+  mid.blit_to(arr, dst_offset=start)
   if diff < 0 {
-    for i = 0; i < new_mid_len; i = i + 1 {
-      arr[start + i] = mid[i]
-    }
-    let dst = start + new_mid_len
-    for i = 0; i < suffix_len; i = i + 1 {
-      arr[dst + i] = arr[old_end + i]
-    }
     arr.truncate(old_len + diff)
-  } else {
-    if diff > 0 {
-      for _ in 0..<diff {
-        arr.push(mid[0])
-      }
-      for i = suffix_len - 1; i >= 0; i = i - 1 {
-        arr[old_end + diff + i] = arr[old_end + i]
-      }
-    }
-    for i = 0; i < new_mid_len; i = i + 1 {
-      arr[start + i] = mid[i]
-    }
   }
 }
 
@@ -363,12 +349,12 @@ fn splice_starts_in_place(
   arr : Array[Int32],
   start : Int32,
   old_end : Int32,
-  mid : Array[Int32],
+  mid : ArrayView[Int32],
   delta : Int32,
 ) -> Unit {
   splice_array_in_place(arr, start, old_end, mid)
   if delta != 0 {
-    for i = start + mid.length(); i < arr.length(); i = i + 1 {
+    for i in (start + mid.length())..<arr.length() {
       arr[i] += delta
     }
   }
@@ -379,13 +365,7 @@ fn collect_prefix_diagnostics(
   prev_diags : DiagnosticSet,
   relex_start : Int32,
 ) -> Array[@diagnostic.Diagnostic] {
-  let diags : Array[@diagnostic.Diagnostic] = []
-  for d in prev_diags.items() {
-    if diag_end(d) <= relex_start {
-      diags.push(d)
-    }
-  }
-  diags
+  prev_diags.items().iter().filter(d => diag_end(d) <= relex_start).collect()
 }
 
 ///|
@@ -397,12 +377,11 @@ fn append_shifted_suffix_diagnostics(
   converged_old_idx : Int32?,
   delta : Int32,
 ) -> Unit {
-  if converged_old_idx is Some(old_idx) {
-    let old_conv_pos = prev_starts[old_idx]
-    for d in prev_diags.items() {
-      if diag_start(d) >= old_conv_pos {
-        diags.push(shift_diagnostic(source_id, d, delta))
-      }
+  guard converged_old_idx is Some(old_idx) else { return }
+  let old_conv_pos = prev_starts[old_idx]
+  for d in prev_diags.items() {
+    if diag_start(d) >= old_conv_pos {
+      diags.push(shift_diagnostic(source_id, d, delta))
     }
   }
 }

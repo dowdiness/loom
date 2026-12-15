@@ -315,25 +315,20 @@ fn[T, K] SyntaxContext::lower_events(
       builder.open_node()
     }
   }
-  fn emit_wrappers() -> Unit {
-    for j = wrapper_kinds.length() - 1; j >= 0; j = j - 1 {
-      emit_start(wrapper_kinds[j])
-    }
-  }
-  for i = 0; i < self.events.length(); i = i + 1 {
+  for i in 0..<self.events.length() {
     match self.events[i] {
       Start(kind~, forward_parent=None) => emit_start(kind)
       Start(kind~, forward_parent=Some(first_parent)) => {
         wrapper_kinds.clear()
         wrapper_kinds.push(kind)
         self.collect_wrapper_kinds(first_parent, wrapper_kinds)
-        emit_wrappers()
+        wrapper_kinds.rev_each(emit_start)
       }
       Reuse(node~, meta~, forward_parent~) => {
         if forward_parent is Some(first_parent) {
           wrapper_kinds.clear()
           self.collect_wrapper_kinds(first_parent, wrapper_kinds)
-          emit_wrappers()
+          wrapper_kinds.rev_each(emit_start)
         }
         event_buffer.push(@seam.ParseEvent::ReuseNode(node))
         if meta_builder is Some(builder) {
@@ -751,7 +746,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
   sync_at~ : (T) -> Bool,
   body : () -> Unit raise Recover,
 ) -> CompletedMarker {
-  self.node(kind, fn() {
+  self.node(kind, () => {
     body() catch {
       Recover => ignore(self.skip_until(sync_at))
     }
