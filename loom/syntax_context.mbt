@@ -289,13 +289,17 @@ fn[T, K] SyntaxContext::collect_wrapper_kinds(
   first_parent : Int32,
   wrapper_kinds : Array[@seam.RawKind],
 ) -> Unit {
-  let mut next_parent : Int32? = Some(first_parent)
-  while next_parent is Some(parent_index) {
+  for parent_index = first_parent {
     match self.events[parent_index] {
-      Start(kind=parent_kind, forward_parent=outer_parent) => {
+      Start(kind=parent_kind, forward_parent=Some(outer_parent)) => {
         wrapper_kinds.push(parent_kind)
         self.events[parent_index] = Tombstone
-        next_parent = outer_parent
+        continue outer_parent
+      }
+      Start(kind=parent_kind, forward_parent=None) => {
+        wrapper_kinds.push(parent_kind)
+        self.events[parent_index] = Tombstone
+        break
       }
       _ => break
     }
@@ -311,11 +315,7 @@ fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
   meta_builder : ReuseMetaBuilder?,
   interning~ : @seam.Interning = Disabled,
 ) -> @seam.SyntaxNode {
-  let builder = @seam.TreeBuilder(
-    @seam.ToRawKind::to_raw(K::root()),
-    policy=self.policy,
-    interning~,
-  )
+  let builder = @seam.TreeBuilder(K::root(), policy=self.policy, interning~)
   let wrapper_kinds : Array[@seam.RawKind] = []
   fn emit_start(kind : @seam.RawKind) -> Unit {
     builder.start_node(kind)

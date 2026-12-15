@@ -126,3 +126,35 @@ test "TreeBuilder reports unbalanced frames and policy mismatch" {
   }
   assert_eq(reuse_err, Err(@seam.EventStreamError::ReusePolicyMismatch))
 }
+
+///|
+priv enum SampleKind {
+  Root
+  Expr
+  Ident
+}
+
+///|
+impl @seam.ToRawKind for SampleKind with fn to_raw(self) {
+  match self {
+    Root => @seam.RawKind(0)
+    Expr => @seam.RawKind(1)
+    Ident => @seam.RawKind(2)
+  }
+}
+
+///|
+test "TreeBuilder accepts any K : ToRawKind directly" {
+  let builder = @seam.TreeBuilder(
+    SampleKind::Root,
+    policy=@seam.CstMetadataPolicy::unclassified(),
+  )
+  builder.start_node(SampleKind::Expr)
+  builder.token(SampleKind::Ident, "foo")
+  builder.finish_node()
+  let root = builder.finish()
+  assert_eq(root.kind(), @seam.RawKind(0))
+  assert_eq(root.text_len(), 3)
+  guard root.first_child() is Some(expr) else { abort("expected expr") }
+  assert_eq(expr.kind(), @seam.RawKind(1))
+}

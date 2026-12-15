@@ -47,7 +47,7 @@ test "equivalent policies compose while role-swapped policies fail" {
   )
   let child = @seam.CstNode::new(RawKind(2), [], policy=child_policy)
   let parent = @seam.CstNode::new(
-    RawKind(1),
+    @seam.RawKind(1),
     [@seam.CstElement::Node(child)],
     policy=equivalent,
   )
@@ -117,7 +117,7 @@ test "build_tree policy preflight leaves events and interners reusable" {
     let err : @seam.EventStreamError? = try {
       let _ = @seam.build_tree(
         events,
-        RawKind(1),
+        @seam.RawKind(1),
         policy=foreign_policy,
         interning~,
       )
@@ -132,7 +132,7 @@ test "build_tree policy preflight leaves events and interners reusable" {
   assert_eq(node_interner.size(), 0)
   let recovered = @seam.build_tree(
     events,
-    RawKind(1),
+    @seam.RawKind(1),
     policy=source_policy,
     interning=Full(interner, node_interner),
   )

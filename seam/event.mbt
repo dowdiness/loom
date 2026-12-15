@@ -39,24 +39,37 @@ pub(all) enum Interning {
 }
 
 ///|
-/// Streaming CST builder that constructs a `CstNode` directly on a stack
-/// without buffering an intermediate event array.
-pub struct TreeBuilder {
-  priv root_kind : RawKind
-  priv policy : CstMetadataPolicy
-  priv interning : Interning
-  priv stack : Array[Array[CstElement]]
-  priv kinds : Array[RawKind]
+#valtype
+priv struct OpenFrame {
+  kind : RawKind
+  start : Int32
+}
+
+///|
+/// Streaming CST builder that constructs a `CstNode` directly on a flat
+/// element buffer without buffering an intermediate event array.
+struct TreeBuilder {
+  root_kind : RawKind
+  policy : CstMetadataPolicy
+  interning : Interning
+  mut children : Array[CstElement]
+  frames : Array[OpenFrame]
 }
 
 ///|
 /// Create a new streaming `TreeBuilder` for an implicit root node of `root_kind`.
-pub fn TreeBuilder::TreeBuilder(
-  root_kind : RawKind,
+pub fn[K : ToRawKind] TreeBuilder::TreeBuilder(
+  root_kind : K,
   policy~ : CstMetadataPolicy,
   interning~ : Interning = Disabled,
 ) -> TreeBuilder {
-  { root_kind, policy, interning, stack: [[]], kinds: [root_kind], }
+  {
+    root_kind: K::to_raw(root_kind),
+    policy,
+    interning,
+    children: [],
+    frames: [],
+  }
 }
 
 ///|
@@ -100,9 +113,11 @@ fn TreeBuilder::rebuild_subtree(
 
 ///|
 /// Open a new interior node frame of `kind`.
-pub fn TreeBuilder::start_node(self : TreeBuilder, kind : RawKind) -> Unit {
-  self.stack.push([])
-  self.kinds.push(kind)
+pub fn[K : ToRawKind] TreeBuilder::start_node(
+  self : TreeBuilder,
+  kind : K,
+) -> Unit {
+  self.frames.push({ kind: K::to_raw(kind), start: self.children.length(), })
 }
 
 ///|
@@ -110,27 +125,29 @@ pub fn TreeBuilder::start_node(self : TreeBuilder, kind : RawKind) -> Unit {
 pub fn TreeBuilder::finish_node(
   self : TreeBuilder,
 ) -> Unit raise EventStreamError {
-  guard self.stack.length() > 1 else {
+  guard self.frames.pop() is Some(frame) else {
     raise EventStreamError::UnbalancedFinish
   }
-  let raw_children = self.stack.unsafe_pop()
-  let kind = self.kinds.unsafe_pop()
-  let element = self.finish_element(kind, raw_children)
-  self.stack[self.stack.length() - 1].push(element)
+  let node_children = self.children[frame.start:].to_owned()
+  self.children.truncate(frame.start)
+  let element = self.finish_element(frame.kind, node_children)
+  self.children.push(element)
 }
 
 ///|
 /// Append a source-backed leaf token to the current node frame.
-pub fn TreeBuilder::token(
+pub fn[K : ToRawKind] TreeBuilder::token(
   self : TreeBuilder,
-  kind : RawKind,
+  kind : K,
   text : StringView,
 ) -> Unit {
+  let raw_kind = K::to_raw(kind)
   let token = match self.interning {
-    Disabled => CstToken::CstToken(kind, text)
-    Tokens(interner) | Full(interner, _) => interner.intern_token(kind, text)
+    Disabled => CstToken::CstToken(raw_kind, text)
+    Tokens(interner) | Full(interner, _) =>
+      interner.intern_token(raw_kind, text)
   }
-  self.stack[self.stack.length() - 1].push(CstElement::Token(token))
+  self.children.push(CstElement::Token(token))
 }
 
 ///|
@@ -140,12 +157,12 @@ pub fn TreeBuilder::token(
 /// position is at a source boundary. Keeping that provenance lets parser-owned
 /// CST reuse distinguish them from lexer-owned zero-width tokens such as ASI or
 /// indentation markers.
-pub fn TreeBuilder::synthetic_zero_width_token(
+pub fn[K : ToRawKind] TreeBuilder::synthetic_zero_width_token(
   self : TreeBuilder,
-  kind : RawKind,
+  kind : K,
 ) -> Unit {
-  self.stack[self.stack.length() - 1].push(
-    CstElement::Token(CstToken::synthetic_zero_width(kind)),
+  self.children.push(
+    CstElement::Token(CstToken::synthetic_zero_width(K::to_raw(kind))),
   )
 }
 
@@ -168,7 +185,7 @@ pub fn TreeBuilder::reuse_node(
       physical_equal(node.policy, self.policy) => CstElement::Node(node)
     _ => self.rebuild_subtree(node)
   }
-  self.stack[self.stack.length() - 1].push(element)
+  self.children.push(element)
 }
 
 ///|
@@ -176,13 +193,13 @@ pub fn TreeBuilder::reuse_node(
 pub fn TreeBuilder::finish(
   self : TreeBuilder,
 ) -> CstNode raise EventStreamError {
-  guard self.stack.length() == 1 else {
+  guard self.frames.is_empty() else {
     raise EventStreamError::UnbalancedStart(
-      missing_finishes=self.stack.length() - 1,
+      missing_finishes=self.frames.length(),
     )
   }
-  let children = self.stack[0]
-  self.stack[0] = []
+  let children = self.children
+  self.children = []
   let root = CstNode::new_owned_validated(
     self.root_kind,
     children,
@@ -225,9 +242,9 @@ fn preflight_events(
 ///|
 /// Build a concrete syntax tree from a flat event slice.
 /// `root_kind` is the kind of the implicit root node (e.g., SourceFile).
-pub fn build_tree(
+pub fn[K : ToRawKind] build_tree(
   events : ArrayView[ParseEvent],
-  root_kind : RawKind,
+  root_kind : K,
   policy~ : CstMetadataPolicy,
   interning~ : Interning = Disabled,
 ) -> CstNode raise EventStreamError {

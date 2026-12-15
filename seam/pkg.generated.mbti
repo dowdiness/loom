@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub fn build_tree(ArrayView[ParseEvent], RawKind, policy~ : CstMetadataPolicy, interning? : Interning) -> CstNode raise EventStreamError
+pub fn[K : ToRawKind] build_tree(ArrayView[ParseEvent], K, policy~ : CstMetadataPolicy, interning? : Interning) -> CstNode raise EventStreamError
 
 pub fn combine_hash(Int32, Int32) -> Int32
 
@@ -310,16 +310,14 @@ pub enum TokenAtOffset {
 }
 pub fn TokenAtOffset::to_repr(Self) -> @debug.Repr
 
-pub struct TreeBuilder {
-  // private fields
-}
-pub fn TreeBuilder::TreeBuilder(RawKind, policy~ : CstMetadataPolicy, interning? : Interning) -> Self
+type TreeBuilder
+pub fn[K : ToRawKind] TreeBuilder::TreeBuilder(K, policy~ : CstMetadataPolicy, interning? : Interning) -> Self
 pub fn TreeBuilder::finish(Self) -> CstNode raise EventStreamError
 pub fn TreeBuilder::finish_node(Self) -> Unit raise EventStreamError
 pub fn TreeBuilder::reuse_node(Self, CstNode) -> Unit raise EventStreamError
-pub fn TreeBuilder::start_node(Self, RawKind) -> Unit
-pub fn TreeBuilder::synthetic_zero_width_token(Self, RawKind) -> Unit
-pub fn TreeBuilder::token(Self, RawKind, StringView) -> Unit
+pub fn[K : ToRawKind] TreeBuilder::start_node(Self, K) -> Unit
+pub fn[K : ToRawKind] TreeBuilder::synthetic_zero_width_token(Self, K) -> Unit
+pub fn[K : ToRawKind] TreeBuilder::token(Self, K, StringView) -> Unit
 
 // Type aliases
 
