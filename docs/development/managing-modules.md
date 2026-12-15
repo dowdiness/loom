@@ -60,8 +60,8 @@ moon test -p dowdiness/loom/core
 moon test -p dowdiness/loom/core -f edit_test.mbt
 
 # From examples/lambda/
-moon test -p dowdiness/lambda/lexer
-moon test -p dowdiness/lambda/lexer -f lexer_test.mbt
+moon test -p dowdiness/lambda
+moon test -p dowdiness/lambda -f cst_tree_test.mbt
 ```
 
 ---

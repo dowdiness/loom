@@ -3,7 +3,3 @@ import {
   "dowdiness/lambda/token",
   "dowdiness/loom",
 }
-
-import {
-  "moonbitlang/quickcheck" @qc,
-} for "test"
