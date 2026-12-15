@@ -11,7 +11,6 @@ test "extract_raw_pairs handles bare integers, RawKind wrappers, and formatting 
     #|      // Intervening comment
     #|      @seam.RawKind(1),
     #|    GammaToken => RawKind(2) // Trailing comment: Ignored => 888
-    #|    DeltaToken => (3 : Int32)
     #|  }
     #|  @seam.RawKind(n)
     #|}
@@ -19,12 +18,7 @@ test "extract_raw_pairs handles bare integers, RawKind wrappers, and formatting 
   debug_inspect(
     pairs,
     content=(
-      #|[
-      #|  ("AlphaToken", 0),
-      #|  ("BetaToken", 1),
-      #|  ("GammaToken", 2),
-      #|  ("DeltaToken", 3),
-      #|]
+      #|[("AlphaToken", 0), ("BetaToken", 1), ("GammaToken", 2)]
     ),
   )
 }
@@ -44,7 +38,7 @@ test "extract_raw_pairs supports direct match with RawKind arms and with-without
 }
 
 ///|
-test "extract_raw_pairs ignores comments and unrelated impls" {
+test "extract_raw_pairs ignores comments, unrelated impls, and non-self matches" {
   let src =
     #|// Top-level comment: CommentKind => 777
     #|/// Doc comment: DocKind => 888
@@ -80,6 +74,9 @@ test "extract_raw_pairs ignores comments and unrelated impls" {
     #|
     #|///|
     #|pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
+    #|  let _ignored = match other {
+    #|    NonSelfMatch => 500
+    #|  }
     #|  let n : Int32 = match self {
     #|    RealKind => 42
     #|  }

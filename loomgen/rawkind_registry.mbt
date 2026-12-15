@@ -111,6 +111,27 @@ fn is_syntax_kind_type(ty : @syntax.Type) -> Bool {
 }
 
 ///|
+fn first_param_name(params : @list.List[@syntax.Parameter]) -> String? {
+  match params.head() {
+    Some(@syntax.Parameter::Positional(binder~, ..)) => Some(binder.name)
+    _ => None
+  }
+}
+
+///|
+fn is_ident_expr(expr : @syntax.Expr, name : String) -> Bool {
+  match expr {
+    @syntax.Expr::Group(expr=inner, ..) => is_ident_expr(inner, name)
+    @syntax.Expr::Ident(id~, ..) =>
+      match id.name {
+        @syntax.Ident(name=ident_name) => ident_name == name
+        _ => false
+      }
+    _ => false
+  }
+}
+
+///|
 fn is_raw_kind_constr(constr : @syntax.Constructor) -> Bool {
   if constr.name.name != "RawKind" {
     return false
@@ -125,8 +146,6 @@ fn is_raw_kind_constr(constr : @syntax.Constructor) -> Bool {
 ///|
 fn extract_syntax_kind_pat_name(pat : @syntax.Pattern) -> String? {
   match pat {
-    @syntax.Pattern::Constraint(pat=inner, ..) =>
-      extract_syntax_kind_pat_name(inner)
     @syntax.Pattern::Constr(constr~, args=None, ..) =>
       match constr.extra_info {
         @syntax.NoExtraInfo => Some(constr.name.name)
@@ -144,8 +163,7 @@ fn extract_syntax_kind_pat_name(pat : @syntax.Pattern) -> String? {
 ///|
 fn extract_int_literal(expr : @syntax.Expr) -> Int32? {
   match expr {
-    @syntax.Expr::Group(expr=inner, ..)
-    | @syntax.Expr::Constraint(expr=inner, ..) => extract_int_literal(inner)
+    @syntax.Expr::Group(expr=inner, ..) => extract_int_literal(inner)
     @syntax.Expr::Constant(c=@syntax.Constant::Int(lit), ..) =>
       if is_all_digits(lit) {
         Some(parse_int(lit))
@@ -159,8 +177,7 @@ fn extract_int_literal(expr : @syntax.Expr) -> Int32? {
 ///|
 fn extract_raw_value(expr : @syntax.Expr) -> Int32? {
   match expr {
-    @syntax.Expr::Group(expr=inner, ..)
-    | @syntax.Expr::Constraint(expr=inner, ..) => extract_raw_value(inner)
+    @syntax.Expr::Group(expr=inner, ..) => extract_raw_value(inner)
     @syntax.Expr::Constant(..) => extract_int_literal(expr)
     @syntax.Expr::Apply(func=@syntax.Expr::Constr(constr~, ..), args~, ..) =>
       if is_raw_kind_constr(constr) && args.length() == 1 {
@@ -179,10 +196,13 @@ fn extract_raw_value(expr : @syntax.Expr) -> Int32? {
 ///|
 fn collect_match_raw_pairs(
   expr : @syntax.Expr,
+  param_name : String,
   pairs : Array[(String, Int32)],
 ) -> Unit {
   match expr {
-    @syntax.Expr::Match(cases~, ..) =>
+    @syntax.Expr::Match(expr=scrutinee, cases~, ..) if is_ident_expr(
+        scrutinee, param_name,
+      ) =>
       for c in cases {
         if c.guard_ is Some(_) {
           continue
@@ -193,33 +213,18 @@ fn collect_match_raw_pairs(
           _ => ()
         }
       }
-    @syntax.Expr::Let(expr=rhs, body~, ..)
-    | @syntax.Expr::LetMut(expr=rhs, body~, ..) => {
-      collect_match_raw_pairs(rhs, pairs)
-      collect_match_raw_pairs(body, pairs)
+    @syntax.Expr::Let(expr=rhs, body~, ..) => {
+      collect_match_raw_pairs(rhs, param_name, pairs)
+      collect_match_raw_pairs(body, param_name, pairs)
     }
     @syntax.Expr::Sequence(exprs~, last_expr~, ..) => {
       for e in exprs {
-        collect_match_raw_pairs(e, pairs)
+        collect_match_raw_pairs(e, param_name, pairs)
       }
-      collect_match_raw_pairs(last_expr, pairs)
+      collect_match_raw_pairs(last_expr, param_name, pairs)
     }
-    @syntax.Expr::Group(expr=inner, ..)
-    | @syntax.Expr::Constraint(expr=inner, ..)
-    | @syntax.Expr::Return(return_value=Some(inner), ..) =>
-      collect_match_raw_pairs(inner, pairs)
-    @syntax.Expr::Apply(func=@syntax.Expr::Constr(constr~, ..), args~, ..) =>
-      if is_raw_kind_constr(constr) && args.length() == 1 {
-        match args.head() {
-          Some(arg) if arg.kind is @syntax.Positional =>
-            collect_match_raw_pairs(arg.value, pairs)
-          _ => ()
-        }
-      }
-    @syntax.Expr::Pipe(lhs~, rhs=@syntax.Expr::Constr(constr~, ..), ..) =>
-      if is_raw_kind_constr(constr) {
-        collect_match_raw_pairs(lhs, pairs)
-      }
+    @syntax.Expr::Group(expr=inner, ..) =>
+      collect_match_raw_pairs(inner, param_name, pairs)
     _ => ()
   }
 }
@@ -237,11 +242,16 @@ fn extract_raw_pairs(source : String) -> Array[(String, Int32)] {
         self_ty=Some(self_ty),
         trait_~,
         method_name~,
+        params~,
         body=@syntax.DeclBody(expr~),
         ..
       ) if is_to_raw_kind_trait(trait_) &&
         is_syntax_kind_type(self_ty) &&
-        method_name.name == "to_raw" => collect_match_raw_pairs(expr, pairs)
+        method_name.name == "to_raw" =>
+        match first_param_name(params) {
+          Some(param_name) => collect_match_raw_pairs(expr, param_name, pairs)
+          None => ()
+        }
       _ => ()
     }
   }
