@@ -839,7 +839,7 @@ jobs:
       - name: moon check
         if: matrix.name != 'incr'
         working-directory: ${{ matrix.path }}
-        run: moon check
+        run: moon check --deny-warn
 
       - name: moon check incr library
         if: matrix.name == 'incr'
@@ -911,7 +911,7 @@ jobs:
 
       - name: moon check
         working-directory: ${{ matrix.path }}
-        run: moon check
+        run: moon check --deny-warn
 
       - name: moon test
         working-directory: ${{ matrix.path }}
