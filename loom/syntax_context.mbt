@@ -367,7 +367,7 @@ fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
     }
     builder.finish()
   } catch {
-    err => abort("internal CST event stream error: " + @debug.to_string(err))
+    err => abort("internal CST tree builder error: " + @debug.to_string(err))
   }
   @seam.SyntaxNode::from_cst(cst)
 }

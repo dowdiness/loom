@@ -115,13 +115,13 @@ test "TreeBuilder::reuse_node rejects foreign policy without mutating interners"
       policy=foreign_policy,
       interning~,
     )
-    let err : @seam.EventStreamError? = try {
+    let err : @seam.TreeBuilderError? = try {
       builder.reuse_node(reused)
       None
     } catch {
       e => Some(e)
     }
-    assert_eq(err, Some(@seam.EventStreamError::ReusePolicyMismatch))
+    assert_eq(err, Some(@seam.TreeBuilderError::ReusePolicyMismatch))
   }
   assert_eq(interner.size(), 0)
   assert_eq(node_interner.size(), 0)

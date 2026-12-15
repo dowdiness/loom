@@ -45,7 +45,7 @@ builder.token(PLUS, "+")
 builder.token(NUM, "2")
 builder.finish_node()
 
-// 3. Finalize the immutable CST (raises EventStreamError on malformed streams)
+// 3. Finalize the immutable CST (raises TreeBuilderError on malformed calls)
 let root : @seam.CstNode = builder.finish()
 
 // root.text_len  == 3

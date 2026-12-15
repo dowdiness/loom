@@ -98,9 +98,9 @@ pub fn[K : ToRawKind] TreeBuilder::start_node(
 /// Close the most recently opened interior node frame and attach it to its parent.
 pub fn TreeBuilder::finish_node(
   self : TreeBuilder,
-) -> Unit raise EventStreamError {
+) -> Unit raise TreeBuilderError {
   guard self.frames.pop() is Some(frame) else {
-    raise EventStreamError::UnbalancedFinish
+    raise TreeBuilderError::UnbalancedFinish
   }
   let node_children = self.children[frame.start:].to_owned()
   self.children.truncate(frame.start)
@@ -150,9 +150,9 @@ pub fn[K : ToRawKind] TreeBuilder::synthetic_zero_width_token(
 pub fn TreeBuilder::reuse_node(
   self : TreeBuilder,
   node : CstNode,
-) -> Unit raise EventStreamError {
+) -> Unit raise TreeBuilderError {
   if !policy_equal(node.policy, self.policy) {
-    raise EventStreamError::ReusePolicyMismatch
+    raise TreeBuilderError::ReusePolicyMismatch
   }
   let element = match self.interning {
     Disabled | Tokens(_) if node.detached &&
@@ -165,14 +165,14 @@ pub fn TreeBuilder::reuse_node(
 ///|
 /// Finalize the root node and return the completed `CstNode`.
 ///
-/// Ownership of the accumulated root element buffer transfers to the returned
-/// `CstNode`, leaving the builder empty and ready for reuse with the same
-/// `root_kind`, `policy`, and `interning` configuration.
+/// Raises `TreeBuilderError::UnbalancedStart` if any `start_node` frame remains
+/// open. On success, ownership of the accumulated root element buffer transfers
+/// to the returned `CstNode` without copying, leaving the builder empty.
 pub fn TreeBuilder::finish(
   self : TreeBuilder,
-) -> CstNode raise EventStreamError {
+) -> CstNode raise TreeBuilderError {
   guard self.frames.is_empty() else {
-    raise EventStreamError::UnbalancedStart(
+    raise TreeBuilderError::UnbalancedStart(
       missing_finishes=self.frames.length(),
     )
   }

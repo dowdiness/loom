@@ -83,22 +83,22 @@ test "TreeBuilder reports unbalanced frames and policy mismatch" {
 
   // UnbalancedFinish
   let b1 = @seam.TreeBuilder(root_kind, policy=policy_a)
-  let finish_err : Result[Unit, @seam.EventStreamError] = Ok(b1.finish_node()) catch {
+  let finish_err : Result[Unit, @seam.TreeBuilderError] = Ok(b1.finish_node()) catch {
     e => Err(e)
   }
-  assert_eq(finish_err, Err(@seam.EventStreamError::UnbalancedFinish))
+  assert_eq(finish_err, Err(@seam.TreeBuilderError::UnbalancedFinish))
 
   // UnbalancedStart
   let b2 = @seam.TreeBuilder(root_kind, policy=policy_a)
   b2.start_node(@seam.RawKind(11))
-  let start_err : Result[@seam.CstNode, @seam.EventStreamError] = Ok(
+  let start_err : Result[@seam.CstNode, @seam.TreeBuilderError] = Ok(
     b2.finish(),
   ) catch {
     e => Err(e)
   }
   assert_eq(
     start_err,
-    Err(@seam.EventStreamError::UnbalancedStart(missing_finishes=1)),
+    Err(@seam.TreeBuilderError::UnbalancedStart(missing_finishes=1)),
   )
 
   // ReusePolicyMismatch
@@ -110,12 +110,12 @@ test "TreeBuilder reports unbalanced frames and policy mismatch" {
     abort("expected child")
   }
   let b3 = @seam.TreeBuilder(root_kind, policy=policy_a)
-  let reuse_err : Result[Unit, @seam.EventStreamError] = Ok(
+  let reuse_err : Result[Unit, @seam.TreeBuilderError] = Ok(
     b3.reuse_node(foreign_node),
   ) catch {
     e => Err(e)
   }
-  assert_eq(reuse_err, Err(@seam.EventStreamError::ReusePolicyMismatch))
+  assert_eq(reuse_err, Err(@seam.TreeBuilderError::ReusePolicyMismatch))
 }
 
 ///|

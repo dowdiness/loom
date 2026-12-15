@@ -1,4 +1,4 @@
-// event_bench_wbtest.mbt — Benchmarks for TreeBuilder across Interning::Disabled,
+// tree_builder_bench_wbtest.mbt — Benchmarks for TreeBuilder across Interning::Disabled,
 // Interning::Tokens, and Interning::Full on fresh streams and reuse_node variants.
 //
 // Run: cd seam && moon bench --release
@@ -16,7 +16,7 @@ fn drive_fresh_stream(
   builder : TreeBuilder,
   node_count : Int32,
   tokens_per_node : Int32,
-) -> CstNode raise EventStreamError {
+) -> CstNode raise TreeBuilderError {
   for _ in 0..<node_count {
     builder.start_node(RawKind(21))
     for j in 0..<tokens_per_node {
@@ -45,7 +45,7 @@ fn drive_reuse_stream(
   builder : TreeBuilder,
   subtree : CstNode,
   reuse_count : Int32,
-) -> CstNode raise EventStreamError {
+) -> CstNode raise TreeBuilderError {
   for _ in 0..<reuse_count {
     builder.reuse_node(subtree)
   }

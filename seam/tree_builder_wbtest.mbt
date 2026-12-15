@@ -4,7 +4,7 @@ let event_test_policy : CstMetadataPolicy = CstMetadataPolicy::unclassified()
 ///|
 fn build_test_tree(
   root_kind : RawKind,
-  emit : (TreeBuilder) -> Unit raise EventStreamError,
+  emit : (TreeBuilder) -> Unit raise TreeBuilderError,
 ) -> CstNode raise {
   let builder = TreeBuilder(root_kind, policy=event_test_policy)
   emit(builder)
@@ -15,7 +15,7 @@ fn build_test_tree(
 fn build_test_tree_interned(
   root_kind : RawKind,
   interner : Interner,
-  emit : (TreeBuilder) -> Unit raise EventStreamError,
+  emit : (TreeBuilder) -> Unit raise TreeBuilderError,
 ) -> CstNode raise {
   let builder = TreeBuilder(
     root_kind,

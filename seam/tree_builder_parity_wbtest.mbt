@@ -1,4 +1,4 @@
-// event_parity_wbtest.mbt — Shared parity test corpus proving behavioral
+// tree_builder_parity_wbtest.mbt — Shared parity test corpus proving behavioral
 // equivalence across Interning::Disabled, Interning::Tokens, and
 // Interning::Full (Issue #787).
 
@@ -29,7 +29,7 @@ fn assert_cst_node_parity(a : CstNode, b : CstNode) -> Unit raise {
 fn assert_tree_builder_parity(
   root_kind : RawKind,
   policy : CstMetadataPolicy,
-  emit : (TreeBuilder) -> Unit raise EventStreamError,
+  emit : (TreeBuilder) -> Unit raise TreeBuilderError,
 ) -> (CstNode, CstNode, CstNode, Interner, Interner, NodeInterner) raise {
   let plain_builder = TreeBuilder(root_kind, policy~)
   emit(plain_builder)
@@ -65,8 +65,8 @@ fn assert_tree_builder_parity(
 fn assert_builders_same_error(
   root_kind : RawKind,
   policy : CstMetadataPolicy,
-  expected : EventStreamError,
-  emit : (TreeBuilder) -> Unit raise EventStreamError,
+  expected : TreeBuilderError,
+  emit : (TreeBuilder) -> Unit raise TreeBuilderError,
 ) -> Unit raise {
   let strategies : Array[Interning] = [
     Disabled,
@@ -75,7 +75,7 @@ fn assert_builders_same_error(
   ]
   for interning in strategies {
     let builder = TreeBuilder(root_kind, policy~, interning~)
-    let actual : EventStreamError? = try {
+    let actual : TreeBuilderError? = try {
       emit(builder)
       let _ = builder.finish()
       None
@@ -197,15 +197,15 @@ test "parity: equivalent metadata policies accepted across all builders" {
 }
 
 ///|
-test "parity: malformed builder calls raise identical EventStreamError" {
+test "parity: malformed builder calls raise identical TreeBuilderError" {
   let policy = event_test_policy
   let root = RawKind(0)
 
-  assert_builders_same_error(root, policy, EventStreamError::UnbalancedFinish, builder => {
+  assert_builders_same_error(root, policy, TreeBuilderError::UnbalancedFinish, builder => {
     builder.finish_node()
   })
 
-  assert_builders_same_error(root, policy, EventStreamError::UnbalancedFinish, builder => {
+  assert_builders_same_error(root, policy, TreeBuilderError::UnbalancedFinish, builder => {
     builder.start_node(RawKind(1))
     builder.token(RawKind(2), "a")
     builder.finish_node()
@@ -215,7 +215,7 @@ test "parity: malformed builder calls raise identical EventStreamError" {
   assert_builders_same_error(
     root,
     policy,
-    EventStreamError::UnbalancedStart(missing_finishes=1),
+    TreeBuilderError::UnbalancedStart(missing_finishes=1),
     builder => {
       builder.start_node(RawKind(1))
       builder.token(RawKind(2), "a")
@@ -225,7 +225,7 @@ test "parity: malformed builder calls raise identical EventStreamError" {
   assert_builders_same_error(
     root,
     policy,
-    EventStreamError::UnbalancedStart(missing_finishes=3),
+    TreeBuilderError::UnbalancedStart(missing_finishes=3),
     builder => {
       builder.start_node(RawKind(1))
       builder.start_node(RawKind(2))
@@ -248,7 +248,7 @@ test "parity: reuse policy mismatch raises before interning reused node" {
   assert_builders_same_error(
     RawKind(0),
     policy_b,
-    EventStreamError::ReusePolicyMismatch,
+    TreeBuilderError::ReusePolicyMismatch,
     builder => builder.reuse_node(mismatched),
   )
 

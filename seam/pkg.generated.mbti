@@ -14,22 +14,22 @@ pub fn string_hash(StringView) -> Int32
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub(all) suberror EventStreamError {
-  UnbalancedFinish
-  UnbalancedStart(missing_finishes~ : Int32)
-  ReusePolicyMismatch
-}
-pub fn EventStreamError::equal(Self, Self) -> Bool
-pub fn EventStreamError::not_equal(Self, Self) -> Bool
-pub fn EventStreamError::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) suberror ProjectionShapeError {
   ProjectionShapeError(message~ : String, node_kind~ : RawKind, target_kind~ : RawKind, element~ : ProjectionShapeElement, expectation~ : ProjectionShapeExpectation, actual~ : Int32, start~ : Int32, end~ : Int32)
 }
 pub fn ProjectionShapeError::equal(Self, Self) -> Bool
 pub fn ProjectionShapeError::not_equal(Self, Self) -> Bool
 pub fn ProjectionShapeError::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TreeBuilderError {
+  UnbalancedFinish
+  UnbalancedStart(missing_finishes~ : Int32)
+  ReusePolicyMismatch
+}
+pub fn TreeBuilderError::equal(Self, Self) -> Bool
+pub fn TreeBuilderError::not_equal(Self, Self) -> Bool
+pub fn TreeBuilderError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(@debug.Debug)
@@ -299,9 +299,9 @@ pub fn TokenAtOffset::to_repr(Self) -> @debug.Repr
 
 type TreeBuilder
 pub fn[K : ToRawKind] TreeBuilder::TreeBuilder(K, policy~ : CstMetadataPolicy, interning? : Interning) -> Self
-pub fn TreeBuilder::finish(Self) -> CstNode raise EventStreamError
-pub fn TreeBuilder::finish_node(Self) -> Unit raise EventStreamError
-pub fn TreeBuilder::reuse_node(Self, CstNode) -> Unit raise EventStreamError
+pub fn TreeBuilder::finish(Self) -> CstNode raise TreeBuilderError
+pub fn TreeBuilder::finish_node(Self) -> Unit raise TreeBuilderError
+pub fn TreeBuilder::reuse_node(Self, CstNode) -> Unit raise TreeBuilderError
 pub fn[K : ToRawKind] TreeBuilder::start_node(Self, K) -> Unit
 pub fn[K : ToRawKind] TreeBuilder::synthetic_zero_width_token(Self, K) -> Unit
 pub fn[K : ToRawKind] TreeBuilder::token(Self, K, StringView) -> Unit
