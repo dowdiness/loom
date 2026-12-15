@@ -71,11 +71,11 @@ fallback.
 
 ```moonbit
 is_error(error_kind : RawKind) -> Bool
-contains_errors(error_node_kind : RawKind, error_token_kind : RawKind) -> Bool
+has_any_error() -> Bool
 required_token_of_kind(kind, message~) -> SyntaxToken raise ProjectionShapeError
 ```
 
-`CstNode::has_errors` exists at the concrete layer. `SyntaxNode` exposes both
+`CstNode::has_any_error` exists at the concrete layer (O(1) cached from the metadata policy). `SyntaxNode` exposes both
 methods directly so callers do not need to reach through `.cst_node()`.
 
 Projection cardinality helpers are the direct-shape branch of this layer. They
@@ -122,7 +122,7 @@ site so the recursion boundary is visible in review.
 - All `SyntaxNode` fields (`cst`, `parent`, `offset`) are `priv`.
 - Layer 1 total functions: `find_at`, `start`, `end`, `kind`, `elements`, `children`, `tokens`, `children_of_kind`, `tokens_of_kind`.
 - Layer 2 checked functions: `find_at_checked`, `parent`, `first_child`, `first_token`, `child_of_kind`, `token_of_kind`.
-- Layer 3 error information: `is_error`, `contains_errors`, `ProjectionShapeError`, and direct cardinality helpers.
+- Layer 3 error information: `is_error`, `has_any_error`, `ProjectionShapeError`, and direct cardinality helpers.
 - Additional navigation: `nth_child`, `tight_span`, `token_at_offset`, `cst_node`.
 - View helpers: `nodes_and_tokens` — reduce boilerplate when writing typed views and fold algebras.
 

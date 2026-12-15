@@ -18,7 +18,7 @@ pub fn moonbit_fold_node(
       } nobreak {
         result
       }
-      if node_has_parse_errors(node) {
+      if node.has_any_error() {
         { ..result, contains_errors: true, }
       } else {
         result
@@ -33,7 +33,7 @@ pub fn moonbit_fold_node(
       {
         item_count: 1,
         token_count: count_non_trivia_tokens(node),
-        contains_errors: node_has_parse_errors(node),
+        contains_errors: node.has_any_error(),
       }
     IfExprNode
     | BlockExprNode
@@ -44,18 +44,12 @@ pub fn moonbit_fold_node(
       {
         item_count: 0,
         token_count: count_non_trivia_tokens(node),
-        contains_errors: node_has_parse_errors(node),
+        contains_errors: node.has_any_error(),
       }
     ErrorToken | IncompleteToken =>
       { item_count: 0, token_count: 0, contains_errors: true, }
     _ => MoonbitParseShell::empty()
   }
-}
-
-///|
-fn node_has_parse_errors(node : @seam.CstNode) -> Bool {
-  node.has_errors(ErrorToken.to_raw(), ErrorToken.to_raw()) ||
-  node.has_errors(IncompleteToken.to_raw(), IncompleteToken.to_raw())
 }
 
 ///|

@@ -12,7 +12,7 @@ for the underlying `CstNode` (immutable, position-independent) / `SyntaxNode`
 |-----------|-----|----------|
 | Source offsets and/or the language's typed kinds (AST lowering, diagnostics, rename, queries) | **`SyntaxNode` direct-child queries** | `seam/syntax_node.mbt` |
 | CST→AST lowering with incremental reuse across edits | **`CstFold`** (memoized green-tree catamorphism) | `loom/cst_fold.mbt` |
-| An offset-free structural value over the immutable tree (rare) | **`CstElement` combinators** (`transform` / `fold` / `map` / `Finder`) | `seam/cst_traverse.mbt` |
+| An offset-free structural value over the immutable tree (rare) | **`CstElement` combinators** (`transform` / `fold` / `map`) | `seam/cst_traverse.mbt` |
 
 **Default to the first two.** The third is rarely the right answer (see below).
 
@@ -76,7 +76,7 @@ exactly why the result must not encode positions the hash deliberately ignores.
 ## 3. Position-independent `CstElement` combinators — rarely the answer
 
 `seam/cst_traverse.mbt` exposes `transform`, `transform_fold`, `fold`, `map`,
-`each`, `iter`, and the `Folder` / `TransformFolder` / `Finder` traits. They walk
+`each`, and `iter`. They walk
 the **position-independent** `CstNode` and hand back `RawKind`, not the language's
 typed kind, and no offsets.
 
@@ -85,7 +85,7 @@ served by `CstFold`. In practice that is a short list:
 
 - **CST→source unparse** (reconstructing text from token text + structure —
   offsets are output, not input). Currently the only honest niche, and uncovered.
-- Offset-free structural validation / search in tests (`Finder`, `fold`-to-Bool).
+- Offset-free structural validation / search in tests (`iter().find_first(...)`, `fold`-to-Bool).
 
 Do **not** reach for them for:
 
@@ -97,7 +97,7 @@ Do **not** reach for them for:
 
 > `each` / `iter` (generic depth-first traversal) are the exception within idiom 3
 > — they see real use. It is the *catamorphism* sub-family (`transform` / `fold` /
-> `Folder`) that has zero production consumers; see #269 for the keep-at-low-
+> `transform_fold`) that has zero production consumers; see #269 for the keep-at-low-
 > priority verdict.
 
 ## The principle

@@ -794,32 +794,6 @@ pub fn CstNode::first_token(self : CstNode) -> CstToken? {
 }
 
 ///|
-/// Check if this concrete syntax tree contains any error nodes or error tokens.
-/// error_node_kind and error_token_kind are language-specific RawKind values.
-///
-/// **Prefer `has_any_error()`** when querying the construction policy's error
-/// roles; the cached value is O(1). Use this method for different query kinds.
-pub fn CstNode::has_errors(
-  self : CstNode,
-  error_node_kind : RawKind,
-  error_token_kind : RawKind,
-) -> Bool {
-  if self.kind == error_node_kind {
-    return true
-  }
-  for elem in self.children {
-    match elem {
-      Token(t) => if t.kind == error_token_kind { return true }
-      Node(n) =>
-        if n.has_errors(error_node_kind, error_token_kind) {
-          return true
-        }
-    }
-  }
-  false
-}
-
-///|
 pub extend RawKind with Eq::{not_equal, equal}
 
 ///|

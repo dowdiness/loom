@@ -1,9 +1,8 @@
 // cst_traverse.mbt — Traversal methods for CstElement.
 //
-// Three tiers, each benchmarked (see docs/performance/2026-03-30-cst-traversal-tiers.md):
+// Two tiers (see docs/performance/2026-03-30-cst-traversal-tiers.md):
 //   1. Closure methods: transform, fold, transform_fold, each, iter, map (~1.0–1.35x)
-//   2. Finder trait: statically-dispatched DFS search (~1.0x)
-//   3. Hand-written: parameterized queries like token_count (~1.0x always)
+//   2. Hand-written: parameterized queries like token_count (~1.0x always)
 
 ///|
 /// Bottom-up structure-preserving transformation.
@@ -162,37 +161,10 @@ pub fn CstElement::map(
   }
 }
 
-///|
-/// Typeclass for DFS search. `check` returns true if the element matches.
-/// Statically dispatched — no closure allocation for predicates.
-pub(open) trait Finder {
-  fn check(Self, CstElement) -> Bool
-}
-
-///|
-/// Statically-dispatched DFS find. Returns the first element where `check` is true.
-pub fn[F : Finder] CstElement::find(self : CstElement, f : F) -> CstElement? {
-  if F::check(f, self) {
-    return Some(self)
-  }
-  match self {
-    Token(_) => None
-    Node(node) => {
-      for child in node.children {
-        match child.find(f) {
-          Some(n) => return Some(n)
-          None => ()
-        }
-      }
-      None
-    }
-  }
-}
-
 // ── Hand-written parameterized queries ────────────────────────────────
-// Parameterized folds (needing runtime arguments like trivia_kind) can't
-// be expressed as stateless Folder traits, and closure fold has 2x overhead
-// from captured upvalues. Hand-written recursion is the right tool here.
+// Parameterized folds (needing runtime arguments like trivia_kind) incur
+// ~2x overhead from captured upvalues in closure fold. Hand-written
+// recursion avoids that overhead.
 
 ///|
 /// Count non-trivia leaf tokens in the subtree.

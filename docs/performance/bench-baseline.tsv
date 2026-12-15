@@ -419,10 +419,8 @@ bench: build_tree (Disabled) with ReuseNode	652.02
 bench: build_tree (Tokens) with ReuseNode	836.68
 bench: build_tree (Full) with ReuseNode	185200.00
 bench: text_len hand-written	455240.00
-bench: text_len via accept_fold[TextLen]	563160.00
 bench: text_len via closure fold	555330.00
 bench: node_count hand-written	459300.00
-bench: node_count via accept_transform_fold[NodeCount]	451090.00
 bench: node_count via closure transform_fold	559680.00
 bench: token_count (trivia filter) via CstElement::token_count	642830.00
 core ownership: CST public construction from 32 children	172.93
