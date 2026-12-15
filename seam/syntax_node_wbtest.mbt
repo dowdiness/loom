@@ -694,27 +694,42 @@ test "SyntaxNode::is_error: non-error node returns false" {
 }
 
 ///|
-test "SyntaxNode::contains_errors: clean subtree returns false" {
+test "SyntaxNode::has_any_error: clean subtree returns false" {
+  let policy = CstMetadataPolicy(
+    [],
+    error_kind=Some(RawKind(99)),
+    incomplete_kind=Some(RawKind(98)),
+  )
   let tok = CstToken::CstToken(RawKind(5), "x")
-  let cst = CstNode(RawKind(1), [CstElement::Token(tok)])
+  let cst = CstNode(RawKind(1), [CstElement::Token(tok)], policy~)
   let node = SyntaxNode(cst)
-  inspect(node.contains_errors(RawKind(99), RawKind(98)), content="false")
+  inspect(node.has_any_error(), content="false")
 }
 
 ///|
-test "SyntaxNode::contains_errors: subtree with error node returns true" {
-  let error_node = CstNode(RawKind(99), [])
-  let root_cst = CstNode(RawKind(1), [CstElement::Node(error_node)])
+test "SyntaxNode::has_any_error: subtree with error node returns true" {
+  let policy = CstMetadataPolicy(
+    [],
+    error_kind=Some(RawKind(99)),
+    incomplete_kind=Some(RawKind(98)),
+  )
+  let error_node = CstNode(RawKind(99), [], policy~)
+  let root_cst = CstNode(RawKind(1), [CstElement::Node(error_node)], policy~)
   let root = SyntaxNode(root_cst)
-  inspect(root.contains_errors(RawKind(99), RawKind(98)), content="true")
+  inspect(root.has_any_error(), content="true")
 }
 
 ///|
-test "SyntaxNode::contains_errors: subtree with error token returns true" {
+test "SyntaxNode::has_any_error: subtree with incomplete/error token returns true" {
+  let policy = CstMetadataPolicy(
+    [],
+    error_kind=Some(RawKind(99)),
+    incomplete_kind=Some(RawKind(98)),
+  )
   let err_tok = CstToken::CstToken(RawKind(98), "?")
-  let cst = CstNode(RawKind(1), [CstElement::Token(err_tok)])
+  let cst = CstNode(RawKind(1), [CstElement::Token(err_tok)], policy~)
   let node = SyntaxNode(cst)
-  inspect(node.contains_errors(RawKind(99), RawKind(98)), content="true")
+  inspect(node.has_any_error(), content="true")
 }
 
 ///|

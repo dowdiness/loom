@@ -196,7 +196,6 @@ pub fn[V : SyntaxMutVisitor] SyntaxNode::accept_visitor(Self, V) -> Unit
 pub fn[K : ToRawKind] SyntaxNode::child_of_kind(Self, K) -> Self?
 pub fn SyntaxNode::children(Self) -> Iter[Self]
 pub fn[K : ToRawKind] SyntaxNode::children_of_kind(Self, K) -> Iter[Self]
-pub fn[N : ToRawKind, T : ToRawKind] SyntaxNode::contains_errors(Self, N, T) -> Bool
 pub fn SyntaxNode::cst_node(Self) -> CstNode
 pub fn SyntaxNode::deep_tokens(Self) -> Iter[SyntaxToken]
 pub fn[K : ToRawKind] SyntaxNode::element_groups_by(Self, K, trivia_kind? : RawKind?) -> Array[ElementGroup]
@@ -209,6 +208,7 @@ pub fn SyntaxNode::find_at(Self, Int32) -> Self
 pub fn SyntaxNode::find_at_checked(Self, Int32) -> Self?
 pub fn SyntaxNode::first_child(Self) -> Self?
 pub fn SyntaxNode::first_token(Self) -> SyntaxToken?
+pub fn SyntaxNode::has_any_error(Self) -> Bool
 pub fn[K : ToRawKind] SyntaxNode::is_error(Self, K) -> Bool
 pub fn SyntaxNode::kind(Self) -> RawKind
 pub fn SyntaxNode::nodes_and_tokens(Self, trivia_kind? : RawKind?) -> (Array[Self], Array[SyntaxToken])
