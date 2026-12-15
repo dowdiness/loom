@@ -133,6 +133,26 @@ fn ExactLeafKey::ExactLeafKey(
 }
 
 ///|
+/// Overlap-matching state for a leaf during Pass 2, making sentinel indices
+/// and inconsistent count/index pairs unrepresentable.
+priv enum MatchCandidate {
+  Unmatched
+  Unique(Int32)
+  Ambiguous
+}
+
+///|
+fn MatchCandidate::record(
+  self : MatchCandidate,
+  index : Int32,
+) -> MatchCandidate {
+  match self {
+    Unmatched => Unique(index)
+    Unique(_) | Ambiguous => Ambiguous
+  }
+}
+
+///|
 fn compare_range_bounds(
   a : @diagnostic.TextRange,
   b : @diagnostic.TextRange,
@@ -146,28 +166,33 @@ fn compare_range_bounds(
 }
 
 ///|
+priv struct RealignState[Id] {
+  old_leaves : ReadOnlyArray[IdentifiedLeaf[Id]]
+  projected : Array[@diagnostic.TextRange]
+  new_leaves : ArrayView[LeafSpan]
+  used : Array[Bool]
+  matched : Array[Id?]
+}
+
+///|
 /// Pass 1: exact projected range + key match in O(old_n + new_n).
 /// Old indices are pushed in reverse so `pop()` consumes matches in ascending
 /// index order.
-fn[Id] match_exact_leaves(
-  old_leaves : ReadOnlyArray[IdentifiedLeaf[Id]],
-  projected : Array[@diagnostic.TextRange],
-  new_leaves : ArrayView[LeafSpan],
-  used : Array[Bool],
-  matched : Array[Id?],
-) -> Unit {
+fn[Id] RealignState::match_exact_leaves(self : RealignState[Id]) -> Unit {
   let buckets : @hashmap.HashMap[ExactLeafKey, Array[Int32]] = @hashmap.HashMap([],
   )
-  for i = old_leaves.length() - 1; i >= 0; i = i - 1 {
+  for i = self.old_leaves.length() - 1; i >= 0; i = i - 1 {
     buckets
-    .get_or_init(ExactLeafKey(old_leaves[i].key, projected[i]), () => [])
+    .get_or_init(ExactLeafKey(self.old_leaves[i].key, self.projected[i]), () => {
+      []
+    })
     .push(i)
   }
-  for j, leaf in new_leaves {
+  for j, leaf in self.new_leaves {
     if buckets.get(ExactLeafKey(leaf.key, leaf.range)) is Some(bucket) &&
       bucket.pop() is Some(i) {
-      used[i] = true
-      matched[j] = Some(old_leaves[i].id)
+      self.used[i] = true
+      self.matched[j] = Some(self.old_leaves[i].id)
     }
   }
 }
@@ -176,40 +201,39 @@ fn[Id] match_exact_leaves(
 /// Pass 2: unique 1-to-1 same-key overlapping projected range via per-key sweep.
 /// Ambiguous overlaps (such as reordered or duplicated same-key siblings) are
 /// left unmatched so Pass 3 allocates fresh IDs.
-fn[Id] match_unique_overlaps(
-  old_leaves : ReadOnlyArray[IdentifiedLeaf[Id]],
-  projected : Array[@diagnostic.TextRange],
-  new_leaves : ArrayView[LeafSpan],
-  used : Array[Bool],
-  matched : Array[Id?],
-) -> Unit {
-  let old_n = old_leaves.length()
-  let new_n = new_leaves.length()
+fn[Id] RealignState::match_unique_overlaps(self : RealignState[Id]) -> Unit {
   let old_by_key : @hashmap.HashMap[String, Array[Int32]] = @hashmap.HashMap([])
-  for i, leaf in old_leaves {
-    if !used[i] {
+  for i, leaf in self.old_leaves {
+    if !self.used[i] {
       old_by_key.get_or_init(leaf.key, () => []).push(i)
     }
   }
   let new_by_key : @hashmap.HashMap[String, Array[Int32]] = @hashmap.HashMap([])
-  for j, leaf in new_leaves {
-    if matched[j] is None && old_by_key.contains(leaf.key) {
+  for j, leaf in self.new_leaves {
+    if self.matched[j] is None && old_by_key.contains(leaf.key) {
       new_by_key.get_or_init(leaf.key, () => []).push(j)
     }
   }
-  let old_cand_count : Array[Int32] = Array::make(old_n, 0)
-  let new_cand_count : Array[Int32] = Array::make(new_n, 0)
-  let new_cand_old : Array[Int32] = Array::make(new_n, -1)
+  let old_cands : Array[MatchCandidate] = Array::make(
+    self.old_leaves.length(),
+    Unmatched,
+  )
+  let new_cands : Array[MatchCandidate] = Array::make(
+    self.new_leaves.length(),
+    Unmatched,
+  )
   new_by_key.each((key, news) => {
     guard old_by_key.get(key) is Some(olds) else { return }
-    olds.sort_by((a, b) => compare_range_bounds(projected[a], projected[b]))
+    olds.sort_by((a, b) => {
+      compare_range_bounds(self.projected[a], self.projected[b])
+    })
     news.sort_by((a, b) => {
-      compare_range_bounds(new_leaves[a].range, new_leaves[b].range)
+      compare_range_bounds(self.new_leaves[a].range, self.new_leaves[b].range)
     })
     let prefix_max_end : Array[Int32] = Array(capacity=olds.length())
     let mut cur_max = -1
     for i in olds {
-      let e = projected[i].end().value()
+      let e = self.projected[i].end().value()
       if e > cur_max {
         cur_max = e
       }
@@ -217,7 +241,7 @@ fn[Id] match_unique_overlaps(
     }
     let mut left = 0
     for j in news {
-      let new_range = new_leaves[j].range
+      let new_range = self.new_leaves[j].range
       let b_start = new_range.start().value()
       let b_end = new_range.end().value()
       while left < olds.length() && prefix_max_end[left] < b_start {
@@ -225,25 +249,21 @@ fn[Id] match_unique_overlaps(
       }
       for k in left..<olds.length() {
         let old_idx = olds[k]
-        let old_range = projected[old_idx]
+        let old_range = self.projected[old_idx]
         if old_range.start().value() > b_end {
           break
         }
         if ranges_overlap(old_range, new_range) {
-          old_cand_count[old_idx] += 1
-          new_cand_count[j] += 1
-          new_cand_old[j] = old_idx
+          old_cands[old_idx] = old_cands[old_idx].record(j)
+          new_cands[j] = new_cands[j].record(old_idx)
         }
       }
     }
   })
-  for j in 0..<new_n {
-    if matched[j] is None && new_cand_count[j] == 1 {
-      let i = new_cand_old[j]
-      if !used[i] && old_cand_count[i] == 1 {
-        used[i] = true
-        matched[j] = Some(old_leaves[i].id)
-      }
+  for j, cand in new_cands {
+    if cand is Unique(i) && old_cands[i] is Unique(_) {
+      self.used[i] = true
+      self.matched[j] = Some(self.old_leaves[i].id)
     }
   }
 }
@@ -258,17 +278,21 @@ pub fn[Id] IdentityBaseline::realign(
   let old_n = self.leaves.length()
   let new_n = leaves.length()
   let new_len = changes.result_length()
-  let projected = Array::makei(old_n, i => {
-    project_range(self.leaves[i].range, changes, new_len)
-  })
-  let used : Array[Bool] = Array::make(old_n, false)
-  let matched : Array[Id?] = Array::make(new_n, None)
-  match_exact_leaves(self.leaves, projected, leaves, used, matched)
-  match_unique_overlaps(self.leaves, projected, leaves, used, matched)
+  let state : RealignState[Id] = {
+    old_leaves: self.leaves,
+    projected: Array::makei(old_n, i => {
+      project_range(self.leaves[i].range, changes, new_len)
+    }),
+    new_leaves: leaves,
+    used: Array::make(old_n, false),
+    matched: Array::make(new_n, None),
+  }
+  state.match_exact_leaves()
+  state.match_unique_overlaps()
   // Pass 3: allocate fresh IDs for truly new leaves.
   ReadOnlyArray::makei(new_n, j => {
     let leaf = leaves[j]
-    let id = matched[j].unwrap_or_else(() => allocate(leaf))
+    let id = state.matched[j].unwrap_or_else(() => allocate(leaf))
     IdentifiedLeaf(range=leaf.range, key=leaf.key, id~)
   })
 }

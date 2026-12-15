@@ -635,31 +635,25 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   kind : K,
   body : () -> Unit raise?,
 ) -> CompletedMarker raise? {
-  if self.lookahead_depth > 0 {
-    self.flush_leading_trivia()
-    let start_offset = self.current_byte_offset()
-    let start_tok_pos = self.pos
-    self.lookahead_stack.push(start_offset)
-    errdefer {
-      let _ = self.pop_lookahead()
-    }
-    body()
-    let lookahead_end = self.pop_lookahead()
-    return { pos: None, start_offset, start_tok_pos, lookahead_end, }
-  }
-  match self.try_reuse_node(kind) {
-    Some(cm) => return cm
-    None => ()
+  if self.lookahead_depth == 0 && self.try_reuse_node(kind) is Some(cm) {
+    return cm
   }
   self.flush_leading_trivia()
   let start_offset = self.current_byte_offset()
   let start_tok_pos = self.pos
   self.lookahead_stack.push(start_offset)
-  let raw_kind = @seam.ToRawKind::to_raw(kind)
+  if self.lookahead_depth > 0 {
+    errdefer ignore(self.pop_lookahead())
+    body()
+    let lookahead_end = self.pop_lookahead()
+    return { pos: None, start_offset, start_tok_pos, lookahead_end, }
+  }
   let start_pos = self.events.length()
-  self.events.push(Start(kind=raw_kind, forward_parent=None))
+  self.events.push(
+    Start(kind=@seam.ToRawKind::to_raw(kind), forward_parent=None),
+  )
   errdefer {
-    let _ = self.pop_lookahead()
+    ignore(self.pop_lookahead())
     self.events.truncate(start_pos)
   }
   body()
