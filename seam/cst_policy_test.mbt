@@ -47,7 +47,7 @@ test "equivalent policies compose while role-swapped policies fail" {
   )
   let child = @seam.CstNode::new(RawKind(2), [], policy=child_policy)
   let parent = @seam.CstNode::new(
-    RawKind(1),
+    @seam.RawKind(1),
     [@seam.CstElement::Node(child)],
     policy=equivalent,
   )
@@ -94,17 +94,14 @@ test "replacement and map preserve the receiver metadata domain" {
 }
 
 ///|
-test "EventBuffer policy preflight leaves buffer and interners reusable" {
-  let source_policy = @seam.CstMetadataPolicy::new([RawKind(8)])
-  let foreign_policy = @seam.CstMetadataPolicy::new([RawKind(9)])
+test "TreeBuilder::reuse_node rejects foreign policy without mutating interners" {
+  let source_policy = @seam.CstMetadataPolicy::new([@seam.RawKind(8)])
+  let foreign_policy = @seam.CstMetadataPolicy::new([@seam.RawKind(9)])
   let reused = @seam.CstNode::new(
-    RawKind(2),
-    [@seam.CstElement::Token(@seam.CstToken::CstToken(RawKind(3), "x"))],
+    @seam.RawKind(2),
+    [@seam.CstElement::Token(@seam.CstToken::CstToken(@seam.RawKind(3), "x"))],
     policy=source_policy,
   )
-  let buffer = @seam.EventBuffer::new()
-  buffer.push(@seam.ParseEvent::Token(RawKind(4), "y"))
-  buffer.push(@seam.ParseEvent::ReuseNode(reused))
   let interner = @seam.Interner::new()
   let node_interner = @seam.NodeInterner::new()
   for
@@ -113,22 +110,29 @@ test "EventBuffer policy preflight leaves buffer and interners reusable" {
       @seam.Interning::Tokens(interner),
       @seam.Interning::Full(interner, node_interner),
     ] {
-    let err : @seam.EventStreamError? = try {
-      let _ = buffer.build_tree(RawKind(1), policy=foreign_policy, interning~)
+    let builder = @seam.TreeBuilder(
+      @seam.RawKind(1),
+      policy=foreign_policy,
+      interning~,
+    )
+    let err : @seam.TreeBuilderError? = try {
+      builder.reuse_node(reused)
       None
     } catch {
       e => Some(e)
     }
-    assert_eq(err, Some(@seam.EventStreamError::ReusePolicyMismatch))
+    assert_eq(err, Some(@seam.TreeBuilderError::ReusePolicyMismatch))
   }
-  assert_eq(buffer.length(), 2)
   assert_eq(interner.size(), 0)
   assert_eq(node_interner.size(), 0)
-  let recovered = buffer.build_tree(
-    RawKind(1),
+  let builder = @seam.TreeBuilder(
+    @seam.RawKind(1),
     policy=source_policy,
     interning=Full(interner, node_interner),
   )
+  builder.token(@seam.RawKind(4), "y")
+  builder.reuse_node(reused)
+  let recovered = builder.finish()
   assert_eq(recovered.text_len(), 2)
   assert_true(interner.size() > 0)
   assert_true(node_interner.size() > 0)

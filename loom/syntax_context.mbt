@@ -289,13 +289,17 @@ fn[T, K] SyntaxContext::collect_wrapper_kinds(
   first_parent : Int32,
   wrapper_kinds : Array[@seam.RawKind],
 ) -> Unit {
-  let mut next_parent : Int32? = Some(first_parent)
-  while next_parent is Some(parent_index) {
+  for parent_index = first_parent {
     match self.events[parent_index] {
-      Start(kind=parent_kind, forward_parent=outer_parent) => {
+      Start(kind=parent_kind, forward_parent=Some(outer_parent)) => {
         wrapper_kinds.push(parent_kind)
         self.events[parent_index] = Tombstone
-        next_parent = outer_parent
+        continue outer_parent
+      }
+      Start(kind=parent_kind, forward_parent=None) => {
+        wrapper_kinds.push(parent_kind)
+        self.events[parent_index] = Tombstone
+        break
       }
       _ => break
     }
@@ -303,73 +307,67 @@ fn[T, K] SyntaxContext::collect_wrapper_kinds(
 }
 
 ///|
-fn[T, K] SyntaxContext::lower_events(
+/// Build the CST directly from `self.events` via `@seam.TreeBuilder` in a single
+/// pass (updating `meta_builder` in lockstep when incremental reuse is active),
+/// without allocating an intermediate event buffer.
+fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
   self : SyntaxContext[T, K],
-  event_buffer : @seam.EventBuffer,
   meta_builder : ReuseMetaBuilder?,
-) -> Unit {
+  interning~ : @seam.Interning = Disabled,
+) -> @seam.SyntaxNode {
+  let builder = @seam.TreeBuilder(K::root(), policy=self.policy, interning~)
   let wrapper_kinds : Array[@seam.RawKind] = []
   fn emit_start(kind : @seam.RawKind) -> Unit {
-    event_buffer.push(StartNode(kind))
-    if meta_builder is Some(builder) {
-      builder.open_node()
+    builder.start_node(kind)
+    if meta_builder is Some(mb) {
+      mb.open_node()
     }
   }
-  for i in 0..<self.events.length() {
-    match self.events[i] {
-      Start(kind~, forward_parent=None) => emit_start(kind)
-      Start(kind~, forward_parent=Some(first_parent)) => {
-        wrapper_kinds.clear()
-        wrapper_kinds.push(kind)
-        self.collect_wrapper_kinds(first_parent, wrapper_kinds)
-        wrapper_kinds.rev_each(emit_start)
-      }
-      Reuse(node~, meta~, forward_parent~) => {
-        if forward_parent is Some(first_parent) {
+  let cst = try {
+    for i in 0..<self.events.length() {
+      match self.events[i] {
+        Start(kind~, forward_parent=None) => emit_start(kind)
+        Start(kind~, forward_parent=Some(first_parent)) => {
           wrapper_kinds.clear()
+          wrapper_kinds.push(kind)
           self.collect_wrapper_kinds(first_parent, wrapper_kinds)
           wrapper_kinds.rev_each(emit_start)
         }
-        event_buffer.push(@seam.ParseEvent::ReuseNode(node))
-        if meta_builder is Some(builder) {
-          builder.record_reused_node(meta, node.text_len())
+        Reuse(node~, meta~, forward_parent~) => {
+          if forward_parent is Some(first_parent) {
+            wrapper_kinds.clear()
+            self.collect_wrapper_kinds(first_parent, wrapper_kinds)
+            wrapper_kinds.rev_each(emit_start)
+          }
+          builder.reuse_node(node)
+          if meta_builder is Some(mb) {
+            mb.record_reused_node(meta, node.text_len())
+          }
         }
-      }
-      Tombstone => ()
-      Finish(scope~, lookahead_len~, token_count~) => {
-        event_buffer.push(FinishNode)
-        if meta_builder is Some(builder) {
-          builder.close_node(scope~, lookahead_len~, token_count~)
+        Tombstone => ()
+        Finish(scope~, lookahead_len~, token_count~) => {
+          builder.finish_node()
+          if meta_builder is Some(mb) {
+            mb.close_node(scope~, lookahead_len~, token_count~)
+          }
         }
-      }
-      Token(kind, text) => {
-        event_buffer.push(Token(kind, text))
-        if meta_builder is Some(builder) {
-          builder.record_token(text.length())
+        Token(kind, text) => {
+          builder.token(kind, text)
+          if meta_builder is Some(mb) {
+            mb.record_token(text.length())
+          }
         }
-      }
-      SyntheticZeroWidth(kind) => {
-        event_buffer.push_parser_synthetic_zero_width_token(kind)
-        if meta_builder is Some(builder) {
-          builder.record_token(0)
+        SyntheticZeroWidth(kind) => {
+          builder.synthetic_zero_width_token(kind)
+          if meta_builder is Some(mb) {
+            mb.record_token(0)
+          }
         }
       }
     }
-  }
-}
-
-///|
-fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
-  self : SyntaxContext[T, K],
-  event_buffer : @seam.EventBuffer,
-  interning~ : @seam.Interning = Disabled,
-) -> @seam.SyntaxNode {
-  let cst = event_buffer.build_tree(
-    @seam.ToRawKind::to_raw(K::root()),
-    policy=self.policy,
-    interning~,
-  ) catch {
-    err => abort("internal CST event stream error: " + @debug.to_string(err))
+    builder.finish()
+  } catch {
+    err => abort("internal CST tree builder error: " + @debug.to_string(err))
   }
   @seam.SyntaxNode::from_cst(cst)
 }
@@ -380,12 +378,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_once(
   self : SyntaxContext[T, K],
 ) -> (@seam.SyntaxNode, DiagnosticSet) {
   self.flush_leading_trivia()
-  let event_buffer = @seam.EventBuffer::new()
-  self.lower_events(event_buffer, None)
-  (
-    self.build_syntax_tree(event_buffer),
-    DiagnosticSet::from_array(self.diagnostics),
-  )
+  (self.build_syntax_tree(None), DiagnosticSet::from_array(self.diagnostics))
 }
 
 ///|
@@ -396,11 +389,12 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_incremental(
   interner : @seam.Interner,
 ) -> ParsedRevision {
   self.flush_leading_trivia()
-  let event_buffer = @seam.EventBuffer::new()
   let meta_builder = ReuseMetaBuilder(reuse_threshold)
-  self.lower_events(event_buffer, Some(meta_builder))
   {
-    syntax: self.build_syntax_tree(event_buffer, interning=Tokens(interner)),
+    syntax: self.build_syntax_tree(
+      Some(meta_builder),
+      interning=Tokens(interner),
+    ),
     diagnostics: DiagnosticSet::from_array(self.diagnostics),
     reuse_count: self.reuse_count,
     reuse_meta: meta_builder.finish_root(self.tokens.length()),

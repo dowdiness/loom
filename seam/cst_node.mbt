@@ -731,7 +731,7 @@ pub fn CstNode::locate_child(self : CstNode, offset : Int32) -> LocatedChild? {
 ///
 /// ## Why `physical_equal` comes first
 ///
-/// `build_tree(..., interning=Full(...))` constructs trees bottom-up: children are
+/// `TreeBuilder(..., interning=Full(...))` constructs trees bottom-up: children are
 /// interned via `NodeInterner` *before* their parent is built. When the
 /// parent is then interned, its children are already canonical references
 /// from the interner. The HashMap calls this `Eq` to confirm a hash-bucket
