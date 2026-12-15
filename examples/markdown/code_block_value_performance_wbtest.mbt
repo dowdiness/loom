@@ -13,7 +13,7 @@ fn collect_code_block_nodes(
 
 ///|
 fn code_block_value_test_syntax(source : String) -> @seam.SyntaxNode {
-  let (cst, diagnostics) = try! parse_cst(
+  let (cst, diagnostics) = parse_cst(
     @diagnostic.SourceId("markdown-code-block-value-performance"),
     source,
   )

@@ -3,9 +3,7 @@ fn line_break_semantics_ir(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> MarkdownIR {
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("line-break fixture parse failed")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),

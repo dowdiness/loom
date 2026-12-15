@@ -2,7 +2,7 @@
 fn parsed_markdown_identity_leaves(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> Array[MarkdownIdentityLeaf] raise {
+) -> Array[MarkdownIdentityLeaf] {
   let (cst, _) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax(
     source_id,
@@ -300,7 +300,7 @@ test "MarkdownIR identity leaves: anchor parsed code payloads" {
 fn parsed_markdown_ir(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> MarkdownIR raise {
+) -> MarkdownIR {
   let (cst, _) = parse_cst(source_id, source)
   experimental_markdown_ir_from_syntax(
     source_id,
@@ -321,7 +321,7 @@ fn successful_identity_transition(
   initial_source : String,
   next_source : String,
   edit : TestEdit?,
-) -> (Array[String], Array[String]) raise {
+) -> (Array[String], Array[String]) {
   let tracker = MarkdownProjectionIdentityTracker::new()
   let initial = tracker.realign_success(
     initial_source,

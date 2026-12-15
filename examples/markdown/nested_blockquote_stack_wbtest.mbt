@@ -50,9 +50,7 @@ fn assert_nested_blockquote_stack_parse(
   let (cst, diagnostics) = parse_cst(
     @diagnostic.SourceId("markdown-nested-blockquote-stack:" + label),
     source,
-  ) catch {
-    _ => abort("nested blockquote stack regression failed to lex: " + label)
-  }
+  )
   guard diagnostics.length() == 0 else {
     abort("nested blockquote stack regression produced diagnostics: " + label)
   }
@@ -116,9 +114,7 @@ test "nested blockquote stack: marker spacing and indentation stay bounded" {
 test "nested blockquote stack: lazy marker omission retains syntactic depth" {
   let source_id = @diagnostic.SourceId("markdown-nested-blockquote-stack-lazy")
   let source = "> > > alpha\n> > beta\n> gamma\nlazy\n"
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("nested blockquote lazy continuation failed to lex")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   assert_eq(nested_blockquote_stack_max_quote_depth(cst), 3)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
@@ -149,9 +145,7 @@ test "nested blockquote stack: inline content keeps CommonMark semantics" {
   let (cst, diagnostics) = parse_cst(
     @diagnostic.SourceId("markdown-nested-blockquote-stack-html"),
     source,
-  ) catch {
-    _ => abort("nested blockquote CommonMark regression failed to lex")
-  }
+  )
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     @diagnostic.SourceId("markdown-nested-blockquote-stack-html"),
     @seam.SyntaxNode::from_cst(cst),
@@ -177,9 +171,7 @@ test "nested blockquote stack: repeated depth owns following block transitions" 
     "markdown-nested-blockquote-stack-blocks",
   )
   let source = "> > alpha\n> > # heading\n"
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("nested blockquote block transition failed to lex")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),
@@ -205,9 +197,7 @@ test "nested blockquote stack: shallower block transition retains outer quotes" 
     "markdown-nested-blockquote-stack-shallower",
   )
   let source = "> > > alpha\n> > # beta\n"
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("shallower nested blockquote transition failed to lex")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),
@@ -235,9 +225,7 @@ test "nested blockquote stack: setext and list blocks retain repeated depth" {
     "markdown-nested-blockquote-stack-block-matrix",
   )
   let source = "> > alpha\n> > ---\n> > - item\n"
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("nested blockquote block matrix failed to lex")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),
@@ -297,9 +285,7 @@ test "nested blockquote stack: list-owned indentation retains repeated quote" {
     "markdown-nested-blockquote-stack-list-owned",
   )
   let source = "- item\n    > > one\n    > > two\n"
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("list-owned nested blockquote failed to lex")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),
@@ -334,9 +320,7 @@ test "nested blockquote stack: list-owned indentation accepts its column range" 
     "markdown-nested-blockquote-stack-list-range",
   )
   let source = "- item\n    > > one\n     > > two\n\t> > three\n"
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("list-owned range nested blockquote failed to lex")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),

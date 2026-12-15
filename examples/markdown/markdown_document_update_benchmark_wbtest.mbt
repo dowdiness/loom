@@ -29,17 +29,13 @@ fn benchmark_document_update_cycle(
     @diagnostic.SourceId("document-update-benchmark"),
     initial,
     markdown_language,
-  ) catch {
-    _ => abort("document update benchmark parser setup failed")
-  }
+  )
   let updates = MarkdownDocumentUpdates(parser)
   ignore(updates.document_update())
   let mut index = 0
   b.bench(() => {
     let (edit, source) = operations[index]
-    apply_test_edit(parser, edit, source) catch {
-      _ => abort("document update benchmark edit failed")
-    }
+    apply_test_edit(parser, edit, source)
     b.keep(updates.document_update())
     index = (index + 1) % operations.length()
   })

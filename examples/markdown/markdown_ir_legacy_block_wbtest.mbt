@@ -3,9 +3,7 @@ fn assert_markdown_ir_legacy_block_matches_direct_fold(
   source : String,
 ) -> Unit raise {
   let source_id = @diagnostic.SourceId("markdown-ir-legacy-block-test")
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   let syntax = @seam.SyntaxNode::from_cst(cst)
   let direct = fold_markdown_syntax_with_source(syntax, source)
   let parsed = parse_block_ast(source_id, source)
@@ -159,7 +157,7 @@ test "source-aware legacy fold keeps identical code blocks position-aware" {
 test "parser Block projection keeps identical code blocks position-aware" {
   let source = "- item\n\n      code\n"
   let updated = "      code\n"
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-parser-position-aware-code"),
     source,
     markdown_language,
@@ -201,7 +199,7 @@ test "panic source-aware Block projection rejects uncovered nested origins" {
 test "experimental MarkdownIR: public Block projection retains list paragraphs" {
   let source_id = @diagnostic.SourceId("markdown-ir-public-block-test")
   let source = "- first\n\n  second\n"
-  let (cst, diagnostics) = try! parse_cst(source_id, source)
+  let (cst, diagnostics) = parse_cst(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),

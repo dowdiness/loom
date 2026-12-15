@@ -3,9 +3,7 @@ fn markdown_ir_from_source(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.MarkdownIR {
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
-    _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
-  }
+  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   experimental_markdown_ir_from_cst_with_diagnostics(
     source_id, cst, diagnostics,
   )
@@ -394,9 +392,7 @@ test "experimental MarkdownIR: child syntax lowering keeps document-relative esc
   let (cst, _) = @markdown.parse_cst(
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
-  ) catch {
-    _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
-  }
+  )
   let syntax = @seam.SyntaxNode::from_cst(cst)
   let paragraphs : Array[@seam.SyntaxNode] = syntax
     .children()
@@ -1069,9 +1065,7 @@ test "experimental MarkdownIR: diagnostics do not reclassify literal emphasis" {
   let (cst, _) = @markdown.parse_cst(
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
-  ) catch {
-    _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
-  }
+  )
   let diagnostic = test_lexer_diagnostic_at(
     @diagnostic.SourceId("markdown-ir-test-document"),
     "synthetic literal diagnostic",
@@ -1107,9 +1101,7 @@ test "experimental MarkdownIR: incoming diagnostics are attached to raw nodes" {
   let (cst, _) = @markdown.parse_cst(
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
-  ) catch {
-    _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
-  }
+  )
   let ir = experimental_markdown_ir_from_cst_with_diagnostics(
     @diagnostic.SourceId("markdown-ir-test-document"),
     cst,
@@ -1196,9 +1188,7 @@ test "experimental MarkdownIR: mdastRaw export carries injected diagnostics" {
   let (cst, _) = @markdown.parse_cst(
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
-  ) catch {
-    _ => abort("Markdown parse failed for source: " + @debug.to_string(source))
-  }
+  )
   let ir = experimental_markdown_ir_from_cst_with_diagnostics(
     @diagnostic.SourceId("markdown-ir-test-document"),
     cst,

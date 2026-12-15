@@ -16,7 +16,7 @@ fn benchmark_unterminated_inline_comment_tokenize(
 ) -> Unit {
   let source = unterminated_inline_comment_workload(repeat_count)
   b.bench(() => {
-    let tokens = tokenize(source) catch { _ => abort("lex failed") }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }
@@ -49,9 +49,7 @@ test "production inline angle lexing matches the stateless reference" {
     "`<a href=\"`\">`\n", "<a href=\"`\">`\n", "x <!--x<!--x\n",
   ]
   for source in cases {
-    let production = tokenize(source) catch {
-      _ => fail("production lex failed")
-    }
+    let production = tokenize(source)
     let reference = tokenize(source)
     assert_eq(production, reference)
   }
@@ -81,7 +79,7 @@ fn angle_free_inline_workload(repeat_count : Int32) -> String {
 test "markdown angle-free 4096x production tokenize" (b : @bench.T) {
   let source = angle_free_inline_workload(4096)
   b.bench(() => {
-    let tokens = tokenize(source) catch { _ => abort("production lex failed") }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }
@@ -112,7 +110,7 @@ fn greater_than_heavy_inline_workload(repeat_count : Int32) -> String {
 test "markdown greater-than-heavy 4096x production tokenize" (b : @bench.T) {
   let source = greater_than_heavy_inline_workload(4096)
   b.bench(() => {
-    let tokens = tokenize(source) catch { _ => abort("production lex failed") }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }
@@ -143,7 +141,7 @@ test "markdown successful single-line inline HTML 512x production tokenize" (
 ) {
   let source = successful_single_line_inline_html_workload(512)
   b.bench(() => {
-    let tokens = tokenize(source) catch { _ => abort("production lex failed") }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }
@@ -176,7 +174,7 @@ test "markdown successful multiline inline HTML 512x production tokenize" (
 ) {
   let source = successful_multiline_inline_html_workload(512)
   b.bench(() => {
-    let tokens = tokenize(source) catch { _ => abort("production lex failed") }
+    let tokens = tokenize(source)
     b.keep(tokens)
   })
 }
@@ -199,9 +197,7 @@ fn benchmark_inline_html_cst(
   source : String,
 ) -> Unit {
   b.bench(() => {
-    let (cst, diagnostics) = parse_cst(source_id, source) catch {
-      _ => abort("inline HTML CST benchmark parse failed")
-    }
+    let (cst, diagnostics) = parse_cst(source_id, source)
     b.keep(cst)
     b.keep(diagnostics)
   })
@@ -241,9 +237,7 @@ fn benchmark_inline_html_cst_ir(
   source : String,
 ) -> Unit {
   b.bench(() => {
-    let (cst, diagnostics) = parse_cst(source_id, source) catch {
-      _ => abort("inline HTML CST plus IR benchmark parse failed")
-    }
+    let (cst, diagnostics) = parse_cst(source_id, source)
     let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
       source_id,
       @seam.SyntaxNode::from_cst(cst),

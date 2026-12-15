@@ -3,9 +3,7 @@ fn link_delimiter_boundary_ir(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.MarkdownIR raise {
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
-    _ => abort("link delimiter boundary parse failed: " + source)
-  }
+  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   assert_eq(diagnostics.length(), 0)
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,

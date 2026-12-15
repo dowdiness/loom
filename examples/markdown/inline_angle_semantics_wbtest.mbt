@@ -1,9 +1,7 @@
 ///|
 fn inline_angle_ir_from_source(source : String) -> MarkdownIR {
   let source_id = @diagnostic.SourceId("inline-angle-semantics")
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("Markdown parse failed")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),
@@ -108,9 +106,7 @@ test "issue 893: CommonMark 345 and 346 resolve code and URI ownership" {
     let (cst, diagnostics) = parse_cst(
       @diagnostic.SourceId("markdown-issue-893-code-uri-precedence"),
       source,
-    ) catch {
-      _ => abort("Issue #893 parse failed")
-    }
+    )
     assert_eq(diagnostics.length(), 0)
     let syntax = @seam.SyntaxNode::from_cst(cst)
     assert_eq(
@@ -141,9 +137,7 @@ test "issue 894: CommonMark 343 and 344 resolve code and HTML ownership" {
     let (cst, diagnostics) = parse_cst(
       @diagnostic.SourceId("markdown-issue-894-code-html-precedence"),
       source,
-    ) catch {
-      _ => abort("Issue #894 parse failed")
-    }
+    )
     assert_eq(diagnostics.length(), 0)
     let syntax = @seam.SyntaxNode::from_cst(cst)
     assert_eq(
@@ -181,9 +175,7 @@ test "issue 894: inline HTML ownership follows label and suffix boundaries" {
     let (cst, diagnostics) = parse_cst(
       @diagnostic.SourceId("markdown-issue-894-html-boundaries"),
       source,
-    ) catch {
-      _ => abort("Issue #894 boundary parse failed")
-    }
+    )
     assert_eq(diagnostics.length(), 0)
     assert_eq(
       issue_893_inline_node_texts(
@@ -229,9 +221,7 @@ test "issue 893: link and image suffixes remain structural around autolinks" {
     let (cst, diagnostics) = parse_cst(
       @diagnostic.SourceId("markdown-issue-893-link-image-controls"),
       source,
-    ) catch {
-      _ => abort("Issue #893 control parse failed")
-    }
+    )
     assert_eq(diagnostics.length(), 0)
     assert_eq(
       issue_893_inline_node_texts(
@@ -396,9 +386,7 @@ test "issue 894: multiline inline HTML preserves spelling and origins" {
     let (cst, diagnostics) = parse_cst(
       @diagnostic.SourceId("markdown-issue-894-multiline-" + label),
       source,
-    ) catch {
-      _ => abort("Issue #894 multiline parse failed")
-    }
+    )
     assert_eq(diagnostics.length(), 0)
     let syntax = @seam.SyntaxNode::from_cst(cst)
     assert_eq(syntax.text(), source)
@@ -433,9 +421,7 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
   let (cst, diagnostics) = parse_cst(
     @diagnostic.SourceId("markdown-issue-894-container-segments"),
     source,
-  ) catch {
-    _ => abort("Issue #894 container parse failed")
-  }
+  )
   assert_eq(diagnostics.length(), 0)
   let syntax = @seam.SyntaxNode::from_cst(cst)
   assert_eq(syntax.text(), source)
@@ -449,9 +435,7 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
   let (list_cst, list_diagnostics) = parse_cst(
     @diagnostic.SourceId("markdown-issue-894-list-segments"),
     list_source,
-  ) catch {
-    _ => abort("Issue #894 list segment parse failed")
-  }
+  )
   assert_eq(list_diagnostics.length(), 0)
   let list_syntax = @seam.SyntaxNode::from_cst(list_cst)
   assert_eq(list_syntax.text(), list_source)
@@ -559,9 +543,7 @@ test "issue 893: multiple autolinks deactivate one enclosing link label" {
   let (cst, diagnostics) = parse_cst(
     @diagnostic.SourceId("issue-893-multi-autolink-label"),
     source,
-  ) catch {
-    _ => abort("Issue #893 multi-autolink parse failed")
-  }
+  )
   assert_eq(diagnostics.length(), 0)
   assert_eq(
     issue_893_inline_node_texts(

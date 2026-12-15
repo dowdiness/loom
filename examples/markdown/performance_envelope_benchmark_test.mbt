@@ -41,9 +41,7 @@ fn perf_syntax(source : String) -> @seam.SyntaxNode {
   let (cst, _) = @markdown.parse_cst(
     @diagnostic.SourceId("markdown-perf-envelope"),
     source,
-  ) catch {
-    _ => abort("parse failed")
-  }
+  )
   @seam.SyntaxNode::from_cst(cst)
 }
 
@@ -51,7 +49,7 @@ fn perf_syntax(source : String) -> @seam.SyntaxNode {
 fn bench_perf_tokenize(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   b.bench(fn() {
-    let tokens = @markdown.tokenize(source) catch { _ => abort("lex failed") }
+    let tokens = @markdown.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -63,9 +61,7 @@ fn bench_perf_cst(b : @bench.T, count : Int32) -> Unit {
     let (cst, diagnostics) = @markdown.parse_cst(
       @diagnostic.SourceId("markdown-perf-envelope"),
       source,
-    ) catch {
-      _ => abort("parse failed")
-    }
+    )
     b.keep(cst)
     b.keep(diagnostics)
   })
@@ -76,7 +72,7 @@ fn bench_perf_ast(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   b.bench(fn() {
     b.keep(
-      try! @markdown.parse_block_ast(
+      @markdown.parse_block_ast(
         @diagnostic.SourceId("markdown-perf-envelope"),
         source,
       ),
@@ -130,7 +126,7 @@ fn bench_perf_imperative_ast_cycle(b : @bench.T, count : Int32) -> Unit {
 fn bench_perf_reactive_syntax_cycle(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   let (edited, edit) = perf_middle_edit(source)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-perf-envelope"),
     source,
     @markdown.markdown_language,
@@ -138,9 +134,9 @@ fn bench_perf_reactive_syntax_cycle(b : @bench.T, count : Int32) -> Unit {
   let syntax = parser.syntax_tree()
   ignore(syntax.read_or_abort())
   b.bench(fn() {
-    try! apply_test_edit(parser, edit, edited)
+    apply_test_edit(parser, edit, edited)
     b.keep(syntax.read_or_abort())
-    try! apply_test_edit(parser, edit, source)
+    apply_test_edit(parser, edit, source)
     b.keep(syntax.read_or_abort())
   })
 }
@@ -149,7 +145,7 @@ fn bench_perf_reactive_syntax_cycle(b : @bench.T, count : Int32) -> Unit {
 fn bench_perf_reactive_ast_cycle(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   let (edited, edit) = perf_middle_edit(source)
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-perf-envelope"),
     source,
     @markdown.markdown_language,
@@ -157,9 +153,9 @@ fn bench_perf_reactive_ast_cycle(b : @bench.T, count : Int32) -> Unit {
   let ast = parser.syntax_tree()
   ignore(ast.read_or_abort())
   b.bench(fn() {
-    try! apply_test_edit(parser, edit, edited)
+    apply_test_edit(parser, edit, edited)
     b.keep(ast.read_or_abort())
-    try! apply_test_edit(parser, edit, source)
+    apply_test_edit(parser, edit, source)
     b.keep(ast.read_or_abort())
   })
 }

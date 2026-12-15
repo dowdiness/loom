@@ -48,9 +48,7 @@ test "perf envelope: paragraph corpus byte sizes stay stable" {
 test "perf envelope: isolated full-parse stages preserve the production result" {
   let source_id = @diagnostic.SourceId("markdown-perf-stage-parity")
   let source = perf_work_paragraph_doc(10)
-  let (production_cst, production_diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("production parse failed")
-  }
+  let (production_cst, production_diagnostics) = parse_cst(source_id, source)
   let snap = markdown_language.parse_once(source_id, source)
   assert_eq(snap.syntax.cst_node(), production_cst)
   assert_eq(snap.diagnostics, production_diagnostics)

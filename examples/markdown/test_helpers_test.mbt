@@ -1,5 +1,4 @@
 ///|
-#derive(Eq, Debug)
 priv struct TestEdit {
   start : Int32
   old_len : Int32

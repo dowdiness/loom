@@ -3,7 +3,7 @@ fn markdown_test_roles(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> Array[@markdown.MarkdownRoleSpan] {
-  let parser = try! @reactive.ReactiveParser(
+  let parser = @reactive.ReactiveParser(
     source_id, source, @markdown.markdown_language,
   )
   @markdown.project_markdown_roles(parser.syntax_tree().read_or_abort())

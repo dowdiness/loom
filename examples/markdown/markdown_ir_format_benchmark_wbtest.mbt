@@ -3,9 +3,7 @@ fn markdown_ir_canonical_benchmark_ir_from_source(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> MarkdownIR {
-  let (cst, diagnostics) = parse_cst(source_id, source) catch {
-    _ => abort("canonical benchmark source failed to parse")
-  }
+  let (cst, diagnostics) = parse_cst(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),

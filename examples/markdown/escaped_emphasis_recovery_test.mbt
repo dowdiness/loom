@@ -3,13 +3,7 @@ fn escaped_emphasis_ir_from_source(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.MarkdownIR {
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source) catch {
-    _ =>
-      abort(
-        "Markdown parse failed for escaped-emphasis source: " +
-        @debug.to_string(source),
-      )
-  }
+  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode::from_cst(cst),
