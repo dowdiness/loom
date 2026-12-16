@@ -1,9 +1,4 @@
 ///|
-pub fn find_line_end(input : String, pos : Int32) -> Int32 {
-  line_end_offset(input, pos, input.length())
-}
-
-///|
 pub fn line_is_blank(input : String, pos : Int32, line_end : Int32) -> Bool {
   input[pos:line_end].is_blank()
 }
@@ -39,8 +34,11 @@ pub fn count_ordered_marker_digits(text : String, pos : Int32) -> Int32 {
 }
 
 ///|
-pub fn line_end_offset(source : String, start : Int32, limit : Int32) -> Int32 {
-  let bound = if limit < source.length() { limit } else { source.length() }
+pub fn line_end_offset(source : String, start : Int32, limit? : Int32) -> Int32 {
+  let bound = match limit {
+    Some(l) if l < source.length() => l
+    _ => source.length()
+  }
   let mut pos = start
   while pos < bound {
     let u = source.unsafe_get(pos)
@@ -97,7 +95,7 @@ pub fn code_fence_close_line_start(
   }
   let fence_len = count_fence_characters(source, start, fence_character)
   guard fence_len >= 3 else { return None }
-  let open_line_end = line_end_offset(source, start, end)
+  let open_line_end = line_end_offset(source, start, limit=end)
   let mut line_start = next_line_start(source, open_line_end, end)
   while line_start < end {
     let marker_start = code_fence_marker_start(source, line_start, end)
@@ -106,7 +104,7 @@ pub fn code_fence_close_line_start(
     )
     let marker_end = marker_start + fence_width
     if fence_width >= fence_len {
-      let line_end = line_end_offset(source, marker_end, end)
+      let line_end = line_end_offset(source, marker_end, limit=end)
       let mut is_close = true
       let mut pos = marker_end
       while pos < line_end {
@@ -122,7 +120,7 @@ pub fn code_fence_close_line_start(
         return Some(line_start)
       }
     }
-    let line_end = line_end_offset(source, line_start, end)
+    let line_end = line_end_offset(source, line_start, limit=end)
     line_start = next_line_start(source, line_end, end)
   }
   None

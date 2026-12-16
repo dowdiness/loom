@@ -3160,12 +3160,9 @@ fn parse_quoted_code_block_with_prefix(
           Indentation(_) if ctx.peek_ahead(1) is BlockQuoteMarker &&
             ctx.lookahead(() => {
               ctx.bump(IndentationToken)
-              @line_metrics.quote_marker_count(ctx.current_text()) ==
-              quote_depth
+              quote_marker_count(ctx.current_text()) == quote_depth
             }) => ctx.bump(IndentationToken)
-          BlockQuoteMarker if @line_metrics.quote_marker_count(
-              ctx.current_text(),
-            ) ==
+          BlockQuoteMarker if quote_marker_count(ctx.current_text()) ==
             quote_depth => ctx.bump(BlockQuoteMarkerToken)
           Newline => ctx.bump(NewlineToken)
           BlankLine | _ => break

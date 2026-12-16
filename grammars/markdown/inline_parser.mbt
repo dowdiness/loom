@@ -589,8 +589,10 @@ fn index_inline_autolinks(
     let candidate = match token.kind {
       AnalysisAngleOpen =>
         match
-          @inline_angle.classify_inline_angle_at_with_index(
-            source, logical_start, delimiter_index,
+          @inline_angle.classify_inline_angle_at(
+            source,
+            logical_start,
+            delimiter_index?,
           ) {
           Some({ kind, end, }) => {
             let absolute_end = match contiguous_source {

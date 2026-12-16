@@ -38,11 +38,7 @@ fn list_item_content_column_from_node(
   let body_end_col = @line_metrics.visual_column_at_offset(
     source, body_end_offset,
   )
-  let line_end = @line_metrics.line_end_offset(
-    source,
-    body_end_offset,
-    source.length(),
-  )
+  let line_end = @line_metrics.line_end_offset(source, body_end_offset)
   if source[body_end_offset:line_end].is_blank() {
     return Some(body_end_col + 1)
   }

@@ -493,7 +493,7 @@ fn classify_inline_declaration_at(
 pub fn classify_inline_html_at(
   input : StringView,
   start : Int32,
-  delimiter_index : InlineAngleDelimiterIndex?,
+  delimiter_index? : InlineAngleDelimiterIndex,
 ) -> InlineAngleMatch? {
   guard start < input.length() && input.code_unit_at(start).to_int() == 0x3C else {
     return None
@@ -555,17 +555,17 @@ fn classify_uri_autolink_at(
 }
 
 ///|
-pub fn classify_inline_angle_at_with_index(
+pub fn classify_inline_angle_at(
   input : StringView,
   start : Int32,
-  delimiter_index : InlineAngleDelimiterIndex?,
+  delimiter_index? : InlineAngleDelimiterIndex,
 ) -> InlineAngleMatch? {
   match classify_uri_autolink_at(input, start) {
     Some(candidate) => Some(candidate)
     None =>
       match classify_email_autolink_at(input, start) {
         Some(candidate) => Some(candidate)
-        None => classify_inline_html_at(input, start, delimiter_index)
+        None => classify_inline_html_at(input, start, delimiter_index?)
       }
   }
 }

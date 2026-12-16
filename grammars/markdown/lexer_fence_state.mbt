@@ -17,7 +17,7 @@ fn previous_source_line_start(input : String, line_start : Int32) -> Int32? {
   if break_start == 0 {
     Some(0)
   } else {
-    Some(line_start_offset_before(input, break_start))
+    Some(@line_metrics.line_start_offset_before(input, break_start))
   }
 }
 
@@ -28,7 +28,7 @@ fn source_line_list_marker_facts(
   line_end : Int32,
   start_column~ : Int32 = 0,
 ) -> SourceListMarkerFacts? {
-  let (marker_start, marker_indent) = leading_indent_end_offset_and_column(
+  let (marker_start, marker_indent) = @line_metrics.leading_indent_end_offset_and_column(
     input, line_start, start_column,
   )
   guard marker_start < line_end else { return None }
@@ -42,7 +42,9 @@ fn source_line_list_marker_facts(
         return None
       }
     '0'..<='9' => {
-      let digits = count_ordered_marker_digits(input, marker_start)
+      let digits = @line_metrics.count_ordered_marker_digits(
+        input, marker_start,
+      )
       guard digits > 0 && marker_start + digits < line_end else { return None }
       let delimiter_end = marker_start + digits + 1
       match input.unsafe_get(marker_start + digits) {
@@ -59,7 +61,7 @@ fn source_line_list_marker_facts(
     _ => return None
   }
   let marker_end_column = marker_indent + marker_end - marker_start
-  let (content_start, content_column) = leading_indent_end_offset_and_column(
+  let (content_start, content_column) = @line_metrics.leading_indent_end_offset_and_column(
     input, marker_end, marker_end_column,
   )
   let padding = content_column - marker_end_column
@@ -72,7 +74,7 @@ fn source_line_list_marker_facts(
 }
 
 ///|
-pub fn quote_marker_count(prefix : StringView) -> Int32 {
+fn quote_marker_count(prefix : StringView) -> Int32 {
   let mut depth = 0
   for offset = 0; offset < prefix.length(); offset = offset + 1 {
     if prefix.unsafe_get(offset) == '>' {
@@ -97,13 +99,13 @@ fn source_quote_marker_list_indent(
     guard quoted_code_prefix_end(input, line, outer_indents) is Some(start) else {
       return 0
     }
-    let line_end = find_line_end(input, start)
-    if line_is_blank(input, start, line_end) {
+    let line_end = @line_metrics.line_end_offset(input, start)
+    if @line_metrics.line_is_blank(input, start, line_end) {
       continue
     }
-    let start_column = visual_column_at_offset(input, start)
+    let start_column = @line_metrics.visual_column_at_offset(input, start)
     let content_column = if start > line && input.unsafe_get(start - 1) == '\t' {
-      visual_column_at_offset(input, start - 1) + 1
+      @line_metrics.visual_column_at_offset(input, start - 1) + 1
     } else {
       start_column
     }
@@ -129,7 +131,7 @@ fn source_quote_marker_list_indent(
     if has_list {
       return owned_indent
     }
-    let (_, indent_column) = leading_indent_end_offset_and_column(
+    let (_, indent_column) = @line_metrics.leading_indent_end_offset_and_column(
       input, start, start_column,
     )
     if indent_column == content_column {
@@ -143,7 +145,7 @@ fn source_quote_marker_list_indent(
 /// Required list indentation before each physical quote marker. Recorded once
 /// into `QuotedCodeBlock` when opening the fence; quote-local optional
 /// indentation remains a 0..3 band.
-pub fn source_fence_quote_indents(
+fn source_fence_quote_indents(
   input : String,
   line_start : Int32,
   fence_start : Int32,
@@ -154,7 +156,7 @@ pub fn source_fence_quote_indents(
   let mut column = 0
   let mut content_column = 0
   while cursor < fence_start {
-    let (marker, marker_column) = leading_indent_end_offset_and_column(
+    let (marker, marker_column) = @line_metrics.leading_indent_end_offset_and_column(
       input, cursor, column,
     )
     let indent = marker_column - content_column
@@ -181,7 +183,7 @@ pub fn source_fence_quote_indents(
           '\t' => {
             cursor += 1
             content_column += 1
-            column = next_tab_stop(column)
+            column = @line_metrics.next_tab_stop(column)
           }
           _ => ()
         }
@@ -212,7 +214,7 @@ pub fn source_fence_quote_indents(
 
 ///|
 /// End of an exact physical quote prefix; following markers are code content.
-pub fn quoted_code_prefix_end(
+fn quoted_code_prefix_end(
   input : String,
   start : Int32,
   quote_indents : Array[Int32],
@@ -221,7 +223,7 @@ pub fn quoted_code_prefix_end(
   let mut column = 0
   let mut content_column = 0
   for required_indent in quote_indents {
-    let (marker, marker_column) = leading_indent_end_offset_and_column(
+    let (marker, marker_column) = @line_metrics.leading_indent_end_offset_and_column(
       input, end, column,
     )
     let indent = marker_column - content_column
@@ -244,7 +246,7 @@ pub fn quoted_code_prefix_end(
         '\t' => {
           end += 1
           content_column += 1
-          column = next_tab_stop(column)
+          column = @line_metrics.next_tab_stop(column)
         }
         _ => ()
       }
@@ -256,7 +258,7 @@ pub fn quoted_code_prefix_end(
 ///|
 /// The closing fence may be preceded by up to three literal spaces, or by
 /// the opening indentation when that indentation is deeper.
-pub fn code_block_max_leading_spaces(opening_indent : Int32) -> Int32 {
+fn code_block_max_leading_spaces(opening_indent : Int32) -> Int32 {
   if opening_indent >= 4 {
     opening_indent
   } else {

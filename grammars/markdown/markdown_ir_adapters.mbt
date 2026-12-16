@@ -813,7 +813,9 @@ fn code_fence_close_marker_end(
       origin.end(),
     ) {
     Some(line_start) =>
-      Some(@line_metrics.line_end_offset(source, line_start, origin.end()))
+      Some(
+        @line_metrics.line_end_offset(source, line_start, limit=origin.end()),
+      )
     None => None
   }
 }

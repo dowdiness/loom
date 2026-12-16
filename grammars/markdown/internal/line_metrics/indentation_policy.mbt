@@ -66,25 +66,8 @@ pub fn count_leading_indent(text : StringView) -> Int32 {
 }
 
 ///|
-pub fn marker_start_after_optional_indent(text : String, pos : Int32) -> Int32? {
-  let (offset, _) = leading_indent_end_offset_and_column(text, pos, 0)
-  Some(offset)
-}
-
-///|
-pub fn marker_indent_columns_after_optional_indent(
-  text : String,
-  pos : Int32,
-) -> Int32? {
-  let (_, col) = leading_indent_end_offset_and_column(text, pos, 0)
-  Some(col)
-}
-
-///|
 pub fn list_marker_body_end_offset(text : String, ordered~ : Bool) -> Int32? {
-  guard marker_start_after_optional_indent(text, 0) is Some(start) else {
-    return None
-  }
+  let (start, _) = leading_indent_end_offset_and_column(text, 0, 0)
   if ordered {
     let digits = count_ordered_marker_digits(text, start)
     guard digits > 0 else { return None }

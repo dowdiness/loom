@@ -4,8 +4,6 @@ package "dowdiness/markdown/internal/line_metrics"
 // Values
 pub fn block_quote_marker_gt_offset(String) -> Int32?
 
-pub fn code_block_max_leading_spaces(Int32) -> Int32
-
 pub fn code_fence_close_line_start(String, Int32, Int32) -> Int32?
 
 pub fn code_fence_marker_start(String, Int32, Int32) -> Int32
@@ -18,13 +16,11 @@ pub fn count_leading_indent(StringView) -> Int32
 
 pub fn count_ordered_marker_digits(String, Int32) -> Int32
 
-pub fn find_line_end(String, Int32) -> Int32
-
 pub fn leading_indent_columns_from(StringView, Int32) -> Int32
 
 pub fn leading_indent_end_offset_and_column(String, Int32, Int32) -> (Int32, Int32)
 
-pub fn line_end_offset(String, Int32, Int32) -> Int32
+pub fn line_end_offset(String, Int32, limit? : Int32) -> Int32
 
 pub fn line_is_blank(String, Int32, Int32) -> Bool
 
@@ -32,17 +28,7 @@ pub fn line_start_offset_before(String, Int32) -> Int32
 
 pub fn list_marker_body_end_offset(String, ordered~ : Bool) -> Int32?
 
-pub fn marker_indent_columns_after_optional_indent(String, Int32) -> Int32?
-
-pub fn marker_start_after_optional_indent(String, Int32) -> Int32?
-
 pub fn next_tab_stop(Int32) -> Int32
-
-pub fn quote_marker_count(StringView) -> Int32
-
-pub fn quoted_code_prefix_end(String, Int32, Array[Int32]) -> Int32?
-
-pub fn source_fence_quote_indents(String, Int32, Int32) -> Array[Int32]
 
 pub fn strip_visual_columns(String, Int32, Int32) -> String
 
