@@ -482,10 +482,10 @@ fn text_range_or_abort(start : Int32, end : Int32) -> @diagnostic.TextRange {
 
 ///|
 fn severity_error() -> @diagnostic.DiagnosticSeverity {
-  @diagnostic.DiagnosticSeverity::all()[0]
+  @diagnostic.DiagnosticSeverity::Error
 }
 
 ///|
 fn severity_warning() -> @diagnostic.DiagnosticSeverity {
-  @diagnostic.DiagnosticSeverity::all()[1]
+  @diagnostic.DiagnosticSeverity::Warning
 }

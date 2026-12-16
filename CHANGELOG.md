@@ -35,6 +35,10 @@ Notable user-facing changes to Loom and its sibling modules.
   `(range : TextRange, replacement : String)` and range-error payloads to
   `TextRange`, and rewrites `DiagnosticFix::apply` with a single-pass
   `StringBuilder`.
+- Breaking: `Diagnostic::labels`, `Diagnostic::notes`, and `Diagnostic::fixes`
+  now return `ArrayView[...]` instead of copying `Array[...]`.
+- Add infallible `TextRange::at(offset : TextOffset)` for zero-width insertion
+  ranges.
 - Breaking: `loomgen` parses MoonBit `#loom.*` attributes directly without
   rewriting multiple `#loom.*` annotations on a single line; place one
   attribute per line following standard MoonBit syntax.

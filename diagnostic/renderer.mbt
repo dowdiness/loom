@@ -195,7 +195,7 @@ fn validate_diagnostic_label(
 ///|
 fn[R : SourceResolver] validate_diagnostic_groups(
   context : DiagnosticRenderContext[R],
-  labels : Array[DiagnosticLabel],
+  labels : ArrayView[DiagnosticLabel],
 ) -> Array[ValidatedDiagnosticSourceGroup] raise DiagnosticRenderError {
   let groups : Array[ValidatedDiagnosticSourceGroup] = []
   labels.each(label => {

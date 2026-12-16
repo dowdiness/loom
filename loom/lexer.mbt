@@ -133,8 +133,8 @@ fn shift_diagnostic(
     message=diag.message(),
     code=diag.code(),
     labels=new_labels,
-    notes=diag.notes(),
-    fixes=diag.fixes(),
+    notes=diag.notes().to_owned(),
+    fixes=diag.fixes().to_owned(),
   )
 }
 
