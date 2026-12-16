@@ -305,7 +305,7 @@ impl[R : @diagnostic.SourceResolver] @diagnostic.SourceResolver for CachingResol
 
 ///|
 fn validated_groups(
-  labels : Array[@diagnostic.DiagnosticLabel],
+  labels : ArrayView[@diagnostic.DiagnosticLabel],
   sources : Array[ResolvedSource],
 ) -> Array[SourceGroup] {
   let groups : Array[SourceGroup] = []

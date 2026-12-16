@@ -366,7 +366,7 @@ fn make_no_op_diagnostic() -> @diagnostic.Diagnostic {
 
 ///|
 fn severity_info() -> @diagnostic.DiagnosticSeverity {
-  @diagnostic.DiagnosticSeverity::all()[2]
+  @diagnostic.DiagnosticSeverity::Info
 }
 
 ///|

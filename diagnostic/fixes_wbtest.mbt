@@ -283,8 +283,6 @@ test "diagnostic stores defensive fix copies and candidates stay distinct" {
     fixes~,
   )
   fixes.push(first)
-  let exposed = diagnostic.fixes()
-  exposed.push(second)
   let stored = diagnostic.fixes()
   inspect(stored.length(), content="2")
   inspect(fix_test_apply(stored[0], source_id, "x"), content="A")

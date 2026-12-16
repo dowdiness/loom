@@ -48,14 +48,14 @@ type Diagnostic
 pub fn Diagnostic::Diagnostic(origin~ : DiagnosticOrigin, severity~ : DiagnosticSeverity, message~ : String, code? : DiagnosticCode?, labels? : Array[DiagnosticLabel], notes? : Array[String], fixes? : Array[DiagnosticFix]) -> Self
 pub fn Diagnostic::code(Self) -> DiagnosticCode?
 pub fn Diagnostic::equal(Self, Self) -> Bool
-pub fn Diagnostic::fixes(Self) -> Array[DiagnosticFix]
+pub fn Diagnostic::fixes(Self) -> ArrayView[DiagnosticFix]
 pub fn Diagnostic::format(Self) -> String
 pub fn Diagnostic::format_with_line_col(Self, LineIndex) -> String
-pub fn Diagnostic::labels(Self) -> Array[DiagnosticLabel]
+pub fn Diagnostic::labels(Self) -> ArrayView[DiagnosticLabel]
 pub fn Diagnostic::line_range(Self, LineIndex) -> LineRange?
 pub fn Diagnostic::message(Self) -> String
 pub fn Diagnostic::not_equal(Self, Self) -> Bool
-pub fn Diagnostic::notes(Self) -> Array[String]
+pub fn Diagnostic::notes(Self) -> ArrayView[String]
 pub fn Diagnostic::offset_by(Self, SourceId, Int32, TextOffset) -> Self raise DiagnosticBuildError
 pub fn Diagnostic::origin(Self) -> DiagnosticOrigin
 pub fn[R : SourceResolver] Diagnostic::render_plain(Self, R) -> String raise DiagnosticRenderError
@@ -112,7 +112,6 @@ pub(all) enum DiagnosticSeverity {
   Info
   Hint
 }
-pub fn DiagnosticSeverity::all() -> Array[Self]
 pub fn DiagnosticSeverity::equal(Self, Self) -> Bool
 pub fn DiagnosticSeverity::not_equal(Self, Self) -> Bool
 pub fn DiagnosticSeverity::to_repr(Self) -> @debug.Repr
@@ -207,6 +206,7 @@ pub fn TextOffset::value(Self) -> Int32
 #derive(Compare, Eq, Hash, @debug.Debug)
 type TextRange
 pub fn TextRange::TextRange(TextOffset, TextOffset) -> Self raise DiagnosticBuildError
+pub fn TextRange::at(TextOffset) -> Self
 pub fn TextRange::compare(Self, Self) -> Int32
 pub fn TextRange::end(Self) -> TextOffset
 pub fn TextRange::equal(Self, Self) -> Bool

@@ -118,10 +118,7 @@ fn lambda_expect(
     if expected == @token.Else {
       let current = ctx.current_range()
       let replacement = if ctx.at_eof() { " else _" } else { " else _ " }
-      let range = try! @diagnostic.TextRange::from_offsets(
-        current.start().value(),
-        current.start().value(),
-      )
+      let range = @diagnostic.TextRange::at(current.start())
       let span = @diagnostic.SourceSpan(ctx.source_id(), range)
       let fix = try! @diagnostic.DiagnosticFix(
         ctx.source_id(),
@@ -132,7 +129,7 @@ fn lambda_expect(
       ctx.report(
         @diagnostic.Diagnostic(
           origin=@diagnostic.DiagnosticOrigin("parser"),
-          severity=@diagnostic.DiagnosticSeverity::all()[0],
+          severity=@diagnostic.DiagnosticSeverity::Error,
           code=Some(@diagnostic.DiagnosticCode("loom.lambda.expected_else")),
           message="Expected else",
           labels=[

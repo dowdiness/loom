@@ -57,7 +57,7 @@ test "parse_cst missing else offers a valid insertion fix" {
   inspect(diagnostic_start(diagnostic), content=source.length().to_string())
   debug_inspect(
     diagnostic.notes(),
-    content="[\"An if expression requires an else branch\"]",
+    content="<ArrayView: [\"An if expression requires an else branch\"]>",
   )
   let fixes = diagnostic.fixes()
   inspect(fixes.length(), content="1")

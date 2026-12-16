@@ -115,12 +115,17 @@ test "diagnostic arrays are defensively copied" {
   )
   labels.push(diagnostic_test_label(Secondary, source_id, 1, 2))
   notes.push("external")
-  let exposed_labels = diagnostic.labels()
-  let exposed_notes = diagnostic.notes()
-  exposed_labels.push(diagnostic_test_label(Secondary, source_id, 2, 3))
-  exposed_notes.push("exposed")
   inspect(diagnostic.labels().length(), content="1")
-  debug_inspect(diagnostic.notes(), content="[\"note\"]")
+  debug_inspect(diagnostic.notes(), content="<ArrayView: [\"note\"]>")
+}
+
+///|
+test "TextRange::at builds a zero-width range without failing" {
+  let offset = try! TextOffset(5)
+  let range = TextRange::at(offset)
+  inspect(range.start().value(), content="5")
+  inspect(range.end().value(), content="5")
+  inspect(range.length(), content="0")
 }
 
 ///|

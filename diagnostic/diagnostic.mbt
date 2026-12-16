@@ -74,6 +74,13 @@ pub fn TextRange::from_offsets(
 }
 
 ///|
+/// Zero-width half-open range at an already-validated text offset (e.g. an
+/// insertion point).
+pub fn TextRange::at(offset : TextOffset) -> TextRange {
+  { start: offset, end: offset, }
+}
+
+///|
 pub fn TextRange::start(self : TextRange) -> TextOffset {
   self.start
 }
@@ -115,11 +122,6 @@ pub(all) enum DiagnosticSeverity {
   Warning
   Info
   Hint
-}
-
-///|
-pub fn DiagnosticSeverity::all() -> Array[DiagnosticSeverity] {
-  [Error, Warning, Info, Hint]
 }
 
 ///|
@@ -320,18 +322,18 @@ pub fn Diagnostic::message(self : Diagnostic) -> String {
 }
 
 ///|
-pub fn Diagnostic::labels(self : Diagnostic) -> Array[DiagnosticLabel] {
-  self.labels.copy()
+pub fn Diagnostic::labels(self : Diagnostic) -> ArrayView[DiagnosticLabel] {
+  self.labels[:]
 }
 
 ///|
-pub fn Diagnostic::notes(self : Diagnostic) -> Array[String] {
-  self.notes.copy()
+pub fn Diagnostic::notes(self : Diagnostic) -> ArrayView[String] {
+  self.notes[:]
 }
 
 ///|
-pub fn Diagnostic::fixes(self : Diagnostic) -> Array[DiagnosticFix] {
-  self.fixes.copy()
+pub fn Diagnostic::fixes(self : Diagnostic) -> ArrayView[DiagnosticFix] {
+  self.fixes[:]
 }
 
 ///|

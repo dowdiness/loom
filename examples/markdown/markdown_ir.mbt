@@ -933,7 +933,7 @@ fn recovery_diagnostic(
   )
   @diagnostic.Diagnostic::Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("parser"),
-    severity=@diagnostic.DiagnosticSeverity::all()[0],
+    severity=@diagnostic.DiagnosticSeverity::Error,
     code=Some(@diagnostic.DiagnosticCode("markdown-ir.recovery")),
     message~,
     labels=[

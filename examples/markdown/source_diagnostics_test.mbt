@@ -6,7 +6,7 @@ test "MarkdownIR recovery ignores foreign primary and local secondary labels" {
   let overlap = try! @diagnostic.TextRange::from_offsets(0, 1)
   let incoming = @diagnostic.Diagnostic::Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("lexer"),
-    severity=@diagnostic.DiagnosticSeverity::all()[0],
+    severity=@diagnostic.DiagnosticSeverity::Error,
     code=Some(@diagnostic.DiagnosticCode("markdown-test.foreign-primary")),
     message="foreign primary must not select",
     labels=[
@@ -78,7 +78,7 @@ test "MarkdownIR recovery preserves ordered styled labels from the current sourc
   ]
   let incoming = @diagnostic.Diagnostic::Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("lexer"),
-    severity=@diagnostic.DiagnosticSeverity::all()[0],
+    severity=@diagnostic.DiagnosticSeverity::Error,
     message="preserve all labels",
     labels~,
   )
@@ -91,8 +91,6 @@ test "MarkdownIR recovery preserves ordered styled labels from the current sourc
     [recovered] => {
       let attached : ReadOnlyArray[@diagnostic.Diagnostic] = recovered.diagnostics()
       inspect(attached == [incoming], content="true")
-      let copied_labels = attached[0].labels()
-      copied_labels.push(copied_labels[0])
       inspect(attached[0].labels().length(), content="4")
       inspect(recovered.diagnostics().length(), content="1")
     }

@@ -524,10 +524,6 @@ test "plain diagnostic renderer groups by source identity and keeps defensive co
   )
   labels.push(renderer_test_label(Primary, source_b, 0, 3, "input mutation"))
   notes.push("input mutation")
-  diagnostic
-  .labels()
-  .push(renderer_test_label(Primary, source_b, 0, 3, "accessor mutation"))
-  diagnostic.notes().push("accessor mutation")
   let mut source_a_calls = 0
   let mut source_b_calls = 0
   let provider = test_source_resolver(source_id => {
