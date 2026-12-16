@@ -24,6 +24,17 @@ Notable user-facing changes to Loom and its sibling modules.
 - Breaking: `markdown_lex_step` and `markdown_mode_lexer` are no longer public.
   Use `MarkdownLexSession::step` for detached stepping and `tokenize` for a
   full token stream.
+- Breaking: `seam` replaces the 16 per-scope `*_of_kind` cardinality helpers on
+  `SyntaxNode` and `ElementGroup` with composable `token_query(kind)` /
+  `child_query(kind)` returning `ElementQuery[T]` (`.expect_none`, `.optional`,
+  `.required`, `.required_many`).
+- Breaking: `diagnostic` moves `source_id : SourceId` onto `DiagnosticFix`
+  (removing `MultiSourceDiagnosticFix`), narrows `TextReplacement` to
+  `(range : TextRange, replacement : String)`, and narrows range-error payloads
+  to `TextRange`; `DiagnosticFix::apply` now uses a single-pass `StringBuilder`.
+- Breaking: `loomgen` parses MoonBit `#loom.*` attributes directly without
+  rewriting multiple `#loom.*` annotations on a single line; place one
+  attribute per line following standard MoonBit syntax.
 
 ### Added
 

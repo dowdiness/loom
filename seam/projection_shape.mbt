@@ -98,8 +98,9 @@ fn[T : PositionedElement] CardinalityScan::push(
 }
 
 ///|
-/// Lazy direct-element query bound to a `SyntaxNode` or `ElementGroup` scope,
-/// supporting cardinality validation without per-scope method duplication.
+/// Lazy one-shot direct-element query bound to a `SyntaxNode` or `ElementGroup`
+/// scope, supporting cardinality validation without per-scope method
+/// duplication. Each validator consumes the underlying iterator once.
 struct ElementQuery[T] {
   node_kind : RawKind
   scope_start : Int32

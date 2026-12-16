@@ -64,7 +64,10 @@ pub fn DiagnosticFix::DiagnosticFix(
   guard !edits.is_empty() else { raise EmptyDiagnosticFix }
   let normalized = edits.copy()
   normalized.sort_by((left, right) => {
-    left.range.start.value.compare(right.range.start.value)
+    match left.range.start.value.compare(right.range.start.value) {
+      0 => left.range.end.value.compare(right.range.end.value)
+      order => order
+    }
   })
   normalized
   .windows(2)

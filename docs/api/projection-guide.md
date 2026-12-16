@@ -258,12 +258,12 @@ checking the immediate shape of a syntax node:
 | Intent | Prefer | Notes |
 |---|---|---|
 | First direct token of a kind | `node.token_of_kind(kind)` | Use for singleton slots such as an identifier, literal token, keyword flag, or opening fence. |
-| Exactly one direct token of a kind | `node.required_token_of_kind(kind, message=...)` | Use when absence or duplication is a projection error. |
-| Optional direct token of a kind | `node.optional_token_of_kind(kind, message=...)` | Use when zero or one is valid, but duplicates are malformed. |
-| No direct tokens of a kind | `node.expect_no_tokens_of_kind(kind, message=...)` | Use for disallowed punctuation such as a comma in a single-argument slot. |
-| All direct tokens of a kind | `node.tokens_of_kind(kind)` / `node.required_tokens_of_kind(kind, message=...)` | Use when repetition makes multiple same-kind tokens legal at the same level. |
+| Exactly one direct token of a kind | `node.token_query(kind).required(message=...)` | Use when absence or duplication is a projection error. |
+| Optional direct token of a kind | `node.token_query(kind).optional(message=...)` | Use when zero or one is valid, but duplicates are malformed. |
+| No direct tokens of a kind | `node.token_query(kind).expect_none(message=...)` | Use for disallowed punctuation such as a comma in a single-argument slot. |
+| All direct tokens of a kind | `node.tokens_of_kind(kind)` / `node.token_query(kind).required_many(message=...)` | Use when repetition makes multiple same-kind tokens legal at the same level. |
 | Direct child nodes of a kind | `node.child_of_kind(kind)` / `node.children_of_kind(kind)` | Use when the grammar has singleton or repeated child nodes of one kind. |
-| Cardinality-checked direct child nodes | `required_child_of_kind`, `optional_child_of_kind`, `expect_no_children_of_kind`, `required_children_of_kind` | Use when missing or duplicate child nodes should become projection errors. |
+| Cardinality-checked direct child nodes | `node.child_query(kind)` with `.required(...)`, `.optional(...)`, `.expect_none(...)`, `.required_many(...)` | Use when missing or duplicate child nodes should become projection errors. |
 | Ordered direct node/token zipper | `node.nodes_and_tokens()` | Use when the direct sequence matters, such as binary operator + operand pairs. |
 
 The direct-visible-child contract is:
@@ -297,8 +297,7 @@ For stronger error reporting, either branch into a private IR variant or use a
 cardinality helper that preserves the projection-owned message:
 
 ```mbt nocheck
-let key = member.required_token_of_kind(
-  StringToken,
+let key = member.token_query(StringToken).required(
   message="JSON member requires exactly one direct string key",
 ) catch {
   @seam.ProjectionShapeError(message~, ..) =>
