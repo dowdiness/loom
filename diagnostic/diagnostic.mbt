@@ -125,11 +125,6 @@ pub(all) enum DiagnosticSeverity {
 }
 
 ///|
-pub fn DiagnosticSeverity::all() -> Array[DiagnosticSeverity] {
-  [Error, Warning, Info, Hint]
-}
-
-///|
 /// Identifies the subsystem or domain that produced a diagnostic.
 #derive(Eq, Debug, Hash)
 struct DiagnosticOrigin {

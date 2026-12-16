@@ -36,7 +36,8 @@ Notable user-facing changes to Loom and its sibling modules.
   `TextRange`, and rewrites `DiagnosticFix::apply` with a single-pass
   `StringBuilder`.
 - Breaking: `Diagnostic::labels`, `Diagnostic::notes`, and `Diagnostic::fixes`
-  now return `ArrayView[...]` instead of copying `Array[...]`.
+  now return `ArrayView[...]` instead of copying `Array[...]`; remove unused
+  `DiagnosticSeverity::all()`.
 - Add infallible `TextRange::at(offset : TextOffset)` for zero-width insertion
   ranges.
 - Breaking: `loomgen` parses MoonBit `#loom.*` attributes directly without

@@ -112,7 +112,6 @@ pub(all) enum DiagnosticSeverity {
   Info
   Hint
 }
-pub fn DiagnosticSeverity::all() -> Array[Self]
 pub fn DiagnosticSeverity::equal(Self, Self) -> Bool
 pub fn DiagnosticSeverity::not_equal(Self, Self) -> Bool
 pub fn DiagnosticSeverity::to_repr(Self) -> @debug.Repr
