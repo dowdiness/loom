@@ -380,7 +380,7 @@ fn convert_typed_inline_angle_node(node : @seam.CstNode) -> Inline {
     UriAutolinkNode =>
       Inline::Link(
         [Inline::Text(value)],
-        normalize_autolink_uri_destination(value),
+        @inline_angle.normalize_autolink_uri_destination(value),
       )
     EmailAutolinkNode => Inline::Link([Inline::Text(value)], "mailto:" + value)
     InlineHtmlNode => Inline::Text(text)

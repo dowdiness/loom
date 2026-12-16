@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/markdown/internal/inline_angle"
+
+// Values
+pub fn build_inline_angle_delimiter_index(StringView) -> InlineAngleDelimiterIndex
+
+pub fn classify_inline_angle_at(StringView, Int32, delimiter_index? : InlineAngleDelimiterIndex) -> InlineAngleMatch?
+
+pub fn classify_inline_html_at(StringView, Int32, delimiter_index? : InlineAngleDelimiterIndex) -> InlineAngleMatch?
+
+pub fn normalize_autolink_uri_destination(String) -> String
+
+// Errors
+
+// Types and methods
+pub struct InlineAngleDelimiterIndex {
+  // private fields
+}
+
+pub(all) enum InlineAngleKind {
+  UriAutolink
+  EmailAutolink
+  InlineHtmlAngle
+}
+
+pub(all) struct InlineAngleMatch {
+  kind : InlineAngleKind
+  end : Int32
+}
+
+// Type aliases
+
+// Traits

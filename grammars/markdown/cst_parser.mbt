@@ -620,7 +620,7 @@ fn next_line_is_over_indented_atx(
   next : Token,
 ) -> Bool {
   match next {
-    Indentation(text) if count_leading_indent(text) >= 4 =>
+    Indentation(text) if @line_metrics.count_leading_indent(text) >= 4 =>
       ctx.peek_ahead(2) is HeadingMarker(_)
     _ => false
   }
@@ -689,7 +689,12 @@ fn block_quote_marker_offset_after_newline(
 ) -> Int32? {
   match next {
     BlockQuoteMarker => Some(2)
-    Indentation(text) if count_indent_columns(text, 0, text.length()) <= 3 &&
+    Indentation(text) if @line_metrics.count_indent_columns(
+        text,
+        0,
+        text.length(),
+      ) <=
+      3 &&
       ctx.peek_ahead(2) is BlockQuoteMarker => Some(3)
     _ => None
   }
@@ -934,13 +939,16 @@ fn current_block_quote_list_marker_indent(
   match ctx.peek() {
     ListMarker | OrderedListMarker(_) => {
       let marker_column = marker_end_column +
-        leading_indent_columns_from(ctx.current_text(), marker_end_column)
+        @line_metrics.leading_indent_columns_from(
+          ctx.current_text(),
+          marker_end_column,
+        )
       Some(marker_column - content_column)
     }
     Indentation(text) =>
       ctx.lookahead(() => {
         let marker_column = marker_end_column +
-          leading_indent_columns_from(text, marker_end_column)
+          @line_metrics.leading_indent_columns_from(text, marker_end_column)
         ctx.bump(IndentationToken)
         match ctx.peek() {
           ListMarker | OrderedListMarker(_) =>
@@ -1099,8 +1107,10 @@ fn current_block_quote_marker_columns(
   let marker_text = ctx.current_text()
   let marker_start = marker_text.start_offset()
   let source = marker_text.data()
-  let source_line_start = line_start_offset_before(source, marker_start)
-  let start_column = count_indent_columns(
+  let source_line_start = @line_metrics.line_start_offset_before(
+    source, marker_start,
+  )
+  let start_column = @line_metrics.count_indent_columns(
     source, source_line_start, marker_start,
   )
   let marker_end_column = columns_after(marker_text, start_column)
@@ -1120,7 +1130,10 @@ fn current_quoted_content_indent(
 ) -> Int32 {
   let (content_column, marker_end_column) = columns
   marker_end_column +
-  leading_indent_columns_from(ctx.current_text(), marker_end_column) -
+  @line_metrics.leading_indent_columns_from(
+    ctx.current_text(),
+    marker_end_column,
+  ) -
   content_column
 }
 
@@ -1244,8 +1257,10 @@ fn prefixed_block_quote_marker(
   let text = ctx.current_text()
   let token_start = text.start_offset()
   let source = text.data()
-  let source_line_start = line_start_offset_before(source, token_start)
-  let start_column = count_indent_columns(
+  let source_line_start = @line_metrics.line_start_offset_before(
+    source, token_start,
+  )
+  let start_column = @line_metrics.count_indent_columns(
     source, source_line_start, token_start,
   )
   ownership.accepts_marker_indent(
@@ -1610,7 +1625,8 @@ fn try_continue_empty_list_item_after_newline(
     })
   let is_prefixed_thematic_break = match ctx.peek_ahead(1) {
     Indentation(text) =>
-      count_indent_columns(text, 0, text.length()) < context.content_indent + 4 &&
+      @line_metrics.count_indent_columns(text, 0, text.length()) <
+      context.content_indent + 4 &&
       ctx.peek_ahead(2) is ThematicBreak
     _ => false
   }
@@ -1823,7 +1839,7 @@ fn next_prefix_is_list_marker_boundary(
 ) -> Bool {
   match ctx.peek_ahead(1) {
     Indentation(text) => {
-      let indent = count_indent_columns(text, 0, text.length())
+      let indent = @line_metrics.count_indent_columns(text, 0, text.length())
       if indent >= content_indent + 4 || (indent > 3 && indent < content_indent) {
         false
       } else {
@@ -2137,7 +2153,7 @@ fn try_parse_list_item_setext_heading(
 fn current_token_leading_indent(
   ctx : @loom.SyntaxContext[Token, SyntaxKind],
 ) -> Int32 {
-  count_leading_indent(ctx.current_text())
+  @line_metrics.count_leading_indent(ctx.current_text())
 }
 
 ///|
@@ -2146,9 +2162,10 @@ fn current_list_marker_body_end_offset(
 ) -> Int32? {
   let marker_text = ctx.current_text().to_owned()
   match ctx.peek() {
-    ListMarker => list_marker_body_end_offset(marker_text, ordered=false)
+    ListMarker =>
+      @line_metrics.list_marker_body_end_offset(marker_text, ordered=false)
     OrderedListMarker(_) =>
-      list_marker_body_end_offset(marker_text, ordered=true)
+      @line_metrics.list_marker_body_end_offset(marker_text, ordered=true)
     _ => None
   }
 }
@@ -2174,7 +2191,7 @@ fn columns_after(text : StringView, start_column : Int32) -> Int32 {
   text.fold(init=start_column, (column, ch) => {
     match ch {
       ' ' => column + 1
-      '\t' => next_tab_stop(column)
+      '\t' => @line_metrics.next_tab_stop(column)
       _ => column + 1
     }
   })
@@ -2212,7 +2229,7 @@ fn current_list_item_content_indent(
   let following_padding = match ctx.peek_ahead(1) {
     Text(text) if direct_list_item_text_has_non_blank_content(text) ||
       list_padding_before_nested_block(ctx, 1) =>
-      leading_indent_columns_from(text, marker_end_column)
+      @line_metrics.leading_indent_columns_from(text, marker_end_column)
     _ => 0
   }
   let padding = marker_padding + following_padding
@@ -2234,7 +2251,7 @@ fn current_text_reaches_indented_code_column(
   match ctx.peek() {
     Text(text) if direct_list_item_text_has_non_blank_content(text) => {
       let first_content_column = marker_end_column +
-        leading_indent_columns_from(text, marker_end_column)
+        @line_metrics.leading_indent_columns_from(text, marker_end_column)
       first_content_column >= content_indent + 4
     }
     _ => false
@@ -2250,7 +2267,7 @@ fn current_indented_text_reaches_column(
   match ctx.peek() {
     Indentation(text) => {
       let first_content_column = start_column +
-        leading_indent_columns_from(text, start_column)
+        @line_metrics.leading_indent_columns_from(text, start_column)
       first_content_column >= target_column
     }
     _ => false

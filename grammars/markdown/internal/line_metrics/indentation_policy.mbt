@@ -4,13 +4,17 @@
 const COMMONMARK_TAB_STOP = 4
 
 ///|
-fn next_tab_stop(col : Int32) -> Int32 {
+pub fn next_tab_stop(col : Int32) -> Int32 {
   (col / COMMONMARK_TAB_STOP + 1) * COMMONMARK_TAB_STOP
 }
 
 ///|
 /// Count visual indentation columns with CommonMark 4-column tab stops.
-fn count_indent_columns(input : String, start : Int32, end : Int32) -> Int32 {
+pub fn count_indent_columns(
+  input : String,
+  start : Int32,
+  end : Int32,
+) -> Int32 {
   input[start:end].fold(init=0, (col, ch) => {
     match ch {
       ' ' => col + 1
@@ -21,7 +25,7 @@ fn count_indent_columns(input : String, start : Int32, end : Int32) -> Int32 {
 }
 
 ///|
-fn leading_indent_end_offset_and_column(
+pub fn leading_indent_end_offset_and_column(
   text : String,
   pos : Int32,
   start_col : Int32,
@@ -39,7 +43,10 @@ fn leading_indent_end_offset_and_column(
 }
 
 ///|
-fn leading_indent_columns_from(text : StringView, start_col : Int32) -> Int32 {
+pub fn leading_indent_columns_from(
+  text : StringView,
+  start_col : Int32,
+) -> Int32 {
   for ch in text; col = start_col {
     match ch {
       ' ' => continue col + 1
@@ -54,30 +61,13 @@ fn leading_indent_columns_from(text : StringView, start_col : Int32) -> Int32 {
 ///|
 /// Count visual columns of leading whitespace using CommonMark 4-column tab
 /// stops. Stops at the first non-space, non-tab character.
-fn count_leading_indent(text : StringView) -> Int32 {
+pub fn count_leading_indent(text : StringView) -> Int32 {
   leading_indent_columns_from(text, 0)
 }
 
 ///|
-fn marker_start_after_optional_indent(text : String, pos : Int32) -> Int32? {
-  let (offset, _) = leading_indent_end_offset_and_column(text, pos, 0)
-  Some(offset)
-}
-
-///|
-fn marker_indent_columns_after_optional_indent(
-  text : String,
-  pos : Int32,
-) -> Int32? {
-  let (_, col) = leading_indent_end_offset_and_column(text, pos, 0)
-  Some(col)
-}
-
-///|
-fn list_marker_body_end_offset(text : String, ordered~ : Bool) -> Int32? {
-  guard marker_start_after_optional_indent(text, 0) is Some(start) else {
-    return None
-  }
+pub fn list_marker_body_end_offset(text : String, ordered~ : Bool) -> Int32? {
+  let (start, _) = leading_indent_end_offset_and_column(text, 0, 0)
   if ordered {
     let digits = count_ordered_marker_digits(text, start)
     guard digits > 0 else { return None }
@@ -88,7 +78,7 @@ fn list_marker_body_end_offset(text : String, ordered~ : Bool) -> Int32? {
 }
 
 ///|
-fn block_quote_marker_gt_offset(text : String) -> Int32? {
+pub fn block_quote_marker_gt_offset(text : String) -> Int32? {
   let len = text.length()
   for i = 0; i < len; {
     if text.unsafe_get(i) == '>' {
@@ -101,7 +91,7 @@ fn block_quote_marker_gt_offset(text : String) -> Int32? {
 }
 
 ///|
-fn line_start_offset_before(source : String, offset : Int32) -> Int32 {
+pub fn line_start_offset_before(source : String, offset : Int32) -> Int32 {
   for i = offset - 1 {
     guard i >= 0 else { break 0 }
     match source.unsafe_get(i) {
@@ -112,12 +102,12 @@ fn line_start_offset_before(source : String, offset : Int32) -> Int32 {
 }
 
 ///|
-fn visual_column_at_offset(source : String, offset : Int32) -> Int32 {
+pub fn visual_column_at_offset(source : String, offset : Int32) -> Int32 {
   count_indent_columns(source, line_start_offset_before(source, offset), offset)
 }
 
 ///|
-fn strip_visual_columns(
+pub fn strip_visual_columns(
   text : String,
   start_col : Int32,
   columns : Int32,

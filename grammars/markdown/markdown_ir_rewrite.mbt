@@ -101,14 +101,19 @@ fn local_code_block_suffix(
   fence_width : Int32,
   fence_character : Char,
 ) -> String {
-  match code_fence_close_line_start(origin, source) {
+  match
+    @line_metrics.code_fence_close_line_start(
+      source,
+      origin.start(),
+      origin.end(),
+    ) {
     Some(close_start) => {
-      let close_marker_start = code_fence_marker_start(
+      let close_marker_start = @line_metrics.code_fence_marker_start(
         source,
         close_start,
         origin.end(),
       )
-      let close_width = count_fence_characters(
+      let close_width = @line_metrics.count_fence_characters(
         source, close_marker_start, fence_character,
       )
       if close_width < fence_width {
@@ -158,7 +163,7 @@ fn local_code_block_markdown(
     Some('~') => '~'
     _ => '`'
   }
-  let original_width = count_fence_characters(
+  let original_width = @line_metrics.count_fence_characters(
     source,
     origin.start(),
     fence_character,
@@ -173,7 +178,12 @@ fn local_code_block_markdown(
       origin.start() + original_width,
       content_origin.start(),
     )
-  let suffix_prefix = match code_fence_close_line_start(origin, source) {
+  let suffix_prefix = match
+    @line_metrics.code_fence_close_line_start(
+      source,
+      origin.start(),
+      origin.end(),
+    ) {
     Some(close_start) =>
       source_slice_between(source, content_origin.end(), close_start)
     None => ""

@@ -506,7 +506,7 @@ fn markdown_ir_legacy_list_prefix(item : MarkdownIR, source : String) -> String 
     Some(content_origin) => {
       let item_origin = item.origin()
       let item_source = source[item_origin.start():item_origin.end()].to_owned()
-      match list_marker_body_end_offset(item_source, ordered~) {
+      match @line_metrics.list_marker_body_end_offset(item_source, ordered~) {
         Some(marker_end) => {
           let prefix_start = item_origin.start() + marker_end
           let content_start = content_origin.start()
@@ -806,8 +806,16 @@ fn code_fence_close_marker_end(
   origin : MarkdownIROrigin,
   source : String,
 ) -> Int32? {
-  match code_fence_close_line_start(origin, source) {
-    Some(line_start) => Some(line_end_offset(source, line_start, origin.end()))
+  match
+    @line_metrics.code_fence_close_line_start(
+      source,
+      origin.start(),
+      origin.end(),
+    ) {
+    Some(line_start) =>
+      Some(
+        @line_metrics.line_end_offset(source, line_start, limit=origin.end()),
+      )
     None => None
   }
 }

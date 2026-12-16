@@ -39,10 +39,7 @@ fn current_list_marker_indent(
   match ctx.peek() {
     Indentation(_) => Some(current_token_leading_indent(ctx))
     ListMarker | OrderedListMarker(_) =>
-      marker_indent_columns_after_optional_indent(
-        ctx.current_text().to_owned(),
-        0,
-      )
+      Some(@line_metrics.count_leading_indent(ctx.current_text()))
     _ => None
   }
 }

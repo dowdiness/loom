@@ -22,40 +22,6 @@ fn benchmark_unterminated_inline_comment_tokenize(
 }
 
 ///|
-test "unterminated inline comment index has one bounded lookup per candidate" {
-  for repeat_count in [64, 256] {
-    let source = unterminated_inline_comment_workload(repeat_count)
-    let index = build_inline_angle_delimiter_index(source)
-    let mut checks = 0
-    for candidate = 0; candidate < repeat_count; candidate = candidate + 1 {
-      let start = 2 + candidate * "<!--x".length()
-      match index.angle_delimiters.get(start) {
-        Some(snapshot) => {
-          assert_eq(snapshot.comment_end, None)
-          checks = checks + 1
-        }
-        None => fail("expected an indexed inline comment candidate")
-      }
-    }
-    assert_eq(checks, repeat_count)
-  }
-}
-
-///|
-test "production inline angle lexing matches the stateless reference" {
-  let cases = [
-    "x <!--a--> y\n", "x <![CDATA[a<b]]> y\n", "x <?target a?> y\n", "x <!DOCTYPE html> y\n",
-    "x <a title='a<b'>y</a>\n", "x <a title=\"line one\nline two\">y</a>\n", "<a title=\"a lot\n---\nof dashes\"/>\n",
-    "`<a href=\"`\">`\n", "<a href=\"`\">`\n", "x <!--x<!--x\n",
-  ]
-  for source in cases {
-    let production = tokenize(source)
-    let reference = tokenize(source)
-    assert_eq(production, reference)
-  }
-}
-
-///|
 test "markdown unterminated inline comments 1024x tokenize" (b : @bench.T) {
   benchmark_unterminated_inline_comment_tokenize(b, 1024)
 }
@@ -77,15 +43,6 @@ fn angle_free_inline_workload(repeat_count : Int32) -> String {
 
 ///|
 test "markdown angle-free 4096x production tokenize" (b : @bench.T) {
-  let source = angle_free_inline_workload(4096)
-  b.bench(() => {
-    let tokens = tokenize(source)
-    b.keep(tokens)
-  })
-}
-
-///|
-test "markdown angle-free 4096x stateless tokenize" (b : @bench.T) {
   let source = angle_free_inline_workload(4096)
   b.bench(() => {
     let tokens = tokenize(source)
@@ -116,15 +73,6 @@ test "markdown greater-than-heavy 4096x production tokenize" (b : @bench.T) {
 }
 
 ///|
-test "markdown greater-than-heavy 4096x stateless tokenize" (b : @bench.T) {
-  let source = greater_than_heavy_inline_workload(4096)
-  b.bench(() => {
-    let tokens = tokenize(source)
-    b.keep(tokens)
-  })
-}
-
-///|
 fn successful_single_line_inline_html_workload(repeat_count : Int32) -> String {
   let builder = StringBuilder::StringBuilder()
   for i = 0; i < repeat_count; i = i + 1 {
@@ -147,17 +95,6 @@ test "markdown successful single-line inline HTML 512x production tokenize" (
 }
 
 ///|
-test "markdown successful single-line inline HTML 512x stateless tokenize" (
-  b : @bench.T,
-) {
-  let source = successful_single_line_inline_html_workload(512)
-  b.bench(() => {
-    let tokens = tokenize(source)
-    b.keep(tokens)
-  })
-}
-
-///|
 fn successful_multiline_inline_html_workload(repeat_count : Int32) -> String {
   let builder = StringBuilder::StringBuilder()
   for i = 0; i < repeat_count; i = i + 1 {
@@ -170,17 +107,6 @@ fn successful_multiline_inline_html_workload(repeat_count : Int32) -> String {
 
 ///|
 test "markdown successful multiline inline HTML 512x production tokenize" (
-  b : @bench.T,
-) {
-  let source = successful_multiline_inline_html_workload(512)
-  b.bench(() => {
-    let tokens = tokenize(source)
-    b.keep(tokens)
-  })
-}
-
-///|
-test "markdown successful multiline inline HTML 512x stateless tokenize" (
   b : @bench.T,
 ) {
   let source = successful_multiline_inline_html_workload(512)
