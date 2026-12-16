@@ -13,42 +13,41 @@ Use MoonBit compiler/core `1.0.0-rc1+3c0520448` to match CI. Run `moon` from the
 ```bash
 git clone --recursive https://github.com/dowdiness/loom.git && cd loom
 moon update                               # fetch the package registry index
-cd loom && moon test                    # framework module (loom/)
-cd examples/lambda && moon test         # lambda example
+(cd core/loom && moon test)               # framework module (core/loom/)
+(cd grammars/lambda && moon test)         # reference lambda grammar
 moon bench --release --target wasm-gc
 ```
 
 Multi-module development workflow: [docs/development/managing-modules.md](docs/development/managing-modules.md).
 
-## Modules
-
-Core framework:
+## Workspace Layout
 
 | Module | Path | Purpose |
 |--------|------|---------|
-| [`dowdiness/diagnostic`](diagnostic/) | `diagnostic/` | Parser-independent structured diagnostics, rendering, and atomic fixes |
-| [`dowdiness/diagnostic_moji`](diagnostic-moji/) | `diagnostic-moji/` | Opt-in Unicode display-cell rendering adapter for structured diagnostics |
-| [`dowdiness/diagnostic_pretty`](diagnostic-pretty/) | `diagnostic-pretty/` | Opt-in width-aware Unicode report layouts with semantic annotations |
-| [`dowdiness/loom`](loom/) | `loom/` | Parser framework (`loom`, `loom/projection`, `loom/reactive`, `loom/testing`) |
-| [`dowdiness/loom_viz`](viz/) | `viz/` | DOT graph renderer (`DotNode` trait) |
-| [`dowdiness/seam`](seam/) | `seam/` | Language-agnostic CST infrastructure (`CstNode` / `SyntaxNode`) |
-| [`dowdiness/incr`](incr/) | `incr/` | Salsa-inspired reactive inputs / derived cells |
-| [`dowdiness/text_change`](text-change/) | `text-change/` | Pure contiguous text-change utilities (`ChangeSet`, `TextChange`) |
-| [`dowdiness/moji`](moji/) | `moji/` | UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed |
-| [`dowdiness/pretty`](pretty/) | `pretty/` | Wadler-Lindig pretty-printer (generic `Layout[A]`, annotations) |
+| [`dowdiness/loom`](core/loom/) | `core/loom/` | Parser framework (`loom`, `loom/projection`, `loom/reactive`, `loom/testing`) |
+| [`dowdiness/seam`](core/seam/) | `core/seam/` | Language-agnostic CST infrastructure (`CstNode` / `SyntaxNode`) |
+| [`dowdiness/text_change`](core/text-change/) | `core/text-change/` | Pure contiguous text-change utilities (`ChangeSet`, `TextChange`) |
+| [`dowdiness/diagnostic`](libs/diagnostic/core/) | `libs/diagnostic/core/` | Parser-independent structured diagnostics, rendering, and atomic fixes |
+| [`dowdiness/diagnostic_moji`](libs/diagnostic/moji/) | `libs/diagnostic/moji/` | Opt-in Unicode display-cell rendering adapter for structured diagnostics |
+| [`dowdiness/diagnostic_pretty`](libs/diagnostic/pretty/) | `libs/diagnostic/pretty/` | Opt-in width-aware Unicode report layouts with semantic annotations |
+| [`dowdiness/moji`](libs/moji/) | `libs/moji/` | UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed |
+| [`dowdiness/pretty`](libs/pretty/) | `libs/pretty/` | Wadler-Lindig pretty-printer (generic `Layout[A]`, annotations) |
+| [`dowdiness/loom_viz`](libs/viz/) | `libs/viz/` | DOT graph renderer (`DotNode` trait) |
+| [`dowdiness/loomgen`](tools/loomgen/) | `tools/loomgen/` | Code generator for `#loom.*` annotated grammars |
+| [`dowdiness/incr`](vendor/incr/) | `vendor/incr/` | Salsa-inspired reactive inputs / derived cells (submodule) |
 
-## Examples
+## Grammars & Examples
 
-| Example | Path | Purpose |
-|---------|------|---------|
-| [Lambda Calculus](examples/lambda/) | `examples/lambda/` | Reference grammar — typed `SyntaxNode` views, error recovery, CRDT exploration |
-| [JSON](examples/json/) | `examples/json/` | Stateless `Lexer::Stateless` + `CstFold` + pretty-printer |
-| [JSON Settings](examples/json-settings/) | `examples/json-settings/` | Reactive semantic validation & settings projection |
-| [Markdown](examples/markdown/) | `examples/markdown/` | Stateful `Lexer::Stateful` — line-start / inline / fenced code contexts |
+| Grammar / Example | Path | Purpose |
+|-------------------|------|---------|
+| [Lambda Calculus](grammars/lambda/) | `grammars/lambda/` | Reference grammar — typed `SyntaxNode` views, error recovery, CRDT exploration |
+| [JSON](grammars/json/) | `grammars/json/` | Stateless `Lexer::Stateless` + `CstFold` + pretty-printer |
+| [Markdown](grammars/markdown/) | `grammars/markdown/` | Stateful `Lexer::Stateful` — line-start / inline / fenced code contexts |
+| [MoonBit](grammars/moonbit/) | `grammars/moonbit/` | Batch lexer (`Lexer::Batch`, zero-length ASI tokens) + coarse Loom CST grammar |
 | [CSS](examples/css/) | `examples/css/` | Stateless CSS parser with error recovery |
 | [HTML](examples/html/) | `examples/html/` | Stateful HTML parser with tag/attribute recovery |
 | [JSX](examples/jsx/) | `examples/jsx/` | Streaming-prefix error recovery — every EOF truncation keeps already-parsed content |
-| [MoonBit](examples/moonbit/) | `examples/moonbit/` | Batch lexer (`Lexer::Batch`, zero-length ASI tokens) + coarse Loom CST grammar |
+| [JSON Settings](examples/json-settings/) | `examples/json-settings/` | Reactive semantic validation & settings projection |
 | [Graph DSL](examples/graph-dsl/) | `examples/graph-dsl/` | Source-map/token-role graph authoring example with graph-operation lowering |
 
 ## Documentation

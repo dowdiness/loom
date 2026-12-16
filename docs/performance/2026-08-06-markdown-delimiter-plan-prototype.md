@@ -29,7 +29,7 @@ the mean of paired process-level changes; `±` is the sample standard deviation
 across those five pairs.
 
 The checked-in
-[`delimiter_plan_prototype_benchmark_wbtest.mbt`](../../examples/markdown/delimiter_plan_prototype_benchmark_wbtest.mbt)
+[`delimiter_plan_prototype_benchmark_wbtest.mbt`](../../grammars/markdown/delimiter_plan_prototype_benchmark_wbtest.mbt)
 contains the representative README/CommonMark-style excerpt and the CST,
 MarkdownIR, matched plain-text, mixed Markdown, HTML, fenced-code, tokenize-only,
 and incremental edit/restore rows. Existing delimiter benchmarks remain the

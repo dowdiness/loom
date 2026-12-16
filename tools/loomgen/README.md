@@ -4,8 +4,8 @@ Code generator for loom MoonBit plumbing files. Generates `syntax_kind.g.mbt`,
 `token_impls.g.mbt`, an optional `token_membership.g.mbt`, `lexer.g.mbt`,
 `views.g.mbt`, `lexmode.g.mbt`, `spec.g.mbt`, and `grammar_ir.g.mbt` from
 `#loom.*` annotated enums.
-Parser execution targets [`@loom.SyntaxContext`](../loom/syntax_context.mbt)
-at runtime. See [ADR 2026-07-10](../docs/decisions/2026-07-10-remove-emit-grammar-code-generator.md)
+Parser execution targets [`@loom.SyntaxContext`](../../core/loom/syntax_context.mbt)
+at runtime. See [ADR 2026-07-10](../../docs/decisions/2026-07-10-remove-emit-grammar-code-generator.md)
 for why the parser code generator (`emit_grammar.mbt`) was removed.
 
 ## Named token sets and display overrides
@@ -286,7 +286,7 @@ loomgen targets the CommonMark *block* subset; CommonMark *inline* parsing
 (emphasis, links, inline code) stays permanently hand-authored `@native` host
 code because it is not expressible as a data-only `GrammarIr` (emphasis is a
 delimiter-stack algorithm, link reference definitions are document-global and
-two-pass). See [ADR 2026-07-06](../docs/decisions/2026-07-06-markdown-inline-native-only.md)
+two-pass). See [ADR 2026-07-06](../../docs/decisions/2026-07-06-markdown-inline-native-only.md)
 and [#642](https://github.com/dowdiness/loom/issues/642).
 
 **What is NOT emitted:** `--grammar-ir` emits only the `GrammarIr` value itself.

@@ -9,10 +9,10 @@ has no `moon.mod.json`. Each subdirectory is an independent, publishable MoonBit
 
 | Module | Path | Purpose |
 |--------|------|---------|
-| `dowdiness/loom` | `loom/` | Generic parser framework (core, bridge, pipeline, incremental, viz) |
-| `dowdiness/seam` | `seam/` | Language-agnostic CST (`CstNode`, `SyntaxNode`) |
-| `dowdiness/incr` | `incr/` | Salsa-inspired reactive cells (`Input`, `Derived`) |
-| `dowdiness/lambda` | `examples/lambda/` | Lambda calculus parser — example for loom |
+| `dowdiness/loom` | `core/loom/` | Generic parser framework (core, bridge, pipeline, incremental, viz) |
+| `dowdiness/seam` | `core/seam/` | Language-agnostic CST (`CstNode`, `SyntaxNode`) |
+| `dowdiness/incr` | `vendor/incr/` | Salsa-inspired reactive cells (`Input`, `Derived`) |
+| `dowdiness/lambda` | `grammars/lambda/` | Lambda calculus parser — example for loom |
 
 ---
 
@@ -24,7 +24,7 @@ dowdiness/incr  ←──┐
 dowdiness/seam  ←──┘   (parser framework)
 (CST infra)        ↑          ↑
                    │   dowdiness/lambda
-                   └── (examples/lambda/, path dep)
+                   └── (grammars/lambda/, path dep)
 ```
 
 `seam` and `incr` are independent — neither depends on the other.
@@ -40,7 +40,7 @@ Each module is self-contained. Run `moon` commands from the module's directory:
 cd loom && moon check && moon test
 cd seam && moon check && moon test
 cd incr && moon check && moon test
-cd examples/lambda && moon check && moon test
+cd grammars/lambda && moon check && moon test
 ```
 
 Test totals change frequently; trust the command output rather than comments in
@@ -55,11 +55,11 @@ moon info && moon fmt   # regenerate .mbti interfaces + format
 ### Targeting a single package
 
 ```bash
-# From loom/
+# From core/loom/
 moon test -p dowdiness/loom/core
 moon test -p dowdiness/loom/core -f edit_test.mbt
 
-# From examples/lambda/
+# From grammars/lambda/
 moon test -p dowdiness/lambda
 moon test -p dowdiness/lambda -f cst_tree_test.mbt
 ```
@@ -76,7 +76,7 @@ there is no two-step submodule commit: just edit, test, and commit everything to
 # Example: change seam, verify loom still builds
 cd seam && moon check && moon test
 cd ../loom && moon check && moon test
-git add seam/ loom/
+git add core/seam/ core/loom/
 git commit -m "feat: extend seam API and update loom callers"
 ```
 
@@ -103,8 +103,8 @@ cd pretty && moon publish && cd ..
 cd incr && moon publish && cd ..
 # If loom still depends on local text_change/moji path modules, publish those
 # from their module roots before publishing loom.
-cd loom && moon publish && cd ..
-cd examples/lambda && moon publish && cd ../..
+cd core/loom && moon publish && cd ..
+cd grammars/lambda && moon publish && cd ../..
 ```
 
 ### Path deps → version deps before publishing
@@ -112,7 +112,7 @@ cd examples/lambda && moon publish && cd ../..
 `moon publish` requires all deps to be version deps. Switch each module's path deps to
 the just-published versions before publishing it, then revert afterward.
 
-**`loom/moon.mod.json`** (before `cd loom && moon publish`):
+**`core/loom/moon.mod.json`** (before `cd core/loom && moon publish`):
 ```json
 "deps": {
   "dowdiness/seam": "0.1.0",
@@ -124,7 +124,7 @@ the just-published versions before publishing it, then revert afterward.
 }
 ```
 
-**`examples/lambda/moon.mod.json`** (before `cd examples/lambda && moon publish`):
+**`grammars/lambda/moon.mod.json`** (before `cd grammars/lambda && moon publish`):
 ```json
 "deps": {
   "dowdiness/loom": "0.1.0",
@@ -139,7 +139,7 @@ the just-published versions before publishing it, then revert afterward.
 After publishing each module, revert to path deps for local development:
 
 ```bash
-git checkout loom/moon.mod.json examples/lambda/moon.mod.json
+git checkout core/loom/moon.mod.json grammars/lambda/moon.mod.json
 ```
 
 > **Note:** registry state changes. Verify current mooncakes availability for

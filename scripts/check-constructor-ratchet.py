@@ -25,6 +25,7 @@ EXCLUDED_DIRS = frozenset({
     "egglog",
     "egraph",
     "incr",
+    "vendor",
     "node_modules",
     "target",
 })

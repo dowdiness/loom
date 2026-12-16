@@ -1,6 +1,6 @@
 # `dowdiness/html`
 
-Simplified HTML parser example for [`dowdiness/loom`](../../loom/).
+Simplified HTML parser example for [`dowdiness/loom`](../../core/loom/).
 
 Designed to evaluate loomgen's real-world utility for language grammars.
 Loomgen handles ~28% of the implementation (enum boilerplate, classifiers, and spec factory);
@@ -190,14 +190,14 @@ moon test examples/html/lexer_test.mbt examples/html/parser_test.mbt
 
   Parser-driven mode switching is not exposed through `ParserContext`. Use
   `ModeLexer`/`ModeRelexFactory` for persistent lexer-decided modes, as in the
-  [mode-aware Markdown example](../markdown/); use the explicit goal-query
+  [mode-aware Markdown example](../../grammars/markdown/); use the explicit goal-query
   interfaces in [GoalTokenSource](../../docs/architecture/goal-token-source.md)
   when the parser must choose a lexical goal per query.
 
 ## See Also
 
-- [`examples/json`](../json/) — step-based prefix lexer, block reparse spec
-- [`examples/lambda`](../lambda/) — reference grammar with typed SyntaxNode views
-- [`examples/markdown`](../markdown/) — mode-aware lexing via `ModeLexer`
-- [`loomgen`](../../loomgen/) — the code generator used by this example
+- [`examples/json`](../../grammars/json/) — step-based prefix lexer, block reparse spec
+- [`examples/lambda`](../../grammars/lambda/) — reference grammar with typed SyntaxNode views
+- [`examples/markdown`](../../grammars/markdown/) — mode-aware lexing via `ModeLexer`
+- [`loomgen`](../../tools/loomgen/) — the code generator used by this example
 - [`docs/api/choosing-a-parser.md`](../../docs/api/choosing-a-parser.md) — parser selection guide

@@ -29,60 +29,47 @@ bash scripts/check-docs.sh
 
 Benchmarks (always `--release`):
 ```bash
-cd examples/lambda && moon bench --release
+cd grammars/lambda && moon bench --release
 ```
 
 Run a single package or file:
 ```bash
-# From loom/
+# From core/loom/
 moon test -p dowdiness/loom
 moon test -p dowdiness/loom/reactive
 
-# From examples/lambda/
+# From grammars/lambda/
 moon test -p dowdiness/lambda
 moon test -p dowdiness/lambda -f cst_tree_test.mbt
 ```
 
 ## Package Map
 
-**Monorepo** — no root `moon.mod.json`. Each directory is an independent module:
+**Monorepo** — no root `moon.mod.json`. Modules are grouped by architectural layer:
 
-**`dowdiness/loom`** (`loom/`) — parser framework:
-
-| Package | Purpose |
-|---------|---------|
-| `loom/` (root) | Core incremental parser (`Language[T,K]`, `Lexer[T]`, `Parser`, `ParseSnapshot`, `SyntaxContext[T,K]`, `TokenKinds`, `SyntaxKinds`, `CstFold`, `DiagnosticSet`) |
-| `loom/projection/` | `LeafSpan`, `IdentifiedLeaf`, `IdentityBaseline`, `StringIdPool` — stable 1-to-1 cross-edit semantic IDs (engine MUST NOT import) |
-| `loom/reactive/` | `ReactiveParser`, `SemanticWatch`, `AnalysisDecision`, `AnalysisState` — `@incr` reactive cells wrapping `@loom.Parser` |
-| `loom/testing/` | Incremental parity, lookahead, and recovery test helpers (`assert_incremental_parity`, `assert_edit_sequence_parity`) |
-| `viz/` (`dowdiness/loom_viz`) | Standalone DOT graph renderer (`DotNode` trait) |
-
-**`dowdiness/seam`** (`seam/`) — language-agnostic CST (`CstNode`, `SyntaxNode`)
-
-**`dowdiness/incr`** (`incr/`) — reactive cells (`Input`, `Derived`) [submodule]
-
-**`dowdiness/text_change`** (`text-change/`) — pure contiguous text-change utilities; depends on `dowdiness/moji`. Migrated into loom from canopy/lib/ in 2026-05 (#147).
-
-**`dowdiness/moji`** (`moji/`) — UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed. Carries upstream conformance fixtures (`testdata/`) and Python generators (`scripts/`). Migrated into loom from canopy/lib/ in 2026-05 (#147).
-
-**`dowdiness/json`** (`examples/json/`) — JSON parser example (deps: loom, seam)
-
-**`dowdiness/lambda`** (`examples/lambda/`) — lambda calculus parser example:
-
-| Package | Purpose |
-|---------|---------|
-| `src/token/` | Token kinds |
-| `src/syntax/` | Syntax node kinds |
-| `src/lexer/` | Tokenizer |
-| `src/ast/` | Abstract syntax tree |
-| `src/` (root) | Parser, grammar, CST→AST, tests |
-| `src/benchmarks/` | Performance benchmarks |
+- **`core/`** — parser engine & CST primitives:
+  - `core/loom/` (`dowdiness/loom`): parser framework (`core/loom/` root, `core/loom/projection/`, `core/loom/reactive/`, `core/loom/testing/`)
+  - `core/seam/` (`dowdiness/seam`): language-agnostic CST (`CstNode`, `SyntaxNode`)
+  - `core/text-change/` (`dowdiness/text_change`): pure contiguous text-change utilities (deps: `dowdiness/moji`)
+- **`libs/`** — reusable supporting libraries:
+  - `libs/diagnostic/core/` (`dowdiness/diagnostic`), `libs/diagnostic/moji/` (`dowdiness/diagnostic_moji`), `libs/diagnostic/pretty/` (`dowdiness/diagnostic_pretty`)
+  - `libs/moji/` (`dowdiness/moji`): UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed
+  - `libs/pretty/` (`dowdiness/pretty`): Wadler-Lindig pretty-printer
+  - `libs/viz/` (`dowdiness/loom_viz`): standalone DOT graph renderer (`DotNode` trait)
+- **`tools/`** — developer tooling:
+  - `tools/loomgen/` (`dowdiness/loomgen`): code generator for `#loom.*` annotated grammars
+- **`grammars/`** — first-class reference grammars:
+  - `grammars/lambda/` (`dowdiness/lambda`): lambda calculus reference grammar (`src/token/`, `src/syntax/`, `src/lexer/`, `src/ast/`, `src/`, `src/benchmarks/`)
+  - `grammars/json/` (`dowdiness/json`), `grammars/markdown/` (`dowdiness/markdown`), `grammars/moonbit/` (`dowdiness/moonbit`)
+- **`examples/`** — focused feature demonstrations (`css`, `html`, `jsx`, `json-settings`, `graph-dsl`)
+- **`tests/fixtures/`** — integration test consumer fixtures (`diagnostic_consumer`, `diagnostic_pretty_consumer`)
+- **`vendor/`** — external git submodules (`vendor/incr`, `vendor/egraph`, `vendor/egglog`)
 
 ## Architecture
 
 **Unified pipeline (post Stage 6, 2026-04-17):** `Parser[Ast]` wraps `ImperativeParser` and publishes source + syntax + AST + diagnostics as `@incr.Input` / `@incr.Derived` cells. `ReactiveParser` was removed in commit d85d5ff; prior ADRs about `TokenStage` (2026-02-27, 2026-03-15) and the two-parser design (2026-03-02) are superseded by `docs/decisions/2026-04-17-unified-parser-proposal.md`.
 
-**CST traversal primitives (`seam/cst_traverse.mbt`; see `docs/performance/2026-03-30-cst-traversal-tiers.md`):** closure methods `transform`, `fold`, `transform_fold`, `each`, `iter`, `map`, plus `token_count`. ROADMAP #59/#60 cover remaining extensions. **Do not claim "no CST traversal abstraction exists" — it does.**
+**CST traversal primitives (`core/seam/cst_traverse.mbt`; see `docs/performance/2026-03-30-cst-traversal-tiers.md`):** closure methods `transform`, `fold`, `transform_fold`, `each`, `iter`, `map`, plus `token_count`. ROADMAP #59/#60 cover remaining extensions. **Do not claim "no CST traversal abstraction exists" — it does.**
 
 **Two-tree model:** `CstNode` (immutable, position-independent, structurally shareable) +
 `SyntaxNode` (ephemeral positioned facade). All callers use `SyntaxNode`; `.cst` is private.
@@ -143,7 +130,7 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
 - `TokenStage` memo: removed 2026-02-27, reintroduced 2026-03-15, removed again as part of Stage 6 ReactiveParser deletion 2026-04-17 — the unified `Parser[Ast]` does not use it
 - `ReuseCursor` uses trailing-context check (Option B) to prevent false reuse
 - `ParserContext` is generic `[T, K]` — any grammar can plug in via `LanguageSpec`
-- CST traversal lives in `seam/cst_traverse.mbt` — check there before proposing new traversal work
+- CST traversal lives in `core/seam/cst_traverse.mbt` — check there before proposing new traversal work
 
 ## Constructor Conventions
 

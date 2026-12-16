@@ -15,10 +15,10 @@ New to loom? Read in this order:
 
 1. [../README.md](../README.md) — monorepo landing, what each module does
 2. [../CONTEXT.md](../CONTEXT.md) — canonical parser-core ownership vocabulary
-3. [../loom/README.md](../loom/README.md) — `dowdiness/loom` package: install, Quick Start, public API
+3. [../core/loom/README.md](../core/loom/README.md) — `dowdiness/loom` package: install, Quick Start, public API
 4. [architecture/overview.md](architecture/overview.md) — layer diagram and architectural principles
 5. [api/choosing-a-parser.md](api/choosing-a-parser.md) — `Parser` vs `ImperativeParser`
-6. [../examples/lambda/](../examples/lambda/) — a complete grammar as reference
+6. [../grammars/lambda/](../grammars/lambda/) — a complete grammar as reference
 
 Going deeper:
 
@@ -29,9 +29,9 @@ Going deeper:
 
 Framework-level:
 
-- [../diagnostic/README.mbt.md](../diagnostic/README.mbt.md) — parser-independent structured diagnostics, source resolution, rendering, and fixes
-- [../diagnostic-moji/README.mbt.md](../diagnostic-moji/README.mbt.md) — opt-in grapheme-aware display-cell rendering for structured diagnostics
-- [../diagnostic-pretty/README.mbt.md](../diagnostic-pretty/README.mbt.md) — opt-in width-aware Unicode report layouts with semantic annotations
+- [../libs/diagnostic/core/README.mbt.md](../libs/diagnostic/core/README.mbt.md) — parser-independent structured diagnostics, source resolution, rendering, and fixes
+- [../libs/diagnostic/moji/README.mbt.md](../libs/diagnostic/moji/README.mbt.md) — opt-in grapheme-aware display-cell rendering for structured diagnostics
+- [../libs/diagnostic/pretty/README.mbt.md](../libs/diagnostic/pretty/README.mbt.md) — opt-in width-aware Unicode report layouts with semantic annotations
 - [api/choosing-a-parser.md](api/choosing-a-parser.md) — when to reach for `ImperativeParser` directly instead of the unified `Parser[Ast]`
 - [api/loom-api-specification.md](api/loom-api-specification.md) — MoonBit 1.0 `loom` API specification
 - [api/api-contract.md](api/api-contract.md) — `Parser[Ast]` API contract and stability guarantees
@@ -41,7 +41,7 @@ Framework-level:
 - [api/authoring-only-integration.md](api/authoring-only-integration.md) — keep Loom-backed editor diagnostics/projections behind an authoring facade without leaking into runtime packages
 - [api/last-good-semantic-attachment.md](api/last-good-semantic-attachment.md) — parser-attached semantic publication, independent last-good baselines, explicit settlement/retry and lifetime
 - [api/markdown-typed-angle-cst-compatibility.md](api/markdown-typed-angle-cst-compatibility.md) — package-wide #891 typed-angle CST compatibility inventory
-- [../loom/pkg.generated.mbti](../loom/pkg.generated.mbti) — generated `.mbti` signatures for the `@loom` facade
+- [../core/loom/pkg.generated.mbti](../core/loom/pkg.generated.mbti) — generated `.mbti` signatures for the `@loom` facade
 
 Language-specific:
 
@@ -233,7 +233,7 @@ Point-in-time diagnoses. Dated snapshots — verify against current code before 
 - [development/agent-docs-protocol.md](development/agent-docs-protocol.md) — coding-agent workflow for completing plans, deciding when ADRs are required, and keeping the docs index consistent
 - [development/agent-readiness.md](development/agent-readiness.md) — two-step `ready-for-agent` certification policy, validator, audit workflow, and manual/security guidance
 - [development/generated-artifact-integrity.md](development/generated-artifact-integrity.md) — explicit tracked artifact sets and deletion-safe regeneration checks
-- [../loomgen/README.md](../loomgen/README.md) — code generator for loom language plumbing (`#loom.*` annotated Token → `syntax_kind.g.mbt`)
+- [../tools/loomgen/README.md](../tools/loomgen/README.md) — code generator for loom language plumbing (`#loom.*` annotated Token → `syntax_kind.g.mbt`)
 - [decisions-needed.md](decisions-needed.md) — triage items flagged `needs-human-review`
 
 ### Examples
@@ -242,19 +242,19 @@ Each example demonstrates a different `@loom.Language` feature axis:
 
 
 - [../examples/css/](../examples/css/) — `#loom.rule` EBNF syntax `~` (Emit), `!` (EmitOr), `@until` (ErrorUntil) with parity-verified CSS declaration-list grammar
-- [../examples/lambda/README.mbt.md](../examples/lambda/README.mbt.md) — typed `SyntaxNode` views, classical recursive descent
-- [../examples/json/README.mbt.md](../examples/json/README.mbt.md) — step-based total lexing + `block_reparse_spec`
+- [../grammars/lambda/README.mbt.md](../grammars/lambda/README.mbt.md) — typed `SyntaxNode` views, classical recursive descent
+- [../grammars/json/README.mbt.md](../grammars/json/README.mbt.md) — step-based total lexing + `block_reparse_spec`
 - [../examples/json-settings/README.mbt.md](../examples/json-settings/README.mbt.md) — checked last-good semantic projection attachment (pure derived + imperative `settle`)
-- [../examples/markdown/README.mbt.md](../examples/markdown/README.mbt.md) — mode-aware lexing via `ModeLexer`
+- [../grammars/markdown/README.mbt.md](../grammars/markdown/README.mbt.md) — mode-aware lexing via `ModeLexer`
 - [../examples/jsx/README.mbt.md](../examples/jsx/README.mbt.md) — streaming-prefix error recovery, truncation-preserving lexer/parser/AST (canopy JSX plan Phase 1)
-- [../examples/moonbit/README.md](../examples/moonbit/README.md) — official MoonBit lexer adapter + coarse Loom CST skeleton
+- [../grammars/moonbit/README.md](../grammars/moonbit/README.md) — official MoonBit lexer adapter + coarse Loom CST skeleton
 - [../examples/graph-dsl/README.mbt.md](../examples/graph-dsl/README.mbt.md) — source-map/token-role graph authoring example with graph-operation lowering
-- [../examples/lambda/ROADMAP.md](../examples/lambda/ROADMAP.md) — lambda grammar expansion plans, CRDT exploration
+- [../grammars/lambda/ROADMAP.md](../grammars/lambda/ROADMAP.md) — lambda grammar expansion plans, CRDT exploration
 
 ### Sibling Utility Modules
 
-- [../text-change/README.md](../text-change/README.md) — pure contiguous text-change utilities (migrated from canopy 2026-05, #147)
-- [../moji/README.md](../moji/README.md) — UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed (migrated from canopy 2026-05, #147)
+- [../core/text-change/README.md](../core/text-change/README.md) — pure contiguous text-change utilities (migrated from canopy 2026-05, #147)
+- [../libs/moji/README.md](../libs/moji/README.md) — UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed (migrated from canopy 2026-05, #147)
 
 ### Active Plans
 
