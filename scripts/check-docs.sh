@@ -191,9 +191,7 @@ done < <(find . -name "moon.mod" \
   ! -path "*/.mooncakes/*" \
   ! -path "./.claude/*" \
   ! -path "*/.worktrees/*" \
-  ! -path "./incr/*" \
-  ! -path "./egraph/*" \
-  ! -path "./egglog/*" \
+  ! -path "./vendor/*" \
   -print0 | sort -z)
 [[ "$doctest_hits" -eq 0 ]] && ok "All packages with runnable snippets have README.mbt.md"
 
@@ -238,10 +236,7 @@ done < <(find . -name "*.md" \
   ! -path "*/.worktrees/*" \
   ! -path "*/.mooncakes/*" \
   ! -path "./docs/archive/*" \
-  ! -path "./incr/*" \
-  ! -path "./egraph/*" \
-  ! -path "./egglog/*" \
-  ! -path "./event-graph-walker/*" \
+  ! -path "./vendor/*" \
   -print0 | sort -z)
 [[ "$link_rot" -eq 0 ]] && ok "All relative links resolve"
 

@@ -4,7 +4,7 @@
 **Status:** Active — framework stable; Typed SyntaxNode views complete
 **Goal:** A reusable, language-agnostic incremental parser framework for MoonBit. Any grammar plugs in via `LanguageSpec[T,K]` and gets green tree (CST), error recovery, subtree reuse, and a reactive pipeline for free.
 
-> Lambda calculus example roadmap: [examples/lambda/ROADMAP.md](examples/lambda/ROADMAP.md)
+> Lambda calculus example roadmap: [grammars/lambda/ROADMAP.md](grammars/lambda/ROADMAP.md)
 
 ---
 
@@ -187,7 +187,7 @@ Phase 0: Reckoning                  ✅ COMPLETE (2026-02-01)
 2. **GLR or Earley parsing.** Unambiguous grammars don't need generalized parsing.
 3. **Language server protocol.** An LSP layer sits on top of the CST; out of scope here.
 4. **Evaluation / type checking.** This is a parser framework roadmap.
-5. **Lambda calculus grammar expansion.** See [examples/lambda/ROADMAP.md](examples/lambda/ROADMAP.md).
+5. **Lambda calculus grammar expansion.** See [grammars/lambda/ROADMAP.md](grammars/lambda/ROADMAP.md).
 
 ---
 

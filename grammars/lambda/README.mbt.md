@@ -1,6 +1,6 @@
 # `dowdiness/lambda`
 
-Concrete lambda-calculus implementation of [`dowdiness/loom`](../../loom/).
+Concrete lambda-calculus implementation of [`dowdiness/loom`](../../core/loom/).
 Serves as the reference grammar — any other language plugs in the same
 way.
 
@@ -31,7 +31,7 @@ For the full signature list, see [`pkg.generated.mbti`](pkg.generated.mbti).
 ## Grammar
 
 `lambda_grammar` is the single integration surface. Pass it to the
-[`@loom`](../../loom/) factories to get an `ImperativeParser` or the
+[`@loom`](../../core/loom/) factories to get an `ImperativeParser` or the
 unified reactive `Parser[@ast.Term]`:
 
 ```mbt check
@@ -68,7 +68,7 @@ Lambda's `@lexer.lex` helper wraps the step lexer in a total `LexResult`
 boundary. Invalid steps become error tokens plus structured lexer diagnostics;
 strict `tokenize` remains available for low-level tests and batch consumers.
 
-See [`@loom`'s Quick Start](../../loom/README.md#quick-start) for the
+See [`@loom`'s Quick Start](../../core/loom/README.md#quick-start) for the
 full consumer-side flow, including `apply_edit`.
 
 ## Visualization
@@ -99,7 +99,7 @@ impl @viz.DotNode for TermDotNode with ...
 unwraps transparently — callers always work with plain `@ast.Term`.
 
 The same pattern applies whenever you need to bridge two foreign
-packages. See [`viz/README.md`](../../viz/README.md) in the loom
+packages. See [`viz/README.md`](../../libs/viz/README.md) in the loom
 package for the `DotNode` trait contract.
 
 ## Roadmap
@@ -109,7 +109,7 @@ Grammar expansion plans and CRDT exploration live in
 
 ## Learn More
 
-- [`@loom` Quick Start](../../loom/README.md#quick-start) — consumer-side
+- [`@loom` Quick Start](../../core/loom/README.md#quick-start) — consumer-side
   flow including `apply_edit`
 - [Architecture overview](../../docs/architecture/overview.md) — layer
   diagram and design principles

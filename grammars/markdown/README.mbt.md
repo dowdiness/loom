@@ -1,6 +1,6 @@
 # `dowdiness/markdown`
 
-A source-aware Markdown library built on [`dowdiness/loom`](../../loom/).
+A source-aware Markdown library built on [`dowdiness/loom`](../../core/loom/).
 It provides batch and incremental producers that converge on the same detached
 semantic document.
 
@@ -398,7 +398,7 @@ workflow must use an exact version pin.
 ## Grammar
 
 `markdown_grammar` is the single integration surface. Pass it to
-[`@loom`](../../loom/) factories:
+[`@loom`](../../core/loom/) factories:
 
 ```mbt check
 ///|
@@ -560,7 +560,7 @@ moon test    # parser, lexer, mode-lexer, error recovery, source fidelity
 
 ## Learn More
 
-- [`@loom` Quick Start](../../loom/README.md#quick-start) — consumer-side
+- [`@loom` Quick Start](../../core/loom/README.md#quick-start) — consumer-side
   flow including `apply_edit`
 - [Architecture overview](../../docs/architecture/overview.md) — layer
   diagram and design principles

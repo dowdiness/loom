@@ -1,7 +1,7 @@
 # `dowdiness/moonbit-example`
 
 Skeleton integration for making the official MoonBit parser incremental with
-[`dowdiness/loom`](../../loom/).
+[`dowdiness/loom`](../../core/loom/).
 
 This example is intentionally small. It wires the official `moonbitlang/parser`
 lexer into Loom and emits a token-precise, reusable CST skeleton. It is the

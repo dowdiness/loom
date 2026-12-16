@@ -5,9 +5,9 @@ Generic incremental parser framework for MoonBit.
 `loom` turns `Grammar[T, K, Ast]` or `SyntaxGrammar[T, K]` values into
 incremental parsers that give you edit-aware lexing, a lossless green tree
 (CST), validated CST subtree reuse at grammar boundaries, error recovery, and
-reactive pipelines published as [`@incr`](../incr) input / derived cells.
+reactive pipelines published as [`@incr`](../../vendor/incr) input / derived cells.
 
-> **Status:** framework stable. See [../ROADMAP.md](../ROADMAP.md) for
+> **Status:** framework stable. See [../../ROADMAP.md](../../ROADMAP.md) for
 > in-flight work.
 
 ## Install
@@ -75,12 +75,12 @@ are styled labels whose `SourceSpan` pairs a source ID with a half-open UTF-16
 code-unit range. Diagnostics do not own source text; the caller's source
 resolver supplies a `SourceSnapshot` for the matching source ID. The portable
 value, rendering, and fix APIs are defined by the standalone
-[`dowdiness/diagnostic`](../diagnostic/) module and re-exported by Loom.
+[`dowdiness/diagnostic`](../../libs/diagnostic/core/) module and re-exported by Loom.
 
-See [`examples/lambda`](../examples/lambda/) for the full grammar used above.
-For smaller references, see [`examples/json`](../examples/json/),
-[`examples/markdown`](../examples/markdown/), and
-[`examples/moonbit`](../examples/moonbit/).
+See [`grammars/lambda`](../../grammars/lambda/) for the full grammar used above.
+For smaller references, see [`grammars/json`](../../grammars/json/),
+[`grammars/markdown`](../../grammars/markdown/), and
+[`grammars/moonbit`](../../grammars/moonbit/).
 
 ## Public API (one import)
 
@@ -138,7 +138,7 @@ compose with.
 
 Reach for `ImperativeParser` only when you do not need the reactive graph.
 
-See [`docs/api/choosing-a-parser.md`](../docs/api/choosing-a-parser.md)
+See [`docs/api/choosing-a-parser.md`](../../docs/api/choosing-a-parser.md)
 for the full decision.
 
 ## Incremental-vs-Full Parse Tests
@@ -170,10 +170,10 @@ relexing strategy.
 
 ## Learn More
 
-- [Docs index](../docs/README.md) — navigation for everything below
-- [Architecture overview](../docs/architecture/overview.md) — layer
+- [Docs index](../../docs/README.md) — navigation for everything below
+- [Architecture overview](../../docs/architecture/overview.md) — layer
   diagram and design principles
-- [ROADMAP](../ROADMAP.md) — phase status and what is next
+- [ROADMAP](../../ROADMAP.md) — phase status and what is next
 
 ## License
 

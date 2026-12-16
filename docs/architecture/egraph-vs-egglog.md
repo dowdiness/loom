@@ -107,8 +107,8 @@ Need incremental updates after edits?
 
 ## Further Reading
 
-- [egraph/docs/introduction.md](../../egraph/docs/introduction.md) — e-graph concepts, API walkthrough
-- [egraph/docs/advanced/](../../egraph/docs/advanced/) — analysis, growth control, cost functions, debugging
-- [egglog/src/README.mbt.md](../../egglog/src/README.mbt.md) — egglog database internals
-- [egglog/docs/archive/2026-03-08-egglog-design.md](../../egglog/docs/archive/2026-03-08-egglog-design.md) — egglog architecture and design decisions
+- [egraph/docs/introduction.md](../../vendor/egraph/docs/introduction.md) — e-graph concepts, API walkthrough
+- [egraph/docs/advanced/](../../vendor/egraph/docs/advanced/) — analysis, growth control, cost functions, debugging
+- [egglog/src/README.mbt.md](../../vendor/egglog/src/README.mbt.md) — egglog database internals
+- [egglog/docs/archive/2026-03-08-egglog-design.md](../../vendor/egglog/docs/archive/2026-03-08-egglog-design.md) — egglog architecture and design decisions
 - Canopy evaluator design: `canopy/docs/plans/2026-04-02-lambda-evaluator-design.md`

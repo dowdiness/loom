@@ -126,7 +126,7 @@ A typical projection pipeline is:
 
 The private IR can stay package-private; it is a boundary for recovery policy,
 missing-slot errors, and semantic lowering, not a new public API requirement.
-See the full [CST projection guide](../docs/api/projection-guide.md) for the
+See the full [CST projection guide](../../docs/api/projection-guide.md) for the
 CST → private IR → semantic model workflow and review checklist.
 
 ## Two-tree model

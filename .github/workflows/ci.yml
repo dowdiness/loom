@@ -78,10 +78,10 @@ jobs:
         target: [wasm-gc, js]
     env:
       BENCH_TARGET: ${{ matrix.target }}
-      DELIMITER_PERF_HARNESS_PATH: examples/markdown/delimiter_performance_wbtest.mbt
-      DELIMITER_PERF_ADAPTER_PATH: examples/markdown/delimiter_performance_api_wbtest.mbt
-      SOURCE_BOUND_PERF_HARNESS_PATH: examples/markdown/markdown_document_benchmark_wbtest.mbt
-      SOURCE_BOUND_PERF_ADAPTER_PATH: examples/markdown/markdown_document_benchmark_api_wbtest.mbt
+      DELIMITER_PERF_HARNESS_FILE: delimiter_performance_wbtest.mbt
+      DELIMITER_PERF_ADAPTER_FILE: delimiter_performance_api_wbtest.mbt
+      SOURCE_BOUND_PERF_HARNESS_FILE: markdown_document_benchmark_wbtest.mbt
+      SOURCE_BOUND_PERF_ADAPTER_FILE: markdown_document_benchmark_api_wbtest.mbt
     steps:
       - name: Checkout base
         uses: actions/checkout@v5
@@ -111,19 +111,22 @@ jobs:
             exit 1
           fi
 
-          source_path="perf-head/$DELIMITER_PERF_HARNESS_PATH"
+          head_md_dir="grammars/markdown"
+          base_md_dir="grammars/markdown"
+          [[ -d perf-base/examples/markdown ]] && base_md_dir="examples/markdown"
+          source_path="perf-head/$head_md_dir/$DELIMITER_PERF_HARNESS_FILE"
           snapshot_dir="$RUNNER_TEMP/markdown-delimiter-perf-harness"
           snapshot_path="$snapshot_dir/delimiter_performance_wbtest.mbt"
-          base_adapter_source="perf-base/$DELIMITER_PERF_ADAPTER_PATH"
+          base_adapter_source="perf-base/$base_md_dir/$DELIMITER_PERF_ADAPTER_FILE"
           base_adapter_snapshot="$snapshot_dir/base-delimiter-performance-api-wbtest.mbt"
-          head_adapter_source="perf-head/$DELIMITER_PERF_ADAPTER_PATH"
+          head_adapter_source="perf-head/$head_md_dir/$DELIMITER_PERF_ADAPTER_FILE"
           head_adapter_snapshot="$snapshot_dir/head-delimiter-performance-api-wbtest.mbt"
 
           git -C perf-head ls-files --error-unmatch -- \
-            "$DELIMITER_PERF_HARNESS_PATH" \
-            "$DELIMITER_PERF_ADAPTER_PATH" >/dev/null
+            "$head_md_dir/$DELIMITER_PERF_HARNESS_FILE" \
+            "$head_md_dir/$DELIMITER_PERF_ADAPTER_FILE" >/dev/null
           git -C perf-base ls-files --error-unmatch -- \
-            "$DELIMITER_PERF_ADAPTER_PATH" >/dev/null
+            "$base_md_dir/$DELIMITER_PERF_ADAPTER_FILE" >/dev/null
           for tracked_input in \
             "$source_path" \
             "$base_adapter_source" \
@@ -159,19 +162,22 @@ jobs:
         run: |
           set -euo pipefail
 
-          source_path="perf-head/$SOURCE_BOUND_PERF_HARNESS_PATH"
+          head_md_dir="grammars/markdown"
+          base_md_dir="grammars/markdown"
+          [[ -d perf-base/examples/markdown ]] && base_md_dir="examples/markdown"
+          source_path="perf-head/$head_md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE"
           snapshot_dir="$RUNNER_TEMP/markdown-source-bound-perf-harness"
           snapshot_path="$snapshot_dir/markdown_document_benchmark_wbtest.mbt"
-          base_adapter_source="perf-base/$SOURCE_BOUND_PERF_ADAPTER_PATH"
+          base_adapter_source="perf-base/$base_md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
           base_adapter_snapshot="$snapshot_dir/base-markdown-document-benchmark-api-wbtest.mbt"
-          head_adapter_source="perf-head/$SOURCE_BOUND_PERF_ADAPTER_PATH"
+          head_adapter_source="perf-head/$head_md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
           head_adapter_snapshot="$snapshot_dir/head-markdown-document-benchmark-api-wbtest.mbt"
 
           git -C perf-head ls-files --error-unmatch -- \
-            "$SOURCE_BOUND_PERF_HARNESS_PATH" \
-            "$SOURCE_BOUND_PERF_ADAPTER_PATH" >/dev/null
+            "$head_md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE" \
+            "$head_md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE" >/dev/null
           git -C perf-base ls-files --error-unmatch -- \
-            "$SOURCE_BOUND_PERF_ADAPTER_PATH" >/dev/null
+            "$base_md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE" >/dev/null
           for tracked_input in \
             "$source_path" \
             "$base_adapter_source" \
@@ -228,12 +234,18 @@ jobs:
           output_dir="$RUNNER_TEMP/markdown-ir-perf-guard/$BENCH_TARGET"
           mkdir -p "$output_dir"
 
+          md_dir_for() {
+            if [[ -d "$1/examples/markdown" ]]; then echo "examples/markdown"; else echo "grammars/markdown"; fi
+          }
+
           remove_overlay() {
             local checkout="$1"
-            rm -f "$checkout/$DELIMITER_PERF_HARNESS_PATH"
-            rm -f "$checkout/$DELIMITER_PERF_ADAPTER_PATH"
-            rm -f "$checkout/$SOURCE_BOUND_PERF_HARNESS_PATH"
-            rm -f "$checkout/$SOURCE_BOUND_PERF_ADAPTER_PATH"
+            local md_dir
+            md_dir=$(md_dir_for "$checkout")
+            rm -f "$checkout/$md_dir/$DELIMITER_PERF_HARNESS_FILE"
+            rm -f "$checkout/$md_dir/$DELIMITER_PERF_ADAPTER_FILE"
+            rm -f "$checkout/$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE"
+            rm -f "$checkout/$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
           }
 
           remove_all_overlays() {
@@ -259,31 +271,35 @@ jobs:
 
           verify_overlay() {
             local checkout="$1"
+            local md_dir
+            md_dir=$(md_dir_for "$checkout")
             local adapter_sha256="$DELIMITER_PERF_HEAD_ADAPTER_SHA256"
             if [[ "$checkout" == "perf-base" ]]; then
               adapter_sha256="$DELIMITER_PERF_BASE_ADAPTER_SHA256"
             fi
             verify_file_hash \
-              "$checkout/$DELIMITER_PERF_HARNESS_PATH" \
+              "$checkout/$md_dir/$DELIMITER_PERF_HARNESS_FILE" \
               "$DELIMITER_PERF_HARNESS_SHA256" \
               "delimiter benchmark harness overlay in $checkout" || return 1
             verify_file_hash \
-              "$checkout/$DELIMITER_PERF_ADAPTER_PATH" \
+              "$checkout/$md_dir/$DELIMITER_PERF_ADAPTER_FILE" \
               "$adapter_sha256" \
               "delimiter benchmark API adapter overlay in $checkout" || return 1
           }
           verify_source_bound_overlay() {
             local checkout="$1"
+            local md_dir
+            md_dir=$(md_dir_for "$checkout")
             local adapter_sha256="$SOURCE_BOUND_PERF_HEAD_ADAPTER_SHA256"
             if [[ "$checkout" == "perf-base" ]]; then
               adapter_sha256="$SOURCE_BOUND_PERF_BASE_ADAPTER_SHA256"
             fi
             verify_file_hash \
-              "$checkout/$SOURCE_BOUND_PERF_HARNESS_PATH" \
+              "$checkout/$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE" \
               "$SOURCE_BOUND_PERF_HARNESS_SHA256" \
               "source-bound benchmark harness overlay in $checkout" || return 1
             verify_file_hash \
-              "$checkout/$SOURCE_BOUND_PERF_ADAPTER_PATH" \
+              "$checkout/$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE" \
               "$adapter_sha256" \
               "source-bound benchmark API adapter overlay in $checkout" || return 1
           }
@@ -317,14 +333,16 @@ jobs:
               "$source_adapter_snapshot" \
               "$source_adapter_sha256" \
               "source-bound benchmark API adapter snapshot" || return 1
+            local md_dir
+            md_dir=$(md_dir_for "$checkout")
             install -m 0644 "$DELIMITER_PERF_HARNESS_SNAPSHOT" \
-              "$checkout/$DELIMITER_PERF_HARNESS_PATH"
+              "$checkout/$md_dir/$DELIMITER_PERF_HARNESS_FILE"
             install -m 0644 "$adapter_snapshot" \
-              "$checkout/$DELIMITER_PERF_ADAPTER_PATH"
+              "$checkout/$md_dir/$DELIMITER_PERF_ADAPTER_FILE"
             install -m 0644 "$SOURCE_BOUND_PERF_HARNESS_SNAPSHOT" \
-              "$checkout/$SOURCE_BOUND_PERF_HARNESS_PATH"
+              "$checkout/$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE"
             install -m 0644 "$source_adapter_snapshot" \
-              "$checkout/$SOURCE_BOUND_PERF_ADAPTER_PATH"
+              "$checkout/$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
             verify_overlay "$checkout"
             verify_source_bound_overlay "$checkout"
           }
@@ -619,42 +637,42 @@ jobs:
       matrix:
         include:
           - name: diagnostic
-            path: diagnostic
+            path: libs/diagnostic/core
           - name: diagnostic-moji
-            path: diagnostic-moji
+            path: libs/diagnostic/moji
           - name: diagnostic-pretty
-            path: diagnostic-pretty
+            path: libs/diagnostic/pretty
           - name: diagnostic-consumer-fixture
-            path: fixtures/diagnostic_consumer
+            path: tests/fixtures/diagnostic_consumer
           - name: diagnostic-pretty-consumer-fixture
-            path: fixtures/diagnostic_pretty_consumer
+            path: tests/fixtures/diagnostic_pretty_consumer
           - name: loom
-            path: loom
+            path: core/loom
           - name: viz
-            path: viz
+            path: libs/viz
           - name: text-change
-            path: text-change
+            path: libs/text-change
           - name: moji
-            path: moji
+            path: libs/moji
           - name: seam
-            path: seam
+            path: core/seam
           - name: pretty
-            path: pretty
+            path: libs/pretty
           - name: loomgen
-            path: loomgen
-          - name: examples-lambda
-            path: examples/lambda
-          - name: examples-json
-            path: examples/json
+            path: tools/loomgen
+          - name: grammars-lambda
+            path: grammars/lambda
+          - name: grammars-json
+            path: grammars/json
           - name: examples-json-settings
             path: examples/json-settings
-          - name: examples-markdown
-            path: examples/markdown
-          - name: examples-jsx
-            path: examples/jsx
+          - name: grammars-markdown
+            path: grammars/markdown
+          - name: grammars-jsx
+            path: grammars/jsx
           - name: incr
-            path: incr
-            format_path: incr/incr
+            path: vendor/incr
+            format_path: vendor/incr/incr
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -680,22 +698,22 @@ jobs:
 
       - name: Verify Markdown Unicode data regenerated
         if: matrix.name == 'examples-markdown'
-        working-directory: examples/markdown
+        working-directory: grammars/markdown
         run: |
           python3 tools/gen_unicode_punctuation_symbol.py
           moon fmt unicode_punctuation_symbol.mbt
           ../../scripts/check-generated-artifacts.sh \
-            examples/markdown/tools/DerivedGeneralCategory-16.0.0.txt \
-            examples/markdown/tools/UNICODE-LICENSE.txt \
-            examples/markdown/tools/gen_unicode_punctuation_symbol.py \
-            examples/markdown/unicode_punctuation_symbol.mbt
+            grammars/markdown/tools/DerivedGeneralCategory-16.0.0.txt \
+            grammars/markdown/tools/UNICODE-LICENSE.txt \
+            grammars/markdown/tools/gen_unicode_punctuation_symbol.py \
+            grammars/markdown/unicode_punctuation_symbol.mbt
           node tools/update_commonmark_emphasis_fixtures.mjs
           moon fmt commonmark_emphasis_html_fixture_data_test.mbt
           ../../scripts/check-generated-artifacts.sh \
-            examples/markdown/tools/commonmark-0.31.2-spec.json \
-            examples/markdown/tools/commonmark_html_fixture_overrides.json \
-            examples/markdown/tools/update_commonmark_emphasis_fixtures.mjs \
-            examples/markdown/commonmark_emphasis_html_fixture_data_test.mbt
+            grammars/markdown/tools/commonmark-0.31.2-spec.json \
+            grammars/markdown/tools/commonmark_html_fixture_overrides.json \
+            grammars/markdown/tools/update_commonmark_emphasis_fixtures.mjs \
+            grammars/markdown/commonmark_emphasis_html_fixture_data_test.mbt
 
   fmt-check-submodules:
     name: Format Check ${{ matrix.name }}
@@ -705,8 +723,8 @@ jobs:
       matrix:
         include:
           - name: egglog
-            path: egglog
-            format_path: egglog/src
+            path: vendor/egglog
+            format_path: vendor/egglog/src
     env:
       NEW_MOON_MOD: '0'
     steps:
@@ -746,75 +764,75 @@ jobs:
       matrix:
         include:
           - name: diagnostic
-            path: diagnostic
+            path: libs/diagnostic/core
             module: dowdiness/diagnostic
           - name: diagnostic-moji
-            path: diagnostic-moji
+            path: libs/diagnostic/moji
             module: dowdiness/diagnostic_moji
           - name: diagnostic-pretty
-            path: diagnostic-pretty
+            path: libs/diagnostic/pretty
             module: dowdiness/diagnostic_pretty
           - name: diagnostic-consumer-fixture
-            path: fixtures/diagnostic_consumer
+            path: tests/fixtures/diagnostic_consumer
             module: dowdiness/diagnostic-consumer-fixture
           - name: diagnostic-pretty-consumer-fixture
-            path: fixtures/diagnostic_pretty_consumer
+            path: tests/fixtures/diagnostic_pretty_consumer
             module: dowdiness/diagnostic-pretty-consumer-fixture
           - name: loom
-            path: loom
+            path: core/loom
             module: dowdiness/loom
           - name: viz
-            path: viz
+            path: libs/viz
             module: dowdiness/loom_viz
           - name: text-change
-            path: text-change
+            path: libs/text-change
             module: dowdiness/text_change
           - name: moji
-            path: moji
+            path: libs/moji
             module: dowdiness/moji
           - name: seam
-            path: seam
+            path: core/seam
             module: dowdiness/seam
           - name: pretty
-            path: pretty
+            path: libs/pretty
             module: dowdiness/pretty
-          - name: examples-lambda
-            path: examples/lambda
+          - name: grammars-lambda
+            path: grammars/lambda
             module: dowdiness/lambda
-          - name: examples-json
-            path: examples/json
+          - name: grammars-json
+            path: grammars/json
             module: dowdiness/json
           - name: examples-json-settings
             path: examples/json-settings
             module: dowdiness/json-settings
-          - name: examples-markdown
-            path: examples/markdown
+          - name: grammars-markdown
+            path: grammars/markdown
             module: dowdiness/markdown
-          - name: examples-html
-            path: examples/html
+          - name: grammars-html
+            path: grammars/html
             module: dowdiness/html
             target: native
-          - name: examples-css
-            path: examples/css
+          - name: grammars-css
+            path: grammars/css
             module: dowdiness/css-example
             target: native
           - name: examples-graph-dsl
             path: examples/graph-dsl
             module: dowdiness/graph-dsl
             target: native
-          - name: examples-moonbit
-            path: examples/moonbit
+          - name: grammars-moonbit
+            path: grammars/moonbit
             module: dowdiness/moonbit-example
             target: native
-          - name: examples-jsx
-            path: examples/jsx
+          - name: grammars-jsx
+            path: grammars/jsx
             module: dowdiness/jsx
             target: native
           - name: incr
-            path: incr
+            path: vendor/incr
             module: ''
           - name: loomgen
-            path: loomgen
+            path: tools/loomgen
             module: dowdiness/loomgen
             target: native
     steps:
@@ -848,7 +866,7 @@ jobs:
 
       - name: moon check incr library
         if: matrix.name == 'incr'
-        run: moon check incr/incr --deny-warn
+        run: moon check vendor/incr/incr --deny-warn
 
       - name: moon test
         if: matrix.name != 'incr'
@@ -865,7 +883,7 @@ jobs:
 
       - name: moon test incr library
         if: matrix.name == 'incr'
-        working-directory: incr
+        working-directory: vendor/incr
         run: |
           moon test -p dowdiness/incr/cells --deny-warn
           moon test -p dowdiness/incr/tests --deny-warn
@@ -873,12 +891,12 @@ jobs:
 
       - name: Native Markdown CST safety regression
         if: matrix.name == 'examples-markdown'
-        working-directory: examples/markdown
+        working-directory: grammars/markdown
         run: moon test native_regression_test.mbt --target native --deny-warn
 
       - name: Native CommonMark audit taxonomy
         if: matrix.name == 'examples-markdown'
-        working-directory: examples/markdown
+        working-directory: grammars/markdown
         run: moon test src/tools/commonmark_html_audit --target native --deny-warn
 
   test-modules-submodules:
@@ -892,7 +910,7 @@ jobs:
       matrix:
         include:
           - name: egglog
-            path: egglog
+            path: vendor/egglog
     env:
       NEW_MOON_MOD: '0'
     steps:
@@ -952,11 +970,11 @@ jobs:
 
       - name: Build loomgen
         working-directory: .
-        run: moon build loomgen --target native --deny-warn
+        run: moon build tools/loomgen --target native --deny-warn
 
       - name: Run loomgen unit and QuickCheck tests
         working-directory: .
-        run: moon test loomgen --target native --deny-warn
+        run: moon test tools/loomgen --target native --deny-warn
 
   all-checks-passed:
     name: All Checks Passed

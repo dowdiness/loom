@@ -1,6 +1,6 @@
 # `dowdiness/jsx`
 
-Simplified JSX parser example for [`dowdiness/loom`](../../loom/), designed
+Simplified JSX parser example for [`dowdiness/loom`](../../core/loom/), designed
 for **streaming prefixes**: an LLM emits JSX-like markup token by token, and
 every prefix — including cuts mid-tag-name, mid-string, or mid-expression —
 must parse to a tree that keeps all already-seen content, so a UI can grow

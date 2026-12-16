@@ -14,10 +14,7 @@ DOC_EXCLUDE_PREFIXES = (
     ".claude",
     "docs/archive",
     "docs/decisions",
-    "incr",
-    "egglog",
-    "egraph",
-    "event-graph-walker",
+    "vendor",
     ".mooncakes",
     ".worktrees",
 )
@@ -40,32 +37,36 @@ def default_alias(package_path: str) -> str:
     return tail.split("@")[0]
 
 
+_MODULE_ROOTS: dict[str, Path] | None = None
+
+
+def _discover_module_roots() -> dict[str, Path]:
+    global _MODULE_ROOTS
+    if _MODULE_ROOTS is not None:
+        return _MODULE_ROOTS
+    roots: dict[str, Path] = {}
+    name_re = re.compile(r'^name\s*=\s*"([^"]+)"', re.MULTILINE)
+    for mod in sorted(ROOT.rglob("moon.mod")):
+        rel_str = "/" + mod.relative_to(ROOT).as_posix()
+        if any(skip in rel_str for skip in PKG_SKIP_PREFIXES):
+            continue
+        m = name_re.search(mod.read_text(encoding="utf-8", errors="ignore"))
+        if m:
+            roots[m.group(1)] = mod.parent
+    _MODULE_ROOTS = roots
+    return roots
+
+
 def package_dir_for_path(package_path: str) -> Path | None:
-    rel = package_path
-    if rel.startswith("dowdiness/"):
-        rel = rel[len("dowdiness/") :]
-
-    candidates: list[Path] = []
-    if package_path.startswith("dowdiness/loom/"):
-        candidates.append(ROOT / "loom" / package_path[len("dowdiness/loom/") :])
-    if rel.startswith("lambda/"):
-        candidates.append(ROOT / "examples" / rel)
-    if rel.startswith("json/"):
-        candidates.append(ROOT / "examples" / rel)
-    if rel.startswith("markdown/"):
-        candidates.append(ROOT / "examples" / rel)
-    if rel.startswith("html/"):
-        candidates.append(ROOT / "examples" / rel)
-    if rel == "incr":
-        candidates.append(ROOT / "incr" / "incr")
-    elif rel.startswith("incr/"):
-        candidates.append(ROOT / "incr" / rel)
-
-    candidates.append(ROOT / rel)
-
-    for candidate in candidates:
-        if (candidate / "pkg.generated.mbti").is_file():
-            return candidate
+    roots = _discover_module_roots()
+    for mod_name, mod_dir in roots.items():
+        if package_path == mod_name:
+            if (mod_dir / "pkg.generated.mbti").is_file():
+                return mod_dir
+        elif package_path.startswith(mod_name + "/"):
+            sub = mod_dir / package_path[len(mod_name) + 1 :]
+            if (sub / "pkg.generated.mbti").is_file():
+                return sub
     return None
 
 

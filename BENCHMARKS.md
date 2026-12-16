@@ -8,7 +8,7 @@ Performance benchmarks for the incremental parser implementation.
 
 ```bash
 # Run all parser benchmarks (recommended, from repo root)
-(cd examples/lambda && moon bench --release --target wasm-gc)
+(cd grammars/lambda && moon bench --release --target wasm-gc)
 
 # Run all tests (non-benchmark tests only, from repo root)
 moon test --package parser
@@ -23,7 +23,7 @@ backend, which runs these benchmarks about 3-5x slower.
 
 The checked-in baseline covers the active benchmark packages discovered by
 Moon's enclosing root `moon.work` workspace when the command is launched from
-`examples/lambda`. This includes benchmark packages from e-graph, incr, loom,
+`grammars/lambda`. This includes benchmark packages from e-graph, incr, loom,
 seam, and the lambda example.
 The 105 event-graph-walker benchmark rows that were present in the July 5
 baseline were retired when that module was removed from `moon.work` in

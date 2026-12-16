@@ -1,9 +1,9 @@
 # `dowdiness/json-settings`
 
 A **tested, copyable** example of the *last-good semantic projection attachment*
-pattern for [`dowdiness/loom`](../../loom/).
+pattern for [`dowdiness/loom`](../../core/loom/).
 
-It reuses [`@json.json_language`](../json/) and layers a small **settings
+It reuses [`@json.json_language`](../../grammars/json/) and layers a small **settings
 document** on top: a flat JSON object mapping string keys to numbers, enforcing
 three rules the grammar cannot —
 

@@ -124,10 +124,10 @@ There is no parser-local mode setter. Use the `ModeLexer`/`ModeRelexFactory`
 boundary for persistent lexical modes. The rationale is recorded in the
 [accepted lex-mode lifecycle decision](../decisions/2026-07-26-parser-context-lex-mode-lifecycle.md).
 
-The checked mixed-context recipe is in [`loom/lexer.mbt`](../../loom/lexer.mbt).
-Related in-repository recipes cover [Markdown code fences](../../examples/markdown/lexer.mbt),
-[Markdown's container-local parser angle plan](../../examples/markdown/inline_parser.mbt),
-[HTML raw text](../../examples/html/lexer.mbt), and [JSX opaque braces](../../examples/jsx/lexer.mbt).
+The checked mixed-context recipe is in [`loom/lexer.mbt`](../../core/loom/lexer.mbt).
+Related in-repository recipes cover [Markdown code fences](../../grammars/markdown/lexer.mbt),
+[Markdown's container-local parser angle plan](../../grammars/markdown/inline_parser.mbt),
+[HTML raw text](../../grammars/html/lexer.mbt), and [JSX opaque braces](../../grammars/jsx/lexer.mbt).
 
 ## Recovery And Progress
 

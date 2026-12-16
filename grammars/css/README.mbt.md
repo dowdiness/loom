@@ -19,7 +19,7 @@ Regenerate `token/token_impls.g.mbt` and `syntax/syntax_kind.mbt` via `loomgen`:
 
 ```bash
 moon run loomgen --target native -- \
-  examples/css/token/token.mbt \
-  --term examples/css/term_kind.mbt \
-  examples/css/token examples/css/syntax
+  grammars/css/token/token.mbt \
+  --term grammars/css/term_kind.mbt \
+  grammars/css/token grammars/css/syntax
 ```
