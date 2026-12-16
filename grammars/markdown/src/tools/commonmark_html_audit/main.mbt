@@ -302,7 +302,7 @@ fn CommonMarkSpecExample::assessment(
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-audit:" + self.example.to_string(),
   )
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, self.markdown)
+  let (cst, diagnostics) = @cst.parse(source_id, self.markdown)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
