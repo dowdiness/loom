@@ -48,8 +48,14 @@ priv trait ProjectionScope {
 /// Span-bearing direct child element (`SyntaxToken` or `SyntaxNode`) used by
 /// generic cardinality validation without per-element-kind duplication.
 priv trait PositionedElement {
+  fn element_kind() -> ProjectionShapeElement
   fn element_start(Self) -> Int32
   fn element_end(Self) -> Int32
+}
+
+///|
+impl PositionedElement for SyntaxToken with fn element_kind() {
+  TokenElement
 }
 
 ///|
@@ -60,6 +66,11 @@ impl PositionedElement for SyntaxToken with fn element_start(self) {
 ///|
 impl PositionedElement for SyntaxToken with fn element_end(self) {
   self.end()
+}
+
+///|
+impl PositionedElement for SyntaxNode with fn element_kind() {
+  ChildElement
 }
 
 ///|
@@ -80,27 +91,25 @@ priv enum CardinalityScan[T] {
 }
 
 ///|
-/// Single-pass zero-allocation cardinality scan over a lazy iterator.
+fn[T : PositionedElement] CardinalityScan::push(
+  self : CardinalityScan[T],
+  item : T,
+) -> CardinalityScan[T] {
+  match self {
+    Empty => One(item)
+    One(first) =>
+      Many(count=2, start=first.element_start(), end=item.element_end())
+    Many(count~, start~, ..) =>
+      Many(count=count + 1, start~, end=item.element_end())
+  }
+}
+
+///|
+/// Single-pass cardinality scan over a lazy iterator via `CardinalityScan::push`.
 fn[T : PositionedElement] scan_cardinality(
   iter : Iter[T],
 ) -> CardinalityScan[T] {
-  let mut first : T? = None
-  let mut count = 0
-  let mut first_start = 0
-  let mut last_end = 0
-  for item in iter {
-    if count == 0 {
-      first = Some(item)
-      first_start = item.element_start()
-    }
-    last_end = item.element_end()
-    count += 1
-  }
-  match first {
-    None => Empty
-    Some(item) if count == 1 => One(item)
-    Some(_) => Many(count~, start=first_start, end=last_end)
-  }
+  iter.fold(init=Empty, CardinalityScan::push)
 }
 
 ///|
@@ -131,7 +140,6 @@ fn[S : ProjectionScope, T : PositionedElement] scope_expect_none(
   scope : S,
   iter : Iter[T],
   kind : RawKind,
-  element : ProjectionShapeElement,
   message~ : String,
 ) -> Unit raise ProjectionShapeError {
   match scan_cardinality(iter) {
@@ -140,7 +148,7 @@ fn[S : ProjectionScope, T : PositionedElement] scope_expect_none(
       raise scope_shape_error(
         scope,
         kind,
-        element,
+        T::element_kind(),
         ExpectedZero,
         1,
         span=(item.element_start(), item.element_end()),
@@ -150,7 +158,7 @@ fn[S : ProjectionScope, T : PositionedElement] scope_expect_none(
       raise scope_shape_error(
         scope,
         kind,
-        element,
+        T::element_kind(),
         ExpectedZero,
         count,
         span=(start, end),
@@ -164,7 +172,6 @@ fn[S : ProjectionScope, T : PositionedElement] scope_optional(
   scope : S,
   iter : Iter[T],
   kind : RawKind,
-  element : ProjectionShapeElement,
   message~ : String,
 ) -> T? raise ProjectionShapeError {
   match scan_cardinality(iter) {
@@ -174,7 +181,7 @@ fn[S : ProjectionScope, T : PositionedElement] scope_optional(
       raise scope_shape_error(
         scope,
         kind,
-        element,
+        T::element_kind(),
         ExpectedOptional,
         count,
         span=(start, end),
@@ -188,18 +195,24 @@ fn[S : ProjectionScope, T : PositionedElement] scope_required(
   scope : S,
   iter : Iter[T],
   kind : RawKind,
-  element : ProjectionShapeElement,
   message~ : String,
 ) -> T raise ProjectionShapeError {
   match scan_cardinality(iter) {
     One(item) => item
     Empty =>
-      raise scope_shape_error(scope, kind, element, ExpectedOne, 0, message~)
+      raise scope_shape_error(
+        scope,
+        kind,
+        T::element_kind(),
+        ExpectedOne,
+        0,
+        message~,
+      )
     Many(count~, start~, end~) =>
       raise scope_shape_error(
         scope,
         kind,
-        element,
+        T::element_kind(),
         ExpectedOne,
         count,
         span=(start, end),
@@ -209,26 +222,24 @@ fn[S : ProjectionScope, T : PositionedElement] scope_required(
 }
 
 ///|
-fn[S : ProjectionScope, T] scope_required_many(
+fn[S : ProjectionScope, T : PositionedElement] scope_required_many(
   scope : S,
   iter : Iter[T],
   kind : RawKind,
-  element : ProjectionShapeElement,
   message~ : String,
 ) -> Array[T] raise ProjectionShapeError {
   let matches = iter.to_array()
-  if matches.length() > 0 {
-    matches
-  } else {
+  guard !matches.is_empty() else {
     raise scope_shape_error(
       scope,
       kind,
-      element,
+      T::element_kind(),
       ExpectedAtLeastOne,
       0,
       message~,
     )
   }
+  matches
 }
 
 ///|
@@ -249,7 +260,7 @@ pub fn[K : ToRawKind] SyntaxNode::expect_no_tokens_of_kind(
   message~ : String,
 ) -> Unit raise ProjectionShapeError {
   let raw = kind.to_raw()
-  scope_expect_none(self, self.tokens_of_kind(raw), raw, TokenElement, message~)
+  scope_expect_none(self, self.tokens_of_kind(raw), raw, message~)
 }
 
 ///|
@@ -260,7 +271,7 @@ pub fn[K : ToRawKind] SyntaxNode::optional_token_of_kind(
   message~ : String,
 ) -> SyntaxToken? raise ProjectionShapeError {
   let raw = kind.to_raw()
-  scope_optional(self, self.tokens_of_kind(raw), raw, TokenElement, message~)
+  scope_optional(self, self.tokens_of_kind(raw), raw, message~)
 }
 
 ///|
@@ -271,7 +282,7 @@ pub fn[K : ToRawKind] SyntaxNode::required_token_of_kind(
   message~ : String,
 ) -> SyntaxToken raise ProjectionShapeError {
   let raw = kind.to_raw()
-  scope_required(self, self.tokens_of_kind(raw), raw, TokenElement, message~)
+  scope_required(self, self.tokens_of_kind(raw), raw, message~)
 }
 
 ///|
@@ -282,13 +293,7 @@ pub fn[K : ToRawKind] SyntaxNode::required_tokens_of_kind(
   message~ : String,
 ) -> Array[SyntaxToken] raise ProjectionShapeError {
   let raw = kind.to_raw()
-  scope_required_many(
-    self,
-    self.tokens_of_kind(raw),
-    raw,
-    TokenElement,
-    message~,
-  )
+  scope_required_many(self, self.tokens_of_kind(raw), raw, message~)
 }
 
 ///|
@@ -299,13 +304,7 @@ pub fn[K : ToRawKind] SyntaxNode::expect_no_children_of_kind(
   message~ : String,
 ) -> Unit raise ProjectionShapeError {
   let raw = kind.to_raw()
-  scope_expect_none(
-    self,
-    self.children_of_kind(raw),
-    raw,
-    ChildElement,
-    message~,
-  )
+  scope_expect_none(self, self.children_of_kind(raw), raw, message~)
 }
 
 ///|
@@ -316,7 +315,7 @@ pub fn[K : ToRawKind] SyntaxNode::optional_child_of_kind(
   message~ : String,
 ) -> SyntaxNode? raise ProjectionShapeError {
   let raw = kind.to_raw()
-  scope_optional(self, self.children_of_kind(raw), raw, ChildElement, message~)
+  scope_optional(self, self.children_of_kind(raw), raw, message~)
 }
 
 ///|
@@ -327,7 +326,7 @@ pub fn[K : ToRawKind] SyntaxNode::required_child_of_kind(
   message~ : String,
 ) -> SyntaxNode raise ProjectionShapeError {
   let raw = kind.to_raw()
-  scope_required(self, self.children_of_kind(raw), raw, ChildElement, message~)
+  scope_required(self, self.children_of_kind(raw), raw, message~)
 }
 
 ///|
@@ -338,13 +337,7 @@ pub fn[K : ToRawKind] SyntaxNode::required_children_of_kind(
   message~ : String,
 ) -> Array[SyntaxNode] raise ProjectionShapeError {
   let raw = kind.to_raw()
-  scope_required_many(
-    self,
-    self.children_of_kind(raw),
-    raw,
-    ChildElement,
-    message~,
-  )
+  scope_required_many(self, self.children_of_kind(raw), raw, message~)
 }
 
 ///|

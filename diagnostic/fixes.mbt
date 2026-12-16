@@ -134,16 +134,14 @@ pub fn DiagnosticFix::apply(
     }
   })
   let builder = StringBuilder(capacity=source_length)
-  let mut cursor = 0
-  for edit in self.edits {
+  for edit in self.edits; cursor = 0 {
     let range = edit.span.range
-    builder.write_stringview(
-      source.legacy_view(start=cursor, end=range.start.value),
-    )
+    builder.write_stringview(source[cursor:range.start.value])
     builder.write_string(edit.replacement)
-    cursor = range.end.value
+    continue range.end.value
+  } nobreak {
+    builder.write_stringview(source[cursor:])
   }
-  builder.write_stringview(source.legacy_view(start=cursor))
   builder.to_string()
 }
 
