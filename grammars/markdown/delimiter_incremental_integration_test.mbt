@@ -34,10 +34,10 @@ fn assert_delimiter_incremental_projection_parity(
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
   let incremental_block = parser_block_ast(incremental)
   let fresh_block = parser_block_ast(fresh)
-  let incremental_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let incremental_ir = @ir.from_syntax_with_diagnostics(
     source_id, incremental_syntax, incremental_diagnostics,
   )
-  let fresh_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let fresh_ir = @ir.from_syntax_with_diagnostics(
     source_id, fresh_syntax, fresh_diagnostics,
   )
   let incremental_roles = @roles.project(incremental_syntax)
@@ -56,12 +56,10 @@ fn assert_delimiter_incremental_projection_parity(
     )
   }
   inspect(
-    @markdown.experimental_markdown_ir_to_block(incremental_ir),
+    @ir.to_block(incremental_ir),
     content=@debug.to_string(incremental_block),
   )
-  let actual_html = @markdown.experimental_markdown_ir_to_commonmark_html(
-    incremental_ir,
-  )
+  let actual_html = @ir.to_commonmark_html(incremental_ir)
   guard actual_html == expected_html else {
     fail(
       "unexpected incremental CommonMark HTML: " +

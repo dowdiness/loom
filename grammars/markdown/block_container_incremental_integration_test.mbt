@@ -26,29 +26,26 @@ fn assert_block_container_incremental_parity(
   )
   assert_eq(fresh.diagnostics().read_or_abort(), direct_diagnostics)
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
-  let incremental_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let incremental_ir = @ir.from_syntax_with_diagnostics(
     source_id,
     incremental_syntax,
     incremental.diagnostics().read_or_abort(),
   )
-  let fresh_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let fresh_ir = @ir.from_syntax_with_diagnostics(
     source_id,
     fresh_syntax,
     fresh.diagnostics().read_or_abort(),
   )
-  let direct_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let direct_ir = @ir.from_syntax_with_diagnostics(
     source_id, direct_syntax, direct_diagnostics,
   )
   assert_eq(incremental_ir, fresh_ir)
   assert_eq(fresh_ir, direct_ir)
   assert_eq(
-    @markdown.experimental_markdown_ir_to_commonmark_html(incremental_ir),
-    @markdown.experimental_markdown_ir_to_commonmark_html(fresh_ir),
+    @ir.to_commonmark_html(incremental_ir),
+    @ir.to_commonmark_html(fresh_ir),
   )
-  assert_eq(
-    @markdown.experimental_markdown_ir_to_commonmark_html(fresh_ir),
-    @markdown.experimental_markdown_ir_to_commonmark_html(direct_ir),
-  )
+  assert_eq(@ir.to_commonmark_html(fresh_ir), @ir.to_commonmark_html(direct_ir))
   markdown_incremental_edit_reuse_count(source_id, label, source, edit, updated)
 }
 
@@ -69,12 +66,12 @@ fn direct_commonmark_html(
   source : String,
 ) -> String {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
   )
-  @markdown.experimental_markdown_ir_to_commonmark_html(ir)
+  @ir.to_commonmark_html(ir)
 }
 
 ///|
@@ -168,15 +165,12 @@ test "block container core: indentation boundary edits preserve fresh parser and
     let parser = @reactive.ReactiveParser(source_id, case.source, @cst.language)
     apply_test_edit(parser, case.edit, case.updated)
     let syntax = parser.syntax_tree().read_or_abort()
-    let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+    let ir = @ir.from_syntax_with_diagnostics(
       source_id,
       syntax,
       parser.diagnostics().read_or_abort(),
     )
-    assert_eq(
-      @markdown.experimental_markdown_ir_to_commonmark_html(ir),
-      case.expected_html,
-    )
+    assert_eq(@ir.to_commonmark_html(ir), case.expected_html)
   }
 }
 

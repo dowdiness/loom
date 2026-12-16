@@ -114,13 +114,13 @@ test "nested blockquote stack: lazy marker omission retains syntactic depth" {
   let source = "> > > alpha\n> > beta\n> gamma\nlazy\n"
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_eq(nested_blockquote_stack_max_quote_depth(cst), 3)
-  let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
-    experimental_markdown_ir_to_commonmark_html(ir),
+    @ir.to_commonmark_html(ir),
     content=(
       #|<blockquote>
       #|<blockquote>
@@ -144,13 +144,13 @@ test "nested blockquote stack: inline content keeps CommonMark semantics" {
     @diagnostic.SourceId("markdown-nested-blockquote-stack-html"),
     source,
   )
-  let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(
     @diagnostic.SourceId("markdown-nested-blockquote-stack-html"),
     @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
-    experimental_markdown_ir_to_commonmark_html(ir),
+    @ir.to_commonmark_html(ir),
     content=(
       #|<blockquote>
       #|<blockquote>
@@ -170,13 +170,13 @@ test "nested blockquote stack: repeated depth owns following block transitions" 
   )
   let source = "> > alpha\n> > # heading\n"
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
-    experimental_markdown_ir_to_commonmark_html(ir),
+    @ir.to_commonmark_html(ir),
     content=(
       #|<blockquote>
       #|<blockquote>
@@ -196,13 +196,13 @@ test "nested blockquote stack: shallower block transition retains outer quotes" 
   )
   let source = "> > > alpha\n> > # beta\n"
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
-    experimental_markdown_ir_to_commonmark_html(ir),
+    @ir.to_commonmark_html(ir),
     content=(
       #|<blockquote>
       #|<blockquote>
@@ -224,13 +224,13 @@ test "nested blockquote stack: setext and list blocks retain repeated depth" {
   )
   let source = "> > alpha\n> > ---\n> > - item\n"
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
-    experimental_markdown_ir_to_commonmark_html(ir),
+    @ir.to_commonmark_html(ir),
     content=(
       #|<blockquote>
       #|<blockquote>
@@ -284,13 +284,13 @@ test "nested blockquote stack: list-owned indentation retains repeated quote" {
   )
   let source = "- item\n    > > one\n    > > two\n"
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
-    experimental_markdown_ir_to_commonmark_html(ir),
+    @ir.to_commonmark_html(ir),
     content=(
       #|<ul>
       #|<li>item
@@ -319,13 +319,13 @@ test "nested blockquote stack: list-owned indentation accepts its column range" 
   )
   let source = "- item\n    > > one\n     > > two\n\t> > three\n"
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
   )
   inspect(
-    experimental_markdown_ir_to_commonmark_html(ir),
+    @ir.to_commonmark_html(ir),
     content=(
       #|<ul>
       #|<li>item

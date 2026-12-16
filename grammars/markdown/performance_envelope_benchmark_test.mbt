@@ -72,7 +72,7 @@ fn bench_perf_ast(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   b.bench(fn() {
     b.keep(
-      @markdown.parse_block_ast(
+      @ir.parse_block_ast(
         @diagnostic.SourceId("markdown-perf-envelope"),
         source,
       ),
@@ -84,7 +84,7 @@ fn bench_perf_ast(b : @bench.T, count : Int32) -> Unit {
 fn bench_perf_fold(b : @bench.T, count : Int32) -> Unit {
   let syntax = perf_syntax(perf_paragraph_doc(count))
   b.bench(fn() {
-    let fold = @loom.CstFold(@markdown.markdown_fold_node)
+    let fold = @loom.CstFold(@ir.fold_node)
     b.keep(fold.fold(syntax.cst_node()))
   })
 }
@@ -94,10 +94,7 @@ fn bench_perf_ir(b : @bench.T, count : Int32) -> Unit {
   let syntax = perf_syntax(perf_paragraph_doc(count))
   b.bench(fn() {
     b.keep(
-      @markdown.experimental_markdown_ir_from_syntax(
-        @diagnostic.SourceId("markdown-perf-envelope"),
-        syntax,
-      ),
+      @ir.from_syntax(@diagnostic.SourceId("markdown-perf-envelope"), syntax),
     )
   })
 }

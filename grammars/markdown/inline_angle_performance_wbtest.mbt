@@ -164,7 +164,7 @@ fn benchmark_inline_html_cst_ir(
 ) -> Unit {
   b.bench(() => {
     let (cst, diagnostics) = @cst.parse(source_id, source)
-    let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
+    let ir = @ir.from_syntax_with_diagnostics(
       source_id,
       @seam.SyntaxNode(cst),
       diagnostics,

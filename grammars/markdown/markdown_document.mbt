@@ -7,7 +7,7 @@ pub struct MarkdownDocument {
   priv source_id : @diagnostic.SourceId
   priv source : String
   priv diagnostics : @loom.DiagnosticSet
-  priv ir : MarkdownIR
+  priv ir : @ir.Node
   priv node_marker : Ref[Unit]
 }
 
@@ -19,16 +19,10 @@ pub struct MarkdownDocument {
 pub fn parse(
   source : String,
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
-  extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
+  extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> MarkdownDocument {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = experimental_markdown_ir_from_syntax_core(
-    source_id,
-    @seam.SyntaxNode(cst),
-    source,
-    Some(diagnostics),
-    extensions,
-  )
+  let ir = @ir.from_cst(source_id, cst, source, Some(diagnostics), extensions~)
   { source_id, source, diagnostics, ir, node_marker: Ref::Ref(()), }
 }
 
@@ -36,7 +30,7 @@ pub fn parse(
 /// Build a document from one parser-owned complete snapshot.
 fn markdown_document_from_snapshot(
   snapshot : @loom.ParseSnapshot,
-  ir : MarkdownIR,
+  ir : @ir.Node,
 ) -> MarkdownDocument {
   {
     source_id: snapshot.source_id,
@@ -78,11 +72,11 @@ pub fn MarkdownDocument::semantic_read(
 /// One detached semantic read of a source-aware Markdown document.
 pub struct MarkdownSemanticRead {
   priv document : MarkdownDocument
-  priv ir : MarkdownIR
+  priv ir : @ir.Node
 }
 
 ///|
-pub fn MarkdownSemanticRead::ir(self : MarkdownSemanticRead) -> MarkdownIR {
+pub fn MarkdownSemanticRead::ir(self : MarkdownSemanticRead) -> @ir.Node {
   self.ir
 }
 
@@ -107,14 +101,14 @@ pub(all) enum MarkdownSemanticSelectionKind {
 /// An opaque source selection retained from one `MarkdownSemanticRead`.
 pub struct MarkdownSemanticSelection {
   priv read : MarkdownSemanticRead
-  priv origin : MarkdownIROrigin
+  priv origin : @ir.Origin
 }
 
 ///|
 fn markdown_semantic_selection_origin(
-  node : MarkdownIR,
+  node : @ir.Node,
   kind : MarkdownSemanticSelectionKind,
-) -> MarkdownIROrigin? {
+) -> @ir.Origin? {
   match kind {
     WholeNode => Some(node.origin())
     Content =>
@@ -188,7 +182,7 @@ pub fn MarkdownSemanticRead::selection(
 pub fn markdown_semantic_read_to_block(
   read : MarkdownSemanticRead,
 ) -> @ast.Block {
-  markdown_ir_to_block_with_source(read.ir, Some(read.document.source))
+  @ir.to_block_with_source(read.ir, Some(read.document.source))
 }
 
 ///|
@@ -196,13 +190,7 @@ pub fn markdown_semantic_read_to_block(
 pub fn markdown_semantic_read_to_mdast_json_with_positions(
   read : MarkdownSemanticRead,
 ) -> Json {
-  markdown_ir_to_mdast_json(
-    read.ir,
-    Some({
-      line_index: @diagnostic.LineIndex(read.document.source),
-      source: read.document.source,
-    }),
-  )
+  @ir.to_mdast_json_with_positions(read.ir, read.document.source)
 }
 
 ///|
@@ -210,7 +198,7 @@ pub fn markdown_semantic_read_to_mdast_json_with_positions(
 pub fn markdown_semantic_read_preserve_rewrite(
   read : MarkdownSemanticRead,
 ) -> String {
-  experimental_markdown_ir_preserve_rewrite(read.ir, read.document.source)
+  @ir.preserve_rewrite(read.ir, read.document.source)
 }
 
 ///|
@@ -219,7 +207,7 @@ pub fn markdown_semantic_read_local_transform_rewrite(
   selection : MarkdownSemanticSelection,
   replacement_text~ : String,
 ) -> String {
-  experimental_markdown_ir_local_transform_rewrite(
+  @ir.local_transform_rewrite(
     selection.read.ir,
     selection.read.document.source,
     target_origin=selection.origin,

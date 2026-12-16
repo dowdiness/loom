@@ -1,7 +1,7 @@
 ///|
 test "literal fallback: unclosed bold delimiter" {
   inspect(
-    @markdown.parse_block_ast(
+    @ir.parse_block_ast(
       @diagnostic.SourceId("markdown-error-recovery-unclosed-bold"),
       "**unclosed\n",
     ),
@@ -14,7 +14,7 @@ test "literal fallback: unclosed bold delimiter" {
 ///|
 test "literal fallback: unclosed link opener" {
   inspect(
-    @markdown.parse_block_ast(
+    @ir.parse_block_ast(
       @diagnostic.SourceId("markdown-error-recovery-unclosed-link"),
       "[unclosed\n",
     ),
@@ -30,7 +30,7 @@ test "literal fallback: unclosed link opener" {
 ///|
 test "error recovery: unclosed code fence" {
   inspect(
-    @markdown.parse_block_ast(
+    @ir.parse_block_ast(
       @diagnostic.SourceId("markdown-error-recovery-unclosed-fence"),
       "```\ncode without close\n",
     ),
@@ -43,7 +43,7 @@ test "error recovery: unclosed code fence" {
 ///|
 test "error recovery: unmatched code-span run stays literal" {
   inspect(
-    @markdown.parse_block_ast(
+    @ir.parse_block_ast(
       @diagnostic.SourceId("markdown-error-recovery-unmatched-code-span"),
       "``unclosed *em*\n",
     ),

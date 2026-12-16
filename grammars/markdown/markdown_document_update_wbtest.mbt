@@ -22,13 +22,10 @@ fn document_update_match_indexes(
 fn assert_document_update_matches_direct(
   parser : @reactive.ReactiveParser,
   update : MarkdownDocumentUpdate,
-  extensions : MarkdownExtensions,
+  extensions : @ir.Extensions,
 ) -> Unit raise {
   let snapshot = parser.snapshot().read_or_abort()
-  let direct = experimental_markdown_ir_from_syntax_snapshot(
-    snapshot,
-    extensions~,
-  )
+  let direct = @ir.from_syntax_snapshot(snapshot, extensions~)
   assert_eq(update.document().semantic_read().ir(), direct)
   assert_eq(
     update.top_level_blocks(previous=None).length(),
@@ -81,11 +78,7 @@ test "document updates expose only unchanged direct-previous blocks" {
   let changed = document_update_replace(source, beta, 1, "Z")
   apply_test_edit(parser, TestEdit::replace(beta, beta + 1, beta + 1), changed)
   let update = updates.document_update()
-  assert_document_update_matches_direct(
-    parser,
-    update,
-    MarkdownExtensions::none(),
-  )
+  assert_document_update_matches_direct(parser, update, @ir.Extensions::none())
   assert_eq(
     document_update_match_indexes(update, Some(initial.as_previous())),
     [Some(0), None, Some(2)],
@@ -172,7 +165,7 @@ test "document updates hide matches for insert delete move and definitions" {
 ///|
 test "document updates preserve task semantics and recover after fallback" {
   let source = "- [ ] first task\n\nParagraph alpha.\n\nTail omega.\n"
-  let extensions = MarkdownExtensions::task_list()
+  let extensions = @ir.Extensions::task_list()
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-task-list"),
     source,
@@ -277,22 +270,6 @@ test "document updates hide matches while diagnostics are present" {
     [None, None],
   )
   ignore(initial)
-}
-
-///|
-test "document update match validation rejects duplicate and invalid indexes" {
-  assert_eq(validated_document_update_matches([Some(0), Some(0)], Some(2)), [
-    None,
-    None,
-  ])
-  assert_eq(validated_document_update_matches([Some(0), Some(2)], Some(2)), [
-    None,
-    None,
-  ])
-  assert_eq(validated_document_update_matches([Some(1), Some(0)], Some(2)), [
-    Some(1),
-    Some(0),
-  ])
 }
 
 ///|

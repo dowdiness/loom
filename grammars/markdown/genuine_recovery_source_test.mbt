@@ -3,7 +3,7 @@ fn genuine_recovery_source_ir(
   source_id : @diagnostic.SourceId,
   source : String,
   diagnostics~ : @loom.DiagnosticSet = @loom.DiagnosticSet::empty(),
-) -> @markdown.MarkdownIR {
+) -> @ir.Node {
   let error = try! @seam.CstNode(
     @seam.ToRawKind::to_raw(@syntax.SyntaxKind::ErrorNode),
     [
@@ -19,7 +19,7 @@ fn genuine_recovery_source_ir(
     @seam.ToRawKind::to_raw(@syntax.SyntaxKind::DocumentNode),
     [@seam.CstElement::Node(error)],
   )
-  @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(root),
     diagnostics,
@@ -52,19 +52,13 @@ test "genuine parser recovery preserves exact source and separates diagnostics" 
     }
     _ => fail("expected one recovered document child")
   }
-  assert_eq(
-    @markdown.experimental_markdown_ir_to_commonmark_html(ir),
-    "𐐀&lt;unexpected&gt;",
-  )
-  let mdast = @markdown.experimental_markdown_ir_to_mdast_json(ir).stringify()
+  assert_eq(@ir.to_commonmark_html(ir), "𐐀&lt;unexpected&gt;")
+  let mdast = @ir.to_mdast_json(ir).stringify()
   assert_true(mdast.contains("mdastRecovered"))
   assert_true(mdast.contains("\"value\":\"𐐀<unexpected>\""))
+  assert_eq(@ir.preserve_rewrite(ir, source), source)
   assert_eq(
-    @markdown.experimental_markdown_ir_preserve_rewrite(ir, source),
-    source,
-  )
-  assert_eq(
-    @markdown.experimental_markdown_ir_local_transform_rewrite(
+    @ir.local_transform_rewrite(
       ir,
       source,
       target_origin=ir.children()[0].origin(),
@@ -72,12 +66,8 @@ test "genuine parser recovery preserves exact source and separates diagnostics" 
     ),
     "replacement",
   )
-  assert_eq(
-    @markdown.experimental_markdown_ir_canonical_format(source_id, ir),
-    source,
-  )
-  match
-    @markdown.experimental_markdown_ir_canonical_format_checked(source_id, ir) {
+  assert_eq(@ir.canonical_format(source_id, ir), source)
+  match @ir.canonical_format_checked(source_id, ir) {
     Err(OpaqueNode(Recovered, Some(_))) => ()
     _ => fail("checked formatting must reject genuine recovery")
   }

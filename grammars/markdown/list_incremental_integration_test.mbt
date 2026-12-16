@@ -1,10 +1,6 @@
 ///|
-fn list_incremental_html(ir : @markdown.MarkdownIR) -> String raise {
-  match
-    @markdown.experimental_markdown_ir_to_commonmark_html_with_raw_html_policy(
-      ir,
-      Escape,
-    ) {
+fn list_incremental_html(ir : @ir.Node) -> String raise {
+  match @ir.to_commonmark_html_with_raw_html_policy(ir, Escape) {
     Ok(html) => html
     Err(error) => fail(@debug.to_string(error))
   }
@@ -51,17 +47,17 @@ fn assert_list_incremental_parity(
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
   assert_eq(@roles.project(fresh_syntax), @roles.project(direct_syntax))
-  let incremental_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let incremental_ir = @ir.from_syntax_with_diagnostics(
     source_id,
     incremental_syntax,
     incremental.diagnostics().read_or_abort(),
   )
-  let fresh_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let fresh_ir = @ir.from_syntax_with_diagnostics(
     source_id,
     fresh_syntax,
     fresh.diagnostics().read_or_abort(),
   )
-  let direct_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let direct_ir = @ir.from_syntax_with_diagnostics(
     source_id, direct_syntax, direct_diagnostics,
   )
   assert_eq(incremental_ir, fresh_ir)

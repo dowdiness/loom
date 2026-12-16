@@ -255,7 +255,7 @@ fn bench_perf_residual_cst(b : @bench.T, source : String) -> Unit {
 fn bench_perf_residual_ast(b : @bench.T, source : String) -> Unit {
   b.bench(fn() {
     b.keep(
-      @markdown.parse_block_ast(
+      @ir.parse_block_ast(
         @diagnostic.SourceId("markdown-performance-residual"),
         source,
       ),
@@ -267,7 +267,7 @@ fn bench_perf_residual_ast(b : @bench.T, source : String) -> Unit {
 fn bench_perf_residual_direct_block(b : @bench.T, source : String) -> Unit {
   let syntax = perf_residual_syntax(source)
   b.bench(fn() {
-    let fold = @loom.CstFold(@markdown.markdown_fold_node)
+    let fold = @loom.CstFold(@ir.fold_node)
     b.keep(fold.fold(syntax.cst_node()))
   })
 }
@@ -275,7 +275,7 @@ fn bench_perf_residual_direct_block(b : @bench.T, source : String) -> Unit {
 ///|
 fn perf_residual_recursive_block(root : @seam.SyntaxNode) -> @ast.Block {
   fn lower(node : @seam.CstNode) -> @ast.Block {
-    @markdown.markdown_fold_node(node, lower)
+    @ir.fold_node(node, lower)
   }
   lower(root.cst_node())
 }
@@ -291,7 +291,7 @@ fn bench_perf_residual_ir_construction(b : @bench.T, source : String) -> Unit {
   let syntax = perf_residual_syntax(source)
   b.bench(fn() {
     b.keep(
-      @markdown.experimental_markdown_ir_from_syntax(
+      @ir.from_syntax(
         @diagnostic.SourceId("markdown-performance-residual"),
         syntax,
       ),
@@ -301,22 +301,22 @@ fn bench_perf_residual_ir_construction(b : @bench.T, source : String) -> Unit {
 
 ///|
 fn bench_perf_residual_ir_adapter(b : @bench.T, source : String) -> Unit {
-  let ir = @markdown.experimental_markdown_ir_from_syntax(
+  let ir = @ir.from_syntax(
     @diagnostic.SourceId("markdown-performance-residual"),
     perf_residual_syntax(source),
   )
-  b.bench(fn() { b.keep(@markdown.experimental_markdown_ir_to_block(ir)) })
+  b.bench(fn() { b.keep(@ir.to_block(ir)) })
 }
 
 ///|
 fn bench_perf_residual_ir_block(b : @bench.T, source : String) -> Unit {
   let syntax = perf_residual_syntax(source)
   b.bench(fn() {
-    let ir = @markdown.experimental_markdown_ir_from_syntax(
+    let ir = @ir.from_syntax(
       @diagnostic.SourceId("markdown-performance-residual"),
       syntax,
     )
-    b.keep(@markdown.experimental_markdown_ir_to_block(ir))
+    b.keep(@ir.to_block(ir))
   })
 }
 

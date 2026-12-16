@@ -65,12 +65,9 @@ fn assert_markdown_property_heading_case(
     @diagnostic.SourceId("markdown-ir-property-document"),
     source,
   )
+  inspect(@ir.preserve_rewrite(ir, source), content=source)
   inspect(
-    @markdown.experimental_markdown_ir_preserve_rewrite(ir, source),
-    content=source,
-  )
-  inspect(
-    @markdown.experimental_markdown_ir_canonical_format(
+    @ir.canonical_format(
       @diagnostic.SourceId("markdown-ir-property-document"),
       ir,
     ),
@@ -81,7 +78,7 @@ fn assert_markdown_property_heading_case(
       match heading.content_origin() {
         Some(origin) => {
           let replacement = markdown_property_safe_text("Renamed", seed)
-          let local_rewrite = @markdown.experimental_markdown_ir_local_transform_rewrite(
+          let local_rewrite = @ir.local_transform_rewrite(
             ir,
             source,
             target_origin=origin,
@@ -91,7 +88,7 @@ fn assert_markdown_property_heading_case(
           inspect(local_rewrite != source, content="true")
           inspect(
             local_rewrite !=
-            @markdown.experimental_markdown_ir_canonical_format(
+            @ir.canonical_format(
               @diagnostic.SourceId("markdown-ir-property-document"),
               ir,
             ),
@@ -119,17 +116,14 @@ fn assert_markdown_property_list_case(
     @diagnostic.SourceId("markdown-ir-property-document"),
     source,
   )
-  inspect(
-    @markdown.experimental_markdown_ir_preserve_rewrite(ir, source),
-    content=source,
-  )
-  let canonical = @markdown.experimental_markdown_ir_canonical_format(
+  inspect(@ir.preserve_rewrite(ir, source), content=source)
+  let canonical = @ir.canonical_format(
     @diagnostic.SourceId("markdown-ir-property-document"),
     ir,
   )
   inspect(canonical, content=canonical_source)
   inspect(
-    @markdown.experimental_markdown_ir_canonical_format(
+    @ir.canonical_format(
       @diagnostic.SourceId("markdown-ir-property-document"),
       markdown_ir_from_source(
         @diagnostic.SourceId("markdown-ir-property-document"),
@@ -146,7 +140,7 @@ fn assert_markdown_property_list_case(
           for i = 0; i < items.length(); i = i + 1 {
             let item = items[i]
             inspect(
-              @markdown.experimental_markdown_ir_preserve_rewrite(item, source),
+              @ir.preserve_rewrite(item, source),
               content=markdown_property_list_item_source(seed, i),
             )
           }
@@ -165,7 +159,7 @@ fn assert_markdown_property_list_case(
                   "changed",
                   seed + target_index,
                 )
-                let local_rewrite = @markdown.experimental_markdown_ir_local_transform_rewrite(
+                let local_rewrite = @ir.local_transform_rewrite(
                   ir,
                   source,
                   target_origin=origin,

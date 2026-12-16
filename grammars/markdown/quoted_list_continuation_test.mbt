@@ -62,10 +62,7 @@ test "quoted list item keeps hard breaks in the same container" {
 }
 
 ///|
-fn first_descendant_of_kind(
-  node : @markdown.MarkdownIR,
-  kind : String,
-) -> @markdown.MarkdownIR? {
+fn first_descendant_of_kind(node : @ir.Node, kind : String) -> @ir.Node? {
   if node.kind_tag() == kind {
     return Some(node)
   }
@@ -97,9 +94,7 @@ test "quoted list continuation keeps CST ownership and lossless text" {
     let ir = @markdown.parse(source).semantic_read().ir()
     assert_eq(
       ir,
-      @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
-        source_id, root, diagnostics,
-      ),
+      @ir.from_syntax_with_diagnostics(source_id, root, diagnostics),
     )
     // The first list item owns the continuation line.
     let item = first_descendant_of_kind(ir, "ListItem").unwrap()

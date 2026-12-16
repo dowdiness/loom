@@ -278,7 +278,7 @@ fn load_spec_examples(path : String) -> LoadedCorpus raise {
 }
 
 ///|
-fn markdown_ir_assistance(ir : @markdown.MarkdownIR) -> MarkdownIRAssistance {
+fn markdown_ir_assistance(ir : @ir.Node) -> MarkdownIRAssistance {
   let mut assistance = MarkdownIRAssistance::{
     unsupported: ir.is_unsupported(),
     malformed_raw: ir.is_raw(),
@@ -303,15 +303,15 @@ fn CommonMarkSpecExample::assessment(
     "markdown-commonmark-html-audit:" + self.example.to_string(),
   )
   let (cst, diagnostics) = @cst.parse(source_id, self.markdown)
-  let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
   )
   let (actual, adapter_policy_rejected) = match
-    @markdown.experimental_markdown_ir_to_commonmark_html_with_raw_html_policy(
+    @ir.to_commonmark_html_with_raw_html_policy(
       ir,
-      @markdown.Passthrough,
+      @ir.Passthrough,
     ) {
     Ok(html) => (html, false)
     Err(_) => ("", true)

@@ -9,16 +9,13 @@ fn assert_commonmark_fenced_indent_strip(
   )
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
-  let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
   )
   let actual = match
-    @markdown.experimental_markdown_ir_to_commonmark_html_with_raw_html_policy(
-      ir,
-      Passthrough,
-    ) {
+    @ir.to_commonmark_html_with_raw_html_policy(ir, Passthrough) {
     Ok(html) => html
     Err(_) => abort("Passthrough raw HTML policy cannot reject valid HTML")
   }

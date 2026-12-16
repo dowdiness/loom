@@ -14,28 +14,17 @@ fn assert_inline_angle_parser_matches_fresh(
   assert_eq(syntax, fresh_syntax)
   assert_eq(diagnostics, fresh_diagnostics)
   assert_eq(parser_block_ast(parser), parser_block_ast(fresh))
-  let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
-    source_id, syntax, diagnostics,
-  )
-  let fresh_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let ir = @ir.from_syntax_with_diagnostics(source_id, syntax, diagnostics)
+  let fresh_ir = @ir.from_syntax_with_diagnostics(
     source_id, fresh_syntax, fresh_diagnostics,
   )
   assert_eq(ir, fresh_ir)
   assert_eq(@roles.project(syntax), @roles.project(fresh_syntax))
-  assert_eq(
-    @markdown.experimental_markdown_ir_to_mdast_json(ir),
-    @markdown.experimental_markdown_ir_to_mdast_json(fresh_ir),
-  )
-  let html = @markdown.experimental_markdown_ir_to_commonmark_html_with_raw_html_policy(
-    ir,
-    Passthrough,
-  )
+  assert_eq(@ir.to_mdast_json(ir), @ir.to_mdast_json(fresh_ir))
+  let html = @ir.to_commonmark_html_with_raw_html_policy(ir, Passthrough)
   assert_eq(
     html,
-    @markdown.experimental_markdown_ir_to_commonmark_html_with_raw_html_policy(
-      fresh_ir,
-      Passthrough,
-    ),
+    @ir.to_commonmark_html_with_raw_html_policy(fresh_ir, Passthrough),
   )
   assert_eq(html, Ok(expected_html))
 }
@@ -248,24 +237,24 @@ test "inline angle index invalidation is isolated across parser sessions" {
     fresh_b.syntax_tree().read_or_abort(),
   )
   assert_eq(
-    @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+    @ir.from_syntax_with_diagnostics(
       source_id_a,
       parser_a.syntax_tree().read_or_abort(),
       parser_a.diagnostics().read_or_abort(),
     ),
-    @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+    @ir.from_syntax_with_diagnostics(
       source_id_a,
       fresh_a.syntax_tree().read_or_abort(),
       fresh_a.diagnostics().read_or_abort(),
     ),
   )
   assert_eq(
-    @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+    @ir.from_syntax_with_diagnostics(
       source_id_b,
       parser_b.syntax_tree().read_or_abort(),
       parser_b.diagnostics().read_or_abort(),
     ),
-    @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+    @ir.from_syntax_with_diagnostics(
       source_id_b,
       fresh_b.syntax_tree().read_or_abort(),
       fresh_b.diagnostics().read_or_abort(),

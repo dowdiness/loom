@@ -11,8 +11,8 @@ fn direct_block_from_syntax_parser(
   parser : @reactive.ReactiveParser,
 ) -> @ast.Block {
   let snapshot = parser.snapshot().read_or_abort()
-  @markdown.experimental_markdown_ir_to_block(
-    @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  @ir.to_block(
+    @ir.from_syntax_with_diagnostics(
       parser.source_id(),
       snapshot.syntax,
       snapshot.diagnostics,
@@ -36,7 +36,7 @@ test "markdown projection attachment matches the direct Block adapter" {
   let parser = projection_attachment_test_parser(
     source_id, "# heading [ref]\n\nparagraph\n\n[ref]: /url \"title\"\n",
   )
-  let attachment = @markdown.attach_markdown_projection(parser)
+  let attachment = @ir.attach_projection(parser)
   assert_eq(attachment.projection(), direct_block_from_syntax_parser(parser))
   attachment.dispose()
 }
@@ -47,7 +47,7 @@ test "markdown projection attachment stays in parity across edit and reversal" {
   let source = "alpha [x]\n\nbeta\n\n[x]: /one\n"
   let updated = "alpha [x]\n\nBETA\n\n[x]: /two\n"
   let parser = projection_attachment_test_parser(source_id, source)
-  let attachment = @markdown.attach_markdown_projection(parser)
+  let attachment = @ir.attach_projection(parser)
   apply_test_edit(
     parser,
     TestEdit(0, source.length(), updated.length()),
@@ -79,7 +79,7 @@ test "markdown projection attachment matches fresh Block families and recovery" 
       "markdown-projection-attachment-family-" + index.to_string(),
     )
     let parser = projection_attachment_test_parser(source_id, source)
-    let attachment = @markdown.attach_markdown_projection(parser)
+    let attachment = @ir.attach_projection(parser)
     apply_test_edit(
       parser,
       TestEdit(0, source.length(), updated.length()),
@@ -102,7 +102,7 @@ test "markdown projection attachment disposal is idempotent" {
     @diagnostic.SourceId("markdown-projection-attachment-dispose"),
     "# heading\n",
   )
-  let attachment = @markdown.attach_markdown_projection(parser)
+  let attachment = @ir.attach_projection(parser)
   ignore(attachment.projection())
   attachment.dispose()
   attachment.dispose()
@@ -115,7 +115,7 @@ test "markdown projection attachment exposes immutable ReadOnlyArray Block value
     @diagnostic.SourceId("markdown-projection-attachment-detached"),
     "# heading\n\nparagraph\n",
   )
-  let attachment = @markdown.attach_markdown_projection(parser)
+  let attachment = @ir.attach_projection(parser)
   match attachment.projection() {
     Document(children) => {
       let readonly_children : ReadOnlyArray[@ast.Block] = children
@@ -135,7 +135,7 @@ test "derive_ast with ReadOnlyArray Block backdates on trivia and no-op edits" {
   let mut fold_calls = 0
   let ast = parser.derive_ast(fn(node, recurse) {
     fold_calls += 1
-    @markdown.markdown_fold_node(node, recurse)
+    @ir.fold_node(node, recurse)
   })
   let mut downstream_runs = 0
   let block_count = @incr.Derived(

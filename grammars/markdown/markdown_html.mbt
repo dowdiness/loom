@@ -3,5 +3,5 @@
 ///
 /// Raw HTML is escaped by default.
 pub fn html(document : MarkdownDocument) -> String {
-  experimental_markdown_ir_to_commonmark_html(document.ir)
+  @ir.to_commonmark_html(document.ir)
 }
