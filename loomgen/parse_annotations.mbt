@@ -114,8 +114,7 @@ fn is_single_string_arg(args : @list.List[@syntax.ConstrParam]?) -> Bool {
 
 ///|
 fn parse_annotations(source : String) -> Result[AnnotatedEnums, String] {
-  let normalized = normalize_anno_lines(source)
-  let (impls, diagnostics) = @parser.parse_string(normalized)
+  let (impls, diagnostics) = @parser.parse_string(source)
   if diagnostics.length() > 0 {
     let msgs = diagnostics.map(fn(r) { Show::to_string(r.loc) + ": " + r.msg })
     return Err(msgs.join("; "))
@@ -628,51 +627,6 @@ fn validate_term_enum(variants : Array[VariantDecl]) -> Result[Unit, String] {
     }
   }
   Ok(())
-}
-
-///|
-/// Split a single `#`-prefixed line containing multiple annotations onto
-/// separate lines in one pass via `lexmatch`, ignoring `#` inside string
-/// literals or `//` line comments.
-fn split_anno_line(out : StringBuilder, line : StringView) -> Unit {
-  lexmatch line {
-    (re"^[ \t]*#" as prefix, after=rest) => {
-      let indent = prefix[:prefix.length() - 1]
-      let tail = for seg = line[indent.length():], cursor = rest {
-        lexmatch cursor {
-          (re"^(?:[^\"/#]|\"(?:[^\"\\]|\\.)*\")+", after=next) =>
-            continue seg, next
-          (re"^#", after=next) => {
-            let split_len = seg.length() - cursor.length()
-            out.write_stringview(indent)
-            out.write_stringview(seg[:split_len].trim())
-            out.write_char('\n')
-            continue cursor, next
-          }
-          (re"^//", after=_) => break seg
-          (re"^/", after=next) => continue seg, next
-          _ => break seg
-        }
-      }
-      out.write_stringview(indent)
-      out.write_stringview(tail)
-    }
-    _ => out.write_stringview(line)
-  }
-}
-
-///|
-/// Prepass: split lines with multiple `#`-delimited annotations onto separate
-/// lines so the MoonBit parser preserves each `#loom.*` attribute.
-fn normalize_anno_lines(source : String) -> String {
-  let out = StringBuilder(capacity=source.length())
-  for i, line in source.split("\n") {
-    if i > 0 {
-      out.write_char('\n')
-    }
-    split_anno_line(out, line)
-  }
-  out.to_string()
 }
 
 ///|

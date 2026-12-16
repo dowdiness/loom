@@ -124,9 +124,10 @@ fn lambda_expect(
       )
       let span = @diagnostic.SourceSpan(ctx.source_id(), range)
       let fix = try! @diagnostic.DiagnosticFix(
+        ctx.source_id(),
         "Insert missing else branch",
         @diagnostic.FixApplicability::Always,
-        [@diagnostic.TextReplacement(span, replacement)],
+        [@diagnostic.TextReplacement(range, replacement)],
       )
       ctx.report(
         @diagnostic.Diagnostic(

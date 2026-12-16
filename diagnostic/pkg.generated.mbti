@@ -21,12 +21,11 @@ pub fn DiagnosticBuildError::to_repr(Self) -> @debug.Repr
 #derive(Eq, @debug.Debug)
 pub suberror DiagnosticFixError {
   EmptyDiagnosticFix
-  MultiSourceDiagnosticFix(SourceId, SourceId)
-  OverlappingDiagnosticFixEdits(SourceSpan, SourceSpan)
-  DuplicateDiagnosticFixInsertion(SourceSpan, SourceSpan)
+  OverlappingDiagnosticFixEdits(TextRange, TextRange)
+  DuplicateDiagnosticFixInsertion(TextRange, TextRange)
   DiagnosticFixSourceMismatch(SourceId, SourceId)
-  DiagnosticFixRangeOutOfBounds(SourceSpan, Int32)
-  DiagnosticFixInvalidUtf16Boundary(SourceSpan)
+  DiagnosticFixRangeOutOfBounds(TextRange, Int32)
+  DiagnosticFixInvalidUtf16Boundary(TextRange)
 }
 pub fn DiagnosticFixError::equal(Self, Self) -> Bool
 pub fn DiagnosticFixError::not_equal(Self, Self) -> Bool
@@ -76,12 +75,13 @@ pub fn DiagnosticCode::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 type DiagnosticFix
-pub fn DiagnosticFix::DiagnosticFix(String, FixApplicability, Array[TextReplacement]) -> Self raise DiagnosticFixError
+pub fn DiagnosticFix::DiagnosticFix(SourceId, String, FixApplicability, Array[TextReplacement]) -> Self raise DiagnosticFixError
 pub fn DiagnosticFix::applicability(Self) -> FixApplicability
 pub fn DiagnosticFix::apply(Self, SourceId, String) -> String raise DiagnosticFixError
 pub fn DiagnosticFix::edits(Self) -> Array[TextReplacement]
 pub fn DiagnosticFix::equal(Self, Self) -> Bool
 pub fn DiagnosticFix::not_equal(Self, Self) -> Bool
+pub fn DiagnosticFix::source_id(Self) -> SourceId
 pub fn DiagnosticFix::title(Self) -> String
 pub fn DiagnosticFix::to_repr(Self) -> @debug.Repr
 
@@ -225,11 +225,11 @@ pub fn TextRange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 type TextReplacement
-pub fn TextReplacement::TextReplacement(SourceSpan, String) -> Self
+pub fn TextReplacement::TextReplacement(TextRange, String) -> Self
 pub fn TextReplacement::equal(Self, Self) -> Bool
 pub fn TextReplacement::not_equal(Self, Self) -> Bool
+pub fn TextReplacement::range(Self) -> TextRange
 pub fn TextReplacement::replacement(Self) -> String
-pub fn TextReplacement::span(Self) -> SourceSpan
 pub fn TextReplacement::to_repr(Self) -> @debug.Repr
 
 // Type aliases

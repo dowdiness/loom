@@ -254,9 +254,9 @@ test "projection token cardinality helpers accept exactly one direct token" {
   let call = SyntaxNode(
     CstNode(call_kind, [CstElement::Token(CstToken::CstToken(number_kind, "2"))]),
   )
-  let tok = call.required_token_of_kind(number_kind, message="one number")
+  let tok = call.token_query(number_kind).required(message="one number")
   inspect(tok.text(), content="2")
-  let opt = call.optional_token_of_kind(RawKind(99), message="optional missing")
+  let opt = call.token_query(RawKind(99)).optional(message="optional missing")
   inspect(opt is None, content="true")
 }
 
@@ -276,7 +276,7 @@ test "projection token cardinality helpers reject malformed direct slots" {
     ]),
   )
 
-  try call.expect_no_tokens_of_kind(comma_kind, message="no comma") catch {
+  try call.token_query(comma_kind).expect_none(message="no comma") catch {
     ProjectionShapeError(
       message~,
       element~,
@@ -296,9 +296,7 @@ test "projection token cardinality helpers reject malformed direct slots" {
   } noraise {
     _ => fail("direct comma should be rejected")
   }
-  try
-    call.optional_token_of_kind(number_kind, message="optional number")
-  catch {
+  try call.token_query(number_kind).optional(message="optional number") catch {
     ProjectionShapeError(expectation~, actual~, start~, end~, ..) => {
       inspect(expectation == ExpectedOptional, content="true")
       inspect(actual, content="2")
@@ -308,14 +306,14 @@ test "projection token cardinality helpers reject malformed direct slots" {
   } noraise {
     _ => fail("two direct numbers should reject optional cardinality")
   }
-  let tokens = call.required_tokens_of_kind(number_kind, message="numbers")
+  let tokens = call.token_query(number_kind).required_many(message="numbers")
   inspect(tokens.length(), content="2")
   inspect(tokens[0].text(), content="1")
   inspect(tokens[1].text(), content="2")
 
   let empty = SyntaxNode(CstNode(call_kind, []))
   try
-    empty.required_tokens_of_kind(number_kind, message="required tokens")
+    empty.token_query(number_kind).required_many(message="required tokens")
   catch {
     ProjectionShapeError(message~, expectation~, actual~, start~, end~, ..) => {
       inspect(message, content="required tokens")
@@ -339,10 +337,9 @@ test "projection token cardinality helpers do not accept nested callback tokens"
   ])
   let call = SyntaxNode(CstNode(method_kind, [CstElement::Node(callback)]))
   try
-    call.required_token_of_kind(
-      number_kind,
-      message="expected direct numeric argument",
-    )
+    call
+    .token_query(number_kind)
+    .required(message="expected direct numeric argument")
   catch {
     ProjectionShapeError(message~, actual~, start~, end~, ..) => {
       inspect(message, content="expected direct numeric argument")
@@ -377,10 +374,10 @@ test "projection child cardinality helpers preserve direct child ranges" {
     ]),
   )
 
-  let node = root.required_child_of_kind(other_kind, message="one other")
+  let node = root.child_query(other_kind).required(message="one other")
   inspect(node.start(), content="2")
   inspect(node.end(), content="3")
-  try root.optional_child_of_kind(child_kind, message="optional child") catch {
+  try root.child_query(child_kind).optional(message="optional child") catch {
     ProjectionShapeError(element~, expectation~, actual~, start~, end~, ..) => {
       inspect(element == ChildElement, content="true")
       inspect(expectation == ExpectedOptional, content="true")
@@ -392,7 +389,7 @@ test "projection child cardinality helpers preserve direct child ranges" {
     _ => fail("two children should reject optional cardinality")
   }
   inspect(root.child_of_kind(other_kind) is Some(_), content="true")
-  root.expect_no_children_of_kind(RawKind(99), message="none")
+  root.child_query(RawKind(99)).expect_none(message="none")
 }
 
 ///|

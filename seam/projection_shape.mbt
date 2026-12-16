@@ -1,5 +1,5 @@
 ///|
-/// Kind of direct child element being validated by projection shape helpers.
+/// Kind of direct child element being validated by projection shape queries.
 #derive(Debug, Eq)
 pub(all) enum ProjectionShapeElement {
   TokenElement
@@ -7,7 +7,7 @@ pub(all) enum ProjectionShapeElement {
 }
 
 ///|
-/// Cardinality expected by a projection shape helper.
+/// Cardinality expected by a projection shape query.
 #derive(Debug, Eq)
 pub(all) enum ProjectionShapeExpectation {
   ExpectedZero
@@ -17,7 +17,7 @@ pub(all) enum ProjectionShapeExpectation {
 }
 
 ///|
-/// Structured error raised by projection shape helpers.
+/// Structured error raised by `ElementQuery` cardinality validators.
 ///
 /// `message` is supplied by the projection author so language-specific error
 /// text stays at the projection layer. `start` and `end` identify the source
@@ -38,48 +38,41 @@ pub(all) suberror ProjectionShapeError {
 }
 
 ///|
-/// Internal direct-child query scope shared by `SyntaxNode` and `ElementGroup`.
-priv trait ProjectionScope {
-  fn scope_node_kind(Self) -> RawKind
-  fn scope_span(Self) -> (Int32, Int32)
-}
-
-///|
-/// Span-bearing direct child element (`SyntaxToken` or `SyntaxNode`) used by
-/// generic cardinality validation without per-element-kind duplication.
-priv trait PositionedElement {
+/// Sealed trait for span-bearing direct child elements (`SyntaxToken` and
+/// `SyntaxNode`) validated through `ElementQuery`.
+pub trait PositionedElement {
   fn element_kind() -> ProjectionShapeElement
   fn element_start(Self) -> Int32
   fn element_end(Self) -> Int32
 }
 
 ///|
-impl PositionedElement for SyntaxToken with fn element_kind() {
+pub impl PositionedElement for SyntaxToken with fn element_kind() {
   TokenElement
 }
 
 ///|
-impl PositionedElement for SyntaxToken with fn element_start(self) {
+pub impl PositionedElement for SyntaxToken with fn element_start(self) {
   self.start()
 }
 
 ///|
-impl PositionedElement for SyntaxToken with fn element_end(self) {
+pub impl PositionedElement for SyntaxToken with fn element_end(self) {
   self.end()
 }
 
 ///|
-impl PositionedElement for SyntaxNode with fn element_kind() {
+pub impl PositionedElement for SyntaxNode with fn element_kind() {
   ChildElement
 }
 
 ///|
-impl PositionedElement for SyntaxNode with fn element_start(self) {
+pub impl PositionedElement for SyntaxNode with fn element_start(self) {
   self.start()
 }
 
 ///|
-impl PositionedElement for SyntaxNode with fn element_end(self) {
+pub impl PositionedElement for SyntaxNode with fn element_end(self) {
   self.end()
 }
 
@@ -105,29 +98,30 @@ fn[T : PositionedElement] CardinalityScan::push(
 }
 
 ///|
-/// Single-pass cardinality scan over a lazy iterator via `CardinalityScan::push`.
-fn[T : PositionedElement] scan_cardinality(
-  iter : Iter[T],
-) -> CardinalityScan[T] {
-  iter.fold(init=Empty, CardinalityScan::push)
+/// Lazy direct-element query bound to a `SyntaxNode` or `ElementGroup` scope,
+/// supporting cardinality validation without per-scope method duplication.
+struct ElementQuery[T] {
+  node_kind : RawKind
+  scope_start : Int32
+  scope_end : Int32
+  target_kind : RawKind
+  iter : Iter[T]
 }
 
 ///|
-fn[S : ProjectionScope] scope_shape_error(
-  scope : S,
-  target_kind : RawKind,
-  element : ProjectionShapeElement,
+fn[T : PositionedElement] ElementQuery::shape_error(
+  self : ElementQuery[T],
   expectation : ProjectionShapeExpectation,
   actual : Int32,
   span? : (Int32, Int32),
   message~ : String,
 ) -> ProjectionShapeError {
-  let (start, end) = span.unwrap_or_else(() => scope.scope_span())
+  let (start, end) = span.unwrap_or((self.scope_start, self.scope_end))
   ProjectionShapeError(
     message~,
-    node_kind=scope.scope_node_kind(),
-    target_kind~,
-    element~,
+    node_kind=self.node_kind,
+    target_kind=self.target_kind,
+    element=T::element_kind(),
     expectation~,
     actual~,
     start~,
@@ -136,52 +130,36 @@ fn[S : ProjectionScope] scope_shape_error(
 }
 
 ///|
-fn[S : ProjectionScope, T : PositionedElement] scope_expect_none(
-  scope : S,
-  iter : Iter[T],
-  kind : RawKind,
+/// Require zero matched direct elements.
+pub fn[T : PositionedElement] ElementQuery::expect_none(
+  self : ElementQuery[T],
   message~ : String,
 ) -> Unit raise ProjectionShapeError {
-  match scan_cardinality(iter) {
+  match self.iter.fold(init=Empty, CardinalityScan::push) {
     Empty => ()
     One(item) =>
-      raise scope_shape_error(
-        scope,
-        kind,
-        T::element_kind(),
+      raise self.shape_error(
         ExpectedZero,
         1,
         span=(item.element_start(), item.element_end()),
         message~,
       )
     Many(count~, start~, end~) =>
-      raise scope_shape_error(
-        scope,
-        kind,
-        T::element_kind(),
-        ExpectedZero,
-        count,
-        span=(start, end),
-        message~,
-      )
+      raise self.shape_error(ExpectedZero, count, span=(start, end), message~)
   }
 }
 
 ///|
-fn[S : ProjectionScope, T : PositionedElement] scope_optional(
-  scope : S,
-  iter : Iter[T],
-  kind : RawKind,
+/// Accept zero or one matched direct element; reject two or more.
+pub fn[T : PositionedElement] ElementQuery::optional(
+  self : ElementQuery[T],
   message~ : String,
 ) -> T? raise ProjectionShapeError {
-  match scan_cardinality(iter) {
+  match self.iter.fold(init=Empty, CardinalityScan::push) {
     Empty => None
     One(item) => Some(item)
     Many(count~, start~, end~) =>
-      raise scope_shape_error(
-        scope,
-        kind,
-        T::element_kind(),
+      raise self.shape_error(
         ExpectedOptional,
         count,
         span=(start, end),
@@ -191,153 +169,62 @@ fn[S : ProjectionScope, T : PositionedElement] scope_optional(
 }
 
 ///|
-fn[S : ProjectionScope, T : PositionedElement] scope_required(
-  scope : S,
-  iter : Iter[T],
-  kind : RawKind,
+/// Require exactly one matched direct element.
+pub fn[T : PositionedElement] ElementQuery::required(
+  self : ElementQuery[T],
   message~ : String,
 ) -> T raise ProjectionShapeError {
-  match scan_cardinality(iter) {
+  match self.iter.fold(init=Empty, CardinalityScan::push) {
     One(item) => item
-    Empty =>
-      raise scope_shape_error(
-        scope,
-        kind,
-        T::element_kind(),
-        ExpectedOne,
-        0,
-        message~,
-      )
+    Empty => raise self.shape_error(ExpectedOne, 0, message~)
     Many(count~, start~, end~) =>
-      raise scope_shape_error(
-        scope,
-        kind,
-        T::element_kind(),
-        ExpectedOne,
-        count,
-        span=(start, end),
-        message~,
-      )
+      raise self.shape_error(ExpectedOne, count, span=(start, end), message~)
   }
 }
 
 ///|
-fn[S : ProjectionScope, T : PositionedElement] scope_required_many(
-  scope : S,
-  iter : Iter[T],
-  kind : RawKind,
+/// Require at least one matched direct element, preserving source order.
+pub fn[T : PositionedElement] ElementQuery::required_many(
+  self : ElementQuery[T],
   message~ : String,
 ) -> Array[T] raise ProjectionShapeError {
-  let matches = iter.to_array()
+  let matches = self.iter.to_array()
   guard !matches.is_empty() else {
-    raise scope_shape_error(
-      scope,
-      kind,
-      T::element_kind(),
-      ExpectedAtLeastOne,
-      0,
-      message~,
-    )
+    raise self.shape_error(ExpectedAtLeastOne, 0, message~)
   }
   matches
 }
 
 ///|
-impl ProjectionScope for SyntaxNode with fn scope_node_kind(self) {
-  self.kind()
-}
-
-///|
-impl ProjectionScope for SyntaxNode with fn scope_span(self) {
-  (self.start(), self.end())
-}
-
-///|
-/// Require zero direct tokens of `kind`.
-pub fn[K : ToRawKind] SyntaxNode::expect_no_tokens_of_kind(
+/// Query direct tokens of `kind` within this node for cardinality validation.
+pub fn[K : ToRawKind] SyntaxNode::token_query(
   self : SyntaxNode,
   kind : K,
-  message~ : String,
-) -> Unit raise ProjectionShapeError {
-  let raw = kind.to_raw()
-  scope_expect_none(self, self.tokens_of_kind(raw), raw, message~)
+) -> ElementQuery[SyntaxToken] {
+  let target_kind = kind.to_raw()
+  {
+    node_kind: self.kind(),
+    scope_start: self.start(),
+    scope_end: self.end(),
+    target_kind,
+    iter: self.tokens_of_kind(target_kind),
+  }
 }
 
 ///|
-/// Accept zero or one direct token of `kind`; reject two or more.
-pub fn[K : ToRawKind] SyntaxNode::optional_token_of_kind(
+/// Query direct child nodes of `kind` within this node for cardinality validation.
+pub fn[K : ToRawKind] SyntaxNode::child_query(
   self : SyntaxNode,
   kind : K,
-  message~ : String,
-) -> SyntaxToken? raise ProjectionShapeError {
-  let raw = kind.to_raw()
-  scope_optional(self, self.tokens_of_kind(raw), raw, message~)
-}
-
-///|
-/// Require exactly one direct token of `kind`.
-pub fn[K : ToRawKind] SyntaxNode::required_token_of_kind(
-  self : SyntaxNode,
-  kind : K,
-  message~ : String,
-) -> SyntaxToken raise ProjectionShapeError {
-  let raw = kind.to_raw()
-  scope_required(self, self.tokens_of_kind(raw), raw, message~)
-}
-
-///|
-/// Require at least one direct token of `kind`, preserving source order.
-pub fn[K : ToRawKind] SyntaxNode::required_tokens_of_kind(
-  self : SyntaxNode,
-  kind : K,
-  message~ : String,
-) -> Array[SyntaxToken] raise ProjectionShapeError {
-  let raw = kind.to_raw()
-  scope_required_many(self, self.tokens_of_kind(raw), raw, message~)
-}
-
-///|
-/// Require zero direct child nodes of `kind`.
-pub fn[K : ToRawKind] SyntaxNode::expect_no_children_of_kind(
-  self : SyntaxNode,
-  kind : K,
-  message~ : String,
-) -> Unit raise ProjectionShapeError {
-  let raw = kind.to_raw()
-  scope_expect_none(self, self.children_of_kind(raw), raw, message~)
-}
-
-///|
-/// Accept zero or one direct child node of `kind`; reject two or more.
-pub fn[K : ToRawKind] SyntaxNode::optional_child_of_kind(
-  self : SyntaxNode,
-  kind : K,
-  message~ : String,
-) -> SyntaxNode? raise ProjectionShapeError {
-  let raw = kind.to_raw()
-  scope_optional(self, self.children_of_kind(raw), raw, message~)
-}
-
-///|
-/// Require exactly one direct child node of `kind`.
-pub fn[K : ToRawKind] SyntaxNode::required_child_of_kind(
-  self : SyntaxNode,
-  kind : K,
-  message~ : String,
-) -> SyntaxNode raise ProjectionShapeError {
-  let raw = kind.to_raw()
-  scope_required(self, self.children_of_kind(raw), raw, message~)
-}
-
-///|
-/// Require at least one direct child node of `kind`, preserving source order.
-pub fn[K : ToRawKind] SyntaxNode::required_children_of_kind(
-  self : SyntaxNode,
-  kind : K,
-  message~ : String,
-) -> Array[SyntaxNode] raise ProjectionShapeError {
-  let raw = kind.to_raw()
-  scope_required_many(self, self.children_of_kind(raw), raw, message~)
+) -> ElementQuery[SyntaxNode] {
+  let target_kind = kind.to_raw()
+  {
+    node_kind: self.kind(),
+    scope_start: self.start(),
+    scope_end: self.end(),
+    target_kind,
+    iter: self.children_of_kind(target_kind),
+  }
 }
 
 ///|

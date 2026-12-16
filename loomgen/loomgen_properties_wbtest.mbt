@@ -229,7 +229,9 @@ fn render_spec_case(case : SpecCase) -> String {
   b.write_string("pub(all) enum Token {\n")
   b.write_string("  #loom.keyword(\"let\")\n  LetKw\n")
   if case.has_sync {
-    b.write_string("  #loom.punct(\"(\") #loom.recovery(\"sync\")\n  LParen\n")
+    b.write_string(
+      "  #loom.punct(\"(\")\n  #loom.recovery(\"sync\")\n  LParen\n",
+    )
   } else {
     b.write_string("  #loom.punct(\"(\")\n  LParen\n")
   }
@@ -253,13 +255,13 @@ fn render_spec_case(case : SpecCase) -> String {
   }
   b.write_string("  #loom.node\n  ExprNode\n")
   if case.has_void_elem {
-    b.write_string("  #loom.node #loom.void\n  BrElem\n")
+    b.write_string("  #loom.node\n  #loom.void\n  BrElem\n")
   }
   if case.has_rawtext_elem {
-    b.write_string("  #loom.node #loom.rawtext\n  ScriptElem\n")
+    b.write_string("  #loom.node\n  #loom.rawtext\n  ScriptElem\n")
   }
   if case.has_tag {
-    b.write_string("  #loom.node #loom.tag(\"Div\")\n  DivElem\n")
+    b.write_string("  #loom.node\n  #loom.tag(\"Div\")\n  DivElem\n")
   }
   if case.has_error_node {
     b.write_string("  #loom.errornode\n  ErrorNode\n")
@@ -463,7 +465,8 @@ test "parse_annotations rejects invalid error payloads, duplicate roots, and bad
   let bad_tag =
     #|#loom.term
     #|pub(all) enum Term {
-    #|  #loom.node #loom.tag("1bad")
+    #|  #loom.node
+    #|  #loom.tag("1bad")
     #|  Bad
     #|}
   assert_true(parse_annotations(bad_tag) is Err(_))
@@ -472,9 +475,11 @@ test "parse_annotations rejects invalid error payloads, duplicate roots, and bad
   let dup_tag =
     #|#loom.term
     #|pub(all) enum Term {
-    #|  #loom.node #loom.tag("Div")
+    #|  #loom.node
+    #|  #loom.tag("Div")
     #|  Div1
-    #|  #loom.node #loom.tag("div")
+    #|  #loom.node
+    #|  #loom.tag("div")
     #|  Div2
     #|}
   assert_true(parse_annotations(dup_tag) is Err(_))
@@ -491,7 +496,8 @@ test "token_set_output_conflict detects collisions with generated element props"
     #|}
     #|#loom.term
     #|pub(all) enum Term {
-    #|  #loom.node #loom.void
+    #|  #loom.node
+    #|  #loom.void
     #|  Br
     #|}
   let parsed = parse_annotations(src).unwrap()

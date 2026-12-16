@@ -104,19 +104,19 @@ pub impl Eq for CstToken
 pub impl Hash for CstToken
 
 type ElementGroup
+pub fn[K : ToRawKind] ElementGroup::child_query(Self, K) -> ElementQuery[SyntaxNode]
 pub fn ElementGroup::elements(Self) -> ArrayView[SyntaxElement]
 pub fn ElementGroup::end(Self) -> Int32
-pub fn[K : ToRawKind] ElementGroup::expect_no_children_of_kind(Self, K, message~ : String) -> Unit raise ProjectionShapeError
-pub fn[K : ToRawKind] ElementGroup::expect_no_tokens_of_kind(Self, K, message~ : String) -> Unit raise ProjectionShapeError
 pub fn ElementGroup::index(Self) -> Int32
 pub fn ElementGroup::is_empty(Self) -> Bool
-pub fn[K : ToRawKind] ElementGroup::optional_child_of_kind(Self, K, message~ : String) -> SyntaxNode? raise ProjectionShapeError
-pub fn[K : ToRawKind] ElementGroup::optional_token_of_kind(Self, K, message~ : String) -> SyntaxToken? raise ProjectionShapeError
-pub fn[K : ToRawKind] ElementGroup::required_child_of_kind(Self, K, message~ : String) -> SyntaxNode raise ProjectionShapeError
-pub fn[K : ToRawKind] ElementGroup::required_children_of_kind(Self, K, message~ : String) -> Array[SyntaxNode] raise ProjectionShapeError
-pub fn[K : ToRawKind] ElementGroup::required_token_of_kind(Self, K, message~ : String) -> SyntaxToken raise ProjectionShapeError
-pub fn[K : ToRawKind] ElementGroup::required_tokens_of_kind(Self, K, message~ : String) -> Array[SyntaxToken] raise ProjectionShapeError
 pub fn ElementGroup::start(Self) -> Int32
+pub fn[K : ToRawKind] ElementGroup::token_query(Self, K) -> ElementQuery[SyntaxToken]
+
+type ElementQuery[T]
+pub fn[T : PositionedElement] ElementQuery::expect_none(Self[T], message~ : String) -> Unit raise ProjectionShapeError
+pub fn[T : PositionedElement] ElementQuery::optional(Self[T], message~ : String) -> T? raise ProjectionShapeError
+pub fn[T : PositionedElement] ElementQuery::required(Self[T], message~ : String) -> T raise ProjectionShapeError
+pub fn[T : PositionedElement] ElementQuery::required_many(Self[T], message~ : String) -> Array[T] raise ProjectionShapeError
 
 type Interner
 pub fn Interner::Interner() -> Self
@@ -194,6 +194,7 @@ type SyntaxNode
 pub fn SyntaxNode::SyntaxNode(CstNode, offset? : Int32) -> Self
 pub fn[V : SyntaxMutVisitor] SyntaxNode::accept_visitor(Self, V) -> Unit
 pub fn[K : ToRawKind] SyntaxNode::child_of_kind(Self, K) -> Self?
+pub fn[K : ToRawKind] SyntaxNode::child_query(Self, K) -> ElementQuery[Self]
 pub fn SyntaxNode::children(Self) -> Iter[Self]
 pub fn[K : ToRawKind] SyntaxNode::children_of_kind(Self, K) -> Iter[Self]
 pub fn SyntaxNode::cst_node(Self) -> CstNode
@@ -202,8 +203,6 @@ pub fn[K : ToRawKind] SyntaxNode::element_groups_by(Self, K, trivia_kind? : RawK
 pub fn SyntaxNode::elements(Self) -> Iter[SyntaxElement]
 pub fn SyntaxNode::end(Self) -> Int32
 pub fn SyntaxNode::equal(Self, Self) -> Bool
-pub fn[K : ToRawKind] SyntaxNode::expect_no_children_of_kind(Self, K, message~ : String) -> Unit raise ProjectionShapeError
-pub fn[K : ToRawKind] SyntaxNode::expect_no_tokens_of_kind(Self, K, message~ : String) -> Unit raise ProjectionShapeError
 pub fn SyntaxNode::find_at(Self, Int32) -> Self
 pub fn SyntaxNode::find_at_checked(Self, Int32) -> Self?
 pub fn SyntaxNode::first_child(Self) -> Self?
@@ -214,14 +213,8 @@ pub fn SyntaxNode::kind(Self) -> RawKind
 pub fn SyntaxNode::nodes_and_tokens(Self, trivia_kind? : RawKind?) -> (Array[Self], Array[SyntaxToken])
 pub fn SyntaxNode::not_equal(Self, Self) -> Bool
 pub fn SyntaxNode::nth_child(Self, Int32) -> Self?
-pub fn[K : ToRawKind] SyntaxNode::optional_child_of_kind(Self, K, message~ : String) -> Self? raise ProjectionShapeError
-pub fn[K : ToRawKind] SyntaxNode::optional_token_of_kind(Self, K, message~ : String) -> SyntaxToken? raise ProjectionShapeError
 pub fn SyntaxNode::output(Self, &Logger) -> Unit
 pub fn SyntaxNode::parent(Self) -> Self?
-pub fn[K : ToRawKind] SyntaxNode::required_child_of_kind(Self, K, message~ : String) -> Self raise ProjectionShapeError
-pub fn[K : ToRawKind] SyntaxNode::required_children_of_kind(Self, K, message~ : String) -> Array[Self] raise ProjectionShapeError
-pub fn[K : ToRawKind] SyntaxNode::required_token_of_kind(Self, K, message~ : String) -> SyntaxToken raise ProjectionShapeError
-pub fn[K : ToRawKind] SyntaxNode::required_tokens_of_kind(Self, K, message~ : String) -> Array[SyntaxToken] raise ProjectionShapeError
 pub fn SyntaxNode::start(Self) -> Int32
 pub fn SyntaxNode::text(Self) -> String
 pub fn SyntaxNode::tight_span(Self, trivia_kind? : RawKind?) -> (Int32, Int32)
@@ -230,8 +223,10 @@ pub fn SyntaxNode::to_repr(Self) -> @debug.Repr
 pub fn SyntaxNode::to_string(Self) -> String
 pub fn SyntaxNode::token_at_offset(Self, Int32) -> TokenAtOffset
 pub fn[K : ToRawKind] SyntaxNode::token_of_kind(Self, K) -> SyntaxToken?
+pub fn[K : ToRawKind] SyntaxNode::token_query(Self, K) -> ElementQuery[SyntaxToken]
 pub fn SyntaxNode::tokens(Self) -> Iter[SyntaxToken]
 pub fn[K : ToRawKind] SyntaxNode::tokens_of_kind(Self, K) -> Iter[SyntaxToken]
+pub impl PositionedElement for SyntaxNode
 pub impl Eq for SyntaxNode
 pub impl Show for SyntaxNode
 pub impl @json.ToJson for SyntaxNode
@@ -246,6 +241,7 @@ pub fn SyntaxToken::start(Self) -> Int32
 pub fn SyntaxToken::text(Self) -> StringView
 pub fn SyntaxToken::to_repr(Self) -> @debug.Repr
 pub fn SyntaxToken::to_string(Self) -> String
+pub impl PositionedElement for SyntaxToken
 pub impl Show for SyntaxToken
 
 #derive(@debug.Debug)
@@ -286,6 +282,12 @@ pub(open) trait IsError {
 
 pub(open) trait IsTrivia {
   fn is_trivia(Self) -> Bool
+}
+
+pub trait PositionedElement {
+  fn element_kind() -> ProjectionShapeElement
+  fn element_start(Self) -> Int32
+  fn element_end(Self) -> Int32
 }
 
 pub(open) trait SyntaxMutVisitor {

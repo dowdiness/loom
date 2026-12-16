@@ -72,7 +72,7 @@ fallback.
 ```moonbit
 is_error(error_kind : RawKind) -> Bool
 has_any_error() -> Bool
-required_token_of_kind(kind, message~) -> SyntaxToken raise ProjectionShapeError
+token_query(kind).required(message~) -> SyntaxToken raise ProjectionShapeError
 ```
 
 `CstNode::has_any_error` exists at the concrete layer (O(1) cached from the metadata policy). `SyntaxNode` exposes both

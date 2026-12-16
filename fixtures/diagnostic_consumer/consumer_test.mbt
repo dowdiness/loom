@@ -14,14 +14,10 @@ impl @diagnostic.ToDiagnostic for ConsumerError with fn to_diagnostic(self) {
       }
       let fix = try
         @diagnostic.DiagnosticFix(
+          source_id,
           "insert a name",
           @diagnostic.FixApplicability::Always,
-          [
-            @diagnostic.TextReplacement(
-              @diagnostic.SourceSpan(source_id, range),
-              "main",
-            ),
-          ],
+          [@diagnostic.TextReplacement(range, "main")],
         )
       catch {
         _ => abort("expected a valid consumer fix")

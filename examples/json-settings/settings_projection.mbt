@@ -30,36 +30,32 @@ fn project_settings(
   root : @seam.SyntaxNode,
 ) -> Result[Array[RawSetting], Array[String]] {
   // Rule 1: the document root must contain a single JSON object.
-  let object = root.required_child_of_kind(
-    @json.SyntaxKind::ObjectNode,
-    message="settings document root must be a JSON object",
-  ) catch {
-    @seam.ProjectionShapeError(message~, ..) => return Err([message])
-  }
+  let object = root
+    .child_query(@json.SyntaxKind::ObjectNode)
+    .required(message="settings document root must be a JSON object") catch {
+      @seam.ProjectionShapeError(message~, ..) => return Err([message])
+    }
   let raws : Array[RawSetting] = []
   let errors : Array[String] = []
   let seen : Map[String, Bool] = Map([])
   for member_node in object.children_of_kind(@json.SyntaxKind::MemberNode) {
-    let key_token = member_node.required_token_of_kind(
-      @json.SyntaxKind::StringToken,
-      message="settings member must have a string key",
-    ) catch {
-      @seam.ProjectionShapeError(message~, ..) => {
-        errors.push(message)
-        continue
+    let key_token = member_node
+      .token_query(@json.SyntaxKind::StringToken)
+      .required(message="settings member must have a string key") catch {
+        @seam.ProjectionShapeError(message~, ..) => {
+          errors.push(message)
+          continue
+        }
       }
-    }
     let key = @json.parse_json_string(key_token.text())
     // Rule 2: a member's value must be a JSON number.
     let number_token = try {
-      let number_value = member_node.required_child_of_kind(
-        @json.SyntaxKind::NumberValue,
-        message="value of '" + key + "' must be a number",
-      )
-      number_value.required_token_of_kind(
-        @json.SyntaxKind::NumberToken,
-        message="value of '" + key + "' must be a number literal",
-      )
+      let number_value = member_node
+        .child_query(@json.SyntaxKind::NumberValue)
+        .required(message="value of '" + key + "' must be a number")
+      number_value
+      .token_query(@json.SyntaxKind::NumberToken)
+      .required(message="value of '" + key + "' must be a number literal")
     } catch {
       @seam.ProjectionShapeError(message~, ..) => {
         errors.push(message)
