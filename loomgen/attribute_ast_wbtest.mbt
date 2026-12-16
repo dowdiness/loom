@@ -178,3 +178,18 @@ test "parse_annotations rejects token sets outside token enums" {
     "only valid on #loom.token",
   )
 }
+
+///|
+test "normalize_anno_lines splits multi-annotation lines in one pass" {
+  let src =
+    #|  #loom.punct("#") #loom.display("hash \"#\"") #loom.recovery("sync")
+    #|  #loom.keyword("if") // #not_an_annotation
+    #|  let keep = "#a #b"
+  let expected =
+    #|  #loom.punct("#")
+    #|  #loom.display("hash \"#\"")
+    #|  #loom.recovery("sync")
+    #|  #loom.keyword("if") // #not_an_annotation
+    #|  let keep = "#a #b"
+  inspect(normalize_anno_lines(src), content=expected)
+}

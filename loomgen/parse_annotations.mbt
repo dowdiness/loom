@@ -631,52 +631,69 @@ fn validate_term_enum(variants : Array[VariantDecl]) -> Result[Unit, String] {
 }
 
 ///|
+/// Split a single `#`-prefixed line containing multiple annotations onto
+/// separate lines in one pass, ignoring `#` inside string literals or `//`
+/// line comments.
+fn split_anno_line(out : StringBuilder, line : StringView) -> Unit {
+  if !line.trim().has_prefix("#") {
+    out.write_stringview(line)
+    return
+  }
+  guard line.find("#") is Some(first_hash) else {
+    out.write_stringview(line)
+    return
+  }
+  let indent = line[:first_hash]
+  let len = line.length()
+  let mut seg_start = first_hash
+  let mut in_string = false
+  let mut i = first_hash + 1
+  while i < len {
+    let c = line.code_unit_at(i).to_int()
+    if in_string {
+      if c == 0x5C && i + 1 < len {
+        i += 2
+        continue
+      }
+      if c == 0x22 {
+        in_string = false
+      }
+      i += 1
+    } else if c == 0x22 {
+      in_string = true
+      i += 1
+    } else if c == 0x2F &&
+      i + 1 < len &&
+      line.code_unit_at(i + 1).to_int() == 0x2F {
+      break
+    } else if c == 0x23 {
+      out.write_stringview(indent)
+      out.write_stringview(line[seg_start:i].trim())
+      out.write_char('\n')
+      seg_start = i
+      i += 1
+    } else {
+      i += 1
+    }
+  }
+  out.write_stringview(indent)
+  out.write_stringview(line[seg_start:])
+}
+
+///|
 /// Prepass: split lines with multiple `#`-delimited annotations onto separate
 /// lines so the MoonBit parser preserves each `#loom.*` attribute.
 fn normalize_anno_lines(source : String) -> String {
-  let raw_lines = source.split("\n").to_array()
-  let mut in_lines : Array[String] = raw_lines.map(fn(s) { s.to_owned() })
-  let mut changed = true
-  while changed {
-    changed = false
-    let out_lines : Array[String] = []
-    for line in in_lines {
-      let trimmed = line.trim()
-      if trimmed.has_prefix("#") {
-        let parts : Array[String] = line
-          .split("#")
-          .to_array()
-          .map(fn(s) { s.to_owned() })
-        if parts.length() > 2 {
-          let indent = parts[0]
-          let first_anno = parts[1]
-          let quote_count = first_anno.split("\"").to_array().length() - 1
-          let has_comment = first_anno.split("//").to_array().length() > 1
-          if quote_count % 2 == 1 || has_comment {
-            out_lines.push(line)
-          } else {
-            let trimmed_anno = first_anno.trim().to_owned()
-            let mut rest = ""
-            for i in 2..<parts.length() {
-              if i > 2 {
-                rest = rest + "#"
-              }
-              rest = rest + parts[i]
-            }
-            out_lines.push(indent + "#" + trimmed_anno)
-            out_lines.push(indent + "#" + rest)
-            changed = true
-          }
-        } else {
-          out_lines.push(line)
-        }
-      } else {
-        out_lines.push(line)
-      }
+  let out = StringBuilder(capacity=source.length())
+  let mut first = true
+  for line in source.split("\n") {
+    if !first {
+      out.write_char('\n')
     }
-    in_lines = out_lines
+    first = false
+    split_anno_line(out, line)
   }
-  in_lines.join("\n")
+  out.to_string()
 }
 
 ///|

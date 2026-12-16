@@ -133,12 +133,18 @@ pub fn DiagnosticFix::apply(
       raise DiagnosticFixInvalidUtf16Boundary(span)
     }
   })
-  self.edits.rev_fold(init=source, (current, edit) => {
+  let builder = StringBuilder(capacity=source_length)
+  let mut cursor = 0
+  for edit in self.edits {
     let range = edit.span.range
-    current.legacy_view(start=0, end=range.start.value).to_owned() +
-    edit.replacement +
-    current.legacy_view(start=range.end.value).to_owned()
-  })
+    builder.write_stringview(
+      source.legacy_view(start=cursor, end=range.start.value),
+    )
+    builder.write_string(edit.replacement)
+    cursor = range.end.value
+  }
+  builder.write_stringview(source.legacy_view(start=cursor))
+  builder.to_string()
 }
 
 ///|

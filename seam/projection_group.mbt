@@ -126,7 +126,10 @@ impl ProjectionScope for ElementGroup with fn scope_span(self) {
 }
 
 ///|
-impl ProjectionScope for ElementGroup with fn scope_tokens_of_kind(self, kind) {
+fn ElementGroup::tokens_of_kind(
+  self : ElementGroup,
+  kind : RawKind,
+) -> Iter[SyntaxToken] {
   self.elements
   .iter()
   .filter_map(elem => {
@@ -138,7 +141,10 @@ impl ProjectionScope for ElementGroup with fn scope_tokens_of_kind(self, kind) {
 }
 
 ///|
-impl ProjectionScope for ElementGroup with fn scope_children_of_kind(self, kind) {
+fn ElementGroup::children_of_kind(
+  self : ElementGroup,
+  kind : RawKind,
+) -> Iter[SyntaxNode] {
   self.elements
   .iter()
   .filter_map(elem => {
@@ -156,7 +162,8 @@ pub fn[K : ToRawKind] ElementGroup::expect_no_tokens_of_kind(
   kind : K,
   message~ : String,
 ) -> Unit raise ProjectionShapeError {
-  scope_expect_no_tokens(self, kind.to_raw(), message~)
+  let raw = kind.to_raw()
+  scope_expect_none(self, self.tokens_of_kind(raw), raw, TokenElement, message~)
 }
 
 ///|
@@ -166,7 +173,8 @@ pub fn[K : ToRawKind] ElementGroup::optional_token_of_kind(
   kind : K,
   message~ : String,
 ) -> SyntaxToken? raise ProjectionShapeError {
-  scope_optional_token(self, kind.to_raw(), message~)
+  let raw = kind.to_raw()
+  scope_optional(self, self.tokens_of_kind(raw), raw, TokenElement, message~)
 }
 
 ///|
@@ -176,7 +184,8 @@ pub fn[K : ToRawKind] ElementGroup::required_token_of_kind(
   kind : K,
   message~ : String,
 ) -> SyntaxToken raise ProjectionShapeError {
-  scope_required_token(self, kind.to_raw(), message~)
+  let raw = kind.to_raw()
+  scope_required(self, self.tokens_of_kind(raw), raw, TokenElement, message~)
 }
 
 ///|
@@ -186,7 +195,14 @@ pub fn[K : ToRawKind] ElementGroup::required_tokens_of_kind(
   kind : K,
   message~ : String,
 ) -> Array[SyntaxToken] raise ProjectionShapeError {
-  scope_required_tokens(self, kind.to_raw(), message~)
+  let raw = kind.to_raw()
+  scope_required_many(
+    self,
+    self.tokens_of_kind(raw),
+    raw,
+    TokenElement,
+    message~,
+  )
 }
 
 ///|
@@ -196,7 +212,14 @@ pub fn[K : ToRawKind] ElementGroup::expect_no_children_of_kind(
   kind : K,
   message~ : String,
 ) -> Unit raise ProjectionShapeError {
-  scope_expect_no_children(self, kind.to_raw(), message~)
+  let raw = kind.to_raw()
+  scope_expect_none(
+    self,
+    self.children_of_kind(raw),
+    raw,
+    ChildElement,
+    message~,
+  )
 }
 
 ///|
@@ -206,7 +229,8 @@ pub fn[K : ToRawKind] ElementGroup::optional_child_of_kind(
   kind : K,
   message~ : String,
 ) -> SyntaxNode? raise ProjectionShapeError {
-  scope_optional_child(self, kind.to_raw(), message~)
+  let raw = kind.to_raw()
+  scope_optional(self, self.children_of_kind(raw), raw, ChildElement, message~)
 }
 
 ///|
@@ -216,7 +240,8 @@ pub fn[K : ToRawKind] ElementGroup::required_child_of_kind(
   kind : K,
   message~ : String,
 ) -> SyntaxNode raise ProjectionShapeError {
-  scope_required_child(self, kind.to_raw(), message~)
+  let raw = kind.to_raw()
+  scope_required(self, self.children_of_kind(raw), raw, ChildElement, message~)
 }
 
 ///|
@@ -226,5 +251,12 @@ pub fn[K : ToRawKind] ElementGroup::required_children_of_kind(
   kind : K,
   message~ : String,
 ) -> Array[SyntaxNode] raise ProjectionShapeError {
-  scope_required_children(self, kind.to_raw(), message~)
+  let raw = kind.to_raw()
+  scope_required_many(
+    self,
+    self.children_of_kind(raw),
+    raw,
+    ChildElement,
+    message~,
+  )
 }
