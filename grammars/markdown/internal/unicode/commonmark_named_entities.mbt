@@ -2135,6 +2135,11 @@ let commonmark_named_entities : Map[String, String] = Map([
 ])
 
 ///|
-fn commonmark_named_entity(name : String) -> String? {
+pub fn commonmark_named_entity(name : String) -> String? {
   commonmark_named_entities.get(name)
+}
+
+///|
+pub fn iter_commonmark_named_entities() -> Iter[(String, String)] {
+  commonmark_named_entities.iter()
 }

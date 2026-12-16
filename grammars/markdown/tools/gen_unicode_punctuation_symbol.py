@@ -28,7 +28,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output",
         type=Path,
-        default=tools_dir.parent / "unicode_punctuation_symbol.mbt",
+        default=tools_dir.parent / "internal" / "unicode" / "unicode_punctuation_symbol.mbt",
         help="MoonBit source to generate",
     )
     return parser.parse_args()
@@ -118,7 +118,7 @@ def render(ranges: list[tuple[int, int]]) -> str:
             "}",
             "",
             "///|",
-            "fn is_unicode_punctuation_or_symbol(ch : Char) -> Bool {",
+            "pub fn is_unicode_punctuation_or_symbol(ch : Char) -> Bool {",
             "  is_unicode_punctuation_or_symbol_codepoint(ch.to_int())",
             "}",
             "",

@@ -52,8 +52,9 @@ priv struct InlineDelimiterPlanCursor {
 fn delimiter_neighbor_from_char(ch : Char?) -> DelimiterNeighbor {
   match ch {
     None => DelimiterWhitespace
-    Some(ch) if is_commonmark_unicode_whitespace(ch) => DelimiterWhitespace
-    Some(ch) if is_unicode_punctuation_or_symbol(ch) =>
+    Some(ch) if @unicode.is_commonmark_unicode_whitespace(ch) =>
+      DelimiterWhitespace
+    Some(ch) if @unicode.is_unicode_punctuation_or_symbol(ch) =>
       DelimiterPunctuationOrSymbol
     Some(_) => DelimiterOther
   }

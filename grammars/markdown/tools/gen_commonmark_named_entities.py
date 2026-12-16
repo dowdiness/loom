@@ -19,7 +19,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output",
         type=Path,
-        default=tools_dir.parent / "commonmark_named_entities.mbt",
+        default=tools_dir.parent / "internal" / "unicode" / "commonmark_named_entities.mbt",
         help="MoonBit source to generate",
     )
     return parser.parse_args()
@@ -85,8 +85,13 @@ def render(entities: list[tuple[str, str]]) -> str:
             "])",
             "",
             "///|",
-            "fn commonmark_named_entity(name : String) -> String? {",
+            "pub fn commonmark_named_entity(name : String) -> String? {",
             "  commonmark_named_entities.get(name)",
+            "}",
+            "",
+            "///|",
+            "pub fn iter_commonmark_named_entities() -> Iter[(String, String)] {",
+            "  commonmark_named_entities.iter()",
             "}",
             "",
         ]

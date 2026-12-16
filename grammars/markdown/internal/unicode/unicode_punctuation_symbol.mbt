@@ -99,6 +99,6 @@ fn is_unicode_punctuation_or_symbol_codepoint(codepoint : Int32) -> Bool {
 }
 
 ///|
-fn is_unicode_punctuation_or_symbol(ch : Char) -> Bool {
+pub fn is_unicode_punctuation_or_symbol(ch : Char) -> Bool {
   is_unicode_punctuation_or_symbol_codepoint(ch.to_int())
 }
