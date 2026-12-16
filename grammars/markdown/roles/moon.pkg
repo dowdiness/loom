@@ -1,0 +1,7 @@
+import {
+  "dowdiness/incr",
+  "dowdiness/loom/reactive",
+  "dowdiness/markdown/syntax",
+  "dowdiness/seam",
+  "moonbitlang/core/debug",
+}

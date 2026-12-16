@@ -1,6 +1,6 @@
 ///|
 #derive(Eq)
-priv enum MarkdownLexMode {
+enum MarkdownLexMode {
   LineStart
   Inline
   CodeBlock(fence_len~ : Int32, fence_char~ : Char, opening_indent~ : Int32)

@@ -48,9 +48,7 @@ fn recovery_benchmark_parse_to_syntax(
 }
 
 ///|
-fn recovery_benchmark_direct_block(
-  syntax : @seam.SyntaxNode,
-) -> @markdown.Block {
+fn recovery_benchmark_direct_block(syntax : @seam.SyntaxNode) -> @ast.Block {
   let fold = @loom.CstFold(@markdown.markdown_fold_node)
   fold.fold(syntax.cst_node())
 }
@@ -59,7 +57,7 @@ fn recovery_benchmark_direct_block(
 fn recovery_benchmark_ir_block(
   source_id : @diagnostic.SourceId,
   syntax : @seam.SyntaxNode,
-) -> @markdown.Block {
+) -> @ast.Block {
   @markdown.experimental_markdown_ir_to_block(
     @markdown.experimental_markdown_ir_from_syntax(source_id, syntax),
   )

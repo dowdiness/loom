@@ -234,7 +234,7 @@ fn perf_residual_syntax(source : String) -> @seam.SyntaxNode {
 ///|
 fn bench_perf_residual_tokenize(b : @bench.T, source : String) -> Unit {
   b.bench(fn() {
-    let tokens = @markdown.tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -273,8 +273,8 @@ fn bench_perf_residual_direct_block(b : @bench.T, source : String) -> Unit {
 }
 
 ///|
-fn perf_residual_recursive_block(root : @seam.SyntaxNode) -> @markdown.Block {
-  fn lower(node : @seam.CstNode) -> @markdown.Block {
+fn perf_residual_recursive_block(root : @seam.SyntaxNode) -> @ast.Block {
+  fn lower(node : @seam.CstNode) -> @ast.Block {
     @markdown.markdown_fold_node(node, lower)
   }
   lower(root.cst_node())

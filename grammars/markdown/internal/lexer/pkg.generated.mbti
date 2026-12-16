@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/markdown/internal/lexer"
+
+import {
+  "dowdiness/loom",
+  "dowdiness/markdown/token",
+}
+
+// Values
+pub fn classify_html_block_opening(StringView) -> HtmlBlockKind?
+
+pub fn line_starts_with_block_quote_marker(String, Int32) -> Bool
+
+pub fn make_markdown_lexer() -> @loom.Lexer[@token.Token]
+
+pub fn quote_marker_count(StringView) -> Int32
+
+pub fn tokenize(String) -> Array[@loom.TokenInfo[@token.Token]]
+
+// Errors
+
+// Types and methods
+pub(all) enum HtmlBlockKind {
+  Type1(String)
+  Until(String)
+  Type6
+  Type7
+}
+pub fn HtmlBlockKind::interrupts_paragraph(Self) -> Bool
+
+#derive(Eq)
+type MarkdownLexMode
+
+// Type aliases
+
+// Traits

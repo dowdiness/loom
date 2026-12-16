@@ -27,7 +27,7 @@ test "quoted fence ownership bands tokenize owned and unowned lines" {
       ("> ", false),
     ] {
     let source = opening + prefix + "code\n>     > ```\n"
-    let tokens = tokenize(source)
+    let tokens = @lexer.tokenize(source)
     let has_code_text = tokens.iter().any(tok => tok.token is CodeText("code"))
     if has_code_text != owned {
       fail(
@@ -114,7 +114,7 @@ test "interleaved reactive parsers stay independent across edits" {
 test "integrated session replay: 1024 lines" (b : @bench.T) {
   let source = session_test_source(1024, "  ")
   let source_id = @diagnostic.SourceId("markdown-session-bench")
-  let lexer = make_markdown_lexer()
+  let lexer = @lexer.make_markdown_lexer()
   b.bench(() => b.keep(lexer.lex(source_id, source).tokens().length()))
 }
 
@@ -123,7 +123,9 @@ test "integrated stateless replay control: 1024 lines" (b : @bench.T) {
   let source = session_test_source(1024, "  ")
   let source_id = @diagnostic.SourceId("markdown-stateless-bench")
   b.bench(() => {
-    b.keep(make_markdown_lexer().lex(source_id, source).tokens().length())
+    b.keep(
+      @lexer.make_markdown_lexer().lex(source_id, source).tokens().length(),
+    )
   })
 }
 

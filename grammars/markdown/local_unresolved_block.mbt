@@ -79,8 +79,8 @@ fn protect_local_nested_link_openers(
           let opener = children[open_index]
           let start = opener.origin().start()
           let is_image = start > 0 &&
-            char_at(source, start - 1) is Some('!') &&
-            !preceded_by_odd_backslashes(source, start - 1)
+            source.get_char(start - 1) is Some('!') &&
+            !@line_metrics.preceded_by_odd_backslashes(source, start - 1)
           let mut contains_link = false
           for inner = open_index + 1; inner < index; inner = inner + 1 {
             if markdown_ir_contains_link(children[inner]) {

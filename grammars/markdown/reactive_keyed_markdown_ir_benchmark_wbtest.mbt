@@ -102,7 +102,7 @@ fn markdown_semantic_benchmark_direct_read(
 ///|
 fn reactive_keyed_markdown_ir_benchmark_direct_block_read(
   parser : @reactive.ReactiveParser,
-) -> Block {
+) -> @ast.Block {
   experimental_markdown_ir_to_block(
     reactive_keyed_markdown_ir_benchmark_direct_read(parser),
   )

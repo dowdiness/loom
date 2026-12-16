@@ -15,7 +15,7 @@ fn escaped_emphasis_ir_from_source(
 fn escaped_emphasis_ir_block(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @markdown.Block {
+) -> @ast.Block {
   @markdown.experimental_markdown_ir_to_block(
     escaped_emphasis_ir_from_source(source_id, source),
   )

@@ -22,14 +22,8 @@ fn assert_block_container_incremental_parity(
   let direct_syntax = @seam.SyntaxNode(direct_cst)
   assert_eq(incremental_syntax.cst_node(), direct_cst)
   assert_eq(fresh_syntax.cst_node(), direct_cst)
-  assert_eq(
-    @markdown.project_markdown_roles(incremental_syntax),
-    @markdown.project_markdown_roles(fresh_syntax),
-  )
-  assert_eq(
-    @markdown.project_markdown_roles(fresh_syntax),
-    @markdown.project_markdown_roles(direct_syntax),
-  )
+  assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
+  assert_eq(@roles.project(fresh_syntax), @roles.project(direct_syntax))
   assert_eq(
     incremental.diagnostics().read_or_abort(),
     fresh.diagnostics().read_or_abort(),

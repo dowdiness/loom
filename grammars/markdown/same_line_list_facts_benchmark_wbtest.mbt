@@ -9,7 +9,7 @@ fn same_line_list_facts_benchmark_input(marker_count : Int32) -> String {
 
 ///|
 fn same_line_list_facts_workload(source : String) -> Int32 {
-  let result = make_markdown_lexer().lex(
+  let result = @lexer.make_markdown_lexer().lex(
     @diagnostic.SourceId("same-line-list-facts"),
     source,
   )

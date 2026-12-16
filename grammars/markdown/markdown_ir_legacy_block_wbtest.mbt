@@ -146,9 +146,9 @@ test "source-aware legacy fold keeps identical code blocks position-aware" {
   let direct = fold_markdown_syntax_with_source(@seam.SyntaxNode(root), source)
   assert_eq(
     direct,
-    Block::Document([
-      Block::CodeBlock("", "code"),
-      Block::CodeBlock("", " code"),
+    @ast.Block::Document([
+      @ast.Block::CodeBlock("", "code"),
+      @ast.Block::CodeBlock("", " code"),
     ]),
   )
 }
@@ -166,7 +166,7 @@ test "parser Block projection keeps identical code blocks position-aware" {
   apply_test_edit(parser, TestEdit::delete(0, "- item\n\n".length()), updated)
   assert_eq(
     parser_block_ast(parser),
-    Block::Document([Block::CodeBlock("", "  code")]),
+    @ast.Block::Document([@ast.Block::CodeBlock("", "  code")]),
   )
 }
 

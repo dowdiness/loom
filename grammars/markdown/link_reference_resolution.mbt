@@ -31,7 +31,7 @@ fn inline_link_target(
 fn skip_inline_link_target_spaces(input : String, start : Int32) -> Int32 {
   let mut cursor = start
   while cursor < input.length() {
-    match char_at(input, cursor) {
+    match input.get_char(cursor) {
       Some(' ') | Some('\t') | Some('\r') | Some('\n') => cursor = cursor + 1
       _ => break
     }
@@ -58,13 +58,13 @@ fn parse_inline_link_target(input : String) -> InlineLinkTarget? {
     is Some(after_destination) else {
     return None
   }
-  let destination_value_start = if char_at(input, destination_start)
+  let destination_value_start = if input.get_char(destination_start)
     is Some('<') {
     destination_start + 1
   } else {
     destination_start
   }
-  let destination_value_end = if char_at(input, destination_start) is Some('<') {
+  let destination_value_end = if input.get_char(destination_start) is Some('<') {
     after_destination - 1
   } else {
     after_destination
@@ -255,7 +255,7 @@ fn link_reference_label_is_within_limit(
     cursor = match reference_line_ending_end(source, cursor) {
       Some(after_line_ending) if after_line_ending <= origin.end() =>
         after_line_ending
-      _ => next_char_offset(source, cursor)
+      _ => @line_metrics.next_char_offset(source, cursor)
     }
     character_count = character_count + 1
   }
@@ -874,8 +874,8 @@ fn inline_image_bang_start(
     return None
   }
   let bang_start = previous.origin().end() - 1
-  guard char_at(source, bang_start) is Some('!') &&
-    !preceded_by_odd_backslashes(source, bang_start) else {
+  guard source.get_char(bang_start) is Some('!') &&
+    !@line_metrics.preceded_by_odd_backslashes(source, bang_start) else {
     return None
   }
   Some(bang_start)

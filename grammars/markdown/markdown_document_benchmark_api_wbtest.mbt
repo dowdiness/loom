@@ -17,7 +17,9 @@ fn markdown_document_benchmark_semantic_read_runner(
 }
 
 ///|
-fn markdown_document_benchmark_block_runner(source : String) -> () -> Block {
+fn markdown_document_benchmark_block_runner(
+  source : String,
+) -> () -> @ast.Block {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-block")
   let document = parse(source, source_id~)
   let read = document.semantic_read()

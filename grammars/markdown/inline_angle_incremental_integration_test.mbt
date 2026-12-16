@@ -23,10 +23,7 @@ fn assert_inline_angle_parser_matches_fresh(
     source_id, fresh_syntax, fresh_diagnostics,
   )
   assert_eq(ir, fresh_ir)
-  assert_eq(
-    @markdown.project_markdown_roles(syntax),
-    @markdown.project_markdown_roles(fresh_syntax),
-  )
+  assert_eq(@roles.project(syntax), @roles.project(fresh_syntax))
   assert_eq(
     @markdown.experimental_markdown_ir_to_mdast_json(ir),
     @markdown.experimental_markdown_ir_to_mdast_json(fresh_ir),

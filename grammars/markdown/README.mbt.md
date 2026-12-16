@@ -422,7 +422,7 @@ test "grammar example: reactive parser + set_source" {
     source_id, "# Hello\n", @markdown.markdown_language,
   )
   parser.replace_source("## World\n")
-  let doc : @markdown.Block = @loom.CstFold(@markdown.markdown_fold_node).fold(
+  let doc : @ast.Block = @loom.CstFold(@markdown.markdown_fold_node).fold(
     parser.syntax_tree().read_or_abort().cst_node(),
   )
   match doc {
@@ -434,14 +434,14 @@ test "grammar example: reactive parser + set_source" {
 
 ## Parser-backed editor role spans
 
-`project_markdown_roles` is a pure `SyntaxNode` projector over the current
+`@roles.project` is a pure `SyntaxNode` projector over the current
 recovered CST. Its typed spans expose `role()`, `start()`, and `end()` readers
 and use the parser's source-backed UTF-16 token ranges; synthetic zero-width
 recovery tokens are omitted. For a stateful editor session,
-`attach_markdown_role_spans` shares the parser runtime and keeps the projection
+`@roles.attach` shares the parser runtime and keeps the projection
 reachable through a persistent `Scope`/`Watch` attachment. `spans()` returns a
 defensive copy; callers can pass that typed view to
-`export_markdown_role_spans(spans)` when JSON is needed.
+`@roles.export_json(spans)` when JSON is needed.
 
 The current supported role shapes are heading markers and text, unordered and
 ordered list markers and plain list content, fenced-code delimiters and code
@@ -472,22 +472,22 @@ test "quick start: parser-backed Markdown role spans" {
   let parser = @reactive.ReactiveParser(
     source_id, "[text](page_(C).html)\n", @markdown.markdown_language,
   )
-  let attachment = @markdown.attach_markdown_role_spans(parser)
+  let attachment = @roles.attach(parser)
   let spans = attachment.spans()
   inspect(spans.length() > 0, content="true")
   inspect(spans[0].role() == Punctuation, content="true")
   inspect(
-    @markdown.export_markdown_role_spans(spans).stringify().contains("\"role\""),
+    @roles.export_json(spans).stringify().contains("\"role\""),
     content="true",
   )
   attachment.dispose()
 }
 ```
 
-Keep `MarkdownRole`, `project_markdown_roles`, and
-`MarkdownRoleSpansAttachment` local to this example. Consumers observe typed
+Keep `@roles.Role`, `@roles.project`, and
+`@roles.RoleSpansAttachment` local to this example. Consumers observe typed
 spans through the projector or attachment and cannot construct them; JSON is
-an explicit one-way export via `export_markdown_role_spans(spans)`. The
+an explicit one-way export via `@roles.export_json(spans)`. The
 `{start,end,role}` shape validates parent context; Markdown additionally needs
 ordered links and nested precedence. Do not introduce a shared role or
 role-span API yet.

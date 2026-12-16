@@ -275,7 +275,7 @@ test "delimiter integration: literal marker after soft break preserves spacing" 
 ///|
 test "delimiter integration: literal marker coalescing respects source barriers" {
   let source_id = @diagnostic.SourceId("markdown-delimiter-source-barriers")
-  let cases : Array[(String, @markdown.Block)] = [
+  let cases : Array[(String, @ast.Block)] = [
     ("*a\n_b*\n", Document([Paragraph([Italic([Text("a"), Text("_b")])])])),
     ("]_\n", Document([Paragraph([Text("]"), Text("_")])])),
     ("`_\n", Document([Paragraph([Text("`_")])])),

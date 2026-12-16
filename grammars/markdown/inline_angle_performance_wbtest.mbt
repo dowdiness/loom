@@ -16,7 +16,7 @@ fn benchmark_unterminated_inline_comment_tokenize(
 ) -> Unit {
   let source = unterminated_inline_comment_workload(repeat_count)
   b.bench(() => {
-    let tokens = tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -45,7 +45,7 @@ fn angle_free_inline_workload(repeat_count : Int32) -> String {
 test "markdown angle-free 4096x production tokenize" (b : @bench.T) {
   let source = angle_free_inline_workload(4096)
   b.bench(() => {
-    let tokens = tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -67,7 +67,7 @@ fn greater_than_heavy_inline_workload(repeat_count : Int32) -> String {
 test "markdown greater-than-heavy 4096x production tokenize" (b : @bench.T) {
   let source = greater_than_heavy_inline_workload(4096)
   b.bench(() => {
-    let tokens = tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -89,7 +89,7 @@ test "markdown successful single-line inline HTML 512x production tokenize" (
 ) {
   let source = successful_single_line_inline_html_workload(512)
   b.bench(() => {
-    let tokens = tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -111,7 +111,7 @@ test "markdown successful multiline inline HTML 512x production tokenize" (
 ) {
   let source = successful_multiline_inline_html_workload(512)
   b.bench(() => {
-    let tokens = tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }

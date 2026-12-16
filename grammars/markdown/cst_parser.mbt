@@ -3055,7 +3055,7 @@ fn root_html_block_reuse_is_context_free(
       ctx.bump(@syntax.NewlineToken)
     }
     match ctx.peek() {
-      HtmlText(line) => !line_starts_with_block_quote_marker(line, 0)
+      HtmlText(line) => !@lexer.line_starts_with_block_quote_marker(line, 0)
       _ => true
     }
   })
@@ -3073,7 +3073,7 @@ fn parse_html_block(
   }
   let open_kind = match open_token {
     HtmlBlockOpen(line) =>
-      match classify_html_block_opening(line[:]) {
+      match @lexer.classify_html_block_opening(line[:]) {
         Some(kind) => kind
         None => abort("parse_html_block expected a classified HtmlBlockOpen")
       }
@@ -3196,9 +3196,9 @@ fn parse_quoted_code_block_with_prefix(
           Indentation(_) if ctx.peek_ahead(1) is BlockQuoteMarker &&
             ctx.lookahead(() => {
               ctx.bump(@syntax.IndentationToken)
-              quote_marker_count(ctx.current_text()) == quote_depth
+              @lexer.quote_marker_count(ctx.current_text()) == quote_depth
             }) => ctx.bump(@syntax.IndentationToken)
-          BlockQuoteMarker if quote_marker_count(ctx.current_text()) ==
+          BlockQuoteMarker if @lexer.quote_marker_count(ctx.current_text()) ==
             quote_depth => ctx.bump(@syntax.BlockQuoteMarkerToken)
           Newline => ctx.bump(@syntax.NewlineToken)
           BlankLine | _ => break

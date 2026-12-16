@@ -9,7 +9,7 @@ fn projection_attachment_test_parser(
 ///|
 fn direct_block_from_syntax_parser(
   parser : @reactive.ReactiveParser,
-) -> @markdown.Block {
+) -> @ast.Block {
   let snapshot = parser.snapshot().read_or_abort()
   @markdown.experimental_markdown_ir_to_block(
     @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
@@ -24,7 +24,7 @@ fn direct_block_from_syntax_parser(
 fn fresh_direct_block(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @markdown.Block {
+) -> @ast.Block {
   direct_block_from_syntax_parser(
     projection_attachment_test_parser(source_id, source),
   )
@@ -118,7 +118,7 @@ test "markdown projection attachment exposes immutable ReadOnlyArray Block value
   let attachment = @markdown.attach_markdown_projection(parser)
   match attachment.projection() {
     Document(children) => {
-      let readonly_children : ReadOnlyArray[@markdown.Block] = children
+      let readonly_children : ReadOnlyArray[@ast.Block] = children
       assert_eq(readonly_children.length(), 2)
     }
     _ => fail("expected a document projection")

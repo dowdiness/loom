@@ -1,5 +1,5 @@
 ///|
-/// Source-aware Block lowering used when the top-level caller already owns the
+/// Source-aware @ast.Block lowering used when the top-level caller already owns the
 /// current document string. This keeps indented-code column handling explicit
 /// and avoids rebuilding the syntax root for each code block.
 ///
@@ -8,15 +8,15 @@
 fn fold_markdown_syntax_with_source(
   syntax : @seam.SyntaxNode,
   source : String,
-) -> Block {
-  fn lower_green(node : @seam.CstNode) -> Block {
+) -> @ast.Block {
+  fn lower_green(node : @seam.CstNode) -> @ast.Block {
     markdown_fold_node(node, lower_green)
   }
-  fn lower(node : @seam.SyntaxNode) -> Block {
+  fn lower(node : @seam.SyntaxNode) -> @ast.Block {
     let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
     match kind {
       @syntax.DocumentNode => {
-        let blocks : Array[Block] = []
+        let blocks : Array[@ast.Block] = []
         for child in node.children() {
           let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             child.kind(),
@@ -34,10 +34,10 @@ fn fold_markdown_syntax_with_source(
             _ => ()
           }
         }
-        Block::Document(ReadOnlyArray::from_array(blocks))
+        @ast.Block::Document(ReadOnlyArray::from_array(blocks))
       }
       @syntax.CodeBlockNode =>
-        Block::CodeBlock(
+        @ast.Block::CodeBlock(
           code_block_info_string(node.cst_node()),
           code_block_value_with_source(node, source),
         )

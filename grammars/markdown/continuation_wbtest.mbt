@@ -4,7 +4,7 @@ fn run_with_continuation_context(
   source : String,
   f : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> Unit,
 ) -> Unit {
-  let lang = @loom.Language(lexer=make_markdown_lexer(), parse=f)
+  let lang = @loom.Language(lexer=@lexer.make_markdown_lexer(), parse=f)
   ignore(lang.parse_once(source_id, source))
 }
 

@@ -49,7 +49,7 @@ fn perf_syntax(source : String) -> @seam.SyntaxNode {
 fn bench_perf_tokenize(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   b.bench(fn() {
-    let tokens = @markdown.tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }

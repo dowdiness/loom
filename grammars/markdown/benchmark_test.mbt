@@ -80,7 +80,7 @@ fn scaled_markdown_doc(repeats : Int32) -> String {
 test "markdown: 10x (~200 lines) - tokenize" (b : @bench.T) {
   let source = scaled_markdown_doc(10)
   b.bench(() => {
-    let tokens = @markdown.tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -125,7 +125,7 @@ test "markdown: 10x (~200 lines) - incremental" (b : @bench.T) {
 test "markdown: 50x (~1000 lines) - tokenize" (b : @bench.T) {
   let source = scaled_markdown_doc(50)
   b.bench(() => {
-    let tokens = @markdown.tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -169,7 +169,7 @@ test "markdown: 50x (~1000 lines) - incremental" (b : @bench.T) {
 test "markdown: 100x (~2000 lines) - tokenize" (b : @bench.T) {
   let source = scaled_markdown_doc(100)
   b.bench(() => {
-    let tokens = @markdown.tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -243,7 +243,7 @@ test "markdown: realistic doc - full parse (CST+AST)" (b : @bench.T) {
 test "markdown: realistic doc - tokenize only" (b : @bench.T) {
   let source = realistic_markdown_doc()
   b.bench(() => {
-    let tokens = @markdown.tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }

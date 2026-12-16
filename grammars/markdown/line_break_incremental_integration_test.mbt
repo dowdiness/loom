@@ -32,10 +32,7 @@ fn assert_line_break_incremental_projection_parity(
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   assert_eq(incremental_ir, fresh_ir)
-  assert_eq(
-    @markdown.project_markdown_roles(incremental_syntax),
-    @markdown.project_markdown_roles(fresh_syntax),
-  )
+  assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
   assert_eq(
     @markdown.experimental_markdown_ir_to_mdast_json(incremental_ir),
     @markdown.experimental_markdown_ir_to_mdast_json(fresh_ir),

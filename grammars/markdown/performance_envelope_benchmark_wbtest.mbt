@@ -4,7 +4,7 @@
 fn bench_perf_buffer_build(b : @bench.T, count : Int32) -> Unit {
   let source_id = @diagnostic.SourceId("markdown-perf-buffer")
   let source = perf_work_paragraph_doc(count)
-  let lexer = make_markdown_lexer()
+  let lexer = @lexer.make_markdown_lexer()
   b.bench(fn() {
     let res = lexer.lex(source_id, source)
     b.keep(res.tokens().length())
@@ -28,7 +28,7 @@ fn bench_perf_buffer_rebuild_cycle(b : @bench.T, count : Int32) -> Unit {
   let source_id = @diagnostic.SourceId("markdown-perf-rebuild")
   let source = perf_work_paragraph_doc(count)
   let (edited, _) = perf_work_middle_edit(source)
-  let lexer = make_markdown_lexer()
+  let lexer = @lexer.make_markdown_lexer()
   b.bench(fn() {
     b.keep(lexer.lex(source_id, edited).tokens().length())
     b.keep(lexer.lex(source_id, source).tokens().length())

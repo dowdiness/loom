@@ -16,7 +16,7 @@ fn line_end_cache_nested_quote_doc(depth : Int32, line_count : Int32) -> String 
 test "line-end cache preserves deep-prefix tokenization" {
   for depth in [1, 8, 32, 128] {
     let source = line_end_cache_nested_quote_doc(depth, 100)
-    let tokens = tokenize(source)
+    let tokens = @lexer.tokenize(source)
     let quote_count = tokens
       .iter()
       .filter(tok => tok.token is BlockQuoteMarker)
@@ -32,7 +32,7 @@ test "line-end cache preserves quote forms and line terminators" {
       "> payload\n", ">payload\r\n", "  > payload\r", "\t> payload\n", "> > payload",
       ">\n", "> \r\n", "> first\n>second\r\n  > third\r> > fourth",
     ] {
-    let tokens = tokenize(source)
+    let tokens = @lexer.tokenize(source)
     assert_true(tokens.iter().any(tok => tok.token is BlockQuoteMarker))
   }
 }

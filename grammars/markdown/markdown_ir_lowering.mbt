@@ -59,7 +59,7 @@ fn flush_pending_inline_newline(
         ),
       ),
     )
-  } else if preceded_by_odd_backslashes(source, origin.start()) {
+  } else if @line_metrics.preceded_by_odd_backslashes(source, origin.start()) {
     trim_inline_backslash_end_before_newline(children)
     children.push(
       MarkdownIR::hard_break(
@@ -289,9 +289,9 @@ fn escaped_inline_recovery_after_text(
   }
   let mut offset = origin.start()
   while offset < origin.end() {
-    match char_at(source, offset) {
+    match source.get_char(offset) {
       Some('\n') | Some('\r') => next = NoEscapedInlineRecovery
-      Some('[') if preceded_by_odd_backslashes(source, offset) =>
+      Some('[') if @line_metrics.preceded_by_odd_backslashes(source, offset) =>
         match next {
           EscapedBracketRecovery(depth) =>
             next = EscapedBracketRecovery(depth + 1)
@@ -1257,8 +1257,8 @@ fn heading_depth_from_marker(node : @seam.CstNode) -> Int32? {
     Some(marker) => {
       let text = marker.text().to_owned()
       let marker_start = @line_metrics.skip_leading_spaces(text, 0)
-      let n = count_hashes(text, marker_start)
-      // count_hashes caps at 6, so n <= 6 is guaranteed.
+      let n = @line_metrics.count_hashes(text, marker_start)
+      // @line_metrics.count_hashes caps at 6, so n <= 6 is guaranteed.
       if n >= 1 {
         Some(n)
       } else {

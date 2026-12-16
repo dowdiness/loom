@@ -11,7 +11,7 @@ pub fn parse_cst(
 pub fn parse_block_ast(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> Block {
+) -> @ast.Block {
   let snapshot = markdown_language.parse_once(source_id, source)
   fold_markdown_syntax_with_source(snapshot.syntax, source)
 }

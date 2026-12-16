@@ -72,7 +72,7 @@ fn probe_container_from_source(
   guard 0 <= container_end && container_end <= source.length() else {
     raise Failure("container end is outside source")
   }
-  let infos = tokenize(source)
+  let infos = @lexer.tokenize(source)
   let tokens : Array[ProbeToken] = []
   let mut start = 0
   for info in infos {

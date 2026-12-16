@@ -32,10 +32,7 @@ fn assert_reference_definition_incremental_parity(
     source_id, fresh_syntax, fresh_diagnostics,
   )
   assert_eq(incremental_ir, fresh_ir)
-  assert_eq(
-    project_markdown_roles(incremental_syntax),
-    project_markdown_roles(fresh_syntax),
-  )
+  assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
   assert_eq(
     experimental_markdown_ir_to_mdast_json(incremental_ir),
     experimental_markdown_ir_to_mdast_json(fresh_ir),

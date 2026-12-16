@@ -74,7 +74,7 @@ fn source_line_list_marker_facts(
 }
 
 ///|
-fn quote_marker_count(prefix : StringView) -> Int32 {
+pub fn quote_marker_count(prefix : StringView) -> Int32 {
   let mut depth = 0
   for offset = 0; offset < prefix.length(); offset = offset + 1 {
     if prefix.unsafe_get(offset) == '>' {

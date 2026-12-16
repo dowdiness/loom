@@ -158,10 +158,7 @@ fn assert_link_delimiter_boundary_incremental_parity(
   // origin parity as well as tree shape and values.
   assert_eq(incremental_ir, fresh_ir)
   assert_link_delimiter_boundary_has_no_raw_or_recovered(incremental_ir)
-  assert_eq(
-    @markdown.project_markdown_roles(incremental_syntax),
-    @markdown.project_markdown_roles(fresh_syntax),
-  )
+  assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
   assert_eq(
     @markdown.experimental_markdown_ir_to_mdast_json(incremental_ir),
     @markdown.experimental_markdown_ir_to_mdast_json(fresh_ir),
