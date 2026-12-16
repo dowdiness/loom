@@ -1,4 +1,19 @@
 ///|
+using @delimiter {
+  type EmphasisDelimiterMarker,
+  type DelimiterResolverEvent,
+  resolve_delimiter_events,
+}
+
+///|
+fn parse_cst(
+  source_id : @diagnostic.SourceId,
+  source : String,
+) -> (@seam.CstNode, @loom.DiagnosticSet) {
+  @cst.parse(source_id, source)
+}
+
+///|
 fn delimiter_performance_source_id(
   source_identity : String,
 ) -> @diagnostic.SourceId {
@@ -13,7 +28,7 @@ fn delimiter_performance_new_syntax_parser(
   @reactive.ReactiveParser(
     @diagnostic.SourceId(source_identity),
     source,
-    markdown_language,
+    @cst.language,
   )
 }
 
@@ -56,7 +71,7 @@ fn delimiter_performance_full_parse_runner(
 ) -> () -> @seam.CstNode {
   let source_id = @diagnostic.SourceId(source_identity)
   () => {
-    let (cst, _) = parse_cst(source_id, source)
+    let (cst, _) = @cst.parse(source_id, source)
     cst
   }
 }

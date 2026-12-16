@@ -46,3 +46,12 @@ fn fold_markdown_syntax_with_source(
   }
   lower(syntax)
 }
+
+///|
+pub fn parse_block_ast(
+  source_id : @diagnostic.SourceId,
+  source : String,
+) -> @ast.Block {
+  let snapshot = @cst.language.parse_once(source_id, source)
+  fold_markdown_syntax_with_source(snapshot.syntax, source)
+}

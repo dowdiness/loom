@@ -404,7 +404,7 @@ workflow must use an exact version pin.
 ///|
 test "grammar example: imperative parser returns a Block" {
   let source_id = @diagnostic.SourceId("markdown-readme-imperative")
-  let imp = @loom.Parser(source_id, "# Hello\n", @markdown.markdown_language)
+  let imp = @loom.Parser(source_id, "# Hello\n", @cst.language)
   let doc = @loom.CstFold(@markdown.markdown_fold_node).fold(
     imp.snapshot().syntax.cst_node(),
   )
@@ -418,9 +418,7 @@ test "grammar example: imperative parser returns a Block" {
 ///|
 test "grammar example: reactive parser + set_source" {
   let source_id = @diagnostic.SourceId("markdown-readme-reactive")
-  let parser = @reactive.ReactiveParser(
-    source_id, "# Hello\n", @markdown.markdown_language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, "# Hello\n", @cst.language)
   parser.replace_source("## World\n")
   let doc : @ast.Block = @loom.CstFold(@markdown.markdown_fold_node).fold(
     parser.syntax_tree().read_or_abort().cst_node(),
@@ -470,7 +468,7 @@ them, and parser diagnostics remain a separate current-state view on
 test "quick start: parser-backed Markdown role spans" {
   let source_id = @diagnostic.SourceId("markdown-readme-role-spans")
   let parser = @reactive.ReactiveParser(
-    source_id, "[text](page_(C).html)\n", @markdown.markdown_language,
+    source_id, "[text](page_(C).html)\n", @cst.language,
   )
   let attachment = @roles.attach(parser)
   let spans = attachment.spans()

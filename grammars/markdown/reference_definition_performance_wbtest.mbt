@@ -33,7 +33,7 @@ fn benchmark_consecutive_reference_definition_parse(
     "markdown-reference-definition-performance",
   )
   b.bench(fn() {
-    let parsed = parse_cst(source_id, source)
+    let parsed = @cst.parse(source_id, source)
     b.keep(parsed)
   })
 }
@@ -50,7 +50,7 @@ fn consecutive_reference_definition_lookahead_work(
   let mut inspected = 0
   while token_index < tokens.length() && tokens[token_index].token != EOF {
     let candidate_start = token_index
-    let cursor = new_reference_definition_cursor(offset => {
+    let cursor = @link_syntax.new_reference_definition_cursor(offset => {
       let index = candidate_start + offset
       if index >= tokens.length() {
         None
@@ -67,7 +67,7 @@ fn consecutive_reference_definition_lookahead_work(
         }
       }
     })
-    let outcome = scan_reference_definition_cursor(cursor)
+    let outcome = @link_syntax.scan_reference_definition_cursor(cursor)
     inspected = inspected + cursor.inspected
     match outcome {
       ReferenceDefinitionFound(definition) => {

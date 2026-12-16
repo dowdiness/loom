@@ -16,7 +16,7 @@ enum MdastFixtureStatus {
 ///|
 fn MdastFixture::ir(self : MdastFixture) -> @markdown.MarkdownIR {
   let source_id = @diagnostic.SourceId("markdown-mdast-fixture:" + self.name)
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, self.source)
+  let (cst, diagnostics) = @cst.parse(source_id, self.source)
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),

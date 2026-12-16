@@ -9,23 +9,21 @@
 
 ///|
 #derive(Eq, Debug)
-#warnings("-unused_constructor")
-priv enum EmphasisDelimiterMarker {
+pub(all) enum EmphasisDelimiterMarker {
   AsteriskDelimiter
   UnderscoreDelimiter
 }
 
 ///|
 #derive(Eq)
-#warnings("-unused_constructor")
-priv enum DelimiterNeighbor {
+pub(all) enum DelimiterNeighbor {
   DelimiterWhitespace
   DelimiterPunctuationOrSymbol
   DelimiterOther
 }
 
 ///|
-priv struct DelimiterRunFact {
+pub(all) struct DelimiterRunFact {
   marker : EmphasisDelimiterMarker
   start : Int32
   length : Int32
@@ -34,8 +32,7 @@ priv struct DelimiterRunFact {
 }
 
 ///|
-#warnings("-unused_constructor")
-priv enum DelimiterResolverEvent {
+pub(all) enum DelimiterResolverEvent {
   DelimiterRunEvent(DelimiterRunFact)
   // Emitted only after the parser has confirmed a link or image. Resolution
   // above this bottom cannot consume an outer delimiter run.
@@ -48,7 +45,7 @@ priv enum DelimiterResolverEvent {
 
 ///|
 #derive(Eq, Debug)
-priv enum ResolvedEmphasisKind {
+pub(all) enum ResolvedEmphasisKind {
   ResolvedEmphasis
   ResolvedStrong
 }
@@ -56,12 +53,12 @@ priv enum ResolvedEmphasisKind {
 ///|
 // Half-open UTF-16 source offsets, matching Loom's CST range convention.
 #derive(Eq, Debug)
-priv struct DelimiterSourceRange(Int32, Int32)
+pub(all) struct DelimiterSourceRange(Int32, Int32)
 
 ///|
 #derive(Eq, Debug)
 #warnings("-unused_value")
-priv enum DelimiterPlanEvent {
+pub(all) enum DelimiterPlanEvent {
   OpenEmphasisDelimiter(ResolvedEmphasisKind, DelimiterSourceRange)
   CloseEmphasisDelimiter(ResolvedEmphasisKind, DelimiterSourceRange)
   LiteralEmphasisDelimiter(EmphasisDelimiterMarker, DelimiterSourceRange)
@@ -69,7 +66,7 @@ priv enum DelimiterPlanEvent {
 
 ///|
 #warnings("-unused_field")
-priv struct DelimiterResolutionPlan {
+pub(all) struct DelimiterResolutionPlan {
   // This source-ordered stream is the sole semantic result. Consumers derive
   // any pairing view from its balanced open/close events instead of storing a
   // second representation.
@@ -79,7 +76,7 @@ priv struct DelimiterResolutionPlan {
 
 ///|
 #warnings("-unused_field")
-priv struct DelimiterResolutionStats {
+pub(all) struct DelimiterResolutionStats {
   run_count : Int32
   opener_checks : Int32
 }
@@ -109,7 +106,7 @@ priv struct DelimiterResolverState {
 // `escaped` represents one marker consumed by a backslash, not a raw marker
 // run. The parser shell emits any immediately adjacent unescaped suffix as a
 // separate delimiter-run fact so it remains eligible for emphasis.
-fn delimiter_run_fact(
+pub fn delimiter_run_fact(
   marker : EmphasisDelimiterMarker,
   start : Int32,
   length : Int32,
@@ -360,7 +357,7 @@ fn DelimiterResolverState::process_above(
 
 ///|
 #warnings("-unused_value")
-fn resolve_delimiter_events(
+pub fn resolve_delimiter_events(
   events : Array[DelimiterResolverEvent],
 ) -> DelimiterResolutionPlan {
   let state : DelimiterResolverState = { runs: [], top: -1, opener_checks: 0, }

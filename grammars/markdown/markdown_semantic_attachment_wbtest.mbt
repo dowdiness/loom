@@ -4,7 +4,7 @@ test "Markdown semantic attachment bounds keyed work across 10000 edits" {
     "markdown-semantic-attachment-long-churn",
   )
   let initial = "seed\n"
-  let parser = @reactive.ReactiveParser(source_id, initial, markdown_language)
+  let parser = @reactive.ReactiveParser(source_id, initial, @cst.language)
   let attachment = MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )

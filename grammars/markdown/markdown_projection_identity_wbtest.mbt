@@ -3,7 +3,7 @@ fn parsed_markdown_identity_leaves(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> Array[MarkdownIdentityLeaf] {
-  let (cst, _) = parse_cst(source_id, source)
+  let (cst, _) = @cst.parse(source_id, source)
   let ir = experimental_markdown_ir_from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
@@ -150,7 +150,7 @@ test "MarkdownIR identity keys: link label fingerprint retains child boundaries"
 test "MarkdownIR identity leaves: preserve parsed semantic anchor order" {
   let source_id = @diagnostic.SourceId("markdown-identity-parsed-anchor-order")
   let source = "# [*plain*](u)\n"
-  let (cst, _) = parse_cst(source_id, source)
+  let (cst, _) = @cst.parse(source_id, source)
   let ir = experimental_markdown_ir_from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
@@ -301,7 +301,7 @@ fn parsed_markdown_ir(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> MarkdownIR {
-  let (cst, _) = parse_cst(source_id, source)
+  let (cst, _) = @cst.parse(source_id, source)
   experimental_markdown_ir_from_syntax(source_id, @seam.SyntaxNode(cst))
 }
 

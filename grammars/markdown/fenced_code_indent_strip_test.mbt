@@ -7,7 +7,7 @@ fn assert_commonmark_fenced_indent_strip(
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-fenced-indent-strip-" + example.to_string(),
   )
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,

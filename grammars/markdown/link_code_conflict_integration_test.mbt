@@ -1,7 +1,7 @@
 ///|
 fn issue_892_ir(source : String) -> @markdown.MarkdownIR raise {
   let source_id = @diagnostic.SourceId("markdown-issue-892")
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_eq(diagnostics.length(), 0)
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
@@ -150,13 +150,9 @@ fn issue_892_incremental_conflict_case(
   let source_id = @diagnostic.SourceId(
     "markdown-issue-892-incremental-" + label,
   )
-  let incremental = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let incremental = @reactive.ReactiveParser(source_id, source, @cst.language)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(
-    source_id, updated, @markdown.markdown_language,
-  )
+  let fresh = @reactive.ReactiveParser(source_id, updated, @cst.language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
@@ -196,13 +192,9 @@ fn issue_892_incremental_case(
   expected_html : String,
 ) -> Unit raise {
   let source_id = @diagnostic.SourceId("markdown-issue-892-" + label)
-  let incremental = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let incremental = @reactive.ReactiveParser(source_id, source, @cst.language)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(
-    source_id, updated, @markdown.markdown_language,
-  )
+  let fresh = @reactive.ReactiveParser(source_id, updated, @cst.language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()

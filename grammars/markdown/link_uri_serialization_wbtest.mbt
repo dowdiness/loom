@@ -1,7 +1,7 @@
 ///|
 fn link_uri_serialization_ir_from_source(source : String) -> MarkdownIR {
   let source_id = @diagnostic.SourceId("markdown-link-uri-serialization")
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),

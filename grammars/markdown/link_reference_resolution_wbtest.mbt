@@ -1,7 +1,7 @@
 ///|
 fn link_reference_ir_from_source(source : String) -> MarkdownIR {
   let source_id = @diagnostic.SourceId("markdown-link-reference-surface")
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -174,7 +174,7 @@ fn assert_image_completion_grade(node : MarkdownIR) -> Unit raise {
 ///|
 fn image_completion_ir(source : String) -> MarkdownIR raise {
   let source_id = @diagnostic.SourceId("markdown-image-completion")
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_eq(diagnostics.length(), 0)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,

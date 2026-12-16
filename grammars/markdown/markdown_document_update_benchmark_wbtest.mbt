@@ -28,7 +28,7 @@ fn benchmark_document_update_cycle(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-benchmark"),
     initial,
-    markdown_language,
+    @cst.language,
   )
   let updates = MarkdownDocumentUpdates(parser)
   ignore(updates.document_update())

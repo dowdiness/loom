@@ -14,7 +14,7 @@ fn perf_indented_source_doc(block_count : Int32) -> String {
 
 ///|
 fn perf_indented_source_syntax(source : String) -> @seam.SyntaxNode {
-  let (cst, diagnostics) = parse_cst(
+  let (cst, diagnostics) = @cst.parse(
     @diagnostic.SourceId("markdown-perf-indented-source"),
     source,
   )
@@ -56,7 +56,7 @@ fn perf_source_aware_block_doc(block_count : Int32) -> String {
 ///|
 fn perf_source_aware_block_ir(source : String) -> MarkdownIR {
   let source_id = @diagnostic.SourceId("markdown-perf-source-aware-block")
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   guard diagnostics.is_empty() else {
     abort(
       "source-aware Block performance fixture must parse without diagnostics",

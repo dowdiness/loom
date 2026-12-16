@@ -3,7 +3,7 @@ fn markdown_ir_from_source(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.MarkdownIR {
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   experimental_markdown_ir_from_cst_with_diagnostics(
     source_id, cst, diagnostics,
   )
@@ -389,7 +389,7 @@ test "experimental MarkdownIR: escaped emphasis recovery handles non-BMP flankin
 ///|
 test "experimental MarkdownIR: child syntax lowering keeps document-relative escape origins" {
   let source = "😀 prefix\n\n\\*literal*\n"
-  let (cst, _) = @markdown.parse_cst(
+  let (cst, _) = @cst.parse(
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
@@ -1060,7 +1060,7 @@ test "experimental MarkdownIR: lex-valid malformed heading/list recovery matches
 ///|
 test "experimental MarkdownIR: diagnostics do not reclassify literal emphasis" {
   let source = "\\*literal*\n"
-  let (cst, _) = @markdown.parse_cst(
+  let (cst, _) = @cst.parse(
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
@@ -1096,7 +1096,7 @@ test "experimental MarkdownIR: diagnostics do not reclassify literal emphasis" {
 ///|
 test "experimental MarkdownIR: incoming diagnostics are attached to raw nodes" {
   let source = "[text](\n"
-  let (cst, _) = @markdown.parse_cst(
+  let (cst, _) = @cst.parse(
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
@@ -1183,7 +1183,7 @@ test "experimental MarkdownIR: unclosed link parens keep opener text and orphan 
 ///|
 test "experimental MarkdownIR: mdastRaw export carries injected diagnostics" {
   let source = "[text](\n"
-  let (cst, _) = @markdown.parse_cst(
+  let (cst, _) = @cst.parse(
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )

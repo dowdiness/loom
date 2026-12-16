@@ -1,7 +1,7 @@
 ///|
 fn inline_angle_ir_from_source(source : String) -> MarkdownIR {
   let source_id = @diagnostic.SourceId("inline-angle-semantics")
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -103,7 +103,7 @@ test "issue 893: CommonMark 345 and 346 resolve code and URI ownership" {
   ]
   for angle_case in cases {
     let (source, expected_autolinks, expected_code, expected_html) = angle_case
-    let (cst, diagnostics) = parse_cst(
+    let (cst, diagnostics) = @cst.parse(
       @diagnostic.SourceId("markdown-issue-893-code-uri-precedence"),
       source,
     )
@@ -134,7 +134,7 @@ test "issue 894: CommonMark 343 and 344 resolve code and HTML ownership" {
   ]
   for angle_case in cases {
     let (source, expected_html_nodes, expected_code, expected_html) = angle_case
-    let (cst, diagnostics) = parse_cst(
+    let (cst, diagnostics) = @cst.parse(
       @diagnostic.SourceId("markdown-issue-894-code-html-precedence"),
       source,
     )
@@ -172,7 +172,7 @@ test "issue 894: inline HTML ownership follows label and suffix boundaries" {
   ]
   for angle_case in cases {
     let (source, expected_html_nodes, expected_html) = angle_case
-    let (cst, diagnostics) = parse_cst(
+    let (cst, diagnostics) = @cst.parse(
       @diagnostic.SourceId("markdown-issue-894-html-boundaries"),
       source,
     )
@@ -215,7 +215,7 @@ test "issue 893: link and image suffixes remain structural around autolinks" {
   ]
   for angle_case in cases {
     let (source, expected_html, expected_autolinks) = angle_case
-    let (cst, diagnostics) = parse_cst(
+    let (cst, diagnostics) = @cst.parse(
       @diagnostic.SourceId("markdown-issue-893-link-image-controls"),
       source,
     )
@@ -380,7 +380,7 @@ test "issue 894: multiline inline HTML preserves spelling and origins" {
   for angle_case in cases {
     let (label, candidate, terminator) = angle_case
     let source = "x " + candidate + terminator
-    let (cst, diagnostics) = parse_cst(
+    let (cst, diagnostics) = @cst.parse(
       @diagnostic.SourceId("markdown-issue-894-multiline-" + label),
       source,
     )
@@ -417,7 +417,7 @@ test "issue 894: multiline inline HTML preserves spelling and origins" {
 test "issue 894: container prefixes stay outside multiline HTML semantics" {
   let source = "> x <a title=\"line `\n> line two\">y\n"
   let expected = "<blockquote>\n<p>x <a title=\"line `\nline two\">y</p>\n</blockquote>\n"
-  let (cst, diagnostics) = parse_cst(
+  let (cst, diagnostics) = @cst.parse(
     @diagnostic.SourceId("markdown-issue-894-container-segments"),
     source,
   )
@@ -431,7 +431,7 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
 
   let list_source = "- x <a title=\"line `\n  line two\">y\n"
   let list_expected = "<ul>\n<li>x <a title=\"line `\nline two\">y</li>\n</ul>\n"
-  let (list_cst, list_diagnostics) = parse_cst(
+  let (list_cst, list_diagnostics) = @cst.parse(
     @diagnostic.SourceId("markdown-issue-894-list-segments"),
     list_source,
   )
@@ -539,7 +539,7 @@ test "issue 893: an autolink deactivates every enclosing ordinary link" {
 test "issue 893: multiple autolinks deactivate one enclosing link label" {
   let source = "[<http://a> <http://b>](url)\n"
   let expected_html = "<p>[<a href=\"http://a\">http://a</a> <a href=\"http://b\">http://b</a>](url)</p>\n"
-  let (cst, diagnostics) = parse_cst(
+  let (cst, diagnostics) = @cst.parse(
     @diagnostic.SourceId("issue-893-multi-autolink-label"),
     source,
   )

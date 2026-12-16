@@ -9,16 +9,12 @@ fn assert_link_reference_incremental_parity(
   let source_id = @diagnostic.SourceId("markdown-link-reference-" + label)
   ignore(
     assert_test_edit_matches_full_parse(
-      source_id, label, source, edit, updated, @markdown.markdown_language,
+      source_id, label, source, edit, updated, @cst.language,
     ),
   )
-  let incremental = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let incremental = @reactive.ReactiveParser(source_id, source, @cst.language)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(
-    source_id, updated, @markdown.markdown_language,
-  )
+  let fresh = @reactive.ReactiveParser(source_id, updated, @cst.language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
@@ -71,7 +67,7 @@ fn assert_image_incremental_completion_parity(
     label, source, edit, updated, expected_html,
   )
   let source_id = @diagnostic.SourceId("markdown-image-incremental-" + label)
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, updated)
+  let (cst, diagnostics) = @cst.parse(source_id, updated)
   assert_eq(diagnostics.length(), 0)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
@@ -235,7 +231,7 @@ test "incremental link URI serialization edits match fresh CommonMark projection
 test "link and image mdast adapters render only typed MarkdownIR data" {
   let source = "[foo][ref] ![bar][ref]\n\n[ref]: /url \"title\"\n"
   let source_id = @diagnostic.SourceId("markdown-link-image-mdast")
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -253,7 +249,7 @@ test "link and image mdast adapters render only typed MarkdownIR data" {
 test "unresolved shortcut and invalid direct link remain literal text" {
   let source = "[shortcut] [link](/my uri)\n"
   let source_id = @diagnostic.SourceId("markdown-unresolved-links-stay-literal")
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -277,7 +273,7 @@ test "malformed nested reference delimiters remain literal without recovery" {
   let source_id = @diagnostic.SourceId(
     "markdown-invalid-reference-stays-literal",
   )
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -306,7 +302,7 @@ test "link indexing preserves an immediately following emphasis opener" {
   for item in cases {
     let (source, expected) = item
     let source_id = @diagnostic.SourceId("markdown-link-followed-by-emphasis")
-    let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+    let (cst, diagnostics) = @cst.parse(source_id, source)
     let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
       source_id,
       @seam.SyntaxNode(cst),

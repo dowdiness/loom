@@ -25,7 +25,7 @@ fn setext_list_marker_line_ends_after_marker(
 ) -> Bool {
   match ctx.peek_ahead(1) {
     Newline | BlankLine | EOF => true
-    Text(text) if !direct_list_item_text_has_non_blank_content(text) =>
+    Text(text) if !@line_metrics.has_non_blank_inline_content(text) =>
       ctx.peek_ahead(2) is Newline ||
       ctx.peek_ahead(2) is BlankLine ||
       ctx.peek_ahead(2) is EOF

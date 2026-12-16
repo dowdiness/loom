@@ -44,7 +44,7 @@ fn assert_container_indentation_case(
   let source_id = @diagnostic.SourceId(
     "markdown-container-indentation-" + case.label,
   )
-  let (cst, diagnostics) = parse_cst(source_id, case.source)
+  let (cst, diagnostics) = @cst.parse(source_id, case.source)
   assert_eq(diagnostics.is_empty(), true)
   let syntax = @seam.SyntaxNode(cst)
   let syntax_values : Array[String] = []
@@ -80,7 +80,7 @@ test "container indentation: list-owned fences preserve close and content column
     let source_id = @diagnostic.SourceId(
       "markdown-list-owned-fence-regression-" + index.to_string(),
     )
-    let (cst, diagnostics) = parse_cst(source_id, source)
+    let (cst, diagnostics) = @cst.parse(source_id, source)
     assert_true(diagnostics.is_empty())
     let syntax = @seam.SyntaxNode(cst)
     let syntax_values : Array[String] = []

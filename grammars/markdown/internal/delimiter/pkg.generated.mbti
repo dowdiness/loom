@@ -1,0 +1,72 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/markdown/internal/delimiter"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn delimiter_run_fact(EmphasisDelimiterMarker, Int32, Int32, DelimiterNeighbor, DelimiterNeighbor, escaped~ : Bool) -> DelimiterRunFact
+
+pub fn resolve_delimiter_events(Array[DelimiterResolverEvent]) -> DelimiterResolutionPlan
+
+// Errors
+
+// Types and methods
+#derive(Eq)
+pub(all) enum DelimiterNeighbor {
+  DelimiterWhitespace
+  DelimiterPunctuationOrSymbol
+  DelimiterOther
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DelimiterPlanEvent {
+  OpenEmphasisDelimiter(ResolvedEmphasisKind, DelimiterSourceRange)
+  CloseEmphasisDelimiter(ResolvedEmphasisKind, DelimiterSourceRange)
+  LiteralEmphasisDelimiter(EmphasisDelimiterMarker, DelimiterSourceRange)
+}
+
+pub(all) struct DelimiterResolutionPlan {
+  events : ReadOnlyArray[DelimiterPlanEvent]
+  stats : DelimiterResolutionStats
+}
+
+pub(all) struct DelimiterResolutionStats {
+  run_count : Int32
+  opener_checks : Int32
+}
+
+pub(all) enum DelimiterResolverEvent {
+  DelimiterRunEvent(DelimiterRunFact)
+  PushLinkLabelScope
+  ResolveLinkLabelScope
+  OpaqueInlineEvent(DelimiterSourceRange)
+}
+
+pub(all) struct DelimiterRunFact {
+  marker : EmphasisDelimiterMarker
+  start : Int32
+  length : Int32
+  can_open : Bool
+  can_close : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct DelimiterSourceRange(Int32, Int32)
+
+#derive(Eq, @debug.Debug)
+pub(all) enum EmphasisDelimiterMarker {
+  AsteriskDelimiter
+  UnderscoreDelimiter
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ResolvedEmphasisKind {
+  ResolvedEmphasis
+  ResolvedStrong
+}
+
+// Type aliases
+
+// Traits
