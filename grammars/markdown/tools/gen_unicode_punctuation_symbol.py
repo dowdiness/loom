@@ -101,7 +101,7 @@ def render(ranges: list[tuple[int, int]]) -> str:
             "]",
             "",
             "///|",
-            "pub fn is_unicode_punctuation_or_symbol_codepoint(codepoint : Int) -> Bool {",
+            "fn is_unicode_punctuation_or_symbol_codepoint(codepoint : Int) -> Bool {",
             "  let range_count = unicode_punctuation_symbol_ranges.length() / 2",
             "  let mut low = 0",
             "  let mut high = range_count",

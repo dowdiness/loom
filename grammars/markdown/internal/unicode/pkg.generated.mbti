@@ -2,15 +2,13 @@
 package "dowdiness/markdown/internal/unicode"
 
 // Values
-pub let commonmark_named_entities : Map[String, String]
-
 pub fn commonmark_named_entity(String) -> String?
 
 pub fn is_commonmark_unicode_whitespace(Char) -> Bool
 
 pub fn is_unicode_punctuation_or_symbol(Char) -> Bool
 
-pub fn is_unicode_punctuation_or_symbol_codepoint(Int32) -> Bool
+pub fn iter_commonmark_named_entities() -> Iter[(String, String)]
 
 // Errors
 

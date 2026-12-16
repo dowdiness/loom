@@ -39,7 +39,8 @@ test "CommonMark entities: named and numeric references decode semantically" {
 ///|
 test "CommonMark entities: all 2,125 authoritative named references decode" {
   let mut count = 0
-  for name, replacement in @unicode.commonmark_named_entities {
+  for entry in @unicode.iter_commonmark_named_entities() {
+    let (name, replacement) = entry
     assert_eq(decode_markdown_inline_text("&" + name + ";"), replacement)
     count = count + 1
   }
