@@ -162,6 +162,30 @@ pub fn[T] ElementQuery::iter(self : ElementQuery[T]) -> Iter[T] {
 }
 
 ///|
+/// Return the first matched direct element, if any.
+pub fn[T] ElementQuery::first(self : ElementQuery[T]) -> T? {
+  self.iter().next()
+}
+
+///|
+/// True when no direct element matches this query.
+pub fn[T] ElementQuery::is_empty(self : ElementQuery[T]) -> Bool {
+  self.first() is None
+}
+
+///|
+/// Number of matched direct elements.
+pub fn[T] ElementQuery::count(self : ElementQuery[T]) -> Int32 {
+  self.iter().count()
+}
+
+///|
+/// Collect all matched direct elements in source order.
+pub fn[T] ElementQuery::to_array(self : ElementQuery[T]) -> Array[T] {
+  self.iter().to_array()
+}
+
+///|
 fn[T] ElementQuery::shape_error(
   self : ElementQuery[T],
   expectation : ProjectionShapeExpectation,
@@ -241,7 +265,7 @@ pub fn[T] ElementQuery::required_many(
   self : ElementQuery[T],
   message~ : String,
 ) -> Array[T] raise ProjectionShapeError {
-  let matches = self.iter().to_array()
+  let matches = self.to_array()
   guard !matches.is_empty() else {
     raise self.shape_error(ExpectedAtLeastOne, 0, message~)
   }

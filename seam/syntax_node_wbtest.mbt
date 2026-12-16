@@ -1277,3 +1277,23 @@ test "ElementQuery is reusable across iter and cardinality checks" {
   inspect(first.text(), content="alpha")
   assert_eq(second.map(t => t.text()), Some("alpha"))
 }
+
+///|
+test "ElementQuery non-throwing helpers (first, is_empty, count, to_array)" {
+  let root = CstNode(RawKind(0), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "alpha")),
+    CstElement::Token(CstToken::CstToken(RawKind(9), "beta")),
+  ])
+  let node = SyntaxNode(root)
+  let present = node.token_query(RawKind(9))
+  inspect(present.is_empty(), content="false")
+  inspect(present.count(), content="2")
+  assert_eq(present.first().map(t => t.text()), Some("alpha"))
+  assert_eq(present.to_array().map(t => t.text()), ["alpha", "beta"])
+
+  let missing = node.token_query(RawKind(99))
+  inspect(missing.is_empty(), content="true")
+  inspect(missing.count(), content="0")
+  assert_true(missing.first() is None)
+  inspect(missing.to_array().length(), content="0")
+}

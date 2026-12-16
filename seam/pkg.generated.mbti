@@ -113,11 +113,15 @@ pub fn ElementGroup::start(Self) -> Int32
 pub fn[K : ToRawKind] ElementGroup::token_query(Self, K) -> ElementQuery[SyntaxToken]
 
 type ElementQuery[T]
+pub fn[T] ElementQuery::count(Self[T]) -> Int32
 pub fn[T] ElementQuery::expect_none(Self[T], message~ : String) -> Unit raise ProjectionShapeError
+pub fn[T] ElementQuery::first(Self[T]) -> T?
+pub fn[T] ElementQuery::is_empty(Self[T]) -> Bool
 pub fn[T] ElementQuery::iter(Self[T]) -> Iter[T]
 pub fn[T] ElementQuery::optional(Self[T], message~ : String) -> T? raise ProjectionShapeError
 pub fn[T] ElementQuery::required(Self[T], message~ : String) -> T raise ProjectionShapeError
 pub fn[T] ElementQuery::required_many(Self[T], message~ : String) -> Array[T] raise ProjectionShapeError
+pub fn[T] ElementQuery::to_array(Self[T]) -> Array[T]
 
 type Interner
 pub fn Interner::Interner() -> Self

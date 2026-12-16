@@ -26,8 +26,9 @@ Notable user-facing changes to Loom and its sibling modules.
   full token stream.
 - Breaking: `seam` replaces the 16 per-scope `*_of_kind` cardinality helpers on
   `SyntaxNode` and `ElementGroup` with reusable `token_query(kind)` /
-  `child_query(kind)` returning `ElementQuery[T]` (`.iter`, `.expect_none`,
-  `.optional`, `.required`, `.required_many`).
+  `child_query(kind)` returning `ElementQuery[T]` (`.iter`, `.first`,
+  `.is_empty`, `.count`, `.to_array`, `.expect_none`, `.optional`, `.required`,
+  `.required_many`).
 - Breaking: `diagnostic` moves `source_id : SourceId` onto `DiagnosticFix` with
   labeled constructor arguments (`title~`, `applicability~ = MaybeIncorrect`,
   `edits~`), removes `MultiSourceDiagnosticFix`, returns `ArrayView[TextReplacement]`

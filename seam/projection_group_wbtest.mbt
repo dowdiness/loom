@@ -315,3 +315,26 @@ test "checked .every(count, callback) example rejects a missing callback argumen
     _ => fail("missing callback must be rejected")
   }
 }
+
+///|
+test "ElementGroup queries support first, is_empty, count, and to_array" {
+  let comma = RawKind(1)
+  let ident = RawKind(2)
+  let root = CstNode(RawKind(0), [
+    CstElement::Token(CstToken::CstToken(ident, "x")),
+    CstElement::Token(CstToken::CstToken(ident, "y")),
+    CstElement::Token(CstToken::CstToken(comma, ",")),
+  ])
+  let groups = SyntaxNode(root).element_groups_by(comma)
+  let q0 = groups[0].token_query(ident)
+  inspect(q0.is_empty(), content="false")
+  inspect(q0.count(), content="2")
+  assert_eq(q0.first().map(t => t.text()), Some("x"))
+  assert_eq(q0.to_array().map(t => t.text()), ["x", "y"])
+
+  let q1 = groups[1].token_query(ident)
+  inspect(q1.is_empty(), content="true")
+  inspect(q1.count(), content="0")
+  assert_true(q1.first() is None)
+  inspect(q1.to_array().length(), content="0")
+}
