@@ -605,9 +605,7 @@ fn markdown_ir_require_source_origin(
   match origin {
     Some(origin) => {
       guard origin.end() <= source_length else {
-        abort(
-          "MarkdownIR Block projection source does not cover IR origin",
-        )
+        abort("MarkdownIR Block projection source does not cover IR origin")
       }
     }
     None => ()
