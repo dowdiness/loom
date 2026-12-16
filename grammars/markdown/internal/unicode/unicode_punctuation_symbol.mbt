@@ -82,7 +82,7 @@ let unicode_punctuation_symbol_ranges : Array[Int32] = [
 ]
 
 ///|
-fn is_unicode_punctuation_or_symbol_codepoint(codepoint : Int32) -> Bool {
+pub fn is_unicode_punctuation_or_symbol_codepoint(codepoint : Int32) -> Bool {
   let range_count = unicode_punctuation_symbol_ranges.length() / 2
   let mut low = 0
   let mut high = range_count
@@ -99,6 +99,6 @@ fn is_unicode_punctuation_or_symbol_codepoint(codepoint : Int32) -> Bool {
 }
 
 ///|
-fn is_unicode_punctuation_or_symbol(ch : Char) -> Bool {
+pub fn is_unicode_punctuation_or_symbol(ch : Char) -> Bool {
   is_unicode_punctuation_or_symbol_codepoint(ch.to_int())
 }

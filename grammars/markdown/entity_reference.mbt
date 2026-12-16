@@ -118,7 +118,7 @@ fn decode_commonmark_named_reference(
     text.code_unit_at(cursor).to_int() == 0x3B else {
     return None
   }
-  match commonmark_named_entity(text[name_start:cursor].to_owned()) {
+  match @unicode.commonmark_named_entity(text[name_start:cursor].to_owned()) {
     Some(replacement) => Some({ replacement, end: cursor + 1, })
     None => None
   }

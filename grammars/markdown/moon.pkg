@@ -6,6 +6,7 @@ import {
   "dowdiness/loom/reactive",
   "dowdiness/incr",
   "dowdiness/text_change",
+  "dowdiness/markdown/internal/unicode",
   "moonbitlang/core/debug",
   "moonbitlang/core/string",
   "moonbitlang/core/immut/hashmap",

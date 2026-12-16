@@ -19,7 +19,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--output",
         type=Path,
-        default=tools_dir.parent / "commonmark_named_entities.mbt",
+        default=tools_dir.parent / "internal" / "unicode" / "commonmark_named_entities.mbt",
         help="MoonBit source to generate",
     )
     return parser.parse_args()
@@ -80,12 +80,12 @@ def render(entities: list[tuple[str, str]]) -> str:
             f"// Canonical name/replacement SHA-256: {EXPECTED_ENTITY_SHA256}",
             "",
             "///|",
-            "let commonmark_named_entities : Map[String, String] = Map([",
+            "pub let commonmark_named_entities : Map[String, String] = Map([",
             *entries,
             "])",
             "",
             "///|",
-            "fn commonmark_named_entity(name : String) -> String? {",
+            "pub fn commonmark_named_entity(name : String) -> String? {",
             "  commonmark_named_entities.get(name)",
             "}",
             "",

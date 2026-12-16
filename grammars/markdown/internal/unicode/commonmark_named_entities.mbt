@@ -6,7 +6,7 @@
 // Canonical name/replacement SHA-256: 7d79fafaef218de3df2cb20cb4ddbf0790460477c3bc7df7af7f65776f2750db
 
 ///|
-let commonmark_named_entities : Map[String, String] = Map([
+pub let commonmark_named_entities : Map[String, String] = Map([
   ("AElig", "\u{C6}"),
   ("AMP", "&"),
   ("Aacute", "\u{C1}"),
@@ -2135,6 +2135,6 @@ let commonmark_named_entities : Map[String, String] = Map([
 ])
 
 ///|
-fn commonmark_named_entity(name : String) -> String? {
+pub fn commonmark_named_entity(name : String) -> String? {
   commonmark_named_entities.get(name)
 }
