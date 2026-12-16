@@ -28,7 +28,7 @@ pub fn LineIndex::LineIndex(source : String) -> LineIndex {
   let len = source.length()
   let mut pos = 0
   while pos < len {
-    match source.legacy_view(start=pos) {
+    match source.unsafe_view(start=pos, end=len) {
       ['\r', '\n', .. rest] => {
         pos = rest.start_offset()
         line_starts.push(pos)

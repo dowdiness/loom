@@ -14,7 +14,7 @@ on:
     inputs:
       update_baseline:
         description: >-
-          Run bench-check.sh --update and upload the refreshed baseline TSV
+          Run scripts/bench-check.sh --update and upload the refreshed baseline TSV
           as an artifact for a human to review and commit (no auto-commit).
         type: boolean
         default: false
@@ -37,7 +37,7 @@ jobs:
     defaults:
       run:
         # Unspecified run shells are `bash -e {0}` WITHOUT pipefail, which
-        # would make `bench-check.sh | tee || exit_code=$?` capture tee's 0
+        # would make `scripts/bench-check.sh | tee || exit_code=$?` capture tee's 0
         # and report every run green. `shell: bash` upgrades to
         # `bash --noprofile --norc -eo pipefail {0}`.
         shell: bash
@@ -62,7 +62,7 @@ jobs:
 
       - name: Refresh baseline (--update)
         if: inputs.update_baseline == true
-        run: bash bench-check.sh --update
+        run: bash scripts/bench-check.sh --update
 
       - name: Upload refreshed baseline
         if: inputs.update_baseline == true
@@ -86,7 +86,7 @@ jobs:
           for i in 1 2 3; do
             exit_code=0
             BENCH_REPORT_TSV="$PWD/bench-report-$i.tsv" \
-              bash bench-check.sh 2>&1 | tee "bench-output-$i.txt" || exit_code=$?
+              bash scripts/bench-check.sh 2>&1 | tee "bench-output-$i.txt" || exit_code=$?
             runs_done=$i
             if [[ "$exit_code" -eq 0 ]]; then
               status=green
@@ -171,7 +171,7 @@ jobs:
 
           {
             if [[ "$STATUS" == regression ]]; then
-              echo "The scheduled \`bench-check.sh\` run detected benchmark regressions (>15% vs \`docs/performance/bench-baseline.tsv\`) that persisted across $RUNS_DONE consecutive runs."
+              echo "The scheduled \`scripts/bench-check.sh\` run detected benchmark regressions (>15% vs \`docs/performance/bench-baseline.tsv\`) that persisted across $RUNS_DONE consecutive runs."
               echo ""
               if [[ -s persistent.txt ]]; then
                 echo "Persistent regressions:"
@@ -184,12 +184,12 @@ jobs:
                 echo ""
               fi
             else
-              echo "The scheduled \`bench-check.sh\` run failed before completing a comparison (infrastructure failure — bench command or parsing broke, cf. #593)."
+              echo "The scheduled \`scripts/bench-check.sh\` run failed before completing a comparison (infrastructure failure — bench command or parsing broke, cf. #593)."
               echo ""
             fi
             echo "Run: $RUN_URL"
             echo ""
-            echo "Shared-runner numbers are noisy; reproduce locally with \`bash bench-check.sh\` before acting. Accept intentional changes with \`bash bench-check.sh --update\` (or the workflow's \`update_baseline\` dispatch input)."
+            echo "Shared-runner numbers are noisy; reproduce locally with \`bash scripts/bench-check.sh\` before acting. Accept intentional changes with \`bash scripts/bench-check.sh --update\` (or the workflow's \`update_baseline\` dispatch input)."
             echo ""
             echo "<details><summary>Last run output</summary>"
             echo ""

@@ -103,10 +103,10 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
     RawKind(10),
     [
       CstElement::Token(
-        CstToken::CstToken(ws, old_source.legacy_view(start=6, end=7)),
+        CstToken::CstToken(ws, old_source.unsafe_view(start=6, end=7)),
       ),
       CstElement::Token(
-        CstToken::CstToken(ident, old_source.legacy_view(start=7, end=11)),
+        CstToken::CstToken(ident, old_source.unsafe_view(start=7, end=11)),
       ),
       CstElement::Token(CstToken::synthetic_zero_width(ident)),
     ],
@@ -119,7 +119,7 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
     policy,
     builder => {
       builder.start_node(RawKind(20))
-      builder.token(ident, current_source.legacy_view(start=0, end=1))
+      builder.token(ident, current_source.unsafe_view(start=0, end=1))
       builder.token(ident, "")
       builder.synthetic_zero_width_token(ident)
       builder.finish_node()

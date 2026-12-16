@@ -1108,3 +1108,12 @@ pub fn tokenize(input : String) -> Array[@loom.TokenInfo[Token]] {
   tokens.push(@loom.TokenInfo(EOF, len=0))
   tokens
 }
+
+///|
+/// Advance by one Unicode scalar value (1 or 2 UTF-16 code units).
+fn next_char_offset(source : String, pos : Int32) -> Int32 {
+  match source.get_char(pos) {
+    Some(ch) => pos + ch.utf16_len()
+    None => pos
+  }
+}

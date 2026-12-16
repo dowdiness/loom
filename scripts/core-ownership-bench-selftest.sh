@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
-checker="$repo_root/bench-check.sh"
+checker="$repo_root/scripts/bench-check.sh"
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 
@@ -70,7 +70,7 @@ if core_ownership_validate_runner_provenance \
 fi
 
 mkdir -p "$fixture/cli-repo/scripts" "$fixture/cli-repo/docs/performance"
-cp "$checker" "$fixture/cli-repo/bench-check.sh"
+cp "$checker" "$fixture/cli-repo/scripts/bench-check.sh"
 cp "$repo_root/scripts/core-ownership-bench-profile.sh" \
   "$fixture/cli-repo/scripts/core-ownership-bench-profile.sh"
 cp "$repo_root/scripts/core-ownership-bench-lib.sh" \
@@ -89,7 +89,7 @@ cat > "$fixture/cli-repo/docs/performance/core-ownership-bench-policy.tsv" <<'EO
 # policy_version=1
 # max_relative_mad_percent=5
 EOF
-if (cd "$fixture/cli-repo" && bash ./bench-check.sh --profile core-ownership \
+if (cd "$fixture/cli-repo" && bash ./scripts/bench-check.sh --profile core-ownership \
   --validate) > "$fixture/cli-empty-policy.stdout" \
   2> "$fixture/cli-empty-policy.stderr"; then
   printf 'SELFTEST FAIL: public CLI accepted a policy without required benchmarks\n' >&2
@@ -107,7 +107,7 @@ cat > "$fixture/cli-repo/docs/performance/core-ownership-bench-policy.tsv" <<'EO
 # max_relative_mad_percent=5
 pkg::copy	5	0	required	informational	copy signal
 EOF
-if (cd "$fixture/cli-repo" && bash ./bench-check.sh --profile core-ownership \
+if (cd "$fixture/cli-repo" && bash ./scripts/bench-check.sh --profile core-ownership \
   --validate) > "$fixture/cli-no-gate-policy.stdout" \
   2> "$fixture/cli-no-gate-policy.stderr"; then
   printf 'SELFTEST FAIL: public CLI accepted a policy without a required gate\n' >&2
@@ -120,7 +120,7 @@ grep -F 'at least one required gated benchmark is required' \
 }
 git -C "$fixture/cli-repo" restore docs/performance/core-ownership-bench-policy.tsv
 
-if (cd "$fixture/cli-repo" && bash ./bench-check.sh --profile core-ownership \
+if (cd "$fixture/cli-repo" && bash ./scripts/bench-check.sh --profile core-ownership \
   --baseline-ref "$cli_sha" --runs 1) \
   > "$fixture/cli-runs.stdout" 2> "$fixture/cli-runs.stderr"; then
   printf 'SELFTEST FAIL: public CLI accepted fewer than five samples\n' >&2
@@ -133,7 +133,7 @@ grep -F 'requires exactly 5 samples per revision' \
 }
 
 printf 'dirty\n' > "$fixture/cli-repo/untracked.txt"
-if (cd "$fixture/cli-repo" && bash ./bench-check.sh --profile core-ownership \
+if (cd "$fixture/cli-repo" && bash ./scripts/bench-check.sh --profile core-ownership \
   --baseline-ref "$cli_sha" --runs 5) \
   > "$fixture/cli-dirty.stdout" 2> "$fixture/cli-dirty.stderr"; then
   printf 'SELFTEST FAIL: public CLI accepted dirty runner checkout\n' >&2
@@ -146,7 +146,7 @@ grep -F 'runner checkout must be clean' "$fixture/cli-dirty.stderr" >/dev/null |
 rm -f "$fixture/cli-repo/untracked.txt"
 
 git -C "$fixture/cli-repo" commit --allow-empty -qm second
-if (cd "$fixture/cli-repo" && bash ./bench-check.sh --profile core-ownership \
+if (cd "$fixture/cli-repo" && bash ./scripts/bench-check.sh --profile core-ownership \
   --baseline-ref "$cli_sha" --candidate-ref "$cli_sha" --runs 5) \
   > "$fixture/cli-head.stdout" 2> "$fixture/cli-head.stderr"; then
   printf 'SELFTEST FAIL: public CLI accepted runner HEAD different from candidate\n' >&2

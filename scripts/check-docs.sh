@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check-docs.sh — validate docs hierarchy rules
-# Run from repo root: bash check-docs.sh
+# Run from repo root: bash scripts/check-docs.sh
 
 set -euo pipefail
 

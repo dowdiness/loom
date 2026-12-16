@@ -35,7 +35,7 @@ fn unordered_list_marker_from_text(text : String) -> UnorderedListMarker? {
   guard marker_start_after_optional_indent(text, 0) is Some(marker_start) else {
     return None
   }
-  match text.legacy_view(start=marker_start) {
+  match text.unsafe_view(start=marker_start, end=text.length()) {
     ['-', ..] => Some(Dash)
     ['*', ..] => Some(Star)
     ['+', ..] => Some(Plus)

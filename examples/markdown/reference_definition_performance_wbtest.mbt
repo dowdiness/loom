@@ -59,7 +59,7 @@ fn consecutive_reference_definition_lookahead_work(
           EOF | BlankLine => None
           _ =>
             Some(
-              source.legacy_view(
+              source.unsafe_view(
                 start=starts[index],
                 end=starts[index] + tokens[index].len,
               ),

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check-deps.sh — enforce loom package-dependency boundary rules
-# Run from repo root: bash check-deps.sh
+# Run from repo root: bash scripts/check-deps.sh
 #
 # Rules enforced:
 #   1. Engine packages (core, incremental, pipeline) MUST NOT import loom/projection.

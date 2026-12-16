@@ -14,7 +14,7 @@ fn inline_analysis_fixture_token(
   let text : StringView = if kind == AnalysisLineBoundary {
     "\n"
   } else {
-    source.legacy_view(start~, end~)
+    source.unsafe_view(start~, end~)
   }
   {
     kind,

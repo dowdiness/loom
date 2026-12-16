@@ -28,7 +28,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
       - name: Run check-deps.sh
-        run: bash check-deps.sh
+        run: bash scripts/check-deps.sh
 
   constructor-ratchet:
     name: Constructor Ratchet Check
@@ -60,7 +60,7 @@ jobs:
       - name: MarkdownIR performance guard self-test
         run: bash scripts/markdown-ir-perf-guard-selftest.sh
       - name: Validate checked-in detector policy
-        run: bash bench-check.sh --validate
+        run: bash scripts/bench-check.sh --validate
 
   markdown-ir-perf-guard:
     name: MarkdownIR Performance Guard (${{ matrix.target }})
@@ -519,7 +519,7 @@ jobs:
         env:
           # For the Active-plans GitHub-state check (section 8).
           GH_TOKEN: ${{ github.token }}
-        run: bash check-docs.sh
+        run: bash scripts/check-docs.sh
 
   agent-readiness-selftest:
     name: Agent Readiness Self-Test

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
-checker="$repo_root/bench-check.sh"
+checker="$repo_root/scripts/bench-check.sh"
 fixture=$(mktemp -d)
 trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/module" "$fixture/bin"
