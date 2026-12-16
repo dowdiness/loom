@@ -16,7 +16,7 @@ moon test --package parser
 
 **Note:** Use `moon bench` to run performance benchmarks. The `moon test` command runs functional tests only.
 
-The baseline and `bench-check.sh` use the `wasm-gc` backend. Pass `--target wasm-gc`
+The baseline and `scripts/bench-check.sh` use the `wasm-gc` backend. Pass `--target wasm-gc`
 explicitly: since MoonBit 0.10.5, `moon` defaults to the linear-memory `wasm`
 backend, which runs these benchmarks about 3-5x slower.
 
@@ -47,7 +47,7 @@ until a separately reviewed baseline update.
 
 ## Regression Guard
 
-`bench-check.sh` compares a live benchmark run against the saved baseline.
+`scripts/bench-check.sh` compares a live benchmark run against the saved baseline.
 Rows are gated by default; a gated row fails when it regresses more than 15%.
 The reviewed exceptions in
 `docs/performance/bench-detector-policy.tsv` are `informational`: they remain
@@ -56,12 +56,12 @@ visible as `INFO` but do not alert. `REGRESSION` and `MISSING` fail the check;
 
 ```bash
 # Validate the checked-in baseline and detector policy without benchmarking
-bash bench-check.sh --validate
+bash scripts/bench-check.sh --validate
 # Check for regressions (from repo root)
-bash bench-check.sh
+bash scripts/bench-check.sh
 
 # Accept new performance as the baseline
-bash bench-check.sh --update
+bash scripts/bench-check.sh --update
 ```
 
 Empty or malformed benchmark output, unknown units, duplicate keys, and stale
@@ -77,14 +77,14 @@ It does not change the default 15% detector or its scheduled persistence
 workflow. Validate the profile policy without benchmarking with:
 
 ```bash
-bash bench-check.sh --profile core-ownership --validate
+bash scripts/bench-check.sh --profile core-ownership --validate
 ```
 
 After the Phase 0 measurement commit is recorded, compare a committed candidate
 against it with five clean samples per revision:
 
 ```bash
-bash bench-check.sh --profile core-ownership \
+bash scripts/bench-check.sh --profile core-ownership \
   --baseline-ref <CORE_OWNERSHIP_BASELINE_SHA> --runs 5
 ```
 
@@ -144,7 +144,7 @@ reviewed inventory change before updating measurements.
 The baseline is stored in `docs/performance/bench-baseline.tsv` (tab-separated: `name\tmean_ns`). Commit it after running `--update` so the CI boundary moves forward intentionally:
 
 ```bash
-bash bench-check.sh --update
+bash scripts/bench-check.sh --update
 git add docs/performance/bench-baseline.tsv
 git commit -m "perf: update bench baseline"
 ```

@@ -3,7 +3,7 @@ set -euo pipefail
 
 repo_root=$(cd "$(dirname "$0")/.." && pwd)
 policy_file="$repo_root/docs/performance/core-ownership-bench-policy.tsv"
-checker="$repo_root/bench-check.sh"
+checker="$repo_root/scripts/bench-check.sh"
 target="wasm-gc"
 baseline_ref=""
 candidate_ref="HEAD"
@@ -37,8 +37,8 @@ source "$repo_root/scripts/core-ownership-bench-lib.sh"
 
 usage() {
   printf '%s\n' \
-    'Usage: bash bench-check.sh --profile core-ownership --baseline-ref <sha> [--candidate-ref <sha>] [--runs 5]' \
-    '       bash bench-check.sh --profile core-ownership --validate'
+    'Usage: bash scripts/bench-check.sh --profile core-ownership --baseline-ref <sha> [--candidate-ref <sha>] [--runs 5]' \
+    '       bash scripts/bench-check.sh --profile core-ownership --validate'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -97,7 +97,7 @@ runner_sha=$(git -C "$repo_root" rev-parse HEAD)
 
 runner_snapshot=$(mktemp -d "${TMPDIR:-/tmp}/loom-core-ownership-runner.XXXXXX")
 checker_blob=$(core_ownership_snapshot_file \
-  "$repo_root" "$candidate_sha" bench-check.sh \
+  "$repo_root" "$candidate_sha" scripts/bench-check.sh \
   "$runner_snapshot/bench-check.sh")
 policy_blob=$(core_ownership_snapshot_file \
   "$repo_root" "$candidate_sha" docs/performance/core-ownership-bench-policy.tsv \

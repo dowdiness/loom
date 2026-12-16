@@ -214,8 +214,8 @@ Point-in-time diagnoses. Dated snapshots — verify against current code before 
 - [performance/markdown-full-parse-contract.md](performance/markdown-full-parse-contract.md) — active Markdown cold-path stage definitions, deployment objectives, mixed-corpus acceptance rows, regression policy, and correctness boundary
 - [performance/PERFORMANCE_ANALYSIS.md](performance/PERFORMANCE_ANALYSIS.md) — benchmarks and analysis
 - [performance/benchmark_history.md](performance/benchmark_history.md) — historical benchmark log
-- [performance/bench-baseline.tsv](performance/bench-baseline.tsv) — machine-readable baseline for `bench-check.sh`
-- [performance/bench-detector-policy.tsv](performance/bench-detector-policy.tsv) — versioned gated/informational benchmark eligibility policy used by `bench-check.sh`
+- [performance/bench-baseline.tsv](performance/bench-baseline.tsv) — machine-readable baseline for `scripts/bench-check.sh`
+- [performance/bench-detector-policy.tsv](performance/bench-detector-policy.tsv) — versioned gated/informational benchmark eligibility policy used by `scripts/bench-check.sh`
 - [performance/incremental-overhead.md](performance/incremental-overhead.md) — incremental parser overhead analysis and straightforward waste elimination opportunities
 - [performance/grammar-design-for-incremental.md](performance/grammar-design-for-incremental.md) — grammar shapes that help/hurt incremental parsing: flat > left-recursive > balanced > right-recursive
 - [performance/2026-03-30-cst-traversal-tiers.md](performance/2026-03-30-cst-traversal-tiers.md) — feasibility report for the three traversal tiers (closures, Folder/TransformFolder, MutVisitor); drove the seam port and motivated removing the original `cst-transform/` sandbox
@@ -223,7 +223,7 @@ Point-in-time diagnoses. Dated snapshots — verify against current code before 
 - [performance/2026-08-05-markdown-event-attribution.md](performance/2026-08-05-markdown-event-attribution.md) — completed #872 point-in-time Markdown event attribution: stage isolation, deterministic work counts, inline analysis microbenchmarks, payload materialization, and decisions (#875, #883)
 - [performance/2026-08-06-markdown-delimiter-plan-prototype.md](performance/2026-08-06-markdown-delimiter-plan-prototype.md) — completed #883 delimiter-plan prototype: calibrated attribution, rejected online-resolver candidate, representative adoption gate, and retained benchmark matrix
 - [../BENCHMARKS.md](../BENCHMARKS.md) — benchmark results and raw data (root-level)
-- [../bench-check.sh](../bench-check.sh) — regression guard (`--update` to refresh baseline)
+- [../scripts/bench-check.sh](../scripts/bench-check.sh) — regression guard (`--update` to refresh baseline)
 
 ---
 
@@ -234,7 +234,6 @@ Point-in-time diagnoses. Dated snapshots — verify against current code before 
 - [development/agent-readiness.md](development/agent-readiness.md) — two-step `ready-for-agent` certification policy, validator, audit workflow, and manual/security guidance
 - [development/generated-artifact-integrity.md](development/generated-artifact-integrity.md) — explicit tracked artifact sets and deletion-safe regeneration checks
 - [../loomgen/README.md](../loomgen/README.md) — code generator for loom language plumbing (`#loom.*` annotated Token → `syntax_kind.g.mbt`)
-- [../loomgen/HANDOFF.md](../loomgen/HANDOFF.md) — session handoff context for loomgen Phase 1 implementation
 - [decisions-needed.md](decisions-needed.md) — triage items flagged `needs-human-review`
 
 ### Examples
@@ -243,13 +242,13 @@ Each example demonstrates a different `@loom.Language` feature axis:
 
 
 - [../examples/css/](../examples/css/) — `#loom.rule` EBNF syntax `~` (Emit), `!` (EmitOr), `@until` (ErrorUntil) with parity-verified CSS declaration-list grammar
-- [../examples/lambda/README.md](../examples/lambda/README.md) — typed `SyntaxNode` views, classical recursive descent
-- [../examples/json/README.md](../examples/json/README.md) — step-based total lexing + `block_reparse_spec`
-- [../examples/json-settings/README.md](../examples/json-settings/README.md) — checked last-good semantic projection attachment (pure derived + imperative `settle`)
-- [../examples/markdown/README.md](../examples/markdown/README.md) — mode-aware lexing via `ModeLexer`
+- [../examples/lambda/README.mbt.md](../examples/lambda/README.mbt.md) — typed `SyntaxNode` views, classical recursive descent
+- [../examples/json/README.mbt.md](../examples/json/README.mbt.md) — step-based total lexing + `block_reparse_spec`
+- [../examples/json-settings/README.mbt.md](../examples/json-settings/README.mbt.md) — checked last-good semantic projection attachment (pure derived + imperative `settle`)
+- [../examples/markdown/README.mbt.md](../examples/markdown/README.mbt.md) — mode-aware lexing via `ModeLexer`
 - [../examples/jsx/README.mbt.md](../examples/jsx/README.mbt.md) — streaming-prefix error recovery, truncation-preserving lexer/parser/AST (canopy JSX plan Phase 1)
 - [../examples/moonbit/README.md](../examples/moonbit/README.md) — official MoonBit lexer adapter + coarse Loom CST skeleton
-- [../examples/graph-dsl/README.md](../examples/graph-dsl/README.md) — source-map/token-role graph authoring example with graph-operation lowering
+- [../examples/graph-dsl/README.mbt.md](../examples/graph-dsl/README.mbt.md) — source-map/token-role graph authoring example with graph-operation lowering
 - [../examples/lambda/ROADMAP.md](../examples/lambda/ROADMAP.md) — lambda grammar expansion plans, CRDT exploration
 
 ### Sibling Utility Modules

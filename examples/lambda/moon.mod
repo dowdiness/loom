@@ -14,7 +14,7 @@ import {
   "moonbitlang/quickcheck@0.15.1",
 }
 
-readme = "README.md"
+readme = "README.mbt.md"
 
 repository = "https://github.com/dowdiness/loom"
 

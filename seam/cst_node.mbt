@@ -90,7 +90,7 @@ fn CstToken::is_detached(self : CstToken) -> Bool {
 ///|
 /// Return this token's text as a zero-copy view into `source`.
 pub fn CstToken::text(self : CstToken) -> StringView {
-  self.source.legacy_view(start=self.start, end=self.end)
+  self.source.unsafe_view(start=self.start, end=self.end)
 }
 
 ///|

@@ -24,7 +24,7 @@ moon info && moon fmt   # regenerate .mbti interfaces + format
 
 Validate docs hierarchy from repo root:
 ```bash
-bash check-docs.sh
+bash scripts/check-docs.sh
 ```
 
 Benchmarks (always `--release`):
@@ -128,7 +128,7 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
      - or write `No ADR needed:` with a short reason for mechanical archival
    - `git mv docs/plans/<plan>.md docs/archive/completed-phases/<plan>.md`
    - Update `docs/README.md` (move entry from Active Plans → Archive)
-   - `bash check-docs.sh` should show no warnings before committing
+   - `bash scripts/check-docs.sh` should show no warnings before committing
    Do this in the same commit that marks the plan complete, not later.
 
 3. **Follow the agent docs protocol.** For ADR thresholds and closure workflow,

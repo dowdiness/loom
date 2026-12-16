@@ -2,9 +2,9 @@
 # bench-check.sh — detect benchmark regressions vs saved baseline
 #
 # Usage:
-#   bash bench-check.sh            # compare current run against baseline (exit 1 on regression)
-#   bash bench-check.sh --update   # run benchmarks and save new baseline
-#   bash bench-check.sh --profile core-ownership --baseline-ref <sha> --runs 5
+#   bash scripts/bench-check.sh            # compare current run against baseline (exit 1 on regression)
+#   bash scripts/bench-check.sh --update   # run benchmarks and save new baseline
+#   bash scripts/bench-check.sh --profile core-ownership --baseline-ref <sha> --runs 5
 #
 # Run from repo root (where README.md lives).
 
@@ -274,7 +274,7 @@ fi
 # --- check mode: compare current run against baseline ---
 if [[ ! -f "$BASELINE" ]]; then
   echo "No baseline found at $BASELINE."
-  echo "Run first:  bash bench-check.sh --update"
+  echo "Run first:  bash scripts/bench-check.sh --update"
   exit 1
 fi
 if [[ ! -f "$POLICY_FILE" ]]; then

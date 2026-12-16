@@ -6,7 +6,7 @@
 
 <!-- Commands run, or why they were not run. -->
 
-- [ ] `bash check-docs.sh` was run for documentation changes.
+- [ ] `bash scripts/check-docs.sh` was run for documentation changes.
 
 ## Documentation And ADR Checklist
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # check-deps.sh — enforce loom package-dependency boundary rules
-# Run from repo root: bash check-deps.sh
+# Run from repo root: bash scripts/check-deps.sh
 #
 # Rules enforced:
-#   1. Engine packages (core, incremental, pipeline) MUST NOT import loom/projection.
+#   1. Engine packages (loom, loom/reactive) MUST NOT import loom/projection.
 #      Prevents the layering inversion from recurring (see docs/analysis/2026-06-20-architecture-restructuring.md §5).
 #   2. seam MUST NOT import dowdiness/loom.
 #      Keeps the CST model usable by packages above it.
@@ -21,9 +21,11 @@ errors=0
 ok()   { printf "  \033[32m✓\033[0m %s\n" "$*"; }
 fail() { printf "  \033[31m✗\033[0m %s\n" "$*"; errors=$((errors + 1)); }
 
-# Must run from repo root
+repo_root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$repo_root"
+
 if [[ ! -f "README.md" || ! -d "loom" ]]; then
-  echo "Run from repo root (where README.md and loom/ live)."
+  echo "Repository root not found (expected README.md and loom/ in $repo_root)."
   exit 1
 fi
 

@@ -526,7 +526,7 @@ fn contiguous_inline_analysis_source(
     guard token.start == expected_start else { return None }
     if token.kind == AnalysisLineBoundary {
       guard source_view_is_line_ending(
-        backing.legacy_view(start=token.start, end=token.end),
+        backing.unsafe_view(start=token.start, end=token.end),
       ) else {
         return None
       }
@@ -540,7 +540,7 @@ fn contiguous_inline_analysis_source(
     expected_start = token.end
   }
   Some(
-    (backing.legacy_view(start=source_start, end=expected_start), source_start),
+    (backing.unsafe_view(start=source_start, end=expected_start), source_start),
   )
 }
 

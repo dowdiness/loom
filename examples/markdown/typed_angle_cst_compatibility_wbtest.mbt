@@ -21,7 +21,7 @@ fn typed_angle_fixture_node(
       @seam.CstElement::Token(
         @seam.CstToken::CstToken(
           TextToken.to_raw(),
-          source.legacy_view(start~, end~),
+          source.unsafe_view(start~, end~),
         ),
       ),
     )
@@ -71,7 +71,7 @@ fn typed_angle_fixture_document(
         @seam.CstElement::Token(
           @seam.CstToken::CstToken(
             TextToken.to_raw(),
-            source.legacy_view(start=previous_end, end=start),
+            source.unsafe_view(start=previous_end, end=start),
           ),
         ),
       )
@@ -85,7 +85,7 @@ fn typed_angle_fixture_document(
       @seam.CstElement::Token(
         @seam.CstToken::CstToken(
           TextToken.to_raw(),
-          source.legacy_view(start=previous_end),
+          source.unsafe_view(start=previous_end, end=source.length()),
         ),
       ),
     )

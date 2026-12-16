@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check-docs.sh — validate docs hierarchy rules
-# Run from repo root: bash check-docs.sh
+# Run from repo root: bash scripts/check-docs.sh
 
 set -euo pipefail
 
@@ -11,9 +11,11 @@ ok()   { printf "  \033[32m✓\033[0m %s\n" "$*"; }
 warn() { printf "  \033[33m⚠\033[0m %s\n" "$*"; warnings=$((warnings + 1)); }
 fail() { printf "  \033[31m✗\033[0m %s\n" "$*"; errors=$((errors + 1)); }
 
-# Must run from repo root
+repo_root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$repo_root"
+
 if [[ ! -f "README.md" || ! -d "docs" ]]; then
-  echo "Run from repo root (where README.md and docs/ live)."
+  echo "Repository root not found (expected README.md and docs/ in $repo_root)."
   exit 1
 fi
 
@@ -176,7 +178,7 @@ while IFS= read -r -d '' modfile; do
 
   [[ "$has_runnable" -eq 1 ]] || continue
 
-  src=$(grep -o '"source":[[:space:]]*"[^"]*"' "$modfile" 2>/dev/null \
+  src=$(grep -oE 'source[[:space:]]*=[[:space:]]*"[^"]*"' "$modfile" 2>/dev/null \
         | head -1 | sed 's/.*"\([^"]*\)"$/\1/' || true)
   expected="$pkg/${src:+$src/}README.mbt.md"
 
@@ -184,12 +186,14 @@ while IFS= read -r -d '' modfile; do
     warn "$readme has runnable MoonBit fences but no $expected"
     doctest_hits=1
   fi
-done < <(find . -name "moon.mod.json" \
+done < <(find . -name "moon.mod" \
   ! -path "*/_build/*" \
   ! -path "*/.mooncakes/*" \
   ! -path "./.claude/*" \
   ! -path "*/.worktrees/*" \
   ! -path "./incr/*" \
+  ! -path "./egraph/*" \
+  ! -path "./egglog/*" \
   -print0 | sort -z)
 [[ "$doctest_hits" -eq 0 ]] && ok "All packages with runnable snippets have README.mbt.md"
 

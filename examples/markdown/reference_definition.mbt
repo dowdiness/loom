@@ -173,7 +173,8 @@ fn consume_reference_title(input : String, start : Int32) -> Int32? {
 
 ///|
 fn reference_line_ending_end(input : String, start : Int32) -> Int32? {
-  match input.legacy_view(start~) {
+  guard start >= 0 && start < input.length() else { return None }
+  match input.unsafe_view(start~, end=input.length()) {
     ['\r', '\n', ..] => Some(start + 2)
     ['\r', ..] | ['\n', ..] => Some(start + 1)
     _ => None

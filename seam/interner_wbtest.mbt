@@ -57,10 +57,7 @@ test "Interner: intern_token result matches CstToken::new structurally" {
 test "Interner: source-backed view is copied into canonical token" {
   let interner = Interner()
   let source = "alpha beta"
-  let token = interner.intern_token(
-    RawKind(7),
-    source.legacy_view(start=6, end=10),
-  )
+  let token = interner.intern_token(RawKind(7), source[6:10])
   inspect(token.text(), content="beta")
   inspect(
     physical_equal(token.unsafe_backing_source(), source),
