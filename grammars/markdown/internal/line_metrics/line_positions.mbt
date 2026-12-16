@@ -253,3 +253,24 @@ pub fn preceded_by_odd_backslashes(input : String, pos : Int32) -> Bool {
     count % 2 == 1
   }
 }
+
+///|
+/// True when the line at `pos` starts with a block quote marker (`>`) after
+/// at most 3 columns of leading indentation.
+pub fn line_starts_with_block_quote_marker(input : String, pos : Int32) -> Bool {
+  let line_end = line_end_offset(input, pos)
+  let (start, col) = leading_indent_end_offset_and_column(input, pos, 0)
+  start < line_end && col <= 3 && input.unsafe_get(start) == '>'
+}
+
+///|
+/// Count the number of `>` block quote markers in a prefix slice.
+pub fn quote_marker_count(prefix : StringView) -> Int32 {
+  let mut depth = 0
+  for offset = 0; offset < prefix.length(); offset = offset + 1 {
+    if prefix.unsafe_get(offset) == '>' {
+      depth += 1
+    }
+  }
+  depth
+}

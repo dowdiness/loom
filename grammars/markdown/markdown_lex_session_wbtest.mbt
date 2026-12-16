@@ -114,7 +114,7 @@ test "interleaved reactive parsers stay independent across edits" {
 test "integrated session replay: 1024 lines" (b : @bench.T) {
   let source = session_test_source(1024, "  ")
   let source_id = @diagnostic.SourceId("markdown-session-bench")
-  let lexer = @lexer.make_markdown_lexer()
+  let lexer = @lexer.new()
   b.bench(() => b.keep(lexer.lex(source_id, source).tokens().length()))
 }
 
@@ -122,11 +122,7 @@ test "integrated session replay: 1024 lines" (b : @bench.T) {
 test "integrated stateless replay control: 1024 lines" (b : @bench.T) {
   let source = session_test_source(1024, "  ")
   let source_id = @diagnostic.SourceId("markdown-stateless-bench")
-  b.bench(() => {
-    b.keep(
-      @lexer.make_markdown_lexer().lex(source_id, source).tokens().length(),
-    )
-  })
+  b.bench(() => b.keep(@lexer.new().lex(source_id, source).tokens().length()))
 }
 
 ///|

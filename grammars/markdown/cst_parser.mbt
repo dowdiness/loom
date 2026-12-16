@@ -3055,7 +3055,8 @@ fn root_html_block_reuse_is_context_free(
       ctx.bump(@syntax.NewlineToken)
     }
     match ctx.peek() {
-      HtmlText(line) => !@lexer.line_starts_with_block_quote_marker(line, 0)
+      HtmlText(line) =>
+        !@line_metrics.line_starts_with_block_quote_marker(line, 0)
       _ => true
     }
   })
@@ -3196,9 +3197,12 @@ fn parse_quoted_code_block_with_prefix(
           Indentation(_) if ctx.peek_ahead(1) is BlockQuoteMarker &&
             ctx.lookahead(() => {
               ctx.bump(@syntax.IndentationToken)
-              @lexer.quote_marker_count(ctx.current_text()) == quote_depth
+              @line_metrics.quote_marker_count(ctx.current_text()) ==
+              quote_depth
             }) => ctx.bump(@syntax.IndentationToken)
-          BlockQuoteMarker if @lexer.quote_marker_count(ctx.current_text()) ==
+          BlockQuoteMarker if @line_metrics.quote_marker_count(
+              ctx.current_text(),
+            ) ==
             quote_depth => ctx.bump(@syntax.BlockQuoteMarkerToken)
           Newline => ctx.bump(@syntax.NewlineToken)
           BlankLine | _ => break

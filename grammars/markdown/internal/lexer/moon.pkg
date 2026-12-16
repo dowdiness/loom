@@ -5,3 +5,7 @@ import {
   "dowdiness/markdown/internal/line_metrics",
   "dowdiness/markdown/token",
 }
+
+import {
+  "moonbitlang/core/debug",
+} for "test"

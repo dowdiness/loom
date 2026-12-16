@@ -857,15 +857,6 @@ fn lex_inline_chunk(
 }
 
 ///|
-pub fn line_starts_with_block_quote_marker(input : String, pos : Int32) -> Bool {
-  let line_end = @line_metrics.line_end_offset(input, pos)
-  let (start, col) = @line_metrics.leading_indent_end_offset_and_column(
-    input, pos, 0,
-  )
-  start < line_end && col <= 3 && input.unsafe_get(start) == '>'
-}
-
-///|
 fn code_fence_close_end(
   input : String,
   fence_start : Int32,
@@ -1045,7 +1036,7 @@ fn lex_chunk(
 }
 
 ///|
-pub fn make_markdown_lexer() -> @loom.Lexer[@token.Token] {
+pub fn new() -> @loom.Lexer[@token.Token] {
   @loom.Lexer::Stateful(
     @loom.StatefulLexer::chunked(
       initial_mode=MarkdownLexMode::LineStart,
@@ -1060,7 +1051,7 @@ pub fn make_markdown_lexer() -> @loom.Lexer[@token.Token] {
 ///|
 /// Tokenize a full Markdown source string.
 pub fn tokenize(input : String) -> Array[@loom.TokenInfo[@token.Token]] {
-  let result = make_markdown_lexer().lex(
+  let result = new().lex(
     @diagnostic.SourceId("markdown"),
     input,
   )
