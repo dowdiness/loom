@@ -45,23 +45,21 @@ moon test -p dowdiness/lambda -f cst_tree_test.mbt
 
 ## Package Map
 
-**Monorepo** — no root `moon.mod.json`. Modules are grouped by architectural layer:
+**Monorepo** — no root `moon.mod.json`. Modules are grouped in dependency DAG order (`libs/` ← `core/` ← `grammars/` / `examples/`):
 
-- **`core/`** — parser engine & CST primitives:
-  - `core/loom/` (`dowdiness/loom`): parser framework (`core/loom/` root, `core/loom/projection/`, `core/loom/reactive/`, `core/loom/testing/`)
-  - `core/seam/` (`dowdiness/seam`): language-agnostic CST (`CstNode`, `SyntaxNode`)
-  - `core/text-change/` (`dowdiness/text_change`): pure contiguous text-change utilities (deps: `dowdiness/moji`)
-- **`libs/`** — reusable supporting libraries:
-  - `libs/diagnostic/core/` (`dowdiness/diagnostic`), `libs/diagnostic/moji/` (`dowdiness/diagnostic_moji`), `libs/diagnostic/pretty/` (`dowdiness/diagnostic_pretty`)
+- **`libs/`** — parser-independent supporting libraries:
   - `libs/moji/` (`dowdiness/moji`): UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed
+  - `libs/text-change/` (`dowdiness/text_change`): pure contiguous text-change utilities (deps: `dowdiness/moji`)
   - `libs/pretty/` (`dowdiness/pretty`): Wadler-Lindig pretty-printer
   - `libs/viz/` (`dowdiness/loom_viz`): standalone DOT graph renderer (`DotNode` trait)
+  - `libs/diagnostic/core/` (`dowdiness/diagnostic`), `libs/diagnostic/moji/` (`dowdiness/diagnostic_moji`), `libs/diagnostic/pretty/` (`dowdiness/diagnostic_pretty`)
+- **`core/`** — Loom parser engine & CST primitives:
+  - `core/seam/` (`dowdiness/seam`): language-agnostic CST (`CstNode`, `SyntaxNode`)
+  - `core/loom/` (`dowdiness/loom`): parser framework (`core/loom/` root, `core/loom/projection/`, `core/loom/reactive/`, `core/loom/testing/`)
 - **`tools/`** — developer tooling:
   - `tools/loomgen/` (`dowdiness/loomgen`): code generator for `#loom.*` annotated grammars
-- **`grammars/`** — first-class reference grammars:
-  - `grammars/lambda/` (`dowdiness/lambda`): lambda calculus reference grammar (`src/token/`, `src/syntax/`, `src/lexer/`, `src/ast/`, `src/`, `src/benchmarks/`)
-  - `grammars/json/` (`dowdiness/json`), `grammars/markdown/` (`dowdiness/markdown`), `grammars/moonbit/` (`dowdiness/moonbit`)
-- **`examples/`** — focused feature demonstrations (`css`, `html`, `jsx`, `json-settings`, `graph-dsl`)
+- **`grammars/`** — language parser grammars (`lambda`, `markdown`, `json`, `moonbit`, `css`, `html`, `jsx`)
+- **`examples/`** — application & integration examples built on grammars (`json-settings`, `graph-dsl`)
 - **`tests/fixtures/`** — integration test consumer fixtures (`diagnostic_consumer`, `diagnostic_pretty_consumer`)
 - **`vendor/`** — external git submodules (`vendor/incr`, `vendor/egraph`, `vendor/egglog`)
 

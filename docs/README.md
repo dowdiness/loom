@@ -241,19 +241,19 @@ Point-in-time diagnoses. Dated snapshots — verify against current code before 
 Each example demonstrates a different `@loom.Language` feature axis:
 
 
-- [../examples/css/](../examples/css/) — `#loom.rule` EBNF syntax `~` (Emit), `!` (EmitOr), `@until` (ErrorUntil) with parity-verified CSS declaration-list grammar
+- [../grammars/css/](../grammars/css/) — `#loom.rule` EBNF syntax `~` (Emit), `!` (EmitOr), `@until` (ErrorUntil) with parity-verified CSS declaration-list grammar
 - [../grammars/lambda/README.mbt.md](../grammars/lambda/README.mbt.md) — typed `SyntaxNode` views, classical recursive descent
 - [../grammars/json/README.mbt.md](../grammars/json/README.mbt.md) — step-based total lexing + `block_reparse_spec`
 - [../examples/json-settings/README.mbt.md](../examples/json-settings/README.mbt.md) — checked last-good semantic projection attachment (pure derived + imperative `settle`)
 - [../grammars/markdown/README.mbt.md](../grammars/markdown/README.mbt.md) — mode-aware lexing via `ModeLexer`
-- [../examples/jsx/README.mbt.md](../examples/jsx/README.mbt.md) — streaming-prefix error recovery, truncation-preserving lexer/parser/AST (canopy JSX plan Phase 1)
+- [../grammars/jsx/README.mbt.md](../grammars/jsx/README.mbt.md) — streaming-prefix error recovery, truncation-preserving lexer/parser/AST (canopy JSX plan Phase 1)
 - [../grammars/moonbit/README.md](../grammars/moonbit/README.md) — official MoonBit lexer adapter + coarse Loom CST skeleton
 - [../examples/graph-dsl/README.mbt.md](../examples/graph-dsl/README.mbt.md) — source-map/token-role graph authoring example with graph-operation lowering
 - [../grammars/lambda/ROADMAP.md](../grammars/lambda/ROADMAP.md) — lambda grammar expansion plans, CRDT exploration
 
 ### Sibling Utility Modules
 
-- [../core/text-change/README.md](../core/text-change/README.md) — pure contiguous text-change utilities (migrated from canopy 2026-05, #147)
+- [../libs/text-change/README.md](../libs/text-change/README.md) — pure contiguous text-change utilities (migrated from canopy 2026-05, #147)
 - [../libs/moji/README.md](../libs/moji/README.md) — UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed (migrated from canopy 2026-05, #147)
 
 ### Active Plans

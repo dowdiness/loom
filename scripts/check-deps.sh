@@ -83,26 +83,26 @@ echo ""
 echo "Rule 3: diagnostic production dependencies must be MoonBit core only"
 
 if [[ ! -f "libs/diagnostic/core/moon.mod" || ! -f "libs/diagnostic/core/moon.pkg" ]]; then
-  fail "diagnostic manifests not found — package layout changed, update this script"
+  fail "libs/diagnostic/core manifests not found — package layout changed, update this script"
 else
   if grep -q '^import[[:space:]]*{' libs/diagnostic/core/moon.mod; then
-    fail "diagnostic/moon.mod declares module dependencies — production must use MoonBit core only"
+    fail "libs/diagnostic/core/moon.mod declares module dependencies — production must use MoonBit core only"
   else
-    ok "diagnostic/moon.mod: no external module dependencies"
+    ok "libs/diagnostic/core/moon.mod: no external module dependencies"
   fi
 
   invalid_diagnostic_imports=$(grep -E '^[[:space:]]*"' libs/diagnostic/core/moon.pkg | grep -Ev '"moonbitlang/core/' || true)
   if [[ -n "$invalid_diagnostic_imports" ]]; then
-    fail "diagnostic/moon.pkg imports a non-core package: $invalid_diagnostic_imports"
+    fail "libs/diagnostic/core/moon.pkg imports a non-core package: $invalid_diagnostic_imports"
   else
-    ok "diagnostic/moon.pkg: package imports are MoonBit core only"
+    ok "libs/diagnostic/core/moon.pkg: package imports are MoonBit core only"
   fi
 
   nested_diagnostic_packages=$(find libs/diagnostic/core -mindepth 2 -name moon.pkg -print)
   if [[ -n "$nested_diagnostic_packages" ]]; then
-    fail "diagnostic contains an unexpected nested package: $nested_diagnostic_packages"
+    fail "libs/diagnostic/core contains an unexpected nested package: $nested_diagnostic_packages"
   else
-    ok "diagnostic: no hidden nested production packages"
+    ok "libs/diagnostic/core: no hidden nested production packages"
   fi
 fi
 
@@ -110,7 +110,7 @@ echo ""
 echo "Rule 4: diagnostic-pretty production dependencies are exactly diagnostic, pretty, and moji"
 
 if [[ ! -f "libs/diagnostic/pretty/moon.mod" || ! -f "libs/diagnostic/pretty/moon.pkg" ]]; then
-  fail "diagnostic-pretty manifests not found — package layout changed, update this script"
+  fail "libs/diagnostic/pretty manifests not found — package layout changed, update this script"
 else
   expected_pretty_deps=$(printf '%s\n' \
     'dowdiness/diagnostic' \
@@ -119,14 +119,14 @@ else
   actual_pretty_mod_deps=$(grep -oE '"dowdiness/[^"@]+@' libs/diagnostic/pretty/moon.mod | tr -d '"@' | sort)
   actual_pretty_pkg_deps=$(grep -oE '"dowdiness/[^" ]+"' libs/diagnostic/pretty/moon.pkg | tr -d '"' | sort)
   if [[ "$actual_pretty_mod_deps" == "$expected_pretty_deps" ]]; then
-    ok "diagnostic-pretty/moon.mod: exact adapter module dependencies"
+    ok "libs/diagnostic/pretty/moon.mod: exact adapter module dependencies"
   else
-    fail "diagnostic-pretty/moon.mod dependencies differ from diagnostic, moji, pretty"
+    fail "libs/diagnostic/pretty/moon.mod dependencies differ from diagnostic, moji, pretty"
   fi
   if [[ "$actual_pretty_pkg_deps" == "$expected_pretty_deps" ]]; then
-    ok "diagnostic-pretty/moon.pkg: exact adapter package imports"
+    ok "libs/diagnostic/pretty/moon.pkg: exact adapter package imports"
   else
-    fail "diagnostic-pretty/moon.pkg imports differ from diagnostic, moji, pretty"
+    fail "libs/diagnostic/pretty/moon.pkg imports differ from diagnostic, moji, pretty"
   fi
 fi
 

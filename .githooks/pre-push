@@ -1,41 +1,41 @@
 #!/bin/sh
-# Pre-push: run CI-mirroring checks only for touched packages.
-# Skips submodule/toolchain pre-existing failures silently.
+# Pre-push: run `moon fmt --check` for every first-party module touched by the push.
 set -e
 
 ROOT=$(git rev-parse --show-toplevel)
 CHANGED=$(git diff --name-only @{upstream}...HEAD 2>/dev/null || git diff --name-only HEAD~1..HEAD)
 
-# Determine which packages to check based on changed files
-check_loom=false
-check_lambda=false
+# Discover unique first-party module directories (nearest ancestor with moon.mod, excluding vendor/).
+TOUCHED_MODS=""
 for f in $CHANGED; do
   case "$f" in
-    core/loom/*)       check_loom=true ;;
-    grammars/lambda/*) check_lambda=true ;;
+    vendor/*) continue ;;
   esac
+  dir=$(dirname "$f")
+  while [ "$dir" != "." ] && [ "$dir" != "/" ]; do
+    if [ -f "$ROOT/$dir/moon.mod" ]; then
+      case " $TOUCHED_MODS " in
+        *" $dir "*) ;;
+        *) TOUCHED_MODS="$TOUCHED_MODS $dir" ;;
+      esac
+      break
+    fi
+    dir=$(dirname "$dir")
+  done
 done
 
-run_check() {
-  local dir="$1" label="$2"
-  echo "[pre-push] $label: moon fmt --check..."
-  # MOON_WORK=off scopes the check to this member only. Without it, moon walks
-  # up to the root moon.work and checks every workspace member, pulling in
-  # vendored-submodule drift (e.g. incr/) that this repo cannot fix here. See #499.
+if [ -z "$TOUCHED_MODS" ]; then
+  echo "[pre-push] no first-party module files changed, skipping format checks"
+  exit 0
+fi
+
+for dir in $TOUCHED_MODS; do
+  echo "[pre-push] $dir: moon fmt --check..."
+  # MOON_WORK=off scopes the check to this member only so vendored-submodule drift
+  # under vendor/ does not block local pushes.
   (cd "$ROOT/$dir" && MOON_WORK=off moon fmt --check 2>/dev/null) || {
-    echo "[pre-push] $label: format check FAILED. Run 'cd $dir && moon fmt' first."
+    echo "[pre-push] $dir: format check FAILED. Run '(cd $dir && moon fmt)' first."
     exit 1
   }
-  echo "[pre-push] $label: format OK"
-}
-
-if $check_loom; then
-  run_check "core/loom" "core/loom"
-fi
-if $check_lambda; then
-  run_check "grammars/lambda" "grammars/lambda"
-fi
-
-if ! $check_loom && ! $check_lambda; then
-  echo "[pre-push] no loom/lambda files changed, skipping checks"
-fi
+  echo "[pre-push] $dir: format OK"
+done

@@ -651,7 +651,7 @@ jobs:
           - name: viz
             path: libs/viz
           - name: text-change
-            path: core/text-change
+            path: libs/text-change
           - name: moji
             path: libs/moji
           - name: seam
@@ -669,7 +669,7 @@ jobs:
           - name: examples-markdown
             path: grammars/markdown
           - name: examples-jsx
-            path: examples/jsx
+            path: grammars/jsx
           - name: incr
             path: vendor/incr
             format_path: vendor/incr/incr
@@ -785,7 +785,7 @@ jobs:
             path: libs/viz
             module: dowdiness/loom_viz
           - name: text-change
-            path: core/text-change
+            path: libs/text-change
             module: dowdiness/text_change
           - name: moji
             path: libs/moji
@@ -809,11 +809,11 @@ jobs:
             path: grammars/markdown
             module: dowdiness/markdown
           - name: examples-html
-            path: examples/html
+            path: grammars/html
             module: dowdiness/html
             target: native
           - name: examples-css
-            path: examples/css
+            path: grammars/css
             module: dowdiness/css-example
             target: native
           - name: examples-graph-dsl
@@ -825,7 +825,7 @@ jobs:
             module: dowdiness/moonbit-example
             target: native
           - name: examples-jsx
-            path: examples/jsx
+            path: grammars/jsx
             module: dowdiness/jsx
             target: native
           - name: incr

@@ -113,7 +113,7 @@ The example was built to measure how much of a real parser loomgen generates vs.
 ## Architecture
 
 ```
-examples/html/
+grammars/html/
 ├── moon.mod                        # package manifest
 ├── moon.pkg                        # root package imports
 ├── meta/
@@ -152,33 +152,33 @@ After modifying `token/token.mbt` or `meta/term_kind.mbt`:
 # Step 1: Freshly generate syntax_kind.mbt, element_props.g.mbt,
 # sync_point.g.mbt, and token_impls.g.mbt
 moon run loomgen --target native -- \
-  examples/html/token/token.mbt \
-  --term examples/html/meta/term_kind.mbt \
-  --seed examples/html/syntax/syntax_kind.mbt \
+  grammars/html/token/token.mbt \
+  --term grammars/html/meta/term_kind.mbt \
+  --seed grammars/html/syntax/syntax_kind.mbt \
   /tmp/ht-token /tmp/ht-syntax
-cp /tmp/ht-syntax/syntax_kind.mbt examples/html/syntax/
-cp /tmp/ht-syntax/element_props.g.mbt examples/html/syntax/
-cp /tmp/ht-token/token_impls.g.mbt examples/html/token/
-cp /tmp/ht-token/sync_point.g.mbt examples/html/token/
+cp /tmp/ht-syntax/syntax_kind.mbt grammars/html/syntax/
+cp /tmp/ht-syntax/element_props.g.mbt grammars/html/syntax/
+cp /tmp/ht-token/token_impls.g.mbt grammars/html/token/
+cp /tmp/ht-token/sync_point.g.mbt grammars/html/token/
 
 # Step 2: Regenerate spec.g.mbt with seed
 moon run loomgen --target native -- \
-  --seed examples/html/syntax/syntax_kind.mbt --skip-syntax \
-  --spec examples/html/spec.g.mbt \
+  --seed grammars/html/syntax/syntax_kind.mbt --skip-syntax \
+  --spec grammars/html/spec.g.mbt \
   --language html \
   --syntax-type SyntaxKind \
   --token-qual @token --syntax-qual @syntax \
-  examples/html/token/token.mbt \
-  --term examples/html/meta/term_kind.mbt \
+  grammars/html/token/token.mbt \
+  --term grammars/html/meta/term_kind.mbt \
   /tmp/ht-spec-token /tmp/ht-spec-syntax
 
 # Step 3: Regenerate interfaces and verify
 moon info
-git diff -- examples/html/pkg.generated.mbti \
-  examples/html/token/pkg.generated.mbti \
-  examples/html/syntax/pkg.generated.mbti
+git diff -- grammars/html/pkg.generated.mbti \
+  grammars/html/token/pkg.generated.mbti \
+  grammars/html/syntax/pkg.generated.mbti
 moon check examples/html
-moon test examples/html/lexer_test.mbt examples/html/parser_test.mbt
+moon test grammars/html/lexer_test.mbt grammars/html/parser_test.mbt
 ```
 
 
@@ -190,14 +190,14 @@ moon test examples/html/lexer_test.mbt examples/html/parser_test.mbt
 
   Parser-driven mode switching is not exposed through `ParserContext`. Use
   `ModeLexer`/`ModeRelexFactory` for persistent lexer-decided modes, as in the
-  [mode-aware Markdown example](../../grammars/markdown/); use the explicit goal-query
+  [mode-aware Markdown example](../markdown/); use the explicit goal-query
   interfaces in [GoalTokenSource](../../docs/architecture/goal-token-source.md)
   when the parser must choose a lexical goal per query.
 
 ## See Also
 
-- [`examples/json`](../../grammars/json/) — step-based prefix lexer, block reparse spec
-- [`examples/lambda`](../../grammars/lambda/) — reference grammar with typed SyntaxNode views
-- [`examples/markdown`](../../grammars/markdown/) — mode-aware lexing via `ModeLexer`
+- [`examples/json`](../json/) — step-based prefix lexer, block reparse spec
+- [`examples/lambda`](../lambda/) — reference grammar with typed SyntaxNode views
+- [`examples/markdown`](../markdown/) — mode-aware lexing via `ModeLexer`
 - [`loomgen`](../../tools/loomgen/) — the code generator used by this example
 - [`docs/api/choosing-a-parser.md`](../../docs/api/choosing-a-parser.md) — parser selection guide
