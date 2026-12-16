@@ -111,22 +111,20 @@ jobs:
             exit 1
           fi
 
-          head_md_dir="grammars/markdown"
-          base_md_dir="grammars/markdown"
-          [[ -d perf-base/examples/markdown ]] && base_md_dir="examples/markdown"
-          source_path="perf-head/$head_md_dir/$DELIMITER_PERF_HARNESS_FILE"
+          md_dir="grammars/markdown"
+          source_path="perf-head/$md_dir/$DELIMITER_PERF_HARNESS_FILE"
           snapshot_dir="$RUNNER_TEMP/markdown-delimiter-perf-harness"
           snapshot_path="$snapshot_dir/delimiter_performance_wbtest.mbt"
-          base_adapter_source="perf-base/$base_md_dir/$DELIMITER_PERF_ADAPTER_FILE"
+          base_adapter_source="perf-base/$md_dir/$DELIMITER_PERF_ADAPTER_FILE"
           base_adapter_snapshot="$snapshot_dir/base-delimiter-performance-api-wbtest.mbt"
-          head_adapter_source="perf-head/$head_md_dir/$DELIMITER_PERF_ADAPTER_FILE"
+          head_adapter_source="perf-head/$md_dir/$DELIMITER_PERF_ADAPTER_FILE"
           head_adapter_snapshot="$snapshot_dir/head-delimiter-performance-api-wbtest.mbt"
 
           git -C perf-head ls-files --error-unmatch -- \
-            "$head_md_dir/$DELIMITER_PERF_HARNESS_FILE" \
-            "$head_md_dir/$DELIMITER_PERF_ADAPTER_FILE" >/dev/null
+            "$md_dir/$DELIMITER_PERF_HARNESS_FILE" \
+            "$md_dir/$DELIMITER_PERF_ADAPTER_FILE" >/dev/null
           git -C perf-base ls-files --error-unmatch -- \
-            "$base_md_dir/$DELIMITER_PERF_ADAPTER_FILE" >/dev/null
+            "$md_dir/$DELIMITER_PERF_ADAPTER_FILE" >/dev/null
           for tracked_input in \
             "$source_path" \
             "$base_adapter_source" \
@@ -162,22 +160,20 @@ jobs:
         run: |
           set -euo pipefail
 
-          head_md_dir="grammars/markdown"
-          base_md_dir="grammars/markdown"
-          [[ -d perf-base/examples/markdown ]] && base_md_dir="examples/markdown"
-          source_path="perf-head/$head_md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE"
+          md_dir="grammars/markdown"
+          source_path="perf-head/$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE"
           snapshot_dir="$RUNNER_TEMP/markdown-source-bound-perf-harness"
           snapshot_path="$snapshot_dir/markdown_document_benchmark_wbtest.mbt"
-          base_adapter_source="perf-base/$base_md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
+          base_adapter_source="perf-base/$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
           base_adapter_snapshot="$snapshot_dir/base-markdown-document-benchmark-api-wbtest.mbt"
-          head_adapter_source="perf-head/$head_md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
+          head_adapter_source="perf-head/$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
           head_adapter_snapshot="$snapshot_dir/head-markdown-document-benchmark-api-wbtest.mbt"
 
           git -C perf-head ls-files --error-unmatch -- \
-            "$head_md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE" \
-            "$head_md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE" >/dev/null
+            "$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE" \
+            "$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE" >/dev/null
           git -C perf-base ls-files --error-unmatch -- \
-            "$base_md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE" >/dev/null
+            "$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE" >/dev/null
           for tracked_input in \
             "$source_path" \
             "$base_adapter_source" \
@@ -234,14 +230,10 @@ jobs:
           output_dir="$RUNNER_TEMP/markdown-ir-perf-guard/$BENCH_TARGET"
           mkdir -p "$output_dir"
 
-          md_dir_for() {
-            if [[ -d "$1/examples/markdown" ]]; then echo "examples/markdown"; else echo "grammars/markdown"; fi
-          }
+          md_dir="grammars/markdown"
 
           remove_overlay() {
             local checkout="$1"
-            local md_dir
-            md_dir=$(md_dir_for "$checkout")
             rm -f "$checkout/$md_dir/$DELIMITER_PERF_HARNESS_FILE"
             rm -f "$checkout/$md_dir/$DELIMITER_PERF_ADAPTER_FILE"
             rm -f "$checkout/$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE"
@@ -271,8 +263,6 @@ jobs:
 
           verify_overlay() {
             local checkout="$1"
-            local md_dir
-            md_dir=$(md_dir_for "$checkout")
             local adapter_sha256="$DELIMITER_PERF_HEAD_ADAPTER_SHA256"
             if [[ "$checkout" == "perf-base" ]]; then
               adapter_sha256="$DELIMITER_PERF_BASE_ADAPTER_SHA256"
@@ -288,8 +278,6 @@ jobs:
           }
           verify_source_bound_overlay() {
             local checkout="$1"
-            local md_dir
-            md_dir=$(md_dir_for "$checkout")
             local adapter_sha256="$SOURCE_BOUND_PERF_HEAD_ADAPTER_SHA256"
             if [[ "$checkout" == "perf-base" ]]; then
               adapter_sha256="$SOURCE_BOUND_PERF_BASE_ADAPTER_SHA256"
@@ -333,8 +321,6 @@ jobs:
               "$source_adapter_snapshot" \
               "$source_adapter_sha256" \
               "source-bound benchmark API adapter snapshot" || return 1
-            local md_dir
-            md_dir=$(md_dir_for "$checkout")
             install -m 0644 "$DELIMITER_PERF_HARNESS_SNAPSHOT" \
               "$checkout/$md_dir/$DELIMITER_PERF_HARNESS_FILE"
             install -m 0644 "$adapter_snapshot" \
