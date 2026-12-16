@@ -5,18 +5,18 @@ fn genuine_recovery_source_ir(
   diagnostics~ : @loom.DiagnosticSet = @loom.DiagnosticSet::empty(),
 ) -> @markdown.MarkdownIR {
   let error = try! @seam.CstNode(
-    @seam.ToRawKind::to_raw(@markdown.SyntaxKind::ErrorNode),
+    @seam.ToRawKind::to_raw(@syntax.SyntaxKind::ErrorNode),
     [
       @seam.CstElement::Token(
         @seam.CstToken::CstToken(
-          @seam.ToRawKind::to_raw(@markdown.SyntaxKind::TextToken),
+          @seam.ToRawKind::to_raw(@syntax.SyntaxKind::TextToken),
           source[:],
         ),
       ),
     ],
   )
   let root = try! @seam.CstNode(
-    @seam.ToRawKind::to_raw(@markdown.SyntaxKind::DocumentNode),
+    @seam.ToRawKind::to_raw(@syntax.SyntaxKind::DocumentNode),
     [@seam.CstElement::Node(error)],
   )
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(

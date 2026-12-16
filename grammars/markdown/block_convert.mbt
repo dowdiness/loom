@@ -11,7 +11,7 @@ fn trim_trailing_line_ending(text : String) -> String {
 
 ///|
 fn code_block_info_string(node : @seam.CstNode) -> String {
-  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
     Some(fence_tok) => {
       let text = fence_tok.text()
       guard text.length() > 0 else { return "" }
@@ -38,17 +38,20 @@ fn html_block_value_green(node : @seam.CstNode) -> String {
   for element in node.elements() {
     match element {
       @seam.CstElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          IndentationToken if !in_html => buf.write_stringview(token.text())
-          IndentationToken => ()
-          HtmlBlockOpenToken => {
+          @syntax.IndentationToken if !in_html =>
+            buf.write_stringview(token.text())
+          @syntax.IndentationToken => ()
+          @syntax.HtmlBlockOpenToken => {
             in_html = true
             buf.write_stringview(token.text())
           }
-          HtmlTextToken | TextToken if in_html =>
+          @syntax.HtmlTextToken | @syntax.TextToken if in_html =>
             buf.write_stringview(token.text())
-          NewlineToken if in_html => buf.write_string("\n")
+          @syntax.NewlineToken if in_html => buf.write_string("\n")
           _ => ()
         }
       }
@@ -65,46 +68,48 @@ pub fn markdown_fold_node(
   node : @seam.CstNode,
   recurse : (@seam.CstNode) -> Block,
 ) -> Block {
-  let kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match kind {
-    DocumentNode => {
+    @syntax.DocumentNode => {
       let blocks : Array[Block] = []
       for child in node.children() {
-        let child_kind : SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
+        let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          child.kind(),
+        )
         // Skip BlankLine nodes at document level (they're structural separators)
         match child_kind {
-          HeadingNode
-          | ParagraphNode
-          | BlockQuoteNode
-          | UnorderedListNode
-          | OrderedListNode
-          | CodeBlockNode
-          | HtmlBlockNode
-          | ThematicBreakNode
-          | ErrorNode => blocks.push(recurse(child))
+          @syntax.HeadingNode
+          | @syntax.ParagraphNode
+          | @syntax.BlockQuoteNode
+          | @syntax.UnorderedListNode
+          | @syntax.OrderedListNode
+          | @syntax.CodeBlockNode
+          | @syntax.HtmlBlockNode
+          | @syntax.ThematicBreakNode
+          | @syntax.ErrorNode => blocks.push(recurse(child))
           _ => () // skip BlankLine/Newline tokens at top level
         }
       }
       Block::Document(ReadOnlyArray::from_array(blocks))
     }
-    HeadingNode => {
+    @syntax.HeadingNode => {
       // Heading form is preserved by its CST token kind. Re-parse only the
       // level payload from delimiter text because CST tokens store raw text.
       let level = heading_depth_from_marker(node).unwrap_or(1)
       let inlines = convert_inline_children(node)
       Block::Heading(level, ReadOnlyArray::from_array(inlines))
     }
-    ParagraphNode => {
+    @syntax.ParagraphNode => {
       let inlines = convert_inline_children_with_newline(node, " ")
       Block::Paragraph(ReadOnlyArray::from_array(inlines))
     }
-    BlockQuoteNode =>
+    @syntax.BlockQuoteNode =>
       Block::Paragraph([Inline::Text(trim_trailing_line_ending(node.text()))])
-    UnorderedListNode =>
+    @syntax.UnorderedListNode =>
       Block::UnorderedList(
         ReadOnlyArray::from_iter(node.children().map(recurse)),
       )
-    OrderedListNode => {
+    @syntax.OrderedListNode => {
       let items = node.children().map(recurse).to_array()
       let marker = match items {
         [OrderedListItem(_, marker), ..] => marker
@@ -112,26 +117,26 @@ pub fn markdown_fold_node(
       }
       Block::OrderedList(ReadOnlyArray::from_array(items), marker)
     }
-    ListItemNode => {
+    @syntax.ListItemNode => {
       let inlines = convert_direct_inline_children_with_newline(node, "\n")
-      match node.token_of_kind(OrderedListMarkerToken.to_raw()) {
+      match node.token_of_kind(@syntax.OrderedListMarkerToken.to_raw()) {
         Some(token) =>
           Block::OrderedListItem(
             ReadOnlyArray::from_array(inlines),
-            ordered_list_marker_from_text(token.text().to_owned()),
+            @token.OrderedListMarker::from_text(token.text().to_owned()),
           )
         None => Block::UnorderedListItem(ReadOnlyArray::from_array(inlines))
       }
     }
-    CodeBlockNode =>
+    @syntax.CodeBlockNode =>
       Block::CodeBlock(
         code_block_info_string(node),
         code_block_value_without_source(node),
       )
-    HtmlBlockNode => Block::HtmlBlock(html_block_value_green(node))
-    ThematicBreakNode =>
+    @syntax.HtmlBlockNode => Block::HtmlBlock(html_block_value_green(node))
+    @syntax.ThematicBreakNode =>
       Block::Paragraph([Inline::Text(trim_trailing_line_ending(node.text()))])
-    ErrorNode => Block::Error(RECOVERED_PARSE_ERROR)
+    @syntax.ErrorNode => Block::Error(RECOVERED_PARSE_ERROR)
     _ => Block::Error("unknown node: " + kind.to_string())
   }
 }

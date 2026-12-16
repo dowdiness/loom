@@ -244,7 +244,7 @@ test "document updates hide matches while diagnostics are present" {
   let updates = MarkdownDocumentUpdates(parser)
   let initial = updates.document_update()
   // With immutable DiagnosticSet, a parser with diagnostics is created via a language that reports one.
-  let diag_lang : @loom.Language[Token, SyntaxKind] = @loom.Language(
+  let diag_lang : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
     lexer=make_markdown_lexer(),
     parse=fn(ctx) {
       if ctx.current_text().data().contains("!") {

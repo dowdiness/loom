@@ -43,7 +43,7 @@ struct DelimiterScanFrontier {
 }
 
 ///|
-fn probe_kind(token : Token) -> ProbeTokenKind {
+fn probe_kind(token : @token.Token) -> ProbeTokenKind {
   match token {
     Text(_) => Text
     Backtick => Backtick

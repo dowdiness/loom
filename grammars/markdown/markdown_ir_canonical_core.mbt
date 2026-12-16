@@ -721,10 +721,10 @@ fn markdown_ir_canonical_candidate_inline_text(
 ///|
 fn markdown_ir_canonical_candidate_nested_flow_child(
   child : MarkdownIR,
-  list_marker : UnorderedListMarker,
-  previous_nested_marker : UnorderedListMarker?,
+  list_marker : @token.UnorderedListMarker,
+  previous_nested_marker : @token.UnorderedListMarker?,
   reader : MarkdownIRCanonicalAssignmentReader,
-) -> (String, UnorderedListMarker?) {
+) -> (String, @token.UnorderedListMarker?) {
   let (marker, next_previous) = match child.node {
     UnorderedList(_, _, surface_marker) => {
       let marker = match previous_nested_marker {
@@ -752,11 +752,11 @@ fn markdown_ir_canonical_candidate_nested_flow_child(
 ///|
 fn markdown_ir_canonical_candidate_nested_flow_children(
   children : ArrayView[MarkdownIR],
-  list_marker : UnorderedListMarker,
+  list_marker : @token.UnorderedListMarker,
   reader : MarkdownIRCanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
-  let mut previous_nested_marker : UnorderedListMarker? = None
+  let mut previous_nested_marker : @token.UnorderedListMarker? = None
   for child in children {
     let (rendered, next_previous) = markdown_ir_canonical_candidate_nested_flow_child(
       child, list_marker, previous_nested_marker, reader,
@@ -772,7 +772,7 @@ fn markdown_ir_canonical_candidate_list_item_flow(
   marker_text : String,
   children : ReadOnlyArray[MarkdownIR],
   task : MarkdownIRTask?,
-  list_marker : UnorderedListMarker,
+  list_marker : @token.UnorderedListMarker,
   reader : MarkdownIRCanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
@@ -803,7 +803,7 @@ fn markdown_ir_canonical_candidate_list_item_flow(
 ///|
 fn markdown_ir_canonical_candidate_list_children(
   children : ReadOnlyArray[MarkdownIR],
-  list_marker : UnorderedListMarker,
+  list_marker : @token.UnorderedListMarker,
   reader : MarkdownIRCanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
@@ -826,7 +826,7 @@ fn markdown_ir_canonical_candidate_document_format(
   reader : MarkdownIRCanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
-  let mut previous_list_marker : UnorderedListMarker? = None
+  let mut previous_list_marker : @token.UnorderedListMarker? = None
   for index, child in children {
     if index > 0 {
       buf.write_string("\n\n")
@@ -873,7 +873,7 @@ fn markdown_ir_canonical_candidate_document_format(
 ///|
 fn markdown_ir_canonical_candidate_format_with_list_marker(
   ir : MarkdownIR,
-  list_marker : UnorderedListMarker,
+  list_marker : @token.UnorderedListMarker,
   reader : MarkdownIRCanonicalAssignmentReader,
 ) -> String {
   match ir.node {

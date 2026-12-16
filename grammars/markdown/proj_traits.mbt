@@ -42,9 +42,9 @@ fn inline_text(inlines : ReadOnlyArray[Inline]) -> String {
 
 ///|
 fn ordered_marker_text(
-  marker : OrderedListMarker?,
+  marker : @token.OrderedListMarker?,
   fallback_start : Int32,
-  fallback_delimiter : OrderedListDelimiter,
+  fallback_delimiter : @token.OrderedListDelimiter,
 ) -> String {
   match marker {
     Some(marker) => marker.text()

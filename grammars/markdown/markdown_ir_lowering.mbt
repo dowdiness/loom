@@ -162,10 +162,12 @@ fn typed_inline_html_semantic_text(
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match kind {
-          BlockQuoteMarkerToken => crosses_structural_prefix = true
-          IndentationToken => {
+          @syntax.BlockQuoteMarkerToken => crosses_structural_prefix = true
+          @syntax.IndentationToken => {
             let token_column = @line_metrics.visual_column_at_offset(
               source,
               token.start(),
@@ -194,9 +196,9 @@ fn lower_typed_inline_angle_node(
   node : @seam.SyntaxNode,
   source : String,
 ) -> MarkdownIR {
-  let kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   let origin = origin_from_node(node)
-  if kind is InlineHtmlNode {
+  if kind is @syntax.InlineHtmlNode {
     let (text, crosses_structural_prefix) = typed_inline_html_semantic_text(
       node, source,
     )
@@ -218,7 +220,7 @@ fn lower_typed_inline_angle_node(
     end=origin.end() - 1,
   )
   match kind {
-    UriAutolinkNode =>
+    @syntax.UriAutolinkNode =>
       MarkdownIR::autolink(
         UriAutolinkKind,
         value,
@@ -227,7 +229,7 @@ fn lower_typed_inline_angle_node(
         Some(value_origin),
         Some(value_origin),
       )
-    EmailAutolinkNode =>
+    @syntax.EmailAutolinkNode =>
       MarkdownIR::autolink(
         EmailAutolinkKind,
         value,
@@ -236,7 +238,7 @@ fn lower_typed_inline_angle_node(
         Some(value_origin),
         None,
       )
-    InlineHtmlNode =>
+    @syntax.InlineHtmlNode =>
       abort("typed inline HTML returned before autolink lowering")
     _ => MarkdownIR::text(text, origin)
   }
@@ -245,7 +247,7 @@ fn lower_typed_inline_angle_node(
 ///|
 fn lower_inline_text_token(token : @seam.SyntaxToken) -> MarkdownIR {
   MarkdownIR::text(
-    strip_backslash_escapes(token.text().to_owned()),
+    @unicode.strip_backslash_escapes(token.text().to_owned()),
     origin_from_token(token),
   )
 }
@@ -425,7 +427,7 @@ fn resolve_normalized_inline_reference_children(
 ///|
 fn lower_inline_children_skip_with_diags(
   node : @seam.SyntaxNode,
-  skip_kind : SyntaxKind?,
+  skip_kind : @syntax.SyntaxKind?,
   newline_text : String?,
   context : MarkdownIRLoweringContext,
 ) -> Array[MarkdownIR] {
@@ -445,20 +447,20 @@ fn lower_direct_inline_node_with_diags(
   newline_text : String?,
   context : MarkdownIRLoweringContext,
 ) -> MarkdownIR? {
-  let node_kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+  let node_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match node_kind {
-    HeadingNode
-    | ParagraphNode
-    | UnorderedListNode
-    | OrderedListNode
-    | HtmlBlockNode
-    | ThematicBreakNode
-    | CodeBlockNode
-    | BlockQuoteNode
-    | LinkReferenceDefinitionNode => None
-    ReferenceLinkOpenerNode =>
+    @syntax.HeadingNode
+    | @syntax.ParagraphNode
+    | @syntax.UnorderedListNode
+    | @syntax.OrderedListNode
+    | @syntax.HtmlBlockNode
+    | @syntax.ThematicBreakNode
+    | @syntax.CodeBlockNode
+    | @syntax.BlockQuoteNode
+    | @syntax.LinkReferenceDefinitionNode => None
+    @syntax.ReferenceLinkOpenerNode =>
       Some(MarkdownIR::reference_link_opener(origin_from_node(node)))
-    TaskListMarkerNode =>
+    @syntax.TaskListMarkerNode =>
       if context.extensions.has_task_list() {
         None
       } else {
@@ -528,11 +530,14 @@ fn lower_code_span_with_source(
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          BlockQuoteMarkerToken | ListMarkerToken | OrderedListMarkerToken =>
-            crosses_structural_prefix = true
-          IndentationToken => {
+          @syntax.BlockQuoteMarkerToken
+          | @syntax.ListMarkerToken
+          | @syntax.OrderedListMarkerToken => crosses_structural_prefix = true
+          @syntax.IndentationToken => {
             let source = match continuation_source {
               Some(source) => source
               None => {
@@ -560,7 +565,7 @@ fn lower_code_span_with_source(
             }
             buf.write_string(stripped)
           }
-          BacktickToken =>
+          @syntax.BacktickToken =>
             if token.start() != node.start() && token.end() != node.end() {
               buf.write_stringview(token.text())
               content_tokens.push(origin_from_token(token))
@@ -617,16 +622,17 @@ fn lower_literal_link_token(
   token : @seam.SyntaxToken,
   _context : MarkdownIRLoweringContext,
 ) -> MarkdownIR? {
-  let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
   let origin = origin_from_token(token)
   match kind {
-    TextToken => Some(lower_inline_text_token(token))
-    BacktickToken => Some(MarkdownIR::text(token.text().to_owned(), origin))
-    NewlineToken => Some(MarkdownIR::soft_break(origin))
+    @syntax.TextToken => Some(lower_inline_text_token(token))
+    @syntax.BacktickToken =>
+      Some(MarkdownIR::text(token.text().to_owned(), origin))
+    @syntax.NewlineToken => Some(MarkdownIR::soft_break(origin))
     // This helper is used exclusively for the parser-confirmed
     // LiteralLinkDisposition envelope.  Its recovery tokens spell literal
     // Markdown, unlike recovery elsewhere in the document.
-    ErrorToken | ErrorNode =>
+    @syntax.ErrorToken | @syntax.ErrorNode =>
       Some(MarkdownIR::text(token.text().to_owned(), origin))
     _ => delimiter_text(kind).map(text => MarkdownIR::text(text, origin))
   }
@@ -687,11 +693,16 @@ fn lower_literal_link_node_atoms(
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         if preceding_text_ends_escaped &&
-          (kind == BacktickToken || (kind == TextToken && token.text() == ">")) {
+          (
+            kind == @syntax.BacktickToken ||
+            (kind == @syntax.TextToken && token.text() == ">")
+          ) {
           // The lexer may split an escaped inline delimiter from the
-          // preceding TextToken. Reuse the normal inline recovery path so the
+          // preceding @syntax.TextToken. Reuse the normal inline recovery path so the
           // escape is removed while the merged origin still covers both
           // source tokens.
           append_escaped_inline_delimiter_ir(
@@ -706,7 +717,7 @@ fn lower_literal_link_node_atoms(
             Some(atom) => atoms.push(atom)
             None => ()
           }
-          preceding_text_ends_escaped = if kind == TextToken {
+          preceding_text_ends_escaped = if kind == @syntax.TextToken {
             text_ends_with_odd_backslashes(token.text())
           } else {
             false
@@ -715,8 +726,10 @@ fn lower_literal_link_node_atoms(
       }
       @seam.SyntaxElement::Node(child_node) => {
         preceding_text_ends_escaped = false
-        let kind : SyntaxKind = @seam.FromRawKind::from_raw(child_node.kind())
-        if kind == LinkNode {
+        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          child_node.kind(),
+        )
+        if kind == @syntax.LinkNode {
           for
             atom in lower_link_node_atoms_with_diags(child_node, None, context) {
             if markdown_ir_contains_link(atom) {
@@ -731,8 +744,8 @@ fn lower_literal_link_node_atoms(
               _ => atoms.push(atom)
             }
           }
-        } else if kind == ErrorNode {
-          // See lower_literal_link_token: only this literal LinkNode fallback
+        } else if kind == @syntax.ErrorNode {
+          // See lower_literal_link_token: only this literal @syntax.LinkNode fallback
           // has authority to turn parser recovery into visible text.
           atoms.push(
             MarkdownIR::text(child_node.text(), origin_from_node(child_node)),
@@ -760,7 +773,7 @@ fn lower_literal_link_node_atoms(
 
 ///|
 /// A parser-confirmed LiteralLinkDisposition keeps the label brackets
-/// structural but lowers every suffix token as TextToken.  Valid inline and
+/// structural but lowers every suffix token as @syntax.TextToken.  Valid inline and
 /// full/collapsed-reference candidates always retain a structural suffix
 /// opener, so this shape is unambiguous without rereading source text.
 fn is_literal_link_node_envelope(node : @seam.SyntaxNode) -> Bool {
@@ -770,15 +783,18 @@ fn is_literal_link_node_envelope(node : @seam.SyntaxNode) -> Bool {
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         if !saw_label_closer {
-          if kind == RightBracketToken {
+          if kind == @syntax.RightBracketToken {
             saw_label_closer = true
           }
         } else {
           match kind {
-            LeftParenToken | LeftBracketToken => saw_structural_suffix = true
-            TextToken => saw_post_label_text = true
+            @syntax.LeftParenToken | @syntax.LeftBracketToken =>
+              saw_structural_suffix = true
+            @syntax.TextToken => saw_post_label_text = true
             _ => ()
           }
         }
@@ -816,38 +832,40 @@ fn lower_link_node_atoms_with_diags(
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          LeftBracketToken if !past_bracket && url_depth == 0 => {
+          @syntax.LeftBracketToken if !past_bracket && url_depth == 0 => {
             label_start = Some(origin_from_token(token).end())
             previous_was_literal_emphasis_marker = false
           }
-          RightBracketToken if !past_bracket && url_depth == 0 => {
+          @syntax.RightBracketToken if !past_bracket && url_depth == 0 => {
             label_end = Some(origin_from_token(token).start())
             past_bracket = true
             previous_was_literal_emphasis_marker = false
           }
-          LeftBracketToken if past_bracket && url_depth == 0 =>
+          @syntax.LeftBracketToken if past_bracket && url_depth == 0 =>
             reference_label_start = Some(origin_from_token(token).end())
-          RightBracketToken if past_bracket &&
+          @syntax.RightBracketToken if past_bracket &&
             url_depth == 0 &&
             reference_label_start is Some(_) =>
             reference_label_end = Some(origin_from_token(token).start())
-          LeftParenToken if past_bracket && url_depth == 0 => {
+          @syntax.LeftParenToken if past_bracket && url_depth == 0 => {
             url_depth = 1
             target_start = Some(origin_from_token(token).end())
             in_angle_destination = false
           }
-          LeftParenToken if past_bracket && in_angle_destination => {
+          @syntax.LeftParenToken if past_bracket && in_angle_destination => {
             destination_buf.write_stringview(token.text())
             destination_origins.push(origin_from_token(token))
           }
-          LeftParenToken if past_bracket => {
+          @syntax.LeftParenToken if past_bracket => {
             url_depth = url_depth + 1
             destination_buf.write_stringview(token.text())
             destination_origins.push(origin_from_token(token))
           }
-          RightParenToken if url_depth > 1 || in_angle_destination => {
+          @syntax.RightParenToken if url_depth > 1 || in_angle_destination => {
             url_depth = url_depth - 1
             if in_angle_destination {
               url_depth = url_depth + 1
@@ -855,11 +873,11 @@ fn lower_link_node_atoms_with_diags(
             destination_buf.write_stringview(token.text())
             destination_origins.push(origin_from_token(token))
           }
-          RightParenToken if url_depth == 1 => {
+          @syntax.RightParenToken if url_depth == 1 => {
             url_depth = 0
             target_end = Some(origin_from_token(token).start())
           }
-          TextToken if url_depth > 0 => {
+          @syntax.TextToken if url_depth > 0 => {
             let origin = origin_from_token(token)
             if target_start == Some(origin.start()) &&
               token.text().has_prefix("<") {
@@ -875,9 +893,9 @@ fn lower_link_node_atoms_with_diags(
             destination_buf.write_stringview(token.text())
             destination_origins.push(origin_from_token(token))
           }
-          TextToken if !past_bracket => {
+          @syntax.TextToken if !past_bracket => {
             let origin = origin_from_token(token)
-            let text = strip_backslash_escapes(token.text().to_owned())
+            let text = @unicode.strip_backslash_escapes(token.text().to_owned())
             let literal_marker = is_literal_emphasis_marker_text(
               token.text().to_owned(),
             )
@@ -894,7 +912,7 @@ fn lower_link_node_atoms_with_diags(
             previous_was_escaped_backtick = false
             previous_was_literal_emphasis_marker = literal_marker
           }
-          BacktickToken if !past_bracket => {
+          @syntax.BacktickToken if !past_bracket => {
             let origin = origin_from_token(token)
             let escaped = preceding_text_ends_escaped
             if escaped {
@@ -911,7 +929,7 @@ fn lower_link_node_atoms_with_diags(
             previous_was_escaped_backtick = escaped
             previous_was_literal_emphasis_marker = false
           }
-          ErrorToken | ErrorNode if !past_bracket => {
+          @syntax.ErrorToken | @syntax.ErrorNode if !past_bracket => {
             let origin = origin_from_token(token)
             display.push(
               MarkdownIR::raw(
@@ -934,10 +952,10 @@ fn lower_link_node_atoms_with_diags(
       }
       @seam.SyntaxElement::Node(child_node) => {
         if !past_bracket && url_depth == 0 {
-          let child_kind : SyntaxKind = @seam.FromRawKind::from_raw(
+          let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             child_node.kind(),
           )
-          if child_kind == LinkNode {
+          if child_kind == @syntax.LinkNode {
             for
               atom in lower_link_node_atoms_with_diags(
                 child_node, newline_text, context,
@@ -1086,8 +1104,10 @@ fn emphasis_content_origin_from_boundaries(
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
-        if kind == EmphasisDelimiterToken {
+        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
+        if kind == @syntax.EmphasisDelimiterToken {
           boundaries.push(origin_from_token(token))
         }
       }
@@ -1111,12 +1131,12 @@ fn lower_inline_node_with_diags(
   newline_text : String?,
   context : MarkdownIRLoweringContext,
 ) -> MarkdownIR {
-  let kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match kind {
-    BoldNode => {
+    @syntax.BoldNode => {
       let children = lower_inline_children_skip_with_diags(
         node,
-        Some(EmphasisDelimiterToken),
+        Some(@syntax.EmphasisDelimiterToken),
         newline_text,
         context,
       )
@@ -1126,10 +1146,10 @@ fn lower_inline_node_with_diags(
         emphasis_content_origin_from_boundaries(node, 2),
       )
     }
-    ItalicNode => {
+    @syntax.ItalicNode => {
       let children = lower_inline_children_skip_with_diags(
         node,
-        Some(EmphasisDelimiterToken),
+        Some(@syntax.EmphasisDelimiterToken),
         newline_text,
         context,
       )
@@ -1139,20 +1159,24 @@ fn lower_inline_node_with_diags(
         emphasis_content_origin_from_boundaries(node, 1),
       )
     }
-    InlineCodeNode => {
+    @syntax.InlineCodeNode => {
       let (value, content_origin) = lower_code_span_with_source(
         node,
         Some(context.source),
       )
       MarkdownIR::inline_code(value, origin_from_node(node), content_origin)
     }
-    UriAutolinkNode | EmailAutolinkNode | InlineHtmlNode =>
+    @syntax.UriAutolinkNode
+    | @syntax.EmailAutolinkNode
+    | @syntax.InlineHtmlNode =>
       lower_typed_inline_angle_node(node, context.source)
-    TaskListMarkerNode => MarkdownIR::text(node.text(), origin_from_node(node))
-    ReferenceLinkOpenerNode =>
+    @syntax.TaskListMarkerNode =>
+      MarkdownIR::text(node.text(), origin_from_node(node))
+    @syntax.ReferenceLinkOpenerNode =>
       MarkdownIR::reference_link_opener(origin_from_node(node))
-    LinkNode => lower_link_node_atoms_with_diags(node, newline_text, context)[0]
-    ErrorNode => {
+    @syntax.LinkNode =>
+      lower_link_node_atoms_with_diags(node, newline_text, context)[0]
+    @syntax.ErrorNode => {
       let origin = origin_from_node(node)
       MarkdownIR::recovered(
         context.source_id,
@@ -1171,7 +1195,7 @@ fn lower_inline_node_with_diags(
 
 ///|
 fn is_setext_heading(node : @seam.SyntaxNode) -> Bool {
-  node.token_of_kind(SetextHeadingUnderlineToken.to_raw()) is Some(_)
+  node.token_of_kind(@syntax.SetextHeadingUnderlineToken.to_raw()) is Some(_)
 }
 
 ///|
@@ -1229,10 +1253,10 @@ fn trim_setext_heading_children(
 
 ///|
 fn heading_depth_from_marker(node : @seam.CstNode) -> Int32? {
-  match node.token_of_kind(AtxHeadingMarkerToken.to_raw()) {
+  match node.token_of_kind(@syntax.AtxHeadingMarkerToken.to_raw()) {
     Some(marker) => {
       let text = marker.text().to_owned()
-      let marker_start = skip_leading_spaces(text, 0)
+      let marker_start = @line_metrics.skip_leading_spaces(text, 0)
       let n = count_hashes(text, marker_start)
       // count_hashes caps at 6, so n <= 6 is guaranteed.
       if n >= 1 {
@@ -1242,8 +1266,9 @@ fn heading_depth_from_marker(node : @seam.CstNode) -> Int32? {
       }
     }
     None =>
-      match node.token_of_kind(SetextHeadingUnderlineToken.to_raw()) {
-        Some(underline) => parse_setext_underline_depth(underline.text())
+      match node.token_of_kind(@syntax.SetextHeadingUnderlineToken.to_raw()) {
+        Some(underline) =>
+          @line_metrics.parse_setext_underline_depth(underline.text())
         None => None
       }
   }
@@ -1257,7 +1282,7 @@ fn complete_paragraph(
   context : MarkdownIRLoweringContext,
 ) -> MarkdownIR {
   let content_origin = span_origin_of_children(children)
-  let origin = if node.kind() == ListItemNode.to_raw() {
+  let origin = if node.kind() == @syntax.ListItemNode.to_raw() {
     list_item_paragraph_origin(node, content_origin)
   } else {
     origin_from_node(node)
@@ -1302,9 +1327,11 @@ fn lower_container_child_with_diags(
   context : MarkdownIRLoweringContext,
   trim_paragraph_start~ : Bool = false,
 ) -> MarkdownIR? {
-  let child_kind : SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
+  let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+    child.kind(),
+  )
   match child_kind {
-    ParagraphNode =>
+    @syntax.ParagraphNode =>
       Some(
         lower_paragraph_with_newline_and_diags(
           child,
@@ -1313,14 +1340,14 @@ fn lower_container_child_with_diags(
           trim_start=trim_paragraph_start,
         ),
       )
-    HeadingNode
-    | BlockQuoteNode
-    | UnorderedListNode
-    | OrderedListNode
-    | CodeBlockNode
-    | HtmlBlockNode
-    | ThematicBreakNode => Some(recurse(child))
-    ErrorNode => {
+    @syntax.HeadingNode
+    | @syntax.BlockQuoteNode
+    | @syntax.UnorderedListNode
+    | @syntax.OrderedListNode
+    | @syntax.CodeBlockNode
+    | @syntax.HtmlBlockNode
+    | @syntax.ThematicBreakNode => Some(recurse(child))
+    @syntax.ErrorNode => {
       let origin = origin_from_node(child)
       Some(
         MarkdownIR::recovered(
@@ -1336,23 +1363,29 @@ fn lower_container_child_with_diags(
 }
 
 ///|
-fn list_marker_from_node(node : @seam.SyntaxNode) -> UnorderedListMarker? {
-  match node.token_of_kind(ListMarkerToken.to_raw()) {
-    Some(marker) => unordered_list_marker_from_text(marker.text().to_owned())
+fn list_marker_from_node(
+  node : @seam.SyntaxNode,
+) -> @token.UnorderedListMarker? {
+  match node.token_of_kind(@syntax.ListMarkerToken.to_raw()) {
+    Some(marker) =>
+      @token.UnorderedListMarker::from_text(marker.text().to_owned())
     None => None
   }
 }
 
 ///|
-fn ordered_list_marker_from_node(node : @seam.SyntaxNode) -> OrderedListMarker? {
-  match node.token_of_kind(OrderedListMarkerToken.to_raw()) {
-    Some(marker) => ordered_list_marker_from_text(marker.text().to_owned())
+fn ordered_list_marker_from_node(
+  node : @seam.SyntaxNode,
+) -> @token.OrderedListMarker? {
+  match node.token_of_kind(@syntax.OrderedListMarkerToken.to_raw()) {
+    Some(marker) =>
+      @token.OrderedListMarker::from_text(marker.text().to_owned())
     None => None
   }
 }
 
 ///|
-fn ordered_list_marker_from_ir(ir : MarkdownIR) -> OrderedListMarker? {
+fn ordered_list_marker_from_ir(ir : MarkdownIR) -> @token.OrderedListMarker? {
   match ir.node {
     OrderedListItem(_, _, _, marker, _) => marker
     _ => None
@@ -1366,7 +1399,7 @@ fn task_from_list_item_node(
   extensions : MarkdownExtensions,
 ) -> MarkdownIRTask? {
   guard extensions.has_task_list() else { return None }
-  let task_kind = @seam.ToRawKind::to_raw(TaskListMarkerNode)
+  let task_kind = @seam.ToRawKind::to_raw(@syntax.TaskListMarkerNode)
   let marker = match node.child_of_kind(task_kind) {
     Some(marker) => Some(marker)
     None if allow_prefixed =>
@@ -1376,10 +1409,10 @@ fn task_from_list_item_node(
         .iter()
         .find_first(child => {
           @seam.FromRawKind::from_raw(child.kind()) !=
-          LinkReferenceDefinitionNode
+          @syntax.LinkReferenceDefinitionNode
         }) {
         Some(first_block) if @seam.FromRawKind::from_raw(first_block.kind()) ==
-          ParagraphNode => first_block.child_of_kind(task_kind)
+          @syntax.ParagraphNode => first_block.child_of_kind(task_kind)
         _ => None
       }
     None => None
@@ -1412,10 +1445,10 @@ fn list_item_paragraph_origin(
   match content_origin {
     Some(origin) => origin
     None =>
-      match node.token_of_kind(ListMarkerToken.to_raw()) {
+      match node.token_of_kind(@syntax.ListMarkerToken.to_raw()) {
         Some(marker) => zero_width_origin_at(marker.end())
         None =>
-          match node.token_of_kind(OrderedListMarkerToken.to_raw()) {
+          match node.token_of_kind(@syntax.OrderedListMarkerToken.to_raw()) {
             Some(marker) => zero_width_origin_at(marker.end())
             None => zero_width_origin_at(node.end())
           }
@@ -1458,9 +1491,11 @@ fn append_list_item_flow_block_children(
   context : MarkdownIRLoweringContext,
 ) -> Unit {
   for child in node.children() {
-    let child_kind : SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
+    let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+      child.kind(),
+    )
     match child_kind {
-      ParagraphNode =>
+      @syntax.ParagraphNode =>
         children.push(
           lower_paragraph_with_newline_and_diags(
             child,
@@ -1469,13 +1504,13 @@ fn append_list_item_flow_block_children(
             trim_start=true,
           ),
         )
-      HeadingNode
-      | UnorderedListNode
-      | OrderedListNode
-      | HtmlBlockNode
-      | ThematicBreakNode
-      | CodeBlockNode
-      | BlockQuoteNode => children.push(recurse(child))
+      @syntax.HeadingNode
+      | @syntax.UnorderedListNode
+      | @syntax.OrderedListNode
+      | @syntax.HtmlBlockNode
+      | @syntax.ThematicBreakNode
+      | @syntax.CodeBlockNode
+      | @syntax.BlockQuoteNode => children.push(recurse(child))
       _ => ()
     }
   }
@@ -1581,7 +1616,7 @@ fn code_block_info(node : @seam.SyntaxNode) -> String {
   if code_block_is_indented_form(node) {
     return ""
   }
-  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
     Some(fence_token) => {
       let text = fence_token.text().to_owned()
       let i = count_leading_fence_characters(text)
@@ -1854,7 +1889,7 @@ fn html_quote_content_column_before(source : String, offset : Int32) -> Int32 {
 fn html_block_value(node : @seam.SyntaxNode, source : String?) -> String {
   let list_owned = node
     .parent()
-    .map_or(false, parent => parent.kind() == ListItemNode.to_raw())
+    .map_or(false, parent => parent.kind() == @syntax.ListItemNode.to_raw())
   let source = if list_owned {
     match source {
       Some(source) => source
@@ -1880,11 +1915,13 @@ fn html_block_value(node : @seam.SyntaxNode, source : String?) -> String {
   for index, element in elements {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          IndentationToken if list_owned => {
+          @syntax.IndentationToken if list_owned => {
             if elements.get(index + 1) is Some(@seam.SyntaxElement::Token(next)) &&
-              next.kind() == BlockQuoteMarkerToken.to_raw() {
+              next.kind() == @syntax.BlockQuoteMarkerToken.to_raw() {
               continue
             }
             let container_column = container_indent +
@@ -1901,21 +1938,22 @@ fn html_block_value(node : @seam.SyntaxNode, source : String?) -> String {
               ),
             )
           }
-          IndentationToken if !in_html => buf.write_stringview(token.text())
-          IndentationToken => ()
-          HtmlBlockOpenToken => {
+          @syntax.IndentationToken if !in_html =>
+            buf.write_stringview(token.text())
+          @syntax.IndentationToken => ()
+          @syntax.HtmlBlockOpenToken => {
             in_html = true
             // NB: HtmlBlockOpen text does not include the trailing newline;
-            // the lexer emits that separately as a NewlineToken.
+            // the lexer emits that separately as a @syntax.NewlineToken.
             buf.write_stringview(token.text())
           }
-          // Defensive: the parser guarantees HtmlBlockOpenToken is first, so
+          // Defensive: the parser guarantees @syntax.HtmlBlockOpenToken is first, so
           // in_html is always true here for well-formed CSTs.
-          HtmlTextToken | TextToken if in_html =>
+          @syntax.HtmlTextToken | @syntax.TextToken if in_html =>
             buf.write_stringview(token.text())
-          // HTML block parsing emits newline runs as NewlineToken; BlankLineToken
+          // HTML block parsing emits newline runs as @syntax.NewlineToken; @syntax.BlankLineToken
           // remains structural outside code blocks.
-          NewlineToken if in_html => buf.write_string("\n")
+          @syntax.NewlineToken if in_html => buf.write_string("\n")
           _ => ()
         }
       }
@@ -1927,19 +1965,21 @@ fn html_block_value(node : @seam.SyntaxNode, source : String?) -> String {
 
 ///|
 fn html_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
-  // Unlike code_block_content_origin, include HtmlBlockOpenToken: HTML blocks
+  // Unlike code_block_content_origin, include @syntax.HtmlBlockOpenToken: HTML blocks
   // have no close fence, and the opening line is content.
   let content_tokens : Array[@seam.SyntaxToken] = []
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          IndentationToken
-          | HtmlBlockOpenToken
-          | HtmlTextToken
-          | TextToken
-          | NewlineToken => content_tokens.push(token)
+          @syntax.IndentationToken
+          | @syntax.HtmlBlockOpenToken
+          | @syntax.HtmlTextToken
+          | @syntax.TextToken
+          | @syntax.NewlineToken => content_tokens.push(token)
           _ => ()
         }
       }
@@ -1955,7 +1995,7 @@ fn code_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
   // that mapping is not necessarily a single source slice. Keep local rewrite
   // targets fenced-only until indented-code rewrites can reindent per line.
   guard !code_block_is_indented_form(node) &&
-    node.token_of_kind(CodeFenceOpenToken.to_raw()) is Some(_) else {
+    node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) is Some(_) else {
     return None
   }
   let mut in_code = false
@@ -1963,16 +2003,19 @@ fn code_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          CodeFenceOpenToken => in_code = true
-          CodeFenceCloseToken => in_code = false
-          CodeTextToken if in_code => content_tokens.push(token)
-          IndentationToken => {
+          @syntax.CodeFenceOpenToken => in_code = true
+          @syntax.CodeFenceCloseToken => in_code = false
+          @syntax.CodeTextToken if in_code => content_tokens.push(token)
+          @syntax.IndentationToken => {
             in_code = true
             content_tokens.push(token)
           }
-          NewlineToken | BlankLineToken if in_code => content_tokens.push(token)
+          @syntax.NewlineToken | @syntax.BlankLineToken if in_code =>
+            content_tokens.push(token)
           _ => ()
         }
       }
@@ -1980,10 +2023,10 @@ fn code_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
     }
   }
   let start_offset = if content_tokens.length() > 0 {
-    let first_kind : SyntaxKind = @seam.FromRawKind::from_raw(
+    let first_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
       content_tokens[0].kind(),
     )
-    if first_kind is NewlineToken {
+    if first_kind is @syntax.NewlineToken {
       1
     } else {
       0
@@ -1992,10 +2035,10 @@ fn code_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
     0
   }
   let end_offset = if content_tokens.length() > start_offset {
-    let last_kind : SyntaxKind = @seam.FromRawKind::from_raw(
+    let last_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
       content_tokens[content_tokens.length() - 1].kind(),
     )
-    if last_kind is NewlineToken {
+    if last_kind is @syntax.NewlineToken {
       content_tokens.length() - 1
     } else {
       content_tokens.length()
@@ -2021,7 +2064,7 @@ fn code_block_content_origin(node : @seam.SyntaxNode) -> MarkdownIROrigin? {
     let last_token = content_tokens[content_tokens.length() - 1]
     Some(MarkdownIROrigin(start=last_token.end(), end=last_token.end()))
   } else {
-    match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
+    match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
       Some(fence_token) =>
         Some(MarkdownIROrigin(start=fence_token.end(), end=fence_token.end()))
       None => None
@@ -2038,9 +2081,11 @@ fn lower_list_children(
   .children()
   .iter()
   .filter_map(child => {
-    let child_kind : SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
+    let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+      child.kind(),
+    )
     match child_kind {
-      ListItemNode => Some(recurse(child))
+      @syntax.ListItemNode => Some(recurse(child))
       _ => None
     }
   })
@@ -2070,8 +2115,11 @@ fn lower_block_quote_children(
 
 ///|
 fn list_node_has_structural_blank_line(node : @seam.SyntaxNode) -> Bool {
-  let kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
-  guard kind is (UnorderedListNode | OrderedListNode | ListItemNode) else {
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+  guard kind
+    is (@syntax.UnorderedListNode
+    | @syntax.OrderedListNode
+    | @syntax.ListItemNode) else {
     return false
   }
   let mut previous_was_setext_heading = false
@@ -2080,13 +2128,15 @@ fn list_node_has_structural_blank_line(node : @seam.SyntaxNode) -> Bool {
     match element {
       @seam.SyntaxElement::Node(child) =>
         previous_was_setext_heading = child.token_of_kind(
-            SetextHeadingUnderlineToken.to_raw(),
+            @syntax.SetextHeadingUnderlineToken.to_raw(),
           )
           is Some(_)
       @seam.SyntaxElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
-        if token_kind is BlankLineToken {
-          // A BlankLineToken immediately after a setext heading is the
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
+        if token_kind is @syntax.BlankLineToken {
+          // A @syntax.BlankLineToken immediately after a setext heading is the
           // heading's structural line ending, not a loose-list separator.
           if !previous_was_setext_heading {
             found_structural_blank = true
@@ -2118,9 +2168,9 @@ fn experimental_markdown_ir_fold_node_with_diags(
   recurse : (@seam.SyntaxNode) -> MarkdownIR,
   context : MarkdownIRLoweringContext,
 ) -> MarkdownIR {
-  let kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match kind {
-    DocumentNode => {
+    @syntax.DocumentNode => {
       let children : Array[MarkdownIR] = node
         .children()
         .iter()
@@ -2130,7 +2180,7 @@ fn experimental_markdown_ir_fold_node_with_diags(
         .collect()
       MarkdownIR::document(children, origin_from_node(node))
     }
-    HeadingNode => {
+    @syntax.HeadingNode => {
       let setext = is_setext_heading(node)
       let children = normalize_heading_whitespace(
         collect_inline_children(
@@ -2165,13 +2215,14 @@ fn experimental_markdown_ir_fold_node_with_diags(
           )
       }
     }
-    ParagraphNode => lower_paragraph_with_newline_and_diags(node, "\n", context)
-    BlockQuoteNode =>
+    @syntax.ParagraphNode =>
+      lower_paragraph_with_newline_and_diags(node, "\n", context)
+    @syntax.BlockQuoteNode =>
       MarkdownIR::block_quote(
         lower_block_quote_children(node, recurse, context),
         origin_from_node(node),
       )
-    UnorderedListNode => {
+    @syntax.UnorderedListNode => {
       let children = lower_list_children(node, recurse)
       let marker = match children {
         [first, ..] => first.list_marker()
@@ -2184,7 +2235,7 @@ fn experimental_markdown_ir_fold_node_with_diags(
         marker~,
       )
     }
-    OrderedListNode => {
+    @syntax.OrderedListNode => {
       let children = lower_list_children(node, recurse)
       let marker = match children {
         [first, ..] => ordered_list_marker_from_ir(first)
@@ -2197,7 +2248,7 @@ fn experimental_markdown_ir_fold_node_with_diags(
         marker~,
       )
     }
-    ListItemNode => {
+    @syntax.ListItemNode => {
       let (children, content_origin) = lower_list_item_flow_children_with_diags(
         node, recurse, context,
       )
@@ -2238,21 +2289,22 @@ fn experimental_markdown_ir_fold_node_with_diags(
           )
       }
     }
-    CodeBlockNode =>
+    @syntax.CodeBlockNode =>
       MarkdownIR::code_block(
         code_block_info(node),
         code_block_value_with_source(node, context.source),
         origin_from_node(node),
         code_block_content_origin(node),
       )
-    HtmlBlockNode =>
+    @syntax.HtmlBlockNode =>
       MarkdownIR::html_block(
         html_block_value(node, Some(context.source)),
         origin_from_node(node),
         html_block_content_origin(node),
       )
-    ThematicBreakNode => MarkdownIR::thematic_break(origin_from_node(node))
-    ErrorNode => {
+    @syntax.ThematicBreakNode =>
+      MarkdownIR::thematic_break(origin_from_node(node))
+    @syntax.ErrorNode => {
       let origin = origin_from_node(node)
       MarkdownIR::recovered(
         context.source_id,

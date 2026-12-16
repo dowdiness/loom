@@ -333,8 +333,8 @@ fn markdown_ir_to_commonmark_html_with_list_context(
       )
     OrderedList(children, spread, marker) => {
       let start_attr = match marker {
-        Some(marker) if marker.start != 1 =>
-          " start=\"" + marker.start.to_string() + "\""
+        Some(marker) if marker.start() != 1 =>
+          " start=\"" + marker.start().to_string() + "\""
         _ => ""
       }
       wrap_commonmark_html(

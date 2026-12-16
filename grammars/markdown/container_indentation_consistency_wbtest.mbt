@@ -11,7 +11,7 @@ fn collect_syntax_code_block_values(
   node : @seam.SyntaxNode,
   values : Array[String],
 ) -> Unit {
-  if node.kind() == CodeBlockNode.to_raw() {
+  if node.kind() == @syntax.CodeBlockNode.to_raw() {
     values.push(code_block_value(node))
   }
   for child in node.children() {

@@ -61,3 +61,26 @@ test "Unicode P/S classifier: representative non-ASCII scalars" {
   assert_eq(is_unicode_punctuation_or_symbol('\u{200B}'), false)
   assert_eq(is_unicode_punctuation_or_symbol('文'), false)
 }
+
+///|
+test "backslash escapes strip only ASCII punctuation" {
+  inspect(strip_backslash_escapes(""), content="")
+  inspect(strip_backslash_escapes("\\"), content="\\")
+  inspect(strip_backslash_escapes("\\\\"), content="\\")
+  inspect(strip_backslash_escapes("\\="), content="=")
+  inspect(strip_backslash_escapes("\\-"), content="-")
+  inspect(strip_backslash_escapes("\\*"), content="*")
+  inspect(strip_backslash_escapes("\\_"), content="_")
+  inspect(strip_backslash_escapes("\\["), content="[")
+  inspect(strip_backslash_escapes("\\`"), content="`")
+  inspect(strip_backslash_escapes("\\#\\*"), content="#*")
+  inspect(strip_backslash_escapes("\\## foo"), content="## foo")
+  inspect(strip_backslash_escapes("\\> foo"), content="> foo")
+  inspect(strip_backslash_escapes("Foo\\\n----"), content="Foo\\\n----")
+  inspect(
+    strip_backslash_escapes("\\A\\3\\φ\\«\\"),
+    content="\\A\\3\\φ\\«\\",
+  )
+  inspect(strip_backslash_escapes("\\φ"), content="\\φ")
+  inspect(strip_backslash_escapes("\\«"), content="\\«")
+}

@@ -398,9 +398,7 @@ test "experimental MarkdownIR: child syntax lowering keeps document-relative esc
     .children()
     .iter()
     .filter(child => {
-      let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
-        child.kind(),
-      )
+      let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
       kind == ParagraphNode
     })
     .collect()

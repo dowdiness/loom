@@ -35,16 +35,16 @@ pub(all) enum MarkdownNodeView {
   Heading(depth~ : Int32)
   Paragraph
   BlockQuote
-  UnorderedList(spread~ : Bool, marker~ : UnorderedListMarker?)
-  OrderedList(spread~ : Bool, marker~ : OrderedListMarker?)
+  UnorderedList(spread~ : Bool, marker~ : @token.UnorderedListMarker?)
+  OrderedList(spread~ : Bool, marker~ : @token.OrderedListMarker?)
   ListItem(
     spread~ : Bool,
-    marker~ : UnorderedListMarker?,
+    marker~ : @token.UnorderedListMarker?,
     task_checked~ : Bool?,
   )
   OrderedListItem(
     spread~ : Bool,
-    marker~ : OrderedListMarker?,
+    marker~ : @token.OrderedListMarker?,
     task_checked~ : Bool?,
   )
   CodeBlock(info~ : String, value~ : String)

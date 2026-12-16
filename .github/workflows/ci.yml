@@ -683,16 +683,16 @@ jobs:
         run: moon fmt "${{ matrix.format_path || matrix.path }}" --check
 
       - name: Verify Markdown Unicode data regenerated
-        if: matrix.name == 'examples-markdown'
+        if: matrix.name == 'grammars-markdown'
         working-directory: grammars/markdown
         run: |
           python3 tools/gen_unicode_punctuation_symbol.py
-          moon fmt unicode_punctuation_symbol.mbt
+          moon fmt internal/unicode/unicode_punctuation_symbol.mbt
           ../../scripts/check-generated-artifacts.sh \
             grammars/markdown/tools/DerivedGeneralCategory-16.0.0.txt \
             grammars/markdown/tools/UNICODE-LICENSE.txt \
             grammars/markdown/tools/gen_unicode_punctuation_symbol.py \
-            grammars/markdown/unicode_punctuation_symbol.mbt
+            grammars/markdown/internal/unicode/unicode_punctuation_symbol.mbt
           node tools/update_commonmark_emphasis_fixtures.mjs
           moon fmt commonmark_emphasis_html_fixture_data_test.mbt
           ../../scripts/check-generated-artifacts.sh \

@@ -104,17 +104,17 @@ priv struct ReactiveKeyedMarkdownIR {
 
 ///|
 fn is_local_unresolved_flow_block(node : @seam.SyntaxNode) -> Bool {
-  let kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match kind {
-    HeadingNode
-    | ParagraphNode
-    | BlockQuoteNode
-    | UnorderedListNode
-    | OrderedListNode
-    | CodeBlockNode
-    | HtmlBlockNode
-    | ThematicBreakNode
-    | ErrorNode => true
+    @syntax.HeadingNode
+    | @syntax.ParagraphNode
+    | @syntax.BlockQuoteNode
+    | @syntax.UnorderedListNode
+    | @syntax.OrderedListNode
+    | @syntax.CodeBlockNode
+    | @syntax.HtmlBlockNode
+    | @syntax.ThematicBreakNode
+    | @syntax.ErrorNode => true
     _ => false
   }
 }

@@ -150,7 +150,7 @@ fn write_inline_source_slice(
 ///|
 fn decode_markdown_text_references(text : String) -> String {
   if !text.contains("&") {
-    return strip_backslash_escapes(text)
+    return @unicode.strip_backslash_escapes(text)
   }
   let buf = StringBuilder::StringBuilder()
   let mut literal_start = 0
@@ -397,7 +397,9 @@ fn decode_markdown_ir_text_entities_changed(
       // Some pre-existing lowering paths intentionally normalize source text
       // (for example CRLF to LF). Preserve those values unless the origin is
       // an exact backslash-unescape witness for this Text node.
-      guard strip_backslash_escapes(raw) == value else { return (ir, false) }
+      guard @unicode.strip_backslash_escapes(raw) == value else {
+        return (ir, false)
+      }
       let decoded = decode_markdown_inline_text(raw)
       if decoded == value {
         (ir, false)

@@ -125,3 +125,97 @@ pub fn code_fence_close_line_start(
   }
   None
 }
+
+///|
+/// Skip literal space characters only; CommonMark tabs expand to four-column
+/// indentation and are not interchangeable with optional 0–3 space prefixes in
+/// the setext/ATX source-slice helpers that use this.
+pub fn skip_leading_spaces(text : String, pos : Int32) -> Int32 {
+  let len = text.length()
+  let mut i = pos
+  while i < len && text.unsafe_get(i) == ' ' {
+    i = i + 1
+  }
+  i
+}
+
+///|
+fn parse_marker_line(
+  text : StringView,
+  is_marker : (Char) -> Bool,
+  min_count~ : Int32,
+  allow_internal_whitespace~ : Bool,
+) -> (Char, Int32)? {
+  let (marker, count, valid) = for
+    ch in text
+    marker = (None : Char?),
+    count = 0,
+    valid = true,
+    indent = 0,
+    trailing_whitespace = false {
+    if !valid {
+      continue marker, count, valid, indent, trailing_whitespace
+    }
+    match ch {
+      ' ' | '\t' =>
+        if count > 0 {
+          continue marker, count, true, 0, true
+        } else if ch == ' ' && indent < 3 {
+          continue marker, count, true, indent + 1, false
+        } else {
+          continue marker, count, false, indent, trailing_whitespace
+        }
+      marker_ch if is_marker(marker_ch) =>
+        if trailing_whitespace && !allow_internal_whitespace {
+          continue marker, count, false, 0, trailing_whitespace
+        } else {
+          match marker {
+            Some(existing) if existing != marker_ch =>
+              continue marker, count, false, 0, false
+            _ => continue Some(marker_ch), count + 1, true, 0, false
+          }
+        }
+      _ => continue marker, count, false, indent, trailing_whitespace
+    }
+  } nobreak {
+    (marker, count, valid)
+  }
+  guard valid && count >= min_count else { return None }
+  marker.map(marker => (marker, count))
+}
+
+///|
+pub fn is_valid_thematic_break_markers(text : StringView) -> Bool {
+  parse_marker_line(
+    text,
+    marker => {
+      match marker {
+        '-' | '_' | '*' => true
+        _ => false
+      }
+    },
+    min_count=3,
+    allow_internal_whitespace=true,
+  )
+  is Some(_)
+}
+
+///|
+pub fn parse_setext_underline_depth(text : StringView) -> Int32? {
+  match
+    parse_marker_line(
+      text,
+      marker => {
+        match marker {
+          '=' | '-' => true
+          _ => false
+        }
+      },
+      min_count=1,
+      allow_internal_whitespace=false,
+    ) {
+    Some(('=', _)) => Some(1)
+    Some(('-', _)) => Some(2)
+    _ => None
+  }
+}

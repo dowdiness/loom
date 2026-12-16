@@ -13,8 +13,8 @@ fn first_local_unresolved_test_block(
 ) -> @seam.SyntaxNode {
   let root = syntax_root(syntax)
   for child in root.children() {
-    let kind : SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
-    if kind is HeadingNode || kind is ParagraphNode {
+    let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
+    if kind is @syntax.HeadingNode || kind is @syntax.ParagraphNode {
       return child
     }
   }
@@ -215,8 +215,8 @@ test "local unresolved block: equal structural blocks share one relative plan" {
   let definitions = collect_link_reference_definitions(root)
   let blocks : Array[@seam.SyntaxNode] = []
   for child in root.children() {
-    let kind : SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
-    if kind is ParagraphNode {
+    let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
+    if kind is @syntax.ParagraphNode {
       blocks.push(child)
     }
   }

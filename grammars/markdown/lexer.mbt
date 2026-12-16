@@ -1,4 +1,12 @@
 ///|
+fn is_decimal_digit(ch : Char) -> Bool {
+  match ch {
+    '0' | '1' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' => true
+    _ => false
+  }
+}
+
+///|
 fn char_at(input : String, pos : Int32) -> Char? {
   input.get_char(pos)
 }
@@ -424,7 +432,7 @@ fn html_block_next_line_mode(
 
 ///|
 fn emit_newline_if_present(
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
   line_end : Int32,
   break_end : Int32,
 ) -> Unit {
@@ -440,7 +448,7 @@ fn emit_html_block_open_line(
   line_end : Int32,
   break_end : Int32,
   kind : HtmlBlockKind,
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
   defer_type6_body~ : Bool = false,
 ) -> MarkdownLexMode {
   let line : StringView = input[pos:line_end]
@@ -497,7 +505,7 @@ fn try_emit_code_fence_line(
   fence_character : Char,
   quoted : Bool,
   emit_padding : () -> Unit,
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
 ) -> FenceAttempt {
   let n = reader.count_char(pos, fence_character)
   if n < 3 {
@@ -534,7 +542,7 @@ fn try_emit_code_fence_line(
 fn emit_inline_token(
   input : String,
   pos : Int32,
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
 ) -> Int32 {
   match input.unsafe_get(pos) {
     '*' => {
@@ -609,7 +617,7 @@ priv enum PrefixState {
 fn lex_line_start_chunk(
   input : String,
   line_start : Int32,
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
   let line_end = @line_metrics.line_end_offset(input, line_start)
   let break_end = line_end_including_break(input, line_end)
@@ -733,7 +741,7 @@ fn lex_line_start_chunk(
         match reader.peek(delim_pos + 1) {
           Some(' ' | '\t') =>
             match
-              ordered_list_marker_from_text(
+              @token.OrderedListMarker::from_text(
                 input[probe:delim_pos + 1].to_owned(),
               ) {
               Some(marker) => {
@@ -748,7 +756,7 @@ fn lex_line_start_chunk(
             }
           None if !after_list =>
             match
-              ordered_list_marker_from_text(
+              @token.OrderedListMarker::from_text(
                 input[probe:delim_pos + 1].to_owned(),
               ) {
               Some(marker) => {
@@ -858,7 +866,7 @@ fn lex_line_start_chunk(
 fn lex_inline_chunk(
   input : String,
   pos : Int32,
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
   let cu = input.unsafe_get(pos)
   if cu == '\r' {
@@ -920,7 +928,7 @@ fn lex_code_block_body_line(
   fence_character : Char,
   opening_indent : Int32,
   mode : MarkdownLexMode,
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
   let len = input.length()
   let max_leading_spaces = code_block_max_leading_spaces(opening_indent)
@@ -963,7 +971,7 @@ fn lex_quoted_code_block_chunk(
   opening_indent : Int32,
   mode : MarkdownLexMode,
   quote_indents : Array[Int32],
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
   match quoted_code_prefix_end(input, pos, quote_indents) {
     None => lex_line_start_chunk(input, pos, emit)
@@ -997,7 +1005,7 @@ fn lex_quoted_code_block_chunk(
 fn lex_html_block_raw_chunk(
   input : String,
   pos : Int32,
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
   let line_end = @line_metrics.line_end_offset(input, pos)
   let break_end = line_end_including_break(input, line_end)
@@ -1021,7 +1029,7 @@ fn lex_html_block_until_chunk(
   input : String,
   pos : Int32,
   delimiter : String,
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
   let line_end = @line_metrics.line_end_offset(input, pos)
   let break_end = line_end_including_break(input, line_end)
@@ -1044,7 +1052,7 @@ fn lex_chunk(
   input : String,
   pos : Int32,
   mode : MarkdownLexMode,
-  emit : @loom.LexEmitter[Token],
+  emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
   if pos >= input.length() {
     return mode
@@ -1068,7 +1076,7 @@ fn lex_chunk(
 
 ///|
 /// Tokenize a full Markdown source string.
-pub fn tokenize(input : String) -> Array[@loom.TokenInfo[Token]] {
+pub fn tokenize(input : String) -> Array[@loom.TokenInfo[@token.Token]] {
   let result = make_markdown_lexer().lex(
     @diagnostic.SourceId("markdown"),
     input,

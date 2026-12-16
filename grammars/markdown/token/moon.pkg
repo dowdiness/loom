@@ -1,0 +1,11 @@
+import {
+  "dowdiness/loom",
+  "dowdiness/seam",
+  "dowdiness/markdown/internal/line_metrics",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/string",
+}
+
+import {
+  "dowdiness/markdown/syntax",
+} for "wbtest"

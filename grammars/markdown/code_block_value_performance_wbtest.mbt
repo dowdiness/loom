@@ -3,7 +3,7 @@ fn collect_code_block_nodes(
   node : @seam.SyntaxNode,
   code_blocks : Array[@seam.SyntaxNode],
 ) -> Unit {
-  if node.kind() == CodeBlockNode.to_raw() {
+  if node.kind() == @syntax.CodeBlockNode.to_raw() {
     code_blocks.push(node)
   }
   for child in node.children() {
@@ -96,7 +96,9 @@ test "code block value: source-backed indented corpus performs zero reconstructi
 
 ///|
 test "code block value: token-free compatibility tree uses reconstruction fallback" {
-  let empty = @seam.SyntaxNode(@seam.CstNode(CodeBlockNode.to_raw(), []))
+  let empty = @seam.SyntaxNode(
+    @seam.CstNode(@syntax.CodeBlockNode.to_raw(), []),
+  )
   let mut source_reconstructions = 0
   let source = code_block_source_with_fallback(empty, fn() {
     source_reconstructions = source_reconstructions + 1
@@ -109,12 +111,12 @@ test "code block value: token-free compatibility tree uses reconstruction fallba
 ///|
 test "code block value: token-local backing string uses reconstruction fallback" {
   let token_local = @seam.SyntaxNode(
-    @seam.CstNode(CodeBlockNode.to_raw(), [
+    @seam.CstNode(@syntax.CodeBlockNode.to_raw(), [
       @seam.CstElement::Token(
-        @seam.CstToken::CstToken(IndentationToken.to_raw(), "    "),
+        @seam.CstToken::CstToken(@syntax.IndentationToken.to_raw(), "    "),
       ),
       @seam.CstElement::Token(
-        @seam.CstToken::CstToken(CodeTextToken.to_raw(), "code"),
+        @seam.CstToken::CstToken(@syntax.CodeTextToken.to_raw(), "code"),
       ),
     ]),
   )

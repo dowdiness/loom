@@ -2,7 +2,7 @@
 fn run_with_continuation_context(
   source_id : @diagnostic.SourceId,
   source : String,
-  f : (@loom.SyntaxContext[Token, SyntaxKind]) -> Unit,
+  f : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> Unit,
 ) -> Unit {
   let lang = @loom.Language(lexer=make_markdown_lexer(), parse=f)
   ignore(lang.parse_once(source_id, source))
@@ -13,13 +13,13 @@ fn run_with_continuation_context(
 /// tokenizes that leading break as BlankLine, which is not the observation
 /// point used by the inline continuation driver.
 fn seek_continuation_newline(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   while !(ctx.peek() is Newline) && ctx.peek() != EOF {
     match ctx.peek() {
-      BlankLine => ctx.bump(BlankLineToken)
-      Text(_) => ctx.bump(TextToken)
-      Indentation(_) => ctx.bump(IndentationToken)
+      BlankLine => ctx.bump(@syntax.BlankLineToken)
+      Text(_) => ctx.bump(@syntax.TextToken)
+      Indentation(_) => ctx.bump(@syntax.IndentationToken)
       _ => abort("continuation fixture could not reach newline")
     }
   }
@@ -32,7 +32,7 @@ fn seek_continuation_newline(
 fn assert_decision_at_newline_pure(
   source_id : @diagnostic.SourceId,
   source : String,
-  decision : (@loom.SyntaxContext[Token, SyntaxKind]) -> Unit,
+  decision : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> Unit,
 ) -> Unit raise {
   let mut failure : String? = None
   run_with_continuation_context(source_id, source, fn(ctx) {
@@ -55,7 +55,7 @@ fn assert_decision_at_newline_pure(
 fn assert_decision_at_start_pure(
   source_id : @diagnostic.SourceId,
   source : String,
-  decision : (@loom.SyntaxContext[Token, SyntaxKind]) -> Unit,
+  decision : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> Unit,
 ) -> Unit raise {
   let mut failure : String? = None
   run_with_continuation_context(source_id, source, fn(ctx) {
@@ -232,14 +232,14 @@ fn assert_root_setext_candidate_is_complete(
 fn run_with_list_item_setext_body_context(
   source_id : @diagnostic.SourceId,
   source : String,
-  f : (@loom.SyntaxContext[Token, SyntaxKind], Int32) -> Unit,
+  f : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind], Int32) -> Unit,
 ) -> Unit {
   run_with_continuation_context(source_id, source, fn(ctx) {
     let marker_start_column = consume_list_item_prefix(ctx)
     let content_indent = current_list_item_content_indent(
       ctx, marker_start_column,
     )
-    ctx.bump(ListMarkerToken)
+    ctx.bump(@syntax.ListMarkerToken)
     f(ctx, content_indent)
   })
 }

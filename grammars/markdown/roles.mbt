@@ -92,28 +92,39 @@ pub fn export_markdown_role_spans(spans : Array[MarkdownRoleSpan]) -> Json {
 
 ///|
 fn markdown_role_for_token(
-  parent_kind : SyntaxKind,
-  token_kind : SyntaxKind,
+  parent_kind : @syntax.SyntaxKind,
+  token_kind : @syntax.SyntaxKind,
 ) -> MarkdownRole? {
   match (parent_kind, token_kind) {
-    (HeadingNode, AtxHeadingMarkerToken | SetextHeadingUnderlineToken) =>
-      Some(HeadingMarker)
-    (HeadingNode, TextToken) => Some(HeadingText)
-    (ListItemNode, ListMarkerToken | OrderedListMarkerToken) => Some(ListMarker)
-    (ListItemNode, TextToken) => Some(ListContent)
-    (CodeBlockNode, CodeFenceOpenToken | CodeFenceCloseToken) =>
-      Some(CodeFenceDelimiter)
-    (CodeBlockNode, CodeTextToken) => Some(CodeFenceContent)
-    (InlineCodeNode, BacktickToken) => Some(InlineCodeDelimiter)
-    (InlineCodeNode, _) => Some(InlineCodeContent)
-    (BoldNode | ItalicNode, EmphasisDelimiterToken) => Some(EmphasisDelimiter)
-    (BoldNode | ItalicNode, _) => Some(EmphasisContent)
     (
-      LinkNode,
-      LeftBracketToken
-      | RightBracketToken
-      | LeftParenToken
-      | RightParenToken,
+      @syntax.HeadingNode,
+      @syntax.AtxHeadingMarkerToken
+      | @syntax.SetextHeadingUnderlineToken,
+    ) => Some(HeadingMarker)
+    (@syntax.HeadingNode, @syntax.TextToken) => Some(HeadingText)
+    (
+      @syntax.ListItemNode,
+      @syntax.ListMarkerToken
+      | @syntax.OrderedListMarkerToken,
+    ) => Some(ListMarker)
+    (@syntax.ListItemNode, @syntax.TextToken) => Some(ListContent)
+    (
+      @syntax.CodeBlockNode,
+      @syntax.CodeFenceOpenToken
+      | @syntax.CodeFenceCloseToken,
+    ) => Some(CodeFenceDelimiter)
+    (@syntax.CodeBlockNode, @syntax.CodeTextToken) => Some(CodeFenceContent)
+    (@syntax.InlineCodeNode, @syntax.BacktickToken) => Some(InlineCodeDelimiter)
+    (@syntax.InlineCodeNode, _) => Some(InlineCodeContent)
+    (@syntax.BoldNode | @syntax.ItalicNode, @syntax.EmphasisDelimiterToken) =>
+      Some(EmphasisDelimiter)
+    (@syntax.BoldNode | @syntax.ItalicNode, _) => Some(EmphasisContent)
+    (
+      @syntax.LinkNode,
+      @syntax.LeftBracketToken
+      | @syntax.RightBracketToken
+      | @syntax.LeftParenToken
+      | @syntax.RightParenToken,
     ) => Some(Punctuation)
     _ => None
   }
@@ -121,19 +132,22 @@ fn markdown_role_for_token(
 
 ///|
 fn markdown_role_span_for_token(
-  parent_kind : SyntaxKind,
+  parent_kind : @syntax.SyntaxKind,
   token : @seam.SyntaxToken,
   error_context : Bool,
 ) -> MarkdownRoleSpan? {
   let start = token.start()
   let end = token.end()
   guard end > start else { None }
-  let token_kind = SyntaxKind::from_raw(token.kind())
-  let role = if error_context || token_kind == ErrorToken {
+  let token_kind = @syntax.SyntaxKind::from_raw(token.kind())
+  let role = if error_context || token_kind == @syntax.ErrorToken {
     Some(MarkdownRole::Error)
   } else {
     match token_kind {
-      BlankLineToken | NewlineToken | IndentationToken | EofToken => None
+      @syntax.BlankLineToken
+      | @syntax.NewlineToken
+      | @syntax.IndentationToken
+      | @syntax.EofToken => None
       _ => markdown_role_for_token(parent_kind, token_kind)
     }
   }
@@ -162,7 +176,7 @@ priv enum MarkdownLinkPhase {
 }
 
 ///|
-/// Walk a LinkNode with the state needed to distinguish its outer delimiters
+/// Walk a @syntax.LinkNode with the state needed to distinguish its outer delimiters
 /// from balanced parentheses inside the destination.
 fn markdown_link_role_spans_iter(
   node : @seam.SyntaxNode,
@@ -172,7 +186,7 @@ fn markdown_link_role_spans_iter(
   // parenthesis, and balanced destination parentheses have distinct roles.
   let mut phase = MarkdownLinkPhase::Label
   let mut depth = 0
-  let mut previous_direct_token_kind : SyntaxKind? = None
+  let mut previous_direct_token_kind : @syntax.SyntaxKind? = None
   let spans : Array[MarkdownRoleSpan] = []
   for element in node.elements() {
     match element {
@@ -183,44 +197,48 @@ fn markdown_link_role_spans_iter(
         previous_direct_token_kind = None
       }
       Token(token) => {
-        let kind = SyntaxKind::from_raw(token.kind())
-        let role = if error_context || kind == ErrorToken {
-          markdown_role_span_for_token(LinkNode, token, true)
+        let kind = @syntax.SyntaxKind::from_raw(token.kind())
+        let role = if error_context || kind == @syntax.ErrorToken {
+          markdown_role_span_for_token(@syntax.LinkNode, token, true)
         } else {
           match phase {
             Label =>
               match kind {
-                LeftBracketToken | RightBracketToken =>
-                  markdown_role_span_for_token(LinkNode, token, false)
-                BlankLineToken | NewlineToken | IndentationToken | EofToken =>
-                  None
+                @syntax.LeftBracketToken | @syntax.RightBracketToken =>
+                  markdown_role_span_for_token(@syntax.LinkNode, token, false)
+                @syntax.BlankLineToken
+                | @syntax.NewlineToken
+                | @syntax.IndentationToken
+                | @syntax.EofToken => None
                 _ => markdown_link_span(LinkText, token)
               }
             AfterLabel =>
               match kind {
-                LeftParenToken => {
+                @syntax.LeftParenToken => {
                   phase = MarkdownLinkPhase::Destination
                   depth = 1
-                  markdown_role_span_for_token(LinkNode, token, false)
+                  markdown_role_span_for_token(@syntax.LinkNode, token, false)
                 }
                 _ => markdown_link_span(LinkDestination, token)
               }
             Destination =>
               match kind {
-                LeftParenToken => {
+                @syntax.LeftParenToken => {
                   depth = depth + 1
                   markdown_link_span(LinkDestination, token)
                 }
-                RightParenToken if depth > 1 => {
+                @syntax.RightParenToken if depth > 1 => {
                   depth = depth - 1
                   markdown_link_span(LinkDestination, token)
                 }
-                RightParenToken => {
+                @syntax.RightParenToken => {
                   phase = MarkdownLinkPhase::Complete
-                  markdown_role_span_for_token(LinkNode, token, false)
+                  markdown_role_span_for_token(@syntax.LinkNode, token, false)
                 }
-                BlankLineToken | NewlineToken | IndentationToken | EofToken =>
-                  None
+                @syntax.BlankLineToken
+                | @syntax.NewlineToken
+                | @syntax.IndentationToken
+                | @syntax.EofToken => None
                 _ => markdown_link_span(LinkDestination, token)
               }
             Complete => markdown_link_span(Punctuation, token)
@@ -229,8 +247,8 @@ fn markdown_link_role_spans_iter(
         match role {
           Some(span) => {
             let merge_text_destination = span.role == LinkDestination &&
-              kind == TextToken &&
-              previous_direct_token_kind == Some(TextToken) &&
+              kind == @syntax.TextToken &&
+              previous_direct_token_kind == Some(@syntax.TextToken) &&
               (match spans.last() {
                 Some(previous) =>
                   previous.role == LinkDestination && previous.end == span.start
@@ -250,7 +268,8 @@ fn markdown_link_role_spans_iter(
           None => ()
         }
         previous_direct_token_kind = Some(kind)
-        if phase == MarkdownLinkPhase::Label && kind == RightBracketToken {
+        if phase == MarkdownLinkPhase::Label &&
+          kind == @syntax.RightBracketToken {
           phase = MarkdownLinkPhase::AfterLabel
         }
       }
@@ -264,9 +283,9 @@ fn markdown_role_spans_iter_with_error(
   node : @seam.SyntaxNode,
   error_context : Bool,
 ) -> Iter[MarkdownRoleSpan] {
-  let parent_kind = SyntaxKind::from_raw(node.kind())
-  let current_error = error_context || parent_kind == ErrorNode
-  if parent_kind == LinkNode {
+  let parent_kind = @syntax.SyntaxKind::from_raw(node.kind())
+  let current_error = error_context || parent_kind == @syntax.ErrorNode
+  if parent_kind == @syntax.LinkNode {
     markdown_link_role_spans_iter(node, current_error)
   } else {
     node

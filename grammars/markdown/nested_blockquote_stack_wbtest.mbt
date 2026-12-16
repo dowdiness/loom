@@ -26,7 +26,7 @@ fn nested_blockquote_stack_max_quote_depth(cst : @seam.CstNode) -> Int32 {
   let pending : Array[(@seam.SyntaxNode, Int32)] = [(@seam.SyntaxNode(cst), 0)]
   let mut max_quote_depth = 0
   while pending.pop() is Some((node, parent_quote_depth)) {
-    let quote_depth = if node.kind() == BlockQuoteNode.to_raw() {
+    let quote_depth = if node.kind() == @syntax.BlockQuoteNode.to_raw() {
       parent_quote_depth + 1
     } else {
       parent_quote_depth

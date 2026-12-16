@@ -12,19 +12,19 @@ test "native regression: CommonMark 254 list-relative quote makes progress" {
   inspect(diagnostics.is_empty(), content="true")
   match syntax.children().to_array() {
     [list] => {
-      let list_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+      let list_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
         list.kind(),
       )
       inspect(list_kind, content="OrderedListNode")
       match list.children().to_array() {
         [item] => {
-          let item_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let item_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             item.kind(),
           )
           inspect(item_kind, content="ListItemNode")
           match item.children().to_array() {
             [quote] => {
-              let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+              let quote_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                 quote.kind(),
               )
               inspect(quote_kind, content="BlockQuoteNode")

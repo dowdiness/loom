@@ -11,8 +11,8 @@ fn list_item_flow_decision_name(decision : ListItemFlowDecision) -> String {
 
 ///|
 fn assert_list_item_flow_decision(
-  current : Token,
-  next : Token,
+  current : @token.Token,
+  next : @token.Token,
   indent : Int32?,
   context : ListItemFlowContext,
   code_indent : Int32,
@@ -30,8 +30,8 @@ fn assert_list_item_flow_decision(
 
 ///|
 fn assert_prefixed_list_item_block_decision(
-  current : Token,
-  next : Token,
+  current : @token.Token,
+  next : @token.Token,
   indent : Int32,
   context : ListItemFlowContext,
   code_indent : Int32,
@@ -88,7 +88,7 @@ test "list-item indented-flow decision matrix" {
   )
   assert_list_item_flow_decision(
     Indentation("    "),
-    OrderedListMarker(OrderedListMarker(start=1, delimiter=Period)),
+    OrderedListMarker(@token.OrderedListMarker(start=1, delimiter=Period)),
     Some(4),
     context,
     8,

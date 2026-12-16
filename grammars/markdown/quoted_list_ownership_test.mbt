@@ -33,16 +33,14 @@ fn quoted_ownership_cases() -> Array[(String, String, String)] {
 }
 
 ///|
-fn quoted_ownership_syntax_kind(
-  node : @seam.SyntaxNode,
-) -> @markdown.SyntaxKind {
+fn quoted_ownership_syntax_kind(node : @seam.SyntaxNode) -> @syntax.SyntaxKind {
   @seam.FromRawKind::from_raw(node.kind())
 }
 
 ///|
 fn quoted_ownership_syntax_has_descendant(
   node : @seam.SyntaxNode,
-  wanted : @markdown.SyntaxKind,
+  wanted : @syntax.SyntaxKind,
 ) -> Bool {
   for child in node.children() {
     if quoted_ownership_syntax_kind(child) == wanted {
@@ -58,7 +56,7 @@ fn quoted_ownership_syntax_has_descendant(
 ///|
 fn quoted_ownership_syntax_has_descendant_text(
   node : @seam.SyntaxNode,
-  wanted : @markdown.SyntaxKind,
+  wanted : @syntax.SyntaxKind,
   fragment : String,
 ) -> Bool {
   for child in node.children() {
