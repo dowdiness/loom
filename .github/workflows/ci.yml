@@ -660,15 +660,15 @@ jobs:
             path: libs/pretty
           - name: loomgen
             path: tools/loomgen
-          - name: examples-lambda
+          - name: grammars-lambda
             path: grammars/lambda
-          - name: examples-json
+          - name: grammars-json
             path: grammars/json
           - name: examples-json-settings
             path: examples/json-settings
-          - name: examples-markdown
+          - name: grammars-markdown
             path: grammars/markdown
-          - name: examples-jsx
+          - name: grammars-jsx
             path: grammars/jsx
           - name: incr
             path: vendor/incr
@@ -796,23 +796,23 @@ jobs:
           - name: pretty
             path: libs/pretty
             module: dowdiness/pretty
-          - name: examples-lambda
+          - name: grammars-lambda
             path: grammars/lambda
             module: dowdiness/lambda
-          - name: examples-json
+          - name: grammars-json
             path: grammars/json
             module: dowdiness/json
           - name: examples-json-settings
             path: examples/json-settings
             module: dowdiness/json-settings
-          - name: examples-markdown
+          - name: grammars-markdown
             path: grammars/markdown
             module: dowdiness/markdown
-          - name: examples-html
+          - name: grammars-html
             path: grammars/html
             module: dowdiness/html
             target: native
-          - name: examples-css
+          - name: grammars-css
             path: grammars/css
             module: dowdiness/css-example
             target: native
@@ -820,11 +820,11 @@ jobs:
             path: examples/graph-dsl
             module: dowdiness/graph-dsl
             target: native
-          - name: examples-moonbit
+          - name: grammars-moonbit
             path: grammars/moonbit
             module: dowdiness/moonbit-example
             target: native
-          - name: examples-jsx
+          - name: grammars-jsx
             path: grammars/jsx
             module: dowdiness/jsx
             target: native

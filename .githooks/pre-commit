@@ -4,7 +4,7 @@
 # dirty working trees. If you mean to change a submodule pointer, commit
 # with: SKIP_SUBMODULE_CHECK=1 git commit
 if [ -z "$SKIP_SUBMODULE_CHECK" ]; then
-  SUBMODULES=$(git diff --cached --name-only | grep -E '^vendor/(egglog|egraph|incr)$')
+  SUBMODULES=$(git diff --cached --raw | awk '$1 == ":160000" || $2 == "160000" { sub(/^[^\t]*\t/, ""); print }')
   if [ -n "$SUBMODULES" ]; then
     echo "Submodule changes detected:"
     echo "$SUBMODULES"
