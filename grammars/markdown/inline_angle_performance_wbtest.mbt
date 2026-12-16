@@ -123,7 +123,7 @@ fn benchmark_inline_html_cst(
   source : String,
 ) -> Unit {
   b.bench(() => {
-    let (cst, diagnostics) = parse_cst(source_id, source)
+    let (cst, diagnostics) = @cst.parse(source_id, source)
     b.keep(cst)
     b.keep(diagnostics)
   })
@@ -163,7 +163,7 @@ fn benchmark_inline_html_cst_ir(
   source : String,
 ) -> Unit {
   b.bench(() => {
-    let (cst, diagnostics) = parse_cst(source_id, source)
+    let (cst, diagnostics) = @cst.parse(source_id, source)
     let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
       source_id,
       @seam.SyntaxNode(cst),

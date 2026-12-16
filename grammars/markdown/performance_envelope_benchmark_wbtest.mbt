@@ -17,7 +17,7 @@ fn bench_perf_pretokenized_cst(b : @bench.T, count : Int32) -> Unit {
   let source_id = @diagnostic.SourceId("markdown-perf-pretokenized-cst")
   let source = perf_work_paragraph_doc(count)
   b.bench(fn() {
-    let snap = markdown_language.parse_once(source_id, source)
+    let snap = @cst.language.parse_once(source_id, source)
     b.keep(snap.syntax)
     b.keep(snap.diagnostics)
   })
@@ -40,7 +40,7 @@ fn bench_perf_buffer_update_cycle(b : @bench.T, count : Int32) -> Unit {
   let source_id = @diagnostic.SourceId("markdown-perf-update")
   let source = perf_work_paragraph_doc(count)
   let (edited, edit) = perf_work_middle_edit(source)
-  let parser = @loom.Parser(source_id, source, markdown_language)
+  let parser = @loom.Parser(source_id, source, @cst.language)
   b.bench(fn() {
     b.keep(apply_imperative_test_edit(parser, edit, edited).syntax)
     b.keep(apply_imperative_test_edit(parser, edit, source).syntax)

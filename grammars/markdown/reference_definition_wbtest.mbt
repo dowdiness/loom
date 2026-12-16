@@ -1,7 +1,7 @@
 ///|
 fn reference_definition_ir_from_source(source : String) -> MarkdownIR {
   let source_id = @diagnostic.SourceId("markdown-reference-definition-basic")
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -12,7 +12,7 @@ fn reference_definition_ir_from_source(source : String) -> MarkdownIR {
 ///|
 fn reference_definition_syntax_from_source(source : String) -> @seam.SyntaxNode {
   let source_id = @diagnostic.SourceId("markdown-reference-definition-table")
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   guard diagnostics.length() == 0 else {
     abort("reference-definition syntax unexpectedly produced diagnostics")
   }
@@ -355,7 +355,8 @@ test "reference definition classifier follows CommonMark valid boundaries" {
     "[foo]: /url (a\\(b\\))\n", "[\nfoo\n]: /url\n",
   ]
   for source in valid {
-    guard classify_link_reference_definition(source) is Some(definition) &&
+    guard @link_syntax.classify_link_reference_definition(source)
+      is Some(definition) &&
       definition.end == source.length() else {
       fail("expected valid reference definition: " + @debug.to_string(source))
     }
@@ -371,7 +372,7 @@ test "reference definition classifier rejects malformed boundaries" {
     "[foo]: /u\u{000B}rl\n", "\t[foo]: /url\n", "[foo]: /url (a(b)\n",
   ]
   for source in invalid {
-    guard classify_link_reference_definition(source) is None else {
+    guard @link_syntax.classify_link_reference_definition(source) is None else {
       fail("expected invalid reference definition: " + @debug.to_string(source))
     }
   }
@@ -407,7 +408,7 @@ test "reference definition: CommonMark 201 invalid angle destination remains dia
   let source_id = @diagnostic.SourceId(
     "markdown-reference-definition-commonmark-201",
   )
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
   let syntax = @seam.SyntaxNode(cst)
   debug_inspect(reference_definition_node_texts(source), content="[]")
@@ -439,11 +440,11 @@ test "reference definition: CommonMark 201 invalid angle destination remains dia
 ///|
 test "reference definition: malformed angle literal detection stays line-local" {
   assert_true(
-    scan_link_reference_definition("[   ]: <bar>(baz)\n")
+    @link_syntax.scan_link_reference_definition("[   ]: <bar>(baz)\n")
     is InvalidAngleDestinationLiteral,
   )
   assert_true(
-    scan_link_reference_definition("[foo]:\n<bar>(baz)\n")
+    @link_syntax.scan_link_reference_definition("[foo]:\n<bar>(baz)\n")
     is NoReferenceDefinition,
   )
 }
@@ -503,7 +504,7 @@ test "reference definition: CommonMark 211 indented candidate remains code" {
   let source_id = @diagnostic.SourceId(
     "markdown-reference-definition-commonmark-211",
   )
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
   inspect(
     experimental_markdown_ir_to_commonmark_html(
@@ -523,7 +524,7 @@ test "reference definition: CommonMark 195 multiline title remains semantic" {
   let source_id = @diagnostic.SourceId(
     "markdown-reference-definition-commonmark-195",
   )
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
   inspect(
     experimental_markdown_ir_to_commonmark_html(
@@ -574,10 +575,10 @@ test "reference definition: invalid next-line title does not extend the block" {
 test "reference definition: label length boundary is 999 characters" {
   let valid = "[" + "a".repeat(999) + "]: /url\n"
   let invalid = "[" + "a".repeat(1000) + "]: /url\n"
-  guard classify_link_reference_definition(valid) is Some(_) else {
+  guard @link_syntax.classify_link_reference_definition(valid) is Some(_) else {
     fail("999-character label must be accepted")
   }
-  guard classify_link_reference_definition(invalid) is None else {
+  guard @link_syntax.classify_link_reference_definition(invalid) is None else {
     fail("1000-character label must be rejected")
   }
 }
@@ -586,10 +587,10 @@ test "reference definition: label length boundary is 999 characters" {
 test "reference definition: label length counts Unicode characters" {
   let valid = "[" + "😈".repeat(999) + "]: /url\n"
   let invalid = "[" + "😈".repeat(1000) + "]: /url\n"
-  guard classify_link_reference_definition(valid) is Some(_) else {
+  guard @link_syntax.classify_link_reference_definition(valid) is Some(_) else {
     fail("999 non-BMP characters must be accepted")
   }
-  guard classify_link_reference_definition(invalid) is None else {
+  guard @link_syntax.classify_link_reference_definition(invalid) is None else {
     fail("1000 non-BMP characters must be rejected")
   }
 }
@@ -598,11 +599,16 @@ test "reference definition: label length counts Unicode characters" {
 test "reference definition: bare destination parentheses are balanced and bounded" {
   let depth32 = "/url" + "(".repeat(32) + "x" + ")".repeat(32)
   let depth33 = "/url" + "(".repeat(33) + "x" + ")".repeat(33)
-  guard classify_link_reference_definition("[foo]: " + depth32 + "\n")
+  guard @link_syntax.classify_link_reference_definition(
+      "[foo]: " + depth32 + "\n",
+    )
     is Some(_) else {
     fail("32 nested destination parentheses must be accepted")
   }
-  guard classify_link_reference_definition("[foo]: " + depth33 + "\n") is None else {
+  guard @link_syntax.classify_link_reference_definition(
+      "[foo]: " + depth33 + "\n",
+    )
+    is None else {
     fail("33 nested destination parentheses must be rejected")
   }
 }

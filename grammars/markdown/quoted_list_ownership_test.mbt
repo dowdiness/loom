@@ -189,7 +189,7 @@ test "issue 966 quoted-list ownership matches CommonMark HTML and CST" {
     let source_id = @diagnostic.SourceId(
       "markdown-quoted-list-ownership-" + label,
     )
-    let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+    let (cst, diagnostics) = @cst.parse(source_id, source)
     assert_true(diagnostics.is_empty())
     let root = @seam.SyntaxNode(cst)
     quoted_ownership_assert_cst(label, source, root)
@@ -253,7 +253,7 @@ fn quoted_ownership_assert_owned_quote_cst(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> Unit raise {
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
   let root = @seam.SyntaxNode(cst)
   assert_eq(root.text(), source)
@@ -295,9 +295,7 @@ fn quoted_ownership_assert_incremental_parity(
       Passthrough,
     ).unwrap()
   }
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   // Semantic attachment collection only retains observed parser views.
   let diagnostics_watch = parser.diagnostics().watch()
   defer diagnostics_watch.dispose()
@@ -305,9 +303,7 @@ fn quoted_ownership_assert_incremental_parity(
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )
-  let syntax_parser = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let syntax_parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
   quoted_ownership_assert_syntax_clean(syntax_parser)
   let initial_ir = @markdown.parse(source, source_id~).semantic_read().ir()
@@ -578,15 +574,13 @@ test "nested quoted fence edits preserve literal quote content" {
     quoted_ownership_assert_incremental_parity(
       "nested-fence", source_id, source, expected,
     )
-    let parser = @reactive.ReactiveParser(
-      source_id, source, @markdown.markdown_language,
-    )
+    let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
     )
     defer attachment.dispose()
     let syntax_parser = @reactive.ReactiveParser(
-      source_id, source, @markdown.markdown_language,
+      source_id, source, @cst.language,
     )
     let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
     let initial = @markdown.parse(source, source_id~).semantic_read().ir()
@@ -614,7 +608,7 @@ test "nested quoted fence edits preserve literal quote content" {
     assert_eq(updates.document_update().document().semantic_read().ir(), fresh)
     quoted_ownership_assert_syntax_clean(syntax_parser)
     quoted_ownership_assert_no_recovery(fresh)
-    let (cst, diagnostics) = @markdown.parse_cst(source_id, changed)
+    let (cst, diagnostics) = @cst.parse(source_id, changed)
     assert_true(diagnostics.is_empty())
     assert_eq(@seam.SyntaxNode(cst).text(), changed)
     assert_eq(
@@ -676,9 +670,7 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
       expected,
       widen_continuation=false,
     )
-    let parser = @reactive.ReactiveParser(
-      source_id, source, @markdown.markdown_language,
-    )
+    let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
     let diagnostics = parser.diagnostics().watch()
     defer diagnostics.dispose()
     assert_true(diagnostics.read_or_abort().is_empty())
@@ -687,7 +679,7 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
     )
     defer attachment.dispose()
     let syntax_parser = @reactive.ReactiveParser(
-      source_id, source, @markdown.markdown_language,
+      source_id, source, @cst.language,
     )
     let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
     let initial = attachment.document()
@@ -715,7 +707,7 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
     assert_true(diagnostics.read_or_abort().is_empty())
     quoted_ownership_assert_syntax_clean(syntax_parser)
     quoted_ownership_assert_no_recovery(fresh)
-    let (cst, errors) = @markdown.parse_cst(source_id, changed)
+    let (cst, errors) = @cst.parse(source_id, changed)
     assert_true(errors.is_empty())
     assert_eq(@seam.SyntaxNode(cst).text(), changed)
     let expected_start = expected.find("code\n").unwrap()
@@ -846,9 +838,7 @@ test "review 967 body and ownership edits agree across parser APIs" {
       ),
     ] {
     let source_id = @diagnostic.SourceId(label)
-    let parser = @reactive.ReactiveParser(
-      source_id, source, @markdown.markdown_language,
-    )
+    let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
     let diagnostics = parser.diagnostics().watch()
     defer diagnostics.dispose()
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
@@ -856,7 +846,7 @@ test "review 967 body and ownership edits agree across parser APIs" {
     )
     defer attachment.dispose()
     let syntax_parser = @reactive.ReactiveParser(
-      source_id, source, @markdown.markdown_language,
+      source_id, source, @cst.language,
     )
     let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
     let initial = @markdown.parse(source, source_id~).semantic_read().ir()
@@ -910,7 +900,7 @@ test "review 967 body and ownership edits agree across parser APIs" {
       assert_true(diagnostics.read_or_abort().is_empty())
       quoted_ownership_assert_syntax_clean(syntax_parser)
       quoted_ownership_assert_no_recovery(fresh)
-      let (cst, errors) = @markdown.parse_cst(source_id, after)
+      let (cst, errors) = @cst.parse(source_id, after)
       assert_true(errors.is_empty())
       assert_eq(@seam.SyntaxNode(cst).text(), after)
       if after == changed {
@@ -932,23 +922,19 @@ test "review 967 body and ownership edits agree across parser APIs" {
 test "quoted list body edit then ownership edit and undo stays consumer-safe" {
   let source_id = @diagnostic.SourceId("quoted-list-body-ownership-undo")
   let source = "> 10. foo\n> \t# bar\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )
   defer attachment.dispose()
-  let syntax_parser = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let syntax_parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
   let check = fn(current : String, expected_html : String) raise {
     let fresh = @markdown.parse(current, source_id~).semantic_read().ir()
     quoted_ownership_assert_no_recovery(fresh)
     assert_eq(attachment.document(), fresh)
     assert_eq(updates.document_update().document().semantic_read().ir(), fresh)
-    let (cst, diagnostics) = @markdown.parse_cst(source_id, current)
+    let (cst, diagnostics) = @cst.parse(source_id, current)
     assert_true(diagnostics.is_empty())
     assert_eq(@seam.SyntaxNode(cst).text(), current)
     assert_eq(
@@ -1020,16 +1006,12 @@ test "nested quoted list code at EOF invalidates on appended owned line" {
   let source_id = @diagnostic.SourceId("nested-quoted-list-code-eof-append")
   let source = "> > - foo\n> >\n> >       one"
   let appended = source + "\n> >       two\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )
   defer attachment.dispose()
-  let syntax_parser = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let syntax_parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let updates = @markdown.MarkdownDocumentUpdates(syntax_parser)
   let initial = @markdown.parse(source, source_id~).semantic_read().ir()
   assert_eq(attachment.document(), initial)
@@ -1056,14 +1038,14 @@ test "nested quoted list code at EOF invalidates on appended owned line" {
     @markdown.experimental_markdown_ir_to_commonmark_html(fresh),
     "<blockquote>\n<blockquote>\n<ul>\n<li>\n<p>foo</p>\n<pre><code>one\ntwo\n</code></pre>\n</li>\n</ul>\n</blockquote>\n</blockquote>\n",
   )
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, appended)
+  let (cst, diagnostics) = @cst.parse(source_id, appended)
   assert_true(diagnostics.is_empty())
   assert_eq(@seam.SyntaxNode(cst).text(), appended)
 }
 
 ///|
 test "quoted fallback preserves entry context and reuses certified items" {
-  let grammar = @markdown.markdown_language
+  let grammar = @cst.language
   let rows : Array[String] = []
   for index in 0..<20 {
     rows.push(
@@ -1082,7 +1064,7 @@ test "quoted fallback preserves entry context and reuses certified items" {
   ignore(snapshot.read_or_abort())
   apply_test_edit(parser, TestEdit(start, 1, 1), changed)
   let after = snapshot.read_or_abort()
-  let (fresh, diagnostics) = @markdown.parse_cst(source_id, changed)
+  let (fresh, diagnostics) = @cst.parse(source_id, changed)
   assert_eq(after.syntax.cst_node(), fresh)
   assert_eq(after.syntax.text(), changed)
   assert_eq(after.diagnostics, diagnostics)
@@ -1107,7 +1089,7 @@ test "quoted fallback preserves entry context and reuses certified items" {
     let initial = watched.read_or_abort()
     apply_test_edit(contextual, edit, updated)
     let result = watched.read_or_abort()
-    let (expected, diagnostics) = @markdown.parse_cst(source_id, updated)
+    let (expected, diagnostics) = @cst.parse(source_id, updated)
     assert_eq(result.syntax.cst_node(), expected)
     assert_eq(result.diagnostics, diagnostics)
     assert_eq(result.syntax.text(), updated)

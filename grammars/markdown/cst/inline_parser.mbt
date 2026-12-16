@@ -48,20 +48,20 @@ priv struct CodeSpanDelimiterIndex {
 
 ///|
 priv struct InlineDelimiterPlanCursor {
-  events : ReadOnlyArray[DelimiterPlanEvent]
+  events : ReadOnlyArray[@delimiter.DelimiterPlanEvent]
   mut event_index : Int32
   mut emphasis_depth : Int32
 }
 
 ///|
-fn delimiter_neighbor_from_char(ch : Char?) -> DelimiterNeighbor {
+fn delimiter_neighbor_from_char(ch : Char?) -> @delimiter.DelimiterNeighbor {
   match ch {
-    None => DelimiterWhitespace
+    None => @delimiter.DelimiterWhitespace
     Some(ch) if @unicode.is_commonmark_unicode_whitespace(ch) =>
-      DelimiterWhitespace
+      @delimiter.DelimiterWhitespace
     Some(ch) if @unicode.is_unicode_punctuation_or_symbol(ch) =>
-      DelimiterPunctuationOrSymbol
-    Some(_) => DelimiterOther
+      @delimiter.DelimiterPunctuationOrSymbol
+    Some(_) => @delimiter.DelimiterOther
   }
 }
 
@@ -471,7 +471,7 @@ fn collect_inline_analysis_tokens(
         first: first_char_in_inline_text(text),
         last: last_char_in_inline_text(text),
         ends_with_odd_backslashes: token is Text(_) &&
-        text_ends_with_odd_backslashes(text),
+        @line_metrics.text_ends_with_odd_backslashes(text),
       })
       ctx.bump(@syntax.TextToken)
     }
@@ -917,7 +917,7 @@ fn inline_link_target_disposition(
   for index = content_start; index < content_end; index = index + 1 {
     buf.write_stringview(tokens[index].text)
   }
-  if parse_inline_link_target(buf.to_string()) is Some(_) {
+  if @link_syntax.scan_inline_link_target(buf.to_string()) is Some(_) {
     ValidLinkDisposition
   } else {
     LiteralLinkDisposition
@@ -1243,10 +1243,10 @@ fn resolve_inline_autolink_link_conflicts(
 ///|
 fn analysis_delimiter_marker(
   kind : InlineAnalysisTokenKind,
-) -> EmphasisDelimiterMarker? {
+) -> @delimiter.EmphasisDelimiterMarker? {
   match kind {
-    AnalysisAsterisk => Some(AsteriskDelimiter)
-    AnalysisUnderscore => Some(UnderscoreDelimiter)
+    AnalysisAsterisk => Some(@delimiter.AsteriskDelimiter)
+    AnalysisUnderscore => Some(@delimiter.UnderscoreDelimiter)
     _ => None
   }
 }
@@ -1256,16 +1256,16 @@ fn build_inline_delimiter_plan(
   tokens : Array[InlineAnalysisToken],
   code_delimiters : CodeSpanDelimiterIndex,
   links : InlineLinkDelimiterIndex,
-) -> DelimiterResolutionPlan {
-  let events : Array[DelimiterResolverEvent] = []
+) -> @delimiter.DelimiterResolutionPlan {
+  let events : Array[@delimiter.DelimiterResolverEvent] = []
   let mut previous_char : Char? = None
   let mut index = 0
   while index < tokens.length() {
     match inline_autolink_candidate_for_opener(links, tokens[index].start) {
       Some(candidate) => {
         events.push(
-          OpaqueInlineEvent(
-            DelimiterSourceRange(candidate.start, candidate.end),
+          @delimiter.OpaqueInlineEvent(
+            @delimiter.DelimiterSourceRange(candidate.start, candidate.end),
           ),
         )
         while index < tokens.length() && tokens[index].end < candidate.end {
@@ -1283,8 +1283,8 @@ fn build_inline_delimiter_plan(
     match analysis_code_closer_index(tokens, index, code_delimiters) {
       Some(closer) => {
         events.push(
-          OpaqueInlineEvent(
-            DelimiterSourceRange(tokens[index].start, tokens[closer].end),
+          @delimiter.OpaqueInlineEvent(
+            @delimiter.DelimiterSourceRange(tokens[index].start, tokens[closer].end),
           ),
         )
         previous_char = Some('`')
@@ -1302,7 +1302,7 @@ fn build_inline_delimiter_plan(
               abort("link candidate range points outside its inline container")
             }
             events.push(
-              OpaqueInlineEvent(DelimiterSourceRange(start, suffix_end)),
+              @delimiter.OpaqueInlineEvent(@delimiter.DelimiterSourceRange(start, suffix_end)),
             )
             previous_char = match candidate.form {
               InlineTargetForm => Some(')')
@@ -1313,7 +1313,7 @@ fn build_inline_delimiter_plan(
           None => {
             if inline_link_candidate_for_opener(links, tokens[index].start)
               is Some(_) {
-              events.push(PushLinkLabelScope)
+              events.push(@delimiter.PushLinkLabelScope)
             }
             match analysis_delimiter_marker(tokens[index].kind) {
               Some(marker) => {
@@ -1333,8 +1333,8 @@ fn build_inline_delimiter_plan(
                   None
                 }
                 events.push(
-                  DelimiterRunEvent(
-                    delimiter_run_fact(
+                  @delimiter.DelimiterRunEvent(
+                    @delimiter.delimiter_run_fact(
                       marker,
                       start,
                       end - start,
@@ -1344,7 +1344,7 @@ fn build_inline_delimiter_plan(
                     ),
                   ),
                 )
-                previous_char = if marker is AsteriskDelimiter {
+                previous_char = if marker is @delimiter.AsteriskDelimiter {
                   Some('*')
                 } else {
                   Some('_')
@@ -1358,7 +1358,7 @@ fn build_inline_delimiter_plan(
                     tokens[index].start,
                   )
                   is Some(_) {
-                  events.push(ResolveLinkLabelScope)
+                  events.push(@delimiter.ResolveLinkLabelScope)
                 }
                 index = index + 1
               }
@@ -1367,11 +1367,11 @@ fn build_inline_delimiter_plan(
         }
     }
   }
-  resolve_delimiter_events(events)
+  @delimiter.resolve_delimiter_events(events)
 }
 
 ///|
-fn delimiter_event_range(event : DelimiterPlanEvent) -> DelimiterSourceRange {
+fn delimiter_event_range(event : @delimiter.DelimiterPlanEvent) -> @delimiter.DelimiterSourceRange {
   match event {
     OpenEmphasisDelimiter(_, range)
     | CloseEmphasisDelimiter(_, range)
@@ -1382,10 +1382,10 @@ fn delimiter_event_range(event : DelimiterPlanEvent) -> DelimiterSourceRange {
 ///|
 fn delimiter_token_matches_marker(
   token : @token.Token,
-  marker : EmphasisDelimiterMarker,
+  marker : @delimiter.EmphasisDelimiterMarker,
 ) -> Bool {
   match (token, marker) {
-    (Star, AsteriskDelimiter) | (Underscore, UnderscoreDelimiter) => true
+    (Star, @delimiter.AsteriskDelimiter) | (Underscore, @delimiter.UnderscoreDelimiter) => true
     _ => false
   }
 }
@@ -1393,13 +1393,13 @@ fn delimiter_token_matches_marker(
 ///|
 fn emit_planned_delimiter_range(
   ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  range : DelimiterSourceRange,
+  range : @delimiter.DelimiterSourceRange,
   kind : @syntax.SyntaxKind,
-  marker : EmphasisDelimiterMarker?,
+  marker : @delimiter.EmphasisDelimiterMarker?,
 ) -> Unit {
-  let DelimiterSourceRange(start, end) = range
+  let @delimiter.DelimiterSourceRange(start, end) = range
   let mut offset = start
-  let mut inferred_marker : EmphasisDelimiterMarker? = marker
+  let mut inferred_marker : @delimiter.EmphasisDelimiterMarker? = marker
   while offset < end {
     let current = ctx.current_range()
     guard current.start().value() == offset &&
@@ -1407,8 +1407,8 @@ fn emit_planned_delimiter_range(
       abort("delimiter plan range must align with one-character lexer facts")
     }
     let current_marker = match ctx.peek() {
-      Star => AsteriskDelimiter
-      Underscore => UnderscoreDelimiter
+      Star => @delimiter.AsteriskDelimiter
+      Underscore => @delimiter.UnderscoreDelimiter
       _ => abort("delimiter plan range must point at a delimiter token")
     }
     match inferred_marker {
@@ -1433,7 +1433,7 @@ fn advance_delimiter_cursor_past(
   pos : Int32,
 ) -> Unit {
   while cursor.event_index < cursor.events.length() {
-    let DelimiterSourceRange(_, end) = delimiter_event_range(
+    let @delimiter.DelimiterSourceRange(_, end) = delimiter_event_range(
       cursor.events[cursor.event_index],
     )
     if end <= pos {
@@ -1455,7 +1455,7 @@ fn try_emit_planned_delimiter(
 ) -> Bool {
   guard cursor.event_index < cursor.events.length() else { return false }
   let event = cursor.events[cursor.event_index]
-  let DelimiterSourceRange(start, _) = delimiter_event_range(event)
+  let @delimiter.DelimiterSourceRange(start, _) = delimiter_event_range(event)
   guard delimiter_event_is_ready(
     current_start=ctx.current_range().start().value(),
     event_start=start,
@@ -1465,8 +1465,8 @@ fn try_emit_planned_delimiter(
   match event {
     OpenEmphasisDelimiter(kind, range) => {
       let node_kind = match kind {
-        ResolvedEmphasis => @syntax.ItalicNode
-        ResolvedStrong => @syntax.BoldNode
+        @delimiter.ResolvedEmphasis => @syntax.ItalicNode
+        @delimiter.ResolvedStrong => @syntax.BoldNode
       }
       let _ = ctx.node(node_kind, fn() {
         emit_planned_delimiter_range(
@@ -1481,7 +1481,7 @@ fn try_emit_planned_delimiter(
           if cursor.event_index < cursor.events.length() {
             match cursor.events[cursor.event_index] {
               CloseEmphasisDelimiter(close_kind, close_range) => {
-                let DelimiterSourceRange(close_start, _) = close_range
+                let @delimiter.DelimiterSourceRange(close_start, _) = close_range
                 if close_start == ctx.current_range().start().value() {
                   guard close_kind == kind else {
                     abort("delimiter plan emitted an unbalanced emphasis close")
@@ -1554,19 +1554,6 @@ fn validate_delimiter_cursor_completion(
   guard emphasis_depth == 0 else {
     abort("inline container ended with unclosed emphasis nodes")
   }
-}
-
-///|
-fn text_ends_with_odd_backslashes(text : StringView) -> Bool {
-  let mut count = 0
-  for ch in text {
-    if ch == '\\' {
-      count = count + 1
-    } else {
-      count = 0
-    }
-  }
-  count % 2 == 1
 }
 
 ///|

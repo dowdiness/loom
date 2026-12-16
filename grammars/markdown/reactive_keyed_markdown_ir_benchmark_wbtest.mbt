@@ -117,7 +117,7 @@ fn benchmark_reactive_keyed_markdown_ir_direct(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-reactive-keyed-benchmark-direct"),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   ignore(reactive_keyed_markdown_ir_benchmark_direct_read(parser))
   b.bench(() => {
@@ -138,7 +138,7 @@ fn benchmark_reactive_keyed_markdown_ir_shell(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-reactive-keyed-benchmark-shell"),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   let shell = if instrumented {
     attach_instrumented_reactive_keyed_markdown_ir(parser)
@@ -163,7 +163,7 @@ fn benchmark_reactive_keyed_markdown_direct_block(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-reactive-keyed-benchmark-direct-block"),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   ignore(reactive_keyed_markdown_ir_benchmark_direct_block_read(parser))
   b.bench(() => {
@@ -183,7 +183,7 @@ fn benchmark_markdown_projection_attachment(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-projection-attachment-benchmark"),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   let attachment = attach_markdown_projection(parser)
   b.bench(() => {
@@ -204,7 +204,7 @@ fn benchmark_markdown_semantic_attachment_input(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId(source_id),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   let attachment = MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
@@ -240,7 +240,7 @@ fn benchmark_markdown_semantic_direct(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-semantic-direct-benchmark"),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   ignore(markdown_semantic_benchmark_direct_read(parser))
   b.bench(() => {
@@ -260,7 +260,7 @@ fn benchmark_markdown_direct_initial_read(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-direct-initial-read-benchmark"),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   b.bench(() => b.keep(markdown_semantic_benchmark_direct_read(parser)))
 }
@@ -274,7 +274,7 @@ fn benchmark_markdown_syntax_direct_initial_read(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-syntax-direct-initial-read-benchmark"),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   b.bench(() => b.keep(reactive_keyed_markdown_ir_benchmark_direct_read(parser)))
 }
@@ -288,7 +288,7 @@ fn benchmark_markdown_semantic_initial_read(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-semantic-initial-read-benchmark"),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   b.bench(() => {
     let attachment = MarkdownSemanticAttachment::MarkdownSemanticAttachment(
@@ -308,7 +308,7 @@ fn benchmark_markdown_projection_initial_read(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-projection-initial-read-benchmark"),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   b.bench(() => {
     let attachment = attach_markdown_projection(parser)
@@ -326,7 +326,7 @@ fn benchmark_markdown_compatibility_block_parser(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-compatibility-block-benchmark"),
     input.source,
-    markdown_language,
+    @cst.language,
   )
   ignore(parser_block_ast(parser))
   b.bench(() => {

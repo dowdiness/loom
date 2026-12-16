@@ -130,7 +130,7 @@ fn convert_inline_children_skip(
             } else {
               push_inline(@ast.Inline::Text(text))
             }
-            preceding_text_ends_escaped = text_ends_with_odd_backslashes(
+            preceding_text_ends_escaped = @line_metrics.text_ends_with_odd_backslashes(
               tok_text,
             )
             previous_was_escaped_backtick = false
@@ -244,7 +244,7 @@ fn convert_inline_children_with_newline(
 ///|
 fn inline_has_non_blank_content(inline : @ast.Inline) -> Bool {
   match inline {
-    Text(text) => direct_list_item_text_has_non_blank_content(text)
+    Text(text) => @line_metrics.has_non_blank_inline_content(text)
     Bold(_) | Italic(_) | InlineCode(_) | Link(_, _) | Error(_) => true
   }
 }
@@ -311,7 +311,7 @@ fn convert_direct_inline_children_with_newline(
             } else {
               inlines.push(@ast.Inline::Text(text))
             }
-            preceding_text_ends_escaped = text_ends_with_odd_backslashes(
+            preceding_text_ends_escaped = @line_metrics.text_ends_with_odd_backslashes(
               tok_text,
             )
             previous_was_escaped_backtick = false
@@ -481,7 +481,7 @@ fn convert_inline_node(
                 } else {
                   display.push(@ast.Inline::Text(unescaped))
                 }
-                preceding_text_ends_escaped = text_ends_with_odd_backslashes(
+                preceding_text_ends_escaped = @line_metrics.text_ends_with_odd_backslashes(
                   text,
                 )
                 previous_was_escaped_backtick = false

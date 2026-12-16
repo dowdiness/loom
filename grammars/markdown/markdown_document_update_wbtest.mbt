@@ -42,7 +42,7 @@ test "document updates gate matches by the accepted direct previous update" {
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-gating"),
     source,
-    markdown_language,
+    @cst.language,
   )
   let updates = MarkdownDocumentUpdates(parser)
 
@@ -72,7 +72,7 @@ test "document updates expose only unchanged direct-previous blocks" {
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-local-edit"),
     source,
-    markdown_language,
+    @cst.language,
   )
   let updates = MarkdownDocumentUpdates(parser)
   let initial = updates.document_update()
@@ -99,13 +99,13 @@ test "document updates reject a previous update from another producer" {
   let first_parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-first-producer"),
     source,
-    markdown_language,
+    @cst.language,
   )
   let first = MarkdownDocumentUpdates(first_parser).document_update()
   let replacement_parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-replacement-producer"),
     source,
-    markdown_language,
+    @cst.language,
   )
   let replacement = MarkdownDocumentUpdates(replacement_parser).document_update()
   assert_eq(
@@ -120,7 +120,7 @@ test "document updates hide matches for insert delete move and definitions" {
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-fallbacks"),
     source,
-    markdown_language,
+    @cst.language,
   )
   let updates = MarkdownDocumentUpdates(parser)
   let initial = updates.document_update()
@@ -176,7 +176,7 @@ test "document updates preserve task semantics and recover after fallback" {
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-task-list"),
     source,
-    markdown_language,
+    @cst.language,
   )
   let updates = MarkdownDocumentUpdates(parser, extensions~)
   let initial = updates.document_update()
@@ -215,7 +215,7 @@ test "document updates fail closed for moves and duplicate block content" {
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-move"),
     source,
-    markdown_language,
+    @cst.language,
   )
   let updates = MarkdownDocumentUpdates(parser)
   let initial = updates.document_update()
@@ -239,7 +239,7 @@ test "document updates hide matches while diagnostics are present" {
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-diagnostics"),
     source,
-    markdown_language,
+    @cst.language,
   )
   let updates = MarkdownDocumentUpdates(parser)
   let initial = updates.document_update()
@@ -247,10 +247,20 @@ test "document updates hide matches while diagnostics are present" {
   let diag_lang : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
     lexer=@lexer.new(),
     parse=fn(ctx) {
-      if ctx.current_text().data().contains("!") {
-        ctx.error_at_current("synthetic diagnostic")
+      while !ctx.at_eof() {
+        if ctx.peek() is BlankLine {
+          ctx.bump(@syntax.BlankLineToken)
+        } else {
+          let _ = ctx.node(@syntax.ParagraphNode, fn() {
+            while !ctx.at_eof() && !(ctx.peek() is BlankLine) {
+              if ctx.current_text().data().contains("!") {
+                ctx.error_at_current("synthetic diagnostic")
+              }
+              ctx.bump(@syntax.TextToken)
+            }
+          })
+        }
       }
-      parse_root(ctx)
     },
   )
   let diag_parser = @reactive.ReactiveParser(
@@ -289,7 +299,7 @@ test "document update match validation rejects duplicate and invalid indexes" {
 test "document update nodes belong only to their update document" {
   let source = "Alpha.\n\nBeta.\n"
   let source_id = @diagnostic.SourceId("document-update-node-membership")
-  let parser = @reactive.ReactiveParser(source_id, source, markdown_language)
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let update = MarkdownDocumentUpdates(parser).document_update()
   let document = update.document()
   let node = update.top_level_blocks(previous=None)[0].node()

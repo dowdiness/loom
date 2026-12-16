@@ -3,7 +3,7 @@ fn projection_attachment_test_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  @reactive.ReactiveParser(source_id, source, @markdown.markdown_language)
+  @reactive.ReactiveParser(source_id, source, @cst.language)
 }
 
 ///|
@@ -131,7 +131,7 @@ test "markdown projection attachment exposes immutable ReadOnlyArray Block value
 test "derive_ast with ReadOnlyArray Block backdates on trivia and no-op edits" {
   let id = @diagnostic.SourceId("markdown-derive-ast-backdate")
   let source = "# Hello\n\nworld\n"
-  let parser = @reactive.ReactiveParser(id, source, @markdown.markdown_language)
+  let parser = @reactive.ReactiveParser(id, source, @cst.language)
   let mut fold_calls = 0
   let ast = parser.derive_ast(fn(node, recurse) {
     fold_calls += 1

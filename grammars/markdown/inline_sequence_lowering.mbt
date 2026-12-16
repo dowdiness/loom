@@ -91,7 +91,7 @@ fn collect_inline_children(
               push_child(MarkdownIR::text(text, origin))
             }
             previous_was_literal_emphasis_marker = literal_marker
-            preceding_text_ends_escaped = text_ends_with_odd_backslashes(
+            preceding_text_ends_escaped = @line_metrics.text_ends_with_odd_backslashes(
               token.text(),
             )
             previous_was_escaped_backtick = false

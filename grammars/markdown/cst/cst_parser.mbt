@@ -492,7 +492,7 @@ fn emit_same_line_prefix_tail_as_text(
     match ctx.peek() {
       ListMarker | OrderedListMarker(_) | BlockQuoteMarker | HeadingMarker(_) =>
         ctx.bump(@syntax.TextToken)
-      Text(text) if !direct_list_item_text_has_non_blank_content(text) &&
+      Text(text) if !@line_metrics.has_non_blank_inline_content(text) &&
         ctx.peek_ahead(1)
         is (ListMarker
         | OrderedListMarker(_)
@@ -1621,7 +1621,7 @@ fn token_can_continue_list_item_paragraph_after_newline(
   allow_ordered_marker~ : Bool,
 ) -> Bool {
   match token {
-    Text(text) => direct_list_item_text_has_non_blank_content(text)
+    Text(text) => @line_metrics.has_non_blank_inline_content(text)
     _ =>
       token_can_start_lazy_list_item_continuation(token, allow_ordered_marker~)
   }
@@ -1839,7 +1839,7 @@ fn try_parse_list_item_block_after_newline(
 ///|
 fn token_has_non_blank_inline_content(token : @token.Token) -> Bool {
   match token {
-    Text(text) => direct_list_item_text_has_non_blank_content(text)
+    Text(text) => @line_metrics.has_non_blank_inline_content(text)
     _ => true
   }
 }
@@ -1984,7 +1984,7 @@ fn gfm_task_has_following_content(
   for index = follow_index {
     let token = ctx.peek_ahead(index)
     match token {
-      Text(text) if !direct_list_item_text_has_non_blank_content(text) =>
+      Text(text) if !@line_metrics.has_non_blank_inline_content(text) =>
         continue index + 1
       Indentation(_) | Newline => continue index + 1
       CodeFenceClose | HtmlText(_) | CodeText(_) => break false
@@ -2204,7 +2204,7 @@ fn list_padding_before_nested_block(
   offset : Int32,
 ) -> Bool {
   ctx.peek_ahead(offset) is Text(text) &&
-  !direct_list_item_text_has_non_blank_content(text) &&
+  !@line_metrics.has_non_blank_inline_content(text) &&
   ctx.peek_ahead(offset + 1)
   is (ListMarker
   | OrderedListMarker(_)
@@ -2255,7 +2255,7 @@ fn current_list_item_content_indent(
   )
   let marker_padding = marker_end_column - body_end_column
   let following_padding = match ctx.peek_ahead(1) {
-    Text(text) if direct_list_item_text_has_non_blank_content(text) ||
+    Text(text) if @line_metrics.has_non_blank_inline_content(text) ||
       list_padding_before_nested_block(ctx, 1) =>
       @line_metrics.leading_indent_columns_from(text, marker_end_column)
     _ => 0
@@ -2277,7 +2277,7 @@ fn current_text_reaches_indented_code_column(
   content_indent : Int32,
 ) -> Bool {
   match ctx.peek() {
-    Text(text) if direct_list_item_text_has_non_blank_content(text) => {
+    Text(text) if @line_metrics.has_non_blank_inline_content(text) => {
       let first_content_column = marker_end_column +
         @line_metrics.leading_indent_columns_from(text, marker_end_column)
       first_content_column >= content_indent + 4

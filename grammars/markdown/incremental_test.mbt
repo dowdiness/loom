@@ -7,7 +7,7 @@ fn markdown_incremental_edit_reuse_count(
   new_source : String,
 ) -> Int32 raise {
   assert_test_edit_matches_full_parse(
-    source_id, label, source, edit, new_source, @markdown.markdown_language,
+    source_id, label, source, edit, new_source, @cst.language,
   )
 }
 
@@ -140,9 +140,7 @@ test "incremental: escaped emphasis recovery handles non-BMP flanking text" {
   let source_id = @diagnostic.SourceId("markdown-incremental-non-bmp-emphasis")
   let source = "\\*a*\n"
   let updated = "\\*😈*\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   apply_test_edit(parser, TestEdit(2, "a".length(), "😈".length()), updated)
   inspect(
     parser_block_ast(parser),

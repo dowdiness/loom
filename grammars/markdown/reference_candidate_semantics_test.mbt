@@ -4,9 +4,7 @@ fn reference_candidate_semantics_ir(
   extensions~ : @markdown.MarkdownExtensions = @markdown.MarkdownExtensions::none(),
 ) -> @markdown.MarkdownIR raise {
   let source_id = @diagnostic.SourceId("markdown-reference-candidate-semantics")
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let snapshot = parser.snapshot().read_or_abort()
   assert_eq(snapshot.source_id, source_id)
   let from_snapshot = @markdown.experimental_markdown_ir_from_syntax_snapshot(
@@ -110,7 +108,7 @@ test "container whitespace has identical source origins in fresh and keyed IR" {
     let parser = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown"),
       source,
-      @markdown.markdown_language,
+      @cst.language,
     )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
@@ -162,7 +160,7 @@ test "list inline sequences complete references and images" {
     let parser = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown"),
       source,
-      @markdown.markdown_language,
+      @cst.language,
     )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
@@ -184,7 +182,7 @@ test "definition-only list content keeps its source anchor in keyed lowering" {
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown"),
     source,
-    @markdown.markdown_language,
+    @cst.language,
   )
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
@@ -212,7 +210,7 @@ test "container references survive definition removal and restoration without ch
     let parser = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown"),
       initial,
-      @markdown.markdown_language,
+      @cst.language,
     )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
@@ -281,7 +279,7 @@ test "paragraph and heading whitespace precedes deferred reference completion" {
     let parser = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown"),
       source,
-      @markdown.markdown_language,
+      @cst.language,
     )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,

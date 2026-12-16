@@ -3,7 +3,7 @@ fn delimiter_integration_ir_from_source(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.MarkdownIR {
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),

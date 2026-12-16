@@ -21,7 +21,7 @@ pub fn parse(
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
   extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
 ) -> MarkdownDocument {
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_core(
     source_id,
     @seam.SyntaxNode(cst),

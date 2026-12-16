@@ -45,7 +45,7 @@ fn assert_nested_blockquote_stack_parse(
   source : String,
   expected_depth : Int32,
 ) -> Unit {
-  let (cst, diagnostics) = parse_cst(
+  let (cst, diagnostics) = @cst.parse(
     @diagnostic.SourceId("markdown-nested-blockquote-stack:" + label),
     source,
   )
@@ -112,7 +112,7 @@ test "nested blockquote stack: marker spacing and indentation stay bounded" {
 test "nested blockquote stack: lazy marker omission retains syntactic depth" {
   let source_id = @diagnostic.SourceId("markdown-nested-blockquote-stack-lazy")
   let source = "> > > alpha\n> > beta\n> gamma\nlazy\n"
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_eq(nested_blockquote_stack_max_quote_depth(cst), 3)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
@@ -140,7 +140,7 @@ test "nested blockquote stack: lazy marker omission retains syntactic depth" {
 ///|
 test "nested blockquote stack: inline content keeps CommonMark semantics" {
   let source = "> > alpha *one*\n> > beta [two](/two)\n"
-  let (cst, diagnostics) = parse_cst(
+  let (cst, diagnostics) = @cst.parse(
     @diagnostic.SourceId("markdown-nested-blockquote-stack-html"),
     source,
   )
@@ -169,7 +169,7 @@ test "nested blockquote stack: repeated depth owns following block transitions" 
     "markdown-nested-blockquote-stack-blocks",
   )
   let source = "> > alpha\n> > # heading\n"
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -195,7 +195,7 @@ test "nested blockquote stack: shallower block transition retains outer quotes" 
     "markdown-nested-blockquote-stack-shallower",
   )
   let source = "> > > alpha\n> > # beta\n"
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -223,7 +223,7 @@ test "nested blockquote stack: setext and list blocks retain repeated depth" {
     "markdown-nested-blockquote-stack-block-matrix",
   )
   let source = "> > alpha\n> > ---\n> > - item\n"
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -271,7 +271,7 @@ test "nested blockquote stack: shallower block forms preserve source and increme
           edit_start + "omega".length(),
         ),
         updated,
-        markdown_language,
+        @cst.language,
       ),
     )
   }
@@ -283,7 +283,7 @@ test "nested blockquote stack: list-owned indentation retains repeated quote" {
     "markdown-nested-blockquote-stack-list-owned",
   )
   let source = "- item\n    > > one\n    > > two\n"
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -318,7 +318,7 @@ test "nested blockquote stack: list-owned indentation accepts its column range" 
     "markdown-nested-blockquote-stack-list-range",
   )
   let source = "- item\n    > > one\n     > > two\n\t> > three\n"
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -363,14 +363,12 @@ test "nested blockquote stack: incremental edit and restore match fresh parse" {
   )
   let reuse_count = assert_test_edit_matches_full_parse(
     source_id, "nested blockquote stack edit preserves trailing sibling reuse", source,
-    edit, edited, markdown_language,
+    edit, edited, @cst.language,
   )
   assert_true(reuse_count > 0)
-  let parser = @reactive.ReactiveParser(source_id, source, markdown_language)
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   apply_test_edit(parser, edit, edited)
-  let edited_fresh = @reactive.ReactiveParser(
-    source_id, edited, markdown_language,
-  )
+  let edited_fresh = @reactive.ReactiveParser(source_id, edited, @cst.language)
   assert_eq(
     parser.syntax_tree().read_or_abort().cst_node(),
     edited_fresh.syntax_tree().read_or_abort().cst_node(),
@@ -383,7 +381,7 @@ test "nested blockquote stack: incremental edit and restore match fresh parse" {
 
   apply_test_edit(parser, edit, source)
   let restored_fresh = @reactive.ReactiveParser(
-    source_id, source, markdown_language,
+    source_id, source, @cst.language,
   )
   assert_eq(
     parser.syntax_tree().read_or_abort().cst_node(),

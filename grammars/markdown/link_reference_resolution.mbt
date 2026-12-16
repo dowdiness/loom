@@ -28,85 +28,26 @@ fn inline_link_target(
 }
 
 ///|
-fn skip_inline_link_target_spaces(input : String, start : Int32) -> Int32 {
-  let mut cursor = start
-  while cursor < input.length() {
-    match input.get_char(cursor) {
-      Some(' ') | Some('\t') | Some('\r') | Some('\n') => cursor = cursor + 1
-      _ => break
-    }
-  }
-  cursor
-}
-
-///|
 fn parse_inline_link_target(input : String) -> InlineLinkTarget? {
-  let destination_start = skip_inline_link_target_spaces(input, 0)
-  if destination_start == input.length() {
-    return Some(
-      inline_link_target(
-        "",
-        None,
-        destination_start,
-        destination_start,
-        None,
-        None,
-      ),
-    )
-  }
-  guard consume_reference_destination(input, destination_start)
-    is Some(after_destination) else {
+  guard @link_syntax.scan_inline_link_target(input) is Some(spans) else {
     return None
   }
-  let destination_value_start = if input.get_char(destination_start)
-    is Some('<') {
-    destination_start + 1
-  } else {
-    destination_start
-  }
-  let destination_value_end = if input.get_char(destination_start) is Some('<') {
-    after_destination - 1
-  } else {
-    after_destination
-  }
-  let after_destination_space = skip_inline_link_target_spaces(
-    input, after_destination,
+  let destination = decode_markdown_inline_text(
+    input[spans.destination_start:spans.destination_end].to_owned(),
   )
-  if after_destination_space == input.length() {
-    return Some(
-      inline_link_target(
-        decode_markdown_inline_text(
-          input[destination_value_start:destination_value_end].to_owned(),
-        ),
-        None,
-        destination_value_start,
-        destination_value_end,
-        None,
-        None,
-      ),
-    )
-  }
-  guard after_destination_space > after_destination &&
-    consume_reference_title(input, after_destination_space) is Some(after_title) else {
-    return None
-  }
-  guard skip_inline_link_target_spaces(input, after_title) == input.length() else {
-    return None
+  let title = match (spans.title_start, spans.title_end) {
+    (Some(ts), Some(te)) =>
+      Some(decode_markdown_inline_text(input[ts:te].to_owned()))
+    _ => None
   }
   Some(
     inline_link_target(
-      decode_markdown_inline_text(
-        input[destination_value_start:destination_value_end].to_owned(),
-      ),
-      Some(
-        decode_markdown_inline_text(
-          input[after_destination_space + 1:after_title - 1].to_owned(),
-        ),
-      ),
-      destination_value_start,
-      destination_value_end,
-      Some(after_destination_space + 1),
-      Some(after_title - 1),
+      destination,
+      title,
+      spans.destination_start,
+      spans.destination_end,
+      spans.title_start,
+      spans.title_end,
     ),
   )
 }
@@ -252,7 +193,7 @@ fn link_reference_label_is_within_limit(
     if character_count == COMMONMARK_LINK_LABEL_MAX_CHARACTERS {
       return false
     }
-    cursor = match reference_line_ending_end(source, cursor) {
+    cursor = match @link_syntax.reference_line_ending_end(source, cursor) {
       Some(after_line_ending) if after_line_ending <= origin.end() =>
         after_line_ending
       _ => @line_metrics.next_char_offset(source, cursor)

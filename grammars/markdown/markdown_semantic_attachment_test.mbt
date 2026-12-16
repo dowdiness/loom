@@ -3,7 +3,7 @@ fn markdown_semantic_attachment_test_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  @reactive.ReactiveParser(source_id, source, @markdown.markdown_language)
+  @reactive.ReactiveParser(source_id, source, @cst.language)
 }
 
 ///|
@@ -311,9 +311,7 @@ test "Markdown semantic attachment preserves empty-label origins across fresh lo
       old_end,
       new_end,
     ) = case
-    let parser = @reactive.ReactiveParser(
-      source_id, initial, @markdown.markdown_language,
-    )
+    let parser = @reactive.ReactiveParser(source_id, initial, @cst.language)
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
     )

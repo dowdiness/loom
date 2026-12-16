@@ -1,0 +1,18 @@
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/seam",
+  "dowdiness/loom",
+  "dowdiness/markdown/syntax",
+  "dowdiness/markdown/token",
+  "dowdiness/markdown/internal/delimiter",
+  "dowdiness/markdown/internal/inline_angle",
+  "dowdiness/markdown/internal/lexer",
+  "dowdiness/markdown/internal/line_metrics",
+  "dowdiness/markdown/internal/link_syntax",
+  "dowdiness/markdown/internal/unicode",
+}
+
+import {
+  "moonbitlang/core/bench",
+  "moonbitlang/core/debug",
+} for "wbtest"

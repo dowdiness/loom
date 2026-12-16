@@ -1,0 +1,61 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/markdown/internal/link_syntax"
+
+// Values
+pub fn classify_link_reference_definition(String) -> LinkReferenceDefinitionMatch?
+
+pub fn consume_reference_destination(String, Int32) -> Int32?
+
+pub fn consume_reference_title(String, Int32) -> Int32?
+
+pub fn new_reference_definition_cursor((Int32) -> StringView?) -> ReferenceDefinitionCursor
+
+pub fn reference_line_ending_end(String, Int32) -> Int32?
+
+pub fn scan_inline_link_target(String) -> InlineLinkTargetSpans?
+
+pub fn scan_link_reference_definition(String) -> ReferenceDefinitionScanOutcome
+
+pub fn scan_reference_definition_cursor(ReferenceDefinitionCursor) -> ReferenceDefinitionScanOutcome
+
+pub fn skip_reference_spaces(String, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+pub(all) struct InlineLinkTargetSpans {
+  destination_start : Int32
+  destination_end : Int32
+  title_start : Int32?
+  title_end : Int32?
+}
+
+pub(all) struct LinkReferenceDefinitionMatch {
+  end : Int32
+  label_start : Int32
+  label_end : Int32
+  destination_start : Int32
+  destination_end : Int32
+  title_start : Int32?
+  title_end : Int32?
+}
+
+pub struct ReferenceDefinitionCursor {
+  piece_at : (Int32) -> StringView?
+  mut piece_index : Int32
+  mut piece : StringView
+  mut piece_offset : Int32
+  mut offset : Int32
+  mut inspected : Int32
+  mut exhausted : Bool
+}
+
+pub(all) enum ReferenceDefinitionScanOutcome {
+  ReferenceDefinitionFound(LinkReferenceDefinitionMatch)
+  InvalidAngleDestinationLiteral
+  NoReferenceDefinition
+}
+
+// Type aliases
+
+// Traits

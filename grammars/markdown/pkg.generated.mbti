@@ -6,7 +6,6 @@ import {
   "dowdiness/loom",
   "dowdiness/loom/reactive",
   "dowdiness/markdown/ast",
-  "dowdiness/markdown/syntax",
   "dowdiness/markdown/token",
   "dowdiness/seam",
   "dowdiness/text_change",
@@ -45,8 +44,6 @@ pub fn html(MarkdownDocument) -> String
 
 pub fn markdown_fold_node(@seam.CstNode, (@seam.CstNode) -> @ast.Block) -> @ast.Block
 
-pub let markdown_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
-
 pub fn markdown_semantic_read_local_transform_rewrite(MarkdownSemanticSelection, replacement_text~ : String) -> String
 
 pub fn markdown_semantic_read_preserve_rewrite(MarkdownSemanticRead) -> String
@@ -58,8 +55,6 @@ pub fn markdown_semantic_read_to_mdast_json_with_positions(MarkdownSemanticRead)
 pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : MarkdownExtensions) -> MarkdownDocument
 
 pub fn parse_block_ast(@diagnostic.SourceId, String) -> @ast.Block
-
-pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
 
 // Errors
 #derive(Eq, @debug.Debug)

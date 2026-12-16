@@ -8,7 +8,7 @@ fn bench_nested_blockquote_stack_cst(
   source : String,
 ) -> Unit {
   b.bench(() => {
-    let (cst, diagnostics) = parse_cst(@diagnostic.SourceId(source_id), source)
+    let (cst, diagnostics) = @cst.parse(@diagnostic.SourceId(source_id), source)
     b.keep(cst)
     b.keep(diagnostics)
   })

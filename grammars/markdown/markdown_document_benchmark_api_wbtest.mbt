@@ -86,7 +86,7 @@ fn markdown_document_benchmark_attachment_runner(
   source : String,
 ) -> () -> String {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-attachment")
-  let parser = @reactive.ReactiveParser(source_id, source, markdown_language)
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let attachment = MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
   )

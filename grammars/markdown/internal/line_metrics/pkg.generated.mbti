@@ -18,6 +18,8 @@ pub fn count_leading_indent(StringView) -> Int32
 
 pub fn count_ordered_marker_digits(String, Int32) -> Int32
 
+pub fn has_non_blank_inline_content(String) -> Bool
+
 pub fn is_valid_thematic_break_markers(StringView) -> Bool
 
 pub fn leading_indent_columns_from(StringView, Int32) -> Int32
@@ -47,6 +49,8 @@ pub fn quote_marker_count(StringView) -> Int32
 pub fn skip_leading_spaces(String, Int32) -> Int32
 
 pub fn strip_visual_columns(String, Int32, Int32) -> String
+
+pub fn text_ends_with_odd_backslashes(StringView) -> Bool
 
 pub fn visual_column_at_offset(String, Int32) -> Int32
 

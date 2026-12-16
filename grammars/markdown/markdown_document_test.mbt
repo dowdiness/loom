@@ -3,7 +3,7 @@ fn markdown_document_test_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  @reactive.ReactiveParser(source_id, source, @markdown.markdown_language)
+  @reactive.ReactiveParser(source_id, source, @cst.language)
 }
 
 ///|
@@ -172,7 +172,7 @@ test "MarkdownDocument keeps GFM task syntax literal by default" {
 ///|
 test "direct MarkdownIR lowering opts in to task-list semantics" {
   let source_id = @diagnostic.SourceId("markdown-direct-task-list-extension")
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, "- [x] done\n")
+  let (cst, diagnostics) = @cst.parse(source_id, "- [x] done\n")
   let syntax = @seam.SyntaxNode(cst)
   let commonmark = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id, syntax, diagnostics,
@@ -803,7 +803,7 @@ test "MarkdownDocumentUpdates agrees with fresh parse across task-marker toggles
   let uppercase_source = "- [X] [label]\n\n[label]: /url\n"
   let literal_source = "- [y] [label]\n\n[label]: /url\n"
   let parser = @reactive.ReactiveParser(
-    source_id, checked_source, @markdown.markdown_language,
+    source_id, checked_source, @cst.language,
   )
   let updates = @markdown.MarkdownDocumentUpdates(parser, extensions~)
   let steps = [

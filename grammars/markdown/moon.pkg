@@ -8,8 +8,9 @@ import {
   "dowdiness/text_change",
   "dowdiness/markdown/syntax",
   "dowdiness/markdown/ast",
+  "dowdiness/markdown/cst",
   "dowdiness/markdown/token",
-  "dowdiness/markdown/internal/lexer",
+  "dowdiness/markdown/internal/link_syntax",
   "dowdiness/markdown/internal/unicode",
   "dowdiness/markdown/internal/line_metrics",
   "dowdiness/markdown/internal/inline_angle",
@@ -21,6 +22,7 @@ import {
 import {
   "dowdiness/markdown/syntax",
   "dowdiness/markdown/ast",
+  "dowdiness/markdown/cst",
   "dowdiness/markdown/roles",
   "dowdiness/markdown/token",
   "dowdiness/markdown/internal/lexer",
@@ -31,6 +33,8 @@ import {
 } for "test"
 
 import {
+  "dowdiness/markdown/internal/delimiter",
+  "dowdiness/markdown/internal/lexer",
   "dowdiness/markdown/roles",
   "dowdiness/loom/testing",
   "moonbitlang/core/bench",

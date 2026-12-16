@@ -9,16 +9,12 @@ fn assert_block_container_incremental_parity(
   updated : String,
 ) -> Int32 raise {
   let source_id = @diagnostic.SourceId("markdown-block-container-decision-core")
-  let incremental = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let incremental = @reactive.ReactiveParser(source_id, source, @cst.language)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(
-    source_id, updated, @markdown.markdown_language,
-  )
+  let fresh = @reactive.ReactiveParser(source_id, updated, @cst.language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
-  let (direct_cst, direct_diagnostics) = @markdown.parse_cst(source_id, updated)
+  let (direct_cst, direct_diagnostics) = @cst.parse(source_id, updated)
   let direct_syntax = @seam.SyntaxNode(direct_cst)
   assert_eq(incremental_syntax.cst_node(), direct_cst)
   assert_eq(fresh_syntax.cst_node(), direct_cst)
@@ -72,7 +68,7 @@ fn direct_commonmark_html(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> String {
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -169,11 +165,7 @@ test "block container core: indentation boundary edits preserve fresh parser and
     if case.assert_nonlocal_reparse {
       inspect(reuse_count != 1, content="true")
     }
-    let parser = @reactive.ReactiveParser(
-      source_id,
-      case.source,
-      @markdown.markdown_language,
-    )
+    let parser = @reactive.ReactiveParser(source_id, case.source, @cst.language)
     apply_test_edit(parser, case.edit, case.updated)
     let syntax = parser.syntax_tree().read_or_abort()
     let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(

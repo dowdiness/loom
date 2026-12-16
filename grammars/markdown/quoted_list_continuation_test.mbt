@@ -89,7 +89,7 @@ test "quoted list continuation keeps CST ownership and lossless text" {
     let source_id = @diagnostic.SourceId(
       "markdown-quoted-list-continuation-cst",
     )
-    let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+    let (cst, diagnostics) = @cst.parse(source_id, source)
     assert_true(diagnostics.is_empty())
     let root = @seam.SyntaxNode(cst)
     assert_eq(root.text(), source)
@@ -132,7 +132,7 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
     let parser = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown"),
       source,
-      @markdown.markdown_language,
+      @cst.language,
     )
     let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
       parser,
@@ -158,7 +158,7 @@ test "quoted list continuation tracks indentation edits" {
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown"),
     source,
-    @markdown.markdown_language,
+    @cst.language,
   )
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,
@@ -208,7 +208,7 @@ test "quoted list continuation tracks apply_edit indentation changes" {
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown"),
     source,
-    @markdown.markdown_language,
+    @cst.language,
   )
   let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
     parser,

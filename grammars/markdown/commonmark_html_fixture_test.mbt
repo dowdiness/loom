@@ -32,7 +32,7 @@ fn CommonMarkHtmlFixture::ir(
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-fixture:" + self.example.to_string(),
   )
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, self.source)
+  let (cst, diagnostics) = @cst.parse(source_id, self.source)
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -291,7 +291,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer supports setext headings
     "markdown-commonmark-html-setext-containers",
   )
   let blockquote = "> Foo\n> ---\n"
-  let (blockquote_cst, blockquote_diagnostics) = @markdown.parse_cst(
+  let (blockquote_cst, blockquote_diagnostics) = @cst.parse(
     source_id, blockquote,
   )
   let blockquote_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
@@ -304,7 +304,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer supports setext headings
     content="<blockquote>\n<h2>Foo</h2>\n</blockquote>\n",
   )
   let list_item = "- Bar\n  ---\n"
-  let (list_cst, list_diagnostics) = @markdown.parse_cst(source_id, list_item)
+  let (list_cst, list_diagnostics) = @cst.parse(source_id, list_item)
   let list_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(list_cst),
@@ -333,7 +333,7 @@ test "experimental MarkdownIR: setext underline must fill its whole line" {
     let source_id = @diagnostic.SourceId(
       "markdown-commonmark-html-setext-whole-line",
     )
-    let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+    let (cst, diagnostics) = @cst.parse(source_id, source)
     let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
       source_id,
       @seam.SyntaxNode(cst),
@@ -350,7 +350,7 @@ test "experimental MarkdownIR: setext underline must fill its whole line" {
 test "experimental MarkdownIR: CommonMark HTML renderer escapes text code and link attributes" {
   let source_id = @diagnostic.SourceId("markdown-commonmark-html-escaping")
   let source = "<>&\"\n\n```\n<>&\"\n```\n\n[<>&\"](https://example.com/?a=1&b=\"q\")\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -374,7 +374,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer preserves whitespace-onl
     "markdown-commonmark-html-whitespace-list-item",
   )
   let source = "- ` `\n- [](/)\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -398,7 +398,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps tab continuation i
     "markdown-commonmark-html-empty-list-tab",
   )
   let source = "-\n\tfoo\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -421,7 +421,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer stops list code block be
     "markdown-commonmark-html-list-code-boundary",
   )
   let source = "-\t\tfoo\n    bar\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -447,7 +447,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps quoted tab-indente
     "markdown-commonmark-html-quoted-tab-list",
   )
   let source = "> \t- foo\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -472,7 +472,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer preserves extra code ind
     "markdown-commonmark-html-blank-marker-code-indent",
   )
   let source = "-   \n        code\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -498,7 +498,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps column-relative bl
     "markdown-commonmark-html-blockquote-tab",
   )
   let source = "> \tfoo\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -519,7 +519,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps column-relative bl
 test "experimental MarkdownIR: CommonMark HTML renderer normalizes tab paragraph continuation" {
   let source_id = @diagnostic.SourceId("markdown-commonmark-html-tab-paragraph")
   let source = "foo\n\tbar\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -541,7 +541,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps tab-indented marke
     "markdown-commonmark-html-tab-code-block",
   )
   let source = "\t- foo\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -561,7 +561,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps tab-indented marke
 test "experimental MarkdownIR: CommonMark HTML renderer uses loose list spread" {
   let source_id = @diagnostic.SourceId("markdown-commonmark-html-loose-list")
   let source = "- one\n\n- two\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -589,7 +589,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps multi-item nested 
     "markdown-commonmark-html-tight-nested-list",
   )
   let source = "- a\n  - b\n  - c\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -617,7 +617,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer resumes top-level list a
     "markdown-commonmark-html-resume-top-list",
   )
   let source = "- a\n  - b\n- c\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -645,7 +645,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps mixed-marker loose
     "markdown-commonmark-html-mixed-marker-lists",
   )
   let source = "- one\n\n+ two\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -671,7 +671,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer preserves marker-change 
     "markdown-commonmark-html-marker-change-boundary",
   )
   let source = "- one\n+ two\n\n+ three\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -702,7 +702,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer leaves empty loose list 
     "markdown-commonmark-html-empty-loose-item",
   )
   let source = "- \n\n- two\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -728,7 +728,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps quoted loose list 
     "markdown-commonmark-html-quoted-loose-list",
   )
   let source = "> - a\n>\n> - b\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
@@ -758,7 +758,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps non-one quoted ord
     "markdown-commonmark-html-non-one-ordered-marker",
   )
   let source = "> text\n> 14. still text\n"
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),

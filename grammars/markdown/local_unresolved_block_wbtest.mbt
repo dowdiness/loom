@@ -3,7 +3,7 @@ fn local_unresolved_test_syntax(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> (@seam.SyntaxNode, @loom.DiagnosticSet) {
-  let (cst, diagnostics) = parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   (@seam.SyntaxNode(cst), diagnostics)
 }
 

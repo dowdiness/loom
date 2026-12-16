@@ -718,7 +718,7 @@ fn lower_literal_link_node_atoms(
             None => ()
           }
           preceding_text_ends_escaped = if kind == @syntax.TextToken {
-            text_ends_with_odd_backslashes(token.text())
+            @line_metrics.text_ends_with_odd_backslashes(token.text())
           } else {
             false
           }
@@ -906,7 +906,7 @@ fn lower_link_node_atoms_with_diags(
             } else {
               display.push(MarkdownIR::text(text, origin))
             }
-            preceding_text_ends_escaped = text_ends_with_odd_backslashes(
+            preceding_text_ends_escaped = @line_metrics.text_ends_with_odd_backslashes(
               token.text().to_owned(),
             )
             previous_was_escaped_backtick = false
@@ -1519,7 +1519,7 @@ fn append_list_item_flow_block_children(
 ///|
 fn markdown_ir_has_non_blank_inline_content(ir : MarkdownIR) -> Bool {
   match ir.node {
-    Text(text) => direct_list_item_text_has_non_blank_content(text)
+    Text(text) => @line_metrics.has_non_blank_inline_content(text)
     SoftBreak(_) => false
     _ => true
   }

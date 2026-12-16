@@ -3,7 +3,7 @@ fn link_delimiter_boundary_ir(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @markdown.MarkdownIR raise {
-  let (cst, diagnostics) = @markdown.parse_cst(source_id, source)
+  let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_eq(diagnostics.length(), 0)
   @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
@@ -134,13 +134,9 @@ fn assert_link_delimiter_boundary_incremental_parity(
       source_id, label, source, edit, updated,
     ),
   )
-  let incremental = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
-  )
+  let incremental = @reactive.ReactiveParser(source_id, source, @cst.language)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(
-    source_id, updated, @markdown.markdown_language,
-  )
+  let fresh = @reactive.ReactiveParser(source_id, updated, @cst.language)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()

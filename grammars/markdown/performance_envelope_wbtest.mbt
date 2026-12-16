@@ -48,8 +48,8 @@ test "perf envelope: paragraph corpus byte sizes stay stable" {
 test "perf envelope: isolated full-parse stages preserve the production result" {
   let source_id = @diagnostic.SourceId("markdown-perf-stage-parity")
   let source = perf_work_paragraph_doc(10)
-  let (production_cst, production_diagnostics) = parse_cst(source_id, source)
-  let snap = markdown_language.parse_once(source_id, source)
+  let (production_cst, production_diagnostics) = @cst.parse(source_id, source)
+  let snap = @cst.language.parse_once(source_id, source)
   assert_eq(snap.syntax.cst_node(), production_cst)
   assert_eq(snap.diagnostics, production_diagnostics)
   let fold = @loom.CstFold(markdown_fold_node)
@@ -64,7 +64,7 @@ fn perf_local_edit_work(count : Int32) -> (Int32, Int32, Int32) {
   let parser = @loom.Parser(
     @diagnostic.SourceId("markdown-perf-work"),
     source,
-    markdown_language,
+    @cst.language,
   )
   let fold = @loom.CstFold(markdown_fold_node)
   let _ = fold.fold(parser.snapshot().syntax.cst_node())

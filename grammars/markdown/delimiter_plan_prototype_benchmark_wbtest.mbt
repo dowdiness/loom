@@ -96,7 +96,7 @@ fn delimiter_plan_new_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  @reactive.ReactiveParser(source_id, source, markdown_language)
+  @reactive.ReactiveParser(source_id, source, @cst.language)
 }
 
 ///|
@@ -141,7 +141,7 @@ fn delimiter_plan_parse_cst(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> (@seam.CstNode, @loom.DiagnosticSet) {
-  parse_cst(source_id, source)
+  @cst.parse(source_id, source)
 }
 
 ///|

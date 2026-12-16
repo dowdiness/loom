@@ -154,7 +154,7 @@ fn perf_residual_project_readme_excerpt() -> String {
     #|This section highlights the main entry points.
     #|
     #|```mbt nocheck
-    #|pub let markdown_language : @loom.Grammar[Token, SyntaxKind, Block]
+    #|pub let @cst.language : @loom.Grammar[Token, SyntaxKind, Block]
     #|pub let markdown_spec : @core.LanguageSpec[Token, SyntaxKind]
     #|pub let markdown_mode_lexer : @core.ModeLexer[Token, MarkdownLexMode]
     #|
@@ -163,7 +163,7 @@ fn perf_residual_project_readme_excerpt() -> String {
     #|  source_id? : @diagnostic.SourceId,
     #|) -> MarkdownDocument raise Failure
     #|pub fn parse_block_ast(@diagnostic.SourceId, String) -> Block raise Failure
-    #|pub fn parse_cst(
+    #|pub fn @cst.parse(
     #|  @diagnostic.SourceId,
     #|  String,
     #|) -> (@seam.CstNode, @loom.DiagnosticSet) raise @core.LexError
@@ -199,7 +199,7 @@ fn perf_residual_project_readme_excerpt() -> String {
     #|- Use MarkdownIR for source-aware export, rewrite, and HTML rendering.
     #|
     #|```moonbit nocheck
-    #|let (cst, diagnostics) = parse_cst(source_id, source)
+    #|let (cst, diagnostics) = @cst.parse(source_id, source)
     #|let syntax = @seam.SyntaxNode(cst)
     #|let ir = experimental_markdown_ir_from_syntax_with_diagnostics(
     #|  source_id,
@@ -224,7 +224,7 @@ fn perf_residual_project_readme_excerpt() -> String {
 
 ///|
 fn perf_residual_syntax(source : String) -> @seam.SyntaxNode {
-  let (cst, _) = @markdown.parse_cst(
+  let (cst, _) = @cst.parse(
     @diagnostic.SourceId("markdown-performance-residual"),
     source,
   )
@@ -242,7 +242,7 @@ fn bench_perf_residual_tokenize(b : @bench.T, source : String) -> Unit {
 ///|
 fn bench_perf_residual_cst(b : @bench.T, source : String) -> Unit {
   b.bench(fn() {
-    let (cst, diagnostics) = @markdown.parse_cst(
+    let (cst, diagnostics) = @cst.parse(
       @diagnostic.SourceId("markdown-performance-residual"),
       source,
     )
@@ -328,7 +328,7 @@ fn bench_perf_residual_syntax_cycle(
   let parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("markdown-performance-residual-edit"),
     fixture.source,
-    @markdown.markdown_language,
+    @cst.language,
   )
   let syntax = parser.syntax_tree()
   ignore(syntax.read_or_abort())
@@ -380,13 +380,13 @@ test "perf residual: 10k edit matrix covers position and block kind" {
     let incremental = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown-performance-residual-parity"),
       fixture.source,
-      @markdown.markdown_language,
+      @cst.language,
     )
     apply_test_edit(incremental, fixture.edit, fixture.edited)
     let fresh = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown-performance-residual-parity"),
       fixture.edited,
-      @markdown.markdown_language,
+      @cst.language,
     )
     assert_eq(
       incremental.syntax_tree().read_or_abort(),

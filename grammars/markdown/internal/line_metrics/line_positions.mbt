@@ -274,3 +274,23 @@ pub fn quote_marker_count(prefix : StringView) -> Int32 {
   }
   depth
 }
+
+///|
+/// True when `text` ends with an odd-length contiguous run of backslashes.
+pub fn text_ends_with_odd_backslashes(text : StringView) -> Bool {
+  let mut count = 0
+  for ch in text {
+    if ch == '\\' {
+      count = count + 1
+    } else {
+      count = 0
+    }
+  }
+  count % 2 == 1
+}
+
+///|
+/// True when `text` contains any character other than space or tab.
+pub fn has_non_blank_inline_content(text : String) -> Bool {
+  !text.trim(chars=" \t").is_empty()
+}

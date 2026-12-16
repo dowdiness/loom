@@ -1,10 +1,50 @@
 ///|
+priv struct TestEdit {
+  start : Int32
+  old_len : Int32
+  new_len : Int32
+}
+
+///|
+fn TestEdit::TestEdit(
+  start : Int32,
+  old_len : Int32,
+  new_len : Int32,
+) -> TestEdit {
+  { start, old_len, new_len }
+}
+
+///|
+fn apply_test_edit(
+  parser : @reactive.ReactiveParser,
+  edit : TestEdit,
+  new_source : String,
+) -> Unit {
+  let old_source = parser.current_snapshot().source
+  let inserted = new_source
+    .unsafe_view(start=edit.start, end=edit.start + edit.new_len)
+    .to_owned()
+  let changes = @text_change.ChangeSet(source_length=old_source.length(), changes=[
+    @text_change.ReplaceRange(
+      start=edit.start,
+      delete_len=edit.old_len,
+      inserted~,
+    ),
+  ]) catch {
+    e => abort("invalid TestEdit: " + @debug.to_string(e))
+  }
+  parser.apply_changes(changes) catch {
+    e => abort("apply_changes failed: " + @debug.to_string(e))
+  }
+}
+
+///|
 fn markdown_test_roles(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> Array[@roles.RoleSpan] {
   let parser = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
+    source_id, source, @cst.language,
   )
   @roles.project(parser.syntax_tree().read_or_abort())
 }
@@ -226,7 +266,7 @@ test "markdown roles link punctuation label and balanced destination" {
 test "markdown roles project a LinkNode directly like its document root" {
   let source_id = @diagnostic.SourceId("markdown-roles-direct-link-node")
   let parser = @reactive.ReactiveParser(
-    source_id, "[text](page_(C).html)\n", @markdown.markdown_language,
+    source_id, "[text](page_(C).html)\n", @cst.language,
   )
   let root = parser.syntax_tree().read_or_abort()
   let root_roles = @roles.project(root)
@@ -256,7 +296,7 @@ test "markdown roles project a LinkNode directly like its document root" {
 test "markdown roles leave unmatched emphasis as ordinary text" {
   let source_id = @diagnostic.SourceId("markdown-roles-unmatched-emphasis")
   let parser = @reactive.ReactiveParser(
-    source_id, "**unclosed\n", @markdown.markdown_language,
+    source_id, "**unclosed\n", @cst.language,
   )
   let roles = @roles.project(parser.syntax_tree().read_or_abort())
   let expected : Array[(@roles.Role, Int32, Int32)] = []
@@ -336,12 +376,12 @@ test "markdown role spans after edit match fresh parser" {
   let source = "# Hello\n"
   let updated = "## World\n"
   let parser = @reactive.ReactiveParser(
-    source_id, source, @markdown.markdown_language,
+    source_id, source, @cst.language,
   )
   apply_test_edit(parser, TestEdit(0, 8, 9), updated)
   let incremental_roles = @roles.project(parser.syntax_tree().read_or_abort())
   let fresh_parser = @reactive.ReactiveParser(
-    source_id, updated, @markdown.markdown_language,
+    source_id, updated, @cst.language,
   )
   let fresh_roles = @roles.project(fresh_parser.syntax_tree().read_or_abort())
   guard incremental_roles == fresh_roles else {
