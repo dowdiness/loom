@@ -12,7 +12,7 @@ fn line_end_offset(source : String, start : Int32, limit : Int32) -> Int32 {
 
 ///|
 fn next_line_start(source : String, line_end : Int32, limit : Int32) -> Int32 {
-  if line_end < limit {
+  if line_end >= 0 && line_end < limit && limit <= source.length() {
     match source.unsafe_view(start=line_end, end=source.length()) {
       ['\r', '\n', .. rest] => rest.start_offset()
       ['\r', .. rest] | ['\n', .. rest] => rest.start_offset()

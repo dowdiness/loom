@@ -40,7 +40,7 @@ test "TreeBuilder: single token produces root node" {
 test "TreeBuilder: token keeps source span" {
   let source = "let x"
   let root = build_test_tree(RawKind(22), builder => {
-    builder.token(RawKind(9), source.unsafe_view(start=4, end=5))
+    builder.token(RawKind(9), source[4:5])
   })
   match root.children[0] {
     CstElement::Token(tok) => {
@@ -103,7 +103,7 @@ test "TreeBuilder: identical leaves have distinct structural positions" {
   let cst = build_test_tree(RawKind(0), builder => {
     for i in 0..<2 {
       builder.start_node(RawKind(1))
-      builder.token(RawKind(9), source.unsafe_view(start=i, end=i + 1))
+      builder.token(RawKind(9), source[i:i + 1])
       builder.finish_node()
     }
   })
@@ -182,10 +182,7 @@ test "TreeBuilder (Full): token provenance prevents node collapse" {
 ///|
 test "TreeBuilder: reuse_node copies token backing source" {
   let old_source = "secret keep"
-  let token = CstToken::CstToken(
-    RawKind(9),
-    old_source.unsafe_view(start=7, end=11),
-  )
+  let token = CstToken::CstToken(RawKind(9), old_source[7:11])
   let reused = CstNode(RawKind(1), [CstElement::Token(token)])
   let root = build_test_tree(RawKind(0), builder => builder.reuse_node(reused))
   match root.children[0] {
@@ -442,10 +439,7 @@ test "TreeBuilder: reuse_node shares detached node in O(1) for Disabled and Toke
 ///|
 test "TreeBuilder: reuse_node detaches source-sliced node from old buffer" {
   let old_source = "prefix keep suffix"
-  let sliced_tok = CstToken::CstToken(
-    RawKind(9),
-    old_source.unsafe_view(start=7, end=11),
-  )
+  let sliced_tok = CstToken::CstToken(RawKind(9), old_source[7:11])
   let non_detached = CstNode(
     RawKind(1),
     [CstElement::Token(sliced_tok)],
