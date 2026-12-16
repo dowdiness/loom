@@ -57,9 +57,9 @@ struct DiagnosticFix {
 ///|
 pub fn DiagnosticFix::DiagnosticFix(
   source_id : SourceId,
-  title : String,
-  applicability : FixApplicability,
-  edits : Array[TextReplacement],
+  title~ : String,
+  applicability~ : FixApplicability = MaybeIncorrect,
+  edits~ : Array[TextReplacement],
 ) -> DiagnosticFix raise DiagnosticFixError {
   guard !edits.is_empty() else { raise EmptyDiagnosticFix }
   let normalized = edits.copy()
@@ -103,8 +103,8 @@ pub fn DiagnosticFix::applicability(self : DiagnosticFix) -> FixApplicability {
 }
 
 ///|
-pub fn DiagnosticFix::edits(self : DiagnosticFix) -> Array[TextReplacement] {
-  self.edits.copy()
+pub fn DiagnosticFix::edits(self : DiagnosticFix) -> ArrayView[TextReplacement] {
+  self.edits[:]
 }
 
 ///|

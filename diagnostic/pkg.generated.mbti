@@ -75,10 +75,10 @@ pub fn DiagnosticCode::value(Self) -> String
 
 #derive(Eq, @debug.Debug)
 type DiagnosticFix
-pub fn DiagnosticFix::DiagnosticFix(SourceId, String, FixApplicability, Array[TextReplacement]) -> Self raise DiagnosticFixError
+pub fn DiagnosticFix::DiagnosticFix(SourceId, title~ : String, applicability? : FixApplicability, edits~ : Array[TextReplacement]) -> Self raise DiagnosticFixError
 pub fn DiagnosticFix::applicability(Self) -> FixApplicability
 pub fn DiagnosticFix::apply(Self, SourceId, String) -> String raise DiagnosticFixError
-pub fn DiagnosticFix::edits(Self) -> Array[TextReplacement]
+pub fn DiagnosticFix::edits(Self) -> ArrayView[TextReplacement]
 pub fn DiagnosticFix::equal(Self, Self) -> Bool
 pub fn DiagnosticFix::not_equal(Self, Self) -> Bool
 pub fn DiagnosticFix::source_id(Self) -> SourceId

@@ -38,42 +38,81 @@ pub(all) suberror ProjectionShapeError {
 }
 
 ///|
-/// Sealed trait for span-bearing direct child elements (`SyntaxToken` and
-/// `SyntaxNode`) validated through `ElementQuery`.
-pub trait PositionedElement {
-  fn element_kind() -> ProjectionShapeElement
-  fn element_start(Self) -> Int32
-  fn element_end(Self) -> Int32
+priv enum QueryScope {
+  NodeScope(SyntaxNode)
+  GroupScope(ElementGroup)
 }
 
 ///|
-pub impl PositionedElement for SyntaxToken with fn element_kind() {
-  TokenElement
+fn QueryScope::node_kind(self : QueryScope) -> RawKind {
+  match self {
+    NodeScope(node) => node.kind()
+    GroupScope(group) => group.node_kind
+  }
 }
 
 ///|
-pub impl PositionedElement for SyntaxToken with fn element_start(self) {
-  self.start()
+fn QueryScope::start(self : QueryScope) -> Int32 {
+  match self {
+    NodeScope(node) => node.start()
+    GroupScope(group) => group.start
+  }
 }
 
 ///|
-pub impl PositionedElement for SyntaxToken with fn element_end(self) {
-  self.end()
+fn QueryScope::end(self : QueryScope) -> Int32 {
+  match self {
+    NodeScope(node) => node.end()
+    GroupScope(group) => group.end
+  }
 }
 
 ///|
-pub impl PositionedElement for SyntaxNode with fn element_kind() {
-  ChildElement
+fn open_token_iter(
+  scope : QueryScope,
+  target_kind : RawKind,
+) -> Iter[SyntaxToken] {
+  match scope {
+    NodeScope(node) => node.tokens_of_kind(target_kind)
+    GroupScope(group) =>
+      group.elements
+      .iter()
+      .filter_map(elem => {
+        match elem {
+          SyntaxElement::Token(t) if t.kind() == target_kind => Some(t)
+          _ => None
+        }
+      })
+  }
 }
 
 ///|
-pub impl PositionedElement for SyntaxNode with fn element_start(self) {
-  self.start()
+fn open_node_iter(
+  scope : QueryScope,
+  target_kind : RawKind,
+) -> Iter[SyntaxNode] {
+  match scope {
+    NodeScope(node) => node.children_of_kind(target_kind)
+    GroupScope(group) =>
+      group.elements
+      .iter()
+      .filter_map(elem => {
+        match elem {
+          SyntaxElement::Node(n) if n.kind() == target_kind => Some(n)
+          _ => None
+        }
+      })
+  }
 }
 
 ///|
-pub impl PositionedElement for SyntaxNode with fn element_end(self) {
-  self.end()
+fn token_span(token : SyntaxToken) -> (Int32, Int32) {
+  (token.start(), token.end())
+}
+
+///|
+fn node_span(node : SyntaxNode) -> (Int32, Int32) {
+  (node.start(), node.end())
 }
 
 ///|
@@ -84,45 +123,58 @@ priv enum CardinalityScan[T] {
 }
 
 ///|
-fn[T : PositionedElement] CardinalityScan::push(
-  self : CardinalityScan[T],
-  item : T,
+fn[T] CardinalityScan::scan(
+  iter : Iter[T],
+  span_of : (T) -> (Int32, Int32),
 ) -> CardinalityScan[T] {
-  match self {
-    Empty => One(item)
-    One(first) =>
-      Many(count=2, start=first.element_start(), end=item.element_end())
-    Many(count~, start~, ..) =>
-      Many(count=count + 1, start~, end=item.element_end())
-  }
+  iter.fold(init=Empty, (acc, item) => {
+    match acc {
+      Empty => One(item)
+      One(first) => {
+        let (first_start, _) = span_of(first)
+        let (_, item_end) = span_of(item)
+        Many(count=2, start=first_start, end=item_end)
+      }
+      Many(count~, start~, ..) => {
+        let (_, item_end) = span_of(item)
+        Many(count=count + 1, start~, end=item_end)
+      }
+    }
+  })
 }
 
 ///|
-/// Lazy one-shot direct-element query bound to a `SyntaxNode` or `ElementGroup`
-/// scope, supporting cardinality validation without per-scope method
-/// duplication. Each validator consumes the underlying iterator once.
+/// Reusable lazy direct-element query bound to a `SyntaxNode` or `ElementGroup`
+/// scope, supporting iteration and cardinality validation without per-scope
+/// method duplication.
 struct ElementQuery[T] {
-  node_kind : RawKind
-  scope_start : Int32
-  scope_end : Int32
+  scope : QueryScope
   target_kind : RawKind
-  iter : Iter[T]
+  element : ProjectionShapeElement
+  open_iter : (QueryScope, RawKind) -> Iter[T]
+  span_of : (T) -> (Int32, Int32)
 }
 
 ///|
-fn[T : PositionedElement] ElementQuery::shape_error(
+/// Open a fresh iterator over all matched direct elements in source order.
+pub fn[T] ElementQuery::iter(self : ElementQuery[T]) -> Iter[T] {
+  (self.open_iter)(self.scope, self.target_kind)
+}
+
+///|
+fn[T] ElementQuery::shape_error(
   self : ElementQuery[T],
   expectation : ProjectionShapeExpectation,
   actual : Int32,
   span? : (Int32, Int32),
   message~ : String,
 ) -> ProjectionShapeError {
-  let (start, end) = span.unwrap_or((self.scope_start, self.scope_end))
+  let (start, end) = span.unwrap_or((self.scope.start(), self.scope.end()))
   ProjectionShapeError(
     message~,
-    node_kind=self.node_kind,
+    node_kind=self.scope.node_kind(),
     target_kind=self.target_kind,
-    element=T::element_kind(),
+    element=self.element,
     expectation~,
     actual~,
     start~,
@@ -132,17 +184,17 @@ fn[T : PositionedElement] ElementQuery::shape_error(
 
 ///|
 /// Require zero matched direct elements.
-pub fn[T : PositionedElement] ElementQuery::expect_none(
+pub fn[T] ElementQuery::expect_none(
   self : ElementQuery[T],
   message~ : String,
 ) -> Unit raise ProjectionShapeError {
-  match self.iter.fold(init=Empty, CardinalityScan::push) {
+  match CardinalityScan::scan(self.iter(), self.span_of) {
     Empty => ()
     One(item) =>
       raise self.shape_error(
         ExpectedZero,
         1,
-        span=(item.element_start(), item.element_end()),
+        span=(self.span_of)(item),
         message~,
       )
     Many(count~, start~, end~) =>
@@ -152,11 +204,11 @@ pub fn[T : PositionedElement] ElementQuery::expect_none(
 
 ///|
 /// Accept zero or one matched direct element; reject two or more.
-pub fn[T : PositionedElement] ElementQuery::optional(
+pub fn[T] ElementQuery::optional(
   self : ElementQuery[T],
   message~ : String,
 ) -> T? raise ProjectionShapeError {
-  match self.iter.fold(init=Empty, CardinalityScan::push) {
+  match CardinalityScan::scan(self.iter(), self.span_of) {
     Empty => None
     One(item) => Some(item)
     Many(count~, start~, end~) =>
@@ -171,11 +223,11 @@ pub fn[T : PositionedElement] ElementQuery::optional(
 
 ///|
 /// Require exactly one matched direct element.
-pub fn[T : PositionedElement] ElementQuery::required(
+pub fn[T] ElementQuery::required(
   self : ElementQuery[T],
   message~ : String,
 ) -> T raise ProjectionShapeError {
-  match self.iter.fold(init=Empty, CardinalityScan::push) {
+  match CardinalityScan::scan(self.iter(), self.span_of) {
     One(item) => item
     Empty => raise self.shape_error(ExpectedOne, 0, message~)
     Many(count~, start~, end~) =>
@@ -185,11 +237,11 @@ pub fn[T : PositionedElement] ElementQuery::required(
 
 ///|
 /// Require at least one matched direct element, preserving source order.
-pub fn[T : PositionedElement] ElementQuery::required_many(
+pub fn[T] ElementQuery::required_many(
   self : ElementQuery[T],
   message~ : String,
 ) -> Array[T] raise ProjectionShapeError {
-  let matches = self.iter.to_array()
+  let matches = self.iter().to_array()
   guard !matches.is_empty() else {
     raise self.shape_error(ExpectedAtLeastOne, 0, message~)
   }
@@ -197,34 +249,34 @@ pub fn[T : PositionedElement] ElementQuery::required_many(
 }
 
 ///|
-/// Query direct tokens of `kind` within this node for cardinality validation.
+/// Query direct tokens of `kind` within this node for iteration or cardinality
+/// validation.
 pub fn[K : ToRawKind] SyntaxNode::token_query(
   self : SyntaxNode,
   kind : K,
 ) -> ElementQuery[SyntaxToken] {
-  let target_kind = kind.to_raw()
   {
-    node_kind: self.kind(),
-    scope_start: self.start(),
-    scope_end: self.end(),
-    target_kind,
-    iter: self.tokens_of_kind(target_kind),
+    scope: NodeScope(self),
+    target_kind: kind.to_raw(),
+    element: TokenElement,
+    open_iter: open_token_iter,
+    span_of: token_span,
   }
 }
 
 ///|
-/// Query direct child nodes of `kind` within this node for cardinality validation.
+/// Query direct child nodes of `kind` within this node for iteration or
+/// cardinality validation.
 pub fn[K : ToRawKind] SyntaxNode::child_query(
   self : SyntaxNode,
   kind : K,
 ) -> ElementQuery[SyntaxNode] {
-  let target_kind = kind.to_raw()
   {
-    node_kind: self.kind(),
-    scope_start: self.start(),
-    scope_end: self.end(),
-    target_kind,
-    iter: self.children_of_kind(target_kind),
+    scope: NodeScope(self),
+    target_kind: kind.to_raw(),
+    element: ChildElement,
+    open_iter: open_node_iter,
+    span_of: node_span,
   }
 }
 

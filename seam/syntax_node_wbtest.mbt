@@ -1264,3 +1264,16 @@ test "SyntaxNode::element_groups_by does not split on nodes sharing the separato
   let groups = SyntaxNode(root).element_groups_by(RawKind(1))
   inspect(render_groups(groups), content="t9:a@0-1|n1@1-2|t9:b@2-3")
 }
+
+///|
+test "ElementQuery is reusable across iter and cardinality checks" {
+  let root = CstNode(RawKind(0), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "alpha")),
+  ])
+  let query = SyntaxNode(root).token_query(RawKind(9))
+  inspect(query.iter().count(), content="1")
+  let first = try! query.required(message="first read")
+  let second = try! query.optional(message="second read")
+  inspect(first.text(), content="alpha")
+  assert_eq(second.map(t => t.text()), Some("alpha"))
+}

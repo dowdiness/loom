@@ -74,9 +74,9 @@ test "render and apply a structured diagnostic" {
   let fix = try
     @diagnostic.DiagnosticFix(
       id,
-      "insert a name",
-      @diagnostic.FixApplicability::Always,
-      [@diagnostic.TextReplacement(range, "main")],
+      title="insert a name",
+      applicability=@diagnostic.FixApplicability::Always,
+      edits=[@diagnostic.TextReplacement(range, "main")],
     )
   catch {
     _ => abort("expected a valid fix")

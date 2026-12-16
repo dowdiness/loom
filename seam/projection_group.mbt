@@ -116,47 +116,33 @@ pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
 }
 
 ///|
-/// Query tokens of `kind` within this group for cardinality validation.
+/// Query tokens of `kind` within this group for iteration or cardinality
+/// validation.
 pub fn[K : ToRawKind] ElementGroup::token_query(
   self : ElementGroup,
   kind : K,
 ) -> ElementQuery[SyntaxToken] {
-  let target_kind = kind.to_raw()
   {
-    node_kind: self.node_kind,
-    scope_start: self.start,
-    scope_end: self.end,
-    target_kind,
-    iter: self.elements
-    .iter()
-    .filter_map(elem => {
-      match elem {
-        SyntaxElement::Token(t) if t.kind() == target_kind => Some(t)
-        _ => None
-      }
-    }),
+    scope: GroupScope(self),
+    target_kind: kind.to_raw(),
+    element: TokenElement,
+    open_iter: open_token_iter,
+    span_of: token_span,
   }
 }
 
 ///|
-/// Query child nodes of `kind` within this group for cardinality validation.
+/// Query child nodes of `kind` within this group for iteration or cardinality
+/// validation.
 pub fn[K : ToRawKind] ElementGroup::child_query(
   self : ElementGroup,
   kind : K,
 ) -> ElementQuery[SyntaxNode] {
-  let target_kind = kind.to_raw()
   {
-    node_kind: self.node_kind,
-    scope_start: self.start,
-    scope_end: self.end,
-    target_kind,
-    iter: self.elements
-    .iter()
-    .filter_map(elem => {
-      match elem {
-        SyntaxElement::Node(n) if n.kind() == target_kind => Some(n)
-        _ => None
-      }
-    }),
+    scope: GroupScope(self),
+    target_kind: kind.to_raw(),
+    element: ChildElement,
+    open_iter: open_node_iter,
+    span_of: node_span,
   }
 }

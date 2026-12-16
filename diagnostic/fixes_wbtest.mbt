@@ -37,7 +37,7 @@ fn fix_test_make(
   applicability : FixApplicability,
   edits : Array[TextReplacement],
 ) -> DiagnosticFix {
-  try DiagnosticFix(source_id, title, applicability, edits) catch {
+  try DiagnosticFix(source_id, title~, applicability~, edits~) catch {
     _ => abort("expected valid diagnostic fix")
   } noraise {
     fix => fix
@@ -60,7 +60,7 @@ fn fix_test_apply(
 ///|
 fn fix_test_reference_apply(
   source : String,
-  edits : Array[TextReplacement],
+  edits : ArrayView[TextReplacement],
 ) -> String {
   let builder = StringBuilder()
   let cursor = edits.fold(init=0, (cursor, edit) => {
@@ -111,7 +111,9 @@ test "diagnostic fix normalizes out-of-order edits and applies cleanly" {
 ///|
 test "diagnostic fix rejects an empty edit list" {
   let source_id = fix_test_source("main")
-  try DiagnosticFix(source_id, "empty", Always, []) catch {
+  try
+    DiagnosticFix(source_id, title="empty", applicability=Always, edits=[])
+  catch {
     EmptyDiagnosticFix => ()
     _ => abort("expected empty-fix error")
   } noraise {
@@ -123,7 +125,7 @@ test "diagnostic fix rejects an empty edit list" {
 test "diagnostic fix rejects overlapping nonempty ranges" {
   let source_id = fix_test_source("main")
   try
-    DiagnosticFix(source_id, "overlap", Always, [
+    DiagnosticFix(source_id, title="overlap", applicability=Always, edits=[
       fix_test_replacement(1, 4, "A"),
       fix_test_replacement(3, 5, "B"),
     ])
@@ -139,10 +141,12 @@ test "diagnostic fix rejects overlapping nonempty ranges" {
 test "diagnostic fix rejects duplicate-position insertions" {
   let source_id = fix_test_source("main")
   try
-    DiagnosticFix(source_id, "duplicate insertions", Always, [
-      fix_test_replacement(2, 2, "A"),
-      fix_test_replacement(2, 2, "B"),
-    ])
+    DiagnosticFix(
+      source_id,
+      title="duplicate insertions",
+      applicability=Always,
+      edits=[fix_test_replacement(2, 2, "A"), fix_test_replacement(2, 2, "B")],
+    )
   catch {
     DuplicateDiagnosticFixInsertion(_, _) => ()
     _ => abort("expected duplicate-insertion error")
@@ -156,10 +160,15 @@ test "diagnostic fix rejects insertions at range start or interior" {
   let source_id = fix_test_source("main")
   for insertion_at in [1, 2] {
     try
-      DiagnosticFix(source_id, "ambiguous insertion", Always, [
-        fix_test_replacement(1, 3, "R"),
-        fix_test_replacement(insertion_at, insertion_at, "I"),
-      ])
+      DiagnosticFix(
+        source_id,
+        title="ambiguous insertion",
+        applicability=Always,
+        edits=[
+          fix_test_replacement(1, 3, "R"),
+          fix_test_replacement(insertion_at, insertion_at, "I"),
+        ],
+      )
     catch {
       OverlappingDiagnosticFixEdits(_, _) => ()
       _ => abort("expected ambiguous insertion to overlap")
@@ -239,15 +248,22 @@ test "diagnostic fix validates UTF-16 surrogate boundaries" {
 }
 
 ///|
-test "diagnostic fix arrays are defensively copied" {
+test "diagnostic fix owns its edits and exposes an immutable view" {
   let source_id = fix_test_source("main")
   let edits = [fix_test_replacement(1, 2, "X")]
   let fix = fix_test_make(source_id, "owned edits", Always, edits)
   edits.push(fix_test_replacement(2, 3, "Y"))
-  let exposed = fix.edits()
-  exposed.push(fix_test_replacement(3, 4, "Z"))
   inspect(fix.edits().length(), content="1")
   inspect(fix_test_apply(fix, source_id, "abcd"), content="aXcd")
+}
+
+///|
+test "diagnostic fix applicability defaults to MaybeIncorrect" {
+  let source_id = fix_test_source("main")
+  let fix = try! DiagnosticFix(source_id, title="default applicability", edits=[
+    fix_test_replacement(0, 1, "A"),
+  ])
+  assert_eq(fix.applicability(), MaybeIncorrect)
 }
 
 ///|

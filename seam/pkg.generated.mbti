@@ -113,10 +113,11 @@ pub fn ElementGroup::start(Self) -> Int32
 pub fn[K : ToRawKind] ElementGroup::token_query(Self, K) -> ElementQuery[SyntaxToken]
 
 type ElementQuery[T]
-pub fn[T : PositionedElement] ElementQuery::expect_none(Self[T], message~ : String) -> Unit raise ProjectionShapeError
-pub fn[T : PositionedElement] ElementQuery::optional(Self[T], message~ : String) -> T? raise ProjectionShapeError
-pub fn[T : PositionedElement] ElementQuery::required(Self[T], message~ : String) -> T raise ProjectionShapeError
-pub fn[T : PositionedElement] ElementQuery::required_many(Self[T], message~ : String) -> Array[T] raise ProjectionShapeError
+pub fn[T] ElementQuery::expect_none(Self[T], message~ : String) -> Unit raise ProjectionShapeError
+pub fn[T] ElementQuery::iter(Self[T]) -> Iter[T]
+pub fn[T] ElementQuery::optional(Self[T], message~ : String) -> T? raise ProjectionShapeError
+pub fn[T] ElementQuery::required(Self[T], message~ : String) -> T raise ProjectionShapeError
+pub fn[T] ElementQuery::required_many(Self[T], message~ : String) -> Array[T] raise ProjectionShapeError
 
 type Interner
 pub fn Interner::Interner() -> Self
@@ -226,7 +227,6 @@ pub fn[K : ToRawKind] SyntaxNode::token_of_kind(Self, K) -> SyntaxToken?
 pub fn[K : ToRawKind] SyntaxNode::token_query(Self, K) -> ElementQuery[SyntaxToken]
 pub fn SyntaxNode::tokens(Self) -> Iter[SyntaxToken]
 pub fn[K : ToRawKind] SyntaxNode::tokens_of_kind(Self, K) -> Iter[SyntaxToken]
-pub impl PositionedElement for SyntaxNode
 pub impl Eq for SyntaxNode
 pub impl Show for SyntaxNode
 pub impl @json.ToJson for SyntaxNode
@@ -241,7 +241,6 @@ pub fn SyntaxToken::start(Self) -> Int32
 pub fn SyntaxToken::text(Self) -> StringView
 pub fn SyntaxToken::to_repr(Self) -> @debug.Repr
 pub fn SyntaxToken::to_string(Self) -> String
-pub impl PositionedElement for SyntaxToken
 pub impl Show for SyntaxToken
 
 #derive(@debug.Debug)
@@ -282,12 +281,6 @@ pub(open) trait IsError {
 
 pub(open) trait IsTrivia {
   fn is_trivia(Self) -> Bool
-}
-
-pub trait PositionedElement {
-  fn element_kind() -> ProjectionShapeElement
-  fn element_start(Self) -> Int32
-  fn element_end(Self) -> Int32
 }
 
 pub(open) trait SyntaxMutVisitor {
