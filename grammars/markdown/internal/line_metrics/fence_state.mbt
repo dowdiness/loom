@@ -72,7 +72,7 @@ fn source_line_list_marker_facts(
 }
 
 ///|
-fn quote_marker_count(prefix : StringView) -> Int32 {
+pub fn quote_marker_count(prefix : StringView) -> Int32 {
   let mut depth = 0
   for offset = 0; offset < prefix.length(); offset = offset + 1 {
     if prefix.unsafe_get(offset) == '>' {
@@ -143,7 +143,7 @@ fn source_quote_marker_list_indent(
 /// Required list indentation before each physical quote marker. Recorded once
 /// into `QuotedCodeBlock` when opening the fence; quote-local optional
 /// indentation remains a 0..3 band.
-fn source_fence_quote_indents(
+pub fn source_fence_quote_indents(
   input : String,
   line_start : Int32,
   fence_start : Int32,
@@ -212,7 +212,7 @@ fn source_fence_quote_indents(
 
 ///|
 /// End of an exact physical quote prefix; following markers are code content.
-fn quoted_code_prefix_end(
+pub fn quoted_code_prefix_end(
   input : String,
   start : Int32,
   quote_indents : Array[Int32],
@@ -256,7 +256,7 @@ fn quoted_code_prefix_end(
 ///|
 /// The closing fence may be preceded by up to three literal spaces, or by
 /// the opening indentation when that indentation is deeper.
-fn code_block_max_leading_spaces(opening_indent : Int32) -> Int32 {
+pub fn code_block_max_leading_spaces(opening_indent : Int32) -> Int32 {
   if opening_indent >= 4 {
     opening_indent
   } else {

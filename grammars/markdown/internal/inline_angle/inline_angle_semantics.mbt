@@ -1,12 +1,12 @@
 ///|
-priv enum InlineAngleKind {
+pub(all) enum InlineAngleKind {
   UriAutolink
   EmailAutolink
   InlineHtmlAngle
 }
 
 ///|
-priv struct InlineAngleMatch {
+pub(all) struct InlineAngleMatch {
   kind : InlineAngleKind
   end : Int32
 }
@@ -23,10 +23,10 @@ priv struct InlineAngleDelimiterSnapshot {
 }
 
 ///|
-priv struct InlineAngleDelimiterIndex {
-  angle_delimiters : Map[Int32, InlineAngleDelimiterSnapshot]
-  single_quote_closers : Map[Int32, Int32]
-  double_quote_closers : Map[Int32, Int32]
+pub struct InlineAngleDelimiterIndex {
+  priv angle_delimiters : Map[Int32, InlineAngleDelimiterSnapshot]
+  priv single_quote_closers : Map[Int32, Int32]
+  priv double_quote_closers : Map[Int32, Int32]
 }
 
 ///|
@@ -47,7 +47,7 @@ fn ascii_delimiter_matches_at(
 }
 
 ///|
-fn build_inline_angle_delimiter_index(
+pub fn build_inline_angle_delimiter_index(
   input : StringView,
 ) -> InlineAngleDelimiterIndex {
   let angle_delimiters : Map[Int32, InlineAngleDelimiterSnapshot] = Map([])
@@ -490,7 +490,7 @@ fn classify_inline_declaration_at(
 }
 
 ///|
-fn classify_inline_html_at(
+pub fn classify_inline_html_at(
   input : StringView,
   start : Int32,
   delimiter_index : InlineAngleDelimiterIndex?,
@@ -555,7 +555,7 @@ fn classify_uri_autolink_at(
 }
 
 ///|
-fn classify_inline_angle_at_with_index(
+pub fn classify_inline_angle_at_with_index(
   input : StringView,
   start : Int32,
   delimiter_index : InlineAngleDelimiterIndex?,
@@ -571,7 +571,7 @@ fn classify_inline_angle_at_with_index(
 }
 
 ///|
-fn normalize_autolink_uri_destination(value : String) -> String {
+pub fn normalize_autolink_uri_destination(value : String) -> String {
   let buf = StringBuilder::StringBuilder()
   for ch in value {
     match ch {

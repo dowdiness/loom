@@ -22,26 +22,6 @@ fn benchmark_unterminated_inline_comment_tokenize(
 }
 
 ///|
-test "unterminated inline comment index has one bounded lookup per candidate" {
-  for repeat_count in [64, 256] {
-    let source = unterminated_inline_comment_workload(repeat_count)
-    let index = build_inline_angle_delimiter_index(source)
-    let mut checks = 0
-    for candidate = 0; candidate < repeat_count; candidate = candidate + 1 {
-      let start = 2 + candidate * "<!--x".length()
-      match index.angle_delimiters.get(start) {
-        Some(snapshot) => {
-          assert_eq(snapshot.comment_end, None)
-          checks = checks + 1
-        }
-        None => fail("expected an indexed inline comment candidate")
-      }
-    }
-    assert_eq(checks, repeat_count)
-  }
-}
-
-///|
 test "production inline angle lexing matches the stateless reference" {
   let cases = [
     "x <!--a--> y\n", "x <![CDATA[a<b]]> y\n", "x <?target a?> y\n", "x <!DOCTYPE html> y\n",

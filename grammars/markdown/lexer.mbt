@@ -25,21 +25,6 @@ fn detach_lexeme_slice(input : String, start : Int32, end : Int32) -> String {
 }
 
 ///|
-fn count_fence_characters(
-  input : String,
-  pos : Int32,
-  fence_character : Char,
-) -> Int32 {
-  let len = input.length()
-  let target = fence_character.to_int().to_uint16()
-  let mut n = 0
-  while pos + n < len && input.unsafe_get(pos + n) == target {
-    n = n + 1
-  }
-  n
-}
-
-///|
 /// Count consecutive '#' starting at pos.
 fn count_hashes(input : String, pos : Int32) -> Int32 {
   let len = input.length()
@@ -62,25 +47,6 @@ fn preceded_by_odd_backslashes(input : String, pos : Int32) -> Bool {
   } nobreak {
     count % 2 == 1
   }
-}
-
-///|
-fn find_line_end(input : String, pos : Int32) -> Int32 {
-  let len = input.length()
-  let mut i = pos
-  while i < len {
-    let u = input.unsafe_get(i)
-    if u == '\r' || u == '\n' {
-      break
-    }
-    i = i + 1
-  }
-  i
-}
-
-///|
-fn line_is_blank(input : String, pos : Int32, line_end : Int32) -> Bool {
-  input[pos:line_end].is_blank()
 }
 
 ///|
@@ -296,7 +262,7 @@ fn LineReader::count_char(
 ///|
 fn line_is_complete_type7_html_tag(line : StringView) -> Bool {
   let owned = line.to_owned()
-  match classify_inline_html_at(owned, 0, None) {
+  match @inline_angle.classify_inline_html_at(owned, 0, None) {
     Some({ kind: InlineHtmlAngle, end, }) => owned[end:].trim().is_empty()
     _ => false
   }
@@ -493,9 +459,11 @@ fn opening_fence_mode(
   fence_char : Char,
   quoted : Bool,
 ) -> MarkdownLexMode {
-  let opening_indent = visual_column_at_offset(input, pos)
+  let opening_indent = @line_metrics.visual_column_at_offset(input, pos)
   if quoted {
-    let quote_indents = source_fence_quote_indents(input, line_start, pos)
+    let quote_indents = @line_metrics.source_fence_quote_indents(
+      input, line_start, pos,
+    )
     QuotedCodeBlock(fence_len~, fence_char~, opening_indent~, quote_indents~)
   } else {
     CodeBlock(fence_len~, fence_char~, opening_indent~)
@@ -646,7 +614,7 @@ fn lex_line_start_chunk(
   line_start : Int32,
   emit : @loom.LexEmitter[Token],
 ) -> MarkdownLexMode {
-  let line_end = find_line_end(input, line_start)
+  let line_end = @line_metrics.find_line_end(input, line_start)
   let break_end = line_end_including_break(input, line_end)
   let reader = LineReader(input, line_start, line_end)
   let mut cur = line_start
@@ -696,7 +664,7 @@ fn lex_line_start_chunk(
     } else {
       let ch = reader.peek(cur)
       if ch is Some(' ' | '\t') {
-        let (indent_end, _) = leading_indent_end_offset_and_column(
+        let (indent_end, _) = @line_metrics.leading_indent_end_offset_and_column(
           input, cur, 0,
         )
         if indent_end >= line_end {
@@ -915,8 +883,10 @@ fn lex_inline_chunk(
 
 ///|
 fn line_starts_with_block_quote_marker(input : String, pos : Int32) -> Bool {
-  let line_end = find_line_end(input, pos)
-  let (start, col) = leading_indent_end_offset_and_column(input, pos, 0)
+  let line_end = @line_metrics.find_line_end(input, pos)
+  let (start, col) = @line_metrics.leading_indent_end_offset_and_column(
+    input, pos, 0,
+  )
   start < line_end && col <= 3 && input.unsafe_get(start) == '>'
 }
 
@@ -927,7 +897,9 @@ fn code_fence_close_end(
   fence_len : Int32,
   fence_character : Char,
 ) -> Int32? {
-  let n = count_fence_characters(input, fence_start, fence_character)
+  let n = @line_metrics.count_fence_characters(
+    input, fence_start, fence_character,
+  )
   if n < fence_len {
     return None
   }
@@ -954,7 +926,9 @@ fn lex_code_block_body_line(
   emit : @loom.LexEmitter[Token],
 ) -> MarkdownLexMode {
   let len = input.length()
-  let max_leading_spaces = code_block_max_leading_spaces(opening_indent)
+  let max_leading_spaces = @line_metrics.code_block_max_leading_spaces(
+    opening_indent,
+  )
   let mut fence_start = pos
   let mut leading_spaces = 0
   while leading_spaces < max_leading_spaces &&
@@ -973,7 +947,7 @@ fn lex_code_block_body_line(
       None => ()
     }
   }
-  let line_end = find_line_end(input, fence_start)
+  let line_end = @line_metrics.find_line_end(input, fence_start)
   let break_end = line_end_including_break(input, line_end)
   if line_end > pos {
     emit.token(
@@ -996,13 +970,13 @@ fn lex_quoted_code_block_chunk(
   quote_indents : Array[Int32],
   emit : @loom.LexEmitter[Token],
 ) -> MarkdownLexMode {
-  match quoted_code_prefix_end(input, pos, quote_indents) {
+  match @line_metrics.quoted_code_prefix_end(input, pos, quote_indents) {
     None => lex_line_start_chunk(input, pos, emit)
     Some(prefix_end) => {
       let mut cur = pos
       if cur < input.length() &&
         (input.unsafe_get(cur) == ' ' || input.unsafe_get(cur) == '\t') {
-        let (indent_end, _) = leading_indent_end_offset_and_column(
+        let (indent_end, _) = @line_metrics.leading_indent_end_offset_and_column(
           input, cur, 0,
         )
         if indent_end > cur {
@@ -1030,9 +1004,9 @@ fn lex_html_block_raw_chunk(
   pos : Int32,
   emit : @loom.LexEmitter[Token],
 ) -> MarkdownLexMode {
-  let line_end = find_line_end(input, pos)
+  let line_end = @line_metrics.find_line_end(input, pos)
   let break_end = line_end_including_break(input, line_end)
-  if line_is_blank(input, pos, line_end) {
+  if @line_metrics.line_is_blank(input, pos, line_end) {
     if break_end > pos {
       emit.token(BlankLine, len=break_end - pos)
     }
@@ -1054,7 +1028,7 @@ fn lex_html_block_until_chunk(
   delimiter : String,
   emit : @loom.LexEmitter[Token],
 ) -> MarkdownLexMode {
-  let line_end = find_line_end(input, pos)
+  let line_end = @line_metrics.find_line_end(input, pos)
   let break_end = line_end_including_break(input, line_end)
   let line : StringView = input[pos:line_end]
   let closes = line_end > pos && html_block_until_line_ends(line, delimiter)

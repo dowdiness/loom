@@ -166,8 +166,11 @@ fn typed_inline_html_semantic_text(
         match kind {
           BlockQuoteMarkerToken => crosses_structural_prefix = true
           IndentationToken => {
-            let token_column = visual_column_at_offset(source, token.start())
-            let stripped = strip_visual_columns(
+            let token_column = @line_metrics.visual_column_at_offset(
+              source,
+              token.start(),
+            )
+            let stripped = @line_metrics.strip_visual_columns(
               token.text().to_owned(),
               token_column,
               (content_column - token_column).max(0),
@@ -219,7 +222,7 @@ fn lower_typed_inline_angle_node(
       MarkdownIR::autolink(
         UriAutolinkKind,
         value,
-        normalize_autolink_uri_destination(value),
+        @inline_angle.normalize_autolink_uri_destination(value),
         origin,
         Some(value_origin),
         Some(value_origin),
@@ -543,8 +546,11 @@ fn lower_code_span_with_source(
                 source
               }
             }
-            let token_column = visual_column_at_offset(source, token.start())
-            let stripped = strip_visual_columns(
+            let token_column = @line_metrics.visual_column_at_offset(
+              source,
+              token.start(),
+            )
+            let stripped = @line_metrics.strip_visual_columns(
               token.text().to_owned(),
               token_column,
               (continuation_content_column - token_column).max(0),
@@ -1828,11 +1834,11 @@ fn normalize_heading_whitespace(
 ///|
 /// The offset is a structural prefix token, before any HTML content.
 fn html_quote_content_column_before(source : String, offset : Int32) -> Int32 {
-  let line_start = line_start_offset_before(source, offset)
+  let line_start = @line_metrics.line_start_offset_before(source, offset)
   match source[line_start:offset].rev_find(">") {
     Some(relative) => {
       let after_marker = line_start + relative + 1
-      let column = visual_column_at_offset(source, after_marker)
+      let column = @line_metrics.visual_column_at_offset(source, after_marker)
       match source.get_char(after_marker) {
         Some(' ' | '\t') => column + 1
         _ => column
@@ -1883,9 +1889,12 @@ fn html_block_value(node : @seam.SyntaxNode, source : String?) -> String {
             }
             let container_column = container_indent +
               html_quote_content_column_before(source, token.start())
-            let column = visual_column_at_offset(source, token.start())
+            let column = @line_metrics.visual_column_at_offset(
+              source,
+              token.start(),
+            )
             buf.write_string(
-              strip_visual_columns(
+              @line_metrics.strip_visual_columns(
                 token.text().to_owned(),
                 column,
                 (container_column - column).max(0),

@@ -27,17 +27,26 @@ fn list_item_content_column_from_node(
     OrderedListMarkerToken => true
     _ => false
   }
-  guard list_marker_body_end_offset(marker.text().to_owned(), ordered~)
+  guard @line_metrics.list_marker_body_end_offset(
+      marker.text().to_owned(),
+      ordered~,
+    )
     is Some(body_end) else {
     return None
   }
   let body_end_offset = marker.start() + body_end
-  let body_end_col = visual_column_at_offset(source, body_end_offset)
-  let line_end = line_end_offset(source, body_end_offset, source.length())
+  let body_end_col = @line_metrics.visual_column_at_offset(
+    source, body_end_offset,
+  )
+  let line_end = @line_metrics.line_end_offset(
+    source,
+    body_end_offset,
+    source.length(),
+  )
   if source[body_end_offset:line_end].is_blank() {
     return Some(body_end_col + 1)
   }
-  let (_, content_col) = leading_indent_end_offset_and_column(
+  let (_, content_col) = @line_metrics.leading_indent_end_offset_and_column(
     source, body_end_offset, body_end_col,
   )
   let padding = content_col - body_end_col
@@ -59,10 +68,10 @@ fn block_quote_content_column_from_node(
     return None
   }
   let text = marker.text().to_owned()
-  guard block_quote_marker_gt_offset(text) is Some(gt_offset) else {
+  guard @line_metrics.block_quote_marker_gt_offset(text) is Some(gt_offset) else {
     return None
   }
-  let body_end_col = visual_column_at_offset(
+  let body_end_col = @line_metrics.visual_column_at_offset(
     source,
     marker.start() + gt_offset + 1,
   )
@@ -108,9 +117,16 @@ fn strip_indented_code_line(
   first_token : @seam.SyntaxToken,
   text : String,
 ) -> String {
-  let token_col = visual_column_at_offset(source, first_token.start())
+  let token_col = @line_metrics.visual_column_at_offset(
+    source,
+    first_token.start(),
+  )
   let required_col = nearest_container_content_column(node, source) + 4
-  strip_visual_columns(text, token_col, (required_col - token_col).max(0))
+  @line_metrics.strip_visual_columns(
+    text,
+    token_col,
+    (required_col - token_col).max(0),
+  )
 }
 
 ///|
@@ -168,7 +184,7 @@ fn code_block_is_indented_form(node : @seam.SyntaxNode) -> Bool {
         )
       } else {
         match node.token_of_kind(IndentationToken.to_raw()) {
-          Some(indent) => count_leading_indent(indent.text()) >= 4
+          Some(indent) => @line_metrics.count_leading_indent(indent.text()) >= 4
           None => false
         }
       }
@@ -212,7 +228,8 @@ fn fenced_code_block_structural_indent(
   source : String,
 ) -> Int32 {
   match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
-    Some(opening) => visual_column_at_offset(source, opening.start())
+    Some(opening) =>
+      @line_metrics.visual_column_at_offset(source, opening.start())
     None => 0
   }
 }
@@ -238,9 +255,12 @@ fn fenced_code_block_value(node : @seam.SyntaxNode, source : String) -> String {
             if structural_indent == 0 {
               buf.write_string(raw_text)
             } else {
-              let token_column = visual_column_at_offset(source, token.start())
+              let token_column = @line_metrics.visual_column_at_offset(
+                source,
+                token.start(),
+              )
               buf.write_string(
-                strip_visual_columns(
+                @line_metrics.strip_visual_columns(
                   raw_text,
                   token_column,
                   (structural_indent - token_column).max(0),
@@ -302,7 +322,7 @@ fn indented_code_block_value_with_line_stripper(
           BlankLineToken if in_code => {
             flush_indented_line()
             let spaces = blank_line_spaces(token.text().to_owned())
-            if count_leading_indent(spaces) >= 4 {
+            if @line_metrics.count_leading_indent(spaces) >= 4 {
               buf.write_string(strip_line(token, spaces))
             }
             buf.write_string("\n")
@@ -340,7 +360,7 @@ fn code_block_is_indented_form_green(node : @seam.CstNode) -> Bool {
     None => true
     Some(_) =>
       match node.token_of_kind(IndentationToken.to_raw()) {
-        Some(indent) => count_leading_indent(indent.text()) >= 4
+        Some(indent) => @line_metrics.count_leading_indent(indent.text()) >= 4
         None => false
       }
   }
@@ -380,7 +400,9 @@ fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {
   let mut in_code = false
   fn flush_indented_line() -> Unit {
     if has_indented_token {
-      buf.write_string(strip_visual_columns(line_buf.to_string(), 0, 4))
+      buf.write_string(
+        @line_metrics.strip_visual_columns(line_buf.to_string(), 0, 4),
+      )
       line_buf.reset()
       has_indented_token = false
     }
@@ -408,8 +430,8 @@ fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {
           BlankLineToken if in_code => {
             flush_indented_line()
             let spaces = blank_line_spaces(token.text().to_owned())
-            if count_leading_indent(spaces) >= 4 {
-              buf.write_string(strip_visual_columns(spaces, 0, 4))
+            if @line_metrics.count_leading_indent(spaces) >= 4 {
+              buf.write_string(@line_metrics.strip_visual_columns(spaces, 0, 4))
             }
             buf.write_string("\n")
           }

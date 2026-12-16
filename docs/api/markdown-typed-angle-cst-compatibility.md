@@ -19,7 +19,7 @@ required.
 
 | Site | Classification | Evidence |
 | --- | --- | --- |
-| `examples/markdown/inline_angle_semantics.mbt` classifier family | typed authority | The private classifier and delimiter index are called only by the container-local inline plan; the lexer no longer classifies complete inline-angle semantics. |
+| `grammars/markdown/internal/inline_angle/inline_angle_semantics.mbt` classifier family | typed authority | The private classifier and delimiter index are called only by the container-local inline plan; the lexer no longer classifies complete inline-angle semantics. |
 | `examples/markdown/markdown_ir_lowering.mbt`: `lower_inline_text_token` and `lower_typed_inline_angle_node` | typed authority | Generic `TextToken` lowers only as text. `UriAutolinkNode`, `EmailAutolinkNode`, and `InlineHtmlNode` project through the typed-node helper without spelling-based reclassification. |
 | `examples/markdown/inline_convert.mbt`: text conversion and `convert_inline_node` | typed authority | Generic text remains text; typed nodes project through the existing adapter helper. |
 | `examples/markdown/lexer.mbt`, `inline_parser.mbt`, `grammar.mbt` | changed / typed authority | Inline lexing exposes unescaped `<`, every `>`, and backtick facts while an escaped `<` remains maximal literal text. The parser's container-local plan is the sole typed emission authority; the source-wide lexer index and collapsed-token branches are removed. |

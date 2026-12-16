@@ -156,7 +156,7 @@ priv struct InlineLinkCandidate {
 
 ///|
 priv struct InlineAutolinkCandidate {
-  kind : InlineAngleKind
+  kind : @inline_angle.InlineAngleKind
   start : Int32
   end : Int32
   mut active : Bool
@@ -577,7 +577,7 @@ fn index_inline_autolinks(
     None => reconstructed_source[:]
   }
   let delimiter_index = if has_exposed_angle {
-    Some(build_inline_angle_delimiter_index(source))
+    Some(@inline_angle.build_inline_angle_delimiter_index(source))
   } else {
     None
   }
@@ -589,7 +589,7 @@ fn index_inline_autolinks(
     let candidate = match token.kind {
       AnalysisAngleOpen =>
         match
-          classify_inline_angle_at_with_index(
+          @inline_angle.classify_inline_angle_at_with_index(
             source, logical_start, delimiter_index,
           ) {
           Some({ kind, end, }) => {
@@ -1748,9 +1748,9 @@ fn parse_indexed_inline_autolink(
     abort("indexed autolink did not reach its opening angle")
   }
   let kind = match candidate.kind {
-    InlineAngleKind::UriAutolink => UriAutolinkNode
-    InlineAngleKind::EmailAutolink => EmailAutolinkNode
-    InlineAngleKind::InlineHtmlAngle => InlineHtmlNode
+    @inline_angle.InlineAngleKind::UriAutolink => UriAutolinkNode
+    @inline_angle.InlineAngleKind::EmailAutolink => EmailAutolinkNode
+    @inline_angle.InlineAngleKind::InlineHtmlAngle => InlineHtmlNode
   }
   let _ = ctx.node(kind, fn() {
     while ctx.current_range().start().value() < candidate.end {

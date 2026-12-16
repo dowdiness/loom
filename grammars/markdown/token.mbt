@@ -32,7 +32,8 @@ fn skip_leading_spaces(text : String, pos : Int32) -> Int32 {
 
 ///|
 fn unordered_list_marker_from_text(text : String) -> UnorderedListMarker? {
-  guard marker_start_after_optional_indent(text, 0) is Some(marker_start) else {
+  guard @line_metrics.marker_start_after_optional_indent(text, 0)
+    is Some(marker_start) else {
     return None
   }
   match text.unsafe_view(start=marker_start, end=text.length()) {
@@ -250,23 +251,12 @@ test "setext underline markers reject internal whitespace" {
 }
 
 ///|
-fn count_ordered_marker_digits(text : String, pos : Int32) -> Int32 {
-  let mut n = 0
-  while pos + n < text.length() && n < 9 {
-    match char_at(text, pos + n) {
-      Some(ch) if is_decimal_digit(ch) => n = n + 1
-      _ => break
-    }
-  }
-  n
-}
-
-///|
 fn ordered_list_marker_from_text(text : String) -> OrderedListMarker? {
-  guard marker_start_after_optional_indent(text, 0) is Some(marker_start) else {
+  guard @line_metrics.marker_start_after_optional_indent(text, 0)
+    is Some(marker_start) else {
     return None
   }
-  let digits = count_ordered_marker_digits(text, marker_start)
+  let digits = @line_metrics.count_ordered_marker_digits(text, marker_start)
   guard digits > 0 else { return None }
   let delimiter_offset = marker_start + digits
   let delimiter = match char_at(text, delimiter_offset) {
