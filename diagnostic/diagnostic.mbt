@@ -396,18 +396,13 @@ pub fn Diagnostic::offset_by(
   delta : Int32,
   after : TextOffset,
 ) -> Diagnostic raise DiagnosticBuildError {
-  if delta == 0 {
+  if delta == 0 || self.labels.is_empty() {
     return self
   }
-  Diagnostic(
-    origin=self.origin,
-    severity=self.severity,
-    code=self.code,
-    message=self.message,
-    labels=self.labels.map(label => label.offset_by(edited_source, delta, after)),
-    notes=self.notes,
-    fixes=self.fixes,
-  )
+  let labels = self.labels.map(label => {
+    label.offset_by(edited_source, delta, after)
+  })
+  { ..self, labels, }
 }
 
 ///|
