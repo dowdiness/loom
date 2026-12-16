@@ -1,15 +1,19 @@
 ///|
-fn inline_text_from_token_kind(kind : SyntaxKind, text : String) -> String? {
+fn inline_text_from_token_kind(
+  kind : @syntax.SyntaxKind,
+  text : String,
+) -> String? {
   match kind {
-    TextToken => Some(strip_backslash_escapes(text))
-    ErrorToken | ErrorNode | ReferenceLinkOpenerNode => Some(text)
-    StarToken => Some("*")
-    StarStarToken => Some("**")
-    BacktickToken => Some(text)
-    LeftBracketToken => Some("[")
-    RightBracketToken => Some("]")
-    LeftParenToken => Some("(")
-    RightParenToken => Some(")")
+    @syntax.TextToken => Some(@unicode.strip_backslash_escapes(text))
+    @syntax.ErrorToken | @syntax.ErrorNode | @syntax.ReferenceLinkOpenerNode =>
+      Some(text)
+    @syntax.StarToken => Some("*")
+    @syntax.StarStarToken => Some("**")
+    @syntax.BacktickToken => Some(text)
+    @syntax.LeftBracketToken => Some("[")
+    @syntax.RightBracketToken => Some("]")
+    @syntax.LeftParenToken => Some("(")
+    @syntax.RightParenToken => Some(")")
     _ => None
   }
 }
@@ -52,7 +56,7 @@ fn is_literal_emphasis_marker_text(text : String) -> Bool {
 /// `skip_kind` optionally specifies a delimiter token kind to skip.
 fn convert_inline_children_skip(
   node : @seam.CstNode,
-  skip_kind : SyntaxKind?,
+  skip_kind : @syntax.SyntaxKind?,
   newline_text : String?,
 ) -> Array[Inline] {
   let inlines : Array[Inline] = []
@@ -101,7 +105,9 @@ fn convert_inline_children_skip(
   for elem in node.elements() {
     match elem {
       @seam.CstElement::Token(tok) => {
-        let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind())
+        let tok_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          tok.kind(),
+        )
         let tok_text = tok.text().to_owned()
         if skip_kind is Some(k) && tok_kind == k {
           preceding_text_ends_escaped = false
@@ -111,8 +117,8 @@ fn convert_inline_children_skip(
           continue
         }
         match tok_kind {
-          TextToken => {
-            let text = strip_backslash_escapes(tok_text)
+          @syntax.TextToken => {
+            let text = @unicode.strip_backslash_escapes(tok_text)
             let literal_marker = is_literal_emphasis_marker_text(tok_text)
             if !pending_newline &&
               (
@@ -131,7 +137,7 @@ fn convert_inline_children_skip(
             previous_was_literal_emphasis_marker = literal_marker
             previous_was_text_token = true
           }
-          BacktickToken => {
+          @syntax.BacktickToken => {
             let escaped = preceding_text_ends_escaped
             if escaped {
               append_literal_backtick_text(inlines, tok_text, true)
@@ -143,21 +149,21 @@ fn convert_inline_children_skip(
             previous_was_literal_emphasis_marker = false
             previous_was_text_token = !escaped
           }
-          AtxHeadingMarkerToken
-          | SetextHeadingUnderlineToken
-          | ListMarkerToken
-          | OrderedListMarkerToken
-          | BlankLineToken
-          | EofToken
-          | CodeFenceOpenToken
-          | CodeFenceCloseToken
-          | CodeTextToken => {
+          @syntax.AtxHeadingMarkerToken
+          | @syntax.SetextHeadingUnderlineToken
+          | @syntax.ListMarkerToken
+          | @syntax.OrderedListMarkerToken
+          | @syntax.BlankLineToken
+          | @syntax.EofToken
+          | @syntax.CodeFenceOpenToken
+          | @syntax.CodeFenceCloseToken
+          | @syntax.CodeTextToken => {
             preceding_text_ends_escaped = false
             previous_was_escaped_backtick = false
             previous_was_literal_emphasis_marker = false
             previous_was_text_token = false
           }
-          NewlineToken => {
+          @syntax.NewlineToken => {
             pending_newline = newline_text is Some(_)
             preceding_text_ends_escaped = false
             previous_was_escaped_backtick = false
@@ -273,20 +279,22 @@ fn convert_direct_inline_children_with_newline(
   for elem in node.elements() {
     match elem {
       @seam.CstElement::Token(tok) => {
-        let tok_kind : SyntaxKind = @seam.FromRawKind::from_raw(tok.kind())
+        let tok_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          tok.kind(),
+        )
         let tok_text = tok.text().to_owned()
         match tok_kind {
-          NewlineToken => {
+          @syntax.NewlineToken => {
             pending_newline = true
             preceding_text_ends_escaped = false
             previous_was_escaped_backtick = false
             previous_was_literal_emphasis_marker = false
             previous_was_text_token = false
           }
-          TextToken => {
+          @syntax.TextToken => {
             let was_pending = pending_newline
             flush_newline()
-            let text = strip_backslash_escapes(tok_text)
+            let text = @unicode.strip_backslash_escapes(tok_text)
             let text = if was_pending {
               text.trim_start(chars=" "[:]).to_owned()
             } else {
@@ -310,7 +318,7 @@ fn convert_direct_inline_children_with_newline(
             previous_was_literal_emphasis_marker = literal_marker
             previous_was_text_token = true
           }
-          BacktickToken => {
+          @syntax.BacktickToken => {
             flush_newline()
             let escaped = preceding_text_ends_escaped
             append_literal_backtick_text(inlines, tok_text, escaped)
@@ -377,44 +385,49 @@ fn convert_typed_inline_angle_node(node : @seam.CstNode) -> Inline {
   guard text.length() >= 2 else { return Inline::Text(text) }
   let value = text[1:text.length() - 1].to_owned()
   match @seam.FromRawKind::from_raw(node.kind()) {
-    UriAutolinkNode =>
+    @syntax.UriAutolinkNode =>
       Inline::Link(
         [Inline::Text(value)],
         @inline_angle.normalize_autolink_uri_destination(value),
       )
-    EmailAutolinkNode => Inline::Link([Inline::Text(value)], "mailto:" + value)
-    InlineHtmlNode => Inline::Text(text)
+    @syntax.EmailAutolinkNode =>
+      Inline::Link([Inline::Text(value)], "mailto:" + value)
+    @syntax.InlineHtmlNode => Inline::Text(text)
     _ => Inline::Text(text)
   }
 }
 
 ///|
 fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
-  let child_kind : SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
+  let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+    child.kind(),
+  )
   match child_kind {
-    BoldNode => {
+    @syntax.BoldNode => {
       let inner = convert_inline_children_skip(
         child,
-        Some(EmphasisDelimiterToken),
+        Some(@syntax.EmphasisDelimiterToken),
         None,
       )
       inlines.push(Inline::Bold(ReadOnlyArray::from_array(inner)))
     }
-    ItalicNode => {
+    @syntax.ItalicNode => {
       let inner = convert_inline_children_skip(
         child,
-        Some(EmphasisDelimiterToken),
+        Some(@syntax.EmphasisDelimiterToken),
         None,
       )
       inlines.push(Inline::Italic(ReadOnlyArray::from_array(inner)))
     }
-    InlineCodeNode => {
+    @syntax.InlineCodeNode => {
       let value = lower_code_span_green(child)
       inlines.push(Inline::InlineCode(value))
     }
-    UriAutolinkNode | EmailAutolinkNode | InlineHtmlNode =>
+    @syntax.UriAutolinkNode
+    | @syntax.EmailAutolinkNode
+    | @syntax.InlineHtmlNode =>
       inlines.push(convert_typed_inline_angle_node(child))
-    LinkNode => {
+    @syntax.LinkNode => {
       // Extract display text (inside []) and URL (inside ())
       let display : Array[Inline] = []
       let url_buf = StringBuilder()
@@ -427,35 +440,36 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
       for inner_elem in child.elements() {
         match inner_elem {
           @seam.CstElement::Token(t) => {
-            let k : SyntaxKind = @seam.FromRawKind::from_raw(t.kind())
+            let k : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(t.kind())
             let text = t.text().to_owned()
             match k {
-              LeftBracketToken if !past_bracket && url_depth == 0 => {
+              @syntax.LeftBracketToken if !past_bracket && url_depth == 0 => {
                 preceding_text_ends_escaped = false
                 previous_was_escaped_backtick = false
                 previous_was_literal_emphasis_marker = false
                 previous_was_text_token = false
               }
-              RightBracketToken if url_depth == 0 => {
+              @syntax.RightBracketToken if url_depth == 0 => {
                 past_bracket = true
                 preceding_text_ends_escaped = false
                 previous_was_escaped_backtick = false
                 previous_was_literal_emphasis_marker = false
                 previous_was_text_token = false
               }
-              LeftParenToken if past_bracket && url_depth == 0 => url_depth = 1
-              LeftParenToken if past_bracket => {
+              @syntax.LeftParenToken if past_bracket && url_depth == 0 =>
+                url_depth = 1
+              @syntax.LeftParenToken if past_bracket => {
                 url_depth = url_depth + 1
                 url_buf.write_string(text)
               }
-              RightParenToken if url_depth > 1 => {
+              @syntax.RightParenToken if url_depth > 1 => {
                 url_depth = url_depth - 1
                 url_buf.write_string(text)
               }
-              RightParenToken if url_depth == 1 => url_depth = 0
+              @syntax.RightParenToken if url_depth == 1 => url_depth = 0
               _ if url_depth > 0 => url_buf.write_string(text)
-              TextToken if !past_bracket => {
-                let unescaped = strip_backslash_escapes(text)
+              @syntax.TextToken if !past_bracket => {
+                let unescaped = @unicode.strip_backslash_escapes(text)
                 let literal_marker = is_literal_emphasis_marker_text(text)
                 if previous_was_escaped_backtick ||
                   previous_was_literal_emphasis_marker ||
@@ -471,7 +485,7 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
                 previous_was_literal_emphasis_marker = literal_marker
                 previous_was_text_token = true
               }
-              BacktickToken if !past_bracket => {
+              @syntax.BacktickToken if !past_bracket => {
                 let escaped = preceding_text_ends_escaped
                 append_literal_backtick_text(display, text, escaped)
                 preceding_text_ends_escaped = false
@@ -479,7 +493,7 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
                 previous_was_literal_emphasis_marker = false
                 previous_was_text_token = !escaped
               }
-              ErrorToken | ErrorNode if !past_bracket => {
+              @syntax.ErrorToken | @syntax.ErrorNode if !past_bracket => {
                 display.push(Inline::Text(text))
                 preceding_text_ends_escaped = false
                 previous_was_escaped_backtick = false
@@ -510,12 +524,12 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
         Inline::Link(ReadOnlyArray::from_array(display), url_buf.to_string()),
       )
     }
-    ReferenceLinkOpenerNode => inlines.push(Inline::Text(child.text()))
-    ErrorNode =>
+    @syntax.ReferenceLinkOpenerNode => inlines.push(Inline::Text(child.text()))
+    @syntax.ErrorNode =>
       // Error recovery node — preserve recovery as an explicit semantic error.
       inlines.push(Inline::Error(child.text()))
-    TaskListMarkerNode => inlines.push(Inline::Text(child.text()))
-    ThematicBreakNode => inlines.push(Inline::Text(child.text()))
+    @syntax.TaskListMarkerNode => inlines.push(Inline::Text(child.text()))
+    @syntax.ThematicBreakNode => inlines.push(Inline::Text(child.text()))
     _ => ()
   }
 }
@@ -529,10 +543,14 @@ fn lower_code_span_green(node : @seam.CstNode) -> String {
     match element {
       @seam.CstElement::Token(token) => {
         let tok_len = token.text_len()
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          BlockQuoteMarkerToken | ListMarkerToken | OrderedListMarkerToken => ()
-          BacktickToken =>
+          @syntax.BlockQuoteMarkerToken
+          | @syntax.ListMarkerToken
+          | @syntax.OrderedListMarkerToken => ()
+          @syntax.BacktickToken =>
             if offset != 0 && offset + tok_len != node_len {
               buf.write_stringview(token.text())
             }

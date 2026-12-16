@@ -5,6 +5,8 @@ import {
   "dowdiness/diagnostic",
   "dowdiness/loom",
   "dowdiness/loom/reactive",
+  "dowdiness/markdown/syntax",
+  "dowdiness/markdown/token",
   "dowdiness/seam",
   "dowdiness/text_change",
   "moonbitlang/core/debug",
@@ -46,7 +48,7 @@ pub fn html(MarkdownDocument) -> String
 
 pub fn markdown_fold_node(@seam.CstNode, (@seam.CstNode) -> Block) -> Block
 
-pub let markdown_language : @loom.Language[Token, SyntaxKind]
+pub let markdown_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
 
 pub fn markdown_semantic_read_local_transform_rewrite(MarkdownSemanticSelection, replacement_text~ : String) -> String
 
@@ -64,7 +66,7 @@ pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.Diagnost
 
 pub fn project_markdown_roles(@seam.SyntaxNode) -> Array[MarkdownRoleSpan]
 
-pub fn tokenize(String) -> Array[@loom.TokenInfo[Token]]
+pub fn tokenize(String) -> Array[@loom.TokenInfo[@token.Token]]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -82,9 +84,9 @@ pub(all) enum Block {
   Heading(Int32, ReadOnlyArray[Inline])
   Paragraph(ReadOnlyArray[Inline])
   UnorderedList(ReadOnlyArray[Block])
-  OrderedList(ReadOnlyArray[Block], OrderedListMarker?)
+  OrderedList(ReadOnlyArray[Block], @token.OrderedListMarker?)
   UnorderedListItem(ReadOnlyArray[Inline])
-  OrderedListItem(ReadOnlyArray[Inline], OrderedListMarker?)
+  OrderedListItem(ReadOnlyArray[Inline], @token.OrderedListMarker?)
   CodeBlock(String, String)
   HtmlBlock(String)
   Error(String)
@@ -190,7 +192,7 @@ pub fn MarkdownIR::is_recovered(Self) -> Bool
 pub fn MarkdownIR::is_unsupported(Self) -> Bool
 pub fn MarkdownIR::kind_tag(Self) -> String
 pub fn MarkdownIR::label_origin(Self) -> MarkdownIROrigin?
-pub fn MarkdownIR::list_marker(Self) -> UnorderedListMarker?
+pub fn MarkdownIR::list_marker(Self) -> @token.UnorderedListMarker?
 pub fn MarkdownIR::not_equal(Self, Self) -> Bool
 pub fn MarkdownIR::origin(Self) -> MarkdownIROrigin
 pub fn MarkdownIR::spread(Self) -> Bool?
@@ -294,10 +296,10 @@ pub(all) enum MarkdownIRView {
   Heading(depth~ : Int32)
   Paragraph
   BlockQuote
-  UnorderedList(spread~ : Bool, marker~ : UnorderedListMarker?)
-  OrderedList(spread~ : Bool, marker~ : OrderedListMarker?)
-  ListItem(spread~ : Bool, marker~ : UnorderedListMarker?, task~ : MarkdownIRTask?)
-  OrderedListItem(spread~ : Bool, marker~ : OrderedListMarker?, task~ : MarkdownIRTask?)
+  UnorderedList(spread~ : Bool, marker~ : @token.UnorderedListMarker?)
+  OrderedList(spread~ : Bool, marker~ : @token.OrderedListMarker?)
+  ListItem(spread~ : Bool, marker~ : @token.UnorderedListMarker?, task~ : MarkdownIRTask?)
+  OrderedListItem(spread~ : Bool, marker~ : @token.OrderedListMarker?, task~ : MarkdownIRTask?)
   CodeBlock(info~ : String, value~ : String)
   HtmlBlock(value~ : String)
   ThematicBreak
@@ -331,10 +333,10 @@ pub(all) enum MarkdownNodeView {
   Heading(depth~ : Int32)
   Paragraph
   BlockQuote
-  UnorderedList(spread~ : Bool, marker~ : UnorderedListMarker?)
-  OrderedList(spread~ : Bool, marker~ : OrderedListMarker?)
-  ListItem(spread~ : Bool, marker~ : UnorderedListMarker?, task_checked~ : Bool?)
-  OrderedListItem(spread~ : Bool, marker~ : OrderedListMarker?, task_checked~ : Bool?)
+  UnorderedList(spread~ : Bool, marker~ : @token.UnorderedListMarker?)
+  OrderedList(spread~ : Bool, marker~ : @token.OrderedListMarker?)
+  ListItem(spread~ : Bool, marker~ : @token.UnorderedListMarker?, task_checked~ : Bool?)
+  OrderedListItem(spread~ : Bool, marker~ : @token.OrderedListMarker?, task_checked~ : Bool?)
   CodeBlock(info~ : String, value~ : String)
   HtmlBlock(value~ : String)
   ThematicBreak
@@ -454,27 +456,6 @@ pub fn MarkdownTopLevelBlock::matched_previous_block_index(Self) -> Int32?
 pub fn MarkdownTopLevelBlock::node(Self) -> MarkdownNode
 
 #derive(Eq, @debug.Debug)
-pub(all) enum OrderedListDelimiter {
-  Period
-  Paren
-}
-pub fn OrderedListDelimiter::equal(Self, Self) -> Bool
-pub fn OrderedListDelimiter::not_equal(Self, Self) -> Bool
-pub fn OrderedListDelimiter::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct OrderedListMarker {
-  // private fields
-}
-pub fn OrderedListMarker::OrderedListMarker(start~ : Int32, delimiter~ : OrderedListDelimiter) -> Self
-pub fn OrderedListMarker::delimiter(Self) -> OrderedListDelimiter
-pub fn OrderedListMarker::equal(Self, Self) -> Bool
-pub fn OrderedListMarker::not_equal(Self, Self) -> Bool
-pub fn OrderedListMarker::start(Self) -> Int32
-pub fn OrderedListMarker::text(Self) -> String
-pub fn OrderedListMarker::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
 pub(all) enum RawHtmlPolicy {
   Escape
   Omit
@@ -493,116 +474,6 @@ pub(all) enum RawHtmlSurface {
 pub fn RawHtmlSurface::equal(Self, Self) -> Bool
 pub fn RawHtmlSurface::not_equal(Self, Self) -> Bool
 pub fn RawHtmlSurface::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SyntaxKind {
-  AtxHeadingMarkerToken
-  ListMarkerToken
-  CodeFenceOpenToken
-  CodeFenceCloseToken
-  BlankLineToken
-  StarToken
-  StarStarToken
-  BacktickToken
-  LeftBracketToken
-  RightBracketToken
-  LeftParenToken
-  RightParenToken
-  TextToken
-  CodeTextToken
-  IndentationToken
-  NewlineToken
-  ErrorToken
-  EofToken
-  OrderedListMarkerToken
-  BlockQuoteMarkerToken
-  ThematicBreakToken
-  HtmlBlockOpenToken
-  HtmlTextToken
-  SetextHeadingUnderlineToken
-  UnderscoreToken
-  EmphasisDelimiterToken
-  DocumentNode
-  HeadingNode
-  ParagraphNode
-  UnorderedListNode
-  OrderedListNode
-  ListItemNode
-  CodeBlockNode
-  BoldNode
-  ItalicNode
-  InlineCodeNode
-  LinkNode
-  ErrorNode
-  BlockQuoteNode
-  ThematicBreakNode
-  HtmlBlockNode
-  LinkReferenceDefinitionNode
-  UriAutolinkNode
-  EmailAutolinkNode
-  InlineHtmlNode
-  TaskListMarkerNode
-  ReferenceLinkOpenerNode
-}
-pub fn SyntaxKind::equal(Self, Self) -> Bool
-pub fn SyntaxKind::from_raw(@seam.RawKind) -> Self
-pub fn SyntaxKind::is_token(Self) -> Bool
-pub fn SyntaxKind::not_equal(Self, Self) -> Bool
-pub fn SyntaxKind::output(Self, &Logger) -> Unit
-pub fn SyntaxKind::to_raw(Self) -> @seam.RawKind
-pub fn SyntaxKind::to_repr(Self) -> @debug.Repr
-pub fn SyntaxKind::to_string(Self) -> String
-pub impl @loom.SyntaxKinds for SyntaxKind
-pub impl @seam.FromRawKind for SyntaxKind
-pub impl @seam.ToRawKind for SyntaxKind
-pub impl Show for SyntaxKind
-
-#derive(Eq, @debug.Debug)
-pub(all) enum Token {
-  HeadingMarker(Int32)
-  ListMarker
-  OrderedListMarker(OrderedListMarker)
-  BlockQuoteMarker
-  ThematicBreak
-  CodeFenceOpen(Int32, String)
-  CodeFenceClose
-  HtmlBlockOpen(String)
-  HtmlText(String)
-  BlankLine
-  Star
-  StarStar
-  Underscore
-  Backtick
-  LeftBracket
-  RightBracket
-  LeftParen
-  RightParen
-  Text(String)
-  CodeText(String)
-  Indentation(String)
-  Newline
-  Error(String)
-  EOF
-}
-pub fn Token::equal(Self, Self) -> Bool
-pub fn Token::not_equal(Self, Self) -> Bool
-pub fn Token::output(Self, &Logger) -> Unit
-pub fn Token::to_raw(Self) -> @seam.RawKind
-pub fn Token::to_repr(Self) -> @debug.Repr
-pub fn Token::to_string(Self) -> String
-pub impl @loom.TokenKinds for Token
-pub impl @seam.ToRawKind for Token
-pub impl Show for Token
-
-#derive(Eq, @debug.Debug)
-pub(all) enum UnorderedListMarker {
-  Dash
-  Star
-  Plus
-}
-pub fn UnorderedListMarker::equal(Self, Self) -> Bool
-pub fn UnorderedListMarker::not_equal(Self, Self) -> Bool
-pub fn UnorderedListMarker::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

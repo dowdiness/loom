@@ -107,16 +107,16 @@ pub(all) enum MarkdownIRView {
   Heading(depth~ : Int32)
   Paragraph
   BlockQuote
-  UnorderedList(spread~ : Bool, marker~ : UnorderedListMarker?)
-  OrderedList(spread~ : Bool, marker~ : OrderedListMarker?)
+  UnorderedList(spread~ : Bool, marker~ : @token.UnorderedListMarker?)
+  OrderedList(spread~ : Bool, marker~ : @token.OrderedListMarker?)
   ListItem(
     spread~ : Bool,
-    marker~ : UnorderedListMarker?,
+    marker~ : @token.UnorderedListMarker?,
     task~ : MarkdownIRTask?,
   )
   OrderedListItem(
     spread~ : Bool,
-    marker~ : OrderedListMarker?,
+    marker~ : @token.OrderedListMarker?,
     task~ : MarkdownIRTask?,
   )
   CodeBlock(info~ : String, value~ : String)
@@ -211,20 +211,20 @@ priv enum MarkdownIRNode {
   Heading(Int32, ReadOnlyArray[MarkdownIR], MarkdownIROrigin?)
   Paragraph(ReadOnlyArray[MarkdownIR], MarkdownIROrigin?)
   BlockQuote(ReadOnlyArray[MarkdownIR])
-  UnorderedList(ReadOnlyArray[MarkdownIR], Bool, UnorderedListMarker?)
-  OrderedList(ReadOnlyArray[MarkdownIR], Bool, OrderedListMarker?)
+  UnorderedList(ReadOnlyArray[MarkdownIR], Bool, @token.UnorderedListMarker?)
+  OrderedList(ReadOnlyArray[MarkdownIR], Bool, @token.OrderedListMarker?)
   ListItem(
     ReadOnlyArray[MarkdownIR],
     Bool,
     MarkdownIROrigin?,
-    UnorderedListMarker?,
+    @token.UnorderedListMarker?,
     MarkdownIRTask?,
   )
   OrderedListItem(
     ReadOnlyArray[MarkdownIR],
     Bool,
     MarkdownIROrigin?,
-    OrderedListMarker?,
+    @token.OrderedListMarker?,
     MarkdownIRTask?,
   )
   CodeBlock(String, String, MarkdownIROrigin?)
@@ -307,7 +307,7 @@ fn MarkdownIR::unordered_list(
   children : Array[MarkdownIR],
   origin : MarkdownIROrigin,
   spread~ : Bool,
-  marker~ : UnorderedListMarker?,
+  marker~ : @token.UnorderedListMarker?,
 ) -> MarkdownIR {
   {
     node: UnorderedList(ReadOnlyArray::from_array(children), spread, marker),
@@ -320,7 +320,7 @@ fn MarkdownIR::ordered_list(
   children : Array[MarkdownIR],
   origin : MarkdownIROrigin,
   spread~ : Bool,
-  marker~ : OrderedListMarker?,
+  marker~ : @token.OrderedListMarker?,
 ) -> MarkdownIR {
   {
     node: OrderedList(ReadOnlyArray::from_array(children), spread, marker),
@@ -334,7 +334,7 @@ fn MarkdownIR::list_item(
   origin : MarkdownIROrigin,
   spread~ : Bool,
   content_origin : MarkdownIROrigin?,
-  marker~ : UnorderedListMarker?,
+  marker~ : @token.UnorderedListMarker?,
   task? : MarkdownIRTask,
 ) -> MarkdownIR {
   {
@@ -355,7 +355,7 @@ fn MarkdownIR::ordered_list_item(
   origin : MarkdownIROrigin,
   spread~ : Bool,
   content_origin : MarkdownIROrigin?,
-  marker~ : OrderedListMarker?,
+  marker~ : @token.OrderedListMarker?,
   task? : MarkdownIRTask,
 ) -> MarkdownIR {
   {
@@ -818,7 +818,9 @@ pub fn MarkdownIR::spread(self : MarkdownIR) -> Bool? {
 }
 
 ///|
-pub fn MarkdownIR::list_marker(self : MarkdownIR) -> UnorderedListMarker? {
+pub fn MarkdownIR::list_marker(
+  self : MarkdownIR,
+) -> @token.UnorderedListMarker? {
   match self.node {
     UnorderedList(_, _, marker) | ListItem(_, _, _, marker, _) => marker
     _ => None
@@ -985,15 +987,15 @@ fn span_origin_of_children(children : Array[MarkdownIR]) -> MarkdownIROrigin? {
 }
 
 ///|
-fn delimiter_text(kind : SyntaxKind) -> String? {
+fn delimiter_text(kind : @syntax.SyntaxKind) -> String? {
   match kind {
-    StarToken => Some("*")
-    StarStarToken => Some("**")
-    BacktickToken => Some("`")
-    LeftBracketToken => Some("[")
-    RightBracketToken => Some("]")
-    LeftParenToken => Some("(")
-    RightParenToken => Some(")")
+    @syntax.StarToken => Some("*")
+    @syntax.StarStarToken => Some("**")
+    @syntax.BacktickToken => Some("`")
+    @syntax.LeftBracketToken => Some("[")
+    @syntax.RightBracketToken => Some("]")
+    @syntax.LeftParenToken => Some("(")
+    @syntax.RightParenToken => Some(")")
     _ => None
   }
 }

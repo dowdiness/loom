@@ -344,7 +344,7 @@ fn resolve_shortcut_references(
   let mut orphan_literal_suffix : OrphanLiteralShortcutSuffixFrame? = None
   let mut full_reference_suffix : FullReferenceSuffixFrame? = None
   // Each structural bracket atom is consumed exactly once.  The parser has
-  // already classified LinkNode candidates, so this pass never reparses a
+  // already classified @syntax.LinkNode candidates, so this pass never reparses a
   // suffix or searches ahead for a closer.
   for child in children {
     match full_reference_suffix {

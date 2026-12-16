@@ -101,7 +101,7 @@ fn assert_test_edit_matches_full_parse(
   old_source : String,
   edit : TestEdit,
   new_source : String,
-  language : @loom.Language[@markdown.Token, @markdown.SyntaxKind],
+  language : @loom.Language[@token.Token, @syntax.SyntaxKind],
 ) -> Int32 raise {
   let changes = test_edit_to_changes(old_source, edit, new_source)
   @testing.assert_changes_match_full_parse(

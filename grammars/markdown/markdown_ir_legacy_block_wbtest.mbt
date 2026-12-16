@@ -118,25 +118,28 @@ test "source-aware legacy fold keeps identical code blocks position-aware" {
     indentation : StringView,
     value : StringView,
   ) -> @seam.CstNode {
-    try! @seam.CstNode(CodeBlockNode.to_raw(), [
+    try! @seam.CstNode(@syntax.CodeBlockNode.to_raw(), [
       @seam.CstElement::Token(
-        @seam.CstToken::CstToken(IndentationToken.to_raw(), indentation),
+        @seam.CstToken::CstToken(@syntax.IndentationToken.to_raw(), indentation),
       ),
       @seam.CstElement::Token(
-        @seam.CstToken::CstToken(CodeTextToken.to_raw(), value),
+        @seam.CstToken::CstToken(@syntax.CodeTextToken.to_raw(), value),
       ),
       @seam.CstElement::Token(
-        @seam.CstToken::CstToken(NewlineToken.to_raw(), "\n"),
+        @seam.CstToken::CstToken(@syntax.NewlineToken.to_raw(), "\n"),
       ),
     ])
   }
   let first = code_block(source[0:4], source[4:8])
   let second = code_block(source[10:14], source[14:18])
   assert_eq(first, second)
-  let root = try! @seam.CstNode(DocumentNode.to_raw(), [
+  let root = try! @seam.CstNode(@syntax.DocumentNode.to_raw(), [
     @seam.CstElement::Node(first),
     @seam.CstElement::Token(
-      @seam.CstToken::CstToken(BlockQuoteMarkerToken.to_raw(), source[9:10]),
+      @seam.CstToken::CstToken(
+        @syntax.BlockQuoteMarkerToken.to_raw(),
+        source[9:10],
+      ),
     ),
     @seam.CstElement::Node(second),
   ])

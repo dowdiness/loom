@@ -12,8 +12,8 @@ priv enum ListItemFlowDecision {
 
 ///|
 fn decide_list_item_indented_flow(
-  current : Token,
-  next : Token,
+  current : @token.Token,
+  next : @token.Token,
   indent : Int32?,
   context : ListItemFlowContext,
   code_indent : Int32,

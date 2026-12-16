@@ -10,9 +10,9 @@ fn syntax_root(node : @seam.SyntaxNode) -> @seam.SyntaxNode {
 
 ///|
 fn list_item_marker_token(node : @seam.SyntaxNode) -> @seam.SyntaxToken? {
-  match node.token_of_kind(ListMarkerToken.to_raw()) {
+  match node.token_of_kind(@syntax.ListMarkerToken.to_raw()) {
     Some(marker) => Some(marker)
-    None => node.token_of_kind(OrderedListMarkerToken.to_raw())
+    None => node.token_of_kind(@syntax.OrderedListMarkerToken.to_raw())
   }
 }
 
@@ -22,9 +22,9 @@ fn list_item_content_column_from_node(
   source : String,
 ) -> Int32? {
   guard list_item_marker_token(node) is Some(marker) else { return None }
-  let kind : SyntaxKind = @seam.FromRawKind::from_raw(marker.kind())
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(marker.kind())
   let ordered = match kind {
-    OrderedListMarkerToken => true
+    @syntax.OrderedListMarkerToken => true
     _ => false
   }
   guard @line_metrics.list_marker_body_end_offset(
@@ -60,7 +60,8 @@ fn block_quote_content_column_from_node(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Int32? {
-  guard node.token_of_kind(BlockQuoteMarkerToken.to_raw()) is Some(marker) else {
+  guard node.token_of_kind(@syntax.BlockQuoteMarkerToken.to_raw())
+    is Some(marker) else {
     return None
   }
   let text = marker.text().to_owned()
@@ -86,14 +87,16 @@ fn nearest_container_content_column(
   for current = node.parent() {
     match current {
       Some(parent) => {
-        let kind : SyntaxKind = @seam.FromRawKind::from_raw(parent.kind())
+        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          parent.kind(),
+        )
         match kind {
-          ListItemNode =>
+          @syntax.ListItemNode =>
             match list_item_content_column_from_node(parent, source) {
               Some(col) => break col
               None => continue parent.parent()
             }
-          BlockQuoteNode =>
+          @syntax.BlockQuoteNode =>
             match block_quote_content_column_from_node(parent, source) {
               Some(col) => break col
               None => continue parent.parent()
@@ -137,9 +140,11 @@ fn code_block_is_owned_by_list_or_quote(node : @seam.SyntaxNode) -> Bool {
   for current = node.parent() {
     match current {
       Some(parent) => {
-        let kind : SyntaxKind = @seam.FromRawKind::from_raw(parent.kind())
+        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          parent.kind(),
+        )
         match kind {
-          ListItemNode | BlockQuoteNode => break true
+          @syntax.ListItemNode | @syntax.BlockQuoteNode => break true
           _ => continue parent.parent()
         }
       }
@@ -158,7 +163,7 @@ fn code_block_is_indented_form_with_source(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Bool {
-  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
     Some(_) =>
       fenced_code_block_structural_indent(node, source) >=
       nearest_container_content_column(node, source) + 4
@@ -168,7 +173,7 @@ fn code_block_is_indented_form_with_source(
 
 ///|
 fn code_block_is_indented_form(node : @seam.SyntaxNode) -> Bool {
-  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
     None => true
     Some(_) =>
       if code_block_is_owned_by_list_or_quote(node) {
@@ -179,7 +184,7 @@ fn code_block_is_indented_form(node : @seam.SyntaxNode) -> Bool {
           }),
         )
       } else {
-        match node.token_of_kind(IndentationToken.to_raw()) {
+        match node.token_of_kind(@syntax.IndentationToken.to_raw()) {
           Some(indent) => @line_metrics.count_leading_indent(indent.text()) >= 4
           None => false
         }
@@ -211,8 +216,8 @@ fn trim_code_boundary_newlines(value : String, fenced~ : Bool) -> String {
 fn fenced_code_block_is_list_owned(node : @seam.SyntaxNode) -> Bool {
   match node.parent() {
     Some(parent) => {
-      let kind : SyntaxKind = @seam.FromRawKind::from_raw(parent.kind())
-      kind is ListItemNode
+      let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(parent.kind())
+      kind is @syntax.ListItemNode
     }
     None => false
   }
@@ -223,7 +228,7 @@ fn fenced_code_block_structural_indent(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Int32 {
-  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
     Some(opening) =>
       @line_metrics.visual_column_at_offset(source, opening.start())
     None => 0
@@ -242,11 +247,13 @@ fn fenced_code_block_value(node : @seam.SyntaxNode, source : String) -> String {
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          CodeFenceOpenToken => in_code = true
-          CodeFenceCloseToken => in_code = false
-          CodeTextToken if in_code => {
+          @syntax.CodeFenceOpenToken => in_code = true
+          @syntax.CodeFenceCloseToken => in_code = false
+          @syntax.CodeTextToken if in_code => {
             let raw_text = token.text().to_owned()
             if structural_indent == 0 {
               buf.write_string(raw_text)
@@ -264,7 +271,8 @@ fn fenced_code_block_value(node : @seam.SyntaxNode, source : String) -> String {
               )
             }
           }
-          NewlineToken | BlankLineToken if in_code => buf.write_string("\n")
+          @syntax.NewlineToken | @syntax.BlankLineToken if in_code =>
+            buf.write_string("\n")
           _ => ()
         }
       }
@@ -296,26 +304,28 @@ fn indented_code_block_value_with_line_stripper(
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          IndentationToken
-          | HtmlBlockOpenToken
-          | HtmlTextToken
-          | CodeFenceOpenToken
-          | CodeTextToken
-          | CodeFenceCloseToken
-          | ListMarkerToken
-          | OrderedListMarkerToken
-          | StarToken
-          | BacktickToken
-          | TextToken => {
+          @syntax.IndentationToken
+          | @syntax.HtmlBlockOpenToken
+          | @syntax.HtmlTextToken
+          | @syntax.CodeFenceOpenToken
+          | @syntax.CodeTextToken
+          | @syntax.CodeFenceCloseToken
+          | @syntax.ListMarkerToken
+          | @syntax.OrderedListMarkerToken
+          | @syntax.StarToken
+          | @syntax.BacktickToken
+          | @syntax.TextToken => {
             in_code = true
             if first_indented_token is None {
               first_indented_token = Some(token)
             }
             line_parts.push(token.text().to_owned())
           }
-          BlankLineToken if in_code => {
+          @syntax.BlankLineToken if in_code => {
             flush_indented_line()
             let spaces = blank_line_spaces(token.text().to_owned())
             if @line_metrics.count_leading_indent(spaces) >= 4 {
@@ -323,7 +333,7 @@ fn indented_code_block_value_with_line_stripper(
             }
             buf.write_string("\n")
           }
-          NewlineToken if in_code => {
+          @syntax.NewlineToken if in_code => {
             flush_indented_line()
             buf.write_string("\n")
           }
@@ -352,10 +362,10 @@ fn indented_code_block_value(
 ///|
 /// Position-independent indented-form check on a green `CstNode`.
 fn code_block_is_indented_form_green(node : @seam.CstNode) -> Bool {
-  match node.token_of_kind(CodeFenceOpenToken.to_raw()) {
+  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
     None => true
     Some(_) =>
-      match node.token_of_kind(IndentationToken.to_raw()) {
+      match node.token_of_kind(@syntax.IndentationToken.to_raw()) {
         Some(indent) => @line_metrics.count_leading_indent(indent.text()) >= 4
         None => false
       }
@@ -369,12 +379,15 @@ fn fenced_code_block_value_green(node : @seam.CstNode) -> String {
   for element in node.elements() {
     match element {
       @seam.CstElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          CodeFenceOpenToken => in_code = true
-          CodeFenceCloseToken => in_code = false
-          CodeTextToken if in_code => buf.write_stringview(token.text())
-          NewlineToken | BlankLineToken if in_code => buf.write_string("\n")
+          @syntax.CodeFenceOpenToken => in_code = true
+          @syntax.CodeFenceCloseToken => in_code = false
+          @syntax.CodeTextToken if in_code => buf.write_stringview(token.text())
+          @syntax.NewlineToken | @syntax.BlankLineToken if in_code =>
+            buf.write_string("\n")
           _ => ()
         }
       }
@@ -406,24 +419,26 @@ fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {
   for element in node.elements() {
     match element {
       @seam.CstElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         match token_kind {
-          IndentationToken
-          | HtmlBlockOpenToken
-          | HtmlTextToken
-          | CodeFenceOpenToken
-          | CodeTextToken
-          | CodeFenceCloseToken
-          | ListMarkerToken
-          | OrderedListMarkerToken
-          | StarToken
-          | BacktickToken
-          | TextToken => {
+          @syntax.IndentationToken
+          | @syntax.HtmlBlockOpenToken
+          | @syntax.HtmlTextToken
+          | @syntax.CodeFenceOpenToken
+          | @syntax.CodeTextToken
+          | @syntax.CodeFenceCloseToken
+          | @syntax.ListMarkerToken
+          | @syntax.OrderedListMarkerToken
+          | @syntax.StarToken
+          | @syntax.BacktickToken
+          | @syntax.TextToken => {
             in_code = true
             has_indented_token = true
             line_buf.write_stringview(token.text())
           }
-          BlankLineToken if in_code => {
+          @syntax.BlankLineToken if in_code => {
             flush_indented_line()
             let spaces = blank_line_spaces(token.text().to_owned())
             if @line_metrics.count_leading_indent(spaces) >= 4 {
@@ -431,7 +446,7 @@ fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {
             }
             buf.write_string("\n")
           }
-          NewlineToken if in_code => {
+          @syntax.NewlineToken if in_code => {
             flush_indented_line()
             buf.write_string("\n")
           }

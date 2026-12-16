@@ -10,6 +10,8 @@ pub fn is_unicode_punctuation_or_symbol(Char) -> Bool
 
 pub fn iter_commonmark_named_entities() -> Iter[(String, String)]
 
+pub fn strip_backslash_escapes(String) -> String
+
 // Errors
 
 // Types and methods

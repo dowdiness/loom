@@ -101,7 +101,7 @@ fn assert_test_edit_matches_full_parse(
   old_source : String,
   edit : TestEdit,
   new_source : String,
-  language : @loom.Language[Token, SyntaxKind],
+  language : @loom.Language[@token.Token, @syntax.SyntaxKind],
 ) -> Int32 raise {
   let changes = test_edit_to_changes(old_source, edit, new_source)
   @testing.assert_changes_match_full_parse(
@@ -137,7 +137,9 @@ fn wbtest_lexer_diagnostic_at(
 
 ///|
 #warnings("-unused_value")
-fn wbtest_build_starts(tokens : Array[@loom.TokenInfo[Token]]) -> Array[Int32] {
+fn wbtest_build_starts(
+  tokens : Array[@loom.TokenInfo[@token.Token]],
+) -> Array[Int32] {
   let starts : Array[Int32] = Array(capacity=tokens.length())
   let mut offset = 0
   for info in tokens {

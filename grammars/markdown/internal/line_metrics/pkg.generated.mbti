@@ -16,6 +16,8 @@ pub fn count_leading_indent(StringView) -> Int32
 
 pub fn count_ordered_marker_digits(String, Int32) -> Int32
 
+pub fn is_valid_thematic_break_markers(StringView) -> Bool
+
 pub fn leading_indent_columns_from(StringView, Int32) -> Int32
 
 pub fn leading_indent_end_offset_and_column(String, Int32, Int32) -> (Int32, Int32)
@@ -29,6 +31,10 @@ pub fn line_start_offset_before(String, Int32) -> Int32
 pub fn list_marker_body_end_offset(String, ordered~ : Bool) -> Int32?
 
 pub fn next_tab_stop(Int32) -> Int32
+
+pub fn parse_setext_underline_depth(StringView) -> Int32?
+
+pub fn skip_leading_spaces(String, Int32) -> Int32
 
 pub fn strip_visual_columns(String, Int32, Int32) -> String
 

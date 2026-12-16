@@ -18,7 +18,7 @@ fn markdown_test_observations(
 
 ///|
 fn markdown_test_find_link_node(node : @seam.SyntaxNode) -> @seam.SyntaxNode? {
-  if @markdown.SyntaxKind::from_raw(node.kind()) == LinkNode {
+  if @syntax.SyntaxKind::from_raw(node.kind()) == LinkNode {
     return Some(node)
   }
   for element in node.elements() {

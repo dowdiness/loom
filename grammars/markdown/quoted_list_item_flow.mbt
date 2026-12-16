@@ -2,18 +2,18 @@
 /// Inspect content only after the enclosing quote's complete physical prefix.
 /// Indentation belongs to the list item, not to its paragraph continuation.
 fn quoted_list_item_next_line_starts_block(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   quote : BlockQuoteLineContext,
 ) -> Bool {
   ctx.lookahead(() => {
     guard ctx.peek() is Newline else { return false }
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
     guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
       is Some(_) else {
       return false
     }
     if ctx.peek() is Indentation(_) {
-      ctx.bump(IndentationToken)
+      ctx.bump(@syntax.IndentationToken)
     }
     is_block_boundary(ctx.peek()) ||
     current_line_is_link_reference_definition(ctx)
@@ -24,12 +24,12 @@ fn quoted_list_item_next_line_starts_block(
 /// Consume quote-owned separators transactionally. A blank quoted line is
 /// provisional until the following block meets the item's content indent.
 fn consume_quoted_list_item_block_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   quote : BlockQuoteLineContext,
   content_indent : Int32,
 ) -> (Int32, Int32)? {
   if ctx.peek() is Newline {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
   }
   while true {
     guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
@@ -37,7 +37,7 @@ fn consume_quoted_list_item_block_prefix(
       return None
     }
     if ctx.peek() is BlankLine {
-      ctx.bump(BlankLineToken)
+      ctx.bump(@syntax.BlankLineToken)
       continue
     }
     return if ctx.peek() is Indentation(_) &&
@@ -52,7 +52,7 @@ fn consume_quoted_list_item_block_prefix(
 
 ///|
 fn parse_quoted_list_item_flow(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   item : ListItemFlowContext,
   quote : BlockQuoteLineContext,
 ) -> Unit {
@@ -119,8 +119,8 @@ fn parse_quoted_list_item_flow(
         parse_link_reference_definition(ctx)
       _ =>
         ignore(
-          ctx.node(ParagraphNode, fn() {
-            ctx.bump(IndentationToken)
+          ctx.node(@syntax.ParagraphNode, fn() {
+            ctx.bump(@syntax.IndentationToken)
             parse_list_item_inline_content(
               ctx,
               item.content_indent,

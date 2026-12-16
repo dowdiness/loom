@@ -3,7 +3,9 @@ let markdown_root_reuse_scope : @loom.ReuseScope = @loom.ReuseScope((0, 0))
 
 ///|
 /// Root entry point for the Markdown parser.
-fn parse_root(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_root(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+) -> Unit {
   ctx.with_reuse_scope(markdown_root_reuse_scope, fn() {
     parse_markdown_document_blocks(ctx)
   })
@@ -33,7 +35,7 @@ fn BlockQuoteLineContext::reuse_scope(
 ///|
 /// Parse the document: a sequence of blocks until EOF.
 fn parse_markdown_document_blocks(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   while ctx.peek() != EOF {
     parse_block(ctx)
@@ -110,14 +112,14 @@ fn physical_quote_depth(
 
 ///|
 fn prefixed_root_block_starts(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Bool {
   match ctx.peek() {
     Indentation(_) if current_token_leading_indent(ctx) <= 3 =>
       match ctx.peek_ahead(1) {
         ListMarker | OrderedListMarker(_) =>
           ctx.lookahead(() => {
-            ctx.bump(IndentationToken)
+            ctx.bump(@syntax.IndentationToken)
             token_breaks_paragraph_after_newline(ctx.peek()) &&
             !setext_list_marker_line_ends_after_marker(ctx)
           })
@@ -134,16 +136,16 @@ fn prefixed_root_block_starts(
 
 ///|
 fn next_prefix_requires_root_block_dispatch(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Bool {
   ctx.lookahead(() => {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
     prefixed_root_block_starts(ctx)
   })
 }
 
 ///|
-fn block_token_fact(token : Token) -> BlockTokenFact {
+fn block_token_fact(token : @token.Token) -> BlockTokenFact {
   match token {
     ThematicBreak => FactThematicBreak
     HeadingMarker(_) => FactHeading
@@ -162,7 +164,7 @@ fn block_token_fact(token : Token) -> BlockTokenFact {
 
 ///|
 fn observe_root_block_start(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> BlockLineFacts {
   let current = ctx.peek()
   let current_fact = if current_line_is_link_reference_definition(ctx) {
@@ -202,16 +204,16 @@ fn current_line_prefix(prefixed : Bool) -> LinePrefix? {
 
 ///|
 fn parse_over_indented_html_paragraph(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   // Consume all remaining HtmlText lines so the lexer's HTML mode doesn't
   // leave unconsumed tokens in the stream.
-  let _ = ctx.node(ParagraphNode, fn() {
-    ctx.bump(TextToken)
+  let _ = ctx.node(@syntax.ParagraphNode, fn() {
+    ctx.bump(@syntax.TextToken)
     while ctx.peek() is Newline {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
       match ctx.peek() {
-        HtmlText(_) => ctx.bump(TextToken)
+        HtmlText(_) => ctx.bump(@syntax.TextToken)
         _ => break
       }
     }
@@ -220,7 +222,7 @@ fn parse_over_indented_html_paragraph(
 
 ///|
 fn execute_root_block_start(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   action : BlockStartAction,
 ) -> Unit {
   match action {
@@ -247,12 +249,12 @@ fn execute_root_block_start(
       }
     }
     StartMarkerParagraph => {
-      ctx.bump(TextToken)
+      ctx.bump(@syntax.TextToken)
       parse_paragraph(ctx)
     }
     StartOverIndentedHtmlParagraph => parse_over_indented_html_paragraph(ctx)
-    ConsumeBlankLine => ctx.bump(BlankLineToken)
-    ConsumeNewline => ctx.bump(NewlineToken)
+    ConsumeBlankLine => ctx.bump(@syntax.BlankLineToken)
+    ConsumeNewline => ctx.bump(@syntax.NewlineToken)
     EndOfInput => ()
     SetextUnderline => abort("setext underline is not a root block action")
   }
@@ -262,7 +264,9 @@ fn execute_root_block_start(
 
 ///|
 /// Parse a single block. Dispatches based on the current token.
-fn parse_block(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_block(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+) -> Unit {
   if current_line_has_invalid_reference_definition_angle_destination(ctx) {
     parse_invalid_reference_definition_angle_destination_paragraph(ctx)
     return
@@ -280,7 +284,7 @@ fn parse_block(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 
 ///|
 fn decide_setext_continuation(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> ContinuationDecision[BlockContinuationAction] {
   let at_newline = ctx.peek() is Newline
   let setext_underline = at_newline &&
@@ -312,7 +316,7 @@ fn decide_setext_continuation(
 /// False positives are safe because the full parser validates candidates;
 /// false negatives would change document structure.
 fn[T : InlineContinuationAction] inline_container_has_setext_candidate(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   policy : InlineParsePolicy,
   decide : () -> ContinuationDecision[T],
   initial_indentation_prefix : Bool,
@@ -321,7 +325,7 @@ fn[T : InlineContinuationAction] inline_container_has_setext_candidate(
 ) -> Bool {
   ctx.lookahead(() => {
     if initial_indentation_prefix {
-      ctx.bump(IndentationToken)
+      ctx.bump(@syntax.IndentationToken)
     }
     while true {
       while !token_is_inline_end(ctx.peek(), policy) {
@@ -349,7 +353,7 @@ fn[T : InlineContinuationAction] inline_container_has_setext_candidate(
 ///|
 /// Keep this policy and decision in sync with `try_parse_setext_heading`.
 fn root_paragraph_has_setext_candidate(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   prefix : LinePrefix?,
 ) -> Bool {
   inline_container_has_setext_candidate(
@@ -364,13 +368,13 @@ fn root_paragraph_has_setext_candidate(
 
 ///|
 fn try_parse_setext_heading(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   prefix : LinePrefix?,
 ) -> Bool {
   ctx.try_parse(fn() raise @loom.Backtrack {
-    let _ = ctx.node(HeadingNode, fn() raise @loom.Backtrack {
+    let _ = ctx.node(@syntax.HeadingNode, fn() raise @loom.Backtrack {
       match prefix {
-        Some(_) => ctx.bump(IndentationToken)
+        Some(_) => ctx.bump(@syntax.IndentationToken)
         None => ()
       }
       parse_indexed_inline_container(ctx, InlineParsePolicy::setext_heading(), () => {
@@ -391,13 +395,13 @@ fn try_parse_setext_heading(
 ///|
 /// Keep the underline distinct so lowering can recover heading depth.
 fn consume_setext_underline_after_newline(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   allow_list_marker~ : Bool,
   min_indent~ : Int32,
 ) -> Bool {
   if setext_underline_depth_after_newline(ctx, allow_list_marker~, min_indent~)
     is Some(_) {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
     emit_setext_underline_line(ctx)
     true
   } else {
@@ -407,15 +411,15 @@ fn consume_setext_underline_after_newline(
 
 ///|
 fn emit_setext_underline_line(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   while !(ctx.peek() is Newline) &&
         !(ctx.peek() is BlankLine) &&
         ctx.peek() != EOF {
     match ctx.peek() {
-      Indentation(_) => ctx.bump(IndentationToken)
+      Indentation(_) => ctx.bump(@syntax.IndentationToken)
       Text(_) | ThematicBreak | ListMarker =>
-        ctx.bump(SetextHeadingUnderlineToken)
+        ctx.bump(@syntax.SetextHeadingUnderlineToken)
       _ => ctx.bump_as_error()
     }
   }
@@ -424,33 +428,35 @@ fn emit_setext_underline_line(
 ///|
 /// Parse a heading: HeadingMarker followed by inline content.
 fn parse_heading_with_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   prefix : LinePrefix?,
 ) -> Unit {
-  let _ = ctx.node(HeadingNode, fn() {
+  let _ = ctx.node(@syntax.HeadingNode, fn() {
     match prefix {
-      Some(_) => ctx.bump(IndentationToken)
+      Some(_) => ctx.bump(@syntax.IndentationToken)
       None => ()
     }
-    ctx.bump(AtxHeadingMarkerToken)
+    ctx.bump(@syntax.AtxHeadingMarkerToken)
     parse_indexed_inline_container_without_continuation(
       ctx,
       InlineParsePolicy::line_bound(),
     )
     if ctx.peek() is Newline {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
     }
   })
 }
 
 ///|
-fn parse_heading(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_heading(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+) -> Unit {
   parse_heading_with_prefix(ctx, None)
 }
 
 ///|
 fn observe_continuation_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   offset : Int32,
 ) -> ContinuationPrefixKind {
   let next = ctx.peek_ahead(offset)
@@ -480,18 +486,18 @@ fn observe_continuation_prefix(
 /// it on that line are text too: in `a\n    + - b` the `- ` cannot start a
 /// list in the middle of the paragraph.
 fn emit_same_line_prefix_tail_as_text(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   while true {
     match ctx.peek() {
       ListMarker | OrderedListMarker(_) | BlockQuoteMarker | HeadingMarker(_) =>
-        ctx.bump(TextToken)
+        ctx.bump(@syntax.TextToken)
       Text(text) if !direct_list_item_text_has_non_blank_content(text) &&
         ctx.peek_ahead(1)
         is (ListMarker
         | OrderedListMarker(_)
         | BlockQuoteMarker
-        | HeadingMarker(_)) => ctx.bump(TextToken)
+        | HeadingMarker(_)) => ctx.bump(@syntax.TextToken)
       _ => break
     }
   }
@@ -499,27 +505,31 @@ fn emit_same_line_prefix_tail_as_text(
 
 ///|
 fn emit_paragraph_continuation_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   kind : ContinuationPrefixKind,
 ) -> Unit {
   match kind {
     IndentedStructuralPrefix => {
-      ctx.bump(TextToken)
+      ctx.bump(@syntax.TextToken)
       if ctx.peek() is HtmlBlockOpen(_) {
-        let _ = ctx.node(InlineHtmlNode, fn() { ctx.bump(TextToken) })
+        let _ = ctx.node(@syntax.InlineHtmlNode, fn() {
+          ctx.bump(@syntax.TextToken)
+        })
       } else {
-        ctx.bump(TextToken)
+        ctx.bump(@syntax.TextToken)
         emit_same_line_prefix_tail_as_text(ctx)
       }
     }
     ListMarkerPrefix => {
-      ctx.bump(TextToken)
+      ctx.bump(@syntax.TextToken)
       emit_same_line_prefix_tail_as_text(ctx)
     }
     // Non-interrupting open lines are raw inline HTML inside the paragraph,
     // not escaped text (CommonMark 148/187).
     InlineHtmlPrefix =>
-      ignore(ctx.node(InlineHtmlNode, fn() { ctx.bump(TextToken) }))
+      ignore(
+        ctx.node(@syntax.InlineHtmlNode, fn() { ctx.bump(@syntax.TextToken) }),
+      )
     NoPrefix => ()
   }
 }
@@ -554,47 +564,47 @@ impl InlineContinuationAction for BlockContinuationAction with fn apply(
   ctx,
 ) {
   match self {
-    ContinueNoPrefix => ctx.bump(NewlineToken)
+    ContinueNoPrefix => ctx.bump(@syntax.NewlineToken)
     ContinueIndentedStructuralPrefix => {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
       emit_paragraph_continuation_prefix(ctx, IndentedStructuralPrefix)
     }
     ContinueListMarkerPrefix => {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
       emit_paragraph_continuation_prefix(ctx, ListMarkerPrefix)
     }
     ContinueInlineHtmlPrefix => {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
       emit_paragraph_continuation_prefix(ctx, InlineHtmlPrefix)
     }
     ContinueIndentationPrefix => {
-      ctx.bump(NewlineToken)
-      ctx.bump(IndentationToken)
+      ctx.bump(@syntax.NewlineToken)
+      ctx.bump(@syntax.IndentationToken)
       match ctx.peek() {
         ListMarker | OrderedListMarker(_) | HeadingMarker(_) => {
-          ctx.bump(TextToken)
+          ctx.bump(@syntax.TextToken)
           emit_same_line_prefix_tail_as_text(ctx)
         }
         _ => ()
       }
     }
     ContinueOrderedMarkerAsText => {
-      ctx.bump(NewlineToken)
-      ctx.bump(TextToken)
+      ctx.bump(@syntax.NewlineToken)
+      ctx.bump(@syntax.TextToken)
       emit_same_line_prefix_tail_as_text(ctx)
     }
     ContinueQuoteMarker(prefix) => {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
       match ctx.peek() {
         Indentation(_) if ctx.peek_ahead(1) is BlockQuoteMarker =>
-          ctx.bump(IndentationToken)
+          ctx.bump(@syntax.IndentationToken)
         _ => ()
       }
-      ctx.bump(BlockQuoteMarkerToken)
+      ctx.bump(@syntax.BlockQuoteMarkerToken)
       emit_paragraph_continuation_prefix(ctx, prefix)
     }
     ContinueQuoteLazy(prefix) => {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
       emit_paragraph_continuation_prefix(ctx, prefix)
     }
   }
@@ -602,12 +612,12 @@ impl InlineContinuationAction for BlockContinuationAction with fn apply(
 
 ///|
 fn next_token_after_newline_is_lone_list_marker(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Bool {
   match ctx.peek_ahead(1) {
     ListMarker | OrderedListMarker(_) =>
       ctx.lookahead(() => {
-        ctx.bump(NewlineToken)
+        ctx.bump(@syntax.NewlineToken)
         setext_list_marker_line_ends_after_marker(ctx)
       })
     _ => false
@@ -616,8 +626,8 @@ fn next_token_after_newline_is_lone_list_marker(
 
 ///|
 fn next_line_is_over_indented_atx(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  next : Token,
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  next : @token.Token,
 ) -> Bool {
   match next {
     Indentation(text) if @line_metrics.count_leading_indent(text) >= 4 =>
@@ -628,7 +638,7 @@ fn next_line_is_over_indented_atx(
 
 ///|
 fn decide_root_paragraph_continuation(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> ContinuationDecision[BlockContinuationAction] {
   let at_newline = ctx.peek() is Newline
   let next = ctx.peek_ahead(1)
@@ -660,32 +670,34 @@ fn decide_root_paragraph_continuation(
 /// Parse a paragraph: inline content possibly spanning multiple lines.
 /// Continues across Newline tokens if the next token is not a block marker.
 fn parse_paragraph_with_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   prefix : LinePrefix?,
 ) -> Unit {
-  let _ = ctx.node(ParagraphNode, fn() {
+  let _ = ctx.node(@syntax.ParagraphNode, fn() {
     match prefix {
-      Some(_) => ctx.bump(IndentationToken)
+      Some(_) => ctx.bump(@syntax.IndentationToken)
       None => ()
     }
     parse_indexed_inline_container(ctx, InlineParsePolicy::paragraph(), () => {
       decide_root_paragraph_continuation(ctx)
     })
     if ctx.peek() is Newline {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
     }
   })
 }
 
 ///|
-fn parse_paragraph(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_paragraph(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+) -> Unit {
   parse_paragraph_with_prefix(ctx, None)
 }
 
 ///|
 fn block_quote_marker_offset_after_newline(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  next : Token,
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  next : @token.Token,
 ) -> Int32? {
   match next {
     BlockQuoteMarker => Some(2)
@@ -702,7 +714,7 @@ fn block_quote_marker_offset_after_newline(
 
 ///|
 fn block_quote_prefixed_block_start(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Bool {
   match ctx.peek_ahead(1) {
     Indentation(_) =>
@@ -716,7 +728,7 @@ fn block_quote_prefixed_block_start(
 
 ///|
 fn decide_block_quote_paragraph_continuation(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> ContinuationDecision[BlockContinuationAction] {
   let at_newline = ctx.peek() is Newline
   let next = ctx.peek_ahead(1)
@@ -762,7 +774,7 @@ fn decide_block_quote_paragraph_continuation(
 /// open paragraph, and an unquoted line is a lazy continuation. The item only
 /// declines continuation while it has no paragraph content to continue.
 fn decide_block_quote_list_item_continuation(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   quote_context : BlockQuoteLineContext,
   has_paragraph_content : Bool,
 ) -> ContinuationDecision[RepeatedNestedBlockQuoteContinuation] {
@@ -780,7 +792,7 @@ fn decide_block_quote_list_item_continuation(
 
 ///|
 fn parse_block_quote_paragraph(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   parse_block_quote_paragraph_with_continuation(ctx, () => {
     decide_block_quote_paragraph_continuation(ctx)
@@ -789,16 +801,16 @@ fn parse_block_quote_paragraph(
 
 ///|
 fn consume_quoted_setext_underline_line(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
-  ctx.bump(NewlineToken)
-  ctx.bump(BlockQuoteMarkerToken)
+  ctx.bump(@syntax.NewlineToken)
+  ctx.bump(@syntax.BlockQuoteMarkerToken)
   emit_setext_underline_line(ctx)
 }
 
 ///|
 fn decide_block_quote_heading_continuation(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> ContinuationDecision[BlockContinuationAction] {
   let at_newline = ctx.peek() is Newline
   let next = ctx.peek_ahead(1)
@@ -832,7 +844,7 @@ fn decide_block_quote_heading_continuation(
 
 ///|
 fn try_parse_block_quote_setext_heading(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Bool {
   try_parse_block_quote_setext_heading_with_continuation(
     ctx,
@@ -844,12 +856,16 @@ fn try_parse_block_quote_setext_heading(
 
 ///|
 fn consume_quoted_list_item_separator_if_matching(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  matches_marker : (@loom.SyntaxContext[Token, SyntaxKind], Int32, Int32) -> Bool,
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  matches_marker : (
+    @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+    Int32,
+    Int32,
+  ) -> Bool,
   quote : BlockQuoteLineContext,
 ) -> (Int32, Int32)? {
   if ctx.peek() is Newline {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
   }
   guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
     is Some((content_column, marker_end_column)) else {
@@ -858,7 +874,7 @@ fn consume_quoted_list_item_separator_if_matching(
   let mut content_column = content_column
   let mut marker_end_column = marker_end_column
   while ctx.peek() is BlankLine {
-    ctx.bump(BlankLineToken)
+    ctx.bump(@syntax.BlankLineToken)
     guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
       is Some((next_content_column, next_marker_end_column)) else {
       return None
@@ -875,8 +891,12 @@ fn consume_quoted_list_item_separator_if_matching(
 
 ///|
 fn block_quote_list_continuation_columns(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  matches_marker : (@loom.SyntaxContext[Token, SyntaxKind], Int32, Int32) -> Bool,
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  matches_marker : (
+    @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+    Int32,
+    Int32,
+  ) -> Bool,
   quote : BlockQuoteLineContext,
 ) -> (Int32, Int32)? {
   ctx.lookahead(() => {
@@ -886,17 +906,21 @@ fn block_quote_list_continuation_columns(
 
 ///|
 fn parse_block_quote_marker_scoped_list(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  list_kind : SyntaxKind,
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  list_kind : @syntax.SyntaxKind,
   content_column : Int32,
   marker_end_column : Int32,
-  marker_matches : (@loom.SyntaxContext[Token, SyntaxKind], Int32, Int32) -> Bool,
-  parse_item : (@loom.SyntaxContext[Token, SyntaxKind]) -> Unit,
+  marker_matches : (
+    @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+    Int32,
+    Int32,
+  ) -> Bool,
+  parse_item : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> Unit,
   quote : BlockQuoteLineContext,
 ) -> Unit {
   let scope = @loom.ReuseScope(
     (
-      if list_kind is UnorderedListNode {
+      if list_kind is @syntax.UnorderedListNode {
         10
       } else {
         11
@@ -932,7 +956,7 @@ fn parse_block_quote_marker_scoped_list(
 
 ///|
 fn current_block_quote_list_marker_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_column : Int32,
   marker_end_column : Int32,
 ) -> Int32? {
@@ -949,7 +973,7 @@ fn current_block_quote_list_marker_indent(
       ctx.lookahead(() => {
         let marker_column = marker_end_column +
           @line_metrics.leading_indent_columns_from(text, marker_end_column)
-        ctx.bump(IndentationToken)
+        ctx.bump(@syntax.IndentationToken)
         match ctx.peek() {
           ListMarker | OrderedListMarker(_) =>
             Some(marker_column - content_column)
@@ -962,8 +986,8 @@ fn current_block_quote_list_marker_indent(
 
 ///|
 fn block_quote_unordered_marker_matches_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  opening_marker : UnorderedListMarker,
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  opening_marker : @token.UnorderedListMarker,
   min_indent : Int32,
   content_column : Int32,
   marker_end_column : Int32,
@@ -977,8 +1001,8 @@ fn block_quote_unordered_marker_matches_at_min_indent(
 
 ///|
 fn block_quote_ordered_marker_matches_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  opening_marker : OrderedListMarker,
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  opening_marker : @token.OrderedListMarker,
   min_indent : Int32,
   content_column : Int32,
   marker_end_column : Int32,
@@ -992,7 +1016,7 @@ fn block_quote_ordered_marker_matches_at_min_indent(
 
 ///|
 fn parse_block_quote_list_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
   content_column : Int32,
   marker_end_column : Int32,
@@ -1003,7 +1027,7 @@ fn parse_block_quote_list_at_min_indent(
     Some(opening_marker) =>
       parse_block_quote_marker_scoped_list(
         ctx,
-        UnorderedListNode,
+        @syntax.UnorderedListNode,
         content_column,
         marker_end_column,
         (ctx, content_column, marker_end_column) => {
@@ -1020,7 +1044,7 @@ fn parse_block_quote_list_at_min_indent(
 
 ///|
 fn parse_block_quote_list(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_column : Int32,
   marker_end_column : Int32,
   ownership : BlockQuotePrefixOwnership,
@@ -1033,7 +1057,7 @@ fn parse_block_quote_list(
 
 ///|
 fn parse_block_quote_ordered_list_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
   content_column : Int32,
   marker_end_column : Int32,
@@ -1044,7 +1068,7 @@ fn parse_block_quote_ordered_list_at_min_indent(
     Some(opening_marker) =>
       parse_block_quote_marker_scoped_list(
         ctx,
-        OrderedListNode,
+        @syntax.OrderedListNode,
         content_column,
         marker_end_column,
         (ctx, content_column, marker_end_column) => {
@@ -1061,7 +1085,7 @@ fn parse_block_quote_ordered_list_at_min_indent(
 
 ///|
 fn parse_block_quote_ordered_list(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_column : Int32,
   marker_end_column : Int32,
   ownership : BlockQuotePrefixOwnership,
@@ -1076,7 +1100,7 @@ fn parse_block_quote_ordered_list(
 /// A list item inside a blockquote: its own line is parsed like any other
 /// item, but its paragraph continuation follows the quote's line rule.
 fn parse_block_quote_list_item(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   quote_depth : Int32,
 ) -> Unit {
@@ -1089,7 +1113,7 @@ fn parse_block_quote_list_item(
 
 ///|
 fn parse_block_quote_ordered_list_item(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
   quote_depth : Int32,
 ) -> Unit {
@@ -1102,7 +1126,7 @@ fn parse_block_quote_ordered_list_item(
 
 ///|
 fn current_block_quote_marker_columns(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> (Int32, Int32) {
   let marker_text = ctx.current_text()
   let marker_start = marker_text.start_offset()
@@ -1125,7 +1149,7 @@ fn current_block_quote_marker_columns(
 
 ///|
 fn current_quoted_content_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   columns : (Int32, Int32),
 ) -> Int32 {
   let (content_column, marker_end_column) = columns
@@ -1139,7 +1163,7 @@ fn current_quoted_content_indent(
 
 ///|
 fn parse_block_quote_after_marker(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_column : Int32,
   marker_end_column : Int32,
   ownership : BlockQuotePrefixOwnership,
@@ -1164,7 +1188,7 @@ fn parse_block_quote_after_marker(
         depth: quote_depth,
       })
     ListMarker => {
-      ctx.bump(TextToken)
+      ctx.bump(@syntax.TextToken)
       parse_block_quote_paragraph(ctx)
     }
     OrderedListMarker(_) if current_block_quote_list_marker_indent(
@@ -1181,7 +1205,7 @@ fn parse_block_quote_after_marker(
         depth: quote_depth,
       })
     OrderedListMarker(_) => {
-      ctx.bump(TextToken)
+      ctx.bump(@syntax.TextToken)
       parse_block_quote_paragraph(ctx)
     }
     BlockQuoteMarker => parse_block_quote_with_prefix(ctx, None, ownership)
@@ -1234,8 +1258,8 @@ fn parse_block_quote_after_marker(
       }
     }
     HtmlBlockOpen(_) => parse_html_block(ctx, None, HtmlBlockQuote)
-    Newline => ctx.bump(NewlineToken)
-    BlankLine => ctx.bump(BlankLineToken)
+    Newline => ctx.bump(@syntax.NewlineToken)
+    BlankLine => ctx.bump(@syntax.BlankLineToken)
     EOF => ()
     _ =>
       if !try_parse_block_quote_setext_heading(ctx) {
@@ -1248,7 +1272,7 @@ fn parse_block_quote_after_marker(
 /// The indentation's width depends on its physical start column once it
 /// holds a tab, as after `> ` in `> \t> a`, so measure it from there.
 fn prefixed_block_quote_marker(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
 ) -> Bool {
   guard ctx.peek() is Indentation(_) && ctx.peek_ahead(1) is BlockQuoteMarker else {
@@ -1270,21 +1294,21 @@ fn prefixed_block_quote_marker(
 
 ///|
 fn consume_block_quote_child_separator(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   ownership : BlockQuotePrefixOwnership,
 ) -> Unit {
   if ctx.peek() is Newline &&
     ctx.lookahead(() => {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
       consume_current_block_quote_marker(ctx, ownership) is Some(_)
     }) {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
   }
 }
 
 ///|
 fn parse_block_quote_with_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   prefix : LinePrefix?,
   ownership : BlockQuotePrefixOwnership,
 ) -> Unit {
@@ -1298,13 +1322,13 @@ fn parse_block_quote_with_prefix(
     if try_parse_repeated_nested_block_quote(ctx, prefix, ownership) {
       ()
     } else {
-      let _ = ctx.node(BlockQuoteNode, fn() {
+      let _ = ctx.node(@syntax.BlockQuoteNode, fn() {
         // A list item owns its content indentation, which can exceed the root
         // blockquote limit of three columns. Consume that structural prefix inside
         // the quote before entering the marker loop; otherwise this parser returns
         // successfully without advancing and its caller repeats forever.
         match prefix {
-          Some(_) => ctx.bump(IndentationToken)
+          Some(_) => ctx.bump(@syntax.IndentationToken)
           None => ()
         }
         let mut opening = true
@@ -1336,7 +1360,9 @@ fn parse_block_quote_with_prefix(
 }
 
 ///|
-fn parse_block_quote(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_block_quote(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+) -> Unit {
   parse_block_quote_with_prefix(ctx, None, Root)
 }
 
@@ -1344,25 +1370,27 @@ fn parse_block_quote(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 /// Consume the separator after a list item, including blank-line separators
 /// that keep the following matching marker in the same loose list.
 fn consume_list_item_separator_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  opening_marker : UnorderedListMarker,
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  opening_marker : @token.UnorderedListMarker,
   min_indent : Int32,
 ) -> Unit {
   if ctx.peek() is Newline {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
   }
   if blank_line_run_is_followed_by_matching_list_marker_at_min_indent(
       ctx, opening_marker, min_indent,
     ) {
     while ctx.peek() is BlankLine {
-      ctx.bump(BlankLineToken)
+      ctx.bump(@syntax.BlankLineToken)
     }
   }
 }
 
 ///|
 /// Parse an unordered list: one or more ListItems using the same marker metadata.
-fn parse_list(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_list(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+) -> Unit {
   parse_list_at_min_indent(ctx, 0)
 }
 
@@ -1371,13 +1399,13 @@ fn parse_list(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 /// content column into the first nested item so later continuation checks use
 /// the nested marker's actual source column.
 priv enum ListKind {
-  Unordered(UnorderedListMarker)
-  Ordered(OrderedListMarker)
+  Unordered(@token.UnorderedListMarker)
+  Ordered(@token.OrderedListMarker)
 }
 
 ///|
 fn list_kind_matches_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   kind : ListKind,
   min_indent : Int32,
 ) -> Bool {
@@ -1391,7 +1419,7 @@ fn list_kind_matches_at_min_indent(
 
 ///|
 fn consume_list_item_separator_for_kind(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   kind : ListKind,
   min_indent : Int32,
 ) -> Unit {
@@ -1407,7 +1435,7 @@ fn consume_list_item_separator_for_kind(
 
 ///|
 fn parse_list_item_for_kind(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   kind : ListKind,
   first_item_marker_start_column : Int32?,
 ) -> Unit {
@@ -1425,7 +1453,7 @@ fn parse_list_item_for_kind(
 
 ///|
 fn parse_list_items_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   kind : ListKind,
   min_indent : Int32,
   first_item_marker_start_column : Int32?,
@@ -1452,7 +1480,7 @@ fn parse_list_items_at_min_indent(
 
 ///|
 fn parse_list_at_min_indent_with_first_item_column(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
   first_item_marker_start_column : Int32?,
 ) -> Unit {
@@ -1460,7 +1488,7 @@ fn parse_list_at_min_indent_with_first_item_column(
     (40, min_indent, first_item_marker_start_column.unwrap_or(-1)),
   )
   ctx.with_reuse_scope(scope, fn() {
-    let _ = ctx.node(UnorderedListNode, fn() {
+    let _ = ctx.node(@syntax.UnorderedListNode, fn() {
       match current_unordered_list_marker(ctx) {
         Some(opening_marker) =>
           parse_list_items_at_min_indent(
@@ -1477,7 +1505,7 @@ fn parse_list_at_min_indent_with_first_item_column(
 
 ///|
 fn parse_list_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
 ) -> Unit {
   parse_list_at_min_indent_with_first_item_column(ctx, min_indent, None)
@@ -1485,7 +1513,7 @@ fn parse_list_at_min_indent(
 
 ///|
 fn parse_nested_list_at_current_marker(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
 ) -> Bool {
   guard current_list_marker_indent(ctx).map_or(false, indent => {
@@ -1520,10 +1548,10 @@ fn parse_nested_list_at_current_marker(
 
 ///|
 fn next_list_marker_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Int32? {
   ctx.lookahead(() => {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
     match ctx.peek() {
       ListMarker | OrderedListMarker(_) | Indentation(_) =>
         match ctx.peek() {
@@ -1542,7 +1570,7 @@ fn next_list_marker_indent(
 
 ///|
 fn parse_nested_list_item_flow(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
 ) -> Bool {
   let mut consumed = false
@@ -1552,7 +1580,7 @@ fn parse_nested_list_item_flow(
         if next_list_marker_indent(ctx).map_or(false, indent => {
             indent >= content_indent && indent <= content_indent + 3
           }) {
-          ctx.bump(NewlineToken)
+          ctx.bump(@syntax.NewlineToken)
           if parse_nested_list_at_current_marker(ctx, content_indent) {
             consumed = true
           }
@@ -1578,7 +1606,7 @@ fn text_leading_space_char_count(text : String) -> Int32 {
 
 ///|
 fn token_can_start_list_item_continuation_paragraph(
-  token : Token,
+  token : @token.Token,
   content_indent : Int32,
 ) -> Bool {
   match token {
@@ -1589,7 +1617,7 @@ fn token_can_start_list_item_continuation_paragraph(
 
 ///|
 fn token_can_continue_list_item_paragraph_after_newline(
-  token : Token,
+  token : @token.Token,
   allow_ordered_marker~ : Bool,
 ) -> Bool {
   match token {
@@ -1612,7 +1640,7 @@ priv struct ListItemFlowContext {
 
 ///|
 fn try_continue_empty_list_item_after_newline(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   context : ListItemFlowContext,
 ) -> Bool {
   guard ctx.peek() is Newline else { return false }
@@ -1631,7 +1659,7 @@ fn try_continue_empty_list_item_after_newline(
     _ => false
   }
   guard starts_continuation && !is_prefixed_thematic_break else { return false }
-  ctx.bump(NewlineToken)
+  ctx.bump(@syntax.NewlineToken)
   if current_line_is_link_reference_definition(ctx) {
     parse_link_reference_definition(ctx)
   } else if !try_parse_list_item_indented_flow_at(
@@ -1650,7 +1678,7 @@ fn try_continue_empty_list_item_after_newline(
 
 ///|
 fn try_continue_list_item_after_blank_line(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   context : ListItemFlowContext,
   allow_paragraph_continuation~ : Bool,
 ) -> Bool {
@@ -1660,10 +1688,10 @@ fn try_continue_list_item_after_blank_line(
   }
   ctx.try_parse(fn() raise @loom.Backtrack {
     if ctx.peek() is Newline {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
     }
     while ctx.peek() is BlankLine {
-      ctx.bump(BlankLineToken)
+      ctx.bump(@syntax.BlankLineToken)
     }
     match ctx.peek() {
       BlockQuoteMarker if current_token_text_has_min_leading_spaces(
@@ -1740,23 +1768,23 @@ fn try_continue_list_item_after_blank_line(
 
 ///|
 fn try_parse_list_item_quoted_blank_line_continuation(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   context : ListItemFlowContext,
 ) -> Bool {
   guard ctx.peek() is Newline && ctx.peek_ahead(1) is BlockQuoteMarker else {
     return false
   }
   ctx.try_parse(fn() raise @loom.Backtrack {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
     let mut saw_blank_line = false
     let mut marker_count = 0
     while ctx.peek() is BlockQuoteMarker {
-      ctx.bump(BlockQuoteMarkerToken)
+      ctx.bump(@syntax.BlockQuoteMarkerToken)
       marker_count = marker_count + 1
       if ctx.peek() is BlankLine {
         saw_blank_line = true
         while ctx.peek() is BlankLine {
-          ctx.bump(BlankLineToken)
+          ctx.bump(@syntax.BlankLineToken)
         }
         break
       }
@@ -1765,16 +1793,16 @@ fn try_parse_list_item_quoted_blank_line_continuation(
       raise @loom.Backtrack
     }
     while ctx.peek() is BlockQuoteMarker {
-      ctx.bump(BlockQuoteMarkerToken)
+      ctx.bump(@syntax.BlockQuoteMarkerToken)
     }
-    let _ = ctx.node(ParagraphNode, fn() {
+    let _ = ctx.node(@syntax.ParagraphNode, fn() {
       parse_list_item_inline_content(
         ctx,
         context.content_indent,
         allow_ordered_marker=context.allow_ordered_marker,
       )
       if ctx.peek() is Newline {
-        ctx.bump(NewlineToken)
+        ctx.bump(@syntax.NewlineToken)
       }
     })
   })
@@ -1783,13 +1811,13 @@ fn try_parse_list_item_quoted_blank_line_continuation(
 
 ///|
 fn try_parse_list_item_block_after_newline(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
   allow_prefixed_blocks~ : Bool,
 ) -> Bool {
   guard ctx.peek() is Newline else { return false }
   ctx.try_parse(fn() raise @loom.Backtrack {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
     match ctx.peek() {
       _ if !allow_prefixed_blocks &&
         current_line_is_link_reference_definition(ctx) &&
@@ -1809,7 +1837,7 @@ fn try_parse_list_item_block_after_newline(
 }
 
 ///|
-fn token_has_non_blank_inline_content(token : Token) -> Bool {
+fn token_has_non_blank_inline_content(token : @token.Token) -> Bool {
   match token {
     Text(text) => direct_list_item_text_has_non_blank_content(text)
     _ => true
@@ -1818,7 +1846,7 @@ fn token_has_non_blank_inline_content(token : Token) -> Bool {
 
 ///|
 fn list_item_line_starts_paragraph(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Bool {
   for i = 0 {
     let token = ctx.peek_ahead(i)
@@ -1834,7 +1862,7 @@ fn list_item_line_starts_paragraph(
 
 ///|
 fn next_prefix_is_list_marker_boundary(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
 ) -> Bool {
   match ctx.peek_ahead(1) {
@@ -1855,7 +1883,7 @@ fn next_prefix_is_list_marker_boundary(
 
 ///|
 fn prefixed_list_item_block_starts(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
 ) -> Bool {
   match ctx.peek() {
@@ -1882,11 +1910,11 @@ fn prefixed_list_item_block_starts(
 
 ///|
 fn next_prefix_requires_list_item_block_dispatch(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
 ) -> Bool {
   ctx.lookahead(() => {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
     match ctx.peek() {
       Indentation(_) if current_line_is_link_reference_definition(ctx) => false
       Indentation(_) => prefixed_list_item_block_starts(ctx, content_indent)
@@ -1897,7 +1925,7 @@ fn next_prefix_requires_list_item_block_dispatch(
 
 ///|
 fn decide_list_item_continuation(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
   allow_ordered_marker~ : Bool,
   has_paragraph_content~ : Bool,
@@ -1944,7 +1972,7 @@ fn gfm_task_marker_value(text : String) -> Bool {
 
 ///|
 fn gfm_task_has_following_content(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   follow_index : Int32,
 ) -> Bool {
   let first_is_whitespace = match ctx.peek_ahead(follow_index) {
@@ -1968,7 +1996,7 @@ fn gfm_task_has_following_content(
 
 ///|
 fn try_parse_gfm_task_list_marker(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Bool {
   let marker_index = match ctx.peek() {
     LeftBracket => Some(0)
@@ -1983,13 +2011,13 @@ fn try_parse_gfm_task_list_marker(
     gfm_task_has_following_content(ctx, marker_index + 3) else {
     return false
   }
-  let _ = ctx.node(TaskListMarkerNode, fn() {
+  let _ = ctx.node(@syntax.TaskListMarkerNode, fn() {
     if marker_index == 1 {
-      ctx.bump(TextToken)
+      ctx.bump(@syntax.TextToken)
     }
-    ctx.bump(LeftBracketToken)
-    ctx.bump(TextToken)
-    ctx.bump(RightBracketToken)
+    ctx.bump(@syntax.LeftBracketToken)
+    ctx.bump(@syntax.TextToken)
+    ctx.bump(@syntax.RightBracketToken)
   })
   true
 }
@@ -1997,7 +2025,7 @@ fn try_parse_gfm_task_list_marker(
 ///|
 /// Parse list-item paragraph content, including lazy continuation lines.
 fn parse_list_item_inline_content(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
   allow_ordered_marker~ : Bool,
   quote_context~ : BlockQuoteLineContext? = None,
@@ -2033,14 +2061,14 @@ fn parse_list_item_inline_content(
 
 ///|
 fn parse_inline_thematic_break(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
-  let _ = ctx.node(ThematicBreakNode, fn() {
+  let _ = ctx.node(@syntax.ThematicBreakNode, fn() {
     while !(ctx.peek() is Newline) && ctx.peek() != EOF {
       match ctx.peek() {
-        Text(_) => ctx.bump(TextToken)
-        Star => ctx.bump(StarToken)
-        StarStar => ctx.bump(StarStarToken)
+        Text(_) => ctx.bump(@syntax.TextToken)
+        Star => ctx.bump(@syntax.StarToken)
+        StarStar => ctx.bump(@syntax.StarStarToken)
         _ => ctx.bump_as_error()
       }
     }
@@ -2049,7 +2077,7 @@ fn parse_inline_thematic_break(
 
 ///|
 fn decide_list_item_setext_continuation(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
   allow_ordered_marker~ : Bool,
 ) -> ContinuationDecision[BlockContinuationAction] {
@@ -2098,7 +2126,7 @@ fn decide_list_item_setext_continuation(
 /// Keep this policy and decision in sync with
 /// `try_parse_list_item_setext_heading`.
 fn list_item_has_setext_candidate(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
   allow_ordered_marker~ : Bool,
 ) -> Bool {
@@ -2120,12 +2148,12 @@ fn list_item_has_setext_candidate(
 
 ///|
 fn try_parse_list_item_setext_heading(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
   allow_ordered_marker~ : Bool,
 ) -> Bool {
   ctx.try_parse(fn() raise @loom.Backtrack {
-    let _ = ctx.node(HeadingNode, fn() raise @loom.Backtrack {
+    let _ = ctx.node(@syntax.HeadingNode, fn() raise @loom.Backtrack {
       parse_indexed_inline_container(
         ctx,
         InlineParsePolicy::list_item_setext_heading(allow_ordered_marker~),
@@ -2151,14 +2179,14 @@ fn try_parse_list_item_setext_heading(
 
 ///|
 fn current_token_leading_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Int32 {
   @line_metrics.count_leading_indent(ctx.current_text())
 }
 
 ///|
 fn current_list_marker_body_end_offset(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Int32? {
   let marker_text = ctx.current_text().to_owned()
   match ctx.peek() {
@@ -2172,7 +2200,7 @@ fn current_list_marker_body_end_offset(
 
 ///|
 fn list_padding_before_nested_block(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   offset : Int32,
 ) -> Bool {
   ctx.peek_ahead(offset) is Text(text) &&
@@ -2199,12 +2227,12 @@ fn columns_after(text : StringView, start_column : Int32) -> Int32 {
 
 ///|
 fn consume_list_item_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Int32 {
   match ctx.peek() {
     Indentation(_) => {
       let columns = current_token_leading_indent(ctx)
-      ctx.bump(IndentationToken)
+      ctx.bump(@syntax.IndentationToken)
       columns
     }
     _ => 0
@@ -2213,7 +2241,7 @@ fn consume_list_item_prefix(
 
 ///|
 fn current_list_item_content_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   marker_start_column : Int32,
 ) -> Int32 {
   let marker_text = ctx.current_text().to_owned()
@@ -2244,7 +2272,7 @@ fn current_list_item_content_indent(
 
 ///|
 fn current_text_reaches_indented_code_column(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   marker_end_column : Int32,
   content_indent : Int32,
 ) -> Bool {
@@ -2260,7 +2288,7 @@ fn current_text_reaches_indented_code_column(
 
 ///|
 fn current_indented_text_reaches_column(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   start_column : Int32,
   target_column : Int32,
 ) -> Bool {
@@ -2276,10 +2304,10 @@ fn current_indented_text_reaches_column(
 
 ///|
 fn next_indented_text_indent_after_newline(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Int32? {
   ctx.lookahead(() => {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
     match ctx.peek() {
       Indentation(_) => Some(current_token_leading_indent(ctx))
       _ => None
@@ -2289,7 +2317,7 @@ fn next_indented_text_indent_after_newline(
 
 ///|
 fn parse_list_item_prefixed_block(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
 ) -> Unit {
   if current_line_is_link_reference_definition(ctx) {
@@ -2318,22 +2346,22 @@ fn parse_list_item_prefixed_block(
 
 ///|
 fn parse_list_item_prefixed_paragraph(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
   allow_ordered_marker~ : Bool,
 ) -> Unit {
-  let _ = ctx.node(ParagraphNode, fn() {
-    ctx.bump(IndentationToken)
+  let _ = ctx.node(@syntax.ParagraphNode, fn() {
+    ctx.bump(@syntax.IndentationToken)
     parse_list_item_inline_content(ctx, content_indent, allow_ordered_marker~)
     if ctx.peek() is Newline {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
     }
   })
 }
 
 ///|
 fn try_parse_list_item_indented_flow_at(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   context : ListItemFlowContext,
   code_indent : Int32,
 ) -> Bool {
@@ -2382,7 +2410,7 @@ fn try_parse_list_item_indented_flow_at(
 
 ///|
 fn try_parse_list_item_indented_flow(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   context : ListItemFlowContext,
 ) -> Bool {
   try_parse_list_item_indented_flow_at(
@@ -2394,18 +2422,20 @@ fn try_parse_list_item_indented_flow(
 
 ///|
 fn emit_current_token_with_actual_kind(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
-  let kind : SyntaxKind = @seam.FromRawKind::from_raw(ctx.peek().to_raw())
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+    ctx.peek().to_raw(),
+  )
   ctx.bump(kind)
 }
 
 ///|
 fn emit_indented_code_line(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   match ctx.peek() {
-    Indentation(_) | Text(_) => ctx.bump(IndentationToken)
+    Indentation(_) | Text(_) => ctx.bump(@syntax.IndentationToken)
     _ => ()
   }
   while !(ctx.peek() is Newline) &&
@@ -2416,7 +2446,7 @@ fn emit_indented_code_line(
 }
 
 ///|
-fn token_is_indented_code_leftover(token : Token) -> Bool {
+fn token_is_indented_code_leftover(token : @token.Token) -> Bool {
   match token {
     HtmlBlockOpen(_)
     | HtmlText(_)
@@ -2432,7 +2462,7 @@ fn token_is_indented_code_leftover(token : Token) -> Bool {
 /// four-space indent. Keep leftover same-line tokens inside the opener, but
 /// only continue onto later lines that still meet the indent requirement.
 fn indented_code_body_continues(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
 ) -> Bool {
   match ctx.peek() {
@@ -2446,13 +2476,13 @@ fn indented_code_body_continues(
 
 ///|
 fn consume_indented_code_body_while(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  continues : (@loom.SyntaxContext[Token, SyntaxKind]) -> Bool,
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  continues : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> Bool,
 ) -> Unit {
   while continues(ctx) {
     match ctx.peek() {
-      Newline => ctx.bump(NewlineToken)
-      BlankLine => ctx.bump(BlankLineToken)
+      Newline => ctx.bump(@syntax.NewlineToken)
+      BlankLine => ctx.bump(@syntax.BlankLineToken)
       _ => emit_indented_code_line(ctx)
     }
   }
@@ -2460,7 +2490,7 @@ fn consume_indented_code_body_while(
 
 ///|
 fn consume_indented_code_body(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
 ) -> Unit {
   consume_indented_code_body_while(ctx, ctx => {
@@ -2472,7 +2502,7 @@ fn consume_indented_code_body(
 /// Probe transactionally: every enclosing quote must still own the line.
 /// Quoted blanks belong to the code only if an indented line follows them.
 fn consume_quoted_indented_code_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
   quote : BlockQuoteLineContext,
 ) -> Bool {
@@ -2482,7 +2512,7 @@ fn consume_quoted_indented_code_prefix(
       return false
     }
     if ctx.peek() is BlankLine {
-      ctx.bump(BlankLineToken)
+      ctx.bump(@syntax.BlankLineToken)
       continue
     }
     return (
@@ -2498,14 +2528,14 @@ fn consume_quoted_indented_code_prefix(
 /// The caller has established the first line's indentation. Further lines
 /// must retain the complete quote prefix and the code's relative indent.
 fn consume_quoted_indented_code_body(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
   quote : BlockQuoteLineContext,
 ) -> Unit {
   while true {
     emit_indented_code_line(ctx)
     guard ctx.peek() is Newline else { break }
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
     guard ctx.lookahead(() => {
       consume_quoted_indented_code_prefix(ctx, min_indent, quote)
     }) else {
@@ -2517,14 +2547,14 @@ fn consume_quoted_indented_code_body(
 
 ///|
 fn parse_indented_code_block_from_current_line(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent~ : Int32,
 ) -> Unit {
   ctx.with_reuse_scope(@loom.ReuseScope((52, min_indent)), fn() {
-    let _ = ctx.node(CodeBlockNode, fn() {
+    let _ = ctx.node(@syntax.CodeBlockNode, fn() {
       emit_indented_code_line(ctx)
       if ctx.peek() is Newline {
-        ctx.bump(NewlineToken)
+        ctx.bump(@syntax.NewlineToken)
       }
       consume_indented_code_body(ctx, min_indent)
     })
@@ -2536,7 +2566,7 @@ fn parse_indented_code_block_from_current_line(
 /// container grammar: newline-prefixed blocks, indented flow, blank-line
 /// continuation, another indented flow, then nested lists.
 fn parse_list_item_flow_after_body(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   context : ListItemFlowContext,
   has_paragraph_content : Bool,
 ) -> Unit {
@@ -2581,7 +2611,7 @@ fn parse_list_item_flow_after_body(
 
 ///|
 fn parse_list_item_code_fence_tail(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   context : ListItemFlowContext,
 ) -> Unit {
   while try_continue_list_item_after_blank_line(
@@ -2598,7 +2628,7 @@ fn parse_list_item_code_fence_tail(
 
 ///|
 fn parse_list_item_body(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   content_indent : Int32,
   marker_end_column : Int32,
   allow_ordered_marker~ : Bool,
@@ -2626,7 +2656,7 @@ fn parse_list_item_body(
           parse_list_item_flow_after_body(ctx, context, false)
           return
         }
-        ctx.bump(IndentationToken)
+        ctx.bump(@syntax.IndentationToken)
       }
       let starts_reference_definition = current_line_is_link_reference_definition(
         ctx,
@@ -2740,7 +2770,7 @@ fn parse_list_item_body(
 ///|
 /// Parse a single list item: ListMarker followed by inline content.
 fn parse_list_item_with_marker_start_column(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   marker_start_column : Int32?,
   quote_context~ : BlockQuoteLineContext? = None,
 ) -> Unit {
@@ -2759,11 +2789,11 @@ fn parse_list_item_with_marker_start_column(
 
 ///|
 fn parse_list_item_with_marker_start_column_in_context(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   marker_start_column : Int32?,
   quote_context~ : BlockQuoteLineContext? = None,
 ) -> Unit {
-  let _ = ctx.node(ListItemNode, fn() {
+  let _ = ctx.node(@syntax.ListItemNode, fn() {
     let marker_start_column = match marker_start_column {
       Some(column) => column
       None => consume_list_item_prefix(ctx)
@@ -2775,7 +2805,7 @@ fn parse_list_item_with_marker_start_column_in_context(
       ctx.current_text().to_owned(),
       marker_start_column,
     )
-    ctx.bump(ListMarkerToken)
+    ctx.bump(@syntax.ListMarkerToken)
     parse_list_item_body(
       ctx,
       content_indent,
@@ -2788,7 +2818,9 @@ fn parse_list_item_with_marker_start_column_in_context(
 
 ///|
 /// Parse an ordered list: one or more ListItems using the same delimiter.
-fn parse_ordered_list(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_ordered_list(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+) -> Unit {
   parse_ordered_list_at_min_indent(ctx, 0)
 }
 
@@ -2796,7 +2828,7 @@ fn parse_ordered_list(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 /// The ordered-list counterpart preserves the same inline marker-column rule
 /// when an ordered list is nested directly in a list item.
 fn parse_ordered_list_at_min_indent_with_first_item_column(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
   first_item_marker_start_column : Int32?,
 ) -> Unit {
@@ -2805,7 +2837,7 @@ fn parse_ordered_list_at_min_indent_with_first_item_column(
       (42, min_indent, first_item_marker_start_column.unwrap_or(-1)),
     ),
     fn() {
-      let _ = ctx.node(OrderedListNode, fn() {
+      let _ = ctx.node(@syntax.OrderedListNode, fn() {
         match current_ordered_list_marker(ctx) {
           Some(opening_marker) =>
             parse_list_items_at_min_indent(
@@ -2823,7 +2855,7 @@ fn parse_ordered_list_at_min_indent_with_first_item_column(
 
 ///|
 fn parse_ordered_list_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
 ) -> Unit {
   parse_ordered_list_at_min_indent_with_first_item_column(ctx, min_indent, None)
@@ -2832,7 +2864,7 @@ fn parse_ordered_list_at_min_indent(
 ///|
 /// Parse a single ordered list item: OrderedListMarker followed by inline content.
 fn parse_ordered_list_item_with_marker_start_column(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   marker_start_column : Int32?,
   quote_context~ : BlockQuoteLineContext? = None,
 ) -> Unit {
@@ -2851,11 +2883,11 @@ fn parse_ordered_list_item_with_marker_start_column(
 
 ///|
 fn parse_ordered_list_item_with_marker_start_column_in_context(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   marker_start_column : Int32?,
   quote_context~ : BlockQuoteLineContext? = None,
 ) -> Unit {
-  let _ = ctx.node(ListItemNode, fn() {
+  let _ = ctx.node(@syntax.ListItemNode, fn() {
     let marker_start_column = match marker_start_column {
       Some(column) => column
       None => consume_list_item_prefix(ctx)
@@ -2867,7 +2899,7 @@ fn parse_ordered_list_item_with_marker_start_column_in_context(
       ctx.current_text().to_owned(),
       marker_start_column,
     )
-    ctx.bump(OrderedListMarkerToken)
+    ctx.bump(@syntax.OrderedListMarkerToken)
     parse_list_item_body(
       ctx,
       content_indent,
@@ -2880,34 +2912,36 @@ fn parse_ordered_list_item_with_marker_start_column_in_context(
 
 ///|
 fn parse_thematic_break_with_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   prefix : LinePrefix?,
 ) -> Unit {
-  let _ = ctx.node(ThematicBreakNode, fn() {
+  let _ = ctx.node(@syntax.ThematicBreakNode, fn() {
     match prefix {
-      Some(_) => ctx.bump(IndentationToken)
+      Some(_) => ctx.bump(@syntax.IndentationToken)
       None => ()
     }
-    ctx.bump(ThematicBreakToken)
+    ctx.bump(@syntax.ThematicBreakToken)
     if ctx.peek() is BlankLine {
-      ctx.bump(BlankLineToken)
+      ctx.bump(@syntax.BlankLineToken)
     }
   })
 }
 
 ///|
-fn parse_thematic_break(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
-  let _ = ctx.node(ThematicBreakNode, fn() {
-    ctx.bump(ThematicBreakToken)
+fn parse_thematic_break(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+) -> Unit {
+  let _ = ctx.node(@syntax.ThematicBreakNode, fn() {
+    ctx.bump(@syntax.ThematicBreakToken)
     if ctx.peek() is BlankLine {
-      ctx.bump(BlankLineToken)
+      ctx.bump(@syntax.BlankLineToken)
     }
   })
 }
 
 ///|
 fn html_newline_run_continues(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Bool {
   for i = 1 {
     match ctx.peek_ahead(i) {
@@ -2920,17 +2954,17 @@ fn html_newline_run_continues(
 
 ///|
 fn consume_html_block_html_text_body(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   while ctx.peek() is HtmlText(_) ||
         (ctx.peek() is Newline && html_newline_run_continues(ctx)) {
     match ctx.peek() {
-      HtmlText(_) => ctx.bump(HtmlTextToken)
-      Newline => ctx.bump(NewlineToken)
+      HtmlText(_) => ctx.bump(@syntax.HtmlTextToken)
+      Newline => ctx.bump(@syntax.NewlineToken)
       _ => ()
     }
     if ctx.peek() is Newline && !(ctx.peek_ahead(1) is Newline) {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
     }
   }
 }
@@ -2938,22 +2972,22 @@ fn consume_html_block_html_text_body(
 ///|
 /// Consume one Type 6 HTML continuation line after its container prefix.
 fn consume_deferred_html_line(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   while !(ctx.peek() is Newline) &&
         !(ctx.peek() is BlankLine) &&
         ctx.peek() != EOF {
-    ctx.bump(TextToken)
+    ctx.bump(@syntax.TextToken)
   }
   if ctx.peek() is Newline {
-    ctx.bump(NewlineToken)
+    ctx.bump(@syntax.NewlineToken)
   }
 }
 
 ///|
 /// Unlike a paragraph, an HTML body cannot lazily leave its owning item.
 fn consume_quoted_list_html_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   quote : BlockQuoteLineContext,
   content_indent : Int32,
 ) -> Bool {
@@ -2965,13 +2999,13 @@ fn consume_quoted_list_html_prefix(
     current_quoted_content_indent(ctx, columns) >= content_indent else {
     return false
   }
-  ctx.bump(IndentationToken)
+  ctx.bump(@syntax.IndentationToken)
   true
 }
 
 ///|
 fn consume_container_html_block_body(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   container : HtmlBlockContainerContext,
 ) -> Unit {
   match container {
@@ -2982,15 +3016,15 @@ fn consume_container_html_block_body(
               ctx.peek_ahead(1) is BlockQuoteMarker
             ) {
         if ctx.peek() is Indentation(_) {
-          ctx.bump(IndentationToken)
+          ctx.bump(@syntax.IndentationToken)
         }
-        ctx.bump(BlockQuoteMarkerToken)
+        ctx.bump(@syntax.BlockQuoteMarkerToken)
         consume_deferred_html_line(ctx)
       }
     HtmlListItem(content_indent) =>
       while ctx.peek() is Indentation(_) &&
             current_token_leading_indent(ctx) >= content_indent {
-        ctx.bump(IndentationToken)
+        ctx.bump(@syntax.IndentationToken)
         consume_deferred_html_line(ctx)
       }
     HtmlQuotedListItem(quote, content_indent) =>
@@ -3008,17 +3042,17 @@ fn consume_container_html_block_body(
 /// Root reuse is unsafe when an edit can reinterpret a raw body line as a
 /// blockquote continuation and move the HTML block under that container.
 fn root_html_block_reuse_is_context_free(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   prefix : LinePrefix?,
 ) -> Bool {
   ctx.lookahead(() => {
     match prefix {
-      Some(_) => ctx.bump(IndentationToken)
+      Some(_) => ctx.bump(@syntax.IndentationToken)
       None => ()
     }
-    ctx.bump(HtmlBlockOpenToken)
+    ctx.bump(@syntax.HtmlBlockOpenToken)
     if ctx.peek() is Newline {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
     }
     match ctx.peek() {
       HtmlText(line) => !line_starts_with_block_quote_marker(line, 0)
@@ -3029,7 +3063,7 @@ fn root_html_block_reuse_is_context_free(
 
 ///|
 fn parse_html_block(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   prefix : LinePrefix?,
   container : HtmlBlockContainerContext,
 ) -> Unit {
@@ -3047,12 +3081,12 @@ fn parse_html_block(
   }
   let parse_body = fn() {
     match prefix {
-      Some(_) => ctx.bump(IndentationToken)
+      Some(_) => ctx.bump(@syntax.IndentationToken)
       None => ()
     }
-    ctx.bump(HtmlBlockOpenToken)
+    ctx.bump(@syntax.HtmlBlockOpenToken)
     if ctx.peek() is Newline {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
     }
     match open_kind {
       Type6 => {
@@ -3062,7 +3096,7 @@ fn parse_html_block(
             consume_container_html_block_body(ctx, container)
         }
         while ctx.peek() is Newline {
-          ctx.bump(NewlineToken)
+          ctx.bump(@syntax.NewlineToken)
         }
       }
       Type7 =>
@@ -3070,9 +3104,9 @@ fn parse_html_block(
         // tokens until blank / EOF (deferred body under ModeLexer).
         while !(ctx.peek() is BlankLine) && ctx.peek() != EOF {
           match ctx.peek() {
-            Newline => ctx.bump(NewlineToken)
-            HtmlText(_) => ctx.bump(HtmlTextToken)
-            _ => ctx.bump(TextToken)
+            Newline => ctx.bump(@syntax.NewlineToken)
+            HtmlText(_) => ctx.bump(@syntax.HtmlTextToken)
+            _ => ctx.bump(@syntax.TextToken)
           }
         }
       Type1(_) | Until(_) => {
@@ -3082,7 +3116,7 @@ fn parse_html_block(
         // runs to end-of-document without finding its closing tag, blank lines
         // at the end are part of the block content, not structural separators.
         while ctx.peek() is Newline {
-          ctx.bump(NewlineToken)
+          ctx.bump(@syntax.NewlineToken)
         }
       }
     }
@@ -3091,43 +3125,45 @@ fn parse_html_block(
     root_html_block_reuse_is_context_free(ctx, prefix)
   let scope_tag = if may_reuse { 0 } else { 1 }
   ctx.with_reuse_scope(@loom.ReuseScope(("html_block", scope_tag)), fn() {
-    let _ = ctx.node(HtmlBlockNode, parse_body)
+    let _ = ctx.node(@syntax.HtmlBlockNode, parse_body)
   })
 }
 
 ///|
 /// Parse a fenced code block: CodeFenceOpen, content lines, CodeFenceClose.
-fn parse_code_block(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_code_block(
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+) -> Unit {
   parse_code_block_with_prefix(ctx, None)
 }
 
 ///|
 fn parse_code_block_with_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   prefix : LinePrefix?,
 ) -> Unit {
   ctx.with_reuse_scope(
     @loom.ReuseScope((50, if prefix is Some(_) { 1 } else { 0 })),
     fn() {
-      let _ = ctx.node(CodeBlockNode, fn() {
+      let _ = ctx.node(@syntax.CodeBlockNode, fn() {
         match prefix {
-          Some(_) => ctx.bump(IndentationToken)
+          Some(_) => ctx.bump(@syntax.IndentationToken)
           None => ()
         }
-        ctx.bump(CodeFenceOpenToken)
+        ctx.bump(@syntax.CodeFenceOpenToken)
         while !(ctx.peek() is CodeFenceClose) && ctx.peek() != EOF {
           match ctx.peek() {
-            CodeText(_) => ctx.bump(CodeTextToken)
-            Newline => ctx.bump(NewlineToken)
-            BlankLine => ctx.bump(BlankLineToken)
+            CodeText(_) => ctx.bump(@syntax.CodeTextToken)
+            Newline => ctx.bump(@syntax.NewlineToken)
+            BlankLine => ctx.bump(@syntax.BlankLineToken)
             _ => ctx.bump_as_error()
           }
         }
         if ctx.peek() is CodeFenceClose {
-          ctx.bump(CodeFenceCloseToken)
+          ctx.bump(@syntax.CodeFenceCloseToken)
         }
         if ctx.peek() is Newline {
-          ctx.bump(NewlineToken)
+          ctx.bump(@syntax.NewlineToken)
         }
       })
     },
@@ -3136,35 +3172,35 @@ fn parse_code_block_with_prefix(
 
 ///|
 fn parse_quoted_code_block_with_prefix(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   prefix : LinePrefix?,
   quote_depth~ : Int32,
 ) -> Unit {
   ctx.with_reuse_scope(@loom.ReuseScope((51, quote_depth)), fn() {
-    let _ = ctx.node(CodeBlockNode, fn() {
+    let _ = ctx.node(@syntax.CodeBlockNode, fn() {
       match prefix {
-        Some(_) => ctx.bump(IndentationToken)
+        Some(_) => ctx.bump(@syntax.IndentationToken)
         None => ()
       }
-      ctx.bump(CodeFenceOpenToken)
+      ctx.bump(@syntax.CodeFenceOpenToken)
       while ctx.peek() != EOF {
         match ctx.peek() {
           CodeFenceClose => {
-            ctx.bump(CodeFenceCloseToken)
+            ctx.bump(@syntax.CodeFenceCloseToken)
             if ctx.peek() is Newline {
-              ctx.bump(NewlineToken)
+              ctx.bump(@syntax.NewlineToken)
             }
             break
           }
-          CodeText(_) => ctx.bump(CodeTextToken)
+          CodeText(_) => ctx.bump(@syntax.CodeTextToken)
           Indentation(_) if ctx.peek_ahead(1) is BlockQuoteMarker &&
             ctx.lookahead(() => {
-              ctx.bump(IndentationToken)
+              ctx.bump(@syntax.IndentationToken)
               quote_marker_count(ctx.current_text()) == quote_depth
-            }) => ctx.bump(IndentationToken)
+            }) => ctx.bump(@syntax.IndentationToken)
           BlockQuoteMarker if quote_marker_count(ctx.current_text()) ==
-            quote_depth => ctx.bump(BlockQuoteMarkerToken)
-          Newline => ctx.bump(NewlineToken)
+            quote_depth => ctx.bump(@syntax.BlockQuoteMarkerToken)
+          Newline => ctx.bump(@syntax.NewlineToken)
           BlankLine | _ => break
         }
       }
@@ -3177,16 +3213,16 @@ fn parse_quoted_code_block_with_prefix(
 /// Consumes all subsequent Indentation lines and blank lines until
 /// a non-indented, non-blank line terminates the block.
 fn parse_indented_code_block_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
 ) -> Unit {
   ctx.with_reuse_scope(@loom.ReuseScope((53, min_indent)), fn() {
-    let _ = ctx.node(CodeBlockNode, fn() {
+    let _ = ctx.node(@syntax.CodeBlockNode, fn() {
       consume_indented_code_body(ctx, min_indent)
       if ctx.peek() is Newline {
-        ctx.bump(NewlineToken)
+        ctx.bump(@syntax.NewlineToken)
       } else if ctx.peek() is BlankLine {
-        ctx.bump(BlankLineToken)
+        ctx.bump(@syntax.BlankLineToken)
       }
     })
   })
@@ -3194,7 +3230,7 @@ fn parse_indented_code_block_at_min_indent(
 
 ///|
 fn parse_indented_code_block(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   parse_indented_code_block_at_min_indent(ctx, 4)
 }
@@ -3203,13 +3239,13 @@ fn parse_indented_code_block(
 /// Blockquote-owned indented code. Continues across marked lines; stops at
 /// unmarked breaks (CommonMark examples 236, 252).
 fn parse_quoted_indented_code_block_at_min_indent(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
   min_indent : Int32,
   quote : BlockQuoteLineContext,
 ) -> Unit {
   // An edit just after this node can change the quote-owned continuation.
   ctx.with_reuse_scope(@loom.ReuseScope((54, min_indent, quote.depth)), fn() {
-    let _ = ctx.node(CodeBlockNode, fn() {
+    let _ = ctx.node(@syntax.CodeBlockNode, fn() {
       consume_quoted_indented_code_body(ctx, min_indent, quote)
     })
   })

@@ -902,12 +902,12 @@ fn mdast_json_with_optional_checked(
 ///|
 fn mdast_json_with_optional_ordered_start(
   json : Json,
-  marker : OrderedListMarker?,
+  marker : @token.OrderedListMarker?,
 ) -> Json {
-  guard marker is Some(marker) && marker.start != 1 else { return json }
+  guard marker is Some(marker) && marker.start() != 1 else { return json }
   match json {
     Object(fields) => {
-      fields.set("start", Json::number(marker.start.to_double()))
+      fields.set("start", Json::number(marker.start().to_double()))
       Json::object(fields)
     }
     _ => json

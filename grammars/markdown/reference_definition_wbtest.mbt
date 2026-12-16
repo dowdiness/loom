@@ -23,8 +23,8 @@ fn reference_definition_syntax_from_source(source : String) -> @seam.SyntaxNode 
 fn reference_definition_node_texts(source : String) -> Array[String] {
   let texts : Array[String] = []
   fn walk(node : @seam.SyntaxNode) -> Unit {
-    let kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
-    if kind is LinkReferenceDefinitionNode {
+    let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+    if kind is @syntax.LinkReferenceDefinitionNode {
       texts.push(node.text())
     }
     for child in node.children() {
@@ -413,11 +413,14 @@ test "reference definition: CommonMark 201 invalid angle destination remains dia
   debug_inspect(reference_definition_node_texts(source), content="[]")
   match syntax.children().to_array() {
     [paragraph, ..] => {
-      let kind : SyntaxKind = @seam.FromRawKind::from_raw(paragraph.kind())
-      assert_eq(kind, ParagraphNode)
-      assert_eq(issue_893_inline_node_texts(paragraph, InlineHtmlNode), [
-        "<bar>",
-      ])
+      let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+        paragraph.kind(),
+      )
+      assert_eq(kind, @syntax.ParagraphNode)
+      assert_eq(
+        issue_893_inline_node_texts(paragraph, @syntax.InlineHtmlNode),
+        ["<bar>"],
+      )
     }
     _ => fail("CommonMark 201 must begin with a paragraph")
   }
@@ -478,8 +481,10 @@ test "reference definition: malformed angle candidate keeps lazy paragraph conti
   debug_inspect(reference_definition_node_texts(source), content="[]")
   match syntax.children().to_array() {
     [paragraph] => {
-      let kind : SyntaxKind = @seam.FromRawKind::from_raw(paragraph.kind())
-      assert_eq(kind, ParagraphNode)
+      let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+        paragraph.kind(),
+      )
+      assert_eq(kind, @syntax.ParagraphNode)
       inspect(paragraph.text(), content=source)
     }
     _ => fail("malformed candidate continuation must remain one paragraph")

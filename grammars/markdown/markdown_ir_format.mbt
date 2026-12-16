@@ -70,9 +70,9 @@ fn indent_canonical_block(text : String, indent : String) -> String {
 ///|
 fn canonical_nested_flow_child(
   child : MarkdownIR,
-  list_marker : UnorderedListMarker,
-  previous_nested_marker : UnorderedListMarker?,
-) -> (String, UnorderedListMarker?) {
+  list_marker : @token.UnorderedListMarker,
+  previous_nested_marker : @token.UnorderedListMarker?,
+) -> (String, @token.UnorderedListMarker?) {
   let (marker, next_previous) = match child.node {
     UnorderedList(_, _, surface_marker) => {
       let marker = match previous_nested_marker {
@@ -97,7 +97,7 @@ fn canonical_nested_flow_child(
 ///|
 fn canonical_nested_flow_children(
   children : ArrayView[MarkdownIR],
-  list_marker : UnorderedListMarker,
+  list_marker : @token.UnorderedListMarker,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
   for child in children; previous_nested_marker = None {
@@ -115,7 +115,7 @@ fn canonical_list_item_flow(
   marker_text : String,
   children : ReadOnlyArray[MarkdownIR],
   task : MarkdownIRTask?,
-  list_marker : UnorderedListMarker,
+  list_marker : @token.UnorderedListMarker,
 ) -> String {
   let task_text = match task {
     Some(task) => if task.checked() { "[x] " } else { "[ ] " }
@@ -136,9 +136,9 @@ fn canonical_list_item_flow(
 
 ///|
 fn boundary_preserving_list_marker(
-  previous_marker : UnorderedListMarker,
-  surface_marker : UnorderedListMarker?,
-) -> UnorderedListMarker {
+  previous_marker : @token.UnorderedListMarker,
+  surface_marker : @token.UnorderedListMarker?,
+) -> @token.UnorderedListMarker {
   match surface_marker {
     Some(marker) if marker != previous_marker => marker
     _ =>
@@ -152,7 +152,7 @@ fn boundary_preserving_list_marker(
 ///|
 fn canonical_document_format(children : ReadOnlyArray[MarkdownIR]) -> String {
   let buf = StringBuilder::StringBuilder()
-  let mut previous_list_marker : UnorderedListMarker? = None
+  let mut previous_list_marker : @token.UnorderedListMarker? = None
   for i, child in children {
     if i > 0 {
       buf.write_string("\n\n")
@@ -183,7 +183,7 @@ fn canonical_document_format(children : ReadOnlyArray[MarkdownIR]) -> String {
 ///|
 fn canonical_format_with_list_marker(
   ir : MarkdownIR,
-  list_marker : UnorderedListMarker,
+  list_marker : @token.UnorderedListMarker,
 ) -> String {
   match ir.node {
     Document(children) => canonical_document_format(children)

@@ -50,7 +50,7 @@ fn list_item_block_container_state(
 }
 
 ///|
-/// Token-level facts are deliberately smaller than Markdown tokens. The shell
+/// @token.Token-level facts are deliberately smaller than Markdown tokens. The shell
 /// classifies without consuming; the core never reads ParserContext.
 priv enum BlockTokenFact {
   FactThematicBreak

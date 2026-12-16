@@ -1,5 +1,5 @@
 ///|
-fn make_markdown_lexer() -> @loom.Lexer[Token] {
+fn make_markdown_lexer() -> @loom.Lexer[@token.Token] {
   @loom.Lexer::Stateful(
     @loom.StatefulLexer::chunked(
       initial_mode=MarkdownLexMode::LineStart,
@@ -12,7 +12,7 @@ fn make_markdown_lexer() -> @loom.Lexer[Token] {
 }
 
 ///|
-pub let markdown_language : @loom.Language[Token, SyntaxKind] = @loom.Language(
+pub let markdown_language : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
   lexer=make_markdown_lexer(),
   parse=parse_root,
   reuse_threshold=0,

@@ -695,8 +695,8 @@ fn collect_link_reference_definitions_walk(
   node : @seam.SyntaxNode,
   table : LinkReferenceDefinitionTable,
 ) -> LinkReferenceDefinitionTable {
-  let kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
-  if kind is LinkReferenceDefinitionNode {
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+  if kind is @syntax.LinkReferenceDefinitionNode {
     match link_reference_definition_from_node(node) {
       Some(definition) => table.insert_first(definition)
       None => table
@@ -722,7 +722,7 @@ fn collect_link_reference_definitions(
 
 ///|
 fn current_reference_definition_scan(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> ReferenceDefinitionScanOutcome {
   ctx.lookahead(fn() {
     let texts : Array[StringView] = []
@@ -732,7 +732,7 @@ fn current_reference_definition_scan(
           EOF | BlankLine => return None
           _ => {
             texts.push(ctx.current_text())
-            ctx.bump(TextToken)
+            ctx.bump(@syntax.TextToken)
           }
         }
       }
@@ -744,7 +744,7 @@ fn current_reference_definition_scan(
 
 ///|
 fn current_link_reference_definition(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> LinkReferenceDefinitionMatch? {
   let possible_opener = match ctx.peek() {
     LeftBracket => true
@@ -761,14 +761,14 @@ fn current_link_reference_definition(
 
 ///|
 fn current_line_is_link_reference_definition(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Bool {
   current_link_reference_definition(ctx) is Some(_)
 }
 
 ///|
 fn current_line_has_invalid_reference_definition_angle_destination(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Bool {
   let possible_opener = match ctx.peek() {
     LeftBracket => true
@@ -782,12 +782,12 @@ fn current_line_has_invalid_reference_definition_angle_destination(
 
 ///|
 fn parse_link_reference_definition(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
   guard current_link_reference_definition(ctx) is Some(definition) else {
     abort("reference-definition parser requires a complete definition")
   }
-  let _ = ctx.node(LinkReferenceDefinitionNode, fn() {
+  let _ = ctx.node(@syntax.LinkReferenceDefinitionNode, fn() {
     let mut consumed = 0
     while consumed < definition.end {
       let token_length = ctx.current_text().length()
@@ -811,9 +811,9 @@ fn parse_link_reference_definition(
 /// ownership emits its tokens literally so inline recovery cannot reinterpret
 /// the candidate.
 fn parse_invalid_reference_definition_angle_destination_paragraph(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> Unit {
-  let _ = ctx.node(ParagraphNode, fn() {
+  let _ = ctx.node(@syntax.ParagraphNode, fn() {
     parse_indexed_inline_angles_in_literal_line(
       ctx,
       InlineParsePolicy::paragraph(),
@@ -822,7 +822,7 @@ fn parse_invalid_reference_definition_angle_destination_paragraph(
       decide_root_paragraph_continuation(ctx)
     })
     if ctx.peek() is Newline {
-      ctx.bump(NewlineToken)
+      ctx.bump(@syntax.NewlineToken)
     }
   })
 }

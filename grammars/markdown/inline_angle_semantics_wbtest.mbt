@@ -69,11 +69,11 @@ test "URI autolink lowers through the public IR and HTML seams" {
 ///|
 fn issue_893_inline_node_texts(
   root : @seam.SyntaxNode,
-  expected_kind : SyntaxKind,
+  expected_kind : @syntax.SyntaxKind,
 ) -> Array[String] {
   let texts : Array[String] = []
   fn walk(node : @seam.SyntaxNode) -> Unit {
-    let kind : SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+    let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
     if kind == expected_kind {
       texts.push(node.text())
     }
@@ -110,11 +110,11 @@ test "issue 893: CommonMark 345 and 346 resolve code and URI ownership" {
     assert_eq(diagnostics.length(), 0)
     let syntax = @seam.SyntaxNode(cst)
     assert_eq(
-      issue_893_inline_node_texts(syntax, UriAutolinkNode),
+      issue_893_inline_node_texts(syntax, @syntax.UriAutolinkNode),
       expected_autolinks,
     )
     assert_eq(
-      issue_893_inline_node_texts(syntax, InlineCodeNode),
+      issue_893_inline_node_texts(syntax, @syntax.InlineCodeNode),
       expected_code,
     )
     assert_inline_angle_html(source, expected_html)
@@ -141,11 +141,11 @@ test "issue 894: CommonMark 343 and 344 resolve code and HTML ownership" {
     assert_eq(diagnostics.length(), 0)
     let syntax = @seam.SyntaxNode(cst)
     assert_eq(
-      issue_893_inline_node_texts(syntax, InlineHtmlNode),
+      issue_893_inline_node_texts(syntax, @syntax.InlineHtmlNode),
       expected_html_nodes,
     )
     assert_eq(
-      issue_893_inline_node_texts(syntax, InlineCodeNode),
+      issue_893_inline_node_texts(syntax, @syntax.InlineCodeNode),
       expected_code,
     )
     assert_inline_angle_html(source, expected_html)
@@ -178,7 +178,7 @@ test "issue 894: inline HTML ownership follows label and suffix boundaries" {
     )
     assert_eq(diagnostics.length(), 0)
     assert_eq(
-      issue_893_inline_node_texts(@seam.SyntaxNode(cst), InlineHtmlNode),
+      issue_893_inline_node_texts(@seam.SyntaxNode(cst), @syntax.InlineHtmlNode),
       expected_html_nodes,
     )
     assert_inline_angle_html(source, expected_html)
@@ -221,7 +221,10 @@ test "issue 893: link and image suffixes remain structural around autolinks" {
     )
     assert_eq(diagnostics.length(), 0)
     assert_eq(
-      issue_893_inline_node_texts(@seam.SyntaxNode(cst), UriAutolinkNode),
+      issue_893_inline_node_texts(
+        @seam.SyntaxNode(cst),
+        @syntax.UriAutolinkNode,
+      ),
       expected_autolinks,
     )
     assert_inline_angle_html(source, expected_html)
@@ -384,7 +387,9 @@ test "issue 894: multiline inline HTML preserves spelling and origins" {
     assert_eq(diagnostics.length(), 0)
     let syntax = @seam.SyntaxNode(cst)
     assert_eq(syntax.text(), source)
-    assert_eq(issue_893_inline_node_texts(syntax, InlineHtmlNode), [candidate])
+    assert_eq(issue_893_inline_node_texts(syntax, @syntax.InlineHtmlNode), [
+      candidate,
+    ])
     match inline_angle_ir_from_source(source).children() {
       [paragraph] =>
         match paragraph.children() {
@@ -419,7 +424,7 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
   assert_eq(diagnostics.length(), 0)
   let syntax = @seam.SyntaxNode(cst)
   assert_eq(syntax.text(), source)
-  assert_eq(issue_893_inline_node_texts(syntax, InlineHtmlNode), [
+  assert_eq(issue_893_inline_node_texts(syntax, @syntax.InlineHtmlNode), [
     "<a title=\"line `\n> line two\">",
   ])
   assert_inline_angle_html(source, expected)
@@ -433,7 +438,7 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
   assert_eq(list_diagnostics.length(), 0)
   let list_syntax = @seam.SyntaxNode(list_cst)
   assert_eq(list_syntax.text(), list_source)
-  assert_eq(issue_893_inline_node_texts(list_syntax, InlineHtmlNode), [
+  assert_eq(issue_893_inline_node_texts(list_syntax, @syntax.InlineHtmlNode), [
     "<a title=\"line `\n  line two\">",
   ])
   assert_inline_angle_html(list_source, list_expected)
@@ -540,7 +545,7 @@ test "issue 893: multiple autolinks deactivate one enclosing link label" {
   )
   assert_eq(diagnostics.length(), 0)
   assert_eq(
-    issue_893_inline_node_texts(@seam.SyntaxNode(cst), UriAutolinkNode),
+    issue_893_inline_node_texts(@seam.SyntaxNode(cst), @syntax.UriAutolinkNode),
     ["<http://a>", "<http://b>"],
   )
   assert_inline_angle_html(source, expected_html)

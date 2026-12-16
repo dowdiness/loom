@@ -1,6 +1,6 @@
 ///|
 priv enum InlineChildScope {
-  GeneralInlineChildren(SyntaxKind?, String?)
+  GeneralInlineChildren(@syntax.SyntaxKind?, String?)
   DirectListItemChildren
 }
 
@@ -40,7 +40,9 @@ fn collect_inline_children(
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Token(token) => {
-        let token_kind : SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+          token.kind(),
+        )
         if skip_kind is Some(kind) && token_kind == kind {
           match pending_newline {
             Some(origin) => {
@@ -60,7 +62,7 @@ fn collect_inline_children(
           continue
         }
         match token_kind {
-          TextToken => {
+          @syntax.TextToken => {
             if token.text() == ">" && preceding_text_ends_escaped {
               append_escaped_inline_delimiter_ir(
                 children,
@@ -74,7 +76,7 @@ fn collect_inline_children(
               continue
             }
             let origin = origin_from_token(token)
-            let text = strip_backslash_escapes(token.text().to_owned())
+            let text = @unicode.strip_backslash_escapes(token.text().to_owned())
             let literal_marker = is_literal_emphasis_marker_text(
               token.text().to_owned(),
             )
@@ -94,7 +96,7 @@ fn collect_inline_children(
             )
             previous_was_escaped_backtick = false
           }
-          BacktickToken => {
+          @syntax.BacktickToken => {
             let origin = origin_from_token(token)
             let escaped = preceding_text_ends_escaped
             if escaped {
@@ -111,7 +113,7 @@ fn collect_inline_children(
             previous_was_escaped_backtick = escaped
             previous_was_literal_emphasis_marker = false
           }
-          ErrorToken | ErrorNode => {
+          @syntax.ErrorToken | @syntax.ErrorNode => {
             let origin = origin_from_token(token)
             push_child(
               MarkdownIR::raw(
@@ -125,23 +127,23 @@ fn collect_inline_children(
             previous_was_escaped_backtick = false
             previous_was_literal_emphasis_marker = false
           }
-          NewlineToken => {
+          @syntax.NewlineToken => {
             pending_newline = Some(origin_from_token(token))
             preceding_text_ends_escaped = false
             previous_was_escaped_backtick = false
             previous_was_literal_emphasis_marker = false
           }
-          AtxHeadingMarkerToken
-          | SetextHeadingUnderlineToken
-          | ListMarkerToken
-          | OrderedListMarkerToken
-          | BlockQuoteMarkerToken
-          | ThematicBreakToken
-          | BlankLineToken
-          | EofToken
-          | CodeFenceOpenToken
-          | CodeFenceCloseToken
-          | CodeTextToken => {
+          @syntax.AtxHeadingMarkerToken
+          | @syntax.SetextHeadingUnderlineToken
+          | @syntax.ListMarkerToken
+          | @syntax.OrderedListMarkerToken
+          | @syntax.BlockQuoteMarkerToken
+          | @syntax.ThematicBreakToken
+          | @syntax.BlankLineToken
+          | @syntax.EofToken
+          | @syntax.CodeFenceOpenToken
+          | @syntax.CodeFenceCloseToken
+          | @syntax.CodeTextToken => {
             preceding_text_ends_escaped = false
             previous_was_escaped_backtick = false
             previous_was_literal_emphasis_marker = false
@@ -162,10 +164,10 @@ fn collect_inline_children(
         preceding_text_ends_escaped = false
         previous_was_escaped_backtick = false
         previous_was_literal_emphasis_marker = false
-        let child_kind : SyntaxKind = @seam.FromRawKind::from_raw(
+        let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
           child_node.kind(),
         )
-        if child_kind == LinkNode {
+        if child_kind == @syntax.LinkNode {
           for
             atom in lower_link_node_atoms_with_diags(
               child_node, newline_text, context,

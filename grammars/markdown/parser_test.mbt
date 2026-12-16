@@ -6,12 +6,12 @@ fn heading_form_token_kinds(source : String) -> String {
   )
   let kinds : Array[String] = []
   fn walk(node : @seam.SyntaxNode) -> Unit {
-    let node_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+    let node_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
       node.kind(),
     )
     if node_kind is HeadingNode {
-      let atx_kind : @markdown.SyntaxKind = AtxHeadingMarkerToken
-      let setext_kind : @markdown.SyntaxKind = SetextHeadingUnderlineToken
+      let atx_kind : @syntax.SyntaxKind = AtxHeadingMarkerToken
+      let setext_kind : @syntax.SyntaxKind = SetextHeadingUnderlineToken
       match node.token_of_kind(atx_kind.to_raw()) {
         Some(_) => kinds.push(@debug.to_string(atx_kind))
         None => ()
@@ -32,7 +32,7 @@ fn heading_form_token_kinds(source : String) -> String {
 ///|
 fn inline_node_texts_of_kind(
   source : String,
-  expected_kind : @markdown.SyntaxKind,
+  expected_kind : @syntax.SyntaxKind,
 ) -> Array[String] {
   let (cst, _) = @markdown.parse_cst(
     @diagnostic.SourceId("markdown-parser-test-document"),
@@ -40,7 +40,7 @@ fn inline_node_texts_of_kind(
   )
   let texts : Array[String] = []
   fn walk(node : @seam.SyntaxNode) -> Unit {
-    let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+    let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
     if kind == expected_kind {
       texts.push(node.text())
     }
@@ -64,7 +64,7 @@ fn markdown_leaf_kind_signature(source : String) -> Array[String] {
       match element {
         @seam.SyntaxElement::Node(child) => walk(child)
         @seam.SyntaxElement::Token(token) => {
-          let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             token.kind(),
           )
           signature.push(
@@ -134,7 +134,7 @@ test "parse cst: delimiter link scopes stay balanced across soft lines" {
 
 ///|
 test "parse cst: unconfirmed links cannot corrupt delimiter cursor stack" {
-  let cases : Array[(String, @markdown.SyntaxKind, String)] = [
+  let cases : Array[(String, @syntax.SyntaxKind, String)] = [
     ("*[x*\n", ItalicNode, "*[x*"),
     ("**[x**\n", BoldNode, "**[x**"),
     ("_[x_\n", ItalicNode, "_[x_"),
@@ -215,12 +215,12 @@ test "parse cst: heading forms have distinct marker token kinds" {
 
 ///|
 test "syntax kind: heading marker raw kinds remain stable and distinct" {
-  let atx_kind : @markdown.SyntaxKind = AtxHeadingMarkerToken
-  let setext_kind : @markdown.SyntaxKind = SetextHeadingUnderlineToken
+  let atx_kind : @syntax.SyntaxKind = AtxHeadingMarkerToken
+  let setext_kind : @syntax.SyntaxKind = SetextHeadingUnderlineToken
   inspect(atx_kind.to_raw().0, content="0")
   inspect(setext_kind.to_raw().0, content="38")
-  let atx : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(@seam.RawKind(0))
-  let setext : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+  let atx : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(@seam.RawKind(0))
+  let setext : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
     @seam.RawKind(38),
   )
   inspect(atx, content="AtxHeadingMarkerToken")
@@ -229,20 +229,20 @@ test "syntax kind: heading marker raw kinds remain stable and distinct" {
 
 ///|
 test "syntax kind: emphasis CST shape uses append-only raw kinds" {
-  let star : @markdown.SyntaxKind = StarToken
-  let star_star : @markdown.SyntaxKind = StarStarToken
-  let underscore : @markdown.SyntaxKind = UnderscoreToken
-  let delimiter : @markdown.SyntaxKind = EmphasisDelimiterToken
+  let star : @syntax.SyntaxKind = StarToken
+  let star_star : @syntax.SyntaxKind = StarStarToken
+  let underscore : @syntax.SyntaxKind = UnderscoreToken
+  let delimiter : @syntax.SyntaxKind = EmphasisDelimiterToken
   inspect(star.to_raw().0, content="5")
   inspect(star_star.to_raw().0, content="6")
   inspect(underscore.to_raw().0, content="39")
   inspect(delimiter.to_raw().0, content="40")
   inspect(
-    @markdown.SyntaxKind::from_raw(@seam.RawKind(39)),
+    @syntax.SyntaxKind::from_raw(@seam.RawKind(39)),
     content="UnderscoreToken",
   )
   inspect(
-    @markdown.SyntaxKind::from_raw(@seam.RawKind(40)),
+    @syntax.SyntaxKind::from_raw(@seam.RawKind(40)),
     content="EmphasisDelimiterToken",
   )
   inspect(
@@ -491,7 +491,7 @@ test "parse: prefixed non-one ordered marker remains paragraph" {
   let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [paragraph] => {
-      let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+      let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
         paragraph.kind(),
       )
       inspect(kind, content="ParagraphNode")
@@ -509,7 +509,7 @@ test "parse: prefixed lone list marker preserves setext heading" {
   let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [heading] => {
-      let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+      let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
         heading.kind(),
       )
       inspect(kind, content="HeadingNode")
@@ -527,9 +527,7 @@ test "parse: three-space-prefixed quote is block quote" {
   let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] => {
-      let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
-        quote.kind(),
-      )
+      let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(quote.kind())
       inspect(kind, content="BlockQuoteNode")
     }
     _ => inspect(syntax.children().count(), content="one blockquote")
@@ -547,7 +545,7 @@ test "parse: indented blockquote heading remains quoted CST child" {
     [quote] =>
       match quote.children().to_array() {
         [heading] => {
-          let heading_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let heading_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             heading.kind(),
           )
           inspect(heading_kind, content="HeadingNode")
@@ -569,7 +567,7 @@ test "parse: indented blockquote fence remains quoted CST child" {
     [quote] =>
       match quote.children().to_array() {
         [code] => {
-          let code_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let code_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             code.kind(),
           )
           inspect(code_kind, content="CodeBlockNode")
@@ -591,7 +589,7 @@ test "parse: indented blockquote HTML remains quoted CST child" {
     [quote] =>
       match quote.children().to_array() {
         [html] => {
-          let html_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let html_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             html.kind(),
           )
           inspect(html_kind, content="HtmlBlockNode")
@@ -613,7 +611,7 @@ test "parse: blockquote indented continuation remains one paragraph" {
     [quote] =>
       match quote.children().to_array() {
         [paragraph] => {
-          let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             paragraph.kind(),
           )
           inspect(kind, content="ParagraphNode")
@@ -635,7 +633,7 @@ test "parse: blank-line blockquote indented code remains quoted child" {
     [quote] => {
       let mut has_code = false
       for child in quote.children() {
-        let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
           child.kind(),
         )
         if kind is CodeBlockNode {
@@ -671,13 +669,13 @@ test "parse: blockquote lazy continuation stays in quoted paragraph CST" {
   let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] => {
-      let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+      let quote_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
         quote.kind(),
       )
       inspect(quote_kind, content="BlockQuoteNode")
       match quote.children().to_array() {
         [paragraph] => {
-          let paragraph_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let paragraph_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             paragraph.kind(),
           )
           inspect(paragraph_kind, content="ParagraphNode")
@@ -712,10 +710,10 @@ test "parse: blockquote lazy continuation rejects thematic break line" {
   let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote, separator] => {
-      let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+      let quote_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
         quote.kind(),
       )
-      let separator_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+      let separator_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
         separator.kind(),
       )
       inspect(quote_kind, content="BlockQuoteNode")
@@ -752,7 +750,7 @@ test "parse: list-item thematic break after marker is CST block child" {
         [_, item] =>
           match item.children().to_array() {
             [separator] => {
-              let separator_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+              let separator_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                 separator.kind(),
               )
               inspect(separator_kind, content="ThematicBreakNode")
@@ -768,7 +766,7 @@ test "parse: list-item thematic break after marker is CST block child" {
 ///|
 fn assert_list_item_prefixed_block_child(
   source : String,
-  expected_kind : @markdown.SyntaxKind,
+  expected_kind : @syntax.SyntaxKind,
 ) -> Unit raise {
   let (cst, _) = @markdown.parse_cst(
     @diagnostic.SourceId("markdown-parser-test-document"),
@@ -781,7 +779,7 @@ fn assert_list_item_prefixed_block_child(
         [item] => {
           let mut found = false
           for child in item.children() {
-            let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+            let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
               child.kind(),
             )
             if kind == expected_kind {
@@ -901,7 +899,7 @@ test "parse: empty list item does not promote indented underline to setext headi
       match list.children().to_array() {
         [item] => {
           for child in item.children() {
-            let child_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+            let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
               child.kind(),
             )
             if child_kind is HeadingNode {
@@ -929,7 +927,7 @@ test "parse: list setext code span owns continuation indentation structurally" {
         [item] =>
           match item.children().to_array() {
             [heading] => {
-              let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+              let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                 heading.kind(),
               )
               inspect(kind, content="HeadingNode")
@@ -937,14 +935,14 @@ test "parse: list setext code span owns continuation indentation structurally" {
               for element in heading.elements() {
                 match element {
                   @seam.SyntaxElement::Node(inline) => {
-                    let inline_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+                    let inline_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                       inline.kind(),
                     )
                     if inline_kind is InlineCodeNode {
                       for element in inline.elements() {
                         match element {
                           @seam.SyntaxElement::Token(token) => {
-                            let token_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+                            let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                               token.kind(),
                             )
                             if token_kind is IndentationToken {
@@ -979,13 +977,13 @@ test "parse: blockquote lazy continuation accepts indented thematic text" {
     let syntax = @seam.SyntaxNode(cst)
     match syntax.children().to_array() {
       [quote] => {
-        let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+        let quote_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
           quote.kind(),
         )
         inspect(quote_kind, content="BlockQuoteNode")
         match quote.children().to_array() {
           [paragraph] => {
-            let paragraph_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+            let paragraph_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
               paragraph.kind(),
             )
             inspect(paragraph_kind, content="ParagraphNode")
@@ -1007,13 +1005,13 @@ test "parse: blockquote setext heading has heading CST child" {
   let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [quote] => {
-      let quote_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+      let quote_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
         quote.kind(),
       )
       inspect(quote_kind, content="BlockQuoteNode")
       match quote.children().to_array() {
         [heading] => {
-          let heading_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let heading_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             heading.kind(),
           )
           inspect(heading_kind, content="HeadingNode")
@@ -1038,7 +1036,7 @@ test "parse: quoted setext heading code span crosses soft-line continuation" {
         [heading] =>
           match heading.children().to_array() {
             [inline_code] => {
-              let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+              let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                 inline_code.kind(),
               )
               inspect(kind, content="InlineCodeNode")
@@ -1152,20 +1150,20 @@ fn assert_nested_list_cst_shape(
   let syntax = @seam.SyntaxNode(cst)
   match syntax.children().to_array() {
     [list] => {
-      let list_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+      let list_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
         list.kind(),
       )
       inspect(list_kind, content="UnorderedListNode")
       inspect(list.children().count(), content=top_level_item_count.to_string())
       match list.children().to_array() {
         [item, ..] => {
-          let item_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let item_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             item.kind(),
           )
           inspect(item_kind, content="ListItemNode")
           match item.children().to_array() {
             [nested] => {
-              let nested_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+              let nested_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                 nested.kind(),
               )
               inspect(nested_kind, content="UnorderedListNode")
@@ -1212,7 +1210,7 @@ test "parse: indented non-one ordered marker starts nested ordered CST container
         [item] =>
           match item.children().to_array() {
             [nested] => {
-              let nested_kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+              let nested_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                 nested.kind(),
               )
               inspect(nested_kind, content="OrderedListNode")
@@ -1562,7 +1560,7 @@ test "parse: code span owns equal-length delimiters and unequal raw interior" {
     [paragraph] =>
       match paragraph.children().to_array() {
         [inline_code] => {
-          let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             inline_code.kind(),
           )
           inspect(kind, content="InlineCodeNode")
@@ -1586,7 +1584,7 @@ test "parse: code span crosses a paragraph soft-line continuation" {
     [paragraph] =>
       match paragraph.children().to_array() {
         [inline_code] => {
-          let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+          let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             inline_code.kind(),
           )
           inspect(kind, content="InlineCodeNode")
@@ -1631,7 +1629,7 @@ test "parse: code span crosses a block quote soft-line continuation" {
         [paragraph] =>
           match paragraph.children().to_array() {
             [inline_code] => {
-              let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+              let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                 inline_code.kind(),
               )
               inspect(kind, content="InlineCodeNode")
@@ -1661,7 +1659,7 @@ test "parse: nested emphasis uses block quote code-span continuation" {
             [italic] =>
               match italic.children().to_array() {
                 [inline_code] => {
-                  let kind : @markdown.SyntaxKind = @seam.FromRawKind::from_raw(
+                  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                     inline_code.kind(),
                   )
                   inspect(kind, content="InlineCodeNode")

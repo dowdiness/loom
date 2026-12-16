@@ -1,6 +1,6 @@
 ///|
 /// Returns true for tokens that indicate a block boundary.
-fn is_block_boundary(token : Token) -> Bool {
+fn is_block_boundary(token : @token.Token) -> Bool {
   match token {
     HeadingMarker(_)
     | ListMarker
@@ -28,7 +28,7 @@ fn html_block_open_interrupts_paragraph(line : String) -> Bool {
 /// Ordered lists can interrupt paragraphs only when the start number is 1.
 /// Other ordered-list-looking lines remain paragraph text after a soft break.
 /// Type 7 HTML block opens likewise stay in the paragraph.
-fn token_breaks_paragraph_after_newline(token : Token) -> Bool {
+fn token_breaks_paragraph_after_newline(token : @token.Token) -> Bool {
   match token {
     OrderedListMarker(marker) => marker.start() == 1
     HtmlBlockOpen(line) => html_block_open_interrupts_paragraph(line)
@@ -37,7 +37,7 @@ fn token_breaks_paragraph_after_newline(token : Token) -> Bool {
 }
 
 ///|
-fn token_continues_paragraph_after_softbreak(token : Token) -> Bool {
+fn token_continues_paragraph_after_softbreak(token : @token.Token) -> Bool {
   match token {
     Newline | EOF => false
     _ => !token_breaks_paragraph_after_newline(token)
@@ -46,7 +46,7 @@ fn token_continues_paragraph_after_softbreak(token : Token) -> Bool {
 
 ///|
 fn token_can_start_lazy_list_item_continuation(
-  token : Token,
+  token : @token.Token,
   allow_ordered_marker~ : Bool,
 ) -> Bool {
   match token {

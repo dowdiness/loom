@@ -119,8 +119,14 @@ test "checked canonical semantic comparison preserves meaning-bearing fields" {
     markdown_ir_canonical_semantic(plus),
   )
 
-  let period = OrderedListMarker::OrderedListMarker(start=1, delimiter=Period)
-  let paren = OrderedListMarker::OrderedListMarker(start=1, delimiter=Paren)
+  let period = @token.OrderedListMarker::OrderedListMarker(
+    start=1,
+    delimiter=Period,
+  )
+  let paren = @token.OrderedListMarker::OrderedListMarker(
+    start=1,
+    delimiter=Paren,
+  )
   let ordered_period = MarkdownIR::document(
     [MarkdownIR::ordered_list([], origin, spread=false, marker=Some(period))],
     origin,
@@ -171,11 +177,11 @@ test "checked canonical semantic comparison covers every supported payload class
     MarkdownIR::unordered_list([], origin, spread=false, marker=Some(Dash)),
     MarkdownIR::ordered_list([], origin, spread=false, marker=None),
   )
-  let start_one = OrderedListMarker::OrderedListMarker(
+  let start_one = @token.OrderedListMarker::OrderedListMarker(
     start=1,
     delimiter=Period,
   )
-  let start_two = OrderedListMarker::OrderedListMarker(
+  let start_two = @token.OrderedListMarker::OrderedListMarker(
     start=2,
     delimiter=Period,
   )

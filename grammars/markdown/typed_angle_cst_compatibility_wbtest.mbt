@@ -1,16 +1,16 @@
 ///|
 fn typed_angle_fixture_policy() -> @seam.CstMetadataPolicy {
   @seam.CstMetadataPolicy(
-    [ErrorToken.to_raw()],
-    error_kind=Some(ErrorNode.to_raw()),
-    incomplete_kind=Some(ErrorNode.to_raw()),
+    [@syntax.ErrorToken.to_raw()],
+    error_kind=Some(@syntax.ErrorNode.to_raw()),
+    incomplete_kind=Some(@syntax.ErrorNode.to_raw()),
   )
 }
 
 ///|
 fn typed_angle_fixture_node(
   source : String,
-  kind : SyntaxKind,
+  kind : @syntax.SyntaxKind,
   pieces : Array[(Int32, Int32)],
   policy : @seam.CstMetadataPolicy,
 ) -> @seam.CstNode {
@@ -20,7 +20,7 @@ fn typed_angle_fixture_node(
     children.push(
       @seam.CstElement::Token(
         @seam.CstToken::CstToken(
-          TextToken.to_raw(),
+          @syntax.TextToken.to_raw(),
           source.unsafe_view(start~, end~),
         ),
       ),
@@ -34,20 +34,20 @@ fn typed_angle_fixture_node(
 ///|
 fn typed_angle_fixture(
   source : String,
-  kind : SyntaxKind,
+  kind : @syntax.SyntaxKind,
   pieces : Array[(Int32, Int32)],
 ) -> @seam.SyntaxNode {
   let policy = typed_angle_fixture_policy()
   let typed = typed_angle_fixture_node(source, kind, pieces, policy)
   let paragraph = @seam.CstNode(
-    ParagraphNode.to_raw(),
+    @syntax.ParagraphNode.to_raw(),
     [@seam.CstElement::Node(typed)],
     policy~,
   ) catch {
     _ => abort("typed angle fixture paragraph construction failed")
   }
   let document = @seam.CstNode(
-    DocumentNode.to_raw(),
+    @syntax.DocumentNode.to_raw(),
     [@seam.CstElement::Node(paragraph)],
     policy~,
   ) catch {
@@ -59,7 +59,7 @@ fn typed_angle_fixture(
 ///|
 fn typed_angle_fixture_document(
   source : String,
-  parts : Array[(SyntaxKind, Int32, Int32)],
+  parts : Array[(@syntax.SyntaxKind, Int32, Int32)],
 ) -> @seam.SyntaxNode {
   let policy = typed_angle_fixture_policy()
   let children : Array[@seam.CstElement] = []
@@ -70,7 +70,7 @@ fn typed_angle_fixture_document(
       children.push(
         @seam.CstElement::Token(
           @seam.CstToken::CstToken(
-            TextToken.to_raw(),
+            @syntax.TextToken.to_raw(),
             source.unsafe_view(start=previous_end, end=start),
           ),
         ),
@@ -84,17 +84,21 @@ fn typed_angle_fixture_document(
     children.push(
       @seam.CstElement::Token(
         @seam.CstToken::CstToken(
-          TextToken.to_raw(),
+          @syntax.TextToken.to_raw(),
           source.unsafe_view(start=previous_end, end=source.length()),
         ),
       ),
     )
   }
-  let paragraph = @seam.CstNode(ParagraphNode.to_raw(), children, policy~) catch {
+  let paragraph = @seam.CstNode(
+    @syntax.ParagraphNode.to_raw(),
+    children,
+    policy~,
+  ) catch {
     _ => abort("typed angle fixture paragraph construction failed")
   }
   let document = @seam.CstNode(
-    DocumentNode.to_raw(),
+    @syntax.DocumentNode.to_raw(),
     [@seam.CstElement::Node(paragraph)],
     policy~,
   ) catch {
@@ -105,24 +109,39 @@ fn typed_angle_fixture_document(
 
 ///|
 test "typed angle nodes use append-only raw kinds" {
-  assert_eq(InlineCodeNode.to_raw(), @seam.RawKind(26))
-  assert_eq(LinkReferenceDefinitionNode.to_raw(), @seam.RawKind(41))
-  assert_eq(UriAutolinkNode.to_raw(), @seam.RawKind(42))
-  assert_eq(EmailAutolinkNode.to_raw(), @seam.RawKind(43))
-  assert_eq(InlineHtmlNode.to_raw(), @seam.RawKind(44))
-  assert_eq(@seam.ToRawKind::to_raw(TaskListMarkerNode), @seam.RawKind(45))
-  assert_eq(@seam.ToRawKind::to_raw(ReferenceLinkOpenerNode), @seam.RawKind(46))
-  assert_eq(@seam.FromRawKind::from_raw(@seam.RawKind(42)), UriAutolinkNode)
-  assert_eq(@seam.FromRawKind::from_raw(@seam.RawKind(43)), EmailAutolinkNode)
-  assert_eq(@seam.FromRawKind::from_raw(@seam.RawKind(44)), InlineHtmlNode)
+  assert_eq(@syntax.InlineCodeNode.to_raw(), @seam.RawKind(26))
+  assert_eq(@syntax.LinkReferenceDefinitionNode.to_raw(), @seam.RawKind(41))
+  assert_eq(@syntax.UriAutolinkNode.to_raw(), @seam.RawKind(42))
+  assert_eq(@syntax.EmailAutolinkNode.to_raw(), @seam.RawKind(43))
+  assert_eq(@syntax.InlineHtmlNode.to_raw(), @seam.RawKind(44))
+  assert_eq(
+    @seam.ToRawKind::to_raw(@syntax.TaskListMarkerNode),
+    @seam.RawKind(45),
+  )
+  assert_eq(
+    @seam.ToRawKind::to_raw(@syntax.ReferenceLinkOpenerNode),
+    @seam.RawKind(46),
+  )
+  assert_eq(
+    @seam.FromRawKind::from_raw(@seam.RawKind(42)),
+    @syntax.UriAutolinkNode,
+  )
+  assert_eq(
+    @seam.FromRawKind::from_raw(@seam.RawKind(43)),
+    @syntax.EmailAutolinkNode,
+  )
+  assert_eq(
+    @seam.FromRawKind::from_raw(@seam.RawKind(44)),
+    @syntax.InlineHtmlNode,
+  )
   assert_eq(
     @seam.FromRawKind::from_raw(@seam.RawKind(46)),
-    ReferenceLinkOpenerNode,
+    @syntax.ReferenceLinkOpenerNode,
   )
-  assert_true(!UriAutolinkNode.is_token())
-  assert_true(!EmailAutolinkNode.is_token())
-  assert_true(!InlineHtmlNode.is_token())
-  assert_true(!ReferenceLinkOpenerNode.is_token())
+  assert_true(!@syntax.UriAutolinkNode.is_token())
+  assert_true(!@syntax.EmailAutolinkNode.is_token())
+  assert_true(!@syntax.InlineHtmlNode.is_token())
+  assert_true(!@syntax.ReferenceLinkOpenerNode.is_token())
 }
 
 ///|
@@ -131,17 +150,17 @@ test "typed angle fixture nodes compose under the markdown_spec metadata domain"
   let policy = typed_angle_fixture_policy()
   let typed = typed_angle_fixture_node(
     source,
-    UriAutolinkNode,
+    @syntax.UriAutolinkNode,
     [(0, 1), (1, source.length() - 1), (source.length() - 1, source.length())],
     policy,
   )
   let paragraph = @seam.CstNode(
-    ParagraphNode.to_raw(),
+    @syntax.ParagraphNode.to_raw(),
     [@seam.CstElement::Node(typed)],
     policy~,
   )
   let document = @seam.CstNode(
-    DocumentNode.to_raw(),
+    @syntax.DocumentNode.to_raw(),
     [@seam.CstElement::Node(paragraph)],
     policy~,
   )
@@ -153,12 +172,12 @@ test "typed angle fixture nodes compose under the markdown_spec metadata domain"
 ///|
 test "typed angle CST remains structurally reusable under the generic CST contract" {
   let source = "<http://example.test>"
-  let first = typed_angle_fixture(source, UriAutolinkNode, [
+  let first = typed_angle_fixture(source, @syntax.UriAutolinkNode, [
     (0, 1),
     (1, source.length() - 1),
     (source.length() - 1, source.length()),
   ])
-  let second = typed_angle_fixture(source, UriAutolinkNode, [
+  let second = typed_angle_fixture(source, @syntax.UriAutolinkNode, [
     (0, 1),
     (1, source.length() - 1),
     (source.length() - 1, source.length()),
@@ -177,14 +196,14 @@ test "typed angle CST lowers at the MarkdownIR seam with source origins" {
   let html_start = 45
   let html_end = source.length()
   let syntax = typed_angle_fixture_document(source, [
-    (UriAutolinkNode, uri_start, uri_end),
-    (EmailAutolinkNode, email_start, email_end),
-    (InlineHtmlNode, html_start, html_end),
+    (@syntax.UriAutolinkNode, uri_start, uri_end),
+    (@syntax.EmailAutolinkNode, email_start, email_end),
+    (@syntax.InlineHtmlNode, html_start, html_end),
   ])
   assert_eq(syntax.text(), source)
   let fidelity_syntax = typed_angle_fixture(
     source[uri_start:uri_end].to_owned(),
-    UriAutolinkNode,
+    @syntax.UriAutolinkNode,
     [(0, 1), (1, uri_end - 1), (uri_end - 1, uri_end)],
   )
   let typed_uri = fidelity_syntax.first_child().unwrap().first_child().unwrap()
@@ -308,7 +327,7 @@ test "generic text does not rediscover typed angle semantics" {
 ///|
 test "typed angle fixture preserves legacy roles and editor adapter shape" {
   let source = "<http://example.test>"
-  let syntax = typed_angle_fixture(source, UriAutolinkNode, [
+  let syntax = typed_angle_fixture(source, @syntax.UriAutolinkNode, [
     (0, 1),
     (1, source.length() - 1),
     (source.length() - 1, source.length()),

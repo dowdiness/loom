@@ -6,16 +6,19 @@ import {
   "dowdiness/loom/reactive",
   "dowdiness/incr",
   "dowdiness/text_change",
+  "dowdiness/markdown/syntax",
+  "dowdiness/markdown/token",
   "dowdiness/markdown/internal/unicode",
   "dowdiness/markdown/internal/line_metrics",
   "dowdiness/markdown/internal/inline_angle",
   "moonbitlang/core/debug",
-  "moonbitlang/core/string",
   "moonbitlang/core/immut/hashmap",
   "moonbit-community/casefold",
 }
 
 import {
+  "dowdiness/markdown/syntax",
+  "dowdiness/markdown/token",
   "dowdiness/loom/testing",
   "moonbitlang/core/json",
   "moonbitlang/core/quickcheck",
