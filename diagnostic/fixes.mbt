@@ -7,24 +7,24 @@ pub(all) enum FixApplicability {
 }
 
 ///|
-/// One source-qualified half-open UTF-16 text replacement.
+/// One half-open UTF-16 text replacement within a `DiagnosticFix`'s target source.
 #derive(Eq, Debug)
 struct TextReplacement {
-  span : SourceSpan
+  range : TextRange
   replacement : String
 }
 
 ///|
 pub fn TextReplacement::TextReplacement(
-  span : SourceSpan,
+  range : TextRange,
   replacement : String,
 ) -> TextReplacement {
-  { span, replacement, }
+  { range, replacement, }
 }
 
 ///|
-pub fn TextReplacement::span(self : TextReplacement) -> SourceSpan {
-  self.span
+pub fn TextReplacement::range(self : TextReplacement) -> TextRange {
+  self.range
 }
 
 ///|
@@ -37,18 +37,18 @@ pub fn TextReplacement::replacement(self : TextReplacement) -> String {
 #derive(Eq, Debug)
 pub suberror DiagnosticFixError {
   EmptyDiagnosticFix
-  MultiSourceDiagnosticFix(SourceId, SourceId)
-  OverlappingDiagnosticFixEdits(SourceSpan, SourceSpan)
-  DuplicateDiagnosticFixInsertion(SourceSpan, SourceSpan)
+  OverlappingDiagnosticFixEdits(TextRange, TextRange)
+  DuplicateDiagnosticFixInsertion(TextRange, TextRange)
   DiagnosticFixSourceMismatch(SourceId, SourceId)
-  DiagnosticFixRangeOutOfBounds(SourceSpan, Int32)
-  DiagnosticFixInvalidUtf16Boundary(SourceSpan)
+  DiagnosticFixRangeOutOfBounds(TextRange, Int32)
+  DiagnosticFixInvalidUtf16Boundary(TextRange)
 }
 
 ///|
-/// One named, single-source diagnostic fix candidate.
+/// One named, atomic, single-source diagnostic fix candidate.
 #derive(Eq, Debug)
 struct DiagnosticFix {
+  source_id : SourceId
   title : String
   applicability : FixApplicability
   edits : Array[TextReplacement]
@@ -56,43 +56,40 @@ struct DiagnosticFix {
 
 ///|
 pub fn DiagnosticFix::DiagnosticFix(
-  title : String,
-  applicability : FixApplicability,
-  edits : Array[TextReplacement],
+  source_id : SourceId,
+  title~ : String,
+  applicability~ : FixApplicability = MaybeIncorrect,
+  edits~ : Array[TextReplacement],
 ) -> DiagnosticFix raise DiagnosticFixError {
   guard !edits.is_empty() else { raise EmptyDiagnosticFix }
   let normalized = edits.copy()
-  let expected_source = normalized[0].span.source_id
-  match normalized.search_by(edit => edit.span.source_id != expected_source) {
-    Some(index) =>
-      raise MultiSourceDiagnosticFix(
-        expected_source,
-        normalized[index].span.source_id,
-      )
-    None => ()
-  }
   normalized.sort_by((left, right) => {
-    left.span.range.start.value.compare(right.span.range.start.value)
+    match left.range.start.value.compare(right.range.start.value) {
+      0 => left.range.end.value.compare(right.range.end.value)
+      order => order
+    }
   })
   normalized
   .windows(2)
   .each(window => {
-    let previous = window[0]
-    let current = window[1]
-    let previous_range = previous.span.range
-    let current_range = current.span.range
-    if previous_range.start == current_range.start {
-      if previous_range.start == previous_range.end &&
-        current_range.start == current_range.end {
-        raise DuplicateDiagnosticFixInsertion(previous.span, current.span)
+    let previous = window[0].range
+    let current = window[1].range
+    if previous.start == current.start {
+      if previous.start == previous.end && current.start == current.end {
+        raise DuplicateDiagnosticFixInsertion(previous, current)
       }
-      raise OverlappingDiagnosticFixEdits(previous.span, current.span)
+      raise OverlappingDiagnosticFixEdits(previous, current)
     }
-    if current_range.start.value < previous_range.end.value {
-      raise OverlappingDiagnosticFixEdits(previous.span, current.span)
+    if current.start.value < previous.end.value {
+      raise OverlappingDiagnosticFixEdits(previous, current)
     }
   })
-  { title, applicability, edits: normalized, }
+  { source_id, title, applicability, edits: normalized, }
+}
+
+///|
+pub fn DiagnosticFix::source_id(self : DiagnosticFix) -> SourceId {
+  self.source_id
 }
 
 ///|
@@ -106,8 +103,8 @@ pub fn DiagnosticFix::applicability(self : DiagnosticFix) -> FixApplicability {
 }
 
 ///|
-pub fn DiagnosticFix::edits(self : DiagnosticFix) -> Array[TextReplacement] {
-  self.edits.copy()
+pub fn DiagnosticFix::edits(self : DiagnosticFix) -> ArrayView[TextReplacement] {
+  self.edits[:]
 }
 
 ///|
@@ -117,28 +114,30 @@ pub fn DiagnosticFix::apply(
   source_id : SourceId,
   source : String,
 ) -> String raise DiagnosticFixError {
-  let expected_source = self.edits[0].span.source_id
-  guard source_id == expected_source else {
-    raise DiagnosticFixSourceMismatch(expected_source, source_id)
+  guard source_id == self.source_id else {
+    raise DiagnosticFixSourceMismatch(self.source_id, source_id)
   }
   let source_length = source.length()
   self.edits.each(edit => {
-    let span = edit.span
-    let range = span.range
+    let range = edit.range
     guard range.end.value <= source_length else {
-      raise DiagnosticFixRangeOutOfBounds(span, source_length)
+      raise DiagnosticFixRangeOutOfBounds(range, source_length)
     }
     guard source.get_view(start=range.start.value, end=range.end.value)
       is Some(_) else {
-      raise DiagnosticFixInvalidUtf16Boundary(span)
+      raise DiagnosticFixInvalidUtf16Boundary(range)
     }
   })
-  self.edits.rev_fold(init=source, (current, edit) => {
-    let range = edit.span.range
-    current.legacy_view(start=0, end=range.start.value).to_owned() +
-    edit.replacement +
-    current.legacy_view(start=range.end.value).to_owned()
-  })
+  let builder = StringBuilder(capacity=source_length)
+  for edit in self.edits; cursor = 0 {
+    let range = edit.range
+    builder.write_stringview(source[cursor:range.start.value])
+    builder.write_string(edit.replacement)
+    continue range.end.value
+  } nobreak {
+    builder.write_stringview(source[cursor:])
+  }
+  builder.to_string()
 }
 
 ///|

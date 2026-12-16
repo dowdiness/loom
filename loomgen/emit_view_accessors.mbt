@@ -82,11 +82,10 @@ fn emit_view_accessors(
     for edge in edges {
       let (variant_name, property_name, cardinality) = edge
       let (helper_name, raw_return_type) = match cardinality {
-        ViewOne => ("required_child_of_kind", "@seam.SyntaxNode")
-        ViewOptional => ("optional_child_of_kind", "@seam.SyntaxNode?")
+        ViewOne => ("required", "@seam.SyntaxNode")
+        ViewOptional => ("optional", "@seam.SyntaxNode?")
         ViewZeroOrMore => ("children_of_kind", "Iter[@seam.SyntaxNode]")
-        ViewOneOrMore =>
-          ("required_children_of_kind", "Array[@seam.SyntaxNode]")
+        ViewOneOrMore => ("required_many", "Array[@seam.SyntaxNode]")
       }
       b.write_string("\n///|\n")
       b.write_string("pub fn ")
@@ -126,11 +125,11 @@ fn emit_view_accessors(
         b.write_string(",\n) -> ")
         b.write_string(raw_return_type)
         b.write_string(" raise @seam.ProjectionShapeError {\n")
-        b.write_string("  self.0.")
-        b.write_string(helper_name)
-        b.write_string("(")
+        b.write_string("  self.0.child_query(")
         b.write_string(variant_name)
-        b.write_string(", message~)\n")
+        b.write_string(").")
+        b.write_string(helper_name)
+        b.write_string("(message~)\n")
         b.write_string("}\n")
       }
     }

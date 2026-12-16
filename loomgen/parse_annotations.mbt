@@ -114,8 +114,7 @@ fn is_single_string_arg(args : @list.List[@syntax.ConstrParam]?) -> Bool {
 
 ///|
 fn parse_annotations(source : String) -> Result[AnnotatedEnums, String] {
-  let normalized = normalize_anno_lines(source)
-  let (impls, diagnostics) = @parser.parse_string(normalized)
+  let (impls, diagnostics) = @parser.parse_string(source)
   if diagnostics.length() > 0 {
     let msgs = diagnostics.map(fn(r) { Show::to_string(r.loc) + ": " + r.msg })
     return Err(msgs.join("; "))
@@ -628,55 +627,6 @@ fn validate_term_enum(variants : Array[VariantDecl]) -> Result[Unit, String] {
     }
   }
   Ok(())
-}
-
-///|
-/// Prepass: split lines with multiple `#`-delimited annotations onto separate
-/// lines so the MoonBit parser preserves each `#loom.*` attribute.
-fn normalize_anno_lines(source : String) -> String {
-  let raw_lines = source.split("\n").to_array()
-  let mut in_lines : Array[String] = raw_lines.map(fn(s) { s.to_owned() })
-  let mut changed = true
-  while changed {
-    changed = false
-    let out_lines : Array[String] = []
-    for line in in_lines {
-      let trimmed = line.trim()
-      if trimmed.has_prefix("#") {
-        let parts : Array[String] = line
-          .split("#")
-          .to_array()
-          .map(fn(s) { s.to_owned() })
-        if parts.length() > 2 {
-          let indent = parts[0]
-          let first_anno = parts[1]
-          let quote_count = first_anno.split("\"").to_array().length() - 1
-          let has_comment = first_anno.split("//").to_array().length() > 1
-          if quote_count % 2 == 1 || has_comment {
-            out_lines.push(line)
-          } else {
-            let trimmed_anno = first_anno.trim().to_owned()
-            let mut rest = ""
-            for i in 2..<parts.length() {
-              if i > 2 {
-                rest = rest + "#"
-              }
-              rest = rest + parts[i]
-            }
-            out_lines.push(indent + "#" + trimmed_anno)
-            out_lines.push(indent + "#" + rest)
-            changed = true
-          }
-        } else {
-          out_lines.push(line)
-        }
-      } else {
-        out_lines.push(line)
-      }
-    }
-    in_lines = out_lines
-  }
-  in_lines.join("\n")
 }
 
 ///|

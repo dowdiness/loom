@@ -116,115 +116,33 @@ pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
 }
 
 ///|
-impl ProjectionScope for ElementGroup with fn scope_node_kind(self) {
-  self.node_kind
-}
-
-///|
-impl ProjectionScope for ElementGroup with fn scope_span(self) {
-  (self.start, self.end)
-}
-
-///|
-impl ProjectionScope for ElementGroup with fn scope_tokens_of_kind(self, kind) {
-  self.elements
-  .iter()
-  .filter_map(elem => {
-    match elem {
-      SyntaxElement::Token(t) if t.kind() == kind => Some(t)
-      _ => None
-    }
-  })
-}
-
-///|
-impl ProjectionScope for ElementGroup with fn scope_children_of_kind(self, kind) {
-  self.elements
-  .iter()
-  .filter_map(elem => {
-    match elem {
-      SyntaxElement::Node(n) if n.kind() == kind => Some(n)
-      _ => None
-    }
-  })
-}
-
-///|
-/// Require zero tokens of `kind` within this group.
-pub fn[K : ToRawKind] ElementGroup::expect_no_tokens_of_kind(
+/// Query tokens of `kind` within this group for iteration or cardinality
+/// validation.
+pub fn[K : ToRawKind] ElementGroup::token_query(
   self : ElementGroup,
   kind : K,
-  message~ : String,
-) -> Unit raise ProjectionShapeError {
-  scope_expect_no_tokens(self, kind.to_raw(), message~)
+) -> ElementQuery[SyntaxToken] {
+  {
+    scope: GroupScope(self),
+    target_kind: kind.to_raw(),
+    element: TokenElement,
+    open_iter: open_token_iter,
+    span_of: token_span,
+  }
 }
 
 ///|
-/// Accept zero or one token of `kind` within this group; reject two or more.
-pub fn[K : ToRawKind] ElementGroup::optional_token_of_kind(
+/// Query child nodes of `kind` within this group for iteration or cardinality
+/// validation.
+pub fn[K : ToRawKind] ElementGroup::child_query(
   self : ElementGroup,
   kind : K,
-  message~ : String,
-) -> SyntaxToken? raise ProjectionShapeError {
-  scope_optional_token(self, kind.to_raw(), message~)
-}
-
-///|
-/// Require exactly one token of `kind` within this group.
-pub fn[K : ToRawKind] ElementGroup::required_token_of_kind(
-  self : ElementGroup,
-  kind : K,
-  message~ : String,
-) -> SyntaxToken raise ProjectionShapeError {
-  scope_required_token(self, kind.to_raw(), message~)
-}
-
-///|
-/// Require at least one token of `kind` within this group, preserving source order.
-pub fn[K : ToRawKind] ElementGroup::required_tokens_of_kind(
-  self : ElementGroup,
-  kind : K,
-  message~ : String,
-) -> Array[SyntaxToken] raise ProjectionShapeError {
-  scope_required_tokens(self, kind.to_raw(), message~)
-}
-
-///|
-/// Require zero child nodes of `kind` within this group.
-pub fn[K : ToRawKind] ElementGroup::expect_no_children_of_kind(
-  self : ElementGroup,
-  kind : K,
-  message~ : String,
-) -> Unit raise ProjectionShapeError {
-  scope_expect_no_children(self, kind.to_raw(), message~)
-}
-
-///|
-/// Accept zero or one child node of `kind` within this group; reject two or more.
-pub fn[K : ToRawKind] ElementGroup::optional_child_of_kind(
-  self : ElementGroup,
-  kind : K,
-  message~ : String,
-) -> SyntaxNode? raise ProjectionShapeError {
-  scope_optional_child(self, kind.to_raw(), message~)
-}
-
-///|
-/// Require exactly one child node of `kind` within this group.
-pub fn[K : ToRawKind] ElementGroup::required_child_of_kind(
-  self : ElementGroup,
-  kind : K,
-  message~ : String,
-) -> SyntaxNode raise ProjectionShapeError {
-  scope_required_child(self, kind.to_raw(), message~)
-}
-
-///|
-/// Require at least one child node of `kind` within this group, preserving source order.
-pub fn[K : ToRawKind] ElementGroup::required_children_of_kind(
-  self : ElementGroup,
-  kind : K,
-  message~ : String,
-) -> Array[SyntaxNode] raise ProjectionShapeError {
-  scope_required_children(self, kind.to_raw(), message~)
+) -> ElementQuery[SyntaxNode] {
+  {
+    scope: GroupScope(self),
+    target_kind: kind.to_raw(),
+    element: ChildElement,
+    open_iter: open_node_iter,
+    span_of: node_span,
+  }
 }

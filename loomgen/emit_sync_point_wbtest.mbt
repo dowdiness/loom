@@ -43,7 +43,8 @@ test "emit_sync_point: one sync variant with args" {
   let src =
     #|#loom.token
     #|pub(all) enum Tok {
-    #|  #loom.punct("<") #loom.recovery("sync")
+    #|  #loom.punct("<")
+    #|  #loom.recovery("sync")
     #|  OpenTag(String, Int)
     #|  #loom.eof
     #|  EOF
@@ -70,11 +71,13 @@ test "emit_sync_point: multiple sync variants mixed args" {
   let src =
     #|#loom.token
     #|pub(all) enum Tok {
-    #|  #loom.punct("<") #loom.recovery("sync")
+    #|  #loom.punct("<")
+    #|  #loom.recovery("sync")
     #|  OpenTag(String)
     #|  #loom.punct(">")
     #|  CloseTag(String)
-    #|  #loom.eof #loom.recovery("sync")
+    #|  #loom.eof
+    #|  #loom.recovery("sync")
     #|  EOF
     #|  #loom.literal("TextToken")
     #|  Text
@@ -101,9 +104,11 @@ test "emit_sync_point: all variants sync" {
   let src =
     #|#loom.token
     #|pub(all) enum Tok {
-    #|  #loom.punct("x") #loom.recovery("sync")
+    #|  #loom.punct("x")
+    #|  #loom.recovery("sync")
     #|  X
-    #|  #loom.punct("y") #loom.recovery("sync")
+    #|  #loom.punct("y")
+    #|  #loom.recovery("sync")
     #|  Y
     #|}
   let te = tok_enum_of(src)

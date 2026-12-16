@@ -161,33 +161,29 @@ test "ElementGroup cardinality helpers accept well-shaped groups" {
   )
   let groups = call.element_groups_by(comma_kind)
   inspect(groups.length(), content="2")
-  let tok = groups[0].required_token_of_kind(number_kind, message="one count")
+  let tok = groups[0].token_query(number_kind).required(message="one count")
   inspect(tok.text(), content="2")
-  let node = groups[1].required_child_of_kind(
-    callback_kind,
-    message="one callback",
-  )
+  let node = groups[1]
+    .child_query(callback_kind)
+    .required(message="one callback")
   inspect(node.kind().0, content="73")
-  let opt = groups[0].optional_token_of_kind(
-    RawKind(99),
-    message="optional missing",
-  )
+  let opt = groups[0]
+    .token_query(RawKind(99))
+    .optional(message="optional missing")
   inspect(opt is None, content="true")
-  groups[1].expect_no_tokens_of_kind(number_kind, message="no count")
-  let toks = groups[0].required_tokens_of_kind(
-    number_kind,
-    message="at least one count",
-  )
+  groups[1].token_query(number_kind).expect_none(message="no count")
+  let toks = groups[0]
+    .token_query(number_kind)
+    .required_many(message="at least one count")
   inspect(toks.length(), content="1")
-  let nodes = groups[1].required_children_of_kind(
-    callback_kind,
-    message="at least one callback",
-  )
+  let nodes = groups[1]
+    .child_query(callback_kind)
+    .required_many(message="at least one callback")
   inspect(nodes.length(), content="1")
 }
 
 ///|
-test "ElementGroup required_token_of_kind reports the slot span for an empty group" {
+test "ElementGroup token_query().required reports the slot span for an empty group" {
   // `2`@0-1 `,`@1-2 ` `@2-3 (trivia) — trailing empty slot is 2..3.
   let number_kind = RawKind(71)
   let comma_kind = RawKind(72)
@@ -200,9 +196,7 @@ test "ElementGroup required_token_of_kind reports the slot span for an empty gro
   )
   let groups = call.element_groups_by(comma_kind, trivia_kind=Some(RawKind(74)))
   inspect(groups.length(), content="2")
-  try
-    groups[1].required_token_of_kind(number_kind, message="argument 2")
-  catch {
+  try groups[1].token_query(number_kind).required(message="argument 2") catch {
     ProjectionShapeError(
       message~,
       node_kind~,
@@ -244,14 +238,12 @@ fn project_every(
   guard groups.length() == 2 else {
     abort("arity validation is projection-owned and out of scope here")
   }
-  let count = groups[0].required_token_of_kind(
-    number_kind,
-    message="argument 1: expected interval count",
-  )
-  let callback = groups[1].required_child_of_kind(
-    callback_kind,
-    message="argument 2: expected callback",
-  )
+  let count = groups[0]
+    .token_query(number_kind)
+    .required(message="argument 1: expected interval count")
+  let callback = groups[1]
+    .child_query(callback_kind)
+    .required(message="argument 2: expected callback")
   (count.text().to_owned(), callback)
 }
 
