@@ -5,6 +5,7 @@ import {
   "dowdiness/diagnostic",
   "dowdiness/loom",
   "dowdiness/loom/reactive",
+  "dowdiness/markdown/ast",
   "dowdiness/markdown/syntax",
   "dowdiness/markdown/token",
   "dowdiness/seam",
@@ -15,8 +16,6 @@ import {
 
 // Values
 pub fn attach_markdown_projection(@reactive.ReactiveParser) -> MarkdownProjectionAttachment
-
-pub fn attach_markdown_role_spans(@reactive.ReactiveParser) -> MarkdownRoleSpansAttachment
 
 pub fn experimental_markdown_ir_canonical_format(@diagnostic.SourceId, MarkdownIR) -> String
 
@@ -32,7 +31,7 @@ pub fn experimental_markdown_ir_local_transform_rewrite(MarkdownIR, String, targ
 
 pub fn experimental_markdown_ir_preserve_rewrite(MarkdownIR, String) -> String
 
-pub fn experimental_markdown_ir_to_block(MarkdownIR) -> Block
+pub fn experimental_markdown_ir_to_block(MarkdownIR) -> @ast.Block
 
 pub fn experimental_markdown_ir_to_commonmark_html(MarkdownIR) -> String
 
@@ -42,11 +41,9 @@ pub fn experimental_markdown_ir_to_mdast_json(MarkdownIR) -> @json.Json
 
 pub fn experimental_markdown_ir_to_mdast_json_with_positions(MarkdownIR, String) -> @json.Json
 
-pub fn export_markdown_role_spans(Array[MarkdownRoleSpan]) -> @json.Json
-
 pub fn html(MarkdownDocument) -> String
 
-pub fn markdown_fold_node(@seam.CstNode, (@seam.CstNode) -> Block) -> Block
+pub fn markdown_fold_node(@seam.CstNode, (@seam.CstNode) -> @ast.Block) -> @ast.Block
 
 pub let markdown_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
 
@@ -54,19 +51,15 @@ pub fn markdown_semantic_read_local_transform_rewrite(MarkdownSemanticSelection,
 
 pub fn markdown_semantic_read_preserve_rewrite(MarkdownSemanticRead) -> String
 
-pub fn markdown_semantic_read_to_block(MarkdownSemanticRead) -> Block
+pub fn markdown_semantic_read_to_block(MarkdownSemanticRead) -> @ast.Block
 
 pub fn markdown_semantic_read_to_mdast_json_with_positions(MarkdownSemanticRead) -> @json.Json
 
 pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : MarkdownExtensions) -> MarkdownDocument
 
-pub fn parse_block_ast(@diagnostic.SourceId, String) -> Block
+pub fn parse_block_ast(@diagnostic.SourceId, String) -> @ast.Block
 
 pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
-
-pub fn project_markdown_roles(@seam.SyntaxNode) -> Array[MarkdownRoleSpan]
-
-pub fn tokenize(String) -> Array[@loom.TokenInfo[@token.Token]]
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -78,50 +71,12 @@ pub fn MarkdownUpdateError::not_equal(Self, Self) -> Bool
 pub fn MarkdownUpdateError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
-#derive(Eq, @debug.Debug)
-pub(all) enum Block {
-  Document(ReadOnlyArray[Block])
-  Heading(Int32, ReadOnlyArray[Inline])
-  Paragraph(ReadOnlyArray[Inline])
-  UnorderedList(ReadOnlyArray[Block])
-  OrderedList(ReadOnlyArray[Block], @token.OrderedListMarker?)
-  UnorderedListItem(ReadOnlyArray[Inline])
-  OrderedListItem(ReadOnlyArray[Inline], @token.OrderedListMarker?)
-  CodeBlock(String, String)
-  HtmlBlock(String)
-  Error(String)
-}
-pub fn Block::equal(Self, Self) -> Bool
-pub fn Block::not_equal(Self, Self) -> Bool
-pub fn Block::output(Self, &Logger) -> Unit
-pub fn Block::to_repr(Self) -> @debug.Repr
-pub fn Block::to_string(Self) -> String
-pub fn Block::unparse(Self) -> String
-pub impl Show for Block
-
 pub(all) struct IncrementalParser {
   // private fields
 }
 pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : MarkdownExtensions) -> Self
 pub fn IncrementalParser::snapshot(Self) -> MarkdownDocument
 pub fn IncrementalParser::update(Self, String, changes? : @text_change.ChangeSet) -> Unit raise
-
-#derive(Eq, @debug.Debug)
-pub(all) enum Inline {
-  Text(String)
-  Bold(ReadOnlyArray[Inline])
-  Italic(ReadOnlyArray[Inline])
-  InlineCode(String)
-  Link(ReadOnlyArray[Inline], String)
-  Error(String)
-}
-pub fn Inline::equal(Self, Self) -> Bool
-pub fn Inline::not_equal(Self, Self) -> Bool
-pub fn Inline::output(Self, &Logger) -> Unit
-pub fn Inline::to_repr(Self) -> @debug.Repr
-pub fn Inline::to_string(Self) -> String
-pub fn Inline::unparse(Self) -> String
-pub impl Show for Inline
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MarkdownAutolinkKind {
@@ -367,7 +322,7 @@ pub struct MarkdownProjectionAttachment {
 }
 pub fn MarkdownProjectionAttachment::collect(Self) -> Unit
 pub fn MarkdownProjectionAttachment::dispose(Self) -> Unit
-pub fn MarkdownProjectionAttachment::projection(Self) -> Block
+pub fn MarkdownProjectionAttachment::projection(Self) -> @ast.Block
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MarkdownReferenceForm {
@@ -379,44 +334,6 @@ pub(all) enum MarkdownReferenceForm {
 pub fn MarkdownReferenceForm::equal(Self, Self) -> Bool
 pub fn MarkdownReferenceForm::not_equal(Self, Self) -> Bool
 pub fn MarkdownReferenceForm::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownRole {
-  HeadingMarker
-  HeadingText
-  ListMarker
-  ListContent
-  CodeFenceDelimiter
-  CodeFenceContent
-  InlineCodeDelimiter
-  InlineCodeContent
-  EmphasisDelimiter
-  EmphasisContent
-  LinkText
-  LinkDestination
-  Punctuation
-  Error
-}
-pub fn MarkdownRole::equal(Self, Self) -> Bool
-pub fn MarkdownRole::not_equal(Self, Self) -> Bool
-pub fn MarkdownRole::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct MarkdownRoleSpan {
-  // private fields
-}
-pub fn MarkdownRoleSpan::end(Self) -> Int32
-pub fn MarkdownRoleSpan::equal(Self, Self) -> Bool
-pub fn MarkdownRoleSpan::not_equal(Self, Self) -> Bool
-pub fn MarkdownRoleSpan::role(Self) -> MarkdownRole
-pub fn MarkdownRoleSpan::start(Self) -> Int32
-pub fn MarkdownRoleSpan::to_repr(Self) -> @debug.Repr
-
-pub struct MarkdownRoleSpansAttachment {
-  // private fields
-}
-pub fn MarkdownRoleSpansAttachment::dispose(Self) -> Unit
-pub fn MarkdownRoleSpansAttachment::spans(Self) -> Array[MarkdownRoleSpan]
 
 pub struct MarkdownSemanticAttachment {
   // private fields

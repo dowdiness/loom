@@ -1,10 +1,7 @@
 ///|
-/// Editor-facing roles for the Markdown CST.
-///
-/// These roles remain local to the Markdown example while the parser-backed
-/// shape is being evaluated against nested inline syntax and links.
+/// Editor-facing roles projected from the Markdown CST.
 #derive(Eq, Debug)
-pub(all) enum MarkdownRole {
+pub(all) enum Role {
   HeadingMarker
   HeadingText
   ListMarker
@@ -23,7 +20,7 @@ pub(all) enum MarkdownRole {
 
 ///|
 /// Stable lower-kebab role name used by editor-neutral exports.
-fn MarkdownRole::export_name(self : MarkdownRole) -> String {
+fn Role::export_name(self : Role) -> String {
   match self {
     HeadingMarker => "heading-marker"
     HeadingText => "heading-text"
@@ -45,38 +42,34 @@ fn MarkdownRole::export_name(self : MarkdownRole) -> String {
 ///|
 /// A Markdown role assigned to a UTF-16 source span.
 #derive(Eq, Debug)
-pub struct MarkdownRoleSpan {
-  priv role : MarkdownRole
+pub struct RoleSpan {
+  priv role : Role
   priv start : Int32
   priv end : Int32
 }
 
 ///|
-fn MarkdownRoleSpan::MarkdownRoleSpan(
-  role~ : MarkdownRole,
-  start~ : Int32,
-  end~ : Int32,
-) -> MarkdownRoleSpan {
+fn RoleSpan::RoleSpan(role~ : Role, start~ : Int32, end~ : Int32) -> RoleSpan {
   { role, start, end, }
 }
 
 ///|
-pub fn MarkdownRoleSpan::role(self : MarkdownRoleSpan) -> MarkdownRole {
+pub fn RoleSpan::role(self : RoleSpan) -> Role {
   self.role
 }
 
 ///|
-pub fn MarkdownRoleSpan::start(self : MarkdownRoleSpan) -> Int32 {
+pub fn RoleSpan::start(self : RoleSpan) -> Int32 {
   self.start
 }
 
 ///|
-pub fn MarkdownRoleSpan::end(self : MarkdownRoleSpan) -> Int32 {
+pub fn RoleSpan::end(self : RoleSpan) -> Int32 {
   self.end
 }
 
 ///|
-fn markdown_role_span_to_json(span : MarkdownRoleSpan) -> Json {
+fn role_span_to_json(span : RoleSpan) -> Json {
   {
     "start": (span.start : Int32),
     "end": (span.end : Int32),
@@ -86,15 +79,15 @@ fn markdown_role_span_to_json(span : MarkdownRoleSpan) -> Json {
 
 ///|
 /// Convert typed Markdown role spans to an ordered JSON array.
-pub fn export_markdown_role_spans(spans : Array[MarkdownRoleSpan]) -> Json {
-  Json::array(spans.map(fn(span) { markdown_role_span_to_json(span) }))
+pub fn export_json(spans : Array[RoleSpan]) -> Json {
+  Json::array(spans.map(fn(span) { role_span_to_json(span) }))
 }
 
 ///|
-fn markdown_role_for_token(
+fn role_for_token(
   parent_kind : @syntax.SyntaxKind,
   token_kind : @syntax.SyntaxKind,
-) -> MarkdownRole? {
+) -> Role? {
   match (parent_kind, token_kind) {
     (
       @syntax.HeadingNode,
@@ -131,44 +124,41 @@ fn markdown_role_for_token(
 }
 
 ///|
-fn markdown_role_span_for_token(
+fn role_span_for_token(
   parent_kind : @syntax.SyntaxKind,
   token : @seam.SyntaxToken,
   error_context : Bool,
-) -> MarkdownRoleSpan? {
+) -> RoleSpan? {
   let start = token.start()
   let end = token.end()
   guard end > start else { None }
   let token_kind = @syntax.SyntaxKind::from_raw(token.kind())
   let role = if error_context || token_kind == @syntax.ErrorToken {
-    Some(MarkdownRole::Error)
+    Some(Role::Error)
   } else {
     match token_kind {
       @syntax.BlankLineToken
       | @syntax.NewlineToken
       | @syntax.IndentationToken
       | @syntax.EofToken => None
-      _ => markdown_role_for_token(parent_kind, token_kind)
+      _ => role_for_token(parent_kind, token_kind)
     }
   }
-  role.map(fn(role) { MarkdownRoleSpan(role~, start~, end~) })
+  role.map(fn(role) { RoleSpan(role~, start~, end~) })
 }
 
 ///|
-fn markdown_link_span(
-  role : MarkdownRole,
-  token : @seam.SyntaxToken,
-) -> MarkdownRoleSpan? {
+fn link_span(role : Role, token : @seam.SyntaxToken) -> RoleSpan? {
   let start = token.start()
   let end = token.end()
   guard end > start else { None }
-  Some(MarkdownRoleSpan(role~, start~, end~))
+  Some(RoleSpan(role~, start~, end~))
 }
 
 ///|
 /// Link phases are driven by ordered direct elements, not reconstructed text.
 #derive(Eq)
-priv enum MarkdownLinkPhase {
+priv enum LinkPhase {
   Label
   AfterLabel
   Destination
@@ -178,20 +168,20 @@ priv enum MarkdownLinkPhase {
 ///|
 /// Walk a @syntax.LinkNode with the state needed to distinguish its outer delimiters
 /// from balanced parentheses inside the destination.
-fn markdown_link_role_spans_iter(
+fn link_role_spans_iter(
   node : @seam.SyntaxNode,
   error_context : Bool,
-) -> Iter[MarkdownRoleSpan] {
+) -> Iter[RoleSpan] {
   // Direct elements are ordered because the first right bracket, first left
   // parenthesis, and balanced destination parentheses have distinct roles.
-  let mut phase = MarkdownLinkPhase::Label
+  let mut phase = LinkPhase::Label
   let mut depth = 0
   let mut previous_direct_token_kind : @syntax.SyntaxKind? = None
-  let spans : Array[MarkdownRoleSpan] = []
+  let spans : Array[RoleSpan] = []
   for element in node.elements() {
     match element {
       Node(child) => {
-        for span in markdown_role_spans_iter_with_error(child, error_context) {
+        for span in role_spans_iter_with_error(child, error_context) {
           spans.push(span)
         }
         previous_direct_token_kind = None
@@ -199,49 +189,49 @@ fn markdown_link_role_spans_iter(
       Token(token) => {
         let kind = @syntax.SyntaxKind::from_raw(token.kind())
         let role = if error_context || kind == @syntax.ErrorToken {
-          markdown_role_span_for_token(@syntax.LinkNode, token, true)
+          role_span_for_token(@syntax.LinkNode, token, true)
         } else {
           match phase {
             Label =>
               match kind {
                 @syntax.LeftBracketToken | @syntax.RightBracketToken =>
-                  markdown_role_span_for_token(@syntax.LinkNode, token, false)
+                  role_span_for_token(@syntax.LinkNode, token, false)
                 @syntax.BlankLineToken
                 | @syntax.NewlineToken
                 | @syntax.IndentationToken
                 | @syntax.EofToken => None
-                _ => markdown_link_span(LinkText, token)
+                _ => link_span(LinkText, token)
               }
             AfterLabel =>
               match kind {
                 @syntax.LeftParenToken => {
-                  phase = MarkdownLinkPhase::Destination
+                  phase = LinkPhase::Destination
                   depth = 1
-                  markdown_role_span_for_token(@syntax.LinkNode, token, false)
+                  role_span_for_token(@syntax.LinkNode, token, false)
                 }
-                _ => markdown_link_span(LinkDestination, token)
+                _ => link_span(LinkDestination, token)
               }
             Destination =>
               match kind {
                 @syntax.LeftParenToken => {
                   depth = depth + 1
-                  markdown_link_span(LinkDestination, token)
+                  link_span(LinkDestination, token)
                 }
                 @syntax.RightParenToken if depth > 1 => {
                   depth = depth - 1
-                  markdown_link_span(LinkDestination, token)
+                  link_span(LinkDestination, token)
                 }
                 @syntax.RightParenToken => {
-                  phase = MarkdownLinkPhase::Complete
-                  markdown_role_span_for_token(@syntax.LinkNode, token, false)
+                  phase = LinkPhase::Complete
+                  role_span_for_token(@syntax.LinkNode, token, false)
                 }
                 @syntax.BlankLineToken
                 | @syntax.NewlineToken
                 | @syntax.IndentationToken
                 | @syntax.EofToken => None
-                _ => markdown_link_span(LinkDestination, token)
+                _ => link_span(LinkDestination, token)
               }
-            Complete => markdown_link_span(Punctuation, token)
+            Complete => link_span(Punctuation, token)
           }
         }
         match role {
@@ -256,7 +246,7 @@ fn markdown_link_role_spans_iter(
               })
             if merge_text_destination {
               let previous = spans[spans.length() - 1]
-              spans[spans.length() - 1] = MarkdownRoleSpan(
+              spans[spans.length() - 1] = RoleSpan(
                 role=LinkDestination,
                 start=previous.start,
                 end=span.end,
@@ -268,9 +258,9 @@ fn markdown_link_role_spans_iter(
           None => ()
         }
         previous_direct_token_kind = Some(kind)
-        if phase == MarkdownLinkPhase::Label &&
+        if phase == LinkPhase::Label &&
           kind == @syntax.RightBracketToken {
-          phase = MarkdownLinkPhase::AfterLabel
+          phase = LinkPhase::AfterLabel
         }
       }
     }
@@ -279,22 +269,22 @@ fn markdown_link_role_spans_iter(
 }
 
 ///|
-fn markdown_role_spans_iter_with_error(
+fn role_spans_iter_with_error(
   node : @seam.SyntaxNode,
   error_context : Bool,
-) -> Iter[MarkdownRoleSpan] {
+) -> Iter[RoleSpan] {
   let parent_kind = @syntax.SyntaxKind::from_raw(node.kind())
   let current_error = error_context || parent_kind == @syntax.ErrorNode
   if parent_kind == @syntax.LinkNode {
-    markdown_link_role_spans_iter(node, current_error)
+    link_role_spans_iter(node, current_error)
   } else {
     node
     .elements()
     .flat_map(element => {
       match element {
-        Node(child) => markdown_role_spans_iter_with_error(child, current_error)
+        Node(child) => role_spans_iter_with_error(child, current_error)
         Token(token) =>
-          markdown_role_span_for_token(parent_kind, token, current_error)
+          role_span_for_token(parent_kind, token, current_error)
           .map(Iter::singleton)
           .unwrap_or(Iter::empty())
       }
@@ -303,21 +293,21 @@ fn markdown_role_spans_iter_with_error(
 }
 
 ///|
-fn markdown_role_spans_iter(node : @seam.SyntaxNode) -> Iter[MarkdownRoleSpan] {
-  markdown_role_spans_iter_with_error(node, false)
+fn role_spans_iter(node : @seam.SyntaxNode) -> Iter[RoleSpan] {
+  role_spans_iter_with_error(node, false)
 }
 
 ///|
 fn coalesce_emphasis_delimiter_spans(
-  spans : Array[MarkdownRoleSpan],
-) -> Array[MarkdownRoleSpan] {
-  let result : Array[MarkdownRoleSpan] = []
+  spans : Array[RoleSpan],
+) -> Array[RoleSpan] {
+  let result : Array[RoleSpan] = []
   for span in spans {
     match result.last() {
       Some(previous) if previous.role == EmphasisDelimiter &&
         span.role == EmphasisDelimiter &&
         previous.end == span.start =>
-        result[result.length() - 1] = MarkdownRoleSpan(
+        result[result.length() - 1] = RoleSpan(
           role=EmphasisDelimiter,
           start=previous.start,
           end=span.end,
@@ -334,20 +324,18 @@ fn coalesce_emphasis_delimiter_spans(
 /// Spans use the source-backed UTF-16 token ranges. Trivia and synthetic
 /// zero-width recovery tokens are omitted; source-backed recovery tokens keep
 /// the parser's existing error provenance without consulting diagnostics.
-pub fn project_markdown_roles(
-  syntax : @seam.SyntaxNode,
-) -> Array[MarkdownRoleSpan] {
-  coalesce_emphasis_delimiter_spans(markdown_role_spans_iter(syntax).to_array())
+pub fn project(syntax : @seam.SyntaxNode) -> Array[RoleSpan] {
+  coalesce_emphasis_delimiter_spans(role_spans_iter(syntax).to_array())
 }
 
 ///|
-pub extend MarkdownRole with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend Role with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend MarkdownRole with Eq::{equal, not_equal}
+pub extend Role with Eq::{equal, not_equal}
 
 ///|
-pub extend MarkdownRoleSpan with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend RoleSpan with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend MarkdownRoleSpan with Eq::{equal, not_equal}
+pub extend RoleSpan with Eq::{equal, not_equal}

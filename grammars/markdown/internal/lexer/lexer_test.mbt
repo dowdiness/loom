@@ -1,6 +1,6 @@
 ///|
 test "lexer: heading" {
-  let tokens = @markdown.tokenize("# Hello\n")
+  let tokens = @lexer.tokenize("# Hello\n")
   inspect(@debug.to_string(tokens[0].token), content="HeadingMarker(1)")
   inspect(@debug.to_string(tokens[1].token), content="Text(\"Hello\")")
   inspect(@debug.to_string(tokens[2].token), content="Newline")
@@ -9,21 +9,21 @@ test "lexer: heading" {
 
 ///|
 test "lexer: h2 heading" {
-  let tokens = @markdown.tokenize("## World\n")
+  let tokens = @lexer.tokenize("## World\n")
   inspect(@debug.to_string(tokens[0].token), content="HeadingMarker(2)")
   inspect(@debug.to_string(tokens[1].token), content="Text(\"World\")")
 }
 
 ///|
 test "lexer: paragraph text preserves spaces" {
-  let tokens = @markdown.tokenize("hello world\n")
+  let tokens = @lexer.tokenize("hello world\n")
   inspect(@debug.to_string(tokens[0].token), content="Text(\"hello world\")")
   inspect(@debug.to_string(tokens[1].token), content="Newline")
 }
 
 ///|
 test "lexer: paragraph text keeps non-BMP character in one token" {
-  let tokens = @markdown.tokenize("hello 😈 world\n")
+  let tokens = @lexer.tokenize("hello 😈 world\n")
   inspect(
     @debug.to_string(tokens[0].token),
     content="Text(\"hello 😈 world\")",
@@ -33,7 +33,7 @@ test "lexer: paragraph text keeps non-BMP character in one token" {
 
 ///|
 test "lexer: CRLF paragraph newline" {
-  let tokens = @markdown.tokenize("hello\r\n")
+  let tokens = @lexer.tokenize("hello\r\n")
   inspect(@debug.to_string(tokens[0].token), content="Text(\"hello\")")
   inspect(@debug.to_string(tokens[1].token), content="Newline")
   inspect(tokens[1].len, content="2")
@@ -41,7 +41,7 @@ test "lexer: CRLF paragraph newline" {
 
 ///|
 test "lexer: whitespace-only CRLF line is blank" {
-  let tokens = @markdown.tokenize(" \t\r\nnext")
+  let tokens = @lexer.tokenize(" \t\r\nnext")
   inspect(@debug.to_string(tokens[0].token), content="BlankLine")
   inspect(tokens[0].len, content="4")
   inspect(@debug.to_string(tokens[1].token), content="Text(\"next\")")
@@ -49,7 +49,7 @@ test "lexer: whitespace-only CRLF line is blank" {
 
 ///|
 test "lexer: code fence with info" {
-  let tokens = @markdown.tokenize("```python\ncode here\n```\n")
+  let tokens = @lexer.tokenize("```python\ncode here\n```\n")
   inspect(
     @debug.to_string(tokens[0].token),
     content="CodeFenceOpen(3, \"python\")",
@@ -64,7 +64,7 @@ test "lexer: code fence with info" {
 
 ///|
 test "lexer: code fence info and text keep non-BMP characters" {
-  let tokens = @markdown.tokenize("```😈\ncode 😈\n```\n")
+  let tokens = @lexer.tokenize("```😈\ncode 😈\n```\n")
   inspect(
     @debug.to_string(tokens[0].token),
     content="CodeFenceOpen(3, \"😈\")",
@@ -76,7 +76,7 @@ test "lexer: code fence info and text keep non-BMP characters" {
 
 ///|
 test "lexer: inline markers" {
-  let tokens = @markdown.tokenize("**bold** and *italic*\n")
+  let tokens = @lexer.tokenize("**bold** and *italic*\n")
   inspect(@debug.to_string(tokens[0].token), content="Star")
   inspect(@debug.to_string(tokens[1].token), content="Star")
   inspect(@debug.to_string(tokens[2].token), content="Text(\"bold\")")
@@ -90,7 +90,7 @@ test "lexer: inline markers" {
 
 ///|
 test "lexer: underscore markers are one-character public facts" {
-  let tokens = @markdown.tokenize("__bold__ and _italic_\n")
+  let tokens = @lexer.tokenize("__bold__ and _italic_\n")
   inspect(
     tokens.map(token => @debug.to_string(token.token)).join("|"),
     content="Underscore|Underscore|Text(\"bold\")|Underscore|Underscore|Text(\" and \")|Underscore|Text(\"italic\")|Underscore|Newline|EOF",
@@ -99,14 +99,14 @@ test "lexer: underscore markers are one-character public facts" {
 
 ///|
 test "lexer: list marker consumes trailing space" {
-  let tokens = @markdown.tokenize("- item\n")
+  let tokens = @lexer.tokenize("- item\n")
   inspect(@debug.to_string(tokens[0].token), content="ListMarker")
   inspect(@debug.to_string(tokens[1].token), content="Text(\"item\")")
 }
 
 ///|
 test "lexer: ordered list marker consumes full marker text" {
-  let tokens = @markdown.tokenize("01. item\n")
+  let tokens = @lexer.tokenize("01. item\n")
   inspect(
     @debug.to_string(tokens[0].token),
     content="OrderedListMarker({ start: 1, delimiter: Period })",
@@ -116,14 +116,14 @@ test "lexer: ordered list marker consumes full marker text" {
 
 ///|
 test "lexer: blank line" {
-  let tokens = @markdown.tokenize("\n\n")
+  let tokens = @lexer.tokenize("\n\n")
   // First \n from empty line -> BlankLine, second \n -> BlankLine
   inspect(@debug.to_string(tokens[0].token), content="BlankLine")
 }
 
 ///|
 test "lexer: code fence backtick count matching" {
-  let tokens = @markdown.tokenize("````\n```\n````\n")
+  let tokens = @lexer.tokenize("````\n```\n````\n")
   inspect(@debug.to_string(tokens[0].token), content="CodeFenceOpen(4, \"\")")
   inspect(@debug.to_string(tokens[2].token), content="CodeText(\"```\")")
   inspect(@debug.to_string(tokens[4].token), content="CodeFenceClose")
@@ -131,7 +131,7 @@ test "lexer: code fence backtick count matching" {
 
 ///|
 test "lexer: link brackets" {
-  let tokens = @markdown.tokenize("[text](url)\n")
+  let tokens = @lexer.tokenize("[text](url)\n")
   inspect(@debug.to_string(tokens[0].token), content="LeftBracket")
   inspect(@debug.to_string(tokens[1].token), content="Text(\"text\")")
   inspect(@debug.to_string(tokens[2].token), content="RightBracket")
@@ -142,27 +142,27 @@ test "lexer: link brackets" {
 
 ///|
 test "lexer: typed angle candidates expose source facts without splitting ordinary text" {
-  let uri = @markdown.tokenize("<https://foo.bar.`baz>`\n")
+  let uri = @lexer.tokenize("<https://foo.bar.`baz>`\n")
   inspect(
     uri.map(token => @debug.to_string(token.token)).join("|"),
     content="Text(\"<\")|Text(\"https://foo.bar.\")|Backtick|Text(\"baz\")|Text(\">\")|Backtick|Newline|EOF",
   )
-  let email = @markdown.tokenize("<foo@bar.example>\n")
+  let email = @lexer.tokenize("<foo@bar.example>\n")
   inspect(
     email.map(token => @debug.to_string(token.token)).join("|"),
     content="Text(\"<\")|Text(\"foo@bar.example\")|Text(\">\")|Newline|EOF",
   )
-  let inline_html = @markdown.tokenize("<i>text</i>\n")
+  let inline_html = @lexer.tokenize("<i>text</i>\n")
   inspect(
     inline_html.map(token => @debug.to_string(token.token)).join("|"),
     content="Text(\"<\")|Text(\"i\")|Text(\">\")|Text(\"text\")|Text(\"<\")|Text(\"/i\")|Text(\">\")|Newline|EOF",
   )
-  let backtick_html = @markdown.tokenize("<a href=\"`\">`\n")
+  let backtick_html = @lexer.tokenize("<a href=\"`\">`\n")
   inspect(
     backtick_html.map(token => @debug.to_string(token.token)).join("|"),
     content="Text(\"<\")|Text(\"a href=\\\"\")|Backtick|Text(\"\\\"\")|Text(\">\")|Backtick|Newline|EOF",
   )
-  let escaped_html = @markdown.tokenize("\\<i>\n")
+  let escaped_html = @lexer.tokenize("\\<i>\n")
   inspect(
     escaped_html.map(token => @debug.to_string(token.token)).join("|"),
     content="Text(\"\\\\<i\")|Text(\">\")|Newline|EOF",
@@ -171,7 +171,7 @@ test "lexer: typed angle candidates expose source facts without splitting ordina
 
 ///|
 test "lexer: baseline indentation exposes normal line-start tokens" {
-  let tokens = @markdown.tokenize("    `code`\n  # heading\n")
+  let tokens = @lexer.tokenize("    `code`\n  # heading\n")
   inspect(@debug.to_string(tokens[0].token), content="Indentation(\"    \")")
   inspect(@debug.to_string(tokens[1].token), content="Backtick")
   inspect(@debug.to_string(tokens[2].token), content="Text(\"code\")")
@@ -184,26 +184,26 @@ test "lexer: baseline indentation exposes normal line-start tokens" {
 
 ///|
 test "lexer: baseline indentation preserves marker candidates" {
-  let heading = @markdown.tokenize("  # heading\n")
+  let heading = @lexer.tokenize("  # heading\n")
   inspect(@debug.to_string(heading[0].token), content="Indentation(\"  \")")
   inspect(@debug.to_string(heading[1].token), content="HeadingMarker(1)")
 
-  let quote = @markdown.tokenize("    > quote\n")
+  let quote = @lexer.tokenize("    > quote\n")
   inspect(@debug.to_string(quote[0].token), content="Indentation(\"    \")")
   inspect(@debug.to_string(quote[1].token), content="BlockQuoteMarker")
 
-  let list = @markdown.tokenize("    - item\n")
+  let list = @lexer.tokenize("    - item\n")
   inspect(@debug.to_string(list[0].token), content="Indentation(\"    \")")
   inspect(@debug.to_string(list[1].token), content="ListMarker")
 
-  let fence = @markdown.tokenize("    ```\n")
+  let fence = @lexer.tokenize("    ```\n")
   inspect(@debug.to_string(fence[0].token), content="Indentation(\"    \")")
   inspect(@debug.to_string(fence[1].token), content="CodeFenceOpen(3, \"\")")
 }
 
 ///|
 test "lexer: list-relative indentation exposes inline candidates" {
-  let tokens = @markdown.tokenize("- item\n    `code`\n")
+  let tokens = @lexer.tokenize("- item\n    `code`\n")
   inspect(@debug.to_string(tokens[3].token), content="Indentation(\"    \")")
   inspect(@debug.to_string(tokens[4].token), content="Backtick")
   inspect(@debug.to_string(tokens[5].token), content="Text(\"code\")")
@@ -212,46 +212,46 @@ test "lexer: list-relative indentation exposes inline candidates" {
 
 ///|
 test "lexer: list-relative indentation preserves marker candidates" {
-  let heading = @markdown.tokenize("- item\n    # heading\n")
+  let heading = @lexer.tokenize("- item\n    # heading\n")
   inspect(@debug.to_string(heading[3].token), content="Indentation(\"    \")")
   inspect(@debug.to_string(heading[4].token), content="HeadingMarker(1)")
 
-  let quote = @markdown.tokenize("- item\n    > quote\n")
+  let quote = @lexer.tokenize("- item\n    > quote\n")
   inspect(@debug.to_string(quote[3].token), content="Indentation(\"    \")")
   inspect(@debug.to_string(quote[4].token), content="BlockQuoteMarker")
 
-  let list = @markdown.tokenize("- item\n    - nested\n")
+  let list = @lexer.tokenize("- item\n    - nested\n")
   inspect(@debug.to_string(list[3].token), content="Indentation(\"    \")")
   inspect(@debug.to_string(list[4].token), content="ListMarker")
 
-  let fence = @markdown.tokenize("- item\n    ```\n")
+  let fence = @lexer.tokenize("- item\n    ```\n")
   inspect(@debug.to_string(fence[3].token), content="Indentation(\"    \")")
   inspect(@debug.to_string(fence[4].token), content="CodeFenceOpen(3, \"\")")
 }
 
 ///|
 test "lexer: list-content indentation preserves quote candidate" {
-  let tokens = @markdown.tokenize("- item\n  > quote\n")
+  let tokens = @lexer.tokenize("- item\n  > quote\n")
   inspect(@debug.to_string(tokens[3].token), content="Indentation(\"  \")")
   inspect(@debug.to_string(tokens[4].token), content="BlockQuoteMarker")
 }
 
 ///|
 test "lexer: indented thematic break preserves indentation token" {
-  let tokens = @markdown.tokenize("  ---\n")
+  let tokens = @lexer.tokenize("  ---\n")
   inspect(@debug.to_string(tokens[0].token), content="Indentation(\"  \")")
   inspect(@debug.to_string(tokens[1].token), content="ThematicBreak")
 }
 
 ///|
 test "lexer: three-space-prefixed closing fence closes code block" {
-  let tokens = @markdown.tokenize("   ```\ncode\n   ```\n")
+  let tokens = @lexer.tokenize("   ```\ncode\n   ```\n")
   inspect(@debug.to_string(tokens[5].token), content="CodeFenceClose")
 }
 
 ///|
 test "lexer: deeply nested list fence closes beyond column four" {
-  let tokens = @markdown.tokenize(
+  let tokens = @lexer.tokenize(
     "- a\n  - b\n      ~~~~\n      code\n      ~~~~\n",
   )
   inspect(
@@ -262,14 +262,14 @@ test "lexer: deeply nested list fence closes beyond column four" {
 
 ///|
 test "lexer: inline backtick runs are maximal and escaped runs remain visible" {
-  let runs = @markdown.tokenize("``code```\n")
+  let runs = @lexer.tokenize("``code```\n")
   inspect(@debug.to_string(runs[0].token), content="Backtick")
   inspect(runs[0].len, content="2")
   inspect(@debug.to_string(runs[1].token), content="Text(\"code\")")
   inspect(@debug.to_string(runs[2].token), content="Backtick")
   inspect(runs[2].len, content="3")
 
-  let escaped = @markdown.tokenize("\\`literal\n")
+  let escaped = @lexer.tokenize("\\`literal\n")
   inspect(escaped[0].len, content="1")
   inspect(@debug.to_string(escaped[1].token), content="Backtick")
 }

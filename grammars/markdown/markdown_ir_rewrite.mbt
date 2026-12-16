@@ -159,7 +159,7 @@ fn local_code_block_markdown(
   content_origin : MarkdownIROrigin,
   value : String,
 ) -> String {
-  let fence_character = match char_at(source, origin.start()) {
+  let fence_character = match source.get_char(origin.start()) {
     Some('~') => '~'
     _ => '`'
   }

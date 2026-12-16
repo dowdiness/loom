@@ -7,11 +7,6 @@ fn is_decimal_digit(ch : Char) -> Bool {
 }
 
 ///|
-fn char_at(input : String, pos : Int32) -> Char? {
-  input.get_char(pos)
-}
-
-///|
 #cfg(target="js")
 extern "js" fn detach_owned_lexeme(text : String) -> String =
   #| (text) => [" ", text].join("").slice(1)
@@ -30,31 +25,6 @@ fn detach_lexeme(text : StringView) -> String {
 ///|
 fn detach_lexeme_slice(input : String, start : Int32, end : Int32) -> String {
   detach_owned_lexeme(input.unsafe_substring(start~, end~))
-}
-
-///|
-/// Count consecutive '#' starting at pos.
-fn count_hashes(input : String, pos : Int32) -> Int32 {
-  let len = input.length()
-  let mut n = 0
-  while pos + n < len && n < 6 && input.unsafe_get(pos + n) == '#' {
-    n = n + 1
-  }
-  n
-}
-
-///|
-/// True when the character at `pos` is preceded by an odd-length contiguous
-/// backslash run (CommonMark §6.5: only odd runs escape the following char).
-fn preceded_by_odd_backslashes(input : String, pos : Int32) -> Bool {
-  for i = pos - 1, count = 0; i >= 0; {
-    if input.unsafe_get(i) == '\\' {
-      continue i - 1, count + 1
-    }
-    break count % 2 == 1
-  } nobreak {
-    count % 2 == 1
-  }
 }
 
 ///|
@@ -208,9 +178,9 @@ fn LineReader::peek(self : LineReader, pos : Int32) -> Char? {
       self.mark(pos + 1)
       Some(cu.to_int().unsafe_to_char())
     } else {
-      let next = next_char_offset(self.input, pos)
+      let next = @line_metrics.next_char_offset(self.input, pos)
       self.mark(next)
-      char_at(self.input, pos)
+      self.input.get_char(pos)
     }
   }
 }
@@ -276,7 +246,7 @@ fn line_is_complete_type7_html_tag(line : StringView) -> Bool {
 }
 
 ///|
-priv enum HtmlBlockKind {
+pub(all) enum HtmlBlockKind {
   Type1(String)
   Until(String)
   Type6
@@ -306,7 +276,7 @@ fn html_block_until_line_ends(line : StringView, delimiter : String) -> Bool {
 }
 
 ///|
-fn HtmlBlockKind::interrupts_paragraph(self : HtmlBlockKind) -> Bool {
+pub fn HtmlBlockKind::interrupts_paragraph(self : HtmlBlockKind) -> Bool {
   match self {
     Type7 => false
     Type1(_) | Until(_) | Type6 => true
@@ -379,7 +349,7 @@ fn classify_html_block_opening_at(
 }
 
 ///|
-fn classify_html_block_opening(line : StringView) -> HtmlBlockKind? {
+pub fn classify_html_block_opening(line : StringView) -> HtmlBlockKind? {
   let trimmed = line.trim_start()
   let start = trimmed.start_offset()
   let reader = LineReader(trimmed.data(), start, start + trimmed.length())
@@ -401,7 +371,7 @@ fn check_thematic_break(reader : LineReader, pos : Int32) -> Bool {
       Some(' ' | '\t') => ()
       _ => return false
     }
-    i = next_char_offset(reader.input, i)
+    i = @line_metrics.next_char_offset(reader.input, i)
   }
   count >= 3
 }
@@ -482,7 +452,7 @@ fn find_backtick_in_line(reader : LineReader, start : Int32) -> Int32? {
     match reader.peek(i) {
       Some('`') => return Some(i)
       None => break
-      _ => i = next_char_offset(reader.input, i)
+      _ => i = @line_metrics.next_char_offset(reader.input, i)
     }
   }
   None
@@ -594,7 +564,7 @@ fn emit_inline_token(
           pos + len
         }
         _ => {
-          let end = next_char_offset(input, pos)
+          let end = @line_metrics.next_char_offset(input, pos)
           emit.token(Text(detach_lexeme_slice(input, pos, end)), len=end - pos)
           end
         }
@@ -887,15 +857,6 @@ fn lex_inline_chunk(
 }
 
 ///|
-fn line_starts_with_block_quote_marker(input : String, pos : Int32) -> Bool {
-  let line_end = @line_metrics.line_end_offset(input, pos)
-  let (start, col) = @line_metrics.leading_indent_end_offset_and_column(
-    input, pos, 0,
-  )
-  start < line_end && col <= 3 && input.unsafe_get(start) == '>'
-}
-
-///|
 fn code_fence_close_end(
   input : String,
   fence_start : Int32,
@@ -1075,22 +1036,26 @@ fn lex_chunk(
 }
 
 ///|
+pub fn new() -> @loom.Lexer[@token.Token] {
+  @loom.Lexer::Stateful(
+    @loom.StatefulLexer::chunked(
+      initial_mode=MarkdownLexMode::LineStart,
+      step=fn(src : StringView, mode : MarkdownLexMode, emit) {
+        lex_chunk(src.data(), src.start_offset(), mode, emit)
+      },
+      can_resume=fn(_) { true },
+    ),
+  )
+}
+
+///|
 /// Tokenize a full Markdown source string.
 pub fn tokenize(input : String) -> Array[@loom.TokenInfo[@token.Token]] {
-  let result = make_markdown_lexer().lex(
+  let result = new().lex(
     @diagnostic.SourceId("markdown"),
     input,
   )
   let tokens = result.tokens().iter().collect()
-  tokens.push(@loom.TokenInfo(EOF, len=0))
+  tokens.push(@loom.TokenInfo(@token.EOF, len=0))
   tokens
-}
-
-///|
-/// Advance by one Unicode scalar value (1 or 2 UTF-16 code units).
-fn next_char_offset(source : String, pos : Int32) -> Int32 {
-  match source.get_char(pos) {
-    Some(ch) => pos + ch.utf16_len()
-    None => pos
-  }
 }

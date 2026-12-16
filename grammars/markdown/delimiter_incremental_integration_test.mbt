@@ -44,8 +44,8 @@ fn assert_delimiter_incremental_projection_parity(
   let fresh_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id, fresh_syntax, fresh_diagnostics,
   )
-  let incremental_roles = @markdown.project_markdown_roles(incremental_syntax)
-  let fresh_roles = @markdown.project_markdown_roles(fresh_syntax)
+  let incremental_roles = @roles.project(incremental_syntax)
+  let fresh_roles = @roles.project(fresh_syntax)
 
   inspect(incremental_block, content=@debug.to_string(fresh_block))
   guard incremental_ir == fresh_ir else {
@@ -80,7 +80,7 @@ fn assert_delimiter_incremental_projection_parity(
   let role_parser = @reactive.ReactiveParser(
     source_id, source, @markdown.markdown_language,
   )
-  let role_attachment = @markdown.attach_markdown_role_spans(role_parser)
+  let role_attachment = @roles.attach(role_parser)
   apply_test_edit(role_parser, edit, updated)
   guard role_attachment.spans() == fresh_roles else {
     role_attachment.dispose()

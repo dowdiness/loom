@@ -53,14 +53,8 @@ fn assert_list_incremental_parity(
   )
   assert_eq(fresh.diagnostics().read_or_abort(), direct_diagnostics)
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
-  assert_eq(
-    @markdown.project_markdown_roles(incremental_syntax),
-    @markdown.project_markdown_roles(fresh_syntax),
-  )
-  assert_eq(
-    @markdown.project_markdown_roles(fresh_syntax),
-    @markdown.project_markdown_roles(direct_syntax),
-  )
+  assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
+  assert_eq(@roles.project(fresh_syntax), @roles.project(direct_syntax))
   let incremental_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
     source_id,
     incremental_syntax,

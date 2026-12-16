@@ -467,18 +467,18 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
 ///|
 test "issue 893: an autolink deactivates an enclosing ordinary link" {
   let source = "[<http://example.test>](outer)\n"
-  let autolink = Inline::Link(
-    [Inline::Text("http://example.test")],
+  let autolink = @ast.Inline::Link(
+    [@ast.Inline::Text("http://example.test")],
     "http://example.test",
   )
-  let expected = Block::Document([
-    Block::Paragraph([
-      Inline::Text("["),
+  let expected = @ast.Block::Document([
+    @ast.Block::Paragraph([
+      @ast.Inline::Text("["),
       autolink,
-      Inline::Text("]"),
-      Inline::Text("("),
-      Inline::Text("outer"),
-      Inline::Text(")"),
+      @ast.Inline::Text("]"),
+      @ast.Inline::Text("("),
+      @ast.Inline::Text("outer"),
+      @ast.Inline::Text(")"),
     ]),
   ])
   assert_eq(
@@ -500,23 +500,23 @@ test "issue 893: an autolink deactivates an enclosing ordinary link" {
 ///|
 test "issue 893: an autolink deactivates every enclosing ordinary link" {
   let source = "[[<http://example.test>](inner)](outer)\n"
-  let autolink = Inline::Link(
-    [Inline::Text("http://example.test")],
+  let autolink = @ast.Inline::Link(
+    [@ast.Inline::Text("http://example.test")],
     "http://example.test",
   )
-  let expected = Block::Document([
-    Block::Paragraph([
-      Inline::Text("["),
-      Inline::Text("["),
+  let expected = @ast.Block::Document([
+    @ast.Block::Paragraph([
+      @ast.Inline::Text("["),
+      @ast.Inline::Text("["),
       autolink,
-      Inline::Text("]"),
-      Inline::Text("("),
-      Inline::Text("inner"),
-      Inline::Text(")"),
-      Inline::Text("]"),
-      Inline::Text("("),
-      Inline::Text("outer"),
-      Inline::Text(")"),
+      @ast.Inline::Text("]"),
+      @ast.Inline::Text("("),
+      @ast.Inline::Text("inner"),
+      @ast.Inline::Text(")"),
+      @ast.Inline::Text("]"),
+      @ast.Inline::Text("("),
+      @ast.Inline::Text("outer"),
+      @ast.Inline::Text(")"),
     ]),
   ])
   assert_eq(
@@ -569,14 +569,17 @@ test "inline angle MarkdownIR uses legacy editor types without changing links" {
   )
   assert_eq(
     via_ir,
-    Block::Document([
-      Block::Paragraph([
-        Inline::Text("x "),
-        Inline::Link([Inline::Text("http://foo.bar.baz")], "http://foo.bar.baz"),
-        Inline::Text(" "),
-        Inline::Text("<i>"),
-        Inline::Text("y"),
-        Inline::Text("</i>"),
+    @ast.Block::Document([
+      @ast.Block::Paragraph([
+        @ast.Inline::Text("x "),
+        @ast.Inline::Link(
+          [@ast.Inline::Text("http://foo.bar.baz")],
+          "http://foo.bar.baz",
+        ),
+        @ast.Inline::Text(" "),
+        @ast.Inline::Text("<i>"),
+        @ast.Inline::Text("y"),
+        @ast.Inline::Text("</i>"),
       ]),
     ]),
   )

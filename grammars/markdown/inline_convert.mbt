@@ -20,29 +20,29 @@ fn inline_text_from_token_kind(
 
 ///|
 fn append_literal_backtick_text(
-  inlines : Array[Inline],
+  inlines : Array[@ast.Inline],
   text : String,
   preceded_by_escaped_text : Bool,
 ) -> Unit {
   if preceded_by_escaped_text {
     match inlines.last() {
-      Some(Inline::Text(previous)) if previous.length() > 0 => {
+      Some(@ast.Inline::Text(previous)) if previous.length() > 0 => {
         let prefix = previous[:previous.length() - 1].to_owned()
-        inlines[inlines.length() - 1] = Inline::Text(prefix + text)
+        inlines[inlines.length() - 1] = @ast.Inline::Text(prefix + text)
       }
-      _ => inlines.push(Inline::Text(text))
+      _ => inlines.push(@ast.Inline::Text(text))
     }
   } else {
-    inlines.push(Inline::Text(text))
+    inlines.push(@ast.Inline::Text(text))
   }
 }
 
 ///|
-fn append_inline_text(inlines : Array[Inline], text : String) -> Unit {
+fn append_inline_text(inlines : Array[@ast.Inline], text : String) -> Unit {
   match inlines.last() {
-    Some(Inline::Text(previous)) =>
-      inlines[inlines.length() - 1] = Inline::Text(previous + text)
-    _ => inlines.push(Inline::Text(text))
+    Some(@ast.Inline::Text(previous)) =>
+      inlines[inlines.length() - 1] = @ast.Inline::Text(previous + text)
+    _ => inlines.push(@ast.Inline::Text(text))
   }
 }
 
@@ -52,34 +52,34 @@ fn is_literal_emphasis_marker_text(text : String) -> Bool {
 }
 
 ///|
-/// Convert the inline children of a node to an Array[Inline].
+/// Convert the inline children of a node to an Array[@ast.Inline].
 /// `skip_kind` optionally specifies a delimiter token kind to skip.
 fn convert_inline_children_skip(
   node : @seam.CstNode,
   skip_kind : @syntax.SyntaxKind?,
   newline_text : String?,
-) -> Array[Inline] {
-  let inlines : Array[Inline] = []
+) -> Array[@ast.Inline] {
+  let inlines : Array[@ast.Inline] = []
   let mut pending_newline = false
   let mut preceding_text_ends_escaped = false
   let mut previous_was_escaped_backtick = false
   let mut previous_was_literal_emphasis_marker = false
   let mut previous_was_text_token = false
-  fn push_inline(item : Inline) -> Unit {
+  fn push_inline(item : @ast.Inline) -> Unit {
     let was_pending = pending_newline
     if pending_newline {
       // Trim trailing spaces from line before soft break
       match inlines.last() {
-        Some(Inline::Text(value)) => {
+        Some(@ast.Inline::Text(value)) => {
           let trimmed = value.trim_end(chars=" "[:]).to_owned()
           if trimmed.length() != value.length() {
-            inlines[inlines.length() - 1] = Inline::Text(trimmed)
+            inlines[inlines.length() - 1] = @ast.Inline::Text(trimmed)
           }
         }
         _ => ()
       }
       match newline_text {
-        Some(text) => inlines.push(Inline::Text(text))
+        Some(text) => inlines.push(@ast.Inline::Text(text))
         None => ()
       }
       pending_newline = false
@@ -87,10 +87,10 @@ fn convert_inline_children_skip(
     // Trim leading spaces from line after soft break
     let item = if was_pending {
       match item {
-        Inline::Text(value) => {
+        @ast.Inline::Text(value) => {
           let trimmed = value.trim_start(chars=" "[:]).to_owned()
           if trimmed.length() != value.length() {
-            Inline::Text(trimmed)
+            @ast.Inline::Text(trimmed)
           } else {
             item
           }
@@ -128,7 +128,7 @@ fn convert_inline_children_skip(
               ) {
               append_inline_text(inlines, text)
             } else {
-              push_inline(Inline::Text(text))
+              push_inline(@ast.Inline::Text(text))
             }
             preceding_text_ends_escaped = text_ends_with_odd_backslashes(
               tok_text,
@@ -142,7 +142,7 @@ fn convert_inline_children_skip(
             if escaped {
               append_literal_backtick_text(inlines, tok_text, true)
             } else {
-              push_inline(Inline::Text(tok_text))
+              push_inline(@ast.Inline::Text(tok_text))
             }
             preceding_text_ends_escaped = false
             previous_was_escaped_backtick = escaped
@@ -172,7 +172,7 @@ fn convert_inline_children_skip(
           }
           _ => {
             match inline_text_from_token_kind(tok_kind, tok_text) {
-              Some(text) => push_inline(Inline::Text(text))
+              Some(text) => push_inline(@ast.Inline::Text(text))
               None => ()
             }
             preceding_text_ends_escaped = false
@@ -191,16 +191,16 @@ fn convert_inline_children_skip(
         if pending_newline {
           // Trim trailing spaces from line before soft break
           match inlines.last() {
-            Some(Inline::Text(value)) => {
+            Some(@ast.Inline::Text(value)) => {
               let trimmed = value.trim_end(chars=" "[:]).to_owned()
               if trimmed.length() != value.length() {
-                inlines[inlines.length() - 1] = Inline::Text(trimmed)
+                inlines[inlines.length() - 1] = @ast.Inline::Text(trimmed)
               }
             }
             _ => ()
           }
           match newline_text {
-            Some(text) => inlines.push(Inline::Text(text))
+            Some(text) => inlines.push(@ast.Inline::Text(text))
             None => ()
           }
           pending_newline = false
@@ -210,10 +210,10 @@ fn convert_inline_children_skip(
         // Trim leading spaces from first child after soft break
         if was_pending && inlines.length() > before {
           match inlines[before] {
-            Inline::Text(value) => {
+            @ast.Inline::Text(value) => {
               let trimmed = value.trim_start(chars=" "[:]).to_owned()
               if trimmed.length() != value.length() {
-                inlines[before] = Inline::Text(trimmed)
+                inlines[before] = @ast.Inline::Text(trimmed)
               }
             }
             _ => ()
@@ -226,9 +226,9 @@ fn convert_inline_children_skip(
 }
 
 ///|
-/// Convert the inline children of a node to an Array[Inline].
+/// Convert the inline children of a node to an Array[@ast.Inline].
 /// No delimiter tokens are skipped.
-fn convert_inline_children(node : @seam.CstNode) -> Array[Inline] {
+fn convert_inline_children(node : @seam.CstNode) -> Array[@ast.Inline] {
   convert_inline_children_skip(node, None, None)
 }
 
@@ -237,12 +237,12 @@ fn convert_inline_children(node : @seam.CstNode) -> Array[Inline] {
 fn convert_inline_children_with_newline(
   node : @seam.CstNode,
   newline_text : String,
-) -> Array[Inline] {
+) -> Array[@ast.Inline] {
   convert_inline_children_skip(node, None, Some(newline_text))
 }
 
 ///|
-fn inline_has_non_blank_content(inline : Inline) -> Bool {
+fn inline_has_non_blank_content(inline : @ast.Inline) -> Bool {
   match inline {
     Text(text) => direct_list_item_text_has_non_blank_content(text)
     Bold(_) | Italic(_) | InlineCode(_) | Link(_, _) | Error(_) => true
@@ -253,8 +253,8 @@ fn inline_has_non_blank_content(inline : Inline) -> Bool {
 fn convert_direct_inline_children_with_newline(
   node : @seam.CstNode,
   newline_text : String,
-) -> Array[Inline] {
-  let inlines : Array[Inline] = []
+) -> Array[@ast.Inline] {
+  let inlines : Array[@ast.Inline] = []
   let mut pending_newline = false
   let mut preceding_text_ends_escaped = false
   let mut previous_was_escaped_backtick = false
@@ -264,15 +264,15 @@ fn convert_direct_inline_children_with_newline(
     if pending_newline {
       // Trim trailing spaces from line before soft break
       match inlines.last() {
-        Some(Inline::Text(value)) => {
+        Some(@ast.Inline::Text(value)) => {
           let trimmed = value.trim_end(chars=" "[:]).to_owned()
           if trimmed.length() != value.length() {
-            inlines[inlines.length() - 1] = Inline::Text(trimmed)
+            inlines[inlines.length() - 1] = @ast.Inline::Text(trimmed)
           }
         }
         _ => ()
       }
-      inlines.push(Inline::Text(newline_text))
+      inlines.push(@ast.Inline::Text(newline_text))
       pending_newline = false
     }
   }
@@ -309,7 +309,7 @@ fn convert_direct_inline_children_with_newline(
               ) {
               append_inline_text(inlines, text)
             } else {
-              inlines.push(Inline::Text(text))
+              inlines.push(@ast.Inline::Text(text))
             }
             preceding_text_ends_escaped = text_ends_with_odd_backslashes(
               tok_text,
@@ -337,7 +337,7 @@ fn convert_direct_inline_children_with_newline(
                 } else {
                   text
                 }
-                inlines.push(Inline::Text(text))
+                inlines.push(@ast.Inline::Text(text))
               }
               None => ()
             }
@@ -353,7 +353,7 @@ fn convert_direct_inline_children_with_newline(
         previous_was_escaped_backtick = false
         previous_was_literal_emphasis_marker = false
         previous_was_text_token = false
-        let converted : Array[Inline] = []
+        let converted : Array[@ast.Inline] = []
         convert_inline_node(child, converted)
         if converted.length() > 0 {
           let was_pending = pending_newline
@@ -361,10 +361,10 @@ fn convert_direct_inline_children_with_newline(
           // Trim leading spaces from first child after soft break
           if was_pending {
             match converted[0] {
-              Inline::Text(value) => {
+              @ast.Inline::Text(value) => {
                 let trimmed = value.trim_start(chars=" "[:]).to_owned()
                 if trimmed.length() != value.length() {
-                  converted[0] = Inline::Text(trimmed)
+                  converted[0] = @ast.Inline::Text(trimmed)
                 }
               }
               _ => ()
@@ -379,26 +379,29 @@ fn convert_direct_inline_children_with_newline(
 }
 
 ///|
-/// Convert an inline CST node to Inline values and push into the inlines array.
-fn convert_typed_inline_angle_node(node : @seam.CstNode) -> Inline {
+/// Convert an inline CST node to @ast.Inline values and push into the inlines array.
+fn convert_typed_inline_angle_node(node : @seam.CstNode) -> @ast.Inline {
   let text = node.text()
-  guard text.length() >= 2 else { return Inline::Text(text) }
+  guard text.length() >= 2 else { return @ast.Inline::Text(text) }
   let value = text[1:text.length() - 1].to_owned()
   match @seam.FromRawKind::from_raw(node.kind()) {
     @syntax.UriAutolinkNode =>
-      Inline::Link(
-        [Inline::Text(value)],
+      @ast.Inline::Link(
+        [@ast.Inline::Text(value)],
         @inline_angle.normalize_autolink_uri_destination(value),
       )
     @syntax.EmailAutolinkNode =>
-      Inline::Link([Inline::Text(value)], "mailto:" + value)
-    @syntax.InlineHtmlNode => Inline::Text(text)
-    _ => Inline::Text(text)
+      @ast.Inline::Link([@ast.Inline::Text(value)], "mailto:" + value)
+    @syntax.InlineHtmlNode => @ast.Inline::Text(text)
+    _ => @ast.Inline::Text(text)
   }
 }
 
 ///|
-fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
+fn convert_inline_node(
+  child : @seam.CstNode,
+  inlines : Array[@ast.Inline],
+) -> Unit {
   let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
     child.kind(),
   )
@@ -409,7 +412,7 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
         Some(@syntax.EmphasisDelimiterToken),
         None,
       )
-      inlines.push(Inline::Bold(ReadOnlyArray::from_array(inner)))
+      inlines.push(@ast.Inline::Bold(ReadOnlyArray::from_array(inner)))
     }
     @syntax.ItalicNode => {
       let inner = convert_inline_children_skip(
@@ -417,11 +420,11 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
         Some(@syntax.EmphasisDelimiterToken),
         None,
       )
-      inlines.push(Inline::Italic(ReadOnlyArray::from_array(inner)))
+      inlines.push(@ast.Inline::Italic(ReadOnlyArray::from_array(inner)))
     }
     @syntax.InlineCodeNode => {
       let value = lower_code_span_green(child)
-      inlines.push(Inline::InlineCode(value))
+      inlines.push(@ast.Inline::InlineCode(value))
     }
     @syntax.UriAutolinkNode
     | @syntax.EmailAutolinkNode
@@ -429,7 +432,7 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
       inlines.push(convert_typed_inline_angle_node(child))
     @syntax.LinkNode => {
       // Extract display text (inside []) and URL (inside ())
-      let display : Array[Inline] = []
+      let display : Array[@ast.Inline] = []
       let url_buf = StringBuilder()
       let mut url_depth = 0
       let mut past_bracket = false
@@ -476,7 +479,7 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
                   (literal_marker && previous_was_text_token) {
                   append_inline_text(display, unescaped)
                 } else {
-                  display.push(Inline::Text(unescaped))
+                  display.push(@ast.Inline::Text(unescaped))
                 }
                 preceding_text_ends_escaped = text_ends_with_odd_backslashes(
                   text,
@@ -494,7 +497,7 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
                 previous_was_text_token = !escaped
               }
               @syntax.ErrorToken | @syntax.ErrorNode if !past_bracket => {
-                display.push(Inline::Text(text))
+                display.push(@ast.Inline::Text(text))
                 preceding_text_ends_escaped = false
                 previous_was_escaped_backtick = false
                 previous_was_literal_emphasis_marker = false
@@ -514,22 +517,26 @@ fn convert_inline_node(child : @seam.CstNode, inlines : Array[Inline]) -> Unit {
             previous_was_literal_emphasis_marker = false
             previous_was_text_token = false
             if !past_bracket && url_depth == 0 {
-              // Inline markup inside link display text
+              // @ast.Inline markup inside link display text
               convert_inline_node(inner_node, display)
             }
           }
         }
       }
       inlines.push(
-        Inline::Link(ReadOnlyArray::from_array(display), url_buf.to_string()),
+        @ast.Inline::Link(
+          ReadOnlyArray::from_array(display),
+          url_buf.to_string(),
+        ),
       )
     }
-    @syntax.ReferenceLinkOpenerNode => inlines.push(Inline::Text(child.text()))
+    @syntax.ReferenceLinkOpenerNode =>
+      inlines.push(@ast.Inline::Text(child.text()))
     @syntax.ErrorNode =>
       // Error recovery node — preserve recovery as an explicit semantic error.
-      inlines.push(Inline::Error(child.text()))
-    @syntax.TaskListMarkerNode => inlines.push(Inline::Text(child.text()))
-    @syntax.ThematicBreakNode => inlines.push(Inline::Text(child.text()))
+      inlines.push(@ast.Inline::Error(child.text()))
+    @syntax.TaskListMarkerNode => inlines.push(@ast.Inline::Text(child.text()))
+    @syntax.ThematicBreakNode => inlines.push(@ast.Inline::Text(child.text()))
     _ => ()
   }
 }

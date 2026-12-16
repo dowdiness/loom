@@ -74,17 +74,6 @@ fn source_line_list_marker_facts(
 }
 
 ///|
-fn quote_marker_count(prefix : StringView) -> Int32 {
-  let mut depth = 0
-  for offset = 0; offset < prefix.length(); offset = offset + 1 {
-    if prefix.unsafe_get(offset) == '>' {
-      depth += 1
-    }
-  }
-  depth
-}
-
-///|
 /// Recover the owning item when a quote opens on a later list-content line.
 /// Stop at an enclosing-quote exit or unindented content, not at a blank line.
 fn source_quote_marker_list_indent(

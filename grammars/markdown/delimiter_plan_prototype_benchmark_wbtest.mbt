@@ -277,7 +277,7 @@ test "delimiter prototype: fenced-code control CST" (b : @bench.T) {
 test "delimiter prototype: representative tokenize only" (b : @bench.T) {
   let source = delimiter_plan_representative_excerpt()
   b.bench(() => {
-    let tokens = tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }

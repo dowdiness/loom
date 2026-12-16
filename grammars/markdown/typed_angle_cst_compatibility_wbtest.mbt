@@ -332,7 +332,7 @@ test "typed angle fixture preserves legacy roles and editor adapter shape" {
     (1, source.length() - 1),
     (source.length() - 1, source.length()),
   ])
-  assert_eq(project_markdown_roles(syntax), [])
+  assert_eq(@roles.project(syntax), [])
   let ir = experimental_markdown_ir_from_syntax(
     @diagnostic.SourceId("typed-angle-adapter-fixture"),
     syntax,
@@ -340,10 +340,10 @@ test "typed angle fixture preserves legacy roles and editor adapter shape" {
   assert_eq(ir, inline_angle_ir_from_source(source))
   assert_eq(
     experimental_markdown_ir_to_block(ir),
-    Block::Document([
-      Block::Paragraph([
-        Inline::Link(
-          [Inline::Text("http://example.test")],
+    @ast.Block::Document([
+      @ast.Block::Paragraph([
+        @ast.Inline::Link(
+          [@ast.Inline::Text("http://example.test")],
           "http://example.test",
         ),
       ]),

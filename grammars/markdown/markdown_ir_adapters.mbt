@@ -1,50 +1,59 @@
 ///|
-fn experimental_markdown_ir_to_inline(ir : MarkdownIR) -> Inline {
+fn experimental_markdown_ir_to_inline(ir : MarkdownIR) -> @ast.Inline {
   match ir.node {
-    Text(value) => Inline::Text(value)
-    ReferenceLinkOpener => Inline::Text("[")
-    Bold(children, _) => Inline::Bold(ir_children_to_inlines(children))
-    Italic(children, _) => Inline::Italic(ir_children_to_inlines(children))
-    InlineCode(value, _) => Inline::InlineCode(value)
+    Text(value) => @ast.Inline::Text(value)
+    ReferenceLinkOpener => @ast.Inline::Text("[")
+    Bold(children, _) => @ast.Inline::Bold(ir_children_to_inlines(children))
+    Italic(children, _) => @ast.Inline::Italic(ir_children_to_inlines(children))
+    InlineCode(value, _) => @ast.Inline::InlineCode(value)
     Link(children, destination, _, _) =>
-      Inline::Link(ir_children_to_inlines(children), destination)
+      @ast.Inline::Link(ir_children_to_inlines(children), destination)
     Image(children, destination, _, _) =>
-      Inline::Link(ir_children_to_inlines(children), destination)
+      @ast.Inline::Link(ir_children_to_inlines(children), destination)
     Autolink(_, display, destination, _, _) =>
-      Inline::Link([Inline::Text(display)], destination)
-    InlineHtml(value, _) => Inline::Text(value)
-    SoftBreak(_) | HardBreak(_, _) => Inline::Text("\n")
-    Unsupported(message) => Inline::Error(message)
-    Raw(value, _) => Inline::Text(value)
-    Recovered(_, _) => Inline::Error(RECOVERED_PARSE_ERROR)
-    Document(_) => Inline::Error("expected inline MarkdownIR, got document")
-    Heading(_, _, _) => Inline::Error("expected inline MarkdownIR, got heading")
+      @ast.Inline::Link([@ast.Inline::Text(display)], destination)
+    InlineHtml(value, _) => @ast.Inline::Text(value)
+    SoftBreak(_) | HardBreak(_, _) => @ast.Inline::Text("\n")
+    Unsupported(message) => @ast.Inline::Error(message)
+    Raw(value, _) => @ast.Inline::Text(value)
+    Recovered(_, _) => @ast.Inline::Error(RECOVERED_PARSE_ERROR)
+    Document(_) =>
+      @ast.Inline::Error("expected inline MarkdownIR, got document")
+    Heading(_, _, _) =>
+      @ast.Inline::Error("expected inline MarkdownIR, got heading")
     Paragraph(_, _) =>
-      Inline::Error("expected inline MarkdownIR, got paragraph")
-    BlockQuote(_) => Inline::Error("expected inline MarkdownIR, got blockquote")
+      @ast.Inline::Error("expected inline MarkdownIR, got paragraph")
+    BlockQuote(_) =>
+      @ast.Inline::Error("expected inline MarkdownIR, got blockquote")
     UnorderedList(_, _, _) | OrderedList(_, _, _) =>
-      Inline::Error("expected inline MarkdownIR, got list")
+      @ast.Inline::Error("expected inline MarkdownIR, got list")
     ListItem(_, _, _, _, _) | OrderedListItem(_, _, _, _, _) =>
-      Inline::Error("expected inline MarkdownIR, got list item")
+      @ast.Inline::Error("expected inline MarkdownIR, got list item")
     CodeBlock(_, _, _) =>
-      Inline::Error("expected inline MarkdownIR, got code block")
-    HtmlBlock(value, _) => Inline::Text(value)
+      @ast.Inline::Error("expected inline MarkdownIR, got code block")
+    HtmlBlock(value, _) => @ast.Inline::Text(value)
     ThematicBreak =>
-      Inline::Error("expected inline MarkdownIR, got thematic break")
+      @ast.Inline::Error("expected inline MarkdownIR, got thematic break")
   }
 }
 
 ///|
-fn experimental_markdown_ir_to_editor_inline(ir : MarkdownIR) -> Inline {
+fn experimental_markdown_ir_to_editor_inline(ir : MarkdownIR) -> @ast.Inline {
   match ir.node {
     Bold(children, _) =>
-      Inline::Bold(ir_children_to_editor_inlines(children, None))
+      @ast.Inline::Bold(ir_children_to_editor_inlines(children, None))
     Italic(children, _) =>
-      Inline::Italic(ir_children_to_editor_inlines(children, None))
+      @ast.Inline::Italic(ir_children_to_editor_inlines(children, None))
     Link(children, destination, _, _) =>
-      Inline::Link(ir_children_to_editor_inlines(children, None), destination)
+      @ast.Inline::Link(
+        ir_children_to_editor_inlines(children, None),
+        destination,
+      )
     Image(children, destination, _, _) =>
-      Inline::Link(ir_children_to_editor_inlines(children, None), destination)
+      @ast.Inline::Link(
+        ir_children_to_editor_inlines(children, None),
+        destination,
+      )
     _ => experimental_markdown_ir_to_inline(ir)
   }
 }
@@ -52,26 +61,26 @@ fn experimental_markdown_ir_to_editor_inline(ir : MarkdownIR) -> Inline {
 ///|
 fn ir_children_to_inlines(
   children : ReadOnlyArray[MarkdownIR],
-) -> ReadOnlyArray[Inline] {
+) -> ReadOnlyArray[@ast.Inline] {
   children.map(experimental_markdown_ir_to_inline)
 }
 
 ///|
-/// Convert IR inline children for the legacy editor Block adapter. The caller
+/// Convert IR inline children for the legacy editor @ast.Block adapter. The caller
 /// chooses how direct paragraph soft breaks render (`" "` for top-level
 /// paragraphs, `"\n"` for list-item paragraphs); inline-formatting soft breaks
 /// use `None` to match the direct CST adapter.
 fn ir_children_to_editor_inlines(
   children : ReadOnlyArray[MarkdownIR],
   newline_text : String?,
-) -> ReadOnlyArray[Inline] {
+) -> ReadOnlyArray[@ast.Inline] {
   ReadOnlyArray::from_iter(
     children
     .iter()
     .filter_map(child => {
       match child.node {
-        SoftBreak(_) => newline_text.map(text => Inline::Text(text))
-        HardBreak(_, _) => Some(Inline::Text("\n"))
+        SoftBreak(_) => newline_text.map(text => @ast.Inline::Text(text))
+        HardBreak(_, _) => Some(@ast.Inline::Text("\n"))
         _ => Some(experimental_markdown_ir_to_editor_inline(child))
       }
     }),
@@ -109,38 +118,38 @@ fn markdown_ir_legacy_text(
   _source : String,
   _next : MarkdownIR?,
   _after_next : MarkdownIR?,
-) -> Inline {
-  Inline::Text(value)
+) -> @ast.Inline {
+  @ast.Inline::Text(value)
 }
 
 ///|
 fn markdown_ir_to_legacy_editor_inline(
   ir : MarkdownIR,
   source : String,
-) -> Inline {
+) -> @ast.Inline {
   match ir.node {
     Text(value) =>
       markdown_ir_legacy_text(value, ir.origin(), source, None, None)
     Bold(children, _) =>
-      Inline::Bold(
+      @ast.Inline::Bold(
         markdown_ir_children_to_legacy_editor_inlines(children, None, source),
       )
     Italic(children, _) =>
-      Inline::Italic(
+      @ast.Inline::Italic(
         markdown_ir_children_to_legacy_editor_inlines(children, None, source),
       )
     Link(children, destination, _, _) =>
-      Inline::Link(
+      @ast.Inline::Link(
         markdown_ir_children_to_legacy_editor_inlines(children, None, source),
         markdown_ir_legacy_destination(ir, destination, source),
       )
     Image(children, destination, _, _) =>
-      Inline::Link(
+      @ast.Inline::Link(
         markdown_ir_children_to_legacy_editor_inlines(children, None, source),
         markdown_ir_legacy_destination(ir, destination, source),
       )
     ThematicBreak =>
-      Inline::Text(markdown_ir_legacy_block_text(source, ir.origin()))
+      @ast.Inline::Text(markdown_ir_legacy_block_text(source, ir.origin()))
     _ => experimental_markdown_ir_to_inline(ir)
   }
 }
@@ -335,8 +344,8 @@ fn markdown_ir_children_to_legacy_editor_inlines(
   children : ReadOnlyArray[MarkdownIR],
   newline_text : String?,
   source : String,
-) -> ReadOnlyArray[Inline] {
-  let inlines : Array[Inline] = []
+) -> ReadOnlyArray[@ast.Inline] {
+  let inlines : Array[@ast.Inline] = []
   let trim_spaces = newline_text is Some(_)
   let projected_children = markdown_ir_legacy_split_bracket_text(
     markdown_ir_legacy_unresolved_full_reference_children(children, source),
@@ -361,13 +370,13 @@ fn markdown_ir_children_to_legacy_editor_inlines(
     match child.node {
       SoftBreak(_) =>
         match newline_text {
-          Some(text) => inlines.push(Inline::Text(text))
+          Some(text) => inlines.push(@ast.Inline::Text(text))
           None => ()
         }
       HardBreak(_, _) =>
         match newline_text {
-          Some(text) => inlines.push(Inline::Text(text))
-          None => inlines.push(Inline::Text("\n"))
+          Some(text) => inlines.push(@ast.Inline::Text(text))
+          None => inlines.push(@ast.Inline::Text("\n"))
         }
       Text(value) =>
         inlines.push(
@@ -389,11 +398,12 @@ fn markdown_ir_children_to_legacy_editor_inlines(
         if can_merge_image_marker && inlines.length() > 0 {
           let last = inlines.length() - 1
           match inlines[last] {
-            Inline::Text(value) => inlines[last] = Inline::Text(value + "!")
-            _ => inlines.push(Inline::Text("!"))
+            @ast.Inline::Text(value) =>
+              inlines[last] = @ast.Inline::Text(value + "!")
+            _ => inlines.push(@ast.Inline::Text("!"))
           }
         } else {
-          inlines.push(Inline::Text("!"))
+          inlines.push(@ast.Inline::Text("!"))
         }
         inlines.push(markdown_ir_to_legacy_editor_inline(child, source))
       }
@@ -408,7 +418,7 @@ fn markdown_ir_legacy_editor_inlines(
   children : ReadOnlyArray[MarkdownIR],
   newline_text : String?,
   source : String?,
-) -> ReadOnlyArray[Inline] {
+) -> ReadOnlyArray[@ast.Inline] {
   match source {
     Some(source) =>
       markdown_ir_children_to_legacy_editor_inlines(
@@ -419,14 +429,17 @@ fn markdown_ir_legacy_editor_inlines(
 }
 
 ///|
-fn markdown_ir_to_legacy_inline(ir : MarkdownIR, source : String) -> Inline {
+fn markdown_ir_to_legacy_inline(
+  ir : MarkdownIR,
+  source : String,
+) -> @ast.Inline {
   markdown_ir_to_legacy_editor_inline(ir, source)
 }
 
 ///|
 fn list_item_flow_child_to_legacy_editor_inlines(
   child : MarkdownIR,
-) -> ReadOnlyArray[Inline] {
+) -> ReadOnlyArray[@ast.Inline] {
   match child.node {
     Paragraph(paragraph_children, _) =>
       ir_children_to_editor_inlines(paragraph_children, Some("\n"))
@@ -441,7 +454,7 @@ fn list_item_flow_child_to_legacy_editor_inlines(
 ///|
 fn list_item_flow_children_to_legacy_editor_inlines(
   children : ReadOnlyArray[MarkdownIR],
-) -> ReadOnlyArray[Inline] {
+) -> ReadOnlyArray[@ast.Inline] {
   ReadOnlyArray::from_iter(
     children
     .iter()
@@ -455,7 +468,7 @@ fn list_item_flow_children_to_legacy_editor_inlines(
 fn list_item_flow_child_to_editor_inlines(
   child : MarkdownIR,
   source : String?,
-) -> ReadOnlyArray[Inline] {
+) -> ReadOnlyArray[@ast.Inline] {
   match child.node {
     Paragraph(paragraph_children, _) =>
       markdown_ir_legacy_editor_inlines(paragraph_children, Some("\n"), source)
@@ -479,8 +492,8 @@ fn list_item_flow_child_to_editor_inlines(
 fn list_item_flow_children_to_editor_inlines(
   children : ReadOnlyArray[MarkdownIR],
   source : String?,
-) -> ReadOnlyArray[Inline] {
-  let inlines : Array[Inline] = []
+) -> ReadOnlyArray[@ast.Inline] {
+  let inlines : Array[@ast.Inline] = []
   let mut seen_paragraph = false
   for child in children {
     match child.node {
@@ -530,24 +543,24 @@ fn markdown_ir_legacy_list_prefix(item : MarkdownIR, source : String) -> String 
 
 ///|
 fn markdown_ir_prepend_legacy_list_prefix(
-  inlines : ReadOnlyArray[Inline],
+  inlines : ReadOnlyArray[@ast.Inline],
   prefix : String,
-) -> ReadOnlyArray[Inline] {
+) -> ReadOnlyArray[@ast.Inline] {
   if prefix == "" || inlines.length() == 0 {
     return inlines
   }
   match inlines[0] {
-    Inline::Text(value) => {
-      let result : Array[Inline] = Array(capacity=inlines.length())
-      result.push(Inline::Text(prefix + value))
+    @ast.Inline::Text(value) => {
+      let result : Array[@ast.Inline] = Array(capacity=inlines.length())
+      result.push(@ast.Inline::Text(prefix + value))
       for i in 1..<inlines.length() {
         result.push(inlines[i])
       }
       ReadOnlyArray::from_array(result)
     }
     _ => {
-      let result : Array[Inline] = Array(capacity=inlines.length() + 1)
-      result.push(Inline::Text(prefix))
+      let result : Array[@ast.Inline] = Array(capacity=inlines.length() + 1)
+      result.push(@ast.Inline::Text(prefix))
       for inline in inlines {
         result.push(inline)
       }
@@ -561,7 +574,7 @@ fn markdown_ir_legacy_list_item_inlines(
   item : MarkdownIR,
   children : ReadOnlyArray[MarkdownIR],
   source : String?,
-) -> ReadOnlyArray[Inline] {
+) -> ReadOnlyArray[@ast.Inline] {
   let inlines = match source {
     None => list_item_flow_children_to_legacy_editor_inlines(children)
     Some(_) => list_item_flow_children_to_editor_inlines(children, source)
@@ -646,7 +659,10 @@ fn markdown_ir_require_source_coverage(
 }
 
 ///|
-fn markdown_ir_to_block_with_source(ir : MarkdownIR, source : String?) -> Block {
+fn markdown_ir_to_block_with_source(
+  ir : MarkdownIR,
+  source : String?,
+) -> @ast.Block {
   match source {
     Some(source) => {
       markdown_ir_require_source_coverage(ir, source.length())
@@ -660,86 +676,93 @@ fn markdown_ir_to_block_with_source(ir : MarkdownIR, source : String?) -> Block 
 fn markdown_ir_to_block_with_source_unchecked(
   ir : MarkdownIR,
   source : String?,
-) -> Block {
+) -> @ast.Block {
   match ir.node {
     Document(children) =>
-      Block::Document(
+      @ast.Block::Document(
         children.map(child => {
           markdown_ir_to_block_with_source_unchecked(child, source)
         }),
       )
     Heading(depth, children, _) =>
-      Block::Heading(
+      @ast.Block::Heading(
         depth,
         markdown_ir_legacy_editor_inlines(children, None, source),
       )
     Paragraph(children, _) =>
-      Block::Paragraph(
+      @ast.Block::Paragraph(
         markdown_ir_legacy_editor_inlines(children, Some(" "), source),
       )
     BlockQuote(_) =>
       match source {
         Some(source) =>
-          Block::Paragraph([
-            Inline::Text(markdown_ir_legacy_block_text(source, ir.origin())),
+          @ast.Block::Paragraph([
+            @ast.Inline::Text(
+              markdown_ir_legacy_block_text(source, ir.origin()),
+            ),
           ])
-        None => Block::Error("expected editor Block, got blockquote")
+        None => @ast.Block::Error("expected editor Block, got blockquote")
       }
     UnorderedList(children, _, _) =>
-      Block::UnorderedList(
+      @ast.Block::UnorderedList(
         children.map(child => {
           markdown_ir_to_block_with_source_unchecked(child, source)
         }),
       )
     OrderedList(children, _, marker) =>
-      Block::OrderedList(
+      @ast.Block::OrderedList(
         children.map(child => {
           markdown_ir_to_block_with_source_unchecked(child, source)
         }),
         marker,
       )
     ListItem(children, _, _, _, _) =>
-      Block::UnorderedListItem(
+      @ast.Block::UnorderedListItem(
         markdown_ir_legacy_list_item_inlines(ir, children, source),
       )
     OrderedListItem(children, _, _, marker, _) =>
-      Block::OrderedListItem(
+      @ast.Block::OrderedListItem(
         markdown_ir_legacy_list_item_inlines(ir, children, source),
         marker,
       )
-    CodeBlock(info, value, _) => Block::CodeBlock(info, value)
-    HtmlBlock(value, _) => Block::HtmlBlock(value)
+    CodeBlock(info, value, _) => @ast.Block::CodeBlock(info, value)
+    HtmlBlock(value, _) => @ast.Block::HtmlBlock(value)
     ThematicBreak =>
       match source {
         Some(source) =>
-          Block::Paragraph([
-            Inline::Text(markdown_ir_legacy_block_text(source, ir.origin())),
+          @ast.Block::Paragraph([
+            @ast.Inline::Text(
+              markdown_ir_legacy_block_text(source, ir.origin()),
+            ),
           ])
-        None => Block::Error("thematic break")
+        None => @ast.Block::Error("thematic break")
       }
     Text(_) | ReferenceLinkOpener =>
-      Block::Error("expected block MarkdownIR, got text")
-    Bold(_, _) => Block::Error("expected block MarkdownIR, got bold")
-    Italic(_, _) => Block::Error("expected block MarkdownIR, got italic")
+      @ast.Block::Error("expected block MarkdownIR, got text")
+    Bold(_, _) => @ast.Block::Error("expected block MarkdownIR, got bold")
+    Italic(_, _) => @ast.Block::Error("expected block MarkdownIR, got italic")
     InlineCode(_, _) =>
-      Block::Error("expected block MarkdownIR, got inline code")
-    Link(_, _, _, _) => Block::Error("expected block MarkdownIR, got link")
-    Image(_, _, _, _) => Block::Error("expected block MarkdownIR, got image")
+      @ast.Block::Error("expected block MarkdownIR, got inline code")
+    Link(_, _, _, _) => @ast.Block::Error("expected block MarkdownIR, got link")
+    Image(_, _, _, _) =>
+      @ast.Block::Error("expected block MarkdownIR, got image")
     Autolink(_, _, _, _, _) =>
-      Block::Error("expected block MarkdownIR, got autolink")
+      @ast.Block::Error("expected block MarkdownIR, got autolink")
     InlineHtml(_, _) =>
-      Block::Error("expected block MarkdownIR, got inline HTML")
-    SoftBreak(_) => Block::Error("expected block MarkdownIR, got soft break")
-    HardBreak(_, _) => Block::Error("expected block MarkdownIR, got hard break")
-    Unsupported(message) => Block::Error(message)
+      @ast.Block::Error("expected block MarkdownIR, got inline HTML")
+    SoftBreak(_) =>
+      @ast.Block::Error("expected block MarkdownIR, got soft break")
+    HardBreak(_, _) =>
+      @ast.Block::Error("expected block MarkdownIR, got hard break")
+    Unsupported(message) => @ast.Block::Error(message)
     Raw(value, _) =>
-      Block::Error("expected block MarkdownIR, got raw: " + value)
-    Recovered(_, _) => Block::Error(RECOVERED_PARSE_ERROR)
+      @ast.Block::Error("expected block MarkdownIR, got raw: " + value)
+    Recovered(_, _) => @ast.Block::Error(RECOVERED_PARSE_ERROR)
   }
 }
 
 ///|
-pub fn experimental_markdown_ir_to_block(ir : MarkdownIR) -> Block {
+pub fn experimental_markdown_ir_to_block(ir : MarkdownIR) -> @ast.Block {
   markdown_ir_to_block_with_source(ir, None)
 }
 

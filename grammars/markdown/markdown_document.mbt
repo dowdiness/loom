@@ -184,8 +184,10 @@ pub fn MarkdownSemanticRead::selection(
 }
 
 ///|
-/// Convert a detached read to the legacy editor-facing Block projection.
-pub fn markdown_semantic_read_to_block(read : MarkdownSemanticRead) -> Block {
+/// Convert a detached read to the legacy editor-facing @ast.Block projection.
+pub fn markdown_semantic_read_to_block(
+  read : MarkdownSemanticRead,
+) -> @ast.Block {
   markdown_ir_to_block_with_source(read.ir, Some(read.document.source))
 }
 

@@ -18,7 +18,7 @@ fn benchmark_consecutive_reference_definition_tokenize(
 ) -> Unit {
   let source = consecutive_reference_definitions_source(count)
   b.bench(fn() {
-    let tokens = tokenize(source)
+    let tokens = @lexer.tokenize(source)
     b.keep(tokens)
   })
 }
@@ -43,7 +43,7 @@ fn consecutive_reference_definition_lookahead_work(
   count : Int32,
 ) -> (Int32, Int32, Int32) {
   let source = consecutive_reference_definitions_source(count)
-  let tokens = tokenize(source)
+  let tokens = @lexer.tokenize(source)
   let starts = wbtest_build_starts(tokens)
   let mut token_index = 0
   let mut definitions = 0

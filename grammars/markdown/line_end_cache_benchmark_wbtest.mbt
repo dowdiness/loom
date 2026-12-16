@@ -3,7 +3,7 @@
 ///|
 fn bench_line_end_cache_nested_quotes(b : @bench.T, depth : Int32) -> Unit {
   let source = line_end_cache_nested_quote_doc(depth, 100)
-  b.bench(() => b.keep(tokenize(source)))
+  b.bench(() => b.keep(@lexer.tokenize(source)))
 }
 
 ///|

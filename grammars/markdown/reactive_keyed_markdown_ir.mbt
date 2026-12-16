@@ -344,7 +344,7 @@ fn attach_reactive_keyed_markdown_ir(
 fn attach_reactive_keyed_markdown_ir_for_projection(
   parser : @reactive.ReactiveParser,
 ) -> ReactiveKeyedMarkdownIR {
-  // The Block projection installs its own terminal Watch before returning.
+  // The @ast.Block projection installs its own terminal Watch before returning.
   // Leaving the full positioned MarkdownIR unrooted prevents its stale
   // dependency set from retaining the previous editor revision at collection.
   attach_reactive_keyed_markdown_ir_with_counters(parser, false, false)
@@ -398,7 +398,7 @@ fn ReactiveKeyedMarkdownIR::reset_counters(
 /// White-box stale collection for a rooted MarkdownIR shell.
 ///
 /// This helper calls `read()` and therefore requires construction with a
-/// terminal document watch. Projection attachments use their Block watch and
+/// terminal document watch. Projection attachments use their @ast.Block watch and
 /// `Scope::collect()` directly instead.
 fn ReactiveKeyedMarkdownIR::collect_stale(
   self : ReactiveKeyedMarkdownIR,

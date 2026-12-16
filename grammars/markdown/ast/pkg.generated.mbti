@@ -1,0 +1,54 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/markdown/ast"
+
+import {
+  "dowdiness/markdown/token",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Block {
+  Document(ReadOnlyArray[Block])
+  Heading(Int32, ReadOnlyArray[Inline])
+  Paragraph(ReadOnlyArray[Inline])
+  UnorderedList(ReadOnlyArray[Block])
+  OrderedList(ReadOnlyArray[Block], @token.OrderedListMarker?)
+  UnorderedListItem(ReadOnlyArray[Inline])
+  OrderedListItem(ReadOnlyArray[Inline], @token.OrderedListMarker?)
+  CodeBlock(String, String)
+  HtmlBlock(String)
+  Error(String)
+}
+pub fn Block::equal(Self, Self) -> Bool
+pub fn Block::not_equal(Self, Self) -> Bool
+pub fn Block::output(Self, &Logger) -> Unit
+pub fn Block::to_repr(Self) -> @debug.Repr
+pub fn Block::to_string(Self) -> String
+pub fn Block::unparse(Self) -> String
+pub impl Show for Block
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Inline {
+  Text(String)
+  Bold(ReadOnlyArray[Inline])
+  Italic(ReadOnlyArray[Inline])
+  InlineCode(String)
+  Link(ReadOnlyArray[Inline], String)
+  Error(String)
+}
+pub fn Inline::equal(Self, Self) -> Bool
+pub fn Inline::not_equal(Self, Self) -> Bool
+pub fn Inline::output(Self, &Logger) -> Unit
+pub fn Inline::to_repr(Self) -> @debug.Repr
+pub fn Inline::to_string(Self) -> String
+pub fn Inline::unparse(Self) -> String
+pub impl Show for Inline
+
+// Type aliases
+
+// Traits

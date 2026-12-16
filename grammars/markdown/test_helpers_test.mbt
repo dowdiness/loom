@@ -88,7 +88,7 @@ fn apply_imperative_test_edit(
 
 ///|
 #warnings("-unused_value")
-fn parser_block_ast(parser : @reactive.ReactiveParser) -> @markdown.Block {
+fn parser_block_ast(parser : @reactive.ReactiveParser) -> @ast.Block {
   let snap = parser.snapshot().read_or_abort()
   @markdown.parse_block_ast(snap.source_id, snap.source)
 }
@@ -123,7 +123,7 @@ fn TestEdit::new_end(self : TestEdit) -> Int32 {
 
 ///|
 #warnings("-unused_value")
-fn syntax_block_ast(syntax : @seam.SyntaxNode) -> @markdown.Block {
+fn syntax_block_ast(syntax : @seam.SyntaxNode) -> @ast.Block {
   @loom.CstFold(@markdown.markdown_fold_node).fold(syntax.cst_node())
 }
 

@@ -65,7 +65,7 @@ fn LinkReferenceDefinitionTable::insert_first(
 fn skip_reference_spaces(input : String, start : Int32) -> Int32 {
   let mut cursor = start
   while cursor < input.length() {
-    match char_at(input, cursor) {
+    match input.get_char(cursor) {
       Some(' ') | Some('\t') => cursor = cursor + 1
       _ => break
     }
@@ -75,12 +75,12 @@ fn skip_reference_spaces(input : String, start : Int32) -> Int32 {
 
 ///|
 fn reference_backslash_escape_end(input : String, start : Int32) -> Int32? {
-  guard char_at(input, start) is Some('\\') && start + 1 < input.length() else {
+  guard input.get_char(start) is Some('\\') && start + 1 < input.length() else {
     return None
   }
-  match char_at(input, start + 1) {
+  match input.get_char(start + 1) {
     Some(ch) if ch.is_ascii_punctuation() =>
-      Some(next_char_offset(input, start + 1))
+      Some(@line_metrics.next_char_offset(input, start + 1))
     _ => None
   }
 }
@@ -88,10 +88,10 @@ fn reference_backslash_escape_end(input : String, start : Int32) -> Int32? {
 ///|
 fn consume_reference_destination(input : String, start : Int32) -> Int32? {
   guard start < input.length() else { return None }
-  if char_at(input, start) is Some('<') {
+  if input.get_char(start) is Some('<') {
     let mut cursor = start + 1
     while cursor < input.length() {
-      match char_at(input, cursor) {
+      match input.get_char(cursor) {
         Some('>') => return Some(cursor + 1)
         Some('<') | Some('\r') | Some('\n') | None => return None
         Some('\\') =>
@@ -99,7 +99,7 @@ fn consume_reference_destination(input : String, start : Int32) -> Int32? {
             Some(after_escape) => cursor = after_escape
             None => cursor = cursor + 1
           }
-        Some(_) => cursor = next_char_offset(input, cursor)
+        Some(_) => cursor = @line_metrics.next_char_offset(input, cursor)
       }
     }
     return None
@@ -107,7 +107,7 @@ fn consume_reference_destination(input : String, start : Int32) -> Int32? {
   let mut cursor = start
   let mut depth = 0
   while cursor < input.length() {
-    match char_at(input, cursor) {
+    match input.get_char(cursor) {
       Some('\\') =>
         match reference_backslash_escape_end(input, cursor) {
           Some(after_escape) => cursor = after_escape
@@ -125,7 +125,7 @@ fn consume_reference_destination(input : String, start : Int32) -> Int32? {
       Some(')') => return None
       Some(' ') | Some('\t') | Some('\r') | Some('\n') | None => break
       Some(ch) if ch.to_int() < 0x20 || ch.to_int() == 0x7F => return None
-      Some(_) => cursor = next_char_offset(input, cursor)
+      Some(_) => cursor = @line_metrics.next_char_offset(input, cursor)
     }
   }
   if cursor > start && depth == 0 {
@@ -137,7 +137,7 @@ fn consume_reference_destination(input : String, start : Int32) -> Int32? {
 
 ///|
 fn consume_reference_title(input : String, start : Int32) -> Int32? {
-  let open = match char_at(input, start) {
+  let open = match input.get_char(start) {
     Some('\"') => '\"'
     Some('\'') => '\''
     Some('(') => '('
@@ -146,7 +146,7 @@ fn consume_reference_title(input : String, start : Int32) -> Int32? {
   let close = if open == '(' { ')' } else { open }
   let mut cursor = start + 1
   while cursor < input.length() {
-    match char_at(input, cursor) {
+    match input.get_char(cursor) {
       Some(ch) if ch == close => return Some(cursor + 1)
       Some('(') if open == '(' => return None
       Some('\r') | Some('\n') => {
@@ -165,7 +165,7 @@ fn consume_reference_title(input : String, start : Int32) -> Int32? {
           Some(after_escape) => cursor = after_escape
           None => cursor = cursor + 1
         }
-      Some(_) => cursor = next_char_offset(input, cursor)
+      Some(_) => cursor = @line_metrics.next_char_offset(input, cursor)
     }
   }
   None

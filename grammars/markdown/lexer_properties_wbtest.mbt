@@ -152,10 +152,7 @@ test "lexer property: chunked lexer emits positive contiguous spans covering sou
   @quickcheck.check(
     (case : LexEditCase) => {
       let source = case.source
-      let res = make_markdown_lexer().lex(
-        @diagnostic.SourceId("lexer-span"),
-        source,
-      )
+      let res = @lexer.new().lex(@diagnostic.SourceId("lexer-span"), source)
       let tokens = res.tokens()
       let starts = res.starts()
       if tokens.length() != starts.length() {

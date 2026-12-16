@@ -219,3 +219,58 @@ pub fn parse_setext_underline_depth(text : StringView) -> Int32? {
     _ => None
   }
 }
+
+///|
+/// Advance by one Unicode scalar value (1 or 2 UTF-16 code units).
+pub fn next_char_offset(source : String, pos : Int32) -> Int32 {
+  match source.get_char(pos) {
+    Some(ch) => pos + ch.utf16_len()
+    None => pos
+  }
+}
+
+///|
+/// Count consecutive '#' starting at pos (up to 6).
+pub fn count_hashes(input : String, pos : Int32) -> Int32 {
+  let len = input.length()
+  let mut n = 0
+  while pos + n < len && n < 6 && input.unsafe_get(pos + n) == '#' {
+    n = n + 1
+  }
+  n
+}
+
+///|
+/// True when the character at `pos` is preceded by an odd-length contiguous
+/// backslash run (CommonMark §6.5: only odd runs escape the following char).
+pub fn preceded_by_odd_backslashes(input : String, pos : Int32) -> Bool {
+  for i = pos - 1, count = 0; i >= 0; {
+    if input.unsafe_get(i) == '\\' {
+      continue i - 1, count + 1
+    }
+    break count % 2 == 1
+  } nobreak {
+    count % 2 == 1
+  }
+}
+
+///|
+/// True when the line at `pos` starts with a block quote marker (`>`) after
+/// at most 3 columns of leading indentation.
+pub fn line_starts_with_block_quote_marker(input : String, pos : Int32) -> Bool {
+  let line_end = line_end_offset(input, pos)
+  let (start, col) = leading_indent_end_offset_and_column(input, pos, 0)
+  start < line_end && col <= 3 && input.unsafe_get(start) == '>'
+}
+
+///|
+/// Count the number of `>` block quote markers in a prefix slice.
+pub fn quote_marker_count(prefix : StringView) -> Int32 {
+  let mut depth = 0
+  for offset = 0; offset < prefix.length(); offset = offset + 1 {
+    if prefix.unsafe_get(offset) == '>' {
+      depth += 1
+    }
+  }
+  depth
+}

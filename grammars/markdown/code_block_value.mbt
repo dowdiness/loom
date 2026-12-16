@@ -398,8 +398,8 @@ fn fenced_code_block_value_green(node : @seam.CstNode) -> String {
 }
 
 ///|
-/// Source-free compatibility value for the structurally memoized Block fold.
-/// Nested container code blocks are not represented by the legacy Block
+/// Source-free compatibility value for the structurally memoized @ast.Block fold.
+/// Nested container code blocks are not represented by the legacy @ast.Block
 /// projection, so treating every visited indented block as root-owned preserves
 /// the observable top-level value without making the algebra position-sensitive.
 fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {

@@ -7,7 +7,9 @@ import {
   "dowdiness/incr",
   "dowdiness/text_change",
   "dowdiness/markdown/syntax",
+  "dowdiness/markdown/ast",
   "dowdiness/markdown/token",
+  "dowdiness/markdown/internal/lexer",
   "dowdiness/markdown/internal/unicode",
   "dowdiness/markdown/internal/line_metrics",
   "dowdiness/markdown/internal/inline_angle",
@@ -18,7 +20,10 @@ import {
 
 import {
   "dowdiness/markdown/syntax",
+  "dowdiness/markdown/ast",
+  "dowdiness/markdown/roles",
   "dowdiness/markdown/token",
+  "dowdiness/markdown/internal/lexer",
   "dowdiness/loom/testing",
   "moonbitlang/core/json",
   "moonbitlang/core/quickcheck",
@@ -26,6 +31,7 @@ import {
 } for "test"
 
 import {
+  "dowdiness/markdown/roles",
   "dowdiness/loom/testing",
   "moonbitlang/core/bench",
   "moonbitlang/core/quickcheck",

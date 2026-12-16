@@ -31,7 +31,7 @@ fn code_block_info_string(node : @seam.CstNode) -> String {
 }
 
 ///|
-/// Position-independent HTML block content extraction for the Block projection.
+/// Position-independent HTML block content extraction for the @ast.Block projection.
 fn html_block_value_green(node : @seam.CstNode) -> String {
   let buf = StringBuilder()
   let mut in_html = false
@@ -66,12 +66,12 @@ fn html_block_value_green(node : @seam.CstNode) -> String {
 /// Source-sensitive lowering uses `fold_markdown_syntax_with_source` instead.
 pub fn markdown_fold_node(
   node : @seam.CstNode,
-  recurse : (@seam.CstNode) -> Block,
-) -> Block {
+  recurse : (@seam.CstNode) -> @ast.Block,
+) -> @ast.Block {
   let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match kind {
     @syntax.DocumentNode => {
-      let blocks : Array[Block] = []
+      let blocks : Array[@ast.Block] = []
       for child in node.children() {
         let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
           child.kind(),
@@ -90,23 +90,25 @@ pub fn markdown_fold_node(
           _ => () // skip BlankLine/Newline tokens at top level
         }
       }
-      Block::Document(ReadOnlyArray::from_array(blocks))
+      @ast.Block::Document(ReadOnlyArray::from_array(blocks))
     }
     @syntax.HeadingNode => {
       // Heading form is preserved by its CST token kind. Re-parse only the
       // level payload from delimiter text because CST tokens store raw text.
       let level = heading_depth_from_marker(node).unwrap_or(1)
       let inlines = convert_inline_children(node)
-      Block::Heading(level, ReadOnlyArray::from_array(inlines))
+      @ast.Block::Heading(level, ReadOnlyArray::from_array(inlines))
     }
     @syntax.ParagraphNode => {
       let inlines = convert_inline_children_with_newline(node, " ")
-      Block::Paragraph(ReadOnlyArray::from_array(inlines))
+      @ast.Block::Paragraph(ReadOnlyArray::from_array(inlines))
     }
     @syntax.BlockQuoteNode =>
-      Block::Paragraph([Inline::Text(trim_trailing_line_ending(node.text()))])
+      @ast.Block::Paragraph([
+        @ast.Inline::Text(trim_trailing_line_ending(node.text())),
+      ])
     @syntax.UnorderedListNode =>
-      Block::UnorderedList(
+      @ast.Block::UnorderedList(
         ReadOnlyArray::from_iter(node.children().map(recurse)),
       )
     @syntax.OrderedListNode => {
@@ -115,28 +117,31 @@ pub fn markdown_fold_node(
         [OrderedListItem(_, marker), ..] => marker
         _ => None
       }
-      Block::OrderedList(ReadOnlyArray::from_array(items), marker)
+      @ast.Block::OrderedList(ReadOnlyArray::from_array(items), marker)
     }
     @syntax.ListItemNode => {
       let inlines = convert_direct_inline_children_with_newline(node, "\n")
       match node.token_of_kind(@syntax.OrderedListMarkerToken.to_raw()) {
         Some(token) =>
-          Block::OrderedListItem(
+          @ast.Block::OrderedListItem(
             ReadOnlyArray::from_array(inlines),
             @token.OrderedListMarker::from_text(token.text().to_owned()),
           )
-        None => Block::UnorderedListItem(ReadOnlyArray::from_array(inlines))
+        None =>
+          @ast.Block::UnorderedListItem(ReadOnlyArray::from_array(inlines))
       }
     }
     @syntax.CodeBlockNode =>
-      Block::CodeBlock(
+      @ast.Block::CodeBlock(
         code_block_info_string(node),
         code_block_value_without_source(node),
       )
-    @syntax.HtmlBlockNode => Block::HtmlBlock(html_block_value_green(node))
+    @syntax.HtmlBlockNode => @ast.Block::HtmlBlock(html_block_value_green(node))
     @syntax.ThematicBreakNode =>
-      Block::Paragraph([Inline::Text(trim_trailing_line_ending(node.text()))])
-    @syntax.ErrorNode => Block::Error(RECOVERED_PARSE_ERROR)
-    _ => Block::Error("unknown node: " + kind.to_string())
+      @ast.Block::Paragraph([
+        @ast.Inline::Text(trim_trailing_line_ending(node.text())),
+      ])
+    @syntax.ErrorNode => @ast.Block::Error(RECOVERED_PARSE_ERROR)
+    _ => @ast.Block::Error("unknown node: " + kind.to_string())
   }
 }

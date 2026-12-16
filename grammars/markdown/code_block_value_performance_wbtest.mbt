@@ -52,10 +52,10 @@ test "code block value: source-aware top-level fold preserves indented blocks" {
   let syntax = code_block_value_test_syntax(source)
   assert_eq(
     fold_markdown_syntax_with_source(syntax, source),
-    Block::Document([
-      Block::CodeBlock("", "first"),
-      Block::Paragraph([Inline::Text("paragraph")]),
-      Block::CodeBlock("", "second"),
+    @ast.Block::Document([
+      @ast.Block::CodeBlock("", "first"),
+      @ast.Block::Paragraph([@ast.Inline::Text("paragraph")]),
+      @ast.Block::CodeBlock("", "second"),
     ]),
   )
 }
