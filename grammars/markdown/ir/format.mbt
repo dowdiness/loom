@@ -2,9 +2,9 @@
 fn code_block_markdown(info : String, value : String) -> String {
   let mut max_run = 0
   let mut cur_run = 0
-  for i = 0; i < value.length(); i = i + 1 {
-    match value.code_unit_at(i).to_char() {
-      Some('`') => {
+  for ch in value {
+    match ch {
+      '`' => {
         cur_run = cur_run + 1
         if cur_run > max_run {
           max_run = cur_run
@@ -15,7 +15,7 @@ fn code_block_markdown(info : String, value : String) -> String {
   }
   let fence_width = if max_run >= 3 { max_run + 1 } else { 3 }
   let fence = "`".repeat(fence_width)
-  fence + info + "\n" + value + "\n" + fence
+  "\{fence}\{info}\n\{value}\n\{fence}"
 }
 
 ///|
@@ -40,17 +40,13 @@ fn inline_code_markdown(value : String) -> String {
     }
   }
   let delimiter = "`".repeat(longest_run + 1)
-  let boundary_spaces = value.has_prefix(" ") &&
-    value.has_suffix(" ") &&
-    has_non_space
-  let padding = if value.has_prefix("`") ||
-    value.has_suffix("`") ||
-    boundary_spaces {
+  let boundary_spaces = has_non_space && value is [' ', .., ' ']
+  let padding = if value is ['`', ..] || value is [.., '`'] || boundary_spaces {
     " "
   } else {
     ""
   }
-  delimiter + padding + value + padding + delimiter
+  "\{delimiter}\{padding}\{value}\{padding}\{delimiter}"
 }
 
 ///|
@@ -58,7 +54,7 @@ fn markdown_link_title_suffix(title : String?) -> String {
   match title {
     Some(title) => {
       let buf = StringBuilder::StringBuilder()
-      buf.write_string(" \"")
+      buf <+ " \""
       for ch in title {
         if ch == '\\' || ch == '"' {
           buf.write_char('\\')
@@ -74,7 +70,17 @@ fn markdown_link_title_suffix(title : String?) -> String {
 
 ///|
 fn indent_canonical_block(text : String, indent : String) -> String {
-  text.split("\n").map(line => indent + line.to_owned()).join("\n")
+  let buf = StringBuilder::StringBuilder()
+  let mut first = true
+  for line in text.split("\n") {
+    if !first {
+      buf.write_char('\n')
+    }
+    first = false
+    buf.write_string(indent)
+    buf.write_stringview(line)
+  }
+  buf.to_string()
 }
 
 ///|

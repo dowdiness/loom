@@ -7,11 +7,7 @@ fn origin_json(origin : Origin) -> Json {
 fn diagnostics_json(
   diagnostics : ReadOnlyArray[@diagnostic.Diagnostic],
 ) -> Json {
-  Json::array(
-    Array::from_iter(
-      diagnostics.iter().map(diagnostic => Json::string(diagnostic.format())),
-    ),
-  )
+  Json::array([for diagnostic in diagnostics => Json::string(diagnostic.format())])
 }
 
 ///|
@@ -42,18 +38,14 @@ fn origin_without_trailing_line_endings(
   origin : Origin,
   source : String,
 ) -> Origin {
-  let mut trimmed_end = origin.end
-  while trimmed_end > origin.start {
-    let text = source_slice_between(source, origin.start, trimmed_end)
-    if text.has_suffix("\r\n") {
-      trimmed_end = trimmed_end - 2
-    } else if text.has_suffix("\r") || text.has_suffix("\n") {
-      trimmed_end = trimmed_end - 1
-    } else {
-      break
+  let trimmed = for view = source[origin.start:origin.end] {
+    match view {
+      [.. rest, '\r', '\n'] => continue rest
+      [.. rest, '\r' | '\n'] => continue rest
+      _ => break view
     }
   }
-  Origin(start=origin.start, end=trimmed_end)
+  Origin(start=origin.start, end=origin.start + trimmed.length())
 }
 
 ///|
@@ -175,10 +167,7 @@ fn mdast_children_json(
   context : MdastPositionContext?,
 ) -> Array[Json] {
   match context {
-    Some(_) =>
-      Array::from_iter(
-        children.iter().map(child => markdown_ir_to_mdast_json(child, context)),
-      )
+    Some(_) => [for child in children => markdown_ir_to_mdast_json(child, context)]
     None => {
       let json_children : Array[Json] = []
       let pending_text = StringBuilder()
