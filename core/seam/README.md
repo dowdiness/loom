@@ -1,176 +1,82 @@
-# seam
+# `dowdiness/seam`
 
-Language-agnostic concrete syntax tree (CST) infrastructure for incremental parsers in MoonBit.
-Modelled after [rowan](https://github.com/rust-analyzer/rowan).
+Suppose you insert a single space on line 1 of a file. Every function below line 1 shifts right by one code unit. If syntax tree nodes store their own start and end offsets, every node in the file becomes invalid even though none of their characters changed.
 
-## Installation
+`dowdiness/seam` solves this by splitting a concrete syntax tree into two layers, following the green/red tree design used by `rowan` and Roslyn:
 
-Add to your `moon.mod.json`:
+- **Green tree (`CstNode`, `CstToken`, `CstElement`)**: immutable, position-independent nodes that store kind, text length, structural hash, and children. Because green nodes carry no absolute offsets, an unchanged subtree can be shared verbatim across revisions.
+- **Red tree (`SyntaxNode`, `SyntaxToken`, `SyntaxElement`)**: lightweight, on-demand positioned views over a `CstNode`. A `SyntaxNode` knows its parent and its absolute UTF-16 offset, computing child offsets by accumulating `text_len`.
 
-```json
-"deps": {
-  "dowdiness/seam": "0.1.0"
-}
-```
+`seam` is language-agnostic. It represents node and token kinds as `RawKind(Int32)` and lets each grammar map its own enum through `ToRawKind` and `FromRawKind`.
 
-Or as a path dependency during local development:
+## Building a Green Tree
 
-```json
-"deps": {
-  "dowdiness/seam": { "path": "../seam" }
-}
-```
-
-Then import in `moon.pkg`:
-
-```
-import { "dowdiness/seam" @seam }
-```
-
-## Quick start
-
-Stream CST construction directly with `TreeBuilder` to produce an immutable `CstNode`:
+Construct trees with `TreeBuilder`, supplying a root kind, a `CstMetadataPolicy`, and an optional `Interning` strategy:
 
 ```mbt nocheck
-// 1. Define your language's kinds as a newtype over Int
-let EXPR  = @seam.RawKind(0)
-let PLUS  = @seam.RawKind(1)
-let NUM   = @seam.RawKind(2)
-
-// 2. Stream nodes and tokens while parsing "1+2"
-let builder = @seam.TreeBuilder(EXPR, policy=@seam.CstMetadataPolicy::unclassified())
-builder.start_node(EXPR)
-builder.token(NUM, "1")
-builder.token(PLUS, "+")
-builder.token(NUM, "2")
+let policy = @seam.CstMetadataPolicy(
+  [WHITESPACE],
+  error_kind=Some(ERROR_NODE),
+)
+let builder = @seam.TreeBuilder(
+  ROOT_KIND,
+  policy~,
+  interning=@seam.Interning::Tokens(@seam.Interner()),
+)
+builder.start_node(EXPR_KIND)
+builder.token(IDENT_KIND, "x")
 builder.finish_node()
-
-// 3. Finalize the immutable CST (raises TreeBuilderError on malformed calls)
 let root : @seam.CstNode = builder.finish()
-
-// root.text_len  == 3
-// token text is available as zero-copy StringView via CstToken::text()
 ```
 
-`CstToken::text()` is the application-facing content API. Use
-`is_source_backed()` when low-level parser or CST code must distinguish
-lexer/source-span tokens from parser-synthetic zero-width recovery placeholders.
-The backing source buffer is an unstable storage detail;
-`unsafe_backing_source()` exists only for parser/source-retention white-box
-checks.
+### Metadata Policies
 
-## Traversal with SyntaxNode
+`CstNode` caches two aggregate facts at construction time: `token_count()` (non-trivia tokens in the subtree) and `has_any_error()` (whether any descendant carries the error or incomplete kind). Both depend on which `RawKind` values count as trivia or errors.
 
-`SyntaxNode` is an ephemeral, positioned view over a `CstNode`. It adds an absolute UTF-16 code-unit
-offset to every node without modifying the underlying `CstNode`:
+`CstMetadataPolicy` fixes that classification up front. Every node built under a policy records its policy domain; attempting to reuse or attach a `CstNode` from a different metadata domain raises `TreeBuilderError::ReusePolicyMismatch`. For language-agnostic trees that need no trivia or error classification, pass `CstMetadataPolicy::unclassified()`.
+
+### Interning and Subtree Reuse
+
+`Interning` controls structural sharing during tree construction:
+
+- `Interning::Disabled` allocates every token and node fresh.
+- `Interning::Tokens(Interner)` deduplicates repeated tokens with the same `(RawKind, text)` pair (keywords, punctuation, spaces).
+- `Interning::Full(Interner, NodeInterner)` deduplicates both tokens and identical interior `CstNode` subtrees.
+
+During incremental parsing, `builder.reuse_node(existing_cst)` splices an entire unchanged `CstNode` into the current parent frame in $O(1)$ without visiting its descendants. `builder.synthetic_zero_width_token(kind)` emits a parser-synthesized placeholder (for missing expected tokens) that reports `is_source_backed() == false`, keeping it distinct from real lexer tokens.
+
+## Navigating Positioned Views
+
+Wrap any green root in `SyntaxNode(root)` to query offsets, spans, and parent links:
 
 ```mbt nocheck
-let syntax_root = @seam.SyntaxNode(root)
-
-// syntax_root.start()  == 0
-// syntax_root.end()    == root.text_len
-// syntax_root.kind()   == root.kind
+let syntax = @seam.SyntaxNode(root)
+let span = syntax.tight_span(trivia_kind=Some(WHITESPACE))
+let node_at_cursor = syntax.find_at(12)
+let tok_at_cursor = syntax.token_at_offset(12) // None | Single(tok) | Between(left, right)
 ```
 
-### Walking the tree
+For nodes with more than eight direct children, `CstNode` caches cumulative child end offsets so `locate_child`, `find_at`, and `token_at_offset` run in $O(\log B)$ time rather than scanning every sibling linearly.
 
-```mbt nocheck
-fn print_tree(node : @seam.SyntaxNode, depth : Int) -> Unit {
-  let pad = String::make(depth * 2, ' ')
-  println("\{pad}\{node.kind()} [\{node.start()}:\{node.end()}]")
-  for child in node.children() {
-    print_tree(child, depth + 1)
-  }
-}
+### Validated Projection Queries
 
-// Usage:
-print_tree(@seam.SyntaxNode(root), 0)
-// EXPR [0:3]
-//   (tokens are skipped — only interior CstNode children appear)
-```
+Lowering a CST into a typed AST or IR often fails silently when a grammar changes and a child disappears or duplicates. `SyntaxNode::child_query(kind)` and `SyntaxNode::token_query(kind)` return an `ElementQuery[T]` that enforces cardinality explicitly:
 
-### Direct shape checks for projections
+- `required(message~)` — expects exactly one match, raising `ProjectionShapeError` otherwise
+- `optional(message~)` — expects zero or one match
+- `required_many(message~)` — expects at least one match
+- `expect_none(message~)` — fails if any match is present
 
-Projection code often needs to validate the immediate CST shape before lowering
-into a semantic model. Prefer the explicit direct-child helpers for that work:
+For separator-delimited lists (such as function arguments or JSON array items), `SyntaxNode::element_groups_by(separator_kind, trivia_kind?)` partitions elements into `ElementGroup` slots, preserving empty slots around missing items so diagnostics and recovery stay aligned.
 
-- `token_of_kind(kind)` / `tokens_of_kind(kind)` inspect direct
-  token children only.
-- `child_of_kind(kind)` / `children_of_kind(kind)` inspect direct
-  node children only.
-- `nodes_and_tokens()` keeps the direct node/token sequence available when
-  order matters, such as binary operator + operand pairs.
-- `required_*`, `optional_*`, `required_*s`, and
-  `expect_no_*s` helpers validate zero/optional/one/many cardinality and
-  raise `ProjectionShapeError` with the projection-supplied message plus source
-  range and actual count.
-- `elements()`, `children()`, and `tokens()` also operate on direct children
-  only; nested nodes are not searched. Both `CstNode` and `SyntaxNode` expose
-  the same unified query names.
+## Backing Spans vs. Structural Positions
 
-This distinction matters for callback or nested argument syntax: validating
-`.fast(2)` should look for a direct `NumberToken` on the method-call node;
-`.fast(slow(2))` must not be accepted just because a descendant callback node
-contains a `NumberToken`. Recursive walks are safe for display, indexing, or
-intentionally whole-subtree analyses; they are unsafe for validating a direct
-semantic slot unless the projection names that recursion explicitly.
+A `CstToken` retains a zero-copy `StringView` into the source buffer. That raises an easy trap: if a token was interned from an earlier occurrence, `CstToken::start_offset()` and `end_offset()` point to the interned slice's backing buffer, not to the token's position inside the current tree.
 
-A typical projection pipeline is:
+Always read document positions from `SyntaxNode::start()` / `end()` and `SyntaxToken::start()` / `end()`. Those compute structural offsets from the root down by summing `text_len`.
 
-1. allocate or receive a stable document `SourceId`, then create a parser with
-   `@loom.Parser(source_id, source, language)`,
-2. share `parser.runtime()` for downstream reactive cells,
-3. stop semantic projection when parser diagnostics are present,
-4. validate direct CST shape into a private projection IR, and
-5. lower that IR into the target semantic model.
+## Further Reading
 
-The private IR can stay package-private; it is a boundary for recovery policy,
-missing-slot errors, and semantic lowering, not a new public API requirement.
-See the full [CST projection guide](../../docs/api/projection-guide.md) for the
-CST → private IR → semantic model workflow and review checklist.
-
-## Two-tree model
-
-| Concept | `seam` type | Rowan equivalent |
-|---|---|---|
-| Immutable content node; offsets are external | `CstNode` | `GreenNode` |
-| Ephemeral positioned view | `SyntaxNode` | `SyntaxNode` |
-| Language-agnostic kind | `RawKind` | `SyntaxKind` |
-| Streaming CST builder | `TreeBuilder` | `GreenNodeBuilder` |
-
-**Why two trees?** `CstNode`s are immutable and offset-independent so unchanged
-subtrees can be structurally shared across edits in O(1). One-shot parses keep
-zero-copy source spans (`Interning::Disabled`), while incremental sessions
-intern tokens onto exact-length owned strings (`Interning::Tokens`) so
-`TreeBuilder::reuse_node` shares detached subtrees directly without retaining old
-source buffers. Parser-synthetic recovery placeholders use
-`TreeBuilder::synthetic_zero_width_token`.
-`SyntaxNode`s are cheap to create on demand and carry position information
-without polluting the shared layer.
-
-## Token interning
-
-Pass `interning=Tokens(interner)` to `TreeBuilder` when you explicitly want to
-deduplicate identical tokens with canonical owned token text:
-
-```mbt nocheck
-let interner = @seam.Interner()
-let b1 = @seam.TreeBuilder(FILE, policy~, interning=Tokens(interner))
-// ... emit tokens ...
-let root1 = b1.finish()
-let b2 = @seam.TreeBuilder(FILE, policy~, interning=Tokens(interner))
-// ... emit tokens ...
-let root2 = b2.finish()
-// Tokens with the same (kind, text) in root1 and root2 share the same CstToken.
-```
-
-## Non-goals
-
-- **Language semantics** — `seam` knows nothing about your grammar or AST
-- **Mutable trees** — there are no in-place edit operations; rebuild with new events
-
-## API reference
-
-See [`pkg.generated.mbti`](pkg.generated.mbti) for the full interface and
-[`docs/design.md`](docs/design.md) for the three-layer API design principles
-(total functions, checked functions, error information).
+- [Seam Two-Tree Model](../../docs/architecture/seam-model.md) — detailed invariants and traversal patterns
+- [CST Traversal Idioms](../../docs/api/cst-traversal-idioms.md) — choosing between `SyntaxNode` queries, `CstFold`, and `CstElement` combinators
+- [`pkg.generated.mbti`](pkg.generated.mbti) — generated public signatures

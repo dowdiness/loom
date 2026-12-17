@@ -1,122 +1,91 @@
-# Seam Module — CST Infrastructure
+# Seam Two-Tree Model
 
-The `seam` package (`seam/`) implements a language-agnostic Concrete Syntax Tree (CST) infrastructure modelled after [rowan](https://github.com/rust-analyzer/rowan), the Rust library used by rust-analyzer. Understanding this model is required to work with `CstNode`, `SyntaxNode`, and the event stream.
+Storing absolute source offsets inside every syntax tree node makes cursor queries trivial, and it makes incremental reuse nearly impossible. Insert one character at offset 0 and every offset in the tree becomes stale, forcing a full-tree clone even when 99% of the file is untouched.
 
-## Two-Tree Model
+`dowdiness/seam` resolves that trade-off with a two-tree representation modeled after `rowan`: an immutable, offset-free **green tree** for sharing, and an ephemeral, positioned **red tree** for navigation.
 
-The infrastructure separates structure from position through two complementary tree types:
+| Layer | Types | Stores | Lifetime |
+|-------|-------|--------|----------|
+| Green | `@seam.CstNode`, `@seam.CstToken`, `@seam.CstElement` | `RawKind`, `text_len`, `token_count`, `has_any_error`, hash, children | Shared across revisions |
+| Red | `@seam.SyntaxNode`, `@seam.SyntaxToken`, `@seam.SyntaxElement` | Green node + absolute UTF-16 `offset` + optional `parent` | Created on demand |
 
-| `seam` type | rowan equivalent | Role |
-|---|---|---|
-| `RawKind` | `SyntaxKind` | Language-specific node/token kind, newtype over `Int` |
-| `CstNode` | `GreenNode` | Immutable, content-addressed CST node (node offsets are external) |
-| `CstToken` | `GreenToken` | Immutable leaf token with kind, text length, and backing source span |
-| `SyntaxNode` | `SyntaxNode` | Ephemeral positioned view; adds absolute UTF-16 offsets |
+## Green Trees (`CstNode` and `CstToken`)
 
-### CstNode
+A `@seam.CstNode` records only intrinsic properties of its subtree:
 
-`CstNode` stores structure and content. It does not store node start offsets; leaf `CstToken`s keep source spans so token text can be viewed without copying. Key properties:
+- **`kind()`**: a `@seam.RawKind(Int32)` chosen by the grammar.
+- **`text_len()`**: total UTF-16 code-unit length of all descendant tokens (including trivia).
+- **`token_count()`**: count of non-trivia tokens in the subtree, classified by the node's `@seam.CstMetadataPolicy`.
+- **`has_any_error()`**: whether any descendant has the policy's error or incomplete kind.
+- **Structural equality and hashing**: `Eq` and `Hash` compare policy domain, `kind`, and children recursively, with a cached hash for fast rejection. Two nodes with identical structure and token text compare equal regardless of where they appeared in the file.
 
-- `hash` — a structural content hash enabling efficient equality checks and structural sharing
-- `text_len` — cumulative text length of all descendant tokens
-- `token_count` — count of leaf tokens in the subtree
-- `children` — ordered list of child nodes and tokens
+For nodes with more than eight direct children, `CstNode` caches a cumulative array of child end offsets. That keeps `locate_child`, `SyntaxNode::find_at`, and `SyntaxNode::token_at_offset` at $O(\log B)$ instead of scanning siblings linearly, without changing the visible tree shape.
 
-Once constructed, `children` must not be mutated — `text_len`, `hash`, and `token_count` are cached at construction time. Structural equality is content-based: two subtrees with identical structure and token text have the same hash even if their token spans point into different source strings. Incremental parsing emits parser-owned reuse events for unchanged regions; tree building rebases those reused token spans onto the current source buffer.
+### Source-Backed vs. Synthetic Tokens
 
-Nodes with more than 8 direct children cache a cumulative `child_ends` offset index (`FixedArray[Int32]`) for `O(log B)` offset-based child lookup (`CstNode::locate_child`, `SyntaxNode::find_at`, and `SyntaxNode::token_at_offset`), without introducing hidden wrapper nodes.
+Every `@seam.CstToken` carries a `RawKind` and a `StringView` slice, plus provenance:
 
-### CstToken
+- **Source-backed tokens** come from the input string. `tok.is_source_backed()` is `true`, and `start_offset()` / `end_offset()` name its slice inside the backing source buffer.
+- **Synthetic zero-width tokens** are created via `TreeBuilder::synthetic_zero_width_token` when the parser recovers from a missing token. `tok.is_source_backed()` is `false`, distinguishing recovery placeholders from real zero-width lexer tokens (such as automatic semicolon insertion).
 
-`CstToken` is a green-tree leaf. It records token kind, text length, text
-content, and provenance:
+Notice a subtle consequence of interning: if `Interning::Tokens` deduplicates two occurrences of `";"` into one `CstToken`, its `start_offset()` points to whichever occurrence was interned first, not to the second occurrence's position in the document. Always use `SyntaxNode::start()` / `end()` or `SyntaxToken::start()` / `end()` for document positions.
 
-- Source-backed tokens come from lexer/source `StringView`s. `is_source_backed()`
-  is true, and `start_offset()` / `end_offset()` name the token's backing span
-  in that source buffer.
-- Parser-synthetic tokens are placeholders emitted by the parser, such as
-  zero-width error or incomplete-token recovery leaves. `is_source_backed()` is
-  false; these leaves are not lexer context.
+## Constructing Trees with `TreeBuilder`
 
-`is_source_backed()` is stable token-provenance vocabulary; it does not expose
-backing-buffer ownership or structural position.
+Green trees are constructed bottom-up via `@seam.TreeBuilder`:
 
-A token's backing span is not its structural position or ownership range inside a
-`CstNode`. Structural position is computed from the containing node's start plus
-the accumulated `text_len` of preceding children. This distinction matters for
-zero-width and interned tokens: an interned empty source-backed token may carry a
-canonical backing span that differs from a later tree position, while a
-parser-synthetic zero-width placeholder has no lexer span to advance.
-
-Use `SyntaxNode` / `SyntaxToken` or explicit accumulated child offsets when you
-need positioned access. Use `CstToken::start_offset()` / `end_offset()` only for
-the token's backing source span.
-
-### SyntaxNode
-
-`SyntaxNode` is a thin wrapper that adds a source offset. It is created on demand and walks the `CstNode` tree to compute child positions by accumulating text lengths. It is not stored persistently — create one when you need positioned access, discard it when done.
-
-Key methods:
-
-```moonbit
-syntax.start()     // absolute UTF-16 code-unit offset of first token
-syntax.end()       // absolute UTF-16 code-unit offset after last token
-syntax.kind()      // RawKind of the underlying CstNode
-syntax.children()  // positioned child SyntaxNodes
+```mbt nocheck
+let policy = @seam.CstMetadataPolicy(
+  [WHITESPACE],
+  error_kind=Some(ERROR_NODE),
+)
+let builder = @seam.TreeBuilder(
+  SOURCE_FILE,
+  policy~,
+  interning=@seam.Interning::Tokens(@seam.Interner()),
+)
+builder.start_node(LET_STMT)
+builder.token(LET_KW, "let")
+builder.token(WHITESPACE, " ")
+builder.token(IDENT, "x")
+builder.finish_node()
+let cst = builder.finish()
 ```
 
-## Event Stream → CST Model
+Three operations cover all construction patterns:
 
-`CstNode` trees are not built directly. Instead, a parser emits a flat sequence of `ParseEvent`s into an `EventBuffer`, then `build_tree()` replays the buffer to construct the immutable tree.
+- `start_node(kind)` / `finish_node()` open and close a node frame. Unbalanced calls raise `@seam.TreeBuilderError::UnbalancedFinish` or `UnbalancedStart`.
+- `token(kind, slice)` appends a leaf token (interned if `Interning::Tokens` or `Interning::Full` is active); `synthetic_zero_width_token(kind)` appends a non-source-backed placeholder.
+- `reuse_node(existing)` attaches an already-built `CstNode` in $O(1)$. If `existing` was built under an incompatible `CstMetadataPolicy`, `reuse_node` raises `@seam.TreeBuilderError::ReusePolicyMismatch` before mutating the builder or interner.
 
-Three event types drive tree construction:
+`CstMetadataPolicy` is checked by value semantics (the unordered set of trivia kinds plus the error and incomplete kinds), not by object identity. Two independently constructed policies with the same sets belong to the same metadata domain.
 
-```moonbit
-StartNode(RawKind)     // push a new node frame
-FinishNode             // pop frame, wrap children into a CstNode
-Token(RawKind, StringView) // attach a leaf token (zero-copy view into source)
-```
+## Positioned Views (`SyntaxNode` and `SyntaxToken`)
 
-## Tombstone and Retroactive Wrapping
+Wrapping a green root in `@seam.SyntaxNode(cst)` anchors it at UTF-16 offset `0`:
 
-A fourth event, `Tombstone`, enables retroactive wrapping. The parser can reserve a slot with `mark()` before it knows the node kind, then fill it with `start_at(mark, kind)` after parsing enough context to determine the kind.
-
-This pattern is essential for left-associative constructs like binary expressions and function application, where the outer node kind is not known until after the first operand is already parsed.
-
-Example — binary expression `1 + 2`, where the `BinaryExpr` wrapper is decided after both operands are parsed:
-
-```moonbit
-let buf = EventBuffer::new()
-let m = buf.mark()               // reserve slot; buf contains [Tombstone]
-buf.push(Token(IntLit, "1"))
-buf.push(Token(Plus, "+"))
-buf.push(Token(IntLit, "2"))
-buf.start_at(m, BinaryExpr)     // retroactively fill: [StartNode(BinaryExpr), ...]
-buf.push(FinishNode)
-let cst = build_tree(buf.to_events(), SourceFile)
-```
-
-## Traversal Example
-
-```moonbit
-let source_id = @loom.SourceId("seam-model-document")
-let (cst, diagnostics) = parse_cst(source_id, "(x) => x + 1")
+```mbt nocheck
 let syntax = @seam.SyntaxNode(cst)
-inspect(syntax.start())  // 0
-inspect(syntax.end())    // 12
+let full_start = syntax.start()
+let full_end = syntax.end()
+let (tight_start, tight_end) = syntax.tight_span(trivia_kind=Some(WHITESPACE))
+
 for child in syntax.children() {
-  // child.start(), child.end(), child.kind()
+  // child.start(), child.end(), child.kind(), child.parent()
 }
 ```
 
-`SyntaxNode(cst)` constructs a root `SyntaxNode` at offset 0. Each call to `children()` returns a fresh iterator that computes child offsets by summing text lengths, so positions are computed lazily and never stored in the `CstNode`.
+Child offsets are computed lazily as you iterate by summing each preceding element's `text_len()`. `SyntaxNode` values are cheap to create and discard; do not cache them across edits.
 
-## Non-Goals
+### Cursor Lookups and Shape Queries
 
-The `seam` module is deliberately language-agnostic:
+Common editor queries live directly on `SyntaxNode`:
 
-- It does not know about lambda calculus, `SyntaxKind`, or any parser-specific concerns — those live in `src/examples/lambda/`.
-- It does not define what node kinds mean; kind interpretation is the parser's responsibility.
-- The only language-specific hook is `RawKind`, which each language maps to/from its own kind enum via the `LanguageSpec` in `loom/src/core/`.
+- `find_at(offset)` / `find_at_checked(offset)` descends to the tightest `SyntaxNode` covering `offset`.
+- `token_at_offset(offset)` returns `@seam.TokenAtOffset`: `None`, `Single(tok)`, or `Between(left, right)` when the cursor sits directly on a token boundary.
+- `child_query(kind)` / `token_query(kind)` returns an `@seam.ElementQuery` with `required`, `optional`, `required_many`, and `expect_none`, raising `@seam.ProjectionShapeError` with exact node kinds and offsets if the CST shape deviates from what a lowering pass expects.
+- `element_groups_by(separator_kind, trivia_kind?)` splits a delimited list into `N + 1` `@seam.ElementGroup` slots around `N` separators, preserving empty slots for diagnostics and recovery.
 
-This separation keeps `seam` reusable across any language that wants a lossless, structurally-shareable CST.
+## Language Independence
+
+`seam` contains no grammar logic, no lexer, and no knowledge of what any `RawKind` integer means. A language binds its enum to `seam` by implementing `@seam.ToRawKind` (and optionally `@seam.FromRawKind`), keeping the CST layer reusable across every grammar in the workspace.
