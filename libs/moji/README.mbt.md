@@ -25,51 +25,63 @@ Implemented in canopy [#251] from the original [#250] request; spec at
 - display-cell coverage for ASCII, CJK, combining sequences, emoji, flags,
   zero-width graphemes, tabs, Ambiguous-width policy, and non-additive runs
 
+## Quick Start
+
+```mbt check
+///|
+test "grapheme boundaries, word boundaries, and display width" {
+  // "a" (1 UTF-16 unit) + "😀" (2 UTF-16 units) = 3 UTF-16 units
+  assert_eq(@moji.grapheme_boundaries("a😀"), [0, 1, 3])
+  assert_eq(@moji.word_boundaries("hi there"), [0, 2, 3, 8])
+  assert_eq(@moji.display_width("a😀"), 3)
+}
+```
+
 ## Public API
 
-```moonbit
+```mbt nocheck
 // Grapheme cluster boundaries
-pub fn prev_grapheme_boundary(text : String, pos : Int) -> Int  // at-or-before
-pub fn next_grapheme_boundary(text : String, pos : Int) -> Int  // at-or-after
-pub fn is_grapheme_boundary(text : String, pos : Int) -> Bool
-pub fn grapheme_clusters(text : String) -> Iter[(Int, Int)]
-pub fn grapheme_boundaries(text : String) -> Array[Int]
+pub fn prev_grapheme_boundary(text : String, pos : Int32) -> Int32  // at-or-before
+pub fn next_grapheme_boundary(text : String, pos : Int32) -> Int32  // at-or-after
+pub fn is_grapheme_boundary(text : String, pos : Int32) -> Bool
+pub fn grapheme_clusters(text : String) -> Iter[(Int32, Int32)]
+pub fn grapheme_boundaries(text : String) -> Array[Int32]
 
 // Word boundaries
-pub fn prev_word_boundary(text : String, pos : Int) -> Int
-pub fn next_word_boundary(text : String, pos : Int) -> Int
-pub fn word_boundaries(text : String) -> Array[Int]
+pub fn prev_word_boundary(text : String, pos : Int32) -> Int32
+pub fn next_word_boundary(text : String, pos : Int32) -> Int32
+pub fn word_boundaries(text : String) -> Array[Int32]
 
 // Terminal display-cell measurement
 pub(all) enum AmbiguousWidth { Narrow; Wide }
 pub(all) suberror DisplayWidthError {
-  InvalidStartColumn(Int)
-  InvalidTabWidth(Int)
+  InvalidStartColumn(Int32)
+  InvalidTabWidth(Int32)
 }
 pub fn display_width(
   text : String,
-  start_column? : Int = 0,
-  tab_width? : Int = 4,
+  start_column? : Int32 = 0,
+  tab_width? : Int32 = 4,
   ambiguous_width? : AmbiguousWidth = Narrow,
-) -> Int raise DisplayWidthError
+) -> Int32 raise DisplayWidthError
 pub fn display_units(
   text : String,
-  start_column? : Int = 0,
-  tab_width? : Int = 4,
+  start_column? : Int32 = 0,
+  tab_width? : Int32 = 4,
   ambiguous_width? : AmbiguousWidth = Narrow,
 ) -> Array[DisplayUnit] raise DisplayWidthError
-pub fn DisplayUnit::utf16_start(self : DisplayUnit) -> Int
-pub fn DisplayUnit::utf16_end(self : DisplayUnit) -> Int
-pub fn DisplayUnit::cell_start(self : DisplayUnit) -> Int
-pub fn DisplayUnit::cell_end(self : DisplayUnit) -> Int
-pub let display_width_unicode_version : (Int, Int, Int)
+pub fn DisplayUnit::utf16_start(self : DisplayUnit) -> Int32
+pub fn DisplayUnit::utf16_end(self : DisplayUnit) -> Int32
+pub fn DisplayUnit::cell_start(self : DisplayUnit) -> Int32
+pub fn DisplayUnit::cell_end(self : DisplayUnit) -> Int32
+pub let display_width_unicode_version : (Int32, Int32, Int32)
 
 // Property lookups (also public; useful for debugging segmentation)
-pub fn gcb_of(cp : Int) -> GCB
-pub fn wb_of(cp : Int) -> WB
-pub fn is_extended_pictographic(cp : Int) -> Bool
-pub fn is_default_ignorable_code_point(cp : Int) -> Bool
-pub fn incb_of(cp : Int) -> InCB
+pub fn gcb_of(cp : Int32) -> GCB
+pub fn wb_of(cp : Int32) -> WB
+pub fn is_extended_pictographic(cp : Int32) -> Bool
+pub fn is_default_ignorable_code_point(cp : Int32) -> Bool
+pub fn incb_of(cp : Int32) -> InCB
 
 // Named codepoint constants — see § "Named codepoint constants" below
 pub const ZERO_WIDTH_SPACE : String  // U+200B

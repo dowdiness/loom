@@ -2,7 +2,7 @@ name = "dowdiness/moji"
 
 version = "0.1.0"
 
-readme = "README.md"
+readme = "README.mbt.md"
 
 repository = "https://github.com/dowdiness/loom"
 

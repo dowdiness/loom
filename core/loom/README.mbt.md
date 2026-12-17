@@ -6,16 +6,22 @@ Every grammar plugs in through one `Language[T, K]` value. You parse it once wit
 
 ## Parsing and Editing
 
-Start from an existing `Language[T, K]`:
+Start from a `Language[T, K]` (such as `language` defined below):
 
-```mbt nocheck
-let source_id = @diagnostic.SourceId("calc.src")
-let parser = @loom.Parser(source_id, "1 + 2 + 3", language)
-
-let snap = parser.apply_changes(changes)
-// snap.syntax      : @seam.SyntaxNode
-// snap.diagnostics : @loom.DiagnosticSet
-// snap.reuse_count : Int32
+```mbt check
+///|
+test "parse and edit" {
+  let source_id = @diagnostic.SourceId("calc.src")
+  let src = "1000000000000000 + 2"
+  let parser = @loom.Parser(source_id, src, language)
+  let changes = @text_change.ChangeSet(source_length=src.length(), changes=[
+    @text_change.ReplaceRange(start=19, delete_len=1, inserted="3"),
+  ])
+  let snap = parser.apply_changes(changes)
+  assert_eq(snap.source, "1000000000000000 + 3")
+  assert_eq(snap.diagnostics.is_empty(), true)
+  assert_eq(snap.reuse_count > 0, true)
+}
 ```
 
 Every parse returns a `ParseSnapshot`. Its source string, syntax tree, and diagnostics always come from the same revision. Use `replace_source(new_source)` when you do not have a `@text_change.ChangeSet`, or `language.parse_once(source_id, source)` when you only need a single parse.
@@ -26,23 +32,107 @@ Building your own grammar takes three small pieces.
 
 **1. Kind traits.** Map your token enum `T` and syntax-kind enum `K` to `@seam.ToRawKind`, then tell Loom which tokens are trivia, EOF, or errors:
 
-```mbt nocheck
-pub impl @loom.TokenKinds for Token with eof() { Eof }
-pub impl @loom.TokenKinds for Token with error() { Error }
-pub impl @loom.TokenKinds for Token with trivia() { [Whitespace] }
+```mbt check
+///|
+#derive(Eq)
+enum Token {
+  Number
+  Plus
+  Whitespace
+  Eof
+  Error
+}
 
-pub impl @loom.SyntaxKinds for SyntaxKind with root() { SourceFile }
-pub impl @loom.SyntaxKinds for SyntaxKind with error() { ErrorNode }
+///|
+impl Show for Token with fn output(self, logger) {
+  let name = match self {
+    Number => "Number"
+    Plus => "Plus"
+    Whitespace => "Whitespace"
+    Eof => "Eof"
+    Error => "Error"
+  }
+  logger.write_string(name)
+}
+
+///|
+impl @seam.ToRawKind for Token with fn to_raw(self) {
+  match self {
+    Number => @seam.RawKind(0)
+    Plus => @seam.RawKind(1)
+    Whitespace => @seam.RawKind(2)
+    Eof => @seam.RawKind(3)
+    Error => @seam.RawKind(4)
+  }
+}
+
+///|
+impl @loom.TokenKinds for Token with fn eof() {
+  Eof
+}
+
+///|
+impl @loom.TokenKinds for Token with fn error() {
+  Error
+}
+
+///|
+impl @loom.TokenKinds for Token with fn trivia() {
+  [Whitespace]
+}
+
+///|
+enum SyntaxKind {
+  SourceFile
+  ErrorNode
+  NumberExpr
+  AddExpr
+  NumberToken
+  PlusToken
+}
+
+///|
+impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
+  match self {
+    SourceFile => @seam.RawKind(0)
+    ErrorNode => @seam.RawKind(1)
+    NumberExpr => @seam.RawKind(2)
+    AddExpr => @seam.RawKind(3)
+    NumberToken => @seam.RawKind(4)
+    PlusToken => @seam.RawKind(5)
+  }
+}
+
+///|
+impl @loom.SyntaxKinds for SyntaxKind with fn root() {
+  SourceFile
+}
+
+///|
+impl @loom.SyntaxKinds for SyntaxKind with fn error() {
+  ErrorNode
+}
 ```
 
 **2. Lexer.** Scan one token at a time from the remaining `StringView`:
 
-```mbt nocheck
+```mbt check
+///|
+fn scan_digits(view : StringView) -> Int32 {
+  for rest = view, len = 0 {
+    match rest {
+      ['0'..<='9', .. tail] => continue tail, len + 1
+      _ => break len
+    }
+  }
+}
+
+///|
 fn lex_step(view : StringView) -> @loom.LexStep[Token] {
   match view {
     [' ', ..] => @loom.LexStep::Token(Whitespace, len=1)
     ['+', ..] => @loom.LexStep::Token(Plus, len=1)
-    ['0'..='9', ..] => @loom.LexStep::Token(Number, len=scan_digits(view))
+    ['0'..<='9', ..] => @loom.LexStep::Token(Number, len=scan_digits(view))
     [] => @loom.LexStep::Done
     _ => @loom.LexStep::Invalid(offset=0, len=1, message="unexpected character")
   }
@@ -51,9 +141,12 @@ fn lex_step(view : StringView) -> @loom.LexStep[Token] {
 
 **3. Parse function.** Wrap productions in `ctx.node`. Loom checks the previous CST before running the closure and splices an untouched node straight into the new tree when its tokens still match. For left-associative operators, wrap the previous marker with `ctx.wrap`:
 
-```mbt nocheck
+```mbt check
+///|
 fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
-  let mut lhs = ctx.node(NumberExpr, fn() { ctx.expect(Number, as_=NumberToken) })
+  let mut lhs = ctx.node(NumberExpr, fn() {
+    ctx.expect(Number, as_=NumberToken)
+  })
   while ctx.at(Plus) {
     lhs = ctx.wrap(lhs, AddExpr, fn() {
       ctx.bump(PlusToken)
@@ -62,7 +155,8 @@ fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
   }
 }
 
-pub let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
+///|
+let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
   lexer=@loom.Lexer::Stateless(lex_step),
   parse=parse_expr,
 )

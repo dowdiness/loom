@@ -68,7 +68,7 @@ Lambda's `@lexer.lex` helper wraps the step lexer in a total `LexResult`
 boundary. Invalid steps become error tokens plus structured lexer diagnostics;
 strict `tokenize` remains available for low-level tests and batch consumers.
 
-See [`@loom`'s Quick Start](../../core/loom/README.md#quick-start) for the
+See [`@loom`'s Quick Start](../../core/loom/README.mbt.md) for the
 full consumer-side flow, including `apply_edit`.
 
 ## Visualization
@@ -99,7 +99,7 @@ impl @viz.DotNode for TermDotNode with ...
 unwraps transparently — callers always work with plain `@ast.Term`.
 
 The same pattern applies whenever you need to bridge two foreign
-packages. See [`viz/README.md`](../../libs/viz/README.md) in the loom
+packages. See [`viz/README.md`](../../libs/viz/README.mbt.md) in the loom
 package for the `DotNode` trait contract.
 
 ## Roadmap
@@ -109,7 +109,7 @@ Grammar expansion plans and CRDT exploration live in
 
 ## Learn More
 
-- [`@loom` Quick Start](../../core/loom/README.md#quick-start) — consumer-side
+- [`@loom` Quick Start](../../core/loom/README.mbt.md) — consumer-side
   flow including `apply_edit`
 - [Architecture overview](../../docs/architecture/overview.md) — layer
   diagram and design principles

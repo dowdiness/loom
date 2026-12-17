@@ -6,7 +6,7 @@ Every token, whitespace run, and recovery leaf stays in the tree, so formatters,
 
 Any grammar integrates through one `Language[T, K]` value: a lexer (`Lexer[T]`), a recursive-descent parser over `SyntaxContext[T, K]`, and token/syntax-kind traits.
 
-New to the repository? Start with [`core/loom/README.md`](core/loom/README.md), read [the architecture overview](docs/architecture/overview.md), and browse [the documentation index](docs/README.md).
+New to the repository? Start with [`core/loom/README.mbt.md`](core/loom/README.mbt.md), read [the architecture overview](docs/architecture/overview.md), and browse [the documentation index](docs/README.md).
 
 ## Quick Start
 

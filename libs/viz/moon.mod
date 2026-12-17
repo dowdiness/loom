@@ -6,7 +6,7 @@ import {
   "dowdiness/graphviz@0.2.0",
 }
 
-readme = "README.md"
+readme = "README.mbt.md"
 
 repository = "https://github.com/dowdiness/loom"
 
