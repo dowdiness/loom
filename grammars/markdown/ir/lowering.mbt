@@ -373,7 +373,7 @@ fn normalize_escaped_inline_recoveries(
           normalized.push(child)
         }
       }
-      SoftBreak(_) | HardBreak(_, _) => {
+      SoftBreak | HardBreak(_) => {
         state = NoEscapedInlineRecovery
         normalized.push(child)
       }
@@ -975,7 +975,7 @@ fn lower_link_node_atoms_with_diags(
       match parse_inline_link_target(context.source[start:end].to_owned()) {
         Some(target) =>
           [
-            Node::link_with_target_metadata(
+            Node::link_with_metadata(
               normalized_display,
               target.destination,
               target.title,
@@ -994,7 +994,6 @@ fn lower_link_node_atoms_with_diags(
                   Some(Origin(start=start + title_start, end=start + title_end))
                 _ => None
               },
-              Some(Origin(start~, end~)),
             ),
           ]
         None => lower_literal_link_node_atoms(node, context)
@@ -1487,7 +1486,7 @@ fn append_list_item_flow_block_children(
 fn has_non_blank_inline_content(ir : Node) -> Bool {
   match ir.node {
     Text(text) => @line_metrics.has_non_blank_inline_content(text)
-    SoftBreak(_) => false
+    SoftBreak => false
     _ => true
   }
 }
@@ -1503,7 +1502,7 @@ fn remove_task_marker_line_break(
     return children
   }
   match children {
-    [{ node: SoftBreak(_), .. }, .. rest] => rest.to_owned()
+    [{ node: SoftBreak, .. }, .. rest] => rest.to_owned()
     _ => children
   }
 }

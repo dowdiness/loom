@@ -324,8 +324,8 @@ fn resolve_local_ir(
     Autolink(kind, display, destination, display_origin, destination_origin) =>
       Autolink(kind, display, destination, display_origin, destination_origin)
     InlineHtml(value, content_origin) => InlineHtml(value, content_origin)
-    SoftBreak(content_origin) => SoftBreak(content_origin)
-    HardBreak(surface, content_origin) => HardBreak(surface, content_origin)
+    SoftBreak => SoftBreak
+    HardBreak(surface) => HardBreak(surface)
     Unsupported(message) => Unsupported(message)
     Raw(value, diagnostics) => Raw(value, diagnostics)
     Recovered(message, diagnostics) => Recovered(message, diagnostics)
@@ -456,10 +456,7 @@ fn place_local_task(task : Task?, base : Int32) -> Task? {
 }
 
 ///|
-fn place_local_link_surface(
-  surface : InternalLinkSurface,
-  base : Int32,
-) -> InternalLinkSurface {
+fn place_local_link_surface(surface : LinkSurface, base : Int32) -> LinkSurface {
   let destination_is_block_owned = surface.form is LinkReferenceForm::Inline
   {
     form: surface.form,
@@ -477,11 +474,6 @@ fn place_local_link_surface(
       shift_optional_local_origin(surface.title_origin, base)
     } else {
       surface.title_origin
-    },
-    target_origin: if destination_is_block_owned {
-      shift_optional_local_origin(surface.target_origin, base)
-    } else {
-      surface.target_origin
     },
   }
 }
@@ -574,10 +566,8 @@ fn place_local_ir(ir : Node, base : Int32) -> Node {
       )
     InlineHtml(value, content_origin) =>
       InlineHtml(value, shift_optional_local_origin(content_origin, base))
-    SoftBreak(content_origin) =>
-      SoftBreak(shift_optional_local_origin(content_origin, base))
-    HardBreak(surface, content_origin) =>
-      HardBreak(surface, shift_optional_local_origin(content_origin, base))
+    SoftBreak => SoftBreak
+    HardBreak(surface) => HardBreak(surface)
     Unsupported(message) => Unsupported(message)
     Raw(value, diagnostics) => Raw(value, diagnostics)
     Recovered(message, diagnostics) => Recovered(message, diagnostics)

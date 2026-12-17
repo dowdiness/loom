@@ -4,13 +4,11 @@ fn markdown_ir_from_source(
   source : String,
 ) -> @ir.Node {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  experimental_markdown_ir_from_cst_with_diagnostics(
-    source_id, cst, diagnostics,
-  )
+  ir_from_cst_with_diagnostics(source_id, cst, diagnostics)
 }
 
 ///|
-fn experimental_markdown_ir_from_cst_with_diagnostics(
+fn ir_from_cst_with_diagnostics(
   source_id : @diagnostic.SourceId,
   cst : @seam.CstNode,
   diagnostics : @loom.DiagnosticSet,
@@ -1040,7 +1038,7 @@ test "markdown ir: diagnostics do not reclassify literal emphasis" {
     10,
     "synthetic-literal",
   )
-  let ir = experimental_markdown_ir_from_cst_with_diagnostics(
+  let ir = ir_from_cst_with_diagnostics(
     @diagnostic.SourceId("markdown-ir-test-document"),
     cst,
     @loom.DiagnosticSet([diagnostic]),
@@ -1069,7 +1067,7 @@ test "markdown ir: incoming diagnostics are attached to raw nodes" {
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  let ir = experimental_markdown_ir_from_cst_with_diagnostics(
+  let ir = ir_from_cst_with_diagnostics(
     @diagnostic.SourceId("markdown-ir-test-document"),
     cst,
     malformed_link_raw_diagnostics(
@@ -1154,7 +1152,7 @@ test "markdown ir: mdastRaw export carries injected diagnostics" {
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  let ir = experimental_markdown_ir_from_cst_with_diagnostics(
+  let ir = ir_from_cst_with_diagnostics(
     @diagnostic.SourceId("markdown-ir-test-document"),
     cst,
     malformed_link_raw_diagnostics(

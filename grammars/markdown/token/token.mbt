@@ -176,33 +176,32 @@ pub impl @loom.TokenKinds for Token with fn trivia() {
 /// Payload-carrying variants (HeadingMarker, CodeFenceOpen, Text, CodeText)
 /// collapse to their kind — text is available via token_text_at at the framework level.
 pub impl @seam.ToRawKind for Token with fn to_raw(self) {
-  @seam.RawKind(
-    match self {
-      HeadingMarker(_) => 0 // AtxHeadingMarkerToken
-      ListMarker => 1 // ListMarkerToken
-      OrderedListMarker(_) => 29 // OrderedListMarkerToken
-      BlockQuoteMarker => 31 // BlockQuoteMarkerToken
-      ThematicBreak => 33 // ThematicBreakToken
-      CodeFenceOpen(_, _) => 2 // CodeFenceOpenToken
-      CodeFenceClose => 3 // CodeFenceCloseToken
-      HtmlBlockOpen(_) => 35 // HtmlBlockOpenToken
-      HtmlText(_) => 36 // HtmlTextToken
-      BlankLine => 4 // BlankLineToken
-      Star => 5 // StarToken
-      Underscore => 39 // UnderscoreToken
-      Backtick => 7 // BacktickToken
-      LeftBracket => 8 // LeftBracketToken
-      RightBracket => 9 // RightBracketToken
-      LeftParen => 10 // LeftParenToken
-      RightParen => 11 // RightParenToken
-      Text(_) => 12 // TextToken
-      CodeText(_) => 13 // CodeTextToken
-      Indentation(_) => 14 // IndentationToken
-      Newline => 15 // NewlineToken
-      Error(_) => 16 // ErrorToken
-      EOF => 17 // EofToken
-    },
-  )
+  let kind : @syntax.SyntaxKind = match self {
+    HeadingMarker(_) => AtxHeadingMarkerToken
+    ListMarker => ListMarkerToken
+    OrderedListMarker(_) => OrderedListMarkerToken
+    BlockQuoteMarker => BlockQuoteMarkerToken
+    ThematicBreak => ThematicBreakToken
+    CodeFenceOpen(_, _) => CodeFenceOpenToken
+    CodeFenceClose => CodeFenceCloseToken
+    HtmlBlockOpen(_) => HtmlBlockOpenToken
+    HtmlText(_) => HtmlTextToken
+    BlankLine => BlankLineToken
+    Star => StarToken
+    Underscore => UnderscoreToken
+    Backtick => BacktickToken
+    LeftBracket => LeftBracketToken
+    RightBracket => RightBracketToken
+    LeftParen => LeftParenToken
+    RightParen => RightParenToken
+    Text(_) => TextToken
+    CodeText(_) => CodeTextToken
+    Indentation(_) => IndentationToken
+    Newline => NewlineToken
+    Error(_) => ErrorToken
+    EOF => EofToken
+  }
+  kind.to_raw()
 }
 
 ///|
