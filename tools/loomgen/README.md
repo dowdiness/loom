@@ -12,7 +12,7 @@ for why the parser code generator (`emit_grammar.mbt`) was removed.
 
 Declare finite token membership policies at token-enum level:
 
-```moonbit
+```mbt nocheck
 #loom.token_set(value_start, LBrace, LBracket, StringLit)
 ```
 
@@ -256,7 +256,7 @@ hand-authored `Expr` body. The grammar function pre-registers these fragment var
 into the rules map before the `fragments~` merge loop, so the `fragments~`
 parameter is only needed for dynamic override or testing:
 
-```moonbit
+```mbt nocheck
 /// @fragment 'source_toplevel'
 pub let frag_source_toplevel : @grammar.Expr[Token, SyntaxKind] = @grammar.Expr::Fail(
   "TODO: fill in @fragment 'source_toplevel' body",

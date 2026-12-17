@@ -1,17 +1,45 @@
-# `dowdiness/loom/viz`
+# `dowdiness/loom_viz`
 
 Language-agnostic Graphviz DOT renderer. Defines the `DotNode` trait; language
 packages supply the implementation.
 
+## Quick Start
+
+```mbt check
+///|
+test "render DotTreeNode to DOT" {
+  let tree : @loom_viz.DotTreeNode = {
+    int_id: 0,
+    id: "node0",
+    label: "λx",
+    attrs: {},
+    children: [
+      {
+        int_id: 1,
+        id: "node1",
+        label: "x",
+        attrs: {},
+        children: [],
+        edge_labels: [],
+      },
+    ],
+    edge_labels: ["body"],
+  }
+  let dot = @loom_viz.to_dot(tree)
+  assert_eq(dot.contains("node0 -> node1"), true)
+  assert_eq(dot.contains("label=\"body\""), true)
+}
+```
+
 ## Public API
 
-```moonbit
+```mbt nocheck
 pub(open) trait DotNode {
-  node_id(Self)         -> Int
-  label(Self)           -> String
-  node_attrs(Self)      -> String
-  children(Self)        -> Array[Self]
-  edge_label(Self, Int) -> String
+  fn node_id(Self) -> Int32
+  fn label(Self) -> String
+  fn node_attrs(Self) -> String
+  fn children(Self) -> Array[Self]
+  fn edge_label(Self, Int32) -> String
 }
 
 pub fn[T : DotNode] to_dot(T) -> String
@@ -53,21 +81,43 @@ MoonBit's orphan rule applies: you cannot implement a foreign trait for a foreig
 type. Since `DotNode` is defined here and your AST type is defined elsewhere,
 you need a local newtype wrapper:
 
-```moonbit
-// In your language package (e.g. src/my_lang/)
-priv struct MyDotNode { node : @ast.MyAstNode }
+```mbt nocheck
+// In your language package
 
-impl @viz.DotNode for MyDotNode with node_id(self) { self.node.id }
-impl @viz.DotNode for MyDotNode with label(self) { ... }
-impl @viz.DotNode for MyDotNode with node_attrs(self) { ... }
-impl @viz.DotNode for MyDotNode with children(self) {
-  self.node.children.map(fn(c) { { node: c } })
+///|
+priv struct MyDotNode {
+  node : @ast.MyAstNode
 }
-impl @viz.DotNode for MyDotNode with edge_label(self, i) { ... }
 
+///|
+impl @loom_viz.DotNode for MyDotNode with fn node_id(self) {
+  self.node.id
+}
+
+///|
+impl @loom_viz.DotNode for MyDotNode with fn label(self) {
+  ...
+}
+
+///|
+impl @loom_viz.DotNode for MyDotNode with fn node_attrs(self) {
+  ...
+}
+
+///|
+impl @loom_viz.DotNode for MyDotNode with fn children(self) {
+  self.node.children.map(fn(c) { { node: c, } })
+}
+
+///|
+impl @loom_viz.DotNode for MyDotNode with fn edge_label(self, i) {
+  ...
+}
+
+///|
 pub fn to_dot(node : @ast.MyAstNode) -> String {
-  @viz.to_dot({ node, })
+  @loom_viz.to_dot({ node, })
 }
 ```
 
-See `examples/lambda/src/dot_node.mbt` for the reference implementation.
+See [`grammars/lambda/dot_node.mbt`](../../grammars/lambda/dot_node.mbt) for the reference implementation.

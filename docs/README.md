@@ -15,7 +15,7 @@ New to loom? Read in this order:
 
 1. [../README.md](../README.md) — monorepo landing, what each module does
 2. [../CONTEXT.md](../CONTEXT.md) — canonical parser-core ownership vocabulary
-3. [../core/loom/README.md](../core/loom/README.md) — `dowdiness/loom` package: install, Quick Start, public API
+3. [../core/loom/README.mbt.md](../core/loom/README.mbt.md) — `dowdiness/loom` package: install, Quick Start, public API
 4. [architecture/overview.md](architecture/overview.md) — layer diagram and architectural principles
 5. [api/choosing-a-parser.md](api/choosing-a-parser.md) — choosing between `parse_once`, `Parser`, and `ReactiveParser`
 6. [../grammars/lambda/](../grammars/lambda/) — a complete grammar as reference
@@ -254,7 +254,7 @@ Each example demonstrates a different `@loom.Language` feature axis:
 ### Sibling Utility Modules
 
 - [../libs/text-change/README.md](../libs/text-change/README.md) — pure contiguous text-change utilities (`ChangeSet`, `TextChange`)
-- [../libs/moji/README.md](../libs/moji/README.md) — UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed
+- [../libs/moji/README.mbt.md](../libs/moji/README.mbt.md) — UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed
 
 ### Active Plans
 
