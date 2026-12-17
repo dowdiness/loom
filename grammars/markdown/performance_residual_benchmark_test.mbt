@@ -255,10 +255,10 @@ fn bench_perf_residual_cst(b : @bench.T, source : String) -> Unit {
 fn bench_perf_residual_ast(b : @bench.T, source : String) -> Unit {
   b.bench(fn() {
     b.keep(
-      @ir.parse_block_ast(
-        @diagnostic.SourceId("markdown-performance-residual"),
+      @markdown.parse(
         source,
-      ),
+        source_id=@diagnostic.SourceId("markdown-performance-residual"),
+      ).to_block(),
     )
   })
 }
@@ -267,17 +267,19 @@ fn bench_perf_residual_ast(b : @bench.T, source : String) -> Unit {
 fn bench_perf_residual_direct_block(b : @bench.T, source : String) -> Unit {
   let syntax = perf_residual_syntax(source)
   b.bench(fn() {
-    let fold = @loom.CstFold(@ir.fold_node)
-    b.keep(fold.fold(syntax.cst_node()))
+    let ir = @ir.from_syntax(
+      @diagnostic.SourceId("markdown-performance-residual"),
+      syntax,
+    )
+    b.keep(@ir.to_block(ir))
   })
 }
 
 ///|
 fn perf_residual_recursive_block(root : @seam.SyntaxNode) -> @ast.Block {
-  fn lower(node : @seam.CstNode) -> @ast.Block {
-    @ir.fold_node(node, lower)
-  }
-  lower(root.cst_node())
+  @ir.to_block(
+    @ir.from_syntax(@diagnostic.SourceId("markdown-performance-residual"), root),
+  )
 }
 
 ///|

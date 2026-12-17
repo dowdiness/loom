@@ -293,6 +293,6 @@ test "lightweight nodes require their document for source queries" {
 
   let second = parse("Alpha.\n", source_id~)
   assert_true(second.source_span(node) is None)
-  assert_true(node.view() is NodeView::Paragraph)
-  assert_true(node.children()[0].view() is NodeView::Text(value="Alpha."))
+  assert_true(node.view() is @ir.View::Paragraph)
+  assert_true(node.children()[0].view() is @ir.View::Text(value="Alpha."))
 }

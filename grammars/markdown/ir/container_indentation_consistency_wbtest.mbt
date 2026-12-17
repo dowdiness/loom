@@ -50,15 +50,15 @@ fn assert_container_indentation_case(
   let syntax_values : Array[String] = []
   collect_syntax_code_block_values(syntax, syntax_values)
   assert_eq(syntax_values, case.expected_code_values)
-  let ir = from_syntax_with_diagnostics(
-    source_id, syntax, diagnostics,
+  let ir = from_syntax(
+    source_id, syntax, diagnostics=diagnostics,
   )
   let ir_values : Array[String] = []
   let ir_content_origins : Array[Origin?] = []
   collect_ir_code_block_facts(ir, ir_values, ir_content_origins)
   assert_eq(ir_values, syntax_values)
   assert_eq(ir_content_origins, ir_values.map(_ => None))
-  assert_eq(to_commonmark_html(ir), case.expected_html)
+  assert_eq(to_html(ir), case.expected_html)
 }
 
 ///|
@@ -86,13 +86,13 @@ test "container indentation: list-owned fences preserve close and content column
     let syntax_values : Array[String] = []
     collect_syntax_code_block_values(syntax, syntax_values)
     assert_eq(syntax_values, expected_values)
-    let ir = from_syntax_with_diagnostics(
-      source_id, syntax, diagnostics,
+    let ir = from_syntax(
+      source_id, syntax, diagnostics=diagnostics,
     )
     let ir_values : Array[String] = []
     collect_ir_code_block_facts(ir, ir_values, [])
     assert_eq(ir_values, expected_values)
-    assert_eq(to_commonmark_html(ir), expected_html)
+    assert_eq(to_html(ir), expected_html)
   }
 }
 

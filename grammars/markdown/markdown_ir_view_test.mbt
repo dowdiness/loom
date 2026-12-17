@@ -2,11 +2,7 @@
 fn markdown_ir_view_test_document(source : String) -> @ir.Node {
   let source_id = @diagnostic.SourceId("markdown-ir-public-view")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
+  @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|

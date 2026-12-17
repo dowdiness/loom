@@ -149,7 +149,7 @@ fn render_valid_raw_html(
 }
 
 ///|
-fn markdown_ir_nodes_to_commonmark_html(
+fn markdown_ir_nodes_to_html(
   children : ReadOnlyArray[Node],
   parent_list_spread~ : Bool,
   raw_html_policy~ : RawHtmlPolicy,
@@ -170,11 +170,11 @@ fn markdown_ir_nodes_to_commonmark_html(
 }
 
 ///|
-fn markdown_ir_children_to_commonmark_html(
+fn markdown_ir_children_to_html(
   children : ReadOnlyArray[Node],
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Result[String, HtmlRenderError] {
-  markdown_ir_nodes_to_commonmark_html(
+  markdown_ir_nodes_to_html(
     children,
     parent_list_spread=false,
     raw_html_policy~,
@@ -182,11 +182,11 @@ fn markdown_ir_children_to_commonmark_html(
 }
 
 ///|
-fn markdown_ir_inline_children_to_commonmark_html(
+fn markdown_ir_inline_children_to_html(
   children : ReadOnlyArray[Node],
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Result[String, HtmlRenderError] {
-  markdown_ir_nodes_to_commonmark_html(
+  markdown_ir_nodes_to_html(
     children,
     parent_list_spread=false,
     raw_html_policy~,
@@ -202,14 +202,14 @@ fn markdown_ir_list_item_has_block_content(ir : Node) -> Bool {
 }
 
 ///|
-fn markdown_ir_list_item_child_to_commonmark_html(
+fn markdown_ir_list_item_child_to_html(
   child : Node,
   render_paragraphs~ : Bool,
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Result[String, HtmlRenderError] {
   match child.node {
     Paragraph(children, _) if !render_paragraphs || children.length() == 0 =>
-      markdown_ir_inline_children_to_commonmark_html(children, raw_html_policy~)
+      markdown_ir_inline_children_to_html(children, raw_html_policy~)
     _ =>
       markdown_ir_to_commonmark_html_with_list_context(
         child,
@@ -228,7 +228,7 @@ fn markdown_ir_child_is_paragraph(ir : Node) -> Bool {
 }
 
 ///|
-fn markdown_ir_list_item_children_to_commonmark_html(
+fn markdown_ir_list_item_children_to_html(
   children : ReadOnlyArray[Node],
   render_paragraphs~ : Bool,
   raw_html_policy~ : RawHtmlPolicy,
@@ -243,7 +243,7 @@ fn markdown_ir_list_item_children_to_commonmark_html(
       buf.write_string("\n")
     }
     match
-      markdown_ir_list_item_child_to_commonmark_html(
+      markdown_ir_list_item_child_to_html(
         child,
         render_paragraphs~,
         raw_html_policy~,
@@ -294,11 +294,11 @@ fn markdown_ir_to_commonmark_html_with_list_context(
 ) -> Result[String, HtmlRenderError] {
   match ir.node {
     Document(children) =>
-      markdown_ir_children_to_commonmark_html(children, raw_html_policy~)
+      markdown_ir_children_to_html(children, raw_html_policy~)
     Heading(depth, children, _) => {
       let tag = "h" + depth.to_string()
       wrap_commonmark_html(
-        markdown_ir_inline_children_to_commonmark_html(
+        markdown_ir_inline_children_to_html(
           children,
           raw_html_policy~,
         ),
@@ -308,7 +308,7 @@ fn markdown_ir_to_commonmark_html_with_list_context(
     }
     Paragraph(children, _) =>
       wrap_commonmark_html(
-        markdown_ir_inline_children_to_commonmark_html(
+        markdown_ir_inline_children_to_html(
           children,
           raw_html_policy~,
         ),
@@ -317,13 +317,13 @@ fn markdown_ir_to_commonmark_html_with_list_context(
       )
     BlockQuote(children) =>
       wrap_commonmark_html(
-        markdown_ir_children_to_commonmark_html(children, raw_html_policy~),
+        markdown_ir_children_to_html(children, raw_html_policy~),
         "<blockquote>\n",
         "</blockquote>\n",
       )
     UnorderedList(children, spread, _) =>
       wrap_commonmark_html(
-        markdown_ir_nodes_to_commonmark_html(
+        markdown_ir_nodes_to_html(
           children,
           parent_list_spread=spread,
           raw_html_policy~,
@@ -338,7 +338,7 @@ fn markdown_ir_to_commonmark_html_with_list_context(
         _ => ""
       }
       wrap_commonmark_html(
-        markdown_ir_nodes_to_commonmark_html(
+        markdown_ir_nodes_to_html(
           children,
           parent_list_spread=spread,
           raw_html_policy~,
@@ -368,7 +368,7 @@ fn markdown_ir_to_commonmark_html_with_list_context(
         None => ""
       }
       wrap_commonmark_html(
-        markdown_ir_list_item_children_to_commonmark_html(
+        markdown_ir_list_item_children_to_html(
           children,
           render_paragraphs~,
           raw_html_policy~,
@@ -388,7 +388,7 @@ fn markdown_ir_to_commonmark_html_with_list_context(
     HardBreak(_, _) => Ok("<br />\n")
     Bold(children, _) =>
       wrap_commonmark_html(
-        markdown_ir_inline_children_to_commonmark_html(
+        markdown_ir_inline_children_to_html(
           children,
           raw_html_policy~,
         ),
@@ -397,7 +397,7 @@ fn markdown_ir_to_commonmark_html_with_list_context(
       )
     Italic(children, _) =>
       wrap_commonmark_html(
-        markdown_ir_inline_children_to_commonmark_html(
+        markdown_ir_inline_children_to_html(
           children,
           raw_html_policy~,
         ),
@@ -411,7 +411,7 @@ fn markdown_ir_to_commonmark_html_with_list_context(
         None => ""
       }
       wrap_commonmark_html(
-        markdown_ir_inline_children_to_commonmark_html(
+        markdown_ir_inline_children_to_html(
           children,
           raw_html_policy~,
         ),
@@ -461,7 +461,7 @@ fn markdown_ir_to_commonmark_html_with_list_context(
 /// parity checks tree shape, while CommonMark HTML parity checks rendered
 /// behavior and escaping. Unsupported IR renders as an escaped comment;
 /// recovered nodes carry exact source and render as plain escaped text.
-pub fn to_commonmark_html_with_raw_html_policy(
+pub fn to_html_checked(
   ir : Node,
   raw_html_policy : RawHtmlPolicy,
 ) -> Result[String, HtmlRenderError] {
@@ -469,14 +469,9 @@ pub fn to_commonmark_html_with_raw_html_policy(
 }
 
 ///|
-/// Experimental CommonMark-style HTML rendering with a safe product default.
-///
-/// Valid raw HTML is escaped. Call
-/// `experimental_markdown_ir_to_commonmark_html_with_raw_html_policy` when a
-/// different trust decision is intentional.
-pub fn to_commonmark_html(ir : Node) -> String {
-  match
-    to_commonmark_html_with_raw_html_policy(ir, Escape) {
+/// Render MarkdownIR to CommonMark HTML with safe raw HTML escaping by default.
+pub fn to_html(ir : Node) -> String {
+  match to_html_checked(ir, Escape) {
     Ok(html) => html
     Err(_) => abort("Escape raw HTML policy cannot reject valid HTML")
   }

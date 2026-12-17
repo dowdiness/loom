@@ -3,8 +3,6 @@ import {
   "dowdiness/seam",
   "dowdiness/loom",
   "dowdiness/loom/projection",
-  "dowdiness/loom/reactive",
-  "dowdiness/incr",
   "dowdiness/text_change",
   "dowdiness/markdown/syntax",
   "dowdiness/markdown/ast",
@@ -22,6 +20,7 @@ import {
 import {
   "dowdiness/markdown/internal/lexer",
   "dowdiness/markdown/roles",
+  "dowdiness/loom/reactive",
   "dowdiness/loom/testing",
   "moonbitlang/core/bench",
 } for "wbtest"

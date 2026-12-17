@@ -104,10 +104,10 @@ fn delimiter_plan_parser_ir(
   source_id : @diagnostic.SourceId,
   parser : @reactive.ReactiveParser,
 ) -> Node {
-  from_syntax_with_diagnostics(
+  from_syntax(
     source_id,
     parser.syntax_tree().read_or_abort(),
-    parser.diagnostics().read_or_abort(),
+    diagnostics=parser.diagnostics().read_or_abort(),
   )
 }
 
@@ -165,10 +165,10 @@ fn benchmark_delimiter_plan_cst_ir(
 ) -> Unit {
   b.bench(() => {
     let (cst, diagnostics) = delimiter_plan_parse_cst(source_id, source)
-    let ir = from_syntax_with_diagnostics(
+    let ir = from_syntax(
       source_id,
       @seam.SyntaxNode(cst),
-      diagnostics,
+      diagnostics=diagnostics,
     )
     b.keep(cst)
     b.keep(ir)
@@ -188,15 +188,15 @@ test "delimiter prototype: representative oracle is deterministic" {
   assert_eq(first_cst, second_cst)
   assert_eq(first_diagnostics, second_diagnostics)
   assert_eq(first_diagnostics.length(), 0)
-  let first_ir = from_syntax_with_diagnostics(
+  let first_ir = from_syntax(
     source_id,
     @seam.SyntaxNode(first_cst),
-    first_diagnostics,
+    diagnostics=first_diagnostics,
   )
-  let second_ir = from_syntax_with_diagnostics(
+  let second_ir = from_syntax(
     source_id,
     @seam.SyntaxNode(second_cst),
-    second_diagnostics,
+    diagnostics=second_diagnostics,
   )
   assert_eq(first_ir, second_ir)
 }

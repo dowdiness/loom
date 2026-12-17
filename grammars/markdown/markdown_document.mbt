@@ -1,6 +1,10 @@
 ///|
 pub using @ir {
   type Extensions,
+  type View,
+  type Origin,
+  type Task,
+  type LinkSurface,
   type LinkReferenceForm,
   type AutolinkKind,
   type HardBreakSurface,
@@ -30,7 +34,7 @@ pub fn parse(
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> Document {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = @ir.from_cst(source_id, cst, source, Some(diagnostics), extensions~)
+  let ir = @ir.from_cst(source_id, cst, source, diagnostics~, extensions~)
   { source_id, source, diagnostics, ir, node_marker: Ref::Ref(()), }
 }
 
@@ -75,19 +79,19 @@ pub fn Document::ir(self : Document) -> @ir.Node {
 ///
 /// Raw HTML is escaped by default.
 pub fn Document::html(self : Document) -> String {
-  @ir.to_commonmark_html(self.ir)
+  @ir.to_html(self.ir)
 }
 
 ///|
 /// Convert this detached document to the editor-facing `@ast.Block` projection.
 pub fn Document::to_block(self : Document) -> @ast.Block {
-  @ir.to_block_with_source(self.ir, Some(self.source))
+  @ir.to_block(self.ir, source=self.source)
 }
 
 ///|
 /// Convert this detached document to mdast-shaped JSON with unist positions.
 pub fn Document::to_mdast_json(self : Document) -> Json {
-  @ir.to_mdast_json_with_positions(self.ir, self.source)
+  @ir.to_mdast_json(self.ir, source=self.source)
 }
 
 ///|

@@ -4,10 +4,10 @@ fn line_break_semantics_ir(
   source : String,
 ) -> Node {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax_with_diagnostics(
+  from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
-    diagnostics,
+    diagnostics=diagnostics,
   )
 }
 
@@ -65,7 +65,7 @@ test "line breaks: HTML, mdast, and editor compatibility preserve semantics" {
     source,
   )
   inspect(
-    to_commonmark_html(ir),
+    to_html(ir),
     content="<p>soft\nbreak</p>\n<p>spaces<br />\nbreak</p>\n<p>slash<br />\nbreak</p>\n",
   )
   inspect(

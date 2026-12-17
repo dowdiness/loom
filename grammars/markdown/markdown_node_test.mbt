@@ -21,8 +21,8 @@ test "MarkdownNode preserves link reference forms" {
   cases.each(case => {
     let (source, expected) = case
     match markdown_node_test_first_inline(source).view() {
-      Link(destination="/url", reference_form~, ..) =>
-        assert_eq(reference_form, expected)
+      Link(destination="/url", surface~, ..) =>
+        assert_eq(surface.form, expected)
       other => fail("expected link, got " + @debug.to_string(other))
     }
   })
@@ -39,8 +39,8 @@ test "MarkdownNode preserves image reference forms" {
   cases.each(case => {
     let (source, expected) = case
     match markdown_node_test_first_inline(source).view() {
-      Image(destination="/image", reference_form~, ..) =>
-        assert_eq(reference_form, expected)
+      Image(destination="/image", surface~, ..) =>
+        assert_eq(surface.form, expected)
       other => fail("expected image, got " + @debug.to_string(other))
     }
   })
@@ -57,7 +57,7 @@ test "MarkdownNode preserves autolink hard-break and task metadata" {
     .children()
     .filter_map(node => {
       match node.view() {
-        HardBreak(form~) => Some(form)
+        HardBreak(surface~) => Some(surface)
         _ => None
       }
     })
@@ -69,7 +69,7 @@ test "MarkdownNode preserves autolink hard-break and task metadata" {
     .root()
     .children()[0].children()[0]
   match item.view() {
-    ListItem(task_checked=Some(true), ..) => ()
+    ListItem(task=Some({ checked: true, .. }), ..) => ()
     other => fail("expected checked task item, got " + @debug.to_string(other))
   }
 }

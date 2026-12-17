@@ -4,7 +4,6 @@ package "dowdiness/markdown/ir"
 import {
   "dowdiness/diagnostic",
   "dowdiness/loom",
-  "dowdiness/loom/reactive",
   "dowdiness/markdown/ast",
   "dowdiness/markdown/token",
   "dowdiness/seam",
@@ -13,39 +12,27 @@ import {
 }
 
 // Values
-pub fn attach_projection(@reactive.ReactiveParser) -> ProjectionAttachment
-
 pub fn canonical_format(@diagnostic.SourceId, Node) -> String
 
 pub fn canonical_format_checked(@diagnostic.SourceId, Node) -> Result[String, CanonicalFormatFailure]
 
-pub fn fold_node(@seam.CstNode, (@seam.CstNode) -> @ast.Block) -> @ast.Block
+pub fn from_cst(@diagnostic.SourceId, @seam.CstNode, String, diagnostics? : @loom.DiagnosticSet, extensions? : Extensions) -> Node
 
-pub fn from_cst(@diagnostic.SourceId, @seam.CstNode, String, @loom.DiagnosticSet?, extensions? : Extensions) -> Node
-
-pub fn from_syntax(@diagnostic.SourceId, @seam.SyntaxNode, extensions? : Extensions) -> Node
+pub fn from_syntax(@diagnostic.SourceId, @seam.SyntaxNode, diagnostics? : @loom.DiagnosticSet, extensions? : Extensions) -> Node
 
 pub fn from_syntax_snapshot(@loom.ParseSnapshot, extensions? : Extensions) -> Node
 
-pub fn from_syntax_with_diagnostics(@diagnostic.SourceId, @seam.SyntaxNode, @loom.DiagnosticSet, extensions? : Extensions) -> Node
-
 pub fn local_transform_rewrite(Node, String, target_origin~ : Origin, replacement_text~ : String) -> String
-
-pub fn parse_block_ast(@diagnostic.SourceId, String) -> @ast.Block
 
 pub fn preserve_rewrite(Node, String) -> String
 
-pub fn to_block(Node) -> @ast.Block
+pub fn to_block(Node, source? : String) -> @ast.Block
 
-pub fn to_block_with_source(Node, String?) -> @ast.Block
+pub fn to_html(Node) -> String
 
-pub fn to_commonmark_html(Node) -> String
+pub fn to_html_checked(Node, RawHtmlPolicy) -> Result[String, HtmlRenderError]
 
-pub fn to_commonmark_html_with_raw_html_policy(Node, RawHtmlPolicy) -> Result[String, HtmlRenderError]
-
-pub fn to_mdast_json(Node) -> @json.Json
-
-pub fn to_mdast_json_with_positions(Node, String) -> @json.Json
+pub fn to_mdast_json(Node, source? : String) -> @json.Json
 
 // Errors
 
@@ -160,13 +147,6 @@ pub fn Origin::equal(Self, Self) -> Bool
 pub fn Origin::not_equal(Self, Self) -> Bool
 pub fn Origin::to_repr(Self) -> @debug.Repr
 
-pub struct ProjectionAttachment {
-  // private fields
-}
-pub fn ProjectionAttachment::collect(Self) -> Unit
-pub fn ProjectionAttachment::dispose(Self) -> Unit
-pub fn ProjectionAttachment::projection(Self) -> @ast.Block
-
 #derive(Eq, @debug.Debug)
 pub(all) enum RawHtmlPolicy {
   Escape
@@ -186,14 +166,6 @@ pub enum RawHtmlSurface {
 pub fn RawHtmlSurface::equal(Self, Self) -> Bool
 pub fn RawHtmlSurface::not_equal(Self, Self) -> Bool
 pub fn RawHtmlSurface::to_repr(Self) -> @debug.Repr
-
-pub struct ReactiveSession {
-  // private fields
-}
-pub fn ReactiveSession::ReactiveSession(@reactive.ReactiveParser) -> Self
-pub fn ReactiveSession::collect(Self) -> Unit
-pub fn ReactiveSession::dispose(Self) -> Unit
-pub fn ReactiveSession::read(Self) -> Node
 
 #derive(Eq, @debug.Debug)
 pub struct Task {

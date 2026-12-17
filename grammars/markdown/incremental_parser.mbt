@@ -7,9 +7,12 @@ pub suberror UpdateError {
 
 ///|
 /// Mutable owner of one Markdown source and its latest detached snapshot.
+///
+/// Uses `@reactive.ReactiveParser` and `@ir.IncrementalUpdater` internally for
+/// genuine incremental CST reparsing and top-level semantic block reuse.
 pub struct IncrementalParser {
-  priv source_id : @diagnostic.SourceId
-  priv extensions : @ir.Extensions
+  priv parser : @reactive.ReactiveParser
+  priv updater : @ir.IncrementalUpdater
   priv mut source : String
   priv mut document : Document
 }
@@ -21,13 +24,19 @@ pub fn IncrementalParser::IncrementalParser(
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> IncrementalParser {
-  let document = parse(source, source_id~, extensions~)
-  { source_id, extensions, source, document, }
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let updater = @ir.IncrementalUpdater(extensions~)
+  let snapshot = parser.current_snapshot()
+  let (ir, _) = updater.update(snapshot)
+  let document = document_from_snapshot(snapshot, ir)
+  { parser, updater, source, document, }
 }
 
 ///|
 /// Update from the authoritative source, optionally validating an old-to-new
-/// change hint before parsing. State changes only after the new snapshot exists.
+/// change hint before applying incremental CST and IR updates.
+///
+/// State changes only after validation succeeds.
 pub fn IncrementalParser::update(
   self : IncrementalParser,
   source : String,
@@ -38,16 +47,16 @@ pub fn IncrementalParser::update(
       guard changes.apply(self.source) == Some(source) else {
         raise UpdateError::ChangeSetMismatch
       }
+      self.parser.apply_changes(changes) catch {
+        _ => raise UpdateError::ChangeSetMismatch
+      }
     }
-    None => ()
+    None => self.parser.replace_source(source)
   }
-  let document = parse(
-    source,
-    source_id=self.source_id,
-    extensions=self.extensions,
-  )
+  let snapshot = self.parser.current_snapshot()
+  let (ir, _) = self.updater.update(snapshot)
   self.source = source
-  self.document = document
+  self.document = document_from_snapshot(snapshot, ir)
 }
 
 ///|

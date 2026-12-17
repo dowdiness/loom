@@ -1,4 +1,73 @@
 ///|
+priv struct ReactiveMarkdownDocumentRoot {
+  cst : @seam.CstNode
+  start : Int32
+}
+
+///|
+priv struct ReactiveMarkdownBlockSlot {
+  cst : @seam.CstNode
+  start : Int32
+  document_child_index : Int32
+}
+
+///|
+priv struct ReactiveMarkdownDocumentLayout {
+  origin : Origin
+  blocks : Array[ReactiveMarkdownBlockSlot]
+}
+
+///|
+fn is_local_unresolved_flow_block(node : @seam.SyntaxNode) -> Bool {
+  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+  match kind {
+    @syntax.HeadingNode
+    | @syntax.ParagraphNode
+    | @syntax.BlockQuoteNode
+    | @syntax.UnorderedListNode
+    | @syntax.OrderedListNode
+    | @syntax.CodeBlockNode
+    | @syntax.HtmlBlockNode
+    | @syntax.ThematicBreakNode
+    | @syntax.ErrorNode => true
+    _ => false
+  }
+}
+
+///|
+fn reactive_markdown_document_root(
+  syntax : @seam.SyntaxNode,
+) -> ReactiveMarkdownDocumentRoot {
+  let root = syntax_root(syntax)
+  { cst: root.cst_node(), start: root.start(), }
+}
+
+///|
+fn reactive_markdown_syntax_root(
+  root : ReactiveMarkdownDocumentRoot,
+) -> @seam.SyntaxNode {
+  @seam.SyntaxNode(root.cst, offset=root.start)
+}
+
+///|
+fn reactive_markdown_document_layout(
+  root : ReactiveMarkdownDocumentRoot,
+) -> ReactiveMarkdownDocumentLayout {
+  let syntax = reactive_markdown_syntax_root(root)
+  let blocks : Array[ReactiveMarkdownBlockSlot] = []
+  for child_index, child in syntax.children() {
+    if is_local_unresolved_flow_block(child) {
+      blocks.push({
+        cst: child.cst_node(),
+        start: child.start(),
+        document_child_index: child_index,
+      })
+    }
+  }
+  { origin: origin_from_node(syntax), blocks, }
+}
+
+///|
 priv struct CachedDocument {
   root : ReactiveMarkdownDocumentRoot
   document : Node

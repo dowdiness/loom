@@ -30,8 +30,8 @@ fn assert_local_unresolved_blocks_match_direct(source : String) -> Unit raise {
   }
   let root = syntax_root(syntax)
   let definitions = collect_link_reference_definitions(root)
-  let expected = from_syntax_with_diagnostics(
-    source_id, syntax, diagnostics,
+  let expected = from_syntax(
+    source_id, syntax, diagnostics=diagnostics,
   ).children()
   let actual : Array[Node] = []
   for block in root.children() {
@@ -71,8 +71,8 @@ test "local unresolved block: shortcut reference resolves after local lowering" 
   let plan = lower_local_unresolved_block(source_id, block.cst_node())
   let resolved = resolve_local_block(plan, label => definitions.lookup(label))
   let actual = place_resolved_local_block(resolved, block.start())
-  let expected = from_syntax_with_diagnostics(
-      source_id, syntax, diagnostics,
+  let expected = from_syntax(
+      source_id, syntax, diagnostics=diagnostics,
     ).children()[0]
   assert_eq(actual, expected)
 }
@@ -120,11 +120,11 @@ test "local unresolved block: one plan supports unresolved and resolved transiti
     resolve_local_block(plan, label => definitions.lookup(label)),
     0,
   )
-  let expected_unresolved = from_syntax_with_diagnostics(
-      source_id, unresolved_syntax, unresolved_diagnostics,
+  let expected_unresolved = from_syntax(
+      source_id, unresolved_syntax, diagnostics=unresolved_diagnostics,
     ).children()[0]
-  let expected_resolved = from_syntax_with_diagnostics(
-      source_id, defined_syntax, defined_diagnostics,
+  let expected_resolved = from_syntax(
+      source_id, defined_syntax, diagnostics=defined_diagnostics,
     ).children()[0]
   assert_eq(unresolved, expected_unresolved)
   assert_eq(resolved, expected_resolved)
@@ -188,8 +188,8 @@ test "local unresolved block: unresolved bracket remains locally placeable" {
     origin => diagnostics_in_origin(source_id, diagnostics, origin),
   )
   let actual = place_resolved_local_block(resolved, 0)
-  let expected = from_syntax_with_diagnostics(
-      source_id, syntax, diagnostics,
+  let expected = from_syntax(
+      source_id, syntax, diagnostics=diagnostics,
     )
     .children()
     .last()
@@ -227,8 +227,8 @@ test "local unresolved block: equal structural blocks share one relative plan" {
     blocks[1].cst_node(),
   )
   assert_true(first_plan == second_plan)
-  let expected = from_syntax_with_diagnostics(
-    source_id, syntax, diagnostics,
+  let expected = from_syntax(
+    source_id, syntax, diagnostics=diagnostics,
   ).children()
   let first = place_resolved_local_block(
     resolve_local_block(first_plan, label => definitions.lookup(label)),

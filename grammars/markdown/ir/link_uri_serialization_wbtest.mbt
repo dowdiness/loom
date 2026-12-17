@@ -2,10 +2,10 @@
 fn link_uri_serialization_ir_from_source(source : String) -> Node {
   let source_id = @diagnostic.SourceId("markdown-link-uri-serialization")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax_with_diagnostics(
+  from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
-    diagnostics,
+    diagnostics=diagnostics,
   )
 }
 
@@ -78,7 +78,7 @@ fn assert_link_uri_serialization(
     None => assert_false(mdast.contains("\"title\":"))
   }
   inspect(
-    to_commonmark_html(ir),
+    to_html(ir),
     content=expected_html,
   )
 }
@@ -169,7 +169,7 @@ test "image URI serialization reuses the semantic destination" {
   let mdast = to_mdast_json(ir).stringify()
   assert_true(mdast.contains("\"url\":\"image uri\""))
   inspect(
-    to_commonmark_html(ir),
+    to_html(ir),
     content="<p><img src=\"image%20uri\" alt=\"alt\" /></p>\n",
   )
 }

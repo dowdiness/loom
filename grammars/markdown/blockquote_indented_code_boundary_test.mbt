@@ -10,13 +10,8 @@ fn assert_commonmark_blockquote_html_regression(
   )
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
-  let ir = @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
-  let actual = match
-    @ir.to_commonmark_html_with_raw_html_policy(ir, Passthrough) {
+  let ir = @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
+  let actual = match @ir.to_html_checked(ir, Passthrough) {
     Ok(html) => html
     Err(_) => abort("Passthrough raw HTML policy cannot reject valid HTML")
   }

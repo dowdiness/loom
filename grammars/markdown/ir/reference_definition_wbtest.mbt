@@ -2,10 +2,10 @@
 fn reference_definition_ir_from_source(source : String) -> Node {
   let source_id = @diagnostic.SourceId("markdown-reference-definition-basic")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax_with_diagnostics(
+  from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
-    diagnostics,
+    diagnostics=diagnostics,
   )
 }
 
@@ -70,7 +70,7 @@ test "reference definition: complete block is omitted from semantic flow" {
   assert_true(mdast.contains("\"type\":\"root\",\"children\":[]"))
   assert_false(mdast.contains("definition"))
   match
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ) {
@@ -99,7 +99,7 @@ test "reference definition: quoted title remains part of the definition block" {
   let ir = reference_definition_ir_from_source("[foo]: /url \"title\"\n")
   assert_eq(ir.children().length(), 0)
   match
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ) {
@@ -113,7 +113,7 @@ test "reference definition: destination may continue on the next line" {
   let ir = reference_definition_ir_from_source("[foo]:\n/url\n")
   assert_eq(ir.children().length(), 0)
   match
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ) {
@@ -236,7 +236,7 @@ test "reference definition: label may span nonblank lines" {
   let ir = reference_definition_ir_from_source("[\nfoo\n]: /url\nbar\n")
   assert_eq(ir.children().length(), 1)
   match
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ) {
@@ -269,7 +269,7 @@ test "reference definition: block quote definition is collected but not rendered
   let source = "> [foo]: /url\n"
   let ir = reference_definition_ir_from_source(source)
   match
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ) {
@@ -322,7 +322,7 @@ test "reference definition: cannot interrupt a list-item paragraph" {
     0,
   )
   inspect(
-    to_commonmark_html(
+    to_html(
       reference_definition_ir_from_source(source),
     ),
     content="<ul>\n<li>text\n[foo]: /url</li>\n</ul>\n",
@@ -334,7 +334,7 @@ test "reference definition: list continuation does not create an empty flow item
   let source = "- a\n- b\n\n  [ref]: /url\n- d\n"
   let ir = reference_definition_ir_from_source(source)
   inspect(
-    to_commonmark_html(ir),
+    to_html(ir),
     content="<ul>\n<li>\n<p>a</p>\n</li>\n<li>\n<p>b</p>\n</li>\n<li>\n<p>d</p>\n</li>\n</ul>\n",
   )
   let table = collect_link_reference_definitions(
@@ -383,7 +383,7 @@ test "reference definition: malformed candidate remains paragraph CST" {
   let source = "[foo]: /url \"title\" ok\n"
   debug_inspect(reference_definition_node_texts(source), content="[]")
   inspect(
-    to_commonmark_html(
+    to_html(
       reference_definition_ir_from_source(source),
     ),
     content="<p>[foo]: /url &quot;title&quot; ok</p>\n",
@@ -395,7 +395,7 @@ test "reference definition: unescaped nested parenthesized title remains paragra
   let source = "[foo]: /url (a(b)\n"
   debug_inspect(reference_definition_node_texts(source), content="[]")
   inspect(
-    to_commonmark_html(
+    to_html(
       reference_definition_ir_from_source(source),
     ),
     content="<p>[foo]: /url (a(b)</p>\n",
@@ -425,11 +425,11 @@ test "reference definition: CommonMark 201 invalid angle destination remains dia
     }
     _ => fail("CommonMark 201 must begin with a paragraph")
   }
-  let ir = from_syntax_with_diagnostics(
-    source_id, syntax, diagnostics,
+  let ir = from_syntax(
+    source_id, syntax, diagnostics=diagnostics,
   )
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ),
@@ -460,7 +460,7 @@ test "reference definition: escaped angle and punctuation remain inside angle de
     None => fail("escaped closing angle must remain inside the destination")
   }
   inspect(
-    to_commonmark_html(
+    to_html(
       reference_definition_ir_from_source(escaped_angle),
     ),
     content="<p><a href=\"bar%3Ebaz\">foo</a></p>\n",
@@ -491,7 +491,7 @@ test "reference definition: malformed angle candidate keeps lazy paragraph conti
     _ => fail("malformed candidate continuation must remain one paragraph")
   }
   inspect(
-    to_commonmark_html(
+    to_html(
       reference_definition_ir_from_source(source),
     ),
     content="<p>[foo]: &lt;bar&gt;(baz)\ncontinued</p>\n",
@@ -507,11 +507,11 @@ test "reference definition: CommonMark 211 indented candidate remains code" {
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
   inspect(
-    to_commonmark_html(
-      from_syntax_with_diagnostics(
+    to_html(
+      from_syntax(
         source_id,
         @seam.SyntaxNode(cst),
-        diagnostics,
+        diagnostics=diagnostics,
       ),
     ),
     content="<pre><code>[foo]: /url &quot;title&quot;\n</code></pre>\n<p>[foo]</p>\n",
@@ -527,11 +527,11 @@ test "reference definition: CommonMark 195 multiline title remains semantic" {
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
   inspect(
-    to_commonmark_html(
-      from_syntax_with_diagnostics(
+    to_html(
+      from_syntax(
         source_id,
         @seam.SyntaxNode(cst),
-        diagnostics,
+        diagnostics=diagnostics,
       ),
     ),
     content="<p><a href=\"my%20url\" title=\"title\">Foo bar</a></p>\n",
@@ -549,7 +549,7 @@ test "reference definition: cannot interrupt a paragraph" {
     0,
   )
   inspect(
-    to_commonmark_html(
+    to_html(
       reference_definition_ir_from_source(source),
     ),
     content="<p>Foo\n[bar]: /baz</p>\n<p>[bar]</p>\n",
@@ -564,7 +564,7 @@ test "reference definition: invalid next-line title does not extend the block" {
     content="[\"[foo]: /url\\n\"]",
   )
   inspect(
-    to_commonmark_html(
+    to_html(
       reference_definition_ir_from_source(source),
     ),
     content="<p>&quot;title&quot; ok</p>\n",

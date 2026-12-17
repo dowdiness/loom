@@ -49,8 +49,9 @@ fn recovery_benchmark_parse_to_syntax(
 
 ///|
 fn recovery_benchmark_direct_block(syntax : @seam.SyntaxNode) -> @ast.Block {
-  let fold = @loom.CstFold(@ir.fold_node)
-  fold.fold(syntax.cst_node())
+  @ir.to_block(
+    @ir.from_syntax(@diagnostic.SourceId("markdown-recovery-benchmark"), syntax),
+  )
 }
 
 ///|

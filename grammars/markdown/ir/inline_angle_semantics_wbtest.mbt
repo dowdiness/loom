@@ -2,17 +2,17 @@
 fn inline_angle_ir_from_source(source : String) -> Node {
   let source_id = @diagnostic.SourceId("inline-angle-semantics")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax_with_diagnostics(
+  from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
-    diagnostics,
+    diagnostics=diagnostics,
   )
 }
 
 ///|
 fn assert_inline_angle_html(source : String, expected : String) -> Unit raise {
   match
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       inline_angle_ir_from_source(source),
       Passthrough,
     ) {
@@ -26,7 +26,7 @@ test "URI autolink lowers through the public IR and HTML seams" {
   let source = "<http://foo.bar.baz>\n"
   let ir = inline_angle_ir_from_source(source)
   match
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ) {
@@ -296,7 +296,7 @@ test "email autolinks retain typed display and destination origins" {
     ),
   )
   inspect(
-    to_mdast_json_with_positions(ir, source).stringify(),
+    to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"link","url":"mailto:foo@bar.example.com","children":[{"type":"text","value":"foo@bar.example.com","position":{"start":{"line":1,"column":2,"offset":1},"end":{"line":1,"column":21,"offset":20}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":22,"offset":21}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":22,"offset":21}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":22}}}
     ),
@@ -323,22 +323,22 @@ test "inline HTML obeys render policy while mdast preserves valid HTML" {
     _ => inspect("unexpected", content="one paragraph")
   }
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ),
     Ok("<p>x <i>y</i></p>\n"),
   )
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(ir, Escape),
+    to_html_checked(ir, Escape),
     Ok("<p>x &lt;i&gt;y&lt;/i&gt;</p>\n"),
   )
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(ir, Omit),
+    to_html_checked(ir, Omit),
     Ok("<p>x y</p>\n"),
   )
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(ir, Reject),
+    to_html_checked(ir, Reject),
     Err(RawHtmlRejected(RawHtmlInline, Origin(start=2, end=5))),
   )
   inspect(
@@ -482,13 +482,6 @@ test "issue 893: an autolink deactivates an enclosing ordinary link" {
     ]),
   ])
   assert_eq(
-    parse_block_ast(
-      @diagnostic.SourceId("issue-893-direct-nested-autolink"),
-      source,
-    ),
-    expected,
-  )
-  assert_eq(
     to_block(inline_angle_ir_from_source(source)),
     expected,
   )
@@ -519,13 +512,6 @@ test "issue 893: an autolink deactivates every enclosing ordinary link" {
       @ast.Inline::Text(")"),
     ]),
   ])
-  assert_eq(
-    parse_block_ast(
-      @diagnostic.SourceId("issue-893-direct-nested-autolink-stack"),
-      source,
-    ),
-    expected,
-  )
   assert_eq(
     to_block(inline_angle_ir_from_source(source)),
     expected,
@@ -558,10 +544,12 @@ test "inline angle MarkdownIR uses legacy editor types without changing links" {
     to_block(
       inline_angle_ir_from_source(ordinary_link_source),
     ),
-    parse_block_ast(
-      @diagnostic.SourceId("inline-angle-existing-link-projection"),
-      ordinary_link_source,
-    ),
+    @ast.Block::Document([
+      @ast.Block::Paragraph([
+        @ast.Inline::Text("x "),
+        @ast.Inline::Link([@ast.Inline::Text("foo")], "bar"),
+      ]),
+    ]),
   )
   let source = "x <http://foo.bar.baz> <i>y</i>\n"
   let via_ir = to_block(

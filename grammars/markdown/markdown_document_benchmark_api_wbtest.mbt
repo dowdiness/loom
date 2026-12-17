@@ -64,7 +64,7 @@ fn markdown_document_benchmark_local_rewrite_runner(
 fn markdown_document_benchmark_ir_only_runner(source : String) -> () -> String {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-ir-only")
   let document = parse(source, source_id~)
-  () => @ir.to_commonmark_html(document.ir())
+  () => @ir.to_html(document.ir())
 }
 
 ///|
@@ -73,6 +73,6 @@ fn markdown_document_benchmark_attachment_runner(
 ) -> () -> String {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-attachment")
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
-  let attachment = SemanticAttachment::SemanticAttachment(parser)
-  () => attachment.source_document().source()
+  let updates = DocumentUpdates(parser)
+  () => updates.document_update().document().source()
 }

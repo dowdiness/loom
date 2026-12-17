@@ -2,10 +2,10 @@
 fn link_reference_ir_from_source(source : String) -> Node {
   let source_id = @diagnostic.SourceId("markdown-link-reference-surface")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax_with_diagnostics(
+  from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
-    diagnostics,
+    diagnostics=diagnostics,
   )
 }
 
@@ -176,10 +176,10 @@ fn image_completion_ir(source : String) -> Node raise {
   let source_id = @diagnostic.SourceId("markdown-image-completion")
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_eq(diagnostics.length(), 0)
-  from_syntax_with_diagnostics(
+  from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
-    diagnostics,
+    diagnostics=diagnostics,
   )
 }
 
@@ -304,7 +304,7 @@ test "CommonMark images 574 and 575 retain typed nested label semantics" {
     }
     let expected_html = "<p><img src=\"/url2\" alt=\"foo bar\" /></p>\n"
     match
-      to_commonmark_html_with_raw_html_policy(
+      to_html_checked(
         ir,
         Passthrough,
       ) {
@@ -343,7 +343,7 @@ test "CommonMark image 590 keeps the nested reference label literal" {
     _ => abort("expected two paragraphs for CommonMark image 590")
   }
   inspect(
-    to_commonmark_html(ir),
+    to_html(ir),
     content="<p>![[foo]]</p>\n<p>[[foo]]: /url &quot;title&quot;</p>\n",
   )
   let expected_mdast =
@@ -363,7 +363,7 @@ fn assert_links_recovered_prefix_html(
   let ir = link_reference_ir_from_source(source)
   assert_link_reference_has_no_opaque(ir)
   match
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ) {
@@ -403,7 +403,7 @@ test "typed inline before an unclosed bracket stays literal" {
   let ir = link_reference_ir_from_source("`code` [unclosed\n")
   assert_false(link_reference_has_recovered(ir))
   assert_eq(
-    to_commonmark_html(ir),
+    to_html(ir),
     "<p><code>code</code> [unclosed</p>\n",
   )
 }
@@ -753,7 +753,7 @@ test "literal outer link finds a nested link through two emphasis layers" {
   let ir = link_reference_ir_from_source(source)
   assert_link_reference_has_no_opaque(ir)
   match
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ) {

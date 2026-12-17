@@ -19,11 +19,7 @@ fn genuine_recovery_source_ir(
     @seam.ToRawKind::to_raw(@syntax.SyntaxKind::DocumentNode),
     [@seam.CstElement::Node(error)],
   )
-  @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(root),
-    diagnostics,
-  )
+  @ir.from_syntax(source_id, @seam.SyntaxNode(root), diagnostics~)
 }
 
 ///|
@@ -52,7 +48,7 @@ test "genuine parser recovery preserves exact source and separates diagnostics" 
     }
     _ => fail("expected one recovered document child")
   }
-  assert_eq(@ir.to_commonmark_html(ir), "𐐀&lt;unexpected&gt;")
+  assert_eq(@ir.to_html(ir), "𐐀&lt;unexpected&gt;")
   let mdast = @ir.to_mdast_json(ir).stringify()
   assert_true(mdast.contains("mdastRecovered"))
   assert_true(mdast.contains("\"value\":\"𐐀<unexpected>\""))

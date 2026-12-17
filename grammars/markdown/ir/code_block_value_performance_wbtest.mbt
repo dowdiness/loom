@@ -51,7 +51,7 @@ test "code block value: source-aware top-level fold preserves indented blocks" {
   let source = "    first\n\nparagraph\n\n    second\n"
   let syntax = code_block_value_test_syntax(source)
   assert_eq(
-    fold_markdown_syntax_with_source(syntax, source),
+    to_block(from_syntax(@diagnostic.SourceId("markdown-code-block-value-performance"), syntax), source~),
     @ast.Block::Document([
       @ast.Block::CodeBlock("", "first"),
       @ast.Block::Paragraph([@ast.Inline::Text("paragraph")]),

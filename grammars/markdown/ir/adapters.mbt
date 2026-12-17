@@ -659,9 +659,9 @@ fn markdown_ir_require_source_coverage(
 }
 
 ///|
-pub fn to_block_with_source(
+pub fn to_block(
   ir : Node,
-  source : String?,
+  source? : String,
 ) -> @ast.Block {
   match source {
     Some(source) => {
@@ -759,11 +759,6 @@ fn markdown_ir_to_block_with_source_unchecked(
       @ast.Block::Error("expected block MarkdownIR, got raw: " + value)
     Recovered(_, _) => @ast.Block::Error(RECOVERED_PARSE_ERROR)
   }
-}
-
-///|
-pub fn to_block(ir : Node) -> @ast.Block {
-  to_block_with_source(ir, None)
 }
 
 ///|
@@ -1123,26 +1118,19 @@ fn markdown_ir_to_mdast_json(
 }
 
 ///|
-pub fn to_mdast_json(ir : Node) -> Json {
-  markdown_ir_to_mdast_json(ir, None)
-}
-
-///|
-/// Export MarkdownIR to mdast-shaped JSON with unist `position` objects.
-///
-/// MarkdownIR origins remain half-open UTF-16 source ranges. This adapter builds
-/// a `LineIndex` from the source that produced the IR and converts each origin to
-/// unist points with 1-based lines/columns and 0-based UTF-16 offsets at the
-/// export boundary.
-pub fn to_mdast_json_with_positions(
-  ir : Node,
-  source : String,
-) -> Json {
-  guard ir.origin().end <= source.length() else {
-    abort("MarkdownIR position export source does not cover IR origin")
+/// Export MarkdownIR to mdast-shaped JSON, optionally including unist `position`
+/// objects derived from `source`.
+pub fn to_mdast_json(ir : Node, source? : String) -> Json {
+  match source {
+    Some(source) => {
+      guard ir.origin().end <= source.length() else {
+        abort("MarkdownIR position export source does not cover IR origin")
+      }
+      markdown_ir_to_mdast_json(
+        ir,
+        Some({ line_index: @diagnostic.LineIndex(source), source, }),
+      )
+    }
+    None => markdown_ir_to_mdast_json(ir, None)
   }
-  markdown_ir_to_mdast_json(
-    ir,
-    Some({ line_index: @diagnostic.LineIndex(source), source, }),
-  )
 }

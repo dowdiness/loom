@@ -287,21 +287,19 @@ fn quoted_ownership_assert_incremental_parity(
   widen_continuation~ : Bool = true,
 ) -> Unit raise {
   // These controlled fixtures compare with the CommonMark reference renderer.
-  let render = (ir : @ir.Node) => {
-    @ir.to_commonmark_html_with_raw_html_policy(ir, Passthrough).unwrap()
-  }
+  let render = (ir : @ir.Node) => @ir.to_html_checked(ir, Passthrough).unwrap()
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   // Semantic attachment collection only retains observed parser views.
   let diagnostics_watch = parser.diagnostics().watch()
   defer diagnostics_watch.dispose()
   assert_true(diagnostics_watch.read_or_abort().is_empty())
-  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
+  let attachment = @markdown.DocumentUpdates(parser)
   let syntax_parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let updates = @markdown.DocumentUpdates(syntax_parser)
   quoted_ownership_assert_syntax_clean(syntax_parser)
   let initial_ir = @markdown.parse(source, source_id~).ir()
   assert_true(parser.diagnostics().read_or_abort().is_empty())
-  assert_eq(attachment.document(), initial_ir)
+  assert_eq(attachment.document_update().document().ir(), initial_ir)
   assert_eq(updates.document_update().document().ir(), initial_ir)
   assert_eq(render(initial_ir), expected_html)
 
@@ -326,7 +324,7 @@ fn quoted_ownership_assert_incremental_parity(
     Err(error) => fail(label + " prefix diagnostics: " + error.format_path())
   }
   quoted_ownership_assert_no_recovery(fresh_prefixed)
-  assert_eq(attachment.document(), fresh_prefixed)
+  assert_eq(attachment.document_update().document().ir(), fresh_prefixed)
   let update = updates.document_update()
   assert_eq(update.document().ir(), fresh_prefixed)
   assert_eq(render(fresh_prefixed), expected_html)
@@ -362,7 +360,7 @@ fn quoted_ownership_assert_incremental_parity(
     let fresh_owned = @markdown.parse(owned_source, source_id~).ir()
     quoted_ownership_assert_no_recovery(fresh_owned)
     assert_true(parser.diagnostics().read_or_abort().is_empty())
-    assert_eq(attachment.document(), fresh_owned)
+    assert_eq(attachment.document_update().document().ir(), fresh_owned)
     assert_eq(updates.document_update().document().ir(), fresh_owned)
     assert_eq(render(fresh_owned), expected_owned_html)
     let restored_source = owned_source[:ownership_start].to_owned() +
@@ -387,7 +385,7 @@ fn quoted_ownership_assert_incremental_parity(
     let fresh_restored = @markdown.parse(restored_source, source_id~).ir()
     quoted_ownership_assert_no_recovery(fresh_restored)
     assert_true(parser.diagnostics().read_or_abort().is_empty())
-    assert_eq(attachment.document(), fresh_restored)
+    assert_eq(attachment.document_update().document().ir(), fresh_restored)
     assert_eq(updates.document_update().document().ir(), fresh_restored)
     assert_eq(render(fresh_restored), expected_html)
   }
@@ -416,7 +414,7 @@ fn quoted_ownership_assert_incremental_parity(
       let fresh_wider = @markdown.parse(wider, source_id~).ir()
       assert_true(parser.diagnostics().read_or_abort().is_empty())
       quoted_ownership_assert_no_recovery(fresh_wider)
-      assert_eq(attachment.document(), fresh_wider)
+      assert_eq(attachment.document_update().document().ir(), fresh_wider)
       assert_eq(updates.document_update().document().ir(), fresh_wider)
       assert_eq(render(fresh_wider), expected_html)
 
@@ -446,7 +444,7 @@ fn quoted_ownership_assert_incremental_parity(
         let fresh_narrower = @markdown.parse(narrower, source_id~).ir()
         assert_true(parser.diagnostics().read_or_abort().is_empty())
         quoted_ownership_assert_no_recovery(fresh_narrower)
-        assert_eq(attachment.document(), fresh_narrower)
+        assert_eq(attachment.document_update().document().ir(), fresh_narrower)
         assert_eq(updates.document_update().document().ir(), fresh_narrower)
         assert_eq(
           render(fresh_narrower),
@@ -471,14 +469,13 @@ fn quoted_ownership_assert_incremental_parity(
         let fresh_restored = @markdown.parse(restored, source_id~).ir()
         assert_true(parser.diagnostics().read_or_abort().is_empty())
         quoted_ownership_assert_no_recovery(fresh_restored)
-        assert_eq(attachment.document(), fresh_restored)
+        assert_eq(attachment.document_update().document().ir(), fresh_restored)
         assert_eq(updates.document_update().document().ir(), fresh_restored)
         assert_eq(render(fresh_restored), expected_html)
       }
     }
     _ => ()
   }
-  attachment.dispose()
 }
 
 ///|
@@ -540,14 +537,13 @@ test "nested quoted fence edits preserve literal quote content" {
       "nested-fence", source_id, source, expected,
     )
     let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
-    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-    defer attachment.dispose()
+    let attachment = @markdown.DocumentUpdates(parser)
     let syntax_parser = @reactive.ReactiveParser(
       source_id, source, @cst.language,
     )
     let updates = @markdown.DocumentUpdates(syntax_parser)
     let initial = @markdown.parse(source, source_id~).ir()
-    assert_eq(attachment.document(), initial)
+    assert_eq(attachment.document_update().document().ir(), initial)
     assert_eq(updates.document_update().document().ir(), initial)
     let start = source.find("literal").unwrap()
     let changed = source[:start].to_owned() +
@@ -564,7 +560,7 @@ test "nested quoted fence edits preserve literal quote content" {
       ]),
     )
     let fresh = @markdown.parse(changed, source_id~).ir()
-    assert_eq(attachment.document(), fresh)
+    assert_eq(attachment.document_update().document().ir(), fresh)
     assert_eq(updates.document_update().document().ir(), fresh)
     quoted_ownership_assert_syntax_clean(syntax_parser)
     quoted_ownership_assert_no_recovery(fresh)
@@ -572,7 +568,7 @@ test "nested quoted fence edits preserve literal quote content" {
     assert_true(diagnostics.is_empty())
     assert_eq(@seam.SyntaxNode(cst).text(), changed)
     assert_eq(
-      @ir.to_commonmark_html(fresh),
+      @ir.to_html(fresh),
       Array::make(depth, "<blockquote>\n").join("") +
       "<ul>\n<li>plain\n<pre><code>&gt; edited\n</code></pre>\n</li>\n</ul>\n" +
       Array::make(depth, "</blockquote>\n").join(""),
@@ -634,13 +630,12 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
     let diagnostics = parser.diagnostics().watch()
     defer diagnostics.dispose()
     assert_true(diagnostics.read_or_abort().is_empty())
-    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-    defer attachment.dispose()
+    let attachment = @markdown.DocumentUpdates(parser)
     let syntax_parser = @reactive.ReactiveParser(
       source_id, source, @cst.language,
     )
     let updates = @markdown.DocumentUpdates(syntax_parser)
-    let initial = attachment.document()
+    let initial = attachment.document_update().document().ir()
     assert_eq(updates.document_update().document().ir(), initial)
     let start = source.find("code").unwrap()
     let changed = source[:start].to_owned() +
@@ -657,7 +652,7 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
       ]),
     )
     let fresh = @markdown.parse(changed, source_id~).ir()
-    assert_eq(attachment.document(), fresh)
+    assert_eq(attachment.document_update().document().ir(), fresh)
     assert_eq(updates.document_update().document().ir(), fresh)
     assert_true(diagnostics.read_or_abort().is_empty())
     quoted_ownership_assert_syntax_clean(syntax_parser)
@@ -667,7 +662,7 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
     assert_eq(@seam.SyntaxNode(cst).text(), changed)
     let expected_start = expected.find("code\n").unwrap()
     assert_eq(
-      @ir.to_commonmark_html(fresh),
+      @ir.to_html(fresh),
       expected[:expected_start].to_owned() +
       "edited" +
       expected[expected_start + 4:].to_owned(),
@@ -796,14 +791,13 @@ test "review 967 body and ownership edits agree across parser APIs" {
     let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
     let diagnostics = parser.diagnostics().watch()
     defer diagnostics.dispose()
-    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-    defer attachment.dispose()
+    let attachment = @markdown.DocumentUpdates(parser)
     let syntax_parser = @reactive.ReactiveParser(
       source_id, source, @cst.language,
     )
     let updates = @markdown.DocumentUpdates(syntax_parser)
     let initial = @markdown.parse(source, source_id~).ir()
-    assert_eq(attachment.document(), initial)
+    assert_eq(attachment.document_update().document().ir(), initial)
     assert_eq(updates.document_update().document().ir(), initial)
     let mut start = 0
     while start < source.length() &&
@@ -842,7 +836,7 @@ test "review 967 body and ownership edits agree across parser APIs" {
         ]),
       )
       let fresh = @markdown.parse(after, source_id~).ir()
-      assert_eq(attachment.document(), fresh)
+      assert_eq(attachment.document_update().document().ir(), fresh)
       assert_eq(updates.document_update().document().ir(), fresh)
       assert_true(diagnostics.read_or_abort().is_empty())
       quoted_ownership_assert_syntax_clean(syntax_parser)
@@ -851,10 +845,7 @@ test "review 967 body and ownership edits agree across parser APIs" {
       assert_true(errors.is_empty())
       assert_eq(@seam.SyntaxNode(cst).text(), after)
       if after == changed {
-        assert_eq(
-          @ir.to_commonmark_html_with_raw_html_policy(fresh, Passthrough).unwrap(),
-          expected,
-        )
+        assert_eq(@ir.to_html_checked(fresh, Passthrough).unwrap(), expected)
       } else {
         assert_eq(fresh, initial)
       }
@@ -867,19 +858,18 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
   let source_id = @diagnostic.SourceId("quoted-list-body-ownership-undo")
   let source = "> 10. foo\n> \t# bar\n"
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
-  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-  defer attachment.dispose()
+  let attachment = @markdown.DocumentUpdates(parser)
   let syntax_parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let updates = @markdown.DocumentUpdates(syntax_parser)
   let check = fn(current : String, expected_html : String) raise {
     let fresh = @markdown.parse(current, source_id~).ir()
     quoted_ownership_assert_no_recovery(fresh)
-    assert_eq(attachment.document(), fresh)
+    assert_eq(attachment.document_update().document().ir(), fresh)
     assert_eq(updates.document_update().document().ir(), fresh)
     let (cst, diagnostics) = @cst.parse(source_id, current)
     assert_true(diagnostics.is_empty())
     assert_eq(@seam.SyntaxNode(cst).text(), current)
-    assert_eq(@ir.to_commonmark_html(fresh), expected_html)
+    assert_eq(@ir.to_html(fresh), expected_html)
   }
 
   let body_start = source.find("foo").unwrap()
@@ -946,12 +936,11 @@ test "nested quoted list code at EOF invalidates on appended owned line" {
   let source = "> > - foo\n> >\n> >       one"
   let appended = source + "\n> >       two\n"
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
-  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-  defer attachment.dispose()
+  let attachment = @markdown.DocumentUpdates(parser)
   let syntax_parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let updates = @markdown.DocumentUpdates(syntax_parser)
   let initial = @markdown.parse(source, source_id~).ir()
-  assert_eq(attachment.document(), initial)
+  assert_eq(attachment.document_update().document().ir(), initial)
   assert_eq(updates.document_update().document().ir(), initial)
   apply_test_edit(
     parser,
@@ -970,9 +959,9 @@ test "nested quoted list code at EOF invalidates on appended owned line" {
   let fresh = @markdown.parse(appended, source_id~).ir()
   quoted_ownership_assert_no_recovery(fresh)
   assert_eq(updates.document_update().document().ir(), fresh)
-  assert_eq(attachment.document(), fresh)
+  assert_eq(attachment.document_update().document().ir(), fresh)
   assert_eq(
-    @ir.to_commonmark_html(fresh),
+    @ir.to_html(fresh),
     "<blockquote>\n<blockquote>\n<ul>\n<li>\n<p>foo</p>\n<pre><code>one\ntwo\n</code></pre>\n</li>\n</ul>\n</blockquote>\n</blockquote>\n",
   )
   let (cst, diagnostics) = @cst.parse(source_id, appended)

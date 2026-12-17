@@ -89,10 +89,10 @@ test "markdown: 10x (~200 lines) - tokenize" (b : @bench.T) {
 test "markdown: 10x (~200 lines) - full parse" (b : @bench.T) {
   let source = scaled_markdown_doc(10)
   b.bench(() => {
-    let ast = @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-benchmark-document"),
+    let ast = @markdown.parse(
       source,
-    )
+      source_id=@diagnostic.SourceId("markdown-benchmark-document"),
+    ).to_block()
     b.keep(ast)
   })
 }
@@ -134,10 +134,10 @@ test "markdown: 50x (~1000 lines) - tokenize" (b : @bench.T) {
 test "markdown: 50x (~1000 lines) - full parse" (b : @bench.T) {
   let source = scaled_markdown_doc(50)
   b.bench(() => {
-    let ast = @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-benchmark-document"),
+    let ast = @markdown.parse(
       source,
-    )
+      source_id=@diagnostic.SourceId("markdown-benchmark-document"),
+    ).to_block()
     b.keep(ast)
   })
 }
@@ -178,10 +178,10 @@ test "markdown: 100x (~2000 lines) - tokenize" (b : @bench.T) {
 test "markdown: 100x (~2000 lines) - full parse" (b : @bench.T) {
   let source = scaled_markdown_doc(100)
   b.bench(() => {
-    let ast = @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-benchmark-document"),
+    let ast = @markdown.parse(
       source,
-    )
+      source_id=@diagnostic.SourceId("markdown-benchmark-document"),
+    ).to_block()
     b.keep(ast)
   })
 }
@@ -229,10 +229,10 @@ test "markdown: realistic doc - full parse (CST)" (b : @bench.T) {
 test "markdown: realistic doc - full parse (CST+AST)" (b : @bench.T) {
   let source = realistic_markdown_doc()
   b.bench(() => {
-    let ast = @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-benchmark-document"),
+    let ast = @markdown.parse(
       source,
-    )
+      source_id=@diagnostic.SourceId("markdown-benchmark-document"),
+    ).to_block()
     b.keep(ast)
   })
 }
@@ -265,8 +265,11 @@ fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
 test "markdown: realistic doc - lowering SyntaxNode -> Block" (b : @bench.T) {
   let syntax = parse_to_syntax(realistic_markdown_doc())
   b.bench(() => {
-    let fold = @loom.CstFold(@ir.fold_node)
-    let block = fold.fold(syntax.cst_node())
+    let ir = @ir.from_syntax(
+      @diagnostic.SourceId("markdown-benchmark-document"),
+      syntax,
+    )
+    let block = @ir.to_block(ir)
     b.keep(block)
   })
 }
@@ -290,8 +293,11 @@ test "markdown: realistic doc - lowering SyntaxNode -> MarkdownIR -> Block" (
 test "markdown: 50x doc - lowering SyntaxNode -> Block" (b : @bench.T) {
   let syntax = parse_to_syntax(scaled_markdown_doc(50))
   b.bench(() => {
-    let fold = @loom.CstFold(@ir.fold_node)
-    let block = fold.fold(syntax.cst_node())
+    let ir = @ir.from_syntax(
+      @diagnostic.SourceId("markdown-benchmark-document"),
+      syntax,
+    )
+    let block = @ir.to_block(ir)
     b.keep(block)
   })
 }
