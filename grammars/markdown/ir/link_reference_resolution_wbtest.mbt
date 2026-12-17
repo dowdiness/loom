@@ -34,7 +34,7 @@ fn assert_link_surface(
   let inline = only_inline_node(link_reference_ir_from_source(source))
   match inline.node {
     Link(children, destination, title, surface) => {
-      assert_eq(markdown_ir_plain_text(children), "foo")
+      assert_eq(plain_text(children), "foo")
       assert_eq(destination, "/url")
       assert_eq(title, Some("title"))
       assert_eq(inline.origin, expected_origin)
@@ -141,7 +141,7 @@ test "image resolution remains distinct and retains link reference surface" {
   let inline = only_inline_node(link_reference_ir_from_source(source))
   match inline.node {
     Image(children, destination, title, surface) => {
-      assert_eq(markdown_ir_plain_text(children), "foo")
+      assert_eq(plain_text(children), "foo")
       assert_eq(destination, "/url")
       assert_eq(title, Some("title"))
       assert_eq(inline.origin, Origin(start=0, end=11))
@@ -268,7 +268,7 @@ test "CommonMark images 574 and 575 retain typed nested label semantics" {
         match first.node {
           Text("foo ") => {
             assert_eq(
-              markdown_ir_plain_text(ReadOnlyArray::from_array(children)),
+              plain_text(ReadOnlyArray::from_array(children)),
               "foo bar",
             )
             if nested_is_image {
@@ -282,7 +282,7 @@ test "CommonMark images 574 and 575 retain typed nested label semantics" {
               match nested.node {
                 Link(nested_children, destination, title, surface) => {
                   assert_eq(nested.origin, nested_origin)
-                  assert_eq(markdown_ir_plain_text(nested_children), "bar")
+                  assert_eq(plain_text(nested_children), "bar")
                   assert_eq(destination, "/url")
                   assert_eq(title, None)
                   assert_eq(surface.form, LinkReferenceForm::Inline)
@@ -324,9 +324,9 @@ test "CommonMark image 590 keeps the nested reference label literal" {
     Document([first, second]) =>
       match (first.node, second.node) {
         (Paragraph(first_children, _), Paragraph(second_children, _)) => {
-          assert_eq(markdown_ir_plain_text(first_children), "![[foo]]")
+          assert_eq(plain_text(first_children), "![[foo]]")
           assert_eq(
-            markdown_ir_plain_text(second_children),
+            plain_text(second_children),
             "[[foo]]: /url \"title\"",
           )
         }
@@ -396,7 +396,7 @@ test "typed inline before an unclosed bracket stays literal" {
 ///|
 fn deep_unclosed_shortcut_fixture(
   depth : Int32,
-) -> (Array[Node], MarkdownIRLoweringContext) {
+) -> (Array[Node], LoweringContext) {
   let source_id = @diagnostic.SourceId("deep-unclosed-shortcut")
   let source = "[".repeat(depth) + "x"
   let children : Array[Node] = []
@@ -443,7 +443,7 @@ test "incomplete full-reference suffix preserves every atom at EOF" {
     extensions: Extensions::none(),
   })
   assert_eq(resolved.length(), 5)
-  assert_eq(markdown_ir_plain_text(ReadOnlyArray::from_array(resolved)), source)
+  assert_eq(plain_text(ReadOnlyArray::from_array(resolved)), source)
   assert_true(resolved[0].node is Text("["))
   assert_true(resolved[1].node is Text("foo"))
   assert_true(resolved[2].node is Text("]"))
@@ -504,7 +504,7 @@ test "final lowering enforces the reference label character boundary" {
         match paragraph.node {
           Paragraph(children, _) => {
             assert_eq(
-              markdown_ir_plain_text(children),
+              plain_text(children),
               "[" + invalid_label + "]",
             )
             for child in children {
@@ -592,7 +592,7 @@ fn deep_unclosed_parenthesis_fixture(depth : Int32) -> Array[Node] {
 ///|
 fn deep_balanced_shortcut_fixture(
   depth : Int32,
-) -> (Array[Node], MarkdownIRLoweringContext) {
+) -> (Array[Node], LoweringContext) {
   let source_id = @diagnostic.SourceId("deep-balanced-shortcut")
   let source = "[".repeat(depth) + "x" + "]".repeat(depth)
   let children : Array[Node] = []
@@ -694,7 +694,7 @@ test "deep balanced shortcut and parenthesis frames project exactly once" {
   let shortcuts = resolve_shortcut_references(shortcut_children, context)
   assert_eq(shortcuts.length(), depth * 2 + 1)
   assert_eq(
-    markdown_ir_plain_text(ReadOnlyArray::from_array(shortcuts)),
+    plain_text(ReadOnlyArray::from_array(shortcuts)),
     context.source,
   )
   for index = 0; index < depth; index = index + 1 {
