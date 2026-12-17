@@ -28,7 +28,7 @@ fn assert_commonmark_fenced_indent_strip(
       "\nactual:   " +
       @debug.to_string(actual) +
       "\nir:       " +
-      ir.kind_tag(),
+      ir_kind_tag(ir),
     )
   }
 }

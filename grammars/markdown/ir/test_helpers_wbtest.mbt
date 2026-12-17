@@ -148,3 +148,74 @@ fn wbtest_build_starts(
   }
   starts
 }
+
+///|
+#warnings("-unused_value")
+fn Node::kind_tag(self : Node) -> String {
+  match self.node {
+    Document(_) => "Document"
+    Heading(_, _, _) => "Heading"
+    Paragraph(_, _) => "Paragraph"
+    BlockQuote(_) => "BlockQuote"
+    UnorderedList(_, _, _) => "UnorderedList"
+    OrderedList(_, _, _) => "OrderedList"
+    ListItem(_, _, _, _, _) => "ListItem"
+    OrderedListItem(_, _, _, _, _) => "OrderedListItem"
+    CodeBlock(_, _, _) => "CodeBlock"
+    HtmlBlock(_, _) => "HtmlBlock"
+    ThematicBreak => "ThematicBreak"
+    Text(_) | ReferenceLinkOpener => "Text"
+    Bold(_, _) => "Bold"
+    Italic(_, _) => "Italic"
+    InlineCode(_, _) => "InlineCode"
+    Link(_, _, _, _) => "Link"
+    Image(_, _, _, _) => "Image"
+    Autolink(_, _, _, _, _) => "Autolink"
+    InlineHtml(_, _) => "InlineHtml"
+    SoftBreak(_) => "SoftBreak"
+    HardBreak(_, _) => "HardBreak"
+    Unsupported(_) => "Unsupported"
+    Raw(_, _) => "Raw"
+    Recovered(_, _) => "Recovered"
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn Node::text_value(self : Node) -> String? {
+  match self.node {
+    Text(value)
+    | Autolink(_, value, _, _, _)
+    | InlineHtml(value, _)
+    | Raw(value, _) => Some(value)
+    ReferenceLinkOpener => Some("[")
+    _ => None
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn Node::is_raw(self : Node) -> Bool {
+  match self.node {
+    Raw(_, _) => true
+    _ => false
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn Node::is_recovered(self : Node) -> Bool {
+  match self.node {
+    Recovered(_, _) => true
+    _ => false
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn Node::is_unsupported(self : Node) -> Bool {
+  match self.node {
+    Unsupported(_) => true
+    _ => false
+  }
+}

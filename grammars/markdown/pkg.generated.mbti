@@ -14,87 +14,63 @@ import {
 }
 
 // Values
-pub fn html(MarkdownDocument) -> String
-
-pub fn markdown_semantic_read_local_transform_rewrite(MarkdownSemanticSelection, replacement_text~ : String) -> String
-
-pub fn markdown_semantic_read_preserve_rewrite(MarkdownSemanticRead) -> String
-
-pub fn markdown_semantic_read_to_block(MarkdownSemanticRead) -> @ast.Block
-
-pub fn markdown_semantic_read_to_mdast_json_with_positions(MarkdownSemanticRead) -> @json.Json
-
-pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> MarkdownDocument
+pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> Document
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub suberror MarkdownUpdateError {
+pub suberror UpdateError {
   ChangeSetMismatch
 }
-pub fn MarkdownUpdateError::equal(Self, Self) -> Bool
-pub fn MarkdownUpdateError::not_equal(Self, Self) -> Bool
-pub fn MarkdownUpdateError::to_repr(Self) -> @debug.Repr
+pub fn UpdateError::equal(Self, Self) -> Bool
+pub fn UpdateError::not_equal(Self, Self) -> Bool
+pub fn UpdateError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
-pub(all) struct IncrementalParser {
+pub struct Document {
+  // private fields
+}
+pub fn Document::diagnostics(Self) -> @loom.DiagnosticSet
+pub fn Document::html(Self) -> String
+pub fn Document::ir(Self) -> @ir.Node
+pub fn Document::preserve_rewrite(Self) -> String
+pub fn Document::resolve_source(Self, @diagnostic.SourceId) -> @diagnostic.SourceSnapshot?
+pub fn Document::root(Self) -> Node
+pub fn Document::selection(Self, Node, kind~ : SelectionKind) -> Selection?
+pub fn Document::source(Self) -> String
+pub fn Document::source_id(Self) -> @diagnostic.SourceId
+pub fn Document::source_span(Self, Node) -> @diagnostic.SourceSpan?
+pub fn Document::to_block(Self) -> @ast.Block
+pub fn Document::to_mdast_json(Self) -> @json.Json
+pub impl @diagnostic.SourceResolver for Document
+
+pub struct DocumentUpdate {
+  // private fields
+}
+pub fn DocumentUpdate::as_previous(Self) -> PreviousUpdate
+pub fn DocumentUpdate::document(Self) -> Document
+pub fn DocumentUpdate::top_level_blocks(Self, previous~ : PreviousUpdate?) -> ArrayView[TopLevelBlock]
+
+pub struct DocumentUpdates {
+  // private fields
+}
+pub fn DocumentUpdates::DocumentUpdates(@reactive.ReactiveParser, extensions? : @ir.Extensions) -> Self
+pub fn DocumentUpdates::document_update(Self) -> DocumentUpdate
+
+pub struct IncrementalParser {
   // private fields
 }
 pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> Self
-pub fn IncrementalParser::snapshot(Self) -> MarkdownDocument
-pub fn IncrementalParser::update(Self, String, changes? : @text_change.ChangeSet) -> Unit raise
+pub fn IncrementalParser::snapshot(Self) -> Document
+pub fn IncrementalParser::update(Self, String, changes? : @text_change.ChangeSet) -> Unit raise UpdateError
+
+pub struct Node {
+  // private fields
+}
+pub fn Node::children(Self) -> ReadOnlyArray[Self]
+pub fn Node::view(Self) -> NodeView
 
 #derive(Eq, @debug.Debug)
-pub(all) enum MarkdownAutolinkKind {
-  Uri
-  Email
-}
-pub fn MarkdownAutolinkKind::equal(Self, Self) -> Bool
-pub fn MarkdownAutolinkKind::not_equal(Self, Self) -> Bool
-pub fn MarkdownAutolinkKind::to_repr(Self) -> @debug.Repr
-
-pub struct MarkdownDocument {
-  // private fields
-}
-pub fn MarkdownDocument::diagnostics(Self) -> @loom.DiagnosticSet
-pub fn MarkdownDocument::resolve_source(Self, @diagnostic.SourceId) -> @diagnostic.SourceSnapshot?
-pub fn MarkdownDocument::root(Self) -> MarkdownNode
-pub fn MarkdownDocument::selection(Self, MarkdownNode, kind~ : MarkdownSemanticSelectionKind) -> MarkdownSemanticSelection?
-pub fn MarkdownDocument::semantic_read(Self) -> MarkdownSemanticRead
-pub fn MarkdownDocument::source(Self) -> String
-pub fn MarkdownDocument::source_id(Self) -> @diagnostic.SourceId
-pub fn MarkdownDocument::source_span(Self, MarkdownNode) -> @diagnostic.SourceSpan?
-pub impl @diagnostic.SourceResolver for MarkdownDocument
-
-pub struct MarkdownDocumentUpdate {
-  // private fields
-}
-pub fn MarkdownDocumentUpdate::as_previous(Self) -> MarkdownPreviousUpdate
-pub fn MarkdownDocumentUpdate::document(Self) -> MarkdownDocument
-pub fn MarkdownDocumentUpdate::top_level_blocks(Self, previous~ : MarkdownPreviousUpdate?) -> ArrayView[MarkdownTopLevelBlock]
-
-pub struct MarkdownDocumentUpdates {
-  // private fields
-}
-pub fn MarkdownDocumentUpdates::MarkdownDocumentUpdates(@reactive.ReactiveParser, extensions? : @ir.Extensions) -> Self
-pub fn MarkdownDocumentUpdates::document_update(Self) -> MarkdownDocumentUpdate
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownHardBreakForm {
-  TrailingSpaces(Int32)
-  Backslash
-}
-pub fn MarkdownHardBreakForm::equal(Self, Self) -> Bool
-pub fn MarkdownHardBreakForm::not_equal(Self, Self) -> Bool
-pub fn MarkdownHardBreakForm::to_repr(Self) -> @debug.Repr
-
-pub(all) struct MarkdownNode {
-  // private fields
-}
-pub fn MarkdownNode::children(Self) -> Array[Self]
-pub fn MarkdownNode::view(Self) -> MarkdownNodeView
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownNodeView {
+pub enum NodeView {
   Document
   Heading(depth~ : Int32)
   Paragraph
@@ -110,72 +86,61 @@ pub(all) enum MarkdownNodeView {
   Strong
   Emphasis
   InlineCode(value~ : String)
-  Link(destination~ : String, title~ : String?, reference_form~ : MarkdownReferenceForm)
-  Image(destination~ : String, title~ : String?, reference_form~ : MarkdownReferenceForm)
-  Autolink(kind~ : MarkdownAutolinkKind, display~ : String, destination~ : String)
+  Link(destination~ : String, title~ : String?, reference_form~ : @ir.LinkReferenceForm)
+  Image(destination~ : String, title~ : String?, reference_form~ : @ir.LinkReferenceForm)
+  Autolink(kind~ : @ir.AutolinkKind, display~ : String, destination~ : String)
   InlineHtml(value~ : String)
   SoftBreak
-  HardBreak(form~ : MarkdownHardBreakForm)
+  HardBreak(form~ : @ir.HardBreakSurface)
   Unsupported(message~ : String)
   Raw(value~ : String)
   Recovered(value~ : String)
 }
-pub fn MarkdownNodeView::equal(Self, Self) -> Bool
-pub fn MarkdownNodeView::not_equal(Self, Self) -> Bool
-pub fn MarkdownNodeView::to_repr(Self) -> @debug.Repr
+pub fn NodeView::equal(Self, Self) -> Bool
+pub fn NodeView::not_equal(Self, Self) -> Bool
+pub fn NodeView::to_repr(Self) -> @debug.Repr
 
-pub struct MarkdownPreviousUpdate {
+pub struct PreviousUpdate {
   // private fields
 }
+
+pub struct Selection {
+  // private fields
+}
+pub fn Selection::rewrite(Self, replacement_text~ : String) -> String
 
 #derive(Eq, @debug.Debug)
-pub(all) enum MarkdownReferenceForm {
-  Inline
-  FullReference
-  CollapsedReference
-  ShortcutReference
-}
-pub fn MarkdownReferenceForm::equal(Self, Self) -> Bool
-pub fn MarkdownReferenceForm::not_equal(Self, Self) -> Bool
-pub fn MarkdownReferenceForm::to_repr(Self) -> @debug.Repr
-
-pub struct MarkdownSemanticAttachment {
-  // private fields
-}
-pub fn MarkdownSemanticAttachment::MarkdownSemanticAttachment(@reactive.ReactiveParser) -> Self
-pub fn MarkdownSemanticAttachment::dispose(Self) -> Unit
-pub fn MarkdownSemanticAttachment::document(Self) -> @ir.Node
-pub fn MarkdownSemanticAttachment::source_document(Self) -> MarkdownDocument
-
-pub struct MarkdownSemanticRead {
-  // private fields
-}
-pub fn MarkdownSemanticRead::ir(Self) -> @ir.Node
-pub fn MarkdownSemanticRead::root(Self) -> MarkdownNode
-pub fn MarkdownSemanticRead::selection(Self, MarkdownNode, kind~ : MarkdownSemanticSelectionKind) -> MarkdownSemanticSelection?
-
-pub struct MarkdownSemanticSelection {
-  // private fields
-}
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownSemanticSelectionKind {
+pub(all) enum SelectionKind {
   WholeNode
   Content
   Destination
   Title
   AutolinkDisplay
 }
-pub fn MarkdownSemanticSelectionKind::equal(Self, Self) -> Bool
-pub fn MarkdownSemanticSelectionKind::not_equal(Self, Self) -> Bool
-pub fn MarkdownSemanticSelectionKind::to_repr(Self) -> @debug.Repr
+pub fn SelectionKind::equal(Self, Self) -> Bool
+pub fn SelectionKind::not_equal(Self, Self) -> Bool
+pub fn SelectionKind::to_repr(Self) -> @debug.Repr
 
-pub struct MarkdownTopLevelBlock {
+pub struct SemanticAttachment {
   // private fields
 }
-pub fn MarkdownTopLevelBlock::matched_previous_block_index(Self) -> Int32?
-pub fn MarkdownTopLevelBlock::node(Self) -> MarkdownNode
+pub fn SemanticAttachment::SemanticAttachment(@reactive.ReactiveParser) -> Self
+pub fn SemanticAttachment::dispose(Self) -> Unit
+pub fn SemanticAttachment::document(Self) -> @ir.Node
+pub fn SemanticAttachment::source_document(Self) -> Document
+
+pub struct TopLevelBlock {
+  node : Node
+  matched_previous_block_index : Int32?
+}
 
 // Type aliases
+pub using @ir {type AutolinkKind}
+
+pub using @ir {type Extensions}
+
+pub using @ir {type HardBreakSurface}
+
+pub using @ir {type LinkReferenceForm}
 
 // Traits

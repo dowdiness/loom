@@ -37,9 +37,9 @@ fn assert_link_reference_incremental_parity(
 
 ///|
 fn assert_image_incremental_completion_grade(node : @ir.Node) -> Unit raise {
-  assert_false(node.is_raw())
-  assert_false(node.is_recovered())
-  assert_false(node.is_unsupported())
+  assert_false(ir_is_raw(node))
+  assert_false(ir_is_recovered(node))
+  assert_false(ir_is_unsupported(node))
   for child in node.children() {
     assert_image_incremental_completion_grade(child)
   }

@@ -10,67 +10,67 @@ semantic document.
 pub fn parse(
   source : String,
   source_id? : @diagnostic.SourceId,
-  extensions? : MarkdownExtensions,
-) -> MarkdownDocument raise Failure
+  extensions? : Extensions,
+) -> Document
 
-pub(all) struct IncrementalParser { /* opaque */ }
+pub struct IncrementalParser { /* opaque */ }
 pub fn IncrementalParser::IncrementalParser(
   source : String,
   source_id? : @diagnostic.SourceId,
-  extensions? : MarkdownExtensions,
-) -> IncrementalParser raise Failure
+  extensions? : Extensions,
+) -> IncrementalParser
 pub fn IncrementalParser::update(
   IncrementalParser,
   source : String,
   changes? : @text_change.ChangeSet,
-) -> Unit raise
-pub fn IncrementalParser::snapshot(IncrementalParser) -> MarkdownDocument
+) -> Unit raise UpdateError
+pub fn IncrementalParser::snapshot(IncrementalParser) -> Document
 
-pub fn MarkdownDocument::root(MarkdownDocument) -> MarkdownNode
-pub fn MarkdownDocument::diagnostics(MarkdownDocument) -> @core.DiagnosticSet
-pub fn MarkdownDocument::source_span(MarkdownDocument, MarkdownNode) -> @core.SourceSpan?
-pub fn MarkdownNode::view(MarkdownNode) -> MarkdownNodeView
-pub fn MarkdownNode::children(MarkdownNode) -> Array[MarkdownNode]
-pub fn html(MarkdownDocument) -> String
+pub fn Document::root(Document) -> Node
+pub fn Document::diagnostics(Document) -> @loom.DiagnosticSet
+pub fn Document::source_span(Document, Node) -> @diagnostic.SourceSpan?
+pub fn Document::html(Document) -> String
+pub fn Node::view(Node) -> NodeView
+pub fn Node::children(Node) -> ReadOnlyArray[Node]
 ```
 
 `parse(source)` uses a document-local `SourceId("markdown")`; pass an explicit
 stable source ID when aggregating diagnostics from several documents.
-`MarkdownDocument` implements `SourceResolver`, owns its source and completed
+`Document` implements `SourceResolver`, owns its source and completed
 semantic root, and remains valid after its producer is gone. Malformed Markdown
 returns a recovered document plus diagnostics. A raised `Failure` indicates an
 internal parser or tree-construction defect.
 
 `IncrementalParser::update` always treats the new source as authoritative. An
 optional `ChangeSet` is validated as an old-to-new performance hint before the
-candidate document is parsed. A mismatch raises `MarkdownUpdateError` without
+candidate document is parsed. A mismatch raises `UpdateError` without
 mutating the previous state. `snapshot()` returns the same detached
-`MarkdownDocument` type as batch parsing. The current implementation may use a
+`Document` type as batch parsing. The current implementation may use a
 full parse internally; reuse strategy is not part of this public contract.
 
-`html(document)` escapes raw HTML by default. `MarkdownNode` is opaque; its
-exhaustive `MarkdownNodeView` retains rendering semantics including reference
+`document.html()` escapes raw HTML by default. `Node` is opaque; its
+exhaustive `NodeView` retains rendering semantics including reference
 forms, autolink kind, hard-break form, list markers/spread, and task checked
 state without exposing grammar, CST, parser runtime, or MarkdownIR.
 
 ## Advanced and unstable API
 
 Structural editors may still use `parse_cst`, `markdown_grammar`, `Block`,
-`MarkdownSemanticRead`, MarkdownIR, projection attachments, and source-aware
+`@ir.Node`, projection attachments, and source-aware
 rewrite selections. These compatibility surfaces remain public while Canopy's
 advanced structural consumers migrate, but they are not the recommended entry
 point for new parse/render integrations. `parse_block_ast` is a legacy
 Block-facing adapter, not a compatibility wrapper for the common document API.
 
 Parser-bound structural consumers that need top-level reuse evidence may use
-`MarkdownDocumentUpdates`. It retains one successful semantic baseline and
-returns canonical `MarkdownDocumentUpdate` values. A consumer passes its
-accepted `MarkdownPreviousUpdate` to `top_level_blocks(previous~)`; only the
+`DocumentUpdates`. It retains one successful semantic baseline and
+returns canonical `DocumentUpdate` values. A consumer passes its
+accepted `PreviousUpdate` to `top_level_blocks(previous~)`; only the
 direct previous result from the same producer can expose positive block-index
 matches. Missing, skipped, foreign, diagnostic-bearing, definition-changing, or
 ambiguous updates fail closed to unmatched blocks. Markdown allocates no
 renderer key. This is an advanced parser-lifetime API; common consumers should
-prefer `IncrementalParser` and detached `MarkdownDocument` snapshots.
+prefer `IncrementalParser` and detached `Document` snapshots.
 
 The package also demonstrates mode-aware lexing with
 `@loom.StatefulLexer[Token]` for grammars whose tokens depend on line-start,
@@ -185,31 +185,27 @@ the IR. The advanced parser surfaces (`parse_block_ast`, `parse_cst`,
 `Parser[Block]` compatibility path. Long-lived editor integrations can attach
 the keyed path with `attach_markdown_projection` while continuing to consume
 the same `Block` / `Inline` model. Source-aware integrations over an existing
-`Parser[Block]` can instead construct `MarkdownSemanticAttachment(parser)` and
+`Parser[Block]` can instead construct `SemanticAttachment(parser)` and
 consume the complete owning MarkdownIR document through `document()`.
 
 ### Source-bound semantic document
 
 `parse(source, source_id?, extensions?)` owns one complete source, diagnostics,
-and semantic root. Lowering happens once during document construction;
-`semantic_read()` is the advanced compatibility handle over that retained root
-and does not lower it again. Both `MarkdownDocument::root()` and
-`MarkdownSemanticRead::root()` expose the same opaque `MarkdownNode` contract.
+and semantic root. Lowering happens once during document construction. `Document::root()` exposes
+the opaque `Node` tree, and `Document::ir()` exposes the underlying `@ir.Node`
+without lowering again.
 A node retains only its local semantic subtree plus a private marker for the
 exact document snapshot. Its `view()` and `children()` methods are
-position-independent. `MarkdownDocument::source_span(node)` and
-`MarkdownDocument::selection(node, kind~)` validate that marker before returning
-source-aware values; the read's `selection(node, kind~)` method delegates to the
-same check. Missing content, destination, title, or autolink-display targets
+position-independent. `Document::source_span(node)` and
+`Document::selection(node, kind~)` validate that marker before returning
+source-aware values. Missing content, destination, title, or autolink-display targets
 return `None`.
 
-The three source-aware adapters consume the read:
-`markdown_semantic_read_to_block`,
-`markdown_semantic_read_to_mdast_json_with_positions`, and
-`markdown_semantic_read_preserve_rewrite`. The local-transform adapter consumes
-only a `MarkdownSemanticSelection` plus replacement text. IR-only targets such
-as HTML, position-free mdast, and canonical formatting continue to consume
-`read.ir()` through their existing compatibility functions.
+Source-aware adapters live directly on `Document`: `to_block()`,
+`to_mdast_json()`, and `preserve_rewrite()`. Local transforms live on
+`Selection::rewrite(replacement_text~)`. IR-only targets such as HTML,
+position-free mdast, and canonical formatting consume `document.ir()` via
+`dowdiness/markdown/ir`.
 
 
 ### Keyed editor projection attachment
@@ -229,11 +225,11 @@ map. The attachment deliberately exposes neither representation as the other.
 
 ### Source-aware semantic attachment
 
-`MarkdownSemanticAttachment` joins an existing caller-owned `Parser[Block]`
+`SemanticAttachment` joins an existing caller-owned `Parser[Block]`
 runtime. Its custom constructor creates no second parser. `document()` remains
 the existing terminal `MarkdownIR` read and performs its established
 scope-owned collection before returning. `source_document()` is the
-separately named owning `MarkdownDocument` read: it captures the parser
+separately named owning `Document` read: it captures the parser
 snapshot before collection, and the returned document remains valid after later
 parser edits, collection, and attachment disposal.
 

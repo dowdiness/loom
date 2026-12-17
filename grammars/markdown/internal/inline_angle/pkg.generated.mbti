@@ -18,8 +18,8 @@ pub struct InlineAngleDelimiterIndex {
 }
 
 pub(all) enum InlineAngleKind {
-  UriAutolink
-  EmailAutolink
+  Uri
+  Email
   InlineHtmlAngle
 }
 

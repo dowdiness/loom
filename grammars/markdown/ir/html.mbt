@@ -122,14 +122,14 @@ pub(all) enum RawHtmlPolicy {
 
 ///|
 #derive(Eq, Debug)
-pub(all) enum RawHtmlSurface {
+pub enum RawHtmlSurface {
   RawHtmlBlock
   RawHtmlInline
 }
 
 ///|
 #derive(Eq, Debug)
-pub(all) enum HtmlRenderError {
+pub enum HtmlRenderError {
   RawHtmlRejected(RawHtmlSurface, Origin)
 }
 
@@ -360,7 +360,7 @@ fn markdown_ir_to_commonmark_html_with_list_context(
       }
       let task_input = match task {
         Some(task) =>
-          if task.checked() {
+          if task.checked {
             "<input type=\"checkbox\" disabled=\"\" checked=\"\" /> "
           } else {
             "<input type=\"checkbox\" disabled=\"\" /> "

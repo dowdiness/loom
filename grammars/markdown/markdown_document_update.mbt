@@ -1,7 +1,7 @@
 ///|
 /// Lightweight evidence that an accepted update may be the direct previous
 /// update used to match a later result.
-pub struct MarkdownPreviousUpdate {
+pub struct PreviousUpdate {
   priv domain : Ref[Unit]
   priv sequence : Int32
 }
@@ -9,17 +9,17 @@ pub struct MarkdownPreviousUpdate {
 ///|
 /// One current top-level semantic block and its optional match in the validated
 /// direct previous update.
-pub struct MarkdownTopLevelBlock {
-  priv node : MarkdownNode
-  priv matched_previous_block_index : Int32?
+pub struct TopLevelBlock {
+  node : Node
+  matched_previous_block_index : Int32?
 }
 
 ///|
 /// One canonical Markdown document plus top-level matches computed against the
 /// producer's direct previous result.
-pub struct MarkdownDocumentUpdate {
-  priv document : MarkdownDocument
-  priv blocks : Array[MarkdownTopLevelBlock]
+pub struct DocumentUpdate {
+  priv document : Document
+  priv blocks : Array[TopLevelBlock]
   priv domain : Ref[Unit]
   priv sequence : Int32
   priv previous_sequence : Int32?
@@ -27,9 +27,7 @@ pub struct MarkdownDocumentUpdate {
 
 ///|
 /// Return the canonical detached document for this update.
-pub fn MarkdownDocumentUpdate::document(
-  self : MarkdownDocumentUpdate,
-) -> MarkdownDocument {
+pub fn DocumentUpdate::document(self : DocumentUpdate) -> Document {
   self.document
 }
 
@@ -38,9 +36,7 @@ pub fn MarkdownDocumentUpdate::document(
 ///
 /// Pass the value to a later update's `top_level_blocks` call. Positive matches
 /// are exposed only when it represents the producer's direct previous update.
-pub fn MarkdownDocumentUpdate::as_previous(
-  self : MarkdownDocumentUpdate,
-) -> MarkdownPreviousUpdate {
+pub fn DocumentUpdate::as_previous(self : DocumentUpdate) -> PreviousUpdate {
   { domain: self.domain, sequence: self.sequence, }
 }
 
@@ -50,10 +46,10 @@ pub fn MarkdownDocumentUpdate::as_previous(
 /// Missing, skipped, or foreign previous updates expose no positive matches.
 /// `None` means that no safe correspondence is proven; it does not by itself
 /// mean that the block's Markdown content changed.
-pub fn MarkdownDocumentUpdate::top_level_blocks(
-  self : MarkdownDocumentUpdate,
-  previous~ : MarkdownPreviousUpdate?,
-) -> ArrayView[MarkdownTopLevelBlock] {
+pub fn DocumentUpdate::top_level_blocks(
+  self : DocumentUpdate,
+  previous~ : PreviousUpdate?,
+) -> ArrayView[TopLevelBlock] {
   let matches_previous = match (previous, self.previous_sequence) {
     (Some(previous), Some(sequence)) =>
       physical_equal(previous.domain, self.domain) &&
@@ -68,21 +64,4 @@ pub fn MarkdownDocumentUpdate::top_level_blocks(
       matched_previous_block_index: None,
     })[:]
   }
-}
-
-///|
-/// Return the current semantic node represented by this top-level block.
-pub fn MarkdownTopLevelBlock::node(
-  self : MarkdownTopLevelBlock,
-) -> MarkdownNode {
-  self.node
-}
-
-///|
-/// Return the corresponding block index in the validated direct previous
-/// update, when the producer can prove a safe position-independent match.
-pub fn MarkdownTopLevelBlock::matched_previous_block_index(
-  self : MarkdownTopLevelBlock,
-) -> Int32? {
-  self.matched_previous_block_index
 }

@@ -38,10 +38,10 @@ fn local_transform_inline_text(
     [] => ""
     [first, ..] => {
       let buf = StringBuilder()
-      for child in children; cursor = first.origin().start() {
+      for child in children; cursor = first.origin().start {
         let child_origin = child.origin()
         buf.write_string(
-          source_slice_between(source, cursor, child_origin.start()),
+          source_slice_between(source, cursor, child_origin.start),
         )
         if child_origin.contains(target_origin) {
           buf.write_string(
@@ -52,7 +52,7 @@ fn local_transform_inline_text(
         } else {
           buf.write_string(source_slice(source, child_origin))
         }
-        continue child_origin.end()
+        continue child_origin.end
       } nobreak {
         buf.to_string()
       }
@@ -104,14 +104,14 @@ fn local_code_block_suffix(
   match
     @line_metrics.code_fence_close_line_start(
       source,
-      origin.start(),
-      origin.end(),
+      origin.start,
+      origin.end,
     ) {
     Some(close_start) => {
       let close_marker_start = @line_metrics.code_fence_marker_start(
         source,
         close_start,
-        origin.end(),
+        origin.end,
       )
       let close_width = @line_metrics.count_fence_characters(
         source, close_marker_start, fence_character,
@@ -122,13 +122,13 @@ fn local_code_block_suffix(
         source_slice_between(
           source,
           close_marker_start + close_width,
-          origin.end(),
+          origin.end,
         )
       } else {
-        source_slice_between(source, close_start, origin.end())
+        source_slice_between(source, close_start, origin.end)
       }
     }
-    None => source_slice_between(source, content_origin.end(), origin.end())
+    None => source_slice_between(source, content_origin.end, origin.end)
   }
 }
 
@@ -140,8 +140,8 @@ fn code_block_content_line_ending(
 ) -> String {
   let prefix = source_slice_between(
     source,
-    origin.start(),
-    content_origin.start(),
+    origin.start,
+    content_origin.start,
   )
   if prefix.has_suffix("\r\n") {
     "\r\n"
@@ -159,13 +159,13 @@ fn local_code_block_markdown(
   content_origin : Origin,
   value : String,
 ) -> String {
-  let fence_character = match source.get_char(origin.start()) {
+  let fence_character = match source.get_char(origin.start) {
     Some('~') => '~'
     _ => '`'
   }
   let original_width = @line_metrics.count_fence_characters(
     source,
-    origin.start(),
+    origin.start,
     fence_character,
   )
   let minimum_width = if original_width >= 3 { original_width } else { 3 }
@@ -175,20 +175,20 @@ fn local_code_block_markdown(
   let opening = fence_character.to_string().repeat(fence_width) +
     source_slice_between(
       source,
-      origin.start() + original_width,
-      content_origin.start(),
+      origin.start + original_width,
+      content_origin.start,
     )
   let suffix_prefix = match
     @line_metrics.code_fence_close_line_start(
       source,
-      origin.start(),
-      origin.end(),
+      origin.start,
+      origin.end,
     ) {
     Some(close_start) =>
-      source_slice_between(source, content_origin.end(), close_start)
+      source_slice_between(source, content_origin.end, close_start)
     None => ""
   }
-  let zero_content = content_origin.start() == content_origin.end()
+  let zero_content = content_origin.start == content_origin.end
   let content_line_ending = code_block_content_line_ending(
     source, origin, content_origin,
   )
@@ -228,10 +228,10 @@ fn local_transform_render(
   match ir.node {
     Document(children) => {
       let buf = StringBuilder()
-      let final_cursor = for child in children; cursor = ir.origin().start() {
+      let final_cursor = for child in children; cursor = ir.origin().start {
         let child_origin = child.origin()
         buf.write_string(
-          source_slice_between(source, cursor, child_origin.start()),
+          source_slice_between(source, cursor, child_origin.start),
         )
         if child_origin.contains(target_origin) {
           buf.write_string(
@@ -242,12 +242,12 @@ fn local_transform_render(
         } else {
           buf.write_string(source_slice(source, child_origin))
         }
-        continue child_origin.end()
+        continue child_origin.end
       } nobreak {
         cursor
       }
       buf.write_string(
-        source_slice_between(source, final_cursor, ir.origin().end()),
+        source_slice_between(source, final_cursor, ir.origin().end),
       )
       buf.to_string()
     }
@@ -278,10 +278,10 @@ fn local_transform_render(
     | UnorderedList(children, _, _)
     | OrderedList(children, _, _) => {
       let buf = StringBuilder()
-      let final_cursor = for child in children; cursor = ir.origin().start() {
+      let final_cursor = for child in children; cursor = ir.origin().start {
         let child_origin = child.origin()
         buf.write_string(
-          source_slice_between(source, cursor, child_origin.start()),
+          source_slice_between(source, cursor, child_origin.start),
         )
         if child_origin.contains(target_origin) {
           buf.write_string(
@@ -292,21 +292,21 @@ fn local_transform_render(
         } else {
           buf.write_string(source_slice(source, child_origin))
         }
-        continue child_origin.end()
+        continue child_origin.end
       } nobreak {
         cursor
       }
       buf.write_string(
-        source_slice_between(source, final_cursor, ir.origin().end()),
+        source_slice_between(source, final_cursor, ir.origin().end),
       )
       buf.to_string()
     }
     ListItem(children, _, _, _, _) | OrderedListItem(children, _, _, _, _) => {
       let buf = StringBuilder()
-      let final_cursor = for child in children; cursor = ir.origin().start() {
+      let final_cursor = for child in children; cursor = ir.origin().start {
         let child_origin = child.origin()
         buf.write_string(
-          source_slice_between(source, cursor, child_origin.start()),
+          source_slice_between(source, cursor, child_origin.start),
         )
         if child_origin.contains(target_origin) {
           buf.write_string(
@@ -317,12 +317,12 @@ fn local_transform_render(
         } else {
           buf.write_string(source_slice(source, child_origin))
         }
-        continue child_origin.end()
+        continue child_origin.end
       } nobreak {
         cursor
       }
       buf.write_string(
-        source_slice_between(source, final_cursor, ir.origin().end()),
+        source_slice_between(source, final_cursor, ir.origin().end),
       )
       buf.to_string()
     }
@@ -351,9 +351,9 @@ fn local_transform_render(
       }
       match content_origin {
         Some(origin) =>
-          source_slice_between(source, ir.origin().start(), origin.start()) +
+          source_slice_between(source, ir.origin().start, origin.start) +
           rendered +
-          source_slice_between(source, origin.end(), ir.origin().end())
+          source_slice_between(source, origin.end, ir.origin().end)
         None => "**" + rendered + "**"
       }
     }
@@ -367,9 +367,9 @@ fn local_transform_render(
       }
       match content_origin {
         Some(origin) =>
-          source_slice_between(source, ir.origin().start(), origin.start()) +
+          source_slice_between(source, ir.origin().start, origin.start) +
           rendered +
-          source_slice_between(source, origin.end(), ir.origin().end())
+          source_slice_between(source, origin.end, ir.origin().end)
         None => "*" + rendered + "*"
       }
     }

@@ -9,7 +9,7 @@
 /// `document()` returns an owning read-only semantic value and performs all
 /// stale-work maintenance before returning. Call `dispose()` when the consumer
 /// lifetime ends; repeated disposal is safe and never disposes the parser.
-pub struct MarkdownSemanticAttachment {
+pub struct SemanticAttachment {
   priv parser : @reactive.ReactiveParser
   priv session : @ir.ReactiveSession
   priv mut disposed : Bool
@@ -20,9 +20,9 @@ pub struct MarkdownSemanticAttachment {
 ///
 /// The attachment observes the parser's complete coherent snapshot and joins
 /// its runtime. It does not create, mutate, own, or dispose the parser.
-pub fn MarkdownSemanticAttachment::MarkdownSemanticAttachment(
+pub fn SemanticAttachment::SemanticAttachment(
   parser : @reactive.ReactiveParser,
-) -> MarkdownSemanticAttachment {
+) -> SemanticAttachment {
   { parser, session: @ir.ReactiveSession(parser), disposed: false, }
 }
 
@@ -32,10 +32,8 @@ pub fn MarkdownSemanticAttachment::MarkdownSemanticAttachment(
 /// The terminal value is obtained before scope-owned stale work is collected,
 /// so the returned value remains valid across collection and later parser
 /// revisions.
-pub fn MarkdownSemanticAttachment::document(
-  self : MarkdownSemanticAttachment,
-) -> @ir.Node {
-  guard !self.disposed else { abort("MarkdownSemanticAttachment is disposed") }
+pub fn SemanticAttachment::document(self : SemanticAttachment) -> @ir.Node {
+  guard !self.disposed else { abort("SemanticAttachment is disposed") }
   let document = self.session.read()
   self.session.collect()
   document
@@ -46,13 +44,13 @@ pub fn MarkdownSemanticAttachment::document(
 ///
 /// Snapshot capture happens before attachment-owned stale work is collected.
 /// The returned document does not depend on the attachment or parser lifetime.
-pub fn MarkdownSemanticAttachment::source_document(
-  self : MarkdownSemanticAttachment,
-) -> MarkdownDocument {
-  guard !self.disposed else { abort("MarkdownSemanticAttachment is disposed") }
+pub fn SemanticAttachment::source_document(
+  self : SemanticAttachment,
+) -> Document {
+  guard !self.disposed else { abort("SemanticAttachment is disposed") }
   let snapshot = self.parser.snapshot().read_or_abort()
   let ir = self.session.read()
-  let document = markdown_document_from_snapshot(snapshot, ir)
+  let document = document_from_snapshot(snapshot, ir)
   self.session.collect()
   document
 }
@@ -61,9 +59,7 @@ pub fn MarkdownSemanticAttachment::source_document(
 /// Dispose attachment-owned reactive work without disposing the parser.
 ///
 /// Repeated calls are safe.
-pub fn MarkdownSemanticAttachment::dispose(
-  self : MarkdownSemanticAttachment,
-) -> Unit {
+pub fn SemanticAttachment::dispose(self : SemanticAttachment) -> Unit {
   if !self.disposed {
     self.disposed = true
     self.session.dispose()

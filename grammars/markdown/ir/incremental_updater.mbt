@@ -40,7 +40,7 @@ fn document_update_node_can_shift(ir : Node) -> Bool {
   // explicit origin-shift decision before it can enter the reuse path.
   match ir.view() {
     Link(surface~, ..) | Image(surface~, ..) =>
-      surface.form is LinkReferenceForm::InlineLinkForm
+      surface.form is LinkReferenceForm::Inline
     Raw(..) | Recovered(..) => false
     Document
     | Heading(..)
@@ -54,8 +54,8 @@ fn document_update_node_can_shift(ir : Node) -> Bool {
     | HtmlBlock(..)
     | ThematicBreak
     | Text(..)
-    | Bold
-    | Italic
+    | Strong
+    | Emphasis
     | InlineCode(..)
     | Autolink(..)
     | InlineHtml(..)

@@ -8,8 +8,8 @@ fn markdown_document_test_parser(
 
 ///|
 fn markdown_document_test_find_heading(
-  node : @markdown.MarkdownNode,
-) -> @markdown.MarkdownNode? {
+  node : @markdown.Node,
+) -> @markdown.Node? {
   match node.view() {
     Heading(..) => Some(node)
     _ => {
@@ -25,9 +25,7 @@ fn markdown_document_test_find_heading(
 }
 
 ///|
-fn markdown_document_test_find_link(
-  node : @markdown.MarkdownNode,
-) -> @markdown.MarkdownNode? {
+fn markdown_document_test_find_link(node : @markdown.Node) -> @markdown.Node? {
   match node.view() {
     Link(..) => Some(node)
     _ => {
@@ -43,9 +41,7 @@ fn markdown_document_test_find_link(
 }
 
 ///|
-fn markdown_document_test_find_image(
-  node : @markdown.MarkdownNode,
-) -> @markdown.MarkdownNode? {
+fn markdown_document_test_find_image(node : @markdown.Node) -> @markdown.Node? {
   match node.view() {
     Image(..) => Some(node)
     _ => {
@@ -62,8 +58,8 @@ fn markdown_document_test_find_image(
 
 ///|
 fn markdown_document_test_find_autolink(
-  node : @markdown.MarkdownNode,
-) -> @markdown.MarkdownNode? {
+  node : @markdown.Node,
+) -> @markdown.Node? {
   match node.view() {
     Autolink(..) => Some(node)
     _ => {
@@ -80,7 +76,7 @@ fn markdown_document_test_find_autolink(
 
 ///|
 fn markdown_document_test_collect_task_states(
-  node : @markdown.MarkdownNode,
+  node : @markdown.Node,
   states : Array[Bool?],
 ) -> Unit {
   match node.view() {
@@ -95,9 +91,9 @@ fn markdown_document_test_collect_task_states(
 
 ///|
 fn markdown_document_test_expect_node(
-  node : @markdown.MarkdownNode?,
+  node : @markdown.Node?,
   message : String,
-) -> @markdown.MarkdownNode {
+) -> @markdown.Node {
   match node {
     Some(node) => node
     None => abort(message)
@@ -106,9 +102,9 @@ fn markdown_document_test_expect_node(
 
 ///|
 fn markdown_document_test_expect_selection(
-  selection : @markdown.MarkdownSemanticSelection?,
+  selection : @markdown.Selection?,
   message : String,
-) -> @markdown.MarkdownSemanticSelection {
+) -> @markdown.Selection {
   match selection {
     Some(selection) => selection
     None => abort(message)
@@ -123,7 +119,7 @@ test "MarkdownDocument owns one parser snapshot" {
   assert_eq(document.source_id(), source_id)
   assert_eq(document.source(), source)
   assert_eq(document.diagnostics().length(), 0)
-  let read = document.semantic_read()
+  let read = document
   match read.root().view() {
     Document => ()
     _ => fail("expected a document read root")
@@ -135,7 +131,7 @@ test "MarkdownDocument keeps GFM task syntax literal by default" {
   let source_id = @diagnostic.SourceId("markdown-commonmark-task-list-literal")
   let document = @markdown.parse("- [ ] todo\n", source_id~)
   assert_eq(document.diagnostics().length(), 0)
-  let read = document.semantic_read()
+  let read = document
   match read.root().children() {
     [list] =>
       match list.children() {
@@ -213,7 +209,7 @@ test "MarkdownSemanticRead exposes an unchecked GFM task list item" {
     source_id~,
     extensions=@ir.Extensions::task_list(),
   )
-  let read = document.semantic_read()
+  let read = document
   match read.root().children() {
     [list] =>
       match list.children() {
@@ -256,7 +252,7 @@ test "MarkdownSemanticRead recognizes a task marker before continued content" {
     "- [x]\n  continued\n",
     source_id=@diagnostic.SourceId("markdown-semantic-read-continued-task"),
     extensions=@ir.Extensions::task_list(),
-  ).semantic_read()
+  )
   match read.root().children() {
     [list] =>
       match list.children() {
@@ -301,7 +297,7 @@ test "MarkdownSemanticRead follows the GFM task marker boundary" {
     source,
     source_id=@diagnostic.SourceId("markdown-semantic-read-task-boundary"),
     extensions=@ir.Extensions::task_list(),
-  ).semantic_read()
+  )
   let states : Array[Bool?] = []
   markdown_document_test_collect_task_states(read.root(), states)
   assert_eq(states, [
@@ -331,7 +327,7 @@ test "MarkdownSemanticRead permits definitions before the first task paragraph" 
       "markdown-semantic-read-task-after-definition",
     ),
     extensions=@ir.Extensions::task_list(),
-  ).semantic_read()
+  )
   let states : Array[Bool?] = []
   let root = read.root()
   markdown_document_test_collect_task_states(root, states)
@@ -367,7 +363,7 @@ test "MarkdownSemanticRead does not promote a later paragraph task marker" {
     "- first\n\n  [x] second\n",
     source_id~,
     extensions=@ir.Extensions::task_list(),
-  ).semantic_read()
+  )
   match read.root().children() {
     [list] =>
       match list.children() {
@@ -401,7 +397,7 @@ test "MarkdownSemanticRead requires the first content block to be a paragraph" {
     "- # heading\n\n  [x] later\n",
     source_id=@diagnostic.SourceId("markdown-semantic-read-task-after-heading"),
     extensions=@ir.Extensions::task_list(),
-  ).semantic_read()
+  )
   let states : Array[Bool?] = []
   markdown_document_test_collect_task_states(read.root(), states)
   assert_eq(states, [None])
@@ -414,10 +410,8 @@ test "MarkdownSemanticRead keeps an unresolved bracket as ordinary text" {
     source_id=@diagnostic.SourceId("markdown-semantic-read-unresolved-bracket"),
   )
   assert_eq(document.diagnostics().length(), 0)
-  let read = document.semantic_read()
-  let mdast = @markdown.markdown_semantic_read_to_mdast_json_with_positions(
-    read,
-  ).stringify()
+  let read = document
+  let mdast = read.to_mdast_json().stringify()
   assert_false(mdast.contains("mdastRecovered"))
   match read.ir().children() {
     [paragraph] =>
@@ -443,21 +437,21 @@ test "MarkdownSemanticRead keeps an unresolved bracket as ordinary text" {
 test "MarkdownSemanticRead adapters reuse captured source" {
   let source_id = @diagnostic.SourceId("markdown-semantic-read-adapters")
   let source = "[old](https://example.test \"title\")\n"
-  let read = @markdown.parse(source, source_id~).semantic_read()
-  assert_eq(@markdown.markdown_semantic_read_preserve_rewrite(read), source)
+  let read = @markdown.parse(source, source_id~)
+  assert_eq(read.preserve_rewrite(), source)
   assert_eq(
-    @markdown.markdown_semantic_read_to_mdast_json_with_positions(read).stringify(),
+    read.to_mdast_json().stringify(),
     @ir.to_mdast_json_with_positions(read.ir(), source).stringify(),
   )
   let direct = @ir.parse_block_ast(source_id, source)
-  assert_eq(@markdown.markdown_semantic_read_to_block(read), direct)
+  assert_eq(read.to_block(), direct)
 }
 
 ///|
 test "MarkdownSemanticRead selections rewrite only their read snapshot" {
   let source_id = @diagnostic.SourceId("markdown-semantic-read-selections")
   let source = "# old\n\n[link](https://example.test \"title\")\n\n<https://example.org>\n"
-  let read = @markdown.parse(source, source_id~).semantic_read()
+  let read = @markdown.parse(source, source_id~)
   let root = read.root()
   let heading = markdown_document_test_expect_node(
     markdown_document_test_find_heading(root),
@@ -472,56 +466,35 @@ test "MarkdownSemanticRead selections rewrite only their read snapshot" {
     "expected autolink",
   )
   let heading_selection = markdown_document_test_expect_selection(
-    read.selection(
-      heading,
-      kind=@markdown.MarkdownSemanticSelectionKind::Content,
-    ),
+    read.selection(heading, kind=@markdown.SelectionKind::Content),
     "expected heading content selection",
   )
   let destination_selection = markdown_document_test_expect_selection(
-    read.selection(
-      link,
-      kind=@markdown.MarkdownSemanticSelectionKind::Destination,
-    ),
+    read.selection(link, kind=@markdown.SelectionKind::Destination),
     "expected link destination selection",
   )
   let title_selection = markdown_document_test_expect_selection(
-    read.selection(link, kind=@markdown.MarkdownSemanticSelectionKind::Title),
+    read.selection(link, kind=@markdown.SelectionKind::Title),
     "expected link title selection",
   )
   let display_selection = markdown_document_test_expect_selection(
-    read.selection(
-      autolink,
-      kind=@markdown.MarkdownSemanticSelectionKind::AutolinkDisplay,
-    ),
+    read.selection(autolink, kind=@markdown.SelectionKind::AutolinkDisplay),
     "expected autolink display selection",
   )
   assert_eq(
-    @markdown.markdown_semantic_read_local_transform_rewrite(
-      heading_selection,
-      replacement_text="new",
-    ),
+    heading_selection.rewrite(replacement_text="new"),
     "# new\n\n[link](https://example.test \"title\")\n\n<https://example.org>\n",
   )
   assert_eq(
-    @markdown.markdown_semantic_read_local_transform_rewrite(
-      destination_selection,
-      replacement_text="https://changed.test",
-    ),
+    destination_selection.rewrite(replacement_text="https://changed.test"),
     "# old\n\n[link](https://changed.test \"title\")\n\n<https://example.org>\n",
   )
   assert_eq(
-    @markdown.markdown_semantic_read_local_transform_rewrite(
-      title_selection,
-      replacement_text="new title",
-    ),
+    title_selection.rewrite(replacement_text="new title"),
     "# old\n\n[link](https://example.test \"new title\")\n\n<https://example.org>\n",
   )
   assert_eq(
-    @markdown.markdown_semantic_read_local_transform_rewrite(
-      display_selection,
-      replacement_text="changed.example",
-    ),
+    display_selection.rewrite(replacement_text="changed.example"),
     "# old\n\n[link](https://example.test \"title\")\n\n<changed.example>\n",
   )
 }
@@ -531,14 +504,10 @@ test "MarkdownSemanticRead selections cover whole nodes and missing targets" {
   let read = @markdown.parse(
     "# heading\n\n[link](https://example.test)\n",
     source_id=@diagnostic.SourceId("markdown-semantic-read-selection-kinds"),
-  ).semantic_read()
+  )
   let root = read.root()
   assert_true(
-    read.selection(
-      root,
-      kind=@markdown.MarkdownSemanticSelectionKind::WholeNode,
-    )
-    is Some(_),
+    read.selection(root, kind=@markdown.SelectionKind::WholeNode) is Some(_),
   )
   let heading = markdown_document_test_expect_node(
     markdown_document_test_find_heading(root),
@@ -549,40 +518,23 @@ test "MarkdownSemanticRead selections cover whole nodes and missing targets" {
     "expected link",
   )
   assert_true(
-    read.selection(
-      link,
-      kind=@markdown.MarkdownSemanticSelectionKind::WholeNode,
-    )
-    is Some(_),
+    read.selection(link, kind=@markdown.SelectionKind::WholeNode) is Some(_),
   )
   assert_true(
-    read.selection(
-      heading,
-      kind=@markdown.MarkdownSemanticSelectionKind::Destination,
-    )
+    read.selection(heading, kind=@markdown.SelectionKind::Destination) is None,
+  )
+  assert_true(
+    read.selection(heading, kind=@markdown.SelectionKind::Title) is None,
+  )
+  assert_true(
+    read.selection(heading, kind=@markdown.SelectionKind::AutolinkDisplay)
     is None,
   )
   assert_true(
-    read.selection(heading, kind=@markdown.MarkdownSemanticSelectionKind::Title)
-    is None,
+    read.selection(link, kind=@markdown.SelectionKind::Content) is Some(_),
   )
   assert_true(
-    read.selection(
-      heading,
-      kind=@markdown.MarkdownSemanticSelectionKind::AutolinkDisplay,
-    )
-    is None,
-  )
-  assert_true(
-    read.selection(link, kind=@markdown.MarkdownSemanticSelectionKind::Content)
-    is Some(_),
-  )
-  assert_true(
-    read.selection(
-      link,
-      kind=@markdown.MarkdownSemanticSelectionKind::AutolinkDisplay,
-    )
-    is None,
+    read.selection(link, kind=@markdown.SelectionKind::AutolinkDisplay) is None,
   )
 }
 
@@ -592,7 +544,7 @@ test "MarkdownSemanticRead content selections rewrite link and image labels" {
   let read = @markdown.parse(
     source,
     source_id=@diagnostic.SourceId("markdown-semantic-read-content-selections"),
-  ).semantic_read()
+  )
   let root = read.root()
   let link = markdown_document_test_expect_node(
     markdown_document_test_find_link(root),
@@ -603,25 +555,19 @@ test "MarkdownSemanticRead content selections rewrite link and image labels" {
     "expected image",
   )
   let link_content = markdown_document_test_expect_selection(
-    read.selection(link, kind=@markdown.MarkdownSemanticSelectionKind::Content),
+    read.selection(link, kind=@markdown.SelectionKind::Content),
     "expected link content selection",
   )
   let image_content = markdown_document_test_expect_selection(
-    read.selection(image, kind=@markdown.MarkdownSemanticSelectionKind::Content),
+    read.selection(image, kind=@markdown.SelectionKind::Content),
     "expected image content selection",
   )
   assert_eq(
-    @markdown.markdown_semantic_read_local_transform_rewrite(
-      link_content,
-      replacement_text="new link",
-    ),
+    link_content.rewrite(replacement_text="new link"),
     "[new link](https://example.test)\n\n![image alt](https://image.test)\n",
   )
   assert_eq(
-    @markdown.markdown_semantic_read_local_transform_rewrite(
-      image_content,
-      replacement_text="new alt",
-    ),
+    image_content.rewrite(replacement_text="new alt"),
     "[link label](https://example.test)\n\n![new alt](https://image.test)\n",
   )
 }
@@ -631,12 +577,9 @@ test "MarkdownSemanticRead survives its source document" {
   let source_id = @diagnostic.SourceId("markdown-semantic-read-detached")
   let read = {
     let document = @markdown.parse("detached\n", source_id~)
-    document.semantic_read()
+    document
   }
-  assert_eq(
-    @markdown.markdown_semantic_read_preserve_rewrite(read),
-    "detached\n",
-  )
+  assert_eq(read.preserve_rewrite(), "detached\n")
 }
 
 ///|
@@ -645,21 +588,16 @@ test "MarkdownSemanticAttachment source_document tracks parser snapshots" {
     "markdown-semantic-attachment-source-document",
   )
   let parser = markdown_document_test_parser(source_id, "first\n")
-  let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-    parser,
-  )
+  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
   let first = attachment.source_document()
   assert_eq(first.source(), "first\n")
   parser.replace_source("second\n")
   let second = attachment.source_document()
   assert_eq(second.source(), "second\n")
   assert_eq(first.source(), "first\n")
-  let first_read = first.semantic_read()
+  let first_read = first
   attachment.dispose()
-  assert_eq(
-    @markdown.markdown_semantic_read_preserve_rewrite(first_read),
-    "first\n",
-  )
+  assert_eq(first_read.preserve_rewrite(), "first\n")
 }
 
 ///|
@@ -667,7 +605,7 @@ test "parse creates a detached document with a default source identity" {
   let document = @markdown.parse("# Hello\n")
   assert_eq(document.source(), "# Hello\n")
   assert_eq(document.source_id(), @diagnostic.SourceId("markdown"))
-  assert_eq(document.root().view(), @markdown.MarkdownNodeView::Document)
+  assert_true(document.root().view() is Document)
 }
 
 ///|
@@ -700,14 +638,14 @@ test "MarkdownDocument resolves only its own source snapshot" {
 test "parse recovers malformed Markdown into a semantic document" {
   let document = @markdown.parse("[unclosed\n")
   let root = document.root()
-  assert_eq(root.view(), @markdown.MarkdownNodeView::Document)
+  assert_true(root.view() is Document)
   assert_true(root.children().length() > 0)
 }
 
 ///|
 test "html escapes raw HTML by default" {
   assert_eq(
-    @markdown.html(@markdown.parse("<script>alert(1)</script>\n")),
+    @markdown.parse("<script>alert(1)</script>\n").html(),
     "&lt;script&gt;alert(1)&lt;/script&gt;\n",
   )
 }
@@ -751,11 +689,11 @@ test "MarkdownSemanticRead recognizes task markers before reference links and in
   for case in cases {
     let (source, expected_checked, expected_html) = case
     let document = @markdown.parse(source, extensions~)
-    let read = document.semantic_read()
+    let read = document
     let states : Array[Bool?] = []
     markdown_document_test_collect_task_states(read.root(), states)
     assert_eq(states, [expected_checked])
-    assert_eq(@markdown.html(document), expected_html)
+    assert_eq(document.html(), expected_html)
   }
 
   // Disabled extension mode preserves literal `[x]` while still resolving `[label]`.
@@ -764,13 +702,10 @@ test "MarkdownSemanticRead recognizes task markers before reference links and in
     extensions=@ir.Extensions::none(),
   )
   let disabled_states : Array[Bool?] = []
-  markdown_document_test_collect_task_states(
-    disabled.semantic_read().root(),
-    disabled_states,
-  )
+  markdown_document_test_collect_task_states(disabled.root(), disabled_states)
   assert_eq(disabled_states, [None])
   assert_eq(
-    @markdown.html(disabled),
+    disabled.html(),
     "<ul>\n<li>[x] <a href=\"/url\">label</a></li>\n</ul>\n",
   )
 }
@@ -786,7 +721,7 @@ test "MarkdownDocumentUpdates agrees with fresh parse across task-marker toggles
   let parser = @reactive.ReactiveParser(
     source_id, checked_source, @cst.language,
   )
-  let updates = @markdown.MarkdownDocumentUpdates(parser, extensions~)
+  let updates = @markdown.DocumentUpdates(parser, extensions~)
   let steps = [
     (checked_source, Some(true)),
     (unchecked_source, Some(false)),
@@ -801,15 +736,9 @@ test "MarkdownDocumentUpdates agrees with fresh parse across task-marker toggles
     }
     let update = updates.document_update()
     let fresh = @markdown.parse(source, source_id~, extensions~)
-    assert_eq(
-      update.document().semantic_read().ir(),
-      fresh.semantic_read().ir(),
-    )
+    assert_eq(update.document().ir(), fresh.ir())
     let states : Array[Bool?] = []
-    markdown_document_test_collect_task_states(
-      fresh.semantic_read().root(),
-      states,
-    )
+    markdown_document_test_collect_task_states(fresh.root(), states)
     assert_eq(states, [expected_checked])
   }
 }

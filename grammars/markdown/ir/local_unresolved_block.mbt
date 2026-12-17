@@ -77,7 +77,7 @@ fn protect_local_nested_link_openers(
       match open_indices.pop() {
         Some(open_index) => {
           let opener = children[open_index]
-          let start = opener.origin().start()
+          let start = opener.origin().start
           let is_image = start > 0 &&
             source.get_char(start - 1) is Some('!') &&
             !@line_metrics.preceded_by_odd_backslashes(source, start - 1)
@@ -114,13 +114,13 @@ fn restore_local_nested_link_openers(
       if index + 1 < children.length() {
         let next = children[index + 1]
         match next.node {
-          Text(value) if child.origin().end() == next.origin().start() => {
+          Text(value) if child.origin().end == next.origin().start => {
             restored.push(
               Node::text(
                 "[" + value,
                 Origin(
-                  start=child.origin().start(),
-                  end=next.origin().end(),
+                  start=child.origin().start,
+                  end=next.origin().end,
                 ),
               ),
             )
@@ -452,7 +452,7 @@ fn shift_local_origin(
   origin : Origin,
   base : Int32,
 ) -> Origin {
-  Origin(start=origin.start() + base, end=origin.end() + base)
+  Origin(start=origin.start + base, end=origin.end + base)
 }
 
 ///|
@@ -467,8 +467,8 @@ fn shift_optional_local_origin(
 fn place_local_task(task : Task?, base : Int32) -> Task? {
   task.map(task => {
     Task(
-      checked=task.checked(),
-      marker_origin=shift_local_origin(task.marker_origin(), base),
+      checked=task.checked,
+      marker_origin=shift_local_origin(task.marker_origin, base),
     )
   })
 }
@@ -476,7 +476,7 @@ fn place_local_task(task : Task?, base : Int32) -> Task? {
 ///|
 fn place_local_link_surface(surface : InternalLinkSurface, base : Int32) -> InternalLinkSurface {
   let destination_is_block_owned = surface.form
-    is LinkReferenceForm::InlineLinkForm
+    is LinkReferenceForm::Inline
   {
     form: surface.form,
     label_origin: shift_optional_local_origin(surface.label_origin, base),

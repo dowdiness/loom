@@ -279,10 +279,31 @@ fn load_spec_examples(path : String) -> LoadedCorpus raise {
 
 ///|
 fn markdown_ir_assistance(ir : @ir.Node) -> MarkdownIRAssistance {
-  let mut assistance = MarkdownIRAssistance::{
-    unsupported: ir.is_unsupported(),
-    malformed_raw: ir.is_raw(),
-    recovered: ir.is_recovered(),
+  let mut assistance = match ir.view() {
+    Unsupported(..) =>
+      MarkdownIRAssistance::{
+        unsupported: true,
+        malformed_raw: false,
+        recovered: false,
+      }
+    Raw(..) =>
+      MarkdownIRAssistance::{
+        unsupported: false,
+        malformed_raw: true,
+        recovered: false,
+      }
+    Recovered(..) =>
+      MarkdownIRAssistance::{
+        unsupported: false,
+        malformed_raw: false,
+        recovered: true,
+      }
+    _ =>
+      MarkdownIRAssistance::{
+        unsupported: false,
+        malformed_raw: false,
+        recovered: false,
+      }
   }
   for child in ir.children() {
     let child_assistance = markdown_ir_assistance(child)
@@ -309,10 +330,7 @@ fn CommonMarkSpecExample::assessment(
     diagnostics,
   )
   let (actual, adapter_policy_rejected) = match
-    @ir.to_commonmark_html_with_raw_html_policy(
-      ir,
-      @ir.Passthrough,
-    ) {
+    @ir.to_commonmark_html_with_raw_html_policy(ir, @ir.Passthrough) {
     Ok(html) => (html, false)
     Err(_) => ("", true)
   }

@@ -153,3 +153,107 @@ fn test_lexer_diagnostic_at(
     ],
   )
 }
+
+///|
+#warnings("-unused_value")
+fn ir_kind_tag(node : @ir.Node) -> String {
+  match node.view() {
+    Document => "Document"
+    Heading(..) => "Heading"
+    Paragraph => "Paragraph"
+    BlockQuote => "BlockQuote"
+    UnorderedList(..) => "UnorderedList"
+    OrderedList(..) => "OrderedList"
+    ListItem(..) => "ListItem"
+    OrderedListItem(..) => "OrderedListItem"
+    CodeBlock(..) => "CodeBlock"
+    HtmlBlock(..) => "HtmlBlock"
+    ThematicBreak => "ThematicBreak"
+    Text(..) => "Text"
+    Strong => "Bold"
+    Emphasis => "Italic"
+    InlineCode(..) => "InlineCode"
+    Link(..) => "Link"
+    Image(..) => "Image"
+    Autolink(..) => "Autolink"
+    InlineHtml(..) => "InlineHtml"
+    SoftBreak => "SoftBreak"
+    HardBreak(..) => "HardBreak"
+    Unsupported(..) => "Unsupported"
+    Raw(..) => "Raw"
+    Recovered(..) => "Recovered"
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn ir_text_value(node : @ir.Node) -> String? {
+  match node.view() {
+    Text(value~)
+    | InlineCode(value~)
+    | CodeBlock(value~, ..)
+    | HtmlBlock(value~)
+    | InlineHtml(value~)
+    | Raw(value~)
+    | Recovered(value~) => Some(value)
+    Autolink(display~, ..) => Some(display)
+    _ => None
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn ir_heading_depth(node : @ir.Node) -> Int32? {
+  match node.view() {
+    Heading(depth~) => Some(depth)
+    _ => None
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn ir_spread(node : @ir.Node) -> Bool? {
+  match node.view() {
+    UnorderedList(spread~, ..)
+    | OrderedList(spread~, ..)
+    | ListItem(spread~, ..)
+    | OrderedListItem(spread~, ..) => Some(spread)
+    _ => None
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn ir_list_marker(node : @ir.Node) -> @token.UnorderedListMarker? {
+  match node.view() {
+    UnorderedList(marker~, ..) | ListItem(marker~, ..) => marker
+    _ => None
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn ir_is_raw(node : @ir.Node) -> Bool {
+  match node.view() {
+    Raw(..) => true
+    _ => false
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn ir_is_recovered(node : @ir.Node) -> Bool {
+  match node.view() {
+    Recovered(..) => true
+    _ => false
+  }
+}
+
+///|
+#warnings("-unused_value")
+fn ir_is_unsupported(node : @ir.Node) -> Bool {
+  match node.view() {
+    Unsupported(..) => true
+    _ => false
+  }
+}

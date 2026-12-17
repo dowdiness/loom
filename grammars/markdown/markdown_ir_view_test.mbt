@@ -25,10 +25,10 @@ fn markdown_ir_view_test_single_inline(source : String) -> @ir.Node {
 ///|
 fn markdown_ir_view_test_link_form_name(form : @ir.LinkReferenceForm) -> String {
   match form {
-    InlineLinkForm => "inline"
-    FullReferenceLinkForm => "full-reference"
-    CollapsedReferenceLinkForm => "collapsed-reference"
-    ShortcutReferenceLinkForm => "shortcut-reference"
+    Inline => "inline"
+    FullReference => "full-reference"
+    CollapsedReference => "collapsed-reference"
+    ShortcutReference => "shortcut-reference"
   }
 }
 
@@ -78,8 +78,8 @@ fn markdown_ir_view_test_collect_external_tags(
     HtmlBlock(value~) => "HtmlBlock:" + value
     ThematicBreak => "ThematicBreak"
     Text(value~) => "Text:" + value
-    Bold => "Bold"
-    Italic => "Italic"
+    Strong => "Strong"
+    Emphasis => "Emphasis"
     InlineCode(value~) => "InlineCode:" + value
     Link(destination~, title~, surface~) =>
       "Link:" +
@@ -97,8 +97,8 @@ fn markdown_ir_view_test_collect_external_tags(
       markdown_ir_view_test_link_form_name(surface.form)
     Autolink(kind~, display~, destination~, label_origin~, destination_origin~) => {
       let kind_name = match kind {
-        UriAutolink => "uri"
-        EmailAutolink => "email"
+        Uri => "uri"
+        Email => "email"
       }
       "Autolink:" +
       kind_name +
@@ -196,7 +196,7 @@ test "MarkdownIR public view supports an exhaustive external adapter" {
     expected in [
       "Document", "Heading:1", "BlockQuote", "UnorderedList:false:true", "ListItem:false:true:false",
       "OrderedList:false:true", "OrderedListItem:false:true:false", "CodeBlock:mbt:code",
-      "ThematicBreak", "Bold", "Italic", "InlineCode:code", "Link:/url:true:inline",
+      "ThematicBreak", "Strong", "Emphasis", "InlineCode:code", "Link:/url:true:inline",
       "Image:/img:true:inline", "SoftBreak", "HardBreak:spaces:2", "HardBreak:backslash",
       "Autolink:uri:http://example.com:http://example.com:true:true", "Autolink:email:foo@bar.example.com:mailto:foo@bar.example.com:true:false",
       "InlineHtml:<i>",
@@ -225,10 +225,10 @@ test "MarkdownIR public view supports an exhaustive external adapter" {
 ///|
 test "MarkdownIR public view exposes link and image reference surfaces" {
   let fixtures : Array[(String, @ir.LinkReferenceForm)] = [
-    ("[foo](/url \"title\")\n", InlineLinkForm),
-    ("[foo][ref]\n\n[ref]: /url \"title\"\n", FullReferenceLinkForm),
-    ("[foo][]\n\n[foo]: /url \"title\"\n", CollapsedReferenceLinkForm),
-    ("[foo]\n\n[foo]: /url \"title\"\n", ShortcutReferenceLinkForm),
+    ("[foo](/url \"title\")\n", Inline),
+    ("[foo][ref]\n\n[ref]: /url \"title\"\n", FullReference),
+    ("[foo][]\n\n[foo]: /url \"title\"\n", CollapsedReference),
+    ("[foo]\n\n[foo]: /url \"title\"\n", ShortcutReference),
   ]
   for fixture in fixtures {
     let (source, expected_form) = fixture
@@ -241,11 +241,11 @@ test "MarkdownIR public view exposes link and image reference surfaces" {
         assert_true(markdown_ir_view_test_is_some(surface.destination_origin))
         assert_true(markdown_ir_view_test_is_some(surface.title_origin))
         match expected_form {
-          FullReferenceLinkForm | CollapsedReferenceLinkForm =>
+          FullReference | CollapsedReference =>
             assert_true(
               markdown_ir_view_test_is_some(surface.reference_label_origin),
             )
-          InlineLinkForm | ShortcutReferenceLinkForm =>
+          Inline | ShortcutReference =>
             assert_eq(surface.reference_label_origin, None)
         }
       }
@@ -260,7 +260,7 @@ test "MarkdownIR public view exposes link and image reference surfaces" {
     Image(destination~, title~, surface~) => {
       assert_eq(destination, "/image")
       assert_eq(title, Some("caption"))
-      assert_eq(surface.form, FullReferenceLinkForm)
+      assert_eq(surface.form, FullReference)
       assert_true(markdown_ir_view_test_is_some(surface.label_origin))
       assert_true(markdown_ir_view_test_is_some(surface.reference_label_origin))
       assert_true(markdown_ir_view_test_is_some(surface.destination_origin))

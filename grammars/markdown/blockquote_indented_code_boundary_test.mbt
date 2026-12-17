@@ -31,7 +31,7 @@ fn assert_commonmark_blockquote_html_regression(
       "\nactual:   " +
       @debug.to_string(actual) +
       "\nir:       " +
-      ir.kind_tag(),
+      ir_kind_tag(ir),
     )
   }
 }

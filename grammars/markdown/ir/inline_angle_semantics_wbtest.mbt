@@ -46,12 +46,12 @@ test "URI autolink lowers through the public IR and HTML seams" {
         [autolink] => {
           inspect(autolink.kind_tag(), content="Autolink")
           inspect(
-            source[autolink.origin().start():autolink.origin().end()],
+            source[autolink.origin().start:autolink.origin().end],
             content="<http://foo.bar.baz>",
           )
           match autolink.node {
             Autolink(
-              UriAutolink,
+              Uri,
               "http://foo.bar.baz",
               "http://foo.bar.baz",
               Some(display_origin),
@@ -268,7 +268,7 @@ test "email autolinks retain typed display and destination origins" {
           match autolink.label_origin() {
             Some(origin) =>
               inspect(
-                source[origin.start():origin.end()],
+                source[origin.start:origin.end],
                 content="foo@bar.example.com",
               )
             None => inspect("missing", content="display origin")
@@ -276,7 +276,7 @@ test "email autolinks retain typed display and destination origins" {
           assert_eq(autolink.destination_origin(), None)
           match autolink.node {
             Autolink(
-              EmailAutolink,
+              Email,
               "foo@bar.example.com",
               "mailto:foo@bar.example.com",
               Some(_),

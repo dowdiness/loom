@@ -63,9 +63,7 @@ test "Markdown semantic attachment initially matches fresh lowering" {
     @diagnostic.SourceId("markdown-semantic-attachment-initial"),
     "# heading [ref]\n\nparagraph\n\n[ref]: /url \"title\"\n",
   )
-  let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-    parser,
-  )
+  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
   assert_eq(
     attachment.document(),
     markdown_semantic_attachment_test_fresh_document(parser),
@@ -86,9 +84,7 @@ test "Markdown semantic attachment follows edits and fresh semantic lowering" {
   let reference_removed = "[target]\n"
   let malformed = "# prefix\n\n[unclosed\n"
   let parser = markdown_semantic_attachment_test_parser(source_id, initial)
-  let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-    parser,
-  )
+  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
   apply_test_edit(parser, TestEdit::replace(11, 15, 15), local_edit_source)
   assert_eq(
     attachment.document(),
@@ -129,9 +125,7 @@ test "Markdown semantic attachment keeps opaque diagnostic arrays defensive" {
   )
   let source = "[text](\n"
   let parser = markdown_semantic_attachment_test_parser(source_id, source)
-  let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-    parser,
-  )
+  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
   let document = attachment.document()
   let recovered = markdown_semantic_attachment_test_first_diagnostic_node(
     document,
@@ -153,9 +147,7 @@ test "Markdown semantic attachment returns retained owning documents" {
   let source = "# old\n\nparagraph [x]\n\n[x]: /one\n"
   let updated = "> new\n\n![image](/image \"title\")\n"
   let parser = markdown_semantic_attachment_test_parser(source_id, source)
-  let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-    parser,
-  )
+  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
   let retained = attachment.document()
   let expected_retained = markdown_semantic_attachment_test_fresh_source(
     source_id, source,
@@ -190,9 +182,7 @@ test "Markdown semantic attachment source_document reads are independent" {
   let source = "# old\n\nparagraph\n"
   let updated = "> new\n\nparagraph\n"
   let parser = markdown_semantic_attachment_test_parser(source_id, source)
-  let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-    parser,
-  )
+  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
   let initial_ir = attachment.document()
   let initial_source = attachment.source_document()
   let repeated_source = attachment.source_document()
@@ -225,9 +215,7 @@ test "Markdown semantic attachment disposal before first read is safe" {
   )
   let source = "# heading\n"
   let parser = markdown_semantic_attachment_test_parser(source_id, source)
-  let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-    parser,
-  )
+  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
   attachment.dispose()
   attachment.dispose()
   parser.replace_source("paragraph\n")
@@ -243,9 +231,7 @@ test "panic Markdown semantic attachment rejects reads after disposal" {
     @diagnostic.SourceId("markdown-semantic-attachment-disposed-read"),
     "paragraph\n",
   )
-  let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-    parser,
-  )
+  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
   attachment.dispose()
   ignore(attachment.document())
 }
@@ -258,9 +244,7 @@ test "panic Markdown semantic attachment rejects source_document after disposal"
     ),
     "paragraph\n",
   )
-  let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-    parser,
-  )
+  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
   attachment.dispose()
   ignore(attachment.source_document())
 }
@@ -312,12 +296,8 @@ test "Markdown semantic attachment preserves empty-label origins across fresh lo
       new_end,
     ) = case
     let parser = @reactive.ReactiveParser(source_id, initial, @cst.language)
-    let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-      parser,
-    )
-    let fresh_initial = @markdown.parse(initial, source_id~)
-      .semantic_read()
-      .ir()
+    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
+    let fresh_initial = @markdown.parse(initial, source_id~).ir()
     let keyed_initial = attachment.document()
     assert_eq(keyed_initial, fresh_initial)
     match
@@ -325,16 +305,14 @@ test "Markdown semantic attachment preserves empty-label origins across fresh lo
         keyed_initial,
       ) {
       Some(origin) => {
-        assert_eq(origin.start(), initial_offset)
-        assert_eq(origin.end(), initial_offset)
+        assert_eq(origin.start, initial_offset)
+        assert_eq(origin.end, initial_offset)
       }
       None => fail("expected preserved empty-label origin on initial parse")
     }
 
     apply_test_edit(parser, TestEdit::insert(0, 8), prefixed)
-    let fresh_prefixed = @markdown.parse(prefixed, source_id~)
-      .semantic_read()
-      .ir()
+    let fresh_prefixed = @markdown.parse(prefixed, source_id~).ir()
     let keyed_prefixed = attachment.document()
     assert_eq(keyed_prefixed, fresh_prefixed)
     match
@@ -342,8 +320,8 @@ test "Markdown semantic attachment preserves empty-label origins across fresh lo
         keyed_prefixed,
       ) {
       Some(origin) => {
-        assert_eq(origin.start(), prefixed_offset)
-        assert_eq(origin.end(), prefixed_offset)
+        assert_eq(origin.start, prefixed_offset)
+        assert_eq(origin.end, prefixed_offset)
       }
       None => fail("expected preserved empty-label origin after prefix insert")
     }
@@ -353,9 +331,7 @@ test "Markdown semantic attachment preserves empty-label origins across fresh lo
       TestEdit::replace(edit_start, old_end, new_end),
       edited_dest,
     )
-    let fresh_edited = @markdown.parse(edited_dest, source_id~)
-      .semantic_read()
-      .ir()
+    let fresh_edited = @markdown.parse(edited_dest, source_id~).ir()
     let keyed_edited = attachment.document()
     assert_eq(keyed_edited, fresh_edited)
     match
@@ -363,8 +339,8 @@ test "Markdown semantic attachment preserves empty-label origins across fresh lo
         keyed_edited,
       ) {
       Some(origin) => {
-        assert_eq(origin.start(), prefixed_offset)
-        assert_eq(origin.end(), prefixed_offset)
+        assert_eq(origin.start, prefixed_offset)
+        assert_eq(origin.end, prefixed_offset)
       }
       None =>
         fail("expected preserved empty-label origin after destination edit")

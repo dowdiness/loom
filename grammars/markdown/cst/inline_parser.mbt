@@ -1747,8 +1747,8 @@ fn parse_indexed_inline_autolink(
     abort("indexed autolink did not reach its opening angle")
   }
   let kind = match candidate.kind {
-    @inline_angle.InlineAngleKind::UriAutolink => @syntax.UriAutolinkNode
-    @inline_angle.InlineAngleKind::EmailAutolink => @syntax.EmailAutolinkNode
+    @inline_angle.InlineAngleKind::Uri => @syntax.UriAutolinkNode
+    @inline_angle.InlineAngleKind::Email => @syntax.EmailAutolinkNode
     @inline_angle.InlineAngleKind::InlineHtmlAngle => @syntax.InlineHtmlNode
   }
   let _ = ctx.node(kind, fn() {

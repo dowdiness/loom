@@ -1,9 +1,17 @@
 ///|
+pub using @ir {
+  type Extensions,
+  type LinkReferenceForm,
+  type AutolinkKind,
+  type HardBreakSurface,
+}
+
+///|
 /// A detached Markdown document from one complete parser snapshot.
 ///
 /// The document owns source text, diagnostics, and its complete semantic root.
 /// It does not retain a parser runtime or require one for later reads.
-pub struct MarkdownDocument {
+pub struct Document {
   priv source_id : @diagnostic.SourceId
   priv source : String
   priv diagnostics : @loom.DiagnosticSet
@@ -20,7 +28,7 @@ pub fn parse(
   source : String,
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
-) -> MarkdownDocument {
+) -> Document {
   let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @ir.from_cst(source_id, cst, source, Some(diagnostics), extensions~)
   { source_id, source, diagnostics, ir, node_marker: Ref::Ref(()), }
@@ -28,10 +36,10 @@ pub fn parse(
 
 ///|
 /// Build a document from one parser-owned complete snapshot.
-fn markdown_document_from_snapshot(
+fn document_from_snapshot(
   snapshot : @loom.ParseSnapshot,
   ir : @ir.Node,
-) -> MarkdownDocument {
+) -> Document {
   {
     source_id: snapshot.source_id,
     source: snapshot.source,
@@ -42,54 +50,56 @@ fn markdown_document_from_snapshot(
 }
 
 ///|
-pub fn MarkdownDocument::source_id(
-  self : MarkdownDocument,
-) -> @diagnostic.SourceId {
+pub fn Document::source_id(self : Document) -> @diagnostic.SourceId {
   self.source_id
 }
 
 ///|
-pub fn MarkdownDocument::source(self : MarkdownDocument) -> String {
+pub fn Document::source(self : Document) -> String {
   self.source
 }
 
 ///|
-pub fn MarkdownDocument::diagnostics(
-  self : MarkdownDocument,
-) -> @loom.DiagnosticSet {
+pub fn Document::diagnostics(self : Document) -> @loom.DiagnosticSet {
   self.diagnostics
 }
 
 ///|
-/// Return a detached advanced semantic read over this document's retained root.
-pub fn MarkdownDocument::semantic_read(
-  self : MarkdownDocument,
-) -> MarkdownSemanticRead {
-  { document: self, ir: self.ir, }
-}
-
-///|
-/// One detached semantic read of a source-aware Markdown document.
-pub struct MarkdownSemanticRead {
-  priv document : MarkdownDocument
-  priv ir : @ir.Node
-}
-
-///|
-pub fn MarkdownSemanticRead::ir(self : MarkdownSemanticRead) -> @ir.Node {
+/// Return the underlying semantic IR root for advanced consumers.
+pub fn Document::ir(self : Document) -> @ir.Node {
   self.ir
 }
 
 ///|
-/// Return the stable opaque root node for this advanced semantic read.
-pub fn MarkdownSemanticRead::root(self : MarkdownSemanticRead) -> MarkdownNode {
-  { document_marker: self.document.node_marker, node: self.ir, }
+/// Render this detached Markdown document as HTML.
+///
+/// Raw HTML is escaped by default.
+pub fn Document::html(self : Document) -> String {
+  @ir.to_commonmark_html(self.ir)
+}
+
+///|
+/// Convert this detached document to the editor-facing `@ast.Block` projection.
+pub fn Document::to_block(self : Document) -> @ast.Block {
+  @ir.to_block_with_source(self.ir, Some(self.source))
+}
+
+///|
+/// Convert this detached document to mdast-shaped JSON with unist positions.
+pub fn Document::to_mdast_json(self : Document) -> Json {
+  @ir.to_mdast_json_with_positions(self.ir, self.source)
+}
+
+///|
+/// Preserve the exact source spelling represented by this detached document.
+pub fn Document::preserve_rewrite(self : Document) -> String {
+  @ir.preserve_rewrite(self.ir, self.source)
 }
 
 ///|
 /// The semantic region a source-aware consumer may rewrite.
 #derive(Eq, Debug)
-pub(all) enum MarkdownSemanticSelectionKind {
+pub(all) enum SelectionKind {
   WholeNode
   Content
   Destination
@@ -98,17 +108,28 @@ pub(all) enum MarkdownSemanticSelectionKind {
 }
 
 ///|
-/// An opaque source selection retained from one `MarkdownSemanticRead`.
-pub struct MarkdownSemanticSelection {
-  priv read : MarkdownSemanticRead
+/// An opaque source selection retained from one `Document`.
+pub struct Selection {
+  priv document : Document
   priv origin : @ir.Origin
 }
 
 ///|
-fn markdown_semantic_selection_origin(
-  node : @ir.Node,
-  kind : MarkdownSemanticSelectionKind,
-) -> @ir.Origin? {
+/// Rewrite this source-owned selection without accepting a free origin.
+pub fn Selection::rewrite(
+  self : Selection,
+  replacement_text~ : String,
+) -> String {
+  @ir.local_transform_rewrite(
+    self.document.ir,
+    self.document.source,
+    target_origin=self.origin,
+    replacement_text~,
+  )
+}
+
+///|
+fn selection_origin(node : @ir.Node, kind : SelectionKind) -> @ir.Origin? {
   match kind {
     WholeNode => Some(node.origin())
     Content =>
@@ -133,16 +154,16 @@ fn markdown_semantic_selection_origin(
 
 ///|
 /// Return the source span of a node produced by this exact document snapshot.
-pub fn MarkdownDocument::source_span(
-  self : MarkdownDocument,
-  node : MarkdownNode,
+pub fn Document::source_span(
+  self : Document,
+  node : Node,
 ) -> @diagnostic.SourceSpan? {
   guard physical_equal(self.node_marker, node.document_marker) else {
     return None
   }
   let origin = node.node.origin()
   let range = try
-    @diagnostic.TextRange::from_offsets(origin.start(), origin.end())
+    @diagnostic.TextRange::from_offsets(origin.start, origin.end)
   catch {
     _ => abort("invalid retained Markdown node origin")
   } noraise {
@@ -153,71 +174,23 @@ pub fn MarkdownDocument::source_span(
 
 ///|
 /// Select one source-owned semantic region from a node in this document.
-pub fn MarkdownDocument::selection(
-  self : MarkdownDocument,
-  node : MarkdownNode,
-  kind~ : MarkdownSemanticSelectionKind,
-) -> MarkdownSemanticSelection? {
+pub fn Document::selection(
+  self : Document,
+  node : Node,
+  kind~ : SelectionKind,
+) -> Selection? {
   guard physical_equal(self.node_marker, node.document_marker) else {
     return None
   }
-  match markdown_semantic_selection_origin(node.node, kind) {
-    Some(origin) => Some({ read: self.semantic_read(), origin, })
+  match selection_origin(node.node, kind) {
+    Some(origin) => Some({ document: self, origin, })
     None => None
   }
 }
 
 ///|
-/// Select one source-owned semantic region from a node in this read.
-pub fn MarkdownSemanticRead::selection(
-  self : MarkdownSemanticRead,
-  node : MarkdownNode,
-  kind~ : MarkdownSemanticSelectionKind,
-) -> MarkdownSemanticSelection? {
-  self.document.selection(node, kind~)
-}
-
-///|
-/// Convert a detached read to the legacy editor-facing @ast.Block projection.
-pub fn markdown_semantic_read_to_block(
-  read : MarkdownSemanticRead,
-) -> @ast.Block {
-  @ir.to_block_with_source(read.ir, Some(read.document.source))
-}
-
-///|
-/// Convert a detached read to mdast-shaped JSON with unist positions.
-pub fn markdown_semantic_read_to_mdast_json_with_positions(
-  read : MarkdownSemanticRead,
-) -> Json {
-  @ir.to_mdast_json_with_positions(read.ir, read.document.source)
-}
-
-///|
-/// Preserve the exact source spelling represented by a detached read.
-pub fn markdown_semantic_read_preserve_rewrite(
-  read : MarkdownSemanticRead,
-) -> String {
-  @ir.preserve_rewrite(read.ir, read.document.source)
-}
-
-///|
-/// Rewrite a source-owned selection without accepting a free origin.
-pub fn markdown_semantic_read_local_transform_rewrite(
-  selection : MarkdownSemanticSelection,
-  replacement_text~ : String,
-) -> String {
-  @ir.local_transform_rewrite(
-    selection.read.ir,
-    selection.read.document.source,
-    target_origin=selection.origin,
-    replacement_text~,
-  )
-}
-
-///|
 /// Resolve the source snapshot owned by this detached document.
-pub impl @diagnostic.SourceResolver for MarkdownDocument with fn resolve_source(
+pub impl @diagnostic.SourceResolver for Document with fn resolve_source(
   self,
   source_id,
 ) {
@@ -232,14 +205,10 @@ pub impl @diagnostic.SourceResolver for MarkdownDocument with fn resolve_source(
 }
 
 ///|
-pub extend MarkdownDocument with @dowdiness/diagnostic.SourceResolver::{
-  resolve_source,
-}
+pub extend Document with @dowdiness/diagnostic.SourceResolver::{resolve_source}
 
 ///|
-pub extend MarkdownSemanticSelectionKind with @moonbitlang/core/debug.Debug::{
-  to_repr,
-}
+pub extend SelectionKind with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend MarkdownSemanticSelectionKind with Eq::{equal, not_equal}
+pub extend SelectionKind with Eq::{equal, not_equal}

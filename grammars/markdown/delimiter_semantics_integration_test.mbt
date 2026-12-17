@@ -16,7 +16,7 @@ fn delimiter_integration_origin_source(
   source : String,
   origin : @ir.Origin,
 ) -> String {
-  source[origin.start():origin.end()].to_owned()
+  source[origin.start:origin.end].to_owned()
 }
 
 ///|
@@ -46,8 +46,8 @@ fn assert_delimiter_integration_text(
   node : @ir.Node,
   expected : String,
 ) -> Unit raise {
-  inspect(node.kind_tag(), content="Text")
-  match node.text_value() {
+  inspect(ir_kind_tag(node), content="Text")
+  match ir_text_value(node) {
     Some(value) => inspect(value, content=expected)
     None => fail("expected delimiter integration text node")
   }
@@ -110,7 +110,7 @@ test "delimiter integration: underscore emphasis and strong origins retain spell
       [paragraph] =>
         match paragraph.children() {
           [emphasis] => {
-            inspect(emphasis.kind_tag(), content=expected_kind)
+            inspect(ir_kind_tag(emphasis), content=expected_kind)
             assert_delimiter_integration_origins(
               source, emphasis, expected_full, expected_content,
             )
@@ -132,7 +132,7 @@ test "delimiter integration: partial runs retain literal and matched origins" {
       match paragraph.children() {
         [literal, bold] => {
           assert_delimiter_integration_text(opener_source, literal, "*")
-          inspect(bold.kind_tag(), content="Bold")
+          inspect(ir_kind_tag(bold), content="Bold")
           assert_delimiter_integration_origins(
             opener_source, bold, "**foo**", "foo",
           )
@@ -148,7 +148,7 @@ test "delimiter integration: partial runs retain literal and matched origins" {
     [paragraph] =>
       match paragraph.children() {
         [bold, literal] => {
-          inspect(bold.kind_tag(), content="Bold")
+          inspect(ir_kind_tag(bold), content="Bold")
           assert_delimiter_integration_origins(
             closer_source, bold, "**foo**", "foo",
           )
@@ -169,13 +169,13 @@ test "delimiter integration: triple runs nest origins from the inside out" {
     [paragraph] =>
       match paragraph.children() {
         [italic] => {
-          inspect(italic.kind_tag(), content="Italic")
+          inspect(ir_kind_tag(italic), content="Italic")
           assert_delimiter_integration_origins(
             source, italic, "***foo***", "**foo**",
           )
           match italic.children() {
             [bold] => {
-              inspect(bold.kind_tag(), content="Bold")
+              inspect(ir_kind_tag(bold), content="Bold")
               assert_delimiter_integration_origins(
                 source, bold, "**foo**", "foo",
               )
@@ -199,7 +199,7 @@ test "delimiter integration: links scope delimiters and code spans stay opaque" 
       match paragraph.children() {
         [literal, link] => {
           assert_delimiter_integration_text(link_source, literal, "*")
-          inspect(link.kind_tag(), content="Link")
+          inspect(ir_kind_tag(link), content="Link")
           inspect(
             delimiter_integration_origin_source(link_source, link.origin()),
             content="[bar*](/url)",
@@ -229,14 +229,14 @@ test "delimiter integration: links scope delimiters and code spans stay opaque" 
     [paragraph] =>
       match paragraph.children() {
         [italic] => {
-          inspect(italic.kind_tag(), content="Italic")
+          inspect(ir_kind_tag(italic), content="Italic")
           assert_delimiter_integration_origins(
             code_source, italic, "_a `_`_", "a `_`",
           )
           match italic.children() {
             [text, inline_code] => {
               assert_delimiter_integration_text(code_source, text, "a ")
-              inspect(inline_code.kind_tag(), content="InlineCode")
+              inspect(ir_kind_tag(inline_code), content="InlineCode")
               assert_delimiter_integration_origins(
                 code_source, inline_code, "`_`", "_",
               )

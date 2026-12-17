@@ -52,15 +52,15 @@ pub fn to_mdast_json_with_positions(Node, String) -> @json.Json
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum AutolinkKind {
-  UriAutolink
-  EmailAutolink
+  Uri
+  Email
 }
 pub fn AutolinkKind::equal(Self, Self) -> Bool
 pub fn AutolinkKind::not_equal(Self, Self) -> Bool
 pub fn AutolinkKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) enum CanonicalFormatFailure {
+pub enum CanonicalFormatFailure {
   ExpectedDocument
   OpaqueNode(CanonicalOpaqueKind, Origin?)
   Unrepresentable
@@ -71,7 +71,7 @@ pub fn CanonicalFormatFailure::not_equal(Self, Self) -> Bool
 pub fn CanonicalFormatFailure::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) enum CanonicalOpaqueKind {
+pub enum CanonicalOpaqueKind {
   Raw
   Recovered
   Unsupported
@@ -100,7 +100,7 @@ pub fn HardBreakSurface::not_equal(Self, Self) -> Bool
 pub fn HardBreakSurface::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) enum HtmlRenderError {
+pub enum HtmlRenderError {
   RawHtmlRejected(RawHtmlSurface, Origin)
 }
 pub fn HtmlRenderError::equal(Self, Self) -> Bool
@@ -115,17 +115,17 @@ pub fn IncrementalUpdater::update(Self, @loom.ParseSnapshot) -> (Node, Array[Int
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LinkReferenceForm {
-  InlineLinkForm
-  FullReferenceLinkForm
-  CollapsedReferenceLinkForm
-  ShortcutReferenceLinkForm
+  Inline
+  FullReference
+  CollapsedReference
+  ShortcutReference
 }
 pub fn LinkReferenceForm::equal(Self, Self) -> Bool
 pub fn LinkReferenceForm::not_equal(Self, Self) -> Bool
 pub fn LinkReferenceForm::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) struct LinkSurface {
+pub struct LinkSurface {
   form : LinkReferenceForm
   label_origin : Origin?
   reference_label_origin : Origin?
@@ -145,28 +145,19 @@ pub fn Node::content_origin(Self) -> Origin?
 pub fn Node::destination_origin(Self) -> Origin?
 pub fn Node::diagnostics(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
 pub fn Node::equal(Self, Self) -> Bool
-pub fn Node::heading_depth(Self) -> Int32?
-pub fn Node::is_raw(Self) -> Bool
-pub fn Node::is_recovered(Self) -> Bool
-pub fn Node::is_unsupported(Self) -> Bool
-pub fn Node::kind_tag(Self) -> String
 pub fn Node::label_origin(Self) -> Origin?
-pub fn Node::list_marker(Self) -> @token.UnorderedListMarker?
 pub fn Node::not_equal(Self, Self) -> Bool
 pub fn Node::origin(Self) -> Origin
-pub fn Node::spread(Self) -> Bool?
-pub fn Node::text_value(Self) -> String?
 pub fn Node::to_repr(Self) -> @debug.Repr
 pub fn Node::view(Self) -> View
 
 #derive(Eq, @debug.Debug)
 pub struct Origin {
-  // private fields
+  start : Int32
+  end : Int32
 }
-pub fn Origin::end(Self) -> Int32
 pub fn Origin::equal(Self, Self) -> Bool
 pub fn Origin::not_equal(Self, Self) -> Bool
-pub fn Origin::start(Self) -> Int32
 pub fn Origin::to_repr(Self) -> @debug.Repr
 
 pub struct ProjectionAttachment {
@@ -188,7 +179,7 @@ pub fn RawHtmlPolicy::not_equal(Self, Self) -> Bool
 pub fn RawHtmlPolicy::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) enum RawHtmlSurface {
+pub enum RawHtmlSurface {
   RawHtmlBlock
   RawHtmlInline
 }
@@ -206,16 +197,15 @@ pub fn ReactiveSession::read(Self) -> Node
 
 #derive(Eq, @debug.Debug)
 pub struct Task {
-  // private fields
+  checked : Bool
+  marker_origin : Origin
 }
-pub fn Task::checked(Self) -> Bool
 pub fn Task::equal(Self, Self) -> Bool
-pub fn Task::marker_origin(Self) -> Origin
 pub fn Task::not_equal(Self, Self) -> Bool
 pub fn Task::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub(all) enum View {
+pub enum View {
   Document
   Heading(depth~ : Int32)
   Paragraph
@@ -228,8 +218,8 @@ pub(all) enum View {
   HtmlBlock(value~ : String)
   ThematicBreak
   Text(value~ : String)
-  Bold
-  Italic
+  Strong
+  Emphasis
   InlineCode(value~ : String)
   Link(destination~ : String, title~ : String?, surface~ : LinkSurface)
   Image(destination~ : String, title~ : String?, surface~ : LinkSurface)

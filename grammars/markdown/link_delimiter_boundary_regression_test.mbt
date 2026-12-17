@@ -24,8 +24,8 @@ fn link_delimiter_boundary_commonmark_html(ir : @ir.Node) -> String {
 fn assert_link_delimiter_boundary_has_no_raw_or_recovered(
   node : @ir.Node,
 ) -> Unit raise {
-  assert_false(node.is_raw())
-  assert_false(node.is_recovered())
+  assert_false(ir_is_raw(node))
+  assert_false(ir_is_recovered(node))
   for child in node.children() {
     assert_link_delimiter_boundary_has_no_raw_or_recovered(child)
   }

@@ -10,23 +10,23 @@ fn document_update_replace(
 
 ///|
 fn document_update_match_indexes(
-  update : MarkdownDocumentUpdate,
-  previous : MarkdownPreviousUpdate?,
+  update : DocumentUpdate,
+  previous : PreviousUpdate?,
 ) -> Array[Int32?] {
   update
   .top_level_blocks(previous~)
-  .map(block => block.matched_previous_block_index())
+  .map(block => block.matched_previous_block_index)
 }
 
 ///|
 fn assert_document_update_matches_direct(
   parser : @reactive.ReactiveParser,
-  update : MarkdownDocumentUpdate,
+  update : DocumentUpdate,
   extensions : @ir.Extensions,
 ) -> Unit raise {
   let snapshot = parser.snapshot().read_or_abort()
   let direct = @ir.from_syntax_snapshot(snapshot, extensions~)
-  assert_eq(update.document().semantic_read().ir(), direct)
+  assert_eq(update.document().ir(), direct)
   assert_eq(
     update.top_level_blocks(previous=None).length(),
     direct.children().length(),
@@ -41,7 +41,7 @@ test "document updates gate matches by the accepted direct previous update" {
     source,
     @cst.language,
   )
-  let updates = MarkdownDocumentUpdates(parser)
+  let updates = DocumentUpdates(parser)
 
   let initial = updates.document_update()
   assert_eq(document_update_match_indexes(initial, None), [None, None])
@@ -71,7 +71,7 @@ test "document updates expose only unchanged direct-previous blocks" {
     source,
     @cst.language,
   )
-  let updates = MarkdownDocumentUpdates(parser)
+  let updates = DocumentUpdates(parser)
   let initial = updates.document_update()
 
   let beta = source.find("Beta").unwrap()
@@ -94,13 +94,13 @@ test "document updates reject a previous update from another producer" {
     source,
     @cst.language,
   )
-  let first = MarkdownDocumentUpdates(first_parser).document_update()
+  let first = DocumentUpdates(first_parser).document_update()
   let replacement_parser = @reactive.ReactiveParser(
     @diagnostic.SourceId("document-update-replacement-producer"),
     source,
     @cst.language,
   )
-  let replacement = MarkdownDocumentUpdates(replacement_parser).document_update()
+  let replacement = DocumentUpdates(replacement_parser).document_update()
   assert_eq(
     document_update_match_indexes(replacement, Some(first.as_previous())),
     [None, None],
@@ -115,7 +115,7 @@ test "document updates hide matches for insert delete move and definitions" {
     source,
     @cst.language,
   )
-  let updates = MarkdownDocumentUpdates(parser)
+  let updates = DocumentUpdates(parser)
   let initial = updates.document_update()
 
   let insertion = source.find("Beta").unwrap()
@@ -171,7 +171,7 @@ test "document updates preserve task semantics and recover after fallback" {
     source,
     @cst.language,
   )
-  let updates = MarkdownDocumentUpdates(parser, extensions~)
+  let updates = DocumentUpdates(parser, extensions~)
   let initial = updates.document_update()
   assert_document_update_matches_direct(parser, initial, extensions)
 
@@ -210,7 +210,7 @@ test "document updates fail closed for moves and duplicate block content" {
     source,
     @cst.language,
   )
-  let updates = MarkdownDocumentUpdates(parser)
+  let updates = DocumentUpdates(parser)
   let initial = updates.document_update()
   let moved_source = "Same.\n\nSame.\n\nMiddle.\n"
   apply_test_edit(
@@ -234,7 +234,7 @@ test "document updates hide matches while diagnostics are present" {
     source,
     @cst.language,
   )
-  let updates = MarkdownDocumentUpdates(parser)
+  let updates = DocumentUpdates(parser)
   let initial = updates.document_update()
   // With immutable DiagnosticSet, a parser with diagnostics is created via a language that reports one.
   let diag_lang : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
@@ -261,7 +261,7 @@ test "document updates hide matches while diagnostics are present" {
     source,
     diag_lang,
   )
-  let diag_updates = MarkdownDocumentUpdates(diag_parser)
+  let diag_updates = DocumentUpdates(diag_parser)
   let diag_initial = diag_updates.document_update()
   diag_parser.replace_source(source + "!")
   let dirty = diag_updates.document_update()
@@ -277,9 +277,9 @@ test "document update nodes belong only to their update document" {
   let source = "Alpha.\n\nBeta.\n"
   let source_id = @diagnostic.SourceId("document-update-node-membership")
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
-  let update = MarkdownDocumentUpdates(parser).document_update()
+  let update = DocumentUpdates(parser).document_update()
   let document = update.document()
-  let node = update.top_level_blocks(previous=None)[0].node()
+  let node = update.top_level_blocks(previous=None)[0].node
   assert_true(document.source_span(node) is Some(_))
   assert_true(parse(source, source_id~).source_span(node) is None)
 }
@@ -293,8 +293,6 @@ test "lightweight nodes require their document for source queries" {
 
   let second = parse("Alpha.\n", source_id~)
   assert_true(second.source_span(node) is None)
-  assert_true(node.view() is MarkdownNodeView::Paragraph)
-  assert_true(
-    node.children()[0].view() is MarkdownNodeView::Text(value="Alpha."),
-  )
+  assert_true(node.view() is NodeView::Paragraph)
+  assert_true(node.children()[0].view() is NodeView::Text(value="Alpha."))
 }

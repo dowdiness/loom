@@ -231,7 +231,7 @@ test "typed angle CST lowers at the MarkdownIR seam with source origins" {
         [uri, space1, email, space2, html] => {
           match uri.node {
             Autolink(
-              UriAutolink,
+              Uri,
               "https://example.test/a\\b",
               "https://example.test/a%5Cb",
               Some(label_origin),
@@ -252,7 +252,7 @@ test "typed angle CST lowers at the MarkdownIR seam with source origins" {
           assert_eq(space1.text_value(), Some(" "))
           match email.node {
             Autolink(
-              EmailAutolink,
+              Email,
               "foo@bar.example",
               "mailto:foo@bar.example",
               Some(label_origin),

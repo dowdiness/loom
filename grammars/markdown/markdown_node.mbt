@@ -1,36 +1,10 @@
 ///|
-/// stable semantic form retained by a Markdown link or image.
-#derive(Eq, Debug)
-pub(all) enum MarkdownReferenceForm {
-  Inline
-  FullReference
-  CollapsedReference
-  ShortcutReference
-}
-
-///|
-/// semantic kind of an autolink.
-#derive(Eq, Debug)
-pub(all) enum MarkdownAutolinkKind {
-  Uri
-  Email
-}
-
-///|
-/// source form retained for a hard line break.
-#derive(Eq, Debug)
-pub(all) enum MarkdownHardBreakForm {
-  TrailingSpaces(Int32)
-  Backslash
-}
-
-///|
-/// exhaustive public read view of one Markdown semantic node.
+/// Exhaustive public read view of one Markdown semantic node.
 ///
-/// Children and source attachment stay on `MarkdownNode`; the view contains
+/// Children and source attachment stay on `Node`; the view contains
 /// only the semantic and rendering metadata needed to interpret this node.
 #derive(Eq, Debug)
-pub(all) enum MarkdownNodeView {
+pub enum NodeView {
   Document
   Heading(depth~ : Int32)
   Paragraph
@@ -57,21 +31,17 @@ pub(all) enum MarkdownNodeView {
   Link(
     destination~ : String,
     title~ : String?,
-    reference_form~ : MarkdownReferenceForm,
+    reference_form~ : @ir.LinkReferenceForm,
   )
   Image(
     destination~ : String,
     title~ : String?,
-    reference_form~ : MarkdownReferenceForm,
+    reference_form~ : @ir.LinkReferenceForm,
   )
-  Autolink(
-    kind~ : MarkdownAutolinkKind,
-    display~ : String,
-    destination~ : String,
-  )
+  Autolink(kind~ : @ir.AutolinkKind, display~ : String, destination~ : String)
   InlineHtml(value~ : String)
   SoftBreak
-  HardBreak(form~ : MarkdownHardBreakForm)
+  HardBreak(form~ : @ir.HardBreakSurface)
   Unsupported(message~ : String)
   Raw(value~ : String)
   Recovered(value~ : String)
@@ -79,27 +49,27 @@ pub(all) enum MarkdownNodeView {
 
 ///|
 /// Detached, opaque semantic node owned by one document snapshot.
-pub(all) struct MarkdownNode {
+pub struct Node {
   priv document_marker : Ref[Unit]
   priv node : @ir.Node
 }
 
 ///|
 /// Return this detached document's retained semantic root.
-pub fn MarkdownDocument::root(self : MarkdownDocument) -> MarkdownNode {
+pub fn Document::root(self : Document) -> Node {
   { document_marker: self.node_marker, node: self.ir, }
 }
 
 ///|
 /// Return the exhaustive typed view of this node.
-pub fn MarkdownNode::view(self : MarkdownNode) -> MarkdownNodeView {
-  markdown_node_view_from_ir(self.node.view())
+pub fn Node::view(self : Node) -> NodeView {
+  node_view_from_ir(self.node.view())
 }
 
 ///|
 /// Return detached opaque child nodes.
-pub fn MarkdownNode::children(self : MarkdownNode) -> Array[MarkdownNode] {
-  Array::from_iter(
+pub fn Node::children(self : Node) -> ReadOnlyArray[Node] {
+  ReadOnlyArray::from_iter(
     self.node
     .children()
     .iter()
@@ -108,104 +78,50 @@ pub fn MarkdownNode::children(self : MarkdownNode) -> Array[MarkdownNode] {
 }
 
 ///|
-fn markdown_reference_form_from_ir(
-  form : @ir.LinkReferenceForm,
-) -> MarkdownReferenceForm {
-  match form {
-    InlineLinkForm => Inline
-    FullReferenceLinkForm => FullReference
-    CollapsedReferenceLinkForm => CollapsedReference
-    ShortcutReferenceLinkForm => ShortcutReference
-  }
-}
-
-///|
-fn markdown_node_view_from_ir(view : @ir.View) -> MarkdownNodeView {
+fn node_view_from_ir(view : @ir.View) -> NodeView {
   match view {
-    @ir.View::Document => MarkdownNodeView::Document
-    Heading(depth~) => MarkdownNodeView::Heading(depth~)
-    Paragraph => MarkdownNodeView::Paragraph
-    BlockQuote => MarkdownNodeView::BlockQuote
-    UnorderedList(spread~, marker~) =>
-      MarkdownNodeView::UnorderedList(spread~, marker~)
-    OrderedList(spread~, marker~) =>
-      MarkdownNodeView::OrderedList(spread~, marker~)
+    @ir.View::Document => NodeView::Document
+    Heading(depth~) => NodeView::Heading(depth~)
+    Paragraph => NodeView::Paragraph
+    BlockQuote => NodeView::BlockQuote
+    UnorderedList(spread~, marker~) => NodeView::UnorderedList(spread~, marker~)
+    OrderedList(spread~, marker~) => NodeView::OrderedList(spread~, marker~)
     ListItem(spread~, marker~, task~) =>
-      MarkdownNodeView::ListItem(
+      NodeView::ListItem(
         spread~,
         marker~,
-        task_checked=task.map(task => task.checked()),
+        task_checked=task.map(task => task.checked),
       )
     OrderedListItem(spread~, marker~, task~) =>
-      MarkdownNodeView::OrderedListItem(
+      NodeView::OrderedListItem(
         spread~,
         marker~,
-        task_checked=task.map(task => task.checked()),
+        task_checked=task.map(task => task.checked),
       )
-    CodeBlock(info~, value~) => MarkdownNodeView::CodeBlock(info~, value~)
-    HtmlBlock(value~) => MarkdownNodeView::HtmlBlock(value~)
-    ThematicBreak => MarkdownNodeView::ThematicBreak
-    Text(value~) => MarkdownNodeView::Text(value~)
-    Bold => MarkdownNodeView::Strong
-    Italic => MarkdownNodeView::Emphasis
-    InlineCode(value~) => MarkdownNodeView::InlineCode(value~)
+    CodeBlock(info~, value~) => NodeView::CodeBlock(info~, value~)
+    HtmlBlock(value~) => NodeView::HtmlBlock(value~)
+    ThematicBreak => NodeView::ThematicBreak
+    Text(value~) => NodeView::Text(value~)
+    Strong => NodeView::Strong
+    Emphasis => NodeView::Emphasis
+    InlineCode(value~) => NodeView::InlineCode(value~)
     Link(destination~, title~, surface~) =>
-      MarkdownNodeView::Link(
-        destination~,
-        title~,
-        reference_form=markdown_reference_form_from_ir(surface.form),
-      )
+      NodeView::Link(destination~, title~, reference_form=surface.form)
     Image(destination~, title~, surface~) =>
-      MarkdownNodeView::Image(
-        destination~,
-        title~,
-        reference_form=markdown_reference_form_from_ir(surface.form),
-      )
+      NodeView::Image(destination~, title~, reference_form=surface.form)
     Autolink(kind~, display~, destination~, ..) =>
-      MarkdownNodeView::Autolink(
-        kind=match kind {
-          UriAutolink => MarkdownAutolinkKind::Uri
-          EmailAutolink => MarkdownAutolinkKind::Email
-        },
-        display~,
-        destination~,
-      )
-    InlineHtml(value~) => MarkdownNodeView::InlineHtml(value~)
-    SoftBreak => MarkdownNodeView::SoftBreak
-    HardBreak(surface~) =>
-      MarkdownNodeView::HardBreak(
-        form=match surface {
-          @ir.HardBreakSurface::TrailingSpaces(count) =>
-            MarkdownHardBreakForm::TrailingSpaces(count)
-          Backslash => MarkdownHardBreakForm::Backslash
-        },
-      )
-    Unsupported(message~) => MarkdownNodeView::Unsupported(message~)
-    Raw(value~) => MarkdownNodeView::Raw(value~)
-    Recovered(value~) => MarkdownNodeView::Recovered(value~)
+      NodeView::Autolink(kind~, display~, destination~)
+    InlineHtml(value~) => NodeView::InlineHtml(value~)
+    SoftBreak => NodeView::SoftBreak
+    HardBreak(surface~) => NodeView::HardBreak(form=surface)
+    Unsupported(message~) => NodeView::Unsupported(message~)
+    Raw(value~) => NodeView::Raw(value~)
+    Recovered(value~) => NodeView::Recovered(value~)
   }
 }
 
 ///|
-pub extend MarkdownAutolinkKind with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend NodeView with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend MarkdownAutolinkKind with Eq::{equal, not_equal}
-
-///|
-pub extend MarkdownHardBreakForm with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend MarkdownHardBreakForm with Eq::{equal, not_equal}
-
-///|
-pub extend MarkdownNodeView with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend MarkdownNodeView with Eq::{equal, not_equal}
-
-///|
-pub extend MarkdownReferenceForm with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend MarkdownReferenceForm with Eq::{equal, not_equal}
+pub extend NodeView with Eq::{equal, not_equal}

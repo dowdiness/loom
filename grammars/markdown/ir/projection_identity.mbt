@@ -416,8 +416,8 @@ fn MarkdownIdentityLeaf::projection_leaf(
   self : MarkdownIdentityLeaf,
 ) -> @projection.LeafSpan {
   let range = @diagnostic.TextRange::from_offsets(
-    self.anchor.start(),
-    self.anchor.end(),
+    self.anchor.start,
+    self.anchor.end,
   ) catch {
     _ => abort("invalid MarkdownIROrigin range")
   }
@@ -553,8 +553,8 @@ fn normalized_link_label_node_fingerprint(ir : Node) -> String {
       append_key_component(
         buf,
         match kind {
-          UriAutolink => "uri"
-          EmailAutolink => "email"
+          Uri => "uri"
+          Email => "email"
         },
       )
       append_key_component(buf, display)

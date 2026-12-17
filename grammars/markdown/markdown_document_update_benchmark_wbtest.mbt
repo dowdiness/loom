@@ -30,7 +30,7 @@ fn benchmark_document_update_cycle(
     initial,
     @cst.language,
   )
-  let updates = MarkdownDocumentUpdates(parser)
+  let updates = DocumentUpdates(parser)
   ignore(updates.document_update())
   let mut index = 0
   b.bench(() => {
