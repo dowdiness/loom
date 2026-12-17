@@ -262,36 +262,10 @@ fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
 }
 
 ///|
-test "markdown: realistic doc - lowering SyntaxNode -> Block" (b : @bench.T) {
-  let syntax = parse_to_syntax(realistic_markdown_doc())
-  b.bench(() => {
-    let ir = @ir.from_syntax(
-      @diagnostic.SourceId("markdown-benchmark-document"),
-      syntax,
-    )
-    let block = @ir.to_block(ir)
-    b.keep(block)
-  })
-}
-
-///|
 test "markdown: realistic doc - lowering SyntaxNode -> MarkdownIR -> Block" (
   b : @bench.T,
 ) {
   let syntax = parse_to_syntax(realistic_markdown_doc())
-  b.bench(() => {
-    let ir = @ir.from_syntax(
-      @diagnostic.SourceId("markdown-benchmark-document"),
-      syntax,
-    )
-    let block = @ir.to_block(ir)
-    b.keep(block)
-  })
-}
-
-///|
-test "markdown: 50x doc - lowering SyntaxNode -> Block" (b : @bench.T) {
-  let syntax = parse_to_syntax(scaled_markdown_doc(50))
   b.bench(() => {
     let ir = @ir.from_syntax(
       @diagnostic.SourceId("markdown-benchmark-document"),

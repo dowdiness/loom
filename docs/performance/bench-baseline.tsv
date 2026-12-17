@@ -187,7 +187,6 @@ full parse - let	2780.00
 full parse - nested let	6270.00
 incremental - let body edit	4150.00
 incremental - let init edit	4220.00
-markdown: recovery-parity-heavy doc - lowering SyntaxNode -> Block	235300.00
 markdown: recovery-parity-heavy doc - lowering SyntaxNode -> MarkdownIR -> Block	1070000.00
 perf residual: mixed 10k tokenize	6910000.00
 perf residual: mixed 10k CST	26670000.00
@@ -262,9 +261,7 @@ markdown: 100x (~2000 lines) - incremental	1710000.00
 markdown: realistic doc - full parse (CST)	102720.00
 markdown: realistic doc - full parse (CST+AST)	131320.00
 markdown: realistic doc - tokenize only	29210.00
-markdown: realistic doc - lowering SyntaxNode -> Block	20140.00
 markdown: realistic doc - lowering SyntaxNode -> MarkdownIR -> Block	86490.00
-markdown: 50x doc - lowering SyntaxNode -> Block	267480.00
 markdown: 50x doc - lowering SyntaxNode -> MarkdownIR -> Block	1160000.00
 markdown: realistic doc - incremental (edit paragraph)	85880.00
 markdown: realistic doc - incremental (edit heading)	61140.00
