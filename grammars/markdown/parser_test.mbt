@@ -214,35 +214,21 @@ test "parse cst: heading forms have distinct marker token kinds" {
 }
 
 ///|
-test "syntax kind: heading marker raw kinds remain stable and distinct" {
-  let atx_kind : @syntax.SyntaxKind = AtxHeadingMarkerToken
-  let setext_kind : @syntax.SyntaxKind = SetextHeadingUnderlineToken
-  inspect(atx_kind.to_raw().0, content="0")
-  inspect(setext_kind.to_raw().0, content="38")
-  let atx : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(@seam.RawKind(0))
-  let setext : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-    @seam.RawKind(38),
-  )
-  inspect(atx, content="AtxHeadingMarkerToken")
-  inspect(setext, content="SetextHeadingUnderlineToken")
+test "syntax kind: all raw kinds are contiguous and round-trip cleanly" {
+  let first_node = @syntax.DocumentNode.to_raw().0
+  assert_eq(first_node, 25)
+  for raw = 0; raw <= 45; raw = raw + 1 {
+    let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+      @seam.RawKind(raw),
+    )
+    assert_eq(kind.to_raw().0, raw)
+    assert_eq(kind.is_token(), raw < first_node)
+  }
+  assert_eq(@seam.FromRawKind::from_raw(@seam.RawKind(46)), @syntax.ErrorNode)
 }
 
 ///|
-test "syntax kind: emphasis CST shape uses append-only raw kinds" {
-  let star : @syntax.SyntaxKind = StarToken
-  let underscore : @syntax.SyntaxKind = UnderscoreToken
-  let delimiter : @syntax.SyntaxKind = EmphasisDelimiterToken
-  inspect(star.to_raw().0, content="5")
-  inspect(underscore.to_raw().0, content="39")
-  inspect(delimiter.to_raw().0, content="40")
-  inspect(
-    @syntax.SyntaxKind::from_raw(@seam.RawKind(39)),
-    content="UnderscoreToken",
-  )
-  inspect(
-    @syntax.SyntaxKind::from_raw(@seam.RawKind(40)),
-    content="EmphasisDelimiterToken",
-  )
+test "syntax kind: emphasis CST shape uses EmphasisDelimiterToken" {
   inspect(
     markdown_leaf_kind_signature("**bold**\n").join("|"),
     content="EmphasisDelimiterToken:\"*\"|EmphasisDelimiterToken:\"*\"|TextToken:\"bold\"|EmphasisDelimiterToken:\"*\"|EmphasisDelimiterToken:\"*\"|NewlineToken:\"\\n\"",
@@ -284,7 +270,7 @@ test "parse: ATX heading keeps unmatched emphasis literal at line ending" {
 }
 
 ///|
-test "parse: setext heading preserves legacy heading depth" {
+test "parse: setext heading depth" {
   inspect(
     @markdown.parse(
       "Foo\n---\n",
@@ -629,7 +615,7 @@ test "parse: blank-line blockquote indented code remains quoted child" {
 }
 
 ///|
-test "parse: blockquote preserves legacy text projection" {
+test "parse: blockquote text projection" {
   let block = @markdown.parse(
     "> quote\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
@@ -673,7 +659,7 @@ test "parse: blockquote lazy continuation stays in quoted paragraph CST" {
 }
 
 ///|
-test "parse: blockquote lazy continuation preserves legacy text projection" {
+test "parse: blockquote lazy continuation text projection" {
   let block = @markdown.parse(
     "> bar\nbaz\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
@@ -713,7 +699,7 @@ test "parse: blockquote lazy continuation rejects thematic break line" {
 }
 
 ///|
-test "parse: thematic break preserves legacy text projection" {
+test "parse: thematic break text projection" {
   let block = @markdown.parse(
     "---\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
@@ -861,7 +847,7 @@ test "parse: list-item indented HTML remains list child" {
 }
 
 ///|
-test "parse: list-item thematic break preserves legacy text projection" {
+test "parse: list-item thematic break text projection" {
   let block = @markdown.parse(
     "- * * *\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
@@ -1103,7 +1089,7 @@ test "parse: list" {
 }
 
 ///|
-test "parse: nested list stays editor-compatible" {
+test "parse: nested list structure" {
   let block = @markdown.parse(
     "- parent\n  - child\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),

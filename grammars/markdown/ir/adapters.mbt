@@ -167,8 +167,8 @@ fn mdast_children_json(
       for child in children {
         match child.node {
           Text(value) => pending_text.write_string(value)
-          SoftBreak(_) => pending_text.write_char('\n')
-          HardBreak(_, _) => {
+          SoftBreak => pending_text.write_char('\n')
+          HardBreak(_) => {
             flush_text()
             json_children.push(node_to_mdast_json(child, None))
           }
@@ -247,8 +247,8 @@ fn node_to_mdast_json(ir : Node, context : MdastPositionContext?) -> Json {
     HtmlBlock(value, _) => { "type": "html", "value": value }
     ThematicBreak => { "type": "thematicBreak" }
     Text(value) => { "type": "text", "value": value }
-    SoftBreak(_) => { "type": "text", "value": "\n" }
-    HardBreak(_, _) => { "type": "break" }
+    SoftBreak => { "type": "text", "value": "\n" }
+    HardBreak(_) => { "type": "break" }
     Bold(children, _) =>
       { "type": "strong", "children": mdast_children_json(children, context) }
     Italic(children, _) =>

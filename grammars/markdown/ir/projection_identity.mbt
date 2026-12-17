@@ -525,8 +525,8 @@ fn normalized_link_label_node_fingerprint(ir : Node) -> String {
       append_key_component(buf, "InlineCode")
       append_key_component(buf, value)
     }
-    SoftBreak(_) => append_key_component(buf, "SoftBreak")
-    HardBreak(_, _) => append_key_component(buf, "HardBreak")
+    SoftBreak => append_key_component(buf, "SoftBreak")
+    HardBreak(_) => append_key_component(buf, "HardBreak")
     Link(children, destination, title, _) => {
       append_key_component(buf, "Link")
       append_key_component(buf, destination)
@@ -748,8 +748,8 @@ fn collect_identity_candidates(
     HtmlBlock(_, _)
     | InlineHtml(_, _)
     | ThematicBreak
-    | SoftBreak(_)
-    | HardBreak(_, _)
+    | SoftBreak
+    | HardBreak(_)
     | Raw(_, _)
     | Recovered(_, _)
     | Unsupported(_) => ()

@@ -1,13 +1,19 @@
 ///|
 #derive(Debug, Eq)
 pub(all) enum SyntaxKind {
-  // Token kinds
+  // Lexer token kinds (0..22, matching @token.Token)
   AtxHeadingMarkerToken
   ListMarkerToken
+  OrderedListMarkerToken
+  BlockQuoteMarkerToken
+  ThematicBreakToken
   CodeFenceOpenToken
   CodeFenceCloseToken
+  HtmlBlockOpenToken
+  HtmlTextToken
   BlankLineToken
   StarToken
+  UnderscoreToken
   BacktickToken
   LeftBracketToken
   RightBracketToken
@@ -19,15 +25,10 @@ pub(all) enum SyntaxKind {
   NewlineToken
   ErrorToken
   EofToken
-  OrderedListMarkerToken
-  BlockQuoteMarkerToken
-  ThematicBreakToken
-  HtmlBlockOpenToken
-  HtmlTextToken
+  // Parser-synthesized token kinds (23..24)
   SetextHeadingUnderlineToken
-  UnderscoreToken
   EmphasisDelimiterToken
-  // Node kinds
+  // Node kinds (25..45)
   DocumentNode
   HeadingNode
   ParagraphNode
@@ -58,34 +59,7 @@ pub impl Show for SyntaxKind with fn output(self, logger) {
 
 ///|
 pub fn SyntaxKind::is_token(self : SyntaxKind) -> Bool {
-  match self {
-    AtxHeadingMarkerToken
-    | ListMarkerToken
-    | CodeFenceOpenToken
-    | CodeFenceCloseToken
-    | BlankLineToken
-    | StarToken
-    | BacktickToken
-    | LeftBracketToken
-    | RightBracketToken
-    | LeftParenToken
-    | RightParenToken
-    | TextToken
-    | CodeTextToken
-    | IndentationToken
-    | NewlineToken
-    | ErrorToken
-    | EofToken
-    | OrderedListMarkerToken
-    | BlockQuoteMarkerToken
-    | ThematicBreakToken
-    | HtmlBlockOpenToken
-    | HtmlTextToken
-    | SetextHeadingUnderlineToken
-    | UnderscoreToken
-    | EmphasisDelimiterToken => true
-    _ => false
-  }
+  self.to_raw().0 < DocumentNode.to_raw().0
 }
 
 ///|
@@ -94,50 +68,50 @@ pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
     match self {
       AtxHeadingMarkerToken => 0
       ListMarkerToken => 1
-      CodeFenceOpenToken => 2
-      CodeFenceCloseToken => 3
-      BlankLineToken => 4
-      StarToken => 5
-      BacktickToken => 7
-      LeftBracketToken => 8
-      RightBracketToken => 9
-      LeftParenToken => 10
-      RightParenToken => 11
-      TextToken => 12
-      CodeTextToken => 13
-      IndentationToken => 14
-      NewlineToken => 15
-      ErrorToken => 16
-      EofToken => 17
-      DocumentNode => 18
-      HeadingNode => 19
-      ParagraphNode => 20
-      UnorderedListNode => 21
-      ListItemNode => 22
-      CodeBlockNode => 23
-      BoldNode => 24
-      ItalicNode => 25
-      InlineCodeNode => 26
-      LinkNode => 27
-      ErrorNode => 28
-      OrderedListMarkerToken => 29
-      OrderedListNode => 30
-      BlockQuoteMarkerToken => 31
-      BlockQuoteNode => 32
-      ThematicBreakToken => 33
-      ThematicBreakNode => 34
-      HtmlBlockOpenToken => 35
-      HtmlTextToken => 36
-      HtmlBlockNode => 37
-      SetextHeadingUnderlineToken => 38
-      UnderscoreToken => 39
-      EmphasisDelimiterToken => 40
-      LinkReferenceDefinitionNode => 41
-      UriAutolinkNode => 42
-      EmailAutolinkNode => 43
-      InlineHtmlNode => 44
-      TaskListMarkerNode => 45
-      ReferenceLinkOpenerNode => 46
+      OrderedListMarkerToken => 2
+      BlockQuoteMarkerToken => 3
+      ThematicBreakToken => 4
+      CodeFenceOpenToken => 5
+      CodeFenceCloseToken => 6
+      HtmlBlockOpenToken => 7
+      HtmlTextToken => 8
+      BlankLineToken => 9
+      StarToken => 10
+      UnderscoreToken => 11
+      BacktickToken => 12
+      LeftBracketToken => 13
+      RightBracketToken => 14
+      LeftParenToken => 15
+      RightParenToken => 16
+      TextToken => 17
+      CodeTextToken => 18
+      IndentationToken => 19
+      NewlineToken => 20
+      ErrorToken => 21
+      EofToken => 22
+      SetextHeadingUnderlineToken => 23
+      EmphasisDelimiterToken => 24
+      DocumentNode => 25
+      HeadingNode => 26
+      ParagraphNode => 27
+      UnorderedListNode => 28
+      OrderedListNode => 29
+      ListItemNode => 30
+      CodeBlockNode => 31
+      BoldNode => 32
+      ItalicNode => 33
+      InlineCodeNode => 34
+      LinkNode => 35
+      ErrorNode => 36
+      BlockQuoteNode => 37
+      ThematicBreakNode => 38
+      HtmlBlockNode => 39
+      LinkReferenceDefinitionNode => 40
+      UriAutolinkNode => 41
+      EmailAutolinkNode => 42
+      InlineHtmlNode => 43
+      TaskListMarkerNode => 44
+      ReferenceLinkOpenerNode => 45
     },
   )
 }
@@ -147,50 +121,50 @@ pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {
   match raw.0 {
     0 => AtxHeadingMarkerToken
     1 => ListMarkerToken
-    2 => CodeFenceOpenToken
-    3 => CodeFenceCloseToken
-    4 => BlankLineToken
-    5 => StarToken
-    7 => BacktickToken
-    8 => LeftBracketToken
-    9 => RightBracketToken
-    10 => LeftParenToken
-    11 => RightParenToken
-    12 => TextToken
-    13 => CodeTextToken
-    14 => IndentationToken
-    15 => NewlineToken
-    16 => ErrorToken
-    17 => EofToken
-    18 => DocumentNode
-    19 => HeadingNode
-    20 => ParagraphNode
-    21 => UnorderedListNode
-    22 => ListItemNode
-    23 => CodeBlockNode
-    24 => BoldNode
-    25 => ItalicNode
-    26 => InlineCodeNode
-    27 => LinkNode
-    28 => ErrorNode
-    29 => OrderedListMarkerToken
-    30 => OrderedListNode
-    31 => BlockQuoteMarkerToken
-    32 => BlockQuoteNode
-    33 => ThematicBreakToken
-    34 => ThematicBreakNode
-    35 => HtmlBlockOpenToken
-    36 => HtmlTextToken
-    37 => HtmlBlockNode
-    38 => SetextHeadingUnderlineToken
-    39 => UnderscoreToken
-    40 => EmphasisDelimiterToken
-    41 => LinkReferenceDefinitionNode
-    42 => UriAutolinkNode
-    43 => EmailAutolinkNode
-    44 => InlineHtmlNode
-    45 => TaskListMarkerNode
-    46 => ReferenceLinkOpenerNode
+    2 => OrderedListMarkerToken
+    3 => BlockQuoteMarkerToken
+    4 => ThematicBreakToken
+    5 => CodeFenceOpenToken
+    6 => CodeFenceCloseToken
+    7 => HtmlBlockOpenToken
+    8 => HtmlTextToken
+    9 => BlankLineToken
+    10 => StarToken
+    11 => UnderscoreToken
+    12 => BacktickToken
+    13 => LeftBracketToken
+    14 => RightBracketToken
+    15 => LeftParenToken
+    16 => RightParenToken
+    17 => TextToken
+    18 => CodeTextToken
+    19 => IndentationToken
+    20 => NewlineToken
+    21 => ErrorToken
+    22 => EofToken
+    23 => SetextHeadingUnderlineToken
+    24 => EmphasisDelimiterToken
+    25 => DocumentNode
+    26 => HeadingNode
+    27 => ParagraphNode
+    28 => UnorderedListNode
+    29 => OrderedListNode
+    30 => ListItemNode
+    31 => CodeBlockNode
+    32 => BoldNode
+    33 => ItalicNode
+    34 => InlineCodeNode
+    35 => LinkNode
+    36 => ErrorNode
+    37 => BlockQuoteNode
+    38 => ThematicBreakNode
+    39 => HtmlBlockNode
+    40 => LinkReferenceDefinitionNode
+    41 => UriAutolinkNode
+    42 => EmailAutolinkNode
+    43 => InlineHtmlNode
+    44 => TaskListMarkerNode
+    45 => ReferenceLinkOpenerNode
     _ => ErrorNode
   }
 }

@@ -275,8 +275,8 @@ fn write_node_html(
       write_valid_raw_html(buf, value, ir.origin, RawHtmlBlock, raw_html_policy)
     ThematicBreak => buf <+ "<hr />\n"
     Text(value) | Raw(value, _) => write_html_escaped_text(buf, value)
-    SoftBreak(_) => buf <+ "\n"
-    HardBreak(_, _) => buf <+ "<br />\n"
+    SoftBreak => buf <+ "\n"
+    HardBreak(_) => buf <+ "<br />\n"
     Bold(children, _) => {
       buf <+ "<strong>"
       write_children_html(buf, children, raw_html_policy~)

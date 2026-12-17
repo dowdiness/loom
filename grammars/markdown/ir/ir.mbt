@@ -131,17 +131,6 @@ fn Origin::contains(self : Origin, other : Origin) -> Bool {
 }
 
 ///|
-#derive(Eq, Debug)
-priv struct InternalLinkSurface {
-  form : LinkReferenceForm
-  label_origin : Origin?
-  reference_label_origin : Origin?
-  destination_origin : Origin?
-  title_origin : Origin?
-  target_origin : Origin?
-}
-
-///|
 fn hard_break_surface_text(surface : HardBreakSurface) -> String {
   match surface {
     HardBreakSurface::TrailingSpaces(count) => " ".repeat(count) + "\n"
@@ -180,12 +169,12 @@ priv enum NodeKind {
   Bold(ReadOnlyArray[Node], Origin?)
   Italic(ReadOnlyArray[Node], Origin?)
   InlineCode(String, Origin?)
-  Link(ReadOnlyArray[Node], String, String?, InternalLinkSurface)
-  Image(ReadOnlyArray[Node], String, String?, InternalLinkSurface)
+  Link(ReadOnlyArray[Node], String, String?, LinkSurface)
+  Image(ReadOnlyArray[Node], String, String?, LinkSurface)
   Autolink(AutolinkKind, String, String, Origin?, Origin?)
   InlineHtml(String, Origin?)
-  SoftBreak(Origin?)
-  HardBreak(HardBreakSurface, Origin?)
+  SoftBreak
+  HardBreak(HardBreakSurface)
   Unsupported(String)
   Raw(String, ReadOnlyArray[@diagnostic.Diagnostic])
   Recovered(String, ReadOnlyArray[@diagnostic.Diagnostic])
@@ -399,33 +388,6 @@ fn Node::link_with_metadata(
   destination_origin : Origin?,
   title_origin : Origin?,
 ) -> Node {
-  Node::link_with_target_metadata(
-    children,
-    destination,
-    title,
-    form,
-    origin,
-    label_origin,
-    reference_label_origin,
-    destination_origin,
-    title_origin,
-    None,
-  )
-}
-
-///|
-fn Node::link_with_target_metadata(
-  children : Array[Node],
-  destination : String,
-  title : String?,
-  form : LinkReferenceForm,
-  origin : Origin,
-  label_origin : Origin?,
-  reference_label_origin : Origin?,
-  destination_origin : Origin?,
-  title_origin : Origin?,
-  target_origin : Origin?,
-) -> Node {
   {
     node: Link(ReadOnlyArray::from_array(children), destination, title, {
       form,
@@ -433,7 +395,6 @@ fn Node::link_with_target_metadata(
       reference_label_origin,
       destination_origin,
       title_origin,
-      target_origin,
     }),
     origin,
   }
@@ -476,7 +437,7 @@ fn Node::inline_html(
 
 ///|
 fn Node::soft_break(origin : Origin) -> Node {
-  { node: SoftBreak(Some(origin)), origin, }
+  { node: SoftBreak, origin, }
 }
 
 ///|
@@ -486,7 +447,7 @@ fn Node::hard_break(surface : HardBreakSurface, origin : Origin) -> Node {
       abort("trailing-space hard break requires at least two spaces")
     _ => ()
   }
-  { node: HardBreak(surface, Some(origin)), origin, }
+  { node: HardBreak(surface), origin, }
 }
 
 ///|
@@ -536,17 +497,6 @@ pub fn Node::origin(self : Node) -> Origin {
 }
 
 ///|
-fn InternalLinkSurface::public_view(self : InternalLinkSurface) -> LinkSurface {
-  {
-    form: self.form,
-    label_origin: self.label_origin,
-    reference_label_origin: self.reference_label_origin,
-    destination_origin: self.destination_origin,
-    title_origin: self.title_origin,
-  }
-}
-
-///|
 /// Return an exhaustive typed read view of this semantic node.
 ///
 /// The view contains only meaning-bearing scalar and surface metadata. Use
@@ -572,9 +522,9 @@ pub fn Node::view(self : Node) -> View {
     Italic(_, _) => View::Emphasis
     InlineCode(value, _) => View::InlineCode(value~)
     Link(_, destination, title, surface) =>
-      View::Link(destination~, title~, surface=surface.public_view())
+      View::Link(destination~, title~, surface~)
     Image(_, destination, title, surface) =>
-      View::Image(destination~, title~, surface=surface.public_view())
+      View::Image(destination~, title~, surface~)
     Autolink(kind, display, destination, label_origin, destination_origin) =>
       View::Autolink(
         kind~,
@@ -584,8 +534,8 @@ pub fn Node::view(self : Node) -> View {
         destination_origin~,
       )
     InlineHtml(value, _) => View::InlineHtml(value~)
-    SoftBreak(_) => View::SoftBreak
-    HardBreak(surface, _) => View::HardBreak(surface~)
+    SoftBreak => View::SoftBreak
+    HardBreak(surface) => View::HardBreak(surface~)
     Unsupported(message) => View::Unsupported(message~)
     Raw(value, _) => View::Raw(value~)
     Recovered(value, _) => View::Recovered(value~)
@@ -614,8 +564,8 @@ pub fn Node::children(self : Node) -> ReadOnlyArray[Node] {
     | InlineCode(_, _)
     | Autolink(_, _, _, _, _)
     | InlineHtml(_, _)
-    | SoftBreak(_)
-    | HardBreak(_, _)
+    | SoftBreak
+    | HardBreak(_)
     | Unsupported(_)
     | Raw(_, _)
     | Recovered(_, _) => []
@@ -634,9 +584,8 @@ pub fn Node::content_origin(self : Node) -> Origin? {
     | Bold(_, origin)
     | Italic(_, origin)
     | InlineCode(_, origin)
-    | InlineHtml(_, origin)
-    | SoftBreak(origin)
-    | HardBreak(_, origin) => origin
+    | InlineHtml(_, origin) => origin
+    SoftBreak | HardBreak(_) => Some(self.origin)
     _ => None
   }
 }
@@ -689,7 +638,7 @@ fn plain_text(children : ReadOnlyArray[Node]) -> String {
       | InlineHtml(value, _)
       | Raw(value, _) => builder.write_string(value)
       Autolink(_, display, _, _, _) => builder.write_string(display)
-      SoftBreak(_) | HardBreak(_, _) => builder.write_char('\n')
+      SoftBreak | HardBreak(_) => builder.write_char('\n')
       Bold(children, _)
       | Italic(children, _)
       | Link(children, _, _, _)

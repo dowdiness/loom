@@ -108,40 +108,20 @@ fn typed_angle_fixture_document(
 }
 
 ///|
-test "typed angle nodes use append-only raw kinds" {
-  assert_eq(@syntax.InlineCodeNode.to_raw(), @seam.RawKind(26))
-  assert_eq(@syntax.LinkReferenceDefinitionNode.to_raw(), @seam.RawKind(41))
-  assert_eq(@syntax.UriAutolinkNode.to_raw(), @seam.RawKind(42))
-  assert_eq(@syntax.EmailAutolinkNode.to_raw(), @seam.RawKind(43))
-  assert_eq(@syntax.InlineHtmlNode.to_raw(), @seam.RawKind(44))
-  assert_eq(
-    @seam.ToRawKind::to_raw(@syntax.TaskListMarkerNode),
-    @seam.RawKind(45),
-  )
-  assert_eq(
-    @seam.ToRawKind::to_raw(@syntax.ReferenceLinkOpenerNode),
-    @seam.RawKind(46),
-  )
-  assert_eq(
-    @seam.FromRawKind::from_raw(@seam.RawKind(42)),
+test "typed angle nodes round-trip raw kinds as non-token nodes" {
+  let nodes : Array[@syntax.SyntaxKind] = [
+    @syntax.InlineCodeNode,
+    @syntax.LinkReferenceDefinitionNode,
     @syntax.UriAutolinkNode,
-  )
-  assert_eq(
-    @seam.FromRawKind::from_raw(@seam.RawKind(43)),
     @syntax.EmailAutolinkNode,
-  )
-  assert_eq(
-    @seam.FromRawKind::from_raw(@seam.RawKind(44)),
     @syntax.InlineHtmlNode,
-  )
-  assert_eq(
-    @seam.FromRawKind::from_raw(@seam.RawKind(46)),
+    @syntax.TaskListMarkerNode,
     @syntax.ReferenceLinkOpenerNode,
-  )
-  assert_true(!@syntax.UriAutolinkNode.is_token())
-  assert_true(!@syntax.EmailAutolinkNode.is_token())
-  assert_true(!@syntax.InlineHtmlNode.is_token())
-  assert_true(!@syntax.ReferenceLinkOpenerNode.is_token())
+  ]
+  for kind in nodes {
+    assert_eq(@seam.FromRawKind::from_raw(kind.to_raw()), kind)
+    assert_true(!kind.is_token())
+  }
 }
 
 ///|
@@ -320,7 +300,7 @@ test "generic text does not rediscover typed angle semantics" {
 }
 
 ///|
-test "typed angle fixture preserves legacy roles and editor adapter shape" {
+test "typed angle fixture roles and mdast output" {
   let source = "<http://example.test>"
   let syntax = typed_angle_fixture(source, @syntax.UriAutolinkNode, [
     (0, 1),

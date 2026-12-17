@@ -126,8 +126,8 @@ fn canonical_semantic(ir : Node) -> CanonicalSemantic? {
     Autolink(kind, display, destination, _, _) =>
       Some(SemanticAutolink(kind, display, destination))
     InlineHtml(value, _) => Some(SemanticInlineHtml(value))
-    SoftBreak(_) => Some(SemanticSoftBreak)
-    HardBreak(_, _) => Some(SemanticHardBreak)
+    SoftBreak => Some(SemanticSoftBreak)
+    HardBreak(_) => Some(SemanticHardBreak)
     Unsupported(_) | Raw(_, _) | Recovered(_, _) => None
   }
 }
@@ -168,8 +168,8 @@ fn first_canonical_opaque(ir : Node) -> (CanonicalOpaqueKind, Origin?)? {
     | InlineCode(_, _)
     | Autolink(_, _, _, _, _)
     | InlineHtml(_, _)
-    | SoftBreak(_)
-    | HardBreak(_, _)
+    | SoftBreak
+    | HardBreak(_)
     | Unsupported(_)
     | Raw(_, _)
     | Recovered(_, _) => ()
@@ -420,8 +420,8 @@ fn collect_inline_choice_radices(ir : Node, radices : Array[Int32]) -> Unit {
     InlineCode(_, _)
     | Autolink(_, _, _, _, _)
     | InlineHtml(_, _)
-    | SoftBreak(_)
-    | HardBreak(_, _) => ()
+    | SoftBreak
+    | HardBreak(_) => ()
     Document(_)
     | Heading(_, _, _)
     | Paragraph(_, _)
@@ -471,8 +471,8 @@ fn collect_block_choice_containers(
     | Image(_, _, _, _)
     | Autolink(_, _, _, _, _)
     | InlineHtml(_, _)
-    | SoftBreak(_)
-    | HardBreak(_, _) => {
+    | SoftBreak
+    | HardBreak(_) => {
       let radices : Array[Int32] = []
       collect_inline_choice_radices(ir, radices)
       containers.push(radices)
@@ -777,8 +777,8 @@ fn canonical_candidate_format_with_list_marker(
     HtmlBlock(value, _) => value
     ThematicBreak => "---"
     Text(value) => reader.choose(canonical_text_choices(value))
-    SoftBreak(_) => "\n"
-    HardBreak(surface, _) => hard_break_surface_text(surface)
+    SoftBreak => "\n"
+    HardBreak(surface) => hard_break_surface_text(surface)
     Bold(children, _) => {
       let delimiter = reader.choose(canonical_bold_choices())
       let buf = StringBuilder::StringBuilder()

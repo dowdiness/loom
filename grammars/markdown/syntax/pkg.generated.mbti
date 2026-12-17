@@ -16,10 +16,16 @@ import {
 pub(all) enum SyntaxKind {
   AtxHeadingMarkerToken
   ListMarkerToken
+  OrderedListMarkerToken
+  BlockQuoteMarkerToken
+  ThematicBreakToken
   CodeFenceOpenToken
   CodeFenceCloseToken
+  HtmlBlockOpenToken
+  HtmlTextToken
   BlankLineToken
   StarToken
+  UnderscoreToken
   BacktickToken
   LeftBracketToken
   RightBracketToken
@@ -31,13 +37,7 @@ pub(all) enum SyntaxKind {
   NewlineToken
   ErrorToken
   EofToken
-  OrderedListMarkerToken
-  BlockQuoteMarkerToken
-  ThematicBreakToken
-  HtmlBlockOpenToken
-  HtmlTextToken
   SetextHeadingUnderlineToken
-  UnderscoreToken
   EmphasisDelimiterToken
   DocumentNode
   HeadingNode
