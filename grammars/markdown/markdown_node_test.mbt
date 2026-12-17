@@ -91,15 +91,17 @@ test "MarkdownNode remains valid after its document goes out of scope" {
 test "root package exposes html_checked, Node::origin, and list markers" {
   let doc = @markdown.parse("<span>hi</span>\n")
   assert_eq(doc.html(), "<p>&lt;span&gt;hi&lt;/span&gt;</p>\n")
-  assert_eq(doc.html_checked(@markdown.RawHtmlPolicy::Omit), Ok("<p>hi</p>\n"))
+  assert_eq(doc.html_checked(@markdown.RawHtmlPolicy::Omit), "<p>hi</p>\n")
   assert_eq(
     doc.html_checked(@markdown.RawHtmlPolicy::Passthrough),
-    Ok("<p><span>hi</span></p>\n"),
+    "<p><span>hi</span></p>\n",
   )
-  assert_true(
-    doc.html_checked(@markdown.RawHtmlPolicy::Reject)
-    is Err(@markdown.HtmlRenderError::RawHtmlRejected(_, _)),
-  )
+  let rejected : Result[String, @markdown.HtmlRenderError] = Ok(
+    doc.html_checked(@markdown.RawHtmlPolicy::Reject),
+  ) catch {
+    err => Err(err)
+  }
+  assert_true(rejected is Err(@markdown.HtmlRenderError::RawHtmlRejected(_, _)))
   let list_doc = @markdown.parse("- a\n\n1. b\n")
   let blocks = list_doc.root().children()
   assert_eq(blocks[0].origin().start, 0)

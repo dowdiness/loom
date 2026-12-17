@@ -69,14 +69,7 @@ test "reference definition: complete block is omitted from semantic flow" {
   let mdast = to_mdast_json(ir).stringify()
   assert_true(mdast.contains("\"type\":\"root\",\"children\":[]"))
   assert_false(mdast.contains("definition"))
-  match
-    to_html_checked(
-      ir,
-      Passthrough,
-    ) {
-    Ok(html) => inspect(html, content="")
-    Err(_) => fail("valid reference definition must render as empty flow")
-  }
+  inspect(to_html_checked(ir, Passthrough), content="")
 }
 
 ///|
@@ -98,28 +91,14 @@ test "reference definition: typed CST is lossless and keeps duplicates" {
 test "reference definition: quoted title remains part of the definition block" {
   let ir = reference_definition_ir_from_source("[foo]: /url \"title\"\n")
   assert_eq(ir.children().length(), 0)
-  match
-    to_html_checked(
-      ir,
-      Passthrough,
-    ) {
-    Ok(html) => inspect(html, content="")
-    Err(_) => fail("reference definition with title must render as empty flow")
-  }
+  inspect(to_html_checked(ir, Passthrough), content="")
 }
 
 ///|
 test "reference definition: destination may continue on the next line" {
   let ir = reference_definition_ir_from_source("[foo]:\n/url\n")
   assert_eq(ir.children().length(), 0)
-  match
-    to_html_checked(
-      ir,
-      Passthrough,
-    ) {
-    Ok(html) => inspect(html, content="")
-    Err(_) => fail("multiline reference definition must render as empty flow")
-  }
+  inspect(to_html_checked(ir, Passthrough), content="")
 }
 
 ///|
@@ -235,14 +214,7 @@ test "reference definition table normalizes raw labels without decoding escapes"
 test "reference definition: label may span nonblank lines" {
   let ir = reference_definition_ir_from_source("[\nfoo\n]: /url\nbar\n")
   assert_eq(ir.children().length(), 1)
-  match
-    to_html_checked(
-      ir,
-      Passthrough,
-    ) {
-    Ok(html) => inspect(html, content="<p>bar</p>\n")
-    Err(_) => fail("multiline-label definition must leave following flow")
-  }
+  inspect(to_html_checked(ir, Passthrough), content="<p>bar</p>\n")
 }
 
 ///|
@@ -268,14 +240,7 @@ test "reference definition: angle destination may be empty" {
 test "reference definition: block quote definition is collected but not rendered" {
   let source = "> [foo]: /url\n"
   let ir = reference_definition_ir_from_source(source)
-  match
-    to_html_checked(
-      ir,
-      Passthrough,
-    ) {
-    Ok(html) => inspect(html, content="<blockquote>\n</blockquote>\n")
-    Err(_) => fail("block quote definition must leave an empty container")
-  }
+  inspect(to_html_checked(ir, Passthrough), content="<blockquote>\n</blockquote>\n")
   let table = collect_link_reference_definitions(
     reference_definition_syntax_from_source(source),
   )
@@ -429,11 +394,8 @@ test "reference definition: CommonMark 201 invalid angle destination remains dia
     source_id, syntax, diagnostics=diagnostics,
   )
   assert_eq(
-    to_html_checked(
-      ir,
-      Passthrough,
-    ),
-    Ok("<p>[foo]: <bar>(baz)</p>\n<p>[foo]</p>\n"),
+    to_html_checked(ir, Passthrough),
+    "<p>[foo]: <bar>(baz)</p>\n<p>[foo]</p>\n",
   )
 }
 

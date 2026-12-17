@@ -10,9 +10,8 @@ fn link_delimiter_boundary_ir(
 
 ///|
 fn link_delimiter_boundary_commonmark_html(ir : @ir.Node) -> String {
-  match @ir.to_html_checked(ir, Passthrough) {
-    Ok(html) => html
-    Err(_) => abort("Passthrough raw HTML policy rejected link delimiter IR")
+  @ir.to_html_checked(ir, Passthrough) catch {
+    _ => abort("Passthrough raw HTML policy rejected link delimiter IR")
   }
 }
 

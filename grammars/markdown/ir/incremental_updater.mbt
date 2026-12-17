@@ -54,16 +54,14 @@ fn reactive_markdown_document_layout(
   root : ReactiveMarkdownDocumentRoot,
 ) -> ReactiveMarkdownDocumentLayout {
   let syntax = reactive_markdown_syntax_root(root)
-  let blocks : Array[ReactiveMarkdownBlockSlot] = []
-  for child_index, child in syntax.children() {
-    if is_local_unresolved_flow_block(child) {
-      blocks.push({
+  let blocks : Array[ReactiveMarkdownBlockSlot] = [
+    for child_index, child in syntax.children() if is_local_unresolved_flow_block(child) =>
+      {
         cst: child.cst_node(),
         start: child.start(),
         document_child_index: child_index,
-      })
-    }
-  }
+      }
+  ]
   { origin: origin_from_node(syntax), blocks, }
 }
 
@@ -157,8 +155,8 @@ fn document_update_first_cst_child(cst : @seam.CstNode) -> @seam.CstNode? {
 ///|
 fn document_update_last_cst_child(cst : @seam.CstNode) -> @seam.CstNode? {
   let children = cst.elements()
-  for offset in 0..<children.length() {
-    match children[children.length() - offset - 1] {
+  for index in children.length()>..0 {
+    match children[index] {
       @seam.CstElement::Node(node) => return Some(node)
       @seam.CstElement::Token(_) => ()
     }

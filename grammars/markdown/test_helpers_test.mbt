@@ -185,6 +185,7 @@ fn ir_kind_tag(node : @ir.Node) -> String {
     Unsupported(..) => "Unsupported"
     Raw(..) => "Raw"
     Recovered(..) => "Recovered"
+    @ir.View::.. => "Unknown"
   }
 }
 

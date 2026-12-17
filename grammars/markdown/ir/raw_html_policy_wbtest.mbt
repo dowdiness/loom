@@ -4,23 +4,37 @@ fn raw_html_policy_origin(value : String) -> Origin {
 }
 
 ///|
+fn render_raw_html_for_test(
+  value : String,
+  origin : Origin,
+  surface : RawHtmlSurface,
+  policy : RawHtmlPolicy,
+) -> String raise HtmlRenderError {
+  let buf = StringBuilder()
+  write_valid_raw_html(buf, value, origin, surface, policy)
+  buf.to_string()
+}
+
+///|
 test "raw HTML policy core: block and inline surfaces cover all policies" {
   let value = "<span title=\"x\">&</span>"
   let origin = raw_html_policy_origin(value)
   for surface in [RawHtmlBlock, RawHtmlInline] {
     assert_eq(
-      render_valid_raw_html(value, origin, surface, Escape),
-      Ok("&lt;span title=&quot;x&quot;&gt;&amp;&lt;/span&gt;"),
+      render_raw_html_for_test(value, origin, surface, Escape),
+      "&lt;span title=&quot;x&quot;&gt;&amp;&lt;/span&gt;",
     )
-    assert_eq(render_valid_raw_html(value, origin, surface, Omit), Ok(""))
+    assert_eq(render_raw_html_for_test(value, origin, surface, Omit), "")
     assert_eq(
-      render_valid_raw_html(value, origin, surface, Passthrough),
-      Ok(value),
+      render_raw_html_for_test(value, origin, surface, Passthrough),
+      value,
     )
-    assert_eq(
-      render_valid_raw_html(value, origin, surface, Reject),
-      Err(RawHtmlRejected(surface, origin)),
-    )
+    let rejected : Result[String, HtmlRenderError] = Ok(
+      render_raw_html_for_test(value, origin, surface, Reject),
+    ) catch {
+      err => Err(err)
+    }
+    assert_eq(rejected, Err(RawHtmlRejected(surface, origin)))
   }
 }
 
@@ -35,23 +49,16 @@ test "raw HTML policy adapter: product default escapes and conformance is explic
   )
   assert_eq(
     to_html_checked(ir, Escape),
-    Ok("&lt;div&gt;\nraw &amp; html\n&lt;/div&gt;\n"),
+    "&lt;div&gt;\nraw &amp; html\n&lt;/div&gt;\n",
   )
-  assert_eq(
-    to_html_checked(ir, Omit),
-    Ok(""),
-  )
-  assert_eq(
-    to_html_checked(
-      ir,
-      Passthrough,
-    ),
-    Ok(value),
-  )
-  assert_eq(
+  assert_eq(to_html_checked(ir, Omit), "")
+  assert_eq(to_html_checked(ir, Passthrough), value)
+  let rejected : Result[String, HtmlRenderError] = Ok(
     to_html_checked(ir, Reject),
-    Err(RawHtmlRejected(RawHtmlBlock, origin)),
-  )
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(rejected, Err(RawHtmlRejected(RawHtmlBlock, origin)))
 }
 
 ///|
@@ -60,33 +67,24 @@ test "raw HTML policy adapter: nested rejection preserves the HTML origin" {
   let child_origin = Origin(start=7, end=7 + value.length())
   let container_origin = Origin(start=0, end=child_origin.end)
   let html = Node::html_block(value, child_origin, Some(child_origin))
-  let quote = Node::{
-    node: BlockQuote([html]),
-    origin: container_origin,
-  }
+  let quote = Node::{ node: BlockQuote([html]), origin: container_origin }
   let ir = Node::document([quote], container_origin)
-  assert_eq(
+  let rejected : Result[String, HtmlRenderError] = Ok(
     to_html_checked(ir, Reject),
-    Err(RawHtmlRejected(RawHtmlBlock, child_origin)),
-  )
-  assert_eq(
-    to_html_checked(ir, Omit),
-    Ok("<blockquote>\n</blockquote>\n"),
-  )
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(rejected, Err(RawHtmlRejected(RawHtmlBlock, child_origin)))
+  assert_eq(to_html_checked(ir, Omit), "<blockquote>\n</blockquote>\n")
 }
 
 ///|
 test "raw HTML policy adapter: malformed recovery Raw stays escaped" {
   let value = "<broken>"
   let origin = raw_html_policy_origin(value)
-  let ir = Node::{ node: Raw(value, []), origin, }
+  let ir = Node::{ node: Raw(value, []), origin }
   for policy in [Escape, Omit, Reject, Passthrough] {
-    assert_eq(
-      to_html_checked(
-        ir, policy,
-      ),
-      Ok("&lt;broken&gt;"),
-    )
+    assert_eq(to_html_checked(ir, policy), "&lt;broken&gt;")
   }
 }
 
@@ -96,11 +94,9 @@ test "raw HTML policy adapter: mdast preserves valid HTML independently" {
   let origin = raw_html_policy_origin(value)
   let ir = Node::html_block(value, origin, Some(origin))
   for policy in [Escape, Omit, Reject, Passthrough] {
-    ignore(
-      to_html_checked(
-        ir, policy,
-      ),
-    )
+    ignore(to_html_checked(ir, policy)) catch {
+      _ => ()
+    }
     inspect(
       to_mdast_json(ir).stringify(),
       content="{\"type\":\"html\",\"value\":\"<div>ok</div>\\n\"}",

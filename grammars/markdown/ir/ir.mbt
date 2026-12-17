@@ -42,6 +42,7 @@ pub(all) enum LinkReferenceForm {
 ///
 /// These origins identify semantic source regions. Exact punctuation and
 /// trivia remain the responsibility of the CST and source text.
+#unsafe_cycle_free
 #derive(Eq, Debug)
 pub struct LinkSurface {
   form : LinkReferenceForm
@@ -90,6 +91,8 @@ pub(all) enum HardBreakSurface {
 /// Child nodes, whole-node origins, content origins, and diagnostics remain
 /// available through their common `MarkdownIR` accessors instead of being
 /// repeated in every variant.
+#non_exhaustive
+#unsafe_cycle_free
 #derive(Eq, Debug)
 pub enum View {
   Document
@@ -171,6 +174,7 @@ fn hard_break_surface_text(surface : HardBreakSurface) -> String {
 }
 
 ///|
+#unsafe_cycle_free
 #derive(Eq, Debug)
 priv enum MarkdownIRNode {
   Document(ReadOnlyArray[Node])
@@ -216,8 +220,9 @@ priv enum MarkdownIRNode {
 /// Markdown semantic IR for the M1 heading/paragraph slice.
 ///
 /// Public construction is intentionally withheld while the IR contract is
-/// experimental. Build values through `experimental_markdown_ir_from_syntax`,
+/// experimental. Build values through `from_syntax` or `from_cst`,
 /// then consume them through the experimental adapters in this package.
+#unsafe_cycle_free
 #derive(Eq, Debug)
 pub struct Node {
   priv node : MarkdownIRNode

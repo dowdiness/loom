@@ -31,7 +31,7 @@ pub struct Document {
 }
 pub fn Document::diagnostics(Self) -> @loom.DiagnosticSet
 pub fn Document::html(Self) -> String
-pub fn Document::html_checked(Self, @ir.RawHtmlPolicy) -> Result[String, @ir.HtmlRenderError]
+pub fn Document::html_checked(Self, @ir.RawHtmlPolicy) -> String raise @ir.HtmlRenderError
 pub fn Document::ir(Self) -> @ir.Node
 pub fn Document::preserve_rewrite(Self) -> String
 pub fn Document::resolve_source(Self, @diagnostic.SourceId) -> @diagnostic.SourceSnapshot?

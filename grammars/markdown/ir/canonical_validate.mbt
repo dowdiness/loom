@@ -65,9 +65,9 @@ fn markdown_ir_canonical_search_stats(
 }
 
 ///|
-fn MarkdownIRCanonicalFormatAttempt::into_result(
+fn MarkdownIRCanonicalFormatAttempt::into_markdown(
   self : MarkdownIRCanonicalFormatAttempt,
-) -> Result[String, CanonicalFormatFailure] {
+) -> String raise CanonicalFormatFailure {
   guard self.stats.container_candidates >= 0 &&
     self.stats.container_expansions >= 0 &&
     self.stats.candidates >= 0 &&
@@ -75,7 +75,10 @@ fn MarkdownIRCanonicalFormatAttempt::into_result(
     self.stats.reparses >= 0 else {
     abort("canonical formatting statistics must be non-negative")
   }
-  self.result
+  match self.result {
+    Ok(markdown) => markdown
+    Err(failure) => raise failure
+  }
 }
 
 ///|
@@ -203,10 +206,10 @@ fn markdown_ir_canonical_format_attempt(
 pub fn canonical_format_checked(
   source_id : @diagnostic.SourceId,
   ir : Node,
-) -> Result[String, CanonicalFormatFailure] {
+) -> String raise CanonicalFormatFailure {
   markdown_ir_canonical_format_attempt(
     source_id,
     ir,
     markdown_ir_canonical_default_limits(),
-  ).into_result()
+  ).into_markdown()
 }

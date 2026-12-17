@@ -25,7 +25,7 @@ fn assert_inline_angle_parser_matches_fresh(
   assert_eq(@ir.to_mdast_json(ir), @ir.to_mdast_json(fresh_ir))
   let html = @ir.to_html_checked(ir, Passthrough)
   assert_eq(html, @ir.to_html_checked(fresh_ir, Passthrough))
-  assert_eq(html, Ok(expected_html))
+  assert_eq(html, expected_html)
 }
 
 ///|

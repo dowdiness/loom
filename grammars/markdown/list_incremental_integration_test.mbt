@@ -1,9 +1,6 @@
 ///|
 fn list_incremental_html(ir : @ir.Node) -> String raise {
-  match @ir.to_html_checked(ir, Escape) {
-    Ok(html) => html
-    Err(error) => fail(@debug.to_string(error))
-  }
+  @ir.to_html_checked(ir, Escape)
 }
 
 ///|

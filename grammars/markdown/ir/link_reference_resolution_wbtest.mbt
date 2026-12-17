@@ -247,7 +247,7 @@ test "CommonMark images 574 and 575 retain typed nested label semantics" {
   ]
   for image_case in cases {
     let (
-      example,
+      _example,
       source,
       outer_origin,
       outer_label_origin,
@@ -303,15 +303,7 @@ test "CommonMark images 574 and 575 retain typed nested label semantics" {
       _ => abort("expected text followed by one nested image/link")
     }
     let expected_html = "<p><img src=\"/url2\" alt=\"foo bar\" /></p>\n"
-    match
-      to_html_checked(
-        ir,
-        Passthrough,
-      ) {
-      Ok(html) => assert_eq(html, expected_html)
-      Err(_) =>
-        fail("raw policy rejected CommonMark image " + example.to_string())
-    }
+    assert_eq(to_html_checked(ir, Passthrough), expected_html)
     let expected_mdast =
       #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"image","url":"/url2","alt":"foo bar"}]}]}
     inspect(
@@ -356,20 +348,13 @@ test "CommonMark image 590 keeps the nested reference label literal" {
 
 ///|
 fn assert_links_recovered_prefix_html(
-  example : Int32,
+  _example : Int32,
   source : String,
   expected : String,
 ) -> Unit raise {
   let ir = link_reference_ir_from_source(source)
   assert_link_reference_has_no_opaque(ir)
-  match
-    to_html_checked(
-      ir,
-      Passthrough,
-    ) {
-    Ok(actual) => assert_eq(actual, expected)
-    Err(_) => fail("raw policy rejected CommonMark " + example.to_string())
-  }
+  assert_eq(to_html_checked(ir, Passthrough), expected)
 }
 
 ///|
@@ -752,17 +737,10 @@ test "literal outer link finds a nested link through two emphasis layers" {
   let source = "[foo **bar *[baz][ref]* qux**][ref]\n\n[ref]: /uri\n"
   let ir = link_reference_ir_from_source(source)
   assert_link_reference_has_no_opaque(ir)
-  match
-    to_html_checked(
-      ir,
-      Passthrough,
-    ) {
-    Ok(actual) =>
-      assert_eq(
-        actual, "<p>[foo <strong>bar <em><a href=\"/uri\">baz</a></em> qux</strong>]<a href=\"/uri\">ref</a></p>\n",
-      )
-    Err(_) => fail("raw policy rejected nested emphasis link regression")
-  }
+  assert_eq(
+    to_html_checked(ir, Passthrough),
+    "<p>[foo <strong>bar <em><a href=\"/uri\">baz</a></em> qux</strong>]<a href=\"/uri\">ref</a></p>\n",
+  )
 }
 
 ///|

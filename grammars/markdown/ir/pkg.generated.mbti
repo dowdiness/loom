@@ -14,7 +14,7 @@ import {
 // Values
 pub fn canonical_format(@diagnostic.SourceId, Node) -> String
 
-pub fn canonical_format_checked(@diagnostic.SourceId, Node) -> Result[String, CanonicalFormatFailure]
+pub fn canonical_format_checked(@diagnostic.SourceId, Node) -> String raise CanonicalFormatFailure
 
 pub fn from_cst(@diagnostic.SourceId, @seam.CstNode, String, diagnostics? : @loom.DiagnosticSet, extensions? : Extensions) -> Node
 
@@ -30,11 +30,31 @@ pub fn to_block(Node, source? : String) -> @ast.Block
 
 pub fn to_html(Node) -> String
 
-pub fn to_html_checked(Node, RawHtmlPolicy) -> Result[String, HtmlRenderError]
+pub fn to_html_checked(Node, RawHtmlPolicy) -> String raise HtmlRenderError
 
 pub fn to_mdast_json(Node, source? : String) -> @json.Json
 
 // Errors
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub suberror CanonicalFormatFailure {
+  ExpectedDocument
+  OpaqueNode(CanonicalOpaqueKind, Origin?)
+  Unrepresentable
+  SearchLimitExceeded(observed~ : Int32, limit~ : Int32)
+}
+pub fn CanonicalFormatFailure::equal(Self, Self) -> Bool
+pub fn CanonicalFormatFailure::not_equal(Self, Self) -> Bool
+pub fn CanonicalFormatFailure::to_repr(Self) -> @debug.Repr
+
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub suberror HtmlRenderError {
+  RawHtmlRejected(RawHtmlSurface, Origin)
+}
+pub fn HtmlRenderError::equal(Self, Self) -> Bool
+pub fn HtmlRenderError::not_equal(Self, Self) -> Bool
+pub fn HtmlRenderError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -45,17 +65,6 @@ pub(all) enum AutolinkKind {
 pub fn AutolinkKind::equal(Self, Self) -> Bool
 pub fn AutolinkKind::not_equal(Self, Self) -> Bool
 pub fn AutolinkKind::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub enum CanonicalFormatFailure {
-  ExpectedDocument
-  OpaqueNode(CanonicalOpaqueKind, Origin?)
-  Unrepresentable
-  SearchLimitExceeded(observed~ : Int32, limit~ : Int32)
-}
-pub fn CanonicalFormatFailure::equal(Self, Self) -> Bool
-pub fn CanonicalFormatFailure::not_equal(Self, Self) -> Bool
-pub fn CanonicalFormatFailure::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub enum CanonicalOpaqueKind {
@@ -85,14 +94,6 @@ pub(all) enum HardBreakSurface {
 pub fn HardBreakSurface::equal(Self, Self) -> Bool
 pub fn HardBreakSurface::not_equal(Self, Self) -> Bool
 pub fn HardBreakSurface::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub enum HtmlRenderError {
-  RawHtmlRejected(RawHtmlSurface, Origin)
-}
-pub fn HtmlRenderError::equal(Self, Self) -> Bool
-pub fn HtmlRenderError::not_equal(Self, Self) -> Bool
-pub fn HtmlRenderError::to_repr(Self) -> @debug.Repr
 
 pub struct IncrementalUpdater {
   // private fields
@@ -176,6 +177,7 @@ pub fn Task::equal(Self, Self) -> Bool
 pub fn Task::not_equal(Self, Self) -> Bool
 pub fn Task::to_repr(Self) -> @debug.Repr
 
+#non_exhaustive
 #derive(Eq, @debug.Debug)
 pub enum View {
   Document

@@ -10,8 +10,9 @@ pub enum CanonicalOpaqueKind {
 
 ///|
 /// Structured failure returned by checked canonical MarkdownIR formatting.
+#non_exhaustive
 #derive(Eq, Debug)
-pub enum CanonicalFormatFailure {
+pub suberror CanonicalFormatFailure {
   ExpectedDocument
   OpaqueNode(CanonicalOpaqueKind, Origin?)
   Unrepresentable
