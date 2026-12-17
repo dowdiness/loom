@@ -31,14 +31,13 @@ pub struct Document {
 pub fn Document::diagnostics(Self) -> @loom.DiagnosticSet
 pub fn Document::html(Self) -> String
 pub fn Document::html_checked(Self, @ir.RawHtmlPolicy) -> String raise @ir.HtmlRenderError
-pub fn Document::ir(Self) -> @ir.Node
 pub fn Document::preserve_rewrite(Self) -> String
 pub fn Document::resolve_source(Self, @diagnostic.SourceId) -> @diagnostic.SourceSnapshot?
-pub fn Document::root(Self) -> Node
-pub fn Document::selection(Self, Node, SelectionKind) -> Selection?
+pub fn Document::root(Self) -> @ir.Node
+pub fn Document::selection(Self, @ir.Node, SelectionKind) -> Selection?
 pub fn Document::source(Self) -> String
 pub fn Document::source_id(Self) -> @diagnostic.SourceId
-pub fn Document::source_span(Self, Node) -> @diagnostic.SourceSpan?
+pub fn Document::source_span(Self, @ir.Node) -> @diagnostic.SourceSpan?
 pub fn Document::to_mdast_json(Self) -> @json.Json
 pub impl @diagnostic.SourceResolver for Document
 
@@ -59,15 +58,9 @@ pub struct IncrementalParser {
   // private fields
 }
 pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> Self
+pub fn IncrementalParser::latest_update(Self) -> DocumentUpdate
 pub fn IncrementalParser::snapshot(Self) -> Document
 pub fn IncrementalParser::update(Self, String, changes? : @text_change.ChangeSet) -> Unit raise UpdateError
-
-pub struct Node {
-  // private fields
-}
-pub fn Node::children(Self) -> ReadOnlyArray[Self]
-pub fn Node::origin(Self) -> @ir.Origin
-pub fn Node::view(Self) -> @ir.View
 
 pub struct PreviousUpdate {
   // private fields
@@ -91,7 +84,7 @@ pub fn SelectionKind::not_equal(Self, Self) -> Bool
 pub fn SelectionKind::to_repr(Self) -> @debug.Repr
 
 pub struct TopLevelBlock {
-  node : Node
+  node : @ir.Node
   matched_previous_block_index : Int32?
 }
 
@@ -107,6 +100,8 @@ pub using @ir {type HtmlRenderError}
 pub using @ir {type LinkReferenceForm}
 
 pub using @ir {type LinkSurface}
+
+pub using @ir {type Node}
 
 pub using @token {type OrderedListDelimiter}
 

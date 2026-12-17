@@ -25,6 +25,7 @@ pub fn IncrementalParser::update(
   changes? : @text_change.ChangeSet,
 ) -> Unit raise UpdateError
 pub fn IncrementalParser::snapshot(IncrementalParser) -> Document
+pub fn IncrementalParser::latest_update(IncrementalParser) -> DocumentUpdate
 
 pub fn Document::root(Document) -> Node
 pub fn Document::diagnostics(Document) -> @loom.DiagnosticSet
@@ -47,8 +48,9 @@ internal parser or tree-construction defect.
 optional `ChangeSet` is validated as an old-to-new performance hint before the
 candidate document is parsed. A mismatch raises `UpdateError` without
 mutating the previous state. `snapshot()` returns the same detached
-`Document` type as batch parsing. Internally it uses `@reactive.ReactiveParser` and `@ir.IncrementalUpdater`
-for incremental CST reparsing and top-level block reuse.
+`Document` type as batch parsing. Internally it delegates to `DocumentUpdates`, so callers can read both
+detached `Document` snapshots via `snapshot()` and validated top-level block
+reuse evidence via `latest_update()`.
 
 `document.html()` escapes raw HTML by default. `Node` is opaque; its
 exhaustive readonly `View` retains rendering semantics including reference
@@ -186,7 +188,7 @@ consume the complete owning MarkdownIR document through `document()`.
 
 `parse(source, source_id?, extensions?)` owns one complete source, diagnostics,
 and semantic root. Lowering happens once during document construction. `Document::root()` exposes
-the opaque `Node` tree, and `Document::ir()` exposes the underlying `@ir.Node`
+the semantic `Node` tree (`pub using @ir { type Node }`, zero-allocation `children()`)
 without lowering again.
 A node retains only its local semantic subtree plus a private marker for the
 exact document snapshot. Its `view()` and `children()` methods are
@@ -199,7 +201,7 @@ Source-aware adapters live directly on `Document`: `to_mdast_json()` and
 `preserve_rewrite()`. Local transforms live on
 `Selection::rewrite(replacement_text)`. IR-only targets such as HTML,
 position-free mdast, and canonical formatting (`@ir.canonical_format`) consume
-`document.ir()` via `dowdiness/markdown/ir`.
+`document.root()` via `dowdiness/markdown/ir`.
 
 
 

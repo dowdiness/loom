@@ -258,7 +258,7 @@ fn bench_perf_residual_ast(b : @bench.T, source : String) -> Unit {
       @markdown.parse(
         source,
         source_id=@diagnostic.SourceId("markdown-performance-residual"),
-      ).ir(),
+      ).root(),
     )
   })
 }

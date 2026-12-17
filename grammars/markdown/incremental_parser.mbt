@@ -6,15 +6,16 @@ pub suberror UpdateError {
 }
 
 ///|
-/// Mutable owner of one Markdown source and its latest detached snapshot.
+/// Mutable owner of one Markdown source and its latest canonical update.
 ///
-/// Uses `@reactive.ReactiveParser` and `@ir.IncrementalUpdater` internally for
-/// genuine incremental CST reparsing and top-level semantic block reuse.
+/// Delegates incremental CST reparsing and top-level semantic block reuse to
+/// `DocumentUpdates`, exposing both detached `Document` snapshots and
+/// `DocumentUpdate` reuse evidence.
 pub struct IncrementalParser {
   priv parser : @reactive.ReactiveParser
-  priv updater : @ir.IncrementalUpdater
+  priv updates : DocumentUpdates
   priv mut source : String
-  priv mut document : Document
+  priv mut current : DocumentUpdate
 }
 
 ///|
@@ -33,11 +34,9 @@ pub fn IncrementalParser::IncrementalParser(
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> IncrementalParser {
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
-  let updater = @ir.IncrementalUpdater(extensions~)
-  let snapshot = parser.current_snapshot()
-  let (ir, _) = updater.update(snapshot)
-  let document = document_from_snapshot(snapshot, ir)
-  { parser, updater, source, document, }
+  let updates = DocumentUpdates(parser, extensions~)
+  let current = updates.document_update()
+  { parser, updates, source, current, }
 }
 
 ///|
@@ -61,16 +60,23 @@ pub fn IncrementalParser::update(
     }
     None => self.parser.replace_source(source)
   }
-  let snapshot = self.parser.current_snapshot()
-  let (ir, _) = self.updater.update(snapshot)
   self.source = source
-  self.document = document_from_snapshot(snapshot, ir)
+  self.current = self.updates.document_update()
 }
 
 ///|
 /// Return the latest detached semantic snapshot.
 pub fn IncrementalParser::snapshot(self : IncrementalParser) -> Document {
-  self.document
+  self.current.document()
+}
+
+///|
+/// Return the latest canonical update, including validated top-level block
+/// reuse evidence against the previous update.
+pub fn IncrementalParser::latest_update(
+  self : IncrementalParser,
+) -> DocumentUpdate {
+  self.current
 }
 
 ///|
