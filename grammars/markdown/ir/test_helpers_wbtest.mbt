@@ -211,3 +211,24 @@ fn Node::is_unsupported(self : Node) -> Bool {
     _ => false
   }
 }
+
+///|
+fn Node::link(
+  children : Array[Node],
+  destination : String,
+  origin : Origin,
+  label_origin : Origin?,
+  destination_origin : Origin?,
+) -> Node {
+  Node::link_with_metadata(
+    children,
+    destination,
+    None,
+    LinkReferenceForm::Inline,
+    origin,
+    label_origin,
+    None,
+    destination_origin,
+    None,
+  )
+}

@@ -57,7 +57,6 @@ pub(all) struct DelimiterSourceRange(Int32, Int32)
 
 ///|
 #derive(Eq, Debug)
-#warnings("-unused_value")
 pub(all) enum DelimiterPlanEvent {
   OpenEmphasisDelimiter(ResolvedEmphasisKind, DelimiterSourceRange)
   CloseEmphasisDelimiter(ResolvedEmphasisKind, DelimiterSourceRange)
@@ -65,7 +64,6 @@ pub(all) enum DelimiterPlanEvent {
 }
 
 ///|
-#warnings("-unused_field")
 pub(all) struct DelimiterResolutionPlan {
   // This source-ordered stream is the sole semantic result. Consumers derive
   // any pairing view from its balanced open/close events instead of storing a
@@ -75,7 +73,6 @@ pub(all) struct DelimiterResolutionPlan {
 }
 
 ///|
-#warnings("-unused_field")
 pub(all) struct DelimiterResolutionStats {
   run_count : Int32
   opener_checks : Int32
@@ -102,7 +99,6 @@ priv struct DelimiterResolverState {
 }
 
 ///|
-#warnings("-unused_value")
 // `escaped` represents one marker consumed by a backslash, not a raw marker
 // run. The parser shell emits any immediately adjacent unescaped suffix as a
 // separate delimiter-run fact so it remains eligible for emphasis.
@@ -356,7 +352,6 @@ fn DelimiterResolverState::process_above(
 }
 
 ///|
-#warnings("-unused_value")
 pub fn resolve_delimiter_events(
   events : Array[DelimiterResolverEvent],
 ) -> DelimiterResolutionPlan {

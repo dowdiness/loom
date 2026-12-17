@@ -355,28 +355,6 @@ fn Node::inline_code(
 }
 
 ///|
-#warnings("-unused_value")
-fn Node::link(
-  children : Array[Node],
-  destination : String,
-  origin : Origin,
-  label_origin : Origin?,
-  destination_origin : Origin?,
-) -> Node {
-  Node::link_with_metadata(
-    children,
-    destination,
-    None,
-    LinkReferenceForm::Inline,
-    origin,
-    label_origin,
-    None,
-    destination_origin,
-    None,
-  )
-}
-
-///|
 fn Node::link_with_metadata(
   children : Array[Node],
   destination : String,

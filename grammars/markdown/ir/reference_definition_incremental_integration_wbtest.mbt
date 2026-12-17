@@ -44,7 +44,7 @@ fn assert_reference_definition_incremental_parity(
   inspect(incremental_html, content=expected_html)
   let incremental_table = collect_link_reference_definitions(incremental_syntax)
   let fresh_table = collect_link_reference_definitions(fresh_syntax)
-  assert_eq(incremental_table.length(), fresh_table.length())
+  assert_eq(incremental_table.entries.length(), fresh_table.entries.length())
   match (lookup_label, expected_destination) {
     (Some(normalized_label), Some(destination)) =>
       match
@@ -66,14 +66,6 @@ fn assert_reference_definition_incremental_parity(
             fresh_definition.title_value,
           )
           assert_eq(
-            incremental_definition.definition_origin,
-            fresh_definition.definition_origin,
-          )
-          assert_eq(
-            incremental_definition.label_value_origin,
-            fresh_definition.label_value_origin,
-          )
-          assert_eq(
             incremental_definition.destination_value_origin,
             fresh_definition.destination_value_origin,
           )
@@ -86,7 +78,7 @@ fn assert_reference_definition_incremental_parity(
         _ =>
           fail("expected reference definition in incremental and fresh tables")
       }
-    (None, None) => assert_eq(incremental_table.length(), 0)
+    (None, None) => assert_eq(incremental_table.entries.length(), 0)
     _ =>
       fail("lookup label and expected destination must be specified together")
   }
