@@ -1,56 +1,44 @@
 # Seam Two-Tree Model
 
-If syntax nodes store absolute offsets, inserting one character at offset 0 invalidates every node in the file. `dowdiness/seam` avoids that rebuild by splitting the CST into an offset-free green tree and a positioned red view, following `rowan`.
+Storing absolute offsets inside syntax tree nodes breaks sharing whenever earlier text shifts. `dowdiness/seam` splits the CST in two, following `rowan`:
 
-| Layer | Types | Stores | Lifetime |
-|-------|-------|--------|----------|
-| Green | `@seam.CstNode`, `@seam.CstToken`, `@seam.CstElement` | `RawKind`, `text_len`, `token_count`, `has_any_error`, hash, children | Shared across revisions |
-| Red | `@seam.SyntaxNode`, `@seam.SyntaxToken`, `@seam.SyntaxElement` | Green node + absolute UTF-16 `offset` + `parent` | Created on demand |
+- **Green tree (`@seam.CstNode`, `@seam.CstToken`)**: immutable, offset-free, shared across edits.
+- **Red tree (`@seam.SyntaxNode`, `@seam.SyntaxToken`)**: ephemeral positioned views built on demand.
 
-## Green Tree Invariants
+## Green Trees (`CstNode`)
 
-A `@seam.CstNode` caches four facts at construction time:
+A `@seam.CstNode` stores only intrinsic facts of its subtree: `kind()`, cumulative UTF-16 `text_len()`, non-trivia `token_count()`, `has_any_error()`, children, and a structural hash.
 
-- `kind()` — a `@seam.RawKind(Int32)` chosen by the grammar.
-- `text_len()` — total UTF-16 length of all descendant tokens, including trivia.
-- `token_count()` — count of non-trivia tokens in the subtree.
-- `has_any_error()` — whether any descendant carries the error or incomplete kind.
+Because offsets are absent, two subtrees with identical tokens compare equal (`Eq`) and hash equal (`Hash`) even from different positions or buffers. When a node has more than eight direct children, `CstNode` caches cumulative child end offsets so offset lookups run in $O(\log B)$.
 
-Structural `Eq` and `Hash` compare policy domain, `kind`, and children. Two subtrees with identical tokens compare equal even if they came from different positions or buffers.
+`@seam.TreeBuilder` builds green trees bottom-up with `start_node`, `token`, `finish_node`, and `reuse_node` ($O(1)$ splice). Mismatched frames raise `UnbalancedStart` or `UnbalancedFinish`.
 
-When a node has more than eight direct children, `CstNode` caches cumulative child end offsets. That keeps `locate_child`, `SyntaxNode::find_at`, and `SyntaxNode::token_at_offset` at $O(\log B)$ instead of a linear scan.
+## Red Views (`SyntaxNode`)
+
+Wrapping a green root in `@seam.SyntaxNode(cst)` anchors it at UTF-16 offset `0`. Iterating `children()` computes child offsets lazily by summing `text_len()`. Create `SyntaxNode` views when querying and discard them across edits.
+
+Common cursor and span queries:
+
+- `find_at(offset)` / `find_at_checked(offset)` — tightest node covering `offset`.
+- `token_at_offset(offset)` — `@seam.TokenAtOffset` (`None`, `Single(tok)`, or `Between(left, right)`).
+- `tight_span(trivia_kind?)` — trims leading and trailing trivia.
+
+## Edge Cases and Advanced Details
 
 ### Metadata Domains (`CstMetadataPolicy`)
 
-`token_count()` and `has_any_error()` depend on which kinds count as trivia or errors. `@seam.CstMetadataPolicy` fixes those sets up front.
-
-Policies match by value semantics (the unordered trivia set plus error and incomplete kinds), not by object identity. Splicing a node from another policy domain raises `@seam.TreeBuilderError::ReusePolicyMismatch` before mutating the builder or interner. For language-agnostic trees, pass `CstMetadataPolicy::unclassified()`.
+`token_count()` and `has_any_error()` depend on which kinds count as trivia or errors. `@seam.CstMetadataPolicy` fixes those sets up front. Policies match by value semantics (the unordered trivia set plus error/incomplete kinds), not by object identity. Splicing a node from another domain raises `@seam.TreeBuilderError::ReusePolicyMismatch`. Pass `CstMetadataPolicy::unclassified()` for language-agnostic trees.
 
 ### Source-Backed vs. Synthetic Tokens
 
-Every `@seam.CstToken` holds a `RawKind`, a `StringView` slice, and provenance:
+- **Source-backed tokens** slice the input string (`is_source_backed() == true`).
+- **Synthetic zero-width tokens** come from `TreeBuilder::synthetic_zero_width_token` during recovery (`is_source_backed() == false`), keeping them distinct from real zero-width lexer tokens.
 
-- **Source-backed tokens** come from input text (`is_source_backed() == true`).
-- **Synthetic zero-width tokens** come from `TreeBuilder::synthetic_zero_width_token` during error recovery (`is_source_backed() == false`), keeping them distinct from real zero-width lexer tokens.
+With `Interning::Tokens`, two identical `";"` tokens share one `CstToken`, so `CstToken::start_offset()` points to whichever slice was interned first. Always read document offsets from `SyntaxNode` or `SyntaxToken`.
 
-Watch out for one trap with interning: when `Interning::Tokens` deduplicates two `";"` tokens into one `CstToken`, its `start_offset()` points to the first interned slice, not to the second occurrence's document position. Always read document offsets from `SyntaxNode` or `SyntaxToken`.
+### Validated Projection Queries
 
-## Building Green Trees
+When lowering a CST into an AST or IR:
 
-`@seam.TreeBuilder` constructs green trees bottom-up:
-
-- `start_node(kind)` / `finish_node()` open and close frames. Mismatched calls raise `UnbalancedStart` or `UnbalancedFinish`.
-- `token(kind, slice)` appends a leaf (interned when `Interning::Tokens` or `Interning::Full` is enabled).
-- `reuse_node(existing)` splices a compatible `CstNode` in $O(1)$.
-
-## Navigating Positioned Views
-
-Wrapping a green root in `@seam.SyntaxNode(cst)` anchors it at offset `0`. Iterating `syntax.children()` computes child offsets lazily by summing `text_len()`. `SyntaxNode` values are cheap; build them when querying and discard them across edits.
-
-Useful query helpers on `SyntaxNode`:
-
-- `find_at(offset)` / `find_at_checked(offset)` finds the tightest node covering `offset`.
-- `token_at_offset(offset)` returns `@seam.TokenAtOffset`: `None`, `Single(tok)`, or `Between(left, right)` on a boundary.
-- `tight_span(trivia_kind?)` trims leading and trailing trivia from a node's range.
-- `child_query(kind)` / `token_query(kind)` returns an `@seam.ElementQuery` (`required`, `optional`, `required_many`, `expect_none`) that raises `@seam.ProjectionShapeError` if a CST shape breaks during lowering.
-- `element_groups_by(separator_kind, trivia_kind?)` partitions delimited lists into `N + 1` `@seam.ElementGroup` slots around `N` separators, preserving empty slots for diagnostics.
+- `child_query(kind)` / `token_query(kind)` returns an `@seam.ElementQuery` (`required`, `optional`, `required_many`, `expect_none`) that raises `@seam.ProjectionShapeError` if the CST shape changes unexpectedly.
+- `element_groups_by(separator_kind, trivia_kind?)` splits delimited lists into `N + 1` `@seam.ElementGroup` slots around `N` separators, preserving empty slots for diagnostics.

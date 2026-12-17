@@ -1,68 +1,55 @@
 # Architecture Overview
 
-Most compiler frontends drop whitespace, discard punctuation, and reparse from scratch on every change. Editors need the opposite: lossless source trees, recovery on half-typed input, and incremental updates scoped to the edited region.
+Loom is an incremental, lossless parser workspace organized into three core layers. Dependencies flow strictly downward so lower packages stay small and reusable.
 
-Loom splits these responsibilities into independent MoonBit modules with strict one-way dependencies.
+1. **CST storage (`core/seam`)**: immutable, offset-free syntax trees and positioned views.
+2. **Parser engine (`core/loom`)**: edit-aware lexing, subtree reuse, error recovery, and reactive caching.
+3. **Grammars and apps (`grammars/`, `examples/`)**: concrete languages built on `Language[T, K]`.
 
-## Workspace Layers
+Small standalone libraries (`libs/` and `vendor/incr`) sit underneath to provide diagnostics, text edits, Unicode segmentation, pretty-printing, and reactive cells.
+
+## How the Layers Fit Together
+
+### 1. CST Storage (`core/seam`)
+
+Storing absolute offsets inside tree nodes breaks sharing whenever earlier text changes. `seam` splits the tree into offset-free green nodes (`@seam.CstNode`) and on-demand positioned views (`@seam.SyntaxNode`). Unchanged subtrees survive edits without copying.
+
+### 2. Incremental Engine (`core/loom`)
+
+A language provides one `@loom.Language[T, K]` combining a `@loom.Lexer[T]` and a parse function over `@loom.SyntaxContext[T, K]`. From that definition, Loom runs edit-aware lexing, $O(1)$ subtree reuse, and error recovery, returning a coherent `@loom.ParseSnapshot`.
+
+Two optional subpackages sit on top of the engine:
+
+- `dowdiness/loom/reactive`: `@reactive.ReactiveParser` connects `Parser` to `dowdiness/incr` so downstream analyses skip work when structural `Eq` holds, and `watch_semantic` retains a last-good model during syntax errors.
+- `dowdiness/loom/projection`: `IdentityBaseline[Id]` preserves stable IDs on projected leaves across edits.
+
+### 3. Grammars (`grammars/`) and Examples (`examples/`)
+
+Each grammar demonstrates a different Loom capability, from simple stateless lexing (`json`, `lambda`) to chunked stateful lexing (`markdown`), external batch lexers (`moonbit`), and truncation recovery (`jsx`).
+
+## Verification Boundaries
+
+- `scripts/check-deps.sh` enforces downward-only imports across all modules.
+- `@testing.assert_changes_match_full_parse` verifies that incremental parses match full reparses in both CST and diagnostics.
+
+## Workspace Reference
 
 ```
-grammars/  (lambda, json, markdown, moonbit, css, html, jsx)
-examples/  (json-settings, graph-dsl)
-tools/     (loomgen)
+grammars/  lambda, json, markdown, moonbit, css, html, jsx
+examples/  json-settings, graph-dsl
+tools/     loomgen
    │
    ▼
-core/
-  ├── loom   (Language, Lexer, SyntaxContext, Parser, CstFold, reactive, projection, testing)
-  └── seam   (CstNode, CstToken, SyntaxNode, TreeBuilder, Interning, ElementQuery)
+core/      loom (engine, reactive, projection, testing) → seam (CST)
    │
    ▼
-libs/ & vendor/
-  ├── libs/diagnostic/{core,moji,pretty}  (SourceId, TextRange, Diagnostic, rendering)
-  ├── libs/text-change                    (TextChange, ChangeSet)
-  ├── libs/moji                           (UTF-16 grapheme and word boundaries)
-  ├── libs/pretty                         (Wadler-Lindig layout printer)
-  ├── libs/viz                            (DOT graph export)
-  └── vendor/incr                         (Input, Derived, Runtime, Scope, Watch)
+libs/      diagnostic/{core,moji,pretty}, text-change, moji, pretty, viz
+vendor/    incr
 ```
-
-Dependencies point strictly downward. `dowdiness/seam` has no dependency on lexers or parsers. `dowdiness/loom` knows nothing about any specific language. `dowdiness/diagnostic` and `dowdiness/text_change` stand alone so downstream tools can reuse them without importing the parser engine.
-
-## Layer Responsibilities
-
-### `core/seam` — Lossless CST Storage
-
-`seam` separates offset-free green trees (`@seam.CstNode`, `@seam.CstToken`) from positioned red views (`@seam.SyntaxNode`, `@seam.SyntaxToken`). Because green nodes carry no absolute offsets, an unchanged subtree can be reused directly even when earlier text shifts its position.
-
-### `core/loom` — Generic Incremental Engine
-
-A grammar supplies one `@loom.Language[T, K]` containing a `@loom.Lexer[T]` and a parse function over `@loom.SyntaxContext[T, K]`. Loom provides edit-aware lexing, $O(1)$ subtree reuse, error recovery combinators, and coherent `@loom.ParseSnapshot` values.
-
-### `core/loom/reactive` and `core/loom/projection` — Downstream Caching
-
-`@reactive.ReactiveParser` connects `@loom.Parser` to `dowdiness/incr`. Derived views (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) skip downstream work when structural `Eq` holds, and `watch_semantic(...)` preserves the last valid semantic model during mid-edit syntax errors.
-
-`dowdiness/loom/projection` aligns `LeafSpan` sequences across `ChangeSet` edits via `IdentityBaseline[Id]` when editors need stable IDs on headings, bindings, or diagram nodes.
-
-### `grammars/` and `examples/` — Reference Consumers
-
-| Package | Highlights |
-|---------|------------|
-| `grammars/lambda` | Reference recursive-descent grammar with typed `SyntaxNode` views |
-| `grammars/json` | `Lexer::Stateless` and `@loom.CstFold` lowering |
-| `grammars/markdown` | `StatefulLexer::chunked` across line-start, inline, and fenced-code modes |
-| `grammars/moonbit` | `Lexer::Batch` wrapping an external tokenizer with zero-width ASI tokens |
-| `grammars/css`, `html`, `jsx` | Recovery-focused grammars, including EOF truncation recovery in JSX |
-| `examples/json-settings`, `graph-dsl` | Reactive semantic validation and token-role projections |
-
-## Guardrails
-
-- `scripts/check-deps.sh` enforces the downward dependency graph across all modules.
-- `@testing.assert_changes_match_full_parse` verifies that incremental parses produce the exact same CST and diagnostics as fresh parses.
 
 ## Next Steps
 
-- [Parse Pipeline](pipeline.md) — trace one edit through all five stages
-- [Seam Two-Tree Model](seam-model.md) — green/red tree mechanics and invariants
-- [Generic Parser Core](generic-parser.md) — authoring a `Language[T, K]`
+- [Parse Pipeline](pipeline.md) — trace one edit from `ChangeSet` to `ParseSnapshot`
+- [Seam Two-Tree Model](seam-model.md) — green/red tree invariants and edge cases
+- [Generic Parser Core](generic-parser.md) — writing a `Language[T, K]`
 - [Choosing a Parser](../api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `ReactiveParser`

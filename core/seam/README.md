@@ -1,47 +1,37 @@
 # `dowdiness/seam`
 
-`dowdiness/seam` is Loom's language-agnostic concrete syntax tree (CST) library. It preserves every token and whitespace run while letting unchanged subtrees survive edits intact.
+`dowdiness/seam` stores lossless concrete syntax trees (CSTs) without tying them to any specific language.
 
-## Two Tree Layers
+It separates structure from position into two layers:
 
-Storing absolute offsets inside tree nodes breaks sharing as soon as an edit shifts text earlier in the file. `seam` splits structure from position:
+- **`CstNode` (green tree)**: immutable, offset-free nodes that can be shared across edits even when earlier text shifts.
+- **`SyntaxNode` (red view)**: lightweight positioned views built on demand to query UTF-16 offsets and parent links.
 
-- **Green tree (`CstNode`, `CstToken`, `CstElement`)**: immutable, offset-free nodes holding `RawKind`, `text_len`, `token_count`, error flags, and a structural hash.
-- **Red tree (`SyntaxNode`, `SyntaxToken`, `SyntaxElement`)**: on-demand positioned views that wrap a `CstNode` with an absolute UTF-16 offset and parent pointer.
+## Basic Usage
 
-## Building and Querying a Tree
-
-Build green trees with `TreeBuilder`, then wrap the root in `SyntaxNode` for positioned queries:
+Build a green tree with `TreeBuilder`, then wrap the root in `SyntaxNode` when you need positions:
 
 ```mbt nocheck
-let policy = @seam.CstMetadataPolicy(
-  [WHITESPACE],
-  error_kind=Some(ERROR_NODE),
-)
-let builder = @seam.TreeBuilder(
-  ROOT_KIND,
-  policy~,
-  interning=@seam.Interning::Tokens(@seam.Interner()),
-)
+let policy = @seam.CstMetadataPolicy([WHITESPACE], error_kind=Some(ERROR_NODE))
+let builder = @seam.TreeBuilder(ROOT_KIND, policy~)
+
 builder.start_node(EXPR_KIND)
 builder.token(IDENT_KIND, "x")
 builder.finish_node()
-let cst : @seam.CstNode = builder.finish()
 
+let cst : @seam.CstNode = builder.finish()
 let syntax = @seam.SyntaxNode(cst)
 let at_cursor = syntax.find_at(0)
-let tok = syntax.token_at_offset(0)
 ```
 
-Key building blocks:
+## When You Need More
 
-- **`CstMetadataPolicy`**: declares which `RawKind` values count as trivia, error, or incomplete. Mixing nodes from incompatible policies raises `TreeBuilderError::ReusePolicyMismatch`.
-- **`Interning`**: choose `Disabled`, `Tokens(Interner)`, or `Full(Interner, NodeInterner)` to share repeated tokens or subtrees.
-- **`TreeBuilder::reuse_node`**: splices an existing `CstNode` in $O(1)$ without visiting its children.
-- **`ElementQuery` & `ElementGroup`**: `child_query(kind)` and `token_query(kind)` enforce exact cardinality (`required`, `optional`, `required_many`, `expect_none`) when lowering CSTs; `element_groups_by(sep)` splits delimited lists while keeping empty slots.
+- **Sharing repeated tokens or subtrees**: pass `interning=@seam.Interning::Tokens(@seam.Interner())` or `Interning::Full(...)` to `TreeBuilder`.
+- **Incremental reuse**: call `builder.reuse_node(existing_cst)` to splice an unchanged `CstNode` in $O(1)$.
+- **Validated CST lowering**: use `syntax.child_query(kind)` / `token_query(kind)` (`ElementQuery`) to enforce exact child cardinality, or `syntax.element_groups_by(sep)` for separator-delimited lists.
 
 ## Guides
 
 - [Seam Two-Tree Model](../../docs/architecture/seam-model.md) — invariants, metadata domains, and backing spans vs. structural offsets
-- [CST Traversal Idioms](../../docs/api/cst-traversal-idioms.md) — choosing between `SyntaxNode`, `CstFold`, and `CstElement` combinators
+- [CST Traversal Idioms](../../docs/api/cst-traversal-idioms.md) — choosing between `SyntaxNode`, `CstFold`, and `CstElement`
 - [`pkg.generated.mbti`](pkg.generated.mbti) — generated public signatures

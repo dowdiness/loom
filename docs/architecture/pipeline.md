@@ -1,68 +1,50 @@
 # Parse Pipeline
 
-Suppose a file holds `let x = 1\nlet y = 2` and the user changes `1` to `42`. Tracing that edit shows what each stage computes and what it skips.
+When a file changes from `let x = 1\nlet y = 2` to `let x = 42\nlet y = 2`, Loom runs four steps:
 
-```
-Source + ChangeSet
-   │
-   ▼
-1. Lexer           re-lexes damaged window → TokenInfo[T] stream + lexer diagnostics
-   │
-   ▼
-2. SyntaxContext   runs grammar; splices untouched CstNodes via TreeBuilder
-   │
-   ▼
-3. @seam.CstNode   immutable, offset-free green tree
-   │
-   ▼
-4. ParseSnapshot   bundles source_id, source, SyntaxNode, DiagnosticSet, reuse_count, revision
-   │
-   ▼
-5. Consumers       SyntaxNode queries | @loom.CstFold[Ast] | @reactive.ReactiveParser
-```
+1. **Validate and re-lex** only the edited range.
+2. **Parse with reuse**, splicing untouched subtrees from the previous CST.
+3. **Publish a `ParseSnapshot`** bundling the new source, tree, and diagnostics.
+4. **Update downstream views** (direct queries, `CstFold`, or `ReactiveParser`).
 
-## 1. Edit Validation and Lexing
+In this edit, `let x = 42` reparses while the entire `let y = 2` subtree is reused untouched.
 
-`@loom.Parser::apply_changes` first verifies that the `@text_change.ChangeSet` base length matches the current source. A mismatch raises `@loom.SourceMismatch` and leaves parser state unchanged.
+## 1. Validate and Re-lex
 
-Applying the edit yields the new source string and a damaged UTF-16 range:
+`@loom.Parser::apply_changes` checks that the `@text_change.ChangeSet` base length matches the current source. A mismatch raises `@loom.SourceMismatch` without mutating state.
 
-- **`Lexer::Stateless`** keeps prefix tokens before the edit, re-lexes across the damaged span, and splices back into the old stream once token boundaries realign.
-- **`Lexer::Stateful`** tracks mode `M : Eq` at token or chunk boundaries. Re-lexing stops only when both offset and mode match the old stream. If an unclosed `/*` or code fence changes the mode downstream, re-lexing continues until the mode converges or EOF is reached.
+Next, Loom computes the damaged UTF-16 range and updates the token stream (`TokenInfo[T]` plus parallel start offsets):
+
+- **`Lexer::Stateless`** keeps prefix tokens, re-lexes across the damaged span, and splices back into the previous stream once boundaries realign.
+- **`Lexer::Stateful`** tracks mode `M : Eq` and stops only when both offset and mode match the previous stream. An unclosed `/*` or code fence naturally re-lexes forward until the mode converges or EOF is reached.
 - **`Lexer::Batch`** runs the whole-file tokenizer to build a `@loom.LexResult[T]`, leaving reuse to the parser stage.
 
-Tokens are stored as `@loom.TokenInfo[T]` (`token` and UTF-16 `len`), with start offsets kept in a parallel array. Lexer errors (`Invalid`, `Incomplete`) go into `@loom.DiagnosticSet` so parsing still runs.
+Lexer errors (`Invalid`, `Incomplete`) are stored in `@loom.DiagnosticSet` so parsing still proceeds.
 
-## 2. Parsing and Subtree Reuse
+## 2. Parse with Subtree Reuse
 
-`SyntaxContext[T, K]` drives the grammar while holding a reuse cursor over the previous CST and the damage window.
+`SyntaxContext[T, K]` runs the grammar while tracking a reuse cursor over the previous CST and the damage window.
 
-At each `ctx.node(kind, body)`, Loom checks whether the old tree has a node at the corresponding offset where:
+At each `ctx.node(kind, body)`, Loom checks whether the old tree has a candidate node where:
 
 1. `kind` matches.
-2. The node's span and any lookahead tokens it observed lie outside the damaged window.
-3. Leading tokens match the new stream in kind and text.
+2. Its span and any lookahead tokens it read lie outside the damaged window.
+3. Its leading tokens match the new stream in kind and text.
 4. The active `@loom.ReuseScope` matches.
 
-When all four hold, Loom calls `@seam.TreeBuilder::reuse_node` and skips `body`. Otherwise, `body` runs normally.
+On a hit, Loom calls `@seam.TreeBuilder::reuse_node` and skips `body`. On a miss, `body` runs normally. Because `@seam.CstNode` stores no absolute start offset, the reused `let y = 2` node needs zero rewriting even though its offset shifted right by one code unit.
 
-In `let x = 1\nlet y = 2` → `let x = 42\nlet y = 2`, `let x = 42` overlaps the edit and reparses. The entire `let y = 2` node is reused untouched.
+## 3. Publish a `ParseSnapshot`
 
-## 3. Green Tree Assembly
+Loom wraps the root `CstNode` in a `@seam.SyntaxNode` at offset `0`, merges lexer and parser diagnostics, increments `revision`, and returns a `@loom.ParseSnapshot`. Source text, syntax tree, and diagnostics always come from one consistent parse.
 
-`@seam.TreeBuilder` constructs each new `@seam.CstNode` under a `@seam.CstMetadataPolicy` built from `TokenKinds::trivia()` and `SyntaxKinds::error()` / `incomplete()`.
+## 4. Update Downstream Views
 
-Every `CstNode` caches `text_len`, non-trivia `token_count`, `has_any_error`, and a content hash. Because it stores no start offset, the reused `let y = 2` node needs zero modification even though its position shifted by one code unit.
+Choose how much caching you need on top of `ParseSnapshot`:
 
-## 4. Snapshot Publication
-
-Loom wraps the root `CstNode` in a `@seam.SyntaxNode` at offset `0`, merges lexer and parser diagnostics into one `@loom.DiagnosticSet`, increments `revision`, and returns a `@loom.ParseSnapshot`. Every field in that snapshot belongs to the same parse.
-
-## 5. Downstream Consumers
-
-- **Direct `SyntaxNode` queries**: inspect spans, tokens, or cursor targets on demand (`find_at`, `token_at_offset`, `tight_span`).
-- **`@loom.CstFold[Ast]`**: folds `@seam.CstNode` bottom-up and caches results by green node equality. Reused subtrees return their prior `Ast` directly.
-- **`@reactive.ReactiveParser`**: stores the snapshot in a `dowdiness/incr` cell and exposes derived views (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) that skip downstream recomputation when structural `Eq` holds.
+- **Direct `SyntaxNode` traversal**: query spans or tokens on demand (`find_at`, `token_at_offset`, `tight_span`).
+- **`@loom.CstFold[Ast]`**: folds `@seam.CstNode` bottom-up and caches results by green node equality.
+- **`@reactive.ReactiveParser`**: publishes the snapshot into `dowdiness/incr` so derived views (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) skip downstream work when structural `Eq` holds.
 
 ## Further Reading
 

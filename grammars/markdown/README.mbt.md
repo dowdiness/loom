@@ -1,6 +1,6 @@
 # `dowdiness/markdown`
 
-In Markdown, `*` can start emphasis, a list item, or literal text depending on surrounding lines and reference definitions anywhere in the file. `dowdiness/markdown` implements CommonMark 0.31.2 on [`dowdiness/loom`](../../core/loom/) using `@loom.StatefulLexer::chunked`. Both batch and incremental parsing produce the same detached `Document`.
+`dowdiness/markdown` is a CommonMark 0.31.2 parser built on [`dowdiness/loom`](../../core/loom/). Use `parse` for one-shot strings or `IncrementalParser` for live edits; both return the same detached `Document`.
 
 ## Quick Start
 
@@ -13,22 +13,34 @@ test "quick start: parse and render HTML" {
 }
 ```
 
-`parse` defaults to `@diagnostic.SourceId("markdown")`. Pass `source_id?` when combining diagnostics across files, and `extensions?` (`Extensions`) to enable optional syntax like task lists.
+`doc.html()` escapes raw HTML by default. Pass `source_id?` when combining diagnostics across files, or `extensions?` (`Extensions`) to enable optional syntax like task lists.
 
-## `Document` and `Node`
+## Incremental Editing
 
-A `Document` owns its source text, semantic root (`Node`), and `@loom.DiagnosticSet`, and implements `@diagnostic.SourceResolver`. It holds no live reference to a parser.
+Create an `IncrementalParser` and push edits with `update(source, changes?)`:
 
-- `doc.root() -> Node` — top-level semantic node.
-- `node.view() -> View` — exhaustive semantic variants (headings, paragraphs, lists with marker/spread/task info, code blocks, links, autolinks, emphasis, raw HTML, recovered nodes).
-- `node.children() -> ReadOnlyArray[Node]` — zero-allocation direct children.
-- `node.origin() -> Origin` and `doc.source_span(node) -> @diagnostic.SourceSpan?` — exact UTF-16 source spans.
-- `doc.html()` — renders HTML with raw HTML escaped; `doc.html_checked(policy)` takes an explicit `RawHtmlPolicy`.
-- `doc.to_mdast_json()` — exports an mdast-compatible `@json.Json` tree.
+```mbt check
+///|
+test "incremental parser: update and read snapshot" {
+  let parser = @markdown.IncrementalParser("# Title\n\nBody.\n")
+  assert_eq(parser.snapshot().html(), "<h1>Title</h1>\n<p>Body.</p>\n")
+  parser.update("## Title\n\nBody.\n")
+  assert_eq(parser.snapshot().html(), "<h2>Title</h2>\n<p>Body.</p>\n")
+}
+```
 
-### Source-Preserving Local Rewrites
+`source` is always authoritative. Passing an optional `@text_change.ChangeSet` enables CST subtree reuse; a mismatch raises `UpdateError::ChangeSetMismatch` without mutating state.
 
-Re-formatting a whole document from an AST often alters unrelated spacing or link styles. Use `Document::selection` to rewrite one span in place:
+## Inspecting and Rewriting a `Document`
+
+A `Document` owns its source text, semantic root (`Node`), and `@loom.DiagnosticSet`, with no live reference to a parser:
+
+- `doc.root() -> Node`, `node.view() -> View`, `node.children() -> ReadOnlyArray[Node]`
+- `doc.source_span(node) -> @diagnostic.SourceSpan?` — exact UTF-16 span
+- `doc.html_checked(policy)` — render with an explicit `RawHtmlPolicy`
+- `doc.to_mdast_json()` — export mdast-compatible `@json.Json`
+
+To edit one span without reformatting surrounding text, ask for a `Selection` (`WholeNode`, `Content`, `Destination`, `Title`, or `AutolinkDisplay`):
 
 ```mbt check
 ///|
@@ -47,45 +59,21 @@ test "selection: rewrite link destination without touching surrounding text" {
 }
 ```
 
-`SelectionKind` supports `WholeNode`, `Content`, `Destination`, `Title`, and `AutolinkDisplay`.
-
-## Incremental Editing
-
-Create an `IncrementalParser` and push edits through `update(source, changes?)`:
-
-```mbt check
-///|
-test "incremental parser: update and read snapshot" {
-  let parser = @markdown.IncrementalParser("# Title\n\nBody.\n")
-  assert_eq(parser.snapshot().html(), "<h1>Title</h1>\n<p>Body.</p>\n")
-  parser.update("## Title\n\nBody.\n")
-  assert_eq(parser.snapshot().html(), "<h2>Title</h2>\n<p>Body.</p>\n")
-}
-```
-
-`source` is always authoritative. Passing an optional `@text_change.ChangeSet` enables CST subtree reuse; a mismatched change set raises `UpdateError::ChangeSetMismatch` without mutating state.
+## Advanced: Live Previews, CST, and Role Spans
 
 ### Top-Level Block Reuse (`DocumentUpdate`)
 
-To keep unchanged DOM nodes or layout blocks in a live preview, read `IncrementalParser::latest_update()` (or `@markdown.DocumentUpdates(reactive_parser)`):
+Live preview renderers can skip unchanged blocks via `IncrementalParser::latest_update()` (or `@markdown.DocumentUpdates(reactive_parser)`):
 
 1. Save `let prev = update.as_previous()` after rendering.
 2. On the next revision, call `next_update.top_level_blocks(previous=prev)`.
-3. Each `TopLevelBlock` carries `{ node, matched_previous_block_index : Int32? }`.
+3. Each `TopLevelBlock` exposes `{ node, matched_previous_block_index : Int32? }`.
 
-A match index is returned only when the previous update came directly from the same producer, neither revision has diagnostics or reference-definition changes, and the block matches unambiguously one-to-one. Every other case returns `None`.
+A match index is returned only when the previous update came directly from the same producer, neither revision has diagnostics or reference-definition changes, and the block matches unambiguously one-to-one.
 
-## Subpackages and Low-Level Integration
+### Direct `@loom` Integration
 
-| Package | Role |
-|---------|------|
-| `dowdiness/markdown/token` | Token enum and list-marker types |
-| `dowdiness/markdown/syntax` | CST `SyntaxKind` enum |
-| `dowdiness/markdown/cst` | `@cst.language` (`@loom.Language[Token, SyntaxKind]`) |
-| `dowdiness/markdown/ir` | Semantic IR (`Node`, `View`, `Origin`, HTML/mdast lowering) |
-| `dowdiness/markdown/roles` | Syntax-highlighting role spans over `@seam.SyntaxNode` |
-
-You can drive `@cst.language` directly with `@loom.Parser` or `@reactive.ReactiveParser`:
+Use `@cst.language` (`dowdiness/markdown/cst`) with `@loom.Parser` or `@reactive.ReactiveParser` directly:
 
 ```mbt check
 ///|
@@ -100,7 +88,7 @@ test "grammar integration: reactive parser" {
 
 ### Editor Role Spans (`dowdiness/markdown/roles`)
 
-`@roles.project` maps a `@seam.SyntaxNode` to typed role spans (`role()`, `start()`, `end()`), and `@roles.attach(parser)` maintains them reactively:
+`@roles.project` maps `@seam.SyntaxNode` to syntax-highlighting spans, and `@roles.attach(parser)` maintains them reactively:
 
 ```mbt check
 ///|

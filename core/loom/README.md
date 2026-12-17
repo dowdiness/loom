@@ -1,32 +1,43 @@
 # `dowdiness/loom`
 
-Typing one character near the top of a file shifts every offset below it. Most parsers discard the tree and start over. Loom re-lexes the edited span, reuses untouched CST subtrees, and hands back a complete tree with diagnostics.
+Loom is an incremental CST parser framework for MoonBit. When source text changes, it re-lexes the edited span, reuses untouched subtrees from the previous parse, and returns a lossless tree with diagnostics.
 
-A grammar plugs in through one `Language[T, K]` value.
+Every grammar plugs in through one `Language[T, K]` value. You parse it once with `parse_once`, update it across edits with `Parser`, or connect it to reactive cells with `ReactiveParser`.
 
-## Packages
+## Parsing and Editing
 
-| Package | Exports |
-|---------|---------|
-| `dowdiness/loom` | `Language[T, K]`, `Lexer[T]`, `SyntaxContext[T, K]`, `Parser`, `ParseSnapshot`, `CstFold[Ast]`, `DiagnosticSet` |
-| `dowdiness/loom/reactive` | `ReactiveParser`, `SemanticWatch[M, R]` (built on `dowdiness/incr`) |
-| `dowdiness/loom/projection` | `IdentityBaseline[Id]`, `LeafSpan`, `StringIdPool` |
-| `dowdiness/loom/testing` | `assert_changes_match_full_parse` |
-
-## Minimal Example
-
-Every grammar needs two traits (`TokenKinds` and `SyntaxKinds`), a `Lexer[T]`, and a parse function. Here is a tiny addition grammar from end to end:
+Start from an existing `Language[T, K]`:
 
 ```mbt nocheck
-// 1. Implement @seam.ToRawKind plus Loom's token and syntax traits.
+let source_id = @diagnostic.SourceId("calc.src")
+let parser = @loom.Parser(source_id, "1 + 2 + 3", language)
+
+let snap = parser.apply_changes(changes)
+// snap.syntax      : @seam.SyntaxNode
+// snap.diagnostics : @loom.DiagnosticSet
+// snap.reuse_count : Int32
+```
+
+Every parse returns a `ParseSnapshot`. Its source string, syntax tree, and diagnostics always come from the same revision. Use `replace_source(new_source)` when you do not have a `@text_change.ChangeSet`, or `language.parse_once(source_id, source)` when you only need a single parse.
+
+## Defining a `Language`
+
+Building your own grammar takes three small pieces.
+
+**1. Kind traits.** Map your token enum `T` and syntax-kind enum `K` to `@seam.ToRawKind`, then tell Loom which tokens are trivia, EOF, or errors:
+
+```mbt nocheck
 pub impl @loom.TokenKinds for Token with eof() { Eof }
 pub impl @loom.TokenKinds for Token with error() { Error }
 pub impl @loom.TokenKinds for Token with trivia() { [Whitespace] }
 
 pub impl @loom.SyntaxKinds for SyntaxKind with root() { SourceFile }
 pub impl @loom.SyntaxKinds for SyntaxKind with error() { ErrorNode }
+```
 
-// 2. Scan one token from the front of the remaining slice.
+**2. Lexer.** Scan one token at a time from the remaining `StringView`:
+
+```mbt nocheck
 fn lex_step(view : StringView) -> @loom.LexStep[Token] {
   match view {
     [' ', ..] => @loom.LexStep::Token(Whitespace, len=1)
@@ -36,8 +47,11 @@ fn lex_step(view : StringView) -> @loom.LexStep[Token] {
     _ => @loom.LexStep::Invalid(offset=0, len=1, message="unexpected character")
   }
 }
+```
 
-// 3. Parse using ctx.node (enables reuse) and ctx.wrap (for left-associativity).
+**3. Parse function.** Wrap productions in `ctx.node`. Loom checks the previous CST before running the closure and splices an untouched node straight into the new tree when its tokens still match. For left-associative operators, wrap the previous marker with `ctx.wrap`:
+
+```mbt nocheck
 fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
   let mut lhs = ctx.node(NumberExpr, fn() { ctx.expect(Number, as_=NumberToken) })
   while ctx.at(Plus) {
@@ -48,63 +62,25 @@ fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
   }
 }
 
-// 4. Bundle into one Language value.
 pub let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
   lexer=@loom.Lexer::Stateless(lex_step),
   parse=parse_expr,
 )
 ```
 
-Why does `parse_expr` never touch the previous tree? `ctx.node` checks the prior CST before running its closure. If an untouched `NumberExpr` matches the new token stream, Loom splices the old `@seam.CstNode` straight into the tree and skips the closure.
+## When You Need More
 
-## Running a Parser
+Add these only as your use case grows:
 
-Pick the entry point that matches your caller:
-
-- **One-shot**: `language.parse_once(source_id, source)` parses once and returns a `ParseSnapshot`.
-- **Imperative**: `@loom.Parser(source_id, source, language)` keeps the previous tree. Call `apply_changes(@text_change.ChangeSet)` for incremental edits, or `replace_source(String)` for a full reset.
-- **Reactive**: `@reactive.ReactiveParser(source_id, source, language)` exposes `dowdiness/incr` derived views (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) and `watch_semantic(...)`.
-
-```mbt nocheck
-let source_id = @diagnostic.SourceId("calc.src")
-let parser = @loom.Parser(source_id, "1 + 2 + 3", language)
-let snap = parser.apply_changes(changes)
-// snap.syntax : @seam.SyntaxNode
-// snap.diagnostics : @loom.DiagnosticSet
-// snap.reuse_count : Int32
-```
-
-Every `ParseSnapshot` pairs one `source`, `syntax`, `diagnostics`, `reuse_count`, and `revision`. Readers stay consistent because they inspect a single snapshot.
-
-## Memoized AST Folding
-
-If you lower the CST into an AST, `CstFold[Ast]` caches results per `@seam.CstNode`:
-
-```mbt nocheck
-let folder = @loom.CstFold(fn(node, recurse) { ... })
-let ast = folder.fold(snap.syntax.cst_node())
-let stats = folder.stats() // FoldStats { reused, recomputed }
-```
-
-Unchanged subtrees return their cached `Ast` without re-running the fold.
-
-## Checking Incremental Parity
-
-Incremental reuse must match a full parse byte for byte. `dowdiness/loom/testing` checks both CST structure and diagnostics in one call:
-
-```mbt nocheck
-let reused = @testing.assert_changes_match_full_parse(
-  source_id,
-  initial_source,
-  changes,
-  language,
-)
-```
+- **Memoized AST folding (`CstFold[Ast]`)**: lowers `@seam.CstNode` to an AST bottom-up and caches results by green node equality, skipping untouched subtrees.
+- **Reactive queries (`dowdiness/loom/reactive`)**: `@reactive.ReactiveParser` wraps `Parser` in `dowdiness/incr` cells (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) and adds `watch_semantic(...)` to keep a last-good model during syntax errors.
+- **Stable leaf IDs (`dowdiness/loom/projection`)**: `IdentityBaseline[Id]` preserves IDs across edits for outlines, headings, or diagram nodes.
+- **Incremental parity tests (`dowdiness/loom/testing`)**: `@testing.assert_changes_match_full_parse` checks that an incremental edit matches a full parse in both CST and diagnostics.
 
 ## Guides
 
-- [Architecture Overview](../../docs/architecture/overview.md) — workspace layers and boundaries
-- [Generic Parser Core](../../docs/architecture/generic-parser.md) — lexers, recovery, lookahead, and `ReuseScope`
-- [Parse Pipeline](../../docs/architecture/pipeline.md) — tracing one edit from `ChangeSet` to `ParseSnapshot`
+- [Architecture Overview](../../docs/architecture/overview.md) — how the workspace modules fit together
+- [Generic Parser Core](../../docs/architecture/generic-parser.md) — stateful lexers, lookahead, recovery, and `ReuseScope`
+- [Parse Pipeline](../../docs/architecture/pipeline.md) — what happens step by step on an edit
 - [Choosing a Parser](../../docs/api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `ReactiveParser`
 - [Full API Specification](../../docs/api/loom-api-specification.md) | [`pkg.generated.mbti`](pkg.generated.mbti)
