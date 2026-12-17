@@ -82,7 +82,7 @@ fn mdast_fixture_actual_status_counts() -> (Int32, Int32, Int32) {
 }
 
 ///|
-test "experimental MarkdownIR: mdast fixture status metadata supports xfail and skip" {
+test "markdown ir: mdast fixture status metadata supports xfail and skip" {
   let examples : Array[MdastFixtureStatus] = [
     Xfail("documented expected mismatch"),
     Skip("documented skip"),
@@ -96,7 +96,7 @@ test "experimental MarkdownIR: mdast fixture status metadata supports xfail and 
 }
 
 ///|
-test "experimental MarkdownIR: mdast fixture parity baseline counts stay explicit" {
+test "markdown ir: mdast fixture parity baseline counts stay explicit" {
   let actual = mdast_fixture_actual_status_counts()
   let expected = mdast_fixture_expected_status_counts()
   guard actual == expected else {
@@ -111,7 +111,7 @@ test "experimental MarkdownIR: mdast fixture parity baseline counts stay explici
 }
 
 ///|
-test "experimental MarkdownIR: mdast fixture parity pass fixtures" {
+test "markdown ir: mdast fixture parity pass fixtures" {
   for fixture in mdast_fixture_cases() {
     match fixture.status {
       Pass => fixture.assert_pass()
@@ -121,7 +121,7 @@ test "experimental MarkdownIR: mdast fixture parity pass fixtures" {
 }
 
 ///|
-test "experimental MarkdownIR: mdast fixture parity xfail fixtures" {
+test "markdown ir: mdast fixture parity xfail fixtures" {
   for fixture in mdast_fixture_cases() {
     match fixture.status {
       Xfail(reason) => fixture.assert_xfail(reason)

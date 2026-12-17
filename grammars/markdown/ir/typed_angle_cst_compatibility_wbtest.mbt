@@ -345,7 +345,7 @@ test "typed angle fixture preserves legacy roles and editor adapter shape" {
     source,
   )
   assert_eq(
-    @debug.to_string(markdown_ir_identity_leaves(ir)),
+    @debug.to_string(identity_leaves(ir)),
     @debug.to_string([
       MarkdownIdentityLeaf(
         Origin(start=0, end=source.length()),

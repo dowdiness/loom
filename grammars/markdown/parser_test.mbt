@@ -230,11 +230,9 @@ test "syntax kind: heading marker raw kinds remain stable and distinct" {
 ///|
 test "syntax kind: emphasis CST shape uses append-only raw kinds" {
   let star : @syntax.SyntaxKind = StarToken
-  let star_star : @syntax.SyntaxKind = StarStarToken
   let underscore : @syntax.SyntaxKind = UnderscoreToken
   let delimiter : @syntax.SyntaxKind = EmphasisDelimiterToken
   inspect(star.to_raw().0, content="5")
-  inspect(star_star.to_raw().0, content="6")
   inspect(underscore.to_raw().0, content="39")
   inspect(delimiter.to_raw().0, content="40")
   inspect(

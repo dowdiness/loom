@@ -145,32 +145,10 @@ fn blank_line_spaces(text : String) -> String {
 }
 
 ///|
-/// True when a list item or block quote owns this node. Root fences skip
-/// source reconstruction; container-owned fences still need visual columns.
-fn code_block_is_owned_by_list_or_quote(node : @seam.SyntaxNode) -> Bool {
-  for current = node.parent() {
-    match current {
-      Some(parent) => {
-        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          parent.kind(),
-        )
-        match kind {
-          @syntax.ListItemNode | @syntax.BlockQuoteNode => break true
-          _ => continue parent.parent()
-        }
-      }
-      None => break false
-    }
-  }
-}
-
-///|
 /// A fence-looking opener is still indented code when it starts at least four
 /// columns past the nearest list or block-quote content column. Container-owned
-/// fences at 0–3 relative columns stay fenced. Root fences use the indent
-/// token width so lowering does not copy the document for every code block
-/// (MarkdownIR performance policy: root fences never `load_source`).
-fn code_block_is_indented_form_with_source(
+/// fences at 0–3 relative columns stay fenced.
+fn code_block_is_indented_form(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Bool {
@@ -179,27 +157,6 @@ fn code_block_is_indented_form_with_source(
       fenced_code_block_structural_indent(node, source) >=
       nearest_container_content_column(node, source) + 4
     None => true
-  }
-}
-
-///|
-fn code_block_is_indented_form(node : @seam.SyntaxNode) -> Bool {
-  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
-    None => true
-    Some(_) =>
-      if code_block_is_owned_by_list_or_quote(node) {
-        code_block_is_indented_form_with_source(
-          node,
-          code_block_source_with_fallback(node, fn() {
-            syntax_root(node).text()
-          }),
-        )
-      } else {
-        match node.token_of_kind(@syntax.IndentationToken.to_raw()) {
-          Some(indent) => @line_metrics.count_leading_indent(indent.text()) >= 4
-          None => false
-        }
-      }
   }
 }
 
@@ -220,17 +177,6 @@ fn trim_code_boundary_newlines(value : String, fenced~ : Bool) -> String {
     // Blank lines after an indented-code line terminate the block but are not
     // part of its value; fenced blocks preserve their final content newline.
     without_leading.trim_end(chars="\n"[:]).to_owned()
-  }
-}
-
-///|
-fn fenced_code_block_is_list_owned(node : @seam.SyntaxNode) -> Bool {
-  match node.parent() {
-    Some(parent) => {
-      let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(parent.kind())
-      kind is @syntax.ListItemNode
-    }
-    None => false
   }
 }
 
@@ -370,78 +316,11 @@ fn indented_code_block_value(
   })
 }
 
-
-
-
 ///|
-fn code_block_value_with_source(
-  node : @seam.SyntaxNode,
-  source : String,
-) -> String {
-  if code_block_is_indented_form_with_source(node, source) {
+fn code_block_value(node : @seam.SyntaxNode, source : String) -> String {
+  if code_block_is_indented_form(node, source) {
     indented_code_block_value(node, source)
   } else {
     fenced_code_block_value(node, source)
   }
-}
-
-
-///|
-/// Demand-driven source-aware boundary for callers that only own a syntax node.
-/// Root and blockquote fences never invoke `load_source`; list-owned fences do
-/// so only when their source-backed CST cannot provide the source. Indented
-/// blocks invoke it exactly once. Direct source-aware lowering should prefer
-/// `code_block_value_with_source`; structurally memoized compatibility folds use
-/// `code_block_value_without_source`.
-fn code_block_value_with_source_loader(
-  node : @seam.SyntaxNode,
-  load_source : () -> String,
-) -> String {
-  if !code_block_is_indented_form(node) {
-    if fenced_code_block_is_list_owned(node) {
-      fenced_code_block_value(
-        node,
-        code_block_source_with_fallback(node, load_source),
-      )
-    } else {
-      fenced_code_block_value(node, "")
-    }
-  } else {
-    indented_code_block_value(node, load_source())
-  }
-}
-
-///|
-/// Obtain the current owning source from an already source-backed CST token.
-///
-/// This compatibility boundary is intentionally the only Markdown lowering
-/// site that reaches through `unsafe_backing_source`. Generic parser reuse
-/// rebases source-backed tokens onto the current source before folding, so an
-/// indented block can reuse that owning string without reconstructing the
-/// complete syntax root. Synthetic token-only trees retain the explicit
-/// reconstruction fallback.
-fn code_block_source_with_fallback(
-  node : @seam.SyntaxNode,
-  reconstruct_source : () -> String,
-) -> String {
-  match (node.cst_node().first_token(), node.first_token()) {
-    (Some(raw), Some(positioned)) if raw.is_source_backed() => {
-      let source = raw.unsafe_backing_source()
-      if raw.start_offset() == positioned.start() &&
-        raw.end_offset() == positioned.end() &&
-        source.length() >= syntax_root(node).end() {
-        return source
-      }
-    }
-    _ => ()
-  }
-  reconstruct_source()
-}
-
-///|
-#warnings("-unused_value")
-fn code_block_value(node : @seam.SyntaxNode) -> String {
-  code_block_value_with_source_loader(node, fn() {
-    code_block_source_with_fallback(node, fn() { syntax_root(node).text() })
-  })
 }

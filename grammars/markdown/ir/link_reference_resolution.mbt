@@ -195,7 +195,7 @@ fn link_reference_label_is_within_limit(
 
 ///|
 fn lookup_bounded_link_reference_definition(
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
   label_origin : Origin,
 ) -> LinkReferenceDefinition? {
   match bounded_link_reference_label(context, label_origin) {
@@ -206,7 +206,7 @@ fn lookup_bounded_link_reference_definition(
 
 ///|
 fn bounded_link_reference_label(
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
   label_origin : Origin,
 ) -> String? {
   guard link_reference_label_is_within_limit(context.source, label_origin) else {
@@ -223,14 +223,11 @@ fn emit_resolved_shortcut_reference(
   frames : Array[ShortcutReferenceFrame],
   frame : ShortcutReferenceFrame,
   closer : Node,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Unit {
   let opener_origin = frame.opener.origin()
   let closer_origin = closer.origin()
-  let label_origin = Origin(
-    start=opener_origin.end,
-    end=closer_origin.start,
-  )
+  let label_origin = Origin(start=opener_origin.end, end=closer_origin.start)
   match lookup_bounded_link_reference_definition(context, label_origin) {
     Some(definition) =>
       push_shortcut_reference_atom(
@@ -255,8 +252,7 @@ fn emit_resolved_shortcut_reference(
 ///|
 fn literal_shortcut_suffix_atom(atom : Node) -> Node {
   match atom.node {
-    Raw(value, _) | Recovered(value, _) =>
-      Node::text(value, atom.origin())
+    Raw(value, _) | Recovered(value, _) => Node::text(value, atom.origin())
     _ => atom
   }
 }
@@ -274,14 +270,14 @@ priv enum ShortcutState {
 ///|
 fn resolve_shortcut_references(
   children : Array[Node],
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Array[Node] {
   let output : Array[ShortcutReferenceChunk] = []
   let frames : Array[ShortcutReferenceFrame] = []
   let mut state : ShortcutState = Idle
   fn consume_idle(child : Node) -> ShortcutState {
     if is_shortcut_reference_open(child, context.source) {
-      frames.push({ opener: child, children: [] })
+      frames.push({ opener: child, children: [], })
       Idle
     } else if is_shortcut_reference_close(child, context.source) {
       match frames.pop() {
@@ -340,9 +336,9 @@ fn resolve_shortcut_references(
                 suffix.label_closer,
               )
               let literal_reference_children = [
-                for atom in suffix.reference_children => ShortcutReferenceAtom(
-                  atom,
-                )
+                for atom in suffix.reference_children => {
+                  ShortcutReferenceAtom(atom)
+                }
               ]
               Pending(
                 {
@@ -396,9 +392,7 @@ fn resolve_shortcut_references(
             Node::text("[", suffix.reference.opener.origin()),
           )
           for
-            atom in flatten_shortcut_reference_chunks(
-              suffix.reference.children,
-            ) {
+            atom in flatten_shortcut_reference_chunks(suffix.reference.children) {
             push_shortcut_reference_atom(
               output,
               frames,
@@ -426,11 +420,11 @@ fn resolve_shortcut_references(
           child.node is Raw("(", _) || child.node is Recovered("(", _)
         ) &&
         closer.origin().end == child.origin().start =>
-        OrphanLiteralSuffix({ closer, atoms: [child], depth: 1 })
+        OrphanLiteralSuffix({ closer, atoms: [child], depth: 1, })
       OrphanClose(closer) => {
         push_shortcut_reference_atom(output, frames, closer)
         if is_shortcut_reference_open(child, context.source) {
-          frames.push({ opener: child, children: [] })
+          frames.push({ opener: child, children: [], })
         } else {
           push_shortcut_reference_atom(output, frames, child)
         }
@@ -450,12 +444,7 @@ fn resolve_shortcut_references(
           child.node is Raw("(", _) || child.node is Recovered("(", _)
         ) &&
         closer.origin().end == child.origin().start =>
-        LiteralSuffix({
-          reference: frame,
-          closer,
-          atoms: [child],
-          depth: 1,
-        })
+        LiteralSuffix({ reference: frame, closer, atoms: [child], depth: 1, })
       Pending(frame, closer) => {
         emit_resolved_shortcut_reference(output, frames, frame, closer, context)
         consume_idle(child)
@@ -507,9 +496,7 @@ fn resolve_shortcut_references(
 ///|
 /// Error-token parentheses are ordinary literal text when structurally
 /// balanced.  Keep unmatched recovery atoms untouched.
-fn literalize_balanced_raw_parentheses(
-  children : Array[Node],
-) -> Array[Node] {
+fn literalize_balanced_raw_parentheses(children : Array[Node]) -> Array[Node] {
   let matched = Array::make(children.length(), false)
   let open_indices : Array[Int32] = []
   for index, child in children {
@@ -527,14 +514,16 @@ fn literalize_balanced_raw_parentheses(
     }
   }
   [
-    for index, child in children => if matched[index] {
-      match child.node {
-        Raw("(", _) => Node::text("(", child.origin())
-        Raw(")", _) => Node::text(")", child.origin())
-        _ => child
+    for index, child in children => {
+      if matched[index] {
+        match child.node {
+          Raw("(", _) => Node::text("(", child.origin())
+          Raw(")", _) => Node::text(")", child.origin())
+          _ => child
+        }
+      } else {
+        child
       }
-    } else {
-      child
     }
   ]
 }
@@ -564,7 +553,7 @@ fn emphasis_reference_open_start(node : Node, source : String) -> Int32? {
 /// neither searches source nor recurses.
 fn resolve_emphasis_boundary_shortcuts(
   children : Array[Node],
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Array[Node] {
   let output : Array[Node] = []
   let mut pending : (Node, Int32, Array[Node])? = None
@@ -696,10 +685,7 @@ fn resolve_inline_images(
               resolved.push(
                 Node::text(
                   remaining,
-                  Origin(
-                    start=previous.origin().start,
-                    end=bang_start,
-                  ),
+                  Origin(start=previous.origin().start, end=bang_start),
                 ),
               )
             }

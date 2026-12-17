@@ -201,7 +201,7 @@ fn decode_markdown_info_string_entities(text : String) -> String {
 }
 
 ///|
-fn map_markdown_ir_children_if_changed(
+fn map_children_if_changed(
   children : ReadOnlyArray[Node],
   transform : (Node) -> (Node, Bool),
 ) -> (ReadOnlyArray[Node], Bool) {
@@ -232,15 +232,13 @@ fn map_markdown_ir_children_if_changed(
 }
 
 ///|
-fn with_updated_markdown_ir_children(
+fn with_updated_children(
   ir : Node,
   transform : (Node) -> (Node, Bool),
 ) -> (Node, Bool) {
   match ir.node {
     Document(children) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         ({ node: Document(next), origin: ir.origin, }, true)
       } else {
@@ -248,9 +246,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     Heading(depth, children, content_origin) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         (
           { node: Heading(depth, next, content_origin), origin: ir.origin, },
@@ -261,9 +257,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     Paragraph(children, content_origin) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         ({ node: Paragraph(next, content_origin), origin: ir.origin, }, true)
       } else {
@@ -271,9 +265,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     BlockQuote(children) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         ({ node: BlockQuote(next), origin: ir.origin, }, true)
       } else {
@@ -281,9 +273,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     UnorderedList(children, spread, marker) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         (
           { node: UnorderedList(next, spread, marker), origin: ir.origin, },
@@ -294,9 +284,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     OrderedList(children, spread, marker) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         ({ node: OrderedList(next, spread, marker), origin: ir.origin, }, true)
       } else {
@@ -304,9 +292,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     ListItem(children, spread, content_origin, marker, task) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         (
           {
@@ -320,9 +306,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     OrderedListItem(children, spread, content_origin, marker, task) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         (
           {
@@ -336,9 +320,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     Bold(children, content_origin) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         ({ node: Bold(next, content_origin), origin: ir.origin, }, true)
       } else {
@@ -346,9 +328,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     Italic(children, content_origin) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         ({ node: Italic(next, content_origin), origin: ir.origin, }, true)
       } else {
@@ -356,9 +336,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     Link(children, destination, title, surface) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         (
           { node: Link(next, destination, title, surface), origin: ir.origin, },
@@ -369,9 +347,7 @@ fn with_updated_markdown_ir_children(
       }
     }
     Image(children, destination, title, surface) => {
-      let (next, changed) = map_markdown_ir_children_if_changed(
-        children, transform,
-      )
+      let (next, changed) = map_children_if_changed(children, transform)
       if changed {
         (
           { node: Image(next, destination, title, surface), origin: ir.origin, },
@@ -386,10 +362,7 @@ fn with_updated_markdown_ir_children(
 }
 
 ///|
-fn decode_markdown_ir_text_entities_changed(
-  ir : Node,
-  source : String,
-) -> (Node, Bool) {
+fn decode_text_entities_changed(ir : Node, source : String) -> (Node, Bool) {
   match ir.node {
     Text(value) => {
       let origin = ir.origin()
@@ -408,8 +381,8 @@ fn decode_markdown_ir_text_entities_changed(
       }
     }
     _ =>
-      with_updated_markdown_ir_children(ir, fn(child) {
-        decode_markdown_ir_text_entities_changed(child, source)
+      with_updated_children(ir, fn(child) {
+        decode_text_entities_changed(child, source)
       })
   }
 }
@@ -420,9 +393,6 @@ fn decode_markdown_ir_text_entities_changed(
 /// preserves the distinction between `&copy;` and `\&copy;` without letting a
 /// decoded whitespace code point masquerade as source indentation or a hard
 /// break marker.
-fn decode_markdown_ir_text_entities(
-  ir : Node,
-  source : String,
-) -> Node {
-  decode_markdown_ir_text_entities_changed(ir, source).0
+fn decode_text_entities(ir : Node, source : String) -> Node {
+  decode_text_entities_changed(ir, source).0
 }

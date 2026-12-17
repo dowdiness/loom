@@ -15,7 +15,6 @@ test "tokens map to their corresponding syntax raw kind" {
     (HtmlText("text"), @syntax.HtmlTextToken),
     (BlankLine, @syntax.BlankLineToken),
     (Star, @syntax.StarToken),
-    (StarStar, @syntax.StarStarToken),
     (Underscore, @syntax.UnderscoreToken),
     (Backtick, @syntax.BacktickToken),
     (LeftBracket, @syntax.LeftBracketToken),

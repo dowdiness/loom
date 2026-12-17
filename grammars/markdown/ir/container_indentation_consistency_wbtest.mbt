@@ -9,13 +9,14 @@ priv struct ContainerIndentationCase {
 ///|
 fn collect_syntax_code_block_values(
   node : @seam.SyntaxNode,
+  source : String,
   values : Array[String],
 ) -> Unit {
   if node.kind() == @syntax.CodeBlockNode.to_raw() {
-    values.push(code_block_value(node))
+    values.push(code_block_value(node, source))
   }
   for child in node.children() {
-    collect_syntax_code_block_values(child, values)
+    collect_syntax_code_block_values(child, source, values)
   }
 }
 
@@ -48,11 +49,9 @@ fn assert_container_indentation_case(
   assert_eq(diagnostics.is_empty(), true)
   let syntax = @seam.SyntaxNode(cst)
   let syntax_values : Array[String] = []
-  collect_syntax_code_block_values(syntax, syntax_values)
+  collect_syntax_code_block_values(syntax, case.source, syntax_values)
   assert_eq(syntax_values, case.expected_code_values)
-  let ir = from_syntax(
-    source_id, syntax, diagnostics=diagnostics,
-  )
+  let ir = from_syntax(source_id, syntax, diagnostics~)
   let ir_values : Array[String] = []
   let ir_content_origins : Array[Origin?] = []
   collect_ir_code_block_facts(ir, ir_values, ir_content_origins)
@@ -84,11 +83,9 @@ test "container indentation: list-owned fences preserve close and content column
     assert_true(diagnostics.is_empty())
     let syntax = @seam.SyntaxNode(cst)
     let syntax_values : Array[String] = []
-    collect_syntax_code_block_values(syntax, syntax_values)
+    collect_syntax_code_block_values(syntax, source, syntax_values)
     assert_eq(syntax_values, expected_values)
-    let ir = from_syntax(
-      source_id, syntax, diagnostics=diagnostics,
-    )
+    let ir = from_syntax(source_id, syntax, diagnostics~)
     let ir_values : Array[String] = []
     collect_ir_code_block_facts(ir, ir_values, [])
     assert_eq(ir_values, expected_values)

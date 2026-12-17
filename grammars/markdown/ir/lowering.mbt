@@ -25,9 +25,7 @@ fn trim_inline_text_end_before_newline(children : Array[Node]) -> Int32 {
 }
 
 ///|
-fn trim_inline_backslash_end_before_newline(
-  children : Array[Node],
-) -> Unit {
+fn trim_inline_backslash_end_before_newline(children : Array[Node]) -> Unit {
   match children.pop() {
     Some({ node: Text(value), origin, }) => {
       guard value.has_suffix("\\") else {
@@ -36,10 +34,7 @@ fn trim_inline_backslash_end_before_newline(
       let retained = value[:value.length() - 1].to_owned()
       if retained.length() > 0 {
         children.push(
-          Node::text(
-            retained,
-            Origin(start=origin.start, end=origin.end - 1),
-          ),
+          Node::text(retained, Origin(start=origin.start, end=origin.end - 1)),
         )
       }
     }
@@ -59,10 +54,7 @@ fn flush_pending_inline_newline(
     children.push(
       Node::hard_break(
         HardBreakSurface::TrailingSpaces(hard_break_spaces),
-        Origin(
-          start=origin.start - hard_break_spaces,
-          end=origin.end,
-        ),
+        Origin(start=origin.start - hard_break_spaces, end=origin.end),
       ),
     )
   } else if @line_metrics.preceded_by_odd_backslashes(source, origin.start) {
@@ -221,10 +213,7 @@ fn lower_typed_inline_angle_node(
   let text = node.text()
   guard text.length() >= 2 else { return Node::text(text, origin) }
   let value = text[1:text.length() - 1].to_owned()
-  let value_origin = Origin(
-    start=origin.start + 1,
-    end=origin.end - 1,
-  )
+  let value_origin = Origin(start=origin.start + 1, end=origin.end - 1)
   match kind {
     @syntax.UriAutolinkNode =>
       Node::autolink(
@@ -274,7 +263,7 @@ priv enum EscapedInlineRecoveryState {
 ///
 /// `source` is reconstructed once at the public boundary so nested inline
 /// recovery normalization never walks and joins the entire syntax root again.
-priv struct MarkdownIRLoweringContext {
+priv struct LoweringContext {
   source_id : @diagnostic.SourceId
   source : String
   reference_definition_lookup : (String) -> LinkReferenceDefinition?
@@ -400,7 +389,7 @@ fn normalize_escaped_inline_recoveries(
 ///|
 fn finalize_inline_reference_children(
   children : Array[Node],
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Array[Node] {
   let normalized = normalize_escaped_inline_recoveries(
     children,
@@ -417,7 +406,7 @@ fn finalize_inline_reference_children(
 ///|
 fn resolve_normalized_inline_reference_children(
   normalized : Array[Node],
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Array[Node] {
   resolve_inline_images(
     literalize_balanced_raw_parentheses(
@@ -435,7 +424,7 @@ fn lower_inline_children_skip_with_diags(
   node : @seam.SyntaxNode,
   skip_kind : @syntax.SyntaxKind?,
   newline_text : String?,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Array[Node] {
   finalize_inline_reference_children(
     collect_inline_children(
@@ -451,7 +440,7 @@ fn lower_inline_children_skip_with_diags(
 fn lower_direct_inline_node_with_diags(
   node : @seam.SyntaxNode,
   newline_text : String?,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Node? {
   let node_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match node_kind {
@@ -626,14 +615,13 @@ fn contiguous_label_origin(
 ///|
 fn lower_literal_link_token(
   token : @seam.SyntaxToken,
-  _context : MarkdownIRLoweringContext,
+  _context : LoweringContext,
 ) -> Node? {
   let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
   let origin = origin_from_token(token)
   match kind {
     @syntax.TextToken => Some(lower_inline_text_token(token))
-    @syntax.BacktickToken =>
-      Some(Node::text(token.text().to_owned(), origin))
+    @syntax.BacktickToken => Some(Node::text(token.text().to_owned(), origin))
     @syntax.NewlineToken => Some(Node::soft_break(origin))
     // This helper is used exclusively for the parser-confirmed
     // LiteralLinkDisposition envelope.  Its recovery tokens spell literal
@@ -648,7 +636,7 @@ fn lower_literal_link_token(
 /// Inspect only an already-lowered inline subtree. The explicit stack keeps
 /// this bounded by the subtree's MarkdownIR nodes without recursive CST or
 /// source traversal.
-fn markdown_ir_contains_link(node : Node) -> Bool {
+fn node_contains_link(node : Node) -> Bool {
   let pending : Array[Node] = [node]
   while pending.length() > 0 {
     let current = pending.pop().unwrap()
@@ -670,14 +658,10 @@ fn hide_nested_link_opener(atoms : Array[Node]) -> Array[Node] {
   match atoms {
     [first, second, ..] =>
       match (first.node, second.node) {
-        (Text("["), Text(prefix)) if first.origin().end ==
-          second.origin().start => {
+        (Text("["), Text(prefix)) if first.origin().end == second.origin().start => {
           atoms[0] = Node::text(
             "[" + prefix,
-            Origin(
-              start=first.origin().start,
-              end=second.origin().end,
-            ),
+            Origin(start=first.origin().start, end=second.origin().end),
           )
           ignore(atoms.remove(1))
         }
@@ -691,7 +675,7 @@ fn hide_nested_link_opener(atoms : Array[Node]) -> Array[Node] {
 ///|
 fn lower_literal_link_node_atoms(
   node : @seam.SyntaxNode,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Array[Node] {
   let atoms : Array[Node] = []
   let mut contains_nested_link = false
@@ -738,7 +722,7 @@ fn lower_literal_link_node_atoms(
         if kind == @syntax.LinkNode {
           for
             atom in lower_link_node_atoms_with_diags(child_node, None, context) {
-            if markdown_ir_contains_link(atom) {
+            if node_contains_link(atom) {
               contains_nested_link = true
             }
             // A nested candidate in a LiteralLinkDisposition envelope is
@@ -758,7 +742,7 @@ fn lower_literal_link_node_atoms(
           )
         } else {
           let atom = lower_inline_node_with_diags(child_node, None, context)
-          if markdown_ir_contains_link(atom) {
+          if node_contains_link(atom) {
             contains_nested_link = true
           }
           atoms.push(atom)
@@ -815,7 +799,7 @@ fn is_literal_link_node_envelope(node : @seam.SyntaxNode) -> Bool {
 fn lower_link_node_atoms_with_diags(
   node : @seam.SyntaxNode,
   newline_text : String?,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Array[Node] {
   if is_literal_link_node_envelope(node) {
     return lower_literal_link_node_atoms(node, context)
@@ -1007,12 +991,7 @@ fn lower_link_node_atoms_with_diags(
               ),
               match (target.title_start, target.title_end) {
                 (Some(title_start), Some(title_end)) =>
-                  Some(
-                    Origin(
-                      start=start + title_start,
-                      end=start + title_end,
-                    ),
-                  )
+                  Some(Origin(start=start + title_start, end=start + title_end))
                 _ => None
               },
               Some(Origin(start~, end~)),
@@ -1135,7 +1114,7 @@ fn emphasis_content_origin_from_boundaries(
 fn lower_inline_node_with_diags(
   node : @seam.SyntaxNode,
   newline_text : String?,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Node {
   let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match kind {
@@ -1178,8 +1157,7 @@ fn lower_inline_node_with_diags(
       lower_typed_inline_angle_node(node, context.source)
     @syntax.TaskListMarkerNode =>
       Node::text(node.text(), origin_from_node(node))
-    @syntax.ReferenceLinkOpenerNode =>
-      Node::text("[", origin_from_node(node))
+    @syntax.ReferenceLinkOpenerNode => Node::text("[", origin_from_node(node))
     @syntax.LinkNode =>
       lower_link_node_atoms_with_diags(node, newline_text, context)[0]
     @syntax.ErrorNode => {
@@ -1210,9 +1188,7 @@ fn is_setext_heading(node : @seam.SyntaxNode) -> Bool {
 /// whitespace on content lines are not part of the heading's text content.
 /// Also adjusts each child's origin so that position-aware consumers (mdast,
 /// content-origin) receive ranges that match the trimmed text value.
-fn trim_setext_heading_children(
-  children : Array[Node],
-) -> Array[Node] {
+fn trim_setext_heading_children(children : Array[Node]) -> Array[Node] {
   let len = children.length()
   if len == 0 {
     return children
@@ -1228,10 +1204,7 @@ fn trim_setext_heading_children(
           let removed = value.length() - trimmed_view.length()
           if removed > 0 {
             trimmed = trimmed_view.to_owned()
-            origin = Origin(
-              start=origin.start + removed,
-              end=origin.end,
-            )
+            origin = Origin(start=origin.start + removed, end=origin.end)
           }
         }
         // Trim trailing whitespace on last child
@@ -1240,10 +1213,7 @@ fn trim_setext_heading_children(
           let removed = trimmed.length() - trimmed_view.length()
           if removed > 0 {
             trimmed = trimmed_view.to_owned()
-            origin = Origin(
-              start=origin.start,
-              end=origin.end - removed,
-            )
+            origin = Origin(start=origin.start, end=origin.end - removed)
           }
         }
         if trimmed.length() != value.length() {
@@ -1285,7 +1255,7 @@ fn heading_depth_from_marker(node : @seam.CstNode) -> Int32? {
 fn complete_paragraph(
   node : @seam.SyntaxNode,
   children : Array[Node],
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Node {
   let content_origin = span_origin_of_children(children)
   let origin = if node.kind() == @syntax.ListItemNode.to_raw() {
@@ -1304,7 +1274,7 @@ fn complete_paragraph(
 fn lower_paragraph_with_newline_and_diags(
   node : @seam.SyntaxNode,
   newline_text : String,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
   trim_start~ : Bool = false,
 ) -> Node {
   let children = normalize_paragraph_boundary_spaces(
@@ -1330,7 +1300,7 @@ fn lower_container_child_with_diags(
   child : @seam.SyntaxNode,
   recurse : (@seam.SyntaxNode) -> Node,
   paragraph_newline_text : String,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
   trim_paragraph_start~ : Bool = false,
 ) -> Node? {
   let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -1427,16 +1397,9 @@ fn task_from_list_item_node(
     Some(marker) =>
       match marker.text().trim_start(chars=" "[:]) {
         ['[', 'x' | 'X', ']'] =>
-          Some(
-            Task(checked=true, marker_origin=origin_from_node(marker)),
-          )
+          Some(Task(checked=true, marker_origin=origin_from_node(marker)))
         ['[', ' ' | '\t', ']'] =>
-          Some(
-            Task(
-              checked=false,
-              marker_origin=origin_from_node(marker),
-            ),
-          )
+          Some(Task(checked=false, marker_origin=origin_from_node(marker)))
         _ => None
       }
     None => None
@@ -1463,9 +1426,7 @@ fn list_item_paragraph_origin(
 }
 
 ///|
-fn trim_container_inline_start(
-  children : Array[Node],
-) -> Array[Node] {
+fn trim_container_inline_start(children : Array[Node]) -> Array[Node] {
   match children {
     [{ node: Text(value), origin, }, ..] => {
       let trimmed_value = value.trim_start(chars=" \t"[:])
@@ -1494,7 +1455,7 @@ fn append_list_item_flow_block_children(
   node : @seam.SyntaxNode,
   children : Array[Node],
   recurse : (@seam.SyntaxNode) -> Node,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Unit {
   for child in node.children() {
     let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
@@ -1523,7 +1484,7 @@ fn append_list_item_flow_block_children(
 }
 
 ///|
-fn markdown_ir_has_non_blank_inline_content(ir : Node) -> Bool {
+fn has_non_blank_inline_content(ir : Node) -> Bool {
   match ir.node {
     Text(text) => @line_metrics.has_non_blank_inline_content(text)
     SoftBreak(_) => false
@@ -1589,7 +1550,7 @@ fn remove_selected_task_marker(
 fn lower_list_item_flow_children_with_diags(
   node : @seam.SyntaxNode,
   recurse : (@seam.SyntaxNode) -> Node,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> (Array[Node], Origin?) {
   let collected_inline_children = normalize_paragraph_boundary_spaces(
     remove_task_marker_line_break(
@@ -1600,7 +1561,7 @@ fn lower_list_item_flow_children_with_diags(
   )
   let inline_children = trim_container_inline_start(
     retain_direct_list_item_inline_children(
-      collected_inline_children, markdown_ir_has_non_blank_inline_content,
+      collected_inline_children, has_non_blank_inline_content,
     ),
   )
   let paragraph = complete_paragraph(node, inline_children, context)
@@ -1618,8 +1579,8 @@ fn commonmark_info_string_language(info : StringView) -> String {
 }
 
 ///|
-fn code_block_info(node : @seam.SyntaxNode) -> String {
-  if code_block_is_indented_form(node) {
+fn code_block_info(node : @seam.SyntaxNode, source : String) -> String {
+  if code_block_is_indented_form(node, source) {
     return ""
   }
   match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
@@ -1698,9 +1659,7 @@ fn trim_commonmark_trailing_spaces(value : String) -> (String, Int32) {
 }
 
 ///|
-fn normalize_paragraph_boundary_spaces(
-  children : Array[Node],
-) -> Array[Node] {
+fn normalize_paragraph_boundary_spaces(children : Array[Node]) -> Array[Node] {
   let len = children.length()
   if len == 0 {
     return children
@@ -1715,10 +1674,7 @@ fn normalize_paragraph_boundary_spaces(
           if cut > 0 {
             (
               leading_trimmed,
-              Origin(
-                start=child.origin().start + cut,
-                end=child.origin().end,
-              ),
+              Origin(start=child.origin().start + cut, end=child.origin().end),
             )
           } else {
             (value, child.origin())
@@ -1729,10 +1685,7 @@ fn normalize_paragraph_boundary_spaces(
         let (trimmed, origin) = if index == len - 1 {
           let (trailing_trimmed, cut) = trim_commonmark_trailing_spaces(trimmed)
           if cut > 0 {
-            (
-              trailing_trimmed,
-              Origin(start=origin.start, end=origin.end - cut),
-            )
+            (trailing_trimmed, Origin(start=origin.start, end=origin.end - cut))
           } else {
             (trimmed, origin)
           }
@@ -1996,11 +1949,14 @@ fn html_block_content_origin(node : @seam.SyntaxNode) -> Origin? {
 }
 
 ///|
-fn code_block_content_origin(node : @seam.SyntaxNode) -> Origin? {
+fn code_block_content_origin(
+  node : @seam.SyntaxNode,
+  source : String,
+) -> Origin? {
   // Indented code content is visually deindented using CommonMark tab stops;
   // that mapping is not necessarily a single source slice. Keep local rewrite
   // targets fenced-only until indented-code rewrites can reindent per line.
-  guard !code_block_is_indented_form(node) &&
+  guard !code_block_is_indented_form(node, source) &&
     node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) is Some(_) else {
     return None
   }
@@ -2102,7 +2058,7 @@ fn lower_list_children(
 fn lower_block_quote_children(
   node : @seam.SyntaxNode,
   recurse : (@seam.SyntaxNode) -> Node,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Array[Node] {
   node
   .children()
@@ -2165,14 +2121,14 @@ fn list_spread_from_node(
 }
 
 ///|
-/// Experimental CstFold algebra for the M1 MarkdownIR slice.
+/// CstFold algebra for lowering Markdown syntax nodes into IR.
 ///
 /// Covers documents, headings, paragraphs, and text. Other Markdown constructs
 /// lower to explicit `Unsupported` IR nodes instead of cloned CST token piles.
-fn experimental_markdown_ir_fold_node_with_diags(
+fn fold_node_with_diags(
   node : @seam.SyntaxNode,
   recurse : (@seam.SyntaxNode) -> Node,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Node {
   let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match kind {
@@ -2215,10 +2171,7 @@ fn experimental_markdown_ir_fold_node_with_diags(
           )
         }
         None =>
-          Node::unsupported(
-            "invalid heading marker",
-            origin_from_node(node),
-          )
+          Node::unsupported("invalid heading marker", origin_from_node(node))
       }
     }
     @syntax.ParagraphNode =>
@@ -2261,7 +2214,7 @@ fn experimental_markdown_ir_fold_node_with_diags(
       let spread = list_node_has_structural_blank_line(node)
       let allow_prefixed_task = match children {
         [{ node: Paragraph(inlines, _), .. }, ..] =>
-          !inlines.iter().any(markdown_ir_has_non_blank_inline_content)
+          !inlines.iter().any(has_non_blank_inline_content)
         _ => false
       }
       let task = task_from_list_item_node(
@@ -2297,10 +2250,10 @@ fn experimental_markdown_ir_fold_node_with_diags(
     }
     @syntax.CodeBlockNode =>
       Node::code_block(
-        code_block_info(node),
-        code_block_value_with_source(node, context.source),
+        code_block_info(node, context.source),
+        code_block_value(node, context.source),
         origin_from_node(node),
-        code_block_content_origin(node),
+        code_block_content_origin(node, context.source),
       )
     @syntax.HtmlBlockNode =>
       Node::html_block(
@@ -2308,8 +2261,7 @@ fn experimental_markdown_ir_fold_node_with_diags(
         origin_from_node(node),
         html_block_content_origin(node),
       )
-    @syntax.ThematicBreakNode =>
-      Node::thematic_break(origin_from_node(node))
+    @syntax.ThematicBreakNode => Node::thematic_break(origin_from_node(node))
     @syntax.ErrorNode => {
       let origin = origin_from_node(node)
       Node::recovered(
@@ -2328,12 +2280,12 @@ fn experimental_markdown_ir_fold_node_with_diags(
 }
 
 ///|
-fn experimental_markdown_ir_fold_node(
+fn fold_node(
   node : @seam.SyntaxNode,
   recurse : (@seam.SyntaxNode) -> Node,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Node {
-  experimental_markdown_ir_fold_node_with_diags(node, recurse, context)
+  fold_node_with_diags(node, recurse, context)
 }
 
 ///|
@@ -2378,7 +2330,7 @@ fn diagnostics_in_origin(
 }
 
 ///|
-/// Experimental `SyntaxNode -> MarkdownIR` lowering for the M1 slice.
+/// Lower a Markdown `SyntaxNode` into an IR `Node`.
 ///
 /// Built by a direct recursive walk rather than `CstFold` because MarkdownIR
 /// stores absolute source origins, and `CstFold` reuses cached results
@@ -2395,7 +2347,7 @@ fn from_syntax_core(
 ) -> Node {
   let document_root = syntax_root(root)
   let reference_definitions = collect_link_reference_definitions(document_root)
-  let context : MarkdownIRLoweringContext = {
+  let context : LoweringContext = {
     source_id,
     source,
     reference_definition_lookup: label => reference_definitions.lookup(label),
@@ -2408,12 +2360,11 @@ fn from_syntax_core(
   }
   fn lower(node : @seam.SyntaxNode) -> Node {
     match diagnostics {
-      Some(_) =>
-        experimental_markdown_ir_fold_node_with_diags(node, lower, context)
-      None => experimental_markdown_ir_fold_node(node, lower, context)
+      Some(_) => fold_node_with_diags(node, lower, context)
+      None => fold_node(node, lower, context)
     }
   }
-  decode_markdown_ir_text_entities(lower(root), context.source)
+  decode_text_entities(lower(root), context.source)
 }
 
 ///|

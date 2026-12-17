@@ -2068,7 +2068,6 @@ fn parse_inline_thematic_break(
       match ctx.peek() {
         Text(_) => ctx.bump(@syntax.TextToken)
         Star => ctx.bump(@syntax.StarToken)
-        StarStar => ctx.bump(@syntax.StarStarToken)
         _ => ctx.bump_as_error()
       }
     }

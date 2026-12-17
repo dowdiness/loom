@@ -8,7 +8,6 @@ pub(all) enum SyntaxKind {
   CodeFenceCloseToken
   BlankLineToken
   StarToken
-  StarStarToken
   BacktickToken
   LeftBracketToken
   RightBracketToken
@@ -66,7 +65,6 @@ pub fn SyntaxKind::is_token(self : SyntaxKind) -> Bool {
     | CodeFenceCloseToken
     | BlankLineToken
     | StarToken
-    | StarStarToken
     | BacktickToken
     | LeftBracketToken
     | RightBracketToken
@@ -100,7 +98,6 @@ pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
       CodeFenceCloseToken => 3
       BlankLineToken => 4
       StarToken => 5
-      StarStarToken => 6
       BacktickToken => 7
       LeftBracketToken => 8
       RightBracketToken => 9
@@ -154,7 +151,6 @@ pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {
     3 => CodeFenceCloseToken
     4 => BlankLineToken
     5 => StarToken
-    6 => StarStarToken
     7 => BacktickToken
     8 => LeftBracketToken
     9 => RightBracketToken

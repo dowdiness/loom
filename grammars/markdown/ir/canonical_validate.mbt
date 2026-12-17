@@ -1,6 +1,6 @@
 ///|
 #valtype
-priv struct MarkdownIRCanonicalFormatStats {
+priv struct CanonicalFormatStats {
   container_candidates : Int32
   container_expansions : Int32
   candidates : Int32
@@ -10,13 +10,13 @@ priv struct MarkdownIRCanonicalFormatStats {
 
 ///|
 #valtype
-priv struct MarkdownIRCanonicalFormatAttempt {
+priv struct CanonicalFormatAttempt {
   result : Result[String, CanonicalFormatFailure]
-  stats : MarkdownIRCanonicalFormatStats
+  stats : CanonicalFormatStats
 }
 
 ///|
-fn markdown_ir_canonical_empty_stats() -> MarkdownIRCanonicalFormatStats {
+fn canonical_empty_stats() -> CanonicalFormatStats {
   {
     container_candidates: 0,
     container_expansions: 0,
@@ -36,10 +36,10 @@ fn[T] markdown_ir_canonical_max_set_length(sets : Array[Array[T]]) -> Int32 {
 }
 
 ///|
-fn markdown_ir_canonical_search_stats(
-  search : MarkdownIRCanonicalSearchState,
+fn canonical_search_stats(
+  search : CanonicalSearchState,
   reparses : Int32,
-) -> MarkdownIRCanonicalFormatStats {
+) -> CanonicalFormatStats {
   {
     container_candidates: markdown_ir_canonical_max_set_length(
       search.container_seen_markdown,
@@ -54,8 +54,8 @@ fn markdown_ir_canonical_search_stats(
 }
 
 ///|
-fn MarkdownIRCanonicalFormatAttempt::into_markdown(
-  self : MarkdownIRCanonicalFormatAttempt,
+fn CanonicalFormatAttempt::into_markdown(
+  self : CanonicalFormatAttempt,
 ) -> String raise CanonicalFormatFailure {
   guard self.stats.container_candidates >= 0 &&
     self.stats.container_expansions >= 0 &&
@@ -71,17 +71,17 @@ fn MarkdownIRCanonicalFormatAttempt::into_markdown(
 }
 
 ///|
-fn markdown_ir_contains_task_list_item(ir : Node) -> Bool {
+fn contains_task_list_item(ir : Node) -> Bool {
   match ir.node {
     ListItem(_, _, _, _, Some(_)) | OrderedListItem(_, _, _, _, Some(_)) => true
-    _ => ir.children().iter().any(markdown_ir_contains_task_list_item)
+    _ => ir.children().iter().any(contains_task_list_item)
   }
 }
 
 ///|
-fn markdown_ir_canonical_candidate_matches(
+fn canonical_candidate_matches(
   source_id : @diagnostic.SourceId,
-  expected : MarkdownIRCanonicalSemantic,
+  expected : CanonicalSemantic,
   markdown : String,
   extensions~ : Extensions = Extensions::none(),
 ) -> Bool {
@@ -89,56 +89,48 @@ fn markdown_ir_canonical_candidate_matches(
   let reparsed = from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
-    diagnostics=diagnostics,
+    diagnostics~,
     extensions~,
   )
-  match markdown_ir_canonical_semantic(reparsed) {
+  match canonical_semantic(reparsed) {
     Some(actual) => actual == expected
     None => false
   }
 }
 
 ///|
-fn markdown_ir_canonical_format_attempt(
+fn canonical_format_attempt(
   source_id : @diagnostic.SourceId,
   ir : Node,
-  limits : MarkdownIRCanonicalFormatLimits,
-) -> MarkdownIRCanonicalFormatAttempt {
+  limits : CanonicalFormatLimits,
+) -> CanonicalFormatAttempt {
   match ir.node {
     Document(_) => ()
     _ =>
-      return {
-        result: Err(ExpectedDocument),
-        stats: markdown_ir_canonical_empty_stats(),
-      }
+      return { result: Err(ExpectedDocument), stats: canonical_empty_stats(), }
   }
-  match markdown_ir_first_canonical_opaque(ir) {
+  match first_canonical_opaque(ir) {
     Some((kind, origin)) =>
       return {
         result: Err(OpaqueNode(kind, origin)),
-        stats: markdown_ir_canonical_empty_stats(),
+        stats: canonical_empty_stats(),
       }
     None => ()
   }
-  let expected = match markdown_ir_canonical_semantic(ir) {
+  let expected = match canonical_semantic(ir) {
     Some(expected) => expected
     None =>
-      return {
-        result: Err(Unrepresentable),
-        stats: markdown_ir_canonical_empty_stats(),
-      }
+      return { result: Err(Unrepresentable), stats: canonical_empty_stats(), }
   }
-  let extensions = if markdown_ir_contains_task_list_item(ir) {
+  let extensions = if contains_task_list_item(ir) {
     Extensions::task_list()
   } else {
     Extensions::none()
   }
-  let plan = markdown_ir_canonical_choice_plan(ir)
-  let (candidate_limit, _) = markdown_ir_canonical_document_search_limits(
-    plan, limits,
-  )
-  for search = markdown_ir_canonical_search_start(ir, limits), reparses = 0 {
-    match markdown_ir_canonical_search_next_layer(search, ir) {
+  let plan = canonical_choice_plan(ir)
+  let (candidate_limit, _) = canonical_document_search_limits(plan, limits)
+  for search = canonical_search_start(ir, limits), reparses = 0 {
+    match canonical_search_next_layer(search, ir) {
       CandidateLayer(next, candidates) => {
         let mut layer_reparses = reparses
         for candidate in candidates {
@@ -150,11 +142,11 @@ fn markdown_ir_canonical_format_attempt(
                   limit=candidate_limit,
                 ),
               ),
-              stats: markdown_ir_canonical_search_stats(next, layer_reparses),
+              stats: canonical_search_stats(next, layer_reparses),
             }
           }
           layer_reparses = layer_reparses + 1
-          if markdown_ir_canonical_candidate_matches(
+          if canonical_candidate_matches(
               source_id,
               expected,
               candidate.markdown,
@@ -162,7 +154,7 @@ fn markdown_ir_canonical_format_attempt(
             ) {
             return {
               result: Ok(candidate.markdown),
-              stats: markdown_ir_canonical_search_stats(next, layer_reparses),
+              stats: canonical_search_stats(next, layer_reparses),
             }
           }
         }
@@ -171,12 +163,12 @@ fn markdown_ir_canonical_format_attempt(
       Exhausted(done) =>
         break {
           result: Err(Unrepresentable),
-          stats: markdown_ir_canonical_search_stats(done, reparses),
+          stats: canonical_search_stats(done, reparses),
         }
       ExpansionLimited(done, failure) =>
         break {
           result: Err(failure),
-          stats: markdown_ir_canonical_search_stats(done, reparses),
+          stats: canonical_search_stats(done, reparses),
         }
     }
   }
@@ -194,9 +186,5 @@ pub fn canonical_format(
   source_id : @diagnostic.SourceId,
   ir : Node,
 ) -> String raise CanonicalFormatFailure {
-  markdown_ir_canonical_format_attempt(
-    source_id,
-    ir,
-    markdown_ir_canonical_default_limits(),
-  ).into_markdown()
+  canonical_format_attempt(source_id, ir, canonical_default_limits()).into_markdown()
 }

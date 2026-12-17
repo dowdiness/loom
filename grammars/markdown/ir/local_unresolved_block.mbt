@@ -53,7 +53,7 @@ const LOCAL_NESTED_LINK_OPENER = "private local nested-link opener"
 ///|
 fn finish_local_inline_resolution(
   children : Array[Node],
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Array[Node] {
   restore_local_nested_link_openers(
     resolve_normalized_inline_reference_children(
@@ -83,7 +83,7 @@ fn protect_local_nested_link_openers(
             !@line_metrics.preceded_by_odd_backslashes(source, start - 1)
           let mut contains_link = false
           for inner = open_index + 1; inner < index; inner = inner + 1 {
-            if markdown_ir_contains_link(children[inner]) {
+            if node_contains_link(children[inner]) {
               contains_link = true
               break
             }
@@ -103,9 +103,7 @@ fn protect_local_nested_link_openers(
 }
 
 ///|
-fn restore_local_nested_link_openers(
-  children : Array[Node],
-) -> Array[Node] {
+fn restore_local_nested_link_openers(children : Array[Node]) -> Array[Node] {
   let restored : Array[Node] = []
   let mut index = 0
   while index < children.length() {
@@ -118,10 +116,7 @@ fn restore_local_nested_link_openers(
             restored.push(
               Node::text(
                 "[" + value,
-                Origin(
-                  start=child.origin().start,
-                  end=next.origin().end,
-                ),
+                Origin(start=child.origin().start, end=next.origin().end),
               ),
             )
             index = index + 2
@@ -166,11 +161,11 @@ priv struct ResolvedLocalBlock {
 }
 
 ///|
-fn resolve_local_markdown_ir(
+fn resolve_local_ir(
   ir : Node,
   reference_candidates : Array[LocalReferenceCandidate],
   reference_candidate_indices : @hashmap.HashMap[String, Int32],
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Node {
   fn resolve_sequence(children : Array[Node]) -> Array[Node] {
     let resolved : Array[Node] = []
@@ -205,7 +200,7 @@ fn resolve_local_markdown_ir(
                 Some(definition.destination_value_origin),
                 definition.title_value_origin,
               )
-              let contains_nested_link = display.any(markdown_ir_contains_link)
+              let contains_nested_link = display.any(node_contains_link)
               let becomes_image = match resolved.last() {
                 Some(previous) =>
                   inline_image_bang_start(previous, link, context.source)
@@ -231,7 +226,7 @@ fn resolve_local_markdown_ir(
         }
         None =>
           resolved.push(
-            resolve_local_markdown_ir(
+            resolve_local_ir(
               child, reference_candidates, reference_candidate_indices, context,
             ),
           )
@@ -239,9 +234,7 @@ fn resolve_local_markdown_ir(
     }
     resolved
   }
-  fn resolve_inline(
-    children : ReadOnlyArray[Node],
-  ) -> ReadOnlyArray[Node] {
+  fn resolve_inline(children : ReadOnlyArray[Node]) -> ReadOnlyArray[Node] {
     ReadOnlyArray::from_array(
       finish_local_inline_resolution(
         resolve_sequence(Array::from_iter(children.iter())),
@@ -249,11 +242,11 @@ fn resolve_local_markdown_ir(
       ),
     )
   }
-  let node : MarkdownIRNode = match ir.node {
+  let node : NodeKind = match ir.node {
     Document(children) =>
       Document(
         children.map(child => {
-          resolve_local_markdown_ir(
+          resolve_local_ir(
             child, reference_candidates, reference_candidate_indices, context,
           )
         }),
@@ -265,7 +258,7 @@ fn resolve_local_markdown_ir(
     BlockQuote(children) =>
       BlockQuote(
         children.map(child => {
-          resolve_local_markdown_ir(
+          resolve_local_ir(
             child, reference_candidates, reference_candidate_indices, context,
           )
         }),
@@ -273,7 +266,7 @@ fn resolve_local_markdown_ir(
     UnorderedList(children, spread, marker) =>
       UnorderedList(
         children.map(child => {
-          resolve_local_markdown_ir(
+          resolve_local_ir(
             child, reference_candidates, reference_candidate_indices, context,
           )
         }),
@@ -283,7 +276,7 @@ fn resolve_local_markdown_ir(
     OrderedList(children, spread, marker) =>
       OrderedList(
         children.map(child => {
-          resolve_local_markdown_ir(
+          resolve_local_ir(
             child, reference_candidates, reference_candidate_indices, context,
           )
         }),
@@ -293,7 +286,7 @@ fn resolve_local_markdown_ir(
     ListItem(children, spread, content_origin, marker, task) =>
       ListItem(
         children.map(child => {
-          resolve_local_markdown_ir(
+          resolve_local_ir(
             child, reference_candidates, reference_candidate_indices, context,
           )
         }),
@@ -305,7 +298,7 @@ fn resolve_local_markdown_ir(
     OrderedListItem(children, spread, content_origin, marker, task) =>
       OrderedListItem(
         children.map(child => {
-          resolve_local_markdown_ir(
+          resolve_local_ir(
             child, reference_candidates, reference_candidate_indices, context,
           )
         }),
@@ -349,7 +342,7 @@ fn lower_local_unresolved_block(
   let root = @seam.SyntaxNode(cst)
   let source = root.text()
   let reference_candidates : Array[LocalReferenceCandidate] = []
-  let context : MarkdownIRLoweringContext = {
+  let context : LoweringContext = {
     source_id,
     source,
     reference_definition_lookup: _ => None,
@@ -358,7 +351,7 @@ fn lower_local_unresolved_block(
     extensions: Extensions::none(),
   }
   fn lower(node : @seam.SyntaxNode) -> Node {
-    experimental_markdown_ir_fold_node_with_diags(node, lower, context)
+    fold_node_with_diags(node, lower, context)
   }
   { source_id, source, unresolved: lower(root), reference_candidates, }
 }
@@ -390,7 +383,7 @@ fn lower_contextual_resolved_block(
   diagnostics_in_block : (Origin) -> Array[@diagnostic.Diagnostic],
   extensions~ : Extensions = Extensions::none(),
 ) -> ResolvedLocalBlock {
-  let context : MarkdownIRLoweringContext = {
+  let context : LoweringContext = {
     source_id,
     source,
     reference_definition_lookup: lookup,
@@ -399,10 +392,10 @@ fn lower_contextual_resolved_block(
     extensions,
   }
   fn lower(node : @seam.SyntaxNode) -> Node {
-    experimental_markdown_ir_fold_node_with_diags(node, lower, context)
+    fold_node_with_diags(node, lower, context)
   }
   {
-    ir: decode_markdown_ir_text_entities(lower(block), source),
+    ir: decode_text_entities(lower(block), source),
     placement: ContextualAbsoluteBlock,
   }
 }
@@ -420,7 +413,7 @@ fn resolve_local_block(
       index,
     )
   }
-  let context : MarkdownIRLoweringContext = {
+  let context : LoweringContext = {
     source_id: plan.source_id,
     source: plan.source,
     reference_definition_lookup: lookup,
@@ -429,8 +422,8 @@ fn resolve_local_block(
     extensions: Extensions::none(),
   }
   {
-    ir: decode_markdown_ir_text_entities(
-      resolve_local_markdown_ir(
+    ir: decode_text_entities(
+      resolve_local_ir(
         plan.unresolved,
         plan.reference_candidates,
         reference_candidate_indices,
@@ -443,18 +436,12 @@ fn resolve_local_block(
 }
 
 ///|
-fn shift_local_origin(
-  origin : Origin,
-  base : Int32,
-) -> Origin {
+fn shift_local_origin(origin : Origin, base : Int32) -> Origin {
   Origin(start=origin.start + base, end=origin.end + base)
 }
 
 ///|
-fn shift_optional_local_origin(
-  origin : Origin?,
-  base : Int32,
-) -> Origin? {
+fn shift_optional_local_origin(origin : Origin?, base : Int32) -> Origin? {
   origin.map(value => shift_local_origin(value, base))
 }
 
@@ -469,9 +456,11 @@ fn place_local_task(task : Task?, base : Int32) -> Task? {
 }
 
 ///|
-fn place_local_link_surface(surface : InternalLinkSurface, base : Int32) -> InternalLinkSurface {
-  let destination_is_block_owned = surface.form
-    is LinkReferenceForm::Inline
+fn place_local_link_surface(
+  surface : InternalLinkSurface,
+  base : Int32,
+) -> InternalLinkSurface {
+  let destination_is_block_owned = surface.form is LinkReferenceForm::Inline
   {
     form: surface.form,
     label_origin: shift_optional_local_origin(surface.label_origin, base),
@@ -498,38 +487,38 @@ fn place_local_link_surface(surface : InternalLinkSurface, base : Int32) -> Inte
 }
 
 ///|
-fn place_local_markdown_ir(ir : Node, base : Int32) -> Node {
-  let node : MarkdownIRNode = match ir.node {
+fn place_local_ir(ir : Node, base : Int32) -> Node {
+  let node : NodeKind = match ir.node {
     Document(children) =>
-      Document(children.map(child => place_local_markdown_ir(child, base)))
+      Document(children.map(child => place_local_ir(child, base)))
     Heading(depth, children, content_origin) =>
       Heading(
         depth,
-        children.map(child => place_local_markdown_ir(child, base)),
+        children.map(child => place_local_ir(child, base)),
         shift_optional_local_origin(content_origin, base),
       )
     Paragraph(children, content_origin) =>
       Paragraph(
-        children.map(child => place_local_markdown_ir(child, base)),
+        children.map(child => place_local_ir(child, base)),
         shift_optional_local_origin(content_origin, base),
       )
     BlockQuote(children) =>
-      BlockQuote(children.map(child => place_local_markdown_ir(child, base)))
+      BlockQuote(children.map(child => place_local_ir(child, base)))
     UnorderedList(children, spread, marker) =>
       UnorderedList(
-        children.map(child => place_local_markdown_ir(child, base)),
+        children.map(child => place_local_ir(child, base)),
         spread,
         marker,
       )
     OrderedList(children, spread, marker) =>
       OrderedList(
-        children.map(child => place_local_markdown_ir(child, base)),
+        children.map(child => place_local_ir(child, base)),
         spread,
         marker,
       )
     ListItem(children, spread, content_origin, marker, task) =>
       ListItem(
-        children.map(child => place_local_markdown_ir(child, base)),
+        children.map(child => place_local_ir(child, base)),
         spread,
         shift_optional_local_origin(content_origin, base),
         marker,
@@ -537,7 +526,7 @@ fn place_local_markdown_ir(ir : Node, base : Int32) -> Node {
       )
     OrderedListItem(children, spread, content_origin, marker, task) =>
       OrderedListItem(
-        children.map(child => place_local_markdown_ir(child, base)),
+        children.map(child => place_local_ir(child, base)),
         spread,
         shift_optional_local_origin(content_origin, base),
         marker,
@@ -551,26 +540,26 @@ fn place_local_markdown_ir(ir : Node, base : Int32) -> Node {
     Text(value) => Text(value)
     Bold(children, content_origin) =>
       Bold(
-        children.map(child => place_local_markdown_ir(child, base)),
+        children.map(child => place_local_ir(child, base)),
         shift_optional_local_origin(content_origin, base),
       )
     Italic(children, content_origin) =>
       Italic(
-        children.map(child => place_local_markdown_ir(child, base)),
+        children.map(child => place_local_ir(child, base)),
         shift_optional_local_origin(content_origin, base),
       )
     InlineCode(value, content_origin) =>
       InlineCode(value, shift_optional_local_origin(content_origin, base))
     Link(children, destination, title, surface) =>
       Link(
-        children.map(child => place_local_markdown_ir(child, base)),
+        children.map(child => place_local_ir(child, base)),
         destination,
         title,
         place_local_link_surface(surface, base),
       )
     Image(children, destination, title, surface) =>
       Image(
-        children.map(child => place_local_markdown_ir(child, base)),
+        children.map(child => place_local_ir(child, base)),
         destination,
         title,
         place_local_link_surface(surface, base),
@@ -598,10 +587,7 @@ fn place_local_markdown_ir(ir : Node, base : Int32) -> Node {
 
 ///|
 #warnings("-unused_value")
-fn place_resolved_local_block(
-  block : ResolvedLocalBlock,
-  base : Int32,
-) -> Node {
+fn place_resolved_local_block(block : ResolvedLocalBlock, base : Int32) -> Node {
   match block.placement {
     RelativeLocalBlock => {
       guard !resolved_local_block_requires_context(block) else {
@@ -609,7 +595,7 @@ fn place_resolved_local_block(
           "resolved local block requires contextual lowering for recovery atoms",
         )
       }
-      place_local_markdown_ir(block.ir, base)
+      place_local_ir(block.ir, base)
     }
     // Contextual blocks already own absolute origins, so base is ignored.
     ContextualAbsoluteBlock => block.ir

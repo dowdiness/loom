@@ -13,4 +13,3 @@ test "document update match validation rejects duplicate and invalid indexes" {
     Some(0),
   ])
 }
-
