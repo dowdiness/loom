@@ -30,26 +30,26 @@ test "raw HTML policy adapter: product default escapes and conformance is explic
   let origin = raw_html_policy_origin(value)
   let ir = Node::html_block(value, origin, Some(origin))
   inspect(
-    to_commonmark_html(ir),
+    to_html(ir),
     content="&lt;div&gt;\nraw &amp; html\n&lt;/div&gt;\n",
   )
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(ir, Escape),
+    to_html_checked(ir, Escape),
     Ok("&lt;div&gt;\nraw &amp; html\n&lt;/div&gt;\n"),
   )
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(ir, Omit),
+    to_html_checked(ir, Omit),
     Ok(""),
   )
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ),
     Ok(value),
   )
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(ir, Reject),
+    to_html_checked(ir, Reject),
     Err(RawHtmlRejected(RawHtmlBlock, origin)),
   )
 }
@@ -66,11 +66,11 @@ test "raw HTML policy adapter: nested rejection preserves the HTML origin" {
   }
   let ir = Node::document([quote], container_origin)
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(ir, Reject),
+    to_html_checked(ir, Reject),
     Err(RawHtmlRejected(RawHtmlBlock, child_origin)),
   )
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(ir, Omit),
+    to_html_checked(ir, Omit),
     Ok("<blockquote>\n</blockquote>\n"),
   )
 }
@@ -82,7 +82,7 @@ test "raw HTML policy adapter: malformed recovery Raw stays escaped" {
   let ir = Node::{ node: Raw(value, []), origin, }
   for policy in [Escape, Omit, Reject, Passthrough] {
     assert_eq(
-      to_commonmark_html_with_raw_html_policy(
+      to_html_checked(
         ir, policy,
       ),
       Ok("&lt;broken&gt;"),
@@ -97,7 +97,7 @@ test "raw HTML policy adapter: mdast preserves valid HTML independently" {
   let ir = Node::html_block(value, origin, Some(origin))
   for policy in [Escape, Omit, Reject, Passthrough] {
     ignore(
-      to_commonmark_html_with_raw_html_policy(
+      to_html_checked(
         ir, policy,
       ),
     )

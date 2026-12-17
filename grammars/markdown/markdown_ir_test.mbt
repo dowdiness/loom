@@ -15,20 +15,16 @@ fn experimental_markdown_ir_from_cst_with_diagnostics(
   cst : @seam.CstNode,
   diagnostics : @loom.DiagnosticSet,
 ) -> @ir.Node {
-  @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
+  @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
 /// Compare the two Block adapter paths for lex-valid current-subset fixtures.
 fn assert_markdown_ir_block_matches_direct_parse(source : String) -> Unit raise {
-  let direct = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-ir-test-document"),
+  let direct = @markdown.parse(
     source,
-  )
+    source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+  ).to_block()
   let via_ir = @ir.to_block(
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
@@ -874,7 +870,7 @@ test "experimental MarkdownIR: CRLF loose list separator sets list spread" {
     [list] => {
       debug_inspect(ir_spread(list), content="Some(true)")
       inspect(
-        @ir.to_commonmark_html(ir),
+        @ir.to_html(ir),
         content=(
           #|<ul>
           #|<li>
@@ -1140,10 +1136,10 @@ test "experimental MarkdownIR: unclosed link parens keep opener text and orphan 
   inspect(
     via_ir,
     content=@debug.to_string(
-      @ir.parse_block_ast(
-        @diagnostic.SourceId("markdown-ir-test-document"),
+      @markdown.parse(
         source,
-      ),
+        source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+      ).to_block(),
     ),
   )
   match ir.children() {
@@ -1202,7 +1198,7 @@ test "experimental MarkdownIR: mdast position export converts UTF-16 origins to 
     source,
   )
   inspect(
-    @ir.to_mdast_json_with_positions(ir, source).stringify(),
+    @ir.to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"heading","depth":1,"children":[{"type":"text","value":"T","position":{"start":{"line":1,"column":3,"offset":2},"end":{"line":1,"column":4,"offset":3}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":4,"offset":3}}},{"type":"paragraph","children":[{"type":"text","value":"😀a","position":{"start":{"line":3,"column":1,"offset":5},"end":{"line":3,"column":4,"offset":8}}}],"position":{"start":{"line":3,"column":1,"offset":5},"end":{"line":3,"column":4,"offset":8}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":4,"offset":8}}}
     ),
@@ -1217,7 +1213,7 @@ test "experimental MarkdownIR: mdast position export covers literal and raw node
     source,
   )
   inspect(
-    @ir.to_mdast_json_with_positions(ir, source).stringify(),
+    @ir.to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"[","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":2,"offset":1}}},{"type":"text","value":"text","position":{"start":{"line":1,"column":2,"offset":1},"end":{"line":1,"column":6,"offset":5}}},{"type":"mdastRaw","value":"]","origin":{"start":5,"end":6},"diagnostics":["raw recovered Markdown [5,6]"],"position":{"start":{"line":1,"column":6,"offset":5},"end":{"line":1,"column":7,"offset":6}}},{"type":"mdastRaw","value":"(","origin":{"start":6,"end":7},"diagnostics":["raw recovered Markdown [6,7]"],"position":{"start":{"line":1,"column":7,"offset":6},"end":{"line":1,"column":8,"offset":7}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":8,"offset":7}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":8}}}
     ),
@@ -1232,7 +1228,7 @@ test "experimental MarkdownIR: mdast position export trims code block separator 
     source,
   )
   inspect(
-    @ir.to_mdast_json_with_positions(ir, source).stringify(),
+    @ir.to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"code","value":"x","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":4,"offset":9}}},{"type":"paragraph","children":[{"type":"text","value":"next","position":{"start":{"line":5,"column":1,"offset":11},"end":{"line":5,"column":5,"offset":15}}}],"position":{"start":{"line":5,"column":1,"offset":11},"end":{"line":5,"column":5,"offset":15}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":5,"column":5,"offset":15}}}
     ),
@@ -1247,7 +1243,7 @@ test "experimental MarkdownIR: mdast position export trims tilde code block sepa
     source,
   )
   inspect(
-    @ir.to_mdast_json_with_positions(ir, source).stringify(),
+    @ir.to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"code","value":"x","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":4,"offset":9}}},{"type":"paragraph","children":[{"type":"text","value":"next","position":{"start":{"line":5,"column":1,"offset":11},"end":{"line":5,"column":5,"offset":15}}}],"position":{"start":{"line":5,"column":1,"offset":11},"end":{"line":5,"column":5,"offset":15}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":5,"column":5,"offset":15}}}
     ),
@@ -1262,7 +1258,7 @@ test "experimental MarkdownIR: mdast position export finds indented tilde close 
     source,
   )
   inspect(
-    @ir.to_mdast_json_with_positions(ir, source).stringify(),
+    @ir.to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"code","value":"x","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":6,"offset":11}}},{"type":"paragraph","children":[{"type":"text","value":"next","position":{"start":{"line":5,"column":1,"offset":13},"end":{"line":5,"column":5,"offset":17}}}],"position":{"start":{"line":5,"column":1,"offset":13},"end":{"line":5,"column":5,"offset":17}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":5,"column":5,"offset":17}}}
     ),
@@ -1277,7 +1273,7 @@ test "experimental MarkdownIR: mdast position export handles CRLF code fences" {
     source,
   )
   inspect(
-    @ir.to_mdast_json_with_positions(ir, source).stringify(),
+    @ir.to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"code","value":"x","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":4,"offset":11}}},{"type":"paragraph","children":[{"type":"text","value":"next","position":{"start":{"line":5,"column":1,"offset":15},"end":{"line":5,"column":5,"offset":19}}}],"position":{"start":{"line":5,"column":1,"offset":15},"end":{"line":5,"column":5,"offset":19}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":5,"column":5,"offset":19}}}
     ),
@@ -1292,7 +1288,7 @@ test "experimental MarkdownIR: mdast position export includes closing fence trai
     source,
   )
   inspect(
-    @ir.to_mdast_json_with_positions(ir, source).stringify(),
+    @ir.to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"code","value":"x","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":6,"offset":11}}},{"type":"paragraph","children":[{"type":"text","value":"next","position":{"start":{"line":4,"column":1,"offset":12},"end":{"line":4,"column":5,"offset":16}}}],"position":{"start":{"line":4,"column":1,"offset":12},"end":{"line":4,"column":5,"offset":16}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":4,"column":5,"offset":16}}}
     ),
@@ -1307,7 +1303,7 @@ test "experimental MarkdownIR: mdast position export preserves unclosed CRLF cod
     source,
   )
   inspect(
-    @ir.to_mdast_json_with_positions(ir, source).stringify(),
+    @ir.to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"code","value":"code","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":1,"offset":11}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":1,"offset":11}}}
     ),
@@ -1322,7 +1318,7 @@ test "experimental MarkdownIR: mdast position export treats CRLF as paragraph ne
     source,
   )
   inspect(
-    @ir.to_mdast_json_with_positions(ir, source).stringify(),
+    @ir.to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"Hello","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":6,"offset":5}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":6,"offset":5}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":7}}}
     ),
@@ -1337,7 +1333,7 @@ test "experimental MarkdownIR: mdast position export uses empty list item conten
     source,
   )
   inspect(
-    @ir.to_mdast_json_with_positions(ir, source).stringify(),
+    @ir.to_mdast_json(ir, source~).stringify(),
     content=(
       #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[],"position":{"start":{"line":1,"column":3,"offset":2},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":3}}}
     ),
@@ -1362,10 +1358,10 @@ test "experimental MarkdownIR: unclosed code fence remains a code block" {
   inspect(
     @ir.to_block(ir),
     content=@debug.to_string(
-      @ir.parse_block_ast(
-        @diagnostic.SourceId("markdown-ir-test-document"),
+      @markdown.parse(
         source,
-      ),
+        source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+      ).to_block(),
     ),
   )
   match ir.children() {
@@ -1373,7 +1369,7 @@ test "experimental MarkdownIR: unclosed code fence remains a code block" {
       inspect(ir_kind_tag(code_block), content="CodeBlock")
       inspect(origin_source(source, code_block.origin()), content=source)
       inspect(
-        @ir.to_mdast_json_with_positions(ir, source).stringify(),
+        @ir.to_mdast_json(ir, source~).stringify(),
         content=(
           #|{"type":"root","children":[{"type":"code","value":"code without close","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":1,"offset":23}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":1,"offset":23}}}
         ),
@@ -1494,10 +1490,10 @@ test "experimental MarkdownIR: local transform widens code fence for backticks" 
     "```\nold code\n```\n", "line\n```\nline", "````\nline\n```\nline\n````\n",
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-ir-test-document"),
+    @markdown.parse(
       result,
-    ),
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("", "line\n```\nline")]>)
     ),
@@ -1510,10 +1506,10 @@ test "experimental MarkdownIR: local transform preserves unclosed code fence" {
     "```\nold\n", "new", "```\nnew\n",
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-ir-test-document"),
+    @markdown.parse(
       result,
-    ),
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
     ),
@@ -1526,10 +1522,10 @@ test "experimental MarkdownIR: local transform widens unclosed code fence" {
     "```\nold\n", "line\n```\nline", "````\nline\n```\nline\n",
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-ir-test-document"),
+    @markdown.parse(
       result,
-    ),
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("", "line\n```\nline")]>)
     ),
@@ -1571,10 +1567,10 @@ test "experimental MarkdownIR: local transform rewrites empty closed code fence"
           )
           inspect(result, content="```\nnew\n```\n")
           inspect(
-            @ir.parse_block_ast(
-              @diagnostic.SourceId("markdown-ir-test-document"),
+            @markdown.parse(
               result,
-            ),
+              source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+            ).to_block(),
             content=(
               #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
             ),
@@ -1607,10 +1603,10 @@ test "experimental MarkdownIR: local transform rewrites empty unclosed code fenc
           )
           inspect(result, content="```\nnew\n")
           inspect(
-            @ir.parse_block_ast(
-              @diagnostic.SourceId("markdown-ir-test-document"),
+            @markdown.parse(
               result,
-            ),
+              source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+            ).to_block(),
             content=(
               #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
             ),
@@ -1643,10 +1639,10 @@ test "experimental MarkdownIR: local transform rewrites empty EOF code fence" {
           )
           inspect(result, content="```\nnew\n")
           inspect(
-            @ir.parse_block_ast(
-              @diagnostic.SourceId("markdown-ir-test-document"),
+            @markdown.parse(
               result,
-            ),
+              source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+            ).to_block(),
             content=(
               #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
             ),
@@ -1664,10 +1660,10 @@ test "experimental MarkdownIR: empty code fence rewrite preserves replacement tr
     "```\n```\n", "new\n", "```\nnew\n\n```\n",
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-ir-test-document"),
+    @markdown.parse(
       result,
-    ),
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("", "new\n")]>)
     ),
@@ -1680,10 +1676,10 @@ test "experimental MarkdownIR: unclosed EOF code fence preserves replacement tra
     "```\nold", "new\n", "```\nnew\n\n",
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-ir-test-document"),
+    @markdown.parse(
       result,
-    ),
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("", "new\n")]>)
     ),
@@ -1753,10 +1749,10 @@ test "experimental MarkdownIR: unmatched inline delimiters adapt to text" {
   inspect(
     block,
     content=@debug.to_string(
-      @ir.parse_block_ast(
-        @diagnostic.SourceId("markdown-ir-test-document"),
+      @markdown.parse(
         source,
-      ),
+        source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+      ).to_block(),
     ),
   )
   match ir.children() {
@@ -1845,7 +1841,7 @@ test "experimental MarkdownIR: canonical format preserves hard breaks" {
     @diagnostic.SourceId("markdown-ir-test-document"),
     canonical,
   )
-  inspect(@ir.to_commonmark_html(reparsed), content="<p>aaa<br />\nbbb</p>\n")
+  inspect(@ir.to_html(reparsed), content="<p>aaa<br />\nbbb</p>\n")
   inspect(
     @ir.canonical_format(
       @diagnostic.SourceId("markdown-ir-test-document"),
@@ -1862,7 +1858,7 @@ test "experimental MarkdownIR: inline delimiter close flushes pending breaks" {
     "**foo  \nbar**\n",
   )
   inspect(
-    @ir.to_commonmark_html(strong_hard),
+    @ir.to_html(strong_hard),
     content="<p><strong>foo<br />\nbar</strong></p>\n",
   )
   inspect(
@@ -1887,7 +1883,7 @@ test "experimental MarkdownIR: inline delimiter close flushes pending breaks" {
     ),
   )
   inspect(
-    @ir.to_commonmark_html(
+    @ir.to_html(
       markdown_ir_from_source(
         @diagnostic.SourceId("markdown-ir-test-document"),
         "**foo\nbar**\n",
@@ -2313,10 +2309,7 @@ fn assert_checked_canonical_round_trip(source : String) -> String raise {
         @diagnostic.SourceId("markdown-ir-test-document"),
         formatted,
       )
-      assert_eq(
-        @ir.to_commonmark_html(reparsed),
-        @ir.to_commonmark_html(intended),
-      )
+      assert_eq(@ir.to_html(reparsed), @ir.to_html(intended))
       assert_eq(
         @ir.canonical_format_checked(
           @diagnostic.SourceId("markdown-ir-test-document"),
@@ -2352,10 +2345,10 @@ test "experimental MarkdownIR: checked canonical formatter validates block conte
   let formatted = assert_checked_canonical_round_trip("\\-\\-\\-\n")
   assert_eq(formatted, "\\-\\-\\-")
   assert_eq(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-ir-test-document"),
+    @markdown.parse(
       formatted,
-    ),
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).to_block(),
     Document([Paragraph([Text("---")])]),
   )
 }
@@ -2422,10 +2415,10 @@ test "experimental MarkdownIR: canonical code fence exceeds content backtick run
   )
   inspect(formatted, content="````\n```\n````")
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-ir-test-document"),
+    @markdown.parse(
       formatted,
-    ),
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("", "```")]>)
     ),
@@ -2551,10 +2544,10 @@ test "experimental MarkdownIR: canonical format preserves code block info string
   )
   inspect(formatted, content="```moonbit\nlet x = 1\n```")
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-ir-test-document"),
+    @markdown.parse(
       formatted,
-    ),
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("moonbit", "let x = 1")]>)
     ),
@@ -2606,10 +2599,10 @@ test "experimental MarkdownIR: Inline adapter renders raw children as text" {
   inspect(
     block,
     content=@debug.to_string(
-      @ir.parse_block_ast(
-        @diagnostic.SourceId("markdown-ir-test-document"),
+      @markdown.parse(
         source,
-      ),
+        source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+      ).to_block(),
     ),
   )
   match block {

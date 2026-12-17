@@ -1,4 +1,15 @@
 ///|
+fn trim_trailing_line_ending(text : String) -> String {
+  if text.has_suffix("\r\n") {
+    text[:text.length() - 2].to_owned()
+  } else if text.has_suffix("\r") || text.has_suffix("\n") {
+    text[:text.length() - 1].to_owned()
+  } else {
+    text
+  }
+}
+
+///|
 fn syntax_root(node : @seam.SyntaxNode) -> @seam.SyntaxNode {
   for current = node {
     match current.parent() {
@@ -359,107 +370,8 @@ fn indented_code_block_value(
   })
 }
 
-///|
-/// Position-independent indented-form check on a green `CstNode`.
-fn code_block_is_indented_form_green(node : @seam.CstNode) -> Bool {
-  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
-    None => true
-    Some(_) =>
-      match node.token_of_kind(@syntax.IndentationToken.to_raw()) {
-        Some(indent) => @line_metrics.count_leading_indent(indent.text()) >= 4
-        None => false
-      }
-  }
-}
 
-///|
-fn fenced_code_block_value_green(node : @seam.CstNode) -> String {
-  let buf = StringBuilder()
-  let mut in_code = false
-  for element in node.elements() {
-    match element {
-      @seam.CstElement::Token(token) => {
-        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        match token_kind {
-          @syntax.CodeFenceOpenToken => in_code = true
-          @syntax.CodeFenceCloseToken => in_code = false
-          @syntax.CodeTextToken if in_code => buf.write_stringview(token.text())
-          @syntax.NewlineToken | @syntax.BlankLineToken if in_code =>
-            buf.write_string("\n")
-          _ => ()
-        }
-      }
-      _ => ()
-    }
-  }
-  trim_code_boundary_newlines(buf.to_string(), fenced=true)
-}
 
-///|
-/// Source-free compatibility value for the structurally memoized @ast.Block fold.
-/// Nested container code blocks are not represented by the legacy @ast.Block
-/// projection, so treating every visited indented block as root-owned preserves
-/// the observable top-level value without making the algebra position-sensitive.
-fn indented_code_block_value_without_source(node : @seam.CstNode) -> String {
-  let buf = StringBuilder()
-  let line_buf = StringBuilder()
-  let mut has_indented_token = false
-  let mut in_code = false
-  fn flush_indented_line() -> Unit {
-    if has_indented_token {
-      buf.write_string(
-        @line_metrics.strip_visual_columns(line_buf.to_string(), 0, 4),
-      )
-      line_buf.reset()
-      has_indented_token = false
-    }
-  }
-  for element in node.elements() {
-    match element {
-      @seam.CstElement::Token(token) => {
-        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        match token_kind {
-          @syntax.IndentationToken
-          | @syntax.HtmlBlockOpenToken
-          | @syntax.HtmlTextToken
-          | @syntax.CodeFenceOpenToken
-          | @syntax.CodeTextToken
-          | @syntax.CodeFenceCloseToken
-          | @syntax.ListMarkerToken
-          | @syntax.OrderedListMarkerToken
-          | @syntax.StarToken
-          | @syntax.BacktickToken
-          | @syntax.TextToken => {
-            in_code = true
-            has_indented_token = true
-            line_buf.write_stringview(token.text())
-          }
-          @syntax.BlankLineToken if in_code => {
-            flush_indented_line()
-            let spaces = blank_line_spaces(token.text().to_owned())
-            if @line_metrics.count_leading_indent(spaces) >= 4 {
-              buf.write_string(@line_metrics.strip_visual_columns(spaces, 0, 4))
-            }
-            buf.write_string("\n")
-          }
-          @syntax.NewlineToken if in_code => {
-            flush_indented_line()
-            buf.write_string("\n")
-          }
-          _ if has_indented_token => line_buf.write_stringview(token.text())
-          _ => ()
-        }
-      }
-      _ => ()
-    }
-  }
-  flush_indented_line()
-  trim_code_boundary_newlines(buf.to_string(), fenced=false)
-}
 
 ///|
 fn code_block_value_with_source(
@@ -473,14 +385,6 @@ fn code_block_value_with_source(
   }
 }
 
-///|
-fn code_block_value_without_source(node : @seam.CstNode) -> String {
-  if code_block_is_indented_form_green(node) {
-    indented_code_block_value_without_source(node)
-  } else {
-    fenced_code_block_value_green(node)
-  }
-}
 
 ///|
 /// Demand-driven source-aware boundary for callers that only own a syntax node.

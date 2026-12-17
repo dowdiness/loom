@@ -1,9 +1,9 @@
 ///|
 test "inline: bold" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "**bold**\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -17,10 +17,10 @@ test "inline: bold" {
 
 ///|
 test "inline: italic" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "*italic*\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -35,10 +35,10 @@ test "inline: italic" {
 ///|
 test "inline: emphasis honors preceding backslash parity" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\" + "\\" + "*em*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -47,10 +47,10 @@ test "inline: emphasis honors preceding backslash parity" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\" + "\\" + "\\" + "\\" + "*em*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -59,19 +59,19 @@ test "inline: emphasis honors preceding backslash parity" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\" + "\\" + "\\" + "*em*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("\\*em*")]>)]>)
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\* literal *unclosed\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -80,10 +80,10 @@ test "inline: emphasis honors preceding backslash parity" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\* literal!*unclosed\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -92,10 +92,10 @@ test "inline: emphasis honors preceding backslash parity" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "[x](\\*u) tail*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -109,10 +109,10 @@ test "inline: emphasis honors preceding backslash parity" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\*a **b** c*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -126,10 +126,10 @@ test "inline: emphasis honors preceding backslash parity" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "[\\*literal*](/)\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -142,10 +142,10 @@ test "inline: emphasis honors preceding backslash parity" {
 ///|
 test "inline: escaped emphasis stays literal beside non-BMP text" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\*😈*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*😈*")]>)]>)
     ),
@@ -155,37 +155,37 @@ test "inline: escaped emphasis stays literal beside non-BMP text" {
 ///|
 test "inline: escaped and unmatched emphasis stays literal" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\*a b**\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*a b**")]>)]>)
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\*\\*literal**\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("**literal**")]>)]>)
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\*a \\*b***\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*a *b***")]>)]>)
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\*a \\*b\nc**\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -194,10 +194,10 @@ test "inline: escaped and unmatched emphasis stays literal" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\*a [oops tail*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -210,10 +210,10 @@ test "inline: escaped and unmatched emphasis stays literal" {
 ///|
 test "inline: literal emphasis markers stay container-local" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\*a [x**](/) b*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -227,10 +227,10 @@ test "inline: literal emphasis markers stay container-local" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "[\\*\\*😈**](/)\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -239,10 +239,10 @@ test "inline: literal emphasis markers stay container-local" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "- \\*a \\*b**\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -259,10 +259,10 @@ test "inline: literal emphasis markers stay container-local" {
 
 ///|
 test "inline: italic can contain bold" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "*foo **bar** baz*\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -286,10 +286,10 @@ test "inline: italic can contain bold" {
 
 ///|
 test "inline: ordered marker can remain paragraph text inside multiline emphasis" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "*foo\n2. bar*\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -308,10 +308,10 @@ test "inline: ordered marker can remain paragraph text inside multiline emphasis
 
 ///|
 test "inline: unmatched emphasis stays literal at ordered list boundaries" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "1. *foo\n2. bar*\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -340,10 +340,10 @@ test "inline: unmatched emphasis stays literal at ordered list boundaries" {
 
 ///|
 test "inline: inline code" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "`code`\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -354,10 +354,10 @@ test "inline: inline code" {
 
 ///|
 test "inline: link" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "[click](http://example.com)\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -376,10 +376,10 @@ test "inline: link" {
 
 ///|
 test "inline: link destination preserves balanced parentheses" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "[wiki](page_(C).html)\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -398,10 +398,10 @@ test "inline: link destination preserves balanced parentheses" {
 
 ///|
 test "inline: link destination preserves delimiter characters" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "[api](docs/*items*`v1`)\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -420,10 +420,10 @@ test "inline: link destination preserves delimiter characters" {
 
 ///|
 test "inline: bold inside paragraph" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "Hello **world** end\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -442,10 +442,10 @@ test "inline: bold inside paragraph" {
 
 ///|
 test "inline: bold in heading" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-inline-test-document"),
+  let block = @markdown.parse(
     "# **Bold** title\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -466,10 +466,10 @@ test "inline: bold in heading" {
 ///|
 test "inline: equal-length code span preserves unequal interior delimiter run" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "`a``b`\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [InlineCode("a``b")]>)]>)
     ),
@@ -479,10 +479,10 @@ test "inline: equal-length code span preserves unequal interior delimiter run" {
 ///|
 test "inline: unmatched code-span run preserves following inline syntax" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "``unclosed *em* [link](/)\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -506,10 +506,10 @@ test "inline: unmatched code-span run preserves following inline syntax" {
 ///|
 test "inline: escaped outer run stays literal before a later code span" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\`literal `code`\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -522,10 +522,10 @@ test "inline: escaped outer run stays literal before a later code span" {
 ///|
 test "inline: escaped literal backtick joins text in link display" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "[\\`literal](/)\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -538,10 +538,10 @@ test "inline: escaped literal backtick joins text in link display" {
 ///|
 test "inline: even backslash parity permits a code span" {
   match
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "\\\\``code``\n",
-    ) {
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block() {
     Document([Paragraph([Text(prefix), InlineCode(value)])]) => {
       inspect(prefix, content="\\")
       inspect(value, content="code")
@@ -553,10 +553,10 @@ test "inline: even backslash parity permits a code span" {
 ///|
 test "inline: backslash before code-span closer remains raw content" {
   match
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "`a\\`\n",
-    ) {
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block() {
     Document([Paragraph([InlineCode(value)])]) => inspect(value, content="a\\")
     _ => inspect(false, content="backslash before closer remains code content")
   }
@@ -565,10 +565,10 @@ test "inline: backslash before code-span closer remains raw content" {
 ///|
 test "inline: emphasis delegates maximal code spans to the container index" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "*`a``b`*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -581,10 +581,10 @@ test "inline: emphasis delegates maximal code spans to the container index" {
 ///|
 test "inline: link text delegates maximal code spans to the container index" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-inline-test-document"),
+    @markdown.parse(
       "[`a``b`](/)\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-inline-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:

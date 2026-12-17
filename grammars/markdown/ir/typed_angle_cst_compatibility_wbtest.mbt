@@ -284,7 +284,7 @@ test "typed angle CST lowers at the MarkdownIR seam with source origins" {
     _ => fail("typed angle fixture did not lower as one paragraph")
   }
   assert_eq(
-    to_commonmark_html_with_raw_html_policy(
+    to_html_checked(
       ir,
       Passthrough,
     ),
@@ -304,10 +304,10 @@ test "generic text does not rediscover typed angle semantics" {
   for angle_case in cases {
     let (source, escaped) = angle_case
     let syntax = typed_angle_fixture_document(source, [])
-    let ir = from_syntax_with_diagnostics(
+    let ir = from_syntax(
       @diagnostic.SourceId("issue-894-generic-angle-text"),
       syntax,
-      @loom.DiagnosticSet::empty(),
+      diagnostics=@loom.DiagnosticSet::empty(),
     )
     match ir.children() {
       [paragraph] =>
@@ -318,7 +318,7 @@ test "generic text does not rediscover typed angle semantics" {
       _ => fail("generic angle text changed paragraph shape")
     }
     assert_eq(
-      to_commonmark_html(ir),
+      to_html(ir),
       "<p>" + escaped + "</p>\n",
     )
   }

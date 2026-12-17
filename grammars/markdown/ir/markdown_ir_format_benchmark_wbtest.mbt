@@ -4,10 +4,10 @@ fn markdown_ir_canonical_benchmark_ir_from_source(
   source : String,
 ) -> Node {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax_with_diagnostics(
+  from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
-    diagnostics,
+    diagnostics=diagnostics,
   )
 }
 

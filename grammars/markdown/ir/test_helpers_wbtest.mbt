@@ -90,7 +90,7 @@ fn apply_imperative_test_edit(
 #warnings("-unused_value")
 fn parser_block_ast(parser : @reactive.ReactiveParser) -> @ast.Block {
   let snap = parser.snapshot().read_or_abort()
-  fold_markdown_syntax_with_source(snap.syntax, snap.source)
+  to_block(from_syntax_snapshot(snap), source=snap.source)
 }
 
 ///|

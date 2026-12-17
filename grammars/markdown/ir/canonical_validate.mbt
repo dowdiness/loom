@@ -94,10 +94,10 @@ fn markdown_ir_canonical_candidate_matches(
   extensions~ : Extensions = Extensions::none(),
 ) -> Bool {
   let (cst, diagnostics) = @cst.parse(source_id, markdown)
-  let reparsed = from_syntax_with_diagnostics(
+  let reparsed = from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
-    diagnostics,
+    diagnostics=diagnostics,
     extensions~,
   )
   match markdown_ir_canonical_semantic(reparsed) {

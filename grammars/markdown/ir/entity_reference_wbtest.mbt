@@ -4,10 +4,10 @@ fn entity_reference_ir(
   source : String,
 ) -> Node {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax_with_diagnostics(
+  from_syntax(
     source_id,
     @seam.SyntaxNode(cst),
-    diagnostics,
+    diagnostics=diagnostics,
   )
 }
 
@@ -103,7 +103,7 @@ test "CommonMark entities: MarkdownIR keeps decoded text over source origins" {
     _ => fail("expected one paragraph")
   }
   inspect(
-    to_commonmark_html(ir),
+    to_html(ir),
     content="<p>before © and 😀 after</p>\n",
   )
   inspect(
@@ -132,7 +132,7 @@ test "CommonMark entities: decoded whitespace never becomes source syntax" {
       source,
     )
     inspect(
-      to_commonmark_html(ir),
+      to_html(ir),
       content=expected_html,
     )
   }

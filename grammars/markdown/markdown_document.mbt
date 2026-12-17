@@ -1,9 +1,19 @@
 ///|
 pub using @ir {
   type Extensions,
+  type View,
+  type Origin,
+  type Task,
+  type LinkSurface,
   type LinkReferenceForm,
   type AutolinkKind,
   type HardBreakSurface,
+  type UnorderedListMarker,
+  type OrderedListMarker,
+  type OrderedListDelimiter,
+  type RawHtmlPolicy,
+  type RawHtmlSurface,
+  type HtmlRenderError,
 }
 
 ///|
@@ -30,7 +40,7 @@ pub fn parse(
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> Document {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = @ir.from_cst(source_id, cst, source, Some(diagnostics), extensions~)
+  let ir = @ir.from_cst(source_id, cst, source, diagnostics~, extensions~)
   { source_id, source, diagnostics, ir, node_marker: Ref::Ref(()), }
 }
 
@@ -75,19 +85,29 @@ pub fn Document::ir(self : Document) -> @ir.Node {
 ///
 /// Raw HTML is escaped by default.
 pub fn Document::html(self : Document) -> String {
-  @ir.to_commonmark_html(self.ir)
+  @ir.to_html(self.ir)
+}
+
+///|
+/// Render this detached Markdown document as HTML with an explicit raw HTML
+/// policy.
+pub fn Document::html_checked(
+  self : Document,
+  raw_html_policy : @ir.RawHtmlPolicy,
+) -> Result[String, @ir.HtmlRenderError] {
+  @ir.to_html_checked(self.ir, raw_html_policy)
 }
 
 ///|
 /// Convert this detached document to the editor-facing `@ast.Block` projection.
 pub fn Document::to_block(self : Document) -> @ast.Block {
-  @ir.to_block_with_source(self.ir, Some(self.source))
+  @ir.to_block(self.ir, source=self.source)
 }
 
 ///|
 /// Convert this detached document to mdast-shaped JSON with unist positions.
 pub fn Document::to_mdast_json(self : Document) -> Json {
-  @ir.to_mdast_json_with_positions(self.ir, self.source)
+  @ir.to_mdast_json(self.ir, source=self.source)
 }
 
 ///|
@@ -118,7 +138,7 @@ pub struct Selection {
 /// Rewrite this source-owned selection without accepting a free origin.
 pub fn Selection::rewrite(
   self : Selection,
-  replacement_text~ : String,
+  replacement_text : String,
 ) -> String {
   @ir.local_transform_rewrite(
     self.document.ir,
@@ -177,7 +197,7 @@ pub fn Document::source_span(
 pub fn Document::selection(
   self : Document,
   node : Node,
-  kind~ : SelectionKind,
+  kind : SelectionKind,
 ) -> Selection? {
   guard physical_equal(self.node_marker, node.document_marker) else {
     return None

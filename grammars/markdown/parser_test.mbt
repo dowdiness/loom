@@ -257,10 +257,10 @@ test "syntax kind: emphasis CST shape uses append-only raw kinds" {
 
 ///|
 test "parse: heading" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "# Hello\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -272,10 +272,10 @@ test "parse: heading" {
 ///|
 test "parse: ATX heading keeps unmatched emphasis literal at line ending" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "# *foo\nbar*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -291,37 +291,37 @@ test "parse: ATX heading keeps unmatched emphasis literal at line ending" {
 ///|
 test "parse: setext heading preserves legacy heading depth" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "Foo\n---\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [Text("Foo")]>)]>)
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "Foo\n- \n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [Text("Foo")]>)]>)
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "Foo\n-  \n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [Text("Foo")]>)]>)
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "First\nsecond\n---\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -330,10 +330,10 @@ test "parse: setext heading preserves legacy heading depth" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "First\nsecond\n===\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -346,10 +346,10 @@ test "parse: setext heading preserves legacy heading depth" {
 ///|
 test "parse: setext underline bounds literal unmatched emphasis" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "Foo *bar\n====\nbaz*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -365,10 +365,10 @@ test "parse: setext underline bounds literal unmatched emphasis" {
 ///|
 test "parse: setext continuation bounds literal unmatched emphasis" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "Foo\nbar *baz\n====\nqux*\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -384,10 +384,10 @@ test "parse: setext continuation bounds literal unmatched emphasis" {
 ///|
 test "parse: ordered list item setext probe stops at ordered item boundary" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "1. Foo\n2. bar\n---\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -415,10 +415,10 @@ test "parse: ordered list item setext probe stops at ordered item boundary" {
 
 ///|
 test "parse: paragraph" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "Hello world\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -430,10 +430,10 @@ test "parse: paragraph" {
 ///|
 test "parse: three-space-prefixed fence is code block" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "   ```\ncode\n   ```\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("", "code")]>)
     ),
@@ -443,10 +443,10 @@ test "parse: three-space-prefixed fence is code block" {
 ///|
 test "parse: tilde fence is code block" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "~~~moonbit\nlet x = 1\n~~~\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("moonbit", "let x = 1")]>)
     ),
@@ -456,10 +456,10 @@ test "parse: tilde fence is code block" {
 ///|
 test "parse: tilde fence retains backticks in info string" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "~~~`moonbit\nlet x = 1\n~~~\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("`moonbit", "let x = 1")]>)
     ),
@@ -469,10 +469,10 @@ test "parse: tilde fence retains backticks in info string" {
 ///|
 test "parse: indented fence interrupts root paragraph" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "foo\n  ```\ncode\n```\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -648,10 +648,10 @@ test "parse: blank-line blockquote indented code remains quoted child" {
 
 ///|
 test "parse: blockquote preserves legacy text projection" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "> quote\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -689,10 +689,10 @@ test "parse: blockquote lazy continuation stays in quoted paragraph CST" {
 
 ///|
 test "parse: blockquote lazy continuation preserves legacy text projection" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "> bar\nbaz\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -725,10 +725,10 @@ test "parse: blockquote lazy continuation rejects thematic break line" {
 
 ///|
 test "parse: thematic break preserves legacy text projection" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "---\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -872,10 +872,10 @@ test "parse: list-item indented HTML remains list child" {
 
 ///|
 test "parse: list-item thematic break preserves legacy text projection" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "- * * *\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -1052,10 +1052,10 @@ test "parse: quoted setext heading code span crosses soft-line continuation" {
 
 ///|
 test "parse: multi-line paragraph" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "line one\nline two\n\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -1069,19 +1069,19 @@ test "parse: multi-line paragraph" {
 
 ///|
 test "parse: multi-line paragraph unparse keeps soft break" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "line one\nline two\n\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(block.unparse(), content="line one line two")
 }
 
 ///|
 test "parse: code block" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "```python\nx = 1\n```\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -1092,10 +1092,10 @@ test "parse: code block" {
 
 ///|
 test "parse: list" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "- one\n- two\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -1117,10 +1117,10 @@ test "parse: list" {
 
 ///|
 test "parse: nested list stays editor-compatible" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "- parent\n  - child\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -1225,10 +1225,10 @@ test "parse: indented non-one ordered marker starts nested ordered CST container
 
 ///|
 test "parse: loose list separated by blank line" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "- one\n\n- two\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -1250,10 +1250,10 @@ test "parse: loose list separated by blank line" {
 
 ///|
 test "parse: list item lazy continuation stays in item" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "- a\nb\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -1272,10 +1272,10 @@ test "parse: list item lazy continuation stays in item" {
 
 ///|
 test "parse: non-one ordered marker lazy continuation stays in item" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "- a\n2. b\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     block,
     content=(
@@ -1295,10 +1295,10 @@ test "parse: non-one ordered marker lazy continuation stays in item" {
 ///|
 test "parse: empty list item does not start lazy continuation paragraph" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "- \nfoo\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -1310,10 +1310,10 @@ test "parse: empty list item does not start lazy continuation paragraph" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "-   \nfoo\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -1325,10 +1325,10 @@ test "parse: empty list item does not start lazy continuation paragraph" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "- \n2. foo\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -1349,10 +1349,10 @@ test "parse: empty list item does not start lazy continuation paragraph" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "-   \n2. foo\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -1377,10 +1377,10 @@ test "parse: empty list item does not start lazy continuation paragraph" {
 ///|
 test "parse: list item preserves whitespace-only inline syntax" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "- ` `\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -1394,10 +1394,10 @@ test "parse: list item preserves whitespace-only inline syntax" {
     ),
   )
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "- [](/)\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -1414,10 +1414,10 @@ test "parse: list item preserves whitespace-only inline syntax" {
 
 ///|
 test "parse: blank-line-separated marker change starts a new list" {
-  let same = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let same = @markdown.parse(
     "- one\n\n- two\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(
     same,
     content=(
@@ -1435,10 +1435,10 @@ test "parse: blank-line-separated marker change starts a new list" {
       #|)
     ),
   )
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "- one\n\n+ two\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   match block {
     Document(
       [
@@ -1452,10 +1452,10 @@ test "parse: blank-line-separated marker change starts a new list" {
 
 ///|
 test "parse: ordered list delimiter change starts a new editor-compatible list" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "1. one\n2. two\n3) three\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   match block {
     Document(
       [
@@ -1484,10 +1484,10 @@ test "parse: ordered list delimiter change starts a new editor-compatible list" 
 
 ///|
 test "parse: non-one ordered marker does not interrupt paragraph" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "The number of windows is\n14.  The doors are 6.\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   match block {
     Document(
       [
@@ -1507,10 +1507,10 @@ test "parse: non-one ordered marker does not interrupt paragraph" {
 
 ///|
 test "parse: one-start ordered marker interrupts paragraph" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "The number of windows is\n1.  The doors are 6.\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   match block {
     Document(
       [
@@ -1530,19 +1530,19 @@ test "parse: one-start ordered marker interrupts paragraph" {
 
 ///|
 test "parse: ordered list unparse preserves start and delimiter" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "3) three\n4) four\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   inspect(block.unparse(), content="3) three\n4) four")
 }
 
 ///|
 test "parse: mixed document" {
-  let block = @ir.parse_block_ast(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+  let block = @markdown.parse(
     "# Title\n\nSome text\n\n- item\n",
-  )
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).to_block()
   match block {
     Document(blocks) => inspect(blocks.length(), content="3")
     _ => inspect(false, content="true")
@@ -1600,10 +1600,10 @@ test "parse: code span crosses a paragraph soft-line continuation" {
 ///|
 test "parse: blank line does not supply a code-span closer" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "`open\n\nclose`\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -1679,10 +1679,10 @@ test "parse: nested emphasis uses block quote code-span continuation" {
 ///|
 test "parse: ATX heading uses maximal code-span runs" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "# ``a`b``\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Heading(1, <ReadOnlyArray: [InlineCode("a`b")]>)]>)
     ),
@@ -1692,10 +1692,10 @@ test "parse: ATX heading uses maximal code-span runs" {
 ///|
 test "parse: setext heading uses maximal code-span runs" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "``a`b``\n---\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [InlineCode("a`b")]>)]>)
     ),
@@ -1705,10 +1705,10 @@ test "parse: setext heading uses maximal code-span runs" {
 ///|
 test "parse: setext heading code span crosses soft-line continuation" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "``a\nb``\n---\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [InlineCode("a b")]>)]>)
     ),
@@ -1718,10 +1718,10 @@ test "parse: setext heading code span crosses soft-line continuation" {
 ///|
 test "parse: code span crosses a list item lazy continuation" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "- `code\nmore`\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -1739,10 +1739,10 @@ test "parse: code span crosses a list item lazy continuation" {
 ///|
 test "parse: code span does not cross a list-item paragraph boundary" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-parser-test-document"),
+    @markdown.parse(
       "- `open\n\n`close\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:

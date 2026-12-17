@@ -3,16 +3,12 @@ fn issue_892_ir(source : String) -> @ir.Node raise {
   let source_id = @diagnostic.SourceId("markdown-issue-892")
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_eq(diagnostics.length(), 0)
-  @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
+  @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
 fn issue_892_html(source : String) -> String raise {
-  @ir.to_commonmark_html(issue_892_ir(source))
+  @ir.to_html(issue_892_ir(source))
 }
 
 ///|
@@ -72,13 +68,10 @@ test "issue 892: link and image labels retain distinct nesting" {
   issue_892_assert_no_recovery(link)
   issue_892_assert_no_recovery(image)
   assert_eq(
-    @ir.to_commonmark_html(link),
+    @ir.to_html(link),
     "<p><a href=\"url\">x <code>code</code></a></p>\n",
   )
-  assert_eq(
-    @ir.to_commonmark_html(image),
-    "<p><img src=\"url\" alt=\"x code\" /></p>\n",
-  )
+  assert_eq(@ir.to_html(image), "<p><img src=\"url\" alt=\"x code\" /></p>\n")
 }
 
 ///|
@@ -98,7 +91,7 @@ test "issue 892: conflicting bracket endpoints are literal without recovery" {
     let (source, expected_html) = case
     let ir = issue_892_ir(source)
     issue_892_assert_no_recovery(ir)
-    assert_eq(@ir.to_commonmark_html(ir), expected_html)
+    assert_eq(@ir.to_html(ir), expected_html)
     assert_source_fidelity(
       @diagnostic.SourceId(
         "markdown-issue-892-fresh-fidelity-" + index.to_string(),
@@ -159,11 +152,15 @@ fn issue_892_incremental_conflict_case(
   assert_eq(incremental_syntax, fresh_syntax)
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   assert_eq(incremental_diagnostics.length(), 0)
-  let incremental_ir = @ir.from_syntax_with_diagnostics(
-    source_id, incremental_syntax, incremental_diagnostics,
+  let incremental_ir = @ir.from_syntax(
+    source_id,
+    incremental_syntax,
+    diagnostics=incremental_diagnostics,
   )
-  let fresh_ir = @ir.from_syntax_with_diagnostics(
-    source_id, fresh_syntax, fresh_diagnostics,
+  let fresh_ir = @ir.from_syntax(
+    source_id,
+    fresh_syntax,
+    diagnostics=fresh_diagnostics,
   )
   assert_eq(incremental_ir, fresh_ir)
   issue_892_assert_no_recovery(incremental_ir)
@@ -172,8 +169,8 @@ fn issue_892_incremental_conflict_case(
     @diagnostic.SourceId("markdown-issue-892-incremental-fidelity-" + label),
     updated,
   )
-  assert_eq(@ir.to_commonmark_html(fresh_ir), expected_html)
-  assert_eq(@ir.to_commonmark_html(incremental_ir), expected_html)
+  assert_eq(@ir.to_html(fresh_ir), expected_html)
+  assert_eq(@ir.to_html(incremental_ir), expected_html)
 }
 
 ///|
@@ -195,11 +192,15 @@ fn issue_892_incremental_case(
   assert_eq(incremental_syntax, fresh_syntax)
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   assert_eq(incremental_diagnostics.length(), 0)
-  let incremental_ir = @ir.from_syntax_with_diagnostics(
-    source_id, incremental_syntax, incremental_diagnostics,
+  let incremental_ir = @ir.from_syntax(
+    source_id,
+    incremental_syntax,
+    diagnostics=incremental_diagnostics,
   )
-  let fresh_ir = @ir.from_syntax_with_diagnostics(
-    source_id, fresh_syntax, fresh_diagnostics,
+  let fresh_ir = @ir.from_syntax(
+    source_id,
+    fresh_syntax,
+    diagnostics=fresh_diagnostics,
   )
   assert_eq(incremental_ir, fresh_ir)
   issue_892_assert_no_recovery(incremental_ir)
@@ -208,7 +209,7 @@ fn issue_892_incremental_case(
     @diagnostic.SourceId("markdown-issue-892-fidelity-" + label),
     updated,
   )
-  assert_eq(@ir.to_commonmark_html(incremental_ir), expected_html)
+  assert_eq(@ir.to_html(incremental_ir), expected_html)
 }
 
 ///|

@@ -80,8 +80,8 @@ fn markdown_document_test_collect_task_states(
   states : Array[Bool?],
 ) -> Unit {
   match node.view() {
-    ListItem(task_checked~, ..) | OrderedListItem(task_checked~, ..) =>
-      states.push(task_checked)
+    ListItem(task~, ..) | OrderedListItem(task~, ..) =>
+      states.push(task.map(t => t.checked))
     _ => ()
   }
   for child in node.children() {
@@ -137,7 +137,7 @@ test "MarkdownDocument keeps GFM task syntax literal by default" {
       match list.children() {
         [item] => {
           match item.view() {
-            ListItem(task_checked=None, ..) => ()
+            ListItem(task=None, ..) => ()
             _ => fail("expected CommonMark list item without task semantics")
           }
           match item.children() {
@@ -160,7 +160,7 @@ test "MarkdownDocument keeps GFM task syntax literal by default" {
       }
     _ => fail("expected one CommonMark list")
   }
-  let html = @ir.to_commonmark_html(read.ir())
+  let html = @ir.to_html(read.ir())
   assert_false(html.contains("type=\"checkbox\""))
   assert_true(html.contains("[ ] todo"))
 }
@@ -170,18 +170,16 @@ test "direct MarkdownIR lowering opts in to task-list semantics" {
   let source_id = @diagnostic.SourceId("markdown-direct-task-list-extension")
   let (cst, diagnostics) = @cst.parse(source_id, "- [x] done\n")
   let syntax = @seam.SyntaxNode(cst)
-  let commonmark = @ir.from_syntax_with_diagnostics(
-    source_id, syntax, diagnostics,
-  )
+  let commonmark = @ir.from_syntax(source_id, syntax, diagnostics~)
   let task_list_without_diagnostics = @ir.from_syntax(
     source_id,
     syntax,
     extensions=@ir.Extensions::task_list(),
   )
-  let task_list = @ir.from_syntax_with_diagnostics(
+  let task_list = @ir.from_syntax(
     source_id,
     syntax,
-    diagnostics,
+    diagnostics~,
     extensions=@ir.Extensions::task_list(),
   )
   assert_false(
@@ -215,7 +213,7 @@ test "MarkdownSemanticRead exposes an unchecked GFM task list item" {
       match list.children() {
         [item] => {
           match item.view() {
-            ListItem(task_checked=Some(false), ..) => ()
+            ListItem(task=Some({ checked: false, .. }), ..) => ()
             _ => fail("expected an unchecked task list item")
           }
           match item.children() {
@@ -236,7 +234,7 @@ test "MarkdownSemanticRead exposes an unchecked GFM task list item" {
     _ => fail("expected one task list")
   }
   assert_eq(
-    @ir.to_commonmark_html(read.ir()),
+    @ir.to_html(read.ir()),
     "<ul>\n<li><input type=\"checkbox\" disabled=\"\" /> todo</li>\n</ul>\n",
   )
   assert_eq(@ir.canonical_format(source_id, read.ir()), "- [ ] todo")
@@ -258,7 +256,7 @@ test "MarkdownSemanticRead recognizes a task marker before continued content" {
       match list.children() {
         [item] => {
           match item.view() {
-            ListItem(task_checked=Some(true), ..) => ()
+            ListItem(task=Some({ checked: true, .. }), ..) => ()
             _ => fail("expected a checked task list item")
           }
           match item.children() {
@@ -314,9 +312,7 @@ test "MarkdownSemanticRead follows the GFM task marker boundary" {
   let mdast = @ir.to_mdast_json(read.ir()).stringify()
   assert_true(mdast.contains("\"checked\":false"))
   assert_true(mdast.contains("\"checked\":true"))
-  assert_true(
-    @ir.to_commonmark_html(read.ir()).contains("disabled=\"\" checked=\"\""),
-  )
+  assert_true(@ir.to_html(read.ir()).contains("disabled=\"\" checked=\"\""))
 }
 
 ///|
@@ -369,7 +365,7 @@ test "MarkdownSemanticRead does not promote a later paragraph task marker" {
       match list.children() {
         [item] => {
           match item.view() {
-            ListItem(task_checked=None, ..) => ()
+            ListItem(task=None, ..) => ()
             _ => fail("expected an ordinary list item")
           }
           match item.children() {
@@ -441,9 +437,9 @@ test "MarkdownSemanticRead adapters reuse captured source" {
   assert_eq(read.preserve_rewrite(), source)
   assert_eq(
     read.to_mdast_json().stringify(),
-    @ir.to_mdast_json_with_positions(read.ir(), source).stringify(),
+    @ir.to_mdast_json(read.ir(), source~).stringify(),
   )
-  let direct = @ir.parse_block_ast(source_id, source)
+  let direct = @markdown.parse(source, source_id~).to_block()
   assert_eq(read.to_block(), direct)
 }
 
@@ -466,35 +462,35 @@ test "MarkdownSemanticRead selections rewrite only their read snapshot" {
     "expected autolink",
   )
   let heading_selection = markdown_document_test_expect_selection(
-    read.selection(heading, kind=@markdown.SelectionKind::Content),
+    read.selection(heading, @markdown.SelectionKind::Content),
     "expected heading content selection",
   )
   let destination_selection = markdown_document_test_expect_selection(
-    read.selection(link, kind=@markdown.SelectionKind::Destination),
+    read.selection(link, @markdown.SelectionKind::Destination),
     "expected link destination selection",
   )
   let title_selection = markdown_document_test_expect_selection(
-    read.selection(link, kind=@markdown.SelectionKind::Title),
+    read.selection(link, @markdown.SelectionKind::Title),
     "expected link title selection",
   )
   let display_selection = markdown_document_test_expect_selection(
-    read.selection(autolink, kind=@markdown.SelectionKind::AutolinkDisplay),
+    read.selection(autolink, @markdown.SelectionKind::AutolinkDisplay),
     "expected autolink display selection",
   )
   assert_eq(
-    heading_selection.rewrite(replacement_text="new"),
+    heading_selection.rewrite("new"),
     "# new\n\n[link](https://example.test \"title\")\n\n<https://example.org>\n",
   )
   assert_eq(
-    destination_selection.rewrite(replacement_text="https://changed.test"),
+    destination_selection.rewrite("https://changed.test"),
     "# old\n\n[link](https://changed.test \"title\")\n\n<https://example.org>\n",
   )
   assert_eq(
-    title_selection.rewrite(replacement_text="new title"),
+    title_selection.rewrite("new title"),
     "# old\n\n[link](https://example.test \"new title\")\n\n<https://example.org>\n",
   )
   assert_eq(
-    display_selection.rewrite(replacement_text="changed.example"),
+    display_selection.rewrite("changed.example"),
     "# old\n\n[link](https://example.test \"title\")\n\n<changed.example>\n",
   )
 }
@@ -507,7 +503,7 @@ test "MarkdownSemanticRead selections cover whole nodes and missing targets" {
   )
   let root = read.root()
   assert_true(
-    read.selection(root, kind=@markdown.SelectionKind::WholeNode) is Some(_),
+    read.selection(root, @markdown.SelectionKind::WholeNode) is Some(_),
   )
   let heading = markdown_document_test_expect_node(
     markdown_document_test_find_heading(root),
@@ -518,23 +514,18 @@ test "MarkdownSemanticRead selections cover whole nodes and missing targets" {
     "expected link",
   )
   assert_true(
-    read.selection(link, kind=@markdown.SelectionKind::WholeNode) is Some(_),
+    read.selection(link, @markdown.SelectionKind::WholeNode) is Some(_),
   )
   assert_true(
-    read.selection(heading, kind=@markdown.SelectionKind::Destination) is None,
+    read.selection(heading, @markdown.SelectionKind::Destination) is None,
   )
+  assert_true(read.selection(heading, @markdown.SelectionKind::Title) is None)
   assert_true(
-    read.selection(heading, kind=@markdown.SelectionKind::Title) is None,
+    read.selection(heading, @markdown.SelectionKind::AutolinkDisplay) is None,
   )
+  assert_true(read.selection(link, @markdown.SelectionKind::Content) is Some(_))
   assert_true(
-    read.selection(heading, kind=@markdown.SelectionKind::AutolinkDisplay)
-    is None,
-  )
-  assert_true(
-    read.selection(link, kind=@markdown.SelectionKind::Content) is Some(_),
-  )
-  assert_true(
-    read.selection(link, kind=@markdown.SelectionKind::AutolinkDisplay) is None,
+    read.selection(link, @markdown.SelectionKind::AutolinkDisplay) is None,
   )
 }
 
@@ -555,19 +546,19 @@ test "MarkdownSemanticRead content selections rewrite link and image labels" {
     "expected image",
   )
   let link_content = markdown_document_test_expect_selection(
-    read.selection(link, kind=@markdown.SelectionKind::Content),
+    read.selection(link, @markdown.SelectionKind::Content),
     "expected link content selection",
   )
   let image_content = markdown_document_test_expect_selection(
-    read.selection(image, kind=@markdown.SelectionKind::Content),
+    read.selection(image, @markdown.SelectionKind::Content),
     "expected image content selection",
   )
   assert_eq(
-    link_content.rewrite(replacement_text="new link"),
+    link_content.rewrite("new link"),
     "[new link](https://example.test)\n\n![image alt](https://image.test)\n",
   )
   assert_eq(
-    image_content.rewrite(replacement_text="new alt"),
+    image_content.rewrite("new alt"),
     "[link label](https://example.test)\n\n![new alt](https://image.test)\n",
   )
 }
@@ -588,15 +579,14 @@ test "MarkdownSemanticAttachment source_document tracks parser snapshots" {
     "markdown-semantic-attachment-source-document",
   )
   let parser = markdown_document_test_parser(source_id, "first\n")
-  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-  let first = attachment.source_document()
+  let attachment = @markdown.DocumentUpdates(parser)
+  let first = attachment.document_update().document()
   assert_eq(first.source(), "first\n")
   parser.replace_source("second\n")
-  let second = attachment.source_document()
+  let second = attachment.document_update().document()
   assert_eq(second.source(), "second\n")
   assert_eq(first.source(), "first\n")
   let first_read = first
-  attachment.dispose()
   assert_eq(first_read.preserve_rewrite(), "first\n")
 }
 

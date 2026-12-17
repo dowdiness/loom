@@ -31,11 +31,12 @@ pub struct Document {
 }
 pub fn Document::diagnostics(Self) -> @loom.DiagnosticSet
 pub fn Document::html(Self) -> String
+pub fn Document::html_checked(Self, @ir.RawHtmlPolicy) -> Result[String, @ir.HtmlRenderError]
 pub fn Document::ir(Self) -> @ir.Node
 pub fn Document::preserve_rewrite(Self) -> String
 pub fn Document::resolve_source(Self, @diagnostic.SourceId) -> @diagnostic.SourceSnapshot?
 pub fn Document::root(Self) -> Node
-pub fn Document::selection(Self, Node, kind~ : SelectionKind) -> Selection?
+pub fn Document::selection(Self, Node, SelectionKind) -> Selection?
 pub fn Document::source(Self) -> String
 pub fn Document::source_id(Self) -> @diagnostic.SourceId
 pub fn Document::source_span(Self, Node) -> @diagnostic.SourceSpan?
@@ -48,7 +49,7 @@ pub struct DocumentUpdate {
 }
 pub fn DocumentUpdate::as_previous(Self) -> PreviousUpdate
 pub fn DocumentUpdate::document(Self) -> Document
-pub fn DocumentUpdate::top_level_blocks(Self, previous~ : PreviousUpdate?) -> ArrayView[TopLevelBlock]
+pub fn DocumentUpdate::top_level_blocks(Self, previous? : PreviousUpdate) -> ArrayView[TopLevelBlock]
 
 pub struct DocumentUpdates {
   // private fields
@@ -67,38 +68,8 @@ pub struct Node {
   // private fields
 }
 pub fn Node::children(Self) -> ReadOnlyArray[Self]
-pub fn Node::view(Self) -> NodeView
-
-#derive(Eq, @debug.Debug)
-pub enum NodeView {
-  Document
-  Heading(depth~ : Int32)
-  Paragraph
-  BlockQuote
-  UnorderedList(spread~ : Bool, marker~ : @token.UnorderedListMarker?)
-  OrderedList(spread~ : Bool, marker~ : @token.OrderedListMarker?)
-  ListItem(spread~ : Bool, marker~ : @token.UnorderedListMarker?, task_checked~ : Bool?)
-  OrderedListItem(spread~ : Bool, marker~ : @token.OrderedListMarker?, task_checked~ : Bool?)
-  CodeBlock(info~ : String, value~ : String)
-  HtmlBlock(value~ : String)
-  ThematicBreak
-  Text(value~ : String)
-  Strong
-  Emphasis
-  InlineCode(value~ : String)
-  Link(destination~ : String, title~ : String?, reference_form~ : @ir.LinkReferenceForm)
-  Image(destination~ : String, title~ : String?, reference_form~ : @ir.LinkReferenceForm)
-  Autolink(kind~ : @ir.AutolinkKind, display~ : String, destination~ : String)
-  InlineHtml(value~ : String)
-  SoftBreak
-  HardBreak(form~ : @ir.HardBreakSurface)
-  Unsupported(message~ : String)
-  Raw(value~ : String)
-  Recovered(value~ : String)
-}
-pub fn NodeView::equal(Self, Self) -> Bool
-pub fn NodeView::not_equal(Self, Self) -> Bool
-pub fn NodeView::to_repr(Self) -> @debug.Repr
+pub fn Node::origin(Self) -> @ir.Origin
+pub fn Node::view(Self) -> @ir.View
 
 pub struct PreviousUpdate {
   // private fields
@@ -107,7 +78,7 @@ pub struct PreviousUpdate {
 pub struct Selection {
   // private fields
 }
-pub fn Selection::rewrite(Self, replacement_text~ : String) -> String
+pub fn Selection::rewrite(Self, String) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SelectionKind {
@@ -121,14 +92,6 @@ pub fn SelectionKind::equal(Self, Self) -> Bool
 pub fn SelectionKind::not_equal(Self, Self) -> Bool
 pub fn SelectionKind::to_repr(Self) -> @debug.Repr
 
-pub struct SemanticAttachment {
-  // private fields
-}
-pub fn SemanticAttachment::SemanticAttachment(@reactive.ReactiveParser) -> Self
-pub fn SemanticAttachment::dispose(Self) -> Unit
-pub fn SemanticAttachment::document(Self) -> @ir.Node
-pub fn SemanticAttachment::source_document(Self) -> Document
-
 pub struct TopLevelBlock {
   node : Node
   matched_previous_block_index : Int32?
@@ -141,6 +104,26 @@ pub using @ir {type Extensions}
 
 pub using @ir {type HardBreakSurface}
 
+pub using @ir {type HtmlRenderError}
+
 pub using @ir {type LinkReferenceForm}
+
+pub using @ir {type LinkSurface}
+
+pub using @token {type OrderedListDelimiter}
+
+pub using @token {type OrderedListMarker}
+
+pub using @ir {type Origin}
+
+pub using @ir {type RawHtmlPolicy}
+
+pub using @ir {type RawHtmlSurface}
+
+pub using @ir {type Task}
+
+pub using @token {type UnorderedListMarker}
+
+pub using @ir {type View}
 
 // Traits

@@ -19,19 +19,23 @@ fn assert_line_break_incremental_projection_parity(
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
-  let incremental_ir = @ir.from_syntax_with_diagnostics(
-    source_id, incremental_syntax, incremental_diagnostics,
+  let incremental_ir = @ir.from_syntax(
+    source_id,
+    incremental_syntax,
+    diagnostics=incremental_diagnostics,
   )
-  let fresh_ir = @ir.from_syntax_with_diagnostics(
-    source_id, fresh_syntax, fresh_diagnostics,
+  let fresh_ir = @ir.from_syntax(
+    source_id,
+    fresh_syntax,
+    diagnostics=fresh_diagnostics,
   )
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   assert_eq(incremental_ir, fresh_ir)
   assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
   assert_eq(@ir.to_mdast_json(incremental_ir), @ir.to_mdast_json(fresh_ir))
-  let incremental_html = @ir.to_commonmark_html(incremental_ir)
-  assert_eq(incremental_html, @ir.to_commonmark_html(fresh_ir))
+  let incremental_html = @ir.to_html(incremental_ir)
+  assert_eq(incremental_html, @ir.to_html(fresh_ir))
   inspect(incremental_html, content=expected_html)
 }
 

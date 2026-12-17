@@ -34,21 +34,17 @@ readonly complexity_nested_32='markdown adversarial nested-link depth 32 full pa
 readonly complexity_nested_48='markdown adversarial nested-link depth 48 full parse'
 
 write_output() {
-  local path="$1" realistic_direct="$2" realistic_ir="$3"
-  local scaled_direct="$4" scaled_ir="$5"
+  local path="$1" realistic_control="$2" realistic_ir="$3"
+  local scaled_control="$4" scaled_ir="$5"
   cat > "$path" <<EOF
-[bench] ("markdown: realistic doc - lowering SyntaxNode -> Block") ok
-  $realistic_direct
 [bench] ("markdown: realistic doc - lowering SyntaxNode -> MarkdownIR -> Block") ok
   $realistic_ir
-[bench] ("markdown: 50x doc - lowering SyntaxNode -> Block") ok
-  $scaled_direct
 [bench] ("markdown: 50x doc - lowering SyntaxNode -> MarkdownIR -> Block") ok
   $scaled_ir
 [bench] ("$delimiter_64_full") ok
   100 us
 [bench] ("$plain_64_full") ok
-  100 us
+  $realistic_control
 [bench] ("$delimiter_64_incremental") ok
   200 us
 [bench] ("$plain_64_incremental") ok
@@ -56,7 +52,7 @@ write_output() {
 [bench] ("$delimiter_256_full") ok
   1 ms
 [bench] ("$plain_256_full") ok
-  1 ms
+  $scaled_control
 [bench] ("$delimiter_256_incremental") ok
   2 ms
 [bench] ("$plain_256_incremental") ok
@@ -382,7 +378,7 @@ run_case 1 \
   "$fixture/base-1" "$fixture/direct-regression-1" \
   "$fixture/base-2" "$fixture/direct-regression-2" \
   "$fixture/base-3" "$fixture/direct-regression-3"
-assert_stdout_contains 'FAIL: persistent direct Block lowering regression'
+assert_stdout_contains 'FAIL: persistent IR lowering control regression'
 assert_stdout_contains 'realistic'
 assert_stdout_contains '50x'
 
@@ -392,8 +388,8 @@ run_case 0 \
   "$fixture/base-2" "$fixture/direct-regression-2" \
   "$fixture/base-3" "$fixture/green-3"
 assert_stdout_contains 'PASS: no persistent Markdown lowering regression'
-assert_stdout_contains 'direct realistic=2/3'
-assert_stdout_contains 'direct 50x=2/3'
+assert_stdout_contains 'control realistic=2/3'
+assert_stdout_contains 'control 50x=2/3'
 
 # Two bad trials and one healthy trial are noise, not a persistent regression.
 run_case 0 \
@@ -443,7 +439,8 @@ run_case 2 \
   "$fixture/base-3" "$fixture/green-3"
 assert_stderr_contains 'non-positive or invalid complexity measurement'
 MARKDOWN_IR_PERF_HARD_CEILING_PERCENT=100.1 \
-MARKDOWN_DIRECT_PERF_THRESHOLD_PERCENT=100.1 run_case 0 \
+MARKDOWN_DIRECT_PERF_THRESHOLD_PERCENT=100.1 \
+MARKDOWN_DELIMITER_CONTROL_PERF_THRESHOLD_PERCENT=100.1 run_case 0 \
   "$fixture/base-1" "$fixture/drift-1" \
   "$fixture/base-2" "$fixture/drift-2" \
   "$fixture/base-3" "$fixture/drift-3"

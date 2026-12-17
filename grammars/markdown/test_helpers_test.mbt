@@ -90,7 +90,7 @@ fn apply_imperative_test_edit(
 #warnings("-unused_value")
 fn parser_block_ast(parser : @reactive.ReactiveParser) -> @ast.Block {
   let snap = parser.snapshot().read_or_abort()
-  @ir.parse_block_ast(snap.source_id, snap.source)
+  @markdown.parse(snap.source, source_id=snap.source_id).to_block()
 }
 
 ///|
@@ -124,7 +124,10 @@ fn TestEdit::new_end(self : TestEdit) -> Int32 {
 ///|
 #warnings("-unused_value")
 fn syntax_block_ast(syntax : @seam.SyntaxNode) -> @ast.Block {
-  @loom.CstFold(@ir.fold_node).fold(syntax.cst_node())
+  @ir.to_block(
+    @ir.from_syntax(@diagnostic.SourceId("markdown-test"), syntax),
+    source=syntax.text(),
+  )
 }
 
 ///|

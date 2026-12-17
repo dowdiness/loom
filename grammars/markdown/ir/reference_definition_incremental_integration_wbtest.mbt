@@ -23,11 +23,11 @@ fn assert_reference_definition_incremental_parity(
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
-  let incremental_ir = from_syntax_with_diagnostics(
-    source_id, incremental_syntax, incremental_diagnostics,
+  let incremental_ir = from_syntax(
+    source_id, incremental_syntax, diagnostics=incremental_diagnostics,
   )
-  let fresh_ir = from_syntax_with_diagnostics(
-    source_id, fresh_syntax, fresh_diagnostics,
+  let fresh_ir = from_syntax(
+    source_id, fresh_syntax, diagnostics=fresh_diagnostics,
   )
   assert_eq(incremental_ir, fresh_ir)
   assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
@@ -35,12 +35,12 @@ fn assert_reference_definition_incremental_parity(
     to_mdast_json(incremental_ir),
     to_mdast_json(fresh_ir),
   )
-  let incremental_html = to_commonmark_html(
+  let incremental_html = to_html(
     incremental_ir,
   )
   assert_eq(
     incremental_html,
-    to_commonmark_html(fresh_ir),
+    to_html(fresh_ir),
   )
   inspect(incremental_html, content=expected_html)
   let incremental_table = collect_link_reference_definitions(incremental_syntax)

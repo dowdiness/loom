@@ -21,17 +21,21 @@ fn assert_link_reference_incremental_parity(
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
-  let incremental_ir = @ir.from_syntax_with_diagnostics(
-    source_id, incremental_syntax, incremental_diagnostics,
+  let incremental_ir = @ir.from_syntax(
+    source_id,
+    incremental_syntax,
+    diagnostics=incremental_diagnostics,
   )
-  let fresh_ir = @ir.from_syntax_with_diagnostics(
-    source_id, fresh_syntax, fresh_diagnostics,
+  let fresh_ir = @ir.from_syntax(
+    source_id,
+    fresh_syntax,
+    diagnostics=fresh_diagnostics,
   )
   assert_eq(incremental_ir, fresh_ir)
   assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
   assert_eq(@ir.to_mdast_json(incremental_ir), @ir.to_mdast_json(fresh_ir))
-  let incremental_html = @ir.to_commonmark_html(incremental_ir)
-  assert_eq(incremental_html, @ir.to_commonmark_html(fresh_ir))
+  let incremental_html = @ir.to_html(incremental_ir)
+  assert_eq(incremental_html, @ir.to_html(fresh_ir))
   inspect(incremental_html, content=expected_html)
 }
 
@@ -59,11 +63,7 @@ fn assert_image_incremental_completion_parity(
   let source_id = @diagnostic.SourceId("markdown-image-incremental-" + label)
   let (cst, diagnostics) = @cst.parse(source_id, updated)
   assert_eq(diagnostics.length(), 0)
-  let ir = @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
+  let ir = @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
   assert_image_incremental_completion_grade(ir)
 }
 
@@ -222,11 +222,7 @@ test "link and image mdast adapters render only typed MarkdownIR data" {
   let source = "[foo][ref] ![bar][ref]\n\n[ref]: /url \"title\"\n"
   let source_id = @diagnostic.SourceId("markdown-link-image-mdast")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
+  let ir = @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
   let expected_mdast =
     #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"link","url":"/url","title":"title","children":[{"type":"text","value":"foo"}]},{"type":"text","value":" "},{"type":"image","url":"/url","title":"title","alt":"bar"}]}]}
   inspect(@ir.to_mdast_json(ir).stringify(), content=expected_mdast)
@@ -237,18 +233,11 @@ test "unresolved shortcut and invalid direct link remain literal text" {
   let source = "[shortcut] [link](/my uri)\n"
   let source_id = @diagnostic.SourceId("markdown-unresolved-links-stay-literal")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
+  let ir = @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
   let expected_mdast =
     #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"[shortcut] [link](/my uri)"}]}]}
   inspect(@ir.to_mdast_json(ir).stringify(), content=expected_mdast)
-  inspect(
-    @ir.to_commonmark_html(ir),
-    content="<p>[shortcut] [link](/my uri)</p>\n",
-  )
+  inspect(@ir.to_html(ir), content="<p>[shortcut] [link](/my uri)</p>\n")
 }
 
 ///|
@@ -258,18 +247,11 @@ test "malformed nested reference delimiters remain literal without recovery" {
     "markdown-invalid-reference-stays-literal",
   )
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  let ir = @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
+  let ir = @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
   let expected_mdast =
     #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"[foo][ref[]"}]},{"type":"paragraph","children":[{"type":"text","value":"[ref[]: /uri"}]}]}
   inspect(@ir.to_mdast_json(ir).stringify(), content=expected_mdast)
-  inspect(
-    @ir.to_commonmark_html(ir),
-    content="<p>[foo][ref[]</p>\n<p>[ref[]: /uri</p>\n",
-  )
+  inspect(@ir.to_html(ir), content="<p>[foo][ref[]</p>\n<p>[ref[]: /uri</p>\n")
 }
 
 ///|
@@ -284,11 +266,7 @@ test "link indexing preserves an immediately following emphasis opener" {
     let (source, expected) = item
     let source_id = @diagnostic.SourceId("markdown-link-followed-by-emphasis")
     let (cst, diagnostics) = @cst.parse(source_id, source)
-    let ir = @ir.from_syntax_with_diagnostics(
-      source_id,
-      @seam.SyntaxNode(cst),
-      diagnostics,
-    )
-    inspect(@ir.to_commonmark_html(ir), content=expected)
+    let ir = @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
+    inspect(@ir.to_html(ir), content=expected)
   }
 }

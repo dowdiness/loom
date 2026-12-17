@@ -92,10 +92,7 @@ test "quoted list continuation keeps CST ownership and lossless text" {
     assert_eq(root.text(), source)
     // Fresh lowering agrees with the CST-backed path for the same source.
     let ir = @markdown.parse(source).ir()
-    assert_eq(
-      ir,
-      @ir.from_syntax_with_diagnostics(source_id, root, diagnostics),
-    )
+    assert_eq(ir, @ir.from_syntax(source_id, root, diagnostics~))
     // The first list item owns the continuation line.
     let item = first_descendant_of_kind(ir, "ListItem").unwrap()
     let paragraph = item.children()[0]
@@ -129,13 +126,15 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
       source,
       @cst.language,
     )
-    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
+    let attachment = @markdown.DocumentUpdates(parser)
     let direct = @markdown.parse(source).ir()
-    assert_eq(attachment.document(), direct)
+    assert_eq(attachment.document_update().document().ir(), direct)
     let shifted = "prefix\n\n" + source
     apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
-    assert_eq(attachment.document(), @markdown.parse(shifted).ir())
-    attachment.dispose()
+    assert_eq(
+      attachment.document_update().document().ir(),
+      @markdown.parse(shifted).ir(),
+    )
   }
 }
 
@@ -150,8 +149,11 @@ test "quoted list continuation tracks indentation edits" {
     source,
     @cst.language,
   )
-  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-  assert_eq(attachment.document(), @markdown.parse(source).ir())
+  let attachment = @markdown.DocumentUpdates(parser)
+  assert_eq(
+    attachment.document_update().document().ir(),
+    @markdown.parse(source).ir(),
+  )
   // Continuation indent 2 -> 3 columns.
   let widen = @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
     @text_change.TextChange::ReplaceRange(start=12, delete_len=0, inserted=" "),
@@ -159,7 +161,10 @@ test "quoted list continuation tracks indentation edits" {
   let wider = widen.apply(source).unwrap()
   assert_eq(wider, "> - plain\n>    next\n")
   parser.apply_changes(widen)
-  assert_eq(attachment.document(), @markdown.parse(wider).ir())
+  assert_eq(
+    attachment.document_update().document().ir(),
+    @markdown.parse(wider).ir(),
+  )
   // Continuation indent 3 -> 1 columns (still a lazy continuation line).
   let narrow = @text_change.ChangeSet::ChangeSet(source_length=wider.length(), changes=[
     @text_change.TextChange::ReplaceRange(start=12, delete_len=2, inserted=""),
@@ -167,7 +172,10 @@ test "quoted list continuation tracks indentation edits" {
   let narrower = narrow.apply(wider).unwrap()
   assert_eq(narrower, "> - plain\n>  next\n")
   parser.apply_changes(narrow)
-  assert_eq(attachment.document(), @markdown.parse(narrower).ir())
+  assert_eq(
+    attachment.document_update().document().ir(),
+    @markdown.parse(narrower).ir(),
+  )
   // Continuation indent back to 2 columns.
   let restore = @text_change.ChangeSet::ChangeSet(
     source_length=narrower.length(),
@@ -182,8 +190,10 @@ test "quoted list continuation tracks indentation edits" {
   let restored = restore.apply(narrower).unwrap()
   assert_eq(restored, source)
   parser.apply_changes(restore)
-  assert_eq(attachment.document(), @markdown.parse(source).ir())
-  attachment.dispose()
+  assert_eq(
+    attachment.document_update().document().ir(),
+    @markdown.parse(source).ir(),
+  )
 }
 
 ///|
@@ -195,22 +205,33 @@ test "quoted list continuation tracks apply_edit indentation changes" {
     source,
     @cst.language,
   )
-  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-  assert_eq(attachment.document(), @markdown.parse(source).ir())
+  let attachment = @markdown.DocumentUpdates(parser)
+  assert_eq(
+    attachment.document_update().document().ir(),
+    @markdown.parse(source).ir(),
+  )
   // Insert one space at 12: continuation indent 2 -> 3 columns.
   let wider = source[:12].to_owned() + " " + source[12:].to_owned()
   assert_eq(wider, "> - plain\n>    next\n")
   apply_test_edit(parser, TestEdit(12, 0, 1), wider)
-  assert_eq(attachment.document(), @markdown.parse(wider).ir())
+  assert_eq(
+    attachment.document_update().document().ir(),
+    @markdown.parse(wider).ir(),
+  )
   // Delete two spaces at 12: continuation indent 3 -> 1 columns.
   let narrower = wider[:12].to_owned() + wider[14:].to_owned()
   assert_eq(narrower, "> - plain\n>  next\n")
   apply_test_edit(parser, TestEdit(12, 2, 0), narrower)
-  assert_eq(attachment.document(), @markdown.parse(narrower).ir())
+  assert_eq(
+    attachment.document_update().document().ir(),
+    @markdown.parse(narrower).ir(),
+  )
   // Insert one space at 12: continuation indent 1 -> 2 columns.
   let restored = narrower[:12].to_owned() + " " + narrower[12:].to_owned()
   assert_eq(restored, source)
   apply_test_edit(parser, TestEdit(12, 0, 1), restored)
-  assert_eq(attachment.document(), @markdown.parse(source).ir())
-  attachment.dispose()
+  assert_eq(
+    attachment.document_update().document().ir(),
+    @markdown.parse(source).ir(),
+  )
 }

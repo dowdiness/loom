@@ -48,7 +48,7 @@ pub fn DocumentUpdate::as_previous(self : DocumentUpdate) -> PreviousUpdate {
 /// mean that the block's Markdown content changed.
 pub fn DocumentUpdate::top_level_blocks(
   self : DocumentUpdate,
-  previous~ : PreviousUpdate?,
+  previous? : PreviousUpdate,
 ) -> ArrayView[TopLevelBlock] {
   let matches_previous = match (previous, self.previous_sequence) {
     (Some(previous), Some(sequence)) =>

@@ -8,10 +8,10 @@ fn reference_candidate_semantics_ir(
   let snapshot = parser.snapshot().read_or_abort()
   assert_eq(snapshot.source_id, source_id)
   let from_snapshot = @ir.from_syntax_snapshot(snapshot, extensions~)
-  let from_syntax = @ir.from_syntax_with_diagnostics(
+  let from_syntax = @ir.from_syntax(
     source_id,
     snapshot.syntax,
-    snapshot.diagnostics,
+    diagnostics=snapshot.diagnostics,
     extensions~,
   )
   assert_eq(from_snapshot, from_syntax)
@@ -43,7 +43,7 @@ test "reference candidates become ordinary literal Markdown when unresolved" {
       extensions=@ir.Extensions::task_list(),
     )
     reference_candidate_semantics_assert_no_recovered(ir)
-    assert_eq(@ir.to_commonmark_html(ir), expected_html)
+    assert_eq(@ir.to_html(ir), expected_html)
   }
 }
 
@@ -68,7 +68,7 @@ test "reference candidates still resolve every supported reference form" {
     let (source, expected_html) = case
     let ir = reference_candidate_semantics_ir(source)
     reference_candidate_semantics_assert_no_recovered(ir)
-    assert_eq(@ir.to_commonmark_html(ir), expected_html)
+    assert_eq(@ir.to_html(ir), expected_html)
   }
 }
 
@@ -82,7 +82,7 @@ test "code-owned and escaped brackets never become reference candidates" {
     let (source, expected_html) = case
     let ir = reference_candidate_semantics_ir(source)
     reference_candidate_semantics_assert_no_recovered(ir)
-    assert_eq(@ir.to_commonmark_html(ir), expected_html)
+    assert_eq(@ir.to_html(ir), expected_html)
   }
 }
 
@@ -98,13 +98,15 @@ test "container whitespace has identical source origins in fresh and keyed IR" {
       source,
       @cst.language,
     )
-    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
+    let attachment = @markdown.DocumentUpdates(parser)
     let direct = @markdown.parse(source).ir()
-    assert_eq(attachment.document(), direct)
+    assert_eq(attachment.document_update().document().ir(), direct)
     let shifted = "prefix\n\n" + source
     apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
-    assert_eq(attachment.document(), @markdown.parse(shifted).ir())
-    attachment.dispose()
+    assert_eq(
+      attachment.document_update().document().ir(),
+      @markdown.parse(shifted).ir(),
+    )
   }
 }
 
@@ -136,15 +138,14 @@ test "list inline sequences complete references and images" {
   ]
   for (source, expected_html) in cases {
     let direct = @markdown.parse(source).ir()
-    assert_eq(@ir.to_commonmark_html(direct), expected_html)
+    assert_eq(@ir.to_html(direct), expected_html)
     let parser = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown"),
       source,
       @cst.language,
     )
-    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-    assert_eq(attachment.document(), direct)
-    attachment.dispose()
+    let attachment = @markdown.DocumentUpdates(parser)
+    assert_eq(attachment.document_update().document().ir(), direct)
   }
 }
 
@@ -162,12 +163,14 @@ test "definition-only list content keeps its source anchor in keyed lowering" {
     source,
     @cst.language,
   )
-  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-  assert_eq(attachment.document(), direct)
+  let attachment = @markdown.DocumentUpdates(parser)
+  assert_eq(attachment.document_update().document().ir(), direct)
   let shifted = "prefix\n\n" + source
   apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
-  assert_eq(attachment.document(), @markdown.parse(shifted).ir())
-  attachment.dispose()
+  assert_eq(
+    attachment.document_update().document().ir(),
+    @markdown.parse(shifted).ir(),
+  )
 }
 
 ///|
@@ -185,15 +188,15 @@ test "container references survive definition removal and restoration without ch
       initial,
       @cst.language,
     )
-    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
-    let original = attachment.document()
+    let attachment = @markdown.DocumentUpdates(parser)
+    let original = attachment.document_update().document().ir()
     assert_eq(original, @markdown.parse(initial).ir())
-    let original_html = @ir.to_commonmark_html(original)
+    let original_html = @ir.to_html(original)
     assert_true(original_html.contains("/url"))
     apply_test_edit(parser, TestEdit(block.length() + 9, 4, 4), changed)
-    let updated = attachment.document()
+    let updated = attachment.document_update().document().ir()
     assert_eq(updated, @markdown.parse(changed).ir())
-    let updated_html = @ir.to_commonmark_html(updated)
+    let updated_html = @ir.to_html(updated)
     assert_true(updated_html.contains("/new"))
     assert_false(updated_html.contains("/url"))
     apply_test_edit(
@@ -201,9 +204,9 @@ test "container references survive definition removal and restoration without ch
       TestEdit(block.length(), definition.length(), 0),
       block,
     )
-    let missing = attachment.document()
+    let missing = attachment.document_update().document().ir()
     assert_eq(missing, @markdown.parse(block).ir())
-    let missing_html = @ir.to_commonmark_html(missing)
+    let missing_html = @ir.to_html(missing)
     assert_true(missing_html.contains("[label]"))
     assert_false(missing_html.contains("/url"))
     apply_test_edit(
@@ -211,10 +214,9 @@ test "container references survive definition removal and restoration without ch
       TestEdit(block.length(), 0, definition.length()),
       initial,
     )
-    assert_eq(attachment.document(), original)
-    assert_eq(@ir.to_commonmark_html(original), original_html)
-    assert_eq(@ir.to_commonmark_html(updated), updated_html)
-    attachment.dispose()
+    assert_eq(attachment.document_update().document().ir(), original)
+    assert_eq(@ir.to_html(original), original_html)
+    assert_eq(@ir.to_html(updated), updated_html)
   }
 }
 
@@ -240,10 +242,9 @@ test "paragraph and heading whitespace precedes deferred reference completion" {
       source,
       @cst.language,
     )
-    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
+    let attachment = @markdown.DocumentUpdates(parser)
     let direct = @markdown.parse(source).ir()
-    assert_eq(@ir.to_commonmark_html(direct), expected_html)
-    assert_eq(attachment.document(), direct)
-    attachment.dispose()
+    assert_eq(@ir.to_html(direct), expected_html)
+    assert_eq(attachment.document_update().document().ir(), direct)
   }
 }

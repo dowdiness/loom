@@ -1,4 +1,11 @@
 ///|
+pub using @token {
+  type UnorderedListMarker,
+  type OrderedListMarker,
+  type OrderedListDelimiter,
+}
+
+///|
 /// source origin for MarkdownIR nodes.
 ///
 /// Offsets are half-open UTF-16 code-unit source ranges, matching

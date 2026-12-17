@@ -4,11 +4,7 @@ fn delimiter_integration_ir_from_source(
   source : String,
 ) -> @ir.Node {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
+  @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
@@ -70,7 +66,7 @@ test "delimiter integration: official examples keep direct and MarkdownIR Block 
     )
     inspect(
       via_ir,
-      content=@debug.to_string(@ir.parse_block_ast(source_id, source)),
+      content=@debug.to_string(@markdown.parse(source, source_id~).to_block()),
     )
   }
 }
@@ -88,9 +84,7 @@ test "delimiter integration: CommonMark 0.31.2 rule of three uses original run l
   for case in cases {
     let (source, expected_html) = case
     inspect(
-      @ir.to_commonmark_html(
-        delimiter_integration_ir_from_source(source_id, source),
-      ),
+      @ir.to_html(delimiter_integration_ir_from_source(source_id, source)),
       content=expected_html,
     )
   }
@@ -254,7 +248,7 @@ test "delimiter integration: links scope delimiters and code spans stay opaque" 
 test "delimiter integration: literal marker after soft break preserves spacing" {
   let source_id = @diagnostic.SourceId("markdown-delimiter-soft-break-spacing")
   let source = "a\n_b\n"
-  let direct = @ir.parse_block_ast(source_id, source)
+  let direct = @markdown.parse(source, source_id~).to_block()
   inspect(
     direct,
     content=(
@@ -282,7 +276,7 @@ test "delimiter integration: literal marker coalescing respects source barriers"
   ]
   for case in cases {
     let (source, expected) = case
-    let direct = @ir.parse_block_ast(source_id, source)
+    let direct = @markdown.parse(source, source_id~).to_block()
     assert_eq(direct, expected)
     assert_eq(
       @ir.to_block(delimiter_integration_ir_from_source(source_id, source)),

@@ -28,9 +28,7 @@ readonly verbose="${MARKDOWN_PERF_GUARD_VERBOSE:-0}"
 readonly complexity_source_growth_ceiling="${MARKDOWN_COMPLEXITY_SOURCE_GROWTH_CEILING:-8}"
 readonly complexity_depth_growth_ceiling="${MARKDOWN_COMPLEXITY_DEPTH_GROWTH_CEILING:-100}"
 readonly complexity_calibration="${MARKDOWN_COMPLEXITY_PERF_CALIBRATION:-0}"
-readonly realistic_direct='markdown: realistic doc - lowering SyntaxNode -> Block'
 readonly realistic_ir='markdown: realistic doc - lowering SyntaxNode -> MarkdownIR -> Block'
-readonly scaled_direct='markdown: 50x doc - lowering SyntaxNode -> Block'
 readonly scaled_ir='markdown: 50x doc - lowering SyntaxNode -> MarkdownIR -> Block'
 readonly delimiter_64_full='markdown delimiter-heavy 64x full parse'
 readonly plain_64_full='markdown plain-control 64x full parse'
@@ -73,8 +71,8 @@ readonly -a case_labels=(
   'source-bound attachment source_document'
 )
 readonly -a case_controls=(
-  "$realistic_direct"
-  "$scaled_direct"
+  "$plain_64_full"
+  "$plain_256_full"
   "$plain_64_full"
   "$plain_64_incremental"
   "$plain_256_full"
@@ -121,8 +119,8 @@ readonly -a case_policies=(
   'source-bound'
 )
 readonly -a case_control_displays=(
-  'direct'
-  'direct'
+  'plain-control'
+  'plain-control'
   'plain-control'
   'plain-control'
   'plain-control'
@@ -158,7 +156,7 @@ usage() {
   cat >&2 <<'EOF'
 Usage: markdown-ir-perf-guard.sh BASE_1 HEAD_1 BASE_2 HEAD_2 BASE_3 HEAD_3
 
-Each argument is raw `moon bench` output containing the four Markdown lowering,
+Each argument is raw `moon bench` output containing the two Markdown lowering,
 eight delimiter/plain-control benchmarks, the source-bound control plus eight
 source-bound benchmarks, and six adversarial-complexity benchmarks. Exit 0
 means no persistent regression, 1 means regression, and 2 means the comparison
@@ -613,7 +611,7 @@ if [[ "$bad_realistic" -eq "$trial_pairs" || "$bad_scaled" -eq "$trial_pairs" ]]
 fi
 if [[ "$bad_direct_realistic" -eq "$trial_pairs" ||
       "$bad_direct_scaled" -eq "$trial_pairs" ]]; then
-  printf 'FAIL: persistent direct Block lowering regression'
+  printf 'FAIL: persistent IR lowering control regression'
   [[ "$bad_direct_realistic" -eq "$trial_pairs" ]] && printf ' [realistic]'
   [[ "$bad_direct_scaled" -eq "$trial_pairs" ]] && printf ' [50x]'
   printf '\n'
@@ -781,7 +779,7 @@ if [[ "$complexity_gated" -eq 1 ]] &&
   has_non_persistent=1
 fi
 if [[ "$has_non_persistent" -eq 1 ]]; then
-  printf ' (non-persistent observations: IR realistic=%s/%s, IR 50x=%s/%s, direct realistic=%s/%s, direct 50x=%s/%s' \
+  printf ' (non-persistent observations: IR realistic=%s/%s, IR 50x=%s/%s, control realistic=%s/%s, control 50x=%s/%s' \
     "$bad_realistic" "$trial_pairs" "$bad_scaled" "$trial_pairs" \
     "$bad_direct_realistic" "$trial_pairs" "$bad_direct_scaled" "$trial_pairs"
   for ((case_index = 0; case_index < case_count; case_index++)); do

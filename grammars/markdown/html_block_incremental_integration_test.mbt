@@ -18,20 +18,23 @@ fn assert_html_block_incremental_projection_parity(
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
-  let incremental_ir = @ir.from_syntax_with_diagnostics(
-    source_id, incremental_syntax, incremental_diagnostics,
+  let incremental_ir = @ir.from_syntax(
+    source_id,
+    incremental_syntax,
+    diagnostics=incremental_diagnostics,
   )
-  let fresh_ir = @ir.from_syntax_with_diagnostics(
-    source_id, fresh_syntax, fresh_diagnostics,
+  let fresh_ir = @ir.from_syntax(
+    source_id,
+    fresh_syntax,
+    diagnostics=fresh_diagnostics,
   )
   assert_eq(incremental_ir, fresh_ir)
   let incremental_html = match
-    @ir.to_commonmark_html_with_raw_html_policy(incremental_ir, Passthrough) {
+    @ir.to_html_checked(incremental_ir, Passthrough) {
     Ok(html) => html
     Err(_) => abort("Passthrough raw HTML policy cannot reject valid HTML")
   }
-  let fresh_html = match
-    @ir.to_commonmark_html_with_raw_html_policy(fresh_ir, Passthrough) {
+  let fresh_html = match @ir.to_html_checked(fresh_ir, Passthrough) {
     Ok(html) => html
     Err(_) => abort("Passthrough raw HTML policy cannot reject valid HTML")
   }

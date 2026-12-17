@@ -36,9 +36,9 @@ fn recovery_parity_heavy_markdown_doc(repeats : Int32) -> String {
 }
 
 ///|
-/// Parse diagnostics are intentionally excluded: these rows isolate the
-/// syntax-only lowering work shared by the direct and MarkdownIR lanes.
-/// Diagnostic attachment is covered separately by MarkdownIR recovery tests.
+/// Parse diagnostics are intentionally excluded: this row isolates syntax-only
+/// MarkdownIR lowering work. Diagnostic attachment is covered separately by
+/// MarkdownIR recovery tests.
 fn recovery_benchmark_parse_to_syntax(
   source_id : @diagnostic.SourceId,
   source : String,
@@ -48,45 +48,11 @@ fn recovery_benchmark_parse_to_syntax(
 }
 
 ///|
-fn recovery_benchmark_direct_block(syntax : @seam.SyntaxNode) -> @ast.Block {
-  let fold = @loom.CstFold(@ir.fold_node)
-  fold.fold(syntax.cst_node())
-}
-
-///|
 fn recovery_benchmark_ir_block(
   source_id : @diagnostic.SourceId,
   syntax : @seam.SyntaxNode,
 ) -> @ast.Block {
   @ir.to_block(@ir.from_syntax(source_id, syntax))
-}
-
-///|
-test "recovery benchmark workload is output-equivalent" {
-  let source_id = @diagnostic.SourceId(
-    "markdown-recovery-benchmark:equivalence",
-  )
-  let syntax = recovery_benchmark_parse_to_syntax(
-    source_id,
-    recovery_parity_heavy_markdown_doc(128),
-  )
-  let direct = recovery_benchmark_direct_block(syntax)
-  inspect(
-    recovery_benchmark_ir_block(source_id, syntax),
-    content=@debug.to_string(direct),
-  )
-}
-
-///|
-test "markdown: recovery-parity-heavy doc - lowering SyntaxNode -> Block" (
-  b : @bench.T,
-) {
-  let source_id = @diagnostic.SourceId("markdown-recovery-benchmark:direct")
-  let syntax = recovery_benchmark_parse_to_syntax(
-    source_id,
-    recovery_parity_heavy_markdown_doc(128),
-  )
-  b.bench(() => b.keep(recovery_benchmark_direct_block(syntax)))
 }
 
 ///|

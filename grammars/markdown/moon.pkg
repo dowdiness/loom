@@ -6,24 +6,22 @@ import {
   "dowdiness/markdown/ast",
   "dowdiness/markdown/cst",
   "dowdiness/markdown/ir",
-  "dowdiness/markdown/token",
   "moonbitlang/core/debug",
 }
 
 import {
-  "dowdiness/incr",
   "dowdiness/seam",
   "dowdiness/markdown/syntax",
   "dowdiness/markdown/ast",
   "dowdiness/markdown/cst",
   "dowdiness/markdown/ir",
   "dowdiness/markdown/roles",
-  "dowdiness/markdown/token",
   "dowdiness/markdown/internal/lexer",
   "dowdiness/loom/testing",
   "moonbitlang/core/json",
   "moonbitlang/core/quickcheck",
   "moonbitlang/core/bench",
+  "dowdiness/markdown/token",
 } for "test"
 
 import {
@@ -34,4 +32,5 @@ import {
   "dowdiness/loom/testing",
   "moonbitlang/core/bench",
   "moonbitlang/core/quickcheck",
+  "dowdiness/markdown/token",
 } for "wbtest"

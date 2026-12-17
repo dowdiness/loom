@@ -30,7 +30,9 @@ pub fn Document::root(Document) -> Node
 pub fn Document::diagnostics(Document) -> @loom.DiagnosticSet
 pub fn Document::source_span(Document, Node) -> @diagnostic.SourceSpan?
 pub fn Document::html(Document) -> String
-pub fn Node::view(Node) -> NodeView
+pub fn Document::html_checked(Document, RawHtmlPolicy) -> Result[String, HtmlRenderError]
+pub fn Node::view(Node) -> View
+pub fn Node::origin(Node) -> Origin
 pub fn Node::children(Node) -> ReadOnlyArray[Node]
 ```
 
@@ -45,27 +47,26 @@ internal parser or tree-construction defect.
 optional `ChangeSet` is validated as an old-to-new performance hint before the
 candidate document is parsed. A mismatch raises `UpdateError` without
 mutating the previous state. `snapshot()` returns the same detached
-`Document` type as batch parsing. The current implementation may use a
-full parse internally; reuse strategy is not part of this public contract.
+`Document` type as batch parsing. Internally it uses `@reactive.ReactiveParser` and `@ir.IncrementalUpdater`
+for incremental CST reparsing and top-level block reuse.
 
 `document.html()` escapes raw HTML by default. `Node` is opaque; its
-exhaustive `NodeView` retains rendering semantics including reference
+exhaustive readonly `View` retains rendering semantics including reference
 forms, autolink kind, hard-break form, list markers/spread, and task checked
 state without exposing grammar, CST, parser runtime, or MarkdownIR.
 
-## Advanced and unstable API
+## Advanced API
 
-Structural editors may still use `parse_cst`, `markdown_grammar`, `Block`,
-`@ir.Node`, projection attachments, and source-aware
-rewrite selections. These compatibility surfaces remain public while Canopy's
-advanced structural consumers migrate, but they are not the recommended entry
-point for new parse/render integrations. `parse_block_ast` is a legacy
-Block-facing adapter, not a compatibility wrapper for the common document API.
+Structural editors and tooling that need finer control can use `Document::selection`
+with `Selection::rewrite` for source-preserving local edits, `Document::to_block`
+/ `Document::to_mdast_json` for projection adapters, or drop down to the layered
+subpackages (`dowdiness/markdown/cst`, `dowdiness/markdown/ir`,
+`dowdiness/markdown/ast`) directly.
 
 Parser-bound structural consumers that need top-level reuse evidence may use
 `DocumentUpdates`. It retains one successful semantic baseline and
 returns canonical `DocumentUpdate` values. A consumer passes its
-accepted `PreviousUpdate` to `top_level_blocks(previous~)`; only the
+accepted `PreviousUpdate` to `top_level_blocks(previous=...)`; only the
 direct previous result from the same producer can expose positive block-index
 matches. Missing, skipped, foreign, diagnostic-bearing, definition-changing, or
 ambiguous updates fail closed to unmatched blocks. Markdown allocates no
@@ -401,7 +402,8 @@ workflow must use an exact version pin.
 test "grammar example: imperative parser returns a Block" {
   let source_id = @diagnostic.SourceId("markdown-readme-imperative")
   let imp = @loom.Parser(source_id, "# Hello\n", @cst.language)
-  let doc = @loom.CstFold(@ir.fold_node).fold(imp.snapshot().syntax.cst_node())
+  let snap = imp.snapshot()
+  let doc = @ir.to_block(@ir.from_syntax_snapshot(snap), source=snap.source)
   // The top-level Block is always a Document containing the parsed blocks.
   match doc {
     Document(_) => ()
@@ -414,9 +416,10 @@ test "grammar example: reactive parser + set_source" {
   let source_id = @diagnostic.SourceId("markdown-readme-reactive")
   let parser = @reactive.ReactiveParser(source_id, "# Hello\n", @cst.language)
   parser.replace_source("## World\n")
-  let doc : @ast.Block = @loom.CstFold(@ir.fold_node).fold(
-    parser.syntax_tree().read_or_abort().cst_node(),
-  )
+  let doc : @ast.Block = @markdown.DocumentUpdates(parser)
+    .document_update()
+    .document()
+    .to_block()
   match doc {
     Document(_) => ()
     _ => abort("expected Document at top level")

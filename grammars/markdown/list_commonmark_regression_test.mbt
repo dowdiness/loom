@@ -9,12 +9,8 @@ fn assert_commonmark_list_regression(
   )
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
-  let ir = @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
-  let actual = @ir.to_commonmark_html(ir)
+  let ir = @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
+  let actual = @ir.to_html(ir)
   guard actual == expected_html else {
     fail(
       "CommonMark list regression " +

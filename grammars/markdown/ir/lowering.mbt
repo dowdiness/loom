@@ -1,4 +1,10 @@
 ///|
+fn is_literal_emphasis_marker_text(text : String) -> Bool {
+  text.length() > 0 &&
+  (text.code_unit_at(0) == '*' || text.code_unit_at(0) == '_')
+}
+
+///|
 fn trim_inline_text_end_before_newline(children : Array[Node]) -> Int32 {
   match children.last() {
     Some({ node: Text(value), origin, }) => {
@@ -2428,35 +2434,18 @@ pub fn from_syntax_snapshot(
 }
 
 ///|
+/// Lower a parsed syntax tree with optional diagnostics and extensions.
 pub fn from_syntax(
   source_id : @diagnostic.SourceId,
   root : @seam.SyntaxNode,
+  diagnostics? : @loom.DiagnosticSet,
   extensions~ : Extensions = Extensions::none(),
 ) -> Node {
   from_syntax_core(
     source_id,
     root,
     syntax_root(root).text(),
-    None,
-    extensions,
-  )
-}
-
-///|
-/// Diagnostic-aware direct lowering with CommonMark semantics by default.
-///
-/// Pass `extensions` to promote supported extension syntax in the returned IR.
-pub fn from_syntax_with_diagnostics(
-  source_id : @diagnostic.SourceId,
-  root : @seam.SyntaxNode,
-  diagnostics : @loom.DiagnosticSet,
-  extensions~ : Extensions = Extensions::none(),
-) -> Node {
-  from_syntax_core(
-    source_id,
-    root,
-    syntax_root(root).text(),
-    Some(diagnostics),
+    diagnostics,
     extensions,
   )
 }
@@ -2467,7 +2456,7 @@ pub fn from_cst(
   source_id : @diagnostic.SourceId,
   cst : @seam.CstNode,
   source : String,
-  diagnostics : @loom.DiagnosticSet?,
+  diagnostics? : @loom.DiagnosticSet,
   extensions~ : Extensions = Extensions::none(),
 ) -> Node {
   from_syntax_core(

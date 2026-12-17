@@ -1,10 +1,10 @@
 ///|
 test "literal fallback: unclosed bold delimiter" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-error-recovery-unclosed-bold"),
+    @markdown.parse(
       "**unclosed\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-error-recovery-unclosed-bold"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("**unclosed")]>)]>)
     ),
@@ -14,10 +14,10 @@ test "literal fallback: unclosed bold delimiter" {
 ///|
 test "literal fallback: unclosed link opener" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-error-recovery-unclosed-link"),
+    @markdown.parse(
       "[unclosed\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-error-recovery-unclosed-link"),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:
@@ -30,10 +30,10 @@ test "literal fallback: unclosed link opener" {
 ///|
 test "error recovery: unclosed code fence" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-error-recovery-unclosed-fence"),
+    @markdown.parse(
       "```\ncode without close\n",
-    ),
+      source_id=@diagnostic.SourceId("markdown-error-recovery-unclosed-fence"),
+    ).to_block(),
     content=(
       #|Document(<ReadOnlyArray: [CodeBlock("", "code without close")]>)
     ),
@@ -43,10 +43,12 @@ test "error recovery: unclosed code fence" {
 ///|
 test "error recovery: unmatched code-span run stays literal" {
   inspect(
-    @ir.parse_block_ast(
-      @diagnostic.SourceId("markdown-error-recovery-unmatched-code-span"),
+    @markdown.parse(
       "``unclosed *em*\n",
-    ),
+      source_id=@diagnostic.SourceId(
+        "markdown-error-recovery-unmatched-code-span",
+      ),
+    ).to_block(),
     content=(
       #|Document(
       #|  <ReadOnlyArray:

@@ -5,16 +5,12 @@ fn link_delimiter_boundary_ir(
 ) -> @ir.Node raise {
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_eq(diagnostics.length(), 0)
-  @ir.from_syntax_with_diagnostics(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics,
-  )
+  @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
 fn link_delimiter_boundary_commonmark_html(ir : @ir.Node) -> String {
-  match @ir.to_commonmark_html_with_raw_html_policy(ir, Passthrough) {
+  match @ir.to_html_checked(ir, Passthrough) {
     Ok(html) => html
     Err(_) => abort("Passthrough raw HTML policy rejected link delimiter IR")
   }
@@ -140,11 +136,15 @@ fn assert_link_delimiter_boundary_incremental_parity(
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   assert_eq(incremental_diagnostics.length(), 0)
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
-  let incremental_ir = @ir.from_syntax_with_diagnostics(
-    source_id, incremental_syntax, incremental_diagnostics,
+  let incremental_ir = @ir.from_syntax(
+    source_id,
+    incremental_syntax,
+    diagnostics=incremental_diagnostics,
   )
-  let fresh_ir = @ir.from_syntax_with_diagnostics(
-    source_id, fresh_syntax, fresh_diagnostics,
+  let fresh_ir = @ir.from_syntax(
+    source_id,
+    fresh_syntax,
+    diagnostics=fresh_diagnostics,
   )
   // MarkdownIR equality includes every node origin, so this checks source
   // origin parity as well as tree shape and values.

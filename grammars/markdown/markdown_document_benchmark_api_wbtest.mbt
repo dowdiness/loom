@@ -49,7 +49,7 @@ fn markdown_document_benchmark_local_rewrite_runner(
     [_heading, paragraph, ..] =>
       match paragraph.children() {
         [link] =>
-          match document.selection(link, kind=SelectionKind::Destination) {
+          match document.selection(link, SelectionKind::Destination) {
             Some(selection) => selection
             None => abort("source-bound local-rewrite target missing")
           }
@@ -57,14 +57,14 @@ fn markdown_document_benchmark_local_rewrite_runner(
       }
     _ => abort("source-bound local-rewrite paragraph missing")
   }
-  () => selection.rewrite(replacement_text="https://changed.test")
+  () => selection.rewrite("https://changed.test")
 }
 
 ///|
 fn markdown_document_benchmark_ir_only_runner(source : String) -> () -> String {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-ir-only")
   let document = parse(source, source_id~)
-  () => @ir.to_commonmark_html(document.ir())
+  () => @ir.to_html(document.ir())
 }
 
 ///|
@@ -73,6 +73,6 @@ fn markdown_document_benchmark_attachment_runner(
 ) -> () -> String {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-attachment")
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
-  let attachment = SemanticAttachment::SemanticAttachment(parser)
-  () => attachment.source_document().source()
+  let updates = DocumentUpdates(parser)
+  () => updates.document_update().document().source()
 }

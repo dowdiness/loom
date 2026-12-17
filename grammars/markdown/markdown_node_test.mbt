@@ -21,8 +21,8 @@ test "MarkdownNode preserves link reference forms" {
   cases.each(case => {
     let (source, expected) = case
     match markdown_node_test_first_inline(source).view() {
-      Link(destination="/url", reference_form~, ..) =>
-        assert_eq(reference_form, expected)
+      Link(destination="/url", surface~, ..) =>
+        assert_eq(surface.form, expected)
       other => fail("expected link, got " + @debug.to_string(other))
     }
   })
@@ -39,8 +39,8 @@ test "MarkdownNode preserves image reference forms" {
   cases.each(case => {
     let (source, expected) = case
     match markdown_node_test_first_inline(source).view() {
-      Image(destination="/image", reference_form~, ..) =>
-        assert_eq(reference_form, expected)
+      Image(destination="/image", surface~, ..) =>
+        assert_eq(surface.form, expected)
       other => fail("expected image, got " + @debug.to_string(other))
     }
   })
@@ -57,7 +57,7 @@ test "MarkdownNode preserves autolink hard-break and task metadata" {
     .children()
     .filter_map(node => {
       match node.view() {
-        HardBreak(form~) => Some(form)
+        HardBreak(surface~) => Some(surface)
         _ => None
       }
     })
@@ -69,7 +69,7 @@ test "MarkdownNode preserves autolink hard-break and task metadata" {
     .root()
     .children()[0].children()[0]
   match item.view() {
-    ListItem(task_checked=Some(true), ..) => ()
+    ListItem(task=Some({ checked: true, .. }), ..) => ()
     other => fail("expected checked task item, got " + @debug.to_string(other))
   }
 }
@@ -84,5 +84,34 @@ test "MarkdownNode remains valid after its document goes out of scope" {
   match root.children()[0].children()[0].view() {
     Text(value="detached") => ()
     other => fail("expected detached text, got " + @debug.to_string(other))
+  }
+}
+
+///|
+test "root package exposes html_checked, Node::origin, and list markers" {
+  let doc = @markdown.parse("<span>hi</span>\n")
+  assert_eq(doc.html(), "<p>&lt;span&gt;hi&lt;/span&gt;</p>\n")
+  assert_eq(doc.html_checked(@markdown.RawHtmlPolicy::Omit), Ok("<p>hi</p>\n"))
+  assert_eq(
+    doc.html_checked(@markdown.RawHtmlPolicy::Passthrough),
+    Ok("<p><span>hi</span></p>\n"),
+  )
+  assert_true(
+    doc.html_checked(@markdown.RawHtmlPolicy::Reject)
+    is Err(@markdown.HtmlRenderError::RawHtmlRejected(_, _)),
+  )
+  let list_doc = @markdown.parse("- a\n\n1. b\n")
+  let blocks = list_doc.root().children()
+  assert_eq(blocks[0].origin().start, 0)
+  match blocks[0].view() {
+    UnorderedList(marker=Some(@markdown.UnorderedListMarker::Dash), ..) => ()
+    other => fail("expected dash list, got " + @debug.to_string(other))
+  }
+  match blocks[1].view() {
+    OrderedList(marker=Some(marker), ..) => {
+      assert_eq(marker.start(), 1)
+      assert_eq(marker.delimiter(), @markdown.OrderedListDelimiter::Period)
+    }
+    other => fail("expected ordered list, got " + @debug.to_string(other))
   }
 }
