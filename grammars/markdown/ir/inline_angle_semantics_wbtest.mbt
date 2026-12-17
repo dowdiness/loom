@@ -51,7 +51,7 @@ test "URI autolink lowers through the public IR and HTML seams" {
           )
           match autolink.node {
             Autolink(
-              UriAutolink,
+              Uri,
               "http://foo.bar.baz",
               "http://foo.bar.baz",
               Some(display_origin),
@@ -276,7 +276,7 @@ test "email autolinks retain typed display and destination origins" {
           assert_eq(autolink.destination_origin(), None)
           match autolink.node {
             Autolink(
-              EmailAutolink,
+              Email,
               "foo@bar.example.com",
               "mailto:foo@bar.example.com",
               Some(_),

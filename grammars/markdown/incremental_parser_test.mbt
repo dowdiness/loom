@@ -3,7 +3,7 @@ test "IncrementalParser snapshots its initial source" {
   let parser = @markdown.IncrementalParser::IncrementalParser("first\n")
   let document = parser.snapshot()
   assert_eq(document.source(), "first\n")
-  assert_eq(document.root().view(), @markdown.MarkdownNodeView::Document)
+  assert_eq(document.root().view(), @markdown.NodeView::Document)
 }
 
 ///|
@@ -36,7 +36,7 @@ test "IncrementalParser rejects a mismatched hint without mutation" {
     error => Err(error)
   }
   match result {
-    Err(@markdown.MarkdownUpdateError::ChangeSetMismatch) => ()
+    Err(@markdown.UpdateError::ChangeSetMismatch) => ()
     _ => fail("expected ChangeSetMismatch")
   }
   assert_eq(parser.snapshot().source(), "abcd\n")

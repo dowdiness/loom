@@ -96,7 +96,7 @@ fn markdown_ir_legacy_destination(
   match ir.node {
     Link(_, _, _, surface) | Image(_, _, _, surface) =>
       match surface.form {
-        LinkReferenceForm::InlineLinkForm =>
+        LinkReferenceForm::Inline =>
           match surface.target_origin {
             Some(origin) => source[origin.start():origin.end()].to_owned()
             None =>
@@ -264,7 +264,7 @@ fn markdown_ir_legacy_unresolved_full_reference_children(
             label_children,
             "",
             None,
-            LinkReferenceForm::FullReferenceLinkForm,
+            LinkReferenceForm::FullReference,
             Origin(
               start=opener.origin().start(),
               end=children[reference_end].origin().end(),

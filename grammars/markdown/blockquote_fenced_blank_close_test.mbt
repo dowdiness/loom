@@ -28,7 +28,7 @@ fn assert_commonmark_blockquote_fenced_blank_close(
       "\nactual:   " +
       @debug.to_string(actual) +
       "\nir:       " +
-      ir.kind_tag(),
+      ir_kind_tag(ir),
     )
   }
 }

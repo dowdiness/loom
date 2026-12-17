@@ -17,10 +17,12 @@ fn issue_892_html(source : String) -> String raise {
 
 ///|
 fn issue_892_assert_no_recovery(node : @ir.Node) -> Unit raise {
-  guard !node.is_raw() else {
-    fail("raw node: " + node.kind_tag() + " " + @debug.to_string(node))
+  guard !ir_is_raw(node) else {
+    fail("raw node: " + ir_kind_tag(node) + " " + @debug.to_string(node))
   }
-  guard !node.is_recovered() else { fail("recovered node: " + node.kind_tag()) }
+  guard !ir_is_recovered(node) else {
+    fail("recovered node: " + ir_kind_tag(node))
+  }
   for child in node.children() {
     issue_892_assert_no_recovery(child)
   }

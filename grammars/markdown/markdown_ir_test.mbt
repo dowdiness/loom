@@ -52,7 +52,7 @@ fn assert_malformed_link_raws_preserved(
       let raw_text = paragraph
         .children()
         .iter()
-        .filter(child => child.is_raw())
+        .filter(child => ir_is_raw(child))
         .map(child => origin_source(source, child.origin()))
         .collect()
         .join("")
@@ -105,13 +105,13 @@ test "experimental MarkdownIR: heading lowers with origin and Block adapter" {
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  inspect(ir.kind_tag(), content="Document")
+  inspect(ir_kind_tag(ir), content="Document")
   inspect(ir.origin().start(), content="0")
   inspect(ir.origin().end(), content="8")
   match ir.children() {
     [heading] => {
-      inspect(heading.kind_tag(), content="Heading")
-      match heading.heading_depth() {
+      inspect(ir_kind_tag(heading), content="Heading")
+      match ir_heading_depth(heading) {
         Some(depth) => inspect(depth, content="1")
         None => inspect("missing", content="1")
       }
@@ -141,7 +141,7 @@ test "experimental MarkdownIR: CommonMark example 91 preserves block origins" {
   )
   match ir.children() {
     [first_heading, backtick_paragraph, html_heading, trailing_paragraph] => {
-      inspect(first_heading.kind_tag(), content="Heading")
+      inspect(ir_kind_tag(first_heading), content="Heading")
       inspect(
         origin_source(source, first_heading.origin()),
         content="`Foo\n----",
@@ -150,9 +150,9 @@ test "experimental MarkdownIR: CommonMark example 91 preserves block origins" {
         Some(origin) => inspect(origin_source(source, origin), content="`Foo")
         None => inspect("missing", content="first heading content origin")
       }
-      inspect(backtick_paragraph.kind_tag(), content="Paragraph")
+      inspect(ir_kind_tag(backtick_paragraph), content="Paragraph")
       inspect(origin_source(source, backtick_paragraph.origin()), content="`\n")
-      inspect(html_heading.kind_tag(), content="Heading")
+      inspect(ir_kind_tag(html_heading), content="Heading")
       inspect(
         origin_source(source, html_heading.origin()),
         content="<a title=\"a lot\n---",
@@ -163,7 +163,7 @@ test "experimental MarkdownIR: CommonMark example 91 preserves block origins" {
         None =>
           inspect("missing", content="HTML-looking heading content origin")
       }
-      inspect(trailing_paragraph.kind_tag(), content="Paragraph")
+      inspect(ir_kind_tag(trailing_paragraph), content="Paragraph")
       inspect(
         origin_source(source, trailing_paragraph.origin()),
         content="of dashes\"/>\n",
@@ -182,7 +182,7 @@ test "experimental MarkdownIR: paragraph lowers with text origin and Block adapt
   )
   match ir.children() {
     [paragraph] => {
-      inspect(paragraph.kind_tag(), content="Paragraph")
+      inspect(ir_kind_tag(paragraph), content="Paragraph")
       match paragraph.content_origin() {
         Some(origin) =>
           inspect(origin_source(source, origin), content="Hello world")
@@ -190,8 +190,8 @@ test "experimental MarkdownIR: paragraph lowers with text origin and Block adapt
       }
       match paragraph.children() {
         [text] => {
-          inspect(text.kind_tag(), content="Text")
-          match text.text_value() {
+          inspect(ir_kind_tag(text), content="Text")
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="Hello world")
             None => inspect("missing", content="Hello world")
           }
@@ -221,7 +221,7 @@ test "experimental MarkdownIR: text escapes decode semantically and retain raw o
     [paragraph] =>
       match paragraph.children() {
         [text] => {
-          match text.text_value() {
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="!\\A\\φ\\z")
             None => inspect("missing", content="decoded text value")
           }
@@ -243,7 +243,7 @@ test "experimental MarkdownIR: text escapes decode semantically and retain raw o
     [paragraph] =>
       match paragraph.children() {
         [text] => {
-          match text.text_value() {
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="\\")
             None => inspect("missing", content="trailing backslash text")
           }
@@ -271,13 +271,13 @@ test "experimental MarkdownIR: escaped delimiter tails stay semantic text" {
         inspect(child.diagnostics().length(), content="0")
       }
       inspect(
-        paragraph.children().map(child => child.kind_tag()).join(","),
+        paragraph.children().map(child => ir_kind_tag(child)).join(","),
         content="Text,SoftBreak,Text,SoftBreak,Text",
       )
       match
         paragraph
         .children()
-        .search_by(child => child.text_value() == Some("*not emphasized*")) {
+        .search_by(child => ir_text_value(child) == Some("*not emphasized*")) {
         Some(index) =>
           inspect(
             origin_source(source, paragraph.children()[index].origin()),
@@ -288,7 +288,7 @@ test "experimental MarkdownIR: escaped delimiter tails stay semantic text" {
       match
         paragraph
         .children()
-        .search_by(child => child.text_value() == Some("[not a link](/foo)")) {
+        .search_by(child => ir_text_value(child) == Some("[not a link](/foo)")) {
         Some(index) =>
           inspect(
             origin_source(source, paragraph.children()[index].origin()),
@@ -299,7 +299,7 @@ test "experimental MarkdownIR: escaped delimiter tails stay semantic text" {
       match
         paragraph
         .children()
-        .search_by(child => child.text_value() == Some("[[x]]")) {
+        .search_by(child => ir_text_value(child) == Some("[[x]]")) {
         Some(index) =>
           inspect(
             origin_source(source, paragraph.children()[index].origin()),
@@ -324,7 +324,7 @@ test "experimental MarkdownIR: literal angle link unescapes split escaped closer
       match
         paragraph
         .children()
-        .search_by(child => child.text_value() == Some("foo>")) {
+        .search_by(child => ir_text_value(child) == Some("foo>")) {
         Some(index) =>
           inspect(
             origin_source(source, paragraph.children()[index].origin()),
@@ -346,7 +346,9 @@ test "experimental MarkdownIR: literal link unescapes split escaped backtick" {
   match ir.children() {
     [paragraph] =>
       match
-        paragraph.children().search_by(child => child.text_value() == Some("`")) {
+        paragraph
+        .children()
+        .search_by(child => ir_text_value(child) == Some("`")) {
         Some(index) =>
           inspect(
             origin_source(source, paragraph.children()[index].origin()),
@@ -369,8 +371,8 @@ test "experimental MarkdownIR: escaped emphasis recovery handles non-BMP flankin
     [paragraph] =>
       match paragraph.children() {
         [text] => {
-          inspect(text.kind_tag(), content="Text")
-          match text.text_value() {
+          inspect(ir_kind_tag(text), content="Text")
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="*😈*")
             None => inspect("missing", content="escaped literal text")
           }
@@ -406,13 +408,13 @@ test "experimental MarkdownIR: child syntax lowering keeps document-relative esc
         @diagnostic.SourceId("markdown-ir-test-document"),
         second,
       )
-      inspect(ir.kind_tag(), content="Paragraph")
+      inspect(ir_kind_tag(ir), content="Paragraph")
       inspect(ir.origin().start(), content="11")
       inspect(ir.origin().end(), content="22")
       match ir.children() {
         [text] => {
-          inspect(text.kind_tag(), content="Text")
-          match text.text_value() {
+          inspect(ir_kind_tag(text), content="Text")
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="*literal*")
             None => inspect("missing", content="escaped literal text")
           }
@@ -439,7 +441,7 @@ test "experimental MarkdownIR: normalized whitespace adjusts text origins" {
     [paragraph] =>
       match paragraph.children() {
         [text] => {
-          match text.text_value() {
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="Foo")
             None => inspect("missing", content="Foo")
           }
@@ -459,7 +461,7 @@ test "experimental MarkdownIR: normalized whitespace adjusts text origins" {
     [heading] =>
       match heading.children() {
         [text] => {
-          match text.text_value() {
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="Foo")
             None => inspect("missing", content="Foo")
           }
@@ -485,7 +487,7 @@ test "experimental MarkdownIR: normalized whitespace adjusts text origins" {
     [heading] =>
       match heading.children() {
         [text] => {
-          match text.text_value() {
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="Foo")
             None => inspect("missing", content="Foo")
           }
@@ -563,17 +565,17 @@ test "experimental MarkdownIR: list items expose flow-content paragraphs" {
     [list] =>
       match list.children() {
         [first, second] => {
-          debug_inspect(list.spread(), content="Some(false)")
-          debug_inspect(first.spread(), content="Some(false)")
-          debug_inspect(second.spread(), content="Some(false)")
+          debug_inspect(ir_spread(list), content="Some(false)")
+          debug_inspect(ir_spread(first), content="Some(false)")
+          debug_inspect(ir_spread(second), content="Some(false)")
           debug_inspect(
-            first.children().map(child => child.kind_tag()),
+            first.children().map(child => ir_kind_tag(child)),
             content=(
               #|<ReadOnlyArray: ["Paragraph"]>
             ),
           )
           debug_inspect(
-            second.children().map(child => child.kind_tag()),
+            second.children().map(child => ir_kind_tag(child)),
             content=(
               #|<ReadOnlyArray: ["Paragraph"]>
             ),
@@ -597,10 +599,10 @@ test "experimental MarkdownIR: nested list item lowers as flow child" {
     [list] =>
       match list.children() {
         [item] => {
-          debug_inspect(list.spread(), content="Some(false)")
-          debug_inspect(item.spread(), content="Some(false)")
+          debug_inspect(ir_spread(list), content="Some(false)")
+          debug_inspect(ir_spread(item), content="Some(false)")
           debug_inspect(
-            item.children().map(child => child.kind_tag()),
+            item.children().map(child => ir_kind_tag(child)),
             content=(
               #|<ReadOnlyArray: ["Paragraph", "UnorderedList"]>
             ),
@@ -631,7 +633,7 @@ test "experimental MarkdownIR: adjacent nested marker boundary stays in list ite
       match list.children() {
         [item] => {
           debug_inspect(
-            item.children().map(child => child.kind_tag()),
+            item.children().map(child => ir_kind_tag(child)),
             content=(
               #|<ReadOnlyArray: ["Paragraph", "UnorderedList", "UnorderedList"]>
             ),
@@ -663,7 +665,7 @@ test "experimental MarkdownIR: multi-item nested list lowers as one flow child" 
       match list.children() {
         [item] => {
           debug_inspect(
-            item.children().map(child => child.kind_tag()),
+            item.children().map(child => ir_kind_tag(child)),
             content=(
               #|<ReadOnlyArray: ["Paragraph", "UnorderedList"]>
             ),
@@ -711,13 +713,13 @@ test "experimental MarkdownIR: outdented marker resumes top-level list after nes
       match list.children() {
         [first, second] => {
           debug_inspect(
-            first.children().map(child => child.kind_tag()),
+            first.children().map(child => ir_kind_tag(child)),
             content=(
               #|<ReadOnlyArray: ["Paragraph", "UnorderedList"]>
             ),
           )
           debug_inspect(
-            second.children().map(child => child.kind_tag()),
+            second.children().map(child => ir_kind_tag(child)),
             content=(
               #|<ReadOnlyArray: ["Paragraph"]>
             ),
@@ -755,7 +757,7 @@ test "experimental MarkdownIR: list item lazy continuation stays in item paragra
       match list.children() {
         [item] => {
           debug_inspect(
-            item.children().map(child => child.kind_tag()),
+            item.children().map(child => ir_kind_tag(child)),
             content=(
               #|<ReadOnlyArray: ["Paragraph"]>
             ),
@@ -844,9 +846,9 @@ test "experimental MarkdownIR: loose list separator sets list spread" {
     [list] =>
       match list.children() {
         [first, second] => {
-          debug_inspect(list.spread(), content="Some(true)")
-          debug_inspect(first.spread(), content="Some(false)")
-          debug_inspect(second.spread(), content="Some(false)")
+          debug_inspect(ir_spread(list), content="Some(true)")
+          debug_inspect(ir_spread(first), content="Some(false)")
+          debug_inspect(ir_spread(second), content="Some(false)")
           inspect(
             @ir.to_mdast_json(ir).stringify(),
             content=(
@@ -870,7 +872,7 @@ test "experimental MarkdownIR: CRLF loose list separator sets list spread" {
   )
   match ir.children() {
     [list] => {
-      debug_inspect(list.spread(), content="Some(true)")
+      debug_inspect(ir_spread(list), content="Some(true)")
       inspect(
         @ir.to_commonmark_html(ir),
         content=(
@@ -899,11 +901,11 @@ test "experimental MarkdownIR: same-marker loose list carries marker metadata" {
   )
   match ir.children() {
     [list] => {
-      debug_inspect(list.list_marker(), content="Some(Dash)")
+      debug_inspect(ir_list_marker(list), content="Some(Dash)")
       match list.children() {
         [first, second] => {
-          debug_inspect(first.list_marker(), content="Some(Dash)")
-          debug_inspect(second.list_marker(), content="Some(Dash)")
+          debug_inspect(ir_list_marker(first), content="Some(Dash)")
+          debug_inspect(ir_list_marker(second), content="Some(Dash)")
         }
         _ => inspect("unexpected list children", content="two items")
       }
@@ -921,8 +923,8 @@ test "experimental MarkdownIR: marker-change boundary carries marker metadata" {
   )
   match ir.children() {
     [first, second] => {
-      debug_inspect(first.list_marker(), content="Some(Dash)")
-      debug_inspect(second.list_marker(), content="Some(Plus)")
+      debug_inspect(ir_list_marker(first), content="Some(Dash)")
+      debug_inspect(ir_list_marker(second), content="Some(Plus)")
     }
     _ => inspect("unexpected document children", content="two lists")
   }
@@ -937,8 +939,8 @@ test "experimental MarkdownIR: ordered list delimiter boundary carries start met
   )
   match ir.children() {
     [first, second] => {
-      inspect(first.kind_tag(), content="OrderedList")
-      inspect(second.kind_tag(), content="OrderedList")
+      inspect(ir_kind_tag(first), content="OrderedList")
+      inspect(ir_kind_tag(second), content="OrderedList")
       inspect(
         @ir.to_mdast_json(ir).stringify(),
         content=(
@@ -994,8 +996,8 @@ test "experimental MarkdownIR: blank-line-separated marker change stays separate
   )
   match ir.children() {
     [first, second] => {
-      debug_inspect(first.spread(), content="Some(false)")
-      debug_inspect(second.spread(), content="Some(false)")
+      debug_inspect(ir_spread(first), content="Some(false)")
+      debug_inspect(ir_spread(second), content="Some(false)")
       inspect(
         @ir.to_mdast_json(ir).stringify(),
         content=(
@@ -1030,7 +1032,9 @@ test "experimental MarkdownIR: unresolved link openers stay literal" {
       @diagnostic.SourceId("markdown-ir-test-document"),
       source,
     )
-    assert_false(ir.children()[0].children().any(child => child.is_recovered()))
+    assert_false(
+      ir.children()[0].children().any(child => ir_is_recovered(child)),
+    )
     assert_markdown_ir_block_matches_direct_parse(source)
   }
 }
@@ -1068,8 +1072,8 @@ test "experimental MarkdownIR: diagnostics do not reclassify literal emphasis" {
     [paragraph] =>
       match paragraph.children() {
         [text] => {
-          inspect(text.kind_tag(), content="Text")
-          match text.text_value() {
+          inspect(ir_kind_tag(text), content="Text")
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="*literal*")
             None => inspect("missing", content="literal text value")
           }
@@ -1098,7 +1102,7 @@ test "experimental MarkdownIR: incoming diagnostics are attached to raw nodes" {
   match ir.children() {
     [paragraph] =>
       match
-        paragraph.children().iter().filter(child => child.is_raw()).collect() {
+        paragraph.children().iter().filter(child => ir_is_raw(child)).collect() {
         [raw_bracket, raw_paren] => {
           inspect(origin_source(source, raw_bracket.origin()), content="]")
           match raw_bracket.diagnostics() {
@@ -1146,19 +1150,19 @@ test "experimental MarkdownIR: unclosed link parens keep opener text and orphan 
     [paragraph] =>
       match paragraph.children() {
         [opener, text, raw_bracket, raw_paren] => {
-          inspect(opener.kind_tag(), content="Text")
-          match opener.text_value() {
+          inspect(ir_kind_tag(opener), content="Text")
+          match ir_text_value(opener) {
             Some(value) => inspect(value, content="[")
             None => inspect("missing", content="opener text value")
           }
-          match text.text_value() {
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="text")
             None => inspect("missing", content="text value")
           }
-          inspect(raw_bracket.kind_tag(), content="Raw")
+          inspect(ir_kind_tag(raw_bracket), content="Raw")
           inspect(origin_source(source, raw_bracket.origin()), content="]")
           inspect(raw_bracket.diagnostics().length(), content="1")
-          inspect(raw_paren.kind_tag(), content="Raw")
+          inspect(ir_kind_tag(raw_paren), content="Raw")
           inspect(origin_source(source, raw_paren.origin()), content="(")
           inspect(raw_paren.diagnostics().length(), content="1")
         }
@@ -1366,7 +1370,7 @@ test "experimental MarkdownIR: unclosed code fence remains a code block" {
   )
   match ir.children() {
     [code_block] => {
-      inspect(code_block.kind_tag(), content="CodeBlock")
+      inspect(ir_kind_tag(code_block), content="CodeBlock")
       inspect(origin_source(source, code_block.origin()), content=source)
       inspect(
         @ir.to_mdast_json_with_positions(ir, source).stringify(),
@@ -1759,7 +1763,7 @@ test "experimental MarkdownIR: unmatched inline delimiters adapt to text" {
     [paragraph] =>
       match paragraph.children() {
         [text] => {
-          inspect(text.kind_tag(), content="Text")
+          inspect(ir_kind_tag(text), content="Text")
           inspect(origin_source(source, text.origin()), content="Hello *")
         }
         _ => inspect("unexpected", content="one literal text child")
@@ -1830,7 +1834,7 @@ test "experimental MarkdownIR: canonical format preserves hard breaks" {
     [paragraph] =>
       match paragraph.children() {
         [_, hard_break, _] => {
-          inspect(hard_break.kind_tag(), content="HardBreak")
+          inspect(ir_kind_tag(hard_break), content="HardBreak")
           inspect(origin_source(source, hard_break.origin()), content="     \n")
         }
         _ => inspect("unexpected paragraph children", content="hard break")
@@ -2172,7 +2176,7 @@ test "experimental MarkdownIR: local transform preserves escaped text sibling" {
     [paragraph] =>
       match paragraph.children() {
         [escaped, bold] => {
-          match escaped.text_value() {
+          match ir_text_value(escaped) {
             Some(value) => inspect(value, content="*literal* and ")
             None => inspect("missing", content="decoded escaped sibling")
           }
@@ -2657,7 +2661,7 @@ test "experimental MarkdownIR: preserve rewrite keeps unresolved bracket text" {
     [paragraph] =>
       match paragraph.children() {
         [opener, text] => {
-          assert_false(opener.is_recovered())
+          assert_false(ir_is_recovered(opener))
           inspect(origin_source(source, opener.origin()), content="[")
           inspect(origin_source(source, text.origin()), content="unclosed")
         }
@@ -2751,7 +2755,7 @@ test "experimental MarkdownIR: local transform preserves sibling link" {
     [paragraph] =>
       match paragraph.children() {
         [text, link, _] => {
-          inspect(link.kind_tag(), content="Link")
+          inspect(ir_kind_tag(link), content="Link")
           let local_rewrite = @ir.local_transform_rewrite(
             ir,
             source,
@@ -2776,7 +2780,7 @@ test "experimental MarkdownIR: local transform replaces raw delimiter in malform
   match ir.children() {
     [paragraph] =>
       match paragraph.children() {
-        [_, _, raw_bracket, _] if raw_bracket.is_raw() => {
+        [_, _, raw_bracket, _] if ir_is_raw(raw_bracket) => {
           let local_rewrite = @ir.local_transform_rewrite(
             ir,
             source,
@@ -2805,7 +2809,7 @@ test "experimental MarkdownIR: local transform replaces literal prefix in malfor
   match ir.children() {
     [paragraph] =>
       match paragraph.children() {
-        [opener, _, _, _] if !opener.is_recovered() => {
+        [opener, _, _, _] if !ir_is_recovered(opener) => {
           let local_rewrite = @ir.local_transform_rewrite(
             ir,
             source,
@@ -2834,11 +2838,11 @@ test "experimental MarkdownIR: canonical formatter renders rich and multiple lin
     [paragraph] =>
       match paragraph.children() {
         [link] => {
-          inspect(link.kind_tag(), content="Link")
+          inspect(ir_kind_tag(link), content="Link")
           match link.children() {
             [bold, text] => {
-              inspect(bold.kind_tag(), content="Bold")
-              match text.text_value() {
+              inspect(ir_kind_tag(bold), content="Bold")
+              match ir_text_value(text) {
                 Some(value) => inspect(value, content=" text")
                 None => inspect("missing", content="text value")
               }
@@ -2866,11 +2870,11 @@ test "experimental MarkdownIR: canonical formatter renders rich and multiple lin
     [paragraph] =>
       match paragraph.children() {
         [link] => {
-          inspect(link.kind_tag(), content="Link")
+          inspect(ir_kind_tag(link), content="Link")
           match link.children() {
             [inline_code, text] => {
-              inspect(inline_code.kind_tag(), content="InlineCode")
-              match text.text_value() {
+              inspect(ir_kind_tag(inline_code), content="InlineCode")
+              match ir_text_value(text) {
                 Some(value) => inspect(value, content=" here")
                 None => inspect("missing", content="text value")
               }
@@ -2898,12 +2902,12 @@ test "experimental MarkdownIR: canonical formatter renders rich and multiple lin
     [paragraph] =>
       match paragraph.children() {
         [first, text, second] => {
-          inspect(first.kind_tag(), content="Link")
-          match text.text_value() {
+          inspect(ir_kind_tag(first), content="Link")
+          match ir_text_value(text) {
             Some(value) => inspect(value, content=" and ")
             None => inspect("missing", content="text value")
           }
-          inspect(second.kind_tag(), content="Link")
+          inspect(ir_kind_tag(second), content="Link")
         }
         _ => inspect("unexpected paragraph children", content="link text link")
       }
@@ -3272,7 +3276,7 @@ test "experimental MarkdownIR: escaped literal backtick joins adjacent text" {
     [paragraph] =>
       match paragraph.children() {
         [text] => {
-          match text.text_value() {
+          match ir_text_value(text) {
             Some(value) => inspect(value, content="`literal")
             None => inspect("missing", content="text value")
           }

@@ -1,7 +1,7 @@
 ///|
 pub(all) enum InlineAngleKind {
-  UriAutolink
-  EmailAutolink
+  Uri
+  Email
   InlineHtmlAngle
 }
 
@@ -218,7 +218,7 @@ fn classify_email_autolink_at(
   if labels > 0 &&
     cursor < input.length() &&
     input.code_unit_at(cursor).to_int() == 0x3E {
-    Some({ kind: InlineAngleKind::EmailAutolink, end: cursor + 1, })
+    Some({ kind: InlineAngleKind::Email, end: cursor + 1, })
   } else {
     None
   }
@@ -548,7 +548,7 @@ fn classify_uri_autolink_at(
     cursor = cursor + 1
   }
   if cursor < input.length() && input.code_unit_at(cursor).to_int() == 0x3E {
-    Some({ kind: InlineAngleKind::UriAutolink, end: cursor + 1, })
+    Some({ kind: InlineAngleKind::Uri, end: cursor + 1, })
   } else {
     None
   }

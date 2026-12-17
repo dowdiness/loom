@@ -28,7 +28,7 @@ fn assert_commonmark_fenced_info_first_word(
       "\nactual:   " +
       @debug.to_string(actual) +
       "\nir:       " +
-      ir.kind_tag(),
+      ir_kind_tag(ir),
     )
   }
 }

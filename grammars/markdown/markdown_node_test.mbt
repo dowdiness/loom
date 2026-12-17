@@ -1,7 +1,7 @@
 ///|
 fn markdown_node_test_first_inline(
   source : String,
-) -> @markdown.MarkdownNode raise Failure {
+) -> @markdown.Node raise Failure {
   let root = @markdown.parse(source).root()
   guard root.children() is [block, ..] else { fail("expected one block") }
   guard block.children() is [inline, ..] else {
@@ -13,19 +13,10 @@ fn markdown_node_test_first_inline(
 ///|
 test "MarkdownNode preserves link reference forms" {
   let cases = [
-    ("[foo](/url)\n", @markdown.MarkdownReferenceForm::Inline),
-    (
-      "[foo][bar]\n\n[bar]: /url\n",
-      @markdown.MarkdownReferenceForm::FullReference,
-    ),
-    (
-      "[foo][]\n\n[foo]: /url\n",
-      @markdown.MarkdownReferenceForm::CollapsedReference,
-    ),
-    (
-      "[foo]\n\n[foo]: /url\n",
-      @markdown.MarkdownReferenceForm::ShortcutReference,
-    ),
+    ("[foo](/url)\n", @ir.LinkReferenceForm::Inline),
+    ("[foo][bar]\n\n[bar]: /url\n", @ir.LinkReferenceForm::FullReference),
+    ("[foo][]\n\n[foo]: /url\n", @ir.LinkReferenceForm::CollapsedReference),
+    ("[foo]\n\n[foo]: /url\n", @ir.LinkReferenceForm::ShortcutReference),
   ]
   cases.each(case => {
     let (source, expected) = case
@@ -40,19 +31,10 @@ test "MarkdownNode preserves link reference forms" {
 ///|
 test "MarkdownNode preserves image reference forms" {
   let cases = [
-    ("![foo](/image)\n", @markdown.MarkdownReferenceForm::Inline),
-    (
-      "![foo][bar]\n\n[bar]: /image\n",
-      @markdown.MarkdownReferenceForm::FullReference,
-    ),
-    (
-      "![foo][]\n\n[foo]: /image\n",
-      @markdown.MarkdownReferenceForm::CollapsedReference,
-    ),
-    (
-      "![foo]\n\n[foo]: /image\n",
-      @markdown.MarkdownReferenceForm::ShortcutReference,
-    ),
+    ("![foo](/image)\n", @ir.LinkReferenceForm::Inline),
+    ("![foo][bar]\n\n[bar]: /image\n", @ir.LinkReferenceForm::FullReference),
+    ("![foo][]\n\n[foo]: /image\n", @ir.LinkReferenceForm::CollapsedReference),
+    ("![foo]\n\n[foo]: /image\n", @ir.LinkReferenceForm::ShortcutReference),
   ]
   cases.each(case => {
     let (source, expected) = case
@@ -98,7 +80,7 @@ test "MarkdownNode remains valid after its document goes out of scope" {
     let document = @markdown.parse("detached\n")
     document.root()
   }
-  assert_eq(root.view(), @markdown.MarkdownNodeView::Document)
+  assert_eq(root.view(), @markdown.NodeView::Document)
   match root.children()[0].children()[0].view() {
     Text(value="detached") => ()
     other => fail("expected detached text, got " + @debug.to_string(other))

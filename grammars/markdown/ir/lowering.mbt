@@ -222,7 +222,7 @@ fn lower_typed_inline_angle_node(
   match kind {
     @syntax.UriAutolinkNode =>
       Node::autolink(
-        UriAutolink,
+        Uri,
         value,
         @inline_angle.normalize_autolink_uri_destination(value),
         origin,
@@ -231,7 +231,7 @@ fn lower_typed_inline_angle_node(
       )
     @syntax.EmailAutolinkNode =>
       Node::autolink(
-        EmailAutolink,
+        Email,
         value,
         "mailto:" + value,
         origin,
@@ -989,7 +989,7 @@ fn lower_link_node_atoms_with_diags(
               normalized_display,
               target.destination,
               target.title,
-              LinkReferenceForm::InlineLinkForm,
+              LinkReferenceForm::Inline,
               origin_from_node(node),
               label_origin,
               None,
@@ -1034,9 +1034,9 @@ fn lower_link_node_atoms_with_diags(
             (
               Origin(start=lookup_start, end=lookup_end),
               if collapsed {
-                LinkReferenceForm::CollapsedReferenceLinkForm
+                LinkReferenceForm::CollapsedReference
               } else {
-                LinkReferenceForm::FullReferenceLinkForm
+                LinkReferenceForm::FullReference
               },
               Some(Origin(start=reference_start, end=reference_end)),
             ),
@@ -1047,7 +1047,7 @@ fn lower_link_node_atoms_with_diags(
           Some(
             (
               Origin(start=label_start, end=label_end),
-              LinkReferenceForm::ShortcutReferenceLinkForm,
+              LinkReferenceForm::ShortcutReference,
               None,
             ),
           )

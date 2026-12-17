@@ -476,7 +476,7 @@ fn place_local_task(task : Task?, base : Int32) -> Task? {
 ///|
 fn place_local_link_surface(surface : InternalLinkSurface, base : Int32) -> InternalLinkSurface {
   let destination_is_block_owned = surface.form
-    is LinkReferenceForm::InlineLinkForm
+    is LinkReferenceForm::Inline
   {
     form: surface.form,
     label_origin: shift_optional_local_origin(surface.label_origin, base),

@@ -22,7 +22,7 @@ fn reference_candidate_semantics_ir(
 fn reference_candidate_semantics_assert_no_recovered(
   node : @ir.Node,
 ) -> Unit raise {
-  assert_false(node.is_recovered())
+  assert_false(ir_is_recovered(node))
   for child in node.children() {
     reference_candidate_semantics_assert_no_recovered(child)
   }
@@ -98,17 +98,12 @@ test "container whitespace has identical source origins in fresh and keyed IR" {
       source,
       @cst.language,
     )
-    let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-      parser,
-    )
-    let direct = @markdown.parse(source).semantic_read().ir()
+    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
+    let direct = @markdown.parse(source).ir()
     assert_eq(attachment.document(), direct)
     let shifted = "prefix\n\n" + source
     apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
-    assert_eq(
-      attachment.document(),
-      @markdown.parse(shifted).semantic_read().ir(),
-    )
+    assert_eq(attachment.document(), @markdown.parse(shifted).ir())
     attachment.dispose()
   }
 }
@@ -140,16 +135,14 @@ test "list inline sequences complete references and images" {
     ),
   ]
   for (source, expected_html) in cases {
-    let direct = @markdown.parse(source).semantic_read().ir()
+    let direct = @markdown.parse(source).ir()
     assert_eq(@ir.to_commonmark_html(direct), expected_html)
     let parser = @reactive.ReactiveParser(
       @diagnostic.SourceId("markdown"),
       source,
       @cst.language,
     )
-    let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-      parser,
-    )
+    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
     assert_eq(attachment.document(), direct)
     attachment.dispose()
   }
@@ -158,7 +151,7 @@ test "list inline sequences complete references and images" {
 ///|
 test "definition-only list content keeps its source anchor in keyed lowering" {
   let source = "- [Foo\n    bar]: /url\n\n[Baz][Foo bar]\n"
-  let direct = @markdown.parse(source).semantic_read().ir()
+  let direct = @markdown.parse(source).ir()
   let paragraph = direct.children()[0].children()[0].children()[0]
   assert_eq(paragraph.origin().start(), 2)
   assert_eq(paragraph.origin().end(), 2)
@@ -169,16 +162,11 @@ test "definition-only list content keeps its source anchor in keyed lowering" {
     source,
     @cst.language,
   )
-  let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-    parser,
-  )
+  let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
   assert_eq(attachment.document(), direct)
   let shifted = "prefix\n\n" + source
   apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
-  assert_eq(
-    attachment.document(),
-    @markdown.parse(shifted).semantic_read().ir(),
-  )
+  assert_eq(attachment.document(), @markdown.parse(shifted).ir())
   attachment.dispose()
 }
 
@@ -197,16 +185,14 @@ test "container references survive definition removal and restoration without ch
       initial,
       @cst.language,
     )
-    let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-      parser,
-    )
+    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
     let original = attachment.document()
-    assert_eq(original, @markdown.parse(initial).semantic_read().ir())
+    assert_eq(original, @markdown.parse(initial).ir())
     let original_html = @ir.to_commonmark_html(original)
     assert_true(original_html.contains("/url"))
     apply_test_edit(parser, TestEdit(block.length() + 9, 4, 4), changed)
     let updated = attachment.document()
-    assert_eq(updated, @markdown.parse(changed).semantic_read().ir())
+    assert_eq(updated, @markdown.parse(changed).ir())
     let updated_html = @ir.to_commonmark_html(updated)
     assert_true(updated_html.contains("/new"))
     assert_false(updated_html.contains("/url"))
@@ -216,7 +202,7 @@ test "container references survive definition removal and restoration without ch
       block,
     )
     let missing = attachment.document()
-    assert_eq(missing, @markdown.parse(block).semantic_read().ir())
+    assert_eq(missing, @markdown.parse(block).ir())
     let missing_html = @ir.to_commonmark_html(missing)
     assert_true(missing_html.contains("[label]"))
     assert_false(missing_html.contains("/url"))
@@ -254,10 +240,8 @@ test "paragraph and heading whitespace precedes deferred reference completion" {
       source,
       @cst.language,
     )
-    let attachment = @markdown.MarkdownSemanticAttachment::MarkdownSemanticAttachment(
-      parser,
-    )
-    let direct = @markdown.parse(source).semantic_read().ir()
+    let attachment = @markdown.SemanticAttachment::SemanticAttachment(parser)
+    let direct = @markdown.parse(source).ir()
     assert_eq(@ir.to_commonmark_html(direct), expected_html)
     assert_eq(attachment.document(), direct)
     attachment.dispose()

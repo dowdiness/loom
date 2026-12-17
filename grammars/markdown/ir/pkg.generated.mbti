@@ -52,8 +52,8 @@ pub fn to_mdast_json_with_positions(Node, String) -> @json.Json
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum AutolinkKind {
-  UriAutolink
-  EmailAutolink
+  Uri
+  Email
 }
 pub fn AutolinkKind::equal(Self, Self) -> Bool
 pub fn AutolinkKind::not_equal(Self, Self) -> Bool
@@ -115,10 +115,10 @@ pub fn IncrementalUpdater::update(Self, @loom.ParseSnapshot) -> (Node, Array[Int
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LinkReferenceForm {
-  InlineLinkForm
-  FullReferenceLinkForm
-  CollapsedReferenceLinkForm
-  ShortcutReferenceLinkForm
+  Inline
+  FullReference
+  CollapsedReference
+  ShortcutReference
 }
 pub fn LinkReferenceForm::equal(Self, Self) -> Bool
 pub fn LinkReferenceForm::not_equal(Self, Self) -> Bool
@@ -145,17 +145,9 @@ pub fn Node::content_origin(Self) -> Origin?
 pub fn Node::destination_origin(Self) -> Origin?
 pub fn Node::diagnostics(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
 pub fn Node::equal(Self, Self) -> Bool
-pub fn Node::heading_depth(Self) -> Int32?
-pub fn Node::is_raw(Self) -> Bool
-pub fn Node::is_recovered(Self) -> Bool
-pub fn Node::is_unsupported(Self) -> Bool
-pub fn Node::kind_tag(Self) -> String
 pub fn Node::label_origin(Self) -> Origin?
-pub fn Node::list_marker(Self) -> @token.UnorderedListMarker?
 pub fn Node::not_equal(Self, Self) -> Bool
 pub fn Node::origin(Self) -> Origin
-pub fn Node::spread(Self) -> Bool?
-pub fn Node::text_value(Self) -> String?
 pub fn Node::to_repr(Self) -> @debug.Repr
 pub fn Node::view(Self) -> View
 
@@ -228,8 +220,8 @@ pub(all) enum View {
   HtmlBlock(value~ : String)
   ThematicBreak
   Text(value~ : String)
-  Bold
-  Italic
+  Strong
+  Emphasis
   InlineCode(value~ : String)
   Link(destination~ : String, title~ : String?, surface~ : LinkSurface)
   Image(destination~ : String, title~ : String?, surface~ : LinkSurface)

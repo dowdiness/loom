@@ -553,8 +553,8 @@ fn normalized_link_label_node_fingerprint(ir : Node) -> String {
       append_key_component(
         buf,
         match kind {
-          UriAutolink => "uri"
-          EmailAutolink => "email"
+          Uri => "uri"
+          Email => "email"
         },
       )
       append_key_component(buf, display)

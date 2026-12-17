@@ -1,17 +1,17 @@
 ///|
 /// A supplied change hint does not describe the authoritative updated source.
 #derive(Eq, Debug)
-pub suberror MarkdownUpdateError {
+pub suberror UpdateError {
   ChangeSetMismatch
 }
 
 ///|
 /// Mutable owner of one Markdown source and its latest detached snapshot.
-pub(all) struct IncrementalParser {
+pub struct IncrementalParser {
   priv source_id : @diagnostic.SourceId
   priv extensions : @ir.Extensions
   priv mut source : String
-  priv mut document : MarkdownDocument
+  priv mut document : Document
 }
 
 ///|
@@ -36,7 +36,7 @@ pub fn IncrementalParser::update(
   match changes {
     Some(changes) => {
       guard changes.apply(self.source) == Some(source) else {
-        raise MarkdownUpdateError::ChangeSetMismatch
+        raise UpdateError::ChangeSetMismatch
       }
     }
     None => ()
@@ -52,14 +52,12 @@ pub fn IncrementalParser::update(
 
 ///|
 /// Return the latest detached semantic snapshot.
-pub fn IncrementalParser::snapshot(
-  self : IncrementalParser,
-) -> MarkdownDocument {
+pub fn IncrementalParser::snapshot(self : IncrementalParser) -> Document {
   self.document
 }
 
 ///|
-pub extend MarkdownUpdateError with @moonbitlang/core/debug.Debug::{to_repr}
+pub extend UpdateError with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
-pub extend MarkdownUpdateError with Eq::{equal, not_equal}
+pub extend UpdateError with Eq::{equal, not_equal}

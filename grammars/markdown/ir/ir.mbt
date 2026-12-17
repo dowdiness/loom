@@ -1,5 +1,5 @@
 ///|
-/// Experimental source origin for MarkdownIR nodes.
+/// source origin for MarkdownIR nodes.
 ///
 /// Offsets are half-open UTF-16 code-unit source ranges, matching
 /// `@seam.SyntaxNode::start` / `end`. Origins point back to the original
@@ -30,17 +30,17 @@ pub fn Origin::end(self : Origin) -> Int32 {
 }
 
 ///|
-/// Experimental semantic form retained by a Markdown link or image.
+/// semantic form retained by a Markdown link or image.
 #derive(Eq, Debug)
 pub(all) enum LinkReferenceForm {
-  InlineLinkForm
-  FullReferenceLinkForm
-  CollapsedReferenceLinkForm
-  ShortcutReferenceLinkForm
+  Inline
+  FullReference
+  CollapsedReference
+  ShortcutReference
 }
 
 ///|
-/// Experimental source-aware surface metadata for a Markdown link or image.
+/// source-aware surface metadata for a Markdown link or image.
 ///
 /// These origins identify semantic source regions. Exact punctuation and
 /// trivia remain the responsibility of the CST and source text.
@@ -54,15 +54,15 @@ pub(all) struct LinkSurface {
 }
 
 ///|
-/// Experimental semantic kind of an autolink.
+/// semantic kind of an autolink.
 #derive(Eq, Debug)
 pub(all) enum AutolinkKind {
-  UriAutolink
-  EmailAutolink
+  Uri
+  Email
 }
 
 ///|
-/// Experimental semantic state and source marker for a GFM task list item.
+/// semantic state and source marker for a GFM task list item.
 #derive(Eq, Debug)
 pub struct Task {
   priv checked : Bool
@@ -88,7 +88,7 @@ pub fn Task::marker_origin(self : Task) -> Origin {
 }
 
 ///|
-/// Experimental source form retained for a hard line break.
+/// source form retained for a hard line break.
 #derive(Eq, Debug)
 pub(all) enum HardBreakSurface {
   TrailingSpaces(Int32)
@@ -96,7 +96,7 @@ pub(all) enum HardBreakSurface {
 }
 
 ///|
-/// Experimental exhaustive read view of one MarkdownIR node.
+/// exhaustive read view of one MarkdownIR node.
 ///
 /// Child nodes, whole-node origins, content origins, and diagnostics remain
 /// available through their common `MarkdownIR` accessors instead of being
@@ -123,8 +123,8 @@ pub(all) enum View {
   HtmlBlock(value~ : String)
   ThematicBreak
   Text(value~ : String)
-  Bold
-  Italic
+  Strong
+  Emphasis
   InlineCode(value~ : String)
   Link(
     destination~ : String,
@@ -224,7 +224,7 @@ priv enum MarkdownIRNode {
 }
 
 ///|
-/// Experimental Markdown semantic IR for the M1 heading/paragraph slice.
+/// Markdown semantic IR for the M1 heading/paragraph slice.
 ///
 /// Public construction is intentionally withheld while the IR contract is
 /// experimental. Build values through `experimental_markdown_ir_from_syntax`,
@@ -421,7 +421,7 @@ fn Node::link(
     children,
     destination,
     None,
-    LinkReferenceForm::InlineLinkForm,
+    LinkReferenceForm::Inline,
     origin,
     label_origin,
     None,
@@ -623,8 +623,8 @@ pub fn Node::view(self : Node) -> View {
     ThematicBreak => View::ThematicBreak
     Text(value) => View::Text(value~)
     ReferenceLinkOpener => View::Text(value="[")
-    Bold(_, _) => View::Bold
-    Italic(_, _) => View::Italic
+    Bold(_, _) => View::Strong
+    Italic(_, _) => View::Emphasis
     InlineCode(value, _) => View::InlineCode(value~)
     Link(_, destination, title, surface) =>
       View::Link(destination~, title~, surface=surface.public_view())
@@ -645,36 +645,6 @@ pub fn Node::view(self : Node) -> View {
     Unsupported(message) => View::Unsupported(message~)
     Raw(value, _) => View::Raw(value~)
     Recovered(value, _) => View::Recovered(value~)
-  }
-}
-
-///|
-pub fn Node::kind_tag(self : Node) -> String {
-  match self.node {
-    Document(_) => "Document"
-    Heading(_, _, _) => "Heading"
-    Paragraph(_, _) => "Paragraph"
-    BlockQuote(_) => "BlockQuote"
-    UnorderedList(_, _, _) => "UnorderedList"
-    OrderedList(_, _, _) => "OrderedList"
-    ListItem(_, _, _, _, _) => "ListItem"
-    OrderedListItem(_, _, _, _, _) => "OrderedListItem"
-    CodeBlock(_, _, _) => "CodeBlock"
-    HtmlBlock(_, _) => "HtmlBlock"
-    ThematicBreak => "ThematicBreak"
-    Text(_) | ReferenceLinkOpener => "Text"
-    Bold(_, _) => "Bold"
-    Italic(_, _) => "Italic"
-    InlineCode(_, _) => "InlineCode"
-    Link(_, _, _, _) => "Link"
-    Image(_, _, _, _) => "Image"
-    Autolink(_, _, _, _, _) => "Autolink"
-    InlineHtml(_, _) => "InlineHtml"
-    SoftBreak(_) => "SoftBreak"
-    HardBreak(_, _) => "HardBreak"
-    Unsupported(_) => "Unsupported"
-    Raw(_, _) => "Raw"
-    Recovered(_, _) => "Recovered"
   }
 }
 
@@ -710,26 +680,6 @@ pub fn Node::children(self : Node) -> ReadOnlyArray[Node] {
 }
 
 ///|
-pub fn Node::heading_depth(self : Node) -> Int32? {
-  match self.node {
-    Heading(depth, _, _) => Some(depth)
-    _ => None
-  }
-}
-
-///|
-pub fn Node::text_value(self : Node) -> String? {
-  match self.node {
-    Text(value)
-    | Autolink(_, value, _, _, _)
-    | InlineHtml(value, _)
-    | Raw(value, _) => Some(value)
-    ReferenceLinkOpener => Some("[")
-    _ => None
-  }
-}
-
-///|
 pub fn Node::content_origin(self : Node) -> Origin? {
   match self.node {
     Heading(_, _, origin)
@@ -749,7 +699,7 @@ pub fn Node::content_origin(self : Node) -> Origin? {
 }
 
 ///|
-pub fn Node::spread(self : Node) -> Bool? {
+fn Node::spread(self : Node) -> Bool? {
   match self.node {
     UnorderedList(_, spread, _)
     | OrderedList(_, spread, _)
@@ -760,7 +710,7 @@ pub fn Node::spread(self : Node) -> Bool? {
 }
 
 ///|
-pub fn Node::list_marker(
+fn Node::list_marker(
   self : Node,
 ) -> @token.UnorderedListMarker? {
   match self.node {
@@ -829,30 +779,6 @@ fn markdown_ir_plain_text(children : ReadOnlyArray[Node]) -> String {
     append(child)
   }
   builder.to_string()
-}
-
-///|
-pub fn Node::is_raw(self : Node) -> Bool {
-  match self.node {
-    Raw(_, _) => true
-    _ => false
-  }
-}
-
-///|
-pub fn Node::is_recovered(self : Node) -> Bool {
-  match self.node {
-    Recovered(_, _) => true
-    _ => false
-  }
-}
-
-///|
-pub fn Node::is_unsupported(self : Node) -> Bool {
-  match self.node {
-    Unsupported(_) => true
-    _ => false
-  }
 }
 
 ///|
