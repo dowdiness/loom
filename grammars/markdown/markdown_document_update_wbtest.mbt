@@ -26,7 +26,7 @@ fn assert_document_update_matches_direct(
 ) -> Unit raise {
   let snapshot = parser.snapshot().read_or_abort()
   let direct = @ir.from_syntax_snapshot(snapshot, extensions~)
-  assert_eq(update.document().ir(), direct)
+  assert_eq(update.document().root(), direct)
   assert_eq(update.top_level_blocks().length(), direct.children().length())
 }
 

@@ -1,5 +1,6 @@
 ///|
 pub using @ir {
+  type Node,
   type Extensions,
   type View,
   type Origin,
@@ -26,7 +27,6 @@ pub struct Document {
   priv source : String
   priv diagnostics : @loom.DiagnosticSet
   priv ir : @ir.Node
-  priv node_marker : Ref[Unit]
 }
 
 ///|
@@ -48,7 +48,7 @@ pub fn parse(
 ) -> Document {
   let (cst, diagnostics) = @cst.parse(source_id, source)
   let ir = @ir.from_cst(source_id, cst, source, diagnostics~, extensions~)
-  { source_id, source, diagnostics, ir, node_marker: Ref::Ref(()), }
+  { source_id, source, diagnostics, ir, }
 }
 
 ///|
@@ -62,7 +62,6 @@ fn document_from_snapshot(
     source: snapshot.source,
     diagnostics: snapshot.diagnostics,
     ir,
-    node_marker: Ref::Ref(()),
   }
 }
 
@@ -82,8 +81,8 @@ pub fn Document::diagnostics(self : Document) -> @loom.DiagnosticSet {
 }
 
 ///|
-/// Return the underlying semantic IR root for advanced consumers.
-pub fn Document::ir(self : Document) -> @ir.Node {
+/// Return this detached document's semantic root (`@ir.Node`).
+pub fn Document::root(self : Document) -> Node {
   self.ir
 }
 
@@ -178,15 +177,34 @@ fn selection_origin(node : @ir.Node, kind : SelectionKind) -> @ir.Origin? {
 }
 
 ///|
-/// Return the source span of a node produced by this exact document snapshot.
+/// Verify that `target` is an exact node instance within `root`, pruning
+/// subtrees whose source origin cannot enclose `target`.
+fn contains_node_by_identity(root : @ir.Node, target : @ir.Node) -> Bool {
+  if physical_equal(root, target) {
+    return true
+  }
+  let target_origin = target.origin()
+  let root_origin = root.origin()
+  guard target_origin.start >= root_origin.start &&
+    target_origin.end <= root_origin.end else {
+    return false
+  }
+  for child in root.children() {
+    if contains_node_by_identity(child, target) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+/// Return the source span of a node produced by this document snapshot.
 pub fn Document::source_span(
   self : Document,
   node : Node,
 ) -> @diagnostic.SourceSpan? {
-  guard physical_equal(self.node_marker, node.document_marker) else {
-    return None
-  }
-  let origin = node.node.origin()
+  guard contains_node_by_identity(self.ir, node) else { return None }
+  let origin = node.origin()
   let range = try
     @diagnostic.TextRange::from_offsets(origin.start, origin.end)
   catch {
@@ -204,10 +222,8 @@ pub fn Document::selection(
   node : Node,
   kind : SelectionKind,
 ) -> Selection? {
-  guard physical_equal(self.node_marker, node.document_marker) else {
-    return None
-  }
-  match selection_origin(node.node, kind) {
+  guard contains_node_by_identity(self.ir, node) else { return None }
+  match selection_origin(node, kind) {
     Some(origin) => Some({ document: self, origin, })
     None => None
   }

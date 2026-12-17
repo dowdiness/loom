@@ -13,7 +13,7 @@ fn markdown_document_benchmark_semantic_read_runner(
 ) -> () -> @ir.Node {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-read")
   let document = parse(source, source_id~)
-  () => document.ir()
+  () => document.root()
 }
 
 ///|
@@ -62,7 +62,7 @@ fn markdown_document_benchmark_local_rewrite_runner(
 fn markdown_document_benchmark_ir_only_runner(source : String) -> () -> String {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-ir-only")
   let document = parse(source, source_id~)
-  () => @ir.to_html(document.ir())
+  () => @ir.to_html(document.root())
 }
 
 ///|

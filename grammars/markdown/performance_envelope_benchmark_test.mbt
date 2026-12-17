@@ -75,7 +75,7 @@ fn bench_perf_ast(b : @bench.T, count : Int32) -> Unit {
       @markdown.parse(
         source,
         source_id=@diagnostic.SourceId("markdown-perf-envelope"),
-      ).ir(),
+      ).root(),
     )
   })
 }

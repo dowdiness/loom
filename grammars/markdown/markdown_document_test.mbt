@@ -160,7 +160,7 @@ test "MarkdownDocument keeps GFM task syntax literal by default" {
       }
     _ => fail("expected one CommonMark list")
   }
-  let html = @ir.to_html(read.ir())
+  let html = @ir.to_html(read.root())
   assert_false(html.contains("type=\"checkbox\""))
   assert_true(html.contains("[ ] todo"))
 }
@@ -231,10 +231,10 @@ test "MarkdownSemanticRead exposes an unchecked GFM task list item" {
     _ => fail("expected one task list")
   }
   assert_eq(
-    @ir.to_html(read.ir()),
+    @ir.to_html(read.root()),
     "<ul>\n<li><input type=\"checkbox\" disabled=\"\" /> todo</li>\n</ul>\n",
   )
-  assert_eq(@ir.canonical_format(source_id, read.ir()), "- [ ] todo")
+  assert_eq(@ir.canonical_format(source_id, read.root()), "- [ ] todo")
 }
 
 ///|
@@ -302,10 +302,10 @@ test "MarkdownSemanticRead follows the GFM task marker boundary" {
     None,
     None,
   ])
-  let mdast = @ir.to_mdast_json(read.ir()).stringify()
+  let mdast = @ir.to_mdast_json(read.root()).stringify()
   assert_true(mdast.contains("\"checked\":false"))
   assert_true(mdast.contains("\"checked\":true"))
-  assert_true(@ir.to_html(read.ir()).contains("disabled=\"\" checked=\"\""))
+  assert_true(@ir.to_html(read.root()).contains("disabled=\"\" checked=\"\""))
 }
 
 ///|
@@ -402,7 +402,7 @@ test "MarkdownSemanticRead keeps an unresolved bracket as ordinary text" {
   let read = document
   let mdast = read.to_mdast_json().stringify()
   assert_false(mdast.contains("mdastRecovered"))
-  match read.ir().children() {
+  match read.root().children() {
     [paragraph] =>
       match paragraph.children() {
         [opener, text] => {
@@ -430,7 +430,7 @@ test "MarkdownSemanticRead adapters reuse captured source" {
   assert_eq(read.preserve_rewrite(), source)
   assert_eq(
     read.to_mdast_json().stringify(),
-    @ir.to_mdast_json(read.ir(), source~).stringify(),
+    @ir.to_mdast_json(read.root(), source~).stringify(),
   )
   let direct = @markdown.parse(source, source_id~).html()
   assert_eq(read.html(), direct)
@@ -719,7 +719,7 @@ test "MarkdownDocumentUpdates agrees with fresh parse across task-marker toggles
     }
     let update = updates.document_update()
     let fresh = @markdown.parse(source, source_id~, extensions~)
-    assert_eq(update.document().ir(), fresh.ir())
+    assert_eq(update.document().root(), fresh.root())
     let states : Array[Bool?] = []
     markdown_document_test_collect_task_states(fresh.root(), states)
     assert_eq(states, [expected_checked])

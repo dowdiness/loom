@@ -41,3 +41,23 @@ test "IncrementalParser rejects a mismatched hint without mutation" {
   }
   assert_eq(parser.snapshot().source(), "abcd\n")
 }
+
+///|
+test "IncrementalParser::latest_update exposes validated top-level block reuse" {
+  let parser = @markdown.IncrementalParser("Alpha.\n\nBeta.\n")
+  let initial = parser.latest_update()
+  let previous = initial.as_previous()
+  let changes = @text_change.ChangeSet::ChangeSet(source_length=14, changes=[
+    @text_change.TextChange::ReplaceRange(
+      start=8,
+      delete_len=4,
+      inserted="Gamma",
+    ),
+  ])
+  parser.update("Alpha.\n\nGamma.\n", changes~)
+  let updated = parser.latest_update()
+  let blocks = updated.top_level_blocks(previous~)
+  assert_eq(blocks.length(), 2)
+  assert_eq(blocks[0].matched_previous_block_index, Some(0))
+  assert_eq(blocks[1].matched_previous_block_index, None)
+}
