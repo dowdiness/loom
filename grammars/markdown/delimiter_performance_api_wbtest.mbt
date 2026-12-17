@@ -75,3 +75,8 @@ fn delimiter_performance_full_parse_runner(
     cst
   }
 }
+
+///|
+fn experimental_markdown_ir_to_commonmark_html(ir : @ir.Node) -> String {
+  @ir.to_commonmark_html(ir)
+}

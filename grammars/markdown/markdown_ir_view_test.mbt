@@ -1,8 +1,8 @@
 ///|
-fn markdown_ir_view_test_document(source : String) -> @markdown.MarkdownIR {
+fn markdown_ir_view_test_document(source : String) -> @ir.Node {
   let source_id = @diagnostic.SourceId("markdown-ir-public-view")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
@@ -10,7 +10,7 @@ fn markdown_ir_view_test_document(source : String) -> @markdown.MarkdownIR {
 }
 
 ///|
-fn markdown_ir_view_test_single_inline(source : String) -> @markdown.MarkdownIR {
+fn markdown_ir_view_test_single_inline(source : String) -> @ir.Node {
   let document = markdown_ir_view_test_document(source)
   match document.children() {
     [paragraph] =>
@@ -23,9 +23,7 @@ fn markdown_ir_view_test_single_inline(source : String) -> @markdown.MarkdownIR 
 }
 
 ///|
-fn markdown_ir_view_test_link_form_name(
-  form : @markdown.MarkdownIRLinkReferenceForm,
-) -> String {
+fn markdown_ir_view_test_link_form_name(form : @ir.LinkReferenceForm) -> String {
   match form {
     InlineLinkForm => "inline"
     FullReferenceLinkForm => "full-reference"
@@ -41,7 +39,7 @@ fn[T] markdown_ir_view_test_is_some(value : T?) -> Bool {
 
 ///|
 fn markdown_ir_view_test_collect_external_tags(
-  node : @markdown.MarkdownIR,
+  node : @ir.Node,
   tags : Array[String],
 ) -> Unit {
   ignore(node.origin())
@@ -139,9 +137,7 @@ fn markdown_ir_view_test_has_tag(
 }
 
 ///|
-fn markdown_ir_view_test_first_recovered(
-  node : @markdown.MarkdownIR,
-) -> @markdown.MarkdownIR? {
+fn markdown_ir_view_test_first_recovered(node : @ir.Node) -> @ir.Node? {
   if node.view() is Recovered(_) {
     return Some(node)
   }
@@ -228,7 +224,7 @@ test "MarkdownIR public view supports an exhaustive external adapter" {
 
 ///|
 test "MarkdownIR public view exposes link and image reference surfaces" {
-  let fixtures : Array[(String, @markdown.MarkdownIRLinkReferenceForm)] = [
+  let fixtures : Array[(String, @ir.LinkReferenceForm)] = [
     ("[foo](/url \"title\")\n", InlineLinkForm),
     ("[foo][ref]\n\n[ref]: /url \"title\"\n", FullReferenceLinkForm),
     ("[foo][]\n\n[foo]: /url \"title\"\n", CollapsedReferenceLinkForm),
@@ -290,7 +286,7 @@ test "MarkdownIR public view keeps genuine recovery and returned arrays detached
   let diagnostics : ReadOnlyArray[@diagnostic.Diagnostic] = recovered.diagnostics()
   assert_eq(diagnostics.length(), diagnostic_count)
 
-  let children : ReadOnlyArray[@markdown.MarkdownIR] = document.children()
+  let children : ReadOnlyArray[@ir.Node] = document.children()
   assert_true(children.length() > 0)
 
   let raw_document = markdown_ir_view_test_document("[text](url\n")

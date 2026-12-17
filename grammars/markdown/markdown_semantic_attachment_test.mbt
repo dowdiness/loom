@@ -9,9 +9,9 @@ fn markdown_semantic_attachment_test_parser(
 ///|
 fn markdown_semantic_attachment_test_fresh_document(
   parser : @reactive.ReactiveParser,
-) -> @markdown.MarkdownIR {
+) -> @ir.Node {
   let snapshot = parser.snapshot().read_or_abort()
-  @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  @ir.from_syntax_with_diagnostics(
     parser.source_id(),
     snapshot.syntax,
     snapshot.diagnostics,
@@ -22,7 +22,7 @@ fn markdown_semantic_attachment_test_fresh_document(
 fn markdown_semantic_attachment_test_fresh_source(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @markdown.MarkdownIR {
+) -> @ir.Node {
   markdown_semantic_attachment_test_fresh_document(
     markdown_semantic_attachment_test_parser(source_id, source),
   )
@@ -43,8 +43,8 @@ fn markdown_semantic_attachment_test_replace_all(
 
 ///|
 fn markdown_semantic_attachment_test_first_diagnostic_node(
-  node : @markdown.MarkdownIR,
-) -> @markdown.MarkdownIR? {
+  node : @ir.Node,
+) -> @ir.Node? {
   if node.diagnostics().length() > 0 {
     return Some(node)
   }
@@ -160,7 +160,7 @@ test "Markdown semantic attachment returns retained owning documents" {
   let expected_retained = markdown_semantic_attachment_test_fresh_source(
     source_id, source,
   )
-  let retained_children : ReadOnlyArray[@markdown.MarkdownIR] = retained.children()
+  let retained_children : ReadOnlyArray[@ir.Node] = retained.children()
   assert_true(retained_children.length() > 0)
   assert_eq(retained, expected_retained)
 
@@ -267,8 +267,8 @@ test "panic Markdown semantic attachment rejects source_document after disposal"
 
 ///|
 fn markdown_semantic_attachment_test_first_link_or_image_label_origin(
-  node : @markdown.MarkdownIR,
-) -> @markdown.MarkdownIROrigin? {
+  node : @ir.Node,
+) -> @ir.Origin? {
   match node.view() {
     Link(..) | Image(..) => return node.label_origin()
     _ => ()

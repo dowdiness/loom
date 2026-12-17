@@ -405,9 +405,7 @@ workflow must use an exact version pin.
 test "grammar example: imperative parser returns a Block" {
   let source_id = @diagnostic.SourceId("markdown-readme-imperative")
   let imp = @loom.Parser(source_id, "# Hello\n", @cst.language)
-  let doc = @loom.CstFold(@markdown.markdown_fold_node).fold(
-    imp.snapshot().syntax.cst_node(),
-  )
+  let doc = @loom.CstFold(@ir.fold_node).fold(imp.snapshot().syntax.cst_node())
   // The top-level Block is always a Document containing the parsed blocks.
   match doc {
     Document(_) => ()
@@ -420,7 +418,7 @@ test "grammar example: reactive parser + set_source" {
   let source_id = @diagnostic.SourceId("markdown-readme-reactive")
   let parser = @reactive.ReactiveParser(source_id, "# Hello\n", @cst.language)
   parser.replace_source("## World\n")
-  let doc : @ast.Block = @loom.CstFold(@markdown.markdown_fold_node).fold(
+  let doc : @ast.Block = @loom.CstFold(@ir.fold_node).fold(
     parser.syntax_tree().read_or_abort().cst_node(),
   )
   match doc {

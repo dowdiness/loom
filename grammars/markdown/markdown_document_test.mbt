@@ -164,7 +164,7 @@ test "MarkdownDocument keeps GFM task syntax literal by default" {
       }
     _ => fail("expected one CommonMark list")
   }
-  let html = @markdown.experimental_markdown_ir_to_commonmark_html(read.ir())
+  let html = @ir.to_commonmark_html(read.ir())
   assert_false(html.contains("type=\"checkbox\""))
   assert_true(html.contains("[ ] todo"))
 }
@@ -174,41 +174,33 @@ test "direct MarkdownIR lowering opts in to task-list semantics" {
   let source_id = @diagnostic.SourceId("markdown-direct-task-list-extension")
   let (cst, diagnostics) = @cst.parse(source_id, "- [x] done\n")
   let syntax = @seam.SyntaxNode(cst)
-  let commonmark = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let commonmark = @ir.from_syntax_with_diagnostics(
     source_id, syntax, diagnostics,
   )
-  let task_list_without_diagnostics = @markdown.experimental_markdown_ir_from_syntax(
+  let task_list_without_diagnostics = @ir.from_syntax(
     source_id,
     syntax,
-    extensions=@markdown.MarkdownExtensions::task_list(),
+    extensions=@ir.Extensions::task_list(),
   )
-  let task_list = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let task_list = @ir.from_syntax_with_diagnostics(
     source_id,
     syntax,
     diagnostics,
-    extensions=@markdown.MarkdownExtensions::task_list(),
+    extensions=@ir.Extensions::task_list(),
   )
   assert_false(
-    @markdown.experimental_markdown_ir_to_mdast_json(commonmark)
-    .stringify()
-    .contains("\"checked\":"),
+    @ir.to_mdast_json(commonmark).stringify().contains("\"checked\":"),
   )
   assert_true(
-    @markdown.experimental_markdown_ir_to_mdast_json(
-      task_list_without_diagnostics,
-    )
+    @ir.to_mdast_json(task_list_without_diagnostics)
     .stringify()
     .contains("\"checked\":true"),
   )
   assert_true(
-    @markdown.experimental_markdown_ir_to_mdast_json(task_list)
-    .stringify()
-    .contains("\"checked\":true"),
+    @ir.to_mdast_json(task_list).stringify().contains("\"checked\":true"),
   )
   assert_eq(
-    @markdown.experimental_markdown_ir_canonical_format_checked(
-      source_id, task_list,
-    ),
+    @ir.canonical_format_checked(source_id, task_list),
     Ok("- [x] done"),
   )
 }
@@ -219,7 +211,7 @@ test "MarkdownSemanticRead exposes an unchecked GFM task list item" {
   let document = @markdown.parse(
     "- [ ] todo\n",
     source_id~,
-    extensions=@markdown.MarkdownExtensions::task_list(),
+    extensions=@ir.Extensions::task_list(),
   )
   let read = document.semantic_read()
   match read.root().children() {
@@ -248,18 +240,12 @@ test "MarkdownSemanticRead exposes an unchecked GFM task list item" {
     _ => fail("expected one task list")
   }
   assert_eq(
-    @markdown.experimental_markdown_ir_to_commonmark_html(read.ir()),
+    @ir.to_commonmark_html(read.ir()),
     "<ul>\n<li><input type=\"checkbox\" disabled=\"\" /> todo</li>\n</ul>\n",
   )
+  assert_eq(@ir.canonical_format(source_id, read.ir()), "- [ ] todo")
   assert_eq(
-    @markdown.experimental_markdown_ir_canonical_format(source_id, read.ir()),
-    "- [ ] todo",
-  )
-  assert_eq(
-    @markdown.experimental_markdown_ir_canonical_format_checked(
-      source_id,
-      read.ir(),
-    ),
+    @ir.canonical_format_checked(source_id, read.ir()),
     Ok("- [ ] todo"),
   )
 }
@@ -269,7 +255,7 @@ test "MarkdownSemanticRead recognizes a task marker before continued content" {
   let read = @markdown.parse(
     "- [x]\n  continued\n",
     source_id=@diagnostic.SourceId("markdown-semantic-read-continued-task"),
-    extensions=@markdown.MarkdownExtensions::task_list(),
+    extensions=@ir.Extensions::task_list(),
   ).semantic_read()
   match read.root().children() {
     [list] =>
@@ -314,7 +300,7 @@ test "MarkdownSemanticRead follows the GFM task marker boundary" {
   let read = @markdown.parse(
     source,
     source_id=@diagnostic.SourceId("markdown-semantic-read-task-boundary"),
-    extensions=@markdown.MarkdownExtensions::task_list(),
+    extensions=@ir.Extensions::task_list(),
   ).semantic_read()
   let states : Array[Bool?] = []
   markdown_document_test_collect_task_states(read.root(), states)
@@ -329,13 +315,11 @@ test "MarkdownSemanticRead follows the GFM task marker boundary" {
     None,
     None,
   ])
-  let mdast = @markdown.experimental_markdown_ir_to_mdast_json(read.ir()).stringify()
+  let mdast = @ir.to_mdast_json(read.ir()).stringify()
   assert_true(mdast.contains("\"checked\":false"))
   assert_true(mdast.contains("\"checked\":true"))
   assert_true(
-    @markdown.experimental_markdown_ir_to_commonmark_html(read.ir()).contains(
-      "disabled=\"\" checked=\"\"",
-    ),
+    @ir.to_commonmark_html(read.ir()).contains("disabled=\"\" checked=\"\""),
   )
 }
 
@@ -346,7 +330,7 @@ test "MarkdownSemanticRead permits definitions before the first task paragraph" 
     source_id=@diagnostic.SourceId(
       "markdown-semantic-read-task-after-definition",
     ),
-    extensions=@markdown.MarkdownExtensions::task_list(),
+    extensions=@ir.Extensions::task_list(),
   ).semantic_read()
   let states : Array[Bool?] = []
   let root = read.root()
@@ -382,7 +366,7 @@ test "MarkdownSemanticRead does not promote a later paragraph task marker" {
   let read = @markdown.parse(
     "- first\n\n  [x] second\n",
     source_id~,
-    extensions=@markdown.MarkdownExtensions::task_list(),
+    extensions=@ir.Extensions::task_list(),
   ).semantic_read()
   match read.root().children() {
     [list] =>
@@ -416,7 +400,7 @@ test "MarkdownSemanticRead requires the first content block to be a paragraph" {
   let read = @markdown.parse(
     "- # heading\n\n  [x] later\n",
     source_id=@diagnostic.SourceId("markdown-semantic-read-task-after-heading"),
-    extensions=@markdown.MarkdownExtensions::task_list(),
+    extensions=@ir.Extensions::task_list(),
   ).semantic_read()
   let states : Array[Bool?] = []
   markdown_document_test_collect_task_states(read.root(), states)
@@ -463,12 +447,9 @@ test "MarkdownSemanticRead adapters reuse captured source" {
   assert_eq(@markdown.markdown_semantic_read_preserve_rewrite(read), source)
   assert_eq(
     @markdown.markdown_semantic_read_to_mdast_json_with_positions(read).stringify(),
-    @markdown.experimental_markdown_ir_to_mdast_json_with_positions(
-      read.ir(),
-      source,
-    ).stringify(),
+    @ir.to_mdast_json_with_positions(read.ir(), source).stringify(),
   )
-  let direct = @markdown.parse_block_ast(source_id, source)
+  let direct = @ir.parse_block_ast(source_id, source)
   assert_eq(@markdown.markdown_semantic_read_to_block(read), direct)
 }
 
@@ -733,7 +714,7 @@ test "html escapes raw HTML by default" {
 
 ///|
 test "MarkdownSemanticRead recognizes task markers before reference links and inline delimiters" {
-  let extensions = @markdown.MarkdownExtensions::task_list()
+  let extensions = @ir.Extensions::task_list()
   let cases = [
     (
       "- [x] [label]\n\n[label]: /url\n",
@@ -780,7 +761,7 @@ test "MarkdownSemanticRead recognizes task markers before reference links and in
   // Disabled extension mode preserves literal `[x]` while still resolving `[label]`.
   let disabled = @markdown.parse(
     "- [x] [label]\n\n[label]: /url\n",
-    extensions=@markdown.MarkdownExtensions::none(),
+    extensions=@ir.Extensions::none(),
   )
   let disabled_states : Array[Bool?] = []
   markdown_document_test_collect_task_states(
@@ -797,7 +778,7 @@ test "MarkdownSemanticRead recognizes task markers before reference links and in
 ///|
 test "MarkdownDocumentUpdates agrees with fresh parse across task-marker toggles before reference links" {
   let source_id = @diagnostic.SourceId("markdown-task-marker-toggle-ref")
-  let extensions = @markdown.MarkdownExtensions::task_list()
+  let extensions = @ir.Extensions::task_list()
   let checked_source = "- [x] [label]\n\n[label]: /url\n"
   let unchecked_source = "- [ ] [label]\n\n[label]: /url\n"
   let uppercase_source = "- [X] [label]\n\n[label]: /url\n"

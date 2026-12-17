@@ -82,7 +82,7 @@ test "MarkdownNode preserves autolink hard-break and task metadata" {
   assert_eq(forms, [TrailingSpaces(2), Backslash])
   let item = @markdown.parse(
       "- [x] task\n",
-      extensions=@markdown.MarkdownExtensions::task_list(),
+      extensions=@ir.Extensions::task_list(),
     )
     .root()
     .children()[0].children()[0]

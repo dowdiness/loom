@@ -1,43 +1,43 @@
 // Parser-backed source-aware Markdown semantic attachment.
 //
-// The attachment is the imperative shell around the private keyed MarkdownIR
-// core. It owns only its reactive scope; the parser remains caller-owned.
+// The attachment is the imperative shell around `@ir.ReactiveSession`. It owns
+// only its reactive scope; the parser remains caller-owned.
 
 ///|
-/// A source-aware MarkdownIR document attached to a caller-owned live parser.
+/// A source-aware Markdown IR document attached to a caller-owned live parser.
 ///
 /// `document()` returns an owning read-only semantic value and performs all
 /// stale-work maintenance before returning. Call `dispose()` when the consumer
 /// lifetime ends; repeated disposal is safe and never disposes the parser.
 pub struct MarkdownSemanticAttachment {
   priv parser : @reactive.ReactiveParser
-  priv shell : ReactiveKeyedMarkdownIR
+  priv session : @ir.ReactiveSession
   priv mut disposed : Bool
 }
 
 ///|
-/// Attach source-aware MarkdownIR lowering to an existing Markdown parser.
+/// Attach source-aware Markdown IR lowering to an existing Markdown parser.
 ///
 /// The attachment observes the parser's complete coherent snapshot and joins
 /// its runtime. It does not create, mutate, own, or dispose the parser.
 pub fn MarkdownSemanticAttachment::MarkdownSemanticAttachment(
   parser : @reactive.ReactiveParser,
 ) -> MarkdownSemanticAttachment {
-  { parser, shell: attach_reactive_keyed_markdown_ir(parser), disposed: false, }
+  { parser, session: @ir.ReactiveSession(parser), disposed: false, }
 }
 
 ///|
-/// Return the current owning source-aware MarkdownIR document.
+/// Return the current owning source-aware Markdown IR document.
 ///
 /// The terminal value is obtained before scope-owned stale work is collected,
 /// so the returned value remains valid across collection and later parser
 /// revisions.
 pub fn MarkdownSemanticAttachment::document(
   self : MarkdownSemanticAttachment,
-) -> MarkdownIR {
+) -> @ir.Node {
   guard !self.disposed else { abort("MarkdownSemanticAttachment is disposed") }
-  let document = self.shell.read()
-  self.shell.scope.collect()
+  let document = self.session.read()
+  self.session.collect()
   document
 }
 
@@ -51,9 +51,9 @@ pub fn MarkdownSemanticAttachment::source_document(
 ) -> MarkdownDocument {
   guard !self.disposed else { abort("MarkdownSemanticAttachment is disposed") }
   let snapshot = self.parser.snapshot().read_or_abort()
-  let ir = self.shell.read()
+  let ir = self.session.read()
   let document = markdown_document_from_snapshot(snapshot, ir)
-  self.shell.scope.collect()
+  self.session.collect()
   document
 }
 
@@ -66,6 +66,6 @@ pub fn MarkdownSemanticAttachment::dispose(
 ) -> Unit {
   if !self.disposed {
     self.disposed = true
-    self.shell.dispose()
+    self.session.dispose()
   }
 }

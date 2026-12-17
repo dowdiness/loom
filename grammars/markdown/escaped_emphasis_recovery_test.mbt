@@ -2,9 +2,9 @@
 fn escaped_emphasis_ir_from_source(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @markdown.MarkdownIR {
+) -> @ir.Node {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
@@ -16,15 +16,13 @@ fn escaped_emphasis_ir_block(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @ast.Block {
-  @markdown.experimental_markdown_ir_to_block(
-    escaped_emphasis_ir_from_source(source_id, source),
-  )
+  @ir.to_block(escaped_emphasis_ir_from_source(source_id, source))
 }
 
 ///|
 fn escaped_emphasis_origin_source(
   source : String,
-  origin : @markdown.MarkdownIROrigin,
+  origin : @ir.Origin,
 ) -> String {
   source[origin.start():origin.end()].to_owned()
 }
@@ -50,7 +48,7 @@ test "escaped emphasis recovery: direct and MarkdownIR lowering parity matrix" {
   for source in sources {
     inspect(
       escaped_emphasis_ir_block(source_id, source),
-      content=@debug.to_string(@markdown.parse_block_ast(source_id, source)),
+      content=@debug.to_string(@ir.parse_block_ast(source_id, source)),
     )
   }
 }
@@ -60,7 +58,7 @@ test "delimiter lowering: unmatched closer capacity is literal text" {
   let source_id = @diagnostic.SourceId("markdown-unmatched-closer-literal")
   let source = "\\*a b**\n"
   inspect(
-    @markdown.parse_block_ast(source_id, source),
+    @ir.parse_block_ast(source_id, source),
     content=(
       #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*a b**")]>)]>)
     ),
@@ -78,7 +76,7 @@ test "delimiter lowering: list-item literal markers stay coalesced" {
   let source_id = @diagnostic.SourceId("markdown-list-item-literal-markers")
   let source = "- \\*a \\*b**\n"
   inspect(
-    @markdown.parse_block_ast(source_id, source),
+    @ir.parse_block_ast(source_id, source),
     content=(
       #|Document(
       #|  <ReadOnlyArray:

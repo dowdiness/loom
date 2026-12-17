@@ -6,43 +6,15 @@ import {
   "dowdiness/loom",
   "dowdiness/loom/reactive",
   "dowdiness/markdown/ast",
+  "dowdiness/markdown/ir",
   "dowdiness/markdown/token",
-  "dowdiness/seam",
   "dowdiness/text_change",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
-pub fn attach_markdown_projection(@reactive.ReactiveParser) -> MarkdownProjectionAttachment
-
-pub fn experimental_markdown_ir_canonical_format(@diagnostic.SourceId, MarkdownIR) -> String
-
-pub fn experimental_markdown_ir_canonical_format_checked(@diagnostic.SourceId, MarkdownIR) -> Result[String, MarkdownIRCanonicalFormatFailure]
-
-pub fn experimental_markdown_ir_from_syntax(@diagnostic.SourceId, @seam.SyntaxNode, extensions? : MarkdownExtensions) -> MarkdownIR
-
-pub fn experimental_markdown_ir_from_syntax_snapshot(@loom.ParseSnapshot, extensions? : MarkdownExtensions) -> MarkdownIR
-
-pub fn experimental_markdown_ir_from_syntax_with_diagnostics(@diagnostic.SourceId, @seam.SyntaxNode, @loom.DiagnosticSet, extensions? : MarkdownExtensions) -> MarkdownIR
-
-pub fn experimental_markdown_ir_local_transform_rewrite(MarkdownIR, String, target_origin~ : MarkdownIROrigin, replacement_text~ : String) -> String
-
-pub fn experimental_markdown_ir_preserve_rewrite(MarkdownIR, String) -> String
-
-pub fn experimental_markdown_ir_to_block(MarkdownIR) -> @ast.Block
-
-pub fn experimental_markdown_ir_to_commonmark_html(MarkdownIR) -> String
-
-pub fn experimental_markdown_ir_to_commonmark_html_with_raw_html_policy(MarkdownIR, RawHtmlPolicy) -> Result[String, MarkdownIRHtmlRenderError]
-
-pub fn experimental_markdown_ir_to_mdast_json(MarkdownIR) -> @json.Json
-
-pub fn experimental_markdown_ir_to_mdast_json_with_positions(MarkdownIR, String) -> @json.Json
-
 pub fn html(MarkdownDocument) -> String
-
-pub fn markdown_fold_node(@seam.CstNode, (@seam.CstNode) -> @ast.Block) -> @ast.Block
 
 pub fn markdown_semantic_read_local_transform_rewrite(MarkdownSemanticSelection, replacement_text~ : String) -> String
 
@@ -52,9 +24,7 @@ pub fn markdown_semantic_read_to_block(MarkdownSemanticRead) -> @ast.Block
 
 pub fn markdown_semantic_read_to_mdast_json_with_positions(MarkdownSemanticRead) -> @json.Json
 
-pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : MarkdownExtensions) -> MarkdownDocument
-
-pub fn parse_block_ast(@diagnostic.SourceId, String) -> @ast.Block
+pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> MarkdownDocument
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -69,7 +39,7 @@ pub fn MarkdownUpdateError::to_repr(Self) -> @debug.Repr
 pub(all) struct IncrementalParser {
   // private fields
 }
-pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : MarkdownExtensions) -> Self
+pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> Self
 pub fn IncrementalParser::snapshot(Self) -> MarkdownDocument
 pub fn IncrementalParser::update(Self, String, changes? : @text_change.ChangeSet) -> Unit raise
 
@@ -105,18 +75,8 @@ pub fn MarkdownDocumentUpdate::top_level_blocks(Self, previous~ : MarkdownPrevio
 pub struct MarkdownDocumentUpdates {
   // private fields
 }
-pub fn MarkdownDocumentUpdates::MarkdownDocumentUpdates(@reactive.ReactiveParser, extensions? : MarkdownExtensions) -> Self
+pub fn MarkdownDocumentUpdates::MarkdownDocumentUpdates(@reactive.ReactiveParser, extensions? : @ir.Extensions) -> Self
 pub fn MarkdownDocumentUpdates::document_update(Self) -> MarkdownDocumentUpdate
-
-#derive(Eq, @debug.Debug)
-pub struct MarkdownExtensions {
-  // private fields
-}
-pub fn MarkdownExtensions::equal(Self, Self) -> Bool
-pub fn MarkdownExtensions::none() -> Self
-pub fn MarkdownExtensions::not_equal(Self, Self) -> Bool
-pub fn MarkdownExtensions::task_list() -> Self
-pub fn MarkdownExtensions::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum MarkdownHardBreakForm {
@@ -126,150 +86,6 @@ pub(all) enum MarkdownHardBreakForm {
 pub fn MarkdownHardBreakForm::equal(Self, Self) -> Bool
 pub fn MarkdownHardBreakForm::not_equal(Self, Self) -> Bool
 pub fn MarkdownHardBreakForm::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct MarkdownIR {
-  // private fields
-}
-pub fn MarkdownIR::children(Self) -> ReadOnlyArray[Self]
-pub fn MarkdownIR::content_origin(Self) -> MarkdownIROrigin?
-pub fn MarkdownIR::destination_origin(Self) -> MarkdownIROrigin?
-pub fn MarkdownIR::diagnostics(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
-pub fn MarkdownIR::equal(Self, Self) -> Bool
-pub fn MarkdownIR::heading_depth(Self) -> Int32?
-pub fn MarkdownIR::is_raw(Self) -> Bool
-pub fn MarkdownIR::is_recovered(Self) -> Bool
-pub fn MarkdownIR::is_unsupported(Self) -> Bool
-pub fn MarkdownIR::kind_tag(Self) -> String
-pub fn MarkdownIR::label_origin(Self) -> MarkdownIROrigin?
-pub fn MarkdownIR::list_marker(Self) -> @token.UnorderedListMarker?
-pub fn MarkdownIR::not_equal(Self, Self) -> Bool
-pub fn MarkdownIR::origin(Self) -> MarkdownIROrigin
-pub fn MarkdownIR::spread(Self) -> Bool?
-pub fn MarkdownIR::text_value(Self) -> String?
-pub fn MarkdownIR::to_repr(Self) -> @debug.Repr
-pub fn MarkdownIR::view(Self) -> MarkdownIRView
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownIRAutolinkKind {
-  UriAutolink
-  EmailAutolink
-}
-pub fn MarkdownIRAutolinkKind::equal(Self, Self) -> Bool
-pub fn MarkdownIRAutolinkKind::not_equal(Self, Self) -> Bool
-pub fn MarkdownIRAutolinkKind::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownIRCanonicalFormatFailure {
-  ExpectedDocument
-  OpaqueNode(MarkdownIRCanonicalOpaqueKind, MarkdownIROrigin?)
-  Unrepresentable
-  SearchLimitExceeded(observed~ : Int32, limit~ : Int32)
-}
-pub fn MarkdownIRCanonicalFormatFailure::equal(Self, Self) -> Bool
-pub fn MarkdownIRCanonicalFormatFailure::not_equal(Self, Self) -> Bool
-pub fn MarkdownIRCanonicalFormatFailure::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownIRCanonicalOpaqueKind {
-  Raw
-  Recovered
-  Unsupported
-}
-pub fn MarkdownIRCanonicalOpaqueKind::equal(Self, Self) -> Bool
-pub fn MarkdownIRCanonicalOpaqueKind::not_equal(Self, Self) -> Bool
-pub fn MarkdownIRCanonicalOpaqueKind::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownIRHardBreakSurface {
-  TrailingSpaces(Int32)
-  Backslash
-}
-pub fn MarkdownIRHardBreakSurface::equal(Self, Self) -> Bool
-pub fn MarkdownIRHardBreakSurface::not_equal(Self, Self) -> Bool
-pub fn MarkdownIRHardBreakSurface::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownIRHtmlRenderError {
-  RawHtmlRejected(RawHtmlSurface, MarkdownIROrigin)
-}
-pub fn MarkdownIRHtmlRenderError::equal(Self, Self) -> Bool
-pub fn MarkdownIRHtmlRenderError::not_equal(Self, Self) -> Bool
-pub fn MarkdownIRHtmlRenderError::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownIRLinkReferenceForm {
-  InlineLinkForm
-  FullReferenceLinkForm
-  CollapsedReferenceLinkForm
-  ShortcutReferenceLinkForm
-}
-pub fn MarkdownIRLinkReferenceForm::equal(Self, Self) -> Bool
-pub fn MarkdownIRLinkReferenceForm::not_equal(Self, Self) -> Bool
-pub fn MarkdownIRLinkReferenceForm::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) struct MarkdownIRLinkSurface {
-  form : MarkdownIRLinkReferenceForm
-  label_origin : MarkdownIROrigin?
-  reference_label_origin : MarkdownIROrigin?
-  destination_origin : MarkdownIROrigin?
-  title_origin : MarkdownIROrigin?
-}
-pub fn MarkdownIRLinkSurface::equal(Self, Self) -> Bool
-pub fn MarkdownIRLinkSurface::not_equal(Self, Self) -> Bool
-pub fn MarkdownIRLinkSurface::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct MarkdownIROrigin {
-  // private fields
-}
-pub fn MarkdownIROrigin::end(Self) -> Int32
-pub fn MarkdownIROrigin::equal(Self, Self) -> Bool
-pub fn MarkdownIROrigin::not_equal(Self, Self) -> Bool
-pub fn MarkdownIROrigin::start(Self) -> Int32
-pub fn MarkdownIROrigin::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub struct MarkdownIRTask {
-  // private fields
-}
-pub fn MarkdownIRTask::checked(Self) -> Bool
-pub fn MarkdownIRTask::equal(Self, Self) -> Bool
-pub fn MarkdownIRTask::marker_origin(Self) -> MarkdownIROrigin
-pub fn MarkdownIRTask::not_equal(Self, Self) -> Bool
-pub fn MarkdownIRTask::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum MarkdownIRView {
-  Document
-  Heading(depth~ : Int32)
-  Paragraph
-  BlockQuote
-  UnorderedList(spread~ : Bool, marker~ : @token.UnorderedListMarker?)
-  OrderedList(spread~ : Bool, marker~ : @token.OrderedListMarker?)
-  ListItem(spread~ : Bool, marker~ : @token.UnorderedListMarker?, task~ : MarkdownIRTask?)
-  OrderedListItem(spread~ : Bool, marker~ : @token.OrderedListMarker?, task~ : MarkdownIRTask?)
-  CodeBlock(info~ : String, value~ : String)
-  HtmlBlock(value~ : String)
-  ThematicBreak
-  Text(value~ : String)
-  Bold
-  Italic
-  InlineCode(value~ : String)
-  Link(destination~ : String, title~ : String?, surface~ : MarkdownIRLinkSurface)
-  Image(destination~ : String, title~ : String?, surface~ : MarkdownIRLinkSurface)
-  Autolink(kind~ : MarkdownIRAutolinkKind, display~ : String, destination~ : String, label_origin~ : MarkdownIROrigin?, destination_origin~ : MarkdownIROrigin?)
-  InlineHtml(value~ : String)
-  SoftBreak
-  HardBreak(surface~ : MarkdownIRHardBreakSurface)
-  Unsupported(message~ : String)
-  Raw(value~ : String)
-  Recovered(value~ : String)
-}
-pub fn MarkdownIRView::equal(Self, Self) -> Bool
-pub fn MarkdownIRView::not_equal(Self, Self) -> Bool
-pub fn MarkdownIRView::to_repr(Self) -> @debug.Repr
 
 pub(all) struct MarkdownNode {
   // private fields
@@ -312,13 +128,6 @@ pub struct MarkdownPreviousUpdate {
   // private fields
 }
 
-pub struct MarkdownProjectionAttachment {
-  // private fields
-}
-pub fn MarkdownProjectionAttachment::collect(Self) -> Unit
-pub fn MarkdownProjectionAttachment::dispose(Self) -> Unit
-pub fn MarkdownProjectionAttachment::projection(Self) -> @ast.Block
-
 #derive(Eq, @debug.Debug)
 pub(all) enum MarkdownReferenceForm {
   Inline
@@ -335,13 +144,13 @@ pub struct MarkdownSemanticAttachment {
 }
 pub fn MarkdownSemanticAttachment::MarkdownSemanticAttachment(@reactive.ReactiveParser) -> Self
 pub fn MarkdownSemanticAttachment::dispose(Self) -> Unit
-pub fn MarkdownSemanticAttachment::document(Self) -> MarkdownIR
+pub fn MarkdownSemanticAttachment::document(Self) -> @ir.Node
 pub fn MarkdownSemanticAttachment::source_document(Self) -> MarkdownDocument
 
 pub struct MarkdownSemanticRead {
   // private fields
 }
-pub fn MarkdownSemanticRead::ir(Self) -> MarkdownIR
+pub fn MarkdownSemanticRead::ir(Self) -> @ir.Node
 pub fn MarkdownSemanticRead::root(Self) -> MarkdownNode
 pub fn MarkdownSemanticRead::selection(Self, MarkdownNode, kind~ : MarkdownSemanticSelectionKind) -> MarkdownSemanticSelection?
 
@@ -366,26 +175,6 @@ pub struct MarkdownTopLevelBlock {
 }
 pub fn MarkdownTopLevelBlock::matched_previous_block_index(Self) -> Int32?
 pub fn MarkdownTopLevelBlock::node(Self) -> MarkdownNode
-
-#derive(Eq, @debug.Debug)
-pub(all) enum RawHtmlPolicy {
-  Escape
-  Omit
-  Reject
-  Passthrough
-}
-pub fn RawHtmlPolicy::equal(Self, Self) -> Bool
-pub fn RawHtmlPolicy::not_equal(Self, Self) -> Bool
-pub fn RawHtmlPolicy::to_repr(Self) -> @debug.Repr
-
-#derive(Eq, @debug.Debug)
-pub(all) enum RawHtmlSurface {
-  RawHtmlBlock
-  RawHtmlInline
-}
-pub fn RawHtmlSurface::equal(Self, Self) -> Bool
-pub fn RawHtmlSurface::not_equal(Self, Self) -> Bool
-pub fn RawHtmlSurface::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

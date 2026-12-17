@@ -19,27 +19,19 @@ fn assert_entity_reference_incremental_projection_parity(
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
-  let incremental_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let incremental_ir = @ir.from_syntax_with_diagnostics(
     source_id, incremental_syntax, incremental_diagnostics,
   )
-  let fresh_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let fresh_ir = @ir.from_syntax_with_diagnostics(
     source_id, fresh_syntax, fresh_diagnostics,
   )
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   assert_eq(incremental_ir, fresh_ir)
   assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
-  assert_eq(
-    @markdown.experimental_markdown_ir_to_mdast_json(incremental_ir),
-    @markdown.experimental_markdown_ir_to_mdast_json(fresh_ir),
-  )
-  let incremental_html = @markdown.experimental_markdown_ir_to_commonmark_html(
-    incremental_ir,
-  )
-  assert_eq(
-    incremental_html,
-    @markdown.experimental_markdown_ir_to_commonmark_html(fresh_ir),
-  )
+  assert_eq(@ir.to_mdast_json(incremental_ir), @ir.to_mdast_json(fresh_ir))
+  let incremental_html = @ir.to_commonmark_html(incremental_ir)
+  assert_eq(incremental_html, @ir.to_commonmark_html(fresh_ir))
   inspect(incremental_html, content=expected_html)
 }
 

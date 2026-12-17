@@ -90,9 +90,7 @@ fn quoted_ownership_find_list_item(
 }
 
 ///|
-fn quoted_ownership_assert_no_recovery(
-  node : @markdown.MarkdownIR,
-) -> Unit raise {
+fn quoted_ownership_assert_no_recovery(node : @ir.Node) -> Unit raise {
   let kind = node.kind_tag()
   assert_false(kind == "Recovered")
   assert_false(kind == "Error")
@@ -106,7 +104,7 @@ fn quoted_ownership_assert_no_recovery(
 ///|
 fn quoted_ownership_assert_ir_origin(
   source : String,
-  node : @markdown.MarkdownIR,
+  node : @ir.Node,
   fragment : String,
 ) -> Unit raise {
   let origin = node.origin()
@@ -289,11 +287,8 @@ fn quoted_ownership_assert_incremental_parity(
   widen_continuation~ : Bool = true,
 ) -> Unit raise {
   // These controlled fixtures compare with the CommonMark reference renderer.
-  let render = (ir : @markdown.MarkdownIR) => {
-    @markdown.experimental_markdown_ir_to_commonmark_html_with_raw_html_policy(
-      ir,
-      Passthrough,
-    ).unwrap()
+  let render = (ir : @ir.Node) => {
+    @ir.to_commonmark_html_with_raw_html_policy(ir, Passthrough).unwrap()
   }
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   // Semantic attachment collection only retains observed parser views.
@@ -612,7 +607,7 @@ test "nested quoted fence edits preserve literal quote content" {
     assert_true(diagnostics.is_empty())
     assert_eq(@seam.SyntaxNode(cst).text(), changed)
     assert_eq(
-      @markdown.experimental_markdown_ir_to_commonmark_html(fresh),
+      @ir.to_commonmark_html(fresh),
       Array::make(depth, "<blockquote>\n").join("") +
       "<ul>\n<li>plain\n<pre><code>&gt; edited\n</code></pre>\n</li>\n</ul>\n" +
       Array::make(depth, "</blockquote>\n").join(""),
@@ -712,7 +707,7 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
     assert_eq(@seam.SyntaxNode(cst).text(), changed)
     let expected_start = expected.find("code\n").unwrap()
     assert_eq(
-      @markdown.experimental_markdown_ir_to_commonmark_html(fresh),
+      @ir.to_commonmark_html(fresh),
       expected[:expected_start].to_owned() +
       "edited" +
       expected[expected_start + 4:].to_owned(),
@@ -905,10 +900,7 @@ test "review 967 body and ownership edits agree across parser APIs" {
       assert_eq(@seam.SyntaxNode(cst).text(), after)
       if after == changed {
         assert_eq(
-          @markdown.experimental_markdown_ir_to_commonmark_html_with_raw_html_policy(
-            fresh,
-            Passthrough,
-          ).unwrap(),
+          @ir.to_commonmark_html_with_raw_html_policy(fresh, Passthrough).unwrap(),
           expected,
         )
       } else {
@@ -937,10 +929,7 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
     let (cst, diagnostics) = @cst.parse(source_id, current)
     assert_true(diagnostics.is_empty())
     assert_eq(@seam.SyntaxNode(cst).text(), current)
-    assert_eq(
-      @markdown.experimental_markdown_ir_to_commonmark_html(fresh),
-      expected_html,
-    )
+    assert_eq(@ir.to_commonmark_html(fresh), expected_html)
   }
 
   let body_start = source.find("foo").unwrap()
@@ -1035,7 +1024,7 @@ test "nested quoted list code at EOF invalidates on appended owned line" {
   assert_eq(updates.document_update().document().semantic_read().ir(), fresh)
   assert_eq(attachment.document(), fresh)
   assert_eq(
-    @markdown.experimental_markdown_ir_to_commonmark_html(fresh),
+    @ir.to_commonmark_html(fresh),
     "<blockquote>\n<blockquote>\n<ul>\n<li>\n<p>foo</p>\n<pre><code>one\ntwo\n</code></pre>\n</li>\n</ul>\n</blockquote>\n</blockquote>\n",
   )
   let (cst, diagnostics) = @cst.parse(source_id, appended)

@@ -2,10 +2,10 @@
 fn link_delimiter_boundary_ir(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @markdown.MarkdownIR raise {
+) -> @ir.Node raise {
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_eq(diagnostics.length(), 0)
-  @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
@@ -13,12 +13,8 @@ fn link_delimiter_boundary_ir(
 }
 
 ///|
-fn link_delimiter_boundary_commonmark_html(ir : @markdown.MarkdownIR) -> String {
-  match
-    @markdown.experimental_markdown_ir_to_commonmark_html_with_raw_html_policy(
-      ir,
-      Passthrough,
-    ) {
+fn link_delimiter_boundary_commonmark_html(ir : @ir.Node) -> String {
+  match @ir.to_commonmark_html_with_raw_html_policy(ir, Passthrough) {
     Ok(html) => html
     Err(_) => abort("Passthrough raw HTML policy rejected link delimiter IR")
   }
@@ -26,7 +22,7 @@ fn link_delimiter_boundary_commonmark_html(ir : @markdown.MarkdownIR) -> String 
 
 ///|
 fn assert_link_delimiter_boundary_has_no_raw_or_recovered(
-  node : @markdown.MarkdownIR,
+  node : @ir.Node,
 ) -> Unit raise {
   assert_false(node.is_raw())
   assert_false(node.is_recovered())
@@ -144,10 +140,10 @@ fn assert_link_delimiter_boundary_incremental_parity(
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   assert_eq(incremental_diagnostics.length(), 0)
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
-  let incremental_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let incremental_ir = @ir.from_syntax_with_diagnostics(
     source_id, incremental_syntax, incremental_diagnostics,
   )
-  let fresh_ir = @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  let fresh_ir = @ir.from_syntax_with_diagnostics(
     source_id, fresh_syntax, fresh_diagnostics,
   )
   // MarkdownIR equality includes every node origin, so this checks source
@@ -155,10 +151,7 @@ fn assert_link_delimiter_boundary_incremental_parity(
   assert_eq(incremental_ir, fresh_ir)
   assert_link_delimiter_boundary_has_no_raw_or_recovered(incremental_ir)
   assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
-  assert_eq(
-    @markdown.experimental_markdown_ir_to_mdast_json(incremental_ir),
-    @markdown.experimental_markdown_ir_to_mdast_json(fresh_ir),
-  )
+  assert_eq(@ir.to_mdast_json(incremental_ir), @ir.to_mdast_json(fresh_ir))
   assert_eq(
     link_delimiter_boundary_commonmark_html(incremental_ir),
     expected_html,

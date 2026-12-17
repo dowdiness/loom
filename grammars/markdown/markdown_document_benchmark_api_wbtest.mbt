@@ -10,7 +10,7 @@ fn markdown_document_benchmark_parse_runner(source : String) -> () -> String {
 ///|
 fn markdown_document_benchmark_semantic_read_runner(
   source : String,
-) -> () -> MarkdownIR {
+) -> () -> @ir.Node {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-read")
   let document = parse(source, source_id~)
   () => document.semantic_read().ir()
@@ -78,7 +78,7 @@ fn markdown_document_benchmark_ir_only_runner(source : String) -> () -> String {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-ir-only")
   let document = parse(source, source_id~)
   let read = document.semantic_read()
-  () => experimental_markdown_ir_to_commonmark_html(read.ir())
+  () => @ir.to_commonmark_html(read.ir())
 }
 
 ///|

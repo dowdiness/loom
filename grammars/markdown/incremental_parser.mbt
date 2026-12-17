@@ -9,7 +9,7 @@ pub suberror MarkdownUpdateError {
 /// Mutable owner of one Markdown source and its latest detached snapshot.
 pub(all) struct IncrementalParser {
   priv source_id : @diagnostic.SourceId
-  priv extensions : MarkdownExtensions
+  priv extensions : @ir.Extensions
   priv mut source : String
   priv mut document : MarkdownDocument
 }
@@ -19,7 +19,7 @@ pub(all) struct IncrementalParser {
 pub fn IncrementalParser::IncrementalParser(
   source : String,
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
-  extensions~ : MarkdownExtensions = MarkdownExtensions::none(),
+  extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> IncrementalParser {
   let document = parse(source, source_id~, extensions~)
   { source_id, extensions, source, document, }

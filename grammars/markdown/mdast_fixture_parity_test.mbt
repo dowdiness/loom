@@ -14,10 +14,10 @@ enum MdastFixtureStatus {
 }
 
 ///|
-fn MdastFixture::ir(self : MdastFixture) -> @markdown.MarkdownIR {
+fn MdastFixture::ir(self : MdastFixture) -> @ir.Node {
   let source_id = @diagnostic.SourceId("markdown-mdast-fixture:" + self.name)
   let (cst, diagnostics) = @cst.parse(source_id, self.source)
-  @markdown.experimental_markdown_ir_from_syntax_with_diagnostics(
+  @ir.from_syntax_with_diagnostics(
     source_id,
     @seam.SyntaxNode(cst),
     diagnostics,
@@ -31,9 +31,7 @@ fn canonical_mdast_fixture_json(json : Json) -> Json {
 
 ///|
 fn MdastFixture::actual_json(self : MdastFixture) -> Json {
-  canonical_mdast_fixture_json(
-    @markdown.experimental_markdown_ir_to_mdast_json(self.ir()),
-  )
+  canonical_mdast_fixture_json(@ir.to_mdast_json(self.ir()))
 }
 
 ///|

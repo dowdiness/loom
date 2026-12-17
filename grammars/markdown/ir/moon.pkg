@@ -1,0 +1,27 @@
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/seam",
+  "dowdiness/loom",
+  "dowdiness/loom/projection",
+  "dowdiness/loom/reactive",
+  "dowdiness/incr",
+  "dowdiness/text_change",
+  "dowdiness/markdown/syntax",
+  "dowdiness/markdown/ast",
+  "dowdiness/markdown/cst",
+  "dowdiness/markdown/token",
+  "dowdiness/markdown/internal/link_syntax",
+  "dowdiness/markdown/internal/unicode",
+  "dowdiness/markdown/internal/line_metrics",
+  "dowdiness/markdown/internal/inline_angle",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/immut/hashmap",
+  "moonbit-community/casefold",
+}
+
+import {
+  "dowdiness/markdown/internal/lexer",
+  "dowdiness/markdown/roles",
+  "dowdiness/loom/testing",
+  "moonbitlang/core/bench",
+} for "wbtest"

@@ -81,7 +81,7 @@ pub(all) enum MarkdownNodeView {
 /// Detached, opaque semantic node owned by one document snapshot.
 pub(all) struct MarkdownNode {
   priv document_marker : Ref[Unit]
-  priv node : MarkdownIR
+  priv node : @ir.Node
 }
 
 ///|
@@ -109,7 +109,7 @@ pub fn MarkdownNode::children(self : MarkdownNode) -> Array[MarkdownNode] {
 
 ///|
 fn markdown_reference_form_from_ir(
-  form : MarkdownIRLinkReferenceForm,
+  form : @ir.LinkReferenceForm,
 ) -> MarkdownReferenceForm {
   match form {
     InlineLinkForm => Inline
@@ -120,9 +120,9 @@ fn markdown_reference_form_from_ir(
 }
 
 ///|
-fn markdown_node_view_from_ir(view : MarkdownIRView) -> MarkdownNodeView {
+fn markdown_node_view_from_ir(view : @ir.View) -> MarkdownNodeView {
   match view {
-    MarkdownIRView::Document => MarkdownNodeView::Document
+    @ir.View::Document => MarkdownNodeView::Document
     Heading(depth~) => MarkdownNodeView::Heading(depth~)
     Paragraph => MarkdownNodeView::Paragraph
     BlockQuote => MarkdownNodeView::BlockQuote
@@ -175,7 +175,7 @@ fn markdown_node_view_from_ir(view : MarkdownIRView) -> MarkdownNodeView {
     HardBreak(surface~) =>
       MarkdownNodeView::HardBreak(
         form=match surface {
-          MarkdownIRHardBreakSurface::TrailingSpaces(count) =>
+          @ir.HardBreakSurface::TrailingSpaces(count) =>
             MarkdownHardBreakForm::TrailingSpaces(count)
           Backslash => MarkdownHardBreakForm::Backslash
         },
