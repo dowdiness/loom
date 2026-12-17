@@ -1,82 +1,55 @@
 # Architecture Overview
 
-See also: [pipeline](pipeline.md) | [seam model](seam-model.md) | [generic parser](generic-parser.md)
+Loom is an incremental, lossless parser workspace organized into three core layers. Dependencies flow strictly downward so lower packages stay small and reusable.
 
-## Layer Diagram
+1. **CST storage (`core/seam`)**: immutable, offset-free syntax trees and positioned views.
+2. **Parser engine (`core/loom`)**: edit-aware lexing, subtree reuse, error recovery, and reactive caching.
+3. **Grammars and apps (`grammars/`, `examples/`)**: concrete languages built on `Language[T, K]`.
+
+Small standalone libraries (`libs/` and `vendor/incr`) sit underneath to provide diagnostics, text edits, Unicode segmentation, pretty-printing, and reactive cells.
+
+## How the Layers Fit Together
+
+### 1. CST Storage (`core/seam`)
+
+Storing absolute offsets inside tree nodes breaks sharing whenever earlier text changes. `seam` splits the tree into offset-free green nodes (`@seam.CstNode`) and on-demand positioned views (`@seam.SyntaxNode`). Unchanged subtrees survive edits without copying.
+
+### 2. Incremental Engine (`core/loom`)
+
+A language provides one `@loom.Language[T, K]` combining a `@loom.Lexer[T]` and a parse function over `@loom.SyntaxContext[T, K]`. From that definition, Loom runs edit-aware lexing, $O(1)$ subtree reuse, and error recovery, returning a coherent `@loom.ParseSnapshot`.
+
+Two optional subpackages sit on top of the engine:
+
+- `dowdiness/loom/reactive`: `@reactive.ReactiveParser` connects `Parser` to `dowdiness/incr` so downstream analyses skip work when structural `Eq` holds, and `watch_semantic` retains a last-good model during syntax errors.
+- `dowdiness/loom/projection`: `IdentityBaseline[Id]` preserves stable IDs on projected leaves across edits.
+
+### 3. Grammars (`grammars/`) and Examples (`examples/`)
+
+Each grammar demonstrates a different Loom capability, from simple stateless lexing (`json`, `lambda`) to chunked stateful lexing (`markdown`), external batch lexers (`moonbit`), and truncation recovery (`jsx`).
+
+## Verification Boundaries
+
+- `scripts/check-deps.sh` enforces downward-only imports across all modules.
+- `@testing.assert_changes_match_full_parse` verifies that incremental parses match full reparses in both CST and diagnostics.
+
+## Workspace Reference
 
 ```
-                        +-----------------------+
-                        |     Edit Protocol     |
-                        |  (apply, get_tree)    |
-                        +-----------+-----------+
-                                    |
-                        +-----------v-----------+
-                        |   Incremental Engine  |
-                        |   - Damage tracking   |
-                        |   - Reuse decisions   |
-                        |   - Orchestration     |
-                        +-----------+-----------+
-                                    |
-                  +-----------------+------------------+
-                  |                                    |
-       +----------v----------+            +-----------v-----------+
-       |  Incremental Lexer  |            |  Incremental Parser   |
-       |  - Token buffer     |            |  - Subtree reuse at   |
-       |  - Edit-aware       |            |    grammar boundaries |
-       |  - Only re-lex      |            |  - Checkpoint-based   |
-       |    damaged region   |            |    validation         |
-       +----------+----------+            +-----------+-----------+
-                  |                                    |
-       +----------v----------+            +-----------v-----------+
-       |    Token Buffer     |            |   Green Tree (CST)    |
-       |  - Contiguous array |            |  - Immutable nodes    |
-       |  - Position-tracked |            |  - Structural sharing |
-       |  - Cheaply sliceable|            |  - Lossless syntax    |
-       +---------------------+            +-----------+-----------+
-                                                      |
-                                          +-----------v-----------+
-                                          |   Red Tree (Facade)   |
-                                          |  - Absolute positions |
-                                          |  - Parent pointers    |
-                                          |  - On-demand          |
-                                          +-----------+-----------+
-                                                      |
-                                          +-----------v-----------+
-                                          |   Typed AST (Lazy)    |
-                                          |  - Semantic analysis  |
-                                          |  - Derived from CST   |
-                                          +-----------+-----------+
-                                                      |
-                                          +-----------v-----------+
-                                          |   Error Recovery      |
-                                          |  - Integrated in      |
-                                          |    parser loop        |
-                                          |  - Sync point based   |
-                                          |  - Multiple errors    |
-                                          +-----------------------+
+grammars/  lambda, json, markdown, moonbit, css, html, jsx
+examples/  json-settings, graph-dsl
+tools/     loomgen
+   │
+   ▼
+core/      loom (engine, reactive, projection, testing) → seam (CST)
+   │
+   ▼
+libs/      diagnostic/{core,moji,pretty}, text-change, moji, pretty, viz
+vendor/    incr
 ```
 
-## Module Layout
+## Next Steps
 
-The implementation is split across four MoonBit modules:
-
-- **`dowdiness/seam`** (`seam/`) — language-agnostic CST: `CstNode`, `SyntaxNode`, `EventBuffer`
-- **`dowdiness/incr`** (`incr/`) — reactive cells: `Input`, `Derived`
-- **`dowdiness/loom`** (`loom/`) — generic parser framework: `core`, `pipeline`, `incremental`, `projection`, `grammar`, `viz`; root exports `Grammar`, `new_imperative_parser`, `new_parser` (unified reactive wrapper post Stage 6)
-- **`dowdiness/lambda`** (`examples/lambda/`) — lambda calculus example: tokenizer, grammar, AST, benchmarks
-
-`loom` depends on `seam` and `incr`. `dowdiness/lambda` depends on `loom` and `seam` via path deps.
-
-## Architectural Principles
-
-1. **No dead infrastructure.** Every cache, buffer, and data structure must be read by something during the parse pipeline. If it's not read, it doesn't exist.
-
-2. **Immutability enables sharing.** Green tree nodes are immutable. When nothing changed, the old node IS the new node - not a copy, the same pointer. This is the foundation of incremental reuse.
-
-3. **Separation of structure and position.** Green tree nodes store widths (relative sizes). Red tree nodes compute absolute positions on demand. This means structural identity is independent of position - moving a subtree doesn't invalidate it.
-
-4. **Incremental lexing is the first real win.** Re-tokenizing only the damaged region, then splicing into the existing token buffer, gives the parser unchanged tokens for free.
-
-5. **Subtree reuse at grammar boundaries.** Recursive descent can't validate arbitrary nodes like LR parsers, but it CAN check, at a grammar boundary: kind match + leading token context + trailing token context + no damage overlap. All four must pass to skip parsing and reuse. The trailing context check is essential because a node's parse can depend on what follows it (see Phase 4, section 4.2.1).
-
-6. **Error recovery is part of the parser, not around it.** The parser must be able to record an error, synchronize to a known point, and continue parsing the rest of the input.
+- [Parse Pipeline](pipeline.md) — trace one edit from `ChangeSet` to `ParseSnapshot`
+- [Seam Two-Tree Model](seam-model.md) — green/red tree invariants and edge cases
+- [Generic Parser Core](generic-parser.md) — writing a `Language[T, K]`
+- [Choosing a Parser](../api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `ReactiveParser`

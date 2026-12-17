@@ -1,92 +1,53 @@
 # Parse Pipeline
 
-A description of how source text flows through the parser to produce the final AST, including the incremental pipeline built on top of the canonical pipeline.
+When a file changes from `let x = 1\nlet y = 2` to `let x = 42\nlet y = 2`, Loom runs four steps:
 
-## Canonical Pipeline
+1. **Validate and re-lex** only the edited range.
+2. **Parse with reuse**, splicing untouched subtrees from the previous CST.
+3. **Publish a `ParseSnapshot`** bundling the new source, tree, and diagnostics.
+4. **Update downstream views** (direct queries, `CstFold`, or `ReactiveParser`).
 
-```
-Source string → Lexer → EventBuffer → CstNode (CST) → SyntaxNode → Term
-                                                           (via typed views)
-```
+In this edit, `let x = 42` reparses while the entire `let y = 2` subtree is reused untouched.
 
-Each stage has a distinct responsibility and output type:
+## 1. Validate and Re-lex
 
-1. **Lexer** — tokenizes the source string into a typed token stream
-2. **CST Parser** — emits `ParseEvent`s into an `EventBuffer`; `build_tree()` constructs the immutable `CstNode` tree
-3. **SyntaxNode** — wraps the `CstNode` to add absolute UTF-16 code-unit positions on demand
-4. **Conversion** — `syntax_node_to_term` walks `SyntaxNode` using typed view structs (`LambdaExprView`, `AppExprView`, etc.) to produce a `Term` directly; no intermediate `AstNode` type
+`@loom.Parser::apply_changes` checks that the `@text_change.ChangeSet` base length matches the current source. A mismatch raises `@loom.SourceMismatch` without mutating state.
 
-## Incremental Pipeline
+Next, Loom computes the damaged UTF-16 range and updates the token stream (`TokenInfo[T]` plus parallel start offsets):
 
-The incremental pipeline publishes a coherent parse snapshot and read-only derived views on top of the canonical pipeline:
+- **`Lexer::Stateless`** keeps prefix tokens, re-lexes across the damaged span, and splices back into the previous stream once boundaries realign.
+- **`Lexer::Stateful`** tracks mode `M : Eq` and stops only when both offset and mode match the previous stream. An unclosed `/*` or code fence naturally re-lexes forward until the mode converges or EOF is reached.
+- **`Lexer::Batch`** runs the whole-file tokenizer to build a `@loom.LexResult[T]`, leaving reuse to the parser stage.
 
-```
-Input[ParseSnapshot[Ast]] → Derived[ParseSnapshot[Ast]]
-                         ↘ Derived[String]
-                         ↘ Derived[SyntaxNode]
-                         ↘ Derived[Ast]
-                         ↘ Derived[DiagnosticSet]
-```
+Lexer errors (`Invalid`, `Incomplete`) are stored in `@loom.DiagnosticSet` so parsing still proceeds.
 
-- `Input[ParseSnapshot[Ast]]` holds the current parse products. `set_source` and `apply_edit` update it inside `Runtime::batch`.
-- `Derived[SyntaxNode]`, `Derived[Ast]`, and the other views re-run only when the snapshot changes. Structurally identical outputs skip downstream work through `Eq` backdating.
+## 2. Parse with Subtree Reuse
 
-A `TokenStage` derived cell between source and CST went through a remove→reintroduce→remove cycle: removed 2026-02-27 as vacuous (whitespace-preserving lexer always shifts positions), reintroduced 2026-03-15 with trivia-insensitive equality, then removed again as part of the Stage 6 `ReactiveParser` consolidation on 2026-04-17. The unified `Parser[Ast]` does not use a `TokenStage`. See ADRs [`2026-02-27-remove-tokenStage-memo.md`](../decisions/2026-02-27-remove-tokenStage-memo.md), [`2026-03-15-reintroduce-token-stage-memo.md`](../decisions/2026-03-15-reintroduce-token-stage-memo.md), and the superseding [`2026-04-17-unified-parser-proposal.md`](../decisions/2026-04-17-unified-parser-proposal.md).
+`SyntaxContext[T, K]` runs the grammar while tracking a reuse cursor over the previous CST and the damage window.
 
-## Stage Details
+At each `ctx.node(kind, body)`, Loom checks whether the old tree has a candidate node where:
 
-### Lexer (`examples/lambda/src/lexer/`)
+1. `kind` matches.
+2. Its span and any lookahead tokens it read lie outside the damaged window.
+3. Its leading tokens match the new stream in kind and text.
+4. The active `@loom.ReuseScope` matches.
 
-Character-by-character scanning producing `Array[TokenInfo[Token]]`:
+On a hit, Loom calls `@seam.TreeBuilder::reuse_node` and skips `body`. On a miss, `body` runs normally. Because `@seam.CstNode` stores no absolute start offset, the reused `let y = 2` node needs zero rewriting even though its offset shifted right by one code unit.
 
-- **Whitespace handling** — preserves whitespace as trivia tokens for lossless round-tripping
-- **Keyword recognition** — identifies reserved words (`fn`, `let`, `if`, `then`, `else`)
-- **Number parsing** — reads multi-digit integers as a single integer token
-- **Identifier reading** — supports alphanumeric variable names starting with a letter
-- **Diagnostic legacy tokens** — still tokenizes legacy `λ`/`\` so the parser can report rejected old syntax
+## 3. Publish a `ParseSnapshot`
 
-### CST Parser (`examples/lambda/src/cst_parser.mbt`)
+Loom wraps the root `CstNode` in a `@seam.SyntaxNode` at offset `0`, merges lexer and parser diagnostics, increments `revision`, and returns a `@loom.ParseSnapshot`. Source text, syntax tree, and diagnostics always come from one consistent parse.
 
-Produces a lossless CST using the event buffer pattern (see [seam-model.md](seam-model.md) for the event stream model):
+## 4. Update Downstream Views
 
-- Grammar functions call `ctx.start_node(kind)` / `ctx.emit_token(kind)` / `ctx.finish_node()`
-- `ctx.mark()` / `ctx.start_at(mark, kind)` enable retroactive wrapping for binary expressions and function application
-- `build_tree()` replays the flat `EventBuffer` to construct the immutable `CstNode` tree
-- All whitespace is preserved as `WhitespaceToken` nodes, keeping the CST lossless
+Choose how much caching you need on top of `ParseSnapshot`:
 
-### SyntaxNode (`seam/syntax_node.mbt`)
+- **Direct `SyntaxNode` traversal**: query spans or tokens on demand (`find_at`, `token_at_offset`, `tight_span`).
+- **`@loom.CstFold[Ast]`**: folds `@seam.CstNode` bottom-up and caches results by green node equality.
+- **`@reactive.ReactiveParser`**: publishes the snapshot into `dowdiness/incr` so derived views (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) skip downstream work when structural `Eq` holds.
 
-Ephemeral positioned view over a `CstNode`:
+## Further Reading
 
-- Computes absolute UTF-16 code-unit offsets from the CST's cumulative text lengths by summing sibling text lengths
-- Maintains parent pointers for upward traversal
-- Created on demand; not stored persistently
-- `children()` returns a lazy iterator; positions are never cached in the `CstNode`
-
-### CST-to-Term Conversion (`examples/lambda/src/term_convert.mbt`)
-
-Converts the CST to `Term` directly via typed `SyntaxNode` views — no intermediate `AstNode` type:
-
-- `syntax_node_to_term(SyntaxNode) -> Term` — entry point for single-expression parse
-- `syntax_node_to_source_file_term(SyntaxNode) -> Term` — entry point for multi-expression files; right-folds top-level `let` definitions into nested `Let` terms
-- Typed view structs (`LambdaExprView`, `AppExprView`, `LetDefView`, etc.) provide structured access to child nodes without pattern-matching raw `SyntaxKind` enums
-- `ParenExpr` nodes are unwrapped transparently; parentheses affect grouping but do not appear in `Term`
-- Error nodes produce `Term::Error(String)` rather than sentinel values
-
-### Pretty Printer (`examples/lambda/src/ast/`)
-
-`print_term` traverses the `Term` AST and reconstructs source text:
-
-- Adds parentheses for unambiguous output (may add extra parens beyond the minimum needed)
-- Uses `(params) => …` for anonymous functions and `fn name(params) { … }` for named definitions
-- Emits brace blocks when a lambda/function body contains local definitions
-- Infix notation for binary operations
-- Natural keyword formatting for conditionals: `if … then … else …`
-
-Example round-trip:
-
-```moonbit
-let ast = parse("(x) => { let y = x; y }")
-let output = print_term(ast)
-// "(x) => { let y = x\ny }"
-```
+- [Seam Two-Tree Model](seam-model.md)
+- [Generic Parser Core](generic-parser.md)
+- [Choosing a Parser](../api/choosing-a-parser.md)

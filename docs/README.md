@@ -17,7 +17,7 @@ New to loom? Read in this order:
 2. [../CONTEXT.md](../CONTEXT.md) — canonical parser-core ownership vocabulary
 3. [../core/loom/README.md](../core/loom/README.md) — `dowdiness/loom` package: install, Quick Start, public API
 4. [architecture/overview.md](architecture/overview.md) — layer diagram and architectural principles
-5. [api/choosing-a-parser.md](api/choosing-a-parser.md) — `Parser` vs `ImperativeParser`
+5. [api/choosing-a-parser.md](api/choosing-a-parser.md) — choosing between `parse_once`, `Parser`, and `ReactiveParser`
 6. [../grammars/lambda/](../grammars/lambda/) — a complete grammar as reference
 
 Going deeper:
@@ -32,7 +32,7 @@ Framework-level:
 - [../libs/diagnostic/core/README.mbt.md](../libs/diagnostic/core/README.mbt.md) — parser-independent structured diagnostics, source resolution, rendering, and fixes
 - [../libs/diagnostic/moji/README.mbt.md](../libs/diagnostic/moji/README.mbt.md) — opt-in grapheme-aware display-cell rendering for structured diagnostics
 - [../libs/diagnostic/pretty/README.mbt.md](../libs/diagnostic/pretty/README.mbt.md) — opt-in width-aware Unicode report layouts with semantic annotations
-- [api/choosing-a-parser.md](api/choosing-a-parser.md) — when to reach for `ImperativeParser` directly instead of the unified `Parser[Ast]`
+- [api/choosing-a-parser.md](api/choosing-a-parser.md) — choosing between `Language::parse_once`, `@loom.Parser`, and `@reactive.ReactiveParser`
 - [api/loom-api-specification.md](api/loom-api-specification.md) — MoonBit 1.0 `loom` API specification
 - [api/api-contract.md](api/api-contract.md) — `Parser[Ast]` API contract and stability guarantees
 - [api/imperative-api-contract.md](api/imperative-api-contract.md) — `ImperativeParser` API contract
@@ -64,7 +64,7 @@ Understanding how the layers fit together. Principles only — no specific types
 - [superpowers/specs/2026-08-02-markdown-local-unresolved-block-design.md](superpowers/specs/2026-08-02-markdown-local-unresolved-block-design.md) — accepted private unresolved block-lowering seam for relative origins, per-label reference dependencies, and lazy keyed MarkdownIR reuse
 - [architecture/language.md](architecture/language.md) — grammar, syntax, Token/Term data types
 - [architecture/seam-model.md](architecture/seam-model.md) — `CstNode`/`SyntaxNode` two-tree model
-- [architecture/generic-parser.md](architecture/generic-parser.md) — `LanguageSpec`, `ParserContext` API
+- [architecture/generic-parser.md](architecture/generic-parser.md) — authoring grammars with `Language[T, K]` and `SyntaxContext[T, K]`
 - [architecture/goal-token-source.md](architecture/goal-token-source.md) — low-level opt-in parser-directed goal tokenization overlay on TokenBuffer; explicit goal caches/steps, invalidation, and reuse-suppression, with no standard Grammar/factory auto-wiring
 - [architecture/lexer-guidelines.md](architecture/lexer-guidelines.md) — preferred lexer cursor, `StringView`, and Unicode-safe offset patterns
 - [architecture/polymorphism-patterns.md](architecture/polymorphism-patterns.md) — choosing between generic, trait object, struct-of-closures, defunctionalization
@@ -243,9 +243,9 @@ Each example demonstrates a different `@loom.Language` feature axis:
 
 - [../grammars/css/](../grammars/css/) — `#loom.rule` EBNF syntax `~` (Emit), `!` (EmitOr), `@until` (ErrorUntil) with parity-verified CSS declaration-list grammar
 - [../grammars/lambda/README.mbt.md](../grammars/lambda/README.mbt.md) — typed `SyntaxNode` views, classical recursive descent
-- [../grammars/json/README.mbt.md](../grammars/json/README.mbt.md) — step-based total lexing + `block_reparse_spec`
+- [../grammars/json/README.mbt.md](../grammars/json/README.mbt.md) — `Lexer::Stateless`, `CstFold`, and pretty-printing
 - [../examples/json-settings/README.mbt.md](../examples/json-settings/README.mbt.md) — checked last-good semantic projection attachment (pure derived + imperative `settle`)
-- [../grammars/markdown/README.mbt.md](../grammars/markdown/README.mbt.md) — mode-aware lexing via `ModeLexer`
+- [../grammars/markdown/README.mbt.md](../grammars/markdown/README.mbt.md) — CommonMark 0.31.2 parser with `StatefulLexer::chunked`, detached `Document`, and `IncrementalParser`
 - [../grammars/jsx/README.mbt.md](../grammars/jsx/README.mbt.md) — streaming-prefix error recovery, truncation-preserving lexer/parser/AST (canopy JSX plan Phase 1)
 - [../grammars/moonbit/README.md](../grammars/moonbit/README.md) — official MoonBit lexer adapter + coarse Loom CST skeleton
 - [../examples/graph-dsl/README.mbt.md](../examples/graph-dsl/README.mbt.md) — source-map/token-role graph authoring example with graph-operation lowering
@@ -253,8 +253,8 @@ Each example demonstrates a different `@loom.Language` feature axis:
 
 ### Sibling Utility Modules
 
-- [../libs/text-change/README.md](../libs/text-change/README.md) — pure contiguous text-change utilities (migrated from canopy 2026-05, #147)
-- [../libs/moji/README.md](../libs/moji/README.md) — UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed (migrated from canopy 2026-05, #147)
+- [../libs/text-change/README.md](../libs/text-change/README.md) — pure contiguous text-change utilities (`ChangeSet`, `TextChange`)
+- [../libs/moji/README.md](../libs/moji/README.md) — UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed
 
 ### Active Plans
 

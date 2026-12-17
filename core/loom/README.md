@@ -1,180 +1,86 @@
-# dowdiness/loom
+# `dowdiness/loom`
 
-Generic incremental parser framework for MoonBit.
+Loom is an incremental CST parser framework for MoonBit. When source text changes, it re-lexes the edited span, reuses untouched subtrees from the previous parse, and returns a lossless tree with diagnostics.
 
-`loom` turns `Grammar[T, K, Ast]` or `SyntaxGrammar[T, K]` values into
-incremental parsers that give you edit-aware lexing, a lossless green tree
-(CST), validated CST subtree reuse at grammar boundaries, error recovery, and
-reactive pipelines published as [`@incr`](../../vendor/incr) input / derived cells.
+Every grammar plugs in through one `Language[T, K]` value. You parse it once with `parse_once`, update it across edits with `Parser`, or connect it to reactive cells with `ReactiveParser`.
 
-> **Status:** framework stable. See [../../ROADMAP.md](../../ROADMAP.md) for
-> in-flight work.
+## Parsing and Editing
 
-## Install
+Start from an existing `Language[T, K]`:
 
-Add to your `moon.mod.json`:
+```mbt nocheck
+let source_id = @diagnostic.SourceId("calc.src")
+let parser = @loom.Parser(source_id, "1 + 2 + 3", language)
 
-```json
-{
-  "deps": {
-    "dowdiness/loom": "0.1.0",
-    "dowdiness/seam": "0.1.0",
-    "dowdiness/incr": "0.1.0"
+let snap = parser.apply_changes(changes)
+// snap.syntax      : @seam.SyntaxNode
+// snap.diagnostics : @loom.DiagnosticSet
+// snap.reuse_count : Int32
+```
+
+Every parse returns a `ParseSnapshot`. Its source string, syntax tree, and diagnostics always come from the same revision. Use `replace_source(new_source)` when you do not have a `@text_change.ChangeSet`, or `language.parse_once(source_id, source)` when you only need a single parse.
+
+## Defining a `Language`
+
+Building your own grammar takes three small pieces.
+
+**1. Kind traits.** Map your token enum `T` and syntax-kind enum `K` to `@seam.ToRawKind`, then tell Loom which tokens are trivia, EOF, or errors:
+
+```mbt nocheck
+pub impl @loom.TokenKinds for Token with eof() { Eof }
+pub impl @loom.TokenKinds for Token with error() { Error }
+pub impl @loom.TokenKinds for Token with trivia() { [Whitespace] }
+
+pub impl @loom.SyntaxKinds for SyntaxKind with root() { SourceFile }
+pub impl @loom.SyntaxKinds for SyntaxKind with error() { ErrorNode }
+```
+
+**2. Lexer.** Scan one token at a time from the remaining `StringView`:
+
+```mbt nocheck
+fn lex_step(view : StringView) -> @loom.LexStep[Token] {
+  match view {
+    [' ', ..] => @loom.LexStep::Token(Whitespace, len=1)
+    ['+', ..] => @loom.LexStep::Token(Plus, len=1)
+    ['0'..='9', ..] => @loom.LexStep::Token(Number, len=scan_digits(view))
+    [] => @loom.LexStep::Done
+    _ => @loom.LexStep::Invalid(offset=0, len=1, message="unexpected character")
   }
 }
 ```
 
-`seam` owns the CST types and `incr` is the reactive runtime `loom`
-publishes into. All three ship together.
-
-## Quick Start
+**3. Parse function.** Wrap productions in `ctx.node`. Loom checks the previous CST before running the closure and splices an untouched node straight into the new tree when its tokens still match. For left-associative operators, wrap the previous marker with `ctx.wrap`:
 
 ```mbt nocheck
-// Any grammar value works — the lambda example is a complete reference
-// implementation of Grammar[T, K, Ast].
-let source_id = @loom.SourceId("quick-start-document")
-let parser = @loom.new_parser(
-  source_id,
-  "λx.x + 1",
-  @lambda.lambda_grammar,
-)
+fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+  let mut lhs = ctx.node(NumberExpr, fn() { ctx.expect(Number, as_=NumberToken) })
+  while ctx.at(Plus) {
+    lhs = ctx.wrap(lhs, AddExpr, fn() {
+      ctx.bump(PlusToken)
+      let _ = ctx.node(NumberExpr, fn() { ctx.expect(Number, as_=NumberToken) })
+    })
+  }
+}
 
-// Read the parsed AST outside the reactive graph.
-let term = parser.ast().read_or_abort()
-
-// Whole-source reset (simplest update path):
-parser.set_source("λx.x + 2")
-
-// Edit-driven update: TokenBuffer splice + validated CST subtree reuse.
-let edit = @loom.Edit::new(0, 0, 1)          // start, old_len, new_len
-parser.apply_edit(edit, " λx.x + 2")
-
-// One atomic editor-neutral transition in original-source UTF-16 coordinates.
-// `new_source` is authoritative; the ChangeSet must reproduce it exactly.
-parser.apply_changes(changes, new_source)
-
-// Diagnostics are published as a reactive cell.
-let diagnostics = parser.diagnostics().read_or_abort()
-```
-
-For CST/diagnostics-only integrations, use `SyntaxGrammar` and
-`new_syntax_parser`:
-
-```mbt nocheck
-let source_id = @loom.SourceId("syntax-only-document")
-let parser = @loom.new_syntax_parser(source_id, source, syntax_grammar)
-let syntax = parser.syntax_tree().read_or_abort()
-let diagnostics = parser.diagnostics().read_or_abort()
-```
-
-Allocate or receive a `SourceId` at the document/provider boundary and keep it
-stable across edits to that source. Do not derive it from the source text or a
-diagnostic message. `DiagnosticOrigin` identifies the producer (for example,
-the parser or lexer); it is not a source-file identity. Diagnostic locations
-are styled labels whose `SourceSpan` pairs a source ID with a half-open UTF-16
-code-unit range. Diagnostics do not own source text; the caller's source
-resolver supplies a `SourceSnapshot` for the matching source ID. The portable
-value, rendering, and fix APIs are defined by the standalone
-[`dowdiness/diagnostic`](../../libs/diagnostic/core/) module and re-exported by Loom.
-
-See [`grammars/lambda`](../../grammars/lambda/) for the full grammar used above.
-For smaller references, see [`grammars/json`](../../grammars/json/),
-[`grammars/markdown`](../../grammars/markdown/), and
-[`grammars/moonbit`](../../grammars/moonbit/).
-
-## Public API (one import)
-
-```mbt nocheck
-// Consumers
-@loom.Parser              // reactive parser handle with an AST view
-@loom.SyntaxParser        // reactive CST/diagnostics handle, no AST required
-@loom.SyntaxSnapshot      // source-id/source/syntax/diagnostics/reuse snapshot
-@loom.ParserUpdateError   // recoverable ChangeSet/source mismatch
-@loom.ImperativeParser    // lower-level edit-driven engine
-@loom.new_parser          // build Parser[Ast] from a Grammar
-@loom.new_syntax_parser   // build SyntaxParser from a SyntaxGrammar
-@loom.new_imperative_parser
-@loom.Edit                // edit descriptor (start, old_len, new_len)
-@loom.Diagnostic
-@loom.DiagnosticLabel
-@loom.DiagnosticOrigin    // producer identity, distinct from SourceId
-@loom.LabelStyle          // Primary or Secondary
-@loom.SourceId            // stable source identity
-@loom.SourceSpan          // SourceId + half-open UTF-16 TextRange
-
-// Grammar authors
-@loom.Grammar             // grammar description with AST fold
-@loom.SyntaxGrammar       // grammar description without AST fold
-@loom.LanguageSpec        // token-level hooks
-@loom.LocatedToken        // external positioned lexer adapter input
-@loom.ParserContext       // parse combinators
-@loom.CstNode             // immutable green tree
-@loom.SyntaxNode          // positioned CST view
-@loom.AstView             // typed view trait
-@loom.CstFold             // memoized CST → AST
-
-// Authoring projection helpers
-@loom.ProjectionIdentityBaseline
-@loom.ProjectionIdentityTracker
-@loom.ProjectionLeaf
-@loom.StableProjectionLeaf
-@loom.ProjectionStringIdAllocator
-@loom.realign_projection_identities
-@loom.realign_projection_items
-
-// Test support
-@loom.assert_incremental_edit_matches_full_parse
-```
-
-Full signatures: [`pkg.generated.mbti`](pkg.generated.mbti).
-
-## Choosing a Parser
-
-Use **`Parser[Ast]`** when callers need an AST view. Use **`SyntaxParser`**
-when callers only need CST/diagnostics, or when the AST is not naturally `Eq`.
-Both handles support `apply_edit`, validated atomic `apply_changes`, and
-`set_source`. Both publish `@incr` cells that downstream `Derived` cells can
-compose with.
-
-Reach for `ImperativeParser` only when you do not need the reactive graph.
-
-See [`docs/api/choosing-a-parser.md`](../../docs/api/choosing-a-parser.md)
-for the full decision.
-
-## Incremental-vs-Full Parse Tests
-
-When a language example exercises an optimized incremental path, compare the
-incremental result against a fresh full parse of the edited source. The shared
-test helper checks both the CST and structured diagnostics, then returns the
-incremental reuse count for optional optimization assertions:
-
-```mbt nocheck
-let reuse_count = @loom.assert_incremental_edit_matches_full_parse(
-  source_id,
-  "case label for failure messages",
-  old_source,
-  edit,
-  new_source,
-  my_syntax_grammar,
+pub let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
+  lexer=@loom.Lexer::Stateless(lex_step),
+  parse=parse_expr,
 )
 ```
 
-If you have an AST grammar, pass `my_grammar.to_syntax_grammar()` so the
-helper stays focused on CST and diagnostics. Layer AST or rendered-output
-assertions at the call site when a grammar exposes a useful semantic value. Use
-reuse-count assertions only when the test is intentionally proving that a
-specific optimized path fired, such as block reparse or sibling reuse. For
-ordinary correctness tests, avoid asserting reuse counts: they are sensitive to
-valid implementation changes in reuse thresholds, grammar boundaries, and
-relexing strategy.
+## When You Need More
 
-## Learn More
+Add these only as your use case grows:
 
-- [Docs index](../../docs/README.md) — navigation for everything below
-- [Architecture overview](../../docs/architecture/overview.md) — layer
-  diagram and design principles
-- [ROADMAP](../../ROADMAP.md) — phase status and what is next
+- **Memoized AST folding (`CstFold[Ast]`)**: lowers `@seam.CstNode` to an AST bottom-up and caches results by green node equality, skipping untouched subtrees.
+- **Reactive queries (`dowdiness/loom/reactive`)**: `@reactive.ReactiveParser` wraps `Parser` in `dowdiness/incr` cells (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) and adds `watch_semantic(...)` to keep a last-good model during syntax errors.
+- **Stable leaf IDs (`dowdiness/loom/projection`)**: `IdentityBaseline[Id]` preserves IDs across edits for outlines, headings, or diagram nodes.
+- **Incremental parity tests (`dowdiness/loom/testing`)**: `@testing.assert_changes_match_full_parse` checks that an incremental edit matches a full parse in both CST and diagnostics.
 
-## License
+## Guides
 
-Apache-2.0.
+- [Architecture Overview](../../docs/architecture/overview.md) — how the workspace modules fit together
+- [Generic Parser Core](../../docs/architecture/generic-parser.md) — stateful lexers, lookahead, recovery, and `ReuseScope`
+- [Parse Pipeline](../../docs/architecture/pipeline.md) — what happens step by step on an edit
+- [Choosing a Parser](../../docs/api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `ReactiveParser`
+- [Full API Specification](../../docs/api/loom-api-specification.md) | [`pkg.generated.mbti`](pkg.generated.mbti)
