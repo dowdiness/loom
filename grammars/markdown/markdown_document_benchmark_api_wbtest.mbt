@@ -49,7 +49,7 @@ fn markdown_document_benchmark_local_rewrite_runner(
     [_heading, paragraph, ..] =>
       match paragraph.children() {
         [link] =>
-          match document.selection(link, kind=SelectionKind::Destination) {
+          match document.selection(link, SelectionKind::Destination) {
             Some(selection) => selection
             None => abort("source-bound local-rewrite target missing")
           }
@@ -57,7 +57,7 @@ fn markdown_document_benchmark_local_rewrite_runner(
       }
     _ => abort("source-bound local-rewrite paragraph missing")
   }
-  () => selection.rewrite(replacement_text="https://changed.test")
+  () => selection.rewrite("https://changed.test")
 }
 
 ///|

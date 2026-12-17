@@ -18,6 +18,12 @@ pub fn Node::view(self : Node) -> @ir.View {
 }
 
 ///|
+/// Return the byte-offset source origin of this node.
+pub fn Node::origin(self : Node) -> @ir.Origin {
+  self.node.origin()
+}
+
+///|
 /// Return detached opaque child nodes.
 pub fn Node::children(self : Node) -> ReadOnlyArray[Node] {
   ReadOnlyArray::from_iter(

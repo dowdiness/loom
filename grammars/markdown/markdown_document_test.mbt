@@ -462,35 +462,35 @@ test "MarkdownSemanticRead selections rewrite only their read snapshot" {
     "expected autolink",
   )
   let heading_selection = markdown_document_test_expect_selection(
-    read.selection(heading, kind=@markdown.SelectionKind::Content),
+    read.selection(heading, @markdown.SelectionKind::Content),
     "expected heading content selection",
   )
   let destination_selection = markdown_document_test_expect_selection(
-    read.selection(link, kind=@markdown.SelectionKind::Destination),
+    read.selection(link, @markdown.SelectionKind::Destination),
     "expected link destination selection",
   )
   let title_selection = markdown_document_test_expect_selection(
-    read.selection(link, kind=@markdown.SelectionKind::Title),
+    read.selection(link, @markdown.SelectionKind::Title),
     "expected link title selection",
   )
   let display_selection = markdown_document_test_expect_selection(
-    read.selection(autolink, kind=@markdown.SelectionKind::AutolinkDisplay),
+    read.selection(autolink, @markdown.SelectionKind::AutolinkDisplay),
     "expected autolink display selection",
   )
   assert_eq(
-    heading_selection.rewrite(replacement_text="new"),
+    heading_selection.rewrite("new"),
     "# new\n\n[link](https://example.test \"title\")\n\n<https://example.org>\n",
   )
   assert_eq(
-    destination_selection.rewrite(replacement_text="https://changed.test"),
+    destination_selection.rewrite("https://changed.test"),
     "# old\n\n[link](https://changed.test \"title\")\n\n<https://example.org>\n",
   )
   assert_eq(
-    title_selection.rewrite(replacement_text="new title"),
+    title_selection.rewrite("new title"),
     "# old\n\n[link](https://example.test \"new title\")\n\n<https://example.org>\n",
   )
   assert_eq(
-    display_selection.rewrite(replacement_text="changed.example"),
+    display_selection.rewrite("changed.example"),
     "# old\n\n[link](https://example.test \"title\")\n\n<changed.example>\n",
   )
 }
@@ -503,7 +503,7 @@ test "MarkdownSemanticRead selections cover whole nodes and missing targets" {
   )
   let root = read.root()
   assert_true(
-    read.selection(root, kind=@markdown.SelectionKind::WholeNode) is Some(_),
+    read.selection(root, @markdown.SelectionKind::WholeNode) is Some(_),
   )
   let heading = markdown_document_test_expect_node(
     markdown_document_test_find_heading(root),
@@ -514,23 +514,18 @@ test "MarkdownSemanticRead selections cover whole nodes and missing targets" {
     "expected link",
   )
   assert_true(
-    read.selection(link, kind=@markdown.SelectionKind::WholeNode) is Some(_),
+    read.selection(link, @markdown.SelectionKind::WholeNode) is Some(_),
   )
   assert_true(
-    read.selection(heading, kind=@markdown.SelectionKind::Destination) is None,
+    read.selection(heading, @markdown.SelectionKind::Destination) is None,
   )
+  assert_true(read.selection(heading, @markdown.SelectionKind::Title) is None)
   assert_true(
-    read.selection(heading, kind=@markdown.SelectionKind::Title) is None,
+    read.selection(heading, @markdown.SelectionKind::AutolinkDisplay) is None,
   )
+  assert_true(read.selection(link, @markdown.SelectionKind::Content) is Some(_))
   assert_true(
-    read.selection(heading, kind=@markdown.SelectionKind::AutolinkDisplay)
-    is None,
-  )
-  assert_true(
-    read.selection(link, kind=@markdown.SelectionKind::Content) is Some(_),
-  )
-  assert_true(
-    read.selection(link, kind=@markdown.SelectionKind::AutolinkDisplay) is None,
+    read.selection(link, @markdown.SelectionKind::AutolinkDisplay) is None,
   )
 }
 
@@ -551,19 +546,19 @@ test "MarkdownSemanticRead content selections rewrite link and image labels" {
     "expected image",
   )
   let link_content = markdown_document_test_expect_selection(
-    read.selection(link, kind=@markdown.SelectionKind::Content),
+    read.selection(link, @markdown.SelectionKind::Content),
     "expected link content selection",
   )
   let image_content = markdown_document_test_expect_selection(
-    read.selection(image, kind=@markdown.SelectionKind::Content),
+    read.selection(image, @markdown.SelectionKind::Content),
     "expected image content selection",
   )
   assert_eq(
-    link_content.rewrite(replacement_text="new link"),
+    link_content.rewrite("new link"),
     "[new link](https://example.test)\n\n![image alt](https://image.test)\n",
   )
   assert_eq(
-    image_content.rewrite(replacement_text="new alt"),
+    image_content.rewrite("new alt"),
     "[link label](https://example.test)\n\n![new alt](https://image.test)\n",
   )
 }

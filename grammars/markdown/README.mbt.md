@@ -30,7 +30,9 @@ pub fn Document::root(Document) -> Node
 pub fn Document::diagnostics(Document) -> @loom.DiagnosticSet
 pub fn Document::source_span(Document, Node) -> @diagnostic.SourceSpan?
 pub fn Document::html(Document) -> String
+pub fn Document::html_checked(Document, RawHtmlPolicy) -> Result[String, HtmlRenderError]
 pub fn Node::view(Node) -> View
+pub fn Node::origin(Node) -> Origin
 pub fn Node::children(Node) -> ReadOnlyArray[Node]
 ```
 
@@ -53,19 +55,18 @@ exhaustive readonly `View` retains rendering semantics including reference
 forms, autolink kind, hard-break form, list markers/spread, and task checked
 state without exposing grammar, CST, parser runtime, or MarkdownIR.
 
-## Advanced and unstable API
+## Advanced API
 
-Structural editors may still use `parse_cst`, `markdown_grammar`, `Block`,
-`@ir.Node`, projection attachments, and source-aware
-rewrite selections. These compatibility surfaces remain public while Canopy's
-advanced structural consumers migrate, but they are not the recommended entry
-point for new parse/render integrations. `parse_block_ast` is a legacy
-Block-facing adapter, not a compatibility wrapper for the common document API.
+Structural editors and tooling that need finer control can use `Document::selection`
+with `Selection::rewrite` for source-preserving local edits, `Document::to_block`
+/ `Document::to_mdast_json` for projection adapters, or drop down to the layered
+subpackages (`dowdiness/markdown/cst`, `dowdiness/markdown/ir`,
+`dowdiness/markdown/ast`) directly.
 
 Parser-bound structural consumers that need top-level reuse evidence may use
 `DocumentUpdates`. It retains one successful semantic baseline and
 returns canonical `DocumentUpdate` values. A consumer passes its
-accepted `PreviousUpdate` to `top_level_blocks(previous~)`; only the
+accepted `PreviousUpdate` to `top_level_blocks(previous=...)`; only the
 direct previous result from the same producer can expose positive block-index
 matches. Missing, skipped, foreign, diagnostic-bearing, definition-changing, or
 ambiguous updates fail closed to unmatched blocks. Markdown allocates no

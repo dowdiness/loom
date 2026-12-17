@@ -208,5 +208,10 @@ pub fn View::not_equal(Self, Self) -> Bool
 pub fn View::to_repr(Self) -> @debug.Repr
 
 // Type aliases
+pub using @token {type OrderedListDelimiter}
+
+pub using @token {type OrderedListMarker}
+
+pub using @token {type UnorderedListMarker}
 
 // Traits

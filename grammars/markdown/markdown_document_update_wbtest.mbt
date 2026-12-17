@@ -14,7 +14,7 @@ fn document_update_match_indexes(
   previous : PreviousUpdate?,
 ) -> Array[Int32?] {
   update
-  .top_level_blocks(previous~)
+  .top_level_blocks(previous?)
   .map(block => block.matched_previous_block_index)
 }
 
@@ -27,10 +27,7 @@ fn assert_document_update_matches_direct(
   let snapshot = parser.snapshot().read_or_abort()
   let direct = @ir.from_syntax_snapshot(snapshot, extensions~)
   assert_eq(update.document().ir(), direct)
-  assert_eq(
-    update.top_level_blocks(previous=None).length(),
-    direct.children().length(),
-  )
+  assert_eq(update.top_level_blocks().length(), direct.children().length())
 }
 
 ///|
@@ -279,7 +276,7 @@ test "document update nodes belong only to their update document" {
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let update = DocumentUpdates(parser).document_update()
   let document = update.document()
-  let node = update.top_level_blocks(previous=None)[0].node
+  let node = update.top_level_blocks()[0].node
   assert_true(document.source_span(node) is Some(_))
   assert_true(parse(source, source_id~).source_span(node) is None)
 }

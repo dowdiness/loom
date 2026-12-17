@@ -86,3 +86,32 @@ test "MarkdownNode remains valid after its document goes out of scope" {
     other => fail("expected detached text, got " + @debug.to_string(other))
   }
 }
+
+///|
+test "root package exposes html_checked, Node::origin, and list markers" {
+  let doc = @markdown.parse("<span>hi</span>\n")
+  assert_eq(doc.html(), "<p>&lt;span&gt;hi&lt;/span&gt;</p>\n")
+  assert_eq(doc.html_checked(@markdown.RawHtmlPolicy::Omit), Ok("<p>hi</p>\n"))
+  assert_eq(
+    doc.html_checked(@markdown.RawHtmlPolicy::Passthrough),
+    Ok("<p><span>hi</span></p>\n"),
+  )
+  assert_true(
+    doc.html_checked(@markdown.RawHtmlPolicy::Reject)
+    is Err(@markdown.HtmlRenderError::RawHtmlRejected(_, _)),
+  )
+  let list_doc = @markdown.parse("- a\n\n1. b\n")
+  let blocks = list_doc.root().children()
+  assert_eq(blocks[0].origin().start, 0)
+  match blocks[0].view() {
+    UnorderedList(marker=Some(@markdown.UnorderedListMarker::Dash), ..) => ()
+    other => fail("expected dash list, got " + @debug.to_string(other))
+  }
+  match blocks[1].view() {
+    OrderedList(marker=Some(marker), ..) => {
+      assert_eq(marker.start(), 1)
+      assert_eq(marker.delimiter(), @markdown.OrderedListDelimiter::Period)
+    }
+    other => fail("expected ordered list, got " + @debug.to_string(other))
+  }
+}
