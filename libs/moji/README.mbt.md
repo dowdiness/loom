@@ -5,7 +5,7 @@ Unicode text boundaries and terminal display-cell measurement for
 
 `moji` provides UAX #29 grapheme-cluster and word-boundary segmentation,
 targeting **Unicode 15.1**, together with grapheme-aware display-cell mapping.
-Positions are UTF-16 code units throughout — matching MoonBit `String[Int]`
+Positions are UTF-16 code units throughout — matching MoonBit `String[Int32]`
 indexing and CodeMirror 6's wire convention. Display width reuses
 `moonbit-community/unicodewidth` and exposes its Unicode data version
 separately.
@@ -141,7 +141,7 @@ Currently shipped:
 ## Offset-tolerance contract
 
 All `pos` arguments are UTF-16 code-unit offsets. Functions accept any
-`Int`, including positions inside surrogate pairs and inside multi-
+`Int32`, including positions inside surrogate pairs and inside multi-
 codepoint clusters. Out-of-range positions clamp to `[0, text.length()]`.
 Functions never abort.
 
@@ -200,7 +200,7 @@ vendored UCD 15.1 files under `testdata/`. To bump the Unicode version
 or refresh after editing the generators:
 
 ```bash
-cd moji
+cd libs/moji
 python3 scripts/gen_property_tables.py     # → property_tables.mbt
 python3 scripts/gen_break_test_cases.py    # → graphemebreaktest_cases_wbtest.mbt
                                            # + wordbreaktest_cases_wbtest.mbt

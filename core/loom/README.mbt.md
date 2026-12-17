@@ -12,6 +12,7 @@ Start from a `Language[T, K]` (such as `language` defined below):
 ///|
 test "parse and edit" {
   let source_id = @diagnostic.SourceId("calc.src")
+  // Left operand is 16 UTF-16 code units (>= default reuse_threshold)
   let src = "1000000000000000 + 2"
   let parser = @loom.Parser(source_id, src, language)
   let changes = @text_change.ChangeSet(source_length=src.length(), changes=[
@@ -45,14 +46,15 @@ enum Token {
 
 ///|
 impl Show for Token with fn output(self, logger) {
-  let name = match self {
-    Number => "Number"
-    Plus => "Plus"
-    Whitespace => "Whitespace"
-    Eof => "Eof"
-    Error => "Error"
-  }
-  logger.write_string(name)
+  logger.write_string(
+    match self {
+      Number => "Number"
+      Plus => "Plus"
+      Whitespace => "Whitespace"
+      Eof => "Eof"
+      Error => "Error"
+    },
+  )
 }
 
 ///|
