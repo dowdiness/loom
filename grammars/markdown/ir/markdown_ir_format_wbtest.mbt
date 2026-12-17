@@ -308,9 +308,9 @@ test "checked canonical formatting reports root and opaque failures before searc
 }
 
 ///|
-test "checked and compatibility formatters preserve every opaque mapping" {
+test "canonical formatter rejects every opaque node kind" {
   let origin = markdown_ir_canonical_test_origin(2, 7)
-  let cases : Array[(Node, CanonicalOpaqueKind, String)] = [
+  let cases : Array[(Node, CanonicalOpaqueKind)] = [
     (
       Node::raw(
         @diagnostic.SourceId("markdown-ir-format-test-document"),
@@ -319,17 +319,15 @@ test "checked and compatibility formatters preserve every opaque mapping" {
         [],
       ),
       CanonicalOpaqueKind::Raw,
-      "raw",
     ),
     (
       Node::recovered(
         @diagnostic.SourceId("markdown-ir-format-test-document"),
-        RECOVERED_PARSE_ERROR,
+        "parse error",
         origin,
         [],
       ),
       CanonicalOpaqueKind::Recovered,
-      "parse error",
     ),
     (
       Node::recovered(
@@ -339,16 +337,14 @@ test "checked and compatibility formatters preserve every opaque mapping" {
         [],
       ),
       CanonicalOpaqueKind::Recovered,
-      "literal fallback",
     ),
     (
       Node::unsupported("extension", origin),
       CanonicalOpaqueKind::Unsupported,
-      "<!-- unsupported MarkdownIR: extension -->",
     ),
   ]
   for case in cases {
-    let (node, expected_kind, expected_legacy) = case
+    let (node, expected_kind) = case
     let document = Node::document([node], origin)
     let attempt = markdown_ir_canonical_format_attempt(
       @diagnostic.SourceId("markdown-ir-format-test-document"),
@@ -366,13 +362,21 @@ test "checked and compatibility formatters preserve every opaque mapping" {
     assert_eq(attempt.stats.candidates, 0)
     assert_eq(attempt.stats.search_expansions, 0)
     assert_eq(attempt.stats.reparses, 0)
-    assert_eq(
+    try
       canonical_format(
         @diagnostic.SourceId("markdown-ir-format-test-document"),
         document,
-      ),
-      expected_legacy,
-    )
+      )
+    catch {
+      OpaqueNode(kind, Some(found_origin)) => {
+        assert_eq(kind, expected_kind)
+        assert_eq(found_origin, origin)
+      }
+      other =>
+        fail("expected opaque failure, got " + @debug.to_string(other))
+    } noraise {
+      _ => fail("expected opaque failure")
+    }
   }
 }
 
@@ -529,18 +533,24 @@ test "checked canonical formatting distinguishes complete exhaustion" {
 }
 
 ///|
-test "panic compatibility canonical formatting fails fast for unrepresentable semantic documents" {
+test "canonical formatting raises Unrepresentable for unrepresentable semantic documents" {
   let origin = markdown_ir_canonical_test_origin(0, 1)
   let invalid_document = Node::document(
     [Node::text("x", origin)],
     origin,
   )
-  ignore(
+  try
     canonical_format(
       @diagnostic.SourceId("markdown-ir-format-test-document"),
       invalid_document,
-    ),
-  )
+    )
+  catch {
+    Unrepresentable => ()
+    other =>
+      fail("expected Unrepresentable failure, got " + @debug.to_string(other))
+  } noraise {
+    _ => fail("expected Unrepresentable failure")
+  }
 }
 
 ///|

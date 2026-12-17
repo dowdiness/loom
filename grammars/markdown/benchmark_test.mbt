@@ -92,7 +92,7 @@ test "markdown: 10x (~200 lines) - full parse" (b : @bench.T) {
     let ast = @markdown.parse(
       source,
       source_id=@diagnostic.SourceId("markdown-benchmark-document"),
-    ).to_block()
+    ).ir()
     b.keep(ast)
   })
 }
@@ -137,7 +137,7 @@ test "markdown: 50x (~1000 lines) - full parse" (b : @bench.T) {
     let ast = @markdown.parse(
       source,
       source_id=@diagnostic.SourceId("markdown-benchmark-document"),
-    ).to_block()
+    ).ir()
     b.keep(ast)
   })
 }
@@ -181,7 +181,7 @@ test "markdown: 100x (~2000 lines) - full parse" (b : @bench.T) {
     let ast = @markdown.parse(
       source,
       source_id=@diagnostic.SourceId("markdown-benchmark-document"),
-    ).to_block()
+    ).ir()
     b.keep(ast)
   })
 }
@@ -232,7 +232,7 @@ test "markdown: realistic doc - full parse (CST+AST)" (b : @bench.T) {
     let ast = @markdown.parse(
       source,
       source_id=@diagnostic.SourceId("markdown-benchmark-document"),
-    ).to_block()
+    ).ir()
     b.keep(ast)
   })
 }
@@ -271,8 +271,7 @@ test "markdown: realistic doc - lowering SyntaxNode -> MarkdownIR -> Block" (
       @diagnostic.SourceId("markdown-benchmark-document"),
       syntax,
     )
-    let block = @ir.to_block(ir)
-    b.keep(block)
+    b.keep(ir)
   })
 }
 
@@ -286,8 +285,7 @@ test "markdown: 50x doc - lowering SyntaxNode -> MarkdownIR -> Block" (
       @diagnostic.SourceId("markdown-benchmark-document"),
       syntax,
     )
-    let block = @ir.to_block(ir)
-    b.keep(block)
+    b.keep(ir)
   })
 }
 

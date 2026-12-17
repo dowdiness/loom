@@ -319,7 +319,6 @@ fn write_markdown_ir_html(
       write_valid_raw_html(buf, value, ir.origin, RawHtmlBlock, raw_html_policy)
     ThematicBreak => buf <+ "<hr />\n"
     Text(value) | Raw(value, _) => write_html_escaped_text(buf, value)
-    ReferenceLinkOpener => buf <+ "["
     SoftBreak(_) => buf <+ "\n"
     HardBreak(_, _) => buf <+ "<br />\n"
     Bold(children, _) => {

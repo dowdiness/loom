@@ -526,10 +526,6 @@ fn normalized_link_label_node_fingerprint(ir : Node) -> String {
       append_key_component(buf, "Text")
       append_key_component(buf, value)
     }
-    ReferenceLinkOpener => {
-      append_key_component(buf, "Text")
-      append_key_component(buf, "[")
-    }
     InlineCode(value, _) => {
       append_key_component(buf, "InlineCode")
       append_key_component(buf, value)
@@ -766,8 +762,6 @@ fn collect_markdown_ir_identity_candidates(
     | Unsupported(_) => ()
     Text(value) =>
       candidates.push(MarkdownIdentityCandidate(ir.origin, Text, value, parent))
-    ReferenceLinkOpener =>
-      candidates.push(MarkdownIdentityCandidate(ir.origin, Text, "[", parent))
     Bold(children, _) | Italic(children, _) =>
       collect_markdown_ir_identity_children(children, candidates, parent)
     InlineCode(value, content_origin) =>

@@ -258,7 +258,7 @@ fn bench_perf_residual_ast(b : @bench.T, source : String) -> Unit {
       @markdown.parse(
         source,
         source_id=@diagnostic.SourceId("markdown-performance-residual"),
-      ).to_block(),
+      ).ir(),
     )
   })
 }
@@ -271,15 +271,13 @@ fn bench_perf_residual_direct_block(b : @bench.T, source : String) -> Unit {
       @diagnostic.SourceId("markdown-performance-residual"),
       syntax,
     )
-    b.keep(@ir.to_block(ir))
+    b.keep(@ir.to_html(ir))
   })
 }
 
 ///|
-fn perf_residual_recursive_block(root : @seam.SyntaxNode) -> @ast.Block {
-  @ir.to_block(
-    @ir.from_syntax(@diagnostic.SourceId("markdown-performance-residual"), root),
-  )
+fn perf_residual_recursive_block(root : @seam.SyntaxNode) -> @ir.Node {
+  @ir.from_syntax(@diagnostic.SourceId("markdown-performance-residual"), root)
 }
 
 ///|
@@ -307,7 +305,7 @@ fn bench_perf_residual_ir_adapter(b : @bench.T, source : String) -> Unit {
     @diagnostic.SourceId("markdown-performance-residual"),
     perf_residual_syntax(source),
   )
-  b.bench(fn() { b.keep(@ir.to_block(ir)) })
+  b.bench(fn() { b.keep(@ir.to_html(ir)) })
 }
 
 ///|
@@ -318,7 +316,7 @@ fn bench_perf_residual_ir_block(b : @bench.T, source : String) -> Unit {
       @diagnostic.SourceId("markdown-performance-residual"),
       syntax,
     )
-    b.keep(@ir.to_block(ir))
+    b.keep(@ir.to_html(ir))
   })
 }
 

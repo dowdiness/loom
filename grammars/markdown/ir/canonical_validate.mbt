@@ -203,7 +203,7 @@ fn markdown_ir_canonical_format_attempt(
 /// A successful result preserves position- and surface-independent document
 /// semantics. Non-document roots, opaque nodes, unrepresentable trees, and
 /// bounded-search exhaustion return structured failures.
-pub fn canonical_format_checked(
+pub fn canonical_format(
   source_id : @diagnostic.SourceId,
   ir : Node,
 ) -> String raise CanonicalFormatFailure {

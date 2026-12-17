@@ -152,9 +152,6 @@ fn Origin::contains(
 }
 
 ///|
-const RECOVERED_PARSE_ERROR = "parse error"
-
-///|
 #derive(Eq, Debug)
 priv struct InternalLinkSurface {
   form : LinkReferenceForm
@@ -201,7 +198,6 @@ priv enum MarkdownIRNode {
   HtmlBlock(String, Origin?)
   ThematicBreak
   Text(String)
-  ReferenceLinkOpener
   Bold(ReadOnlyArray[Node], Origin?)
   Italic(ReadOnlyArray[Node], Origin?)
   InlineCode(String, Origin?)
@@ -368,11 +364,6 @@ fn Node::html_block(
 ///|
 fn Node::text(value : String, origin : Origin) -> Node {
   { node: Text(value), origin, }
-}
-
-///|
-fn Node::reference_link_opener(origin : Origin) -> Node {
-  { node: ReferenceLinkOpener, origin, }
 }
 
 ///|
@@ -616,7 +607,6 @@ pub fn Node::view(self : Node) -> View {
     HtmlBlock(value, _) => View::HtmlBlock(value~)
     ThematicBreak => View::ThematicBreak
     Text(value) => View::Text(value~)
-    ReferenceLinkOpener => View::Text(value="[")
     Bold(_, _) => View::Strong
     Italic(_, _) => View::Emphasis
     InlineCode(value, _) => View::InlineCode(value~)
@@ -661,7 +651,6 @@ pub fn Node::children(self : Node) -> ReadOnlyArray[Node] {
     | HtmlBlock(_, _)
     | ThematicBreak
     | Text(_)
-    | ReferenceLinkOpener
     | InlineCode(_, _)
     | Autolink(_, _, _, _, _)
     | InlineHtml(_, _)
@@ -741,7 +730,6 @@ fn markdown_ir_plain_text(children : ReadOnlyArray[Node]) -> String {
       | InlineCode(value, _)
       | InlineHtml(value, _)
       | Raw(value, _) => builder.write_string(value)
-      ReferenceLinkOpener => builder.write_char('[')
       Autolink(_, display, _, _, _) => builder.write_string(display)
       SoftBreak(_) | HardBreak(_, _) => builder.write_char('\n')
       Bold(children, _)

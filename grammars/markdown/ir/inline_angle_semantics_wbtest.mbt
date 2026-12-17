@@ -448,24 +448,6 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
 ///|
 test "issue 893: an autolink deactivates an enclosing ordinary link" {
   let source = "[<http://example.test>](outer)\n"
-  let autolink = @ast.Inline::Link(
-    [@ast.Inline::Text("http://example.test")],
-    "http://example.test",
-  )
-  let expected = @ast.Block::Document([
-    @ast.Block::Paragraph([
-      @ast.Inline::Text("["),
-      autolink,
-      @ast.Inline::Text("]"),
-      @ast.Inline::Text("("),
-      @ast.Inline::Text("outer"),
-      @ast.Inline::Text(")"),
-    ]),
-  ])
-  assert_eq(
-    to_block(inline_angle_ir_from_source(source)),
-    expected,
-  )
   assert_inline_angle_html(
     source, "<p>[<a href=\"http://example.test\">http://example.test</a>](outer)</p>\n",
   )
@@ -474,29 +456,6 @@ test "issue 893: an autolink deactivates an enclosing ordinary link" {
 ///|
 test "issue 893: an autolink deactivates every enclosing ordinary link" {
   let source = "[[<http://example.test>](inner)](outer)\n"
-  let autolink = @ast.Inline::Link(
-    [@ast.Inline::Text("http://example.test")],
-    "http://example.test",
-  )
-  let expected = @ast.Block::Document([
-    @ast.Block::Paragraph([
-      @ast.Inline::Text("["),
-      @ast.Inline::Text("["),
-      autolink,
-      @ast.Inline::Text("]"),
-      @ast.Inline::Text("("),
-      @ast.Inline::Text("inner"),
-      @ast.Inline::Text(")"),
-      @ast.Inline::Text("]"),
-      @ast.Inline::Text("("),
-      @ast.Inline::Text("outer"),
-      @ast.Inline::Text(")"),
-    ]),
-  ])
-  assert_eq(
-    to_block(inline_angle_ir_from_source(source)),
-    expected,
-  )
   assert_inline_angle_html(
     source, "<p>[[<a href=\"http://example.test\">http://example.test</a>](inner)](outer)</p>\n",
   )
@@ -518,38 +477,3 @@ test "issue 893: multiple autolinks deactivate one enclosing link label" {
   assert_inline_angle_html(source, expected_html)
 }
 
-///|
-test "inline angle MarkdownIR uses legacy editor types without changing links" {
-  let ordinary_link_source = "x [foo](bar)\n"
-  assert_eq(
-    to_block(
-      inline_angle_ir_from_source(ordinary_link_source),
-    ),
-    @ast.Block::Document([
-      @ast.Block::Paragraph([
-        @ast.Inline::Text("x "),
-        @ast.Inline::Link([@ast.Inline::Text("foo")], "bar"),
-      ]),
-    ]),
-  )
-  let source = "x <http://foo.bar.baz> <i>y</i>\n"
-  let via_ir = to_block(
-    inline_angle_ir_from_source(source),
-  )
-  assert_eq(
-    via_ir,
-    @ast.Block::Document([
-      @ast.Block::Paragraph([
-        @ast.Inline::Text("x "),
-        @ast.Inline::Link(
-          [@ast.Inline::Text("http://foo.bar.baz")],
-          "http://foo.bar.baz",
-        ),
-        @ast.Inline::Text(" "),
-        @ast.Inline::Text("<i>"),
-        @ast.Inline::Text("y"),
-        @ast.Inline::Text("</i>"),
-      ]),
-    ]),
-  )
-}

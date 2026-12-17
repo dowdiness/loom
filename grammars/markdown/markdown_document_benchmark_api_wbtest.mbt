@@ -17,12 +17,10 @@ fn markdown_document_benchmark_semantic_read_runner(
 }
 
 ///|
-fn markdown_document_benchmark_block_runner(
-  source : String,
-) -> () -> @ast.Block {
+fn markdown_document_benchmark_block_runner(source : String) -> () -> String {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-block")
   let document = parse(source, source_id~)
-  () => document.to_block()
+  () => document.html()
 }
 
 ///|

@@ -58,10 +58,9 @@ state without exposing grammar, CST, parser runtime, or MarkdownIR.
 ## Advanced API
 
 Structural editors and tooling that need finer control can use `Document::selection`
-with `Selection::rewrite` for source-preserving local edits, `Document::to_block`
-/ `Document::to_mdast_json` for projection adapters, or drop down to the layered
-subpackages (`dowdiness/markdown/cst`, `dowdiness/markdown/ir`,
-`dowdiness/markdown/ast`) directly.
+with `Selection::rewrite` for source-preserving local edits, `Document::to_mdast_json`
+for mdast JSON export, or drop down to the layered subpackages
+(`dowdiness/markdown/cst`, `dowdiness/markdown/ir`) directly.
 
 Parser-bound structural consumers that need top-level reuse evidence may use
 `DocumentUpdates`. It retains one successful semantic baseline and
@@ -162,20 +161,14 @@ position-aware mdast export emit `checked`, canonical formatting restores the
 marker, and HTML rendering uses a disabled checkbox. A later paragraph marker
 remains ordinary literal text.
 
-Use `experimental_markdown_ir_from_syntax` after `parse_cst` when you need the
-IR. When a `SyntaxParser` already owns the parse, prefer
-`experimental_markdown_ir_from_syntax_snapshot` so lowering reuses the coherent
-snapshot source. Then adapt with `experimental_markdown_ir_to_block`, export with
-`experimental_markdown_ir_to_mdast_json` or
-`experimental_markdown_ir_to_mdast_json_with_positions`, or smoke-test rewriting
-with `experimental_markdown_ir_preserve_rewrite`,
-`experimental_markdown_ir_local_transform_rewrite`,
-`experimental_markdown_ir_canonical_format`, its checked counterpart
-`experimental_markdown_ir_canonical_format_checked`, or render CommonMark-style
-HTML with `experimental_markdown_ir_to_commonmark_html`. The HTML renderer uses
-`RawHtmlPolicy::Escape` as its safe product default. Call
-`experimental_markdown_ir_to_commonmark_html_with_raw_html_policy` to make an
-intentional `Escape`, `Omit`, `Reject`, or `Passthrough` decision at a trust
+Use `@ir.from_syntax` after `@cst.parse` when you need the IR. When a parser
+already owns the parse, prefer `@ir.from_syntax_snapshot` so lowering reuses
+the coherent snapshot source. Export mdast JSON with `@ir.to_mdast_json`,
+rewrite with `@ir.preserve_rewrite` / `@ir.local_transform_rewrite`, format
+canonically with `@ir.canonical_format`, or render CommonMark-style HTML with
+`@ir.to_html`. The HTML renderer uses `RawHtmlPolicy::Escape` as its safe
+product default. Call `@ir.to_html_checked` to make an intentional `Escape`,
+`Omit`, `Reject`, or `Passthrough` decision at a trust
 boundary. `Reject` returns `MarkdownIRHtmlRenderError::RawHtmlRejected` with the
 HTML surface and source origin. Malformed recovery `Raw` is not valid HTML and
 remains escaped under every policy. mdast export is independent of rendering
@@ -202,22 +195,13 @@ position-independent. `Document::source_span(node)` and
 source-aware values. Missing content, destination, title, or autolink-display targets
 return `None`.
 
-Source-aware adapters live directly on `Document`: `to_block()`,
-`to_mdast_json()`, and `preserve_rewrite()`. Local transforms live on
+Source-aware adapters live directly on `Document`: `to_mdast_json()` and
+`preserve_rewrite()`. Local transforms live on
 `Selection::rewrite(replacement_text)`. IR-only targets such as HTML,
-position-free mdast, and canonical formatting consume `document.ir()` via
-`dowdiness/markdown/ir`.
+position-free mdast, and canonical formatting (`@ir.canonical_format`) consume
+`document.ir()` via `dowdiness/markdown/ir`.
 
 
-### Keyed editor projection attachment
-
-`MarkdownProjectionAttachment` owns the retained keyed MarkdownIR computation,
-adapts it through `experimental_markdown_ir_to_block`, and returns a detached
-current `Block` from `projection()`. The parser remains caller-owned. After an
-editor has atomically committed the returned projection, call `collect()` at
-that safe point; it reads the terminal projection and delegates GC plus all
-keyed-map retirement to the attachment's Incr scope. Call `dispose()` when the
-editor closes. Consumers never call runtime GC or individual map sweeps.
 
 Direct `experimental_markdown_ir_from_syntax*` calls stay one-shot and allocate
 no keyed caches. MarkdownIR origins remain semantic attachment; exact editable
@@ -242,9 +226,8 @@ boundary.
 
 ### Checked canonical formatting
 
-Use `experimental_markdown_ir_canonical_format_checked` when the caller needs a
-semantic guarantee rather than compatibility output. It accepts only a
-`MarkdownIR::Document` containing semantic nodes. Before returning `Ok`, it
+`@ir.canonical_format` validates every formatted document before returning. It
+accepts only a `Document` root containing semantic nodes. Before returning, it
 reparses each finite, deterministically ordered candidate with `parse_cst`,
 lowers it with diagnostics, and compares the whole document while ignoring
 origins, surface spellings, and adjacent `Text` segmentation. Meaning-bearing
@@ -399,31 +382,24 @@ workflow must use an exact version pin.
 
 ```mbt check
 ///|
-test "grammar example: imperative parser returns a Block" {
+test "grammar example: imperative parser lowers to IR" {
   let source_id = @diagnostic.SourceId("markdown-readme-imperative")
   let imp = @loom.Parser(source_id, "# Hello\n", @cst.language)
   let snap = imp.snapshot()
-  let doc = @ir.to_block(@ir.from_syntax_snapshot(snap), source=snap.source)
-  // The top-level Block is always a Document containing the parsed blocks.
-  match doc {
-    Document(_) => ()
+  let ir = @ir.from_syntax_snapshot(snap)
+  match ir.view() {
+    @ir.View::Document => ()
     _ => abort("expected Document at top level")
   }
 }
 
 ///|
-test "grammar example: reactive parser + set_source" {
+test "grammar example: reactive parser + replace_source" {
   let source_id = @diagnostic.SourceId("markdown-readme-reactive")
   let parser = @reactive.ReactiveParser(source_id, "# Hello\n", @cst.language)
   parser.replace_source("## World\n")
-  let doc : @ast.Block = @markdown.DocumentUpdates(parser)
-    .document_update()
-    .document()
-    .to_block()
-  match doc {
-    Document(_) => ()
-    _ => abort("expected Document at top level")
-  }
+  let doc = @markdown.DocumentUpdates(parser).document_update().document()
+  assert_eq(doc.html(), "<h2>World</h2>\n")
 }
 ```
 

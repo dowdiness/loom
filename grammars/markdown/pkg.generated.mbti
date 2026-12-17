@@ -5,7 +5,6 @@ import {
   "dowdiness/diagnostic",
   "dowdiness/loom",
   "dowdiness/loom/reactive",
-  "dowdiness/markdown/ast",
   "dowdiness/markdown/ir",
   "dowdiness/markdown/token",
   "dowdiness/text_change",
@@ -40,7 +39,6 @@ pub fn Document::selection(Self, Node, SelectionKind) -> Selection?
 pub fn Document::source(Self) -> String
 pub fn Document::source_id(Self) -> @diagnostic.SourceId
 pub fn Document::source_span(Self, Node) -> @diagnostic.SourceSpan?
-pub fn Document::to_block(Self) -> @ast.Block
 pub fn Document::to_mdast_json(Self) -> @json.Json
 pub impl @diagnostic.SourceResolver for Document
 

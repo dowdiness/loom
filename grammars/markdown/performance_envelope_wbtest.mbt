@@ -52,8 +52,8 @@ test "perf envelope: isolated full-parse stages preserve the production result" 
   let snap = @cst.language.parse_once(source_id, source)
   assert_eq(snap.syntax.cst_node(), production_cst)
   assert_eq(snap.diagnostics, production_diagnostics)
-  let staged_block = @ir.to_block(@ir.from_syntax_snapshot(snap), source~)
-  assert_eq(staged_block, parse(source, source_id~).to_block())
+  let staged_ir = @ir.from_syntax_snapshot(snap)
+  assert_eq(staged_ir, parse(source, source_id~).ir())
 }
 
 ///|

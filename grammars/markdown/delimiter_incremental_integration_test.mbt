@@ -47,7 +47,7 @@ fn assert_delimiter_incremental_projection_parity(
   let incremental_roles = @roles.project(incremental_syntax)
   let fresh_roles = @roles.project(fresh_syntax)
 
-  inspect(incremental_block, content=@debug.to_string(fresh_block))
+  assert_eq(incremental_block, fresh_block)
   guard incremental_ir == fresh_ir else {
     fail(
       "expected incremental MarkdownIR to match a fresh projection: " + label,
@@ -59,10 +59,7 @@ fn assert_delimiter_incremental_projection_parity(
       label,
     )
   }
-  inspect(
-    @ir.to_block(incremental_ir),
-    content=@debug.to_string(incremental_block),
-  )
+  assert_eq(incremental_ir, incremental_block)
   let actual_html = @ir.to_html(incremental_ir)
   guard actual_html == expected_html else {
     fail(

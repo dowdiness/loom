@@ -22,7 +22,6 @@ fn assert_reference_definition_incremental_parity(
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
   assert_eq(incremental_diagnostics, fresh_diagnostics)
-  assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   let incremental_ir = from_syntax(
     source_id, incremental_syntax, diagnostics=incremental_diagnostics,
   )

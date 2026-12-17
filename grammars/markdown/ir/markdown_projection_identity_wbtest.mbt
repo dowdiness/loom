@@ -62,7 +62,7 @@ test "MarkdownIR identity leaves: omit unsafe and non-semantic nodes" {
   let ir = Node::document(
     [
       Node::raw(source_id, "?", origin, []),
-      Node::recovered(source_id, RECOVERED_PARSE_ERROR, origin, []),
+      Node::recovered(source_id, "parse error", origin, []),
       Node::unsupported("unsupported", origin),
       Node::block_quote([], origin),
     ],

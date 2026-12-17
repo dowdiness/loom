@@ -334,15 +334,8 @@ test "typed angle fixture preserves legacy roles and editor adapter shape" {
   )
   assert_eq(ir, inline_angle_ir_from_source(source))
   assert_eq(
-    to_block(ir),
-    @ast.Block::Document([
-      @ast.Block::Paragraph([
-        @ast.Inline::Link(
-          [@ast.Inline::Text("http://example.test")],
-          "http://example.test",
-        ),
-      ]),
-    ]),
+    to_html(ir),
+    "<p><a href=\"http://example.test\">http://example.test</a></p>\n",
   )
   assert_eq(
     canonical_format(

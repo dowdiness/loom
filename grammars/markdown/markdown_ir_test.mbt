@@ -24,14 +24,14 @@ fn assert_markdown_ir_block_matches_direct_parse(source : String) -> Unit raise 
   let direct = @markdown.parse(
     source,
     source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-  ).to_block()
-  let via_ir = @ir.to_block(
+  ).html()
+  let via_ir = @ir.to_html(
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       source,
     ),
   )
-  inspect(via_ir, content=@debug.to_string(direct))
+  assert_eq(via_ir, direct)
 }
 
 ///|
@@ -117,9 +117,10 @@ test "experimental MarkdownIR: heading lowers with origin and Block adapter" {
         None => inspect("missing", content="Title")
       }
       inspect(
-        @ir.to_block(ir),
+        @ir.to_html(ir),
         content=(
-          #|Document(<ReadOnlyArray: [Heading(1, <ReadOnlyArray: [Text("Title")]>)]>)
+          #|<h1>Title</h1>
+          #|
         ),
       )
     }
@@ -196,9 +197,10 @@ test "experimental MarkdownIR: paragraph lowers with text origin and Block adapt
         _ => inspect("unexpected paragraph children", content="one text")
       }
       inspect(
-        @ir.to_block(ir),
+        @ir.to_html(ir),
         content=(
-          #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("Hello world")]>)]>)
+          #|<p>Hello world</p>
+          #|
         ),
       )
     }
@@ -944,37 +946,16 @@ test "experimental MarkdownIR: ordered list delimiter boundary carries start met
         ),
       )
       inspect(
-        @ir.to_block(ir),
+        @ir.to_html(ir),
         content=(
-          #|Document(
-          #|  <ReadOnlyArray:
-          #|    [
-          #|      OrderedList(
-          #|        <ReadOnlyArray:
-          #|          [
-          #|            OrderedListItem(
-          #|              <ReadOnlyArray: [Text("one")]>,
-          #|              Some({ start: 1, delimiter: Period }),
-          #|            ),
-          #|            OrderedListItem(
-          #|              <ReadOnlyArray: [Text("two")]>,
-          #|              Some({ start: 2, delimiter: Period }),
-          #|            ),
-          #|          ]>,
-          #|        Some({ start: 1, delimiter: Period }),
-          #|      ),
-          #|      OrderedList(
-          #|        <ReadOnlyArray:
-          #|          [
-          #|            OrderedListItem(
-          #|              <ReadOnlyArray: [Text("three")]>,
-          #|              Some({ start: 3, delimiter: Paren }),
-          #|            ),
-          #|          ]>,
-          #|        Some({ start: 3, delimiter: Paren }),
-          #|      ),
-          #|    ]>,
-          #|)
+          #|<ol>
+          #|<li>one</li>
+          #|<li>two</li>
+          #|</ol>
+          #|<ol start="3">
+          #|<li>three</li>
+          #|</ol>
+          #|
         ),
       )
       assert_markdown_ir_block_matches_direct_parse(source)
@@ -1132,15 +1113,13 @@ test "experimental MarkdownIR: unclosed link parens keep opener text and orphan 
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  let via_ir = @ir.to_block(ir)
-  inspect(
+  let via_ir = @ir.to_html(ir)
+  assert_eq(
     via_ir,
-    content=@debug.to_string(
-      @markdown.parse(
-        source,
-        source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-      ).to_block(),
-    ),
+    @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
   )
   match ir.children() {
     [paragraph] =>
@@ -1355,14 +1334,12 @@ test "experimental MarkdownIR: unclosed code fence remains a code block" {
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  inspect(
-    @ir.to_block(ir),
-    content=@debug.to_string(
-      @markdown.parse(
-        source,
-        source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-      ).to_block(),
-    ),
+  assert_eq(
+    @ir.to_html(ir),
+    @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
   )
   match ir.children() {
     [code_block] => {
@@ -1493,9 +1470,13 @@ test "experimental MarkdownIR: local transform widens code fence for backticks" 
     @markdown.parse(
       result,
       source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("", "line\n```\nline")]>)
+      #|<pre><code>line
+      #|```
+      #|line
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -1509,9 +1490,11 @@ test "experimental MarkdownIR: local transform preserves unclosed code fence" {
     @markdown.parse(
       result,
       source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
+      #|<pre><code>new
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -1525,9 +1508,13 @@ test "experimental MarkdownIR: local transform widens unclosed code fence" {
     @markdown.parse(
       result,
       source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("", "line\n```\nline")]>)
+      #|<pre><code>line
+      #|```
+      #|line
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -1570,9 +1557,11 @@ test "experimental MarkdownIR: local transform rewrites empty closed code fence"
             @markdown.parse(
               result,
               source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-            ).to_block(),
+            ).html(),
             content=(
-              #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
+              #|<pre><code>new
+              #|</code></pre>
+              #|
             ),
           )
         }
@@ -1606,9 +1595,11 @@ test "experimental MarkdownIR: local transform rewrites empty unclosed code fenc
             @markdown.parse(
               result,
               source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-            ).to_block(),
+            ).html(),
             content=(
-              #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
+              #|<pre><code>new
+              #|</code></pre>
+              #|
             ),
           )
         }
@@ -1642,9 +1633,11 @@ test "experimental MarkdownIR: local transform rewrites empty EOF code fence" {
             @markdown.parse(
               result,
               source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-            ).to_block(),
+            ).html(),
             content=(
-              #|Document(<ReadOnlyArray: [CodeBlock("", "new")]>)
+              #|<pre><code>new
+              #|</code></pre>
+              #|
             ),
           )
         }
@@ -1663,9 +1656,12 @@ test "experimental MarkdownIR: empty code fence rewrite preserves replacement tr
     @markdown.parse(
       result,
       source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("", "new\n")]>)
+      #|<pre><code>new
+      #|
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -1679,9 +1675,12 @@ test "experimental MarkdownIR: unclosed EOF code fence preserves replacement tra
     @markdown.parse(
       result,
       source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("", "new\n")]>)
+      #|<pre><code>new
+      #|
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -1739,21 +1738,20 @@ test "experimental MarkdownIR: unmatched inline delimiters adapt to text" {
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  let block = @ir.to_block(ir)
+  let block = @ir.to_html(ir)
   inspect(
     block,
     content=(
-      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("Hello *")]>)]>)
+      #|<p>Hello *</p>
+      #|
     ),
   )
-  inspect(
+  assert_eq(
     block,
-    content=@debug.to_string(
-      @markdown.parse(
-        source,
-        source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-      ).to_block(),
-    ),
+    @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
   )
   match ir.children() {
     [paragraph] =>
@@ -1818,12 +1816,11 @@ test "experimental MarkdownIR: canonical format preserves hard breaks" {
   )
   inspect(canonical, content="aaa     \nbbb")
   inspect(
-    @ir.to_block(ir),
+    @ir.to_html(ir),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [Paragraph(<ReadOnlyArray: [Text("aaa"), Text("\n"), Text("bbb")]>)]>,
-      #|)
+      #|<p>aaa<br />
+      #|bbb</p>
+      #|
     ),
   )
   match ir.children() {
@@ -1869,17 +1866,11 @@ test "experimental MarkdownIR: inline delimiter close flushes pending breaks" {
     content="**foo  \nbar**",
   )
   inspect(
-    @ir.to_block(strong_hard),
+    @ir.to_html(strong_hard),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      Paragraph(
-      #|        <ReadOnlyArray:
-      #|          [Bold(<ReadOnlyArray: [Text("foo"), Text("\n"), Text("bar")]>)]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<p><strong>foo<br />
+      #|bar</strong></p>
+      #|
     ),
   )
   inspect(
@@ -2273,7 +2264,7 @@ test "experimental MarkdownIR: checked canonical formatter preserves literal mar
     @diagnostic.SourceId("markdown-ir-test-document"),
     "\\*a\\*\n",
   )
-  let formatted = @ir.canonical_format_checked(
+  let formatted = @ir.canonical_format(
     @diagnostic.SourceId("markdown-ir-test-document"),
     ir,
   )
@@ -2294,7 +2285,7 @@ fn assert_checked_canonical_round_trip(source : String) -> String raise {
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  let formatted = @ir.canonical_format_checked(
+  let formatted = @ir.canonical_format(
     @diagnostic.SourceId("markdown-ir-test-document"),
     intended,
   )
@@ -2304,7 +2295,7 @@ fn assert_checked_canonical_round_trip(source : String) -> String raise {
   )
   assert_eq(@ir.to_html(reparsed), @ir.to_html(intended))
   assert_eq(
-    @ir.canonical_format_checked(
+    @ir.canonical_format(
       @diagnostic.SourceId("markdown-ir-test-document"),
       reparsed,
     ),
@@ -2332,13 +2323,13 @@ test "experimental MarkdownIR: checked canonical formatter validates block conte
     @markdown.parse(
       formatted,
       source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-    ).to_block(),
-    Document([Paragraph([Text("---")])]),
+    ).html(),
+    "<p>---</p>\n",
   )
 }
 
 ///|
-test "experimental MarkdownIR: checked and compatibility roots stay distinct" {
+test "experimental MarkdownIR: canonical formatter requires a Document root" {
   let document = markdown_ir_from_source(
     @diagnostic.SourceId("markdown-ir-test-document"),
     "plain\n",
@@ -2346,7 +2337,7 @@ test "experimental MarkdownIR: checked and compatibility roots stay distinct" {
   match document.children() {
     [paragraph] => {
       let result : Result[String, @ir.CanonicalFormatFailure] = Ok(
-        @ir.canonical_format_checked(
+        @ir.canonical_format(
           @diagnostic.SourceId("markdown-ir-test-document"),
           paragraph,
         ),
@@ -2354,46 +2345,29 @@ test "experimental MarkdownIR: checked and compatibility roots stay distinct" {
         err => Err(err)
       }
       assert_true(result is Err(@ir.CanonicalFormatFailure::ExpectedDocument))
-      assert_eq(
-        @ir.canonical_format(
-          @diagnostic.SourceId("markdown-ir-test-document"),
-          paragraph,
-        ),
-        "plain",
-      )
     }
     _ => fail("expected one paragraph")
   }
 }
 
 ///|
-test "experimental MarkdownIR: checked formatter rejects opaque compatibility input" {
+test "experimental MarkdownIR: canonical formatter rejects opaque input" {
   let document = markdown_ir_from_source(
     @diagnostic.SourceId("markdown-ir-test-document"),
     "[text](url\n",
   )
   try
-    @ir.canonical_format_checked(
+    @ir.canonical_format(
       @diagnostic.SourceId("markdown-ir-test-document"),
       document,
     )
   catch {
     @ir.CanonicalFormatFailure::OpaqueNode(Raw, Some(_)) => ()
-    other =>
-      fail("expected checked opaque rejection, got " + @debug.to_string(other))
+    other => fail("expected opaque rejection, got " + @debug.to_string(other))
   } noraise {
     formatted =>
-      fail(
-        "expected checked opaque rejection, got " + @debug.to_string(formatted),
-      )
+      fail("expected opaque rejection, got " + @debug.to_string(formatted))
   }
-  assert_eq(
-    @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
-      document,
-    ),
-    "[text](url",
-  )
 }
 
 ///|
@@ -2410,9 +2384,11 @@ test "experimental MarkdownIR: canonical code fence exceeds content backtick run
     @markdown.parse(
       formatted,
       source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("", "```")]>)
+      #|<pre><code>```
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -2539,9 +2515,11 @@ test "experimental MarkdownIR: canonical format preserves code block info string
     @markdown.parse(
       formatted,
       source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("moonbit", "let x = 1")]>)
+      #|<pre><code class="language-moonbit">let x = 1
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -2587,24 +2565,15 @@ test "experimental MarkdownIR: Inline adapter renders raw children as text" {
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  let block = @ir.to_block(ir)
-  inspect(
-    block,
-    content=@debug.to_string(
-      @markdown.parse(
-        source,
-        source_id=@diagnostic.SourceId("markdown-ir-test-document"),
-      ).to_block(),
-    ),
+  let html = @ir.to_html(ir)
+  assert_eq(
+    html,
+    @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
   )
-  match block {
-    Document([Paragraph(inlines)]) =>
-      match inlines {
-        [Text("["), Text("text"), Text("]"), Text("("), Text("url")] => ()
-        _ => inspect(block, content="raw delimiters lowered as inline text")
-      }
-    _ => inspect(block, content="one paragraph document")
-  }
+  assert_eq(html, "<p>[text](url</p>\n")
 }
 
 ///|
@@ -2618,19 +2587,6 @@ test "experimental MarkdownIR: canonical formatter preserves recovered source te
     ),
   )
   inspect(formatted, content="Hello *")
-}
-
-///|
-test "experimental MarkdownIR: canonical formatter passes raw text through" {
-  let source = "[text](url\n"
-  let formatted = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
-    markdown_ir_from_source(
-      @diagnostic.SourceId("markdown-ir-test-document"),
-      source,
-    ),
-  )
-  inspect(formatted, content="[text](url")
 }
 
 ///|

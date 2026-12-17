@@ -88,9 +88,9 @@ fn apply_imperative_test_edit(
 
 ///|
 #warnings("-unused_value")
-fn parser_block_ast(parser : @reactive.ReactiveParser) -> @ast.Block {
+fn parser_block_ast(parser : @reactive.ReactiveParser) -> @ir.Node {
   let snap = parser.snapshot().read_or_abort()
-  @ir.to_block(@ir.from_syntax_snapshot(snap), source=snap.source)
+  @ir.from_syntax_snapshot(snap)
 }
 
 ///|
