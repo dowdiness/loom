@@ -18,7 +18,7 @@ priv struct ReactiveMarkdownDocumentLayout {
 }
 
 ///|
-fn is_local_unresolved_flow_block(node : @seam.SyntaxNode) -> Bool {
+fn is_document_flow_block(node : @seam.SyntaxNode) -> Bool {
   let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   match kind {
     @syntax.HeadingNode
@@ -55,9 +55,7 @@ fn reactive_markdown_document_layout(
 ) -> ReactiveMarkdownDocumentLayout {
   let syntax = reactive_markdown_syntax_root(root)
   let blocks : Array[ReactiveMarkdownBlockSlot] = [
-    for child_index, child in syntax.children() if is_local_unresolved_flow_block(
-      child,
-    ) => {
+    for child_index, child in syntax.children() if is_document_flow_block(child) => {
       {
         cst: child.cst_node(),
         start: child.start(),
@@ -259,7 +257,7 @@ fn IncrementalUpdater::next_document(
         if before.start == slot.start {
           cached
         } else {
-          place_local_ir(cached, slot.start - before.start)
+          shift_node_origins(cached, slot.start - before.start)
         },
       )
       matches.push(Some(index))
@@ -269,7 +267,7 @@ fn IncrementalUpdater::next_document(
         abort("Markdown document update CST mismatch")
       }
       children.push(
-        lower_contextual_resolved_block(
+        lower_document_block(
           snapshot.source_id,
           current,
           snapshot.source,
@@ -282,7 +280,7 @@ fn IncrementalUpdater::next_document(
             )
           },
           extensions=self.extensions,
-        ).ir,
+        ),
       )
       matches.push(None)
     }
@@ -334,4 +332,166 @@ pub fn IncrementalUpdater::update(
   )
   self.previous = Some(next)
   (ir, matches)
+}
+
+///|
+fn lower_document_block(
+  source_id : @diagnostic.SourceId,
+  block : @seam.SyntaxNode,
+  source : String,
+  lookup : (String) -> LinkReferenceDefinition?,
+  diagnostics_in_block : (Origin) -> Array[@diagnostic.Diagnostic],
+  extensions~ : Extensions = Extensions::none(),
+) -> Node {
+  let context : LoweringContext = {
+    source_id,
+    source,
+    reference_definition_lookup: lookup,
+    diagnostics_in_origin: diagnostics_in_block,
+    extensions,
+  }
+  fn lower(node : @seam.SyntaxNode) -> Node {
+    fold_node_with_diags(node, lower, context)
+  }
+  decode_text_entities(lower(block), source)
+}
+
+///|
+fn shift_origin(origin : Origin, delta : Int32) -> Origin {
+  Origin(start=origin.start + delta, end=origin.end + delta)
+}
+
+///|
+fn shift_optional_origin(origin : Origin?, delta : Int32) -> Origin? {
+  origin.map(value => shift_origin(value, delta))
+}
+
+///|
+fn shift_task(task : Task?, delta : Int32) -> Task? {
+  task.map(task => {
+    Task(
+      checked=task.checked,
+      marker_origin=shift_origin(task.marker_origin, delta),
+    )
+  })
+}
+
+///|
+fn shift_link_surface(surface : LinkSurface, delta : Int32) -> LinkSurface {
+  let destination_is_block_owned = surface.form is LinkReferenceForm::Inline
+  {
+    form: surface.form,
+    label_origin: shift_optional_origin(surface.label_origin, delta),
+    reference_label_origin: shift_optional_origin(
+      surface.reference_label_origin,
+      delta,
+    ),
+    destination_origin: if destination_is_block_owned {
+      shift_optional_origin(surface.destination_origin, delta)
+    } else {
+      surface.destination_origin
+    },
+    title_origin: if destination_is_block_owned {
+      shift_optional_origin(surface.title_origin, delta)
+    } else {
+      surface.title_origin
+    },
+  }
+}
+
+///|
+fn shift_node_origins(ir : Node, delta : Int32) -> Node {
+  let node : NodeKind = match ir.node {
+    Document(children) =>
+      Document(children.map(child => shift_node_origins(child, delta)))
+    Heading(depth, children, content_origin) =>
+      Heading(
+        depth,
+        children.map(child => shift_node_origins(child, delta)),
+        shift_optional_origin(content_origin, delta),
+      )
+    Paragraph(children, content_origin) =>
+      Paragraph(
+        children.map(child => shift_node_origins(child, delta)),
+        shift_optional_origin(content_origin, delta),
+      )
+    BlockQuote(children) =>
+      BlockQuote(children.map(child => shift_node_origins(child, delta)))
+    UnorderedList(children, spread, marker) =>
+      UnorderedList(
+        children.map(child => shift_node_origins(child, delta)),
+        spread,
+        marker,
+      )
+    OrderedList(children, spread, marker) =>
+      OrderedList(
+        children.map(child => shift_node_origins(child, delta)),
+        spread,
+        marker,
+      )
+    ListItem(children, spread, content_origin, marker, task) =>
+      ListItem(
+        children.map(child => shift_node_origins(child, delta)),
+        spread,
+        shift_optional_origin(content_origin, delta),
+        marker,
+        shift_task(task, delta),
+      )
+    OrderedListItem(children, spread, content_origin, marker, task) =>
+      OrderedListItem(
+        children.map(child => shift_node_origins(child, delta)),
+        spread,
+        shift_optional_origin(content_origin, delta),
+        marker,
+        shift_task(task, delta),
+      )
+    CodeBlock(info, value, content_origin) =>
+      CodeBlock(info, value, shift_optional_origin(content_origin, delta))
+    HtmlBlock(value, content_origin) =>
+      HtmlBlock(value, shift_optional_origin(content_origin, delta))
+    ThematicBreak => ThematicBreak
+    Text(value) => Text(value)
+    Bold(children, content_origin) =>
+      Bold(
+        children.map(child => shift_node_origins(child, delta)),
+        shift_optional_origin(content_origin, delta),
+      )
+    Italic(children, content_origin) =>
+      Italic(
+        children.map(child => shift_node_origins(child, delta)),
+        shift_optional_origin(content_origin, delta),
+      )
+    InlineCode(value, content_origin) =>
+      InlineCode(value, shift_optional_origin(content_origin, delta))
+    Link(children, destination, title, surface) =>
+      Link(
+        children.map(child => shift_node_origins(child, delta)),
+        destination,
+        title,
+        shift_link_surface(surface, delta),
+      )
+    Image(children, destination, title, surface) =>
+      Image(
+        children.map(child => shift_node_origins(child, delta)),
+        destination,
+        title,
+        shift_link_surface(surface, delta),
+      )
+    Autolink(kind, display, destination, display_origin, destination_origin) =>
+      Autolink(
+        kind,
+        display,
+        destination,
+        shift_optional_origin(display_origin, delta),
+        shift_optional_origin(destination_origin, delta),
+      )
+    InlineHtml(value, content_origin) =>
+      InlineHtml(value, shift_optional_origin(content_origin, delta))
+    SoftBreak => SoftBreak
+    HardBreak(surface) => HardBreak(surface)
+    Unsupported(message) => Unsupported(message)
+    Raw(value, diagnostics) => Raw(value, diagnostics)
+    Recovered(message, diagnostics) => Recovered(message, diagnostics)
+  }
+  { node, origin: shift_origin(ir.origin, delta), }
 }

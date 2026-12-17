@@ -268,7 +268,6 @@ priv struct LoweringContext {
   source : String
   reference_definition_lookup : (String) -> LinkReferenceDefinition?
   diagnostics_in_origin : (Origin) -> Array[@diagnostic.Diagnostic]
-  deferred_reference_candidates : Array[LocalReferenceCandidate]?
   extensions : Extensions
 }
 
@@ -396,11 +395,7 @@ fn finalize_inline_reference_children(
     context.source,
     context.diagnostics_in_origin,
   )
-  if context.deferred_reference_candidates is Some(_) {
-    normalized
-  } else {
-    resolve_normalized_inline_reference_children(normalized, context)
-  }
+  resolve_normalized_inline_reference_children(normalized, context)
 }
 
 ///|
@@ -652,8 +647,7 @@ fn node_contains_link(node : Node) -> Bool {
 
 ///|
 /// Hide an outer literal link opener from shortcut-reference resolution by
-/// joining it to its contiguous label prefix. Both direct and deferred local
-/// lowering use this rule so nested-link precedence cannot drift.
+/// joining it to its contiguous label prefix so nested-link precedence holds.
 fn hide_nested_link_opener(atoms : Array[Node]) -> Array[Node] {
   match atoms {
     [first, second, ..] =>
@@ -1039,39 +1033,23 @@ fn lower_link_node_atoms_with_diags(
       }
       match reference_candidate {
         Some((lookup_origin, form, reference_label_origin)) =>
-          match context.deferred_reference_candidates {
-            Some(candidates) =>
+          match
+            lookup_bounded_link_reference_definition(context, lookup_origin) {
+            Some(definition) =>
               [
-                register_local_reference_candidate(
-                  candidates,
-                  bounded_link_reference_label(context, lookup_origin),
+                Node::link_with_metadata(
                   normalized_display,
-                  lower_literal_link_node_atoms(node, context),
+                  definition.destination_value,
+                  definition.title_value,
                   form,
                   origin_from_node(node),
                   label_origin,
                   reference_label_origin,
+                  Some(definition.destination_value_origin),
+                  definition.title_value_origin,
                 ),
               ]
-            None =>
-              match
-                lookup_bounded_link_reference_definition(context, lookup_origin) {
-                Some(definition) =>
-                  [
-                    Node::link_with_metadata(
-                      normalized_display,
-                      definition.destination_value,
-                      definition.title_value,
-                      form,
-                      origin_from_node(node),
-                      label_origin,
-                      reference_label_origin,
-                      Some(definition.destination_value_origin),
-                      definition.title_value_origin,
-                    ),
-                  ]
-                None => lower_literal_link_node_atoms(node, context)
-              }
+            None => lower_literal_link_node_atoms(node, context)
           }
         None => lower_literal_link_node_atoms(node, context)
       }
@@ -2354,7 +2332,6 @@ fn from_syntax_core(
       Some(value) => origin => diagnostics_in_origin(source_id, value, origin)
       None => _ => []
     },
-    deferred_reference_candidates: None,
     extensions,
   }
   fn lower(node : @seam.SyntaxNode) -> Node {

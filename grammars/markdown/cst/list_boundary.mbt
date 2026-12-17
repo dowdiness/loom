@@ -56,34 +56,6 @@ fn list_marker_matches_at_min_indent(
 }
 
 ///|
-fn first_token_text_cst(node : @seam.CstNode) -> String? {
-  for child in node.elements() {
-    match child {
-      @seam.CstElement::Token(tok) => return Some(tok.text().to_owned())
-      @seam.CstElement::Node(sub) =>
-        match first_token_text_cst(sub) {
-          Some(text) => return Some(text)
-          None => ()
-        }
-    }
-  }
-  None
-}
-
-///|
-fn first_token_text(node : @seam.SyntaxNode) -> String? {
-  first_token_text_cst(node.cst_node())
-}
-
-///|
-#warnings("-unused_value")
-fn first_unordered_list_marker(
-  node : @seam.SyntaxNode,
-) -> @token.UnorderedListMarker? {
-  first_token_text(node).bind(@token.UnorderedListMarker::from_text)
-}
-
-///|
 fn current_ordered_list_marker(
   ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
 ) -> @token.OrderedListMarker? {

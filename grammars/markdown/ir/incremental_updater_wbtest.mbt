@@ -13,3 +13,40 @@ test "document update match validation rejects duplicate and invalid indexes" {
     Some(0),
   ])
 }
+
+///|
+test "incremental updater shifts reused block origins to match direct lowering" {
+  let source_id = @diagnostic.SourceId("markdown-incremental-shift")
+  let tail =
+    #|# Heading
+    #|
+    #|> Quote with [inline](/url "Title") and <https://example.com/>
+    #|
+    #|- [x] Done with `code` and **strong**
+    #|- Soft
+    #|break and hard  
+    #|break
+    #|
+    #|```mbt
+    #|let x = 1
+    #|```
+    #|
+  let before = "first\n\n" + tail
+  let after = "first updated\n\n" + tail
+  let parser = @loom.Parser(source_id, before, @cst.language)
+  let before_snapshot = parser.snapshot()
+  let after_snapshot = apply_imperative_test_edit(
+    parser,
+    TestEdit::insert(5, 8),
+    after,
+  )
+  let updater = IncrementalUpdater(extensions=Extensions::task_list())
+  let _ = updater.update(before_snapshot)
+  let (actual, matches) = updater.update(after_snapshot)
+  let expected = from_syntax_snapshot(
+    after_snapshot,
+    extensions=Extensions::task_list(),
+  )
+  assert_eq(actual, expected)
+  assert_eq(matches, [None, Some(1), Some(2), Some(3), Some(4)])
+}
