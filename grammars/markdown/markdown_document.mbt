@@ -34,6 +34,13 @@ pub struct Document {
 ///
 /// Malformed Markdown is represented by recovered nodes and diagnostics. A
 /// raised `Failure` indicates an internal parser or tree-construction defect.
+///
+/// ```mbt check
+/// test {
+///   let doc = @markdown.parse("# Hello\n")
+///   assert_eq(doc.html(), "<h1>Hello</h1>\n")
+/// }
+/// ```
 pub fn parse(
   source : String,
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
@@ -91,10 +98,13 @@ pub fn Document::html(self : Document) -> String {
 ///|
 /// Render this detached Markdown document as HTML with an explicit raw HTML
 /// policy.
+///
+/// Raises `@ir.HtmlRenderError` when `raw_html_policy` is `Reject` and the
+/// document contains raw HTML.
 pub fn Document::html_checked(
   self : Document,
   raw_html_policy : @ir.RawHtmlPolicy,
-) -> Result[String, @ir.HtmlRenderError] {
+) -> String raise @ir.HtmlRenderError {
   @ir.to_html_checked(self.ir, raw_html_policy)
 }
 
@@ -129,6 +139,7 @@ pub(all) enum SelectionKind {
 
 ///|
 /// An opaque source selection retained from one `Document`.
+#valtype
 pub struct Selection {
   priv document : Document
   priv origin : @ir.Origin

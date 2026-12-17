@@ -29,15 +29,8 @@ fn assert_html_block_incremental_projection_parity(
     diagnostics=fresh_diagnostics,
   )
   assert_eq(incremental_ir, fresh_ir)
-  let incremental_html = match
-    @ir.to_html_checked(incremental_ir, Passthrough) {
-    Ok(html) => html
-    Err(_) => abort("Passthrough raw HTML policy cannot reject valid HTML")
-  }
-  let fresh_html = match @ir.to_html_checked(fresh_ir, Passthrough) {
-    Ok(html) => html
-    Err(_) => abort("Passthrough raw HTML policy cannot reject valid HTML")
-  }
+  let incremental_html = @ir.to_html_checked(incremental_ir, Passthrough)
+  let fresh_html = @ir.to_html_checked(fresh_ir, Passthrough)
   assert_eq(incremental_html, fresh_html)
   inspect(fresh_html, content=expected_html)
   reuse_count

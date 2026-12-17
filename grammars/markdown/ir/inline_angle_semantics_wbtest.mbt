@@ -11,35 +11,23 @@ fn inline_angle_ir_from_source(source : String) -> Node {
 
 ///|
 fn assert_inline_angle_html(source : String, expected : String) -> Unit raise {
-  match
-    to_html_checked(
-      inline_angle_ir_from_source(source),
-      Passthrough,
-    ) {
-    Ok(html) => inspect(html, content=expected)
-    Err(_) => inspect("rejected", content="rendered")
-  }
+  inspect(
+    to_html_checked(inline_angle_ir_from_source(source), Passthrough),
+    content=expected,
+  )
 }
 
 ///|
 test "URI autolink lowers through the public IR and HTML seams" {
   let source = "<http://foo.bar.baz>\n"
   let ir = inline_angle_ir_from_source(source)
-  match
-    to_html_checked(
-      ir,
-      Passthrough,
-    ) {
-    Ok(html) =>
-      inspect(
-        html,
-        content=(
-          #|<p><a href="http://foo.bar.baz">http://foo.bar.baz</a></p>
-          #|
-        ),
-      )
-    Err(_) => inspect("rejected", content="rendered")
-  }
+  inspect(
+    to_html_checked(ir, Passthrough),
+    content=(
+      #|<p><a href="http://foo.bar.baz">http://foo.bar.baz</a></p>
+      #|
+    ),
+  )
   match ir.children() {
     [paragraph] =>
       match paragraph.children() {
@@ -322,23 +310,16 @@ test "inline HTML obeys render policy while mdast preserves valid HTML" {
       }
     _ => inspect("unexpected", content="one paragraph")
   }
-  assert_eq(
-    to_html_checked(
-      ir,
-      Passthrough,
-    ),
-    Ok("<p>x <i>y</i></p>\n"),
-  )
-  assert_eq(
-    to_html_checked(ir, Escape),
-    Ok("<p>x &lt;i&gt;y&lt;/i&gt;</p>\n"),
-  )
-  assert_eq(
-    to_html_checked(ir, Omit),
-    Ok("<p>x y</p>\n"),
-  )
-  assert_eq(
+  assert_eq(to_html_checked(ir, Passthrough), "<p>x <i>y</i></p>\n")
+  assert_eq(to_html_checked(ir, Escape), "<p>x &lt;i&gt;y&lt;/i&gt;</p>\n")
+  assert_eq(to_html_checked(ir, Omit), "<p>x y</p>\n")
+  let rejected : Result[String, HtmlRenderError] = Ok(
     to_html_checked(ir, Reject),
+  ) catch {
+    err => Err(err)
+  }
+  assert_eq(
+    rejected,
     Err(RawHtmlRejected(RawHtmlInline, Origin(start=2, end=5))),
   )
   inspect(

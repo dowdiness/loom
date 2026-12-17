@@ -117,6 +117,7 @@ fn markdown_ir_view_test_collect_external_tags(
     Unsupported(message~) => "Unsupported:" + message
     Raw(value~) => "Raw:" + value
     Recovered(value~) => "Recovered:" + value
+    @ir.View::.. => "Unknown"
   }
   tags.push(tag)
   for child in node.children() {

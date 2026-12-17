@@ -287,7 +287,11 @@ fn quoted_ownership_assert_incremental_parity(
   widen_continuation~ : Bool = true,
 ) -> Unit raise {
   // These controlled fixtures compare with the CommonMark reference renderer.
-  let render = (ir : @ir.Node) => @ir.to_html_checked(ir, Passthrough).unwrap()
+  let render = (ir : @ir.Node) => {
+    @ir.to_html_checked(ir, Passthrough) catch {
+      _ => abort("Passthrough rejected")
+    }
+  }
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   // Semantic attachment collection only retains observed parser views.
   let diagnostics_watch = parser.diagnostics().watch()
@@ -845,7 +849,7 @@ test "review 967 body and ownership edits agree across parser APIs" {
       assert_true(errors.is_empty())
       assert_eq(@seam.SyntaxNode(cst).text(), after)
       if after == changed {
-        assert_eq(@ir.to_html_checked(fresh, Passthrough).unwrap(), expected)
+        assert_eq(@ir.to_html_checked(fresh, Passthrough), expected)
       } else {
         assert_eq(fresh, initial)
       }

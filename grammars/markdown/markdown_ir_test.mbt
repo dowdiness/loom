@@ -2273,24 +2273,19 @@ test "experimental MarkdownIR: checked canonical formatter preserves literal mar
     @diagnostic.SourceId("markdown-ir-test-document"),
     "\\*a\\*\n",
   )
-  match
-    @ir.canonical_format_checked(
-      @diagnostic.SourceId("markdown-ir-test-document"),
-      ir,
-    ) {
-    Ok(formatted) => {
-      assert_eq(formatted, "\\*a\\*")
-      let reparsed = markdown_ir_from_source(
-        @diagnostic.SourceId("markdown-ir-test-document"),
-        formatted,
-      )
-      assert_eq(
-        @ir.to_mdast_json(reparsed).stringify(),
-        @ir.to_mdast_json(ir).stringify(),
-      )
-    }
-    Err(_) => fail("expected literal marker text to have a checked encoding")
-  }
+  let formatted = @ir.canonical_format_checked(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    ir,
+  )
+  assert_eq(formatted, "\\*a\\*")
+  let reparsed = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    formatted,
+  )
+  assert_eq(
+    @ir.to_mdast_json(reparsed).stringify(),
+    @ir.to_mdast_json(ir).stringify(),
+  )
 }
 
 ///|
@@ -2299,34 +2294,23 @@ fn assert_checked_canonical_round_trip(source : String) -> String raise {
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  match
+  let formatted = @ir.canonical_format_checked(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    intended,
+  )
+  let reparsed = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    formatted,
+  )
+  assert_eq(@ir.to_html(reparsed), @ir.to_html(intended))
+  assert_eq(
     @ir.canonical_format_checked(
       @diagnostic.SourceId("markdown-ir-test-document"),
-      intended,
-    ) {
-    Ok(formatted) => {
-      let reparsed = markdown_ir_from_source(
-        @diagnostic.SourceId("markdown-ir-test-document"),
-        formatted,
-      )
-      assert_eq(@ir.to_html(reparsed), @ir.to_html(intended))
-      assert_eq(
-        @ir.canonical_format_checked(
-          @diagnostic.SourceId("markdown-ir-test-document"),
-          reparsed,
-        ),
-        Ok(formatted),
-      )
-      formatted
-    }
-    Err(failure) =>
-      fail(
-        "checked canonical round trip failed for " +
-        @debug.to_string(source) +
-        ": " +
-        @debug.to_string(failure),
-      )
-  }
+      reparsed,
+    ),
+    formatted,
+  )
+  formatted
 }
 
 ///|
@@ -2361,13 +2345,15 @@ test "experimental MarkdownIR: checked and compatibility roots stay distinct" {
   )
   match document.children() {
     [paragraph] => {
-      assert_true(
+      let result : Result[String, @ir.CanonicalFormatFailure] = Ok(
         @ir.canonical_format_checked(
           @diagnostic.SourceId("markdown-ir-test-document"),
           paragraph,
-        )
-        is Err(ExpectedDocument),
-      )
+        ),
+      ) catch {
+        err => Err(err)
+      }
+      assert_true(result is Err(@ir.CanonicalFormatFailure::ExpectedDocument))
       assert_eq(
         @ir.canonical_format(
           @diagnostic.SourceId("markdown-ir-test-document"),
@@ -2386,14 +2372,20 @@ test "experimental MarkdownIR: checked formatter rejects opaque compatibility in
     @diagnostic.SourceId("markdown-ir-test-document"),
     "[text](url\n",
   )
-  match
+  try
     @ir.canonical_format_checked(
       @diagnostic.SourceId("markdown-ir-test-document"),
       document,
-    ) {
-    Err(OpaqueNode(Raw, Some(_))) => ()
+    )
+  catch {
+    @ir.CanonicalFormatFailure::OpaqueNode(Raw, Some(_)) => ()
     other =>
       fail("expected checked opaque rejection, got " + @debug.to_string(other))
+  } noraise {
+    formatted =>
+      fail(
+        "expected checked opaque rejection, got " + @debug.to_string(formatted),
+      )
   }
   assert_eq(
     @ir.canonical_format(

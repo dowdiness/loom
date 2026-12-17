@@ -284,13 +284,8 @@ test "typed angle CST lowers at the MarkdownIR seam with source origins" {
     _ => fail("typed angle fixture did not lower as one paragraph")
   }
   assert_eq(
-    to_html_checked(
-      ir,
-      Passthrough,
-    ),
-    Ok(
-      "<p><a href=\"https://example.test/a%5Cb\">https://example.test/a\\b</a> <a href=\"mailto:foo@bar.example\">foo@bar.example</a> <i></p>\n",
-    ),
+    to_html_checked(ir, Passthrough),
+    "<p><a href=\"https://example.test/a%5Cb\">https://example.test/a\\b</a> <a href=\"mailto:foo@bar.example\">foo@bar.example</a> <i></p>\n",
   )
 }
 

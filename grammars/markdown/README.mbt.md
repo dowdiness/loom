@@ -30,7 +30,7 @@ pub fn Document::root(Document) -> Node
 pub fn Document::diagnostics(Document) -> @loom.DiagnosticSet
 pub fn Document::source_span(Document, Node) -> @diagnostic.SourceSpan?
 pub fn Document::html(Document) -> String
-pub fn Document::html_checked(Document, RawHtmlPolicy) -> Result[String, HtmlRenderError]
+pub fn Document::html_checked(Document, RawHtmlPolicy) -> String raise HtmlRenderError
 pub fn Node::view(Node) -> View
 pub fn Node::origin(Node) -> Origin
 pub fn Node::children(Node) -> ReadOnlyArray[Node]
@@ -198,13 +198,13 @@ without lowering again.
 A node retains only its local semantic subtree plus a private marker for the
 exact document snapshot. Its `view()` and `children()` methods are
 position-independent. `Document::source_span(node)` and
-`Document::selection(node, kind~)` validate that marker before returning
+`Document::selection(node, kind)` validate that marker before returning
 source-aware values. Missing content, destination, title, or autolink-display targets
 return `None`.
 
 Source-aware adapters live directly on `Document`: `to_block()`,
 `to_mdast_json()`, and `preserve_rewrite()`. Local transforms live on
-`Selection::rewrite(replacement_text~)`. IR-only targets such as HTML,
+`Selection::rewrite(replacement_text)`. IR-only targets such as HTML,
 position-free mdast, and canonical formatting consume `document.ir()` via
 `dowdiness/markdown/ir`.
 

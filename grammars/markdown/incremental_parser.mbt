@@ -19,6 +19,14 @@ pub struct IncrementalParser {
 
 ///|
 /// Create an incremental parser with a private parser lifetime.
+///
+/// ```mbt check
+/// test {
+///   let parser = @markdown.IncrementalParser("# Title\n")
+///   parser.update("# Updated\n")
+///   assert_eq(parser.snapshot().html(), "<h1>Updated</h1>\n")
+/// }
+/// ```
 pub fn IncrementalParser::IncrementalParser(
   source : String,
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),

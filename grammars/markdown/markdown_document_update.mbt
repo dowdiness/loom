@@ -1,6 +1,7 @@
 ///|
 /// Lightweight evidence that an accepted update may be the direct previous
 /// update used to match a later result.
+#valtype
 pub struct PreviousUpdate {
   priv domain : Ref[Unit]
   priv sequence : Int32
@@ -59,9 +60,10 @@ pub fn DocumentUpdate::top_level_blocks(
   if matches_previous {
     self.blocks[:]
   } else {
-    self.blocks.map(block => {
-      node: block.node,
-      matched_previous_block_index: None,
-    })[:]
+    [
+      for block in self.blocks => {
+        { node: block.node, matched_previous_block_index: None, }
+      }
+    ][:]
   }
 }

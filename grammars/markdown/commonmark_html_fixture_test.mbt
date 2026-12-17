@@ -36,9 +36,8 @@ fn CommonMarkHtmlFixture::ir(self : CommonMarkHtmlFixture) -> @ir.Node {
 
 ///|
 fn CommonMarkHtmlFixture::actual_html(self : CommonMarkHtmlFixture) -> String {
-  match @ir.to_html_checked(self.ir(), Passthrough) {
-    Ok(html) => html
-    Err(_) => abort("Passthrough raw HTML policy cannot reject valid HTML")
+  @ir.to_html_checked(self.ir(), Passthrough) catch {
+    _ => abort("Passthrough raw HTML policy cannot reject valid HTML")
   }
 }
 

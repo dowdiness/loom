@@ -26,10 +26,9 @@ pub fn Node::origin(self : Node) -> @ir.Origin {
 ///|
 /// Return detached opaque child nodes.
 pub fn Node::children(self : Node) -> ReadOnlyArray[Node] {
-  ReadOnlyArray::from_iter(
-    self.node
-    .children()
-    .iter()
-    .map(node => { document_marker: self.document_marker, node, }),
-  )
+  [
+    for node in self.node.children() => {
+      { document_marker: self.document_marker, node, }
+    }
+  ]
 }

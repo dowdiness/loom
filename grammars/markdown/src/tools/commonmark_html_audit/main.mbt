@@ -329,10 +329,12 @@ fn CommonMarkSpecExample::assessment(
     @seam.SyntaxNode(cst),
     diagnostics=diagnostics,
   )
-  let (actual, adapter_policy_rejected) = match
-    @ir.to_html_checked(ir, @ir.Passthrough) {
-    Ok(html) => (html, false)
-    Err(_) => ("", true)
+  let (actual, adapter_policy_rejected) = try
+    @ir.to_html_checked(ir, @ir.Passthrough)
+  catch {
+    _ => ("", true)
+  } noraise {
+    html => (html, false)
   }
   let assistance = markdown_ir_assistance(ir)
   let signals = AuditSignals::{
