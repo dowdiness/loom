@@ -50,13 +50,13 @@ test "code block value: fenced corpus performs zero source reconstructions" {
 test "code block value: source-aware top-level fold preserves indented blocks" {
   let source = "    first\n\nparagraph\n\n    second\n"
   let syntax = code_block_value_test_syntax(source)
+  let ir = from_syntax(
+    @diagnostic.SourceId("markdown-code-block-value-performance"),
+    syntax,
+  )
   assert_eq(
-    to_block(from_syntax(@diagnostic.SourceId("markdown-code-block-value-performance"), syntax), source~),
-    @ast.Block::Document([
-      @ast.Block::CodeBlock("", "first"),
-      @ast.Block::Paragraph([@ast.Inline::Text("paragraph")]),
-      @ast.Block::CodeBlock("", "second"),
-    ]),
+    to_html(ir),
+    "<pre><code>first\n</code></pre>\n<p>paragraph</p>\n<pre><code>second\n</code></pre>\n",
   )
 }
 

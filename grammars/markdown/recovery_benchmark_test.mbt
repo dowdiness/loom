@@ -51,8 +51,8 @@ fn recovery_benchmark_parse_to_syntax(
 fn recovery_benchmark_ir_block(
   source_id : @diagnostic.SourceId,
   syntax : @seam.SyntaxNode,
-) -> @ast.Block {
-  @ir.to_block(@ir.from_syntax(source_id, syntax))
+) -> @ir.Node {
+  @ir.from_syntax(source_id, syntax)
 }
 
 ///|

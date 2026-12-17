@@ -260,11 +260,12 @@ test "parse: heading" {
   let block = @markdown.parse(
     "# Hello\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(<ReadOnlyArray: [Heading(1, <ReadOnlyArray: [Text("Hello")]>)]>)
+      #|<h1>Hello</h1>
+      #|
     ),
   )
 }
@@ -275,15 +276,11 @@ test "parse: ATX heading keeps unmatched emphasis literal at line ending" {
     @markdown.parse(
       "# *foo\nbar*\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      Heading(1, <ReadOnlyArray: [Text("*foo")]>),
-      #|      Paragraph(<ReadOnlyArray: [Text("bar*")]>),
-      #|    ]>,
-      #|)
+      #|<h1>*foo</h1>
+      #|<p>bar*</p>
+      #|
     ),
   )
 }
@@ -294,51 +291,52 @@ test "parse: setext heading preserves legacy heading depth" {
     @markdown.parse(
       "Foo\n---\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [Text("Foo")]>)]>)
+      #|<h2>Foo</h2>
+      #|
     ),
   )
   inspect(
     @markdown.parse(
       "Foo\n- \n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [Text("Foo")]>)]>)
+      #|<h2>Foo</h2>
+      #|
     ),
   )
   inspect(
     @markdown.parse(
       "Foo\n-  \n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [Text("Foo")]>)]>)
+      #|<h2>Foo</h2>
+      #|
     ),
   )
   inspect(
     @markdown.parse(
       "First\nsecond\n---\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [Heading(2, <ReadOnlyArray: [Text("First"), Text("second")]>)]>,
-      #|)
+      #|<h2>First
+      #|second</h2>
+      #|
     ),
   )
   inspect(
     @markdown.parse(
       "First\nsecond\n===\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [Heading(1, <ReadOnlyArray: [Text("First"), Text("second")]>)]>,
-      #|)
+      #|<h1>First
+      #|second</h1>
+      #|
     ),
   )
 }
@@ -349,15 +347,11 @@ test "parse: setext underline bounds literal unmatched emphasis" {
     @markdown.parse(
       "Foo *bar\n====\nbaz*\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      Heading(1, <ReadOnlyArray: [Text("Foo *bar")]>),
-      #|      Paragraph(<ReadOnlyArray: [Text("baz*")]>),
-      #|    ]>,
-      #|)
+      #|<h1>Foo *bar</h1>
+      #|<p>baz*</p>
+      #|
     ),
   )
 }
@@ -368,15 +362,12 @@ test "parse: setext continuation bounds literal unmatched emphasis" {
     @markdown.parse(
       "Foo\nbar *baz\n====\nqux*\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      Heading(1, <ReadOnlyArray: [Text("Foo"), Text("bar *baz")]>),
-      #|      Paragraph(<ReadOnlyArray: [Text("qux*")]>),
-      #|    ]>,
-      #|)
+      #|<h1>Foo
+      #|bar *baz</h1>
+      #|<p>qux*</p>
+      #|
     ),
   )
 }
@@ -387,28 +378,14 @@ test "parse: ordered list item setext probe stops at ordered item boundary" {
     @markdown.parse(
       "1. Foo\n2. bar\n---\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      OrderedList(
-      #|        <ReadOnlyArray:
-      #|          [
-      #|            OrderedListItem(
-      #|              <ReadOnlyArray: [Text("Foo")]>,
-      #|              Some({ start: 1, delimiter: Period }),
-      #|            ),
-      #|            OrderedListItem(
-      #|              <ReadOnlyArray: [Text("bar")]>,
-      #|              Some({ start: 2, delimiter: Period }),
-      #|            ),
-      #|          ]>,
-      #|        Some({ start: 1, delimiter: Period }),
-      #|      ),
-      #|      Paragraph(<ReadOnlyArray: [Text("---")]>),
-      #|    ]>,
-      #|)
+      #|<ol>
+      #|<li>Foo</li>
+      #|<li>bar</li>
+      #|</ol>
+      #|<hr />
+      #|
     ),
   )
 }
@@ -418,11 +395,12 @@ test "parse: paragraph" {
   let block = @markdown.parse(
     "Hello world\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("Hello world")]>)]>)
+      #|<p>Hello world</p>
+      #|
     ),
   )
 }
@@ -433,9 +411,11 @@ test "parse: three-space-prefixed fence is code block" {
     @markdown.parse(
       "   ```\ncode\n   ```\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("", "code")]>)
+      #|<pre><code>code
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -446,9 +426,11 @@ test "parse: tilde fence is code block" {
     @markdown.parse(
       "~~~moonbit\nlet x = 1\n~~~\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("moonbit", "let x = 1")]>)
+      #|<pre><code class="language-moonbit">let x = 1
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -459,9 +441,11 @@ test "parse: tilde fence retains backticks in info string" {
     @markdown.parse(
       "~~~`moonbit\nlet x = 1\n~~~\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("`moonbit", "let x = 1")]>)
+      #|<pre><code class="language-`moonbit">let x = 1
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -472,12 +456,12 @@ test "parse: indented fence interrupts root paragraph" {
     @markdown.parse(
       "foo\n  ```\ncode\n```\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [Paragraph(<ReadOnlyArray: [Text("foo")]>), CodeBlock("", "code")]>,
-      #|)
+      #|<p>foo</p>
+      #|<pre><code>code
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -651,11 +635,14 @@ test "parse: blockquote preserves legacy text projection" {
   let block = @markdown.parse(
     "> quote\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("> quote")]>)]>)
+      #|<blockquote>
+      #|<p>quote</p>
+      #|</blockquote>
+      #|
     ),
   )
 }
@@ -692,11 +679,15 @@ test "parse: blockquote lazy continuation preserves legacy text projection" {
   let block = @markdown.parse(
     "> bar\nbaz\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("> bar\nbaz")]>)]>)
+      #|<blockquote>
+      #|<p>bar
+      #|baz</p>
+      #|</blockquote>
+      #|
     ),
   )
 }
@@ -728,11 +719,12 @@ test "parse: thematic break preserves legacy text projection" {
   let block = @markdown.parse(
     "---\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("---")]>)]>)
+      #|<hr />
+      #|
     ),
   )
 }
@@ -875,14 +867,16 @@ test "parse: list-item thematic break preserves legacy text projection" {
   let block = @markdown.parse(
     "- * * *\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [UnorderedList(<ReadOnlyArray: [UnorderedListItem(<ReadOnlyArray: [Text("* * *")]>)]>)]>,
-      #|)
+      #|<ul>
+      #|<li>
+      #|<hr />
+      #|</li>
+      #|</ul>
+      #|
     ),
   )
 }
@@ -1055,25 +1049,25 @@ test "parse: multi-line paragraph" {
   let block = @markdown.parse(
     "line one\nline two\n\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [Paragraph(<ReadOnlyArray: [Text("line one"), Text(" "), Text("line two")]>)]>,
-      #|)
+      #|<p>line one
+      #|line two</p>
+      #|
     ),
   )
 }
 
 ///|
-test "parse: multi-line paragraph unparse keeps soft break" {
-  let block = @markdown.parse(
-    "line one\nline two\n\n",
-    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
-  inspect(block.unparse(), content="line one line two")
+test "parse: multi-line paragraph canonical format keeps soft break" {
+  let source_id = @diagnostic.SourceId("markdown-parser-test-document")
+  let doc = @markdown.parse("line one\nline two\n\n", source_id~)
+  inspect(
+    @ir.canonical_format(source_id, doc.ir()),
+    content="line one\nline two",
+  )
 }
 
 ///|
@@ -1081,11 +1075,13 @@ test "parse: code block" {
   let block = @markdown.parse(
     "```python\nx = 1\n```\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(<ReadOnlyArray: [CodeBlock("python", "x = 1")]>)
+      #|<pre><code class="language-python">x = 1
+      #|</code></pre>
+      #|
     ),
   )
 }
@@ -1095,22 +1091,15 @@ test "parse: list" {
   let block = @markdown.parse(
     "- one\n- two\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [
-      #|            UnorderedListItem(<ReadOnlyArray: [Text("one")]>),
-      #|            UnorderedListItem(<ReadOnlyArray: [Text("two")]>),
-      #|          ]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li>one</li>
+      #|<li>two</li>
+      #|</ul>
+      #|
     ),
   )
 }
@@ -1120,19 +1109,18 @@ test "parse: nested list stays editor-compatible" {
   let block = @markdown.parse(
     "- parent\n  - child\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [UnorderedListItem(<ReadOnlyArray: [Text("parent")]>)]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li>parent
+      #|<ul>
+      #|<li>child</li>
+      #|</ul>
+      #|</li>
+      #|</ul>
+      #|
     ),
   )
 }
@@ -1228,22 +1216,19 @@ test "parse: loose list separated by blank line" {
   let block = @markdown.parse(
     "- one\n\n- two\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [
-      #|            UnorderedListItem(<ReadOnlyArray: [Text("one")]>),
-      #|            UnorderedListItem(<ReadOnlyArray: [Text("two")]>),
-      #|          ]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li>
+      #|<p>one</p>
+      #|</li>
+      #|<li>
+      #|<p>two</p>
+      #|</li>
+      #|</ul>
+      #|
     ),
   )
 }
@@ -1253,19 +1238,15 @@ test "parse: list item lazy continuation stays in item" {
   let block = @markdown.parse(
     "- a\nb\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [UnorderedListItem(<ReadOnlyArray: [Text("a"), Text("\n"), Text("b")]>)]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li>a
+      #|b</li>
+      #|</ul>
+      #|
     ),
   )
 }
@@ -1275,19 +1256,15 @@ test "parse: non-one ordered marker lazy continuation stays in item" {
   let block = @markdown.parse(
     "- a\n2. b\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     block,
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [UnorderedListItem(<ReadOnlyArray: [Text("a"), Text("\n"), Text("2. "), Text("b")]>)]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li>a
+      #|2. b</li>
+      #|</ul>
+      #|
     ),
   )
 }
@@ -1298,78 +1275,56 @@ test "parse: empty list item does not start lazy continuation paragraph" {
     @markdown.parse(
       "- \nfoo\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(<ReadOnlyArray: [UnorderedListItem(<ReadOnlyArray: []>)]>),
-      #|      Paragraph(<ReadOnlyArray: [Text("foo")]>),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li></li>
+      #|</ul>
+      #|<p>foo</p>
+      #|
     ),
   )
   inspect(
     @markdown.parse(
       "-   \nfoo\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(<ReadOnlyArray: [UnorderedListItem(<ReadOnlyArray: []>)]>),
-      #|      Paragraph(<ReadOnlyArray: [Text("foo")]>),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li></li>
+      #|</ul>
+      #|<p>foo</p>
+      #|
     ),
   )
   inspect(
     @markdown.parse(
       "- \n2. foo\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(<ReadOnlyArray: [UnorderedListItem(<ReadOnlyArray: []>)]>),
-      #|      OrderedList(
-      #|        <ReadOnlyArray:
-      #|          [
-      #|            OrderedListItem(
-      #|              <ReadOnlyArray: [Text("foo")]>,
-      #|              Some({ start: 2, delimiter: Period }),
-      #|            ),
-      #|          ]>,
-      #|        Some({ start: 2, delimiter: Period }),
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li></li>
+      #|</ul>
+      #|<ol start="2">
+      #|<li>foo</li>
+      #|</ol>
+      #|
     ),
   )
   inspect(
     @markdown.parse(
       "-   \n2. foo\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(<ReadOnlyArray: [UnorderedListItem(<ReadOnlyArray: []>)]>),
-      #|      OrderedList(
-      #|        <ReadOnlyArray:
-      #|          [
-      #|            OrderedListItem(
-      #|              <ReadOnlyArray: [Text("foo")]>,
-      #|              Some({ start: 2, delimiter: Period }),
-      #|            ),
-      #|          ]>,
-      #|        Some({ start: 2, delimiter: Period }),
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li></li>
+      #|</ul>
+      #|<ol start="2">
+      #|<li>foo</li>
+      #|</ol>
+      #|
     ),
   )
 }
@@ -1380,34 +1335,24 @@ test "parse: list item preserves whitespace-only inline syntax" {
     @markdown.parse(
       "- ` `\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [UnorderedListItem(<ReadOnlyArray: [InlineCode(" ")]>)]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li><code> </code></li>
+      #|</ul>
+      #|
     ),
   )
   inspect(
     @markdown.parse(
       "- [](/)\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [UnorderedListItem(<ReadOnlyArray: [Link(<ReadOnlyArray: []>, "/")]>)]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li><a href="/"></a></li>
+      #|</ul>
+      #|
     ),
   )
 }
@@ -1417,136 +1362,102 @@ test "parse: blank-line-separated marker change starts a new list" {
   let same = @markdown.parse(
     "- one\n\n- two\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
+  ).html()
   inspect(
     same,
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [
-      #|            UnorderedListItem(<ReadOnlyArray: [Text("one")]>),
-      #|            UnorderedListItem(<ReadOnlyArray: [Text("two")]>),
-      #|          ]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li>
+      #|<p>one</p>
+      #|</li>
+      #|<li>
+      #|<p>two</p>
+      #|</li>
+      #|</ul>
+      #|
     ),
   )
-  let block = @markdown.parse(
+  let html = @markdown.parse(
     "- one\n\n+ two\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
-  match block {
-    Document(
-      [
-        UnorderedList([UnorderedListItem([Text("one")])]),
-        UnorderedList([UnorderedListItem([Text("two")])]),
-      ],
-    ) => inspect(true, content="true")
-    _ => inspect(block, content="two separate lists")
-  }
+  ).html()
+  inspect(
+    html,
+    content="<ul>\n<li>one</li>\n</ul>\n<ul>\n<li>two</li>\n</ul>\n",
+  )
 }
 
 ///|
-test "parse: ordered list delimiter change starts a new editor-compatible list" {
-  let block = @markdown.parse(
+test "parse: ordered list delimiter change starts a new list" {
+  let doc = @markdown.parse(
     "1. one\n2. two\n3) three\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
-  match block {
-    Document(
-      [
-        OrderedList(
-          [
-            OrderedListItem([Text("one")], Some(first_item_marker)),
-            OrderedListItem([Text("two")], Some(second_item_marker)),
-          ],
-          Some(first_list_marker),
-        ),
-        OrderedList(
-          [OrderedListItem([Text("three")], Some(third_item_marker))],
-          Some(second_list_marker),
-        ),
-      ],
-    ) => {
-      inspect(first_list_marker.text(), content="1.")
-      inspect(first_item_marker.text(), content="1.")
-      inspect(second_item_marker.text(), content="2.")
-      inspect(second_list_marker.text(), content="3)")
-      inspect(third_item_marker.text(), content="3)")
+  )
+  match doc.root().children() {
+    [first_list, second_list] => {
+      match first_list.view() {
+        @markdown.View::OrderedList(marker=Some(m), ..) =>
+          inspect(m.text(), content="1.")
+        _ => fail("expected first ordered list")
+      }
+      match second_list.view() {
+        @markdown.View::OrderedList(marker=Some(m), ..) =>
+          inspect(m.text(), content="3)")
+        _ => fail("expected second ordered list")
+      }
     }
-    _ => inspect(block, content="ordered delimiter boundary")
+    _ => fail("expected two ordered lists")
   }
 }
 
 ///|
 test "parse: non-one ordered marker does not interrupt paragraph" {
-  let block = @markdown.parse(
+  let html = @markdown.parse(
     "The number of windows is\n14.  The doors are 6.\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
-  match block {
-    Document(
-      [
-        Paragraph(
-          [
-            Text("The number of windows is"),
-            Text(" "),
-            Text("14. "),
-            Text(" The doors are 6."),
-          ],
-        ),
-      ],
-    ) => inspect(true, content="true")
-    _ => inspect(block, content="single paragraph")
-  }
+  ).html()
+  inspect(
+    html,
+    content="<p>The number of windows is\n14.  The doors are 6.</p>\n",
+  )
 }
 
 ///|
 test "parse: one-start ordered marker interrupts paragraph" {
-  let block = @markdown.parse(
+  let doc = @markdown.parse(
     "The number of windows is\n1.  The doors are 6.\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
-  match block {
-    Document(
-      [
-        Paragraph(_),
-        OrderedList(
-          [OrderedListItem([Text(" The doors are 6.")], Some(item_marker))],
-          Some(list_marker),
-        ),
-      ],
-    ) => {
-      inspect(list_marker.text(), content="1.")
-      inspect(item_marker.text(), content="1.")
+  )
+  match doc.root().children() {
+    [paragraph, list] => {
+      assert_true(paragraph.view() is @markdown.View::Paragraph)
+      match list.view() {
+        @markdown.View::OrderedList(marker=Some(m), ..) =>
+          inspect(m.text(), content="1.")
+        _ => fail("expected ordered list")
+      }
     }
-    _ => inspect(block, content="paragraph then ordered list")
+    _ => fail("expected paragraph then ordered list")
   }
 }
 
 ///|
-test "parse: ordered list unparse preserves start and delimiter" {
-  let block = @markdown.parse(
-    "3) three\n4) four\n",
-    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
-  inspect(block.unparse(), content="3) three\n4) four")
+test "parse: ordered list canonical format preserves start and delimiter" {
+  let source_id = @diagnostic.SourceId("markdown-parser-test-document")
+  let doc = @markdown.parse("3) three\n4) four\n", source_id~)
+  inspect(
+    @ir.canonical_format(source_id, doc.ir()),
+    content="3) three\n4) four",
+  )
 }
 
 ///|
 test "parse: mixed document" {
-  let block = @markdown.parse(
+  let doc = @markdown.parse(
     "# Title\n\nSome text\n\n- item\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-  ).to_block()
-  match block {
-    Document(blocks) => inspect(blocks.length(), content="3")
-    _ => inspect(false, content="true")
-  }
+  )
+  inspect(doc.root().children().length(), content="3")
 }
 
 ///|
@@ -1603,15 +1514,11 @@ test "parse: blank line does not supply a code-span closer" {
     @markdown.parse(
       "`open\n\nclose`\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      Paragraph(<ReadOnlyArray: [Text("`"), Text("open")]>),
-      #|      Paragraph(<ReadOnlyArray: [Text("close"), Text("`")]>),
-      #|    ]>,
-      #|)
+      #|<p>`open</p>
+      #|<p>close`</p>
+      #|
     ),
   )
 }
@@ -1682,9 +1589,10 @@ test "parse: ATX heading uses maximal code-span runs" {
     @markdown.parse(
       "# ``a`b``\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [Heading(1, <ReadOnlyArray: [InlineCode("a`b")]>)]>)
+      #|<h1><code>a`b</code></h1>
+      #|
     ),
   )
 }
@@ -1695,9 +1603,10 @@ test "parse: setext heading uses maximal code-span runs" {
     @markdown.parse(
       "``a`b``\n---\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [InlineCode("a`b")]>)]>)
+      #|<h2><code>a`b</code></h2>
+      #|
     ),
   )
 }
@@ -1708,9 +1617,10 @@ test "parse: setext heading code span crosses soft-line continuation" {
     @markdown.parse(
       "``a\nb``\n---\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(<ReadOnlyArray: [Heading(2, <ReadOnlyArray: [InlineCode("a b")]>)]>)
+      #|<h2><code>a b</code></h2>
+      #|
     ),
   )
 }
@@ -1721,17 +1631,12 @@ test "parse: code span crosses a list item lazy continuation" {
     @markdown.parse(
       "- `code\nmore`\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [UnorderedListItem(<ReadOnlyArray: [InlineCode("code more")]>)]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li><code>code more</code></li>
+      #|</ul>
+      #|
     ),
   )
 }
@@ -1742,18 +1647,13 @@ test "parse: code span does not cross a list-item paragraph boundary" {
     @markdown.parse(
       "- `open\n\n`close\n",
       source_id=@diagnostic.SourceId("markdown-parser-test-document"),
-    ).to_block(),
+    ).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [UnorderedListItem(<ReadOnlyArray: [Text("`"), Text("open")]>)]>,
-      #|      ),
-      #|      Paragraph(<ReadOnlyArray: [Text("`"), Text("close")]>),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li>`open</li>
+      #|</ul>
+      #|<p>`close</p>
+      #|
     ),
   )
 }

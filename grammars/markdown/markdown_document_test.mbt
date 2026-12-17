@@ -193,7 +193,7 @@ test "direct MarkdownIR lowering opts in to task-list semantics" {
   assert_true(
     @ir.to_mdast_json(task_list).stringify().contains("\"checked\":true"),
   )
-  assert_eq(@ir.canonical_format_checked(source_id, task_list), "- [x] done")
+  assert_eq(@ir.canonical_format(source_id, task_list), "- [x] done")
 }
 
 ///|
@@ -235,7 +235,6 @@ test "MarkdownSemanticRead exposes an unchecked GFM task list item" {
     "<ul>\n<li><input type=\"checkbox\" disabled=\"\" /> todo</li>\n</ul>\n",
   )
   assert_eq(@ir.canonical_format(source_id, read.ir()), "- [ ] todo")
-  assert_eq(@ir.canonical_format_checked(source_id, read.ir()), "- [ ] todo")
 }
 
 ///|
@@ -433,8 +432,8 @@ test "MarkdownSemanticRead adapters reuse captured source" {
     read.to_mdast_json().stringify(),
     @ir.to_mdast_json(read.ir(), source~).stringify(),
   )
-  let direct = @markdown.parse(source, source_id~).to_block()
-  assert_eq(read.to_block(), direct)
+  let direct = @markdown.parse(source, source_id~).html()
+  assert_eq(read.html(), direct)
 }
 
 ///|

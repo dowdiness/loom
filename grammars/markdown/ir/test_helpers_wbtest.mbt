@@ -88,13 +88,6 @@ fn apply_imperative_test_edit(
 
 ///|
 #warnings("-unused_value")
-fn parser_block_ast(parser : @reactive.ReactiveParser) -> @ast.Block {
-  let snap = parser.snapshot().read_or_abort()
-  to_block(from_syntax_snapshot(snap), source=snap.source)
-}
-
-///|
-#warnings("-unused_value")
 fn assert_test_edit_matches_full_parse(
   source_id : @diagnostic.SourceId,
   _label : String,
@@ -164,7 +157,7 @@ fn Node::kind_tag(self : Node) -> String {
     CodeBlock(_, _, _) => "CodeBlock"
     HtmlBlock(_, _) => "HtmlBlock"
     ThematicBreak => "ThematicBreak"
-    Text(_) | ReferenceLinkOpener => "Text"
+    Text(_) => "Text"
     Bold(_, _) => "Bold"
     Italic(_, _) => "Italic"
     InlineCode(_, _) => "InlineCode"
@@ -188,7 +181,6 @@ fn Node::text_value(self : Node) -> String? {
     | Autolink(_, value, _, _, _)
     | InlineHtml(value, _)
     | Raw(value, _) => Some(value)
-    ReferenceLinkOpener => Some("[")
     _ => None
   }
 }

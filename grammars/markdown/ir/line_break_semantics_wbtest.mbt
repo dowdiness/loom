@@ -72,19 +72,6 @@ test "line breaks: HTML, mdast, and editor compatibility preserve semantics" {
     to_mdast_json(ir).stringify(),
     content="{\"type\":\"root\",\"children\":[{\"type\":\"paragraph\",\"children\":[{\"type\":\"text\",\"value\":\"soft\\nbreak\"}]},{\"type\":\"paragraph\",\"children\":[{\"type\":\"text\",\"value\":\"spaces\"},{\"type\":\"break\"},{\"type\":\"text\",\"value\":\"break\"}]},{\"type\":\"paragraph\",\"children\":[{\"type\":\"text\",\"value\":\"slash\"},{\"type\":\"break\"},{\"type\":\"text\",\"value\":\"break\"}]}]}",
   )
-  debug_inspect(
-    to_block(ir),
-    content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      Paragraph(<ReadOnlyArray: [Text("soft"), Text(" "), Text("break")]>),
-      #|      Paragraph(<ReadOnlyArray: [Text("spaces"), Text("\n"), Text("break")]>),
-      #|      Paragraph(<ReadOnlyArray: [Text("slash"), Text("\n"), Text("break")]>),
-      #|    ]>,
-      #|)
-    ),
-  )
 }
 
 ///|

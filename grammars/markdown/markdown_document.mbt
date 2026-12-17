@@ -109,12 +109,6 @@ pub fn Document::html_checked(
 }
 
 ///|
-/// Convert this detached document to the editor-facing `@ast.Block` projection.
-pub fn Document::to_block(self : Document) -> @ast.Block {
-  @ir.to_block(self.ir, source=self.source)
-}
-
-///|
 /// Convert this detached document to mdast-shaped JSON with unist positions.
 pub fn Document::to_mdast_json(self : Document) -> Json {
   @ir.to_mdast_json(self.ir, source=self.source)

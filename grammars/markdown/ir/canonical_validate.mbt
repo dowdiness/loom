@@ -1,4 +1,5 @@
 ///|
+#valtype
 priv struct MarkdownIRCanonicalFormatStats {
   container_candidates : Int32
   container_expansions : Int32
@@ -8,6 +9,7 @@ priv struct MarkdownIRCanonicalFormatStats {
 }
 
 ///|
+#valtype
 priv struct MarkdownIRCanonicalFormatAttempt {
   result : Result[String, CanonicalFormatFailure]
   stats : MarkdownIRCanonicalFormatStats
@@ -25,20 +27,7 @@ fn markdown_ir_canonical_empty_stats() -> MarkdownIRCanonicalFormatStats {
 }
 
 ///|
-fn markdown_ir_canonical_max_string_set_length(
-  sets : Array[Array[String]],
-) -> Int32 {
-  let mut maximum = 0
-  for set in sets {
-    maximum = maximum.max(set.length())
-  }
-  maximum
-}
-
-///|
-fn markdown_ir_canonical_max_assignment_set_length(
-  sets : Array[Array[Array[Int32]]],
-) -> Int32 {
+fn[T] markdown_ir_canonical_max_set_length(sets : Array[Array[T]]) -> Int32 {
   let mut maximum = 0
   for set in sets {
     maximum = maximum.max(set.length())
@@ -52,10 +41,10 @@ fn markdown_ir_canonical_search_stats(
   reparses : Int32,
 ) -> MarkdownIRCanonicalFormatStats {
   {
-    container_candidates: markdown_ir_canonical_max_string_set_length(
+    container_candidates: markdown_ir_canonical_max_set_length(
       search.container_seen_markdown,
     ),
-    container_expansions: markdown_ir_canonical_max_assignment_set_length(
+    container_expansions: markdown_ir_canonical_max_set_length(
       search.container_expanded_assignments,
     ),
     candidates: search.seen_markdown.length(),
@@ -148,14 +137,12 @@ fn markdown_ir_canonical_format_attempt(
   let (candidate_limit, _) = markdown_ir_canonical_document_search_limits(
     plan, limits,
   )
-  let mut search = markdown_ir_canonical_search_start(ir, limits)
-  let mut reparses = 0
-  while true {
+  for search = markdown_ir_canonical_search_start(ir, limits), reparses = 0 {
     match markdown_ir_canonical_search_next_layer(search, ir) {
       CandidateLayer(next, candidates) => {
-        search = next
+        let mut layer_reparses = reparses
         for candidate in candidates {
-          if reparses >= candidate_limit {
+          if layer_reparses >= candidate_limit {
             return {
               result: Err(
                 SearchLimitExceeded(
@@ -163,10 +150,10 @@ fn markdown_ir_canonical_format_attempt(
                   limit=candidate_limit,
                 ),
               ),
-              stats: markdown_ir_canonical_search_stats(search, reparses),
+              stats: markdown_ir_canonical_search_stats(next, layer_reparses),
             }
           }
-          reparses = reparses + 1
+          layer_reparses = layer_reparses + 1
           if markdown_ir_canonical_candidate_matches(
               source_id,
               expected,
@@ -175,24 +162,24 @@ fn markdown_ir_canonical_format_attempt(
             ) {
             return {
               result: Ok(candidate.markdown),
-              stats: markdown_ir_canonical_search_stats(search, reparses),
+              stats: markdown_ir_canonical_search_stats(next, layer_reparses),
             }
           }
         }
+        continue next, layer_reparses
       }
       Exhausted(done) =>
-        return {
+        break {
           result: Err(Unrepresentable),
           stats: markdown_ir_canonical_search_stats(done, reparses),
         }
       ExpansionLimited(done, failure) =>
-        return {
+        break {
           result: Err(failure),
           stats: markdown_ir_canonical_search_stats(done, reparses),
         }
     }
   }
-  abort("unreachable canonical validation search")
 }
 
 ///|
@@ -203,7 +190,7 @@ fn markdown_ir_canonical_format_attempt(
 /// A successful result preserves position- and surface-independent document
 /// semantics. Non-document roots, opaque nodes, unrepresentable trees, and
 /// bounded-search exhaustion return structured failures.
-pub fn canonical_format_checked(
+pub fn canonical_format(
   source_id : @diagnostic.SourceId,
   ir : Node,
 ) -> String raise CanonicalFormatFailure {

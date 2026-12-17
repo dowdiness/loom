@@ -8,11 +8,11 @@ fn escaped_emphasis_ir_from_source(
 }
 
 ///|
-fn escaped_emphasis_ir_block(
+fn escaped_emphasis_ir_html(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @ast.Block {
-  @ir.to_block(escaped_emphasis_ir_from_source(source_id, source))
+) -> String {
+  @ir.to_html(escaped_emphasis_ir_from_source(source_id, source))
 }
 
 ///|
@@ -42,9 +42,9 @@ test "escaped emphasis recovery: direct and MarkdownIR lowering parity matrix" {
     "[\\*\\*😈**](/)\n",
   ]
   for source in sources {
-    inspect(
-      escaped_emphasis_ir_block(source_id, source),
-      content=@debug.to_string(@markdown.parse(source, source_id~).to_block()),
+    assert_eq(
+      escaped_emphasis_ir_html(source_id, source),
+      @markdown.parse(source, source_id~).html(),
     )
   }
 }
@@ -54,15 +54,17 @@ test "delimiter lowering: unmatched closer capacity is literal text" {
   let source_id = @diagnostic.SourceId("markdown-unmatched-closer-literal")
   let source = "\\*a b**\n"
   inspect(
-    @markdown.parse(source, source_id~).to_block(),
+    @markdown.parse(source, source_id~).html(),
     content=(
-      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*a b**")]>)]>)
+      #|<p>*a b**</p>
+      #|
     ),
   )
   inspect(
-    escaped_emphasis_ir_block(source_id, source),
+    escaped_emphasis_ir_html(source_id, source),
     content=(
-      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*a b**")]>)]>)
+      #|<p>*a b**</p>
+      #|
     ),
   )
 }
@@ -72,31 +74,21 @@ test "delimiter lowering: list-item literal markers stay coalesced" {
   let source_id = @diagnostic.SourceId("markdown-list-item-literal-markers")
   let source = "- \\*a \\*b**\n"
   inspect(
-    @markdown.parse(source, source_id~).to_block(),
+    @markdown.parse(source, source_id~).html(),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [UnorderedListItem(<ReadOnlyArray: [Text("*a *b**")]>)]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li>*a *b**</li>
+      #|</ul>
+      #|
     ),
   )
   inspect(
-    escaped_emphasis_ir_block(source_id, source),
+    escaped_emphasis_ir_html(source_id, source),
     content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [
-      #|      UnorderedList(
-      #|        <ReadOnlyArray:
-      #|          [UnorderedListItem(<ReadOnlyArray: [Text("*a *b**")]>)]>,
-      #|      ),
-      #|    ]>,
-      #|)
+      #|<ul>
+      #|<li>*a *b**</li>
+      #|</ul>
+      #|
     ),
   )
 }

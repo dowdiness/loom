@@ -402,7 +402,7 @@ fn deep_unclosed_shortcut_fixture(
   let children : Array[Node] = []
   for offset = 0; offset < depth; offset = offset + 1 {
     children.push(
-      Node::reference_link_opener(
+      Node::text("[", 
         Origin(start=offset, end=offset + 1),
       ),
     )
@@ -428,10 +428,10 @@ test "incomplete full-reference suffix preserves every atom at EOF" {
   let source_id = @diagnostic.SourceId("incomplete-full-reference-suffix")
   let source = "[foo][bar"
   let children : Array[Node] = [
-    Node::reference_link_opener(Origin(start=0, end=1)),
+    Node::text("[", Origin(start=0, end=1)),
     Node::text("foo", Origin(start=1, end=4)),
     Node::raw(source_id, "]", Origin(start=4, end=5), []),
-    Node::reference_link_opener(Origin(start=5, end=6)),
+    Node::text("[", Origin(start=5, end=6)),
     Node::text("bar", Origin(start=6, end=9)),
   ]
   let resolved = resolve_shortcut_references(children, {
@@ -598,7 +598,7 @@ fn deep_balanced_shortcut_fixture(
   let children : Array[Node] = []
   for offset = 0; offset < depth; offset = offset + 1 {
     children.push(
-      Node::reference_link_opener(
+      Node::text("[", 
         Origin(start=offset, end=offset + 1),
       ),
     )
@@ -658,7 +658,7 @@ test "deep unclosed shortcut and parenthesis frames flatten exactly once" {
   let shortcuts = resolve_shortcut_references(shortcut_children, context)
   assert_eq(shortcuts.length(), depth + 1)
   for index = 0; index < depth; index = index + 1 {
-    assert_true(shortcuts[index].node is ReferenceLinkOpener)
+    assert_true(shortcuts[index].node is Text("["))
     assert_eq(
       shortcuts[index].origin(),
       Origin(start=index, end=index + 1),

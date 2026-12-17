@@ -62,12 +62,11 @@ test "genuine parser recovery preserves exact source and separates diagnostics" 
     ),
     "replacement",
   )
-  assert_eq(@ir.canonical_format(source_id, ir), source)
-  try @ir.canonical_format_checked(source_id, ir) catch {
+  try @ir.canonical_format(source_id, ir) catch {
     @ir.CanonicalFormatFailure::OpaqueNode(Recovered, Some(_)) => ()
-    _ => fail("checked formatting must reject genuine recovery")
+    _ => fail("canonical formatting must reject genuine recovery")
   } noraise {
-    _ => fail("checked formatting must reject genuine recovery")
+    _ => fail("canonical formatting must reject genuine recovery")
   }
 }
 

@@ -5,7 +5,6 @@ import {
   "dowdiness/loom/projection",
   "dowdiness/text_change",
   "dowdiness/markdown/syntax",
-  "dowdiness/markdown/ast",
   "dowdiness/markdown/cst",
   "dowdiness/markdown/token",
   "dowdiness/markdown/internal/link_syntax",

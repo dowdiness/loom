@@ -19,50 +19,6 @@ pub suberror CanonicalFormatFailure {
   SearchLimitExceeded(observed~ : Int32, limit~ : Int32)
 }
 
-///|
-fn CanonicalOpaqueKind::label(
-  self : CanonicalOpaqueKind,
-) -> String {
-  match self {
-    CanonicalOpaqueKind::Raw => "Raw"
-    CanonicalOpaqueKind::Recovered => "Recovered"
-    CanonicalOpaqueKind::Unsupported => "Unsupported"
-  }
-}
-
-///|
-fn CanonicalFormatFailure::diagnostic(
-  self : CanonicalFormatFailure,
-) -> String {
-  match self {
-    ExpectedDocument => "checked canonical formatting requires a Document root"
-    OpaqueNode(kind, origin) => {
-      let buf = StringBuilder::StringBuilder()
-      buf.write_string("checked canonical formatting rejects opaque ")
-      buf.write_string(kind.label())
-      match origin {
-        Some(origin) => {
-          buf.write_string(" at ")
-          buf.write_string(origin.start.to_string())
-          buf.write_string("..")
-          buf.write_string(origin.end.to_string())
-        }
-        None => ()
-      }
-      buf.to_string()
-    }
-    Unrepresentable =>
-      "no candidate in the canonical formatting grammar preserved document semantics"
-    SearchLimitExceeded(observed~, limit~) => {
-      let buf = StringBuilder::StringBuilder()
-      buf.write_string("canonical formatting search limit exceeded: observed ")
-      buf.write_string(observed.to_string())
-      buf.write_string(", limit ")
-      buf.write_string(limit.to_string())
-      buf.to_string()
-    }
-  }
-}
 
 ///|
 #derive(Eq, Debug)
@@ -95,7 +51,7 @@ fn markdown_ir_canonical_semantic_children(
   children : ReadOnlyArray[Node],
 ) -> Array[MarkdownIRCanonicalSemantic]? {
   let result : Array[MarkdownIRCanonicalSemantic] = []
-  let mut text_buf = StringBuilder::StringBuilder()
+  let text_buf = StringBuilder::StringBuilder()
   let mut has_text = false
   for child in children {
     match child.node {
@@ -106,7 +62,7 @@ fn markdown_ir_canonical_semantic_children(
       _ => {
         if has_text {
           result.push(SemanticText(text_buf.to_string()))
-          text_buf = StringBuilder::StringBuilder()
+          text_buf.reset()
           has_text = false
         }
         match markdown_ir_canonical_semantic(child) {
@@ -128,87 +84,58 @@ fn markdown_ir_canonical_semantic(
 ) -> MarkdownIRCanonicalSemantic? {
   match ir.node {
     Document(children) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) => Some(SemanticDocument(children))
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticDocument(c)
+      })
     Heading(depth, children, _) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) => Some(SemanticHeading(depth, children))
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticHeading(depth, c)
+      })
     Paragraph(children, _) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) => Some(SemanticParagraph(children))
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticParagraph(c)
+      })
     BlockQuote(children) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) => Some(SemanticBlockQuote(children))
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticBlockQuote(c)
+      })
     UnorderedList(children, spread, _) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) => Some(SemanticUnorderedList(children, spread))
-        None => None
-      }
-    OrderedList(children, spread, marker) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) => {
-          let start = match marker {
-            Some(marker) => marker.start()
-            None => 1
-          }
-          Some(SemanticOrderedList(children, spread, start))
-        }
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticUnorderedList(c, spread)
+      })
+    OrderedList(children, spread, marker) => {
+      let start = marker.map_or(1, marker => marker.start())
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticOrderedList(c, spread, start)
+      })
+    }
     ListItem(children, spread, _, _, task) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) =>
-          Some(
-            SemanticListItem(children, spread, task.map(task => task.checked)),
-          )
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticListItem(c, spread, task.map(task => task.checked))
+      })
     OrderedListItem(children, spread, _, _, task) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) =>
-          Some(
-            SemanticOrderedListItem(
-              children,
-              spread,
-              task.map(task => task.checked),
-            ),
-          )
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticOrderedListItem(c, spread, task.map(task => task.checked))
+      })
     CodeBlock(info, value, _) => Some(SemanticCodeBlock(info, value))
     HtmlBlock(value, _) => Some(SemanticHtmlBlock(value))
     ThematicBreak => Some(SemanticThematicBreak)
     Text(value) => Some(SemanticText(value))
-    ReferenceLinkOpener => Some(SemanticText("["))
     Bold(children, _) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) => Some(SemanticBold(children))
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => SemanticBold(c))
     Italic(children, _) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) => Some(SemanticItalic(children))
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticItalic(c)
+      })
     InlineCode(value, _) => Some(SemanticInlineCode(value))
     Link(children, destination, title, _) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) => Some(SemanticLink(children, destination, title))
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticLink(c, destination, title)
+      })
     Image(children, destination, title, _) =>
-      match markdown_ir_canonical_semantic_children(children) {
-        Some(children) => Some(SemanticImage(children, destination, title))
-        None => None
-      }
+      markdown_ir_canonical_semantic_children(children).map(c => {
+        SemanticImage(c, destination, title)
+      })
     Autolink(kind, display, destination, _, _) =>
       Some(SemanticAutolink(kind, display, destination))
     InlineHtml(value, _) => Some(SemanticInlineHtml(value))
@@ -254,7 +181,6 @@ fn markdown_ir_first_canonical_opaque(
     | HtmlBlock(_, _)
     | ThematicBreak
     | Text(_)
-    | ReferenceLinkOpener
     | InlineCode(_, _)
     | Autolink(_, _, _, _, _)
     | InlineHtml(_, _)
@@ -268,6 +194,7 @@ fn markdown_ir_first_canonical_opaque(
 }
 
 ///|
+#valtype
 priv struct MarkdownIRCanonicalFormatLimits {
   max_container_candidates : Int32
   max_container_expansions : Int32
@@ -504,12 +431,6 @@ fn markdown_ir_collect_inline_choice_radices(
         radices.push(count)
       }
     }
-    ReferenceLinkOpener => {
-      let count = markdown_ir_canonical_text_choices("[").length()
-      if count > 1 {
-        radices.push(count)
-      }
-    }
     Bold(children, _) => {
       radices.push(2)
       for child in children {
@@ -579,7 +500,6 @@ fn markdown_ir_collect_block_choice_containers(
         )
       }
     Text(_)
-    | ReferenceLinkOpener
     | Bold(_, _)
     | Italic(_, _)
     | InlineCode(_, _)
@@ -925,8 +845,6 @@ fn markdown_ir_canonical_candidate_format_with_list_marker(
     HtmlBlock(value, _) => value
     ThematicBreak => "---"
     Text(value) => reader.choose(markdown_ir_canonical_text_choices(value))
-    ReferenceLinkOpener =>
-      reader.choose(markdown_ir_canonical_text_choices("["))
     SoftBreak(_) => "\n"
     HardBreak(surface, _) => hard_break_surface_text(surface)
     Bold(children, _) => {

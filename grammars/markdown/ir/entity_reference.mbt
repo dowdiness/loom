@@ -426,21 +426,3 @@ fn decode_markdown_ir_text_entities(
 ) -> Node {
   decode_markdown_ir_text_entities_changed(ir, source).0
 }
-
-///|
-fn finalize_reference_link_openers_changed(
-  ir : Node,
-) -> (Node, Bool) {
-  match ir.node {
-    ReferenceLinkOpener => (Node::text("[", ir.origin()), true)
-    _ =>
-      with_updated_markdown_ir_children(
-        ir, finalize_reference_link_openers_changed,
-      )
-  }
-}
-
-///|
-fn finalize_reference_link_openers(ir : Node) -> Node {
-  finalize_reference_link_openers_changed(ir).0
-}

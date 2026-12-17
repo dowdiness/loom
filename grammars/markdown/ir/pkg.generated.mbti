@@ -4,7 +4,6 @@ package "dowdiness/markdown/ir"
 import {
   "dowdiness/diagnostic",
   "dowdiness/loom",
-  "dowdiness/markdown/ast",
   "dowdiness/markdown/token",
   "dowdiness/seam",
   "moonbitlang/core/debug",
@@ -12,9 +11,7 @@ import {
 }
 
 // Values
-pub fn canonical_format(@diagnostic.SourceId, Node) -> String
-
-pub fn canonical_format_checked(@diagnostic.SourceId, Node) -> String raise CanonicalFormatFailure
+pub fn canonical_format(@diagnostic.SourceId, Node) -> String raise CanonicalFormatFailure
 
 pub fn from_cst(@diagnostic.SourceId, @seam.CstNode, String, diagnostics? : @loom.DiagnosticSet, extensions? : Extensions) -> Node
 
@@ -25,8 +22,6 @@ pub fn from_syntax_snapshot(@loom.ParseSnapshot, extensions? : Extensions) -> No
 pub fn local_transform_rewrite(Node, String, target_origin~ : Origin, replacement_text~ : String) -> String
 
 pub fn preserve_rewrite(Node, String) -> String
-
-pub fn to_block(Node, source? : String) -> @ast.Block
 
 pub fn to_html(Node) -> String
 

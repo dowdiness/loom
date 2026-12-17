@@ -465,7 +465,7 @@ fn lower_direct_inline_node_with_diags(
     | @syntax.BlockQuoteNode
     | @syntax.LinkReferenceDefinitionNode => None
     @syntax.ReferenceLinkOpenerNode =>
-      Some(Node::reference_link_opener(origin_from_node(node)))
+      Some(Node::text("[", origin_from_node(node)))
     @syntax.TaskListMarkerNode =>
       if context.extensions.has_task_list() {
         None
@@ -1179,7 +1179,7 @@ fn lower_inline_node_with_diags(
     @syntax.TaskListMarkerNode =>
       Node::text(node.text(), origin_from_node(node))
     @syntax.ReferenceLinkOpenerNode =>
-      Node::reference_link_opener(origin_from_node(node))
+      Node::text("[", origin_from_node(node))
     @syntax.LinkNode =>
       lower_link_node_atoms_with_diags(node, newline_text, context)[0]
     @syntax.ErrorNode => {
@@ -2413,9 +2413,7 @@ fn from_syntax_core(
       None => experimental_markdown_ir_fold_node(node, lower, context)
     }
   }
-  finalize_reference_link_openers(
-    decode_markdown_ir_text_entities(lower(root), context.source),
-  )
+  decode_markdown_ir_text_entities(lower(root), context.source)
 }
 
 ///|

@@ -76,15 +76,6 @@ test "CommonMark entities: MarkdownIR keeps decoded text over source origins" {
     @diagnostic.SourceId("markdown-entity-origin"),
     source,
   )
-  debug_inspect(
-    to_block(ir),
-    content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [Paragraph(<ReadOnlyArray: [Text("before © and 😀 after")]>)]>,
-      #|)
-    ),
-  )
   match ir.children() {
     [paragraph] =>
       match paragraph.children() {
@@ -145,14 +136,28 @@ test "CommonMark entities: code content and raw HTML do not decode" {
     @diagnostic.SourceId("markdown-entity-non-text-contexts"),
     source,
   )
-  match to_block(ir) {
-    Document(
-      [CodeBlock(info, code), Paragraph([InlineCode(inline)]), HtmlBlock(html)],
-    ) => {
-      inspect(info, content="föö")
-      inspect(code, content="f&ouml;")
-      inspect(inline, content="f&ouml;")
-      inspect(html, content="<a href=\"&ouml;\">\n")
+  match ir.children() {
+    [code_block, paragraph, html_block] => {
+      match code_block.view() {
+        View::CodeBlock(info~, value~) => {
+          inspect(info, content="föö")
+          inspect(value, content="f&ouml;")
+        }
+        _ => fail("expected CodeBlock")
+      }
+      match paragraph.children() {
+        [inline] =>
+          match inline.view() {
+            View::InlineCode(value~) => inspect(value, content="f&ouml;")
+            _ => fail("expected InlineCode")
+          }
+        _ => fail("expected single inline code child")
+      }
+      match html_block.view() {
+        View::HtmlBlock(value~) =>
+          inspect(value, content="<a href=\"&ouml;\">\n")
+        _ => fail("expected HtmlBlock")
+      }
     }
     _ => fail("expected code, inline-code, and raw-HTML contexts")
   }

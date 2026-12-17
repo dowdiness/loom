@@ -142,12 +142,7 @@ test "incremental: escaped emphasis recovery handles non-BMP flanking text" {
   let updated = "\\*😈*\n"
   let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   apply_test_edit(parser, TestEdit(2, "a".length(), "😈".length()), updated)
-  inspect(
-    parser_block_ast(parser),
-    content=(
-      #|Document(<ReadOnlyArray: [Paragraph(<ReadOnlyArray: [Text("*😈*")]>)]>)
-    ),
-  )
+  inspect(@ir.to_html(parser_block_ast(parser)), content="<p>*😈*</p>\n")
 }
 
 ///|

@@ -61,13 +61,10 @@ test "delimiter integration: official examples keep direct and MarkdownIR Block 
     "_a `_`_\n",
   ]
   for source in sources {
-    let via_ir = @ir.to_block(
+    let via_ir = @ir.to_html(
       delimiter_integration_ir_from_source(source_id, source),
     )
-    inspect(
-      via_ir,
-      content=@debug.to_string(@markdown.parse(source, source_id~).to_block()),
-    )
+    assert_eq(via_ir, @markdown.parse(source, source_id~).html())
   }
 }
 
@@ -248,38 +245,30 @@ test "delimiter integration: links scope delimiters and code spans stay opaque" 
 test "delimiter integration: literal marker after soft break preserves spacing" {
   let source_id = @diagnostic.SourceId("markdown-delimiter-soft-break-spacing")
   let source = "a\n_b\n"
-  let direct = @markdown.parse(source, source_id~).to_block()
-  inspect(
+  let direct = @markdown.parse(source, source_id~).html()
+  inspect(direct, content="<p>a\n_b</p>\n")
+  assert_eq(
+    @ir.to_html(delimiter_integration_ir_from_source(source_id, source)),
     direct,
-    content=(
-      #|Document(
-      #|  <ReadOnlyArray:
-      #|    [Paragraph(<ReadOnlyArray: [Text("a"), Text(" "), Text("_b")]>)]>,
-      #|)
-    ),
-  )
-  inspect(
-    @ir.to_block(delimiter_integration_ir_from_source(source_id, source)),
-    content=@debug.to_string(direct),
   )
 }
 
 ///|
 test "delimiter integration: literal marker coalescing respects source barriers" {
   let source_id = @diagnostic.SourceId("markdown-delimiter-source-barriers")
-  let cases : Array[(String, @ast.Block)] = [
-    ("*a\n_b*\n", Document([Paragraph([Italic([Text("a"), Text("_b")])])])),
-    ("]_\n", Document([Paragraph([Text("]"), Text("_")])])),
-    ("`_\n", Document([Paragraph([Text("`_")])])),
-    ("*`_*\n", Document([Paragraph([Italic([Text("`_")])])])),
-    ("[`_](u)\n", Document([Paragraph([Link([Text("`_")], "u")])])),
+  let cases : Array[(String, String)] = [
+    ("*a\n_b*\n", "<p><em>a\n_b</em></p>\n"),
+    ("]_\n", "<p>]_</p>\n"),
+    ("`_\n", "<p>`_</p>\n"),
+    ("*`_*\n", "<p><em>`_</em></p>\n"),
+    ("[`_](u)\n", "<p><a href=\"u\">`_</a></p>\n"),
   ]
   for case in cases {
     let (source, expected) = case
-    let direct = @markdown.parse(source, source_id~).to_block()
+    let direct = @markdown.parse(source, source_id~).html()
     assert_eq(direct, expected)
     assert_eq(
-      @ir.to_block(delimiter_integration_ir_from_source(source_id, source)),
+      @ir.to_html(delimiter_integration_ir_from_source(source_id, source)),
       direct,
     )
   }

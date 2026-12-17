@@ -55,17 +55,8 @@ fn parse_inline_link_target(input : String) -> InlineLinkTarget? {
 ///|
 fn is_shortcut_reference_open(child : Node, source : String) -> Bool {
   match child.node {
-    ReferenceLinkOpener => true
     Text("[") => source_slice(source, child.origin()) == "["
     _ => false
-  }
-}
-
-///|
-fn literal_reference_link_opener(node : Node) -> Node {
-  match node.node {
-    ReferenceLinkOpener => Node::text("[", node.origin())
-    _ => node
   }
 }
 
@@ -82,7 +73,6 @@ fn is_shortcut_reference_close(child : Node, source : String) -> Bool {
 priv struct ShortcutReferenceFrame {
   opener : Node
   children : Array[ShortcutReferenceChunk]
-  mut contains_balanced_brackets : Bool
 }
 
 ///|
@@ -118,16 +108,16 @@ fn flatten_shortcut_reference_chunks(
 ) -> Array[Node] {
   let flattened : Array[Node] = []
   let pending : Array[ShortcutReferenceChunk] = []
-  for index = chunks.length() - 1; index >= 0; index = index - 1 {
-    pending.push(chunks[index])
+  for chunk in chunks.rev_iter() {
+    pending.push(chunk)
   }
-  while pending.length() > 0 {
-    match pending.pop().unwrap() {
+  while pending.pop() is Some(chunk) {
+    match chunk {
       ShortcutReferenceAtom(atom) => flattened.push(atom)
       LiteralShortcutBracket(opener, children, closer) => {
         pending.push(ShortcutReferenceAtom(closer))
-        for index = children.length() - 1; index >= 0; index = index - 1 {
-          pending.push(children[index])
+        for child in children.rev_iter() {
+          pending.push(child)
         }
         pending.push(ShortcutReferenceAtom(opener))
       }
@@ -267,9 +257,18 @@ fn literal_shortcut_suffix_atom(atom : Node) -> Node {
   match atom.node {
     Raw(value, _) | Recovered(value, _) =>
       Node::text(value, atom.origin())
-    ReferenceLinkOpener => literal_reference_link_opener(atom)
     _ => atom
   }
+}
+
+///|
+priv enum ShortcutState {
+  Idle
+  Pending(ShortcutReferenceFrame, Node)
+  OrphanClose(Node)
+  LiteralSuffix(LiteralShortcutSuffixFrame)
+  OrphanLiteralSuffix(OrphanLiteralShortcutSuffixFrame)
+  FullReferenceSuffix(FullReferenceSuffixFrame)
 }
 
 ///|
@@ -279,17 +278,27 @@ fn resolve_shortcut_references(
 ) -> Array[Node] {
   let output : Array[ShortcutReferenceChunk] = []
   let frames : Array[ShortcutReferenceFrame] = []
-  let mut pending : (ShortcutReferenceFrame, Node)? = None
-  let mut orphan_close : Node? = None
-  let mut literal_suffix : LiteralShortcutSuffixFrame? = None
-  let mut orphan_literal_suffix : OrphanLiteralShortcutSuffixFrame? = None
-  let mut full_reference_suffix : FullReferenceSuffixFrame? = None
+  let mut state : ShortcutState = Idle
+  fn consume_idle(child : Node) -> ShortcutState {
+    if is_shortcut_reference_open(child, context.source) {
+      frames.push({ opener: child, children: [] })
+      Idle
+    } else if is_shortcut_reference_close(child, context.source) {
+      match frames.pop() {
+        Some(frame) => Pending(frame, child)
+        None => OrphanClose(child)
+      }
+    } else {
+      push_shortcut_reference_atom(output, frames, child)
+      Idle
+    }
+  }
   // Each structural bracket atom is consumed exactly once.  The parser has
   // already classified @syntax.LinkNode candidates, so this pass never reparses a
   // suffix or searches ahead for a closer.
   for child in children {
-    match full_reference_suffix {
-      Some(suffix) =>
+    state = match state {
+      FullReferenceSuffix(suffix) =>
         if is_shortcut_reference_close(child, context.source) {
           let reference_origin = Origin(
             start=suffix.reference_opener.origin().end,
@@ -297,7 +306,7 @@ fn resolve_shortcut_references(
           )
           match
             lookup_bounded_link_reference_definition(context, reference_origin) {
-            Some(definition) =>
+            Some(definition) => {
               push_shortcut_reference_atom(
                 output,
                 frames,
@@ -321,6 +330,8 @@ fn resolve_shortcut_references(
                   definition.title_value_origin,
                 ),
               )
+              Idle
+            }
             None => {
               emit_literal_shortcut_frame(
                 output,
@@ -328,238 +339,145 @@ fn resolve_shortcut_references(
                 suffix.label,
                 suffix.label_closer,
               )
-              let literal_reference_children : Array[ShortcutReferenceChunk] = []
-              for atom in suffix.reference_children {
-                if is_shortcut_reference_open(atom, context.source) {
-                  literal_reference_children.push(ShortcutReferenceAtom(atom))
-                } else {
-                  literal_reference_children.push(ShortcutReferenceAtom(atom))
-                }
-              }
-              pending = Some(
-                (
-                  {
-                    opener: suffix.reference_opener,
-                    children: literal_reference_children,
-                    contains_balanced_brackets: false,
-                  },
-                  child,
-                ),
+              let literal_reference_children = [
+                for atom in suffix.reference_children => ShortcutReferenceAtom(
+                  atom,
+                )
+              ]
+              Pending(
+                {
+                  opener: suffix.reference_opener,
+                  children: literal_reference_children,
+                },
+                child,
               )
             }
           }
-          full_reference_suffix = None
         } else {
           suffix.reference_children.push(child)
+          FullReferenceSuffix(suffix)
         }
-      None =>
-        match orphan_literal_suffix {
-          Some(suffix) => {
-            suffix.atoms.push(child)
-            match child.node {
-              Raw("(", _) | Recovered("(", _) => suffix.depth = suffix.depth + 1
-              Raw(")", _) | Recovered(")", _) => suffix.depth = suffix.depth - 1
-              _ => ()
-            }
-            if suffix.depth == 0 {
-              push_shortcut_reference_atom(
-                output,
-                frames,
-                Node::text("]", suffix.closer.origin()),
-              )
-              for atom in suffix.atoms {
-                push_shortcut_reference_atom(
-                  output,
-                  frames,
-                  literal_shortcut_suffix_atom(atom),
-                )
-              }
-              orphan_literal_suffix = None
-            }
+      OrphanLiteralSuffix(suffix) => {
+        suffix.atoms.push(child)
+        match child.node {
+          Raw("(", _) | Recovered("(", _) => suffix.depth = suffix.depth + 1
+          Raw(")", _) | Recovered(")", _) => suffix.depth = suffix.depth - 1
+          _ => ()
+        }
+        if suffix.depth == 0 {
+          push_shortcut_reference_atom(
+            output,
+            frames,
+            Node::text("]", suffix.closer.origin()),
+          )
+          for atom in suffix.atoms {
+            push_shortcut_reference_atom(
+              output,
+              frames,
+              literal_shortcut_suffix_atom(atom),
+            )
           }
-          None =>
-            match literal_suffix {
-              Some(suffix) => {
-                suffix.atoms.push(child)
-                match child.node {
-                  Raw("(", _) | Recovered("(", _) =>
-                    suffix.depth = suffix.depth + 1
-                  Raw(")", _) | Recovered(")", _) =>
-                    suffix.depth = suffix.depth - 1
-                  _ => ()
-                }
-                if suffix.depth == 0 {
-                  push_shortcut_reference_atom(
-                    output,
-                    frames,
-                    Node::text("[", suffix.reference.opener.origin()),
-                  )
-                  for
-                    atom in flatten_shortcut_reference_chunks(
-                      suffix.reference.children,
-                    ) {
-                    push_shortcut_reference_atom(
-                      output,
-                      frames,
-                      literal_shortcut_suffix_atom(atom),
-                    )
-                  }
-                  push_shortcut_reference_atom(
-                    output,
-                    frames,
-                    Node::text("]", suffix.closer.origin()),
-                  )
-                  for atom in suffix.atoms {
-                    push_shortcut_reference_atom(
-                      output,
-                      frames,
-                      literal_shortcut_suffix_atom(atom),
-                    )
-                  }
-                  literal_suffix = None
-                }
-              }
-              None =>
-                match orphan_close {
-                  Some(closer) if (
-                      child.node is Raw("(", _) ||
-                      child.node is Recovered("(", _)
-                    ) &&
-                    closer.origin().end == child.origin().start => {
-                    orphan_literal_suffix = Some({
-                      closer,
-                      atoms: [child],
-                      depth: 1,
-                    })
-                    orphan_close = None
-                  }
-                  Some(closer) => {
-                    push_shortcut_reference_atom(output, frames, closer)
-                    orphan_close = None
-                    if is_shortcut_reference_open(child, context.source) {
-                      frames.push({
-                        opener: child,
-                        children: [],
-                        contains_balanced_brackets: false,
-                      })
-                    } else {
-                      push_shortcut_reference_atom(output, frames, child)
-                    }
-                  }
-                  None =>
-                    match pending {
-                      Some((frame, closer)) if is_shortcut_reference_open(
-                          child,
-                          context.source,
-                        ) => {
-                        full_reference_suffix = Some({
-                          label: frame,
-                          label_closer: closer,
-                          reference_opener: child,
-                          reference_children: [],
-                        })
-                        pending = None
-                      }
-                      Some((frame, closer)) if (
-                          child.node is Raw("(", _) ||
-                          child.node is Recovered("(", _)
-                        ) &&
-                        closer.origin().end == child.origin().start => {
-                        literal_suffix = Some({
-                          reference: frame,
-                          closer,
-                          atoms: [child],
-                          depth: 1,
-                        })
-                        pending = None
-                      }
-                      Some((frame, closer)) => {
-                        emit_resolved_shortcut_reference(
-                          output, frames, frame, closer, context,
-                        )
-                        pending = None
-                        if is_shortcut_reference_open(child, context.source) {
-                          frames.push({
-                            opener: child,
-                            children: [],
-                            contains_balanced_brackets: false,
-                          })
-                        } else if is_shortcut_reference_close(
-                            child,
-                            context.source,
-                          ) {
-                          match frames.pop() {
-                            Some(frame) => {
-                              match frames.last() {
-                                Some(parent) =>
-                                  parent.contains_balanced_brackets = true
-                                None => ()
-                              }
-                              pending = Some((frame, child))
-                            }
-                            None => orphan_close = Some(child)
-                          }
-                        } else {
-                          push_shortcut_reference_atom(output, frames, child)
-                        }
-                      }
-                      None =>
-                        if is_shortcut_reference_open(child, context.source) {
-                          frames.push({
-                            opener: child,
-                            children: [],
-                            contains_balanced_brackets: false,
-                          })
-                        } else if is_shortcut_reference_close(
-                            child,
-                            context.source,
-                          ) {
-                          match frames.pop() {
-                            Some(frame) => {
-                              match frames.last() {
-                                Some(parent) =>
-                                  parent.contains_balanced_brackets = true
-                                None => ()
-                              }
-                              pending = Some((frame, child))
-                            }
-                            None => orphan_close = Some(child)
-                          }
-                        } else {
-                          push_shortcut_reference_atom(output, frames, child)
-                        }
-                    }
-                }
-            }
+          Idle
+        } else {
+          OrphanLiteralSuffix(suffix)
         }
+      }
+      LiteralSuffix(suffix) => {
+        suffix.atoms.push(child)
+        match child.node {
+          Raw("(", _) | Recovered("(", _) => suffix.depth = suffix.depth + 1
+          Raw(")", _) | Recovered(")", _) => suffix.depth = suffix.depth - 1
+          _ => ()
+        }
+        if suffix.depth == 0 {
+          push_shortcut_reference_atom(
+            output,
+            frames,
+            Node::text("[", suffix.reference.opener.origin()),
+          )
+          for
+            atom in flatten_shortcut_reference_chunks(
+              suffix.reference.children,
+            ) {
+            push_shortcut_reference_atom(
+              output,
+              frames,
+              literal_shortcut_suffix_atom(atom),
+            )
+          }
+          push_shortcut_reference_atom(
+            output,
+            frames,
+            Node::text("]", suffix.closer.origin()),
+          )
+          for atom in suffix.atoms {
+            push_shortcut_reference_atom(
+              output,
+              frames,
+              literal_shortcut_suffix_atom(atom),
+            )
+          }
+          Idle
+        } else {
+          LiteralSuffix(suffix)
+        }
+      }
+      OrphanClose(closer) if (
+          child.node is Raw("(", _) || child.node is Recovered("(", _)
+        ) &&
+        closer.origin().end == child.origin().start =>
+        OrphanLiteralSuffix({ closer, atoms: [child], depth: 1 })
+      OrphanClose(closer) => {
+        push_shortcut_reference_atom(output, frames, closer)
+        if is_shortcut_reference_open(child, context.source) {
+          frames.push({ opener: child, children: [] })
+        } else {
+          push_shortcut_reference_atom(output, frames, child)
+        }
+        Idle
+      }
+      Pending(frame, closer) if is_shortcut_reference_open(
+          child,
+          context.source,
+        ) =>
+        FullReferenceSuffix({
+          label: frame,
+          label_closer: closer,
+          reference_opener: child,
+          reference_children: [],
+        })
+      Pending(frame, closer) if (
+          child.node is Raw("(", _) || child.node is Recovered("(", _)
+        ) &&
+        closer.origin().end == child.origin().start =>
+        LiteralSuffix({
+          reference: frame,
+          closer,
+          atoms: [child],
+          depth: 1,
+        })
+      Pending(frame, closer) => {
+        emit_resolved_shortcut_reference(output, frames, frame, closer, context)
+        consume_idle(child)
+      }
+      Idle => consume_idle(child)
     }
   }
-  match full_reference_suffix {
-    Some(suffix) => {
+  match state {
+    FullReferenceSuffix(suffix) => {
       emit_literal_shortcut_frame(
         output,
         frames,
         suffix.label,
         suffix.label_closer,
       )
-      push_shortcut_reference_atom(
-        output,
-        frames,
-        literal_reference_link_opener(suffix.reference_opener),
-      )
+      push_shortcut_reference_atom(output, frames, suffix.reference_opener)
       for atom in suffix.reference_children {
         push_shortcut_reference_atom(output, frames, atom)
       }
     }
-    None => ()
-  }
-  match literal_suffix {
-    Some(suffix) => {
-      push_shortcut_reference_atom(
-        output,
-        frames,
-        literal_reference_link_opener(suffix.reference.opener),
-      )
+    LiteralSuffix(suffix) => {
+      push_shortcut_reference_atom(output, frames, suffix.reference.opener)
       for atom in flatten_shortcut_reference_chunks(suffix.reference.children) {
         push_shortcut_reference_atom(output, frames, atom)
       }
@@ -568,39 +486,20 @@ fn resolve_shortcut_references(
         push_shortcut_reference_atom(output, frames, atom)
       }
     }
-    None => ()
-  }
-  match orphan_literal_suffix {
-    Some(suffix) => {
+    OrphanLiteralSuffix(suffix) => {
       push_shortcut_reference_atom(output, frames, suffix.closer)
       for atom in suffix.atoms {
         push_shortcut_reference_atom(output, frames, atom)
       }
     }
-    None => ()
-  }
-  match pending {
-    Some((frame, closer)) =>
+    Pending(frame, closer) =>
       emit_resolved_shortcut_reference(output, frames, frame, closer, context)
-    None => ()
+    OrphanClose(closer) => push_shortcut_reference_atom(output, frames, closer)
+    Idle => ()
   }
-  match orphan_close {
-    Some(closer) => push_shortcut_reference_atom(output, frames, closer)
-    None => ()
-  }
-  // Preserve candidate provenance across nested inline containers so a parent
-  // emphasis/reference pass can still resolve it. Public views expose the
-  // private candidate as ordinary Text when no parent consumes it.
   for frame in frames {
-    let opener = if frame.contains_balanced_brackets {
-      literal_reference_link_opener(frame.opener)
-    } else {
-      frame.opener
-    }
-    output.push(ShortcutReferenceAtom(opener))
-    for chunk in frame.children {
-      output.push(chunk)
-    }
+    output.push(ShortcutReferenceAtom(frame.opener))
+    output.append(frame.children)
   }
   flatten_shortcut_reference_chunks(output)
 }
@@ -627,60 +526,21 @@ fn literalize_balanced_raw_parentheses(
       _ => ()
     }
   }
-  let output : Array[Node] = []
-  for index, child in children {
-    if matched[index] {
+  [
+    for index, child in children => if matched[index] {
       match child.node {
-        Raw("(", _) => output.push(Node::text("(", child.origin()))
-        Raw(")", _) => output.push(Node::text(")", child.origin()))
-        _ => output.push(child)
+        Raw("(", _) => Node::text("(", child.origin())
+        Raw(")", _) => Node::text(")", child.origin())
+        _ => child
       }
     } else {
-      output.push(child)
+      child
     }
-  }
-  output
+  ]
 }
 
 ///|
-fn emphasis_with_literal_reference_open(node : Node) -> Node? {
-  let replace = fn(children : ReadOnlyArray[Node]) {
-    let rewritten : Array[Node] = []
-    let mut found = false
-    for child in children {
-      match child.node {
-        ReferenceLinkOpener => {
-          rewritten.push(literal_reference_link_opener(child))
-          found = true
-        }
-        _ => rewritten.push(child)
-      }
-    }
-    (found, rewritten)
-  }
-  match node.node {
-    Italic(children, content_origin) => {
-      let (found, rewritten) = replace(children)
-      if found {
-        Some(Node::italic(rewritten, node.origin(), content_origin))
-      } else {
-        None
-      }
-    }
-    Bold(children, content_origin) => {
-      let (found, rewritten) = replace(children)
-      if found {
-        Some(Node::bold(rewritten, node.origin(), content_origin))
-      } else {
-        None
-      }
-    }
-    _ => None
-  }
-}
-
-///|
-fn emphasis_reference_open_start(node : Node) -> Int32? {
+fn emphasis_reference_open_start(node : Node, source : String) -> Int32? {
   let inner = match node.node {
     Italic(children, _) | Bold(children, _) => Some(children)
     _ => None
@@ -688,7 +548,7 @@ fn emphasis_reference_open_start(node : Node) -> Int32? {
   match inner {
     Some(children) => {
       for atom in children {
-        if atom.node is ReferenceLinkOpener {
+        if is_shortcut_reference_open(atom, source) {
           return Some(atom.origin().start)
         }
       }
@@ -699,101 +559,94 @@ fn emphasis_reference_open_start(node : Node) -> Int32? {
 }
 
 ///|
-/// Resolve only the parser-owned reference opener embedded in one emphasis
-/// container and closed by a later sibling Raw `]`. This is a single
-/// parent-level pass; it neither searches source nor recurses.
+/// Resolve only a reference opener embedded in one emphasis container and
+/// closed by a later sibling Raw `]`. This is a single parent-level pass; it
+/// neither searches source nor recurses.
 fn resolve_emphasis_boundary_shortcuts(
   children : Array[Node],
   context : MarkdownIRLoweringContext,
 ) -> Array[Node] {
   let output : Array[Node] = []
-  let mut pending : (Node, Node, Array[Node])? = None
+  let mut pending : (Node, Int32, Array[Node])? = None
   for child in children {
     match pending {
-      Some((original, rewritten, between)) =>
+      Some((emphasis, start, between)) =>
         match child.node {
-          Raw("]", _) if original.origin().end <= child.origin().start => {
-            let opener_start = emphasis_reference_open_start(original)
-            match opener_start {
-              Some(start) if between.is_empty() => {
-                let label_start = start + 1
-                let label_end = original.origin().end
-                match
-                  lookup_bounded_link_reference_definition(
-                    context,
-                    Origin(start=label_start, end=label_end),
-                  ) {
-                  Some(definition) => {
-                    let prefix = Node::text(
-                      context.source[original.origin().start:start].to_owned(),
-                      Origin(
-                        start=original.origin().start,
-                        end=start,
-                      ),
-                    )
-                    output.push(prefix)
-                    let label : Array[Node] = []
-                    let mut label_cursor = label_start
-                    match rewritten.node {
-                      Italic(inner, _) | Bold(inner, _) =>
-                        for atom in inner {
-                          if atom.origin().start >= label_start {
-                            label_cursor = atom.origin().end
-                            label.push(atom)
-                          }
+          Raw("]", _) if emphasis.origin().end <= child.origin().start => {
+            if between.is_empty() {
+              let label_start = start + 1
+              let label_end = emphasis.origin().end
+              match
+                lookup_bounded_link_reference_definition(
+                  context,
+                  Origin(start=label_start, end=label_end),
+                ) {
+                Some(definition) => {
+                  let prefix = Node::text(
+                    context.source[emphasis.origin().start:start].to_owned(),
+                    Origin(start=emphasis.origin().start, end=start),
+                  )
+                  output.push(prefix)
+                  let label : Array[Node] = []
+                  let mut label_cursor = label_start
+                  match emphasis.node {
+                    Italic(inner, _) | Bold(inner, _) =>
+                      for atom in inner {
+                        if atom.origin().start >= label_start {
+                          label_cursor = atom.origin().end
+                          label.push(atom)
                         }
-                      _ => ()
-                    }
-                    if label_cursor < label_end {
-                      label.push(
-                        Node::text(
-                          context.source[label_cursor:label_end].to_owned(),
-                          Origin(start=label_cursor, end=label_end),
-                        ),
-                      )
-                    }
-                    output.push(
-                      Node::link_with_metadata(
-                        label,
-                        definition.destination_value,
-                        definition.title_value,
-                        LinkReferenceForm::ShortcutReference,
-                        Origin(start~, end=child.origin().end),
-                        Some(Origin(start=label_start, end=label_end)),
-                        None,
-                        Some(definition.destination_value_origin),
-                        definition.title_value_origin,
+                      }
+                    _ => ()
+                  }
+                  if label_cursor < label_end {
+                    label.push(
+                      Node::text(
+                        context.source[label_cursor:label_end].to_owned(),
+                        Origin(start=label_cursor, end=label_end),
                       ),
                     )
                   }
-                  None => {
-                    output.push(rewritten)
-                    output.push(Node::text("]", child.origin()))
-                  }
+                  output.push(
+                    Node::link_with_metadata(
+                      label,
+                      definition.destination_value,
+                      definition.title_value,
+                      LinkReferenceForm::ShortcutReference,
+                      Origin(start~, end=child.origin().end),
+                      Some(Origin(start=label_start, end=label_end)),
+                      None,
+                      Some(definition.destination_value_origin),
+                      definition.title_value_origin,
+                    ),
+                  )
+                }
+                None => {
+                  output.push(emphasis)
+                  output.push(Node::text("]", child.origin()))
                 }
               }
-              _ => {
-                output.push(rewritten)
-                for atom in between {
-                  output.push(atom)
-                }
-                output.push(Node::text("]", child.origin()))
+            } else {
+              output.push(emphasis)
+              for atom in between {
+                output.push(atom)
               }
+              output.push(Node::text("]", child.origin()))
             }
             pending = None
           }
           _ => between.push(child)
         }
       None =>
-        match emphasis_with_literal_reference_open(child) {
-          Some(rewritten) => pending = Some((child, rewritten, []))
+        match emphasis_reference_open_start(child, context.source) {
+          Some(start) => pending = Some((child, start, []))
           None => output.push(child)
         }
     }
   }
   match pending {
-    Some((original, _, between)) => {
-      output.push(original)
+    Some((emphasis, _, between)) => {
+      output.push(emphasis)
       for atom in between {
         output.push(atom)
       }

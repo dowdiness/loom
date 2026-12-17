@@ -75,7 +75,7 @@ fn bench_perf_ast(b : @bench.T, count : Int32) -> Unit {
       @markdown.parse(
         source,
         source_id=@diagnostic.SourceId("markdown-perf-envelope"),
-      ).to_block(),
+      ).ir(),
     )
   })
 }
@@ -88,7 +88,7 @@ fn bench_perf_fold(b : @bench.T, count : Int32) -> Unit {
       @diagnostic.SourceId("markdown-perf-envelope"),
       syntax,
     )
-    b.keep(@ir.to_block(ir))
+    b.keep(ir)
   })
 }
 

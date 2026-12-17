@@ -5,7 +5,7 @@ fn emit_current_token(
   ctx.bump(@seam.FromRawKind::from_raw(ctx.peek().to_raw()))
 }
 
-// @ast.Inline parser for Markdown.
+// Inline parser for Markdown.
 //
 // Markdown delimiters (*, _, `, [) are ambiguous. One container-local analysis
 // indexes code spans and confirmed links, then builds the emphasis plan. The
@@ -14,7 +14,7 @@ fn emit_current_token(
 
 ///|
 /// True when the current token ends an inline run: block markers, newlines,
-/// blank lines, or EOF. @ast.Inline parsers check this to know when to stop.
+/// blank lines, or EOF. Inline parsers check this to know when to stop.
 fn is_inline_end(token : @token.Token) -> Bool {
   is_block_boundary(token) || token is Newline || token == EOF
 }
@@ -1214,7 +1214,7 @@ fn resolve_inline_autolink_link_conflicts(
             }
             if autolink.kind is InlineHtmlAngle &&
               autolink.end <= link.label_closer_start {
-              // @ast.Inline HTML may nest in eligible link or image label content.
+              // Inline HTML may nest in eligible link or image label content.
               break
             }
             if autolink.end <= link.label_closer_start && link.is_image {
