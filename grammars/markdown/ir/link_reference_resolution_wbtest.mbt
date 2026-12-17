@@ -417,7 +417,6 @@ fn deep_unclosed_shortcut_fixture(
       source,
       reference_definition_lookup: _ => None,
       diagnostics_in_origin: _ => [],
-      deferred_reference_candidates: None,
       extensions: Extensions::none(),
     },
   )
@@ -439,7 +438,6 @@ test "incomplete full-reference suffix preserves every atom at EOF" {
     source,
     reference_definition_lookup: _ => None,
     diagnostics_in_origin: _ => [],
-    deferred_reference_candidates: None,
     extensions: Extensions::none(),
   })
   assert_eq(resolved.length(), 5)
@@ -619,7 +617,6 @@ fn deep_balanced_shortcut_fixture(
       source,
       reference_definition_lookup: _ => None,
       diagnostics_in_origin: _ => [],
-      deferred_reference_candidates: None,
       extensions: Extensions::none(),
     },
   )
