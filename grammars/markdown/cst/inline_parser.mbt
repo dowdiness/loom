@@ -413,7 +413,7 @@ fn inline_token_is_plain_text(
   policy : InlineParsePolicy,
 ) -> Bool {
   match token {
-    LeftBracket | Indentation(_) | StarStar => true
+    LeftBracket | Indentation(_) => true
     OrderedListMarker(_) => policy.allows_ordered_marker()
     Text(_) => {
       let text = ctx.current_text()
@@ -1284,7 +1284,10 @@ fn build_inline_delimiter_plan(
       Some(closer) => {
         events.push(
           @delimiter.OpaqueInlineEvent(
-            @delimiter.DelimiterSourceRange(tokens[index].start, tokens[closer].end),
+            @delimiter.DelimiterSourceRange(
+              tokens[index].start,
+              tokens[closer].end,
+            ),
           ),
         )
         previous_char = Some('`')
@@ -1302,7 +1305,9 @@ fn build_inline_delimiter_plan(
               abort("link candidate range points outside its inline container")
             }
             events.push(
-              @delimiter.OpaqueInlineEvent(@delimiter.DelimiterSourceRange(start, suffix_end)),
+              @delimiter.OpaqueInlineEvent(
+                @delimiter.DelimiterSourceRange(start, suffix_end),
+              ),
             )
             previous_char = match candidate.form {
               InlineTargetForm => Some(')')
@@ -1371,7 +1376,9 @@ fn build_inline_delimiter_plan(
 }
 
 ///|
-fn delimiter_event_range(event : @delimiter.DelimiterPlanEvent) -> @delimiter.DelimiterSourceRange {
+fn delimiter_event_range(
+  event : @delimiter.DelimiterPlanEvent,
+) -> @delimiter.DelimiterSourceRange {
   match event {
     OpenEmphasisDelimiter(_, range)
     | CloseEmphasisDelimiter(_, range)
@@ -1385,7 +1392,8 @@ fn delimiter_token_matches_marker(
   marker : @delimiter.EmphasisDelimiterMarker,
 ) -> Bool {
   match (token, marker) {
-    (Star, @delimiter.AsteriskDelimiter) | (Underscore, @delimiter.UnderscoreDelimiter) => true
+    (Star, @delimiter.AsteriskDelimiter)
+    | (Underscore, @delimiter.UnderscoreDelimiter) => true
     _ => false
   }
 }
@@ -1723,7 +1731,6 @@ fn parse_indexed_inline_code(
         Text(_) => ctx.bump(@syntax.TextToken)
         Indentation(_) => ctx.bump(@syntax.TextToken)
         Star => ctx.bump(@syntax.StarToken)
-        StarStar => ctx.bump(@syntax.StarStarToken)
         Underscore => ctx.bump(@syntax.TextToken)
         Backtick => ctx.bump(@syntax.BacktickToken)
         LeftBracket => ctx.bump(@syntax.LeftBracketToken)
@@ -1828,7 +1835,7 @@ fn parse_inline(
     None => ()
   }
   match ctx.peek() {
-    Star | StarStar | Underscore => ctx.bump(@syntax.TextToken)
+    Star | Underscore => ctx.bump(@syntax.TextToken)
     Backtick => parse_indexed_inline_code(ctx, delimiters, continue_line)
     LeftParen | RightParen if links.code_conflict_parens.contains(
         ctx.current_range().start().value(),
@@ -1941,7 +1948,7 @@ fn parse_link(
                 RightParen => ctx.bump(@syntax.RightParenToken)
                 Text(_) => ctx.bump(@syntax.TextToken)
                 Indentation(_) => ctx.bump(@syntax.TextToken)
-                Star | StarStar | Underscore => ctx.bump(@syntax.TextToken)
+                Star | Underscore => ctx.bump(@syntax.TextToken)
                 Backtick => ctx.bump(@syntax.BacktickToken)
                 LeftBracket => ctx.bump(@syntax.LeftBracketToken)
                 RightBracket => ctx.bump(@syntax.RightBracketToken)
@@ -1994,7 +2001,6 @@ fn parse_link(
                       Text(_)
                       | Indentation(_)
                       | Star
-                      | StarStar
                       | Underscore
                       | Backtick
                       | LeftBracket

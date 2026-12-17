@@ -55,12 +55,15 @@ fn reactive_markdown_document_layout(
 ) -> ReactiveMarkdownDocumentLayout {
   let syntax = reactive_markdown_syntax_root(root)
   let blocks : Array[ReactiveMarkdownBlockSlot] = [
-    for child_index, child in syntax.children() if is_local_unresolved_flow_block(child) =>
+    for child_index, child in syntax.children() if is_local_unresolved_flow_block(
+      child,
+    ) => {
       {
         cst: child.cst_node(),
         start: child.start(),
         document_child_index: child_index,
       }
+    }
   ]
   { origin: origin_from_node(syntax), blocks, }
 }
@@ -84,7 +87,7 @@ pub struct IncrementalUpdater {
 pub fn IncrementalUpdater::IncrementalUpdater(
   extensions~ : Extensions = Extensions::none(),
 ) -> IncrementalUpdater {
-  { extensions, previous: None }
+  { extensions, previous: None, }
 }
 
 ///|
@@ -256,7 +259,7 @@ fn IncrementalUpdater::next_document(
         if before.start == slot.start {
           cached
         } else {
-          place_local_markdown_ir(cached, slot.start - before.start)
+          place_local_ir(cached, slot.start - before.start)
         },
       )
       matches.push(Some(index))

@@ -111,7 +111,6 @@ pub(all) enum Token {
   HtmlText(String) // line of HTML block content
   BlankLine // empty or whitespace-only line
   Star // *
-  StarStar // **
   Underscore // _
   Backtick // `
   LeftBracket // [
@@ -141,7 +140,6 @@ pub impl Show for Token with fn output(self, logger) {
       HtmlText(s) => s
       BlankLine => ""
       Star => "*"
-      StarStar => "**"
       Underscore => "_"
       Backtick => "`"
       LeftBracket => "["
@@ -191,7 +189,6 @@ pub impl @seam.ToRawKind for Token with fn to_raw(self) {
       HtmlText(_) => 36 // HtmlTextToken
       BlankLine => 4 // BlankLineToken
       Star => 5 // StarToken
-      StarStar => 6 // StarStarToken
       Underscore => 39 // UnderscoreToken
       Backtick => 7 // BacktickToken
       LeftBracket => 8 // LeftBracketToken

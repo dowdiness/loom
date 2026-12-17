@@ -82,7 +82,7 @@ fn MarkdownProjectionIdentityTracker::realign_success(
   ir : Node,
   changes : @text_change.ChangeSet?,
 ) -> Array[@projection.IdentifiedLeaf[MarkdownNodeId]] {
-  let candidates = markdown_ir_identity_candidates(ir)
+  let candidates = identity_candidates(ir)
   let leaves = candidates.map(candidate => candidate.projection_leaf())
   let preview = match (self.baseline, self.baseline_source) {
     (Some(base), Some(base_src)) => {
@@ -494,9 +494,7 @@ fn MarkdownSemanticKey::projection_key(self : MarkdownSemanticKey) -> String {
 }
 
 ///|
-fn normalized_link_label_fingerprint(
-  children : ReadOnlyArray[Node],
-) -> String {
+fn normalized_link_label_fingerprint(children : ReadOnlyArray[Node]) -> String {
   let buf = StringBuilder()
   for child in children {
     append_normalized_link_label_node(buf, child)
@@ -505,10 +503,7 @@ fn normalized_link_label_fingerprint(
 }
 
 ///|
-fn append_normalized_link_label_node(
-  buf : StringBuilder,
-  ir : Node,
-) -> Unit {
+fn append_normalized_link_label_node(buf : StringBuilder, ir : Node) -> Unit {
   match ir.node {
     Bold(children, _) | Italic(children, _) =>
       for child in children {
@@ -623,16 +618,14 @@ fn normalized_link_label_node_fingerprint(ir : Node) -> String {
 
 ///|
 #warnings("-unused_value")
-fn markdown_ir_identity_leaves(ir : Node) -> Array[MarkdownIdentityLeaf] {
-  markdown_ir_identity_candidates(ir).map(candidate => candidate.leaf)
+fn identity_leaves(ir : Node) -> Array[MarkdownIdentityLeaf] {
+  identity_candidates(ir).map(candidate => candidate.leaf)
 }
 
 ///|
-fn markdown_ir_identity_candidates(
-  ir : Node,
-) -> Array[MarkdownIdentityCandidate] {
+fn identity_candidates(ir : Node) -> Array[MarkdownIdentityCandidate] {
   let candidates = []
-  collect_markdown_ir_identity_candidates(ir, candidates, None)
+  collect_identity_candidates(ir, candidates, None)
   candidates
 }
 
@@ -674,14 +667,14 @@ fn markdown_identity_owned_origin(
 }
 
 ///|
-fn collect_markdown_ir_identity_candidates(
+fn collect_identity_candidates(
   ir : Node,
   candidates : Array[MarkdownIdentityCandidate],
   parent : Int32?,
 ) -> Unit {
   match ir.node {
     Document(children) =>
-      collect_markdown_ir_identity_children(children, candidates, parent)
+      collect_identity_children(children, candidates, parent)
     Heading(depth, children, content_origin) => {
       let current = append_markdown_identity_candidate(
         candidates,
@@ -690,7 +683,7 @@ fn collect_markdown_ir_identity_candidates(
         normalized_link_label_fingerprint(children),
         parent,
       )
-      collect_markdown_ir_identity_children(
+      collect_identity_children(
         children,
         candidates,
         markdown_identity_child_context(current, parent),
@@ -704,7 +697,7 @@ fn collect_markdown_ir_identity_candidates(
         normalized_link_label_fingerprint(children),
         parent,
       )
-      collect_markdown_ir_identity_children(
+      collect_identity_children(
         children,
         candidates,
         markdown_identity_child_context(current, parent),
@@ -713,7 +706,7 @@ fn collect_markdown_ir_identity_candidates(
     BlockQuote(children)
     | UnorderedList(children, _, _)
     | OrderedList(children, _, _) =>
-      collect_markdown_ir_identity_children(children, candidates, parent)
+      collect_identity_children(children, candidates, parent)
     ListItem(children, spread, content_origin, _, _) => {
       let current = append_markdown_identity_candidate(
         candidates,
@@ -722,7 +715,7 @@ fn collect_markdown_ir_identity_candidates(
         normalized_link_label_fingerprint(children),
         parent,
       )
-      collect_markdown_ir_identity_children(
+      collect_identity_children(
         children,
         candidates,
         markdown_identity_child_context(current, parent),
@@ -736,7 +729,7 @@ fn collect_markdown_ir_identity_candidates(
         normalized_link_label_fingerprint(children),
         parent,
       )
-      collect_markdown_ir_identity_children(
+      collect_identity_children(
         children,
         candidates,
         markdown_identity_child_context(current, parent),
@@ -763,7 +756,7 @@ fn collect_markdown_ir_identity_candidates(
     Text(value) =>
       candidates.push(MarkdownIdentityCandidate(ir.origin, Text, value, parent))
     Bold(children, _) | Italic(children, _) =>
-      collect_markdown_ir_identity_children(children, candidates, parent)
+      collect_identity_children(children, candidates, parent)
     InlineCode(value, content_origin) =>
       ignore(
         append_markdown_identity_candidate(
@@ -805,7 +798,7 @@ fn collect_markdown_ir_identity_candidates(
           )
         None => ()
       }
-      collect_markdown_ir_identity_children(children, candidates, link_context)
+      collect_identity_children(children, candidates, link_context)
     }
     Image(children, destination, title, surface) => {
       let label = append_markdown_identity_candidate(
@@ -838,7 +831,7 @@ fn collect_markdown_ir_identity_candidates(
           )
         None => ()
       }
-      collect_markdown_ir_identity_children(children, candidates, image_context)
+      collect_identity_children(children, candidates, image_context)
     }
     Autolink(_, display, destination, display_origin, destination_origin) => {
       let display_context = append_markdown_identity_candidate(
@@ -862,12 +855,12 @@ fn collect_markdown_ir_identity_candidates(
 }
 
 ///|
-fn collect_markdown_ir_identity_children(
+fn collect_identity_children(
   children : ReadOnlyArray[Node],
   candidates : Array[MarkdownIdentityCandidate],
   parent : Int32?,
 ) -> Unit {
   for child in children {
-    collect_markdown_ir_identity_candidates(child, candidates, parent)
+    collect_identity_candidates(child, candidates, parent)
   }
 }

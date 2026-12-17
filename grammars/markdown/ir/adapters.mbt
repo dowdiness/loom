@@ -7,7 +7,11 @@ fn origin_json(origin : Origin) -> Json {
 fn diagnostics_json(
   diagnostics : ReadOnlyArray[@diagnostic.Diagnostic],
 ) -> Json {
-  Json::array([for diagnostic in diagnostics => Json::string(diagnostic.format())])
+  Json::array(
+    [
+      for diagnostic in diagnostics => Json::string(diagnostic.format())
+    ],
+  )
 }
 
 ///|
@@ -49,29 +53,17 @@ fn origin_without_trailing_line_endings(
 }
 
 ///|
-fn code_fence_close_marker_end(
-  origin : Origin,
-  source : String,
-) -> Int32? {
+fn code_fence_close_marker_end(origin : Origin, source : String) -> Int32? {
   match
-    @line_metrics.code_fence_close_line_start(
-      source,
-      origin.start,
-      origin.end,
-    ) {
+    @line_metrics.code_fence_close_line_start(source, origin.start, origin.end) {
     Some(line_start) =>
-      Some(
-        @line_metrics.line_end_offset(source, line_start, limit=origin.end),
-      )
+      Some(@line_metrics.line_end_offset(source, line_start, limit=origin.end))
     None => None
   }
 }
 
 ///|
-fn code_block_mdast_position_origin(
-  origin : Origin,
-  source : String,
-) -> Origin {
+fn code_block_mdast_position_origin(origin : Origin, source : String) -> Origin {
   match code_fence_close_marker_end(origin, source) {
     Some(end) => Origin(start=origin.start, end~)
     None => origin
@@ -79,10 +71,7 @@ fn code_block_mdast_position_origin(
 }
 
 ///|
-fn mdast_position_origin(
-  ir : Node,
-  context : MdastPositionContext,
-) -> Origin {
+fn mdast_position_origin(ir : Node, context : MdastPositionContext) -> Origin {
   match ir.node {
     Heading(_, _, _)
     | Paragraph(_, _)
@@ -132,10 +121,7 @@ fn mdast_json_with_optional_spread(json : Json, spread : Bool) -> Json {
 }
 
 ///|
-fn mdast_json_with_optional_checked(
-  json : Json,
-  task : Task?,
-) -> Json {
+fn mdast_json_with_optional_checked(json : Json, task : Task?) -> Json {
   guard task is Some(task) else { return json }
   match json {
     Object(fields) => {
@@ -167,7 +153,7 @@ fn mdast_children_json(
   context : MdastPositionContext?,
 ) -> Array[Json] {
   match context {
-    Some(_) => [for child in children => markdown_ir_to_mdast_json(child, context)]
+    Some(_) => [ for child in children => node_to_mdast_json(child, context) ]
     None => {
       let json_children : Array[Json] = []
       let pending_text = StringBuilder()
@@ -184,11 +170,11 @@ fn mdast_children_json(
           SoftBreak(_) => pending_text.write_char('\n')
           HardBreak(_, _) => {
             flush_text()
-            json_children.push(markdown_ir_to_mdast_json(child, None))
+            json_children.push(node_to_mdast_json(child, None))
           }
           _ => {
             flush_text()
-            json_children.push(markdown_ir_to_mdast_json(child, None))
+            json_children.push(node_to_mdast_json(child, None))
           }
         }
       }
@@ -199,10 +185,7 @@ fn mdast_children_json(
 }
 
 ///|
-fn markdown_ir_to_mdast_json(
-  ir : Node,
-  context : MdastPositionContext?,
-) -> Json {
+fn node_to_mdast_json(ir : Node, context : MdastPositionContext?) -> Json {
   let json : Json = match ir.node {
     Document(children) =>
       { "type": "root", "children": mdast_children_json(children, context) }
@@ -294,14 +277,10 @@ fn markdown_ir_to_mdast_json(
             "type": "image",
             "url": destination,
             "title": title,
-            "alt": markdown_ir_plain_text(children),
+            "alt": plain_text(children),
           }
         None =>
-          {
-            "type": "image",
-            "url": destination,
-            "alt": markdown_ir_plain_text(children),
-          }
+          { "type": "image", "url": destination, "alt": plain_text(children) }
       }
     Autolink(_, display, destination, display_origin, _) =>
       {
@@ -351,11 +330,11 @@ pub fn to_mdast_json(ir : Node, source? : String) -> Json {
       guard ir.origin().end <= source.length() else {
         abort("MarkdownIR position export source does not cover IR origin")
       }
-      markdown_ir_to_mdast_json(
+      node_to_mdast_json(
         ir,
         Some({ line_index: @diagnostic.LineIndex(source), source, }),
       )
     }
-    None => markdown_ir_to_mdast_json(ir, None)
+    None => node_to_mdast_json(ir, None)
   }
 }

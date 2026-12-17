@@ -11,7 +11,6 @@ fn line_at_offset_is_thematic_break(
         break @line_metrics.is_valid_thematic_break_markers(line.to_string()[:])
       Text(text) => line.write_string(text)
       Star => line.write_string("*")
-      StarStar => line.write_string("**")
       _ => break false
     }
     continue i + 1

@@ -19,27 +19,26 @@ pub suberror CanonicalFormatFailure {
   SearchLimitExceeded(observed~ : Int32, limit~ : Int32)
 }
 
-
 ///|
 #derive(Eq, Debug)
-priv enum MarkdownIRCanonicalSemantic {
-  SemanticDocument(Array[MarkdownIRCanonicalSemantic])
-  SemanticHeading(Int32, Array[MarkdownIRCanonicalSemantic])
-  SemanticParagraph(Array[MarkdownIRCanonicalSemantic])
-  SemanticBlockQuote(Array[MarkdownIRCanonicalSemantic])
-  SemanticUnorderedList(Array[MarkdownIRCanonicalSemantic], Bool)
-  SemanticOrderedList(Array[MarkdownIRCanonicalSemantic], Bool, Int32)
-  SemanticListItem(Array[MarkdownIRCanonicalSemantic], Bool, Bool?)
-  SemanticOrderedListItem(Array[MarkdownIRCanonicalSemantic], Bool, Bool?)
+priv enum CanonicalSemantic {
+  SemanticDocument(Array[CanonicalSemantic])
+  SemanticHeading(Int32, Array[CanonicalSemantic])
+  SemanticParagraph(Array[CanonicalSemantic])
+  SemanticBlockQuote(Array[CanonicalSemantic])
+  SemanticUnorderedList(Array[CanonicalSemantic], Bool)
+  SemanticOrderedList(Array[CanonicalSemantic], Bool, Int32)
+  SemanticListItem(Array[CanonicalSemantic], Bool, Bool?)
+  SemanticOrderedListItem(Array[CanonicalSemantic], Bool, Bool?)
   SemanticCodeBlock(String, String)
   SemanticHtmlBlock(String)
   SemanticThematicBreak
   SemanticText(String)
-  SemanticBold(Array[MarkdownIRCanonicalSemantic])
-  SemanticItalic(Array[MarkdownIRCanonicalSemantic])
+  SemanticBold(Array[CanonicalSemantic])
+  SemanticItalic(Array[CanonicalSemantic])
   SemanticInlineCode(String)
-  SemanticLink(Array[MarkdownIRCanonicalSemantic], String, String?)
-  SemanticImage(Array[MarkdownIRCanonicalSemantic], String, String?)
+  SemanticLink(Array[CanonicalSemantic], String, String?)
+  SemanticImage(Array[CanonicalSemantic], String, String?)
   SemanticAutolink(AutolinkKind, String, String)
   SemanticInlineHtml(String)
   SemanticSoftBreak
@@ -47,10 +46,10 @@ priv enum MarkdownIRCanonicalSemantic {
 }
 
 ///|
-fn markdown_ir_canonical_semantic_children(
+fn canonical_semantic_children(
   children : ReadOnlyArray[Node],
-) -> Array[MarkdownIRCanonicalSemantic]? {
-  let result : Array[MarkdownIRCanonicalSemantic] = []
+) -> Array[CanonicalSemantic]? {
+  let result : Array[CanonicalSemantic] = []
   let text_buf = StringBuilder::StringBuilder()
   let mut has_text = false
   for child in children {
@@ -65,7 +64,7 @@ fn markdown_ir_canonical_semantic_children(
           text_buf.reset()
           has_text = false
         }
-        match markdown_ir_canonical_semantic(child) {
+        match canonical_semantic(child) {
           Some(semantic) => result.push(semantic)
           None => return None
         }
@@ -79,42 +78,32 @@ fn markdown_ir_canonical_semantic_children(
 }
 
 ///|
-fn markdown_ir_canonical_semantic(
-  ir : Node,
-) -> MarkdownIRCanonicalSemantic? {
+fn canonical_semantic(ir : Node) -> CanonicalSemantic? {
   match ir.node {
     Document(children) =>
-      markdown_ir_canonical_semantic_children(children).map(c => {
-        SemanticDocument(c)
-      })
+      canonical_semantic_children(children).map(c => SemanticDocument(c))
     Heading(depth, children, _) =>
-      markdown_ir_canonical_semantic_children(children).map(c => {
-        SemanticHeading(depth, c)
-      })
+      canonical_semantic_children(children).map(c => SemanticHeading(depth, c))
     Paragraph(children, _) =>
-      markdown_ir_canonical_semantic_children(children).map(c => {
-        SemanticParagraph(c)
-      })
+      canonical_semantic_children(children).map(c => SemanticParagraph(c))
     BlockQuote(children) =>
-      markdown_ir_canonical_semantic_children(children).map(c => {
-        SemanticBlockQuote(c)
-      })
+      canonical_semantic_children(children).map(c => SemanticBlockQuote(c))
     UnorderedList(children, spread, _) =>
-      markdown_ir_canonical_semantic_children(children).map(c => {
+      canonical_semantic_children(children).map(c => {
         SemanticUnorderedList(c, spread)
       })
     OrderedList(children, spread, marker) => {
       let start = marker.map_or(1, marker => marker.start())
-      markdown_ir_canonical_semantic_children(children).map(c => {
+      canonical_semantic_children(children).map(c => {
         SemanticOrderedList(c, spread, start)
       })
     }
     ListItem(children, spread, _, _, task) =>
-      markdown_ir_canonical_semantic_children(children).map(c => {
+      canonical_semantic_children(children).map(c => {
         SemanticListItem(c, spread, task.map(task => task.checked))
       })
     OrderedListItem(children, spread, _, _, task) =>
-      markdown_ir_canonical_semantic_children(children).map(c => {
+      canonical_semantic_children(children).map(c => {
         SemanticOrderedListItem(c, spread, task.map(task => task.checked))
       })
     CodeBlock(info, value, _) => Some(SemanticCodeBlock(info, value))
@@ -122,18 +111,16 @@ fn markdown_ir_canonical_semantic(
     ThematicBreak => Some(SemanticThematicBreak)
     Text(value) => Some(SemanticText(value))
     Bold(children, _) =>
-      markdown_ir_canonical_semantic_children(children).map(c => SemanticBold(c))
+      canonical_semantic_children(children).map(c => SemanticBold(c))
     Italic(children, _) =>
-      markdown_ir_canonical_semantic_children(children).map(c => {
-        SemanticItalic(c)
-      })
+      canonical_semantic_children(children).map(c => SemanticItalic(c))
     InlineCode(value, _) => Some(SemanticInlineCode(value))
     Link(children, destination, title, _) =>
-      markdown_ir_canonical_semantic_children(children).map(c => {
+      canonical_semantic_children(children).map(c => {
         SemanticLink(c, destination, title)
       })
     Image(children, destination, title, _) =>
-      markdown_ir_canonical_semantic_children(children).map(c => {
+      canonical_semantic_children(children).map(c => {
         SemanticImage(c, destination, title)
       })
     Autolink(kind, display, destination, _, _) =>
@@ -146,12 +133,9 @@ fn markdown_ir_canonical_semantic(
 }
 
 ///|
-fn markdown_ir_first_canonical_opaque(
-  ir : Node,
-) -> (CanonicalOpaqueKind, Origin?)? {
+fn first_canonical_opaque(ir : Node) -> (CanonicalOpaqueKind, Origin?)? {
   match ir.node {
-    Raw(_, _) =>
-      return Some((CanonicalOpaqueKind::Raw, Some(ir.origin)))
+    Raw(_, _) => return Some((CanonicalOpaqueKind::Raw, Some(ir.origin)))
     Recovered(_, _) =>
       return Some((CanonicalOpaqueKind::Recovered, Some(ir.origin)))
     Unsupported(_) =>
@@ -172,7 +156,7 @@ fn markdown_ir_first_canonical_opaque(
     | Link(children, _, _, _)
     | Image(children, _, _, _) =>
       for child in children {
-        match markdown_ir_first_canonical_opaque(child) {
+        match first_canonical_opaque(child) {
           Some(found) => return Some(found)
           None => ()
         }
@@ -195,7 +179,7 @@ fn markdown_ir_first_canonical_opaque(
 
 ///|
 #valtype
-priv struct MarkdownIRCanonicalFormatLimits {
+priv struct CanonicalFormatLimits {
   max_container_candidates : Int32
   max_container_expansions : Int32
   max_document_candidates_per_container : Int32
@@ -215,8 +199,8 @@ const MARKDOWN_CANONICAL_DOCUMENT_CANDIDATES_PER_CONTAINER = 256
 const MARKDOWN_CANONICAL_DOCUMENT_EXPANSIONS_PER_CONTAINER = 512
 
 ///|
-fn markdown_ir_canonical_default_limits() -> MarkdownIRCanonicalFormatLimits {
-  markdown_ir_canonical_limits(
+fn canonical_default_limits() -> CanonicalFormatLimits {
+  canonical_limits(
     max_container_candidates=MARKDOWN_CANONICAL_CONTAINER_CANDIDATE_LIMIT,
     max_container_expansions=MARKDOWN_CANONICAL_CONTAINER_EXPANSION_LIMIT,
     max_document_candidates_per_container=MARKDOWN_CANONICAL_DOCUMENT_CANDIDATES_PER_CONTAINER,
@@ -225,12 +209,12 @@ fn markdown_ir_canonical_default_limits() -> MarkdownIRCanonicalFormatLimits {
 }
 
 ///|
-fn markdown_ir_canonical_limits(
+fn canonical_limits(
   max_container_candidates~ : Int32,
   max_container_expansions~ : Int32,
   max_document_candidates_per_container~ : Int32,
   max_document_expansions_per_container~ : Int32,
-) -> MarkdownIRCanonicalFormatLimits {
+) -> CanonicalFormatLimits {
   guard max_container_candidates > 0 &&
     max_container_expansions > 0 &&
     max_document_candidates_per_container > 0 &&
@@ -246,7 +230,7 @@ fn markdown_ir_canonical_limits(
 }
 
 ///|
-priv struct MarkdownIRCanonicalChoiceAlternative {
+priv struct CanonicalChoiceAlternative {
   value : String
   growth : Int32
   encoding_rank : Int32
@@ -254,19 +238,19 @@ priv struct MarkdownIRCanonicalChoiceAlternative {
 }
 
 ///|
-fn markdown_ir_canonical_choice(
+fn canonical_choice(
   value : String,
   growth~ : Int32 = 0,
   encoding_rank~ : Int32 = 0,
   marker_rank~ : Int32 = 0,
-) -> MarkdownIRCanonicalChoiceAlternative {
+) -> CanonicalChoiceAlternative {
   { value, growth, encoding_rank, marker_rank, }
 }
 
 ///|
-fn markdown_ir_canonical_append_choice(
-  choices : Array[MarkdownIRCanonicalChoiceAlternative],
-  choice : MarkdownIRCanonicalChoiceAlternative,
+fn canonical_append_choice(
+  choices : Array[CanonicalChoiceAlternative],
+  choice : CanonicalChoiceAlternative,
 ) -> Unit {
   if !choices.any(existing => existing.value == choice.value) {
     choices.push(choice)
@@ -274,7 +258,7 @@ fn markdown_ir_canonical_append_choice(
 }
 
 ///|
-fn markdown_ir_canonical_hex_digit(value : Int32) -> Char {
+fn canonical_hex_digit(value : Int32) -> Char {
   match value {
     0 => '0'
     1 => '1'
@@ -297,21 +281,18 @@ fn markdown_ir_canonical_hex_digit(value : Int32) -> Char {
 }
 
 ///|
-fn markdown_ir_canonical_write_numeric_reference(
-  buf : StringBuilder,
-  ch : Char,
-) -> Unit {
+fn canonical_write_numeric_reference(buf : StringBuilder, ch : Char) -> Unit {
   let code = ch.to_int()
   buf.write_string("&#x")
   if code >= 16 {
-    buf.write_char(markdown_ir_canonical_hex_digit(code / 16))
+    buf.write_char(canonical_hex_digit(code / 16))
   }
-  buf.write_char(markdown_ir_canonical_hex_digit(code % 16))
+  buf.write_char(canonical_hex_digit(code % 16))
   buf.write_char(';')
 }
 
 ///|
-fn markdown_ir_canonical_backslash_text(value : String) -> String {
+fn canonical_backslash_text(value : String) -> String {
   let buf = StringBuilder::StringBuilder()
   for ch in value {
     if ch.is_ascii_punctuation() {
@@ -323,7 +304,7 @@ fn markdown_ir_canonical_backslash_text(value : String) -> String {
 }
 
 ///|
-fn markdown_ir_canonical_reference_sensitive(ch : Char) -> Bool {
+fn canonical_reference_sensitive(ch : Char) -> Bool {
   match ch {
     '*' | '_' | '`' | '[' | ']' | '(' | ')' | '!' | '\\' | '&' | '<' | '>' =>
       true
@@ -332,11 +313,11 @@ fn markdown_ir_canonical_reference_sensitive(ch : Char) -> Bool {
 }
 
 ///|
-fn markdown_ir_canonical_reference_text(value : String) -> String {
+fn canonical_reference_text(value : String) -> String {
   let buf = StringBuilder::StringBuilder()
   for ch in value {
-    if markdown_ir_canonical_reference_sensitive(ch) {
-      markdown_ir_canonical_write_numeric_reference(buf, ch)
+    if canonical_reference_sensitive(ch) {
+      canonical_write_numeric_reference(buf, ch)
     } else {
       buf.write_char(ch)
     }
@@ -345,9 +326,9 @@ fn markdown_ir_canonical_reference_text(value : String) -> String {
 }
 
 ///|
-fn markdown_ir_canonical_compare_choice(
-  left : MarkdownIRCanonicalChoiceAlternative,
-  right : MarkdownIRCanonicalChoiceAlternative,
+fn canonical_compare_choice(
+  left : CanonicalChoiceAlternative,
+  right : CanonicalChoiceAlternative,
 ) -> Int32 {
   let growth = left.growth.compare(right.growth)
   if growth != 0 {
@@ -365,54 +346,42 @@ fn markdown_ir_canonical_compare_choice(
 }
 
 ///|
-fn markdown_ir_canonical_text_choices(
-  value : String,
-) -> Array[MarkdownIRCanonicalChoiceAlternative] {
-  let choices = [markdown_ir_canonical_choice(value)]
-  let escaped = markdown_ir_canonical_backslash_text(value)
-  markdown_ir_canonical_append_choice(
+fn canonical_text_choices(value : String) -> Array[CanonicalChoiceAlternative] {
+  let choices = [canonical_choice(value)]
+  let escaped = canonical_backslash_text(value)
+  canonical_append_choice(
     choices,
-    markdown_ir_canonical_choice(
+    canonical_choice(
       escaped,
       growth=escaped.length() - value.length(),
       encoding_rank=1,
     ),
   )
-  let referenced = markdown_ir_canonical_reference_text(value)
-  markdown_ir_canonical_append_choice(
+  let referenced = canonical_reference_text(value)
+  canonical_append_choice(
     choices,
-    markdown_ir_canonical_choice(
+    canonical_choice(
       referenced,
       growth=referenced.length() - value.length(),
       encoding_rank=2,
     ),
   )
-  choices.sort_by(markdown_ir_canonical_compare_choice)
+  choices.sort_by(canonical_compare_choice)
   choices
 }
 
 ///|
-fn markdown_ir_canonical_italic_choices() -> Array[
-  MarkdownIRCanonicalChoiceAlternative,
-] {
-  [
-    markdown_ir_canonical_choice("*"),
-    markdown_ir_canonical_choice("_", marker_rank=1),
-  ]
+fn canonical_italic_choices() -> Array[CanonicalChoiceAlternative] {
+  [canonical_choice("*"), canonical_choice("_", marker_rank=1)]
 }
 
 ///|
-fn markdown_ir_canonical_bold_choices() -> Array[
-  MarkdownIRCanonicalChoiceAlternative,
-] {
-  [
-    markdown_ir_canonical_choice("**"),
-    markdown_ir_canonical_choice("__", marker_rank=1),
-  ]
+fn canonical_bold_choices() -> Array[CanonicalChoiceAlternative] {
+  [canonical_choice("**"), canonical_choice("__", marker_rank=1)]
 }
 
 ///|
-priv struct MarkdownIRCanonicalChoicePlan {
+priv struct CanonicalChoicePlan {
   containers : Array[Array[Int32]]
   container_nodes : Array[Node]
   radices : Array[Int32]
@@ -420,13 +389,10 @@ priv struct MarkdownIRCanonicalChoicePlan {
 }
 
 ///|
-fn markdown_ir_collect_inline_choice_radices(
-  ir : Node,
-  radices : Array[Int32],
-) -> Unit {
+fn collect_inline_choice_radices(ir : Node, radices : Array[Int32]) -> Unit {
   match ir.node {
     Text(value) => {
-      let count = markdown_ir_canonical_text_choices(value).length()
+      let count = canonical_text_choices(value).length()
       if count > 1 {
         radices.push(count)
       }
@@ -434,22 +400,22 @@ fn markdown_ir_collect_inline_choice_radices(
     Bold(children, _) => {
       radices.push(2)
       for child in children {
-        markdown_ir_collect_inline_choice_radices(child, radices)
+        collect_inline_choice_radices(child, radices)
       }
     }
     Italic(children, _) => {
       radices.push(2)
       for child in children {
-        markdown_ir_collect_inline_choice_radices(child, radices)
+        collect_inline_choice_radices(child, radices)
       }
     }
     Link(children, _, _, _) =>
       for child in children {
-        markdown_ir_collect_inline_choice_radices(child, radices)
+        collect_inline_choice_radices(child, radices)
       }
     Image(children, _, _, _) =>
       for child in children {
-        markdown_ir_collect_inline_choice_radices(child, radices)
+        collect_inline_choice_radices(child, radices)
       }
     InlineCode(_, _)
     | Autolink(_, _, _, _, _)
@@ -474,7 +440,7 @@ fn markdown_ir_collect_inline_choice_radices(
 }
 
 ///|
-fn markdown_ir_collect_block_choice_containers(
+fn collect_block_choice_containers(
   ir : Node,
   containers : Array[Array[Int32]],
   container_nodes : Array[Node],
@@ -483,7 +449,7 @@ fn markdown_ir_collect_block_choice_containers(
     Heading(_, children, _) | Paragraph(children, _) => {
       let radices : Array[Int32] = []
       for child in children {
-        markdown_ir_collect_inline_choice_radices(child, radices)
+        collect_inline_choice_radices(child, radices)
       }
       containers.push(radices)
       container_nodes.push(ir)
@@ -495,9 +461,7 @@ fn markdown_ir_collect_block_choice_containers(
     | ListItem(children, _, _, _, _)
     | OrderedListItem(children, _, _, _, _) =>
       for child in children {
-        markdown_ir_collect_block_choice_containers(
-          child, containers, container_nodes,
-        )
+        collect_block_choice_containers(child, containers, container_nodes)
       }
     Text(_)
     | Bold(_, _)
@@ -510,7 +474,7 @@ fn markdown_ir_collect_block_choice_containers(
     | SoftBreak(_)
     | HardBreak(_, _) => {
       let radices : Array[Int32] = []
-      markdown_ir_collect_inline_choice_radices(ir, radices)
+      collect_inline_choice_radices(ir, radices)
       containers.push(radices)
       container_nodes.push(ir)
     }
@@ -524,12 +488,10 @@ fn markdown_ir_collect_block_choice_containers(
 }
 
 ///|
-fn markdown_ir_canonical_choice_plan(
-  ir : Node,
-) -> MarkdownIRCanonicalChoicePlan {
+fn canonical_choice_plan(ir : Node) -> CanonicalChoicePlan {
   let containers : Array[Array[Int32]] = []
   let container_nodes : Array[Node] = []
-  markdown_ir_collect_block_choice_containers(ir, containers, container_nodes)
+  collect_block_choice_containers(ir, containers, container_nodes)
   let radices : Array[Int32] = []
   let site_container_indices : Array[Int32] = []
   for container_index, container in containers {
@@ -542,7 +504,7 @@ fn markdown_ir_canonical_choice_plan(
 }
 
 ///|
-fn markdown_ir_canonical_limited_product(
+fn canonical_limited_product(
   left : Int32,
   right : Int32,
   limit : Int32,
@@ -555,21 +517,21 @@ fn markdown_ir_canonical_limited_product(
 }
 
 ///|
-fn markdown_ir_canonical_document_search_limits(
-  plan : MarkdownIRCanonicalChoicePlan,
-  limits : MarkdownIRCanonicalFormatLimits,
+fn canonical_document_search_limits(
+  plan : CanonicalChoicePlan,
+  limits : CanonicalFormatLimits,
 ) -> (Int32, Int32) {
   let container_count = if plan.containers.length() > 0 {
     plan.containers.length()
   } else {
     1
   }
-  let document_candidate_limit = markdown_ir_canonical_limited_product(
+  let document_candidate_limit = canonical_limited_product(
     limits.max_document_candidates_per_container,
     container_count,
     2147483646,
   )
-  let document_expansion_limit = markdown_ir_canonical_limited_product(
+  let document_expansion_limit = canonical_limited_product(
     limits.max_document_expansions_per_container,
     container_count,
     2147483646,
@@ -578,7 +540,7 @@ fn markdown_ir_canonical_document_search_limits(
 }
 
 ///|
-priv struct MarkdownIRCanonicalAssignmentReader {
+priv struct CanonicalAssignmentReader {
   assignment : Array[Int32]
   mut index : Int32
   mut growth : Int32
@@ -587,16 +549,16 @@ priv struct MarkdownIRCanonicalAssignmentReader {
 }
 
 ///|
-fn MarkdownIRCanonicalAssignmentReader::MarkdownIRCanonicalAssignmentReader(
+fn CanonicalAssignmentReader::CanonicalAssignmentReader(
   assignment : Array[Int32],
-) -> MarkdownIRCanonicalAssignmentReader {
+) -> CanonicalAssignmentReader {
   { assignment, index: 0, growth: 0, encoding_rank: 0, marker_rank: 0, }
 }
 
 ///|
-fn MarkdownIRCanonicalAssignmentReader::choose(
-  self : MarkdownIRCanonicalAssignmentReader,
-  choices : Array[MarkdownIRCanonicalChoiceAlternative],
+fn CanonicalAssignmentReader::choose(
+  self : CanonicalAssignmentReader,
+  choices : Array[CanonicalChoiceAlternative],
 ) -> String {
   guard choices.length() > 0 else {
     abort("canonical choice list must not be empty")
@@ -622,29 +584,25 @@ fn MarkdownIRCanonicalAssignmentReader::choose(
 }
 
 ///|
-fn markdown_ir_canonical_candidate_inline_text(
+fn canonical_candidate_inline_text(
   children : ReadOnlyArray[Node],
-  reader : MarkdownIRCanonicalAssignmentReader,
+  reader : CanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
   for child in children {
     buf.write_string(
-      markdown_ir_canonical_candidate_format_with_list_marker(
-        child,
-        Dash,
-        reader,
-      ),
+      canonical_candidate_format_with_list_marker(child, Dash, reader),
     )
   }
   buf.to_string()
 }
 
 ///|
-fn markdown_ir_canonical_candidate_nested_flow_child(
+fn canonical_candidate_nested_flow_child(
   child : Node,
   list_marker : @token.UnorderedListMarker,
   previous_nested_marker : @token.UnorderedListMarker?,
-  reader : MarkdownIRCanonicalAssignmentReader,
+  reader : CanonicalAssignmentReader,
 ) -> (String, @token.UnorderedListMarker?) {
   let (marker, next_previous) = match child.node {
     UnorderedList(_, _, surface_marker) => {
@@ -661,9 +619,7 @@ fn markdown_ir_canonical_candidate_nested_flow_child(
   buf.write_char('\n')
   buf.write_string(
     indent_canonical_block(
-      markdown_ir_canonical_candidate_format_with_list_marker(
-        child, marker, reader,
-      ),
+      canonical_candidate_format_with_list_marker(child, marker, reader),
       "  ",
     ),
   )
@@ -671,15 +627,15 @@ fn markdown_ir_canonical_candidate_nested_flow_child(
 }
 
 ///|
-fn markdown_ir_canonical_candidate_nested_flow_children(
+fn canonical_candidate_nested_flow_children(
   children : ArrayView[Node],
   list_marker : @token.UnorderedListMarker,
-  reader : MarkdownIRCanonicalAssignmentReader,
+  reader : CanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
   let mut previous_nested_marker : @token.UnorderedListMarker? = None
   for child in children {
-    let (rendered, next_previous) = markdown_ir_canonical_candidate_nested_flow_child(
+    let (rendered, next_previous) = canonical_candidate_nested_flow_child(
       child, list_marker, previous_nested_marker, reader,
     )
     buf.write_string(rendered)
@@ -689,12 +645,12 @@ fn markdown_ir_canonical_candidate_nested_flow_children(
 }
 
 ///|
-fn markdown_ir_canonical_candidate_list_item_flow(
+fn canonical_candidate_list_item_flow(
   marker_text : String,
   children : ReadOnlyArray[Node],
   task : Task?,
   list_marker : @token.UnorderedListMarker,
-  reader : MarkdownIRCanonicalAssignmentReader,
+  reader : CanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
   buf.write_string(marker_text)
@@ -707,14 +663,10 @@ fn markdown_ir_canonical_candidate_list_item_flow(
     [] => ()
     [first, .. rest] => {
       buf.write_string(
-        markdown_ir_canonical_candidate_format_with_list_marker(
-          first, list_marker, reader,
-        ),
+        canonical_candidate_format_with_list_marker(first, list_marker, reader),
       )
       buf.write_string(
-        markdown_ir_canonical_candidate_nested_flow_children(
-          rest, list_marker, reader,
-        ),
+        canonical_candidate_nested_flow_children(rest, list_marker, reader),
       )
     }
   }
@@ -722,10 +674,10 @@ fn markdown_ir_canonical_candidate_list_item_flow(
 }
 
 ///|
-fn markdown_ir_canonical_candidate_list_children(
+fn canonical_candidate_list_children(
   children : ReadOnlyArray[Node],
   list_marker : @token.UnorderedListMarker,
-  reader : MarkdownIRCanonicalAssignmentReader,
+  reader : CanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
   for index, child in children {
@@ -733,18 +685,16 @@ fn markdown_ir_canonical_candidate_list_children(
       buf.write_char('\n')
     }
     buf.write_string(
-      markdown_ir_canonical_candidate_format_with_list_marker(
-        child, list_marker, reader,
-      ),
+      canonical_candidate_format_with_list_marker(child, list_marker, reader),
     )
   }
   buf.to_string()
 }
 
 ///|
-fn markdown_ir_canonical_candidate_document_format(
+fn canonical_candidate_document_format(
   children : ReadOnlyArray[Node],
-  reader : MarkdownIRCanonicalAssignmentReader,
+  reader : CanonicalAssignmentReader,
 ) -> String {
   let buf = StringBuilder::StringBuilder()
   let mut previous_list_marker : @token.UnorderedListMarker? = None
@@ -760,29 +710,19 @@ fn markdown_ir_canonical_candidate_document_format(
           None => Dash
         }
         buf.write_string(
-          markdown_ir_canonical_candidate_format_with_list_marker(
-            child, marker, reader,
-          ),
+          canonical_candidate_format_with_list_marker(child, marker, reader),
         )
         previous_list_marker = Some(marker)
       }
       OrderedList(_, _, _) => {
         buf.write_string(
-          markdown_ir_canonical_candidate_format_with_list_marker(
-            child,
-            Dash,
-            reader,
-          ),
+          canonical_candidate_format_with_list_marker(child, Dash, reader),
         )
         previous_list_marker = None
       }
       _ => {
         buf.write_string(
-          markdown_ir_canonical_candidate_format_with_list_marker(
-            child,
-            Dash,
-            reader,
-          ),
+          canonical_candidate_format_with_list_marker(child, Dash, reader),
         )
         previous_list_marker = None
       }
@@ -792,40 +732,32 @@ fn markdown_ir_canonical_candidate_document_format(
 }
 
 ///|
-fn markdown_ir_canonical_candidate_format_with_list_marker(
+fn canonical_candidate_format_with_list_marker(
   ir : Node,
   list_marker : @token.UnorderedListMarker,
-  reader : MarkdownIRCanonicalAssignmentReader,
+  reader : CanonicalAssignmentReader,
 ) -> String {
   match ir.node {
-    Document(children) =>
-      markdown_ir_canonical_candidate_document_format(children, reader)
+    Document(children) => canonical_candidate_document_format(children, reader)
     Heading(depth, children, _) => {
       let buf = StringBuilder::StringBuilder()
       buf.write_string("#".repeat(depth))
       buf.write_char(' ')
-      buf.write_string(
-        markdown_ir_canonical_candidate_inline_text(children, reader),
-      )
+      buf.write_string(canonical_candidate_inline_text(children, reader))
       buf.to_string()
     }
-    Paragraph(children, _) =>
-      markdown_ir_canonical_candidate_inline_text(children, reader)
+    Paragraph(children, _) => canonical_candidate_inline_text(children, reader)
     BlockQuote(children) =>
       indent_canonical_block(
-        markdown_ir_canonical_candidate_document_format(children, reader),
+        canonical_candidate_document_format(children, reader),
         "> ",
       )
     UnorderedList(children, _, _) =>
-      markdown_ir_canonical_candidate_list_children(
-        children, list_marker, reader,
-      )
+      canonical_candidate_list_children(children, list_marker, reader)
     OrderedList(children, _, _) =>
-      markdown_ir_canonical_candidate_list_children(
-        children, list_marker, reader,
-      )
+      canonical_candidate_list_children(children, list_marker, reader)
     ListItem(children, _, _, _, task) =>
-      markdown_ir_canonical_candidate_list_item_flow(
+      canonical_candidate_list_item_flow(
         list_marker.text(),
         children,
         task,
@@ -837,33 +769,29 @@ fn markdown_ir_canonical_candidate_format_with_list_marker(
         Some(marker) => marker.text()
         None => "1."
       }
-      markdown_ir_canonical_candidate_list_item_flow(
+      canonical_candidate_list_item_flow(
         marker_text, children, task, list_marker, reader,
       )
     }
     CodeBlock(info, value, _) => code_block_markdown(info, value)
     HtmlBlock(value, _) => value
     ThematicBreak => "---"
-    Text(value) => reader.choose(markdown_ir_canonical_text_choices(value))
+    Text(value) => reader.choose(canonical_text_choices(value))
     SoftBreak(_) => "\n"
     HardBreak(surface, _) => hard_break_surface_text(surface)
     Bold(children, _) => {
-      let delimiter = reader.choose(markdown_ir_canonical_bold_choices())
+      let delimiter = reader.choose(canonical_bold_choices())
       let buf = StringBuilder::StringBuilder()
       buf.write_string(delimiter)
-      buf.write_string(
-        markdown_ir_canonical_candidate_inline_text(children, reader),
-      )
+      buf.write_string(canonical_candidate_inline_text(children, reader))
       buf.write_string(delimiter)
       buf.to_string()
     }
     Italic(children, _) => {
-      let delimiter = reader.choose(markdown_ir_canonical_italic_choices())
+      let delimiter = reader.choose(canonical_italic_choices())
       let buf = StringBuilder::StringBuilder()
       buf.write_string(delimiter)
-      buf.write_string(
-        markdown_ir_canonical_candidate_inline_text(children, reader),
-      )
+      buf.write_string(canonical_candidate_inline_text(children, reader))
       buf.write_string(delimiter)
       buf.to_string()
     }
@@ -871,9 +799,7 @@ fn markdown_ir_canonical_candidate_format_with_list_marker(
     Link(children, destination, title, _) => {
       let buf = StringBuilder::StringBuilder()
       buf.write_char('[')
-      buf.write_string(
-        markdown_ir_canonical_candidate_inline_text(children, reader),
-      )
+      buf.write_string(canonical_candidate_inline_text(children, reader))
       buf.write_string("](")
       buf.write_string(destination)
       buf.write_string(markdown_link_title_suffix(title))
@@ -883,9 +809,7 @@ fn markdown_ir_canonical_candidate_format_with_list_marker(
     Image(children, destination, title, _) => {
       let buf = StringBuilder::StringBuilder()
       buf.write_string("![")
-      buf.write_string(
-        markdown_ir_canonical_candidate_inline_text(children, reader),
-      )
+      buf.write_string(canonical_candidate_inline_text(children, reader))
       buf.write_string("](")
       buf.write_string(destination)
       buf.write_string(markdown_link_title_suffix(title))
@@ -907,7 +831,7 @@ fn markdown_ir_canonical_candidate_format_with_list_marker(
 }
 
 ///|
-priv struct MarkdownIRCanonicalCandidate {
+priv struct CanonicalCandidate {
   markdown : String
   growth : Int32
   encoding_rank : Int32
@@ -915,9 +839,9 @@ priv struct MarkdownIRCanonicalCandidate {
 }
 
 ///|
-fn markdown_ir_canonical_compare_candidate(
-  left : MarkdownIRCanonicalCandidate,
-  right : MarkdownIRCanonicalCandidate,
+fn canonical_compare_candidate(
+  left : CanonicalCandidate,
+  right : CanonicalCandidate,
 ) -> Int32 {
   let growth = left.growth.compare(right.growth)
   if growth != 0 {
@@ -936,16 +860,14 @@ fn markdown_ir_canonical_compare_candidate(
 
 ///|
 #derive(Eq)
-priv struct MarkdownIRCanonicalPrimary {
+priv struct CanonicalPrimary {
   growth : Int32
   encoding_rank : Int32
   marker_rank : Int32
 }
 
 ///|
-fn MarkdownIRCanonicalCandidate::primary(
-  self : MarkdownIRCanonicalCandidate,
-) -> MarkdownIRCanonicalPrimary {
+fn CanonicalCandidate::primary(self : CanonicalCandidate) -> CanonicalPrimary {
   {
     growth: self.growth,
     encoding_rank: self.encoding_rank,
@@ -954,9 +876,9 @@ fn MarkdownIRCanonicalCandidate::primary(
 }
 
 ///|
-fn markdown_ir_canonical_compare_primary(
-  left : MarkdownIRCanonicalPrimary,
-  right : MarkdownIRCanonicalPrimary,
+fn canonical_compare_primary(
+  left : CanonicalPrimary,
+  right : CanonicalPrimary,
 ) -> Int32 {
   let growth = left.growth.compare(right.growth)
   if growth != 0 {
@@ -970,7 +892,7 @@ fn markdown_ir_canonical_compare_primary(
 }
 
 ///|
-fn markdown_ir_canonical_compare_assignment(
+fn canonical_compare_assignment(
   left : Array[Int32],
   right : Array[Int32],
 ) -> Int32 {
@@ -985,30 +907,27 @@ fn markdown_ir_canonical_compare_assignment(
 }
 
 ///|
-priv struct MarkdownIRCanonicalSearchNode {
+priv struct CanonicalSearchNode {
   assignment : Array[Int32]
-  candidate : MarkdownIRCanonicalCandidate
+  candidate : CanonicalCandidate
 }
 
 ///|
-fn markdown_ir_canonical_compare_search_node(
-  left : MarkdownIRCanonicalSearchNode,
-  right : MarkdownIRCanonicalSearchNode,
+fn canonical_compare_search_node(
+  left : CanonicalSearchNode,
+  right : CanonicalSearchNode,
 ) -> Int32 {
-  let candidate = markdown_ir_canonical_compare_candidate(
-    left.candidate,
-    right.candidate,
-  )
+  let candidate = canonical_compare_candidate(left.candidate, right.candidate)
   if candidate != 0 {
     return candidate
   }
-  markdown_ir_canonical_compare_assignment(left.assignment, right.assignment)
+  canonical_compare_assignment(left.assignment, right.assignment)
 }
 
 ///|
-fn markdown_ir_canonical_frontier_last_has_primary(
-  frontier : Array[MarkdownIRCanonicalSearchNode],
-  primary : MarkdownIRCanonicalPrimary,
+fn canonical_frontier_last_has_primary(
+  frontier : Array[CanonicalSearchNode],
+  primary : CanonicalPrimary,
 ) -> Bool {
   match frontier.last() {
     Some(node) => node.candidate.primary() == primary
@@ -1017,19 +936,13 @@ fn markdown_ir_canonical_frontier_last_has_primary(
 }
 
 ///|
-fn markdown_ir_canonical_render_search_node(
+fn canonical_render_search_node(
   ir : Node,
-  plan : MarkdownIRCanonicalChoicePlan,
+  plan : CanonicalChoicePlan,
   assignment : Array[Int32],
-) -> MarkdownIRCanonicalSearchNode {
-  let reader = MarkdownIRCanonicalAssignmentReader::MarkdownIRCanonicalAssignmentReader(
-    assignment,
-  )
-  let markdown = markdown_ir_canonical_candidate_format_with_list_marker(
-    ir,
-    Dash,
-    reader,
-  )
+) -> CanonicalSearchNode {
+  let reader = CanonicalAssignmentReader::CanonicalAssignmentReader(assignment)
+  let markdown = canonical_candidate_format_with_list_marker(ir, Dash, reader)
   guard reader.index == plan.radices.length() else {
     abort("canonical assignment was not consumed exactly")
   }
@@ -1045,7 +958,7 @@ fn markdown_ir_canonical_render_search_node(
 }
 
 ///|
-fn markdown_ir_canonical_assignment_seen(
+fn canonical_assignment_seen(
   assignments : Array[Array[Int32]],
   assignment : Array[Int32],
 ) -> Bool {
@@ -1053,7 +966,7 @@ fn markdown_ir_canonical_assignment_seen(
 }
 
 ///|
-fn markdown_ir_canonical_project_assignment(
+fn canonical_project_assignment(
   assignment : Array[Int32],
   site_container_indices : Array[Int32],
   container_index : Int32,
@@ -1068,15 +981,15 @@ fn markdown_ir_canonical_project_assignment(
 }
 
 ///|
-fn markdown_ir_canonical_render_container_markdown(
-  plan : MarkdownIRCanonicalChoicePlan,
+fn canonical_render_container_markdown(
+  plan : CanonicalChoicePlan,
   container_index : Int32,
   projected_assignment : Array[Int32],
 ) -> String {
-  let reader = MarkdownIRCanonicalAssignmentReader::MarkdownIRCanonicalAssignmentReader(
+  let reader = CanonicalAssignmentReader::CanonicalAssignmentReader(
     projected_assignment,
   )
-  let markdown = markdown_ir_canonical_candidate_format_with_list_marker(
+  let markdown = canonical_candidate_format_with_list_marker(
     plan.container_nodes[container_index],
     Dash,
     reader,
@@ -1088,40 +1001,36 @@ fn markdown_ir_canonical_render_container_markdown(
 }
 
 ///|
-fn markdown_ir_canonical_copy_assignment_sets(
+fn canonical_copy_assignment_sets(
   sets : Array[Array[Array[Int32]]],
 ) -> Array[Array[Array[Int32]]] {
   sets.map(set => set.copy())
 }
 
 ///|
-fn markdown_ir_canonical_copy_string_sets(
+fn canonical_copy_string_sets(
   sets : Array[Array[String]],
 ) -> Array[Array[String]] {
   sets.map(set => set.copy())
 }
 
 ///|
-priv struct MarkdownIRCanonicalBlockedSearch {
-  candidate : MarkdownIRCanonicalCandidate
+priv struct CanonicalBlockedSearch {
+  candidate : CanonicalCandidate
   failure : CanonicalFormatFailure
 }
 
 ///|
-fn markdown_ir_canonical_record_blocked(
-  blocked : MarkdownIRCanonicalBlockedSearch?,
-  node : MarkdownIRCanonicalSearchNode,
+fn canonical_record_blocked(
+  blocked : CanonicalBlockedSearch?,
+  node : CanonicalSearchNode,
   failure : CanonicalFormatFailure,
-) -> MarkdownIRCanonicalBlockedSearch? {
+) -> CanonicalBlockedSearch? {
   let next = { candidate: node.candidate, failure, }
   match blocked {
     None => Some(next)
     Some(current) =>
-      if markdown_ir_canonical_compare_candidate(
-          next.candidate,
-          current.candidate,
-        ) <
-        0 {
+      if canonical_compare_candidate(next.candidate, current.candidate) < 0 {
         Some(next)
       } else {
         blocked
@@ -1130,9 +1039,9 @@ fn markdown_ir_canonical_record_blocked(
 }
 
 ///|
-priv struct MarkdownIRCanonicalSearchState {
-  plan : MarkdownIRCanonicalChoicePlan
-  frontier : Array[MarkdownIRCanonicalSearchNode]
+priv struct CanonicalSearchState {
+  plan : CanonicalChoicePlan
+  frontier : Array[CanonicalSearchNode]
   seen_assignments : Array[Array[Int32]]
   container_seen_markdown : Array[Array[String]]
   container_expanded_assignments : Array[Array[Array[Int32]]]
@@ -1141,47 +1050,39 @@ priv struct MarkdownIRCanonicalSearchState {
   document_expansion_limit : Int32
   max_container_candidates : Int32
   max_container_expansions : Int32
-  blocked : MarkdownIRCanonicalBlockedSearch?
+  blocked : CanonicalBlockedSearch?
 }
 
 ///|
-priv enum MarkdownIRCanonicalSearchStep {
-  CandidateLayer(
-    MarkdownIRCanonicalSearchState,
-    Array[MarkdownIRCanonicalCandidate],
-  )
-  Exhausted(MarkdownIRCanonicalSearchState)
-  ExpansionLimited(
-    MarkdownIRCanonicalSearchState,
-    CanonicalFormatFailure,
-  )
+priv enum CanonicalSearchStep {
+  CandidateLayer(CanonicalSearchState, Array[CanonicalCandidate])
+  Exhausted(CanonicalSearchState)
+  ExpansionLimited(CanonicalSearchState, CanonicalFormatFailure)
 }
 
 ///|
-fn markdown_ir_canonical_search_start(
+fn canonical_search_start(
   ir : Node,
-  limits : MarkdownIRCanonicalFormatLimits,
-) -> MarkdownIRCanonicalSearchState {
-  let plan = markdown_ir_canonical_choice_plan(ir)
-  let (_, document_expansion_limit) = markdown_ir_canonical_document_search_limits(
+  limits : CanonicalFormatLimits,
+) -> CanonicalSearchState {
+  let plan = canonical_choice_plan(ir)
+  let (_, document_expansion_limit) = canonical_document_search_limits(
     plan, limits,
   )
   let assignment = Array::make(plan.radices.length(), 0)
-  let root = markdown_ir_canonical_render_search_node(ir, plan, assignment)
+  let root = canonical_render_search_node(ir, plan, assignment)
   let container_seen_markdown : Array[Array[String]] = []
   let container_expanded_assignments : Array[Array[Array[Int32]]] = []
   for container_index, container in plan.containers {
     let seen : Array[String] = []
     if container.length() > 0 {
-      let projected = markdown_ir_canonical_project_assignment(
+      let projected = canonical_project_assignment(
         assignment,
         plan.site_container_indices,
         container_index,
       )
       seen.push(
-        markdown_ir_canonical_render_container_markdown(
-          plan, container_index, projected,
-        ),
+        canonical_render_container_markdown(plan, container_index, projected),
       )
     }
     container_seen_markdown.push(seen)
@@ -1203,16 +1104,16 @@ fn markdown_ir_canonical_search_start(
 }
 
 ///|
-fn markdown_ir_canonical_search_state(
-  base : MarkdownIRCanonicalSearchState,
-  frontier : Array[MarkdownIRCanonicalSearchNode],
+fn canonical_search_state(
+  base : CanonicalSearchState,
+  frontier : Array[CanonicalSearchNode],
   seen_assignments : Array[Array[Int32]],
   container_seen_markdown : Array[Array[String]],
   container_expanded_assignments : Array[Array[Array[Int32]]],
   seen_markdown : Array[String],
   expansions : Int32,
-  blocked : MarkdownIRCanonicalBlockedSearch?,
-) -> MarkdownIRCanonicalSearchState {
+  blocked : CanonicalBlockedSearch?,
+) -> CanonicalSearchState {
   {
     plan: base.plan,
     frontier,
@@ -1229,16 +1130,16 @@ fn markdown_ir_canonical_search_state(
 }
 
 ///|
-fn markdown_ir_canonical_search_next_layer(
-  state : MarkdownIRCanonicalSearchState,
+fn canonical_search_next_layer(
+  state : CanonicalSearchState,
   ir : Node,
-) -> MarkdownIRCanonicalSearchStep {
+) -> CanonicalSearchStep {
   let frontier = state.frontier.copy()
   let seen_assignments = state.seen_assignments.copy()
-  let container_seen_markdown = markdown_ir_canonical_copy_string_sets(
+  let container_seen_markdown = canonical_copy_string_sets(
     state.container_seen_markdown,
   )
-  let container_expanded_assignments = markdown_ir_canonical_copy_assignment_sets(
+  let container_expanded_assignments = canonical_copy_assignment_sets(
     state.container_expanded_assignments,
   )
   let seen_markdown = state.seen_markdown.copy()
@@ -1246,12 +1147,12 @@ fn markdown_ir_canonical_search_next_layer(
   let mut blocked = state.blocked
   while true {
     frontier.sort_by(fn(left, right) {
-      markdown_ir_canonical_compare_search_node(right, left)
+      canonical_compare_search_node(right, left)
     })
     let first = match frontier.last() {
       Some(first) => first
       None => {
-        let done = markdown_ir_canonical_search_state(
+        let done = canonical_search_state(
           state, frontier, seen_assignments, container_seen_markdown, container_expanded_assignments,
           seen_markdown, expansions, blocked,
         )
@@ -1262,12 +1163,12 @@ fn markdown_ir_canonical_search_next_layer(
       }
     }
     match blocked {
-      Some(blocked_entry) if markdown_ir_canonical_compare_candidate(
+      Some(blocked_entry) if canonical_compare_candidate(
           blocked_entry.candidate,
           first.candidate,
         ) <
         0 => {
-        let stopped = markdown_ir_canonical_search_state(
+        let stopped = canonical_search_state(
           state,
           frontier,
           seen_assignments,
@@ -1282,10 +1183,8 @@ fn markdown_ir_canonical_search_next_layer(
       _ => ()
     }
     let layer_primary = first.candidate.primary()
-    let layer : Array[MarkdownIRCanonicalCandidate] = []
-    while markdown_ir_canonical_frontier_last_has_primary(
-            frontier, layer_primary,
-          ) {
+    let layer : Array[CanonicalCandidate] = []
+    while canonical_frontier_last_has_primary(frontier, layer_primary) {
       let node = match frontier.pop() {
         Some(node) => node
         None => abort("canonical search frontier changed during layer closure")
@@ -1299,12 +1198,12 @@ fn markdown_ir_canonical_search_next_layer(
         }
         let container_index = state.plan.site_container_indices[site_index]
         if container_allowed[container_index] {
-          let projection = markdown_ir_canonical_project_assignment(
+          let projection = canonical_project_assignment(
             node.assignment,
             state.plan.site_container_indices,
             container_index,
           )
-          if !markdown_ir_canonical_assignment_seen(
+          if !canonical_assignment_seen(
               container_expanded_assignments[container_index],
               projection,
             ) {
@@ -1318,18 +1217,16 @@ fn markdown_ir_canonical_search_next_layer(
         }
         let next_assignment = node.assignment.copy()
         next_assignment[site_index] = next_value
-        if markdown_ir_canonical_assignment_seen(
-            seen_assignments, next_assignment,
-          ) {
+        if canonical_assignment_seen(seen_assignments, next_assignment) {
           continue
         }
-        let next_node = markdown_ir_canonical_render_search_node(
+        let next_node = canonical_render_search_node(
           ir,
           state.plan,
           next_assignment,
         )
         if !container_allowed[container_index] {
-          blocked = markdown_ir_canonical_record_blocked(
+          blocked = canonical_record_blocked(
             blocked,
             next_node,
             SearchLimitExceeded(
@@ -1339,12 +1236,12 @@ fn markdown_ir_canonical_search_next_layer(
           )
           continue
         }
-        let next_projection = markdown_ir_canonical_project_assignment(
+        let next_projection = canonical_project_assignment(
           next_assignment,
           state.plan.site_container_indices,
           container_index,
         )
-        let next_container_markdown = markdown_ir_canonical_render_container_markdown(
+        let next_container_markdown = canonical_render_container_markdown(
           state.plan,
           container_index,
           next_projection,
@@ -1356,7 +1253,7 @@ fn markdown_ir_canonical_search_next_layer(
         if container_candidate_is_new &&
           container_seen_markdown[container_index].length() >=
           state.max_container_candidates {
-          blocked = markdown_ir_canonical_record_blocked(
+          blocked = canonical_record_blocked(
             blocked,
             next_node,
             SearchLimitExceeded(
@@ -1367,7 +1264,7 @@ fn markdown_ir_canonical_search_next_layer(
           continue
         }
         if expansions >= state.document_expansion_limit {
-          blocked = markdown_ir_canonical_record_blocked(
+          blocked = canonical_record_blocked(
             blocked,
             next_node,
             SearchLimitExceeded(
@@ -1385,15 +1282,15 @@ fn markdown_ir_canonical_search_next_layer(
         expansions = expansions + 1
       }
       frontier.sort_by(fn(left, right) {
-        markdown_ir_canonical_compare_search_node(right, left)
+        canonical_compare_search_node(right, left)
       })
     }
-    layer.sort_by(markdown_ir_canonical_compare_candidate)
-    let unique : Array[MarkdownIRCanonicalCandidate] = []
+    layer.sort_by(canonical_compare_candidate)
+    let unique : Array[CanonicalCandidate] = []
     for candidate in layer {
       let is_before_blocked = match blocked {
         Some(blocked_entry) => {
-          let compared = markdown_ir_canonical_compare_candidate(
+          let compared = canonical_compare_candidate(
             candidate,
             blocked_entry.candidate,
           )
@@ -1407,7 +1304,7 @@ fn markdown_ir_canonical_search_next_layer(
         unique.push(candidate)
       }
     }
-    let next = markdown_ir_canonical_search_state(
+    let next = canonical_search_state(
       state, frontier, seen_assignments, container_seen_markdown, container_expanded_assignments,
       seen_markdown, expansions, blocked,
     )
@@ -1415,7 +1312,7 @@ fn markdown_ir_canonical_search_next_layer(
       return CandidateLayer(next, unique)
     }
     match blocked {
-      Some(blocked_entry) if markdown_ir_canonical_compare_primary(
+      Some(blocked_entry) if canonical_compare_primary(
           blocked_entry.candidate.primary(),
           layer_primary,
         ) <=
@@ -1427,17 +1324,13 @@ fn markdown_ir_canonical_search_next_layer(
 }
 
 ///|
-pub extend CanonicalFormatFailure with @moonbitlang/core/debug.Debug::{
-  to_repr,
-}
+pub extend CanonicalFormatFailure with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub extend CanonicalFormatFailure with Eq::{equal, not_equal}
 
 ///|
-pub extend CanonicalOpaqueKind with @moonbitlang/core/debug.Debug::{
-  to_repr,
-}
+pub extend CanonicalOpaqueKind with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub extend CanonicalOpaqueKind with Eq::{equal, not_equal}

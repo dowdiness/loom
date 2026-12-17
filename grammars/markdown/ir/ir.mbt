@@ -19,10 +19,7 @@ pub struct Origin {
 }
 
 ///|
-fn Origin::Origin(
-  start~ : Int32,
-  end~ : Int32,
-) -> Origin {
+fn Origin::Origin(start~ : Int32, end~ : Int32) -> Origin {
   guard start >= 0 && start <= end else { abort("invalid MarkdownIR origin") }
   { start, end, }
 }
@@ -70,10 +67,7 @@ pub struct Task {
 }
 
 ///|
-fn Task::Task(
-  checked~ : Bool,
-  marker_origin~ : Origin,
-) -> Task {
+fn Task::Task(checked~ : Bool, marker_origin~ : Origin) -> Task {
   { checked, marker_origin, }
 }
 
@@ -101,11 +95,7 @@ pub enum View {
   BlockQuote
   UnorderedList(spread~ : Bool, marker~ : @token.UnorderedListMarker?)
   OrderedList(spread~ : Bool, marker~ : @token.OrderedListMarker?)
-  ListItem(
-    spread~ : Bool,
-    marker~ : @token.UnorderedListMarker?,
-    task~ : Task?,
-  )
+  ListItem(spread~ : Bool, marker~ : @token.UnorderedListMarker?, task~ : Task?)
   OrderedListItem(
     spread~ : Bool,
     marker~ : @token.OrderedListMarker?,
@@ -118,16 +108,8 @@ pub enum View {
   Strong
   Emphasis
   InlineCode(value~ : String)
-  Link(
-    destination~ : String,
-    title~ : String?,
-    surface~ : LinkSurface,
-  )
-  Image(
-    destination~ : String,
-    title~ : String?,
-    surface~ : LinkSurface,
-  )
+  Link(destination~ : String, title~ : String?, surface~ : LinkSurface)
+  Image(destination~ : String, title~ : String?, surface~ : LinkSurface)
   Autolink(
     kind~ : AutolinkKind,
     display~ : String,
@@ -144,10 +126,7 @@ pub enum View {
 }
 
 ///|
-fn Origin::contains(
-  self : Origin,
-  other : Origin,
-) -> Bool {
+fn Origin::contains(self : Origin, other : Origin) -> Bool {
   self.start <= other.start && other.end <= self.end
 }
 
@@ -173,7 +152,7 @@ fn hard_break_surface_text(surface : HardBreakSurface) -> String {
 ///|
 #unsafe_cycle_free
 #derive(Eq, Debug)
-priv enum MarkdownIRNode {
+priv enum NodeKind {
   Document(ReadOnlyArray[Node])
   Heading(Int32, ReadOnlyArray[Node], Origin?)
   Paragraph(ReadOnlyArray[Node], Origin?)
@@ -213,23 +192,19 @@ priv enum MarkdownIRNode {
 }
 
 ///|
-/// Markdown semantic IR for the M1 heading/paragraph slice.
+/// Source-aware Markdown semantic intermediate representation.
 ///
-/// Public construction is intentionally withheld while the IR contract is
-/// experimental. Build values through `from_syntax` or `from_cst`,
-/// then consume them through the experimental adapters in this package.
+/// Build values through `from_syntax` or `from_cst`, then consume them through
+/// the query, formatting, rewrite, and HTML/mdast adapters in this package.
 #unsafe_cycle_free
 #derive(Eq, Debug)
 pub struct Node {
-  priv node : MarkdownIRNode
+  priv node : NodeKind
   priv origin : Origin
 }
 
 ///|
-fn Node::document(
-  children : Array[Node],
-  origin : Origin,
-) -> Node {
+fn Node::document(children : Array[Node], origin : Origin) -> Node {
   { node: Document(ReadOnlyArray::from_array(children)), origin, }
 }
 
@@ -262,10 +237,7 @@ fn Node::paragraph(
 }
 
 ///|
-fn Node::block_quote(
-  children : Array[Node],
-  origin : Origin,
-) -> Node {
+fn Node::block_quote(children : Array[Node], origin : Origin) -> Node {
   { node: BlockQuote(ReadOnlyArray::from_array(children)), origin, }
 }
 
@@ -468,10 +440,7 @@ fn Node::link_with_target_metadata(
 }
 
 ///|
-fn Node::image_from_link(
-  link : Node,
-  origin : Origin,
-) -> Node {
+fn Node::image_from_link(link : Node, origin : Origin) -> Node {
   match link.node {
     Link(children, destination, title, surface) =>
       { node: Image(children, destination, title, surface), origin, }
@@ -511,10 +480,7 @@ fn Node::soft_break(origin : Origin) -> Node {
 }
 
 ///|
-fn Node::hard_break(
-  surface : HardBreakSurface,
-  origin : Origin,
-) -> Node {
+fn Node::hard_break(surface : HardBreakSurface, origin : Origin) -> Node {
   match surface {
     HardBreakSurface::TrailingSpaces(count) if count < 2 =>
       abort("trailing-space hard break requires at least two spaces")
@@ -524,10 +490,7 @@ fn Node::hard_break(
 }
 
 ///|
-fn Node::unsupported(
-  message : String,
-  origin : Origin,
-) -> Node {
+fn Node::unsupported(message : String, origin : Origin) -> Node {
   { node: Unsupported(message), origin, }
 }
 
@@ -595,10 +558,8 @@ pub fn Node::view(self : Node) -> View {
     Heading(depth, _, _) => View::Heading(depth~)
     Paragraph(_, _) => View::Paragraph
     BlockQuote(_) => View::BlockQuote
-    UnorderedList(_, spread, marker) =>
-      View::UnorderedList(spread~, marker~)
-    OrderedList(_, spread, marker) =>
-      View::OrderedList(spread~, marker~)
+    UnorderedList(_, spread, marker) => View::UnorderedList(spread~, marker~)
+    OrderedList(_, spread, marker) => View::OrderedList(spread~, marker~)
     ListItem(_, spread, _, marker, task) =>
       View::ListItem(spread~, marker~, task~)
     OrderedListItem(_, spread, _, marker, task) =>
@@ -624,8 +585,7 @@ pub fn Node::view(self : Node) -> View {
       )
     InlineHtml(value, _) => View::InlineHtml(value~)
     SoftBreak(_) => View::SoftBreak
-    HardBreak(surface, _) =>
-      View::HardBreak(surface~)
+    HardBreak(surface, _) => View::HardBreak(surface~)
     Unsupported(message) => View::Unsupported(message~)
     Raw(value, _) => View::Raw(value~)
     Recovered(value, _) => View::Recovered(value~)
@@ -693,9 +653,7 @@ fn Node::spread(self : Node) -> Bool? {
 }
 
 ///|
-fn Node::list_marker(
-  self : Node,
-) -> @token.UnorderedListMarker? {
+fn Node::list_marker(self : Node) -> @token.UnorderedListMarker? {
   match self.node {
     UnorderedList(_, _, marker) | ListItem(_, _, _, marker, _) => marker
     _ => None
@@ -722,7 +680,7 @@ pub fn Node::destination_origin(self : Node) -> Origin? {
 }
 
 ///|
-fn markdown_ir_plain_text(children : ReadOnlyArray[Node]) -> String {
+fn plain_text(children : ReadOnlyArray[Node]) -> String {
   let builder = StringBuilder::StringBuilder()
   fn append(node : Node) -> Unit {
     match node.node {
@@ -764,9 +722,7 @@ fn markdown_ir_plain_text(children : ReadOnlyArray[Node]) -> String {
 }
 
 ///|
-pub fn Node::diagnostics(
-  self : Node,
-) -> ReadOnlyArray[@diagnostic.Diagnostic] {
+pub fn Node::diagnostics(self : Node) -> ReadOnlyArray[@diagnostic.Diagnostic] {
   match self.node {
     Raw(_, diagnostics) | Recovered(_, diagnostics) => diagnostics
     _ => []
@@ -779,10 +735,7 @@ fn recovery_diagnostic(
   message : String,
   origin : Origin,
 ) -> @diagnostic.Diagnostic {
-  let range = try! @diagnostic.TextRange::from_offsets(
-    origin.start,
-    origin.end,
-  )
+  let range = try! @diagnostic.TextRange::from_offsets(origin.start, origin.end)
   @diagnostic.Diagnostic::Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("parser"),
     severity=@diagnostic.DiagnosticSeverity::Error,
@@ -829,9 +782,7 @@ fn span_origin_of_children(children : Array[Node]) -> Origin? {
     [first, ..] => {
       // Safe: the match arm guarantees children is non-empty.
       let last = children.last().unwrap()
-      Some(
-        Origin(start=first.origin().start, end=last.origin().end),
-      )
+      Some(Origin(start=first.origin().start, end=last.origin().end))
     }
   }
 }
@@ -840,7 +791,6 @@ fn span_origin_of_children(children : Array[Node]) -> Origin? {
 fn delimiter_text(kind : @syntax.SyntaxKind) -> String? {
   match kind {
     @syntax.StarToken => Some("*")
-    @syntax.StarStarToken => Some("**")
     @syntax.BacktickToken => Some("`")
     @syntax.LeftBracketToken => Some("[")
     @syntax.RightBracketToken => Some("]")
@@ -881,17 +831,13 @@ pub extend AutolinkKind with @moonbitlang/core/debug.Debug::{to_repr}
 pub extend AutolinkKind with Eq::{equal, not_equal}
 
 ///|
-pub extend HardBreakSurface with @moonbitlang/core/debug.Debug::{
-  to_repr,
-}
+pub extend HardBreakSurface with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub extend HardBreakSurface with Eq::{equal, not_equal}
 
 ///|
-pub extend LinkReferenceForm with @moonbitlang/core/debug.Debug::{
-  to_repr,
-}
+pub extend LinkReferenceForm with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub extend LinkReferenceForm with Eq::{equal, not_equal}

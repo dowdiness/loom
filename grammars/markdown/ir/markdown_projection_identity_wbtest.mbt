@@ -4,11 +4,8 @@ fn parsed_markdown_identity_leaves(
   source : String,
 ) -> Array[MarkdownIdentityLeaf] {
   let (cst, _) = @cst.parse(source_id, source)
-  let ir = from_syntax(
-    source_id,
-    @seam.SyntaxNode(cst),
-  )
-  markdown_ir_identity_leaves(ir)
+  let ir = from_syntax(source_id, @seam.SyntaxNode(cst))
+  identity_leaves(ir)
 }
 
 ///|
@@ -39,7 +36,7 @@ test "MarkdownIR identity leaves: emit semantic anchors in preorder" {
     heading_origin,
   )
   inspect(
-    @debug.to_string(markdown_ir_identity_leaves(ir)),
+    @debug.to_string(identity_leaves(ir)),
     content=@debug.to_string([
       MarkdownIdentityLeaf(
         heading_content_origin,
@@ -68,7 +65,7 @@ test "MarkdownIR identity leaves: omit unsafe and non-semantic nodes" {
     ],
     origin,
   )
-  inspect(@debug.to_string(markdown_ir_identity_leaves(ir)), content="[]")
+  inspect(@debug.to_string(identity_leaves(ir)), content="[]")
 }
 
 ///|
@@ -151,12 +148,9 @@ test "MarkdownIR identity leaves: preserve parsed semantic anchor order" {
   let source_id = @diagnostic.SourceId("markdown-identity-parsed-anchor-order")
   let source = "# [*plain*](u)\n"
   let (cst, _) = @cst.parse(source_id, source)
-  let ir = from_syntax(
-    source_id,
-    @seam.SyntaxNode(cst),
-  )
+  let ir = from_syntax(source_id, @seam.SyntaxNode(cst))
   inspect(
-    @debug.to_string(markdown_ir_identity_leaves(ir)),
+    @debug.to_string(identity_leaves(ir)),
     content=@debug.to_string([
       MarkdownIdentityLeaf(
         Origin(start=2, end=14),
@@ -170,10 +164,7 @@ test "MarkdownIR identity leaves: preserve parsed semantic anchor order" {
         Origin(start=12, end=13),
         MarkdownSemanticKey::LinkDestination("u"),
       ),
-      MarkdownIdentityLeaf(
-        Origin(start=4, end=9),
-        MarkdownSemanticKey::Text,
-      ),
+      MarkdownIdentityLeaf(Origin(start=4, end=9), MarkdownSemanticKey::Text),
     ]),
   )
 }
@@ -193,22 +184,13 @@ test "MarkdownIR identity leaves: reference targets do not duplicate definition 
         Origin(start=1, end=2),
         MarkdownSemanticKey::LinkLabel,
       ),
-      MarkdownIdentityLeaf(
-        Origin(start=1, end=2),
-        MarkdownSemanticKey::Text,
-      ),
-      MarkdownIdentityLeaf(
-        Origin(start=8, end=9),
-        MarkdownSemanticKey::Text,
-      ),
+      MarkdownIdentityLeaf(Origin(start=1, end=2), MarkdownSemanticKey::Text),
+      MarkdownIdentityLeaf(Origin(start=8, end=9), MarkdownSemanticKey::Text),
       MarkdownIdentityLeaf(
         Origin(start=10, end=11),
         MarkdownSemanticKey::LinkLabel,
       ),
-      MarkdownIdentityLeaf(
-        Origin(start=10, end=11),
-        MarkdownSemanticKey::Text,
-      ),
+      MarkdownIdentityLeaf(Origin(start=10, end=11), MarkdownSemanticKey::Text),
     ]),
   )
 }
@@ -225,10 +207,7 @@ test "MarkdownIR identity leaves: anchor parsed paragraph and list item payloads
         Origin(start=0, end=4),
         MarkdownSemanticKey::Paragraph,
       ),
-      MarkdownIdentityLeaf(
-        Origin(start=0, end=4),
-        MarkdownSemanticKey::Text,
-      ),
+      MarkdownIdentityLeaf(Origin(start=0, end=4), MarkdownSemanticKey::Text),
     ]),
   )
   inspect(
@@ -242,10 +221,7 @@ test "MarkdownIR identity leaves: anchor parsed paragraph and list item payloads
         Origin(start=2, end=6),
         MarkdownSemanticKey::Paragraph,
       ),
-      MarkdownIdentityLeaf(
-        Origin(start=2, end=6),
-        MarkdownSemanticKey::Text,
-      ),
+      MarkdownIdentityLeaf(Origin(start=2, end=6), MarkdownSemanticKey::Text),
     ]),
   )
   inspect(
@@ -259,10 +235,7 @@ test "MarkdownIR identity leaves: anchor parsed paragraph and list item payloads
         Origin(start=3, end=7),
         MarkdownSemanticKey::Paragraph,
       ),
-      MarkdownIdentityLeaf(
-        Origin(start=3, end=7),
-        MarkdownSemanticKey::Text,
-      ),
+      MarkdownIdentityLeaf(Origin(start=3, end=7), MarkdownSemanticKey::Text),
     ]),
   )
 }
@@ -297,10 +270,7 @@ test "MarkdownIR identity leaves: anchor parsed code payloads" {
 }
 
 ///|
-fn parsed_markdown_ir(
-  source_id : @diagnostic.SourceId,
-  source : String,
-) -> Node {
+fn parsed_ir(source_id : @diagnostic.SourceId, source : String) -> Node {
   let (cst, _) = @cst.parse(source_id, source)
   from_syntax(source_id, @seam.SyntaxNode(cst))
 }
@@ -322,7 +292,7 @@ fn successful_identity_transition(
   let tracker = MarkdownProjectionIdentityTracker()
   let initial = tracker.realign_success(
     initial_source,
-    parsed_markdown_ir(source_id, initial_source),
+    parsed_ir(source_id, initial_source),
     None,
   )
   tracker.commit_success(initial_source, initial)
@@ -331,7 +301,7 @@ fn successful_identity_transition(
   })
   let next = tracker.realign_success(
     next_source,
-    parsed_markdown_ir(source_id, next_source),
+    parsed_ir(source_id, next_source),
     changes,
   )
   (stable_markdown_identity_ids(initial), stable_markdown_identity_ids(next))
@@ -344,14 +314,14 @@ test "MarkdownIR identity tracker: formatting a link label preserves semantic id
   let plain_source = "[plain](u)\n"
   let plain = tracker.realign_success(
     plain_source,
-    parsed_markdown_ir(source_id, plain_source),
+    parsed_ir(source_id, plain_source),
     None,
   )
   tracker.commit_success(plain_source, plain)
   let formatted_source = "[**plain**](u)\n"
   let formatted = tracker.realign_success(
     formatted_source,
-    parsed_markdown_ir(source_id, formatted_source),
+    parsed_ir(source_id, formatted_source),
     None,
   )
   debug_inspect(
@@ -367,14 +337,14 @@ test "MarkdownIR identity tracker: changed link label receives a fresh id" {
   let plain_source = "[plain](u)\n"
   let plain = tracker.realign_success(
     plain_source,
-    parsed_markdown_ir(source_id, plain_source),
+    parsed_ir(source_id, plain_source),
     None,
   )
   tracker.commit_success(plain_source, plain)
   let changed_source = "[changed](u)\n"
   let changed = tracker.realign_success(
     changed_source,
-    parsed_markdown_ir(source_id, changed_source),
+    parsed_ir(source_id, changed_source),
     None,
   )
   inspect(changed[1].id.value == "markdown#1", content="false")
@@ -526,7 +496,7 @@ test "MarkdownIR identity tracker: failed input retains the last-good baseline" 
   let source = "# Title\n"
   let initial = tracker.realign_success(
     source,
-    parsed_markdown_ir(source_id, source),
+    parsed_ir(source_id, source),
     None,
   )
   tracker.commit_success(source, initial)
@@ -538,7 +508,7 @@ test "MarkdownIR identity tracker: failed input retains the last-good baseline" 
   )
   let recovered = tracker.realign_success(
     source,
-    parsed_markdown_ir(source_id, source),
+    parsed_ir(source_id, source),
     None,
   )
   inspect(

@@ -12,7 +12,7 @@ fn write_html_escaped_text(buf : StringBuilder, value : String) -> Unit {
 }
 
 ///|
-fn markdown_ir_html_href_hex_digit(value : Int32) -> Char {
+fn html_href_hex_digit(value : Int32) -> Char {
   if value < 10 {
     (value + 48).unsafe_to_char()
   } else {
@@ -21,13 +21,10 @@ fn markdown_ir_html_href_hex_digit(value : Int32) -> Char {
 }
 
 ///|
-fn markdown_ir_html_write_percent_encoded_byte(
-  buf : StringBuilder,
-  value : Int32,
-) -> Unit {
+fn html_write_percent_encoded_byte(buf : StringBuilder, value : Int32) -> Unit {
   buf.write_char('%')
-  buf.write_char(markdown_ir_html_href_hex_digit(value >> 4))
-  buf.write_char(markdown_ir_html_href_hex_digit(value & 0x0F))
+  buf.write_char(html_href_hex_digit(value >> 4))
+  buf.write_char(html_href_hex_digit(value & 0x0F))
 }
 
 ///|
@@ -59,49 +56,21 @@ fn write_html_escaped_href(buf : StringBuilder, value : String) -> Unit {
       | '('
       | ')'
       | '%' => buf.write_char(ch)
-      _ if codepoint <= 0x7F =>
-        markdown_ir_html_write_percent_encoded_byte(buf, codepoint)
+      _ if codepoint <= 0x7F => html_write_percent_encoded_byte(buf, codepoint)
       _ if codepoint <= 0x7FF => {
-        markdown_ir_html_write_percent_encoded_byte(
-          buf,
-          0xC0 | (codepoint >> 6),
-        )
-        markdown_ir_html_write_percent_encoded_byte(
-          buf,
-          0x80 | (codepoint & 0x3F),
-        )
+        html_write_percent_encoded_byte(buf, 0xC0 | (codepoint >> 6))
+        html_write_percent_encoded_byte(buf, 0x80 | (codepoint & 0x3F))
       }
       _ if codepoint <= 0xFFFF => {
-        markdown_ir_html_write_percent_encoded_byte(
-          buf,
-          0xE0 | (codepoint >> 12),
-        )
-        markdown_ir_html_write_percent_encoded_byte(
-          buf,
-          0x80 | ((codepoint >> 6) & 0x3F),
-        )
-        markdown_ir_html_write_percent_encoded_byte(
-          buf,
-          0x80 | (codepoint & 0x3F),
-        )
+        html_write_percent_encoded_byte(buf, 0xE0 | (codepoint >> 12))
+        html_write_percent_encoded_byte(buf, 0x80 | ((codepoint >> 6) & 0x3F))
+        html_write_percent_encoded_byte(buf, 0x80 | (codepoint & 0x3F))
       }
       _ => {
-        markdown_ir_html_write_percent_encoded_byte(
-          buf,
-          0xF0 | (codepoint >> 18),
-        )
-        markdown_ir_html_write_percent_encoded_byte(
-          buf,
-          0x80 | ((codepoint >> 12) & 0x3F),
-        )
-        markdown_ir_html_write_percent_encoded_byte(
-          buf,
-          0x80 | ((codepoint >> 6) & 0x3F),
-        )
-        markdown_ir_html_write_percent_encoded_byte(
-          buf,
-          0x80 | (codepoint & 0x3F),
-        )
+        html_write_percent_encoded_byte(buf, 0xF0 | (codepoint >> 18))
+        html_write_percent_encoded_byte(buf, 0x80 | ((codepoint >> 12) & 0x3F))
+        html_write_percent_encoded_byte(buf, 0x80 | ((codepoint >> 6) & 0x3F))
+        html_write_percent_encoded_byte(buf, 0x80 | (codepoint & 0x3F))
       }
     }
   }
@@ -147,33 +116,28 @@ fn write_valid_raw_html(
 }
 
 ///|
-fn write_markdown_ir_nodes_html(
+fn write_nodes_html(
   buf : StringBuilder,
   children : ReadOnlyArray[Node],
   parent_list_spread~ : Bool,
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Unit raise HtmlRenderError {
   for child in children {
-    write_markdown_ir_html(buf, child, parent_list_spread, raw_html_policy~)
+    write_node_html(buf, child, parent_list_spread, raw_html_policy~)
   }
 }
 
 ///|
-fn write_markdown_ir_children_html(
+fn write_children_html(
   buf : StringBuilder,
   children : ReadOnlyArray[Node],
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Unit raise HtmlRenderError {
-  write_markdown_ir_nodes_html(
-    buf,
-    children,
-    parent_list_spread=false,
-    raw_html_policy~,
-  )
+  write_nodes_html(buf, children, parent_list_spread=false, raw_html_policy~)
 }
 
 ///|
-fn markdown_ir_list_item_has_block_content(ir : Node) -> Bool {
+fn list_item_has_block_content(ir : Node) -> Bool {
   match ir.node {
     Paragraph(children, _) => children.length() > 0
     _ => true
@@ -181,7 +145,7 @@ fn markdown_ir_list_item_has_block_content(ir : Node) -> Bool {
 }
 
 ///|
-fn write_markdown_ir_list_item_child_html(
+fn write_list_item_child_html(
   buf : StringBuilder,
   child : Node,
   render_paragraphs~ : Bool,
@@ -189,18 +153,18 @@ fn write_markdown_ir_list_item_child_html(
 ) -> Unit raise HtmlRenderError {
   match child.node {
     Paragraph(children, _) if !render_paragraphs || children.length() == 0 =>
-      write_markdown_ir_children_html(buf, children, raw_html_policy~)
-    _ => write_markdown_ir_html(buf, child, false, raw_html_policy~)
+      write_children_html(buf, children, raw_html_policy~)
+    _ => write_node_html(buf, child, false, raw_html_policy~)
   }
 }
 
 ///|
-fn markdown_ir_child_is_paragraph(ir : Node) -> Bool {
+fn child_is_paragraph(ir : Node) -> Bool {
   ir.node is Paragraph(_, _)
 }
 
 ///|
-fn write_markdown_ir_list_item_children_html(
+fn write_list_item_children_html(
   buf : StringBuilder,
   children : ReadOnlyArray[Node],
   render_paragraphs~ : Bool,
@@ -208,50 +172,44 @@ fn write_markdown_ir_list_item_children_html(
 ) -> Unit raise HtmlRenderError {
   let mut previous_unwrapped_paragraph = false
   for child in children {
-    let current_is_paragraph = markdown_ir_child_is_paragraph(child)
+    let current_is_paragraph = child_is_paragraph(child)
     if !render_paragraphs &&
       previous_unwrapped_paragraph &&
       !current_is_paragraph {
       buf <+ "\n"
     }
-    write_markdown_ir_list_item_child_html(
-      buf,
-      child,
-      render_paragraphs~,
-      raw_html_policy~,
-    )
+    write_list_item_child_html(buf, child, render_paragraphs~, raw_html_policy~)
     previous_unwrapped_paragraph = !render_paragraphs && current_is_paragraph
   }
 }
 
 ///|
-fn write_markdown_ir_html(
+fn write_node_html(
   buf : StringBuilder,
   ir : Node,
   parent_list_spread : Bool,
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Unit raise HtmlRenderError {
   match ir.node {
-    Document(children) =>
-      write_markdown_ir_children_html(buf, children, raw_html_policy~)
+    Document(children) => write_children_html(buf, children, raw_html_policy~)
     Heading(depth, children, _) => {
       buf <+ "<h\{depth}>"
-      write_markdown_ir_children_html(buf, children, raw_html_policy~)
+      write_children_html(buf, children, raw_html_policy~)
       buf <+ "</h\{depth}>\n"
     }
     Paragraph(children, _) => {
       buf <+ "<p>"
-      write_markdown_ir_children_html(buf, children, raw_html_policy~)
+      write_children_html(buf, children, raw_html_policy~)
       buf <+ "</p>\n"
     }
     BlockQuote(children) => {
       buf <+ "<blockquote>\n"
-      write_markdown_ir_children_html(buf, children, raw_html_policy~)
+      write_children_html(buf, children, raw_html_policy~)
       buf <+ "</blockquote>\n"
     }
     UnorderedList(children, spread, _) => {
       buf <+ "<ul>\n"
-      write_markdown_ir_nodes_html(
+      write_nodes_html(
         buf,
         children,
         parent_list_spread=spread,
@@ -265,7 +223,7 @@ fn write_markdown_ir_html(
           buf <+ "<ol start=\"\{marker.start()}\">\n"
         _ => buf <+ "<ol>\n"
       }
-      write_markdown_ir_nodes_html(
+      write_nodes_html(
         buf,
         children,
         parent_list_spread=spread,
@@ -276,9 +234,7 @@ fn write_markdown_ir_html(
     ListItem(children, spread, _, _, task)
     | OrderedListItem(children, spread, _, _, task) => {
       let render_paragraphs = parent_list_spread || spread
-      let has_block_content = children
-        .iter()
-        .any(markdown_ir_list_item_has_block_content)
+      let has_block_content = children.iter().any(list_item_has_block_content)
       if render_paragraphs && has_block_content {
         buf <+ "<li>\n"
       } else {
@@ -293,7 +249,7 @@ fn write_markdown_ir_html(
           }
         None => ()
       }
-      write_markdown_ir_list_item_children_html(
+      write_list_item_children_html(
         buf,
         children,
         render_paragraphs~,
@@ -323,12 +279,12 @@ fn write_markdown_ir_html(
     HardBreak(_, _) => buf <+ "<br />\n"
     Bold(children, _) => {
       buf <+ "<strong>"
-      write_markdown_ir_children_html(buf, children, raw_html_policy~)
+      write_children_html(buf, children, raw_html_policy~)
       buf <+ "</strong>"
     }
     Italic(children, _) => {
       buf <+ "<em>"
-      write_markdown_ir_children_html(buf, children, raw_html_policy~)
+      write_children_html(buf, children, raw_html_policy~)
       buf <+ "</em>"
     }
     InlineCode(value, _) => {
@@ -346,14 +302,14 @@ fn write_markdown_ir_html(
         buf <+ "\""
       }
       buf <+ ">"
-      write_markdown_ir_children_html(buf, children, raw_html_policy~)
+      write_children_html(buf, children, raw_html_policy~)
       buf <+ "</a>"
     }
     Image(children, destination, title, _) => {
       buf <+ "<img src=\""
       write_html_escaped_href(buf, destination)
       buf <+ "\" alt=\""
-      write_html_escaped_text(buf, markdown_ir_plain_text(children))
+      write_html_escaped_text(buf, plain_text(children))
       buf <+ "\""
       if title is Some(title) {
         buf <+ " title=\""
@@ -398,7 +354,7 @@ pub fn to_html_checked(
   raw_html_policy : RawHtmlPolicy,
 ) -> String raise HtmlRenderError {
   let buf = StringBuilder()
-  write_markdown_ir_html(buf, ir, false, raw_html_policy~)
+  write_node_html(buf, ir, false, raw_html_policy~)
   buf.to_string()
 }
 

@@ -24,26 +24,22 @@ fn code_block_value_test_syntax(source : String) -> @seam.SyntaxNode {
 }
 
 ///|
-test "code block value: fenced corpus performs zero source reconstructions" {
+test "code block value: fenced corpus extracts values directly with source" {
   let source = StringBuilder::StringBuilder()
   for i = 0; i < 128; i = i + 1 {
     source.write_string("```moonbit\n")
     source.write_string("fn item_\{i}() -> Int { \{i} }\n")
     source.write_string("```\n")
   }
-  let syntax = code_block_value_test_syntax(source.to_string())
+  let text = source.to_string()
+  let syntax = code_block_value_test_syntax(text)
   let code_blocks : Array[@seam.SyntaxNode] = []
   collect_code_block_nodes(syntax, code_blocks)
-  let mut source_reconstructions = 0
   for code_block in code_blocks {
-    let value = code_block_value_with_source_loader(code_block, fn() {
-      source_reconstructions = source_reconstructions + 1
-      syntax.text()
-    })
+    let value = code_block_value(code_block, text)
     assert_true(value.has_prefix("fn item_"))
   }
   assert_eq(code_blocks.length(), 128)
-  assert_eq(source_reconstructions, 0)
 }
 
 ///|
@@ -61,70 +57,13 @@ test "code block value: source-aware top-level fold preserves indented blocks" {
 }
 
 ///|
-test "code block value: compatibility loader is demand-driven" {
-  let source = "    code\n"
-  let syntax = code_block_value_test_syntax(source)
-  let code_blocks : Array[@seam.SyntaxNode] = []
-  collect_code_block_nodes(syntax, code_blocks)
-  let mut source_reconstructions = 0
-  let value = code_block_value_with_source_loader(code_blocks[0], fn() {
-    source_reconstructions = source_reconstructions + 1
-    source
-  })
-  assert_eq(value, "code")
-  assert_eq(source_reconstructions, 1)
-}
-
-///|
-test "code block value: source-backed indented corpus performs zero reconstructions" {
+test "code block value: indented corpus extracts values directly with source" {
   let source = "    first\n\nparagraph\n\n    second\n"
   let syntax = code_block_value_test_syntax(source)
   let code_blocks : Array[@seam.SyntaxNode] = []
   collect_code_block_nodes(syntax, code_blocks)
-  let mut source_reconstructions = 0
-  let values : Array[String] = []
-  for code_block in code_blocks {
-    let owning_source = code_block_source_with_fallback(code_block, fn() {
-      source_reconstructions = source_reconstructions + 1
-      syntax.text()
-    })
-    values.push(code_block_value_with_source(code_block, owning_source))
-  }
+  let values = code_blocks.map(fn(code_block) {
+    code_block_value(code_block, source)
+  })
   assert_eq(values, ["first", "second"])
-  assert_eq(source_reconstructions, 0)
-}
-
-///|
-test "code block value: token-free compatibility tree uses reconstruction fallback" {
-  let empty = @seam.SyntaxNode(
-    @seam.CstNode(@syntax.CodeBlockNode.to_raw(), []),
-  )
-  let mut source_reconstructions = 0
-  let source = code_block_source_with_fallback(empty, fn() {
-    source_reconstructions = source_reconstructions + 1
-    "fallback"
-  })
-  assert_eq(source, "fallback")
-  assert_eq(source_reconstructions, 1)
-}
-
-///|
-test "code block value: token-local backing string uses reconstruction fallback" {
-  let token_local = @seam.SyntaxNode(
-    @seam.CstNode(@syntax.CodeBlockNode.to_raw(), [
-      @seam.CstElement::Token(
-        @seam.CstToken::CstToken(@syntax.IndentationToken.to_raw(), "    "),
-      ),
-      @seam.CstElement::Token(
-        @seam.CstToken::CstToken(@syntax.CodeTextToken.to_raw(), "code"),
-      ),
-    ]),
-  )
-  let mut source_reconstructions = 0
-  let source = code_block_source_with_fallback(token_local, fn() {
-    source_reconstructions = source_reconstructions + 1
-    "    code"
-  })
-  assert_eq(source, "    code")
-  assert_eq(source_reconstructions, 1)
 }

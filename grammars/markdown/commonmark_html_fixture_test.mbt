@@ -107,7 +107,7 @@ fn commonmark_html_fixture_case_by_example(
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML fixture status metadata supports xfail and skip" {
+test "markdown ir: CommonMark HTML fixture status metadata supports xfail and skip" {
   let examples : Array[CommonMarkHtmlFixtureStatus] = [
     CommonMarkHtmlXfail("documented expected mismatch"),
     CommonMarkHtmlSkip("documented skip"),
@@ -122,7 +122,7 @@ test "experimental MarkdownIR: CommonMark HTML fixture status metadata supports 
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML fixture non-pass reasons stay explicit" {
+test "markdown ir: CommonMark HTML fixture non-pass reasons stay explicit" {
   for fixture in commonmark_html_fixture_cases() {
     match fixture.status {
       CommonMarkHtmlXfail(reason) =>
@@ -139,7 +139,7 @@ test "experimental MarkdownIR: CommonMark HTML fixture non-pass reasons stay exp
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark emphasis fixture corpus is complete" {
+test "markdown ir: CommonMark emphasis fixture corpus is complete" {
   let fixtures = commonmark_html_fixture_cases_for_section(
     "Emphasis and strong emphasis",
   )
@@ -188,7 +188,7 @@ test "experimental MarkdownIR: CommonMark emphasis fixture corpus is complete" {
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML fixture filters use CommonMark metadata" {
+test "markdown ir: CommonMark HTML fixture filters use CommonMark metadata" {
   debug_inspect(
     commonmark_html_fixture_cases_for_section("ATX headings").map(fixture => {
       fixture.example
@@ -202,7 +202,7 @@ test "experimental MarkdownIR: CommonMark HTML fixture filters use CommonMark me
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML fixture baseline counts stay explicit" {
+test "markdown ir: CommonMark HTML fixture baseline counts stay explicit" {
   let actual = commonmark_html_fixture_actual_status_counts()
   let expected = commonmark_html_fixture_expected_status_counts()
   guard actual == expected else {
@@ -217,7 +217,7 @@ test "experimental MarkdownIR: CommonMark HTML fixture baseline counts stay expl
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML fixture pass fixtures" {
+test "markdown ir: CommonMark HTML fixture pass fixtures" {
   for fixture in commonmark_html_fixture_cases() {
     match fixture.status {
       CommonMarkHtmlPass => fixture.assert_pass()
@@ -227,7 +227,7 @@ test "experimental MarkdownIR: CommonMark HTML fixture pass fixtures" {
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML fixture xfail fixtures" {
+test "markdown ir: CommonMark HTML fixture xfail fixtures" {
   for fixture in commonmark_html_fixture_cases() {
     match fixture.status {
       CommonMarkHtmlXfail(reason) => fixture.assert_xfail(reason)
@@ -237,7 +237,7 @@ test "experimental MarkdownIR: CommonMark HTML fixture xfail fixtures" {
 }
 
 ///|
-test "experimental MarkdownIR: example 174 recognizes block HTML after a blockquote marker" {
+test "markdown ir: example 174 recognizes block HTML after a blockquote marker" {
   match commonmark_html_fixture_case_by_example(174) {
     Some(fixture) => fixture.assert_pass()
     None => fail("expected CommonMark example 174 fixture")
@@ -245,7 +245,7 @@ test "experimental MarkdownIR: example 174 recognizes block HTML after a blockqu
 }
 
 ///|
-test "experimental MarkdownIR: example 175 recognizes block HTML after a list marker" {
+test "markdown ir: example 175 recognizes block HTML after a list marker" {
   match commonmark_html_fixture_case_by_example(175) {
     Some(fixture) => fixture.assert_pass()
     None => fail("expected CommonMark example 175 fixture")
@@ -253,7 +253,7 @@ test "experimental MarkdownIR: example 175 recognizes block HTML after a list ma
 }
 
 ///|
-test "experimental MarkdownIR: example 91 angle boundary supports line endings and EOF" {
+test "markdown ir: example 91 angle boundary supports line endings and EOF" {
   let cases : Array[(String, String)] = [
     ("LF", "<a title=\"a lot\n---\nof dashes\"/>\n"),
     ("CRLF", "<a title=\"a lot\r\n---\r\nof dashes\"/>\r\n"),
@@ -275,7 +275,7 @@ test "experimental MarkdownIR: example 91 angle boundary supports line endings a
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer supports setext headings in containers" {
+test "markdown ir: CommonMark HTML renderer supports setext headings in containers" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-setext-containers",
   )
@@ -306,7 +306,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer supports setext headings
 }
 
 ///|
-test "experimental MarkdownIR: setext underline must fill its whole line" {
+test "markdown ir: setext underline must fill its whole line" {
   // The underline run is cut by a token boundary (backtick, star, bracket);
   // the rest of the line still makes it paragraph text.
   let cases : Array[(String, String)] = [
@@ -329,7 +329,7 @@ test "experimental MarkdownIR: setext underline must fill its whole line" {
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer escapes text code and link attributes" {
+test "markdown ir: CommonMark HTML renderer escapes text code and link attributes" {
   let source_id = @diagnostic.SourceId("markdown-commonmark-html-escaping")
   let source = "<>&\"\n\n```\n<>&\"\n```\n\n[<>&\"](https://example.com/?a=1&b=\"q\")\n"
   let (cst, diagnostics) = @cst.parse(source_id, source)
@@ -347,7 +347,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer escapes text code and li
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer preserves whitespace-only list item inline syntax" {
+test "markdown ir: CommonMark HTML renderer preserves whitespace-only list item inline syntax" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-whitespace-list-item",
   )
@@ -367,7 +367,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer preserves whitespace-onl
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer keeps tab continuation inside empty list item" {
+test "markdown ir: CommonMark HTML renderer keeps tab continuation inside empty list item" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-empty-list-tab",
   )
@@ -386,7 +386,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps tab continuation i
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer stops list code block before paragraph continuation" {
+test "markdown ir: CommonMark HTML renderer stops list code block before paragraph continuation" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-list-code-boundary",
   )
@@ -408,7 +408,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer stops list code block be
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer keeps quoted tab-indented marker as list" {
+test "markdown ir: CommonMark HTML renderer keeps quoted tab-indented marker as list" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-quoted-tab-list",
   )
@@ -429,7 +429,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps quoted tab-indente
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer preserves extra code indent after blank marker padding" {
+test "markdown ir: CommonMark HTML renderer preserves extra code indent after blank marker padding" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-blank-marker-code-indent",
   )
@@ -451,7 +451,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer preserves extra code ind
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer keeps column-relative blockquote tab as paragraph" {
+test "markdown ir: CommonMark HTML renderer keeps column-relative blockquote tab as paragraph" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-blockquote-tab",
   )
@@ -470,7 +470,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps column-relative bl
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer normalizes tab paragraph continuation" {
+test "markdown ir: CommonMark HTML renderer normalizes tab paragraph continuation" {
   let source_id = @diagnostic.SourceId("markdown-commonmark-html-tab-paragraph")
   let source = "foo\n\tbar\n"
   let (cst, diagnostics) = @cst.parse(source_id, source)
@@ -486,7 +486,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer normalizes tab paragraph
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer keeps tab-indented marker as code block" {
+test "markdown ir: CommonMark HTML renderer keeps tab-indented marker as code block" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-tab-code-block",
   )
@@ -504,7 +504,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps tab-indented marke
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer uses loose list spread" {
+test "markdown ir: CommonMark HTML renderer uses loose list spread" {
   let source_id = @diagnostic.SourceId("markdown-commonmark-html-loose-list")
   let source = "- one\n\n- two\n"
   let (cst, diagnostics) = @cst.parse(source_id, source)
@@ -526,7 +526,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer uses loose list spread" 
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer keeps multi-item nested list tight" {
+test "markdown ir: CommonMark HTML renderer keeps multi-item nested list tight" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-tight-nested-list",
   )
@@ -550,7 +550,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps multi-item nested 
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer resumes top-level list after nested flow" {
+test "markdown ir: CommonMark HTML renderer resumes top-level list after nested flow" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-resume-top-list",
   )
@@ -574,7 +574,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer resumes top-level list a
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer keeps mixed-marker loose lists separate" {
+test "markdown ir: CommonMark HTML renderer keeps mixed-marker loose lists separate" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-mixed-marker-lists",
   )
@@ -596,7 +596,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps mixed-marker loose
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer preserves marker-change boundary before loose separator" {
+test "markdown ir: CommonMark HTML renderer preserves marker-change boundary before loose separator" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-marker-change-boundary",
   )
@@ -623,7 +623,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer preserves marker-change 
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer leaves empty loose list items paragraphless" {
+test "markdown ir: CommonMark HTML renderer leaves empty loose list items paragraphless" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-empty-loose-item",
   )
@@ -645,7 +645,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer leaves empty loose list 
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer keeps quoted loose list in one blockquote" {
+test "markdown ir: CommonMark HTML renderer keeps quoted loose list in one blockquote" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-quoted-loose-list",
   )
@@ -671,7 +671,7 @@ test "experimental MarkdownIR: CommonMark HTML renderer keeps quoted loose list 
 }
 
 ///|
-test "experimental MarkdownIR: CommonMark HTML renderer keeps non-one quoted ordered markers in paragraphs" {
+test "markdown ir: CommonMark HTML renderer keeps non-one quoted ordered markers in paragraphs" {
   let source_id = @diagnostic.SourceId(
     "markdown-commonmark-html-non-one-ordered-marker",
   )

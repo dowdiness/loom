@@ -10,7 +10,7 @@ priv enum InlineChildScope {
 fn collect_inline_children(
   node : @seam.SyntaxNode,
   scope : InlineChildScope,
-  context : MarkdownIRLoweringContext,
+  context : LoweringContext,
 ) -> Array[Node] {
   let (skip_kind, newline_text) = match scope {
     GeneralInlineChildren(skip_kind, newline_text) => (skip_kind, newline_text)

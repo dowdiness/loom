@@ -48,7 +48,6 @@ pub(all) enum Token {
   HtmlText(String)
   BlankLine
   Star
-  StarStar
   Underscore
   Backtick
   LeftBracket

@@ -1,30 +1,22 @@
 ///|
-fn markdown_ir_canonical_test_origin(
-  start : Int32,
-  end : Int32,
-) -> Origin {
+fn canonical_test_origin(start : Int32, end : Int32) -> Origin {
   Origin::Origin(start~, end~)
 }
 
 ///|
-fn markdown_ir_canonical_test_document_with_text(value : String) -> Node {
-  let origin = markdown_ir_canonical_test_origin(0, value.length())
+fn canonical_test_document_with_text(value : String) -> Node {
+  let origin = canonical_test_origin(0, value.length())
   let text = Node::text(value, origin)
   let paragraph = Node::paragraph([text], origin, Some(origin))
   Node::document([paragraph], origin)
 }
 
 ///|
-fn markdown_ir_canonical_test_candidates(
-  ir : Node,
-) -> Array[MarkdownIRCanonicalCandidate] raise {
-  let candidates : Array[MarkdownIRCanonicalCandidate] = []
-  let mut search = markdown_ir_canonical_search_start(
-    ir,
-    markdown_ir_canonical_default_limits(),
-  )
+fn canonical_test_candidates(ir : Node) -> Array[CanonicalCandidate] raise {
+  let candidates : Array[CanonicalCandidate] = []
+  let mut search = canonical_search_start(ir, canonical_default_limits())
   while true {
-    match markdown_ir_canonical_search_next_layer(search, ir) {
+    match canonical_search_next_layer(search, ir) {
       CandidateLayer(next, layer) => {
         for candidate in layer {
           candidates.push(candidate)
@@ -40,25 +32,19 @@ fn markdown_ir_canonical_test_candidates(
 }
 
 ///|
-fn assert_markdown_ir_canonical_semantic_distinct(
-  left : Node,
-  right : Node,
-) -> Unit raise {
-  assert_true(
-    markdown_ir_canonical_semantic(left) !=
-    markdown_ir_canonical_semantic(right),
-  )
+fn assert_canonical_semantic_distinct(left : Node, right : Node) -> Unit raise {
+  assert_true(canonical_semantic(left) != canonical_semantic(right))
 }
 
 ///|
 test "checked canonical semantic comparison ignores origins and adjacent Text segmentation" {
-  let wide = markdown_ir_canonical_test_origin(0, 2)
+  let wide = canonical_test_origin(0, 2)
   let first = Node::document(
     [
       Node::paragraph(
         [
-          Node::text("a", markdown_ir_canonical_test_origin(0, 1)),
-          Node::text("b", markdown_ir_canonical_test_origin(1, 2)),
+          Node::text("a", canonical_test_origin(0, 1)),
+          Node::text("b", canonical_test_origin(1, 2)),
         ],
         wide,
         Some(wide),
@@ -66,26 +52,17 @@ test "checked canonical semantic comparison ignores origins and adjacent Text se
     ],
     wide,
   )
-  let shifted = markdown_ir_canonical_test_origin(10, 12)
+  let shifted = canonical_test_origin(10, 12)
   let second = Node::document(
-    [
-      Node::paragraph(
-        [Node::text("ab", shifted)],
-        shifted,
-        Some(shifted),
-      ),
-    ],
+    [Node::paragraph([Node::text("ab", shifted)], shifted, Some(shifted))],
     shifted,
   )
-  assert_eq(
-    markdown_ir_canonical_semantic(first),
-    markdown_ir_canonical_semantic(second),
-  )
+  assert_eq(canonical_semantic(first), canonical_semantic(second))
 }
 
 ///|
 test "checked canonical semantic comparison preserves meaning-bearing fields" {
-  let origin = markdown_ir_canonical_test_origin(0, 1)
+  let origin = canonical_test_origin(0, 1)
   let text = Node::text("a", origin)
   let plain = Node::document(
     [Node::paragraph([text], origin, Some(origin))],
@@ -101,10 +78,7 @@ test "checked canonical semantic comparison preserves meaning-bearing fields" {
     ],
     origin,
   )
-  assert_true(
-    markdown_ir_canonical_semantic(plain) !=
-    markdown_ir_canonical_semantic(bold),
-  )
+  assert_true(canonical_semantic(plain) != canonical_semantic(bold))
 
   let dash = Node::document(
     [Node::unordered_list([], origin, spread=false, marker=Some(Dash))],
@@ -114,10 +88,7 @@ test "checked canonical semantic comparison preserves meaning-bearing fields" {
     [Node::unordered_list([], origin, spread=false, marker=Some(Plus))],
     origin,
   )
-  assert_eq(
-    markdown_ir_canonical_semantic(dash),
-    markdown_ir_canonical_semantic(plus),
-  )
+  assert_eq(canonical_semantic(dash), canonical_semantic(plus))
 
   let period = @token.OrderedListMarker::OrderedListMarker(
     start=1,
@@ -140,40 +111,36 @@ test "checked canonical semantic comparison preserves meaning-bearing fields" {
     origin,
   )
   assert_eq(
-    markdown_ir_canonical_semantic(ordered_period),
-    markdown_ir_canonical_semantic(ordered_paren),
+    canonical_semantic(ordered_period),
+    canonical_semantic(ordered_paren),
   )
   assert_eq(
-    markdown_ir_canonical_semantic(ordered_period),
-    markdown_ir_canonical_semantic(ordered_default),
+    canonical_semantic(ordered_period),
+    canonical_semantic(ordered_default),
   )
   let ordered_spread = Node::document(
     [Node::ordered_list([], origin, spread=true, marker=Some(period))],
     origin,
   )
   assert_true(
-    markdown_ir_canonical_semantic(ordered_period) !=
-    markdown_ir_canonical_semantic(ordered_spread),
+    canonical_semantic(ordered_period) != canonical_semantic(ordered_spread),
   )
 }
 
 ///|
 test "checked canonical semantic comparison covers every supported payload class" {
-  let origin = markdown_ir_canonical_test_origin(0, 1)
+  let origin = canonical_test_origin(0, 1)
   let text_a = Node::text("a", origin)
   let text_b = Node::text("b", origin)
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::heading(1, [text_a], origin, Some(origin)),
     Node::heading(2, [text_a], origin, Some(origin)),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::paragraph([text_a], origin, Some(origin)),
-    Node::block_quote(
-      [Node::paragraph([text_a], origin, Some(origin))],
-      origin,
-    ),
+    Node::block_quote([Node::paragraph([text_a], origin, Some(origin))], origin),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::unordered_list([], origin, spread=false, marker=Some(Dash)),
     Node::ordered_list([], origin, spread=false, marker=None),
   )
@@ -185,11 +152,11 @@ test "checked canonical semantic comparison covers every supported payload class
     start=2,
     delimiter=Period,
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::ordered_list([], origin, spread=false, marker=Some(start_one)),
     Node::ordered_list([], origin, spread=false, marker=Some(start_two)),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::list_item([], origin, spread=false, None, marker=Some(Dash)),
     Node::ordered_list_item(
       [],
@@ -199,52 +166,46 @@ test "checked canonical semantic comparison covers every supported payload class
       marker=Some(start_one),
     ),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::list_item([], origin, spread=false, None, marker=Some(Dash)),
     Node::list_item([], origin, spread=true, None, marker=Some(Plus)),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::code_block("mbt", "a", origin, Some(origin)),
     Node::code_block("text", "a", origin, Some(origin)),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::code_block("mbt", "a", origin, Some(origin)),
     Node::code_block("mbt", "b", origin, Some(origin)),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::html_block("<a>", origin, Some(origin)),
     Node::html_block("<b>", origin, Some(origin)),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
-    Node::thematic_break(origin),
-    text_a,
-  )
-  assert_markdown_ir_canonical_semantic_distinct(text_a, text_b)
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(Node::thematic_break(origin), text_a)
+  assert_canonical_semantic_distinct(text_a, text_b)
+  assert_canonical_semantic_distinct(
     Node::bold([text_a], origin, Some(origin)),
     Node::italic([text_a], origin, Some(origin)),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::inline_code("a", origin, Some(origin)),
     Node::inline_code("b", origin, Some(origin)),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::link([text_a], "/a", origin, Some(origin), Some(origin)),
     Node::link([text_a], "/b", origin, None, None),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::link([text_a], "/a", origin, Some(origin), Some(origin)),
     Node::link([text_b], "/a", origin, None, None),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
+  assert_canonical_semantic_distinct(
     Node::hard_break(HardBreakSurface::TrailingSpaces(2), origin),
     Node::text("  \n", origin),
   )
-  assert_markdown_ir_canonical_semantic_distinct(
-    Node::document(
-      [Node::paragraph([text_a], origin, Some(origin))],
-      origin,
-    ),
+  assert_canonical_semantic_distinct(
+    Node::document([Node::paragraph([text_a], origin, Some(origin))], origin),
     Node::document(
       [
         Node::paragraph([text_a], origin, Some(origin)),
@@ -257,17 +218,17 @@ test "checked canonical semantic comparison covers every supported payload class
 
 ///|
 test "checked canonical formatting reports root and opaque failures before search" {
-  let origin = markdown_ir_canonical_test_origin(0, 1)
+  let origin = canonical_test_origin(0, 1)
   let raw = Node::raw(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     "*",
     origin,
     [],
   )
-  let root_attempt = markdown_ir_canonical_format_attempt(
+  let root_attempt = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     raw,
-    markdown_ir_canonical_default_limits(),
+    canonical_default_limits(),
   )
   assert_eq(root_attempt.result, Err(ExpectedDocument))
   assert_eq(root_attempt.stats.candidates, 0)
@@ -287,10 +248,10 @@ test "checked canonical formatting reports root and opaque failures before searc
     Some(origin),
   )
   let document = Node::document([paragraph], origin)
-  let opaque_attempt = markdown_ir_canonical_format_attempt(
+  let opaque_attempt = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
-    markdown_ir_canonical_default_limits(),
+    canonical_default_limits(),
   )
   match opaque_attempt.result {
     Err(OpaqueNode(kind, Some(found_origin))) => {
@@ -309,7 +270,7 @@ test "checked canonical formatting reports root and opaque failures before searc
 
 ///|
 test "canonical formatter rejects every opaque node kind" {
-  let origin = markdown_ir_canonical_test_origin(2, 7)
+  let origin = canonical_test_origin(2, 7)
   let cases : Array[(Node, CanonicalOpaqueKind)] = [
     (
       Node::raw(
@@ -338,18 +299,15 @@ test "canonical formatter rejects every opaque node kind" {
       ),
       CanonicalOpaqueKind::Recovered,
     ),
-    (
-      Node::unsupported("extension", origin),
-      CanonicalOpaqueKind::Unsupported,
-    ),
+    (Node::unsupported("extension", origin), CanonicalOpaqueKind::Unsupported),
   ]
   for case in cases {
     let (node, expected_kind) = case
     let document = Node::document([node], origin)
-    let attempt = markdown_ir_canonical_format_attempt(
+    let attempt = canonical_format_attempt(
       @diagnostic.SourceId("markdown-ir-format-test-document"),
       document,
-      markdown_ir_canonical_default_limits(),
+      canonical_default_limits(),
     )
     match attempt.result {
       Err(OpaqueNode(kind, Some(found_origin))) => {
@@ -372,8 +330,7 @@ test "canonical formatter rejects every opaque node kind" {
         assert_eq(kind, expected_kind)
         assert_eq(found_origin, origin)
       }
-      other =>
-        fail("expected opaque failure, got " + @debug.to_string(other))
+      other => fail("expected opaque failure, got " + @debug.to_string(other))
     } noraise {
       _ => fail("expected opaque failure")
     }
@@ -382,30 +339,30 @@ test "canonical formatter rejects every opaque node kind" {
 
 ///|
 test "checked canonical formatting validates every returned whole document" {
-  let document = markdown_ir_canonical_test_document_with_text("*a*")
-  let expected = match markdown_ir_canonical_semantic(document) {
+  let document = canonical_test_document_with_text("*a*")
+  let expected = match canonical_semantic(document) {
     Some(expected) => expected
     None => fail("expected semantic document")
   }
   assert_false(
-    markdown_ir_canonical_candidate_matches(
+    canonical_candidate_matches(
       @diagnostic.SourceId("markdown-ir-format-test-document"),
       expected,
       "*a*",
     ),
   )
   assert_true(
-    markdown_ir_canonical_candidate_matches(
+    canonical_candidate_matches(
       @diagnostic.SourceId("markdown-ir-format-test-document"),
       expected,
       "\\*a\\*",
     ),
   )
 
-  let attempt = markdown_ir_canonical_format_attempt(
+  let attempt = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
-    markdown_ir_canonical_default_limits(),
+    canonical_default_limits(),
   )
   assert_eq(attempt.result, Ok("\\*a\\*"))
   assert_eq(attempt.stats.candidates, 2)
@@ -415,28 +372,20 @@ test "checked canonical formatting validates every returned whole document" {
 
 ///|
 test "checked canonical candidates follow the documented stable preference order" {
-  let literal_markers = markdown_ir_canonical_test_document_with_text("*a*")
-  let text_candidates = markdown_ir_canonical_test_candidates(literal_markers)
+  let literal_markers = canonical_test_document_with_text("*a*")
+  let text_candidates = canonical_test_candidates(literal_markers)
   assert_eq(text_candidates.map(candidate => candidate.markdown), [
     "*a*", "\\*a\\*", "&#x2a;a&#x2a;",
   ])
 
-  let origin = markdown_ir_canonical_test_origin(0, 1)
+  let origin = canonical_test_origin(0, 1)
   let emphasis = Node::document(
     [
       Node::paragraph(
         [
-          Node::italic(
-            [Node::text("a", origin)],
-            origin,
-            Some(origin),
-          ),
+          Node::italic([Node::text("a", origin)], origin, Some(origin)),
           Node::text(" ", origin),
-          Node::bold(
-            [Node::text("b", origin)],
-            origin,
-            Some(origin),
-          ),
+          Node::bold([Node::text("b", origin)], origin, Some(origin)),
         ],
         origin,
         Some(origin),
@@ -444,7 +393,7 @@ test "checked canonical candidates follow the documented stable preference order
     ],
     origin,
   )
-  let emphasis_candidates = markdown_ir_canonical_test_candidates(emphasis)
+  let emphasis_candidates = canonical_test_candidates(emphasis)
   assert_eq(emphasis_candidates.map(candidate => candidate.markdown), [
     "*a* **b**", "*a* __b__", "_a_ **b**", "_a_ __b__",
   ])
@@ -470,15 +419,15 @@ test "checked canonical numeric references stay limited to sensitive ASCII" {
         | '>' => true
         _ => false
       }
-      assert_eq(markdown_ir_canonical_reference_sensitive(ch), expected)
+      assert_eq(canonical_reference_sensitive(ch), expected)
       let value = ch.to_string()
-      let referenced = markdown_ir_canonical_reference_text(value)
+      let referenced = canonical_reference_text(value)
       if expected {
         assert_true(referenced != value)
-        assert_eq(markdown_ir_canonical_text_choices(value).length(), 3)
+        assert_eq(canonical_text_choices(value).length(), 3)
       } else {
         assert_eq(referenced, value)
-        assert_eq(markdown_ir_canonical_text_choices(value).length(), 2)
+        assert_eq(canonical_text_choices(value).length(), 2)
       }
     }
   }
@@ -486,7 +435,7 @@ test "checked canonical numeric references stay limited to sensitive ASCII" {
 
 ///|
 test "checked canonical candidate stream deduplicates globally" {
-  let origin = markdown_ir_canonical_test_origin(0, 1)
+  let origin = canonical_test_origin(0, 1)
   let document = Node::document(
     [
       Node::paragraph(
@@ -494,11 +443,7 @@ test "checked canonical candidate stream deduplicates globally" {
           Node::text("\\\\", origin),
           Node::text("\\", origin),
           Node::text("\\", origin),
-          Node::italic(
-            [Node::text("a", origin)],
-            origin,
-            Some(origin),
-          ),
+          Node::italic([Node::text("a", origin)], origin, Some(origin)),
         ],
         origin,
         Some(origin),
@@ -506,7 +451,7 @@ test "checked canonical candidate stream deduplicates globally" {
     ],
     origin,
   )
-  let candidates = markdown_ir_canonical_test_candidates(document)
+  let candidates = canonical_test_candidates(document)
   let seen : Array[String] = []
   for candidate in candidates {
     assert_false(seen.any(markdown => markdown == candidate.markdown))
@@ -516,15 +461,12 @@ test "checked canonical candidate stream deduplicates globally" {
 
 ///|
 test "checked canonical formatting distinguishes complete exhaustion" {
-  let origin = markdown_ir_canonical_test_origin(0, 1)
-  let invalid_document = Node::document(
-    [Node::text("x", origin)],
-    origin,
-  )
-  let attempt = markdown_ir_canonical_format_attempt(
+  let origin = canonical_test_origin(0, 1)
+  let invalid_document = Node::document([Node::text("x", origin)], origin)
+  let attempt = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     invalid_document,
-    markdown_ir_canonical_default_limits(),
+    canonical_default_limits(),
   )
   assert_eq(attempt.result, Err(Unrepresentable))
   assert_eq(attempt.stats.candidates, 1)
@@ -534,11 +476,8 @@ test "checked canonical formatting distinguishes complete exhaustion" {
 
 ///|
 test "canonical formatting raises Unrepresentable for unrepresentable semantic documents" {
-  let origin = markdown_ir_canonical_test_origin(0, 1)
-  let invalid_document = Node::document(
-    [Node::text("x", origin)],
-    origin,
-  )
+  let origin = canonical_test_origin(0, 1)
+  let invalid_document = Node::document([Node::text("x", origin)], origin)
   try
     canonical_format(
       @diagnostic.SourceId("markdown-ir-format-test-document"),
@@ -555,11 +494,11 @@ test "canonical formatting raises Unrepresentable for unrepresentable semantic d
 
 ///|
 test "checked canonical formatting reports deterministic injected search limits" {
-  let document = markdown_ir_canonical_test_document_with_text("*a*")
-  let candidate_limited = markdown_ir_canonical_format_attempt(
+  let document = canonical_test_document_with_text("*a*")
+  let candidate_limited = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
-    markdown_ir_canonical_limits(
+    canonical_limits(
       max_container_candidates=100,
       max_container_expansions=100,
       max_document_candidates_per_container=1,
@@ -571,10 +510,10 @@ test "checked canonical formatting reports deterministic injected search limits"
     Err(SearchLimitExceeded(observed=2, limit=1)),
   )
 
-  let expansion_limited = markdown_ir_canonical_format_attempt(
+  let expansion_limited = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
-    markdown_ir_canonical_limits(
+    canonical_limits(
       max_container_candidates=100,
       max_container_expansions=100,
       max_document_candidates_per_container=100,
@@ -586,26 +525,18 @@ test "checked canonical formatting reports deterministic injected search limits"
     Err(SearchLimitExceeded(observed=2, limit=1)),
   )
 
-  let origin = markdown_ir_canonical_test_origin(0, 3)
+  let origin = canonical_test_origin(0, 3)
   let two_containers = Node::document(
     [
-      Node::paragraph(
-        [Node::text("*a*", origin)],
-        origin,
-        Some(origin),
-      ),
-      Node::paragraph(
-        [Node::text("*a*", origin)],
-        origin,
-        Some(origin),
-      ),
+      Node::paragraph([Node::text("*a*", origin)], origin, Some(origin)),
+      Node::paragraph([Node::text("*a*", origin)], origin, Some(origin)),
     ],
     origin,
   )
-  let document_limited = markdown_ir_canonical_format_attempt(
+  let document_limited = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     two_containers,
-    markdown_ir_canonical_limits(
+    canonical_limits(
       max_container_candidates=10,
       max_container_expansions=100,
       max_document_candidates_per_container=1,
@@ -620,24 +551,24 @@ test "checked canonical formatting reports deterministic injected search limits"
 
 ///|
 test "checked canonical search validates early candidates before finite caps" {
-  let origin = markdown_ir_canonical_test_origin(0, 6)
+  let origin = canonical_test_origin(0, 6)
   let stars : Array[Node] = []
   for _ in 0..<6 {
     stars.push(Node::text("*", origin))
   }
   let paragraph = Node::paragraph(stars, origin, Some(origin))
   let document = Node::document([paragraph], origin)
-  let attempt = markdown_ir_canonical_format_attempt(
+  let attempt = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
-    markdown_ir_canonical_default_limits(),
+    canonical_default_limits(),
   )
   match attempt.result {
     Ok(markdown) =>
       assert_true(
-        markdown_ir_canonical_candidate_matches(
+        canonical_candidate_matches(
           @diagnostic.SourceId("markdown-ir-format-test-document"),
-          markdown_ir_canonical_semantic(document).unwrap(),
+          canonical_semantic(document).unwrap(),
           markdown,
         ),
       )
@@ -652,7 +583,7 @@ test "checked canonical search validates early candidates before finite caps" {
 
 ///|
 test "checked canonical search keeps per-container caps independent" {
-  let origin = markdown_ir_canonical_test_origin(0, 6)
+  let origin = canonical_test_origin(0, 6)
   let stars : Array[Node] = []
   for _ in 0..<6 {
     stars.push(Node::text("*", origin))
@@ -660,18 +591,14 @@ test "checked canonical search keeps per-container caps independent" {
   let document = Node::document(
     [
       Node::paragraph(stars, origin, Some(origin)),
-      Node::paragraph(
-        [Node::text("plain", origin)],
-        origin,
-        Some(origin),
-      ),
+      Node::paragraph([Node::text("plain", origin)], origin, Some(origin)),
     ],
     origin,
   )
-  let attempt = markdown_ir_canonical_format_attempt(
+  let attempt = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
-    markdown_ir_canonical_limits(
+    canonical_limits(
       max_container_candidates=1,
       max_container_expansions=100,
       max_document_candidates_per_container=100,
@@ -684,10 +611,10 @@ test "checked canonical search keeps per-container caps independent" {
     [Node::text("*a*", origin)],
     origin,
   )
-  let expansion_attempt = markdown_ir_canonical_format_attempt(
+  let expansion_attempt = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     unrepresentable_container,
-    markdown_ir_canonical_limits(
+    canonical_limits(
       max_container_candidates=100,
       max_container_expansions=1,
       max_document_candidates_per_container=100,
@@ -703,7 +630,7 @@ test "checked canonical search keeps per-container caps independent" {
 
 ///|
 test "checked canonical per-container candidate caps count deduplicated spellings" {
-  let origin = markdown_ir_canonical_test_origin(0, 2)
+  let origin = canonical_test_origin(0, 2)
   let document = Node::document(
     [
       Node::paragraph(
@@ -714,15 +641,15 @@ test "checked canonical per-container candidate caps count deduplicated spelling
     ],
     origin,
   )
-  let unrestricted = markdown_ir_canonical_format_attempt(
+  let unrestricted = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
-    markdown_ir_canonical_default_limits(),
+    canonical_default_limits(),
   )
-  let capped = markdown_ir_canonical_format_attempt(
+  let capped = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
-    markdown_ir_canonical_limits(
+    canonical_limits(
       max_container_candidates=2,
       max_container_expansions=100,
       max_document_candidates_per_container=100,
@@ -742,7 +669,7 @@ test "checked canonical per-container candidate caps count deduplicated spelling
 
 ///|
 test "checked canonical expansion cutoff validates lexical prefix of a cost layer" {
-  let origin = markdown_ir_canonical_test_origin(0, 4)
+  let origin = canonical_test_origin(0, 4)
   let document = Node::document(
     [
       Node::paragraph(
@@ -753,10 +680,10 @@ test "checked canonical expansion cutoff validates lexical prefix of a cost laye
     ],
     origin,
   )
-  let attempt = markdown_ir_canonical_format_attempt(
+  let attempt = canonical_format_attempt(
     @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
-    markdown_ir_canonical_limits(
+    canonical_limits(
       max_container_candidates=100,
       max_container_expansions=100,
       max_document_candidates_per_container=100,
@@ -769,22 +696,19 @@ test "checked canonical expansion cutoff validates lexical prefix of a cost laye
 }
 
 ///|
-priv struct MarkdownIRCanonicalCorpusRng {
+priv struct CanonicalCorpusRng {
   mut state : Int32
 }
 
 ///|
-fn MarkdownIRCanonicalCorpusRng::next(
-  self : MarkdownIRCanonicalCorpusRng,
-  bound : Int32,
-) -> Int32 {
+fn CanonicalCorpusRng::next(self : CanonicalCorpusRng, bound : Int32) -> Int32 {
   guard bound > 0 else { abort("canonical corpus bound must be positive") }
   self.state = (self.state * 25173 + 13849) % 65521
   self.state % bound
 }
 
 ///|
-fn markdown_ir_canonical_corpus_alphabet() -> Array[Char] {
+fn canonical_corpus_alphabet() -> Array[Char] {
   let alphabet = ['a', 'Z', '0', ' ', '。', '→', '😈']
   for code = 33; code <= 126; code = code + 1 {
     let ch = code.unsafe_to_char()
@@ -796,8 +720,8 @@ fn markdown_ir_canonical_corpus_alphabet() -> Array[Char] {
 }
 
 ///|
-fn markdown_ir_canonical_corpus_payload(
-  rng : MarkdownIRCanonicalCorpusRng,
+fn canonical_corpus_payload(
+  rng : CanonicalCorpusRng,
   alphabet : Array[Char],
 ) -> String {
   let buf = StringBuilder::StringBuilder()
@@ -814,7 +738,7 @@ fn markdown_ir_canonical_corpus_payload(
 }
 
 ///|
-fn markdown_ir_canonical_corpus_inline(
+fn canonical_corpus_inline(
   kind : Int32,
   payload : String,
   origin : Origin,
@@ -830,7 +754,7 @@ fn markdown_ir_canonical_corpus_inline(
 }
 
 ///|
-fn markdown_ir_canonical_corpus_nested(
+fn canonical_corpus_nested(
   depth : Int32,
   selector : Int32,
   payload : String,
@@ -839,17 +763,8 @@ fn markdown_ir_canonical_corpus_nested(
   if depth == 0 {
     return Node::text(payload, origin)
   }
-  let child = markdown_ir_canonical_corpus_nested(
-    depth - 1,
-    selector,
-    payload,
-    origin,
-  )
-  let children = [
-    Node::text("x ", origin),
-    child,
-    Node::text(" y", origin),
-  ]
+  let child = canonical_corpus_nested(depth - 1, selector, payload, origin)
+  let children = [Node::text("x ", origin), child, Node::text(" y", origin)]
   if (selector + depth) % 2 == 0 {
     Node::bold(children, origin, Some(origin))
   } else {
@@ -858,21 +773,19 @@ fn markdown_ir_canonical_corpus_nested(
 }
 
 ///|
-fn markdown_ir_canonical_corpus_case(
+fn canonical_corpus_case(
   recursive : Bool,
   index : Int32,
-  rng : MarkdownIRCanonicalCorpusRng,
+  rng : CanonicalCorpusRng,
   alphabet : Array[Char],
 ) -> (Node, Int32, Int32) {
   let depth = if recursive { 1 + index % 3 } else { 0 }
   let width = 1 + index / 3 % 4
-  let origin = markdown_ir_canonical_test_origin(0, 1)
+  let origin = canonical_test_origin(0, 1)
   let children : Array[Node] = []
   if recursive {
-    let payload = markdown_ir_canonical_corpus_payload(rng, alphabet)
-    let nested = markdown_ir_canonical_corpus_nested(
-      depth, index, payload, origin,
-    )
+    let payload = canonical_corpus_payload(rng, alphabet)
+    let nested = canonical_corpus_nested(depth, index, payload, origin)
     children.push(
       if index % 4 == 0 {
         Node::link([nested], "/u", origin, None, None)
@@ -890,9 +803,9 @@ fn markdown_ir_canonical_corpus_case(
   } else {
     for position = 0; position < width; position = position + 1 {
       children.push(
-        markdown_ir_canonical_corpus_inline(
+        canonical_corpus_inline(
           index + position,
-          markdown_ir_canonical_corpus_payload(rng, alphabet),
+          canonical_corpus_payload(rng, alphabet),
           origin,
         ),
       )
@@ -903,7 +816,7 @@ fn markdown_ir_canonical_corpus_case(
 }
 
 ///|
-fn markdown_ir_canonical_pad4(value : Int32) -> String {
+fn canonical_pad4(value : Int32) -> String {
   let text = value.to_string()
   let buf = StringBuilder::StringBuilder()
   for index = text.length(); index < 4; index = index + 1 {
@@ -914,7 +827,7 @@ fn markdown_ir_canonical_pad4(value : Int32) -> String {
 }
 
 ///|
-priv struct MarkdownIRCanonicalCorpusRun {
+priv struct CanonicalCorpusRun {
   transcript : String
   replay_keys : Array[String]
   digest : Int32
@@ -928,9 +841,9 @@ priv struct MarkdownIRCanonicalCorpusRun {
 }
 
 ///|
-fn markdown_ir_run_canonical_corpus() -> MarkdownIRCanonicalCorpusRun raise {
+fn run_canonical_corpus() -> CanonicalCorpusRun raise {
   let rng = { state: 39777, }
-  let alphabet = markdown_ir_canonical_corpus_alphabet()
+  let alphabet = canonical_corpus_alphabet()
   let transcript = StringBuilder::StringBuilder()
   transcript.write_string(
     "canonical-v2 seed=39777 shallow=128 recursive=128 depth=3 width=4 " +
@@ -946,7 +859,7 @@ fn markdown_ir_run_canonical_corpus() -> MarkdownIRCanonicalCorpusRun raise {
   let mut saw_width4 = false
   for recursive in [false, true] {
     for index = 0; index < 128; index = index + 1 {
-      let (document, depth, width) = markdown_ir_canonical_corpus_case(
+      let (document, depth, width) = canonical_corpus_case(
         recursive, index, rng, alphabet,
       )
       if depth == 3 {
@@ -959,16 +872,16 @@ fn markdown_ir_run_canonical_corpus() -> MarkdownIRCanonicalCorpusRun raise {
       let key = "canonical-v2/s39777/" +
         class +
         "/i" +
-        markdown_ir_canonical_pad4(index) +
+        canonical_pad4(index) +
         "/d" +
         depth.to_string() +
         "/w" +
         width.to_string()
       replay_keys.push(key)
-      let attempt = markdown_ir_canonical_format_attempt(
+      let attempt = canonical_format_attempt(
         @diagnostic.SourceId("markdown-ir-format-test-document"),
         document,
-        markdown_ir_canonical_default_limits(),
+        canonical_default_limits(),
       )
       let formatted = match attempt.result {
         Ok(formatted) => formatted
@@ -1028,8 +941,8 @@ fn markdown_ir_run_canonical_corpus() -> MarkdownIRCanonicalCorpusRun raise {
 
 ///|
 test "checked canonical source-free corpus is deterministic and bounded" {
-  let first = markdown_ir_run_canonical_corpus()
-  let second = markdown_ir_run_canonical_corpus()
+  let first = run_canonical_corpus()
+  let second = run_canonical_corpus()
   assert_eq(first.transcript, second.transcript)
   assert_eq(first.replay_keys, second.replay_keys)
   assert_eq(first.digest, second.digest)

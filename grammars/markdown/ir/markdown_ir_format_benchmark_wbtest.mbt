@@ -1,39 +1,29 @@
 ///|
-fn markdown_ir_canonical_benchmark_ir_from_source(
+fn canonical_benchmark_ir_from_source(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> Node {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics=diagnostics,
-  )
+  from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
-fn markdown_ir_canonical_benchmark_origin() -> Origin {
+fn canonical_benchmark_origin() -> Origin {
   Origin::Origin(start=0, end=1)
 }
 
 ///|
-fn markdown_ir_canonical_bounded_failure_ir() -> Node {
-  let origin = markdown_ir_canonical_benchmark_origin()
+fn canonical_bounded_failure_ir() -> Node {
+  let origin = canonical_benchmark_origin()
   Node::document(
-    [
-      Node::paragraph(
-        [Node::text("*a*", origin)],
-        origin,
-        Some(origin),
-      ),
-    ],
+    [Node::paragraph([Node::text("*a*", origin)], origin, Some(origin))],
     origin,
   )
 }
 
 ///|
-fn markdown_ir_canonical_bounded_failure_limits() -> MarkdownIRCanonicalFormatLimits {
-  markdown_ir_canonical_limits(
+fn canonical_bounded_failure_limits() -> CanonicalFormatLimits {
+  canonical_limits(
     max_container_candidates=100,
     max_container_expansions=100,
     max_document_candidates_per_container=1,
@@ -42,104 +32,102 @@ fn markdown_ir_canonical_bounded_failure_limits() -> MarkdownIRCanonicalFormatLi
 }
 
 ///|
-priv struct MarkdownIRCanonicalBenchmarkCase {
+priv struct CanonicalBenchmarkCase {
   label : String
   source_id : @diagnostic.SourceId
   ir : Node
-  limits : MarkdownIRCanonicalFormatLimits
+  limits : CanonicalFormatLimits
 }
 
 ///|
-fn markdown_ir_canonical_benchmark_cases() -> Array[
-  MarkdownIRCanonicalBenchmarkCase,
-] {
+fn canonical_benchmark_cases() -> Array[CanonicalBenchmarkCase] {
   [
     {
       label: "first-candidate success",
       source_id: @diagnostic.SourceId(
         "markdown-canonical-benchmark:first-candidate",
       ),
-      ir: markdown_ir_canonical_benchmark_ir_from_source(
+      ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:first-candidate"),
         "plain text\n",
       ),
-      limits: markdown_ir_canonical_default_limits(),
+      limits: canonical_default_limits(),
     },
     {
       label: "late success",
       source_id: @diagnostic.SourceId(
         "markdown-canonical-benchmark:late-success",
       ),
-      ir: markdown_ir_canonical_benchmark_ir_from_source(
+      ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:late-success"),
         "\\*a\\*\n",
       ),
-      limits: markdown_ir_canonical_default_limits(),
+      limits: canonical_default_limits(),
     },
     {
       label: "bounded failure",
       source_id: @diagnostic.SourceId(
         "markdown-canonical-benchmark:bounded-failure",
       ),
-      ir: markdown_ir_canonical_bounded_failure_ir(),
-      limits: markdown_ir_canonical_bounded_failure_limits(),
+      ir: canonical_bounded_failure_ir(),
+      limits: canonical_bounded_failure_limits(),
     },
     {
       label: "flat adjacency",
       source_id: @diagnostic.SourceId(
         "markdown-canonical-benchmark:flat-adjacency",
       ),
-      ir: markdown_ir_canonical_benchmark_ir_from_source(
+      ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:flat-adjacency"),
         "_a_*b*\n",
       ),
-      limits: markdown_ir_canonical_default_limits(),
+      limits: canonical_default_limits(),
     },
     {
       label: "recursive nesting",
       source_id: @diagnostic.SourceId(
         "markdown-canonical-benchmark:recursive-nesting",
       ),
-      ir: markdown_ir_canonical_benchmark_ir_from_source(
+      ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:recursive-nesting"),
         "**x *y **z** y* x**\n",
       ),
-      limits: markdown_ir_canonical_default_limits(),
+      limits: canonical_default_limits(),
     },
     {
       label: "marker-backslash-heavy text",
       source_id: @diagnostic.SourceId(
         "markdown-canonical-benchmark:marker-heavy",
       ),
-      ir: markdown_ir_canonical_benchmark_ir_from_source(
+      ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:marker-heavy"),
         "\\*\\_\\[\\]\\(\\)\\&\\<\\>\\`\\\\\n",
       ),
-      limits: markdown_ir_canonical_default_limits(),
+      limits: canonical_default_limits(),
     },
     {
       label: "link-code opacity",
       source_id: @diagnostic.SourceId("markdown-canonical-benchmark:link-code"),
-      ir: markdown_ir_canonical_benchmark_ir_from_source(
+      ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:link-code"),
         "[\\*literal\\* and `code * _`](u)\n",
       ),
-      limits: markdown_ir_canonical_default_limits(),
+      limits: canonical_default_limits(),
     },
     {
       label: "Unicode punctuation",
       source_id: @diagnostic.SourceId("markdown-canonical-benchmark:unicode"),
-      ir: markdown_ir_canonical_benchmark_ir_from_source(
+      ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:unicode"),
         "。_a_→*b*😈\n",
       ),
-      limits: markdown_ir_canonical_default_limits(),
+      limits: canonical_default_limits(),
     },
   ]
 }
 
 ///|
-fn markdown_ir_canonical_benchmark_result_tag(
+fn canonical_benchmark_result_tag(
   result : Result[String, CanonicalFormatFailure],
 ) -> String {
   match result {
@@ -153,14 +141,8 @@ fn markdown_ir_canonical_benchmark_result_tag(
 }
 
 ///|
-fn markdown_ir_canonical_benchmark_signature(
-  case : MarkdownIRCanonicalBenchmarkCase,
-) -> String {
-  let attempt = markdown_ir_canonical_format_attempt(
-    case.source_id,
-    case.ir,
-    case.limits,
-  )
+fn canonical_benchmark_signature(case : CanonicalBenchmarkCase) -> String {
+  let attempt = canonical_format_attempt(case.source_id, case.ir, case.limits)
   let buf = StringBuilder::StringBuilder()
   buf.write_string(case.label)
   buf.write_char(':')
@@ -174,14 +156,14 @@ fn markdown_ir_canonical_benchmark_signature(
   buf.write_char('/')
   buf.write_string(attempt.stats.reparses.to_string())
   buf.write_char('/')
-  buf.write_string(markdown_ir_canonical_benchmark_result_tag(attempt.result))
+  buf.write_string(canonical_benchmark_result_tag(attempt.result))
   buf.to_string()
 }
 
 ///|
 test "checked canonical benchmark operation counts stay deterministic" {
-  let signatures = markdown_ir_canonical_benchmark_cases().map(
-    markdown_ir_canonical_benchmark_signature,
+  let signatures = canonical_benchmark_cases().map(
+    canonical_benchmark_signature,
   )
   inspect(
     signatures.join("\n"),
@@ -199,77 +181,53 @@ test "checked canonical benchmark operation counts stay deterministic" {
 }
 
 ///|
-fn benchmark_markdown_ir_canonical_checked(
+fn benchmark_canonical_checked(
   b : @bench.T,
-  case : MarkdownIRCanonicalBenchmarkCase,
+  case : CanonicalBenchmarkCase,
 ) -> Unit {
   b.bench(() => {
     b.keep(
-      markdown_ir_canonical_format_attempt(case.source_id, case.ir, case.limits).result,
+      canonical_format_attempt(case.source_id, case.ir, case.limits).result,
     )
   })
 }
 
 ///|
 test "markdown canonical checked first-candidate success" (b : @bench.T) {
-  benchmark_markdown_ir_canonical_checked(
-    b,
-    markdown_ir_canonical_benchmark_cases()[0],
-  )
+  benchmark_canonical_checked(b, canonical_benchmark_cases()[0])
 }
 
 ///|
 test "markdown canonical checked late success" (b : @bench.T) {
-  benchmark_markdown_ir_canonical_checked(
-    b,
-    markdown_ir_canonical_benchmark_cases()[1],
-  )
+  benchmark_canonical_checked(b, canonical_benchmark_cases()[1])
 }
 
 ///|
 test "markdown canonical checked bounded failure" (b : @bench.T) {
-  benchmark_markdown_ir_canonical_checked(
-    b,
-    markdown_ir_canonical_benchmark_cases()[2],
-  )
+  benchmark_canonical_checked(b, canonical_benchmark_cases()[2])
 }
 
 ///|
 test "markdown canonical checked flat adjacency" (b : @bench.T) {
-  benchmark_markdown_ir_canonical_checked(
-    b,
-    markdown_ir_canonical_benchmark_cases()[3],
-  )
+  benchmark_canonical_checked(b, canonical_benchmark_cases()[3])
 }
 
 ///|
 test "markdown canonical checked recursive nesting" (b : @bench.T) {
-  benchmark_markdown_ir_canonical_checked(
-    b,
-    markdown_ir_canonical_benchmark_cases()[4],
-  )
+  benchmark_canonical_checked(b, canonical_benchmark_cases()[4])
 }
 
 ///|
 test "markdown canonical checked marker-backslash-heavy text" (b : @bench.T) {
-  benchmark_markdown_ir_canonical_checked(
-    b,
-    markdown_ir_canonical_benchmark_cases()[5],
-  )
+  benchmark_canonical_checked(b, canonical_benchmark_cases()[5])
 }
 
 ///|
 test "markdown canonical checked link-code opacity" (b : @bench.T) {
-  benchmark_markdown_ir_canonical_checked(
-    b,
-    markdown_ir_canonical_benchmark_cases()[6],
-  )
+  benchmark_canonical_checked(b, canonical_benchmark_cases()[6])
 }
 
 ///|
 test "markdown canonical checked Unicode punctuation" (b : @bench.T) {
-  benchmark_markdown_ir_canonical_checked(
-    b,
-    markdown_ir_canonical_benchmark_cases()[7],
-  )
+  benchmark_canonical_checked(b, canonical_benchmark_cases()[7])
 }

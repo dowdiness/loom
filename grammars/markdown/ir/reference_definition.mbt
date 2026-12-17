@@ -88,8 +88,7 @@ fn link_reference_definition_from_node(
   }
   let title_value_origin = match
     (definition.title_start, definition.title_end) {
-    (Some(start), Some(end)) =>
-      Some(Origin(start=base + start, end=base + end))
+    (Some(start), Some(end)) => Some(Origin(start=base + start, end=base + end))
     _ => None
   }
   Some({

@@ -20,7 +20,6 @@ pub(all) enum SyntaxKind {
   CodeFenceCloseToken
   BlankLineToken
   StarToken
-  StarStarToken
   BacktickToken
   LeftBracketToken
   RightBracketToken

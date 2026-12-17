@@ -1,20 +1,14 @@
 ///|
-/// Experimental preserve-mode rewrite for unchanged IR.
+/// Preserve-mode rewrite for unchanged IR.
 ///
 /// This is intentionally source-slice based: the caller must pass the source
 /// that produced the IR. MarkdownIR itself does not store trivia or token lists.
-pub fn preserve_rewrite(
-  ir : Node,
-  source : String,
-) -> String {
+pub fn preserve_rewrite(ir : Node, source : String) -> String {
   source_slice(source, ir.origin())
 }
 
 ///|
-fn original_block_trailing_newline(
-  source : String,
-  origin : Origin,
-) -> String {
+fn original_block_trailing_newline(source : String, origin : Origin) -> String {
   let text = source_slice(source, origin)
   if text.has_suffix("\r\n") {
     "\r\n"
@@ -102,11 +96,7 @@ fn local_code_block_suffix(
   fence_character : Char,
 ) -> String {
   match
-    @line_metrics.code_fence_close_line_start(
-      source,
-      origin.start,
-      origin.end,
-    ) {
+    @line_metrics.code_fence_close_line_start(source, origin.start, origin.end) {
     Some(close_start) => {
       let close_marker_start = @line_metrics.code_fence_marker_start(
         source,
@@ -138,11 +128,7 @@ fn code_block_content_line_ending(
   origin : Origin,
   content_origin : Origin,
 ) -> String {
-  let prefix = source_slice_between(
-    source,
-    origin.start,
-    content_origin.start,
-  )
+  let prefix = source_slice_between(source, origin.start, content_origin.start)
   if prefix.has_suffix("\r\n") {
     "\r\n"
   } else if prefix.has_suffix("\r") {
@@ -179,11 +165,7 @@ fn local_code_block_markdown(
       content_origin.start,
     )
   let suffix_prefix = match
-    @line_metrics.code_fence_close_line_start(
-      source,
-      origin.start,
-      origin.end,
-    ) {
+    @line_metrics.code_fence_close_line_start(source, origin.start, origin.end) {
     Some(close_start) =>
       source_slice_between(source, content_origin.end, close_start)
     None => ""
@@ -446,15 +428,12 @@ fn local_transform_render(
 }
 
 ///|
-/// Experimental local-transform rewrite for the M1 text slice.
+/// Local-transform rewrite for IR text and span edits.
 ///
 /// Unchanged document gaps and sibling nodes are copied from `source` by origin;
 /// the block containing `target_origin` is re-rendered with `replacement_text`.
-/// The target origin must come from the supplied IR, for example from `origin`,
-/// `content_origin`, or `destination_origin`; `MarkdownIROrigin` construction is
-/// intentionally not public while the rewrite contract is experimental. This
-/// intentionally demonstrates local rewrite semantics without promoting CST
-/// trivia into MarkdownIR.
+/// The target origin must come from the supplied IR (such as `origin`,
+/// `content_origin`, or `destination_origin`).
 pub fn local_transform_rewrite(
   ir : Node,
   source : String,
