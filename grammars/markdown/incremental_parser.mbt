@@ -32,7 +32,7 @@ pub fn IncrementalParser::update(
   self : IncrementalParser,
   source : String,
   changes? : @text_change.ChangeSet,
-) -> Unit raise {
+) -> Unit raise UpdateError {
   match changes {
     Some(changes) => {
       guard changes.apply(self.source) == Some(source) else {

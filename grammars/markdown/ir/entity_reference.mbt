@@ -393,7 +393,7 @@ fn decode_markdown_ir_text_entities_changed(
   match ir.node {
     Text(value) => {
       let origin = ir.origin()
-      let raw = source[origin.start():origin.end()].to_owned()
+      let raw = source[origin.start:origin.end].to_owned()
       // Some pre-existing lowering paths intentionally normalize source text
       // (for example CRLF to LF). Preserve those values unless the origin is
       // an exact backslash-unescape witness for this Text node.

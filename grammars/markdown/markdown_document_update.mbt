@@ -10,8 +10,8 @@ pub struct PreviousUpdate {
 /// One current top-level semantic block and its optional match in the validated
 /// direct previous update.
 pub struct TopLevelBlock {
-  priv node : Node
-  priv matched_previous_block_index : Int32?
+  node : Node
+  matched_previous_block_index : Int32?
 }
 
 ///|
@@ -64,19 +64,4 @@ pub fn DocumentUpdate::top_level_blocks(
       matched_previous_block_index: None,
     })[:]
   }
-}
-
-///|
-/// Return the current semantic node represented by this top-level block.
-pub fn TopLevelBlock::node(self : TopLevelBlock) -> Node {
-  self.node
-}
-
-///|
-/// Return the corresponding block index in the validated direct previous
-/// update, when the producer can prove a safe position-independent match.
-pub fn TopLevelBlock::matched_previous_block_index(
-  self : TopLevelBlock,
-) -> Int32? {
-  self.matched_previous_block_index
 }

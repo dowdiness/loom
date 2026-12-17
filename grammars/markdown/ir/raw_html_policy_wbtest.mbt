@@ -58,7 +58,7 @@ test "raw HTML policy adapter: product default escapes and conformance is explic
 test "raw HTML policy adapter: nested rejection preserves the HTML origin" {
   let value = "<div>nested</div>\n"
   let child_origin = Origin(start=7, end=7 + value.length())
-  let container_origin = Origin(start=0, end=child_origin.end())
+  let container_origin = Origin(start=0, end=child_origin.end)
   let html = Node::html_block(value, child_origin, Some(child_origin))
   let quote = Node::{
     node: BlockQuote([html]),

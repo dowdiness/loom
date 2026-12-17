@@ -416,8 +416,8 @@ fn MarkdownIdentityLeaf::projection_leaf(
   self : MarkdownIdentityLeaf,
 ) -> @projection.LeafSpan {
   let range = @diagnostic.TextRange::from_offsets(
-    self.anchor.start(),
-    self.anchor.end(),
+    self.anchor.start,
+    self.anchor.end,
   ) catch {
     _ => abort("invalid MarkdownIROrigin range")
   }

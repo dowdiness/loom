@@ -9,7 +9,7 @@ fn trim_inline_text_end_before_newline(children : Array[Node]) -> Int32 {
       if removed > 0 {
         children[children.length() - 1] = Node::text(
           trimmed.to_owned(),
-          Origin(start=origin.start(), end=origin.end() - removed),
+          Origin(start=origin.start, end=origin.end - removed),
         )
       }
       hard_break_spaces
@@ -32,7 +32,7 @@ fn trim_inline_backslash_end_before_newline(
         children.push(
           Node::text(
             retained,
-            Origin(start=origin.start(), end=origin.end() - 1),
+            Origin(start=origin.start, end=origin.end - 1),
           ),
         )
       }
@@ -54,17 +54,17 @@ fn flush_pending_inline_newline(
       Node::hard_break(
         HardBreakSurface::TrailingSpaces(hard_break_spaces),
         Origin(
-          start=origin.start() - hard_break_spaces,
-          end=origin.end(),
+          start=origin.start - hard_break_spaces,
+          end=origin.end,
         ),
       ),
     )
-  } else if @line_metrics.preceded_by_odd_backslashes(source, origin.start()) {
+  } else if @line_metrics.preceded_by_odd_backslashes(source, origin.start) {
     trim_inline_backslash_end_before_newline(children)
     children.push(
       Node::hard_break(
         HardBreakSurface::Backslash,
-        Origin(start=origin.start() - 1, end=origin.end()),
+        Origin(start=origin.start - 1, end=origin.end),
       ),
     )
   } else {
@@ -85,7 +85,7 @@ fn trim_inline_text_start_after_newline(child : Node) -> Node {
         let origin = child.origin()
         Node::text(
           trimmed.to_owned(),
-          Origin(start=origin.start() + removed, end=origin.end()),
+          Origin(start=origin.start + removed, end=origin.end),
         )
       } else {
         child
@@ -111,8 +111,8 @@ fn append_escaped_inline_delimiter_ir(
           Text(value) if value.length() > 0 => {
             let prefix = value[:value.length() - 1].to_owned()
             let merged_origin = Origin(
-              start=previous.origin().start(),
-              end=origin.end(),
+              start=previous.origin().start,
+              end=origin.end,
             )
             children[children.length() - 1] = Node::text(
               prefix + text,
@@ -137,10 +137,10 @@ fn append_inline_text_ir(
   match children.last() {
     Some(previous) =>
       match previous.node {
-        Text(value) if previous.origin().end() == origin.start() =>
+        Text(value) if previous.origin().end == origin.start =>
           children[children.length() - 1] = Node::text(
             value + text,
-            Origin(start=previous.origin().start(), end=origin.end()),
+            Origin(start=previous.origin().start, end=origin.end),
           )
         _ => children.push(Node::text(text, origin))
       }
@@ -216,8 +216,8 @@ fn lower_typed_inline_angle_node(
   guard text.length() >= 2 else { return Node::text(text, origin) }
   let value = text[1:text.length() - 1].to_owned()
   let value_origin = Origin(
-    start=origin.start() + 1,
-    end=origin.end() - 1,
+    start=origin.start + 1,
+    end=origin.end - 1,
   )
   match kind {
     @syntax.UriAutolinkNode =>
@@ -287,8 +287,8 @@ fn escaped_inline_recovery_after_text(
     AfterEscapedBracketRecovery(_) => NoEscapedInlineRecovery
     _ => state
   }
-  let mut offset = origin.start()
-  while offset < origin.end() {
+  let mut offset = origin.start
+  while offset < origin.end {
     match source.get_char(offset) {
       Some('\n') | Some('\r') => next = NoEscapedInlineRecovery
       Some('[') if @line_metrics.preceded_by_odd_backslashes(source, offset) =>
@@ -324,12 +324,12 @@ fn escaped_inline_recovery_transition(
   match state {
     EscapedBracketRecovery(depth) if text == "]" =>
       if depth == 1 {
-        (AfterEscapedBracketRecovery(origin.end()), true)
+        (AfterEscapedBracketRecovery(origin.end), true)
       } else {
         (EscapedBracketRecovery(depth - 1), true)
       }
     AfterEscapedBracketRecovery(previous_end) if text == "(" &&
-      origin.start() == previous_end => (EscapedParenthesisRecovery(1), true)
+      origin.start == previous_end => (EscapedParenthesisRecovery(1), true)
     EscapedParenthesisRecovery(depth) if text == "(" =>
       (EscapedParenthesisRecovery(depth + 1), true)
     EscapedParenthesisRecovery(depth) if text == ")" =>
@@ -593,7 +593,7 @@ fn span_token_origins(origins : Array[Origin]) -> Origin? {
     [] => None
     [first, ..] => {
       let last = origins.last().unwrap()
-      Some(Origin(start=first.start(), end=last.end()))
+      Some(Origin(start=first.start, end=last.end))
     }
   }
 }
@@ -607,8 +607,8 @@ fn contiguous_label_origin(
   let mut cursor = start
   for child in children {
     let origin = child.origin()
-    guard origin.start() == cursor else { return None }
-    cursor = origin.end()
+    guard origin.start == cursor else { return None }
+    cursor = origin.end
   }
   if cursor == end {
     Some(Origin(start~, end~))
@@ -664,13 +664,13 @@ fn hide_nested_link_opener(atoms : Array[Node]) -> Array[Node] {
   match atoms {
     [first, second, ..] =>
       match (first.node, second.node) {
-        (Text("["), Text(prefix)) if first.origin().end() ==
-          second.origin().start() => {
+        (Text("["), Text(prefix)) if first.origin().end ==
+          second.origin().start => {
           atoms[0] = Node::text(
             "[" + prefix,
             Origin(
-              start=first.origin().start(),
-              end=second.origin().end(),
+              start=first.origin().start,
+              end=second.origin().end,
             ),
           )
           ignore(atoms.remove(1))
@@ -837,23 +837,23 @@ fn lower_link_node_atoms_with_diags(
         )
         match token_kind {
           @syntax.LeftBracketToken if !past_bracket && url_depth == 0 => {
-            label_start = Some(origin_from_token(token).end())
+            label_start = Some(origin_from_token(token).end)
             previous_was_literal_emphasis_marker = false
           }
           @syntax.RightBracketToken if !past_bracket && url_depth == 0 => {
-            label_end = Some(origin_from_token(token).start())
+            label_end = Some(origin_from_token(token).start)
             past_bracket = true
             previous_was_literal_emphasis_marker = false
           }
           @syntax.LeftBracketToken if past_bracket && url_depth == 0 =>
-            reference_label_start = Some(origin_from_token(token).end())
+            reference_label_start = Some(origin_from_token(token).end)
           @syntax.RightBracketToken if past_bracket &&
             url_depth == 0 &&
             reference_label_start is Some(_) =>
-            reference_label_end = Some(origin_from_token(token).start())
+            reference_label_end = Some(origin_from_token(token).start)
           @syntax.LeftParenToken if past_bracket && url_depth == 0 => {
             url_depth = 1
-            target_start = Some(origin_from_token(token).end())
+            target_start = Some(origin_from_token(token).end)
             in_angle_destination = false
           }
           @syntax.LeftParenToken if past_bracket && in_angle_destination => {
@@ -875,11 +875,11 @@ fn lower_link_node_atoms_with_diags(
           }
           @syntax.RightParenToken if url_depth == 1 => {
             url_depth = 0
-            target_end = Some(origin_from_token(token).start())
+            target_end = Some(origin_from_token(token).start)
           }
           @syntax.TextToken if url_depth > 0 => {
             let origin = origin_from_token(token)
-            if target_start == Some(origin.start()) &&
+            if target_start == Some(origin.start) &&
               token.text().has_prefix("<") {
               in_angle_destination = true
             }
@@ -1119,8 +1119,8 @@ fn emphasis_content_origin_from_boundaries(
   }
   Some(
     Origin(
-      start=boundaries[boundary_width - 1].end(),
-      end=boundaries[boundary_width].start(),
+      start=boundaries[boundary_width - 1].end,
+      end=boundaries[boundary_width].start,
     ),
   )
 }
@@ -1223,8 +1223,8 @@ fn trim_setext_heading_children(
           if removed > 0 {
             trimmed = trimmed_view.to_owned()
             origin = Origin(
-              start=origin.start() + removed,
-              end=origin.end(),
+              start=origin.start + removed,
+              end=origin.end,
             )
           }
         }
@@ -1235,8 +1235,8 @@ fn trim_setext_heading_children(
           if removed > 0 {
             trimmed = trimmed_view.to_owned()
             origin = Origin(
-              start=origin.start(),
-              end=origin.end() - removed,
+              start=origin.start,
+              end=origin.end - removed,
             )
           }
         }
@@ -1471,7 +1471,7 @@ fn trim_container_inline_start(
           if index == 0 {
             Node::text(
               trimmed_value.to_owned(),
-              Origin(start=origin.start() + removed, end=origin.end()),
+              Origin(start=origin.start + removed, end=origin.end),
             )
           } else {
             child
@@ -1551,14 +1551,14 @@ fn remove_selected_task_marker(
     .iter()
     .any(child => {
       match child.node {
-        Paragraph([first, ..], _) => first.origin() == task.marker_origin()
+        Paragraph([first, ..], _) => first.origin() == task.marker_origin
         _ => false
       }
     })
   let retained_children = children.map(child => {
     match child.node {
       Paragraph([{ node: Text(_), origin, }, .. rest], _) if origin ==
-        task.marker_origin() => {
+        task.marker_origin => {
         let retained = trim_container_inline_start(rest.to_owned())
         Node::paragraph(
           retained,
@@ -1710,8 +1710,8 @@ fn normalize_paragraph_boundary_spaces(
             (
               leading_trimmed,
               Origin(
-                start=child.origin().start() + cut,
-                end=child.origin().end(),
+                start=child.origin().start + cut,
+                end=child.origin().end,
               ),
             )
           } else {
@@ -1725,7 +1725,7 @@ fn normalize_paragraph_boundary_spaces(
           if cut > 0 {
             (
               trailing_trimmed,
-              Origin(start=origin.start(), end=origin.end() - cut),
+              Origin(start=origin.start, end=origin.end - cut),
             )
           } else {
             (trimmed, origin)
@@ -1810,7 +1810,7 @@ fn normalize_heading_leading_whitespace(
           if index == 0 {
             Node::text(
               trimmed_view.to_owned(),
-              Origin(start=origin.start() + cut, end=origin.end()),
+              Origin(start=origin.start + cut, end=origin.end),
             )
           } else {
             child
@@ -1837,7 +1837,7 @@ fn normalize_heading_whitespace(
   match leading_normalized {
     [.., { node: Text(value), origin, }] => {
       let (space_trimmed, space_cut) = trim_commonmark_trailing_spaces(value)
-      let trimmed_end = origin.end() - space_cut
+      let trimmed_end = origin.end - space_cut
       let (trimmed, hash_cut) = if skip_closing_hashes {
         (space_trimmed, 0)
       } else {
@@ -1854,7 +1854,7 @@ fn normalize_heading_whitespace(
           if index == last_index {
             Node::text(
               trimmed,
-              Origin(start=origin.start(), end=origin.end() - cut),
+              Origin(start=origin.start, end=origin.end - cut),
             )
           } else {
             child
@@ -2345,8 +2345,8 @@ fn diagnostic_primary_overlaps_origin(
     ({
       let a_start = span.range().start().value()
       let a_end = span.range().end().value()
-      let b_start = origin.start()
-      let b_end = origin.end()
+      let b_start = origin.start
+      let b_end = origin.end
       if a_start == a_end && b_start == b_end {
         a_start == b_start
       } else {

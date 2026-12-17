@@ -153,8 +153,8 @@ test "definition-only list content keeps its source anchor in keyed lowering" {
   let source = "- [Foo\n    bar]: /url\n\n[Baz][Foo bar]\n"
   let direct = @markdown.parse(source).ir()
   let paragraph = direct.children()[0].children()[0].children()[0]
-  assert_eq(paragraph.origin().start(), 2)
-  assert_eq(paragraph.origin().end(), 2)
+  assert_eq(paragraph.origin().start, 2)
+  assert_eq(paragraph.origin().end, 2)
   assert_true(paragraph.content_origin() is None)
   assert_true(paragraph.children().is_empty())
   let parser = @reactive.ReactiveParser(

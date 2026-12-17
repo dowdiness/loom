@@ -16,7 +16,7 @@ fn entity_reference_origin_source(
   source : String,
   origin : Origin,
 ) -> String {
-  source[origin.start():origin.end()].to_owned()
+  source[origin.start:origin.end].to_owned()
 }
 
 ///|

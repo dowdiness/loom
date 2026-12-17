@@ -37,8 +37,8 @@ test "genuine parser recovery preserves exact source and separates diagnostics" 
         Recovered(value~) => assert_eq(value, source)
         _ => fail("expected one recovered semantic node")
       }
-      assert_eq(recovered.origin().start(), 0)
-      assert_eq(recovered.origin().end(), source.length())
+      assert_eq(recovered.origin().start, 0)
+      assert_eq(recovered.origin().end, source.length())
       match recovered.diagnostics() {
         [diagnostic] =>
           assert_eq(

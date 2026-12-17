@@ -54,14 +54,14 @@ fn assert_link_uri_serialization(
       match surface.destination_origin {
         Some(origin) =>
           assert_eq(
-            source[origin.start():origin.end()],
+            source[origin.start:origin.end],
             expected_destination_source,
           )
         None => fail("expected link destination origin")
       }
       match (surface.title_origin, expected_title_source) {
         (Some(origin), Some(expected)) =>
-          assert_eq(source[origin.start():origin.end()], expected)
+          assert_eq(source[origin.start:origin.end], expected)
         (None, None) => ()
         _ => fail("unexpected link title origin")
       }
@@ -160,7 +160,7 @@ test "image URI serialization reuses the semantic destination" {
       assert_eq(title, None)
       match surface.destination_origin {
         Some(origin) =>
-          assert_eq(source[origin.start():origin.end()], "image uri")
+          assert_eq(source[origin.start:origin.end], "image uri")
         None => fail("expected image destination origin")
       }
     }

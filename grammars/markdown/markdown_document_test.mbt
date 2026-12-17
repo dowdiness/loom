@@ -605,7 +605,7 @@ test "parse creates a detached document with a default source identity" {
   let document = @markdown.parse("# Hello\n")
   assert_eq(document.source(), "# Hello\n")
   assert_eq(document.source_id(), @diagnostic.SourceId("markdown"))
-  assert_eq(document.root().view(), @markdown.NodeView::Document)
+  assert_true(document.root().view() is Document)
 }
 
 ///|
@@ -638,7 +638,7 @@ test "MarkdownDocument resolves only its own source snapshot" {
 test "parse recovers malformed Markdown into a semantic document" {
   let document = @markdown.parse("[unclosed\n")
   let root = document.root()
-  assert_eq(root.view(), @markdown.NodeView::Document)
+  assert_true(root.view() is Document)
   assert_true(root.children().length() > 0)
 }
 

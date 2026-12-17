@@ -118,7 +118,7 @@ fn canonical_list_item_flow(
   list_marker : @token.UnorderedListMarker,
 ) -> String {
   let task_text = match task {
-    Some(task) => if task.checked() { "[x] " } else { "[ ] " }
+    Some(task) => if task.checked { "[x] " } else { "[ ] " }
     None => ""
   }
   match children {

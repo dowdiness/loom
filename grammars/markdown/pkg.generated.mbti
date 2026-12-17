@@ -61,16 +61,16 @@ pub struct IncrementalParser {
 }
 pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> Self
 pub fn IncrementalParser::snapshot(Self) -> Document
-pub fn IncrementalParser::update(Self, String, changes? : @text_change.ChangeSet) -> Unit raise
+pub fn IncrementalParser::update(Self, String, changes? : @text_change.ChangeSet) -> Unit raise UpdateError
 
 pub struct Node {
   // private fields
 }
-pub fn Node::children(Self) -> Array[Self]
+pub fn Node::children(Self) -> ReadOnlyArray[Self]
 pub fn Node::view(Self) -> NodeView
 
 #derive(Eq, @debug.Debug)
-pub(all) enum NodeView {
+pub enum NodeView {
   Document
   Heading(depth~ : Int32)
   Paragraph
@@ -130,11 +130,17 @@ pub fn SemanticAttachment::document(Self) -> @ir.Node
 pub fn SemanticAttachment::source_document(Self) -> Document
 
 pub struct TopLevelBlock {
-  // private fields
+  node : Node
+  matched_previous_block_index : Int32?
 }
-pub fn TopLevelBlock::matched_previous_block_index(Self) -> Int32?
-pub fn TopLevelBlock::node(Self) -> Node
 
 // Type aliases
+pub using @ir {type AutolinkKind}
+
+pub using @ir {type Extensions}
+
+pub using @ir {type HardBreakSurface}
+
+pub using @ir {type LinkReferenceForm}
 
 // Traits

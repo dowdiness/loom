@@ -187,14 +187,14 @@ fn link_reference_label_is_within_limit(
   source : String,
   origin : Origin,
 ) -> Bool {
-  let mut cursor = origin.start()
+  let mut cursor = origin.start
   let mut character_count = 0
-  while cursor < origin.end() {
+  while cursor < origin.end {
     if character_count == COMMONMARK_LINK_LABEL_MAX_CHARACTERS {
       return false
     }
     cursor = match @link_syntax.reference_line_ending_end(source, cursor) {
-      Some(after_line_ending) if after_line_ending <= origin.end() =>
+      Some(after_line_ending) if after_line_ending <= origin.end =>
         after_line_ending
       _ => @line_metrics.next_char_offset(source, cursor)
     }
@@ -238,8 +238,8 @@ fn emit_resolved_shortcut_reference(
   let opener_origin = frame.opener.origin()
   let closer_origin = closer.origin()
   let label_origin = Origin(
-    start=opener_origin.end(),
-    end=closer_origin.start(),
+    start=opener_origin.end,
+    end=closer_origin.start,
   )
   match lookup_bounded_link_reference_definition(context, label_origin) {
     Some(definition) =>
@@ -251,7 +251,7 @@ fn emit_resolved_shortcut_reference(
           definition.destination_value,
           definition.title_value,
           LinkReferenceForm::ShortcutReference,
-          Origin(start=opener_origin.start(), end=closer_origin.end()),
+          Origin(start=opener_origin.start, end=closer_origin.end),
           Some(label_origin),
           None,
           Some(definition.destination_value_origin),
@@ -292,8 +292,8 @@ fn resolve_shortcut_references(
       Some(suffix) =>
         if is_shortcut_reference_close(child, context.source) {
           let reference_origin = Origin(
-            start=suffix.reference_opener.origin().end(),
-            end=child.origin().start(),
+            start=suffix.reference_opener.origin().end,
+            end=child.origin().start,
           )
           match
             lookup_bounded_link_reference_definition(context, reference_origin) {
@@ -307,13 +307,13 @@ fn resolve_shortcut_references(
                   definition.title_value,
                   LinkReferenceForm::FullReference,
                   Origin(
-                    start=suffix.label.opener.origin().start(),
-                    end=child.origin().end(),
+                    start=suffix.label.opener.origin().start,
+                    end=child.origin().end,
                   ),
                   Some(
                     Origin(
-                      start=suffix.label.opener.origin().end(),
-                      end=suffix.label_closer.origin().start(),
+                      start=suffix.label.opener.origin().end,
+                      end=suffix.label_closer.origin().start,
                     ),
                   ),
                   Some(reference_origin),
@@ -425,7 +425,7 @@ fn resolve_shortcut_references(
                       child.node is Raw("(", _) ||
                       child.node is Recovered("(", _)
                     ) &&
-                    closer.origin().end() == child.origin().start() => {
+                    closer.origin().end == child.origin().start => {
                     orphan_literal_suffix = Some({
                       closer,
                       atoms: [child],
@@ -464,7 +464,7 @@ fn resolve_shortcut_references(
                           child.node is Raw("(", _) ||
                           child.node is Recovered("(", _)
                         ) &&
-                        closer.origin().end() == child.origin().start() => {
+                        closer.origin().end == child.origin().start => {
                         literal_suffix = Some({
                           reference: frame,
                           closer,
@@ -689,7 +689,7 @@ fn emphasis_reference_open_start(node : Node) -> Int32? {
     Some(children) => {
       for atom in children {
         if atom.node is ReferenceLinkOpener {
-          return Some(atom.origin().start())
+          return Some(atom.origin().start)
         }
       }
       None
@@ -712,12 +712,12 @@ fn resolve_emphasis_boundary_shortcuts(
     match pending {
       Some((original, rewritten, between)) =>
         match child.node {
-          Raw("]", _) if original.origin().end() <= child.origin().start() => {
+          Raw("]", _) if original.origin().end <= child.origin().start => {
             let opener_start = emphasis_reference_open_start(original)
             match opener_start {
               Some(start) if between.is_empty() => {
                 let label_start = start + 1
-                let label_end = original.origin().end()
+                let label_end = original.origin().end
                 match
                   lookup_bounded_link_reference_definition(
                     context,
@@ -725,9 +725,9 @@ fn resolve_emphasis_boundary_shortcuts(
                   ) {
                   Some(definition) => {
                     let prefix = Node::text(
-                      context.source[original.origin().start():start].to_owned(),
+                      context.source[original.origin().start:start].to_owned(),
                       Origin(
-                        start=original.origin().start(),
+                        start=original.origin().start,
                         end=start,
                       ),
                     )
@@ -737,8 +737,8 @@ fn resolve_emphasis_boundary_shortcuts(
                     match rewritten.node {
                       Italic(inner, _) | Bold(inner, _) =>
                         for atom in inner {
-                          if atom.origin().start() >= label_start {
-                            label_cursor = atom.origin().end()
+                          if atom.origin().start >= label_start {
+                            label_cursor = atom.origin().end
                             label.push(atom)
                           }
                         }
@@ -758,7 +758,7 @@ fn resolve_emphasis_boundary_shortcuts(
                         definition.destination_value,
                         definition.title_value,
                         LinkReferenceForm::ShortcutReference,
-                        Origin(start~, end=child.origin().end()),
+                        Origin(start~, end=child.origin().end),
                         Some(Origin(start=label_start, end=label_end)),
                         None,
                         Some(definition.destination_value_origin),
@@ -809,12 +809,12 @@ fn inline_image_bang_start(
   link : Node,
   source : String,
 ) -> Int32? {
-  guard previous.origin().end() == link.origin().start() else { return None }
+  guard previous.origin().end == link.origin().start else { return None }
   guard (previous.node is Text(value) && value.has_suffix("!")) ||
     previous.node is Raw("!", _) else {
     return None
   }
-  let bang_start = previous.origin().end() - 1
+  let bang_start = previous.origin().end - 1
   guard source.get_char(bang_start) is Some('!') &&
     !@line_metrics.preceded_by_odd_backslashes(source, bang_start) else {
     return None
@@ -844,7 +844,7 @@ fn resolve_inline_images(
                 Node::text(
                   remaining,
                   Origin(
-                    start=previous.origin().start(),
+                    start=previous.origin().start,
                     end=bang_start,
                   ),
                 ),
@@ -853,7 +853,7 @@ fn resolve_inline_images(
             resolved.push(
               Node::image_from_link(
                 child,
-                Origin(start=bang_start, end=child.origin().end()),
+                Origin(start=bang_start, end=child.origin().end),
               ),
             )
           }

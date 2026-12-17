@@ -24,7 +24,7 @@ fn escaped_emphasis_origin_source(
   source : String,
   origin : @ir.Origin,
 ) -> String {
-  source[origin.start():origin.end()].to_owned()
+  source[origin.start:origin.end].to_owned()
 }
 
 ///|

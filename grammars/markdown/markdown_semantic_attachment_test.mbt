@@ -305,8 +305,8 @@ test "Markdown semantic attachment preserves empty-label origins across fresh lo
         keyed_initial,
       ) {
       Some(origin) => {
-        assert_eq(origin.start(), initial_offset)
-        assert_eq(origin.end(), initial_offset)
+        assert_eq(origin.start, initial_offset)
+        assert_eq(origin.end, initial_offset)
       }
       None => fail("expected preserved empty-label origin on initial parse")
     }
@@ -320,8 +320,8 @@ test "Markdown semantic attachment preserves empty-label origins across fresh lo
         keyed_prefixed,
       ) {
       Some(origin) => {
-        assert_eq(origin.start(), prefixed_offset)
-        assert_eq(origin.end(), prefixed_offset)
+        assert_eq(origin.start, prefixed_offset)
+        assert_eq(origin.end, prefixed_offset)
       }
       None => fail("expected preserved empty-label origin after prefix insert")
     }
@@ -339,8 +339,8 @@ test "Markdown semantic attachment preserves empty-label origins across fresh lo
         keyed_edited,
       ) {
       Some(origin) => {
-        assert_eq(origin.start(), prefixed_offset)
-        assert_eq(origin.end(), prefixed_offset)
+        assert_eq(origin.start, prefixed_offset)
+        assert_eq(origin.end, prefixed_offset)
       }
       None =>
         fail("expected preserved empty-label origin after destination edit")

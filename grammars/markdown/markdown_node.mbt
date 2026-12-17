@@ -4,7 +4,7 @@
 /// Children and source attachment stay on `Node`; the view contains
 /// only the semantic and rendering metadata needed to interpret this node.
 #derive(Eq, Debug)
-pub(all) enum NodeView {
+pub enum NodeView {
   Document
   Heading(depth~ : Int32)
   Paragraph
@@ -68,8 +68,8 @@ pub fn Node::view(self : Node) -> NodeView {
 
 ///|
 /// Return detached opaque child nodes.
-pub fn Node::children(self : Node) -> Array[Node] {
-  Array::from_iter(
+pub fn Node::children(self : Node) -> ReadOnlyArray[Node] {
+  ReadOnlyArray::from_iter(
     self.node
     .children()
     .iter()
@@ -90,13 +90,13 @@ fn node_view_from_ir(view : @ir.View) -> NodeView {
       NodeView::ListItem(
         spread~,
         marker~,
-        task_checked=task.map(task => task.checked()),
+        task_checked=task.map(task => task.checked),
       )
     OrderedListItem(spread~, marker~, task~) =>
       NodeView::OrderedListItem(
         spread~,
         marker~,
-        task_checked=task.map(task => task.checked()),
+        task_checked=task.map(task => task.checked),
       )
     CodeBlock(info~, value~) => NodeView::CodeBlock(info~, value~)
     HtmlBlock(value~) => NodeView::HtmlBlock(value~)

@@ -81,7 +81,7 @@ fn current_parser_subset_source() -> String {
 
 ///|
 fn origin_source(source : String, origin : @ir.Origin) -> String {
-  source[origin.start():origin.end()].to_owned()
+  source[origin.start:origin.end].to_owned()
 }
 
 ///|
@@ -106,8 +106,8 @@ test "experimental MarkdownIR: heading lowers with origin and Block adapter" {
     source,
   )
   inspect(ir_kind_tag(ir), content="Document")
-  inspect(ir.origin().start(), content="0")
-  inspect(ir.origin().end(), content="8")
+  inspect(ir.origin().start, content="0")
+  inspect(ir.origin().end, content="8")
   match ir.children() {
     [heading] => {
       inspect(ir_kind_tag(heading), content="Heading")
@@ -409,8 +409,8 @@ test "experimental MarkdownIR: child syntax lowering keeps document-relative esc
         second,
       )
       inspect(ir_kind_tag(ir), content="Paragraph")
-      inspect(ir.origin().start(), content="11")
-      inspect(ir.origin().end(), content="22")
+      inspect(ir.origin().start, content="11")
+      inspect(ir.origin().end, content="22")
       match ir.children() {
         [text] => {
           inspect(ir_kind_tag(text), content="Text")
@@ -418,8 +418,8 @@ test "experimental MarkdownIR: child syntax lowering keeps document-relative esc
             Some(value) => inspect(value, content="*literal*")
             None => inspect("missing", content="escaped literal text")
           }
-          inspect(text.origin().start(), content="11")
-          inspect(text.origin().end(), content="21")
+          inspect(text.origin().start, content="11")
+          inspect(text.origin().end, content="21")
           inspect(origin_source(source, text.origin()), content="\\*literal*")
           inspect(text.diagnostics().length(), content="0")
         }
@@ -1561,8 +1561,8 @@ test "experimental MarkdownIR: local transform rewrites empty closed code fence"
     [code_block] =>
       match code_block.content_origin() {
         Some(origin) => {
-          inspect(origin.start(), content="4")
-          inspect(origin.end(), content="4")
+          inspect(origin.start, content="4")
+          inspect(origin.end, content="4")
           let result = @ir.local_transform_rewrite(
             ir,
             source,
@@ -1597,8 +1597,8 @@ test "experimental MarkdownIR: local transform rewrites empty unclosed code fenc
     [code_block] =>
       match code_block.content_origin() {
         Some(origin) => {
-          inspect(origin.start(), content="4")
-          inspect(origin.end(), content="4")
+          inspect(origin.start, content="4")
+          inspect(origin.end, content="4")
           let result = @ir.local_transform_rewrite(
             ir,
             source,
@@ -1633,8 +1633,8 @@ test "experimental MarkdownIR: local transform rewrites empty EOF code fence" {
     [code_block] =>
       match code_block.content_origin() {
         Some(origin) => {
-          inspect(origin.start(), content="3")
-          inspect(origin.end(), content="3")
+          inspect(origin.start, content="3")
+          inspect(origin.end, content="3")
           let result = @ir.local_transform_rewrite(
             ir,
             source,
@@ -1964,8 +1964,8 @@ test "experimental MarkdownIR: link label origin excludes brackets" {
         [link] =>
           match link.label_origin() {
             Some(origin) => {
-              inspect(origin.start(), content="1")
-              inspect(origin.end(), content="6")
+              inspect(origin.start, content="1")
+              inspect(origin.end, content="6")
             }
             None => inspect("missing", content="link label origin")
           }
@@ -1987,8 +1987,8 @@ test "experimental MarkdownIR: formatted link label origin includes delimiters" 
         [link] =>
           match link.label_origin() {
             Some(origin) => {
-              inspect(origin.start(), content="1")
-              inspect(origin.end(), content="10")
+              inspect(origin.start, content="1")
+              inspect(origin.end, content="10")
             }
             None => inspect("missing", content="formatted link label origin")
           }
@@ -2368,12 +2368,12 @@ test "experimental MarkdownIR: checked and compatibility roots stay distinct" {
   )
   match document.children() {
     [paragraph] => {
-      assert_eq(
+      assert_true(
         @ir.canonical_format_checked(
           @diagnostic.SourceId("markdown-ir-test-document"),
           paragraph,
-        ),
-        Err(ExpectedDocument),
+        )
+        is Err(ExpectedDocument),
       )
       assert_eq(
         @ir.canonical_format(
@@ -2398,8 +2398,7 @@ test "experimental MarkdownIR: checked formatter rejects opaque compatibility in
       @diagnostic.SourceId("markdown-ir-test-document"),
       document,
     ) {
-    Err(OpaqueNode(kind, Some(_))) =>
-      assert_eq(kind, @ir.CanonicalOpaqueKind::Raw)
+    Err(OpaqueNode(Raw, Some(_))) => ()
     other =>
       fail("expected checked opaque rejection, got " + @debug.to_string(other))
   }

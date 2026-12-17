@@ -2,7 +2,7 @@
 /// Opaque MarkdownIR kinds that the checked canonical formatter cannot prove
 /// semantically round-trippable.
 #derive(Eq, Debug)
-pub(all) enum CanonicalOpaqueKind {
+pub enum CanonicalOpaqueKind {
   Raw
   Recovered
   Unsupported
@@ -11,7 +11,7 @@ pub(all) enum CanonicalOpaqueKind {
 ///|
 /// Structured failure returned by checked canonical MarkdownIR formatting.
 #derive(Eq, Debug)
-pub(all) enum CanonicalFormatFailure {
+pub enum CanonicalFormatFailure {
   ExpectedDocument
   OpaqueNode(CanonicalOpaqueKind, Origin?)
   Unrepresentable
@@ -42,9 +42,9 @@ fn CanonicalFormatFailure::diagnostic(
       match origin {
         Some(origin) => {
           buf.write_string(" at ")
-          buf.write_string(origin.start().to_string())
+          buf.write_string(origin.start.to_string())
           buf.write_string("..")
-          buf.write_string(origin.end().to_string())
+          buf.write_string(origin.end.to_string())
         }
         None => ()
       }
@@ -166,7 +166,7 @@ fn markdown_ir_canonical_semantic(
       match markdown_ir_canonical_semantic_children(children) {
         Some(children) =>
           Some(
-            SemanticListItem(children, spread, task.map(task => task.checked())),
+            SemanticListItem(children, spread, task.map(task => task.checked)),
           )
         None => None
       }
@@ -177,7 +177,7 @@ fn markdown_ir_canonical_semantic(
             SemanticOrderedListItem(
               children,
               spread,
-              task.map(task => task.checked()),
+              task.map(task => task.checked),
             ),
           )
         None => None
@@ -779,7 +779,7 @@ fn markdown_ir_canonical_candidate_list_item_flow(
   buf.write_string(marker_text)
   buf.write_char(' ')
   match task {
-    Some(task) => buf.write_string(if task.checked() { "[x] " } else { "[ ] " })
+    Some(task) => buf.write_string(if task.checked { "[x] " } else { "[ ] " })
     None => ()
   }
   match children {

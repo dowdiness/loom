@@ -80,7 +80,7 @@ test "MarkdownNode remains valid after its document goes out of scope" {
     let document = @markdown.parse("detached\n")
     document.root()
   }
-  assert_eq(root.view(), @markdown.NodeView::Document)
+  assert_true(root.view() is Document)
   match root.children()[0].children()[0].view() {
     Text(value="detached") => ()
     other => fail("expected detached text, got " + @debug.to_string(other))

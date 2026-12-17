@@ -1,4 +1,12 @@
 ///|
+pub using @ir {
+  type Extensions,
+  type LinkReferenceForm,
+  type AutolinkKind,
+  type HardBreakSurface,
+}
+
+///|
 /// A detached Markdown document from one complete parser snapshot.
 ///
 /// The document owns source text, diagnostics, and its complete semantic root.
@@ -155,7 +163,7 @@ pub fn Document::source_span(
   }
   let origin = node.node.origin()
   let range = try
-    @diagnostic.TextRange::from_offsets(origin.start(), origin.end())
+    @diagnostic.TextRange::from_offsets(origin.start, origin.end)
   catch {
     _ => abort("invalid retained Markdown node origin")
   } noraise {

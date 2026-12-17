@@ -108,10 +108,10 @@ fn quoted_ownership_assert_ir_origin(
   fragment : String,
 ) -> Unit raise {
   let origin = node.origin()
-  assert_true(origin.start() >= 0)
-  assert_true(origin.end() <= source.length())
-  assert_true(origin.start() < origin.end())
-  assert_true(source[origin.start():origin.end()].contains(fragment))
+  assert_true(origin.start >= 0)
+  assert_true(origin.end <= source.length())
+  assert_true(origin.start < origin.end)
+  assert_true(source[origin.start:origin.end].contains(fragment))
 }
 
 ///|
@@ -202,22 +202,22 @@ test "issue 966 quoted-list ownership matches CommonMark HTML and CST" {
       "20-nested-list" => {
         let item = first_descendant_of_kind(ir, "ListItem").unwrap()
         let nested = first_descendant_of_kind(item, "UnorderedList").unwrap()
-        assert_true(item.origin().start() < nested.origin().start())
-        assert_true(nested.origin().end() <= item.origin().end())
+        assert_true(item.origin().start < nested.origin().start)
+        assert_true(nested.origin().end <= item.origin().end)
         quoted_ownership_assert_ir_origin(source, nested, "nested")
       }
       "21-heading" => {
         let item = first_descendant_of_kind(ir, "ListItem").unwrap()
         let heading = first_descendant_of_kind(item, "Heading").unwrap()
-        assert_true(item.origin().start() < heading.origin().start())
-        assert_true(heading.origin().end() <= item.origin().end())
+        assert_true(item.origin().start < heading.origin().start)
+        assert_true(heading.origin().end <= item.origin().end)
         quoted_ownership_assert_ir_origin(source, heading, "heading")
       }
       "23-fenced-code" => {
         let item = first_descendant_of_kind(ir, "ListItem").unwrap()
         let code = first_descendant_of_kind(item, "CodeBlock").unwrap()
-        assert_true(item.origin().start() < code.origin().start())
-        assert_true(code.origin().end() <= item.origin().end())
+        assert_true(item.origin().start < code.origin().start)
+        assert_true(code.origin().end <= item.origin().end)
         quoted_ownership_assert_ir_origin(source, code, "code")
       }
       "28-second-paragraph" => {
@@ -228,8 +228,8 @@ test "issue 966 quoted-list ownership matches CommonMark HTML and CST" {
       "29-nested-ordered-list" => {
         let item = first_descendant_of_kind(ir, "ListItem").unwrap()
         let nested = first_descendant_of_kind(item, "OrderedList").unwrap()
-        assert_true(item.origin().start() < nested.origin().start())
-        assert_true(nested.origin().end() <= item.origin().end())
+        assert_true(item.origin().start < nested.origin().start)
+        assert_true(nested.origin().end <= item.origin().end)
         quoted_ownership_assert_ir_origin(source, nested, "1. b")
       }
       "26-quote-exits-list-with-list" | "27-quote-exits-list-with-paragraph" =>

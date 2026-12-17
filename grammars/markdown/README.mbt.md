@@ -10,20 +10,20 @@ semantic document.
 pub fn parse(
   source : String,
   source_id? : @diagnostic.SourceId,
-  extensions? : @ir.Extensions,
+  extensions? : Extensions,
 ) -> Document
 
 pub struct IncrementalParser { /* opaque */ }
 pub fn IncrementalParser::IncrementalParser(
   source : String,
   source_id? : @diagnostic.SourceId,
-  extensions? : @ir.Extensions,
+  extensions? : Extensions,
 ) -> IncrementalParser
 pub fn IncrementalParser::update(
   IncrementalParser,
   source : String,
   changes? : @text_change.ChangeSet,
-) -> Unit raise
+) -> Unit raise UpdateError
 pub fn IncrementalParser::snapshot(IncrementalParser) -> Document
 
 pub fn Document::root(Document) -> Node
@@ -31,7 +31,7 @@ pub fn Document::diagnostics(Document) -> @loom.DiagnosticSet
 pub fn Document::source_span(Document, Node) -> @diagnostic.SourceSpan?
 pub fn Document::html(Document) -> String
 pub fn Node::view(Node) -> NodeView
-pub fn Node::children(Node) -> Array[Node]
+pub fn Node::children(Node) -> ReadOnlyArray[Node]
 ```
 
 `parse(source)` uses a document-local `SourceId("markdown")`; pass an explicit

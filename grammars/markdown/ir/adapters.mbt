@@ -98,10 +98,10 @@ fn markdown_ir_legacy_destination(
       match surface.form {
         LinkReferenceForm::Inline =>
           match surface.target_origin {
-            Some(origin) => source[origin.start():origin.end()].to_owned()
+            Some(origin) => source[origin.start:origin.end].to_owned()
             None =>
               match ir.destination_origin() {
-                Some(origin) => source[origin.start():origin.end()].to_owned()
+                Some(origin) => source[origin.start:origin.end].to_owned()
                 None => destination
               }
           }
@@ -166,8 +166,8 @@ fn markdown_ir_legacy_text_around_soft_break(
   let mut result = value
   match previous {
     Some(previous) if previous.node is SoftBreak(_) => {
-      let start = previous.origin().end()
-      let end = child.origin().start()
+      let start = previous.origin().end
+      let end = child.origin().start
       if start <= end {
         let prefix = source[start:end].to_owned()
         result = prefix + result
@@ -180,8 +180,8 @@ fn markdown_ir_legacy_text_around_soft_break(
   }
   match next {
     Some(next) if next.node is SoftBreak(_) => {
-      let start = child.origin().end()
-      let end = next.origin().start()
+      let start = child.origin().end
+      let end = next.origin().start
       if start <= end {
         let suffix = source[start:end].to_owned()
         result = result + suffix
@@ -204,7 +204,7 @@ fn markdown_ir_legacy_bracket(
   match child.node {
     Text(text) | Raw(text, _) | Recovered(text, _) =>
       text == value &&
-      source[child.origin().start():child.origin().end()] == value
+      source[child.origin().start:child.origin().end] == value
     _ => false
   }
 }
@@ -253,12 +253,12 @@ fn markdown_ir_legacy_unresolved_full_reference_children(
             label_children.push(children[label_index])
           }
           let label_origin = Origin(
-            start=opener.origin().end(),
-            end=children[label_end].origin().start(),
+            start=opener.origin().end,
+            end=children[label_end].origin().start,
           )
           let reference_origin = Origin(
-            start=children[label_end + 1].origin().end(),
-            end=children[reference_end].origin().start(),
+            start=children[label_end + 1].origin().end,
+            end=children[reference_end].origin().start,
           )
           let link = Node::link_with_metadata(
             label_children,
@@ -266,8 +266,8 @@ fn markdown_ir_legacy_unresolved_full_reference_children(
             None,
             LinkReferenceForm::FullReference,
             Origin(
-              start=opener.origin().start(),
-              end=children[reference_end].origin().end(),
+              start=opener.origin().start,
+              end=children[reference_end].origin().end,
             ),
             Some(label_origin),
             Some(reference_origin),
@@ -300,20 +300,20 @@ fn markdown_ir_legacy_text_parts(
 ) -> Array[Node] {
   let parts : Array[Node] = []
   let origin = child.origin()
-  let raw = source[origin.start():origin.end()].to_owned()
+  let raw = source[origin.start:origin.end].to_owned()
   if value.length() > 1 &&
     raw.contains("[") &&
     raw.get_char(raw.length() - 1) is Some(']') &&
     value.get_char(value.length() - 1) is Some(']') {
-    let split = origin.end() - 1
+    let split = origin.end - 1
     parts.push(
       Node::text(
         value[0:value.length() - 1].to_owned(),
-        Origin(start=origin.start(), end=split),
+        Origin(start=origin.start, end=split),
       ),
     )
     parts.push(
-      Node::text("]", Origin(start=split, end=origin.end())),
+      Node::text("]", Origin(start=split, end=origin.end)),
     )
   } else {
     parts.push(child)
@@ -518,11 +518,11 @@ fn markdown_ir_legacy_list_prefix(item : Node, source : String) -> String {
   match item.content_origin() {
     Some(content_origin) => {
       let item_origin = item.origin()
-      let item_source = source[item_origin.start():item_origin.end()].to_owned()
+      let item_source = source[item_origin.start:item_origin.end].to_owned()
       match @line_metrics.list_marker_body_end_offset(item_source, ordered~) {
         Some(marker_end) => {
-          let prefix_start = item_origin.start() + marker_end
-          let content_start = content_origin.start()
+          let prefix_start = item_origin.start + marker_end
+          let content_start = content_origin.start
           if prefix_start < content_start {
             let prefix = source[prefix_start:content_start].to_owned()
             if prefix.length() > 0 {
@@ -594,7 +594,7 @@ fn markdown_ir_legacy_block_text(
   source : String,
   origin : Origin,
 ) -> String {
-  trim_trailing_line_ending(source[origin.start():origin.end()].to_owned())
+  trim_trailing_line_ending(source[origin.start:origin.end].to_owned())
 }
 
 ///|
@@ -604,7 +604,7 @@ fn markdown_ir_require_source_origin(
 ) -> Unit {
   match origin {
     Some(origin) => {
-      guard origin.end() <= source_length else {
+      guard origin.end <= source_length else {
         abort("MarkdownIR Block projection source does not cover IR origin")
       }
     }
@@ -633,7 +633,7 @@ fn markdown_ir_require_source_coverage(
     ListItem(_, _, _, _, Some(task))
     | OrderedListItem(_, _, _, _, Some(task)) =>
       markdown_ir_require_source_origin(
-        Some(task.marker_origin()),
+        Some(task.marker_origin),
         source_length,
       )
     _ => ()
@@ -768,7 +768,7 @@ pub fn to_block(ir : Node) -> @ast.Block {
 
 ///|
 fn origin_json(origin : Origin) -> Json {
-  { "start": origin.start(), "end": origin.end() }
+  { "start": origin.start, "end": origin.end }
 }
 
 ///|
@@ -792,10 +792,10 @@ fn unist_position_json(
   origin : Origin,
   line_index : @diagnostic.LineIndex,
 ) -> Json {
-  let range = line_index.line_range(origin.start(), origin.end())
+  let range = line_index.line_range(origin.start, origin.end)
   {
-    "start": unist_point_json(range.start, origin.start()),
-    "end": unist_point_json(range.end, origin.end()),
+    "start": unist_point_json(range.start, origin.start),
+    "end": unist_point_json(range.end, origin.end),
   }
 }
 
@@ -810,9 +810,9 @@ fn origin_without_trailing_line_endings(
   origin : Origin,
   source : String,
 ) -> Origin {
-  let mut trimmed_end = origin.end()
-  while trimmed_end > origin.start() {
-    let text = source_slice_between(source, origin.start(), trimmed_end)
+  let mut trimmed_end = origin.end
+  while trimmed_end > origin.start {
+    let text = source_slice_between(source, origin.start, trimmed_end)
     if text.has_suffix("\r\n") {
       trimmed_end = trimmed_end - 2
     } else if text.has_suffix("\r") || text.has_suffix("\n") {
@@ -821,7 +821,7 @@ fn origin_without_trailing_line_endings(
       break
     }
   }
-  Origin(start=origin.start(), end=trimmed_end)
+  Origin(start=origin.start, end=trimmed_end)
 }
 
 ///|
@@ -832,12 +832,12 @@ fn code_fence_close_marker_end(
   match
     @line_metrics.code_fence_close_line_start(
       source,
-      origin.start(),
-      origin.end(),
+      origin.start,
+      origin.end,
     ) {
     Some(line_start) =>
       Some(
-        @line_metrics.line_end_offset(source, line_start, limit=origin.end()),
+        @line_metrics.line_end_offset(source, line_start, limit=origin.end),
       )
     None => None
   }
@@ -849,7 +849,7 @@ fn code_block_mdast_position_origin(
   source : String,
 ) -> Origin {
   match code_fence_close_marker_end(origin, source) {
-    Some(end) => Origin(start=origin.start(), end~)
+    Some(end) => Origin(start=origin.start, end~)
     None => origin
   }
 }
@@ -915,7 +915,7 @@ fn mdast_json_with_optional_checked(
   guard task is Some(task) else { return json }
   match json {
     Object(fields) => {
-      fields.set("checked", Json::boolean(task.checked()))
+      fields.set("checked", Json::boolean(task.checked))
       Json::object(fields)
     }
     _ => json
@@ -1138,7 +1138,7 @@ pub fn to_mdast_json_with_positions(
   ir : Node,
   source : String,
 ) -> Json {
-  guard ir.origin().end() <= source.length() else {
+  guard ir.origin().end <= source.length() else {
     abort("MarkdownIR position export source does not cover IR origin")
   }
   markdown_ir_to_mdast_json(

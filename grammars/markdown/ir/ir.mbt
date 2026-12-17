@@ -4,10 +4,11 @@
 /// Offsets are half-open UTF-16 code-unit source ranges, matching
 /// `@seam.SyntaxNode::start` / `end`. Origins point back to the original
 /// source; MarkdownIR does not copy CST tokens or trivia.
+#valtype
 #derive(Eq, Debug)
 pub struct Origin {
-  priv start : Int32
-  priv end : Int32
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -17,16 +18,6 @@ fn Origin::Origin(
 ) -> Origin {
   guard start >= 0 && start <= end else { abort("invalid MarkdownIR origin") }
   { start, end, }
-}
-
-///|
-pub fn Origin::start(self : Origin) -> Int32 {
-  self.start
-}
-
-///|
-pub fn Origin::end(self : Origin) -> Int32 {
-  self.end
 }
 
 ///|
@@ -45,7 +36,7 @@ pub(all) enum LinkReferenceForm {
 /// These origins identify semantic source regions. Exact punctuation and
 /// trivia remain the responsibility of the CST and source text.
 #derive(Eq, Debug)
-pub(all) struct LinkSurface {
+pub struct LinkSurface {
   form : LinkReferenceForm
   label_origin : Origin?
   reference_label_origin : Origin?
@@ -63,10 +54,11 @@ pub(all) enum AutolinkKind {
 
 ///|
 /// semantic state and source marker for a GFM task list item.
+#valtype
 #derive(Eq, Debug)
 pub struct Task {
-  priv checked : Bool
-  priv marker_origin : Origin
+  checked : Bool
+  marker_origin : Origin
 }
 
 ///|
@@ -75,16 +67,6 @@ fn Task::Task(
   marker_origin~ : Origin,
 ) -> Task {
   { checked, marker_origin, }
-}
-
-///|
-pub fn Task::checked(self : Task) -> Bool {
-  self.checked
-}
-
-///|
-pub fn Task::marker_origin(self : Task) -> Origin {
-  self.marker_origin
 }
 
 ///|
@@ -102,7 +84,7 @@ pub(all) enum HardBreakSurface {
 /// available through their common `MarkdownIR` accessors instead of being
 /// repeated in every variant.
 #derive(Eq, Debug)
-pub(all) enum View {
+pub enum View {
   Document
   Heading(depth~ : Int32)
   Paragraph
@@ -798,8 +780,8 @@ fn recovery_diagnostic(
   origin : Origin,
 ) -> @diagnostic.Diagnostic {
   let range = try! @diagnostic.TextRange::from_offsets(
-    origin.start(),
-    origin.end(),
+    origin.start,
+    origin.end,
   )
   @diagnostic.Diagnostic::Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("parser"),
@@ -848,7 +830,7 @@ fn span_origin_of_children(children : Array[Node]) -> Origin? {
       // Safe: the match arm guarantees children is non-empty.
       let last = children.last().unwrap()
       Some(
-        Origin(start=first.origin().start(), end=last.origin().end()),
+        Origin(start=first.origin().start, end=last.origin().end),
       )
     }
   }
@@ -883,7 +865,7 @@ fn source_slice_between(source : String, start : Int32, end : Int32) -> String {
 
 ///|
 fn source_slice(source : String, origin : Origin) -> String {
-  source_slice_between(source, origin.start(), origin.end())
+  source_slice_between(source, origin.start, origin.end)
 }
 
 ///|

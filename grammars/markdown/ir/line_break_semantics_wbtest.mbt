@@ -22,7 +22,7 @@ test "line breaks: MarkdownIR owns typed soft and hard surfaces with origins" {
     [soft_paragraph, spaces_paragraph, slash_paragraph] => {
       match soft_paragraph.children() {
         [_, { node: SoftBreak(Some(origin)), .. }, _] =>
-          inspect(source[origin.start():origin.end()].to_owned(), content="\n")
+          inspect(source[origin.start:origin.end].to_owned(), content="\n")
         _ => fail("expected an explicit soft break")
       }
       match spaces_paragraph.children() {
@@ -35,7 +35,7 @@ test "line breaks: MarkdownIR owns typed soft and hard surfaces with origins" {
           _,
         ] =>
           inspect(
-            source[origin.start():origin.end()].to_owned(),
+            source[origin.start:origin.end].to_owned(),
             content="  \n",
           )
         _ => fail("expected a trailing-space hard break")
@@ -47,7 +47,7 @@ test "line breaks: MarkdownIR owns typed soft and hard surfaces with origins" {
           _,
         ] =>
           inspect(
-            source[origin.start():origin.end()].to_owned(),
+            source[origin.start:origin.end].to_owned(),
             content="\\\n",
           )
         _ => fail("expected a backslash hard break")

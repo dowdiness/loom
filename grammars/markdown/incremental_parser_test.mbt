@@ -3,7 +3,7 @@ test "IncrementalParser snapshots its initial source" {
   let parser = @markdown.IncrementalParser::IncrementalParser("first\n")
   let document = parser.snapshot()
   assert_eq(document.source(), "first\n")
-  assert_eq(document.root().view(), @markdown.NodeView::Document)
+  assert_true(document.root().view() is Document)
 }
 
 ///|

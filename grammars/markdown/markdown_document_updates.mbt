@@ -47,8 +47,8 @@ pub fn DocumentUpdates::document_update(
   guard nodes.length() == matches.length() else {
     abort("Markdown document update block count mismatch")
   }
-  let blocks = nodes.mapi((index, node) => {
-    node,
+  let blocks = Array::makei(nodes.length(), index => {
+    node: nodes[index],
     matched_previous_block_index: matches[index],
   })
   let sequence = self.next_sequence
