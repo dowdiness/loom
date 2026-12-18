@@ -79,7 +79,7 @@ fn role_span_to_json(span : RoleSpan) -> Json {
 
 ///|
 /// Convert typed Markdown role spans to an ordered JSON array.
-pub fn export_json(spans : Array[RoleSpan]) -> Json {
+pub fn export_json(spans : ArrayView[RoleSpan]) -> Json {
   Json::array(spans.map(fn(span) { role_span_to_json(span) }))
 }
 
@@ -258,8 +258,7 @@ fn link_role_spans_iter(
           None => ()
         }
         previous_direct_token_kind = Some(kind)
-        if phase == LinkPhase::Label &&
-          kind == @syntax.RightBracketToken {
+        if phase == LinkPhase::Label && kind == @syntax.RightBracketToken {
           phase = LinkPhase::AfterLabel
         }
       }
@@ -324,8 +323,10 @@ fn coalesce_emphasis_delimiter_spans(
 /// Spans use the source-backed UTF-16 token ranges. Trivia and synthetic
 /// zero-width recovery tokens are omitted; source-backed recovery tokens keep
 /// the parser's existing error provenance without consulting diagnostics.
-pub fn project(syntax : @seam.SyntaxNode) -> Array[RoleSpan] {
-  coalesce_emphasis_delimiter_spans(role_spans_iter(syntax).to_array())
+pub fn project(syntax : @seam.SyntaxNode) -> ReadOnlyArray[RoleSpan] {
+  ReadOnlyArray::from_array(
+    coalesce_emphasis_delimiter_spans(role_spans_iter(syntax).to_array()),
+  )
 }
 
 ///|

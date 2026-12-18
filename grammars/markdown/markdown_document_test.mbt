@@ -193,7 +193,7 @@ test "direct MarkdownIR lowering opts in to task-list semantics" {
   assert_true(
     @ir.to_mdast_json(task_list).stringify().contains("\"checked\":true"),
   )
-  assert_eq(@ir.canonical_format(source_id, task_list), "- [x] done")
+  assert_eq(@ir.canonical_format(task_list), "- [x] done")
 }
 
 ///|
@@ -234,7 +234,7 @@ test "MarkdownSemanticRead exposes an unchecked GFM task list item" {
     @ir.to_html(read.root()),
     "<ul>\n<li><input type=\"checkbox\" disabled=\"\" /> todo</li>\n</ul>\n",
   )
-  assert_eq(@ir.canonical_format(source_id, read.root()), "- [ ] todo")
+  assert_eq(@ir.canonical_format(read.root()), "- [ ] todo")
 }
 
 ///|
@@ -724,4 +724,66 @@ test "MarkdownDocumentUpdates agrees with fresh parse across task-marker toggles
     markdown_document_test_collect_task_states(fresh.root(), states)
     assert_eq(states, [expected_checked])
   }
+}
+
+///|
+test "Document::canonical_format formats clean documents and re-exports failure types" {
+  let doc = @markdown.parse("#  Hello   *world*\n")
+  assert_eq(doc.canonical_format(), "# Hello   *world*")
+
+  let task_doc = @markdown.parse(
+    "- [x] done\n",
+    extensions=@markdown.Extensions::task_list(),
+  )
+  assert_eq(task_doc.canonical_format(), "- [x] done")
+
+  let outcome : Result[String, @markdown.CanonicalFormatFailure] = Ok(
+    @ir.canonical_format(doc.root().children()[0]),
+  ) catch {
+    err => Err(err)
+  }
+  match outcome {
+    Err(ExpectedDocument) => ()
+    _ => fail("expected ExpectedDocument for non-document root")
+  }
+}
+
+///|
+test "Selection::text and Selection::span read exact slices and spans" {
+  let source_id = @diagnostic.SourceId("selection-read-test")
+  let source = "See [docs](https://example.com \"Guide\").\n"
+  let doc = @markdown.parse(source, source_id~)
+  let paragraph = doc.root().children()[0]
+  let link = paragraph.children()[1]
+
+  let whole = doc.selection(link, WholeNode).unwrap()
+  assert_eq(whole.text(), "[docs](https://example.com \"Guide\")")
+  assert_eq(Some(whole.span()), doc.source_span(link))
+
+  let content = doc.selection(link, Content).unwrap()
+  assert_eq(content.text(), "docs")
+  assert_eq(content.span().source_id(), source_id)
+  assert_eq(content.span().range().start().value(), 5)
+  assert_eq(content.span().range().end().value(), 9)
+
+  let dest = doc.selection(link, Destination).unwrap()
+  assert_eq(dest.text(), "https://example.com")
+  assert_eq(dest.span().range().start().value(), 11)
+  assert_eq(dest.span().range().end().value(), 30)
+
+  let title = doc.selection(link, Title).unwrap()
+  assert_eq(title.text(), "Guide")
+  assert_eq(title.span().range().start().value(), 32)
+  assert_eq(title.span().range().end().value(), 37)
+
+  let autolink_doc = @markdown.parse(
+    "Visit <https://example.com/a>.\n",
+    source_id~,
+  )
+  let autolink = autolink_doc.root().children()[0].children()[1]
+  let display = autolink_doc.selection(autolink, AutolinkDisplay).unwrap()
+  assert_eq(display.text(), "https://example.com/a")
+  assert_eq(display.span().source_id(), source_id)
+  assert_eq(display.span().range().start().value(), 7)
+  assert_eq(display.span().range().end().value(), 28)
 }

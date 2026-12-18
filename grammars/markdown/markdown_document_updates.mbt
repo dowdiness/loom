@@ -79,9 +79,10 @@ pub fn DocumentUpdates::document_update(
     }
     _ => ()
   }
-  let (ir, matches) = self.updater.update(snapshot)
-  let document = document_from_snapshot(snapshot, ir)
+  let update = self.updater.update(snapshot)
+  let document = document_from_snapshot(snapshot, update.root)
   let nodes = document.root().children()
+  let matches = update.matched_previous_block_indices
   guard nodes.length() == matches.length() else {
     abort("Markdown document update block count mismatch")
   }

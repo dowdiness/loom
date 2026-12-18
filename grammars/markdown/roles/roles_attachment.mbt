@@ -7,13 +7,13 @@
 /// A GC-rooted role-span projection attached to a Markdown reactive parser.
 pub struct RoleSpansAttachment {
   priv scope : @incr.Scope
-  priv watch : @incr.Watch[Array[RoleSpan]]
+  priv watch : @incr.Watch[ReadOnlyArray[RoleSpan]]
 }
 
 ///|
 fn RoleSpansAttachment::RoleSpansAttachment(
   scope~ : @incr.Scope,
-  watch~ : @incr.Watch[Array[RoleSpan]],
+  watch~ : @incr.Watch[ReadOnlyArray[RoleSpan]],
 ) -> RoleSpansAttachment {
   { scope, watch, }
 }
@@ -35,11 +35,11 @@ pub fn attach(parser : @reactive.ReactiveParser) -> RoleSpansAttachment {
 }
 
 ///|
-/// Read the latest parser-backed Markdown role spans as a defensive copy.
+/// Read the latest parser-backed Markdown role spans.
 pub fn RoleSpansAttachment::spans(
   self : RoleSpansAttachment,
-) -> Array[RoleSpan] {
-  self.watch.read_or_abort().copy()
+) -> ReadOnlyArray[RoleSpan] {
+  self.watch.read_or_abort()
 }
 
 ///|

@@ -28,6 +28,7 @@ pub fn UpdateError::to_repr(Self) -> @debug.Repr
 pub struct Document {
   // private fields
 }
+pub fn Document::canonical_format(Self) -> String raise @ir.CanonicalFormatFailure
 pub fn Document::diagnostics(Self) -> @loom.DiagnosticSet
 pub fn Document::html(Self) -> String
 pub fn Document::html_checked(Self, @ir.RawHtmlPolicy) -> String raise @ir.HtmlRenderError
@@ -70,6 +71,8 @@ pub struct Selection {
   // private fields
 }
 pub fn Selection::rewrite(Self, String) -> String
+pub fn Selection::span(Self) -> @diagnostic.SourceSpan
+pub fn Selection::text(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub(all) enum SelectionKind {
@@ -83,13 +86,21 @@ pub fn SelectionKind::equal(Self, Self) -> Bool
 pub fn SelectionKind::not_equal(Self, Self) -> Bool
 pub fn SelectionKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct TopLevelBlock {
   node : @ir.Node
   matched_previous_block_index : Int32?
 }
+pub fn TopLevelBlock::equal(Self, Self) -> Bool
+pub fn TopLevelBlock::not_equal(Self, Self) -> Bool
+pub fn TopLevelBlock::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 pub using @ir {type AutolinkKind}
+
+pub using @ir {type CanonicalFormatFailure}
+
+pub using @ir {type CanonicalOpaqueKind}
 
 pub using @ir {type Extensions}
 

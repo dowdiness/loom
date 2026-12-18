@@ -635,10 +635,7 @@ test "markdown ir: adjacent nested marker boundary stays in list item flow" {
             ),
           )
           inspect(
-            @ir.canonical_format(
-              @diagnostic.SourceId("markdown-ir-test-document"),
-              ir,
-            ),
+            @ir.canonical_format(ir),
             content="- parent\n  - child\n  + child2",
           )
           assert_markdown_ir_block_matches_direct_parse(source)
@@ -675,13 +672,7 @@ test "markdown ir: multi-item nested list lowers as one flow child" {
                   #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a"}]},{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"b"}]}]},{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"c"}]}]}]}]}]}]}
                 ),
               )
-              inspect(
-                @ir.canonical_format(
-                  @diagnostic.SourceId("markdown-ir-test-document"),
-                  ir,
-                ),
-                content="- a\n  - b\n  - c",
-              )
+              inspect(@ir.canonical_format(ir), content="- a\n  - b\n  - c")
               assert_markdown_ir_block_matches_direct_parse(source)
             }
             _ =>
@@ -726,13 +717,7 @@ test "markdown ir: outdented marker resumes top-level list after nested flow" {
               #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a"}]},{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"b"}]}]}]}]},{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"c"}]}]}]}]}
             ),
           )
-          inspect(
-            @ir.canonical_format(
-              @diagnostic.SourceId("markdown-ir-test-document"),
-              ir,
-            ),
-            content="- a\n  - b\n- c",
-          )
+          inspect(@ir.canonical_format(ir), content="- a\n  - b\n- c")
           assert_markdown_ir_block_matches_direct_parse(source)
         }
         _ => inspect("unexpected list children", content="two items")
@@ -1808,10 +1793,7 @@ test "markdown ir: canonical format preserves hard breaks" {
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  let canonical = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
-    ir,
-  )
+  let canonical = @ir.canonical_format(ir)
   inspect(canonical, content="aaa     \nbbb")
   inspect(
     @ir.to_html(ir),
@@ -1837,13 +1819,7 @@ test "markdown ir: canonical format preserves hard breaks" {
     canonical,
   )
   inspect(@ir.to_html(reparsed), content="<p>aaa<br />\nbbb</p>\n")
-  inspect(
-    @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
-      reparsed,
-    ),
-    content=canonical,
-  )
+  inspect(@ir.canonical_format(reparsed), content=canonical)
 }
 
 ///|
@@ -1856,13 +1832,7 @@ test "markdown ir: inline delimiter close flushes pending breaks" {
     @ir.to_html(strong_hard),
     content="<p><strong>foo<br />\nbar</strong></p>\n",
   )
-  inspect(
-    @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
-      strong_hard,
-    ),
-    content="**foo  \nbar**",
-  )
+  inspect(@ir.canonical_format(strong_hard), content="**foo  \nbar**")
   inspect(
     @ir.to_html(strong_hard),
     content=(
@@ -2250,10 +2220,7 @@ test "markdown ir: canonical formatter renders inline containers" {
     @diagnostic.SourceId("markdown-ir-test-document"),
     "Hello **world** and [link](u(1))\n",
   )
-  inspect(
-    @ir.canonical_format(@diagnostic.SourceId("markdown-ir-test-document"), ir),
-    content="Hello **world** and [link](u(1))",
-  )
+  inspect(@ir.canonical_format(ir), content="Hello **world** and [link](u(1))")
 }
 
 ///|
@@ -2262,10 +2229,7 @@ test "markdown ir: checked canonical formatter preserves literal marker semantic
     @diagnostic.SourceId("markdown-ir-test-document"),
     "\\*a\\*\n",
   )
-  let formatted = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
-    ir,
-  )
+  let formatted = @ir.canonical_format(ir)
   assert_eq(formatted, "\\*a\\*")
   let reparsed = markdown_ir_from_source(
     @diagnostic.SourceId("markdown-ir-test-document"),
@@ -2283,22 +2247,13 @@ fn assert_checked_canonical_round_trip(source : String) -> String raise {
     @diagnostic.SourceId("markdown-ir-test-document"),
     source,
   )
-  let formatted = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
-    intended,
-  )
+  let formatted = @ir.canonical_format(intended)
   let reparsed = markdown_ir_from_source(
     @diagnostic.SourceId("markdown-ir-test-document"),
     formatted,
   )
   assert_eq(@ir.to_html(reparsed), @ir.to_html(intended))
-  assert_eq(
-    @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
-      reparsed,
-    ),
-    formatted,
-  )
+  assert_eq(@ir.canonical_format(reparsed), formatted)
   formatted
 }
 
@@ -2335,10 +2290,7 @@ test "markdown ir: canonical formatter requires a Document root" {
   match document.children() {
     [paragraph] => {
       let result : Result[String, @ir.CanonicalFormatFailure] = Ok(
-        @ir.canonical_format(
-          @diagnostic.SourceId("markdown-ir-test-document"),
-          paragraph,
-        ),
+        @ir.canonical_format(paragraph),
       ) catch {
         err => Err(err)
       }
@@ -2354,12 +2306,7 @@ test "markdown ir: canonical formatter rejects opaque input" {
     @diagnostic.SourceId("markdown-ir-test-document"),
     "[text](url\n",
   )
-  try
-    @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
-      document,
-    )
-  catch {
+  try @ir.canonical_format(document) catch {
     @ir.CanonicalFormatFailure::OpaqueNode(Raw, Some(_)) => ()
     other => fail("expected opaque rejection, got " + @debug.to_string(other))
   } noraise {
@@ -2371,7 +2318,6 @@ test "markdown ir: canonical formatter rejects opaque input" {
 ///|
 test "markdown ir: canonical code fence exceeds content backtick run" {
   let formatted = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       "````\n```\n````\n",
@@ -2395,7 +2341,6 @@ test "markdown ir: canonical code fence exceeds content backtick run" {
 test "markdown ir: canonical inline code protects interior backticks" {
   let source = "``foo ` bar``\n"
   let canonical = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       source,
@@ -2422,7 +2367,6 @@ test "markdown ir: canonical inline code protects interior backticks" {
 test "markdown ir: canonical inline code preserves boundary spaces around backticks" {
   let source = "``  `  ``\n"
   let canonical = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       source,
@@ -2449,7 +2393,6 @@ test "markdown ir: canonical inline code preserves boundary spaces around backti
 test "markdown ir: canonical inline code keeps all and one-sided spaces" {
   let source = "`  ` ``  foo `` `` foo  ``\n"
   let canonical = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       source,
@@ -2476,7 +2419,6 @@ test "markdown ir: canonical inline code keeps all and one-sided spaces" {
 test "markdown ir: canonical inline code protects edge and maximal runs" {
   let source = "`` `foo `` `` foo` `` ```foo `` bar```\n"
   let canonical = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       source,
@@ -2502,7 +2444,6 @@ test "markdown ir: canonical inline code protects edge and maximal runs" {
 ///|
 test "markdown ir: canonical format preserves code block info string" {
   let formatted = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       "```moonbit\nlet x = 1\n```\n",
@@ -2530,10 +2471,7 @@ test "markdown ir: rewrite modes are distinguishable" {
     source,
   )
   let preserve = @ir.preserve_rewrite(ir, source)
-  let canonical = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
-    ir,
-  )
+  let canonical = @ir.canonical_format(ir)
   match ir.children() {
     [_, paragraph] =>
       match paragraph.children() {
@@ -2578,7 +2516,6 @@ test "markdown ir: Inline adapter renders raw children as text" {
 test "markdown ir: canonical formatter preserves recovered source text" {
   let source = "Hello *\n"
   let formatted = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       source,
@@ -2792,13 +2729,7 @@ test "markdown ir: canonical formatter renders rich and multiple links" {
       }
     _ => inspect("unexpected child count", content="one paragraph")
   }
-  inspect(
-    @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
-      bold_link,
-    ),
-    content="[**bold** text](url)",
-  )
+  inspect(@ir.canonical_format(bold_link), content="[**bold** text](url)")
 
   let code_link = markdown_ir_from_source(
     @diagnostic.SourceId("markdown-ir-test-document"),
@@ -2824,13 +2755,7 @@ test "markdown ir: canonical formatter renders rich and multiple links" {
       }
     _ => inspect("unexpected child count", content="one paragraph")
   }
-  inspect(
-    @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
-      code_link,
-    ),
-    content="[`code` here](url)",
-  )
+  inspect(@ir.canonical_format(code_link), content="[`code` here](url)")
 
   let multiple_links = markdown_ir_from_source(
     @diagnostic.SourceId("markdown-ir-test-document"),
@@ -2851,13 +2776,7 @@ test "markdown ir: canonical formatter renders rich and multiple links" {
       }
     _ => inspect("unexpected child count", content="one paragraph")
   }
-  inspect(
-    @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
-      multiple_links,
-    ),
-    content="[a](u1) and [b](u2)",
-  )
+  inspect(@ir.canonical_format(multiple_links), content="[a](u1) and [b](u2)")
 }
 
 ///|
@@ -2882,7 +2801,6 @@ test "markdown ir: heading preserve rewrite keeps source slices" {
 test "markdown ir: heading canonical format keeps ATX depth" {
   inspect(
     @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
       markdown_ir_from_source(
         @diagnostic.SourceId("markdown-ir-test-document"),
         "### Deep\n",
@@ -2892,7 +2810,6 @@ test "markdown ir: heading canonical format keeps ATX depth" {
   )
   inspect(
     @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
       markdown_ir_from_source(
         @diagnostic.SourceId("markdown-ir-test-document"),
         "# Shallow\n",
@@ -2936,10 +2853,7 @@ test "markdown ir: heading rewrite modes are distinguishable" {
     source,
   )
   let preserve = @ir.preserve_rewrite(ir, source)
-  let canonical = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
-    ir,
-  )
+  let canonical = @ir.canonical_format(ir)
   match ir.children() {
     [heading] =>
       match heading.content_origin() {
@@ -2998,7 +2912,6 @@ test "markdown ir: unordered list preserve rewrite keeps source slices" {
 ///|
 test "markdown ir: unordered list canonical format keeps items" {
   let formatted = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       "- one\n- two\n",
@@ -3006,7 +2919,6 @@ test "markdown ir: unordered list canonical format keeps items" {
   )
   inspect(formatted, content="- one\n- two")
   let normalized_marker_formatted = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       "* one\n* two\n",
@@ -3015,7 +2927,6 @@ test "markdown ir: unordered list canonical format keeps items" {
   inspect(normalized_marker_formatted, content="- one\n- two")
   inspect(
     @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
       markdown_ir_from_source(
         @diagnostic.SourceId("markdown-ir-test-document"),
         formatted,
@@ -3025,7 +2936,6 @@ test "markdown ir: unordered list canonical format keeps items" {
   )
 
   let boundary_formatted = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       "* one\n+ two\n",
@@ -3034,7 +2944,6 @@ test "markdown ir: unordered list canonical format keeps items" {
   inspect(boundary_formatted, content="- one\n\n+ two")
 
   let rich_formatted = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
     markdown_ir_from_source(
       @diagnostic.SourceId("markdown-ir-test-document"),
       "- **bold** item\n- `code`\n",
@@ -3043,7 +2952,6 @@ test "markdown ir: unordered list canonical format keeps items" {
   inspect(rich_formatted, content="- **bold** item\n- `code`")
   inspect(
     @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-test-document"),
       markdown_ir_from_source(
         @diagnostic.SourceId("markdown-ir-test-document"),
         rich_formatted,
@@ -3061,10 +2969,7 @@ test "markdown ir: unordered list local transform and modes are distinguishable"
     source,
   )
   let preserve = @ir.preserve_rewrite(ir, source)
-  let canonical = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-test-document"),
-    ir,
-  )
+  let canonical = @ir.canonical_format(ir)
   match ir.children() {
     [list] =>
       match list.children() {
@@ -3100,10 +3005,7 @@ test "markdown ir: nested unordered list rewrites preserve flow children" {
     source,
   )
   inspect(@ir.preserve_rewrite(ir, source), content=source)
-  inspect(
-    @ir.canonical_format(@diagnostic.SourceId("markdown-ir-test-document"), ir),
-    content="- parent\n  - child",
-  )
+  inspect(@ir.canonical_format(ir), content="- parent\n  - child")
   match ir.children() {
     [list] =>
       match list.children() {

@@ -74,6 +74,20 @@ priv struct CachedDocument {
 }
 
 ///|
+/// Result of advancing an `IncrementalUpdater` to a new parser snapshot.
+#derive(Eq, Debug)
+pub struct IncrementalUpdate {
+  root : Node
+  matched_previous_block_indices : ReadOnlyArray[Int32?]
+}
+
+///|
+pub extend IncrementalUpdate with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend IncrementalUpdate with Eq::{equal, not_equal}
+
+///|
 /// Stateful incremental IR updater that reuses unchanged top-level blocks
 /// across consecutive parser snapshots and reports safe previous-block indices.
 pub struct IncrementalUpdater {
@@ -319,7 +333,7 @@ fn validated_document_update_matches(
 pub fn IncrementalUpdater::update(
   self : IncrementalUpdater,
   snapshot : @loom.ParseSnapshot,
-) -> (Node, Array[Int32?]) {
+) -> IncrementalUpdate {
   let previous_block_count = self.previous.map(previous => {
     previous.document.children().length()
   })
@@ -331,7 +345,10 @@ pub fn IncrementalUpdater::update(
     raw_matches, previous_block_count,
   )
   self.previous = Some(next)
-  (ir, matches)
+  {
+    root: ir,
+    matched_previous_block_indices: ReadOnlyArray::from_array(matches),
+  }
 }
 
 ///|

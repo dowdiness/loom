@@ -79,15 +79,19 @@ fn contains_task_list_item(ir : Node) -> Bool {
 }
 
 ///|
+let canonical_format_source_id : @diagnostic.SourceId = @diagnostic.SourceId(
+  "<canonical-format>",
+)
+
+///|
 fn canonical_candidate_matches(
-  source_id : @diagnostic.SourceId,
   expected : CanonicalSemantic,
   markdown : String,
   extensions~ : Extensions = Extensions::none(),
 ) -> Bool {
-  let (cst, diagnostics) = @cst.parse(source_id, markdown)
+  let (cst, diagnostics) = @cst.parse(canonical_format_source_id, markdown)
   let reparsed = from_syntax(
-    source_id,
+    canonical_format_source_id,
     @seam.SyntaxNode(cst),
     diagnostics~,
     extensions~,
@@ -100,7 +104,6 @@ fn canonical_candidate_matches(
 
 ///|
 fn canonical_format_attempt(
-  source_id : @diagnostic.SourceId,
   ir : Node,
   limits : CanonicalFormatLimits,
 ) -> CanonicalFormatAttempt {
@@ -147,7 +150,6 @@ fn canonical_format_attempt(
           }
           layer_reparses = layer_reparses + 1
           if canonical_candidate_matches(
-              source_id,
               expected,
               candidate.markdown,
               extensions~,
@@ -182,9 +184,6 @@ fn canonical_format_attempt(
 /// A successful result preserves position- and surface-independent document
 /// semantics. Non-document roots, opaque nodes, unrepresentable trees, and
 /// bounded-search exhaustion return structured failures.
-pub fn canonical_format(
-  source_id : @diagnostic.SourceId,
-  ir : Node,
-) -> String raise CanonicalFormatFailure {
-  canonical_format_attempt(source_id, ir, canonical_default_limits()).into_markdown()
+pub fn canonical_format(ir : Node) -> String raise CanonicalFormatFailure {
+  canonical_format_attempt(ir, canonical_default_limits()).into_markdown()
 }

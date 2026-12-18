@@ -66,13 +66,7 @@ fn assert_markdown_property_heading_case(
     source,
   )
   inspect(@ir.preserve_rewrite(ir, source), content=source)
-  inspect(
-    @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-property-document"),
-      ir,
-    ),
-    content=marker + " " + text,
-  )
+  inspect(@ir.canonical_format(ir), content=marker + " " + text)
   match ir.children() {
     [heading] =>
       match heading.content_origin() {
@@ -86,14 +80,7 @@ fn assert_markdown_property_heading_case(
           )
           inspect(local_rewrite, content=marker + " " + replacement + "\n")
           inspect(local_rewrite != source, content="true")
-          inspect(
-            local_rewrite !=
-            @ir.canonical_format(
-              @diagnostic.SourceId("markdown-ir-property-document"),
-              ir,
-            ),
-            content="true",
-          )
+          inspect(local_rewrite != @ir.canonical_format(ir), content="true")
         }
         None => inspect("missing", content="heading content origin")
       }
@@ -117,14 +104,10 @@ fn assert_markdown_property_list_case(
     source,
   )
   inspect(@ir.preserve_rewrite(ir, source), content=source)
-  let canonical = @ir.canonical_format(
-    @diagnostic.SourceId("markdown-ir-property-document"),
-    ir,
-  )
+  let canonical = @ir.canonical_format(ir)
   inspect(canonical, content=canonical_source)
   inspect(
     @ir.canonical_format(
-      @diagnostic.SourceId("markdown-ir-property-document"),
       markdown_ir_from_source(
         @diagnostic.SourceId("markdown-ir-property-document"),
         canonical,

@@ -15,6 +15,8 @@ pub using @ir {
   type RawHtmlPolicy,
   type RawHtmlSurface,
   type HtmlRenderError,
+  type CanonicalFormatFailure,
+  type CanonicalOpaqueKind,
 }
 
 ///|
@@ -114,6 +116,15 @@ pub fn Document::to_mdast_json(self : Document) -> Json {
 }
 
 ///|
+/// Canonically format this detached Markdown document and prove the result by
+/// reparsing it through the Markdown parser and semantic lowering path.
+pub fn Document::canonical_format(
+  self : Document,
+) -> String raise @ir.CanonicalFormatFailure {
+  @ir.canonical_format(self.ir)
+}
+
+///|
 /// Preserve the exact source spelling represented by this detached document.
 pub fn Document::preserve_rewrite(self : Document) -> String {
   @ir.preserve_rewrite(self.ir, self.source)
@@ -136,6 +147,23 @@ pub(all) enum SelectionKind {
 pub struct Selection {
   priv document : Document
   priv origin : @ir.Origin
+}
+
+///|
+/// Return the exact source text covered by this selection.
+pub fn Selection::text(self : Selection) -> String {
+  let start = self.origin.start
+  let end = self.origin.end
+  guard start >= 0 && start <= end && end <= self.document.source.length() else {
+    abort("invalid retained Markdown selection origin")
+  }
+  self.document.source[start:end].to_owned()
+}
+
+///|
+/// Return the source span covered by this selection.
+pub fn Selection::span(self : Selection) -> @diagnostic.SourceSpan {
+  origin_source_span(self.document.source_id, self.origin)
 }
 
 ///|
@@ -198,13 +226,10 @@ fn contains_node_by_identity(root : @ir.Node, target : @ir.Node) -> Bool {
 }
 
 ///|
-/// Return the source span of a node produced by this document snapshot.
-pub fn Document::source_span(
-  self : Document,
-  node : Node,
-) -> @diagnostic.SourceSpan? {
-  guard contains_node_by_identity(self.ir, node) else { return None }
-  let origin = node.origin()
+fn origin_source_span(
+  source_id : @diagnostic.SourceId,
+  origin : @ir.Origin,
+) -> @diagnostic.SourceSpan {
   let range = try
     @diagnostic.TextRange::from_offsets(origin.start, origin.end)
   catch {
@@ -212,7 +237,17 @@ pub fn Document::source_span(
   } noraise {
     range => range
   }
-  Some(@diagnostic.SourceSpan::SourceSpan(self.source_id, range))
+  @diagnostic.SourceSpan::SourceSpan(source_id, range)
+}
+
+///|
+/// Return the source span of a node produced by this document snapshot.
+pub fn Document::source_span(
+  self : Document,
+  node : Node,
+) -> @diagnostic.SourceSpan? {
+  guard contains_node_by_identity(self.ir, node) else { return None }
+  Some(origin_source_span(self.source_id, node.origin()))
 }
 
 ///|

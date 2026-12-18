@@ -10,10 +10,17 @@ pub struct PreviousUpdate {
 ///|
 /// One current top-level semantic block and its optional match in the validated
 /// direct previous update.
+#derive(Eq, Debug)
 pub struct TopLevelBlock {
   node : Node
   matched_previous_block_index : Int32?
 }
+
+///|
+pub extend TopLevelBlock with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend TopLevelBlock with Eq::{equal, not_equal}
 
 ///|
 /// One canonical Markdown document plus top-level matches computed against the

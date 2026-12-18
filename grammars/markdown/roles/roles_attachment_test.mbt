@@ -2,9 +2,7 @@
 test "markdown role attachment matches pure initial projection" {
   let source_id = @diagnostic.SourceId("markdown-role-attachment-initial")
   let source = "# Hello\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @cst.language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let attachment = @roles.attach(parser)
   let expected = @roles.project(parser.syntax_tree().read_or_abort())
   guard attachment.spans() == expected else {
@@ -18,14 +16,10 @@ test "markdown role attachment updates after syntax parser edit" {
   let source_id = @diagnostic.SourceId("markdown-role-attachment-edit")
   let source = "# Hello\n"
   let updated = "# World\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @cst.language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let attachment = @roles.attach(parser)
   apply_test_edit(parser, TestEdit(2, 5, 5), updated)
-  let fresh_parser = @reactive.ReactiveParser(
-    source_id, updated, @cst.language,
-  )
+  let fresh_parser = @reactive.ReactiveParser(source_id, updated, @cst.language)
   let expected = @roles.project(fresh_parser.syntax_tree().read_or_abort())
   guard attachment.spans() == expected else {
     fail("expected attached spans to update after parser edit")
@@ -37,9 +31,7 @@ test "markdown role attachment updates after syntax parser edit" {
 test "markdown role attachment survives parser runtime gc" {
   let source_id = @diagnostic.SourceId("markdown-role-attachment-gc")
   let source = "`code`\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @cst.language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let attachment = @roles.attach(parser)
   parser.runtime().gc()
   let expected = @roles.project(parser.syntax_tree().read_or_abort())
@@ -53,9 +45,7 @@ test "markdown role attachment survives parser runtime gc" {
 test "markdown role attachment exports pure spans" {
   let source_id = @diagnostic.SourceId("markdown-role-attachment-export")
   let source = "[text](page_(C).html)\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @cst.language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let attachment = @roles.attach(parser)
   let expected = @roles.export_json(
     @roles.project(parser.syntax_tree().read_or_abort()),
@@ -72,9 +62,7 @@ test "markdown role attachment leaves unmatched emphasis as ordinary text" {
     "markdown-role-attachment-unmatched-emphasis",
   )
   let source = "**unclosed\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @cst.language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let attachment = @roles.attach(parser)
   let expected : Array[(@roles.Role, Int32, Int32)] = []
   guard markdown_test_observations(attachment.spans()) == expected else {
@@ -90,9 +78,7 @@ test "markdown role attachment leaves diagnostics parser-owned" {
   )
   let source = "**unclosed\n"
   let updated = "**changed\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @cst.language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let before = parser.diagnostics().read_or_abort().format()
   let attachment = @roles.attach(parser)
   ignore(attachment.spans())
@@ -102,9 +88,7 @@ test "markdown role attachment leaves diagnostics parser-owned" {
     fail("expected role attachment reads not to change diagnostics")
   }
   apply_test_edit(parser, TestEdit(2, 8, 7), updated)
-  let fresh_parser = @reactive.ReactiveParser(
-    source_id, updated, @cst.language,
-  )
+  let fresh_parser = @reactive.ReactiveParser(source_id, updated, @cst.language)
   let edited = parser.diagnostics().read_or_abort().format()
   let fresh = fresh_parser.diagnostics().read_or_abort().format()
   guard edited == fresh else {
@@ -114,20 +98,23 @@ test "markdown role attachment leaves diagnostics parser-owned" {
 }
 
 ///|
-test "markdown role attachment returns defensive span copies" {
+test "markdown role attachment returns immutable cached spans without copying" {
   let source_id = @diagnostic.SourceId(
-    "markdown-role-attachment-defensive-copy",
+    "markdown-role-attachment-immutable-spans",
   )
   let source = "# Hello\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @cst.language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   let attachment = @roles.attach(parser)
-  let copy = attachment.spans()
-  ignore(copy.pop())
+  let first = attachment.spans()
+  let second = attachment.spans()
   let expected = @roles.project(parser.syntax_tree().read_or_abort())
-  guard attachment.spans() == expected else {
-    fail("expected attachment spans to be defensive copies")
+  guard physical_equal(first, second) else {
+    fail(
+      "expected attachment spans() to return the cached array without copying",
+    )
+  }
+  guard first == expected else {
+    fail("expected attachment spans to match projected read-only spans")
   }
   attachment.dispose()
 }
@@ -135,9 +122,7 @@ test "markdown role attachment returns defensive span copies" {
 ///|
 test "markdown role attachment disposal is idempotent" {
   let source_id = @diagnostic.SourceId("markdown-role-attachment-dispose")
-  let parser = @reactive.ReactiveParser(
-    source_id, "# Hello\n", @cst.language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, "# Hello\n", @cst.language)
   let attachment = @roles.attach(parser)
   attachment.dispose()
   attachment.dispose()

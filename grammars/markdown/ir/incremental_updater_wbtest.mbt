@@ -42,7 +42,9 @@ test "incremental updater shifts reused block origins to match direct lowering" 
   )
   let updater = IncrementalUpdater(extensions=Extensions::task_list())
   let _ = updater.update(before_snapshot)
-  let (actual, matches) = updater.update(after_snapshot)
+  let update = updater.update(after_snapshot)
+  let actual = update.root
+  let matches = update.matched_previous_block_indices
   let expected = from_syntax_snapshot(
     after_snapshot,
     extensions=Extensions::task_list(),

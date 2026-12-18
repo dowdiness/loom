@@ -68,7 +68,7 @@ fn perf_local_edit_work(count : Int32) -> (Int32, Int32, Int32) {
   let updater = @ir.IncrementalUpdater()
   let _ = updater.update(parser.snapshot())
   let snapshot = apply_imperative_test_edit(parser, edit, edited)
-  let (_, matches) = updater.update(snapshot)
+  let matches = updater.update(snapshot).matched_previous_block_indices
   let mut reused = 0
   let mut recomputed = 0
   for m in matches {

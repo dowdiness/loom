@@ -11,9 +11,9 @@ import {
 // Values
 pub fn attach(@reactive.ReactiveParser) -> RoleSpansAttachment
 
-pub fn export_json(Array[RoleSpan]) -> @json.Json
+pub fn export_json(ArrayView[RoleSpan]) -> @json.Json
 
-pub fn project(@seam.SyntaxNode) -> Array[RoleSpan]
+pub fn project(@seam.SyntaxNode) -> ReadOnlyArray[RoleSpan]
 
 // Errors
 
@@ -54,7 +54,7 @@ pub struct RoleSpansAttachment {
   // private fields
 }
 pub fn RoleSpansAttachment::dispose(Self) -> Unit
-pub fn RoleSpansAttachment::spans(Self) -> Array[RoleSpan]
+pub fn RoleSpansAttachment::spans(Self) -> ReadOnlyArray[RoleSpan]
 
 // Type aliases
 

@@ -38,22 +38,25 @@ A `Document` owns its source text, semantic root (`Node`), and `@loom.Diagnostic
 - `doc.root() -> Node`, `node.view() -> View`, `node.children() -> ReadOnlyArray[Node]`
 - `doc.source_span(node) -> @diagnostic.SourceSpan?` — exact UTF-16 span
 - `doc.html_checked(policy)` — render with an explicit `RawHtmlPolicy`
+- `doc.canonical_format()` — canonically format and round-trip verify the document
 - `doc.to_mdast_json()` — export mdast-compatible `@json.Json`
 
-To edit one span without reformatting surrounding text, ask for a `Selection` (`WholeNode`, `Content`, `Destination`, `Title`, or `AutolinkDisplay`):
+To inspect (`text()`, `span()`) or edit one span without reformatting surrounding text, ask for a `Selection` (`WholeNode`, `Content`, `Destination`, `Title`, or `AutolinkDisplay`):
 
 ```mbt check
 ///|
-test "selection: rewrite link destination without touching surrounding text" {
+test "selection: inspect and rewrite link destination without touching surrounding text" {
   let doc = @markdown.parse("See [docs](https://example.com/old)   later.\n")
   let para = doc.root().children()[0]
   let link = para.children()[1]
   match doc.selection(link, @markdown.SelectionKind::Destination) {
-    Some(sel) =>
+    Some(sel) => {
+      assert_eq(sel.text(), "https://example.com/old")
       assert_eq(
         sel.rewrite("https://example.com/new"),
         "See [docs](https://example.com/new)   later.\n",
       )
+    }
     None => abort("expected destination selection")
   }
 }
