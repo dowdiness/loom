@@ -44,9 +44,9 @@ fn bench_atomic_multi_edit(
     source, block_count, edit_count,
   )
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId(source_id),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId(source_id),
   )
   parser.apply_changes(forward) catch {
     _ => abort("atomic multi-edit benchmark preflight forward failed")

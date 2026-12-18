@@ -8,6 +8,7 @@ pub(all) suberror Recover
 
 ///|
 /// Handle to a completed syntax node that can be wrapped via `SyntaxContext::wrap`.
+#valtype
 struct CompletedMarker {
   pos : Int32?
   start_offset : Int32
@@ -17,6 +18,7 @@ struct CompletedMarker {
 
 ///|
 /// Context key for context-sensitive subtree reuse.
+#valtype
 #derive(Eq, Hash)
 struct ReuseScope {
   hash : Int32

@@ -20,7 +20,7 @@ test "benchmark: json full parse (100 entries)" (b : @bench.T) {
   let source_id = @diagnostic.SourceId("json-bench-full-100")
   let source = make_large_json(100)
   b.bench(fn() {
-    let snap = @json.json_language.parse_once(source_id, source)
+    let snap = @json.json_language.parse_once(source, source_id~)
     b.keep(snap.syntax.end())
   })
 }
@@ -29,7 +29,7 @@ test "benchmark: json full parse (100 entries)" (b : @bench.T) {
 test "benchmark: json incremental edit (100 entries)" (b : @bench.T) {
   let source_id = @diagnostic.SourceId("json-bench-incr-100")
   let source = make_large_json(100)
-  let parser = @loom.Parser(source_id, source, @json.json_language)
+  let parser = @loom.Parser(source, @json.json_language, source_id~)
   let mut toggle = false
   b.bench(fn() {
     let cur = parser.snapshot().source

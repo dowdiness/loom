@@ -114,9 +114,9 @@ test "fuzz: incremental parser handles raw byte streams" {
     let len = seed.abs() % 50 + 1
     let (input, _) = bf_make_raw_string(seed, len)
     let parser = @loom.Parser(
-      parser_byte_fuzz_source_id(),
       input,
       @lambda.lambda_language,
+      source_id=parser_byte_fuzz_source_id(),
     )
     let _term = @lambda.syntax_node_to_term(parser.snapshot().syntax)
   }
@@ -132,9 +132,9 @@ test "fuzz: incremental edit with raw byte streams" {
     let (source, next_seed) = bf_make_raw_string(seed, len)
     seed = next_seed
     let parser = @loom.Parser(
-      parser_byte_fuzz_source_id(),
       source,
       @lambda.lambda_language,
+      source_id=parser_byte_fuzz_source_id(),
     )
     let mut current_source = source
     for _edit_i = 0; _edit_i < 8; _edit_i = _edit_i + 1 {

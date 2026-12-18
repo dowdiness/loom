@@ -122,7 +122,11 @@ pub fn lambda_step_lexer(input : StringView) -> @loom.LexStep[@token.Token] {
     }
     return @loom.LexStep::Token(@token.Integer, len=i)
   }
-  let width : Int32 = if cu >= 0xD800 && cu <= 0xDBFF && len >= 2 { 2 } else { 1 }
+  let width : Int32 = if cu >= 0xD800 && cu <= 0xDBFF && len >= 2 {
+    2
+  } else {
+    1
+  }
   @loom.LexStep::Invalid(
     offset=0,
     len=width,
@@ -176,5 +180,5 @@ pub fn lex(
   source_id : @diagnostic.SourceId,
   input : String,
 ) -> @loom.LexResult[@token.Token] {
-  @loom.Lexer::Stateless(lambda_step_lexer).lex(source_id, input)
+  @loom.Lexer::Stateless(lambda_step_lexer).lex(input, source_id~)
 }

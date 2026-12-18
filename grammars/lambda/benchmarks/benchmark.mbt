@@ -90,9 +90,9 @@ test "tokenization" (b : @bench.T) {
 test "incremental - initial parse" (b : @bench.T) {
   b.bench(fn() {
     let parser = @loom.Parser(
-      benchmark_source_id(),
       "x",
       @lambda.lambda_language,
+      source_id=benchmark_source_id(),
     )
     b.keep(parser.snapshot())
   })
@@ -103,9 +103,9 @@ test "incremental - initial parse" (b : @bench.T) {
 test "incremental - small edit" (b : @bench.T) {
   b.bench(fn() {
     let parser = @loom.Parser(
-      benchmark_source_id(),
       "x",
       @lambda.lambda_language,
+      source_id=benchmark_source_id(),
     )
     let result = try! parser.apply_changes(bench_replace(1, 1, 0, " + 1"))
     b.keep(result)
@@ -117,9 +117,9 @@ test "incremental - small edit" (b : @bench.T) {
 test "incremental - multiple edits" (b : @bench.T) {
   b.bench(fn() {
     let parser = @loom.Parser(
-      benchmark_source_id(),
       "x",
       @lambda.lambda_language,
+      source_id=benchmark_source_id(),
     )
     let _ = try! parser.apply_changes(bench_replace(1, 1, 0, " + 1"))
     let result = try! parser.apply_changes(bench_replace(5, 4, 1, "2"))
@@ -132,9 +132,9 @@ test "incremental - multiple edits" (b : @bench.T) {
 test "incremental - replacement" (b : @bench.T) {
   b.bench(fn() {
     let parser = @loom.Parser(
-      benchmark_source_id(),
       "(x) => x",
       @lambda.lambda_language,
+      source_id=benchmark_source_id(),
     )
     let result = try! parser.apply_changes(bench_replace(8, 1, 1, "y"))
     b.keep(result)
@@ -187,9 +187,9 @@ test "full parse - nested let" (b : @bench.T) {
 test "incremental - let body edit" (b : @bench.T) {
   b.bench(fn() {
     let parser = @loom.Parser(
-      benchmark_source_id(),
       "let x = 1\ny",
       @lambda.lambda_language,
+      source_id=benchmark_source_id(),
     )
     let result = try! parser.apply_changes(bench_replace(11, 10, 1, "z"))
     b.keep(result)
@@ -201,9 +201,9 @@ test "incremental - let body edit" (b : @bench.T) {
 test "incremental - let init edit" (b : @bench.T) {
   b.bench(fn() {
     let parser = @loom.Parser(
-      benchmark_source_id(),
       "let x = 1\ny",
       @lambda.lambda_language,
+      source_id=benchmark_source_id(),
     )
     let result = try! parser.apply_changes(bench_replace(11, 8, 1, "2"))
     b.keep(result)

@@ -361,7 +361,7 @@ fn skeleton_top_level_summary(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> SkeletonTopLevelSummary {
-  let snap = @moonbit-example.moonbit_language.parse_once(source_id, source)
+  let snap = @moonbit-example.moonbit_language.parse_once(source, source_id~)
   let root = snap.syntax
   let ast = @loom.CstFold(@moonbit-example.moonbit_fold_node).fold(
     root.cst_node(),

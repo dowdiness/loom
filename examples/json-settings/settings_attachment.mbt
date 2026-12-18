@@ -106,7 +106,9 @@ pub fn SettingsAttachment::SettingsAttachment(
   initial_source : String,
 ) -> SettingsAttachment {
   let parser = @reactive.ReactiveParser(
-    source_id, initial_source, @json.json_language,
+    initial_source,
+    @json.json_language,
+    source_id~,
   )
   let watch = parser.watch_semantic((previous, snapshot, changes) => {
     project_settings_candidate(previous, snapshot, changes)

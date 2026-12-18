@@ -14,33 +14,29 @@ fn assert_reference_definition_incremental_parity(
       source_id, label, source, edit, updated, @cst.language,
     ),
   )
-  let incremental = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let incremental = @reactive.ReactiveParser(source, @cst.language, source_id~)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(source_id, updated, @cst.language)
+  let fresh = @reactive.ReactiveParser(updated, @cst.language, source_id~)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
   let fresh_diagnostics = fresh.diagnostics().read_or_abort()
   assert_eq(incremental_diagnostics, fresh_diagnostics)
   let incremental_ir = from_syntax(
-    source_id, incremental_syntax, diagnostics=incremental_diagnostics,
+    source_id,
+    incremental_syntax,
+    diagnostics=incremental_diagnostics,
   )
   let fresh_ir = from_syntax(
-    source_id, fresh_syntax, diagnostics=fresh_diagnostics,
+    source_id,
+    fresh_syntax,
+    diagnostics=fresh_diagnostics,
   )
   assert_eq(incremental_ir, fresh_ir)
   assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
-  assert_eq(
-    to_mdast_json(incremental_ir),
-    to_mdast_json(fresh_ir),
-  )
-  let incremental_html = to_html(
-    incremental_ir,
-  )
-  assert_eq(
-    incremental_html,
-    to_html(fresh_ir),
-  )
+  assert_eq(to_mdast_json(incremental_ir), to_mdast_json(fresh_ir))
+  let incremental_html = to_html(incremental_ir)
+  assert_eq(incremental_html, to_html(fresh_ir))
   inspect(incremental_html, content=expected_html)
   let incremental_table = collect_link_reference_definitions(incremental_syntax)
   let fresh_table = collect_link_reference_definitions(fresh_syntax)

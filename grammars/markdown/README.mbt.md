@@ -82,7 +82,7 @@ Use `@cst.language` (`dowdiness/markdown/cst`) with `@loom.Parser` or `@reactive
 ///|
 test "grammar integration: reactive parser" {
   let source_id = @diagnostic.SourceId("markdown-readme-reactive")
-  let parser = @reactive.ReactiveParser(source_id, "# Hello\n", @cst.language)
+  let parser = @reactive.ReactiveParser("# Hello\n", @cst.language, source_id~)
   parser.replace_source("## World\n")
   let doc = @markdown.DocumentUpdates(parser).document_update().document()
   assert_eq(doc.html(), "<h2>World</h2>\n")
@@ -98,7 +98,9 @@ test "grammar integration: reactive parser" {
 test "editor role spans: attach and export JSON" {
   let source_id = @diagnostic.SourceId("markdown-readme-role-spans")
   let parser = @reactive.ReactiveParser(
-    source_id, "[text](page_(C).html)\n", @cst.language,
+    "[text](page_(C).html)\n",
+    @cst.language,
+    source_id~,
   )
   let attachment = @roles.attach(parser)
   let spans = attachment.spans()

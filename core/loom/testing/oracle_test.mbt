@@ -294,7 +294,7 @@ let mini_language : @loom.Language[MiniToken, MiniKind] = @loom.Language(
 test "end-to-end parse, wrap, recover, try_parse, and SourceMismatch rollback" {
   let id = @diagnostic.SourceId("test.mini")
   let src0 = "let x = 1 + 2; (a) => a + 1;"
-  let parser = @loom.Parser(id, src0, mini_language)
+  let parser = @loom.Parser(src0, mini_language, source_id=id)
   let snap0 = parser.snapshot()
   assert_true(snap0.diagnostics.is_empty())
   assert_eq(snap0.revision, 0)
@@ -333,10 +333,10 @@ test "incremental subtree reuse fires and matches full parse" {
     @text_change.ReplaceRange(start=32, delete_len=1, inserted="300"),
   ])
   let reused = @testing.assert_changes_match_full_parse(
-    id,
     src,
     single,
     mini_language,
+    source_id=id,
     label="middle stmt edit",
   )
   assert_true(reused >= 2)
@@ -346,10 +346,10 @@ test "incremental subtree reuse fires and matches full parse" {
     @text_change.ReplaceRange(start=36, delete_len=1, inserted="40"),
   ])
   let reused_multi = @testing.assert_changes_match_full_parse(
-    id,
     src,
     cs,
     mini_language,
+    source_id=id,
     label="multi edit reuse",
   )
   assert_true(reused_multi >= 2)
@@ -381,10 +381,10 @@ test "stateful lexer incremental re-lex matches full parse" {
     @text_change.ReplaceRange(start=21, delete_len=1, inserted="22"),
   ])
   let reused = @testing.assert_changes_match_full_parse(
-    id,
     src,
     cs,
     lang,
+    source_id=id,
     label="stateful edit",
   )
   assert_true(reused >= 2)
@@ -418,10 +418,10 @@ test "automatic lookahead tracking prevents false reuse when peeked token change
     @text_change.ReplaceRange(start=11, delete_len=5, inserted="b +"),
   ])
   let _ = @testing.assert_changes_match_full_parse(
-    id,
     src,
     cs,
     lookahead_lang,
+    source_id=id,
     label="lookahead invalidation",
   )
 }
@@ -434,7 +434,10 @@ test "max_errors caps diagnostics without raising and CstFold memoizes" {
     parse=parse_root,
     max_errors=2,
   )
-  let snap = capped_lang.parse_once(id, "let = ; let = ; let = ; let = ;")
+  let snap = capped_lang.parse_once(
+    "let = ; let = ; let = ; let = ;",
+    source_id=id,
+  )
   assert_eq(snap.diagnostics.length(), 3)
 
   let fold : @loom.CstFold[Int32] = @loom.CstFold(fn(node, recurse) {
@@ -444,7 +447,7 @@ test "max_errors caps diagnostics without raising and CstFold memoizes" {
     }
     count
   })
-  let s1 = mini_language.parse_once(id, "let x = 1 + 2;")
+  let s1 = mini_language.parse_once("let x = 1 + 2;", source_id=id)
   let c1 = fold.fold(s1.syntax.cst_node())
   assert_true(c1 > 1)
   assert_eq(fold.stats().reused, 0)
@@ -452,7 +455,7 @@ test "max_errors caps diagnostics without raising and CstFold memoizes" {
   assert_eq(c1, c2)
   assert_eq(fold.stats().reused, 1)
   // Root cache hit must not evict descendant entries for subsequent edits.
-  let s2 = mini_language.parse_once(id, "let x = 1 + 2; let y = 3;")
+  let s2 = mini_language.parse_once("let x = 1 + 2; let y = 3;", source_id=id)
   let c3 = fold.fold(s2.syntax.cst_node())
   assert_true(c3 > c1)
   assert_true(fold.stats().reused > 0)
@@ -462,7 +465,7 @@ test "max_errors caps diagnostics without raising and CstFold memoizes" {
 test "Parser::apply_changes short-circuits empty ChangeSet without false damage" {
   let id = @diagnostic.SourceId("empty-change.mini")
   let src = "let a = 1 + 2; let b = 3 + 4;"
-  let parser = @loom.Parser(id, src, mini_language)
+  let parser = @loom.Parser(src, mini_language, source_id=id)
   let s0 = parser.snapshot()
   let empty = @text_change.ChangeSet::empty(src.length())
   let s1 = parser.apply_changes(empty)
@@ -506,10 +509,10 @@ test "SyntaxContext::wrap records reuse metadata for left-recursive nodes" {
     @text_change.ReplaceRange(start=30, delete_len=7, inserted="zeta"),
   ])
   let reused = @testing.assert_changes_match_full_parse(
-    id,
     old_src,
     cs,
     expr_lang,
+    source_id=id,
     label="wrap reuse",
   )
   assert_true(reused > 0)
@@ -556,10 +559,10 @@ test "SyntaxContext::try_parse rolls back recorded_meta on Backtrack" {
     @text_change.ReplaceRange(start=5, delete_len=0, inserted=" =>"),
   ])
   let _ = @testing.assert_changes_match_full_parse(
-    id,
     old_src,
     cs,
     spec_lang,
+    source_id=id,
     label="speculative meta rollback",
   )
 }
@@ -576,7 +579,7 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     hetero.write_string("{ let b" + i.to_string() + " = 200; }\n")
   }
   let hetero_src = hetero.to_string()
-  let parser = @loom.Parser(id, hetero_src, lang)
+  let parser = @loom.Parser(hetero_src, lang, source_id=id)
   let edit_idx = match hetero_src.find("let a10 = 100;") {
     Some(i) => i
     None => fail("expected target statement")
@@ -585,7 +588,7 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     @text_change.ReplaceRange(start=edit_idx + 10, delete_len=3, inserted="999"),
   ])
   let snap1 = parser.apply_changes(cs1)
-  let full1 = lang.parse_once(id, snap1.source)
+  let full1 = lang.parse_once(snap1.source, source_id=id)
   assert_eq(snap1.syntax, full1.syntax)
   assert_true(snap1.reuse_count >= 30)
   // Second edit on reused MetaNode tree verifies offset lookup persistence across revisions.
@@ -601,7 +604,7 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     ),
   ])
   let snap2 = parser.apply_changes(cs2)
-  let full2 = lang.parse_once(id, snap2.source)
+  let full2 = lang.parse_once(snap2.source, source_id=id)
   assert_eq(snap2.syntax, full2.syntax)
   assert_true(snap2.reuse_count >= 30)
 
@@ -612,7 +615,7 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     homo.write_string("let item" + i.to_string() + " = 12345;\n")
   }
   let homo_src = homo.to_string()
-  let h_parser = @loom.Parser(id, homo_src, lang)
+  let h_parser = @loom.Parser(homo_src, lang, source_id=id)
   let h_idx = match homo_src.find("let item15 = 12345;") {
     Some(i) => i
     None => fail("expected homogeneous target statement")
@@ -621,7 +624,7 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     @text_change.ReplaceRange(start=h_idx + 13, delete_len=5, inserted="67890"),
   ])
   let h_snap = h_parser.apply_changes(h_cs)
-  let h_full = lang.parse_once(id, h_snap.source)
+  let h_full = lang.parse_once(h_snap.source, source_id=id)
   assert_eq(h_snap.syntax, h_full.syntax)
   assert_true(h_snap.reuse_count >= 25)
 }
@@ -662,7 +665,7 @@ test "reuse alignment holds across SyntheticZeroWidth tokens and wrapped Reuse n
   )
   let id = @diagnostic.SourceId("aligned-reuse.mini")
   let src0 = "let a = 111; + 222;\nlet b = 333;\nlet c = 444;\n"
-  let parser = @loom.Parser(id, src0, aligned_lang)
+  let parser = @loom.Parser(src0, aligned_lang, source_id=id)
   // Edit 1: modify trailing "+ 222;" -> "+ 999;" so inner `let a = 111;` is reused AND wrapped by BlockStmt,
   // while `let b = 333;` and `let c = 444;` (preceded by SyntheticZeroWidth tokens) are reused directly.
   let idx1 = match src0.find("222") {
@@ -673,7 +676,7 @@ test "reuse alignment holds across SyntheticZeroWidth tokens and wrapped Reuse n
     @text_change.ReplaceRange(start=idx1, delete_len=3, inserted="999"),
   ])
   let snap1 = parser.apply_changes(cs1)
-  let full1 = aligned_lang.parse_once(id, snap1.source)
+  let full1 = aligned_lang.parse_once(snap1.source, source_id=id)
   assert_eq(snap1.syntax, full1.syntax)
   assert_true(snap1.reuse_count >= 3)
   // Edit 2: modify `let c = 444;` -> `let c = 555;`; the wrapped BlockStmt and `let b = 333;` must both be reused.
@@ -685,7 +688,16 @@ test "reuse alignment holds across SyntheticZeroWidth tokens and wrapped Reuse n
     @text_change.ReplaceRange(start=idx2, delete_len=3, inserted="555"),
   ])
   let snap2 = parser.apply_changes(cs2)
-  let full2 = aligned_lang.parse_once(id, snap2.source)
+  let full2 = aligned_lang.parse_once(snap2.source, source_id=id)
   assert_eq(snap2.syntax, full2.syntax)
   assert_true(snap2.reuse_count >= 2)
+}
+
+///|
+test "assert_changes_match_full_parse works with default source_id" {
+  let src = "let alpha = 1000000000000000; let beta = 2;"
+  let changes = @text_change.ChangeSet(source_length=src.length(), changes=[
+    @text_change.ReplaceRange(start=41, delete_len=1, inserted="3"),
+  ])
+  let _ = @testing.assert_changes_match_full_parse(src, changes, mini_language)
 }

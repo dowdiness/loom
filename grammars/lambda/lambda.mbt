@@ -14,7 +14,7 @@ pub fn new_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @loom.Parser {
-  @loom.Parser(source_id, source, lambda_language)
+  @loom.Parser(source, lambda_language, source_id~)
 }
 
 ///|
@@ -23,5 +23,5 @@ pub fn new_reactive_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  @reactive.ReactiveParser(source_id, source, lambda_language)
+  @reactive.ReactiveParser(source, lambda_language, source_id~)
 }

@@ -28,6 +28,6 @@ pub fn parse_json(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> (JsonValue, @loom.DiagnosticSet) {
-  let snap = json_language.parse_once(source_id, source)
+  let snap = json_language.parse_once(source, source_id~)
   (syntax_node_to_json(snap.syntax), snap.diagnostics)
 }

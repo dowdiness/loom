@@ -34,9 +34,9 @@ fn assert_document_update_matches_direct(
 test "document updates gate matches by the accepted direct previous update" {
   let source = "Alpha.\n\nBeta.\n"
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("document-update-gating"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("document-update-gating"),
   )
   let updates = DocumentUpdates(parser)
 
@@ -64,9 +64,9 @@ test "document updates gate matches by the accepted direct previous update" {
 test "document updates expose only unchanged direct-previous blocks" {
   let source = "Alpha.\n\nBeta.\n\nGamma.\n"
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("document-update-local-edit"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("document-update-local-edit"),
   )
   let updates = DocumentUpdates(parser)
   let initial = updates.document_update()
@@ -87,15 +87,15 @@ test "document updates expose only unchanged direct-previous blocks" {
 test "document updates reject a previous update from another producer" {
   let source = "Alpha.\n\nBeta.\n"
   let first_parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("document-update-first-producer"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("document-update-first-producer"),
   )
   let first = DocumentUpdates(first_parser).document_update()
   let replacement_parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("document-update-replacement-producer"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("document-update-replacement-producer"),
   )
   let replacement = DocumentUpdates(replacement_parser).document_update()
   assert_eq(
@@ -108,9 +108,9 @@ test "document updates reject a previous update from another producer" {
 test "document updates hide matches for insert delete move and definitions" {
   let source = "[ref]: /a\n\nAlpha [x][ref].\n\nBeta.\n"
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("document-update-fallbacks"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("document-update-fallbacks"),
   )
   let updates = DocumentUpdates(parser)
   let initial = updates.document_update()
@@ -164,9 +164,9 @@ test "document updates preserve task semantics and recover after fallback" {
   let source = "- [ ] first task\n\nParagraph alpha.\n\nTail omega.\n"
   let extensions = @ir.Extensions::task_list()
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("document-update-task-list"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("document-update-task-list"),
   )
   let updates = DocumentUpdates(parser, extensions~)
   let initial = updates.document_update()
@@ -203,9 +203,9 @@ test "document updates preserve task semantics and recover after fallback" {
 test "document updates fail closed for moves and duplicate block content" {
   let source = "Same.\n\nMiddle.\n\nSame.\n"
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("document-update-move"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("document-update-move"),
   )
   let updates = DocumentUpdates(parser)
   let initial = updates.document_update()
@@ -227,9 +227,9 @@ test "document updates fail closed for moves and duplicate block content" {
 test "document updates hide matches while diagnostics are present" {
   let source = "Alpha.\n\nBeta.\n"
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("document-update-diagnostics"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("document-update-diagnostics"),
   )
   let updates = DocumentUpdates(parser)
   let initial = updates.document_update()
@@ -254,9 +254,9 @@ test "document updates hide matches while diagnostics are present" {
     },
   )
   let diag_parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("document-update-diagnostics"),
     source,
     diag_lang,
+    source_id=@diagnostic.SourceId("document-update-diagnostics"),
   )
   let diag_updates = DocumentUpdates(diag_parser)
   let diag_initial = diag_updates.document_update()
@@ -273,7 +273,7 @@ test "document updates hide matches while diagnostics are present" {
 test "document update nodes belong only to their update document" {
   let source = "Alpha.\n\nBeta.\n"
   let source_id = @diagnostic.SourceId("document-update-node-membership")
-  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   let update = DocumentUpdates(parser).document_update()
   let document = update.document()
   let node = update.top_level_blocks()[0].node

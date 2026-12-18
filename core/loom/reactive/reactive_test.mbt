@@ -116,7 +116,7 @@ let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
 ///|
 test "ReactiveParser derives memoized AST and propagates edits" {
   let id = @diagnostic.SourceId("reactive.txt")
-  let rp = @reactive.ReactiveParser(id, "hello world", word_lang)
+  let rp = @reactive.ReactiveParser("hello world", word_lang, source_id=id)
   let word_count : @cells.Derived[Int32] = rp.derive_ast(fn(node, recurse) {
     let mut count = if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
       1
@@ -142,7 +142,7 @@ test "ReactiveParser derives memoized AST and propagates edits" {
 ///|
 test "SemanticWatch retains last-good model as sum-type AnalysisState" {
   let id = @diagnostic.SourceId("watch.txt")
-  let rp = @reactive.ReactiveParser(id, "alpha beta", word_lang)
+  let rp = @reactive.ReactiveParser("alpha beta", word_lang, source_id=id)
   let watch = rp.watch_semantic((prev, snap, changes) => {
     let base = match prev {
       Some(acc) => acc.snapshot.source
@@ -198,7 +198,7 @@ enum ImmutableWordAst {
 ///|
 test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating" {
   let id = @diagnostic.SourceId("immutable_ast.txt")
-  let rp = @reactive.ReactiveParser(id, "alpha beta", word_lang)
+  let rp = @reactive.ReactiveParser("alpha beta", word_lang, source_id=id)
   let mut fold_root_calls = 0
   let mut fold_word_calls = 0
   let ast : @cells.Derived[ImmutableWordAst] = rp.derive_ast(fn(node, recurse) {
@@ -267,4 +267,29 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
   assert_eq(summary.read_or_abort(), 3)
   assert_eq(downstream_runs, 2)
   assert_eq(fold_root_calls, root_calls_before_noop)
+}
+
+///|
+test "ReactiveParser defaults source_id and derives Eq/Debug on semantic watch types" {
+  let rp = @reactive.ReactiveParser("alpha beta", word_lang)
+  assert_eq(rp.source_id(), @diagnostic.SourceId("<input>"))
+
+  let watch = rp.watch_semantic(fn(_prev, snap, _changes) {
+    if snap.diagnostics.is_empty() {
+      @reactive.AnalysisDecision::Accept(snap.source.length())
+    } else {
+      @reactive.AnalysisDecision::Reject("bad")
+    }
+  })
+  let state1 = watch.evaluate()
+  let state2 = watch.evaluate()
+  assert_eq(state1, state2)
+
+  let d1 : @reactive.AnalysisDecision[Int32, String] = Accept(10)
+  let d2 : @reactive.AnalysisDecision[Int32, String] = Accept(10)
+  let d3 : @reactive.AnalysisDecision[Int32, String] = Reject("err")
+  assert_eq(d1, d2)
+  assert_not_eq(d1, d3)
+  assert_eq(@debug.to_string(d1).contains("Accept"), true)
+  assert_eq(@debug.to_string(state1).contains("Current"), true)
 }

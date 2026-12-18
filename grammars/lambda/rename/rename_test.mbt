@@ -9,9 +9,9 @@ fn rename_test_source_id() -> @diagnostic.SourceId {
 ///|
 fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
   let parser = @reactive.ReactiveParser(
-    rename_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=rename_test_source_id(),
   )
   parser.syntax_tree().read_or_abort()
 }
@@ -50,9 +50,9 @@ fn facts_for_test(
   Array[(@callers.ScopeId, @callers.ScopeId)],
 ) {
   let parser = @reactive.ReactiveParser(
-    rename_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=rename_test_source_id(),
   )
   let syntax = parser.syntax_tree().read_or_abort()
   let pipeline = @callers.CallersPipeline::from_parser(parser)
@@ -66,9 +66,9 @@ fn setup_pipeline(
   source : String,
 ) -> (@callers.CallersPipeline, @seam.SyntaxNode) {
   let parser = @reactive.ReactiveParser(
-    rename_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=rename_test_source_id(),
   )
   let pipeline = @callers.CallersPipeline::from_parser(parser)
   let syntax = parser.syntax_tree().read_or_abort()

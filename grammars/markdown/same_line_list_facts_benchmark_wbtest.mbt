@@ -10,8 +10,8 @@ fn same_line_list_facts_benchmark_input(marker_count : Int32) -> String {
 ///|
 fn same_line_list_facts_workload(source : String) -> Int32 {
   let result = @lexer.new().lex(
-    @diagnostic.SourceId("same-line-list-facts"),
     source,
+    source_id=@diagnostic.SourceId("same-line-list-facts"),
   )
   result.tokens().length()
 }

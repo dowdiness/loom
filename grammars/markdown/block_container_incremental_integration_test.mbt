@@ -9,9 +9,9 @@ fn assert_block_container_incremental_parity(
   updated : String,
 ) -> Int32 raise {
   let source_id = @diagnostic.SourceId("markdown-block-container-decision-core")
-  let incremental = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let incremental = @reactive.ReactiveParser(source, @cst.language, source_id~)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(source_id, updated, @cst.language)
+  let fresh = @reactive.ReactiveParser(updated, @cst.language, source_id~)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let (direct_cst, direct_diagnostics) = @cst.parse(source_id, updated)
@@ -157,7 +157,11 @@ test "block container core: indentation boundary edits preserve fresh parser and
     if case.assert_nonlocal_reparse {
       inspect(reuse_count != 1, content="true")
     }
-    let parser = @reactive.ReactiveParser(source_id, case.source, @cst.language)
+    let parser = @reactive.ReactiveParser(
+      case.source,
+      @cst.language,
+      source_id~,
+    )
     apply_test_edit(parser, case.edit, case.updated)
     let syntax = parser.syntax_tree().read_or_abort()
     let ir = @ir.from_syntax(

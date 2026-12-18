@@ -11,10 +11,9 @@ Start from a `Language[T, K]` (such as `language` defined below):
 ```mbt check
 ///|
 test "parse and edit" {
-  let source_id = @diagnostic.SourceId("calc.src")
   // Left operand is 16 UTF-16 code units (>= default reuse_threshold)
   let src = "1000000000000000 + 2"
-  let parser = @loom.Parser(source_id, src, language)
+  let parser = @loom.Parser(src, language)
   let changes = @text_change.ChangeSet(source_length=src.length(), changes=[
     @text_change.ReplaceRange(start=19, delete_len=1, inserted="3"),
   ])
@@ -25,13 +24,13 @@ test "parse and edit" {
 }
 ```
 
-Every parse returns a `ParseSnapshot`. Its source string, syntax tree, and diagnostics always come from the same revision. Use `replace_source(new_source)` when you do not have a `@text_change.ChangeSet`, or `language.parse_once(source_id, source)` when you only need a single parse.
+Every parse returns a `ParseSnapshot`. Its source string, syntax tree, and diagnostics always come from the same revision. Pass `source_id=@diagnostic.SourceId("calc.src")` when associating diagnostics with a file name (defaults to `"<input>"`). `ParseSnapshot` implements `@diagnostic.SourceResolver`, so you can render diagnostics directly with `snap.diagnostics.render_plain(snap)` or iterate them with `for d in snap.diagnostics`. Use `replace_source(new_source)` when you do not have a `@text_change.ChangeSet`, or `language.parse_once(source)` when you only need a single parse.
 
 ## Defining a `Language`
 
 Building your own grammar takes three small pieces.
 
-**1. Kind traits.** Map your token enum `T` and syntax-kind enum `K` to `@seam.ToRawKind`, then tell Loom which tokens are trivia, EOF, or errors:
+**1. Kind traits.** Map your token enum `T` and syntax-kind enum `K` to `@seam.ToRawKind`, then tell Loom which tokens are EOF, errors, or (optionally; defaults to `[]`) trivia:
 
 ```mbt check
 ///|

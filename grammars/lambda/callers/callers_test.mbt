@@ -27,9 +27,9 @@ fn callers_test_source_id() -> @diagnostic.SourceId {
 /// re-derivation.
 fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
   let parser = @reactive.ReactiveParser(
-    callers_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=callers_test_source_id(),
   )
   parser.syntax_tree().read_or_abort()
 }
@@ -113,9 +113,9 @@ test "pipeline: apply_edit re-derives index incrementally" {
   //                   012345678901234567890123
   //                             1111111111222
   let parser = @reactive.ReactiveParser(
-    callers_test_source_id(),
     "let f = 1\nlet g = f x\n",
     @lambda.lambda_language,
+    source_id=callers_test_source_id(),
   )
   let pipe = @callers.CallersPipeline::from_parser(parser)
 
@@ -172,9 +172,9 @@ test "pipeline: set_source forces full reparse" {
   // confirm the pipeline still re-derives correctly through that path
   // (e.g., file-open or a non-edit-shaped source change).
   let parser = @reactive.ReactiveParser(
-    callers_test_source_id(),
     "let f = 1\n",
     @lambda.lambda_language,
+    source_id=callers_test_source_id(),
   )
   let pipe = @callers.CallersPipeline::from_parser(parser)
   inspect(pipe.callers_of("f").length(), content="0")
@@ -198,9 +198,9 @@ test "pipeline: survives rt.gc() between queries" {
   // facts/index cells (they have no other reachability path) and
   // subsequent reads would abort instead of returning empty arrays.
   let parser = @reactive.ReactiveParser(
-    callers_test_source_id(),
     "let f = 1\nlet g = f x\nlet h = f x\n",
     @lambda.lambda_language,
+    source_id=callers_test_source_id(),
   )
   let pipe = @callers.CallersPipeline::from_parser(parser)
   let rt = parser.runtime()
@@ -425,9 +425,9 @@ test "extract_facts wrapper: backward-compat 2-tuple shape preserved" {
 /// construct parser and pipeline separately.
 fn build_test_pipeline(source : String) -> @callers.CallersPipeline {
   let parser = @reactive.ReactiveParser(
-    callers_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=callers_test_source_id(),
   )
   @callers.CallersPipeline::from_parser(parser)
 }

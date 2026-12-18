@@ -33,7 +33,7 @@ test "incremental updater shifts reused block origins to match direct lowering" 
     #|
   let before = "first\n\n" + tail
   let after = "first updated\n\n" + tail
-  let parser = @loom.Parser(source_id, before, @cst.language)
+  let parser = @loom.Parser(before, @cst.language, source_id~)
   let before_snapshot = parser.snapshot()
   let after_snapshot = apply_imperative_test_edit(
     parser,

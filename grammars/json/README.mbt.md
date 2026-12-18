@@ -28,7 +28,7 @@ test "parse json" {
 test "incremental json edit" {
   let source_id = @diagnostic.SourceId("readme-edit.json")
   let source = "{\"count\": 1}"
-  let parser = @loom.Parser(source_id, source, @json.json_language)
+  let parser = @loom.Parser(source, @json.json_language, source_id~)
   let changes = try! @text_change.ChangeSet(source_length=source.length(), changes=[
     @text_change.ReplaceRange(start=10, delete_len=1, inserted="2"),
   ])

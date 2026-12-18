@@ -98,7 +98,10 @@ fn assert_test_edit_matches_full_parse(
 ) -> Int32 raise {
   let changes = test_edit_to_changes(old_source, edit, new_source)
   @testing.assert_changes_match_full_parse(
-    source_id, old_source, changes, language,
+    old_source,
+    changes,
+    language,
+    source_id~,
   )
 }
 

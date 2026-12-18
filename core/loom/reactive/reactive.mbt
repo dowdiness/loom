@@ -1,5 +1,6 @@
 ///|
 /// Last accepted semantic model paired with its parse snapshot.
+#derive(Eq, @debug.Debug)
 pub struct Accepted[M] {
   value : M
   snapshot : @loom.ParseSnapshot
@@ -7,6 +8,7 @@ pub struct Accepted[M] {
 
 ///|
 /// Outcome returned by a semantic evaluator callback.
+#derive(Eq, @debug.Debug)
 pub(all) enum AnalysisDecision[M, R] {
   Accept(M)
   Reject(R)
@@ -14,6 +16,7 @@ pub(all) enum AnalysisDecision[M, R] {
 
 ///|
 /// Sum-type state of a `SemanticWatch` evaluation making invalid states unrepresentable.
+#derive(Eq, @debug.Debug)
 pub enum AnalysisState[M, R] {
   Current(Accepted[M])
   Rejected(
@@ -93,12 +96,12 @@ struct ReactiveParser {
 
 ///|
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(
-  source_id : @diagnostic.SourceId,
   source : String,
   language : @loom.Language[T, K],
+  source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("<input>"),
   runtime? : @cells.Runtime,
 ) -> ReactiveParser {
-  let parser = @loom.Parser(source_id, source, language)
+  let parser = @loom.Parser(source, language, source_id~)
   let initial = parser.snapshot()
   let rt = match runtime {
     Some(r) => r

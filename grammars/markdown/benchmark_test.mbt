@@ -101,9 +101,9 @@ test "markdown: 10x (~200 lines) - full parse" (b : @bench.T) {
 test "markdown: 10x (~200 lines) - incremental" (b : @bench.T) {
   let source = scaled_markdown_doc(10)
   let parser = @loom.Parser(
-    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown-benchmark-document"),
   )
   let _ = syntax_block_ast(parser.snapshot().syntax)
   // Edit in the middle: change a character in a paragraph
@@ -146,9 +146,9 @@ test "markdown: 50x (~1000 lines) - full parse" (b : @bench.T) {
 test "markdown: 50x (~1000 lines) - incremental" (b : @bench.T) {
   let source = scaled_markdown_doc(50)
   let parser = @loom.Parser(
-    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown-benchmark-document"),
   )
   let _ = syntax_block_ast(parser.snapshot().syntax)
   let mid = source.length() / 2
@@ -190,9 +190,9 @@ test "markdown: 100x (~2000 lines) - full parse" (b : @bench.T) {
 test "markdown: 100x (~2000 lines) - incremental" (b : @bench.T) {
   let source = scaled_markdown_doc(100)
   let parser = @loom.Parser(
-    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown-benchmark-document"),
   )
   let _ = syntax_block_ast(parser.snapshot().syntax)
   let mid = source.length() / 2
@@ -299,9 +299,9 @@ test "markdown: 50x doc - lowering SyntaxNode -> MarkdownIR -> Block" (
 test "markdown: realistic doc - incremental (edit paragraph)" (b : @bench.T) {
   let source = realistic_markdown_doc()
   let parser = @loom.Parser(
-    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown-benchmark-document"),
   )
   let _ = syntax_block_ast(parser.snapshot().syntax)
   // Edit inside "comprehensive" -> change 'c' to 'C' in a paragraph
@@ -325,9 +325,9 @@ test "markdown: realistic doc - incremental (edit paragraph)" (b : @bench.T) {
 test "markdown: realistic doc - incremental (edit heading)" (b : @bench.T) {
   let source = realistic_markdown_doc()
   let parser = @loom.Parser(
-    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown-benchmark-document"),
   )
   let _ = syntax_block_ast(parser.snapshot().syntax)
   // Edit inside "Architecture" heading -> change 'A' to 'a'
@@ -351,9 +351,9 @@ test "markdown: realistic doc - incremental (edit heading)" (b : @bench.T) {
 test "markdown: realistic doc - incremental (edit list item)" (b : @bench.T) {
   let source = realistic_markdown_doc()
   let parser = @loom.Parser(
-    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown-benchmark-document"),
   )
   let _ = syntax_block_ast(parser.snapshot().syntax)
   // Edit inside "Second item" -> change 'S' to 's'
@@ -377,9 +377,9 @@ test "markdown: realistic doc - incremental (edit list item)" (b : @bench.T) {
 test "markdown: realistic doc - incremental (edit code block)" (b : @bench.T) {
   let source = realistic_markdown_doc()
   let parser = @loom.Parser(
-    @diagnostic.SourceId("markdown-benchmark-document"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown-benchmark-document"),
   )
   let _ = syntax_block_ast(parser.snapshot().syntax)
   // Edit inside code block: "fibonacci" -> change 'f' to 'F'

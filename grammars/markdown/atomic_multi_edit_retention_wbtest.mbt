@@ -30,9 +30,9 @@ test "atomic multi-edit does not retain prior roots across 5000 batches" {
     source, block_count, edit_count,
   )
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("atomic-multi-edit-retention"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("atomic-multi-edit-retention"),
   )
   let mut forward_next = true
   let mut checkpoint_heap = 0

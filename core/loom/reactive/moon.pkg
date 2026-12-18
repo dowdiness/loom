@@ -5,4 +5,5 @@ import {
   "dowdiness/loom",
   "dowdiness/seam",
   "dowdiness/text_change",
+  "moonbitlang/core/debug",
 }

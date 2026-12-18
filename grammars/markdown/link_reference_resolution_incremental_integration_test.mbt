@@ -12,9 +12,9 @@ fn assert_link_reference_incremental_parity(
       source_id, label, source, edit, updated, @cst.language,
     ),
   )
-  let incremental = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let incremental = @reactive.ReactiveParser(source, @cst.language, source_id~)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(source_id, updated, @cst.language)
+  let fresh = @reactive.ReactiveParser(updated, @cst.language, source_id~)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()

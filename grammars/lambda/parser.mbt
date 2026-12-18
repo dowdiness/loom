@@ -35,6 +35,6 @@ pub fn parse_term(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> (@ast.Term, @loom.DiagnosticSet) {
-  let snap = @loom.Parser(source_id, source, lambda_language).snapshot()
+  let snap = @loom.Parser(source, lambda_language, source_id~).snapshot()
   (syntax_node_to_term(snap.syntax), snap.diagnostics)
 }

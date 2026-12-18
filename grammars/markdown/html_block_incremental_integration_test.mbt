@@ -11,9 +11,9 @@ fn assert_html_block_incremental_projection_parity(
   let reuse_count = markdown_incremental_edit_reuse_count(
     source_id, label, source, edit, updated,
   )
-  let incremental = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let incremental = @reactive.ReactiveParser(source, @cst.language, source_id~)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(source_id, updated, @cst.language)
+  let fresh = @reactive.ReactiveParser(updated, @cst.language, source_id~)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()

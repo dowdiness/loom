@@ -1,5 +1,5 @@
 ///|
-fn repeated_payload_input(unit : String, count : Int) -> String {
+fn repeated_payload_input(unit : String, count : Int32) -> String {
   let builder = StringBuilder()
   for _ in 0..<count {
     builder.write_string(unit)
@@ -25,8 +25,8 @@ fn payload_lexer() -> @loom.Lexer[@payload.Token] {
 ///|
 test "payload benchmark input preserves repeated fence boundaries" {
   let result = payload_lexer().lex(
-    @diagnostic.SourceId("payload-lexer-baseline"),
     payload_lexer_input(),
+    source_id=@diagnostic.SourceId("payload-lexer-baseline"),
   )
   let mut code_fence_count = 0
   for info in result.tokens() {
@@ -44,7 +44,7 @@ test "payload generated lexer: full stateless lex" (b : @bench.T) {
   let lexer = payload_lexer()
   let source_id = @diagnostic.SourceId("payload-lexer-baseline")
   b.bench(() => {
-    let result = lexer.lex(source_id, source)
+    let result = lexer.lex(source, source_id~)
     b.keep(result.tokens().length())
   })
 }

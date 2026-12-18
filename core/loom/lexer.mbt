@@ -1,5 +1,6 @@
 ///|
 /// Result of a single total, deterministic lexing step on a remaining slice.
+#derive(Eq, @debug.Debug)
 pub(all) enum LexStep[T] {
   Token(T, len~ : Int32)
   Invalid(offset~ : Int32, len~ : Int32, message~ : String)
@@ -789,8 +790,8 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
 ///|
 pub fn[T : TokenKinds] Lexer::lex(
   self : Lexer[T],
-  source_id : @diagnostic.SourceId,
   source : String,
+  source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("<input>"),
 ) -> LexResult[T] {
   match self {
     Batch(f) => f(source_id, source)

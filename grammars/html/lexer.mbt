@@ -306,5 +306,5 @@ pub fn lex(
   source_id : @diagnostic.SourceId,
   input : String,
 ) -> @loom.LexResult[@token.Token] {
-  @loom.Lexer::Stateful(html_stateful_lexer).lex(source_id, input)
+  @loom.Lexer::Stateful(html_stateful_lexer).lex(input, source_id~)
 }

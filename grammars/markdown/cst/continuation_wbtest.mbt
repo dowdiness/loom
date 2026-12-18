@@ -5,7 +5,7 @@ fn run_with_continuation_context(
   f : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> Unit,
 ) -> Unit {
   let lang = @loom.Language(lexer=@lexer.new(), parse=f)
-  ignore(lang.parse_once(source_id, source))
+  ignore(lang.parse_once(source, source_id~))
 }
 
 ///|

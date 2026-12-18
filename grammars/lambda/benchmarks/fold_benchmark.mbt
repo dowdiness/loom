@@ -22,9 +22,9 @@ fn tail_literal_offset(source : String) -> Int32 {
 test "CstFold stats: 80-let incremental edit reuses most subtrees" {
   let source = make_let_chain(80, "0")
   let parser = @loom.Parser(
-    fold_benchmark_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=fold_benchmark_source_id(),
   )
   let fold = @loom.CstFold(@lambda.lambda_fold_node)
   let _ = fold.fold(parser.snapshot().syntax.cst_node())
@@ -42,9 +42,9 @@ test "fold benchmark: 80 lets - initial parse+fold" (b : @bench.T) {
   let source = make_let_chain(80, "0")
   b.bench(fn() {
     let parser = @loom.Parser(
-      fold_benchmark_source_id(),
       source,
       @lambda.lambda_language,
+      source_id=fold_benchmark_source_id(),
     )
     let fold = @loom.CstFold(@lambda.lambda_fold_node)
     b.keep(fold.fold(parser.snapshot().syntax.cst_node()))
@@ -57,9 +57,9 @@ test "fold benchmark: 80 lets - incremental fold after single edit" (
 ) {
   let source = make_let_chain(80, "0")
   let parser = @loom.Parser(
-    fold_benchmark_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=fold_benchmark_source_id(),
   )
   let fold = @loom.CstFold(@lambda.lambda_fold_node)
   let _ = fold.fold(parser.snapshot().syntax.cst_node())
@@ -79,9 +79,9 @@ test "fold benchmark: 320 lets - initial parse+fold" (b : @bench.T) {
   let source = make_let_chain(320, "0")
   b.bench(fn() {
     let parser = @loom.Parser(
-      fold_benchmark_source_id(),
       source,
       @lambda.lambda_language,
+      source_id=fold_benchmark_source_id(),
     )
     let fold = @loom.CstFold(@lambda.lambda_fold_node)
     b.keep(fold.fold(parser.snapshot().syntax.cst_node()))
@@ -94,9 +94,9 @@ test "fold benchmark: 320 lets - incremental fold after single edit" (
 ) {
   let source = make_let_chain(320, "0")
   let parser = @loom.Parser(
-    fold_benchmark_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=fold_benchmark_source_id(),
   )
   let fold = @loom.CstFold(@lambda.lambda_fold_node)
   let _ = fold.fold(parser.snapshot().syntax.cst_node())

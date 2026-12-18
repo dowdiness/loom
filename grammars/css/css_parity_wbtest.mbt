@@ -12,9 +12,9 @@ fn css_diagnostic_start(diag : @diagnostic.Diagnostic) -> Int32 {
 ///|
 test "acceptance: missing property name recovers until closing brace" {
   let snap = @loom.Parser(
-    @diagnostic.SourceId("css-missing-property-name"),
     "x { ; }",
     css_language,
+    source_id=@diagnostic.SourceId("css-missing-property-name"),
   ).snapshot()
   inspect(snap.diagnostics.length(), content="1")
   inspect(snap.diagnostics.items()[0].message(), content="expected '}'")
@@ -23,9 +23,9 @@ test "acceptance: missing property name recovers until closing brace" {
 ///|
 test "acceptance: trailing garbage after declarations recovers until closing brace" {
   let snap = @loom.Parser(
-    @diagnostic.SourceId("css-garbage-after-declarations"),
     "x { color: red; 1 2 3 }",
     css_language,
+    source_id=@diagnostic.SourceId("css-garbage-after-declarations"),
   ).snapshot()
   inspect(snap.diagnostics.length(), content="1")
   inspect(snap.diagnostics.items()[0].message(), content="expected '}'")
@@ -35,9 +35,9 @@ test "acceptance: trailing garbage after declarations recovers until closing bra
 ///|
 test "acceptance: missing semicolon reports error and recovers" {
   let snap = @loom.Parser(
-    @diagnostic.SourceId("css-missing-semicolon"),
     "x { color: red font: bold; }",
     css_language,
+    source_id=@diagnostic.SourceId("css-missing-semicolon"),
   ).snapshot()
   inspect(snap.diagnostics.length(), content="2")
 }
@@ -45,9 +45,9 @@ test "acceptance: missing semicolon reports error and recovers" {
 ///|
 test "demo: single rule, single declaration" {
   let snap = @loom.Parser(
-    @diagnostic.SourceId("css-single-rule"),
     "div { color: red; }",
     css_language,
+    source_id=@diagnostic.SourceId("css-single-rule"),
   ).snapshot()
   inspect(snap.diagnostics.is_empty(), content="true")
 }
@@ -55,9 +55,9 @@ test "demo: single rule, single declaration" {
 ///|
 test "demo: single rule, two declarations" {
   let snap = @loom.Parser(
-    @diagnostic.SourceId("css-two-declarations"),
     "div { color: red; margin: 0; }",
     css_language,
+    source_id=@diagnostic.SourceId("css-two-declarations"),
   ).snapshot()
   inspect(snap.diagnostics.is_empty(), content="true")
 }
@@ -65,9 +65,9 @@ test "demo: single rule, two declarations" {
 ///|
 test "demo: multi-rule style block" {
   let snap = @loom.Parser(
-    @diagnostic.SourceId("css-real-multi-rule"),
     "body { color: red; margin: 0; }\nh1 { font-size: 16; }",
     css_language,
+    source_id=@diagnostic.SourceId("css-real-multi-rule"),
   ).snapshot()
   inspect(snap.diagnostics.is_empty(), content="true")
 }
@@ -75,9 +75,9 @@ test "demo: multi-rule style block" {
 ///|
 test "demo: empty rule" {
   let snap = @loom.Parser(
-    @diagnostic.SourceId("css-real-empty-rule"),
     "div { }",
     css_language,
+    source_id=@diagnostic.SourceId("css-real-empty-rule"),
   ).snapshot()
   inspect(snap.diagnostics.is_empty(), content="true")
 }
@@ -93,9 +93,9 @@ test "incremental: editing a declaration matches full reparse" {
     ),
   ])
   let _ = @testing.assert_changes_match_full_parse(
-    @diagnostic.SourceId("css-incremental"),
     source,
     changes,
     css_language,
+    source_id=@diagnostic.SourceId("css-incremental"),
   )
 }
