@@ -20,14 +20,17 @@ spec.loader.exec_module(ratchet)
 
 
 class WarningsRatchetTests(unittest.TestCase):
-    def _make_repo(self, files: dict[str, str]) -> Path:
+    def _make_repo(self, files: dict[str, str | bytes]) -> Path:
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
         root = Path(tmpdir.name)
         for rel_path, content in files.items():
             target = root / rel_path
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
+            if isinstance(content, bytes):
+                target.write_bytes(content)
+            else:
+                target.write_text(content, encoding="utf-8")
         return root
 
     def test_any_production_warning_suppression_fails(self) -> None:
@@ -36,6 +39,7 @@ class WarningsRatchetTests(unittest.TestCase):
             '  #warnings("-unused_field")\npriv struct S { x : Int }\n',
             '#warnings(\n  "-unused_value"\n)\nfn dead() -> Unit { () }\n',
             '#warnings ("-deprecated")\nfn old() -> Unit { () }\n',
+            '#alias(old) #warnings("-deprecated")\nfn current() -> Unit { () }\n',
         ]
         for snippet in cases:
             with self.subTest(snippet=snippet):
@@ -99,6 +103,10 @@ class WarningsRatchetTests(unittest.TestCase):
         root = self._make_repo({})
         missing = root / "does_not_exist"
         self.assertEqual(ratchet.main(["--root", str(missing)]), 2)
+
+    def test_invalid_utf8_fails_closed(self) -> None:
+        root = self._make_repo({"pkg/bad.mbt": b"\xff\xfe\x00"})
+        self.assertEqual(ratchet.main(["--root", str(root)]), 2)
 
     def test_real_repository_has_zero_non_test_warnings(self) -> None:
         self.assertEqual(ratchet.main(["--root", str(REPO_ROOT)]), 0)
