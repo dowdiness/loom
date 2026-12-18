@@ -86,10 +86,14 @@ pub fn SelectionKind::equal(Self, Self) -> Bool
 pub fn SelectionKind::not_equal(Self, Self) -> Bool
 pub fn SelectionKind::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct TopLevelBlock {
   node : @ir.Node
   matched_previous_block_index : Int32?
 }
+pub fn TopLevelBlock::equal(Self, Self) -> Bool
+pub fn TopLevelBlock::not_equal(Self, Self) -> Bool
+pub fn TopLevelBlock::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 pub using @ir {type AutolinkKind}
