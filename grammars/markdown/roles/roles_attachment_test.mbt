@@ -108,7 +108,12 @@ test "markdown role attachment returns immutable cached spans without copying" {
   let first = attachment.spans()
   let second = attachment.spans()
   let expected = @roles.project(parser.syntax_tree().read_or_abort())
-  guard first == expected && second == expected else {
+  guard physical_equal(first, second) else {
+    fail(
+      "expected attachment spans() to return the cached array without copying",
+    )
+  }
+  guard first == expected else {
     fail("expected attachment spans to match projected read-only spans")
   }
   attachment.dispose()

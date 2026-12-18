@@ -775,4 +775,15 @@ test "Selection::text and Selection::span read exact slices and spans" {
   assert_eq(title.text(), "Guide")
   assert_eq(title.span().range().start().value(), 32)
   assert_eq(title.span().range().end().value(), 37)
+
+  let autolink_doc = @markdown.parse(
+    "Visit <https://example.com/a>.\n",
+    source_id~,
+  )
+  let autolink = autolink_doc.root().children()[0].children()[1]
+  let display = autolink_doc.selection(autolink, AutolinkDisplay).unwrap()
+  assert_eq(display.text(), "https://example.com/a")
+  assert_eq(display.span().source_id(), source_id)
+  assert_eq(display.span().range().start().value(), 7)
+  assert_eq(display.span().range().end().value(), 28)
 }

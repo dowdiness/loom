@@ -75,10 +75,17 @@ priv struct CachedDocument {
 
 ///|
 /// Result of advancing an `IncrementalUpdater` to a new parser snapshot.
+#derive(Eq, Debug)
 pub struct IncrementalUpdate {
   root : Node
   matched_previous_block_indices : ReadOnlyArray[Int32?]
 }
+
+///|
+pub extend IncrementalUpdate with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend IncrementalUpdate with Eq::{equal, not_equal}
 
 ///|
 /// Stateful incremental IR updater that reuses unchanged top-level blocks

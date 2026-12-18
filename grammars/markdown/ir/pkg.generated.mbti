@@ -90,10 +90,14 @@ pub fn HardBreakSurface::equal(Self, Self) -> Bool
 pub fn HardBreakSurface::not_equal(Self, Self) -> Bool
 pub fn HardBreakSurface::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct IncrementalUpdate {
   root : Node
   matched_previous_block_indices : ReadOnlyArray[Int32?]
 }
+pub fn IncrementalUpdate::equal(Self, Self) -> Bool
+pub fn IncrementalUpdate::not_equal(Self, Self) -> Bool
+pub fn IncrementalUpdate::to_repr(Self) -> @debug.Repr
 
 pub struct IncrementalUpdater {
   // private fields
