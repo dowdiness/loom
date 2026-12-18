@@ -4,11 +4,7 @@ fn line_break_semantics_ir(
   source : String,
 ) -> Node {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics=diagnostics,
-  )
+  from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
@@ -21,20 +17,20 @@ test "line breaks: MarkdownIR owns typed soft and hard surfaces with origins" {
   match ir.children() {
     [soft_paragraph, spaces_paragraph, slash_paragraph] => {
       match soft_paragraph.children() {
-        [_, { node: SoftBreak, origin }, _] =>
+        [_, { node: SoftBreak, origin, }, _] =>
           inspect(source[origin.start:origin.end].to_owned(), content="\n")
         _ => fail("expected an explicit soft break")
       }
       match spaces_paragraph.children() {
         [
           _,
-          { node: HardBreak(HardBreakSurface::TrailingSpaces(2)), origin },
+          { node: HardBreak(HardBreakSurface::TrailingSpaces(2)), origin, },
           _,
         ] => inspect(source[origin.start:origin.end].to_owned(), content="  \n")
         _ => fail("expected a trailing-space hard break")
       }
       match slash_paragraph.children() {
-        [_, { node: HardBreak(HardBreakSurface::Backslash), origin }, _] =>
+        [_, { node: HardBreak(HardBreakSurface::Backslash), origin, }, _] =>
           inspect(source[origin.start:origin.end].to_owned(), content="\\\n")
         _ => fail("expected a backslash hard break")
       }
@@ -97,11 +93,5 @@ test "line breaks: canonical formatting preserves both hard-break surfaces" {
     @diagnostic.SourceId("markdown-line-break-canonical-surfaces"),
     source,
   )
-  inspect(
-    canonical_format(
-      @diagnostic.SourceId("markdown-line-break-canonical-surfaces"),
-      ir,
-    ),
-    content="spaces     \nbreak\n\nslash\\\nbreak",
-  )
+  inspect(canonical_format(ir), content="spaces     \nbreak\n\nslash\\\nbreak")
 }

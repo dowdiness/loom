@@ -11,7 +11,7 @@ import {
 }
 
 // Values
-pub fn canonical_format(@diagnostic.SourceId, Node) -> String raise CanonicalFormatFailure
+pub fn canonical_format(Node) -> String raise CanonicalFormatFailure
 
 pub fn from_cst(@diagnostic.SourceId, @seam.CstNode, String, diagnostics? : @loom.DiagnosticSet, extensions? : Extensions) -> Node
 
@@ -90,11 +90,16 @@ pub fn HardBreakSurface::equal(Self, Self) -> Bool
 pub fn HardBreakSurface::not_equal(Self, Self) -> Bool
 pub fn HardBreakSurface::to_repr(Self) -> @debug.Repr
 
+pub struct IncrementalUpdate {
+  root : Node
+  matched_previous_block_indices : ReadOnlyArray[Int32?]
+}
+
 pub struct IncrementalUpdater {
   // private fields
 }
 pub fn IncrementalUpdater::IncrementalUpdater(extensions? : Extensions) -> Self
-pub fn IncrementalUpdater::update(Self, @loom.ParseSnapshot) -> (Node, Array[Int32?])
+pub fn IncrementalUpdater::update(Self, @loom.ParseSnapshot) -> IncrementalUpdate
 
 #derive(Eq, @debug.Debug)
 pub(all) enum LinkReferenceForm {

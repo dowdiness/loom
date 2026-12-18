@@ -62,7 +62,7 @@ test "genuine parser recovery preserves exact source and separates diagnostics" 
     ),
     "replacement",
   )
-  try @ir.canonical_format(source_id, ir) catch {
+  try @ir.canonical_format(ir) catch {
     @ir.CanonicalFormatFailure::OpaqueNode(Recovered, Some(_)) => ()
     _ => fail("canonical formatting must reject genuine recovery")
   } noraise {

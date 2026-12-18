@@ -218,10 +218,7 @@ test "typed angle CST lowers at the MarkdownIR seam with source origins" {
               Some(destination_origin),
             ) => {
               assert_eq(label_origin, destination_origin)
-              assert_eq(
-                uri.origin(),
-                Origin(start=uri_start, end=uri_end),
-              )
+              assert_eq(uri.origin(), Origin(start=uri_start, end=uri_end))
               assert_eq(
                 label_origin,
                 Origin(start=uri_start + 1, end=uri_end - 1),
@@ -252,10 +249,7 @@ test "typed angle CST lowers at the MarkdownIR seam with source origins" {
           assert_eq(space2.text_value(), Some(" "))
           match html.node {
             InlineHtml("<i>", Some(origin)) =>
-              assert_eq(
-                origin,
-                Origin(start=html_start, end=html_end),
-              )
+              assert_eq(origin, Origin(start=html_start, end=html_end))
             _ => fail("typed HTML did not lower as inline HTML")
           }
         }
@@ -292,10 +286,7 @@ test "generic text does not rediscover typed angle semantics" {
         }
       _ => fail("generic angle text changed paragraph shape")
     }
-    assert_eq(
-      to_html(ir),
-      "<p>" + escaped + "</p>\n",
-    )
+    assert_eq(to_html(ir), "<p>" + escaped + "</p>\n")
   }
 }
 
@@ -317,11 +308,5 @@ test "typed angle fixture roles and mdast output" {
     to_html(ir),
     "<p><a href=\"http://example.test\">http://example.test</a></p>\n",
   )
-  assert_eq(
-    canonical_format(
-      @diagnostic.SourceId("typed-angle-canonical-fixture"),
-      ir,
-    ),
-    source,
-  )
+  assert_eq(canonical_format(ir), source)
 }

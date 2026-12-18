@@ -34,7 +34,6 @@ fn canonical_bounded_failure_limits() -> CanonicalFormatLimits {
 ///|
 priv struct CanonicalBenchmarkCase {
   label : String
-  source_id : @diagnostic.SourceId
   ir : Node
   limits : CanonicalFormatLimits
 }
@@ -44,9 +43,6 @@ fn canonical_benchmark_cases() -> Array[CanonicalBenchmarkCase] {
   [
     {
       label: "first-candidate success",
-      source_id: @diagnostic.SourceId(
-        "markdown-canonical-benchmark:first-candidate",
-      ),
       ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:first-candidate"),
         "plain text\n",
@@ -55,9 +51,6 @@ fn canonical_benchmark_cases() -> Array[CanonicalBenchmarkCase] {
     },
     {
       label: "late success",
-      source_id: @diagnostic.SourceId(
-        "markdown-canonical-benchmark:late-success",
-      ),
       ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:late-success"),
         "\\*a\\*\n",
@@ -66,17 +59,11 @@ fn canonical_benchmark_cases() -> Array[CanonicalBenchmarkCase] {
     },
     {
       label: "bounded failure",
-      source_id: @diagnostic.SourceId(
-        "markdown-canonical-benchmark:bounded-failure",
-      ),
       ir: canonical_bounded_failure_ir(),
       limits: canonical_bounded_failure_limits(),
     },
     {
       label: "flat adjacency",
-      source_id: @diagnostic.SourceId(
-        "markdown-canonical-benchmark:flat-adjacency",
-      ),
       ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:flat-adjacency"),
         "_a_*b*\n",
@@ -85,9 +72,6 @@ fn canonical_benchmark_cases() -> Array[CanonicalBenchmarkCase] {
     },
     {
       label: "recursive nesting",
-      source_id: @diagnostic.SourceId(
-        "markdown-canonical-benchmark:recursive-nesting",
-      ),
       ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:recursive-nesting"),
         "**x *y **z** y* x**\n",
@@ -96,9 +80,6 @@ fn canonical_benchmark_cases() -> Array[CanonicalBenchmarkCase] {
     },
     {
       label: "marker-backslash-heavy text",
-      source_id: @diagnostic.SourceId(
-        "markdown-canonical-benchmark:marker-heavy",
-      ),
       ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:marker-heavy"),
         "\\*\\_\\[\\]\\(\\)\\&\\<\\>\\`\\\\\n",
@@ -107,7 +88,6 @@ fn canonical_benchmark_cases() -> Array[CanonicalBenchmarkCase] {
     },
     {
       label: "link-code opacity",
-      source_id: @diagnostic.SourceId("markdown-canonical-benchmark:link-code"),
       ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:link-code"),
         "[\\*literal\\* and `code * _`](u)\n",
@@ -116,7 +96,6 @@ fn canonical_benchmark_cases() -> Array[CanonicalBenchmarkCase] {
     },
     {
       label: "Unicode punctuation",
-      source_id: @diagnostic.SourceId("markdown-canonical-benchmark:unicode"),
       ir: canonical_benchmark_ir_from_source(
         @diagnostic.SourceId("markdown-canonical-benchmark:unicode"),
         "。_a_→*b*😈\n",
@@ -142,7 +121,7 @@ fn canonical_benchmark_result_tag(
 
 ///|
 fn canonical_benchmark_signature(case : CanonicalBenchmarkCase) -> String {
-  let attempt = canonical_format_attempt(case.source_id, case.ir, case.limits)
+  let attempt = canonical_format_attempt(case.ir, case.limits)
   let buf = StringBuilder::StringBuilder()
   buf.write_string(case.label)
   buf.write_char(':')
@@ -185,11 +164,7 @@ fn benchmark_canonical_checked(
   b : @bench.T,
   case : CanonicalBenchmarkCase,
 ) -> Unit {
-  b.bench(() => {
-    b.keep(
-      canonical_format_attempt(case.source_id, case.ir, case.limits).result,
-    )
-  })
+  b.bench(() => b.keep(canonical_format_attempt(case.ir, case.limits).result))
 }
 
 ///|

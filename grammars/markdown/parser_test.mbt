@@ -1048,10 +1048,7 @@ test "parse: multi-line paragraph" {
 test "parse: multi-line paragraph canonical format keeps soft break" {
   let source_id = @diagnostic.SourceId("markdown-parser-test-document")
   let doc = @markdown.parse("line one\nline two\n\n", source_id~)
-  inspect(
-    @ir.canonical_format(source_id, doc.root()),
-    content="line one\nline two",
-  )
+  inspect(@ir.canonical_format(doc.root()), content="line one\nline two")
 }
 
 ///|
@@ -1429,10 +1426,7 @@ test "parse: one-start ordered marker interrupts paragraph" {
 test "parse: ordered list canonical format preserves start and delimiter" {
   let source_id = @diagnostic.SourceId("markdown-parser-test-document")
   let doc = @markdown.parse("3) three\n4) four\n", source_id~)
-  inspect(
-    @ir.canonical_format(source_id, doc.root()),
-    content="3) three\n4) four",
-  )
+  inspect(@ir.canonical_format(doc.root()), content="3) three\n4) four")
 }
 
 ///|

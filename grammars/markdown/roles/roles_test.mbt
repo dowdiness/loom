@@ -11,7 +11,7 @@ fn TestEdit::TestEdit(
   old_len : Int32,
   new_len : Int32,
 ) -> TestEdit {
-  { start, old_len, new_len }
+  { start, old_len, new_len, }
 }
 
 ///|
@@ -42,16 +42,14 @@ fn apply_test_edit(
 fn markdown_test_roles(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> Array[@roles.RoleSpan] {
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @cst.language,
-  )
+) -> ReadOnlyArray[@roles.RoleSpan] {
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   @roles.project(parser.syntax_tree().read_or_abort())
 }
 
 ///|
 fn markdown_test_observations(
-  spans : Array[@roles.RoleSpan],
+  spans : ArrayView[@roles.RoleSpan],
 ) -> Array[(@roles.Role, Int32, Int32)] {
   spans.map(span => (span.role(), span.start(), span.end()))
 }
@@ -375,14 +373,10 @@ test "markdown role spans after edit match fresh parser" {
   let source_id = @diagnostic.SourceId("markdown-role-spans-after-edit")
   let source = "# Hello\n"
   let updated = "## World\n"
-  let parser = @reactive.ReactiveParser(
-    source_id, source, @cst.language,
-  )
+  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
   apply_test_edit(parser, TestEdit(0, 8, 9), updated)
   let incremental_roles = @roles.project(parser.syntax_tree().read_or_abort())
-  let fresh_parser = @reactive.ReactiveParser(
-    source_id, updated, @cst.language,
-  )
+  let fresh_parser = @reactive.ReactiveParser(source_id, updated, @cst.language)
   let fresh_roles = @roles.project(fresh_parser.syntax_tree().read_or_abort())
   guard incremental_roles == fresh_roles else {
     fail("expected edited Markdown role spans to match a fresh parser")

@@ -225,11 +225,7 @@ test "checked canonical formatting reports root and opaque failures before searc
     origin,
     [],
   )
-  let root_attempt = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
-    raw,
-    canonical_default_limits(),
-  )
+  let root_attempt = canonical_format_attempt(raw, canonical_default_limits())
   assert_eq(root_attempt.result, Err(ExpectedDocument))
   assert_eq(root_attempt.stats.candidates, 0)
   assert_eq(root_attempt.stats.search_expansions, 0)
@@ -249,7 +245,6 @@ test "checked canonical formatting reports root and opaque failures before searc
   )
   let document = Node::document([paragraph], origin)
   let opaque_attempt = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
     canonical_default_limits(),
   )
@@ -304,11 +299,7 @@ test "canonical formatter rejects every opaque node kind" {
   for case in cases {
     let (node, expected_kind) = case
     let document = Node::document([node], origin)
-    let attempt = canonical_format_attempt(
-      @diagnostic.SourceId("markdown-ir-format-test-document"),
-      document,
-      canonical_default_limits(),
-    )
+    let attempt = canonical_format_attempt(document, canonical_default_limits())
     match attempt.result {
       Err(OpaqueNode(kind, Some(found_origin))) => {
         assert_eq(kind, expected_kind)
@@ -320,12 +311,7 @@ test "canonical formatter rejects every opaque node kind" {
     assert_eq(attempt.stats.candidates, 0)
     assert_eq(attempt.stats.search_expansions, 0)
     assert_eq(attempt.stats.reparses, 0)
-    try
-      canonical_format(
-        @diagnostic.SourceId("markdown-ir-format-test-document"),
-        document,
-      )
-    catch {
+    try canonical_format(document) catch {
       OpaqueNode(kind, Some(found_origin)) => {
         assert_eq(kind, expected_kind)
         assert_eq(found_origin, origin)
@@ -344,26 +330,10 @@ test "checked canonical formatting validates every returned whole document" {
     Some(expected) => expected
     None => fail("expected semantic document")
   }
-  assert_false(
-    canonical_candidate_matches(
-      @diagnostic.SourceId("markdown-ir-format-test-document"),
-      expected,
-      "*a*",
-    ),
-  )
-  assert_true(
-    canonical_candidate_matches(
-      @diagnostic.SourceId("markdown-ir-format-test-document"),
-      expected,
-      "\\*a\\*",
-    ),
-  )
+  assert_false(canonical_candidate_matches(expected, "*a*"))
+  assert_true(canonical_candidate_matches(expected, "\\*a\\*"))
 
-  let attempt = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
-    document,
-    canonical_default_limits(),
-  )
+  let attempt = canonical_format_attempt(document, canonical_default_limits())
   assert_eq(attempt.result, Ok("\\*a\\*"))
   assert_eq(attempt.stats.candidates, 2)
   assert_eq(attempt.stats.search_expansions, 3)
@@ -464,7 +434,6 @@ test "checked canonical formatting distinguishes complete exhaustion" {
   let origin = canonical_test_origin(0, 1)
   let invalid_document = Node::document([Node::text("x", origin)], origin)
   let attempt = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
     invalid_document,
     canonical_default_limits(),
   )
@@ -478,12 +447,7 @@ test "checked canonical formatting distinguishes complete exhaustion" {
 test "canonical formatting raises Unrepresentable for unrepresentable semantic documents" {
   let origin = canonical_test_origin(0, 1)
   let invalid_document = Node::document([Node::text("x", origin)], origin)
-  try
-    canonical_format(
-      @diagnostic.SourceId("markdown-ir-format-test-document"),
-      invalid_document,
-    )
-  catch {
+  try canonical_format(invalid_document) catch {
     Unrepresentable => ()
     other =>
       fail("expected Unrepresentable failure, got " + @debug.to_string(other))
@@ -496,7 +460,6 @@ test "canonical formatting raises Unrepresentable for unrepresentable semantic d
 test "checked canonical formatting reports deterministic injected search limits" {
   let document = canonical_test_document_with_text("*a*")
   let candidate_limited = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
     canonical_limits(
       max_container_candidates=100,
@@ -511,7 +474,6 @@ test "checked canonical formatting reports deterministic injected search limits"
   )
 
   let expansion_limited = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
     canonical_limits(
       max_container_candidates=100,
@@ -534,7 +496,6 @@ test "checked canonical formatting reports deterministic injected search limits"
     origin,
   )
   let document_limited = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
     two_containers,
     canonical_limits(
       max_container_candidates=10,
@@ -558,16 +519,11 @@ test "checked canonical search validates early candidates before finite caps" {
   }
   let paragraph = Node::paragraph(stars, origin, Some(origin))
   let document = Node::document([paragraph], origin)
-  let attempt = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
-    document,
-    canonical_default_limits(),
-  )
+  let attempt = canonical_format_attempt(document, canonical_default_limits())
   match attempt.result {
     Ok(markdown) =>
       assert_true(
         canonical_candidate_matches(
-          @diagnostic.SourceId("markdown-ir-format-test-document"),
           canonical_semantic(document).unwrap(),
           markdown,
         ),
@@ -596,7 +552,6 @@ test "checked canonical search keeps per-container caps independent" {
     origin,
   )
   let attempt = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
     canonical_limits(
       max_container_candidates=1,
@@ -612,7 +567,6 @@ test "checked canonical search keeps per-container caps independent" {
     origin,
   )
   let expansion_attempt = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
     unrepresentable_container,
     canonical_limits(
       max_container_candidates=100,
@@ -642,12 +596,10 @@ test "checked canonical per-container candidate caps count deduplicated spelling
     origin,
   )
   let unrestricted = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
     canonical_default_limits(),
   )
   let capped = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
     canonical_limits(
       max_container_candidates=2,
@@ -681,7 +633,6 @@ test "checked canonical expansion cutoff validates lexical prefix of a cost laye
     origin,
   )
   let attempt = canonical_format_attempt(
-    @diagnostic.SourceId("markdown-ir-format-test-document"),
     document,
     canonical_limits(
       max_container_candidates=100,
@@ -879,7 +830,6 @@ fn run_canonical_corpus() -> CanonicalCorpusRun raise {
         width.to_string()
       replay_keys.push(key)
       let attempt = canonical_format_attempt(
-        @diagnostic.SourceId("markdown-ir-format-test-document"),
         document,
         canonical_default_limits(),
       )
