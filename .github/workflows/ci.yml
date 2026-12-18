@@ -47,6 +47,23 @@ jobs:
       - name: Enforce Type::new constructor ratchet
         run: python scripts/check-constructor-ratchet.py
 
+  warnings-ratchet:
+    name: Warnings Ratchet Check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Warnings ratchet self-test
+        run: python -m unittest discover -s scripts/tests -p 'test_warnings_ratchet.py'
+      - name: Enforce zero non-test #warnings ratchet
+        run: python scripts/check-warnings-ratchet.py
+
   bench-detector-selftest:
     name: Benchmark Detector Self-Test
     runs-on: ubuntu-latest
@@ -966,6 +983,7 @@ jobs:
     name: All Checks Passed
     runs-on: ubuntu-latest
     needs:
+      - warnings-ratchet
       - agent-readiness-selftest
       - bench-detector-selftest
       - markdown-ir-perf-guard
@@ -983,6 +1001,10 @@ jobs:
     steps:
       - name: Verify all jobs succeeded
         run: |
+          if [[ "${{ needs.warnings-ratchet.result }}" != "success" ]]; then
+            echo "warnings-ratchet job failed"
+            exit 1
+          fi
           if [[ "${{ needs.agent-readiness-selftest.result }}" != "success" ]]; then
             echo "agent-readiness-selftest job failed"
             exit 1
