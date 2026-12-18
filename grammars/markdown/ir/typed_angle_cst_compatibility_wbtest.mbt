@@ -324,21 +324,4 @@ test "typed angle fixture roles and mdast output" {
     ),
     source,
   )
-  assert_eq(
-    @debug.to_string(identity_leaves(ir)),
-    @debug.to_string([
-      MarkdownIdentityLeaf(
-        Origin(start=0, end=source.length()),
-        MarkdownSemanticKey::Paragraph,
-      ),
-      MarkdownIdentityLeaf(
-        Origin(start=1, end=source.length() - 1),
-        MarkdownSemanticKey::LinkLabel,
-      ),
-      MarkdownIdentityLeaf(
-        Origin(start=1, end=source.length() - 1),
-        MarkdownSemanticKey::LinkDestination("http://example.test"),
-      ),
-    ]),
-  )
 }

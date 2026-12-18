@@ -40,8 +40,6 @@ fn reference_definition_equality_fixture(
   normalized_label~ : String = "foo",
   destination_value~ : String = "/url",
   title_value~ : String? = Some("title"),
-  definition_origin~ : Origin = Origin(start=0, end=20),
-  label_value_origin~ : Origin = Origin(start=1, end=4),
   destination_value_origin~ : Origin = Origin(
     start=7,
     end=11,
@@ -54,8 +52,6 @@ fn reference_definition_equality_fixture(
     normalized_label,
     destination_value,
     title_value,
-    definition_origin,
-    label_value_origin,
     destination_value_origin,
     title_value_origin,
   }
@@ -82,7 +78,7 @@ test "reference definition: typed CST is lossless and keeps duplicates" {
   assert_eq(
     collect_link_reference_definitions(
       reference_definition_syntax_from_source(source),
-    ).length(),
+    ).entries.length(),
     1,
   )
 }
@@ -107,12 +103,11 @@ test "reference definition table normalizes labels and keeps the first definitio
     "[FOO]: /first \"one\"\n[foo]: /second\n",
   )
   let table = collect_link_reference_definitions(root)
-  assert_eq(table.length(), 1)
+  assert_eq(table.entries.length(), 1)
   match table.lookup("foo") {
     Some(definition) => {
       inspect(definition.destination_value, content="/first")
       assert_eq(definition.title_value, Some("one"))
-      assert_eq(definition.label_value_origin, Origin(start=1, end=4))
       assert_eq(
         definition.destination_value_origin,
         Origin(start=7, end=13),
@@ -121,7 +116,6 @@ test "reference definition table normalizes labels and keeps the first definitio
         definition.title_value_origin,
         Some(Origin(start=15, end=18)),
       )
-      assert_eq(definition.definition_origin, Origin(start=0, end=20))
     }
     None => fail("normalized first definition must be collected")
   }
@@ -138,18 +132,6 @@ test "reference definition equality contains values and every owned origin" {
   )
   assert_false(
     base == reference_definition_equality_fixture(title_value=Some("other")),
-  )
-  assert_false(
-    base ==
-    reference_definition_equality_fixture(
-      definition_origin=Origin(start=0, end=21),
-    ),
-  )
-  assert_false(
-    base ==
-    reference_definition_equality_fixture(
-      label_value_origin=Origin(start=2, end=4),
-    ),
   )
   assert_false(
     base ==
@@ -198,7 +180,7 @@ test "reference definition table normalizes raw labels without decoding escapes"
     "[foo\\!]: /escaped\n[foo!]: /plain\n",
   )
   let table = collect_link_reference_definitions(root)
-  assert_eq(table.length(), 2)
+  assert_eq(table.entries.length(), 2)
   match table.lookup("foo\\!") {
     Some(definition) =>
       inspect(definition.destination_value, content="/escaped")
@@ -244,7 +226,7 @@ test "reference definition: block quote definition is collected but not rendered
   let table = collect_link_reference_definitions(
     reference_definition_syntax_from_source(source),
   )
-  assert_eq(table.length(), 1)
+  assert_eq(table.entries.length(), 1)
 }
 
 ///|
@@ -283,7 +265,7 @@ test "reference definition: cannot interrupt a list-item paragraph" {
   assert_eq(
     collect_link_reference_definitions(
       reference_definition_syntax_from_source(source),
-    ).length(),
+    ).entries.length(),
     0,
   )
   inspect(
@@ -507,7 +489,7 @@ test "reference definition: cannot interrupt a paragraph" {
   assert_eq(
     collect_link_reference_definitions(
       reference_definition_syntax_from_source(source),
-    ).length(),
+    ).entries.length(),
     0,
   )
   inspect(

@@ -1,12 +1,9 @@
 ///|
 #derive(Eq)
-#warnings("-unused_field")
 priv struct LinkReferenceDefinition {
   normalized_label : String
   destination_value : String
   title_value : String?
-  definition_origin : Origin
-  label_value_origin : Origin
   destination_value_origin : Origin
   title_value_origin : Origin?
 }
@@ -28,14 +25,6 @@ fn LinkReferenceDefinitionTable::lookup(
   normalized_label : String,
 ) -> LinkReferenceDefinition? {
   self.entries.get(normalized_label)
-}
-
-///|
-#warnings("-unused_value")
-fn LinkReferenceDefinitionTable::length(
-  self : LinkReferenceDefinitionTable,
-) -> Int32 {
-  self.entries.length()
 }
 
 ///|
@@ -99,11 +88,6 @@ fn link_reference_definition_from_node(
       source[definition.destination_start:definition.destination_end].to_owned(),
     ),
     title_value,
-    definition_origin: Origin(start=base, end=base + definition.end),
-    label_value_origin: Origin(
-      start=base + definition.label_start,
-      end=base + definition.label_end,
-    ),
     destination_value_origin: Origin(
       start=base + definition.destination_start,
       end=base + definition.destination_end,
