@@ -38,12 +38,12 @@ fn pretty_test_label(
   source_id : @diagnostic.SourceId,
   start : Int32,
   end : Int32,
-  message~ : String? = None,
+  message? : String,
 ) -> @diagnostic.DiagnosticLabel {
   @diagnostic.DiagnosticLabel(
     style,
     @diagnostic.SourceSpan(source_id, pretty_test_range(start, end)),
-    message,
+    message?,
   )
 }
 
@@ -77,11 +77,11 @@ test "locationless layout resolves no source and honors ambiguous-width fit" {
     severity=@diagnostic.DiagnosticSeverity::Info,
     message="·",
   )
-  let narrow = layout(diagnostic, resolver, pretty_test_options())
+  let narrow = layout(diagnostic, resolver, options=pretty_test_options())
   let wide = layout(
     diagnostic,
     resolver,
-    pretty_test_options(ambiguous_width=@moji.AmbiguousWidth::Wide),
+    options=pretty_test_options(ambiguous_width=@moji.AmbiguousWidth::Wide),
   )
   inspect(@pretty.render_string(narrow, width=7), content="info: ·")
   inspect(
@@ -100,11 +100,11 @@ test "report fields expand tabs and lower every line terminator to hardline" {
   let diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("test"),
     severity=@diagnostic.DiagnosticSeverity::Error,
-    code=Some(@diagnostic.DiagnosticCode("E\t1")),
+    code=@diagnostic.DiagnosticCode("E\t1"),
     message="first\tvalue\nsecond",
     notes=["note\tone\r\nnext"],
   )
-  let report = layout(diagnostic, resolver, pretty_test_options())
+  let report = layout(diagnostic, resolver, options=pretty_test_options())
   inspect(
     @pretty.render_string(report, width=120),
     content=(
@@ -122,33 +122,19 @@ test "report fields expand tabs and lower every line terminator to hardline" {
 test "source names and label messages never place raw newlines in text nodes" {
   let source_id = @diagnostic.SourceId("fields")
   let resolver = PrettyTestResolver::{
-    resolve: _ => {
-      Some(
-        @diagnostic.SourceSnapshot(
-          "src\tname\nnext",
-          "x",
-          @diagnostic.LineIndex("x"),
-        ),
-      )
-    },
+    resolve: _ => Some(@diagnostic.SourceSnapshot("src\tname\nnext", "x")),
   }
   let diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("test"),
     severity=@diagnostic.DiagnosticSeverity::Warning,
     message="source fields",
     labels=[
-      pretty_test_label(
-        Primary,
-        source_id,
-        0,
-        1,
-        message=Some("label\tone\rnext"),
-      ),
+      pretty_test_label(Primary, source_id, 0, 1, message="label\tone\rnext"),
     ],
   )
   inspect(
     @pretty.render_string(
-      layout(diagnostic, resolver, pretty_test_options()),
+      layout(diagnostic, resolver, options=pretty_test_options()),
       width=120,
     ),
     content=(
@@ -171,13 +157,7 @@ test "Unicode source markers use display cells tabs and zero-width fallback" {
   let resolver = PrettyTestResolver::{
     resolve: requested => {
       if requested == source_id {
-        Some(
-          @diagnostic.SourceSnapshot(
-            "unicode.mbt",
-            source,
-            @diagnostic.LineIndex(source),
-          ),
-        )
+        Some(@diagnostic.SourceSnapshot("unicode.mbt", source))
       } else {
         None
       }
@@ -188,15 +168,15 @@ test "Unicode source markers use display cells tabs and zero-width fallback" {
     severity=@diagnostic.DiagnosticSeverity::Warning,
     message="Unicode markers",
     labels=[
-      pretty_test_label(Primary, source_id, 0, 1, message=Some("tab")),
-      pretty_test_label(Primary, source_id, 2, 4, message=Some("emoji")),
-      pretty_test_label(Primary, source_id, 5, 6, message=Some("combining")),
-      pretty_test_label(Primary, source_id, 6, 7, message=Some("zero width")),
-      pretty_test_label(Secondary, source_id, 7, 8, message=Some("ambiguous")),
+      pretty_test_label(Primary, source_id, 0, 1, message="tab"),
+      pretty_test_label(Primary, source_id, 2, 4, message="emoji"),
+      pretty_test_label(Primary, source_id, 5, 6, message="combining"),
+      pretty_test_label(Primary, source_id, 6, 7, message="zero width"),
+      pretty_test_label(Secondary, source_id, 7, 8, message="ambiguous"),
     ],
   )
   let default_rendered = @pretty.render_string(
-    layout(diagnostic, resolver, pretty_test_options()),
+    layout(diagnostic, resolver, options=pretty_test_options()),
     width=120,
   )
   inspect(default_rendered.contains("    | ^^"), content="true")
@@ -205,7 +185,7 @@ test "Unicode source markers use display cells tabs and zero-width fallback" {
   inspect(default_rendered.contains("    |        ^"), content="true")
   inspect(default_rendered.contains("    |        -"), content="true")
   let tab_three = @pretty.render_string(
-    layout(diagnostic, resolver, pretty_test_options(tab_width=3)),
+    layout(diagnostic, resolver, options=pretty_test_options(tab_width=3)),
     width=120,
   )
   inspect(tab_three.contains("    | ^^^"), content="true")
@@ -213,7 +193,7 @@ test "Unicode source markers use display cells tabs and zero-width fallback" {
     layout(
       diagnostic,
       resolver,
-      pretty_test_options(ambiguous_width=@moji.AmbiguousWidth::Wide),
+      options=pretty_test_options(ambiguous_width=@moji.AmbiguousWidth::Wide),
     ),
     width=120,
   )
@@ -230,22 +210,10 @@ test "layout preserves source group and label order and resolves each source onc
     resolve: source_id => {
       if source_id == first {
         first_calls = first_calls + 1
-        Some(
-          @diagnostic.SourceSnapshot(
-            "first.mbt",
-            "abc",
-            @diagnostic.LineIndex("abc"),
-          ),
-        )
+        Some(@diagnostic.SourceSnapshot("first.mbt", "abc"))
       } else if source_id == second {
         second_calls = second_calls + 1
-        Some(
-          @diagnostic.SourceSnapshot(
-            "second.mbt",
-            "xyz",
-            @diagnostic.LineIndex("xyz"),
-          ),
-        )
+        Some(@diagnostic.SourceSnapshot("second.mbt", "xyz"))
       } else {
         None
       }
@@ -256,15 +224,15 @@ test "layout preserves source group and label order and resolves each source onc
     severity=@diagnostic.DiagnosticSeverity::Error,
     message="ordered",
     labels=[
-      pretty_test_label(Primary, first, 0, 1, message=Some("first primary")),
-      pretty_test_label(Secondary, second, 1, 2, message=Some("second")),
-      pretty_test_label(Secondary, first, 2, 3, message=Some("first secondary")),
+      pretty_test_label(Primary, first, 0, 1, message="first primary"),
+      pretty_test_label(Secondary, second, 1, 2, message="second"),
+      pretty_test_label(Secondary, first, 2, 3, message="first secondary"),
     ],
     notes=["one", "two"],
   )
   inspect(
     @pretty.render_string(
-      layout(diagnostic, resolver, pretty_test_options()),
+      layout(diagnostic, resolver, options=pretty_test_options()),
       width=120,
     ),
     content=(
@@ -298,41 +266,15 @@ test "layout preserves empty EOF multiline and line terminator ranges" {
   let resolver = PrettyTestResolver::{
     resolve: source_id => {
       if source_id == empty {
-        Some(
-          @diagnostic.SourceSnapshot("empty.mbt", "", @diagnostic.LineIndex("")),
-        )
+        Some(@diagnostic.SourceSnapshot("empty.mbt", ""))
       } else if source_id == eof {
-        Some(
-          @diagnostic.SourceSnapshot(
-            "eof.mbt",
-            "ab",
-            @diagnostic.LineIndex("ab"),
-          ),
-        )
+        Some(@diagnostic.SourceSnapshot("eof.mbt", "ab"))
       } else if source_id == multiline {
-        Some(
-          @diagnostic.SourceSnapshot(
-            "lf.mbt",
-            "ab\ncd",
-            @diagnostic.LineIndex("ab\ncd"),
-          ),
-        )
+        Some(@diagnostic.SourceSnapshot("lf.mbt", "ab\ncd"))
       } else if source_id == crlf {
-        Some(
-          @diagnostic.SourceSnapshot(
-            "crlf.mbt",
-            "ab\r\ncd",
-            @diagnostic.LineIndex("ab\r\ncd"),
-          ),
-        )
+        Some(@diagnostic.SourceSnapshot("crlf.mbt", "ab\r\ncd"))
       } else if source_id == cr {
-        Some(
-          @diagnostic.SourceSnapshot(
-            "cr.mbt",
-            "ab\rcd",
-            @diagnostic.LineIndex("ab\rcd"),
-          ),
-        )
+        Some(@diagnostic.SourceSnapshot("cr.mbt", "ab\rcd"))
       } else {
         None
       }
@@ -351,7 +293,7 @@ test "layout preserves empty EOF multiline and line terminator ranges" {
     ],
   )
   let rendered = @pretty.render_string(
-    layout(diagnostic, resolver, pretty_test_options()),
+    layout(diagnostic, resolver, options=pretty_test_options()),
     width=120,
   )
   inspect(
@@ -393,7 +335,7 @@ test "layout wraps every source validation failure without clamping" {
     layout(
       diagnostic_for(0, 1),
       PrettyTestResolver::{ resolve: _ => None, },
-      pretty_test_options(),
+      options=pretty_test_options(),
     ),
   ) catch {
     error => Err(error)
@@ -403,30 +345,6 @@ test "layout wraps every source validation failure without clamping" {
       inspect(actual == source_id, content="true")
     _ => abort("expected missing source")
   }
-  let stale : Result[@pretty.Layout[DiagnosticStyle], DiagnosticPrettyError] = Ok(
-    layout(
-      diagnostic_for(0, 1),
-      PrettyTestResolver::{
-        resolve: _ => {
-          Some(
-            @diagnostic.SourceSnapshot(
-              "stale.mbt",
-              "x",
-              @diagnostic.LineIndex("y\n"),
-            ),
-          )
-        },
-      },
-      pretty_test_options(),
-    ),
-  ) catch {
-    error => Err(error)
-  }
-  match stale {
-    Err(Diagnostic(@diagnostic.MismatchedLineIndex(actual))) =>
-      inspect(actual == source_id, content="true")
-    _ => abort("expected stale line index")
-  }
   let out_of_bounds : Result[
     @pretty.Layout[DiagnosticStyle],
     DiagnosticPrettyError,
@@ -434,24 +352,16 @@ test "layout wraps every source validation failure without clamping" {
     layout(
       diagnostic_for(0, 2),
       PrettyTestResolver::{
-        resolve: _ => {
-          Some(
-            @diagnostic.SourceSnapshot(
-              "short.mbt",
-              "x",
-              @diagnostic.LineIndex("x"),
-            ),
-          )
-        },
+        resolve: _ => Some(@diagnostic.SourceSnapshot("short.mbt", "x")),
       },
-      pretty_test_options(),
+      options=pretty_test_options(),
     ),
   ) catch {
     error => Err(error)
   }
   match out_of_bounds {
     Err(Diagnostic(@diagnostic.RangeOutOfBounds(span, source_len))) => {
-      inspect(span.source_id() == source_id, content="true")
+      inspect(span.source_id == source_id, content="true")
       inspect(source_len, content="1")
     }
     _ => abort("expected out-of-bounds range")
@@ -463,24 +373,16 @@ test "layout wraps every source validation failure without clamping" {
     layout(
       diagnostic_for(1, 2),
       PrettyTestResolver::{
-        resolve: _ => {
-          Some(
-            @diagnostic.SourceSnapshot(
-              "emoji.mbt",
-              "😈",
-              @diagnostic.LineIndex("😈"),
-            ),
-          )
-        },
+        resolve: _ => Some(@diagnostic.SourceSnapshot("emoji.mbt", "😈")),
       },
-      pretty_test_options(),
+      options=pretty_test_options(),
     ),
   ) catch {
     error => Err(error)
   }
   match invalid_utf16 {
     Err(Diagnostic(@diagnostic.InvalidUtf16Boundary(span))) =>
-      inspect(span.source_id() == source_id, content="true")
+      inspect(span.source_id == source_id, content="true")
     _ => abort("expected invalid UTF-16 boundary")
   }
 }
@@ -489,18 +391,16 @@ test "layout wraps every source validation failure without clamping" {
 test "layout annotations preserve nesting and exact emitted UTF-16 spans" {
   let source_id = @diagnostic.SourceId("annotated")
   let resolver = PrettyTestResolver::{
-    resolve: _ => {
-      Some(@diagnostic.SourceSnapshot("s", "x", @diagnostic.LineIndex("x")))
-    },
+    resolve: _ => Some(@diagnostic.SourceSnapshot("s", "x")),
   }
   let diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("test"),
     severity=@diagnostic.DiagnosticSeverity::Error,
     message="m",
-    labels=[pretty_test_label(Primary, source_id, 0, 1, message=Some("label"))],
+    labels=[pretty_test_label(Primary, source_id, 0, 1, message="label")],
   )
   let spans = @pretty.render_spans(
-    layout(diagnostic, resolver, pretty_test_options()),
+    layout(diagnostic, resolver, options=pretty_test_options()),
     width=80,
   )
   debug_inspect(
@@ -516,5 +416,23 @@ test "layout annotations preserve nesting and exact emitted UTF-16 spans" {
       #|  ({ start: 46, end: 53 }, Primary),
       #|]
     ),
+  )
+}
+
+///|
+test "layout omits options to use Default::default() and supports Eq" {
+  let default_opts : DiagnosticPrettyOptions = Default::default()
+  assert_eq(default_opts, try! DiagnosticPrettyOptions())
+  assert_eq(default_opts.tab_width, 4)
+  let resolver = PrettyTestResolver::{ resolve: _ => None, }
+  let diagnostic = @diagnostic.Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("test"),
+    severity=@diagnostic.DiagnosticSeverity::Info,
+    message="default options",
+  )
+  let report = layout(diagnostic, resolver)
+  inspect(
+    @pretty.render_string(report, width=80),
+    content="info: default options",
   )
 }

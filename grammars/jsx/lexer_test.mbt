@@ -163,18 +163,16 @@ test "malformed tag diagnostics retain caller source identity" {
   }
   let items = diagnostics.items()
   guard items.any(diagnostic => {
-    diagnostic
-    .labels()
-    .any(label => label.style() is @diagnostic.LabelStyle::Primary)
+    diagnostic.labels.any(label => {
+      label.style is @diagnostic.LabelStyle::Primary
+    })
   }) else {
     fail("expected malformed JSX lexer diagnostics to include a primary label")
   }
   guard items.all(diagnostic => {
-    diagnostic
-    .labels()
-    .all(label => {
-      !(label.style() is @diagnostic.LabelStyle::Primary) ||
-      label.span().source_id() == source_id
+    diagnostic.labels.all(label => {
+      !(label.style is @diagnostic.LabelStyle::Primary) ||
+      label.span.source_id == source_id
     })
   }) else {
     fail(

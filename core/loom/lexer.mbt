@@ -99,7 +99,7 @@ fn shift_diagnostic(
   diag : @diagnostic.Diagnostic,
   delta : Int32,
 ) -> @diagnostic.Diagnostic {
-  diag.offset_by(source_id, delta, try! @diagnostic.TextOffset(0)) catch {
+  diag.shift(source_id, delta) catch {
     _ =>
       abort(
         "internal invariant violated: shifted diagnostic range out of bounds",
@@ -109,21 +109,21 @@ fn shift_diagnostic(
 
 ///|
 fn diag_start(diag : @diagnostic.Diagnostic) -> Int32 {
-  let labels = diag.labels()
+  let labels = diag.labels
   if labels.is_empty() {
     0
   } else {
-    labels[0].span().range().start().value()
+    labels[0].span.range.start.value
   }
 }
 
 ///|
 fn diag_end(diag : @diagnostic.Diagnostic) -> Int32 {
-  let labels = diag.labels()
+  let labels = diag.labels
   if labels.is_empty() {
     0
   } else {
-    labels[0].span().range().end().value()
+    labels[0].span.range.end.value
   }
 }
 

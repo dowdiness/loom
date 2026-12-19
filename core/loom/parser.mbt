@@ -41,13 +41,7 @@ pub impl @diagnostic.SourceResolver for ParseSnapshot with fn resolve_source(
   source_id,
 ) {
   guard source_id == self.source_id else { return None }
-  Some(
-    @diagnostic.SourceSnapshot::SourceSnapshot(
-      source_id.value(),
-      self.source,
-      @diagnostic.LineIndex(self.source),
-    ),
-  )
+  Some(@diagnostic.SourceSnapshot(source_id.0, self.source))
 }
 
 ///|

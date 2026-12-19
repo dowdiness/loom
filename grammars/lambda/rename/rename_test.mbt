@@ -81,8 +81,8 @@ fn diagnostics_have_code(
   code : String,
 ) -> Bool {
   for d in diagnostics {
-    match d.code() {
-      Some(c) => if c.value() == code { return true }
+    match d.code {
+      Some(c) => if c.0 == code { return true }
       None => ()
     }
   }
@@ -99,31 +99,19 @@ fn assert_rename_diagnostic_labels(
   secondary_message : String,
 ) -> Unit raise {
   let source_id = rename_test_source_id()
-  inspect(diagnostic.origin().name(), content="rename")
-  let labels = diagnostic.labels()
+  inspect(diagnostic.origin.0, content="rename")
+  let labels = diagnostic.labels
   inspect(labels.length(), content="2")
-  inspect(labels[0].style() is @diagnostic.LabelStyle::Primary, content="true")
-  inspect(labels[0].message() is None, content="true")
-  inspect(labels[0].span().source_id() == source_id, content="true")
-  inspect(
-    labels[0].span().range().start().value() == primary_start,
-    content="true",
-  )
-  inspect(labels[0].span().range().end().value() == primary_end, content="true")
-  inspect(
-    labels[1].style() is @diagnostic.LabelStyle::Secondary,
-    content="true",
-  )
-  inspect(labels[1].message() == Some(secondary_message), content="true")
-  inspect(labels[1].span().source_id() == source_id, content="true")
-  inspect(
-    labels[1].span().range().start().value() == secondary_start,
-    content="true",
-  )
-  inspect(
-    labels[1].span().range().end().value() == secondary_end,
-    content="true",
-  )
+  inspect(labels[0].style is @diagnostic.LabelStyle::Primary, content="true")
+  inspect(labels[0].message is None, content="true")
+  inspect(labels[0].span.source_id == source_id, content="true")
+  inspect(labels[0].span.range.start.value == primary_start, content="true")
+  inspect(labels[0].span.range.end.value == primary_end, content="true")
+  inspect(labels[1].style is @diagnostic.LabelStyle::Secondary, content="true")
+  inspect(labels[1].message == Some(secondary_message), content="true")
+  inspect(labels[1].span.source_id == source_id, content="true")
+  inspect(labels[1].span.range.start.value == secondary_start, content="true")
+  inspect(labels[1].span.range.end.value == secondary_end, content="true")
 }
 
 ///|
@@ -304,7 +292,7 @@ test "check_sibling_collision: same-scope name match fires" {
   inspect(result is Some(_), content="true")
   let diag = result.unwrap()
   inspect(
-    diag.severity() is @diagnostic.DiagnosticSeverity::Error,
+    diag.severity is @diagnostic.DiagnosticSeverity::Error,
     content="true",
   )
   assert_rename_diagnostic_labels(diag, 4, 5, 14, 15, "existing binding")
@@ -393,7 +381,7 @@ test "check_forward_capture: descendant binding fires" {
   )
   inspect(result is Some(_), content="true")
   inspect(
-    result.unwrap().severity() is @diagnostic.DiagnosticSeverity::Error,
+    result.unwrap().severity is @diagnostic.DiagnosticSeverity::Error,
     content="true",
   )
   assert_rename_diagnostic_labels(
@@ -456,7 +444,7 @@ test "check_forward_capture: block-local let can capture edited reference" {
   )
   inspect(result is Some(_), content="true")
   inspect(
-    result.unwrap().severity() is @diagnostic.DiagnosticSeverity::Error,
+    result.unwrap().severity is @diagnostic.DiagnosticSeverity::Error,
     content="true",
   )
 }
@@ -493,7 +481,7 @@ test "check_converse_capture: existing call to new_name with target as descendan
   )
   inspect(result is Some(_), content="true")
   inspect(
-    result.unwrap().severity() is @diagnostic.DiagnosticSeverity::Error,
+    result.unwrap().severity is @diagnostic.DiagnosticSeverity::Error,
     content="true",
   )
   assert_rename_diagnostic_labels(
@@ -569,7 +557,7 @@ test "check_shadow: param shadows outer let binding" {
   )
   inspect(result is Some(_), content="true")
   inspect(
-    result.unwrap().severity() is @diagnostic.DiagnosticSeverity::Warning,
+    result.unwrap().severity is @diagnostic.DiagnosticSeverity::Warning,
     content="true",
   )
   assert_rename_diagnostic_labels(
@@ -629,7 +617,7 @@ test "check_shadow: block let shadows enclosing parameter" {
   )
   inspect(result is Some(_), content="true")
   inspect(
-    result.unwrap().severity() is @diagnostic.DiagnosticSeverity::Warning,
+    result.unwrap().severity is @diagnostic.DiagnosticSeverity::Warning,
     content="true",
   )
 }
@@ -1172,10 +1160,10 @@ test "fixture 8 (no-op): rename f -> f produces single Info diagnostic" {
     content="true",
   )
   inspect(
-    plan.diagnostics[0].severity() is @diagnostic.DiagnosticSeverity::Info,
+    plan.diagnostics[0].severity is @diagnostic.DiagnosticSeverity::Info,
     content="true",
   )
-  inspect(plan.diagnostics[0].labels().length(), content="0")
+  inspect(plan.diagnostics[0].labels.length(), content="0")
   pipeline.dispose()
 }
 
@@ -1197,6 +1185,6 @@ test "fixture 9 (offset miss): whitespace offset returns no_target diagnostic" {
     diagnostics_have_code(plan.diagnostics, "rename.no_target_at_offset"),
     content="true",
   )
-  inspect(plan.diagnostics[0].labels().length(), content="0")
+  inspect(plan.diagnostics[0].labels.length(), content="0")
   pipeline.dispose()
 }

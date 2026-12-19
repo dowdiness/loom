@@ -86,27 +86,23 @@ test "render and apply a structured diagnostic" {
   let diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("typechecker"),
     severity=@diagnostic.DiagnosticSeverity::Error,
-    code=Some(@diagnostic.DiagnosticCode("E-NAME")),
+    code=@diagnostic.DiagnosticCode("E-NAME"),
     message="missing entry-point name",
     labels=[
       @diagnostic.DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,
         @diagnostic.SourceSpan(id, range),
-        Some("name required here"),
+        message="name required here",
       ),
     ],
     fixes=[fix],
   )
   let resolver = ReadmeResolver::{
     id,
-    snapshot: @diagnostic.SourceSnapshot(
-      "main.mbt",
-      source,
-      @diagnostic.LineIndex(source),
-    ),
+    snapshot: @diagnostic.SourceSnapshot("main.mbt", source),
   }
   inspect(
-    diagnostic.render_plain(resolver),
+    diagnostic.render(resolver),
     content=(
       #|error[E-NAME]: missing entry-point name
       #|--> main.mbt
@@ -115,7 +111,7 @@ test "render and apply a structured diagnostic" {
       #|    |     ^^^^
     ),
   )
-  let fixed = try diagnostic.fixes()[0].apply(id, source) catch {
+  let fixed = try diagnostic.fixes[0].apply(id, source) catch {
     _ => abort("expected the fix to apply")
   } noraise {
     fixed => fixed
@@ -152,8 +148,8 @@ test "convert an external error" {
   let diagnostic = @diagnostic.ToDiagnostic::to_diagnostic(
     ReadmeBuildError::MissingEntryPoint,
   )
-  inspect(diagnostic.origin().name(), content="builder")
-  inspect(diagnostic.message(), content="missing entry point")
+  inspect(diagnostic.origin.0, content="builder")
+  inspect(diagnostic.message, content="missing entry point")
 }
 ```
 
@@ -162,7 +158,7 @@ test "convert an external error" {
 - `DiagnosticOrigin` identifies the producer; `SourceId` identifies source text.
 - `SourceResolver` owns lookup and lifecycle; rendering only consumes snapshots.
 - `TextDisplay` is the display-policy seam. Its line renderer and marker mapping
-  must use the same model; `render_plain` supplies the core-only code-unit model.
+  must use the same model; `render` supplies the core-only code-unit model.
 - `dowdiness/diagnostic_moji` supplies opt-in grapheme-aware terminal alignment,
   narrow East Asian Ambiguous width, four-column tabs, and visible markers for
   non-empty zero-width spans.

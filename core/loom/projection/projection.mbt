@@ -93,8 +93,8 @@ fn project_range(
   changes : @text_change.ChangeSet,
   new_len : Int32,
 ) -> @diagnostic.TextRange {
-  let ps = project_offset(range.start().value(), changes, false)
-  let pe = project_offset(range.end().value(), changes, true)
+  let ps = project_offset(range.start.value, changes, false)
+  let pe = project_offset(range.end.value, changes, true)
   if ps < 0 || pe < ps || pe > new_len {
     abort("internal invariant violated: projected range out of bounds")
   }
@@ -105,10 +105,10 @@ fn project_range(
 
 ///|
 fn ranges_overlap(a : @diagnostic.TextRange, b : @diagnostic.TextRange) -> Bool {
-  let a_start = a.start().value()
-  let a_end = a.end().value()
-  let b_start = b.start().value()
-  let b_end = b.end().value()
+  let a_start = a.start.value
+  let a_end = a.end.value
+  let b_start = b.start.value
+  let b_end = b.end.value
   if a_start == a_end && b_start == b_end {
     a_start == b_start
   } else {
@@ -129,7 +129,7 @@ fn ExactLeafKey::ExactLeafKey(
   key : String,
   range : @diagnostic.TextRange,
 ) -> ExactLeafKey {
-  { key, start: range.start().value(), end: range.end().value(), }
+  { key, start: range.start.value, end: range.end.value, }
 }
 
 ///|
@@ -157,11 +157,11 @@ fn compare_range_bounds(
   a : @diagnostic.TextRange,
   b : @diagnostic.TextRange,
 ) -> Int32 {
-  let s = a.start().value().compare(b.start().value())
+  let s = a.start.value.compare(b.start.value)
   if s != 0 {
     s
   } else {
-    a.end().value().compare(b.end().value())
+    a.end.value.compare(b.end.value)
   }
 }
 
@@ -233,7 +233,7 @@ fn[Id] RealignState::match_unique_overlaps(self : RealignState[Id]) -> Unit {
     let prefix_max_end : Array[Int32] = Array(capacity=olds.length())
     let mut cur_max = -1
     for i in olds {
-      let e = self.projected[i].end().value()
+      let e = self.projected[i].end.value
       if e > cur_max {
         cur_max = e
       }
@@ -242,15 +242,15 @@ fn[Id] RealignState::match_unique_overlaps(self : RealignState[Id]) -> Unit {
     let mut left = 0
     for j in news {
       let new_range = self.new_leaves[j].range
-      let b_start = new_range.start().value()
-      let b_end = new_range.end().value()
+      let b_start = new_range.start.value
+      let b_end = new_range.end.value
       while left < olds.length() && prefix_max_end[left] < b_start {
         left += 1
       }
       for k in left..<olds.length() {
         let old_idx = olds[k]
         let old_range = self.projected[old_idx]
-        if old_range.start().value() > b_end {
+        if old_range.start.value > b_end {
           break
         }
         if ranges_overlap(old_range, new_range) {

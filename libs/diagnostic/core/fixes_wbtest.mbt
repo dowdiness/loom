@@ -64,10 +64,10 @@ fn fix_test_reference_apply(
 ) -> String {
   let builder = StringBuilder()
   let cursor = edits.fold(init=0, (cursor, edit) => {
-    let range = edit.range()
-    builder.write_stringview(source[cursor:range.start().value()])
-    builder.write_string(edit.replacement())
-    range.end().value()
+    let range = edit.range
+    builder.write_stringview(source[cursor:range.start.value])
+    builder.write_string(edit.replacement)
+    range.end.value
   })
   builder.write_stringview(source[cursor:])
   builder.to_string()
@@ -88,9 +88,9 @@ test "diagnostic fix applies insertion replacement and deletion" {
   inspect(fix_test_apply(insertion, source_id, "abcd"), content="aXbcd")
   inspect(fix_test_apply(replacement, source_id, "abcd"), content="aXd")
   inspect(fix_test_apply(deletion, source_id, "abcd"), content="ad")
-  inspect(insertion.source_id() == source_id, content="true")
-  inspect(insertion.title(), content="insert")
-  debug_inspect(deletion.applicability(), content="MaybeIncorrect")
+  inspect(insertion.source_id == source_id, content="true")
+  inspect(insertion.title, content="insert")
+  debug_inspect(deletion.applicability, content="MaybeIncorrect")
 }
 
 ///|
@@ -101,10 +101,10 @@ test "diagnostic fix normalizes out-of-order edits and applies cleanly" {
     fix_test_replacement(0, 0, "<"),
     fix_test_replacement(1, 3, ""),
   ])
-  let edits = fix.edits()
-  inspect(edits[0].range().start().value(), content="0")
-  inspect(edits[1].range().start().value(), content="1")
-  inspect(edits[2].range().start().value(), content="4")
+  let edits = fix.edits
+  inspect(edits[0].range.start.value, content="0")
+  inspect(edits[1].range.start.value, content="1")
+  inspect(edits[2].range.start.value, content="4")
   inspect(fix_test_apply(fix, source_id, "abcdef"), content="<adZ")
 }
 
@@ -114,7 +114,7 @@ test "diagnostic fix rejects an empty edit list" {
   try
     DiagnosticFix(source_id, title="empty", applicability=Always, edits=[])
   catch {
-    EmptyDiagnosticFix => ()
+    Empty => ()
     _ => abort("expected empty-fix error")
   } noraise {
     _ => abort("expected empty fix to reject")
@@ -130,7 +130,7 @@ test "diagnostic fix rejects overlapping nonempty ranges" {
       fix_test_replacement(3, 5, "B"),
     ])
   catch {
-    OverlappingDiagnosticFixEdits(_, _) => ()
+    OverlappingEdits(_, _) => ()
     _ => abort("expected overlapping-edits error")
   } noraise {
     _ => abort("expected overlapping edits to reject")
@@ -148,7 +148,7 @@ test "diagnostic fix rejects duplicate-position insertions" {
       edits=[fix_test_replacement(2, 2, "A"), fix_test_replacement(2, 2, "B")],
     )
   catch {
-    DuplicateDiagnosticFixInsertion(_, _) => ()
+    DuplicateInsertion(_, _) => ()
     _ => abort("expected duplicate-insertion error")
   } noraise {
     _ => abort("expected duplicate insertions to reject")
@@ -170,7 +170,7 @@ test "diagnostic fix rejects insertions at range start or interior" {
         ],
       )
     catch {
-      OverlappingDiagnosticFixEdits(_, _) => ()
+      OverlappingEdits(_, _) => ()
       _ => abort("expected ambiguous insertion to overlap")
     } noraise {
       _ => abort("expected ambiguous insertion to reject")
@@ -201,7 +201,7 @@ test "diagnostic fix rejects a mismatched application source" {
     fix_test_replacement(0, 1, "A"),
   ])
   try fix.apply(source_b, "abc") catch {
-    DiagnosticFixSourceMismatch(expected, actual) => {
+    SourceMismatch(expected, actual) => {
       inspect(expected == source_a, content="true")
       inspect(actual == source_b, content="true")
     }
@@ -218,8 +218,8 @@ test "diagnostic fix rejects out-of-bounds ranges before application" {
     fix_test_replacement(1, 4, "X"),
   ])
   try fix.apply(source_id, "abc") catch {
-    DiagnosticFixRangeOutOfBounds(range, source_length) => {
-      inspect(range.end().value(), content="4")
+    RangeOutOfBounds(range, source_length) => {
+      inspect(range.end.value, content="4")
       inspect(source_length, content="3")
     }
     _ => abort("expected out-of-bounds error")
@@ -235,8 +235,7 @@ test "diagnostic fix validates UTF-16 surrogate boundaries" {
     fix_test_replacement(2, 2, "X"),
   ])
   try interior.apply(source_id, "a😀b") catch {
-    DiagnosticFixInvalidUtf16Boundary(range) =>
-      inspect(range.start().value(), content="2")
+    InvalidUtf16Boundary(range) => inspect(range.start.value, content="2")
     _ => abort("expected invalid UTF-16 boundary error")
   } noraise {
     _ => abort("expected surrogate-interior range to reject")
@@ -253,7 +252,7 @@ test "diagnostic fix owns its edits and exposes an immutable view" {
   let edits = [fix_test_replacement(1, 2, "X")]
   let fix = fix_test_make(source_id, "owned edits", Always, edits)
   edits.push(fix_test_replacement(2, 3, "Y"))
-  inspect(fix.edits().length(), content="1")
+  inspect(fix.edits.length(), content="1")
   inspect(fix_test_apply(fix, source_id, "abcd"), content="aXcd")
 }
 
@@ -263,7 +262,7 @@ test "diagnostic fix applicability defaults to MaybeIncorrect" {
   let fix = try! DiagnosticFix(source_id, title="default applicability", edits=[
     fix_test_replacement(0, 1, "A"),
   ])
-  assert_eq(fix.applicability(), MaybeIncorrect)
+  assert_eq(fix.applicability, MaybeIncorrect)
 }
 
 ///|
@@ -283,7 +282,7 @@ test "diagnostic stores defensive fix copies and candidates stay distinct" {
     fixes~,
   )
   fixes.push(first)
-  let stored = diagnostic.fixes()
+  let stored = diagnostic.fixes
   inspect(stored.length(), content="2")
   inspect(fix_test_apply(stored[0], source_id, "x"), content="A")
   inspect(fix_test_apply(stored[1], source_id, "x"), content="B")
@@ -300,23 +299,19 @@ test "diagnostic transforms preserve snapshot-bound fixes without remapping" {
     severity=Error,
     message="shift label only",
     labels=[
-      DiagnosticLabel(
-        Primary,
-        SourceSpan(source_id, fix_test_range(4, 5)),
-        None,
-      ),
+      DiagnosticLabel(Primary, SourceSpan(source_id, fix_test_range(4, 5))),
     ],
     fixes=[fix],
   )
   let shifted = try
-    diagnostic.offset_by(source_id, 3, fix_test_offset(4))
+    diagnostic.shift(source_id, 3, after=fix_test_offset(4))
   catch {
     _ => abort("expected label shift")
   } noraise {
     diagnostic => diagnostic
   }
-  inspect(shifted.labels()[0].span().range().start().value(), content="7")
-  inspect(shifted.fixes()[0].edits()[0].range().start().value(), content="4")
+  inspect(shifted.labels[0].span.range.start.value, content="7")
+  inspect(shifted.fixes[0].edits[0].range.start.value, content="4")
 }
 
 ///|
@@ -337,8 +332,8 @@ test "property: normalized single-pass application matches forward reference" {
       fix_test_replacement(2, 3, ""),
     ]
     let fix = fix_test_make(source_id, "property", Always, edits)
-    let normalized = fix.edits()
-    let expected = fix_test_reference_apply("abcdefgh", normalized)
+    let normalized = fix.edits
+    let expected = fix_test_reference_apply("abcdefgh", normalized[:])
     let actual = fix_test_apply(fix, source_id, "abcdefgh")
     guard actual == expected else {
       abort("fix application property failed for seed " + seed.to_string())

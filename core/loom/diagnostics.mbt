@@ -49,32 +49,24 @@ pub fn DiagnosticSet::iter(
 }
 
 ///|
-pub fn DiagnosticSet::format(self : DiagnosticSet) -> Array[String] {
-  let out : Array[String] = []
-  for diag in self.items {
-    out.push(diag.format())
-  }
-  out
-}
-
-///|
-pub fn DiagnosticSet::format_with_line_col(
+pub fn DiagnosticSet::format(
   self : DiagnosticSet,
-  index : @diagnostic.LineIndex,
+  line_index? : @diagnostic.LineIndex,
 ) -> Array[String] {
   let out : Array[String] = []
   for diag in self.items {
-    out.push(diag.format_with_line_col(index))
+    out.push(diag.format(line_index?))
   }
   out
 }
 
 ///|
-pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render_plain(
+pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(
   self : DiagnosticSet,
   resolver : R,
+  display? : &@diagnostic.TextDisplay,
 ) -> String raise @diagnostic.DiagnosticRenderError {
-  @diagnostic.render_diagnostics_plain(self.items[:], resolver)
+  @diagnostic.render(self.items[:], resolver, display?)
 }
 
 ///|
@@ -90,12 +82,12 @@ fn make_diagnostic(
     _ => abort("internal invariant violated: invalid diagnostic range")
   }
   let span = @diagnostic.SourceSpan(source_id, range)
-  let label = @diagnostic.DiagnosticLabel(Primary, span, Some(message))
+  let label = @diagnostic.DiagnosticLabel(Primary, span, message~)
   @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin(origin),
     severity=Error,
     message~,
-    code~,
+    code?,
     labels=[label],
   )
 }

@@ -666,13 +666,12 @@ fn recovery_diagnostic(
   @diagnostic.Diagnostic::Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("parser"),
     severity=@diagnostic.DiagnosticSeverity::Error,
-    code=Some(@diagnostic.DiagnosticCode("markdown-ir.recovery")),
+    code=@diagnostic.DiagnosticCode("markdown-ir.recovery"),
     message~,
     labels=[
-      @diagnostic.DiagnosticLabel::DiagnosticLabel(
+      @diagnostic.DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,
-        @diagnostic.SourceSpan::SourceSpan(source_id, range),
-        None,
+        @diagnostic.SourceSpan(source_id, range),
       ),
     ],
   )

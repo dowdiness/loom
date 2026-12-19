@@ -7,18 +7,18 @@ test "MarkdownIR recovery ignores foreign primary and local secondary labels" {
   let incoming = @diagnostic.Diagnostic::Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("lexer"),
     severity=@diagnostic.DiagnosticSeverity::Error,
-    code=Some(@diagnostic.DiagnosticCode("markdown-test.foreign-primary")),
+    code=@diagnostic.DiagnosticCode("markdown-test.foreign-primary"),
     message="foreign primary must not select",
     labels=[
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,
         @diagnostic.SourceSpan::SourceSpan(source_b, overlap),
-        Some("foreign primary"),
+        message="foreign primary",
       ),
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Secondary,
         @diagnostic.SourceSpan::SourceSpan(source_a, overlap),
-        Some("local secondary"),
+        message="local secondary",
       ),
     ],
   )
@@ -31,15 +31,15 @@ test "MarkdownIR recovery ignores foreign primary and local secondary labels" {
     [recovered] => {
       let attached = recovered.diagnostics()
       inspect(attached.length(), content="1")
-      inspect(attached[0].message(), content="recovered malformed Markdown")
-      inspect(attached[0].origin().name(), content="parser")
-      match attached[0].labels() {
+      inspect(attached[0].message, content="recovered malformed Markdown")
+      inspect(attached[0].origin.0, content="parser")
+      match attached[0].labels {
         [label] => {
           inspect(
-            label.style() is @diagnostic.LabelStyle::Primary,
+            label.style is @diagnostic.LabelStyle::Primary,
             content="true",
           )
-          inspect(label.span().source_id() == source_a, content="true")
+          inspect(label.span.source_id == source_a, content="true")
         }
         _ => fail("expected one fallback primary label")
       }
@@ -58,22 +58,22 @@ test "MarkdownIR recovery preserves ordered styled labels from the current sourc
     @diagnostic.DiagnosticLabel::DiagnosticLabel(
       @diagnostic.LabelStyle::Secondary,
       @diagnostic.SourceSpan::SourceSpan(source_b, overlap),
-      Some("foreign secondary"),
+      message="foreign secondary",
     ),
     @diagnostic.DiagnosticLabel::DiagnosticLabel(
       @diagnostic.LabelStyle::Primary,
       @diagnostic.SourceSpan::SourceSpan(source_b, overlap),
-      Some("foreign primary"),
+      message="foreign primary",
     ),
     @diagnostic.DiagnosticLabel::DiagnosticLabel(
       @diagnostic.LabelStyle::Secondary,
       @diagnostic.SourceSpan::SourceSpan(source_a, overlap),
-      Some("local secondary"),
+      message="local secondary",
     ),
     @diagnostic.DiagnosticLabel::DiagnosticLabel(
       @diagnostic.LabelStyle::Primary,
       @diagnostic.SourceSpan::SourceSpan(source_a, overlap),
-      Some("local primary"),
+      message="local primary",
     ),
   ]
   let incoming = @diagnostic.Diagnostic::Diagnostic(
@@ -91,7 +91,7 @@ test "MarkdownIR recovery preserves ordered styled labels from the current sourc
     [recovered] => {
       let attached : ReadOnlyArray[@diagnostic.Diagnostic] = recovered.diagnostics()
       inspect(attached == [incoming], content="true")
-      inspect(attached[0].labels().length(), content="4")
+      inspect(attached[0].labels.length(), content="4")
       inspect(recovered.diagnostics().length(), content="1")
     }
     _ => fail("expected one recovered MarkdownIR child")
@@ -125,10 +125,7 @@ test "MarkdownIR recovery uses positive half-open overlap in the current source"
   match ir.children() {
     [recovered] =>
       inspect(
-        recovered
-        .diagnostics()
-        .map(diagnostic => diagnostic.message())
-        .join("|"),
+        recovered.diagnostics().map(diagnostic => diagnostic.message).join("|"),
         content="positive local overlap",
       )
     _ => fail("expected one recovered MarkdownIR child")

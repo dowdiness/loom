@@ -22,20 +22,20 @@ fn diagnostic_test_label(
   source_id : SourceId,
   start : Int32,
   end : Int32,
-  message~ : String? = None,
+  message? : String,
 ) -> DiagnosticLabel {
   DiagnosticLabel(
     style,
     SourceSpan(source_id, diagnostic_test_range(start, end)),
-    message,
+    message?,
   )
 }
 
 ///|
 test "text offsets and ranges validate their boundaries" {
   let range = diagnostic_test_range(2, 5)
-  inspect(range.start().value(), content="2")
-  inspect(range.end().value(), content="5")
+  inspect(range.start.value, content="2")
+  inspect(range.end.value, content="5")
   inspect(range.length(), content="3")
   try TextOffset(-3) catch {
     NegativeTextOffset(value) => inspect(value, content="-3")
@@ -63,7 +63,7 @@ test "diagnostics format offsets and derived line columns" {
   )
   inspect(diagnostic.format(), content="unexpected token [2,5]")
   inspect(
-    diagnostic.format_with_line_col(LineIndex("a\nbcd")),
+    diagnostic.format(line_index=LineIndex("a\nbcd")),
     content="unexpected token [1:0,1:3]",
   )
   let locationless = Diagnostic(
@@ -83,22 +83,22 @@ test "labels preserve source style and message across source-scoped shifts" {
     severity=Warning,
     message="two sources",
     labels=[
-      diagnostic_test_label(Primary, source_a, 3, 5, message=Some("primary")),
-      diagnostic_test_label(Secondary, source_b, 3, 5, message=Some("related")),
+      diagnostic_test_label(Primary, source_a, 3, 5, message="primary"),
+      diagnostic_test_label(Secondary, source_b, 3, 5, message="related"),
     ],
   )
   let shifted = try
-    diagnostic.offset_by(source_a, 2, diagnostic_test_offset(3))
+    diagnostic.shift(source_a, 2, after=diagnostic_test_offset(3))
   catch {
     _ => abort("expected a valid source-scoped shift")
   } noraise {
     shifted => shifted
   }
-  let labels = shifted.labels()
-  inspect(labels[0].span().range().start().value(), content="5")
-  inspect(labels[1].span().range().start().value(), content="3")
-  debug_inspect(labels[0].message(), content="Some(\"primary\")")
-  inspect(labels[1].style() is Secondary, content="true")
+  let labels = shifted.labels
+  inspect(labels[0].span.range.start.value, content="5")
+  inspect(labels[1].span.range.start.value, content="3")
+  debug_inspect(labels[0].message, content="Some(\"primary\")")
+  inspect(labels[1].style is Secondary, content="true")
 }
 
 ///|
@@ -115,16 +115,16 @@ test "diagnostic arrays are defensively copied" {
   )
   labels.push(diagnostic_test_label(Secondary, source_id, 1, 2))
   notes.push("external")
-  inspect(diagnostic.labels().length(), content="1")
-  debug_inspect(diagnostic.notes(), content="<ArrayView: [\"note\"]>")
+  inspect(diagnostic.labels.length(), content="1")
+  debug_inspect(diagnostic.notes, content="<ReadOnlyArray: [\"note\"]>")
 }
 
 ///|
 test "TextRange::at builds a zero-width range without failing" {
   let offset = try! TextOffset(5)
   let range = TextRange::at(offset)
-  inspect(range.start().value(), content="5")
-  inspect(range.end().value(), content="5")
+  inspect(range.start.value, content="5")
+  inspect(range.end.value, content="5")
   inspect(range.length(), content="0")
 }
 
@@ -137,9 +137,15 @@ test "source identity remains distinct from diagnostic origin" {
     message="distinct concepts",
     labels=[diagnostic_test_label(Primary, source_id, 0, 0)],
   )
-  inspect(diagnostic.origin().name(), content="lexer")
-  inspect(
-    diagnostic.labels()[0].span().source_id() == source_id,
-    content="true",
-  )
+  inspect(diagnostic.origin.0, content="lexer")
+  inspect(diagnostic.labels[0].span.source_id == source_id, content="true")
+}
+
+///|
+test "DiagnosticBuildError supports Eq and SourceSnapshot derives LineIndex" {
+  let err_a : DiagnosticBuildError = NegativeTextOffset(-1)
+  let err_b : DiagnosticBuildError = NegativeTextOffset(-1)
+  assert_eq(err_a, err_b)
+  let snap = SourceSnapshot("main.mbt", "a\nb")
+  assert_eq(snap.line_index.line_col(2), { line: 1, column: 0, })
 }

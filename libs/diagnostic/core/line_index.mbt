@@ -1,5 +1,6 @@
 ///|
 /// A source position expressed as a 0-based line and UTF-16/code-unit column.
+#valtype
 #derive(Eq, Debug)
 pub(all) struct LineCol {
   line : Int32
@@ -8,6 +9,7 @@ pub(all) struct LineCol {
 
 ///|
 /// A source range expressed in line/column coordinates.
+#valtype
 #derive(Eq, Debug)
 pub(all) struct LineRange {
   start : LineCol
@@ -72,40 +74,6 @@ pub fn LineIndex::line_range(
 }
 
 ///|
-fn LineIndex::strict_offset(
-  self : LineIndex,
-  source : String,
-  position : LineCol,
-) -> Int32? {
-  if !self.matches_source(source) {
-    return None
-  }
-  self.checked_offset(source, position)
-}
-
-///|
-fn LineIndex::checked_offset(
-  self : LineIndex,
-  source : String,
-  position : LineCol,
-) -> Int32? {
-  if position.column < 0 {
-    return None
-  }
-  match self.line_starts.get(position.line) {
-    None => None
-    Some(line_start) => {
-      let candidate = line_start + position.column
-      if self.line_col(candidate) != position {
-        None
-      } else {
-        source.get_view(start=candidate, end=candidate).map(_ => candidate)
-      }
-    }
-  }
-}
-
-///|
 fn line_index_clamp_offset(offset : Int32, source_len : Int32) -> Int32 {
   if offset < 0 {
     0
@@ -138,15 +106,3 @@ fn line_index_for_offset(line_starts : Array[Int32], offset : Int32) -> Int32 {
     0
   }
 }
-
-///|
-pub extend LineCol with Eq::{not_equal, equal}
-
-///|
-pub extend LineCol with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend LineRange with Eq::{not_equal, equal}
-
-///|
-pub extend LineRange with @moonbitlang/core/debug.Debug::{to_repr}

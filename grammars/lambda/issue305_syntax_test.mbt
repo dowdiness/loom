@@ -60,7 +60,7 @@ test "issue305: top-level fn requires newline before trailing expression" {
   )
   inspect(diagnostics.length() > 0, content="true")
   inspect(
-    diagnostics.items()[0].message(),
+    diagnostics.items()[0].message,
     content="Expected newline after top-level definition",
   )
 }

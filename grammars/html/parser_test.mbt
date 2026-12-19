@@ -30,11 +30,10 @@ fn dump_element(elem : @seam.CstElement) -> String? {
 ///|
 fn html_diagnostic_start(diag : @diagnostic.Diagnostic) -> Int32 {
   match
-    diag
-    .labels()
+    diag.labels
     .iter()
-    .find_first(label => label.style() is @diagnostic.LabelStyle::Primary) {
-    Some(label) => label.span().range().start().value()
+    .find_first(label => label.style is @diagnostic.LabelStyle::Primary) {
+    Some(label) => label.span.range.start.value
     None => abort("expected primary HTML diagnostic label")
   }
 }
@@ -103,18 +102,16 @@ test "recover from mismatched close tag at root" {
   inspect(diagnostics.length() >= 1, content="true")
   let items = diagnostics.items()
   guard items.any(diagnostic => {
-    diagnostic
-    .labels()
-    .any(label => label.style() is @diagnostic.LabelStyle::Primary)
+    diagnostic.labels.any(label => {
+      label.style is @diagnostic.LabelStyle::Primary
+    })
   }) else {
     fail("expected malformed HTML diagnostics to include a primary label")
   }
   guard items.all(diagnostic => {
-    diagnostic
-    .labels()
-    .all(label => {
-      !(label.style() is @diagnostic.LabelStyle::Primary) ||
-      label.span().source_id() == source_id
+    diagnostic.labels.all(label => {
+      !(label.style is @diagnostic.LabelStyle::Primary) ||
+      label.span.source_id == source_id
     })
   }) else {
     fail("expected every primary HTML label to retain the caller source id")
@@ -170,7 +167,7 @@ test "mismatched close diagnostics preserve original tag spelling" {
   let result = @html.parse_cst(source_id, "<DIV></span>")
   let (_, diagnostics) = result
   inspect(
-    diagnostics.items()[0].message(),
+    diagnostics.items()[0].message,
     content="Mismatched close tag: expected </DIV>, got </span>",
   )
   inspect(html_diagnostic_start(diagnostics.items()[0]), content="5")
@@ -193,7 +190,7 @@ test "unclosed tags report diagnostics after stack remains nonempty" {
   let unclosed = diagnostics
     .items()
     .iter()
-    .find_first(d => d.message() == "Unclosed element: span")
+    .find_first(d => d.message == "Unclosed element: span")
   match unclosed {
     Some(diag) => inspect(html_diagnostic_start(diag), content="15")
     None => fail("expected span unclosed diagnostic")

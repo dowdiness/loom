@@ -3,8 +3,8 @@
 
 ///|
 fn css_diagnostic_start(diag : @diagnostic.Diagnostic) -> Int32 {
-  match diag.labels() {
-    [label, ..] => label.span().range().start().value()
+  match diag.labels {
+    [label, ..] => label.span.range.start.value
     [] => abort("expected CSS diagnostic range")
   }
 }
@@ -17,7 +17,7 @@ test "acceptance: missing property name recovers until closing brace" {
     source_id=@diagnostic.SourceId("css-missing-property-name"),
   ).snapshot()
   inspect(snap.diagnostics.length(), content="1")
-  inspect(snap.diagnostics.items()[0].message(), content="expected '}'")
+  inspect(snap.diagnostics.items()[0].message, content="expected '}'")
 }
 
 ///|
@@ -28,7 +28,7 @@ test "acceptance: trailing garbage after declarations recovers until closing bra
     source_id=@diagnostic.SourceId("css-garbage-after-declarations"),
   ).snapshot()
   inspect(snap.diagnostics.length(), content="1")
-  inspect(snap.diagnostics.items()[0].message(), content="expected '}'")
+  inspect(snap.diagnostics.items()[0].message, content="expected '}'")
   inspect(css_diagnostic_start(snap.diagnostics.items()[0]), content="16")
 }
 

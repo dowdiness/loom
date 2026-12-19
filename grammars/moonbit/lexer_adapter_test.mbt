@@ -61,17 +61,11 @@ test "official lexer diagnostics retain supplied source IDs independently of nam
   )
   let diagnostic_a = result_a.diagnostics().items()[0]
   let diagnostic_b = result_b.diagnostics().items()[0]
-  inspect(diagnostic_a.origin().name(), content="lexer")
-  inspect(diagnostic_a.code().unwrap().value(), content="moonbitlang/lexer")
-  guard diagnostic_a.labels()[0].style() is @diagnostic.LabelStyle::Primary else {
+  inspect(diagnostic_a.origin.0, content="lexer")
+  inspect(diagnostic_a.code.unwrap().0, content="moonbitlang/lexer")
+  guard diagnostic_a.labels[0].style is @diagnostic.LabelStyle::Primary else {
     fail("expected a primary lexer label")
   }
-  inspect(
-    diagnostic_a.labels()[0].span().source_id().value(),
-    content="moonbit-lexer-a",
-  )
-  inspect(
-    diagnostic_b.labels()[0].span().source_id().value(),
-    content="moonbit-lexer-b",
-  )
+  inspect(diagnostic_a.labels[0].span.source_id.0, content="moonbit-lexer-a")
+  inspect(diagnostic_b.labels[0].span.source_id.0, content="moonbit-lexer-b")
 }

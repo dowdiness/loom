@@ -175,7 +175,7 @@ test "unclosed element keeps already-parsed children" {
   let result = @jsx.parse_cst(source_id, "<div><span>text")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Unclosed JSX element: <span> | Unclosed JSX element: <div>
     ),
@@ -194,7 +194,7 @@ test "truncated tag mid tag name" {
   let result = @jsx.parse_cst(source_id, "<di")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Truncated tag: <di>
     ),
@@ -213,7 +213,7 @@ test "truncated tag after attribute name" {
   let result = @jsx.parse_cst(source_id, "<div cla")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Truncated tag: <div>
     ),
@@ -232,7 +232,7 @@ test "truncated quoted attribute value" {
   let result = @jsx.parse_cst(source_id, "<div class=\"foo")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Unterminated attribute string literal | Truncated tag: <div>
     ),
@@ -251,7 +251,7 @@ test "truncated expression missing closing brace" {
   let result = @jsx.parse_cst(source_id, "<p>{foo.bar(")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Unclosed expression: missing '}' | Unclosed JSX element: <p>
     ),
@@ -270,7 +270,7 @@ test "truncated expression inside string emits both diagnostics" {
   let result = @jsx.parse_cst(source_id, "<p>{\"x")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Unterminated string literal in expression | Unclosed expression: missing '}' | Unclosed JSX element: <p>
     ),
@@ -291,7 +291,7 @@ test "expression string truncated at trailing backslash" {
   let result = @jsx.parse_cst(source_id, "<p>{\"x\\")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Unterminated string literal in expression | Unclosed expression: missing '}' | Unclosed JSX element: <p>
     ),
@@ -310,7 +310,7 @@ test "mismatched close tag unwinds to matching ancestor" {
   let result = @jsx.parse_cst(source_id, "<div><span></div>")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Mismatched close tag: expected </span>, got </div>
     ),
@@ -323,18 +323,16 @@ test "mismatched close tag unwinds to matching ancestor" {
   )
   let items = diagnostics.items()
   guard items.any(diagnostic => {
-    diagnostic
-    .labels()
-    .any(label => label.style() is @diagnostic.LabelStyle::Primary)
+    diagnostic.labels.any(label => {
+      label.style is @diagnostic.LabelStyle::Primary
+    })
   }) else {
     fail("expected malformed JSX diagnostics to include a primary label")
   }
   guard items.all(diagnostic => {
-    diagnostic
-    .labels()
-    .all(label => {
-      !(label.style() is @diagnostic.LabelStyle::Primary) ||
-      label.span().source_id() == source_id
+    diagnostic.labels.all(label => {
+      !(label.style is @diagnostic.LabelStyle::Primary) ||
+      label.span.source_id == source_id
     })
   }) else {
     fail(
@@ -349,7 +347,7 @@ test "stray close tag at root" {
   let result = @jsx.parse_cst(source_id, "</span>")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Unexpected close tag
     ),
@@ -368,7 +366,7 @@ test "empty input" {
   let result = @jsx.parse_cst(source_id, "")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Empty JSX input
     ),
@@ -405,7 +403,7 @@ test "depth-limit circuit breaker terminates on deep nesting" {
     diagnostics
     .items()
     .iter()
-    .any(d => d.message() == "Maximum JSX nesting depth exceeded"),
+    .any(d => d.message == "Maximum JSX nesting depth exceeded"),
     content="true",
   )
 }
@@ -416,7 +414,7 @@ test "unclosed fragment keeps children" {
   let result = @jsx.parse_cst(source_id, "<>text")
   let (tree, diagnostics) = result
   inspect(
-    diagnostics.items().map(d => d.message()).join(" | "),
+    diagnostics.items().map(d => d.message).join(" | "),
     content=(
       #|Unclosed JSX fragment
     ),

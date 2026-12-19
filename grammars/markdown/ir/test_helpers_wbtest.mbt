@@ -119,13 +119,13 @@ fn wbtest_lexer_diagnostic_at(
   @diagnostic.Diagnostic(
     severity=@diagnostic.DiagnosticSeverity::Error,
     origin=@diagnostic.DiagnosticOrigin("lexer"),
-    code=Some(@diagnostic.DiagnosticCode("lex-error")),
+    code=@diagnostic.DiagnosticCode("lex-error"),
     message~,
     labels=[
       @diagnostic.DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,
         @diagnostic.SourceSpan(source_id, range),
-        Some(message),
+        message~,
       ),
     ],
   )

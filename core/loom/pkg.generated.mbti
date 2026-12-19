@@ -31,13 +31,12 @@ pub fn[Ast] CstFold::stats(Self[Ast]) -> FoldStats
 type DiagnosticSet
 pub fn DiagnosticSet::DiagnosticSet(ArrayView[@diagnostic.Diagnostic]) -> Self
 pub fn DiagnosticSet::empty() -> Self
-pub fn DiagnosticSet::format(Self) -> Array[String]
-pub fn DiagnosticSet::format_with_line_col(Self, @diagnostic.LineIndex) -> Array[String]
+pub fn DiagnosticSet::format(Self, line_index? : @diagnostic.LineIndex) -> Array[String]
 pub fn DiagnosticSet::is_empty(Self) -> Bool
 pub fn DiagnosticSet::items(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::iter(Self) -> Iter[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::length(Self) -> Int32
-pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render_plain(Self, R) -> String raise @diagnostic.DiagnosticRenderError
+pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(Self, R, display? : &@diagnostic.TextDisplay) -> String raise @diagnostic.DiagnosticRenderError
 
 #derive(Eq, @debug.Debug)
 pub struct FoldStats {

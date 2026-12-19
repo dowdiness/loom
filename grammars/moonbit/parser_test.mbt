@@ -435,15 +435,12 @@ test "imperative parser retains its source ID across edits" {
     @moonbit-example.moonbit_language,
     source_id~,
   )
-  inspect(
-    parser.snapshot().source_id.value(),
-    content="moonbit-parser-id-stability",
-  )
+  inspect(parser.snapshot().source_id.0, content="moonbit-parser-id-stability")
   let cs = try! @text_change.ChangeSet(source_length=source.length(), changes=[
     @text_change.ReplaceRange(start=8, delete_len=1, inserted="10"),
   ])
   let snap = try! parser.apply_changes(cs)
-  inspect(snap.source_id.value(), content="moonbit-parser-id-stability")
+  inspect(snap.source_id.0, content="moonbit-parser-id-stability")
 }
 
 ///|

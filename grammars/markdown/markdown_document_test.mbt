@@ -606,8 +606,8 @@ test "MarkdownDocument resolves only its own source snapshot" {
   guard snapshot is Some(snapshot) else {
     fail("expected document source snapshot")
   }
-  assert_eq(snapshot.name(), "notes/readme.md")
-  assert_eq(snapshot.text(), "first\nsecond\n")
+  assert_eq(snapshot.name, "notes/readme.md")
+  assert_eq(snapshot.text, "first\nsecond\n")
   assert_true(
     @diagnostic.SourceResolver::resolve_source(
       document,
@@ -764,19 +764,19 @@ test "Selection::text and Selection::span read exact slices and spans" {
 
   let content = doc.selection(link, Content).unwrap()
   assert_eq(content.text(), "docs")
-  assert_eq(content.span().source_id(), source_id)
-  assert_eq(content.span().range().start().value(), 5)
-  assert_eq(content.span().range().end().value(), 9)
+  assert_eq(content.span().source_id, source_id)
+  assert_eq(content.span().range.start.value, 5)
+  assert_eq(content.span().range.end.value, 9)
 
   let dest = doc.selection(link, Destination).unwrap()
   assert_eq(dest.text(), "https://example.com")
-  assert_eq(dest.span().range().start().value(), 11)
-  assert_eq(dest.span().range().end().value(), 30)
+  assert_eq(dest.span().range.start.value, 11)
+  assert_eq(dest.span().range.end.value, 30)
 
   let title = doc.selection(link, Title).unwrap()
   assert_eq(title.text(), "Guide")
-  assert_eq(title.span().range().start().value(), 32)
-  assert_eq(title.span().range().end().value(), 37)
+  assert_eq(title.span().range.start.value, 32)
+  assert_eq(title.span().range.end.value, 37)
 
   let autolink_doc = @markdown.parse(
     "Visit <https://example.com/a>.\n",
@@ -785,7 +785,7 @@ test "Selection::text and Selection::span read exact slices and spans" {
   let autolink = autolink_doc.root().children()[0].children()[1]
   let display = autolink_doc.selection(autolink, AutolinkDisplay).unwrap()
   assert_eq(display.text(), "https://example.com/a")
-  assert_eq(display.span().source_id(), source_id)
-  assert_eq(display.span().range().start().value(), 7)
-  assert_eq(display.span().range().end().value(), 28)
+  assert_eq(display.span().source_id, source_id)
+  assert_eq(display.span().range.start.value, 7)
+  assert_eq(display.span().range.end.value, 28)
 }
