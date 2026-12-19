@@ -112,7 +112,7 @@ test "TokenKinds::trivia defaults to empty array" {
 ///|
 test "default and explicit source_id across parse_once, Parser, and Lexer::lex" {
   let snap_default = minimal_lang.parse_once("abc")
-  assert_eq(snap_default.source_id, @diagnostic.SourceId("<input>"))
+  assert_eq(snap_default.source_id, @loom.default_source_id)
   assert_eq(snap_default.diagnostics.is_empty(), true)
 
   let explicit_id = @diagnostic.SourceId("custom.min")
@@ -145,13 +145,17 @@ test "ParseSnapshot implements SourceResolver and DiagnosticSet supports for-in"
     "abc!def?",
     source_id=@diagnostic.SourceId("err.min"),
   )
-  // Direct dot-syntax call verified via `pub extend ParseSnapshot with SourceResolver`
-  match snap.resolve_source(snap.source_id) {
+  // Trait-based resolution verified via `@diagnostic.SourceResolver`
+  match @diagnostic.SourceResolver::resolve_source(snap, snap.source_id) {
     Some(resolved) => assert_eq(resolved.text(), "abc!def?")
     None => fail("expected matching source_id to resolve")
   }
   assert_eq(
-    snap.resolve_source(@diagnostic.SourceId("other.min")) is None,
+    @diagnostic.SourceResolver::resolve_source(
+      snap,
+      @diagnostic.SourceId("other.min"),
+    )
+    is None,
     true,
   )
 

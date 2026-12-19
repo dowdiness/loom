@@ -6,7 +6,7 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] assert_changes_match_full_pa
   old_source : String,
   changes : @text_change.ChangeSet,
   language : @loom.Language[T, K],
-  source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("<test>"),
+  source_id~ : @diagnostic.SourceId = @loom.default_source_id,
   label? : String,
   loc~ : SourceLoc,
 ) -> Int32 raise {

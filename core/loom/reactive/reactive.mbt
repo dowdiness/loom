@@ -98,7 +98,7 @@ struct ReactiveParser {
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(
   source : String,
   language : @loom.Language[T, K],
-  source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("<input>"),
+  source_id~ : @diagnostic.SourceId = @loom.default_source_id,
   runtime? : @cells.Runtime,
 ) -> ReactiveParser {
   let parser = @loom.Parser(source, language, source_id~)

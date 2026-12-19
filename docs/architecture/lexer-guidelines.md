@@ -8,7 +8,7 @@ Use the simplest `@loom.Lexer[T]` variant that captures your language's lexical 
 
 - **`Lexer::Stateless((StringView) -> LexStep[T])`**: each token depends only on the remaining slice. Use `StringView` pattern matching to dispatch keywords, operators, and delimiters cleanly.
 - **`Lexer::Stateful(StatefulLexer[T])`**: threads an explicit mode `M : Eq` across tokens. On an edit, Loom re-lexes forward until both offset and mode match the previous stream.
-- **`Lexer::Batch((@diagnostic.SourceId, String) -> LexResult[T])`**: adapts an existing whole-file tokenizer into `@loom.TokenInfo[T]` and an optional `@loom.DiagnosticSet`.
+- **`Lexer::Batch((String, @diagnostic.SourceId) -> LexResult[T])`**: adapts an existing whole-file tokenizer into `@loom.TokenInfo[T]` and an optional `@loom.DiagnosticSet`.
 
 ## Handling Context-Dependent Tokens
 

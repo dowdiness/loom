@@ -98,7 +98,7 @@ Choose one of three `Lexer[T]` strategies depending on your language:
 
 - **`Stateless((StringView) -> LexStep[T])`**: Context-free lexer. Each token depends only on the remaining slice, so edits automatically re-lex only the local changed region.
 - **`Stateful(StatefulLexer[T])`**: Mode-dependent lexer (e.g., fenced code blocks, nested comments, string interpolation). All state lives in an immutable mode value `M : Eq`; Loom checkpoints `M` per token and resumes incremental re-lexing from boundaries where `can_resume(mode)` holds.
-- **`Batch((@diagnostic.SourceId, String) -> LexResult[T])`**: Whole-source lexer for integrating an existing external tokenizer. Supports zero-length synthetic tokens (such as automatic semicolon insertion) with exact UTF-16 offset tracking.
+- **`Batch((String, @diagnostic.SourceId) -> LexResult[T])`**: Whole-source lexer for integrating an existing external tokenizer. Supports zero-length synthetic tokens (such as automatic semicolon insertion) with exact UTF-16 offset tracking.
 
 `Stateless` and `Stateful` step functions must be:
 1. **Deterministic**: Identical input slice (and mode) always yields the identical `LexStep`.
@@ -141,12 +141,12 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
 pub(all) enum Lexer[T] {
   Stateless((StringView) -> LexStep[T])
   Stateful(StatefulLexer[T])
-  Batch((@diagnostic.SourceId, String) -> LexResult[T])
+  Batch((String, @diagnostic.SourceId) -> LexResult[T])
 }
 pub fn[T : TokenKinds] Lexer::lex(
   self : Lexer[T],
   source : String,
-  source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("<input>"),
+  source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> LexResult[T]
 ```
 
@@ -167,7 +167,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
   self : Language[T, K],
   source : String,
-  source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("<input>"),
+  source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> ParseSnapshot
 ```
 
@@ -213,7 +213,7 @@ pub struct Parser { /* private */ }
 pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   source : String,
   language : Language[T, K],
-  source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("<input>"),
+  source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> Parser
 pub fn Parser::source_id(self : Parser) -> @diagnostic.SourceId
 pub fn Parser::snapshot(self : Parser) -> ParseSnapshot
@@ -366,7 +366,7 @@ pub struct ReactiveParser { /* private */ }
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(
   source : String,
   language : @loom.Language[T, K],
-  source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("<input>"),
+  source_id~ : @diagnostic.SourceId = default_source_id,
   runtime? : @cells.Runtime,
 ) -> ReactiveParser
 pub fn ReactiveParser::source_id(self : ReactiveParser) -> @diagnostic.SourceId
@@ -511,7 +511,7 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] assert_changes_match_full_pa
   old_source : String,
   changes : @text_change.ChangeSet,
   language : @loom.Language[T, K],
-  source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("<test>"),
+  source_id~ : @diagnostic.SourceId = @loom.default_source_id,
   label? : String,
   loc~ : SourceLoc,
 ) -> Int32 raise
