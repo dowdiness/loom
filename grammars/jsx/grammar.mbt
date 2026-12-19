@@ -30,9 +30,7 @@ fn fold_attr(node : @seam.CstNode) -> JsxAttr {
       JsxAttrValue::StringLit(attr_string_content(t.text(), terminated=true))
     None =>
       match
-        node.token(
-          @syntax.SyntaxKind::AttrStringLitUnterminatedToken.to_raw(),
-        ) {
+        node.token(@syntax.SyntaxKind::AttrStringLitUnterminatedToken.to_raw()) {
         Some(t) =>
           JsxAttrValue::StringLit(
             attr_string_content(t.text(), terminated=false),
