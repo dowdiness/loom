@@ -79,20 +79,8 @@ impl @diagnostic.TextDisplay for MojiTextDisplay with fn marker_cells(
 }
 
 ///|
-/// Render one diagnostic with grapheme-aware Unicode display cells.
-pub fn[R : @diagnostic.SourceResolver] render_plain(
-  diagnostic : @diagnostic.Diagnostic,
-  resolver : R,
-) -> String raise @diagnostic.DiagnosticRenderError {
-  diagnostic.render_plain_with_display(resolver, MojiTextDisplay::{ })
-}
-
-///|
-/// Render ordered diagnostics while resolving each source once.
-pub fn[R : @diagnostic.SourceResolver] render_diagnostics_plain(
-  diagnostics : ArrayView[@diagnostic.Diagnostic],
-  resolver : R,
-) -> String raise @diagnostic.DiagnosticRenderError {
-  @diagnostic.render_diagnostics_plain_with_display(diagnostics, resolver, MojiTextDisplay::{
-  })
+/// Grapheme-aware Unicode display capability for `@diagnostic.Diagnostic::render`
+/// and `@diagnostic.render`.
+pub fn text_display() -> &@diagnostic.TextDisplay {
+  MojiTextDisplay::{ }
 }

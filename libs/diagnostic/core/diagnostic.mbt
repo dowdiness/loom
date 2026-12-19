@@ -22,7 +22,7 @@ pub fn TextOffset::TextOffset(
 }
 
 ///|
-pub fn TextOffset::offset_by(
+pub fn TextOffset::shift(
   self : TextOffset,
   delta : Int32,
 ) -> TextOffset raise DiagnosticBuildError {
@@ -30,15 +30,14 @@ pub fn TextOffset::offset_by(
 }
 
 ///|
-fn TextOffset::offset_if_at_or_after(
+fn TextOffset::shift_if_at_or_after(
   self : TextOffset,
   delta : Int32,
-  after : TextOffset,
+  after : TextOffset?,
 ) -> TextOffset raise DiagnosticBuildError {
-  if self.value >= after.value {
-    self.offset_by(delta)
-  } else {
-    self
+  match after {
+    Some(boundary) if self.value < boundary.value => self
+    _ => self.shift(delta)
   }
 }
 
@@ -83,17 +82,17 @@ pub fn TextRange::length(self : TextRange) -> Int32 {
 }
 
 ///|
-pub fn TextRange::offset_by(
+pub fn TextRange::shift(
   self : TextRange,
   delta : Int32,
-  after : TextOffset,
+  after? : TextOffset,
 ) -> TextRange raise DiagnosticBuildError {
   if delta == 0 {
     return self
   }
   TextRange(
-    self.start.offset_if_at_or_after(delta, after),
-    self.end.offset_if_at_or_after(delta, after),
+    self.start.shift_if_at_or_after(delta, after),
+    self.end.shift_if_at_or_after(delta, after),
   )
 }
 
@@ -142,16 +141,16 @@ pub fn SourceSpan::SourceSpan(
 }
 
 ///|
-fn SourceSpan::offset_by(
+fn SourceSpan::shift(
   self : SourceSpan,
   edited_source : SourceId,
   delta : Int32,
-  after : TextOffset,
+  after? : TextOffset,
 ) -> SourceSpan raise DiagnosticBuildError {
   if self.source_id != edited_source || delta == 0 {
     self
   } else {
-    SourceSpan(self.source_id, self.range.offset_by(delta, after))
+    SourceSpan(self.source_id, self.range.shift(delta, after?))
   }
 }
 
@@ -180,15 +179,15 @@ pub fn DiagnosticLabel::DiagnosticLabel(
 }
 
 ///|
-fn DiagnosticLabel::offset_by(
+fn DiagnosticLabel::shift(
   self : DiagnosticLabel,
   edited_source : SourceId,
   delta : Int32,
-  after : TextOffset,
+  after? : TextOffset,
 ) -> DiagnosticLabel raise DiagnosticBuildError {
   DiagnosticLabel(
     self.style,
-    self.span.offset_by(edited_source, delta, after),
+    self.span.shift(edited_source, delta, after?),
     message?=self.message,
   )
 }
@@ -254,49 +253,46 @@ pub fn Diagnostic::line_range(
 }
 
 ///|
-pub fn Diagnostic::format(self : Diagnostic) -> String {
-  match self.single_primary_span() {
-    Some(span) =>
-      self.message +
-      " [" +
-      span.range.start.value.to_string() +
-      "," +
-      span.range.end.value.to_string() +
-      "]"
-    None => self.message
+pub fn Diagnostic::format(self : Diagnostic, line_index? : LineIndex) -> String {
+  match line_index {
+    Some(index) =>
+      match self.line_range(index) {
+        Some(range) =>
+          self.message +
+          " [" +
+          format_line_col(range.start) +
+          "," +
+          format_line_col(range.end) +
+          "]"
+        None => self.message
+      }
+    None =>
+      match self.single_primary_span() {
+        Some(span) =>
+          self.message +
+          " [" +
+          span.range.start.value.to_string() +
+          "," +
+          span.range.end.value.to_string() +
+          "]"
+        None => self.message
+      }
   }
 }
 
 ///|
-pub fn Diagnostic::format_with_line_col(
-  self : Diagnostic,
-  index : LineIndex,
-) -> String {
-  match self.line_range(index) {
-    Some(range) =>
-      self.message +
-      " [" +
-      format_line_col(range.start) +
-      "," +
-      format_line_col(range.end) +
-      "]"
-    None => self.message
-  }
-}
-
-///|
-pub fn Diagnostic::offset_by(
+pub fn Diagnostic::shift(
   self : Diagnostic,
   edited_source : SourceId,
   delta : Int32,
-  after : TextOffset,
+  after? : TextOffset,
 ) -> Diagnostic raise DiagnosticBuildError {
   if delta == 0 || self.labels.is_empty() {
     return self
   }
   let labels : Array[DiagnosticLabel] = Array(capacity=self.labels.length())
   for label in self.labels {
-    labels.push(label.offset_by(edited_source, delta, after))
+    labels.push(label.shift(edited_source, delta, after?))
   }
   { ..self, labels: ReadOnlyArray::from_array(labels), }
 }

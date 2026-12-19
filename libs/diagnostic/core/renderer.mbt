@@ -207,11 +207,11 @@ fn source_line_content_end(source : SourceSnapshot, line : Int32) -> Int32 {
 }
 
 ///|
-fn[D : TextDisplay] render_diagnostic_source_line(
+fn render_diagnostic_source_line(
   builder : StringBuilder,
   validated : ValidatedDiagnosticLabel,
   line : Int32,
-  display : D,
+  display : &TextDisplay,
 ) -> Unit raise DiagnosticRenderError {
   let label = validated.label
   let source = validated.source
@@ -263,10 +263,10 @@ fn[D : TextDisplay] render_diagnostic_source_line(
 }
 
 ///|
-fn[D : TextDisplay] render_diagnostic_label(
+fn render_diagnostic_label(
   builder : StringBuilder,
   validated : ValidatedDiagnosticLabel,
-  display : D,
+  display : &TextDisplay,
 ) -> Unit raise DiagnosticRenderError {
   let label = validated.label
   let line_range = validated.line_range
@@ -300,10 +300,10 @@ fn[D : TextDisplay] render_diagnostic_label(
 }
 
 ///|
-fn[D : TextDisplay] render_diagnostic_source_group(
+fn render_diagnostic_source_group(
   builder : StringBuilder,
   group : ValidatedDiagnosticSourceGroup,
-  display : D,
+  display : &TextDisplay,
 ) -> Unit raise DiagnosticRenderError {
   builder.write_string("\n--> ")
   builder.write_string(group.source.name)
@@ -314,10 +314,10 @@ fn[D : TextDisplay] render_diagnostic_source_group(
 }
 
 ///|
-fn[R : SourceResolver, D : TextDisplay] Diagnostic::render_plain_with_context(
+fn[R : SourceResolver] Diagnostic::render_with_context(
   self : Diagnostic,
   context : DiagnosticRenderContext[R],
-  display : D,
+  display : &TextDisplay,
 ) -> String raise DiagnosticRenderError {
   let groups = validate_diagnostic_groups(context, self.labels)
   let builder = StringBuilder()
@@ -341,47 +341,36 @@ fn[R : SourceResolver, D : TextDisplay] Diagnostic::render_plain_with_context(
 }
 
 ///|
-pub fn[R : SourceResolver] Diagnostic::render_plain(
-  self : Diagnostic,
-  resolver : R,
-) -> String raise DiagnosticRenderError {
-  self.render_plain_with_context(DiagnosticRenderContext(resolver), CodeUnitTextDisplay::{
-  })
+fn resolve_display(display : &TextDisplay?) -> &TextDisplay {
+  match display {
+    Some(d) => d
+    None => CodeUnitTextDisplay::{ }
+  }
 }
 
 ///|
-/// Render with an explicit source display capability.
-pub fn[R : SourceResolver, D : TextDisplay] Diagnostic::render_plain_with_display(
+/// Render one diagnostic to plain text using the optional display capability.
+pub fn[R : SourceResolver] Diagnostic::render(
   self : Diagnostic,
   resolver : R,
-  display : D,
+  display? : &TextDisplay,
 ) -> String raise DiagnosticRenderError {
-  self.render_plain_with_context(DiagnosticRenderContext(resolver), display)
+  self.render_with_context(
+    DiagnosticRenderContext(resolver),
+    resolve_display(display),
+  )
 }
 
 ///|
 /// Render an ordered diagnostic view while resolving each source once.
-pub fn[R : SourceResolver] render_diagnostics_plain(
+pub fn[R : SourceResolver] render(
   diagnostics : ArrayView[Diagnostic],
   resolver : R,
+  display? : &TextDisplay,
 ) -> String raise DiagnosticRenderError {
   let context = DiagnosticRenderContext(resolver)
+  let display = resolve_display(display)
   diagnostics
-  .map(diagnostic => {
-    diagnostic.render_plain_with_context(context, CodeUnitTextDisplay::{ })
-  })
-  .join("\n\n")
-}
-
-///|
-/// Render an ordered diagnostic view with an explicit source display capability.
-pub fn[R : SourceResolver, D : TextDisplay] render_diagnostics_plain_with_display(
-  diagnostics : ArrayView[Diagnostic],
-  resolver : R,
-  display : D,
-) -> String raise DiagnosticRenderError {
-  let context = DiagnosticRenderContext(resolver)
-  diagnostics
-  .map(diagnostic => diagnostic.render_plain_with_context(context, display))
+  .map(diagnostic => diagnostic.render_with_context(context, display))
   .join("\n\n")
 }

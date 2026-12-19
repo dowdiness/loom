@@ -73,7 +73,7 @@ test "external consumer converts renders and fixes a domain error" {
   )
   inspect(diagnostic.origin.0, content="consumer")
   inspect(
-    diagnostic.render_plain(resolver),
+    diagnostic.render(resolver),
     content=(
       #|error[E-NAME]: missing entry-point name
       #|--> main.mbt

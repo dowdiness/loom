@@ -72,4 +72,4 @@ match watch.evaluate() {
 
 ### Managing `SourceId`
 
-`source_id~` is optional on `parse_once`, `@loom.Parser`, and `@reactive.ReactiveParser` (defaulting to `@diagnostic.SourceId("<input>")`). For multi-file editors or file-backed tools, allocate `@diagnostic.SourceId` at your document boundary and keep it stable across edits and `replace_source` calls on that file. Every `ParseSnapshot` implements `@diagnostic.SourceResolver`, so you can render its diagnostics directly via `snap.diagnostics.render_plain(snap)`.
+`source_id~` is optional on `parse_once`, `@loom.Parser`, and `@reactive.ReactiveParser` (defaulting to `@diagnostic.SourceId("<input>")`). For multi-file editors or file-backed tools, allocate `@diagnostic.SourceId` at your document boundary and keep it stable across edits and `replace_source` calls on that file. Every `ParseSnapshot` implements `@diagnostic.SourceResolver`, so you can render its diagnostics directly via `snap.diagnostics.render(snap)`.

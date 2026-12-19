@@ -33,14 +33,16 @@ import {
 
 ## Render
 
-Use `render_plain` for one value or `render_diagnostics_plain` for an ordered
-view. Both accept the same `SourceResolver` capability as the core renderer.
+Pass `@diagnostic_moji.text_display()` as `display=` to
+`@diagnostic.Diagnostic::render` or `@diagnostic.render`:
 
 ```mbt nocheck
 ///|
-let output = @diagnostic_moji.render_plain(diagnostic, resolver)
+let output = diagnostic.render(
+  resolver,
+  display=@diagnostic_moji.text_display(),
+)
 ```
 
-Use `@diagnostic.Diagnostic::render_plain` instead when code-unit-compatible
-plain output is required. ANSI styling, terminal detection, wrapping, bidi,
+Omit `display=` when code-unit-compatible plain output is required. ANSI styling, terminal detection, wrapping, bidi,
 shaping, and control-character escaping remain presentation-layer concerns.

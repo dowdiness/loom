@@ -6,9 +6,7 @@ import {
 }
 
 // Values
-pub fn[R : @diagnostic.SourceResolver] render_diagnostics_plain(ArrayView[@diagnostic.Diagnostic], R) -> String raise @diagnostic.DiagnosticRenderError
-
-pub fn[R : @diagnostic.SourceResolver] render_plain(@diagnostic.Diagnostic, R) -> String raise @diagnostic.DiagnosticRenderError
+pub fn text_display() -> &@diagnostic.TextDisplay
 
 // Errors
 

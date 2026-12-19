@@ -24,7 +24,7 @@ test "parse and edit" {
 }
 ```
 
-Every parse returns a `ParseSnapshot`. Its source string, syntax tree, and diagnostics always come from the same revision. Pass `source_id=@diagnostic.SourceId("calc.src")` when associating diagnostics with a file name (defaults to `"<input>"`). `ParseSnapshot` implements `@diagnostic.SourceResolver`, so you can render diagnostics directly with `snap.diagnostics.render_plain(snap)` or iterate them with `for d in snap.diagnostics`. Use `replace_source(new_source)` when you do not have a `@text_change.ChangeSet`, or `language.parse_once(source)` when you only need a single parse.
+Every parse returns a `ParseSnapshot`. Its source string, syntax tree, and diagnostics always come from the same revision. Pass `source_id=@diagnostic.SourceId("calc.src")` when associating diagnostics with a file name (defaults to `"<input>"`). `ParseSnapshot` implements `@diagnostic.SourceResolver`, so you can render diagnostics directly with `snap.diagnostics.render(snap)` or iterate them with `for d in snap.diagnostics`. Use `replace_source(new_source)` when you do not have a `@text_change.ChangeSet`, or `language.parse_once(source)` when you only need a single parse.
 
 ## Defining a `Language`
 

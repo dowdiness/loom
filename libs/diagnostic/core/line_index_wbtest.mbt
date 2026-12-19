@@ -103,7 +103,7 @@ test "format_diagnostic_with_line_col uses line range" {
     ],
   )
   inspect(
-    diagnostic.format_with_line_col(index),
+    diagnostic.format(line_index=index),
     content="expected token [0:1,1:2]",
   )
 }

@@ -58,7 +58,7 @@ test "plain diagnostic renderer renders a locationless diagnostic without source
     notes=["first note", "second note"],
   )
   inspect(
-    diagnostic.render_plain(provider),
+    diagnostic.render(provider),
     content=(
       #|warning[W001]: locationless warning
       #|= note: first note
@@ -98,7 +98,7 @@ test "plain diagnostic renderer renders a source-backed primary label" {
     ],
   )
   inspect(
-    diagnostic.render_plain(provider),
+    diagnostic.render(provider),
     content=(
       #|error[E100]: unexpected name
       #|--> src/main.mbt
@@ -127,9 +127,7 @@ test "plain diagnostic renderer accepts an explicit text display capability" {
     labels=[renderer_test_label(Primary, source_id, 1, 2, "middle")],
   )
   inspect(
-    diagnostic.render_plain_with_display(resolver, RendererTestDisplay::{
-      padding: 1,
-    }),
+    diagnostic.render(resolver, display=RendererTestDisplay::{ padding: 1, }),
     content=(
       #|error: custom display
       #|--> display.mbt
@@ -164,7 +162,7 @@ test "plain diagnostic renderer groups styled labels in source order" {
     ],
   )
   inspect(
-    diagnostic.render_plain(provider),
+    diagnostic.render(provider),
     content=(
       #|warning: related ranges
       #|--> main.mbt
@@ -200,7 +198,7 @@ test "plain diagnostic renderer renders every line of a multiline half-open span
     labels=[renderer_test_label(Primary, source_id, 1, 10, "across lines")],
   )
   inspect(
-    diagnostic.render_plain(provider),
+    diagnostic.render(provider),
     content=(
       #|error: multiline
       #|--> multi.mbt
@@ -235,9 +233,9 @@ test "plain diagnostic array renderer preserves order and stable separators" {
       message="second",
     ),
   ]
-  inspect(render_diagnostics_plain([], provider), content="")
+  inspect(render([], provider), content="")
   inspect(
-    render_diagnostics_plain(diagnostics[:], provider),
+    render(diagnostics[:], provider),
     content=(
       #|error: first
       #|
@@ -275,7 +273,7 @@ test "plain diagnostic array renderer resolves each source once per render" {
     ),
   ]
   inspect(
-    render_diagnostics_plain(diagnostics[:], provider),
+    render(diagnostics[:], provider),
     content=(
       #|error: first
       #|--> shared.mbt
@@ -305,7 +303,7 @@ test "plain diagnostic renderer reports typed source boundary failures" {
     )
   }
   let missing : Result[String, DiagnosticRenderError] = Ok(
-    diagnostic_for(0, 1).render_plain(test_source_resolver(_ => None)),
+    diagnostic_for(0, 1).render(test_source_resolver(_ => None)),
   ) catch {
     error => Err(error)
   }
@@ -314,7 +312,7 @@ test "plain diagnostic renderer reports typed source boundary failures" {
     _ => abort("expected missing source render error")
   }
   let out_of_bounds : Result[String, DiagnosticRenderError] = Ok(
-    diagnostic_for(0, 2).render_plain(
+    diagnostic_for(0, 2).render(
       test_source_resolver(_ => Some(SourceSnapshot("short.mbt", "x"))),
     ),
   ) catch {
@@ -330,7 +328,7 @@ test "plain diagnostic renderer reports typed source boundary failures" {
     _ => abort("expected out-of-bounds render error")
   }
   let surrogate : Result[String, DiagnosticRenderError] = Ok(
-    diagnostic_for(1, 2).render_plain(
+    diagnostic_for(1, 2).render(
       test_source_resolver(_ => Some(SourceSnapshot("emoji.mbt", "😈"))),
     ),
   ) catch {
@@ -370,7 +368,7 @@ test "plain diagnostic renderer preserves UTF-16 point and Unicode semantics" {
     labels=[renderer_test_label(Primary, empty_id, 0, 0, "empty point")],
   )
   inspect(
-    empty.render_plain(provider),
+    empty.render(provider),
     content=(
       #|error: empty source
       #|--> empty.mbt
@@ -388,7 +386,7 @@ test "plain diagnostic renderer preserves UTF-16 point and Unicode semantics" {
     ],
   )
   inspect(
-    eof.render_plain(provider),
+    eof.render(provider),
     content=(
       #|info: eof point
       #|--> eof.mbt
@@ -407,7 +405,7 @@ test "plain diagnostic renderer preserves UTF-16 point and Unicode semantics" {
     ],
   )
   inspect(
-    unicode.render_plain(provider),
+    unicode.render(provider),
     content=(
       #|hint: unicode widths
       #|--> unicode.mbt
@@ -458,7 +456,7 @@ test "plain diagnostic renderer preserves LF CRLF and CR terminator positions" {
     ),
   ]
   inspect(
-    render_diagnostics_plain(diagnostics[:], provider),
+    render(diagnostics[:], provider),
     content=(
       #|error: LF
       #|--> lf.mbt
@@ -514,7 +512,7 @@ test "plain diagnostic renderer groups by source identity and keeps defensive co
     }
   })
   inspect(
-    diagnostic.render_plain(provider),
+    diagnostic.render(provider),
     content=(
       #|warning: identity domains
       #|--> same.mbt
@@ -558,7 +556,7 @@ test "plain diagnostic array rendering fails atomically" {
     Some(SourceSnapshot("atomic.mbt", "x"))
   })
   let rendered : Result[String, DiagnosticRenderError] = Ok(
-    render_diagnostics_plain(diagnostics[:], provider),
+    render(diagnostics[:], provider),
   ) catch {
     error => Err(error)
   }

@@ -102,7 +102,7 @@ test "render and apply a structured diagnostic" {
     snapshot: @diagnostic.SourceSnapshot("main.mbt", source),
   }
   inspect(
-    diagnostic.render_plain(resolver),
+    diagnostic.render(resolver),
     content=(
       #|error[E-NAME]: missing entry-point name
       #|--> main.mbt
@@ -158,7 +158,7 @@ test "convert an external error" {
 - `DiagnosticOrigin` identifies the producer; `SourceId` identifies source text.
 - `SourceResolver` owns lookup and lifecycle; rendering only consumes snapshots.
 - `TextDisplay` is the display-policy seam. Its line renderer and marker mapping
-  must use the same model; `render_plain` supplies the core-only code-unit model.
+  must use the same model; `render` supplies the core-only code-unit model.
 - `dowdiness/diagnostic_moji` supplies opt-in grapheme-aware terminal alignment,
   narrow East Asian Ambiguous width, four-column tabs, and visible markers for
   non-empty zero-width spans.

@@ -191,11 +191,11 @@ pub fn DiagnosticSet::is_empty(self : DiagnosticSet) -> Bool
 pub fn DiagnosticSet::length(self : DiagnosticSet) -> Int32
 pub fn DiagnosticSet::items(self : DiagnosticSet) -> ReadOnlyArray[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::iter(self : DiagnosticSet) -> Iter[@diagnostic.Diagnostic]
-pub fn DiagnosticSet::format(self : DiagnosticSet) -> Array[String]
-pub fn DiagnosticSet::format_with_line_col(self : DiagnosticSet, index : @diagnostic.LineIndex) -> Array[String]
-pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render_plain(
+pub fn DiagnosticSet::format(self : DiagnosticSet, line_index? : @diagnostic.LineIndex) -> Array[String]
+pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(
   self : DiagnosticSet,
   resolver : R,
+  display? : &@diagnostic.TextDisplay,
 ) -> String raise @diagnostic.DiagnosticRenderError
 
 #derive(Eq, @debug.Debug)

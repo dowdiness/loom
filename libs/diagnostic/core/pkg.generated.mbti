@@ -6,9 +6,7 @@ import {
 }
 
 // Values
-pub fn[R : SourceResolver] render_diagnostics_plain(ArrayView[Diagnostic], R) -> String raise DiagnosticRenderError
-
-pub fn[R : SourceResolver, D : TextDisplay] render_diagnostics_plain_with_display(ArrayView[Diagnostic], R, D) -> String raise DiagnosticRenderError
+pub fn[R : SourceResolver] render(ArrayView[Diagnostic], R, display? : &TextDisplay) -> String raise DiagnosticRenderError
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -46,12 +44,10 @@ pub struct Diagnostic {
   fixes : ReadOnlyArray[DiagnosticFix]
 }
 pub fn Diagnostic::Diagnostic(origin~ : DiagnosticOrigin, severity~ : DiagnosticSeverity, message~ : String, code? : DiagnosticCode, labels? : ArrayView[DiagnosticLabel], notes? : ArrayView[String], fixes? : ArrayView[DiagnosticFix]) -> Self
-pub fn Diagnostic::format(Self) -> String
-pub fn Diagnostic::format_with_line_col(Self, LineIndex) -> String
+pub fn Diagnostic::format(Self, line_index? : LineIndex) -> String
 pub fn Diagnostic::line_range(Self, LineIndex) -> LineRange?
-pub fn Diagnostic::offset_by(Self, SourceId, Int32, TextOffset) -> Self raise DiagnosticBuildError
-pub fn[R : SourceResolver] Diagnostic::render_plain(Self, R) -> String raise DiagnosticRenderError
-pub fn[R : SourceResolver, D : TextDisplay] Diagnostic::render_plain_with_display(Self, R, D) -> String raise DiagnosticRenderError
+pub fn[R : SourceResolver] Diagnostic::render(Self, R, display? : &TextDisplay) -> String raise DiagnosticRenderError
+pub fn Diagnostic::shift(Self, SourceId, Int32, after? : TextOffset) -> Self raise DiagnosticBuildError
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) struct DiagnosticCode(String)
@@ -136,7 +132,7 @@ pub struct TextOffset {
   value : Int32
 }
 pub fn TextOffset::TextOffset(Int32) -> Self raise DiagnosticBuildError
-pub fn TextOffset::offset_by(Self, Int32) -> Self raise DiagnosticBuildError
+pub fn TextOffset::shift(Self, Int32) -> Self raise DiagnosticBuildError
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub struct TextRange {
@@ -147,7 +143,7 @@ pub fn TextRange::TextRange(TextOffset, TextOffset) -> Self raise DiagnosticBuil
 pub fn TextRange::at(TextOffset) -> Self
 pub fn TextRange::from_offsets(Int32, Int32) -> Self raise DiagnosticBuildError
 pub fn TextRange::length(Self) -> Int32
-pub fn TextRange::offset_by(Self, Int32, TextOffset) -> Self raise DiagnosticBuildError
+pub fn TextRange::shift(Self, Int32, after? : TextOffset) -> Self raise DiagnosticBuildError
 
 #derive(Eq, @debug.Debug)
 pub struct TextReplacement {

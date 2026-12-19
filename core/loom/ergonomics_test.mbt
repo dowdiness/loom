@@ -160,7 +160,7 @@ test "ParseSnapshot implements SourceResolver and DiagnosticSet supports for-in"
   )
 
   // Render diagnostics directly with the snapshot as resolver
-  let rendered = snap.diagnostics.render_plain(snap)
+  let rendered = snap.diagnostics.render(snap)
   assert_eq(rendered.contains("err.min"), true)
   assert_eq(rendered.contains("unexpected char"), true)
 

@@ -305,7 +305,7 @@ test "diagnostic transforms preserve snapshot-bound fixes without remapping" {
     fixes=[fix],
   )
   let shifted = try
-    diagnostic.offset_by(source_id, 3, fix_test_offset(4))
+    diagnostic.shift(source_id, 3, after=fix_test_offset(4))
   catch {
     _ => abort("expected label shift")
   } noraise {

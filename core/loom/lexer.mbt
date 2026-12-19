@@ -99,7 +99,7 @@ fn shift_diagnostic(
   diag : @diagnostic.Diagnostic,
   delta : Int32,
 ) -> @diagnostic.Diagnostic {
-  diag.offset_by(source_id, delta, try! @diagnostic.TextOffset(0)) catch {
+  diag.shift(source_id, delta) catch {
     _ =>
       abort(
         "internal invariant violated: shifted diagnostic range out of bounds",
