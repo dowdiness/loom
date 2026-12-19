@@ -221,8 +221,8 @@ test "ElementGroup token_query().required reports the slot span for an empty gro
       inspect(message, content="argument 2")
       inspect(node_kind.0, content="70")
       inspect(target_kind.0, content="71")
-      inspect(element == TokenElement, content="true")
-      inspect(expectation == ExpectedOne, content="true")
+      inspect(element == Token, content="true")
+      inspect(expectation == One, content="true")
       inspect(actual, content="0")
       inspect(start, content="2")
       inspect(end, content="3")
@@ -319,8 +319,8 @@ test "checked .every(count, callback) example rejects a missing callback argumen
       ..
     ) => {
       inspect(message, content="argument 2: expected callback")
-      inspect(element == ChildElement, content="true")
-      inspect(expectation == ExpectedOne, content="true")
+      inspect(element == Child, content="true")
+      inspect(expectation == One, content="true")
       inspect(actual, content="0")
       // No callback child: the error falls back to the group span (the rparen).
       inspect(start, content="3")

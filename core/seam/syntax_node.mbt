@@ -87,6 +87,15 @@ pub fn SyntaxElement::end(self : SyntaxElement) -> Int32 {
 }
 
 ///|
+/// The kind of the contained syntax node or token.
+pub fn SyntaxElement::kind(self : SyntaxElement) -> RawKind {
+  match self {
+    Node(n) => n.kind()
+    Token(t) => t.kind()
+  }
+}
+
+///|
 /// Ephemeral positioned view over a `CstNode`.
 ///
 /// A `SyntaxNode` pairs an immutable `CstNode` with the absolute UTF-16

@@ -287,8 +287,8 @@ test "projection token cardinality helpers reject malformed direct slots" {
       ..
     ) => {
       inspect(message, content="no comma")
-      inspect(element == TokenElement, content="true")
-      inspect(expectation == ExpectedZero, content="true")
+      inspect(element == Token, content="true")
+      inspect(expectation == Zero, content="true")
       inspect(actual, content="1")
       inspect(start, content="1")
       inspect(end, content="2")
@@ -298,7 +298,7 @@ test "projection token cardinality helpers reject malformed direct slots" {
   }
   try call.token_query(number_kind).optional(message="optional number") catch {
     ProjectionShapeError(expectation~, actual~, start~, end~, ..) => {
-      inspect(expectation == ExpectedOptional, content="true")
+      inspect(expectation == Optional, content="true")
       inspect(actual, content="2")
       inspect(start, content="0")
       inspect(end, content="3")
@@ -317,7 +317,7 @@ test "projection token cardinality helpers reject malformed direct slots" {
   catch {
     ProjectionShapeError(message~, expectation~, actual~, start~, end~, ..) => {
       inspect(message, content="required tokens")
-      inspect(expectation == ExpectedAtLeastOne, content="true")
+      inspect(expectation == AtLeastOne, content="true")
       inspect(actual, content="0")
       inspect(start, content="0")
       inspect(end, content="0")
@@ -379,8 +379,8 @@ test "projection child cardinality helpers preserve direct child ranges" {
   inspect(node.end(), content="3")
   try root.child_query(child_kind).optional(message="optional child") catch {
     ProjectionShapeError(element~, expectation~, actual~, start~, end~, ..) => {
-      inspect(element == ChildElement, content="true")
-      inspect(expectation == ExpectedOptional, content="true")
+      inspect(element == Child, content="true")
+      inspect(expectation == Optional, content="true")
       inspect(actual, content="2")
       inspect(start, content="0")
       inspect(end, content="5")
@@ -1267,4 +1267,15 @@ test "ElementQuery is reusable across iter and cardinality checks" {
   let second = try! query.optional(message="second read")
   inspect(first.text(), content="alpha")
   assert_eq(second.map(t => t.text()), Some("alpha"))
+}
+
+///|
+test "SyntaxElement::kind returns the contained node or token kind" {
+  let child = CstNode(RawKind(20), [])
+  let tok = CstToken(RawKind(9), "x")
+  let root = SyntaxNode(
+    CstNode(RawKind(1), [CstElement::Node(child), CstElement::Token(tok)]),
+  )
+  let kinds = root.elements().map(elem => elem.kind().0).to_array()
+  assert_eq(kinds, [20, 9])
 }

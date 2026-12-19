@@ -2,18 +2,18 @@
 /// Kind of direct child element being validated by projection shape queries.
 #derive(Debug, Eq)
 pub(all) enum ProjectionShapeElement {
-  TokenElement
-  ChildElement
+  Token
+  Child
 }
 
 ///|
 /// Cardinality expected by a projection shape query.
 #derive(Debug, Eq)
 pub(all) enum ProjectionShapeExpectation {
-  ExpectedZero
-  ExpectedOptional
-  ExpectedOne
-  ExpectedAtLeastOne
+  Zero
+  Optional
+  One
+  AtLeastOne
 }
 
 ///|
@@ -191,14 +191,9 @@ pub fn[T] ElementQuery::expect_none(
   match CardinalityScan::scan(self.iter(), self.span_of) {
     Empty => ()
     One(item) =>
-      raise self.shape_error(
-        ExpectedZero,
-        1,
-        span=(self.span_of)(item),
-        message~,
-      )
+      raise self.shape_error(Zero, 1, span=(self.span_of)(item), message~)
     Many(count~, start~, end~) =>
-      raise self.shape_error(ExpectedZero, count, span=(start, end), message~)
+      raise self.shape_error(Zero, count, span=(start, end), message~)
   }
 }
 
@@ -212,12 +207,7 @@ pub fn[T] ElementQuery::optional(
     Empty => None
     One(item) => Some(item)
     Many(count~, start~, end~) =>
-      raise self.shape_error(
-        ExpectedOptional,
-        count,
-        span=(start, end),
-        message~,
-      )
+      raise self.shape_error(Optional, count, span=(start, end), message~)
   }
 }
 
@@ -229,9 +219,9 @@ pub fn[T] ElementQuery::required(
 ) -> T raise ProjectionShapeError {
   match CardinalityScan::scan(self.iter(), self.span_of) {
     One(item) => item
-    Empty => raise self.shape_error(ExpectedOne, 0, message~)
+    Empty => raise self.shape_error(One, 0, message~)
     Many(count~, start~, end~) =>
-      raise self.shape_error(ExpectedOne, count, span=(start, end), message~)
+      raise self.shape_error(One, count, span=(start, end), message~)
   }
 }
 
@@ -243,7 +233,7 @@ pub fn[T] ElementQuery::required_many(
 ) -> Array[T] raise ProjectionShapeError {
   let matches = self.iter().to_array()
   guard !matches.is_empty() else {
-    raise self.shape_error(ExpectedAtLeastOne, 0, message~)
+    raise self.shape_error(AtLeastOne, 0, message~)
   }
   matches
 }
@@ -258,7 +248,7 @@ pub fn[K : ToRawKind] SyntaxNode::token_query(
   {
     scope: NodeScope(self),
     target_kind: kind.to_raw(),
-    element: TokenElement,
+    element: Token,
     open_iter: open_token_iter,
     span_of: token_span,
   }
@@ -274,7 +264,7 @@ pub fn[K : ToRawKind] SyntaxNode::child_query(
   {
     scope: NodeScope(self),
     target_kind: kind.to_raw(),
-    element: ChildElement,
+    element: Child,
     open_iter: open_node_iter,
     span_of: node_span,
   }

@@ -111,7 +111,7 @@ pub fn[K : ToRawKind] ElementGroup::token_query(
   {
     scope: GroupScope(self),
     target_kind: kind.to_raw(),
-    element: TokenElement,
+    element: Token,
     open_iter: open_token_iter,
     span_of: token_span,
   }
@@ -127,7 +127,7 @@ pub fn[K : ToRawKind] ElementGroup::child_query(
   {
     scope: GroupScope(self),
     target_kind: kind.to_raw(),
-    element: ChildElement,
+    element: Child,
     open_iter: open_node_iter,
     span_of: node_span,
   }

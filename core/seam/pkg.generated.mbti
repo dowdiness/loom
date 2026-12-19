@@ -128,16 +128,16 @@ pub fn NodeInterner::size(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectionShapeElement {
-  TokenElement
-  ChildElement
+  Token
+  Child
 }
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectionShapeExpectation {
-  ExpectedZero
-  ExpectedOptional
-  ExpectedOne
-  ExpectedAtLeastOne
+  Zero
+  Optional
+  One
+  AtLeastOne
 }
 
 #derive(Compare, Eq, Hash, @debug.Debug)
@@ -151,6 +151,7 @@ pub(all) enum SyntaxElement {
   Token(SyntaxToken)
 }
 pub fn SyntaxElement::end(Self) -> Int32
+pub fn SyntaxElement::kind(Self) -> RawKind
 pub fn SyntaxElement::start(Self) -> Int32
 
 #derive(@debug.Debug)
