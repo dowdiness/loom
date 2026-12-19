@@ -79,7 +79,7 @@ fn QueryScope::end(self : QueryScope) -> Int32 {
 }
 
 ///|
-fn open_token_iter(
+fn tokens_in_scope(
   scope : QueryScope,
   target_kind : RawKind,
 ) -> Iter[SyntaxToken] {
@@ -88,9 +88,10 @@ fn open_token_iter(
     GroupScope(group) =>
       group.elements
       .iter()
-      .filter_map(elem => {
-        match elem {
-          SyntaxElement::Token(t) if t.kind() == target_kind => Some(t)
+      .filter_map(element => {
+        match element {
+          SyntaxElement::Token(token) if token.kind() == target_kind =>
+            Some(token)
           _ => None
         }
       })
@@ -98,7 +99,7 @@ fn open_token_iter(
 }
 
 ///|
-fn open_node_iter(
+fn children_in_scope(
   scope : QueryScope,
   target_kind : RawKind,
 ) -> Iter[SyntaxNode] {
@@ -107,9 +108,9 @@ fn open_node_iter(
     GroupScope(group) =>
       group.elements
       .iter()
-      .filter_map(elem => {
-        match elem {
-          SyntaxElement::Node(n) if n.kind() == target_kind => Some(n)
+      .filter_map(element => {
+        match element {
+          SyntaxElement::Node(node) if node.kind() == target_kind => Some(node)
           _ => None
         }
       })
@@ -138,8 +139,8 @@ fn[T] CardinalityScan::scan(
   iter : Iter[T],
   span_of : (T) -> (Int32, Int32),
 ) -> CardinalityScan[T] {
-  iter.fold(init=Empty, (acc, item) => {
-    match acc {
+  iter.fold(init=Empty, (state, item) => {
+    match state {
       Empty => One(item)
       One(first) => {
         let (first_start, _) = span_of(first)
@@ -176,7 +177,7 @@ pub fn[T] ElementQuery::iter(self : ElementQuery[T]) -> Iter[T] {
 ///|
 fn[T] ElementQuery::cardinality_error(
   self : ElementQuery[T],
-  expectation : Cardinality,
+  expected : Cardinality,
   actual : Int32,
   span? : (Int32, Int32),
   message~ : String,
@@ -187,7 +188,7 @@ fn[T] ElementQuery::cardinality_error(
     node_kind=self.scope.node_kind(),
     target_kind=self.target_kind,
     element_kind=self.element,
-    expected=expectation,
+    expected~,
     actual~,
     start~,
     end~,
@@ -271,7 +272,7 @@ pub fn[K : ToRawKind] SyntaxNode::query_tokens(
     scope: NodeScope(self),
     target_kind: kind.to_raw(),
     element: Token,
-    open_iter: open_token_iter,
+    open_iter: tokens_in_scope,
     span_of: token_span,
   }
 }
@@ -287,7 +288,7 @@ pub fn[K : ToRawKind] SyntaxNode::query_children(
     scope: NodeScope(self),
     target_kind: kind.to_raw(),
     element: Child,
-    open_iter: open_node_iter,
+    open_iter: children_in_scope,
     span_of: node_span,
   }
 }

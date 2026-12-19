@@ -28,7 +28,7 @@ pub fn[R] CstElement::transform(
 }
 
 ///|
-fn push_children_reversed(
+fn push_for_dfs(
   stack : Array[CstElement],
   children : Array[CstElement],
 ) -> Unit {
@@ -51,7 +51,7 @@ pub fn CstElement::iter(self : CstElement) -> Iter[CstElement] {
     // Safety: is_empty() check above guarantees stack is non-empty.
     let current = stack.unsafe_pop()
     match current {
-      Node(node) => push_children_reversed(stack, node.children)
+      Node(node) => push_for_dfs(stack, node.children)
       Token(_) => ()
     }
     Some(current)
@@ -74,19 +74,23 @@ pub fn CstElement::rewrite(
   match self {
     Token(_) => f(self)
     Node(node) => {
-      let new_children = Array(capacity=node.children.length())
+      let rewritten_children = Array(capacity=node.children.length())
       for child in node.children {
-        new_children.push(child.rewrite(f))
+        rewritten_children.push(child.rewrite(f))
       }
-      let mapped = f(
+      let rewritten = f(
         CstElement::Node(
-          CstNode::new_owned(node.kind, new_children, policy=node.policy),
+          CstNode::from_children(
+            node.kind,
+            rewritten_children,
+            policy=node.policy,
+          ),
         ),
       )
-      match mapped {
-        Node(mapped_node) if !policy_equal(mapped_node.policy, node.policy) =>
+      match rewritten {
+        Node(rewritten_node) if rewritten_node.policy != node.policy =>
           raise SyntaxPolicyError::PolicyMismatch
-        _ => mapped
+        _ => rewritten
       }
     }
   }

@@ -12,7 +12,7 @@ test "classified CST: package-owned construction from 32 token children" (
   )
   let children = core_ownership_children_32()
   b.bench(fn() {
-    b.keep(try! CstNode::new_owned(RawKind(20), children, policy~))
+    b.keep(try! CstNode::from_children(RawKind(20), children, policy~))
   })
 }
 
@@ -25,13 +25,13 @@ test "classified CST: package-owned construction from 32 node children" (
     error_kind=RawKind(4),
     incomplete_kind=RawKind(5),
   )
-  let leaf = try! CstNode::new_owned(
+  let leaf = try! CstNode::from_children(
     RawKind(21),
     [CstElement::Token(CstToken::CstToken(RawKind(9), "leaf"))],
     policy~,
   )
   let children = Array::make(32, CstElement::Node(leaf))
   b.bench(fn() {
-    b.keep(try! CstNode::new_owned(RawKind(20), children, policy~))
+    b.keep(try! CstNode::from_children(RawKind(20), children, policy~))
   })
 }

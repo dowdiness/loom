@@ -92,29 +92,29 @@ pub fn[K : ToRawKind] SyntaxNode::split_by(
   separator : K,
   include_trivia~ : Bool = false,
 ) -> Array[ElementGroup] {
-  let sep_raw = separator.to_raw()
+  let separator_kind = separator.to_raw()
   let node_kind = self.kind()
   let policy = self.cst.policy
   let groups : Array[ElementGroup] = []
   let mut elements : Array[SyntaxElement] = []
   let mut slot_start = self.start()
-  for elem in self.elements() {
-    match elem {
-      Token(sep) if sep.kind() == sep_raw => {
+  for element in self.elements() {
+    match element {
+      Token(separator_token) if separator_token.kind() == separator_kind => {
         groups.push(
           ElementGroup(
             node_kind,
             groups.length(),
             elements,
             slot_start,
-            sep.start(),
+            separator_token.start(),
           ),
         )
         elements = []
-        slot_start = sep.end()
+        slot_start = separator_token.end()
       }
-      Token(t) if !include_trivia && policy.is_trivia(t.kind()) => ()
-      _ => elements.push(elem)
+      Token(token) if !include_trivia && policy.is_trivia(token.kind()) => ()
+      _ => elements.push(element)
     }
   }
   groups.push(
@@ -134,7 +134,7 @@ pub fn[K : ToRawKind] ElementGroup::query_tokens(
     scope: GroupScope(self),
     target_kind: kind.to_raw(),
     element: Token,
-    open_iter: open_token_iter,
+    open_iter: tokens_in_scope,
     span_of: token_span,
   }
 }
@@ -150,7 +150,7 @@ pub fn[K : ToRawKind] ElementGroup::query_children(
     scope: GroupScope(self),
     target_kind: kind.to_raw(),
     element: Child,
-    open_iter: open_node_iter,
+    open_iter: children_in_scope,
     span_of: node_span,
   }
 }

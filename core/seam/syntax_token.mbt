@@ -29,8 +29,6 @@ pub fn SyntaxToken::kind(self : SyntaxToken) -> RawKind {
 }
 
 ///|
-
-///|
 /// Zero-copy view of this token's text.
 pub fn SyntaxToken::text(self : SyntaxToken) -> StringView {
   self.cst.text()
@@ -79,16 +77,16 @@ pub enum TokenAtOffset {
 ///|
 pub fn SyntaxElement::start(self : SyntaxElement) -> Int32 {
   match self {
-    Node(n) => n.start()
-    Token(t) => t.start()
+    Node(node) => node.start()
+    Token(token) => token.start()
   }
 }
 
 ///|
 pub fn SyntaxElement::end(self : SyntaxElement) -> Int32 {
   match self {
-    Node(n) => n.end()
-    Token(t) => t.end()
+    Node(node) => node.end()
+    Token(token) => token.end()
   }
 }
 
@@ -96,21 +94,21 @@ pub fn SyntaxElement::end(self : SyntaxElement) -> Int32 {
 /// The kind of the contained syntax node or token.
 pub fn SyntaxElement::kind(self : SyntaxElement) -> RawKind {
   match self {
-    Node(n) => n.kind()
-    Token(t) => t.kind()
+    Node(node) => node.kind()
+    Token(token) => token.kind()
   }
 }
 
 ///|
 pub impl Hash for SyntaxElement with fn hash_combine(self, hasher) {
   match self {
-    Node(n) => {
+    Node(node) => {
       hasher.combine_int(1)
-      Hash::hash_combine(n, hasher)
+      Hash::hash_combine(node, hasher)
     }
-    Token(t) => {
+    Token(token) => {
       hasher.combine_int(2)
-      Hash::hash_combine(t, hasher)
+      Hash::hash_combine(token, hasher)
     }
   }
 }
@@ -118,7 +116,7 @@ pub impl Hash for SyntaxElement with fn hash_combine(self, hasher) {
 ///|
 pub impl Show for SyntaxElement with fn output(self, logger) {
   match self {
-    Node(n) => Show::output(n, logger)
-    Token(t) => Show::output(t, logger)
+    Node(node) => Show::output(node, logger)
+    Token(token) => Show::output(token, logger)
   }
 }

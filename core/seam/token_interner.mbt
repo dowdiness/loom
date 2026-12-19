@@ -37,12 +37,12 @@ pub fn[K : ToRawKind] TokenInterner::intern(
   text : StringView,
 ) -> CstToken {
   let kind = kind.to_raw()
-  let inner = self.map.get_or_init(kind, () => @hashmap.HashMap([]))
-  match inner.get(text) {
+  let bucket = self.map.get_or_init(kind, () => @hashmap.HashMap([]))
+  match bucket.get(text) {
     Some(token) => token
     None => {
       let token = CstToken(kind, text.to_owned())
-      inner.set(token.text(), token)
+      bucket.set(token.text(), token)
       token
     }
   }
@@ -52,8 +52,8 @@ pub fn[K : ToRawKind] TokenInterner::intern(
 /// Number of distinct (kind, text) pairs currently interned.
 pub fn TokenInterner::size(self : TokenInterner) -> Int32 {
   let mut total = 0
-  for _, inner in self.map {
-    total += inner.length()
+  for _, bucket in self.map {
+    total += bucket.length()
   }
   total
 }

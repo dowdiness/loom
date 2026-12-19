@@ -44,15 +44,15 @@ pub fn[K : ToRawKind] CstToken::CstToken(
   text : StringView,
 ) -> CstToken {
   let kind = kind.to_raw()
-  let RawKind(k) = kind
-  let h = combine_hash(combine_hash(k, string_hash(text)), 1)
+  let RawKind(raw_kind) = kind
+  let hash = combine_hash(combine_hash(raw_kind, string_hash(text)), 1)
   let start = text.start_offset()
   {
     kind,
     source: text.data(),
     start,
     end: start + text.length(),
-    hash: h,
+    hash,
     source_backed: true,
   }
 }
@@ -60,9 +60,9 @@ pub fn[K : ToRawKind] CstToken::CstToken(
 ///|
 fn CstToken::placeholder(kind : RawKind) -> CstToken {
   let text = ""
-  let RawKind(k) = kind
-  let h = combine_hash(combine_hash(k, string_hash(text)), 0)
-  { kind, source: text, start: 0, end: 0, hash: h, source_backed: false, }
+  let RawKind(raw_kind) = kind
+  let hash = combine_hash(combine_hash(raw_kind, string_hash(text)), 0)
+  { kind, source: text, start: 0, end: 0, hash, source_backed: false, }
 }
 
 ///|
@@ -162,8 +162,8 @@ pub(all) enum CstElement {
 /// Total UTF-16 code-unit length of this element's text.
 pub fn CstElement::text_len(self : CstElement) -> Int32 {
   match self {
-    Token(t) => t.text_len()
-    Node(n) => n.text_len
+    Token(token) => token.text_len()
+    Node(node) => node.text_len
   }
 }
 
@@ -171,33 +171,33 @@ pub fn CstElement::text_len(self : CstElement) -> Int32 {
 /// The kind of the contained token or node.
 pub fn CstElement::kind(self : CstElement) -> RawKind {
   match self {
-    Token(t) => t.kind
-    Node(n) => n.kind
+    Token(token) => token.kind
+    Node(node) => node.kind
   }
 }
 
 ///|
 pub impl Eq for CstElement with fn equal(self, other) {
   match (self, other) {
-    (Token(a), Token(b)) => a == b
-    (Node(a), Node(b)) => a == b
+    (Token(left), Token(right)) => left == right
+    (Node(left), Node(right)) => left == right
     _ => false
   }
 }
 
 ///|
 /// Include a variant tag to reduce cross-variant collisions.
-/// This is intentionally different from child_hash():
-/// - child_hash() is used only for internal cached structural hashing in CstNode::new
+/// This is intentionally different from element_hash():
+/// - element_hash() is used only for internal cached structural hashing in CstNode::new
 /// - Hash trait output adds a variant tag for safer external hash-table usage
 pub impl Hash for CstElement with fn hash_combine(self, hasher) {
-  hasher.combine_int(child_hash(self))
+  hasher.combine_int(element_hash(self))
 }
 
 ///|
 pub impl Show for CstElement with fn output(self, logger) {
   match self {
-    Token(t) => Show::output(t, logger)
-    Node(n) => Show::output(n, logger)
+    Token(token) => Show::output(token, logger)
+    Node(node) => Show::output(node, logger)
   }
 }

@@ -17,9 +17,9 @@ test "SyntaxPolicy normalizes trivia as a set and preserves roles" {
     error_kind=incomplete_kind,
     incomplete_kind=error_kind,
   )
-  assert_true(policy_equal(left, reordered))
+  assert_true(left == reordered)
   assert_eq(left.semantic_hash, reordered.semantic_hash)
-  assert_false(policy_equal(left, swapped))
+  assert_false(left == swapped)
 }
 
 ///|
@@ -70,5 +70,5 @@ test "metadata policy: map preserves receiver classification" {
   let rebuilt = CstElement::Node(original).rewrite(element => element)
   guard rebuilt is CstElement::Node(node) else { fail("expected node") }
   assert_true(node.contains_error)
-  assert_true(policy_equal(node.policy, policy))
+  assert_true(node.policy == policy)
 }
