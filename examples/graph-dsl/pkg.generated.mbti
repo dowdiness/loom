@@ -151,7 +151,7 @@ pub fn LoweredGraphEdit::change_set(Self) -> @text_change.ChangeSet
 pub fn LoweredGraphEdit::equal(Self, Self) -> Bool
 pub fn LoweredGraphEdit::new_source(Self) -> String
 pub fn LoweredGraphEdit::not_equal(Self, Self) -> Bool
-pub fn LoweredGraphEdit::replacements(Self) -> Array[SourceReplacement]
+pub fn LoweredGraphEdit::replacements(Self) -> ReadOnlyArray[SourceReplacement]
 pub fn LoweredGraphEdit::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)

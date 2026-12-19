@@ -45,25 +45,29 @@ pub fn SourceReplacement::to_edit(
 ///|
 #derive(Eq, Debug)
 pub struct LoweredGraphEdit {
-  priv replacements : Array[SourceReplacement]
+  priv replacements : ReadOnlyArray[SourceReplacement]
   priv new_source : String
   priv source_length : Int32
 }
 
 ///|
 fn LoweredGraphEdit::LoweredGraphEdit(
-  replacements~ : Array[SourceReplacement],
+  replacements~ : ArrayView[SourceReplacement],
   new_source~ : String,
   source_length~ : Int32,
 ) -> LoweredGraphEdit {
-  { replacements: replacements.copy(), new_source, source_length, }
+  {
+    replacements: ReadOnlyArray::from_array(replacements),
+    new_source,
+    source_length,
+  }
 }
 
 ///|
 pub fn LoweredGraphEdit::replacements(
   self : LoweredGraphEdit,
-) -> Array[SourceReplacement] {
-  self.replacements.copy()
+) -> ReadOnlyArray[SourceReplacement] {
+  self.replacements
 }
 
 ///|
@@ -75,7 +79,7 @@ pub fn LoweredGraphEdit::new_source(self : LoweredGraphEdit) -> String {
 pub fn LoweredGraphEdit::change_set(
   self : LoweredGraphEdit,
 ) -> @text_change.ChangeSet {
-  let edits = self.replacements.map(r => r.to_edit())
+  let edits = self.replacements.map(SourceReplacement::to_edit)
   try! @text_change.ChangeSet::without_source(
     old_length=self.source_length,
     edits=edits[:],

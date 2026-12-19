@@ -53,7 +53,7 @@ fn diff_to_change_set(
 ) -> @text_change.ChangeSet {
   let old_len = old_text.length()
   let new_len = new_text.length()
-  let min_len = if old_len < new_len { old_len } else { new_len }
+  let min_len = old_len.min(new_len)
   let mut prefix = 0
   while prefix < min_len &&
         old_text.code_unit_at(prefix) == new_text.code_unit_at(prefix) {
@@ -62,9 +62,7 @@ fn diff_to_change_set(
   if prefix > 0 && old_text.code_unit_at(prefix - 1).is_leading_surrogate() {
     prefix -= 1
   }
-  let rem_old = old_len - prefix
-  let rem_new = new_len - prefix
-  let rem_min = if rem_old < rem_new { rem_old } else { rem_new }
+  let rem_min = (old_len - prefix).min(new_len - prefix)
   let mut suffix = 0
   while suffix < rem_min &&
         old_text.code_unit_at(old_len - 1 - suffix) ==
@@ -77,9 +75,12 @@ fn diff_to_change_set(
   }
   let end = old_len - suffix
   let text = new_text[prefix:new_len - suffix].to_owned()
-  @text_change.ChangeSet::replace(old_length=old_len, start=prefix, end~, text~) catch {
-    _ => abort("unreachable: validated diff ChangeSet")
-  }
+  try! @text_change.ChangeSet::replace(
+    old_length=old_len,
+    start=prefix,
+    end~,
+    text~,
+  )
 }
 
 ///|
@@ -89,25 +90,21 @@ fn ReactiveParser::changes_since(
   current : @loom.ParseSnapshot,
 ) -> @text_change.ChangeSet {
   if baseline.revision == current.revision {
-    return @text_change.ChangeSet::empty(current.source.length()) catch {
-      _ => abort("unreachable: empty ChangeSet")
-    }
+    return try! @text_change.ChangeSet::empty(current.source.length())
   }
   let start_idx = baseline.revision - self.history_base_revision
   let end_idx = current.revision - self.history_base_revision
   if start_idx >= 0 && end_idx > start_idx && end_idx <= self.history.length() {
-    let mut composed = self.history[start_idx]
-    for i = start_idx + 1; i < end_idx; i = i + 1 {
-      composed = composed.compose(self.history[i]) catch {
-        _ => abort("unreachable: contiguous ChangeSet composition")
-      }
+    return for
+      i in (start_idx + 1)..<end_idx
+      composed = self.history[start_idx] {
+      continue try! composed.compose(self.history[i])
+    } nobreak {
+      composed
     }
-    return composed
   }
   if baseline.source == current.source {
-    return @text_change.ChangeSet::empty(current.source.length()) catch {
-      _ => abort("unreachable: empty ChangeSet")
-    }
+    return try! @text_change.ChangeSet::empty(current.source.length())
   }
   diff_to_change_set(baseline.source, current.source)
 }
@@ -123,7 +120,7 @@ struct ReactiveParser {
   syntax_view : @cells.Derived[@seam.SyntaxNode]
   diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
   mut history_base_revision : Int32
-  mut history : Array[@text_change.ChangeSet]
+  history : @deque.Deque[@text_change.ChangeSet]
   mut has_watchers : Bool
 }
 
@@ -170,7 +167,7 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
     syntax_view,
     diagnostics_view,
     history_base_revision: initial.revision,
-    history: [],
+    history: @deque.Deque([]),
     has_watchers: false,
   }
 }
@@ -229,11 +226,10 @@ pub fn ReactiveParser::apply_changes(
     if self.history.is_empty() {
       self.history_base_revision = prev_rev
     } else if self.history.length() >= max_transition_history {
-      let drop = self.history.length() / 2
-      self.history_base_revision += drop
-      self.history = self.history[drop:].to_owned()
+      ignore(self.history.pop_front())
+      self.history_base_revision += 1
     }
-    self.history.push(changes)
+    self.history.push_back(changes)
   }
   self.rt.batch(() => self.snapshot_input.set(next))
 }
@@ -303,18 +299,12 @@ pub fn[M, R] SemanticWatch::evaluate(
   self : SemanticWatch[M, R],
 ) -> AnalysisState[M, R] {
   let snap = self.owner.snapshot_view.read_or_abort()
-  match self.last_observed {
-    Some(prev_state) =>
-      if prev_state.revision() == snap.revision &&
-        prev_state.source() == snap.source {
-        return prev_state
-      }
-    None => ()
+  if self.last_observed is Some(prev_state) &&
+    prev_state.revision() == snap.revision &&
+    prev_state.source() == snap.source {
+    return prev_state
   }
-  let baseline = match self.accepted {
-    Some(acc) => acc.snapshot
-    None => snap
-  }
+  let baseline = self.accepted.map_or(snap, acc => acc.snapshot)
   let changes = self.owner.changes_since(baseline, snap)
   let state : AnalysisState[M, R] = match
     (self.evaluate_fn)(self.accepted, snap, changes) {

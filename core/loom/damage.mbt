@@ -12,24 +12,18 @@ priv struct DamageRange {
 fn DamageRange::from_change_set(
   changes : @text_change.ChangeSet,
 ) -> DamageRange? {
-  if changes.is_empty() {
-    return None
-  }
-  let mut first = true
-  let mut min_old_start = 0
-  let mut max_old_end = 0
-  for edit in changes.iter() {
-    if first {
-      first = false
-      min_old_start = edit.start
-    }
-    max_old_end = edit.end
+  let iter = changes.iter()
+  guard iter.next() is Some(first) else { return None }
+  let max_old_end = for edit in iter; end = first.end {
+    continue edit.end
+  } nobreak {
+    end
   }
   let delta = changes.new_length - changes.old_length
   Some({
-    old_start: min_old_start,
+    old_start: first.start,
     old_end: max_old_end,
-    new_start: min_old_start,
+    new_start: first.start,
     new_end: max_old_end + delta,
     delta,
   })

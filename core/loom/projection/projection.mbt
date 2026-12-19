@@ -63,12 +63,8 @@ fn project_range(
   range : @diagnostic.TextRange,
   changes : @text_change.ChangeSet,
 ) -> @diagnostic.TextRange {
-  let (ps, pe) = changes.project_range(range.start.value, range.end.value) catch {
-    _ => abort("internal invariant violated: projected range out of bounds")
-  }
-  @diagnostic.TextRange::from_offsets(ps, pe) catch {
-    _ => abort("unreachable: validated projected range")
-  }
+  let (ps, pe) = try! changes.project_range(range.start.value, range.end.value)
+  try! @diagnostic.TextRange::from_offsets(ps, pe)
 }
 
 ///|
