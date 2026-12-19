@@ -147,10 +147,7 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
       CstElement::Node(n) =>
         match n.children[1] {
           CstElement::Token(tok) => {
-            assert_eq(
-              physical_equal(tok.unsafe_backing_source(), old_source),
-              false,
-            )
+            assert_eq(physical_equal(tok.source, old_source), false)
             assert_eq(tok.text(), "keep")
           }
           _ => abort("expected token")

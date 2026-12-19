@@ -52,47 +52,53 @@ test "SyntaxNode::element_groups_by non-empty groups span their element extent" 
 ///|
 test "SyntaxNode::element_groups_by leading empty group spans parent start to first separator" {
   // ` `@0-1 (trivia) `,`@1-2 `a`@2-3 — the leading slot covers the trivia.
-  let root = CstNode(RawKind(0), [
-    CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
-    CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
-    CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
-  ])
-  let groups = SyntaxNode(root).element_groups_by(
-    RawKind(1),
-    trivia_kind=RawKind(8),
+  let policy = CstMetadataPolicy([RawKind(8)])
+  let root = CstNode(
+    RawKind(0),
+    [
+      CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
+      CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
+      CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
+    ],
+    policy~,
   )
+  let groups = SyntaxNode(root).element_groups_by(RawKind(1))
   inspect(render_group_spans(groups), content="g0@0-1:_ || g1@2-3:#1")
 }
 
 ///|
 test "SyntaxNode::element_groups_by trailing empty group spans after last separator" {
   // `a`@0-1 `,`@1-2 ` `@2-3 (trivia) — the trailing slot covers the trivia.
-  let root = CstNode(RawKind(0), [
-    CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
-    CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
-    CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
-  ])
-  let groups = SyntaxNode(root).element_groups_by(
-    RawKind(1),
-    trivia_kind=RawKind(8),
+  let policy = CstMetadataPolicy([RawKind(8)])
+  let root = CstNode(
+    RawKind(0),
+    [
+      CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
+      CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
+      CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
+    ],
+    policy~,
   )
+  let groups = SyntaxNode(root).element_groups_by(RawKind(1))
   inspect(render_group_spans(groups), content="g0@0-1:#1 || g1@2-3:_")
 }
 
 ///|
 test "SyntaxNode::element_groups_by doubled separator empty group spans the gap" {
   // `a`@0-1 `,`@1-2 ` `@2-3 (trivia) `,`@3-4 `b`@4-5 — middle slot is 2..3.
-  let root = CstNode(RawKind(0), [
-    CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
-    CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
-    CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
-    CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
-    CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
-  ])
-  let groups = SyntaxNode(root).element_groups_by(
-    RawKind(1),
-    trivia_kind=RawKind(8),
+  let policy = CstMetadataPolicy([RawKind(8)])
+  let root = CstNode(
+    RawKind(0),
+    [
+      CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
+      CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
+      CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
+      CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
+      CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
+    ],
+    policy~,
   )
+  let groups = SyntaxNode(root).element_groups_by(RawKind(1))
   inspect(
     render_group_spans(groups),
     content="g0@0-1:#1 || g1@2-3:_ || g2@4-5:#1",
@@ -187,14 +193,19 @@ test "ElementGroup token_query().required reports the slot span for an empty gro
   // `2`@0-1 `,`@1-2 ` `@2-3 (trivia) — trailing empty slot is 2..3.
   let number_kind = RawKind(71)
   let comma_kind = RawKind(72)
+  let policy = CstMetadataPolicy([RawKind(74)])
   let call = SyntaxNode(
-    CstNode(RawKind(70), [
-      CstElement::Token(CstToken::CstToken(number_kind, "2")),
-      CstElement::Token(CstToken::CstToken(comma_kind, ",")),
-      CstElement::Token(CstToken::CstToken(RawKind(74), " ")),
-    ]),
+    CstNode(
+      RawKind(70),
+      [
+        CstElement::Token(CstToken::CstToken(number_kind, "2")),
+        CstElement::Token(CstToken::CstToken(comma_kind, ",")),
+        CstElement::Token(CstToken::CstToken(RawKind(74), " ")),
+      ],
+      policy~,
+    ),
   )
-  let groups = call.element_groups_by(comma_kind, trivia_kind=RawKind(74))
+  let groups = call.element_groups_by(comma_kind)
   inspect(groups.length(), content="2")
   try groups[1].token_query(number_kind).required(message="argument 2") catch {
     ProjectionShapeError(
@@ -232,9 +243,8 @@ fn project_every(
   number_kind~ : RawKind,
   callback_kind~ : RawKind,
   separator~ : RawKind,
-  trivia~ : RawKind,
 ) -> (String, SyntaxNode) raise ProjectionShapeError {
-  let groups = args.element_groups_by(separator, trivia_kind=trivia)
+  let groups = args.element_groups_by(separator)
   guard groups.length() == 2 else {
     abort("arity validation is projection-owned and out of scope here")
   }
@@ -250,25 +260,31 @@ fn project_every(
 ///|
 test "checked .every(count, callback) example projects well-formed argument lists" {
   // `(`@0-1 `2`@1-2 `,`@2-3 ` `@3-4 n85@4-7 `)`@7-8 — `(2, rev)`.
-  let callback = CstNode(RawKind(85), [
-    CstElement::Token(CstToken::CstToken(RawKind(86), "rev")),
-  ])
+  let policy = CstMetadataPolicy([RawKind(84)])
+  let callback = CstNode(
+    RawKind(85),
+    [CstElement::Token(CstToken::CstToken(RawKind(86), "rev"))],
+    policy~,
+  )
   let args = SyntaxNode(
-    CstNode(RawKind(80), [
-      CstElement::Token(CstToken::CstToken(RawKind(81), "(")),
-      CstElement::Token(CstToken::CstToken(RawKind(82), "2")),
-      CstElement::Token(CstToken::CstToken(RawKind(83), ",")),
-      CstElement::Token(CstToken::CstToken(RawKind(84), " ")),
-      CstElement::Node(callback),
-      CstElement::Token(CstToken::CstToken(RawKind(87), ")")),
-    ]),
+    CstNode(
+      RawKind(80),
+      [
+        CstElement::Token(CstToken::CstToken(RawKind(81), "(")),
+        CstElement::Token(CstToken::CstToken(RawKind(82), "2")),
+        CstElement::Token(CstToken::CstToken(RawKind(83), ",")),
+        CstElement::Token(CstToken::CstToken(RawKind(84), " ")),
+        CstElement::Node(callback),
+        CstElement::Token(CstToken::CstToken(RawKind(87), ")")),
+      ],
+      policy~,
+    ),
   )
   let (count, projected_callback) = project_every(
     args,
     number_kind=RawKind(82),
     callback_kind=RawKind(85),
     separator=RawKind(83),
-    trivia=RawKind(84),
   )
   inspect(count, content="2")
   inspect(projected_callback.kind().0, content="85")
@@ -291,7 +307,6 @@ test "checked .every(count, callback) example rejects a missing callback argumen
       number_kind=RawKind(82),
       callback_kind=RawKind(85),
       separator=RawKind(83),
-      trivia=RawKind(84),
     )
   catch {
     ProjectionShapeError(

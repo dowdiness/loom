@@ -44,10 +44,7 @@ test "TreeBuilder: token keeps source span" {
   })
   match root.children[0] {
     CstElement::Token(tok) => {
-      inspect(
-        physical_equal(tok.unsafe_backing_source(), source),
-        content="true",
-      )
+      inspect(physical_equal(tok.source, source), content="true")
       inspect(tok.start_offset(), content="4")
       inspect(tok.end_offset(), content="5")
       inspect(tok.text(), content="x")
@@ -190,7 +187,7 @@ test "TreeBuilder: reuse_node copies token backing source" {
       match node.children[0] {
         CstElement::Token(tok) => {
           inspect(tok.text(), content="keep")
-          inspect(tok.unsafe_backing_source(), content="keep")
+          inspect(tok.source, content="keep")
           inspect(tok.start_offset(), content="0")
           inspect(tok.end_offset(), content="4")
         }
@@ -458,10 +455,7 @@ test "TreeBuilder: reuse_node detaches source-sliced node from old buffer" {
       match n.children[0] {
         CstElement::Token(tok) => {
           inspect(tok.text(), content="keep")
-          inspect(
-            physical_equal(tok.unsafe_backing_source(), old_source),
-            content="false",
-          )
+          inspect(physical_equal(tok.source, old_source), content="false")
         }
         _ => abort("expected token")
       }

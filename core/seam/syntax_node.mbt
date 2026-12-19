@@ -254,27 +254,23 @@ pub fn SyntaxNode::elements(self : SyntaxNode) -> Iter[SyntaxElement] {
 
 ///|
 /// Partition direct children into interior nodes and leaf tokens.
-/// When `trivia_kind` is provided, tokens of that kind are excluded.
-/// Both arrays preserve source order. Useful for infix expressions
-/// where nodes are operands and tokens are operators.
+/// Tokens classified as trivia by this node's `CstMetadataPolicy` are excluded
+/// unless `include_trivia=true`. Both arrays preserve source order. Useful for
+/// infix expressions where nodes are operands and tokens are operators.
 pub fn SyntaxNode::nodes_and_tokens(
   self : SyntaxNode,
-  trivia_kind? : RawKind,
+  include_trivia~ : Bool = false,
 ) -> (Array[SyntaxNode], Array[SyntaxToken]) {
+  let policy = self.cst.policy
   let nodes : Array[SyntaxNode] = []
   let tokens : Array[SyntaxToken] = []
   for elem in self.elements() {
     match elem {
       Node(n) => nodes.push(n)
-      Token(t) => {
-        let keep = match trivia_kind {
-          Some(tk) => t.kind() != tk
-          None => true
-        }
-        if keep {
+      Token(t) =>
+        if include_trivia || !policy.is_trivia(t.kind()) {
           tokens.push(t)
         }
-      }
     }
   }
   (nodes, tokens)
@@ -384,19 +380,17 @@ pub fn[K : ToRawKind] SyntaxNode::tokens_of_kind(
 }
 
 ///|
-/// Tight UTF-16 code-unit span of this node, skipping leading and trailing trivia tokens.
+/// Tight UTF-16 code-unit span of this node, skipping leading and trailing
+/// trivia tokens as classified by this node's `CstMetadataPolicy`.
 ///
-/// Pass `trivia_kind` to identify whitespace/comment tokens to skip.
 /// Interior `CstNode` children are never treated as trivia.
-pub fn SyntaxNode::tight_span(
-  self : SyntaxNode,
-  trivia_kind? : RawKind,
-) -> (Int32, Int32) {
+pub fn SyntaxNode::tight_span(self : SyntaxNode) -> (Int32, Int32) {
+  let policy = self.cst.policy
   self
   .elements()
   .filter(elem => {
     match elem {
-      Token(t) => trivia_kind.map_or_else(() => true, kind => t.kind() != kind)
+      Token(t) => !policy.is_trivia(t.kind())
       Node(_) => true
     }
   })
@@ -506,18 +500,14 @@ pub fn[K : ToRawKind] SyntaxNode::child_of_kind(
 }
 
 ///|
-/// Deepest descendant node whose span contains `offset`.
+/// Deepest descendant node whose `[start, end)` span contains `offset`.
 ///
-/// Drills into the first child whose `[start, end)` covers `offset`,
-/// recursing until no deeper child matches. Returns `self` when:
-/// - no child's span covers `offset` (including empty nodes where `start == end`)
-/// - `offset` is outside this node's span entirely
-///
-/// **Out-of-range input:** if `offset < self.start()` or `offset >= self.end()`,
-/// the function returns `self` without recursing. Callers querying a
-/// well-formed tree should ensure the offset is within the root's span;
-/// out-of-range offsets will silently produce the root rather than a deep node.
-pub fn SyntaxNode::find_at(self : SyntaxNode, offset : Int32) -> SyntaxNode {
+/// Returns `None` when `offset` is outside `[self.start(), self.end())`
+/// (including empty nodes where `start == end`).
+pub fn SyntaxNode::find_at(self : SyntaxNode, offset : Int32) -> SyntaxNode? {
+  if offset < self.start() || offset >= self.end() {
+    return None
+  }
   for cur = self {
     match cur.cst.locate_child(offset - cur.offset) {
       Some({ element: Node(child_cst), offset: rel_offset, .. }) =>
@@ -526,37 +516,17 @@ pub fn SyntaxNode::find_at(self : SyntaxNode, offset : Int32) -> SyntaxNode {
             Some(cur),
             cur.offset + rel_offset,
           )
-      _ => break cur
+      _ => break Some(cur)
     }
   }
 }
 
 ///|
-/// Checked variant of find_at.
-/// Returns None when offset is outside this node's [start, end) span.
-/// Returns Some(node) for any in-span offset.
-///
-/// Use this when "nothing here" is a meaningful outcome. Prefer find_at
-/// when you want a conservative fallback for IDE traversal.
-pub fn SyntaxNode::find_at_checked(
-  self : SyntaxNode,
-  offset : Int32,
-) -> SyntaxNode? {
-  if offset < self.start() || offset >= self.end() {
-    None
-  } else {
-    Some(self.find_at(offset))
-  }
-}
-
-///|
-/// True when this node's kind equals error_kind.
+/// True when this node's kind is classified as an error or incomplete signal
+/// by its `CstMetadataPolicy`.
 /// Does not traverse children — use `has_any_error()` for O(1) cached subtree checking.
-pub fn[K : ToRawKind] SyntaxNode::is_error(
-  self : SyntaxNode,
-  error_kind : K,
-) -> Bool {
-  self.kind() == error_kind.to_raw()
+pub fn SyntaxNode::is_error(self : SyntaxNode) -> Bool {
+  self.cst.policy.is_error_signal(self.cst.kind)
 }
 
 ///|

@@ -59,10 +59,7 @@ test "Interner: source-backed view is copied into canonical token" {
   let source = "alpha beta"
   let token = interner.intern_token(RawKind(7), source[6:10])
   inspect(token.text(), content="beta")
-  inspect(
-    physical_equal(token.unsafe_backing_source(), source),
-    content="false",
-  )
+  inspect(physical_equal(token.source, source), content="false")
 }
 
 ///|

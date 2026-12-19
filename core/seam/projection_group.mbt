@@ -14,7 +14,8 @@ pub struct ElementGroup {
   priv node_kind : RawKind
   /// Zero-based position of this group among the N+1 slots of its parent walk.
   index : Int32
-  /// Elements of this group in source order (never separator or trivia tokens).
+  /// Elements of this group in source order (never separator tokens; trivia tokens
+  /// excluded unless `include_trivia=true`).
   elements : ReadOnlyArray[SyntaxElement]
   /// Absolute start of the group span (element extent, or slot span when empty).
   start : Int32
@@ -60,17 +61,18 @@ pub fn ElementGroup::is_empty(self : ElementGroup) -> Bool {
 /// N separators always yield N+1 groups; empty groups are preserved
 /// (leading, trailing, and doubled separators). Separator tokens themselves
 /// appear in no group, and only *tokens* of the separator kind split — nodes
-/// sharing the raw kind do not. When `trivia_kind` is provided, tokens of that
-/// kind are excluded from groups (same convention as `nodes_and_tokens`). Each
-/// group also records its slot span, computed during the separator walk so
-/// that empty slots stay diagnosable.
+/// sharing the raw kind do not. Tokens classified as trivia by this node's
+/// `CstMetadataPolicy` are excluded unless `include_trivia=true`. Each group
+/// also records its slot span, computed during the separator walk so that
+/// empty slots stay diagnosable.
 pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
   self : SyntaxNode,
   separator : K,
-  trivia_kind? : RawKind,
+  include_trivia~ : Bool = false,
 ) -> Array[ElementGroup] {
   let sep_raw = separator.to_raw()
   let node_kind = self.kind()
+  let policy = self.cst.policy
   let groups : Array[ElementGroup] = []
   let mut elements : Array[SyntaxElement] = []
   let mut slot_start = self.start()
@@ -89,7 +91,7 @@ pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
         elements = []
         slot_start = sep.end()
       }
-      Token(t) if trivia_kind is Some(k) && t.kind() == k => ()
+      Token(t) if !include_trivia && policy.is_trivia(t.kind()) => ()
       _ => elements.push(elem)
     }
   }

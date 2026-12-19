@@ -404,37 +404,45 @@ test "SyntaxNode::tight_span no trivia" {
 }
 
 ///|
-test "SyntaxNode::tight_span skips leading and trailing trivia" {
-  let ws1 = CstToken::CstToken(RawKind(0), " ") // trivia kind = RawKind(0)
+test "SyntaxNode::tight_span skips leading and trailing policy trivia" {
+  let policy = CstMetadataPolicy([RawKind(0), RawKind(1)])
+  let ws1 = CstToken::CstToken(RawKind(0), " ")
   let ident = CstToken::CstToken(RawKind(9), "x")
-  let ws2 = CstToken::CstToken(RawKind(0), "  ")
-  let root = CstNode(RawKind(22), [
-    CstElement::Token(ws1),
-    CstElement::Token(ident),
-    CstElement::Token(ws2),
-  ])
+  let comment = CstToken::CstToken(RawKind(1), "//")
+  let root = CstNode(
+    RawKind(22),
+    [
+      CstElement::Token(ws1),
+      CstElement::Token(ident),
+      CstElement::Token(comment),
+    ],
+    policy~,
+  )
   let sn = SyntaxNode(root)
-  let (s, e) = sn.tight_span(trivia_kind=RawKind(0))
+  let (s, e) = sn.tight_span()
   inspect(s, content="1")
   inspect(e, content="2") // "x" is 1 char at offset 1, so end = 2
 }
 
 ///|
 test "SyntaxNode::tight_span all-trivia collapses to start" {
+  let policy = CstMetadataPolicy([RawKind(0)])
   let ws1 = CstToken::CstToken(RawKind(0), " ")
   let ws2 = CstToken::CstToken(RawKind(0), "  ")
-  let inner = CstNode(RawKind(20), [
-    CstElement::Token(ws1),
-    CstElement::Token(ws2),
-  ])
+  let inner = CstNode(
+    RawKind(20),
+    [CstElement::Token(ws1), CstElement::Token(ws2)],
+    policy~,
+  )
   let lead = CstToken::CstToken(RawKind(9), "x")
-  let root = CstNode(RawKind(22), [
-    CstElement::Token(lead),
-    CstElement::Node(inner),
-  ])
+  let root = CstNode(
+    RawKind(22),
+    [CstElement::Token(lead), CstElement::Node(inner)],
+    policy~,
+  )
   let sn = SyntaxNode(root)
   let child = sn.first_child().unwrap()
-  let (s, e) = child.tight_span(trivia_kind=RawKind(0))
+  let (s, e) = child.tight_span()
   inspect(s, content="1")
   inspect(e, content="1")
 }
@@ -454,34 +462,28 @@ test "SyntaxNode::children computes offsets" {
 }
 
 ///|
-// Out-of-range and empty-node inputs return self without panicking.
-// Callers querying a well-formed tree should stay within root's span;
-// these tests document the fallback contract, not intended usage.
-test "SyntaxNode::find_at returns self for out-of-range offset" {
+test "SyntaxNode::find_at returns None for out-of-range offset" {
   let tok = CstToken::CstToken(RawKind(9), "ab")
   let root = CstNode(RawKind(22), [CstElement::Token(tok)])
   let sn = SyntaxNode(root) // span [0, 2)
-  // offset before span
-  inspect(sn.find_at(-1).kind() == RawKind(22), content="true")
-  // offset at end (exclusive boundary)
-  inspect(sn.find_at(2).kind() == RawKind(22), content="true")
-  // offset well past end
-  inspect(sn.find_at(99).kind() == RawKind(22), content="true")
+  inspect(sn.find_at(-1) is None, content="true")
+  inspect(sn.find_at(2) is None, content="true")
+  inspect(sn.find_at(99) is None, content="true")
 }
 
 ///|
-test "SyntaxNode::find_at returns self for empty node" {
+test "SyntaxNode::find_at returns None for empty node" {
   let empty = CstNode(RawKind(22), [])
   let sn = SyntaxNode(empty) // span [0, 0)
-  inspect(sn.find_at(0).kind() == RawKind(22), content="true")
+  inspect(sn.find_at(0) is None, content="true")
 }
 
 ///|
-test "SyntaxNode::find_at returns self when no child node covers offset" {
+test "SyntaxNode::find_at returns Some(self) when no child node covers offset" {
   let tok = CstToken::CstToken(RawKind(9), "x")
   let cst = CstNode(RawKind(22), [CstElement::Token(tok)])
   let sn = SyntaxNode(cst)
-  let found = sn.find_at(0)
+  let found = sn.find_at(0).unwrap()
   inspect(found.kind() == RawKind(22), content="true")
 }
 
@@ -677,17 +679,19 @@ test "SyntaxNode::parent: child returns Some(parent)" {
 ///|
 test "SyntaxNode::is_error: error-kind node returns true" {
   let error_kind = RawKind(99)
-  let cst = CstNode(error_kind, [])
+  let policy = CstMetadataPolicy([], error_kind~)
+  let cst = CstNode(error_kind, [], policy~)
   let node = SyntaxNode(cst)
-  inspect(node.is_error(error_kind), content="true")
+  inspect(node.is_error(), content="true")
 }
 
 ///|
 test "SyntaxNode::is_error: non-error node returns false" {
   let error_kind = RawKind(99)
-  let cst = CstNode(RawKind(1), [])
+  let policy = CstMetadataPolicy([], error_kind~)
+  let cst = CstNode(RawKind(1), [], policy~)
   let node = SyntaxNode(cst)
-  inspect(node.is_error(error_kind), content="false")
+  inspect(node.is_error(), content="false")
 }
 
 ///|
@@ -730,44 +734,15 @@ test "SyntaxNode::has_any_error: subtree with incomplete/error token returns tru
 }
 
 ///|
-test "SyntaxNode::find_at_checked: in-span offset returns Some" {
-  let tok = CstToken::CstToken(RawKind(9), "hello")
-  let cst = CstNode(RawKind(1), [CstElement::Token(tok)])
-  let root = SyntaxNode(cst)
-  inspect(root.find_at_checked(2) is Some(_), content="true")
-}
-
-///|
-test "SyntaxNode::find_at_checked: out-of-span offset returns None" {
-  let tok = CstToken::CstToken(RawKind(9), "hello")
-  let cst = CstNode(RawKind(1), [CstElement::Token(tok)])
-  let root = SyntaxNode(cst)
-  inspect(root.find_at_checked(99) is None, content="true")
-}
-
-///|
-test "SyntaxNode::find_at_checked: boundary conditions" {
+test "SyntaxNode::find_at: boundary conditions" {
   // span [0,5) — "hello" is 5 UTF-16 code units
   let tok = CstToken::CstToken(RawKind(9), "hello")
   let cst = CstNode(RawKind(1), [CstElement::Token(tok)])
   let root = SyntaxNode(cst)
-  inspect(root.find_at_checked(0) is Some(_), content="true") // start (inclusive)
-  inspect(root.find_at_checked(4) is Some(_), content="true") // end-1 (inclusive)
-  inspect(root.find_at_checked(5) is None, content="true") // end (exclusive)
-  inspect(root.find_at_checked(-1) is None, content="true") // before start
-}
-
-///|
-test "SyntaxNode::find_at_checked: contrasts with find_at fallback" {
-  // find_at returns self on bad offset; find_at_checked returns None
-  let tok = CstToken::CstToken(RawKind(9), "hi")
-  let cst = CstNode(RawKind(1), [CstElement::Token(tok)])
-  let root = SyntaxNode(cst)
-  // find_at silently returns root
-  let fallback = root.find_at(99)
-  inspect(fallback.kind() == RawKind(1), content="true")
-  // find_at_checked is explicit
-  inspect(root.find_at_checked(99) is None, content="true")
+  inspect(root.find_at(0) is Some(_), content="true") // start (inclusive)
+  inspect(root.find_at(4) is Some(_), content="true") // end-1 (inclusive)
+  inspect(root.find_at(5) is None, content="true") // end (exclusive)
+  inspect(root.find_at(-1) is None, content="true") // before start
 }
 
 ///|
@@ -787,11 +762,11 @@ test "SyntaxNode::find_at drills into deepest child" {
   ])
   let sn = SyntaxNode(root)
   // offset 1 is inside grandchild [0,2)
-  inspect(sn.find_at(1).kind() == RawKind(21), content="true")
+  inspect(sn.find_at(1).unwrap().kind() == RawKind(21), content="true")
   // offset 2 is inside child [0,3), past grandchild [0,2)
-  inspect(sn.find_at(2).kind() == RawKind(20), content="true")
+  inspect(sn.find_at(2).unwrap().kind() == RawKind(20), content="true")
   // offset 4 is inside root only (past child [0,3))
-  inspect(sn.find_at(4).kind() == RawKind(22), content="true")
+  inspect(sn.find_at(4).unwrap().kind() == RawKind(22), content="true")
 }
 
 ///|
@@ -958,28 +933,39 @@ test "SyntaxNode::nodes_and_tokens partitions children" {
 }
 
 ///|
-test "SyntaxNode::nodes_and_tokens filters trivia" {
-  let a = CstNode(RawKind(1), [
-    CstElement::Token(CstToken::CstToken(RawKind(9), "1")),
-  ])
+test "SyntaxNode::nodes_and_tokens filters policy trivia by default" {
+  let policy = CstMetadataPolicy([RawKind(0)])
+  let a = CstNode(
+    RawKind(1),
+    [CstElement::Token(CstToken::CstToken(RawKind(9), "1"))],
+    policy~,
+  )
   let ws = CstToken::CstToken(RawKind(0), " ")
   let plus = CstToken::CstToken(RawKind(5), "+")
   let ws2 = CstToken::CstToken(RawKind(0), " ")
-  let b = CstNode(RawKind(1), [
-    CstElement::Token(CstToken::CstToken(RawKind(9), "2")),
-  ])
-  let root = CstNode(RawKind(0), [
-    CstElement::Node(a),
-    CstElement::Token(ws),
-    CstElement::Token(plus),
-    CstElement::Token(ws2),
-    CstElement::Node(b),
-  ])
+  let b = CstNode(
+    RawKind(1),
+    [CstElement::Token(CstToken::CstToken(RawKind(9), "2"))],
+    policy~,
+  )
+  let root = CstNode(
+    RawKind(2),
+    [
+      CstElement::Node(a),
+      CstElement::Token(ws),
+      CstElement::Token(plus),
+      CstElement::Token(ws2),
+      CstElement::Node(b),
+    ],
+    policy~,
+  )
   let sn = SyntaxNode(root)
-  let (nodes, tokens) = sn.nodes_and_tokens(trivia_kind=RawKind(0))
+  let (nodes, tokens) = sn.nodes_and_tokens()
   inspect(nodes.length(), content="2")
   inspect(tokens.length(), content="1")
   inspect(tokens[0].text(), content="+")
+  let (_nodes_all, tokens_all) = sn.nodes_and_tokens(include_trivia=true)
+  inspect(tokens_all.length(), content="3")
 }
 
 ///|
@@ -1200,18 +1186,23 @@ test "SyntaxNode::element_groups_by doubled separator yields empty middle group"
 }
 
 ///|
-test "SyntaxNode::element_groups_by filters trivia when trivia_kind given" {
-  let root = CstNode(RawKind(0), [
-    CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
-    CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
-    CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
-    CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
-    CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
-  ])
+test "SyntaxNode::element_groups_by filters policy trivia by default" {
+  let policy = CstMetadataPolicy([RawKind(8)])
+  let root = CstNode(
+    RawKind(0),
+    [
+      CstElement::Token(CstToken::CstToken(RawKind(9), "a")),
+      CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
+      CstElement::Token(CstToken::CstToken(RawKind(1), ",")),
+      CstElement::Token(CstToken::CstToken(RawKind(8), " ")),
+      CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
+    ],
+    policy~,
+  )
   let sn = SyntaxNode(root)
-  let filtered = sn.element_groups_by(RawKind(1), trivia_kind=RawKind(8))
+  let filtered = sn.element_groups_by(RawKind(1))
   inspect(render_groups(filtered), content="t9:a@0-1 || t9:b@4-5")
-  let kept = sn.element_groups_by(RawKind(1))
+  let kept = sn.element_groups_by(RawKind(1), include_trivia=true)
   inspect(render_groups(kept), content="t9:a@0-1|t8: @1-2 || t8: @3-4|t9:b@4-5")
 }
 

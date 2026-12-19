@@ -19,9 +19,9 @@ Wrapping a green root in `@seam.SyntaxNode(cst)` anchors it at UTF-16 offset `0`
 
 Common cursor and span queries:
 
-- `find_at(offset)` / `find_at_checked(offset)` — tightest node covering `offset`.
+- `find_at(offset)` — tightest node covering `offset`, or `None` when out of bounds.
 - `token_at_offset(offset)` — `@seam.TokenAtOffset` (`None`, `Single(tok)`, or `Between(left, right)`).
-- `tight_span(trivia_kind?)` — trims leading and trailing trivia.
+- `tight_span()` — trims leading and trailing trivia classified by the tree's `CstMetadataPolicy`.
 
 ## Edge Cases and Advanced Details
 
@@ -41,4 +41,4 @@ With `Interning::Tokens`, two identical `";"` tokens share one `CstToken`, so `C
 When lowering a CST into an AST or IR:
 
 - `child_query(kind)` / `token_query(kind)` returns an `@seam.ElementQuery` (`required`, `optional`, `required_many`, `expect_none`) that raises `@seam.ProjectionShapeError` if the CST shape changes unexpectedly.
-- `element_groups_by(separator_kind, trivia_kind?)` splits delimited lists into `N + 1` `@seam.ElementGroup` slots around `N` separators, preserving empty slots for diagnostics.
+- `element_groups_by(separator_kind, include_trivia?)` splits delimited lists into `N + 1` `@seam.ElementGroup` slots around `N` separators, excluding policy trivia by default and preserving empty slots for diagnostics.

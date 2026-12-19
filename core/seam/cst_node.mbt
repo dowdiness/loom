@@ -98,17 +98,6 @@ pub fn CstToken::text(self : CstToken) -> StringView {
 }
 
 ///|
-/// Return the backing source string that owns this token's text span.
-///
-/// UNSTABLE/UNSAFE API (#186): this exposes storage identity, not token
-/// content. Prefer `text()` for token content and `start_offset()` /
-/// `end_offset()` for span coordinates. This hook exists for parser-internal
-/// source-retention checks and may change before seam stabilization.
-pub fn CstToken::unsafe_backing_source(self : CstToken) -> String {
-  self.source
-}
-
-///|
 /// Start offset of this token's text within `source`.
 pub fn CstToken::start_offset(self : CstToken) -> Int32 {
   self.start
@@ -283,14 +272,8 @@ pub fn[K : ToRawKind] CstNode::CstNode(
 }
 
 ///|
-/// Construct from a package-owned child array without copying it.
-///
-/// Exclusive array ownership does not imply policy compatibility, so this path
-/// performs the same child-policy validation as public construction.
-
-///|
-/// Construct from a package-owned child array whose child nodes are already
-/// proven to share `policy` (for example after `preflight_reuse_policies`).
+/// Build a `CstNode` from a package-owned child array whose child nodes are
+/// already proven to share `policy`.
 fn CstNode::new_owned_validated(
   kind : RawKind,
   children : Array[CstElement],
@@ -347,79 +330,6 @@ fn CstNode::new_owned_validated(
       }
     }
   }
-  {
-    kind,
-    children,
-    policy,
-    text_len,
-    token_count,
-    has_any_error,
-    hash: h,
-    child_ends,
-    detached,
-  }
-}
-
-///|
-fn CstNode::new_owned(
-  kind : RawKind,
-  children : Array[CstElement],
-  policy~ : CstMetadataPolicy,
-) -> CstNode raise CstMetadataError {
-  let RawKind(k) = kind
-  let is_unclassified = physical_equal(
-    policy,
-    CstMetadataPolicy::unclassified(),
-  )
-  let len = children.length()
-  let child_ends : FixedArray[Int32]? = if len > child_offset_index_threshold {
-    Some(FixedArray::make(len, 0))
-  } else {
-    None
-  }
-  let mut text_len = 0
-  let mut h = combine_hash(policy.semantic_hash, k)
-  let mut token_count = 0
-  let mut detached = true
-  let mut has_any_error = if is_unclassified {
-    false
-  } else {
-    policy.is_error_signal(kind)
-  }
-  for i = 0; i < len; i = i + 1 {
-    let child = children[i]
-    text_len = text_len + child.text_len()
-    match child_ends {
-      Some(ends) => ends[i] = text_len
-      None => ()
-    }
-    h = combine_hash(h, child_hash(child))
-    match child {
-      Token(t) => {
-        if detached && !t.is_detached() {
-          detached = false
-        }
-        if is_unclassified || !policy.is_trivia(t.kind) {
-          token_count = token_count + 1
-        }
-        if !is_unclassified && !has_any_error && policy.is_error_signal(t.kind) {
-          has_any_error = true
-        }
-      }
-      Node(n) => {
-        if !physical_equal(n.policy, policy) && !policy_equal(n.policy, policy) {
-          raise CstMetadataError::PolicyMismatch
-        }
-        if detached && !n.detached {
-          detached = false
-        }
-        token_count = token_count + n.token_count
-        if !has_any_error && n.has_any_error {
-          has_any_error = true
-        }
-      }
-    }
-  }
   let final_hash = if has_any_error { combine_hash(h, 1) } else { h }
   {
     kind,
@@ -432,6 +342,26 @@ fn CstNode::new_owned(
     child_ends,
     detached,
   }
+}
+
+///|
+/// Construct from a package-owned child array, validating that every child
+/// node uses an equivalent metadata policy.
+fn CstNode::new_owned(
+  kind : RawKind,
+  children : Array[CstElement],
+  policy~ : CstMetadataPolicy,
+) -> CstNode raise CstMetadataError {
+  for child in children {
+    match child {
+      Node(n) =>
+        if !physical_equal(n.policy, policy) && !policy_equal(n.policy, policy) {
+          raise CstMetadataError::PolicyMismatch
+        }
+      Token(_) => ()
+    }
+  }
+  CstNode::new_owned_validated(kind, children, policy~)
 }
 
 ///|

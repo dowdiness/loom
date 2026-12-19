@@ -7,9 +7,6 @@ import {
 }
 
 // Values
-pub fn combine_hash(Int32, Int32) -> Int32
-
-pub fn string_hash(StringView) -> Int32
 
 // Errors
 #derive(Eq, @debug.Debug)
@@ -35,15 +32,11 @@ pub(all) enum CstElement {
   Token(CstToken)
   Node(CstNode)
 }
-pub fn CstElement::each(Self, (Self) -> Bool raise?) -> Bool raise?
-pub fn[R] CstElement::fold(Self, (CstToken) -> R raise?, (R, R) -> R raise?, R) -> R raise?
 pub fn CstElement::iter(Self) -> Iter[Self]
 pub fn CstElement::kind(Self) -> RawKind
 pub fn CstElement::map(Self, (Self) -> Self) -> Self raise CstMetadataError
 pub fn CstElement::text_len(Self) -> Int32
-pub fn CstElement::token_count(Self, ArrayView[RawKind]) -> Int32
 pub fn[R] CstElement::transform(Self, (CstToken) -> R raise?, (RawKind, Array[R]) -> R raise?) -> R raise?
-pub fn[R] CstElement::transform_fold(Self, (CstToken) -> R raise?, (RawKind) -> R raise?, (RawKind, R, R) -> R raise?) -> R raise?
 pub impl Eq for CstElement
 pub impl Hash for CstElement
 
@@ -86,7 +79,6 @@ pub fn CstToken::kind(Self) -> RawKind
 pub fn CstToken::start_offset(Self) -> Int32
 pub fn CstToken::text(Self) -> StringView
 pub fn CstToken::text_len(Self) -> Int32
-pub fn CstToken::unsafe_backing_source(Self) -> String
 pub impl Eq for CstToken
 pub impl Hash for CstToken
 
@@ -171,22 +163,21 @@ pub fn SyntaxNode::children(Self) -> Iter[Self]
 pub fn[K : ToRawKind] SyntaxNode::children_of_kind(Self, K) -> Iter[Self]
 pub fn SyntaxNode::cst_node(Self) -> CstNode
 pub fn SyntaxNode::deep_tokens(Self) -> Iter[SyntaxToken]
-pub fn[K : ToRawKind] SyntaxNode::element_groups_by(Self, K, trivia_kind? : RawKind) -> Array[ElementGroup]
+pub fn[K : ToRawKind] SyntaxNode::element_groups_by(Self, K, include_trivia? : Bool) -> Array[ElementGroup]
 pub fn SyntaxNode::elements(Self) -> Iter[SyntaxElement]
 pub fn SyntaxNode::end(Self) -> Int32
-pub fn SyntaxNode::find_at(Self, Int32) -> Self
-pub fn SyntaxNode::find_at_checked(Self, Int32) -> Self?
+pub fn SyntaxNode::find_at(Self, Int32) -> Self?
 pub fn SyntaxNode::first_child(Self) -> Self?
 pub fn SyntaxNode::first_token(Self) -> SyntaxToken?
 pub fn SyntaxNode::has_any_error(Self) -> Bool
-pub fn[K : ToRawKind] SyntaxNode::is_error(Self, K) -> Bool
+pub fn SyntaxNode::is_error(Self) -> Bool
 pub fn SyntaxNode::kind(Self) -> RawKind
-pub fn SyntaxNode::nodes_and_tokens(Self, trivia_kind? : RawKind) -> (Array[Self], Array[SyntaxToken])
+pub fn SyntaxNode::nodes_and_tokens(Self, include_trivia? : Bool) -> (Array[Self], Array[SyntaxToken])
 pub fn SyntaxNode::nth_child(Self, Int32) -> Self?
 pub fn SyntaxNode::parent(Self) -> Self?
 pub fn SyntaxNode::start(Self) -> Int32
 pub fn SyntaxNode::text(Self) -> String
-pub fn SyntaxNode::tight_span(Self, trivia_kind? : RawKind) -> (Int32, Int32)
+pub fn SyntaxNode::tight_span(Self) -> (Int32, Int32)
 pub fn SyntaxNode::token_at_offset(Self, Int32) -> TokenAtOffset
 pub fn[K : ToRawKind] SyntaxNode::token_of_kind(Self, K) -> SyntaxToken?
 pub fn[K : ToRawKind] SyntaxNode::token_query(Self, K) -> ElementQuery[SyntaxToken]

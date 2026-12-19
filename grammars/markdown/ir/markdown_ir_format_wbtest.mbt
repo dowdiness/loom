@@ -878,7 +878,7 @@ fn run_canonical_corpus() -> CanonicalCorpusRun raise {
   {
     transcript,
     replay_keys,
-    digest: @seam.string_hash(transcript),
+    digest: corpus_fnv1a(transcript),
     max_container_candidates,
     max_container_expansions,
     max_document_candidates,
@@ -887,6 +887,15 @@ fn run_canonical_corpus() -> CanonicalCorpusRun raise {
     saw_depth3,
     saw_width4,
   }
+}
+
+///|
+fn corpus_fnv1a(s : String) -> Int32 {
+  let mut h = -2128831035
+  for i = 0; i < s.length(); i = i + 1 {
+    h = (h ^ s.code_unit_at(i).to_int()) * 16777619
+  }
+  h
 }
 
 ///|

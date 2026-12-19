@@ -5,7 +5,6 @@ This document summarizes the public contract and invariants for `dowdiness/seam`
 ## Stability Rules
 
 - **Core API**: `RawKind`, `CstNode`, `CstToken`, `CstElement`, `CstMetadataPolicy`, `TreeBuilder`, `Interning`, `SyntaxNode`, `SyntaxToken`, `ElementQuery`, `ElementGroup`, and the conversion/visitor traits.
-- **White-box only**: `CstToken::unsafe_backing_source` exposes backing storage identity for internal retention tests. Do not use it in application code.
 
 ## Core Types and Invariants
 
@@ -47,13 +46,13 @@ Ephemeral positioned views over a green tree:
 - `SyntaxNode(cst, offset?)` anchors a root (default offset `0`).
 - `start()` and `end()` return absolute UTF-16 offsets computed from `text_len()`.
 - `children()`, `elements()`, `tokens()`, and `deep_tokens()` traverse lazily.
-- `find_at(offset)` / `find_at_checked(offset)` and `token_at_offset(offset)` run in $O(\log B)$ on nodes with more than eight direct children.
-- `tight_span(trivia_kind?)` trims leading and trailing trivia.
+- `find_at(offset)` (returning `SyntaxNode?`) and `token_at_offset(offset)` run in $O(\log B)$ on nodes with more than eight direct children.
+- `tight_span()` trims leading and trailing trivia classified by the tree's `CstMetadataPolicy`.
 
 ### `ElementQuery` and `ElementGroup`
 
 - `child_query(kind)` / `token_query(kind)` enforces cardinality (`required`, `optional`, `required_many`, `expect_none`), raising `ProjectionShapeError` with node kinds and offsets on mismatch.
-- `element_groups_by(separator_kind, trivia_kind?)` splits delimited lists into `N + 1` `ElementGroup` slots around `N` separators, preserving empty slots.
+- `element_groups_by(separator_kind, include_trivia?)` splits delimited lists into `N + 1` `ElementGroup` slots around `N` separators, excluding policy trivia by default and preserving empty slots.
 
 ## Traits
 
