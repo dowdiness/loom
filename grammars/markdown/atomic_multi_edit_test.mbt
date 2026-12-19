@@ -4,22 +4,14 @@ test "atomic multi-edit matches a fresh Markdown parse" {
   let source = "# one\r\n\r\nParagraph 😀 cafe\u0301.\r\n\r\n- item\r\n"
   let heading = source.find("one").unwrap()
   let item = source.find("item").unwrap()
-  let changes = @text_change.ChangeSet::ChangeSet(
-    source_length=source.length(),
-    changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=heading,
-        delete_len=3,
-        inserted="two",
-      ),
-      @text_change.TextChange::ReplaceRange(
-        start=item,
-        delete_len=4,
-        inserted="entry",
-      ),
+  let changes = @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[
+      @text_change.Edit::{ start: heading, end: heading + 3, text: "two", },
+      @text_change.Edit::{ start: item, end: item + 4, text: "entry", },
     ],
   )
-  let updated = changes.apply(source).unwrap()
+  let updated = changes.apply(source)
   let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   parser.apply_changes(changes)
   let actual = parser.snapshot().read_or_abort()
@@ -37,22 +29,14 @@ test "atomic multi-edit uses a bounded reparse forest for safe paragraphs" {
   let source = "Alpha remains stable.\n\nBeta remains stable.\n\n"
   let first = source.find("remains").unwrap()
   let second = source.find("Beta remains").unwrap() + "Beta ".length()
-  let changes = @text_change.ChangeSet::ChangeSet(
-    source_length=source.length(),
-    changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=first,
-        delete_len=1,
-        inserted="R",
-      ),
-      @text_change.TextChange::ReplaceRange(
-        start=second,
-        delete_len=1,
-        inserted="R",
-      ),
+  let changes = @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[
+      @text_change.Edit::{ start: first, end: first + 1, text: "R", },
+      @text_change.Edit::{ start: second, end: second + 1, text: "R", },
     ],
   )
-  let updated = changes.apply(source).unwrap()
+  let updated = changes.apply(source)
   let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   parser.apply_changes(changes)
   let actual = parser.snapshot().read_or_abort()
@@ -62,13 +46,13 @@ test "atomic multi-edit uses a bounded reparse forest for safe paragraphs" {
   assert_eq(actual.diagnostics, expected.diagnostics().read_or_abort())
   assert_true(actual.reuse_count >= 0)
   let edit_start = updated.find("stable").unwrap()
-  let next_source = @text_change.TextChange::ReplaceRange(
-      start=edit_start,
-      delete_len=1,
-      inserted="S",
-    )
-    .apply(updated)
-    .unwrap()
+  let next_source = @text_change.ChangeSet::replace(
+    old_length=updated.length(),
+    start=edit_start,
+    end=edit_start + 1,
+    text="S",
+  ).apply(updated)
+
   apply_test_edit(parser, TestEdit(edit_start, 1, 1), next_source)
   let after_edit = parser.snapshot().read_or_abort()
   let fresh_after_edit = @reactive.ReactiveParser(
@@ -94,22 +78,14 @@ test "atomic multi-edit forest matches fresh parse across line terminators" {
     let source = "Alpha 😀 remains stable.\{terminator}\{terminator}Beta remains stable.\{terminator}\{terminator}"
     let first = source.find("remains").unwrap()
     let second = source.find("Beta remains").unwrap() + "Beta ".length()
-    let changes = @text_change.ChangeSet::ChangeSet(
-      source_length=source.length(),
-      changes=[
-        @text_change.TextChange::ReplaceRange(
-          start=first,
-          delete_len=1,
-          inserted="R",
-        ),
-        @text_change.TextChange::ReplaceRange(
-          start=second,
-          delete_len=1,
-          inserted="R",
-        ),
+    let changes = @text_change.ChangeSet::without_source(
+      old_length=source.length(),
+      edits=[
+        @text_change.Edit::{ start: first, end: first + 1, text: "R", },
+        @text_change.Edit::{ start: second, end: second + 1, text: "R", },
       ],
     )
-    let updated = changes.apply(source).unwrap()
+    let updated = changes.apply(source)
     let source_id = @diagnostic.SourceId("markdown-atomic-terminator-\{name}")
     let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
     parser.apply_changes(changes)
@@ -127,18 +103,14 @@ test "atomic multi-edit falls back for a structural same-length change" {
   let source_id = @diagnostic.SourceId("markdown-atomic-structural-fallback")
   let source = "Alpha remains stable.\n\nBeta remains stable.\n\n"
   let beta = source.find("Beta remains").unwrap() + "Beta ".length()
-  let changes = @text_change.ChangeSet::ChangeSet(
-    source_length=source.length(),
-    changes=[
-      @text_change.TextChange::ReplaceRange(start=0, delete_len=1, inserted="#"),
-      @text_change.TextChange::ReplaceRange(
-        start=beta,
-        delete_len=1,
-        inserted="R",
-      ),
+  let changes = @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[
+      @text_change.Edit::{ start: 0, end: 1, text: "#", },
+      @text_change.Edit::{ start: beta, end: beta + 1, text: "R", },
     ],
   )
-  let updated = changes.apply(source).unwrap()
+  let updated = changes.apply(source)
   let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   parser.apply_changes(changes)
   let actual = parser.snapshot().read_or_abort()
@@ -154,13 +126,11 @@ test "atomic multi-edit falls back for length-changing edits" {
   let source_id = @diagnostic.SourceId("markdown-atomic-reparse-fallback")
   let source = "Alpha remains stable.\n\nBeta remains stable.\n\n"
   let start = source.find("remains").unwrap()
-  let changes = @text_change.ChangeSet::ChangeSet(
-    source_length=source.length(),
-    changes=[
-      @text_change.TextChange::ReplaceRange(start~, delete_len=1, inserted="RR"),
-    ],
+  let changes = @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start, end: start + 1, text: "RR", }],
   )
-  let updated = changes.apply(source).unwrap()
+  let updated = changes.apply(source)
   let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   parser.apply_changes(changes)
   let actual = parser.snapshot().read_or_abort()
@@ -179,22 +149,20 @@ test "atomic multi-edit falls back above the forest cutoff" {
     builder.write_string("Paragraph \{index} remains stable.\n\n")
   }
   let source = builder.to_string()
-  let changes : Array[@text_change.TextChange] = []
+  let changes : Array[@text_change.Edit] = []
   for index in 0..<33 {
     let prefix = "Paragraph \{index} "
-    changes.push(
-      @text_change.TextChange::ReplaceRange(
-        start=source.find(prefix).unwrap() + prefix.length(),
-        delete_len=1,
-        inserted="R",
-      ),
-    )
+    changes.push(@text_change.Edit::{
+      start: source.find(prefix).unwrap() + prefix.length(),
+      end: source.find(prefix).unwrap() + prefix.length() + 1,
+      text: "R",
+    })
   }
-  let evidence = @text_change.ChangeSet::ChangeSet(
-    source_length=source.length(),
-    changes~,
+  let evidence = @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=changes[:],
   )
-  let updated = evidence.apply(source).unwrap()
+  let updated = evidence.apply(source)
   let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   parser.apply_changes(evidence)
   let actual = parser.snapshot().read_or_abort()
@@ -211,22 +179,14 @@ test "atomic multi-edit preserves Markdown recovery parity" {
   let source = "# title\n\nplain\n"
   let title = source.find("title").unwrap()
   let plain = source.find("plain").unwrap()
-  let changes = @text_change.ChangeSet::ChangeSet(
-    source_length=source.length(),
-    changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=title,
-        delete_len=5,
-        inserted="[broken",
-      ),
-      @text_change.TextChange::ReplaceRange(
-        start=plain,
-        delete_len=5,
-        inserted="`open",
-      ),
+  let changes = @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[
+      @text_change.Edit::{ start: title, end: title + 5, text: "[broken", },
+      @text_change.Edit::{ start: plain, end: plain + 5, text: "`open", },
     ],
   )
-  let updated = changes.apply(source).unwrap()
+  let updated = changes.apply(source)
   let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   parser.apply_changes(changes)
   let actual = parser.snapshot().read_or_abort()

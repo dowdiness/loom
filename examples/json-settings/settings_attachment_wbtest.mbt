@@ -30,12 +30,8 @@ test "failed candidate does not consume ids from accepted baseline" {
   )
   // Insert invalid setting `"c":"bad",` at offset 1 -> rejected at projection
   try! a.apply_changes(
-    try! @text_change.ChangeSet(source_length=source.length(), changes=[
-      @text_change.ReplaceRange(
-        start=1,
-        delete_len=0,
-        inserted="\"c\":\"bad\",",
-      ),
+    try! @text_change.ChangeSet::without_source(old_length=source.length(), edits=[
+      @text_change.Edit::{ start: 1, end: 1, text: "\"c\":\"bad\",", },
     ]),
   )
   inspect(a.state(), content="ProjectionBlocked")
@@ -46,8 +42,8 @@ test "failed candidate does not consume ids from accepted baseline" {
   // Fix `"bad"` -> `0` (offset 5, delete 5) -> now valid; `c` gets `setting#2`, `a`/`b` keep `setting#0`/`setting#1`
   let broken_len = "{\"c\":\"bad\",\"a\":1,\"b\":2}".length()
   try! a.apply_changes(
-    try! @text_change.ChangeSet(source_length=broken_len, changes=[
-      @text_change.ReplaceRange(start=5, delete_len=5, inserted="0"),
+    try! @text_change.ChangeSet::without_source(old_length=broken_len, edits=[
+      @text_change.Edit::{ start: 5, end: 10, text: "0", },
     ]),
   )
   inspect(a.state(), content="Current")

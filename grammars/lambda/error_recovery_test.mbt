@@ -329,8 +329,8 @@ test "incremental: fix missing lambda body by editing" {
     source_id=recovery_test_source_id(),
   )
   inspect(parser.snapshot().diagnostics.length() > 0, content="true")
-  let changes = @text_change.ChangeSet(source_length=6, changes=[
-    @text_change.TextChange::ReplaceRange(start=6, delete_len=0, inserted=" x"),
+  let changes = @text_change.ChangeSet::without_source(old_length=6, edits=[
+    @text_change.Edit::{ start: 6, end: 6, text: " x", },
   ])
   let snap = parser.apply_changes(changes)
   inspect(snap.diagnostics.length(), content="0")
@@ -348,8 +348,8 @@ test "incremental: introduce error by deleting lambda body" {
     source_id=recovery_test_source_id(),
   )
   inspect(parser.snapshot().diagnostics.length(), content="0")
-  let changes = @text_change.ChangeSet(source_length=8, changes=[
-    @text_change.TextChange::ReplaceRange(start=6, delete_len=2, inserted=""),
+  let changes = @text_change.ChangeSet::without_source(old_length=8, edits=[
+    @text_change.Edit::{ start: 6, end: 8, text: "", },
   ])
   let snap = parser.apply_changes(changes)
   inspect(snap.diagnostics.length() > 0, content="true")
@@ -363,8 +363,8 @@ test "incremental: fix missing paren by appending" {
     source_id=recovery_test_source_id(),
   )
   inspect(parser.snapshot().diagnostics.length() > 0, content="true")
-  let changes = @text_change.ChangeSet(source_length=9, changes=[
-    @text_change.TextChange::ReplaceRange(start=9, delete_len=0, inserted=")"),
+  let changes = @text_change.ChangeSet::without_source(old_length=9, edits=[
+    @text_change.Edit::{ start: 9, end: 9, text: ")", },
   ])
   let snap = parser.apply_changes(changes)
   inspect(snap.diagnostics.length(), content="0")
@@ -382,8 +382,8 @@ test "incremental: error to error edit" {
     source_id=recovery_test_source_id(),
   )
   inspect(parser.snapshot().diagnostics.length() > 0, content="true")
-  let changes = @text_change.ChangeSet(source_length=8, changes=[
-    @text_change.TextChange::ReplaceRange(start=7, delete_len=1, inserted="y"),
+  let changes = @text_change.ChangeSet::without_source(old_length=8, edits=[
+    @text_change.Edit::{ start: 7, end: 8, text: "y", },
   ])
   let snap = parser.apply_changes(changes)
   inspect(snap.diagnostics.length() > 0, content="true")

@@ -18,19 +18,14 @@ fn DamageRange::from_change_set(
   let mut first = true
   let mut min_old_start = 0
   let mut max_old_end = 0
-  changes.each(fn(ch) {
-    match ch {
-      ReplaceRange(start~, delete_len~, ..) => {
-        if first {
-          first = false
-          min_old_start = start
-        }
-        max_old_end = start + delete_len
-      }
-      ReplaceAll(_) => abort("unreachable: ChangeSet rejects ReplaceAll")
+  for edit in changes.iter() {
+    if first {
+      first = false
+      min_old_start = edit.start
     }
-  })
-  let delta = changes.result_length() - changes.source_length()
+    max_old_end = edit.end
+  }
+  let delta = changes.new_length - changes.old_length
   Some({
     old_start: min_old_start,
     old_end: max_old_end,

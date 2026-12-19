@@ -36,14 +36,10 @@ pub fn SourceReplacement::old_end(self : SourceReplacement) -> Int32 {
 }
 
 ///|
-pub fn SourceReplacement::to_text_change(
+pub fn SourceReplacement::to_edit(
   self : SourceReplacement,
-) -> @text_change.TextChange {
-  @text_change.TextChange::ReplaceRange(
-    start=self.start,
-    delete_len=self.old_len,
-    inserted=self.new_text,
-  )
+) -> @text_change.Edit {
+  { start: self.start, end: self.start + self.old_len, text: self.new_text, }
 }
 
 ///|
@@ -79,9 +75,10 @@ pub fn LoweredGraphEdit::new_source(self : LoweredGraphEdit) -> String {
 pub fn LoweredGraphEdit::change_set(
   self : LoweredGraphEdit,
 ) -> @text_change.ChangeSet {
-  try! @text_change.ChangeSet(
-    source_length=self.source_length,
-    changes=self.replacements.map(r => r.to_text_change()),
+  let edits = self.replacements.map(r => r.to_edit())
+  try! @text_change.ChangeSet::without_source(
+    old_length=self.source_length,
+    edits=edits[:],
   )
 }
 

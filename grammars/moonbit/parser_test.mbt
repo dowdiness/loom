@@ -415,9 +415,10 @@ test "skeleton grammar reuses CST nodes after edits" {
     @moonbit-example.moonbit_language,
     source_id=test_source_id(),
   )
-  let cs = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=8, delete_len=1, inserted="10"),
-  ])
+  let cs = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 8, end: 9, text: "10", }],
+  )
   let snapshot = try! parser.apply_changes(cs)
   assert_true(snapshot.reuse_count >= 1)
   let ast = @loom.CstFold(@moonbit-example.moonbit_fold_node).fold(
@@ -436,9 +437,10 @@ test "imperative parser retains its source ID across edits" {
     source_id~,
   )
   inspect(parser.snapshot().source_id.0, content="moonbit-parser-id-stability")
-  let cs = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=8, delete_len=1, inserted="10"),
-  ])
+  let cs = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 8, end: 9, text: "10", }],
+  )
   let snap = try! parser.apply_changes(cs)
   inspect(snap.source_id.0, content="moonbit-parser-id-stability")
 }
@@ -451,9 +453,10 @@ test "skeleton grammar reuses sibling top-level items after function edit" {
     @moonbit-example.moonbit_language,
     source_id=test_source_id(),
   )
-  let cs = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=9, delete_len=1, inserted="10"),
-  ])
+  let cs = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 9, end: 10, text: "10", }],
+  )
   let snapshot = try! parser.apply_changes(cs)
   assert_true(snapshot.reuse_count >= 1)
   let ast = @loom.CstFold(@moonbit-example.moonbit_fold_node).fold(

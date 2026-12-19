@@ -195,8 +195,8 @@ test "Parser::apply_changes preserves physical_equal on reused CST subtrees" {
   let before_children = before.syntax.cst_node().elements()
 
   // Edit only "bb" -> "bbb" (grow)
-  let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
-    @text_change.ReplaceRange(start=3, delete_len=2, inserted="bbb"),
+  let cs1 = @text_change.ChangeSet::without_source(old_length=src0.length(), edits=[
+    @text_change.Edit::{ start: 3, end: 5, text: "bbb", },
   ])
   let after1 = parser.apply_changes(cs1)
   assert_true(after1.reuse_count > 0)
@@ -217,32 +217,36 @@ test "Parser::apply_changes preserves physical_equal on reused CST subtrees" {
   }
 
   // Edit "bbb" -> "b" (shrink)
-  let cs2 = @text_change.ChangeSet(source_length=after1.source.length(), changes=[
-    @text_change.ReplaceRange(start=3, delete_len=3, inserted="b"),
-  ])
+  let cs2 = @text_change.ChangeSet::without_source(
+    old_length=after1.source.length(),
+    edits=[@text_change.Edit::{ start: 3, end: 6, text: "b", }],
+  )
   let after2 = parser.apply_changes(cs2)
   assert_eq(after2.source, "aa b cc dd")
   assert_true(after2.reuse_count > 0)
 
   // Edit "b" -> "z" (same token count, zero delta)
-  let cs3 = @text_change.ChangeSet(source_length=after2.source.length(), changes=[
-    @text_change.ReplaceRange(start=3, delete_len=1, inserted="z"),
-  ])
+  let cs3 = @text_change.ChangeSet::without_source(
+    old_length=after2.source.length(),
+    edits=[@text_change.Edit::{ start: 3, end: 4, text: "z", }],
+  )
   let after3 = parser.apply_changes(cs3)
   assert_eq(after3.source, "aa z cc dd")
   assert_true(after3.reuse_count > 0)
 
   // Edit "z" -> "x y" (token count grows) and back "x y" -> "q" (token count shrinks)
-  let cs4 = @text_change.ChangeSet(source_length=after3.source.length(), changes=[
-    @text_change.ReplaceRange(start=3, delete_len=1, inserted="x y"),
-  ])
+  let cs4 = @text_change.ChangeSet::without_source(
+    old_length=after3.source.length(),
+    edits=[@text_change.Edit::{ start: 3, end: 4, text: "x y", }],
+  )
   let after4 = parser.apply_changes(cs4)
   assert_eq(after4.source, "aa x y cc dd")
   assert_eq(after4.syntax.text(), "aa x y cc dd")
 
-  let cs5 = @text_change.ChangeSet(source_length=after4.source.length(), changes=[
-    @text_change.ReplaceRange(start=3, delete_len=3, inserted="q"),
-  ])
+  let cs5 = @text_change.ChangeSet::without_source(
+    old_length=after4.source.length(),
+    edits=[@text_change.Edit::{ start: 3, end: 6, text: "q", }],
+  )
   let after5 = parser.apply_changes(cs5)
   assert_eq(after5.source, "aa q cc dd")
   assert_eq(after5.syntax.text(), "aa q cc dd")
@@ -260,15 +264,17 @@ test "StatefulLexer in-place splice matches full lex across grow, shrink, and sa
   let mut src = "one two three four"
   let _ = (session.lex_full)(source_id, src)
   let edits = [
-    @text_change.ReplaceRange(start=4, delete_len=3, inserted="two_longer"),
-    @text_change.ReplaceRange(start=4, delete_len=10, inserted="a b c"),
-    @text_change.ReplaceRange(start=4, delete_len=5, inserted="z"),
-    @text_change.ReplaceRange(start=4, delete_len=1, inserted="w"),
+    @text_change.Edit::{ start: 4, end: 7, text: "two_longer", },
+    @text_change.Edit::{ start: 4, end: 14, text: "a b c", },
+    @text_change.Edit::{ start: 4, end: 9, text: "z", },
+    @text_change.Edit::{ start: 4, end: 5, text: "w", },
   ]
   for edit in edits {
-    let cs = @text_change.ChangeSet(source_length=src.length(), changes=[edit])
+    let cs = @text_change.ChangeSet::without_source(old_length=src.length(), edits=[
+      edit,
+    ])
     let damage = DamageRange::from_change_set(cs).unwrap()
-    src = cs.apply(src).unwrap()
+    src = cs.apply(src)
     let (inc, _) = (session.lex_incremental)(source_id, src, damage)
     let fresh = lexer.lex(src, source_id~)
     assert_eq(inc.tokens.length(), fresh.tokens().length())
@@ -327,10 +333,10 @@ test "StatefulLexer::chunked keeps interior tokens non-resumable and resumes aft
   // Edit inside token 1 (" ") of the atomic prefix chunk [0..2, 2..3]:
   // must walk back to chunk start (offset 0).
   step_starts.clear()
-  let cs1 = @text_change.ChangeSet(source_length=src.length(), changes=[
-    @text_change.ReplaceRange(start=2, delete_len=1, inserted="  "),
+  let cs1 = @text_change.ChangeSet::without_source(old_length=src.length(), edits=[
+    @text_change.Edit::{ start: 2, end: 3, text: "  ", },
   ])
-  let src1 = cs1.apply(src).unwrap()
+  let src1 = cs1.apply(src)
   let (inc1, _) = (session.lex_incremental)(
     source_id,
     src1,
@@ -344,10 +350,10 @@ test "StatefulLexer::chunked keeps interior tokens non-resumable and resumes aft
   // must resume mid-line without re-lexing from offset 0.
   step_starts.clear()
   let dd_offset = src1.find("dd").unwrap()
-  let cs2 = @text_change.ChangeSet(source_length=src1.length(), changes=[
-    @text_change.ReplaceRange(start=dd_offset, delete_len=2, inserted="dddd"),
+  let cs2 = @text_change.ChangeSet::without_source(old_length=src1.length(), edits=[
+    @text_change.Edit::{ start: dd_offset, end: dd_offset + 2, text: "dddd", },
   ])
-  let src2 = cs2.apply(src1).unwrap()
+  let src2 = cs2.apply(src1)
   let (inc2, _) = (session.lex_incremental)(
     source_id,
     src2,

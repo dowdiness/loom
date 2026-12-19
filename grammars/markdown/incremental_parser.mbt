@@ -51,9 +51,10 @@ pub fn IncrementalParser::update(
 ) -> Unit raise UpdateError {
   match changes {
     Some(changes) => {
-      guard changes.apply(self.source) == Some(source) else {
-        raise UpdateError::ChangeSetMismatch
+      let applied = changes.apply(self.source) catch {
+        _ => raise UpdateError::ChangeSetMismatch
       }
+      guard applied == source else { raise UpdateError::ChangeSetMismatch }
       self.parser.apply_changes(changes) catch {
         _ => raise UpdateError::ChangeSetMismatch
       }

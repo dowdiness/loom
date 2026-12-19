@@ -182,11 +182,11 @@ pub extend SyntaxKind with Eq::{equal, not_equal}
 pub extend SyntaxKind with Show::{output, to_string}
 
 ///|
-pub impl @loom.SyntaxKinds for SyntaxKind with root() {
+pub impl @loom.SyntaxKinds for SyntaxKind with fn root() {
   RootNode
 }
 
 ///|
-pub impl @loom.SyntaxKinds for SyntaxKind with error() {
+pub impl @loom.SyntaxKinds for SyntaxKind with fn error() {
   ErrorNode
 }

@@ -9,7 +9,6 @@ pub(all) struct LinkReferenceDefinitionMatch {
   title_end : Int32?
 }
 
-
 ///|
 pub fn skip_reference_spaces(input : String, start : Int32) -> Int32 {
   let mut cursor = start

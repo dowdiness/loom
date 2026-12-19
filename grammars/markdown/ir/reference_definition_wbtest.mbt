@@ -2,11 +2,7 @@
 fn reference_definition_ir_from_source(source : String) -> Node {
   let source_id = @diagnostic.SourceId("markdown-reference-definition-basic")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics=diagnostics,
-  )
+  from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
@@ -40,13 +36,8 @@ fn reference_definition_equality_fixture(
   normalized_label~ : String = "foo",
   destination_value~ : String = "/url",
   title_value~ : String? = Some("title"),
-  destination_value_origin~ : Origin = Origin(
-    start=7,
-    end=11,
-  ),
-  title_value_origin~ : Origin? = Some(
-    Origin(start=12, end=19),
-  ),
+  destination_value_origin~ : Origin = Origin(start=7, end=11),
+  title_value_origin~ : Origin? = Some(Origin(start=12, end=19)),
 ) -> LinkReferenceDefinition {
   {
     normalized_label,
@@ -108,14 +99,8 @@ test "reference definition table normalizes labels and keeps the first definitio
     Some(definition) => {
       inspect(definition.destination_value, content="/first")
       assert_eq(definition.title_value, Some("one"))
-      assert_eq(
-        definition.destination_value_origin,
-        Origin(start=7, end=13),
-      )
-      assert_eq(
-        definition.title_value_origin,
-        Some(Origin(start=15, end=18)),
-      )
+      assert_eq(definition.destination_value_origin, Origin(start=7, end=13))
+      assert_eq(definition.title_value_origin, Some(Origin(start=15, end=18)))
     }
     None => fail("normalized first definition must be collected")
   }
@@ -209,10 +194,7 @@ test "reference definition: angle destination may be empty" {
   match table.lookup("foo") {
     Some(definition) => {
       inspect(definition.destination_value, content="")
-      assert_eq(
-        definition.destination_value_origin,
-        Origin(start=8, end=8),
-      )
+      assert_eq(definition.destination_value_origin, Origin(start=8, end=8))
     }
     None => fail("empty angle destination must be collected")
   }
@@ -222,7 +204,10 @@ test "reference definition: angle destination may be empty" {
 test "reference definition: block quote definition is collected but not rendered" {
   let source = "> [foo]: /url\n"
   let ir = reference_definition_ir_from_source(source)
-  inspect(to_html_checked(ir, Passthrough), content="<blockquote>\n</blockquote>\n")
+  inspect(
+    to_html_checked(ir, Passthrough),
+    content="<blockquote>\n</blockquote>\n",
+  )
   let table = collect_link_reference_definitions(
     reference_definition_syntax_from_source(source),
   )
@@ -269,9 +254,7 @@ test "reference definition: cannot interrupt a list-item paragraph" {
     0,
   )
   inspect(
-    to_html(
-      reference_definition_ir_from_source(source),
-    ),
+    to_html(reference_definition_ir_from_source(source)),
     content="<ul>\n<li>text\n[foo]: /url</li>\n</ul>\n",
   )
 }
@@ -330,9 +313,7 @@ test "reference definition: malformed candidate remains paragraph CST" {
   let source = "[foo]: /url \"title\" ok\n"
   debug_inspect(reference_definition_node_texts(source), content="[]")
   inspect(
-    to_html(
-      reference_definition_ir_from_source(source),
-    ),
+    to_html(reference_definition_ir_from_source(source)),
     content="<p>[foo]: /url &quot;title&quot; ok</p>\n",
   )
 }
@@ -342,9 +323,7 @@ test "reference definition: unescaped nested parenthesized title remains paragra
   let source = "[foo]: /url (a(b)\n"
   debug_inspect(reference_definition_node_texts(source), content="[]")
   inspect(
-    to_html(
-      reference_definition_ir_from_source(source),
-    ),
+    to_html(reference_definition_ir_from_source(source)),
     content="<p>[foo]: /url (a(b)</p>\n",
   )
 }
@@ -372,9 +351,7 @@ test "reference definition: CommonMark 201 invalid angle destination remains dia
     }
     _ => fail("CommonMark 201 must begin with a paragraph")
   }
-  let ir = from_syntax(
-    source_id, syntax, diagnostics=diagnostics,
-  )
+  let ir = from_syntax(source_id, syntax, diagnostics~)
   assert_eq(
     to_html_checked(ir, Passthrough),
     "<p>[foo]: <bar>(baz)</p>\n<p>[foo]</p>\n",
@@ -404,9 +381,7 @@ test "reference definition: escaped angle and punctuation remain inside angle de
     None => fail("escaped closing angle must remain inside the destination")
   }
   inspect(
-    to_html(
-      reference_definition_ir_from_source(escaped_angle),
-    ),
+    to_html(reference_definition_ir_from_source(escaped_angle)),
     content="<p><a href=\"bar%3Ebaz\">foo</a></p>\n",
   )
   let escaped_punctuation = "[foo]: <bar\\*baz>\n\n[foo]\n"
@@ -435,9 +410,7 @@ test "reference definition: malformed angle candidate keeps lazy paragraph conti
     _ => fail("malformed candidate continuation must remain one paragraph")
   }
   inspect(
-    to_html(
-      reference_definition_ir_from_source(source),
-    ),
+    to_html(reference_definition_ir_from_source(source)),
     content="<p>[foo]: &lt;bar&gt;(baz)\ncontinued</p>\n",
   )
 }
@@ -451,13 +424,7 @@ test "reference definition: CommonMark 211 indented candidate remains code" {
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
   inspect(
-    to_html(
-      from_syntax(
-        source_id,
-        @seam.SyntaxNode(cst),
-        diagnostics=diagnostics,
-      ),
-    ),
+    to_html(from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)),
     content="<pre><code>[foo]: /url &quot;title&quot;\n</code></pre>\n<p>[foo]</p>\n",
   )
 }
@@ -471,13 +438,7 @@ test "reference definition: CommonMark 195 multiline title remains semantic" {
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_true(diagnostics.is_empty())
   inspect(
-    to_html(
-      from_syntax(
-        source_id,
-        @seam.SyntaxNode(cst),
-        diagnostics=diagnostics,
-      ),
-    ),
+    to_html(from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)),
     content="<p><a href=\"my%20url\" title=\"title\">Foo bar</a></p>\n",
   )
 }
@@ -493,9 +454,7 @@ test "reference definition: cannot interrupt a paragraph" {
     0,
   )
   inspect(
-    to_html(
-      reference_definition_ir_from_source(source),
-    ),
+    to_html(reference_definition_ir_from_source(source)),
     content="<p>Foo\n[bar]: /baz</p>\n<p>[bar]</p>\n",
   )
 }
@@ -508,9 +467,7 @@ test "reference definition: invalid next-line title does not extend the block" {
     content="[\"[foo]: /url\\n\"]",
   )
   inspect(
-    to_html(
-      reference_definition_ir_from_source(source),
-    ),
+    to_html(reference_definition_ir_from_source(source)),
     content="<p>&quot;title&quot; ok</p>\n",
   )
 }

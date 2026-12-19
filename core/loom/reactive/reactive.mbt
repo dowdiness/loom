@@ -50,6 +50,44 @@ priv enum LastTransition {
 }
 
 ///|
+
+///|
+fn diff_to_change_set(
+  old_text : String,
+  new_text : String,
+) -> @text_change.ChangeSet {
+  let old_len = old_text.length()
+  let new_len = new_text.length()
+  let min_len = if old_len < new_len { old_len } else { new_len }
+  let mut prefix = 0
+  while prefix < min_len &&
+        old_text.code_unit_at(prefix) == new_text.code_unit_at(prefix) {
+    prefix += 1
+  }
+  if prefix > 0 && old_text.code_unit_at(prefix - 1).is_leading_surrogate() {
+    prefix -= 1
+  }
+  let rem_old = old_len - prefix
+  let rem_new = new_len - prefix
+  let rem_min = if rem_old < rem_new { rem_old } else { rem_new }
+  let mut suffix = 0
+  while suffix < rem_min &&
+        old_text.code_unit_at(old_len - 1 - suffix) ==
+        new_text.code_unit_at(new_len - 1 - suffix) {
+    suffix += 1
+  }
+  if suffix > 0 &&
+    old_text.code_unit_at(old_len - suffix).is_trailing_surrogate() {
+    suffix -= 1
+  }
+  let end = old_len - suffix
+  let text = new_text[prefix:new_len - suffix].to_owned()
+  @text_change.ChangeSet::replace(old_length=old_len, start=prefix, end~, text~) catch {
+    _ => abort("unreachable: validated diff ChangeSet")
+  }
+}
+
+///|
 fn compute_transition_changes(
   baseline_source : String,
   source : String,
@@ -64,21 +102,7 @@ fn compute_transition_changes(
     Step(from~, changes~) => if from == baseline_source { return changes }
     FullReplace => ()
   }
-  let range_change = match
-    @text_change.compute_text_change(baseline_source, source) {
-    ReplaceRange(..) as ch => ch
-    ReplaceAll(inserted) =>
-      @text_change.ReplaceRange(
-        start=0,
-        delete_len=baseline_source.length(),
-        inserted~,
-      )
-  }
-  @text_change.ChangeSet(source_length=baseline_source.length(), changes=[
-    range_change,
-  ]) catch {
-    _ => abort("unreachable: validated diff ChangeSet")
-  }
+  diff_to_change_set(baseline_source, source)
 }
 
 ///|

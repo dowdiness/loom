@@ -300,8 +300,8 @@ test "end-to-end parse, wrap, recover, try_parse, and SourceMismatch rollback" {
   assert_eq(snap0.revision, 0)
   assert_eq(snap0.syntax.text(), src0)
 
-  let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
-    @text_change.ReplaceRange(start=8, delete_len=1, inserted="10"),
+  let cs1 = @text_change.ChangeSet::without_source(old_length=src0.length(), edits=[
+    @text_change.Edit::{ start: 8, end: 9, text: "10", },
   ])
   let snap1 = parser.apply_changes(cs1)
   assert_true(snap1.diagnostics.is_empty())
@@ -309,8 +309,8 @@ test "end-to-end parse, wrap, recover, try_parse, and SourceMismatch rollback" {
   assert_eq(snap1.source, "let x = 10 + 2; (a) => a + 1;")
 
   let mut caught = false
-  let wrong_len = @text_change.ChangeSet(source_length=1, changes=[
-    @text_change.ReplaceRange(start=0, delete_len=1, inserted="x"),
+  let wrong_len = @text_change.ChangeSet::without_source(old_length=1, edits=[
+    @text_change.Edit::{ start: 0, end: 1, text: "x", },
   ])
   try {
     let _ = parser.apply_changes(wrong_len)
@@ -329,8 +329,8 @@ test "end-to-end parse, wrap, recover, try_parse, and SourceMismatch rollback" {
 test "incremental subtree reuse fires and matches full parse" {
   let id = @diagnostic.SourceId("reuse.mini")
   let src = "let first = 1 + 2; let second = 3 + 4; let third = 5 + 6;"
-  let single = @text_change.ChangeSet(source_length=src.length(), changes=[
-    @text_change.ReplaceRange(start=32, delete_len=1, inserted="300"),
+  let single = @text_change.ChangeSet::without_source(old_length=src.length(), edits=[
+    @text_change.Edit::{ start: 32, end: 33, text: "300", },
   ])
   let reused = @testing.assert_changes_match_full_parse(
     src,
@@ -341,9 +341,9 @@ test "incremental subtree reuse fires and matches full parse" {
   )
   assert_true(reused >= 2)
 
-  let cs = @text_change.ChangeSet(source_length=src.length(), changes=[
-    @text_change.ReplaceRange(start=32, delete_len=1, inserted="30"),
-    @text_change.ReplaceRange(start=36, delete_len=1, inserted="40"),
+  let cs = @text_change.ChangeSet::without_source(old_length=src.length(), edits=[
+    @text_change.Edit::{ start: 32, end: 33, text: "30", },
+    @text_change.Edit::{ start: 36, end: 37, text: "40", },
   ])
   let reused_multi = @testing.assert_changes_match_full_parse(
     src,
@@ -377,8 +377,8 @@ test "stateful lexer incremental re-lex matches full parse" {
     reuse_threshold=4,
   )
   let src = "let a = 1; { let b = 2; } let c = 3;"
-  let cs = @text_change.ChangeSet(source_length=src.length(), changes=[
-    @text_change.ReplaceRange(start=21, delete_len=1, inserted="22"),
+  let cs = @text_change.ChangeSet::without_source(old_length=src.length(), edits=[
+    @text_change.Edit::{ start: 21, end: 22, text: "22", },
   ])
   let reused = @testing.assert_changes_match_full_parse(
     src,
@@ -414,8 +414,8 @@ test "automatic lookahead tracking prevents false reuse when peeked token change
     reuse_threshold=4,
   )
   let src = "let a = 1; let b = 2;"
-  let cs = @text_change.ChangeSet(source_length=src.length(), changes=[
-    @text_change.ReplaceRange(start=11, delete_len=5, inserted="b +"),
+  let cs = @text_change.ChangeSet::without_source(old_length=src.length(), edits=[
+    @text_change.Edit::{ start: 11, end: 16, text: "b +", },
   ])
   let _ = @testing.assert_changes_match_full_parse(
     src,
@@ -505,8 +505,8 @@ test "SyntaxContext::wrap records reuse metadata for left-recursive nodes" {
   )
   let id = @diagnostic.SourceId("wrap-reuse.mini")
   let old_src = "alpha + beta + gamma; delta + epsilon;"
-  let cs = @text_change.ChangeSet(source_length=old_src.length(), changes=[
-    @text_change.ReplaceRange(start=30, delete_len=7, inserted="zeta"),
+  let cs = @text_change.ChangeSet::without_source(old_length=old_src.length(), edits=[
+    @text_change.Edit::{ start: 30, end: 37, text: "zeta", },
   ])
   let reused = @testing.assert_changes_match_full_parse(
     old_src,
@@ -555,8 +555,8 @@ test "SyntaxContext::try_parse rolls back recorded_meta on Backtrack" {
   // Turn "alpha;" into "alpha =>; beta;" so the speculative BlockStmt path succeeds on edit.
   // If the failed speculative BlockStmt metadata from revision 0 had leaked into reuse metadata,
   // try_reuse_node(BlockStmt) would falsely reuse the 5-char speculative node without Arrow check.
-  let cs = @text_change.ChangeSet(source_length=old_src.length(), changes=[
-    @text_change.ReplaceRange(start=5, delete_len=0, inserted=" =>"),
+  let cs = @text_change.ChangeSet::without_source(old_length=old_src.length(), edits=[
+    @text_change.Edit::{ start: 5, end: 5, text: " =>", },
   ])
   let _ = @testing.assert_changes_match_full_parse(
     old_src,
@@ -584,9 +584,16 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     Some(i) => i
     None => fail("expected target statement")
   }
-  let cs1 = @text_change.ChangeSet(source_length=hetero_src.length(), changes=[
-    @text_change.ReplaceRange(start=edit_idx + 10, delete_len=3, inserted="999"),
-  ])
+  let cs1 = @text_change.ChangeSet::without_source(
+    old_length=hetero_src.length(),
+    edits=[
+      @text_change.Edit::{
+        start: edit_idx + 10,
+        end: edit_idx + 10 + 3,
+        text: "999",
+      },
+    ],
+  )
   let snap1 = parser.apply_changes(cs1)
   let full1 = lang.parse_once(snap1.source, source_id=id)
   assert_eq(snap1.syntax, full1.syntax)
@@ -596,13 +603,16 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     Some(i) => i
     None => fail("expected second target statement")
   }
-  let cs2 = @text_change.ChangeSet(source_length=snap1.source.length(), changes=[
-    @text_change.ReplaceRange(
-      start=edit_idx2 + 10,
-      delete_len=3,
-      inserted="777",
-    ),
-  ])
+  let cs2 = @text_change.ChangeSet::without_source(
+    old_length=snap1.source.length(),
+    edits=[
+      @text_change.Edit::{
+        start: edit_idx2 + 10,
+        end: edit_idx2 + 10 + 3,
+        text: "777",
+      },
+    ],
+  )
   let snap2 = parser.apply_changes(cs2)
   let full2 = lang.parse_once(snap2.source, source_id=id)
   assert_eq(snap2.syntax, full2.syntax)
@@ -620,9 +630,16 @@ test "reuse cursor resolves flat heterogeneous and balanced repeat_group childre
     Some(i) => i
     None => fail("expected homogeneous target statement")
   }
-  let h_cs = @text_change.ChangeSet(source_length=homo_src.length(), changes=[
-    @text_change.ReplaceRange(start=h_idx + 13, delete_len=5, inserted="67890"),
-  ])
+  let h_cs = @text_change.ChangeSet::without_source(
+    old_length=homo_src.length(),
+    edits=[
+      @text_change.Edit::{
+        start: h_idx + 13,
+        end: h_idx + 13 + 5,
+        text: "67890",
+      },
+    ],
+  )
   let h_snap = h_parser.apply_changes(h_cs)
   let h_full = lang.parse_once(h_snap.source, source_id=id)
   assert_eq(h_snap.syntax, h_full.syntax)
@@ -672,8 +689,8 @@ test "reuse alignment holds across SyntheticZeroWidth tokens and wrapped Reuse n
     Some(i) => i
     None => fail("expected 222")
   }
-  let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
-    @text_change.ReplaceRange(start=idx1, delete_len=3, inserted="999"),
+  let cs1 = @text_change.ChangeSet::without_source(old_length=src0.length(), edits=[
+    @text_change.Edit::{ start: idx1, end: idx1 + 3, text: "999", },
   ])
   let snap1 = parser.apply_changes(cs1)
   let full1 = aligned_lang.parse_once(snap1.source, source_id=id)
@@ -684,9 +701,10 @@ test "reuse alignment holds across SyntheticZeroWidth tokens and wrapped Reuse n
     Some(i) => i
     None => fail("expected 444")
   }
-  let cs2 = @text_change.ChangeSet(source_length=snap1.source.length(), changes=[
-    @text_change.ReplaceRange(start=idx2, delete_len=3, inserted="555"),
-  ])
+  let cs2 = @text_change.ChangeSet::without_source(
+    old_length=snap1.source.length(),
+    edits=[@text_change.Edit::{ start: idx2, end: idx2 + 3, text: "555", }],
+  )
   let snap2 = parser.apply_changes(cs2)
   let full2 = aligned_lang.parse_once(snap2.source, source_id=id)
   assert_eq(snap2.syntax, full2.syntax)
@@ -696,8 +714,9 @@ test "reuse alignment holds across SyntheticZeroWidth tokens and wrapped Reuse n
 ///|
 test "assert_changes_match_full_parse works with default source_id" {
   let src = "let alpha = 1000000000000000; let beta = 2;"
-  let changes = @text_change.ChangeSet(source_length=src.length(), changes=[
-    @text_change.ReplaceRange(start=41, delete_len=1, inserted="3"),
-  ])
+  let changes = @text_change.ChangeSet::without_source(
+    old_length=src.length(),
+    edits=[@text_change.Edit::{ start: 41, end: 42, text: "3", }],
+  )
   let _ = @testing.assert_changes_match_full_parse(src, changes, mini_language)
 }

@@ -59,44 +59,12 @@ pub fn[Id] IdentityBaseline::from_leaves(
 }
 
 ///|
-fn project_offset(
-  offset : Int32,
-  changes : @text_change.ChangeSet,
-  bias_end : Bool,
-) -> Int32 {
-  let mut delta = 0
-  changes.each(ch => {
-    match ch {
-      ReplaceRange(start~, delete_len~, inserted~) => {
-        let old_end = start + delete_len
-        let ins_len = inserted.length()
-        if old_end < offset || (old_end == offset && !bias_end) {
-          delta += ins_len - delete_len
-        } else if start < offset ||
-          (start == offset && bias_end && delete_len == 0) {
-          if bias_end {
-            delta += start + ins_len - offset
-          } else {
-            delta += start - offset
-          }
-        }
-      }
-      ReplaceAll(_) => abort("unreachable: ChangeSet rejects ReplaceAll")
-    }
-  })
-  offset + delta
-}
-
-///|
 fn project_range(
   range : @diagnostic.TextRange,
   changes : @text_change.ChangeSet,
-  new_len : Int32,
 ) -> @diagnostic.TextRange {
-  let ps = project_offset(range.start.value, changes, false)
-  let pe = project_offset(range.end.value, changes, true)
-  if ps < 0 || pe < ps || pe > new_len {
-    abort("internal invariant violated: projected range out of bounds")
+  let (ps, pe) = changes.project_range(range.start.value, range.end.value) catch {
+    _ => abort("internal invariant violated: projected range out of bounds")
   }
   @diagnostic.TextRange::from_offsets(ps, pe) catch {
     _ => abort("unreachable: validated projected range")
@@ -277,11 +245,10 @@ pub fn[Id] IdentityBaseline::realign(
 ) -> ReadOnlyArray[IdentifiedLeaf[Id]] {
   let old_n = self.leaves.length()
   let new_n = leaves.length()
-  let new_len = changes.result_length()
   let state : RealignState[Id] = {
     old_leaves: self.leaves,
     projected: Array::makei(old_n, i => {
-      project_range(self.leaves[i].range, changes, new_len)
+      project_range(self.leaves[i].range, changes)
     }),
     new_leaves: leaves,
     used: Array::make(old_n, false),

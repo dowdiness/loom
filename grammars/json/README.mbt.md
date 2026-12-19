@@ -29,9 +29,10 @@ test "incremental json edit" {
   let source_id = @diagnostic.SourceId("readme-edit.json")
   let source = "{\"count\": 1}"
   let parser = @loom.Parser(source, @json.json_language, source_id~)
-  let changes = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=10, delete_len=1, inserted="2"),
-  ])
+  let changes = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 10, end: 11, text: "2", }],
+  )
   let snap = try! parser.apply_changes(changes)
   inspect(
     @json.syntax_node_to_json(snap.syntax),

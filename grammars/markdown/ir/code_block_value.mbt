@@ -71,8 +71,7 @@ fn block_quote_content_column_from_node(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Int32? {
-  guard node.token(@syntax.BlockQuoteMarkerToken.to_raw())
-    is Some(marker) else {
+  guard node.token(@syntax.BlockQuoteMarkerToken.to_raw()) is Some(marker) else {
     return None
   }
   let text = marker.text().to_owned()

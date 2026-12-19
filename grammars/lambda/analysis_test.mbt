@@ -100,12 +100,8 @@ test "LambdaAnalysis: apply_edit recomputes diagnostics" {
   )
   inspect(analysis.diagnostics().length(), content="1")
   analysis.apply_changes(
-    @text_change.ChangeSet(source_length=5, changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=0,
-        delete_len=5,
-        inserted="1 + 2",
-      ),
+    @text_change.ChangeSet::without_source(old_length=5, edits=[
+      @text_change.Edit::{ start: 0, end: 5, text: "1 + 2", },
     ]),
   )
   inspect(analysis.diagnostics().length(), content="0")

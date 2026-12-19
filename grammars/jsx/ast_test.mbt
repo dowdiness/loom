@@ -334,9 +334,10 @@ test "derive_ast with ReadOnlyArray JsxNode backdates on trivia and no-op edits"
   assert_eq(downstream_runs, 1)
 
   // Attribute whitespace-only edit: AST is structurally equal so downstream backdates.
-  let trivia_edit = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=4, delete_len=1, inserted="   "),
-  ])
+  let trivia_edit = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 4, end: 5, text: "   ", }],
+  )
   try! parser.apply_changes(trivia_edit)
   assert_eq(root_children.read_or_abort(), 1)
   assert_eq(downstream_runs, 1)

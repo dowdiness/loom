@@ -18,9 +18,9 @@ test "IncrementalParser updates from authoritative source without a hint" {
 ///|
 test "IncrementalParser accepts a matching multi-edit hint" {
   let parser = @markdown.IncrementalParser::IncrementalParser("abcd\n")
-  let changes = @text_change.ChangeSet::ChangeSet(source_length=5, changes=[
-    @text_change.TextChange::ReplaceRange(start=0, delete_len=1, inserted="A"),
-    @text_change.TextChange::ReplaceRange(start=3, delete_len=1, inserted="D"),
+  let changes = @text_change.ChangeSet::without_source(old_length=5, edits=[
+    @text_change.Edit::{ start: 0, end: 1, text: "A", },
+    @text_change.Edit::{ start: 3, end: 4, text: "D", },
   ])
   parser.update("AbcD\n", changes~)
   assert_eq(parser.snapshot().source(), "AbcD\n")
@@ -29,8 +29,8 @@ test "IncrementalParser accepts a matching multi-edit hint" {
 ///|
 test "IncrementalParser rejects a mismatched hint without mutation" {
   let parser = @markdown.IncrementalParser::IncrementalParser("abcd\n")
-  let changes = @text_change.ChangeSet::ChangeSet(source_length=5, changes=[
-    @text_change.TextChange::ReplaceRange(start=0, delete_len=1, inserted="X"),
+  let changes = @text_change.ChangeSet::without_source(old_length=5, edits=[
+    @text_change.Edit::{ start: 0, end: 1, text: "X", },
   ])
   let result : Result[Unit, Error] = Ok(parser.update("Abcd\n", changes~)) catch {
     error => Err(error)
@@ -47,12 +47,8 @@ test "IncrementalParser::latest_update exposes validated top-level block reuse" 
   let parser = @markdown.IncrementalParser("Alpha.\n\nBeta.\n")
   let initial = parser.latest_update()
   let previous = initial.as_previous()
-  let changes = @text_change.ChangeSet::ChangeSet(source_length=14, changes=[
-    @text_change.TextChange::ReplaceRange(
-      start=8,
-      delete_len=4,
-      inserted="Gamma",
-    ),
+  let changes = @text_change.ChangeSet::without_source(old_length=14, edits=[
+    @text_change.Edit::{ start: 8, end: 12, text: "Gamma", },
   ])
   parser.update("Alpha.\n\nGamma.\n", changes~)
   let updated = parser.latest_update()

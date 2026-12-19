@@ -131,8 +131,8 @@ test "ReactiveParser derives memoized AST and propagates edits" {
   assert_eq(word_count.read_or_abort(), 2)
   assert_eq(rp.source().read_or_abort(), "hello world")
 
-  let cs = @text_change.ChangeSet(source_length=11, changes=[
-    @text_change.ReplaceRange(start=11, delete_len=0, inserted=" moonbit"),
+  let cs = @text_change.ChangeSet::without_source(old_length=11, edits=[
+    @text_change.Edit::{ start: 11, end: 11, text: " moonbit", },
   ])
   rp.apply_changes(cs)
   assert_eq(word_count.read_or_abort(), 3)
@@ -148,7 +148,8 @@ test "SemanticWatch retains last-good model as sum-type AnalysisState" {
       Some(acc) => acc.snapshot.source
       None => snap.source
     }
-    if changes.apply(base) != Some(snap.source) {
+    let applied = Some(changes.apply(base)) catch { _ => None }
+    if applied != Some(snap.source) {
       return Reject("invalid transition")
     }
     if !snap.diagnostics.is_empty() {
@@ -163,9 +164,9 @@ test "SemanticWatch retains last-good model as sum-type AnalysisState" {
   }
 
   // Introduce syntax error -> Rejected carries last_accepted cleanly!
-  let cs1 = @text_change.ChangeSet(
-    source_length=rp.source().read_or_abort().length(),
-    changes=[@text_change.ReplaceRange(start=5, delete_len=0, inserted=" 123")],
+  let cs1 = @text_change.ChangeSet::without_source(
+    old_length=rp.source().read_or_abort().length(),
+    edits=[@text_change.Edit::{ start: 5, end: 5, text: " 123", }],
   )
   rp.apply_changes(cs1)
   match watch.evaluate() {
@@ -177,9 +178,9 @@ test "SemanticWatch retains last-good model as sum-type AnalysisState" {
   }
 
   // Fix syntax error -> Current with updated model and valid cumulative ChangeSet!
-  let cs2 = @text_change.ChangeSet(
-    source_length=rp.source().read_or_abort().length(),
-    changes=[@text_change.ReplaceRange(start=6, delete_len=3, inserted="gamma")],
+  let cs2 = @text_change.ChangeSet::without_source(
+    old_length=rp.source().read_or_abort().length(),
+    edits=[@text_change.Edit::{ start: 6, end: 9, text: "gamma", }],
   )
   rp.apply_changes(cs2)
   match watch.evaluate() {
@@ -242,8 +243,8 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
 
   // Trivia-only edit: AST is structurally equal, so Derived backdates and
   // downstream does not recompute while CstFold reuses unchanged WordNodes.
-  let trivia_edit = @text_change.ChangeSet(source_length=10, changes=[
-    @text_change.ReplaceRange(start=5, delete_len=1, inserted="   "),
+  let trivia_edit = @text_change.ChangeSet::without_source(old_length=10, edits=[
+    @text_change.Edit::{ start: 5, end: 6, text: "   ", },
   ])
   rp.apply_changes(trivia_edit)
   assert_eq(summary.read_or_abort(), 2)
@@ -252,8 +253,8 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
 
   // Structural edit: appends a third word; previous two WordNodes stay reused.
   let cur_len = rp.source().read_or_abort().length()
-  let add_word = @text_change.ChangeSet(source_length=cur_len, changes=[
-    @text_change.ReplaceRange(start=cur_len, delete_len=0, inserted=" gamma"),
+  let add_word = @text_change.ChangeSet::without_source(old_length=cur_len, edits=[
+    @text_change.Edit::{ start: cur_len, end: cur_len, text: " gamma", },
   ])
   rp.apply_changes(add_word)
   assert_eq(summary.read_or_abort(), 3)

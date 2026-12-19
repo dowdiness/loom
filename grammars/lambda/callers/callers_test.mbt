@@ -124,24 +124,16 @@ test "pipeline: apply_edit re-derives index incrementally" {
 
   // Append "let h = f x\n" at position 22 (insert 12 chars, old_len=0).
   parser.apply_changes(
-    @text_change.ChangeSet(source_length=22, changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=22,
-        delete_len=0,
-        inserted="let h = f x\n",
-      ),
+    @text_change.ChangeSet::without_source(old_length=22, edits=[
+      @text_change.Edit::{ start: 22, end: 22, text: "let h = f x\n", },
     ]),
   )
   inspect(pipe.callers_of("f").length(), content="2")
 
   // Delete "let h = f x\n" (12 chars at position 22).
   parser.apply_changes(
-    @text_change.ChangeSet(source_length=34, changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=22,
-        delete_len=12,
-        inserted="",
-      ),
+    @text_change.ChangeSet::without_source(old_length=34, edits=[
+      @text_change.Edit::{ start: 22, end: 34, text: "", },
     ]),
   )
   inspect(pipe.callers_of("f").length(), content="1")
@@ -152,12 +144,8 @@ test "pipeline: apply_edit re-derives index incrementally" {
   // projection still records it as a top-scope caller of "f" (Tier 1
   // doesn't distinguish bound-to-top vs unbound).
   parser.apply_changes(
-    @text_change.ChangeSet(source_length=22, changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=4,
-        delete_len=1,
-        inserted="fff",
-      ),
+    @text_change.ChangeSet::without_source(old_length=22, edits=[
+      @text_change.Edit::{ start: 4, end: 5, text: "fff", },
     ]),
   )
   inspect(pipe.callers_of("f").length(), content="1")

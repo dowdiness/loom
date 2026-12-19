@@ -12,9 +12,12 @@ fn apply_single_change(
   inserted : String,
 ) -> @loom.ParseSnapshot {
   let parser = @loom.Parser(old_source, lambda_language, source_id~)
-  let changes = try! @text_change.ChangeSet(source_length=old_source.length(), changes=[
-    @text_change.TextChange::ReplaceRange(start~, delete_len~, inserted~),
-  ])
+  let changes = try! @text_change.ChangeSet::without_source(
+    old_length=old_source.length(),
+    edits=[
+      @text_change.Edit::{ start, end: start + delete_len, text: inserted, },
+    ],
+  )
   try! parser.apply_changes(changes)
 }
 
