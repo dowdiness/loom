@@ -17,9 +17,9 @@ test "SyntaxPolicy normalizes trivia as a set and preserves roles" {
     error_kind=incomplete_kind,
     incomplete_kind=error_kind,
   )
-  assert_true(policy_equal(left, reordered))
+  assert_true(left == reordered)
   assert_eq(left.semantic_hash, reordered.semantic_hash)
-  assert_false(policy_equal(left, swapped))
+  assert_false(left == swapped)
 }
 
 ///|
@@ -46,4 +46,29 @@ test "SyntaxPolicy implements Eq and Default" {
   let c = SyntaxPolicy(trivia_kinds=[RawKind(1)], incomplete_kind=RawKind(9))
   assert_eq(a, b)
   assert_not_eq(a, c)
+}
+
+///|
+fn error_policy(error_kind : RawKind) -> SyntaxPolicy {
+  SyntaxPolicy(error_kind~)
+}
+
+///|
+fn make_error_bearing_node(
+  error_kind : RawKind,
+  policy : SyntaxPolicy,
+) -> CstNode raise SyntaxPolicyError {
+  let error_token = CstElement::Token(CstToken::CstToken(error_kind, "?"))
+  CstNode(RawKind(1), [error_token], policy~)
+}
+
+///|
+test "metadata policy: map preserves receiver classification" {
+  let error_kind = RawKind(99)
+  let policy = error_policy(error_kind)
+  let original = make_error_bearing_node(error_kind, policy)
+  let rebuilt = CstElement::Node(original).rewrite(element => element)
+  guard rebuilt is CstElement::Node(node) else { fail("expected node") }
+  assert_true(node.contains_error)
+  assert_true(node.policy == policy)
 }

@@ -31,7 +31,7 @@ test "TreeBuilder: single token produces root node" {
   let root = build_test_tree(RawKind(22), builder => {
     builder.token(RawKind(10), "42")
   })
-  inspect(root.kind == RawKind(22), content="true")
+  assert_eq(root.kind, RawKind(22))
   inspect(root.children.length(), content="1")
   inspect(root.text_len, content="2")
 }
@@ -163,7 +163,7 @@ test "TreeBuilder (Full): token provenance prevents node collapse" {
   match (source_tree.children[0], synthetic_tree.children[0]) {
     (CstElement::Node(source_node), CstElement::Node(synthetic_node)) => {
       inspect(physical_equal(source_node, synthetic_node), content="false")
-      inspect(source_node == synthetic_node, content="false")
+      assert_not_eq(source_node, synthetic_node)
       match (source_node.children[0], synthetic_node.children[0]) {
         (CstElement::Token(source_tok), CstElement::Token(synthetic_tok)) => {
           inspect(source_tok.is_source_backed(), content="true")
@@ -229,13 +229,13 @@ test "TreeBuilder: nested start_node/finish_node" {
     builder.token(RawKind(10), "5")
     builder.finish_node()
   })
-  inspect(root.kind == RawKind(22), content="true")
+  assert_eq(root.kind, RawKind(22))
   inspect(root.children.length(), content="1")
   let child = match root.children[0] {
     CstElement::Node(n) => n
     CstElement::Token(_) => abort("expected node")
   }
-  inspect(child.kind == RawKind(19), content="true")
+  assert_eq(child.kind, RawKind(19))
   inspect(child.text_len, content="1")
 }
 
@@ -296,7 +296,7 @@ test "TreeBuilder (Tokens): structurally equal to Disabled" {
     builder.token(tok_kind, "x")
     builder.finish_node()
   })
-  inspect(plain == interned, content="true")
+  assert_eq(plain, interned)
 }
 
 ///|
@@ -312,7 +312,7 @@ test "TreeBuilder (Full): identical subtrees share canonical reference" {
   let b2 = TreeBuilder(root_kind, policy~, interning=Full(interner, ni))
   b2.token(RawKind(1), "x")
   let t2 = b2.finish()
-  inspect(t1 == t2, content="true")
+  assert_eq(t1, t2)
   inspect(ni.size() <= 2, content="true") // root + child, no duplication
 }
 

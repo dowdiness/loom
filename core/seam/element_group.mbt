@@ -48,10 +48,6 @@ fn ElementGroup::ElementGroup(
 }
 
 ///|
-/// True when this slot holds no elements (leading, trailing, or doubled
-/// separator).
-
-///|
 /// Number of elements in this group.
 pub fn ElementGroup::length(self : ElementGroup) -> Int32 {
   self.elements.length()
@@ -65,6 +61,8 @@ pub fn ElementGroup::at(self : ElementGroup, index : Int32) -> SyntaxElement {
 }
 
 ///|
+/// True when this slot holds no elements (leading, trailing, or doubled
+/// separator).
 pub fn ElementGroup::is_empty(self : ElementGroup) -> Bool {
   self.elements.length() == 0
 }
@@ -92,7 +90,7 @@ pub fn[K : ToRawKind] SyntaxNode::split_by(
   separator : K,
   include_trivia~ : Bool = false,
 ) -> Array[ElementGroup] {
-  let sep_raw = separator.to_raw()
+  let sep_kind = separator.to_raw()
   let node_kind = self.kind()
   let policy = self.cst.policy
   let groups : Array[ElementGroup] = []
@@ -100,7 +98,7 @@ pub fn[K : ToRawKind] SyntaxNode::split_by(
   let mut slot_start = self.start()
   for elem in self.elements() {
     match elem {
-      Token(sep) if sep.kind() == sep_raw => {
+      Token(sep) if sep.kind() == sep_kind => {
         groups.push(
           ElementGroup(
             node_kind,
@@ -134,7 +132,7 @@ pub fn[K : ToRawKind] ElementGroup::query_tokens(
     scope: GroupScope(self),
     target_kind: kind.to_raw(),
     element: Token,
-    open_iter: open_token_iter,
+    open_iter: tokens_in_scope,
     span_of: token_span,
   }
 }
@@ -150,7 +148,7 @@ pub fn[K : ToRawKind] ElementGroup::query_children(
     scope: GroupScope(self),
     target_kind: kind.to_raw(),
     element: Child,
-    open_iter: open_node_iter,
+    open_iter: children_in_scope,
     span_of: node_span,
   }
 }

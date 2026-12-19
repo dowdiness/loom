@@ -3,7 +3,7 @@
 // Three orthogonal operations:
 //   - `iter`: lazy depth-first pre-order stream for inspection, search, and early exit
 //   - `transform`: bottom-up structural reduction (`CstElement -> R`)
-//   - `map`: bottom-up structure-preserving rewrite (`CstElement -> CstElement`)
+//   - `rewrite`: bottom-up structure-preserving rewrite (`CstElement -> CstElement`)
 
 ///|
 /// Bottom-up structure-preserving transformation.
@@ -28,14 +28,12 @@ pub fn[R] CstElement::transform(
 }
 
 ///|
-fn push_children_reversed(
+fn push_for_dfs(
   stack : Array[CstElement],
   children : Array[CstElement],
 ) -> Unit {
-  let mut i = children.length() - 1
-  while i >= 0 {
+  for i = children.length() - 1; i >= 0; i = i - 1 {
     stack.push(children[i])
-    i = i - 1
   }
 }
 
@@ -53,7 +51,7 @@ pub fn CstElement::iter(self : CstElement) -> Iter[CstElement] {
     // Safety: is_empty() check above guarantees stack is non-empty.
     let current = stack.unsafe_pop()
     match current {
-      Node(node) => push_children_reversed(stack, node.children)
+      Node(node) => push_for_dfs(stack, node.children)
       Token(_) => ()
     }
     Some(current)
@@ -61,7 +59,7 @@ pub fn CstElement::iter(self : CstElement) -> Iter[CstElement] {
 }
 
 ///|
-/// Bottom-up structure-preserving map: transforms a `CstElement` into
+/// Bottom-up structure-preserving rewrite: transforms a `CstElement` into
 /// another `CstElement`.
 ///
 /// Children are recursively mapped first, then `f` is applied to the
@@ -76,19 +74,19 @@ pub fn CstElement::rewrite(
   match self {
     Token(_) => f(self)
     Node(node) => {
-      let new_children = Array(capacity=node.children.length())
+      let children = Array(capacity=node.children.length())
       for child in node.children {
-        new_children.push(child.rewrite(f))
+        children.push(child.rewrite(f))
       }
-      let mapped = f(
+      let rewritten = f(
         CstElement::Node(
-          CstNode::new_owned(node.kind, new_children, policy=node.policy),
+          CstNode::from_children(node.kind, children, policy=node.policy),
         ),
       )
-      match mapped {
-        Node(mapped_node) if !policy_equal(mapped_node.policy, node.policy) =>
+      match rewritten {
+        Node(n) if n.policy != node.policy =>
           raise SyntaxPolicyError::PolicyMismatch
-        _ => mapped
+        _ => rewritten
       }
     }
   }

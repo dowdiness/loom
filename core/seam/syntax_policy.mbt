@@ -1,4 +1,7 @@
 ///|
+const PolicyHashSeed : Int32 = 1129534544
+
+///|
 /// Immutable classification contract for cached CST metadata.
 ///
 /// Trivia kinds are stored as a canonical sorted set. Error and incomplete
@@ -20,12 +23,12 @@ fn hash_optional_kind(hash : Int32, kind : RawKind?) -> Int32 {
 }
 
 ///|
-fn compute_policy_hash(
+fn policy_hash(
   trivia_kinds : ReadOnlyArray[RawKind],
   error_kind : RawKind?,
   incomplete_kind : RawKind?,
 ) -> Int32 {
-  let mut hash = combine_hash(1129534544, trivia_kinds.length())
+  let mut hash = combine_hash(PolicyHashSeed, trivia_kinds.length())
   for raw_kind in trivia_kinds {
     let RawKind(kind) = raw_kind
     hash = combine_hash(hash, kind)
@@ -35,7 +38,7 @@ fn compute_policy_hash(
 }
 
 ///|
-fn canonical_trivia_kinds(
+fn normalize_trivia_kinds(
   trivia_kinds : ArrayView[RawKind],
 ) -> ReadOnlyArray[RawKind] {
   let sorted = trivia_kinds.to_owned()
@@ -50,11 +53,11 @@ fn canonical_trivia_kinds(
 }
 
 ///|
-let unclassified_policy : SyntaxPolicy = {
+let empty_policy : SyntaxPolicy = {
   trivia_kinds: [],
   error_kind: None,
   incomplete_kind: None,
-  semantic_hash: compute_policy_hash([], None, None),
+  semantic_hash: policy_hash([], None, None),
 }
 
 ///|
@@ -67,45 +70,40 @@ pub fn SyntaxPolicy::SyntaxPolicy(
   error_kind? : RawKind,
   incomplete_kind? : RawKind,
 ) -> SyntaxPolicy {
-  let canonical = canonical_trivia_kinds(trivia_kinds)
+  let canonical = normalize_trivia_kinds(trivia_kinds)
   if canonical.is_empty() && error_kind is None && incomplete_kind is None {
-    return unclassified_policy
+    return empty_policy
   }
   {
     trivia_kinds: canonical,
     error_kind,
     incomplete_kind,
-    semantic_hash: compute_policy_hash(canonical, error_kind, incomplete_kind),
+    semantic_hash: policy_hash(canonical, error_kind, incomplete_kind),
   }
 }
 
 ///|
 pub impl Default for SyntaxPolicy with fn default() {
-  unclassified_policy
-}
-
-///|
-fn policy_equal(left : SyntaxPolicy, right : SyntaxPolicy) -> Bool {
-  if physical_equal(left, right) {
-    return true
-  }
-  if left.semantic_hash != right.semantic_hash ||
-    left.error_kind != right.error_kind ||
-    left.incomplete_kind != right.incomplete_kind ||
-    left.trivia_kinds.length() != right.trivia_kinds.length() {
-    return false
-  }
-  for index in 0..<left.trivia_kinds.length() {
-    if left.trivia_kinds[index] != right.trivia_kinds[index] {
-      return false
-    }
-  }
-  true
+  empty_policy
 }
 
 ///|
 pub impl Eq for SyntaxPolicy with fn equal(self, other) {
-  policy_equal(self, other)
+  if physical_equal(self, other) {
+    return true
+  }
+  if self.semantic_hash != other.semantic_hash ||
+    self.error_kind != other.error_kind ||
+    self.incomplete_kind != other.incomplete_kind ||
+    self.trivia_kinds.length() != other.trivia_kinds.length() {
+    return false
+  }
+  for index in 0..<self.trivia_kinds.length() {
+    if self.trivia_kinds[index] != other.trivia_kinds[index] {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -114,7 +112,10 @@ fn SyntaxPolicy::is_trivia(self : SyntaxPolicy, kind : RawKind) -> Bool {
 }
 
 ///|
-fn SyntaxPolicy::is_error_signal(self : SyntaxPolicy, kind : RawKind) -> Bool {
+fn SyntaxPolicy::is_error_or_incomplete(
+  self : SyntaxPolicy,
+  kind : RawKind,
+) -> Bool {
   (match self.error_kind {
     Some(error_kind) => kind == error_kind
     None => false

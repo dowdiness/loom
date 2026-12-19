@@ -1,10 +1,7 @@
 # seam — Design Principles
 
-This document records the design principles for the `seam` library's public API.
-It is written for future implementors extending the library, particularly the
-`SyntaxNode` and `SyntaxToken` layer.
-
----
+This document records the design principles for the `seam` library's public API,
+particularly the `SyntaxNode` and `SyntaxToken` red-tree layer.
 
 ## Core goal
 
@@ -12,133 +9,83 @@ It is written for future implementors extending the library, particularly the
 error-recovery parsers — while providing explicit, type-level signals when a
 query produces no meaningful result. It must never panic on well-typed input.
 
----
-
 ## The three-layer API model
 
 ### Layer 1 — Total functions (never panic)
 
-Every basic query returns a value for any input. A tree produced by error
-recovery, a zero-length node, or an offset that falls outside the tree will
-all produce a valid return value rather than an abort or exception.
+Every basic attribute or stream query returns a valid value for any input,
+including error-recovery trees and zero-length nodes:
 
 ```moonbit
-find_at(offset)               -> SyntaxNode   // returns self when no child covers offset
-start()                       -> Int
-end()                         -> Int
-kind()                        -> RawKind
-elements()                    -> Iter[SyntaxElement]
-children()                    -> Iter[SyntaxNode]
-tokens()                      -> Iter[SyntaxToken]
-children_of_kind(kind) -> Iter[SyntaxNode]
-tokens_of_kind(kind)   -> Iter[SyntaxToken]
+start()            -> Int32
+end()              -> Int32
+kind()             -> RawKind
+tight_span()       -> (Int32, Int32)
+elements()         -> Iter[SyntaxElement]
+children()         -> Iter[SyntaxNode]
+tokens()           -> Iter[SyntaxToken]
+all_tokens()       -> Iter[SyntaxToken]
+children_of(kind)  -> Iter[SyntaxNode]
+tokens_of(kind)    -> Iter[SyntaxToken]
+ancestors()        -> Iter[SyntaxNode]
 ```
 
-**Why:** IDEs always operate on partially-formed source. A panic mid-traversal
-during an incremental re-parse is worse than a conservative fallback. The
-fallback contract must be documented in the function's doc comment so callers
-know what "nothing found" looks like.
+### Layer 2 — Checked functions (explicit `Option` / enum signalling)
 
-**Tradeoff:** A total function that returns `self` on bad input can look like
-success to a careless caller. This is why Layer 2 exists.
-
-### Layer 2 — Checked functions (explicit `Option` signalling)
-
-Operations where "nothing here" is a meaningful, common outcome return `T?`.
-The IDE gets a type-level signal rather than a fallback it must detect manually.
+Operations where "nothing here" or boundary ambiguity is a meaningful outcome
+encode that contract in the return type:
 
 ```moonbit
-find_at_checked(offset)    -> SyntaxNode?   // None = offset outside span
-parent()                   -> SyntaxNode?   // None = this is the root
-first_child()              -> SyntaxNode?   // None = leaf or empty node
-first_token()              -> SyntaxToken?  // None = no tokens in subtree
-child_of_kind(kind) -> SyntaxNode?   // None = no matching direct child
-token_of_kind(kind) -> SyntaxToken?  // None = no matching direct token
+node_at(offset)   -> SyntaxNode?    // None = offset outside [start, end)
+token_at(offset)  -> TokenAtOffset  // None | Single(tok) | Between(left, right)
+parent()          -> SyntaxNode?    // None = root node
+first_child()     -> SyntaxNode?    // None = leaf or token-only node
+nth_child(n)      -> SyntaxNode?    // None = out of bounds
+first_token()     -> SyntaxToken?   // None = no tokens in subtree
+child(kind)       -> SyntaxNode?    // None = no matching direct child
+token(kind)       -> SyntaxToken?   // None = no matching direct token
 ```
 
-**Why:** Without this layer, every IDE caller must manually re-check spans after
-calling a total function. Option types encode the contract in the type system.
-
-**Relationship to Layer 1:** Layer 2 functions are thin wrappers over Layer 1.
-`find_at_checked` is just `find_at` with a span check. Layer 1 is the efficient
-recursive workhorse; Layer 2 is the safe public entry point for consumers.
-
-### Layer 3 — Error information
+### Layer 3 — Error information & cardinality validation
 
 For IDE diagnostics and semantic projections, callers need to know whether a
-query failed because input is malformed — not just that a query returned a
-fallback.
+subtree is malformed or violates an expected child shape:
 
 ```moonbit
-is_error(error_kind : RawKind) -> Bool
-has_any_error() -> Bool
-token_query(kind).required(message~) -> SyntaxToken raise ProjectionShapeError
+is_error()       -> Bool
+contains_error() -> Bool
+query_tokens(kind).expect_one(message~)      -> SyntaxToken raise CardinalityError
+query_children(kind).expect_optional(message~) -> SyntaxNode? raise CardinalityError
 ```
 
-`CstNode::has_any_error` exists at the concrete layer (O(1) cached from the metadata policy). `SyntaxNode` exposes both
-methods directly so callers do not need to reach through `.cst_node()`.
+`CstNode::contains_error()` is cached in O(1) from the tree's `SyntaxPolicy`.
+`SyntaxNode` exposes both `is_error()` and `contains_error()` directly.
 
-Projection cardinality helpers are the direct-shape branch of this layer. They
-keep language-specific wording in the projection (`message~`) while `seam`
-provides structured source ranges, actual counts, and expected cardinality.
-
-**Why:** An IDE wants to skip hover/completion logic on error subtrees, show a
-distinct diagnostic highlight, or reject a malformed semantic slot. This
-requires knowing *why* a subtree is malformed, not just that a query produced a
-fallback.
-
----
+Projection cardinality helpers (`ElementQuery::expect_none`, `expect_optional`,
+`expect_one`, `expect_many`) keep language-specific wording in `message~` while
+`seam` supplies structured source spans, actual counts, and expected
+`Cardinality` via `CardinalityError`.
 
 ## Direct vs recursive queries
 
 The `SyntaxNode` navigation surface is intentionally direct by default:
-`elements()`, `children()`, `tokens()`, `child_of_kind()`, `token_of_kind()`,
-and the `required_*` / `optional_*` / `expect_no_*` cardinality helpers all
-inspect direct children only; nested interior nodes are not searched.
-
-For semantic projection and argument-shape validation, prefer these direct-child
-helpers. A method projection that accepts `.fast(2)` should require a
-direct `NumberToken` on the method-call node; `.fast(slow(2))` must not pass
-validation merely because the callback child contains a descendant number token.
-If a projection needs recursive extraction, write that traversal at the call
-site so the recursion boundary is visible in review.
+`elements()`, `children()`, `tokens()`, `child()`, `token()`, `children_of()`,
+`tokens_of()`, and `query_children()` / `query_tokens()` inspect direct
+children only; nested interior nodes are not searched. Use `all_tokens()` or
+`walk(visitor)` when subtree traversal is intended.
 
 ## Anti-patterns to avoid
 
 | Pattern | Problem |
 |---|---|
 | `abort` / `panic` on bad input | Crashes on error-recovery trees; hard to debug |
-| Silent fallback that looks like success | `find_at(9999)` returns root — caller cannot distinguish from a real result without a span check |
+| Silent fallback that looks like success | Returning root on out-of-bounds offset hides caller bugs |
 | Recursive search for direct semantic slots | A nested callback token accidentally satisfies a method argument slot |
-| Magic sentinel values | `RawKind(-1)`, returning `-1` for "not found" — implicit, easy to forget to check |
-| Public constructors with unchecked offsets | `SyntaxNode::new(cst, None, arbitrary_offset)` bypasses the invariant that offset must derive from tree structure |
-
----
-
-## Implementation status
-
-**Complete.** All three layers are fully implemented and tested.
-
-- All `SyntaxNode` fields (`cst`, `parent`, `offset`) are `priv`.
-- Layer 1 total functions: `find_at`, `start`, `end`, `kind`, `elements`, `children`, `tokens`, `children_of_kind`, `tokens_of_kind`.
-- Layer 2 checked functions: `find_at_checked`, `parent`, `first_child`, `first_token`, `child_of_kind`, `token_of_kind`.
-- Layer 3 error information: `is_error`, `has_any_error`, `ProjectionShapeError`, and direct cardinality helpers.
-- Additional navigation: `nth_child`, `tight_span`, `token_at_offset`, `cst_node`.
-- View helpers: `nodes_and_tokens` — reduce boilerplate when writing typed views and fold algebras.
-
-The library satisfies all four structural independence properties (completeness,
-context-freedom, uniform error representation, transparent structure) described in
-[Incremental Hylomorphism §2](https://github.com/dowdiness/canopy/blob/main/docs/architecture/Incremental-Hylomorphism.md).
-
----
+| Magic sentinel values | `RawKind(-1)` or returning `-1` for "not found" |
+| Position leakage on green nodes | Green `CstToken` / `CstNode` values must stay offset-independent |
 
 ## Design references
 
-- [rowan](https://github.com/rust-analyzer/rowan) — the Rust CST library that
-  `seam` is modelled after. Its `SyntaxNode::covering_element` is total;
-  `SyntaxNode::token_at_offset` returns an enum that explicitly represents the
-  "nothing here" and "on boundary" cases.
-- [rust-analyzer architecture](https://github.com/rust-analyzer/rust-analyzer/blob/master/docs/dev/architecture.md) —
-  describes the green/red tree split that corresponds to `CstNode`/`SyntaxNode`.
-- [tree-sitter](https://tree-sitter.github.io/tree-sitter/) — error recovery
-  design; all queries are total over error nodes.
+- [rowan](https://github.com/rust-analyzer/rowan) — green/red CST architecture (`CstNode` / `SyntaxNode`) and `TokenAtOffset`.
+- [rust-analyzer architecture](https://github.com/rust-analyzer/rust-analyzer/blob/master/docs/dev/architecture.md) — green/red tree separation.
+- [tree-sitter](https://tree-sitter.github.io/tree-sitter/) — error recovery design; all queries are total over error nodes.

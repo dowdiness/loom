@@ -223,8 +223,8 @@ test "ElementGroup query_tokens().required reports the slot span for an empty gr
       inspect(message, content="argument 2")
       inspect(node_kind.0, content="70")
       inspect(target_kind.0, content="71")
-      inspect(element_kind == Token, content="true")
-      inspect(expected == ExactlyOne, content="true")
+      assert_eq(element_kind, Token)
+      assert_eq(expected, ExactlyOne)
       inspect(actual, content="0")
       inspect(start, content="2")
       inspect(end, content="3")
@@ -321,8 +321,8 @@ test "checked .every(count, callback) example rejects a missing callback argumen
       ..
     ) => {
       inspect(message, content="argument 2: expected callback")
-      inspect(element_kind == Child, content="true")
-      inspect(expected == ExactlyOne, content="true")
+      assert_eq(element_kind, Child)
+      assert_eq(expected, ExactlyOne)
       inspect(actual, content="0")
       // No callback child: the error falls back to the group span (the rparen).
       inspect(start, content="3")

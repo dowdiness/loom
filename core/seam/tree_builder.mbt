@@ -57,7 +57,7 @@ fn TreeBuilder::build_node(
   kind : RawKind,
   children : Array[CstElement],
 ) -> CstNode {
-  let node = CstNode::new_owned_validated(kind, children, policy=self.policy)
+  let node = CstNode::from_trusted_children(kind, children, policy=self.policy)
   match self.interning {
     Disabled | Tokens(_) => node
     Full(_, node_interner) => node_interner.intern(node)
@@ -65,7 +65,7 @@ fn TreeBuilder::build_node(
 }
 
 ///|
-fn TreeBuilder::rebuild_subtree(
+fn TreeBuilder::reintern_subtree(
   self : TreeBuilder,
   node : CstNode,
 ) -> CstElement {
@@ -80,11 +80,11 @@ fn TreeBuilder::rebuild_subtree(
               interner.intern(t.kind, t.text())
           }
         } else {
-          CstToken::synthetic_zero_width(t.kind)
+          CstToken::placeholder(t.kind)
         }
         children.push(CstElement::Token(token))
       }
-      CstElement::Node(n) => children.push(self.rebuild_subtree(n))
+      CstElement::Node(n) => children.push(self.reintern_subtree(n))
     }
   }
   CstElement::Node(self.build_node(node.kind, children))
@@ -111,12 +111,12 @@ pub fn[K : ToRawKind, R] TreeBuilder::node(
   kind : K,
   body : () -> R raise?,
 ) -> R raise? {
-  let saved_children_len = self.children.length()
-  let saved_frames_len = self.frames.length()
+  let saved_children = self.children.length()
+  let saved_frames = self.frames.length()
   self.start_node(kind)
   errdefer {
-    self.children.truncate(saved_children_len)
-    self.frames.truncate(saved_frames_len)
+    self.children.truncate(saved_children)
+    self.frames.truncate(saved_frames)
   }
   let result = body()
   try! self.finish_node()
@@ -163,9 +163,7 @@ pub fn[K : ToRawKind] TreeBuilder::placeholder_token(
   self : TreeBuilder,
   kind : K,
 ) -> Unit {
-  self.children.push(
-    CstElement::Token(CstToken::synthetic_zero_width(K::to_raw(kind))),
-  )
+  self.children.push(CstElement::Token(CstToken::placeholder(K::to_raw(kind))))
 }
 
 ///|
@@ -179,13 +177,13 @@ pub fn TreeBuilder::reuse_node(
   self : TreeBuilder,
   node : CstNode,
 ) -> Unit raise TreeBuilderError {
-  if !policy_equal(node.policy, self.policy) {
+  if node.policy != self.policy {
     raise TreeBuilderError::ReusePolicyMismatch
   }
   let element = match self.interning {
     Disabled | Tokens(_) if node.detached &&
       physical_equal(node.policy, self.policy) => CstElement::Node(node)
-    _ => self.rebuild_subtree(node)
+    _ => self.reintern_subtree(node)
   }
   self.children.push(element)
 }

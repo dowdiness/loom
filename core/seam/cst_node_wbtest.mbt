@@ -3,15 +3,15 @@ test "RawKind equality" {
   let a = RawKind(5)
   let b = RawKind(5)
   let c = RawKind(6)
-  inspect(a == b, content="true")
-  inspect(a == c, content="false")
+  assert_eq(a, b)
+  assert_not_eq(a, c)
 }
 
 ///|
 test "CstToken constructor computes hash" {
   let t = CstToken::CstToken(RawKind(9), "hello")
   inspect(t.text(), content="hello")
-  inspect(t.kind == RawKind(9), content="true")
+  assert_eq(t.kind, RawKind(9))
   // Hash is nonzero
   inspect(t.hash != 0, content="true")
 }
@@ -31,16 +31,16 @@ test "CstToken Eq is hash-based fast path" {
   let a = CstToken::CstToken(RawKind(9), "x")
   let b = CstToken::CstToken(RawKind(9), "x")
   let c = CstToken::CstToken(RawKind(9), "y")
-  inspect(a == b, content="true")
-  inspect(a == c, content="false")
+  assert_eq(a, b)
+  assert_not_eq(a, c)
 }
 
 ///|
 test "CstToken Eq distinguishes source-backed and synthetic zero-width tokens" {
   let source_backed = CstToken::CstToken(RawKind(9), "")
-  let synthetic = CstToken::synthetic_zero_width(RawKind(9))
-  inspect(source_backed == synthetic, content="false")
-  inspect(source_backed.hash == synthetic.hash, content="false")
+  let synthetic = CstToken::placeholder(RawKind(9))
+  assert_not_eq(source_backed, synthetic)
+  assert_not_eq(source_backed.hash, synthetic.hash)
 }
 
 ///|
@@ -62,14 +62,14 @@ test "CstNode constructor computes text_len and hash" {
 test "CstNode Eq: identical nodes are equal" {
   let a = CstNode(RawKind(0), [])
   let b = CstNode(RawKind(0), [])
-  inspect(a == b, content="true")
+  assert_eq(a, b)
 }
 
 ///|
 test "CstNode Eq: different kind not equal" {
   let a = CstNode(RawKind(0), [])
   let b = CstNode(RawKind(1), [])
-  inspect(a == b, content="false")
+  assert_not_eq(a, b)
 }
 
 ///|
@@ -77,7 +77,7 @@ test "CstElement text_len and kind" {
   let tok = CstToken::CstToken(RawKind(9), "hello")
   let elem = CstElement::Token(tok)
   inspect(elem.text_len(), content="5")
-  inspect(elem.kind() == RawKind(9), content="true")
+  assert_eq(elem.kind(), RawKind(9))
 }
 
 ///|
