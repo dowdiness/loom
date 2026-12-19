@@ -1,5 +1,5 @@
 ///|
-fn next_char_width(source : String, pos : Int) -> Int {
+fn next_char_width(source : String, pos : Int32) -> Int32 {
   match source.get_char(pos) {
     Some(ch) => ch.utf16_len()
     None => 0
@@ -8,7 +8,7 @@ fn next_char_width(source : String, pos : Int) -> Int {
 
 ///|
 /// Step-based lexer (longest-match; declaration order breaks ties).
-pub fn step_lex(source : String, pos : Int) -> @loom.LexStep[Token] {
+pub fn step_lex(source : String, pos : Int32) -> @loom.LexStep[Token] {
   if pos >= source.length() {
     return Done
   }

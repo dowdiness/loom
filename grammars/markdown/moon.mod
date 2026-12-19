@@ -7,7 +7,7 @@ import {
   "dowdiness/loom@0.1.0",
   "dowdiness/seam@0.1.0",
   "dowdiness/incr@0.16.0",
-  "dowdiness/text_change@0.1.0",
+  "dowdiness/text_change@0.2.0",
   "moonbitlang/x@0.5.7",
   "moonbit-community/casefold@0.1.7",
 }

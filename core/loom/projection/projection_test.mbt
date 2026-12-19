@@ -22,11 +22,14 @@ test "realign preserves IDs across single and multi-edit ChangeSets" {
   )
 
   // Insert "delta " before "beta" and rename "gamma" -> "omega" in one ChangeSet.
-  let changes = @text_change.ChangeSet(source_length=src0.length(), changes=[
-    @text_change.ReplaceRange(start=6, delete_len=0, inserted="delta "),
-    @text_change.ReplaceRange(start=11, delete_len=5, inserted="omega"),
-  ])
-  let src1 = changes.apply(src0).unwrap()
+  let changes = @text_change.ChangeSet::without_source(
+    old_length=src0.length(),
+    edits=[
+      @text_change.Edit::{ start: 6, end: 6, text: "delta ", },
+      @text_change.Edit::{ start: 11, end: 16, text: "omega", },
+    ],
+  )
+  let src1 = changes.apply(src0)
   assert_eq(src1, "alpha delta beta omega")
 
   let leaves1 : Array[@projection.LeafSpan] = [
@@ -62,10 +65,10 @@ test "IdentityBaseline::from_leaves and advance preserve IDs across cumulative e
   assert_eq(b0.leaves[1].id, "entry:1")
 
   // Cumulative edit inserting "/* */ " at offset 0 shifts both entries right by 6 code units.
-  let c = @text_change.ChangeSet(source_length=src0.length(), changes=[
-    @text_change.ReplaceRange(start=0, delete_len=0, inserted="/* */ "),
+  let c = @text_change.ChangeSet::without_source(old_length=src0.length(), edits=[
+    @text_change.Edit::{ start: 0, end: 0, text: "/* */ ", },
   ])
-  let src2 = c.apply(src0).unwrap()
+  let src2 = c.apply(src0)
   assert_eq(src2, "/* */ a=1; b=2;")
 
   let b2 = b0.advance(

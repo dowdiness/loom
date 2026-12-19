@@ -164,8 +164,8 @@ pub fn SourceReplacement::not_equal(Self, Self) -> Bool
 pub fn SourceReplacement::old_end(Self) -> Int32
 pub fn SourceReplacement::old_len(Self) -> Int32
 pub fn SourceReplacement::start(Self) -> Int32
+pub fn SourceReplacement::to_edit(Self) -> @text_change.Edit
 pub fn SourceReplacement::to_repr(Self) -> @debug.Repr
-pub fn SourceReplacement::to_text_change(Self) -> @text_change.TextChange
 
 #derive(Eq, @debug.Debug)
 pub struct SourceSpan {

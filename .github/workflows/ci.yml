@@ -653,8 +653,6 @@ jobs:
             path: core/loom
           - name: viz
             path: libs/viz
-          - name: text-change
-            path: libs/text-change
           - name: moji
             path: libs/moji
           - name: seam
@@ -787,9 +785,6 @@ jobs:
           - name: viz
             path: libs/viz
             module: dowdiness/loom_viz
-          - name: text-change
-            path: libs/text-change
-            module: dowdiness/text_change
           - name: moji
             path: libs/moji
             module: dowdiness/moji

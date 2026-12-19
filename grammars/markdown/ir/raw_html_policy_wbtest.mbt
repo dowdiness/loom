@@ -43,10 +43,7 @@ test "raw HTML policy adapter: product default escapes and conformance is explic
   let value = "<div>\nraw & html\n</div>\n"
   let origin = raw_html_policy_origin(value)
   let ir = Node::html_block(value, origin, Some(origin))
-  inspect(
-    to_html(ir),
-    content="&lt;div&gt;\nraw &amp; html\n&lt;/div&gt;\n",
-  )
+  inspect(to_html(ir), content="&lt;div&gt;\nraw &amp; html\n&lt;/div&gt;\n")
   assert_eq(
     to_html_checked(ir, Escape),
     "&lt;div&gt;\nraw &amp; html\n&lt;/div&gt;\n",
@@ -67,7 +64,7 @@ test "raw HTML policy adapter: nested rejection preserves the HTML origin" {
   let child_origin = Origin(start=7, end=7 + value.length())
   let container_origin = Origin(start=0, end=child_origin.end)
   let html = Node::html_block(value, child_origin, Some(child_origin))
-  let quote = Node::{ node: BlockQuote([html]), origin: container_origin }
+  let quote = Node::{ node: BlockQuote([html]), origin: container_origin, }
   let ir = Node::document([quote], container_origin)
   let rejected : Result[String, HtmlRenderError] = Ok(
     to_html_checked(ir, Reject),
@@ -82,7 +79,7 @@ test "raw HTML policy adapter: nested rejection preserves the HTML origin" {
 test "raw HTML policy adapter: malformed recovery Raw stays escaped" {
   let value = "<broken>"
   let origin = raw_html_policy_origin(value)
-  let ir = Node::{ node: Raw(value, []), origin }
+  let ir = Node::{ node: Raw(value, []), origin, }
   for policy in [Escape, Omit, Reject, Passthrough] {
     assert_eq(to_html_checked(ir, policy), "&lt;broken&gt;")
   }

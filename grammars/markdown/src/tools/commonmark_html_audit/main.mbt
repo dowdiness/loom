@@ -324,11 +324,7 @@ fn CommonMarkSpecExample::assessment(
     "markdown-commonmark-html-audit:" + self.example.to_string(),
   )
   let (cst, diagnostics) = @cst.parse(source_id, self.markdown)
-  let ir = @ir.from_syntax(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics=diagnostics,
-  )
+  let ir = @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
   let (actual, adapter_policy_rejected) = try
     @ir.to_html_checked(ir, @ir.Passthrough)
   catch {

@@ -44,41 +44,72 @@ fn[M, R] AnalysisState::source(self : AnalysisState[M, R]) -> String {
 }
 
 ///|
-priv enum LastTransition {
-  FullReplace
-  Step(from~ : String, changes~ : @text_change.ChangeSet)
+let max_transition_history : Int32 = 256
+
+///|
+fn diff_to_change_set(
+  old_text : String,
+  new_text : String,
+) -> @text_change.ChangeSet {
+  let old_len = old_text.length()
+  let new_len = new_text.length()
+  let min_len = if old_len < new_len { old_len } else { new_len }
+  let mut prefix = 0
+  while prefix < min_len &&
+        old_text.code_unit_at(prefix) == new_text.code_unit_at(prefix) {
+    prefix += 1
+  }
+  if prefix > 0 && old_text.code_unit_at(prefix - 1).is_leading_surrogate() {
+    prefix -= 1
+  }
+  let rem_old = old_len - prefix
+  let rem_new = new_len - prefix
+  let rem_min = if rem_old < rem_new { rem_old } else { rem_new }
+  let mut suffix = 0
+  while suffix < rem_min &&
+        old_text.code_unit_at(old_len - 1 - suffix) ==
+        new_text.code_unit_at(new_len - 1 - suffix) {
+    suffix += 1
+  }
+  if suffix > 0 &&
+    old_text.code_unit_at(old_len - suffix).is_trailing_surrogate() {
+    suffix -= 1
+  }
+  let end = old_len - suffix
+  let text = new_text[prefix:new_len - suffix].to_owned()
+  @text_change.ChangeSet::replace(old_length=old_len, start=prefix, end~, text~) catch {
+    _ => abort("unreachable: validated diff ChangeSet")
+  }
 }
 
 ///|
-fn compute_transition_changes(
-  baseline_source : String,
-  source : String,
-  last_transition : LastTransition,
+fn ReactiveParser::changes_since(
+  self : ReactiveParser,
+  baseline : @loom.ParseSnapshot,
+  current : @loom.ParseSnapshot,
 ) -> @text_change.ChangeSet {
-  if baseline_source == source {
-    return @text_change.ChangeSet::empty(source.length()) catch {
+  if baseline.revision == current.revision {
+    return @text_change.ChangeSet::empty(current.source.length()) catch {
       _ => abort("unreachable: empty ChangeSet")
     }
   }
-  match last_transition {
-    Step(from~, changes~) => if from == baseline_source { return changes }
-    FullReplace => ()
+  let start_idx = baseline.revision - self.history_base_revision
+  let end_idx = current.revision - self.history_base_revision
+  if start_idx >= 0 && end_idx > start_idx && end_idx <= self.history.length() {
+    let mut composed = self.history[start_idx]
+    for i = start_idx + 1; i < end_idx; i = i + 1 {
+      composed = composed.compose(self.history[i]) catch {
+        _ => abort("unreachable: contiguous ChangeSet composition")
+      }
+    }
+    return composed
   }
-  let range_change = match
-    @text_change.compute_text_change(baseline_source, source) {
-    ReplaceRange(..) as ch => ch
-    ReplaceAll(inserted) =>
-      @text_change.ReplaceRange(
-        start=0,
-        delete_len=baseline_source.length(),
-        inserted~,
-      )
+  if baseline.source == current.source {
+    return @text_change.ChangeSet::empty(current.source.length()) catch {
+      _ => abort("unreachable: empty ChangeSet")
+    }
   }
-  @text_change.ChangeSet(source_length=baseline_source.length(), changes=[
-    range_change,
-  ]) catch {
-    _ => abort("unreachable: validated diff ChangeSet")
-  }
+  diff_to_change_set(baseline.source, current.source)
 }
 
 ///|
@@ -91,7 +122,9 @@ struct ReactiveParser {
   source_view : @cells.Derived[String]
   syntax_view : @cells.Derived[@seam.SyntaxNode]
   diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
-  mut last_transition : LastTransition
+  mut history_base_revision : Int32
+  mut history : Array[@text_change.ChangeSet]
+  mut has_watchers : Bool
 }
 
 ///|
@@ -136,7 +169,9 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
     source_view,
     syntax_view,
     diagnostics_view,
-    last_transition: FullReplace,
+    history_base_revision: initial.revision,
+    history: [],
+    has_watchers: false,
   }
 }
 
@@ -188,9 +223,18 @@ pub fn ReactiveParser::apply_changes(
   self : ReactiveParser,
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch {
-  let prev_source = self.parser.snapshot().source
+  let prev_rev = self.parser.snapshot().revision
   let next = self.parser.apply_changes(changes)
-  self.last_transition = Step(from=prev_source, changes~)
+  if self.has_watchers {
+    if self.history.is_empty() {
+      self.history_base_revision = prev_rev
+    } else if self.history.length() >= max_transition_history {
+      let drop = self.history.length() / 2
+      self.history_base_revision += drop
+      self.history = self.history[drop:].to_owned()
+    }
+    self.history.push(changes)
+  }
   self.rt.batch(() => self.snapshot_input.set(next))
 }
 
@@ -200,7 +244,8 @@ pub fn ReactiveParser::replace_source(
   source : String,
 ) -> Unit {
   let next = self.parser.replace_source(source)
-  self.last_transition = FullReplace
+  self.history.clear()
+  self.history_base_revision = next.revision
   self.rt.batch(() => self.snapshot_input.set(next))
 }
 
@@ -245,6 +290,11 @@ pub fn[M, R] ReactiveParser::watch_semantic(
     R,
   ],
 ) -> SemanticWatch[M, R] {
+  if !self.has_watchers {
+    self.has_watchers = true
+    self.history.clear()
+    self.history_base_revision = self.parser.snapshot().revision
+  }
   { owner: self, evaluate_fn: evaluate, accepted: None, last_observed: None, }
 }
 
@@ -261,15 +311,11 @@ pub fn[M, R] SemanticWatch::evaluate(
       }
     None => ()
   }
-  let baseline_source = match self.accepted {
-    Some(acc) => acc.snapshot.source
-    None => snap.source
+  let baseline = match self.accepted {
+    Some(acc) => acc.snapshot
+    None => snap
   }
-  let changes = compute_transition_changes(
-    baseline_source,
-    snap.source,
-    self.owner.last_transition,
-  )
+  let changes = self.owner.changes_since(baseline, snap)
   let state : AnalysisState[M, R] = match
     (self.evaluate_fn)(self.accepted, snap, changes) {
     Accept(model) => {

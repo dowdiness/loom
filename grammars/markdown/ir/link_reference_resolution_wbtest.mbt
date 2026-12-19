@@ -2,11 +2,7 @@
 fn link_reference_ir_from_source(source : String) -> Node {
   let source_id = @diagnostic.SourceId("markdown-link-reference-surface")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics=diagnostics,
-  )
+  from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
@@ -147,14 +143,8 @@ test "image resolution remains distinct and retains link reference surface" {
       assert_eq(inline.origin, Origin(start=0, end=11))
       assert_eq(surface.form, LinkReferenceForm::FullReference)
       assert_eq(surface.label_origin, Some(Origin(start=2, end=5)))
-      assert_eq(
-        surface.reference_label_origin,
-        Some(Origin(start=7, end=10)),
-      )
-      assert_eq(
-        surface.destination_origin,
-        Some(Origin(start=20, end=24)),
-      )
+      assert_eq(surface.reference_label_origin, Some(Origin(start=7, end=10)))
+      assert_eq(surface.destination_origin, Some(Origin(start=20, end=24)))
       assert_eq(surface.title_origin, Some(Origin(start=26, end=31)))
     }
     _ => abort("expected a distinct typed MarkdownIR Image")
@@ -176,11 +166,7 @@ fn image_completion_ir(source : String) -> Node raise {
   let source_id = @diagnostic.SourceId("markdown-image-completion")
   let (cst, diagnostics) = @cst.parse(source_id, source)
   assert_eq(diagnostics.length(), 0)
-  from_syntax(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics=diagnostics,
-  )
+  from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
@@ -210,17 +196,7 @@ fn assert_inline_image_surface(
 ///|
 test "CommonMark images 574 and 575 retain typed nested label semantics" {
   let cases : Array[
-    (
-      Int32,
-      String,
-      Origin,
-      Origin,
-      Origin,
-      Origin,
-      Origin,
-      Origin,
-      Bool,
-    ),
+    (Int32, String, Origin, Origin, Origin, Origin, Origin, Origin, Bool),
   ] = [
     (
       574,
@@ -306,10 +282,7 @@ test "CommonMark images 574 and 575 retain typed nested label semantics" {
     assert_eq(to_html_checked(ir, Passthrough), expected_html)
     let expected_mdast =
       #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"image","url":"/url2","alt":"foo bar"}]}]}
-    inspect(
-      to_mdast_json(ir).stringify(),
-      content=expected_mdast,
-    )
+    inspect(to_mdast_json(ir).stringify(), content=expected_mdast)
   }
 }
 
@@ -325,10 +298,7 @@ test "CommonMark image 590 keeps the nested reference label literal" {
       match (first.node, second.node) {
         (Paragraph(first_children, _), Paragraph(second_children, _)) => {
           assert_eq(plain_text(first_children), "![[foo]]")
-          assert_eq(
-            plain_text(second_children),
-            "[[foo]]: /url \"title\"",
-          )
+          assert_eq(plain_text(second_children), "[[foo]]: /url \"title\"")
         }
         _ => abort("expected two literal paragraphs")
       }
@@ -340,10 +310,7 @@ test "CommonMark image 590 keeps the nested reference label literal" {
   )
   let expected_mdast =
     #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"![[foo]]"}]},{"type":"paragraph","children":[{"type":"text","value":"[[foo]]: /url \"title\""}]}]}
-  inspect(
-    to_mdast_json(ir).stringify(),
-    content=expected_mdast,
-  )
+  inspect(to_mdast_json(ir).stringify(), content=expected_mdast)
 }
 
 ///|
@@ -387,10 +354,7 @@ test "link recovery prefixes become literal before typed inline siblings" {
 test "typed inline before an unclosed bracket stays literal" {
   let ir = link_reference_ir_from_source("`code` [unclosed\n")
   assert_false(link_reference_has_recovered(ir))
-  assert_eq(
-    to_html(ir),
-    "<p><code>code</code> [unclosed</p>\n",
-  )
+  assert_eq(to_html(ir), "<p><code>code</code> [unclosed</p>\n")
 }
 
 ///|
@@ -401,15 +365,9 @@ fn deep_unclosed_shortcut_fixture(
   let source = "[".repeat(depth) + "x"
   let children : Array[Node] = []
   for offset = 0; offset < depth; offset = offset + 1 {
-    children.push(
-      Node::text("[", 
-        Origin(start=offset, end=offset + 1),
-      ),
-    )
+    children.push(Node::text("[", Origin(start=offset, end=offset + 1)))
   }
-  children.push(
-    Node::text("x", Origin(start=depth, end=depth + 1)),
-  )
+  children.push(Node::text("x", Origin(start=depth, end=depth + 1)))
   (
     children,
     {
@@ -501,10 +459,7 @@ test "final lowering enforces the reference label character boundary" {
       Document([paragraph, ..]) =>
         match paragraph.node {
           Paragraph(children, _) => {
-            assert_eq(
-              plain_text(children),
-              "[" + invalid_label + "]",
-            )
+            assert_eq(plain_text(children), "[" + invalid_label + "]")
             for child in children {
               assert_false(child.node is Link(_, _, _, _))
             }
@@ -573,17 +528,10 @@ fn deep_unclosed_parenthesis_fixture(depth : Int32) -> Array[Node] {
   let children : Array[Node] = []
   for offset = 0; offset < depth; offset = offset + 1 {
     children.push(
-      Node::raw(
-        source_id,
-        "(",
-        Origin(start=offset, end=offset + 1),
-        [],
-      ),
+      Node::raw(source_id, "(", Origin(start=offset, end=offset + 1), []),
     )
   }
-  children.push(
-    Node::text("x", Origin(start=depth, end=depth + 1)),
-  )
+  children.push(Node::text("x", Origin(start=depth, end=depth + 1)))
   children
 }
 
@@ -595,20 +543,12 @@ fn deep_balanced_shortcut_fixture(
   let source = "[".repeat(depth) + "x" + "]".repeat(depth)
   let children : Array[Node] = []
   for offset = 0; offset < depth; offset = offset + 1 {
-    children.push(
-      Node::text("[", 
-        Origin(start=offset, end=offset + 1),
-      ),
-    )
+    children.push(Node::text("[", Origin(start=offset, end=offset + 1)))
   }
-  children.push(
-    Node::text("x", Origin(start=depth, end=depth + 1)),
-  )
+  children.push(Node::text("x", Origin(start=depth, end=depth + 1)))
   for offset = 0; offset < depth; offset = offset + 1 {
     let start = depth + 1 + offset
-    children.push(
-      Node::raw(source_id, "]", Origin(start~, end=start + 1), []),
-    )
+    children.push(Node::raw(source_id, "]", Origin(start~, end=start + 1), []))
   }
   (
     children,
@@ -628,22 +568,13 @@ fn deep_balanced_parenthesis_fixture(depth : Int32) -> Array[Node] {
   let children : Array[Node] = []
   for offset = 0; offset < depth; offset = offset + 1 {
     children.push(
-      Node::raw(
-        source_id,
-        "(",
-        Origin(start=offset, end=offset + 1),
-        [],
-      ),
+      Node::raw(source_id, "(", Origin(start=offset, end=offset + 1), []),
     )
   }
-  children.push(
-    Node::text("x", Origin(start=depth, end=depth + 1)),
-  )
+  children.push(Node::text("x", Origin(start=depth, end=depth + 1)))
   for offset = 0; offset < depth; offset = offset + 1 {
     let start = depth + 1 + offset
-    children.push(
-      Node::raw(source_id, ")", Origin(start~, end=start + 1), []),
-    )
+    children.push(Node::raw(source_id, ")", Origin(start~, end=start + 1), []))
   }
   children
 }
@@ -656,32 +587,20 @@ test "deep unclosed shortcut and parenthesis frames flatten exactly once" {
   assert_eq(shortcuts.length(), depth + 1)
   for index = 0; index < depth; index = index + 1 {
     assert_true(shortcuts[index].node is Text("["))
-    assert_eq(
-      shortcuts[index].origin(),
-      Origin(start=index, end=index + 1),
-    )
+    assert_eq(shortcuts[index].origin(), Origin(start=index, end=index + 1))
   }
   assert_true(shortcuts[depth].node is Text("x"))
-  assert_eq(
-    shortcuts[depth].origin(),
-    Origin(start=depth, end=depth + 1),
-  )
+  assert_eq(shortcuts[depth].origin(), Origin(start=depth, end=depth + 1))
   let parentheses = literalize_balanced_raw_parentheses(
     deep_unclosed_parenthesis_fixture(depth),
   )
   assert_eq(parentheses.length(), depth + 1)
   for index = 0; index < depth; index = index + 1 {
     assert_true(parentheses[index].node is Raw("(", _))
-    assert_eq(
-      parentheses[index].origin(),
-      Origin(start=index, end=index + 1),
-    )
+    assert_eq(parentheses[index].origin(), Origin(start=index, end=index + 1))
   }
   assert_true(parentheses[depth].node is Text("x"))
-  assert_eq(
-    parentheses[depth].origin(),
-    Origin(start=depth, end=depth + 1),
-  )
+  assert_eq(parentheses[depth].origin(), Origin(start=depth, end=depth + 1))
 }
 
 ///|
@@ -690,25 +609,16 @@ test "deep balanced shortcut and parenthesis frames project exactly once" {
   let (shortcut_children, context) = deep_balanced_shortcut_fixture(depth)
   let shortcuts = resolve_shortcut_references(shortcut_children, context)
   assert_eq(shortcuts.length(), depth * 2 + 1)
-  assert_eq(
-    plain_text(ReadOnlyArray::from_array(shortcuts)),
-    context.source,
-  )
+  assert_eq(plain_text(ReadOnlyArray::from_array(shortcuts)), context.source)
   for index = 0; index < depth; index = index + 1 {
     assert_true(shortcuts[index].node is Text("["))
-    assert_eq(
-      shortcuts[index].origin(),
-      Origin(start=index, end=index + 1),
-    )
+    assert_eq(shortcuts[index].origin(), Origin(start=index, end=index + 1))
   }
   assert_true(shortcuts[depth].node is Text("x"))
   for offset = 0; offset < depth; offset = offset + 1 {
     let index = depth + 1 + offset
     assert_true(shortcuts[index].node is Text("]"))
-    assert_eq(
-      shortcuts[index].origin(),
-      Origin(start=index, end=index + 1),
-    )
+    assert_eq(shortcuts[index].origin(), Origin(start=index, end=index + 1))
   }
   let parentheses = literalize_balanced_raw_parentheses(
     deep_balanced_parenthesis_fixture(depth),
@@ -722,10 +632,7 @@ test "deep balanced shortcut and parenthesis frames project exactly once" {
     assert_true(parentheses[depth + 1 + offset].node is Text(")"))
   }
   for index = 0; index < parentheses.length(); index = index + 1 {
-    assert_eq(
-      parentheses[index].origin(),
-      Origin(start=index, end=index + 1),
-    )
+    assert_eq(parentheses[index].origin(), Origin(start=index, end=index + 1))
   }
 }
 

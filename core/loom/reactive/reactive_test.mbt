@@ -131,8 +131,8 @@ test "ReactiveParser derives memoized AST and propagates edits" {
   assert_eq(word_count.read_or_abort(), 2)
   assert_eq(rp.source().read_or_abort(), "hello world")
 
-  let cs = @text_change.ChangeSet(source_length=11, changes=[
-    @text_change.ReplaceRange(start=11, delete_len=0, inserted=" moonbit"),
+  let cs = @text_change.ChangeSet::without_source(old_length=11, edits=[
+    @text_change.Edit::{ start: 11, end: 11, text: " moonbit", },
   ])
   rp.apply_changes(cs)
   assert_eq(word_count.read_or_abort(), 3)
@@ -148,7 +148,8 @@ test "SemanticWatch retains last-good model as sum-type AnalysisState" {
       Some(acc) => acc.snapshot.source
       None => snap.source
     }
-    if changes.apply(base) != Some(snap.source) {
+    let applied = Some(changes.apply(base)) catch { _ => None }
+    if applied != Some(snap.source) {
       return Reject("invalid transition")
     }
     if !snap.diagnostics.is_empty() {
@@ -163,9 +164,9 @@ test "SemanticWatch retains last-good model as sum-type AnalysisState" {
   }
 
   // Introduce syntax error -> Rejected carries last_accepted cleanly!
-  let cs1 = @text_change.ChangeSet(
-    source_length=rp.source().read_or_abort().length(),
-    changes=[@text_change.ReplaceRange(start=5, delete_len=0, inserted=" 123")],
+  let cs1 = @text_change.ChangeSet::without_source(
+    old_length=rp.source().read_or_abort().length(),
+    edits=[@text_change.Edit::{ start: 5, end: 5, text: " 123", }],
   )
   rp.apply_changes(cs1)
   match watch.evaluate() {
@@ -177,9 +178,9 @@ test "SemanticWatch retains last-good model as sum-type AnalysisState" {
   }
 
   // Fix syntax error -> Current with updated model and valid cumulative ChangeSet!
-  let cs2 = @text_change.ChangeSet(
-    source_length=rp.source().read_or_abort().length(),
-    changes=[@text_change.ReplaceRange(start=6, delete_len=3, inserted="gamma")],
+  let cs2 = @text_change.ChangeSet::without_source(
+    old_length=rp.source().read_or_abort().length(),
+    edits=[@text_change.Edit::{ start: 6, end: 9, text: "gamma", }],
   )
   rp.apply_changes(cs2)
   match watch.evaluate() {
@@ -242,8 +243,8 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
 
   // Trivia-only edit: AST is structurally equal, so Derived backdates and
   // downstream does not recompute while CstFold reuses unchanged WordNodes.
-  let trivia_edit = @text_change.ChangeSet(source_length=10, changes=[
-    @text_change.ReplaceRange(start=5, delete_len=1, inserted="   "),
+  let trivia_edit = @text_change.ChangeSet::without_source(old_length=10, edits=[
+    @text_change.Edit::{ start: 5, end: 6, text: "   ", },
   ])
   rp.apply_changes(trivia_edit)
   assert_eq(summary.read_or_abort(), 2)
@@ -252,8 +253,8 @@ test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating
 
   // Structural edit: appends a third word; previous two WordNodes stay reused.
   let cur_len = rp.source().read_or_abort().length()
-  let add_word = @text_change.ChangeSet(source_length=cur_len, changes=[
-    @text_change.ReplaceRange(start=cur_len, delete_len=0, inserted=" gamma"),
+  let add_word = @text_change.ChangeSet::without_source(old_length=cur_len, edits=[
+    @text_change.Edit::{ start: cur_len, end: cur_len, text: " gamma", },
   ])
   rp.apply_changes(add_word)
   assert_eq(summary.read_or_abort(), 3)
@@ -292,4 +293,47 @@ test "ReactiveParser defaults source_id and derives Eq/Debug on semantic watch t
   assert_not_eq(d1, d3)
   assert_eq(@debug.to_string(d1).contains("Accept"), true)
   assert_eq(@debug.to_string(state1).contains("Current"), true)
+}
+
+///|
+test "SemanticWatch composes exact disjoint ChangeSets across rejected edits without diff collapse" {
+  let rp = @reactive.ReactiveParser("alpha beta gamma", word_lang)
+  let mut observed_edits : Array[@text_change.Edit] = []
+  let watch = rp.watch_semantic((_prev, snap, changes) => {
+    observed_edits = changes.iter().collect()
+    if !snap.diagnostics.is_empty() {
+      return Reject("syntax error")
+    }
+    Accept(snap.syntax.children().count())
+  })
+  assert_true(watch.evaluate() is Current(_))
+
+  // Edit 1 (rejected): introduce syntax error at start.
+  rp.apply_changes(
+    @text_change.ChangeSet::replace(old_length=16, start=0, end=5, text="123"),
+  )
+  assert_true(watch.evaluate() is Rejected(..))
+
+  // Edit 2 (still rejected): independent edit at end ("gamma" -> "delta").
+  rp.apply_changes(
+    @text_change.ChangeSet::replace(
+      old_length=14,
+      start=9,
+      end=14,
+      text="delta",
+    ),
+  )
+  assert_true(watch.evaluate() is Rejected(..))
+
+  // Edit 3 (recovers): fix start ("123" -> "omega").
+  rp.apply_changes(
+    @text_change.ChangeSet::replace(old_length=14, start=0, end=3, text="omega"),
+  )
+  assert_true(watch.evaluate() is Current(_))
+  // Composed ChangeSet preserves 2 disjoint edits ("alpha"->"omega" and "gamma"->"delta")
+  // rather than collapsing them into one bounding replacement covering " beta ".
+  assert_eq(observed_edits, [
+    @text_change.Edit::{ start: 0, end: 5, text: "omega", },
+    @text_change.Edit::{ start: 11, end: 16, text: "delta", },
+  ])
 }

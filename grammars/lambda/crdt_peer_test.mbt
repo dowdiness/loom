@@ -32,12 +32,8 @@ test "two peers converge after sequential sync" {
   let peer_a = Peer(source_id, "")
   let peer_b = Peer(source_id, "")
   // Peer A types "(x) => x"
-  let changes_a = @text_change.ChangeSet(source_length=0, changes=[
-    @text_change.TextChange::ReplaceRange(
-      start=0,
-      delete_len=0,
-      inserted="(x) => x",
-    ),
+  let changes_a = @text_change.ChangeSet::without_source(old_length=0, edits=[
+    @text_change.Edit::{ start: 0, end: 0, text: "(x) => x", },
   ])
   peer_a.apply(changes_a)
   // Peer B receives A's edit
@@ -54,18 +50,14 @@ test "two peers converge after two rounds of sync" {
   let peer_a = Peer(source_id, "")
   let peer_b = Peer(source_id, "")
   // Round 1: A types initial expression, B gets it
-  let changes1 = @text_change.ChangeSet(source_length=0, changes=[
-    @text_change.TextChange::ReplaceRange(start=0, delete_len=0, inserted="42"),
+  let changes1 = @text_change.ChangeSet::without_source(old_length=0, edits=[
+    @text_change.Edit::{ start: 0, end: 0, text: "42", },
   ])
   peer_a.apply(changes1)
   peer_b.apply(changes1)
   // Round 2: A extends, B gets it
-  let changes2 = @text_change.ChangeSet(source_length=2, changes=[
-    @text_change.TextChange::ReplaceRange(
-      start=2,
-      delete_len=0,
-      inserted=" + 1",
-    ),
+  let changes2 = @text_change.ChangeSet::without_source(old_length=2, edits=[
+    @text_change.Edit::{ start: 2, end: 2, text: " + 1", },
   ])
   peer_a.apply(changes2)
   peer_b.apply(changes2)
@@ -79,12 +71,8 @@ test "two peers converge after two rounds of sync" {
 test "tree_diff confirms incremental parse matches full reparse after sync" {
   let source_id = @diagnostic.SourceId("lambda-crdt-peer-tree-diff")
   let peer = Peer(source_id, "42")
-  let changes = @text_change.ChangeSet(source_length=2, changes=[
-    @text_change.TextChange::ReplaceRange(
-      start=2,
-      delete_len=0,
-      inserted=" + 1",
-    ),
+  let changes = @text_change.ChangeSet::without_source(old_length=2, edits=[
+    @text_change.Edit::{ start: 2, end: 2, text: " + 1", },
   ])
   peer.apply(changes)
   let full_term = try! @lambda.parse(source_id, peer.text)

@@ -85,8 +85,8 @@ fn idf_random_changes(
   s = idf_next_seed(s)
   if op == 0 || len == 0 {
     let start = idf_clamp(s.abs() % (len + 1), len)
-    let changes = try! @text_change.ChangeSet(source_length=len, changes=[
-      @text_change.TextChange::ReplaceRange(start~, delete_len=0, inserted=frag),
+    let changes = try! @text_change.ChangeSet::without_source(old_length=len, edits=[
+      @text_change.Edit::{ start, end: start, text: frag, },
     ])
     (changes, s)
   } else {
@@ -98,12 +98,12 @@ fn idf_random_changes(
     let from = if start0 <= end0 { start0 } else { end0 }
     let to = if start0 <= end0 { end0 } else { start0 }
     let inserted = if op == 1 { "" } else { frag }
-    let changes = try! @text_change.ChangeSet(source_length=len, changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=from,
-        delete_len=to - from,
-        inserted~,
-      ),
+    let changes = try! @text_change.ChangeSet::without_source(old_length=len, edits=[
+      @text_change.Edit::{
+        start: from,
+        end: from + (to - from),
+        text: inserted,
+      },
     ])
     (changes, s)
   }
@@ -179,14 +179,10 @@ test "differential-fast: malformed input sequences terminate" {
 
     // After malformed churn, parser should still recover on valid input.
     let repair = "x + 1"
-    let repair_changes = try! @text_change.ChangeSet(
-      source_length=source.length(),
-      changes=[
-        @text_change.TextChange::ReplaceRange(
-          start=0,
-          delete_len=source.length(),
-          inserted=repair,
-        ),
+    let repair_changes = try! @text_change.ChangeSet::without_source(
+      old_length=source.length(),
+      edits=[
+        @text_change.Edit::{ start: 0, end: source.length(), text: repair, },
       ],
     )
     let repaired_snap = try! parser.apply_changes(repair_changes)
@@ -247,8 +243,8 @@ fn idf_source_file_changes(
   s = idf_next_seed(s)
   if op == 0 || len == 0 {
     let start = idf_clamp(s.abs() % (len + 1), len)
-    let changes = try! @text_change.ChangeSet(source_length=len, changes=[
-      @text_change.TextChange::ReplaceRange(start~, delete_len=0, inserted=frag),
+    let changes = try! @text_change.ChangeSet::without_source(old_length=len, edits=[
+      @text_change.Edit::{ start, end: start, text: frag, },
     ])
     (changes, s)
   } else {
@@ -272,12 +268,12 @@ fn idf_source_file_changes(
       len,
     )
     let inserted = if op == 1 { "" } else { frag }
-    let changes = try! @text_change.ChangeSet(source_length=len, changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=from,
-        delete_len=to - from,
-        inserted~,
-      ),
+    let changes = try! @text_change.ChangeSet::without_source(old_length=len, edits=[
+      @text_change.Edit::{
+        start: from,
+        end: from + (to - from),
+        text: inserted,
+      },
     ])
     (changes, s)
   }

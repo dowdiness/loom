@@ -151,13 +151,10 @@ test "fuzz: incremental edit with raw byte streams" {
       if op == 0 || src_len == 0 {
         // Insert
         let pos = if src_len == 0 { 0 } else { seed.abs() % src_len }
-        let changes = @text_change.ChangeSet(source_length=src_len, changes=[
-          @text_change.TextChange::ReplaceRange(
-            start=pos,
-            delete_len=0,
-            inserted=frag,
-          ),
-        ])
+        let changes = @text_change.ChangeSet::without_source(
+          old_length=src_len,
+          edits=[@text_change.Edit::{ start: pos, end: pos, text: frag, }],
+        )
         let snap = parser.apply_changes(changes)
         current_source = snap.source
       } else if op == 1 && src_len > 0 {
@@ -165,13 +162,12 @@ test "fuzz: incremental edit with raw byte streams" {
         let start = seed.abs() % src_len
         seed = bf_next_seed(seed)
         let end = start + seed.abs() % (src_len - start + 1)
-        let changes = @text_change.ChangeSet(source_length=src_len, changes=[
-          @text_change.TextChange::ReplaceRange(
-            start~,
-            delete_len=end - start,
-            inserted="",
-          ),
-        ])
+        let changes = @text_change.ChangeSet::without_source(
+          old_length=src_len,
+          edits=[
+            @text_change.Edit::{ start, end: start + (end - start), text: "", },
+          ],
+        )
         let snap = parser.apply_changes(changes)
         current_source = snap.source
       } else if src_len > 0 {
@@ -179,13 +175,16 @@ test "fuzz: incremental edit with raw byte streams" {
         let start = seed.abs() % src_len
         seed = bf_next_seed(seed)
         let end = start + seed.abs() % (src_len - start + 1)
-        let changes = @text_change.ChangeSet(source_length=src_len, changes=[
-          @text_change.TextChange::ReplaceRange(
-            start~,
-            delete_len=end - start,
-            inserted=frag,
-          ),
-        ])
+        let changes = @text_change.ChangeSet::without_source(
+          old_length=src_len,
+          edits=[
+            @text_change.Edit::{
+              start,
+              end: start + (end - start),
+              text: frag,
+            },
+          ],
+        )
         let snap = parser.apply_changes(changes)
         current_source = snap.source
       }

@@ -90,12 +90,8 @@ test "attach_typecheck: edit flows through apply_edit (clean → error)" {
   let typed = @lambda.attach_typecheck(parser)
   inspect(typed.get().all_diagnostics.length(), content="0")
   parser.apply_changes(
-    @text_change.ChangeSet(source_length=5, changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=0,
-        delete_len=5,
-        inserted="x + 1",
-      ),
+    @text_change.ChangeSet::without_source(old_length=5, edits=[
+      @text_change.Edit::{ start: 0, end: 5, text: "x + 1", },
     ]),
   )
   let r = typed.get()

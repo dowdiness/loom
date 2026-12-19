@@ -314,15 +314,9 @@ fn quoted_ownership_assert_incremental_parity(
   // Insert a blank physical prefix; it does not alter the expected rendered blocks.
   let prefixed = "\n" + source
   apply_test_edit(parser, TestEdit::insert(0, 1), prefixed)
-  let prefix_change = @text_change.ChangeSet::ChangeSet(
-    source_length=source.length(),
-    changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=0,
-        delete_len=0,
-        inserted="\n",
-      ),
-    ],
+  let prefix_change = @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 0, end: 0, text: "\n", }],
   )
   syntax_parser.apply_changes(prefix_change)
   quoted_ownership_assert_syntax_clean(syntax_parser)
@@ -347,14 +341,14 @@ fn quoted_ownership_assert_incremental_parity(
       "  " +
       prefixed[ownership_start:].to_owned()
     apply_test_edit(parser, TestEdit::insert(ownership_start, 2), owned_source)
-    let owned_change = @text_change.ChangeSet::ChangeSet(
-      source_length=prefixed.length(),
-      changes=[
-        @text_change.TextChange::ReplaceRange(
-          start=ownership_start,
-          delete_len=0,
-          inserted="  ",
-        ),
+    let owned_change = @text_change.ChangeSet::without_source(
+      old_length=prefixed.length(),
+      edits=[
+        @text_change.Edit::{
+          start: ownership_start,
+          end: ownership_start,
+          text: "  ",
+        },
       ],
     )
     syntax_parser.apply_changes(owned_change)
@@ -378,14 +372,14 @@ fn quoted_ownership_assert_incremental_parity(
       TestEdit::delete(ownership_start, ownership_start + 2),
       restored_source,
     )
-    let restore_change = @text_change.ChangeSet::ChangeSet(
-      source_length=owned_source.length(),
-      changes=[
-        @text_change.TextChange::ReplaceRange(
-          start=ownership_start,
-          delete_len=2,
-          inserted="",
-        ),
+    let restore_change = @text_change.ChangeSet::without_source(
+      old_length=owned_source.length(),
+      edits=[
+        @text_change.Edit::{
+          start: ownership_start,
+          end: ownership_start + 2,
+          text: "",
+        },
       ],
     )
     syntax_parser.apply_changes(restore_change)
@@ -407,14 +401,10 @@ fn quoted_ownership_assert_incremental_parity(
         " " +
         prefixed[edit_start:].to_owned()
       apply_test_edit(parser, TestEdit::insert(edit_start, 1), wider)
-      let wide_change = @text_change.ChangeSet::ChangeSet(
-        source_length=prefixed.length(),
-        changes=[
-          @text_change.TextChange::ReplaceRange(
-            start=edit_start,
-            delete_len=0,
-            inserted=" ",
-          ),
+      let wide_change = @text_change.ChangeSet::without_source(
+        old_length=prefixed.length(),
+        edits=[
+          @text_change.Edit::{ start: edit_start, end: edit_start, text: " ", },
         ],
       )
       syntax_parser.apply_changes(wide_change)
@@ -437,14 +427,14 @@ fn quoted_ownership_assert_incremental_parity(
           TestEdit::delete(narrow_start, narrow_start + 2),
           narrower,
         )
-        let narrow_change = @text_change.ChangeSet::ChangeSet(
-          source_length=wider.length(),
-          changes=[
-            @text_change.TextChange::ReplaceRange(
-              start=narrow_start,
-              delete_len=2,
-              inserted="",
-            ),
+        let narrow_change = @text_change.ChangeSet::without_source(
+          old_length=wider.length(),
+          edits=[
+            @text_change.Edit::{
+              start: narrow_start,
+              end: narrow_start + 2,
+              text: "",
+            },
           ],
         )
         syntax_parser.apply_changes(narrow_change)
@@ -465,14 +455,14 @@ fn quoted_ownership_assert_incremental_parity(
           "  " +
           narrower[narrow_start:].to_owned()
         apply_test_edit(parser, TestEdit::insert(narrow_start, 2), restored)
-        let restore_change = @text_change.ChangeSet::ChangeSet(
-          source_length=narrower.length(),
-          changes=[
-            @text_change.TextChange::ReplaceRange(
-              start=narrow_start,
-              delete_len=0,
-              inserted="  ",
-            ),
+        let restore_change = @text_change.ChangeSet::without_source(
+          old_length=narrower.length(),
+          edits=[
+            @text_change.Edit::{
+              start: narrow_start,
+              end: narrow_start,
+              text: "  ",
+            },
           ],
         )
         syntax_parser.apply_changes(restore_change)
@@ -567,12 +557,8 @@ test "nested quoted fence edits preserve literal quote content" {
       source[start + 7:].to_owned()
     apply_test_edit(parser, TestEdit(start, 7, 6), changed)
     syntax_parser.apply_changes(
-      @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
-        @text_change.TextChange::ReplaceRange(
-          start~,
-          delete_len=7,
-          inserted="edited",
-        ),
+      @text_change.ChangeSet::without_source(old_length=source.length(), edits=[
+        @text_change.Edit::{ start, end: start + 7, text: "edited", },
       ]),
     )
     let fresh = @markdown.parse(changed, source_id~).root()
@@ -661,12 +647,8 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
       source[start + 4:].to_owned()
     apply_test_edit(parser, TestEdit(start, 4, 6), changed)
     syntax_parser.apply_changes(
-      @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
-        @text_change.TextChange::ReplaceRange(
-          start~,
-          delete_len=4,
-          inserted="edited",
-        ),
+      @text_change.ChangeSet::without_source(old_length=source.length(), edits=[
+        @text_change.Edit::{ start, end: start + 4, text: "edited", },
       ]),
     )
     let fresh = @markdown.parse(changed, source_id~).root()
@@ -847,12 +829,12 @@ test "review 967 body and ownership edits agree across parser APIs" {
         after,
       )
       syntax_parser.apply_changes(
-        @text_change.ChangeSet::ChangeSet(source_length=before.length(), changes=[
-          @text_change.TextChange::ReplaceRange(
-            start~,
-            delete_len=removed.length(),
-            inserted=added,
-          ),
+        @text_change.ChangeSet::without_source(old_length=before.length(), edits=[
+          @text_change.Edit::{
+            start,
+            end: start + removed.length(),
+            text: added,
+          },
         ]),
       )
       let fresh = @markdown.parse(after, source_id~).root()
@@ -902,12 +884,12 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
     source[body_start + 3:].to_owned()
   apply_test_edit(parser, TestEdit(body_start, 3, 3), body_edited)
   syntax_parser.apply_changes(
-    @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=body_start,
-        delete_len=3,
-        inserted="FOO",
-      ),
+    @text_change.ChangeSet::without_source(old_length=source.length(), edits=[
+      @text_change.Edit::{
+        start: body_start,
+        end: body_start + 3,
+        text: "FOO",
+      },
     ]),
   )
   check(
@@ -921,12 +903,12 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
     body_edited[ownership_start:].to_owned()
   apply_test_edit(parser, TestEdit::insert(ownership_start, 2), owned)
   syntax_parser.apply_changes(
-    @text_change.ChangeSet::ChangeSet(source_length=body_edited.length(), changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=ownership_start,
-        delete_len=0,
-        inserted="  ",
-      ),
+    @text_change.ChangeSet::without_source(old_length=body_edited.length(), edits=[
+      @text_change.Edit::{
+        start: ownership_start,
+        end: ownership_start,
+        text: "  ",
+      },
     ]),
   )
   check(
@@ -941,12 +923,12 @@ test "quoted list body edit then ownership edit and undo stays consumer-safe" {
     restored,
   )
   syntax_parser.apply_changes(
-    @text_change.ChangeSet::ChangeSet(source_length=owned.length(), changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=ownership_start,
-        delete_len=2,
-        inserted="",
-      ),
+    @text_change.ChangeSet::without_source(old_length=owned.length(), edits=[
+      @text_change.Edit::{
+        start: ownership_start,
+        end: ownership_start + 2,
+        text: "",
+      },
     ]),
   )
   check(
@@ -976,12 +958,12 @@ test "nested quoted list code at EOF invalidates on appended owned line" {
     appended,
   )
   syntax_parser.apply_changes(
-    @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=source.length(),
-        delete_len=0,
-        inserted=appended[source.length():].to_owned(),
-      ),
+    @text_change.ChangeSet::without_source(old_length=source.length(), edits=[
+      @text_change.Edit::{
+        start: source.length(),
+        end: source.length(),
+        text: appended[source.length():].to_owned(),
+      },
     ]),
   )
   let fresh = @markdown.parse(appended, source_id~).root()

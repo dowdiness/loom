@@ -98,8 +98,8 @@ test "json roles after syntax parser edit match fresh parse" {
   let updated = "{ \"name\": \"Bob\" }"
   let parser = @reactive.ReactiveParser(source, @json.json_language, source_id~)
   try! parser.apply_changes(
-    try! @text_change.ChangeSet(source_length=source.length(), changes=[
-      @text_change.ReplaceRange(start=11, delete_len=5, inserted="Bob"),
+    try! @text_change.ChangeSet::without_source(old_length=source.length(), edits=[
+      @text_change.Edit::{ start: 11, end: 16, text: "Bob", },
     ]),
   )
   let incremental_roles = @json.project_json_roles(

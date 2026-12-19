@@ -2,11 +2,7 @@
 fn inline_angle_ir_from_source(source : String) -> Node {
   let source_id = @diagnostic.SourceId("inline-angle-semantics")
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics=diagnostics,
-  )
+  from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
@@ -379,10 +375,7 @@ test "issue 894: multiline inline HTML preserves spelling and origins" {
             match html.node {
               InlineHtml(value, Some(origin)) => {
                 assert_eq(value, candidate)
-                assert_eq(
-                  origin,
-                  Origin(start=2, end=2 + candidate.length()),
-                )
+                assert_eq(origin, Origin(start=2, end=2 + candidate.length()))
               }
               _ => fail("multiline HTML did not retain typed IR ownership")
             }
@@ -476,4 +469,3 @@ test "issue 893: multiple autolinks deactivate one enclosing link label" {
   )
   assert_inline_angle_html(source, expected_html)
 }
-
