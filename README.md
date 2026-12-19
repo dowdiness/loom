@@ -15,8 +15,8 @@ Use MoonBit `1.0.0-rc1+3c0520448` to match CI. Clone with `--recursive` to fetch
 ```bash
 git clone --recursive https://github.com/dowdiness/loom.git && cd loom
 moon update                               # fetch the package registry index
-(cd core/loom && moon test)               # framework module (core/loom/)
-(cd grammars/lambda && moon test)         # reference lambda grammar
+cd core/loom && moon test               # framework module (core/loom/)
+cd grammars/lambda && moon test         # reference lambda grammar
 moon bench --release --target wasm-gc
 ```
 
