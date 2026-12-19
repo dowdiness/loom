@@ -48,10 +48,6 @@ fn ElementGroup::ElementGroup(
 }
 
 ///|
-/// True when this slot holds no elements (leading, trailing, or doubled
-/// separator).
-
-///|
 /// Number of elements in this group.
 pub fn ElementGroup::length(self : ElementGroup) -> Int32 {
   self.elements.length()
@@ -65,6 +61,8 @@ pub fn ElementGroup::at(self : ElementGroup, index : Int32) -> SyntaxElement {
 }
 
 ///|
+/// True when this slot holds no elements (leading, trailing, or doubled
+/// separator).
 pub fn ElementGroup::is_empty(self : ElementGroup) -> Bool {
   self.elements.length() == 0
 }

@@ -186,10 +186,8 @@ pub impl Eq for CstElement with fn equal(self, other) {
 }
 
 ///|
-/// Include a variant tag to reduce cross-variant collisions.
-/// This is intentionally different from element_hash():
-/// - element_hash() is used only for internal cached structural hashing in CstNode::new
-/// - Hash trait output adds a variant tag for safer external hash-table usage
+/// Variant-tagged structural hash, delegating to `element_hash` so `Token` and
+/// `Node` variants with identical raw hashes do not collide.
 pub impl Hash for CstElement with fn hash_combine(self, hasher) {
   hasher.combine_int(element_hash(self))
 }

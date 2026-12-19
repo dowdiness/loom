@@ -35,13 +35,13 @@ pub fn SyntaxToken::text(self : SyntaxToken) -> StringView {
 }
 
 ///|
-/// Show: compact form — "SyntaxToken@[start,end)"
 pub impl Hash for SyntaxToken with fn hash_combine(self, hasher) {
   hasher.combine_int(self.offset)
   hasher.combine_int(self.cst.hash)
 }
 
 ///|
+/// Show: compact form — "SyntaxToken@[start,end)"
 pub impl Show for SyntaxToken with fn output(self, logger) {
   logger.write_string("SyntaxToken@[")
   logger.write_string(self.start().to_string())

@@ -3,7 +3,7 @@
 // Three orthogonal operations:
 //   - `iter`: lazy depth-first pre-order stream for inspection, search, and early exit
 //   - `transform`: bottom-up structural reduction (`CstElement -> R`)
-//   - `map`: bottom-up structure-preserving rewrite (`CstElement -> CstElement`)
+//   - `rewrite`: bottom-up structure-preserving rewrite (`CstElement -> CstElement`)
 
 ///|
 /// Bottom-up structure-preserving transformation.
@@ -59,7 +59,7 @@ pub fn CstElement::iter(self : CstElement) -> Iter[CstElement] {
 }
 
 ///|
-/// Bottom-up structure-preserving map: transforms a `CstElement` into
+/// Bottom-up structure-preserving rewrite: transforms a `CstElement` into
 /// another `CstElement`.
 ///
 /// Children are recursively mapped first, then `f` is applied to the

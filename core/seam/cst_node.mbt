@@ -5,7 +5,7 @@
 ///
 /// - `children` is frozen after construction. Mutating it externally
 ///   invalidates the cached `text_len`, `hash`, and `token_count` fields,
-///   which are all computed once in `CstNode::new` and never recomputed.
+///   which are all computed once at construction time and never recomputed.
 ///   Treat `children` as a read-only sequence.
 ///
 /// - `hash` is a private cached collection hash derived from the metadata
