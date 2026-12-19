@@ -16,14 +16,10 @@ fn core_ownership_children_32() -> Array[CstElement] {
 ///|
 fn core_ownership_node_from_owned_children(
   children : Array[CstElement],
-) -> CstNode raise CstMetadataError {
+) -> CstNode raise SyntaxPolicyError {
   // Phase 0 intentionally uses the current no-copy constructor. Phase 2 may
   // change only this call to the package-private owned-child constructor.
-  CstNode::new_owned(
-    RawKind(20),
-    children,
-    policy=CstMetadataPolicy::unclassified(),
-  )
+  CstNode::new_owned(RawKind(20), children, policy=SyntaxPolicy())
 }
 
 ///|

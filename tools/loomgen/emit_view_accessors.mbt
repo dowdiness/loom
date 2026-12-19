@@ -84,7 +84,7 @@ fn emit_view_accessors(
       let (helper_name, raw_return_type) = match cardinality {
         ViewOne => ("required", "@seam.SyntaxNode")
         ViewOptional => ("optional", "@seam.SyntaxNode?")
-        ViewZeroOrMore => ("children_of_kind", "Iter[@seam.SyntaxNode]")
+        ViewZeroOrMore => ("children_of", "Iter[@seam.SyntaxNode]")
         ViewOneOrMore => ("required_many", "Array[@seam.SyntaxNode]")
       }
       b.write_string("\n///|\n")
@@ -124,8 +124,8 @@ fn emit_view_accessors(
         b.write_string(default_message)
         b.write_string(",\n) -> ")
         b.write_string(raw_return_type)
-        b.write_string(" raise @seam.ProjectionShapeError {\n")
-        b.write_string("  self.0.child_query(")
+        b.write_string(" raise @seam.CardinalityError {\n")
+        b.write_string("  self.0.query_children(")
         b.write_string(variant_name)
         b.write_string(").")
         b.write_string(helper_name)

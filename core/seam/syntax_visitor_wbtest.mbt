@@ -15,7 +15,7 @@ fn syntax_visitor_span_text(start : Int32, end : Int32) -> String {
 }
 
 ///|
-impl SyntaxMutVisitor for RecordingSyntaxVisitor with fn enter_node(self, node) {
+impl SyntaxVisitor for RecordingSyntaxVisitor with fn enter_node(self, node) {
   self.log.push(
     "enter:" +
     syntax_visitor_kind_text(node.kind()) +
@@ -28,7 +28,7 @@ impl SyntaxMutVisitor for RecordingSyntaxVisitor with fn enter_node(self, node) 
 }
 
 ///|
-impl SyntaxMutVisitor for RecordingSyntaxVisitor with fn exit_node(self, node) {
+impl SyntaxVisitor for RecordingSyntaxVisitor with fn exit_node(self, node) {
   self.log.push(
     "exit:" +
     syntax_visitor_kind_text(node.kind()) +
@@ -37,10 +37,7 @@ impl SyntaxMutVisitor for RecordingSyntaxVisitor with fn exit_node(self, node) {
 }
 
 ///|
-impl SyntaxMutVisitor for RecordingSyntaxVisitor with fn visit_token(
-  self,
-  token,
-) {
+impl SyntaxVisitor for RecordingSyntaxVisitor with fn visit_token(self, token) {
   self.log.push(
     "token:" +
     syntax_visitor_kind_text(token.kind()) +
@@ -59,12 +56,12 @@ fn syntax_visitor_token(kind : Int32, text : String) -> CstElement {
 fn syntax_visitor_node(
   kind : Int32,
   children : Array[CstElement],
-) -> CstElement raise CstMetadataError {
+) -> CstElement raise SyntaxPolicyError {
   Node(CstNode(RawKind(kind), children))
 }
 
 ///|
-test "SyntaxNode::accept_visitor walks source order" {
+test "SyntaxNode::walk walks source order" {
   let root = CstNode(RawKind(0), [
     syntax_visitor_token(1, "a"),
     syntax_visitor_node(2, [syntax_visitor_token(3, "b")]),
@@ -74,7 +71,7 @@ test "SyntaxNode::accept_visitor walks source order" {
   ])
   let visitor = RecordingSyntaxVisitor::{ log: [], skip_kind: None, }
 
-  SyntaxNode(root).accept_visitor(visitor)
+  SyntaxNode(root).walk(visitor)
 
   inspect(
     visitor.log.join("|"),
@@ -83,7 +80,7 @@ test "SyntaxNode::accept_visitor walks source order" {
 }
 
 ///|
-test "SyntaxNode::accept_visitor skips subtree when enter_node returns false" {
+test "SyntaxNode::walk skips subtree when enter_node returns false" {
   let root = CstNode(RawKind(0), [
     syntax_visitor_node(9, [syntax_visitor_token(1, "x")]),
     syntax_visitor_token(2, "y"),
@@ -93,7 +90,7 @@ test "SyntaxNode::accept_visitor skips subtree when enter_node returns false" {
     skip_kind: Some(RawKind(9)),
   }
 
-  SyntaxNode(root).accept_visitor(visitor)
+  SyntaxNode(root).walk(visitor)
 
   inspect(
     visitor.log.join("|"),
@@ -107,18 +104,18 @@ priv struct TokenOnlyVisitor {
 }
 
 ///|
-impl SyntaxMutVisitor for TokenOnlyVisitor with fn visit_token(self, token) {
+impl SyntaxVisitor for TokenOnlyVisitor with fn visit_token(self, token) {
   self.tokens.push(token.text().to_owned())
 }
 
 ///|
-test "SyntaxMutVisitor default hooks allow implementing only visit_token" {
+test "SyntaxVisitor default hooks allow implementing only visit_token" {
   let root = CstNode(RawKind(0), [
     syntax_visitor_token(1, "a"),
     syntax_visitor_node(2, [syntax_visitor_token(3, "b")]),
     syntax_visitor_token(4, "c"),
   ])
   let visitor = TokenOnlyVisitor::{ tokens: [], }
-  SyntaxNode(root).accept_visitor(visitor)
+  SyntaxNode(root).walk(visitor)
   inspect(visitor.tokens.join(","), content="a,b,c")
 }

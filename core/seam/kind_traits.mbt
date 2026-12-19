@@ -41,7 +41,7 @@ pub(open) trait AstView {
   fn end(Self) -> Int32 = _
   fn text(Self) -> String = _
   fn tight_span(Self) -> (Int32, Int32) = _
-  fn has_any_error(Self) -> Bool = _
+  fn contains_error(Self) -> Bool = _
 }
 
 ///|
@@ -65,6 +65,6 @@ impl AstView with fn tight_span(self) -> (Int32, Int32) {
 }
 
 ///|
-impl AstView with fn has_any_error(self) -> Bool {
-  self.syntax_node().has_any_error()
+impl AstView with fn contains_error(self) -> Bool {
+  self.syntax_node().contains_error()
 }

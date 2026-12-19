@@ -1,5 +1,5 @@
 ///|
-fn make_test_tree() -> CstElement raise CstMetadataError {
+fn make_test_tree() -> CstElement raise SyntaxPolicyError {
   let foo = CstToken::CstToken(RawKind(9), "foo")
   let ws = CstToken::CstToken(RawKind(11), " ")
   let one = CstToken::CstToken(RawKind(10), "1")
@@ -23,7 +23,7 @@ fn make_test_tree() -> CstElement raise CstMetadataError {
 ///|
 test "transform: reconstruct source text" {
   let tree = make_test_tree()
-  let result = tree.transform(token => token.text().to_owned(), (
+  let result = tree.transform(on_token=token => token.text().to_owned(), on_node=(
     _kind,
     children,
   ) => {
@@ -39,7 +39,7 @@ test "transform: reconstruct source text" {
 ///|
 test "transform: count nodes" {
   let tree = make_test_tree()
-  let result = tree.transform(_token => 1, (_kind, children) => {
+  let result = tree.transform(on_token=_token => 1, on_node=(_kind, children) => {
     let mut sum = 1
     for child in children {
       sum = sum + child
@@ -54,7 +54,10 @@ test "transform: count nodes" {
 test "transform: single token" {
   let tok = CstToken::CstToken(RawKind(9), "x")
   let elem = CstElement::Token(tok)
-  let result = elem.transform(t => t.text().to_owned(), (_k, _c) => "")
+  let result = elem.transform(on_token=t => t.text().to_owned(), on_node=(
+    _k,
+    _c,
+  ) => "")
   inspect(result, content="x")
 }
 
@@ -95,9 +98,9 @@ test "iter: empty node" {
 ///|
 test "map: identity preserves structure" {
   let tree = make_test_tree()
-  let mapped = tree.map(elem => elem)
+  let mapped = tree.rewrite(elem => elem)
   // Reconstruct source text to verify structure
-  let text = mapped.transform(token => token.text().to_owned(), (
+  let text = mapped.transform(on_token=token => token.text().to_owned(), on_node=(
     _kind,
     children,
   ) => {
@@ -112,7 +115,7 @@ test "map: identity preserves structure" {
   match mapped {
     Node(n) => {
       inspect(n.token_count, content="6")
-      inspect(n.has_any_error, content="false")
+      inspect(n.contains_error, content="false")
     }
     _ => ()
   }
@@ -121,7 +124,7 @@ test "map: identity preserves structure" {
 ///|
 test "map: transform tokens" {
   let tree = make_test_tree()
-  let mapped = tree.map(elem => {
+  let mapped = tree.rewrite(elem => {
     match elem {
       CstElement::Token(t) =>
         if t.kind == RawKind(9) { // Ident
@@ -132,7 +135,7 @@ test "map: transform tokens" {
       _ => elem
     }
   })
-  let text = mapped.transform(token => token.text().to_owned(), (
+  let text = mapped.transform(on_token=token => token.text().to_owned(), on_node=(
     _kind,
     children,
   ) => {
@@ -147,7 +150,7 @@ test "map: transform tokens" {
   match mapped {
     Node(n) => {
       inspect(n.token_count, content="6")
-      inspect(n.has_any_error, content="false")
+      inspect(n.contains_error, content="false")
     }
     _ => ()
   }
@@ -157,7 +160,7 @@ test "map: transform tokens" {
 test "map: single token" {
   let tok = CstToken::CstToken(RawKind(9), "x")
   let elem = CstElement::Token(tok)
-  let mapped = elem.map(e => {
+  let mapped = elem.rewrite(e => {
     match e {
       CstElement::Token(t) => CstElement::Token(CstToken::CstToken(t.kind, "y"))
       _ => e
@@ -172,7 +175,7 @@ test "map: single token" {
 ///|
 test "map: preserves receiver token classification" {
   let tree = make_test_tree()
-  let mapped = tree.map(elem => elem)
+  let mapped = tree.rewrite(elem => elem)
   match mapped {
     Node(n) => inspect(n.token_count, content="6")
     _ => ()
@@ -182,7 +185,7 @@ test "map: preserves receiver token classification" {
 ///|
 test "transform: empty node" {
   let node = CstNode(RawKind(20), [])
-  let result : Int32 = CstElement::Node(node).transform(_token => 1, (
+  let result : Int32 = CstElement::Node(node).transform(on_token=_token => 1, on_node=(
     _kind,
     children,
   ) => {
@@ -213,13 +216,13 @@ test "CstElement::transform supports fallible callbacks via raise?" {
   let mut caught = ""
   try {
     let _ = tree.transform(
-      tok => {
+      on_token=tok => {
         if tok.text() == "+" {
           raise StoppedAt("+")
         }
         tok.text().to_owned()
       },
-      (_kind, parts) => parts.join(""),
+      on_node=(_kind, parts) => parts.join(""),
     )
   } catch {
     StoppedAt(s) => caught = s

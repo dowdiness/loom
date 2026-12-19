@@ -2,10 +2,10 @@
 /// Session-scoped token intern table.
 ///
 /// Deduplicates CstToken objects by (kind, text): every call to
-/// intern_token with the same arguments returns a structurally equal token.
+/// intern with the same arguments returns a structurally equal token.
 ///
-/// Lifetime: own one Interner per parse session (e.g. per IncrementalParser).
-/// The GC collects the Interner and all its tokens when the owner is dropped.
+/// Lifetime: own one TokenInterner per parse session (e.g. per IncrementalParser).
+/// The GC collects the TokenInterner and all its tokens when the owner is dropped.
 /// Not thread-safe.
 ///
 /// Key design: two-level map (RawKind → (StringView → CstToken)).
@@ -15,13 +15,13 @@
 /// spans into that canonical text. This keeps global interners from retaining
 /// full historical source buffers when callers pass source-backed spans.
 ///
-struct Interner {
+struct TokenInterner {
   map : @hashmap.HashMap[RawKind, @hashmap.HashMap[StringView, CstToken]]
 }
 
 ///|
-/// Create a new empty Interner.
-pub fn Interner::Interner() -> Interner {
+/// Create a new empty TokenInterner.
+pub fn TokenInterner::TokenInterner() -> TokenInterner {
   { map: @hashmap.HashMap([]), }
 }
 
@@ -31,8 +31,8 @@ pub fn Interner::Interner() -> Interner {
 /// a token spanning that copy. On subsequent calls: returns the stored object
 /// (same heap reference). Hit path is zero-alloc — StringView lookup, no String
 /// materialization.
-pub fn[K : ToRawKind] Interner::intern_token(
-  self : Interner,
+pub fn[K : ToRawKind] TokenInterner::intern(
+  self : TokenInterner,
   kind : K,
   text : StringView,
 ) -> CstToken {
@@ -61,15 +61,20 @@ pub fn[K : ToRawKind] Interner::intern_token(
 
 ///|
 /// Number of distinct (kind, text) pairs currently interned.
-pub fn Interner::size(self : Interner) -> Int32 {
+pub fn TokenInterner::size(self : TokenInterner) -> Int32 {
   let mut total = 0
   self.map.each(fn(_kind, inner) { total = total + inner.length() })
   total
 }
 
 ///|
-/// Clear all interned tokens. The Interner can be reused after this call,
+/// Clear all interned tokens. The TokenInterner can be reused after this call,
 /// e.g. when starting a new document in a long-lived language server session.
-pub fn Interner::clear(self : Interner) -> Unit {
+pub fn TokenInterner::clear(self : TokenInterner) -> Unit {
   self.map.clear()
+}
+
+///|
+pub impl Default for TokenInterner with fn default() {
+  TokenInterner()
 }

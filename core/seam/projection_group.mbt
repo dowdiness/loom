@@ -1,5 +1,5 @@
 ///|
-/// One element slot produced by `SyntaxNode::element_groups_by`: the
+/// One element slot produced by `SyntaxNode::split_by`: the
 /// direct elements between two adjacent separator tokens, plus the slot's
 /// source span recorded while the separators were still visible.
 ///
@@ -50,6 +50,21 @@ fn ElementGroup::ElementGroup(
 ///|
 /// True when this slot holds no elements (leading, trailing, or doubled
 /// separator).
+
+///|
+/// Number of elements in this group.
+pub fn ElementGroup::length(self : ElementGroup) -> Int32 {
+  self.elements.length()
+}
+
+///|
+/// Return the element at `index` in this group.
+#alias("_[_]")
+pub fn ElementGroup::at(self : ElementGroup, index : Int32) -> SyntaxElement {
+  self.elements[index]
+}
+
+///|
 pub fn ElementGroup::is_empty(self : ElementGroup) -> Bool {
   self.elements.length() == 0
 }
@@ -69,10 +84,10 @@ pub fn ElementGroup::iter(self : ElementGroup) -> Iter[SyntaxElement] {
 /// (leading, trailing, and doubled separators). Separator tokens themselves
 /// appear in no group, and only *tokens* of the separator kind split — nodes
 /// sharing the raw kind do not. Tokens classified as trivia by this node's
-/// `CstMetadataPolicy` are excluded unless `include_trivia=true`. Each group
+/// `SyntaxPolicy` are excluded unless `include_trivia=true`. Each group
 /// also records its slot span, computed during the separator walk so that
 /// empty slots stay diagnosable.
-pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
+pub fn[K : ToRawKind] SyntaxNode::split_by(
   self : SyntaxNode,
   separator : K,
   include_trivia~ : Bool = false,
@@ -111,7 +126,7 @@ pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
 ///|
 /// Query tokens of `kind` within this group for iteration or cardinality
 /// validation.
-pub fn[K : ToRawKind] ElementGroup::token_query(
+pub fn[K : ToRawKind] ElementGroup::query_tokens(
   self : ElementGroup,
   kind : K,
 ) -> ElementQuery[SyntaxToken] {
@@ -127,7 +142,7 @@ pub fn[K : ToRawKind] ElementGroup::token_query(
 ///|
 /// Query child nodes of `kind` within this group for iteration or cardinality
 /// validation.
-pub fn[K : ToRawKind] ElementGroup::child_query(
+pub fn[K : ToRawKind] ElementGroup::query_children(
   self : ElementGroup,
   kind : K,
 ) -> ElementQuery[SyntaxNode] {

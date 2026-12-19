@@ -1,5 +1,5 @@
 ///|
-let event_test_policy : CstMetadataPolicy = CstMetadataPolicy::unclassified()
+let event_test_policy : SyntaxPolicy = SyntaxPolicy()
 
 ///|
 fn build_test_tree(
@@ -14,7 +14,7 @@ fn build_test_tree(
 ///|
 fn build_test_tree_interned(
   root_kind : RawKind,
-  interner : Interner,
+  interner : TokenInterner,
   emit : (TreeBuilder) -> Unit raise TreeBuilderError,
 ) -> CstNode raise {
   let builder = TreeBuilder(
@@ -45,8 +45,8 @@ test "TreeBuilder: token keeps source span" {
   match root.children[0] {
     CstElement::Token(tok) => {
       inspect(physical_equal(tok.source, source), content="true")
-      inspect(tok.start_offset(), content="4")
-      inspect(tok.end_offset(), content="5")
+      inspect(tok.start, content="4")
+      inspect(tok.end, content="5")
       inspect(tok.text(), content="x")
       inspect(tok.is_source_backed(), content="true")
     }
@@ -57,7 +57,7 @@ test "TreeBuilder: token keeps source span" {
 ///|
 test "TreeBuilder: synthetic zero-width token records non-source provenance" {
   let root = build_test_tree(RawKind(22), builder => {
-    builder.synthetic_zero_width_token(RawKind(9))
+    builder.placeholder_token(RawKind(9))
   })
   match root.children[0] {
     CstElement::Token(tok) => {
@@ -106,7 +106,7 @@ test "TreeBuilder: identical leaves have distinct structural positions" {
   })
   let syntax = SyntaxNode(cst)
   let spans = syntax
-    .deep_tokens()
+    .all_tokens()
     .map(token => (token.start(), token.end()))
     .to_array()
   assert_eq(spans, [(0, 1), (1, 2)])
@@ -121,7 +121,7 @@ test "TreeBuilder: equal empty text does not erase token provenance" {
       if is_source_backed {
         builder.token(RawKind(9), "")
       } else {
-        builder.synthetic_zero_width_token(RawKind(9))
+        builder.placeholder_token(RawKind(9))
       }
       builder.finish_node()
     }
@@ -140,7 +140,7 @@ test "TreeBuilder: equal empty text does not erase token provenance" {
 
 ///|
 test "TreeBuilder (Full): token provenance prevents node collapse" {
-  let interner = Interner()
+  let interner = TokenInterner()
   let node_interner = NodeInterner()
   let source_builder = TreeBuilder(
     RawKind(0),
@@ -156,7 +156,7 @@ test "TreeBuilder (Full): token provenance prevents node collapse" {
     interning=Full(interner, node_interner),
   )
   synthetic_builder.start_node(RawKind(1))
-  synthetic_builder.synthetic_zero_width_token(RawKind(9))
+  synthetic_builder.placeholder_token(RawKind(9))
   synthetic_builder.finish_node()
   let source_tree = source_builder.finish()
   let synthetic_tree = synthetic_builder.finish()
@@ -188,8 +188,8 @@ test "TreeBuilder: reuse_node copies token backing source" {
         CstElement::Token(tok) => {
           inspect(tok.text(), content="keep")
           inspect(tok.source, content="keep")
-          inspect(tok.start_offset(), content="0")
-          inspect(tok.end_offset(), content="4")
+          inspect(tok.start, content="0")
+          inspect(tok.end, content="4")
         }
         _ => abort("expected token")
       }
@@ -201,8 +201,8 @@ test "TreeBuilder: reuse_node copies token backing source" {
 test "TreeBuilder: reuse_node accepts equivalent metadata policy" {
   let ws = RawKind(0)
   let id = RawKind(1)
-  let reused_policy = CstMetadataPolicy([ws])
-  let build_policy = CstMetadataPolicy([ws, ws])
+  let reused_policy = SyntaxPolicy(trivia_kinds=[ws])
+  let build_policy = SyntaxPolicy(trivia_kinds=[ws, ws])
   let reused = CstNode(
     RawKind(2),
     [
@@ -289,7 +289,7 @@ test "TreeBuilder (Tokens): structurally equal to Disabled" {
     builder.token(tok_kind, "x")
     builder.finish_node()
   })
-  let interner = Interner()
+  let interner = TokenInterner()
   let interned = build_test_tree_interned(root_kind, interner, builder => {
     builder.start_node(node_kind)
     builder.token(tok_kind, "x")
@@ -301,10 +301,10 @@ test "TreeBuilder (Tokens): structurally equal to Disabled" {
 
 ///|
 test "TreeBuilder (Full): identical subtrees share canonical reference" {
-  let interner = Interner()
+  let interner = TokenInterner()
   let ni = NodeInterner()
   let ws = RawKind(99)
-  let policy = CstMetadataPolicy([ws])
+  let policy = SyntaxPolicy(trivia_kinds=[ws])
   let root_kind = RawKind(0)
   let b1 = TreeBuilder(root_kind, policy~, interning=Full(interner, ni))
   b1.token(RawKind(1), "x")
@@ -320,7 +320,7 @@ test "TreeBuilder (Full): identical subtrees share canonical reference" {
 test "TreeBuilder (Tokens): interner size bounded by vocabulary" {
   let root_kind = RawKind(0)
   let tok_kind = RawKind(1)
-  let interner = Interner()
+  let interner = TokenInterner()
   let _ = build_test_tree_interned(root_kind, interner, builder => {
     for _ in 0..<100 {
       builder.token(tok_kind, "x")
@@ -402,7 +402,7 @@ test "TreeBuilder handles empty children" {
 
 ///|
 test "TreeBuilder: reuse_node shares detached node in O(1) for Disabled and Tokens" {
-  let interner = Interner()
+  let interner = TokenInterner()
   let initial = build_test_tree_interned(RawKind(0), interner, builder => {
     builder.start_node(RawKind(1))
     builder.token(RawKind(9), "keep")
@@ -444,7 +444,7 @@ test "TreeBuilder: reuse_node detaches source-sliced node from old buffer" {
   )
   inspect(non_detached.detached, content="false")
 
-  let interner = Interner()
+  let interner = TokenInterner()
   let rebuilt = build_test_tree_interned(RawKind(0), interner, builder => {
     builder.reuse_node(non_detached)
   })

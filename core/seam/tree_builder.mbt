@@ -6,10 +6,15 @@
 pub(all) enum Interning {
   /// No interning; tokens keep their source-backed `StringView`s.
   Disabled
-  /// Deduplicate all source-backed tokens through the provided `Interner`.
-  Tokens(Interner)
-  /// Deduplicate both tokens (`Interner`) and interior/root nodes (`NodeInterner`).
-  Full(Interner, NodeInterner)
+  /// Deduplicate all source-backed tokens through the provided `TokenInterner`.
+  Tokens(TokenInterner)
+  /// Deduplicate both tokens (`TokenInterner`) and interior/root nodes (`NodeInterner`).
+  Full(TokenInterner, NodeInterner)
+}
+
+///|
+pub impl Default for Interning with fn default() {
+  Disabled
 }
 
 ///|
@@ -24,7 +29,7 @@ priv struct OpenFrame {
 /// element buffer without buffering an intermediate event array.
 struct TreeBuilder {
   root_kind : RawKind
-  policy : CstMetadataPolicy
+  policy : SyntaxPolicy
   interning : Interning
   mut children : Array[CstElement]
   frames : Array[OpenFrame]
@@ -34,7 +39,7 @@ struct TreeBuilder {
 /// Create a new streaming `TreeBuilder` for an implicit root node of `root_kind`.
 pub fn[K : ToRawKind] TreeBuilder::TreeBuilder(
   root_kind : K,
-  policy~ : CstMetadataPolicy,
+  policy~ : SyntaxPolicy = Default::default(),
   interning~ : Interning = Disabled,
 ) -> TreeBuilder {
   {
@@ -55,7 +60,7 @@ fn TreeBuilder::build_node(
   let node = CstNode::new_owned_validated(kind, children, policy=self.policy)
   match self.interning {
     Disabled | Tokens(_) => node
-    Full(_, node_interner) => node_interner.intern_node(node)
+    Full(_, node_interner) => node_interner.intern(node)
   }
 }
 
@@ -72,7 +77,7 @@ fn TreeBuilder::rebuild_subtree(
           match self.interning {
             Disabled => CstToken::CstToken(t.kind, t.text().to_owned())
             Tokens(interner) | Full(interner, _) =>
-              interner.intern_token(t.kind, t.text())
+              interner.intern(t.kind, t.text())
           }
         } else {
           CstToken::synthetic_zero_width(t.kind)
@@ -142,8 +147,7 @@ pub fn[K : ToRawKind] TreeBuilder::token(
   let raw_kind = K::to_raw(kind)
   let token = match self.interning {
     Disabled => CstToken::CstToken(raw_kind, text)
-    Tokens(interner) | Full(interner, _) =>
-      interner.intern_token(raw_kind, text)
+    Tokens(interner) | Full(interner, _) => interner.intern(raw_kind, text)
   }
   self.children.push(CstElement::Token(token))
 }
@@ -155,7 +159,7 @@ pub fn[K : ToRawKind] TreeBuilder::token(
 /// position is at a source boundary. Keeping that provenance lets parser-owned
 /// CST reuse distinguish them from lexer-owned zero-width tokens such as ASI or
 /// indentation markers.
-pub fn[K : ToRawKind] TreeBuilder::synthetic_zero_width_token(
+pub fn[K : ToRawKind] TreeBuilder::placeholder_token(
   self : TreeBuilder,
   kind : K,
 ) -> Unit {
@@ -196,9 +200,7 @@ pub fn TreeBuilder::finish(
   self : TreeBuilder,
 ) -> CstNode raise TreeBuilderError {
   guard self.frames.is_empty() else {
-    raise TreeBuilderError::UnbalancedStart(
-      missing_finishes=self.frames.length(),
-    )
+    raise TreeBuilderError::UnbalancedStart(unclosed_nodes=self.frames.length())
   }
   let children = self.children
   self.children = []

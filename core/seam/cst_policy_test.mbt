@@ -1,6 +1,6 @@
 ///|
 test "CstNode public construction copies children and exposes read-only metadata" {
-  let policy = @seam.CstMetadataPolicy([@seam.RawKind(2)])
+  let policy = @seam.SyntaxPolicy(trivia_kinds=[@seam.RawKind(2)])
   let children : Array[@seam.CstElement] = [
     Token(@seam.CstToken::CstToken(@seam.RawKind(1), "x")),
   ]
@@ -9,7 +9,7 @@ test "CstNode public construction copies children and exposes read-only metadata
   assert_eq(node.kind(), @seam.RawKind(10))
   assert_eq(node.text_len(), 1)
   assert_eq(node.token_count(), 1)
-  assert_false(node.has_any_error())
+  assert_false(node.contains_error())
   assert_eq(node.elements().length(), 1)
   assert_eq(node.elements()[0].kind(), @seam.RawKind(1))
 }
@@ -18,8 +18,8 @@ test "CstNode public construction copies children and exposes read-only metadata
 fn expect_policy_failure(run : () -> Unit raise) -> Unit raise {
   let mut caught = false
   try run() catch {
-    @seam.CstMetadataError::PolicyMismatch => caught = true
-    _ => fail("expected CstMetadataError::PolicyMismatch")
+    @seam.SyntaxPolicyError::PolicyMismatch => caught = true
+    _ => fail("expected SyntaxPolicyError::PolicyMismatch")
   } noraise {
     _ => ()
   }
@@ -30,18 +30,18 @@ fn expect_policy_failure(run : () -> Unit raise) -> Unit raise {
 test "equivalent policies compose while role-swapped policies fail" {
   let error_kind : @seam.RawKind = @seam.RawKind(90)
   let incomplete_kind : @seam.RawKind = @seam.RawKind(91)
-  let child_policy = @seam.CstMetadataPolicy(
-    [@seam.RawKind(3), @seam.RawKind(1), @seam.RawKind(3)],
+  let child_policy = @seam.SyntaxPolicy(
+    trivia_kinds=[@seam.RawKind(3), @seam.RawKind(1), @seam.RawKind(3)],
     error_kind~,
     incomplete_kind~,
   )
-  let equivalent = @seam.CstMetadataPolicy(
-    [@seam.RawKind(1), @seam.RawKind(3)],
+  let equivalent = @seam.SyntaxPolicy(
+    trivia_kinds=[@seam.RawKind(1), @seam.RawKind(3)],
     error_kind~,
     incomplete_kind~,
   )
-  let swapped = @seam.CstMetadataPolicy(
-    [@seam.RawKind(1), @seam.RawKind(3)],
+  let swapped = @seam.SyntaxPolicy(
+    trivia_kinds=[@seam.RawKind(1), @seam.RawKind(3)],
     error_kind=incomplete_kind,
     incomplete_kind=error_kind,
   )
@@ -65,20 +65,20 @@ test "equivalent policies compose while role-swapped policies fail" {
 ///|
 test "trivia and error classification axes overlap" {
   let signal : @seam.RawKind = @seam.RawKind(7)
-  let policy = @seam.CstMetadataPolicy([signal], error_kind=signal)
+  let policy = @seam.SyntaxPolicy(trivia_kinds=[signal], error_kind=signal)
   let node = @seam.CstNode(
     @seam.RawKind(1),
     [@seam.CstElement::Token(@seam.CstToken::CstToken(signal, "?"))],
     policy~,
   )
   assert_eq(node.token_count(), 0)
-  assert_true(node.has_any_error())
+  assert_true(node.contains_error())
 }
 
 ///|
 test "replacement and map preserve the receiver metadata domain" {
-  let receiver_policy = @seam.CstMetadataPolicy([@seam.RawKind(8)])
-  let foreign_policy = @seam.CstMetadataPolicy([@seam.RawKind(9)])
+  let receiver_policy = @seam.SyntaxPolicy(trivia_kinds=[@seam.RawKind(8)])
+  let foreign_policy = @seam.SyntaxPolicy(trivia_kinds=[@seam.RawKind(9)])
   let receiver = @seam.CstNode(
     @seam.RawKind(1),
     [@seam.CstElement::Token(@seam.CstToken::CstToken(@seam.RawKind(2), "x"))],
@@ -86,7 +86,7 @@ test "replacement and map preserve the receiver metadata domain" {
   )
   let foreign = @seam.CstNode(@seam.RawKind(3), [], policy=foreign_policy)
   expect_policy_failure(() => {
-    let _ = @seam.CstElement::Node(receiver).map(_ => {
+    let _ = @seam.CstElement::Node(receiver).rewrite(_ => {
       @seam.CstElement::Node(foreign)
     })
   })
@@ -95,14 +95,14 @@ test "replacement and map preserve the receiver metadata domain" {
 
 ///|
 test "TreeBuilder::reuse_node rejects foreign policy without mutating interners" {
-  let source_policy = @seam.CstMetadataPolicy([@seam.RawKind(8)])
-  let foreign_policy = @seam.CstMetadataPolicy([@seam.RawKind(9)])
+  let source_policy = @seam.SyntaxPolicy(trivia_kinds=[@seam.RawKind(8)])
+  let foreign_policy = @seam.SyntaxPolicy(trivia_kinds=[@seam.RawKind(9)])
   let reused = @seam.CstNode(
     @seam.RawKind(2),
     [@seam.CstElement::Token(@seam.CstToken::CstToken(@seam.RawKind(3), "x"))],
     policy=source_policy,
   )
-  let interner = @seam.Interner()
+  let interner = @seam.TokenInterner()
   let node_interner = @seam.NodeInterner()
   for
     interning in [
@@ -139,12 +139,12 @@ test "TreeBuilder::reuse_node rejects foreign policy without mutating interners"
 }
 
 ///|
-test "CstMetadataPolicy exposes read-only fields and CstNode::policy" {
+test "SyntaxPolicy exposes read-only fields and CstNode::policy" {
   let ws = @seam.RawKind(10)
   let err_k = @seam.RawKind(11)
   let inc_k = @seam.RawKind(12)
-  let policy = @seam.CstMetadataPolicy(
-    [ws],
+  let policy = @seam.SyntaxPolicy(
+    trivia_kinds=[ws],
     error_kind=err_k,
     incomplete_kind=inc_k,
   )

@@ -7,7 +7,7 @@ Storing absolute offsets inside syntax tree nodes breaks sharing whenever earlie
 
 ## Green Trees (`CstNode`)
 
-A `@seam.CstNode` stores only intrinsic facts of its subtree: `kind()`, cumulative UTF-16 `text_len()`, non-trivia `token_count()`, `has_any_error()`, children, and a structural hash.
+A `@seam.CstNode` stores only intrinsic facts of its subtree: `kind()`, cumulative UTF-16 `text_len()`, non-trivia `token_count()`, `contains_error()`, children, and a structural hash.
 
 Because offsets are absent, two subtrees with identical tokens compare equal (`Eq`) and hash equal (`Hash`) even from different positions or buffers. When a node has more than eight direct children, `CstNode` caches cumulative child end offsets so offset lookups run in $O(\log B)$.
 
@@ -19,20 +19,20 @@ Wrapping a green root in `@seam.SyntaxNode(cst)` anchors it at UTF-16 offset `0`
 
 Common cursor and span queries:
 
-- `find_at(offset)` — tightest node covering `offset`, or `None` when out of bounds.
-- `token_at_offset(offset)` — `@seam.TokenAtOffset` (`None`, `Single(tok)`, or `Between(left, right)`).
-- `tight_span()` — trims leading and trailing trivia classified by the tree's `CstMetadataPolicy`.
+- `node_at(offset)` — tightest node covering `offset`, or `None` when out of bounds.
+- `token_at(offset)` — `@seam.TokenAtOffset` (`None`, `Single(tok)`, or `Between(left, right)`).
+- `tight_span()` — trims leading and trailing trivia classified by the tree's `SyntaxPolicy`.
 
 ## Edge Cases and Advanced Details
 
-### Metadata Domains (`CstMetadataPolicy`)
+### Metadata Domains (`SyntaxPolicy`)
 
-`token_count()` and `has_any_error()` depend on which kinds count as trivia or errors. `@seam.CstMetadataPolicy` fixes those sets up front. Policies match by value semantics (the unordered trivia set plus error/incomplete kinds), not by object identity. Splicing a node from another domain raises `@seam.TreeBuilderError::ReusePolicyMismatch`. Pass `CstMetadataPolicy::unclassified()` for language-agnostic trees.
+`token_count()` and `contains_error()` depend on which kinds count as trivia or errors. `@seam.SyntaxPolicy` fixes those sets up front. Policies match by value semantics (the unordered trivia set plus error/incomplete kinds), not by object identity. Splicing a node from another domain raises `@seam.TreeBuilderError::ReusePolicyMismatch`. Pass `SyntaxPolicy()` for language-agnostic trees.
 
 ### Source-Backed vs. Synthetic Tokens
 
 - **Source-backed tokens** slice the input string (`is_source_backed() == true`).
-- **Synthetic zero-width tokens** come from `TreeBuilder::synthetic_zero_width_token` during recovery (`is_source_backed() == false`), keeping them distinct from real zero-width lexer tokens.
+- **Synthetic zero-width tokens** come from `TreeBuilder::placeholder_token` during recovery (`is_source_backed() == false`), keeping them distinct from real zero-width lexer tokens.
 
 With `Interning::Tokens`, two identical `";"` tokens share one `CstToken`, so `CstToken::start_offset()` points to whichever slice was interned first. Always read document offsets from `SyntaxNode` or `SyntaxToken`.
 
@@ -40,5 +40,5 @@ With `Interning::Tokens`, two identical `";"` tokens share one `CstToken`, so `C
 
 When lowering a CST into an AST or IR:
 
-- `child_query(kind)` / `token_query(kind)` returns an `@seam.ElementQuery` (`required`, `optional`, `required_many`, `expect_none`) that raises `@seam.ProjectionShapeError` if the CST shape changes unexpectedly.
-- `element_groups_by(separator_kind, include_trivia?)` splits delimited lists into `N + 1` `@seam.ElementGroup` slots around `N` separators, excluding policy trivia by default and preserving empty slots for diagnostics.
+- `query_children(kind)` / `query_tokens(kind)` returns an `@seam.ElementQuery` (`expect_one`, `expect_optional`, `expect_many`, `expect_none`) that raises `@seam.CardinalityError` if the CST shape changes unexpectedly.
+- `split_by(separator_kind, include_trivia?)` splits delimited lists into `N + 1` `@seam.ElementGroup` slots around `N` separators, excluding policy trivia by default and preserving empty slots for diagnostics.

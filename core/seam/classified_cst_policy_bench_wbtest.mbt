@@ -5,8 +5,8 @@
 test "classified CST: package-owned construction from 32 token children" (
   b : @bench.T,
 ) {
-  let policy = CstMetadataPolicy(
-    [RawKind(1), RawKind(2), RawKind(3)],
+  let policy = SyntaxPolicy(
+    trivia_kinds=[RawKind(1), RawKind(2), RawKind(3)],
     error_kind=RawKind(4),
     incomplete_kind=RawKind(5),
   )
@@ -20,8 +20,8 @@ test "classified CST: package-owned construction from 32 token children" (
 test "classified CST: package-owned construction from 32 node children" (
   b : @bench.T,
 ) {
-  let policy = CstMetadataPolicy(
-    [RawKind(1), RawKind(2), RawKind(3)],
+  let policy = SyntaxPolicy(
+    trivia_kinds=[RawKind(1), RawKind(2), RawKind(3)],
     error_kind=RawKind(4),
     incomplete_kind=RawKind(5),
   )

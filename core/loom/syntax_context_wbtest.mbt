@@ -98,7 +98,10 @@ fn make_lookahead_test_ctx(
       diagnostics: lex.diagnostics,
     },
     64,
-    @seam.CstMetadataPolicy([@seam.RawKind(1)], error_kind=@seam.RawKind(14)),
+    @seam.SyntaxPolicy(
+      trivia_kinds=[@seam.RawKind(1)],
+      error_kind=@seam.RawKind(14),
+    ),
     [@seam.RawKind(1)],
     @seam.RawKind(3),
   )

@@ -1,7 +1,7 @@
 ///|
 /// Kind of direct child element being validated by projection shape queries.
 #derive(Debug, Eq)
-pub(all) enum ProjectionShapeElement {
+pub(all) enum ElementKind {
   Token
   Child
 }
@@ -9,10 +9,10 @@ pub(all) enum ProjectionShapeElement {
 ///|
 /// Cardinality expected by a projection shape query.
 #derive(Debug, Eq)
-pub(all) enum ProjectionShapeExpectation {
+pub(all) enum Cardinality {
   Zero
-  Optional
-  One
+  AtMostOne
+  ExactlyOne
   AtLeastOne
 }
 
@@ -24,17 +24,28 @@ pub(all) enum ProjectionShapeExpectation {
 /// range to underline: the matched direct elements when present, or the scope's
 /// whole range when the expected element is missing.
 #derive(Debug, Eq)
-pub(all) suberror ProjectionShapeError {
-  ProjectionShapeError(
+pub(all) suberror CardinalityError {
+  CardinalityError(
     message~ : String,
     node_kind~ : RawKind,
     target_kind~ : RawKind,
-    element~ : ProjectionShapeElement,
-    expectation~ : ProjectionShapeExpectation,
+    element_kind~ : ElementKind,
+    expected~ : Cardinality,
     actual~ : Int32,
     start~ : Int32,
     end~ : Int32,
   )
+}
+
+///|
+pub impl Show for CardinalityError with fn output(self, logger) {
+  let CardinalityError(message~, start~, end~, ..) = self
+  logger.write_string(message)
+  logger.write_string(" @[")
+  logger.write_string(start.to_string())
+  logger.write_string(",")
+  logger.write_string(end.to_string())
+  logger.write_string(")")
 }
 
 ///|
@@ -73,7 +84,7 @@ fn open_token_iter(
   target_kind : RawKind,
 ) -> Iter[SyntaxToken] {
   match scope {
-    NodeScope(node) => node.tokens_of_kind(target_kind)
+    NodeScope(node) => node.tokens_of(target_kind)
     GroupScope(group) =>
       group.elements
       .iter()
@@ -92,7 +103,7 @@ fn open_node_iter(
   target_kind : RawKind,
 ) -> Iter[SyntaxNode] {
   match scope {
-    NodeScope(node) => node.children_of_kind(target_kind)
+    NodeScope(node) => node.children_of(target_kind)
     GroupScope(group) =>
       group.elements
       .iter()
@@ -151,7 +162,7 @@ fn[T] CardinalityScan::scan(
 struct ElementQuery[T] {
   scope : QueryScope
   target_kind : RawKind
-  element : ProjectionShapeElement
+  element : ElementKind
   open_iter : (QueryScope, RawKind) -> Iter[T]
   span_of : (T) -> (Int32, Int32)
 }
@@ -165,18 +176,18 @@ pub fn[T] ElementQuery::iter(self : ElementQuery[T]) -> Iter[T] {
 ///|
 fn[T] ElementQuery::shape_error(
   self : ElementQuery[T],
-  expectation : ProjectionShapeExpectation,
+  expectation : Cardinality,
   actual : Int32,
   span? : (Int32, Int32),
   message~ : String,
-) -> ProjectionShapeError {
+) -> CardinalityError {
   let (start, end) = span.unwrap_or((self.scope.start(), self.scope.end()))
-  ProjectionShapeError(
+  CardinalityError(
     message~,
     node_kind=self.scope.node_kind(),
     target_kind=self.target_kind,
-    element=self.element,
-    expectation~,
+    element_kind=self.element,
+    expected=expectation,
     actual~,
     start~,
     end~,
@@ -188,7 +199,7 @@ fn[T] ElementQuery::shape_error(
 pub fn[T] ElementQuery::expect_none(
   self : ElementQuery[T],
   message~ : String,
-) -> Unit raise ProjectionShapeError {
+) -> Unit raise CardinalityError {
   match CardinalityScan::scan(self.iter(), self.span_of) {
     Empty => ()
     One(item) =>
@@ -200,38 +211,38 @@ pub fn[T] ElementQuery::expect_none(
 
 ///|
 /// Accept zero or one matched direct element; reject two or more.
-pub fn[T] ElementQuery::optional(
+pub fn[T] ElementQuery::expect_optional(
   self : ElementQuery[T],
   message~ : String,
-) -> T? raise ProjectionShapeError {
+) -> T? raise CardinalityError {
   match CardinalityScan::scan(self.iter(), self.span_of) {
     Empty => None
     One(item) => Some(item)
     Many(count~, start~, end~) =>
-      raise self.shape_error(Optional, count, span=(start, end), message~)
+      raise self.shape_error(AtMostOne, count, span=(start, end), message~)
   }
 }
 
 ///|
 /// Require exactly one matched direct element.
-pub fn[T] ElementQuery::required(
+pub fn[T] ElementQuery::expect_one(
   self : ElementQuery[T],
   message~ : String,
-) -> T raise ProjectionShapeError {
+) -> T raise CardinalityError {
   match CardinalityScan::scan(self.iter(), self.span_of) {
     One(item) => item
-    Empty => raise self.shape_error(One, 0, message~)
+    Empty => raise self.shape_error(ExactlyOne, 0, message~)
     Many(count~, start~, end~) =>
-      raise self.shape_error(One, count, span=(start, end), message~)
+      raise self.shape_error(ExactlyOne, count, span=(start, end), message~)
   }
 }
 
 ///|
 /// Require at least one matched direct element, preserving source order.
-pub fn[T] ElementQuery::required_many(
+pub fn[T] ElementQuery::expect_many(
   self : ElementQuery[T],
   message~ : String,
-) -> Array[T] raise ProjectionShapeError {
+) -> Array[T] raise CardinalityError {
   let matches = self.iter().to_array()
   guard !matches.is_empty() else {
     raise self.shape_error(AtLeastOne, 0, message~)
@@ -242,7 +253,7 @@ pub fn[T] ElementQuery::required_many(
 ///|
 /// Query direct tokens of `kind` within this node for iteration or cardinality
 /// validation.
-pub fn[K : ToRawKind] SyntaxNode::token_query(
+pub fn[K : ToRawKind] SyntaxNode::query_tokens(
   self : SyntaxNode,
   kind : K,
 ) -> ElementQuery[SyntaxToken] {
@@ -258,7 +269,7 @@ pub fn[K : ToRawKind] SyntaxNode::token_query(
 ///|
 /// Query direct child nodes of `kind` within this node for iteration or
 /// cardinality validation.
-pub fn[K : ToRawKind] SyntaxNode::child_query(
+pub fn[K : ToRawKind] SyntaxNode::query_children(
   self : SyntaxNode,
   kind : K,
 ) -> ElementQuery[SyntaxNode] {

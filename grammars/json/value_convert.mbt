@@ -151,10 +151,10 @@ pub fn json_fold_node(
       }
     ObjectNode => {
       let members : Array[(String, JsonValue)] = []
-      for child in node.children_of_kind(MemberNode.to_raw()) {
+      for child in node.children_of(MemberNode.to_raw()) {
         // Get key from first direct StringToken child only (not recursive).
         // This prevents picking up the value's string when the key is missing.
-        match child.token_of_kind(StringToken.to_raw()) {
+        match child.token(StringToken.to_raw()) {
           Some(t) => {
             let raw = t.text()
             let parsed_key = if raw.length() >= 2 {
@@ -176,7 +176,7 @@ pub fn json_fold_node(
     ArrayNode =>
       JsonValue::Array(ReadOnlyArray::from_iter(node.children().map(recurse)))
     StringValue =>
-      match node.token_of_kind(StringToken.to_raw()) {
+      match node.token(StringToken.to_raw()) {
         Some(tok) => {
           let text = tok.text()
           if text.length() >= 2 {
@@ -188,7 +188,7 @@ pub fn json_fold_node(
         None => JsonValue::Error("missing string token")
       }
     NumberValue =>
-      match node.token_of_kind(NumberToken.to_raw()) {
+      match node.token(NumberToken.to_raw()) {
         Some(tok) => {
           let text = tok.text()
           let n = @string.parse_double(text) catch {
@@ -199,10 +199,10 @@ pub fn json_fold_node(
         None => JsonValue::Error("missing number token")
       }
     BoolValue =>
-      match node.token_of_kind(TrueKeyword.to_raw()) {
+      match node.token(TrueKeyword.to_raw()) {
         Some(_) => JsonValue::Bool(true)
         None =>
-          match node.token_of_kind(FalseKeyword.to_raw()) {
+          match node.token(FalseKeyword.to_raw()) {
             Some(_) => JsonValue::Bool(false)
             None => JsonValue::Error("missing boolean token")
           }

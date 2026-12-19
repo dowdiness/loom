@@ -61,7 +61,7 @@ pub fn ParamListCst::cst_node(self : ParamListCst) -> @seam.CstNode {
 ///|
 /// Parameter names in source order.
 pub fn ParamListCst::names(self : ParamListCst) -> Array[String] {
-  self.0.tokens_of_kind(IdentToken).map(t => t.text().to_owned()).to_array()
+  self.0.tokens_of(IdentToken).map(t => t.text().to_owned()).to_array()
 }
 
 ///|
@@ -124,7 +124,7 @@ pub fn LambdaExprCst::cst_node(self : LambdaExprCst) -> @seam.CstNode {
 
 ///|
 pub fn LambdaExprCst::param_list(self : LambdaExprCst) -> ParamListCst? {
-  self.0.child_of_kind(ParamList).map(n => ParamListCst(n))
+  self.0.child(ParamList).map(n => ParamListCst(n))
 }
 
 ///|
@@ -136,7 +136,7 @@ pub fn LambdaExprCst::params(self : LambdaExprCst) -> Array[String] {
 ///|
 /// The `LambdaBody` wrapper node, if present.
 pub fn LambdaExprCst::body(self : LambdaExprCst) -> @seam.CstNode? {
-  self.0.child_of_kind(LambdaBody)
+  self.0.child(LambdaBody)
 }
 
 // ─── LetDefCst ───────────────────────────────────────────────────────────────
@@ -161,7 +161,7 @@ pub fn LetDefCst::cst_node(self : LetDefCst) -> @seam.CstNode {
 ///|
 /// The binding name token, if present.
 pub fn LetDefCst::name_token(self : LetDefCst) -> @seam.CstToken? {
-  self.0.token_of_kind(IdentToken)
+  self.0.token(IdentToken)
 }
 
 ///|
@@ -173,7 +173,7 @@ pub fn LetDefCst::name(self : LetDefCst) -> String {
 ///|
 /// The parameter list for `fn f(...)` definitions, if present.
 pub fn LetDefCst::param_list(self : LetDefCst) -> ParamListCst? {
-  self.0.children_of_kind(ParamList).last().map(n => ParamListCst(n))
+  self.0.children_of(ParamList).last().map(n => ParamListCst(n))
 }
 
 ///|
@@ -269,17 +269,17 @@ pub fn IfExprCst::cst_node(self : IfExprCst) -> @seam.CstNode {
 
 ///|
 pub fn IfExprCst::condition(self : IfExprCst) -> @seam.CstNode? {
-  self.0.child_of_kind(IfCondition)
+  self.0.child(IfCondition)
 }
 
 ///|
 pub fn IfExprCst::then_branch(self : IfExprCst) -> @seam.CstNode? {
-  self.0.child_of_kind(IfThen)
+  self.0.child(IfThen)
 }
 
 ///|
 pub fn IfExprCst::else_branch(self : IfExprCst) -> @seam.CstNode? {
-  self.0.child_of_kind(IfElse)
+  self.0.child(IfElse)
 }
 
 // ─── ParenExprCst ────────────────────────────────────────────────────────────
@@ -329,7 +329,7 @@ pub fn IntLiteralCst::cst_node(self : IntLiteralCst) -> @seam.CstNode {
 /// Parse and return the integer value. Returns None if the token is missing
 /// or overflows `Int32`.
 pub fn IntLiteralCst::value(self : IntLiteralCst) -> Int32? {
-  match self.0.token_of_kind(IntToken) {
+  match self.0.token(IntToken) {
     None => None
     Some(t) => {
       let n = @string.parse_int(t.text()) catch { _ => return None }
@@ -359,7 +359,7 @@ pub fn VarRefCst::cst_node(self : VarRefCst) -> @seam.CstNode {
 
 ///|
 pub fn VarRefCst::name_token(self : VarRefCst) -> @seam.CstToken? {
-  self.0.token_of_kind(IdentToken)
+  self.0.token(IdentToken)
 }
 
 ///|

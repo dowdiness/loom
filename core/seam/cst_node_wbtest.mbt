@@ -21,8 +21,8 @@ test "CstToken constructor records source span" {
   let source = "alpha beta"
   let t = CstToken::CstToken(RawKind(9), source[6:10])
   inspect(physical_equal(t.source, source), content="true")
-  inspect(t.start_offset(), content="6")
-  inspect(t.end_offset(), content="10")
+  inspect(t.start, content="6")
+  inspect(t.end, content="10")
   inspect(t.text(), content="beta")
 }
 
@@ -94,7 +94,7 @@ test "CstNode token_count: no trivia_kind counts all leaf tokens" {
 ///|
 test "CstNode token_count: trivia_kind excludes whitespace" {
   let ws_kind = RawKind(11)
-  let policy = CstMetadataPolicy([ws_kind])
+  let policy = SyntaxPolicy(trivia_kinds=[ws_kind])
   let ws_tok = CstToken::CstToken(ws_kind, " ")
   let id_tok = CstToken::CstToken(RawKind(9), "x")
   let node = CstNode(
@@ -108,7 +108,7 @@ test "CstNode token_count: trivia_kind excludes whitespace" {
 ///|
 test "CstNode token_count: propagates through sub-nodes" {
   let ws_kind = RawKind(11)
-  let policy = CstMetadataPolicy([ws_kind])
+  let policy = SyntaxPolicy(trivia_kinds=[ws_kind])
   let ws_tok = CstToken::CstToken(ws_kind, " ")
   let id_tok = CstToken::CstToken(RawKind(9), "x")
   let int_tok = CstToken::CstToken(RawKind(10), "1")
@@ -127,29 +127,27 @@ test "CstNode token_count: propagates through sub-nodes" {
 }
 
 ///|
-test "has_any_error detects error node kind" {
+test "contains_error detects error node kind" {
   let error_node_kind = RawKind(21)
   let error_token_kind = RawKind(12)
-  let policy = CstMetadataPolicy(
-    [],
+  let policy = SyntaxPolicy(
     error_kind=error_node_kind,
     incomplete_kind=error_token_kind,
   )
   let err = CstNode(error_node_kind, [], policy~)
-  inspect(err.has_any_error(), content="true")
+  inspect(err.contains_error(), content="true")
 }
 
 ///|
-test "has_any_error returns false for clean node" {
+test "contains_error returns false for clean node" {
   let error_node_kind = RawKind(21)
   let error_token_kind = RawKind(12)
-  let policy = CstMetadataPolicy(
-    [],
+  let policy = SyntaxPolicy(
     error_kind=error_node_kind,
     incomplete_kind=error_token_kind,
   )
   let clean = CstNode(RawKind(22), [], policy~)
-  inspect(clean.has_any_error(), content="false")
+  inspect(clean.contains_error(), content="false")
 }
 
 ///|
@@ -161,8 +159,8 @@ test "CstNode::first_token: returns first token in source order" {
     Some(t) => inspect(t.text(), content=" ")
     None => inspect("none", content=" ")
   }
-  // Trivia filtering composes with deep_tokens().find_first(...)
-  let non_trivia = cst.deep_tokens().find_first(t => t.kind != RawKind(11))
+  // Trivia filtering composes with all_tokens().find_first(...)
+  let non_trivia = cst.all_tokens().find_first(t => t.kind != RawKind(11))
   assert_eq(non_trivia.map(t => t.text().to_owned()), Some("x"))
 }
 
@@ -184,7 +182,7 @@ test "CstNode::first_token: returns None for empty node" {
 }
 
 ///|
-test "CstNode::deep_tokens yields all subtree tokens in source order" {
+test "CstNode::all_tokens yields all subtree tokens in source order" {
   let a = CstToken::CstToken(RawKind(1), "a")
   let b = CstToken::CstToken(RawKind(2), "b")
   let c = CstToken::CstToken(RawKind(3), "c")
@@ -193,7 +191,7 @@ test "CstNode::deep_tokens yields all subtree tokens in source order" {
     CstElement::Node(inner),
     CstElement::Token(c),
   ])
-  let texts = outer.deep_tokens().map(t => t.text().to_owned()).to_array()
+  let texts = outer.all_tokens().map(t => t.text().to_owned()).to_array()
   assert_eq(texts, ["a", "b", "c"])
 }
 
@@ -214,13 +212,13 @@ test "CstNode collections resolve forced cached-hash collisions with Eq" {
   assert_eq(values.get(first), Some("first"))
   assert_eq(values.get(forced_collision), Some("second"))
   let interner = NodeInterner()
-  let _ = interner.intern_node(first)
-  let _ = interner.intern_node(forced_collision)
+  let _ = interner.intern(first)
+  let _ = interner.intern(forced_collision)
   assert_eq(interner.size(), 2)
 }
 
 ///|
-test "CstNode::locate_child small flat node (linear path)" {
+test "CstNode::child_at small flat node (linear path)" {
   let ws = CstElement::Token(CstToken::CstToken(RawKind(1), " "))
   let a = CstNode(RawKind(10), [
     CstElement::Token(CstToken::CstToken(RawKind(2), "abc")),
@@ -236,35 +234,35 @@ test "CstNode::locate_child small flat node (linear path)" {
     CstElement::Node(b),
   ])
   assert_true(parent.child_ends is None)
-  assert_eq(parent.locate_child(-1), None)
-  assert_eq(parent.locate_child(0), Some({ element: ws, index: 0, offset: 0, }))
+  assert_eq(parent.child_at(-1), None)
+  assert_eq(parent.child_at(0), Some({ element: ws, index: 0, offset: 0, }))
   assert_eq(
-    parent.locate_child(1),
+    parent.child_at(1),
     Some({ element: CstElement::Node(a), index: 1, offset: 1, }),
   )
   assert_eq(
-    parent.locate_child(2),
+    parent.child_at(2),
     Some({ element: CstElement::Node(a), index: 1, offset: 1, }),
   )
   assert_eq(
-    parent.locate_child(3),
+    parent.child_at(3),
     Some({ element: CstElement::Node(a), index: 1, offset: 1, }),
   )
-  assert_eq(parent.locate_child(4), Some({ element: ws, index: 2, offset: 4, }))
+  assert_eq(parent.child_at(4), Some({ element: ws, index: 2, offset: 4, }))
   assert_eq(
-    parent.locate_child(5),
+    parent.child_at(5),
     Some({ element: CstElement::Node(b), index: 3, offset: 5, }),
   )
   assert_eq(
-    parent.locate_child(6),
+    parent.child_at(6),
     Some({ element: CstElement::Node(b), index: 3, offset: 5, }),
   )
-  assert_eq(parent.locate_child(7), None)
-  assert_eq(parent.locate_child(100), None)
+  assert_eq(parent.child_at(7), None)
+  assert_eq(parent.child_at(100), None)
 }
 
 ///|
-test "CstNode::locate_child large flat heterogeneous node (binary search path)" {
+test "CstNode::child_at large flat heterogeneous node (binary search path)" {
   let children : Array[CstElement] = []
   let expected : Array[(CstNode, Int32, Int32, Int32)] = []
   let sep = CstElement::Token(CstToken::CstToken(RawKind(1), ","))
@@ -288,21 +286,21 @@ test "CstNode::locate_child large flat heterogeneous node (binary search path)" 
     let (node, index, start, end) = entry
     for pos = start; pos < end; pos = pos + 1 {
       assert_eq(
-        parent.locate_child(pos),
+        parent.child_at(pos),
         Some({ element: CstElement::Node(node), index, offset: start, }),
       )
     }
     assert_eq(
-      parent.locate_child(end),
+      parent.child_at(end),
       Some({ element: sep, index: index + 1, offset: end, }),
     )
   }
-  assert_eq(parent.locate_child(-1), None)
-  assert_eq(parent.locate_child(parent.text_len()), None)
+  assert_eq(parent.child_at(-1), None)
+  assert_eq(parent.child_at(parent.text_len()), None)
 }
 
 ///|
-test "CstNode::locate_child skips zero-width tokens and nodes" {
+test "CstNode::child_at skips zero-width tokens and nodes" {
   let zero_tok = CstElement::Token(CstToken::CstToken(RawKind(1), ""))
   let zero_node = CstElement::Node(CstNode(RawKind(20), []))
   let children : Array[CstElement] = [zero_tok, zero_node]
@@ -323,23 +321,20 @@ test "CstNode::locate_child skips zero-width tokens and nodes" {
   for entry in expected {
     let (node, index, start) = entry
     assert_eq(
-      parent.locate_child(start),
+      parent.child_at(start),
       Some({ element: CstElement::Node(node), index, offset: start, }),
     )
     assert_eq(
-      parent.locate_child(start + 1),
+      parent.child_at(start + 1),
       Some({ element: CstElement::Node(node), index, offset: start, }),
     )
   }
-  assert_eq(parent.locate_child(off), None)
+  assert_eq(parent.child_at(off), None)
 }
 
 ///|
-test "CstNode::locate_child indexes large homogeneous sibling lists" {
-  let builder = TreeBuilder(
-    RawKind(100),
-    policy=CstMetadataPolicy::unclassified(),
-  )
+test "CstNode::child_at indexes large homogeneous sibling lists" {
+  let builder = TreeBuilder(RawKind(100), policy=SyntaxPolicy())
   let item_kind = RawKind(50)
   let tok_kind = RawKind(2)
   let sep_kind = RawKind(3)
@@ -359,7 +354,7 @@ test "CstNode::locate_child indexes large homogeneous sibling lists" {
     let start = i * 5
     let item_index = i * 2
     for delta = 0; delta < 4; delta = delta + 1 {
-      match root.locate_child(start + delta) {
+      match root.child_at(start + delta) {
         Some({ element: Node(n), index, offset, }) => {
           assert_eq(n.kind(), item_kind)
           assert_eq(n.text_len(), 4)
@@ -371,7 +366,7 @@ test "CstNode::locate_child indexes large homogeneous sibling lists" {
       }
     }
     if i + 1 < count {
-      match root.locate_child(start + 4) {
+      match root.child_at(start + 4) {
         Some({ element: Token(t), index, offset, }) => {
           assert_eq(t.kind, sep_kind)
           assert_eq(t.text(), ",")
@@ -382,7 +377,7 @@ test "CstNode::locate_child indexes large homogeneous sibling lists" {
       }
     }
   }
-  assert_eq(root.locate_child(root.text_len()), None)
+  assert_eq(root.child_at(root.text_len()), None)
 }
 
 ///|
@@ -416,16 +411,16 @@ test "CstNode green-tree query helpers" {
 
   assert_eq(parent.tokens().to_array(), [ws, plus, ws])
 
-  assert_eq(parent.child_of_kind(RawKind(10)), Some(a))
-  assert_eq(parent.child_of_kind(RawKind(11)), Some(b))
-  assert_eq(parent.child_of_kind(RawKind(42)), None)
-  assert_eq(parent.children_of_kind(RawKind(10)).to_array(), [a, c])
-  assert_eq(parent.children_of_kind(RawKind(42)).to_array(), [])
+  assert_eq(parent.child(RawKind(10)), Some(a))
+  assert_eq(parent.child(RawKind(11)), Some(b))
+  assert_eq(parent.child(RawKind(42)), None)
+  assert_eq(parent.children_of(RawKind(10)).to_array(), [a, c])
+  assert_eq(parent.children_of(RawKind(42)).to_array(), [])
 
-  assert_eq(parent.token_of_kind(RawKind(2)), Some(plus))
-  assert_eq(parent.token_of_kind(RawKind(3)), None)
-  assert_eq(parent.tokens_of_kind(RawKind(1)).to_array(), [ws, ws])
-  assert_eq(parent.tokens_of_kind(RawKind(42)).to_array(), [])
+  assert_eq(parent.token(RawKind(2)), Some(plus))
+  assert_eq(parent.token(RawKind(3)), None)
+  assert_eq(parent.tokens_of(RawKind(1)).to_array(), [ws, ws])
+  assert_eq(parent.tokens_of(RawKind(42)).to_array(), [])
 
   assert_eq(parent.text(), "1 + 23")
   assert_eq(SyntaxNode(parent).text(), "1 + 23")

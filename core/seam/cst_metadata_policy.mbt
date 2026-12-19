@@ -4,7 +4,7 @@
 /// Trivia kinds are stored as a canonical sorted set. Error and incomplete
 /// kinds are role-bearing slots and therefore remain distinct.
 #derive(Debug)
-pub struct CstMetadataPolicy {
+pub struct SyntaxPolicy {
   trivia_kinds : ReadOnlyArray[RawKind]
   error_kind : RawKind?
   incomplete_kind : RawKind?
@@ -50,7 +50,7 @@ fn canonical_trivia_kinds(
 }
 
 ///|
-let unclassified_policy : CstMetadataPolicy = {
+let unclassified_policy : SyntaxPolicy = {
   trivia_kinds: [],
   error_kind: None,
   incomplete_kind: None,
@@ -62,11 +62,11 @@ let unclassified_policy : CstMetadataPolicy = {
 ///
 /// The input trivia slice is copied, sorted, and deduplicated. A semantically
 /// empty policy canonicalizes to the package-level unclassified value.
-pub fn CstMetadataPolicy::CstMetadataPolicy(
-  trivia_kinds : ArrayView[RawKind],
+pub fn SyntaxPolicy::SyntaxPolicy(
+  trivia_kinds~ : ArrayView[RawKind] = [],
   error_kind? : RawKind,
   incomplete_kind? : RawKind,
-) -> CstMetadataPolicy {
+) -> SyntaxPolicy {
   let canonical = canonical_trivia_kinds(trivia_kinds)
   if canonical.is_empty() && error_kind is None && incomplete_kind is None {
     return unclassified_policy
@@ -80,18 +80,12 @@ pub fn CstMetadataPolicy::CstMetadataPolicy(
 }
 
 ///|
-/// Return the shared language-agnostic metadata policy.
-pub fn CstMetadataPolicy::unclassified() -> CstMetadataPolicy {
+pub impl Default for SyntaxPolicy with fn default() {
   unclassified_policy
 }
 
 ///|
-pub impl Default for CstMetadataPolicy with fn default() {
-  unclassified_policy
-}
-
-///|
-fn policy_equal(left : CstMetadataPolicy, right : CstMetadataPolicy) -> Bool {
+fn policy_equal(left : SyntaxPolicy, right : SyntaxPolicy) -> Bool {
   if physical_equal(left, right) {
     return true
   }
@@ -110,23 +104,17 @@ fn policy_equal(left : CstMetadataPolicy, right : CstMetadataPolicy) -> Bool {
 }
 
 ///|
-pub impl Eq for CstMetadataPolicy with fn equal(self, other) {
+pub impl Eq for SyntaxPolicy with fn equal(self, other) {
   policy_equal(self, other)
 }
 
 ///|
-fn CstMetadataPolicy::is_trivia(
-  self : CstMetadataPolicy,
-  kind : RawKind,
-) -> Bool {
+fn SyntaxPolicy::is_trivia(self : SyntaxPolicy, kind : RawKind) -> Bool {
   self.trivia_kinds.contains(kind)
 }
 
 ///|
-fn CstMetadataPolicy::is_error_signal(
-  self : CstMetadataPolicy,
-  kind : RawKind,
-) -> Bool {
+fn SyntaxPolicy::is_error_signal(self : SyntaxPolicy, kind : RawKind) -> Bool {
   (match self.error_kind {
     Some(error_kind) => kind == error_kind
     None => false

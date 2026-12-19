@@ -59,7 +59,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> Parser {
   let lex_session = language.lexer.open_session()
-  let token_interner = @seam.Interner()
+  let token_interner = @seam.TokenInterner()
   let parse_full = fn(
     id : @diagnostic.SourceId,
     src : String,

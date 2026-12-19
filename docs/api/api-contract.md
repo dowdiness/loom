@@ -4,7 +4,7 @@ This document summarizes the public contract and invariants for `dowdiness/seam`
 
 ## Stability Rules
 
-- **Core API**: `RawKind`, `CstNode`, `CstToken`, `CstElement`, `CstMetadataPolicy`, `TreeBuilder`, `Interning`, `SyntaxNode`, `SyntaxToken`, `ElementQuery`, `ElementGroup`, and the conversion/visitor traits.
+- **Core API**: `RawKind`, `CstNode`, `CstToken`, `CstElement`, `SyntaxPolicy`, `TreeBuilder`, `Interning`, `SyntaxNode`, `SyntaxToken`, `ElementQuery`, `ElementGroup`, and the conversion/visitor traits.
 
 ## Core Types and Invariants
 
@@ -21,13 +21,13 @@ An immutable leaf token holding a `RawKind`, a zero-copy `StringView`, and prove
 - `start_offset()` / `end_offset()` name the span inside the backing source buffer, **not** necessarily the token's position inside the tree (interning may share an earlier slice). Use `SyntaxToken::start()` / `end()` for document positions.
 - `Eq` and `Hash` compare `kind`, `text()`, and provenance, using a cached hash for fast rejection.
 
-### `CstNode` and `CstMetadataPolicy`
+### `CstNode` and `SyntaxPolicy`
 
-An immutable interior node caching `kind()`, `text_len()`, non-trivia `token_count()`, `has_any_error()`, and a structural hash:
+An immutable interior node caching `kind()`, `text_len()`, non-trivia `token_count()`, `contains_error()`, and a structural hash:
 
-- Every node in a single tree belongs to the same metadata domain. `CstMetadataPolicy` compares by value semantics (the unordered trivia kind set plus error and incomplete kinds), not by object identity.
+- Every node in a single tree belongs to the same metadata domain. `SyntaxPolicy` compares by value semantics (the unordered trivia kind set plus error and incomplete kinds), not by object identity.
 - Attempting to reuse or attach a node from another domain raises `TreeBuilderError::ReusePolicyMismatch`.
-- Pass `CstMetadataPolicy::unclassified()` when no trivia, error, or incomplete classification is needed.
+- Pass `SyntaxPolicy()` when no trivia, error, or incomplete classification is needed.
 - `Eq` and `Hash` are structural and position-independent. Do not persist the numeric hash across runs.
 
 ### `TreeBuilder` and `Interning`
@@ -35,7 +35,7 @@ An immutable interior node caching `kind()`, `text_len()`, non-trivia `token_cou
 `TreeBuilder` constructs green trees bottom-up:
 
 - `start_node(kind)` / `finish_node()` open and close node frames. Unbalanced calls raise `TreeBuilderError::UnbalancedStart` or `UnbalancedFinish`.
-- `token(kind, slice)` appends a leaf; `synthetic_zero_width_token(kind)` appends a non-source-backed placeholder.
+- `token(kind, slice)` appends a leaf; `placeholder_token(kind)` appends a non-source-backed placeholder.
 - `reuse_node(existing)` splices a compatible `CstNode` in $O(1)$.
 - `Interning` selects sharing policy: `Disabled`, `Tokens(Interner)`, or `Full(Interner, NodeInterner)`.
 
@@ -45,18 +45,18 @@ Ephemeral positioned views over a green tree:
 
 - `SyntaxNode(cst, offset?)` anchors a root (default offset `0`).
 - `start()` and `end()` return absolute UTF-16 offsets computed from `text_len()`.
-- `children()`, `elements()`, `tokens()`, and `deep_tokens()` traverse lazily.
-- `find_at(offset)` (returning `SyntaxNode?`) and `token_at_offset(offset)` run in $O(\log B)$ on nodes with more than eight direct children.
-- `tight_span()` trims leading and trailing trivia classified by the tree's `CstMetadataPolicy`.
+- `children()`, `elements()`, `tokens()`, and `all_tokens()` traverse lazily.
+- `node_at(offset)` (returning `SyntaxNode?`) and `token_at(offset)` run in $O(\log B)$ on nodes with more than eight direct children.
+- `tight_span()` trims leading and trailing trivia classified by the tree's `SyntaxPolicy`.
 
 ### `ElementQuery` and `ElementGroup`
 
-- `child_query(kind)` / `token_query(kind)` enforces cardinality (`required`, `optional`, `required_many`, `expect_none`), raising `ProjectionShapeError` with node kinds and offsets on mismatch.
-- `element_groups_by(separator_kind, include_trivia?)` splits delimited lists into `N + 1` `ElementGroup` slots around `N` separators, excluding policy trivia by default and preserving empty slots.
+- `query_children(kind)` / `query_tokens(kind)` enforces cardinality (`expect_one`, `expect_optional`, `expect_many`, `expect_none`), raising `CardinalityError` with node kinds and offsets on mismatch.
+- `split_by(separator_kind, include_trivia?)` splits delimited lists into `N + 1` `ElementGroup` slots around `N` separators, excluding policy trivia by default and preserving empty slots.
 
 ## Traits
 
 - `ToRawKind` / `FromRawKind`: map between language enums and `RawKind`.
 - `IsEof`, `IsError`, `IsTrivia`: token-classification hooks.
 - `AstView`: exposes `syntax_node(self) -> SyntaxNode`.
-- `SyntaxMutVisitor`: enter/exit/token hooks for imperative tree walks via `SyntaxNode::accept_visitor`.
+- `SyntaxVisitor`: enter/exit/token hooks for imperative tree walks via `SyntaxNode::walk`.

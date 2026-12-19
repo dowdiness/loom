@@ -18,7 +18,7 @@ pub fn moonbit_fold_node(
       } nobreak {
         result
       }
-      if node.has_any_error() {
+      if node.contains_error() {
         { ..result, contains_errors: true, }
       } else {
         result
@@ -33,7 +33,7 @@ pub fn moonbit_fold_node(
       {
         item_count: 1,
         token_count: count_non_trivia_tokens(node),
-        contains_errors: node.has_any_error(),
+        contains_errors: node.contains_error(),
       }
     IfExprNode
     | BlockExprNode
@@ -44,7 +44,7 @@ pub fn moonbit_fold_node(
       {
         item_count: 0,
         token_count: count_non_trivia_tokens(node),
-        contains_errors: node.has_any_error(),
+        contains_errors: node.contains_error(),
       }
     ErrorToken | IncompleteToken =>
       { item_count: 0, token_count: 0, contains_errors: true, }

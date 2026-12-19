@@ -88,7 +88,7 @@ pub(open) trait SyntaxKinds : @seam.ToRawKind {
 
 - `TokenKinds::eof()`: End-of-input sentinel token. `Show` provides token names for expected-token diagnostics.
 - `TokenKinds::error()`: Token kind emitted for unrecognized input.
-- `TokenKinds::trivia()`: Token kinds skipped during lookahead and attached automatically to the CST. Cached once in `Language` as a `@seam.CstMetadataPolicy`.
+- `TokenKinds::trivia()`: Token kinds skipped during lookahead and attached automatically to the CST. Cached once in `Language` as a `@seam.SyntaxPolicy`.
 - `SyntaxKinds::root()`: Kind of the root CST node.
 - `SyntaxKinds::error()` / `incomplete()`: Node kinds used for error recovery and truncated input at EOF.
 

@@ -1,6 +1,6 @@
 ///|
 test "TreeBuilder produces equal CST across Disabled, Tokens, and Full interning" {
-  let policy = @seam.CstMetadataPolicy([@seam.RawKind(1)])
+  let policy = @seam.SyntaxPolicy(trivia_kinds=[@seam.RawKind(1)])
   let root_kind = @seam.RawKind(10)
   let expr_kind = @seam.RawKind(11)
   let ident_kind = @seam.RawKind(2)
@@ -16,7 +16,7 @@ test "TreeBuilder produces equal CST across Disabled, Tokens, and Full interning
   let expected = b1.finish()
 
   // Tokens interning
-  let interner = @seam.Interner()
+  let interner = @seam.TokenInterner()
   let b2 = @seam.TreeBuilder(root_kind, policy~, interning=Tokens(interner))
   b2.start_node(expr_kind)
   b2.token(ident_kind, "x")
@@ -28,7 +28,7 @@ test "TreeBuilder produces equal CST across Disabled, Tokens, and Full interning
   assert_eq(interner.size(), 2)
 
   // Full interning
-  let interner3 = @seam.Interner()
+  let interner3 = @seam.TokenInterner()
   let node_interner = @seam.NodeInterner()
   let b3 = @seam.TreeBuilder(
     root_kind,
@@ -48,17 +48,17 @@ test "TreeBuilder produces equal CST across Disabled, Tokens, and Full interning
 
 ///|
 test "TreeBuilder supports synthetic zero-width tokens and subtree reuse" {
-  let policy = @seam.CstMetadataPolicy([])
+  let policy = @seam.SyntaxPolicy()
   let root_kind = @seam.RawKind(10)
   let item_kind = @seam.RawKind(11)
   let tok_kind = @seam.RawKind(2)
   let err_kind = @seam.RawKind(99)
 
-  let interner = @seam.Interner()
+  let interner = @seam.TokenInterner()
   let b1 = @seam.TreeBuilder(root_kind, policy~, interning=Tokens(interner))
   b1.start_node(item_kind)
   b1.token(tok_kind, "abc")
-  b1.synthetic_zero_width_token(err_kind)
+  b1.placeholder_token(err_kind)
   b1.finish_node()
   let tree1 = b1.finish()
   guard tree1.first_child() is Some(reusable) else {
@@ -77,8 +77,8 @@ test "TreeBuilder supports synthetic zero-width tokens and subtree reuse" {
 
 ///|
 test "TreeBuilder reports unbalanced frames and policy mismatch" {
-  let policy_a = @seam.CstMetadataPolicy([])
-  let policy_b = @seam.CstMetadataPolicy([@seam.RawKind(1)])
+  let policy_a = @seam.SyntaxPolicy()
+  let policy_b = @seam.SyntaxPolicy(trivia_kinds=[@seam.RawKind(1)])
   let root_kind = @seam.RawKind(10)
 
   // UnbalancedFinish
@@ -98,7 +98,7 @@ test "TreeBuilder reports unbalanced frames and policy mismatch" {
   }
   assert_eq(
     start_err,
-    Err(@seam.TreeBuilderError::UnbalancedStart(missing_finishes=1)),
+    Err(@seam.TreeBuilderError::UnbalancedStart(unclosed_nodes=1)),
   )
 
   // ReusePolicyMismatch
@@ -136,10 +136,7 @@ impl @seam.ToRawKind for SampleKind with fn to_raw(self) {
 
 ///|
 test "TreeBuilder accepts any K : ToRawKind directly" {
-  let builder = @seam.TreeBuilder(
-    SampleKind::Root,
-    policy=@seam.CstMetadataPolicy::unclassified(),
-  )
+  let builder = @seam.TreeBuilder(SampleKind::Root, policy=@seam.SyntaxPolicy())
   builder.start_node(SampleKind::Expr)
   builder.token(SampleKind::Ident, "foo")
   builder.finish_node()
@@ -158,10 +155,7 @@ priv suberror SampleBuildFailure {
 
 ///|
 test "TreeBuilder::node frames children and returns body value" {
-  let builder = @seam.TreeBuilder(
-    SampleKind::Root,
-    policy=@seam.CstMetadataPolicy::unclassified(),
-  )
+  let builder = @seam.TreeBuilder(SampleKind::Root, policy=@seam.SyntaxPolicy())
   let count = builder.node(SampleKind::Expr, () => {
     builder.token(SampleKind::Ident, "foo")
     builder.token(SampleKind::Ident, "bar")
@@ -177,10 +171,7 @@ test "TreeBuilder::node frames children and returns body value" {
 
 ///|
 test "TreeBuilder::node rolls back partial children and frames on error" {
-  let builder = @seam.TreeBuilder(
-    SampleKind::Root,
-    policy=@seam.CstMetadataPolicy::unclassified(),
-  )
+  let builder = @seam.TreeBuilder(SampleKind::Root, policy=@seam.SyntaxPolicy())
   builder.token(SampleKind::Ident, "before")
   let err : SampleBuildFailure? = try {
     builder.node(SampleKind::Expr, () => {
@@ -202,10 +193,10 @@ test "TreeBuilder::node rolls back partial children and frames on error" {
 }
 
 ///|
-test "Interner::intern_token accepts any K : ToRawKind" {
-  let interner = @seam.Interner()
-  let a = interner.intern_token(SampleKind::Ident, "alpha")
-  let b = interner.intern_token(@seam.RawKind(2), "alpha")
+test "TokenInterner::intern accepts any K : ToRawKind" {
+  let interner = @seam.TokenInterner()
+  let a = interner.intern(SampleKind::Ident, "alpha")
+  let b = interner.intern(@seam.RawKind(2), "alpha")
   assert_eq(a, b)
   assert_eq(interner.size(), 1)
 }
@@ -222,7 +213,7 @@ impl @seam.AstView for SampleView with fn syntax_node(self) {
 test "AstView provides default span, text, and error accessors" {
   let ws = @seam.RawKind(10)
   let err_kind = @seam.RawKind(11)
-  let policy = @seam.CstMetadataPolicy([ws], error_kind=err_kind)
+  let policy = @seam.SyntaxPolicy(trivia_kinds=[ws], error_kind=err_kind)
   let builder = @seam.TreeBuilder(SampleKind::Root, policy~)
   builder.node(SampleKind::Expr, () => {
     builder.token(ws, "  ")
@@ -236,5 +227,5 @@ test "AstView provides default span, text, and error accessors" {
   assert_eq(@seam.AstView::end(view), 5)
   assert_eq(@seam.AstView::text(view), "  hi ")
   assert_eq(@seam.AstView::tight_span(view), (2, 4))
-  assert_eq(@seam.AstView::has_any_error(view), false)
+  assert_eq(@seam.AstView::contains_error(view), false)
 }

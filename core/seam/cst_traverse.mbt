@@ -12,15 +12,15 @@
 /// receives the node's kind and an `Array[R]` of already-transformed children.
 pub fn[R] CstElement::transform(
   self : CstElement,
-  on_token : (CstToken) -> R raise?,
-  on_node : (RawKind, Array[R]) -> R raise?,
+  on_token~ : (CstToken) -> R raise?,
+  on_node~ : (RawKind, Array[R]) -> R raise?,
 ) -> R raise? {
   match self {
     Token(token) => on_token(token)
     Node(node) => {
       let results = Array(capacity=node.children.length())
       for child in node.children {
-        results.push(child.transform(on_token, on_node))
+        results.push(child.transform(on_token~, on_node~))
       }
       on_node(node.kind, results)
     }
@@ -67,18 +67,18 @@ pub fn CstElement::iter(self : CstElement) -> Iter[CstElement] {
 /// Children are recursively mapped first, then `f` is applied to the
 /// reconstructed element. Node reconstruction preserves the receiver's
 /// metadata policy. Returning a node from another metadata domain raises
-/// `CstMetadataError::PolicyMismatch`, including when the callback replaces
+/// `SyntaxPolicyError::PolicyMismatch`, including when the callback replaces
 /// the mapped root.
-pub fn CstElement::map(
+pub fn CstElement::rewrite(
   self : CstElement,
   f : (CstElement) -> CstElement,
-) -> CstElement raise CstMetadataError {
+) -> CstElement raise SyntaxPolicyError {
   match self {
     Token(_) => f(self)
     Node(node) => {
       let new_children = Array(capacity=node.children.length())
       for child in node.children {
-        new_children.push(child.map(f))
+        new_children.push(child.rewrite(f))
       }
       let mapped = f(
         CstElement::Node(
@@ -87,7 +87,7 @@ pub fn CstElement::map(
       )
       match mapped {
         Node(mapped_node) if !policy_equal(mapped_node.policy, node.policy) =>
-          raise CstMetadataError::PolicyMismatch
+          raise SyntaxPolicyError::PolicyMismatch
         _ => mapped
       }
     }

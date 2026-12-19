@@ -2,13 +2,13 @@
 /// Session-scoped node intern table.
 ///
 /// Deduplicates CstNode objects by structural identity: every call to
-/// intern_node with a structurally equal CstNode returns the first-seen
+/// intern with a structurally equal CstNode returns the first-seen
 /// reference. Lookup uses CstNode::Hash (the cached structural hash, O(1))
 /// as a fast path, then CstNode::Eq for collision resolution.
 ///
 /// ## Equality cost and the `physical_equal` invariant
 ///
-/// `intern_node` is called from `TreeBuilder(..., interning=Full(...))`, which constructs
+/// `intern` is called from `TreeBuilder(..., interning=Full(...))`, which constructs
 /// nodes bottom-up. By the time a parent is interned, all its children have
 /// already been interned and replaced with canonical references. This means
 /// the HashMap's equality check (`CstNode::Eq`) compares children that are
@@ -46,10 +46,7 @@ pub fn NodeInterner::NodeInterner() -> NodeInterner {
 /// Cost: O(children_count) per call when `CstNode::Eq` has the
 /// `physical_equal` fast-path and children are themselves interned.
 /// Without that fast-path, cost degrades to O(subtree_size) per call.
-pub fn NodeInterner::intern_node(
-  self : NodeInterner,
-  node : CstNode,
-) -> CstNode {
+pub fn NodeInterner::intern(self : NodeInterner, node : CstNode) -> CstNode {
   if self.map.get(node) is Some(n) {
     n
   } else {
@@ -68,4 +65,9 @@ pub fn NodeInterner::size(self : NodeInterner) -> Int32 {
 /// Clear all interned nodes. The NodeInterner can be reused after this call.
 pub fn NodeInterner::clear(self : NodeInterner) -> Unit {
   self.map.clear()
+}
+
+///|
+pub impl Default for NodeInterner with fn default() {
+  NodeInterner()
 }
