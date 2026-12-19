@@ -32,10 +32,8 @@ fn push_children_reversed(
   stack : Array[CstElement],
   children : Array[CstElement],
 ) -> Unit {
-  let mut i = children.length() - 1
-  while i >= 0 {
+  for i = children.length() - 1; i >= 0; i = i - 1 {
     stack.push(children[i])
-    i = i - 1
   }
 }
 

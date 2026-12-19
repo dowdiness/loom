@@ -174,7 +174,7 @@ pub fn[T] ElementQuery::iter(self : ElementQuery[T]) -> Iter[T] {
 }
 
 ///|
-fn[T] ElementQuery::shape_error(
+fn[T] ElementQuery::cardinality_error(
   self : ElementQuery[T],
   expectation : Cardinality,
   actual : Int32,
@@ -203,9 +203,9 @@ pub fn[T] ElementQuery::expect_none(
   match CardinalityScan::scan(self.iter(), self.span_of) {
     Empty => ()
     One(item) =>
-      raise self.shape_error(Zero, 1, span=(self.span_of)(item), message~)
+      raise self.cardinality_error(Zero, 1, span=(self.span_of)(item), message~)
     Many(count~, start~, end~) =>
-      raise self.shape_error(Zero, count, span=(start, end), message~)
+      raise self.cardinality_error(Zero, count, span=(start, end), message~)
   }
 }
 
@@ -219,7 +219,12 @@ pub fn[T] ElementQuery::expect_optional(
     Empty => None
     One(item) => Some(item)
     Many(count~, start~, end~) =>
-      raise self.shape_error(AtMostOne, count, span=(start, end), message~)
+      raise self.cardinality_error(
+        AtMostOne,
+        count,
+        span=(start, end),
+        message~,
+      )
   }
 }
 
@@ -231,9 +236,14 @@ pub fn[T] ElementQuery::expect_one(
 ) -> T raise CardinalityError {
   match CardinalityScan::scan(self.iter(), self.span_of) {
     One(item) => item
-    Empty => raise self.shape_error(ExactlyOne, 0, message~)
+    Empty => raise self.cardinality_error(ExactlyOne, 0, message~)
     Many(count~, start~, end~) =>
-      raise self.shape_error(ExactlyOne, count, span=(start, end), message~)
+      raise self.cardinality_error(
+        ExactlyOne,
+        count,
+        span=(start, end),
+        message~,
+      )
   }
 }
 
@@ -245,7 +255,7 @@ pub fn[T] ElementQuery::expect_many(
 ) -> Array[T] raise CardinalityError {
   let matches = self.iter().to_array()
   guard !matches.is_empty() else {
-    raise self.shape_error(AtLeastOne, 0, message~)
+    raise self.cardinality_error(AtLeastOne, 0, message~)
   }
   matches
 }

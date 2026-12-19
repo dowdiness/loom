@@ -47,12 +47,7 @@ pub fn NodeInterner::NodeInterner() -> NodeInterner {
 /// `physical_equal` fast-path and children are themselves interned.
 /// Without that fast-path, cost degrades to O(subtree_size) per call.
 pub fn NodeInterner::intern(self : NodeInterner, node : CstNode) -> CstNode {
-  if self.map.get(node) is Some(n) {
-    n
-  } else {
-    self.map.set(node, node)
-    node
-  }
+  self.map.get_or_init(node, () => node)
 }
 
 ///|

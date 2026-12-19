@@ -4,7 +4,7 @@ test "TokenInterner: same (kind, text) returns same token" {
   let k = RawKind(1)
   let t1 = interner.intern(k, "x")
   let t2 = interner.intern(k, "x")
-  inspect(t1 == t2, content="true")
+  assert_eq(t1, t2)
 }
 
 ///|
@@ -13,7 +13,7 @@ test "TokenInterner: different text returns different tokens" {
   let k = RawKind(1)
   let a = interner.intern(k, "x")
   let b = interner.intern(k, "y")
-  inspect(a == b, content="false")
+  assert_not_eq(a, b)
 }
 
 ///|
@@ -21,7 +21,7 @@ test "TokenInterner: different kind returns different tokens" {
   let interner = TokenInterner()
   let a = interner.intern(RawKind(1), "x")
   let b = interner.intern(RawKind(2), "x")
-  inspect(a == b, content="false")
+  assert_not_eq(a, b)
 }
 
 ///|
@@ -50,7 +50,7 @@ test "TokenInterner: intern result matches CstToken::new structurally" {
   let text = "lambda"
   let interned = interner.intern(k, text)
   let direct = CstToken::CstToken(k, text)
-  inspect(interned == direct, content="true")
+  assert_eq(interned, direct)
 }
 
 ///|

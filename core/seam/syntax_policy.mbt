@@ -1,4 +1,7 @@
 ///|
+const POLICY_HASH_SEED : Int32 = 1129534544
+
+///|
 /// Immutable classification contract for cached CST metadata.
 ///
 /// Trivia kinds are stored as a canonical sorted set. Error and incomplete
@@ -25,7 +28,7 @@ fn compute_policy_hash(
   error_kind : RawKind?,
   incomplete_kind : RawKind?,
 ) -> Int32 {
-  let mut hash = combine_hash(1129534544, trivia_kinds.length())
+  let mut hash = combine_hash(POLICY_HASH_SEED, trivia_kinds.length())
   for raw_kind in trivia_kinds {
     let RawKind(kind) = raw_kind
     hash = combine_hash(hash, kind)
@@ -50,7 +53,7 @@ fn canonical_trivia_kinds(
 }
 
 ///|
-let unclassified_policy : SyntaxPolicy = {
+let empty_policy : SyntaxPolicy = {
   trivia_kinds: [],
   error_kind: None,
   incomplete_kind: None,
@@ -69,7 +72,7 @@ pub fn SyntaxPolicy::SyntaxPolicy(
 ) -> SyntaxPolicy {
   let canonical = canonical_trivia_kinds(trivia_kinds)
   if canonical.is_empty() && error_kind is None && incomplete_kind is None {
-    return unclassified_policy
+    return empty_policy
   }
   {
     trivia_kinds: canonical,
@@ -81,7 +84,7 @@ pub fn SyntaxPolicy::SyntaxPolicy(
 
 ///|
 pub impl Default for SyntaxPolicy with fn default() {
-  unclassified_policy
+  empty_policy
 }
 
 ///|

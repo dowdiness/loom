@@ -80,7 +80,7 @@ fn TreeBuilder::rebuild_subtree(
               interner.intern(t.kind, t.text())
           }
         } else {
-          CstToken::synthetic_zero_width(t.kind)
+          CstToken::placeholder(t.kind)
         }
         children.push(CstElement::Token(token))
       }
@@ -163,9 +163,7 @@ pub fn[K : ToRawKind] TreeBuilder::placeholder_token(
   self : TreeBuilder,
   kind : K,
 ) -> Unit {
-  self.children.push(
-    CstElement::Token(CstToken::synthetic_zero_width(K::to_raw(kind))),
-  )
+  self.children.push(CstElement::Token(CstToken::placeholder(K::to_raw(kind))))
 }
 
 ///|

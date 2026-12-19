@@ -104,7 +104,7 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
     [
       CstElement::Token(CstToken::CstToken(ws, old_source[6:7])),
       CstElement::Token(CstToken::CstToken(ident, old_source[7:11])),
-      CstElement::Token(CstToken::synthetic_zero_width(ident)),
+      CstElement::Token(CstToken::placeholder(ident)),
     ],
     policy~,
   )

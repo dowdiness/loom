@@ -3,7 +3,7 @@ test "NodeInterner: intern returns structurally equal node" {
   let ni = NodeInterner()
   let node = CstNode(RawKind(1), [])
   let result = ni.intern(node)
-  inspect(result == node, content="true")
+  assert_eq(result, node)
 }
 
 ///|
