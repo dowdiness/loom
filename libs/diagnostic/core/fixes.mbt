@@ -26,12 +26,12 @@ pub fn TextReplacement::TextReplacement(
 /// Expected failures while constructing or applying a diagnostic fix.
 #derive(Eq, Debug)
 pub(all) suberror DiagnosticFixError {
-  EmptyDiagnosticFix
-  OverlappingDiagnosticFixEdits(TextRange, TextRange)
-  DuplicateDiagnosticFixInsertion(TextRange, TextRange)
-  DiagnosticFixSourceMismatch(SourceId, SourceId)
-  DiagnosticFixRangeOutOfBounds(TextRange, Int32)
-  DiagnosticFixInvalidUtf16Boundary(TextRange)
+  Empty
+  OverlappingEdits(TextRange, TextRange)
+  DuplicateInsertion(TextRange, TextRange)
+  SourceMismatch(SourceId, SourceId)
+  RangeOutOfBounds(TextRange, Int32)
+  InvalidUtf16Boundary(TextRange)
 }
 
 ///|
@@ -51,7 +51,7 @@ pub fn DiagnosticFix::DiagnosticFix(
   applicability~ : FixApplicability = MaybeIncorrect,
   edits~ : ArrayView[TextReplacement],
 ) -> DiagnosticFix raise DiagnosticFixError {
-  guard !edits.is_empty() else { raise EmptyDiagnosticFix }
+  guard !edits.is_empty() else { raise Empty }
   let normalized = edits.to_owned()
   normalized.sort_by((left, right) => {
     match left.range.start.value.compare(right.range.start.value) {
@@ -66,12 +66,12 @@ pub fn DiagnosticFix::DiagnosticFix(
     let current = window[1].range
     if previous.start == current.start {
       if previous.start == previous.end && current.start == current.end {
-        raise DuplicateDiagnosticFixInsertion(previous, current)
+        raise DuplicateInsertion(previous, current)
       }
-      raise OverlappingDiagnosticFixEdits(previous, current)
+      raise OverlappingEdits(previous, current)
     }
     if current.start.value < previous.end.value {
-      raise OverlappingDiagnosticFixEdits(previous, current)
+      raise OverlappingEdits(previous, current)
     }
   })
   {
@@ -90,19 +90,19 @@ pub fn DiagnosticFix::apply(
   source : String,
 ) -> String raise DiagnosticFixError {
   guard source_id == self.source_id else {
-    raise DiagnosticFixSourceMismatch(self.source_id, source_id)
+    raise SourceMismatch(self.source_id, source_id)
   }
   let source_length = source.length()
-  self.edits.each(edit => {
+  for edit in self.edits {
     let range = edit.range
     guard range.end.value <= source_length else {
-      raise DiagnosticFixRangeOutOfBounds(range, source_length)
+      raise RangeOutOfBounds(range, source_length)
     }
     guard source.get_view(start=range.start.value, end=range.end.value)
       is Some(_) else {
-      raise DiagnosticFixInvalidUtf16Boundary(range)
+      raise InvalidUtf16Boundary(range)
     }
-  })
+  }
   let builder = StringBuilder(capacity=source_length)
   for edit in self.edits; cursor = 0 {
     let range = edit.range

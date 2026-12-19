@@ -114,7 +114,7 @@ test "diagnostic fix rejects an empty edit list" {
   try
     DiagnosticFix(source_id, title="empty", applicability=Always, edits=[])
   catch {
-    EmptyDiagnosticFix => ()
+    Empty => ()
     _ => abort("expected empty-fix error")
   } noraise {
     _ => abort("expected empty fix to reject")
@@ -130,7 +130,7 @@ test "diagnostic fix rejects overlapping nonempty ranges" {
       fix_test_replacement(3, 5, "B"),
     ])
   catch {
-    OverlappingDiagnosticFixEdits(_, _) => ()
+    OverlappingEdits(_, _) => ()
     _ => abort("expected overlapping-edits error")
   } noraise {
     _ => abort("expected overlapping edits to reject")
@@ -148,7 +148,7 @@ test "diagnostic fix rejects duplicate-position insertions" {
       edits=[fix_test_replacement(2, 2, "A"), fix_test_replacement(2, 2, "B")],
     )
   catch {
-    DuplicateDiagnosticFixInsertion(_, _) => ()
+    DuplicateInsertion(_, _) => ()
     _ => abort("expected duplicate-insertion error")
   } noraise {
     _ => abort("expected duplicate insertions to reject")
@@ -170,7 +170,7 @@ test "diagnostic fix rejects insertions at range start or interior" {
         ],
       )
     catch {
-      OverlappingDiagnosticFixEdits(_, _) => ()
+      OverlappingEdits(_, _) => ()
       _ => abort("expected ambiguous insertion to overlap")
     } noraise {
       _ => abort("expected ambiguous insertion to reject")
@@ -201,7 +201,7 @@ test "diagnostic fix rejects a mismatched application source" {
     fix_test_replacement(0, 1, "A"),
   ])
   try fix.apply(source_b, "abc") catch {
-    DiagnosticFixSourceMismatch(expected, actual) => {
+    SourceMismatch(expected, actual) => {
       inspect(expected == source_a, content="true")
       inspect(actual == source_b, content="true")
     }
@@ -218,7 +218,7 @@ test "diagnostic fix rejects out-of-bounds ranges before application" {
     fix_test_replacement(1, 4, "X"),
   ])
   try fix.apply(source_id, "abc") catch {
-    DiagnosticFixRangeOutOfBounds(range, source_length) => {
+    RangeOutOfBounds(range, source_length) => {
       inspect(range.end.value, content="4")
       inspect(source_length, content="3")
     }
@@ -235,8 +235,7 @@ test "diagnostic fix validates UTF-16 surrogate boundaries" {
     fix_test_replacement(2, 2, "X"),
   ])
   try interior.apply(source_id, "a😀b") catch {
-    DiagnosticFixInvalidUtf16Boundary(range) =>
-      inspect(range.start.value, content="2")
+    InvalidUtf16Boundary(range) => inspect(range.start.value, content="2")
     _ => abort("expected invalid UTF-16 boundary error")
   } noraise {
     _ => abort("expected surrogate-interior range to reject")

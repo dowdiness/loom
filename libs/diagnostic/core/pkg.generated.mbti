@@ -17,12 +17,12 @@ pub(all) suberror DiagnosticBuildError {
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror DiagnosticFixError {
-  EmptyDiagnosticFix
-  OverlappingDiagnosticFixEdits(TextRange, TextRange)
-  DuplicateDiagnosticFixInsertion(TextRange, TextRange)
-  DiagnosticFixSourceMismatch(SourceId, SourceId)
-  DiagnosticFixRangeOutOfBounds(TextRange, Int32)
-  DiagnosticFixInvalidUtf16Boundary(TextRange)
+  Empty
+  OverlappingEdits(TextRange, TextRange)
+  DuplicateInsertion(TextRange, TextRange)
+  SourceMismatch(SourceId, SourceId)
+  RangeOutOfBounds(TextRange, Int32)
+  InvalidUtf16Boundary(TextRange)
 }
 
 #derive(Eq, @debug.Debug)
