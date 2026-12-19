@@ -4,10 +4,10 @@
 // Run: cd seam && moon bench --release
 
 ///|
-let event_bench_policy : CstMetadataPolicy = CstMetadataPolicy(
-  [RawKind(11)],
-  error_kind=Some(RawKind(99)),
-  incomplete_kind=Some(RawKind(98)),
+let event_bench_policy : SyntaxPolicy = SyntaxPolicy(
+  trivia_kinds=[RawKind(11)],
+  error_kind=RawKind(99),
+  incomplete_kind=RawKind(98),
 )
 
 ///|
@@ -29,7 +29,7 @@ fn drive_fresh_stream(
 
 ///|
 /// Build a reusable subtree: a node with N tokens.
-fn make_reuse_subtree(size : Int32) -> CstNode raise Failure {
+fn make_reuse_subtree(size : Int32) -> CstNode raise SyntaxPolicyError {
   let children : Array[CstElement] = Array(capacity=size)
   for i = 0; i < size; i = i + 1 {
     children.push(
@@ -69,7 +69,7 @@ test "bench: TreeBuilder (Tokens) fresh stream" (b : @bench.T) {
     let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
-      interning=Tokens(Interner()),
+      interning=Tokens(TokenInterner()),
     )
     let tree = try! drive_fresh_stream(builder, 50, 100)
     b.keep(tree)
@@ -83,7 +83,7 @@ test "bench: TreeBuilder (Full) fresh stream" (b : @bench.T) {
     let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
-      interning=Full(Interner(), NodeInterner()),
+      interning=Full(TokenInterner(), NodeInterner()),
     )
     let tree = try! drive_fresh_stream(builder, 50, 100)
     b.keep(tree)
@@ -109,7 +109,7 @@ test "bench: TreeBuilder (Tokens) with reuse_node" (b : @bench.T) {
     let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
-      interning=Tokens(Interner()),
+      interning=Tokens(TokenInterner()),
     )
     let tree = try! drive_reuse_stream(builder, subtree, 50)
     b.keep(tree)
@@ -124,7 +124,7 @@ test "bench: TreeBuilder (Full) with reuse_node" (b : @bench.T) {
     let builder = TreeBuilder(
       root_kind,
       policy=event_bench_policy,
-      interning=Full(Interner(), NodeInterner()),
+      interning=Full(TokenInterner(), NodeInterner()),
     )
     let tree = try! drive_reuse_stream(builder, subtree, 50)
     b.keep(tree)

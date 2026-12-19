@@ -8,13 +8,46 @@ pub(all) suberror TreeBuilderError {
   /// `finish_node` with no matching `start_node` (stack underflow)
   UnbalancedFinish
   /// Unclosed `start_node`(s) at `finish`
-  UnbalancedStart(missing_finishes~ : Int32)
-  /// Reused subtree was constructed under a different `CstMetadataPolicy`
+  UnbalancedStart(unclosed_nodes~ : Int32)
+  /// Reused subtree was constructed under a different `SyntaxPolicy`
   ReusePolicyMismatch
 }
 
 ///|
-pub extend TreeBuilderError with @moonbitlang/core/debug.Debug::{to_repr}
+/// Error raised when CST construction or rewriting mixes incompatible
+/// `SyntaxPolicy` domains.
+#derive(Debug, Eq)
+pub(all) suberror SyntaxPolicyError {
+  /// A child or replacement node was constructed under a different `SyntaxPolicy`.
+  PolicyMismatch
+}
 
 ///|
-pub extend TreeBuilderError with Eq::{not_equal, equal}
+pub impl Show for TreeBuilderError with fn output(self, logger) {
+  match self {
+    UnbalancedFinish =>
+      logger.write_string(
+        "TreeBuilderError: finish_node called without a matching start_node",
+      )
+    UnbalancedStart(unclosed_nodes~) =>
+      logger.write_string(
+        "TreeBuilderError: finish called with " +
+        unclosed_nodes.to_string() +
+        " unclosed node(s)",
+      )
+    ReusePolicyMismatch =>
+      logger.write_string(
+        "TreeBuilderError: reused node has a different SyntaxPolicy",
+      )
+  }
+}
+
+///|
+pub impl Show for SyntaxPolicyError with fn output(self, logger) {
+  match self {
+    PolicyMismatch =>
+      logger.write_string(
+        "SyntaxPolicyError: mixed nodes from incompatible SyntaxPolicy domains",
+      )
+  }
+}

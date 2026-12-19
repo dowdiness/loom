@@ -6,7 +6,7 @@
 // never touches the identity tracker or the last-good document.
 //
 // The rules are expressed as composed `required_*_of_kind` calls raising
-// `@seam.ProjectionShapeError` (see seam/pkg.generated.mbti), rather
+// `@seam.CardinalityError` (see seam/pkg.generated.mbti), rather
 // than hand-rolled match-on-kind shape checking. Each shape error's `message`
 // becomes one projection diagnostic.
 
@@ -31,18 +31,18 @@ fn project_settings(
 ) -> Result[Array[RawSetting], Array[String]] {
   // Rule 1: the document root must contain a single JSON object.
   let object = root
-    .child_query(@json.SyntaxKind::ObjectNode)
-    .required(message="settings document root must be a JSON object") catch {
-      @seam.ProjectionShapeError(message~, ..) => return Err([message])
+    .query_children(@json.SyntaxKind::ObjectNode)
+    .expect_one(message="settings document root must be a JSON object") catch {
+      @seam.CardinalityError(message~, ..) => return Err([message])
     }
   let raws : Array[RawSetting] = []
   let errors : Array[String] = []
   let seen : Map[String, Bool] = Map([])
-  for member_node in object.children_of_kind(@json.SyntaxKind::MemberNode) {
+  for member_node in object.children_of(@json.SyntaxKind::MemberNode) {
     let key_token = member_node
-      .token_query(@json.SyntaxKind::StringToken)
-      .required(message="settings member must have a string key") catch {
-        @seam.ProjectionShapeError(message~, ..) => {
+      .query_tokens(@json.SyntaxKind::StringToken)
+      .expect_one(message="settings member must have a string key") catch {
+        @seam.CardinalityError(message~, ..) => {
           errors.push(message)
           continue
         }
@@ -51,13 +51,13 @@ fn project_settings(
     // Rule 2: a member's value must be a JSON number.
     let number_token = try {
       let number_value = member_node
-        .child_query(@json.SyntaxKind::NumberValue)
-        .required(message="value of '" + key + "' must be a number")
+        .query_children(@json.SyntaxKind::NumberValue)
+        .expect_one(message="value of '" + key + "' must be a number")
       number_value
-      .token_query(@json.SyntaxKind::NumberToken)
-      .required(message="value of '" + key + "' must be a number literal")
+      .query_tokens(@json.SyntaxKind::NumberToken)
+      .expect_one(message="value of '" + key + "' must be a number literal")
     } catch {
-      @seam.ProjectionShapeError(message~, ..) => {
+      @seam.CardinalityError(message~, ..) => {
         errors.push(message)
         continue
       }

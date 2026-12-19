@@ -1,9 +1,8 @@
 ///|
-fn typed_angle_fixture_policy() -> @seam.CstMetadataPolicy {
-  @seam.CstMetadataPolicy(
-    [@syntax.ErrorToken.to_raw()],
-    error_kind=Some(@syntax.ErrorNode.to_raw()),
-    incomplete_kind=Some(@syntax.ErrorNode.to_raw()),
+fn typed_angle_fixture_policy() -> @seam.SyntaxPolicy {
+  @seam.SyntaxPolicy(trivia_kinds=[@syntax.ErrorToken.to_raw()],
+    error_kind=@syntax.ErrorNode.to_raw(),
+    incomplete_kind=@syntax.ErrorNode.to_raw(),
   )
 }
 
@@ -12,7 +11,7 @@ fn typed_angle_fixture_node(
   source : String,
   kind : @syntax.SyntaxKind,
   pieces : Array[(Int32, Int32)],
-  policy : @seam.CstMetadataPolicy,
+  policy : @seam.SyntaxPolicy,
 ) -> @seam.CstNode {
   let children : Array[@seam.CstElement] = []
   for piece in pieces {

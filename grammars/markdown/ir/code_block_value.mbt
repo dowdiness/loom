@@ -21,9 +21,9 @@ fn syntax_root(node : @seam.SyntaxNode) -> @seam.SyntaxNode {
 
 ///|
 fn list_item_marker_token(node : @seam.SyntaxNode) -> @seam.SyntaxToken? {
-  match node.token_of_kind(@syntax.ListMarkerToken.to_raw()) {
+  match node.token(@syntax.ListMarkerToken.to_raw()) {
     Some(marker) => Some(marker)
-    None => node.token_of_kind(@syntax.OrderedListMarkerToken.to_raw())
+    None => node.token(@syntax.OrderedListMarkerToken.to_raw())
   }
 }
 
@@ -71,7 +71,7 @@ fn block_quote_content_column_from_node(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Int32? {
-  guard node.token_of_kind(@syntax.BlockQuoteMarkerToken.to_raw())
+  guard node.token(@syntax.BlockQuoteMarkerToken.to_raw())
     is Some(marker) else {
     return None
   }
@@ -152,7 +152,7 @@ fn code_block_is_indented_form(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Bool {
-  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
+  match node.token(@syntax.CodeFenceOpenToken.to_raw()) {
     Some(_) =>
       fenced_code_block_structural_indent(node, source) >=
       nearest_container_content_column(node, source) + 4
@@ -185,7 +185,7 @@ fn fenced_code_block_structural_indent(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Int32 {
-  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
+  match node.token(@syntax.CodeFenceOpenToken.to_raw()) {
     Some(opening) =>
       @line_metrics.visual_column_at_offset(source, opening.start())
     None => 0

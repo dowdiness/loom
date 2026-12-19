@@ -12,7 +12,7 @@ It separates structure from position into two layers:
 Build a green tree with `TreeBuilder`, then wrap the root in `SyntaxNode` when you need positions:
 
 ```mbt nocheck
-let policy = @seam.CstMetadataPolicy([WHITESPACE], error_kind=Some(ERROR_NODE))
+let policy = @seam.CstMetadataPolicy([WHITESPACE], error_kind=ERROR_NODE)
 let builder = @seam.TreeBuilder(ROOT_KIND, policy~)
 
 builder.start_node(EXPR_KIND)

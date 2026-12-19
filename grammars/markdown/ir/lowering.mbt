@@ -1156,7 +1156,7 @@ fn lower_inline_node_with_diags(
 
 ///|
 fn is_setext_heading(node : @seam.SyntaxNode) -> Bool {
-  node.token_of_kind(@syntax.SetextHeadingUnderlineToken.to_raw()) is Some(_)
+  node.token(@syntax.SetextHeadingUnderlineToken.to_raw()) is Some(_)
 }
 
 ///|
@@ -1206,7 +1206,7 @@ fn trim_setext_heading_children(children : Array[Node]) -> Array[Node] {
 
 ///|
 fn heading_depth_from_marker(node : @seam.CstNode) -> Int32? {
-  match node.token_of_kind(@syntax.AtxHeadingMarkerToken.to_raw()) {
+  match node.token(@syntax.AtxHeadingMarkerToken.to_raw()) {
     Some(marker) => {
       let text = marker.text().to_owned()
       let marker_start = @line_metrics.skip_leading_spaces(text, 0)
@@ -1219,7 +1219,7 @@ fn heading_depth_from_marker(node : @seam.CstNode) -> Int32? {
       }
     }
     None =>
-      match node.token_of_kind(@syntax.SetextHeadingUnderlineToken.to_raw()) {
+      match node.token(@syntax.SetextHeadingUnderlineToken.to_raw()) {
         Some(underline) =>
           @line_metrics.parse_setext_underline_depth(underline.text())
         None => None
@@ -1319,7 +1319,7 @@ fn lower_container_child_with_diags(
 fn list_marker_from_node(
   node : @seam.SyntaxNode,
 ) -> @token.UnorderedListMarker? {
-  match node.token_of_kind(@syntax.ListMarkerToken.to_raw()) {
+  match node.token(@syntax.ListMarkerToken.to_raw()) {
     Some(marker) =>
       @token.UnorderedListMarker::from_text(marker.text().to_owned())
     None => None
@@ -1330,7 +1330,7 @@ fn list_marker_from_node(
 fn ordered_list_marker_from_node(
   node : @seam.SyntaxNode,
 ) -> @token.OrderedListMarker? {
-  match node.token_of_kind(@syntax.OrderedListMarkerToken.to_raw()) {
+  match node.token(@syntax.OrderedListMarkerToken.to_raw()) {
     Some(marker) =>
       @token.OrderedListMarker::from_text(marker.text().to_owned())
     None => None
@@ -1353,7 +1353,7 @@ fn task_from_list_item_node(
 ) -> Task? {
   guard extensions.has_task_list() else { return None }
   let task_kind = @seam.ToRawKind::to_raw(@syntax.TaskListMarkerNode)
-  let marker = match node.child_of_kind(task_kind) {
+  let marker = match node.child(task_kind) {
     Some(marker) => Some(marker)
     None if allow_prefixed =>
       match
@@ -1365,7 +1365,7 @@ fn task_from_list_item_node(
           @syntax.LinkReferenceDefinitionNode
         }) {
         Some(first_block) if @seam.FromRawKind::from_raw(first_block.kind()) ==
-          @syntax.ParagraphNode => first_block.child_of_kind(task_kind)
+          @syntax.ParagraphNode => first_block.child(task_kind)
         _ => None
       }
     None => None
@@ -1391,10 +1391,10 @@ fn list_item_paragraph_origin(
   match content_origin {
     Some(origin) => origin
     None =>
-      match node.token_of_kind(@syntax.ListMarkerToken.to_raw()) {
+      match node.token(@syntax.ListMarkerToken.to_raw()) {
         Some(marker) => zero_width_origin_at(marker.end())
         None =>
-          match node.token_of_kind(@syntax.OrderedListMarkerToken.to_raw()) {
+          match node.token(@syntax.OrderedListMarkerToken.to_raw()) {
             Some(marker) => zero_width_origin_at(marker.end())
             None => zero_width_origin_at(node.end())
           }
@@ -1560,7 +1560,7 @@ fn code_block_info(node : @seam.SyntaxNode, source : String) -> String {
   if code_block_is_indented_form(node, source) {
     return ""
   }
-  match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
+  match node.token(@syntax.CodeFenceOpenToken.to_raw()) {
     Some(fence_token) => {
       let text = fence_token.text().to_owned()
       let i = count_leading_fence_characters(text)
@@ -1934,7 +1934,7 @@ fn code_block_content_origin(
   // that mapping is not necessarily a single source slice. Keep local rewrite
   // targets fenced-only until indented-code rewrites can reindent per line.
   guard !code_block_is_indented_form(node, source) &&
-    node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) is Some(_) else {
+    node.token(@syntax.CodeFenceOpenToken.to_raw()) is Some(_) else {
     return None
   }
   let mut in_code = false
@@ -2003,7 +2003,7 @@ fn code_block_content_origin(
     let last_token = content_tokens[content_tokens.length() - 1]
     Some(Origin(start=last_token.end(), end=last_token.end()))
   } else {
-    match node.token_of_kind(@syntax.CodeFenceOpenToken.to_raw()) {
+    match node.token(@syntax.CodeFenceOpenToken.to_raw()) {
       Some(fence_token) =>
         Some(Origin(start=fence_token.end(), end=fence_token.end()))
       None => None
@@ -2066,7 +2066,7 @@ fn list_node_has_structural_blank_line(node : @seam.SyntaxNode) -> Bool {
   for element in node.elements() {
     match element {
       @seam.SyntaxElement::Node(child) =>
-        previous_was_setext_heading = child.token_of_kind(
+        previous_was_setext_heading = child.token(
             @syntax.SetextHeadingUnderlineToken.to_raw(),
           )
           is Some(_)

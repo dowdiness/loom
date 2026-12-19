@@ -158,7 +158,7 @@ fn ReuseMetaBuilder::snapshot_trimmed_children(
 ///|
 /// O(1)-constructed top-down cursor over the previous CST and reuse metadata.
 /// Lookups descend along the path to the mapped old offset in O(depth * log B)
-/// via a single `@seam.CstNode::locate_child` per level and O(1) indexed
+/// via a single `@seam.CstNode::child_at` per level and O(1) indexed
 /// lookup into `ReuseMeta`.
 priv struct ReuseCursor {
   old_root : @seam.CstNode
@@ -179,7 +179,7 @@ fn ReuseCursor::ReuseCursor(
 
 ///|
 /// Locate the root child containing `target_old_start` in O(1) when advancing
-/// sequentially across siblings, falling back to `CstNode::locate_child`.
+/// sequentially across siblings, falling back to `CstNode::child_at`.
 fn ReuseCursor::locate_root_child(
   self : ReuseCursor,
   target_old_start : Int32,
@@ -208,7 +208,7 @@ fn ReuseCursor::locate_root_child(
       off = next_off
     }
   }
-  match self.old_root.locate_child(target_old_start) {
+  match self.old_root.child_at(target_old_start) {
     Some(located) => {
       self.root_hint_index = located.index
       self.root_hint_offset = located.offset
@@ -230,7 +230,7 @@ fn ReuseCursor::match_candidate(
 ) -> ReusedSubtree? {
   guard candidate_old_start == target_old_start &&
     candidate_node.kind() == expected_kind &&
-    !candidate_node.has_any_error() &&
+    !candidate_node.contains_error() &&
     candidate_meta.scope == expected_scope else {
     return None
   }
@@ -269,7 +269,7 @@ fn ReuseCursor::find_reusable(
       is Some(reused) {
       break Some(reused)
     }
-    guard current_node.locate_child(target_old_start - current_offset)
+    guard current_node.child_at(target_old_start - current_offset)
       is Some({ element: Node(child_node), index, offset, }) else {
       break None
     }

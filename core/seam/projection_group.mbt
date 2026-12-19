@@ -1,5 +1,5 @@
 ///|
-/// One element slot produced by `SyntaxNode::element_groups_by`: the
+/// One element slot produced by `SyntaxNode::split_by`: the
 /// direct elements between two adjacent separator tokens, plus the slot's
 /// source span recorded while the separators were still visible.
 ///
@@ -9,11 +9,17 @@
 /// separator), or previous separator end to parent end (trailing) — positions
 /// raw element arrays cannot reconstruct after the walk discards the
 /// separators.
-struct ElementGroup {
-  node_kind : RawKind
+#derive(Debug, Eq)
+pub struct ElementGroup {
+  priv node_kind : RawKind
+  /// Zero-based position of this group among the N+1 slots of its parent walk.
   index : Int32
-  elements : Array[SyntaxElement]
+  /// Elements of this group in source order (never separator tokens; trivia tokens
+  /// excluded unless `include_trivia=true`).
+  elements : ReadOnlyArray[SyntaxElement]
+  /// Absolute start of the group span (element extent, or slot span when empty).
   start : Int32
+  /// Absolute end of the group span (element extent, or slot span when empty).
   end : Int32
 }
 
@@ -32,41 +38,42 @@ fn ElementGroup::ElementGroup(
   } else {
     (elements[0].start(), elements[elements.length() - 1].end())
   }
-  { node_kind, index, elements, start, end, }
-}
-
-///|
-/// Zero-based position of this group among the N+1 slots of its parent walk.
-pub fn ElementGroup::index(self : ElementGroup) -> Int32 {
-  self.index
-}
-
-///|
-/// Elements of this group in source order (never separator or trivia tokens),
-/// as a read-only view: the wrapper's job is to keep `elements` consistent
-/// with the slot span computed at construction, so the backing array is not
-/// exposed for mutation.
-pub fn ElementGroup::elements(self : ElementGroup) -> ArrayView[SyntaxElement] {
-  self.elements[:]
-}
-
-///|
-/// Absolute start of the group span (element extent, or slot span when empty).
-pub fn ElementGroup::start(self : ElementGroup) -> Int32 {
-  self.start
-}
-
-///|
-/// Absolute end of the group span (element extent, or slot span when empty).
-pub fn ElementGroup::end(self : ElementGroup) -> Int32 {
-  self.end
+  {
+    node_kind,
+    index,
+    elements: ReadOnlyArray::from_array(elements),
+    start,
+    end,
+  }
 }
 
 ///|
 /// True when this slot holds no elements (leading, trailing, or doubled
 /// separator).
+
+///|
+/// Number of elements in this group.
+pub fn ElementGroup::length(self : ElementGroup) -> Int32 {
+  self.elements.length()
+}
+
+///|
+/// Return the element at `index` in this group.
+#alias("_[_]")
+pub fn ElementGroup::at(self : ElementGroup, index : Int32) -> SyntaxElement {
+  self.elements[index]
+}
+
+///|
 pub fn ElementGroup::is_empty(self : ElementGroup) -> Bool {
   self.elements.length() == 0
+}
+
+///|
+/// Iterate over the elements in this group in source order.
+/// Enables direct `for elem in group` iteration.
+pub fn ElementGroup::iter(self : ElementGroup) -> Iter[SyntaxElement] {
+  self.elements.iter()
 }
 
 ///|
@@ -76,17 +83,18 @@ pub fn ElementGroup::is_empty(self : ElementGroup) -> Bool {
 /// N separators always yield N+1 groups; empty groups are preserved
 /// (leading, trailing, and doubled separators). Separator tokens themselves
 /// appear in no group, and only *tokens* of the separator kind split — nodes
-/// sharing the raw kind do not. When `trivia_kind` is provided, tokens of that
-/// kind are excluded from groups (same convention as `nodes_and_tokens`). Each
-/// group also records its slot span, computed during the separator walk so
-/// that empty slots stay diagnosable.
-pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
+/// sharing the raw kind do not. Tokens classified as trivia by this node's
+/// `SyntaxPolicy` are excluded unless `include_trivia=true`. Each group
+/// also records its slot span, computed during the separator walk so that
+/// empty slots stay diagnosable.
+pub fn[K : ToRawKind] SyntaxNode::split_by(
   self : SyntaxNode,
   separator : K,
-  trivia_kind~ : RawKind? = None,
+  include_trivia~ : Bool = false,
 ) -> Array[ElementGroup] {
   let sep_raw = separator.to_raw()
   let node_kind = self.kind()
+  let policy = self.cst.policy
   let groups : Array[ElementGroup] = []
   let mut elements : Array[SyntaxElement] = []
   let mut slot_start = self.start()
@@ -105,7 +113,7 @@ pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
         elements = []
         slot_start = sep.end()
       }
-      Token(t) if trivia_kind is Some(k) && t.kind() == k => ()
+      Token(t) if !include_trivia && policy.is_trivia(t.kind()) => ()
       _ => elements.push(elem)
     }
   }
@@ -118,14 +126,14 @@ pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
 ///|
 /// Query tokens of `kind` within this group for iteration or cardinality
 /// validation.
-pub fn[K : ToRawKind] ElementGroup::token_query(
+pub fn[K : ToRawKind] ElementGroup::query_tokens(
   self : ElementGroup,
   kind : K,
 ) -> ElementQuery[SyntaxToken] {
   {
     scope: GroupScope(self),
     target_kind: kind.to_raw(),
-    element: TokenElement,
+    element: Token,
     open_iter: open_token_iter,
     span_of: token_span,
   }
@@ -134,14 +142,14 @@ pub fn[K : ToRawKind] ElementGroup::token_query(
 ///|
 /// Query child nodes of `kind` within this group for iteration or cardinality
 /// validation.
-pub fn[K : ToRawKind] ElementGroup::child_query(
+pub fn[K : ToRawKind] ElementGroup::query_children(
   self : ElementGroup,
   kind : K,
 ) -> ElementQuery[SyntaxNode] {
   {
     scope: GroupScope(self),
     target_kind: kind.to_raw(),
-    element: ChildElement,
+    element: Child,
     open_iter: open_node_iter,
     span_of: node_span,
   }

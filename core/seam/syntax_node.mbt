@@ -1,7 +1,8 @@
 ///|
 /// Ephemeral positioned view over a `CstToken`.
 /// Mirrors `SyntaxNode` but for leaf tokens.
-#derive(Debug)
+#valtype
+#derive(Debug, Eq)
 struct SyntaxToken {
   cst : CstToken
   offset : Int32
@@ -37,6 +38,12 @@ pub fn SyntaxToken::text(self : SyntaxToken) -> StringView {
 
 ///|
 /// Show: compact form — "SyntaxToken@[start,end)"
+pub impl Hash for SyntaxToken with fn hash_combine(self, hasher) {
+  hasher.combine_int(self.offset)
+  hasher.combine_int(self.cst.hash)
+}
+
+///|
 pub impl Show for SyntaxToken with fn output(self, logger) {
   logger.write_string("SyntaxToken@[")
   logger.write_string(self.start().to_string())
@@ -47,7 +54,7 @@ pub impl Show for SyntaxToken with fn output(self, logger) {
 
 ///|
 /// A child element — either an interior node or a leaf token, both positioned.
-#derive(Debug)
+#derive(Debug, Eq)
 pub(all) enum SyntaxElement {
   Node(SyntaxNode)
   Token(SyntaxToken)
@@ -62,7 +69,7 @@ pub(all) enum SyntaxElement {
 /// - `Between`: offset sits exactly on the boundary between two adjacent tokens
 ///   (`left.end() == offset == right.start()`). The IDE caller should prefer
 ///   the right token for most completion/hover uses.
-#derive(Debug)
+#derive(Debug, Eq)
 pub enum TokenAtOffset {
   None
   Single(SyntaxToken)
@@ -82,6 +89,37 @@ pub fn SyntaxElement::end(self : SyntaxElement) -> Int32 {
   match self {
     Node(n) => n.end()
     Token(t) => t.end()
+  }
+}
+
+///|
+/// The kind of the contained syntax node or token.
+pub fn SyntaxElement::kind(self : SyntaxElement) -> RawKind {
+  match self {
+    Node(n) => n.kind()
+    Token(t) => t.kind()
+  }
+}
+
+///|
+pub impl Hash for SyntaxElement with fn hash_combine(self, hasher) {
+  match self {
+    Node(n) => {
+      hasher.combine_int(1)
+      Hash::hash_combine(n, hasher)
+    }
+    Token(t) => {
+      hasher.combine_int(2)
+      Hash::hash_combine(t, hasher)
+    }
+  }
+}
+
+///|
+pub impl Show for SyntaxElement with fn output(self, logger) {
+  match self {
+    Node(n) => Show::output(n, logger)
+    Token(t) => Show::output(t, logger)
   }
 }
 
@@ -126,6 +164,21 @@ pub fn SyntaxNode::SyntaxNode(cst : CstNode, offset~ : Int32 = 0) -> SyntaxNode 
 /// The parent node, or None when this is the root.
 pub fn SyntaxNode::parent(self : SyntaxNode) -> SyntaxNode? {
   self.parent
+}
+
+///|
+/// Lazily iterate from this node up through each parent to the root.
+pub fn SyntaxNode::ancestors(self : SyntaxNode) -> Iter[SyntaxNode] {
+  let mut current : SyntaxNode? = Some(self)
+  Iter(() => {
+    match current {
+      Some(node) => {
+        current = node.parent
+        Some(node)
+      }
+      None => None
+    }
+  })
 }
 
 ///|
@@ -253,27 +306,23 @@ pub fn SyntaxNode::elements(self : SyntaxNode) -> Iter[SyntaxElement] {
 
 ///|
 /// Partition direct children into interior nodes and leaf tokens.
-/// When `trivia_kind` is provided, tokens of that kind are excluded.
-/// Both arrays preserve source order. Useful for infix expressions
-/// where nodes are operands and tokens are operators.
+/// Tokens classified as trivia by this node's `SyntaxPolicy` are excluded
+/// unless `include_trivia=true`. Both arrays preserve source order. Useful for
+/// infix expressions where nodes are operands and tokens are operators.
 pub fn SyntaxNode::nodes_and_tokens(
   self : SyntaxNode,
-  trivia_kind~ : RawKind? = None,
+  include_trivia~ : Bool = false,
 ) -> (Array[SyntaxNode], Array[SyntaxToken]) {
+  let policy = self.cst.policy
   let nodes : Array[SyntaxNode] = []
   let tokens : Array[SyntaxToken] = []
   for elem in self.elements() {
     match elem {
       Node(n) => nodes.push(n)
-      Token(t) => {
-        let keep = match trivia_kind {
-          Some(tk) => t.kind() != tk
-          None => true
-        }
-        if keep {
+      Token(t) =>
+        if include_trivia || !policy.is_trivia(t.kind()) {
           tokens.push(t)
         }
-      }
     }
   }
   (nodes, tokens)
@@ -304,7 +353,7 @@ pub fn SyntaxNode::tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
 
 ///|
 /// Direct interior child nodes whose kind matches `kind`, in source order.
-pub fn[K : ToRawKind] SyntaxNode::children_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::children_of(
   self : SyntaxNode,
   kind : K,
 ) -> Iter[SyntaxNode] {
@@ -333,7 +382,7 @@ pub fn[K : ToRawKind] SyntaxNode::children_of_kind(
 
 ///|
 /// First direct leaf token whose kind matches `kind`, with its absolute offset.
-pub fn[K : ToRawKind] SyntaxNode::token_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::token(
   self : SyntaxNode,
   kind : K,
 ) -> SyntaxToken? {
@@ -355,7 +404,7 @@ pub fn[K : ToRawKind] SyntaxNode::token_of_kind(
 
 ///|
 /// Direct leaf tokens whose kind matches `kind`, in source order.
-pub fn[K : ToRawKind] SyntaxNode::tokens_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::tokens_of(
   self : SyntaxNode,
   kind : K,
 ) -> Iter[SyntaxToken] {
@@ -383,19 +432,17 @@ pub fn[K : ToRawKind] SyntaxNode::tokens_of_kind(
 }
 
 ///|
-/// Tight UTF-16 code-unit span of this node, skipping leading and trailing trivia tokens.
+/// Tight UTF-16 code-unit span of this node, skipping leading and trailing
+/// trivia tokens as classified by this node's `SyntaxPolicy`.
 ///
-/// Pass `trivia_kind` to identify whitespace/comment tokens to skip.
 /// Interior `CstNode` children are never treated as trivia.
-pub fn SyntaxNode::tight_span(
-  self : SyntaxNode,
-  trivia_kind~ : RawKind? = None,
-) -> (Int32, Int32) {
+pub fn SyntaxNode::tight_span(self : SyntaxNode) -> (Int32, Int32) {
+  let policy = self.cst.policy
   self
   .elements()
   .filter(elem => {
     match elem {
-      Token(t) => trivia_kind.map_or_else(() => true, kind => t.kind() != kind)
+      Token(t) => !policy.is_trivia(t.kind())
       Node(_) => true
     }
   })
@@ -424,7 +471,13 @@ pub fn SyntaxNode::cst_node(self : SyntaxNode) -> CstNode {
 /// Derived[SyntaxNode] correctly skips recomputation when only positions shift
 /// (e.g. after inserting a leading space) but the tree structure is unchanged.
 pub impl Eq for SyntaxNode with fn equal(self, other : SyntaxNode) -> Bool {
-  self.cst == other.cst
+  self.offset == other.offset && self.cst == other.cst
+}
+
+///|
+pub impl Hash for SyntaxNode with fn hash_combine(self, hasher) {
+  hasher.combine_int(self.offset)
+  hasher.combine_int(self.cst.hash)
 }
 
 ///|
@@ -484,7 +537,7 @@ pub fn SyntaxNode::nth_child(self : SyntaxNode, n : Int32) -> SyntaxNode? {
 
 ///|
 /// First direct interior child node whose kind matches `kind`, or None.
-pub fn[K : ToRawKind] SyntaxNode::child_of_kind(
+pub fn[K : ToRawKind] SyntaxNode::child(
   self : SyntaxNode,
   kind : K,
 ) -> SyntaxNode? {
@@ -505,64 +558,40 @@ pub fn[K : ToRawKind] SyntaxNode::child_of_kind(
 }
 
 ///|
-/// Deepest descendant node whose span contains `offset`.
+/// Deepest descendant node whose `[start, end)` span contains `offset`.
 ///
-/// Drills into the first child whose `[start, end)` covers `offset`,
-/// recursing until no deeper child matches. Returns `self` when:
-/// - no child's span covers `offset` (including empty nodes where `start == end`)
-/// - `offset` is outside this node's span entirely
-///
-/// **Out-of-range input:** if `offset < self.start()` or `offset >= self.end()`,
-/// the function returns `self` without recursing. Callers querying a
-/// well-formed tree should ensure the offset is within the root's span;
-/// out-of-range offsets will silently produce the root rather than a deep node.
-pub fn SyntaxNode::find_at(self : SyntaxNode, offset : Int32) -> SyntaxNode {
+/// Returns `None` when `offset` is outside `[self.start(), self.end())`
+/// (including empty nodes where `start == end`).
+pub fn SyntaxNode::node_at(self : SyntaxNode, offset : Int32) -> SyntaxNode? {
+  if offset < self.start() || offset >= self.end() {
+    return None
+  }
   for cur = self {
-    match cur.cst.locate_child(offset - cur.offset) {
+    match cur.cst.child_at(offset - cur.offset) {
       Some({ element: Node(child_cst), offset: rel_offset, .. }) =>
         continue SyntaxNode::with_parent(
             child_cst,
             Some(cur),
             cur.offset + rel_offset,
           )
-      _ => break cur
+      _ => break Some(cur)
     }
   }
 }
 
 ///|
-/// Checked variant of find_at.
-/// Returns None when offset is outside this node's [start, end) span.
-/// Returns Some(node) for any in-span offset.
-///
-/// Use this when "nothing here" is a meaningful outcome. Prefer find_at
-/// when you want a conservative fallback for IDE traversal.
-pub fn SyntaxNode::find_at_checked(
-  self : SyntaxNode,
-  offset : Int32,
-) -> SyntaxNode? {
-  if offset < self.start() || offset >= self.end() {
-    None
-  } else {
-    Some(self.find_at(offset))
-  }
-}
-
-///|
-/// True when this node's kind equals error_kind.
-/// Does not traverse children — use `has_any_error()` for O(1) cached subtree checking.
-pub fn[K : ToRawKind] SyntaxNode::is_error(
-  self : SyntaxNode,
-  error_kind : K,
-) -> Bool {
-  self.kind() == error_kind.to_raw()
+/// True when this node's kind is classified as an error or incomplete signal
+/// by its `SyntaxPolicy`.
+/// Does not traverse children — use `contains_error()` for O(1) cached subtree checking.
+pub fn SyntaxNode::is_error(self : SyntaxNode) -> Bool {
+  self.cst.policy.is_error_signal(self.cst.kind)
 }
 
 ///|
 /// O(1) cached check: true when this node or any descendant carries an error
-/// or incomplete kind under the tree's `CstMetadataPolicy`.
-pub fn SyntaxNode::has_any_error(self : SyntaxNode) -> Bool {
-  self.cst.has_any_error()
+/// or incomplete kind under the tree's `SyntaxPolicy`.
+pub fn SyntaxNode::contains_error(self : SyntaxNode) -> Bool {
+  self.cst.contains_error()
 }
 
 ///|
@@ -595,7 +624,7 @@ fn push_positioned_reversed(
 /// Uses an explicit stack (same approach as `CstElement::iter`) so each
 /// pull is O(1) amortized regardless of tree depth — a recursive
 /// `flat_map` formulation benchmarked 11-25x slower on this hot path.
-pub fn SyntaxNode::deep_tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
+pub fn SyntaxNode::all_tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
   let stack : Array[(CstElement, Int32)] = []
   push_positioned_reversed(stack, self.cst.children, self.end())
   Iter(() => {
@@ -624,10 +653,7 @@ pub fn SyntaxNode::deep_tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
 /// Uses `CstNode::first_child_reaching_offset` to prune subtrees outside
 /// `offset` in O(log B) per level with zero intermediate `SyntaxNode`
 /// allocations, returning in O(1) for out-of-range offsets.
-pub fn SyntaxNode::token_at_offset(
-  self : SyntaxNode,
-  offset : Int32,
-) -> TokenAtOffset {
+pub fn SyntaxNode::token_at(self : SyntaxNode, offset : Int32) -> TokenAtOffset {
   if offset < self.offset || offset > self.offset + self.cst.text_len {
     return TokenAtOffset::None
   }
@@ -689,27 +715,3 @@ pub fn SyntaxNode::token_at_offset(
       }
   }
 }
-
-///|
-pub extend SyntaxToken with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SyntaxToken with Show::{to_string, output}
-
-///|
-pub extend SyntaxElement with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend TokenAtOffset with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SyntaxNode with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SyntaxNode with Show::{to_string, output}
-
-///|
-pub extend SyntaxNode with Eq::{not_equal, equal}
-
-///|
-pub extend SyntaxNode with ToJson::{to_json}

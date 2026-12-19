@@ -3,11 +3,12 @@
 ///
 /// Trivia kinds are stored as a canonical sorted set. Error and incomplete
 /// kinds are role-bearing slots and therefore remain distinct.
-struct CstMetadataPolicy {
-  trivia_kinds : Array[RawKind]
+#derive(Debug)
+pub struct SyntaxPolicy {
+  trivia_kinds : ReadOnlyArray[RawKind]
   error_kind : RawKind?
   incomplete_kind : RawKind?
-  semantic_hash : Int32
+  priv semantic_hash : Int32
 }
 
 ///|
@@ -20,7 +21,7 @@ fn hash_optional_kind(hash : Int32, kind : RawKind?) -> Int32 {
 
 ///|
 fn compute_policy_hash(
-  trivia_kinds : Array[RawKind],
+  trivia_kinds : ReadOnlyArray[RawKind],
   error_kind : RawKind?,
   incomplete_kind : RawKind?,
 ) -> Int32 {
@@ -34,8 +35,10 @@ fn compute_policy_hash(
 }
 
 ///|
-fn canonical_trivia_kinds(trivia_kinds : Array[RawKind]) -> Array[RawKind] {
-  let sorted = trivia_kinds.copy()
+fn canonical_trivia_kinds(
+  trivia_kinds : ArrayView[RawKind],
+) -> ReadOnlyArray[RawKind] {
+  let sorted = trivia_kinds.to_owned()
   sorted.sort()
   let canonical : Array[RawKind] = Array(capacity=sorted.length())
   for kind in sorted {
@@ -43,11 +46,11 @@ fn canonical_trivia_kinds(trivia_kinds : Array[RawKind]) -> Array[RawKind] {
       canonical.push(kind)
     }
   }
-  canonical
+  ReadOnlyArray::from_array(canonical)
 }
 
 ///|
-let unclassified_policy : CstMetadataPolicy = {
+let unclassified_policy : SyntaxPolicy = {
   trivia_kinds: [],
   error_kind: None,
   incomplete_kind: None,
@@ -57,13 +60,13 @@ let unclassified_policy : CstMetadataPolicy = {
 ///|
 /// Create an immutable CST metadata policy.
 ///
-/// The input trivia array is copied, sorted, and deduplicated. A semantically
+/// The input trivia slice is copied, sorted, and deduplicated. A semantically
 /// empty policy canonicalizes to the package-level unclassified value.
-pub fn CstMetadataPolicy::CstMetadataPolicy(
-  trivia_kinds : Array[RawKind],
-  error_kind~ : RawKind? = None,
-  incomplete_kind~ : RawKind? = None,
-) -> CstMetadataPolicy {
+pub fn SyntaxPolicy::SyntaxPolicy(
+  trivia_kinds~ : ArrayView[RawKind] = [],
+  error_kind? : RawKind,
+  incomplete_kind? : RawKind,
+) -> SyntaxPolicy {
   let canonical = canonical_trivia_kinds(trivia_kinds)
   if canonical.is_empty() && error_kind is None && incomplete_kind is None {
     return unclassified_policy
@@ -77,13 +80,12 @@ pub fn CstMetadataPolicy::CstMetadataPolicy(
 }
 
 ///|
-/// Return the shared language-agnostic metadata policy.
-pub fn CstMetadataPolicy::unclassified() -> CstMetadataPolicy {
+pub impl Default for SyntaxPolicy with fn default() {
   unclassified_policy
 }
 
 ///|
-fn policy_equal(left : CstMetadataPolicy, right : CstMetadataPolicy) -> Bool {
+fn policy_equal(left : SyntaxPolicy, right : SyntaxPolicy) -> Bool {
   if physical_equal(left, right) {
     return true
   }
@@ -102,18 +104,17 @@ fn policy_equal(left : CstMetadataPolicy, right : CstMetadataPolicy) -> Bool {
 }
 
 ///|
-fn CstMetadataPolicy::is_trivia(
-  self : CstMetadataPolicy,
-  kind : RawKind,
-) -> Bool {
+pub impl Eq for SyntaxPolicy with fn equal(self, other) {
+  policy_equal(self, other)
+}
+
+///|
+fn SyntaxPolicy::is_trivia(self : SyntaxPolicy, kind : RawKind) -> Bool {
   self.trivia_kinds.contains(kind)
 }
 
 ///|
-fn CstMetadataPolicy::is_error_signal(
-  self : CstMetadataPolicy,
-  kind : RawKind,
-) -> Bool {
+fn SyntaxPolicy::is_error_signal(self : SyntaxPolicy, kind : RawKind) -> Bool {
   (match self.error_kind {
     Some(error_kind) => kind == error_kind
     None => false

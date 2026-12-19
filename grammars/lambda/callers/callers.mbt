@@ -185,7 +185,7 @@ fn is_call_position_of(node : @seam.SyntaxNode) -> Bool {
 ///|
 /// Visitor state for extracting Def/Call facts in source order.
 ///
-/// `SyntaxNode::accept_visitor` owns the recursion; this collector owns only
+/// `SyntaxNode::walk` owns the recursion; this collector owns only
 /// lambda-specific state. LetDef parameter lists are handled at their source
 /// position: entering a `ParamList` under a `LetDef` installs a scope frame
 /// that remains active until the enclosing `LetDef` exits.
@@ -197,7 +197,7 @@ priv struct FactCollector {
 }
 
 ///|
-impl @seam.SyntaxMutVisitor for FactCollector with fn enter_node(self, node) {
+impl @seam.SyntaxVisitor for FactCollector with fn enter_node(self, node) {
   let kind = @syntax.SyntaxKind::from_raw(node.kind())
   match kind {
     @syntax.LambdaExpr => {
@@ -299,7 +299,7 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn enter_node(self, node) {
         _ => true
       }
     @syntax.VarRef => {
-      match node.token_of_kind(@syntax.IdentToken.to_raw()) {
+      match node.token(@syntax.IdentToken.to_raw()) {
         Some(tok) => {
           let name = tok.text().to_owned()
           self.calls.push({
@@ -319,7 +319,7 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn enter_node(self, node) {
 }
 
 ///|
-impl @seam.SyntaxMutVisitor for FactCollector with fn exit_node(self, node) {
+impl @seam.SyntaxVisitor for FactCollector with fn exit_node(self, node) {
   let kind = @syntax.SyntaxKind::from_raw(node.kind())
   match kind {
     @syntax.LambdaExpr | @syntax.LetDef => {
@@ -331,11 +331,6 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn exit_node(self, node) {
     }
     _ => ()
   }
-}
-
-///|
-impl @seam.SyntaxMutVisitor for FactCollector with fn visit_token(_self, _token) {
-  ()
 }
 
 ///|
@@ -357,7 +352,7 @@ fn extract_facts_full(
     enclosing: [],
     stack: [{ id: TopScope, names: [], }],
   }
-  root.accept_visitor(collector)
+  root.walk(collector)
   (collector.defs, collector.calls, collector.enclosing)
 }
 

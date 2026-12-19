@@ -1,6 +1,6 @@
 // syntax_node_bench_wbtest.mbt — Benchmarks for SyntaxNode position queries.
 //
-// Guards the token_at_offset hot path (IDE hover/completion): interior hit
+// Guards the token_at hot path (IDE hover/completion): interior hit
 // (early exit), boundary Between (bounded scan), and out-of-range miss
 // (full scan, worst case).
 //
@@ -15,7 +15,7 @@ fn make_position_tree(
   depth : Int32,
   tokens_per_node : Int32,
   fanout : Int32,
-) -> CstNode raise Failure {
+) -> CstNode raise SyntaxPolicyError {
   let children : Array[CstElement] = []
   for i = 0; i < tokens_per_node; i = i + 1 {
     children.push(CstElement::Token(CstToken::CstToken(RawKind(9), "ab")))
@@ -31,22 +31,22 @@ fn make_position_tree(
 }
 
 ///|
-test "bench: token_at_offset interior hit mid-tree" (b : @bench.T) {
+test "bench: token_at interior hit mid-tree" (b : @bench.T) {
   let root = SyntaxNode(make_position_tree(6, 10, 2))
   let mid_interior = root.end() / 2 + 1 // odd → strict interior
-  b.bench(fn() { b.keep(root.token_at_offset(mid_interior)) })
+  b.bench(fn() { b.keep(root.token_at(mid_interior)) })
 }
 
 ///|
-test "bench: token_at_offset boundary Between mid-tree" (b : @bench.T) {
+test "bench: token_at boundary Between mid-tree" (b : @bench.T) {
   let root = SyntaxNode(make_position_tree(6, 10, 2))
   let mid_boundary = root.end() / 2 // even → between two tokens
-  b.bench(fn() { b.keep(root.token_at_offset(mid_boundary)) })
+  b.bench(fn() { b.keep(root.token_at(mid_boundary)) })
 }
 
 ///|
-test "bench: token_at_offset out-of-range miss (full scan)" (b : @bench.T) {
+test "bench: token_at out-of-range miss (full scan)" (b : @bench.T) {
   let root = SyntaxNode(make_position_tree(6, 10, 2))
   let beyond = root.end() + 5
-  b.bench(fn() { b.keep(root.token_at_offset(beyond)) })
+  b.bench(fn() { b.keep(root.token_at(beyond)) })
 }

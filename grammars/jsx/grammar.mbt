@@ -22,23 +22,21 @@ fn expr_span_raw(node : @seam.CstNode) -> String {
 ///|
 fn fold_attr(node : @seam.CstNode) -> JsxAttr {
   let name = node
-    .token_of_kind(@syntax.SyntaxKind::AttrNameToken.to_raw())
+    .token(@syntax.SyntaxKind::AttrNameToken.to_raw())
     .map_or("", t => t.text().to_owned())
   let value = match
-    node.token_of_kind(@syntax.SyntaxKind::AttrStringLitToken.to_raw()) {
+    node.token(@syntax.SyntaxKind::AttrStringLitToken.to_raw()) {
     Some(t) =>
       JsxAttrValue::StringLit(attr_string_content(t.text(), terminated=true))
     None =>
       match
-        node.token_of_kind(
-          @syntax.SyntaxKind::AttrStringLitUnterminatedToken.to_raw(),
-        ) {
+        node.token(@syntax.SyntaxKind::AttrStringLitUnterminatedToken.to_raw()) {
         Some(t) =>
           JsxAttrValue::StringLit(
             attr_string_content(t.text(), terminated=false),
           )
         None =>
-          match node.child_of_kind(@syntax.SyntaxKind::ExprSpanNode.to_raw()) {
+          match node.child(@syntax.SyntaxKind::ExprSpanNode.to_raw()) {
             Some(expr) => JsxAttrValue::ExprSpan(raw=expr_span_raw(expr))
             None => JsxAttrValue::Bare
           }
@@ -60,7 +58,7 @@ pub fn jsx_fold_node(
       )
     @syntax.ElementNode => {
       let tag = node
-        .token_of_kind(@syntax.SyntaxKind::TagNameToken.to_raw())
+        .token(@syntax.SyntaxKind::TagNameToken.to_raw())
         .map_or("", t => t.text().to_owned())
       let attrs : Array[JsxAttr] = []
       let children : Array[JsxNode] = []

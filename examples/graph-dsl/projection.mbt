@@ -56,8 +56,8 @@ fn RawGraphProjection::RawGraphProjection(
 }
 
 ///|
-fn shape_error(error : @seam.ProjectionShapeError) -> String {
-  let @seam.ProjectionShapeError(message~, start~, end~, ..) = error
+fn shape_error(error : @seam.CardinalityError) -> String {
+  let @seam.CardinalityError(message~, start~, end~, ..) = error
   message + " at " + start.to_string() + ".." + end.to_string()
 }
 
@@ -67,7 +67,7 @@ fn required_token(
   kind : SyntaxKind,
   message : String,
 ) -> Result[@seam.SyntaxToken, String] {
-  Ok(node.token_query(kind).required(message~)) catch {
+  Ok(node.query_tokens(kind).expect_one(message~)) catch {
     error => Err(shape_error(error))
   }
 }
@@ -78,7 +78,7 @@ fn required_child(
   kind : SyntaxKind,
   message : String,
 ) -> Result[@seam.SyntaxNode, String] {
-  Ok(node.child_query(kind).required(message~)) catch {
+  Ok(node.query_children(kind).expect_one(message~)) catch {
     error => Err(shape_error(error))
   }
 }
@@ -126,22 +126,22 @@ fn project_argument(
   let name = name_syntax.text().to_owned()
   let name_token = token_with_role(ParameterName, name_syntax)
   let value_tokens : Array[GraphToken] = []
-  let value_kind = match value.token_of_kind(NumberToken) {
+  let value_kind = match value.token(NumberToken) {
     Some(number) => {
       value_tokens.push(token_with_role(NumericParameter, number))
-      for unit in value.tokens_of_kind(IdentifierToken) {
+      for unit in value.tokens_of(IdentifierToken) {
         value_tokens.push(token_with_role(Unit, unit))
       }
       GraphValueKind::Numeric
     }
     None =>
-      match value.token_of_kind(StringToken) {
+      match value.token(StringToken) {
         Some(string_token) => {
           value_tokens.push(token_with_role(StringField, string_token))
           GraphValueKind::StringValue
         }
         None =>
-          match value.token_of_kind(IdentifierToken) {
+          match value.token(IdentifierToken) {
             Some(identifier) =>
               if is_input_param(name) {
                 value_tokens.push(token_with_role(InputReference, identifier))
@@ -229,7 +229,7 @@ fn project_binding(node : @seam.SyntaxNode) -> Result[RawGraphNode, String] {
     token_with_role(NodeBindingName, binding_syntax),
     token_with_role(ConstructorName, constructor_syntax),
   ]
-  for arg in call.children_of_kind(ArgumentNode) {
+  for arg in call.children_of(ArgumentNode) {
     match project_argument(arg) {
       Ok((param, tokens)) => {
         params.push(param)
@@ -241,7 +241,7 @@ fn project_binding(node : @seam.SyntaxNode) -> Result[RawGraphNode, String] {
     }
   }
   let output_tokens : Array[GraphToken] = []
-  match node.child_of_kind(OutputNode) {
+  match node.child(OutputNode) {
     Some(output) =>
       match project_output(output) {
         Ok(tokens) =>
@@ -365,7 +365,7 @@ fn project_graph_raw(
   let nodes : Array[RawGraphNode] = []
   let tokens : Array[GraphToken] = []
   let errors : Array[String] = []
-  for binding in root.children_of_kind(BindingNode) {
+  for binding in root.children_of(BindingNode) {
     match project_binding(binding) {
       Ok(node) => {
         nodes.push(node)

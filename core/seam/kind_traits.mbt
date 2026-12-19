@@ -6,8 +6,10 @@ pub(open) trait ToRawKind {
 }
 
 ///|
-/// Construct a language-specific syntax kind from a language-agnostic RawKind.
-/// Used by seam internals for round-trip conversions (e.g. first_token filtering).
+/// Convert a language-agnostic `RawKind` back to a language-specific syntax kind.
+///
+/// Total by contract for trees produced by the implementing language; callers
+/// passing an unrecognized `RawKind` fall back to the language's error kind.
 pub(open) trait FromRawKind {
   fn from_raw(RawKind) -> Self
 }
@@ -37,4 +39,34 @@ pub(open) trait IsEof {
 /// Every view type in your language package should implement this trait.
 pub(open) trait AstView {
   fn syntax_node(Self) -> SyntaxNode
+  fn start(Self) -> Int32 = _
+  fn end(Self) -> Int32 = _
+  fn text(Self) -> String = _
+  fn tight_span(Self) -> (Int32, Int32) = _
+  fn contains_error(Self) -> Bool = _
+}
+
+///|
+impl AstView with fn start(self) -> Int32 {
+  self.syntax_node().start()
+}
+
+///|
+impl AstView with fn end(self) -> Int32 {
+  self.syntax_node().end()
+}
+
+///|
+impl AstView with fn text(self) -> String {
+  self.syntax_node().text()
+}
+
+///|
+impl AstView with fn tight_span(self) -> (Int32, Int32) {
+  self.syntax_node().tight_span()
+}
+
+///|
+impl AstView with fn contains_error(self) -> Bool {
+  self.syntax_node().contains_error()
 }

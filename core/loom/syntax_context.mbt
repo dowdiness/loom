@@ -62,7 +62,7 @@ struct SyntaxContext[T, K] {
   mut error_limit_reached : Bool
   scope_stack : Array[ReuseScope]
   lookahead_stack : Array[Int32]
-  policy : @seam.CstMetadataPolicy
+  policy : @seam.SyntaxPolicy
   trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
   eof_raw_kind : @seam.RawKind
   reuse : ReuseCursor?
@@ -77,7 +77,7 @@ fn[T, K] SyntaxContext::SyntaxContext(
   source : String,
   lex : SessionLexResult[T],
   max_errors : Int32,
-  policy : @seam.CstMetadataPolicy,
+  policy : @seam.SyntaxPolicy,
   trivia_raw_kinds : ReadOnlyArray[@seam.RawKind],
   eof_raw_kind : @seam.RawKind,
   reuse? : ReuseCursor,
@@ -360,7 +360,7 @@ fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
           }
         }
         SyntheticZeroWidth(kind) => {
-          builder.synthetic_zero_width_token(kind)
+          builder.placeholder_token(kind)
           if meta_builder is Some(mb) {
             mb.record_token(0)
           }
@@ -388,7 +388,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_once(
 fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_incremental(
   self : SyntaxContext[T, K],
   reuse_threshold : Int32,
-  interner : @seam.Interner,
+  interner : @seam.TokenInterner,
 ) -> ParsedRevision {
   self.flush_leading_trivia()
   let meta_builder = ReuseMetaBuilder(reuse_threshold)

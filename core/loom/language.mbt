@@ -5,7 +5,7 @@ struct Language[T, K] {
   parse : (SyntaxContext[T, K]) -> Unit
   reuse_threshold : Int32
   max_errors : Int32
-  policy : @seam.CstMetadataPolicy
+  policy : @seam.SyntaxPolicy
   trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
   eof_raw_kind : @seam.RawKind
 }
@@ -25,10 +25,10 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
       trivia_raw.push(rk)
     }
   }
-  let policy = @seam.CstMetadataPolicy(
-    trivia_raw,
-    error_kind=Some(@seam.ToRawKind::to_raw(K::error())),
-    incomplete_kind=Some(@seam.ToRawKind::to_raw(K::incomplete())),
+  let policy = @seam.SyntaxPolicy(
+    trivia_kinds=trivia_raw,
+    error_kind=@seam.ToRawKind::to_raw(K::error()),
+    incomplete_kind=@seam.ToRawKind::to_raw(K::incomplete()),
   )
   {
     lexer,

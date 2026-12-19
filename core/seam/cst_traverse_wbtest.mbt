@@ -1,5 +1,5 @@
 ///|
-fn make_test_tree() -> CstElement raise Failure {
+fn make_test_tree() -> CstElement raise SyntaxPolicyError {
   let foo = CstToken::CstToken(RawKind(9), "foo")
   let ws = CstToken::CstToken(RawKind(11), " ")
   let one = CstToken::CstToken(RawKind(10), "1")
@@ -23,7 +23,7 @@ fn make_test_tree() -> CstElement raise Failure {
 ///|
 test "transform: reconstruct source text" {
   let tree = make_test_tree()
-  let result = tree.transform(token => token.text().to_owned(), (
+  let result = tree.transform(on_token=token => token.text().to_owned(), on_node=(
     _kind,
     children,
   ) => {
@@ -39,7 +39,7 @@ test "transform: reconstruct source text" {
 ///|
 test "transform: count nodes" {
   let tree = make_test_tree()
-  let result = tree.transform(_token => 1, (_kind, children) => {
+  let result = tree.transform(on_token=_token => 1, on_node=(_kind, children) => {
     let mut sum = 1
     for child in children {
       sum = sum + child
@@ -54,96 +54,11 @@ test "transform: count nodes" {
 test "transform: single token" {
   let tok = CstToken::CstToken(RawKind(9), "x")
   let elem = CstElement::Token(tok)
-  let result = elem.transform(t => t.text().to_owned(), (_k, _c) => "")
+  let result = elem.transform(on_token=t => t.text().to_owned(), on_node=(
+    _k,
+    _c,
+  ) => "")
   inspect(result, content="x")
-}
-
-///|
-test "fold: sum text lengths" {
-  let tree = make_test_tree()
-  let result = tree.fold(token => token.text_len(), (a, b) => a + b, 0)
-  // "foo" + " " + "1" + "+" + "2" + "" = 7
-  inspect(result, content="7")
-}
-
-///|
-test "fold: count tokens only" {
-  let tree = make_test_tree()
-  let result = tree.fold(_token => 1, (a, b) => a + b, 0)
-  // 6 leaf tokens
-  inspect(result, content="6")
-}
-
-///|
-test "fold: single token" {
-  let tok = CstToken::CstToken(RawKind(10), "42")
-  let elem = CstElement::Token(tok)
-  let result = elem.fold(t => t.text_len(), (a, b) => a + b, 0)
-  inspect(result, content="2")
-}
-
-///|
-test "transform_fold: node count" {
-  let tree = make_test_tree()
-  let result = tree.transform_fold(_token => 1, _kind => 1, (_kind, acc, child) => {
-    acc + child
-  })
-  // 2 branch nodes + 6 tokens = 8
-  inspect(result, content="8")
-}
-
-///|
-test "transform_fold: single token" {
-  let tok = CstToken::CstToken(RawKind(10), "7")
-  let elem = CstElement::Token(tok)
-  let result = elem.transform_fold(t => t.text_len(), _kind => 0, (
-    _kind,
-    acc,
-    child,
-  ) => acc + child)
-  inspect(result, content="1")
-}
-
-///|
-test "each: visits all nodes and can terminate early" {
-  let tree = make_test_tree()
-  let mut count = 0
-  let completed = tree.each(_elem => {
-    count = count + 1
-    true
-  })
-  inspect(completed, content="true")
-  // 2 branch nodes + 6 tokens = 8
-  inspect(count, content="8")
-}
-
-///|
-test "each: early termination" {
-  let tree = make_test_tree()
-  let mut count = 0
-  let completed = tree.each(elem => {
-    count = count + 1
-    // Stop at first Token with kind 10 (Number)
-    match elem {
-      CstElement::Token(t) => t.kind != RawKind(10)
-      _ => true
-    }
-  })
-  inspect(completed, content="false")
-  // Root(20) -> Token(9,"foo") -> Token(11," ") -> BinaryExpr(21) -> Token(10,"1") stops
-  inspect(count, content="5")
-}
-
-///|
-test "each: single token" {
-  let tok = CstToken::CstToken(RawKind(9), "x")
-  let elem = CstElement::Token(tok)
-  let mut visited = false
-  let _ = elem.each(_e => {
-    visited = true
-    true
-  })
-  inspect(visited, content="true")
 }
 
 ///|
@@ -183,9 +98,9 @@ test "iter: empty node" {
 ///|
 test "map: identity preserves structure" {
   let tree = make_test_tree()
-  let mapped = tree.map(elem => elem)
+  let mapped = tree.rewrite(elem => elem)
   // Reconstruct source text to verify structure
-  let text = mapped.transform(token => token.text().to_owned(), (
+  let text = mapped.transform(on_token=token => token.text().to_owned(), on_node=(
     _kind,
     children,
   ) => {
@@ -200,7 +115,7 @@ test "map: identity preserves structure" {
   match mapped {
     Node(n) => {
       inspect(n.token_count, content="6")
-      inspect(n.has_any_error, content="false")
+      inspect(n.contains_error, content="false")
     }
     _ => ()
   }
@@ -209,7 +124,7 @@ test "map: identity preserves structure" {
 ///|
 test "map: transform tokens" {
   let tree = make_test_tree()
-  let mapped = tree.map(elem => {
+  let mapped = tree.rewrite(elem => {
     match elem {
       CstElement::Token(t) =>
         if t.kind == RawKind(9) { // Ident
@@ -220,7 +135,7 @@ test "map: transform tokens" {
       _ => elem
     }
   })
-  let text = mapped.transform(token => token.text().to_owned(), (
+  let text = mapped.transform(on_token=token => token.text().to_owned(), on_node=(
     _kind,
     children,
   ) => {
@@ -235,7 +150,7 @@ test "map: transform tokens" {
   match mapped {
     Node(n) => {
       inspect(n.token_count, content="6")
-      inspect(n.has_any_error, content="false")
+      inspect(n.contains_error, content="false")
     }
     _ => ()
   }
@@ -245,7 +160,7 @@ test "map: transform tokens" {
 test "map: single token" {
   let tok = CstToken::CstToken(RawKind(9), "x")
   let elem = CstElement::Token(tok)
-  let mapped = elem.map(e => {
+  let mapped = elem.rewrite(e => {
     match e {
       CstElement::Token(t) => CstElement::Token(CstToken::CstToken(t.kind, "y"))
       _ => e
@@ -260,7 +175,7 @@ test "map: single token" {
 ///|
 test "map: preserves receiver token classification" {
   let tree = make_test_tree()
-  let mapped = tree.map(elem => elem)
+  let mapped = tree.rewrite(elem => elem)
   match mapped {
     Node(n) => inspect(n.token_count, content="6")
     _ => ()
@@ -268,27 +183,9 @@ test "map: preserves receiver token classification" {
 }
 
 ///|
-test "fold: empty node returns empty" {
-  let node = CstNode(RawKind(20), [])
-  let result = CstElement::Node(node).fold(_token => 1, (a, b) => a + b, 0)
-  inspect(result, content="0")
-}
-
-///|
-test "transform_fold: empty node returns init" {
-  let node = CstNode(RawKind(20), [])
-  let result = CstElement::Node(node).transform_fold(_token => 1, _kind => 42, (
-    _kind,
-    acc,
-    child,
-  ) => acc + child)
-  inspect(result, content="42")
-}
-
-///|
 test "transform: empty node" {
   let node = CstNode(RawKind(20), [])
-  let result : Int32 = CstElement::Node(node).transform(_token => 1, (
+  let result : Int32 = CstElement::Node(node).transform(on_token=_token => 1, on_node=(
     _kind,
     children,
   ) => {
@@ -302,117 +199,33 @@ test "transform: empty node" {
   inspect(result, content="1")
 }
 
-// ── Token count with trivia filter (parameterized fold) ───────────────
-
 ///|
-test "token_count: filters trivia" {
-  let tree = make_test_tree()
-  let ws_kind = RawKind(11)
-  // 6 total tokens - 1 whitespace = 5
-  inspect(tree.token_count([ws_kind]), content="5")
+priv suberror TraverseStop {
+  StoppedAt(String)
 }
 
 ///|
-test "token_count: single token non-trivia" {
-  let tok = CstToken::CstToken(RawKind(9), "x")
-  let elem = CstElement::Token(tok)
-  inspect(elem.token_count([RawKind(11)]), content="1")
-}
-
-///|
-test "token_count: single token trivia" {
-  let tok = CstToken::CstToken(RawKind(11), " ")
-  let elem = CstElement::Token(tok)
-  inspect(elem.token_count([RawKind(11)]), content="0")
-}
-
-// ── Benchmarks ────────────────────────────────────────────────────────
-
-///|
-/// Build a large tree for benchmarking: depth levels, branching children per node.
-fn generate_large_cst(
-  depth : Int32,
-  branching : Int32,
-) -> CstElement raise Failure {
-  if depth <= 0 {
-    CstElement::Token(CstToken::CstToken(RawKind(9), "leaf"))
-  } else {
-    let children = Array(capacity=branching)
-    for i = 0; i < branching; i = i + 1 {
-      children.push(generate_large_cst(depth - 1, branching))
-      let _ = i
-    }
-    CstElement::Node(CstNode(RawKind(20), children))
+test "CstElement::transform supports fallible callbacks via raise?" {
+  let tree = CstElement::Node(
+    CstNode(RawKind(20), [
+      Token(CstToken(RawKind(1), "1")),
+      Token(CstToken(RawKind(2), "+")),
+      Token(CstToken(RawKind(1), "2")),
+    ]),
+  )
+  let mut caught = ""
+  try {
+    let _ = tree.transform(
+      on_token=tok => {
+        if tok.text() == "+" {
+          raise StoppedAt("+")
+        }
+        tok.text().to_owned()
+      },
+      on_node=(_kind, parts) => parts.join(""),
+    )
+  } catch {
+    StoppedAt(s) => caught = s
   }
-}
-
-///|
-fn hand_written_text_len(elem : CstElement) -> Int32 {
-  match elem {
-    Token(t) => t.text().length()
-    Node(node) =>
-      for child in node.children; acc = 0 {
-        continue acc + hand_written_text_len(child)
-      } nobreak {
-        acc
-      }
-  }
-}
-
-///|
-fn hand_written_node_count(elem : CstElement) -> Int32 {
-  match elem {
-    Token(_) => 1
-    Node(node) =>
-      for child in node.children; acc = 1 {
-        continue acc + hand_written_node_count(child)
-      } nobreak {
-        acc
-      }
-  }
-}
-
-///|
-test "bench: text_len hand-written" (b : @bench.T) {
-  let tree = generate_large_cst(8, 4)
-  b.bench(() => {
-    let _ = hand_written_text_len(tree)
-  })
-}
-
-///|
-test "bench: text_len via closure fold" (b : @bench.T) {
-  let tree = generate_large_cst(8, 4)
-  b.bench(() => {
-    let _ = tree.fold(t => t.text().length(), (a, b) => a + b, 0)
-  })
-}
-
-///|
-test "bench: node_count hand-written" (b : @bench.T) {
-  let tree = generate_large_cst(8, 4)
-  b.bench(() => {
-    let _ = hand_written_node_count(tree)
-  })
-}
-
-///|
-test "bench: node_count via closure transform_fold" (b : @bench.T) {
-  let tree = generate_large_cst(8, 4)
-  b.bench(() => {
-    let _ = tree.transform_fold(_token => 1, _kind => 1, (_kind, acc, child) => {
-      acc + child
-    })
-  })
-}
-
-///|
-test "bench: token_count (trivia filter) via CstElement::token_count" (
-  b : @bench.T,
-) {
-  let tree = generate_large_cst(8, 4)
-  let trivia_kind = RawKind(11)
-  b.bench(() => {
-    let _ = tree.token_count([trivia_kind])
-  })
+  assert_eq(caught, "+")
 }

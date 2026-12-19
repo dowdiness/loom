@@ -8,7 +8,7 @@ fn assert_cst_node_parity(a : CstNode, b : CstNode) -> Unit raise {
   assert_eq(a.kind, b.kind)
   assert_eq(a.text_len, b.text_len)
   assert_eq(a.token_count, b.token_count)
-  assert_eq(a.has_any_error, b.has_any_error)
+  assert_eq(a.contains_error, b.contains_error)
   assert_eq(a.child_ends, b.child_ends)
   assert_eq(a.children.length(), b.children.length())
   for i in 0..<a.children.length() {
@@ -28,14 +28,14 @@ fn assert_cst_node_parity(a : CstNode, b : CstNode) -> Unit raise {
 ///|
 fn assert_tree_builder_parity(
   root_kind : RawKind,
-  policy : CstMetadataPolicy,
+  policy : SyntaxPolicy,
   emit : (TreeBuilder) -> Unit raise TreeBuilderError,
-) -> (CstNode, CstNode, CstNode, Interner, Interner, NodeInterner) raise {
+) -> (CstNode, CstNode, CstNode, TokenInterner, TokenInterner, NodeInterner) raise {
   let plain_builder = TreeBuilder(root_kind, policy~)
   emit(plain_builder)
   let plain = plain_builder.finish()
 
-  let token_interner = Interner()
+  let token_interner = TokenInterner()
   let interned_builder = TreeBuilder(
     root_kind,
     policy~,
@@ -44,7 +44,7 @@ fn assert_tree_builder_parity(
   emit(interned_builder)
   let interned = interned_builder.finish()
 
-  let full_token_interner = Interner()
+  let full_token_interner = TokenInterner()
   let full_node_interner = NodeInterner()
   let full_builder = TreeBuilder(
     root_kind,
@@ -64,14 +64,14 @@ fn assert_tree_builder_parity(
 ///|
 fn assert_builders_same_error(
   root_kind : RawKind,
-  policy : CstMetadataPolicy,
+  policy : SyntaxPolicy,
   expected : TreeBuilderError,
   emit : (TreeBuilder) -> Unit raise TreeBuilderError,
 ) -> Unit raise {
   let strategies : Array[Interning] = [
     Disabled,
-    Tokens(Interner()),
-    Full(Interner(), NodeInterner()),
+    Tokens(TokenInterner()),
+    Full(TokenInterner(), NodeInterner()),
   ]
   for interning in strategies {
     let builder = TreeBuilder(root_kind, policy~, interning~)
@@ -92,10 +92,10 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
   let ident = RawKind(2)
   let err_kind = RawKind(99)
   let incomplete_kind = RawKind(98)
-  let policy = CstMetadataPolicy(
-    [ws],
-    error_kind=Some(err_kind),
-    incomplete_kind=Some(incomplete_kind),
+  let policy = SyntaxPolicy(
+    trivia_kinds=[ws],
+    error_kind=err_kind,
+    incomplete_kind~,
   )
 
   let old_source = "secret keep ok"
@@ -117,7 +117,7 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
       builder.start_node(RawKind(20))
       builder.token(ident, current_source[0:1])
       builder.token(ident, "")
-      builder.synthetic_zero_width_token(ident)
+      builder.placeholder_token(ident)
       builder.finish_node()
 
       // reuse_node (detaches source-sliced subtree from old_source)
@@ -139,7 +139,7 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
       }
     },
   )
-  assert_eq(plain.has_any_error, true)
+  assert_eq(plain.contains_error, true)
   assert_true(plain.child_ends is Some(_))
   assert_true(interned.child_ends is Some(_))
   assert_true(fully_interned.child_ends is Some(_))
@@ -151,10 +151,7 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
       CstElement::Node(n) =>
         match n.children[1] {
           CstElement::Token(tok) => {
-            assert_eq(
-              physical_equal(tok.unsafe_backing_source(), old_source),
-              false,
-            )
+            assert_eq(physical_equal(tok.source, old_source), false)
             assert_eq(tok.text(), "keep")
           }
           _ => abort("expected token")
@@ -174,8 +171,8 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
 test "parity: equivalent metadata policies accepted across all builders" {
   let ws = RawKind(1)
   let id = RawKind(2)
-  let reused_policy = CstMetadataPolicy([ws])
-  let build_policy = CstMetadataPolicy([ws, ws])
+  let reused_policy = SyntaxPolicy(trivia_kinds=[ws])
+  let build_policy = SyntaxPolicy(trivia_kinds=[ws, ws])
   let reused = CstNode(
     RawKind(10),
     [
@@ -211,7 +208,7 @@ test "parity: malformed builder calls raise identical TreeBuilderError" {
   assert_builders_same_error(
     root,
     policy,
-    TreeBuilderError::UnbalancedStart(missing_finishes=1),
+    TreeBuilderError::UnbalancedStart(unclosed_nodes=1),
     builder => {
       builder.start_node(RawKind(1))
       builder.token(RawKind(2), "a")
@@ -221,7 +218,7 @@ test "parity: malformed builder calls raise identical TreeBuilderError" {
   assert_builders_same_error(
     root,
     policy,
-    TreeBuilderError::UnbalancedStart(missing_finishes=3),
+    TreeBuilderError::UnbalancedStart(unclosed_nodes=3),
     builder => {
       builder.start_node(RawKind(1))
       builder.start_node(RawKind(2))
@@ -233,8 +230,8 @@ test "parity: malformed builder calls raise identical TreeBuilderError" {
 
 ///|
 test "parity: reuse policy mismatch raises before interning reused node" {
-  let policy_a = CstMetadataPolicy([RawKind(1)])
-  let policy_b = CstMetadataPolicy([RawKind(2)])
+  let policy_a = SyntaxPolicy(trivia_kinds=[RawKind(1)])
+  let policy_b = SyntaxPolicy(trivia_kinds=[RawKind(2)])
   let mismatched = CstNode(
     RawKind(10),
     [CstElement::Token(CstToken::CstToken(RawKind(3), "x"))],
@@ -248,14 +245,14 @@ test "parity: reuse policy mismatch raises before interning reused node" {
     builder => builder.reuse_node(mismatched),
   )
 
-  let interner = Interner()
+  let interner = TokenInterner()
   let b1 = TreeBuilder(RawKind(0), policy=policy_b, interning=Tokens(interner))
   b1.reuse_node(mismatched) catch {
     _ => ()
   }
   assert_eq(interner.size(), 0)
 
-  let interner2 = Interner()
+  let interner2 = TokenInterner()
   let node_interner = NodeInterner()
   let b2 = TreeBuilder(
     RawKind(0),

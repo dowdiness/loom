@@ -23,7 +23,7 @@ pub impl @loom.SyntaxKinds for SyntaxKind with root() { SourceFile }
 pub impl @loom.SyntaxKinds for SyntaxKind with error() { ErrorNode }
 ```
 
-Loom derives the `@seam.CstMetadataPolicy` from these traits and skips trivia during `peek` and `eat` while keeping it in the CST.
+Loom derives the `@seam.SyntaxPolicy` from these traits and skips trivia during `peek` and `eat` while keeping it in the CST.
 
 ### 2. Write a Stateless Lexer
 

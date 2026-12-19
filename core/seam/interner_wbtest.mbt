@@ -1,76 +1,73 @@
 ///|
-test "Interner: same (kind, text) returns same token" {
-  let interner = Interner()
+test "TokenInterner: same (kind, text) returns same token" {
+  let interner = TokenInterner()
   let k = RawKind(1)
-  let t1 = interner.intern_token(k, "x")
-  let t2 = interner.intern_token(k, "x")
+  let t1 = interner.intern(k, "x")
+  let t2 = interner.intern(k, "x")
   inspect(t1 == t2, content="true")
 }
 
 ///|
-test "Interner: different text returns different tokens" {
-  let interner = Interner()
+test "TokenInterner: different text returns different tokens" {
+  let interner = TokenInterner()
   let k = RawKind(1)
-  let a = interner.intern_token(k, "x")
-  let b = interner.intern_token(k, "y")
+  let a = interner.intern(k, "x")
+  let b = interner.intern(k, "y")
   inspect(a == b, content="false")
 }
 
 ///|
-test "Interner: different kind returns different tokens" {
-  let interner = Interner()
-  let a = interner.intern_token(RawKind(1), "x")
-  let b = interner.intern_token(RawKind(2), "x")
+test "TokenInterner: different kind returns different tokens" {
+  let interner = TokenInterner()
+  let a = interner.intern(RawKind(1), "x")
+  let b = interner.intern(RawKind(2), "x")
   inspect(a == b, content="false")
 }
 
 ///|
-test "Interner: size counts distinct pairs only" {
-  let interner = Interner()
+test "TokenInterner: size counts distinct pairs only" {
+  let interner = TokenInterner()
   let k = RawKind(1)
-  let _ = interner.intern_token(k, "x")
-  let _ = interner.intern_token(k, "x") // duplicate — no size increase
-  let _ = interner.intern_token(k, "y")
+  let _ = interner.intern(k, "x")
+  let _ = interner.intern(k, "x") // duplicate — no size increase
+  let _ = interner.intern(k, "y")
   inspect(interner.size(), content="2")
 }
 
 ///|
-test "Interner: clear resets size to zero" {
-  let interner = Interner()
-  let _ = interner.intern_token(RawKind(1), "x")
+test "TokenInterner: clear resets size to zero" {
+  let interner = TokenInterner()
+  let _ = interner.intern(RawKind(1), "x")
   inspect(interner.size(), content="1")
   interner.clear()
   inspect(interner.size(), content="0")
 }
 
 ///|
-test "Interner: intern_token result matches CstToken::new structurally" {
-  let interner = Interner()
+test "TokenInterner: intern result matches CstToken::new structurally" {
+  let interner = TokenInterner()
   let k = RawKind(7)
   let text = "lambda"
-  let interned = interner.intern_token(k, text)
+  let interned = interner.intern(k, text)
   let direct = CstToken::CstToken(k, text)
   inspect(interned == direct, content="true")
 }
 
 ///|
-test "Interner: source-backed view is copied into canonical token" {
-  let interner = Interner()
+test "TokenInterner: source-backed view is copied into canonical token" {
+  let interner = TokenInterner()
   let source = "alpha beta"
-  let token = interner.intern_token(RawKind(7), source[6:10])
+  let token = interner.intern(RawKind(7), source[6:10])
   inspect(token.text(), content="beta")
-  inspect(
-    physical_equal(token.unsafe_backing_source(), source),
-    content="false",
-  )
+  inspect(physical_equal(token.source, source), content="false")
 }
 
 ///|
-test "Interner: intern_token works correctly after clear" {
-  let interner = Interner()
+test "TokenInterner: intern works correctly after clear" {
+  let interner = TokenInterner()
   let k = RawKind(1)
-  let _ = interner.intern_token(k, "x")
+  let _ = interner.intern(k, "x")
   interner.clear()
-  let _ = interner.intern_token(k, "x")
+  let _ = interner.intern(k, "x")
   inspect(interner.size(), content="1")
 }

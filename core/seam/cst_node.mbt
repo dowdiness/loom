@@ -39,7 +39,11 @@ struct CstToken {
 
 ///|
 /// Create a CstToken. Hash is computed from kind and text.
-pub fn CstToken::CstToken(kind : RawKind, text : StringView) -> CstToken {
+pub fn[K : ToRawKind] CstToken::CstToken(
+  kind : K,
+  text : StringView,
+) -> CstToken {
+  let kind = kind.to_raw()
   let RawKind(k) = kind
   let h = combine_hash(combine_hash(k, string_hash(text)), 1)
   let start = text.start_offset()
@@ -94,29 +98,6 @@ pub fn CstToken::text(self : CstToken) -> StringView {
 }
 
 ///|
-/// Return the backing source string that owns this token's text span.
-///
-/// UNSTABLE/UNSAFE API (#186): this exposes storage identity, not token
-/// content. Prefer `text()` for token content and `start_offset()` /
-/// `end_offset()` for span coordinates. This hook exists for parser-internal
-/// source-retention checks and may change before seam stabilization.
-pub fn CstToken::unsafe_backing_source(self : CstToken) -> String {
-  self.source
-}
-
-///|
-/// Start offset of this token's text within `source`.
-pub fn CstToken::start_offset(self : CstToken) -> Int32 {
-  self.start
-}
-
-///|
-/// Exclusive end offset of this token's text within `source`.
-pub fn CstToken::end_offset(self : CstToken) -> Int32 {
-  self.end
-}
-
-///|
 /// Number of UTF-16 code units in this token's text span.
 pub fn CstToken::text_len(self : CstToken) -> Int32 {
   self.end - self.start
@@ -131,7 +112,7 @@ pub fn CstToken::text_len(self : CstToken) -> Int32 {
 ///
 /// ## Why `physical_equal` comes first
 ///
-/// When callers use the `Interner`, all tokens with the same `(kind, text)`
+/// When callers use the `TokenInterner`, all tokens with the same `(kind, text)`
 /// share one canonical heap object. When the node interner
 /// later compares two `CstNode`s that were built from interned tokens, the
 /// token children are already the *same* canonical reference.
@@ -159,6 +140,15 @@ pub impl Eq for CstToken with fn equal(self, other) {
 /// This value is stable as long as `combine_hash` and `string_hash` are stable.
 pub impl Hash for CstToken with fn hash_combine(self, hasher) {
   hasher.combine_int(self.hash)
+}
+
+///|
+pub impl Show for CstToken with fn output(self, logger) {
+  logger.write_string("CstToken(")
+  Show::output(self.kind, logger)
+  logger.write_string(", ")
+  Show::output(self.text(), logger)
+  logger.write_string(")")
 }
 
 ///|
@@ -209,6 +199,14 @@ pub impl Hash for CstElement with fn hash_combine(self, hasher) {
 }
 
 ///|
+pub impl Show for CstElement with fn output(self, logger) {
+  match self {
+    Token(t) => Show::output(t, logger)
+    Node(n) => Show::output(n, logger)
+  }
+}
+
+///|
 /// An interior node in the CST.
 ///
 /// ## Invariants
@@ -236,7 +234,7 @@ pub impl Hash for CstElement with fn hash_combine(self, hasher) {
 let child_offset_index_threshold : Int32 = 8
 
 ///|
-#derive(Debug(ignore=[CstMetadataPolicy]))
+#derive(Debug(ignore=[SyntaxPolicy]))
 struct CstNode {
   kind : RawKind
   children : Array[CstElement]
@@ -252,8 +250,8 @@ struct CstNode {
   /// incomplete kinds.
   /// Used by the incremental parser to skip O(subtree) error span collection
   /// for healthy reused nodes.
-  has_any_error : Bool
-  policy : CstMetadataPolicy
+  contains_error : Bool
+  policy : SyntaxPolicy
   /// Cumulative exclusive end offsets for `children`, populated only when
   /// `children.length() > child_offset_index_threshold`.
   /// `child_ends[i]` equals the sum of `children[0..=i].text_len()`.
@@ -268,35 +266,26 @@ struct CstNode {
 /// Create a CstNode.
 ///
 /// The child array is copied before it is retained. Every node child must use
-/// an equivalent metadata policy. Defaults to `CstMetadataPolicy::unclassified()`
+/// an equivalent metadata policy. Defaults to `SyntaxPolicy()`
 /// when `policy` is omitted.
-pub fn CstNode::CstNode(
-  kind : RawKind,
-  children : Array[CstElement],
-  policy~ : CstMetadataPolicy = CstMetadataPolicy::unclassified(),
-) -> CstNode raise Failure {
-  CstNode::new_owned(kind, children.copy(), policy~)
+pub fn[K : ToRawKind] CstNode::CstNode(
+  kind : K,
+  children : ArrayView[CstElement],
+  policy~ : SyntaxPolicy = SyntaxPolicy(),
+) -> CstNode raise SyntaxPolicyError {
+  CstNode::new_owned(kind.to_raw(), children.to_owned(), policy~)
 }
 
 ///|
-/// Construct from a package-owned child array without copying it.
-///
-/// Exclusive array ownership does not imply policy compatibility, so this path
-/// performs the same child-policy validation as public construction.
-
-///|
-/// Construct from a package-owned child array whose child nodes are already
-/// proven to share `policy` (for example after `preflight_reuse_policies`).
+/// Build a `CstNode` from a package-owned child array whose child nodes are
+/// already proven to share `policy`.
 fn CstNode::new_owned_validated(
   kind : RawKind,
   children : Array[CstElement],
-  policy~ : CstMetadataPolicy,
+  policy~ : SyntaxPolicy,
 ) -> CstNode {
   let RawKind(k) = kind
-  let is_unclassified = physical_equal(
-    policy,
-    CstMetadataPolicy::unclassified(),
-  )
+  let is_unclassified = physical_equal(policy, SyntaxPolicy())
   let len = children.length()
   let child_ends : FixedArray[Int32]? = if len > child_offset_index_threshold {
     Some(FixedArray::make(len, 0))
@@ -307,7 +296,7 @@ fn CstNode::new_owned_validated(
   let mut h = combine_hash(policy.semantic_hash, k)
   let mut token_count = 0
   let mut detached = true
-  let mut has_any_error = if is_unclassified {
+  let mut contains_error = if is_unclassified {
     false
   } else {
     policy.is_error_signal(kind)
@@ -328,8 +317,8 @@ fn CstNode::new_owned_validated(
         if is_unclassified || !policy.is_trivia(t.kind) {
           token_count = token_count + 1
         }
-        if !is_unclassified && !has_any_error && policy.is_error_signal(t.kind) {
-          has_any_error = true
+        if !is_unclassified && !contains_error && policy.is_error_signal(t.kind) {
+          contains_error = true
         }
       }
       Node(n) => {
@@ -337,97 +326,44 @@ fn CstNode::new_owned_validated(
           detached = false
         }
         token_count = token_count + n.token_count
-        if !has_any_error && n.has_any_error {
-          has_any_error = true
+        if !contains_error && n.contains_error {
+          contains_error = true
         }
       }
     }
   }
-  {
-    kind,
-    children,
-    policy,
-    text_len,
-    token_count,
-    has_any_error,
-    hash: h,
-    child_ends,
-    detached,
-  }
-}
-
-///|
-fn CstNode::new_owned(
-  kind : RawKind,
-  children : Array[CstElement],
-  policy~ : CstMetadataPolicy,
-) -> CstNode raise Failure {
-  let RawKind(k) = kind
-  let is_unclassified = physical_equal(
-    policy,
-    CstMetadataPolicy::unclassified(),
-  )
-  let len = children.length()
-  let child_ends : FixedArray[Int32]? = if len > child_offset_index_threshold {
-    Some(FixedArray::make(len, 0))
-  } else {
-    None
-  }
-  let mut text_len = 0
-  let mut h = combine_hash(policy.semantic_hash, k)
-  let mut token_count = 0
-  let mut detached = true
-  let mut has_any_error = if is_unclassified {
-    false
-  } else {
-    policy.is_error_signal(kind)
-  }
-  for i = 0; i < len; i = i + 1 {
-    let child = children[i]
-    text_len = text_len + child.text_len()
-    match child_ends {
-      Some(ends) => ends[i] = text_len
-      None => ()
-    }
-    h = combine_hash(h, child_hash(child))
-    match child {
-      Token(t) => {
-        if detached && !t.is_detached() {
-          detached = false
-        }
-        if is_unclassified || !policy.is_trivia(t.kind) {
-          token_count = token_count + 1
-        }
-        if !is_unclassified && !has_any_error && policy.is_error_signal(t.kind) {
-          has_any_error = true
-        }
-      }
-      Node(n) => {
-        if !physical_equal(n.policy, policy) && !policy_equal(n.policy, policy) {
-          fail("CstNode: child metadata policy mismatch")
-        }
-        if detached && !n.detached {
-          detached = false
-        }
-        token_count = token_count + n.token_count
-        if !has_any_error && n.has_any_error {
-          has_any_error = true
-        }
-      }
-    }
-  }
-  let final_hash = if has_any_error { combine_hash(h, 1) } else { h }
+  let final_hash = if contains_error { combine_hash(h, 1) } else { h }
   {
     kind,
     children,
     text_len,
     hash: final_hash,
     token_count,
-    has_any_error,
+    contains_error,
     policy,
     child_ends,
     detached,
   }
+}
+
+///|
+/// Construct from a package-owned child array, validating that every child
+/// node uses an equivalent metadata policy.
+fn CstNode::new_owned(
+  kind : RawKind,
+  children : Array[CstElement],
+  policy~ : SyntaxPolicy,
+) -> CstNode raise SyntaxPolicyError {
+  for child in children {
+    match child {
+      Node(n) =>
+        if !physical_equal(n.policy, policy) && !policy_equal(n.policy, policy) {
+          raise SyntaxPolicyError::PolicyMismatch
+        }
+      Token(_) => ()
+    }
+  }
+  CstNode::new_owned_validated(kind, children, policy~)
 }
 
 ///|
@@ -461,8 +397,14 @@ pub fn CstNode::token_count(self : CstNode) -> Int32 {
 
 ///|
 /// Whether this node contains an error or incomplete signal.
-pub fn CstNode::has_any_error(self : CstNode) -> Bool {
-  self.has_any_error
+pub fn CstNode::contains_error(self : CstNode) -> Bool {
+  self.contains_error
+}
+
+///|
+/// Return the metadata policy associated with this node.
+pub fn CstNode::policy(self : CstNode) -> SyntaxPolicy {
+  self.policy
 }
 
 ///|
@@ -527,10 +469,7 @@ pub fn CstNode::tokens(self : CstNode) -> Iter[CstToken] {
 
 ///|
 /// First direct interior child node whose kind matches `kind`.
-pub fn[K : ToRawKind] CstNode::child_of_kind(
-  self : CstNode,
-  kind : K,
-) -> CstNode? {
+pub fn[K : ToRawKind] CstNode::child(self : CstNode, kind : K) -> CstNode? {
   let raw = kind.to_raw()
   for elem in self.children {
     match elem {
@@ -543,7 +482,7 @@ pub fn[K : ToRawKind] CstNode::child_of_kind(
 
 ///|
 /// Direct interior child nodes whose kind matches `kind`, in source order.
-pub fn[K : ToRawKind] CstNode::children_of_kind(
+pub fn[K : ToRawKind] CstNode::children_of(
   self : CstNode,
   kind : K,
 ) -> Iter[CstNode] {
@@ -560,10 +499,7 @@ pub fn[K : ToRawKind] CstNode::children_of_kind(
 
 ///|
 /// First direct leaf token whose kind matches `kind`.
-pub fn[K : ToRawKind] CstNode::token_of_kind(
-  self : CstNode,
-  kind : K,
-) -> CstToken? {
+pub fn[K : ToRawKind] CstNode::token(self : CstNode, kind : K) -> CstToken? {
   let raw = kind.to_raw()
   for elem in self.children {
     match elem {
@@ -576,7 +512,7 @@ pub fn[K : ToRawKind] CstNode::token_of_kind(
 
 ///|
 /// Direct leaf tokens whose kind matches `kind`, in source order.
-pub fn[K : ToRawKind] CstNode::tokens_of_kind(
+pub fn[K : ToRawKind] CstNode::tokens_of(
   self : CstNode,
   kind : K,
 ) -> Iter[CstToken] {
@@ -594,7 +530,7 @@ pub fn[K : ToRawKind] CstNode::tokens_of_kind(
 ///|
 /// Lazy iterator over every leaf token in this subtree, in source order
 /// (trivia included).
-pub fn CstNode::deep_tokens(self : CstNode) -> Iter[CstToken] {
+pub fn CstNode::all_tokens(self : CstNode) -> Iter[CstToken] {
   let stack : Array[CstElement] = []
   for i = self.children.length() - 1; i >= 0; i = i - 1 {
     stack.push(self.children[i])
@@ -618,7 +554,7 @@ pub fn CstNode::deep_tokens(self : CstNode) -> Iter[CstToken] {
 /// text in this subtree, in source order (trivia included).
 pub fn CstNode::text(self : CstNode) -> String {
   let buf = StringBuilder()
-  for token in self.deep_tokens() {
+  for token in self.all_tokens() {
     buf.write_stringview(token.text())
   }
   buf.to_string()
@@ -627,7 +563,7 @@ pub fn CstNode::text(self : CstNode) -> String {
 ///|
 /// Return `(index, start_offset)` of the first direct child whose exclusive
 /// end offset satisfies `end >= local_offset` (lower bound on `child_ends`).
-/// Used by closed-span boundary queries such as `SyntaxNode::token_at_offset`.
+/// Used by closed-span boundary queries such as `SyntaxNode::token_at`.
 fn CstNode::first_child_reaching_offset(
   self : CstNode,
   local_offset : Int32,
@@ -669,6 +605,7 @@ fn CstNode::first_child_reaching_offset(
 /// A direct child located within a `CstNode`, pairing the child element with
 /// its position in `CstNode::children()` and its UTF-16 offset relative to the
 /// parent node.
+#valtype
 #derive(Eq, Debug)
 pub(all) struct LocatedChild {
   element : CstElement
@@ -685,7 +622,7 @@ pub(all) struct LocatedChild {
 ///
 /// Runs in `O(log B)` via `child_ends` binary search for nodes with more than
 /// 8 children, and `O(1)` linear scan for smaller nodes.
-pub fn CstNode::locate_child(self : CstNode, offset : Int32) -> LocatedChild? {
+pub fn CstNode::child_at(self : CstNode, offset : Int32) -> LocatedChild? {
   guard offset >= 0 && offset < self.text_len else { return None }
   match self.child_ends {
     Some(ends) => {
@@ -755,7 +692,7 @@ pub impl Eq for CstNode with fn equal(self, other) {
   }
   if !policy_equal(self.policy, other.policy) ||
     self.kind != other.kind ||
-    self.has_any_error != other.has_any_error ||
+    self.contains_error != other.contains_error ||
     self.children.length() != other.children.length() {
     return false
   }
@@ -794,48 +731,15 @@ pub fn CstNode::first_token(self : CstNode) -> CstToken? {
 }
 
 ///|
-pub extend RawKind with Eq::{not_equal, equal}
-
-///|
-pub extend RawKind with Hash::{hash, hash_combine}
-
-///|
 pub impl ToRawKind for RawKind with fn to_raw(self) {
   self
 }
 
 ///|
-pub extend RawKind with Compare::{lt, le, ge, compare, gt}
-
-///|
-pub extend RawKind with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend RawKind with Show::{to_string, output}
-
-///|
-pub extend CstToken with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend CstToken with Eq::{not_equal, equal}
-
-///|
-pub extend CstToken with Hash::{hash, hash_combine}
-
-///|
-pub extend CstElement with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend CstElement with Eq::{not_equal, equal}
-
-///|
-pub extend CstElement with Hash::{hash, hash_combine}
-
-///|
-pub extend CstNode with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend CstNode with Eq::{not_equal, equal}
-
-///|
-pub extend CstNode with Hash::{hash, hash_combine}
+pub impl Show for CstNode with fn output(self, logger) {
+  logger.write_string("CstNode(")
+  Show::output(self.kind, logger)
+  logger.write_string(", len=")
+  logger.write_string(self.text_len.to_string())
+  logger.write_string(")")
+}
