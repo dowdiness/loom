@@ -46,10 +46,10 @@ pub fn[V : SyntaxVisitor] SyntaxNode::walk(
   if !V::enter_node(visitor, self) {
     return
   }
-  for element in self.elements() {
-    match element {
-      Node(node) => node.walk(visitor)
-      Token(token) => V::visit_token(visitor, token)
+  for elem in self.elements() {
+    match elem {
+      Node(n) => n.walk(visitor)
+      Token(t) => V::visit_token(visitor, t)
     }
   }
   V::exit_node(visitor, self)

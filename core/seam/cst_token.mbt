@@ -44,8 +44,8 @@ pub fn[K : ToRawKind] CstToken::CstToken(
   text : StringView,
 ) -> CstToken {
   let kind = kind.to_raw()
-  let RawKind(raw_kind) = kind
-  let hash = combine_hash(combine_hash(raw_kind, string_hash(text)), 1)
+  let RawKind(k) = kind
+  let hash = combine_hash(combine_hash(k, string_hash(text)), 1)
   let start = text.start_offset()
   {
     kind,
@@ -60,8 +60,8 @@ pub fn[K : ToRawKind] CstToken::CstToken(
 ///|
 fn CstToken::placeholder(kind : RawKind) -> CstToken {
   let text = ""
-  let RawKind(raw_kind) = kind
-  let hash = combine_hash(combine_hash(raw_kind, string_hash(text)), 0)
+  let RawKind(k) = kind
+  let hash = combine_hash(combine_hash(k, string_hash(text)), 0)
   { kind, source: text, start: 0, end: 0, hash, source_backed: false, }
 }
 
@@ -162,8 +162,8 @@ pub(all) enum CstElement {
 /// Total UTF-16 code-unit length of this element's text.
 pub fn CstElement::text_len(self : CstElement) -> Int32 {
   match self {
-    Token(token) => token.text_len()
-    Node(node) => node.text_len
+    Token(t) => t.text_len()
+    Node(n) => n.text_len
   }
 }
 
@@ -171,16 +171,16 @@ pub fn CstElement::text_len(self : CstElement) -> Int32 {
 /// The kind of the contained token or node.
 pub fn CstElement::kind(self : CstElement) -> RawKind {
   match self {
-    Token(token) => token.kind
-    Node(node) => node.kind
+    Token(t) => t.kind
+    Node(n) => n.kind
   }
 }
 
 ///|
 pub impl Eq for CstElement with fn equal(self, other) {
   match (self, other) {
-    (Token(left), Token(right)) => left == right
-    (Node(left), Node(right)) => left == right
+    (Token(a), Token(b)) => a == b
+    (Node(a), Node(b)) => a == b
     _ => false
   }
 }
@@ -197,7 +197,7 @@ pub impl Hash for CstElement with fn hash_combine(self, hasher) {
 ///|
 pub impl Show for CstElement with fn output(self, logger) {
   match self {
-    Token(token) => Show::output(token, logger)
-    Node(node) => Show::output(node, logger)
+    Token(t) => Show::output(t, logger)
+    Node(n) => Show::output(n, logger)
   }
 }

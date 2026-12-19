@@ -1,5 +1,5 @@
 ///|
-const POLICY_HASH_SEED : Int32 = 1129534544
+const PolicyHashSeed : Int32 = 1129534544
 
 ///|
 /// Immutable classification contract for cached CST metadata.
@@ -28,7 +28,7 @@ fn policy_hash(
   error_kind : RawKind?,
   incomplete_kind : RawKind?,
 ) -> Int32 {
-  let mut hash = combine_hash(POLICY_HASH_SEED, trivia_kinds.length())
+  let mut hash = combine_hash(PolicyHashSeed, trivia_kinds.length())
   for raw_kind in trivia_kinds {
     let RawKind(kind) = raw_kind
     hash = combine_hash(hash, kind)

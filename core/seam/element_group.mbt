@@ -92,29 +92,29 @@ pub fn[K : ToRawKind] SyntaxNode::split_by(
   separator : K,
   include_trivia~ : Bool = false,
 ) -> Array[ElementGroup] {
-  let separator_kind = separator.to_raw()
+  let sep_kind = separator.to_raw()
   let node_kind = self.kind()
   let policy = self.cst.policy
   let groups : Array[ElementGroup] = []
   let mut elements : Array[SyntaxElement] = []
   let mut slot_start = self.start()
-  for element in self.elements() {
-    match element {
-      Token(separator_token) if separator_token.kind() == separator_kind => {
+  for elem in self.elements() {
+    match elem {
+      Token(sep) if sep.kind() == sep_kind => {
         groups.push(
           ElementGroup(
             node_kind,
             groups.length(),
             elements,
             slot_start,
-            separator_token.start(),
+            sep.start(),
           ),
         )
         elements = []
-        slot_start = separator_token.end()
+        slot_start = sep.end()
       }
-      Token(token) if !include_trivia && policy.is_trivia(token.kind()) => ()
-      _ => elements.push(element)
+      Token(t) if !include_trivia && policy.is_trivia(t.kind()) => ()
+      _ => elements.push(elem)
     }
   }
   groups.push(

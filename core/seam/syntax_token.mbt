@@ -77,16 +77,16 @@ pub enum TokenAtOffset {
 ///|
 pub fn SyntaxElement::start(self : SyntaxElement) -> Int32 {
   match self {
-    Node(node) => node.start()
-    Token(token) => token.start()
+    Node(n) => n.start()
+    Token(t) => t.start()
   }
 }
 
 ///|
 pub fn SyntaxElement::end(self : SyntaxElement) -> Int32 {
   match self {
-    Node(node) => node.end()
-    Token(token) => token.end()
+    Node(n) => n.end()
+    Token(t) => t.end()
   }
 }
 
@@ -94,21 +94,21 @@ pub fn SyntaxElement::end(self : SyntaxElement) -> Int32 {
 /// The kind of the contained syntax node or token.
 pub fn SyntaxElement::kind(self : SyntaxElement) -> RawKind {
   match self {
-    Node(node) => node.kind()
-    Token(token) => token.kind()
+    Node(n) => n.kind()
+    Token(t) => t.kind()
   }
 }
 
 ///|
 pub impl Hash for SyntaxElement with fn hash_combine(self, hasher) {
   match self {
-    Node(node) => {
+    Node(n) => {
       hasher.combine_int(1)
-      Hash::hash_combine(node, hasher)
+      Hash::hash_combine(n, hasher)
     }
-    Token(token) => {
+    Token(t) => {
       hasher.combine_int(2)
-      Hash::hash_combine(token, hasher)
+      Hash::hash_combine(t, hasher)
     }
   }
 }
@@ -116,7 +116,7 @@ pub impl Hash for SyntaxElement with fn hash_combine(self, hasher) {
 ///|
 pub impl Show for SyntaxElement with fn output(self, logger) {
   match self {
-    Node(node) => Show::output(node, logger)
-    Token(token) => Show::output(token, logger)
+    Node(n) => Show::output(n, logger)
+    Token(t) => Show::output(t, logger)
   }
 }

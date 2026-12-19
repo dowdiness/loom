@@ -68,16 +68,16 @@ pub fn SyntaxNode::first_child(self : SyntaxNode) -> SyntaxNode? {
 /// Returns None when the subtree contains no tokens.
 pub fn SyntaxNode::first_token(self : SyntaxNode) -> SyntaxToken? {
   fn scan(cst : CstNode, node_offset : Int32) -> SyntaxToken? {
-    let mut offset = node_offset
-    for element in cst.children {
-      match element {
-        CstElement::Token(token) => return Some(SyntaxToken(token, offset))
+    let mut pos = node_offset
+    for elem in cst.children {
+      match elem {
+        CstElement::Token(t) => return Some(SyntaxToken(t, pos))
         CstElement::Node(child) => {
-          match scan(child, offset) {
+          match scan(child, pos) {
             Some(_) as found => return found
             None => ()
           }
-          offset = offset + child.text_len
+          pos = pos + child.text_len
         }
       }
     }
@@ -130,19 +130,19 @@ pub impl Show for SyntaxNode with fn output(self, logger) {
 /// Direct interior child `SyntaxNode`s in source order (leaf tokens are skipped).
 pub fn SyntaxNode::children(self : SyntaxNode) -> Iter[SyntaxNode] {
   let children = self.cst.children
-  let mut index = 0
-  let mut offset = self.offset
+  let mut i = 0
+  let mut pos = self.offset
   Iter(() => {
-    while index < children.length() {
-      let element = children[index]
-      index = index + 1
-      match element {
+    while i < children.length() {
+      let elem = children[i]
+      i = i + 1
+      match elem {
         CstElement::Node(child) => {
-          let node = SyntaxNode::with_parent(child, Some(self), offset)
-          offset = offset + child.text_len
+          let node = SyntaxNode::with_parent(child, Some(self), pos)
+          pos = pos + child.text_len
           return Some(node)
         }
-        CstElement::Token(token) => offset = offset + token.text_len()
+        CstElement::Token(t) => pos = pos + t.text_len()
       }
     }
     None
@@ -154,26 +154,26 @@ pub fn SyntaxNode::children(self : SyntaxNode) -> Iter[SyntaxNode] {
 /// with computed absolute offsets.
 pub fn SyntaxNode::elements(self : SyntaxNode) -> Iter[SyntaxElement] {
   let children = self.cst.children
-  let mut index = 0
-  let mut offset = self.offset
+  let mut i = 0
+  let mut pos = self.offset
   Iter(() => {
-    if index >= children.length() {
+    if i >= children.length() {
       return None
     }
-    let element = children[index]
-    index = index + 1
-    match element {
+    let elem = children[i]
+    i = i + 1
+    match elem {
       CstElement::Node(child) => {
-        let positioned = SyntaxElement::Node(
-          SyntaxNode::with_parent(child, Some(self), offset),
+        let node = SyntaxElement::Node(
+          SyntaxNode::with_parent(child, Some(self), pos),
         )
-        offset = offset + child.text_len
-        Some(positioned)
+        pos = pos + child.text_len
+        Some(node)
       }
-      CstElement::Token(token) => {
-        let positioned = SyntaxElement::Token(SyntaxToken(token, offset))
-        offset = offset + token.text_len()
-        Some(positioned)
+      CstElement::Token(t) => {
+        let token = SyntaxElement::Token(SyntaxToken(t, pos))
+        pos = pos + t.text_len()
+        Some(token)
       }
     }
   })
@@ -191,12 +191,12 @@ pub fn SyntaxNode::nodes_and_tokens(
   let policy = self.cst.policy
   let nodes : Array[SyntaxNode] = []
   let tokens : Array[SyntaxToken] = []
-  for element in self.elements() {
-    match element {
-      Node(node) => nodes.push(node)
-      Token(token) =>
-        if include_trivia || !policy.is_trivia(token.kind()) {
-          tokens.push(token)
+  for elem in self.elements() {
+    match elem {
+      Node(n) => nodes.push(n)
+      Token(t) =>
+        if include_trivia || !policy.is_trivia(t.kind()) {
+          tokens.push(t)
         }
     }
   }
@@ -207,19 +207,19 @@ pub fn SyntaxNode::nodes_and_tokens(
 /// Direct leaf tokens in source order (child nodes are skipped).
 pub fn SyntaxNode::tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
   let children = self.cst.children
-  let mut index = 0
-  let mut offset = self.offset
+  let mut i = 0
+  let mut pos = self.offset
   Iter(() => {
-    while index < children.length() {
-      let element = children[index]
-      index = index + 1
-      match element {
-        CstElement::Token(token) => {
-          let positioned = SyntaxToken(token, offset)
-          offset = offset + token.text_len()
-          return Some(positioned)
+    while i < children.length() {
+      let elem = children[i]
+      i = i + 1
+      match elem {
+        CstElement::Token(t) => {
+          let token = SyntaxToken(t, pos)
+          pos = pos + t.text_len()
+          return Some(token)
         }
-        CstElement::Node(child) => offset = offset + child.text_len
+        CstElement::Node(child) => pos = pos + child.text_len
       }
     }
     None
@@ -232,23 +232,23 @@ pub fn[K : ToRawKind] SyntaxNode::children_of(
   self : SyntaxNode,
   kind : K,
 ) -> Iter[SyntaxNode] {
-  let target_kind = kind.to_raw()
+  let target = kind.to_raw()
   let children = self.cst.children
-  let mut index = 0
-  let mut offset = self.offset
+  let mut i = 0
+  let mut pos = self.offset
   Iter(() => {
-    while index < children.length() {
-      let element = children[index]
-      index = index + 1
-      match element {
+    while i < children.length() {
+      let elem = children[i]
+      i = i + 1
+      match elem {
         CstElement::Node(child) => {
-          let start = offset
-          offset = offset + child.text_len
-          if child.kind == target_kind {
+          let start = pos
+          pos = pos + child.text_len
+          if child.kind == target {
             return Some(SyntaxNode::with_parent(child, Some(self), start))
           }
         }
-        CstElement::Token(token) => offset = offset + token.text_len()
+        CstElement::Token(t) => pos = pos + t.text_len()
       }
     }
     None
@@ -261,17 +261,17 @@ pub fn[K : ToRawKind] SyntaxNode::token(
   self : SyntaxNode,
   kind : K,
 ) -> SyntaxToken? {
-  let target_kind = kind.to_raw()
-  let mut offset = self.offset
-  for element in self.cst.children {
-    match element {
-      CstElement::Token(token) => {
-        if token.kind == target_kind {
-          return Some(SyntaxToken(token, offset))
+  let target = kind.to_raw()
+  let mut pos = self.offset
+  for elem in self.cst.children {
+    match elem {
+      CstElement::Token(t) => {
+        if t.kind == target {
+          return Some(SyntaxToken(t, pos))
         }
-        offset = offset + token.text_len()
+        pos = pos + t.text_len()
       }
-      CstElement::Node(child) => offset = offset + child.text_len
+      CstElement::Node(child) => pos = pos + child.text_len
     }
   }
   None
@@ -283,23 +283,23 @@ pub fn[K : ToRawKind] SyntaxNode::tokens_of(
   self : SyntaxNode,
   kind : K,
 ) -> Iter[SyntaxToken] {
-  let target_kind = kind.to_raw()
+  let target = kind.to_raw()
   let children = self.cst.children
-  let mut index = 0
-  let mut offset = self.offset
+  let mut i = 0
+  let mut pos = self.offset
   Iter(() => {
-    while index < children.length() {
-      let element = children[index]
-      index = index + 1
-      match element {
-        CstElement::Token(token) => {
-          let start = offset
-          offset = offset + token.text_len()
-          if token.kind == target_kind {
-            return Some(SyntaxToken(token, start))
+    while i < children.length() {
+      let elem = children[i]
+      i = i + 1
+      match elem {
+        CstElement::Token(t) => {
+          let start = pos
+          pos = pos + t.text_len()
+          if t.kind == target {
+            return Some(SyntaxToken(t, start))
           }
         }
-        CstElement::Node(child) => offset = offset + child.text_len
+        CstElement::Node(child) => pos = pos + child.text_len
       }
     }
     None
@@ -315,16 +315,16 @@ pub fn SyntaxNode::tight_span(self : SyntaxNode) -> (Int32, Int32) {
   let policy = self.cst.policy
   self
   .elements()
-  .filter(element => {
-    match element {
-      Token(token) => !policy.is_trivia(token.kind())
+  .filter(elem => {
+    match elem {
+      Token(t) => !policy.is_trivia(t.kind())
       Node(_) => true
     }
   })
-  .fold(init=(None : (Int32, Int32)?), (span, element) => {
+  .fold(init=(None : (Int32, Int32)?), (span, elem) => {
     match span {
-      None => Some((element.start(), element.end()))
-      Some((start, _)) => Some((start, element.end()))
+      None => Some((elem.start(), elem.end()))
+      Some((start, _)) => Some((start, elem.end()))
     }
   })
   .unwrap_or((self.offset, self.offset))
@@ -364,17 +364,17 @@ pub impl ToJson for SyntaxNode with fn to_json(self) -> Json {
   let RawKind(node_kind) = self.cst.kind
   let children_json : Array[Json] = self
     .elements()
-    .map(element => {
-      match element {
-        Node(node) => ToJson::to_json(node)
-        Token(token) => {
-          let RawKind(token_kind) = token.kind()
+    .map(elem => {
+      match elem {
+        Node(n) => ToJson::to_json(n)
+        Token(t) => {
+          let RawKind(token_kind) = t.kind()
           (
             {
               "kind": (token_kind : Int32),
-              "text": token.text(),
-              "start": (token.start() : Int32),
-              "end": (token.end() : Int32),
+              "text": t.text(),
+              "start": (t.start() : Int32),
+              "end": (t.end() : Int32),
             } : Json)
         }
       }
@@ -393,18 +393,18 @@ pub impl ToJson for SyntaxNode with fn to_json(self) -> Json {
 /// Returns None if there are fewer than n+1 interior children.
 pub fn SyntaxNode::nth_child(self : SyntaxNode, n : Int32) -> SyntaxNode? {
   guard n >= 0 else { None }
-  let mut child_index = 0
-  let mut offset = self.offset
-  for element in self.cst.children {
-    match element {
+  let mut i = 0
+  let mut pos = self.offset
+  for elem in self.cst.children {
+    match elem {
       CstElement::Node(child) => {
-        if child_index == n {
-          return Some(SyntaxNode::with_parent(child, Some(self), offset))
+        if i == n {
+          return Some(SyntaxNode::with_parent(child, Some(self), pos))
         }
-        child_index = child_index + 1
-        offset = offset + child.text_len
+        i = i + 1
+        pos = pos + child.text_len
       }
-      CstElement::Token(token) => offset = offset + token.text_len()
+      CstElement::Token(t) => pos = pos + t.text_len()
     }
   }
   None
@@ -416,17 +416,17 @@ pub fn[K : ToRawKind] SyntaxNode::child(
   self : SyntaxNode,
   kind : K,
 ) -> SyntaxNode? {
-  let target_kind = kind.to_raw()
-  let mut offset = self.offset
-  for element in self.cst.children {
-    match element {
+  let target = kind.to_raw()
+  let mut pos = self.offset
+  for elem in self.cst.children {
+    match elem {
       CstElement::Node(child) => {
-        if child.kind == target_kind {
-          return Some(SyntaxNode::with_parent(child, Some(self), offset))
+        if child.kind == target {
+          return Some(SyntaxNode::with_parent(child, Some(self), pos))
         }
-        offset = offset + child.text_len
+        pos = pos + child.text_len
       }
-      CstElement::Token(token) => offset = offset + token.text_len()
+      CstElement::Token(t) => pos = pos + t.text_len()
     }
   }
   None
@@ -441,15 +441,15 @@ pub fn SyntaxNode::node_at(self : SyntaxNode, offset : Int32) -> SyntaxNode? {
   if offset < self.start() || offset >= self.end() {
     return None
   }
-  for current = self {
-    match current.cst.child_at(offset - current.offset) {
-      Some({ element: Node(child_cst), offset: child_offset, .. }) =>
+  for cur = self {
+    match cur.cst.child_at(offset - cur.offset) {
+      Some({ element: Node(child), offset: child_offset, .. }) =>
         continue SyntaxNode::with_parent(
-            child_cst,
-            Some(current),
-            current.offset + child_offset,
+            child,
+            Some(cur),
+            cur.offset + child_offset,
           )
-      _ => break Some(current)
+      _ => break Some(cur)
     }
   }
 }
@@ -479,11 +479,11 @@ fn push_positioned_for_dfs(
   children : Array[CstElement],
   end : Int32,
 ) -> Unit {
-  let mut offset = end
+  let mut pos = end
   for i = children.length() - 1; i >= 0; i = i - 1 {
-    let element = children[i]
-    offset = offset - element.text_len()
-    stack.push((element, offset))
+    let elem = children[i]
+    pos = pos - elem.text_len()
+    stack.push((elem, pos))
   }
 }
 
@@ -502,14 +502,9 @@ pub fn SyntaxNode::all_tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
     for ;; {
       match stack.pop() {
         None => return None
-        Some((CstElement::Token(token), token_offset)) =>
-          return Some(SyntaxToken(token, token_offset))
-        Some((CstElement::Node(node), node_offset)) =>
-          push_positioned_for_dfs(
-            stack,
-            node.children,
-            node_offset + node.text_len,
-          )
+        Some((CstElement::Token(t), pos)) => return Some(SyntaxToken(t, pos))
+        Some((CstElement::Node(n), pos)) =>
+          push_positioned_for_dfs(stack, n.children, pos + n.text_len)
       }
     }
   })
@@ -544,47 +539,46 @@ pub fn SyntaxNode::token_at(self : SyntaxNode, offset : Int32) -> TokenAtOffset 
       Some(pair) => pair
       None => return
     }
-    let mut current_offset = node_offset + start_offset
+    let mut pos = node_offset + start_offset
     let children = cst.children
     for i = start_index; i < children.length(); i = i + 1 {
-      if found is Some(_) || current_offset > offset {
+      if found is Some(_) || pos > offset {
         break
       }
       match children[i] {
-        CstElement::Token(token) => {
-          let token_end = current_offset + token.text_len()
-          if current_offset == offset && token_end == offset {
-            found = Some(Single(SyntaxToken(token, current_offset)))
+        CstElement::Token(t) => {
+          let end = pos + t.text_len()
+          if pos == offset && end == offset {
+            found = Some(Single(SyntaxToken(t, pos)))
             break
           }
-          if current_offset < offset && offset < token_end {
-            found = Some(Single(SyntaxToken(token, current_offset)))
+          if pos < offset && offset < end {
+            found = Some(Single(SyntaxToken(t, pos)))
             break
           }
-          if token_end == offset {
-            left = Some(SyntaxToken(token, current_offset))
+          if end == offset {
+            left = Some(SyntaxToken(t, pos))
           }
-          if current_offset == offset {
-            right = Some(SyntaxToken(token, current_offset))
+          if pos == offset {
+            right = Some(SyntaxToken(t, pos))
           }
-          current_offset = token_end
+          pos = end
         }
-        CstElement::Node(child_cst) => {
-          scan(child_cst, current_offset)
-          current_offset = current_offset + child_cst.text_len
+        CstElement::Node(child) => {
+          scan(child, pos)
+          pos = pos + child.text_len
         }
       }
     }
   }
   scan(self.cst, self.offset)
   match found {
-    Some(result) => result
+    Some(r) => r
     None =>
       match (left, right) {
-        (Some(left_token), Some(right_token)) =>
-          Between(left_token, right_token)
-        (Some(left_token), None) => Single(left_token) // cursor at end of last token
-        (None, Some(right_token)) => Single(right_token) // cursor at start of first token
+        (Some(l), Some(r)) => Between(l, r)
+        (Some(l), None) => Single(l) // cursor at end of last token
+        (None, Some(r)) => Single(r) // cursor at start of first token
         _ => TokenAtOffset::None
       }
   }

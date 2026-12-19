@@ -72,20 +72,19 @@ fn TreeBuilder::reintern_subtree(
   let children : Array[CstElement] = Array(capacity=node.children.length())
   for child in node.children {
     match child {
-      CstElement::Token(token) => {
-        let interned = if token.is_source_backed() {
+      CstElement::Token(t) => {
+        let token = if t.is_source_backed() {
           match self.interning {
-            Disabled => CstToken::CstToken(token.kind, token.text().to_owned())
+            Disabled => CstToken::CstToken(t.kind, t.text().to_owned())
             Tokens(interner) | Full(interner, _) =>
-              interner.intern(token.kind, token.text())
+              interner.intern(t.kind, t.text())
           }
         } else {
-          CstToken::placeholder(token.kind)
+          CstToken::placeholder(t.kind)
         }
-        children.push(CstElement::Token(interned))
+        children.push(CstElement::Token(token))
       }
-      CstElement::Node(child_node) =>
-        children.push(self.reintern_subtree(child_node))
+      CstElement::Node(n) => children.push(self.reintern_subtree(n))
     }
   }
   CstElement::Node(self.build_node(node.kind, children))
@@ -112,12 +111,12 @@ pub fn[K : ToRawKind, R] TreeBuilder::node(
   kind : K,
   body : () -> R raise?,
 ) -> R raise? {
-  let saved_children_count = self.children.length()
-  let saved_frame_count = self.frames.length()
+  let saved_children = self.children.length()
+  let saved_frames = self.frames.length()
   self.start_node(kind)
   errdefer {
-    self.children.truncate(saved_children_count)
-    self.frames.truncate(saved_frame_count)
+    self.children.truncate(saved_children)
+    self.frames.truncate(saved_frames)
   }
   let result = body()
   try! self.finish_node()

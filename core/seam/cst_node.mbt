@@ -23,7 +23,7 @@
 /// child-end offset array for O(log B) binary-search lookup.
 /// Nodes with at most this many direct children use linear scan with zero
 /// extra heap allocation.
-const CHILD_OFFSET_INDEX_THRESHOLD : Int32 = 8
+const ChildOffsetIndexThreshold : Int32 = 8
 
 ///|
 #derive(Debug(ignore=[SyntaxPolicy]))
@@ -45,7 +45,7 @@ struct CstNode {
   contains_error : Bool
   policy : SyntaxPolicy
   /// Cumulative exclusive end offsets for `children`, populated only when
-  /// `children.length() > CHILD_OFFSET_INDEX_THRESHOLD`.
+  /// `children.length() > ChildOffsetIndexThreshold`.
   /// `child_ends[i]` equals the sum of `children[0..=i].text_len()`.
   child_ends : FixedArray[Int32]?
   /// True when every descendant token is detached from larger source buffers
@@ -76,17 +76,17 @@ fn CstNode::from_trusted_children(
   children : Array[CstElement],
   policy~ : SyntaxPolicy,
 ) -> CstNode {
-  let RawKind(raw_kind) = kind
+  let RawKind(k) = kind
   let is_empty_policy = physical_equal(policy, empty_policy)
   let child_count = children.length()
   let child_ends : FixedArray[Int32]? = if child_count >
-    CHILD_OFFSET_INDEX_THRESHOLD {
+    ChildOffsetIndexThreshold {
     Some(FixedArray::make(child_count, 0))
   } else {
     None
   }
   let mut text_len = 0
-  let mut hash = combine_hash(policy.semantic_hash, raw_kind)
+  let mut hash = combine_hash(policy.semantic_hash, k)
   let mut token_count = 0
   let mut detached = true
   let mut contains_error = if is_empty_policy {
@@ -150,8 +150,8 @@ fn CstNode::from_children(
 ) -> CstNode raise SyntaxPolicyError {
   for child in children {
     match child {
-      Node(node) =>
-        if node.policy != policy {
+      Node(n) =>
+        if n.policy != policy {
           raise SyntaxPolicyError::PolicyMismatch
         }
       Token(_) => ()
@@ -164,10 +164,10 @@ fn CstNode::from_children(
 /// Variant-tagged child hash, aligned with `CstElement::Hash`.
 /// Reduces cross-variant collisions: a Token and Node with identical raw
 /// hashes will not produce the same contribution to the parent's cached hash.
-fn element_hash(element : CstElement) -> Int32 {
-  match element {
-    Token(token) => combine_hash(1, token.hash)
-    Node(node) => combine_hash(2, node.hash)
+fn element_hash(elem : CstElement) -> Int32 {
+  match elem {
+    Token(t) => combine_hash(1, t.hash)
+    Node(n) => combine_hash(2, n.hash)
   }
 }
 
@@ -212,9 +212,9 @@ pub fn CstNode::elements(self : CstNode) -> ArrayView[CstElement] {
 pub fn CstNode::children(self : CstNode) -> Iter[CstNode] {
   self.children
   .iter()
-  .filter_map(fn(element) {
-    match element {
-      Node(node) => Some(node)
+  .filter_map(fn(elem) {
+    match elem {
+      Node(n) => Some(n)
       Token(_) => None
     }
   })
@@ -233,14 +233,14 @@ pub fn CstNode::nth_child(self : CstNode, n : Int32) -> CstNode? {
   if n < 0 {
     return None
   }
-  let mut child_index = 0
-  for element in self.children {
-    match element {
+  let mut i = 0
+  for elem in self.children {
+    match elem {
       Node(child) => {
-        if child_index == n {
+        if i == n {
           return Some(child)
         }
-        child_index += 1
+        i += 1
       }
       Token(_) => ()
     }
@@ -253,9 +253,9 @@ pub fn CstNode::nth_child(self : CstNode, n : Int32) -> CstNode? {
 pub fn CstNode::tokens(self : CstNode) -> Iter[CstToken] {
   self.children
   .iter()
-  .filter_map(fn(element) {
-    match element {
-      Token(token) => Some(token)
+  .filter_map(fn(elem) {
+    match elem {
+      Token(t) => Some(t)
       Node(_) => None
     }
   })
@@ -264,10 +264,10 @@ pub fn CstNode::tokens(self : CstNode) -> Iter[CstToken] {
 ///|
 /// First direct interior child node whose kind matches `kind`.
 pub fn[K : ToRawKind] CstNode::child(self : CstNode, kind : K) -> CstNode? {
-  let target_kind = kind.to_raw()
-  for element in self.children {
-    match element {
-      Node(node) if node.kind == target_kind => return Some(node)
+  let target = kind.to_raw()
+  for elem in self.children {
+    match elem {
+      Node(n) if n.kind == target => return Some(n)
       _ => ()
     }
   }
@@ -280,12 +280,12 @@ pub fn[K : ToRawKind] CstNode::children_of(
   self : CstNode,
   kind : K,
 ) -> Iter[CstNode] {
-  let target_kind = kind.to_raw()
+  let target = kind.to_raw()
   self.children
   .iter()
-  .filter_map(fn(element) {
-    match element {
-      Node(node) if node.kind == target_kind => Some(node)
+  .filter_map(fn(elem) {
+    match elem {
+      Node(n) if n.kind == target => Some(n)
       _ => None
     }
   })
@@ -294,10 +294,10 @@ pub fn[K : ToRawKind] CstNode::children_of(
 ///|
 /// First direct leaf token whose kind matches `kind`.
 pub fn[K : ToRawKind] CstNode::token(self : CstNode, kind : K) -> CstToken? {
-  let target_kind = kind.to_raw()
-  for element in self.children {
-    match element {
-      Token(token) if token.kind == target_kind => return Some(token)
+  let target = kind.to_raw()
+  for elem in self.children {
+    match elem {
+      Token(t) if t.kind == target => return Some(t)
       _ => ()
     }
   }
@@ -310,12 +310,12 @@ pub fn[K : ToRawKind] CstNode::tokens_of(
   self : CstNode,
   kind : K,
 ) -> Iter[CstToken] {
-  let target_kind = kind.to_raw()
+  let target = kind.to_raw()
   self.children
   .iter()
-  .filter_map(fn(element) {
-    match element {
-      Token(token) if token.kind == target_kind => Some(token)
+  .filter_map(fn(elem) {
+    match elem {
+      Token(t) if t.kind == target => Some(t)
       _ => None
     }
   })
@@ -333,10 +333,10 @@ pub fn CstNode::all_tokens(self : CstNode) -> Iter[CstToken] {
     for ;; {
       match stack.pop() {
         None => return None
-        Some(CstElement::Token(token)) => return Some(token)
-        Some(CstElement::Node(node)) =>
-          for i = node.children.length() - 1; i >= 0; i = i - 1 {
-            stack.push(node.children[i])
+        Some(CstElement::Token(t)) => return Some(t)
+        Some(CstElement::Node(n)) =>
+          for i = n.children.length() - 1; i >= 0; i = i - 1 {
+            stack.push(n.children[i])
           }
       }
     }
@@ -347,27 +347,27 @@ pub fn CstNode::all_tokens(self : CstNode) -> Iter[CstToken] {
 /// Covered source text of this node: the concatenation of every leaf token's
 /// text in this subtree, in source order (trivia included).
 pub fn CstNode::text(self : CstNode) -> String {
-  let buffer = StringBuilder()
+  let buf = StringBuilder()
   for token in self.all_tokens() {
-    buffer.write_stringview(token.text())
+    buf.write_stringview(token.text())
   }
-  buffer.to_string()
+  buf.to_string()
 }
 
 ///|
 /// Smallest index `i` in `ends` with `ends[i] >= target`, or `ends.length()`.
 fn first_end_at_least(ends : FixedArray[Int32], target : Int32) -> Int32 {
-  let mut low = 0
-  let mut high = ends.length()
-  while low < high {
-    let mid = low + (high - low) / 2
+  let mut lo = 0
+  let mut hi = ends.length()
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
     if ends[mid] < target {
-      low = mid + 1
+      lo = mid + 1
     } else {
-      high = mid
+      hi = mid
     }
   }
-  low
+  lo
 }
 
 ///|
@@ -512,9 +512,9 @@ pub impl Hash for CstNode with fn hash_combine(self, hasher) {
 pub fn CstNode::first_token(self : CstNode) -> CstToken? {
   for child in self.children {
     match child {
-      CstElement::Token(token) => return Some(token)
-      CstElement::Node(node) =>
-        match node.first_token() {
+      CstElement::Token(t) => return Some(t)
+      CstElement::Node(n) =>
+        match n.first_token() {
           Some(_) as found => return found
           None => ()
         }

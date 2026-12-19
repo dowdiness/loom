@@ -88,10 +88,9 @@ fn tokens_in_scope(
     GroupScope(group) =>
       group.elements
       .iter()
-      .filter_map(element => {
-        match element {
-          SyntaxElement::Token(token) if token.kind() == target_kind =>
-            Some(token)
+      .filter_map(elem => {
+        match elem {
+          SyntaxElement::Token(t) if t.kind() == target_kind => Some(t)
           _ => None
         }
       })
@@ -108,9 +107,9 @@ fn children_in_scope(
     GroupScope(group) =>
       group.elements
       .iter()
-      .filter_map(element => {
-        match element {
-          SyntaxElement::Node(node) if node.kind() == target_kind => Some(node)
+      .filter_map(elem => {
+        match elem {
+          SyntaxElement::Node(n) if n.kind() == target_kind => Some(n)
           _ => None
         }
       })

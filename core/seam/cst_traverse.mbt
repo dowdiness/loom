@@ -74,21 +74,17 @@ pub fn CstElement::rewrite(
   match self {
     Token(_) => f(self)
     Node(node) => {
-      let rewritten_children = Array(capacity=node.children.length())
+      let children = Array(capacity=node.children.length())
       for child in node.children {
-        rewritten_children.push(child.rewrite(f))
+        children.push(child.rewrite(f))
       }
       let rewritten = f(
         CstElement::Node(
-          CstNode::from_children(
-            node.kind,
-            rewritten_children,
-            policy=node.policy,
-          ),
+          CstNode::from_children(node.kind, children, policy=node.policy),
         ),
       )
       match rewritten {
-        Node(rewritten_node) if rewritten_node.policy != node.policy =>
+        Node(n) if n.policy != node.policy =>
           raise SyntaxPolicyError::PolicyMismatch
         _ => rewritten
       }
