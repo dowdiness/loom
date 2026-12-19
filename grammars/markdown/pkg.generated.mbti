@@ -16,13 +16,6 @@ import {
 pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> Document
 
 // Errors
-#derive(Eq, @debug.Debug)
-pub suberror UpdateError {
-  ChangeSetMismatch
-}
-pub fn UpdateError::equal(Self, Self) -> Bool
-pub fn UpdateError::not_equal(Self, Self) -> Bool
-pub fn UpdateError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 pub struct Document {
@@ -59,9 +52,10 @@ pub struct IncrementalParser {
   // private fields
 }
 pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> Self
+pub fn IncrementalParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn IncrementalParser::latest_update(Self) -> DocumentUpdate
+pub fn IncrementalParser::replace_source(Self, String) -> Unit
 pub fn IncrementalParser::snapshot(Self) -> Document
-pub fn IncrementalParser::update(Self, String, changes? : @text_change.ChangeSet) -> Unit raise UpdateError
 
 pub struct PreviousUpdate {
   // private fields

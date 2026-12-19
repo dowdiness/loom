@@ -294,3 +294,46 @@ test "ReactiveParser defaults source_id and derives Eq/Debug on semantic watch t
   assert_eq(@debug.to_string(d1).contains("Accept"), true)
   assert_eq(@debug.to_string(state1).contains("Current"), true)
 }
+
+///|
+test "SemanticWatch composes exact disjoint ChangeSets across rejected edits without diff collapse" {
+  let rp = @reactive.ReactiveParser("alpha beta gamma", word_lang)
+  let mut observed_edits : Array[@text_change.Edit] = []
+  let watch = rp.watch_semantic((_prev, snap, changes) => {
+    observed_edits = changes.iter().collect()
+    if !snap.diagnostics.is_empty() {
+      return Reject("syntax error")
+    }
+    Accept(snap.syntax.children().count())
+  })
+  assert_true(watch.evaluate() is Current(_))
+
+  // Edit 1 (rejected): introduce syntax error at start.
+  rp.apply_changes(
+    @text_change.ChangeSet::replace(old_length=16, start=0, end=5, text="123"),
+  )
+  assert_true(watch.evaluate() is Rejected(..))
+
+  // Edit 2 (still rejected): independent edit at end ("gamma" -> "delta").
+  rp.apply_changes(
+    @text_change.ChangeSet::replace(
+      old_length=14,
+      start=9,
+      end=14,
+      text="delta",
+    ),
+  )
+  assert_true(watch.evaluate() is Rejected(..))
+
+  // Edit 3 (recovers): fix start ("123" -> "omega").
+  rp.apply_changes(
+    @text_change.ChangeSet::replace(old_length=14, start=0, end=3, text="omega"),
+  )
+  assert_true(watch.evaluate() is Current(_))
+  // Composed ChangeSet preserves 2 disjoint edits ("alpha"->"omega" and "gamma"->"delta")
+  // rather than collapsing them into one bounding replacement covering " beta ".
+  assert_eq(observed_edits, [
+    @text_change.Edit::{ start: 0, end: 5, text: "omega", },
+    @text_change.Edit::{ start: 11, end: 16, text: "delta", },
+  ])
+}

@@ -8,10 +8,14 @@ Notable user-facing changes to Loom and its sibling modules.
 
 - Breaking: remove the in-repo `libs/text-change` module and adopt the shared
   `dowdiness/text_change@0.2.0` package across `core/loom`, `grammars/*`, and
-  `examples/*`. `core/loom/projection` now delegates range projection directly
-  to `ChangeSet::project_range`, `core/loom/reactive` keeps a private
-  surrogate-safe diff fallback, and `examples/graph-dsl` replaces
-  `SourceReplacement::to_text_change` with `SourceReplacement::to_edit`.
+  `examples/*`. `core/loom/projection` delegates range projection directly to
+  `ChangeSet::project_range`, `core/loom/reactive` composes `ChangeSet`s across
+  multi-step and rejected-then-recovered `apply_changes` transitions (falling
+  back to a private surrogate-safe diff only across `replace_source`),
+  `grammars/markdown` replaces `IncrementalParser::update(source, changes?)`
+  and `UpdateError` with `apply_changes(changes)` / `replace_source(source)`,
+  and `examples/graph-dsl` replaces `SourceReplacement::to_text_change` with
+  `SourceReplacement::to_edit`.
 
 - Target MoonBit compiler/core `1.0.0-rc1+3c0520448` in CI and agent setup,
   with current iterator/set APIs and warning-clean lexer tests.

@@ -1,11 +1,4 @@
 ///|
-/// A supplied change hint does not describe the authoritative updated source.
-#derive(Eq, Debug)
-pub suberror UpdateError {
-  ChangeSetMismatch
-}
-
-///|
 /// Mutable owner of one Markdown source and its latest canonical update.
 ///
 /// Delegates incremental CST reparsing and top-level semantic block reuse to
@@ -14,7 +7,6 @@ pub suberror UpdateError {
 pub struct IncrementalParser {
   priv parser : @reactive.ReactiveParser
   priv updates : DocumentUpdates
-  priv mut source : String
   priv mut current : DocumentUpdate
 }
 
@@ -24,7 +16,7 @@ pub struct IncrementalParser {
 /// ```mbt check
 /// test {
 ///   let parser = @markdown.IncrementalParser("# Title\n")
-///   parser.update("# Updated\n")
+///   parser.replace_source("# Updated\n")
 ///   assert_eq(parser.snapshot().html(), "<h1>Updated</h1>\n")
 /// }
 /// ```
@@ -36,32 +28,29 @@ pub fn IncrementalParser::IncrementalParser(
   let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   let updates = DocumentUpdates(parser, extensions~)
   let current = updates.document_update()
-  { parser, updates, source, current, }
+  { parser, updates, current, }
 }
 
 ///|
-/// Update from the authoritative source, optionally validating an old-to-new
-/// change hint before applying incremental CST and IR updates.
+/// Apply a validated `@text_change.ChangeSet` incrementally.
 ///
-/// State changes only after validation succeeds.
-pub fn IncrementalParser::update(
+/// Raises `@loom.SourceMismatch` without mutating state when `changes` does
+/// not match the parser's current source.
+pub fn IncrementalParser::apply_changes(
+  self : IncrementalParser,
+  changes : @text_change.ChangeSet,
+) -> Unit raise @loom.SourceMismatch {
+  self.parser.apply_changes(changes)
+  self.current = self.updates.document_update()
+}
+
+///|
+/// Replace the entire source text and reparse from scratch.
+pub fn IncrementalParser::replace_source(
   self : IncrementalParser,
   source : String,
-  changes? : @text_change.ChangeSet,
-) -> Unit raise UpdateError {
-  match changes {
-    Some(changes) => {
-      let applied = changes.apply(self.source) catch {
-        _ => raise UpdateError::ChangeSetMismatch
-      }
-      guard applied == source else { raise UpdateError::ChangeSetMismatch }
-      self.parser.apply_changes(changes) catch {
-        _ => raise UpdateError::ChangeSetMismatch
-      }
-    }
-    None => self.parser.replace_source(source)
-  }
-  self.source = source
+) -> Unit {
+  self.parser.replace_source(source)
   self.current = self.updates.document_update()
 }
 
@@ -79,9 +68,3 @@ pub fn IncrementalParser::latest_update(
 ) -> DocumentUpdate {
   self.current
 }
-
-///|
-pub extend UpdateError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend UpdateError with Eq::{equal, not_equal}
