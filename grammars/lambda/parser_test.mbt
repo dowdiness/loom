@@ -266,13 +266,13 @@ test "parser diagnostic preserves caller source and parser producer" {
   let diagnostics = diagnostic_set.items()
   inspect(diagnostics.length(), content="1")
   let diagnostic = diagnostics[0]
-  inspect(diagnostic.origin().name(), content="parser")
-  let labels = diagnostic.labels()
+  inspect(diagnostic.origin.0, content="parser")
+  let labels = diagnostic.labels
   inspect(labels.length(), content="1")
-  inspect(labels[0].style() is @diagnostic.LabelStyle::Primary, content="true")
-  inspect(labels[0].span().source_id() == source_id, content="true")
-  inspect(labels[0].span().range().start().value(), content="1")
-  inspect(labels[0].span().range().end().value(), content="2")
+  inspect(labels[0].style is @diagnostic.LabelStyle::Primary, content="true")
+  inspect(labels[0].span.source_id == source_id, content="true")
+  inspect(labels[0].span.range.start.value, content="1")
+  inspect(labels[0].span.range.end.value, content="2")
 }
 
 ///|
@@ -545,7 +545,7 @@ test "parse_term: missing newline between defs reports diagnostic" {
   )
   inspect(diagnostics.length() > 0, content="true")
   inspect(
-    diagnostics.items()[0].message(),
+    diagnostics.items()[0].message,
     content="Expected newline between top-level definitions",
   )
 }

@@ -8,9 +8,10 @@ pub(all) suberror DiagnosticPrettyError {
 
 ///|
 /// Explicit display policy for one diagnostic layout.
+#derive(Eq, Debug)
 pub struct DiagnosticPrettyOptions {
-  priv tab_width_ : Int32
-  priv ambiguous_width_ : @moji.AmbiguousWidth
+  tab_width : Int32
+  ambiguous_width : @moji.AmbiguousWidth
 }
 
 ///|
@@ -21,7 +22,12 @@ pub fn DiagnosticPrettyOptions::DiagnosticPrettyOptions(
   guard tab_width > 0 else {
     raise DisplayWidth(@moji.InvalidTabWidth(tab_width))
   }
-  { tab_width_: tab_width, ambiguous_width_: ambiguous_width, }
+  { tab_width, ambiguous_width, }
+}
+
+///|
+pub impl Default for DiagnosticPrettyOptions with fn default() -> DiagnosticPrettyOptions {
+  { tab_width: 4, ambiguous_width: @moji.AmbiguousWidth::Narrow, }
 }
 
 ///|
@@ -91,8 +97,8 @@ fn measured_text(
     @moji.display_width(
       text,
       start_column~,
-      tab_width=options.tab_width_,
-      ambiguous_width=options.ambiguous_width_,
+      tab_width=options.tab_width,
+      ambiguous_width=options.ambiguous_width,
     )
   })
   let units = display_units(text, start_column, options)
@@ -151,8 +157,8 @@ fn display_units(
     @moji.display_units(
       text,
       start_column~,
-      tab_width=options.tab_width_,
-      ambiguous_width=options.ambiguous_width_,
+      tab_width=options.tab_width,
+      ambiguous_width=options.ambiguous_width,
     )
   })
 }
@@ -273,11 +279,11 @@ fn validate_label(
   snapshot : @diagnostic.SourceSnapshot,
   label : @diagnostic.DiagnosticLabel,
 ) -> ValidatedLabel {
-  let span = label.span()
-  let range = span.range()
-  let start = range.start().value()
-  let end = range.end().value()
-  { label, snapshot, line_range: snapshot.line_index().line_range(start, end), }
+  let span = label.span
+  let range = span.range
+  let start = range.start.value
+  let end = range.end.value
+  { label, snapshot, line_range: snapshot.line_index.line_range(start, end), }
 }
 
 ///|
@@ -305,12 +311,12 @@ impl[R : @diagnostic.SourceResolver] @diagnostic.SourceResolver for CachingResol
 
 ///|
 fn validated_groups(
-  labels : ArrayView[@diagnostic.DiagnosticLabel],
+  labels : ReadOnlyArray[@diagnostic.DiagnosticLabel],
   sources : Array[ResolvedSource],
 ) -> Array[SourceGroup] {
   let groups : Array[SourceGroup] = []
   labels.each(label => {
-    let source_id = label.span().source_id()
+    let source_id = label.span.source_id
     match groups.search_by(group => group.source_id == source_id) {
       Some(index) => {
         let snapshot = groups[index].snapshot
@@ -338,28 +344,24 @@ fn header_layout(
   diagnostic : @diagnostic.Diagnostic,
   options : DiagnosticPrettyOptions,
 ) -> @pretty.Layout[DiagnosticStyle] raise DiagnosticPrettyError {
-  let severity = diagnostic.severity()
+  let severity = diagnostic.severity
   let severity_text = severity_name(severity)
   let severity_doc = @pretty.annotate(
     Severity(severity),
     measured_text(severity_text, options),
   )
-  let code_doc = match diagnostic.code() {
+  let code_doc = match diagnostic.code {
     Some(code) =>
       measured_text("[", options) +
       @pretty.annotate(
         Code,
-        report_text(
-          code.value(),
-          options,
-          first_column=severity_text.length() + 1,
-        ),
+        report_text(code.0, options, first_column=severity_text.length() + 1),
       ) +
       measured_text("]:", options)
     None => measured_text(":", options)
   }
   let prefix = severity_doc + code_doc
-  let message = diagnostic.message()
+  let message = diagnostic.message
   if contains_tab(message) {
     prefix +
     @pretty.nest(
@@ -380,7 +382,7 @@ fn label_header_layout(
 ) -> @pretty.Layout[DiagnosticStyle] raise DiagnosticPrettyError {
   let label = validated.label
   let range = validated.line_range
-  let base = label_name(label.style()) +
+  let base = label_name(label.style) +
     " " +
     (range.start.line + 1).to_string() +
     ":" +
@@ -389,7 +391,7 @@ fn label_header_layout(
     (range.end.line + 1).to_string() +
     ":" +
     (range.end.column + 1).to_string()
-  let content = match label.message() {
+  let content = match label.message {
     Some(message) => {
       let prefix = measured_text(base + ":", options)
       if contains_tab(message) {
@@ -404,7 +406,7 @@ fn label_header_layout(
     }
     None => measured_text(base, options)
   }
-  @pretty.annotate(label_style(label.style()), @pretty.group(content))
+  @pretty.annotate(label_style(label.style), @pretty.group(content))
 }
 
 ///|
@@ -417,7 +419,7 @@ fn source_and_marker_layout(
   let label = validated.label
   let line_range = validated.line_range
   let bounds = lines[line]
-  let text = validated.snapshot.text()
+  let text = validated.snapshot.text
   let line_view = match text.get_view(start=bounds.start, end=bounds.end) {
     Some(view) => view
     None => abort("validated source line must have UTF-16 boundaries")
@@ -462,10 +464,10 @@ fn source_and_marker_layout(
   }
   let marker_gutter = " ".repeat(gutter_width) + "| "
   let marker_doc = @pretty.annotate(
-    label_style(label.style()),
+    label_style(label.style),
     @pretty.annotate(Gutter, measured_text(marker_gutter, options)) +
     measured_text(" ".repeat(cell_start), options) +
-    measured_text(label_marker(label.style()).repeat(marker_width), options),
+    measured_text(label_marker(label.style).repeat(marker_width), options),
   )
   source_doc + @pretty.hardline() + marker_doc
 }
@@ -477,7 +479,7 @@ fn label_layout(
 ) -> @pretty.Layout[DiagnosticStyle] raise DiagnosticPrettyError {
   let range = validated.line_range
   let label = validated.label
-  let nonempty = label.span().range().length() > 0
+  let nonempty = label.span.range.length() > 0
   let last_line = if nonempty &&
     range.end.line > range.start.line &&
     range.end.column == 0 {
@@ -485,7 +487,7 @@ fn label_layout(
   } else {
     range.end.line
   }
-  let lines = source_lines(validated.snapshot.text())
+  let lines = source_lines(validated.snapshot.text)
   let rendered_lines = Array::makei(last_line - range.start.line + 1, index => {
     source_and_marker_layout(
       validated,
@@ -507,7 +509,7 @@ fn source_group_layout(
   let source_header = @pretty.annotate(Gutter, measured_text("--> ", options)) +
     @pretty.annotate(
       SourceName,
-      report_text(group.snapshot.name(), options, first_column=4),
+      report_text(group.snapshot.name, options, first_column=4),
     )
   let labels = group.labels.map(label => label_layout(label, options))
   source_header +
@@ -540,32 +542,19 @@ fn note_layout(
 pub fn[R : @diagnostic.SourceResolver] layout(
   diagnostic : @diagnostic.Diagnostic,
   resolver : R,
-  options : DiagnosticPrettyOptions,
+  options~ : DiagnosticPrettyOptions = Default::default(),
 ) -> @pretty.Layout[DiagnosticStyle] raise DiagnosticPrettyError {
   let cached = CachingResolver::{ resolver, sources: [], }
   diagnostic_error(() => ignore(diagnostic.render_plain(cached)))
-  let groups = validated_groups(diagnostic.labels(), cached.sources)
+  let groups = validated_groups(diagnostic.labels, cached.sources)
   let with_sources = groups
     .iter()
     .fold(init=header_layout(diagnostic, options), (report, group) => {
       report + @pretty.hardline() + source_group_layout(group, options)
     })
-  diagnostic
-  .notes()
+  diagnostic.notes
   .iter()
   .fold(init=with_sources, (report, note) => {
     report + @pretty.hardline() + note_layout(note, options)
   })
 }
-
-///|
-pub extend DiagnosticPrettyError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend DiagnosticPrettyError with Eq::{equal, not_equal}
-
-///|
-pub extend DiagnosticStyle with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend DiagnosticStyle with Eq::{equal, not_equal}

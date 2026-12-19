@@ -11,15 +11,14 @@ pub fn[R : SourceResolver] render_diagnostics_plain(ArrayView[Diagnostic], R) ->
 pub fn[R : SourceResolver, D : TextDisplay] render_diagnostics_plain_with_display(ArrayView[Diagnostic], R, D) -> String raise DiagnosticRenderError
 
 // Errors
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) suberror DiagnosticBuildError {
   NegativeTextOffset(Int32)
   InvalidTextRange(Int32, Int32)
 }
-pub fn DiagnosticBuildError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub suberror DiagnosticFixError {
+pub(all) suberror DiagnosticFixError {
   EmptyDiagnosticFix
   OverlappingDiagnosticFixEdits(TextRange, TextRange)
   DuplicateDiagnosticFixInsertion(TextRange, TextRange)
@@ -27,83 +26,57 @@ pub suberror DiagnosticFixError {
   DiagnosticFixRangeOutOfBounds(TextRange, Int32)
   DiagnosticFixInvalidUtf16Boundary(TextRange)
 }
-pub fn DiagnosticFixError::equal(Self, Self) -> Bool
-pub fn DiagnosticFixError::not_equal(Self, Self) -> Bool
-pub fn DiagnosticFixError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub suberror DiagnosticRenderError {
+pub(all) suberror DiagnosticRenderError {
   MissingSource(SourceId)
   MismatchedLineIndex(SourceId)
   RangeOutOfBounds(SourceSpan, Int32)
   InvalidUtf16Boundary(SourceSpan)
 }
-pub fn DiagnosticRenderError::equal(Self, Self) -> Bool
-pub fn DiagnosticRenderError::not_equal(Self, Self) -> Bool
-pub fn DiagnosticRenderError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-type Diagnostic
-pub fn Diagnostic::Diagnostic(origin~ : DiagnosticOrigin, severity~ : DiagnosticSeverity, message~ : String, code? : DiagnosticCode?, labels? : Array[DiagnosticLabel], notes? : Array[String], fixes? : Array[DiagnosticFix]) -> Self
-pub fn Diagnostic::code(Self) -> DiagnosticCode?
-pub fn Diagnostic::equal(Self, Self) -> Bool
-pub fn Diagnostic::fixes(Self) -> ArrayView[DiagnosticFix]
+pub struct Diagnostic {
+  origin : DiagnosticOrigin
+  severity : DiagnosticSeverity
+  code : DiagnosticCode?
+  message : String
+  labels : ReadOnlyArray[DiagnosticLabel]
+  notes : ReadOnlyArray[String]
+  fixes : ReadOnlyArray[DiagnosticFix]
+}
+pub fn Diagnostic::Diagnostic(origin~ : DiagnosticOrigin, severity~ : DiagnosticSeverity, message~ : String, code? : DiagnosticCode, labels? : ArrayView[DiagnosticLabel], notes? : ArrayView[String], fixes? : ArrayView[DiagnosticFix]) -> Self
 pub fn Diagnostic::format(Self) -> String
 pub fn Diagnostic::format_with_line_col(Self, LineIndex) -> String
-pub fn Diagnostic::labels(Self) -> ArrayView[DiagnosticLabel]
 pub fn Diagnostic::line_range(Self, LineIndex) -> LineRange?
-pub fn Diagnostic::message(Self) -> String
-pub fn Diagnostic::not_equal(Self, Self) -> Bool
-pub fn Diagnostic::notes(Self) -> ArrayView[String]
 pub fn Diagnostic::offset_by(Self, SourceId, Int32, TextOffset) -> Self raise DiagnosticBuildError
-pub fn Diagnostic::origin(Self) -> DiagnosticOrigin
 pub fn[R : SourceResolver] Diagnostic::render_plain(Self, R) -> String raise DiagnosticRenderError
 pub fn[R : SourceResolver, D : TextDisplay] Diagnostic::render_plain_with_display(Self, R, D) -> String raise DiagnosticRenderError
-pub fn Diagnostic::severity(Self) -> DiagnosticSeverity
-pub fn Diagnostic::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
-type DiagnosticCode
-pub fn DiagnosticCode::DiagnosticCode(String) -> Self
-pub fn DiagnosticCode::equal(Self, Self) -> Bool
-pub fn DiagnosticCode::hash(Self) -> Int32
-pub fn DiagnosticCode::hash_combine(Self, Hasher) -> Unit
-pub fn DiagnosticCode::not_equal(Self, Self) -> Bool
-pub fn DiagnosticCode::to_repr(Self) -> @debug.Repr
-pub fn DiagnosticCode::value(Self) -> String
+pub(all) struct DiagnosticCode(String)
 
 #derive(Eq, @debug.Debug)
-type DiagnosticFix
-pub fn DiagnosticFix::DiagnosticFix(SourceId, title~ : String, applicability? : FixApplicability, edits~ : Array[TextReplacement]) -> Self raise DiagnosticFixError
-pub fn DiagnosticFix::applicability(Self) -> FixApplicability
+pub struct DiagnosticFix {
+  source_id : SourceId
+  title : String
+  applicability : FixApplicability
+  edits : ReadOnlyArray[TextReplacement]
+}
+pub fn DiagnosticFix::DiagnosticFix(SourceId, title~ : String, applicability? : FixApplicability, edits~ : ArrayView[TextReplacement]) -> Self raise DiagnosticFixError
 pub fn DiagnosticFix::apply(Self, SourceId, String) -> String raise DiagnosticFixError
-pub fn DiagnosticFix::edits(Self) -> ArrayView[TextReplacement]
-pub fn DiagnosticFix::equal(Self, Self) -> Bool
-pub fn DiagnosticFix::not_equal(Self, Self) -> Bool
-pub fn DiagnosticFix::source_id(Self) -> SourceId
-pub fn DiagnosticFix::title(Self) -> String
-pub fn DiagnosticFix::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-type DiagnosticLabel
-pub fn DiagnosticLabel::DiagnosticLabel(LabelStyle, SourceSpan, String?) -> Self
-pub fn DiagnosticLabel::equal(Self, Self) -> Bool
-pub fn DiagnosticLabel::message(Self) -> String?
-pub fn DiagnosticLabel::not_equal(Self, Self) -> Bool
-pub fn DiagnosticLabel::span(Self) -> SourceSpan
-pub fn DiagnosticLabel::style(Self) -> LabelStyle
-pub fn DiagnosticLabel::to_repr(Self) -> @debug.Repr
+pub struct DiagnosticLabel {
+  style : LabelStyle
+  span : SourceSpan
+  message : String?
+}
+pub fn DiagnosticLabel::DiagnosticLabel(LabelStyle, SourceSpan, message? : String) -> Self
 
 #derive(Eq, Hash, @debug.Debug)
-type DiagnosticOrigin
-pub fn DiagnosticOrigin::DiagnosticOrigin(String) -> Self
-pub fn DiagnosticOrigin::equal(Self, Self) -> Bool
-pub fn DiagnosticOrigin::hash(Self) -> Int32
-pub fn DiagnosticOrigin::hash_combine(Self, Hasher) -> Unit
-pub fn DiagnosticOrigin::name(Self) -> String
-pub fn DiagnosticOrigin::not_equal(Self, Self) -> Bool
-pub fn DiagnosticOrigin::to_repr(Self) -> @debug.Repr
+pub(all) struct DiagnosticOrigin(String)
 
 #derive(Eq, @debug.Debug)
 pub(all) enum DiagnosticSeverity {
@@ -112,38 +85,24 @@ pub(all) enum DiagnosticSeverity {
   Info
   Hint
 }
-pub fn DiagnosticSeverity::equal(Self, Self) -> Bool
-pub fn DiagnosticSeverity::not_equal(Self, Self) -> Bool
-pub fn DiagnosticSeverity::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum FixApplicability {
   Always
   MaybeIncorrect
 }
-pub fn FixApplicability::equal(Self, Self) -> Bool
-pub fn FixApplicability::not_equal(Self, Self) -> Bool
-pub fn FixApplicability::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
 pub(all) enum LabelStyle {
   Primary
   Secondary
 }
-pub fn LabelStyle::equal(Self, Self) -> Bool
-pub fn LabelStyle::hash(Self) -> Int32
-pub fn LabelStyle::hash_combine(Self, Hasher) -> Unit
-pub fn LabelStyle::not_equal(Self, Self) -> Bool
-pub fn LabelStyle::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) struct LineCol {
   line : Int32
   column : Int32
 }
-pub fn LineCol::equal(Self, Self) -> Bool
-pub fn LineCol::not_equal(Self, Self) -> Bool
-pub fn LineCol::to_repr(Self) -> @debug.Repr
 
 type LineIndex
 pub fn LineIndex::LineIndex(String) -> Self
@@ -155,82 +114,49 @@ pub(all) struct LineRange {
   start : LineCol
   end : LineCol
 }
-pub fn LineRange::equal(Self, Self) -> Bool
-pub fn LineRange::not_equal(Self, Self) -> Bool
-pub fn LineRange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, Hash, @debug.Debug)
-type SourceId
-pub fn SourceId::SourceId(String) -> Self
-pub fn SourceId::equal(Self, Self) -> Bool
-pub fn SourceId::hash(Self) -> Int32
-pub fn SourceId::hash_combine(Self, Hasher) -> Unit
-pub fn SourceId::not_equal(Self, Self) -> Bool
-pub fn SourceId::to_repr(Self) -> @debug.Repr
-pub fn SourceId::value(Self) -> String
+pub(all) struct SourceId(String)
 
-type SourceSnapshot
-pub fn SourceSnapshot::SourceSnapshot(String, String, LineIndex) -> Self
-pub fn SourceSnapshot::line_index(Self) -> LineIndex
-pub fn SourceSnapshot::name(Self) -> String
-pub fn SourceSnapshot::text(Self) -> String
+pub struct SourceSnapshot {
+  name : String
+  text : String
+  line_index : LineIndex
+}
+pub fn SourceSnapshot::SourceSnapshot(String, String, line_index? : LineIndex) -> Self
 pub fn SourceSnapshot::validate_for_source(Self, SourceId) -> Unit raise DiagnosticRenderError
 
 #derive(Eq, Hash, @debug.Debug)
-type SourceSpan
+pub(all) struct SourceSpan {
+  source_id : SourceId
+  range : TextRange
+}
 pub fn SourceSpan::SourceSpan(SourceId, TextRange) -> Self
-pub fn SourceSpan::equal(Self, Self) -> Bool
-pub fn SourceSpan::hash(Self) -> Int32
-pub fn SourceSpan::hash_combine(Self, Hasher) -> Unit
-pub fn SourceSpan::not_equal(Self, Self) -> Bool
-pub fn SourceSpan::range(Self) -> TextRange
-pub fn SourceSpan::source_id(Self) -> SourceId
-pub fn SourceSpan::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-type TextOffset
+pub struct TextOffset {
+  value : Int32
+}
 pub fn TextOffset::TextOffset(Int32) -> Self raise DiagnosticBuildError
-pub fn TextOffset::compare(Self, Self) -> Int32
-pub fn TextOffset::equal(Self, Self) -> Bool
-pub fn TextOffset::ge(Self, Self) -> Bool
-pub fn TextOffset::gt(Self, Self) -> Bool
-pub fn TextOffset::hash(Self) -> Int32
-pub fn TextOffset::hash_combine(Self, Hasher) -> Unit
-pub fn TextOffset::le(Self, Self) -> Bool
-pub fn TextOffset::lt(Self, Self) -> Bool
-pub fn TextOffset::not_equal(Self, Self) -> Bool
 pub fn TextOffset::offset_by(Self, Int32) -> Self raise DiagnosticBuildError
-pub fn TextOffset::to_repr(Self) -> @debug.Repr
-pub fn TextOffset::value(Self) -> Int32
 
 #derive(Compare, Eq, Hash, @debug.Debug)
-type TextRange
+pub struct TextRange {
+  start : TextOffset
+  end : TextOffset
+}
 pub fn TextRange::TextRange(TextOffset, TextOffset) -> Self raise DiagnosticBuildError
 pub fn TextRange::at(TextOffset) -> Self
-pub fn TextRange::compare(Self, Self) -> Int32
-pub fn TextRange::end(Self) -> TextOffset
-pub fn TextRange::equal(Self, Self) -> Bool
 pub fn TextRange::from_offsets(Int32, Int32) -> Self raise DiagnosticBuildError
-pub fn TextRange::ge(Self, Self) -> Bool
-pub fn TextRange::gt(Self, Self) -> Bool
-pub fn TextRange::hash(Self) -> Int32
-pub fn TextRange::hash_combine(Self, Hasher) -> Unit
-pub fn TextRange::le(Self, Self) -> Bool
 pub fn TextRange::length(Self) -> Int32
-pub fn TextRange::lt(Self, Self) -> Bool
-pub fn TextRange::not_equal(Self, Self) -> Bool
 pub fn TextRange::offset_by(Self, Int32, TextOffset) -> Self raise DiagnosticBuildError
-pub fn TextRange::start(Self) -> TextOffset
-pub fn TextRange::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-type TextReplacement
+pub(all) struct TextReplacement {
+  range : TextRange
+  replacement : String
+}
 pub fn TextReplacement::TextReplacement(TextRange, String) -> Self
-pub fn TextReplacement::equal(Self, Self) -> Bool
-pub fn TextReplacement::not_equal(Self, Self) -> Bool
-pub fn TextReplacement::range(Self) -> TextRange
-pub fn TextReplacement::replacement(Self) -> String
-pub fn TextReplacement::to_repr(Self) -> @debug.Repr
 
 // Type aliases
 

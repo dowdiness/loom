@@ -2271,15 +2271,13 @@ fn diagnostic_primary_overlaps_origin(
   source_id : @diagnostic.SourceId,
   origin : Origin,
 ) -> Bool {
-  diagnostic
-  .labels()
-  .any(label => {
-    let span = label.span()
-    label.style() == @diagnostic.LabelStyle::Primary &&
-    span.source_id() == source_id &&
+  diagnostic.labels.any(label => {
+    let span = label.span
+    label.style == @diagnostic.LabelStyle::Primary &&
+    span.source_id == source_id &&
     ({
-      let a_start = span.range().start().value()
-      let a_end = span.range().end().value()
+      let a_start = span.range.start.value
+      let a_end = span.range.end.value
       let b_start = origin.start
       let b_end = origin.end
       if a_start == a_end && b_start == b_end {

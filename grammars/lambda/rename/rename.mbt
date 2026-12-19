@@ -348,8 +348,8 @@ fn make_no_target_diagnostic(offset : Int32) -> @diagnostic.Diagnostic {
     origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_error(),
     message="No binding identifier at offset \{offset}",
-    code=Some(
-      @diagnostic.DiagnosticCode::DiagnosticCode("rename.no_target_at_offset"),
+    code=@diagnostic.DiagnosticCode::DiagnosticCode(
+      "rename.no_target_at_offset",
     ),
   )
 }
@@ -360,7 +360,7 @@ fn make_no_op_diagnostic() -> @diagnostic.Diagnostic {
     origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_info(),
     message="new_name equals existing name; nothing to do",
-    code=Some(@diagnostic.DiagnosticCode::DiagnosticCode("rename.no_op")),
+    code=@diagnostic.DiagnosticCode::DiagnosticCode("rename.no_op"),
   )
 }
 

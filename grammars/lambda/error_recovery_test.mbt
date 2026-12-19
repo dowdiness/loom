@@ -14,14 +14,13 @@ fn parse_cst_or_fail_recovery(
 
 ///|
 fn diagnostic_start(diag : @diagnostic.Diagnostic) -> Int32 {
-  guard diag
-    .labels()
+  guard diag.labels
     .iter()
-    .find_first(label => label.style() == @diagnostic.LabelStyle::Primary)
+    .find_first(label => label.style == @diagnostic.LabelStyle::Primary)
     is Some(label) else {
     abort("expected diagnostic primary label")
   }
-  label.span().range().start().value()
+  label.span.range.start.value
 }
 
 ///|
@@ -46,24 +45,24 @@ test "parse_cst missing else offers a valid insertion fix" {
   guard diagnostics
     .items()
     .iter()
-    .find_first(diagnostic => diagnostic.message().contains("else"))
+    .find_first(diagnostic => diagnostic.message.contains("else"))
     is Some(diagnostic) else {
     fail("expected missing-else diagnostic")
   }
-  guard diagnostic.code() is Some(code) else {
+  guard diagnostic.code is Some(code) else {
     fail("expected stable missing-else diagnostic code")
   }
-  inspect(code.value(), content="loom.lambda.expected_else")
+  inspect(code.0, content="loom.lambda.expected_else")
   inspect(diagnostic_start(diagnostic), content=source.length().to_string())
   debug_inspect(
-    diagnostic.notes(),
-    content="<ArrayView: [\"An if expression requires an else branch\"]>",
+    diagnostic.notes,
+    content="<ReadOnlyArray: [\"An if expression requires an else branch\"]>",
   )
-  let fixes = diagnostic.fixes()
+  let fixes = diagnostic.fixes
   inspect(fixes.length(), content="1")
-  inspect(fixes[0].title(), content="Insert missing else branch")
+  inspect(fixes[0].title, content="Insert missing else branch")
   inspect(
-    fixes[0].applicability() == @diagnostic.FixApplicability::Always,
+    fixes[0].applicability == @diagnostic.FixApplicability::Always,
     content="true",
   )
   let fixed = fixes[0].apply(recovery_test_source_id(), source) catch {
@@ -76,8 +75,8 @@ test "parse_cst missing else offers a valid insertion fix" {
     .items()
     .iter()
     .any(diagnostic => {
-      match diagnostic.code() {
-        Some(code) => code.value() == "loom.lambda.expected_else"
+      match diagnostic.code {
+        Some(code) => code.0 == "loom.lambda.expected_else"
         None => false
       }
     }),
@@ -93,15 +92,15 @@ test "parse_cst missing else fix preserves the following token" {
     .items()
     .iter()
     .find_first(diagnostic => {
-      match diagnostic.code() {
-        Some(code) => code.value() == "loom.lambda.expected_else"
+      match diagnostic.code {
+        Some(code) => code.0 == "loom.lambda.expected_else"
         None => false
       }
     })
     is Some(diagnostic) else {
     fail("expected missing-else diagnostic before block close")
   }
-  let fixes = diagnostic.fixes()
+  let fixes = diagnostic.fixes
   inspect(fixes.length(), content="1")
   let fixed = fixes[0].apply(recovery_test_source_id(), source) catch {
     _ => fail("expected non-EOF missing-else fix to apply")
@@ -128,7 +127,7 @@ test "real grammar recovery: missing item before comma" {
   let (cst, diagnostics) = parse_cst_or_fail_recovery(source)
   assert_cst_complete(source, cst)
   inspect(diagnostics.length(), content="1")
-  inspect(diagnostics.items()[0].message(), content="Expected )")
+  inspect(diagnostics.items()[0].message, content="Expected )")
   inspect(diagnostic_start(diagnostics.items()[0]), content="2")
 }
 
@@ -138,7 +137,7 @@ test "real grammar recovery: missing let initializer before block close" {
   let (cst, diagnostics) = parse_cst_or_fail_recovery(source)
   assert_cst_complete(source, cst)
   inspect(diagnostics.length(), content="1")
-  inspect(diagnostics.items()[0].message(), content="Unexpected token")
+  inspect(diagnostics.items()[0].message, content="Unexpected token")
   inspect(diagnostic_start(diagnostics.items()[0]), content="10")
 }
 
@@ -190,7 +189,7 @@ test "lambda_expect: missing '=' in let" {
   // Should report missing '='
   let mut found_eq = false
   for diag in diagnostics.items() {
-    if diag.message().contains("=") {
+    if diag.message.contains("=") {
       found_eq = true
     }
   }
@@ -203,7 +202,7 @@ test "lambda_expect: missing closing paren" {
   let (cst, diagnostics) = parse_cst_or_fail_recovery(source)
   assert_cst_complete(source, cst)
   inspect(diagnostics.length(), content="1")
-  inspect(diagnostics.items()[0].message(), content="Expected )")
+  inspect(diagnostics.items()[0].message, content="Expected )")
   assert_first_child_kind(cst, @syntax.ParenExpr)
 }
 
@@ -219,7 +218,7 @@ test "lambda_expect: missing ')' in if condition keeps then/else" {
   )
   let mut found_paren = false
   for diag in diagnostics.items() {
-    if diag.message().contains(")") {
+    if diag.message.contains(")") {
       found_paren = true
     }
   }
@@ -291,7 +290,7 @@ test "balanced: missing close paren at EOF" {
   let (cst, diagnostics) = parse_cst_or_fail_recovery(source)
   assert_cst_complete(source, cst)
   inspect(diagnostics.length(), content="1")
-  inspect(diagnostics.items()[0].message(), content="Expected )")
+  inspect(diagnostics.items()[0].message, content="Expected )")
 }
 
 // ============================================================================

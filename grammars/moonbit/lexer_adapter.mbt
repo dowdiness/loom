@@ -20,12 +20,12 @@ fn make_lexer_diagnostic(
     _ => abort("invalid lexer diagnostic range")
   }
   let span = @diagnostic.SourceSpan(source_id, range)
-  let label = @diagnostic.DiagnosticLabel(Primary, span, Some(message))
+  let label = @diagnostic.DiagnosticLabel(Primary, span, message~)
   @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("lexer"),
     severity=Error,
     message~,
-    code=Some(@diagnostic.DiagnosticCode("moonbitlang/lexer")),
+    code=@diagnostic.DiagnosticCode("moonbitlang/lexer"),
     labels=[label],
   )
 }

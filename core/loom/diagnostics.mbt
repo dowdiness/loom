@@ -90,12 +90,12 @@ fn make_diagnostic(
     _ => abort("internal invariant violated: invalid diagnostic range")
   }
   let span = @diagnostic.SourceSpan(source_id, range)
-  let label = @diagnostic.DiagnosticLabel(Primary, span, Some(message))
+  let label = @diagnostic.DiagnosticLabel(Primary, span, message~)
   @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin(origin),
     severity=Error,
     message~,
-    code~,
+    code?,
     labels=[label],
   )
 }

@@ -70,31 +70,27 @@ test "construct resolve and inspect a diagnostic layout" {
   let diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("typechecker"),
     severity=@diagnostic.DiagnosticSeverity::Error,
-    code=Some(@diagnostic.DiagnosticCode("E-TYPE")),
+    code=@diagnostic.DiagnosticCode("E-TYPE"),
     message="unexpected value",
     labels=[
       @diagnostic.DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,
         @diagnostic.SourceSpan(id, range),
-        Some("expected Int"),
+        message="expected Int",
       ),
     ],
     notes=["convert the value explicitly"],
   )
   let resolver = ReadmePrettyResolver::{
     id,
-    snapshot: @diagnostic.SourceSnapshot(
-      "main.mbt",
-      source,
-      @diagnostic.LineIndex(source),
-    ),
+    snapshot: @diagnostic.SourceSnapshot("main.mbt", source),
   }
   let options = try @diagnostic_pretty.DiagnosticPrettyOptions() catch {
     _ => abort("default diagnostic pretty options must be valid")
   } noraise {
     options => options
   }
-  let report = @diagnostic_pretty.layout(diagnostic, resolver, options)
+  let report = @diagnostic_pretty.layout(diagnostic, resolver, options~)
   inspect(
     @pretty.render_string(report, width=80),
     content=(

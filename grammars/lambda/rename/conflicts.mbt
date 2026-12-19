@@ -339,19 +339,16 @@ fn make_sibling_diagnostic(
     origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_error(),
     message="Cannot rename to '\{new_name}': another binding with that name already exists in the same scope",
-    code=Some(
-      @diagnostic.DiagnosticCode::DiagnosticCode("rename.sibling_collision"),
-    ),
+    code=@diagnostic.DiagnosticCode::DiagnosticCode("rename.sibling_collision"),
     labels=[
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,
         primary_span,
-        None,
       ),
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Secondary,
         collider_span,
-        Some("existing binding"),
+        message="existing binding",
       ),
     ],
   )
@@ -378,17 +375,16 @@ fn make_forward_capture_diagnostic(
     origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_error(),
     message="Cannot rename to '\{new_name}': an existing binding with that name would capture references",
-    code=Some(@diagnostic.DiagnosticCode::DiagnosticCode("rename.capture")),
+    code=@diagnostic.DiagnosticCode::DiagnosticCode("rename.capture"),
     labels=[
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,
         primary_span,
-        None,
       ),
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Secondary,
         capture_span,
-        Some("capturing binding"),
+        message="capturing binding",
       ),
     ],
   )
@@ -415,17 +411,16 @@ fn make_converse_capture_diagnostic(
     origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_error(),
     message="Cannot rename to '\{new_name}': an existing reference to that name may be captured",
-    code=Some(@diagnostic.DiagnosticCode::DiagnosticCode("rename.capture")),
+    code=@diagnostic.DiagnosticCode::DiagnosticCode("rename.capture"),
     labels=[
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,
         primary_span,
-        None,
       ),
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Secondary,
         target_span,
-        Some("renamed binding would intercept"),
+        message="renamed binding would intercept",
       ),
     ],
     notes=[
@@ -455,17 +450,16 @@ fn make_shadow_diagnostic(
     origin=@diagnostic.DiagnosticOrigin("rename"),
     severity=severity_warning(),
     message="Renaming to '\{new_name}' shadows an outer binding",
-    code=Some(@diagnostic.DiagnosticCode::DiagnosticCode("rename.shadow")),
+    code=@diagnostic.DiagnosticCode::DiagnosticCode("rename.shadow"),
     labels=[
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,
         primary_span,
-        None,
       ),
       @diagnostic.DiagnosticLabel::DiagnosticLabel(
         @diagnostic.LabelStyle::Secondary,
         shadowed_span,
-        Some("shadowed binding"),
+        message="shadowed binding",
       ),
     ],
   )

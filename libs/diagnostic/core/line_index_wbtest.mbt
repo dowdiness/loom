@@ -99,7 +99,6 @@ test "format_diagnostic_with_line_col uses line range" {
       DiagnosticLabel(
         LabelStyle::Primary,
         SourceSpan(SourceId("line-index-source"), range),
-        None,
       ),
     ],
   )

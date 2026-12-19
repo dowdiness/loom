@@ -36,7 +36,7 @@ fn display_test_label(
   @diagnostic.DiagnosticLabel(
     style,
     @diagnostic.SourceSpan(source_id, display_test_range(start, end)),
-    Some(message),
+    message~,
   )
 }
 
@@ -46,11 +46,7 @@ test "moji diagnostic renderer aligns CJK and tab markers" {
   let source = "界\tx"
   let resolver = DisplayTestResolver::{
     id: source_id,
-    snapshot: @diagnostic.SourceSnapshot(
-      "width.mbt",
-      source,
-      @diagnostic.LineIndex(source),
-    ),
+    snapshot: @diagnostic.SourceSnapshot("width.mbt", source),
   }
   let diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("renderer"),
@@ -94,11 +90,7 @@ test "moji diagnostic renderer aligns a later marker after an astral prefix" {
   let source = "𝒜; let ="
   let resolver = DisplayTestResolver::{
     id: source_id,
-    snapshot: @diagnostic.SourceSnapshot(
-      "astral.js",
-      source,
-      @diagnostic.LineIndex(source),
-    ),
+    snapshot: @diagnostic.SourceSnapshot("astral.js", source),
   }
   let diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("js_engine"),
@@ -132,11 +124,7 @@ test "moji diagnostic renderer keeps a marker for a zero-width span" {
   let source = "a\u{200B}b"
   let resolver = DisplayTestResolver::{
     id: source_id,
-    snapshot: @diagnostic.SourceSnapshot(
-      "zero.mbt",
-      source,
-      @diagnostic.LineIndex(source),
-    ),
+    snapshot: @diagnostic.SourceSnapshot("zero.mbt", source),
   }
   let diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("renderer"),
@@ -164,11 +152,7 @@ test "moji diagnostic renderer expands interior spans to display units" {
   let sequence = "\u{16D69}\u{16D68}\u{16D67}"
   let sequence_resolver = DisplayTestResolver::{
     id: sequence_id,
-    snapshot: @diagnostic.SourceSnapshot(
-      "sequence.mbt",
-      sequence,
-      @diagnostic.LineIndex(sequence),
-    ),
+    snapshot: @diagnostic.SourceSnapshot("sequence.mbt", sequence),
   }
   let sequence_diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("renderer"),
@@ -192,11 +176,7 @@ test "moji diagnostic renderer expands interior spans to display units" {
   let combining = "e\u{301}"
   let combining_resolver = DisplayTestResolver::{
     id: combining_id,
-    snapshot: @diagnostic.SourceSnapshot(
-      "combining.mbt",
-      combining,
-      @diagnostic.LineIndex(combining),
-    ),
+    snapshot: @diagnostic.SourceSnapshot("combining.mbt", combining),
   }
   let combining_diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("renderer"),
@@ -239,11 +219,7 @@ test "moji diagnostic renderer preserves line terminator positions" {
   inspect(
     render_plain(lf_diagnostic, DisplayTestResolver::{
       id: lf_id,
-      snapshot: @diagnostic.SourceSnapshot(
-        "lf.mbt",
-        lf_source,
-        @diagnostic.LineIndex(lf_source),
-      ),
+      snapshot: @diagnostic.SourceSnapshot("lf.mbt", lf_source),
     }),
     content="error: LF\n--> lf.mbt\nprimary 1:3-2:1: line feed\n  1 | ab\n    |   ^",
   )
@@ -266,11 +242,7 @@ test "moji diagnostic renderer preserves line terminator positions" {
   inspect(
     render_plain(crlf_diagnostic, DisplayTestResolver::{
       id: crlf_id,
-      snapshot: @diagnostic.SourceSnapshot(
-        "crlf.mbt",
-        crlf_source,
-        @diagnostic.LineIndex(crlf_source),
-      ),
+      snapshot: @diagnostic.SourceSnapshot("crlf.mbt", crlf_source),
     }),
     content="error: CRLF\n--> crlf.mbt\nprimary 1:4-2:1: inside CRLF\n  1 | ab\n    |    ^",
   )
@@ -293,11 +265,7 @@ test "moji diagnostic renderer preserves line terminator positions" {
   inspect(
     render_plain(cr_diagnostic, DisplayTestResolver::{
       id: cr_id,
-      snapshot: @diagnostic.SourceSnapshot(
-        "cr.mbt",
-        cr_source,
-        @diagnostic.LineIndex(cr_source),
-      ),
+      snapshot: @diagnostic.SourceSnapshot("cr.mbt", cr_source),
     }),
     content="error: CR\n--> cr.mbt\nprimary 1:3-2:1: carriage return\n  1 | ab\n    |   ^",
   )

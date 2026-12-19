@@ -128,13 +128,13 @@ test "default and explicit source_id across parse_once, Parser, and Lexer::lex" 
   let lex_default = minimal_lexer.lex("!")
   assert_eq(lex_default.diagnostics().length(), 1)
   assert_eq(
-    lex_default.diagnostics().items()[0].labels()[0].span().source_id(),
+    lex_default.diagnostics().items()[0].labels[0].span.source_id,
     @diagnostic.SourceId("<input>"),
   )
 
   let lex_explicit = minimal_lexer.lex("!", source_id=explicit_id)
   assert_eq(
-    lex_explicit.diagnostics().items()[0].labels()[0].span().source_id(),
+    lex_explicit.diagnostics().items()[0].labels[0].span.source_id,
     explicit_id,
   )
 }
@@ -147,7 +147,7 @@ test "ParseSnapshot implements SourceResolver and DiagnosticSet supports for-in"
   )
   // Trait-based resolution verified via `@diagnostic.SourceResolver`
   match @diagnostic.SourceResolver::resolve_source(snap, snap.source_id) {
-    Some(resolved) => assert_eq(resolved.text(), "abc!def?")
+    Some(resolved) => assert_eq(resolved.text, "abc!def?")
     None => fail("expected matching source_id to resolve")
   }
   assert_eq(
@@ -167,7 +167,7 @@ test "ParseSnapshot implements SourceResolver and DiagnosticSet supports for-in"
   // Iterate diagnostics directly with `for .. in`
   let messages : Array[String] = []
   for diag in snap.diagnostics {
-    messages.push(diag.message())
+    messages.push(diag.message)
   }
   assert_eq(messages, ["unexpected char", "unexpected char"])
 }

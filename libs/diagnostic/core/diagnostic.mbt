@@ -1,12 +1,13 @@
 ///|
 /// Type-safe UTF-16 code-unit offset into a source string.
+#valtype
 #derive(Eq, Debug, Hash, Compare)
-struct TextOffset {
+pub struct TextOffset {
   value : Int32
 }
 
 ///|
-#derive(Debug)
+#derive(Eq, Debug)
 pub(all) suberror DiagnosticBuildError {
   NegativeTextOffset(Int32)
   InvalidTextRange(Int32, Int32)
@@ -18,11 +19,6 @@ pub fn TextOffset::TextOffset(
 ) -> TextOffset raise DiagnosticBuildError {
   guard value >= 0 else { raise NegativeTextOffset(value) }
   { value, }
-}
-
-///|
-pub fn TextOffset::value(self : TextOffset) -> Int32 {
-  self.value
 }
 
 ///|
@@ -48,8 +44,9 @@ fn TextOffset::offset_if_at_or_after(
 
 ///|
 /// Half-open UTF-16 code-unit source range `[start, end)`.
+#valtype
 #derive(Eq, Debug, Hash, Compare)
-struct TextRange {
+pub struct TextRange {
   start : TextOffset
   end : TextOffset
 }
@@ -78,16 +75,6 @@ pub fn TextRange::from_offsets(
 /// insertion point).
 pub fn TextRange::at(offset : TextOffset) -> TextRange {
   { start: offset, end: offset, }
-}
-
-///|
-pub fn TextRange::start(self : TextRange) -> TextOffset {
-  self.start
-}
-
-///|
-pub fn TextRange::end(self : TextRange) -> TextOffset {
-  self.end
 }
 
 ///|
@@ -127,57 +114,21 @@ pub(all) enum DiagnosticSeverity {
 ///|
 /// Identifies the subsystem or domain that produced a diagnostic.
 #derive(Eq, Debug, Hash)
-struct DiagnosticOrigin {
-  name : String
-}
-
-///|
-pub fn DiagnosticOrigin::DiagnosticOrigin(name : String) -> DiagnosticOrigin {
-  { name, }
-}
-
-///|
-pub fn DiagnosticOrigin::name(self : DiagnosticOrigin) -> String {
-  self.name
-}
+pub(all) struct DiagnosticOrigin(String)
 
 ///|
 #derive(Eq, Debug, Hash)
-struct DiagnosticCode {
-  value : String
-}
-
-///|
-pub fn DiagnosticCode::DiagnosticCode(value : String) -> DiagnosticCode {
-  { value, }
-}
-
-///|
-pub fn DiagnosticCode::value(self : DiagnosticCode) -> String {
-  self.value
-}
+pub(all) struct DiagnosticCode(String)
 
 ///|
 /// Stable identity of source text within a resolver snapshot.
 #derive(Eq, Debug, Hash)
-struct SourceId {
-  value : String
-}
-
-///|
-pub fn SourceId::SourceId(value : String) -> SourceId {
-  { value, }
-}
-
-///|
-pub fn SourceId::value(self : SourceId) -> String {
-  self.value
-}
+pub(all) struct SourceId(String)
 
 ///|
 /// Source-qualified half-open UTF-16 code-unit range.
 #derive(Eq, Debug, Hash)
-struct SourceSpan {
+pub(all) struct SourceSpan {
   source_id : SourceId
   range : TextRange
 }
@@ -188,16 +139,6 @@ pub fn SourceSpan::SourceSpan(
   range : TextRange,
 ) -> SourceSpan {
   { source_id, range, }
-}
-
-///|
-pub fn SourceSpan::source_id(self : SourceSpan) -> SourceId {
-  self.source_id
-}
-
-///|
-pub fn SourceSpan::range(self : SourceSpan) -> TextRange {
-  self.range
 }
 
 ///|
@@ -223,7 +164,7 @@ pub(all) enum LabelStyle {
 
 ///|
 #derive(Eq, Debug)
-struct DiagnosticLabel {
+pub struct DiagnosticLabel {
   style : LabelStyle
   span : SourceSpan
   message : String?
@@ -233,24 +174,9 @@ struct DiagnosticLabel {
 pub fn DiagnosticLabel::DiagnosticLabel(
   style : LabelStyle,
   span : SourceSpan,
-  message : String?,
+  message? : String,
 ) -> DiagnosticLabel {
   { style, span, message, }
-}
-
-///|
-pub fn DiagnosticLabel::style(self : DiagnosticLabel) -> LabelStyle {
-  self.style
-}
-
-///|
-pub fn DiagnosticLabel::span(self : DiagnosticLabel) -> SourceSpan {
-  self.span
-}
-
-///|
-pub fn DiagnosticLabel::message(self : DiagnosticLabel) -> String? {
-  self.message
 }
 
 ///|
@@ -263,21 +189,21 @@ fn DiagnosticLabel::offset_by(
   DiagnosticLabel(
     self.style,
     self.span.offset_by(edited_source, delta, after),
-    self.message,
+    message?=self.message,
   )
 }
 
 ///|
 /// Canonical structured diagnostic value for tools and applications.
 #derive(Eq, Debug)
-struct Diagnostic {
+pub struct Diagnostic {
   origin : DiagnosticOrigin
   severity : DiagnosticSeverity
   code : DiagnosticCode?
   message : String
-  labels : Array[DiagnosticLabel]
-  notes : Array[String]
-  fixes : Array[DiagnosticFix]
+  labels : ReadOnlyArray[DiagnosticLabel]
+  notes : ReadOnlyArray[String]
+  fixes : ReadOnlyArray[DiagnosticFix]
 }
 
 ///|
@@ -285,65 +211,34 @@ pub fn Diagnostic::Diagnostic(
   origin~ : DiagnosticOrigin,
   severity~ : DiagnosticSeverity,
   message~ : String,
-  code~ : DiagnosticCode? = None,
-  labels~ : Array[DiagnosticLabel] = [],
-  notes~ : Array[String] = [],
-  fixes~ : Array[DiagnosticFix] = [],
+  code? : DiagnosticCode,
+  labels~ : ArrayView[DiagnosticLabel] = [],
+  notes~ : ArrayView[String] = [],
+  fixes~ : ArrayView[DiagnosticFix] = [],
 ) -> Diagnostic {
   {
     origin,
     severity,
     code,
     message,
-    labels: labels.copy(),
-    notes: notes.copy(),
-    fixes: fixes.copy(),
+    labels: ReadOnlyArray::makei(labels.length(), i => labels[i]),
+    notes: ReadOnlyArray::makei(notes.length(), i => notes[i]),
+    fixes: ReadOnlyArray::makei(fixes.length(), i => fixes[i]),
   }
-}
-
-///|
-pub fn Diagnostic::origin(self : Diagnostic) -> DiagnosticOrigin {
-  self.origin
-}
-
-///|
-pub fn Diagnostic::severity(self : Diagnostic) -> DiagnosticSeverity {
-  self.severity
-}
-
-///|
-pub fn Diagnostic::code(self : Diagnostic) -> DiagnosticCode? {
-  self.code
-}
-
-///|
-pub fn Diagnostic::message(self : Diagnostic) -> String {
-  self.message
-}
-
-///|
-pub fn Diagnostic::labels(self : Diagnostic) -> ArrayView[DiagnosticLabel] {
-  self.labels[:]
-}
-
-///|
-pub fn Diagnostic::notes(self : Diagnostic) -> ArrayView[String] {
-  self.notes[:]
-}
-
-///|
-pub fn Diagnostic::fixes(self : Diagnostic) -> ArrayView[DiagnosticFix] {
-  self.fixes[:]
 }
 
 ///|
 fn Diagnostic::single_primary_span(self : Diagnostic) -> SourceSpan? {
-  let primary = self.labels.filter(label => label.style == LabelStyle::Primary)
-  if primary.length() == 1 {
-    Some(primary[0].span)
-  } else {
-    None
+  let mut found : SourceSpan? = None
+  for label in self.labels {
+    if label.style == LabelStyle::Primary {
+      match found {
+        None => found = Some(label.span)
+        Some(_) => return None
+      }
+    }
   }
+  found
 }
 
 ///|
@@ -399,10 +294,11 @@ pub fn Diagnostic::offset_by(
   if delta == 0 || self.labels.is_empty() {
     return self
   }
-  let labels = self.labels.map(label => {
-    label.offset_by(edited_source, delta, after)
-  })
-  { ..self, labels, }
+  let labels : Array[DiagnosticLabel] = Array(capacity=self.labels.length())
+  for label in self.labels {
+    labels.push(label.offset_by(edited_source, delta, after))
+  }
+  { ..self, labels: ReadOnlyArray::from_array(labels), }
 }
 
 ///|
@@ -410,93 +306,3 @@ pub fn Diagnostic::offset_by(
 pub(open) trait ToDiagnostic {
   fn to_diagnostic(Self) -> Diagnostic
 }
-
-///|
-pub extend TextOffset with Eq::{not_equal, equal}
-
-///|
-pub extend TextOffset with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend TextOffset with Hash::{hash, hash_combine}
-
-///|
-pub extend TextOffset with Compare::{lt, le, ge, compare, gt}
-
-///|
-pub extend DiagnosticBuildError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend TextRange with Eq::{not_equal, equal}
-
-///|
-pub extend TextRange with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend TextRange with Hash::{hash, hash_combine}
-
-///|
-pub extend TextRange with Compare::{lt, le, ge, compare, gt}
-
-///|
-pub extend DiagnosticSeverity with Eq::{not_equal, equal}
-
-///|
-pub extend DiagnosticSeverity with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend DiagnosticOrigin with Eq::{not_equal, equal}
-
-///|
-pub extend DiagnosticOrigin with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend DiagnosticOrigin with Hash::{hash, hash_combine}
-
-///|
-pub extend DiagnosticCode with Eq::{not_equal, equal}
-
-///|
-pub extend DiagnosticCode with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend DiagnosticCode with Hash::{hash, hash_combine}
-
-///|
-pub extend SourceId with Eq::{not_equal, equal}
-
-///|
-pub extend SourceId with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SourceId with Hash::{hash, hash_combine}
-
-///|
-pub extend SourceSpan with Eq::{not_equal, equal}
-
-///|
-pub extend SourceSpan with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SourceSpan with Hash::{hash, hash_combine}
-
-///|
-pub extend LabelStyle with Eq::{not_equal, equal}
-
-///|
-pub extend LabelStyle with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend LabelStyle with Hash::{hash, hash_combine}
-
-///|
-pub extend DiagnosticLabel with Eq::{not_equal, equal}
-
-///|
-pub extend DiagnosticLabel with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend Diagnostic with Eq::{not_equal, equal}
-
-///|
-pub extend Diagnostic with @moonbitlang/core/debug.Debug::{to_repr}

@@ -18,7 +18,7 @@ fn renderer_test_label(
   DiagnosticLabel(
     style,
     SourceSpan(source_id, renderer_test_range(start, end)),
-    Some(message),
+    message~,
   )
 }
 
@@ -53,7 +53,7 @@ test "plain diagnostic renderer renders a locationless diagnostic without source
   let diagnostic = Diagnostic(
     origin=DiagnosticOrigin("lexer"),
     severity=Warning,
-    code=Some(DiagnosticCode("W001")),
+    code=DiagnosticCode("W001"),
     message="locationless warning",
     notes=["first note", "second note"],
   )
@@ -79,7 +79,7 @@ test "plain diagnostic renderer renders a source-backed primary label" {
   }
   let provider = test_source_resolver(requested => {
     if requested == source_id {
-      Some(SourceSnapshot("src/main.mbt", source, LineIndex(source)))
+      Some(SourceSnapshot("src/main.mbt", source))
     } else {
       None
     }
@@ -87,13 +87,13 @@ test "plain diagnostic renderer renders a source-backed primary label" {
   let diagnostic = Diagnostic(
     origin=DiagnosticOrigin("parser"),
     severity=Error,
-    code=Some(DiagnosticCode("E100")),
+    code=DiagnosticCode("E100"),
     message="unexpected name",
     labels=[
       DiagnosticLabel(
         LabelStyle::Primary,
         SourceSpan(source_id, range),
-        Some("expected expression"),
+        message="expected expression",
       ),
     ],
   )
@@ -115,7 +115,7 @@ test "plain diagnostic renderer accepts an explicit text display capability" {
   let source = "abc"
   let resolver = test_source_resolver(requested => {
     if requested == source_id {
-      Some(SourceSnapshot("display.mbt", source, LineIndex(source)))
+      Some(SourceSnapshot("display.mbt", source))
     } else {
       None
     }
@@ -148,7 +148,7 @@ test "plain diagnostic renderer groups styled labels in source order" {
   let provider = test_source_resolver(requested => {
     resolve_calls = resolve_calls + 1
     if requested == source_id {
-      Some(SourceSnapshot("main.mbt", source, LineIndex(source)))
+      Some(SourceSnapshot("main.mbt", source))
     } else {
       None
     }
@@ -188,7 +188,7 @@ test "plain diagnostic renderer renders every line of a multiline half-open span
   let source = "abc\ndef\nghi"
   let provider = test_source_resolver(requested => {
     if requested == source_id {
-      Some(SourceSnapshot("multi.mbt", source, LineIndex(source)))
+      Some(SourceSnapshot("multi.mbt", source))
     } else {
       None
     }
@@ -231,7 +231,7 @@ test "plain diagnostic array renderer preserves order and stable separators" {
     Diagnostic(
       origin=DiagnosticOrigin("lexer"),
       severity=Hint,
-      code=Some(DiagnosticCode("H2")),
+      code=DiagnosticCode("H2"),
       message="second",
     ),
   ]
@@ -255,7 +255,7 @@ test "plain diagnostic array renderer resolves each source once per render" {
   let provider = test_source_resolver(requested => {
     resolve_calls = resolve_calls + 1
     if requested == source_id {
-      Some(SourceSnapshot("shared.mbt", source, LineIndex(source)))
+      Some(SourceSnapshot("shared.mbt", source))
     } else {
       None
     }
@@ -316,7 +316,7 @@ test "plain diagnostic renderer reports typed source boundary failures" {
   let mismatched : Result[String, DiagnosticRenderError] = Ok(
     diagnostic_for(0, 1).render_plain(
       test_source_resolver(_ => {
-        Some(SourceSnapshot("bad.mbt", "x", LineIndex("\n")))
+        Some(SourceSnapshot("bad.mbt", "x", line_index=LineIndex("\n")))
       }),
     ),
   ) catch {
@@ -329,36 +329,32 @@ test "plain diagnostic renderer reports typed source boundary failures" {
   }
   let out_of_bounds : Result[String, DiagnosticRenderError] = Ok(
     diagnostic_for(0, 2).render_plain(
-      test_source_resolver(_ => {
-        Some(SourceSnapshot("short.mbt", "x", LineIndex("x")))
-      }),
+      test_source_resolver(_ => Some(SourceSnapshot("short.mbt", "x"))),
     ),
   ) catch {
     error => Err(error)
   }
   match out_of_bounds {
     Err(RangeOutOfBounds(span, source_len)) => {
-      inspect(span.source_id() == source_id, content="true")
-      inspect(span.range().start().value(), content="0")
-      inspect(span.range().end().value(), content="2")
+      inspect(span.source_id == source_id, content="true")
+      inspect(span.range.start.value, content="0")
+      inspect(span.range.end.value, content="2")
       inspect(source_len, content="1")
     }
     _ => abort("expected out-of-bounds render error")
   }
   let surrogate : Result[String, DiagnosticRenderError] = Ok(
     diagnostic_for(1, 2).render_plain(
-      test_source_resolver(_ => {
-        Some(SourceSnapshot("emoji.mbt", "😈", LineIndex("😈")))
-      }),
+      test_source_resolver(_ => Some(SourceSnapshot("emoji.mbt", "😈"))),
     ),
   ) catch {
     error => Err(error)
   }
   match surrogate {
     Err(InvalidUtf16Boundary(span)) => {
-      inspect(span.source_id() == source_id, content="true")
-      inspect(span.range().start().value(), content="1")
-      inspect(span.range().end().value(), content="2")
+      inspect(span.source_id == source_id, content="true")
+      inspect(span.range.start.value, content="1")
+      inspect(span.range.end.value, content="2")
     }
     _ => abort("expected invalid UTF-16 boundary render error")
   }
@@ -372,13 +368,11 @@ test "plain diagnostic renderer preserves UTF-16 point and Unicode semantics" {
   let unicode_source = "a😈e\u0301"
   let provider = test_source_resolver(source_id => {
     if source_id == empty_id {
-      Some(SourceSnapshot("empty.mbt", "", LineIndex("")))
+      Some(SourceSnapshot("empty.mbt", ""))
     } else if source_id == eof_id {
-      Some(SourceSnapshot("eof.mbt", "ab", LineIndex("ab")))
+      Some(SourceSnapshot("eof.mbt", "ab"))
     } else if source_id == unicode_id {
-      Some(
-        SourceSnapshot("unicode.mbt", unicode_source, LineIndex(unicode_source)),
-      )
+      Some(SourceSnapshot("unicode.mbt", unicode_source))
     } else {
       None
     }
@@ -404,11 +398,7 @@ test "plain diagnostic renderer preserves UTF-16 point and Unicode semantics" {
     severity=Info,
     message="eof point",
     labels=[
-      DiagnosticLabel(
-        Secondary,
-        SourceSpan(eof_id, renderer_test_range(2, 2)),
-        None,
-      ),
+      DiagnosticLabel(Secondary, SourceSpan(eof_id, renderer_test_range(2, 2))),
     ],
   )
   inspect(
@@ -452,11 +442,11 @@ test "plain diagnostic renderer preserves LF CRLF and CR terminator positions" {
   let cr_id = SourceId("cr")
   let provider = test_source_resolver(source_id => {
     if source_id == lf_id {
-      Some(SourceSnapshot("lf.mbt", "ab\ncd", LineIndex("ab\ncd")))
+      Some(SourceSnapshot("lf.mbt", "ab\ncd"))
     } else if source_id == crlf_id {
-      Some(SourceSnapshot("crlf.mbt", "ab\r\ncd", LineIndex("ab\r\ncd")))
+      Some(SourceSnapshot("crlf.mbt", "ab\r\ncd"))
     } else if source_id == cr_id {
-      Some(SourceSnapshot("cr.mbt", "ab\rcd", LineIndex("ab\rcd")))
+      Some(SourceSnapshot("cr.mbt", "ab\rcd"))
     } else {
       None
     }
@@ -529,10 +519,10 @@ test "plain diagnostic renderer groups by source identity and keeps defensive co
   let provider = test_source_resolver(source_id => {
     if source_id == source_a {
       source_a_calls = source_a_calls + 1
-      Some(SourceSnapshot("same.mbt", "abc", LineIndex("abc")))
+      Some(SourceSnapshot("same.mbt", "abc"))
     } else if source_id == source_b {
       source_b_calls = source_b_calls + 1
-      Some(SourceSnapshot("same.mbt", "abc", LineIndex("abc")))
+      Some(SourceSnapshot("same.mbt", "abc"))
     } else {
       None
     }
@@ -579,7 +569,7 @@ test "plain diagnostic array rendering fails atomically" {
   let mut resolve_calls = 0
   let provider = test_source_resolver(_ => {
     resolve_calls = resolve_calls + 1
-    Some(SourceSnapshot("atomic.mbt", "x", LineIndex("x")))
+    Some(SourceSnapshot("atomic.mbt", "x"))
   })
   let rendered : Result[String, DiagnosticRenderError] = Ok(
     render_diagnostics_plain(diagnostics[:], provider),
@@ -588,9 +578,9 @@ test "plain diagnostic array rendering fails atomically" {
   }
   match rendered {
     Err(RangeOutOfBounds(span, source_len)) => {
-      inspect(span.source_id() == source_id, content="true")
-      inspect(span.range().start().value(), content="0")
-      inspect(span.range().end().value(), content="2")
+      inspect(span.source_id == source_id, content="true")
+      inspect(span.range.start.value, content="0")
+      inspect(span.range.end.value, content="2")
       inspect(source_len, content="1")
     }
     _ => abort("expected atomic render failure")

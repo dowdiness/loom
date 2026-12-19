@@ -367,20 +367,18 @@ test "parser diagnostics preserve caller source identity" {
   guard snap.diagnostics
     .items()
     .any(diagnostic => {
-      diagnostic
-      .labels()
-      .any(label => label.style() is @diagnostic.LabelStyle::Primary)
+      diagnostic.labels.any(label => {
+        label.style is @diagnostic.LabelStyle::Primary
+      })
     }) else {
     fail("expected graph parser diagnostics to include a primary label")
   }
   guard snap.diagnostics
     .items()
     .all(diagnostic => {
-      diagnostic
-      .labels()
-      .all(label => {
-        !(label.style() is @diagnostic.LabelStyle::Primary) ||
-        label.span().source_id() == source_id
+      diagnostic.labels.all(label => {
+        !(label.style is @diagnostic.LabelStyle::Primary) ||
+        label.span.source_id == source_id
       })
     }) else {
     fail("expected every primary label to retain the caller source id")

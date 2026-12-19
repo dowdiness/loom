@@ -1,6 +1,6 @@
 ///|
 /// One resolver-owned source snapshot used for diagnostic rendering.
-struct SourceSnapshot {
+pub struct SourceSnapshot {
   name : String
   text : String
   line_index : LineIndex
@@ -10,24 +10,13 @@ struct SourceSnapshot {
 pub fn SourceSnapshot::SourceSnapshot(
   name : String,
   text : String,
-  line_index : LineIndex,
+  line_index? : LineIndex,
 ) -> SourceSnapshot {
+  let line_index = match line_index {
+    Some(index) => index
+    None => LineIndex(text)
+  }
   { name, text, line_index, }
-}
-
-///|
-pub fn SourceSnapshot::name(self : SourceSnapshot) -> String {
-  self.name
-}
-
-///|
-pub fn SourceSnapshot::text(self : SourceSnapshot) -> String {
-  self.text
-}
-
-///|
-pub fn SourceSnapshot::line_index(self : SourceSnapshot) -> LineIndex {
-  self.line_index
 }
 
 ///|
@@ -69,7 +58,7 @@ impl TextDisplay for CodeUnitTextDisplay with fn marker_cells(
 ///|
 /// Expected failures at the source-backed rendering boundary.
 #derive(Eq, Debug)
-pub suberror DiagnosticRenderError {
+pub(all) suberror DiagnosticRenderError {
   MissingSource(SourceId)
   MismatchedLineIndex(SourceId)
   RangeOutOfBounds(SourceSpan, Int32)
@@ -177,10 +166,10 @@ fn validate_diagnostic_label(
   source : SourceSnapshot,
   label : DiagnosticLabel,
 ) -> ValidatedDiagnosticLabel raise DiagnosticRenderError {
-  let span = label.span()
-  let range = span.range()
-  let start = range.start().value()
-  let end = range.end().value()
+  let span = label.span
+  let range = span.range
+  let start = range.start.value
+  let end = range.end.value
   let source_len = source.text.length()
   if start > source_len || end > source_len {
     raise RangeOutOfBounds(span, source_len)
@@ -195,11 +184,11 @@ fn validate_diagnostic_label(
 ///|
 fn[R : SourceResolver] validate_diagnostic_groups(
   context : DiagnosticRenderContext[R],
-  labels : ArrayView[DiagnosticLabel],
+  labels : ReadOnlyArray[DiagnosticLabel],
 ) -> Array[ValidatedDiagnosticSourceGroup] raise DiagnosticRenderError {
   let groups : Array[ValidatedDiagnosticSourceGroup] = []
   labels.each(label => {
-    let source_id = label.span().source_id()
+    let source_id = label.span.source_id
     match groups.search_by(group => group.source_id == source_id) {
       Some(index) => {
         let source = groups[index].source
@@ -260,12 +249,12 @@ fn[D : TextDisplay] render_diagnostic_source_line(
   let line_start = match
     source.line_index.checked_offset(source.text, { line, column: 0, }) {
     Some(offset) => offset
-    None => raise MismatchedLineIndex(label.span().source_id())
+    None => raise MismatchedLineIndex(label.span.source_id)
   }
   let line_end = source_line_content_end(source, line)
   let line_view = match source.text.get_view(start=line_start, end=line_end) {
     Some(view) => view
-    None => raise InvalidUtf16Boundary(label.span())
+    None => raise InvalidUtf16Boundary(label.span)
   }
   let marker_start = if line == start.line { start.column } else { 0 }
   let marker_end = if line == end.line {
@@ -299,7 +288,7 @@ fn[D : TextDisplay] render_diagnostic_source_line(
   } else {
     1
   }
-  builder.write_string(diagnostic_label_marker(label.style()).repeat(width))
+  builder.write_string(diagnostic_label_marker(label.style).repeat(width))
 }
 
 ///|
@@ -312,7 +301,7 @@ fn[D : TextDisplay] render_diagnostic_label(
   let line_range = validated.line_range
   let start = line_range.start
   let end = line_range.end
-  builder.write_string(diagnostic_label_style_name(label.style()))
+  builder.write_string(diagnostic_label_style_name(label.style))
   builder.write_char(' ')
   builder.write_string((start.line + 1).to_string())
   builder.write_char(':')
@@ -321,14 +310,14 @@ fn[D : TextDisplay] render_diagnostic_label(
   builder.write_string((end.line + 1).to_string())
   builder.write_char(':')
   builder.write_string((end.column + 1).to_string())
-  match label.message() {
+  match label.message {
     Some(message) => {
       builder.write_string(": ")
       builder.write_string(message)
     }
     None => ()
   }
-  let nonempty = label.span().range().length() > 0
+  let nonempty = label.span.range.length() > 0
   let last_line = if nonempty && end.line > start.line && end.column == 0 {
     end.line - 1
   } else {
@@ -359,23 +348,21 @@ fn[R : SourceResolver, D : TextDisplay] Diagnostic::render_plain_with_context(
   context : DiagnosticRenderContext[R],
   display : D,
 ) -> String raise DiagnosticRenderError {
-  let groups = validate_diagnostic_groups(context, self.labels())
+  let groups = validate_diagnostic_groups(context, self.labels)
   let builder = StringBuilder()
-  builder.write_string(diagnostic_severity_name(self.severity()))
-  match self.code() {
-    Some(code) => {
+  builder.write_string(diagnostic_severity_name(self.severity))
+  match self.code {
+    Some(DiagnosticCode(code)) => {
       builder.write_char('[')
-      builder.write_string(code.value())
+      builder.write_string(code)
       builder.write_char(']')
     }
     None => ()
   }
   builder.write_string(": ")
-  builder.write_string(self.message())
+  builder.write_string(self.message)
   groups.each(group => render_diagnostic_source_group(builder, group, display))
-  self
-  .notes()
-  .each(note => {
+  self.notes.each(note => {
     builder.write_string("\n= note: ")
     builder.write_string(note)
   })
@@ -427,9 +414,3 @@ pub fn[R : SourceResolver, D : TextDisplay] render_diagnostics_plain_with_displa
   .map(diagnostic => diagnostic.render_plain_with_context(context, display))
   .join("\n\n")
 }
-
-///|
-pub extend DiagnosticRenderError with Eq::{not_equal, equal}
-
-///|
-pub extend DiagnosticRenderError with @moonbitlang/core/debug.Debug::{to_repr}

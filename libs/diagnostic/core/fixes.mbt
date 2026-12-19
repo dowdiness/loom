@@ -9,7 +9,7 @@ pub(all) enum FixApplicability {
 ///|
 /// One half-open UTF-16 text replacement within a `DiagnosticFix`'s target source.
 #derive(Eq, Debug)
-struct TextReplacement {
+pub(all) struct TextReplacement {
   range : TextRange
   replacement : String
 }
@@ -23,19 +23,9 @@ pub fn TextReplacement::TextReplacement(
 }
 
 ///|
-pub fn TextReplacement::range(self : TextReplacement) -> TextRange {
-  self.range
-}
-
-///|
-pub fn TextReplacement::replacement(self : TextReplacement) -> String {
-  self.replacement
-}
-
-///|
 /// Expected failures while constructing or applying a diagnostic fix.
 #derive(Eq, Debug)
-pub suberror DiagnosticFixError {
+pub(all) suberror DiagnosticFixError {
   EmptyDiagnosticFix
   OverlappingDiagnosticFixEdits(TextRange, TextRange)
   DuplicateDiagnosticFixInsertion(TextRange, TextRange)
@@ -47,11 +37,11 @@ pub suberror DiagnosticFixError {
 ///|
 /// One named, atomic, single-source diagnostic fix candidate.
 #derive(Eq, Debug)
-struct DiagnosticFix {
+pub struct DiagnosticFix {
   source_id : SourceId
   title : String
   applicability : FixApplicability
-  edits : Array[TextReplacement]
+  edits : ReadOnlyArray[TextReplacement]
 }
 
 ///|
@@ -59,10 +49,10 @@ pub fn DiagnosticFix::DiagnosticFix(
   source_id : SourceId,
   title~ : String,
   applicability~ : FixApplicability = MaybeIncorrect,
-  edits~ : Array[TextReplacement],
+  edits~ : ArrayView[TextReplacement],
 ) -> DiagnosticFix raise DiagnosticFixError {
   guard !edits.is_empty() else { raise EmptyDiagnosticFix }
-  let normalized = edits.copy()
+  let normalized = edits.to_owned()
   normalized.sort_by((left, right) => {
     match left.range.start.value.compare(right.range.start.value) {
       0 => left.range.end.value.compare(right.range.end.value)
@@ -84,27 +74,12 @@ pub fn DiagnosticFix::DiagnosticFix(
       raise OverlappingDiagnosticFixEdits(previous, current)
     }
   })
-  { source_id, title, applicability, edits: normalized, }
-}
-
-///|
-pub fn DiagnosticFix::source_id(self : DiagnosticFix) -> SourceId {
-  self.source_id
-}
-
-///|
-pub fn DiagnosticFix::title(self : DiagnosticFix) -> String {
-  self.title
-}
-
-///|
-pub fn DiagnosticFix::applicability(self : DiagnosticFix) -> FixApplicability {
-  self.applicability
-}
-
-///|
-pub fn DiagnosticFix::edits(self : DiagnosticFix) -> ArrayView[TextReplacement] {
-  self.edits[:]
+  {
+    source_id,
+    title,
+    applicability,
+    edits: ReadOnlyArray::from_array(normalized),
+  }
 }
 
 ///|
@@ -139,27 +114,3 @@ pub fn DiagnosticFix::apply(
   }
   builder.to_string()
 }
-
-///|
-pub extend FixApplicability with Eq::{not_equal, equal}
-
-///|
-pub extend FixApplicability with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend TextReplacement with Eq::{not_equal, equal}
-
-///|
-pub extend TextReplacement with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend DiagnosticFixError with Eq::{not_equal, equal}
-
-///|
-pub extend DiagnosticFixError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend DiagnosticFix with Eq::{not_equal, equal}
-
-///|
-pub extend DiagnosticFix with @moonbitlang/core/debug.Debug::{to_repr}

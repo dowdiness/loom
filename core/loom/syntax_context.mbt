@@ -895,8 +895,8 @@ pub fn[T, K] SyntaxContext::error_at(
     make_diagnostic(
       self.source_id,
       "parser",
-      range.start().value(),
-      range.end().value(),
+      range.start.value,
+      range.end.value,
       message,
       code?,
     ),

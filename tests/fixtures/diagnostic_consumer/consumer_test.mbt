@@ -27,13 +27,13 @@ impl @diagnostic.ToDiagnostic for ConsumerError with fn to_diagnostic(self) {
       @diagnostic.Diagnostic(
         origin=@diagnostic.DiagnosticOrigin("consumer"),
         severity=@diagnostic.DiagnosticSeverity::Error,
-        code=Some(@diagnostic.DiagnosticCode("E-NAME")),
+        code=@diagnostic.DiagnosticCode("E-NAME"),
         message="missing entry-point name",
         labels=[
           @diagnostic.DiagnosticLabel(
             @diagnostic.LabelStyle::Primary,
             @diagnostic.SourceSpan(source_id, range),
-            Some("name required here"),
+            message="name required here",
           ),
         ],
         fixes=[fix],
@@ -66,16 +66,12 @@ test "external consumer converts renders and fixes a domain error" {
   let source = "let ____ = 1"
   let resolver = MemoryResolver::{
     source_id,
-    snapshot: @diagnostic.SourceSnapshot(
-      "main.mbt",
-      source,
-      @diagnostic.LineIndex(source),
-    ),
+    snapshot: @diagnostic.SourceSnapshot("main.mbt", source),
   }
   let diagnostic = @diagnostic.ToDiagnostic::to_diagnostic(
     ConsumerError::MissingName(source_id),
   )
-  inspect(diagnostic.origin().name(), content="consumer")
+  inspect(diagnostic.origin.0, content="consumer")
   inspect(
     diagnostic.render_plain(resolver),
     content=(
@@ -86,7 +82,7 @@ test "external consumer converts renders and fixes a domain error" {
       #|    |     ^^^^
     ),
   )
-  let fixed = try diagnostic.fixes()[0].apply(source_id, source) catch {
+  let fixed = try diagnostic.fixes[0].apply(source_id, source) catch {
     _ => abort("expected the consumer fix to apply")
   } noraise {
     fixed => fixed
@@ -97,21 +93,17 @@ test "external consumer converts renders and fixes a domain error" {
 ///|
 test "external consumer reads and validates an atomic source snapshot" {
   let source_id = @diagnostic.SourceId("memory://snapshot")
-  let snapshot = @diagnostic.SourceSnapshot(
-    "snapshot.mbt",
-    "a\nb",
-    @diagnostic.LineIndex("a\nb"),
-  )
-  inspect(snapshot.name(), content="snapshot.mbt")
-  inspect(snapshot.text(), content="a\nb")
-  let second_line = snapshot.line_index().line_col(2)
+  let snapshot = @diagnostic.SourceSnapshot("snapshot.mbt", "a\nb")
+  inspect(snapshot.name, content="snapshot.mbt")
+  inspect(snapshot.text, content="a\nb")
+  let second_line = snapshot.line_index.line_col(2)
   inspect(second_line.line, content="1")
   inspect(second_line.column, content="0")
   snapshot.validate_for_source(source_id)
   let stale = @diagnostic.SourceSnapshot(
     "stale.mbt",
     "x",
-    @diagnostic.LineIndex("y\n"),
+    line_index=@diagnostic.LineIndex("y\n"),
   )
   let result : Result[Unit, @diagnostic.DiagnosticRenderError] = Ok(
     stale.validate_for_source(source_id),

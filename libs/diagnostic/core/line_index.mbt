@@ -1,5 +1,6 @@
 ///|
 /// A source position expressed as a 0-based line and UTF-16/code-unit column.
+#valtype
 #derive(Eq, Debug)
 pub(all) struct LineCol {
   line : Int32
@@ -8,6 +9,7 @@ pub(all) struct LineCol {
 
 ///|
 /// A source range expressed in line/column coordinates.
+#valtype
 #derive(Eq, Debug)
 pub(all) struct LineRange {
   start : LineCol
@@ -138,15 +140,3 @@ fn line_index_for_offset(line_starts : Array[Int32], offset : Int32) -> Int32 {
     0
   }
 }
-
-///|
-pub extend LineCol with Eq::{not_equal, equal}
-
-///|
-pub extend LineCol with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend LineRange with Eq::{not_equal, equal}
-
-///|
-pub extend LineRange with @moonbitlang/core/debug.Debug::{to_repr}

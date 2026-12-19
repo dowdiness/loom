@@ -20,13 +20,7 @@ test "external consumer renders one typed layout at wide and narrow widths" {
     resolve: requested => {
       resolve_calls = resolve_calls + 1
       if requested == source_id {
-        Some(
-          @diagnostic.SourceSnapshot(
-            "src/main.mbt",
-            source,
-            @diagnostic.LineIndex(source),
-          ),
-        )
+        Some(@diagnostic.SourceSnapshot("src/main.mbt", source))
       } else {
         None
       }
@@ -40,13 +34,13 @@ test "external consumer renders one typed layout at wide and narrow widths" {
   let diagnostic = @diagnostic.Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("consumer"),
     severity=@diagnostic.DiagnosticSeverity::Error,
-    code=Some(@diagnostic.DiagnosticCode("E100")),
+    code=@diagnostic.DiagnosticCode("E100"),
     message="unexpected name",
     labels=[
       @diagnostic.DiagnosticLabel(
         @diagnostic.LabelStyle::Primary,
         @diagnostic.SourceSpan(source_id, range),
-        Some("expected expression"),
+        message="expected expression",
       ),
     ],
     notes=["choose another expression"],
@@ -56,7 +50,7 @@ test "external consumer renders one typed layout at wide and narrow widths" {
   } noraise {
     options => options
   }
-  let report = @diagnostic_pretty.layout(diagnostic, resolver, options)
+  let report = @diagnostic_pretty.layout(diagnostic, resolver, options~)
   inspect(
     @pretty.render_string(report, width=80),
     content=(
