@@ -74,40 +74,6 @@ pub fn LineIndex::line_range(
 }
 
 ///|
-fn LineIndex::strict_offset(
-  self : LineIndex,
-  source : String,
-  position : LineCol,
-) -> Int32? {
-  if !self.matches_source(source) {
-    return None
-  }
-  self.checked_offset(source, position)
-}
-
-///|
-fn LineIndex::checked_offset(
-  self : LineIndex,
-  source : String,
-  position : LineCol,
-) -> Int32? {
-  if position.column < 0 {
-    return None
-  }
-  match self.line_starts.get(position.line) {
-    None => None
-    Some(line_start) => {
-      let candidate = line_start + position.column
-      if self.line_col(candidate) != position {
-        None
-      } else {
-        source.get_view(start=candidate, end=candidate).map(_ => candidate)
-      }
-    }
-  }
-}
-
-///|
 fn line_index_clamp_offset(offset : Int32, source_len : Int32) -> Int32 {
   if offset < 0 {
     0

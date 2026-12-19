@@ -9,7 +9,7 @@ pub(all) enum FixApplicability {
 ///|
 /// One half-open UTF-16 text replacement within a `DiagnosticFix`'s target source.
 #derive(Eq, Debug)
-pub(all) struct TextReplacement {
+pub struct TextReplacement {
   range : TextRange
   replacement : String
 }

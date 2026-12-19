@@ -345,30 +345,6 @@ test "layout wraps every source validation failure without clamping" {
       inspect(actual == source_id, content="true")
     _ => abort("expected missing source")
   }
-  let stale : Result[@pretty.Layout[DiagnosticStyle], DiagnosticPrettyError] = Ok(
-    layout(
-      diagnostic_for(0, 1),
-      PrettyTestResolver::{
-        resolve: _ => {
-          Some(
-            @diagnostic.SourceSnapshot(
-              "stale.mbt",
-              "x",
-              line_index=@diagnostic.LineIndex("y\n"),
-            ),
-          )
-        },
-      },
-      options=pretty_test_options(),
-    ),
-  ) catch {
-    error => Err(error)
-  }
-  match stale {
-    Err(Diagnostic(@diagnostic.MismatchedLineIndex(actual))) =>
-      inspect(actual == source_id, content="true")
-    _ => abort("expected stale line index")
-  }
   let out_of_bounds : Result[
     @pretty.Layout[DiagnosticStyle],
     DiagnosticPrettyError,

@@ -313,20 +313,6 @@ test "plain diagnostic renderer reports typed source boundary failures" {
     Err(MissingSource(actual)) => inspect(actual == source_id, content="true")
     _ => abort("expected missing source render error")
   }
-  let mismatched : Result[String, DiagnosticRenderError] = Ok(
-    diagnostic_for(0, 1).render_plain(
-      test_source_resolver(_ => {
-        Some(SourceSnapshot("bad.mbt", "x", line_index=LineIndex("\n")))
-      }),
-    ),
-  ) catch {
-    error => Err(error)
-  }
-  match mismatched {
-    Err(MismatchedLineIndex(actual)) =>
-      inspect(actual == source_id, content="true")
-    _ => abort("expected mismatched line index render error")
-  }
   let out_of_bounds : Result[String, DiagnosticRenderError] = Ok(
     diagnostic_for(0, 2).render_plain(
       test_source_resolver(_ => Some(SourceSnapshot("short.mbt", "x"))),

@@ -44,12 +44,6 @@ pub(all) enum DiagnosticStyle {
 }
 
 ///|
-priv struct ResolvedSource {
-  source_id : @diagnostic.SourceId
-  snapshot : @diagnostic.SourceSnapshot
-}
-
-///|
 priv struct ValidatedLabel {
   label : @diagnostic.DiagnosticLabel
   snapshot : @diagnostic.SourceSnapshot
@@ -67,15 +61,6 @@ priv struct SourceGroup {
 priv struct SourceLine {
   start : Int32
   end : Int32
-}
-
-///|
-fn[T] diagnostic_error(
-  body : () -> T raise @diagnostic.DiagnosticRenderError,
-) -> T raise DiagnosticPrettyError {
-  body() catch {
-    error => raise Diagnostic(error)
-  }
 }
 
 ///|
@@ -278,44 +263,27 @@ fn label_style(style : @diagnostic.LabelStyle) -> DiagnosticStyle {
 fn validate_label(
   snapshot : @diagnostic.SourceSnapshot,
   label : @diagnostic.DiagnosticLabel,
-) -> ValidatedLabel {
+) -> ValidatedLabel raise DiagnosticPrettyError {
   let span = label.span
-  let range = span.range
-  let start = range.start.value
-  let end = range.end.value
+  let start = span.range.start.value
+  let end = span.range.end.value
+  let source_len = snapshot.text.length()
+  if start > source_len || end > source_len {
+    raise Diagnostic(@diagnostic.RangeOutOfBounds(span, source_len))
+  }
+  guard snapshot.text.get_view(start~, end~) is Some(_) else {
+    raise Diagnostic(@diagnostic.InvalidUtf16Boundary(span))
+  }
   { label, snapshot, line_range: snapshot.line_index.line_range(start, end), }
 }
 
 ///|
-priv struct CachingResolver[R] {
-  resolver : R
-  sources : Array[ResolvedSource]
-}
-
-///|
-impl[R : @diagnostic.SourceResolver] @diagnostic.SourceResolver for CachingResolver[
-  R,
-] with fn resolve_source(self, source_id) {
-  match self.sources.search_by(source => source.source_id == source_id) {
-    Some(index) => Some(self.sources[index].snapshot)
-    None =>
-      match self.resolver.resolve_source(source_id) {
-        Some(snapshot) => {
-          self.sources.push({ source_id, snapshot, })
-          Some(snapshot)
-        }
-        None => None
-      }
-  }
-}
-
-///|
-fn validated_groups(
+fn[R : @diagnostic.SourceResolver] validated_groups(
   labels : ReadOnlyArray[@diagnostic.DiagnosticLabel],
-  sources : Array[ResolvedSource],
-) -> Array[SourceGroup] {
+  resolver : R,
+) -> Array[SourceGroup] raise DiagnosticPrettyError {
   let groups : Array[SourceGroup] = []
-  labels.each(label => {
+  for label in labels {
     let source_id = label.span.source_id
     match groups.search_by(group => group.source_id == source_id) {
       Some(index) => {
@@ -323,10 +291,9 @@ fn validated_groups(
         groups[index].labels.push(validate_label(snapshot, label))
       }
       None => {
-        let snapshot = match
-          sources.search_by(source => source.source_id == source_id) {
-          Some(index) => sources[index].snapshot
-          None => abort("core diagnostic validation must cache every source")
+        let snapshot = match resolver.resolve_source(source_id) {
+          Some(snapshot) => snapshot
+          None => raise Diagnostic(@diagnostic.MissingSource(source_id))
         }
         groups.push({
           source_id,
@@ -335,7 +302,7 @@ fn validated_groups(
         })
       }
     }
-  })
+  }
   groups
 }
 
@@ -544,9 +511,7 @@ pub fn[R : @diagnostic.SourceResolver] layout(
   resolver : R,
   options~ : DiagnosticPrettyOptions = Default::default(),
 ) -> @pretty.Layout[DiagnosticStyle] raise DiagnosticPrettyError {
-  let cached = CachingResolver::{ resolver, sources: [], }
-  diagnostic_error(() => ignore(diagnostic.render_plain(cached)))
-  let groups = validated_groups(diagnostic.labels, cached.sources)
+  let groups = validated_groups(diagnostic.labels, resolver)
   let with_sources = groups
     .iter()
     .fold(init=header_layout(diagnostic, options), (report, group) => {

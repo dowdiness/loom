@@ -128,7 +128,7 @@ pub(all) struct SourceId(String)
 ///|
 /// Source-qualified half-open UTF-16 code-unit range.
 #derive(Eq, Debug, Hash)
-pub(all) struct SourceSpan {
+pub struct SourceSpan {
   source_id : SourceId
   range : TextRange
 }

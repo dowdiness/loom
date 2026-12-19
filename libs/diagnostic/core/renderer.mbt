@@ -10,13 +10,8 @@ pub struct SourceSnapshot {
 pub fn SourceSnapshot::SourceSnapshot(
   name : String,
   text : String,
-  line_index? : LineIndex,
 ) -> SourceSnapshot {
-  let line_index = match line_index {
-    Some(index) => index
-    None => LineIndex(text)
-  }
-  { name, text, line_index, }
+  { name, text, line_index: LineIndex(text), }
 }
 
 ///|
@@ -60,7 +55,6 @@ impl TextDisplay for CodeUnitTextDisplay with fn marker_cells(
 #derive(Eq, Debug)
 pub(all) suberror DiagnosticRenderError {
   MissingSource(SourceId)
-  MismatchedLineIndex(SourceId)
   RangeOutOfBounds(SourceSpan, Int32)
   InvalidUtf16Boundary(SourceSpan)
 }
@@ -125,24 +119,6 @@ fn diagnostic_label_marker(style : LabelStyle) -> String {
 }
 
 ///|
-fn LineIndex::matches_source(self : LineIndex, source : String) -> Bool {
-  let expected = LineIndex(source)
-  self.source_len == expected.source_len &&
-  self.line_starts == expected.line_starts
-}
-
-///|
-pub fn SourceSnapshot::validate_for_source(
-  self : SourceSnapshot,
-  source_id : SourceId,
-) -> Unit raise DiagnosticRenderError {
-  guard self.line_index.strict_offset(self.text, { line: 0, column: 0, }) ==
-    Some(0) else {
-    raise MismatchedLineIndex(source_id)
-  }
-}
-
-///|
 fn[R : SourceResolver] DiagnosticRenderContext::resolve_source(
   self : DiagnosticRenderContext[R],
   source_id : SourceId,
@@ -154,7 +130,6 @@ fn[R : SourceResolver] DiagnosticRenderContext::resolve_source(
         Some(source) => source
         None => raise MissingSource(source_id)
       }
-      source.validate_for_source(source_id)
       self.sources.push({ source_id, source, })
       source
     }
@@ -246,11 +221,7 @@ fn[D : TextDisplay] render_diagnostic_source_line(
   let display_line = (line + 1).to_string()
   let gutter_width = 3 + display_line.length()
   let source_column_start = gutter_width + 2
-  let line_start = match
-    source.line_index.checked_offset(source.text, { line, column: 0, }) {
-    Some(offset) => offset
-    None => raise MismatchedLineIndex(label.span.source_id)
-  }
+  let line_start = source.line_index.line_starts[line]
   let line_end = source_line_content_end(source, line)
   let line_view = match source.text.get_view(start=line_start, end=line_end) {
     Some(view) => view

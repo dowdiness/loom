@@ -30,7 +30,6 @@ pub(all) suberror DiagnosticFixError {
 #derive(Eq, @debug.Debug)
 pub(all) suberror DiagnosticRenderError {
   MissingSource(SourceId)
-  MismatchedLineIndex(SourceId)
   RangeOutOfBounds(SourceSpan, Int32)
   InvalidUtf16Boundary(SourceSpan)
 }
@@ -123,11 +122,10 @@ pub struct SourceSnapshot {
   text : String
   line_index : LineIndex
 }
-pub fn SourceSnapshot::SourceSnapshot(String, String, line_index? : LineIndex) -> Self
-pub fn SourceSnapshot::validate_for_source(Self, SourceId) -> Unit raise DiagnosticRenderError
+pub fn SourceSnapshot::SourceSnapshot(String, String) -> Self
 
 #derive(Eq, Hash, @debug.Debug)
-pub(all) struct SourceSpan {
+pub struct SourceSpan {
   source_id : SourceId
   range : TextRange
 }
@@ -152,7 +150,7 @@ pub fn TextRange::length(Self) -> Int32
 pub fn TextRange::offset_by(Self, Int32, TextOffset) -> Self raise DiagnosticBuildError
 
 #derive(Eq, @debug.Debug)
-pub(all) struct TextReplacement {
+pub struct TextReplacement {
   range : TextRange
   replacement : String
 }
