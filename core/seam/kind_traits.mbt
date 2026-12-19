@@ -6,8 +6,10 @@ pub(open) trait ToRawKind {
 }
 
 ///|
-/// Construct a language-specific syntax kind from a language-agnostic RawKind.
-/// Used by seam internals for round-trip conversions (e.g. first_token filtering).
+/// Convert a language-agnostic `RawKind` back to a language-specific syntax kind.
+///
+/// Total by contract for trees produced by the implementing language; callers
+/// passing an unrecognized `RawKind` fall back to the language's error kind.
 pub(open) trait FromRawKind {
   fn from_raw(RawKind) -> Self
 }
