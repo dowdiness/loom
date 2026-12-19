@@ -4,11 +4,11 @@
 /// Trivia kinds are stored as a canonical sorted set. Error and incomplete
 /// kinds are role-bearing slots and therefore remain distinct.
 #derive(Debug)
-struct CstMetadataPolicy {
+pub struct CstMetadataPolicy {
   trivia_kinds : ReadOnlyArray[RawKind]
   error_kind : RawKind?
   incomplete_kind : RawKind?
-  semantic_hash : Int32
+  priv semantic_hash : Int32
 }
 
 ///|

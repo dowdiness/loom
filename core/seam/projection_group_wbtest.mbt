@@ -330,3 +330,24 @@ test "checked .every(count, callback) example rejects a missing callback argumen
     _ => fail("missing callback must be rejected")
   }
 }
+
+///|
+test "ElementGroup supports direct for .. in iteration" {
+  let comma = RawKind(83)
+  let ident = RawKind(84)
+  let root = CstNode(RawKind(80), [
+    CstElement::Token(CstToken(ident, "a")),
+    CstElement::Token(CstToken(ident, "b")),
+    CstElement::Token(CstToken(comma, ",")),
+    CstElement::Token(CstToken(ident, "c")),
+  ])
+  let groups = SyntaxNode(root).element_groups_by(comma)
+  let collected : Array[String] = []
+  for elem in groups[0] {
+    match elem {
+      Token(t) => collected.push(t.text().to_owned())
+      Node(_) => ()
+    }
+  }
+  assert_eq(collected, ["a", "b"])
+}

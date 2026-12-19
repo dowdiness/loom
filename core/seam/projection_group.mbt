@@ -55,6 +55,13 @@ pub fn ElementGroup::is_empty(self : ElementGroup) -> Bool {
 }
 
 ///|
+/// Iterate over the elements in this group in source order.
+/// Enables direct `for elem in group` iteration.
+pub fn ElementGroup::iter(self : ElementGroup) -> Iter[SyntaxElement] {
+  self.elements.iter()
+}
+
+///|
 /// Split direct children into span-carrying element groups delimited by
 /// `separator` tokens.
 ///

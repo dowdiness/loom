@@ -41,7 +41,12 @@ pub impl Eq for CstElement
 pub impl Hash for CstElement
 
 #derive(@debug.Debug)
-type CstMetadataPolicy
+pub struct CstMetadataPolicy {
+  trivia_kinds : ReadOnlyArray[RawKind]
+  error_kind : RawKind?
+  incomplete_kind : RawKind?
+  // private fields
+}
 pub fn CstMetadataPolicy::CstMetadataPolicy(ArrayView[RawKind], error_kind? : RawKind, incomplete_kind? : RawKind) -> Self
 pub fn CstMetadataPolicy::unclassified() -> Self
 pub impl Default for CstMetadataPolicy
@@ -61,6 +66,7 @@ pub fn CstNode::has_any_error(Self) -> Bool
 pub fn CstNode::kind(Self) -> RawKind
 pub fn CstNode::locate_child(Self, Int32) -> LocatedChild?
 pub fn CstNode::nth_child(Self, Int32) -> Self?
+pub fn CstNode::policy(Self) -> CstMetadataPolicy
 pub fn CstNode::text(Self) -> String
 pub fn CstNode::text_len(Self) -> Int32
 pub fn CstNode::token_count(Self) -> Int32
@@ -92,6 +98,7 @@ pub struct ElementGroup {
 }
 pub fn[K : ToRawKind] ElementGroup::child_query(Self, K) -> ElementQuery[SyntaxNode]
 pub fn ElementGroup::is_empty(Self) -> Bool
+pub fn ElementGroup::iter(Self) -> Iter[SyntaxElement]
 pub fn[K : ToRawKind] ElementGroup::token_query(Self, K) -> ElementQuery[SyntaxToken]
 
 type ElementQuery[T]
@@ -104,7 +111,7 @@ pub fn[T] ElementQuery::required_many(Self[T], message~ : String) -> Array[T] ra
 type Interner
 pub fn Interner::Interner() -> Self
 pub fn Interner::clear(Self) -> Unit
-pub fn Interner::intern_token(Self, RawKind, StringView) -> CstToken
+pub fn[K : ToRawKind] Interner::intern_token(Self, K, StringView) -> CstToken
 pub fn Interner::size(Self) -> Int32
 
 pub(all) enum Interning {
@@ -208,6 +215,7 @@ type TreeBuilder
 pub fn[K : ToRawKind] TreeBuilder::TreeBuilder(K, policy~ : CstMetadataPolicy, interning? : Interning) -> Self
 pub fn TreeBuilder::finish(Self) -> CstNode raise TreeBuilderError
 pub fn TreeBuilder::finish_node(Self) -> Unit raise TreeBuilderError
+pub fn[K : ToRawKind, R] TreeBuilder::node(Self, K, () -> R raise?) -> R raise?
 pub fn TreeBuilder::reuse_node(Self, CstNode) -> Unit raise TreeBuilderError
 pub fn[K : ToRawKind] TreeBuilder::start_node(Self, K) -> Unit
 pub fn[K : ToRawKind] TreeBuilder::synthetic_zero_width_token(Self, K) -> Unit
@@ -218,6 +226,11 @@ pub fn[K : ToRawKind] TreeBuilder::token(Self, K, StringView) -> Unit
 // Traits
 pub(open) trait AstView {
   fn syntax_node(Self) -> SyntaxNode
+  fn start(Self) -> Int32 = _
+  fn end(Self) -> Int32 = _
+  fn text(Self) -> String = _
+  fn tight_span(Self) -> (Int32, Int32) = _
+  fn has_any_error(Self) -> Bool = _
 }
 
 pub(open) trait FromRawKind {

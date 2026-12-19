@@ -31,11 +31,12 @@ pub fn Interner::Interner() -> Interner {
 /// a token spanning that copy. On subsequent calls: returns the stored object
 /// (same heap reference). Hit path is zero-alloc — StringView lookup, no String
 /// materialization.
-pub fn Interner::intern_token(
+pub fn[K : ToRawKind] Interner::intern_token(
   self : Interner,
-  kind : RawKind,
+  kind : K,
   text : StringView,
 ) -> CstToken {
+  let kind = kind.to_raw()
   match self.map.get(kind) {
     Some(inner) =>
       match inner.get(text) {

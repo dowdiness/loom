@@ -147,6 +147,7 @@ fn[T] CardinalityScan::scan(
 /// Reusable lazy direct-element query bound to a `SyntaxNode` or `ElementGroup`
 /// scope, supporting iteration and cardinality validation without per-scope
 /// method duplication.
+#valtype
 struct ElementQuery[T] {
   scope : QueryScope
   target_kind : RawKind

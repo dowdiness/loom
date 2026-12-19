@@ -400,6 +400,12 @@ pub fn CstNode::has_any_error(self : CstNode) -> Bool {
 }
 
 ///|
+/// Return the metadata policy associated with this node.
+pub fn CstNode::policy(self : CstNode) -> CstMetadataPolicy {
+  self.policy
+}
+
+///|
 /// All direct elements (interior nodes and leaf tokens) in source order.
 pub fn CstNode::elements(self : CstNode) -> ArrayView[CstElement] {
   self.children[:]
@@ -603,6 +609,7 @@ fn CstNode::first_child_reaching_offset(
 /// A direct child located within a `CstNode`, pairing the child element with
 /// its position in `CstNode::children()` and its UTF-16 offset relative to the
 /// parent node.
+#valtype
 #derive(Eq, Debug)
 pub(all) struct LocatedChild {
   element : CstElement

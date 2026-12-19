@@ -95,6 +95,30 @@ pub fn[K : ToRawKind] TreeBuilder::start_node(
 }
 
 ///|
+/// Build an interior node of `kind` around `body`, guaranteeing balanced
+/// `start_node` / `finish_node` framing.
+///
+/// Supports both infallible and fallible closures via `raise?`. If `body`
+/// raises an error, any partial children and frames opened inside `body` are
+/// rolled back before re-raising.
+pub fn[K : ToRawKind, R] TreeBuilder::node(
+  self : TreeBuilder,
+  kind : K,
+  body : () -> R raise?,
+) -> R raise? {
+  let saved_children_len = self.children.length()
+  let saved_frames_len = self.frames.length()
+  self.start_node(kind)
+  errdefer {
+    self.children.truncate(saved_children_len)
+    self.frames.truncate(saved_frames_len)
+  }
+  let result = body()
+  try! self.finish_node()
+  result
+}
+
+///|
 /// Close the most recently opened interior node frame and attach it to its parent.
 pub fn TreeBuilder::finish_node(
   self : TreeBuilder,

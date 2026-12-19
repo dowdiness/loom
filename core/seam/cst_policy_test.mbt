@@ -137,3 +137,23 @@ test "TreeBuilder::reuse_node rejects foreign policy without mutating interners"
   assert_true(interner.size() > 0)
   assert_true(node_interner.size() > 0)
 }
+
+///|
+test "CstMetadataPolicy exposes read-only fields and CstNode::policy" {
+  let ws = @seam.RawKind(10)
+  let err_k = @seam.RawKind(11)
+  let inc_k = @seam.RawKind(12)
+  let policy = @seam.CstMetadataPolicy(
+    [ws],
+    error_kind=err_k,
+    incomplete_kind=inc_k,
+  )
+  assert_eq(policy.trivia_kinds.length(), 1)
+  assert_eq(policy.trivia_kinds[0], ws)
+  assert_eq(policy.error_kind, Some(err_k))
+  assert_eq(policy.incomplete_kind, Some(inc_k))
+  let builder = @seam.TreeBuilder(@seam.RawKind(1), policy~)
+  builder.token(@seam.RawKind(2), "x")
+  let root = builder.finish()
+  assert_eq(root.policy(), policy)
+}

@@ -37,4 +37,34 @@ pub(open) trait IsEof {
 /// Every view type in your language package should implement this trait.
 pub(open) trait AstView {
   fn syntax_node(Self) -> SyntaxNode
+  fn start(Self) -> Int32 = _
+  fn end(Self) -> Int32 = _
+  fn text(Self) -> String = _
+  fn tight_span(Self) -> (Int32, Int32) = _
+  fn has_any_error(Self) -> Bool = _
+}
+
+///|
+impl AstView with fn start(self) -> Int32 {
+  self.syntax_node().start()
+}
+
+///|
+impl AstView with fn end(self) -> Int32 {
+  self.syntax_node().end()
+}
+
+///|
+impl AstView with fn text(self) -> String {
+  self.syntax_node().text()
+}
+
+///|
+impl AstView with fn tight_span(self) -> (Int32, Int32) {
+  self.syntax_node().tight_span()
+}
+
+///|
+impl AstView with fn has_any_error(self) -> Bool {
+  self.syntax_node().has_any_error()
 }
