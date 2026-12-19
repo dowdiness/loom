@@ -40,9 +40,9 @@ test "phase4: correctness on 50+ token input - localized edit" {
     source = source + " + " + letter
   }
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let len = source.length()
   let incr_tree = phase4_apply(parser, len - 1, 1, "1")
@@ -57,9 +57,9 @@ test "phase4: correctness on 50+ token input - localized edit" {
 test "phase4: reuse on application chain" {
   let source = "f a b c d e"
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let incr_tree = phase4_apply(parser, 10, 1, "x")
   let full_tree = @lambda.parse(phase4_correctness_source_id(), "f a b c d x") catch {
@@ -72,9 +72,9 @@ test "phase4: reuse on application chain" {
 test "phase4: reuse on nested lambdas" {
   let source = "(a, b, c, d) => x"
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let len = source.length()
   let incr_tree = phase4_apply(parser, len - 1, 1, "y")
@@ -91,9 +91,9 @@ test "phase4: reuse on nested lambdas" {
 test "phase4: reuse preserves correctness on complex expression" {
   let source = "(f, x) => if f x then x + 1 else x - 1"
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   // "1" is at offset 26 in "(f, x) => if f x then x + 1 else x - 1"
   let incr_tree = phase4_apply(parser, 26, 1, "2")
@@ -112,9 +112,9 @@ test "phase4: reuse preserves correctness on complex expression" {
 test "phase4: edit at binary operator boundary" {
   let source = "a + b - c"
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let incr_tree = phase4_apply(parser, 6, 1, "+")
   let full_tree = @lambda.parse(phase4_correctness_source_id(), "a + b + c") catch {
@@ -127,9 +127,9 @@ test "phase4: edit at binary operator boundary" {
 test "phase4: edit changes structure - app to binary" {
   let source = "x + y z"
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let incr_tree = phase4_apply(parser, 5, 1, " - ")
   let full_tree = @lambda.parse(phase4_correctness_source_id(), "x + y - z") catch {
@@ -142,9 +142,9 @@ test "phase4: edit changes structure - app to binary" {
 test "phase4: edit changes app to standalone var" {
   let source = "f x"
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let incr_tree = phase4_apply(parser, 1, 2, "")
   let full_tree = @lambda.parse(phase4_correctness_source_id(), "f") catch {
@@ -157,9 +157,9 @@ test "phase4: edit changes app to standalone var" {
 test "phase4: edit extends expression" {
   let source = "x"
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let incr_tree = phase4_apply(parser, 1, 0, " y")
   let full_tree = @lambda.parse(phase4_correctness_source_id(), "x y") catch {
@@ -175,9 +175,9 @@ test "phase4: edit extends expression" {
 ///|
 test "phase4: multiple sequential edits maintain correctness" {
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     "a + b + c",
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let tree1 = phase4_apply(parser, 0, 1, "1")
   let full1 = @lambda.parse(phase4_correctness_source_id(), "1 + b + c") catch {
@@ -201,9 +201,9 @@ test "phase4: multiple sequential edits maintain correctness" {
 ///|
 test "phase4: typing simulation - building expression char by char" {
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     "1",
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let _ = phase4_apply(parser, 1, 0, " +")
   let tree2 = phase4_apply(parser, 3, 0, " 2")
@@ -220,9 +220,9 @@ test "phase4: typing simulation - building expression char by char" {
 ///|
 test "phase4: empty to non-empty" {
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let incr_tree = phase4_apply(parser, 0, 1, "(f, x) => f (f x)")
   let full_tree = @lambda.parse(
@@ -237,9 +237,9 @@ test "phase4: empty to non-empty" {
 ///|
 test "phase4: whitespace-only changes" {
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     "x+y",
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let incr_tree = phase4_apply(parser, 0, 3, "x + y")
   let full_tree = @lambda.parse(phase4_correctness_source_id(), "x + y") catch {
@@ -251,9 +251,9 @@ test "phase4: whitespace-only changes" {
 ///|
 test "phase4: parentheses changes" {
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     "x + y",
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let incr_tree = phase4_apply(parser, 0, 5, "(x + y)")
   let full_tree = @lambda.parse(phase4_correctness_source_id(), "(x + y)") catch {
@@ -265,9 +265,9 @@ test "phase4: parentheses changes" {
 ///|
 test "phase4: if-then-else edit in condition" {
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     "if x then 1 else 2",
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let incr_tree = phase4_apply(parser, 3, 1, "y")
   let full_tree = @lambda.parse(
@@ -282,9 +282,9 @@ test "phase4: if-then-else edit in condition" {
 ///|
 test "phase4: if-then-else edit in else branch" {
   let parser = @loom.Parser(
-    phase4_correctness_source_id(),
     "if x then 1 else 2",
     @lambda.lambda_language,
+    source_id=phase4_correctness_source_id(),
   )
   let incr_tree = phase4_apply(parser, 17, 1, "3")
   let full_tree = @lambda.parse(

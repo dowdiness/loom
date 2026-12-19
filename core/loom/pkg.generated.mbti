@@ -9,6 +9,7 @@ import {
 }
 
 // Values
+pub let default_source_id : @diagnostic.SourceId
 
 // Errors
 pub(all) suberror Backtrack
@@ -34,6 +35,7 @@ pub fn DiagnosticSet::format(Self) -> Array[String]
 pub fn DiagnosticSet::format_with_line_col(Self, @diagnostic.LineIndex) -> Array[String]
 pub fn DiagnosticSet::is_empty(Self) -> Bool
 pub fn DiagnosticSet::items(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
+pub fn DiagnosticSet::iter(Self) -> Iter[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::length(Self) -> Int32
 pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render_plain(Self, R) -> String raise @diagnostic.DiagnosticRenderError
 
@@ -45,7 +47,7 @@ pub struct FoldStats {
 
 type Language[T, K]
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], parse~ : (SyntaxContext[T, K]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32) -> Self[T, K]
-pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(Self[T, K], @diagnostic.SourceId, String) -> ParseSnapshot
+pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(Self[T, K], String, source_id? : @diagnostic.SourceId) -> ParseSnapshot
 
 type LexEmitter[T]
 pub fn[T : TokenKinds] LexEmitter::incomplete(Self[T], expected~ : String) -> Unit
@@ -59,6 +61,7 @@ pub fn[T] LexResult::diagnostics(Self[T]) -> DiagnosticSet
 pub fn[T] LexResult::starts(Self[T]) -> ReadOnlyArray[Int32]
 pub fn[T] LexResult::tokens(Self[T]) -> ReadOnlyArray[TokenInfo[T]]
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LexStep[T] {
   Token(T, len~ : Int32)
   Invalid(offset~ : Int32, len~ : Int32, message~ : String)
@@ -69,9 +72,9 @@ pub(all) enum LexStep[T] {
 pub(all) enum Lexer[T] {
   Stateless((StringView) -> LexStep[T])
   Stateful(StatefulLexer[T])
-  Batch((@diagnostic.SourceId, String) -> LexResult[T])
+  Batch((String, @diagnostic.SourceId) -> LexResult[T])
 }
-pub fn[T : TokenKinds] Lexer::lex(Self[T], @diagnostic.SourceId, String) -> LexResult[T]
+pub fn[T : TokenKinds] Lexer::lex(Self[T], String, source_id? : @diagnostic.SourceId) -> LexResult[T]
 
 #derive(@debug.Debug)
 pub struct ParseSnapshot {
@@ -82,10 +85,11 @@ pub struct ParseSnapshot {
   reuse_count : Int32
   revision : Int32
 }
+pub impl @diagnostic.SourceResolver for ParseSnapshot
 pub impl Eq for ParseSnapshot
 
 type Parser
-pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(@diagnostic.SourceId, String, Language[T, K]) -> Self
+pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(String, Language[T, K], source_id? : @diagnostic.SourceId) -> Self
 pub fn Parser::apply_changes(Self, @text_change.ChangeSet) -> ParseSnapshot raise SourceMismatch
 pub fn Parser::replace_source(Self, String) -> ParseSnapshot
 pub fn Parser::snapshot(Self) -> ParseSnapshot
@@ -149,5 +153,5 @@ pub(open) trait SyntaxKinds : @seam.ToRawKind {
 pub(open) trait TokenKinds : Eq + Show + @seam.ToRawKind {
   fn eof() -> Self
   fn error() -> Self
-  fn trivia() -> ReadOnlyArray[Self]
+  fn trivia() -> ReadOnlyArray[Self] = _
 }

@@ -695,6 +695,6 @@ pub fn parse_cst(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> (@seam.CstNode, @loom.DiagnosticSet) {
-  let snap = @loom.Parser(source_id, source, lambda_language).snapshot()
+  let snap = @loom.Parser(source, lambda_language, source_id~).snapshot()
   (snap.syntax.cst_node(), snap.diagnostics)
 }

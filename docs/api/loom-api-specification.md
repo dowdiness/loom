@@ -76,7 +76,7 @@ Each language defines its token enum `T` and syntax kind enum `K` and implements
 pub(open) trait TokenKinds : Eq + Show + @seam.ToRawKind {
   fn eof() -> Self
   fn error() -> Self
-  fn trivia() -> ReadOnlyArray[Self]
+  fn trivia() -> ReadOnlyArray[Self] = _ // defaults to []
 }
 
 pub(open) trait SyntaxKinds : @seam.ToRawKind {
@@ -98,7 +98,7 @@ Choose one of three `Lexer[T]` strategies depending on your language:
 
 - **`Stateless((StringView) -> LexStep[T])`**: Context-free lexer. Each token depends only on the remaining slice, so edits automatically re-lex only the local changed region.
 - **`Stateful(StatefulLexer[T])`**: Mode-dependent lexer (e.g., fenced code blocks, nested comments, string interpolation). All state lives in an immutable mode value `M : Eq`; Loom checkpoints `M` per token and resumes incremental re-lexing from boundaries where `can_resume(mode)` holds.
-- **`Batch((@diagnostic.SourceId, String) -> LexResult[T])`**: Whole-source lexer for integrating an existing external tokenizer. Supports zero-length synthetic tokens (such as automatic semicolon insertion) with exact UTF-16 offset tracking.
+- **`Batch((String, @diagnostic.SourceId) -> LexResult[T])`**: Whole-source lexer for integrating an existing external tokenizer. Supports zero-length synthetic tokens (such as automatic semicolon insertion) with exact UTF-16 offset tracking.
 
 `Stateless` and `Stateful` step functions must be:
 1. **Deterministic**: Identical input slice (and mode) always yields the identical `LexStep`.
@@ -106,6 +106,7 @@ Choose one of three `Lexer[T]` strategies depending on your language:
 3. **Total and lossless**: Never raise; cover every character without gaps, reporting malformed spans via `Invalid` and truncated constructs via `Incomplete`.
 
 ```moonbit
+#derive(Eq, @debug.Debug)
 pub(all) enum LexStep[T] {
   Token(T, len~ : Int32)
   Invalid(offset~ : Int32, len~ : Int32, message~ : String)
@@ -140,12 +141,12 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
 pub(all) enum Lexer[T] {
   Stateless((StringView) -> LexStep[T])
   Stateful(StatefulLexer[T])
-  Batch((@diagnostic.SourceId, String) -> LexResult[T])
+  Batch((String, @diagnostic.SourceId) -> LexResult[T])
 }
 pub fn[T : TokenKinds] Lexer::lex(
   self : Lexer[T],
-  source_id : @diagnostic.SourceId,
   source : String,
+  source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> LexResult[T]
 ```
 
@@ -165,8 +166,8 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
 ) -> Language[T, K]
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
   self : Language[T, K],
-  source_id : @diagnostic.SourceId,
   source : String,
+  source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> ParseSnapshot
 ```
 
@@ -189,6 +190,7 @@ pub fn DiagnosticSet::empty() -> DiagnosticSet
 pub fn DiagnosticSet::is_empty(self : DiagnosticSet) -> Bool
 pub fn DiagnosticSet::length(self : DiagnosticSet) -> Int32
 pub fn DiagnosticSet::items(self : DiagnosticSet) -> ReadOnlyArray[@diagnostic.Diagnostic]
+pub fn DiagnosticSet::iter(self : DiagnosticSet) -> Iter[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::format(self : DiagnosticSet) -> Array[String]
 pub fn DiagnosticSet::format_with_line_col(self : DiagnosticSet, index : @diagnostic.LineIndex) -> Array[String]
 pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render_plain(
@@ -205,12 +207,13 @@ pub struct ParseSnapshot {
   reuse_count : Int32
   revision : Int32
 }
+pub impl @diagnostic.SourceResolver for ParseSnapshot
 
 pub struct Parser { /* private */ }
 pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
-  source_id : @diagnostic.SourceId,
   source : String,
   language : Language[T, K],
+  source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> Parser
 pub fn Parser::source_id(self : Parser) -> @diagnostic.SourceId
 pub fn Parser::snapshot(self : Parser) -> ParseSnapshot
@@ -361,9 +364,9 @@ pub fn[T : TokenKinds, K] SyntaxContext::error_expected(
 ```moonbit
 pub struct ReactiveParser { /* private */ }
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(
-  source_id : @diagnostic.SourceId,
   source : String,
   language : @loom.Language[T, K],
+  source_id~ : @diagnostic.SourceId = default_source_id,
   runtime? : @cells.Runtime,
 ) -> ReactiveParser
 pub fn ReactiveParser::source_id(self : ReactiveParser) -> @diagnostic.SourceId
@@ -395,16 +398,19 @@ pub fn[Ast : Eq] ReactiveParser::derive_ast(
 During interactive editing, tools often need to keep the most recent valid semantic model while the user is mid-keystroke. `watch_semantic` evaluates each new snapshot against the last accepted baseline, supplying the composed `ChangeSet` covering all edits since that baseline:
 
 ```moonbit
+#derive(Eq, @debug.Debug)
 pub struct Accepted[M] {
   value : M
   snapshot : @loom.ParseSnapshot
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AnalysisDecision[M, R] {
   Accept(M)
   Reject(R)
 }
 
+#derive(Eq, @debug.Debug)
 pub enum AnalysisState[M, R] {
   Current(Accepted[M])
   Rejected(
@@ -502,10 +508,10 @@ An incremental parse must produce the exact same CST and diagnostics as parsing 
 ```moonbit
 #callsite(autofill(loc))
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] assert_changes_match_full_parse(
-  source_id : @diagnostic.SourceId,
   old_source : String,
   changes : @text_change.ChangeSet,
   language : @loom.Language[T, K],
+  source_id~ : @diagnostic.SourceId = @loom.default_source_id,
   label? : String,
   loc~ : SourceLoc,
 ) -> Int32 raise
@@ -580,13 +586,13 @@ let changes = @text_change.ChangeSet(
 )
 
 // Direct incremental parse
-let parser = @loom.Parser(source_id, source, expr_language)
+let parser = @loom.Parser(source, expr_language, source_id~)
 let snap = parser.apply_changes(changes)
 let root = snap.syntax
 let diags = snap.diagnostics
 
 // Reactive parse with memoized AST derivation
-let reactive = @reactive.ReactiveParser(source_id, source, expr_language)
+let reactive = @reactive.ReactiveParser(source, expr_language, source_id~)
 let ast = reactive.derive_ast(fold_expr_node)
 reactive.apply_changes(changes)
 let value = ast.read_or_abort()
@@ -620,10 +626,10 @@ test "numeric literal edit matches full parse" {
     changes=[@text_change.ReplaceRange(start=12, delete_len=1, inserted="3")],
   )
   let _ = @testing.assert_changes_match_full_parse(
-    source_id,
     source,
     changes,
     expr_language,
+    source_id~,
   )
 }
 ```

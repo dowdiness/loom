@@ -96,7 +96,7 @@ fn delimiter_plan_new_parser(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> @reactive.ReactiveParser {
-  @reactive.ReactiveParser(source_id, source, @cst.language)
+  @reactive.ReactiveParser(source, @cst.language, source_id~)
 }
 
 ///|
@@ -165,11 +165,7 @@ fn benchmark_delimiter_plan_cst_ir(
 ) -> Unit {
   b.bench(() => {
     let (cst, diagnostics) = delimiter_plan_parse_cst(source_id, source)
-    let ir = from_syntax(
-      source_id,
-      @seam.SyntaxNode(cst),
-      diagnostics=diagnostics,
-    )
+    let ir = from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
     b.keep(cst)
     b.keep(ir)
   })

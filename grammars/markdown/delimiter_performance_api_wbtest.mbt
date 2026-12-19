@@ -26,9 +26,9 @@ fn delimiter_performance_new_syntax_parser(
   source : String,
 ) -> @reactive.ReactiveParser {
   @reactive.ReactiveParser(
-    @diagnostic.SourceId(source_identity),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId(source_identity),
   )
 }
 

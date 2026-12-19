@@ -5,10 +5,10 @@
 test "incremental parse: sequential edits through invalid states match a fresh parse" {
   let sid = @diagnostic.SourceId("lambda-sequential-edits")
   let mut source = "let a = 1\nlet b = 2\na"
-  let parser = @loom.Parser(sid, source, @lambda.lambda_language)
+  let parser = @loom.Parser(source, @lambda.lambda_language, source_id=sid)
   let check = fn(incremental : @ast.Term) -> Unit raise {
     let fresh = @lambda.syntax_node_to_term(
-      @loom.Parser(sid, source, @lambda.lambda_language).snapshot().syntax,
+      @loom.Parser(source, @lambda.lambda_language, source_id=sid).snapshot().syntax,
     )
     inspect(@ast.print_term(incremental), content=@ast.print_term(fresh))
   }
@@ -53,7 +53,10 @@ test "incremental parse: single deletions at a node boundary match a fresh parse
       ),
     ])
     let _ = @testing.assert_changes_match_full_parse(
-      sid, source, changes, @lambda.lambda_language,
+      source,
+      changes,
+      @lambda.lambda_language,
+      source_id=sid,
     )
   }
 }

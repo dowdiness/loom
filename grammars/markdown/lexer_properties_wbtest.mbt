@@ -123,12 +123,12 @@ impl @quickcheck.Shrink for LexEditCase with fn shrink(self) {
 ///|
 fn lex_property_relex_matches_fresh_lex(case : LexEditCase) -> Bool {
   let source_id = @diagnostic.SourceId("lexer-property")
-  let parser = @loom.Parser(source_id, case.source, @cst.language)
+  let parser = @loom.Parser(case.source, @cst.language, source_id~)
   let mut source = case.source
   for edit in case.edits {
     let (edit, next) = edit.apply(source)
     let snap = apply_imperative_test_edit(parser, edit, next)
-    let fresh = @cst.language.parse_once(source_id, next)
+    let fresh = @cst.language.parse_once(next, source_id~)
     if snap.syntax.cst_node() != fresh.syntax.cst_node() {
       return false
     }
@@ -152,7 +152,10 @@ test "lexer property: chunked lexer emits positive contiguous spans covering sou
   @quickcheck.check(
     (case : LexEditCase) => {
       let source = case.source
-      let res = @lexer.new().lex(@diagnostic.SourceId("lexer-span"), source)
+      let res = @lexer.new().lex(
+        source,
+        source_id=@diagnostic.SourceId("lexer-span"),
+      )
       let tokens = res.tokens()
       let starts = res.starts()
       if tokens.length() != starts.length() {
@@ -184,14 +187,14 @@ test "lexer property: mid-line edits after prefix read extent match fresh parse"
       ("~~strike~~ plain *more* text\n", "more", "changed"),
       ("plain paragraph " + "word ".repeat(200) + "end\n", "end", "fin"),
     ] {
-    let parser = @loom.Parser(source_id, source, @cst.language)
+    let parser = @loom.Parser(source, @cst.language, source_id~)
     let pos = source.find(target).unwrap()
     let next = source[:pos].to_owned() +
       replacement +
       source[pos + target.length():].to_owned()
     let edit = TestEdit(pos, target.length(), replacement.length())
     let snap = apply_imperative_test_edit(parser, edit, next)
-    let fresh = @cst.language.parse_once(source_id, next)
+    let fresh = @cst.language.parse_once(next, source_id~)
     assert_eq(snap.syntax.cst_node(), fresh.syntax.cst_node())
   }
 }

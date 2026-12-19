@@ -325,9 +325,9 @@ test "node_with_recovery: malformed if missing then" {
 ///|
 test "incremental: fix missing lambda body by editing" {
   let parser = @loom.Parser(
-    recovery_test_source_id(),
     "(x) =>",
     @lambda.lambda_language,
+    source_id=recovery_test_source_id(),
   )
   inspect(parser.snapshot().diagnostics.length() > 0, content="true")
   let changes = @text_change.ChangeSet(source_length=6, changes=[
@@ -344,9 +344,9 @@ test "incremental: fix missing lambda body by editing" {
 ///|
 test "incremental: introduce error by deleting lambda body" {
   let parser = @loom.Parser(
-    recovery_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=recovery_test_source_id(),
   )
   inspect(parser.snapshot().diagnostics.length(), content="0")
   let changes = @text_change.ChangeSet(source_length=8, changes=[
@@ -359,9 +359,9 @@ test "incremental: introduce error by deleting lambda body" {
 ///|
 test "incremental: fix missing paren by appending" {
   let parser = @loom.Parser(
-    recovery_test_source_id(),
     "((x) => x",
     @lambda.lambda_language,
+    source_id=recovery_test_source_id(),
   )
   inspect(parser.snapshot().diagnostics.length() > 0, content="true")
   let changes = @text_change.ChangeSet(source_length=9, changes=[
@@ -378,9 +378,9 @@ test "incremental: fix missing paren by appending" {
 ///|
 test "incremental: error to error edit" {
   let parser = @loom.Parser(
-    recovery_test_source_id(),
     "(,) => x",
     @lambda.lambda_language,
+    source_id=recovery_test_source_id(),
   )
   inspect(parser.snapshot().diagnostics.length() > 0, content="true")
   let changes = @text_change.ChangeSet(source_length=8, changes=[

@@ -11,9 +11,9 @@ fn unified_parser_benchmark_source_id() -> @diagnostic.SourceId {
 test "parser: cold - new + derive_ast" (b : @bench.T) {
   b.bench(fn() {
     let parser = @reactive.ReactiveParser(
-      unified_parser_benchmark_source_id(),
       "(f, x) => if f x then x + 1 else x - 1",
       @lambda.lambda_language,
+      source_id=unified_parser_benchmark_source_id(),
     )
     let ast = parser.derive_ast(@lambda.lambda_fold_node)
     b.keep(ast.read_or_abort())
@@ -23,9 +23,9 @@ test "parser: cold - new + derive_ast" (b : @bench.T) {
 ///|
 test "parser: warm - ast read with no source change" (b : @bench.T) {
   let parser = @reactive.ReactiveParser(
-    unified_parser_benchmark_source_id(),
     "(f, x) => if f x then x + 1 else x - 1",
     @lambda.lambda_language,
+    source_id=unified_parser_benchmark_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let _ = ast.read_or_abort()
@@ -35,9 +35,9 @@ test "parser: warm - ast read with no source change" (b : @bench.T) {
 ///|
 test "parser: full recompute - replace_source + ast" (b : @bench.T) {
   let parser = @reactive.ReactiveParser(
-    unified_parser_benchmark_source_id(),
     "(f, x) => if f x then x + 1 else x - 1",
     @lambda.lambda_language,
+    source_id=unified_parser_benchmark_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let _ = ast.read_or_abort()
@@ -54,9 +54,9 @@ test "parser: full recompute - replace_source + ast" (b : @bench.T) {
 test "parser: apply_changes - single char flip in nested lambda" (b : @bench.T) {
   let s1 = "(f, x) => if f x then x + 1 else x - 1"
   let parser = @reactive.ReactiveParser(
-    unified_parser_benchmark_source_id(),
     s1,
     @lambda.lambda_language,
+    source_id=unified_parser_benchmark_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let _ = ast.read_or_abort()
@@ -78,9 +78,9 @@ test "parser: apply_changes - single char flip in nested lambda" (b : @bench.T) 
 test "parity: Parser apply_changes - let init edit" (b : @bench.T) {
   b.bench(fn() {
     let parser = @loom.Parser(
-      unified_parser_benchmark_source_id(),
       "let x = 1\ny",
       @lambda.lambda_language,
+      source_id=unified_parser_benchmark_source_id(),
     )
     b.keep(try! parser.apply_changes(bench_replace(11, 8, 1, "2")))
   })
@@ -90,9 +90,9 @@ test "parity: Parser apply_changes - let init edit" (b : @bench.T) {
 test "parity: ReactiveParser apply_changes - let init edit" (b : @bench.T) {
   b.bench(fn() {
     let parser = @reactive.ReactiveParser(
-      unified_parser_benchmark_source_id(),
       "let x = 1\ny",
       @lambda.lambda_language,
+      source_id=unified_parser_benchmark_source_id(),
     )
     let ast = parser.derive_ast(@lambda.lambda_fold_node)
     let _ = ast.read_or_abort()
@@ -104,9 +104,9 @@ test "parity: ReactiveParser apply_changes - let init edit" (b : @bench.T) {
 ///|
 test "parser: diagnostics - valid <-> malformed cycle" (b : @bench.T) {
   let parser = @reactive.ReactiveParser(
-    unified_parser_benchmark_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=unified_parser_benchmark_source_id(),
   )
   let _ = parser.diagnostics().read_or_abort()
   b.bench(fn() {

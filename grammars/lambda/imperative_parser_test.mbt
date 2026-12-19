@@ -38,9 +38,9 @@ fn imp_term(parser : @loom.Parser) -> @ast.Term {
 ///|
 test "Parser::diagnostics empty on valid source" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   debug_inspect(parser.snapshot().diagnostics.format(), content="[]")
 }
@@ -48,9 +48,9 @@ test "Parser::diagnostics empty on valid source" {
 ///|
 test "Parser::diagnostics non-empty on invalid source" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(,) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   inspect(parser.snapshot().diagnostics.length() > 0, content="true")
 }
@@ -58,9 +58,9 @@ test "Parser::diagnostics non-empty on invalid source" {
 ///|
 test "Parser::new creates parser with initial snapshot" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "42",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   inspect(parser.snapshot().source, content="42")
   inspect(@ast.print_term(imp_term(parser)), content="42")
@@ -69,9 +69,9 @@ test "Parser::new creates parser with initial snapshot" {
 ///|
 test "Parser::initial parse" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   inspect(@ast.print_term(imp_term(parser)), content="(x) => x")
 }
@@ -79,9 +79,9 @@ test "Parser::initial parse" {
 ///|
 test "Parser::apply_changes simple insertion" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "42",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 2, 0, " + 1")
   inspect(@ast.print_term(new_tree).contains("42"), content="true")
@@ -92,9 +92,9 @@ test "Parser::apply_changes simple insertion" {
 ///|
 test "Parser::apply_changes simple deletion" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "42 + 1",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 2, 4, "")
   inspect(@ast.print_term(new_tree), content="42")
@@ -103,9 +103,9 @@ test "Parser::apply_changes simple deletion" {
 ///|
 test "Parser::apply_changes replacement" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 0, 1, "y")
   inspect(@ast.print_term(new_tree), content="y")
@@ -114,9 +114,9 @@ test "Parser::apply_changes replacement" {
 ///|
 test "Parser::apply_changes preserves structure" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(f, x) => f x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let initial_tree = imp_term(parser)
   let new_tree = imp_apply(parser, 9, 0, " ")
@@ -137,9 +137,9 @@ test "Parser::apply_changes preserves structure" {
 ///|
 test "Parser::multiple edits" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let tree1 = imp_apply(parser, 1, 0, " + 1")
   inspect(@ast.print_term(tree1).contains("+"), content="true")
@@ -152,9 +152,9 @@ test "Parser::multiple edits" {
 ///|
 test "Parser::apply_changes result equals full reparse" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental_tree = imp_apply(parser, 1, 0, " + 1")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "x + 1") catch {
@@ -166,9 +166,9 @@ test "Parser::apply_changes result equals full reparse" {
 ///|
 test "tree fragment reuse for unchanged regions" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(f, x) => f (x + 1)",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let initial_tree = imp_term(parser)
   // "1" is at offset 17 in "(f, x) => f (x + 1)"
@@ -193,9 +193,9 @@ test "tree fragment reuse for unchanged regions" {
 ///|
 test "minimal reparsing for local edits" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "a + b + c + d",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 8, 1, "x")
   inspect(@ast.print_term(new_tree).contains("x"), content="true")
@@ -206,9 +206,9 @@ test "minimal reparsing for local edits" {
 ///|
 test "multiple incremental edits preserve correctness" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let tree1 = imp_apply(parser, 8, 0, " + 1")
   inspect(@ast.print_term(tree1).contains("+"), content="true")
@@ -228,9 +228,9 @@ test "multiple incremental edits preserve correctness" {
 ///|
 test "damage tracking accuracy" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(a + b) + (c + d)",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 11, 1, "x")
   let full_tree = @lambda.parse(
@@ -247,9 +247,9 @@ test "damage tracking accuracy" {
 ///|
 test "Edge case: insertion at position 0" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 0, 0, "(x) => ")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "(x) => x") catch {
@@ -261,9 +261,9 @@ test "Edge case: insertion at position 0" {
 ///|
 test "Edge case: insertion at end of document" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 1, 0, " + 1")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "x + 1") catch {
@@ -275,9 +275,9 @@ test "Edge case: insertion at end of document" {
 ///|
 test "Edge case: delete entire document" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x + y",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let _ = imp_apply(parser, 0, 5, "")
   inspect(parser.snapshot().source, content="")
@@ -286,9 +286,9 @@ test "Edge case: delete entire document" {
 ///|
 test "Edge case: replace with longer text" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 0, 1, "(f, x) => f (f (x))")
   let full_tree = @lambda.parse(
@@ -303,9 +303,9 @@ test "Edge case: replace with longer text" {
 ///|
 test "Edge case: replace with shorter text" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(f, x) => f (f (x))",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 0, 19, "y")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "y") catch {
@@ -317,9 +317,9 @@ test "Edge case: replace with shorter text" {
 ///|
 test "Edge case: consecutive insertions at same position" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let _ = imp_apply(parser, 1, 0, " y")
   let tree2 = imp_apply(parser, 3, 0, " z")
@@ -332,9 +332,9 @@ test "Edge case: consecutive insertions at same position" {
 ///|
 test "Edge case: insertion in middle of lambda parameter" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 2, 0, "y")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "(xy) => x") catch {
@@ -346,9 +346,9 @@ test "Edge case: insertion in middle of lambda parameter" {
 ///|
 test "Edge case: deletion at boundary between nodes" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x + y",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 2, 2, "")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "x y") catch {
@@ -360,9 +360,9 @@ test "Edge case: deletion at boundary between nodes" {
 ///|
 test "Edge case: structural change from leaf to compound" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "42",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 2, 0, " + 1")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "42 + 1") catch {
@@ -374,9 +374,9 @@ test "Edge case: structural change from leaf to compound" {
 ///|
 test "Edge case: structural change from compound to leaf" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x + y",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 0, 5, "z")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "z") catch {
@@ -388,9 +388,9 @@ test "Edge case: structural change from compound to leaf" {
 ///|
 test "Edge case: nested lambda insertion at start" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x + 1",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 1, 0, "y, ")
   let full_tree = @lambda.parse(
@@ -405,9 +405,9 @@ test "Edge case: nested lambda insertion at start" {
 ///|
 test "Edge case: multiple rapid edits in sequence" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "a",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let _ = imp_apply(parser, 1, 0, " b")
   let _ = imp_apply(parser, 3, 0, " c")
@@ -421,9 +421,9 @@ test "Edge case: multiple rapid edits in sequence" {
 ///|
 test "Edge case: edit that changes operator precedence" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "a + b * c",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 6, 1, "+")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "a + b + c") catch {
@@ -435,9 +435,9 @@ test "Edge case: edit that changes operator precedence" {
 ///|
 test "Edge case: whitespace-only insertion" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 3, 0, " ")
   inspect(@ast.print_term(new_tree).contains("(x) =>"), content="true")
@@ -446,9 +446,9 @@ test "Edge case: whitespace-only insertion" {
 ///|
 test "Edge case: validation with identical structure but different content" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 1, 1, "y")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "(y) => x") catch {
@@ -460,9 +460,9 @@ test "Edge case: validation with identical structure but different content" {
 ///|
 test "Edge case: insertion that creates error node" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let _ = imp_apply(parser, 1, 0, "+")
   inspect(parser.snapshot().source, content="x+")
@@ -471,9 +471,9 @@ test "Edge case: insertion that creates error node" {
 ///|
 test "Edge case: zero-length edit (no-op)" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x + y",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let initial_tree = imp_term(parser)
   let new_tree = imp_apply(parser, 2, 0, "")
@@ -483,9 +483,9 @@ test "Edge case: zero-length edit (no-op)" {
 ///|
 test "Edge case: position boundary at node start" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x, y) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 3, 0, " ")
   let full_tree = @lambda.parse(
@@ -500,9 +500,9 @@ test "Edge case: position boundary at node start" {
 ///|
 test "Edge case: position boundary at node end" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x, y) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let new_tree = imp_apply(parser, 11, 0, " y")
   let full_tree = @lambda.parse(
@@ -546,9 +546,9 @@ fn assert_lambda_incremental_edit_matches_full(
   expected_new_source : String,
 ) -> Int32 {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     old_source,
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let snap = imp_apply_snap(parser, start, delete_len, inserted)
   if snap.source != expected_new_source {
@@ -617,9 +617,9 @@ test "Differential: systematic edit matrix matches full reparse" {
 ///|
 test "Differential: repeated edit sequence matches full reparse after each step" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "a + b + c",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental1 = imp_apply(parser, 4, 1, "x")
   let full1 = @lambda.parse(imperative_parser_test_source_id(), "a + x + c") catch {
@@ -643,9 +643,9 @@ test "Differential: repeated edit sequence matches full reparse after each step"
 ///|
 test "Differential: single token edit in middle" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "a + b + c",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental = imp_apply(parser, 4, 1, "x")
   let full = @lambda.parse(imperative_parser_test_source_id(), "a + x + c") catch {
@@ -657,9 +657,9 @@ test "Differential: single token edit in middle" {
 ///|
 test "Differential: insert at beginning" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "y",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental = imp_apply(parser, 0, 0, "(x) => ")
   let full = @lambda.parse(imperative_parser_test_source_id(), "(x) => y") catch {
@@ -671,9 +671,9 @@ test "Differential: insert at beginning" {
 ///|
 test "Differential: delete in middle" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x + 1",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental = imp_apply(parser, 8, 4, "")
   let full = @lambda.parse(imperative_parser_test_source_id(), "(x) => x") catch {
@@ -685,9 +685,9 @@ test "Differential: delete in middle" {
 ///|
 test "Differential: complex nested expression" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(f, x) => f (f x)",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental = imp_apply(parser, 13, 1, "g")
   let full = @lambda.parse(
@@ -702,9 +702,9 @@ test "Differential: complex nested expression" {
 ///|
 test "Differential: if-then-else modification" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "if x then 1 else 2",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental = imp_apply(parser, 3, 1, "y")
   let full = @lambda.parse(
@@ -719,9 +719,9 @@ test "Differential: if-then-else modification" {
 ///|
 test "Differential: identifier boundary merge" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x y",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental = imp_apply(parser, 1, 1, "")
   let full = @lambda.parse(imperative_parser_test_source_id(), "xy") catch {
@@ -734,9 +734,9 @@ test "Differential: identifier boundary merge" {
 ///|
 test "Differential: identifier boundary split" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "xy",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental = imp_apply(parser, 1, 0, " ")
   let full = @lambda.parse(imperative_parser_test_source_id(), "x y") catch {
@@ -754,9 +754,9 @@ test "Differential: identifier boundary split" {
 ///|
 test "Differential: integer boundary merge" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "1 2",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental = imp_apply(parser, 1, 1, "")
   let full = @lambda.parse(imperative_parser_test_source_id(), "12") catch {
@@ -769,9 +769,9 @@ test "Differential: integer boundary merge" {
 ///|
 test "Differential: integer boundary split" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "12",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental = imp_apply(parser, 1, 0, " ")
   let full = @lambda.parse(imperative_parser_test_source_id(), "1 2") catch {
@@ -789,9 +789,9 @@ test "Differential: integer boundary split" {
 ///|
 test "Differential: multiple consecutive edits" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "a",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr1 = imp_apply(parser, 1, 0, " b")
   let full1 = @lambda.parse(imperative_parser_test_source_id(), "a b") catch {
@@ -819,9 +819,9 @@ test "Differential: multiple consecutive edits" {
 ///|
 test "Reuse: count is zero on initial parse" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   inspect(parser.snapshot().reuse_count, content="0")
 }
@@ -829,9 +829,9 @@ test "Reuse: count is zero on initial parse" {
 ///|
 test "Reuse: nodes are reused for non-overlapping edits" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "a + b + c + d + e",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let snap = imp_apply_snap(parser, 8, 1, "x")
   inspect(snap.reuse_count >= 0, content="true")
@@ -840,9 +840,9 @@ test "Reuse: nodes are reused for non-overlapping edits" {
 ///|
 test "Reuse: edit at end should allow front reuse" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "a b c d e",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let snap = imp_apply_snap(parser, 8, 1, "x")
   inspect(snap.reuse_count >= 0, content="true")
@@ -851,9 +851,9 @@ test "Reuse: edit at end should allow front reuse" {
 ///|
 test "Reuse: full replacement has no reuse" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let snap = imp_apply_snap(parser, 0, 1, "(f, x) => f x")
   inspect(snap.reuse_count >= 0, content="true")
@@ -862,9 +862,9 @@ test "Reuse: full replacement has no reuse" {
 ///|
 test "Reuse: adjacent insert should not incorrectly reuse" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr_tree = imp_apply(parser, 1, 0, " y")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "x y") catch {
@@ -876,9 +876,9 @@ test "Reuse: adjacent insert should not incorrectly reuse" {
 ///|
 test "Reuse: whitespace-containing expressions parse correctly" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x + 1",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr_tree = imp_apply(parser, 11, 1, "2")
   let full_tree = @lambda.parse(
@@ -893,9 +893,9 @@ test "Reuse: whitespace-containing expressions parse correctly" {
 ///|
 test "Reuse: multiple spaces between tokens" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "a   +   b",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr_tree = imp_apply(parser, 8, 1, "c")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "a   +   c") catch {
@@ -907,9 +907,9 @@ test "Reuse: multiple spaces between tokens" {
 ///|
 test "Reuse: leading whitespace in source" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "  x + y",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr_tree = imp_apply(parser, 6, 1, "z")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "  x + z") catch {
@@ -921,9 +921,9 @@ test "Reuse: leading whitespace in source" {
 ///|
 test "Reuse: trailing whitespace in source" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "x + y  ",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr_tree = imp_apply(parser, 4, 1, "z")
   let full_tree = @lambda.parse(imperative_parser_test_source_id(), "x + z  ") catch {
@@ -935,9 +935,9 @@ test "Reuse: trailing whitespace in source" {
 ///|
 test "Parser::apply_changes returns same AST when CST is unchanged" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "1+2",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let ast1 = imp_term(parser)
   let ast2 = imp_apply(parser, 3, 0, " ")
@@ -947,9 +947,9 @@ test "Parser::apply_changes returns same AST when CST is unchanged" {
 ///|
 test "Parser::replace_source parses new source fresh" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "42",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let snap = parser.replace_source("(x) => x")
   inspect(
@@ -961,9 +961,9 @@ test "Parser::replace_source parses new source fresh" {
 ///|
 test "Parser::replace_source clears old tree state" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let _ = parser.replace_source("1 + 2")
   let result = imp_apply(parser, 5, 0, " + 3")
@@ -982,9 +982,9 @@ test "Parser::replace_source clears old tree state" {
 ///|
 test "source file: editing first def reuses second def" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "let id = 1\nlet const = 2",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let snap = imp_apply_snap(parser, 9, 1, "5")
   inspect(snap.source, content="let id = 5\nlet const = 2")
@@ -994,9 +994,9 @@ test "source file: editing first def reuses second def" {
 ///|
 test "source file: incremental parse == full reparse after first def edit" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "let id = 1\nlet const = 2\nid",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr_term = imp_apply(parser, 9, 1, "5")
   let (full_cst, _) = @lambda.parse_cst(
@@ -1010,9 +1010,9 @@ test "source file: incremental parse == full reparse after first def edit" {
 ///|
 test "source file: editing second def reuses first def" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "let id = 1\nlet const = 2",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let snap = imp_apply_snap(parser, 23, 1, "9")
   inspect(snap.source, content="let id = 1\nlet const = 9")
@@ -1022,9 +1022,9 @@ test "source file: editing second def reuses first def" {
 ///|
 test "Reuse: tokenization error clears stale concrete syntax tree state" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "1+1+1",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let _ = imp_apply_snap(parser, 0, 5, "1+2+1@")
   let incr_tree = imp_apply(parser, 5, 1, "")
@@ -1037,9 +1037,9 @@ test "Reuse: tokenization error clears stale concrete syntax tree state" {
 ///|
 test "CstFold cache reuses unchanged subtrees after edit" {
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     "1 + 2",
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let fold = @loom.CstFold(@lambda.lambda_fold_node)
   let t1 = fold.fold(parser.snapshot().syntax.cst_node())
@@ -1070,9 +1070,9 @@ test "incremental - size threshold preserves correctness" {
   let edited = "let x = 0\nlet y = 1\nlet z = 9\nz"
   let edit_pos = source.length() - 3
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incremental_result = imp_apply(parser, edit_pos, 1, "9")
   let batch_result = @lambda.parse(imperative_parser_test_source_id(), edited) catch {
@@ -1100,9 +1100,9 @@ test "incremental - correctness with balanced RepeatGroup trees" {
   let edited = edited_segments.join("")
   let edit_pos = source.length() - "0\nx19".length()
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr = imp_apply(parser, edit_pos, 1, "1")
   let batch = @lambda.parse(imperative_parser_test_source_id(), edited) catch {
@@ -1119,9 +1119,9 @@ test "incremental - correctness with balanced RepeatGroup trees" {
 test "incremental: edit inside block matches full reparse" {
   let source = "{ let a = 1; a }"
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr_term = imp_apply(parser, 10, 1, "2")
   let full_term = @lambda.parse(
@@ -1137,9 +1137,9 @@ test "incremental: edit inside block matches full reparse" {
 test "incremental: edit body of param-list function matches full reparse" {
   let source = "fn f(x, y) { x }\nf 1 2"
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr_term = imp_apply(parser, 13, 1, "y")
   let full_term = @lambda.parse(
@@ -1155,9 +1155,9 @@ test "incremental: edit body of param-list function matches full reparse" {
 test "incremental: add block to let def matches full reparse" {
   let source = "let x = 1\nx"
   let parser = @loom.Parser(
-    imperative_parser_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=imperative_parser_test_source_id(),
   )
   let incr_term = imp_apply(parser, 8, 1, "{ 1 }")
   let full_term = @lambda.parse(

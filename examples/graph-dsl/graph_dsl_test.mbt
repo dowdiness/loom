@@ -357,7 +357,9 @@ test "attachment apply_changes preserves node identity for unchanged graph nodes
 test "parser diagnostics preserve caller source identity" {
   let source_id = @diagnostic.SourceId("graph-parser-diagnostics")
   let snap = @loom.Parser(
-    source_id, "osc = sine(freq: )", @graph-dsl.graph_language,
+    "osc = sine(freq: )",
+    @graph-dsl.graph_language,
+    source_id~,
   ).snapshot()
   guard !snap.diagnostics.is_empty() else {
     fail("expected malformed graph source to produce diagnostics")

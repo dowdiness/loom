@@ -43,8 +43,16 @@ test "interleaved reactive parsers stay independent across edits" {
   let source_id_b = @diagnostic.SourceId("markdown-session-b")
   let source_a = session_test_source(16, "  ")
   let source_b = session_test_source(16, "    ")
-  let parser_a = @reactive.ReactiveParser(source_id_a, source_a, @cst.language)
-  let parser_b = @reactive.ReactiveParser(source_id_b, source_b, @cst.language)
+  let parser_a = @reactive.ReactiveParser(
+    source_a,
+    @cst.language,
+    source_id=source_id_a,
+  )
+  let parser_b = @reactive.ReactiveParser(
+    source_b,
+    @cst.language,
+    source_id=source_id_b,
+  )
   let code_a = source_a.find("code_8").unwrap()
   let code_b = source_b.find("code_8").unwrap()
   let inserted = "x_"
@@ -64,8 +72,16 @@ test "interleaved reactive parsers stay independent across edits" {
     TestEdit::insert(code_b, inserted.length()),
     edited_b,
   )
-  let fresh_a = @reactive.ReactiveParser(source_id_a, edited_a, @cst.language)
-  let fresh_b = @reactive.ReactiveParser(source_id_b, edited_b, @cst.language)
+  let fresh_a = @reactive.ReactiveParser(
+    edited_a,
+    @cst.language,
+    source_id=source_id_a,
+  )
+  let fresh_b = @reactive.ReactiveParser(
+    edited_b,
+    @cst.language,
+    source_id=source_id_b,
+  )
   assert_eq(
     parser_a.syntax_tree().read_or_abort(),
     fresh_a.syntax_tree().read_or_abort(),
@@ -85,10 +101,14 @@ test "interleaved reactive parsers stay independent across edits" {
     source_b,
   )
   let restored_fresh_a = @reactive.ReactiveParser(
-    source_id_a, source_a, @cst.language,
+    source_a,
+    @cst.language,
+    source_id=source_id_a,
   )
   let restored_fresh_b = @reactive.ReactiveParser(
-    source_id_b, source_b, @cst.language,
+    source_b,
+    @cst.language,
+    source_id=source_id_b,
   )
   assert_eq(
     parser_a.syntax_tree().read_or_abort(),
@@ -107,14 +127,14 @@ test "integrated session replay: 1024 lines" (b : @bench.T) {
   let source = session_test_source(1024, "  ")
   let source_id = @diagnostic.SourceId("markdown-session-bench")
   let lexer = @lexer.new()
-  b.bench(() => b.keep(lexer.lex(source_id, source).tokens().length()))
+  b.bench(() => b.keep(lexer.lex(source, source_id~).tokens().length()))
 }
 
 ///|
 test "integrated stateless replay control: 1024 lines" (b : @bench.T) {
   let source = session_test_source(1024, "  ")
   let source_id = @diagnostic.SourceId("markdown-stateless-bench")
-  b.bench(() => b.keep(@lexer.new().lex(source_id, source).tokens().length()))
+  b.bench(() => b.keep(@lexer.new().lex(source, source_id~).tokens().length()))
 }
 
 ///|

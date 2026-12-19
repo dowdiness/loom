@@ -10,7 +10,7 @@ import {
 
 // Values
 #callsite(autofill(loc))
-pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] assert_changes_match_full_parse(@diagnostic.SourceId, String, @text_change.ChangeSet, @loom.Language[T, K], label? : String, loc~ : SourceLoc) -> Int32 raise
+pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] assert_changes_match_full_parse(String, @text_change.ChangeSet, @loom.Language[T, K], source_id? : @diagnostic.SourceId, label? : String, loc~ : SourceLoc) -> Int32 raise
 
 // Errors
 

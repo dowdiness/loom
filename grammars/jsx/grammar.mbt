@@ -101,6 +101,6 @@ pub fn parse_ast(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> (JsxNode, @loom.DiagnosticSet) {
-  let snap = jsx_language.parse_once(source_id, source)
+  let snap = jsx_language.parse_once(source, source_id~)
   (@loom.CstFold(jsx_fold_node).fold(snap.syntax.cst_node()), snap.diagnostics)
 }

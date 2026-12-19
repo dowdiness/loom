@@ -1051,10 +1051,7 @@ pub fn new() -> @loom.Lexer[@token.Token] {
 ///|
 /// Tokenize a full Markdown source string.
 pub fn tokenize(input : String) -> Array[@loom.TokenInfo[@token.Token]] {
-  let result = new().lex(
-    @diagnostic.SourceId("markdown"),
-    input,
-  )
+  let result = new().lex(input, source_id=@diagnostic.SourceId("markdown"))
   let tokens = result.tokens().iter().collect()
   tokens.push(@loom.TokenInfo(@token.EOF, len=0))
   tokens

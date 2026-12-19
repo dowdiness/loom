@@ -7,6 +7,7 @@ import {
   "dowdiness/loom",
   "dowdiness/seam",
   "dowdiness/text_change",
+  "moonbitlang/core/debug",
 }
 
 // Values
@@ -14,23 +15,26 @@ import {
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub struct Accepted[M] {
   value : M
   snapshot : @loom.ParseSnapshot
 }
 
+#derive(Eq, @debug.Debug)
 pub(all) enum AnalysisDecision[M, R] {
   Accept(M)
   Reject(R)
 }
 
+#derive(Eq, @debug.Debug)
 pub enum AnalysisState[M, R] {
   Current(Accepted[M])
   Rejected(revision~ : Int32, source~ : String, reason~ : R, last_accepted~ : Accepted[M]?)
 }
 
 type ReactiveParser
-pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(@diagnostic.SourceId, String, @loom.Language[T, K], runtime? : @cells.Runtime) -> Self
+pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(String, @loom.Language[T, K], source_id? : @diagnostic.SourceId, runtime? : @cells.Runtime) -> Self
 pub fn ReactiveParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn ReactiveParser::current_snapshot(Self) -> @loom.ParseSnapshot
 pub fn[Ast : Eq] ReactiveParser::derive_ast(Self, (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast) -> @cells.Derived[Ast]

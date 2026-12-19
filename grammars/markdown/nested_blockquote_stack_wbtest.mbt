@@ -342,9 +342,9 @@ test "nested blockquote stack: incremental edit and restore match fresh parse" {
     edit, edited, @cst.language,
   )
   assert_true(reuse_count > 0)
-  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   apply_test_edit(parser, edit, edited)
-  let edited_fresh = @reactive.ReactiveParser(source_id, edited, @cst.language)
+  let edited_fresh = @reactive.ReactiveParser(edited, @cst.language, source_id~)
   assert_eq(
     parser.syntax_tree().read_or_abort().cst_node(),
     edited_fresh.syntax_tree().read_or_abort().cst_node(),
@@ -357,7 +357,9 @@ test "nested blockquote stack: incremental edit and restore match fresh parse" {
 
   apply_test_edit(parser, edit, source)
   let restored_fresh = @reactive.ReactiveParser(
-    source_id, source, @cst.language,
+    source,
+    @cst.language,
+    source_id~,
   )
   assert_eq(
     parser.syntax_tree().read_or_abort().cst_node(),

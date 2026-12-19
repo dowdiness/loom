@@ -21,9 +21,9 @@ test "let-chain: 80 lets - initial parse" (b : @bench.T) {
   let source = make_let_chain(80, "0")
   b.bench(fn() {
     let parser = @loom.Parser(
-      let_chain_benchmark_source_id(),
       source,
       @lambda.lambda_language,
+      source_id=let_chain_benchmark_source_id(),
     )
     b.keep(parser.snapshot())
   })
@@ -34,9 +34,9 @@ test "let-chain: 320 lets - initial parse" (b : @bench.T) {
   let source = make_let_chain(320, "0")
   b.bench(fn() {
     let parser = @loom.Parser(
-      let_chain_benchmark_source_id(),
       source,
       @lambda.lambda_language,
+      source_id=let_chain_benchmark_source_id(),
     )
     b.keep(parser.snapshot())
   })
@@ -49,9 +49,9 @@ test "let-chain: 80 lets - edit-only at tail" (b : @bench.T) {
   let fwd = bench_replace(source.length(), edit_pos, 1, "1")
   let bwd = bench_replace(source.length(), edit_pos, 1, "0")
   let parser = @loom.Parser(
-    let_chain_benchmark_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=let_chain_benchmark_source_id(),
   )
   b.bench(fn() {
     let _ = try! parser.apply_changes(fwd)
@@ -67,9 +67,9 @@ test "let-chain: 320 lets - edit-only at tail" (b : @bench.T) {
   let fwd = bench_replace(source.length(), edit_pos, 1, "1")
   let bwd = bench_replace(source.length(), edit_pos, 1, "0")
   let parser = @loom.Parser(
-    let_chain_benchmark_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=let_chain_benchmark_source_id(),
   )
   b.bench(fn() {
     let _ = try! parser.apply_changes(fwd)
@@ -101,9 +101,9 @@ test "let-chain: 80 lets - reuse count for tail edit" {
   let source = make_let_chain(80, "0")
   let edit_pos = source.length() - "0\nx79".length()
   let parser = @loom.Parser(
-    let_chain_benchmark_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=let_chain_benchmark_source_id(),
   )
   let snap = try! parser.apply_changes(
     bench_replace(source.length(), edit_pos, 1, "1"),
@@ -116,9 +116,9 @@ test "let-chain: 320 lets - reuse count for tail edit" {
   let source = make_let_chain(320, "0")
   let edit_pos = source.length() - "0\nx319".length()
   let parser = @loom.Parser(
-    let_chain_benchmark_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=let_chain_benchmark_source_id(),
   )
   let snap = try! parser.apply_changes(
     bench_replace(source.length(), edit_pos, 1, "1"),

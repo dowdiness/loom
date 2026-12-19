@@ -3,7 +3,12 @@
 pub(open) trait TokenKinds: Eq + Show + @seam.ToRawKind {
   fn eof() -> Self
   fn error() -> Self
-  fn trivia() -> ReadOnlyArray[Self]
+  fn trivia() -> ReadOnlyArray[Self] = _
+}
+
+///|
+impl TokenKinds with fn trivia() {
+  []
 }
 
 ///|

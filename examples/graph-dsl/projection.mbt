@@ -401,7 +401,7 @@ pub fn project_graph_source(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> Result[GraphDoc, Array[String]] {
-  let snap = @loom.Parser(source_id, source, graph_language).snapshot()
+  let snap = @loom.Parser(source, graph_language, source_id~).snapshot()
   if !snap.diagnostics.is_empty() {
     return Err(snap.diagnostics.format())
   }

@@ -4,7 +4,7 @@ fn reference_candidate_semantics_ir(
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> @ir.Node raise {
   let source_id = @diagnostic.SourceId("markdown-reference-candidate-semantics")
-  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   let snapshot = parser.snapshot().read_or_abort()
   assert_eq(snapshot.source_id, source_id)
   let from_snapshot = @ir.from_syntax_snapshot(snapshot, extensions~)
@@ -94,9 +94,9 @@ test "container whitespace has identical source origins in fresh and keyed IR" {
   ]
   for source in sources {
     let parser = @reactive.ReactiveParser(
-      @diagnostic.SourceId("markdown"),
       source,
       @cst.language,
+      source_id=@diagnostic.SourceId("markdown"),
     )
     let attachment = @markdown.DocumentUpdates(parser)
     let direct = @markdown.parse(source).root()
@@ -140,9 +140,9 @@ test "list inline sequences complete references and images" {
     let direct = @markdown.parse(source).root()
     assert_eq(@ir.to_html(direct), expected_html)
     let parser = @reactive.ReactiveParser(
-      @diagnostic.SourceId("markdown"),
       source,
       @cst.language,
+      source_id=@diagnostic.SourceId("markdown"),
     )
     let attachment = @markdown.DocumentUpdates(parser)
     assert_eq(attachment.document_update().document().root(), direct)
@@ -159,9 +159,9 @@ test "definition-only list content keeps its source anchor in keyed lowering" {
   assert_true(paragraph.content_origin() is None)
   assert_true(paragraph.children().is_empty())
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("markdown"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown"),
   )
   let attachment = @markdown.DocumentUpdates(parser)
   assert_eq(attachment.document_update().document().root(), direct)
@@ -184,9 +184,9 @@ test "container references survive definition removal and restoration without ch
     let initial = block + definition
     let changed = block + "[label]: /new\n"
     let parser = @reactive.ReactiveParser(
-      @diagnostic.SourceId("markdown"),
       initial,
       @cst.language,
+      source_id=@diagnostic.SourceId("markdown"),
     )
     let attachment = @markdown.DocumentUpdates(parser)
     let original = attachment.document_update().document().root()
@@ -238,9 +238,9 @@ test "paragraph and heading whitespace precedes deferred reference completion" {
   ]
   for (source, expected_html) in cases {
     let parser = @reactive.ReactiveParser(
-      @diagnostic.SourceId("markdown"),
       source,
       @cst.language,
+      source_id=@diagnostic.SourceId("markdown"),
     )
     let attachment = @markdown.DocumentUpdates(parser)
     let direct = @markdown.parse(source).root()

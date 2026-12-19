@@ -186,7 +186,11 @@ test "Parser::apply_changes preserves physical_equal on reused CST subtrees" {
     reuse_threshold=1,
   )
   let src0 = "aa bb cc dd"
-  let parser = Parser(@diagnostic.SourceId("reuse-id"), src0, language)
+  let parser = Parser(
+    src0,
+    language,
+    source_id=@diagnostic.SourceId("reuse-id"),
+  )
   let before = parser.snapshot()
   let before_children = before.syntax.cst_node().elements()
 
@@ -266,7 +270,7 @@ test "StatefulLexer in-place splice matches full lex across grow, shrink, and sa
     let damage = DamageRange::from_change_set(cs).unwrap()
     src = cs.apply(src).unwrap()
     let (inc, _) = (session.lex_incremental)(source_id, src, damage)
-    let fresh = lexer.lex(source_id, src)
+    let fresh = lexer.lex(src, source_id~)
     assert_eq(inc.tokens.length(), fresh.tokens().length())
     assert_eq(inc.starts.length(), fresh.starts().length())
     for i in 0..<inc.tokens.length() {
@@ -332,7 +336,7 @@ test "StatefulLexer::chunked keeps interior tokens non-resumable and resumes aft
     src1,
     DamageRange::from_change_set(cs1).unwrap(),
   )
-  let fresh1 = lexer.lex(source_id, src1)
+  let fresh1 = lexer.lex(src1, source_id~)
   assert_eq(step_starts[0], 0)
   assert_eq(inc1.tokens.length(), fresh1.tokens().length())
 
@@ -349,7 +353,7 @@ test "StatefulLexer::chunked keeps interior tokens non-resumable and resumes aft
     src2,
     DamageRange::from_change_set(cs2).unwrap(),
   )
-  let fresh2 = lexer.lex(source_id, src2)
+  let fresh2 = lexer.lex(src2, source_id~)
   assert_true(step_starts[0] > 0)
   assert_eq(inc2.tokens.length(), fresh2.tokens().length())
   for i in 0..<inc2.tokens.length() {

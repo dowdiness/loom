@@ -42,6 +42,13 @@ pub fn DiagnosticSet::items(
 }
 
 ///|
+pub fn DiagnosticSet::iter(
+  self : DiagnosticSet,
+) -> Iter[@diagnostic.Diagnostic] {
+  self.items.iter()
+}
+
+///|
 pub fn DiagnosticSet::format(self : DiagnosticSet) -> Array[String] {
   let out : Array[String] = []
   for diag in self.items {

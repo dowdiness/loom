@@ -49,7 +49,7 @@ test "perf envelope: isolated full-parse stages preserve the production result" 
   let source_id = @diagnostic.SourceId("markdown-perf-stage-parity")
   let source = perf_work_paragraph_doc(10)
   let (production_cst, production_diagnostics) = @cst.parse(source_id, source)
-  let snap = @cst.language.parse_once(source_id, source)
+  let snap = @cst.language.parse_once(source, source_id~)
   assert_eq(snap.syntax.cst_node(), production_cst)
   assert_eq(snap.diagnostics, production_diagnostics)
   let staged_ir = @ir.from_syntax_snapshot(snap)
@@ -61,9 +61,9 @@ fn perf_local_edit_work(count : Int32) -> (Int32, Int32, Int32) {
   let source = perf_work_paragraph_doc(count)
   let (edited, edit) = perf_work_middle_edit(source)
   let parser = @loom.Parser(
-    @diagnostic.SourceId("markdown-perf-work"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown-perf-work"),
   )
   let updater = @ir.IncrementalUpdater()
   let _ = updater.update(parser.snapshot())

@@ -20,7 +20,10 @@ test "incremental: edit value in object matches full reparse" {
   ])
   ignore(
     @testing.assert_changes_match_full_parse(
-      source_id, source, changes, @json.json_language,
+      source,
+      changes,
+      @json.json_language,
+      source_id~,
     ),
   )
 }
@@ -34,7 +37,10 @@ test "incremental: edit value in array matches full reparse" {
   ])
   ignore(
     @testing.assert_changes_match_full_parse(
-      source_id, source, changes, @json.json_language,
+      source,
+      changes,
+      @json.json_language,
+      source_id~,
     ),
   )
 }
@@ -47,7 +53,10 @@ test "incremental: edit inside large object reuses unchanged sibling subtrees" {
     @text_change.ReplaceRange(start=21, delete_len=1, inserted="99"),
   ])
   let reused = @testing.assert_changes_match_full_parse(
-    source_id, source, changes, @json.json_language,
+    source,
+    changes,
+    @json.json_language,
+    source_id~,
   )
   inspect(reused > 0, content="true")
 }
@@ -62,7 +71,10 @@ test "incremental: nested array beyond max depth stays equivalent" {
   ])
   ignore(
     @testing.assert_changes_match_full_parse(
-      source_id, source, changes, @json.json_language,
+      source,
+      changes,
+      @json.json_language,
+      source_id~,
     ),
   )
 }
@@ -71,7 +83,7 @@ test "incremental: nested array beyond max depth stays equivalent" {
 test "incremental: reactive parser derive_ast tracks edits" {
   let source_id = @diagnostic.SourceId("json-incremental-reactive-ast")
   let source = "{\"a\": 1, \"b\": [true, null]}"
-  let parser = @reactive.ReactiveParser(source_id, source, @json.json_language)
+  let parser = @reactive.ReactiveParser(source, @json.json_language, source_id~)
   let ast = parser.derive_ast(@json.json_fold_node)
   inspect(ast.read_or_abort().to_string().contains("1"), content="true")
   let changes = try! @text_change.ChangeSet(source_length=source.length(), changes=[
@@ -85,7 +97,7 @@ test "incremental: reactive parser derive_ast tracks edits" {
 test "incremental: reactive derive_ast backdates on trivia and no-op edits" {
   let source_id = @diagnostic.SourceId("json-reactive-backdate")
   let source = "{\"a\": 1, \"b\": [true, null]}"
-  let parser = @reactive.ReactiveParser(source_id, source, @json.json_language)
+  let parser = @reactive.ReactiveParser(source, @json.json_language, source_id~)
   let mut fold_calls = 0
   let ast = parser.derive_ast(fn(node, recurse) {
     fold_calls += 1

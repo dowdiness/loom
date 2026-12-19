@@ -33,7 +33,7 @@ pub fn IncrementalParser::IncrementalParser(
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> IncrementalParser {
-  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   let updates = DocumentUpdates(parser, extensions~)
   let current = updates.document_update()
   { parser, updates, source, current, }

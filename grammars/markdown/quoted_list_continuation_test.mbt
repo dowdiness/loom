@@ -122,9 +122,9 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
   ]
   for source in sources {
     let parser = @reactive.ReactiveParser(
-      @diagnostic.SourceId("markdown"),
       source,
       @cst.language,
+      source_id=@diagnostic.SourceId("markdown"),
     )
     let attachment = @markdown.DocumentUpdates(parser)
     let direct = @markdown.parse(source).root()
@@ -145,9 +145,9 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
 test "quoted list continuation tracks indentation edits" {
   let source = "> - plain\n>   next\n"
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("markdown"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown"),
   )
   let attachment = @markdown.DocumentUpdates(parser)
   assert_eq(
@@ -201,9 +201,9 @@ test "quoted list continuation tracks indentation edits" {
 test "quoted list continuation tracks apply_edit indentation changes" {
   let source = "> - plain\n>   next\n"
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId("markdown"),
     source,
     @cst.language,
+    source_id=@diagnostic.SourceId("markdown"),
   )
   let attachment = @markdown.DocumentUpdates(parser)
   assert_eq(

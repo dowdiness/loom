@@ -43,7 +43,7 @@ fn markdown_test_roles(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> ReadOnlyArray[@roles.RoleSpan] {
-  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   @roles.project(parser.syntax_tree().read_or_abort())
 }
 
@@ -264,7 +264,9 @@ test "markdown roles link punctuation label and balanced destination" {
 test "markdown roles project a LinkNode directly like its document root" {
   let source_id = @diagnostic.SourceId("markdown-roles-direct-link-node")
   let parser = @reactive.ReactiveParser(
-    source_id, "[text](page_(C).html)\n", @cst.language,
+    "[text](page_(C).html)\n",
+    @cst.language,
+    source_id~,
   )
   let root = parser.syntax_tree().read_or_abort()
   let root_roles = @roles.project(root)
@@ -294,7 +296,9 @@ test "markdown roles project a LinkNode directly like its document root" {
 test "markdown roles leave unmatched emphasis as ordinary text" {
   let source_id = @diagnostic.SourceId("markdown-roles-unmatched-emphasis")
   let parser = @reactive.ReactiveParser(
-    source_id, "**unclosed\n", @cst.language,
+    "**unclosed\n",
+    @cst.language,
+    source_id~,
   )
   let roles = @roles.project(parser.syntax_tree().read_or_abort())
   let expected : Array[(@roles.Role, Int32, Int32)] = []
@@ -373,10 +377,14 @@ test "markdown role spans after edit match fresh parser" {
   let source_id = @diagnostic.SourceId("markdown-role-spans-after-edit")
   let source = "# Hello\n"
   let updated = "## World\n"
-  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   apply_test_edit(parser, TestEdit(0, 8, 9), updated)
   let incremental_roles = @roles.project(parser.syntax_tree().read_or_abort())
-  let fresh_parser = @reactive.ReactiveParser(source_id, updated, @cst.language)
+  let fresh_parser = @reactive.ReactiveParser(
+    updated,
+    @cst.language,
+    source_id~,
+  )
   let fresh_roles = @roles.project(fresh_parser.syntax_tree().read_or_abort())
   guard incremental_roles == fresh_roles else {
     fail("expected edited Markdown role spans to match a fresh parser")

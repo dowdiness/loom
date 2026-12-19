@@ -372,9 +372,9 @@ test "skeleton grammar marks unclosed function body incomplete" {
 ///|
 test "skeleton grammar works with parser" {
   let parser = @loom.Parser(
-    test_source_id(),
     "let x = 1\nlet y = 2\n",
     @moonbit-example.moonbit_language,
+    source_id=test_source_id(),
   )
   let snap = parser.snapshot()
   let ast = @loom.CstFold(@moonbit-example.moonbit_fold_node).fold(
@@ -387,9 +387,9 @@ test "skeleton grammar works with parser" {
 ///|
 test "skeleton syntax grammar works with parser snapshot" {
   let parser = @loom.Parser(
-    test_source_id(),
     "let x = 1\nlet y = 2\n",
     @moonbit-example.moonbit_language,
+    source_id=test_source_id(),
   )
   let snap = parser.snapshot()
   inspect(snap.source, content="let x = 1\nlet y = 2\n")
@@ -411,9 +411,9 @@ test "placeholder AST reports lexer error tokens" {
 test "skeleton grammar reuses CST nodes after edits" {
   let source = "let x = 1\nlet y = 2\n"
   let parser = @loom.Parser(
-    test_source_id(),
     source,
     @moonbit-example.moonbit_language,
+    source_id=test_source_id(),
   )
   let cs = try! @text_change.ChangeSet(source_length=source.length(), changes=[
     @text_change.ReplaceRange(start=8, delete_len=1, inserted="10"),
@@ -431,7 +431,9 @@ test "imperative parser retains its source ID across edits" {
   let source_id = @diagnostic.SourceId("moonbit-parser-id-stability")
   let source = "let x = 1\n"
   let parser = @loom.Parser(
-    source_id, source, @moonbit-example.moonbit_language,
+    source,
+    @moonbit-example.moonbit_language,
+    source_id~,
   )
   inspect(
     parser.snapshot().source_id.value(),
@@ -448,9 +450,9 @@ test "imperative parser retains its source ID across edits" {
 test "skeleton grammar reuses sibling top-level items after function edit" {
   let source = "fn f() { 1 }\nstruct S {}\n"
   let parser = @loom.Parser(
-    test_source_id(),
     source,
     @moonbit-example.moonbit_language,
+    source_id=test_source_id(),
   )
   let cs = try! @text_change.ChangeSet(source_length=source.length(), changes=[
     @text_change.ReplaceRange(start=9, delete_len=1, inserted="10"),

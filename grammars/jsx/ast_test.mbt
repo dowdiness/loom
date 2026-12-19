@@ -312,7 +312,7 @@ test "fold error recovery artifacts" {
 test "derive_ast with ReadOnlyArray JsxNode backdates on trivia and no-op edits" {
   let id = @diagnostic.SourceId("jsx-derive-ast-backdate")
   let source = "<div id=\"a\"><span/></div>"
-  let parser = @reactive.ReactiveParser(id, source, @jsx.jsx_language)
+  let parser = @reactive.ReactiveParser(source, @jsx.jsx_language, source_id=id)
   let mut fold_calls = 0
   let ast = parser.derive_ast(fn(node, recurse) {
     fold_calls += 1

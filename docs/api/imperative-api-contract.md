@@ -8,7 +8,7 @@ For exact generated signatures, see [`core/loom/pkg.generated.mbti`](../../core/
 
 ```mbt nocheck
 let source_id = @diagnostic.SourceId("editor.src")
-let parser = @loom.Parser(source_id, "(x) => x", language)
+let parser = @loom.Parser("(x) => x", language, source_id~)
 
 let snap1 = parser.apply_changes(changes)     // incremental edit
 let snap2 = parser.replace_source("(z) => z")  // full reparse
@@ -19,7 +19,7 @@ let latest = parser.snapshot()                // read without reparsing
 
 | Method | Behavior |
 |--------|----------|
-| `Parser::Parser(source_id, source, language)` | Runs the initial parse under `source_id` and stores the resulting state. |
+| `Parser::Parser(source, language, source_id~)` | Runs the initial parse under `source_id` (defaults to `"<input>"`) and stores the resulting state. |
 | `Parser::apply_changes(changes)` | Validates `changes` against the current source length, re-lexes the damaged span, reuses untouched `CstNode` subtrees, and returns a new `ParseSnapshot`. Raises `SourceMismatch` without mutating state if the change set does not match. |
 | `Parser::replace_source(source)` | Discards incremental reuse state and performs a full parse under the same `source_id`, advancing `revision`. |
 | `Parser::snapshot()` | Returns the latest `ParseSnapshot` without running the parser. |

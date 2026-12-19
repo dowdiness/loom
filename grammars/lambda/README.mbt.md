@@ -38,7 +38,7 @@ unified reactive `Parser[@ast.Term]`:
 ///|
 test "grammar example: imperative parser" {
   let source_id = @diagnostic.SourceId("lambda-readme-imperative")
-  let imp = @loom.Parser(source_id, "42", @lambda.lambda_language)
+  let imp = @loom.Parser("42", @lambda.lambda_language, source_id~)
   let term = @lambda.syntax_node_to_term(imp.snapshot().syntax)
   inspect(@ast.print_term(term), content="42")
 }
@@ -47,7 +47,9 @@ test "grammar example: imperative parser" {
 test "grammar example: reactive parser + set_source" {
   let source_id = @diagnostic.SourceId("lambda-readme-reactive")
   let parser = @reactive.ReactiveParser(
-    source_id, "1 + 2", @lambda.lambda_language,
+    "1 + 2",
+    @lambda.lambda_language,
+    source_id~,
   )
   parser.replace_source("42")
   inspect(

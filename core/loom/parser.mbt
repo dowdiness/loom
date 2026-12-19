@@ -1,4 +1,10 @@
 ///|
+/// Default `SourceId` used when callers omit `source_id~` on parse or lex entry points.
+pub let default_source_id : @diagnostic.SourceId = @diagnostic.SourceId(
+  "<input>",
+)
+
+///|
 /// Error raised by `Parser::apply_changes` when a `ChangeSet` does not match the parser's current source.
 #derive(Eq, @debug.Debug)
 pub suberror SourceMismatch
@@ -29,6 +35,22 @@ pub impl Eq for ParseSnapshot with fn equal(self, other) {
 }
 
 ///|
+/// Resolve the source snapshot owned by this immutable parse snapshot.
+pub impl @diagnostic.SourceResolver for ParseSnapshot with fn resolve_source(
+  self,
+  source_id,
+) {
+  guard source_id == self.source_id else { return None }
+  Some(
+    @diagnostic.SourceSnapshot::SourceSnapshot(
+      source_id.value(),
+      self.source,
+      @diagnostic.LineIndex(self.source),
+    ),
+  )
+}
+
+///|
 /// Live incremental parser state for a single document.
 struct Parser {
   reparse_incremental : (ParseSnapshot, String, DamageRange) -> ParseSnapshot
@@ -38,9 +60,9 @@ struct Parser {
 
 ///|
 pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
-  source_id : @diagnostic.SourceId,
   source : String,
   language : Language[T, K],
+  source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> Parser {
   let lex_session = language.lexer.open_session()
   let token_interner = @seam.Interner()

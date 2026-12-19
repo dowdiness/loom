@@ -5,7 +5,7 @@ fn assert_inline_angle_parser_matches_fresh(
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let fresh = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let fresh = @reactive.ReactiveParser(source, @cst.language, source_id~)
   assert_eq(parser.source().read_or_abort(), source)
   let syntax = parser.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
@@ -42,7 +42,7 @@ fn assert_inline_angle_incremental_parity(
       source_id, label, source, edit, updated,
     ),
   )
-  let incremental = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let incremental = @reactive.ReactiveParser(source, @cst.language, source_id~)
   apply_test_edit(incremental, edit, updated)
   assert_inline_angle_parser_matches_fresh(
     source_id, incremental, updated, expected_html,
@@ -165,7 +165,7 @@ test "CommonMark example 91 edits and restores match fresh parsing" {
   let fixture = commonmark_html_fixture_case_by_example(91).unwrap()
   let source = fixture.source
   let expected = fixture.expected_html
-  let parser = @reactive.ReactiveParser(source_id, source, @cst.language)
+  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   assert_inline_angle_parser_matches_fresh(source_id, parser, source, expected)
 
   guard source.find("\n---\nof dashes") is Some(anchor_start) else {
@@ -210,11 +210,19 @@ test "inline angle index invalidation is isolated across parser sessions" {
   let source_id_a = @diagnostic.SourceId("markdown-inline-angle-session-a")
   let source_a = "x <!--open\n"
   let updated_a = "x <!--open-->\n"
-  let parser_a = @reactive.ReactiveParser(source_id_a, source_a, @cst.language)
+  let parser_a = @reactive.ReactiveParser(
+    source_a,
+    @cst.language,
+    source_id=source_id_a,
+  )
   let source_id_b = @diagnostic.SourceId("markdown-inline-angle-session-b")
   let source_b = "x <?pi?>\n"
   let updated_b = "x <?pi\n"
-  let parser_b = @reactive.ReactiveParser(source_id_b, source_b, @cst.language)
+  let parser_b = @reactive.ReactiveParser(
+    source_b,
+    @cst.language,
+    source_id=source_id_b,
+  )
   apply_test_edit(
     parser_a,
     TestEdit::insert("x <!--open".length(), "-->".length()),
@@ -225,8 +233,16 @@ test "inline angle index invalidation is isolated across parser sessions" {
     TestEdit("x <?pi".length(), "?>".length(), 0),
     updated_b,
   )
-  let fresh_a = @reactive.ReactiveParser(source_id_a, updated_a, @cst.language)
-  let fresh_b = @reactive.ReactiveParser(source_id_b, updated_b, @cst.language)
+  let fresh_a = @reactive.ReactiveParser(
+    updated_a,
+    @cst.language,
+    source_id=source_id_a,
+  )
+  let fresh_b = @reactive.ReactiveParser(
+    updated_b,
+    @cst.language,
+    source_id=source_id_b,
+  )
   assert_eq(
     parser_a.syntax_tree().read_or_abort(),
     fresh_a.syntax_tree().read_or_abort(),

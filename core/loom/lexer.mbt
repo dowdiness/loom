@@ -1,5 +1,6 @@
 ///|
 /// Result of a single total, deterministic lexing step on a remaining slice.
+#derive(Eq, @debug.Debug)
 pub(all) enum LexStep[T] {
   Token(T, len~ : Int32)
   Invalid(offset~ : Int32, len~ : Int32, message~ : String)
@@ -730,7 +731,7 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
 pub(all) enum Lexer[T] {
   Stateless((StringView) -> LexStep[T])
   Stateful(StatefulLexer[T])
-  Batch((@diagnostic.SourceId, String) -> LexResult[T])
+  Batch((String, @diagnostic.SourceId) -> LexResult[T])
 }
 
 ///|
@@ -744,7 +745,7 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
       let mut prev_total : Int32 = 0
       {
         lex_full: (id, src) => {
-          let res = f(id, src)
+          let res = f(src, id)
           prev_tokens = res.tokens
           prev_starts = res.starts
           prev_total = src.length()
@@ -755,7 +756,7 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
           }
         },
         lex_incremental: (id, src, damage) => {
-          let res = f(id, src)
+          let res = f(src, id)
           let eff_damage = compute_effective_damage(
             {
               tokens: prev_tokens[:],
@@ -789,11 +790,11 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
 ///|
 pub fn[T : TokenKinds] Lexer::lex(
   self : Lexer[T],
-  source_id : @diagnostic.SourceId,
   source : String,
+  source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> LexResult[T] {
   match self {
-    Batch(f) => f(source_id, source)
+    Batch(f) => f(source, source_id)
     Stateless(_) | Stateful(_) => {
       let res = (self.open_session().lex_full)(source_id, source)
       {

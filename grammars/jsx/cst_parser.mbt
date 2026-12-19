@@ -293,6 +293,6 @@ pub fn parse_cst(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> (@seam.CstNode, @loom.DiagnosticSet) {
-  let snap = jsx_language.parse_once(source_id, source)
+  let snap = jsx_language.parse_once(source, source_id~)
   (snap.syntax.cst_node(), snap.diagnostics)
 }

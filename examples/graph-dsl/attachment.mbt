@@ -99,7 +99,9 @@ pub fn GraphAttachment::GraphAttachment(
   initial_source : String,
 ) -> GraphAttachment {
   let parser = @reactive.ReactiveParser(
-    source_id, initial_source, graph_language,
+    initial_source,
+    graph_language,
+    source_id~,
   )
   let watch = parser.watch_semantic(project_graph_candidate)
   ignore(watch.evaluate())

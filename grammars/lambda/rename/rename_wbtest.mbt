@@ -8,9 +8,9 @@ fn wb_facts(
   Array[(@callers.ScopeId, @callers.ScopeId)],
 ) {
   let parser = @reactive.ReactiveParser(
-    @diagnostic.SourceId::SourceId("lambda-rename-wbtest"),
     source,
     @lambda.lambda_language,
+    source_id=@diagnostic.SourceId::SourceId("lambda-rename-wbtest"),
   )
   let pipeline = @callers.CallersPipeline::from_parser(parser)
   let syntax = parser.syntax_tree().read_or_abort()

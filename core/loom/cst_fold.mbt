@@ -1,5 +1,6 @@
 ///|
 /// Memoization statistics for the most recent `CstFold::fold` call.
+#valtype
 #derive(Eq, @debug.Debug)
 pub struct FoldStats {
   reused : Int32

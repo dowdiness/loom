@@ -13,8 +13,9 @@ All three return the same `@loom.ParseSnapshot`.
 Best for CLIs, linters, formatters, and batch tools. No session state is kept:
 
 ```mbt nocheck
-let source_id = @diagnostic.SourceId("main.src")
-let snap = language.parse_once(source_id, source)
+let snap = language.parse_once(source)
+// Or attach a file identity for diagnostics:
+let snap = language.parse_once(source, source_id=@diagnostic.SourceId("main.src"))
 ```
 
 ## 2. `@loom.Parser`
@@ -23,7 +24,7 @@ Best for edit loops, custom schedulers, or language-specific wrappers:
 
 ```mbt nocheck
 let source_id = @diagnostic.SourceId("editor.src")
-let parser = @loom.Parser(source_id, initial_source, language)
+let parser = @loom.Parser(initial_source, language, source_id~)
 
 let snap1 = parser.apply_changes(changes)     // incremental; raises SourceMismatch on bad base length
 let snap2 = parser.replace_source(new_source) // full reparse under the same source_id
@@ -37,7 +38,7 @@ Best for editors and IDEs where downstream work (AST lowering, type checking, ou
 
 ```mbt nocheck
 let source_id = @diagnostic.SourceId("workspace.src")
-let parser = @reactive.ReactiveParser(source_id, initial_source, language)
+let parser = @reactive.ReactiveParser(initial_source, language, source_id~)
 let ast_cell = parser.derive_ast(fold_cst_node)
 
 parser.apply_changes(changes)
@@ -71,4 +72,4 @@ match watch.evaluate() {
 
 ### Managing `SourceId`
 
-Allocate `@diagnostic.SourceId` at your document boundary and keep it stable across edits and `replace_source` calls on that file.
+`source_id~` is optional on `parse_once`, `@loom.Parser`, and `@reactive.ReactiveParser` (defaulting to `@diagnostic.SourceId("<input>")`). For multi-file editors or file-backed tools, allocate `@diagnostic.SourceId` at your document boundary and keep it stable across edits and `replace_source` calls on that file. Every `ParseSnapshot` implements `@diagnostic.SourceResolver`, so you can render its diagnostics directly via `snap.diagnostics.render_plain(snap)`.

@@ -22,7 +22,7 @@ pub fn analyze_for_editor(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> AuthoringSnapshot {
-  let parser = @reactive.ReactiveParser(source_id, source, my_language)
+  let parser = @reactive.ReactiveParser(source, my_language, source_id~)
   let snap = parser.current_snapshot()
   {
     diagnostics: lower_diagnostics(snap.diagnostics),

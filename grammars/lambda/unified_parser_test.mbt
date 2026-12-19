@@ -13,9 +13,9 @@ fn unified_parser_test_source_id() -> @diagnostic.SourceId {
 ///|
 test "Parser: step-based lexer recovers invalid chars without lex error" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "@invalid",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   ignore(parser.syntax_tree().read_or_abort())
 }
@@ -23,9 +23,9 @@ test "Parser: step-based lexer recovers invalid chars without lex error" {
 ///|
 test "Parser: step-based recovery produces parse tree not ErrorNode" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "@invalid",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let term = ast.read_or_abort()
@@ -41,9 +41,9 @@ test "Parser: step-based recovery produces parse tree not ErrorNode" {
 ///|
 test "Parser: step-based recovery diagnostics are not fatal lex errors" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "@invalid",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   let diags = parser.diagnostics().read_or_abort().format()
   inspect(diags.length() > 0, content="true")
@@ -55,9 +55,9 @@ test "Parser: step-based recovery diagnostics are not fatal lex errors" {
 ///|
 test "Parser: parse error still publishes syntax_tree" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "(x) =>",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   ignore(parser.syntax_tree().read_or_abort())
 }
@@ -65,9 +65,9 @@ test "Parser: parse error still publishes syntax_tree" {
 ///|
 test "Parser: parse error produces non-empty diagnostics" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "(x) =>",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   assert_eq(parser.diagnostics().read_or_abort().length() > 0, true)
 }
@@ -77,9 +77,9 @@ test "Parser: parse error produces non-empty diagnostics" {
 ///|
 test "Parser: valid input - integer addition" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "1 + 2",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   inspect(
@@ -93,9 +93,9 @@ test "Parser: valid input - integer addition" {
 ///|
 test "Parser: valid input - lambda expression" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   match ast.read_or_abort() {
@@ -107,9 +107,9 @@ test "Parser: valid input - lambda expression" {
 ///|
 test "Parser: valid input - syntax_tree exists" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "(f, x) => f x",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   ignore(parser.syntax_tree().read_or_abort())
 }
@@ -119,9 +119,9 @@ test "Parser: valid input - syntax_tree exists" {
 ///|
 test "Parser: replace_source updates ast" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "1",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let t1 = ast.read_or_abort()
@@ -135,9 +135,9 @@ test "Parser: replace_source updates ast" {
 test "Parser: replace_source same value preserves ast (Eq)" {
   let source = "(f, x) => f x"
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     source,
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let t1 = ast.read_or_abort()
@@ -149,9 +149,9 @@ test "Parser: replace_source same value preserves ast (Eq)" {
 ///|
 test "Parser: replace_source from error-recovery input to valid" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "@invalid",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   ignore(parser.syntax_tree().read_or_abort())
@@ -171,9 +171,9 @@ test "Parser: replace_source from error-recovery input to valid" {
 ///|
 test "Parser: apply_changes updates source, ast, diagnostics" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "1 + 2",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   inspect(
@@ -204,9 +204,9 @@ test "Parser: apply_changes updates source, ast, diagnostics" {
 ///|
 test "Parser: apply_changes from error state to valid" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "(x) =>",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   assert_eq(parser.diagnostics().read_or_abort().length() > 0, true)
@@ -233,7 +233,9 @@ test "Parser: parity with parse" {
   for source in sources {
     let source_id = unified_parser_test_source_id()
     let parser = @reactive.ReactiveParser(
-      source_id, source, @lambda.lambda_language,
+      source,
+      @lambda.lambda_language,
+      source_id~,
     )
     let ast = parser.derive_ast(@lambda.lambda_fold_node)
     let direct = @lambda.parse(source_id, source) catch {
@@ -249,9 +251,9 @@ test "Parser: parity with parse" {
 ///|
 test "Parser: Term Eq holds after round-trip source change" {
   let parser = @reactive.ReactiveParser(
-    unified_parser_test_source_id(),
     "(x) => x",
     @lambda.lambda_language,
+    source_id=unified_parser_test_source_id(),
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   let t1 = ast.read_or_abort()
@@ -266,7 +268,11 @@ test "Parser: Term Eq holds after round-trip source change" {
 test "derive_ast with ReadOnlyArray Module backdates on trivia and no-op edits" {
   let id = @diagnostic.SourceId("lambda-derive-ast-backdate")
   let source = "let x = 1\nx + 2"
-  let parser = @reactive.ReactiveParser(id, source, @lambda.lambda_language)
+  let parser = @reactive.ReactiveParser(
+    source,
+    @lambda.lambda_language,
+    source_id=id,
+  )
   let mut fold_calls = 0
   let ast = parser.derive_ast(fn(node, recurse) {
     fold_calls += 1

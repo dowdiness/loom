@@ -66,7 +66,7 @@ Optional tuning parameters: `reuse_threshold?` and `max_errors?`.
 ### Stateful and Batch Lexers
 
 - **`Lexer::Stateful(StatefulLexer[T])`**: threads a mode `M : Eq` across tokens (e.g. HTML tags, Markdown fences). Use `StatefulLexer::chunked` with `LexEmitter[T]` when one step emits several tokens. Pass `can_resume?` to mark safe resynchronization points.
-- **`Lexer::Batch((@diagnostic.SourceId, String) -> LexResult[T])`**: wraps an existing whole-file tokenizer.
+- **`Lexer::Batch((String, @diagnostic.SourceId) -> LexResult[T])`**: wraps an existing whole-file tokenizer.
 
 ### Lookahead and Backtracking
 
