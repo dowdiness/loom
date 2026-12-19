@@ -47,19 +47,19 @@ pub fn SourceReplacement::to_edit(
 pub struct LoweredGraphEdit {
   priv replacements : ReadOnlyArray[SourceReplacement]
   priv new_source : String
-  priv source_length : Int32
+  priv change_set : @text_change.ChangeSet
 }
 
 ///|
 fn LoweredGraphEdit::LoweredGraphEdit(
   replacements~ : ArrayView[SourceReplacement],
   new_source~ : String,
-  source_length~ : Int32,
+  change_set~ : @text_change.ChangeSet,
 ) -> LoweredGraphEdit {
   {
     replacements: ReadOnlyArray::from_array(replacements),
     new_source,
-    source_length,
+    change_set,
   }
 }
 
@@ -79,11 +79,7 @@ pub fn LoweredGraphEdit::new_source(self : LoweredGraphEdit) -> String {
 pub fn LoweredGraphEdit::change_set(
   self : LoweredGraphEdit,
 ) -> @text_change.ChangeSet {
-  let edits = self.replacements.map(SourceReplacement::to_edit)
-  try! @text_change.ChangeSet::without_source(
-    old_length=self.source_length,
-    edits=edits[:],
-  )
+  self.change_set
 }
 
 ///|
@@ -105,46 +101,12 @@ fn compare_replacement_start(
 }
 
 ///|
-fn compare_replacement_start_desc(
-  a : SourceReplacement,
-  b : SourceReplacement,
-) -> Int32 {
-  0 - compare_replacement_start(a, b)
-}
-
-///|
 fn sorted_replacements(
   replacements : Array[SourceReplacement],
 ) -> Array[SourceReplacement] {
   let ordered = replacements.copy()
   ordered.sort_by(compare_replacement_start)
   ordered
-}
-
-///|
-fn apply_replacements(
-  source : String,
-  replacements : Array[SourceReplacement],
-) -> String? {
-  let ordered = replacements.copy()
-  ordered.sort_by(compare_replacement_start_desc)
-  let source_len = source.length()
-  let mut next_start = source_len
-  let mut result = source
-  for replacement in ordered {
-    let old_end = replacement.old_end()
-    if replacement.start < 0 ||
-      replacement.old_len < 0 ||
-      old_end > source_len ||
-      old_end > next_start {
-      return None
-    }
-    result = result[:replacement.start].to_owned() +
-      replacement.new_text +
-      result[old_end:].to_owned()
-    next_start = replacement.start
-  }
-  Some(result)
 }
 
 ///|
@@ -156,17 +118,15 @@ fn lowered_from_replacements(
     return None
   }
   let ordered = sorted_replacements(replacements)
-  match apply_replacements(source, ordered) {
-    Some(new_source) =>
-      Some(
-        LoweredGraphEdit(
-          replacements=ordered,
-          new_source~,
-          source_length=source.length(),
-        ),
-      )
-    None => None
+  let edits = ordered.map(SourceReplacement::to_edit)
+  let change_set = @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=edits[:],
+  ) catch {
+    _ => return None
   }
+  let new_source = change_set.apply(source) catch { _ => return None }
+  Some(LoweredGraphEdit(replacements=ordered[:], new_source~, change_set~))
 }
 
 ///|

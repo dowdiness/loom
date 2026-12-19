@@ -36,14 +36,6 @@ fn[M, R] AnalysisState::revision(self : AnalysisState[M, R]) -> Int32 {
 }
 
 ///|
-fn[M, R] AnalysisState::source(self : AnalysisState[M, R]) -> String {
-  match self {
-    Current(acc) => acc.snapshot.source
-    Rejected(source~, ..) => source
-  }
-}
-
-///|
 let max_transition_history : Int32 = 256
 
 ///|
@@ -58,6 +50,9 @@ fn diff_to_change_set(
   while prefix < min_len &&
         old_text.code_unit_at(prefix) == new_text.code_unit_at(prefix) {
     prefix += 1
+  }
+  if prefix == old_len && old_len == new_len {
+    return try! @text_change.ChangeSet::empty(old_len)
   }
   if prefix > 0 && old_text.code_unit_at(prefix - 1).is_leading_surrogate() {
     prefix -= 1
@@ -102,9 +97,6 @@ fn ReactiveParser::changes_since(
     } nobreak {
       composed
     }
-  }
-  if baseline.source == current.source {
-    return try! @text_change.ChangeSet::empty(current.source.length())
   }
   diff_to_change_set(baseline.source, current.source)
 }
@@ -300,8 +292,7 @@ pub fn[M, R] SemanticWatch::evaluate(
 ) -> AnalysisState[M, R] {
   let snap = self.owner.snapshot_view.read_or_abort()
   if self.last_observed is Some(prev_state) &&
-    prev_state.revision() == snap.revision &&
-    prev_state.source() == snap.source {
+    prev_state.revision() == snap.revision {
     return prev_state
   }
   let baseline = self.accepted.map_or(snap, acc => acc.snapshot)

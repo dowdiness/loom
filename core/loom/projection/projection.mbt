@@ -241,11 +241,14 @@ pub fn[Id] IdentityBaseline::realign(
 ) -> ReadOnlyArray[IdentifiedLeaf[Id]] {
   let old_n = self.leaves.length()
   let new_n = leaves.length()
+  let projected = if changes.is_empty() {
+    Array::makei(old_n, i => self.leaves[i].range)
+  } else {
+    Array::makei(old_n, i => project_range(self.leaves[i].range, changes))
+  }
   let state : RealignState[Id] = {
     old_leaves: self.leaves,
-    projected: Array::makei(old_n, i => {
-      project_range(self.leaves[i].range, changes)
-    }),
+    projected,
     new_leaves: leaves,
     used: Array::make(old_n, false),
     matched: Array::make(new_n, None),
