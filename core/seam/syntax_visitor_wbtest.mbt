@@ -59,7 +59,7 @@ fn syntax_visitor_token(kind : Int32, text : String) -> CstElement {
 fn syntax_visitor_node(
   kind : Int32,
   children : Array[CstElement],
-) -> CstElement raise Failure {
+) -> CstElement raise CstMetadataError {
   Node(CstNode(RawKind(kind), children))
 }
 
@@ -99,4 +99,26 @@ test "SyntaxNode::accept_visitor skips subtree when enter_node returns false" {
     visitor.log.join("|"),
     content="enter:0@0-2|enter:9@0-1|token:2@1-2:y|exit:0@0-2",
   )
+}
+
+///|
+priv struct TokenOnlyVisitor {
+  tokens : Array[String]
+}
+
+///|
+impl SyntaxMutVisitor for TokenOnlyVisitor with fn visit_token(self, token) {
+  self.tokens.push(token.text().to_owned())
+}
+
+///|
+test "SyntaxMutVisitor default hooks allow implementing only visit_token" {
+  let root = CstNode(RawKind(0), [
+    syntax_visitor_token(1, "a"),
+    syntax_visitor_node(2, [syntax_visitor_token(3, "b")]),
+    syntax_visitor_token(4, "c"),
+  ])
+  let visitor = TokenOnlyVisitor::{ tokens: [], }
+  SyntaxNode(root).accept_visitor(visitor)
+  inspect(visitor.tokens.join(","), content="a,b,c")
 }

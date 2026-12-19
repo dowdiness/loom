@@ -6,8 +6,8 @@
 ///|
 let event_bench_policy : CstMetadataPolicy = CstMetadataPolicy(
   [RawKind(11)],
-  error_kind=Some(RawKind(99)),
-  incomplete_kind=Some(RawKind(98)),
+  error_kind=RawKind(99),
+  incomplete_kind=RawKind(98),
 )
 
 ///|
@@ -29,7 +29,7 @@ fn drive_fresh_stream(
 
 ///|
 /// Build a reusable subtree: a node with N tokens.
-fn make_reuse_subtree(size : Int32) -> CstNode raise Failure {
+fn make_reuse_subtree(size : Int32) -> CstNode raise CstMetadataError {
   let children : Array[CstElement] = Array(capacity=size)
   for i = 0; i < size; i = i + 1 {
     children.push(

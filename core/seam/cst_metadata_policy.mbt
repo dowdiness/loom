@@ -3,8 +3,9 @@
 ///
 /// Trivia kinds are stored as a canonical sorted set. Error and incomplete
 /// kinds are role-bearing slots and therefore remain distinct.
+#derive(Debug)
 struct CstMetadataPolicy {
-  trivia_kinds : Array[RawKind]
+  trivia_kinds : ReadOnlyArray[RawKind]
   error_kind : RawKind?
   incomplete_kind : RawKind?
   semantic_hash : Int32
@@ -20,7 +21,7 @@ fn hash_optional_kind(hash : Int32, kind : RawKind?) -> Int32 {
 
 ///|
 fn compute_policy_hash(
-  trivia_kinds : Array[RawKind],
+  trivia_kinds : ReadOnlyArray[RawKind],
   error_kind : RawKind?,
   incomplete_kind : RawKind?,
 ) -> Int32 {
@@ -34,8 +35,10 @@ fn compute_policy_hash(
 }
 
 ///|
-fn canonical_trivia_kinds(trivia_kinds : Array[RawKind]) -> Array[RawKind] {
-  let sorted = trivia_kinds.copy()
+fn canonical_trivia_kinds(
+  trivia_kinds : ArrayView[RawKind],
+) -> ReadOnlyArray[RawKind] {
+  let sorted = trivia_kinds.to_owned()
   sorted.sort()
   let canonical : Array[RawKind] = Array(capacity=sorted.length())
   for kind in sorted {
@@ -43,7 +46,7 @@ fn canonical_trivia_kinds(trivia_kinds : Array[RawKind]) -> Array[RawKind] {
       canonical.push(kind)
     }
   }
-  canonical
+  ReadOnlyArray::from_array(canonical)
 }
 
 ///|
@@ -57,12 +60,12 @@ let unclassified_policy : CstMetadataPolicy = {
 ///|
 /// Create an immutable CST metadata policy.
 ///
-/// The input trivia array is copied, sorted, and deduplicated. A semantically
+/// The input trivia slice is copied, sorted, and deduplicated. A semantically
 /// empty policy canonicalizes to the package-level unclassified value.
 pub fn CstMetadataPolicy::CstMetadataPolicy(
-  trivia_kinds : Array[RawKind],
-  error_kind~ : RawKind? = None,
-  incomplete_kind~ : RawKind? = None,
+  trivia_kinds : ArrayView[RawKind],
+  error_kind? : RawKind,
+  incomplete_kind? : RawKind,
 ) -> CstMetadataPolicy {
   let canonical = canonical_trivia_kinds(trivia_kinds)
   if canonical.is_empty() && error_kind is None && incomplete_kind is None {
@@ -83,6 +86,11 @@ pub fn CstMetadataPolicy::unclassified() -> CstMetadataPolicy {
 }
 
 ///|
+pub impl Default for CstMetadataPolicy with fn default() {
+  unclassified_policy
+}
+
+///|
 fn policy_equal(left : CstMetadataPolicy, right : CstMetadataPolicy) -> Bool {
   if physical_equal(left, right) {
     return true
@@ -99,6 +107,11 @@ fn policy_equal(left : CstMetadataPolicy, right : CstMetadataPolicy) -> Bool {
     }
   }
   true
+}
+
+///|
+pub impl Eq for CstMetadataPolicy with fn equal(self, other) {
+  policy_equal(self, other)
 }
 
 ///|

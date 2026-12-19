@@ -15,7 +15,7 @@ fn make_position_tree(
   depth : Int32,
   tokens_per_node : Int32,
   fanout : Int32,
-) -> CstNode raise Failure {
+) -> CstNode raise CstMetadataError {
   let children : Array[CstElement] = []
   for i = 0; i < tokens_per_node; i = i + 1 {
     children.push(CstElement::Token(CstToken::CstToken(RawKind(9), "ab")))

@@ -8,9 +8,9 @@ fn render_group_spans(groups : Array[ElementGroup]) -> String {
     let body = if group.is_empty() {
       "_"
     } else {
-      "#\{group.elements().length()}"
+      "#\{group.elements.length()}"
     }
-    "g\{group.index()}@\{group.start()}-\{group.end()}:\{body}"
+    "g\{group.index}@\{group.start}-\{group.end}:\{body}"
   })
   .join(" || ")
 }
@@ -59,7 +59,7 @@ test "SyntaxNode::element_groups_by leading empty group spans parent start to fi
   ])
   let groups = SyntaxNode(root).element_groups_by(
     RawKind(1),
-    trivia_kind=Some(RawKind(8)),
+    trivia_kind=RawKind(8),
   )
   inspect(render_group_spans(groups), content="g0@0-1:_ || g1@2-3:#1")
 }
@@ -74,7 +74,7 @@ test "SyntaxNode::element_groups_by trailing empty group spans after last separa
   ])
   let groups = SyntaxNode(root).element_groups_by(
     RawKind(1),
-    trivia_kind=Some(RawKind(8)),
+    trivia_kind=RawKind(8),
   )
   inspect(render_group_spans(groups), content="g0@0-1:#1 || g1@2-3:_")
 }
@@ -91,7 +91,7 @@ test "SyntaxNode::element_groups_by doubled separator empty group spans the gap"
   ])
   let groups = SyntaxNode(root).element_groups_by(
     RawKind(1),
-    trivia_kind=Some(RawKind(8)),
+    trivia_kind=RawKind(8),
   )
   inspect(
     render_group_spans(groups),
@@ -194,7 +194,7 @@ test "ElementGroup token_query().required reports the slot span for an empty gro
       CstElement::Token(CstToken::CstToken(RawKind(74), " ")),
     ]),
   )
-  let groups = call.element_groups_by(comma_kind, trivia_kind=Some(RawKind(74)))
+  let groups = call.element_groups_by(comma_kind, trivia_kind=RawKind(74))
   inspect(groups.length(), content="2")
   try groups[1].token_query(number_kind).required(message="argument 2") catch {
     ProjectionShapeError(
@@ -234,7 +234,7 @@ fn project_every(
   separator~ : RawKind,
   trivia~ : RawKind,
 ) -> (String, SyntaxNode) raise ProjectionShapeError {
-  let groups = args.element_groups_by(separator, trivia_kind=Some(trivia))
+  let groups = args.element_groups_by(separator, trivia_kind=trivia)
   guard groups.length() == 2 else {
     abort("arity validation is projection-owned and out of scope here")
   }

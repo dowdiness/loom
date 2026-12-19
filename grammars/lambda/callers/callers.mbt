@@ -334,11 +334,6 @@ impl @seam.SyntaxMutVisitor for FactCollector with fn exit_node(self, node) {
 }
 
 ///|
-impl @seam.SyntaxMutVisitor for FactCollector with fn visit_token(_self, _token) {
-  ()
-}
-
-///|
 /// Pure extraction including Enclosing edges. Used by the pipeline's
 /// `facts` Derived. The returned `enclosing` array carries `(child, parent)`
 /// tuples for every LambdaScope frame pushed during the walk. TopScope is

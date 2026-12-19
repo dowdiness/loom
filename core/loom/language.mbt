@@ -27,8 +27,8 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   }
   let policy = @seam.CstMetadataPolicy(
     trivia_raw,
-    error_kind=Some(@seam.ToRawKind::to_raw(K::error())),
-    incomplete_kind=Some(@seam.ToRawKind::to_raw(K::incomplete())),
+    error_kind=@seam.ToRawKind::to_raw(K::error()),
+    incomplete_kind=@seam.ToRawKind::to_raw(K::incomplete()),
   )
   {
     lexer,

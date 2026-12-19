@@ -2,8 +2,8 @@
 fn typed_angle_fixture_policy() -> @seam.CstMetadataPolicy {
   @seam.CstMetadataPolicy(
     [@syntax.ErrorToken.to_raw()],
-    error_kind=Some(@syntax.ErrorNode.to_raw()),
-    incomplete_kind=Some(@syntax.ErrorNode.to_raw()),
+    error_kind=@syntax.ErrorNode.to_raw(),
+    incomplete_kind=@syntax.ErrorNode.to_raw(),
   )
 }
 

@@ -414,7 +414,7 @@ test "SyntaxNode::tight_span skips leading and trailing trivia" {
     CstElement::Token(ws2),
   ])
   let sn = SyntaxNode(root)
-  let (s, e) = sn.tight_span(trivia_kind=Some(RawKind(0)))
+  let (s, e) = sn.tight_span(trivia_kind=RawKind(0))
   inspect(s, content="1")
   inspect(e, content="2") // "x" is 1 char at offset 1, so end = 2
 }
@@ -434,7 +434,7 @@ test "SyntaxNode::tight_span all-trivia collapses to start" {
   ])
   let sn = SyntaxNode(root)
   let child = sn.first_child().unwrap()
-  let (s, e) = child.tight_span(trivia_kind=Some(RawKind(0)))
+  let (s, e) = child.tight_span(trivia_kind=RawKind(0))
   inspect(s, content="1")
   inspect(e, content="1")
 }
@@ -694,8 +694,8 @@ test "SyntaxNode::is_error: non-error node returns false" {
 test "SyntaxNode::has_any_error: clean subtree returns false" {
   let policy = CstMetadataPolicy(
     [],
-    error_kind=Some(RawKind(99)),
-    incomplete_kind=Some(RawKind(98)),
+    error_kind=RawKind(99),
+    incomplete_kind=RawKind(98),
   )
   let tok = CstToken::CstToken(RawKind(5), "x")
   let cst = CstNode(RawKind(1), [CstElement::Token(tok)], policy~)
@@ -707,8 +707,8 @@ test "SyntaxNode::has_any_error: clean subtree returns false" {
 test "SyntaxNode::has_any_error: subtree with error node returns true" {
   let policy = CstMetadataPolicy(
     [],
-    error_kind=Some(RawKind(99)),
-    incomplete_kind=Some(RawKind(98)),
+    error_kind=RawKind(99),
+    incomplete_kind=RawKind(98),
   )
   let error_node = CstNode(RawKind(99), [], policy~)
   let root_cst = CstNode(RawKind(1), [CstElement::Node(error_node)], policy~)
@@ -720,8 +720,8 @@ test "SyntaxNode::has_any_error: subtree with error node returns true" {
 test "SyntaxNode::has_any_error: subtree with incomplete/error token returns true" {
   let policy = CstMetadataPolicy(
     [],
-    error_kind=Some(RawKind(99)),
-    incomplete_kind=Some(RawKind(98)),
+    error_kind=RawKind(99),
+    incomplete_kind=RawKind(98),
   )
   let err_tok = CstToken::CstToken(RawKind(98), "?")
   let cst = CstNode(RawKind(1), [CstElement::Token(err_tok)], policy~)
@@ -976,7 +976,7 @@ test "SyntaxNode::nodes_and_tokens filters trivia" {
     CstElement::Node(b),
   ])
   let sn = SyntaxNode(root)
-  let (nodes, tokens) = sn.nodes_and_tokens(trivia_kind=Some(RawKind(0)))
+  let (nodes, tokens) = sn.nodes_and_tokens(trivia_kind=RawKind(0))
   inspect(nodes.length(), content="2")
   inspect(tokens.length(), content="1")
   inspect(tokens[0].text(), content="+")
@@ -1133,7 +1133,7 @@ test "SyntaxNode::text is offset-independent and matches span length" {
 /// nodes as `n<kind>@<start>-<end>`, empty groups as `_`.
 fn render_groups(groups : Array[ElementGroup]) -> String {
   groups
-  .map(g => g.elements().to_owned())
+  .map(g => g.elements)
   .map(group => {
     if group.length() == 0 {
       "_"
@@ -1209,7 +1209,7 @@ test "SyntaxNode::element_groups_by filters trivia when trivia_kind given" {
     CstElement::Token(CstToken::CstToken(RawKind(9), "b")),
   ])
   let sn = SyntaxNode(root)
-  let filtered = sn.element_groups_by(RawKind(1), trivia_kind=Some(RawKind(8)))
+  let filtered = sn.element_groups_by(RawKind(1), trivia_kind=RawKind(8))
   inspect(render_groups(filtered), content="t9:a@0-1 || t9:b@4-5")
   let kept = sn.element_groups_by(RawKind(1))
   inspect(render_groups(kept), content="t9:a@0-1|t8: @1-2 || t8: @3-4|t9:b@4-5")

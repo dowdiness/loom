@@ -1,5 +1,5 @@
 ///|
-fn make_test_tree() -> CstElement raise Failure {
+fn make_test_tree() -> CstElement raise CstMetadataError {
   let foo = CstToken::CstToken(RawKind(9), "foo")
   let ws = CstToken::CstToken(RawKind(11), " ")
   let one = CstToken::CstToken(RawKind(10), "1")
@@ -333,7 +333,7 @@ test "token_count: single token trivia" {
 fn generate_large_cst(
   depth : Int32,
   branching : Int32,
-) -> CstElement raise Failure {
+) -> CstElement raise CstMetadataError {
   if depth <= 0 {
     CstElement::Token(CstToken::CstToken(RawKind(9), "leaf"))
   } else {
@@ -415,4 +415,65 @@ test "bench: token_count (trivia filter) via CstElement::token_count" (
   b.bench(() => {
     let _ = tree.token_count([trivia_kind])
   })
+}
+
+///|
+priv suberror TraverseStop {
+  StoppedAt(String)
+}
+
+///|
+test "CstElement traversals support fallible callbacks via raise?" {
+  let tree = CstElement::Node(
+    CstNode(RawKind(20), [
+      Token(CstToken(RawKind(1), "1")),
+      Token(CstToken(RawKind(2), "+")),
+      Token(CstToken(RawKind(1), "2")),
+    ]),
+  )
+  let mut caught = ""
+  try {
+    let _ = tree.transform(
+      tok => {
+        if tok.text() == "+" {
+          raise StoppedAt("+")
+        }
+        tok.text().to_owned()
+      },
+      (_kind, parts) => parts.join(""),
+    )
+  } catch {
+    StoppedAt(s) => caught = s
+  }
+  assert_eq(caught, "+")
+
+  let mut fold_caught = ""
+  try {
+    let _ = tree.fold(
+      tok => {
+        if tok.text() == "2" {
+          raise StoppedAt("2")
+        }
+        1
+      },
+      (a, b) => a + b,
+      0,
+    )
+  } catch {
+    StoppedAt(s) => fold_caught = s
+  }
+  assert_eq(fold_caught, "2")
+
+  let mut each_caught = ""
+  try {
+    let _ = tree.each(elem => {
+      match elem {
+        Token(tok) if tok.text() == "1" => raise StoppedAt("1")
+        _ => true
+      }
+    })
+  } catch {
+    StoppedAt(s) => each_caught = s
+  }
+  assert_eq(each_caught, "1")
 }

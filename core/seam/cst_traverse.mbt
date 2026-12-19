@@ -11,9 +11,9 @@
 /// receives the node's kind and an `Array[R]` of already-transformed children.
 pub fn[R] CstElement::transform(
   self : CstElement,
-  on_token : (CstToken) -> R,
-  on_node : (RawKind, Array[R]) -> R,
-) -> R {
+  on_token : (CstToken) -> R raise?,
+  on_node : (RawKind, Array[R]) -> R raise?,
+) -> R raise? {
   match self {
     Token(token) => on_token(token)
     Node(node) => {
@@ -39,10 +39,10 @@ pub fn[R] CstElement::transform(
 /// `CstElement::token_count`.
 pub fn[R] CstElement::fold(
   self : CstElement,
-  on_token : (CstToken) -> R,
-  combine : (R, R) -> R,
+  on_token : (CstToken) -> R raise?,
+  combine : (R, R) -> R raise?,
   empty : R,
-) -> R {
+) -> R raise? {
   match self {
     Token(token) => on_token(token)
     Node(node) =>
@@ -61,10 +61,10 @@ pub fn[R] CstElement::fold(
 /// into an Array, folds inline: `on_child(kind, accumulator, child_result)`.
 pub fn[R] CstElement::transform_fold(
   self : CstElement,
-  on_token : (CstToken) -> R,
-  init : (RawKind) -> R,
-  on_child : (RawKind, R, R) -> R,
-) -> R {
+  on_token : (CstToken) -> R raise?,
+  init : (RawKind) -> R raise?,
+  on_child : (RawKind, R, R) -> R raise?,
+) -> R raise? {
   match self {
     Token(token) => on_token(token)
     Node(node) =>
@@ -86,7 +86,10 @@ pub fn[R] CstElement::transform_fold(
 /// Equivalent to consuming `self.iter()`. Calls `f` for every element in the
 /// tree. Returns `true` if traversal completed, or `false` if `f` returned
 /// `false` to request early termination.
-pub fn CstElement::each(self : CstElement, f : (CstElement) -> Bool) -> Bool {
+pub fn CstElement::each(
+  self : CstElement,
+  f : (CstElement) -> Bool raise?,
+) -> Bool raise? {
   for elem in self.iter() {
     if !f(elem) {
       return false
@@ -134,12 +137,13 @@ pub fn CstElement::iter(self : CstElement) -> Iter[CstElement] {
 ///
 /// Children are recursively mapped first, then `f` is applied to the
 /// reconstructed element. Node reconstruction preserves the receiver's
-/// metadata policy. Returning a node from another metadata domain fails,
-/// including when the callback replaces the mapped root.
+/// metadata policy. Returning a node from another metadata domain raises
+/// `CstMetadataError::PolicyMismatch`, including when the callback replaces
+/// the mapped root.
 pub fn CstElement::map(
   self : CstElement,
   f : (CstElement) -> CstElement,
-) -> CstElement raise Failure {
+) -> CstElement raise CstMetadataError {
   match self {
     Token(_) => f(self)
     Node(node) => {
@@ -154,7 +158,7 @@ pub fn CstElement::map(
       )
       match mapped {
         Node(mapped_node) if !policy_equal(mapped_node.policy, node.policy) =>
-          fail("CstElement::map: root metadata policy mismatch")
+          raise CstMetadataError::PolicyMismatch
         _ => mapped
       }
     }
@@ -173,7 +177,7 @@ pub fn CstElement::map(
 /// prefer the cached `CstNode.token_count` field which is O(1)).
 pub fn CstElement::token_count(
   self : CstElement,
-  trivia_kinds : Array[RawKind],
+  trivia_kinds : ArrayView[RawKind],
 ) -> Int32 {
   match self {
     Token(t) => if trivia_kinds.contains(t.kind) { 0 } else { 1 }

@@ -14,7 +14,10 @@ pub(all) suberror TreeBuilderError {
 }
 
 ///|
-pub extend TreeBuilderError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend TreeBuilderError with Eq::{not_equal, equal}
+/// Error raised when CST construction or rewriting mixes incompatible
+/// `CstMetadataPolicy` domains.
+#derive(Debug, Eq)
+pub(all) suberror CstMetadataError {
+  /// A child or replacement node was constructed under a different `CstMetadataPolicy`.
+  PolicyMismatch
+}

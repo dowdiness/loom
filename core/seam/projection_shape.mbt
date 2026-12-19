@@ -279,23 +279,3 @@ pub fn[K : ToRawKind] SyntaxNode::child_query(
     span_of: node_span,
   }
 }
-
-///|
-pub extend ProjectionShapeElement with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ProjectionShapeElement with Eq::{not_equal, equal}
-
-///|
-pub extend ProjectionShapeExpectation with @moonbitlang/core/debug.Debug::{
-  to_repr,
-}
-
-///|
-pub extend ProjectionShapeExpectation with Eq::{not_equal, equal}
-
-///|
-pub extend ProjectionShapeError with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend ProjectionShapeError with Eq::{not_equal, equal}

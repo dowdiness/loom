@@ -92,11 +92,7 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
   let ident = RawKind(2)
   let err_kind = RawKind(99)
   let incomplete_kind = RawKind(98)
-  let policy = CstMetadataPolicy(
-    [ws],
-    error_kind=Some(err_kind),
-    incomplete_kind=Some(incomplete_kind),
-  )
+  let policy = CstMetadataPolicy([ws], error_kind=err_kind, incomplete_kind~)
 
   let old_source = "secret keep ok"
   let reused_matching = CstNode(

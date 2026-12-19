@@ -1,7 +1,8 @@
 ///|
 /// Ephemeral positioned view over a `CstToken`.
 /// Mirrors `SyntaxNode` but for leaf tokens.
-#derive(Debug)
+#valtype
+#derive(Debug, Eq)
 struct SyntaxToken {
   cst : CstToken
   offset : Int32
@@ -47,7 +48,7 @@ pub impl Show for SyntaxToken with fn output(self, logger) {
 
 ///|
 /// A child element — either an interior node or a leaf token, both positioned.
-#derive(Debug)
+#derive(Debug, Eq)
 pub(all) enum SyntaxElement {
   Node(SyntaxNode)
   Token(SyntaxToken)
@@ -62,7 +63,7 @@ pub(all) enum SyntaxElement {
 /// - `Between`: offset sits exactly on the boundary between two adjacent tokens
 ///   (`left.end() == offset == right.start()`). The IDE caller should prefer
 ///   the right token for most completion/hover uses.
-#derive(Debug)
+#derive(Debug, Eq)
 pub enum TokenAtOffset {
   None
   Single(SyntaxToken)
@@ -258,7 +259,7 @@ pub fn SyntaxNode::elements(self : SyntaxNode) -> Iter[SyntaxElement] {
 /// where nodes are operands and tokens are operators.
 pub fn SyntaxNode::nodes_and_tokens(
   self : SyntaxNode,
-  trivia_kind~ : RawKind? = None,
+  trivia_kind? : RawKind,
 ) -> (Array[SyntaxNode], Array[SyntaxToken]) {
   let nodes : Array[SyntaxNode] = []
   let tokens : Array[SyntaxToken] = []
@@ -389,7 +390,7 @@ pub fn[K : ToRawKind] SyntaxNode::tokens_of_kind(
 /// Interior `CstNode` children are never treated as trivia.
 pub fn SyntaxNode::tight_span(
   self : SyntaxNode,
-  trivia_kind~ : RawKind? = None,
+  trivia_kind? : RawKind,
 ) -> (Int32, Int32) {
   self
   .elements()
@@ -689,27 +690,3 @@ pub fn SyntaxNode::token_at_offset(
       }
   }
 }
-
-///|
-pub extend SyntaxToken with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SyntaxToken with Show::{to_string, output}
-
-///|
-pub extend SyntaxElement with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend TokenAtOffset with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SyntaxNode with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SyntaxNode with Show::{to_string, output}
-
-///|
-pub extend SyntaxNode with Eq::{not_equal, equal}
-
-///|
-pub extend SyntaxNode with ToJson::{to_json}

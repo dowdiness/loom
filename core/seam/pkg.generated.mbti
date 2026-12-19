@@ -13,12 +13,14 @@ pub fn string_hash(StringView) -> Int32
 
 // Errors
 #derive(Eq, @debug.Debug)
+pub(all) suberror CstMetadataError {
+  PolicyMismatch
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror ProjectionShapeError {
   ProjectionShapeError(message~ : String, node_kind~ : RawKind, target_kind~ : RawKind, element~ : ProjectionShapeElement, expectation~ : ProjectionShapeExpectation, actual~ : Int32, start~ : Int32, end~ : Int32)
 }
-pub fn ProjectionShapeError::equal(Self, Self) -> Bool
-pub fn ProjectionShapeError::not_equal(Self, Self) -> Bool
-pub fn ProjectionShapeError::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) suberror TreeBuilderError {
@@ -26,9 +28,6 @@ pub(all) suberror TreeBuilderError {
   UnbalancedStart(missing_finishes~ : Int32)
   ReusePolicyMismatch
 }
-pub fn TreeBuilderError::equal(Self, Self) -> Bool
-pub fn TreeBuilderError::not_equal(Self, Self) -> Bool
-pub fn TreeBuilderError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
 #derive(@debug.Debug)
@@ -36,48 +35,41 @@ pub(all) enum CstElement {
   Token(CstToken)
   Node(CstNode)
 }
-pub fn CstElement::each(Self, (Self) -> Bool) -> Bool
-pub fn CstElement::equal(Self, Self) -> Bool
-pub fn[R] CstElement::fold(Self, (CstToken) -> R, (R, R) -> R, R) -> R
-pub fn CstElement::hash(Self) -> Int32
-pub fn CstElement::hash_combine(Self, Hasher) -> Unit
+pub fn CstElement::each(Self, (Self) -> Bool raise?) -> Bool raise?
+pub fn[R] CstElement::fold(Self, (CstToken) -> R raise?, (R, R) -> R raise?, R) -> R raise?
 pub fn CstElement::iter(Self) -> Iter[Self]
 pub fn CstElement::kind(Self) -> RawKind
-pub fn CstElement::map(Self, (Self) -> Self) -> Self raise Failure
-pub fn CstElement::not_equal(Self, Self) -> Bool
+pub fn CstElement::map(Self, (Self) -> Self) -> Self raise CstMetadataError
 pub fn CstElement::text_len(Self) -> Int32
-pub fn CstElement::to_repr(Self) -> @debug.Repr
-pub fn CstElement::token_count(Self, Array[RawKind]) -> Int32
-pub fn[R] CstElement::transform(Self, (CstToken) -> R, (RawKind, Array[R]) -> R) -> R
-pub fn[R] CstElement::transform_fold(Self, (CstToken) -> R, (RawKind) -> R, (RawKind, R, R) -> R) -> R
+pub fn CstElement::token_count(Self, ArrayView[RawKind]) -> Int32
+pub fn[R] CstElement::transform(Self, (CstToken) -> R raise?, (RawKind, Array[R]) -> R raise?) -> R raise?
+pub fn[R] CstElement::transform_fold(Self, (CstToken) -> R raise?, (RawKind) -> R raise?, (RawKind, R, R) -> R raise?) -> R raise?
 pub impl Eq for CstElement
 pub impl Hash for CstElement
 
+#derive(@debug.Debug)
 type CstMetadataPolicy
-pub fn CstMetadataPolicy::CstMetadataPolicy(Array[RawKind], error_kind? : RawKind?, incomplete_kind? : RawKind?) -> Self
+pub fn CstMetadataPolicy::CstMetadataPolicy(ArrayView[RawKind], error_kind? : RawKind, incomplete_kind? : RawKind) -> Self
 pub fn CstMetadataPolicy::unclassified() -> Self
+pub impl Default for CstMetadataPolicy
+pub impl Eq for CstMetadataPolicy
 
 #derive(@debug.Debug)
 type CstNode
-pub fn CstNode::CstNode(RawKind, Array[CstElement], policy? : CstMetadataPolicy) -> Self raise Failure
+pub fn[K : ToRawKind] CstNode::CstNode(K, ArrayView[CstElement], policy? : CstMetadataPolicy) -> Self raise CstMetadataError
 pub fn[K : ToRawKind] CstNode::child_of_kind(Self, K) -> Self?
 pub fn CstNode::children(Self) -> Iter[Self]
 pub fn[K : ToRawKind] CstNode::children_of_kind(Self, K) -> Iter[Self]
 pub fn CstNode::deep_tokens(Self) -> Iter[CstToken]
 pub fn CstNode::elements(Self) -> ArrayView[CstElement]
-pub fn CstNode::equal(Self, Self) -> Bool
 pub fn CstNode::first_child(Self) -> Self?
 pub fn CstNode::first_token(Self) -> CstToken?
 pub fn CstNode::has_any_error(Self) -> Bool
-pub fn CstNode::hash(Self) -> Int32
-pub fn CstNode::hash_combine(Self, Hasher) -> Unit
 pub fn CstNode::kind(Self) -> RawKind
 pub fn CstNode::locate_child(Self, Int32) -> LocatedChild?
-pub fn CstNode::not_equal(Self, Self) -> Bool
 pub fn CstNode::nth_child(Self, Int32) -> Self?
 pub fn CstNode::text(Self) -> String
 pub fn CstNode::text_len(Self) -> Int32
-pub fn CstNode::to_repr(Self) -> @debug.Repr
 pub fn CstNode::token_count(Self) -> Int32
 pub fn[K : ToRawKind] CstNode::token_of_kind(Self, K) -> CstToken?
 pub fn CstNode::tokens(Self) -> Iter[CstToken]
@@ -87,29 +79,27 @@ pub impl Hash for CstNode
 
 #derive(@debug.Debug)
 type CstToken
-pub fn CstToken::CstToken(RawKind, StringView) -> Self
+pub fn[K : ToRawKind] CstToken::CstToken(K, StringView) -> Self
 pub fn CstToken::end_offset(Self) -> Int32
-pub fn CstToken::equal(Self, Self) -> Bool
-pub fn CstToken::hash(Self) -> Int32
-pub fn CstToken::hash_combine(Self, Hasher) -> Unit
 pub fn CstToken::is_source_backed(Self) -> Bool
 pub fn CstToken::kind(Self) -> RawKind
-pub fn CstToken::not_equal(Self, Self) -> Bool
 pub fn CstToken::start_offset(Self) -> Int32
 pub fn CstToken::text(Self) -> StringView
 pub fn CstToken::text_len(Self) -> Int32
-pub fn CstToken::to_repr(Self) -> @debug.Repr
 pub fn CstToken::unsafe_backing_source(Self) -> String
 pub impl Eq for CstToken
 pub impl Hash for CstToken
 
-type ElementGroup
+#derive(Eq, @debug.Debug)
+pub struct ElementGroup {
+  index : Int32
+  elements : ReadOnlyArray[SyntaxElement]
+  start : Int32
+  end : Int32
+  // private fields
+}
 pub fn[K : ToRawKind] ElementGroup::child_query(Self, K) -> ElementQuery[SyntaxNode]
-pub fn ElementGroup::elements(Self) -> ArrayView[SyntaxElement]
-pub fn ElementGroup::end(Self) -> Int32
-pub fn ElementGroup::index(Self) -> Int32
 pub fn ElementGroup::is_empty(Self) -> Bool
-pub fn ElementGroup::start(Self) -> Int32
 pub fn[K : ToRawKind] ElementGroup::token_query(Self, K) -> ElementQuery[SyntaxToken]
 
 type ElementQuery[T]
@@ -149,9 +139,6 @@ pub(all) enum ProjectionShapeElement {
   TokenElement
   ChildElement
 }
-pub fn ProjectionShapeElement::equal(Self, Self) -> Bool
-pub fn ProjectionShapeElement::not_equal(Self, Self) -> Bool
-pub fn ProjectionShapeElement::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProjectionShapeExpectation {
@@ -160,35 +147,19 @@ pub(all) enum ProjectionShapeExpectation {
   ExpectedOne
   ExpectedAtLeastOne
 }
-pub fn ProjectionShapeExpectation::equal(Self, Self) -> Bool
-pub fn ProjectionShapeExpectation::not_equal(Self, Self) -> Bool
-pub fn ProjectionShapeExpectation::to_repr(Self) -> @debug.Repr
 
 #derive(Compare, Eq, Hash, @debug.Debug)
 pub(all) struct RawKind(Int32)
-pub fn RawKind::compare(Self, Self) -> Int32
-pub fn RawKind::equal(Self, Self) -> Bool
-pub fn RawKind::ge(Self, Self) -> Bool
-pub fn RawKind::gt(Self, Self) -> Bool
-pub fn RawKind::hash(Self) -> Int32
-pub fn RawKind::hash_combine(Self, Hasher) -> Unit
-pub fn RawKind::le(Self, Self) -> Bool
-pub fn RawKind::lt(Self, Self) -> Bool
-pub fn RawKind::not_equal(Self, Self) -> Bool
-pub fn RawKind::output(Self, &Logger) -> Unit
-pub fn RawKind::to_repr(Self) -> @debug.Repr
-pub fn RawKind::to_string(Self) -> String
 pub impl ToRawKind for RawKind
 pub impl Show for RawKind
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub(all) enum SyntaxElement {
   Node(SyntaxNode)
   Token(SyntaxToken)
 }
 pub fn SyntaxElement::end(Self) -> Int32
 pub fn SyntaxElement::start(Self) -> Int32
-pub fn SyntaxElement::to_repr(Self) -> @debug.Repr
 
 #derive(@debug.Debug)
 type SyntaxNode
@@ -200,10 +171,9 @@ pub fn SyntaxNode::children(Self) -> Iter[Self]
 pub fn[K : ToRawKind] SyntaxNode::children_of_kind(Self, K) -> Iter[Self]
 pub fn SyntaxNode::cst_node(Self) -> CstNode
 pub fn SyntaxNode::deep_tokens(Self) -> Iter[SyntaxToken]
-pub fn[K : ToRawKind] SyntaxNode::element_groups_by(Self, K, trivia_kind? : RawKind?) -> Array[ElementGroup]
+pub fn[K : ToRawKind] SyntaxNode::element_groups_by(Self, K, trivia_kind? : RawKind) -> Array[ElementGroup]
 pub fn SyntaxNode::elements(Self) -> Iter[SyntaxElement]
 pub fn SyntaxNode::end(Self) -> Int32
-pub fn SyntaxNode::equal(Self, Self) -> Bool
 pub fn SyntaxNode::find_at(Self, Int32) -> Self
 pub fn SyntaxNode::find_at_checked(Self, Int32) -> Self?
 pub fn SyntaxNode::first_child(Self) -> Self?
@@ -211,17 +181,12 @@ pub fn SyntaxNode::first_token(Self) -> SyntaxToken?
 pub fn SyntaxNode::has_any_error(Self) -> Bool
 pub fn[K : ToRawKind] SyntaxNode::is_error(Self, K) -> Bool
 pub fn SyntaxNode::kind(Self) -> RawKind
-pub fn SyntaxNode::nodes_and_tokens(Self, trivia_kind? : RawKind?) -> (Array[Self], Array[SyntaxToken])
-pub fn SyntaxNode::not_equal(Self, Self) -> Bool
+pub fn SyntaxNode::nodes_and_tokens(Self, trivia_kind? : RawKind) -> (Array[Self], Array[SyntaxToken])
 pub fn SyntaxNode::nth_child(Self, Int32) -> Self?
-pub fn SyntaxNode::output(Self, &Logger) -> Unit
 pub fn SyntaxNode::parent(Self) -> Self?
 pub fn SyntaxNode::start(Self) -> Int32
 pub fn SyntaxNode::text(Self) -> String
-pub fn SyntaxNode::tight_span(Self, trivia_kind? : RawKind?) -> (Int32, Int32)
-pub fn SyntaxNode::to_json(Self) -> @json.Json
-pub fn SyntaxNode::to_repr(Self) -> @debug.Repr
-pub fn SyntaxNode::to_string(Self) -> String
+pub fn SyntaxNode::tight_span(Self, trivia_kind? : RawKind) -> (Int32, Int32)
 pub fn SyntaxNode::token_at_offset(Self, Int32) -> TokenAtOffset
 pub fn[K : ToRawKind] SyntaxNode::token_of_kind(Self, K) -> SyntaxToken?
 pub fn[K : ToRawKind] SyntaxNode::token_query(Self, K) -> ElementQuery[SyntaxToken]
@@ -231,25 +196,21 @@ pub impl Eq for SyntaxNode
 pub impl Show for SyntaxNode
 pub impl @json.ToJson for SyntaxNode
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 type SyntaxToken
 pub fn SyntaxToken::SyntaxToken(CstToken, Int32) -> Self
 pub fn SyntaxToken::end(Self) -> Int32
 pub fn SyntaxToken::kind(Self) -> RawKind
-pub fn SyntaxToken::output(Self, &Logger) -> Unit
 pub fn SyntaxToken::start(Self) -> Int32
 pub fn SyntaxToken::text(Self) -> StringView
-pub fn SyntaxToken::to_repr(Self) -> @debug.Repr
-pub fn SyntaxToken::to_string(Self) -> String
 pub impl Show for SyntaxToken
 
-#derive(@debug.Debug)
+#derive(Eq, @debug.Debug)
 pub enum TokenAtOffset {
   None
   Single(SyntaxToken)
   Between(SyntaxToken, SyntaxToken)
 }
-pub fn TokenAtOffset::to_repr(Self) -> @debug.Repr
 
 type TreeBuilder
 pub fn[K : ToRawKind] TreeBuilder::TreeBuilder(K, policy~ : CstMetadataPolicy, interning? : Interning) -> Self
@@ -284,9 +245,9 @@ pub(open) trait IsTrivia {
 }
 
 pub(open) trait SyntaxMutVisitor {
-  fn enter_node(Self, SyntaxNode) -> Bool
-  fn exit_node(Self, SyntaxNode) -> Unit
-  fn visit_token(Self, SyntaxToken) -> Unit
+  fn enter_node(Self, SyntaxNode) -> Bool = _
+  fn exit_node(Self, SyntaxNode) -> Unit = _
+  fn visit_token(Self, SyntaxToken) -> Unit = _
 }
 
 pub(open) trait ToRawKind {

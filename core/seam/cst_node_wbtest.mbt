@@ -132,8 +132,8 @@ test "has_any_error detects error node kind" {
   let error_token_kind = RawKind(12)
   let policy = CstMetadataPolicy(
     [],
-    error_kind=Some(error_node_kind),
-    incomplete_kind=Some(error_token_kind),
+    error_kind=error_node_kind,
+    incomplete_kind=error_token_kind,
   )
   let err = CstNode(error_node_kind, [], policy~)
   inspect(err.has_any_error(), content="true")
@@ -145,8 +145,8 @@ test "has_any_error returns false for clean node" {
   let error_token_kind = RawKind(12)
   let policy = CstMetadataPolicy(
     [],
-    error_kind=Some(error_node_kind),
-    incomplete_kind=Some(error_token_kind),
+    error_kind=error_node_kind,
+    incomplete_kind=error_token_kind,
   )
   let clean = CstNode(RawKind(22), [], policy~)
   inspect(clean.has_any_error(), content="false")

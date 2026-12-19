@@ -39,7 +39,11 @@ struct CstToken {
 
 ///|
 /// Create a CstToken. Hash is computed from kind and text.
-pub fn CstToken::CstToken(kind : RawKind, text : StringView) -> CstToken {
+pub fn[K : ToRawKind] CstToken::CstToken(
+  kind : K,
+  text : StringView,
+) -> CstToken {
+  let kind = kind.to_raw()
   let RawKind(k) = kind
   let h = combine_hash(combine_hash(k, string_hash(text)), 1)
   let start = text.start_offset()
@@ -270,12 +274,12 @@ struct CstNode {
 /// The child array is copied before it is retained. Every node child must use
 /// an equivalent metadata policy. Defaults to `CstMetadataPolicy::unclassified()`
 /// when `policy` is omitted.
-pub fn CstNode::CstNode(
-  kind : RawKind,
-  children : Array[CstElement],
+pub fn[K : ToRawKind] CstNode::CstNode(
+  kind : K,
+  children : ArrayView[CstElement],
   policy~ : CstMetadataPolicy = CstMetadataPolicy::unclassified(),
-) -> CstNode raise Failure {
-  CstNode::new_owned(kind, children.copy(), policy~)
+) -> CstNode raise CstMetadataError {
+  CstNode::new_owned(kind.to_raw(), children.to_owned(), policy~)
 }
 
 ///|
@@ -361,7 +365,7 @@ fn CstNode::new_owned(
   kind : RawKind,
   children : Array[CstElement],
   policy~ : CstMetadataPolicy,
-) -> CstNode raise Failure {
+) -> CstNode raise CstMetadataError {
   let RawKind(k) = kind
   let is_unclassified = physical_equal(
     policy,
@@ -404,7 +408,7 @@ fn CstNode::new_owned(
       }
       Node(n) => {
         if !physical_equal(n.policy, policy) && !policy_equal(n.policy, policy) {
-          fail("CstNode: child metadata policy mismatch")
+          raise CstMetadataError::PolicyMismatch
         }
         if detached && !n.detached {
           detached = false
@@ -794,48 +798,6 @@ pub fn CstNode::first_token(self : CstNode) -> CstToken? {
 }
 
 ///|
-pub extend RawKind with Eq::{not_equal, equal}
-
-///|
-pub extend RawKind with Hash::{hash, hash_combine}
-
-///|
 pub impl ToRawKind for RawKind with fn to_raw(self) {
   self
 }
-
-///|
-pub extend RawKind with Compare::{lt, le, ge, compare, gt}
-
-///|
-pub extend RawKind with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend RawKind with Show::{to_string, output}
-
-///|
-pub extend CstToken with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend CstToken with Eq::{not_equal, equal}
-
-///|
-pub extend CstToken with Hash::{hash, hash_combine}
-
-///|
-pub extend CstElement with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend CstElement with Eq::{not_equal, equal}
-
-///|
-pub extend CstElement with Hash::{hash, hash_combine}
-
-///|
-pub extend CstNode with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend CstNode with Eq::{not_equal, equal}
-
-///|
-pub extend CstNode with Hash::{hash, hash_combine}

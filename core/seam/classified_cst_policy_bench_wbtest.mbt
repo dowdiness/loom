@@ -7,8 +7,8 @@ test "classified CST: package-owned construction from 32 token children" (
 ) {
   let policy = CstMetadataPolicy(
     [RawKind(1), RawKind(2), RawKind(3)],
-    error_kind=Some(RawKind(4)),
-    incomplete_kind=Some(RawKind(5)),
+    error_kind=RawKind(4),
+    incomplete_kind=RawKind(5),
   )
   let children = core_ownership_children_32()
   b.bench(fn() {
@@ -22,8 +22,8 @@ test "classified CST: package-owned construction from 32 node children" (
 ) {
   let policy = CstMetadataPolicy(
     [RawKind(1), RawKind(2), RawKind(3)],
-    error_kind=Some(RawKind(4)),
-    incomplete_kind=Some(RawKind(5)),
+    error_kind=RawKind(4),
+    incomplete_kind=RawKind(5),
   )
   let leaf = try! CstNode::new_owned(
     RawKind(21),

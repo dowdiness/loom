@@ -9,11 +9,16 @@
 /// separator), or previous separator end to parent end (trailing) — positions
 /// raw element arrays cannot reconstruct after the walk discards the
 /// separators.
-struct ElementGroup {
-  node_kind : RawKind
+#derive(Debug, Eq)
+pub struct ElementGroup {
+  priv node_kind : RawKind
+  /// Zero-based position of this group among the N+1 slots of its parent walk.
   index : Int32
-  elements : Array[SyntaxElement]
+  /// Elements of this group in source order (never separator or trivia tokens).
+  elements : ReadOnlyArray[SyntaxElement]
+  /// Absolute start of the group span (element extent, or slot span when empty).
   start : Int32
+  /// Absolute end of the group span (element extent, or slot span when empty).
   end : Int32
 }
 
@@ -32,34 +37,13 @@ fn ElementGroup::ElementGroup(
   } else {
     (elements[0].start(), elements[elements.length() - 1].end())
   }
-  { node_kind, index, elements, start, end, }
-}
-
-///|
-/// Zero-based position of this group among the N+1 slots of its parent walk.
-pub fn ElementGroup::index(self : ElementGroup) -> Int32 {
-  self.index
-}
-
-///|
-/// Elements of this group in source order (never separator or trivia tokens),
-/// as a read-only view: the wrapper's job is to keep `elements` consistent
-/// with the slot span computed at construction, so the backing array is not
-/// exposed for mutation.
-pub fn ElementGroup::elements(self : ElementGroup) -> ArrayView[SyntaxElement] {
-  self.elements[:]
-}
-
-///|
-/// Absolute start of the group span (element extent, or slot span when empty).
-pub fn ElementGroup::start(self : ElementGroup) -> Int32 {
-  self.start
-}
-
-///|
-/// Absolute end of the group span (element extent, or slot span when empty).
-pub fn ElementGroup::end(self : ElementGroup) -> Int32 {
-  self.end
+  {
+    node_kind,
+    index,
+    elements: ReadOnlyArray::from_array(elements),
+    start,
+    end,
+  }
 }
 
 ///|
@@ -83,7 +67,7 @@ pub fn ElementGroup::is_empty(self : ElementGroup) -> Bool {
 pub fn[K : ToRawKind] SyntaxNode::element_groups_by(
   self : SyntaxNode,
   separator : K,
-  trivia_kind~ : RawKind? = None,
+  trivia_kind? : RawKind,
 ) -> Array[ElementGroup] {
   let sep_raw = separator.to_raw()
   let node_kind = self.kind()

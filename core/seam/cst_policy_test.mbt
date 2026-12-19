@@ -1,25 +1,25 @@
 ///|
 test "CstNode public construction copies children and exposes read-only metadata" {
-  let policy = @seam.CstMetadataPolicy([RawKind(2)])
+  let policy = @seam.CstMetadataPolicy([@seam.RawKind(2)])
   let children : Array[@seam.CstElement] = [
-    Token(@seam.CstToken::CstToken(RawKind(1), "x")),
+    Token(@seam.CstToken::CstToken(@seam.RawKind(1), "x")),
   ]
-  let node = @seam.CstNode(RawKind(10), children, policy~)
-  children[0] = Token(@seam.CstToken::CstToken(RawKind(2), " "))
-  assert_eq(node.kind(), RawKind(10))
+  let node = @seam.CstNode(@seam.RawKind(10), children, policy~)
+  children[0] = Token(@seam.CstToken::CstToken(@seam.RawKind(2), " "))
+  assert_eq(node.kind(), @seam.RawKind(10))
   assert_eq(node.text_len(), 1)
   assert_eq(node.token_count(), 1)
   assert_false(node.has_any_error())
   assert_eq(node.elements().length(), 1)
-  assert_eq(node.elements()[0].kind(), RawKind(1))
+  assert_eq(node.elements()[0].kind(), @seam.RawKind(1))
 }
 
 ///|
 fn expect_policy_failure(run : () -> Unit raise) -> Unit raise {
   let mut caught = false
   try run() catch {
-    Failure::Failure(_) => caught = true
-    _ => fail("expected policy mismatch Failure")
+    @seam.CstMetadataError::PolicyMismatch => caught = true
+    _ => fail("expected CstMetadataError::PolicyMismatch")
   } noraise {
     _ => ()
   }
@@ -28,24 +28,24 @@ fn expect_policy_failure(run : () -> Unit raise) -> Unit raise {
 
 ///|
 test "equivalent policies compose while role-swapped policies fail" {
-  let error_kind : @seam.RawKind = RawKind(90)
-  let incomplete_kind : @seam.RawKind = RawKind(91)
+  let error_kind : @seam.RawKind = @seam.RawKind(90)
+  let incomplete_kind : @seam.RawKind = @seam.RawKind(91)
   let child_policy = @seam.CstMetadataPolicy(
-    [RawKind(3), RawKind(1), RawKind(3)],
-    error_kind=Some(error_kind),
-    incomplete_kind=Some(incomplete_kind),
+    [@seam.RawKind(3), @seam.RawKind(1), @seam.RawKind(3)],
+    error_kind~,
+    incomplete_kind~,
   )
   let equivalent = @seam.CstMetadataPolicy(
-    [RawKind(1), RawKind(3)],
-    error_kind=Some(error_kind),
-    incomplete_kind=Some(incomplete_kind),
+    [@seam.RawKind(1), @seam.RawKind(3)],
+    error_kind~,
+    incomplete_kind~,
   )
   let swapped = @seam.CstMetadataPolicy(
-    [RawKind(1), RawKind(3)],
-    error_kind=Some(incomplete_kind),
-    incomplete_kind=Some(error_kind),
+    [@seam.RawKind(1), @seam.RawKind(3)],
+    error_kind=incomplete_kind,
+    incomplete_kind=error_kind,
   )
-  let child = @seam.CstNode(RawKind(2), [], policy=child_policy)
+  let child = @seam.CstNode(@seam.RawKind(2), [], policy=child_policy)
   let parent = @seam.CstNode(
     @seam.RawKind(1),
     [@seam.CstElement::Node(child)],
@@ -54,20 +54,20 @@ test "equivalent policies compose while role-swapped policies fail" {
   assert_eq(parent.elements().length(), 1)
   expect_policy_failure(() => {
     let _ = @seam.CstNode(
-      RawKind(1),
+      @seam.RawKind(1),
       [@seam.CstElement::Node(child)],
       policy=swapped,
     )
   })
-  assert_eq(child.kind(), RawKind(2))
+  assert_eq(child.kind(), @seam.RawKind(2))
 }
 
 ///|
 test "trivia and error classification axes overlap" {
-  let signal : @seam.RawKind = RawKind(7)
-  let policy = @seam.CstMetadataPolicy([signal], error_kind=Some(signal))
+  let signal : @seam.RawKind = @seam.RawKind(7)
+  let policy = @seam.CstMetadataPolicy([signal], error_kind=signal)
   let node = @seam.CstNode(
-    RawKind(1),
+    @seam.RawKind(1),
     [@seam.CstElement::Token(@seam.CstToken::CstToken(signal, "?"))],
     policy~,
   )
@@ -77,14 +77,14 @@ test "trivia and error classification axes overlap" {
 
 ///|
 test "replacement and map preserve the receiver metadata domain" {
-  let receiver_policy = @seam.CstMetadataPolicy([RawKind(8)])
-  let foreign_policy = @seam.CstMetadataPolicy([RawKind(9)])
+  let receiver_policy = @seam.CstMetadataPolicy([@seam.RawKind(8)])
+  let foreign_policy = @seam.CstMetadataPolicy([@seam.RawKind(9)])
   let receiver = @seam.CstNode(
-    RawKind(1),
-    [@seam.CstElement::Token(@seam.CstToken::CstToken(RawKind(2), "x"))],
+    @seam.RawKind(1),
+    [@seam.CstElement::Token(@seam.CstToken::CstToken(@seam.RawKind(2), "x"))],
     policy=receiver_policy,
   )
-  let foreign = @seam.CstNode(RawKind(3), [], policy=foreign_policy)
+  let foreign = @seam.CstNode(@seam.RawKind(3), [], policy=foreign_policy)
   expect_policy_failure(() => {
     let _ = @seam.CstElement::Node(receiver).map(_ => {
       @seam.CstElement::Node(foreign)
