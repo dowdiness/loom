@@ -45,7 +45,7 @@ fn[M, R] AnalysisState::revision(self : AnalysisState[M, R]) -> Int32 {
 ///   positions through them in order rather than through their `compose()`,
 ///   which can merge a deleted element's range with a survivor's.
 /// - `Unavailable`: no ordered history relates the two sources, because of
-///   `replace_source` or because more than `MAX_TRANSITION_HISTORY` (256)
+///   `replace_source` or because more than `MAX_RECORDED_EDITS` (256)
 ///   transitions happened without an accepted evaluation. Positions in the
 ///   last accepted snapshot carry no information about the current source.
 #derive(Eq, @debug.Debug)
@@ -55,12 +55,9 @@ pub(all) enum SourceTransition {
 }
 
 ///|
-const MAX_TRANSITION_HISTORY : Int32 = 256
-
-///|
 /// Return the ordered sequence of recorded `ChangeSet` transitions from
 /// `baseline` to `current`, or `None` if transition history is unavailable
-/// (across `replace_source`, after exceeding `MAX_TRANSITION_HISTORY`, before
+/// (across `replace_source`, after exceeding `MAX_RECORDED_EDITS`, before
 /// any `SemanticWatch` was attached, or when either snapshot belongs to another
 /// document).
 ///
@@ -77,17 +74,7 @@ pub fn ReactiveParser::history_since(
   guard baseline.source_id == source_id && current.source_id == source_id else {
     return None
   }
-  if baseline.revision == current.revision {
-    return Some([])
-  }
-  let start_idx = baseline.revision - self.history_base_revision
-  let end_idx = current.revision - self.history_base_revision
-  if start_idx >= 0 && end_idx > start_idx && end_idx <= self.history.length() {
-    return Some(
-      Array::makei(end_idx - start_idx, i => self.history[start_idx + i]),
-    )
-  }
-  None
+  self.edit_log.between(from=baseline.revision, to=current.revision)
 }
 
 ///|
@@ -100,9 +87,7 @@ struct ReactiveParser {
   source_view : @cells.Derived[String]
   mut syntax_view : @cells.Derived[@seam.SyntaxNode]
   diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
-  mut history_base_revision : Int32
-  history : @deque.Deque[@text_change.ChangeSet]
-  mut has_watchers : Bool
+  edit_log : EditLog
 }
 
 ///|
@@ -147,9 +132,7 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
     source_view,
     syntax_view,
     diagnostics_view,
-    history_base_revision: initial.revision,
-    history: @deque.Deque([]),
-    has_watchers: false,
+    edit_log: EditLog(),
   }
 }
 
@@ -209,17 +192,9 @@ pub fn ReactiveParser::apply_changes(
   self : ReactiveParser,
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch {
-  let prev_rev = self.parser.snapshot().revision
+  let from_revision = self.parser.snapshot().revision
   let next = self.parser.apply_changes(changes)
-  if self.has_watchers {
-    if self.history.is_empty() {
-      self.history_base_revision = prev_rev
-    } else if self.history.length() >= MAX_TRANSITION_HISTORY {
-      ignore(self.history.pop_front())
-      self.history_base_revision += 1
-    }
-    self.history.push_back(changes)
-  }
+  self.edit_log.record(changes, from_revision~)
   self.rt.batch(() => self.snapshot_input.set(next))
 }
 
@@ -229,8 +204,7 @@ pub fn ReactiveParser::replace_source(
   source : String,
 ) -> Unit {
   let next = self.parser.replace_source(source)
-  self.history.clear()
-  self.history_base_revision = next.revision
+  self.edit_log.restart(after_revision=next.revision)
   self.rt.batch(() => self.snapshot_input.set(next))
 }
 
@@ -282,11 +256,7 @@ pub fn[M, R] ReactiveParser::watch_semantic(
     R,
   ],
 ) -> SemanticWatch[M, R] {
-  if !self.has_watchers {
-    self.has_watchers = true
-    self.history.clear()
-    self.history_base_revision = self.parser.snapshot().revision
-  }
+  self.edit_log.start_recording(after_revision=self.parser.snapshot().revision)
   { owner: self, evaluate_fn: evaluate, accepted: None, last_observed: None, }
 }
 

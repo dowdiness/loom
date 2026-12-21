@@ -1,0 +1,72 @@
+///|
+/// How many consecutive edits the log keeps. Older edits are forgotten, and a
+/// range that reaches past them is reported as unrecorded.
+const MAX_RECORDED_EDITS : Int32 = 256
+
+///|
+/// Ordered `ChangeSet`s applied to one parser, kept only while someone needs
+/// them. Edit `i` of `edits` moves the source from revision
+/// `first_revision + i` to `first_revision + i + 1`.
+priv struct EditLog {
+  mut recording : Bool
+  mut first_revision : Int32
+  edits : @deque.Deque[@text_change.ChangeSet]
+}
+
+///|
+fn EditLog::EditLog() -> EditLog {
+  { recording: false, first_revision: 0, edits: @deque.Deque([]), }
+}
+
+///|
+/// Begin recording edits made after `after_revision`; no-op if already recording.
+fn EditLog::start_recording(self : EditLog, after_revision~ : Int32) -> Unit {
+  if !self.recording {
+    self.recording = true
+    self.restart(after_revision~)
+  }
+}
+
+///|
+/// Forget every recorded edit; the next edit starts from `after_revision`.
+fn EditLog::restart(self : EditLog, after_revision~ : Int32) -> Unit {
+  self.edits.clear()
+  self.first_revision = after_revision
+}
+
+///|
+/// Record the edit that moved the source from `from_revision` to the next
+/// revision. Does nothing while not recording.
+fn EditLog::record(
+  self : EditLog,
+  edit : @text_change.ChangeSet,
+  from_revision~ : Int32,
+) -> Unit {
+  guard self.recording else { return }
+  if self.edits.is_empty() {
+    self.first_revision = from_revision
+  } else if self.edits.length() >= MAX_RECORDED_EDITS {
+    ignore(self.edits.pop_front())
+    self.first_revision += 1
+  }
+  self.edits.push_back(edit)
+}
+
+///|
+/// The recorded edits leading from revision `from` to revision `to`, in order,
+/// or `None` when any of them was never recorded or has been forgotten.
+fn EditLog::between(
+  self : EditLog,
+  from~ : Int32,
+  to~ : Int32,
+) -> Array[@text_change.ChangeSet]? {
+  if from == to {
+    return Some([])
+  }
+  let first = from - self.first_revision
+  let end = to - self.first_revision
+  guard first >= 0 && end > first && end <= self.edits.length() else {
+    return None
+  }
+  Some(Array::makei(end - first, i => self.edits[first + i]))
+}
