@@ -20,6 +20,28 @@ pub fn ReactiveParser::edits_between(
 }
 
 ///|
+/// An isolated speculative parse produced by `ReactiveParser::preview_changes`.
+///
+/// Parses the candidate `ChangeSet` once so any number of attached `LastGood`
+/// handles can evaluate the same candidate via `LastGood::evaluate` without
+/// re-parsing, and cannot be passed to committed-history APIs such as
+/// `ReactiveParser::edits_between`.
+pub struct Preview {
+  priv parser : ReactiveParser
+  parse : @loom.ParsePreview
+  changes : @text_change.ChangeSet
+}
+
+///|
+/// Resolve the source owned by this preview.
+pub impl @diagnostic.SourceResolver for Preview with fn resolve_source(
+  self,
+  source_id,
+) {
+  @diagnostic.SourceResolver::resolve_source(self.parse, source_id)
+}
+
+///|
 /// Reactive wrapper owning a `@loom.Parser` exclusively and publishing `@incr` cells.
 struct ReactiveParser {
   parser : @loom.Parser
@@ -33,8 +55,8 @@ struct ReactiveParser {
   /// Attached `LastGood` handles, settled in attachment order on every edit.
   mut handles : Array[HandleRegistration]
   mut next_handle_token : Int32
-  /// True while an edit or attachment is parsing, running analyzers or
-  /// publishing; re-entering the parser then is a programming error.
+  /// True while an edit, preview, or attachment is parsing, running analyzers
+  /// or publishing; re-entering the parser then is a programming error.
   mut updating : Bool
 }
 
@@ -149,14 +171,32 @@ pub fn ReactiveParser::apply_changes(
   self : ReactiveParser,
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch {
-  self.begin_update("ReactiveParser::apply_changes")
-  defer {
-    self.updating = false
-  }
-  let from_revision = self.parser.snapshot().revision
-  let next = self.parser.apply_changes(changes)
-  self.edit_log.record(changes, from_revision~)
-  self.settle_and_publish(next)
+  self.with_update_guard("ReactiveParser::apply_changes", () => {
+    let from_revision = self.parser.snapshot().revision
+    let next = self.parser.apply_changes(changes)
+    self.edit_log.record(changes, from_revision~)
+    self.settle_and_publish(next)
+  })
+}
+
+///|
+/// Parse `changes` against the current source without recording edit history,
+/// settling `LastGood` handles, or publishing to reactive cells.
+///
+/// Pass the returned `Preview` to `LastGood::evaluate` on any attached handle
+/// to evaluate semantic models against the same parsed candidate without
+/// re-parsing.
+///
+/// Raises `@loom.SourceMismatch` when `changes` does not match the current
+/// source. Aborts when called while this parser is updating.
+pub fn ReactiveParser::preview_changes(
+  self : ReactiveParser,
+  changes : @text_change.ChangeSet,
+) -> Preview raise @loom.SourceMismatch {
+  self.with_update_guard("ReactiveParser::preview_changes", () => {
+    let parse = self.parser.preview_changes(changes)
+    { parser: self, parse, changes, }
+  })
 }
 
 ///|
@@ -168,13 +208,11 @@ pub fn ReactiveParser::replace_source(
   self : ReactiveParser,
   source : String,
 ) -> Unit {
-  self.begin_update("ReactiveParser::replace_source")
-  defer {
-    self.updating = false
-  }
-  let next = self.parser.replace_source(source)
-  self.edit_log.restart(after_revision=next.revision)
-  self.settle_and_publish(next)
+  self.with_update_guard("ReactiveParser::replace_source", () => {
+    let next = self.parser.replace_source(source)
+    self.edit_log.restart(after_revision=next.revision)
+    self.settle_and_publish(next)
+  })
 }
 
 ///|

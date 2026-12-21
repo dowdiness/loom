@@ -21,16 +21,15 @@ pub enum GraphState {
 }
 
 ///|
-/// Judge one parsed snapshot: reject parser or projection failures, otherwise
+/// Judge one parsed candidate: reject parser or projection failures, otherwise
 /// build the graph model, carrying node IDs over from the last accepted one.
 fn analyze_graph(
   candidate : @reactive.Candidate[GraphModel],
 ) -> @reactive.Verdict[GraphModel, GraphRejection] {
-  let snapshot = candidate.snapshot
-  guard snapshot.diagnostics.is_empty() else {
-    Reject(Parser(snapshot.diagnostics))
+  guard candidate.diagnostics.is_empty() else {
+    Reject(Parser(candidate.diagnostics))
   }
-  match project_graph_raw(snapshot.source, snapshot.syntax) {
+  match project_graph_raw(candidate.source, candidate.syntax) {
     Err(messages) =>
       Reject(Projection(ReadOnlyArray::from_iter(messages.iter())))
     Ok(raw) =>
@@ -100,6 +99,24 @@ pub fn LiveGraph::state(self : LiveGraph) -> GraphState {
     @reactive.ModelState::Accepted(accepted) => Current(accepted.model.doc)
     @reactive.ModelState::Rejected(reason~, last_accepted~, ..) =>
       Rejected(reason~, last_good=last_accepted.map(a => a.model.doc))
+  }
+}
+
+///|
+/// Evaluate `changes` against this live graph without committing or mutating
+/// committed syntax, `state()`, or node identity baselines.
+pub fn LiveGraph::preview_changes(
+  self : LiveGraph,
+  changes : @text_change.ChangeSet,
+) -> GraphState raise @loom.SourceMismatch {
+  let preview = self.parser.preview_changes(changes)
+  match self.graph.evaluate(preview) {
+    Accept(model) => Current(model.doc)
+    Reject(reason) =>
+      Rejected(
+        reason~,
+        last_good=self.graph.state().last_accepted().map(a => a.model.doc),
+      )
   }
 }
 

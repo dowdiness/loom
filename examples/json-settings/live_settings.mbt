@@ -23,17 +23,16 @@ pub enum SettingsState {
 }
 
 ///|
-/// Judge one parsed snapshot: reject parser or projection failures, otherwise
+/// Judge one parsed candidate: reject parser or projection failures, otherwise
 /// build the settings model, carrying setting IDs over from the last accepted
 /// one.
 fn analyze_settings(
   candidate : @reactive.Candidate[SettingsModel],
 ) -> @reactive.Verdict[SettingsModel, SettingsRejection] {
-  let snapshot = candidate.snapshot
-  guard snapshot.diagnostics.is_empty() else {
-    Reject(Parser(snapshot.diagnostics))
+  guard candidate.diagnostics.is_empty() else {
+    Reject(Parser(candidate.diagnostics))
   }
-  match project_settings(snapshot.syntax) {
+  match project_settings(candidate.syntax) {
     Err(messages) =>
       Reject(Projection(ReadOnlyArray::from_iter(messages.iter())))
     Ok(raws) =>

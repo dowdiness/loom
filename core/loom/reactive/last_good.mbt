@@ -7,7 +7,7 @@ pub struct AcceptedModel[Model] {
 }
 
 ///|
-/// The analyzer's judgement of one candidate snapshot.
+/// The analyzer's judgement of one candidate parse.
 #derive(Eq, @debug.Debug)
 pub(all) enum Verdict[Model, Reason] {
   Accept(Model)
@@ -15,7 +15,7 @@ pub(all) enum Verdict[Model, Reason] {
 }
 
 ///|
-/// The outcome of analyzing the parser's latest snapshot.
+/// The outcome of analyzing the parser's latest committed snapshot.
 ///
 /// - `Accepted(accepted)`: the latest snapshot produced `accepted`.
 /// - `Rejected(reason~, snapshot~, last_accepted~)`: the analyzer rejected
@@ -63,21 +63,37 @@ pub(all) enum EditHistory {
 }
 
 ///|
-/// Everything an analyzer needs to judge one snapshot.
+/// Everything an analyzer needs to judge one parsed source (committed or
+/// previewed) without depending on parser revisions or reuse telemetry.
 #derive(Eq, @debug.Debug)
 pub struct Candidate[Model] {
-  /// The snapshot to judge.
-  snapshot : @loom.ParseSnapshot
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : @loom.DiagnosticSet
   /// The most recent accepted model, if any.
   last_accepted : AcceptedModel[Model]?
-  /// The edits from `last_accepted`'s snapshot to `snapshot`.
+  /// The edits from `last_accepted`'s snapshot to this candidate.
   edits : EditHistory
 }
 
 ///|
-/// Judges a candidate snapshot: `Accept` a freshly built model or `Reject` the
-/// snapshot with a reason. It must not mutate `candidate.last_accepted`, and
-/// must not edit, attach to or detach from the parser that is settling it.
+/// Resolve the source owned by this candidate.
+pub impl[Model] @diagnostic.SourceResolver for Candidate[Model] with fn resolve_source(
+  self,
+  source_id,
+) {
+  guard source_id == self.source_id else { return None }
+  Some(@diagnostic.SourceSnapshot(source_id.0, self.source))
+}
+
+///|
+/// Judges a candidate parse: `Accept` a freshly built model or `Reject` the
+/// candidate with a reason. Keep it pure with respect to external state: do not
+/// mutate `candidate.last_accepted` or capture mutable counters/ID generators
+/// outside `Model` (carry them inside `Model` so discarded
+/// `LastGood::evaluate` previews cannot affect future commits), and do not
+/// edit, attach to or detach from the parser that is settling it.
 pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
 
 ///|
@@ -88,6 +104,7 @@ struct LastGood[Model, Reason] {
   /// The parser this handle is attached to; `None` once detached.
   mut parser : ReactiveParser?
   token : Int32
+  analyze : Analyzer[Model, Reason]
   mut state : ModelState[Model, Reason]
 }
 
@@ -112,20 +129,16 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
   self : ReactiveParser,
   analyze : Analyzer[Model, Reason],
 ) -> LastGood[Model, Reason] {
-  let initial = {
-    self.begin_update("ReactiveParser::keep_last_good")
-    defer {
-      self.updating = false
-    }
+  let initial = self.with_update_guard("ReactiveParser::keep_last_good", () => {
     let snapshot = self.parser.snapshot()
     if self.handles.is_empty() {
       self.edit_log.start_recording(after_revision=snapshot.revision)
     }
     judge(analyze, snapshot, last_accepted=None, edits=Recorded([]))
-  }
+  })
   let token = self.next_handle_token
   self.next_handle_token += 1
-  let handle = { parser: Some(self), token, state: initial, }
+  let handle = { parser: Some(self), token, analyze, state: initial, }
   self.handles.push({
     token,
     prepare: (parser, snapshot) => {
@@ -143,14 +156,22 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
 }
 
 ///|
-/// Run the analyzer on one candidate and turn its verdict into a state.
+/// Run the analyzer on one committed snapshot and turn its verdict into a state.
 fn[Model, Reason] judge(
   analyze : Analyzer[Model, Reason],
   snapshot : @loom.ParseSnapshot,
   last_accepted~ : AcceptedModel[Model]?,
   edits~ : EditHistory,
 ) -> ModelState[Model, Reason] {
-  match analyze({ snapshot, last_accepted, edits, }) {
+  match
+    analyze({
+      source_id: snapshot.source_id,
+      source: snapshot.source,
+      syntax: snapshot.syntax,
+      diagnostics: snapshot.diagnostics,
+      last_accepted,
+      edits,
+    }) {
     Accept(model) => Accepted({ model, snapshot, })
     Reject(reason) => Rejected(reason~, snapshot~, last_accepted~)
   }
@@ -163,6 +184,57 @@ pub fn[Model, Reason] LastGood::state(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason] {
   self.state
+}
+
+///|
+/// Evaluate a `Preview` against this handle's current baseline without
+/// mutating committed parser state, `state()`, `last_accepted`, edit history,
+/// or reactive observers.
+///
+/// Multiple `LastGood` handles attached to the same `ReactiveParser` can
+/// evaluate the same `Preview` without re-parsing.
+///
+/// Aborts if this handle has been detached, if `preview` belongs to a
+/// different parser, if the parser has advanced since `preview` was created,
+/// or while the parser is updating.
+pub fn[Model, Reason] LastGood::evaluate(
+  self : LastGood[Model, Reason],
+  preview : Preview,
+) -> Verdict[Model, Reason] {
+  guard self.parser is Some(parser) else {
+    abort("LastGood::evaluate was called after LastGood::detach")
+  }
+  guard physical_equal(parser, preview.parser) else {
+    abort(
+      "LastGood::evaluate received a Preview from a different ReactiveParser",
+    )
+  }
+  parser.with_update_guard("LastGood::evaluate", () => {
+    let committed = parser.parser.snapshot()
+    guard committed.revision == preview.parse.base_revision else {
+      abort(
+        "LastGood::evaluate received a stale Preview (base revision \{preview.parse.base_revision}, current revision \{committed.revision})",
+      )
+    }
+    let last_accepted = self.state.last_accepted()
+    let edits = match last_accepted {
+      Some(accepted) =>
+        parser.edit_log.between_with_pending(
+          from=accepted.snapshot.revision,
+          to=committed.revision,
+          preview.changes,
+        )
+      None => Recorded([])
+    }
+    (self.analyze)({
+      source_id: preview.parse.source_id,
+      source: preview.parse.source,
+      syntax: preview.parse.syntax,
+      diagnostics: preview.parse.diagnostics,
+      last_accepted,
+      edits,
+    })
+  })
 }
 
 ///|
@@ -196,14 +268,19 @@ fn ReactiveParser::settle_and_publish(
 }
 
 ///|
-/// Mark the parser as updating for `operation`, aborting if it already is. The
-/// caller clears `updating` with `defer` so every exit path releases it.
-fn ReactiveParser::begin_update(
+/// Run `body` while marking the parser as updating for `operation`, aborting on
+/// re-entry and releasing the flag on every normal or raising exit path.
+fn[T] ReactiveParser::with_update_guard(
   self : ReactiveParser,
   operation : String,
-) -> Unit {
+  body : () -> T raise?,
+) -> T raise? {
   self.abort_if_updating(operation)
   self.updating = true
+  defer {
+    self.updating = false
+  }
+  body()
 }
 
 ///|

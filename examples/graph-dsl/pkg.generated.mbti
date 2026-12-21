@@ -107,6 +107,7 @@ pub struct LiveGraph {
 }
 pub fn LiveGraph::LiveGraph(String, source_id? : @diagnostic.SourceId) -> Self
 pub fn LiveGraph::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
+pub fn LiveGraph::preview_changes(Self, @text_change.ChangeSet) -> GraphState raise @loom.SourceMismatch
 pub fn LiveGraph::replace_source(Self, String) -> Unit
 pub fn LiveGraph::state(Self) -> GraphState
 

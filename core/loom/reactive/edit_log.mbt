@@ -73,3 +73,41 @@ fn EditLog::between(self : EditLog, from~ : Int32, to~ : Int32) -> EditHistory {
   }
   Recorded(Array::makei(end - first, i => self.edits[first + i])[:])
 }
+
+///|
+/// The recorded edits that would lead from revision `from` across `pending`
+/// applied at revision `to`, matching `record` + `between` (including eviction
+/// at `MAX_RECORDED_EDITS`) without mutating the log.
+fn EditLog::between_with_pending(
+  self : EditLog,
+  from~ : Int32,
+  to~ : Int32,
+  pending : @text_change.ChangeSet,
+) -> EditHistory {
+  guard self.recording else { return Lost }
+  let existing = to - from
+  guard existing >= 0 else { return Lost }
+  if existing == 0 {
+    return Recorded([pending][:])
+  }
+  let effective_first = if self.edits.length() >= MAX_RECORDED_EDITS {
+    self.first_revision + 1
+  } else {
+    self.first_revision
+  }
+  let first = from - self.first_revision
+  let end = to - self.first_revision
+  guard from >= effective_first && end > first && end <= self.edits.length() else {
+    return Lost
+  }
+  let count = end - first
+  Recorded(
+    Array::makei(count + 1, i => {
+      if i < count {
+        self.edits[first + i]
+      } else {
+        pending
+      }
+    })[:],
+  )
+}

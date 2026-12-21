@@ -13,10 +13,10 @@ Syntax recovery always produces a tree, even on half-typed code. Semantic valida
 fn analyze_settings(
   candidate : @reactive.Candidate[Settings],
 ) -> @reactive.Verdict[Settings, SettingsError] {
-  guard candidate.snapshot.diagnostics.is_empty() else {
+  guard candidate.diagnostics.is_empty() else {
     Reject(SyntaxBroken)
   }
-  match build_settings(candidate.snapshot, candidate.last_accepted, candidate.edits) {
+  match build_settings(candidate.syntax, candidate.last_accepted, candidate.edits) {
     Ok(settings) => Accept(settings)
     Err(error) => Reject(error)
   }
@@ -42,7 +42,7 @@ let shown = settings.state().last_accepted()
 | Name | Meaning |
 |---|---|
 | `Analyzer[Model, Reason]` | `(Candidate[Model]) -> Verdict[Model, Reason]`: your judgement of one snapshot |
-| `Candidate[Model]` | `snapshot` to judge, the `last_accepted` model (if any), and the `edits` between them |
+| `Candidate[Model]` | `source_id`, `source`, `syntax`, and `diagnostics` to judge, the `last_accepted` model (if any), and the `edits` between them |
 | `Verdict::{Accept(model), Reject(reason)}` | what the analyzer decided |
 | `AcceptedModel[Model]` | an accepted `model` with the `snapshot` it was built from |
 | `ModelState::{Accepted(accepted), Rejected(reason~, snapshot~, last_accepted~)}` | the outcome for the latest snapshot; `last_accepted()` gives the most recent good model in both cases |
@@ -63,14 +63,14 @@ Each update runs in this order:
 
 Reactive listeners therefore never see a new snapshot paired with stale models.
 
-- **Judge the candidate, not the reactive views.** Analyzers judge `candidate.snapshot`. Inside a caller-owned `runtime().batch(...)`, the reactive views still show the previous revision until that batch commits.
+- **Judge the candidate, not the reactive views.** Analyzers judge `candidate` (`source`, `syntax`, `diagnostics`). Inside a caller-owned `runtime().batch(...)`, the reactive views still show the previous revision until that batch commits.
 - **No rollback-capable outer batches.** Do not edit the parser inside an outer batch that may roll back: `@incr` can roll back the cell, not the parser.
 - **Re-entrant calls abort.** If a lexer, grammar, analyzer, or reactive listener calls `apply_changes`, `replace_source`, `keep_last_good`, or `detach` on the parser while it is updating, the call aborts before changing anything. An update covers parsing, analysis, and publication. Reading the parser, or editing a different parser, is fine.
 - **`detach()` stops analysis.** It freezes the handle's state and is harmless to call twice. When the last handle detaches, the parser stops recording history.
 
 ## Edit History
 
-`candidate.edits` tells the analyzer how the source moved from `last_accepted`'s snapshot to `candidate.snapshot`:
+`candidate.edits` tells the analyzer how the source moved from `last_accepted`'s snapshot to `candidate`:
 
 - **`Recorded(edits)`**: every `ChangeSet` applied since the last acceptance, in order, including those of rejected candidates. It is `Recorded([])` on the first analysis. Each edit is relative to the source the previous one produced.
   - To track positions, project through the edits one at a time with `@projection.IdentityBaseline::follow_edits`, not through their `compose()`.
@@ -97,7 +97,7 @@ let baseline = match (previous_model, candidate.edits) {
 
 ## Design Rules
 
-- **Build fresh candidates**: do not mutate `candidate.last_accepted` inside the analyzer. If the new input is rejected, the old model must still be intact.
+- **Build fresh candidates**: do not mutate `candidate.last_accepted` inside the analyzer, and do not capture mutable counters or ID generators outside `Model`. Carry allocation state inside `Model` (initialized from `candidate.last_accepted`) so rejected candidates and discarded `LastGood::evaluate` previews cannot affect future commits.
 - **No `Eq` requirement**: neither `Model` nor `Reason` needs to implement `Eq`.
 - **Keep rejection separate from stale data**: never return the last accepted model disguised as a fresh `Accept`. Surface the rejection reason and render `last_accepted` explicitly as stale fallback.
 - **Initial failure**: if the very first analysis rejects, `last_accepted` is `None`.

@@ -410,7 +410,7 @@ Each update runs in this order:
 
 `LastGood::state()` is therefore always current and never runs analysis. `detach()` stops analysis and freezes the state. Lexers, grammars, analyzers, and reactive listeners must not edit, attach to, or detach from the parser while it updates. Such calls abort before changing anything.
 
-Each `Candidate` carries the snapshot, the last accepted model, and an `EditHistory` covering the edits between them:
+Each `Candidate` carries the parsed source fields (`source_id`, `source`, `syntax`, `diagnostics`), the last accepted model, and an `EditHistory` covering the edits between them:
 
 - `Recorded(edits)`: the ordered `ChangeSet`s since the last acceptance, rejected ones included.
 - `Lost`: no recorded history relates the two snapshots. This happens across `replace_source`, or once the edits since the last acceptance exceed 256 (counting the current one).
@@ -455,7 +455,10 @@ pub(all) enum EditHistory {
 
 #derive(Eq, @debug.Debug)
 pub struct Candidate[Model] {
-  snapshot : @loom.ParseSnapshot
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : @loom.DiagnosticSet
   last_accepted : AcceptedModel[Model]?
   edits : EditHistory
 }
@@ -470,6 +473,10 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
 pub fn[Model, Reason] LastGood::state(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason]
+pub fn[Model, Reason] LastGood::evaluate(
+  self : LastGood[Model, Reason],
+  preview : Preview,
+) -> Verdict[Model, Reason]
 pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit
 ```
 

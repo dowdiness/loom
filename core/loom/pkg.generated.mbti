@@ -75,6 +75,16 @@ pub(all) enum Lexer[T] {
 }
 pub fn[T : TokenKinds] Lexer::lex(Self[T], String, source_id? : @diagnostic.SourceId) -> LexResult[T]
 
+#derive(Eq, @debug.Debug)
+pub struct ParsePreview {
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : DiagnosticSet
+  base_revision : Int32
+}
+pub impl @diagnostic.SourceResolver for ParsePreview
+
 #derive(@debug.Debug)
 pub struct ParseSnapshot {
   source_id : @diagnostic.SourceId
@@ -90,6 +100,7 @@ pub impl Eq for ParseSnapshot
 type Parser
 pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(String, Language[T, K], source_id? : @diagnostic.SourceId) -> Self
 pub fn Parser::apply_changes(Self, @text_change.ChangeSet) -> ParseSnapshot raise SourceMismatch
+pub fn Parser::preview_changes(Self, @text_change.ChangeSet) -> ParsePreview raise SourceMismatch
 pub fn Parser::replace_source(Self, String) -> ParseSnapshot
 pub fn Parser::snapshot(Self) -> ParseSnapshot
 pub fn Parser::source_id(Self) -> @diagnostic.SourceId
