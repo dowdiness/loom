@@ -149,14 +149,27 @@ pub fn ReactiveParser::apply_changes(
   self : ReactiveParser,
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch {
-  self.begin_update("ReactiveParser::apply_changes")
-  defer {
-    self.updating = false
-  }
-  let from_revision = self.parser.snapshot().revision
-  let next = self.parser.apply_changes(changes)
-  self.edit_log.record(changes, from_revision~)
-  self.settle_and_publish(next)
+  self.with_update_guard("ReactiveParser::apply_changes", () => {
+    let from_revision = self.parser.snapshot().revision
+    let next = self.parser.apply_changes(changes)
+    self.edit_log.record(changes, from_revision~)
+    self.settle_and_publish(next)
+  })
+}
+
+///|
+/// Parse `changes` against the current source without recording edit history,
+/// settling `LastGood` handles, or publishing to reactive cells.
+///
+/// Raises `@loom.SourceMismatch` when `changes` does not match the current
+/// source. Aborts when called while this parser is updating.
+pub fn ReactiveParser::preview_changes(
+  self : ReactiveParser,
+  changes : @text_change.ChangeSet,
+) -> @loom.ParseSnapshot raise @loom.SourceMismatch {
+  self.with_update_guard("ReactiveParser::preview_changes", () => {
+    self.parser.preview_changes(changes)
+  })
 }
 
 ///|
@@ -168,13 +181,11 @@ pub fn ReactiveParser::replace_source(
   self : ReactiveParser,
   source : String,
 ) -> Unit {
-  self.begin_update("ReactiveParser::replace_source")
-  defer {
-    self.updating = false
-  }
-  let next = self.parser.replace_source(source)
-  self.edit_log.restart(after_revision=next.revision)
-  self.settle_and_publish(next)
+  self.with_update_guard("ReactiveParser::replace_source", () => {
+    let next = self.parser.replace_source(source)
+    self.edit_log.restart(after_revision=next.revision)
+    self.settle_and_publish(next)
+  })
 }
 
 ///|

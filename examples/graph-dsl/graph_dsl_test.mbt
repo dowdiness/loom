@@ -394,3 +394,109 @@ test "parser diagnostics preserve caller source identity" {
     fail("expected every primary label to retain the caller source id")
   }
 }
+
+///|
+test "LiveGraph::preview_changes isolates candidates, matches fresh evaluation, and preserves control equivalence" {
+  let source_id = @diagnostic.SourceId("graph-candidate-isolation")
+  let base_source =
+    #|osc = sine(freq: 440)
+    #|filter = lowpass(cutoff: 1200, input: osc)
+    #|out = speaker(input: filter)
+  let live = @graph-dsl.LiveGraph(base_source, source_id~)
+  let control = @graph-dsl.LiveGraph(base_source, source_id~)
+
+  let committed0 = live.state()
+  guard committed0 is Current(doc0) else { fail("expected initial Current") }
+  let osc_id0 = node_id(doc0, "osc")
+  let filter_id0 = node_id(doc0, "filter")
+  let out_id0 = node_id(doc0, "out")
+
+  // Candidate A: valid frequency edit (440 -> 880)
+  let edit_a = ok_lowered(
+    doc0.set_number(node="osc", param="freq", value="880"),
+  ).change_set()
+  // Candidate B: syntax error (missing numeric value for freq)
+  let freq_pos = base_source.find("440").unwrap()
+  let edit_b = @text_change.ChangeSet::without_source(
+    old_length=base_source.length(),
+    edits=[{ start: freq_pos, end: freq_pos + 3, text: "", }],
+  )
+  // Candidate C: semantic projection error (unresolved input reference)
+  let input_pos = base_source.find("input: osc").unwrap() + 7
+  let edit_c = @text_change.ChangeSet::without_source(
+    old_length=base_source.length(),
+    edits=[{ start: input_pos, end: input_pos + 3, text: "missing_osc", }],
+  )
+  // Candidate D: disjoint multi-hunk edit + UTF-16 surrogate boundary (emoji comment)
+  let cutoff_pos = base_source.find("1200").unwrap()
+  let edit_d = @text_change.ChangeSet::without_source(
+    old_length=base_source.length(),
+    edits=[
+      { start: freq_pos, end: freq_pos + 3, text: "660", },
+      { start: cutoff_pos, end: cutoff_pos + 4, text: "1500", },
+      {
+        start: base_source.length(),
+        end: base_source.length(),
+        text: "\n# 🎛️",
+      },
+    ],
+  )
+
+  // Evaluate A -> B -> C -> D -> A, then reverse order D -> C -> B -> A.
+  let res_a1 = live.preview_changes(edit_a)
+  let res_b1 = live.preview_changes(edit_b)
+  let res_c1 = live.preview_changes(edit_c)
+  let res_d1 = live.preview_changes(edit_d)
+  let res_a2 = live.preview_changes(edit_a)
+
+  let res_d2 = live.preview_changes(edit_d)
+  let res_c2 = live.preview_changes(edit_c)
+  let res_b2 = live.preview_changes(edit_b)
+  let res_a3 = live.preview_changes(edit_a)
+
+  // Order and repetition independence.
+  @debug.assert_eq(res_a1, res_a2)
+  @debug.assert_eq(res_a1, res_a3)
+  @debug.assert_eq(res_b1, res_b2)
+  @debug.assert_eq(res_c1, res_c2)
+  @debug.assert_eq(res_d1, res_d2)
+
+  // Compare each candidate against a fresh LiveGraph evaluated from the same basis.
+  let fresh_eval = (cs : @text_change.ChangeSet) => {
+    let fresh = @graph-dsl.LiveGraph(base_source, source_id~)
+    try! fresh.apply_changes(cs)
+    fresh.state()
+  }
+  @debug.assert_eq(res_a1, fresh_eval(edit_a))
+  @debug.assert_eq(res_b1, fresh_eval(edit_b))
+  @debug.assert_eq(res_c1, fresh_eval(edit_c))
+  @debug.assert_eq(res_d1, fresh_eval(edit_d))
+
+  assert_true(res_b1 is @graph-dsl.GraphState::Rejected(reason=Parser(_), ..))
+  assert_true(
+    res_c1 is @graph-dsl.GraphState::Rejected(reason=Projection(_), ..),
+  )
+
+  // Discard all candidates: committed state and node IDs stay completely untouched.
+  @debug.assert_eq(live.state(), committed0)
+  guard live.state() is Current(after_discard) else {
+    fail("expected Current after discard")
+  }
+  @debug.assert_eq(node_id(after_discard, "osc"), osc_id0)
+  @debug.assert_eq(node_id(after_discard, "filter"), filter_id0)
+  @debug.assert_eq(node_id(after_discard, "out"), out_id0)
+
+  // Apply a real edit to both `live` and `control` (which saw no candidates).
+  let real_edit = ok_lowered(
+    doc0.set_number(node="filter", param="cutoff", value="900"),
+  ).change_set()
+  live.apply_changes(real_edit)
+  control.apply_changes(real_edit)
+  @debug.assert_eq(live.state(), control.state())
+  guard live.state() is Current(committed1) else {
+    fail("expected Current after real edit")
+  }
+  @debug.assert_eq(node_id(committed1, "osc"), osc_id0)
+  @debug.assert_eq(node_id(committed1, "filter"), filter_id0)
+  @debug.assert_eq(node_id(committed1, "out"), out_id0)
+}

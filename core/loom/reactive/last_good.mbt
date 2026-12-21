@@ -63,6 +63,22 @@ pub(all) enum EditHistory {
 }
 
 ///|
+fn EditHistory::with_edit(
+  self : EditHistory,
+  edit : @text_change.ChangeSet,
+) -> EditHistory {
+  match self {
+    Lost => Lost
+    Recorded(prev) =>
+      if edit.is_empty() {
+        Recorded(prev)
+      } else {
+        Recorded([..prev, edit][:])
+      }
+  }
+}
+
+///|
 /// Everything an analyzer needs to judge one snapshot.
 #derive(Eq, @debug.Debug)
 pub struct Candidate[Model] {
@@ -88,6 +104,7 @@ struct LastGood[Model, Reason] {
   /// The parser this handle is attached to; `None` once detached.
   mut parser : ReactiveParser?
   token : Int32
+  analyze : Analyzer[Model, Reason]
   mut state : ModelState[Model, Reason]
 }
 
@@ -112,20 +129,16 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
   self : ReactiveParser,
   analyze : Analyzer[Model, Reason],
 ) -> LastGood[Model, Reason] {
-  let initial = {
-    self.begin_update("ReactiveParser::keep_last_good")
-    defer {
-      self.updating = false
-    }
+  let initial = self.with_update_guard("ReactiveParser::keep_last_good", () => {
     let snapshot = self.parser.snapshot()
     if self.handles.is_empty() {
       self.edit_log.start_recording(after_revision=snapshot.revision)
     }
     judge(analyze, snapshot, last_accepted=None, edits=Recorded([]))
-  }
+  })
   let token = self.next_handle_token
   self.next_handle_token += 1
-  let handle = { parser: Some(self), token, state: initial, }
+  let handle = { parser: Some(self), token, analyze, state: initial, }
   self.handles.push({
     token,
     prepare: (parser, snapshot) => {
@@ -166,6 +179,36 @@ pub fn[Model, Reason] LastGood::state(
 }
 
 ///|
+/// Evaluate `changes` against this handle's current baseline without mutating
+/// committed parser state, `state()`, `last_accepted`, edit history, or
+/// reactive observers.
+///
+/// Raises `@loom.SourceMismatch` when `changes` does not match the parser's
+/// current source. Aborts if this handle has been detached or while the parser
+/// is updating.
+pub fn[Model, Reason] LastGood::preview_changes(
+  self : LastGood[Model, Reason],
+  changes : @text_change.ChangeSet,
+) -> ModelState[Model, Reason] raise @loom.SourceMismatch {
+  guard self.parser is Some(parser) else {
+    abort("LastGood::preview_changes was called after LastGood::detach")
+  }
+  parser.with_update_guard("LastGood::preview_changes", () => {
+    let committed = parser.parser.snapshot()
+    let candidate_snapshot = parser.parser.preview_changes(changes)
+    let last_accepted = self.state.last_accepted()
+    let edits = match last_accepted {
+      Some(accepted) =>
+        parser
+        .edits_between(from=accepted.snapshot, to=committed)
+        .with_edit(changes)
+      None => Recorded([])
+    }
+    judge(self.analyze, candidate_snapshot, last_accepted~, edits~)
+  })
+}
+
+///|
 /// Stop settling this handle and freeze its state. Detaching the last handle
 /// stops edit-history recording. Detaching twice is harmless; detaching while
 /// the parser is updating aborts.
@@ -196,14 +239,19 @@ fn ReactiveParser::settle_and_publish(
 }
 
 ///|
-/// Mark the parser as updating for `operation`, aborting if it already is. The
-/// caller clears `updating` with `defer` so every exit path releases it.
-fn ReactiveParser::begin_update(
+/// Run `body` while marking the parser as updating for `operation`, aborting on
+/// re-entry and releasing the flag on every normal or raising exit path.
+fn[T] ReactiveParser::with_update_guard(
   self : ReactiveParser,
   operation : String,
-) -> Unit {
+  body : () -> T raise?,
+) -> T raise? {
   self.abort_if_updating(operation)
   self.updating = true
+  defer {
+    self.updating = false
+  }
+  body()
 }
 
 ///|

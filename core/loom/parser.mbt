@@ -45,10 +45,58 @@ pub impl @diagnostic.SourceResolver for ParseSnapshot with fn resolve_source(
 }
 
 ///|
+fn ParseSnapshot::with_next_revision(self : ParseSnapshot) -> ParseSnapshot {
+  {
+    source_id: self.source_id,
+    source: self.source,
+    syntax: self.syntax,
+    diagnostics: self.diagnostics,
+    reuse_count: 1,
+    revision: self.revision + 1,
+  }
+}
+
+///|
+fn[T : TokenKinds, K : SyntaxKinds] run_parse(
+  language~ : Language[T, K],
+  source_id~ : @diagnostic.SourceId,
+  source~ : String,
+  revision~ : Int32,
+  lex~ : SessionLexResult[T],
+  interner~ : @seam.TokenInterner,
+  reuse? : ReuseCursor,
+) -> (ParseSnapshot, ReuseMeta) {
+  let ctx : SyntaxContext[T, K] = SyntaxContext(
+    source_id,
+    source,
+    lex,
+    language.max_errors,
+    language.policy,
+    language.trivia_raw_kinds,
+    language.eof_raw_kind,
+    reuse?,
+  )
+  (language.parse)(ctx)
+  let parsed = ctx.finish_incremental(language.reuse_threshold, interner)
+  (
+    {
+      source_id,
+      source,
+      syntax: parsed.syntax,
+      diagnostics: parsed.diagnostics,
+      reuse_count: parsed.reuse_count,
+      revision,
+    },
+    parsed.reuse_meta,
+  )
+}
+
+///|
 /// Live incremental parser state for a single document.
 struct Parser {
   reparse_incremental : (ParseSnapshot, String, DamageRange) -> ParseSnapshot
   reparse_full : (@diagnostic.SourceId, String, Int32) -> ParseSnapshot
+  preview_isolated : (ParseSnapshot, String) -> ParseSnapshot
   mut current : ParseSnapshot
 }
 
@@ -58,6 +106,25 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   language : Language[T, K],
   source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> Parser {
+  // Defined before committed mutable state (`lex_session`, `token_interner`,
+  // `last_reuse_meta`) so lexical scoping guarantees candidate previews cannot
+  // observe or mutate committed parser internals.
+  let preview_isolated = fn(
+    prev : ParseSnapshot,
+    next_source : String,
+  ) -> ParseSnapshot {
+    let preview_session = language.lexer.open_session()
+    let lex = (preview_session.lex_full)(prev.source_id, next_source)
+    let (snapshot, _) = run_parse(
+      language~,
+      source_id=prev.source_id,
+      source=next_source,
+      revision=prev.revision + 1,
+      lex~,
+      interner=@seam.TokenInterner(),
+    )
+    snapshot
+  }
   let lex_session = language.lexer.open_session()
   let token_interner = @seam.TokenInterner()
   let parse_full = fn(
@@ -66,30 +133,13 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
     revision : Int32,
   ) -> (ParseSnapshot, ReuseMeta) {
     let lex = (lex_session.lex_full)(id, src)
-    let ctx : SyntaxContext[T, K] = SyntaxContext(
-      id,
-      src,
-      lex,
-      language.max_errors,
-      language.policy,
-      language.trivia_raw_kinds,
-      language.eof_raw_kind,
-    )
-    (language.parse)(ctx)
-    let parsed = ctx.finish_incremental(
-      language.reuse_threshold,
-      token_interner,
-    )
-    (
-      {
-        source_id: id,
-        source: src,
-        syntax: parsed.syntax,
-        diagnostics: parsed.diagnostics,
-        reuse_count: parsed.reuse_count,
-        revision,
-      },
-      parsed.reuse_meta,
+    run_parse(
+      language~,
+      source_id=id,
+      source=src,
+      revision~,
+      lex~,
+      interner=token_interner,
     )
   }
   let (initial, initial_meta) = parse_full(source_id, source, 0)
@@ -119,34 +169,22 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       last_reuse_meta,
       eff_damage,
     )
-    let ctx : SyntaxContext[T, K] = SyntaxContext(
-      prev.source_id,
-      new_source,
-      lex,
-      language.max_errors,
-      language.policy,
-      language.trivia_raw_kinds,
-      language.eof_raw_kind,
+    let (snapshot, reuse_meta) = run_parse(
+      language~,
+      source_id=prev.source_id,
+      source=new_source,
+      revision=prev.revision + 1,
+      lex~,
+      interner=token_interner,
       reuse=reuse_cursor,
     )
-    (language.parse)(ctx)
-    let parsed = ctx.finish_incremental(
-      language.reuse_threshold,
-      token_interner,
-    )
-    last_reuse_meta = parsed.reuse_meta
-    {
-      source_id: prev.source_id,
-      source: new_source,
-      syntax: parsed.syntax,
-      diagnostics: parsed.diagnostics,
-      reuse_count: parsed.reuse_count,
-      revision: prev.revision + 1,
-    }
+    last_reuse_meta = reuse_meta
+    snapshot
   }
   {
     reparse_incremental: run_incremental,
     reparse_full: run_full,
+    preview_isolated,
     current: initial,
   }
 }
@@ -175,18 +213,31 @@ pub fn Parser::apply_changes(
   }
   let next = match DamageRange::from_change_set(changes) {
     Some(damage) => (self.reparse_incremental)(prev, next_source, damage)
-    None =>
-      {
-        source_id: prev.source_id,
-        source: prev.source,
-        syntax: prev.syntax,
-        diagnostics: prev.diagnostics,
-        reuse_count: 1,
-        revision: prev.revision + 1,
-      }
+    None => prev.with_next_revision()
   }
   self.current = next
   next
+}
+
+///|
+/// Parse `changes` against the current source without mutating committed
+/// parser state (`snapshot`, `revision`, lexer session, reuse metadata, or
+/// token interner).
+///
+/// Raises `SourceMismatch` when `changes` does not match the current source.
+pub fn Parser::preview_changes(
+  self : Parser,
+  changes : @text_change.ChangeSet,
+) -> ParseSnapshot raise SourceMismatch {
+  let prev = self.current
+  let next_source = changes.apply(prev.source) catch {
+    _ => raise SourceMismatch
+  }
+  if changes.is_empty() {
+    prev.with_next_revision()
+  } else {
+    (self.preview_isolated)(prev, next_source)
+  }
 }
 
 ///|

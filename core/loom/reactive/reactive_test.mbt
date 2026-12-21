@@ -1083,3 +1083,181 @@ test "panic lexer editing its own parser while it parses aborts" {
   reentrant_target.val = Some(rp)
   try! append(rp, "!")
 }
+
+///|
+test "preview_changes isolates parser, LastGood state, edit log, and reactive observers" {
+  let id = @diagnostic.SourceId("preview-isolation.txt")
+  let rp = @reactive.ReactiveParser("alpha beta", word_lang, source_id=id)
+  let control = @reactive.ReactiveParser("alpha beta", word_lang, source_id=id)
+  let mut reactive_runs = 0
+  let word_len = rp.view(
+    syntax => {
+      reactive_runs += 1
+      syntax.text().length()
+    },
+    label="preview_observer",
+  )
+  assert_eq(word_len.current(), 10)
+  assert_eq(reactive_runs, 1)
+
+  let watch = rp.keep_last_good(accept_words)
+  let control_watch = control.keep_last_good(accept_words)
+  let snap0 = rp.current_snapshot()
+  let state0 = watch.state()
+
+  // Candidate A: valid edit
+  let edit_a = ChangeSet::without_source(old_length=10, edits=[
+    { start: 6, end: 10, text: "gamma" },
+  ])
+  // Candidate B: syntax error (digits)
+  let edit_b = ChangeSet::without_source(old_length=10, edits=[
+    { start: 6, end: 10, text: "123" },
+  ])
+  // Candidate C: disjoint multi-hunk edit
+  let edit_c = ChangeSet::without_source(old_length=10, edits=[
+    { start: 0, end: 5, text: "delta" },
+    { start: 6, end: 10, text: "omega" },
+  ])
+
+  let preview_a1 = watch.preview_changes(edit_a)
+  let preview_b = watch.preview_changes(edit_b)
+  let preview_c = watch.preview_changes(edit_c)
+  let preview_a2 = watch.preview_changes(edit_a)
+
+  // Candidate results match fresh evaluation and are order/repeat independent.
+  assert_eq(preview_a1, preview_a2)
+  assert_true(preview_a1 is Accepted({ model: "alpha gamma", .. }))
+  assert_true(preview_b is Rejected(last_accepted=Some({ model: "alpha beta", .. }), ..))
+  assert_true(preview_c is Accepted({ model: "delta omega", .. }))
+
+  // Mismatched ChangeSet raises SourceMismatch without mutating state.
+  let wrong = ChangeSet::without_source(old_length=1, edits=[
+    { start: 0, end: 1, text: "z" },
+  ])
+  let mut saw_mismatch = false
+  try {
+    let _ = watch.preview_changes(wrong)
+  } catch {
+    @loom.SourceMismatch => saw_mismatch = true
+  }
+  assert_true(saw_mismatch)
+
+  // Committed parser, LastGood state, edit history, and reactive observers are untouched.
+  assert_eq(rp.current_snapshot(), snap0)
+  assert_eq(watch.state(), state0)
+  assert_eq(word_len.current(), 10)
+  assert_eq(reactive_runs, 1)
+
+  // Real edit after discarded previews matches control parser identically.
+  let real_edit = ChangeSet::without_source(old_length=10, edits=[
+    { start: 10, end: 10, text: " zeta" },
+  ])
+  rp.apply_changes(real_edit)
+  control.apply_changes(real_edit)
+  assert_eq(rp.current_snapshot(), control.current_snapshot())
+  assert_eq(watch.state(), control_watch.state())
+  assert_eq(word_len.current(), 15)
+  assert_eq(reactive_runs, 2)
+}
+
+///|
+test "LastGood::preview_changes carries ordered edits from last_accepted across a Rejected state" {
+  let rp = @reactive.ReactiveParser("alpha beta", word_lang)
+  let seen_edits : Array[@reactive.EditHistory] = []
+  let watch = rp.keep_last_good(candidate => {
+    seen_edits.push(candidate.edits)
+    accept_words(candidate)
+  })
+  // Break syntax -> Rejected while retaining "alpha beta" as last_accepted.
+  let break_edit = ChangeSet::without_source(old_length=10, edits=[
+    { start: 6, end: 10, text: "123" },
+  ])
+  rp.apply_changes(break_edit)
+  assert_true(watch.state() is Rejected(..))
+  let committed_before = rp.current_snapshot()
+  let state_before = watch.state()
+
+  // Preview a recovery edit -> analyzer receives [break_edit, fix_edit] in order.
+  let fix_edit = ChangeSet::without_source(old_length=9, edits=[
+    { start: 6, end: 9, text: "gamma" },
+  ])
+  let preview = watch.preview_changes(fix_edit)
+  assert_true(preview is Accepted({ model: "alpha gamma", .. }))
+  assert_eq(seen_edits[seen_edits.length() - 1], Recorded([break_edit, fix_edit][:]))
+
+  // Committed state remains Rejected and edit_log did not record fix_edit.
+  assert_eq(rp.current_snapshot(), committed_before)
+  assert_eq(watch.state(), state_before)
+}
+
+///|
+test "property: discarded preview_changes leave ReactiveParser and LastGood identical to a control parser" {
+  let id = @diagnostic.SourceId("preview-prop.txt")
+  check(
+    (trace : WatchTrace) => {
+      let src0 = trace.words.join(" ")
+      let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
+      let control = @reactive.ReactiveParser(src0, word_lang, source_id=id)
+      let watch = rp.keep_last_good(accept_words)
+      let control_watch = control.keep_last_good(accept_words)
+      for step in trace.steps {
+        let cur = rp.current_snapshot().source
+        let candidate_edit = match step {
+          InjectError(bad) =>
+            ChangeSet::without_source(old_length=cur.length(), edits=[
+              { start: cur.length(), end: cur.length(), text: bad },
+            ])
+          ClearErrors(w) => {
+            let clean = "\{trace.words.join(" ")} \{w}"
+            ChangeSet::without_source(old_length=cur.length(), edits=[
+              { start: 0, end: cur.length(), text: clean },
+            ])
+          }
+          AppendWord(w) =>
+            ChangeSet::without_source(old_length=cur.length(), edits=[
+              { start: cur.length(), end: cur.length(), text: " \{w}" },
+            ])
+        }
+        // Preview and discard on `rp`, then verify committed state still matches `control`.
+        let preview_snap = rp.preview_changes(candidate_edit)
+        let preview_state = watch.preview_changes(candidate_edit)
+        guard preview_snap.source == candidate_edit.apply(cur) else {
+          return false
+        }
+        guard rp.current_snapshot() == control.current_snapshot() &&
+          watch.state() == control_watch.state() else {
+          return false
+        }
+        // Now commit the same edit on both parsers and compare against preview & control.
+        rp.apply_changes(candidate_edit)
+        control.apply_changes(candidate_edit)
+        let preview_matches = match (preview_state, watch.state()) {
+          (Accepted(p), Accepted(c)) =>
+            p.model == c.model &&
+            p.snapshot.source == c.snapshot.source &&
+            p.snapshot.syntax == c.snapshot.syntax &&
+            p.snapshot.diagnostics == c.snapshot.diagnostics &&
+            p.snapshot.revision == c.snapshot.revision
+          (
+            Rejected(reason=pr, snapshot=ps, last_accepted=pl),
+            Rejected(reason=cr, snapshot=cs, last_accepted=cl),
+          ) =>
+            pr == cr &&
+            pl == cl &&
+            ps.source == cs.source &&
+            ps.syntax == cs.syntax &&
+            ps.diagnostics == cs.diagnostics &&
+            ps.revision == cs.revision
+          _ => false
+        }
+        guard rp.current_snapshot() == control.current_snapshot() &&
+          watch.state() == control_watch.state() &&
+          preview_matches else {
+          return false
+        }
+      }
+      true
+    },
+    counterexample_context=trace => "src0=\{trace.words.join(" ")}",
+  )
+}

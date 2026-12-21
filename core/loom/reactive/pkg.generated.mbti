@@ -36,6 +36,7 @@ pub(all) enum EditHistory {
 
 type LastGood[Model, Reason]
 pub fn[Model, Reason] LastGood::detach(Self[Model, Reason]) -> Unit
+pub fn[Model, Reason] LastGood::preview_changes(Self[Model, Reason], @text_change.ChangeSet) -> ModelState[Model, Reason] raise @loom.SourceMismatch
 pub fn[Model, Reason] LastGood::state(Self[Model, Reason]) -> ModelState[Model, Reason]
 
 #derive(Eq, @debug.Debug)
@@ -53,6 +54,7 @@ pub fn[Ast : Eq] ReactiveParser::derive_ast(Self, (@seam.CstNode, (@seam.CstNode
 pub fn ReactiveParser::diagnostics(Self) -> @cells.Derived[@loom.DiagnosticSet]
 pub fn ReactiveParser::edits_between(Self, from~ : @loom.ParseSnapshot, to~ : @loom.ParseSnapshot) -> EditHistory
 pub fn[Model, Reason] ReactiveParser::keep_last_good(Self, (Candidate[Model]) -> Verdict[Model, Reason]) -> LastGood[Model, Reason]
+pub fn ReactiveParser::preview_changes(Self, @text_change.ChangeSet) -> @loom.ParseSnapshot raise @loom.SourceMismatch
 pub fn ReactiveParser::replace_source(Self, String) -> Unit
 pub fn ReactiveParser::runtime(Self) -> @cells.Runtime
 pub fn ReactiveParser::snapshot(Self) -> @cells.Derived[@loom.ParseSnapshot]
