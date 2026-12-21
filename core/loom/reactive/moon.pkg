@@ -10,6 +10,5 @@ import {
 }
 
 import {
-  "dowdiness/loom/projection",
   "moonbitlang/core/quickcheck",
 } for "test"
