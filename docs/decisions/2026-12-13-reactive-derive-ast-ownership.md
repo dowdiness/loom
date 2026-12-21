@@ -46,7 +46,7 @@ Adopt **value-level immutability by construction** with a single collection rule
    - **`syntax_view`-backed `derive_ast`**: `ReactiveParser::derive_ast` reads `self.syntax_view` (`@cells.Derived[@seam.SyntaxNode]`) rather than `self.snapshot_input` directly. When an edit or identical `replace_source` produces an equal `SyntaxNode`, `syntax_view` backdates and `derive_ast` skips invoking `fold.fold` altogether.
    - **Equal-CST reuse (`CstFold`)**: Because every cached `Ast` subtree is externally immutable, `CstFold::fold` safely returns cached `Ast` values by reference on `CstNode` cache hits in O(1) with zero copying.
    - **Reactive backdating (`Derived[Ast]`)**: Because callers cannot mutate a previously read `Ast`, `new_ast == old_ast` in `@cells.Derived[Ast]` always compares uncorrupted values and reliably suppresses downstream recomputation on trivia-only or semantically equivalent edits.
-   - **Mutable semantic state**: Consumers that intentionally maintain mutable or non-`Eq` state do not use `derive_ast`; they subscribe to `syntax_tree()` or use `watch_semantic`.
+   - **Mutable semantic state**: Consumers that intentionally maintain mutable or non-`Eq` state do not use `derive_ast`; they subscribe to `syntax_tree()` or use `watch_semantic` (since renamed `keep_last_good`; see [last-good model API](2026-12-21-last-good-model-api.md)).
 
 ## Alternatives Rejected
 
