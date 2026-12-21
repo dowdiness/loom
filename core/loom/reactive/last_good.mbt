@@ -107,19 +107,22 @@ priv struct HandleRegistration {
 /// `apply_changes` or `replace_source`, in attachment order, before the new
 /// snapshot is published to reactive cells. Attaching the first handle starts
 /// recording edit history; one bounded history is shared by all handles.
-/// Aborts when called while this parser is settling.
+/// Aborts when called while this parser is updating.
 pub fn[Model, Reason] ReactiveParser::keep_last_good(
   self : ReactiveParser,
   analyze : Analyzer[Model, Reason],
 ) -> LastGood[Model, Reason] {
-  self.abort_if_settling("keep_last_good")
-  let snapshot = self.parser.snapshot()
-  if self.handles.is_empty() {
-    self.edit_log.start_recording(after_revision=snapshot.revision)
+  let initial = {
+    self.begin_update("ReactiveParser::keep_last_good")
+    defer {
+      self.updating = false
+    }
+    let snapshot = self.parser.snapshot()
+    if self.handles.is_empty() {
+      self.edit_log.start_recording(after_revision=snapshot.revision)
+    }
+    judge(analyze, snapshot, last_accepted=None, edits=Recorded([]))
   }
-  self.settling = true
-  let initial = judge(analyze, snapshot, last_accepted=None, edits=Recorded([]))
-  self.settling = false
   let token = self.next_handle_token
   self.next_handle_token += 1
   let handle = { parser: Some(self), token, state: initial, }
@@ -165,10 +168,10 @@ pub fn[Model, Reason] LastGood::state(
 ///|
 /// Stop settling this handle and freeze its state. Detaching the last handle
 /// stops edit-history recording. Detaching twice is harmless; detaching while
-/// the parser is settling aborts.
+/// the parser is updating aborts.
 pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
   guard self.parser is Some(parser) else { return }
-  parser.abort_if_settling("LastGood::detach")
+  parser.abort_if_updating("LastGood::detach")
   parser.handles = parser.handles.filter(handle => handle.token != self.token)
   if parser.handles.is_empty() {
     parser.edit_log.stop()
@@ -178,29 +181,39 @@ pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
 
 ///|
 /// Settle every attached handle against `next`, then publish `next` to the
-/// reactive cells. Analysis for all handles completes before any handle's
-/// state changes, and all states are current before reactive listeners run.
+/// reactive cells. Analysis for all
+/// handles completes before any handle's state changes, and all states are
+/// current before reactive listeners run.
 fn ReactiveParser::settle_and_publish(
   self : ReactiveParser,
   next : @loom.ParseSnapshot,
 ) -> Unit {
-  self.settling = true
   let publish_steps = self.handles.map(handle => (handle.prepare)(self, next))
   for publish in publish_steps {
     publish()
   }
   self.rt.batch(() => self.snapshot_input.set(next))
-  self.settling = false
 }
 
 ///|
-fn ReactiveParser::abort_if_settling(
+/// Mark the parser as updating for `operation`, aborting if it already is. The
+/// caller clears `updating` with `defer` so every exit path releases it.
+fn ReactiveParser::begin_update(
   self : ReactiveParser,
   operation : String,
 ) -> Unit {
-  if self.settling {
+  self.abort_if_updating(operation)
+  self.updating = true
+}
+
+///|
+fn ReactiveParser::abort_if_updating(
+  self : ReactiveParser,
+  operation : String,
+) -> Unit {
+  if self.updating {
     abort(
-      "ReactiveParser::\{operation} was called while the parser is settling its LastGood handles; analyzers and reactive listeners must not edit, attach to or detach from the parser they observe",
+      "\{operation} was called while the parser is updating; lexers, grammars, analyzers and reactive listeners must not edit, attach to or detach from the parser they belong to",
     )
   }
 }

@@ -112,18 +112,38 @@ fn step_word(src : StringView) -> @loom.LexStep[RToken] {
 }
 
 ///|
+fn parse_words(ctx : @loom.SyntaxContext[RToken, RKind]) -> Unit {
+  while !ctx.at_eof() {
+    if ctx.at(Word) {
+      let _ = ctx.node(WordNode, () => ctx.bump(WordNode))
+    } else {
+      ctx.error_at_current("expected word")
+      ctx.bump_as_error()
+    }
+  }
+}
+
+///|
 let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
   lexer=Stateless(step_word),
-  parse=fn(ctx) {
-    while !ctx.at_eof() {
-      if ctx.at(Word) {
-        let _ = ctx.node(WordNode, () => ctx.bump(WordNode))
-      } else {
-        ctx.error_at_current("expected word")
-        ctx.bump_as_error()
-      }
+  parse=parse_words,
+  reuse_threshold=2,
+)
+
+///|
+/// The parser a `reentrant_lang` lexer edits when it meets `!`.
+let reentrant_target : Ref[@reactive.ReactiveParser?] = Ref(None)
+
+///|
+/// Lexes words like `word_lang`, but re-enters `reentrant_target` on `!`.
+let reentrant_lang : @loom.Language[RToken, RKind] = @loom.Language(
+  lexer=Stateless(src => {
+    if src.length() > 0 && src[0] == '!' && reentrant_target.val is Some(parser) {
+      parser.replace_source("a")
     }
-  },
+    step_word(src)
+  }),
+  parse=parse_words,
   reuse_threshold=2,
 )
 
@@ -983,4 +1003,11 @@ test "panic reactive listener editing the settling parser aborts" {
     }),
   )
   try! append(rp, " b")
+}
+
+///|
+test "panic lexer editing its own parser while it parses aborts" {
+  let rp = @reactive.ReactiveParser("a", reentrant_lang)
+  reentrant_target.val = Some(rp)
+  try! append(rp, "!")
 }

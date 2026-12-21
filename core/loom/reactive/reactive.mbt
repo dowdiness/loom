@@ -33,9 +33,9 @@ struct ReactiveParser {
   /// Attached `LastGood` handles, settled in attachment order on every edit.
   mut handles : Array[HandleRegistration]
   mut next_handle_token : Int32
-  /// True while an edit, attachment or detachment is running user analysis or
+  /// True while an edit or attachment is parsing, running analyzers or
   /// publishing; re-entering the parser then is a programming error.
-  mut settling : Bool
+  mut updating : Bool
 }
 
 ///|
@@ -83,7 +83,7 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
     edit_log: EditLog(),
     handles: [],
     next_handle_token: 0,
-    settling: false,
+    updating: false,
   }
 }
 
@@ -142,13 +142,17 @@ pub fn ReactiveParser::diagnostics(
 /// Apply `changes` to the source, settle every attached `LastGood` against the
 /// new snapshot, then publish the snapshot to the reactive cells.
 ///
-/// Aborts when called from an analyzer or a reactive listener while this
-/// parser is settling. A `SourceMismatch` leaves the parser unchanged.
+/// Aborts when called from a lexer, grammar, analyzer or reactive listener
+/// while this parser is updating. A `SourceMismatch` leaves the parser
+/// unchanged.
 pub fn ReactiveParser::apply_changes(
   self : ReactiveParser,
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch {
-  self.abort_if_settling("apply_changes")
+  self.begin_update("ReactiveParser::apply_changes")
+  defer {
+    self.updating = false
+  }
   let from_revision = self.parser.snapshot().revision
   let next = self.parser.apply_changes(changes)
   self.edit_log.record(changes, from_revision~)
@@ -159,12 +163,15 @@ pub fn ReactiveParser::apply_changes(
 /// Replace the whole source, which discards recorded edit history, settle
 /// every attached `LastGood`, then publish the new snapshot.
 ///
-/// Aborts when called while this parser is settling.
+/// Aborts when called while this parser is updating.
 pub fn ReactiveParser::replace_source(
   self : ReactiveParser,
   source : String,
 ) -> Unit {
-  self.abort_if_settling("replace_source")
+  self.begin_update("ReactiveParser::replace_source")
+  defer {
+    self.updating = false
+  }
   let next = self.parser.replace_source(source)
   self.edit_log.restart(after_revision=next.revision)
   self.settle_and_publish(next)
