@@ -19,8 +19,9 @@ three rules the grammar cannot —
   `@reactive.SourceTransition` between them, performs parser-diagnostic gating and the real
   settings projection, then returns one complete accepted model or a
   language-owned rejection. It never reparses or mutates retained state.
-- **Last-good ownership.** `SemanticWatch` owns accepted observations, the
-  ordered edit history since the last acceptance, and reactive graph lifetime. The example facade
+- **Last-good ownership.** `SemanticWatch` owns accepted observations and
+  reactive graph lifetime; `ReactiveParser` keeps one bounded ordered edit
+  history shared by its watchers. The example facade
   translates those observations to `SettingsState`, `current_result()`, and
   `last_good()`; it does not maintain a parallel tracker or cache.
 - **Stable identity across edits.** Each accepted model owns an immutable

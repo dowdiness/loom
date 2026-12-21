@@ -356,3 +356,24 @@ test "advance_by_unique_key keeps IDs of keys unique on both sides regardless of
   ])
   assert_eq(advanced.leaves[1].range, make_range(20, 21))
 }
+
+///|
+test "advance_by_unique_key gives fresh IDs when one baseline key splits into repeated new leaves" {
+  let baseline = @projection.IdentityBaseline(
+    [@projection.IdentifiedLeaf(range=make_range(0, 1), key="a", id=0)][:],
+  )
+  let mut next_id = 1
+  let advanced = baseline.advance_by_unique_key(
+    [
+      @projection.LeafSpan(range=make_range(0, 1), key="a"),
+      @projection.LeafSpan(range=make_range(2, 3), key="a"),
+    ][:],
+    allocate=_ => {
+      let id = next_id
+      next_id += 1
+      id
+    },
+  )
+  // Neither new "a" can be identified with the old one, so neither inherits 0.
+  assert_eq(advanced.leaves.iter().map(leaf => leaf.id).collect(), [1, 2])
+}
