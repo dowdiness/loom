@@ -8,19 +8,19 @@ import {
 }
 
 // Values
-pub fn fix_to_change_set(@diagnostic.DiagnosticFix, @diagnostic.SourceId, StringView) -> @text_change.ChangeSet raise BridgeError
+pub fn project_range(@diagnostic.TextRange, through~ : @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> @diagnostic.TextRange raise @text_change.ChangeError
 
-pub fn project_diagnostic(@diagnostic.Diagnostic, @diagnostic.SourceId, @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> @diagnostic.Diagnostic raise @text_change.ChangeError
+pub fn project_span(@diagnostic.SourceSpan, source_id~ : @diagnostic.SourceId, through~ : @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> @diagnostic.SourceSpan raise @text_change.ChangeError
 
-pub fn project_source_span(@diagnostic.SourceSpan, @diagnostic.SourceId, @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> @diagnostic.SourceSpan raise @text_change.ChangeError
+pub fn remap_labels(@diagnostic.Diagnostic, source_id~ : @diagnostic.SourceId, through~ : @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> @diagnostic.Diagnostic raise @text_change.ChangeError
 
-pub fn project_text_range(@diagnostic.TextRange, @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> @diagnostic.TextRange raise @text_change.ChangeError
+pub fn to_change_set(@diagnostic.DiagnosticFix, source_id~ : @diagnostic.SourceId, source~ : StringView) -> @text_change.ChangeSet raise FixConversionError
 
 // Errors
 #derive(Eq, @debug.Debug)
-pub(all) suberror BridgeError {
-  FixSourceMismatch(expected~ : @diagnostic.SourceId, actual~ : @diagnostic.SourceId)
-  InvalidChange(@text_change.ChangeError)
+pub(all) suberror FixConversionError {
+  WrongSource(expected~ : @diagnostic.SourceId, actual~ : @diagnostic.SourceId)
+  InvalidEdit(@text_change.ChangeError)
 }
 
 // Types and methods

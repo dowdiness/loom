@@ -5,10 +5,10 @@ fn range_of(start : Int32, end : Int32) -> @diagnostic.TextRange {
 
 ///|
 test "fix_to_change_set feeds Parser::preview_changes and apply_changes" {
-  let id = @diagnostic.SourceId("bridge.min")
+  let source_id = @diagnostic.SourceId("bridge.min")
   let source = "bad foo bad"
   let fix = try! @diagnostic.DiagnosticFix(
-    id,
+    source_id,
     title="replace bad with ok",
     applicability=Always,
     edits=[
@@ -16,8 +16,12 @@ test "fix_to_change_set feeds Parser::preview_changes and apply_changes" {
       @diagnostic.TextReplacement(range_of(0, 3), "ok"),
     ],
   )
-  let changes = try! @diagnostic_text_change.fix_to_change_set(fix, id, source)
-  let parser = @loom.Parser(source, minimal_lang, source_id=id)
+  let changes = try! @diagnostic_text_change.to_change_set(
+    fix,
+    source_id~,
+    source~,
+  )
+  let parser = @loom.Parser(source, minimal_lang, source_id~)
   let preview = try! parser.preview_changes(changes)
   assert_eq(preview.source, "ok foo ok")
   assert_eq(parser.snapshot().source, source)
@@ -56,7 +60,7 @@ test "DiagnosticSet::project delegates to diagnostic_text_change and drops stale
     text="abc",
   )
   let set = @loom.DiagnosticSet([diag])
-  let projected = try! set.project(edited, changes)
+  let projected = try! set.remap_labels(source_id=edited, through=changes)
   let projected_diag = projected.items()[0]
   assert_eq(
     projected_diag.labels[0].span,
@@ -69,5 +73,5 @@ test "DiagnosticSet::project delegates to diagnostic_text_change and drops stale
   assert_eq(projected_diag.fixes, [])
 
   let empty = try! @text_change.ChangeSet::empty(10)
-  assert_eq(try! set.project(edited, empty), set)
+  assert_eq(try! set.remap_labels(source_id=edited, through=empty), set)
 }
