@@ -234,9 +234,12 @@ pub impl TermSym for PrettyLayout with fn lam(x, body) {
 ///|
 pub impl TermSym for PrettyLayout with fn app(f, arg) {
   {
+    // Never break between function and argument: `let` initializers disable
+    // newline application, so breaking here would silently change AST meaning.
     layout: @pretty.group(
       wrap_if_needed(f, prec_app) +
-      @pretty.nest(@pretty.line() + wrap_if_needed(arg, prec_atom)),
+      @pretty.text(" ") +
+      wrap_if_needed(arg, prec_atom),
     ),
     prec: prec_app,
   }

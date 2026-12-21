@@ -487,7 +487,7 @@ Wadler-Lindig with suffix-aware group flattening. The `resolve` function walks t
 suffix_width` fits in the remaining line width, choose flat; otherwise break.
 
 Algebraic properties verified by property-based tests:
-- No output line exceeds target width (unless forced by an indivisible token)
+- No output line exceeds target width (unless forced by an unbreakable span of consecutive text and indentation)
 - `group` is idempotent: `group(group(doc))` = `group(doc)`
 - `Empty` is identity for `+`: `Empty + doc` = `doc` = `doc + Empty`
 - `flat_width` matches actual flat rendering width

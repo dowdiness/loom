@@ -306,3 +306,25 @@ test "roundtrip: arrow lambda with block-headed application body" {
   let reparsed = @lambda.parse(pretty_roundtrip_source_id(), formatted)
   inspect(reparsed == term, content="true")
 }
+
+///|
+/// Regression test: formatting an application with a block argument inside a
+/// `let` initializer must not insert a newline between function and argument,
+/// because `parse_let_item` disables newline application.
+test "roundtrip: app with block argument in let initializer" {
+  let term : @ast.Term = @ast.Term::Module(
+    [
+      (
+        "x",
+        @ast.Term::App(
+          @ast.Term::Var("f"),
+          @ast.Term::Module([("y", @ast.Term::Int(0))], @ast.Term::Var("y")),
+        ),
+      ),
+    ],
+    @ast.Term::Var("x"),
+  )
+  let formatted = @pretty.pretty_print(term)
+  let reparsed = @lambda.parse(pretty_roundtrip_source_id(), formatted)
+  inspect(reparsed == term, content="true")
+}

@@ -215,40 +215,66 @@ fn max_line_width(s : String) -> Int32 {
 }
 
 ///|
-fn max_token_width(layout : Layout[Unit]) -> Int32 {
-  match layout {
-    Empty(_) | Line(_) | HardLine(_) => 0
-    Text(s, _) => s.length()
-    Nest(_, doc, _) => max_token_width(doc)
-    Concat(l, r, _) => {
-      let lw = max_token_width(l)
-      let rw = max_token_width(r)
-      if lw > rw {
-        lw
-      } else {
-        rw
+/// Maximum line width when every breakable point (`Line` and `HardLine`) breaks.
+/// Accounts for both consecutive `Text` nodes with no intervening break and the
+/// `Nest` indentation applied after each break.
+fn max_unbreakable_line_width(layout : Layout[Unit]) -> Int32 {
+  fn go(
+    doc : Layout[Unit],
+    indent : Int32,
+    col : Int32,
+    max_w : Int32,
+  ) -> (Int32, Int32) {
+    match doc {
+      Empty(_) => (col, max_w)
+      Text(_, w) => {
+        let next_col = col + w
+        (next_col, if next_col > max_w { next_col } else { max_w })
+      }
+      Line(_) | HardLine(_) =>
+        (indent, if indent > max_w { indent } else { max_w })
+      Nest(n, inner, _) => go(inner, indent + n, col, max_w)
+      Group(inner, _) | Annotate(_, inner, _) => go(inner, indent, col, max_w)
+      Concat(l, r, _) => {
+        let (col2, max_w2) = go(l, indent, col, max_w)
+        go(r, indent, col2, max_w2)
       }
     }
-    Group(doc, _) => max_token_width(doc)
-    Annotate(_, doc, _) => max_token_width(doc)
   }
+  let (_, max_w) = go(layout, 0, 0, 0)
+  max_w
 }
 
 ///|
 /// The fundamental guarantee of Wadler's algorithm: every line in the output
-/// fits within the requested width. The only exception is when a single
-/// indivisible token (Text node) is already wider than the target — the
-/// algorithm cannot break inside a token, so that line will overflow.
-test "property: no line exceeds width (unless forced by token)" {
+/// fits within the requested width. The only exception is an unbreakable span
+/// of consecutive Text nodes plus any enclosing Nest indentation.
+test "property: no line exceeds width (unless forced by unbreakable span)" {
   check(
     (case : DocWidthCase) => {
       let output = render_string(case.doc, width=case.width)
       let max_w = max_line_width(output)
-      let max_tok = max_token_width(case.doc)
-      max_w <= case.width || max_w <= max_tok
+      let min_possible = max_unbreakable_line_width(case.doc)
+      max_w <= case.width || max_w <= min_possible
     },
     observe=case => [collect(layout_depth(case.doc))],
   )
+}
+
+///|
+/// Regression test: consecutive Text nodes after an indented HardLine have no
+/// break point between them, so line width (indent 2 + text 4 = 6) exceeds the
+/// target width (5) even though each individual Text token has width <= 2.
+test "width guarantee: indented unbreakable text span" {
+  let doc = concat(
+    nest(hardline()),
+    concat(text("x"), concat(text("x"), text("ab"))),
+  )
+  let output = render_string(doc, width=5)
+  let max_w = max_line_width(output)
+  inspect(max_w, content="6")
+  inspect(max_unbreakable_line_width(doc), content="6")
+  inspect(max_w <= max_unbreakable_line_width(doc), content="true")
 }
 
 ///|
