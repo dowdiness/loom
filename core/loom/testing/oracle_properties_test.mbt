@@ -43,8 +43,29 @@ priv struct MiniEditSpec {
 
 ///|
 #derive(Debug)
-priv struct MiniProgramCase {
+priv struct MiniProgram {
   stmts : Array[MiniStmtSpec]
+}
+
+///|
+#derive(Debug)
+priv struct SingleEditCase {
+  program : MiniProgram
+  edit : MiniEditSpec
+}
+
+///|
+#derive(Debug)
+priv struct TwoEditCase {
+  program : MiniProgram
+  edit1 : MiniEditSpec
+  edit2 : MiniEditSpec
+}
+
+///|
+#derive(Debug)
+priv struct MultiEditCase {
+  program : MiniProgram
   edit1 : MiniEditSpec
   edit2 : MiniEditSpec
   use_multi_edit : Bool
@@ -65,52 +86,99 @@ fn gen_mini_stmt() -> Generator[MiniStmtSpec] {
 }
 
 ///|
+fn gen_mini_program() -> Generator[MiniProgram] {
+  int_range(1, 6, inclusive=true)
+  .flat_map(count => gen_mini_stmt().array_with_size(count))
+  .map(stmts => { stmts, })
+}
+
+///|
 fn gen_mini_edit() -> Generator[MiniEditSpec] {
   let inserts = elements([
-    "", "300", "let z = 9; ", "{ let q = 7; } ", " + 42", " => ", "(a) => a;",
-    "@", "日本語", "let = ;", "   ",
+    "", "300", "let z = 9; ", "{ let q = 7; } ", " + 42", " => ", "(a) => a;", "@",
+    "日本語", "let = ;", "   ",
   ])
   int_range(0, 100, inclusive=true).zip_with3(
     int_range(0, 8, inclusive=true),
     inserts,
-    (start_pct, del_len, inserted) => { start_pct, del_len, inserted },
+    (start_pct, del_len, inserted) => { start_pct, del_len, inserted, },
   )
 }
 
 ///|
-impl Arbitrary for MiniProgramCase with fn arbitrary(size, rs) {
-  let gen_stmts = int_range(1, 6, inclusive=true).flat_map(count => {
-    gen_mini_stmt().array_with_size(count)
+impl Arbitrary for MiniProgram with fn arbitrary(size, rs) {
+  gen_mini_program().run(size, rs)
+}
+
+///|
+impl Shrink for MiniProgram with fn shrink(self) {
+  Shrink::shrink(self.stmts)
+  .filter(stmts => !stmts.is_empty())
+  .map(stmts => { stmts, })
+}
+
+///|
+fn MiniProgram::source(self : MiniProgram) -> String {
+  self.stmts.map(s => s.render()).join(" ")
+}
+
+///|
+impl Arbitrary for SingleEditCase with fn arbitrary(size, rs) {
+  gen_mini_program()
+  .zip_with(gen_mini_edit(), (program, edit) => { program, edit, })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for SingleEditCase with fn shrink(self) {
+  Shrink::shrink(self.program).map(program => { ..self, program, })
+}
+
+///|
+impl Arbitrary for TwoEditCase with fn arbitrary(size, rs) {
+  gen_mini_program()
+  .zip_with3(gen_mini_edit(), gen_mini_edit(), (program, edit1, edit2) => {
+    program,
+    edit1,
+    edit2,
   })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for TwoEditCase with fn shrink(self) {
+  Shrink::shrink(self.program).map(program => { ..self, program, })
+}
+
+///|
+impl Arbitrary for MultiEditCase with fn arbitrary(size, rs) {
   let gen_edits = gen_mini_edit().zip_with3(
     gen_mini_edit(),
     elements([true, false]),
     (edit1, edit2, use_multi_edit) => (edit1, edit2, use_multi_edit),
   )
-  gen_stmts.zip_with(gen_edits, (stmts, edits) => {
-    stmts,
+  gen_mini_program()
+  .zip_with(gen_edits, (program, edits) => {
+    program,
     edit1: edits.0,
     edit2: edits.1,
     use_multi_edit: edits.2,
-  }).run(size, rs)
+  })
+  .run(size, rs)
 }
 
 ///|
-impl Shrink for MiniProgramCase with fn shrink(self) {
-  let shrink_stmts = Shrink::shrink(self.stmts)
-    .filter(stmts => !stmts.is_empty())
-    .map(stmts => { ..self, stmts, })
+impl Shrink for MultiEditCase with fn shrink(self) {
+  let shrink_prog = Shrink::shrink(self.program).map(program => {
+    ..self,
+    program,
+  })
   let shrink_multi = if self.use_multi_edit {
-    Iter::singleton({ ..self, use_multi_edit: false })
+    Iter::singleton({ ..self, use_multi_edit: false, })
   } else {
     Iter::empty()
   }
-  shrink_stmts.concat(shrink_multi)
-}
-
-///|
-fn MiniProgramCase::source(self : MiniProgramCase) -> String {
-  self.stmts.map(s => s.render()).join(" ")
+  shrink_prog.concat(shrink_multi)
 }
 
 ///|
@@ -129,7 +197,7 @@ fn make_single_change_set(
 ///|
 fn make_program_change_set(
   src : String,
-  tc : MiniProgramCase,
+  tc : MultiEditCase,
 ) -> (@text_change.ChangeSet, Bool) raise {
   let len = src.length()
   if tc.use_multi_edit && len >= 6 {
@@ -161,8 +229,8 @@ fn make_program_change_set(
 test "property: incremental subtree reuse matches full parse across single and multi-edit ChangeSets" {
   let id = @diagnostic.SourceId("reuse-prop.mini")
   check(
-    (tc : MiniProgramCase) => {
-      let src = tc.source()
+    (tc : MultiEditCase) => {
+      let src = tc.program.source()
       let (cs, _) = make_program_change_set(src, tc)
       let _ = @testing.assert_changes_match_full_parse(
         src,
@@ -175,20 +243,22 @@ test "property: incremental subtree reuse matches full parse across single and m
       let full = mini_language.parse_once(after, source_id=id)
       full.syntax.text() == after
     },
-    observe=tc => [
-      classify(tc.use_multi_edit, "multi-edit"),
-      classify(
-        tc.stmts.iter().any(s => s is MalformedLet),
-        "has-malformed-stmt",
-      ),
-      classify(
-        tc.edit1.inserted.contains("日本語") ||
-        tc.edit2.inserted.contains("日本語"),
-        "non-ascii",
-      ),
-    ],
+    observe=tc => {
+      [
+        classify(tc.use_multi_edit, "multi-edit"),
+        classify(
+          tc.program.stmts.iter().any(s => s is MalformedLet),
+          "has-malformed-stmt",
+        ),
+        classify(
+          tc.edit1.inserted.contains("日本語") ||
+          tc.edit2.inserted.contains("日本語"),
+          "non-ascii",
+        ),
+      ]
+    },
     counterexample_context=tc => {
-      "source: \{tc.source()} (multi=\{tc.use_multi_edit})"
+      "source: \{tc.program.source()} (multi=\{tc.use_multi_edit})"
     },
   )
 }
@@ -215,8 +285,8 @@ test "property: stateful lexer incremental re-lex matches full parse across brac
     reuse_threshold=4,
   )
   check(
-    (tc : MiniProgramCase) => {
-      let src0 = tc.source()
+    (tc : TwoEditCase) => {
+      let src0 = tc.program.source()
       let parser = @loom.Parser(src0, lang, source_id=id)
       let cs1 = make_single_change_set(src0, tc.edit1)
       let snap1 = parser.apply_changes(cs1)
@@ -230,10 +300,15 @@ test "property: stateful lexer incremental re-lex matches full parse across brac
       let full2 = lang.parse_once(snap2.source, source_id=id)
       snap2.syntax == full2.syntax && snap2.diagnostics == full2.diagnostics
     },
-    observe=tc => [
-      classify(tc.stmts.iter().any(s => s is BlockBinding(_)), "has-brace-depth"),
-    ],
-    counterexample_context=tc => "source: \{tc.source()}",
+    observe=tc => {
+      [
+        classify(
+          tc.program.stmts.iter().any(s => s is BlockBinding(_)),
+          "has-brace-depth",
+        ),
+      ]
+    },
+    counterexample_context=tc => "source: \{tc.program.source()}",
   )
 }
 
@@ -261,9 +336,9 @@ test "property: automatic lookahead tracking prevents false reuse when peeked to
     reuse_threshold=4,
   )
   check(
-    (tc : MiniProgramCase) => {
-      let src = "let a = 1; \{tc.source()}"
-      let cs = make_single_change_set(src, tc.edit1)
+    (tc : SingleEditCase) => {
+      let src = "let a = 1; \{tc.program.source()}"
+      let cs = make_single_change_set(src, tc.edit)
       let _ = @testing.assert_changes_match_full_parse(
         src,
         cs,
@@ -273,20 +348,22 @@ test "property: automatic lookahead tracking prevents false reuse when peeked to
       )
       true
     },
-    counterexample_context=tc => "source: let a = 1; \{tc.source()}",
+    counterexample_context=tc => "source: let a = 1; \{tc.program.source()}",
   )
 }
 
 ///|
 fn count_nodes_unmemoized(node : @seam.CstNode) -> Int32 {
-  node.children().fold(init=1, (acc, child) => acc + count_nodes_unmemoized(child))
+  node
+  .children()
+  .fold(init=1, (acc, child) => acc + count_nodes_unmemoized(child))
 }
 
 ///|
 test "property: CstFold matches unmemoized traversal and retains descendant cache after root hit" {
   let id = @diagnostic.SourceId("fold-prop.mini")
   check(
-    (tc : MiniProgramCase) => {
+    (tc : MiniProgram) => {
       let fold : @loom.CstFold[Int32] = @loom.CstFold((node, recurse) => {
         node.children().fold(init=1, (acc, child) => acc + recurse(child))
       })
@@ -320,7 +397,7 @@ test "property: CstFold matches unmemoized traversal and retains descendant cach
 test "property: Parser::apply_changes short-circuits empty ChangeSet without false damage" {
   let id = @diagnostic.SourceId("empty-change-prop.mini")
   check(
-    (tc : MiniProgramCase) => {
+    (tc : MiniProgram) => {
       let src = tc.source()
       let parser = @loom.Parser(src, mini_language, source_id=id)
       let s0 = parser.snapshot()
@@ -347,7 +424,9 @@ priv struct LeftRecCase {
 impl Arbitrary for LeftRecCase with fn arbitrary(size, rs) {
   int_range(2, 5, inclusive=true)
   .flat_map(stmt_count => {
-    int_range(2, 4, inclusive=true).array_with_size(stmt_count).zip_with3(
+    int_range(2, 4, inclusive=true)
+    .array_with_size(stmt_count)
+    .zip_with3(
       int_range(0, stmt_count - 1, inclusive=true),
       elements(["zeta", "123", "omega + tau", "x"]),
       (chain_lengths, target_stmt, replacement) => {
@@ -404,7 +483,7 @@ test "property: SyntaxContext::wrap records reuse metadata for left-recursive no
     (tc : LeftRecCase) => {
       let old_src = [
         for i, len in tc.chain_lengths => {
-          let terms = [for j in 0..<len => "v\{i}_\{j}"].join(" + ")
+          let terms = [ for j in 0..<len => "v\{i}_\{j}" ].join(" + ")
           "\{terms};"
         }
       ].join(" ")
@@ -443,10 +522,12 @@ priv struct SpeculativeCase {
 impl Arbitrary for SpeculativeCase with fn arbitrary(size, rs) {
   int_range(2, 6, inclusive=true)
   .flat_map(count => {
-    elements([true, false]).array_with_size(count).zip_with(
-      int_range(0, count - 1, inclusive=true),
-      (has_arrow, flip_index) => { has_arrow, flip_index },
-    )
+    elements([true, false])
+    .array_with_size(count)
+    .zip_with(int_range(0, count - 1, inclusive=true), (has_arrow, flip_index) => {
+      has_arrow,
+      flip_index,
+    })
   })
   .run(size, rs)
 }
@@ -528,10 +609,12 @@ test "property: SyntaxContext::try_parse rolls back recorded_meta on Backtrack" 
       )
       true
     },
-    observe=tc => [
-      classify(!tc.has_arrow[tc.flip_index], "add-arrow"),
-      classify(tc.has_arrow[tc.flip_index], "remove-arrow"),
-    ],
+    observe=tc => {
+      [
+        classify(!tc.has_arrow[tc.flip_index], "add-arrow"),
+        classify(tc.has_arrow[tc.flip_index], "remove-arrow"),
+      ]
+    },
   )
 }
 
@@ -554,16 +637,11 @@ impl Arbitrary for SiblingListCase with fn arbitrary(size, rs) {
   gen_count
   .flat_map(count => {
     let idx = int_range(0, count - 1, inclusive=true)
-    elements([true, false]).zip_with3(
-      idx,
-      idx,
-      (homogeneous, edit1_idx, edit2_idx) => {
-        homogeneous,
-        count,
-        edit1_idx,
-        edit2_idx,
-      },
-    )
+    elements([true, false]).zip_with3(idx, idx, (
+      homogeneous,
+      edit1_idx,
+      edit2_idx,
+    ) => { homogeneous, count, edit1_idx, edit2_idx, })
   })
   .run(size, rs)
 }
@@ -609,21 +687,20 @@ test "property: reuse cursor resolves flat heterogeneous and >8 homogeneous sibl
 
       let needle2 = "item\{tc.edit2_idx} = "
       let pos2 = snap1.source.find(needle2).unwrap() + needle2.length()
-      let cs2 = @text_change.ChangeSet(
-        source_length=snap1.source.length(),
-        changes=[
-          @text_change.ReplaceRange(start=pos2, delete_len=5, inserted="77777"),
-        ],
-      )
+      let cs2 = @text_change.ChangeSet(source_length=snap1.source.length(), changes=[
+        @text_change.ReplaceRange(start=pos2, delete_len=5, inserted="77777"),
+      ])
       let snap2 = parser.apply_changes(cs2)
       let full2 = mini_language.parse_once(snap2.source, source_id=id)
       snap2.syntax == full2.syntax && snap2.reuse_count >= untouched
     },
-    observe=tc => [
-      classify(tc.homogeneous && tc.count > 8, "homogeneous-indexed"),
-      classify(!tc.homogeneous && tc.count > 8, "heterogeneous-indexed"),
-      classify(tc.count <= 8, "small-linear"),
-    ],
+    observe=tc => {
+      [
+        classify(tc.homogeneous && tc.count > 8, "homogeneous-indexed"),
+        classify(!tc.homogeneous && tc.count > 8, "heterogeneous-indexed"),
+        classify(tc.count <= 8, "small-linear"),
+      ]
+    },
   )
 }
 
@@ -640,16 +717,14 @@ impl Arbitrary for AlignedWrapCase with fn arbitrary(size, rs) {
   int_range(3, 6, inclusive=true)
   .flat_map(count => {
     let idx = int_range(0, count - 1, inclusive=true)
-    elements([true, false]).array_with_size(count - 1).zip_with3(
-      idx,
-      idx,
-      (tail, edit1_idx, edit2_idx) => {
-        // Ensure stmt 0 is always wrapped so wrap+reuse is always exercised.
-        wrapped: [true, ..tail],
-        edit1_idx,
-        edit2_idx,
-      },
-    )
+    elements([true, false])
+    .array_with_size(count - 1)
+    .zip_with3(idx, idx, (tail, edit1_idx, edit2_idx) => {
+      // Ensure stmt 0 is always wrapped so wrap+reuse is always exercised.
+      wrapped: [true, ..tail],
+      edit1_idx,
+      edit2_idx,
+    })
   })
   .run(size, rs)
 }
@@ -697,39 +772,126 @@ test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapp
     reuse_threshold=4,
   )
   let id = @diagnostic.SourceId("aligned-reuse-prop.mini")
-  check(
-    (tc : AlignedWrapCase) => {
-      let src0 = [
-        for i, is_wrapped in tc.wrapped => {
-          let suffix = if is_wrapped { " + 222;" } else { "" }
-          "let v\{i} = 111;\{suffix}\n"
-        }
-      ].join("")
-      let parser = @loom.Parser(src0, aligned_lang, source_id=id)
-      // Edit 1: modify the trailing "+ 222;" of wrapped stmt 0 (so its inner LetStmt is reused & wrapped).
-      let pos1 = src0.find("222").unwrap()
-      let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
-        @text_change.ReplaceRange(start=pos1, delete_len=3, inserted="999"),
-      ])
-      let untouched = tc.wrapped.length() - 1
-      let snap1 = parser.apply_changes(cs1)
-      let full1 = aligned_lang.parse_once(snap1.source, source_id=id)
-      guard snap1.syntax == full1.syntax && snap1.reuse_count >= untouched else {
-        return false
+  check((tc : AlignedWrapCase) => {
+    let src0 = [
+      for i, is_wrapped in tc.wrapped => {
+        let suffix = if is_wrapped { " + 222;" } else { "" }
+        "let v\{i} = 111;\{suffix}\n"
       }
+    ].join("")
+    let parser = @loom.Parser(src0, aligned_lang, source_id=id)
+    // Edit 1: modify the trailing "+ 222;" of wrapped stmt 0 (so its inner LetStmt is reused & wrapped).
+    let pos1 = src0.find("222").unwrap()
+    let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
+      @text_change.ReplaceRange(start=pos1, delete_len=3, inserted="999"),
+    ])
+    let untouched = tc.wrapped.length() - 1
+    let snap1 = parser.apply_changes(cs1)
+    let full1 = aligned_lang.parse_once(snap1.source, source_id=id)
+    guard snap1.syntax == full1.syntax && snap1.reuse_count >= untouched else {
+      return false
+    }
 
-      // Edit 2: modify stmt `edit2_idx`'s literal across the second revision.
-      let needle2 = "let v\{tc.edit2_idx} = "
-      let pos2 = snap1.source.find(needle2).unwrap() + needle2.length()
-      let cs2 = @text_change.ChangeSet(
-        source_length=snap1.source.length(),
-        changes=[
-          @text_change.ReplaceRange(start=pos2, delete_len=3, inserted="555"),
-        ],
+    // Edit 2: modify stmt `edit2_idx`'s literal across the second revision.
+    let needle2 = "let v\{tc.edit2_idx} = "
+    let pos2 = snap1.source.find(needle2).unwrap() + needle2.length()
+    let cs2 = @text_change.ChangeSet(source_length=snap1.source.length(), changes=[
+      @text_change.ReplaceRange(start=pos2, delete_len=3, inserted="555"),
+    ])
+    let snap2 = parser.apply_changes(cs2)
+    let full2 = aligned_lang.parse_once(snap2.source, source_id=id)
+    snap2.syntax == full2.syntax && snap2.reuse_count >= untouched
+  })
+}
+
+///|
+#derive(Debug)
+priv struct WrapDiagCase {
+  has_plus : Array[Bool]
+  has_rhs : Array[Bool]
+}
+
+///|
+impl Arbitrary for WrapDiagCase with fn arbitrary(size, rs) {
+  int_range(1, 4, inclusive=true)
+  .flat_map(n => {
+    elements([true, false])
+    .array_with_size(n)
+    .zip_with(elements([true, false]).array_with_size(n), (has_plus, has_rhs) => {
+      has_plus,
+      has_rhs,
+    })
+  })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for WrapDiagCase with fn shrink(self) {
+  let n = self.has_plus.length()
+  if n <= 1 {
+    return Iter::empty()
+  }
+  Iter::singleton({
+    has_plus: self.has_plus[:n - 1].to_owned(),
+    has_rhs: self.has_rhs[:n - 1].to_owned(),
+  })
+}
+
+///|
+test "property: incremental reuse matches full parse when diagnostics occur before and inside wrap" {
+  let diag_wrap_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
+    lexer=Stateless(step_mini),
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        let mut lhs = ctx.node(BinaryExpr, () => {
+          if ctx.at(Ident) {
+            ctx.bump(IdentTok)
+          } else {
+            ctx.bump_as_error()
+          }
+        })
+        while ctx.at(Plus) || ctx.at(Ident) {
+          ctx.expect(Plus, as_=PunctTok)
+          lhs = ctx.wrap(lhs, BinaryExpr, () => ctx.expect(Ident, as_=IdentTok))
+        }
+        ignore(ctx.eat(Semi, as_=PunctTok))
+      }
+    },
+    reuse_threshold=4,
+  )
+  let id = @diagnostic.SourceId("wrap-diag-prop.mini")
+  check(
+    (tc : WrapDiagCase) => {
+      let sb = StringBuilder()
+      sb.write_string("alpha")
+      for i in 0..<tc.has_plus.length() {
+        if tc.has_plus[i] {
+          sb.write_string(" +")
+        }
+        if tc.has_rhs[i] {
+          sb.write_string(" rhs\{i}")
+        }
+      }
+      sb.write_string("; gamma;")
+      let src0 = sb.to_string()
+      let start = src0.find("gamma").unwrap()
+      let cs = @text_change.ChangeSet(source_length=src0.length(), changes=[
+        @text_change.ReplaceRange(start~, delete_len=5, inserted="delta"),
+      ])
+      let _ = @testing.assert_changes_match_full_parse(
+        src0,
+        cs,
+        diag_wrap_lang,
+        source_id=id,
+        label="wrap diag preservation",
       )
-      let snap2 = parser.apply_changes(cs2)
-      let full2 = aligned_lang.parse_once(snap2.source, source_id=id)
-      snap2.syntax == full2.syntax && snap2.reuse_count >= untouched
+      true
+    },
+    observe=tc => {
+      [
+        classify(tc.has_plus.iter().any(p => !p), "missing-plus-before-wrap"),
+        classify(tc.has_rhs.iter().any(r => !r), "missing-rhs-inside-wrap"),
+      ]
     },
   )
 }
