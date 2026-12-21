@@ -340,3 +340,108 @@ test "assert_changes_match_full_parse works with default source_id" {
   ])
   let _ = @testing.assert_changes_match_full_parse(src, changes, mini_language)
 }
+
+///|
+test "regression: incremental reuse preserves diagnostic emitted between node and wrap" {
+  let id = @diagnostic.SourceId("between-node-wrap.mini")
+  let lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
+    lexer=Stateless(step_mini),
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        let mut lhs = ctx.node(BinaryExpr, () => ctx.bump(IdentTok))
+        while ctx.at(Plus) || ctx.at(Ident) {
+          ctx.expect(Plus, as_=PunctTok)
+          lhs = ctx.wrap(lhs, BinaryExpr, () => ctx.expect(Ident, as_=IdentTok))
+        }
+        ignore(ctx.eat(Semi, as_=PunctTok))
+      }
+    },
+    reuse_threshold=4,
+  )
+  let src0 = "alpha beta; gamma;"
+  let parser = @loom.Parser(src0, lang, source_id=id)
+  assert_eq(parser.snapshot().diagnostics.length(), 1)
+  let start = src0.find("gamma").unwrap()
+  let cs = @text_change.ChangeSet(source_length=src0.length(), changes=[
+    @text_change.ReplaceRange(start~, delete_len=5, inserted="delta"),
+  ])
+  let snap1 = parser.apply_changes(cs)
+  let full1 = lang.parse_once(snap1.source, source_id=id)
+  assert_eq(snap1.syntax, full1.syntax)
+  assert_eq(snap1.diagnostics, full1.diagnostics)
+  assert_eq(snap1.diagnostics.length(), 1)
+}
+
+///|
+test "regression: incremental reuse preserves diagnostic emitted inside wrap body" {
+  let id = @diagnostic.SourceId("inside-wrap.mini")
+  let lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
+    lexer=Stateless(step_mini),
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        let mut lhs = ctx.node(BinaryExpr, () => ctx.bump(IdentTok))
+        while ctx.at(Plus) {
+          lhs = ctx.wrap(lhs, BinaryExpr, () => {
+            ctx.bump(PunctTok)
+            ctx.expect(Ident, as_=IdentTok)
+          })
+        }
+        ignore(ctx.eat(Semi, as_=PunctTok))
+      }
+    },
+    reuse_threshold=4,
+  )
+  let src0 = "alpha + ; gamma;"
+  let parser = @loom.Parser(src0, lang, source_id=id)
+  assert_eq(parser.snapshot().diagnostics.length(), 1)
+  let start = src0.find("gamma").unwrap()
+  let cs = @text_change.ChangeSet(source_length=src0.length(), changes=[
+    @text_change.ReplaceRange(start~, delete_len=5, inserted="delta"),
+  ])
+  let snap1 = parser.apply_changes(cs)
+  let full1 = lang.parse_once(snap1.source, source_id=id)
+  assert_eq(snap1.syntax, full1.syntax)
+  assert_eq(snap1.diagnostics, full1.diagnostics)
+  assert_eq(snap1.diagnostics.length(), 1)
+}
+
+///|
+test "regression: unclosed block preserves missing-brace diagnostic while reusing clean inner stmt" {
+  let id = @diagnostic.SourceId("unclosed-block-diag.mini")
+  let src0 = "{ let first = 111; } { let second = 222;"
+  let parser = @loom.Parser(src0, mini_language, source_id=id)
+  assert_eq(parser.snapshot().diagnostics.length(), 1)
+  let start = src0.find("111").unwrap()
+  let cs = @text_change.ChangeSet(source_length=src0.length(), changes=[
+    @text_change.ReplaceRange(start~, delete_len=3, inserted="999"),
+  ])
+  let snap1 = parser.apply_changes(cs)
+  let full1 = mini_language.parse_once(snap1.source, source_id=id)
+  assert_eq(snap1.syntax, full1.syntax)
+  assert_eq(snap1.diagnostics, full1.diagnostics)
+  assert_eq(snap1.diagnostics.length(), 1)
+  assert_true(snap1.reuse_count >= 1)
+}
+
+///|
+test "regression: diagnostic suppressed by max_errors revives when earlier error is fixed" {
+  let id = @diagnostic.SourceId("max-errors-revive.mini")
+  let capped_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
+    lexer=Stateless(step_mini),
+    parse=parse_root,
+    reuse_threshold=4,
+    max_errors=1,
+  )
+  let src0 = "let = 1; { let tail = 222;"
+  let parser = @loom.Parser(src0, capped_lang, source_id=id)
+  // Fix the earlier malformed let; the trailing unclosed block must not be reused
+  // and must now surface its missing '}' diagnostic.
+  let cs = @text_change.ChangeSet(source_length=src0.length(), changes=[
+    @text_change.ReplaceRange(start=4, delete_len=0, inserted="head "),
+  ])
+  let snap1 = parser.apply_changes(cs)
+  let full1 = capped_lang.parse_once(snap1.source, source_id=id)
+  assert_eq(snap1.syntax, full1.syntax)
+  assert_eq(snap1.diagnostics, full1.diagnostics)
+  assert_eq(snap1.diagnostics.length(), 1)
+}

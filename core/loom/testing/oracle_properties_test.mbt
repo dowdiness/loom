@@ -600,9 +600,10 @@ test "property: reuse cursor resolves flat heterogeneous and >8 homogeneous sibl
       let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
         @text_change.ReplaceRange(start=pos1, delete_len=5, inserted="67890"),
       ])
+      let untouched = tc.count - 1
       let snap1 = parser.apply_changes(cs1)
       let full1 = mini_language.parse_once(snap1.source, source_id=id)
-      guard snap1.syntax == full1.syntax && snap1.reuse_count > 0 else {
+      guard snap1.syntax == full1.syntax && snap1.reuse_count >= untouched else {
         return false
       }
 
@@ -616,7 +617,7 @@ test "property: reuse cursor resolves flat heterogeneous and >8 homogeneous sibl
       )
       let snap2 = parser.apply_changes(cs2)
       let full2 = mini_language.parse_once(snap2.source, source_id=id)
-      snap2.syntax == full2.syntax && snap2.reuse_count > 0
+      snap2.syntax == full2.syntax && snap2.reuse_count >= untouched
     },
     observe=tc => [
       classify(tc.homogeneous && tc.count > 8, "homogeneous-indexed"),
@@ -710,9 +711,10 @@ test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapp
       let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
         @text_change.ReplaceRange(start=pos1, delete_len=3, inserted="999"),
       ])
+      let untouched = tc.wrapped.length() - 1
       let snap1 = parser.apply_changes(cs1)
       let full1 = aligned_lang.parse_once(snap1.source, source_id=id)
-      guard snap1.syntax == full1.syntax && snap1.reuse_count > 0 else {
+      guard snap1.syntax == full1.syntax && snap1.reuse_count >= untouched else {
         return false
       }
 
@@ -727,7 +729,7 @@ test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapp
       )
       let snap2 = parser.apply_changes(cs2)
       let full2 = aligned_lang.parse_once(snap2.source, source_id=id)
-      snap2.syntax == full2.syntax && snap2.reuse_count > 0
+      snap2.syntax == full2.syntax && snap2.reuse_count >= untouched
     },
   )
 }

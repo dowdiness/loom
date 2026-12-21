@@ -14,7 +14,7 @@ struct CompletedMarker {
   start_offset : Int32
   start_tok_pos : Int32
   lookahead_end : Int32
-  has_diagnostics : Bool
+  start_diag_events : Int32
 }
 
 ///|
@@ -280,7 +280,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
     start_offset,
     start_tok_pos,
     lookahead_end: reused.lookahead_end,
-    has_diagnostics: false,
+    start_diag_events: self.diagnostic_events,
   })
 }
 
@@ -661,7 +661,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
       start_offset,
       start_tok_pos,
       lookahead_end,
-      has_diagnostics: false,
+      start_diag_events: self.diagnostic_events,
     }
   }
   let start_pos = self.events.length()
@@ -689,7 +689,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
     start_offset,
     start_tok_pos,
     lookahead_end,
-    has_diagnostics,
+    start_diag_events,
   }
 }
 
@@ -712,7 +712,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
       start_offset: completed.start_offset,
       start_tok_pos: completed.start_tok_pos,
       lookahead_end,
-      has_diagnostics: completed.has_diagnostics,
+      start_diag_events: completed.start_diag_events,
     }
   }
   guard completed.pos is Some(completed_pos) else {
@@ -737,7 +737,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
       )
     _ => abort("wrap called on invalid or already-wrapped CompletedMarker")
   }
-  let start_diag_events = self.diagnostic_events
+  let start_diag_events = completed.start_diag_events
   errdefer {
     let _ = self.pop_lookahead()
     self.events[completed_pos] = prev_event
@@ -745,8 +745,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
   }
   body()
   let lookahead_end = self.pop_lookahead()
-  let has_diagnostics = completed.has_diagnostics ||
-    self.diagnostic_events > start_diag_events
+  let has_diagnostics = self.diagnostic_events > start_diag_events
   self.events.push(
     Finish(
       scope=self.current_scope(),
@@ -760,7 +759,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
     start_offset: completed.start_offset,
     start_tok_pos: completed.start_tok_pos,
     lookahead_end,
-    has_diagnostics,
+    start_diag_events,
   }
 }
 

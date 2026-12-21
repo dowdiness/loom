@@ -251,6 +251,7 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
       let src0 = trace.words.join(" ")
       let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
       let mut fold_root_calls = 0
+      let mut fold_word_calls = 0
       let ast : @cells.Derived[ImmutableWordAst] = rp.derive_ast(fn(
         node,
         recurse,
@@ -259,6 +260,7 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
           fold_root_calls += 1
         }
         if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
+          fold_word_calls += 1
           WordLeaf(node.text())
         } else {
           Doc(ReadOnlyArray::from_iter(node.children().map(recurse)))
@@ -287,6 +289,7 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
         let cur = rp.source().read_or_abort()
         match step {
           InsertTrivia(spaces) => {
+            let words_before = fold_word_calls
             let runs_before = downstream_runs
             let cs = ChangeSet(source_length=cur.length(), changes=[
               TextChange::ReplaceRange(
@@ -297,9 +300,13 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
             ])
             rp.apply_changes(cs)
             let _ = summary.read_or_abort()
-            guard downstream_runs == runs_before else { return false }
+            guard fold_word_calls == words_before &&
+              downstream_runs == runs_before else {
+              return false
+            }
           }
           AppendWord(w) => {
+            let words_before = fold_word_calls
             let cs = ChangeSet(source_length=cur.length(), changes=[
               TextChange::ReplaceRange(
                 start=cur.length(),
@@ -309,13 +316,17 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
             ])
             rp.apply_changes(cs)
             let _ = summary.read_or_abort()
+            // Existing words must stay cached in CstFold; at most the single appended word is folded.
+            guard fold_word_calls <= words_before + 1 else { return false }
           }
           ReplaceIdentical => {
             let root_before = fold_root_calls
+            let words_before = fold_word_calls
             let runs_before = downstream_runs
             rp.replace_source(cur)
             let _ = summary.read_or_abort()
             guard fold_root_calls == root_before &&
+              fold_word_calls == words_before &&
               downstream_runs == runs_before else {
               return false
             }
