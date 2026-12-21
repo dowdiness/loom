@@ -11,7 +11,8 @@ Notable user-facing changes to Loom and its sibling modules.
   `examples/*`. `core/loom/projection` delegates range projection directly to
   `ChangeSet::project_range`, `core/loom/reactive` composes `ChangeSet`s across
   multi-step and rejected-then-recovered `apply_changes` transitions (falling
-  back to a private surrogate-safe diff only across `replace_source`),
+  back to a private surrogate-safe diff across `replace_source` or when
+  transition history exceeds 256 unaccepted steps),
   `grammars/markdown` replaces `IncrementalParser::update(source, changes?)`
   and `UpdateError` with `apply_changes(changes)` / `replace_source(source)`,
   and `examples/graph-dsl` replaces `SourceReplacement::to_text_change` with

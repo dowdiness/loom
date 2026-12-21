@@ -63,7 +63,17 @@ fn project_range(
   range : @diagnostic.TextRange,
   changes : @text_change.ChangeSet,
 ) -> @diagnostic.TextRange {
-  let (ps, pe) = try! changes.project_range(range.start.value, range.end.value)
+  let s = range.start.value
+  let e = range.end.value
+  let (ps, pe) = try! changes.project_range(s, e)
+  // When a non-empty range falls inside a normalized replacement and collapses
+  // under the default inward bias, re-project outward so Pass 2 can still
+  // recover unchanged unique same-key leaves (e.g. across replace_source diffs).
+  let (ps, pe) = if ps == pe && s < e {
+    try! changes.project_range(s, e, start_bias=Before, end_bias=After)
+  } else {
+    (ps, pe)
+  }
   try! @diagnostic.TextRange::from_offsets(ps, pe)
 }
 
