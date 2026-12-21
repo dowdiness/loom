@@ -20,7 +20,7 @@ A language provides one `@loom.Language[T, K]` combining a `@loom.Lexer[T]` and 
 
 Two optional subpackages sit on top of the engine:
 
-- `dowdiness/loom/reactive`: `@reactive.ReactiveParser` connects `Parser` to `dowdiness/incr` so downstream analyses skip work when structural `Eq` holds, and `watch_semantic` retains a last-good model during syntax errors.
+- `dowdiness/loom/reactive`: `@reactive.ReactiveParser` connects `Parser` to `dowdiness/incr` so downstream analyses skip work when structural `Eq` holds, and `keep_last_good` retains a last-good model during syntax errors, re-analyzing on every edit.
 - `dowdiness/loom/projection`: `IdentityBaseline[Id]` preserves stable IDs on projected leaves across edits.
 
 ### 3. Grammars (`grammars/`) and Examples (`examples/`)

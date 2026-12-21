@@ -49,28 +49,31 @@ Available derived views on `parser.runtime()`: `snapshot()`, `source()`, `syntax
 
 ## Advanced Details
 
-### Keeping a Last-Good Model (`watch_semantic`)
+### Keeping a Last-Good Model (`keep_last_good`)
 
-When semantic validation rejects half-typed input, `parser.watch_semantic(analyze)` returns a `@reactive.LastGood[Model, Reason]` that keeps the last accepted model alongside live rejection reasons so previews do not flicker:
+When semantic validation rejects half-typed input, `parser.keep_last_good(analyze)` returns a `@reactive.LastGood[Model, Reason]`. It keeps the last accepted model alongside live rejection reasons, so previews do not flicker. The parser re-runs `analyze` on every edit, so `state()` is always current:
 
 ```mbt nocheck
-let watch = parser.watch_semantic((prev_accepted, snap, transition) => {
-  // transition : @reactive.EditHistory, either Steps(ordered ChangeSets)
-  // or Unavailable (history lost across replace_source or the 256-step bound).
-  match validate_model(prev_accepted, snap, transition) {
-    Ok(model) => @reactive.AnalysisDecision::Accept(model)
-    Err(reason) => @reactive.AnalysisDecision::Reject(reason)
+let settings = parser.keep_last_good(candidate => {
+  // candidate.snapshot to judge, candidate.last_accepted (if any), and
+  // candidate.edits : Recorded(ordered ChangeSets) or Lost (after
+  // replace_source, or more than 256 edits since the last acceptance).
+  match validate_model(candidate) {
+    Ok(model) => Accept(model)
+    Err(reason) => Reject(reason)
   }
 })
 
-match watch.evaluate() {
-  @reactive.AnalysisState::Current(accepted) => use_model(accepted.value)
-  @reactive.AnalysisState::Rejected(reason~, last_accepted~, ..) => {
+match settings.state() {
+  Accepted(accepted) => use_model(accepted.model)
+  Rejected(reason~, last_accepted~, ..) => {
     show_warning(reason)
-    if last_accepted is Some(prev) { keep_rendering(prev.value) }
+    if last_accepted is Some(stale) { keep_rendering(stale.model) }
   }
 }
 ```
+
+See [Last-good semantic models](last-good-semantic-attachment.md) for settlement order, edit history, and lifetime.
 
 ### Managing `SourceId`
 

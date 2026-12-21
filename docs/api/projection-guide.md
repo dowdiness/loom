@@ -171,51 +171,52 @@ conversion code. It does not need to become public API.
 ## Stable identity across edits
 
 When a semantic model has user-facing leaf IDs, keep a last-good
-`@projection.IdentityBaseline` inside the accepted semantic model. Attach the
-model with `@reactive.ReactiveParser::watch_semantic`. After a successful parse
-and projection, extract new `@projection.LeafSpan` values in source order and
-advance the baseline according to the `@reactive.EditHistory` the callback
-receives:
+`@projection.IdentityBaseline` inside the accepted semantic model, and attach
+the analysis with `@reactive.ReactiveParser::keep_last_good`. After a
+successful parse and projection, extract new `@projection.LeafSpan` values in
+source order. Then build the next baseline according to the
+`@reactive.EditHistory` in the candidate:
 
 ```mbt nocheck
+let previous = candidate.last_accepted.map(accepted => accepted.model)
 let pool = @projection.StringIdPool(
   format=(key, n) => "my-domain:\{key}:\{n}",
-  baseline?=previous.map(acc => acc.value.baseline),
+  baseline?=previous.map(model => model.baseline),
 )
 let allocate = (leaf : @projection.LeafSpan) => pool.allocate(leaf)
-let next_baseline = match (previous, transition) {
+let baseline = match (previous, candidate.edits) {
   (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
-  // Ordered ChangeSets since the last accepted snapshot, rejected edits
-  // included: project each prior range step by step.
-  (Some(acc), Steps(steps)) =>
-    acc.value.baseline.advance_steps(leaves[:], steps, allocate~)
-  // No ordered history (replace_source, or the 256-step bound): positions are
-  // meaningless, so match on unique keys only.
-  (Some(acc), Unavailable) =>
-    acc.value.baseline.advance_by_unique_key(leaves[:], allocate~)
+  // Every ChangeSet since the last acceptance, rejected ones included.
+  (Some(model), Recorded(edits)) =>
+    model.baseline.follow_edits(edits, to=leaves[:], allocate~)
+  // History lost (replace_source, or more than 256 edits since the last
+  // acceptance): positions say nothing, so match on unique keys only.
+  (Some(model), Lost) =>
+    model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
 }
 ```
 
-Advance the baseline only when the callback returns `Accept`. A rejected
-candidate leaves the previous `Accepted[M]` intact, and the next evaluation
-receives every step since that acceptance.
+Build the next baseline only on the `Accept` path. A rejected candidate leaves
+the previous accepted model intact, and the next candidate carries every edit
+since that acceptance.
 
-- `advance_steps` matches by exact projected range and key first, then by a
-  unique same-key overlap. It allocates fresh IDs for ambiguous cases rather
-  than transferring a deleted leaf's ID.
-- `advance_by_unique_key` ignores ranges. It keeps an ID only when the key occurs
-  exactly once on both sides, so it fits keys that are semantic identities,
-  such as setting names or binding names.
-- Do not `compose()` the steps for identity tracking. Composition is right for
-  text, but it can map a deleted leaf and a survivor onto the same range.
-
-If you already have domain items and only need IDs zipped back onto them,
-`IdentityBaseline::realign_items` combines leaf extraction, realignment, and
-reconstruction for a single `ChangeSet`.
+- **`follow_edits`** projects each prior range through the edits one at a
+  time. It then matches on exact projected range plus key first, and on a
+  unique same-key overlap second. Ambiguous cases get fresh IDs rather than a
+  deleted leaf's ID.
+- **`rematch_by_unique_key`** ignores ranges. It keeps an ID only when the key
+  occurs exactly once on both sides. That suits keys that are semantic
+  identities, such as setting names or binding names. For keys that merely
+  classify leaves, allocate fresh IDs with `from_leaves` instead.
+- **Never pass the `compose()` of the edits.** Composition is right for text,
+  but it can map a deleted leaf and a survivor onto the same range.
+- **Pair IDs back by index.** The returned `baseline.leaves` follow the order
+  of `to`. To put IDs back onto your domain items, extract the leaves in the
+  same order as the items and pair them by index.
 
 For malformed current input, do not replace the baseline. Retain it with the
 last-good semantic document and use it when projection recovers; see the
-[last-good semantic attachment guide](last-good-semantic-attachment.md).
+[last-good semantic model guide](last-good-semantic-attachment.md).
 
 ## Direct shape queries
 
