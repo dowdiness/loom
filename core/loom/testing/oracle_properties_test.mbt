@@ -36,7 +36,7 @@ fn MiniStmtSpec::render(self : MiniStmtSpec) -> String {
 ///|
 #derive(Debug)
 priv struct MiniEditSpec {
-  start_ratio : Int32
+  start_pct : Int32
   del_len : Int32
   inserted : String
 }
@@ -70,10 +70,10 @@ fn gen_mini_edit() -> Generator[MiniEditSpec] {
     "", "300", "let z = 9; ", "{ let q = 7; } ", " + 42", " => ", "(a) => a;",
     "@", "日本語", "let = ;", "   ",
   ])
-  int_range(0, 99, inclusive=true).zip_with3(
+  int_range(0, 100, inclusive=true).zip_with3(
     int_range(0, 8, inclusive=true),
     inserts,
-    (start_ratio, del_len, inserted) => { start_ratio, del_len, inserted },
+    (start_pct, del_len, inserted) => { start_pct, del_len, inserted },
   )
 }
 
@@ -119,7 +119,7 @@ fn make_single_change_set(
   edit : MiniEditSpec,
 ) -> @text_change.ChangeSet raise {
   let len = src.length()
-  let start = if len == 0 { 0 } else { edit.start_ratio % (len + 1) }
+  let start = edit.start_pct * len / 100
   let delete_len = @cmp.minimum(edit.del_len, len - start)
   @text_change.ChangeSet(source_length=len, changes=[
     @text_change.ReplaceRange(start~, delete_len~, inserted=edit.inserted),
@@ -134,10 +134,10 @@ fn make_program_change_set(
   let len = src.length()
   if tc.use_multi_edit && len >= 6 {
     let mid = len / 2
-    let s1 = tc.edit1.start_ratio % mid
+    let s1 = tc.edit1.start_pct * (mid - 1) / 100
     let d1 = @cmp.minimum(tc.edit1.del_len, mid - s1)
     let right_span = len - mid
-    let s2 = mid + tc.edit2.start_ratio % (right_span + 1)
+    let s2 = mid + tc.edit2.start_pct * right_span / 100
     let d2 = @cmp.minimum(tc.edit2.del_len, len - s2)
     let cs = @text_change.ChangeSet(source_length=len, changes=[
       @text_change.ReplaceRange(

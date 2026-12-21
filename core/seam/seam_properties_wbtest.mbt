@@ -12,20 +12,27 @@ using @quickcheck {
 }
 
 ///|
+let prop_root_kind : RawKind = RawKind(100)
+
+///|
 #derive(Debug)
 priv enum ElemSpec {
   Tok(Int32, String)
-  EmptyNode(Int32)
-  SubNode(Int32, Array[(Int32, String)])
+  Node(Int32, Array[ElemSpec])
 }
 
 ///|
-impl Shrink for ElemSpec
+impl Shrink for ElemSpec with fn shrink(self) {
+  match self {
+    Tok(_, _) => Iter::empty()
+    Node(k, children) =>
+      Shrink::shrink(children).map(cs => ElemSpec::Node(k, cs))
+  }
+}
 
 ///|
 #derive(Debug)
 priv struct TreeSpec {
-  root_kind : Int32
   elems : Array[ElemSpec]
   trivia_kinds : Array[Int32]
   error_kind : Int32?
@@ -33,22 +40,22 @@ priv struct TreeSpec {
 }
 
 ///|
-fn gen_elem_spec() -> Generator[ElemSpec] {
+fn gen_elem_spec(max_depth : Int32) -> Generator[ElemSpec] {
   let texts = elements(["", " ", "x", "ab", "123", ",", "item"])
-  let tok_pair = int_range(1, 5, inclusive=true).zip_with(texts, (k, t) => {
-    (k, t)
+  let gen_tok = int_range(1, 5, inclusive=true).zip_with(texts, (k, t) => {
+    ElemSpec::Tok(k, t)
   })
+  if max_depth <= 0 {
+    return gen_tok
+  }
   let node_kind = int_range(10, 14, inclusive=true)
-  let gen_sub = int_range(0, 3, inclusive=true).flat_map(n => {
-    node_kind.zip_with(tok_pair.array_with_size(n), (nk, toks) => {
-      SubNode(nk, toks)
-    })
+  let gen_node = int_range(0, 3, inclusive=true).flat_map(n => {
+    node_kind.zip_with(gen_elem_spec(max_depth - 1).array_with_size(n), (
+      nk,
+      children,
+    ) => ElemSpec::Node(nk, children))
   })
-  frequency([
-    (3U, tok_pair.map(pair => Tok(pair.0, pair.1))),
-    (1U, node_kind.map(nk => EmptyNode(nk))),
-    (2U, gen_sub),
-  ])
+  frequency([(3U, gen_tok), (2U, gen_node)])
 }
 
 ///|
@@ -65,11 +72,11 @@ impl Arbitrary for TreeSpec with fn arbitrary(size, rs) {
       if homo && count > 0 {
         int_range(10, 12, inclusive=true).map(nk => {
           [
-            for _ in 0..<count => SubNode(nk, [(2, "ab")])
+            for _ in 0..<count => ElemSpec::Node(nk, [Tok(2, "ab")])
           ]
         })
       } else {
-        gen_elem_spec().array_with_size(count)
+        gen_elem_spec(2).array_with_size(count)
       }
     })
   let gen_policy = elements([[], [1], [1, 4], [4, 1, 1]]).zip_with3(
@@ -81,7 +88,6 @@ impl Arbitrary for TreeSpec with fn arbitrary(size, rs) {
   )
   gen_elems
   .zip_with(gen_policy, (elems, pol) => {
-    root_kind: 100,
     elems,
     trivia_kinds: pol.0,
     error_kind: pol.1,
@@ -112,18 +118,33 @@ fn TreeSpec::policy(self : TreeSpec) -> SyntaxPolicy {
 }
 
 ///|
+fn emit_elem(builder : TreeBuilder, elem : ElemSpec) -> Unit {
+  match elem {
+    Tok(k, t) => builder.token(RawKind(k), t)
+    Node(k, children) =>
+      builder.node(RawKind(k), () => {
+        for child in children {
+          emit_elem(builder, child)
+        }
+      })
+  }
+}
+
+///|
 fn emit_spec(builder : TreeBuilder, spec : TreeSpec) -> Unit {
   for elem in spec.elems {
-    match elem {
-      Tok(k, t) => builder.token(RawKind(k), t)
-      EmptyNode(k) => builder.node(RawKind(k), () => ())
-      SubNode(k, toks) =>
-        builder.node(RawKind(k), () => {
-          for pair in toks {
-            builder.token(RawKind(pair.0), pair.1)
-          }
-        })
-    }
+    emit_elem(builder, elem)
+  }
+}
+
+///|
+fn write_elem_text(sb : StringBuilder, elem : ElemSpec) -> Unit {
+  match elem {
+    Tok(_, t) => sb.write_string(t)
+    Node(_, children) =>
+      for child in children {
+        write_elem_text(sb, child)
+      }
   }
 }
 
@@ -131,29 +152,44 @@ fn emit_spec(builder : TreeBuilder, spec : TreeSpec) -> Unit {
 fn TreeSpec::expected_text(self : TreeSpec) -> String {
   let sb = StringBuilder()
   for elem in self.elems {
-    match elem {
-      Tok(_, t) => sb.write_string(t)
-      EmptyNode(_) => ()
-      SubNode(_, toks) =>
-        for pair in toks {
-          sb.write_string(pair.1)
-        }
-    }
+    write_elem_text(sb, elem)
   }
   sb.to_string()
 }
 
 ///|
-fn TreeSpec::has_zero_width(self : TreeSpec) -> Bool {
-  self.elems
-  .iter()
-  .any(e => {
-    match e {
-      Tok(_, t) => t.is_empty()
-      EmptyNode(_) => true
-      SubNode(_, toks) => toks.iter().all(p => p.1.is_empty())
+fn ElemSpec::is_zero_width(self : ElemSpec) -> Bool {
+  match self {
+    Tok(_, t) => t.is_empty()
+    Node(_, children) => children.iter().all(c => c.is_zero_width())
+  }
+}
+
+///|
+fn ElemSpec::depth(self : ElemSpec) -> Int32 {
+  match self {
+    Tok(_, _) => 0
+    Node(_, children) => {
+      let mut best = 0
+      for child in children {
+        let d = child.depth()
+        if d > best {
+          best = d
+        }
+      }
+      best + 1
     }
-  })
+  }
+}
+
+///|
+fn TreeSpec::has_zero_width(self : TreeSpec) -> Bool {
+  self.elems.iter().any(e => e.is_zero_width())
+}
+
+///|
+fn TreeSpec::has_nested_node(self : TreeSpec) -> Bool {
+  self.elems.iter().any(e => e.depth() >= 2)
 }
 
 ///|
@@ -177,12 +213,12 @@ test "property: TreeBuilder interning modes agree on structure, hash, text_len, 
   check(
     (spec : TreeSpec) => {
       let policy = spec.policy()
-      let b_disabled = TreeBuilder(RawKind(spec.root_kind), policy~)
+      let b_disabled = TreeBuilder(prop_root_kind, policy~)
       emit_spec(b_disabled, spec)
       let r_disabled = b_disabled.finish()
 
       let b_tokens = TreeBuilder(
-        RawKind(spec.root_kind),
+        prop_root_kind,
         policy~,
         interning=Tokens(TokenInterner()),
       )
@@ -190,7 +226,7 @@ test "property: TreeBuilder interning modes agree on structure, hash, text_len, 
       let r_tokens = b_tokens.finish()
 
       let b_full = TreeBuilder(
-        RawKind(spec.root_kind),
+        prop_root_kind,
         policy~,
         interning=Full(TokenInterner(), NodeInterner()),
       )
@@ -226,6 +262,7 @@ test "property: TreeBuilder interning modes agree on structure, hash, text_len, 
           "small-linear",
         ),
         classify(spec.elems.length() > 8, "large-indexed"),
+        classify(spec.has_nested_node(), "nested-depth-2+"),
       ]
     },
     counterexample_context=spec => {
@@ -239,7 +276,7 @@ test "property: CstNode::child_at matches linear reference across linear, binary
   check(
     (spec : TreeSpec) => {
       let policy = spec.policy()
-      let builder = TreeBuilder(RawKind(spec.root_kind), policy~)
+      let builder = TreeBuilder(prop_root_kind, policy~)
       emit_spec(builder, spec)
       let root = builder.finish()
       guard root.child_at(-1) == None &&
@@ -271,7 +308,7 @@ test "property: TreeBuilder::reuse_node shares detached nodes in O(1) and detach
     // 1) Detached node from interned builder is shared by physical_equal in Disabled and Tokens.
     let tok_interner = TokenInterner()
     let init_builder = TreeBuilder(
-      RawKind(spec.root_kind),
+      prop_root_kind,
       policy~,
       interning=Tokens(tok_interner),
     )
@@ -282,7 +319,7 @@ test "property: TreeBuilder::reuse_node shares detached nodes in O(1) and detach
       return false
     }
 
-    let plain_builder = TreeBuilder(RawKind(spec.root_kind), policy~)
+    let plain_builder = TreeBuilder(prop_root_kind, policy~)
     plain_builder.reuse_node(detached_child)
     let plain_reused = plain_builder.finish()
     guard plain_reused.children[0] is CstElement::Node(plain_n) &&
@@ -291,7 +328,7 @@ test "property: TreeBuilder::reuse_node shares detached nodes in O(1) and detach
     }
 
     let tok_builder = TreeBuilder(
-      RawKind(spec.root_kind),
+      prop_root_kind,
       policy~,
       interning=Tokens(tok_interner),
     )
@@ -315,7 +352,7 @@ test "property: TreeBuilder::reuse_node shares detached nodes in O(1) and detach
       policy~,
     )
     let detach_builder = TreeBuilder(
-      RawKind(spec.root_kind),
+      prop_root_kind,
       policy~,
       interning=Tokens(tok_interner),
     )
@@ -339,11 +376,11 @@ priv suberror PropRollbackFail
 test "property: TreeBuilder::node rolls back partial children and frames on error" {
   check((spec : TreeSpec) => {
     let policy = spec.policy()
-    let ref_builder = TreeBuilder(RawKind(spec.root_kind), policy~)
+    let ref_builder = TreeBuilder(prop_root_kind, policy~)
     emit_spec(ref_builder, spec)
     let expected = ref_builder.finish()
 
-    let builder = TreeBuilder(RawKind(spec.root_kind), policy~)
+    let builder = TreeBuilder(prop_root_kind, policy~)
     emit_spec(builder, spec)
     let mut caught = false
     builder.node(RawKind(77), () => {
@@ -413,7 +450,7 @@ test "property: SyntaxNode::split_by partitions direct elements and computes exa
   let policy = SyntaxPolicy(trivia_kinds=[trivia_kind])
   check(
     (tc : SplitCase) => {
-      let builder = TreeBuilder(RawKind(100), policy~)
+      let builder = TreeBuilder(prop_root_kind, policy~)
       let mut expected_sep_count = 0
       for item in tc.items {
         match item {
@@ -495,7 +532,7 @@ test "property: SyntaxNode::split_by partitions direct elements and computes exa
 test "property: SyntaxNode Eq/Hash offset congruence, node_at, token_at, tight_span, and ancestors" {
   check((spec : TreeSpec) => {
     let policy = spec.policy()
-    let builder = TreeBuilder(RawKind(spec.root_kind), policy~)
+    let builder = TreeBuilder(prop_root_kind, policy~)
     emit_spec(builder, spec)
     let cst = builder.finish()
     let root = SyntaxNode(cst)
@@ -566,7 +603,7 @@ test "property: SyntaxNode Eq/Hash offset congruence, node_at, token_at, tight_s
 test "property: CstElement rewrite identity preserves structure and policy, and transform reconstructs text" {
   check((spec : TreeSpec) => {
     let policy = spec.policy()
-    let builder = TreeBuilder(RawKind(spec.root_kind), policy~)
+    let builder = TreeBuilder(prop_root_kind, policy~)
     emit_spec(builder, spec)
     let cst = builder.finish()
     let elem = CstElement::Node(cst)

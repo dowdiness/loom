@@ -286,7 +286,7 @@ fn wbtest_step_word(view : StringView) -> LexStep[LookaheadTestTok] {
 ///|
 #derive(Debug)
 priv struct WordEditStep {
-  start_ratio : Int32
+  start_pct : Int32
   del_len : Int32
   inserted : String
 }
@@ -308,10 +308,10 @@ impl Arbitrary for WordEditTrace with fn arbitrary(size, rs) {
   let words_gen = int_range(5, 8, inclusive=true).flat_map(n => {
     elements(vocab).array_with_size(n)
   })
-  let step_gen = int_range(0, 99, inclusive=true).zip_with3(
+  let step_gen = int_range(0, 100, inclusive=true).zip_with3(
     int_range(0, 5, inclusive=true),
     elements(replacements),
-    (start_ratio, del_len, inserted) => { start_ratio, del_len, inserted, },
+    (start_pct, del_len, inserted) => { start_pct, del_len, inserted, },
   )
   let steps_gen = int_range(1, 4, inclusive=true).flat_map(n => {
     step_gen.array_with_size(n)
@@ -338,7 +338,7 @@ fn materialize_word_edit(
   step : WordEditStep,
 ) -> @text_change.ChangeSet raise {
   let len = src.length()
-  let start = if len == 0 { 0 } else { step.start_ratio % (len + 1) }
+  let start = step.start_pct * len / 100
   let delete_len = @cmp.minimum(step.del_len, len - start)
   @text_change.ChangeSet(source_length=len, changes=[
     @text_change.ReplaceRange(start~, delete_len~, inserted=step.inserted),

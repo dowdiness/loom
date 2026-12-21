@@ -17,58 +17,48 @@ fn make_range(start : Int32, end : Int32) -> @diagnostic.TextRange raise {
 }
 
 ///|
+fn gen_words() -> @quickcheck.Generator[Array[String]] {
+  let vocab = ["alpha", "beta", "gamma", "delta", "item", "entry"]
+  int_range(2, 6, inclusive=true).flat_map(n => {
+    elements(vocab).array_with_size(n)
+  })
+}
+
+///|
 #derive(Debug)
-priv struct LeafEditCase {
+priv struct RealignCase {
   words : Array[String]
   insert_idx : Int32
   rename_idx : Int32
-  prefix_insert : String
   multi_edit : Bool
 }
 
 ///|
-impl Arbitrary for LeafEditCase with fn arbitrary(size, rs) {
-  let vocab = ["alpha", "beta", "gamma", "delta", "item", "entry"]
-  let prefixes = ["/* */ ", "   ", "// 1\n", "/* 123 */ "]
-  let gen = int_range(2, 6, inclusive=true)
-    .flat_map(n => elements(vocab).array_with_size(n))
-    .flat_map(words => {
-      let last = words.length() - 1
-      int_range(0, last, inclusive=true).flat_map(insert_idx => {
-        int_range(insert_idx, last, inclusive=true).zip_with3(
-          elements(prefixes),
-          elements([true, false]),
-          (rename_idx, prefix_insert, multi_edit) => {
-            words,
-            insert_idx,
-            rename_idx,
-            prefix_insert,
-            multi_edit,
-          },
-        )
-      })
+impl Arbitrary for RealignCase with fn arbitrary(size, rs) {
+  gen_words()
+  .flat_map(words => {
+    let last = words.length() - 1
+    int_range(0, last, inclusive=true).flat_map(insert_idx => {
+      int_range(insert_idx, last, inclusive=true).zip_with(
+        elements([true, false]),
+        (rename_idx, multi_edit) => { words, insert_idx, rename_idx, multi_edit },
+      )
     })
-  gen.run(size, rs)
+  })
+  .run(size, rs)
 }
 
 ///|
-impl Shrink for LeafEditCase with fn shrink(self) {
+impl Shrink for RealignCase with fn shrink(self) {
   let shrink_words = Shrink::shrink(self.words)
     .filter(words => words.length() >= 2)
     .map(words => {
       let last = words.length() - 1
-      let insert_idx = if self.insert_idx > last {
-        last
-      } else {
-        self.insert_idx
-      }
-      let rename_idx = if self.rename_idx > last {
-        last
-      } else if self.rename_idx < insert_idx {
-        insert_idx
-      } else {
-        self.rename_idx
-      }
+      let insert_idx = @cmp.minimum(self.insert_idx, last)
+      let rename_idx = @cmp.maximum(
+        insert_idx,
+        @cmp.minimum(self.rename_idx, last),
+      )
       { ..self, words, insert_idx, rename_idx }
     })
   let shrink_multi = Shrink::shrink(self.multi_edit).map(multi_edit => {
@@ -76,6 +66,31 @@ impl Shrink for LeafEditCase with fn shrink(self) {
     multi_edit,
   })
   shrink_words.concat(shrink_multi)
+}
+
+///|
+#derive(Debug)
+priv struct AdvanceCase {
+  words : Array[String]
+  prefix_insert : String
+}
+
+///|
+impl Arbitrary for AdvanceCase with fn arbitrary(size, rs) {
+  let prefixes = ["/* */ ", "   ", "// 1\n", "/* 123 */ "]
+  gen_words()
+  .zip_with(elements(prefixes), (words, prefix_insert) => {
+    words,
+    prefix_insert,
+  })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for AdvanceCase with fn shrink(self) {
+  Shrink::shrink(self.words)
+  .filter(words => words.length() >= 2)
+  .map(words => { ..self, words })
 }
 
 ///|
@@ -126,7 +141,7 @@ fn all_ids_unique(
 ///|
 test "property: realign preserves untouched IDs and allocates collision-free IDs across single and multi-edit ChangeSets" {
   check(
-    (tc : LeafEditCase) => {
+    (tc : RealignCase) => {
       let src0 = tc.words.join(" ")
       let spans0 = extract_word_spans(src0, "item")
       let initial_leaves = [
@@ -193,7 +208,7 @@ test "property: realign preserves untouched IDs and allocates collision-free IDs
 ///|
 test "property: IdentityBaseline::from_leaves and advance preserve IDs across shifted and cumulative edits" {
   check(
-    (tc : LeafEditCase) => {
+    (tc : AdvanceCase) => {
       let pool = @projection.StringIdPool(format=fn(key, idx) {
         "\{key}:\{idx}"
       })

@@ -135,46 +135,96 @@ enum ImmutableWordAst {
 }
 
 ///|
+let reactive_vocab : Array[String] = [
+  "alpha", "beta", "gamma", "delta", "moonbit", "loom",
+]
+
+///|
+fn gen_initial_words() -> @quickcheck.Generator[Array[String]] {
+  int_range(2, 5, inclusive=true).flat_map(n => {
+    elements(reactive_vocab).array_with_size(n)
+  })
+}
+
+///|
 #derive(Debug)
-priv enum ReactiveStep {
+priv enum AstStep {
   InsertTrivia(Int32)
   AppendWord(String)
   ReplaceIdentical
-  InjectError(String)
-  ClearErrors(String)
 }
 
 ///|
-impl Shrink for ReactiveStep
+impl Shrink for AstStep
 
 ///|
 #derive(Debug)
-priv struct ReactiveTrace {
+priv struct AstTrace {
   words : Array[String]
-  steps : Array[ReactiveStep]
+  steps : Array[AstStep]
 }
 
 ///|
-impl Arbitrary for ReactiveTrace with fn arbitrary(size, rs) {
-  let vocab = ["alpha", "beta", "gamma", "delta", "moonbit", "loom"]
+impl Arbitrary for AstTrace with fn arbitrary(size, rs) {
   let step_gen = frequency([
-    (2U, int_range(1, 4, inclusive=true).map(n => ReactiveStep::InsertTrivia(n))),
-    (2U, elements(vocab).map(w => ReactiveStep::AppendWord(w))),
-    (1U, pure(ReactiveStep::ReplaceIdentical)),
-    (2U, elements([" 123", " @@@", " 9"]).map(e => ReactiveStep::InjectError(e))),
-    (2U, elements(vocab).map(w => ReactiveStep::ClearErrors(w))),
+    (2U, int_range(1, 4, inclusive=true).map(n => AstStep::InsertTrivia(n))),
+    (2U, elements(reactive_vocab).map(w => AstStep::AppendWord(w))),
+    (1U, pure(AstStep::ReplaceIdentical)),
   ])
-  let words_gen = int_range(2, 5, inclusive=true).flat_map(n => {
-    elements(vocab).array_with_size(n)
-  })
   let steps_gen = int_range(2, 5, inclusive=true).flat_map(n => {
     step_gen.array_with_size(n)
   })
-  words_gen.zip_with(steps_gen, (words, steps) => { words, steps }).run(size, rs)
+  gen_initial_words()
+  .zip_with(steps_gen, (words, steps) => AstTrace::{ words, steps })
+  .run(size, rs)
 }
 
 ///|
-impl Shrink for ReactiveTrace with fn shrink(self) {
+impl Shrink for AstTrace with fn shrink(self) {
+  let shrink_steps = Shrink::shrink(self.steps)
+    .filter(steps => !steps.is_empty())
+    .map(steps => { ..self, steps })
+  let shrink_words = Shrink::shrink(self.words)
+    .filter(words => words.length() >= 2)
+    .map(words => { ..self, words })
+  shrink_steps.concat(shrink_words)
+}
+
+///|
+#derive(Debug)
+priv enum WatchStep {
+  InjectError(String)
+  ClearErrors(String)
+  AppendWord(String)
+}
+
+///|
+impl Shrink for WatchStep
+
+///|
+#derive(Debug)
+priv struct WatchTrace {
+  words : Array[String]
+  steps : Array[WatchStep]
+}
+
+///|
+impl Arbitrary for WatchTrace with fn arbitrary(size, rs) {
+  let step_gen = frequency([
+    (2U, elements([" 123", " @@@", " 9"]).map(e => WatchStep::InjectError(e))),
+    (2U, elements(reactive_vocab).map(w => WatchStep::ClearErrors(w))),
+    (2U, elements(reactive_vocab).map(w => WatchStep::AppendWord(w))),
+  ])
+  let steps_gen = int_range(2, 5, inclusive=true).flat_map(n => {
+    step_gen.array_with_size(n)
+  })
+  gen_initial_words()
+  .zip_with(steps_gen, (words, steps) => WatchTrace::{ words, steps })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for WatchTrace with fn shrink(self) {
   let shrink_steps = Shrink::shrink(self.steps)
     .filter(steps => !steps.is_empty())
     .map(steps => { ..self, steps })
@@ -197,7 +247,7 @@ fn fold_word_ast(node : @seam.CstNode) -> ImmutableWordAst {
 test "property: ReactiveParser derive_ast matches full fold, backdates trivia edits, and skips identical replace_source" {
   let id = @diagnostic.SourceId("reactive-prop.txt")
   check(
-    (trace : ReactiveTrace) => {
+    (trace : AstTrace) => {
       let src0 = trace.words.join(" ")
       let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
       let mut fold_root_calls = 0
@@ -251,7 +301,11 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
           }
           AppendWord(w) => {
             let cs = ChangeSet(source_length=cur.length(), changes=[
-              TextChange::ReplaceRange(start=cur.length(), delete_len=0, inserted=" \{w}"),
+              TextChange::ReplaceRange(
+                start=cur.length(),
+                delete_len=0,
+                inserted=" \{w}",
+              ),
             ])
             rp.apply_changes(cs)
             let _ = summary.read_or_abort()
@@ -266,7 +320,6 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
               return false
             }
           }
-          InjectError(_) | ClearErrors(_) => ()
         }
         let cur_after = rp.source().read_or_abort()
         let expected = fold_word_ast(
@@ -284,7 +337,7 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
 test "property: SemanticWatch retains last-good model across valid and invalid edit transitions" {
   let id = @diagnostic.SourceId("watch-prop.txt")
   check(
-    (trace : ReactiveTrace) => {
+    (trace : WatchTrace) => {
       let src0 = trace.words.join(" ")
       let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
       let watch = rp.watch_semantic((prev, snap, changes) => {
@@ -310,7 +363,11 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
         match step {
           InjectError(bad) => {
             let cs = ChangeSet(source_length=cur.length(), changes=[
-              TextChange::ReplaceRange(start=cur.length(), delete_len=0, inserted=bad),
+              TextChange::ReplaceRange(
+                start=cur.length(),
+                delete_len=0,
+                inserted=bad,
+              ),
             ])
             rp.apply_changes(cs)
             currently_invalid = true
@@ -323,7 +380,11 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
           ClearErrors(w) => {
             let clean = "\{trace.words.join(" ")} \{w}"
             let cs = ChangeSet(source_length=cur.length(), changes=[
-              TextChange::ReplaceRange(start=0, delete_len=cur.length(), inserted=clean),
+              TextChange::ReplaceRange(
+                start=0,
+                delete_len=cur.length(),
+                inserted=clean,
+              ),
             ])
             rp.apply_changes(cs)
             last_good_count = trace.words.length() + 1
@@ -333,18 +394,29 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
               return false
             }
           }
-          AppendWord(w) if !currently_invalid => {
+          AppendWord(w) => {
             let cs = ChangeSet(source_length=cur.length(), changes=[
-              TextChange::ReplaceRange(start=cur.length(), delete_len=0, inserted=" \{w}"),
+              TextChange::ReplaceRange(
+                start=cur.length(),
+                delete_len=0,
+                inserted=" \{w}",
+              ),
             ])
             rp.apply_changes(cs)
-            last_good_count += 1
-            guard watch.evaluate() is Current(acc) &&
-              acc.value == last_good_count else {
-              return false
+            if currently_invalid {
+              guard watch.evaluate() is Rejected(reason~, last_accepted~, ..) &&
+                reason == "has syntax errors" &&
+                last_accepted.map(a => a.value) == Some(last_good_count) else {
+                return false
+              }
+            } else {
+              last_good_count += 1
+              guard watch.evaluate() is Current(acc) &&
+                acc.value == last_good_count else {
+                return false
+              }
             }
           }
-          _ => ()
         }
       }
       true
