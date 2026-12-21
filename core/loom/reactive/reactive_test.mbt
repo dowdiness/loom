@@ -1,4 +1,18 @@
 ///|
+using @quickcheck {
+  check,
+  int_range,
+  elements,
+  frequency,
+  pure,
+  trait Arbitrary,
+  trait Shrink,
+}
+
+///|
+using @text_change {type ChangeSet, type TextChange}
+
+///|
 #derive(Eq)
 enum RToken {
   Word
@@ -131,6 +145,9 @@ priv enum ReactiveStep {
 }
 
 ///|
+impl Shrink for ReactiveStep
+
+///|
 #derive(Debug)
 priv struct ReactiveTrace {
   words : Array[String]
@@ -138,45 +155,33 @@ priv struct ReactiveTrace {
 }
 
 ///|
-impl @cqc.Arbitrary for ReactiveTrace with fn arbitrary(size, rs) {
-  let count = @cqc.int_range(2, 5, inclusive=true).run(size, rs)
+impl Arbitrary for ReactiveTrace with fn arbitrary(size, rs) {
   let vocab = ["alpha", "beta", "gamma", "delta", "moonbit", "loom"]
-  let words : Array[String] = []
-  for _ in 0..<count {
-    words.push(@cqc.elements(vocab).run(size, rs))
-  }
-  let step_count = @cqc.int_range(2, 5, inclusive=true).run(size, rs)
-  let steps : Array[ReactiveStep] = []
-  for _ in 0..<step_count {
-    let step = @cqc.frequency([
-      (
-        2,
-        @cqc.int_range(1, 4, inclusive=true).map(n => ReactiveStep::InsertTrivia(
-          n,
-        )),
-      ),
-      (2, @cqc.elements(vocab).map(w => ReactiveStep::AppendWord(w))),
-      (1, @cqc.pure(ReactiveStep::ReplaceIdentical)),
-      (2, @cqc.elements([" 123", " @@@", " 9"]).map(e => ReactiveStep::InjectError(
-        e,
-      ))),
-      (2, @cqc.elements(vocab).map(w => ReactiveStep::ClearErrors(w))),
-    ]).run(size, rs)
-    steps.push(step)
-  }
-  { words, steps }
+  let step_gen = frequency([
+    (2U, int_range(1, 4, inclusive=true).map(n => ReactiveStep::InsertTrivia(n))),
+    (2U, elements(vocab).map(w => ReactiveStep::AppendWord(w))),
+    (1U, pure(ReactiveStep::ReplaceIdentical)),
+    (2U, elements([" 123", " @@@", " 9"]).map(e => ReactiveStep::InjectError(e))),
+    (2U, elements(vocab).map(w => ReactiveStep::ClearErrors(w))),
+  ])
+  let words_gen = int_range(2, 5, inclusive=true).flat_map(n => {
+    elements(vocab).array_with_size(n)
+  })
+  let steps_gen = int_range(2, 5, inclusive=true).flat_map(n => {
+    step_gen.array_with_size(n)
+  })
+  words_gen.zip_with(steps_gen, (words, steps) => { words, steps }).run(size, rs)
 }
 
 ///|
-impl @shrink.Shrink for ReactiveTrace with fn shrink(self) {
-  let out : Array[ReactiveTrace] = []
-  if self.steps.length() > 1 {
-    out.push({ ..self, steps: self.steps[:self.steps.length() - 1].to_owned() })
-  }
-  if self.words.length() > 2 {
-    out.push({ ..self, words: self.words[:self.words.length() - 1].to_owned() })
-  }
-  out.iter()
+impl Shrink for ReactiveTrace with fn shrink(self) {
+  let shrink_steps = Shrink::shrink(self.steps)
+    .filter(steps => !steps.is_empty())
+    .map(steps => { ..self, steps })
+  let shrink_words = Shrink::shrink(self.words)
+    .filter(words => words.length() >= 2)
+    .map(words => { ..self, words })
+  shrink_steps.concat(shrink_words)
 }
 
 ///|
@@ -184,207 +189,168 @@ fn fold_word_ast(node : @seam.CstNode) -> ImmutableWordAst {
   if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
     WordLeaf(node.text())
   } else {
-    let children : Array[ImmutableWordAst] = []
-    for child in node.children() {
-      children.push(fold_word_ast(child))
-    }
-    Doc(ReadOnlyArray::from_array(children))
+    Doc(ReadOnlyArray::from_iter(node.children().map(fold_word_ast)))
   }
 }
 
 ///|
 test "property: ReactiveParser derive_ast matches full fold, backdates trivia edits, and skips identical replace_source" {
   let id = @diagnostic.SourceId("reactive-prop.txt")
-  @qc.quick_check_fn_error(fn(trace : ReactiveTrace) raise {
-    let src0 = trace.words.join(" ")
-    let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
-    let mut fold_root_calls = 0
-    let ast : @cells.Derived[ImmutableWordAst] = rp.derive_ast(fn(
-      node,
-      recurse,
-    ) {
-      if node.kind() == @seam.ToRawKind::to_raw(Root) {
-        fold_root_calls += 1
-      }
-      if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
-        WordLeaf(node.text())
-      } else {
-        let children : Array[ImmutableWordAst] = []
-        for child in node.children() {
-          children.push(recurse(child))
+  check(
+    (trace : ReactiveTrace) => {
+      let src0 = trace.words.join(" ")
+      let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
+      let mut fold_root_calls = 0
+      let ast : @cells.Derived[ImmutableWordAst] = rp.derive_ast(fn(
+        node,
+        recurse,
+      ) {
+        if node.kind() == @seam.ToRawKind::to_raw(Root) {
+          fold_root_calls += 1
         }
-        Doc(ReadOnlyArray::from_array(children))
-      }
-    })
-    let mut downstream_runs = 0
-    let summary = @incr.Derived(
-      rp.runtime(),
-      () => {
-        downstream_runs += 1
-        match ast.read_or_abort() {
-          Doc(items) => items.length()
-          WordLeaf(_) => 1
+        if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
+          WordLeaf(node.text())
+        } else {
+          Doc(ReadOnlyArray::from_iter(node.children().map(recurse)))
         }
-      },
-      label="reactive_prop_summary",
-    )
-    let _ = summary.read_or_abort()
-    let mut ok = ast.read_or_abort() ==
-      fold_word_ast(word_lang.parse_once(src0, source_id=id).syntax.cst_node())
-    let mut saw_trivia_backdate = false
-    let mut saw_noop_skip = false
-    for step in trace.steps {
-      let cur = rp.source().read_or_abort()
-      match step {
-        InsertTrivia(spaces) => {
-          let runs_before = downstream_runs
-          let pad = String::make(spaces, ' ')
-          let cs = @text_change.ChangeSet(source_length=cur.length(), changes=[
-            @text_change.ReplaceRange(start=0, delete_len=0, inserted=pad),
-          ])
-          rp.apply_changes(cs)
-          let _ = summary.read_or_abort()
-          if downstream_runs != runs_before {
-            ok = false
-          } else {
-            saw_trivia_backdate = true
+      })
+      let mut downstream_runs = 0
+      let summary = @incr.Derived(
+        rp.runtime(),
+        () => {
+          downstream_runs += 1
+          match ast.read_or_abort() {
+            Doc(items) => items.length()
+            WordLeaf(_) => 1
           }
-        }
-        AppendWord(w) => {
-          let cs = @text_change.ChangeSet(source_length=cur.length(), changes=[
-            @text_change.ReplaceRange(
-              start=cur.length(),
-              delete_len=0,
-              inserted=" " + w,
-            ),
-          ])
-          rp.apply_changes(cs)
-          let _ = summary.read_or_abort()
-        }
-        ReplaceIdentical => {
-          let root_before = fold_root_calls
-          let runs_before = downstream_runs
-          rp.replace_source(cur)
-          let _ = summary.read_or_abort()
-          if fold_root_calls != root_before || downstream_runs != runs_before {
-            ok = false
-          } else {
-            saw_noop_skip = true
-          }
-        }
-        InjectError(_) | ClearErrors(_) => ()
-      }
-      let cur_after = rp.source().read_or_abort()
-      let expected = fold_word_ast(
-        word_lang.parse_once(cur_after, source_id=id).syntax.cst_node(),
+        },
+        label="reactive_prop_summary",
       )
-      if ast.read_or_abort() != expected {
-        ok = false
+      let _ = summary.read_or_abort()
+      guard ast.read_or_abort() ==
+        fold_word_ast(
+          word_lang.parse_once(src0, source_id=id).syntax.cst_node(),
+        ) else {
+        return false
       }
-    }
-    @qc.property(ok)
-    |> @qc.classify(saw_trivia_backdate, "trivia-backdated")
-    |> @qc.classify(saw_noop_skip, "noop-replace-skipped")
-  })
+      for step in trace.steps {
+        let cur = rp.source().read_or_abort()
+        match step {
+          InsertTrivia(spaces) => {
+            let runs_before = downstream_runs
+            let cs = ChangeSet(source_length=cur.length(), changes=[
+              TextChange::ReplaceRange(
+                start=0,
+                delete_len=0,
+                inserted=String::make(spaces, ' '),
+              ),
+            ])
+            rp.apply_changes(cs)
+            let _ = summary.read_or_abort()
+            guard downstream_runs == runs_before else { return false }
+          }
+          AppendWord(w) => {
+            let cs = ChangeSet(source_length=cur.length(), changes=[
+              TextChange::ReplaceRange(start=cur.length(), delete_len=0, inserted=" \{w}"),
+            ])
+            rp.apply_changes(cs)
+            let _ = summary.read_or_abort()
+          }
+          ReplaceIdentical => {
+            let root_before = fold_root_calls
+            let runs_before = downstream_runs
+            rp.replace_source(cur)
+            let _ = summary.read_or_abort()
+            guard fold_root_calls == root_before &&
+              downstream_runs == runs_before else {
+              return false
+            }
+          }
+          InjectError(_) | ClearErrors(_) => ()
+        }
+        let cur_after = rp.source().read_or_abort()
+        let expected = fold_word_ast(
+          word_lang.parse_once(cur_after, source_id=id).syntax.cst_node(),
+        )
+        guard ast.read_or_abort() == expected else { return false }
+      }
+      true
+    },
+    counterexample_context=trace => "src0=\{trace.words.join(" ")}",
+  )
 }
 
 ///|
 test "property: SemanticWatch retains last-good model across valid and invalid edit transitions" {
   let id = @diagnostic.SourceId("watch-prop.txt")
-  @qc.quick_check_fn_error(fn(trace : ReactiveTrace) raise {
-    let src0 = trace.words.join(" ")
-    let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
-    let watch = rp.watch_semantic((prev, snap, changes) => {
-      let base = match prev {
-        Some(acc) => acc.snapshot.source
-        None => snap.source
+  check(
+    (trace : ReactiveTrace) => {
+      let src0 = trace.words.join(" ")
+      let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
+      let watch = rp.watch_semantic((prev, snap, changes) => {
+        let base = match prev {
+          Some(acc) => acc.snapshot.source
+          None => snap.source
+        }
+        if changes.apply(base) != Some(snap.source) {
+          return Reject("invalid transition")
+        }
+        if !snap.diagnostics.is_empty() {
+          return Reject("has syntax errors")
+        }
+        Accept(snap.syntax.children().count())
+      })
+      let mut last_good_count = trace.words.length()
+      guard watch.evaluate() is Current(acc) && acc.value == last_good_count else {
+        return false
       }
-      if changes.apply(base) != Some(snap.source) {
-        return Reject("invalid transition")
-      }
-      if !snap.diagnostics.is_empty() {
-        return Reject("has syntax errors")
-      }
-      Accept(snap.syntax.children().count())
-    })
-    let mut last_good_count = trace.words.length()
-    let mut ok = match watch.evaluate() {
-      Current(acc) => acc.value == last_good_count
-      Rejected(..) => false
-    }
-    let mut saw_rejected = false
-    let mut saw_recovered = false
-    let mut currently_invalid = false
-    for step in trace.steps {
-      let cur = rp.source().read_or_abort()
-      match step {
-        InjectError(bad) => {
-          let cs = @text_change.ChangeSet(source_length=cur.length(), changes=[
-            @text_change.ReplaceRange(
-              start=cur.length(),
-              delete_len=0,
-              inserted=bad,
-            ),
-          ])
-          rp.apply_changes(cs)
-          currently_invalid = true
-          match watch.evaluate() {
-            Rejected(reason~, last_accepted~, ..) => {
-              saw_rejected = true
-              if reason != "has syntax errors" ||
-                last_accepted.map(a => a.value) != Some(last_good_count) {
-                ok = false
-              }
+      let mut currently_invalid = false
+      for step in trace.steps {
+        let cur = rp.source().read_or_abort()
+        match step {
+          InjectError(bad) => {
+            let cs = ChangeSet(source_length=cur.length(), changes=[
+              TextChange::ReplaceRange(start=cur.length(), delete_len=0, inserted=bad),
+            ])
+            rp.apply_changes(cs)
+            currently_invalid = true
+            guard watch.evaluate() is Rejected(reason~, last_accepted~, ..) &&
+              reason == "has syntax errors" &&
+              last_accepted.map(a => a.value) == Some(last_good_count) else {
+              return false
             }
-            Current(_) => ok = false
           }
-        }
-        ClearErrors(w) => {
-          let clean = trace.words.join(" ") + " " + w
-          let cs = @text_change.ChangeSet(source_length=cur.length(), changes=[
-            @text_change.ReplaceRange(
-              start=0,
-              delete_len=cur.length(),
-              inserted=clean,
-            ),
-          ])
-          rp.apply_changes(cs)
-          last_good_count = trace.words.length() + 1
-          match watch.evaluate() {
-            Current(acc) => {
-              if currently_invalid {
-                saw_recovered = true
-                currently_invalid = false
-              }
-              if acc.value != last_good_count {
-                ok = false
-              }
+          ClearErrors(w) => {
+            let clean = "\{trace.words.join(" ")} \{w}"
+            let cs = ChangeSet(source_length=cur.length(), changes=[
+              TextChange::ReplaceRange(start=0, delete_len=cur.length(), inserted=clean),
+            ])
+            rp.apply_changes(cs)
+            last_good_count = trace.words.length() + 1
+            currently_invalid = false
+            guard watch.evaluate() is Current(acc) &&
+              acc.value == last_good_count else {
+              return false
             }
-            Rejected(..) => ok = false
           }
-        }
-        AppendWord(w) if !currently_invalid => {
-          let cs = @text_change.ChangeSet(source_length=cur.length(), changes=[
-            @text_change.ReplaceRange(
-              start=cur.length(),
-              delete_len=0,
-              inserted=" " + w,
-            ),
-          ])
-          rp.apply_changes(cs)
-          last_good_count += 1
-          match watch.evaluate() {
-            Current(acc) => if acc.value != last_good_count { ok = false }
-            Rejected(..) => ok = false
+          AppendWord(w) if !currently_invalid => {
+            let cs = ChangeSet(source_length=cur.length(), changes=[
+              TextChange::ReplaceRange(start=cur.length(), delete_len=0, inserted=" \{w}"),
+            ])
+            rp.apply_changes(cs)
+            last_good_count += 1
+            guard watch.evaluate() is Current(acc) &&
+              acc.value == last_good_count else {
+              return false
+            }
           }
+          _ => ()
         }
-        _ => ()
       }
-    }
-    @qc.property(ok)
-    |> @qc.classify(saw_rejected, "rejected-retains-last-good")
-    |> @qc.classify(saw_recovered, "recovered-after-reject")
-  })
+      true
+    },
+    counterexample_context=trace => "src0=\{trace.words.join(" ")}",
+  )
 }
 
 ///|

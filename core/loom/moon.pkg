@@ -7,7 +7,6 @@ import {
 }
 
 import {
-  "moonbitlang/core/quickcheck" @cqc,
-  "moonbitlang/core/quickcheck/shrink",
-  "moonbitlang/quickcheck" @qc,
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/quickcheck",
 } for "wbtest"

@@ -14,6 +14,7 @@ struct CompletedMarker {
   start_offset : Int32
   start_tok_pos : Int32
   lookahead_end : Int32
+  has_diagnostics : Bool
 }
 
 ///|
@@ -42,7 +43,12 @@ pub fn[C : Hash] ReuseScope::ReuseScope(
 priv enum RawEvent {
   Start(kind~ : @seam.RawKind, forward_parent~ : Int32?)
   Reuse(node~ : @seam.CstNode, meta~ : ReuseMeta, forward_parent~ : Int32?)
-  Finish(scope~ : ReuseScope?, lookahead_len~ : Int32, token_count~ : Int32)
+  Finish(
+    scope~ : ReuseScope?,
+    lookahead_len~ : Int32,
+    token_count~ : Int32,
+    has_diagnostics~ : Bool,
+  )
   Token(@seam.RawKind, StringView)
   SyntheticZeroWidth(@seam.RawKind)
   Tombstone
@@ -272,6 +278,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
     start_offset,
     start_tok_pos,
     lookahead_end: reused.lookahead_end,
+    has_diagnostics: false,
   })
 }
 
@@ -347,10 +354,15 @@ fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
           }
         }
         Tombstone => ()
-        Finish(scope~, lookahead_len~, token_count~) => {
+        Finish(scope~, lookahead_len~, token_count~, has_diagnostics~) => {
           builder.finish_node()
           if meta_builder is Some(mb) {
-            mb.close_node(scope~, lookahead_len~, token_count~)
+            mb.close_node(
+              scope~,
+              lookahead_len~,
+              token_count~,
+              has_diagnostics~,
+            )
           }
         }
         Token(kind, text) => {
@@ -642,9 +654,16 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
     errdefer ignore(self.pop_lookahead())
     body()
     let lookahead_end = self.pop_lookahead()
-    return { pos: None, start_offset, start_tok_pos, lookahead_end, }
+    return {
+      pos: None,
+      start_offset,
+      start_tok_pos,
+      lookahead_end,
+      has_diagnostics: false,
+    }
   }
   let start_pos = self.events.length()
+  let start_diags = self.diagnostics.length()
   self.events.push(
     Start(kind=@seam.ToRawKind::to_raw(kind), forward_parent=None),
   )
@@ -654,14 +673,23 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   }
   body()
   let lookahead_end = self.pop_lookahead()
+  let has_diagnostics = self.diagnostics.length() > start_diags ||
+    self.error_limit_reached
   self.events.push(
     Finish(
       scope=self.current_scope(),
       lookahead_len=lookahead_end - start_offset,
       token_count=self.pos - start_tok_pos,
+      has_diagnostics~,
     ),
   )
-  { pos: Some(start_pos), start_offset, start_tok_pos, lookahead_end, }
+  {
+    pos: Some(start_pos),
+    start_offset,
+    start_tok_pos,
+    lookahead_end,
+    has_diagnostics,
+  }
 }
 
 ///|
@@ -683,6 +711,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
       start_offset: completed.start_offset,
       start_tok_pos: completed.start_tok_pos,
       lookahead_end,
+      has_diagnostics: completed.has_diagnostics,
     }
   }
   guard completed.pos is Some(completed_pos) else {
@@ -707,6 +736,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
       )
     _ => abort("wrap called on invalid or already-wrapped CompletedMarker")
   }
+  let start_diags = self.diagnostics.length()
   errdefer {
     let _ = self.pop_lookahead()
     self.events[completed_pos] = prev_event
@@ -714,11 +744,15 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
   }
   body()
   let lookahead_end = self.pop_lookahead()
+  let has_diagnostics = completed.has_diagnostics ||
+    self.diagnostics.length() > start_diags ||
+    self.error_limit_reached
   self.events.push(
     Finish(
       scope=self.current_scope(),
       lookahead_len=lookahead_end - completed.start_offset,
       token_count=self.pos - completed.start_tok_pos,
+      has_diagnostics~,
     ),
   )
   {
@@ -726,6 +760,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
     start_offset: completed.start_offset,
     start_tok_pos: completed.start_tok_pos,
     lookahead_end,
+    has_diagnostics,
   }
 }
 
