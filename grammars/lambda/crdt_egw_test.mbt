@@ -285,9 +285,12 @@ test "egw undo and redo publish exact restoring change sets" {
   ignore(alice.insert(0, "fn compute(x, y) {\n  let sum = x + y\n  sum\n}"))
   ignore(replica.pull(alice))
   let original = alice.text()
-  // A large deletion, undone in one restoring insertion.
+  // A large deletion, undone in one restoring insertion, then redone and undone.
+  let deleted = "fn compute\n}"
   ignore(alice.edit([{ start: 10, end: original.length() - 2, text: "", }]))
+  assert_eq(alice.text(), deleted)
   ignore(replica.pull(alice))
+  assert_eq(replica.state.text(), deleted)
   let restored = alice.undo()
   assert_eq(restored.origin, Undo)
   assert_eq(egw_edits(restored.change_set()), [
@@ -295,23 +298,42 @@ test "egw undo and redo publish exact restoring change sets" {
   ])
   assert_eq(alice.text(), original)
   ignore(replica.pull(alice))
-  // A multi-hunk request, undone as one multi-hunk change.
+  assert_eq(replica.state.text(), original)
+  let redone_delete = alice.redo()
+  assert_eq(redone_delete.origin, Redo)
+  assert_eq(egw_edits(redone_delete.change_set()), [
+    { start: 10, end: original.length() - 2, text: "", },
+  ])
+  assert_eq(alice.text(), deleted)
+  ignore(replica.pull(alice))
+  assert_eq(replica.state.text(), deleted)
+  ignore(alice.undo())
+  assert_eq(alice.text(), original)
+  ignore(replica.pull(alice))
+  assert_eq(replica.state.text(), original)
+  // A multi-hunk request, undone and redone as one multi-hunk change.
+  let edited = "fn 日本(x, y) {\n  let total😀 = x + y\n  total😀\n}"
   ignore(
     alice.edit([
       { start: 3, end: 10, text: "日本", },
       { start: 25, end: 28, text: "total😀", },
-      { start: 40, end: 43, text: "total😀", },
+      { start: 39, end: 42, text: "total😀", },
     ]),
   )
+  assert_eq(alice.text(), edited)
   ignore(replica.pull(alice))
+  assert_eq(replica.state.text(), edited)
   let undone = alice.undo()
   assert_eq(egw_edits(undone.change_set()).length(), 3)
   assert_eq(alice.text(), original)
   ignore(replica.pull(alice))
+  assert_eq(replica.state.text(), original)
   let redone = alice.redo()
   assert_eq(redone.origin, Redo)
   assert_eq(egw_edits(redone.change_set()).length(), 3)
+  assert_eq(alice.text(), edited)
   ignore(replica.pull(alice))
+  assert_eq(replica.state.text(), edited)
   ignore(alice.undo())
   assert_eq(alice.text(), original)
   ignore(replica.pull(alice))
@@ -443,6 +465,21 @@ test "egw syntax errors and recovery keep last-good identity baselines" {
   ignore(alice.redo())
   deliver()
   assert_eq(egw_identity_ids(watch.state()), [0, 1, 2, 3])
+  // Deleting the leading bindings while shifting the trailing `f x` across
+  // rejected steps requires ordered per-step edit history: neither empty
+  // history nor a single composed ChangeSet preserves `[2, 3]`.
+  ignore(alice.edit([{ start: 10, end: 11, text: "+", }]))
+  deliver()
+  assert_eq(bob.text(), "(f, x) => + x + 1")
+  assert_true(watch.state() is Rejected(..))
+  ignore(alice.edit([{ start: 0, end: 10, text: "", }]))
+  deliver()
+  assert_eq(bob.text(), "+ x + 1")
+  assert_true(watch.state() is Rejected(..))
+  ignore(alice.edit([{ start: 0, end: 1, text: "f", }]))
+  deliver()
+  assert_eq(bob.text(), "f x + 1")
+  assert_eq(egw_identity_ids(watch.state()), [2, 3])
   watch.detach()
 }
 
