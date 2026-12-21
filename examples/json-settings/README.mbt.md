@@ -16,16 +16,21 @@ three rules the grammar cannot —
 - **Parser-owned semantic layer.** `SettingsAttachment` attaches one
   `@reactive.SemanticWatch` to `@reactive.ReactiveParser`. The callback consumes
   the previous accepted model, the new `@loom.ParseSnapshot`, and the
-  `@text_change.ChangeSet`, performs parser-diagnostic gating and the real
+  `@reactive.SourceTransition` between them, performs parser-diagnostic gating and the real
   settings projection, then returns one complete accepted model or a
   language-owned rejection. It never reparses or mutates retained state.
-- **Last-good ownership.** `SemanticWatch` owns accepted observations, pending
-  change accumulation, and reactive graph lifetime. The example facade
+- **Last-good ownership.** `SemanticWatch` owns accepted observations, the
+  ordered edit history since the last acceptance, and reactive graph lifetime. The example facade
   translates those observations to `SettingsState`, `current_result()`, and
   `last_good()`; it does not maintain a parallel tracker or cache.
 - **Stable identity across edits.** Each accepted model owns an immutable
-  `@projection.IdentityBaseline`. Unchanged setting IDs are preserved while
-  fresh leaves draw from a candidate-local `setting#<n>` cursor that skips
+  `@projection.IdentityBaseline`. With ordered history
+  (`SourceTransition::Steps`) key ranges are projected step by step through
+  `advance_steps`. When history is lost (`Unavailable`, after `replace_source`
+  or more than 256 unaccepted edits), positions are ignored and IDs carry over
+  only for setting keys that occur exactly once on both sides
+  (`advance_by_unique_key`). Unchanged setting IDs are preserved while fresh
+  leaves draw from a candidate-local `setting#<n>` cursor that skips
   baseline-reserved IDs in a single pass. Failed candidates do not commit a
   baseline or consume IDs.
 - **Explicit semantic intent.** Incremental edits are delivered as

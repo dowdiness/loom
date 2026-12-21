@@ -1,6 +1,6 @@
 ---
 name: loom
-description: Use when writing or reviewing MoonBit code against the `dowdiness/loom` framework — constructing parsers with `new_parser`, updating `Parser` via `apply_edit`/`set_source`, attaching downstream `@incr.Derived` pipelines to `parser.runtime()`, or preserving semantic projection IDs with `ProjectionIdentityBaseline` / `ProjectionIdentityTracker`. Catches recurring mistakes such as constructing `@incremental.ImperativeParser` inside a reactive closure or advancing projection identity baselines before semantic lowering succeeds.
+description: Use when writing or reviewing MoonBit code against the `dowdiness/loom` framework — constructing parsers with `new_parser`, updating `Parser` via `apply_edit`/`set_source`, attaching downstream `@incr.Derived` pipelines to `parser.runtime()`, or preserving semantic projection IDs with `@projection.IdentityBaseline` inside a `@reactive.SemanticWatch`. Catches recurring mistakes such as constructing `@incremental.ImperativeParser` inside a reactive closure, advancing identity baselines before semantic lowering succeeds, or tracking IDs through a composed `ChangeSet` instead of ordered steps.
 ---
 
 # loom
@@ -22,11 +22,10 @@ Parser/reactive triggers: `@reactive.ReactiveParser`, `@loom.Parser`,
 `parser.runtime()`, `Grammar`, `<lang>_grammar`, `ParserContext`,
 `separated_list`, or any code building a parser inside a reactive closure.
 
-Projection-identity triggers: `ProjectionIdentityBaseline`,
-`ProjectionIdentityTracker`, `ProjectionLeaf`, `StableProjectionLeaf`,
-`ProjectionStringIdAllocator`, `realign_projection_identities`,
-`realign_projection_items`, stable IDs, last-good semantic projection, malformed
-input recovery, or pending baseline-relative edits.
+Projection-identity triggers: `@projection.IdentityBaseline`, `LeafSpan`,
+`IdentifiedLeaf`, `StringIdPool`, `advance_steps`, `advance_by_unique_key`,
+`@reactive.SemanticWatch`, `SourceTransition`, `history_since`, stable IDs,
+last-good semantic projection, or malformed input recovery.
 
 Sister skill: **incr** — for the GC anchor / `.get_or_abort()` vs
 `.read_or_abort()` conventions that downstream pipelines attached to a parser
@@ -202,84 +201,40 @@ survive edits and malformed intermediate input. Loom supplies the reusable
 identity alignment policy; downstream code still owns the semantic document,
 projection diagnostics, public ID type, and allocator.
 
-### Direct success path
-
-Keep a `ProjectionIdentityBaseline[Id]` with the last successful semantic
-document. After parse diagnostics are clear and projection/lowering succeeds,
-realign new leaves and commit a new baseline. Allocation is a downstream callback
-so any public ID type can be used:
+Keep a `@projection.IdentityBaseline[Id]` inside the model accepted by a
+`@reactive.SemanticWatch`. The watch callback receives
+`(previous : Accepted[M]?, snapshot, transition : @reactive.SourceTransition)`.
+Pick the identity policy from the transition:
 
 ```moonbit
-let leaves = extract_projection_leaves(syntax)
-let next_baseline = old_baseline.advance(
-  current_source,
-  leaves,
-  allocate_id,
-  edit=editor_edit,
-)
+let next_baseline = match (previous, transition) {
+  (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
+  // Ordered ChangeSets since the last accepted snapshot (rejected ones
+  // included): project ranges step by step.
+  (Some(acc), Steps(steps)) =>
+    acc.value.baseline.advance_steps(leaves[:], steps, allocate~)
+  // History lost (replace_source, or more than 256 unaccepted transitions):
+  // positions are meaningless; keep IDs only for keys unique on both sides.
+  (Some(acc), Unavailable) =>
+    acc.value.baseline.advance_by_unique_key(leaves[:], allocate~)
+}
 ```
 
-For string IDs specifically, `ProjectionStringIdAllocator::from_baseline` is the
-common convenience. It only accepts `ProjectionIdentityBaseline[String]`:
-
-```moonbit
-let allocator = @loom.ProjectionStringIdAllocator::from_baseline(
-  old_string_baseline,
-  make_public_id,
-)
-let next_baseline = old_string_baseline.advance(
-  current_source,
-  leaves,
-  fn(leaf) { allocator.allocate(leaf) },
-  edit=editor_edit,
-)
-```
-
-If you already have domain items, use `@projection.IdentityBaseline::realign` /
-`realign_projection_items_with_optional_edit` to extract leaves and zip IDs back
-onto caller-owned item shapes.
-
-### Malformed-input recovery path
-
-Use `ProjectionIdentityTracker[Id]` when you want Loom to own the last-good
-identity baseline plus pending failed-input edit/fallback state.
-
-```moonbit
-let tracker = @loom.ProjectionIdentityTracker::from_baseline(old_baseline)
-
-// Parser diagnostics, projection failure, or lowering failure: retain the
-// baseline and record the current input. Exact edits must be relative to the
-// current last-good baseline; invalid/non-baseline edits degrade to source-diff
-// fallback.
-tracker.record_failed_input(
-  malformed_source,
-  source_before_edit=old_baseline.source(),
-  edit=editor_edit,
-)
-
-// Later, after parse + projection produce candidate leaves, preview alignment.
-let stable = tracker.realign_success(
-  recovered_source,
-  recovered_leaves,
-  allocate_id,
-)
-
-// Only after semantic lowering succeeds:
-tracker.commit_success(recovered_source, stable)
-```
+For string IDs, `@projection.StringIdPool(format=..., baseline=old_baseline)`
+allocates fresh IDs that never collide with the old baseline's IDs.
 
 Rules:
 
-- `realign_success` is preview-only. It must not be treated as commit.
-- `commit_success` is the only tracker operation that advances the retained
-  baseline and clears pending failed-input state.
-- If there is no baseline yet, `realign_success` allocates IDs for every leaf;
-  then `commit_success` can seed the first baseline.
-- Multiple distinct failed inputs, `set_source`, missing `source_before_edit`,
-  non-baseline source, source mismatch, or invalid edit coordinates should fall
-  back to source diffing rather than pretending an exact edit is still valid.
-- Allocation remains delegated to downstream ID code; `ProjectionStringIdAllocator`
-  is only the common string-ID convenience and requires `Id == String`.
+- Build the next baseline only on the `Accept` path. A rejected candidate must
+  leave the previous `Accepted[M]` intact; the next evaluation receives every
+  step since that acceptance.
+- Never `compose()` the steps for identity tracking. Composition can place a
+  deleted leaf and a survivor on the same range.
+- There is no implicit text-diff fallback. Handle `Unavailable` explicitly, and
+  never let a repeated key or a stale position transfer a deleted leaf's ID.
+- `ReactiveParser::history_since(a, b)` requires both snapshots to come from the
+  same parser. It returns `None` for a foreign `source_id`, but it cannot tell
+  apart parsers that share a `SourceId`.
 
 ## Current Diagnostics vs Last-Good Semantics
 
@@ -317,8 +272,8 @@ location from ordering or message text.
 | Building a new `Runtime` for a downstream pipeline rooted on a parser | Two disconnected graphs; gc/batch don't reach the parser's interior cells | Use `parser.runtime()` to share |
 | Reading parser views with `rt.read(...)` inside a Derived body | One-shot observer overhead and wrong read semantics | Use `.get_or_abort()` inside tracked closures |
 | Storing a downstream Derived without a persistent Watch/Observer | `Runtime::gc()` can sweep the chain | Store a `Scope` and `Watch`; dispose the scope explicitly |
-| Calling `ProjectionIdentityTracker::commit_success` after parse success but before projection/lowering success | Failed semantic lowering can replace the last-good baseline | Treat `realign_success` as preview; commit only after the semantic document is trusted |
-| Passing parser-current edits after malformed input as if they were baseline-relative | Identity churn or wrong prefix/suffix reuse | Use `record_failed_input`; exact edits must be relative to the last-good baseline, otherwise fall back to source diff |
+| Advancing an `IdentityBaseline` after parse success but before projection/lowering success | Failed semantic lowering can replace the last-good baseline | Build the next baseline only on the `AnalysisDecision::Accept` path |
+| Projecting IDs through a composed `ChangeSet`, or positionally after `replace_source` | A deleted leaf's ID moves to a survivor that now occupies its old range | Use `advance_steps` for `SourceTransition::Steps` and an explicit policy such as `advance_by_unique_key` for `Unavailable` |
 | `separated_list` `element_start` consumes input or is broader than `parse_element` | Noisy recovery or dropped element structure | Keep `element_start` pure lookahead and aligned with the next valid element start |
 | Migrating a flat existing grammar to `separated_list` without checking wrappers | Extra wrapper nodes can break CST projections | Use default wrapped mode for new list shapes; use `wrap_element=false` when existing element parsers own the node shape |
 
@@ -333,15 +288,14 @@ location from ordering or message text.
   `parser.runtime()` instead.
 - About to read `parser.ast()` for a semantic layer that must gate on diagnostics
   or retain last-good state → use `parser.syntax_tree()` + diagnostics gating.
-- About to advance `ProjectionIdentityBaseline` / call `commit_success` on a
-  failed parse, failed projection, or failed lowering path → retain last-good
-  state instead.
+- About to advance an `IdentityBaseline` on a failed parse, failed projection,
+  or failed lowering path → retain last-good state instead.
 - About to implement a hand-rolled comma/list recovery loop in a grammar → check
   whether `ParserContext::separated_list` with `element_start` and, if needed,
   `wrap_element=false` already covers it.
-- About to implement custom prefix/suffix projection-ID realignment downstream →
-  check `ProjectionIdentityBaseline`, `ProjectionIdentityTracker`, and
-  `realign_projection_items` first.
+- About to implement custom projection-ID realignment downstream → check
+  `IdentityBaseline::advance_steps`, `advance_by_unique_key`, and
+  `realign_items` first.
 
 ## Canonical Files to Cite (Verify Before Asserting)
 
@@ -357,12 +311,13 @@ location from ordering or message text.
   in-repo wrapper-free `separated_list` adopter and CST-shape guards.
 - `docs/decisions/2026-06-11-separated-list-boundary-model.md` — ADR for the
   shared separated-list boundary model.
-- `loom/src/core/projection_identity.mbt` — `ProjectionLeaf`,
-  `StableProjectionLeaf`, `ProjectionIdentityBaseline`,
-  `ProjectionIdentityTracker`, `ProjectionStringIdAllocator`, and realignment
-  helpers.
+- `core/loom/projection/projection.mbt` — `LeafSpan`, `IdentifiedLeaf`,
+  `IdentityBaseline` (`advance_steps`, `advance_by_unique_key`, realignment), and
+  `StringIdPool`.
+- `core/loom/reactive/reactive.mbt` — `SemanticWatch`, `SourceTransition`, and
+  `ReactiveParser::history_since`.
 - `docs/api/projection-guide.md#stable-identity-across-edits` — public guidance
-  for baseline/tracker use.
+  for identity baselines inside a `SemanticWatch`.
 - `docs/api/last-good-semantic-attachment.md` — state policy for current parser
   diagnostics plus retained last-good semantic documents.
 - `docs/api/api-contract.md#projection-identity-helpers` — API stability table.

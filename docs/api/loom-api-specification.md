@@ -35,7 +35,7 @@ Loom is organized into four packages with unidirectional dependencies:
 | Package | When to Import | Key Public Types |
 | --- | --- | --- |
 | `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K]`, `CompletedMarker`, `ReuseScope`, `Backtrack`, `Recover` |
-| `dowdiness/loom/reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `ReactiveParser`, `Accepted[M]`, `AnalysisDecision[M, R]`, `AnalysisState[M, R]`, `SemanticWatch[M, R]` |
+| `dowdiness/loom/reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `ReactiveParser`, `Accepted[M]`, `AnalysisDecision[M, R]`, `AnalysisState[M, R]`, `SourceTransition`, `SemanticWatch[M, R]` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `LeafSpan`, `IdentifiedLeaf[Id]`, `IdentityBaseline[Id]`, `StringIdPool` |
 | `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
 
@@ -382,6 +382,11 @@ pub fn ReactiveParser::apply_changes(
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch
 pub fn ReactiveParser::replace_source(self : ReactiveParser, source : String) -> Unit
+pub fn ReactiveParser::history_since(
+  self : ReactiveParser,
+  baseline : @loom.ParseSnapshot,
+  current : @loom.ParseSnapshot,
+) -> Array[@text_change.ChangeSet]?
 
 pub fn[Ast : Eq] ReactiveParser::derive_ast(
   self : ReactiveParser,
@@ -395,7 +400,9 @@ pub fn[Ast : Eq] ReactiveParser::derive_ast(
 
 ### Last-Good Semantic Watch
 
-During interactive editing, tools often need to keep the most recent valid semantic model while the user is mid-keystroke. `watch_semantic` evaluates each new snapshot against the last accepted baseline, supplying the composed `ChangeSet` covering all edits since that baseline:
+During interactive editing, tools often need to keep the most recent valid semantic model while the user is mid-keystroke. `watch_semantic` evaluates each new snapshot against the last accepted baseline, supplying a `SourceTransition`. It is either the ordered `ChangeSet` steps applied since that baseline, or `Unavailable` when no ordered history relates the two sources (after `replace_source`, or once more than 256 transitions have passed without an accepted evaluation). There is no implicit text-diff fallback. The callback must choose an explicit identity policy for `Unavailable`, for example `IdentityBaseline::advance_by_unique_key`.
+
+`history_since(baseline, current)` returns the same ordered steps, or `None` when history is unavailable or when either snapshot's `source_id` differs from the parser's. Both snapshots must come from the same `ReactiveParser`: parsers sharing a `SourceId` cannot be distinguished.
 
 ```moonbit
 #derive(Eq, @debug.Debug)
@@ -421,10 +428,16 @@ pub enum AnalysisState[M, R] {
   )
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum SourceTransition {
+  Steps(ArrayView[@text_change.ChangeSet])
+  Unavailable
+}
+
 pub struct SemanticWatch[M, R] { /* private */ }
 pub fn[M, R] ReactiveParser::watch_semantic(
   self : ReactiveParser,
-  evaluate : (Accepted[M]?, @loom.ParseSnapshot, @text_change.ChangeSet) -> AnalysisDecision[M, R],
+  evaluate : (Accepted[M]?, @loom.ParseSnapshot, SourceTransition) -> AnalysisDecision[M, R],
 ) -> SemanticWatch[M, R]
 pub fn[M, R] SemanticWatch::evaluate(self : SemanticWatch[M, R]) -> AnalysisState[M, R]
 pub fn[M, R] SemanticWatch::last_state(self : SemanticWatch[M, R]) -> AnalysisState[M, R]?
@@ -432,11 +445,15 @@ pub fn[M, R] SemanticWatch::last_state(self : SemanticWatch[M, R]) -> AnalysisSt
 
 ## 5. Stable Identity Projection (`dowdiness/loom/projection`)
 
-When projecting syntax items into editor panels, outlines, or graph views, existing items should keep stable IDs across text insertions and deletions. `IdentityBaseline` maps each new `LeafSpan` to its prior ID using the edit `ChangeSet`:
+When projecting syntax items into editor panels, outlines, or graph views, existing items should keep stable IDs across text insertions and deletions. `IdentityBaseline` maps each new `LeafSpan` to its prior ID by projecting prior leaf ranges through the ordered edit `ChangeSet` steps (`realign_steps` / `advance_steps`; `realign` / `advance` are the single-step forms):
 
 1. **Exact mapped range match**: Leaves whose mapped span matches a previous leaf with the same `key` keep their existing ID.
 2. **Unique 1-to-1 same-key overlap**: Remaining leaves that overlap uniquely with a single unmatched previous leaf of the same `key` keep its ID.
 3. **Fresh allocation**: Genuinely new leaves and ambiguous reorders receive fresh IDs from `allocate`.
+
+Project through the ordered steps rather than through their `compose()`. Composition can collapse a deleted leaf and a survivor onto the same range, and the exact-match pass then treats that collision as ambiguous and allocates a fresh ID. Projecting step by step keeps them apart.
+
+When no ordered history exists (`SourceTransition::Unavailable`), use `advance_by_unique_key`. It ignores ranges and keeps a prior ID only for a `key` that occurs exactly once in both the baseline and the new leaves. Every other leaf receives a fresh ID, so a deleted leaf's ID is never inherited through a repeated key. This only preserves identity when `key` names a semantic identity, such as a setting or binding name.
 
 ```moonbit
 #derive(Eq, @debug.Debug)
@@ -490,6 +507,23 @@ pub fn[Id] IdentityBaseline::advance(
   self : IdentityBaseline[Id],
   leaves : ArrayView[LeafSpan],
   changes : @text_change.ChangeSet,
+  allocate~ : (LeafSpan) -> Id,
+) -> IdentityBaseline[Id]
+pub fn[Id] IdentityBaseline::realign_steps(
+  self : IdentityBaseline[Id],
+  leaves : ArrayView[LeafSpan],
+  steps : ArrayView[@text_change.ChangeSet],
+  allocate~ : (LeafSpan) -> Id,
+) -> ReadOnlyArray[IdentifiedLeaf[Id]]
+pub fn[Id] IdentityBaseline::advance_steps(
+  self : IdentityBaseline[Id],
+  leaves : ArrayView[LeafSpan],
+  steps : ArrayView[@text_change.ChangeSet],
+  allocate~ : (LeafSpan) -> Id,
+) -> IdentityBaseline[Id]
+pub fn[Id] IdentityBaseline::advance_by_unique_key(
+  self : IdentityBaseline[Id],
+  leaves : ArrayView[LeafSpan],
   allocate~ : (LeafSpan) -> Id,
 ) -> IdentityBaseline[Id]
 

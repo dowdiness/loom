@@ -78,7 +78,10 @@ test "README lower numeric parameter" {
 
 `GraphAttachment` wraps `@reactive.ReactiveParser` and
 `@reactive.SemanticWatch`, updating cached last-good state only after parser and
-projection success.
+projection success. Node IDs follow ordered edit steps
+(`IdentityBaseline::advance_steps`). When history is lost after `replace_source`
+(`SourceTransition::Unavailable`), they carry over only for binding names that
+are unique on both sides (`advance_by_unique_key`).
 
 ```mbt check
 ///|
