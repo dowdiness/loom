@@ -70,7 +70,7 @@ pub fn project_span(
   start_bias? : @text_change.Bias,
   end_bias? : @text_change.Bias,
 ) -> @diagnostic.SourceSpan raise @text_change.ChangeError {
-  if through.is_empty() || span.source_id != source_id {
+  if span.source_id != source_id {
     return span
   }
   let range = project_range(span.range, through~, start_bias?, end_bias?)
@@ -82,7 +82,7 @@ pub fn project_span(
 /// `source_id`.
 ///
 /// Labels belonging to other sources are returned unchanged. Attached `fixes`
-/// targeting `source_id` are dropped because their edits refer to the pre-edit
+/// targeting `source_id` are dropped on nonempty changes because their edits refer to the pre-edit
 /// source and cannot safely be applied after remapping.
 pub fn remap_labels(
   diag : @diagnostic.Diagnostic,
@@ -92,6 +92,13 @@ pub fn remap_labels(
   end_bias? : @text_change.Bias,
 ) -> @diagnostic.Diagnostic raise @text_change.ChangeError {
   if through.is_empty() {
+    for label in diag.labels {
+      if label.span.source_id == source_id {
+        ignore(
+          project_range(label.span.range, through~, start_bias?, end_bias?),
+        )
+      }
+    }
     return diag
   }
   let labels : Array[@diagnostic.DiagnosticLabel] = []

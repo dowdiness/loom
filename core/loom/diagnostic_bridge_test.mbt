@@ -30,7 +30,7 @@ test "fix_to_change_set feeds Parser::preview_changes and apply_changes" {
 }
 
 ///|
-test "DiagnosticSet::project delegates to diagnostic_text_change and drops stale fixes" {
+test "DiagnosticSet::remap_labels delegates to diagnostic_text_change and drops stale fixes" {
   let edited = @diagnostic.SourceId("edited.min")
   let untouched = @diagnostic.SourceId("other.min")
   let stale_fix = try! @diagnostic.DiagnosticFix(edited, title="stale", edits=[
@@ -74,4 +74,79 @@ test "DiagnosticSet::project delegates to diagnostic_text_change and drops stale
 
   let empty = try! @text_change.ChangeSet::empty(10)
   assert_eq(try! set.remap_labels(source_id=edited, through=empty), set)
+}
+
+///|
+test "remap APIs enforce source bounds even on empty changes" {
+  let id = @diagnostic.SourceId("a")
+  let range = range_of(1, 4)
+  let span = @diagnostic.SourceSpan(id, range)
+  let d = @diagnostic.Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("demo"),
+    severity=Error,
+    message="msg",
+    labels=[@diagnostic.DiagnosticLabel(Primary, span)],
+  )
+  let s = @loom.DiagnosticSet([d])
+  let empty = @text_change.ChangeSet::empty(3)
+  let ins = @text_change.ChangeSet::insert(old_length=3, at=0, text="x")
+  for cs in [empty, ins] {
+    let range_error = try {
+      ignore(@diagnostic_text_change.project_range(range, through=cs))
+      false
+    } catch {
+      OutOfBounds(..) => true
+      _ => false
+    }
+    let span_error = try {
+      ignore(
+        @diagnostic_text_change.project_span(span, source_id=id, through=cs),
+      )
+      false
+    } catch {
+      OutOfBounds(..) => true
+      _ => false
+    }
+    let diag_error = try {
+      ignore(@diagnostic_text_change.remap_labels(d, source_id=id, through=cs))
+      false
+    } catch {
+      OutOfBounds(..) => true
+      _ => false
+    }
+    let set_error = try {
+      ignore(s.remap_labels(source_id=id, through=cs))
+      false
+    } catch {
+      OutOfBounds(..) => true
+      _ => false
+    }
+    assert_true(range_error)
+    assert_true(span_error)
+    assert_true(diag_error)
+    assert_true(set_error)
+    assert_eq(
+      s.remap_labels(source_id=@diagnostic.SourceId("b"), through=cs),
+      s,
+    )
+  }
+}
+
+///|
+test "to_change_set checks adjacent surrogate boundaries before normalization" {
+  let id = @diagnostic.SourceId("a")
+  let fix = @diagnostic.DiagnosticFix(id, title="x", edits=[
+    @diagnostic.TextReplacement(range_of(0, 1), "x"),
+    @diagnostic.TextReplacement(range_of(1, 2), "y"),
+  ])
+  let refused = try {
+    ignore(
+      @diagnostic_text_change.to_change_set(fix, source_id=id, source="😀"),
+    )
+    false
+  } catch {
+    InvalidEdit(InvalidBoundary(..)) => true
+    _ => false
+  }
+  assert_true(refused)
 }
