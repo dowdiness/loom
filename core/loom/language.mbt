@@ -42,11 +42,13 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
+/// Lex and parse `source` in a fresh, isolated session without constructing
+/// incremental reuse metadata or touching any parser state.
+fn[T : TokenKinds, K : SyntaxKinds] Language::parse_isolated(
   self : Language[T, K],
+  source_id : @diagnostic.SourceId,
   source : String,
-  source_id~ : @diagnostic.SourceId = default_source_id,
-) -> ParseSnapshot {
+) -> (@seam.SyntaxNode, DiagnosticSet) {
   let lex = (self.lexer.open_session().lex_full)(source_id, source)
   let ctx : SyntaxContext[T, K] = SyntaxContext(
     source_id,
@@ -58,6 +60,15 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
     self.eof_raw_kind,
   )
   (self.parse)(ctx)
-  let (syntax, diagnostics) = ctx.finish_once()
+  ctx.finish_once()
+}
+
+///|
+pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
+  self : Language[T, K],
+  source : String,
+  source_id~ : @diagnostic.SourceId = default_source_id,
+) -> ParseSnapshot {
+  let (syntax, diagnostics) = self.parse_isolated(source_id, source)
   { source_id, source, syntax, diagnostics, reuse_count: 0, revision: 0, }
 }

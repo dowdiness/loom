@@ -75,11 +75,9 @@ test "LastGood retains the last accepted model and reports edit history" {
 
   // Store the handle for the lifetime of the document; detach when closing.
   let model = parser.keep_last_good(candidate => {
-    guard candidate.snapshot.diagnostics.is_empty() else {
-      Reject("syntax error")
-    }
+    guard candidate.diagnostics.is_empty() else { Reject("syntax error") }
     let words = ReadOnlyArray::from_iter(
-      candidate.snapshot.syntax
+      candidate.syntax
       .all_tokens()
       .filter(t => t.text().trim() != "")
       .map(t => t.text()),

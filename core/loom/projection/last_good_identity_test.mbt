@@ -153,10 +153,10 @@ fn watch_word_ids(
     id
   }
   rp.keep_last_good(candidate => {
-    if !candidate.snapshot.diagnostics.is_empty() {
+    if !candidate.diagnostics.is_empty() {
       return Reject("syntax error")
     }
-    let leaves = word_leaves(candidate.snapshot.source)
+    let leaves = word_leaves(candidate.source)
     let baseline = match (candidate.last_accepted, candidate.edits) {
       (None, _) =>
         @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)

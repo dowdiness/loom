@@ -7,11 +7,13 @@ Notable user-facing changes to Loom and its sibling modules.
 ### Added
 
 - Isolated candidate preview across `core/loom`, `core/loom/reactive`, and `examples/graph-dsl`:
-  - `Parser::preview_changes` parses a `@text_change.ChangeSet` without mutating committed snapshot, revision, lexer session, reuse metadata, or token interner.
-  - `ReactiveParser::preview_changes` and `LastGood::preview_changes` evaluate candidate edits against the current committed basis and `last_accepted` model (carrying ordered `EditHistory` across `Rejected` states) without recording edit history, mutating `state()`, or notifying reactive observers.
+  - `ParsePreview` and `Parser::preview_changes` parse a `@text_change.ChangeSet` in isolation without advancing revisions or mutating committed parser state (lexer session, reuse metadata, or token interner).
+  - `Preview`, `ReactiveParser::preview_changes`, and `LastGood::evaluate` separate one-shot candidate parsing from semantic evaluation so multiple attached `LastGood` handles can evaluate the same `Preview` without re-parsing, returning `Verdict[Model, Reason]` while matching `EditLog` eviction semantics at `MAX_RECORDED_EDITS` (256).
   - `LiveGraph::preview_changes` exposes isolated candidate evaluation for Graph DSL proposals.
 
 ### Changed
+
+- Breaking: `Candidate[Model]` now exposes flat revision-agnostic fields (`source_id`, `source`, `syntax`, `diagnostics`, `last_accepted`, `edits`) and implements `@diagnostic.SourceResolver` directly so analyzers evaluate committed snapshots and speculative previews uniformly without depending on parser revisions or reuse telemetry.
 
 - Breaking: the last-good semantic API is renamed around what it keeps and
   now settles eagerly. See

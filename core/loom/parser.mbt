@@ -5,12 +5,13 @@ pub let default_source_id : @diagnostic.SourceId = @diagnostic.SourceId(
 )
 
 ///|
-/// Error raised by `Parser::apply_changes` when a `ChangeSet` does not match the parser's current source.
+/// Error raised by `Parser::apply_changes` and `Parser::preview_changes` when
+/// a `ChangeSet` does not match the parser's current source.
 #derive(Eq, @debug.Debug)
 pub suberror SourceMismatch
 
 ///|
-/// Immutable parse result for a single document revision.
+/// Immutable parse result for a single committed document revision.
 #derive(@debug.Debug)
 pub struct ParseSnapshot {
   source_id : @diagnostic.SourceId
@@ -45,19 +46,31 @@ pub impl @diagnostic.SourceResolver for ParseSnapshot with fn resolve_source(
 }
 
 ///|
-fn ParseSnapshot::with_next_revision(self : ParseSnapshot) -> ParseSnapshot {
-  {
-    source_id: self.source_id,
-    source: self.source,
-    syntax: self.syntax,
-    diagnostics: self.diagnostics,
-    reuse_count: 1,
-    revision: self.revision + 1,
-  }
+/// Immutable result of parsing a candidate `ChangeSet` without committing it.
+///
+/// Unlike `ParseSnapshot`, a preview does not advance the parser's revision
+/// and cannot be passed to committed-history queries.
+#derive(Eq, @debug.Debug)
+pub struct ParsePreview {
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : DiagnosticSet
+  base_revision : Int32
 }
 
 ///|
-fn[T : TokenKinds, K : SyntaxKinds] run_parse(
+/// Resolve the source owned by this preview.
+pub impl @diagnostic.SourceResolver for ParsePreview with fn resolve_source(
+  self,
+  source_id,
+) {
+  guard source_id == self.source_id else { return None }
+  Some(@diagnostic.SourceSnapshot(source_id.0, self.source))
+}
+
+///|
+fn[T : TokenKinds, K : SyntaxKinds] run_incremental_parse(
   language~ : Language[T, K],
   source_id~ : @diagnostic.SourceId,
   source~ : String,
@@ -96,7 +109,7 @@ fn[T : TokenKinds, K : SyntaxKinds] run_parse(
 struct Parser {
   reparse_incremental : (ParseSnapshot, String, DamageRange) -> ParseSnapshot
   reparse_full : (@diagnostic.SourceId, String, Int32) -> ParseSnapshot
-  preview_isolated : (ParseSnapshot, String) -> ParseSnapshot
+  preview_isolated : (ParseSnapshot, String) -> ParsePreview
   mut current : ParseSnapshot
 }
 
@@ -112,18 +125,18 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
   let preview_isolated = fn(
     prev : ParseSnapshot,
     next_source : String,
-  ) -> ParseSnapshot {
-    let preview_session = language.lexer.open_session()
-    let lex = (preview_session.lex_full)(prev.source_id, next_source)
-    let (snapshot, _) = run_parse(
-      language~,
-      source_id=prev.source_id,
-      source=next_source,
-      revision=prev.revision + 1,
-      lex~,
-      interner=@seam.TokenInterner(),
+  ) -> ParsePreview {
+    let (syntax, diagnostics) = language.parse_isolated(
+      prev.source_id,
+      next_source,
     )
-    snapshot
+    {
+      source_id: prev.source_id,
+      source: next_source,
+      syntax,
+      diagnostics,
+      base_revision: prev.revision,
+    }
   }
   let lex_session = language.lexer.open_session()
   let token_interner = @seam.TokenInterner()
@@ -133,7 +146,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
     revision : Int32,
   ) -> (ParseSnapshot, ReuseMeta) {
     let lex = (lex_session.lex_full)(id, src)
-    run_parse(
+    run_incremental_parse(
       language~,
       source_id=id,
       source=src,
@@ -169,7 +182,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       last_reuse_meta,
       eff_damage,
     )
-    let (snapshot, reuse_meta) = run_parse(
+    let (snapshot, reuse_meta) = run_incremental_parse(
       language~,
       source_id=prev.source_id,
       source=new_source,
@@ -213,7 +226,15 @@ pub fn Parser::apply_changes(
   }
   let next = match DamageRange::from_change_set(changes) {
     Some(damage) => (self.reparse_incremental)(prev, next_source, damage)
-    None => prev.with_next_revision()
+    None =>
+      {
+        source_id: prev.source_id,
+        source: prev.source,
+        syntax: prev.syntax,
+        diagnostics: prev.diagnostics,
+        reuse_count: 1,
+        revision: prev.revision + 1,
+      }
   }
   self.current = next
   next
@@ -228,13 +249,19 @@ pub fn Parser::apply_changes(
 pub fn Parser::preview_changes(
   self : Parser,
   changes : @text_change.ChangeSet,
-) -> ParseSnapshot raise SourceMismatch {
+) -> ParsePreview raise SourceMismatch {
   let prev = self.current
   let next_source = changes.apply(prev.source) catch {
     _ => raise SourceMismatch
   }
   if changes.is_empty() {
-    prev.with_next_revision()
+    {
+      source_id: prev.source_id,
+      source: prev.source,
+      syntax: prev.syntax,
+      diagnostics: prev.diagnostics,
+      base_revision: prev.revision,
+    }
   } else {
     (self.preview_isolated)(prev, next_source)
   }

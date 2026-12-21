@@ -7,7 +7,7 @@ pub struct AcceptedModel[Model] {
 }
 
 ///|
-/// The analyzer's judgement of one candidate snapshot.
+/// The analyzer's judgement of one candidate parse.
 #derive(Eq, @debug.Debug)
 pub(all) enum Verdict[Model, Reason] {
   Accept(Model)
@@ -15,7 +15,7 @@ pub(all) enum Verdict[Model, Reason] {
 }
 
 ///|
-/// The outcome of analyzing the parser's latest snapshot.
+/// The outcome of analyzing the parser's latest committed snapshot.
 ///
 /// - `Accepted(accepted)`: the latest snapshot produced `accepted`.
 /// - `Rejected(reason~, snapshot~, last_accepted~)`: the analyzer rejected
@@ -63,36 +63,33 @@ pub(all) enum EditHistory {
 }
 
 ///|
-fn EditHistory::with_edit(
-  self : EditHistory,
-  edit : @text_change.ChangeSet,
-) -> EditHistory {
-  match self {
-    Lost => Lost
-    Recorded(prev) =>
-      if edit.is_empty() {
-        Recorded(prev)
-      } else {
-        Recorded([..prev, edit][:])
-      }
-  }
-}
-
-///|
-/// Everything an analyzer needs to judge one snapshot.
+/// Everything an analyzer needs to judge one parsed source (committed or
+/// previewed) without depending on parser revisions or reuse telemetry.
 #derive(Eq, @debug.Debug)
 pub struct Candidate[Model] {
-  /// The snapshot to judge.
-  snapshot : @loom.ParseSnapshot
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : @loom.DiagnosticSet
   /// The most recent accepted model, if any.
   last_accepted : AcceptedModel[Model]?
-  /// The edits from `last_accepted`'s snapshot to `snapshot`.
+  /// The edits from `last_accepted`'s snapshot to this candidate.
   edits : EditHistory
 }
 
 ///|
-/// Judges a candidate snapshot: `Accept` a freshly built model or `Reject` the
-/// snapshot with a reason. It must not mutate `candidate.last_accepted`, and
+/// Resolve the source owned by this candidate.
+pub impl[Model] @diagnostic.SourceResolver for Candidate[Model] with fn resolve_source(
+  self,
+  source_id,
+) {
+  guard source_id == self.source_id else { return None }
+  Some(@diagnostic.SourceSnapshot(source_id.0, self.source))
+}
+
+///|
+/// Judges a candidate parse: `Accept` a freshly built model or `Reject` the
+/// candidate with a reason. It must not mutate `candidate.last_accepted`, and
 /// must not edit, attach to or detach from the parser that is settling it.
 pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
 
@@ -156,14 +153,22 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
 }
 
 ///|
-/// Run the analyzer on one candidate and turn its verdict into a state.
+/// Run the analyzer on one committed snapshot and turn its verdict into a state.
 fn[Model, Reason] judge(
   analyze : Analyzer[Model, Reason],
   snapshot : @loom.ParseSnapshot,
   last_accepted~ : AcceptedModel[Model]?,
   edits~ : EditHistory,
 ) -> ModelState[Model, Reason] {
-  match analyze({ snapshot, last_accepted, edits, }) {
+  match
+    analyze({
+      source_id: snapshot.source_id,
+      source: snapshot.source,
+      syntax: snapshot.syntax,
+      diagnostics: snapshot.diagnostics,
+      last_accepted,
+      edits,
+    }) {
     Accept(model) => Accepted({ model, snapshot, })
     Reject(reason) => Rejected(reason~, snapshot~, last_accepted~)
   }
@@ -179,32 +184,53 @@ pub fn[Model, Reason] LastGood::state(
 }
 
 ///|
-/// Evaluate `changes` against this handle's current baseline without mutating
-/// committed parser state, `state()`, `last_accepted`, edit history, or
-/// reactive observers.
+/// Evaluate a `Preview` against this handle's current baseline without
+/// mutating committed parser state, `state()`, `last_accepted`, edit history,
+/// or reactive observers.
 ///
-/// Raises `@loom.SourceMismatch` when `changes` does not match the parser's
-/// current source. Aborts if this handle has been detached or while the parser
-/// is updating.
-pub fn[Model, Reason] LastGood::preview_changes(
+/// Multiple `LastGood` handles attached to the same `ReactiveParser` can
+/// evaluate the same `Preview` without re-parsing.
+///
+/// Aborts if this handle has been detached, if `preview` belongs to a
+/// different parser, if the parser has advanced since `preview` was created,
+/// or while the parser is updating.
+pub fn[Model, Reason] LastGood::evaluate(
   self : LastGood[Model, Reason],
-  changes : @text_change.ChangeSet,
-) -> ModelState[Model, Reason] raise @loom.SourceMismatch {
+  preview : Preview,
+) -> Verdict[Model, Reason] {
   guard self.parser is Some(parser) else {
-    abort("LastGood::preview_changes was called after LastGood::detach")
+    abort("LastGood::evaluate was called after LastGood::detach")
   }
-  parser.with_update_guard("LastGood::preview_changes", () => {
+  guard physical_equal(parser, preview.parser) else {
+    abort(
+      "LastGood::evaluate received a Preview from a different ReactiveParser",
+    )
+  }
+  parser.with_update_guard("LastGood::evaluate", () => {
     let committed = parser.parser.snapshot()
-    let candidate_snapshot = parser.parser.preview_changes(changes)
+    guard committed.revision == preview.parsed.base_revision else {
+      abort(
+        "LastGood::evaluate received a stale Preview (base revision \{preview.parsed.base_revision}, current revision \{committed.revision})",
+      )
+    }
     let last_accepted = self.state.last_accepted()
     let edits = match last_accepted {
       Some(accepted) =>
-        parser
-        .edits_between(from=accepted.snapshot, to=committed)
-        .with_edit(changes)
+        parser.edit_log.between_with_pending(
+          from=accepted.snapshot.revision,
+          to=committed.revision,
+          preview.changes,
+        )
       None => Recorded([])
     }
-    judge(self.analyze, candidate_snapshot, last_accepted~, edits~)
+    (self.analyze)({
+      source_id: preview.parsed.source_id,
+      source: preview.parsed.source,
+      syntax: preview.parsed.syntax,
+      diagnostics: preview.parsed.diagnostics,
+      last_accepted,
+      edits,
+    })
   })
 }
 
