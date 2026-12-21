@@ -268,3 +268,41 @@ test "roundtrip: block-bodied lambda (nested module)" {
   let reparsed = @lambda.parse(pretty_roundtrip_source_id(), formatted)
   inspect(reparsed == term, content="true")
 }
+
+///|
+/// Regression test: binary operator RHS after a soft newline inside a `let`
+/// initializer (where `allow_newline_application` is false).
+test "roundtrip: binary op newline before block RHS in let" {
+  let term : @ast.Term = @ast.Term::Module(
+    [
+      (
+        "x",
+        @ast.Term::Bop(
+          @ast.Bop::Minus,
+          @ast.Term::Int(0),
+          @ast.Term::Module([("x", @ast.Term::Int(0))], @ast.Term::Int(0)),
+        ),
+      ),
+    ],
+    @ast.Term::Int(0),
+  )
+  let formatted = @pretty.pretty_print(term)
+  let reparsed = @lambda.parse(pretty_roundtrip_source_id(), formatted)
+  inspect(reparsed == term, content="true")
+}
+
+///|
+/// Regression test: arrow lambda whose body is an application with a block
+/// expression head must not terminate the lambda body at the closing brace.
+test "roundtrip: arrow lambda with block-headed application body" {
+  let term : @ast.Term = @ast.Term::Lam(
+    "f",
+    @ast.Term::App(
+      @ast.Term::Module([("f", @ast.Term::Int(0))], @ast.Term::Int(0)),
+      @ast.Term::Int(0),
+    ),
+  )
+  let formatted = @ast.print_term(term)
+  let reparsed = @lambda.parse(pretty_roundtrip_source_id(), formatted)
+  inspect(reparsed == term, content="true")
+}
