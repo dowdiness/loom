@@ -19,4 +19,6 @@ import {
   "moonbitlang/core/quickcheck",
   "dowdiness/pretty",
   "dowdiness/event-graph-walker/text" @egw,
+  "dowdiness/event-graph-walker/sync" @egw_sync,
+  "dowdiness/loom/projection",
 } for "test"
