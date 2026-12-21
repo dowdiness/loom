@@ -2,10 +2,6 @@ name = "dowdiness/seam"
 
 version = "0.1.0"
 
-import {
-  "moonbitlang/quickcheck@0.15.1",
-}
-
 repository = "https://github.com/dowdiness/loom"
 
 license = "Apache-2.0"

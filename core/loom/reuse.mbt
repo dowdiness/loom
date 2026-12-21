@@ -13,6 +13,7 @@ priv struct ReuseMeta {
   scope : ReuseScope?
   lookahead_len : Int32
   token_count : Int32
+  has_diagnostics : Bool
   children : ReadOnlyArray[ReuseMeta?]
 }
 
@@ -92,6 +93,7 @@ fn ReuseMetaBuilder::close_node(
   scope~ : ReuseScope?,
   lookahead_len~ : Int32,
   token_count~ : Int32,
+  has_diagnostics~ : Bool,
 ) -> Unit {
   guard self.frame_starts.pop() is Some(frame_start) &&
     self.frame_byte_lens.pop() is Some(node_byte_len) else {
@@ -102,6 +104,7 @@ fn ReuseMetaBuilder::close_node(
       scope,
       lookahead_len,
       token_count,
+      has_diagnostics,
       children: self.snapshot_trimmed_children(frame_start),
     })
   } else {
@@ -121,6 +124,7 @@ fn ReuseMetaBuilder::finish_root(
     scope: None,
     lookahead_len: self.frame_byte_lens[0],
     token_count: total_token_count,
+    has_diagnostics: false,
     children: self.snapshot_trimmed_children(0),
   }
 }
@@ -231,6 +235,7 @@ fn ReuseCursor::match_candidate(
   guard candidate_old_start == target_old_start &&
     candidate_node.kind() == expected_kind &&
     !candidate_node.contains_error() &&
+    !candidate_meta.has_diagnostics &&
     candidate_meta.scope == expected_scope else {
     return None
   }

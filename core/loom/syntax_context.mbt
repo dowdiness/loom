@@ -14,6 +14,7 @@ struct CompletedMarker {
   start_offset : Int32
   start_tok_pos : Int32
   lookahead_end : Int32
+  start_diag_events : Int32
 }
 
 ///|
@@ -42,7 +43,12 @@ pub fn[C : Hash] ReuseScope::ReuseScope(
 priv enum RawEvent {
   Start(kind~ : @seam.RawKind, forward_parent~ : Int32?)
   Reuse(node~ : @seam.CstNode, meta~ : ReuseMeta, forward_parent~ : Int32?)
-  Finish(scope~ : ReuseScope?, lookahead_len~ : Int32, token_count~ : Int32)
+  Finish(
+    scope~ : ReuseScope?,
+    lookahead_len~ : Int32,
+    token_count~ : Int32,
+    has_diagnostics~ : Bool,
+  )
   Token(@seam.RawKind, StringView)
   SyntheticZeroWidth(@seam.RawKind)
   Tombstone
@@ -60,6 +66,7 @@ struct SyntaxContext[T, K] {
   diagnostics : Array[@diagnostic.Diagnostic]
   max_errors : Int32
   mut error_limit_reached : Bool
+  mut diagnostic_events : Int32
   scope_stack : Array[ReuseScope]
   lookahead_stack : Array[Int32]
   policy : @seam.SyntaxPolicy
@@ -96,6 +103,7 @@ fn[T, K] SyntaxContext::SyntaxContext(
     diagnostics: diags,
     max_errors,
     error_limit_reached: false,
+    diagnostic_events: 0,
     scope_stack: [],
     lookahead_stack: [],
     policy,
@@ -272,6 +280,7 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
     start_offset,
     start_tok_pos,
     lookahead_end: reused.lookahead_end,
+    start_diag_events: self.diagnostic_events,
   })
 }
 
@@ -347,10 +356,15 @@ fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
           }
         }
         Tombstone => ()
-        Finish(scope~, lookahead_len~, token_count~) => {
+        Finish(scope~, lookahead_len~, token_count~, has_diagnostics~) => {
           builder.finish_node()
           if meta_builder is Some(mb) {
-            mb.close_node(scope~, lookahead_len~, token_count~)
+            mb.close_node(
+              scope~,
+              lookahead_len~,
+              token_count~,
+              has_diagnostics~,
+            )
           }
         }
         Token(kind, text) => {
@@ -642,9 +656,16 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
     errdefer ignore(self.pop_lookahead())
     body()
     let lookahead_end = self.pop_lookahead()
-    return { pos: None, start_offset, start_tok_pos, lookahead_end, }
+    return {
+      pos: None,
+      start_offset,
+      start_tok_pos,
+      lookahead_end,
+      start_diag_events: self.diagnostic_events,
+    }
   }
   let start_pos = self.events.length()
+  let start_diag_events = self.diagnostic_events
   self.events.push(
     Start(kind=@seam.ToRawKind::to_raw(kind), forward_parent=None),
   )
@@ -654,14 +675,22 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   }
   body()
   let lookahead_end = self.pop_lookahead()
+  let has_diagnostics = self.diagnostic_events > start_diag_events
   self.events.push(
     Finish(
       scope=self.current_scope(),
       lookahead_len=lookahead_end - start_offset,
       token_count=self.pos - start_tok_pos,
+      has_diagnostics~,
     ),
   )
-  { pos: Some(start_pos), start_offset, start_tok_pos, lookahead_end, }
+  {
+    pos: Some(start_pos),
+    start_offset,
+    start_tok_pos,
+    lookahead_end,
+    start_diag_events,
+  }
 }
 
 ///|
@@ -683,6 +712,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
       start_offset: completed.start_offset,
       start_tok_pos: completed.start_tok_pos,
       lookahead_end,
+      start_diag_events: completed.start_diag_events,
     }
   }
   guard completed.pos is Some(completed_pos) else {
@@ -707,6 +737,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
       )
     _ => abort("wrap called on invalid or already-wrapped CompletedMarker")
   }
+  let start_diag_events = completed.start_diag_events
   errdefer {
     let _ = self.pop_lookahead()
     self.events[completed_pos] = prev_event
@@ -714,11 +745,13 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
   }
   body()
   let lookahead_end = self.pop_lookahead()
+  let has_diagnostics = self.diagnostic_events > start_diag_events
   self.events.push(
     Finish(
       scope=self.current_scope(),
       lookahead_len=lookahead_end - completed.start_offset,
       token_count=self.pos - completed.start_tok_pos,
+      has_diagnostics~,
     ),
   )
   {
@@ -726,6 +759,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
     start_offset: completed.start_offset,
     start_tok_pos: completed.start_tok_pos,
     lookahead_end,
+    start_diag_events,
   }
 }
 
@@ -752,6 +786,7 @@ pub fn[T, K, R] SyntaxContext::try_parse(
   let saved_events = self.events.length()
   let saved_diags = self.diagnostics.length()
   let saved_limit = self.error_limit_reached
+  let saved_diag_events = self.diagnostic_events
   let saved_reuse = self.reuse_count
   Some(body()) catch {
     Backtrack => {
@@ -759,6 +794,7 @@ pub fn[T, K, R] SyntaxContext::try_parse(
       self.events.truncate(saved_events)
       self.diagnostics.truncate(saved_diags)
       self.error_limit_reached = saved_limit
+      self.diagnostic_events = saved_diag_events
       self.reuse_count = saved_reuse
       None
     }
@@ -855,7 +891,11 @@ pub fn[T, K] SyntaxContext::report(
   self : SyntaxContext[T, K],
   diagnostic : @diagnostic.Diagnostic,
 ) -> Unit {
-  if self.lookahead_depth > 0 || self.error_limit_reached {
+  if self.lookahead_depth > 0 {
+    return
+  }
+  self.diagnostic_events += 1
+  if self.error_limit_reached {
     return
   }
   if self.diagnostics.length() >= self.max_errors {

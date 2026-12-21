@@ -1,75 +1,126 @@
 ///|
-test "splice_array_in_place: same length replacement" {
-  let arr = [1, 2, 3, 4, 5]
-  splice_array_in_place(arr, 1, 3, [20, 30][:])
-  assert_eq(arr, [1, 20, 30, 4, 5])
+using @quickcheck {
+  check,
+  classify,
+  int_range,
+  elements,
+  frequency,
+  pure,
+  trait Arbitrary,
+  trait Shrink,
 }
 
 ///|
-test "splice_array_in_place: grow with overlapping suffix" {
-  // Small growth where destination overlaps source suffix
-  let arr = [1, 2, 3, 4, 5, 6]
-  splice_array_in_place(arr, 1, 2, [20, 21, 22][:])
-  assert_eq(arr, [1, 20, 21, 22, 3, 4, 5, 6])
-
-  // Large growth where diff exceeds suffix length
-  let arr2 = [1, 2, 3]
-  splice_array_in_place(arr2, 1, 2, [10, 11, 12, 13, 14][:])
-  assert_eq(arr2, [1, 10, 11, 12, 13, 14, 3])
+#derive(Debug)
+priv struct SpliceCase {
+  arr : Array[Int32]
+  start : Int32
+  end : Int32
+  mid : Array[Int32]
 }
 
 ///|
-test "splice_array_in_place: grow at end and from empty" {
-  let arr = [1, 2]
-  splice_array_in_place(arr, 2, 2, [3, 4, 5][:])
-  assert_eq(arr, [1, 2, 3, 4, 5])
-
-  let empty : Array[Int32] = []
-  splice_array_in_place(empty, 0, 0, [7, 8][:])
-  assert_eq(empty, [7, 8])
+impl Arbitrary for SpliceCase with fn arbitrary(size, rs) {
+  let max_len = @cmp.minimum(size, 12)
+  let elem_gen = int_range(-20, 20, inclusive=true)
+  let gen = int_range(0, max_len, inclusive=true)
+    .flat_map(n => elem_gen.array_with_size(n))
+    .flat_map(arr => {
+      let n = arr.length()
+      int_range(0, n, inclusive=true).flat_map(start => {
+        int_range(start, n, inclusive=true).flat_map(end => {
+          int_range(0, 7, inclusive=true)
+          .flat_map(m => elem_gen.array_with_size(m))
+          .map(mid => { arr, start, end, mid, })
+        })
+      })
+    })
+  gen.run(size, rs)
 }
 
 ///|
-test "splice_array_in_place: shrink with suffix and deletion" {
-  let arr = [1, 2, 3, 4, 5, 6]
-  splice_array_in_place(arr, 1, 4, [99][:])
-  assert_eq(arr, [1, 99, 5, 6])
-
-  // Pure deletion (empty mid) with suffix
-  let arr2 = [1, 2, 3, 4, 5]
-  splice_array_in_place(arr2, 1, 4, [][:])
-  assert_eq(arr2, [1, 5])
+impl Shrink for SpliceCase with fn shrink(self) {
+  let shrink_arr = Shrink::shrink(self.arr).map(arr => {
+    let n = arr.length()
+    {
+      ..self,
+      arr,
+      start: @cmp.minimum(self.start, n),
+      end: @cmp.minimum(self.end, n),
+    }
+  })
+  let shrink_mid = Shrink::shrink(self.mid).map(mid => { ..self, mid, })
+  shrink_arr.concat(shrink_mid)
 }
 
 ///|
-test "splice_array_in_place: shrink at end and empty no-op" {
-  let arr = [1, 2, 3, 4]
-  splice_array_in_place(arr, 2, 4, [][:])
-  assert_eq(arr, [1, 2])
+#derive(Debug)
+priv struct SpliceDelta(Int32)
 
-  // Full clear
-  splice_array_in_place(arr, 0, 2, [][:])
-  assert_eq(arr, [])
-
-  // Empty no-op at end of empty array
-  splice_array_in_place(arr, 0, 0, [][:])
-  assert_eq(arr, [])
+///|
+impl Arbitrary for SpliceDelta with fn arbitrary(size, rs) {
+  let delta = frequency([
+    (1U, pure(0)),
+    (2U, int_range(-10, -1, inclusive=true)),
+    (2U, int_range(1, 10, inclusive=true)),
+  ]).run(size, rs)
+  SpliceDelta(delta)
 }
 
 ///|
-test "splice_starts_in_place: shifts only suffix by delta" {
-  // Grow with positive delta
-  let starts = [0, 3, 6, 10]
-  splice_starts_in_place(starts, 1, 2, [3, 5, 8][:], 4)
-  assert_eq(starts, [0, 3, 5, 8, 10, 14])
+impl Shrink for SpliceDelta with fn shrink(self) {
+  Shrink::shrink(self.0).map(d => SpliceDelta(d))
+}
 
-  // Shrink with negative delta
-  let starts2 = [0, 2, 5, 9, 12]
-  splice_starts_in_place(starts2, 1, 3, [2][:], -3)
-  assert_eq(starts2, [0, 2, 6, 9])
+///|
+test "property: splice_array_in_place matches reference concatenation" {
+  check(
+    (tc : SpliceCase) => {
+      let expected = [..tc.arr[:tc.start], ..tc.mid, ..tc.arr[tc.end:]]
+      let actual = tc.arr.copy()
+      splice_array_in_place(actual, tc.start, tc.end, tc.mid[:])
+      actual == expected
+    },
+    observe=tc => {
+      let diff = tc.mid.length() - (tc.end - tc.start)
+      let suffix_len = tc.arr.length() - tc.end
+      [
+        classify(tc.arr.is_empty(), "empty-arr"),
+        classify(diff == 0, "same-len"),
+        classify(diff > 0 && diff < suffix_len, "grow-overlapping"),
+        classify(diff > 0 && diff >= suffix_len, "grow-disjoint"),
+        classify(diff < 0 && tc.mid.is_empty(), "pure-deletion"),
+        classify(diff < 0 && !tc.mid.is_empty(), "shrink-replace"),
+        classify(suffix_len == 0, "at-end"),
+      ]
+    },
+  )
+}
 
-  // Zero delta leaves suffix unchanged
-  let starts3 = [0, 2, 5, 9]
-  splice_starts_in_place(starts3, 1, 2, [2][:], 0)
-  assert_eq(starts3, [0, 2, 5, 9])
+///|
+test "property: splice_starts_in_place shifts only suffix by delta" {
+  check(
+    (pair : (SpliceCase, SpliceDelta)) => {
+      let (tc, SpliceDelta(delta)) = pair
+      let expected = [
+        ..tc.arr[:tc.start],
+        ..tc.mid,
+        ..[
+          for v in tc.arr[tc.end:] => v + delta
+        ],
+      ]
+      let actual = tc.arr.copy()
+      splice_starts_in_place(actual, tc.start, tc.end, tc.mid[:], delta)
+      actual == expected
+    },
+    observe=pair => {
+      let (tc, SpliceDelta(delta)) = pair
+      [
+        classify(delta > 0, "positive-delta"),
+        classify(delta < 0, "negative-delta"),
+        classify(delta == 0, "zero-delta"),
+        classify(tc.end < tc.arr.length(), "non-empty-suffix"),
+      ]
+    },
+  )
 }
