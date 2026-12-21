@@ -1,8 +1,10 @@
 // Property-based tests for the Wadler-Lindig pretty-printer.
 //
 // These tests verify algebraic invariants that must hold for ALL documents,
-// not just hand-picked examples. Each property is tested against 100 randomly
-// generated Layout trees.
+// not just hand-picked examples. Each property is checked with stdlib
+// `moonbitlang/core/quickcheck`, using structural `Arbitrary` and `Shrink`
+// instances on test-local wrapper types so counterexamples shrink to minimal
+// sub-documents without changing the public `Layout` API.
 //
 // Background: Wadler's pretty-printer ("A prettier printer", 1998) is built
 // on a small algebra of document combinators. The key insight is that `Group`
@@ -12,58 +14,179 @@
 // the algebra's laws.
 
 ///|
-// TODO: Drop this local shim once moonbitlang/quickcheck exposes a
-// non-deprecated Debug-based function-property runner.
-fn[A : @coreqc.Arbitrary + @shrink.Shrink + Debug, P : @qc.Testable] quick_check_debug(
-  f : (A) -> P,
-) -> Unit raise Failure {
-  @qc.quick_check(@qc.Arrow(f))
+using @quickcheck {
+  check,
+  classify,
+  collect,
+  int_range,
+  one_of,
+  pure,
+  sized,
+  trait Arbitrary,
+  trait Shrink,
 }
 
 ///|
-// Random document generator using a linear congruential PRNG.
-// Produces Layout[Unit] trees of bounded depth with a mix of all
-// constructors: Empty, Text, Line, HardLine, Nest, Concat, Group, Annotate.
-// The depth bound prevents exponential blowup in tree size.
-fn gen_layout(seed : Int32, max_depth : Int32) -> Layout[Unit] {
-  fn go(s : Int32, depth : Int32) -> (Layout[Unit], Int32) {
-    let s = s * 1103515245 + 12345
-    if depth <= 0 {
-      let choice = (s % 3).abs()
-      match choice {
-        0 => (empty(), s)
-        1 => (text("x"), s)
-        _ => (text("ab"), s)
-      }
+/// Generator for `Layout[Unit]` trees of bounded depth with a mix of all
+/// constructors: Empty, Text, Line, HardLine, Nest, Concat, Group, Annotate.
+fn doc_gen(depth : Int32) -> @quickcheck.Generator[Layout[Unit]] {
+  if depth <= 0 {
+    one_of([pure(empty()), pure(text("x")), pure(text("ab"))])
+  } else {
+    let sub = doc_gen(depth - 1)
+    one_of([
+      pure(empty()),
+      pure(text("x")),
+      pure(line()),
+      pure(hardline()),
+      sub.map(d => nest(d)),
+      sub.zip_with(sub, concat),
+      sub.map(group),
+      sub.map(doc => annotate((), doc)),
+    ])
+  }
+}
+
+///|
+fn sized_doc_gen(max_depth : Int32) -> @quickcheck.Generator[Layout[Unit]] {
+  sized(size => {
+    let depth = if size <= 0 {
+      0
     } else {
-      let choice = (s % 8).abs()
-      match choice {
-        0 => (empty(), s)
-        1 => (text("x"), s)
-        2 => (line(), s)
-        3 => {
-          let (doc, s2) = go(s, depth - 1)
-          (nest(doc), s2)
-        }
-        4 => {
-          let (l, s2) = go(s, depth - 1)
-          let (r, s3) = go(s2, depth - 1)
-          (concat(l, r), s3)
-        }
-        5 => {
-          let (doc, s2) = go(s, depth - 1)
-          (group(doc), s2)
-        }
-        6 => {
-          let (doc, s2) = go(s, depth - 1)
-          (annotate((), doc), s2)
-        }
-        _ => (hardline(), s)
+      let scaled = size / 10 + 1
+      if scaled > max_depth {
+        max_depth
+      } else {
+        scaled
       }
     }
+    doc_gen(depth)
+  })
+}
+
+///|
+fn shrink_layout(doc : Layout[Unit]) -> Iter[Layout[Unit]] {
+  match doc {
+    Empty(_) | Line(_) | HardLine(_) => Iter::empty()
+    Text(s, _) =>
+      if s == "x" {
+        [empty()].iter()
+      } else {
+        [empty(), text("x")].iter()
+      }
+    Nest(_, inner, _) =>
+      [empty(), inner].iter().concat(shrink_layout(inner).map(d => nest(d)))
+    Group(inner, _) =>
+      [empty(), inner].iter().concat(shrink_layout(inner).map(group))
+    Annotate(_, inner, _) =>
+      [empty(), inner]
+      .iter()
+      .concat(shrink_layout(inner).map(d => annotate((), d)))
+    Concat(l, r, _) =>
+      [empty(), l, r]
+      .iter()
+      .concat(shrink_layout(l).map(l2 => concat(l2, r)))
+      .concat(shrink_layout(r).map(r2 => concat(l, r2)))
   }
-  let (doc, _) = go(seed, (max_depth % 6).abs())
-  doc
+}
+
+///|
+fn shrink_int_min(value : Int32, min_val : Int32) -> Iter[Int32] {
+  if value <= min_val {
+    Iter::empty()
+  } else {
+    let mid = min_val + (value - min_val) / 2
+    if mid < value && mid != min_val {
+      [min_val, mid].iter()
+    } else {
+      [min_val].iter()
+    }
+  }
+}
+
+///|
+fn layout_depth(doc : Layout[Unit]) -> Int32 {
+  match doc {
+    Empty(_) | Text(_, _) | Line(_) | HardLine(_) => 0
+    Nest(_, inner, _) | Group(inner, _) | Annotate(_, inner, _) =>
+      1 + layout_depth(inner)
+    Concat(l, r, _) => {
+      let ld = layout_depth(l)
+      let rd = layout_depth(r)
+      1 + (if ld > rd { ld } else { rd })
+    }
+  }
+}
+
+///|
+#derive(Debug)
+priv struct DocCase(Layout[Unit])
+
+///|
+impl Arbitrary for DocCase with fn arbitrary(size, rs) {
+  DocCase(sized_doc_gen(5).run(size, rs))
+}
+
+///|
+impl Shrink for DocCase with fn shrink(self) {
+  shrink_layout(self.0).map(d => DocCase(d))
+}
+
+///|
+#derive(Debug)
+priv struct DocWidthCase {
+  doc : Layout[Unit]
+  width : Int32
+}
+
+///|
+impl Arbitrary for DocWidthCase with fn arbitrary(size, rs) {
+  let doc = sized_doc_gen(4).run(size, rs)
+  let width = int_range(5, 45, inclusive=false).run(size, rs)
+  { doc, width, }
+}
+
+///|
+impl Shrink for DocWidthCase with fn shrink(self) {
+  shrink_layout(self.doc)
+  .map(doc => { doc, width: self.width, })
+  .concat(shrink_int_min(self.width, 5).map(width => { doc: self.doc, width, }))
+}
+
+///|
+#derive(Debug)
+priv struct WidthPairCase {
+  doc : Layout[Unit]
+  narrow : Int32
+  wide : Int32
+}
+
+///|
+impl Arbitrary for WidthPairCase with fn arbitrary(size, rs) {
+  let doc = sized_doc_gen(4).run(size, rs)
+  let narrow = int_range(5, 25, inclusive=false).run(size, rs)
+  let delta = int_range(1, 41, inclusive=false).run(size, rs)
+  { doc, narrow, wide: narrow + delta, }
+}
+
+///|
+impl Shrink for WidthPairCase with fn shrink(self) {
+  shrink_layout(self.doc)
+  .map(doc => { doc, narrow: self.narrow, wide: self.wide, })
+  .concat(
+    shrink_int_min(self.narrow, 5).map(narrow => {
+      doc: self.doc,
+      narrow,
+      wide: self.wide,
+    }),
+  )
+  .concat(
+    shrink_int_min(self.wide, self.narrow + 1).map(wide => {
+      doc: self.doc,
+      narrow: self.narrow,
+      wide,
+    }),
+  )
 }
 
 ///|
@@ -92,40 +215,66 @@ fn max_line_width(s : String) -> Int32 {
 }
 
 ///|
-fn max_token_width(layout : Layout[Unit]) -> Int32 {
-  match layout {
-    Empty(_) | Line(_) | HardLine(_) => 0
-    Text(s, _) => s.length()
-    Nest(_, doc, _) => max_token_width(doc)
-    Concat(l, r, _) => {
-      let lw = max_token_width(l)
-      let rw = max_token_width(r)
-      if lw > rw {
-        lw
-      } else {
-        rw
+/// Maximum line width when every breakable point (`Line` and `HardLine`) breaks.
+/// Accounts for both consecutive `Text` nodes with no intervening break and the
+/// `Nest` indentation applied after each break.
+fn max_unbreakable_line_width(layout : Layout[Unit]) -> Int32 {
+  fn go(
+    doc : Layout[Unit],
+    indent : Int32,
+    col : Int32,
+    max_w : Int32,
+  ) -> (Int32, Int32) {
+    match doc {
+      Empty(_) => (col, max_w)
+      Text(_, w) => {
+        let next_col = col + w
+        (next_col, if next_col > max_w { next_col } else { max_w })
+      }
+      Line(_) | HardLine(_) =>
+        (indent, if indent > max_w { indent } else { max_w })
+      Nest(n, inner, _) => go(inner, indent + n, col, max_w)
+      Group(inner, _) | Annotate(_, inner, _) => go(inner, indent, col, max_w)
+      Concat(l, r, _) => {
+        let (col2, max_w2) = go(l, indent, col, max_w)
+        go(r, indent, col2, max_w2)
       }
     }
-    Group(doc, _) => max_token_width(doc)
-    Annotate(_, doc, _) => max_token_width(doc)
   }
+  let (_, max_w) = go(layout, 0, 0, 0)
+  max_w
 }
 
 ///|
 /// The fundamental guarantee of Wadler's algorithm: every line in the output
-/// fits within the requested width. The only exception is when a single
-/// indivisible token (Text node) is already wider than the target — the
-/// algorithm cannot break inside a token, so that line will overflow.
-test "property: no line exceeds width (unless forced by token)" {
-  quick_check_debug(fn(input : (Int32, Int32)) -> Bool {
-    let (seed, width_raw) = input
-    let width = (width_raw % 40).abs() + 5
-    let doc = gen_layout(seed, 5)
-    let output = render_string(doc, width~)
-    let max_w = max_line_width(output)
-    let max_tok = max_token_width(doc)
-    max_w <= width || max_w <= max_tok
-  })
+/// fits within the requested width. The only exception is an unbreakable span
+/// of consecutive Text nodes plus any enclosing Nest indentation.
+test "property: no line exceeds width (unless forced by unbreakable span)" {
+  check(
+    (case : DocWidthCase) => {
+      let output = render_string(case.doc, width=case.width)
+      let max_w = max_line_width(output)
+      let min_possible = max_unbreakable_line_width(case.doc)
+      max_w <= case.width || max_w <= min_possible
+    },
+    observe=case => [collect(layout_depth(case.doc))],
+  )
+}
+
+///|
+/// Regression test: consecutive Text nodes after an indented HardLine have no
+/// break point between them, so line width (indent 2 + text 4 = 6) exceeds the
+/// target width (5) even though each individual Text token has width <= 2.
+test "width guarantee: indented unbreakable text span" {
+  let doc = concat(
+    nest(hardline()),
+    concat(text("x"), concat(text("x"), text("ab"))),
+  )
+  let output = render_string(doc, width=5)
+  let max_w = max_line_width(output)
+  inspect(max_w, content="6")
+  inspect(max_unbreakable_line_width(doc), content="6")
+  inspect(max_w <= max_unbreakable_line_width(doc), content="true")
 }
 
 ///|
@@ -138,15 +287,14 @@ test "property: no line exceeds width (unless forced by token)" {
 /// can be flattened. This matches real usage — pretty-printers always wrap
 /// their output in at least one group.
 test "property: grouped doc with no HardLine flattens at wide width" {
-  quick_check_debug(fn(seed : Int32) -> Bool {
-    let doc = gen_layout(seed, 5)
-    if has_hardline(doc) {
-      true
-    } else {
-      let output = render_string(group(doc), width=1000000)
+  check(
+    (case : DocCase) => {
+      let output = render_string(group(case.0), width=1000000)
       !output.contains("\n")
-    }
-  })
+    },
+    filter=case => !has_hardline(case.0),
+    observe=case => [collect(layout_depth(case.0))],
+  )
 }
 
 ///|
@@ -157,16 +305,23 @@ test "property: grouped doc with no HardLine flattens at wide width" {
 /// When flat_width returns -1, the document contains HardLine and cannot
 /// be flattened — we verify that has_hardline agrees.
 test "property: flat_width matches grouped flat rendering width" {
-  quick_check_debug(fn(seed : Int32) -> Bool {
-    let doc = gen_layout(seed, 5)
-    let fw = flat_width(doc)
-    if fw < 0 {
-      has_hardline(doc)
-    } else {
-      let output = render_string(group(doc), width=1000000)
-      output.length() == fw
-    }
-  })
+  check(
+    (case : DocCase) => {
+      let fw = flat_width(case.0)
+      if fw < 0 {
+        has_hardline(case.0)
+      } else {
+        let output = render_string(group(case.0), width=1000000)
+        output.length() == fw
+      }
+    },
+    observe=case => {
+      [
+        classify(flat_width(case.0) < 0, "hardline"),
+        collect(layout_depth(case.0)),
+      ]
+    },
+  )
 }
 
 ///|
@@ -175,12 +330,9 @@ test "property: flat_width matches grouped flat rendering width" {
 /// render_spans fall within the string produced by render_string — they
 /// share a consistent coordinate space.
 test "property: render_string and render_spans have consistent length" {
-  quick_check_debug(fn(input : (Int32, Int32)) -> Bool {
-    let (seed, width_raw) = input
-    let width = (width_raw % 40).abs() + 5
-    let doc : Layout[Unit] = gen_layout(seed, 4)
-    let str_output = render_string(doc, width~)
-    let spans = render_spans(doc, width~)
+  check((case : DocWidthCase) => {
+    let str_output = render_string(case.doc, width=case.width)
+    let spans = render_spans(case.doc, width=case.width)
     let str_len = str_output.length()
     spans
     .iter()
@@ -196,12 +348,9 @@ test "property: render_string and render_spans have consistent length" {
 /// output as one Group. This holds because Group's decision depends only on
 /// flat_width, which is the same regardless of how many Group layers exist.
 test "property: group is idempotent" {
-  quick_check_debug(fn(input : (Int32, Int32)) -> Bool {
-    let (seed, width_raw) = input
-    let width = (width_raw % 40).abs() + 5
-    let doc = gen_layout(seed, 4)
-    let single = render_string(group(doc), width~)
-    let double = render_string(group(group(doc)), width~)
+  check((case : DocWidthCase) => {
+    let single = render_string(group(case.doc), width=case.width)
+    let double = render_string(group(group(case.doc)), width=case.width)
     single == double
   })
 }
@@ -211,13 +360,10 @@ test "property: group is idempotent" {
 /// Concatenating Empty before or after a document must not change the output.
 /// This is one of Wadler's algebraic laws: `nil <> x = x` and `x <> nil = x`.
 test "property: Empty is identity for concat" {
-  quick_check_debug(fn(input : (Int32, Int32)) -> Bool {
-    let (seed, width_raw) = input
-    let width = (width_raw % 40).abs() + 5
-    let doc = gen_layout(seed, 4)
-    let base = render_string(doc, width~)
-    let left_id = render_string(empty() + doc, width~)
-    let right_id = render_string(doc + empty(), width~)
+  check((case : DocWidthCase) => {
+    let base = render_string(case.doc, width=case.width)
+    let left_id = render_string(empty() + case.doc, width=case.width)
+    let right_id = render_string(case.doc + empty(), width=case.width)
     base == left_id && base == right_id
   })
 }
@@ -228,13 +374,12 @@ test "property: Empty is identity for concat" {
 /// width. In other words, the algorithm should take advantage of extra space
 /// (flattening more groups) but never waste it.
 test "property: wider width produces output no wider than narrow" {
-  quick_check_debug(fn(input : (Int32, Int32)) -> Bool {
-    let (seed, widths_raw) = input
-    let narrow = (widths_raw % 20).abs() + 5
-    let wide = narrow + (widths_raw % 40).abs() + 1
-    let doc = gen_layout(seed, 4)
-    let narrow_lines = max_line_width(render_string(doc, width=narrow))
-    let wide_lines = max_line_width(render_string(doc, width=wide))
-    wide_lines <= wide && (wide_lines <= narrow_lines || narrow_lines <= narrow)
+  check((case : WidthPairCase) => {
+    let narrow_lines = max_line_width(
+      render_string(case.doc, width=case.narrow),
+    )
+    let wide_lines = max_line_width(render_string(case.doc, width=case.wide))
+    wide_lines <= case.wide &&
+    (wide_lines <= narrow_lines || narrow_lines <= case.narrow)
   })
 }

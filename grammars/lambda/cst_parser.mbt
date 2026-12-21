@@ -226,10 +226,12 @@ fn parse_binary_op(
           match ctx.peek() {
             @token.Plus => {
               ctx.bump(@syntax.PlusToken)
+              consume_soft_newlines_before_expression(ctx)
               ignore(parse_application(ctx, allow_newline_application))
             }
             @token.Minus => {
               ctx.bump(@syntax.MinusToken)
+              consume_soft_newlines_before_expression(ctx)
               ignore(parse_application(ctx, allow_newline_application))
             }
             _ => break
@@ -385,10 +387,7 @@ fn parse_arrow_lambda(
     }
     ignore(
       ctx.node(@syntax.LambdaBody, fn() {
-        match ctx.peek() {
-          @token.LBrace => ignore(parse_block_expr(ctx))
-          _ => parse_expression_with_mode(ctx, allow_newline_application)
-        }
+        parse_expression_with_mode(ctx, allow_newline_application)
       }),
     )
   })
