@@ -17,18 +17,12 @@ priv struct SpliceCase {
   start : Int32
   end : Int32
   mid : Array[Int32]
-  delta : Int32
 }
 
 ///|
 impl Arbitrary for SpliceCase with fn arbitrary(size, rs) {
   let max_len = @cmp.minimum(size, 12)
   let elem_gen = int_range(-20, 20, inclusive=true)
-  let delta_gen = frequency([
-    (1U, pure(0)),
-    (2U, int_range(-10, -1, inclusive=true)),
-    (2U, int_range(1, 10, inclusive=true)),
-  ])
   let gen = int_range(0, max_len, inclusive=true)
     .flat_map(n => elem_gen.array_with_size(n))
     .flat_map(arr => {
@@ -37,7 +31,7 @@ impl Arbitrary for SpliceCase with fn arbitrary(size, rs) {
         int_range(start, n, inclusive=true).flat_map(end => {
           int_range(0, 7, inclusive=true)
           .flat_map(m => elem_gen.array_with_size(m))
-          .zip_with(delta_gen, (mid, delta) => { arr, start, end, mid, delta, })
+          .map(mid => { arr, start, end, mid, })
         })
       })
     })
@@ -56,8 +50,26 @@ impl Shrink for SpliceCase with fn shrink(self) {
     }
   })
   let shrink_mid = Shrink::shrink(self.mid).map(mid => { ..self, mid, })
-  let shrink_delta = Shrink::shrink(self.delta).map(delta => { ..self, delta, })
-  shrink_arr.concat(shrink_mid).concat(shrink_delta)
+  shrink_arr.concat(shrink_mid)
+}
+
+///|
+#derive(Debug)
+priv struct SpliceDelta(Int32)
+
+///|
+impl Arbitrary for SpliceDelta with fn arbitrary(size, rs) {
+  let delta = frequency([
+    (1U, pure(0)),
+    (2U, int_range(-10, -1, inclusive=true)),
+    (2U, int_range(1, 10, inclusive=true)),
+  ]).run(size, rs)
+  SpliceDelta(delta)
+}
+
+///|
+impl Shrink for SpliceDelta with fn shrink(self) {
+  Shrink::shrink(self.0).map(d => SpliceDelta(d))
 }
 
 ///|
@@ -88,23 +100,25 @@ test "property: splice_array_in_place matches reference concatenation" {
 ///|
 test "property: splice_starts_in_place shifts only suffix by delta" {
   check(
-    (tc : SpliceCase) => {
+    (pair : (SpliceCase, SpliceDelta)) => {
+      let (tc, SpliceDelta(delta)) = pair
       let expected = [
         ..tc.arr[:tc.start],
         ..tc.mid,
         ..[
-          for v in tc.arr[tc.end:] => v + tc.delta
+          for v in tc.arr[tc.end:] => v + delta
         ],
       ]
       let actual = tc.arr.copy()
-      splice_starts_in_place(actual, tc.start, tc.end, tc.mid[:], tc.delta)
+      splice_starts_in_place(actual, tc.start, tc.end, tc.mid[:], delta)
       actual == expected
     },
-    observe=tc => {
+    observe=pair => {
+      let (tc, SpliceDelta(delta)) = pair
       [
-        classify(tc.delta > 0, "positive-delta"),
-        classify(tc.delta < 0, "negative-delta"),
-        classify(tc.delta == 0, "zero-delta"),
+        classify(delta > 0, "positive-delta"),
+        classify(delta < 0, "negative-delta"),
+        classify(delta == 0, "zero-delta"),
         classify(tc.end < tc.arr.length(), "non-empty-suffix"),
       ]
     },

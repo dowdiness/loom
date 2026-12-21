@@ -120,14 +120,13 @@ impl Shrink for LookaheadOp
 
 ///|
 #derive(Debug)
-priv struct LookaheadScenario {
+priv struct LookaheadOpsCase {
   token_count : Int32
   ops : Array[LookaheadOp]
-  backtrack_depth : Int32
 }
 
 ///|
-impl Arbitrary for LookaheadScenario with fn arbitrary(size, rs) {
+impl Arbitrary for LookaheadOpsCase with fn arbitrary(size, rs) {
   let op_gen = elements([
     LookaheadOp::Bump,
     NodeWrap,
@@ -139,26 +138,47 @@ impl Arbitrary for LookaheadScenario with fn arbitrary(size, rs) {
     op_gen.array_with_size(n)
   })
   int_range(2, 8, inclusive=true)
-  .zip_with3(ops_gen, int_range(1, 3, inclusive=true), (
-    token_count,
-    ops,
-    backtrack_depth,
-  ) => { token_count, ops, backtrack_depth, })
+  .zip_with(ops_gen, (token_count, ops) => { token_count, ops, })
   .run(size, rs)
 }
 
 ///|
-impl Shrink for LookaheadScenario with fn shrink(self) {
+impl Shrink for LookaheadOpsCase with fn shrink(self) {
   let shrink_ops = Shrink::shrink(self.ops)
     .filter(ops => !ops.is_empty())
     .map(ops => { ..self, ops, })
   let shrink_tokens = Shrink::shrink(self.token_count)
     .filter(n => n >= 2)
     .map(token_count => { ..self, token_count, })
+  shrink_ops.concat(shrink_tokens)
+}
+
+///|
+#derive(Debug)
+priv struct LookaheadBacktrackCase {
+  token_count : Int32
+  backtrack_depth : Int32
+}
+
+///|
+impl Arbitrary for LookaheadBacktrackCase with fn arbitrary(size, rs) {
+  int_range(2, 8, inclusive=true)
+  .zip_with(int_range(1, 3, inclusive=true), (token_count, backtrack_depth) => {
+    token_count,
+    backtrack_depth,
+  })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for LookaheadBacktrackCase with fn shrink(self) {
   let shrink_depth = Shrink::shrink(self.backtrack_depth)
     .filter(d => d >= 1)
     .map(backtrack_depth => { ..self, backtrack_depth, })
-  shrink_ops.concat(shrink_tokens).concat(shrink_depth)
+  let shrink_tokens = Shrink::shrink(self.token_count)
+    .filter(n => n >= 2)
+    .map(token_count => { ..self, token_count, })
+  shrink_depth.concat(shrink_tokens)
 }
 
 ///|
@@ -173,17 +193,17 @@ fn make_spaced_letters(count : Int32) -> String {
 ///|
 test "property: SyntaxContext::lookahead suppresses events and diagnostics while tracking lookahead_end" {
   check(
-    (sc : LookaheadScenario) => {
+    (sc : LookaheadOpsCase) => {
       let ctx = make_lookahead_test_ctx(make_spaced_letters(sc.token_count))
       let mut invariant_ok = true
-      let mut max_seen = 0
+      let mut max_seen_offset = 0
       let outer = ctx.node(Root, () => {
         let first = ctx.node(Item, () => ctx.bump(IdentTok))
         let events_before = ctx.events.length()
         let diags_before = ctx.diagnostics.length()
         let pos_before = ctx.pos
-        max_seen = pos_before
-        let seen = ctx.lookahead(() => {
+        max_seen_offset = ctx.current_byte_offset()
+        let seen_offset = ctx.lookahead(() => {
           for op in sc.ops {
             match op {
               Bump => if !ctx.at_eof() { ctx.bump(IdentTok) }
@@ -204,15 +224,18 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
               NestedBump =>
                 ctx.lookahead(() => if !ctx.at_eof() { ctx.bump(IdentTok) })
             }
-            max_seen = @cmp.maximum(max_seen, ctx.pos)
+            max_seen_offset = @cmp.maximum(
+              max_seen_offset,
+              ctx.current_byte_offset(),
+            )
             if ctx.events.length() != events_before ||
               ctx.diagnostics.length() != diags_before {
               invariant_ok = false
             }
           }
-          ctx.pos
+          ctx.current_byte_offset()
         })
-        max_seen = @cmp.maximum(max_seen, seen)
+        max_seen_offset = @cmp.maximum(max_seen_offset, seen_offset)
         if ctx.pos != pos_before ||
           ctx.lookahead_depth != 0 ||
           ctx.events.length() != events_before ||
@@ -229,7 +252,7 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
         }
       })
       invariant_ok &&
-      outer.lookahead_end >= max_seen &&
+      outer.lookahead_end >= max_seen_offset &&
       ctx.diagnostics.is_empty()
     },
     observe=sc => {
@@ -244,7 +267,7 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
 ///|
 test "property: SyntaxContext::lookahead restores depth and position on nested Backtrack" {
   check(
-    (sc : LookaheadScenario) => {
+    (sc : LookaheadBacktrackCase) => {
       let ctx = make_lookahead_test_ctx(make_spaced_letters(sc.token_count))
       fn descend(depth : Int32) -> Unit raise Backtrack {
         ctx.lookahead(() => {
