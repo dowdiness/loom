@@ -32,6 +32,7 @@ Framework-level:
 - [../libs/diagnostic/core/README.mbt.md](../libs/diagnostic/core/README.mbt.md) — parser-independent structured diagnostics, source resolution, rendering, and fixes
 - [../libs/diagnostic/moji/README.mbt.md](../libs/diagnostic/moji/README.mbt.md) — opt-in grapheme-aware display-cell rendering for structured diagnostics
 - [../libs/diagnostic/pretty/README.mbt.md](../libs/diagnostic/pretty/README.mbt.md) — opt-in width-aware Unicode report layouts with semantic annotations
+- [../libs/diagnostic/text_change/README.mbt.md](../libs/diagnostic/text_change/README.mbt.md) — opt-in adapter converting `DiagnosticFix` to `ChangeSet` and remapping ranges, spans, and diagnostic labels across edits
 - [api/choosing-a-parser.md](api/choosing-a-parser.md) — choosing between `Language::parse_once`, `@loom.Parser`, and `@reactive.ReactiveParser`
 - [api/loom-api-specification.md](api/loom-api-specification.md) — MoonBit 1.0 `loom` API specification
 - [api/api-contract.md](api/api-contract.md) — `Parser[Ast]` API contract and stability guarantees
