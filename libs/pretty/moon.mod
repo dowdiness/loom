@@ -2,10 +2,6 @@ name = "dowdiness/pretty"
 
 version = "0.1.0"
 
-import {
-  "moonbitlang/quickcheck@0.15.1",
-}
-
 readme = "README.mbt.md"
 
 repository = "https://github.com/dowdiness/loom"

@@ -1,4 +1,7 @@
 ///|
+using @quickcheck {check, classify}
+
+///|
 fn pretty_roundtrip_source_id() -> @diagnostic.SourceId {
   @diagnostic.SourceId("lambda-pretty-roundtrip")
 }
@@ -53,45 +56,48 @@ fn has_non_roundtrippable(term : @ast.Term) -> Bool {
 }
 
 ///|
-/// Property: parse(pretty_print(term)) == term for well-formed terms.
-fn prop_parse_pretty_roundtrip(term : @ast.Term) -> Bool {
-  if has_error_node(term) || has_non_roundtrippable(term) {
-    return true // discard terms that can't roundtrip
-  }
-  let formatted = @pretty.pretty_print(term)
-  let reparsed = @lambda.parse(pretty_roundtrip_source_id(), formatted) catch {
-    _ => return false
-  }
-  reparsed == term
+fn is_roundtrippable(term : @ast.Term) -> Bool {
+  !has_error_node(term) && !has_non_roundtrippable(term)
 }
 
 ///|
+/// Property: parse(pretty_print(term)) == term for well-formed terms.
 test "property: parse(pretty_print(term)) == term" {
-  @qc.quick_check_fn(prop_parse_pretty_roundtrip)
+  check(
+    (term : @ast.Term) => {
+      let formatted = @pretty.pretty_print(term)
+      let reparsed = @lambda.parse(pretty_roundtrip_source_id(), formatted) catch {
+        _ => return false
+      }
+      reparsed == term
+    },
+    filter=is_roundtrippable,
+    observe=term => [classify(term is @ast.Term::Module(_, _), "module")],
+    counterexample_context=term => "formatted: \{@pretty.pretty_print(term)}",
+  )
 }
 
 ///|
 /// Property: parse(print_term(term)) == term — covers the SourceText (string)
 /// printer, the path the layout property above does not exercise.
-fn prop_parse_source_roundtrip(term : @ast.Term) -> Bool {
-  if has_error_node(term) || has_non_roundtrippable(term) {
-    return true // discard terms that can't roundtrip
-  }
-  let formatted = @ast.print_term(term)
-  let reparsed = @lambda.parse(pretty_roundtrip_source_id(), formatted) catch {
-    _ => return false
-  }
-  reparsed == term
-}
-
-///|
 test "property: parse(print_term(term)) == term" {
-  @qc.quick_check_fn(prop_parse_source_roundtrip)
+  check(
+    (term : @ast.Term) => {
+      let formatted = @ast.print_term(term)
+      let reparsed = @lambda.parse(pretty_roundtrip_source_id(), formatted) catch {
+        _ => return false
+      }
+      reparsed == term
+    },
+    filter=is_roundtrippable,
+    observe=term => [classify(term is @ast.Term::Module(_, _), "module")],
+    counterexample_context=term => "formatted: \{@ast.print_term(term)}",
+  )
 }
 
 ///|
 /// Positive control: a block-bodied lambda contains a nested Module, the exact
-/// case `has_non_roundtrippable` discards from the @qc property. Always-braced
+/// case `has_non_roundtrippable` discards from the property. Always-braced
 /// output must reparse to the same term.
 test "roundtrip: block-bodied lambda (nested module)" {
   let term : @ast.Term = @ast.Term::Module(

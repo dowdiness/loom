@@ -12,13 +12,7 @@
 // the algebra's laws.
 
 ///|
-// TODO: Drop this local shim once moonbitlang/quickcheck exposes a
-// non-deprecated Debug-based function-property runner.
-fn[A : @coreqc.Arbitrary + @shrink.Shrink + Debug, P : @qc.Testable] quick_check_debug(
-  f : (A) -> P,
-) -> Unit raise Failure {
-  @qc.quick_check(@qc.Arrow(f))
-}
+using @quickcheck {check, classify}
 
 ///|
 // Random document generator using a linear congruential PRNG.
@@ -117,7 +111,7 @@ fn max_token_width(layout : Layout[Unit]) -> Int32 {
 /// indivisible token (Text node) is already wider than the target — the
 /// algorithm cannot break inside a token, so that line will overflow.
 test "property: no line exceeds width (unless forced by token)" {
-  quick_check_debug(fn(input : (Int32, Int32)) -> Bool {
+  check((input : (Int32, Int32)) => {
     let (seed, width_raw) = input
     let width = (width_raw % 40).abs() + 5
     let doc = gen_layout(seed, 5)
@@ -138,15 +132,20 @@ test "property: no line exceeds width (unless forced by token)" {
 /// can be flattened. This matches real usage — pretty-printers always wrap
 /// their output in at least one group.
 test "property: grouped doc with no HardLine flattens at wide width" {
-  quick_check_debug(fn(seed : Int32) -> Bool {
-    let doc = gen_layout(seed, 5)
-    if has_hardline(doc) {
-      true
-    } else {
-      let output = render_string(group(doc), width=1000000)
-      !output.contains("\n")
-    }
-  })
+  check(
+    (seed : Int32) => {
+      let doc = gen_layout(seed, 5)
+      if has_hardline(doc) {
+        true
+      } else {
+        let output = render_string(group(doc), width=1000000)
+        !output.contains("\n")
+      }
+    },
+    observe=seed => {
+      [classify(has_hardline(gen_layout(seed, 5)), "has-hardline")]
+    },
+  )
 }
 
 ///|
@@ -157,16 +156,19 @@ test "property: grouped doc with no HardLine flattens at wide width" {
 /// When flat_width returns -1, the document contains HardLine and cannot
 /// be flattened — we verify that has_hardline agrees.
 test "property: flat_width matches grouped flat rendering width" {
-  quick_check_debug(fn(seed : Int32) -> Bool {
-    let doc = gen_layout(seed, 5)
-    let fw = flat_width(doc)
-    if fw < 0 {
-      has_hardline(doc)
-    } else {
-      let output = render_string(group(doc), width=1000000)
-      output.length() == fw
-    }
-  })
+  check(
+    (seed : Int32) => {
+      let doc = gen_layout(seed, 5)
+      let fw = flat_width(doc)
+      if fw < 0 {
+        has_hardline(doc)
+      } else {
+        let output = render_string(group(doc), width=1000000)
+        output.length() == fw
+      }
+    },
+    observe=seed => [classify(flat_width(gen_layout(seed, 5)) < 0, "hardline")],
+  )
 }
 
 ///|
@@ -175,7 +177,7 @@ test "property: flat_width matches grouped flat rendering width" {
 /// render_spans fall within the string produced by render_string — they
 /// share a consistent coordinate space.
 test "property: render_string and render_spans have consistent length" {
-  quick_check_debug(fn(input : (Int32, Int32)) -> Bool {
+  check((input : (Int32, Int32)) => {
     let (seed, width_raw) = input
     let width = (width_raw % 40).abs() + 5
     let doc : Layout[Unit] = gen_layout(seed, 4)
@@ -196,7 +198,7 @@ test "property: render_string and render_spans have consistent length" {
 /// output as one Group. This holds because Group's decision depends only on
 /// flat_width, which is the same regardless of how many Group layers exist.
 test "property: group is idempotent" {
-  quick_check_debug(fn(input : (Int32, Int32)) -> Bool {
+  check((input : (Int32, Int32)) => {
     let (seed, width_raw) = input
     let width = (width_raw % 40).abs() + 5
     let doc = gen_layout(seed, 4)
@@ -211,7 +213,7 @@ test "property: group is idempotent" {
 /// Concatenating Empty before or after a document must not change the output.
 /// This is one of Wadler's algebraic laws: `nil <> x = x` and `x <> nil = x`.
 test "property: Empty is identity for concat" {
-  quick_check_debug(fn(input : (Int32, Int32)) -> Bool {
+  check((input : (Int32, Int32)) => {
     let (seed, width_raw) = input
     let width = (width_raw % 40).abs() + 5
     let doc = gen_layout(seed, 4)
@@ -228,7 +230,7 @@ test "property: Empty is identity for concat" {
 /// width. In other words, the algorithm should take advantage of extra space
 /// (flattening more groups) but never waste it.
 test "property: wider width produces output no wider than narrow" {
-  quick_check_debug(fn(input : (Int32, Int32)) -> Bool {
+  check((input : (Int32, Int32)) => {
     let (seed, widths_raw) = input
     let narrow = (widths_raw % 20).abs() + 5
     let wide = narrow + (widths_raw % 40).abs() + 1

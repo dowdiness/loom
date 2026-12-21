@@ -17,7 +17,6 @@ import {
 import {
   "dowdiness/loom/testing",
   "moonbitlang/core/quickcheck",
-  "moonbitlang/quickcheck" @qc,
   "dowdiness/pretty",
   "dowdiness/event-graph-walker/text" @egw,
 } for "test"
