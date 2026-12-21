@@ -343,12 +343,22 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
     (trace : WatchTrace) => {
       let src0 = trace.words.join(" ")
       let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
-      let watch = rp.watch_semantic((prev, snap, changes) => {
+      let watch = rp.watch_semantic((prev, snap, transition) => {
+        // Every edit in this trace goes through apply_changes and the trace
+        // stays far below the history bound, so ordered steps must always be
+        // available and must replay the last accepted source onto this one.
+        guard transition is Steps(steps) else {
+          return Reject("history unavailable")
+        }
         let base = match prev {
           Some(acc) => acc.snapshot.source
           None => snap.source
         }
-        let applied = Some(changes.apply(base)) catch { _ => None }
+        let applied = Some(
+          steps.iter().fold(init=base, (text, step) => step.apply(text)),
+        ) catch {
+          _ => None
+        }
         if applied != Some(snap.source) {
           return Reject("invalid transition")
         }
@@ -443,46 +453,69 @@ test "ReactiveParser defaults source_id and derives Eq/Debug on semantic watch t
 }
 
 ///|
-test "SemanticWatch composes exact disjoint ChangeSets across rejected edits without diff collapse" {
+test "SemanticWatch passes ordered steps across rejected edits" {
   let rp = @reactive.ReactiveParser("alpha beta gamma", word_lang)
-  let mut observed_edits : Array[@text_change.Edit] = []
-  let watch = rp.watch_semantic((_prev, snap, changes) => {
-    observed_edits = changes.iter().collect()
+  let mut observed : @reactive.SourceTransition = Unavailable
+  let watch = rp.watch_semantic((_prev, snap, transition) => {
+    observed = transition
     if !snap.diagnostics.is_empty() {
       return Reject("syntax error")
     }
     Accept(snap.syntax.children().count())
   })
   assert_true(watch.evaluate() is Current(_))
+  assert_true(observed is Steps([]))
 
   // Edit 1 (rejected): introduce syntax error at start.
-  rp.apply_changes(
-    @text_change.ChangeSet::replace(old_length=16, start=0, end=5, text="123"),
+  let s1 = @text_change.ChangeSet::replace(
+    old_length=16,
+    start=0,
+    end=5,
+    text="123",
   )
+  rp.apply_changes(s1)
   assert_true(watch.evaluate() is Rejected(..))
 
   // Edit 2 (still rejected): independent edit at end ("gamma" -> "delta").
-  rp.apply_changes(
-    @text_change.ChangeSet::replace(
-      old_length=14,
-      start=9,
-      end=14,
-      text="delta",
-    ),
+  let s2 = @text_change.ChangeSet::replace(
+    old_length=14,
+    start=9,
+    end=14,
+    text="delta",
   )
+  rp.apply_changes(s2)
   assert_true(watch.evaluate() is Rejected(..))
 
   // Edit 3 (recovers): fix start ("123" -> "omega").
-  rp.apply_changes(
-    @text_change.ChangeSet::replace(old_length=14, start=0, end=3, text="omega"),
+  let s3 = @text_change.ChangeSet::replace(
+    old_length=14,
+    start=0,
+    end=3,
+    text="omega",
   )
+  rp.apply_changes(s3)
   assert_true(watch.evaluate() is Current(_))
-  // Composed ChangeSet preserves 2 disjoint edits ("alpha"->"omega" and "gamma"->"delta")
-  // rather than collapsing them into one bounding replacement covering " beta ".
-  assert_eq(observed_edits, [
-    @text_change.Edit::{ start: 0, end: 5, text: "omega", },
-    @text_change.Edit::{ start: 11, end: 16, text: "delta", },
-  ])
+  // The recovering evaluation sees every step since the last acceptance, in
+  // order, rather than one collapsed replacement covering " beta ".
+  guard observed is Steps(steps) else { fail("expected ordered steps") }
+  assert_eq(steps.to_owned(), [s1, s2, s3])
+
+  // After acceptance the next evaluation is relative to the new baseline.
+  let s4 = @text_change.ChangeSet::replace(
+    old_length=16,
+    start=16,
+    end=16,
+    text=" zeta",
+  )
+  rp.apply_changes(s4)
+  assert_true(watch.evaluate() is Current(_))
+  guard observed is Steps(steps) else { fail("expected ordered steps") }
+  assert_eq(steps.to_owned(), [s4])
+
+  // replace_source discards history, which the callback sees directly.
+  rp.replace_source("alpha")
+  assert_true(watch.evaluate() is Current(_))
+  assert_true(observed is Unavailable)
 }
 
 ///|
@@ -497,13 +530,13 @@ test "ReactiveParser::history_since returns ordered steps and None after replace
     }
   })
   let s1 = ChangeSet::without_source(old_length=3, edits=[
-    { start: 2, end: 3, text: "1" },
+    { start: 2, end: 3, text: "1", },
   ])
   let s2 = ChangeSet::without_source(old_length=3, edits=[
-    { start: 0, end: 2, text: "" },
+    { start: 0, end: 2, text: "", },
   ])
   let s3 = ChangeSet::without_source(old_length=1, edits=[
-    { start: 0, end: 1, text: "a" },
+    { start: 0, end: 1, text: "a", },
   ])
   rp.apply_changes(s1)
   rp.apply_changes(s2)
@@ -513,4 +546,65 @@ test "ReactiveParser::history_since returns ordered steps and None after replace
   rp.replace_source("a")
   let snap4 = rp.current_snapshot()
   assert_eq(rp.history_since(snap0, snap4), None)
+}
+
+///|
+test "ReactiveParser::history_since rejects snapshots from another document" {
+  let rp = @reactive.ReactiveParser(
+    "x a",
+    word_lang,
+    source_id=@diagnostic.SourceId("history-a.txt"),
+  )
+  let other = @reactive.ReactiveParser(
+    "x a",
+    word_lang,
+    source_id=@diagnostic.SourceId("history-b.txt"),
+  )
+  let foreign = other.current_snapshot()
+  let own = rp.current_snapshot()
+  // Same revision, same text: only the source identity tells them apart.
+  assert_eq(foreign.revision, own.revision)
+  assert_eq(rp.history_since(own, own), Some([]))
+  assert_eq(rp.history_since(foreign, own), None)
+  assert_eq(rp.history_since(own, foreign), None)
+  assert_eq(rp.history_since(foreign, foreign), None)
+}
+
+///|
+test "SemanticWatch reports Unavailable once rejected steps exceed the history bound" {
+  let run = (rejected_steps : Int32) => {
+    let rp = @reactive.ReactiveParser("a", word_lang)
+    let mut observed : @reactive.SourceTransition = Unavailable
+    let watch = rp.watch_semantic((_prev, snap, transition) => {
+      observed = transition
+      if snap.diagnostics.is_empty() {
+        Accept(())
+      } else {
+        Reject("syntax error")
+      }
+    })
+    assert_true(watch.evaluate() is Current(_))
+    // "a" -> "a1" -> "a11" -> ...: each step stays rejected.
+    for i in 0..<rejected_steps {
+      rp.apply_changes(
+        ChangeSet::without_source(old_length=1 + i, edits=[
+          { start: 1 + i, end: 1 + i, text: "1", },
+        ]),
+      )
+      assert_true(watch.evaluate() is Rejected(..))
+    }
+    // Recover by deleting the digits.
+    rp.apply_changes(
+      ChangeSet::without_source(old_length=1 + rejected_steps, edits=[
+        { start: 1, end: 1 + rejected_steps, text: "", },
+      ]),
+    )
+    assert_true(watch.evaluate() is Current(_))
+    observed
+  }
+  // 255 rejected steps + 1 recovering step fit in the 256-step buffer.
+  guard run(255) is Steps(steps) else { fail("expected ordered steps") }
+  assert_eq(steps.length(), 256)
+  // One more evicts the step that left the accepted snapshot.
+  assert_true(run(256) is Unavailable)
 }

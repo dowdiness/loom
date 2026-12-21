@@ -26,6 +26,7 @@ pub struct IdentityBaseline[Id] {
 }
 pub fn[Id] IdentityBaseline::IdentityBaseline(ArrayView[IdentifiedLeaf[Id]]) -> Self[Id]
 pub fn[Id] IdentityBaseline::advance(Self[Id], ArrayView[LeafSpan], @text_change.ChangeSet, allocate~ : (LeafSpan) -> Id) -> Self[Id]
+pub fn[Id] IdentityBaseline::advance_by_unique_key(Self[Id], ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
 pub fn[Id] IdentityBaseline::advance_steps(Self[Id], ArrayView[LeafSpan], ArrayView[@text_change.ChangeSet], allocate~ : (LeafSpan) -> Id) -> Self[Id]
 pub fn[Id] IdentityBaseline::from_leaves(ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
 pub fn[Id] IdentityBaseline::realign(Self[Id], ArrayView[LeafSpan], @text_change.ChangeSet, allocate~ : (LeafSpan) -> Id) -> ReadOnlyArray[IdentifiedLeaf[Id]]

@@ -6,15 +6,28 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
+- Breaking: `SemanticWatch` callbacks receive a `@reactive.SourceTransition`
+  instead of a composed `@text_change.ChangeSet`. `Steps(steps)` carries the
+  ordered `ChangeSet`s applied since the last accepted snapshot, rejected
+  ones included. `Unavailable` reports lost history, after `replace_source` or
+  once more than 256 transitions pass without an accepted evaluation. The
+  private surrogate-safe diff fallback is removed, so callers choose an
+  explicit policy for lost history. Migrate
+  `watch_semantic((prev, snap, changes) => ...)` to match on the transition:
+  use `IdentityBaseline::advance_steps(leaves, steps, ...)` for `Steps`. For
+  `Unavailable`, use the new `IdentityBaseline::advance_by_unique_key`. It
+  ignores stale positions and keeps an ID only for a key that occurs exactly
+  once on both sides, so a repeated key never transfers a deleted leaf's ID.
+  `examples/json-settings` and `examples/graph-dsl` follow this pattern.
+- `ReactiveParser::history_since` returns `None` when either snapshot's
+  `source_id` differs from the parser's. Both snapshots must come from the
+  same `ReactiveParser`, because parsers sharing a `SourceId` cannot be
+  distinguished.
 - Breaking: remove the in-repo `libs/text-change` module and adopt the shared
   `dowdiness/text_change@0.2.0` package across `core/loom`, `grammars/*`, and
   `examples/*`. `core/loom/projection` delegates range projection directly to
-  `ChangeSet::project_range`, `core/loom/reactive` composes `ChangeSet`s across
-  multi-step and rejected-then-recovered `apply_changes` transitions (falling
-  back to a private surrogate-safe diff across `replace_source` or when
-  transition history exceeds 256 unaccepted steps),
-  `grammars/markdown` replaces `IncrementalParser::update(source, changes?)`
-  and `UpdateError` with `apply_changes(changes)` / `replace_source(source)`,
+  `ChangeSet::project_range`, `grammars/markdown` replaces
+  `IncrementalParser::update(source, changes?)` and `UpdateError` with `apply_changes(changes)` / `replace_source(source)`,
   and `examples/graph-dsl` replaces `SourceReplacement::to_text_change` with
   `SourceReplacement::to_edit`.
 

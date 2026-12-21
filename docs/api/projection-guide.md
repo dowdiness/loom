@@ -171,80 +171,47 @@ conversion code. It does not need to become public API.
 ## Stable identity across edits
 
 When a semantic model has user-facing leaf IDs, keep a last-good
-`@projection.IdentityBaseline` beside the last-good semantic document. After
-a successful parse and projection, extract new `@projection.LeafSpan` values in
-source order and call `IdentityBaseline::realign` (or
-`baseline.advance`). Pass `edit=...` when the edit is relative to the last-good
-baseline; omit it after `set_source` or malformed intermediate input to use the
-source-diff fallback.
-
-The helper preserves matching prefix/suffix leaves around the edit window and
-calls the projection-owned allocator only for leaves inside the changed window.
-The ID type is generic, so domain code keeps public IDs in its own shape.
+`@projection.IdentityBaseline` inside the accepted semantic model. Attach the
+model with `@reactive.ReactiveParser::watch_semantic`. After a successful parse
+and projection, extract new `@projection.LeafSpan` values in source order and
+advance the baseline according to the `@reactive.SourceTransition` the callback
+receives:
 
 ```mbt nocheck
-let next = extract_projection_leaves(syntax)
-let allocator = @loom.ProjectionStringIdAllocator::from_baseline(
-  old_baseline,
-  fn(key, occurrence) { "my-domain:\{key}:\{occurrence}" },
+let pool = @projection.StringIdPool(
+  format=(key, n) => "my-domain:\{key}:\{n}",
+  baseline?=previous.map(acc => acc.value.baseline),
 )
-let new_baseline = old_baseline.advance(
-  current_source,
-  next,
-  fn(leaf) { allocator.allocate(leaf) },
-  edit=editor_edit,
-)
+let allocate = (leaf : @projection.LeafSpan) => pool.allocate(leaf)
+let next_baseline = match (previous, transition) {
+  (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
+  // Ordered ChangeSets since the last accepted snapshot, rejected edits
+  // included: project each prior range step by step.
+  (Some(acc), Steps(steps)) =>
+    acc.value.baseline.advance_steps(leaves[:], steps, allocate~)
+  // No ordered history (replace_source, or the 256-step bound): positions are
+  // meaningless, so match on unique keys only.
+  (Some(acc), Unavailable) =>
+    acc.value.baseline.advance_by_unique_key(leaves[:], allocate~)
+}
 ```
 
-If an authoring facade needs to survive malformed intermediate input, use
-`@projection.IdentityBaseline` to keep the identity baseline and pending
-baseline-relative edit together. The pending baseline edit is validated against
-the next successful source before use, so malformed text may carry additional
-syntax damage. Later failed or recovery edits that are relative to the malformed
-parser text compose with the pending baseline edit when their sources match;
-ambiguous cases fall back to source diffing. `realign_success` is preview-only;
-call `commit_success` only after parser diagnostics, projection, and semantic
-lowering all succeed.
+Advance the baseline only when the callback returns `Accept`. A rejected
+candidate leaves the previous `Accepted[M]` intact, and the next evaluation
+receives every step since that acceptance.
 
-```mbt nocheck
-let tracker = @loom.ProjectionIdentityTracker::from_baseline(old_baseline)
-tracker.record_failed_input(
-  malformed_source,
-  source_before_edit=old_baseline.source(),
-  edit=editor_edit,
-)
-let allocator = @loom.ProjectionStringIdAllocator::from_baseline(
-  old_baseline,
-  make_public_id,
-)
-let stable = tracker.realign_success(
-  recovered_source,
-  recovered_leaves,
-  fn(leaf) { allocator.allocate(leaf) },
-)
-// Projection/lowering succeeded; now advance the retained baseline.
-tracker.commit_success(recovered_source, stable)
-```
+- `advance_steps` matches by exact projected range and key first, then by a
+  unique same-key overlap. It allocates fresh IDs for ambiguous cases rather
+  than transferring a deleted leaf's ID.
+- `advance_by_unique_key` ignores ranges. It keeps an ID only when the key occurs
+  exactly once on both sides, so it fits keys that are semantic identities,
+  such as setting names or binding names.
+- Do not `compose()` the steps for identity tracking. Composition is right for
+  text, but it can map a deleted leaf and a survivor onto the same range.
 
-If you already have domain items and only need IDs zipped back onto them, use
-`IdentityBaseline::realign` to combine leaf extraction, realignment, and
-reconstruction:
-
-```mbt nocheck
-let allocator = @loom.ProjectionStringIdAllocator::from_baseline(
-  old_baseline,
-  make_public_id,
-)
-let stable_items = @loom.realign_projection_items(
-  old_baseline,
-  current_source,
-  raw_items,
-  item_to_projection_leaf,
-  fn(item, id) { item.with_id(id) },
-  fn(leaf) { allocator.allocate(leaf) },
-  edit=editor_edit,
-)
-```
+If you already have domain items and only need IDs zipped back onto them,
+`IdentityBaseline::realign_items` combines leaf extraction, realignment, and
+reconstruction for a single `ChangeSet`.
 
 For malformed current input, do not replace the baseline. Retain it with the
 last-good semantic document and use it when projection recovers; see the

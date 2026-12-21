@@ -1,5 +1,5 @@
 // settings_attachment_wbtest.mbt — whitebox integration regressions for
-// baseline preservation across rejections and composed changes.
+// baseline preservation across rejections and ordered edit steps.
 
 ///|
 test "projection rejection preserves accepted baseline behavior" {
