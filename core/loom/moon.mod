@@ -7,6 +7,7 @@ import {
   "dowdiness/seam@0.1.0",
   "dowdiness/incr@0.16.0",
   "dowdiness/text_change@0.1.0",
+  "moonbitlang/quickcheck@0.15.1",
 }
 
 readme = "README.mbt.md"

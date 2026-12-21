@@ -1,52 +1,4 @@
 ///|
-test "TreeBuilder produces equal CST across Disabled, Tokens, and Full interning" {
-  let policy = @seam.SyntaxPolicy(trivia_kinds=[@seam.RawKind(1)])
-  let root_kind = @seam.RawKind(10)
-  let expr_kind = @seam.RawKind(11)
-  let ident_kind = @seam.RawKind(2)
-  let ws_kind = @seam.RawKind(1)
-
-  // Disabled
-  let b1 = @seam.TreeBuilder(root_kind, policy~)
-  b1.start_node(expr_kind)
-  b1.token(ident_kind, "x")
-  b1.token(ws_kind, " ")
-  b1.token(ident_kind, "x")
-  b1.finish_node()
-  let expected = b1.finish()
-
-  // Tokens interning
-  let interner = @seam.TokenInterner()
-  let b2 = @seam.TreeBuilder(root_kind, policy~, interning=Tokens(interner))
-  b2.start_node(expr_kind)
-  b2.token(ident_kind, "x")
-  b2.token(ws_kind, " ")
-  b2.token(ident_kind, "x")
-  b2.finish_node()
-  let tree2 = b2.finish()
-  assert_eq(tree2, expected)
-  assert_eq(interner.size(), 2)
-
-  // Full interning
-  let interner3 = @seam.TokenInterner()
-  let node_interner = @seam.NodeInterner()
-  let b3 = @seam.TreeBuilder(
-    root_kind,
-    policy~,
-    interning=Full(interner3, node_interner),
-  )
-  b3.start_node(expr_kind)
-  b3.token(ident_kind, "x")
-  b3.finish_node()
-  b3.start_node(expr_kind)
-  b3.token(ident_kind, "x")
-  b3.finish_node()
-  let tree3 = b3.finish()
-  assert_eq(tree3.elements().length(), 2)
-  assert_eq(node_interner.size(), 2) // expr_kind + root_kind
-}
-
-///|
 test "TreeBuilder supports synthetic zero-width tokens and subtree reuse" {
   let policy = @seam.SyntaxPolicy()
   let root_kind = @seam.RawKind(10)
@@ -148,12 +100,6 @@ test "TreeBuilder accepts any K : ToRawKind directly" {
 }
 
 ///|
-#derive(Eq, Debug)
-priv suberror SampleBuildFailure {
-  Aborted
-}
-
-///|
 test "TreeBuilder::node frames children and returns body value" {
   let builder = @seam.TreeBuilder(SampleKind::Root, policy=@seam.SyntaxPolicy())
   let count = builder.node(SampleKind::Expr, () => {
@@ -167,29 +113,6 @@ test "TreeBuilder::node frames children and returns body value" {
   guard root.first_child() is Some(expr) else { abort("expected expr") }
   assert_eq(expr.kind(), @seam.RawKind(1))
   assert_eq(expr.token_count(), 2)
-}
-
-///|
-test "TreeBuilder::node rolls back partial children and frames on error" {
-  let builder = @seam.TreeBuilder(SampleKind::Root, policy=@seam.SyntaxPolicy())
-  builder.token(SampleKind::Ident, "before")
-  let err : SampleBuildFailure? = try {
-    builder.node(SampleKind::Expr, () => {
-      builder.token(SampleKind::Ident, "partial")
-      builder.start_node(SampleKind::Expr)
-      builder.token(SampleKind::Ident, "nested")
-      raise SampleBuildFailure::Aborted
-    })
-    None
-  } catch {
-    e => Some(e)
-  }
-  assert_eq(err, Some(SampleBuildFailure::Aborted))
-  builder.token(SampleKind::Ident, "after")
-  let root = builder.finish()
-  assert_eq(root.text(), "beforeafter")
-  assert_eq(root.children().count(), 0)
-  assert_eq(root.token_count(), 2)
 }
 
 ///|

@@ -7,3 +7,9 @@ import {
   "dowdiness/text_change",
   "moonbitlang/core/debug",
 }
+
+import {
+  "moonbitlang/core/quickcheck" @cqc,
+  "moonbitlang/core/quickcheck/shrink",
+  "moonbitlang/quickcheck" @qc,
+} for "test"

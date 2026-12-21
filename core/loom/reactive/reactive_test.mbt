@@ -114,81 +114,6 @@ let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
 )
 
 ///|
-test "ReactiveParser derives memoized AST and propagates edits" {
-  let id = @diagnostic.SourceId("reactive.txt")
-  let rp = @reactive.ReactiveParser("hello world", word_lang, source_id=id)
-  let word_count : @cells.Derived[Int32] = rp.derive_ast(fn(node, recurse) {
-    let mut count = if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
-      1
-    } else {
-      0
-    }
-    for child in node.children() {
-      count += recurse(child)
-    }
-    count
-  })
-  assert_eq(word_count.read_or_abort(), 2)
-  assert_eq(rp.source().read_or_abort(), "hello world")
-
-  let cs = @text_change.ChangeSet(source_length=11, changes=[
-    @text_change.ReplaceRange(start=11, delete_len=0, inserted=" moonbit"),
-  ])
-  rp.apply_changes(cs)
-  assert_eq(word_count.read_or_abort(), 3)
-  assert_eq(rp.snapshot().read_or_abort().revision, 1)
-}
-
-///|
-test "SemanticWatch retains last-good model as sum-type AnalysisState" {
-  let id = @diagnostic.SourceId("watch.txt")
-  let rp = @reactive.ReactiveParser("alpha beta", word_lang, source_id=id)
-  let watch = rp.watch_semantic((prev, snap, changes) => {
-    let base = match prev {
-      Some(acc) => acc.snapshot.source
-      None => snap.source
-    }
-    if changes.apply(base) != Some(snap.source) {
-      return Reject("invalid transition")
-    }
-    if !snap.diagnostics.is_empty() {
-      return Reject("has syntax errors")
-    }
-    Accept(snap.syntax.children().count())
-  })
-
-  match watch.evaluate() {
-    Current(acc) => assert_eq(acc.value, 2)
-    Rejected(..) => fail("expected Current")
-  }
-
-  // Introduce syntax error -> Rejected carries last_accepted cleanly!
-  let cs1 = @text_change.ChangeSet(
-    source_length=rp.source().read_or_abort().length(),
-    changes=[@text_change.ReplaceRange(start=5, delete_len=0, inserted=" 123")],
-  )
-  rp.apply_changes(cs1)
-  match watch.evaluate() {
-    Rejected(reason~, last_accepted~, ..) => {
-      assert_eq(reason, "has syntax errors")
-      assert_eq(last_accepted.unwrap().value, 2)
-    }
-    Current(_) => fail("expected Rejected")
-  }
-
-  // Fix syntax error -> Current with updated model and valid cumulative ChangeSet!
-  let cs2 = @text_change.ChangeSet(
-    source_length=rp.source().read_or_abort().length(),
-    changes=[@text_change.ReplaceRange(start=6, delete_len=3, inserted="gamma")],
-  )
-  rp.apply_changes(cs2)
-  match watch.evaluate() {
-    Current(acc) => assert_eq(acc.value, 3)
-    Rejected(..) => fail("expected Current")
-  }
-}
-
-///|
 #derive(Eq, Debug)
 enum ImmutableWordAst {
   Doc(ReadOnlyArray[ImmutableWordAst])
@@ -196,77 +121,270 @@ enum ImmutableWordAst {
 }
 
 ///|
-test "derive_ast with ReadOnlyArray AST preserves equal-CST reuse and backdating" {
-  let id = @diagnostic.SourceId("immutable_ast.txt")
-  let rp = @reactive.ReactiveParser("alpha beta", word_lang, source_id=id)
-  let mut fold_root_calls = 0
-  let mut fold_word_calls = 0
-  let ast : @cells.Derived[ImmutableWordAst] = rp.derive_ast(fn(node, recurse) {
-    if node.kind() == @seam.ToRawKind::to_raw(Root) {
-      fold_root_calls += 1
-    }
-    if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
-      fold_word_calls += 1
-      WordLeaf(node.text())
-    } else {
-      let children : Array[ImmutableWordAst] = []
-      for child in node.children() {
-        children.push(recurse(child))
-      }
-      Doc(ReadOnlyArray::from_array(children))
-    }
-  })
-  let mut downstream_runs = 0
-  let summary = @incr.Derived(
-    rp.runtime(),
-    () => {
-      downstream_runs += 1
-      match ast.read_or_abort() {
-        Doc(items) => items.length()
-        WordLeaf(_) => 1
-      }
-    },
-    label="immutable_ast_summary",
-  )
+#derive(Debug)
+priv enum ReactiveStep {
+  InsertTrivia(Int32)
+  AppendWord(String)
+  ReplaceIdentical
+  InjectError(String)
+  ClearErrors(String)
+}
 
-  assert_eq(summary.read_or_abort(), 2)
-  assert_eq(downstream_runs, 1)
-  match ast.read_or_abort() {
-    Doc(items) => {
-      assert_eq(items.length(), 2)
-      assert_eq(items[0], WordLeaf("alpha"))
-      assert_eq(items[1], WordLeaf("beta"))
-    }
-    WordLeaf(_) => fail("expected Doc")
+///|
+#derive(Debug)
+priv struct ReactiveTrace {
+  words : Array[String]
+  steps : Array[ReactiveStep]
+}
+
+///|
+impl @cqc.Arbitrary for ReactiveTrace with fn arbitrary(size, rs) {
+  let count = @cqc.int_range(2, 5, inclusive=true).run(size, rs)
+  let vocab = ["alpha", "beta", "gamma", "delta", "moonbit", "loom"]
+  let words : Array[String] = []
+  for _ in 0..<count {
+    words.push(@cqc.elements(vocab).run(size, rs))
   }
+  let step_count = @cqc.int_range(2, 5, inclusive=true).run(size, rs)
+  let steps : Array[ReactiveStep] = []
+  for _ in 0..<step_count {
+    let step = @cqc.frequency([
+      (
+        2,
+        @cqc.int_range(1, 4, inclusive=true).map(n => ReactiveStep::InsertTrivia(
+          n,
+        )),
+      ),
+      (2, @cqc.elements(vocab).map(w => ReactiveStep::AppendWord(w))),
+      (1, @cqc.pure(ReactiveStep::ReplaceIdentical)),
+      (2, @cqc.elements([" 123", " @@@", " 9"]).map(e => ReactiveStep::InjectError(
+        e,
+      ))),
+      (2, @cqc.elements(vocab).map(w => ReactiveStep::ClearErrors(w))),
+    ]).run(size, rs)
+    steps.push(step)
+  }
+  { words, steps }
+}
 
-  // Trivia-only edit: AST is structurally equal, so Derived backdates and
-  // downstream does not recompute while CstFold reuses unchanged WordNodes.
-  let trivia_edit = @text_change.ChangeSet(source_length=10, changes=[
-    @text_change.ReplaceRange(start=5, delete_len=1, inserted="   "),
-  ])
-  rp.apply_changes(trivia_edit)
-  assert_eq(summary.read_or_abort(), 2)
-  assert_eq(downstream_runs, 1)
-  assert_eq(fold_word_calls, 2)
+///|
+impl @shrink.Shrink for ReactiveTrace with fn shrink(self) {
+  let out : Array[ReactiveTrace] = []
+  if self.steps.length() > 1 {
+    out.push({ ..self, steps: self.steps[:self.steps.length() - 1].to_owned() })
+  }
+  if self.words.length() > 2 {
+    out.push({ ..self, words: self.words[:self.words.length() - 1].to_owned() })
+  }
+  out.iter()
+}
 
-  // Structural edit: appends a third word; previous two WordNodes stay reused.
-  let cur_len = rp.source().read_or_abort().length()
-  let add_word = @text_change.ChangeSet(source_length=cur_len, changes=[
-    @text_change.ReplaceRange(start=cur_len, delete_len=0, inserted=" gamma"),
-  ])
-  rp.apply_changes(add_word)
-  assert_eq(summary.read_or_abort(), 3)
-  assert_eq(downstream_runs, 2)
-  assert_eq(fold_word_calls, 3)
-  let root_calls_before_noop = fold_root_calls
+///|
+fn fold_word_ast(node : @seam.CstNode) -> ImmutableWordAst {
+  if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
+    WordLeaf(node.text())
+  } else {
+    let children : Array[ImmutableWordAst] = []
+    for child in node.children() {
+      children.push(fold_word_ast(child))
+    }
+    Doc(ReadOnlyArray::from_array(children))
+  }
+}
 
-  // Identical source replacement: syntax_view backdates so derive_ast skips
-  // invoking fold altogether.
-  rp.replace_source(rp.source().read_or_abort())
-  assert_eq(summary.read_or_abort(), 3)
-  assert_eq(downstream_runs, 2)
-  assert_eq(fold_root_calls, root_calls_before_noop)
+///|
+test "property: ReactiveParser derive_ast matches full fold, backdates trivia edits, and skips identical replace_source" {
+  let id = @diagnostic.SourceId("reactive-prop.txt")
+  @qc.quick_check_fn_error(fn(trace : ReactiveTrace) raise {
+    let src0 = trace.words.join(" ")
+    let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
+    let mut fold_root_calls = 0
+    let ast : @cells.Derived[ImmutableWordAst] = rp.derive_ast(fn(
+      node,
+      recurse,
+    ) {
+      if node.kind() == @seam.ToRawKind::to_raw(Root) {
+        fold_root_calls += 1
+      }
+      if node.kind() == @seam.ToRawKind::to_raw(WordNode) {
+        WordLeaf(node.text())
+      } else {
+        let children : Array[ImmutableWordAst] = []
+        for child in node.children() {
+          children.push(recurse(child))
+        }
+        Doc(ReadOnlyArray::from_array(children))
+      }
+    })
+    let mut downstream_runs = 0
+    let summary = @incr.Derived(
+      rp.runtime(),
+      () => {
+        downstream_runs += 1
+        match ast.read_or_abort() {
+          Doc(items) => items.length()
+          WordLeaf(_) => 1
+        }
+      },
+      label="reactive_prop_summary",
+    )
+    let _ = summary.read_or_abort()
+    let mut ok = ast.read_or_abort() ==
+      fold_word_ast(word_lang.parse_once(src0, source_id=id).syntax.cst_node())
+    let mut saw_trivia_backdate = false
+    let mut saw_noop_skip = false
+    for step in trace.steps {
+      let cur = rp.source().read_or_abort()
+      match step {
+        InsertTrivia(spaces) => {
+          let runs_before = downstream_runs
+          let pad = String::make(spaces, ' ')
+          let cs = @text_change.ChangeSet(source_length=cur.length(), changes=[
+            @text_change.ReplaceRange(start=0, delete_len=0, inserted=pad),
+          ])
+          rp.apply_changes(cs)
+          let _ = summary.read_or_abort()
+          if downstream_runs != runs_before {
+            ok = false
+          } else {
+            saw_trivia_backdate = true
+          }
+        }
+        AppendWord(w) => {
+          let cs = @text_change.ChangeSet(source_length=cur.length(), changes=[
+            @text_change.ReplaceRange(
+              start=cur.length(),
+              delete_len=0,
+              inserted=" " + w,
+            ),
+          ])
+          rp.apply_changes(cs)
+          let _ = summary.read_or_abort()
+        }
+        ReplaceIdentical => {
+          let root_before = fold_root_calls
+          let runs_before = downstream_runs
+          rp.replace_source(cur)
+          let _ = summary.read_or_abort()
+          if fold_root_calls != root_before || downstream_runs != runs_before {
+            ok = false
+          } else {
+            saw_noop_skip = true
+          }
+        }
+        InjectError(_) | ClearErrors(_) => ()
+      }
+      let cur_after = rp.source().read_or_abort()
+      let expected = fold_word_ast(
+        word_lang.parse_once(cur_after, source_id=id).syntax.cst_node(),
+      )
+      if ast.read_or_abort() != expected {
+        ok = false
+      }
+    }
+    @qc.property(ok)
+    |> @qc.classify(saw_trivia_backdate, "trivia-backdated")
+    |> @qc.classify(saw_noop_skip, "noop-replace-skipped")
+  })
+}
+
+///|
+test "property: SemanticWatch retains last-good model across valid and invalid edit transitions" {
+  let id = @diagnostic.SourceId("watch-prop.txt")
+  @qc.quick_check_fn_error(fn(trace : ReactiveTrace) raise {
+    let src0 = trace.words.join(" ")
+    let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
+    let watch = rp.watch_semantic((prev, snap, changes) => {
+      let base = match prev {
+        Some(acc) => acc.snapshot.source
+        None => snap.source
+      }
+      if changes.apply(base) != Some(snap.source) {
+        return Reject("invalid transition")
+      }
+      if !snap.diagnostics.is_empty() {
+        return Reject("has syntax errors")
+      }
+      Accept(snap.syntax.children().count())
+    })
+    let mut last_good_count = trace.words.length()
+    let mut ok = match watch.evaluate() {
+      Current(acc) => acc.value == last_good_count
+      Rejected(..) => false
+    }
+    let mut saw_rejected = false
+    let mut saw_recovered = false
+    let mut currently_invalid = false
+    for step in trace.steps {
+      let cur = rp.source().read_or_abort()
+      match step {
+        InjectError(bad) => {
+          let cs = @text_change.ChangeSet(source_length=cur.length(), changes=[
+            @text_change.ReplaceRange(
+              start=cur.length(),
+              delete_len=0,
+              inserted=bad,
+            ),
+          ])
+          rp.apply_changes(cs)
+          currently_invalid = true
+          match watch.evaluate() {
+            Rejected(reason~, last_accepted~, ..) => {
+              saw_rejected = true
+              if reason != "has syntax errors" ||
+                last_accepted.map(a => a.value) != Some(last_good_count) {
+                ok = false
+              }
+            }
+            Current(_) => ok = false
+          }
+        }
+        ClearErrors(w) => {
+          let clean = trace.words.join(" ") + " " + w
+          let cs = @text_change.ChangeSet(source_length=cur.length(), changes=[
+            @text_change.ReplaceRange(
+              start=0,
+              delete_len=cur.length(),
+              inserted=clean,
+            ),
+          ])
+          rp.apply_changes(cs)
+          last_good_count = trace.words.length() + 1
+          match watch.evaluate() {
+            Current(acc) => {
+              if currently_invalid {
+                saw_recovered = true
+                currently_invalid = false
+              }
+              if acc.value != last_good_count {
+                ok = false
+              }
+            }
+            Rejected(..) => ok = false
+          }
+        }
+        AppendWord(w) if !currently_invalid => {
+          let cs = @text_change.ChangeSet(source_length=cur.length(), changes=[
+            @text_change.ReplaceRange(
+              start=cur.length(),
+              delete_len=0,
+              inserted=" " + w,
+            ),
+          ])
+          rp.apply_changes(cs)
+          last_good_count += 1
+          match watch.evaluate() {
+            Current(acc) => if acc.value != last_good_count { ok = false }
+            Rejected(..) => ok = false
+          }
+        }
+        _ => ()
+      }
+    }
+    @qc.property(ok)
+    |> @qc.classify(saw_rejected, "rejected-retains-last-good")
+    |> @qc.classify(saw_recovered, "recovered-after-reject")
+  })
 }
 
 ///|

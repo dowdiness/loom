@@ -1,75 +1,103 @@
 ///|
-test "splice_array_in_place: same length replacement" {
-  let arr = [1, 2, 3, 4, 5]
-  splice_array_in_place(arr, 1, 3, [20, 30][:])
-  assert_eq(arr, [1, 20, 30, 4, 5])
+#derive(Debug)
+priv struct SpliceCase {
+  arr : Array[Int32]
+  start : Int32
+  end : Int32
+  mid : Array[Int32]
+  delta : Int32
 }
 
 ///|
-test "splice_array_in_place: grow with overlapping suffix" {
-  // Small growth where destination overlaps source suffix
-  let arr = [1, 2, 3, 4, 5, 6]
-  splice_array_in_place(arr, 1, 2, [20, 21, 22][:])
-  assert_eq(arr, [1, 20, 21, 22, 3, 4, 5, 6])
-
-  // Large growth where diff exceeds suffix length
-  let arr2 = [1, 2, 3]
-  splice_array_in_place(arr2, 1, 2, [10, 11, 12, 13, 14][:])
-  assert_eq(arr2, [1, 10, 11, 12, 13, 14, 3])
+impl @cqc.Arbitrary for SpliceCase with fn arbitrary(size, rs) {
+  let max_len = if size < 12 { size } else { 12 }
+  let arr_len = @cqc.int_range(0, max_len, inclusive=true).run(size, rs)
+  let arr : Array[Int32] = []
+  for _ in 0..<arr_len {
+    arr.push(@cqc.int_range(-20, 20, inclusive=true).run(size, rs))
+  }
+  let start = @cqc.int_range(0, arr_len, inclusive=true).run(size, rs)
+  let end = @cqc.int_range(start, arr_len, inclusive=true).run(size, rs)
+  let mid_len = @cqc.int_range(0, 7, inclusive=true).run(size, rs)
+  let mid : Array[Int32] = []
+  for _ in 0..<mid_len {
+    mid.push(@cqc.int_range(-20, 20, inclusive=true).run(size, rs))
+  }
+  let delta = @cqc.frequency([
+    (1, @cqc.pure(0)),
+    (2, @cqc.int_range(-10, -1, inclusive=true)),
+    (2, @cqc.int_range(1, 10, inclusive=true)),
+  ]).run(size, rs)
+  { arr, start, end, mid, delta, }
 }
 
 ///|
-test "splice_array_in_place: grow at end and from empty" {
-  let arr = [1, 2]
-  splice_array_in_place(arr, 2, 2, [3, 4, 5][:])
-  assert_eq(arr, [1, 2, 3, 4, 5])
-
-  let empty : Array[Int32] = []
-  splice_array_in_place(empty, 0, 0, [7, 8][:])
-  assert_eq(empty, [7, 8])
+impl @shrink.Shrink for SpliceCase with fn shrink(self) {
+  let shrunk : Array[SpliceCase] = []
+  if self.arr.length() > 0 {
+    let next_len = self.arr.length() - 1
+    let next_arr = self.arr[:next_len].to_owned()
+    let next_start = if self.start > next_len { next_len } else { self.start }
+    let next_end = if self.end > next_len { next_len } else { self.end }
+    shrunk.push({ ..self, arr: next_arr, start: next_start, end: next_end, })
+  }
+  if self.mid.length() > 0 {
+    shrunk.push({ ..self, mid: self.mid[:self.mid.length() - 1].to_owned(), })
+  }
+  if self.delta != 0 {
+    shrunk.push({ ..self, delta: 0, })
+  }
+  shrunk.iter()
 }
 
 ///|
-test "splice_array_in_place: shrink with suffix and deletion" {
-  let arr = [1, 2, 3, 4, 5, 6]
-  splice_array_in_place(arr, 1, 4, [99][:])
-  assert_eq(arr, [1, 99, 5, 6])
-
-  // Pure deletion (empty mid) with suffix
-  let arr2 = [1, 2, 3, 4, 5]
-  splice_array_in_place(arr2, 1, 4, [][:])
-  assert_eq(arr2, [1, 5])
+test "property: splice_array_in_place matches reference concatenation" {
+  @qc.quick_check_fn(fn(tc : SpliceCase) {
+    let expected : Array[Int32] = []
+    for i in 0..<tc.start {
+      expected.push(tc.arr[i])
+    }
+    for v in tc.mid {
+      expected.push(v)
+    }
+    for i in tc.end..<tc.arr.length() {
+      expected.push(tc.arr[i])
+    }
+    let actual = tc.arr.copy()
+    splice_array_in_place(actual, tc.start, tc.end, tc.mid[:])
+    let old_span = tc.end - tc.start
+    let diff = tc.mid.length() - old_span
+    let suffix_len = tc.arr.length() - tc.end
+    @qc.property(actual == expected)
+    |> @qc.classify(tc.arr.is_empty(), "empty-arr")
+    |> @qc.classify(diff == 0, "same-len")
+    |> @qc.classify(diff > 0 && diff < suffix_len, "grow-overlapping")
+    |> @qc.classify(diff > 0 && diff >= suffix_len, "grow-disjoint")
+    |> @qc.classify(diff < 0 && tc.mid.is_empty(), "pure-deletion")
+    |> @qc.classify(diff < 0 && !tc.mid.is_empty(), "shrink-replace")
+    |> @qc.classify(suffix_len == 0, "at-end")
+  })
 }
 
 ///|
-test "splice_array_in_place: shrink at end and empty no-op" {
-  let arr = [1, 2, 3, 4]
-  splice_array_in_place(arr, 2, 4, [][:])
-  assert_eq(arr, [1, 2])
-
-  // Full clear
-  splice_array_in_place(arr, 0, 2, [][:])
-  assert_eq(arr, [])
-
-  // Empty no-op at end of empty array
-  splice_array_in_place(arr, 0, 0, [][:])
-  assert_eq(arr, [])
-}
-
-///|
-test "splice_starts_in_place: shifts only suffix by delta" {
-  // Grow with positive delta
-  let starts = [0, 3, 6, 10]
-  splice_starts_in_place(starts, 1, 2, [3, 5, 8][:], 4)
-  assert_eq(starts, [0, 3, 5, 8, 10, 14])
-
-  // Shrink with negative delta
-  let starts2 = [0, 2, 5, 9, 12]
-  splice_starts_in_place(starts2, 1, 3, [2][:], -3)
-  assert_eq(starts2, [0, 2, 6, 9])
-
-  // Zero delta leaves suffix unchanged
-  let starts3 = [0, 2, 5, 9]
-  splice_starts_in_place(starts3, 1, 2, [2][:], 0)
-  assert_eq(starts3, [0, 2, 5, 9])
+test "property: splice_starts_in_place shifts only suffix by delta" {
+  @qc.quick_check_fn(fn(tc : SpliceCase) {
+    let expected : Array[Int32] = []
+    for i in 0..<tc.start {
+      expected.push(tc.arr[i])
+    }
+    for v in tc.mid {
+      expected.push(v)
+    }
+    for i in tc.end..<tc.arr.length() {
+      expected.push(tc.arr[i] + tc.delta)
+    }
+    let actual = tc.arr.copy()
+    splice_starts_in_place(actual, tc.start, tc.end, tc.mid[:], tc.delta)
+    @qc.property(actual == expected)
+    |> @qc.classify(tc.delta > 0, "positive-delta")
+    |> @qc.classify(tc.delta < 0, "negative-delta")
+    |> @qc.classify(tc.delta == 0, "zero-delta")
+    |> @qc.classify(tc.end < tc.arr.length(), "non-empty-suffix")
+  })
 }
