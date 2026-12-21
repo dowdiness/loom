@@ -226,15 +226,7 @@ pub fn Parser::apply_changes(
   }
   let next = match DamageRange::from_change_set(changes) {
     Some(damage) => (self.reparse_incremental)(prev, next_source, damage)
-    None =>
-      {
-        source_id: prev.source_id,
-        source: prev.source,
-        syntax: prev.syntax,
-        diagnostics: prev.diagnostics,
-        reuse_count: 1,
-        revision: prev.revision + 1,
-      }
+    None => { ..prev, reuse_count: 1, revision: prev.revision + 1, }
   }
   self.current = next
   next

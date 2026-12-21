@@ -1120,8 +1120,8 @@ test "preview_changes isolates parser, LastGood state, edit log, and reactive ob
   let preview_a2 = rp.preview_changes(edit_a)
 
   // Candidate results match fresh evaluation and are order/repeat independent.
-  assert_eq(preview_a1.parse(), preview_a2.parse())
-  assert_eq(preview_a1.base_revision(), snap0.revision)
+  assert_eq(preview_a1.parse, preview_a2.parse)
+  assert_eq(preview_a1.parse.base_revision, snap0.revision)
   assert_eq(watch.evaluate(preview_a1), Accept("alpha gamma"))
   assert_eq(watch.evaluate(preview_a2), Accept("alpha gamma"))
   assert_true(watch.evaluate(preview_b) is Reject(_))
@@ -1317,7 +1317,7 @@ test "property: discarded preview_changes leave ReactiveParser and LastGood iden
         // Preview and discard on `rp`, then verify committed state still matches `control`.
         let preview = rp.preview_changes(candidate_edit)
         let verdict = watch.evaluate(preview)
-        guard preview.source() == candidate_edit.apply(cur) else {
+        guard preview.parse.source == candidate_edit.apply(cur) else {
           return false
         }
         guard rp.current_snapshot() == control.current_snapshot() &&
@@ -1333,9 +1333,9 @@ test "property: discarded preview_changes leave ReactiveParser and LastGood iden
           (Reject(pr), Rejected(reason=cr, ..)) => pr == cr
           _ => false
         }
-        let preview_matches = preview.source() == committed.source &&
-          preview.syntax() == committed.syntax &&
-          preview.diagnostics() == committed.diagnostics &&
+        let preview_matches = preview.parse.source == committed.source &&
+          preview.parse.syntax == committed.syntax &&
+          preview.parse.diagnostics == committed.diagnostics &&
           verdict_matches
         guard rp.current_snapshot() == control.current_snapshot() &&
           watch.state() == control_watch.state() &&

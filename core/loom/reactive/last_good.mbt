@@ -208,9 +208,9 @@ pub fn[Model, Reason] LastGood::evaluate(
   }
   parser.with_update_guard("LastGood::evaluate", () => {
     let committed = parser.parser.snapshot()
-    guard committed.revision == preview.parsed.base_revision else {
+    guard committed.revision == preview.parse.base_revision else {
       abort(
-        "LastGood::evaluate received a stale Preview (base revision \{preview.parsed.base_revision}, current revision \{committed.revision})",
+        "LastGood::evaluate received a stale Preview (base revision \{preview.parse.base_revision}, current revision \{committed.revision})",
       )
     }
     let last_accepted = self.state.last_accepted()
@@ -224,10 +224,10 @@ pub fn[Model, Reason] LastGood::evaluate(
       None => Recorded([])
     }
     (self.analyze)({
-      source_id: preview.parsed.source_id,
-      source: preview.parsed.source,
-      syntax: preview.parsed.syntax,
-      diagnostics: preview.parsed.diagnostics,
+      source_id: preview.parse.source_id,
+      source: preview.parse.source,
+      syntax: preview.parse.syntax,
+      diagnostics: preview.parse.diagnostics,
       last_accepted,
       edits,
     })

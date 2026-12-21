@@ -26,45 +26,19 @@ pub fn ReactiveParser::edits_between(
 /// handles can evaluate the same candidate via `LastGood::evaluate` without
 /// re-parsing, and cannot be passed to committed-history APIs such as
 /// `ReactiveParser::edits_between`.
-struct Preview {
-  parser : ReactiveParser
+pub struct Preview {
+  priv parser : ReactiveParser
+  parse : @loom.ParsePreview
   changes : @text_change.ChangeSet
-  parsed : @loom.ParsePreview
 }
 
 ///|
-pub fn Preview::parse(self : Preview) -> @loom.ParsePreview {
-  self.parsed
-}
-
-///|
-pub fn Preview::source_id(self : Preview) -> @diagnostic.SourceId {
-  self.parsed.source_id
-}
-
-///|
-pub fn Preview::source(self : Preview) -> String {
-  self.parsed.source
-}
-
-///|
-pub fn Preview::syntax(self : Preview) -> @seam.SyntaxNode {
-  self.parsed.syntax
-}
-
-///|
-pub fn Preview::diagnostics(self : Preview) -> @loom.DiagnosticSet {
-  self.parsed.diagnostics
-}
-
-///|
-pub fn Preview::base_revision(self : Preview) -> Int32 {
-  self.parsed.base_revision
-}
-
-///|
-pub fn Preview::changes(self : Preview) -> @text_change.ChangeSet {
-  self.changes
+/// Resolve the source owned by this preview.
+pub impl @diagnostic.SourceResolver for Preview with fn resolve_source(
+  self,
+  source_id,
+) {
+  @diagnostic.SourceResolver::resolve_source(self.parse, source_id)
 }
 
 ///|
@@ -220,8 +194,8 @@ pub fn ReactiveParser::preview_changes(
   changes : @text_change.ChangeSet,
 ) -> Preview raise @loom.SourceMismatch {
   self.with_update_guard("ReactiveParser::preview_changes", () => {
-    let parsed = self.parser.preview_changes(changes)
-    { parser: self, changes, parsed, }
+    let parse = self.parser.preview_changes(changes)
+    { parser: self, parse, changes, }
   })
 }
 

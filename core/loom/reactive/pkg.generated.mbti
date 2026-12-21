@@ -50,14 +50,12 @@ pub enum ModelState[Model, Reason] {
 }
 pub fn[Model, Reason] ModelState::last_accepted(Self[Model, Reason]) -> AcceptedModel[Model]?
 
-type Preview
-pub fn Preview::base_revision(Self) -> Int32
-pub fn Preview::changes(Self) -> @text_change.ChangeSet
-pub fn Preview::diagnostics(Self) -> @loom.DiagnosticSet
-pub fn Preview::parse(Self) -> @loom.ParsePreview
-pub fn Preview::source(Self) -> String
-pub fn Preview::source_id(Self) -> @diagnostic.SourceId
-pub fn Preview::syntax(Self) -> @seam.SyntaxNode
+pub struct Preview {
+  parse : @loom.ParsePreview
+  changes : @text_change.ChangeSet
+  // private fields
+}
+pub impl @diagnostic.SourceResolver for Preview
 
 type ReactiveParser
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(String, @loom.Language[T, K], source_id? : @diagnostic.SourceId, runtime? : @cells.Runtime) -> Self
