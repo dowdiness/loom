@@ -102,17 +102,13 @@ test "json roles after syntax parser edit match fresh parse" {
       @text_change.Edit::{ start: 11, end: 16, text: "Bob", },
     ]),
   )
-  let incremental_roles = @json.roles(
-    parser.syntax_tree().read_or_abort(),
-  )
+  let incremental_roles = @json.roles(parser.syntax_tree().read_or_abort())
   let fresh_parser = @reactive.ReactiveParser(
     updated,
     @json.json_language,
     source_id~,
   )
-  let fresh_roles = @json.roles(
-    fresh_parser.syntax_tree().read_or_abort(),
-  )
+  let fresh_roles = @json.roles(fresh_parser.syntax_tree().read_or_abort())
   let expected : ReadOnlyArray[@json.JsonRoleSpan] = [
     JsonRoleSpan(role=Punctuation, start=0, end=1),
     JsonRoleSpan(role=PropertyKey, start=2, end=8),

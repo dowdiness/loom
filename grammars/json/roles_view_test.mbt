@@ -27,9 +27,7 @@ test "json role view updates after syntax parser edit" {
     @json.json_language,
     source_id~,
   )
-  let expected = @json.roles(
-    fresh_parser.syntax_tree().read_or_abort(),
-  )
+  let expected = @json.roles(fresh_parser.syntax_tree().read_or_abort())
   assert_eq(roles.current(), expected)
 }
 
@@ -46,9 +44,7 @@ test "json role view survives parser runtime gc" {
     @json.json_language,
     source_id~,
   )
-  let expected = @json.roles(
-    fresh_parser.syntax_tree().read_or_abort(),
-  )
+  let expected = @json.roles(fresh_parser.syntax_tree().read_or_abort())
   assert_eq(roles.current(), expected)
 }
 

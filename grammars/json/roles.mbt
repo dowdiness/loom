@@ -176,8 +176,6 @@ fn json_role_spans_iter(node : @seam.SyntaxNode) -> Iter[JsonRoleSpan] {
 /// Whitespace and EOF are intentionally omitted. String tokens that are direct
 /// children of `MemberNode` become `PropertyKey`; string tokens elsewhere become
 /// `StringValue`.
-pub fn roles(
-  syntax : @seam.SyntaxNode,
-) -> ReadOnlyArray[JsonRoleSpan] {
+pub fn roles(syntax : @seam.SyntaxNode) -> ReadOnlyArray[JsonRoleSpan] {
   ReadOnlyArray::from_iter(json_role_spans_iter(syntax))
 }
