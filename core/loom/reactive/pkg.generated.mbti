@@ -46,6 +46,7 @@ pub fn ReactiveParser::snapshot(Self) -> @cells.Derived[@loom.ParseSnapshot]
 pub fn ReactiveParser::source(Self) -> @cells.Derived[String]
 pub fn ReactiveParser::source_id(Self) -> @diagnostic.SourceId
 pub fn ReactiveParser::syntax_tree(Self) -> @cells.Derived[@seam.SyntaxNode]
+pub fn[T : Eq] ReactiveParser::view(Self, (@seam.SyntaxNode) -> T, label? : String) -> SyntaxView[T]
 pub fn[M, R] ReactiveParser::watch_semantic(Self, (Accepted[M]?, @loom.ParseSnapshot, SourceTransition) -> AnalysisDecision[M, R]) -> SemanticWatch[M, R]
 
 type SemanticWatch[M, R]
@@ -57,6 +58,10 @@ pub(all) enum SourceTransition {
   Steps(ArrayView[@text_change.ChangeSet])
   Unavailable
 }
+
+type SyntaxView[T]
+pub fn[T] SyntaxView::current(Self[T]) -> T
+pub fn[T] SyntaxView::detach(Self[T]) -> Unit
 
 // Type aliases
 
