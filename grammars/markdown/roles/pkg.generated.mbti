@@ -2,15 +2,12 @@
 package "dowdiness/markdown/roles"
 
 import {
-  "dowdiness/loom/reactive",
   "dowdiness/seam",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
-pub fn attach(@reactive.ReactiveParser) -> RoleSpansAttachment
-
 pub fn export_json(ArrayView[RoleSpan]) -> @json.Json
 
 pub fn project(@seam.SyntaxNode) -> ReadOnlyArray[RoleSpan]
@@ -35,26 +32,14 @@ pub(all) enum Role {
   Punctuation
   Error
 }
-pub fn Role::equal(Self, Self) -> Bool
-pub fn Role::not_equal(Self, Self) -> Bool
-pub fn Role::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
 pub struct RoleSpan {
   // private fields
 }
 pub fn RoleSpan::end(Self) -> Int32
-pub fn RoleSpan::equal(Self, Self) -> Bool
-pub fn RoleSpan::not_equal(Self, Self) -> Bool
 pub fn RoleSpan::role(Self) -> Role
 pub fn RoleSpan::start(Self) -> Int32
-pub fn RoleSpan::to_repr(Self) -> @debug.Repr
-
-pub struct RoleSpansAttachment {
-  // private fields
-}
-pub fn RoleSpansAttachment::dispose(Self) -> Unit
-pub fn RoleSpansAttachment::spans(Self) -> ReadOnlyArray[RoleSpan]
 
 // Type aliases
 

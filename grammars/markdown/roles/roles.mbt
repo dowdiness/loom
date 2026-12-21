@@ -41,6 +41,7 @@ fn Role::export_name(self : Role) -> String {
 
 ///|
 /// A Markdown role assigned to a UTF-16 source span.
+#valtype
 #derive(Eq, Debug)
 pub struct RoleSpan {
   priv role : Role
@@ -328,15 +329,3 @@ pub fn project(syntax : @seam.SyntaxNode) -> ReadOnlyArray[RoleSpan] {
     coalesce_emphasis_delimiter_spans(role_spans_iter(syntax).to_array()),
   )
 }
-
-///|
-pub extend Role with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend Role with Eq::{equal, not_equal}
-
-///|
-pub extend RoleSpan with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend RoleSpan with Eq::{equal, not_equal}
