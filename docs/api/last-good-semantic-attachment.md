@@ -102,4 +102,4 @@ let baseline = match (previous_model, candidate.edits) {
 - **Keep rejection separate from stale data**: never return the last accepted model disguised as a fresh `Accept`. Surface the rejection reason and render `last_accepted` explicitly as stale fallback.
 - **Initial failure**: if the very first analysis rejects, `last_accepted` is `None`.
 
-See [`examples/json-settings/`](../../examples/json-settings/) and [`examples/graph-dsl/`](../../examples/graph-dsl/) for complete examples combining `ReactiveParser`, `keep_last_good`, and stable projection IDs.
+See [`dowdiness/loom/reactive`: `SyntaxView` and `LastGood`](../../core/loom/reactive/README.mbt.md) for a side-by-side comparison with `ReactiveParser::view`, and [`examples/json-settings/`](../../examples/json-settings/) and [`examples/graph-dsl/`](../../examples/graph-dsl/) for complete examples combining `ReactiveParser`, `keep_last_good`, and stable projection IDs.

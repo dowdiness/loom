@@ -39,6 +39,7 @@ Framework-level:
 - [api/projection-guide.md](api/projection-guide.md) — CST → private IR → semantic model projection guide, including direct CST shape validation
 - [api/cst-traversal-idioms.md](api/cst-traversal-idioms.md) — the three CST traversal idioms (`SyntaxNode` direct queries / `CstFold` / position-independent `CstElement` combinators) and when to use which
 - [api/authoring-only-integration.md](api/authoring-only-integration.md) — keep Loom-backed editor diagnostics/projections behind an authoring facade without leaking into runtime packages
+- [../core/loom/reactive/README.mbt.md](../core/loom/reactive/README.mbt.md) — `dowdiness/loom/reactive` guide: shared lifecycle and decision guide for `@reactive.SyntaxView` (`view`) vs. `@reactive.LastGood` (`keep_last_good`)
 - [api/last-good-semantic-attachment.md](api/last-good-semantic-attachment.md) — `keep_last_good`: analyzer `Candidate`/`Verdict`, eager settlement order, `EditHistory` (`Recorded`/`Lost`), reentrancy and `detach` lifetime
 - [api/markdown-typed-angle-cst-compatibility.md](api/markdown-typed-angle-cst-compatibility.md) — package-wide #891 typed-angle CST compatibility inventory
 - [../core/loom/pkg.generated.mbti](../core/loom/pkg.generated.mbti) — generated `.mbti` signatures for the `@loom` facade

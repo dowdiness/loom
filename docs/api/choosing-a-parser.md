@@ -45,7 +45,7 @@ parser.apply_changes(changes)
 let ast = ast_cell.get()
 ```
 
-Available derived views on `parser.runtime()`: `snapshot()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (requires `Ast : Eq`). Pass `runtime? : @cells.Runtime` when several parsers share one reactive graph.
+Available derived views on `parser`: `snapshot()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (requires `Ast : Eq`). For a GC-rooted value computed from the `SyntaxNode` and released with `detach()`, use `parser.view(compute)` (`@reactive.SyntaxView[T]`). Pass `runtime? : @cells.Runtime` when several parsers share one reactive graph.
 
 ## Advanced Details
 
@@ -73,7 +73,7 @@ match settings.state() {
 }
 ```
 
-See [Last-good semantic models](last-good-semantic-attachment.md) for settlement order, edit history, and lifetime.
+See [`dowdiness/loom/reactive`: `SyntaxView` and `LastGood`](../../core/loom/reactive/README.mbt.md) for when to choose `view` vs. `keep_last_good`, and [Last-good semantic models](last-good-semantic-attachment.md) for settlement order, edit history, and lifetime.
 
 ### Managing `SourceId`
 
