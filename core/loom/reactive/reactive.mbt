@@ -81,21 +81,32 @@ fn diff_to_change_set(
 ///|
 /// Return the ordered sequence of recorded `ChangeSet` transitions from
 /// `baseline` to `current`, or `None` if transition history is unavailable
-/// (e.g. across `replace_source` or after exceeding `max_transition_history`).
+/// (across `replace_source`, after exceeding `max_transition_history`, before
+/// any `SemanticWatch` was attached, or when either snapshot belongs to another
+/// document).
+///
+/// Contract: `baseline` and `current` must both have been produced by this
+/// `ReactiveParser`. Snapshots whose `source_id` differs from `source_id()` are
+/// rejected with `None`, but snapshots from a different parser that shares the
+/// same `SourceId` cannot be distinguished and yield meaningless steps.
 pub fn ReactiveParser::history_since(
   self : ReactiveParser,
   baseline : @loom.ParseSnapshot,
   current : @loom.ParseSnapshot,
 ) -> Array[@text_change.ChangeSet]? {
+  let source_id = self.source_id()
+  guard baseline.source_id == source_id && current.source_id == source_id else {
+    return None
+  }
   if baseline.revision == current.revision {
     return Some([])
   }
   let start_idx = baseline.revision - self.history_base_revision
   let end_idx = current.revision - self.history_base_revision
   if start_idx >= 0 && end_idx > start_idx && end_idx <= self.history.length() {
-    return Some(Array::makei(end_idx - start_idx, i => {
-      self.history[start_idx + i]
-    }))
+    return Some(
+      Array::makei(end_idx - start_idx, i => self.history[start_idx + i]),
+    )
   }
   None
 }

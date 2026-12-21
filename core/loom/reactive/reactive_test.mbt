@@ -497,13 +497,13 @@ test "ReactiveParser::history_since returns ordered steps and None after replace
     }
   })
   let s1 = ChangeSet::without_source(old_length=3, edits=[
-    { start: 2, end: 3, text: "1" },
+    { start: 2, end: 3, text: "1", },
   ])
   let s2 = ChangeSet::without_source(old_length=3, edits=[
-    { start: 0, end: 2, text: "" },
+    { start: 0, end: 2, text: "", },
   ])
   let s3 = ChangeSet::without_source(old_length=1, edits=[
-    { start: 0, end: 1, text: "a" },
+    { start: 0, end: 1, text: "a", },
   ])
   rp.apply_changes(s1)
   rp.apply_changes(s2)
@@ -513,4 +513,26 @@ test "ReactiveParser::history_since returns ordered steps and None after replace
   rp.replace_source("a")
   let snap4 = rp.current_snapshot()
   assert_eq(rp.history_since(snap0, snap4), None)
+}
+
+///|
+test "ReactiveParser::history_since rejects snapshots from another document" {
+  let rp = @reactive.ReactiveParser(
+    "x a",
+    word_lang,
+    source_id=@diagnostic.SourceId("history-a.txt"),
+  )
+  let other = @reactive.ReactiveParser(
+    "x a",
+    word_lang,
+    source_id=@diagnostic.SourceId("history-b.txt"),
+  )
+  let foreign = other.current_snapshot()
+  let own = rp.current_snapshot()
+  // Same revision, same text: only the source identity tells them apart.
+  assert_eq(foreign.revision, own.revision)
+  assert_eq(rp.history_since(own, own), Some([]))
+  assert_eq(rp.history_since(foreign, own), None)
+  assert_eq(rp.history_since(own, foreign), None)
+  assert_eq(rp.history_since(foreign, foreign), None)
 }
