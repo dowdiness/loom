@@ -26,7 +26,7 @@ pub enum SettingsState {
 fn reconcile_settings(
   previous : SettingsModel?,
   parsed : Array[RawSetting],
-  transition : @reactive.SourceTransition,
+  edits : @reactive.EditHistory,
 ) -> SettingsModel {
   let leaves = parsed.map(raw_setting_to_leaf)
   let reserved : Set[String] = Set([])
@@ -47,16 +47,16 @@ fn reconcile_settings(
     next += 1
     id
   }
-  let next_baseline = match (previous, transition) {
+  let next_baseline = match (previous, edits) {
     (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
     // Ordered edit history: project each setting's key range step by step.
-    (Some(model), Steps(steps)) =>
-      model.baseline.advance_steps(leaves[:], steps, allocate~)
+    (Some(model), Recorded(edits)) =>
+      model.baseline.advance_steps(leaves[:], edits, allocate~)
     // History lost (replace_source or more than 256 unaccepted edits): old
     // positions are meaningless, so match by setting key alone. A key appearing
     // more than once on either side is ambiguous and gets a fresh ID instead
     // of inheriting a possibly deleted setting's ID.
-    (Some(model), Unavailable) =>
+    (Some(model), Lost) =>
       model.baseline.advance_by_unique_key(leaves[:], allocate~)
   }
   let settings = Array::makei(parsed.length(), i => {
@@ -71,21 +71,22 @@ fn reconcile_settings(
 
 ///|
 fn evaluate_settings(
-  previous : @reactive.Accepted[SettingsModel]?,
-  snapshot : @loom.ParseSnapshot,
-  transition : @reactive.SourceTransition,
-) -> @reactive.AnalysisDecision[SettingsModel, SettingsRejection] {
+  candidate : @reactive.Candidate[SettingsModel],
+) -> @reactive.Verdict[SettingsModel, SettingsRejection] {
+  let snapshot = candidate.snapshot
   guard snapshot.diagnostics.is_empty() else {
-    return @reactive.AnalysisDecision::Reject(Parser(snapshot.diagnostics))
+    return Reject(Parser(snapshot.diagnostics))
   }
   match project_settings(snapshot.syntax) {
     Err(messages) =>
-      @reactive.AnalysisDecision::Reject(
-        Projection(ReadOnlyArray::from_iter(messages.iter())),
-      )
+      Reject(Projection(ReadOnlyArray::from_iter(messages.iter())))
     Ok(parsed) =>
-      @reactive.AnalysisDecision::Accept(
-        reconcile_settings(previous.map(p => p.value), parsed, transition),
+      Accept(
+        reconcile_settings(
+          candidate.last_accepted.map(accepted => accepted.model),
+          parsed,
+          candidate.edits,
+        ),
       )
   }
 }
@@ -94,7 +95,7 @@ fn evaluate_settings(
 /// A parser-attached last-good settings projection.
 pub struct LiveSettings {
   priv parser : @reactive.ReactiveParser
-  priv watch : @reactive.SemanticWatch[SettingsModel, SettingsRejection]
+  priv watch : @reactive.LastGood[SettingsModel, SettingsRejection]
 }
 
 ///|
@@ -108,7 +109,7 @@ pub fn LiveSettings::LiveSettings(
     @json.json_language,
     source_id~,
   )
-  let watch = parser.watch_semantic(evaluate_settings)
+  let watch = parser.keep_last_good(evaluate_settings)
   ignore(watch.evaluate())
   { parser, watch, }
 }
@@ -119,9 +120,9 @@ pub fn LiveSettings::state(self : LiveSettings) -> SettingsState {
   // Read the cached state without touching the parser's `@incr.Runtime`,
   // so callers inside another reactive runtime do not trigger a cross-runtime read.
   match self.watch.last_state().unwrap() {
-    @reactive.AnalysisState::Current(accepted) => Current(accepted.value.doc)
-    @reactive.AnalysisState::Rejected(reason~, last_accepted~, ..) =>
-      Rejected(reason~, last_good=last_accepted.map(a => a.value.doc))
+    @reactive.ModelState::Accepted(accepted) => Current(accepted.model.doc)
+    @reactive.ModelState::Rejected(reason~, last_accepted~, ..) =>
+      Rejected(reason~, last_good=last_accepted.map(a => a.model.doc))
   }
 }
 

@@ -51,11 +51,11 @@ Available derived views on `parser.runtime()`: `snapshot()`, `source()`, `syntax
 
 ### Keeping a Last-Good Model (`watch_semantic`)
 
-When semantic validation rejects half-typed input, `parser.watch_semantic(analyze)` returns a `@reactive.SemanticWatch[M, R]` that keeps the last accepted model alongside live rejection reasons so previews do not flicker:
+When semantic validation rejects half-typed input, `parser.watch_semantic(analyze)` returns a `@reactive.LastGood[Model, Reason]` that keeps the last accepted model alongside live rejection reasons so previews do not flicker:
 
 ```mbt nocheck
 let watch = parser.watch_semantic((prev_accepted, snap, transition) => {
-  // transition : @reactive.SourceTransition, either Steps(ordered ChangeSets)
+  // transition : @reactive.EditHistory, either Steps(ordered ChangeSets)
   // or Unavailable (history lost across replace_source or the 256-step bound).
   match validate_model(prev_accepted, snap, transition) {
     Ok(model) => @reactive.AnalysisDecision::Accept(model)

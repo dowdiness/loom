@@ -14,9 +14,9 @@ three rules the grammar cannot —
 ## What this example demonstrates
 
 - **Parser-owned semantic layer.** `LiveSettings` attaches one
-  `@reactive.SemanticWatch` to `@reactive.ReactiveParser`. The callback consumes
+  `@reactive.LastGood` to `@reactive.ReactiveParser`. The callback consumes
   the previous accepted model, the new `@loom.ParseSnapshot`, and the
-  `@reactive.SourceTransition` between them, performs parser-diagnostic gating and the real
+  `@reactive.EditHistory` between them, performs parser-diagnostic gating and the real
   settings projection, then returns one complete accepted model or a
   language-owned rejection. It never reparses or mutates retained state.
 - **Last-good ownership.** `SemanticWatch` owns accepted observations and

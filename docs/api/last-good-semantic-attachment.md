@@ -30,7 +30,7 @@ match watch.evaluate() {
 
 1. `watch_semantic` registers your callback on the parser without running it immediately. Attaching the first watcher starts recording transition history in the parser; one bounded buffer (256 transitions) is shared by all watchers.
 2. Edits through `apply_changes` or `replace_source` update the parser snapshot. Each `apply_changes` records its `@text_change.ChangeSet` as one ordered step; `replace_source` discards the history.
-3. Calling `watch.evaluate()` runs the callback with `(prev_accepted : Accepted[M]?, snap : @loom.ParseSnapshot, transition : @reactive.SourceTransition)`.
+3. Calling `watch.evaluate()` runs the callback with `(prev_accepted : Accepted[M]?, snap : @loom.ParseSnapshot, transition : @reactive.EditHistory)`.
 4. `watch.last_state()` returns the most recent `AnalysisState[M, R]?` without re-running the callback.
 
 ## Source Transitions

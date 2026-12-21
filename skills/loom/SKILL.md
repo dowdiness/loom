@@ -1,6 +1,6 @@
 ---
 name: loom
-description: Use when writing or reviewing MoonBit code against the `dowdiness/loom` framework — constructing parsers with `new_parser`, updating `Parser` via `apply_edit`/`set_source`, attaching downstream `@incr.Derived` pipelines to `parser.runtime()`, or preserving semantic projection IDs with `@projection.IdentityBaseline` inside a `@reactive.SemanticWatch`. Catches recurring mistakes such as constructing `@incremental.ImperativeParser` inside a reactive closure, advancing identity baselines before semantic lowering succeeds, or tracking IDs through a composed `ChangeSet` instead of ordered steps.
+description: Use when writing or reviewing MoonBit code against the `dowdiness/loom` framework — constructing parsers with `new_parser`, updating `Parser` via `apply_edit`/`set_source`, attaching downstream `@incr.Derived` pipelines to `parser.runtime()`, or preserving semantic projection IDs with `@projection.IdentityBaseline` inside a `@reactive.LastGood`. Catches recurring mistakes such as constructing `@incremental.ImperativeParser` inside a reactive closure, advancing identity baselines before semantic lowering succeeds, or tracking IDs through a composed `ChangeSet` instead of ordered steps.
 ---
 
 # loom
@@ -24,7 +24,7 @@ Parser/reactive triggers: `@reactive.ReactiveParser`, `@loom.Parser`,
 
 Projection-identity triggers: `@projection.IdentityBaseline`, `LeafSpan`,
 `IdentifiedLeaf`, `StringIdPool`, `advance_steps`, `advance_by_unique_key`,
-`@reactive.SemanticWatch`, `SourceTransition`, `history_since`, stable IDs,
+`@reactive.LastGood`, `SourceTransition`, `history_since`, stable IDs,
 last-good semantic projection, or malformed input recovery.
 
 Sister skill: **incr** — for the GC anchor / `.get_or_abort()` vs
@@ -202,8 +202,8 @@ identity alignment policy; downstream code still owns the semantic document,
 projection diagnostics, public ID type, and allocator.
 
 Keep a `@projection.IdentityBaseline[Id]` inside the model accepted by a
-`@reactive.SemanticWatch`. The watch callback receives
-`(previous : Accepted[M]?, snapshot, transition : @reactive.SourceTransition)`.
+`@reactive.LastGood`. The watch callback receives
+`(previous : Accepted[M]?, snapshot, transition : @reactive.EditHistory)`.
 Pick the identity policy from the transition:
 
 ```moonbit

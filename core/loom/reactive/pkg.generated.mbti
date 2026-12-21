@@ -16,22 +16,34 @@ import {
 
 // Types and methods
 #derive(Eq, @debug.Debug)
-pub struct Accepted[M] {
-  value : M
+pub struct AcceptedModel[Model] {
+  model : Model
   snapshot : @loom.ParseSnapshot
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum AnalysisDecision[M, R] {
-  Accept(M)
-  Reject(R)
+pub struct Candidate[Model] {
+  snapshot : @loom.ParseSnapshot
+  last_accepted : AcceptedModel[Model]?
+  edits : EditHistory
 }
 
 #derive(Eq, @debug.Debug)
-pub enum AnalysisState[M, R] {
-  Current(Accepted[M])
-  Rejected(revision~ : Int32, source~ : String, reason~ : R, last_accepted~ : Accepted[M]?)
+pub(all) enum EditHistory {
+  Recorded(ArrayView[@text_change.ChangeSet])
+  Lost
 }
+
+type LastGood[Model, Reason]
+pub fn[Model, Reason] LastGood::evaluate(Self[Model, Reason]) -> ModelState[Model, Reason]
+pub fn[Model, Reason] LastGood::last_state(Self[Model, Reason]) -> ModelState[Model, Reason]?
+
+#derive(Eq, @debug.Debug)
+pub enum ModelState[Model, Reason] {
+  Accepted(AcceptedModel[Model])
+  Rejected(reason~ : Reason, snapshot~ : @loom.ParseSnapshot, last_accepted~ : AcceptedModel[Model]?)
+}
+pub fn[Model, Reason] ModelState::last_accepted(Self[Model, Reason]) -> AcceptedModel[Model]?
 
 type ReactiveParser
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(String, @loom.Language[T, K], source_id? : @diagnostic.SourceId, runtime? : @cells.Runtime) -> Self
@@ -39,7 +51,8 @@ pub fn ReactiveParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise
 pub fn ReactiveParser::current_snapshot(Self) -> @loom.ParseSnapshot
 pub fn[Ast : Eq] ReactiveParser::derive_ast(Self, (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast) -> @cells.Derived[Ast]
 pub fn ReactiveParser::diagnostics(Self) -> @cells.Derived[@loom.DiagnosticSet]
-pub fn ReactiveParser::history_since(Self, @loom.ParseSnapshot, @loom.ParseSnapshot) -> Array[@text_change.ChangeSet]?
+pub fn ReactiveParser::edits_between(Self, from~ : @loom.ParseSnapshot, to~ : @loom.ParseSnapshot) -> EditHistory
+pub fn[Model, Reason] ReactiveParser::keep_last_good(Self, (Candidate[Model]) -> Verdict[Model, Reason]) -> LastGood[Model, Reason]
 pub fn ReactiveParser::replace_source(Self, String) -> Unit
 pub fn ReactiveParser::runtime(Self) -> @cells.Runtime
 pub fn ReactiveParser::snapshot(Self) -> @cells.Derived[@loom.ParseSnapshot]
@@ -47,22 +60,18 @@ pub fn ReactiveParser::source(Self) -> @cells.Derived[String]
 pub fn ReactiveParser::source_id(Self) -> @diagnostic.SourceId
 pub fn ReactiveParser::syntax_tree(Self) -> @cells.Derived[@seam.SyntaxNode]
 pub fn[T : Eq] ReactiveParser::view(Self, (@seam.SyntaxNode) -> T, label? : String) -> SyntaxView[T]
-pub fn[M, R] ReactiveParser::watch_semantic(Self, (Accepted[M]?, @loom.ParseSnapshot, SourceTransition) -> AnalysisDecision[M, R]) -> SemanticWatch[M, R]
-
-type SemanticWatch[M, R]
-pub fn[M, R] SemanticWatch::evaluate(Self[M, R]) -> AnalysisState[M, R]
-pub fn[M, R] SemanticWatch::last_state(Self[M, R]) -> AnalysisState[M, R]?
-
-#derive(Eq, @debug.Debug)
-pub(all) enum SourceTransition {
-  Steps(ArrayView[@text_change.ChangeSet])
-  Unavailable
-}
 
 type SyntaxView[T]
 pub fn[T] SyntaxView::current(Self[T]) -> T
 pub fn[T] SyntaxView::detach(Self[T]) -> Unit
 
+#derive(Eq, @debug.Debug)
+pub(all) enum Verdict[Model, Reason] {
+  Accept(Model)
+  Reject(Reason)
+}
+
 // Type aliases
+pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
 
 // Traits

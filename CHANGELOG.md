@@ -6,7 +6,7 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
-- Breaking: `SemanticWatch` callbacks receive a `@reactive.SourceTransition`
+- Breaking: `SemanticWatch` callbacks receive a `@reactive.EditHistory`
   instead of a composed `@text_change.ChangeSet`. `Steps(steps)` carries the
   ordered `ChangeSet`s applied since the last accepted snapshot, rejected
   ones included. `Unavailable` reports lost history, after `replace_source` or

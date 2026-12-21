@@ -54,19 +54,15 @@ fn EditLog::record(
 
 ///|
 /// The recorded edits leading from revision `from` to revision `to`, in order,
-/// or `None` when any of them was never recorded or has been forgotten.
-fn EditLog::between(
-  self : EditLog,
-  from~ : Int32,
-  to~ : Int32,
-) -> Array[@text_change.ChangeSet]? {
+/// or `Lost` when any of them was never recorded or has been forgotten.
+fn EditLog::between(self : EditLog, from~ : Int32, to~ : Int32) -> EditHistory {
   if from == to {
-    return Some([])
+    return Recorded([])
   }
   let first = from - self.first_revision
   let end = to - self.first_revision
   guard first >= 0 && end > first && end <= self.edits.length() else {
-    return None
+    return Lost
   }
-  Some(Array::makei(end - first, i => self.edits[first + i]))
+  Recorded(Array::makei(end - first, i => self.edits[first + i])[:])
 }

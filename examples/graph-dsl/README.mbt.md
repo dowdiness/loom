@@ -77,7 +77,7 @@ test "README lower numeric parameter" {
 ## Last-good authoring attachment
 
 `LiveGraph` wraps `@reactive.ReactiveParser` and
-`@reactive.SemanticWatch`, updating cached last-good state only after parser and
+`@reactive.LastGood`, updating cached last-good state only after parser and
 projection success. Node IDs follow ordered edit steps
 (`IdentityBaseline::advance_steps`). When history is lost after `replace_source`
 (`SourceTransition::Unavailable`), they carry over only for binding names that

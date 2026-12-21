@@ -174,7 +174,7 @@ When a semantic model has user-facing leaf IDs, keep a last-good
 `@projection.IdentityBaseline` inside the accepted semantic model. Attach the
 model with `@reactive.ReactiveParser::watch_semantic`. After a successful parse
 and projection, extract new `@projection.LeafSpan` values in source order and
-advance the baseline according to the `@reactive.SourceTransition` the callback
+advance the baseline according to the `@reactive.EditHistory` the callback
 receives:
 
 ```mbt nocheck
