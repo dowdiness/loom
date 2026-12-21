@@ -92,26 +92,26 @@ test "grammar integration: reactive parser" {
 
 ### Editor Role Spans (`dowdiness/markdown/roles`)
 
-`@roles.project` maps `@seam.SyntaxNode` to syntax-highlighting spans, and `@roles.attach(parser)` maintains them reactively:
+`@roles.project` maps `@seam.SyntaxNode` to syntax-highlighting spans, and `parser.view(@roles.project)` keeps them live until detached:
 
 ```mbt check
 ///|
-test "editor role spans: attach and export JSON" {
+test "editor role spans: live syntax view and export JSON" {
   let source_id = @diagnostic.SourceId("markdown-readme-role-spans")
   let parser = @reactive.ReactiveParser(
     "[text](page_(C).html)\n",
     @cst.language,
     source_id~,
   )
-  let attachment = @roles.attach(parser)
-  let spans = attachment.spans()
+  let roles = parser.view(@roles.project, label="markdown_role_spans")
+  defer roles.detach()
+  let spans = roles.current()
   inspect(spans.length() > 0, content="true")
   inspect(spans[0].role() == Punctuation, content="true")
   inspect(
     @roles.export_json(spans).stringify().contains("\"role\""),
     content="true",
   )
-  attachment.dispose()
 }
 ```
 

@@ -13,6 +13,14 @@ import {
 // Errors
 
 // Types and methods
+pub struct LiveSettings {
+  // private fields
+}
+pub fn LiveSettings::LiveSettings(String, source_id? : @diagnostic.SourceId) -> Self
+pub fn LiveSettings::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
+pub fn LiveSettings::replace_source(Self, String) -> Unit
+pub fn LiveSettings::state(Self) -> SettingsState
+
 #derive(Eq, @debug.Debug)
 pub struct Setting {
   id : String
@@ -20,41 +28,25 @@ pub struct Setting {
   value : Double
 }
 pub fn Setting::Setting(id~ : String, key~ : String, value~ : Double) -> Self
-pub fn Setting::equal(Self, Self) -> Bool
-pub fn Setting::not_equal(Self, Self) -> Bool
-pub fn Setting::to_repr(Self) -> @debug.Repr
-
-pub struct SettingsAttachment {
-  // private fields
-}
-pub fn SettingsAttachment::SettingsAttachment(@diagnostic.SourceId, String) -> Self
-pub fn SettingsAttachment::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
-pub fn SettingsAttachment::current_result(Self) -> Result[SettingsDoc, String]
-pub fn SettingsAttachment::last_good(Self) -> SettingsDoc?
-pub fn SettingsAttachment::replace_source(Self, String) -> Unit
-pub fn SettingsAttachment::state(Self) -> SettingsState
 
 #derive(Eq, @debug.Debug)
 pub struct SettingsDoc {
   // private fields
 }
-pub fn SettingsDoc::SettingsDoc(Array[Setting]) -> Self
-pub fn SettingsDoc::equal(Self, Self) -> Bool
-pub fn SettingsDoc::not_equal(Self, Self) -> Bool
-pub fn SettingsDoc::settings(Self) -> Array[Setting]
-pub fn SettingsDoc::to_repr(Self) -> @debug.Repr
+pub fn SettingsDoc::SettingsDoc(ArrayView[Setting]) -> Self
+pub fn SettingsDoc::settings(Self) -> ReadOnlyArray[Setting]
 
-#derive(Eq)
-pub enum SettingsState {
-  Current
-  ParserBlocked
-  ProjectionBlocked
+#derive(Eq, @debug.Debug)
+pub(all) enum SettingsRejection {
+  Parser(@loom.DiagnosticSet)
+  Projection(ReadOnlyArray[String])
 }
-pub fn SettingsState::equal(Self, Self) -> Bool
-pub fn SettingsState::not_equal(Self, Self) -> Bool
-pub fn SettingsState::output(Self, &Logger) -> Unit
-pub fn SettingsState::to_string(Self) -> String
-pub impl Show for SettingsState
+
+#derive(Eq, @debug.Debug)
+pub enum SettingsState {
+  Current(SettingsDoc)
+  Rejected(reason~ : SettingsRejection, last_good~ : SettingsDoc?)
+}
 
 // Type aliases
 

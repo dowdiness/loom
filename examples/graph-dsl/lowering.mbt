@@ -307,60 +307,58 @@ fn removal_replacement_for_param(
 
 ///|
 /// Lower a parameter edit such as `freq: 440Hz` -> `freq: 880Hz`.
-pub fn GraphDoc::lower_set_numeric(
+pub fn GraphDoc::set_number(
   self : GraphDoc,
-  binding : String,
-  parameter : String,
-  new_number : String,
+  node~ : String,
+  param~ : String,
+  value~ : String,
 ) -> LoweredGraphEdit? {
-  if !is_number_text(new_number) {
+  if !is_number_text(value) {
     return None
   }
-  let node = match self.find_node(binding) {
-    Some(node) => node
+  let target_node = match self.find_node(node) {
+    Some(n) => n
     None => return None
   }
-  let param = match find_param(node, parameter) {
+  let target_param = match find_param(target_node, param) {
     Some(param) => param
     None => return None
   }
   let token = match
-    first_token_with_role(param.value_tokens, NumericParameter) {
+    first_token_with_role(target_param.value_tokens, NumericParameter) {
     Some(token) => token
     None => return None
   }
-  lowered_from_replacements(self.source(), [
-    replacement_for_token(token, new_number),
-  ])
+  lowered_from_replacements(self.source(), [replacement_for_token(token, value)])
 }
 
 ///|
 /// Lower a rename by replacing the binding token and every input-reference token
 /// that points at the old binding. Multi-range edits are represented directly
 /// in `change_set()`.
-pub fn GraphDoc::lower_rename_node_binding(
+pub fn GraphDoc::rename_node(
   self : GraphDoc,
-  old_name : String,
-  new_name : String,
+  from~ : String,
+  to~ : String,
 ) -> LoweredGraphEdit? {
-  if old_name == new_name || !is_identifier_text(new_name) {
+  if from == to || !is_identifier_text(to) {
     return None
   }
-  if self.find_node(new_name) is Some(_) {
+  if self.find_node(to) is Some(_) {
     return None
   }
   let replacements : Array[SourceReplacement] = []
   let mut found_binding = false
   for node in self.nodes() {
-    if node.binding == old_name {
+    if node.binding == from {
       found_binding = true
-      replacements.push(replacement_for_token(node.binding_token, new_name))
+      replacements.push(replacement_for_token(node.binding_token, to))
     }
     for param in node.params {
       if param.value_kind == InputRef {
         for token in param.value_tokens {
-          if token.role == InputReference && token.text == old_name {
-            replacements.push(replacement_for_token(token, new_name))
+          if token.role == InputReference && token.text == from {
+            replacements.push(replacement_for_token(token, to))
           }
         }
       }
@@ -375,15 +373,15 @@ pub fn GraphDoc::lower_rename_node_binding(
 ///|
 /// Lower an edge insertion by adding an `input: <binding>` argument before the
 /// constructor call's closing parenthesis.
-pub fn GraphDoc::lower_add_connection(
+pub fn GraphDoc::add_connection(
   self : GraphDoc,
-  binding : String,
-  input_ref : String,
+  target~ : String,
+  source~ : String,
 ) -> LoweredGraphEdit? {
-  if !is_identifier_text(input_ref) || self.find_node(input_ref) is None {
+  if !is_identifier_text(source) || self.find_node(source) is None {
     return None
   }
-  let node = match self.find_node(binding) {
+  let node = match self.find_node(target) {
     Some(node) => node
     None => return None
   }
@@ -391,7 +389,7 @@ pub fn GraphDoc::lower_add_connection(
     return None
   }
   let prefix = if node.connection_separator { ", " } else { "" }
-  let text = prefix + "input: " + input_ref
+  let text = prefix + "input: " + source
   lowered_from_replacements(self.source(), [
     SourceReplacement(
       start=node.argument_insert_offset,
@@ -404,22 +402,22 @@ pub fn GraphDoc::lower_add_connection(
 ///|
 /// Lower an edge removal by deleting the matching input-reference parameter from
 /// the target binding's constructor call.
-pub fn GraphDoc::lower_remove_connection(
+pub fn GraphDoc::remove_connection(
   self : GraphDoc,
-  binding : String,
-  parameter : String,
-  input_ref : String,
+  target~ : String,
+  param~ : String,
+  source~ : String,
 ) -> LoweredGraphEdit? {
-  if !is_identifier_text(parameter) ||
-    !is_identifier_text(input_ref) ||
-    self.find_node(input_ref) is None {
+  if !is_identifier_text(param) ||
+    !is_identifier_text(source) ||
+    self.find_node(source) is None {
     return None
   }
-  let node = match self.find_node(binding) {
+  let node = match self.find_node(target) {
     Some(node) => node
     None => return None
   }
-  let index = match connection_param_index(node.params, parameter, input_ref) {
+  let index = match connection_param_index(node.params, param, source) {
     Some(index) => index
     None => return None
   }
@@ -433,17 +431,17 @@ pub fn GraphDoc::lower_remove_connection(
 
 ///|
 /// Lower a new graph node insertion by appending a fresh binding line.
-pub fn GraphDoc::lower_insert_node_binding(
+pub fn GraphDoc::add_node(
   self : GraphDoc,
-  binding : String,
-  constructor_name : String,
+  name~ : String,
+  kind~ : String,
 ) -> LoweredGraphEdit? {
-  if !is_identifier_text(binding) ||
-    !is_identifier_text(constructor_name) ||
-    self.find_node(binding) is Some(_) {
+  if !is_identifier_text(name) ||
+    !is_identifier_text(kind) ||
+    self.find_node(name) is Some(_) {
     return None
   }
-  let line = binding + " = " + constructor_name + "()"
+  let line = name + " = " + kind + "()"
   let insert_text = if self.source().length() == 0 ||
     self.source().has_suffix("\n") {
     line
@@ -458,15 +456,3 @@ pub fn GraphDoc::lower_insert_node_binding(
     ),
   ])
 }
-
-///|
-pub extend LoweredGraphEdit with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend LoweredGraphEdit with Eq::{equal, not_equal}
-
-///|
-pub extend SourceReplacement with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SourceReplacement with Eq::{equal, not_equal}

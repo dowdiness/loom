@@ -73,15 +73,14 @@ fn assert_delimiter_incremental_projection_parity(
   }
 
   let role_parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
-  let role_attachment = @roles.attach(role_parser)
+  let role_view = role_parser.view(@roles.project, label="markdown_role_spans")
+  defer role_view.detach()
   apply_test_edit(role_parser, edit, updated)
-  guard role_attachment.spans() == fresh_roles else {
-    role_attachment.dispose()
+  guard role_view.current() == fresh_roles else {
     fail(
-      "expected attached delimiter roles to match a fresh projection: " + label,
+      "expected live delimiter role view to match a fresh projection: " + label,
     )
   }
-  role_attachment.dispose()
 }
 
 ///|

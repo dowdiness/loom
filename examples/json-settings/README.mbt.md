@@ -13,7 +13,7 @@ three rules the grammar cannot —
 
 ## What this example demonstrates
 
-- **Parser-owned semantic layer.** `SettingsAttachment` attaches one
+- **Parser-owned semantic layer.** `LiveSettings` attaches one
   `@reactive.SemanticWatch` to `@reactive.ReactiveParser`. The callback consumes
   the previous accepted model, the new `@loom.ParseSnapshot`, and the
   `@reactive.SourceTransition` between them, performs parser-diagnostic gating and the real
@@ -41,27 +41,29 @@ three rules the grammar cannot —
 ## Public API
 
 ```mbt nocheck
-pub fn SettingsAttachment::SettingsAttachment(
-  @diagnostic.SourceId,
+pub fn LiveSettings::LiveSettings(
   String,
-) -> SettingsAttachment
-pub fn SettingsAttachment::state(Self) -> SettingsState
-pub fn SettingsAttachment::current_result(Self) -> Result[SettingsDoc, String]
-pub fn SettingsAttachment::last_good(Self) -> SettingsDoc?
-pub fn SettingsAttachment::apply_changes(
+  source_id~ : @diagnostic.SourceId = @loom.default_source_id,
+) -> LiveSettings
+pub fn LiveSettings::state(Self) -> SettingsState
+
+pub fn LiveSettings::apply_changes(
   Self,
   @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch
-pub fn SettingsAttachment::replace_source(Self, String) -> Unit
-pub fn SettingsAttachment::dispose(Self) -> Unit
+pub fn LiveSettings::replace_source(Self, String) -> Unit
+
+pub(all) enum SettingsRejection {
+  Parser(@loom.DiagnosticSet)
+  Projection(ReadOnlyArray[String])
+}
 
 pub enum SettingsState {
-  Current
-  ParserBlocked
-  ProjectionBlocked
+  Current(SettingsDoc)
+  Rejected(reason~ : SettingsRejection, last_good~ : SettingsDoc?)
 }
 pub struct Setting { id : String; key : String; value : Double } // read-only fields
-pub struct SettingsDoc { /* settings() -> Array[Setting] */ }
+pub struct SettingsDoc { /* settings() -> ReadOnlyArray[Setting] */ }
 ```
 
 Full signatures: [`pkg.generated.mbti`](pkg.generated.mbti).
@@ -72,13 +74,12 @@ Full signatures: [`pkg.generated.mbti`](pkg.generated.mbti).
 ///|
 test "valid settings object is Current" {
   let source_id = @diagnostic.SourceId("json-settings-readme-valid")
-  let settings = @json-settings.SettingsAttachment::SettingsAttachment(
-    source_id, "{\"gain\":1,\"cutoff\":2}",
+  let settings = @json-settings.LiveSettings::LiveSettings(
+    "{\"gain\":1,\"cutoff\":2}",
+    source_id~,
   )
-  inspect(settings.state(), content="Current")
-  let doc = match settings.current_result() {
-    Ok(doc) => doc
-    Err(_) => abort("expected Ok")
+  guard settings.state() is Current(doc) else {
+    abort("expected Current settings state")
   }
   inspect(doc.settings().length(), content="2")
 }
@@ -90,13 +91,15 @@ test "valid settings object is Current" {
 ///|
 test "malformed input retains the last good document" {
   let source_id = @diagnostic.SourceId("json-settings-readme-parser-retention")
-  let settings = @json-settings.SettingsAttachment::SettingsAttachment(
-    source_id, "{\"gain\":1}",
+  let settings = @json-settings.LiveSettings::LiveSettings(
+    "{\"gain\":1}",
+    source_id~,
   )
   settings.replace_source("{\"gain\":}") // syntactically broken
-  inspect(settings.state(), content="ParserBlocked")
-  inspect(settings.current_result() is Err(_), content="true")
-  inspect(settings.last_good() is Some(_), content="true")
+  inspect(
+    settings.state() is Rejected(reason=Parser(_), last_good=Some(_)),
+    content="true",
+  )
 }
 ```
 
@@ -108,12 +111,15 @@ test "projection-invalid input retains the last good document" {
   let source_id = @diagnostic.SourceId(
     "json-settings-readme-projection-retention",
   )
-  let settings = @json-settings.SettingsAttachment::SettingsAttachment(
-    source_id, "{\"gain\":1}",
+  let settings = @json-settings.LiveSettings::LiveSettings(
+    "{\"gain\":1}",
+    source_id~,
   )
   settings.replace_source("{\"gain\":\"loud\"}") // parses, but value is not a number
-  inspect(settings.state(), content="ProjectionBlocked")
-  inspect(settings.last_good() is Some(_), content="true")
+  inspect(
+    settings.state() is Rejected(reason=Projection(_), last_good=Some(_)),
+    content="true",
+  )
 }
 ```
 
@@ -123,12 +129,13 @@ test "projection-invalid input retains the last good document" {
 ///|
 test "recovery after a failure returns to Current" {
   let source_id = @diagnostic.SourceId("json-settings-readme-recovery")
-  let settings = @json-settings.SettingsAttachment::SettingsAttachment(
-    source_id, "{\"gain\":1}",
+  let settings = @json-settings.LiveSettings::LiveSettings(
+    "{\"gain\":1}",
+    source_id~,
   )
   settings.replace_source("{\"gain\":}") // fail
   settings.replace_source("{\"gain\":5}") // recover
-  inspect(settings.state(), content="Current")
+  inspect(settings.state() is Current(_), content="true")
 }
 ```
 

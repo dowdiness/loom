@@ -19,16 +19,6 @@ fn ok_doc(
 }
 
 ///|
-fn ok_current(
-  result : Result[@graph-dsl.GraphDoc, String],
-) -> @graph-dsl.GraphDoc {
-  match result {
-    Ok(doc) => doc
-    Err(message) => abort("expected current graph doc, got: " + message)
-  }
-}
-
-///|
 fn ok_lowered(
   edit : @graph-dsl.LoweredGraphEdit?,
 ) -> @graph-dsl.LoweredGraphEdit {
@@ -106,7 +96,9 @@ test "projection exposes explicit token roles with source ranges" {
 test "lower numeric parameter to one exact ChangeSet and preserve neighboring ranges" {
   let source_id = @diagnostic.SourceId("graph-lower-numeric")
   let doc = ok_doc(@graph-dsl.project_graph_source(source_id, SAMPLE_SOURCE))
-  let lowered = ok_lowered(doc.lower_set_numeric("osc", "freq", "880"))
+  let lowered = ok_lowered(
+    doc.set_number(node="osc", param="freq", value="880"),
+  )
   @debug.assert_eq(lowered.replacements().length(), 1)
   @debug.assert_eq(lowered.replacements()[0].start(), 17)
   @debug.assert_eq(lowered.replacements()[0].old_len(), 3)
@@ -126,16 +118,19 @@ test "lower numeric parameter to one exact ChangeSet and preserve neighboring ra
 ///|
 test "rename binding lowers to multi-range ChangeSet applied directly to attachment" {
   let source_id = @diagnostic.SourceId("graph-rename-binding")
-  let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let before = ok_current(attachment.current_result())
+  let attachment = @graph-dsl.LiveGraph(SAMPLE_SOURCE, source_id~)
+  guard attachment.state() is Current(before) else {
+    abort("expected initial Current graph state")
+  }
   let filter_id = node_id(before, "filter")
-  let lowered = ok_lowered(before.lower_rename_node_binding("osc", "lfo"))
+  let lowered = ok_lowered(before.rename_node(from="osc", to="lfo"))
   @debug.assert_eq(lowered.replacements().length(), 2)
   @debug.assert_eq(lowered.replacements()[0].start(), 0)
   @debug.assert_eq(lowered.replacements()[1].start(), 70)
   attachment.apply_changes(lowered.change_set())
-  inspect(attachment.state(), content="Current")
-  let renamed = ok_current(attachment.current_result())
+  guard attachment.state() is Current(renamed) else {
+    abort("expected renamed Current graph state")
+  }
   @debug.assert_eq(node_id(renamed, "filter"), filter_id)
   @debug.assert_eq(triples(renamed.tokens_for_role(NodeBindingName)), [
     ("lfo", 0, 3),
@@ -151,7 +146,7 @@ test "add connection lowers to insertion before call close paren" {
   let source_id = @diagnostic.SourceId("graph-add-connection")
   let source = "osc = sine(freq: 440Hz)\nmeter = scope()"
   let doc = ok_doc(@graph-dsl.project_graph_source(source_id, source))
-  let lowered = ok_lowered(doc.lower_add_connection("meter", "osc"))
+  let lowered = ok_lowered(doc.add_connection(target="meter", source="osc"))
   @debug.assert_eq(lowered.replacements().length(), 1)
   @debug.assert_eq(lowered.replacements()[0].start(), 38)
   @debug.assert_eq(lowered.replacements()[0].old_len(), 0)
@@ -172,7 +167,7 @@ fn assert_remove_connection_source(
 ) -> Unit raise {
   let doc = ok_doc(@graph-dsl.project_graph_source(source_id, source))
   let lowered = ok_lowered(
-    doc.lower_remove_connection("target", "input", "osc"),
+    doc.remove_connection(target="target", param="input", source="osc"),
   )
   @debug.assert_eq(lowered.replacements().length(), 1)
   @debug.assert_eq(lowered.replacements()[0].new_text(), "")
@@ -246,7 +241,7 @@ test "remove connection preserves non-matching input-reference parameters" {
   let source = "osc = sine()\nlfo = sine()\ntarget = blend(input: osc, from: lfo)"
   let doc = ok_doc(@graph-dsl.project_graph_source(source_id, source))
   let lowered = ok_lowered(
-    doc.lower_remove_connection("target", "input", "osc"),
+    doc.remove_connection(target="target", param="input", source="osc"),
   )
   @debug.assert_eq(
     lowered.new_source(),
@@ -265,7 +260,7 @@ test "remove connection preserves non-matching input-reference parameters" {
 test "insert new node binding lowers to append insertion" {
   let source_id = @diagnostic.SourceId("graph-insert-node")
   let doc = ok_doc(@graph-dsl.project_graph_source(source_id, SAMPLE_SOURCE))
-  let lowered = ok_lowered(doc.lower_insert_node_binding("reverb", "plate"))
+  let lowered = ok_lowered(doc.add_node(name="reverb", kind="plate"))
   @debug.assert_eq(lowered.replacements().length(), 1)
   @debug.assert_eq(lowered.replacements()[0].start(), SAMPLE_SOURCE.length())
   @debug.assert_eq(lowered.replacements()[0].old_len(), 0)
@@ -284,15 +279,20 @@ test "insert new node binding lowers to append insertion" {
 test "lowering rejects edits that would generate invalid graph source" {
   let source_id = @diagnostic.SourceId("graph-reject-invalid-lowering")
   let doc = ok_doc(@graph-dsl.project_graph_source(source_id, SAMPLE_SOURCE))
-  assert_true(doc.lower_set_numeric("osc", "freq", "880Hz") is None)
-  assert_true(doc.lower_rename_node_binding("osc", "bad name") is None)
-  assert_true(doc.lower_rename_node_binding("osc", "filter") is None)
-  assert_true(doc.lower_add_connection("filter", "osc") is None)
-  assert_true(doc.lower_add_connection("filter", "missing") is None)
-  assert_true(doc.lower_remove_connection("filter", "input", "missing") is None)
-  assert_true(doc.lower_remove_connection("filter", "cutoff", "osc") is None)
-  assert_true(doc.lower_insert_node_binding("osc", "plate") is None)
-  assert_true(doc.lower_insert_node_binding("bad name", "plate") is None)
+  assert_true(doc.set_number(node="osc", param="freq", value="880Hz") is None)
+  assert_true(doc.rename_node(from="osc", to="bad name") is None)
+  assert_true(doc.rename_node(from="osc", to="filter") is None)
+  assert_true(doc.add_connection(target="filter", source="osc") is None)
+  assert_true(doc.add_connection(target="filter", source="missing") is None)
+  assert_true(
+    doc.remove_connection(target="filter", param="input", source="missing")
+    is None,
+  )
+  assert_true(
+    doc.remove_connection(target="filter", param="cutoff", source="osc") is None,
+  )
+  assert_true(doc.add_node(name="osc", kind="plate") is None)
+  assert_true(doc.add_node(name="bad name", kind="plate") is None)
 }
 
 ///|
@@ -311,7 +311,9 @@ test "public accessors return immutable ReadOnlyArray sequences" {
   let value_tokens : ReadOnlyArray[@graph-dsl.GraphToken] = params[0].value_tokens()
   assert_true(value_tokens.length() > 0)
 
-  let lowered = ok_lowered(doc.lower_set_numeric("osc", "freq", "880"))
+  let lowered = ok_lowered(
+    doc.set_number(node="osc", param="freq", value="880"),
+  )
   let replacements : ReadOnlyArray[@graph-dsl.SourceReplacement] = lowered.replacements()
   @debug.assert_eq(replacements.length(), 1)
 }
@@ -319,35 +321,44 @@ test "public accessors return immutable ReadOnlyArray sequences" {
 ///|
 test "attachment retains last good projection across parser and projection failures" {
   let source_id = @diagnostic.SourceId("graph-attachment-last-good")
-  let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  inspect(attachment.state(), content="Current")
-  @debug.assert_eq(attachment.diagnostics(), [])
-  let good = ok_current(attachment.current_result())
+  let attachment = @graph-dsl.LiveGraph(SAMPLE_SOURCE, source_id~)
+  guard attachment.state() is Current(good) else {
+    abort("expected initial Current graph state")
+  }
 
   attachment.replace_source("osc = sine(freq: )")
-  inspect(attachment.state(), content="ParserBlocked")
-  assert_true(!attachment.diagnostics().is_empty())
-  assert_true(attachment.current_result() is Err(_))
-  assert_true(attachment.last_good() == Some(good))
+  guard attachment.state()
+    is Rejected(reason=Parser(diagnostics), last_good=retained) else {
+    fail("expected Parser rejection")
+  }
+  assert_true(!diagnostics.is_empty())
+  assert_true(retained == Some(good))
 
   attachment.replace_source("osc = sine(input: missing)")
-  inspect(attachment.state(), content="ProjectionBlocked")
-  assert_true(!attachment.diagnostics().is_empty())
-  assert_true(attachment.current_result() is Err(_))
-  assert_true(attachment.last_good() == Some(good))
+  guard attachment.state()
+    is Rejected(reason=Projection(messages), last_good=retained) else {
+    fail("expected Projection rejection")
+  }
+  assert_true(!messages.is_empty())
+  assert_true(retained == Some(good))
 }
 
 ///|
 test "attachment apply_changes preserves node identity for unchanged graph nodes" {
   let source_id = @diagnostic.SourceId("graph-attachment-identity")
-  let attachment = @graph-dsl.GraphAttachment(source_id, SAMPLE_SOURCE)
-  let before = ok_current(attachment.current_result())
+  let attachment = @graph-dsl.LiveGraph(SAMPLE_SOURCE, source_id~)
+  guard attachment.state() is Current(before) else {
+    abort("expected initial Current graph state")
+  }
   let osc_id = node_id(before, "osc")
   let filter_id = node_id(before, "filter")
-  let lowered = ok_lowered(before.lower_set_numeric("osc", "freq", "880"))
+  let lowered = ok_lowered(
+    before.set_number(node="osc", param="freq", value="880"),
+  )
   attachment.apply_changes(lowered.change_set())
-  inspect(attachment.state(), content="Current")
-  let after = ok_current(attachment.current_result())
+  guard attachment.state() is Current(after) else {
+    abort("expected updated Current graph state")
+  }
   @debug.assert_eq(node_id(after, "osc"), osc_id)
   @debug.assert_eq(node_id(after, "filter"), filter_id)
 }

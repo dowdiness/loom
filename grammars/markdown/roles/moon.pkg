@@ -1,13 +1,12 @@
 import {
-  "dowdiness/incr",
-  "dowdiness/loom/reactive",
   "dowdiness/markdown/syntax",
   "dowdiness/seam",
-  "moonbitlang/core/debug",
 }
 
 import {
   "dowdiness/diagnostic",
+  "dowdiness/loom/reactive",
   "dowdiness/markdown/cst",
   "dowdiness/text_change",
+  "moonbitlang/core/debug",
 } for "test"

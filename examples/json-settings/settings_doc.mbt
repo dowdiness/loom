@@ -4,7 +4,7 @@
 // Each `Setting` carries a stable public identity (`id`) that survives edits and
 // malformed intermediate input, so a downstream authoring UI can keep widget
 // state attached to a setting across reparses. The identity policy itself lives
-// in `settings_attachment.mbt`; this file is only the value vocabulary.
+// in `live_settings.mbt`; this file is only the value vocabulary.
 
 ///|
 /// One key→number entry with a stable public identity.
@@ -36,32 +36,18 @@ pub fn Setting::Setting(
 /// A successfully projected settings document: the ordered settings of a flat,
 /// number-valued JSON object with unique keys.
 ///
-/// The backing array is private; `settings()` hands back a defensive copy so a
-/// caller cannot mutate the committed last-good document in place.
 #derive(Eq, Debug)
 pub struct SettingsDoc {
-  priv settings : Array[Setting]
+  priv settings : ReadOnlyArray[Setting]
 }
 
 ///|
-pub fn SettingsDoc::SettingsDoc(settings : Array[Setting]) -> SettingsDoc {
-  { settings: settings.copy(), }
+pub fn SettingsDoc::SettingsDoc(settings : ArrayView[Setting]) -> SettingsDoc {
+  { settings: ReadOnlyArray::from_iter(settings.iter()), }
 }
 
 ///|
-/// The settings in document order (a defensive copy).
-pub fn SettingsDoc::settings(self : SettingsDoc) -> Array[Setting] {
-  self.settings.copy()
+/// The settings in document order (immutable, zero-copy).
+pub fn SettingsDoc::settings(self : SettingsDoc) -> ReadOnlyArray[Setting] {
+  self.settings
 }
-
-///|
-pub extend Setting with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend Setting with Eq::{equal, not_equal}
-
-///|
-pub extend SettingsDoc with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend SettingsDoc with Eq::{equal, not_equal}

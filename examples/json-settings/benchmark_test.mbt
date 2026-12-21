@@ -21,7 +21,7 @@ test "benchmark: settings attachment incremental value edit (50 keys)" (
 ) {
   let source_id = @diagnostic.SourceId("json-settings-bench-edit-50")
   let source = make_settings_json(50)
-  let attachment = @json-settings.SettingsAttachment(source_id, source)
+  let attachment = @json-settings.LiveSettings(source, source_id~)
   let mut toggle = false
   b.bench(fn() {
     let repl = if toggle { "0" } else { "9" }

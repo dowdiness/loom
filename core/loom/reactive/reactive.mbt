@@ -98,7 +98,7 @@ struct ReactiveParser {
   snapshot_input : @cells.Input[@loom.ParseSnapshot]
   snapshot_view : @cells.Derived[@loom.ParseSnapshot]
   source_view : @cells.Derived[String]
-  syntax_view : @cells.Derived[@seam.SyntaxNode]
+  mut syntax_view : @cells.Derived[@seam.SyntaxNode]
   diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
   mut history_base_revision : Int32
   history : @deque.Deque[@text_change.ChangeSet]
@@ -186,6 +186,14 @@ pub fn ReactiveParser::source(self : ReactiveParser) -> @cells.Derived[String] {
 pub fn ReactiveParser::syntax_tree(
   self : ReactiveParser,
 ) -> @cells.Derived[@seam.SyntaxNode] {
+  if self.syntax_view.is_disposed() {
+    let snapshot_input = self.snapshot_input
+    self.syntax_view = @incr.Derived(
+      self.rt,
+      () => snapshot_input.get().syntax,
+      label="loom_syntax_view",
+    )
+  }
   self.syntax_view
 }
 
@@ -238,7 +246,7 @@ pub fn[Ast : Eq] ReactiveParser::derive_ast(
   self : ReactiveParser,
   algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast,
 ) -> @cells.Derived[Ast] {
-  let syntax_view = self.syntax_view
+  let syntax_view = self.syntax_tree()
   let fold = @loom.CstFold(algebra)
   @incr.Derived(
     self.rt,

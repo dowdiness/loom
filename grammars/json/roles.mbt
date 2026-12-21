@@ -118,10 +118,10 @@ pub impl ToJson for JsonRoleSpanExport with fn to_json(self) -> Json {
 
 ///|
 /// Convert typed JSON role spans to the editor-neutral export shape.
-pub fn export_json_role_spans(
-  spans : Array[JsonRoleSpan],
+pub fn export_roles(
+  spans : ArrayView[JsonRoleSpan],
 ) -> Array[JsonRoleSpanExport] {
-  spans.map(fn(span) { span.to_export() })
+  spans.iter().map(span => span.to_export()).to_array()
 }
 
 ///|
@@ -176,27 +176,6 @@ fn json_role_spans_iter(node : @seam.SyntaxNode) -> Iter[JsonRoleSpan] {
 /// Whitespace and EOF are intentionally omitted. String tokens that are direct
 /// children of `MemberNode` become `PropertyKey`; string tokens elsewhere become
 /// `StringValue`.
-pub fn project_json_roles(syntax : @seam.SyntaxNode) -> Array[JsonRoleSpan] {
-  json_role_spans_iter(syntax).to_array()
+pub fn roles(syntax : @seam.SyntaxNode) -> ReadOnlyArray[JsonRoleSpan] {
+  ReadOnlyArray::from_iter(json_role_spans_iter(syntax))
 }
-
-///|
-pub extend JsonRole with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend JsonRole with Eq::{equal, not_equal}
-
-///|
-pub extend JsonRoleSpan with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend JsonRoleSpan with Eq::{equal, not_equal}
-
-///|
-pub extend JsonRoleSpanExport with @moonbitlang/core/debug.Debug::{to_repr}
-
-///|
-pub extend JsonRoleSpanExport with Eq::{equal, not_equal}
-
-///|
-pub extend JsonRoleSpanExport with ToJson::{to_json}
