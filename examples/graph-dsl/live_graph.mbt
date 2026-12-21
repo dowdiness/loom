@@ -21,62 +21,60 @@ pub enum GraphState {
 }
 
 ///|
-fn reconcile_graph(
-  previous : GraphModel?,
-  parsed : RawGraphProjection,
-  edits : @reactive.EditHistory,
-) -> GraphModel {
-  let leaves = parsed.nodes.map(raw_node_to_leaf)
-  let pool = match previous {
-    Some(model) =>
-      @projection.StringIdPool(format=make_node_id, baseline=model.baseline)
-    None => @projection.StringIdPool(format=make_node_id)
-  }
-  let allocate = (leaf : @projection.LeafSpan) => pool.allocate(leaf)
-  let next_baseline = match (previous, edits) {
-    (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
-    // Ordered edit history: project each binding's range step by step.
-    (Some(model), Recorded(edits)) =>
-      model.baseline.follow_edits(edits, to=leaves[:], allocate~)
-    // History lost (replace_source or more than 256 unaccepted edits): old
-    // positions are meaningless, so match by binding name alone. A name that
-    // appears more than once on either side is ambiguous and gets a fresh ID
-    // instead of inheriting a possibly deleted node's ID.
-    (Some(model), Lost) =>
-      model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
-  }
-  {
-    doc: build_doc_from_baseline(parsed, next_baseline),
-    baseline: next_baseline,
-  }
-}
-
-///|
-fn evaluate_graph(
+/// Judge one parsed snapshot: reject parser or projection failures, otherwise
+/// build the graph model, carrying node IDs over from the last accepted one.
+fn analyze_graph(
   candidate : @reactive.Candidate[GraphModel],
 ) -> @reactive.Verdict[GraphModel, GraphRejection] {
   let snapshot = candidate.snapshot
   guard snapshot.diagnostics.is_empty() else {
-    return Reject(Parser(snapshot.diagnostics))
+    Reject(Parser(snapshot.diagnostics))
   }
   match project_graph_raw(snapshot.source, snapshot.syntax) {
     Err(messages) =>
       Reject(Projection(ReadOnlyArray::from_iter(messages.iter())))
-    Ok(parsed) =>
+    Ok(raw) =>
       Accept(
-        reconcile_graph(
-          candidate.last_accepted.map(accepted => accepted.model),
-          parsed,
-          candidate.edits,
+        build_graph_model(
+          raw,
+          previous=candidate.last_accepted.map(accepted => accepted.model),
+          edits=candidate.edits,
         ),
       )
   }
 }
 
 ///|
+fn build_graph_model(
+  raw : RawGraphProjection,
+  previous~ : GraphModel?,
+  edits~ : @reactive.EditHistory,
+) -> GraphModel {
+  let leaves = raw.nodes.map(RawGraphNode::to_leaf)
+  let pool = @projection.StringIdPool(
+    format=make_node_id,
+    baseline?=previous.map(model => model.baseline),
+  )
+  let allocate = (leaf : @projection.LeafSpan) => pool.allocate(leaf)
+  let baseline = match (previous, edits) {
+    (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
+    // Recorded edits: follow each binding's range through them.
+    (Some(model), Recorded(edits)) =>
+      model.baseline.follow_edits(edits, to=leaves[:], allocate~)
+    // History lost (replace_source, or more than 256 edits since the last
+    // acceptance): old positions say nothing, so match by binding name alone.
+    // A name that appears more than once on either side is ambiguous and gets
+    // a fresh ID instead of inheriting a possibly deleted node's ID.
+    (Some(model), Lost) =>
+      model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
+  }
+  { doc: build_doc_from_baseline(raw, baseline), baseline, }
+}
+
+///|
 pub struct LiveGraph {
   priv parser : @reactive.ReactiveParser
-  priv watch : @reactive.LastGood[GraphModel, GraphRejection]
+  priv graph : @reactive.LastGood[GraphModel, GraphRejection]
 }
 
 ///|
@@ -89,16 +87,16 @@ pub fn LiveGraph::LiveGraph(
     graph_language,
     source_id~,
   )
-  let watch = parser.keep_last_good(evaluate_graph)
-  { parser, watch, }
+  let graph = parser.keep_last_good(analyze_graph)
+  { parser, graph, }
 }
 
 ///|
 /// Latest graph observation, retaining `last_good` across rejections.
 pub fn LiveGraph::state(self : LiveGraph) -> GraphState {
-  // Read the cached state without touching the parser's `@incr.Runtime`,
-  // so callers inside another reactive runtime do not trigger a cross-runtime read.
-  match self.watch.state() {
+  // `LastGood::state` returns settled state without reading the parser's
+  // `@incr.Runtime`, so callers inside another reactive runtime can call this.
+  match self.graph.state() {
     @reactive.ModelState::Accepted(accepted) => Current(accepted.model.doc)
     @reactive.ModelState::Rejected(reason~, last_accepted~, ..) =>
       Rejected(reason~, last_good=last_accepted.map(a => a.model.doc))
