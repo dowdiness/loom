@@ -707,9 +707,9 @@ test "LastGood analyzes once on attach and once per edit, never on reads" {
 ///|
 test "LastGood keeps recorded edits across more than 256 accepted edits without reads" {
   let rp = @reactive.ReactiveParser("a", word_lang)
-  let seen : Array[@reactive.EditHistory] = []
+  let seen : Array[@reactive.Candidate[String]] = []
   let watch = rp.keep_last_good(candidate => {
-    seen.push(candidate.edits)
+    seen.push(candidate)
     accept_words(candidate)
   })
   let first = rp.current_snapshot()
@@ -722,12 +722,23 @@ test "LastGood keeps recorded edits across more than 256 accepted edits without 
     snapshots.push(rp.current_snapshot())
   }
   // One initial analysis, then one per edit, each relative to the previous
-  // acceptance by exactly the edit that was applied.
+  // acceptance by exactly the edit that was applied, and replayable from it.
   assert_eq(seen.length(), 301)
-  assert_true(seen[0] is Recorded([]))
+  assert_true(seen[0].edits is Recorded([]) && seen[0].last_accepted is None)
   for i in 1..<seen.length() {
-    guard seen[i] is Recorded(edits) else { fail("edit \{i} lost its history") }
+    let candidate = seen[i]
+    guard candidate.edits is Recorded(edits) else {
+      fail("edit \{i} lost its history")
+    }
     assert_eq(edits.to_owned(), [applied[i - 1]])
+    guard candidate.last_accepted is Some(previous) else {
+      fail("edit \{i} has no previous acceptance")
+    }
+    assert_eq(previous.snapshot.revision, candidate.snapshot.revision - 1)
+    assert_eq(
+      edits[0].apply(previous.snapshot.source),
+      candidate.snapshot.source,
+    )
   }
   assert_true(watch.state() is Accepted(_))
   // A direct query across all 300 edits reaches past the bound...
@@ -817,21 +828,30 @@ test "LastGood::detach freezes state and the last detach stops recording" {
   rp.replace_source("a")
   assert_eq((first_runs, middle_runs, last_runs), (3, 2, 3))
   assert_eq(middle.state(), middle_frozen)
+  let recorded_from = rp.current_snapshot()
+  append(rp, " z")
+  let recorded_to = rp.current_snapshot()
+  assert_true(
+    rp.edits_between(from=recorded_from, to=recorded_to) is Recorded([_]),
+  )
   first.detach()
   last.detach()
   last.detach() // detaching twice is harmless
   let first_frozen = first.state()
   assert_true(first_frozen is Accepted(_))
-  // With no handle attached, edits run no analysis and are not recorded.
+  // The last detach discards what was recorded...
+  assert_true(rp.edits_between(from=recorded_from, to=recorded_to) is Lost)
+  // ...and with no handle attached, edits run no analysis and are not
+  // recorded, even without a replacement in between.
   let unrecorded_from = rp.current_snapshot()
   append(rp, " b")
-  rp.replace_source("a b c")
-  append(rp, " d")
-  assert_eq((first_runs, middle_runs, last_runs), (3, 2, 3))
-  assert_eq(first.state(), first_frozen)
   assert_true(
     rp.edits_between(from=unrecorded_from, to=rp.current_snapshot()) is Lost,
   )
+  rp.replace_source("a b c")
+  append(rp, " d")
+  assert_eq((first_runs, middle_runs, last_runs), (4, 2, 4))
+  assert_eq(first.state(), first_frozen)
   // Re-attaching records only new history.
   let before_reattach = rp.current_snapshot()
   let mut seen : @reactive.EditHistory = Lost
@@ -852,17 +872,18 @@ test "LastGood::detach freezes state and the last detach stops recording" {
 ///|
 test "LastGood state is complete before reactive listeners run" {
   let rp = @reactive.ReactiveParser("a", word_lang)
-  let mut sibling_revision_during_analysis : Int32 = -1
-  let sibling_ref : Ref[@reactive.LastGood[String, String]?] = Ref(None)
+  let candidates : Array[(Int32, String)] = []
   let watch = rp.keep_last_good(candidate => {
-    if sibling_ref.val is Some(sibling) {
-      // Siblings still show the previous completed observation.
-      sibling_revision_during_analysis = analyzed_revision(sibling.state())
-    }
+    candidates.push((candidate.snapshot.revision, candidate.snapshot.source))
     accept_words(candidate)
   })
-  let sibling = rp.keep_last_good(accept_words)
-  sibling_ref.val = Some(sibling)
+  let mut first_revision_seen_by_second : Int32 = -1
+  let sibling = rp.keep_last_good(candidate => {
+    // `watch` was analyzed first, but its new state is not published until
+    // every handle has been analyzed.
+    first_revision_seen_by_second = analyzed_revision(watch.state())
+    accept_words(candidate)
+  })
   let observed : Array[(Int32, Int32, Int32, Bool)] = []
   ignore(
     rp
@@ -880,7 +901,7 @@ test "LastGood state is complete before reactive listeners run" {
   )
   let before = rp.current_snapshot().revision
   append(rp, " b")
-  assert_eq(sibling_revision_during_analysis, before)
+  assert_eq(first_revision_seen_by_second, before)
   append(rp, "1")
   assert_eq(observed, [
     (before + 1, before + 1, before + 1, true),
@@ -892,7 +913,9 @@ test "LastGood state is complete before reactive listeners run" {
   .runtime()
   .batch(() => {
     append(rp, "1")
+    assert_eq(candidates.last(), Some((before + 3, "a b11")))
     rp.replace_source("x y")
+    assert_eq(candidates.last(), Some((before + 4, "x y")))
   })
   guard watch.state() is Accepted(accepted) else { fail("expected Accepted") }
   assert_eq(accepted.model, "x y")
@@ -1003,6 +1026,55 @@ test "panic reactive listener editing the settling parser aborts" {
     }),
   )
   try! append(rp, " b")
+}
+
+///|
+test "ReactiveParser::edits_between covers interior, reversed and retained ranges" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let mut captured : @reactive.EditHistory = Lost
+  let _ = rp.keep_last_good(candidate => {
+    captured = candidate.edits
+    accept_words(candidate)
+  })
+  let snapshots = [rp.current_snapshot()]
+  let applied : Array[ChangeSet] = []
+  for word in [" b", " c", " d"] {
+    let edit = append_edit(rp.current_snapshot().source.length(), word)
+    rp.apply_changes(edit)
+    applied.push(edit)
+    snapshots.push(rp.current_snapshot())
+  }
+  // A strict interior range.
+  guard rp.edits_between(from=snapshots[1], to=snapshots[2]) is Recorded(edits) else {
+    fail("expected recorded edits")
+  }
+  assert_eq(edits.to_owned(), [applied[1]])
+  // Reversed endpoints are not a history.
+  assert_true(rp.edits_between(from=snapshots[2], to=snapshots[1]) is Lost)
+  // A history handed out earlier survives the log being reset.
+  guard captured is Recorded(last_edits) else {
+    fail("expected recorded edits")
+  }
+  rp.replace_source("e")
+  assert_eq(last_edits.to_owned(), [applied[2]])
+  assert_true(rp.edits_between(from=snapshots[1], to=snapshots[2]) is Lost)
+}
+
+///|
+test "LastGood gives empty history while nothing has been accepted yet" {
+  let rp = @reactive.ReactiveParser("1", word_lang)
+  let seen : Array[@reactive.Candidate[String]] = []
+  let watch = rp.keep_last_good(candidate => {
+    seen.push(candidate)
+    accept_words(candidate)
+  })
+  append(rp, "2")
+  assert_true(watch.state() is Rejected(last_accepted=None, ..))
+  assert_eq(seen.length(), 2)
+  for candidate in seen {
+    assert_true(candidate.last_accepted is None)
+    assert_true(candidate.edits is Recorded([]))
+  }
 }
 
 ///|
