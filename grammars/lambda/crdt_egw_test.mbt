@@ -373,12 +373,10 @@ test "egw concurrent peers converge regardless of delivery order" {
 }
 
 ///|
-/// Identifier leaves of `snapshot`, keyed by their text.
-fn egw_ident_leaves(
-  snapshot : @loom.ParseSnapshot,
-) -> Array[@projection.LeafSpan] {
+/// Identifier leaves of `syntax`, keyed by their text.
+fn egw_ident_leaves(syntax : @seam.SyntaxNode) -> Array[@projection.LeafSpan] {
   let ident = @syntax.SyntaxKind::IdentToken.to_raw()
-  snapshot.syntax
+  syntax
   .all_tokens()
   .filter(token => token.kind() == ident)
   .map(token => {
@@ -412,10 +410,10 @@ test "egw syntax errors and recovery keep last-good identity baselines" {
   let watch = reactive.keep_last_good((
     candidate : @reactive.Candidate[@projection.IdentityBaseline[Int32]],
   ) => {
-    if !candidate.snapshot.diagnostics.is_empty() {
+    if !candidate.diagnostics.is_empty() {
       return Reject("syntax error")
     }
-    let leaves = egw_ident_leaves(candidate.snapshot)
+    let leaves = egw_ident_leaves(candidate.syntax)
     let baseline = match (candidate.last_accepted, candidate.edits) {
       (None, _) =>
         @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)

@@ -141,40 +141,57 @@ fn word_leaves(source : String) -> Array[@projection.LeafSpan] {
 }
 
 ///|
+/// Word identity baseline paired with its next fresh ID counter so discarded
+/// previews never mutate state used by future evaluations.
+priv struct WordIdentity {
+  baseline : @projection.IdentityBaseline[Int32]
+  next_id : Int32
+}
+
+///|
 /// Keep word IDs: recorded edits project positions, and lost history falls
 /// back to unique-key matching, which never resolves the shared "word" key.
 fn watch_word_ids(
   rp : @reactive.ReactiveParser,
-) -> @reactive.LastGood[@projection.IdentityBaseline[Int32], String] {
-  let mut next_id = 0
-  let allocate = (_ : @projection.LeafSpan) => {
-    let id = next_id
-    next_id += 1
-    id
-  }
+) -> @reactive.LastGood[WordIdentity, String] {
   rp.keep_last_good(candidate => {
     if !candidate.diagnostics.is_empty() {
       return Reject("syntax error")
+    }
+    let mut next_id = match candidate.last_accepted {
+      Some(accepted) => accepted.model.next_id
+      None => 0
+    }
+    let allocate = (_ : @projection.LeafSpan) => {
+      let id = next_id
+      next_id += 1
+      id
     }
     let leaves = word_leaves(candidate.source)
     let baseline = match (candidate.last_accepted, candidate.edits) {
       (None, _) =>
         @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
       (Some(accepted), Recorded(edits)) =>
-        accepted.model.follow_edits(edits, to=leaves[:], allocate~)
+        accepted.model.baseline.follow_edits(edits, to=leaves[:], allocate~)
       (Some(accepted), Lost) =>
-        accepted.model.rematch_by_unique_key(to=leaves[:], allocate~)
+        accepted.model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
     }
-    Accept(baseline)
+    Accept({ baseline, next_id, })
   })
 }
 
 ///|
-fn word_ids(
-  state : @reactive.ModelState[@projection.IdentityBaseline[Int32], String],
+fn verdict_word_ids(
+  verdict : @reactive.Verdict[WordIdentity, String],
 ) -> Array[Int32] {
+  guard verdict is Accept(model) else { abort("expected an accepted verdict") }
+  model.baseline.leaves.iter().map(leaf => leaf.id).collect()
+}
+
+///|
+fn word_ids(state : @reactive.ModelState[WordIdentity, String]) -> Array[Int32] {
   guard state is Accepted(accepted) else { abort("expected an accepted state") }
-  accepted.model.leaves.iter().map(leaf => leaf.id).collect()
+  accepted.model.baseline.leaves.iter().map(leaf => leaf.id).collect()
 }
 
 ///|
@@ -221,4 +238,28 @@ test "LastGood never gives a deleted word's ID away when history is unavailable"
   // deleted "x" that occupied [0, 1); the shared key is ambiguous, so neither
   // x's ID 0 nor a's ID 1 is inherited and a fresh ID is allocated.
   assert_eq(word_ids(watch.state()), [2])
+}
+
+///|
+test "discarded previews do not advance committed word IDs" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let watch = watch_word_ids(rp)
+  let control = @reactive.ReactiveParser("a", word_lang)
+  let control_watch = watch_word_ids(control)
+  assert_eq(word_ids(watch.state()), [0])
+  assert_eq(word_ids(control_watch.state()), [0])
+
+  let edit = ChangeSet::without_source(old_length=1, edits=[
+    { start: 1, end: 1, text: " b", },
+  ])
+  let first = try! rp.preview_changes(edit)
+  assert_eq(verdict_word_ids(watch.evaluate(first)), [0, 1])
+  let second = try! rp.preview_changes(edit)
+  assert_eq(verdict_word_ids(watch.evaluate(second)), [0, 1])
+  assert_eq(word_ids(watch.state()), [0])
+
+  rp.apply_changes(edit)
+  control.apply_changes(edit)
+  assert_eq(word_ids(watch.state()), [0, 1])
+  assert_eq(word_ids(watch.state()), word_ids(control_watch.state()))
 }

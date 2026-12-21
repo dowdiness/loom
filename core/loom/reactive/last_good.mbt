@@ -89,8 +89,11 @@ pub impl[Model] @diagnostic.SourceResolver for Candidate[Model] with fn resolve_
 
 ///|
 /// Judges a candidate parse: `Accept` a freshly built model or `Reject` the
-/// candidate with a reason. It must not mutate `candidate.last_accepted`, and
-/// must not edit, attach to or detach from the parser that is settling it.
+/// candidate with a reason. Keep it pure with respect to external state: do not
+/// mutate `candidate.last_accepted` or capture mutable counters/ID generators
+/// outside `Model` (carry them inside `Model` so discarded
+/// `LastGood::evaluate` previews cannot affect future commits), and do not
+/// edit, attach to or detach from the parser that is settling it.
 pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
 
 ///|
