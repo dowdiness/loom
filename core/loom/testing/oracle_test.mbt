@@ -306,7 +306,7 @@ test "Parser::apply_changes rolls back on SourceMismatch" {
 
   let mut caught = false
   let wrong_len = @text_change.ChangeSet::without_source(old_length=1, edits=[
-    { start: 0, end: 1, text: "x" },
+    { start: 0, end: 1, text: "x", },
   ])
   try {
     let _ = parser.apply_changes(wrong_len)
@@ -337,7 +337,7 @@ test "assert_changes_match_full_parse works with default source_id" {
   let src = "let alpha = 1000000000000000; let beta = 2;"
   let changes = @text_change.ChangeSet::without_source(
     old_length=src.length(),
-    edits=[{ start: 41, end: 42, text: "3" }],
+    edits=[{ start: 41, end: 42, text: "3", }],
   )
   let _ = @testing.assert_changes_match_full_parse(src, changes, mini_language)
 }
@@ -363,10 +363,9 @@ test "regression: incremental reuse preserves diagnostic emitted between node an
   let parser = @loom.Parser(src0, lang, source_id=id)
   assert_eq(parser.snapshot().diagnostics.length(), 1)
   let start = src0.find("gamma").unwrap()
-  let cs = @text_change.ChangeSet::without_source(
-    old_length=src0.length(),
-    edits=[{ start, end: start + 5, text: "delta" }],
-  )
+  let cs = @text_change.ChangeSet::without_source(old_length=src0.length(), edits=[
+    { start, end: start + 5, text: "delta", },
+  ])
   let snap1 = parser.apply_changes(cs)
   let full1 = lang.parse_once(snap1.source, source_id=id)
   assert_eq(snap1.syntax, full1.syntax)
@@ -397,10 +396,9 @@ test "regression: incremental reuse preserves diagnostic emitted inside wrap bod
   let parser = @loom.Parser(src0, lang, source_id=id)
   assert_eq(parser.snapshot().diagnostics.length(), 1)
   let start = src0.find("gamma").unwrap()
-  let cs = @text_change.ChangeSet::without_source(
-    old_length=src0.length(),
-    edits=[{ start, end: start + 5, text: "delta" }],
-  )
+  let cs = @text_change.ChangeSet::without_source(old_length=src0.length(), edits=[
+    { start, end: start + 5, text: "delta", },
+  ])
   let snap1 = parser.apply_changes(cs)
   let full1 = lang.parse_once(snap1.source, source_id=id)
   assert_eq(snap1.syntax, full1.syntax)
@@ -415,10 +413,9 @@ test "regression: unclosed block preserves missing-brace diagnostic while reusin
   let parser = @loom.Parser(src0, mini_language, source_id=id)
   assert_eq(parser.snapshot().diagnostics.length(), 1)
   let start = src0.find("111").unwrap()
-  let cs = @text_change.ChangeSet::without_source(
-    old_length=src0.length(),
-    edits=[{ start, end: start + 3, text: "999" }],
-  )
+  let cs = @text_change.ChangeSet::without_source(old_length=src0.length(), edits=[
+    { start, end: start + 3, text: "999", },
+  ])
   let snap1 = parser.apply_changes(cs)
   let full1 = mini_language.parse_once(snap1.source, source_id=id)
   assert_eq(snap1.syntax, full1.syntax)
@@ -440,10 +437,9 @@ test "regression: diagnostic suppressed by max_errors revives when earlier error
   let parser = @loom.Parser(src0, capped_lang, source_id=id)
   // Fix the earlier malformed let; the trailing unclosed block must not be reused
   // and must now surface its missing '}' diagnostic.
-  let cs = @text_change.ChangeSet::without_source(
-    old_length=src0.length(),
-    edits=[{ start: 4, end: 4, text: "head " }],
-  )
+  let cs = @text_change.ChangeSet::without_source(old_length=src0.length(), edits=[
+    { start: 4, end: 4, text: "head ", },
+  ])
   let snap1 = parser.apply_changes(cs)
   let full1 = capped_lang.parse_once(snap1.source, source_id=id)
   assert_eq(snap1.syntax, full1.syntax)

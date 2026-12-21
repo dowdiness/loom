@@ -175,7 +175,7 @@ impl Arbitrary for AstTrace with fn arbitrary(size, rs) {
     step_gen.array_with_size(n)
   })
   gen_initial_words()
-  .zip_with(steps_gen, (words, steps) => AstTrace::{ words, steps })
+  .zip_with(steps_gen, (words, steps) => AstTrace::{ words, steps, })
   .run(size, rs)
 }
 
@@ -183,10 +183,10 @@ impl Arbitrary for AstTrace with fn arbitrary(size, rs) {
 impl Shrink for AstTrace with fn shrink(self) {
   let shrink_steps = Shrink::shrink(self.steps)
     .filter(steps => !steps.is_empty())
-    .map(steps => { ..self, steps })
+    .map(steps => { ..self, steps, })
   let shrink_words = Shrink::shrink(self.words)
     .filter(words => words.length() >= 2)
-    .map(words => { ..self, words })
+    .map(words => { ..self, words, })
   shrink_steps.concat(shrink_words)
 }
 
@@ -219,7 +219,7 @@ impl Arbitrary for WatchTrace with fn arbitrary(size, rs) {
     step_gen.array_with_size(n)
   })
   gen_initial_words()
-  .zip_with(steps_gen, (words, steps) => WatchTrace::{ words, steps })
+  .zip_with(steps_gen, (words, steps) => WatchTrace::{ words, steps, })
   .run(size, rs)
 }
 
@@ -227,10 +227,10 @@ impl Arbitrary for WatchTrace with fn arbitrary(size, rs) {
 impl Shrink for WatchTrace with fn shrink(self) {
   let shrink_steps = Shrink::shrink(self.steps)
     .filter(steps => !steps.is_empty())
-    .map(steps => { ..self, steps })
+    .map(steps => { ..self, steps, })
   let shrink_words = Shrink::shrink(self.words)
     .filter(words => words.length() >= 2)
-    .map(words => { ..self, words })
+    .map(words => { ..self, words, })
   shrink_steps.concat(shrink_words)
 }
 
@@ -292,7 +292,7 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
             let words_before = fold_word_calls
             let runs_before = downstream_runs
             let cs = ChangeSet::without_source(old_length=cur.length(), edits=[
-              { start: 0, end: 0, text: String::make(spaces, ' ') },
+              { start: 0, end: 0, text: String::make(spaces, ' '), },
             ])
             rp.apply_changes(cs)
             let _ = summary.read_or_abort()
@@ -304,7 +304,7 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
           AppendWord(w) => {
             let words_before = fold_word_calls
             let cs = ChangeSet::without_source(old_length=cur.length(), edits=[
-              { start: cur.length(), end: cur.length(), text: " \{w}" },
+              { start: cur.length(), end: cur.length(), text: " \{w}", },
             ])
             rp.apply_changes(cs)
             let _ = summary.read_or_abort()
@@ -348,9 +348,7 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
           Some(acc) => acc.snapshot.source
           None => snap.source
         }
-        let applied = try Some(changes.apply(base)) catch {
-          _ => None
-        }
+        let applied = Some(changes.apply(base)) catch { _ => None }
         if applied != Some(snap.source) {
           return Reject("invalid transition")
         }
@@ -369,7 +367,7 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
         match step {
           InjectError(bad) => {
             let cs = ChangeSet::without_source(old_length=cur.length(), edits=[
-              { start: cur.length(), end: cur.length(), text: bad },
+              { start: cur.length(), end: cur.length(), text: bad, },
             ])
             rp.apply_changes(cs)
             currently_invalid = true
@@ -382,7 +380,7 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
           ClearErrors(w) => {
             let clean = "\{trace.words.join(" ")} \{w}"
             let cs = ChangeSet::without_source(old_length=cur.length(), edits=[
-              { start: 0, end: cur.length(), text: clean },
+              { start: 0, end: cur.length(), text: clean, },
             ])
             rp.apply_changes(cs)
             last_good_count = trace.words.length() + 1
@@ -394,7 +392,7 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
           }
           AppendWord(w) => {
             let cs = ChangeSet::without_source(old_length=cur.length(), edits=[
-              { start: cur.length(), end: cur.length(), text: " \{w}" },
+              { start: cur.length(), end: cur.length(), text: " \{w}", },
             ])
             rp.apply_changes(cs)
             if currently_invalid {

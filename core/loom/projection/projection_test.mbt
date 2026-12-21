@@ -41,7 +41,12 @@ impl Arbitrary for RealignCase with fn arbitrary(size, rs) {
     int_range(0, last, inclusive=true).flat_map(insert_idx => {
       int_range(insert_idx, last, inclusive=true).zip_with(
         elements([true, false]),
-        (rename_idx, multi_edit) => { words, insert_idx, rename_idx, multi_edit },
+        (rename_idx, multi_edit) => {
+          words,
+          insert_idx,
+          rename_idx,
+          multi_edit,
+        },
       )
     })
   })
@@ -59,7 +64,7 @@ impl Shrink for RealignCase with fn shrink(self) {
         insert_idx,
         @cmp.minimum(self.rename_idx, last),
       )
-      { ..self, words, insert_idx, rename_idx }
+      { ..self, words, insert_idx, rename_idx, }
     })
   let shrink_multi = Shrink::shrink(self.multi_edit).map(multi_edit => {
     ..self,
@@ -90,7 +95,7 @@ impl Arbitrary for AdvanceCase with fn arbitrary(size, rs) {
 impl Shrink for AdvanceCase with fn shrink(self) {
   Shrink::shrink(self.words)
   .filter(words => words.length() >= 2)
-  .map(words => { ..self, words })
+  .map(words => { ..self, words, })
 }
 
 ///|
@@ -102,13 +107,13 @@ fn extract_word_spans(
   for rest = src[:], offset = 0 {
     match rest {
       [] => break
-      ['a'..='z' | 'A'..='Z', ..] => {
+      ['a'..<='z' | 'A'..<='Z', ..] => {
         let start = offset
         let mut cur = rest
         let mut end = offset
         while true {
           match cur {
-            ['a'..='z' | 'A'..='Z', .. tail] => {
+            ['a'..<='z' | 'A'..<='Z', .. tail] => {
               cur = tail
               end += 1
             }
@@ -161,7 +166,11 @@ test "property: realign preserves untouched IDs and allocates collision-free IDs
       let ins_span = spans0[tc.insert_idx].range
       let ren_span = spans0[tc.rename_idx].range
       let edits : Array[Edit] = [
-        { start: ins_span.start.value, end: ins_span.start.value, text: "fresh " },
+        {
+          start: ins_span.start.value,
+          end: ins_span.start.value,
+          text: "fresh ",
+        },
         ..if tc.multi_edit && tc.insert_idx < tc.rename_idx {
           [
             Edit::{
@@ -172,7 +181,10 @@ test "property: realign preserves untouched IDs and allocates collision-free IDs
           ]
         },
       ]
-      let cs = ChangeSet::without_source(old_length=src0.length(), edits=edits[:])
+      let cs = ChangeSet::without_source(
+        old_length=src0.length(),
+        edits=edits[:],
+      )
       let src1 = cs.apply(src0)
       let spans1 = extract_word_spans(src1, "item")
       let aligned = baseline.realign(spans1[:], cs, allocate=leaf => {
@@ -193,10 +205,12 @@ test "property: realign preserves untouched IDs and allocates collision-free IDs
       }
       true
     },
-    observe=tc => [
-      classify(tc.multi_edit && tc.insert_idx < tc.rename_idx, "multi-edit"),
-      classify(tc.insert_idx == 0, "insert-at-start"),
-    ],
+    observe=tc => {
+      [
+        classify(tc.multi_edit && tc.insert_idx < tc.rename_idx, "multi-edit"),
+        classify(tc.insert_idx == 0, "insert-at-start"),
+      ]
+    },
     counterexample_context=tc => "src0=\{tc.words.join(" ")}",
   )
 }
@@ -214,7 +228,7 @@ test "property: IdentityBaseline::from_leaves and advance preserve IDs across sh
         pool.allocate(leaf)
       })
       let c1 = ChangeSet::without_source(old_length=src0.length(), edits=[
-        { start: 0, end: 0, text: tc.prefix_insert },
+        { start: 0, end: 0, text: tc.prefix_insert, },
       ])
       let src1 = c1.apply(src0)
       let b1 = b0.advance(extract_word_spans(src1, "entry")[:], c1, allocate=leaf => {
@@ -229,7 +243,7 @@ test "property: IdentityBaseline::from_leaves and advance preserve IDs across sh
         return false
       }
       let c2 = ChangeSet::without_source(old_length=src1.length(), edits=[
-        { start: src1.length(), end: src1.length(), text: " appended;" },
+        { start: src1.length(), end: src1.length(), text: " appended;", },
       ])
       let src2 = c2.apply(src1)
       let b2 = b1.advance(extract_word_spans(src2, "entry")[:], c2, allocate=leaf => {
@@ -237,10 +251,7 @@ test "property: IdentityBaseline::from_leaves and advance preserve IDs across sh
       })
       b2.leaves.length() == b1.leaves.length() + 1 &&
       all_ids_unique(b2.leaves) &&
-      b1.leaves
-      .iter()
-      .zip(b2.leaves.iter())
-      .all(pair => pair.0.id == pair.1.id)
+      b1.leaves.iter().zip(b2.leaves.iter()).all(pair => pair.0.id == pair.1.id)
     },
     counterexample_context=tc => "src0=\{tc.words.join("; ")};",
   )
