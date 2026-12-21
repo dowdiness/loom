@@ -59,37 +59,41 @@ pub fn[Id] IdentityBaseline::from_leaves(
 }
 
 ///|
-fn project_range(
+/// Where `range` lies after `edit`.
+fn project_through_edit(
   range : @diagnostic.TextRange,
-  changes : @text_change.ChangeSet,
+  edit : @text_change.ChangeSet,
 ) -> @diagnostic.TextRange {
-  let s = range.start.value
-  let e = range.end.value
-  let (ps, pe) = try! changes.project_range(s, e)
+  let start = range.start.value
+  let end = range.end.value
+  let (new_start, new_end) = try! edit.project_range(start, end)
   // When a non-empty range falls inside a normalized replacement and collapses
-  // under the default inward bias, re-project outward so Pass 2 can still
-  // recover a unique same-key leaf whose whole text one step rewrote (e.g.
-  // replacing "alpha" with "omega" in a single edit).
-  let (ps, pe) = if ps == pe && s < e {
-    try! changes.project_range(s, e, start_bias=Before, end_bias=After)
+  // under the default inward bias, re-project outward so the overlap rule can
+  // still recover a unique same-key leaf whose whole text one edit rewrote
+  // (e.g. replacing "alpha" with "omega" in a single edit).
+  let (new_start, new_end) = if new_start == new_end && start < end {
+    try! edit.project_range(start, end, start_bias=Before, end_bias=After)
   } else {
-    (ps, pe)
+    (new_start, new_end)
   }
-  try! @diagnostic.TextRange::from_offsets(ps, pe)
+  try! @diagnostic.TextRange::from_offsets(new_start, new_end)
 }
 
 ///|
-fn project_range_steps(
+/// Where `range` lies after each of `edits` in turn.
+fn project_through_edits(
   range : @diagnostic.TextRange,
-  steps : ArrayView[@text_change.ChangeSet],
+  edits : ArrayView[@text_change.ChangeSet],
 ) -> @diagnostic.TextRange {
-  let mut cur = range
-  for step in steps {
-    if !step.is_empty() {
-      cur = project_range(cur, step)
+  edits
+  .iter()
+  .fold(init=range, (range, edit) => {
+    if edit.is_empty() {
+      range
+    } else {
+      project_through_edit(range, edit)
     }
-  }
-  cur
+  })
 }
 
 ///|
@@ -122,8 +126,8 @@ fn ExactLeafKey::ExactLeafKey(
 }
 
 ///|
-/// Overlap-matching state for a leaf during Pass 2, making sentinel indices
-/// and inconsistent count/index pairs unrepresentable.
+/// How many leaves a leaf could match so far, making sentinel indices and
+/// inconsistent count/index pairs unrepresentable.
 priv enum MatchCandidate {
   Unmatched
   Unique(Int32)
@@ -164,11 +168,11 @@ priv struct RealignState[Id] {
 }
 
 ///|
-/// Pass 1: unique 1-to-1 exact projected range + key match in O(old_n + new_n).
-/// Ambiguous collisions (multiple old or new leaves sharing the same key and
-/// projected range, such as collapsed replacements) are left unmatched so
-/// Pass 2 rejects them and Pass 3 allocates fresh IDs instead of silently
-/// transferring a deleted leaf's ID.
+/// First matching rule: unique 1-to-1 exact projected range + key match, in
+/// O(old + new). Ambiguous collisions (multiple old or new leaves sharing the
+/// same key and projected range, such as collapsed replacements) are left
+/// unmatched, so `match_unique_overlaps` rejects them too and `follow_edits`
+/// allocates fresh IDs instead of silently transferring a deleted leaf's ID.
 fn[Id] RealignState::match_exact_leaves(self : RealignState[Id]) -> Unit {
   let old_by_key : @hashmap.HashMap[ExactLeafKey, MatchCandidate] = @hashmap.HashMap([],
   )
@@ -195,9 +199,10 @@ fn[Id] RealignState::match_exact_leaves(self : RealignState[Id]) -> Unit {
 }
 
 ///|
-/// Pass 2: unique 1-to-1 same-key overlapping projected range via per-key sweep.
-/// Ambiguous overlaps (such as reordered or duplicated same-key siblings) are
-/// left unmatched so Pass 3 allocates fresh IDs.
+/// Second matching rule: unique 1-to-1 same-key overlapping projected range,
+/// via a per-key sweep. Ambiguous overlaps (such as reordered or duplicated
+/// same-key siblings) are left unmatched, so `follow_edits` allocates fresh
+/// IDs.
 fn[Id] RealignState::match_unique_overlaps(self : RealignState[Id]) -> Unit {
   let old_by_key : @hashmap.HashMap[String, Array[Int32]] = @hashmap.HashMap([])
   for i, leaf in self.old_leaves {
@@ -266,94 +271,47 @@ fn[Id] RealignState::match_unique_overlaps(self : RealignState[Id]) -> Unit {
 }
 
 ///|
-/// Realign against an ordered sequence of `ChangeSet` transitions, projecting
-/// each leaf range step-by-step so intermediate positions lost by `compose()`
-/// remain distinguishable.
-pub fn[Id] IdentityBaseline::realign_steps(
+/// The next baseline for `leaves`, carrying IDs over through `edits`: the
+/// ordered `ChangeSet`s that turned the baseline's source into the one
+/// `leaves` were extracted from, each relative to the previous one's result.
+///
+/// Each prior leaf range is projected through the edits one by one, so a
+/// deleted leaf and a survivor that a composed `ChangeSet` would map onto the
+/// same range stay apart. A new leaf then keeps a prior ID when it has the
+/// same key and either exactly the projected range or the only overlap with
+/// it, both sides being unique; ambiguous and genuinely new leaves receive a
+/// fresh ID from `allocate`, in source order. Leaves are paired with items by
+/// index, so extract `leaves` in the same order as the items they identify.
+pub fn[Id] IdentityBaseline::follow_edits(
   self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
-  steps : ArrayView[@text_change.ChangeSet],
+  edits : ArrayView[@text_change.ChangeSet],
+  to~ : ArrayView[LeafSpan],
   allocate~ : (LeafSpan) -> Id,
-) -> ReadOnlyArray[IdentifiedLeaf[Id]] {
-  let old_n = self.leaves.length()
-  let new_n = leaves.length()
-  let projected = if steps.is_empty() {
-    Array::makei(old_n, i => self.leaves[i].range)
-  } else {
-    Array::makei(old_n, i => project_range_steps(self.leaves[i].range, steps))
-  }
+) -> IdentityBaseline[Id] {
+  let leaves = to
+  let old_count = self.leaves.length()
+  let new_count = leaves.length()
   let state : RealignState[Id] = {
     old_leaves: self.leaves,
-    projected,
+    projected: Array::makei(old_count, i => {
+      project_through_edits(self.leaves[i].range, edits)
+    }),
     new_leaves: leaves,
-    used: Array::make(old_n, false),
-    matched: Array::make(new_n, None),
+    used: Array::make(old_count, false),
+    matched: Array::make(new_count, None),
   }
   state.match_exact_leaves()
   state.match_unique_overlaps()
-  // Pass 3: allocate fresh IDs for truly new leaves.
-  ReadOnlyArray::makei(new_n, j => {
+  let next_leaves = ReadOnlyArray::makei(new_count, j => {
     let leaf = leaves[j]
     let id = state.matched[j].unwrap_or_else(() => allocate(leaf))
     IdentifiedLeaf(range=leaf.range, key=leaf.key, id~)
   })
-}
-
-///|
-pub fn[Id] IdentityBaseline::realign(
-  self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
-  changes : @text_change.ChangeSet,
-  allocate~ : (LeafSpan) -> Id,
-) -> ReadOnlyArray[IdentifiedLeaf[Id]] {
-  if changes.is_empty() {
-    self.realign_steps(leaves, [], allocate~)
-  } else {
-    self.realign_steps(leaves, [changes][:], allocate~)
-  }
-}
-
-///|
-pub fn[Item, Id, StableItem] IdentityBaseline::realign_items(
-  self : IdentityBaseline[Id],
-  items : ArrayView[Item],
-  changes : @text_change.ChangeSet,
-  to_leaf~ : (Item) -> LeafSpan,
-  attach_id~ : (Item, Id) -> StableItem,
-  allocate~ : (LeafSpan) -> Id,
-) -> ReadOnlyArray[StableItem] {
-  let leaves = Array::makei(items.length(), i => to_leaf(items[i]))
-  let identified = self.realign(leaves[:], changes, allocate~)
-  ReadOnlyArray::makei(items.length(), i => {
-    attach_id(items[i], identified[i].id)
-  })
-}
-
-///|
-/// Advance the baseline by projecting each leaf range step-by-step across an
-/// ordered sequence of `ChangeSet` transitions.
-pub fn[Id] IdentityBaseline::advance_steps(
-  self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
-  steps : ArrayView[@text_change.ChangeSet],
-  allocate~ : (LeafSpan) -> Id,
-) -> IdentityBaseline[Id] {
-  { leaves: self.realign_steps(leaves, steps, allocate~), }
-}
-
-///|
-pub fn[Id] IdentityBaseline::advance(
-  self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
-  changes : @text_change.ChangeSet,
-  allocate~ : (LeafSpan) -> Id,
-) -> IdentityBaseline[Id] {
-  let next_leaves = self.realign(leaves, changes, allocate~)
   { leaves: next_leaves, }
 }
 
 ///|
-/// Advance the baseline when no transition history relates it to `leaves`
+/// The next baseline for `leaves` when no recorded edits relate it to them
 /// (for example across a wholesale source replacement).
 ///
 /// Without ordered `ChangeSet` steps, positions in the baseline say nothing
@@ -366,11 +324,12 @@ pub fn[Id] IdentityBaseline::advance(
 /// treated as the same element, which is only sound when `key` names a
 /// semantic identity (such as a setting or binding name); keys that merely
 /// classify leaves should use fresh IDs instead.
-pub fn[Id] IdentityBaseline::advance_by_unique_key(
+pub fn[Id] IdentityBaseline::rematch_by_unique_key(
   self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
+  to~ : ArrayView[LeafSpan],
   allocate~ : (LeafSpan) -> Id,
 ) -> IdentityBaseline[Id] {
+  let leaves = to
   let old_by_key : @hashmap.HashMap[String, MatchCandidate] = @hashmap.HashMap([])
   for i, leaf in self.leaves {
     old_by_key.set(

@@ -13,27 +13,28 @@ three rules the grammar cannot —
 
 ## What this example demonstrates
 
-- **Parser-owned semantic layer.** `LiveSettings` attaches one
-  `@reactive.SemanticWatch` to `@reactive.ReactiveParser`. The callback consumes
-  the previous accepted model, the new `@loom.ParseSnapshot`, and the
-  `@reactive.SourceTransition` between them, performs parser-diagnostic gating and the real
-  settings projection, then returns one complete accepted model or a
-  language-owned rejection. It never reparses or mutates retained state.
-- **Last-good ownership.** `SemanticWatch` owns accepted observations and
-  reactive graph lifetime; `ReactiveParser` keeps one bounded ordered edit
-  history shared by its watchers. The example facade
-  translates those observations to `SettingsState`, `current_result()`, and
-  `last_good()`; it does not maintain a parallel tracker or cache.
+- **Parser-owned semantic layer.** `LiveSettings` attaches one analyzer
+  to `@reactive.ReactiveParser` with `keep_last_good`. The analyzer receives a
+  `@reactive.Candidate`: the new `@loom.ParseSnapshot`, the last accepted
+  model, and the `@reactive.EditHistory` between them. It gates on parser
+  diagnostics, runs the real settings projection, and returns one complete
+  accepted model or a language-owned rejection. It never reparses or mutates
+  retained state.
+- **Eager settlement.** The parser re-analyzes on every `apply_changes` or
+  `replace_source`, before publishing the new snapshot. The facade therefore
+  only reads `@reactive.LastGood::state()`. It needs no settle call, cache, or
+  parallel tracker. `SettingsState` is a view of that one state.
 - **Stable identity across edits.** Each accepted model owns an immutable
-  `@projection.IdentityBaseline`. With ordered history
-  (`SourceTransition::Steps`) key ranges are projected step by step through
-  `advance_steps`. When history is lost (`Unavailable`, after `replace_source`
-  or more than 256 unaccepted edits), positions are ignored and IDs carry over
-  only for setting keys that occur exactly once on both sides
-  (`advance_by_unique_key`). Unchanged setting IDs are preserved while fresh
-  leaves draw from a candidate-local `setting#<n>` cursor that skips
-  baseline-reserved IDs in a single pass. Failed candidates do not commit a
-  baseline or consume IDs.
+  `@projection.IdentityBaseline`.
+  - With recorded edits (`Recorded(edits)`), key ranges are followed through
+    each edit in turn with `follow_edits`.
+  - When history is lost (`Lost`: after `replace_source`, or after more than
+    256 edits since the last acceptance), positions are ignored and IDs carry
+    over by setting key with `rematch_by_unique_key`. This is sound here
+    because keys are unique within an accepted document.
+  - Fresh leaves draw from a candidate-local `setting#<n>` cursor that skips
+    baseline-reserved IDs in a single pass.
+  - Rejected candidates do not commit a baseline or consume IDs.
 - **Explicit semantic intent.** Incremental edits are delivered as
   `@text_change.ChangeSet` via `apply_changes`, and whole-document replacements
   use `replace_source`.

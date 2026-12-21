@@ -1,6 +1,6 @@
 ---
 name: loom
-description: Use when writing or reviewing MoonBit code against the `dowdiness/loom` framework — constructing parsers with `new_parser`, updating `Parser` via `apply_edit`/`set_source`, attaching downstream `@incr.Derived` pipelines to `parser.runtime()`, or preserving semantic projection IDs with `@projection.IdentityBaseline` inside a `@reactive.SemanticWatch`. Catches recurring mistakes such as constructing `@incremental.ImperativeParser` inside a reactive closure, advancing identity baselines before semantic lowering succeeds, or tracking IDs through a composed `ChangeSet` instead of ordered steps.
+description: Use when writing or reviewing MoonBit code against the `dowdiness/loom` framework — constructing parsers with `new_parser`, updating `Parser` via `apply_edit`/`set_source`, attaching downstream `@incr.Derived` pipelines to `parser.runtime()`, or preserving semantic projection IDs with `@projection.IdentityBaseline` inside a `@reactive.LastGood` (`keep_last_good`). Catches recurring mistakes such as constructing `@incremental.ImperativeParser` inside a reactive closure, advancing identity baselines before semantic lowering succeeds, or tracking IDs through a composed `ChangeSet` instead of ordered steps.
 ---
 
 # loom
@@ -23,8 +23,8 @@ Parser/reactive triggers: `@reactive.ReactiveParser`, `@loom.Parser`,
 `separated_list`, or any code building a parser inside a reactive closure.
 
 Projection-identity triggers: `@projection.IdentityBaseline`, `LeafSpan`,
-`IdentifiedLeaf`, `StringIdPool`, `advance_steps`, `advance_by_unique_key`,
-`@reactive.SemanticWatch`, `SourceTransition`, `history_since`, stable IDs,
+`IdentifiedLeaf`, `StringIdPool`, `follow_edits`, `rematch_by_unique_key`,
+`@reactive.LastGood`, `keep_last_good`, `EditHistory`, `edits_between`, stable IDs,
 last-good semantic projection, or malformed input recovery.
 
 Sister skill: **incr** — for the GC anchor / `.get_or_abort()` vs
@@ -201,22 +201,24 @@ survive edits and malformed intermediate input. Loom supplies the reusable
 identity alignment policy; downstream code still owns the semantic document,
 projection diagnostics, public ID type, and allocator.
 
-Keep a `@projection.IdentityBaseline[Id]` inside the model accepted by a
-`@reactive.SemanticWatch`. The watch callback receives
-`(previous : Accepted[M]?, snapshot, transition : @reactive.SourceTransition)`.
-Pick the identity policy from the transition:
+Keep a `@projection.IdentityBaseline[Id]` inside the model your analyzer
+accepts with `parser.keep_last_good(analyze)`. The parser runs `analyze` on
+every edit and hands it a `@reactive.Candidate`: `snapshot`, `last_accepted`,
+and `edits : @reactive.EditHistory`. Pick the identity policy from the edits:
 
 ```moonbit
-let next_baseline = match (previous, transition) {
+let previous = candidate.last_accepted.map(accepted => accepted.model)
+let baseline = match (previous, candidate.edits) {
   (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
-  // Ordered ChangeSets since the last accepted snapshot (rejected ones
-  // included): project ranges step by step.
-  (Some(acc), Steps(steps)) =>
-    acc.value.baseline.advance_steps(leaves[:], steps, allocate~)
-  // History lost (replace_source, or more than 256 unaccepted transitions):
-  // positions are meaningless; keep IDs only for keys unique on both sides.
-  (Some(acc), Unavailable) =>
-    acc.value.baseline.advance_by_unique_key(leaves[:], allocate~)
+  // Every ChangeSet since the last acceptance (rejected ones included):
+  // follow ranges through them one by one.
+  (Some(model), Recorded(edits)) =>
+    model.baseline.follow_edits(edits, to=leaves[:], allocate~)
+  // History lost (replace_source, or more than 256 edits since the last
+  // acceptance): positions say nothing; keep IDs only for keys unique on
+  // both sides.
+  (Some(model), Lost) =>
+    model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
 }
 ```
 
@@ -226,15 +228,18 @@ allocates fresh IDs that never collide with the old baseline's IDs.
 Rules:
 
 - Build the next baseline only on the `Accept` path. A rejected candidate must
-  leave the previous `Accepted[M]` intact; the next evaluation receives every
-  step since that acceptance.
-- Never `compose()` the steps for identity tracking. Composition can place a
-  deleted leaf and a survivor on the same range.
-- There is no implicit text-diff fallback. Handle `Unavailable` explicitly, and
-  never let a repeated key or a stale position transfer a deleted leaf's ID.
-- `ReactiveParser::history_since(a, b)` requires both snapshots to come from the
-  same parser. It returns `None` for a foreign `source_id`, but it cannot tell
-  apart parsers that share a `SourceId`.
+  leave the previous accepted model intact; the next candidate carries every
+  edit since that acceptance.
+- Never pass the `compose()` of the edits to `follow_edits`. Composition can
+  place a deleted leaf and a survivor on the same range.
+- There is no implicit text-diff fallback. Handle `Lost` explicitly, and never
+  let a repeated key or a stale position transfer a deleted leaf's ID.
+- Read `last_good.state()`; never add a settle call. The parser settles on
+  every edit. Lexers, grammars, analyzers and reactive listeners must not edit,
+  attach to, or detach from that parser while it updates; doing so aborts.
+- `ReactiveParser::edits_between(from~, to~)` requires both snapshots to come
+  from the same parser. It returns `Lost` for a foreign `source_id`, but it
+  cannot tell apart parsers that share a `SourceId`.
 
 ## Current Diagnostics vs Last-Good Semantics
 
@@ -272,8 +277,8 @@ location from ordering or message text.
 | Building a new `Runtime` for a downstream pipeline rooted on a parser | Two disconnected graphs; gc/batch don't reach the parser's interior cells | Use `parser.runtime()` to share |
 | Reading parser views with `rt.read(...)` inside a Derived body | One-shot observer overhead and wrong read semantics | Use `.get_or_abort()` inside tracked closures |
 | Storing a downstream Derived without a persistent Watch/Observer | `Runtime::gc()` can sweep the chain | Store a `Scope` and `Watch`; dispose the scope explicitly |
-| Advancing an `IdentityBaseline` after parse success but before projection/lowering success | Failed semantic lowering can replace the last-good baseline | Build the next baseline only on the `AnalysisDecision::Accept` path |
-| Projecting IDs through a composed `ChangeSet`, or positionally after `replace_source` | A deleted leaf's ID moves to a survivor that now occupies its old range | Use `advance_steps` for `SourceTransition::Steps` and an explicit policy such as `advance_by_unique_key` for `Unavailable` |
+| Advancing an `IdentityBaseline` after parse success but before projection/lowering success | Failed semantic lowering can replace the last-good baseline | Build the next baseline only on the `Verdict::Accept` path |
+| Projecting IDs through a composed `ChangeSet`, or positionally after `replace_source` | A deleted leaf's ID moves to a survivor that now occupies its old range | Use `follow_edits` for `EditHistory::Recorded` and an explicit policy such as `rematch_by_unique_key` for `Lost` |
 | `separated_list` `element_start` consumes input or is broader than `parse_element` | Noisy recovery or dropped element structure | Keep `element_start` pure lookahead and aligned with the next valid element start |
 | Migrating a flat existing grammar to `separated_list` without checking wrappers | Extra wrapper nodes can break CST projections | Use default wrapped mode for new list shapes; use `wrap_element=false` when existing element parsers own the node shape |
 
@@ -294,8 +299,7 @@ location from ordering or message text.
   whether `ParserContext::separated_list` with `element_start` and, if needed,
   `wrap_element=false` already covers it.
 - About to implement custom projection-ID realignment downstream → check
-  `IdentityBaseline::advance_steps`, `advance_by_unique_key`, and
-  `realign_items` first.
+  `IdentityBaseline::follow_edits` and `rematch_by_unique_key` first.
 
 ## Canonical Files to Cite (Verify Before Asserting)
 
@@ -312,12 +316,13 @@ location from ordering or message text.
 - `docs/decisions/2026-06-11-separated-list-boundary-model.md` — ADR for the
   shared separated-list boundary model.
 - `core/loom/projection/projection.mbt` — `LeafSpan`, `IdentifiedLeaf`,
-  `IdentityBaseline` (`advance_steps`, `advance_by_unique_key`, realignment), and
+  `IdentityBaseline` (`follow_edits`, `rematch_by_unique_key`), and
   `StringIdPool`.
-- `core/loom/reactive/reactive.mbt` — `SemanticWatch`, `SourceTransition`, and
-  `ReactiveParser::history_since`.
+- `core/loom/reactive/last_good.mbt` — `keep_last_good`, `LastGood`,
+  `Candidate`, `Verdict`, `ModelState`, and `EditHistory`;
+  `core/loom/reactive/reactive.mbt` — `ReactiveParser::edits_between`.
 - `docs/api/projection-guide.md#stable-identity-across-edits` — public guidance
-  for identity baselines inside a `SemanticWatch`.
+  for identity baselines inside a `LastGood` model.
 - `docs/api/last-good-semantic-attachment.md` — state policy for current parser
   diagnostics plus retained last-good semantic documents.
 - `docs/api/api-contract.md#projection-identity-helpers` — API stability table.

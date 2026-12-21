@@ -187,9 +187,9 @@ test "property: realign preserves untouched IDs and allocates collision-free IDs
       )
       let src1 = cs.apply(src0)
       let spans1 = extract_word_spans(src1, "item")
-      let aligned = baseline.realign(spans1[:], cs, allocate=leaf => {
-        seeded_pool.allocate(leaf)
-      })
+      let aligned = baseline.follow_edits([cs][:], to=spans1[:], allocate=leaf => {
+          seeded_pool.allocate(leaf)
+        }).leaves
       guard aligned.length() == spans1.length() && all_ids_unique(aligned) else {
         return false
       }
@@ -216,7 +216,7 @@ test "property: realign preserves untouched IDs and allocates collision-free IDs
 }
 
 ///|
-test "property: IdentityBaseline::from_leaves and advance preserve IDs across shifted and cumulative edits" {
+test "property: IdentityBaseline::from_leaves and follow_edits preserve IDs across shifted and cumulative edits" {
   check(
     (tc : AdvanceCase) => {
       let pool = @projection.StringIdPool(format=fn(key, idx) {
@@ -231,9 +231,11 @@ test "property: IdentityBaseline::from_leaves and advance preserve IDs across sh
         { start: 0, end: 0, text: tc.prefix_insert, },
       ])
       let src1 = c1.apply(src0)
-      let b1 = b0.advance(extract_word_spans(src1, "entry")[:], c1, allocate=leaf => {
-        pool.allocate(leaf)
-      })
+      let b1 = b0.follow_edits(
+        [c1][:],
+        to=extract_word_spans(src1, "entry")[:],
+        allocate=leaf => pool.allocate(leaf),
+      )
       guard b1.leaves.length() == b0.leaves.length() &&
         all_ids_unique(b1.leaves) &&
         b0.leaves
@@ -246,9 +248,11 @@ test "property: IdentityBaseline::from_leaves and advance preserve IDs across sh
         { start: src1.length(), end: src1.length(), text: " appended;", },
       ])
       let src2 = c2.apply(src1)
-      let b2 = b1.advance(extract_word_spans(src2, "entry")[:], c2, allocate=leaf => {
-        pool.allocate(leaf)
-      })
+      let b2 = b1.follow_edits(
+        [c2][:],
+        to=extract_word_spans(src2, "entry")[:],
+        allocate=leaf => pool.allocate(leaf),
+      )
       b2.leaves.length() == b1.leaves.length() + 1 &&
       all_ids_unique(b2.leaves) &&
       b1.leaves.iter().zip(b2.leaves.iter()).all(pair => pair.0.id == pair.1.id)
@@ -258,7 +262,7 @@ test "property: IdentityBaseline::from_leaves and advance preserve IDs across sh
 }
 
 ///|
-test "realign_steps preserves surviving same-key ID and realign rejects ambiguous exact collision" {
+test "follow_edits keeps a survivor's ID through ordered edits and rejects a composed collision" {
   // Initial: "x a" -> x has id 0 at [0, 1), a has id 1 at [2, 3), both key "word".
   let baseline = @projection.IdentityBaseline(
     [
@@ -282,11 +286,11 @@ test "realign_steps preserves surviving same-key ID and realign rejects ambiguou
 
   // Ordered projection: x -> [0, 0), a -> [0, 1) => surviving a keeps ID 1.
   let mut next_step_id = 2
-  let ordered = baseline.realign_steps(new_leaves[:], [s1, s2, s3][:], allocate=_ => {
-    let id = next_step_id
-    next_step_id += 1
-    id
-  })
+  let ordered = baseline.follow_edits([s1, s2, s3][:], to=new_leaves[:], allocate=_ => {
+      let id = next_step_id
+      next_step_id += 1
+      id
+    }).leaves
   assert_eq(ordered.length(), 1)
   assert_eq(ordered[0].id, 1)
 
@@ -294,17 +298,17 @@ test "realign_steps preserves surviving same-key ID and realign rejects ambiguou
   // Must NOT steal deleted x's ID (0); must allocate fresh ID (2).
   let composed = s1.compose(s2).compose(s3)
   let mut next_comp_id = 2
-  let fallback = baseline.realign(new_leaves[:], composed, allocate=_ => {
-    let id = next_comp_id
-    next_comp_id += 1
-    id
-  })
+  let fallback = baseline.follow_edits([composed][:], to=new_leaves[:], allocate=_ => {
+      let id = next_comp_id
+      next_comp_id += 1
+      id
+    }).leaves
   assert_eq(fallback.length(), 1)
   assert_eq(fallback[0].id, 2)
 }
 
 ///|
-test "advance_by_unique_key never transfers a deleted leaf's ID through ambiguous keys" {
+test "rematch_by_unique_key never transfers a deleted leaf's ID through ambiguous keys" {
   // Baseline "x a": x id 0 at [0, 1), a id 1 at [2, 3), both key "word".
   let baseline = @projection.IdentityBaseline(
     [
@@ -316,14 +320,14 @@ test "advance_by_unique_key never transfers a deleted leaf's ID through ambiguou
   // apart from the deleted "x" that also occupied [0, 1).
   let new_leaves = [@projection.LeafSpan(range=make_range(0, 1), key="word")]
   // Positional matching on unprojected ranges would transfer x's ID 0.
-  let positional = baseline.advance_steps(new_leaves[:], [], allocate=_ => 2)
+  let positional = baseline.follow_edits([], to=new_leaves[:], allocate=_ => 2)
   assert_eq(positional.leaves[0].id, 0)
-  let by_key = baseline.advance_by_unique_key(new_leaves[:], allocate=_ => 2)
+  let by_key = baseline.rematch_by_unique_key(to=new_leaves[:], allocate=_ => 2)
   assert_eq(by_key.leaves[0].id, 2)
 }
 
 ///|
-test "advance_by_unique_key keeps IDs of keys unique on both sides regardless of position" {
+test "rematch_by_unique_key keeps IDs of keys unique on both sides regardless of position" {
   let baseline = @projection.IdentityBaseline(
     [
       @projection.IdentifiedLeaf(range=make_range(0, 1), key="a", id=0),
@@ -333,13 +337,13 @@ test "advance_by_unique_key keeps IDs of keys unique on both sides regardless of
     ][:],
   )
   let mut next_id = 10
-  let advanced = baseline.advance_by_unique_key(
-    [
-      @projection.LeafSpan(range=make_range(0, 1), key="d"),
-      @projection.LeafSpan(range=make_range(20, 21), key="b"),
-      @projection.LeafSpan(range=make_range(30, 31), key="a"),
-      @projection.LeafSpan(range=make_range(40, 41), key="c"),
-    ][:],
+  let advanced = baseline.rematch_by_unique_key(
+    to=[
+        @projection.LeafSpan(range=make_range(0, 1), key="d"),
+        @projection.LeafSpan(range=make_range(20, 21), key="b"),
+        @projection.LeafSpan(range=make_range(30, 31), key="a"),
+        @projection.LeafSpan(range=make_range(40, 41), key="c"),
+      ][:],
     allocate=_ => {
       let id = next_id
       next_id += 1
@@ -358,16 +362,16 @@ test "advance_by_unique_key keeps IDs of keys unique on both sides regardless of
 }
 
 ///|
-test "advance_by_unique_key gives fresh IDs when one baseline key splits into repeated new leaves" {
+test "rematch_by_unique_key gives fresh IDs when one baseline key splits into repeated new leaves" {
   let baseline = @projection.IdentityBaseline(
     [@projection.IdentifiedLeaf(range=make_range(0, 1), key="a", id=0)][:],
   )
   let mut next_id = 1
-  let advanced = baseline.advance_by_unique_key(
-    [
-      @projection.LeafSpan(range=make_range(0, 1), key="a"),
-      @projection.LeafSpan(range=make_range(2, 3), key="a"),
-    ][:],
+  let advanced = baseline.rematch_by_unique_key(
+    to=[
+        @projection.LeafSpan(range=make_range(0, 1), key="a"),
+        @projection.LeafSpan(range=make_range(2, 3), key="a"),
+      ][:],
     allocate=_ => {
       let id = next_id
       next_id += 1
@@ -376,4 +380,26 @@ test "advance_by_unique_key gives fresh IDs when one baseline key splits into re
   )
   // Neither new "a" can be identified with the old one, so neither inherits 0.
   assert_eq(advanced.leaves.iter().map(leaf => leaf.id).collect(), [1, 2])
+}
+
+///|
+test "follow_edits with no edits keeps every unchanged leaf's ID and leaves the baseline untouched" {
+  let baseline = @projection.IdentityBaseline(
+    [
+      @projection.IdentifiedLeaf(range=make_range(0, 1), key="a", id=0),
+      @projection.IdentifiedLeaf(range=make_range(2, 3), key="b", id=1),
+    ][:],
+  )
+  let before = baseline.leaves.iter().collect()
+  let same = baseline.follow_edits(
+    [],
+    to=[
+        @projection.LeafSpan(range=make_range(0, 1), key="a"),
+        @projection.LeafSpan(range=make_range(2, 3), key="b"),
+      ][:],
+    allocate=_ => abort("no leaf is new"),
+  )
+  assert_eq(same.leaves.iter().map(leaf => leaf.id).collect(), [0, 1])
+  let _ = baseline.rematch_by_unique_key(to=[][:], allocate=_ => 9)
+  assert_eq(baseline.leaves.iter().collect(), before)
 }

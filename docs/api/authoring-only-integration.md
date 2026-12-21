@@ -36,7 +36,7 @@ Editor callers see only `AuthoringSnapshot`. Runtime callers keep using the inde
 ## Design Rules
 
 - **Keep `SourceId` stable**: allocate `@diagnostic.SourceId` at the document boundary and reuse it across edits to that file. Never derive it from source text or diagnostic messages.
-- **Separate live diagnostics from last-good models**: for stateful editor sessions, pair `@reactive.ReactiveParser` with `watch_semantic` so syntax errors show immediately without clearing the last valid model. See [Last-Good Semantic Models](last-good-semantic-attachment.md).
+- **Separate live diagnostics from last-good models**: for stateful editor sessions, pair `@reactive.ReactiveParser` with `keep_last_good` so syntax errors show immediately without clearing the last valid model. See [Last-Good Semantic Models](last-good-semantic-attachment.md).
 - **Use versioned dependencies for published packages**: local path dependencies work for spikes, not for published runtime modules.
 
 ## Quick Verification Checklist

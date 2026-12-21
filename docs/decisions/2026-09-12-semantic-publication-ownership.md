@@ -1,7 +1,8 @@
 # ADR: Generic semantic publication and domain-local snapshots
 
 **Date:** 2026-09-12
-**Status:** Accepted
+**Status:** Accepted — settlement timing, handle lifecycle and edit evidence amended by [last-good model API](2026-12-21-last-good-model-api.md)
+**Amendment (2026-12-21):** "Partial success and eager timing" no longer holds: core now settles every attached `LastGood` eagerly on each parser update, before publishing the snapshot, and passes ordered `EditHistory` evidence instead of a composed change. The publication-boundary and partial-success principles below remain.
 **Implementation:** `loom/pipeline/semantic.mbt`, `loom/pipeline/semantic_updates.mbt`, and `examples/json-settings/settings_attachment.mbt`
 **Amends:** [Last-good semantic projection](2026-05-28-authoring-last-good-semantic-projection.md), specifically its language-owned coordination implementation
 **Related:** [Core collection ownership](2026-08-05-core-collection-ownership-boundary.md), [Markdown source-bound reads](2026-08-10-markdown-semantic-read.md)

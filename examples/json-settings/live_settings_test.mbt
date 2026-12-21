@@ -229,3 +229,18 @@ test "reading state inside an independent incr runtime does not crash" {
   let is_current = @incr.Derived(ui, () => settings.state() is Current(_))
   assert_true(is_current.read_or_abort())
 }
+
+///|
+test "recovery keeps setting IDs without reading the state in between" {
+  let source = "{\"a\":1,\"b\":2}"
+  let source_id = @diagnostic.SourceId("json-settings-unread-recovery")
+  let a = @json-settings.LiveSettings(source, source_id~)
+  let initial = expect_current(a.state())
+  // Break the document and fix it again without any intermediate read: the
+  // parser settles each edit itself.
+  try! a.apply_changes(single_change(source.length(), 0, 1, ""))
+  try! a.apply_changes(single_change(source.length() - 1, 0, 0, "{"))
+  let recovered = expect_current(a.state())
+  @debug.assert_eq(doc_id_of(recovered, "a"), doc_id_of(initial, "a"))
+  @debug.assert_eq(doc_id_of(recovered, "b"), doc_id_of(initial, "b"))
+}

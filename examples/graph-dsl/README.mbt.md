@@ -76,12 +76,15 @@ test "README lower numeric parameter" {
 
 ## Last-good authoring attachment
 
-`LiveGraph` wraps `@reactive.ReactiveParser` and
-`@reactive.SemanticWatch`, updating cached last-good state only after parser and
-projection success. Node IDs follow ordered edit steps
-(`IdentityBaseline::advance_steps`). When history is lost after `replace_source`
-(`SourceTransition::Unavailable`), they carry over only for binding names that
-are unique on both sides (`advance_by_unique_key`).
+`LiveGraph` attaches one analyzer to `@reactive.ReactiveParser` with
+`keep_last_good`. The parser re-analyzes on every edit, before publishing the
+new snapshot, and keeps the last accepted graph across parser and projection
+failures. `LiveGraph::state()` only reads `@reactive.LastGood::state()`, which
+is already settled when an edit returns.
+
+Node IDs follow recorded edits with `IdentityBaseline::follow_edits`. When
+history is lost after `replace_source`, IDs carry over only for binding names
+that are unique on both sides, via `rematch_by_unique_key`.
 
 ```mbt check
 ///|

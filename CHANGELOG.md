@@ -6,23 +6,50 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
-- Breaking: `SemanticWatch` callbacks receive a `@reactive.SourceTransition`
-  instead of a composed `@text_change.ChangeSet`. `Steps(steps)` carries the
-  ordered `ChangeSet`s applied since the last accepted snapshot, rejected
-  ones included. `Unavailable` reports lost history, after `replace_source` or
-  once more than 256 transitions pass without an accepted evaluation. The
-  private surrogate-safe diff fallback is removed, so callers choose an
-  explicit policy for lost history. Migrate
-  `watch_semantic((prev, snap, changes) => ...)` to match on the transition:
-  use `IdentityBaseline::advance_steps(leaves, steps, ...)` for `Steps`. For
-  `Unavailable`, use the new `IdentityBaseline::advance_by_unique_key`. It
-  ignores stale positions and keeps an ID only for a key that occurs exactly
-  once on both sides, so a repeated key never transfers a deleted leaf's ID.
-  `examples/json-settings` and `examples/graph-dsl` follow this pattern.
-- `ReactiveParser::history_since` returns `None` when either snapshot's
-  `source_id` differs from the parser's. Both snapshots must come from the
-  same `ReactiveParser`, because parsers sharing a `SourceId` cannot be
-  distinguished.
+- Breaking: the last-good semantic API is renamed around what it keeps and
+  now settles eagerly. See
+  [ADR 2026-12-21](docs/decisions/2026-12-21-last-good-model-api.md).
+  - **Attaching and reading.**
+    `ReactiveParser::watch_semantic(evaluate) -> SemanticWatch` becomes
+    `keep_last_good(analyze) -> LastGood[Model, Reason]`.
+    - The parser runs the analyzer immediately and on every
+      `apply_changes` / `replace_source`, before publishing the new snapshot.
+    - `LastGood::state() -> ModelState` replaces `evaluate()` and
+      `last_state()`. It is always current and never optional.
+    - `LastGood::detach()` stops analysis. When the last handle detaches,
+      the parser stops recording edit history.
+    - Editing, attaching to, or detaching from a parser while it is updating,
+      from a lexer, grammar, analyzer or reactive listener, aborts.
+  - **Analyzer.** The analyzer is an `Analyzer = (Candidate) -> Verdict`.
+    - `Candidate` names the `snapshot`, the `last_accepted` model, and the
+      `edits : EditHistory` between them.
+    - `Verdict::{Accept, Reject}` replaces `AnalysisDecision`.
+  - **Model state.**
+    - `AcceptedModel { model, snapshot }` replaces `Accepted { value, .. }`.
+    - `ModelState::{Accepted, Rejected(reason~, snapshot~, last_accepted~)}`
+      replaces `AnalysisState::{Current, Rejected(revision~, source~, ..)}`.
+      `ModelState::last_accepted()` returns the most recent good model in
+      either case.
+  - **Edit history.** `EditHistory::{Recorded(edits), Lost}` passes the
+    ordered `ChangeSet`s since the last acceptance, rejected ones included,
+    instead of one composed `ChangeSet`.
+    - History is `Lost` after `replace_source`, or once the edits since the
+      last acceptance exceed 256, counting the current one.
+    - The private surrogate-safe diff fallback is removed, so analyzers
+      choose an explicit policy for lost history.
+  - **Direct history queries.**
+    `ReactiveParser::edits_between(from~, to~) -> EditHistory` exposes the same
+    history. It reports `Lost` when either snapshot's `source_id` differs from
+    the parser's. Both snapshots must come from the same parser.
+  - **Identity baselines.** `@projection.IdentityBaseline` keeps three ways to
+    produce the next baseline: `from_leaves`, `follow_edits(edits, to=leaves)`
+    (ordered edits) and `rematch_by_unique_key(to=leaves)` (lost history; keeps
+    an ID only for a key unique on both sides).
+    - `advance`, `realign`, `realign_steps` and `realign_items` are removed.
+      Pass a single edit as `[edit][:]`, and pair returned leaves with items by
+      index.
+    - `examples/json-settings` and `examples/graph-dsl` follow the new
+      pattern.
 - Breaking: remove the in-repo `libs/text-change` module and adopt the shared
   `dowdiness/text_change@0.2.0` package across `core/loom`, `grammars/*`, and
   `examples/*`. `core/loom/projection` delegates range projection directly to

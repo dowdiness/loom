@@ -308,7 +308,7 @@ fn validate_projection(raw : RawGraphProjection) -> Array[String] {
 }
 
 ///|
-fn raw_node_to_leaf(raw : RawGraphNode) -> @projection.LeafSpan {
+fn RawGraphNode::to_leaf(raw : RawGraphNode) -> @projection.LeafSpan {
   @projection.LeafSpan(
     range=try! @diagnostic.TextRange::from_offsets(
       raw.binding_token.start,
@@ -350,7 +350,7 @@ fn build_doc_from_baseline(
 ///|
 fn build_doc_with_fresh_ids(raw : RawGraphProjection) -> GraphDoc {
   let pool = @projection.StringIdPool(format=make_node_id)
-  let leaves = raw.nodes.map(raw_node_to_leaf)
+  let leaves = raw.nodes.map(RawGraphNode::to_leaf)
   let baseline = @projection.IdentityBaseline::from_leaves(leaves[:], allocate=leaf => {
     pool.allocate(leaf)
   })

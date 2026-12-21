@@ -35,7 +35,7 @@ Loom is organized into four packages with unidirectional dependencies:
 | Package | When to Import | Key Public Types |
 | --- | --- | --- |
 | `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K]`, `CompletedMarker`, `ReuseScope`, `Backtrack`, `Recover` |
-| `dowdiness/loom/reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `ReactiveParser`, `Accepted[M]`, `AnalysisDecision[M, R]`, `AnalysisState[M, R]`, `SourceTransition`, `SemanticWatch[M, R]` |
+| `dowdiness/loom/reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `ReactiveParser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `LeafSpan`, `IdentifiedLeaf[Id]`, `IdentityBaseline[Id]`, `StringIdPool` |
 | `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
 
@@ -382,11 +382,11 @@ pub fn ReactiveParser::apply_changes(
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch
 pub fn ReactiveParser::replace_source(self : ReactiveParser, source : String) -> Unit
-pub fn ReactiveParser::history_since(
+pub fn ReactiveParser::edits_between(
   self : ReactiveParser,
-  baseline : @loom.ParseSnapshot,
-  current : @loom.ParseSnapshot,
-) -> Array[@text_change.ChangeSet]?
+  from~ : @loom.ParseSnapshot,
+  to~ : @loom.ParseSnapshot,
+) -> EditHistory
 
 pub fn[Ast : Eq] ReactiveParser::derive_ast(
   self : ReactiveParser,
@@ -396,64 +396,102 @@ pub fn[Ast : Eq] ReactiveParser::derive_ast(
 
 `derive_ast` automatically skips downstream recomputation whenever a newly folded AST is equal (`Eq`) to the previous one.
 
-**Ownership contract:** Both `CstFold[Ast]` and `Derived[Ast]` cache and publish `Ast` values by reference without copying. Types passed to `CstFold[Ast]` / `derive_ast` must therefore be **externally immutable**—no reachable mutable `Array`, `FixedArray`, `Map`, `Ref`, or public `mut` field may be exposed through public variants or accessors. Use `ReadOnlyArray[T]` for all exposed sequence payloads and accessors—both in open `pub(all) enum` ASTs and opaque semantic IRs—for O(1) zero-copy reads (see [ADR 2026-12-13](../decisions/2026-12-13-reactive-derive-ast-ownership.md)). For semantic models that are mutable, do not implement `Eq`, or need last-good retention, subscribe to `syntax_tree()` directly or use `watch_semantic`.
+**Ownership contract:** Both `CstFold[Ast]` and `Derived[Ast]` cache and publish `Ast` values by reference without copying. Types passed to `CstFold[Ast]` / `derive_ast` must therefore be **externally immutable**—no reachable mutable `Array`, `FixedArray`, `Map`, `Ref`, or public `mut` field may be exposed through public variants or accessors. Use `ReadOnlyArray[T]` for all exposed sequence payloads and accessors—both in open `pub(all) enum` ASTs and opaque semantic IRs—for O(1) zero-copy reads (see [ADR 2026-12-13](../decisions/2026-12-13-reactive-derive-ast-ownership.md)). For semantic models that are mutable, do not implement `Eq`, or need last-good retention, subscribe to `syntax_tree()` directly or use `keep_last_good`.
 
-### Last-Good Semantic Watch
+### Last-Good Models
 
-During interactive editing, tools often need to keep the most recent valid semantic model while the user is mid-keystroke. `watch_semantic` evaluates each new snapshot against the last accepted baseline, supplying a `SourceTransition`. It is either the ordered `ChangeSet` steps applied since that baseline, or `Unavailable` when no ordered history relates the two sources (after `replace_source`, or once more than 256 transitions have passed without an accepted evaluation). There is no implicit text-diff fallback. The callback must choose an explicit identity policy for `Unavailable`, for example `IdentityBaseline::advance_by_unique_key`.
+During interactive editing, tools often need to keep the most recent valid semantic model while the user is mid-keystroke. `keep_last_good(analyze)` attaches an `Analyzer` that the parser runs on the current snapshot immediately and then on every `apply_changes` / `replace_source`.
 
-`history_since(baseline, current)` returns the same ordered steps, or `None` when history is unavailable or when either snapshot's `source_id` differs from the parser's. Both snapshots must come from the same `ReactiveParser`: parsers sharing a `SourceId` cannot be distinguished.
+Each update runs in this order:
+
+1. Analyze every attached handle, in attachment order.
+2. Publish all of their states.
+3. Set the `@incr` snapshot input.
+
+`LastGood::state()` is therefore always current and never runs analysis. `detach()` stops analysis and freezes the state. Lexers, grammars, analyzers, and reactive listeners must not edit, attach to, or detach from the parser while it updates. Such calls abort before changing anything.
+
+Each `Candidate` carries the snapshot, the last accepted model, and an `EditHistory` covering the edits between them:
+
+- `Recorded(edits)`: the ordered `ChangeSet`s since the last acceptance, rejected ones included.
+- `Lost`: no recorded history relates the two snapshots. This happens across `replace_source`, or once the edits since the last acceptance exceed 256 (counting the current one).
+
+There is no implicit text-diff fallback. The analyzer chooses an explicit identity policy for `Lost`, for example `IdentityBaseline::rematch_by_unique_key`.
+
+`edits_between(from~, to~)` returns the same history directly, or `Lost` when either snapshot's `source_id` differs from the parser's. Both snapshots must come from the same `ReactiveParser`: parsers that share a `SourceId` cannot be distinguished.
+
+See the [last-good semantic model guide](last-good-semantic-attachment.md) for the full contract.
 
 ```moonbit
 #derive(Eq, @debug.Debug)
-pub struct Accepted[M] {
-  value : M
+pub struct AcceptedModel[Model] {
+  model : Model
   snapshot : @loom.ParseSnapshot
 }
 
 #derive(Eq, @debug.Debug)
-pub(all) enum AnalysisDecision[M, R] {
-  Accept(M)
-  Reject(R)
+pub(all) enum Verdict[Model, Reason] {
+  Accept(Model)
+  Reject(Reason)
 }
 
 #derive(Eq, @debug.Debug)
-pub enum AnalysisState[M, R] {
-  Current(Accepted[M])
+pub enum ModelState[Model, Reason] {
+  Accepted(AcceptedModel[Model])
   Rejected(
-    revision~ : Int32,
-    source~ : String,
-    reason~ : R,
-    last_accepted~ : Accepted[M]?,
+    reason~ : Reason,
+    snapshot~ : @loom.ParseSnapshot,
+    last_accepted~ : AcceptedModel[Model]?
   )
 }
+pub fn[Model, Reason] ModelState::last_accepted(
+  self : ModelState[Model, Reason],
+) -> AcceptedModel[Model]?
 
 #derive(Eq, @debug.Debug)
-pub(all) enum SourceTransition {
-  Steps(ArrayView[@text_change.ChangeSet])
-  Unavailable
+pub(all) enum EditHistory {
+  Recorded(ArrayView[@text_change.ChangeSet])
+  Lost
 }
 
-pub struct SemanticWatch[M, R] { /* private */ }
-pub fn[M, R] ReactiveParser::watch_semantic(
+#derive(Eq, @debug.Debug)
+pub struct Candidate[Model] {
+  snapshot : @loom.ParseSnapshot
+  last_accepted : AcceptedModel[Model]?
+  edits : EditHistory
+}
+
+pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
+
+pub struct LastGood[Model, Reason] { /* private */ }
+pub fn[Model, Reason] ReactiveParser::keep_last_good(
   self : ReactiveParser,
-  evaluate : (Accepted[M]?, @loom.ParseSnapshot, SourceTransition) -> AnalysisDecision[M, R],
-) -> SemanticWatch[M, R]
-pub fn[M, R] SemanticWatch::evaluate(self : SemanticWatch[M, R]) -> AnalysisState[M, R]
-pub fn[M, R] SemanticWatch::last_state(self : SemanticWatch[M, R]) -> AnalysisState[M, R]?
+  analyze : Analyzer[Model, Reason],
+) -> LastGood[Model, Reason]
+pub fn[Model, Reason] LastGood::state(
+  self : LastGood[Model, Reason],
+) -> ModelState[Model, Reason]
+pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit
 ```
 
 ## 5. Stable Identity Projection (`dowdiness/loom/projection`)
 
-When projecting syntax items into editor panels, outlines, or graph views, existing items should keep stable IDs across text insertions and deletions. `IdentityBaseline` maps each new `LeafSpan` to its prior ID by projecting prior leaf ranges through the ordered edit `ChangeSet` steps (`realign_steps` / `advance_steps`; `realign` / `advance` are the single-step forms):
+When projecting syntax items into editor panels, outlines, or graph views, existing items should keep stable IDs across text insertions and deletions. `IdentityBaseline` produces the next baseline in one of three ways:
+
+- `from_leaves` assigns fresh IDs.
+- `follow_edits(edits, to=leaves)` carries IDs through ordered edits.
+- `rematch_by_unique_key(to=leaves)` is the policy for lost history.
+
+`follow_edits` projects each prior leaf range through the edits one at a time, then maps each new `LeafSpan` to a prior ID:
 
 1. **Exact mapped range match**: Leaves whose mapped span matches a previous leaf with the same `key` keep their existing ID.
 2. **Unique 1-to-1 same-key overlap**: Remaining leaves that overlap uniquely with a single unmatched previous leaf of the same `key` keep its ID.
 3. **Fresh allocation**: Genuinely new leaves and ambiguous reorders receive fresh IDs from `allocate`.
 
-Project through the ordered steps rather than through their `compose()`. Composition can collapse a deleted leaf and a survivor onto the same range, and the exact-match pass then treats that collision as ambiguous and allocates a fresh ID. Projecting step by step keeps them apart.
+Pass the ordered edits rather than their `compose()`. A single composed change can be passed as a one-element sequence, but it can collapse a deleted leaf and a survivor onto the same range. The exact-match rule then treats that collision as ambiguous and allocates a fresh ID. Projecting edit by edit keeps them apart.
 
-When no ordered history exists (`SourceTransition::Unavailable`), use `advance_by_unique_key`. It ignores ranges and keeps a prior ID only for a `key` that occurs exactly once in both the baseline and the new leaves. Every other leaf receives a fresh ID, so a deleted leaf's ID is never inherited through a repeated key. This only preserves identity when `key` names a semantic identity, such as a setting or binding name.
+The returned leaves are in the order of `leaves`, so pair them with your items by index.
+
+When no recorded history exists (`EditHistory::Lost`), use `rematch_by_unique_key`. It ignores ranges and keeps a prior ID only for a `key` that occurs exactly once in both the baseline and the new leaves. Every other leaf receives a fresh ID, so a deleted leaf's ID is never inherited through a repeated key. This only preserves identity when `key` names a semantic identity, such as a setting or binding name.
 
 ```moonbit
 #derive(Eq, @debug.Debug)
@@ -489,41 +527,15 @@ pub fn[Id] IdentityBaseline::from_leaves(
   leaves : ArrayView[LeafSpan],
   allocate~ : (LeafSpan) -> Id,
 ) -> IdentityBaseline[Id]
-pub fn[Id] IdentityBaseline::realign(
+pub fn[Id] IdentityBaseline::follow_edits(
   self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
-  changes : @text_change.ChangeSet,
-  allocate~ : (LeafSpan) -> Id,
-) -> ReadOnlyArray[IdentifiedLeaf[Id]]
-pub fn[Item, Id, StableItem] IdentityBaseline::realign_items(
-  self : IdentityBaseline[Id],
-  items : ArrayView[Item],
-  changes : @text_change.ChangeSet,
-  to_leaf~ : (Item) -> LeafSpan,
-  attach_id~ : (Item, Id) -> StableItem,
-  allocate~ : (LeafSpan) -> Id,
-) -> ReadOnlyArray[StableItem]
-pub fn[Id] IdentityBaseline::advance(
-  self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
-  changes : @text_change.ChangeSet,
+  edits : ArrayView[@text_change.ChangeSet],
+  to~ : ArrayView[LeafSpan],
   allocate~ : (LeafSpan) -> Id,
 ) -> IdentityBaseline[Id]
-pub fn[Id] IdentityBaseline::realign_steps(
+pub fn[Id] IdentityBaseline::rematch_by_unique_key(
   self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
-  steps : ArrayView[@text_change.ChangeSet],
-  allocate~ : (LeafSpan) -> Id,
-) -> ReadOnlyArray[IdentifiedLeaf[Id]]
-pub fn[Id] IdentityBaseline::advance_steps(
-  self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
-  steps : ArrayView[@text_change.ChangeSet],
-  allocate~ : (LeafSpan) -> Id,
-) -> IdentityBaseline[Id]
-pub fn[Id] IdentityBaseline::advance_by_unique_key(
-  self : IdentityBaseline[Id],
-  leaves : ArrayView[LeafSpan],
+  to~ : ArrayView[LeafSpan],
   allocate~ : (LeafSpan) -> Id,
 ) -> IdentityBaseline[Id]
 
@@ -635,17 +647,17 @@ let value = ast.read_or_abort()
 ### 7.4 Track Stable Projection IDs
 
 ```moonbit
-fn update_identities(
+fn next_identities(
   baseline : @projection.IdentityBaseline[String],
   leaves : ArrayView[@projection.LeafSpan],
-  changes : @text_change.ChangeSet,
-  pool : @projection.StringIdPool,
-) -> ReadOnlyArray[@projection.IdentifiedLeaf[String]] {
-  baseline.realign(
-    leaves,
-    changes,
-    allocate=leaf => pool.allocate(leaf),
-  )
+  edits : @reactive.EditHistory,
+) -> @projection.IdentityBaseline[String] {
+  let pool = @projection.StringIdPool(format=(key, n) => "\{key}#\{n}", baseline~)
+  let allocate = (leaf : @projection.LeafSpan) => pool.allocate(leaf)
+  match edits {
+    Recorded(edits) => baseline.follow_edits(edits, to=leaves, allocate~)
+    Lost => baseline.rematch_by_unique_key(to=leaves, allocate~)
+  }
 }
 ```
 
