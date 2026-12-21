@@ -260,35 +260,33 @@ test "property: IdentityBaseline::from_leaves and advance preserve IDs across sh
 ///|
 test "realign_steps preserves surviving same-key ID and realign rejects ambiguous exact collision" {
   // Initial: "x a" -> x has id 0 at [0, 1), a has id 1 at [2, 3), both key "word".
-  let baseline = @projection.IdentityBaseline([
-    @projection.IdentifiedLeaf(range=make_range(0, 1), key="word", id=0),
-    @projection.IdentifiedLeaf(range=make_range(2, 3), key="word", id=1),
-  ][:])
+  let baseline = @projection.IdentityBaseline(
+    [
+      @projection.IdentifiedLeaf(range=make_range(0, 1), key="word", id=0),
+      @projection.IdentifiedLeaf(range=make_range(2, 3), key="word", id=1),
+    ][:],
+  )
   // Step 1: "x a" -> "x 1" (replace "a" at [2, 3) with "1")
   let s1 = ChangeSet::without_source(old_length=3, edits=[
-    { start: 2, end: 3, text: "1" },
+    { start: 2, end: 3, text: "1", },
   ])
   // Step 2: "x 1" -> "1" (delete "x " at [0, 2))
   let s2 = ChangeSet::without_source(old_length=3, edits=[
-    { start: 0, end: 2, text: "" },
+    { start: 0, end: 2, text: "", },
   ])
   // Step 3: "1" -> "a" (replace "1" at [0, 1) with "a")
   let s3 = ChangeSet::without_source(old_length=1, edits=[
-    { start: 0, end: 1, text: "a" },
+    { start: 0, end: 1, text: "a", },
   ])
   let new_leaves = [@projection.LeafSpan(range=make_range(0, 1), key="word")]
 
   // Ordered projection: x -> [0, 0), a -> [0, 1) => surviving a keeps ID 1.
   let mut next_step_id = 2
-  let ordered = baseline.realign_steps(
-    new_leaves[:],
-    [s1, s2, s3][:],
-    allocate=_ => {
-      let id = next_step_id
-      next_step_id += 1
-      id
-    },
-  )
+  let ordered = baseline.realign_steps(new_leaves[:], [s1, s2, s3][:], allocate=_ => {
+    let id = next_step_id
+    next_step_id += 1
+    id
+  })
   assert_eq(ordered.length(), 1)
   assert_eq(ordered[0].id, 1)
 
@@ -303,4 +301,58 @@ test "realign_steps preserves surviving same-key ID and realign rejects ambiguou
   })
   assert_eq(fallback.length(), 1)
   assert_eq(fallback[0].id, 2)
+}
+
+///|
+test "advance_by_unique_key never transfers a deleted leaf's ID through ambiguous keys" {
+  // Baseline "x a": x id 0 at [0, 1), a id 1 at [2, 3), both key "word".
+  let baseline = @projection.IdentityBaseline(
+    [
+      @projection.IdentifiedLeaf(range=make_range(0, 1), key="word", id=0),
+      @projection.IdentifiedLeaf(range=make_range(2, 3), key="word", id=1),
+    ][:],
+  )
+  // Without transition history, the surviving "a" at [0, 1) cannot be told
+  // apart from the deleted "x" that also occupied [0, 1).
+  let new_leaves = [@projection.LeafSpan(range=make_range(0, 1), key="word")]
+  // Positional matching on unprojected ranges would transfer x's ID 0.
+  let positional = baseline.advance_steps(new_leaves[:], [], allocate=_ => 2)
+  assert_eq(positional.leaves[0].id, 0)
+  let by_key = baseline.advance_by_unique_key(new_leaves[:], allocate=_ => 2)
+  assert_eq(by_key.leaves[0].id, 2)
+}
+
+///|
+test "advance_by_unique_key keeps IDs of keys unique on both sides regardless of position" {
+  let baseline = @projection.IdentityBaseline(
+    [
+      @projection.IdentifiedLeaf(range=make_range(0, 1), key="a", id=0),
+      @projection.IdentifiedLeaf(range=make_range(4, 5), key="b", id=1),
+      @projection.IdentifiedLeaf(range=make_range(8, 9), key="c", id=2),
+      @projection.IdentifiedLeaf(range=make_range(12, 13), key="c", id=3),
+    ][:],
+  )
+  let mut next_id = 10
+  let advanced = baseline.advance_by_unique_key(
+    [
+      @projection.LeafSpan(range=make_range(0, 1), key="d"),
+      @projection.LeafSpan(range=make_range(20, 21), key="b"),
+      @projection.LeafSpan(range=make_range(30, 31), key="a"),
+      @projection.LeafSpan(range=make_range(40, 41), key="c"),
+    ][:],
+    allocate=_ => {
+      let id = next_id
+      next_id += 1
+      id
+    },
+  )
+  // "a" and "b" are unique on both sides; "c" was duplicated in the baseline
+  // and "d" is new, so both receive fresh IDs in source order.
+  assert_eq(advanced.leaves.iter().map(leaf => (leaf.key, leaf.id)).collect(), [
+    ("d", 10),
+    ("b", 1),
+    ("a", 0),
+    ("c", 11),
+  ])
+  assert_eq(advanced.leaves[1].range, make_range(20, 21))
 }

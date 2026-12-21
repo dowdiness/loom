@@ -169,16 +169,14 @@ priv struct RealignState[Id] {
 /// Pass 2 rejects them and Pass 3 allocates fresh IDs instead of silently
 /// transferring a deleted leaf's ID.
 fn[Id] RealignState::match_exact_leaves(self : RealignState[Id]) -> Unit {
-  let old_by_key : @hashmap.HashMap[ExactLeafKey, MatchCandidate] = @hashmap.HashMap(
-    [],
+  let old_by_key : @hashmap.HashMap[ExactLeafKey, MatchCandidate] = @hashmap.HashMap([],
   )
   for i, leaf in self.old_leaves {
     let key = ExactLeafKey(leaf.key, self.projected[i])
     let next = old_by_key.get(key).unwrap_or(Unmatched).record(i)
     old_by_key.set(key, next)
   }
-  let new_by_key : @hashmap.HashMap[ExactLeafKey, MatchCandidate] = @hashmap.HashMap(
-    [],
+  let new_by_key : @hashmap.HashMap[ExactLeafKey, MatchCandidate] = @hashmap.HashMap([],
   )
   for j, leaf in self.new_leaves {
     let key = ExactLeafKey(leaf.key, leaf.range)
@@ -350,6 +348,52 @@ pub fn[Id] IdentityBaseline::advance(
   allocate~ : (LeafSpan) -> Id,
 ) -> IdentityBaseline[Id] {
   let next_leaves = self.realign(leaves, changes, allocate~)
+  { leaves: next_leaves, }
+}
+
+///|
+/// Advance the baseline when no transition history relates it to `leaves`
+/// (for example across a wholesale source replacement).
+///
+/// Without ordered `ChangeSet` steps, positions in the baseline say nothing
+/// about positions in the new source, so ranges are ignored entirely. A new
+/// leaf keeps a prior ID only when its `key` occurs exactly once in the
+/// baseline and exactly once in `leaves`; every other leaf receives a fresh ID
+/// from `allocate`, in source order. Repeated keys are ambiguous and never
+/// transfer an ID, so a deleted leaf's ID is not inherited by another leaf
+/// that shares its key or its old position. A key unique on both sides is
+/// treated as the same element, which is only sound when `key` names a
+/// semantic identity (such as a setting or binding name); keys that merely
+/// classify leaves should use fresh IDs instead.
+pub fn[Id] IdentityBaseline::advance_by_unique_key(
+  self : IdentityBaseline[Id],
+  leaves : ArrayView[LeafSpan],
+  allocate~ : (LeafSpan) -> Id,
+) -> IdentityBaseline[Id] {
+  let old_by_key : @hashmap.HashMap[String, MatchCandidate] = @hashmap.HashMap([])
+  for i, leaf in self.leaves {
+    old_by_key.set(
+      leaf.key,
+      old_by_key.get(leaf.key).unwrap_or(Unmatched).record(i),
+    )
+  }
+  let new_by_key : @hashmap.HashMap[String, MatchCandidate] = @hashmap.HashMap([])
+  for j, leaf in leaves {
+    new_by_key.set(
+      leaf.key,
+      new_by_key.get(leaf.key).unwrap_or(Unmatched).record(j),
+    )
+  }
+  let next_leaves = ReadOnlyArray::makei(leaves.length(), j => {
+    let leaf = leaves[j]
+    let id = if new_by_key.get(leaf.key) is Some(Unique(_)) &&
+      old_by_key.get(leaf.key) is Some(Unique(i)) {
+      self.leaves[i].id
+    } else {
+      allocate(leaf)
+    }
+    IdentifiedLeaf(range=leaf.range, key=leaf.key, id~)
+  })
   { leaves: next_leaves, }
 }
 
