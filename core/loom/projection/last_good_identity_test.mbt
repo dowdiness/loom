@@ -161,9 +161,9 @@ fn watch_word_ids(
       (None, _) =>
         @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
       (Some(accepted), Recorded(edits)) =>
-        accepted.model.advance_steps(leaves[:], edits, allocate~)
+        accepted.model.follow_edits(edits, to=leaves[:], allocate~)
       (Some(accepted), Lost) =>
-        accepted.model.advance_by_unique_key(leaves[:], allocate~)
+        accepted.model.rematch_by_unique_key(to=leaves[:], allocate~)
     }
     Accept(baseline)
   })

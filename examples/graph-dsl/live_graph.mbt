@@ -37,13 +37,13 @@ fn reconcile_graph(
     (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
     // Ordered edit history: project each binding's range step by step.
     (Some(model), Recorded(edits)) =>
-      model.baseline.advance_steps(leaves[:], edits, allocate~)
+      model.baseline.follow_edits(edits, to=leaves[:], allocate~)
     // History lost (replace_source or more than 256 unaccepted edits): old
     // positions are meaningless, so match by binding name alone. A name that
     // appears more than once on either side is ambiguous and gets a fresh ID
     // instead of inheriting a possibly deleted node's ID.
     (Some(model), Lost) =>
-      model.baseline.advance_by_unique_key(leaves[:], allocate~)
+      model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
   }
   {
     doc: build_doc_from_baseline(parsed, next_baseline),

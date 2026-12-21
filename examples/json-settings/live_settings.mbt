@@ -51,13 +51,13 @@ fn reconcile_settings(
     (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
     // Ordered edit history: project each setting's key range step by step.
     (Some(model), Recorded(edits)) =>
-      model.baseline.advance_steps(leaves[:], edits, allocate~)
+      model.baseline.follow_edits(edits, to=leaves[:], allocate~)
     // History lost (replace_source or more than 256 unaccepted edits): old
     // positions are meaningless, so match by setting key alone. A key appearing
     // more than once on either side is ambiguous and gets a fresh ID instead
     // of inheriting a possibly deleted setting's ID.
     (Some(model), Lost) =>
-      model.baseline.advance_by_unique_key(leaves[:], allocate~)
+      model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
   }
   let settings = Array::makei(parsed.length(), i => {
     Setting(

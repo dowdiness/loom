@@ -25,13 +25,9 @@ pub struct IdentityBaseline[Id] {
   leaves : ReadOnlyArray[IdentifiedLeaf[Id]]
 }
 pub fn[Id] IdentityBaseline::IdentityBaseline(ArrayView[IdentifiedLeaf[Id]]) -> Self[Id]
-pub fn[Id] IdentityBaseline::advance(Self[Id], ArrayView[LeafSpan], @text_change.ChangeSet, allocate~ : (LeafSpan) -> Id) -> Self[Id]
-pub fn[Id] IdentityBaseline::advance_by_unique_key(Self[Id], ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
-pub fn[Id] IdentityBaseline::advance_steps(Self[Id], ArrayView[LeafSpan], ArrayView[@text_change.ChangeSet], allocate~ : (LeafSpan) -> Id) -> Self[Id]
+pub fn[Id] IdentityBaseline::follow_edits(Self[Id], ArrayView[@text_change.ChangeSet], to~ : ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
 pub fn[Id] IdentityBaseline::from_leaves(ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
-pub fn[Id] IdentityBaseline::realign(Self[Id], ArrayView[LeafSpan], @text_change.ChangeSet, allocate~ : (LeafSpan) -> Id) -> ReadOnlyArray[IdentifiedLeaf[Id]]
-pub fn[Item, Id, StableItem] IdentityBaseline::realign_items(Self[Id], ArrayView[Item], @text_change.ChangeSet, to_leaf~ : (Item) -> LeafSpan, attach_id~ : (Item, Id) -> StableItem, allocate~ : (LeafSpan) -> Id) -> ReadOnlyArray[StableItem]
-pub fn[Id] IdentityBaseline::realign_steps(Self[Id], ArrayView[LeafSpan], ArrayView[@text_change.ChangeSet], allocate~ : (LeafSpan) -> Id) -> ReadOnlyArray[IdentifiedLeaf[Id]]
+pub fn[Id] IdentityBaseline::rematch_by_unique_key(Self[Id], to~ : ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
 
 #derive(Eq, @debug.Debug)
 pub struct LeafSpan {
