@@ -28,8 +28,8 @@ fn single_change(
   delete_len : Int32,
   inserted : String,
 ) -> @text_change.ChangeSet {
-  try! @text_change.ChangeSet(source_length=source_len, changes=[
-    @text_change.ReplaceRange(start~, delete_len~, inserted~),
+  try! @text_change.ChangeSet::without_source(old_length=source_len, edits=[
+    @text_change.Edit::{ start, end: start + delete_len, text: inserted, },
   ])
 }
 
@@ -158,4 +158,64 @@ test "fresh IDs fill baseline holes without colliding with preserved suffix IDs"
   for setting in initial.settings() {
     assert_true(next_id != setting.id)
   }
+}
+
+///|
+test "adjacent edits recovering from syntax error preserve setting ID" {
+  let source = "{\"a\":1}"
+  let a = @json-settings.SettingsAttachment(
+    @diagnostic.SourceId("json-settings-adjacent-recovery"),
+    source,
+  )
+  let initial = ok_doc(a.current_result())
+  let id_a = doc_id_of(initial, "a")
+  // Delete leading '{' -> invalid JSON `"a":1}`
+  try! a.apply_changes(single_change(source.length(), 0, 1, ""))
+  assert_true(a.state() is @json-settings.SettingsState::ParserBlocked)
+  // Replace `"a"` with `{"a"` -> valid JSON `{"a":1}`
+  try! a.apply_changes(single_change(source.length() - 1, 0, 3, "{\"a\""))
+  let recovered = ok_doc(a.current_result())
+  @debug.assert_eq(doc_id_of(recovered, "a"), id_a)
+}
+
+///|
+test "replace_source changing only outer values preserves unchanged setting IDs" {
+  let source = "{\"a\":1,\"b\":2,\"c\":3}"
+  let a = @json-settings.SettingsAttachment(
+    @diagnostic.SourceId("json-settings-replace-source-ids"),
+    source,
+  )
+  let initial = ok_doc(a.current_result())
+  a.replace_source("{\"a\":5,\"b\":2,\"c\":4}")
+  let updated = ok_doc(a.current_result())
+  @debug.assert_eq(doc_id_of(updated, "a"), doc_id_of(initial, "a"))
+  @debug.assert_eq(doc_id_of(updated, "b"), doc_id_of(initial, "b"))
+  @debug.assert_eq(doc_id_of(updated, "c"), doc_id_of(initial, "c"))
+}
+
+///|
+test "history overflow past 256 rejected edits preserves unchanged setting IDs" {
+  let source = "{\"a\":1,\"b\":2,\"c\":3}"
+  let a = @json-settings.SettingsAttachment(
+    @diagnostic.SourceId("json-settings-history-overflow-ids"),
+    source,
+  )
+  let initial = ok_doc(a.current_result())
+  // Enter invalid state
+  try! a.apply_changes(single_change(source.length(), 0, 1, ""))
+  let mut cur_len = source.length() - 1
+  // Stay invalid past max_transition_history (256)
+  for _ in 0..<256 {
+    try! a.apply_changes(single_change(cur_len, cur_len, 0, " "))
+    cur_len += 1
+  }
+  assert_true(a.state() is @json-settings.SettingsState::ParserBlocked)
+  // Recover with outer values changed
+  try! a.apply_changes(
+    single_change(cur_len, 0, cur_len, "{\"a\":5,\"b\":2,\"c\":4}"),
+  )
+  let recovered = ok_doc(a.current_result())
+  @debug.assert_eq(doc_id_of(recovered, "a"), doc_id_of(initial, "a"))
+  @debug.assert_eq(doc_id_of(recovered, "b"), doc_id_of(initial, "b"))
+  @debug.assert_eq(doc_id_of(recovered, "c"), doc_id_of(initial, "c"))
 }

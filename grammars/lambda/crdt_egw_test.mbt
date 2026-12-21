@@ -26,8 +26,12 @@ fn diff_to_changeset(
   }
   let delete_len = old_len - prefix - suffix
   let inserted = new_text[prefix:new_len - suffix].to_owned()
-  try! @text_change.ChangeSet(source_length=old_len, changes=[
-    @text_change.TextChange::ReplaceRange(start=prefix, delete_len~, inserted~),
+  try! @text_change.ChangeSet::without_source(old_length=old_len, edits=[
+    @text_change.Edit::{
+      start: prefix,
+      end: prefix + delete_len,
+      text: inserted,
+    },
   ])
 }
 

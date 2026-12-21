@@ -35,9 +35,10 @@ test "benchmark: json incremental edit (100 entries)" (b : @bench.T) {
     let cur = parser.snapshot().source
     let repl = if toggle { "0" } else { "1" }
     toggle = !toggle
-    let changes = try! @text_change.ChangeSet(source_length=cur.length(), changes=[
-      @text_change.ReplaceRange(start=10, delete_len=1, inserted=repl),
-    ])
+    let changes = try! @text_change.ChangeSet::without_source(
+      old_length=cur.length(),
+      edits=[@text_change.Edit::{ start: 10, end: 11, text: repl, }],
+    )
     let snap = try! parser.apply_changes(changes)
     b.keep(snap.reuse_count)
   })

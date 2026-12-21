@@ -14,9 +14,10 @@ test "parse and edit" {
   // Left operand is 16 UTF-16 code units (>= default reuse_threshold)
   let src = "1000000000000000 + 2"
   let parser = @loom.Parser(src, language)
-  let changes = @text_change.ChangeSet(source_length=src.length(), changes=[
-    @text_change.ReplaceRange(start=19, delete_len=1, inserted="3"),
-  ])
+  let changes = @text_change.ChangeSet::without_source(
+    old_length=src.length(),
+    edits=[@text_change.Edit::{ start: 19, end: 20, text: "3", }],
+  )
   let snap = parser.apply_changes(changes)
   assert_eq(snap.source, "1000000000000000 + 3")
   assert_eq(snap.diagnostics.is_empty(), true)

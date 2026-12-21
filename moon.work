@@ -2,7 +2,6 @@ members = [
   "./libs/moji",
   "./libs/pretty",
   "./libs/viz",
-  "./libs/text-change",
   "./libs/diagnostic/core",
   "./libs/diagnostic/moji",
   "./libs/diagnostic/pretty",

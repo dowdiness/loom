@@ -13,9 +13,12 @@ fn imp_apply_snap(
   inserted : String,
 ) -> @loom.ParseSnapshot {
   let source_length = parser.snapshot().source.length()
-  let changes = try! @text_change.ChangeSet(source_length~, changes=[
-    @text_change.TextChange::ReplaceRange(start~, delete_len~, inserted~),
-  ])
+  let changes = try! @text_change.ChangeSet::without_source(
+    old_length=source_length,
+    edits=[
+      @text_change.Edit::{ start, end: start + delete_len, text: inserted, },
+    ],
+  )
   try! parser.apply_changes(changes)
 }
 

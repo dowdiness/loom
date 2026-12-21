@@ -13,9 +13,12 @@ fn bench_replace(
   delete_len : Int32,
   inserted : String,
 ) -> @text_change.ChangeSet {
-  try! @text_change.ChangeSet(source_length~, changes=[
-    @text_change.TextChange::ReplaceRange(start~, delete_len~, inserted~),
-  ])
+  try! @text_change.ChangeSet::replace(
+    old_length=source_length,
+    start~,
+    end=start + delete_len,
+    text=inserted,
+  )
 }
 
 ///|

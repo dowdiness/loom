@@ -49,7 +49,6 @@ moon test -p dowdiness/lambda -f cst_tree_test.mbt
 
 - **`libs/`** — parser-independent supporting libraries:
   - `libs/moji/` (`dowdiness/moji`): UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed
-  - `libs/text-change/` (`dowdiness/text_change`): pure contiguous text-change utilities (deps: `dowdiness/moji`)
   - `libs/pretty/` (`dowdiness/pretty`): Wadler-Lindig pretty-printer
   - `libs/viz/` (`dowdiness/loom_viz`): standalone DOT graph renderer (`DotNode` trait)
   - `libs/diagnostic/core/` (`dowdiness/diagnostic`), `libs/diagnostic/moji/` (`dowdiness/diagnostic_moji`), `libs/diagnostic/pretty/` (`dowdiness/diagnostic_pretty`)

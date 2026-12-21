@@ -189,8 +189,8 @@ fn make_single_change_set(
   let len = src.length()
   let start = edit.start_pct * len / 100
   let delete_len = @cmp.minimum(edit.del_len, len - start)
-  @text_change.ChangeSet(source_length=len, changes=[
-    @text_change.ReplaceRange(start~, delete_len~, inserted=edit.inserted),
+  @text_change.ChangeSet::without_source(old_length=len, edits=[
+    { start, end: start + delete_len, text: edit.inserted, },
   ])
 }
 
@@ -207,17 +207,9 @@ fn make_program_change_set(
     let right_span = len - mid
     let s2 = mid + tc.edit2.start_pct * right_span / 100
     let d2 = @cmp.minimum(tc.edit2.del_len, len - s2)
-    let cs = @text_change.ChangeSet(source_length=len, changes=[
-      @text_change.ReplaceRange(
-        start=s1,
-        delete_len=d1,
-        inserted=tc.edit1.inserted,
-      ),
-      @text_change.ReplaceRange(
-        start=s2,
-        delete_len=d2,
-        inserted=tc.edit2.inserted,
-      ),
+    let cs = @text_change.ChangeSet::without_source(old_length=len, edits=[
+      { start: s1, end: s1 + d1, text: tc.edit1.inserted, },
+      { start: s2, end: s2 + d2, text: tc.edit2.inserted, },
     ])
     (cs, true)
   } else {
@@ -239,7 +231,7 @@ test "property: incremental subtree reuse matches full parse across single and m
         source_id=id,
         label="prop edit",
       )
-      let after = cs.apply(src).unwrap()
+      let after = cs.apply(src)
       let full = mini_language.parse_once(after, source_id=id)
       full.syntax.text() == after
     },
@@ -489,13 +481,10 @@ test "property: SyntaxContext::wrap records reuse metadata for left-recursive no
       ].join(" ")
       let needle = "v\{tc.target_stmt}_0"
       let start = old_src.find(needle).unwrap()
-      let cs = @text_change.ChangeSet(source_length=old_src.length(), changes=[
-        @text_change.ReplaceRange(
-          start~,
-          delete_len=needle.length(),
-          inserted=tc.replacement,
-        ),
-      ])
+      let cs = @text_change.ChangeSet::without_source(
+        old_length=old_src.length(),
+        edits=[{ start, end: start + needle.length(), text: tc.replacement, }],
+      )
       let reused = @testing.assert_changes_match_full_parse(
         old_src,
         cs,
@@ -588,16 +577,12 @@ test "property: SyntaxContext::try_parse rolls back recorded_meta on Backtrack" 
       let target_name = "item\{tc.flip_index}"
       let after_name = old_src.find(target_name).unwrap() + target_name.length()
       let cs = if tc.has_arrow[tc.flip_index] {
-        @text_change.ChangeSet(source_length=old_src.length(), changes=[
-          @text_change.ReplaceRange(start=after_name, delete_len=3, inserted=""),
+        @text_change.ChangeSet::without_source(old_length=old_src.length(), edits=[
+          { start: after_name, end: after_name + 3, text: "", },
         ])
       } else {
-        @text_change.ChangeSet(source_length=old_src.length(), changes=[
-          @text_change.ReplaceRange(
-            start=after_name,
-            delete_len=0,
-            inserted=" =>",
-          ),
+        @text_change.ChangeSet::without_source(old_length=old_src.length(), edits=[
+          { start: after_name, end: after_name, text: " =>", },
         ])
       }
       let _ = @testing.assert_changes_match_full_parse(
@@ -675,9 +660,10 @@ test "property: reuse cursor resolves flat heterogeneous and >8 homogeneous sibl
       let parser = @loom.Parser(src0, mini_language, source_id=id)
       let prefix1 = "item\{tc.edit1_idx} = "
       let pos1 = src0.find("\{prefix1}12345").unwrap() + prefix1.length()
-      let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
-        @text_change.ReplaceRange(start=pos1, delete_len=5, inserted="67890"),
-      ])
+      let cs1 = @text_change.ChangeSet::without_source(
+        old_length=src0.length(),
+        edits=[{ start: pos1, end: pos1 + 5, text: "67890", }],
+      )
       let untouched = tc.count - 1
       let snap1 = parser.apply_changes(cs1)
       let full1 = mini_language.parse_once(snap1.source, source_id=id)
@@ -687,9 +673,10 @@ test "property: reuse cursor resolves flat heterogeneous and >8 homogeneous sibl
 
       let needle2 = "item\{tc.edit2_idx} = "
       let pos2 = snap1.source.find(needle2).unwrap() + needle2.length()
-      let cs2 = @text_change.ChangeSet(source_length=snap1.source.length(), changes=[
-        @text_change.ReplaceRange(start=pos2, delete_len=5, inserted="77777"),
-      ])
+      let cs2 = @text_change.ChangeSet::without_source(
+        old_length=snap1.source.length(),
+        edits=[{ start: pos2, end: pos2 + 5, text: "77777", }],
+      )
       let snap2 = parser.apply_changes(cs2)
       let full2 = mini_language.parse_once(snap2.source, source_id=id)
       snap2.syntax == full2.syntax && snap2.reuse_count >= untouched
@@ -782,8 +769,8 @@ test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapp
     let parser = @loom.Parser(src0, aligned_lang, source_id=id)
     // Edit 1: modify the trailing "+ 222;" of wrapped stmt 0 (so its inner LetStmt is reused & wrapped).
     let pos1 = src0.find("222").unwrap()
-    let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
-      @text_change.ReplaceRange(start=pos1, delete_len=3, inserted="999"),
+    let cs1 = @text_change.ChangeSet::without_source(old_length=src0.length(), edits=[
+      { start: pos1, end: pos1 + 3, text: "999", },
     ])
     let untouched = tc.wrapped.length() - 1
     let snap1 = parser.apply_changes(cs1)
@@ -797,9 +784,10 @@ test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapp
     // Edit 2: modify stmt `edit2_idx`'s literal across the second revision.
     let needle2 = "let v\{tc.edit2_idx} = "
     let pos2 = snap1.source.find(needle2).unwrap() + needle2.length()
-    let cs2 = @text_change.ChangeSet(source_length=snap1.source.length(), changes=[
-      @text_change.ReplaceRange(start=pos2, delete_len=3, inserted="555"),
-    ])
+    let cs2 = @text_change.ChangeSet::without_source(
+      old_length=snap1.source.length(),
+      edits=[{ start: pos2, end: pos2 + 3, text: "555", }],
+    )
     let snap2 = parser.apply_changes(cs2)
     let full2 = aligned_lang.parse_once(snap2.source, source_id=id)
     snap2.syntax == full2.syntax && snap2.reuse_count >= untouched
@@ -877,9 +865,10 @@ test "property: incremental reuse matches full parse when diagnostics occur befo
       sb.write_string("; gamma;")
       let src0 = sb.to_string()
       let start = src0.find("gamma").unwrap()
-      let cs = @text_change.ChangeSet(source_length=src0.length(), changes=[
-        @text_change.ReplaceRange(start~, delete_len=5, inserted="delta"),
-      ])
+      let cs = @text_change.ChangeSet::without_source(
+        old_length=src0.length(),
+        edits=[{ start, end: start + 5, text: "delta", }],
+      )
       let _ = @testing.assert_changes_match_full_parse(
         src0,
         cs,

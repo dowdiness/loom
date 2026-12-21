@@ -10,7 +10,7 @@ using @quickcheck {
 }
 
 ///|
-using @text_change {type ChangeSet, type TextChange}
+using @text_change {type ChangeSet}
 
 ///|
 #derive(Eq)
@@ -175,7 +175,7 @@ impl Arbitrary for AstTrace with fn arbitrary(size, rs) {
     step_gen.array_with_size(n)
   })
   gen_initial_words()
-  .zip_with(steps_gen, (words, steps) => AstTrace::{ words, steps })
+  .zip_with(steps_gen, (words, steps) => AstTrace::{ words, steps, })
   .run(size, rs)
 }
 
@@ -183,10 +183,10 @@ impl Arbitrary for AstTrace with fn arbitrary(size, rs) {
 impl Shrink for AstTrace with fn shrink(self) {
   let shrink_steps = Shrink::shrink(self.steps)
     .filter(steps => !steps.is_empty())
-    .map(steps => { ..self, steps })
+    .map(steps => { ..self, steps, })
   let shrink_words = Shrink::shrink(self.words)
     .filter(words => words.length() >= 2)
-    .map(words => { ..self, words })
+    .map(words => { ..self, words, })
   shrink_steps.concat(shrink_words)
 }
 
@@ -219,7 +219,7 @@ impl Arbitrary for WatchTrace with fn arbitrary(size, rs) {
     step_gen.array_with_size(n)
   })
   gen_initial_words()
-  .zip_with(steps_gen, (words, steps) => WatchTrace::{ words, steps })
+  .zip_with(steps_gen, (words, steps) => WatchTrace::{ words, steps, })
   .run(size, rs)
 }
 
@@ -227,10 +227,10 @@ impl Arbitrary for WatchTrace with fn arbitrary(size, rs) {
 impl Shrink for WatchTrace with fn shrink(self) {
   let shrink_steps = Shrink::shrink(self.steps)
     .filter(steps => !steps.is_empty())
-    .map(steps => { ..self, steps })
+    .map(steps => { ..self, steps, })
   let shrink_words = Shrink::shrink(self.words)
     .filter(words => words.length() >= 2)
-    .map(words => { ..self, words })
+    .map(words => { ..self, words, })
   shrink_steps.concat(shrink_words)
 }
 
@@ -291,12 +291,8 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
           InsertTrivia(spaces) => {
             let words_before = fold_word_calls
             let runs_before = downstream_runs
-            let cs = ChangeSet(source_length=cur.length(), changes=[
-              TextChange::ReplaceRange(
-                start=0,
-                delete_len=0,
-                inserted=String::make(spaces, ' '),
-              ),
+            let cs = ChangeSet::without_source(old_length=cur.length(), edits=[
+              { start: 0, end: 0, text: String::make(spaces, ' '), },
             ])
             rp.apply_changes(cs)
             let _ = summary.read_or_abort()
@@ -307,12 +303,8 @@ test "property: ReactiveParser derive_ast matches full fold, backdates trivia ed
           }
           AppendWord(w) => {
             let words_before = fold_word_calls
-            let cs = ChangeSet(source_length=cur.length(), changes=[
-              TextChange::ReplaceRange(
-                start=cur.length(),
-                delete_len=0,
-                inserted=" \{w}",
-              ),
+            let cs = ChangeSet::without_source(old_length=cur.length(), edits=[
+              { start: cur.length(), end: cur.length(), text: " \{w}", },
             ])
             rp.apply_changes(cs)
             let _ = summary.read_or_abort()
@@ -356,7 +348,8 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
           Some(acc) => acc.snapshot.source
           None => snap.source
         }
-        if changes.apply(base) != Some(snap.source) {
+        let applied = Some(changes.apply(base)) catch { _ => None }
+        if applied != Some(snap.source) {
           return Reject("invalid transition")
         }
         if !snap.diagnostics.is_empty() {
@@ -373,12 +366,8 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
         let cur = rp.source().read_or_abort()
         match step {
           InjectError(bad) => {
-            let cs = ChangeSet(source_length=cur.length(), changes=[
-              TextChange::ReplaceRange(
-                start=cur.length(),
-                delete_len=0,
-                inserted=bad,
-              ),
+            let cs = ChangeSet::without_source(old_length=cur.length(), edits=[
+              { start: cur.length(), end: cur.length(), text: bad, },
             ])
             rp.apply_changes(cs)
             currently_invalid = true
@@ -390,12 +379,8 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
           }
           ClearErrors(w) => {
             let clean = "\{trace.words.join(" ")} \{w}"
-            let cs = ChangeSet(source_length=cur.length(), changes=[
-              TextChange::ReplaceRange(
-                start=0,
-                delete_len=cur.length(),
-                inserted=clean,
-              ),
+            let cs = ChangeSet::without_source(old_length=cur.length(), edits=[
+              { start: 0, end: cur.length(), text: clean, },
             ])
             rp.apply_changes(cs)
             last_good_count = trace.words.length() + 1
@@ -406,12 +391,8 @@ test "property: SemanticWatch retains last-good model across valid and invalid e
             }
           }
           AppendWord(w) => {
-            let cs = ChangeSet(source_length=cur.length(), changes=[
-              TextChange::ReplaceRange(
-                start=cur.length(),
-                delete_len=0,
-                inserted=" \{w}",
-              ),
+            let cs = ChangeSet::without_source(old_length=cur.length(), edits=[
+              { start: cur.length(), end: cur.length(), text: " \{w}", },
             ])
             rp.apply_changes(cs)
             if currently_invalid {
@@ -459,4 +440,77 @@ test "ReactiveParser defaults source_id and derives Eq/Debug on semantic watch t
   assert_not_eq(d1, d3)
   assert_eq(@debug.to_string(d1).contains("Accept"), true)
   assert_eq(@debug.to_string(state1).contains("Current"), true)
+}
+
+///|
+test "SemanticWatch composes exact disjoint ChangeSets across rejected edits without diff collapse" {
+  let rp = @reactive.ReactiveParser("alpha beta gamma", word_lang)
+  let mut observed_edits : Array[@text_change.Edit] = []
+  let watch = rp.watch_semantic((_prev, snap, changes) => {
+    observed_edits = changes.iter().collect()
+    if !snap.diagnostics.is_empty() {
+      return Reject("syntax error")
+    }
+    Accept(snap.syntax.children().count())
+  })
+  assert_true(watch.evaluate() is Current(_))
+
+  // Edit 1 (rejected): introduce syntax error at start.
+  rp.apply_changes(
+    @text_change.ChangeSet::replace(old_length=16, start=0, end=5, text="123"),
+  )
+  assert_true(watch.evaluate() is Rejected(..))
+
+  // Edit 2 (still rejected): independent edit at end ("gamma" -> "delta").
+  rp.apply_changes(
+    @text_change.ChangeSet::replace(
+      old_length=14,
+      start=9,
+      end=14,
+      text="delta",
+    ),
+  )
+  assert_true(watch.evaluate() is Rejected(..))
+
+  // Edit 3 (recovers): fix start ("123" -> "omega").
+  rp.apply_changes(
+    @text_change.ChangeSet::replace(old_length=14, start=0, end=3, text="omega"),
+  )
+  assert_true(watch.evaluate() is Current(_))
+  // Composed ChangeSet preserves 2 disjoint edits ("alpha"->"omega" and "gamma"->"delta")
+  // rather than collapsing them into one bounding replacement covering " beta ".
+  assert_eq(observed_edits, [
+    @text_change.Edit::{ start: 0, end: 5, text: "omega", },
+    @text_change.Edit::{ start: 11, end: 16, text: "delta", },
+  ])
+}
+
+///|
+test "ReactiveParser::history_since returns ordered steps and None after replace_source" {
+  let rp = @reactive.ReactiveParser("x a", word_lang)
+  let snap0 = rp.current_snapshot()
+  let _ = rp.watch_semantic((_, snap, _) => {
+    if snap.diagnostics.is_empty() {
+      @reactive.AnalysisDecision::Accept(snap.source.length())
+    } else {
+      @reactive.AnalysisDecision::Reject("err")
+    }
+  })
+  let s1 = ChangeSet::without_source(old_length=3, edits=[
+    { start: 2, end: 3, text: "1" },
+  ])
+  let s2 = ChangeSet::without_source(old_length=3, edits=[
+    { start: 0, end: 2, text: "" },
+  ])
+  let s3 = ChangeSet::without_source(old_length=1, edits=[
+    { start: 0, end: 1, text: "a" },
+  ])
+  rp.apply_changes(s1)
+  rp.apply_changes(s2)
+  rp.apply_changes(s3)
+  let snap3 = rp.current_snapshot()
+  assert_eq(rp.history_since(snap0, snap3), Some([s1, s2, s3]))
+  rp.replace_source("a")
+  let snap4 = rp.current_snapshot()
+  assert_eq(rp.history_since(snap0, snap4), None)
 }

@@ -17,19 +17,20 @@ test "quick start: parse and render HTML" {
 
 ## Incremental Editing
 
-Create an `IncrementalParser` and push edits with `update(source, changes?)`:
+Create an `IncrementalParser` and push edits with `apply_changes(changes)` (or `replace_source(source)` for a full replacement):
 
 ```mbt check
 ///|
-test "incremental parser: update and read snapshot" {
+test "incremental parser: apply_changes and read snapshot" {
   let parser = @markdown.IncrementalParser("# Title\n\nBody.\n")
   assert_eq(parser.snapshot().html(), "<h1>Title</h1>\n<p>Body.</p>\n")
-  parser.update("## Title\n\nBody.\n")
+  let changes = @text_change.ChangeSet::insert(old_length=15, at=0, text="#")
+  parser.apply_changes(changes)
   assert_eq(parser.snapshot().html(), "<h2>Title</h2>\n<p>Body.</p>\n")
 }
 ```
 
-`source` is always authoritative. Passing an optional `@text_change.ChangeSet` enables CST subtree reuse; a mismatch raises `UpdateError::ChangeSetMismatch` without mutating state.
+`apply_changes` validates the `@text_change.ChangeSet` against the current source (raising `@loom.SourceMismatch` without mutating state on mismatch) and reuses unchanged CST subtrees and top-level blocks.
 
 ## Inspecting and Rewriting a `Document`
 

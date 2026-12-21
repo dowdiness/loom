@@ -224,7 +224,7 @@ pub fn Parser::apply_changes(
 pub fn Parser::replace_source(self : Parser, source : String) -> ParseSnapshot
 ```
 
-- `apply_changes(changes)`: Applies a validated `ChangeSet` atomically. Raises `SourceMismatch` if `changes.source_length()` does not match the current source length, leaving the previous snapshot untouched.
+- `apply_changes(changes)`: Applies a validated `ChangeSet` atomically. Raises `SourceMismatch` if `changes.old_length` does not match the current source length, leaving the previous snapshot untouched.
 - `replace_source(source)`: Replaces the entire document text when no structured diff is available.
 
 ### 3.5 Memoized CST Folding
@@ -580,9 +580,9 @@ fn parse_paren_expr(ctx : @loom.SyntaxContext[Tok, Kind]) -> @loom.CompletedMark
 ```moonbit
 let source_id = @diagnostic.SourceId("example.expr")
 let source = "let x = 1 + 2;"
-let changes = @text_change.ChangeSet(
-  source_length=source.length(),
-  changes=[@text_change.ReplaceRange(start=12, delete_len=1, inserted="3")],
+let changes = @text_change.ChangeSet::without_source(
+  old_length=source.length(),
+  edits=[{ start: 12, end: 13, text: "3" }],
 )
 
 // Direct incremental parse
@@ -621,9 +621,9 @@ fn update_identities(
 test "numeric literal edit matches full parse" {
   let source_id = @diagnostic.SourceId("test.expr")
   let source = "let x = 1 + 2;"
-  let changes = @text_change.ChangeSet(
-    source_length=source.length(),
-    changes=[@text_change.ReplaceRange(start=12, delete_len=1, inserted="3")],
+  let changes = @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[{ start: 12, end: 13, text: "3" }],
   )
   let _ = @testing.assert_changes_match_full_parse(
     source,

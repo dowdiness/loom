@@ -59,48 +59,36 @@ pub fn[Id] IdentityBaseline::from_leaves(
 }
 
 ///|
-fn project_offset(
-  offset : Int32,
-  changes : @text_change.ChangeSet,
-  bias_end : Bool,
-) -> Int32 {
-  let mut delta = 0
-  changes.each(ch => {
-    match ch {
-      ReplaceRange(start~, delete_len~, inserted~) => {
-        let old_end = start + delete_len
-        let ins_len = inserted.length()
-        if old_end < offset || (old_end == offset && !bias_end) {
-          delta += ins_len - delete_len
-        } else if start < offset ||
-          (start == offset && bias_end && delete_len == 0) {
-          if bias_end {
-            delta += start + ins_len - offset
-          } else {
-            delta += start - offset
-          }
-        }
-      }
-      ReplaceAll(_) => abort("unreachable: ChangeSet rejects ReplaceAll")
-    }
-  })
-  offset + delta
-}
-
-///|
 fn project_range(
   range : @diagnostic.TextRange,
   changes : @text_change.ChangeSet,
-  new_len : Int32,
 ) -> @diagnostic.TextRange {
-  let ps = project_offset(range.start.value, changes, false)
-  let pe = project_offset(range.end.value, changes, true)
-  if ps < 0 || pe < ps || pe > new_len {
-    abort("internal invariant violated: projected range out of bounds")
+  let s = range.start.value
+  let e = range.end.value
+  let (ps, pe) = try! changes.project_range(s, e)
+  // When a non-empty range falls inside a normalized replacement and collapses
+  // under the default inward bias, re-project outward so Pass 2 can still
+  // recover unchanged unique same-key leaves (e.g. across replace_source diffs).
+  let (ps, pe) = if ps == pe && s < e {
+    try! changes.project_range(s, e, start_bias=Before, end_bias=After)
+  } else {
+    (ps, pe)
   }
-  @diagnostic.TextRange::from_offsets(ps, pe) catch {
-    _ => abort("unreachable: validated projected range")
+  try! @diagnostic.TextRange::from_offsets(ps, pe)
+}
+
+///|
+fn project_range_steps(
+  range : @diagnostic.TextRange,
+  steps : ArrayView[@text_change.ChangeSet],
+) -> @diagnostic.TextRange {
+  let mut cur = range
+  for step in steps {
+    if !step.is_empty() {
+      cur = project_range(cur, step)
+    }
   }
+  cur
 }
 
 ///|
@@ -175,26 +163,36 @@ priv struct RealignState[Id] {
 }
 
 ///|
-/// Pass 1: exact projected range + key match in O(old_n + new_n).
-/// Old indices are pushed in reverse so `pop()` consumes matches in ascending
-/// index order.
+/// Pass 1: unique 1-to-1 exact projected range + key match in O(old_n + new_n).
+/// Ambiguous collisions (multiple old or new leaves sharing the same key and
+/// projected range, such as collapsed replacements) are left unmatched so
+/// Pass 2 rejects them and Pass 3 allocates fresh IDs instead of silently
+/// transferring a deleted leaf's ID.
 fn[Id] RealignState::match_exact_leaves(self : RealignState[Id]) -> Unit {
-  let buckets : @hashmap.HashMap[ExactLeafKey, Array[Int32]] = @hashmap.HashMap([],
+  let old_by_key : @hashmap.HashMap[ExactLeafKey, MatchCandidate] = @hashmap.HashMap(
+    [],
   )
-  for i = self.old_leaves.length() - 1; i >= 0; i = i - 1 {
-    buckets
-    .get_or_init(ExactLeafKey(self.old_leaves[i].key, self.projected[i]), () => {
-      []
-    })
-    .push(i)
+  for i, leaf in self.old_leaves {
+    let key = ExactLeafKey(leaf.key, self.projected[i])
+    let next = old_by_key.get(key).unwrap_or(Unmatched).record(i)
+    old_by_key.set(key, next)
   }
+  let new_by_key : @hashmap.HashMap[ExactLeafKey, MatchCandidate] = @hashmap.HashMap(
+    [],
+  )
   for j, leaf in self.new_leaves {
-    if buckets.get(ExactLeafKey(leaf.key, leaf.range)) is Some(bucket) &&
-      bucket.pop() is Some(i) {
+    let key = ExactLeafKey(leaf.key, leaf.range)
+    if old_by_key.contains(key) {
+      let next = new_by_key.get(key).unwrap_or(Unmatched).record(j)
+      new_by_key.set(key, next)
+    }
+  }
+  new_by_key.each((key, new_cand) => {
+    if new_cand is Unique(j) && old_by_key.get(key) is Some(Unique(i)) {
       self.used[i] = true
       self.matched[j] = Some(self.old_leaves[i].id)
     }
-  }
+  })
 }
 
 ///|
@@ -269,20 +267,25 @@ fn[Id] RealignState::match_unique_overlaps(self : RealignState[Id]) -> Unit {
 }
 
 ///|
-pub fn[Id] IdentityBaseline::realign(
+/// Realign against an ordered sequence of `ChangeSet` transitions, projecting
+/// each leaf range step-by-step so intermediate positions lost by `compose()`
+/// remain distinguishable.
+pub fn[Id] IdentityBaseline::realign_steps(
   self : IdentityBaseline[Id],
   leaves : ArrayView[LeafSpan],
-  changes : @text_change.ChangeSet,
+  steps : ArrayView[@text_change.ChangeSet],
   allocate~ : (LeafSpan) -> Id,
 ) -> ReadOnlyArray[IdentifiedLeaf[Id]] {
   let old_n = self.leaves.length()
   let new_n = leaves.length()
-  let new_len = changes.result_length()
+  let projected = if steps.is_empty() {
+    Array::makei(old_n, i => self.leaves[i].range)
+  } else {
+    Array::makei(old_n, i => project_range_steps(self.leaves[i].range, steps))
+  }
   let state : RealignState[Id] = {
     old_leaves: self.leaves,
-    projected: Array::makei(old_n, i => {
-      project_range(self.leaves[i].range, changes, new_len)
-    }),
+    projected,
     new_leaves: leaves,
     used: Array::make(old_n, false),
     matched: Array::make(new_n, None),
@@ -295,6 +298,20 @@ pub fn[Id] IdentityBaseline::realign(
     let id = state.matched[j].unwrap_or_else(() => allocate(leaf))
     IdentifiedLeaf(range=leaf.range, key=leaf.key, id~)
   })
+}
+
+///|
+pub fn[Id] IdentityBaseline::realign(
+  self : IdentityBaseline[Id],
+  leaves : ArrayView[LeafSpan],
+  changes : @text_change.ChangeSet,
+  allocate~ : (LeafSpan) -> Id,
+) -> ReadOnlyArray[IdentifiedLeaf[Id]] {
+  if changes.is_empty() {
+    self.realign_steps(leaves, [], allocate~)
+  } else {
+    self.realign_steps(leaves, [changes][:], allocate~)
+  }
 }
 
 ///|
@@ -311,6 +328,18 @@ pub fn[Item, Id, StableItem] IdentityBaseline::realign_items(
   ReadOnlyArray::makei(items.length(), i => {
     attach_id(items[i], identified[i].id)
   })
+}
+
+///|
+/// Advance the baseline by projecting each leaf range step-by-step across an
+/// ordered sequence of `ChangeSet` transitions.
+pub fn[Id] IdentityBaseline::advance_steps(
+  self : IdentityBaseline[Id],
+  leaves : ArrayView[LeafSpan],
+  steps : ArrayView[@text_change.ChangeSet],
+  allocate~ : (LeafSpan) -> Id,
+) -> IdentityBaseline[Id] {
+  { leaves: self.realign_steps(leaves, steps, allocate~), }
 }
 
 ///|

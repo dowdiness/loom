@@ -363,8 +363,8 @@ fn materialize_word_edit(
   let len = src.length()
   let start = step.start_pct * len / 100
   let delete_len = @cmp.minimum(step.del_len, len - start)
-  @text_change.ChangeSet(source_length=len, changes=[
-    @text_change.ReplaceRange(start~, delete_len~, inserted=step.inserted),
+  @text_change.ChangeSet::without_source(old_length=len, edits=[
+    { start, end: start + delete_len, text: step.inserted, },
   ])
 }
 
@@ -407,13 +407,10 @@ test "property: Parser::apply_changes preserves physical_equal on untouched reus
       } else {
         trace.steps[0].inserted
       }
-      let cs = @text_change.ChangeSet(source_length=src0.length(), changes=[
-        @text_change.ReplaceRange(
-          start=mid_start,
-          delete_len=mid_len,
-          inserted~,
-        ),
-      ])
+      let cs = @text_change.ChangeSet::without_source(
+        old_length=src0.length(),
+        edits=[{ start: mid_start, end: mid_start + mid_len, text: inserted, }],
+      )
       let after = parser.apply_changes(cs)
       let full = language.parse_once(
         after.source,
@@ -461,7 +458,7 @@ test "property: StatefulLexer in-place splice matches full lex across arbitrary 
         match DamageRange::from_change_set(cs) {
           None => continue
           Some(damage) => {
-            src = cs.apply(src).unwrap()
+            src = cs.apply(src)
             let (inc, _) = (session.lex_incremental)(source_id, src, damage)
             let fresh = lexer.lex(src, source_id~)
             guard lex_slices_equal(inc, fresh) else { return false }
@@ -519,14 +516,17 @@ test "property: StatefulLexer::chunked keeps prefix chunk non-resumable and resu
 
       // Edit 1: inside token 1 (the space after word 0) of the atomic prefix chunk -> walk back to 0.
       step_starts.clear()
-      let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
-        @text_change.ReplaceRange(
-          start=trace.words[0].length(),
-          delete_len=1,
-          inserted="  ",
-        ),
-      ])
-      let src1 = cs1.apply(src0).unwrap()
+      let cs1 = @text_change.ChangeSet::without_source(
+        old_length=src0.length(),
+        edits=[
+          {
+            start: trace.words[0].length(),
+            end: trace.words[0].length() + 1,
+            text: "  ",
+          },
+        ],
+      )
+      let src1 = cs1.apply(src0)
       let (inc1, _) = (session.lex_incremental)(
         source_id,
         src1,
@@ -547,14 +547,17 @@ test "property: StatefulLexer::chunked keeps prefix chunk non-resumable and resu
       } else {
         trace.steps[0].inserted
       }
-      let cs2 = @text_change.ChangeSet(source_length=src1.length(), changes=[
-        @text_change.ReplaceRange(
-          start=src1.length() - last_word.length(),
-          delete_len=last_word.length(),
-          inserted=replacement,
-        ),
-      ])
-      let src2 = cs2.apply(src1).unwrap()
+      let cs2 = @text_change.ChangeSet::without_source(
+        old_length=src1.length(),
+        edits=[
+          {
+            start: src1.length() - last_word.length(),
+            end: src1.length(),
+            text: replacement,
+          },
+        ],
+      )
+      let src2 = cs2.apply(src1)
       let (inc2, _) = (session.lex_incremental)(
         source_id,
         src2,

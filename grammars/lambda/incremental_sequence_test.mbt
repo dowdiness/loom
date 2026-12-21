@@ -13,9 +13,10 @@ test "incremental parse: sequential edits through invalid states match a fresh p
     inspect(@ast.print_term(incremental), content=@ast.print_term(fresh))
   }
   for _ in 0..<10 {
-    let changes = @text_change.ChangeSet(source_length=source.length(), changes=[
-      @text_change.TextChange::ReplaceRange(start=9, delete_len=1, inserted=""),
-    ])
+    let changes = @text_change.ChangeSet::without_source(
+      old_length=source.length(),
+      edits=[@text_change.Edit::{ start: 9, end: 10, text: "", }],
+    )
     let snap = parser.apply_changes(changes)
     source = snap.source
     check(@lambda.syntax_node_to_term(snap.syntax))
@@ -23,9 +24,10 @@ test "incremental parse: sequential edits through invalid states match a fresh p
   let moved = "let b = 2\n"
   for i in 0..<moved.length() {
     let ch = moved[i:i + 1].to_owned()
-    let changes = @text_change.ChangeSet(source_length=source.length(), changes=[
-      @text_change.TextChange::ReplaceRange(start=i, delete_len=0, inserted=ch),
-    ])
+    let changes = @text_change.ChangeSet::without_source(
+      old_length=source.length(),
+      edits=[@text_change.Edit::{ start: i, end: i, text: ch, }],
+    )
     let snap = parser.apply_changes(changes)
     source = snap.source
     check(@lambda.syntax_node_to_term(snap.syntax))
@@ -45,13 +47,12 @@ test "incremental parse: single deletions at a node boundary match a fresh parse
   ]
   for c in cases {
     let (source, start, end) = c
-    let changes = @text_change.ChangeSet(source_length=source.length(), changes=[
-      @text_change.TextChange::ReplaceRange(
-        start~,
-        delete_len=end - start,
-        inserted="",
-      ),
-    ])
+    let changes = @text_change.ChangeSet::without_source(
+      old_length=source.length(),
+      edits=[
+        @text_change.Edit::{ start, end: start + (end - start), text: "", },
+      ],
+    )
     let _ = @testing.assert_changes_match_full_parse(
       source,
       changes,

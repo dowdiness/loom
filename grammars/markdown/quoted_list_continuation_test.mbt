@@ -155,10 +155,11 @@ test "quoted list continuation tracks indentation edits" {
     @markdown.parse(source).root(),
   )
   // Continuation indent 2 -> 3 columns.
-  let widen = @text_change.ChangeSet::ChangeSet(source_length=source.length(), changes=[
-    @text_change.TextChange::ReplaceRange(start=12, delete_len=0, inserted=" "),
-  ])
-  let wider = widen.apply(source).unwrap()
+  let widen = @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 12, end: 12, text: " ", }],
+  )
+  let wider = widen.apply(source)
   assert_eq(wider, "> - plain\n>    next\n")
   parser.apply_changes(widen)
   assert_eq(
@@ -166,10 +167,11 @@ test "quoted list continuation tracks indentation edits" {
     @markdown.parse(wider).root(),
   )
   // Continuation indent 3 -> 1 columns (still a lazy continuation line).
-  let narrow = @text_change.ChangeSet::ChangeSet(source_length=wider.length(), changes=[
-    @text_change.TextChange::ReplaceRange(start=12, delete_len=2, inserted=""),
-  ])
-  let narrower = narrow.apply(wider).unwrap()
+  let narrow = @text_change.ChangeSet::without_source(
+    old_length=wider.length(),
+    edits=[@text_change.Edit::{ start: 12, end: 14, text: "", }],
+  )
+  let narrower = narrow.apply(wider)
   assert_eq(narrower, "> - plain\n>  next\n")
   parser.apply_changes(narrow)
   assert_eq(
@@ -177,17 +179,11 @@ test "quoted list continuation tracks indentation edits" {
     @markdown.parse(narrower).root(),
   )
   // Continuation indent back to 2 columns.
-  let restore = @text_change.ChangeSet::ChangeSet(
-    source_length=narrower.length(),
-    changes=[
-      @text_change.TextChange::ReplaceRange(
-        start=12,
-        delete_len=0,
-        inserted=" ",
-      ),
-    ],
+  let restore = @text_change.ChangeSet::without_source(
+    old_length=narrower.length(),
+    edits=[@text_change.Edit::{ start: 12, end: 12, text: " ", }],
   )
-  let restored = restore.apply(narrower).unwrap()
+  let restored = restore.apply(narrower)
   assert_eq(restored, source)
   parser.apply_changes(restore)
   assert_eq(

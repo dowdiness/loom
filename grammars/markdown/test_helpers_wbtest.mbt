@@ -47,12 +47,12 @@ fn test_edit_to_changes(
   let inserted = new_source
     .unsafe_view(start=edit.start, end=edit.start + edit.new_len)
     .to_owned()
-  @text_change.ChangeSet(source_length=old_source.length(), changes=[
-    @text_change.ReplaceRange(
-      start=edit.start,
-      delete_len=edit.old_len,
-      inserted~,
-    ),
+  @text_change.ChangeSet::without_source(old_length=old_source.length(), edits=[
+    @text_change.Edit::{
+      start: edit.start,
+      end: edit.start + edit.old_len,
+      text: inserted,
+    },
   ]) catch {
     e => abort("invalid TestEdit: " + @debug.to_string(e))
   }

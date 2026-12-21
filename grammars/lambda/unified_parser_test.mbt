@@ -183,12 +183,8 @@ test "Parser: apply_changes updates source, ast, diagnostics" {
     ),
   )
   inspect(parser.diagnostics().read_or_abort().length(), content="0")
-  let changes = @text_change.ChangeSet(source_length=5, changes=[
-    @text_change.TextChange::ReplaceRange(
-      start=0,
-      delete_len=5,
-      inserted="3 + 4",
-    ),
+  let changes = @text_change.ChangeSet::without_source(old_length=5, edits=[
+    @text_change.Edit::{ start: 0, end: 5, text: "3 + 4", },
   ])
   let _ = try! parser.apply_changes(changes)
   inspect(parser.source().read_or_abort(), content="3 + 4")
@@ -210,8 +206,8 @@ test "Parser: apply_changes from error state to valid" {
   )
   let ast = parser.derive_ast(@lambda.lambda_fold_node)
   assert_eq(parser.diagnostics().read_or_abort().length() > 0, true)
-  let changes = @text_change.ChangeSet(source_length=6, changes=[
-    @text_change.TextChange::ReplaceRange(start=6, delete_len=0, inserted=" x"),
+  let changes = @text_change.ChangeSet::without_source(old_length=6, edits=[
+    @text_change.Edit::{ start: 6, end: 6, text: " x", },
   ])
   let _ = try! parser.apply_changes(changes)
   inspect(parser.source().read_or_abort(), content="(x) => x")
@@ -294,9 +290,10 @@ test "derive_ast with ReadOnlyArray Module backdates on trivia and no-op edits" 
   assert_eq(downstream_runs, 1)
 
   // Trivia-only edit: AST is structurally equal so downstream backdates.
-  let trivia_edit = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=5, delete_len=1, inserted="   "),
-  ])
+  let trivia_edit = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 5, end: 6, text: "   ", }],
+  )
   try! parser.apply_changes(trivia_edit)
   assert_eq(def_count.read_or_abort(), 1)
   assert_eq(downstream_runs, 1)

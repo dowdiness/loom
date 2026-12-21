@@ -18,9 +18,12 @@ fn phase4_apply(
   inserted : String,
 ) -> @ast.Term {
   let source_length = parser.snapshot().source.length()
-  let changes = try! @text_change.ChangeSet(source_length~, changes=[
-    @text_change.TextChange::ReplaceRange(start~, delete_len~, inserted~),
-  ])
+  let changes = try! @text_change.ChangeSet::without_source(
+    old_length=source_length,
+    edits=[
+      @text_change.Edit::{ start, end: start + delete_len, text: inserted, },
+    ],
+  )
   let snap = try! parser.apply_changes(changes)
   @lambda.syntax_node_to_term(snap.syntax)
 }

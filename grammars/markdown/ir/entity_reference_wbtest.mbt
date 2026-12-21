@@ -4,18 +4,11 @@ fn entity_reference_ir(
   source : String,
 ) -> Node {
   let (cst, diagnostics) = @cst.parse(source_id, source)
-  from_syntax(
-    source_id,
-    @seam.SyntaxNode(cst),
-    diagnostics=diagnostics,
-  )
+  from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
 }
 
 ///|
-fn entity_reference_origin_source(
-  source : String,
-  origin : Origin,
-) -> String {
+fn entity_reference_origin_source(source : String, origin : Origin) -> String {
   source[origin.start:origin.end].to_owned()
 }
 
@@ -93,10 +86,7 @@ test "CommonMark entities: MarkdownIR keeps decoded text over source origins" {
       }
     _ => fail("expected one paragraph")
   }
-  inspect(
-    to_html(ir),
-    content="<p>before © and 😀 after</p>\n",
-  )
+  inspect(to_html(ir), content="<p>before © and 😀 after</p>\n")
   inspect(
     to_mdast_json(ir).stringify(),
     content="{\"type\":\"root\",\"children\":[{\"type\":\"paragraph\",\"children\":[{\"type\":\"text\",\"value\":\"before © and 😀 after\"}]}]}",
@@ -122,10 +112,7 @@ test "CommonMark entities: decoded whitespace never becomes source syntax" {
       ),
       source,
     )
-    inspect(
-      to_html(ir),
-      content=expected_html,
-    )
+    inspect(to_html(ir), content=expected_html)
   }
 }
 
@@ -217,9 +204,6 @@ test "CommonMark entities: owned examples 25-31 and 34-40 match mdast" {
       @diagnostic.SourceId("markdown-entity-mdast-" + example.to_string()),
       source,
     )
-    inspect(
-      to_mdast_json(ir).stringify(),
-      content=expected,
-    )
+    inspect(to_mdast_json(ir).stringify(), content=expected)
   }
 }

@@ -4,28 +4,32 @@ fn atomic_multi_edit_benchmark_pair(
   block_count : Int32,
   edit_count : Int32,
 ) -> (@text_change.ChangeSet, @text_change.ChangeSet) {
-  let forward_changes : Array[@text_change.TextChange] = []
-  let backward_changes : Array[@text_change.TextChange] = []
+  let forward_changes : Array[@text_change.Edit] = []
+  let backward_changes : Array[@text_change.Edit] = []
   for index in 0..<edit_count {
     let block = (index + 1) * block_count / (edit_count + 1)
     let start = source.find("Paragraph \{block}").unwrap()
-    forward_changes.push(
-      @text_change.TextChange::ReplaceRange(start~, delete_len=1, inserted="Z"),
-    )
-    backward_changes.push(
-      @text_change.TextChange::ReplaceRange(start~, delete_len=1, inserted="P"),
-    )
+    forward_changes.push(@text_change.Edit::{
+      start,
+      end: start + 1,
+      text: "Z",
+    })
+    backward_changes.push(@text_change.Edit::{
+      start,
+      end: start + 1,
+      text: "P",
+    })
   }
   let source_length = source.length()
-  let forward = @text_change.ChangeSet::ChangeSet(
-    source_length~,
-    changes=forward_changes,
+  let forward = @text_change.ChangeSet::without_source(
+    old_length=source_length,
+    edits=forward_changes[:],
   ) catch {
     _ => abort("atomic multi-edit benchmark forward ChangeSet failed")
   }
-  let backward = @text_change.ChangeSet::ChangeSet(
-    source_length~,
-    changes=backward_changes,
+  let backward = @text_change.ChangeSet::without_source(
+    old_length=source_length,
+    edits=backward_changes[:],
   ) catch {
     _ => abort("atomic multi-edit benchmark backward ChangeSet failed")
   }

@@ -31,7 +31,6 @@ Multi-module workflow: [docs/development/managing-modules.md](docs/development/m
 | [`dowdiness/diagnostic`](libs/diagnostic/core/) | `libs/diagnostic/core/` | Structured diagnostics, source resolution, rendering, fixes |
 | [`dowdiness/diagnostic_moji`](libs/diagnostic/moji/) | `libs/diagnostic/moji/` | Grapheme-aware display-cell diagnostic rendering |
 | [`dowdiness/diagnostic_pretty`](libs/diagnostic/pretty/) | `libs/diagnostic/pretty/` | Width-aware Unicode diagnostic layouts |
-| [`dowdiness/text_change`](libs/text-change/) | `libs/text-change/` | Contiguous text edits (`ChangeSet`, `TextChange`) |
 | [`dowdiness/moji`](libs/moji/) | `libs/moji/` | UAX #29 grapheme cluster and word boundaries (UTF-16) |
 | [`dowdiness/pretty`](libs/pretty/) | `libs/pretty/` | Wadler-Lindig pretty-printer (`Layout[A]`) |
 | [`dowdiness/loom_viz`](libs/viz/) | `libs/viz/` | DOT graph rendering (`DotNode`) |

@@ -253,7 +253,6 @@ Each example demonstrates a different `@loom.Language` feature axis:
 
 ### Sibling Utility Modules
 
-- [../libs/text-change/README.md](../libs/text-change/README.md) — pure contiguous text-change utilities (`ChangeSet`, `TextChange`)
 - [../libs/moji/README.mbt.md](../libs/moji/README.mbt.md) — UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed
 
 ### Active Plans

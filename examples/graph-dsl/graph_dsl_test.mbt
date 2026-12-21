@@ -312,9 +312,8 @@ test "public accessors return immutable ReadOnlyArray sequences" {
   assert_true(value_tokens.length() > 0)
 
   let lowered = ok_lowered(doc.lower_set_numeric("osc", "freq", "880"))
-  let replacements = lowered.replacements()
-  replacements.push(replacements[0])
-  @debug.assert_eq(lowered.replacements().length(), 1)
+  let replacements : ReadOnlyArray[@graph-dsl.SourceReplacement] = lowered.replacements()
+  @debug.assert_eq(replacements.length(), 1)
 }
 
 ///|

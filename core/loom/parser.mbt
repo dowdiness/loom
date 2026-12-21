@@ -170,12 +170,8 @@ pub fn Parser::apply_changes(
   errdefer {
     self.current = prev
   }
-  if changes.source_length() != prev.source.length() {
-    raise SourceMismatch
-  }
-  let next_source = match changes.apply(prev.source) {
-    Some(s) => s
-    None => raise SourceMismatch
+  let next_source = changes.apply(prev.source) catch {
+    _ => raise SourceMismatch
   }
   let next = match DamageRange::from_change_set(changes) {
     Some(damage) => (self.reparse_incremental)(prev, next_source, damage)

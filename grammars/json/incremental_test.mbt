@@ -15,9 +15,10 @@ fn nested_array_source(depth : Int32, leaf : String) -> String {
 test "incremental: edit value in object matches full reparse" {
   let source_id = @diagnostic.SourceId("json-incremental-object-value")
   let source = "{\"a\": 1}"
-  let changes = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=6, delete_len=1, inserted="2"),
-  ])
+  let changes = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 6, end: 7, text: "2", }],
+  )
   ignore(
     @testing.assert_changes_match_full_parse(
       source,
@@ -32,9 +33,10 @@ test "incremental: edit value in object matches full reparse" {
 test "incremental: edit value in array matches full reparse" {
   let source_id = @diagnostic.SourceId("json-incremental-array-value")
   let source = "[1, 2, 3]"
-  let changes = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=4, delete_len=1, inserted="9"),
-  ])
+  let changes = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 4, end: 5, text: "9", }],
+  )
   ignore(
     @testing.assert_changes_match_full_parse(
       source,
@@ -49,9 +51,10 @@ test "incremental: edit value in array matches full reparse" {
 test "incremental: edit inside large object reuses unchanged sibling subtrees" {
   let source_id = @diagnostic.SourceId("json-incremental-reuse-siblings")
   let source = "{\"first\": {\"alpha\": [1, 2, 3, 4, 5]}, \"second\": {\"beta\": [6, 7, 8, 9, 10]}}"
-  let changes = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=21, delete_len=1, inserted="99"),
-  ])
+  let changes = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 21, end: 22, text: "99", }],
+  )
   let reused = @testing.assert_changes_match_full_parse(
     source,
     changes,
@@ -66,9 +69,12 @@ test "incremental: nested array beyond max depth stays equivalent" {
   let source_id = @diagnostic.SourceId("json-incremental-deep-nesting")
   let source = nested_array_source(520, "1")
   let leaf_pos = 520
-  let changes = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=leaf_pos, delete_len=1, inserted="2"),
-  ])
+  let changes = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[
+      @text_change.Edit::{ start: leaf_pos, end: leaf_pos + 1, text: "2", },
+    ],
+  )
   ignore(
     @testing.assert_changes_match_full_parse(
       source,
@@ -86,9 +92,10 @@ test "incremental: reactive parser derive_ast tracks edits" {
   let parser = @reactive.ReactiveParser(source, @json.json_language, source_id~)
   let ast = parser.derive_ast(@json.json_fold_node)
   inspect(ast.read_or_abort().to_string().contains("1"), content="true")
-  let changes = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=6, delete_len=1, inserted="42"),
-  ])
+  let changes = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 6, end: 7, text: "42", }],
+  )
   try! parser.apply_changes(changes)
   inspect(ast.read_or_abort().to_string().contains("42"), content="true")
 }
@@ -119,9 +126,10 @@ test "incremental: reactive derive_ast backdates on trivia and no-op edits" {
   assert_eq(downstream_runs, 1)
 
   // Whitespace-only edit: AST is structurally equal so downstream backdates.
-  let trivia_edit = try! @text_change.ChangeSet(source_length=source.length(), changes=[
-    @text_change.ReplaceRange(start=5, delete_len=1, inserted="   "),
-  ])
+  let trivia_edit = try! @text_change.ChangeSet::without_source(
+    old_length=source.length(),
+    edits=[@text_change.Edit::{ start: 5, end: 6, text: "   ", }],
+  )
   try! parser.apply_changes(trivia_edit)
   assert_eq(summary.read_or_abort(), 2)
   assert_eq(downstream_runs, 1)
