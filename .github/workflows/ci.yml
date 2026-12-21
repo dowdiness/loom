@@ -645,6 +645,8 @@ jobs:
             path: libs/diagnostic/moji
           - name: diagnostic-pretty
             path: libs/diagnostic/pretty
+          - name: diagnostic-text-change
+            path: libs/diagnostic/text_change
           - name: diagnostic-consumer-fixture
             path: tests/fixtures/diagnostic_consumer
           - name: diagnostic-pretty-consumer-fixture
@@ -773,6 +775,9 @@ jobs:
           - name: diagnostic-pretty
             path: libs/diagnostic/pretty
             module: dowdiness/diagnostic_pretty
+          - name: diagnostic-text-change
+            path: libs/diagnostic/text_change
+            module: dowdiness/diagnostic_text_change
           - name: diagnostic-consumer-fixture
             path: tests/fixtures/diagnostic_consumer
             module: dowdiness/diagnostic-consumer-fixture

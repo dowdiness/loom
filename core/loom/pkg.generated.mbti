@@ -36,6 +36,7 @@ pub fn DiagnosticSet::is_empty(Self) -> Bool
 pub fn DiagnosticSet::items(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::iter(Self) -> Iter[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::length(Self) -> Int32
+pub fn DiagnosticSet::remap_labels(Self, source_id~ : @diagnostic.SourceId, through~ : @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> Self raise @text_change.ChangeError
 pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(Self, R, display? : &@diagnostic.TextDisplay) -> String raise @diagnostic.DiagnosticRenderError
 
 #derive(Eq, @debug.Debug)

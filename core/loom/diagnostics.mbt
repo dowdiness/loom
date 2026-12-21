@@ -70,6 +70,37 @@ pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(
 }
 
 ///|
+/// Remap every diagnostic's label spans in this set through a `ChangeSet`
+/// applied to `source_id`. Nonempty changes drop fixes targeting this source.
+/// Empty changes still validate matching labels and preserve fixes.
+pub fn DiagnosticSet::remap_labels(
+  self : DiagnosticSet,
+  source_id~ : @diagnostic.SourceId,
+  through~ : @text_change.ChangeSet,
+  start_bias? : @text_change.Bias,
+  end_bias? : @text_change.Bias,
+) -> DiagnosticSet raise @text_change.ChangeError {
+  if self.items.is_empty() {
+    return self
+  }
+  let items : Array[@diagnostic.Diagnostic] = Array(
+    capacity=self.items.length(),
+  )
+  for diag in self.items {
+    items.push(
+      @diagnostic_text_change.remap_labels(
+        diag,
+        source_id~,
+        through~,
+        start_bias?,
+        end_bias?,
+      ),
+    )
+  }
+  DiagnosticSet::from_array(items)
+}
+
+///|
 fn make_diagnostic(
   source_id : @diagnostic.SourceId,
   origin : String,
