@@ -46,11 +46,17 @@ pub fn ReactiveParser::snapshot(Self) -> @cells.Derived[@loom.ParseSnapshot]
 pub fn ReactiveParser::source(Self) -> @cells.Derived[String]
 pub fn ReactiveParser::source_id(Self) -> @diagnostic.SourceId
 pub fn ReactiveParser::syntax_tree(Self) -> @cells.Derived[@seam.SyntaxNode]
-pub fn[M, R] ReactiveParser::watch_semantic(Self, (Accepted[M]?, @loom.ParseSnapshot, @text_change.ChangeSet) -> AnalysisDecision[M, R]) -> SemanticWatch[M, R]
+pub fn[M, R] ReactiveParser::watch_semantic(Self, (Accepted[M]?, @loom.ParseSnapshot, SourceTransition) -> AnalysisDecision[M, R]) -> SemanticWatch[M, R]
 
 type SemanticWatch[M, R]
 pub fn[M, R] SemanticWatch::evaluate(Self[M, R]) -> AnalysisState[M, R]
 pub fn[M, R] SemanticWatch::last_state(Self[M, R]) -> AnalysisState[M, R]?
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SourceTransition {
+  Steps(ArrayView[@text_change.ChangeSet])
+  Unavailable
+}
 
 // Type aliases
 

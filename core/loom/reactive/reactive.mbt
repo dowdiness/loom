@@ -36,52 +36,31 @@ fn[M, R] AnalysisState::revision(self : AnalysisState[M, R]) -> Int32 {
 }
 
 ///|
-let max_transition_history : Int32 = 256
+/// How the source moved from the last accepted snapshot to the snapshot being
+/// evaluated, as seen by a `SemanticWatch` callback.
+///
+/// - `Steps(steps)`: the ordered `ChangeSet`s applied since the last accepted
+///   snapshot (empty on the first evaluation or when nothing changed). Each
+///   step is relative to the source produced by the previous one; project
+///   positions through them in order rather than through their `compose()`,
+///   which can merge a deleted element's range with a survivor's.
+/// - `Unavailable`: no ordered history relates the two sources, because of
+///   `replace_source` or because more than `MAX_TRANSITION_HISTORY` (256)
+///   transitions happened without an accepted evaluation. Positions in the
+///   last accepted snapshot carry no information about the current source.
+#derive(Eq, @debug.Debug)
+pub(all) enum SourceTransition {
+  Steps(ArrayView[@text_change.ChangeSet])
+  Unavailable
+}
 
 ///|
-fn diff_to_change_set(
-  old_text : String,
-  new_text : String,
-) -> @text_change.ChangeSet {
-  let old_len = old_text.length()
-  let new_len = new_text.length()
-  let min_len = old_len.min(new_len)
-  let mut prefix = 0
-  while prefix < min_len &&
-        old_text.code_unit_at(prefix) == new_text.code_unit_at(prefix) {
-    prefix += 1
-  }
-  if prefix == old_len && old_len == new_len {
-    return try! @text_change.ChangeSet::empty(old_len)
-  }
-  if prefix > 0 && old_text.code_unit_at(prefix - 1).is_leading_surrogate() {
-    prefix -= 1
-  }
-  let rem_min = (old_len - prefix).min(new_len - prefix)
-  let mut suffix = 0
-  while suffix < rem_min &&
-        old_text.code_unit_at(old_len - 1 - suffix) ==
-        new_text.code_unit_at(new_len - 1 - suffix) {
-    suffix += 1
-  }
-  if suffix > 0 &&
-    old_text.code_unit_at(old_len - suffix).is_trailing_surrogate() {
-    suffix -= 1
-  }
-  let end = old_len - suffix
-  let text = new_text[prefix:new_len - suffix].to_owned()
-  try! @text_change.ChangeSet::replace(
-    old_length=old_len,
-    start=prefix,
-    end~,
-    text~,
-  )
-}
+const MAX_TRANSITION_HISTORY : Int32 = 256
 
 ///|
 /// Return the ordered sequence of recorded `ChangeSet` transitions from
 /// `baseline` to `current`, or `None` if transition history is unavailable
-/// (across `replace_source`, after exceeding `max_transition_history`, before
+/// (across `replace_source`, after exceeding `MAX_TRANSITION_HISTORY`, before
 /// any `SemanticWatch` was attached, or when either snapshot belongs to another
 /// document).
 ///
@@ -109,24 +88,6 @@ pub fn ReactiveParser::history_since(
     )
   }
   None
-}
-
-///|
-fn ReactiveParser::changes_since(
-  self : ReactiveParser,
-  baseline : @loom.ParseSnapshot,
-  current : @loom.ParseSnapshot,
-) -> @text_change.ChangeSet {
-  match self.history_since(baseline, current) {
-    Some([]) => try! @text_change.ChangeSet::empty(current.source.length())
-    Some([first, .. rest]) =>
-      for step in rest; composed = first {
-        continue try! composed.compose(step)
-      } nobreak {
-        composed
-      }
-    None => diff_to_change_set(baseline.source, current.source)
-  }
 }
 
 ///|
@@ -245,7 +206,7 @@ pub fn ReactiveParser::apply_changes(
   if self.has_watchers {
     if self.history.is_empty() {
       self.history_base_revision = prev_rev
-    } else if self.history.length() >= max_transition_history {
+    } else if self.history.length() >= MAX_TRANSITION_HISTORY {
       ignore(self.history.pop_front())
       self.history_base_revision += 1
     }
@@ -290,7 +251,7 @@ pub fn[Ast : Eq] ReactiveParser::derive_ast(
 /// Last-good semantic watcher attached to a `ReactiveParser`.
 struct SemanticWatch[M, R] {
   owner : ReactiveParser
-  evaluate_fn : (Accepted[M]?, @loom.ParseSnapshot, @text_change.ChangeSet) -> AnalysisDecision[
+  evaluate_fn : (Accepted[M]?, @loom.ParseSnapshot, SourceTransition) -> AnalysisDecision[
     M,
     R,
   ]
@@ -299,9 +260,16 @@ struct SemanticWatch[M, R] {
 }
 
 ///|
+/// Attach a last-good semantic watcher.
+///
+/// `evaluate(previous, snapshot, transition)` receives the last accepted model
+/// (if any), the snapshot to judge, and the `SourceTransition` from
+/// `previous`'s snapshot to `snapshot` (`Steps([])` when `previous` is `None`).
+/// Attaching the first watcher starts recording transition history in this
+/// parser; one bounded history buffer is shared by all watchers.
 pub fn[M, R] ReactiveParser::watch_semantic(
   self : ReactiveParser,
-  evaluate : (Accepted[M]?, @loom.ParseSnapshot, @text_change.ChangeSet) -> AnalysisDecision[
+  evaluate : (Accepted[M]?, @loom.ParseSnapshot, SourceTransition) -> AnalysisDecision[
     M,
     R,
   ],
@@ -324,9 +292,12 @@ pub fn[M, R] SemanticWatch::evaluate(
     return prev_state
   }
   let baseline = self.accepted.map_or(snap, acc => acc.snapshot)
-  let changes = self.owner.changes_since(baseline, snap)
+  let transition = match self.owner.history_since(baseline, snap) {
+    Some(steps) => Steps(steps[:])
+    None => Unavailable
+  }
   let state : AnalysisState[M, R] = match
-    (self.evaluate_fn)(self.accepted, snap, changes) {
+    (self.evaluate_fn)(self.accepted, snap, transition) {
     Accept(model) => {
       let acc : Accepted[M] = { value: model, snapshot: snap, }
       self.accepted = Some(acc)

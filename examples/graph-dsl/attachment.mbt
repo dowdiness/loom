@@ -14,7 +14,7 @@ priv enum GraphRejection {
 fn build_graph_model(
   previous : GraphModel?,
   raw : RawGraphProjection,
-  changes : @text_change.ChangeSet,
+  transition : @reactive.SourceTransition,
 ) -> GraphModel {
   let leaves = raw.nodes.map(raw_node_to_leaf)
   let pool = match previous {
@@ -22,15 +22,18 @@ fn build_graph_model(
       @projection.StringIdPool(format=make_node_id, baseline=model.baseline)
     None => @projection.StringIdPool(format=make_node_id)
   }
-  let next_baseline = match previous {
-    Some(model) =>
-      model.baseline.advance(leaves[:], changes, allocate=leaf => {
-        pool.allocate(leaf)
-      })
-    None =>
-      @projection.IdentityBaseline::from_leaves(leaves[:], allocate=leaf => {
-        pool.allocate(leaf)
-      })
+  let allocate = (leaf : @projection.LeafSpan) => pool.allocate(leaf)
+  let next_baseline = match (previous, transition) {
+    (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
+    // Ordered edit history: project each binding's range step by step.
+    (Some(model), Steps(steps)) =>
+      model.baseline.advance_steps(leaves[:], steps, allocate~)
+    // History lost (replace_source or more than 256 unaccepted edits): old
+    // positions are meaningless, so match by binding name alone. A name that
+    // appears more than once on either side is ambiguous and gets a fresh ID
+    // instead of inheriting a possibly deleted node's ID.
+    (Some(model), Unavailable) =>
+      model.baseline.advance_by_unique_key(leaves[:], allocate~)
   }
   { doc: build_doc_from_baseline(raw, next_baseline), baseline: next_baseline, }
 }
@@ -39,7 +42,7 @@ fn build_graph_model(
 fn project_graph_candidate(
   previous : @reactive.Accepted[GraphModel]?,
   snapshot : @loom.ParseSnapshot,
-  changes : @text_change.ChangeSet,
+  transition : @reactive.SourceTransition,
 ) -> @reactive.AnalysisDecision[GraphModel, GraphRejection] {
   if !snapshot.diagnostics.is_empty() {
     return @reactive.AnalysisDecision::Reject(
@@ -54,7 +57,7 @@ fn project_graph_candidate(
         None => None
       }
       @reactive.AnalysisDecision::Accept(
-        build_graph_model(previous_model, raw, changes),
+        build_graph_model(previous_model, raw, transition),
       )
     }
   }

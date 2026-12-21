@@ -16,7 +16,7 @@ priv enum SettingsRejection {
 fn build_settings_model(
   previous : SettingsModel?,
   raws : Array[RawSetting],
-  changes : @text_change.ChangeSet,
+  transition : @reactive.SourceTransition,
 ) -> SettingsModel {
   let leaves = raws.map(raw_setting_to_leaf)
   let reserved : Set[String] = Set([])
@@ -37,9 +37,17 @@ fn build_settings_model(
     next += 1
     id
   }
-  let next_baseline = match previous {
-    Some(model) => model.baseline.advance(leaves[:], changes, allocate~)
-    None => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
+  let next_baseline = match (previous, transition) {
+    (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
+    // Ordered edit history: project each setting's key range step by step.
+    (Some(model), Steps(steps)) =>
+      model.baseline.advance_steps(leaves[:], steps, allocate~)
+    // History lost (replace_source or more than 256 unaccepted edits): old
+    // positions are meaningless, so match by setting key alone. A key appearing
+    // more than once on either side is ambiguous and gets a fresh ID instead
+    // of inheriting a possibly deleted setting's ID.
+    (Some(model), Unavailable) =>
+      model.baseline.advance_by_unique_key(leaves[:], allocate~)
   }
   let settings = Array::makei(raws.length(), i => {
     Setting(id=next_baseline.leaves[i].id, key=raws[i].key, value=raws[i].value)
@@ -51,7 +59,7 @@ fn build_settings_model(
 fn project_settings_candidate(
   previous : @reactive.Accepted[SettingsModel]?,
   snapshot : @loom.ParseSnapshot,
-  changes : @text_change.ChangeSet,
+  transition : @reactive.SourceTransition,
 ) -> @reactive.AnalysisDecision[SettingsModel, SettingsRejection] {
   if !snapshot.diagnostics.is_empty() {
     return @reactive.AnalysisDecision::Reject(
@@ -66,7 +74,7 @@ fn project_settings_candidate(
         None => None
       }
       @reactive.AnalysisDecision::Accept(
-        build_settings_model(previous_model, raws, changes),
+        build_settings_model(previous_model, raws, transition),
       )
     }
   }
@@ -110,9 +118,7 @@ pub fn SettingsAttachment::SettingsAttachment(
     @json.json_language,
     source_id~,
   )
-  let watch = parser.watch_semantic((previous, snapshot, changes) => {
-    project_settings_candidate(previous, snapshot, changes)
-  })
+  let watch = parser.watch_semantic(project_settings_candidate)
   let self = { parser, watch, }
   ignore(self.watch.evaluate())
   self
