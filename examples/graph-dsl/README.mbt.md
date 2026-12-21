@@ -18,7 +18,7 @@ token names.
 
 ```mbt nocheck
 pub fn project_graph_source(@diagnostic.SourceId, String) -> Result[GraphDoc, Array[String]]
-pub fn GraphAttachment::GraphAttachment(@diagnostic.SourceId, String) -> GraphAttachment
+pub fn LiveGraph::LiveGraph(String, source_id~ : @diagnostic.SourceId = @loom.default_source_id) -> LiveGraph
 ```
 
 ## Token roles
@@ -52,7 +52,7 @@ test "README token roles preserve source ranges" {
 
 The lowering helpers return `LoweredGraphEdit`: concrete replacements,
 `new_source`, and a `@text_change.ChangeSet` suitable for
-`GraphAttachment::apply_changes` (both single-range and multi-range edits).
+`LiveGraph::apply_changes` (both single-range and multi-range edits).
 
 ```mbt check
 ///|
@@ -63,7 +63,7 @@ test "README lower numeric parameter" {
     Ok(doc) => doc
     Err(messages) => abort(messages.join("; "))
   }
-  let lowered = match doc.lower_set_numeric("osc", "freq", "880") {
+  let lowered = match doc.set_number(node="osc", param="freq", value="880") {
     Some(edit) => edit
     None => abort("expected lowered edit")
   }
@@ -76,7 +76,7 @@ test "README lower numeric parameter" {
 
 ## Last-good authoring attachment
 
-`GraphAttachment` wraps `@reactive.ReactiveParser` and
+`LiveGraph` wraps `@reactive.ReactiveParser` and
 `@reactive.SemanticWatch`, updating cached last-good state only after parser and
 projection success. Node IDs follow ordered edit steps
 (`IdentityBaseline::advance_steps`). When history is lost after `replace_source`
@@ -87,18 +87,18 @@ are unique on both sides (`advance_by_unique_key`).
 ///|
 test "README last-good graph projection" {
   let source_id = @diagnostic.SourceId("graph-dsl-readme-last-good")
-  let attachment = @graph-dsl.GraphAttachment(
-    source_id, "osc = sine(freq: 440Hz)",
-  )
-  inspect(attachment.state(), content="Current")
+  let attachment = @graph-dsl.LiveGraph("osc = sine(freq: 440Hz)", source_id~)
+  inspect(attachment.state() is Current(_), content="true")
   attachment.replace_source("osc = sine(freq: )")
-  inspect(attachment.state(), content="ParserBlocked")
-  inspect(!attachment.diagnostics().is_empty(), content="true")
-  inspect(attachment.last_good() is Some(_), content="true")
+  inspect(
+    attachment.state() is Rejected(reason=Parser(_), last_good=Some(_)),
+    content="true",
+  )
   attachment.replace_source("osc = sine(input: missing)")
-  inspect(attachment.state(), content="ProjectionBlocked")
-  inspect(!attachment.diagnostics().is_empty(), content="true")
-  inspect(attachment.last_good() is Some(_), content="true")
+  inspect(
+    attachment.state() is Rejected(reason=Projection(_), last_good=Some(_)),
+    content="true",
+  )
 }
 ```
 
