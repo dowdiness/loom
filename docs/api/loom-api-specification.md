@@ -408,7 +408,7 @@ Each update runs in this order:
 2. Publish all of their states.
 3. Set the `@incr` snapshot input.
 
-`LastGood::state()` is therefore always current and never runs analysis. `detach()` stops analysis and freezes the state. Analyzers and reactive listeners must not edit, attach to, or detach from the parser while it settles. Such calls abort before changing anything.
+`LastGood::state()` is therefore always current and never runs analysis. `detach()` stops analysis and freezes the state. Lexers, grammars, analyzers, and reactive listeners must not edit, attach to, or detach from the parser while it updates. Such calls abort before changing anything.
 
 Each `Candidate` carries the snapshot, the last accepted model, and an `EditHistory` covering the edits between them:
 

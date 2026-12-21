@@ -65,7 +65,7 @@ Reactive listeners therefore never see a new snapshot paired with stale models.
 
 - **Judge the candidate, not the reactive views.** Analyzers judge `candidate.snapshot`. Inside a caller-owned `runtime().batch(...)`, the reactive views still show the previous revision until that batch commits.
 - **No rollback-capable outer batches.** Do not edit the parser inside an outer batch that may roll back: `@incr` can roll back the cell, not the parser.
-- **Re-entrant calls abort.** If an analyzer or a reactive listener calls `apply_changes`, `replace_source`, `keep_last_good`, or `detach` on the parser while it is settling, the call aborts before changing anything. Reading the parser, or editing a different parser, is fine.
+- **Re-entrant calls abort.** If a lexer, grammar, analyzer, or reactive listener calls `apply_changes`, `replace_source`, `keep_last_good`, or `detach` on the parser while it is updating, the call aborts before changing anything. An update covers parsing, analysis, and publication. Reading the parser, or editing a different parser, is fine.
 - **`detach()` stops analysis.** It freezes the handle's state and is harmless to call twice. When the last handle detaches, the parser stops recording history.
 
 ## Edit History

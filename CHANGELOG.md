@@ -18,8 +18,8 @@ Notable user-facing changes to Loom and its sibling modules.
       `last_state()`. It is always current and never optional.
     - `LastGood::detach()` stops analysis. When the last handle detaches,
       the parser stops recording edit history.
-    - Editing, attaching to, or detaching from a parser while it settles, from
-      an analyzer or a reactive listener, aborts.
+    - Editing, attaching to, or detaching from a parser while it is updating,
+      from a lexer, grammar, analyzer or reactive listener, aborts.
   - **Analyzer.** The analyzer is an `Analyzer = (Candidate) -> Verdict`.
     - `Candidate` names the `snapshot`, the `last_accepted` model, and the
       `edits : EditHistory` between them.

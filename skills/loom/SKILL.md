@@ -235,8 +235,8 @@ Rules:
 - There is no implicit text-diff fallback. Handle `Lost` explicitly, and never
   let a repeated key or a stale position transfer a deleted leaf's ID.
 - Read `last_good.state()`; never add a settle call. The parser settles on
-  every edit. Analyzers and reactive listeners must not edit, attach to, or
-  detach from that parser while it settles; doing so aborts.
+  every edit. Lexers, grammars, analyzers and reactive listeners must not edit,
+  attach to, or detach from that parser while it updates; doing so aborts.
 - `ReactiveParser::edits_between(from~, to~)` requires both snapshots to come
   from the same parser. It returns `Lost` for a foreign `source_id`, but it
   cannot tell apart parsers that share a `SourceId`.

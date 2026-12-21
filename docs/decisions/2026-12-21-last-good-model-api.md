@@ -92,8 +92,10 @@ rejected `snapshot` instead of copying its `revision` and `source`.
   twice is harmless. When the registry becomes empty, the parser stops
   recording history and discards it. Re-attaching starts fresh history at the
   current revision.
-- Analyzers and reactive listeners must not edit, attach to, or detach from
-  the parser while it is settling or analyzing a newcomer. That is a
+- Lexers, grammars, analyzers and reactive listeners must not edit, attach
+  to, or detach from the parser while it is updating. An update covers
+  parsing, analysis, and publication of an edit, and the initial analysis of a
+  newcomer. That is a
   programming error, and the operation aborts with a message before it
   changes anything. Ordinary semantic failure is `Reject`. Reading the parser
   and editing an independent parser are allowed. This keeps the synchronous
@@ -134,8 +136,10 @@ history-precision hazard.
   `baseline.follow_edits(edits, to=leaves)` each name what they mean.
   Consumers no longer need to memorize argument order or call order.
 - **Fewer ways to get it wrong.** The `Option` from `last_state()` and the
-  per-edit settle calls disappear. The identity surface no longer offers
-  matching against a composed `ChangeSet`.
+  per-edit settle calls disappear. The identity surface no longer has a
+  dedicated single-`ChangeSet` overload. A composed change can still be passed
+  as a one-element sequence, and the collision regression shows what that
+  costs, but it is no longer the obvious path.
 - **Explicit lost-history decision.** The three-way choice between fresh,
   `follow_edits`, and `rematch_by_unique_key` stays at the consumer. Whether
   key-only matching is sound depends on the domain.
