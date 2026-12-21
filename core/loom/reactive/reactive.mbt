@@ -79,26 +79,43 @@ fn diff_to_change_set(
 }
 
 ///|
+/// Return the ordered sequence of recorded `ChangeSet` transitions from
+/// `baseline` to `current`, or `None` if transition history is unavailable
+/// (e.g. across `replace_source` or after exceeding `max_transition_history`).
+pub fn ReactiveParser::history_since(
+  self : ReactiveParser,
+  baseline : @loom.ParseSnapshot,
+  current : @loom.ParseSnapshot,
+) -> Array[@text_change.ChangeSet]? {
+  if baseline.revision == current.revision {
+    return Some([])
+  }
+  let start_idx = baseline.revision - self.history_base_revision
+  let end_idx = current.revision - self.history_base_revision
+  if start_idx >= 0 && end_idx > start_idx && end_idx <= self.history.length() {
+    return Some(Array::makei(end_idx - start_idx, i => {
+      self.history[start_idx + i]
+    }))
+  }
+  None
+}
+
+///|
 fn ReactiveParser::changes_since(
   self : ReactiveParser,
   baseline : @loom.ParseSnapshot,
   current : @loom.ParseSnapshot,
 ) -> @text_change.ChangeSet {
-  if baseline.revision == current.revision {
-    return try! @text_change.ChangeSet::empty(current.source.length())
+  match self.history_since(baseline, current) {
+    Some([]) => try! @text_change.ChangeSet::empty(current.source.length())
+    Some([first, .. rest]) =>
+      for step in rest; composed = first {
+        continue try! composed.compose(step)
+      } nobreak {
+        composed
+      }
+    None => diff_to_change_set(baseline.source, current.source)
   }
-  let start_idx = baseline.revision - self.history_base_revision
-  let end_idx = current.revision - self.history_base_revision
-  if start_idx >= 0 && end_idx > start_idx && end_idx <= self.history.length() {
-    return for
-      i in (start_idx + 1)..<end_idx
-      composed = self.history[start_idx] {
-      continue try! composed.compose(self.history[i])
-    } nobreak {
-      composed
-    }
-  }
-  diff_to_change_set(baseline.source, current.source)
 }
 
 ///|

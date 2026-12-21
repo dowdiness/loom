@@ -484,3 +484,33 @@ test "SemanticWatch composes exact disjoint ChangeSets across rejected edits wit
     @text_change.Edit::{ start: 11, end: 16, text: "delta", },
   ])
 }
+
+///|
+test "ReactiveParser::history_since returns ordered steps and None after replace_source" {
+  let rp = @reactive.ReactiveParser("x a", word_lang)
+  let snap0 = rp.current_snapshot()
+  let _ = rp.watch_semantic((_, snap, _) => {
+    if snap.diagnostics.is_empty() {
+      @reactive.AnalysisDecision::Accept(snap.source.length())
+    } else {
+      @reactive.AnalysisDecision::Reject("err")
+    }
+  })
+  let s1 = ChangeSet::without_source(old_length=3, edits=[
+    { start: 2, end: 3, text: "1" },
+  ])
+  let s2 = ChangeSet::without_source(old_length=3, edits=[
+    { start: 0, end: 2, text: "" },
+  ])
+  let s3 = ChangeSet::without_source(old_length=1, edits=[
+    { start: 0, end: 1, text: "a" },
+  ])
+  rp.apply_changes(s1)
+  rp.apply_changes(s2)
+  rp.apply_changes(s3)
+  let snap3 = rp.current_snapshot()
+  assert_eq(rp.history_since(snap0, snap3), Some([s1, s2, s3]))
+  rp.replace_source("a")
+  let snap4 = rp.current_snapshot()
+  assert_eq(rp.history_since(snap0, snap4), None)
+}

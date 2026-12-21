@@ -256,3 +256,51 @@ test "property: IdentityBaseline::from_leaves and advance preserve IDs across sh
     counterexample_context=tc => "src0=\{tc.words.join("; ")};",
   )
 }
+
+///|
+test "realign_steps preserves surviving same-key ID and realign rejects ambiguous exact collision" {
+  // Initial: "x a" -> x has id 0 at [0, 1), a has id 1 at [2, 3), both key "word".
+  let baseline = @projection.IdentityBaseline([
+    @projection.IdentifiedLeaf(range=make_range(0, 1), key="word", id=0),
+    @projection.IdentifiedLeaf(range=make_range(2, 3), key="word", id=1),
+  ][:])
+  // Step 1: "x a" -> "x 1" (replace "a" at [2, 3) with "1")
+  let s1 = ChangeSet::without_source(old_length=3, edits=[
+    { start: 2, end: 3, text: "1" },
+  ])
+  // Step 2: "x 1" -> "1" (delete "x " at [0, 2))
+  let s2 = ChangeSet::without_source(old_length=3, edits=[
+    { start: 0, end: 2, text: "" },
+  ])
+  // Step 3: "1" -> "a" (replace "1" at [0, 1) with "a")
+  let s3 = ChangeSet::without_source(old_length=1, edits=[
+    { start: 0, end: 1, text: "a" },
+  ])
+  let new_leaves = [@projection.LeafSpan(range=make_range(0, 1), key="word")]
+
+  // Ordered projection: x -> [0, 0), a -> [0, 1) => surviving a keeps ID 1.
+  let mut next_step_id = 2
+  let ordered = baseline.realign_steps(
+    new_leaves[:],
+    [s1, s2, s3][:],
+    allocate=_ => {
+      let id = next_step_id
+      next_step_id += 1
+      id
+    },
+  )
+  assert_eq(ordered.length(), 1)
+  assert_eq(ordered[0].id, 1)
+
+  // Collapsed/composed projection: both x and a map to [0, 1) => ambiguous!
+  // Must NOT steal deleted x's ID (0); must allocate fresh ID (2).
+  let composed = s1.compose(s2).compose(s3)
+  let mut next_comp_id = 2
+  let fallback = baseline.realign(new_leaves[:], composed, allocate=_ => {
+    let id = next_comp_id
+    next_comp_id += 1
+    id
+  })
+  assert_eq(fallback.length(), 1)
+  assert_eq(fallback[0].id, 2)
+}
