@@ -55,7 +55,7 @@ fn build_settings_model(
 ) -> SettingsModel {
   let leaves = raws.map(RawSetting::to_leaf)
   let allocate = setting_id_allocator(
-    reserved=previous.map_or([], model => model.baseline.leaves.iter().collect()),
+    reserving=previous.map(model => model.baseline),
   )
   let baseline = match (previous, edits) {
     (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
@@ -77,11 +77,16 @@ fn build_settings_model(
 
 ///|
 /// Allocates `setting#<n>` IDs from one namespace shared by all keys, skipping
-/// IDs `reserved` by the previous baseline, in a single forward scan.
+/// IDs the previous baseline still uses, in a single forward scan.
 fn setting_id_allocator(
-  reserved~ : Array[@projection.IdentifiedLeaf[String]],
+  reserving~ : @projection.IdentityBaseline[String]?,
 ) -> (@projection.LeafSpan) -> String {
-  let taken : Set[String] = Set(reserved.map(leaf => leaf.id)[:])
+  let taken : Set[String] = Set([])
+  if reserving is Some(baseline) {
+    for leaf in baseline.leaves {
+      taken.insert(leaf.id)
+    }
+  }
   let mut next : Int32 = 0
   _ => {
     while taken.contains(make_setting_id(next)) {
