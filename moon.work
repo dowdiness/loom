@@ -5,6 +5,7 @@ members = [
   "./libs/diagnostic/core",
   "./libs/diagnostic/moji",
   "./libs/diagnostic/pretty",
+  "./libs/diagnostic/text_change",
   "./core/seam",
   "./core/loom",
   "./tools/loomgen",

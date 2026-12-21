@@ -2,7 +2,7 @@
 /// Errors raised when bridging `@diagnostic.DiagnosticFix` values to
 /// `@text_change.ChangeSet`.
 #derive(Eq, @debug.Debug)
-pub(all) suberror DiagnosticBridgeError {
+pub(all) suberror BridgeError {
   FixSourceMismatch(
     expected~ : @diagnostic.SourceId,
     actual~ : @diagnostic.SourceId,
@@ -12,8 +12,7 @@ pub(all) suberror DiagnosticBridgeError {
 
 ///|
 /// Convert a `DiagnosticFix` targeting `source_id` and `source` into a
-/// normalized `@text_change.ChangeSet` ready for `Parser::preview_changes` or
-/// `Parser::apply_changes`.
+/// normalized `@text_change.ChangeSet`.
 ///
 /// Ordering, overlap, bounds, and UTF-16 boundary validation are delegated to
 /// `@text_change.ChangeSet`.
@@ -21,7 +20,7 @@ pub fn fix_to_change_set(
   fix : @diagnostic.DiagnosticFix,
   source_id : @diagnostic.SourceId,
   source : StringView,
-) -> @text_change.ChangeSet raise DiagnosticBridgeError {
+) -> @text_change.ChangeSet raise BridgeError {
   guard fix.source_id == source_id else {
     raise FixSourceMismatch(expected=fix.source_id, actual=source_id)
   }
@@ -83,8 +82,8 @@ pub fn project_source_span(
 /// `source_id`.
 ///
 /// Labels belonging to other sources are returned unchanged. Attached `fixes`
-/// are left unchanged, matching `Diagnostic::shift`, because fix edits refer
-/// to the pre-edit source.
+/// targeting `source_id` are dropped because their edits refer to the pre-edit
+/// source and cannot safely be applied after projection.
 pub fn project_diagnostic(
   diag : @diagnostic.Diagnostic,
   source_id : @diagnostic.SourceId,
@@ -92,7 +91,7 @@ pub fn project_diagnostic(
   start_bias? : @text_change.Bias,
   end_bias? : @text_change.Bias,
 ) -> @diagnostic.Diagnostic raise @text_change.ChangeError {
-  if changes.is_empty() || diag.labels.is_empty() {
+  if changes.is_empty() {
     return diag
   }
   let labels : Array[@diagnostic.DiagnosticLabel] = Array(
@@ -110,6 +109,12 @@ pub fn project_diagnostic(
       @diagnostic.DiagnosticLabel(label.style, span, message?=label.message),
     )
   }
+  let fixes : Array[@diagnostic.DiagnosticFix] = []
+  for fix in diag.fixes {
+    if fix.source_id != source_id {
+      fixes.push(fix)
+    }
+  }
   @diagnostic.Diagnostic(
     origin=diag.origin,
     severity=diag.severity,
@@ -117,30 +122,6 @@ pub fn project_diagnostic(
     code?=diag.code,
     labels=labels[:],
     notes=diag.notes[:],
-    fixes=diag.fixes[:],
+    fixes=fixes[:],
   )
-}
-
-///|
-/// Project every diagnostic's label spans in this set through a `ChangeSet`
-/// applied to `source_id`.
-pub fn DiagnosticSet::project(
-  self : DiagnosticSet,
-  source_id : @diagnostic.SourceId,
-  changes : @text_change.ChangeSet,
-  start_bias? : @text_change.Bias,
-  end_bias? : @text_change.Bias,
-) -> DiagnosticSet raise @text_change.ChangeError {
-  if changes.is_empty() || self.items.is_empty() {
-    return self
-  }
-  let items : Array[@diagnostic.Diagnostic] = Array(
-    capacity=self.items.length(),
-  )
-  for diag in self.items {
-    items.push(
-      project_diagnostic(diag, source_id, changes, start_bias?, end_bias?),
-    )
-  }
-  DiagnosticSet::from_array(items)
 }

@@ -70,6 +70,36 @@ pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(
 }
 
 ///|
+/// Project every diagnostic's label spans in this set through a `ChangeSet`
+/// applied to `source_id`. Attached `fixes` targeting `source_id` are dropped.
+pub fn DiagnosticSet::project(
+  self : DiagnosticSet,
+  source_id : @diagnostic.SourceId,
+  changes : @text_change.ChangeSet,
+  start_bias? : @text_change.Bias,
+  end_bias? : @text_change.Bias,
+) -> DiagnosticSet raise @text_change.ChangeError {
+  if changes.is_empty() || self.items.is_empty() {
+    return self
+  }
+  let items : Array[@diagnostic.Diagnostic] = Array(
+    capacity=self.items.length(),
+  )
+  for diag in self.items {
+    items.push(
+      @diagnostic_text_change.project_diagnostic(
+        diag,
+        source_id,
+        changes,
+        start_bias?,
+        end_bias?,
+      ),
+    )
+  }
+  DiagnosticSet::from_array(items)
+}
+
+///|
 fn make_diagnostic(
   source_id : @diagnostic.SourceId,
   origin : String,

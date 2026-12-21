@@ -11,22 +11,8 @@ import {
 // Values
 pub let default_source_id : @diagnostic.SourceId
 
-pub fn fix_to_change_set(@diagnostic.DiagnosticFix, @diagnostic.SourceId, StringView) -> @text_change.ChangeSet raise DiagnosticBridgeError
-
-pub fn project_diagnostic(@diagnostic.Diagnostic, @diagnostic.SourceId, @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> @diagnostic.Diagnostic raise @text_change.ChangeError
-
-pub fn project_source_span(@diagnostic.SourceSpan, @diagnostic.SourceId, @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> @diagnostic.SourceSpan raise @text_change.ChangeError
-
-pub fn project_text_range(@diagnostic.TextRange, @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> @diagnostic.TextRange raise @text_change.ChangeError
-
 // Errors
 pub(all) suberror Backtrack
-
-#derive(Eq, @debug.Debug)
-pub(all) suberror DiagnosticBridgeError {
-  FixSourceMismatch(expected~ : @diagnostic.SourceId, actual~ : @diagnostic.SourceId)
-  InvalidChange(@text_change.ChangeError)
-}
 
 pub(all) suberror Recover
 
