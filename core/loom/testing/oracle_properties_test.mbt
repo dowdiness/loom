@@ -788,7 +788,9 @@ test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapp
     let untouched = tc.wrapped.length() - 1
     let snap1 = parser.apply_changes(cs1)
     let full1 = aligned_lang.parse_once(snap1.source, source_id=id)
-    guard snap1.syntax == full1.syntax && snap1.reuse_count >= untouched else {
+    // Edit 1 only touches "+ 222;" of stmt 0, so its inner LetStmt is reused too.
+    guard snap1.syntax == full1.syntax &&
+      snap1.reuse_count >= tc.wrapped.length() else {
       return false
     }
 
@@ -888,9 +890,19 @@ test "property: incremental reuse matches full parse when diagnostics occur befo
       true
     },
     observe=tc => {
+      let mut missing_plus = false
+      let mut missing_rhs = false
+      for i in 0..<tc.has_plus.length() {
+        if !tc.has_plus[i] && tc.has_rhs[i] {
+          missing_plus = true
+        }
+        if tc.has_plus[i] && !tc.has_rhs[i] {
+          missing_rhs = true
+        }
+      }
       [
-        classify(tc.has_plus.iter().any(p => !p), "missing-plus-before-wrap"),
-        classify(tc.has_rhs.iter().any(r => !r), "missing-rhs-inside-wrap"),
+        classify(missing_plus, "missing-plus-before-wrap"),
+        classify(missing_rhs, "missing-rhs-inside-wrap"),
       ]
     },
   )
