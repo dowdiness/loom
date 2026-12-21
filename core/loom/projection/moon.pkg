@@ -5,3 +5,8 @@ import {
   "moonbitlang/core/hashmap",
   "moonbitlang/core/hashset",
 }
+
+import {
+  "moonbitlang/core/cmp",
+  "moonbitlang/core/quickcheck",
+} for "test"

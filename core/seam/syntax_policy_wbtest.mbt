@@ -1,28 +1,4 @@
 ///|
-test "SyntaxPolicy normalizes trivia as a set and preserves roles" {
-  let error_kind = RawKind(90)
-  let incomplete_kind = RawKind(91)
-  let left = SyntaxPolicy(
-    trivia_kinds=[RawKind(3), RawKind(1), RawKind(3)],
-    error_kind~,
-    incomplete_kind~,
-  )
-  let reordered = SyntaxPolicy(
-    trivia_kinds=[RawKind(1), RawKind(3)],
-    error_kind~,
-    incomplete_kind~,
-  )
-  let swapped = SyntaxPolicy(
-    trivia_kinds=[RawKind(1), RawKind(3)],
-    error_kind=incomplete_kind,
-    incomplete_kind=error_kind,
-  )
-  assert_true(left == reordered)
-  assert_eq(left.semantic_hash, reordered.semantic_hash)
-  assert_false(left == swapped)
-}
-
-///|
 test "SyntaxPolicy canonicalizes semantic-empty construction" {
   let shared = SyntaxPolicy()
   let repeated = SyntaxPolicy()

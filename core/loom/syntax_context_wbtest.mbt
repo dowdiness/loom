@@ -77,17 +77,15 @@ impl SyntaxKinds for LookaheadTestKind with fn error() {
 fn make_lookahead_test_ctx(
   source : String,
 ) -> SyntaxContext[LookaheadTestTok, LookaheadTestKind] {
-  let tokens : Array[TokenInfo[LookaheadTestTok]] = []
-  let mut i = 0
-  while i < source.length() {
-    let ch = source.code_unit_at(i).to_int()
-    if ch == 0x20 {
-      tokens.push(TokenInfo(Space, len=1))
-    } else {
-      tokens.push(TokenInfo(Ident, len=1))
+  let tokens = [
+    for ch in source => {
+      if ch == ' ' {
+        TokenInfo(Space, len=1)
+      } else {
+        TokenInfo(Ident, len=1)
+      }
     }
-    i += 1
-  }
+  ]
   let lex = LexResult(tokens)
   SyntaxContext(
     @diagnostic.SourceId("lookahead-test"),
@@ -108,73 +106,281 @@ fn make_lookahead_test_ctx(
 }
 
 ///|
-test "SyntaxContext::lookahead suppresses events and diagnostics while tracking lookahead_end" {
-  let ctx = make_lookahead_test_ctx("a b c")
-  let outer = ctx.node(Root, () => {
-    let first = ctx.node(Item, () => ctx.bump(IdentTok))
-    let events_before = ctx.events.length()
-    let diags_before = ctx.diagnostics.length()
-    let pos_before = ctx.pos
-    let seen = ctx.lookahead(() => {
-      let inner = ctx.node(Item, () => {
-        ctx.bump(IdentTok)
-        ctx.insert_empty(IdentTok)
-        ctx.error_at_current("suppressed")
-      })
-      let _ = ctx.wrap(inner, Wrapped, () => ctx.bump(IdentTok))
-      // Even during lookahead, no events or diagnostics are allocated.
-      assert_eq(ctx.events.length(), events_before)
-      assert_eq(ctx.diagnostics.length(), diags_before)
-      ctx.pos
-    })
-    assert_eq(seen, 5)
-    assert_eq(ctx.pos, pos_before)
-    assert_eq(ctx.lookahead_depth, 0)
-    assert_eq(ctx.events.length(), events_before)
-    assert_eq(ctx.diagnostics.length(), diags_before)
-    // Wrapping the outer marker after lookahead still works untouched.
-    let _ = ctx.wrap(first, Wrapped, () => ctx.bump(IdentTok))
-    ctx.bump(IdentTok)
-  })
-  assert_eq(outer.lookahead_end, 5)
-  assert_eq(ctx.diagnostics.length(), 0)
+#derive(Debug)
+priv enum LookaheadOp {
+  Bump
+  NodeWrap
+  InsertEmpty
+  EmitError
+  NestedBump
 }
 
 ///|
-test "SyntaxContext::lookahead restores depth and position on error" {
-  let ctx = make_lookahead_test_ctx("a b")
-  let caught : Unit? = ctx.try_parse(() => {
-    ctx.lookahead(() => {
-      ctx.bump(IdentTok)
-      ctx.lookahead(() => {
-        ctx.bump(IdentTok)
-        raise Backtrack
-      })
-    })
+impl Shrink for LookaheadOp
+
+///|
+#derive(Debug)
+priv struct LookaheadOpsCase {
+  token_count : Int32
+  ops : Array[LookaheadOp]
+}
+
+///|
+impl Arbitrary for LookaheadOpsCase with fn arbitrary(size, rs) {
+  let op_gen = elements([
+    LookaheadOp::Bump,
+    NodeWrap,
+    InsertEmpty,
+    EmitError,
+    NestedBump,
+  ])
+  let ops_gen = int_range(1, 6, inclusive=true).flat_map(n => {
+    op_gen.array_with_size(n)
   })
-  assert_true(caught is None)
-  assert_eq(ctx.pos, 0)
-  assert_eq(ctx.lookahead_depth, 0)
-  assert_eq(ctx.events.length(), 0)
+  int_range(2, 8, inclusive=true)
+  .zip_with(ops_gen, (token_count, ops) => { token_count, ops, })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for LookaheadOpsCase with fn shrink(self) {
+  let shrink_ops = Shrink::shrink(self.ops)
+    .filter(ops => !ops.is_empty())
+    .map(ops => { ..self, ops, })
+  let shrink_tokens = Shrink::shrink(self.token_count)
+    .filter(n => n >= 2)
+    .map(token_count => { ..self, token_count, })
+  shrink_ops.concat(shrink_tokens)
+}
+
+///|
+#derive(Debug)
+priv struct LookaheadBacktrackCase {
+  token_count : Int32
+  backtrack_depth : Int32
+}
+
+///|
+impl Arbitrary for LookaheadBacktrackCase with fn arbitrary(size, rs) {
+  int_range(2, 8, inclusive=true)
+  .zip_with(int_range(1, 3, inclusive=true), (token_count, backtrack_depth) => {
+    token_count,
+    backtrack_depth,
+  })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for LookaheadBacktrackCase with fn shrink(self) {
+  let shrink_depth = Shrink::shrink(self.backtrack_depth)
+    .filter(d => d >= 1)
+    .map(backtrack_depth => { ..self, backtrack_depth, })
+  let shrink_tokens = Shrink::shrink(self.token_count)
+    .filter(n => n >= 2)
+    .map(token_count => { ..self, token_count, })
+  shrink_depth.concat(shrink_tokens)
+}
+
+///|
+fn make_spaced_letters(count : Int32) -> String {
+  [
+    for i in 0..<count => {
+      Int32::unsafe_to_char('a'.to_int() + i % 26).to_string()
+    }
+  ].join(" ")
+}
+
+///|
+test "property: SyntaxContext::lookahead suppresses events and diagnostics while tracking lookahead_end" {
+  check(
+    (sc : LookaheadOpsCase) => {
+      let ctx = make_lookahead_test_ctx(make_spaced_letters(sc.token_count))
+      let mut invariant_ok = true
+      let mut max_seen_offset = 0
+      let outer = ctx.node(Root, () => {
+        let first = ctx.node(Item, () => ctx.bump(IdentTok))
+        let events_before = ctx.events.length()
+        let diags_before = ctx.diagnostics.length()
+        let pos_before = ctx.pos
+        max_seen_offset = ctx.current_byte_offset()
+        let seen_offset = ctx.lookahead(() => {
+          for op in sc.ops {
+            match op {
+              Bump => if !ctx.at_eof() { ctx.bump(IdentTok) }
+              NodeWrap => {
+                let inner = ctx.node(Item, () => {
+                  if !ctx.at_eof() {
+                    ctx.bump(IdentTok)
+                  }
+                })
+                let _ = ctx.wrap(inner, Wrapped, () => {
+                  if !ctx.at_eof() {
+                    ctx.bump(IdentTok)
+                  }
+                })
+              }
+              InsertEmpty => ctx.insert_empty(IdentTok)
+              EmitError => ctx.error_at_current("suppressed")
+              NestedBump =>
+                ctx.lookahead(() => if !ctx.at_eof() { ctx.bump(IdentTok) })
+            }
+            max_seen_offset = @cmp.maximum(
+              max_seen_offset,
+              ctx.current_byte_offset(),
+            )
+            if ctx.events.length() != events_before ||
+              ctx.diagnostics.length() != diags_before {
+              invariant_ok = false
+            }
+          }
+          ctx.current_byte_offset()
+        })
+        max_seen_offset = @cmp.maximum(max_seen_offset, seen_offset)
+        if ctx.pos != pos_before ||
+          ctx.lookahead_depth != 0 ||
+          ctx.events.length() != events_before ||
+          ctx.diagnostics.length() != diags_before {
+          invariant_ok = false
+        }
+        let _ = ctx.wrap(first, Wrapped, () => {
+          if !ctx.at_eof() {
+            ctx.bump(IdentTok)
+          }
+        })
+        while !ctx.at_eof() {
+          ctx.bump(IdentTok)
+        }
+      })
+      invariant_ok &&
+      outer.lookahead_end >= max_seen_offset &&
+      ctx.diagnostics.is_empty()
+    },
+    observe=sc => {
+      [
+        classify(sc.ops.iter().any(op => op is EmitError), "suppressed-error"),
+        classify(sc.ops.iter().any(op => op is NestedBump), "nested-lookahead"),
+      ]
+    },
+  )
+}
+
+///|
+test "property: SyntaxContext::lookahead restores depth and position on nested Backtrack" {
+  check(
+    (sc : LookaheadBacktrackCase) => {
+      let ctx = make_lookahead_test_ctx(make_spaced_letters(sc.token_count))
+      fn descend(depth : Int32) -> Unit raise Backtrack {
+        ctx.lookahead(() => {
+          if !ctx.at_eof() {
+            ctx.bump(IdentTok)
+          }
+          if depth <= 1 {
+            raise Backtrack
+          }
+          descend(depth - 1)
+        })
+      }
+      let caught : Unit? = ctx.try_parse(() => descend(sc.backtrack_depth))
+      caught is None &&
+      ctx.pos == 0 &&
+      ctx.lookahead_depth == 0 &&
+      ctx.events.is_empty() &&
+      ctx.diagnostics.is_empty()
+    },
+    observe=sc => [classify(sc.backtrack_depth >= 2, "nested-backtrack")],
+  )
 }
 
 ///|
 fn wbtest_step_word(view : StringView) -> LexStep[LookaheadTestTok] {
-  if view.length() == 0 {
-    return Done
+  match view {
+    [] => Done
+    [' ', ..] => Token(Space, len=1)
+    _ => {
+      let mut len = 1
+      while len < view.length() && view.code_unit_at(len) != ' ' {
+        len += 1
+      }
+      Token(Ident, len~)
+    }
   }
-  if view.code_unit_at(0).to_int() == 0x20 {
-    return Token(Space, len=1)
-  }
-  let mut len = 1
-  while len < view.length() && view.code_unit_at(len).to_int() != 0x20 {
-    len += 1
-  }
-  Token(Ident, len~)
 }
 
 ///|
-test "Parser::apply_changes preserves physical_equal on reused CST subtrees" {
+#derive(Debug)
+priv struct WordEditStep {
+  start_pct : Int32
+  del_len : Int32
+  inserted : String
+}
+
+///|
+impl Shrink for WordEditStep
+
+///|
+#derive(Debug)
+priv struct WordEditTrace {
+  words : Array[String]
+  steps : Array[WordEditStep]
+}
+
+///|
+impl Arbitrary for WordEditTrace with fn arbitrary(size, rs) {
+  let vocab = ["aa", "bb", "cc", "dd", "ee", "one", "two", "three"]
+  let replacements = ["", "z", "bbb", "x y", "  ", "longer_word", "a b c", "q"]
+  let words_gen = int_range(5, 8, inclusive=true).flat_map(n => {
+    elements(vocab).array_with_size(n)
+  })
+  let step_gen = int_range(0, 100, inclusive=true).zip_with3(
+    int_range(0, 5, inclusive=true),
+    elements(replacements),
+    (start_pct, del_len, inserted) => { start_pct, del_len, inserted, },
+  )
+  let steps_gen = int_range(1, 4, inclusive=true).flat_map(n => {
+    step_gen.array_with_size(n)
+  })
+  words_gen
+  .zip_with(steps_gen, (words, steps) => { words, steps, })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for WordEditTrace with fn shrink(self) {
+  let shrink_steps = Shrink::shrink(self.steps)
+    .filter(steps => !steps.is_empty())
+    .map(steps => { ..self, steps, })
+  let shrink_words = Shrink::shrink(self.words)
+    .filter(words => words.length() >= 5)
+    .map(words => { ..self, words, })
+  shrink_steps.concat(shrink_words)
+}
+
+///|
+fn materialize_word_edit(
+  src : String,
+  step : WordEditStep,
+) -> @text_change.ChangeSet raise {
+  let len = src.length()
+  let start = step.start_pct * len / 100
+  let delete_len = @cmp.minimum(step.del_len, len - start)
+  @text_change.ChangeSet(source_length=len, changes=[
+    @text_change.ReplaceRange(start~, delete_len~, inserted=step.inserted),
+  ])
+}
+
+///|
+fn lex_slices_equal(
+  inc : SessionLexResult[LookaheadTestTok],
+  fresh : LexResult[LookaheadTestTok],
+) -> Bool {
+  inc.tokens.length() == fresh.tokens().length() &&
+  inc.starts.length() == fresh.starts().length() &&
+  inc.tokens.iter().zip(fresh.tokens().iter()).all(pair => pair.0 == pair.1) &&
+  inc.starts.iter().zip(fresh.starts().iter()).all(pair => pair.0 == pair.1)
+}
+
+///|
+test "property: Parser::apply_changes preserves physical_equal on untouched reused CST subtrees" {
   let lexer : Lexer[LookaheadTestTok] = Lexer::Stateless(wbtest_step_word)
   let language : Language[LookaheadTestTok, LookaheadTestKind] = Language(
     lexer~,
@@ -185,179 +391,180 @@ test "Parser::apply_changes preserves physical_equal on reused CST subtrees" {
     },
     reuse_threshold=1,
   )
-  let src0 = "aa bb cc dd"
-  let parser = Parser(
-    src0,
-    language,
-    source_id=@diagnostic.SourceId("reuse-id"),
+  check(
+    (trace : WordEditTrace) => {
+      let src0 = trace.words.join(" ")
+      let parser = Parser(
+        src0,
+        language,
+        source_id=@diagnostic.SourceId("reuse-id"),
+      )
+      let before_children = parser.snapshot().syntax.cst_node().elements()
+      let mid_start = trace.words[0].length() + 1
+      let mid_len = trace.words[1].length()
+      let inserted = if trace.steps[0].inserted.is_empty() {
+        "z"
+      } else {
+        trace.steps[0].inserted
+      }
+      let cs = @text_change.ChangeSet(source_length=src0.length(), changes=[
+        @text_change.ReplaceRange(
+          start=mid_start,
+          delete_len=mid_len,
+          inserted~,
+        ),
+      ])
+      let after = parser.apply_changes(cs)
+      let full = language.parse_once(
+        after.source,
+        source_id=@diagnostic.SourceId("reuse-id"),
+      )
+      let after_children = after.syntax.cst_node().elements()
+      let first_shared = match (before_children[0], after_children[0]) {
+        (@seam.CstElement::Node(a), @seam.CstElement::Node(b)) =>
+          physical_equal(a, b)
+        _ => false
+      }
+      let last_shared = match
+        (
+          before_children[before_children.length() - 1],
+          after_children[after_children.length() - 1],
+        ) {
+        (@seam.CstElement::Node(a), @seam.CstElement::Node(b)) =>
+          physical_equal(a, b)
+        _ => false
+      }
+      after.syntax == full.syntax &&
+      after.reuse_count > 0 &&
+      first_shared &&
+      last_shared
+    },
+    counterexample_context=trace => "src0=\{trace.words.join(" ")}",
   )
-  let before = parser.snapshot()
-  let before_children = before.syntax.cst_node().elements()
-
-  // Edit only "bb" -> "bbb" (grow)
-  let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
-    @text_change.ReplaceRange(start=3, delete_len=2, inserted="bbb"),
-  ])
-  let after1 = parser.apply_changes(cs1)
-  assert_true(after1.reuse_count > 0)
-  let after1_children = after1.syntax.cst_node().elements()
-  match (before_children[0], after1_children[0]) {
-    (@seam.CstElement::Node(a), @seam.CstElement::Node(b)) =>
-      assert_true(physical_equal(a, b))
-    _ => abort("expected leading Item node")
-  }
-  match
-    (
-      before_children[before_children.length() - 1],
-      after1_children[after1_children.length() - 1],
-    ) {
-    (@seam.CstElement::Node(a), @seam.CstElement::Node(b)) =>
-      assert_true(physical_equal(a, b))
-    _ => abort("expected trailing Item node")
-  }
-
-  // Edit "bbb" -> "b" (shrink)
-  let cs2 = @text_change.ChangeSet(source_length=after1.source.length(), changes=[
-    @text_change.ReplaceRange(start=3, delete_len=3, inserted="b"),
-  ])
-  let after2 = parser.apply_changes(cs2)
-  assert_eq(after2.source, "aa b cc dd")
-  assert_true(after2.reuse_count > 0)
-
-  // Edit "b" -> "z" (same token count, zero delta)
-  let cs3 = @text_change.ChangeSet(source_length=after2.source.length(), changes=[
-    @text_change.ReplaceRange(start=3, delete_len=1, inserted="z"),
-  ])
-  let after3 = parser.apply_changes(cs3)
-  assert_eq(after3.source, "aa z cc dd")
-  assert_true(after3.reuse_count > 0)
-
-  // Edit "z" -> "x y" (token count grows) and back "x y" -> "q" (token count shrinks)
-  let cs4 = @text_change.ChangeSet(source_length=after3.source.length(), changes=[
-    @text_change.ReplaceRange(start=3, delete_len=1, inserted="x y"),
-  ])
-  let after4 = parser.apply_changes(cs4)
-  assert_eq(after4.source, "aa x y cc dd")
-  assert_eq(after4.syntax.text(), "aa x y cc dd")
-
-  let cs5 = @text_change.ChangeSet(source_length=after4.source.length(), changes=[
-    @text_change.ReplaceRange(start=3, delete_len=3, inserted="q"),
-  ])
-  let after5 = parser.apply_changes(cs5)
-  assert_eq(after5.source, "aa q cc dd")
-  assert_eq(after5.syntax.text(), "aa q cc dd")
 }
 
 ///|
-test "StatefulLexer in-place splice matches full lex across grow, shrink, and same-len edits" {
+test "property: StatefulLexer in-place splice matches full lex across arbitrary edit sequences" {
   let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
     StatefulLexer(initial_mode=0, step=fn(view, mode) {
       (wbtest_step_word(view), mode)
     }),
   )
   let source_id = @diagnostic.SourceId("splice-test")
-  let session = lexer.open_session()
-  let mut src = "one two three four"
-  let _ = (session.lex_full)(source_id, src)
-  let edits = [
-    @text_change.ReplaceRange(start=4, delete_len=3, inserted="two_longer"),
-    @text_change.ReplaceRange(start=4, delete_len=10, inserted="a b c"),
-    @text_change.ReplaceRange(start=4, delete_len=5, inserted="z"),
-    @text_change.ReplaceRange(start=4, delete_len=1, inserted="w"),
-  ]
-  for edit in edits {
-    let cs = @text_change.ChangeSet(source_length=src.length(), changes=[edit])
-    let damage = DamageRange::from_change_set(cs).unwrap()
-    src = cs.apply(src).unwrap()
-    let (inc, _) = (session.lex_incremental)(source_id, src, damage)
-    let fresh = lexer.lex(src, source_id~)
-    assert_eq(inc.tokens.length(), fresh.tokens().length())
-    assert_eq(inc.starts.length(), fresh.starts().length())
-    for i in 0..<inc.tokens.length() {
-      assert_true(inc.tokens[i] == fresh.tokens()[i])
-      assert_eq(inc.starts[i], fresh.starts()[i])
-    }
-  }
+  check(
+    (trace : WordEditTrace) => {
+      let session = lexer.open_session()
+      let mut src = trace.words.join(" ")
+      let _ = (session.lex_full)(source_id, src)
+      for step in trace.steps {
+        let cs = materialize_word_edit(src, step)
+        match DamageRange::from_change_set(cs) {
+          None => continue
+          Some(damage) => {
+            src = cs.apply(src).unwrap()
+            let (inc, _) = (session.lex_incremental)(source_id, src, damage)
+            let fresh = lexer.lex(src, source_id~)
+            guard lex_slices_equal(inc, fresh) else { return false }
+          }
+        }
+      }
+      true
+    },
+    counterexample_context=trace => "src0=\{trace.words.join(" ")}",
+  )
 }
 
 ///|
-test "StatefulLexer::chunked keeps interior tokens non-resumable and resumes after chunk" {
-  // Mode 0 = prefix chunk (emits first two tokens atomically, then switches to mode 1).
-  // Mode 1 = single-token resumable mode (returns to mode 0 on newline).
-  let step_starts : Array[Int32] = []
-  let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
-    StatefulLexer::chunked(
-      initial_mode=0,
-      step=fn(view, mode, emit) {
-        step_starts.push(view.start_offset())
-        let data = view.data()
-        let start = view.start_offset()
-        let total = data.length()
-        if mode == 0 {
-          // Emit up to two space/word tokens as one atomic prefix chunk.
-          let mut pos = start
-          let mut emitted = 0
-          while pos < total && emitted < 2 {
-            match wbtest_step_word(data[pos:]) {
-              Token(tok, len~) => {
-                emit.token(tok, len~)
-                pos += len
-                emitted += 1
-              }
-              _ => break
-            }
-          }
-          1
-        } else {
-          match wbtest_step_word(view) {
-            Token(tok, len~) => emit.token(tok, len~)
-            _ => ()
-          }
-          1
-        }
-      },
-      can_resume=fn(_) { true },
-    ),
-  )
+test "property: StatefulLexer::chunked keeps prefix chunk non-resumable and resumes after chunk" {
   let source_id = @diagnostic.SourceId("chunked-test")
-  let session = lexer.open_session()
-  let src = "aa bb cc dd ee"
-  let _ = (session.lex_full)(source_id, src)
+  check(
+    (trace : WordEditTrace) => {
+      let step_starts : Array[Int32] = []
+      let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
+        StatefulLexer::chunked(
+          initial_mode=0,
+          step=fn(view, mode, emit) {
+            step_starts.push(view.start_offset())
+            let data = view.data()
+            let start = view.start_offset()
+            let total = data.length()
+            if mode == 0 {
+              let mut pos = start
+              let mut emitted = 0
+              while pos < total && emitted < 2 {
+                match wbtest_step_word(data[pos:]) {
+                  Token(tok, len~) => {
+                    emit.token(tok, len~)
+                    pos += len
+                    emitted += 1
+                  }
+                  _ => break
+                }
+              }
+              1
+            } else {
+              match wbtest_step_word(view) {
+                Token(tok, len~) => emit.token(tok, len~)
+                _ => ()
+              }
+              1
+            }
+          },
+          can_resume=fn(_) { true },
+        ),
+      )
+      let session = lexer.open_session()
+      let src0 = trace.words.join(" ")
+      let _ = (session.lex_full)(source_id, src0)
 
-  // Edit inside token 1 (" ") of the atomic prefix chunk [0..2, 2..3]:
-  // must walk back to chunk start (offset 0).
-  step_starts.clear()
-  let cs1 = @text_change.ChangeSet(source_length=src.length(), changes=[
-    @text_change.ReplaceRange(start=2, delete_len=1, inserted="  "),
-  ])
-  let src1 = cs1.apply(src).unwrap()
-  let (inc1, _) = (session.lex_incremental)(
-    source_id,
-    src1,
-    DamageRange::from_change_set(cs1).unwrap(),
-  )
-  let fresh1 = lexer.lex(src1, source_id~)
-  assert_eq(step_starts[0], 0)
-  assert_eq(inc1.tokens.length(), fresh1.tokens().length())
+      // Edit 1: inside token 1 (the space after word 0) of the atomic prefix chunk -> walk back to 0.
+      step_starts.clear()
+      let cs1 = @text_change.ChangeSet(source_length=src0.length(), changes=[
+        @text_change.ReplaceRange(
+          start=trace.words[0].length(),
+          delete_len=1,
+          inserted="  ",
+        ),
+      ])
+      let src1 = cs1.apply(src0).unwrap()
+      let (inc1, _) = (session.lex_incremental)(
+        source_id,
+        src1,
+        DamageRange::from_change_set(cs1).unwrap(),
+      )
+      let fresh1 = lexer.lex(src1, source_id~)
+      guard !step_starts.is_empty() &&
+        step_starts[0] == 0 &&
+        lex_slices_equal(inc1, fresh1) else {
+        return false
+      }
 
-  // Edit after the prefix chunk ("dd" -> "dddd"):
-  // must resume mid-line without re-lexing from offset 0.
-  step_starts.clear()
-  let dd_offset = src1.find("dd").unwrap()
-  let cs2 = @text_change.ChangeSet(source_length=src1.length(), changes=[
-    @text_change.ReplaceRange(start=dd_offset, delete_len=2, inserted="dddd"),
-  ])
-  let src2 = cs2.apply(src1).unwrap()
-  let (inc2, _) = (session.lex_incremental)(
-    source_id,
-    src2,
-    DamageRange::from_change_set(cs2).unwrap(),
+      // Edit 2: on the last word after the prefix chunk -> resume with step_starts[0] > 0.
+      step_starts.clear()
+      let last_word = trace.words[trace.words.length() - 1]
+      let replacement = if trace.steps[0].inserted.is_empty() {
+        "zzzz"
+      } else {
+        trace.steps[0].inserted
+      }
+      let cs2 = @text_change.ChangeSet(source_length=src1.length(), changes=[
+        @text_change.ReplaceRange(
+          start=src1.length() - last_word.length(),
+          delete_len=last_word.length(),
+          inserted=replacement,
+        ),
+      ])
+      let src2 = cs2.apply(src1).unwrap()
+      let (inc2, _) = (session.lex_incremental)(
+        source_id,
+        src2,
+        DamageRange::from_change_set(cs2).unwrap(),
+      )
+      let fresh2 = lexer.lex(src2, source_id~)
+      !step_starts.is_empty() &&
+      step_starts[0] > 0 &&
+      lex_slices_equal(inc2, fresh2)
+    },
+    counterexample_context=trace => "src0=\{trace.words.join(" ")}",
   )
-  let fresh2 = lexer.lex(src2, source_id~)
-  assert_true(step_starts[0] > 0)
-  assert_eq(inc2.tokens.length(), fresh2.tokens().length())
-  for i in 0..<inc2.tokens.length() {
-    assert_true(inc2.tokens[i] == fresh2.tokens()[i])
-    assert_eq(inc2.starts[i], fresh2.starts()[i])
-  }
 }
