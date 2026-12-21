@@ -60,19 +60,43 @@ rejected `snapshot` instead of copying its `revision` and `source`.
 `ReactiveParser` keeps a registry of its attached `LastGood` handles.
 
 - `keep_last_good` analyzes the current snapshot immediately, so `state()`
-  never needs an `Option`.
-- `apply_changes` and `replace_source` settle every attached handle after the
-  parser and its `@incr` input have moved to the new snapshot. Settlement order
-  is attachment order.
-- `state()` is therefore a plain read of an always-current value, and valid
-  edits are accepted as they happen. History is lost only across
-  `replace_source`, or after more than 256 consecutive edits that a handle
-  rejected.
+  never needs an `Option`. A newcomer starts from `Recorded([])`. Attaching it
+  never resets the history that other handles still rely on, and never
+  re-runs their analyzers.
+- `apply_changes` and `replace_source` update in a fixed order:
+  1. Parse. A `SourceMismatch` leaves everything unchanged.
+  2. Record the edit, or restart the history on replacement.
+  3. Analyze the new snapshot for every handle, in attachment order. While
+     this runs, a sibling's `state()` still shows its previous completed
+     observation.
+  4. Publish all new states.
+  5. Set the `@incr` snapshot input in one batch.
+
+  Synchronous reactive listeners therefore never see a new snapshot paired
+  with stale models. Analyzers judge `candidate.snapshot`, not the reactive
+  views, which inside a caller-owned outer batch still show the previous
+  revision until that batch commits. Parser updates must not run inside an
+  outer batch that may roll back: `@incr` can roll back the cell, not the
+  parser.
+- `state()` is a constant-time read of an always-current value and never runs
+  analysis.
+- History is lost in two cases:
+  - Across `replace_source`. An acceptance from before the replacement then
+    reports `Lost` until a new acceptance.
+  - When a handle's edits since its last acceptance exceed 256, counting the
+    current edit. For example, 256 rejected edits followed by a recovering
+    edit report `Lost`.
 - `detach()` removes the handle from the registry and freezes its last state.
-  When no handle remains, the parser stops recording history and discards it.
-- Analyzers must not edit, attach to, or detach from the same parser while it
-  is settling. That is a programming error and aborts with a message, matching
-  the synchronous publication boundary of ADR 2026-09-12.
+  It also drops the handle's links to the parser and the analyzer. Detaching
+  twice is harmless. When the registry becomes empty, the parser stops
+  recording history and discards it. Re-attaching starts fresh history at the
+  current revision.
+- Analyzers and reactive listeners must not edit, attach to, or detach from
+  the parser while it is settling or analyzing a newcomer. That is a
+  programming error, and the operation aborts with a message before it
+  changes anything. Ordinary semantic failure is `Reject`. Reading the parser
+  and editing an independent parser are allowed. This keeps the synchronous
+  publication boundary of ADR 2026-09-12.
 
 Analysis now runs on every edit even when nobody reads the state. That is the
 timing every in-repo consumer already chose by hand, and it removes the

@@ -76,71 +76,131 @@ pub struct Candidate[Model] {
 
 ///|
 /// Judges a candidate snapshot: `Accept` a freshly built model or `Reject` the
-/// snapshot with a reason. It must not mutate `candidate.last_accepted`.
+/// snapshot with a reason. It must not mutate `candidate.last_accepted`, and
+/// must not edit, attach to or detach from the parser that is settling it.
 pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
 
 ///|
 /// Keeps the last model that `analyze` accepted while the source passes
-/// through states it rejects.
+/// through states it rejects. The parser settles it on every edit, so
+/// `state()` is always current.
 struct LastGood[Model, Reason] {
-  parser : ReactiveParser
-  analyze : Analyzer[Model, Reason]
-  mut last_accepted : AcceptedModel[Model]?
-  mut cached_state : ModelState[Model, Reason]?
+  /// The parser this handle is attached to; `None` once detached.
+  mut parser : ReactiveParser?
+  token : Int32
+  mut state : ModelState[Model, Reason]
+}
+
+///|
+/// A type-erased attached handle. `prepare` analyzes a new snapshot and returns
+/// the step that publishes the result, so every handle is analyzed before any
+/// of them changes its visible state.
+priv struct HandleRegistration {
+  token : Int32
+  prepare : (ReactiveParser, @loom.ParseSnapshot) -> () -> Unit
 }
 
 ///|
 /// Keep the last model `analyze` accepts for this parser's source.
 ///
-/// Attaching the first `LastGood` starts recording edit history in this
-/// parser; one bounded history buffer is shared by all of them.
+/// `analyze` runs immediately on the current snapshot and then once for every
+/// `apply_changes` or `replace_source`, in attachment order, before the new
+/// snapshot is published to reactive cells. Attaching the first handle starts
+/// recording edit history; one bounded history is shared by all handles.
+/// Aborts when called while this parser is settling.
 pub fn[Model, Reason] ReactiveParser::keep_last_good(
   self : ReactiveParser,
   analyze : Analyzer[Model, Reason],
 ) -> LastGood[Model, Reason] {
-  self.edit_log.start_recording(after_revision=self.parser.snapshot().revision)
-  { parser: self, analyze, last_accepted: None, cached_state: None, }
+  self.abort_if_settling("keep_last_good")
+  let snapshot = self.parser.snapshot()
+  if self.handles.is_empty() {
+    self.edit_log.start_recording(after_revision=snapshot.revision)
+  }
+  self.settling = true
+  let initial = judge(analyze, snapshot, last_accepted=None, edits=Recorded([]))
+  self.settling = false
+  let token = self.next_handle_token
+  self.next_handle_token += 1
+  let handle = { parser: Some(self), token, state: initial, }
+  self.handles.push({
+    token,
+    prepare: (parser, snapshot) => {
+      let last_accepted = handle.state.last_accepted()
+      let edits = match last_accepted {
+        Some(accepted) =>
+          parser.edits_between(from=accepted.snapshot, to=snapshot)
+        None => Recorded([])
+      }
+      let next = judge(analyze, snapshot, last_accepted~, edits~)
+      () => handle.state = next
+    },
+  })
+  handle
 }
 
 ///|
-pub fn[Model, Reason] LastGood::evaluate(
+/// Run the analyzer on one candidate and turn its verdict into a state.
+fn[Model, Reason] judge(
+  analyze : Analyzer[Model, Reason],
+  snapshot : @loom.ParseSnapshot,
+  last_accepted~ : AcceptedModel[Model]?,
+  edits~ : EditHistory,
+) -> ModelState[Model, Reason] {
+  match analyze({ snapshot, last_accepted, edits, }) {
+    Accept(model) => Accepted({ model, snapshot, })
+    Reject(reason) => Rejected(reason~, snapshot~, last_accepted~)
+  }
+}
+
+///|
+/// The outcome of analyzing the parser's latest snapshot (or, once detached,
+/// the last snapshot analyzed before detaching).
+pub fn[Model, Reason] LastGood::state(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason] {
-  let snapshot = self.parser.snapshot_view.read_or_abort()
-  if self.cached_state is Some(state) &&
-    analyzed_revision(state) == snapshot.revision {
-    return state
-  }
-  let edits = match self.last_accepted {
-    Some(accepted) =>
-      self.parser.edits_between(from=accepted.snapshot, to=snapshot)
-    None => Recorded([])
-  }
-  let candidate = { snapshot, last_accepted: self.last_accepted, edits, }
-  let state : ModelState[Model, Reason] = match (self.analyze)(candidate) {
-    Accept(model) => {
-      let accepted = { model, snapshot, }
-      self.last_accepted = Some(accepted)
-      Accepted(accepted)
-    }
-    Reject(reason) =>
-      Rejected(reason~, snapshot~, last_accepted=self.last_accepted)
-  }
-  self.cached_state = Some(state)
-  state
+  self.state
 }
 
 ///|
-fn[Model, Reason] analyzed_revision(state : ModelState[Model, Reason]) -> Int32 {
-  match state {
-    Accepted(accepted) => accepted.snapshot.revision
-    Rejected(snapshot~, ..) => snapshot.revision
+/// Stop settling this handle and freeze its state. Detaching the last handle
+/// stops edit-history recording. Detaching twice is harmless; detaching while
+/// the parser is settling aborts.
+pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
+  guard self.parser is Some(parser) else { return }
+  parser.abort_if_settling("LastGood::detach")
+  parser.handles = parser.handles.filter(handle => handle.token != self.token)
+  if parser.handles.is_empty() {
+    parser.edit_log.stop()
   }
+  self.parser = None
 }
 
 ///|
-pub fn[Model, Reason] LastGood::last_state(
-  self : LastGood[Model, Reason],
-) -> ModelState[Model, Reason]? {
-  self.cached_state
+/// Settle every attached handle against `next`, then publish `next` to the
+/// reactive cells. Analysis for all handles completes before any handle's
+/// state changes, and all states are current before reactive listeners run.
+fn ReactiveParser::settle_and_publish(
+  self : ReactiveParser,
+  next : @loom.ParseSnapshot,
+) -> Unit {
+  self.settling = true
+  let publish_steps = self.handles.map(handle => (handle.prepare)(self, next))
+  for publish in publish_steps {
+    publish()
+  }
+  self.rt.batch(() => self.snapshot_input.set(next))
+  self.settling = false
+}
+
+///|
+fn ReactiveParser::abort_if_settling(
+  self : ReactiveParser,
+  operation : String,
+) -> Unit {
+  if self.settling {
+    abort(
+      "ReactiveParser::\{operation} was called while the parser is settling its LastGood handles; analyzers and reactive listeners must not edit, attach to or detach from the parser they observe",
+    )
+  }
 }

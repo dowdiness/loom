@@ -369,7 +369,7 @@ test "property: LastGood retains the last accepted model across valid and invali
         Accept(snap.syntax.children().count())
       })
       let mut last_good_count = trace.words.length()
-      guard watch.evaluate() is Accepted(accepted) &&
+      guard watch.state() is Accepted(accepted) &&
         accepted.model == last_good_count else {
         return false
       }
@@ -383,7 +383,7 @@ test "property: LastGood retains the last accepted model across valid and invali
             ])
             rp.apply_changes(cs)
             currently_invalid = true
-            guard watch.evaluate() is Rejected(reason~, last_accepted~, ..) &&
+            guard watch.state() is Rejected(reason~, last_accepted~, ..) &&
               reason == "has syntax errors" &&
               last_accepted.map(accepted => accepted.model) ==
               Some(last_good_count) else {
@@ -398,7 +398,7 @@ test "property: LastGood retains the last accepted model across valid and invali
             rp.apply_changes(cs)
             last_good_count = trace.words.length() + 1
             currently_invalid = false
-            guard watch.evaluate() is Accepted(accepted) &&
+            guard watch.state() is Accepted(accepted) &&
               accepted.model == last_good_count else {
               return false
             }
@@ -409,7 +409,7 @@ test "property: LastGood retains the last accepted model across valid and invali
             ])
             rp.apply_changes(cs)
             if currently_invalid {
-              guard watch.evaluate() is Rejected(reason~, last_accepted~, ..) &&
+              guard watch.state() is Rejected(reason~, last_accepted~, ..) &&
                 reason == "has syntax errors" &&
                 last_accepted.map(accepted => accepted.model) ==
                 Some(last_good_count) else {
@@ -417,7 +417,7 @@ test "property: LastGood retains the last accepted model across valid and invali
               }
             } else {
               last_good_count += 1
-              guard watch.evaluate() is Accepted(accepted) &&
+              guard watch.state() is Accepted(accepted) &&
                 accepted.model == last_good_count else {
                 return false
               }
@@ -443,8 +443,8 @@ test "ReactiveParser defaults source_id and derives Eq/Debug on last-good types"
       Reject("bad")
     }
   })
-  let state1 = watch.evaluate()
-  let state2 = watch.evaluate()
+  let state1 = watch.state()
+  let state2 = watch.state()
   assert_eq(state1, state2)
 
   let d1 : @reactive.Verdict[Int32, String] = Accept(10)
@@ -467,7 +467,7 @@ test "LastGood passes recorded edits across rejected candidates" {
     }
     Accept(candidate.snapshot.syntax.children().count())
   })
-  assert_true(watch.evaluate() is Accepted(_))
+  assert_true(watch.state() is Accepted(_))
   assert_true(observed is Recorded([]))
 
   // Edit 1 (rejected): introduce syntax error at start.
@@ -478,7 +478,7 @@ test "LastGood passes recorded edits across rejected candidates" {
     text="123",
   )
   rp.apply_changes(s1)
-  assert_true(watch.evaluate() is Rejected(..))
+  assert_true(watch.state() is Rejected(..))
 
   // Edit 2 (still rejected): independent edit at end ("gamma" -> "delta").
   let s2 = @text_change.ChangeSet::replace(
@@ -488,7 +488,7 @@ test "LastGood passes recorded edits across rejected candidates" {
     text="delta",
   )
   rp.apply_changes(s2)
-  assert_true(watch.evaluate() is Rejected(..))
+  assert_true(watch.state() is Rejected(..))
 
   // Edit 3 (recovers): fix start ("123" -> "omega").
   let s3 = @text_change.ChangeSet::replace(
@@ -498,7 +498,7 @@ test "LastGood passes recorded edits across rejected candidates" {
     text="omega",
   )
   rp.apply_changes(s3)
-  assert_true(watch.evaluate() is Accepted(_))
+  assert_true(watch.state() is Accepted(_))
   // The recovering evaluation sees every step since the last acceptance, in
   // order, rather than one collapsed replacement covering " beta ".
   guard observed is Recorded(steps) else { fail("expected recorded edits") }
@@ -512,13 +512,13 @@ test "LastGood passes recorded edits across rejected candidates" {
     text=" zeta",
   )
   rp.apply_changes(s4)
-  assert_true(watch.evaluate() is Accepted(_))
+  assert_true(watch.state() is Accepted(_))
   guard observed is Recorded(steps) else { fail("expected recorded edits") }
   assert_eq(steps.to_owned(), [s4])
 
   // replace_source discards history, which the callback sees directly.
   rp.replace_source("alpha")
-  assert_true(watch.evaluate() is Accepted(_))
+  assert_true(watch.state() is Accepted(_))
   assert_true(observed is Lost)
 }
 
@@ -590,7 +590,7 @@ test "LastGood reports Lost once the edits since the last acceptance exceed the 
         Reject("syntax error")
       }
     })
-    assert_true(watch.evaluate() is Accepted(_))
+    assert_true(watch.state() is Accepted(_))
     // "a" -> "a1" -> "a11" -> ...: each step stays rejected.
     for i in 0..<rejected_steps {
       rp.apply_changes(
@@ -598,7 +598,7 @@ test "LastGood reports Lost once the edits since the last acceptance exceed the 
           { start: 1 + i, end: 1 + i, text: "1", },
         ]),
       )
-      assert_true(watch.evaluate() is Rejected(..))
+      assert_true(watch.state() is Rejected(..))
     }
     // Recover by deleting the digits.
     rp.apply_changes(
@@ -606,7 +606,7 @@ test "LastGood reports Lost once the edits since the last acceptance exceed the 
         { start: 1, end: 1 + rejected_steps, text: "", },
       ]),
     )
-    assert_true(watch.evaluate() is Accepted(_))
+    assert_true(watch.state() is Accepted(_))
     observed
   }
   // 255 rejected edits + 1 recovering edit fit in the 256-edit buffer.
@@ -614,4 +614,373 @@ test "LastGood reports Lost once the edits since the last acceptance exceed the 
   assert_eq(steps.length(), 256)
   // One more evicts the edit that left the accepted snapshot.
   assert_true(run(256) is Lost)
+}
+
+///|
+/// A `ChangeSet` that appends `text` to a source of `length` code units.
+fn append_edit(length : Int32, text : String) -> ChangeSet {
+  try! ChangeSet::without_source(old_length=length, edits=[
+    { start: length, end: length, text, },
+  ])
+}
+
+///|
+/// Append `text` to the parser's current source.
+fn append(rp : @reactive.ReactiveParser, text : String) -> Unit raise {
+  rp.apply_changes(append_edit(rp.current_snapshot().source.length(), text))
+}
+
+///|
+/// Accept the source text when it parses as words; reject it otherwise.
+fn accept_words(
+  candidate : @reactive.Candidate[String],
+) -> @reactive.Verdict[String, String] {
+  if candidate.snapshot.diagnostics.is_empty() {
+    Accept(candidate.snapshot.source)
+  } else {
+    Reject("syntax error")
+  }
+}
+
+///|
+fn[Model, Reason] analyzed_revision(
+  state : @reactive.ModelState[Model, Reason],
+) -> Int32 {
+  match state {
+    Accepted(accepted) => accepted.snapshot.revision
+    Rejected(snapshot~, ..) => snapshot.revision
+  }
+}
+
+///|
+test "LastGood analyzes once on attach and once per edit, never on reads" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let mut analyses = 0
+  let watch = rp.keep_last_good(candidate => {
+    analyses += 1
+    accept_words(candidate)
+  })
+  assert_eq(analyses, 1)
+  ignore(watch.state())
+  ignore(watch.state())
+  assert_eq(analyses, 1)
+  // An empty edit and an identical replacement are still edits.
+  rp.apply_changes(ChangeSet::without_source(old_length=1, edits=[]))
+  assert_eq(analyses, 2)
+  rp.replace_source("a")
+  assert_eq(analyses, 3)
+  // A source mismatch changes nothing and leaves the parser usable.
+  let mismatched = try {
+    rp.apply_changes(append_edit(5, "b"))
+    false
+  } catch {
+    _ => true
+  }
+  assert_true(mismatched)
+  assert_eq(analyses, 3)
+  append(rp, " b")
+  assert_eq(analyses, 4)
+  guard watch.state() is Accepted(accepted) else { fail("expected Accepted") }
+  assert_eq(accepted.model, "a b")
+}
+
+///|
+test "LastGood keeps recorded edits across more than 256 accepted edits without reads" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let seen : Array[@reactive.EditHistory] = []
+  let watch = rp.keep_last_good(candidate => {
+    seen.push(candidate.edits)
+    accept_words(candidate)
+  })
+  let first = rp.current_snapshot()
+  let applied : Array[ChangeSet] = []
+  let snapshots = [first]
+  for _ in 0..<300 {
+    let edit = append_edit(rp.current_snapshot().source.length(), " a")
+    rp.apply_changes(edit)
+    applied.push(edit)
+    snapshots.push(rp.current_snapshot())
+  }
+  // One initial analysis, then one per edit, each relative to the previous
+  // acceptance by exactly the edit that was applied.
+  assert_eq(seen.length(), 301)
+  assert_true(seen[0] is Recorded([]))
+  for i in 1..<seen.length() {
+    guard seen[i] is Recorded(edits) else { fail("edit \{i} lost its history") }
+    assert_eq(edits.to_owned(), [applied[i - 1]])
+  }
+  assert_true(watch.state() is Accepted(_))
+  // A direct query across all 300 edits reaches past the bound...
+  assert_true(rp.edits_between(from=first, to=snapshots[300]) is Lost)
+  // ...while the most recent 256 edits are still recorded.
+  guard rp.edits_between(from=snapshots[44], to=snapshots[300])
+    is Recorded(suffix) else {
+    fail("expected the last 256 edits to be recorded")
+  }
+  assert_eq(suffix.to_owned(), applied[44:].to_owned())
+}
+
+///|
+test "LastGood handles settle independently and a newcomer does not reset history" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let order : Array[String] = []
+  let mut words_edits : @reactive.EditHistory = Lost
+  let words = rp.keep_last_good(candidate => {
+    order.push("words")
+    words_edits = candidate.edits
+    accept_words(candidate)
+  })
+  append(rp, "1") // "a1": rejected by `words`
+  order.clear()
+  let mut revisions_edits : @reactive.EditHistory = Lost
+  let revisions : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(candidate => {
+    order.push("revisions")
+    revisions_edits = candidate.edits
+    Accept(candidate.snapshot.revision)
+  })
+  // Attaching analyzes only the newcomer, from an empty history.
+  assert_eq(order, ["revisions"])
+  assert_true(revisions_edits is Recorded([]))
+  assert_true(words.state() is Rejected(..))
+  // Recovery: `words` still sees both edits since its acceptance.
+  order.clear()
+  let recovery = try! ChangeSet::without_source(old_length=2, edits=[
+    { start: 1, end: 2, text: "", },
+  ])
+  rp.apply_changes(recovery)
+  assert_eq(order, ["words", "revisions"])
+  guard words_edits is Recorded(edits) else { fail("expected recorded edits") }
+  assert_eq(edits.length(), 2)
+  guard revisions_edits is Recorded(edits) else {
+    fail("expected recorded edits")
+  }
+  assert_eq(edits.to_owned(), [recovery])
+  assert_true(words.state() is Accepted(_))
+  // A rejected replacement loses history until the next acceptance.
+  rp.replace_source("a1")
+  assert_true(words.state() is Rejected(..))
+  assert_true(words_edits is Lost)
+  append(rp, "1")
+  assert_true(words_edits is Lost)
+  rp.replace_source("a")
+  assert_true(words.state() is Accepted(_))
+  assert_true(words_edits is Lost)
+  let next = append_edit(1, " b")
+  rp.apply_changes(next)
+  guard words_edits is Recorded(edits) else { fail("expected recorded edits") }
+  assert_eq(edits.to_owned(), [next])
+  ignore(revisions.state())
+}
+
+///|
+test "LastGood::detach freezes state and the last detach stops recording" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let mut first_runs = 0
+  let mut middle_runs = 0
+  let mut last_runs = 0
+  let first = rp.keep_last_good(candidate => {
+    first_runs += 1
+    accept_words(candidate)
+  })
+  let middle = rp.keep_last_good(candidate => {
+    middle_runs += 1
+    accept_words(candidate)
+  })
+  let last = rp.keep_last_good(candidate => {
+    last_runs += 1
+    accept_words(candidate)
+  })
+  append(rp, "1") // rejected by all three
+  middle.detach()
+  let middle_frozen = middle.state()
+  assert_true(middle_frozen is Rejected(..))
+  rp.replace_source("a")
+  assert_eq((first_runs, middle_runs, last_runs), (3, 2, 3))
+  assert_eq(middle.state(), middle_frozen)
+  first.detach()
+  last.detach()
+  last.detach() // detaching twice is harmless
+  let first_frozen = first.state()
+  assert_true(first_frozen is Accepted(_))
+  // With no handle attached, edits run no analysis and are not recorded.
+  let unrecorded_from = rp.current_snapshot()
+  append(rp, " b")
+  rp.replace_source("a b c")
+  append(rp, " d")
+  assert_eq((first_runs, middle_runs, last_runs), (3, 2, 3))
+  assert_eq(first.state(), first_frozen)
+  assert_true(
+    rp.edits_between(from=unrecorded_from, to=rp.current_snapshot()) is Lost,
+  )
+  // Re-attaching records only new history.
+  let before_reattach = rp.current_snapshot()
+  let mut seen : @reactive.EditHistory = Lost
+  let _ = rp.keep_last_good(candidate => {
+    seen = candidate.edits
+    accept_words(candidate)
+  })
+  assert_true(seen is Recorded([]))
+  let edit = append_edit(rp.current_snapshot().source.length(), " e")
+  rp.apply_changes(edit)
+  guard seen is Recorded(edits) else { fail("expected recorded edits") }
+  assert_eq(edits.to_owned(), [edit])
+  assert_true(
+    rp.edits_between(from=unrecorded_from, to=before_reattach) is Lost,
+  )
+}
+
+///|
+test "LastGood state is complete before reactive listeners run" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let mut sibling_revision_during_analysis : Int32 = -1
+  let sibling_ref : Ref[@reactive.LastGood[String, String]?] = Ref(None)
+  let watch = rp.keep_last_good(candidate => {
+    if sibling_ref.val is Some(sibling) {
+      // Siblings still show the previous completed observation.
+      sibling_revision_during_analysis = analyzed_revision(sibling.state())
+    }
+    accept_words(candidate)
+  })
+  let sibling = rp.keep_last_good(accept_words)
+  sibling_ref.val = Some(sibling)
+  let observed : Array[(Int32, Int32, Int32, Bool)] = []
+  ignore(
+    rp
+    .runtime()
+    .add_on_change_listener(() => {
+      observed.push(
+        (
+          rp.current_snapshot().revision,
+          analyzed_revision(watch.state()),
+          analyzed_revision(sibling.state()),
+          watch.state() is Accepted(_),
+        ),
+      )
+    }),
+  )
+  let before = rp.current_snapshot().revision
+  append(rp, " b")
+  assert_eq(sibling_revision_during_analysis, before)
+  append(rp, "1")
+  assert_eq(observed, [
+    (before + 1, before + 1, before + 1, true),
+    (before + 2, before + 2, before + 2, false),
+  ])
+  // Inside a caller-owned batch, analyzers judge each candidate snapshot even
+  // though the reactive views only commit at the end.
+  rp
+  .runtime()
+  .batch(() => {
+    append(rp, "1")
+    rp.replace_source("x y")
+  })
+  guard watch.state() is Accepted(accepted) else { fail("expected Accepted") }
+  assert_eq(accepted.model, "x y")
+  assert_eq(rp.snapshot().read_or_abort().source, "x y")
+}
+
+///|
+test "LastGood analyzers may read their parser and edit an independent one" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let other = @reactive.ReactiveParser("z", word_lang)
+  let mut current_during_analysis = ""
+  let _ = rp.keep_last_good(candidate => {
+    current_during_analysis = rp.current_snapshot().source
+    try! append(other, " z")
+    accept_words(candidate)
+  })
+  append(rp, " b")
+  assert_eq(current_during_analysis, "a b")
+  assert_eq(other.current_snapshot().source, "z z z")
+}
+
+///|
+test "panic LastGood analyzer editing its own parser aborts" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let _ = rp.keep_last_good(candidate => {
+    if candidate.snapshot.source == "a b" {
+      try! append(rp, " c")
+    }
+    accept_words(candidate)
+  })
+  try! append(rp, " b")
+}
+
+///|
+test "panic LastGood analyzer replacing its own parser's source aborts" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let _ = rp.keep_last_good(candidate => {
+    if candidate.snapshot.source == "a b" {
+      rp.replace_source("c")
+    }
+    accept_words(candidate)
+  })
+  try! append(rp, " b")
+}
+
+///|
+test "panic LastGood analyzer editing its parser during the initial analysis aborts" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let _ = rp.keep_last_good(candidate => {
+    rp.replace_source("b")
+    accept_words(candidate)
+  })
+}
+
+///|
+test "panic LastGood analyzer attaching to its own parser aborts" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let _ = rp.keep_last_good(candidate => {
+    if candidate.snapshot.source == "a b" {
+      ignore(rp.keep_last_good(accept_words))
+    }
+    accept_words(candidate)
+  })
+  try! append(rp, " b")
+}
+
+///|
+test "panic LastGood analyzer detaching itself aborts" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let self_ref : Ref[@reactive.LastGood[String, String]?] = Ref(None)
+  let watch = rp.keep_last_good(candidate => {
+    if self_ref.val is Some(watch) {
+      watch.detach()
+    }
+    accept_words(candidate)
+  })
+  self_ref.val = Some(watch)
+  try! append(rp, " b")
+}
+
+///|
+test "panic LastGood analyzer detaching a sibling aborts" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let sibling_ref : Ref[@reactive.LastGood[String, String]?] = Ref(None)
+  let _ = rp.keep_last_good(candidate => {
+    if sibling_ref.val is Some(sibling) {
+      sibling.detach()
+    }
+    accept_words(candidate)
+  })
+  sibling_ref.val = Some(rp.keep_last_good(accept_words))
+  try! append(rp, " b")
+}
+
+///|
+test "panic reactive listener editing the settling parser aborts" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let _ = rp.keep_last_good(accept_words)
+  let mut edited = false
+  ignore(
+    rp
+    .runtime()
+    .add_on_change_listener(() => {
+      if !edited {
+        edited = true
+        rp.replace_source("c")
+      }
+    }),
+  )
+  try! append(rp, " b")
 }

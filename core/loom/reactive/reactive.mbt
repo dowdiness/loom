@@ -30,6 +30,12 @@ struct ReactiveParser {
   mut syntax_view : @cells.Derived[@seam.SyntaxNode]
   diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
   edit_log : EditLog
+  /// Attached `LastGood` handles, settled in attachment order on every edit.
+  mut handles : Array[HandleRegistration]
+  mut next_handle_token : Int32
+  /// True while an edit, attachment or detachment is running user analysis or
+  /// publishing; re-entering the parser then is a programming error.
+  mut settling : Bool
 }
 
 ///|
@@ -75,6 +81,9 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
     syntax_view,
     diagnostics_view,
     edit_log: EditLog(),
+    handles: [],
+    next_handle_token: 0,
+    settling: false,
   }
 }
 
@@ -130,24 +139,35 @@ pub fn ReactiveParser::diagnostics(
 }
 
 ///|
+/// Apply `changes` to the source, settle every attached `LastGood` against the
+/// new snapshot, then publish the snapshot to the reactive cells.
+///
+/// Aborts when called from an analyzer or a reactive listener while this
+/// parser is settling. A `SourceMismatch` leaves the parser unchanged.
 pub fn ReactiveParser::apply_changes(
   self : ReactiveParser,
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch {
+  self.abort_if_settling("apply_changes")
   let from_revision = self.parser.snapshot().revision
   let next = self.parser.apply_changes(changes)
   self.edit_log.record(changes, from_revision~)
-  self.rt.batch(() => self.snapshot_input.set(next))
+  self.settle_and_publish(next)
 }
 
 ///|
+/// Replace the whole source, which discards recorded edit history, settle
+/// every attached `LastGood`, then publish the new snapshot.
+///
+/// Aborts when called while this parser is settling.
 pub fn ReactiveParser::replace_source(
   self : ReactiveParser,
   source : String,
 ) -> Unit {
+  self.abort_if_settling("replace_source")
   let next = self.parser.replace_source(source)
   self.edit_log.restart(after_revision=next.revision)
-  self.rt.batch(() => self.snapshot_input.set(next))
+  self.settle_and_publish(next)
 }
 
 ///|

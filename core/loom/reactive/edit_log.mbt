@@ -28,6 +28,13 @@ fn EditLog::start_recording(self : EditLog, after_revision~ : Int32) -> Unit {
 }
 
 ///|
+/// Stop recording and forget every recorded edit.
+fn EditLog::stop(self : EditLog) -> Unit {
+  self.recording = false
+  self.edits.clear()
+}
+
+///|
 /// Forget every recorded edit; the next edit starts from `after_revision`.
 fn EditLog::restart(self : EditLog, after_revision~ : Int32) -> Unit {
   self.edits.clear()

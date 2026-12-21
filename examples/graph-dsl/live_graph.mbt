@@ -90,7 +90,6 @@ pub fn LiveGraph::LiveGraph(
     source_id~,
   )
   let watch = parser.keep_last_good(evaluate_graph)
-  ignore(watch.evaluate())
   { parser, watch, }
 }
 
@@ -99,7 +98,7 @@ pub fn LiveGraph::LiveGraph(
 pub fn LiveGraph::state(self : LiveGraph) -> GraphState {
   // Read the cached state without touching the parser's `@incr.Runtime`,
   // so callers inside another reactive runtime do not trigger a cross-runtime read.
-  match self.watch.last_state().unwrap() {
+  match self.watch.state() {
     @reactive.ModelState::Accepted(accepted) => Current(accepted.model.doc)
     @reactive.ModelState::Rejected(reason~, last_accepted~, ..) =>
       Rejected(reason~, last_good=last_accepted.map(a => a.model.doc))
@@ -112,11 +111,9 @@ pub fn LiveGraph::apply_changes(
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch {
   self.parser.apply_changes(changes)
-  ignore(self.watch.evaluate())
 }
 
 ///|
 pub fn LiveGraph::replace_source(self : LiveGraph, new_source : String) -> Unit {
   self.parser.replace_source(new_source)
-  ignore(self.watch.evaluate())
 }
