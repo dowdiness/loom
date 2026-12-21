@@ -46,3 +46,18 @@ test "syntax view detach is idempotent and leaves parser active" {
   parser.replace_source("xyz")
   assert_eq(parser.current_snapshot().source, "xyz")
 }
+
+///|
+test "syntax view can be recreated after detaching all views and running gc" {
+  let parser = @reactive.ReactiveParser("ab", word_lang)
+  let first = parser.view(syntax => syntax.text())
+  assert_eq(first.current(), "ab")
+  first.detach()
+
+  parser.runtime().gc()
+  parser.replace_source("xyz")
+
+  let next = parser.view(syntax => syntax.text())
+  defer next.detach()
+  assert_eq(next.current(), "xyz")
+}

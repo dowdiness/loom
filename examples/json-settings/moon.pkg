@@ -11,5 +11,6 @@ import {
 }
 
 import {
+  "dowdiness/incr",
   "moonbitlang/core/bench",
 } for "test"

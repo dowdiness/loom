@@ -63,7 +63,7 @@ pub enum SettingsState {
   Rejected(reason~ : SettingsRejection, last_good~ : SettingsDoc?)
 }
 pub struct Setting { id : String; key : String; value : Double } // read-only fields
-pub struct SettingsDoc { /* settings() -> Array[Setting] */ }
+pub struct SettingsDoc { /* settings() -> ReadOnlyArray[Setting] */ }
 ```
 
 Full signatures: [`pkg.generated.mbti`](pkg.generated.mbti).

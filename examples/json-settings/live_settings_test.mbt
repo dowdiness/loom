@@ -221,3 +221,11 @@ test "history overflow past 256 rejected edits preserves unchanged setting IDs" 
   @debug.assert_eq(doc_id_of(recovered, "b"), doc_id_of(initial, "b"))
   @debug.assert_eq(doc_id_of(recovered, "c"), doc_id_of(initial, "c"))
 }
+
+///|
+test "reading state inside an independent incr runtime does not crash" {
+  let settings = @json-settings.LiveSettings("{\"gain\":1}")
+  let ui = @incr.Runtime()
+  let is_current = @incr.Derived(ui, () => settings.state() is Current(_))
+  assert_true(is_current.read_or_abort())
+}

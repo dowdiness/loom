@@ -116,7 +116,9 @@ pub fn LiveSettings::LiveSettings(
 ///|
 /// Latest settings observation, retaining `last_good` across rejections.
 pub fn LiveSettings::state(self : LiveSettings) -> SettingsState {
-  match self.watch.evaluate() {
+  // Read the cached state without touching the parser's `@incr.Runtime`,
+  // so callers inside another reactive runtime do not trigger a cross-runtime read.
+  match self.watch.last_state().unwrap() {
     @reactive.AnalysisState::Current(accepted) => Current(accepted.value.doc)
     @reactive.AnalysisState::Rejected(reason~, last_accepted~, ..) =>
       Rejected(reason~, last_good=last_accepted.map(a => a.value.doc))
