@@ -1,29 +1,60 @@
 ///|
-/// Live computation and single-tree cache shared bidirectionally between a
-/// `SyntaxView`'s internal `@incr.Derived` cell and non-reactive `snapshot()`.
-/// Caching by `@seam.SyntaxNode` equality lets both `value()` -> `snapshot()`
-/// and `snapshot()` -> `value()` share results, and avoids recomputing when a
-/// replacement produces an equal syntax tree at a new revision.
-priv struct LiveSyntaxView[T] {
-  compute : (@seam.SyntaxNode) -> T
-  mut cached_syntax : @seam.SyntaxNode?
-  mut cached_value : T?
+priv struct SyntaxCacheEntry[T] {
+  syntax : @seam.SyntaxNode
+  value : T
 }
 
 ///|
-fn[T] LiveSyntaxView::eval(
+/// Live computation with a two-slot cache (`committed` and `settled`) shared
+/// bidirectionally between a `SyntaxView`'s internal `@incr.Derived` cell and
+/// non-reactive `snapshot()`. Keeping separate slots for the committed and
+/// settled trees ensures that reading both during an uncommitted outer
+/// `Runtime::batch` (e.g. `snapshot()` -> `value()` -> `detach()`) never
+/// evicts either entry and preserves `physical_equal` identity.
+priv struct LiveSyntaxView[T] {
+  compute : (@seam.SyntaxNode) -> T
+  mut committed : SyntaxCacheEntry[T]?
+  mut settled : SyntaxCacheEntry[T]?
+}
+
+///|
+fn[T] LiveSyntaxView::lookup(
+  self : LiveSyntaxView[T],
+  syntax : @seam.SyntaxNode,
+) -> T? {
+  if self.settled is Some(entry) && entry.syntax == syntax {
+    return Some(entry.value)
+  }
+  if self.committed is Some(entry) && entry.syntax == syntax {
+    return Some(entry.value)
+  }
+  None
+}
+
+///|
+fn[T] LiveSyntaxView::eval_committed(
   self : LiveSyntaxView[T],
   syntax : @seam.SyntaxNode,
 ) -> T {
-  match (self.cached_syntax, self.cached_value) {
-    (Some(prev_syntax), Some(prev_value)) if prev_syntax == syntax => prev_value
-    _ => {
-      let next = (self.compute)(syntax)
-      self.cached_syntax = Some(syntax)
-      self.cached_value = Some(next)
-      next
-    }
+  let value = match self.lookup(syntax) {
+    Some(cached) => cached
+    None => (self.compute)(syntax)
   }
+  self.committed = Some({ syntax, value, })
+  value
+}
+
+///|
+fn[T] LiveSyntaxView::eval_settled(
+  self : LiveSyntaxView[T],
+  syntax : @seam.SyntaxNode,
+) -> T {
+  let value = match self.lookup(syntax) {
+    Some(cached) => cached
+    None => (self.compute)(syntax)
+  }
+  self.settled = Some({ syntax, value, })
+  value
 }
 
 ///|
@@ -37,9 +68,9 @@ priv struct DetachingSyntaxCell[T] {
 /// State read by a `SyntaxView`'s internal `@incr.Derived` cell.
 /// Once `detach()` runs, this transitions to `Frozen(value)` (or `Detaching`
 /// until an uncommitted outer `Runtime::batch` commits) so the `compute`
-/// closure is dropped, any existing downstream `Derived` cells backdate on
-/// `T : Eq` without aborting and drop their dependency on `syntax_tree`, and
-/// `Runtime::gc()` reclaims the cell once no live subscribers remain.
+/// closure is dropped, any existing downstream `Derived` cells observe the
+/// frozen value even if the parser later reverts to an earlier syntax tree,
+/// and `Runtime::gc()` reclaims the cell once no live subscribers remain.
 priv enum SyntaxViewCellState[T] {
   Live(LiveSyntaxView[T])
   Detaching(DetachingSyntaxCell[T])
@@ -93,18 +124,22 @@ pub fn[T : Eq] ReactiveParser::view(
   compute : (@seam.SyntaxNode) -> T,
   label? : String,
 ) -> SyntaxView[T] {
-  let syntax_tree = self.syntax_tree()
   let snapshot_input = self.snapshot_input
   let cell_state : Ref[SyntaxViewCellState[T]] = Ref(
-    Live({ compute, cached_syntax: None, cached_value: None, }),
+    Live({ compute, committed: None, settled: None, }),
   )
+  // Depend directly on `snapshot_input` (rather than `syntax_tree`) so an
+  // edit-then-detach-then-revert sequence (e.g. "a" -> "b" -> detach -> "a")
+  // still re-verifies this cell and delivers the frozen "b" to downstream
+  // `Derived`s, while `LiveSyntaxView::eval_committed` + `T : Eq` still
+  // backdate equal syntax trees without recomputing `compute`.
   let cell = @incr.Derived(
     self.rt,
     () => {
       match cell_state.val {
         Live(live) => {
-          let syntax = syntax_tree.read_or_abort()
-          live.eval(syntax)
+          let committed = snapshot_input.get()
+          live.eval_committed(committed.syntax)
         }
         Detaching(pending) => {
           let committed = snapshot_input.get()
@@ -182,7 +217,7 @@ pub fn[T] SyntaxView::snapshot(self : SyntaxView[T]) -> T {
   match self.lifecycle {
     Attached(active) =>
       match active.cell_state.val {
-        Live(live) => live.eval(active.parser.snapshot().syntax)
+        Live(live) => live.eval_settled(active.parser.snapshot().syntax)
         Detaching(pending) => pending.frozen_value
         Frozen(value) => value
       }
@@ -204,8 +239,8 @@ pub fn[T] SyntaxView::detach(self : SyntaxView[T]) -> Unit {
   let committed_snap = parser.snapshot_input.peek()
   let (pre_batch_value, frozen_value) = match active.cell_state.val {
     Live(live) => {
-      let pre = live.eval(committed_snap.syntax)
-      let frozen = live.eval(settled_snap.syntax)
+      let pre = live.eval_committed(committed_snap.syntax)
+      let frozen = live.eval_settled(settled_snap.syntax)
       (pre, frozen)
     }
     Detaching(pending) => (pending.pre_batch_value, pending.frozen_value)

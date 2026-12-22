@@ -246,3 +246,50 @@ test "syntax view detach() does not record reactive dependencies or abort cross-
   })
   assert_eq(other_derived.read_or_abort(), "b")
 }
+
+///|
+test "syntax view downstream Derived observes frozen value even when parser reverts to earlier syntax" {
+  let parser = @reactive.ReactiveParser("a", word_lang)
+  let view = parser.view(s => s.text())
+  let downstream = @incr.Derived(parser.runtime(), () => view.value())
+  let w = downstream.watch()
+  assert_eq(downstream.read_or_abort(), "a")
+
+  parser.replace_source("b")
+  view.detach()
+  parser.runtime().gc()
+  // Revert source to "a" before downstream reads: downstream must still see
+  // the frozen "b", not the earlier "a".
+  parser.replace_source("a")
+  assert_eq(view.value(), "b")
+  assert_eq(downstream.read_or_abort(), "b")
+  w.dispose()
+}
+
+///|
+test "syntax view mid-batch snapshot -> value -> detach preserves cache and reference identity" {
+  let parser = @reactive.ReactiveParser("a", word_lang)
+  let mut runs = 0
+  let tokens = parser.view(syntax => {
+    runs += 1
+    ReadOnlyArray::from_iter(syntax.all_tokens().map(t => t.text()))
+  })
+  assert_eq(runs, 1)
+
+  let mut snap_in_batch : ReadOnlyArray[StringView] = []
+  let mut val_in_batch : ReadOnlyArray[StringView] = []
+  parser
+  .runtime()
+  .batch(() => {
+    parser.replace_source("b")
+    snap_in_batch = tokens.snapshot()
+    val_in_batch = tokens.value()
+    tokens.detach()
+  })
+
+  assert_eq(runs, 2)
+  assert_eq(val_in_batch, ["a"])
+  assert_eq(snap_in_batch, ["b"])
+  assert_true(physical_equal(snap_in_batch, tokens.value()))
+  assert_true(physical_equal(snap_in_batch, tokens.snapshot()))
+}
