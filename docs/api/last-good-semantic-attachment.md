@@ -55,22 +55,23 @@ let shown = settings.last_accepted()
 
 ## Settlement
 
-`keep_last_good` runs the analyzer once on the current snapshot. After that, the parser runs it once for every `apply_changes` and `replace_source`. `state()`, `last_accepted()`, and `snapshot()` are therefore always current, never optional, and never run the analyzer.
+`keep_last_good` runs the analyzer once on the current snapshot. After that, the parser runs it once for every `apply_changes` and `replace_source`. `state()` and `snapshot()` are therefore always current, never optional, and never run the analyzer; `last_accepted()` returns `AcceptedModel[Model]?` (`None` until the first `Accept`).
 
 Each update runs in this order:
 
 1. Parse the new source. A `SourceMismatch` leaves everything unchanged.
 2. Record the edit. `replace_source` restarts the history instead.
-3. Run every attached analyzer on the new snapshot, in attachment order. While this happens, a sibling's `state()` and `snapshot()` still show its previous outcome.
-4. Commit all handles' settled states.
-5. In one `@incr` batch, publish every handle's reactive `state()` cell (and `last_accepted()` cell on `Accept`) together with the parser's snapshot input.
+3. Run every attached analyzer on the new snapshot, in attachment order. While this happens, a sibling's `state()` and `snapshot()` still show its previous completed outcome (including across multiple edits inside a caller-owned outer batch).
+4. Commit all handles' settled states and revision counters.
+5. Set the parser's `@incr` snapshot input in one batch.
 
 Reactive listeners and downstream `@incr.Derived` cells therefore never see a new snapshot paired with stale models, and receive one commit per edit.
 
 - **Reactive observation (`state()` and `last_accepted()`):**
   - Reading `last_good.state()` inside an `@incr.Derived` on `parser.runtime()` tracks every edit (`Accepted` and `Rejected`).
   - Reading `last_good.last_accepted()` inside an `@incr.Derived` only invalidates when the analyzer returns `Accept`, so repeated `Reject` edits skip downstream recomputation even when `Model` does not implement `Eq`. To also backdate equal-model `Accept` edits (such as whitespace edits), project the `Eq` value in a lightweight `Derived` (for example `@incr.Derived(rt, () => last_good.last_accepted().map(a => a.model))`).
-  - Both abort if called inside another `@incr.Runtime`'s compute. Use `last_good.snapshot()` for non-reactive or cross-runtime reads (for example in facades like `LiveSettings::state()` that hide a private `ReactiveParser`).
+  - Both abort if called inside another `@incr.Runtime`'s compute while attached. Use `last_good.snapshot()` for non-reactive or cross-runtime reads (for example in facades like `LiveSettings::state()` that hide a private `ReactiveParser`).
+  - Reactive observation is backed by lazy, GC-eligible `@incr.Derived` revision gates, so handles that are never observed reactively allocate no `@incr` cells and detached handles with no live subscribers are reclaimed by `parser.runtime().gc()`.
 - **Judge the candidate, not the reactive views.** Analyzers judge `candidate` (`source`, `syntax`, `diagnostics`). Inside a caller-owned `runtime().batch(...)`, the reactive views still show the previous revision until that batch commits.
 - **No rollback-capable outer batches.** Do not edit the parser inside an outer batch that may roll back: `@incr` can roll back the cell, not the parser.
 - **Re-entrant calls abort.** If a lexer, grammar, analyzer, or reactive listener calls `apply_changes`, `replace_source`, `keep_last_good`, or `detach` on the parser while it is updating, the call aborts before changing anything. An update covers parsing, analysis, and publication. Reading the parser, or editing a different parser, is fine.

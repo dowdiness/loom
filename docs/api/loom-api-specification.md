@@ -405,10 +405,10 @@ During interactive editing, tools often need to keep the most recent valid seman
 Each update runs in this order:
 
 1. Analyze every attached handle, in attachment order.
-2. Commit all of their settled states.
-3. Publish all handles' reactive `@incr` cells (`state()` on every edit, `last_accepted()` on `Accept`) together with the `@incr` snapshot input in one batch.
+2. Commit all of their settled states and revision counters.
+3. Set the `@incr` snapshot input in one batch, invalidating reactive `state()` (on every edit) and `last_accepted()` (on `Accept`) gates.
 
-`LastGood::state()` and `LastGood::last_accepted()` are therefore always current, participate in `@incr` dependency tracking, and never run analysis. Use `LastGood::snapshot()` for non-reactive / cross-runtime reads. `detach()` stops analysis and freezes `state()`, `last_accepted()`, and `snapshot()`. Lexers, grammars, analyzers, and reactive listeners must not edit, attach to, or detach from the parser while it updates. Such calls abort before changing anything.
+`LastGood::state()` and `LastGood::last_accepted()` participate in `@incr` dependency tracking via lazy, GC-eligible derived gates (reclaimed by `Runtime::gc()` once detached and unsubscribed) and never run analysis. Use `LastGood::snapshot()` for non-reactive / cross-runtime reads. `detach()` stops analysis and freezes `state()`, `last_accepted()`, and `snapshot()`. Lexers, grammars, analyzers, and reactive listeners must not edit, attach to, or detach from the parser while it updates. Such calls abort before changing anything.
 
 Each `Candidate` carries the parsed source fields (`source_id`, `source`, `syntax`, `diagnostics`), the last accepted model, and an `EditHistory` covering the edits between them:
 

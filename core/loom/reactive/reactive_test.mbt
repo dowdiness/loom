@@ -1582,3 +1582,78 @@ test "LastGood publishes state, last_accepted, and snapshot in a single batch co
     ("a b!", Some("a b"), Some("a b")),
   ])
 }
+
+///|
+test "LastGood::detach() allows Runtime::gc() to reclaim reactive gate cells" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rt = rp.runtime()
+  let before = @incr.Input(rt, 0).id()
+  for _ in 0..<1000 {
+    let handle = rp.keep_last_good(accept_words)
+    ignore(handle.state())
+    ignore(handle.last_accepted())
+    handle.detach()
+  }
+  rt.gc()
+  let after = @incr.Input(rt, 0).id()
+  let mut live_cells = 0
+  for i in (before.id + 1)..<after.id {
+    if rt.cell_info({ ..before, id: i, }) is Some(_) {
+      live_cells += 1
+    }
+  }
+  assert_eq(live_cells, 0)
+}
+
+///|
+test "LastGood recovers reactive gates after Runtime::gc() while still attached" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  ignore(lg.state())
+  ignore(lg.last_accepted())
+
+  // Unwatched gates are collected by gc(), then seamlessly recreated on next read.
+  rp.runtime().gc()
+
+  let is_accepted = @incr.Derived(rp.runtime(), () => lg.state() is Accepted(_))
+  let model = @incr.Derived(rp.runtime(), () => {
+    lg.last_accepted().map(a => a.model)
+  })
+  assert_eq(is_accepted.read_or_abort(), true)
+  assert_eq(model.read_or_abort(), Some("a"))
+
+  rp.replace_source("!")
+  assert_eq(is_accepted.read_or_abort(), false)
+  assert_eq(model.read_or_abort(), Some("a"))
+
+  rp.replace_source("b")
+  assert_eq(is_accepted.read_or_abort(), true)
+  assert_eq(model.read_or_abort(), Some("b"))
+}
+
+///|
+test "LastGood sibling sees preceding completed edit inside an outer batch" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let first = rp.keep_last_good(accept_words)
+  let second : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(_ => {
+    Accept(analyzed_revision(first.state()))
+  })
+  let third : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(_ => {
+    Accept(analyzed_revision(first.snapshot()))
+  })
+
+  rp
+  .runtime()
+  .batch(() => {
+    rp.replace_source("b")
+    rp.replace_source("c")
+  })
+
+  assert_eq(analyzed_revision(first.state()), 2)
+  guard second.state() is Accepted(from_state) else { fail("expected Accept") }
+  guard third.state() is Accepted(from_snapshot) else {
+    fail("expected Accept")
+  }
+  assert_eq(from_state.model, 1)
+  assert_eq(from_snapshot.model, 1)
+}
