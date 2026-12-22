@@ -127,7 +127,7 @@ priv struct PublicationBuffer[Model, Reason] {
 }
 
 ///|
-fn[Model, Reason] PublicationBuffer::new(
+fn[Model, Reason] PublicationBuffer::PublicationBuffer(
   initial : ModelState[Model, Reason],
   snapshot_revision~ : Int32,
 ) -> PublicationBuffer[Model, Reason] {
@@ -326,7 +326,7 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
   )
   let token = self.next_handle_token
   self.next_handle_token += 1
-  let publication = PublicationBuffer::new(
+  let publication = PublicationBuffer(
     initial,
     snapshot_revision=initial_revision,
   )
