@@ -6,7 +6,7 @@ test "json role view matches pure initial projection" {
   let roles = parser.view(@json.roles, label="json_role_spans")
   defer roles.detach()
   let expected = @json.roles(parser.syntax_tree().read_or_abort())
-  assert_eq(roles.current(), expected)
+  assert_eq(roles.value(), expected)
 }
 
 ///|
@@ -28,7 +28,7 @@ test "json role view updates after syntax parser edit" {
     source_id~,
   )
   let expected = @json.roles(fresh_parser.syntax_tree().read_or_abort())
-  assert_eq(roles.current(), expected)
+  assert_eq(roles.value(), expected)
 }
 
 ///|
@@ -45,7 +45,7 @@ test "json role view survives parser runtime gc" {
     source_id~,
   )
   let expected = @json.roles(fresh_parser.syntax_tree().read_or_abort())
-  assert_eq(roles.current(), expected)
+  assert_eq(roles.value(), expected)
 }
 
 ///|
@@ -58,7 +58,7 @@ test "json role view exports editor-neutral spans" {
   let expected = @json.export_roles(
     @json.roles(parser.syntax_tree().read_or_abort()),
   )
-  assert_eq(@json.export_roles(roles.current()), expected)
+  assert_eq(@json.export_roles(roles.value()), expected)
   assert_true(parser.diagnostics().read_or_abort().is_empty())
 }
 
@@ -69,7 +69,7 @@ test "json role view keeps diagnostics parser-owned" {
   let parser = @reactive.ReactiveParser(source, @json.json_language, source_id~)
   let roles = parser.view(@json.roles, label="json_role_spans")
   defer roles.detach()
-  let spans = roles.current()
+  let spans = roles.value()
   let exported = @json.export_roles(spans)
   let diagnostics = parser.diagnostics().read_or_abort()
   assert_true(diagnostics.length() > 0)

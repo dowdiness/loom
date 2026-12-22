@@ -62,7 +62,6 @@ pub impl @diagnostic.SourceResolver for Preview
 type ReactiveParser
 pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(String, @loom.Language[T, K], source_id? : @diagnostic.SourceId, runtime? : @cells.Runtime) -> Self
 pub fn ReactiveParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
-pub fn ReactiveParser::current_snapshot(Self) -> @loom.ParseSnapshot
 pub fn[Ast : Eq] ReactiveParser::derive_ast(Self, (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast) -> @cells.Derived[Ast]
 pub fn ReactiveParser::diagnostics(Self) -> @cells.Derived[@loom.DiagnosticSet]
 pub fn ReactiveParser::edits_between(Self, from~ : @loom.ParseSnapshot, to~ : @loom.ParseSnapshot) -> EditHistory
@@ -70,15 +69,17 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(Self, (Candidate[Model]) ->
 pub fn ReactiveParser::preview_changes(Self, @text_change.ChangeSet) -> Preview raise @loom.SourceMismatch
 pub fn ReactiveParser::replace_source(Self, String) -> Unit
 pub fn ReactiveParser::runtime(Self) -> @cells.Runtime
-pub fn ReactiveParser::snapshot(Self) -> @cells.Derived[@loom.ParseSnapshot]
+pub fn ReactiveParser::snapshot(Self) -> @loom.ParseSnapshot
 pub fn ReactiveParser::source(Self) -> @cells.Derived[String]
 pub fn ReactiveParser::source_id(Self) -> @diagnostic.SourceId
+pub fn ReactiveParser::state(Self) -> @cells.Derived[@loom.ParseSnapshot]
 pub fn ReactiveParser::syntax_tree(Self) -> @cells.Derived[@seam.SyntaxNode]
 pub fn[T : Eq] ReactiveParser::view(Self, (@seam.SyntaxNode) -> T, label? : String) -> SyntaxView[T]
 
 type SyntaxView[T]
-pub fn[T] SyntaxView::current(Self[T]) -> T
 pub fn[T] SyntaxView::detach(Self[T]) -> Unit
+pub fn[T] SyntaxView::snapshot(Self[T]) -> T
+pub fn[T] SyntaxView::value(Self[T]) -> T
 
 #derive(Eq, @debug.Debug)
 pub(all) enum Verdict[Model, Reason] {

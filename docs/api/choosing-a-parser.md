@@ -45,7 +45,7 @@ parser.apply_changes(changes)
 let ast = ast_cell.get()
 ```
 
-Available derived views on `parser`: `snapshot()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (requires `Ast : Eq`). For a GC-rooted value computed from the `SyntaxNode` and released with `detach()`, use `parser.view(compute)` (`@reactive.SyntaxView[T]`). Pass `runtime? : @cells.Runtime` when several parsers share one reactive graph.
+Available derived views on `parser`: `state()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (requires `Ast : Eq`). Use `parser.snapshot()` for a non-reactive point-in-time `ParseSnapshot`. For a GC-rooted value computed from the `SyntaxNode` and frozen with `detach()`, use `parser.view(compute)` (`@reactive.SyntaxView[T]`). Pass `runtime? : @cells.Runtime` when several parsers share one reactive graph.
 
 ## Advanced Details
 

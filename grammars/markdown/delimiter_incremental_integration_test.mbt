@@ -76,7 +76,7 @@ fn assert_delimiter_incremental_projection_parity(
   let role_view = role_parser.view(@roles.project, label="markdown_role_spans")
   defer role_view.detach()
   apply_test_edit(role_parser, edit, updated)
-  guard role_view.current() == fresh_roles else {
+  guard role_view.value() == fresh_roles else {
     fail(
       "expected live delimiter role view to match a fresh projection: " + label,
     )

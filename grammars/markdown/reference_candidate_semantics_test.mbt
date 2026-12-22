@@ -5,7 +5,7 @@ fn reference_candidate_semantics_ir(
 ) -> @ir.Node raise {
   let source_id = @diagnostic.SourceId("markdown-reference-candidate-semantics")
   let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
-  let snapshot = parser.snapshot().read_or_abort()
+  let snapshot = parser.state().read_or_abort()
   assert_eq(snapshot.source_id, source_id)
   let from_snapshot = @ir.from_syntax_snapshot(snapshot, extensions~)
   let from_syntax = @ir.from_syntax(

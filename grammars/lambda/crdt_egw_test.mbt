@@ -428,7 +428,7 @@ test "egw syntax errors and recovery keep last-good identity baselines" {
   let deliver = () => {
     let update = bob.receive_from(alice)
     reactive.apply_changes(update.change_set())
-    egw_assert_parse_matches(reactive.current_snapshot(), bob.text())
+    egw_assert_parse_matches(reactive.snapshot(), bob.text())
   }
   ignore(alice.insert(0, "(f, x) => f x"))
   deliver()

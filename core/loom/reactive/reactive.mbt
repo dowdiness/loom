@@ -110,9 +110,10 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
 }
 
 ///|
-pub fn ReactiveParser::current_snapshot(
-  self : ReactiveParser,
-) -> @loom.ParseSnapshot {
+/// A non-reactive point-in-time read of the parser's latest committed
+/// `ParseSnapshot`. Does not record an `@incr` dependency and is safe to call
+/// from any `@incr.Runtime`.
+pub fn ReactiveParser::snapshot(self : ReactiveParser) -> @loom.ParseSnapshot {
   self.parser.snapshot()
 }
 
@@ -127,7 +128,8 @@ pub fn ReactiveParser::runtime(self : ReactiveParser) -> @cells.Runtime {
 }
 
 ///|
-pub fn ReactiveParser::snapshot(
+/// Reactive cell publishing the parser's latest committed `ParseSnapshot`.
+pub fn ReactiveParser::state(
   self : ReactiveParser,
 ) -> @cells.Derived[@loom.ParseSnapshot] {
   self.snapshot_view

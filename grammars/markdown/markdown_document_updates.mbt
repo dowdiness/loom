@@ -50,7 +50,7 @@ pub fn DocumentUpdates::DocumentUpdates(
 pub fn DocumentUpdates::document_update(
   self : DocumentUpdates,
 ) -> DocumentUpdate {
-  let snapshot = self.parser.snapshot().read_or_abort()
+  let snapshot = self.parser.state().read_or_abort()
   match self.cached {
     Some(cached) if physical_equal(cached.snapshot, snapshot) &&
       snapshot.diagnostics.is_empty() => {

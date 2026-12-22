@@ -93,7 +93,8 @@ two sanctioned entry points are:
 | Get the reactive syntax tree view | `parser.syntax_tree()` | `-> @incr.Derived[@seam.SyntaxNode]` |
 | Get the reactive AST view | `parser.ast()` | `-> @incr.Derived[Ast]`; current recovered AST, not a last-good semantic document. |
 | Get the reactive diagnostics view | `parser.diagnostics()` | `-> @incr.Derived[@core.DiagnosticSet]` |
-| Get the full snapshot view | `parser.snapshot()` | `-> @incr.Derived[ParseSnapshot[Ast]]` |
+| Get the reactive full snapshot cell | `parser.state()` | `-> @incr.Derived[@loom.ParseSnapshot]` |
+| Get a non-reactive point-in-time snapshot | `parser.snapshot()` | `-> @loom.ParseSnapshot` (cross-runtime safe) |
 | Advance the parser incrementally | `parser.apply_edit(edit, new_source)` | Uses CST-node-level reuse through the engine; publishes one coherent snapshot inside `Runtime::batch`. |
 | Replace source wholesale | `parser.set_source(new_source)` | Full reparse, discards incremental state; identical source is a no-op. |
 | Reach the underlying `Runtime` | `parser.runtime()` | Use to root a `Scope` for downstream attachments. |

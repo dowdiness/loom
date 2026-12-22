@@ -359,7 +359,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::error_expected(
 
 - Omit `runtime` to create a dedicated `@cells.Runtime`, or pass `runtime=rt` to share an existing runtime.
 - Build any downstream derived cells on `parser.runtime()`.
-- Use `source_id()` and `current_snapshot()` when synchronous read access is needed outside a reactive cell.
+- Use `source_id()` and `snapshot()` when synchronous read access is needed outside a reactive cell.
 
 ```moonbit
 pub struct ReactiveParser { /* private */ }
@@ -370,9 +370,9 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
   runtime? : @cells.Runtime,
 ) -> ReactiveParser
 pub fn ReactiveParser::source_id(self : ReactiveParser) -> @diagnostic.SourceId
-pub fn ReactiveParser::current_snapshot(self : ReactiveParser) -> @loom.ParseSnapshot
+pub fn ReactiveParser::snapshot(self : ReactiveParser) -> @loom.ParseSnapshot
 pub fn ReactiveParser::runtime(self : ReactiveParser) -> @cells.Runtime
-pub fn ReactiveParser::snapshot(self : ReactiveParser) -> @cells.Derived[@loom.ParseSnapshot]
+pub fn ReactiveParser::state(self : ReactiveParser) -> @cells.Derived[@loom.ParseSnapshot]
 pub fn ReactiveParser::source(self : ReactiveParser) -> @cells.Derived[String]
 pub fn ReactiveParser::syntax_tree(self : ReactiveParser) -> @cells.Derived[@seam.SyntaxNode]
 pub fn ReactiveParser::diagnostics(self : ReactiveParser) -> @cells.Derived[@loom.DiagnosticSet]
