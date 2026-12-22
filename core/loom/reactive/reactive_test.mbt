@@ -1632,13 +1632,13 @@ test "LastGood recovers reactive gates after Runtime::gc() while still attached"
 }
 
 ///|
-test "LastGood sibling sees preceding completed edit inside an outer batch" {
+test "LastGood sibling sees preceding completed edit via snapshot() and batch-published state via state() inside an outer batch" {
   let rp = @reactive.ReactiveParser("a", word_lang)
   let first = rp.keep_last_good(accept_words)
-  let second : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(_ => {
+  let via_state : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(_ => {
     Accept(analyzed_revision(first.state()))
   })
-  let third : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(_ => {
+  let via_snapshot : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(_ => {
     Accept(analyzed_revision(first.snapshot()))
   })
 
@@ -1650,11 +1650,16 @@ test "LastGood sibling sees preceding completed edit inside an outer batch" {
   })
 
   assert_eq(analyzed_revision(first.state()), 2)
-  guard second.state() is Accepted(from_state) else { fail("expected Accept") }
-  guard third.state() is Accepted(from_snapshot) else {
+  guard via_state.state() is Accepted(from_state) else {
     fail("expected Accept")
   }
-  assert_eq(from_state.model, 1)
+  guard via_snapshot.state() is Accepted(from_snapshot) else {
+    fail("expected Accept")
+  }
+  // Inside an uncommitted outer batch, reactive `state()` stays at the
+  // pre-batch revision (0), while `snapshot()` exposes the preceding settled
+  // edit (1).
+  assert_eq(from_state.model, 0)
   assert_eq(from_snapshot.model, 1)
 }
 
@@ -1709,4 +1714,92 @@ test "LastGood::last_accepted() with watch and detach before next read preserves
   rp.replace_source("c")
   assert_eq(model.read_or_abort(), "b")
   w.dispose()
+}
+
+///|
+test "Derived evaluated inside a sibling analyzer retains its reactive dependency" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  let d = @incr.Derived(rp.runtime(), () => lg.last_accepted().unwrap().model)
+  let sibling : @reactive.LastGood[String, Unit] = rp.keep_last_good(_ => {
+    Accept(d.read_or_abort())
+  })
+
+  rp.replace_source("b")
+  rp.replace_source("c")
+
+  assert_eq(d.read_or_abort(), "c")
+  assert_eq(sibling.last_accepted().unwrap().model, "b")
+}
+
+///|
+test "unread committed edit is preserved when the next edit runs inside an outer batch" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  let read_revisions = () => {
+    (
+      rp.snapshot().read_or_abort().revision,
+      analyzed_revision(lg.state()),
+      lg.last_accepted().unwrap().snapshot.revision,
+    )
+  }
+  let cached = @incr.Derived(rp.runtime(), () => read_revisions())
+  assert_eq(cached.read_or_abort(), (0, 0, 0))
+
+  // Commit rev 1 outside a batch without reading `lg` or `cached`.
+  rp.replace_source("b")
+
+  let mut cached_in_batch = (-1, -1, -1)
+  let mut fresh_in_batch = (-1, -1, -1)
+  rp
+  .runtime()
+  .batch(() => {
+    rp.replace_source("!")
+    cached_in_batch = cached.read_or_abort()
+    let fresh = @incr.Derived(rp.runtime(), () => read_revisions())
+    fresh_in_batch = fresh.read_or_abort()
+  })
+
+  assert_eq(cached_in_batch, (1, 1, 1))
+  assert_eq(fresh_in_batch, (1, 1, 1))
+  assert_eq(cached.read_or_abort(), (2, 2, 1))
+}
+
+///|
+test "LastGood::detach() inside an outer batch stays atomic until batch commit then freezes" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  let read_revisions = () => {
+    (
+      rp.snapshot().read_or_abort().revision,
+      analyzed_revision(lg.state()),
+      lg.last_accepted().unwrap().snapshot.revision,
+    )
+  }
+  let cached = @incr.Derived(rp.runtime(), () => read_revisions())
+  assert_eq(cached.read_or_abort(), (0, 0, 0))
+
+  let mut cached_in_batch = (-1, -1, -1)
+  let mut fresh_in_batch = (-1, -1, -1)
+  let mut fresh_cell : @incr.Derived[(Int32, Int32, Int32)]? = None
+  rp
+  .runtime()
+  .batch(() => {
+    rp.replace_source("b")
+    lg.detach()
+    cached_in_batch = cached.read_or_abort()
+    let fresh = @incr.Derived(rp.runtime(), () => read_revisions())
+    fresh_in_batch = fresh.read_or_abort()
+    fresh_cell = Some(fresh)
+  })
+
+  assert_eq(cached_in_batch, (0, 0, 0))
+  assert_eq(fresh_in_batch, (0, 0, 0))
+  assert_eq(cached.read_or_abort(), (1, 1, 1))
+  assert_eq(fresh_cell.unwrap().read_or_abort(), (1, 1, 1))
+
+  // Subsequent edits advance parser.snapshot() while lg stays frozen at rev 1.
+  rp.replace_source("c")
+  assert_eq(cached.read_or_abort(), (2, 1, 1))
+  assert_eq(lg.state().last_accepted().unwrap().model, "b")
 }

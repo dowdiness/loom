@@ -117,8 +117,12 @@ impl[T] Eq for Versioned[T] with fn equal(self, other) {
 /// GC-eligible `Derived[Versioned[...]]` cells, so detached handles with no
 /// live subscribers are reclaimed by `Runtime::gc()`.
 struct LastGood[Model, Reason] {
-  /// The parser this handle is attached to; `None` once detached.
+  /// The parser this handle is attached to (or still waiting on for an
+  /// uncommitted outer batch to commit after `detach()`); `None` once detached
+  /// and settled through the latest committed snapshot.
   mut parser : ReactiveParser?
+  /// True once `detach()` has been called.
+  mut detached : Bool
   token : Int32
   analyze : Analyzer[Model, Reason]
   /// Synchronously settled state; updated on every edit before reactive
@@ -171,10 +175,6 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
       if self.handles.is_empty() {
         self.edit_log.start_recording(after_revision=snapshot.revision)
       }
-      self.analyzing = true
-      defer {
-        self.analyzing = false
-      }
       (
         judge(analyze, snapshot, last_accepted=None, edits=Recorded([])),
         snapshot.revision,
@@ -185,6 +185,7 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
   self.next_handle_token += 1
   let handle = {
     parser: Some(self),
+    detached: false,
     token,
     analyze,
     settled_state: initial,
@@ -207,6 +208,10 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
       }
       let next = judge(analyze, snapshot, last_accepted~, edits~)
       () => {
+        // Capture any previously committed edit before overwriting
+        // `settled_state`, so an unread edit outside a batch is not lost
+        // if the next edit happens inside an outer `Runtime::batch`.
+        handle.sync_published(parser.snapshot_input.peek().revision)
         handle.settled_state = next
         handle.settled_snapshot_revision = snapshot.revision
         handle.settled_state_version += 1
@@ -229,17 +234,23 @@ fn[Model, Reason] LastGood::sync_published(
   self : LastGood[Model, Reason],
   committed_snapshot_revision : Int32,
 ) -> Unit {
-  if committed_snapshot_revision >= self.settled_snapshot_revision &&
-    self.published_state.version != self.settled_state_version {
-    self.published_state = {
-      version: self.settled_state_version,
-      value: self.settled_state,
-    }
-    if self.published_accepted.version != self.settled_accepted_version {
-      self.published_accepted = {
-        version: self.settled_accepted_version,
-        value: self.settled_state.last_accepted(),
+  if committed_snapshot_revision >= self.settled_snapshot_revision {
+    if self.published_state.version != self.settled_state_version {
+      self.published_state = {
+        version: self.settled_state_version,
+        value: self.settled_state,
       }
+      if self.published_accepted.version != self.settled_accepted_version {
+        self.published_accepted = {
+          version: self.settled_accepted_version,
+          value: self.settled_state.last_accepted(),
+        }
+      }
+    }
+    if self.detached {
+      self.parser = None
+      self.state_cell = None
+      self.accepted_cell = None
     }
   }
 }
@@ -327,12 +338,7 @@ pub fn[Model, Reason] LastGood::state(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason] {
   match self.parser {
-    Some(parser) =>
-      if parser.analyzing {
-        self.settled_state
-      } else {
-        self.ensure_state_cell(parser).read_or_abort().value
-      }
+    Some(parser) => self.ensure_state_cell(parser).read_or_abort().value
     None => self.settled_state
   }
 }
@@ -351,12 +357,7 @@ pub fn[Model, Reason] LastGood::last_accepted(
   self : LastGood[Model, Reason],
 ) -> AcceptedModel[Model]? {
   match self.parser {
-    Some(parser) =>
-      if parser.analyzing {
-        self.settled_state.last_accepted()
-      } else {
-        self.ensure_accepted_cell(parser).read_or_abort().value
-      }
+    Some(parser) => self.ensure_accepted_cell(parser).read_or_abort().value
     None => self.settled_state.last_accepted()
   }
 }
@@ -388,7 +389,7 @@ pub fn[Model, Reason] LastGood::evaluate(
   self : LastGood[Model, Reason],
   preview : Preview,
 ) -> Verdict[Model, Reason] {
-  guard self.parser is Some(parser) else {
+  guard !self.detached && self.parser is Some(parser) else {
     abort("LastGood::evaluate was called after LastGood::detach")
   }
   guard physical_equal(parser, preview.parser) else {
@@ -413,10 +414,6 @@ pub fn[Model, Reason] LastGood::evaluate(
         )
       None => Recorded([])
     }
-    parser.analyzing = true
-    defer {
-      parser.analyzing = false
-    }
     (self.analyze)({
       source_id: preview.parse.source_id,
       source: preview.parse.source,
@@ -433,15 +430,17 @@ pub fn[Model, Reason] LastGood::evaluate(
 /// stops edit-history recording. Detaching twice is harmless; detaching while
 /// the parser is updating aborts.
 pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
-  guard self.parser is Some(parser) else { return }
+  guard !self.detached && self.parser is Some(parser) else { return }
   parser.abort_if_updating("LastGood::detach")
   parser.handles = parser.handles.filter(handle => handle.token != self.token)
   if parser.handles.is_empty() {
     parser.edit_log.stop()
   }
-  self.parser = None
-  self.state_cell = None
-  self.accepted_cell = None
+  self.detached = true
+  // If no uncommitted outer batch is pending, release the parser and cell
+  // references immediately; otherwise `sync_published` releases them once the
+  // outer batch commits so cached and fresh Deriveds stay consistent mid-batch.
+  self.sync_published(parser.snapshot_input.peek().revision)
 }
 
 ///|
@@ -453,13 +452,7 @@ fn ReactiveParser::settle_and_publish(
   self : ReactiveParser,
   next : @loom.ParseSnapshot,
 ) -> Unit {
-  let commit_steps = {
-    self.analyzing = true
-    defer {
-      self.analyzing = false
-    }
-    self.handles.map(handle => (handle.prepare)(self, next))
-  }
+  let commit_steps = self.handles.map(handle => (handle.prepare)(self, next))
   for commit in commit_steps {
     commit()
   }
