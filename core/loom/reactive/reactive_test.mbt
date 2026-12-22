@@ -1692,3 +1692,21 @@ test "LastGood state() and last_accepted() stay atomic with parser.snapshot() in
   assert_eq(fresh_in_batch, (0, 0, 0))
   assert_eq(cached.read_or_abort(), (1, 1, 1))
 }
+
+///|
+test "LastGood::last_accepted() with watch and detach before next read preserves final accepted model" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  let model = @incr.Derived(rp.runtime(), () => {
+    lg.last_accepted().unwrap().model
+  })
+  let w = model.watch()
+  rp.runtime().gc()
+  rp.replace_source("!")
+  rp.replace_source("b")
+  lg.detach()
+  rp.runtime().gc()
+  rp.replace_source("c")
+  assert_eq(model.read_or_abort(), "b")
+  w.dispose()
+}
