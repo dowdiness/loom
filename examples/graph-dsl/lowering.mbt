@@ -1,73 +1,16 @@
 ///|
 #derive(Eq, Debug)
-pub struct SourceReplacement {
-  priv start : Int32
-  priv old_len : Int32
-  priv new_text : String
-}
-
-///|
-fn SourceReplacement::SourceReplacement(
-  start~ : Int32,
-  old_len~ : Int32,
-  new_text~ : String,
-) -> SourceReplacement {
-  { start, old_len, new_text, }
-}
-
-///|
-pub fn SourceReplacement::start(self : SourceReplacement) -> Int32 {
-  self.start
-}
-
-///|
-pub fn SourceReplacement::old_len(self : SourceReplacement) -> Int32 {
-  self.old_len
-}
-
-///|
-pub fn SourceReplacement::new_text(self : SourceReplacement) -> String {
-  self.new_text
-}
-
-///|
-pub fn SourceReplacement::old_end(self : SourceReplacement) -> Int32 {
-  self.start + self.old_len
-}
-
-///|
-pub fn SourceReplacement::to_edit(
-  self : SourceReplacement,
-) -> @text_change.Edit {
-  { start: self.start, end: self.start + self.old_len, text: self.new_text, }
-}
-
-///|
-#derive(Eq, Debug)
 pub struct LoweredGraphEdit {
-  priv replacements : ReadOnlyArray[SourceReplacement]
   priv new_source : String
   priv change_set : @text_change.ChangeSet
 }
 
 ///|
 fn LoweredGraphEdit::LoweredGraphEdit(
-  replacements~ : ArrayView[SourceReplacement],
   new_source~ : String,
   change_set~ : @text_change.ChangeSet,
 ) -> LoweredGraphEdit {
-  {
-    replacements: ReadOnlyArray::from_array(replacements),
-    new_source,
-    change_set,
-  }
-}
-
-///|
-pub fn LoweredGraphEdit::replacements(
-  self : LoweredGraphEdit,
-) -> ReadOnlyArray[SourceReplacement] {
-  self.replacements
+  { new_source, change_set, }
 }
 
 ///|
@@ -83,50 +26,18 @@ pub fn LoweredGraphEdit::change_set(
 }
 
 ///|
-fn compare_replacement_start(
-  a : SourceReplacement,
-  b : SourceReplacement,
-) -> Int32 {
-  if a.start < b.start {
-    -1
-  } else if a.start > b.start {
-    1
-  } else if a.old_end() < b.old_end() {
-    -1
-  } else if a.old_end() > b.old_end() {
-    1
-  } else {
-    0
-  }
-}
-
-///|
-fn sorted_replacements(
-  replacements : Array[SourceReplacement],
-) -> Array[SourceReplacement] {
-  let ordered = replacements.copy()
-  ordered.sort_by(compare_replacement_start)
-  ordered
-}
-
-///|
-fn lowered_from_replacements(
+fn lowered_from_edits(
   source : String,
-  replacements : Array[SourceReplacement],
+  edits : ArrayView[@text_change.Edit],
 ) -> LoweredGraphEdit? {
-  if replacements.is_empty() {
+  if edits.is_empty() {
     return None
   }
-  let ordered = sorted_replacements(replacements)
-  let edits = ordered.map(SourceReplacement::to_edit)
-  let change_set = @text_change.ChangeSet::without_source(
-    old_length=source.length(),
-    edits=edits[:],
-  ) catch {
+  let change_set = @text_change.ChangeSet(source~, edits~) catch {
     _ => return None
   }
   let new_source = change_set.apply(source) catch { _ => return None }
-  Some(LoweredGraphEdit(replacements=ordered[:], new_source~, change_set~))
+  Some(LoweredGraphEdit(new_source~, change_set~))
 }
 
 ///|
@@ -151,15 +62,8 @@ fn is_number_text(text : String) -> Bool {
 }
 
 ///|
-fn replacement_for_token(
-  token : GraphToken,
-  new_text : String,
-) -> SourceReplacement {
-  SourceReplacement(
-    start=token.start,
-    old_len=token.end - token.start,
-    new_text~,
-  )
+fn edit_for_token(token : GraphToken, text : String) -> @text_change.Edit {
+  { start: token.start, end: token.end, text, }
 }
 
 ///|
@@ -265,11 +169,11 @@ fn connection_param_index(
 }
 
 ///|
-fn removal_replacement_for_param(
+fn removal_edit_for_param(
   source : String,
   params : ReadOnlyArray[GraphParam],
   index : Int32,
-) -> SourceReplacement? {
+) -> @text_change.Edit? {
   if index < 0 || index >= params.length() {
     return None
   }
@@ -301,7 +205,7 @@ fn removal_replacement_for_param(
   if start > end {
     None
   } else {
-    Some(SourceReplacement(start~, old_len=end - start, new_text=""))
+    Some({ start, end, text: "", })
   }
 }
 
@@ -329,7 +233,7 @@ pub fn GraphDoc::set_number(
     Some(token) => token
     None => return None
   }
-  lowered_from_replacements(self.source(), [replacement_for_token(token, value)])
+  lowered_from_edits(self.source(), [edit_for_token(token, value)])
 }
 
 ///|
@@ -347,18 +251,18 @@ pub fn GraphDoc::rename_node(
   if self.find_node(to) is Some(_) {
     return None
   }
-  let replacements : Array[SourceReplacement] = []
+  let edits : Array[@text_change.Edit] = []
   let mut found_binding = false
   for node in self.nodes() {
     if node.binding == from {
       found_binding = true
-      replacements.push(replacement_for_token(node.binding_token, to))
+      edits.push(edit_for_token(node.binding_token, to))
     }
     for param in node.params {
       if param.value_kind == InputRef {
         for token in param.value_tokens {
           if token.role == InputReference && token.text == from {
-            replacements.push(replacement_for_token(token, to))
+            edits.push(edit_for_token(token, to))
           }
         }
       }
@@ -367,7 +271,7 @@ pub fn GraphDoc::rename_node(
   if !found_binding {
     return None
   }
-  lowered_from_replacements(self.source(), replacements)
+  lowered_from_edits(self.source(), edits[:])
 }
 
 ///|
@@ -390,13 +294,8 @@ pub fn GraphDoc::add_connection(
   }
   let prefix = if node.connection_separator { ", " } else { "" }
   let text = prefix + "input: " + source
-  lowered_from_replacements(self.source(), [
-    SourceReplacement(
-      start=node.argument_insert_offset,
-      old_len=0,
-      new_text=text,
-    ),
-  ])
+  let offset = node.argument_insert_offset
+  lowered_from_edits(self.source(), [{ start: offset, end: offset, text, }])
 }
 
 ///|
@@ -421,12 +320,11 @@ pub fn GraphDoc::remove_connection(
     Some(index) => index
     None => return None
   }
-  let replacement = match
-    removal_replacement_for_param(self.source(), node.params, index) {
-    Some(replacement) => replacement
+  let edit = match removal_edit_for_param(self.source(), node.params, index) {
+    Some(edit) => edit
     None => return None
   }
-  lowered_from_replacements(self.source(), [replacement])
+  lowered_from_edits(self.source(), [edit])
 }
 
 ///|
@@ -448,11 +346,8 @@ pub fn GraphDoc::add_node(
   } else {
     "\n" + line
   }
-  lowered_from_replacements(self.source(), [
-    SourceReplacement(
-      start=self.source().length(),
-      old_len=0,
-      new_text=insert_text,
-    ),
+  let offset = self.source().length()
+  lowered_from_edits(self.source(), [
+    { start: offset, end: offset, text: insert_text, },
   ])
 }

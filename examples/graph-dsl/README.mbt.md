@@ -50,9 +50,9 @@ test "README token roles preserve source ranges" {
 
 ## Lowering graph operations to text edits
 
-The lowering helpers return `LoweredGraphEdit`: concrete replacements,
-`new_source`, and a `@text_change.ChangeSet` suitable for
-`LiveGraph::apply_changes` (both single-range and multi-range edits).
+The lowering helpers return `LoweredGraphEdit`: a normalized
+`@text_change.ChangeSet` suitable for `LiveGraph::apply_changes` (both
+single-range and multi-range edits) and the resulting `new_source`.
 
 ```mbt check
 ///|
@@ -67,9 +67,9 @@ test "README lower numeric parameter" {
     Some(edit) => edit
     None => abort("expected lowered edit")
   }
-  let replacements = lowered.replacements()
-  inspect(replacements[0].start(), content="17")
-  inspect(replacements[0].old_len(), content="3")
+  let edits = lowered.change_set().iter().collect()
+  inspect(edits[0].start, content="17")
+  inspect(edits[0].end, content="20")
   inspect(lowered.new_source(), content="osc = sine(freq: 880Hz)")
 }
 ```
