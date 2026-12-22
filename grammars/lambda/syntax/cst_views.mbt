@@ -397,3 +397,11 @@ pub fn BlockExprCst::body(self : BlockExprCst) -> @seam.CstNode? {
   .children()
   .find_first(child => SyntaxKind::from_raw(child.kind()) != LetDef)
 }
+
+///|
+/// Whether a block node was opened but has neither content nor a closing
+/// brace. It has no value yet, unlike `{}`, whose missing body is Unit.
+pub fn is_unclosed_empty_block(node : @seam.CstNode) -> Bool {
+  node.first_child() is None &&
+  !node.tokens().any(token => SyntaxKind::from_raw(token.kind()) == RBraceToken)
+}

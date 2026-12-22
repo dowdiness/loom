@@ -44,6 +44,9 @@ fn convert_function_body(
   recurse : (@seam.CstNode) -> @ast.Term,
 ) -> @ast.Term {
   if @syntax.SyntaxKind::from_raw(node.kind()) == @syntax.BlockExpr {
+    if @syntax.is_unclosed_empty_block(node) {
+      return @ast.Term::Error("unclosed block")
+    }
     let (defs, final_term) = collect_defs_and_body(node, recurse)
     if defs.is_empty() {
       final_term
@@ -162,6 +165,8 @@ fn fold_node_inner(
       .unwrap()
       .inner()
       .map_or(@ast.Term::Error("empty parentheses"), recurse)
+    @syntax.BlockExpr if @syntax.is_unclosed_empty_block(node) =>
+      @ast.Term::Error("unclosed block")
     @syntax.BlockExpr => {
       let (defs, final_term) = collect_defs_and_body(node, recurse)
       @ast.Term::Module(ReadOnlyArray::from_array(defs), final_term)

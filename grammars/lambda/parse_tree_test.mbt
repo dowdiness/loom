@@ -500,6 +500,21 @@ test "convert_from_cst: empty block is Unit" {
 }
 
 ///|
+test "an unclosed empty block stays an error" {
+  // The user has not finished typing `{`, so no value exists yet.
+  for source in ["{", "{ ", "let x = {", "fn f(x) {"] {
+    let (term, diagnostics) = @lambda.parse_term(
+      @diagnostic.SourceId("lambda-unclosed-block"),
+      source,
+    )
+    assert_true(diagnostics.length() > 0)
+    assert_true(@ast.print_term(term).contains("<error: unclosed block>"))
+    let typed = typed_from_source(source)
+    assert_true(@typecheck.infer(@typecheck.TypeEnv::Empty, typed).had_error)
+  }
+}
+
+///|
 test "convert_from_cst: empty block typechecks as Unit" {
   let term = typed_from_source("{}")
   let result = @typecheck.infer(@typecheck.TypeEnv::Empty, term)

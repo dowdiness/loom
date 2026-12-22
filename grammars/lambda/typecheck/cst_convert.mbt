@@ -226,8 +226,11 @@ fn convert_source_file(n : @seam.CstNode) -> TypedTerm {
 
 ///|
 /// Handle a BlockExpr: same collection as SourceFile. A missing body,
-/// including the whole of `{}`, is Unit.
+/// including the whole of `{}`, is Unit once the block is closed.
 fn convert_block_expr(n : @seam.CstNode) -> TypedTerm {
+  if @syntax.is_unclosed_empty_block(n) {
+    return TypedTerm::Error("unclosed block")
+  }
   let (defs, body_opt) = collect_typed_defs_and_body(n)
   let body = body_opt.unwrap_or(TypedTerm::Unit)
   if defs.is_empty() {

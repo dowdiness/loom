@@ -18,6 +18,11 @@ Notable user-facing changes to Loom and its sibling modules.
   `syntax_node_to_term` folds `{}` to `Module([], Unit)` (and a definition
   initializer or function body to `Unit`), and the typed converter produces
   `Unit`. This matches a defs-only block, whose missing body was already Unit.
+  An unclosed `{` without content stays an error, now `Error("unclosed block")`.
+
+- Breaking: `print_term` and the Lambda pretty-printer write Unit as `{}`
+  instead of `()`, which never parsed, and leave a Unit body out of its block
+  (`{ let x = 1 }`). Printed Unit terms therefore parse back.
 
 - Breaking: `Candidate[Model]` now exposes flat revision-agnostic fields (`source_id`, `source`, `syntax`, `diagnostics`, `last_accepted`, `edits`) and implements `@diagnostic.SourceResolver` directly so analyzers evaluate committed snapshots and speculative previews uniformly without depending on parser revisions or reuse telemetry.
 
