@@ -493,24 +493,44 @@ test "convert_from_cst: lambda missing ident triggers typecheck diagnostic" {
 }
 
 ///|
-test "convert_from_cst: empty block → Error" {
-  // `{}` — parser reports "empty block" as a *diagnostic only*; there is
-  // no ErrorNode/ErrorToken in the tree, so the converter must detect
-  // this structurally (no defs, no body) and emit Error. Without the
-  // check, `{}` would typecheck as Unit with no diagnostic.
-  inspect(
-    typed_from_source("{}"),
-    content=(
-      #|Error("empty block")
-    ),
-  )
+test "convert_from_cst: empty block is Unit" {
+  // `{}` has no definitions and no body, so its value is Unit, exactly like
+  // a defs-only block's missing body.
+  inspect(typed_from_source("{}"), content="Unit")
 }
 
 ///|
-test "convert_from_cst: empty block triggers typecheck diagnostic" {
+test "convert_from_cst: empty block typechecks as Unit" {
   let term = typed_from_source("{}")
   let result = @typecheck.infer(@typecheck.TypeEnv::Empty, term)
-  inspect(result.had_error, content="true")
+  inspect(result.had_error, content="false")
+}
+
+///|
+test "syntax_node_to_term: empty block folds like any block" {
+  let (term, diagnostics) = @lambda.parse_term(
+    @diagnostic.SourceId("lambda-empty-block"),
+    "{}",
+  )
+  inspect(diagnostics.length(), content="0")
+  inspect(term, content="Module(<ReadOnlyArray: []>, Unit)")
+  // A lambda body keeps its block, as `(x) => { 1 }` does.
+  let (lambda, _) = @lambda.parse_term(
+    @diagnostic.SourceId("lambda-empty-block"),
+    "(x) => {}",
+  )
+  inspect(lambda, content="Lam(\"x\", Module(<ReadOnlyArray: []>, Unit))")
+  // A definition initializer unwraps a definition-free block to its body.
+  let (definition, _) = @lambda.parse_term(
+    @diagnostic.SourceId("lambda-empty-block"),
+    "let x = {}\nx",
+  )
+  inspect(
+    definition,
+    content=(
+      #|Module(<ReadOnlyArray: [("x", Unit)]>, Var("x"))
+    ),
+  )
 }
 
 ///|

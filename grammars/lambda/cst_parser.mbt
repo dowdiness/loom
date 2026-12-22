@@ -306,11 +306,6 @@ pub fn parse_block_expr(
   ctx.node(@syntax.BlockExpr, fn() {
     ctx.bump(@syntax.LBraceToken) // {
     let _ = consume_delimiters(ctx)
-    if ctx.peek() == @token.RBrace {
-      ctx.error_at_current("Empty block expression")
-      ctx.bump(@syntax.RBraceToken) // }
-      return
-    }
     while token_starts_definition(ctx.peek()) {
       parse_definition_item(ctx)
       let delim_count = consume_delimiters(ctx)

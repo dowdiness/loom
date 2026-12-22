@@ -417,10 +417,10 @@ test "error recovery: trailing comma in param list" {
 // ============================================================================
 
 ///|
-test "error recovery: empty block" {
+test "empty block parses without diagnostics" {
   let (cst, diagnostics) = parse_cst_or_fail_recovery("{ }")
   assert_cst_complete("{ }", cst)
-  inspect(diagnostics.length() > 0, content="true")
+  inspect(diagnostics.length(), content="0")
 }
 
 ///|
