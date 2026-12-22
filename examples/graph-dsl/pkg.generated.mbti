@@ -117,17 +117,6 @@ pub struct LoweredGraphEdit {
 }
 pub fn LoweredGraphEdit::change_set(Self) -> @text_change.ChangeSet
 pub fn LoweredGraphEdit::new_source(Self) -> String
-pub fn LoweredGraphEdit::replacements(Self) -> ReadOnlyArray[SourceReplacement]
-
-#derive(Eq, @debug.Debug)
-pub struct SourceReplacement {
-  // private fields
-}
-pub fn SourceReplacement::new_text(Self) -> String
-pub fn SourceReplacement::old_end(Self) -> Int32
-pub fn SourceReplacement::old_len(Self) -> Int32
-pub fn SourceReplacement::start(Self) -> Int32
-pub fn SourceReplacement::to_edit(Self) -> @text_change.Edit
 
 #derive(Eq, @debug.Debug)
 pub struct SourceSpan {

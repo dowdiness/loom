@@ -99,9 +99,9 @@ test "lower numeric parameter to one exact ChangeSet and preserve neighboring ra
   let lowered = ok_lowered(
     doc.set_number(node="osc", param="freq", value="880"),
   )
-  @debug.assert_eq(lowered.replacements().length(), 1)
-  @debug.assert_eq(lowered.replacements()[0].start(), 17)
-  @debug.assert_eq(lowered.replacements()[0].old_len(), 3)
+  @debug.assert_eq(lowered.change_set().iter().collect(), [
+    { start: 17, end: 20, text: "880", },
+  ])
   let updated = ok_doc(
     @graph-dsl.project_graph_source(source_id, lowered.new_source()),
   )
@@ -124,9 +124,10 @@ test "rename binding lowers to multi-range ChangeSet applied directly to attachm
   }
   let filter_id = node_id(before, "filter")
   let lowered = ok_lowered(before.rename_node(from="osc", to="lfo"))
-  @debug.assert_eq(lowered.replacements().length(), 2)
-  @debug.assert_eq(lowered.replacements()[0].start(), 0)
-  @debug.assert_eq(lowered.replacements()[1].start(), 70)
+  @debug.assert_eq(lowered.change_set().iter().collect(), [
+    { start: 0, end: 3, text: "lfo", },
+    { start: 70, end: 73, text: "lfo", },
+  ])
   attachment.apply_changes(lowered.change_set())
   guard attachment.state() is Current(renamed) else {
     abort("expected renamed Current graph state")
@@ -147,10 +148,9 @@ test "add connection lowers to insertion before call close paren" {
   let source = "osc = sine(freq: 440Hz)\nmeter = scope()"
   let doc = ok_doc(@graph-dsl.project_graph_source(source_id, source))
   let lowered = ok_lowered(doc.add_connection(target="meter", source="osc"))
-  @debug.assert_eq(lowered.replacements().length(), 1)
-  @debug.assert_eq(lowered.replacements()[0].start(), 38)
-  @debug.assert_eq(lowered.replacements()[0].old_len(), 0)
-  @debug.assert_eq(lowered.replacements()[0].new_text(), "input: osc")
+  @debug.assert_eq(lowered.change_set().iter().collect(), [
+    { start: 38, end: 38, text: "input: osc", },
+  ])
   let updated = ok_doc(
     @graph-dsl.project_graph_source(source_id, lowered.new_source()),
   )
@@ -169,8 +169,9 @@ fn assert_remove_connection_source(
   let lowered = ok_lowered(
     doc.remove_connection(target="target", param="input", source="osc"),
   )
-  @debug.assert_eq(lowered.replacements().length(), 1)
-  @debug.assert_eq(lowered.replacements()[0].new_text(), "")
+  let edits = lowered.change_set().iter().collect()
+  @debug.assert_eq(edits.length(), 1)
+  @debug.assert_eq(edits[0].text, "")
   @debug.assert_eq(lowered.new_source(), expected)
   let updated = ok_doc(
     @graph-dsl.project_graph_source(source_id, lowered.new_source()),
@@ -261,10 +262,13 @@ test "insert new node binding lowers to append insertion" {
   let source_id = @diagnostic.SourceId("graph-insert-node")
   let doc = ok_doc(@graph-dsl.project_graph_source(source_id, SAMPLE_SOURCE))
   let lowered = ok_lowered(doc.add_node(name="reverb", kind="plate"))
-  @debug.assert_eq(lowered.replacements().length(), 1)
-  @debug.assert_eq(lowered.replacements()[0].start(), SAMPLE_SOURCE.length())
-  @debug.assert_eq(lowered.replacements()[0].old_len(), 0)
-  @debug.assert_eq(lowered.replacements()[0].new_text(), "\nreverb = plate()")
+  @debug.assert_eq(lowered.change_set().iter().collect(), [
+    {
+      start: SAMPLE_SOURCE.length(),
+      end: SAMPLE_SOURCE.length(),
+      text: "\nreverb = plate()",
+    },
+  ])
   let updated = ok_doc(
     @graph-dsl.project_graph_source(source_id, lowered.new_source()),
   )
@@ -314,8 +318,10 @@ test "public accessors return immutable ReadOnlyArray sequences" {
   let lowered = ok_lowered(
     doc.set_number(node="osc", param="freq", value="880"),
   )
-  let replacements : ReadOnlyArray[@graph-dsl.SourceReplacement] = lowered.replacements()
-  @debug.assert_eq(replacements.length(), 1)
+  let sections : ReadOnlyArray[@text_change.Section] = lowered
+    .change_set()
+    .sections()
+  assert_true(sections.length() > 0)
 }
 
 ///|
