@@ -48,7 +48,11 @@ fn[T] LiveSyntaxView::eval_committed(
 fn[T] LiveSyntaxView::eval_settled(
   self : LiveSyntaxView[T],
   syntax : @seam.SyntaxNode,
+  committed_syntax~ : @seam.SyntaxNode,
 ) -> T {
+  if self.settled is Some(prev) && prev.syntax == committed_syntax {
+    self.committed = Some(prev)
+  }
   let value = match self.lookup(syntax) {
     Some(cached) => cached
     None => (self.compute)(syntax)
@@ -217,7 +221,11 @@ pub fn[T] SyntaxView::snapshot(self : SyntaxView[T]) -> T {
   match self.lifecycle {
     Attached(active) =>
       match active.cell_state.val {
-        Live(live) => live.eval_settled(active.parser.snapshot().syntax)
+        Live(live) =>
+          live.eval_settled(
+            active.parser.snapshot().syntax,
+            committed_syntax=active.parser.snapshot_input.peek().syntax,
+          )
         Detaching(pending) => pending.frozen_value
         Frozen(value) => value
       }
@@ -240,7 +248,10 @@ pub fn[T] SyntaxView::detach(self : SyntaxView[T]) -> Unit {
   let (pre_batch_value, frozen_value) = match active.cell_state.val {
     Live(live) => {
       let pre = live.eval_committed(committed_snap.syntax)
-      let frozen = live.eval_settled(settled_snap.syntax)
+      let frozen = live.eval_settled(
+        settled_snap.syntax,
+        committed_syntax=committed_snap.syntax,
+      )
       (pre, frozen)
     }
     Detaching(pending) => (pending.pre_batch_value, pending.frozen_value)

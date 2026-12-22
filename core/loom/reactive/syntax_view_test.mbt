@@ -293,3 +293,34 @@ test "syntax view mid-batch snapshot -> value -> detach preserves cache and refe
   assert_true(physical_equal(snap_in_batch, tokens.value()))
   assert_true(physical_equal(snap_in_batch, tokens.snapshot()))
 }
+
+///|
+test "syntax view promotes committed snapshot cache before next outer batch overwrites settled" {
+  let parser = @reactive.ReactiveParser("a", word_lang)
+  let mut runs = 0
+  let tokens = parser.view(syntax => {
+    runs += 1
+    ReadOnlyArray::from_iter(syntax.all_tokens().map(t => t.text()))
+  })
+  assert_eq(runs, 1)
+
+  parser.replace_source("b")
+  let b = tokens.snapshot()
+  assert_eq(runs, 2)
+
+  let mut c_in_batch : ReadOnlyArray[StringView] = []
+  let mut committed_in_batch : ReadOnlyArray[StringView] = []
+  parser
+  .runtime()
+  .batch(() => {
+    parser.replace_source("c")
+    c_in_batch = tokens.snapshot()
+    committed_in_batch = tokens.value()
+    tokens.detach()
+  })
+
+  assert_eq(runs, 3)
+  assert_true(physical_equal(b, committed_in_batch))
+  assert_true(physical_equal(c_in_batch, tokens.value()))
+  assert_true(physical_equal(c_in_batch, tokens.snapshot()))
+}
