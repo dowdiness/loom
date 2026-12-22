@@ -1803,3 +1803,34 @@ test "LastGood::detach() inside an outer batch stays atomic until batch commit t
   assert_eq(cached.read_or_abort(), (2, 1, 1))
   assert_eq(lg.state().last_accepted().unwrap().model, "b")
 }
+
+///|
+test "LastGood::detach() inside an outer batch finalizes on batch commit for cross-runtime reads and new Effects" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  rp
+  .runtime()
+  .batch(() => {
+    rp.replace_source("b")
+    lg.detach()
+  })
+
+  // First read after batch commit from another runtime must succeed without aborting.
+  let other_rt = @incr.Runtime()
+  let other_state = @incr.Derived(other_rt, () => analyzed_revision(lg.state()))
+  let other_accepted = @incr.Derived(other_rt, () => {
+    lg.last_accepted().unwrap().snapshot.revision
+  })
+  assert_eq(other_state.read_or_abort(), 1)
+  assert_eq(other_accepted.read_or_abort(), 1)
+
+  // A new Effect created after batch commit must not subscribe to parser edits.
+  let seen : Array[Int32] = []
+  let effect = @incr.Effect(rp.runtime(), () => {
+    seen.push(analyzed_revision(lg.state()))
+  })
+  rp.replace_source("c")
+  rp.replace_source("d")
+  effect.dispose()
+  assert_eq(seen, [1])
+}

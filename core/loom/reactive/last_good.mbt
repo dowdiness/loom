@@ -337,6 +337,9 @@ fn[Model, Reason] judge(
 pub fn[Model, Reason] LastGood::state(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason] {
+  if self.detached && self.parser is Some(parser) {
+    self.sync_published(parser.snapshot_input.peek().revision)
+  }
   match self.parser {
     Some(parser) => self.ensure_state_cell(parser).read_or_abort().value
     None => self.settled_state
@@ -356,6 +359,9 @@ pub fn[Model, Reason] LastGood::state(
 pub fn[Model, Reason] LastGood::last_accepted(
   self : LastGood[Model, Reason],
 ) -> AcceptedModel[Model]? {
+  if self.detached && self.parser is Some(parser) {
+    self.sync_published(parser.snapshot_input.peek().revision)
+  }
   match self.parser {
     Some(parser) => self.ensure_accepted_cell(parser).read_or_abort().value
     None => self.settled_state.last_accepted()
@@ -438,9 +444,23 @@ pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
   }
   self.detached = true
   // If no uncommitted outer batch is pending, release the parser and cell
-  // references immediately; otherwise `sync_published` releases them once the
-  // outer batch commits so cached and fresh Deriveds stay consistent mid-batch.
+  // references immediately; otherwise defer release until the outer batch
+  // commits so cached and fresh Deriveds stay consistent mid-batch and
+  // references are still cleared eagerly on commit even without a re-read.
   self.sync_published(parser.snapshot_input.peek().revision)
+  if self.parser is Some(pending_parser) {
+    let listener_id : Ref[@incr.ListenerId?] = Ref(None)
+    let id = pending_parser.rt.add_on_change_listener(() => {
+      self.sync_published(pending_parser.snapshot_input.peek().revision)
+      if self.parser is None {
+        if listener_id.val is Some(lid) {
+          listener_id.val = None
+          pending_parser.rt.remove_on_change_listener(lid)
+        }
+      }
+    })
+    listener_id.val = Some(id)
+  }
 }
 
 ///|
