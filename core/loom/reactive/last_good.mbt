@@ -111,40 +111,183 @@ impl[T] Eq for Versioned[T] with fn equal(self, other) {
 }
 
 ///|
+/// Bridges synchronous settlement and batch-committed reactive publication.
+///
+/// `settled_state` advances immediately on every parser edit; `published_state`
+/// and `published_accepted` advance only once `parser.snapshot_input` commits
+/// `settled_snapshot_revision`, keeping cached and fresh `Derived` cells atomic
+/// with `parser.snapshot()` inside an uncommitted outer `Runtime::batch`.
+priv struct PublicationBuffer[Model, Reason] {
+  mut settled_state : ModelState[Model, Reason]
+  mut settled_snapshot_revision : Int32
+  mut settled_state_version : Int32
+  mut settled_accepted_version : Int32
+  mut published_state : Versioned[ModelState[Model, Reason]]
+  mut published_accepted : Versioned[AcceptedModel[Model]?]
+}
+
+///|
+fn[Model, Reason] PublicationBuffer::new(
+  initial : ModelState[Model, Reason],
+  snapshot_revision~ : Int32,
+) -> PublicationBuffer[Model, Reason] {
+  {
+    settled_state: initial,
+    settled_snapshot_revision: snapshot_revision,
+    settled_state_version: 0,
+    settled_accepted_version: 0,
+    published_state: { version: 0, value: initial, },
+    published_accepted: { version: 0, value: initial.last_accepted(), },
+  }
+}
+
+///|
+/// Promote `settled_state` to `published_state` / `published_accepted` once
+/// `committed_revision` catches up to `settled_snapshot_revision`. Returns
+/// `true` when `published` is caught up with `settled`.
+fn[Model, Reason] PublicationBuffer::sync_committed(
+  self : PublicationBuffer[Model, Reason],
+  committed_revision~ : Int32,
+) -> Bool {
+  if committed_revision < self.settled_snapshot_revision {
+    return false
+  }
+  if self.published_state.version != self.settled_state_version {
+    self.published_state = {
+      version: self.settled_state_version,
+      value: self.settled_state,
+    }
+    if self.published_accepted.version != self.settled_accepted_version {
+      self.published_accepted = {
+        version: self.settled_accepted_version,
+        value: self.settled_state.last_accepted(),
+      }
+    }
+  }
+  true
+}
+
+///|
+/// Record a newly settled edit, promoting any previously committed unread edit
+/// first so it is not lost if this edit runs inside an outer `Runtime::batch`.
+fn[Model, Reason] PublicationBuffer::record_edit(
+  self : PublicationBuffer[Model, Reason],
+  next : ModelState[Model, Reason],
+  snapshot_revision~ : Int32,
+  committed_revision~ : Int32,
+) -> Unit {
+  ignore(self.sync_committed(committed_revision~))
+  self.settled_state = next
+  self.settled_snapshot_revision = snapshot_revision
+  self.settled_state_version += 1
+  if next is Accepted(_) {
+    self.settled_accepted_version += 1
+  }
+}
+
+///|
+/// Live reactive channel shared by `Attached` and `Detaching` handles.
+/// Holds lazy, GC-eligible `@incr.Derived` cells that are recreated if
+/// collected by `Runtime::gc()`.
+priv struct ReactiveChannel[Model, Reason] {
+  parser : ReactiveParser
+  publication : PublicationBuffer[Model, Reason]
+  mut state_cell : @cells.Derived[Versioned[ModelState[Model, Reason]]]?
+  mut accepted_cell : @cells.Derived[Versioned[AcceptedModel[Model]?]]?
+}
+
+///|
+fn[Model, Reason] ReactiveChannel::sync_committed(
+  self : ReactiveChannel[Model, Reason],
+) -> Bool {
+  self.publication.sync_committed(
+    committed_revision=self.parser.snapshot_input.peek().revision,
+  )
+}
+
+///|
+fn[Model, Reason] ReactiveChannel::read_state(
+  self : ReactiveChannel[Model, Reason],
+) -> ModelState[Model, Reason] {
+  let cell = match self.state_cell {
+    Some(cell) if !cell.is_disposed() => cell
+    _ => {
+      let snapshot_input = self.parser.snapshot_input
+      let publication = self.publication
+      let cell = @incr.Derived(
+        self.parser.rt,
+        () => {
+          let committed = snapshot_input.get()
+          ignore(
+            publication.sync_committed(committed_revision=committed.revision),
+          )
+          publication.published_state
+        },
+        label="loom_last_good_state",
+      )
+      self.state_cell = Some(cell)
+      cell
+    }
+  }
+  cell.read_or_abort().value
+}
+
+///|
+fn[Model, Reason] ReactiveChannel::read_last_accepted(
+  self : ReactiveChannel[Model, Reason],
+) -> AcceptedModel[Model]? {
+  let cell = match self.accepted_cell {
+    Some(cell) if !cell.is_disposed() => cell
+    _ => {
+      let snapshot_input = self.parser.snapshot_input
+      let publication = self.publication
+      let cell = @incr.Derived(
+        self.parser.rt,
+        () => {
+          let committed = snapshot_input.get()
+          ignore(
+            publication.sync_committed(committed_revision=committed.revision),
+          )
+          publication.published_accepted
+        },
+        label="loom_last_good_accepted",
+      )
+      self.accepted_cell = Some(cell)
+      cell
+    }
+  }
+  cell.read_or_abort().value
+}
+
+///|
+priv struct AttachedHandle[Model, Reason] {
+  token : Int32
+  analyze : Analyzer[Model, Reason]
+  channel : ReactiveChannel[Model, Reason]
+}
+
+///|
+/// The three mutually exclusive lifecycle states of a `LastGood` handle:
+/// - `Attached`: actively settled on every parser edit.
+/// - `Detaching`: `detach()` was called inside an uncommitted outer batch;
+///   drops `analyze` and `token` immediately and transitions to `Frozen` as
+///   soon as the outer batch commits.
+/// - `Frozen`: detached and fully committed; retains only the frozen
+///   `ModelState` with no references to the parser, analyzer, or `@incr` cells.
+priv enum LastGoodLifecycle[Model, Reason] {
+  Attached(AttachedHandle[Model, Reason])
+  Detaching(ReactiveChannel[Model, Reason])
+  Frozen(ModelState[Model, Reason])
+}
+
+///|
 /// Keeps the last model that `analyze` accepted while the source passes
 /// through states it rejects. The parser settles it on every edit and exposes
 /// its batch-committed state to the parser's `@incr` runtime via lazy,
 /// GC-eligible `Derived[Versioned[...]]` cells, so detached handles with no
 /// live subscribers are reclaimed by `Runtime::gc()`.
 struct LastGood[Model, Reason] {
-  /// The parser this handle is attached to (or still waiting on for an
-  /// uncommitted outer batch to commit after `detach()`); `None` once detached
-  /// and settled through the latest committed snapshot.
-  mut parser : ReactiveParser?
-  /// True once `detach()` has been called.
-  mut detached : Bool
-  token : Int32
-  analyze : Analyzer[Model, Reason]
-  /// Synchronously settled state; updated on every edit before reactive
-  /// publication and frozen on `detach()`.
-  mut settled_state : ModelState[Model, Reason]
-  /// Parser revision of `settled_state`'s snapshot.
-  mut settled_snapshot_revision : Int32
-  /// Monotonic counter bumped on every settled edit.
-  mut settled_state_version : Int32
-  /// Monotonic counter bumped only on `Accept`.
-  mut settled_accepted_version : Int32
-  /// Last batch-committed reactive state; stays at the pre-batch revision
-  /// until `parser.snapshot_input` commits `settled_snapshot_revision`.
-  mut published_state : Versioned[ModelState[Model, Reason]]
-  /// Last batch-committed reactive accepted model.
-  mut published_accepted : Versioned[AcceptedModel[Model]?]
-  /// Lazy GC-eligible `@incr.Derived` cell publishing `published_state`.
-  /// Recreated if collected by `Runtime::gc()`.
-  mut state_cell : @cells.Derived[Versioned[ModelState[Model, Reason]]]?
-  /// Lazy GC-eligible `@incr.Derived` cell publishing `published_accepted`.
-  /// Recreated if collected by `Runtime::gc()`.
-  mut accepted_cell : @cells.Derived[Versioned[AcceptedModel[Model]?]]?
+  mut lifecycle : LastGoodLifecycle[Model, Reason]
 }
 
 ///|
@@ -183,24 +326,22 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
   )
   let token = self.next_handle_token
   self.next_handle_token += 1
-  let handle = {
-    parser: Some(self),
-    detached: false,
-    token,
-    analyze,
-    settled_state: initial,
-    settled_snapshot_revision: initial_revision,
-    settled_state_version: 0,
-    settled_accepted_version: 0,
-    published_state: { version: 0, value: initial, },
-    published_accepted: { version: 0, value: initial.last_accepted(), },
+  let publication = PublicationBuffer::new(
+    initial,
+    snapshot_revision=initial_revision,
+  )
+  let channel : ReactiveChannel[Model, Reason] = {
+    parser: self,
+    publication,
     state_cell: None,
     accepted_cell: None,
   }
+  let active : AttachedHandle[Model, Reason] = { token, analyze, channel, }
+  let handle = { lifecycle: Attached(active), }
   self.handles.push({
     token,
     prepare: (parser, snapshot) => {
-      let last_accepted = handle.settled_state.last_accepted()
+      let last_accepted = publication.settled_state.last_accepted()
       let edits = match last_accepted {
         Some(accepted) =>
           parser.edits_between(from=accepted.snapshot, to=snapshot)
@@ -208,16 +349,11 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
       }
       let next = judge(analyze, snapshot, last_accepted~, edits~)
       () => {
-        // Capture any previously committed edit before overwriting
-        // `settled_state`, so an unread edit outside a batch is not lost
-        // if the next edit happens inside an outer `Runtime::batch`.
-        handle.sync_published(parser.snapshot_input.peek().revision)
-        handle.settled_state = next
-        handle.settled_snapshot_revision = snapshot.revision
-        handle.settled_state_version += 1
-        if next is Accepted(_) {
-          handle.settled_accepted_version += 1
-        }
+        publication.record_edit(
+          next,
+          snapshot_revision=snapshot.revision,
+          committed_revision=parser.snapshot_input.peek().revision,
+        )
       }
     },
   })
@@ -225,81 +361,19 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
 }
 
 ///|
-/// Promote `settled_state` to `published_state` / `published_accepted` once
-/// `parser.snapshot_input` has committed the settled snapshot revision.
-/// Inside an uncommitted outer `Runtime::batch`, `committed_snapshot_revision`
-/// stays at the pre-batch revision, so both cached and freshly created
-/// `Derived` cells observe the same pre-batch state as `parser.snapshot()`.
-fn[Model, Reason] LastGood::sync_published(
+fn[Model, Reason] LastGood::try_freeze_detaching(
   self : LastGood[Model, Reason],
-  committed_snapshot_revision : Int32,
-) -> Unit {
-  if committed_snapshot_revision >= self.settled_snapshot_revision {
-    if self.published_state.version != self.settled_state_version {
-      self.published_state = {
-        version: self.settled_state_version,
-        value: self.settled_state,
+) -> Bool {
+  match self.lifecycle {
+    Detaching(channel) =>
+      if channel.sync_committed() {
+        self.lifecycle = Frozen(channel.publication.settled_state)
+        true
+      } else {
+        false
       }
-      if self.published_accepted.version != self.settled_accepted_version {
-        self.published_accepted = {
-          version: self.settled_accepted_version,
-          value: self.settled_state.last_accepted(),
-        }
-      }
-    }
-    if self.detached {
-      self.parser = None
-      self.state_cell = None
-      self.accepted_cell = None
-    }
-  }
-}
-
-///|
-fn[Model, Reason] LastGood::ensure_state_cell(
-  self : LastGood[Model, Reason],
-  parser : ReactiveParser,
-) -> @cells.Derived[Versioned[ModelState[Model, Reason]]] {
-  match self.state_cell {
-    Some(cell) if !cell.is_disposed() => cell
-    _ => {
-      let snapshot_input = parser.snapshot_input
-      let cell = @incr.Derived(
-        parser.rt,
-        () => {
-          let committed = snapshot_input.get()
-          self.sync_published(committed.revision)
-          self.published_state
-        },
-        label="loom_last_good_state",
-      )
-      self.state_cell = Some(cell)
-      cell
-    }
-  }
-}
-
-///|
-fn[Model, Reason] LastGood::ensure_accepted_cell(
-  self : LastGood[Model, Reason],
-  parser : ReactiveParser,
-) -> @cells.Derived[Versioned[AcceptedModel[Model]?]] {
-  match self.accepted_cell {
-    Some(cell) if !cell.is_disposed() => cell
-    _ => {
-      let snapshot_input = parser.snapshot_input
-      let cell = @incr.Derived(
-        parser.rt,
-        () => {
-          let committed = snapshot_input.get()
-          self.sync_published(committed.revision)
-          self.published_accepted
-        },
-        label="loom_last_good_accepted",
-      )
-      self.accepted_cell = Some(cell)
-      cell
-    }
+    Frozen(_) => true
+    Attached(_) => false
   }
 }
 
@@ -337,12 +411,15 @@ fn[Model, Reason] judge(
 pub fn[Model, Reason] LastGood::state(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason] {
-  if self.detached && self.parser is Some(parser) {
-    self.sync_published(parser.snapshot_input.peek().revision)
-  }
-  match self.parser {
-    Some(parser) => self.ensure_state_cell(parser).read_or_abort().value
-    None => self.settled_state
+  match self.lifecycle {
+    Attached(active) => active.channel.read_state()
+    Detaching(channel) =>
+      if self.try_freeze_detaching() {
+        channel.publication.settled_state
+      } else {
+        channel.read_state()
+      }
+    Frozen(state) => state
   }
 }
 
@@ -359,12 +436,15 @@ pub fn[Model, Reason] LastGood::state(
 pub fn[Model, Reason] LastGood::last_accepted(
   self : LastGood[Model, Reason],
 ) -> AcceptedModel[Model]? {
-  if self.detached && self.parser is Some(parser) {
-    self.sync_published(parser.snapshot_input.peek().revision)
-  }
-  match self.parser {
-    Some(parser) => self.ensure_accepted_cell(parser).read_or_abort().value
-    None => self.settled_state.last_accepted()
+  match self.lifecycle {
+    Attached(active) => active.channel.read_last_accepted()
+    Detaching(channel) =>
+      if self.try_freeze_detaching() {
+        channel.publication.settled_state.last_accepted()
+      } else {
+        channel.read_last_accepted()
+      }
+    Frozen(state) => state.last_accepted()
   }
 }
 
@@ -377,7 +457,11 @@ pub fn[Model, Reason] LastGood::last_accepted(
 pub fn[Model, Reason] LastGood::snapshot(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason] {
-  self.settled_state
+  match self.lifecycle {
+    Attached(active) => active.channel.publication.settled_state
+    Detaching(channel) => channel.publication.settled_state
+    Frozen(state) => state
+  }
 }
 
 ///|
@@ -395,9 +479,10 @@ pub fn[Model, Reason] LastGood::evaluate(
   self : LastGood[Model, Reason],
   preview : Preview,
 ) -> Verdict[Model, Reason] {
-  guard !self.detached && self.parser is Some(parser) else {
+  guard self.lifecycle is Attached(active) else {
     abort("LastGood::evaluate was called after LastGood::detach")
   }
+  let parser = active.channel.parser
   guard physical_equal(parser, preview.parser) else {
     abort(
       "LastGood::evaluate received a Preview from a different ReactiveParser",
@@ -410,7 +495,7 @@ pub fn[Model, Reason] LastGood::evaluate(
         "LastGood::evaluate received a stale Preview (base revision \{preview.parse.base_revision}, current revision \{committed.revision})",
       )
     }
-    let last_accepted = self.settled_state.last_accepted()
+    let last_accepted = active.channel.publication.settled_state.last_accepted()
     let edits = match last_accepted {
       Some(accepted) =>
         parser.edit_log.between_with_pending(
@@ -420,7 +505,7 @@ pub fn[Model, Reason] LastGood::evaluate(
         )
       None => Recorded([])
     }
-    (self.analyze)({
+    (active.analyze)({
       source_id: preview.parse.source_id,
       source: preview.parse.source,
       syntax: preview.parse.syntax,
@@ -436,26 +521,24 @@ pub fn[Model, Reason] LastGood::evaluate(
 /// stops edit-history recording. Detaching twice is harmless; detaching while
 /// the parser is updating aborts.
 pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
-  guard !self.detached && self.parser is Some(parser) else { return }
+  guard self.lifecycle is Attached(active) else { return }
+  let parser = active.channel.parser
   parser.abort_if_updating("LastGood::detach")
-  parser.handles = parser.handles.filter(handle => handle.token != self.token)
+  parser.handles = parser.handles.filter(handle => handle.token != active.token)
   if parser.handles.is_empty() {
     parser.edit_log.stop()
   }
-  self.detached = true
-  // If no uncommitted outer batch is pending, release the parser and cell
-  // references immediately; otherwise defer release until the outer batch
-  // commits so cached and fresh Deriveds stay consistent mid-batch and
-  // references are still cleared eagerly on commit even without a re-read.
-  self.sync_published(parser.snapshot_input.peek().revision)
-  if self.parser is Some(pending_parser) {
+  let channel = active.channel
+  if channel.sync_committed() {
+    self.lifecycle = Frozen(channel.publication.settled_state)
+  } else {
+    self.lifecycle = Detaching(channel)
     let listener_id : Ref[@incr.ListenerId?] = Ref(None)
-    let id = pending_parser.rt.add_on_change_listener(() => {
-      self.sync_published(pending_parser.snapshot_input.peek().revision)
-      if self.parser is None {
+    let id = parser.rt.add_on_change_listener(() => {
+      if self.try_freeze_detaching() {
         if listener_id.val is Some(lid) {
           listener_id.val = None
-          pending_parser.rt.remove_on_change_listener(lid)
+          parser.rt.remove_on_change_listener(lid)
         }
       }
     })
