@@ -4,7 +4,7 @@ Syntax recovery always produces a tree, even on half-typed code. Semantic valida
 
 `@reactive.ReactiveParser::keep_last_good` separates the two timelines:
 
-- **Parser timeline**: `state()`, `syntax_tree()`, `diagnostics()`, and `snapshot()` always reflect the latest edit.
+- **Parser timeline**: `snapshot()` reflects the latest settled edit immediately, and reactive `state()`, `syntax_tree()`, and `diagnostics()` reflect the latest committed batch.
 - **Semantic timeline**: a `@reactive.LastGood[Model, Reason]` moves forward only when your analyzer returns `Accept(model)`. When it returns `Reject(reason)`, the previous `AcceptedModel` stays available as `last_accepted`.
 
 ## Basic Usage

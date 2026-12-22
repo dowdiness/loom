@@ -145,3 +145,104 @@ test "panic syntax view value() aborts when read from another runtime's Derived 
   let other_derived = @incr.Derived(other_rt, () => view.value())
   ignore(other_derived.read_or_abort())
 }
+
+///|
+test "syntax view shares cache bidirectionally between snapshot() and value() and on equal syntax" {
+  let parser = @reactive.ReactiveParser("ab cd", word_lang)
+  let mut runs = 0
+  let tokens = parser.view(syntax => {
+    runs += 1
+    ReadOnlyArray::from_iter(syntax.all_tokens().map(t => t.text()))
+  })
+  defer tokens.detach()
+  assert_eq(runs, 1)
+
+  // Edit -> snapshot() -> value(): shares result and object identity without recomputing.
+  parser.replace_source("x y z")
+  let from_snapshot = tokens.snapshot()
+  let from_value = tokens.value()
+  assert_eq(runs, 2)
+  assert_true(physical_equal(from_snapshot, from_value))
+
+  // Identical replacement produces an equal syntax tree at a new revision:
+  // neither snapshot() nor value() recomputes.
+  parser.replace_source("x y z")
+  let after_same_snapshot = tokens.snapshot()
+  let after_same_value = tokens.value()
+  assert_eq(runs, 2)
+  assert_true(physical_equal(from_snapshot, after_same_snapshot))
+  assert_true(physical_equal(from_value, after_same_value))
+}
+
+///|
+test "syntax view detach() inside an outer batch freezes at the batch's edited value after commit" {
+  let parser = @reactive.ReactiveParser("a", word_lang)
+  let view = parser.view(s => s.text())
+  let existing_derived = @incr.Derived(parser.runtime(), () => view.value())
+  let effect_seen : Array[String] = []
+  let effect = @incr.Effect(parser.runtime(), () => {
+    effect_seen.push(view.value())
+  })
+  assert_eq(existing_derived.read_or_abort(), "a")
+  assert_eq(effect_seen, ["a"])
+
+  let mut snap_before_detach = ""
+  let mut snap_after_detach = ""
+  let mut derived_mid_batch = ""
+  parser
+  .runtime()
+  .batch(() => {
+    parser.replace_source("b")
+    snap_before_detach = view.snapshot()
+    view.detach()
+    snap_after_detach = view.snapshot()
+    derived_mid_batch = existing_derived.read_or_abort()
+  })
+
+  assert_eq(snap_before_detach, "b")
+  assert_eq(snap_after_detach, "b")
+  assert_eq(derived_mid_batch, "a")
+  assert_eq(existing_derived.read_or_abort(), "b")
+  assert_eq(view.value(), "b")
+  assert_eq(view.snapshot(), "b")
+  assert_eq(effect_seen, ["a", "b"])
+
+  // Fresh Derived and cross-runtime read after batch commit both see "b" without aborting.
+  let fresh_derived = @incr.Derived(parser.runtime(), () => view.value())
+  let other_rt = @incr.Runtime()
+  let other_derived = @incr.Derived(other_rt, () => view.value())
+  assert_eq(fresh_derived.read_or_abort(), "b")
+  assert_eq(other_derived.read_or_abort(), "b")
+
+  // Subsequent edits leave the detached view frozen at "b".
+  parser.replace_source("c")
+  assert_eq(existing_derived.read_or_abort(), "b")
+  assert_eq(view.value(), "b")
+  assert_eq(view.snapshot(), "b")
+  effect.dispose()
+}
+
+///|
+test "syntax view detach() does not record reactive dependencies or abort cross-runtime" {
+  let parser = @reactive.ReactiveParser("a", word_lang)
+  let view = parser.view(s => s.text())
+  let mut effect_runs = 0
+  let effect = @incr.Effect(parser.runtime(), () => {
+    effect_runs += 1
+    view.detach()
+  })
+  assert_eq(effect_runs, 1)
+  parser.replace_source("b")
+  // Effect must not have subscribed to view's internal cell via detach().
+  assert_eq(effect_runs, 1)
+  effect.dispose()
+
+  // Detaching from inside another runtime's Derived must not abort.
+  let view2 = parser.view(s => s.text())
+  let other_rt = @incr.Runtime()
+  let other_derived = @incr.Derived(other_rt, () => {
+    view2.detach()
+    view2.snapshot()
+  })
+  assert_eq(other_derived.read_or_abort(), "b")
+}
