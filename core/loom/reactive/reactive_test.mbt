@@ -1657,3 +1657,38 @@ test "LastGood sibling sees preceding completed edit inside an outer batch" {
   assert_eq(from_state.model, 1)
   assert_eq(from_snapshot.model, 1)
 }
+
+///|
+test "LastGood state() and last_accepted() stay atomic with parser.snapshot() inside an outer batch" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  let read_revisions = () => {
+    let snap_rev = rp.snapshot().read_or_abort().revision
+    let state_rev = analyzed_revision(lg.state())
+    let accepted_rev = match lg.last_accepted() {
+      Some(accepted) => accepted.snapshot.revision
+      None => -1
+    }
+    (snap_rev, state_rev, accepted_rev)
+  }
+
+  let cached = @incr.Derived(rp.runtime(), () => read_revisions())
+  assert_eq(cached.read_or_abort(), (0, 0, 0))
+
+  let mut cached_in_batch = (-1, -1, -1)
+  let mut fresh_in_batch = (-1, -1, -1)
+  rp
+  .runtime()
+  .batch(() => {
+    rp.replace_source("b")
+    cached_in_batch = cached.read_or_abort()
+    let fresh = @incr.Derived(rp.runtime(), () => read_revisions())
+    fresh_in_batch = fresh.read_or_abort()
+  })
+
+  // Both cached and freshly evaluated Deriveds see the pre-batch revision
+  // consistently until the outer batch commits.
+  assert_eq(cached_in_batch, (0, 0, 0))
+  assert_eq(fresh_in_batch, (0, 0, 0))
+  assert_eq(cached.read_or_abort(), (1, 1, 1))
+}

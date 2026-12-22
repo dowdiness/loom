@@ -97,11 +97,25 @@ pub impl[Model] @diagnostic.SourceResolver for Candidate[Model] with fn resolve_
 pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
 
 ///|
+/// A value tagged with a monotonic version counter so `@incr.Derived` can
+/// cache and backdate arbitrary `Model` / `Reason` values in O(1) without
+/// requiring `T : Eq`.
+priv struct Versioned[T] {
+  version : Int32
+  value : T
+}
+
+///|
+impl[T] Eq for Versioned[T] with fn equal(self, other) {
+  self.version == other.version
+}
+
+///|
 /// Keeps the last model that `analyze` accepted while the source passes
 /// through states it rejects. The parser settles it on every edit and exposes
-/// its state to the parser's `@incr` runtime via GC-eligible derived revision
-/// gates, so detached handles with no live subscribers are reclaimed by
-/// `Runtime::gc()`.
+/// its batch-committed state to the parser's `@incr` runtime via lazy,
+/// GC-eligible `Derived[Versioned[...]]` cells, so detached handles with no
+/// live subscribers are reclaimed by `Runtime::gc()`.
 struct LastGood[Model, Reason] {
   /// The parser this handle is attached to; `None` once detached.
   mut parser : ReactiveParser?
@@ -110,16 +124,23 @@ struct LastGood[Model, Reason] {
   /// Synchronously settled state; updated on every edit before reactive
   /// publication and frozen on `detach()`.
   mut settled_state : ModelState[Model, Reason]
-  /// Monotonic counter bumped on every settled edit; read by `state_gate`.
-  mut state_revision : Int32
-  /// Monotonic counter bumped only on `Accept`; read by `accepted_gate`.
-  mut accepted_revision : Int32
-  /// Lazy GC-eligible `@incr` gate tracking `state_revision` against
-  /// `parser.snapshot_input`. Recreated if collected by `Runtime::gc()`.
-  mut state_gate : @cells.Derived[Int32]?
-  /// Lazy GC-eligible `@incr` gate tracking `accepted_revision` against
-  /// `parser.snapshot_input`. Recreated if collected by `Runtime::gc()`.
-  mut accepted_gate : @cells.Derived[Int32]?
+  /// Parser revision of `settled_state`'s snapshot.
+  mut settled_snapshot_revision : Int32
+  /// Monotonic counter bumped on every settled edit.
+  mut settled_state_version : Int32
+  /// Monotonic counter bumped only on `Accept`.
+  mut settled_accepted_version : Int32
+  /// Last batch-committed reactive state; stays at the pre-batch revision
+  /// until `parser.snapshot_input` commits `settled_snapshot_revision`.
+  mut published_state : Versioned[ModelState[Model, Reason]]
+  /// Last batch-committed reactive accepted model.
+  mut published_accepted : Versioned[AcceptedModel[Model]?]
+  /// Lazy GC-eligible `@incr.Derived` cell publishing `published_state`.
+  /// Recreated if collected by `Runtime::gc()`.
+  mut state_cell : @cells.Derived[Versioned[ModelState[Model, Reason]]]?
+  /// Lazy GC-eligible `@incr.Derived` cell publishing `published_accepted`.
+  /// Recreated if collected by `Runtime::gc()`.
+  mut accepted_cell : @cells.Derived[Versioned[AcceptedModel[Model]?]]?
 }
 
 ///|
@@ -143,13 +164,23 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
   self : ReactiveParser,
   analyze : Analyzer[Model, Reason],
 ) -> LastGood[Model, Reason] {
-  let initial = self.with_update_guard("ReactiveParser::keep_last_good", () => {
-    let snapshot = self.parser.snapshot()
-    if self.handles.is_empty() {
-      self.edit_log.start_recording(after_revision=snapshot.revision)
-    }
-    judge(analyze, snapshot, last_accepted=None, edits=Recorded([]))
-  })
+  let (initial, initial_revision) = self.with_update_guard(
+    "ReactiveParser::keep_last_good",
+    () => {
+      let snapshot = self.parser.snapshot()
+      if self.handles.is_empty() {
+        self.edit_log.start_recording(after_revision=snapshot.revision)
+      }
+      self.analyzing = true
+      defer {
+        self.analyzing = false
+      }
+      (
+        judge(analyze, snapshot, last_accepted=None, edits=Recorded([])),
+        snapshot.revision,
+      )
+    },
+  )
   let token = self.next_handle_token
   self.next_handle_token += 1
   let handle = {
@@ -157,10 +188,13 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
     token,
     analyze,
     settled_state: initial,
-    state_revision: 0,
-    accepted_revision: 0,
-    state_gate: None,
-    accepted_gate: None,
+    settled_snapshot_revision: initial_revision,
+    settled_state_version: 0,
+    settled_accepted_version: 0,
+    published_state: { version: 0, value: initial, },
+    published_accepted: { version: 0, value: initial.last_accepted(), },
+    state_cell: None,
+    accepted_cell: None,
   }
   self.handles.push({
     token,
@@ -174,9 +208,10 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
       let next = judge(analyze, snapshot, last_accepted~, edits~)
       () => {
         handle.settled_state = next
-        handle.state_revision += 1
+        handle.settled_snapshot_revision = snapshot.revision
+        handle.settled_state_version += 1
         if next is Accepted(_) {
-          handle.accepted_revision += 1
+          handle.settled_accepted_version += 1
         }
       }
     },
@@ -185,47 +220,74 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
 }
 
 ///|
-fn[Model, Reason] LastGood::ensure_state_gate(
+/// Promote `settled_state` to `published_state` / `published_accepted` once
+/// `parser.snapshot_input` has committed the settled snapshot revision.
+/// Inside an uncommitted outer `Runtime::batch`, `committed_snapshot_revision`
+/// stays at the pre-batch revision, so both cached and freshly created
+/// `Derived` cells observe the same pre-batch state as `parser.snapshot()`.
+fn[Model, Reason] LastGood::sync_published(
   self : LastGood[Model, Reason],
-  parser : ReactiveParser,
-) -> @cells.Derived[Int32] {
-  match self.state_gate {
-    Some(gate) if !gate.is_disposed() => gate
-    _ => {
-      let snapshot_input = parser.snapshot_input
-      let gate = @incr.Derived(
-        parser.rt,
-        () => {
-          ignore(snapshot_input.get())
-          self.state_revision
-        },
-        label="loom_last_good_state",
-      )
-      self.state_gate = Some(gate)
-      gate
+  committed_snapshot_revision : Int32,
+) -> Unit {
+  if committed_snapshot_revision >= self.settled_snapshot_revision &&
+    self.published_state.version != self.settled_state_version {
+    self.published_state = {
+      version: self.settled_state_version,
+      value: self.settled_state,
+    }
+    if self.published_accepted.version != self.settled_accepted_version {
+      self.published_accepted = {
+        version: self.settled_accepted_version,
+        value: self.settled_state.last_accepted(),
+      }
     }
   }
 }
 
 ///|
-fn[Model, Reason] LastGood::ensure_accepted_gate(
+fn[Model, Reason] LastGood::ensure_state_cell(
   self : LastGood[Model, Reason],
   parser : ReactiveParser,
-) -> @cells.Derived[Int32] {
-  match self.accepted_gate {
-    Some(gate) if !gate.is_disposed() => gate
+) -> @cells.Derived[Versioned[ModelState[Model, Reason]]] {
+  match self.state_cell {
+    Some(cell) if !cell.is_disposed() => cell
     _ => {
       let snapshot_input = parser.snapshot_input
-      let gate = @incr.Derived(
+      let cell = @incr.Derived(
         parser.rt,
         () => {
-          ignore(snapshot_input.get())
-          self.accepted_revision
+          let committed = snapshot_input.get()
+          self.sync_published(committed.revision)
+          self.published_state
+        },
+        label="loom_last_good_state",
+      )
+      self.state_cell = Some(cell)
+      cell
+    }
+  }
+}
+
+///|
+fn[Model, Reason] LastGood::ensure_accepted_cell(
+  self : LastGood[Model, Reason],
+  parser : ReactiveParser,
+) -> @cells.Derived[Versioned[AcceptedModel[Model]?]] {
+  match self.accepted_cell {
+    Some(cell) if !cell.is_disposed() => cell
+    _ => {
+      let snapshot_input = parser.snapshot_input
+      let cell = @incr.Derived(
+        parser.rt,
+        () => {
+          let committed = snapshot_input.get()
+          self.sync_published(committed.revision)
+          self.published_accepted
         },
         label="loom_last_good_accepted",
       )
-      self.accepted_gate = Some(gate)
-      gate
+      self.accepted_cell = Some(cell)
+      cell
     }
   }
 }
@@ -257,16 +319,22 @@ fn[Model, Reason] judge(
 /// (or, once detached, the frozen last state before detaching).
 ///
 /// Calling this inside an `@incr.Derived` on the parser's runtime registers a
-/// dependency so the derived cell recomputes on every edit. Aborts if called
-/// inside another `@incr.Runtime`'s compute while attached; use `snapshot()`
-/// for non-reactive or cross-runtime reads.
+/// dependency so the derived cell recomputes on every edit, and stays atomic
+/// with `parser.snapshot()` inside a caller-owned outer `Runtime::batch`.
+/// Aborts if called inside another `@incr.Runtime`'s compute while attached;
+/// use `snapshot()` for non-reactive or cross-runtime reads.
 pub fn[Model, Reason] LastGood::state(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason] {
-  if self.parser is Some(parser) {
-    ignore(self.ensure_state_gate(parser).read_or_abort())
+  match self.parser {
+    Some(parser) =>
+      if parser.analyzing {
+        self.settled_state
+      } else {
+        self.ensure_state_cell(parser).read_or_abort().value
+      }
+    None => self.settled_state
   }
-  self.settled_state
 }
 
 ///|
@@ -275,16 +343,22 @@ pub fn[Model, Reason] LastGood::state(
 ///
 /// Unlike `state()`, this only invalidates downstream `@incr.Derived` cells
 /// when the analyzer returns `Accept`, so repeated `Reject` edits do not cause
-/// downstream recomputation even when `Model` does not implement `Eq`. Aborts
-/// if called inside another `@incr.Runtime`'s compute while attached; use
-/// `snapshot()` for non-reactive or cross-runtime reads.
+/// downstream `Derived` recomputation even when `Model` does not implement
+/// `Eq`. Stays atomic with `parser.snapshot()` inside a caller-owned outer
+/// `Runtime::batch`. Aborts if called inside another `@incr.Runtime`'s compute
+/// while attached; use `snapshot()` for non-reactive or cross-runtime reads.
 pub fn[Model, Reason] LastGood::last_accepted(
   self : LastGood[Model, Reason],
 ) -> AcceptedModel[Model]? {
-  if self.parser is Some(parser) {
-    ignore(self.ensure_accepted_gate(parser).read_or_abort())
+  match self.parser {
+    Some(parser) =>
+      if parser.analyzing {
+        self.settled_state.last_accepted()
+      } else {
+        self.ensure_accepted_cell(parser).read_or_abort().value
+      }
+    None => self.settled_state.last_accepted()
   }
-  self.settled_state.last_accepted()
 }
 
 ///|
@@ -339,6 +413,10 @@ pub fn[Model, Reason] LastGood::evaluate(
         )
       None => Recorded([])
     }
+    parser.analyzing = true
+    defer {
+      parser.analyzing = false
+    }
     (self.analyze)({
       source_id: preview.parse.source_id,
       source: preview.parse.source,
@@ -362,8 +440,8 @@ pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
     parser.edit_log.stop()
   }
   self.parser = None
-  self.state_gate = None
-  self.accepted_gate = None
+  self.state_cell = None
+  self.accepted_cell = None
 }
 
 ///|
@@ -375,7 +453,13 @@ fn ReactiveParser::settle_and_publish(
   self : ReactiveParser,
   next : @loom.ParseSnapshot,
 ) -> Unit {
-  let commit_steps = self.handles.map(handle => (handle.prepare)(self, next))
+  let commit_steps = {
+    self.analyzing = true
+    defer {
+      self.analyzing = false
+    }
+    self.handles.map(handle => (handle.prepare)(self, next))
+  }
   for commit in commit_steps {
     commit()
   }

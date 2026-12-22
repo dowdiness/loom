@@ -58,6 +58,10 @@ struct ReactiveParser {
   /// True while an edit, preview, or attachment is parsing, running analyzers
   /// or publishing; re-entering the parser then is a programming error.
   mut updating : Bool
+  /// True only while `LastGood` analyzers are executing, so sibling reads of
+  /// `state()` / `last_accepted()` see the preceding settled edit even inside
+  /// a caller-owned outer batch.
+  mut analyzing : Bool
 }
 
 ///|
@@ -106,6 +110,7 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
     handles: [],
     next_handle_token: 0,
     updating: false,
+    analyzing: false,
   }
 }
 
