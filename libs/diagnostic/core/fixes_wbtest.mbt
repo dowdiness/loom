@@ -1,0 +1,342 @@
+///|
+fn fix_test_offset(value : Int32) -> TextOffset {
+  try TextOffset(value) catch {
+    _ => abort("expected valid test offset")
+  } noraise {
+    offset => offset
+  }
+}
+
+///|
+fn fix_test_range(start : Int32, end : Int32) -> TextRange {
+  try TextRange(fix_test_offset(start), fix_test_offset(end)) catch {
+    _ => abort("expected valid test range")
+  } noraise {
+    range => range
+  }
+}
+
+///|
+fn fix_test_source(value : String) -> SourceId {
+  SourceId(value)
+}
+
+///|
+fn fix_test_replacement(
+  start : Int32,
+  end : Int32,
+  replacement : String,
+) -> TextReplacement {
+  TextReplacement(fix_test_range(start, end), replacement)
+}
+
+///|
+fn fix_test_make(
+  source_id : SourceId,
+  title : String,
+  applicability : FixApplicability,
+  edits : Array[TextReplacement],
+) -> DiagnosticFix {
+  try DiagnosticFix(source_id, title~, applicability~, edits~) catch {
+    _ => abort("expected valid diagnostic fix")
+  } noraise {
+    fix => fix
+  }
+}
+
+///|
+fn fix_test_apply(
+  fix : DiagnosticFix,
+  source_id : SourceId,
+  source : String,
+) -> String {
+  try fix.apply(source_id, source) catch {
+    _ => abort("expected diagnostic fix to apply")
+  } noraise {
+    result => result
+  }
+}
+
+///|
+fn fix_test_reference_apply(
+  source : String,
+  edits : ArrayView[TextReplacement],
+) -> String {
+  let builder = StringBuilder()
+  let cursor = edits.fold(init=0, (cursor, edit) => {
+    let range = edit.range
+    builder.write_stringview(source[cursor:range.start.value])
+    builder.write_string(edit.replacement)
+    range.end.value
+  })
+  builder.write_stringview(source[cursor:])
+  builder.to_string()
+}
+
+///|
+test "diagnostic fix applies insertion replacement and deletion" {
+  let source_id = fix_test_source("main")
+  let insertion = fix_test_make(source_id, "insert", Always, [
+    fix_test_replacement(1, 1, "X"),
+  ])
+  let replacement = fix_test_make(source_id, "replace", Always, [
+    fix_test_replacement(1, 3, "X"),
+  ])
+  let deletion = fix_test_make(source_id, "delete", MaybeIncorrect, [
+    fix_test_replacement(1, 3, ""),
+  ])
+  inspect(fix_test_apply(insertion, source_id, "abcd"), content="aXbcd")
+  inspect(fix_test_apply(replacement, source_id, "abcd"), content="aXd")
+  inspect(fix_test_apply(deletion, source_id, "abcd"), content="ad")
+  inspect(insertion.source_id == source_id, content="true")
+  inspect(insertion.title, content="insert")
+  debug_inspect(deletion.applicability, content="MaybeIncorrect")
+}
+
+///|
+test "diagnostic fix normalizes out-of-order edits and applies cleanly" {
+  let source_id = fix_test_source("main")
+  let fix = fix_test_make(source_id, "normalize", Always, [
+    fix_test_replacement(4, 6, "Z"),
+    fix_test_replacement(0, 0, "<"),
+    fix_test_replacement(1, 3, ""),
+  ])
+  let edits = fix.edits
+  inspect(edits[0].range.start.value, content="0")
+  inspect(edits[1].range.start.value, content="1")
+  inspect(edits[2].range.start.value, content="4")
+  inspect(fix_test_apply(fix, source_id, "abcdef"), content="<adZ")
+}
+
+///|
+test "diagnostic fix rejects an empty edit list" {
+  let source_id = fix_test_source("main")
+  try
+    DiagnosticFix(source_id, title="empty", applicability=Always, edits=[])
+  catch {
+    Empty => ()
+    _ => abort("expected empty-fix error")
+  } noraise {
+    _ => abort("expected empty fix to reject")
+  }
+}
+
+///|
+test "diagnostic fix rejects overlapping nonempty ranges" {
+  let source_id = fix_test_source("main")
+  try
+    DiagnosticFix(source_id, title="overlap", applicability=Always, edits=[
+      fix_test_replacement(1, 4, "A"),
+      fix_test_replacement(3, 5, "B"),
+    ])
+  catch {
+    OverlappingEdits(_, _) => ()
+    _ => abort("expected overlapping-edits error")
+  } noraise {
+    _ => abort("expected overlapping edits to reject")
+  }
+}
+
+///|
+test "diagnostic fix rejects duplicate-position insertions" {
+  let source_id = fix_test_source("main")
+  try
+    DiagnosticFix(
+      source_id,
+      title="duplicate insertions",
+      applicability=Always,
+      edits=[fix_test_replacement(2, 2, "A"), fix_test_replacement(2, 2, "B")],
+    )
+  catch {
+    DuplicateInsertion(_, _) => ()
+    _ => abort("expected duplicate-insertion error")
+  } noraise {
+    _ => abort("expected duplicate insertions to reject")
+  }
+}
+
+///|
+test "diagnostic fix rejects insertions at range start or interior" {
+  let source_id = fix_test_source("main")
+  for insertion_at in [1, 2] {
+    try
+      DiagnosticFix(
+        source_id,
+        title="ambiguous insertion",
+        applicability=Always,
+        edits=[
+          fix_test_replacement(1, 3, "R"),
+          fix_test_replacement(insertion_at, insertion_at, "I"),
+        ],
+      )
+    catch {
+      OverlappingEdits(_, _) => ()
+      _ => abort("expected ambiguous insertion to overlap")
+    } noraise {
+      _ => abort("expected ambiguous insertion to reject")
+    }
+  }
+}
+
+///|
+test "diagnostic fix accepts touching ranges and insertion at exclusive end" {
+  let source_id = fix_test_source("main")
+  let touching = fix_test_make(source_id, "touching", Always, [
+    fix_test_replacement(1, 2, "X"),
+    fix_test_replacement(2, 3, "Y"),
+  ])
+  let end_insertion = fix_test_make(source_id, "end insertion", Always, [
+    fix_test_replacement(1, 2, "X"),
+    fix_test_replacement(2, 2, "!"),
+  ])
+  inspect(fix_test_apply(touching, source_id, "abcd"), content="aXYd")
+  inspect(fix_test_apply(end_insertion, source_id, "abcd"), content="aX!cd")
+}
+
+///|
+test "diagnostic fix rejects a mismatched application source" {
+  let source_a = fix_test_source("a")
+  let source_b = fix_test_source("b")
+  let fix = fix_test_make(source_a, "source-bound", Always, [
+    fix_test_replacement(0, 1, "A"),
+  ])
+  try fix.apply(source_b, "abc") catch {
+    SourceMismatch(expected, actual) => {
+      inspect(expected == source_a, content="true")
+      inspect(actual == source_b, content="true")
+    }
+    _ => abort("expected source-mismatch error")
+  } noraise {
+    _ => abort("expected mismatched source to reject")
+  }
+}
+
+///|
+test "diagnostic fix rejects out-of-bounds ranges before application" {
+  let source_id = fix_test_source("main")
+  let fix = fix_test_make(source_id, "out of bounds", Always, [
+    fix_test_replacement(1, 4, "X"),
+  ])
+  try fix.apply(source_id, "abc") catch {
+    RangeOutOfBounds(range, source_length) => {
+      inspect(range.end.value, content="4")
+      inspect(source_length, content="3")
+    }
+    _ => abort("expected out-of-bounds error")
+  } noraise {
+    _ => abort("expected out-of-bounds range to reject")
+  }
+}
+
+///|
+test "diagnostic fix validates UTF-16 surrogate boundaries" {
+  let source_id = fix_test_source("main")
+  let interior = fix_test_make(source_id, "invalid boundary", Always, [
+    fix_test_replacement(2, 2, "X"),
+  ])
+  try interior.apply(source_id, "a😀b") catch {
+    InvalidUtf16Boundary(range) => inspect(range.start.value, content="2")
+    _ => abort("expected invalid UTF-16 boundary error")
+  } noraise {
+    _ => abort("expected surrogate-interior range to reject")
+  }
+  let valid = fix_test_make(source_id, "valid emoji", Always, [
+    fix_test_replacement(1, 3, "X"),
+  ])
+  inspect(fix_test_apply(valid, source_id, "a😀b"), content="aXb")
+}
+
+///|
+test "diagnostic fix owns its edits and exposes an immutable view" {
+  let source_id = fix_test_source("main")
+  let edits = [fix_test_replacement(1, 2, "X")]
+  let fix = fix_test_make(source_id, "owned edits", Always, edits)
+  edits.push(fix_test_replacement(2, 3, "Y"))
+  inspect(fix.edits.length(), content="1")
+  inspect(fix_test_apply(fix, source_id, "abcd"), content="aXcd")
+}
+
+///|
+test "diagnostic fix applicability defaults to MaybeIncorrect" {
+  let source_id = fix_test_source("main")
+  let fix = try! DiagnosticFix(source_id, title="default applicability", edits=[
+    fix_test_replacement(0, 1, "A"),
+  ])
+  assert_eq(fix.applicability, MaybeIncorrect)
+}
+
+///|
+test "diagnostic stores defensive fix copies and candidates stay distinct" {
+  let source_id = fix_test_source("main")
+  let first = fix_test_make(source_id, "first", Always, [
+    fix_test_replacement(0, 1, "A"),
+  ])
+  let second = fix_test_make(source_id, "second", MaybeIncorrect, [
+    fix_test_replacement(0, 1, "B"),
+  ])
+  let fixes = [first, second]
+  let diagnostic = Diagnostic(
+    origin=DiagnosticOrigin("parser"),
+    severity=Error,
+    message="two choices",
+    fixes~,
+  )
+  fixes.push(first)
+  let stored = diagnostic.fixes
+  inspect(stored.length(), content="2")
+  inspect(fix_test_apply(stored[0], source_id, "x"), content="A")
+  inspect(fix_test_apply(stored[1], source_id, "x"), content="B")
+}
+
+///|
+test "diagnostic transforms preserve snapshot-bound fixes without remapping" {
+  let source_id = fix_test_source("main")
+  let fix = fix_test_make(source_id, "snapshot-bound", Always, [
+    fix_test_replacement(4, 5, "X"),
+  ])
+  let diagnostic = Diagnostic(
+    origin=DiagnosticOrigin("parser"),
+    severity=Error,
+    message="shift label only",
+    labels=[
+      DiagnosticLabel(Primary, SourceSpan(source_id, fix_test_range(4, 5))),
+    ],
+    fixes=[fix],
+  )
+  let shifted = try
+    diagnostic.shift(source_id, 3, after=fix_test_offset(4))
+  catch {
+    _ => abort("expected label shift")
+  } noraise {
+    diagnostic => diagnostic
+  }
+  inspect(shifted.labels[0].span.range.start.value, content="7")
+  inspect(shifted.fixes[0].edits[0].range.start.value, content="4")
+}
+
+///|
+test "property: normalized single-pass application matches forward reference" {
+  let source_id = fix_test_source("main")
+  let seeds : Array[Int32] = @quickcheck.samples(64)
+  for seed in seeds {
+    let magnitude = if seed < 0 { -(seed + 1) } else { seed }
+    let first_start = magnitude % 2
+    let second_start = 4 + magnitude / 2 % 2
+    let edits = [
+      fix_test_replacement(
+        second_start,
+        second_start + 1,
+        "R" + (magnitude % 7).to_string(),
+      ),
+      fix_test_replacement(first_start, first_start, "I"),
+      fix_test_replacement(2, 3, ""),
+    ]
+    let fix = fix_test_make(source_id, "property", Always, edits)
+    let normalized = fix.edits
+    let expected = fix_test_reference_apply("abcdefgh", normalized[:])
+    let actual = fix_test_apply(fix, source_id, "abcdefgh")
+    guard actual == expected else {
+      abort("fix application property failed for seed " + seed.to_string())
+    }
+  }
+}

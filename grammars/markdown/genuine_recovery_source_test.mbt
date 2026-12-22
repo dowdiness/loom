@@ -1,0 +1,106 @@
+///|
+fn genuine_recovery_source_ir(
+  source_id : @diagnostic.SourceId,
+  source : String,
+  diagnostics~ : @loom.DiagnosticSet = @loom.DiagnosticSet::empty(),
+) -> @ir.Node {
+  let error = try! @seam.CstNode(
+    @seam.ToRawKind::to_raw(@syntax.SyntaxKind::ErrorNode),
+    [
+      @seam.CstElement::Token(
+        @seam.CstToken::CstToken(
+          @seam.ToRawKind::to_raw(@syntax.SyntaxKind::TextToken),
+          source[:],
+        ),
+      ),
+    ],
+  )
+  let root = try! @seam.CstNode(
+    @seam.ToRawKind::to_raw(@syntax.SyntaxKind::DocumentNode),
+    [@seam.CstElement::Node(error)],
+  )
+  @ir.from_syntax(source_id, @seam.SyntaxNode(root), diagnostics~)
+}
+
+///|
+test "genuine parser recovery preserves exact source and separates diagnostics" {
+  let source_id = @diagnostic.SourceId("markdown-genuine-recovery-source")
+  let source = "𐐀<unexpected>"
+  let ir = genuine_recovery_source_ir(source_id, source)
+  match ir.children() {
+    [recovered] => {
+      match recovered.view() {
+        Recovered(value~) => assert_eq(value, source)
+        _ => fail("expected one recovered semantic node")
+      }
+      assert_eq(recovered.origin().start, 0)
+      assert_eq(recovered.origin().end, source.length())
+      match recovered.diagnostics() {
+        [diagnostic] =>
+          assert_eq(
+            diagnostic.format(),
+            "recovered malformed Markdown [0," +
+            source.length().to_string() +
+            "]",
+          )
+        _ => fail("expected one recovery diagnostic")
+      }
+    }
+    _ => fail("expected one recovered document child")
+  }
+  assert_eq(@ir.to_html(ir), "𐐀&lt;unexpected&gt;")
+  let mdast = @ir.to_mdast_json(ir).stringify()
+  assert_true(mdast.contains("mdastRecovered"))
+  assert_true(mdast.contains("\"value\":\"𐐀<unexpected>\""))
+  assert_eq(@ir.preserve_rewrite(ir, source), source)
+  assert_eq(
+    @ir.local_transform_rewrite(
+      ir,
+      source,
+      target_origin=ir.children()[0].origin(),
+      replacement_text="replacement",
+    ),
+    "replacement",
+  )
+  try @ir.canonical_format(ir) catch {
+    @ir.CanonicalFormatFailure::OpaqueNode(Recovered, Some(_)) => ()
+    _ => fail("canonical formatting must reject genuine recovery")
+  } noraise {
+    _ => fail("canonical formatting must reject genuine recovery")
+  }
+}
+
+///|
+test "genuine parser recovery keeps an incoming diagnostic reason" {
+  let source_id = @diagnostic.SourceId("markdown-genuine-recovery-diagnostic")
+  let source = "unexpected"
+  let diagnostic = test_lexer_diagnostic_at(
+    source_id,
+    "specific parser reason",
+    0,
+    source.length(),
+    "specific-recovery",
+  )
+  let ir = genuine_recovery_source_ir(
+    source_id,
+    source,
+    diagnostics=@loom.DiagnosticSet([diagnostic]),
+  )
+  match ir.children() {
+    [recovered] => {
+      match recovered.view() {
+        Recovered(value~) => assert_eq(value, source)
+        _ => fail("expected recovered semantic node")
+      }
+      match recovered.diagnostics() {
+        [attached] =>
+          assert_eq(
+            attached.format(),
+            "specific parser reason [0," + source.length().to_string() + "]",
+          )
+        _ => fail("expected the incoming diagnostic")
+      }
+    }
+    _ => fail("expected one recovered document child")
+  }
+}

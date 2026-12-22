@@ -1,0 +1,51 @@
+///|
+fn assert_commonmark_fenced_indent_strip(
+  example : Int32,
+  source : String,
+  expected_html : String,
+) -> Unit raise {
+  let source_id = @diagnostic.SourceId(
+    "markdown-commonmark-fenced-indent-strip-" + example.to_string(),
+  )
+  let (cst, diagnostics) = @cst.parse(source_id, source)
+  assert_true(diagnostics.is_empty())
+  let ir = @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
+  let actual = @ir.to_html_checked(ir, Passthrough)
+  guard actual == expected_html else {
+    fail(
+      "CommonMark fenced indent-strip regression " +
+      example.to_string() +
+      "\nexpected: " +
+      @debug.to_string(expected_html) +
+      "\nactual:   " +
+      @debug.to_string(actual) +
+      "\nir:       " +
+      ir_kind_tag(ir),
+    )
+  }
+}
+
+///|
+test "CommonMark fenced code indent strip 131-133" {
+  assert_commonmark_fenced_indent_strip(
+    131, " ```\n aaa\naaa\n```\n", "<pre><code>aaa\naaa\n</code></pre>\n",
+  )
+  assert_commonmark_fenced_indent_strip(
+    132, "  ```\naaa\n  aaa\naaa\n  ```\n", "<pre><code>aaa\naaa\naaa\n</code></pre>\n",
+  )
+  assert_commonmark_fenced_indent_strip(
+    133, "   ```\n   aaa\n    aaa\n  aaa\n   ```\n", "<pre><code>aaa\n aaa\naaa\n</code></pre>\n",
+  )
+}
+
+///|
+test "incremental: fenced indent strip matches full parse" {
+  ignore(
+    assert_block_container_incremental_parity(
+      "fenced-code indent-strip opening space",
+      "```\n aaa\naaa\n```\n",
+      TestEdit::insert(0, " ".length()),
+      " ```\n aaa\naaa\n```\n",
+    ),
+  )
+}

@@ -1,0 +1,88 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/markdown/token"
+
+import {
+  "dowdiness/loom",
+  "dowdiness/seam",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum OrderedListDelimiter {
+  Period
+  Paren
+}
+pub fn OrderedListDelimiter::equal(Self, Self) -> Bool
+pub fn OrderedListDelimiter::not_equal(Self, Self) -> Bool
+pub fn OrderedListDelimiter::text(Self) -> String
+pub fn OrderedListDelimiter::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct OrderedListMarker {
+  // private fields
+}
+pub fn OrderedListMarker::OrderedListMarker(start~ : Int32, delimiter~ : OrderedListDelimiter) -> Self
+pub fn OrderedListMarker::delimiter(Self) -> OrderedListDelimiter
+pub fn OrderedListMarker::equal(Self, Self) -> Bool
+pub fn OrderedListMarker::from_text(String) -> Self?
+pub fn OrderedListMarker::not_equal(Self, Self) -> Bool
+pub fn OrderedListMarker::start(Self) -> Int32
+pub fn OrderedListMarker::text(Self) -> String
+pub fn OrderedListMarker::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum Token {
+  HeadingMarker(Int32)
+  ListMarker
+  OrderedListMarker(OrderedListMarker)
+  BlockQuoteMarker
+  ThematicBreak
+  CodeFenceOpen(Int32, String)
+  CodeFenceClose
+  HtmlBlockOpen(String)
+  HtmlText(String)
+  BlankLine
+  Star
+  Underscore
+  Backtick
+  LeftBracket
+  RightBracket
+  LeftParen
+  RightParen
+  Text(String)
+  CodeText(String)
+  Indentation(String)
+  Newline
+  Error(String)
+  EOF
+}
+pub fn Token::equal(Self, Self) -> Bool
+pub fn Token::not_equal(Self, Self) -> Bool
+pub fn Token::output(Self, &Logger) -> Unit
+pub fn Token::to_raw(Self) -> @seam.RawKind
+pub fn Token::to_repr(Self) -> @debug.Repr
+pub fn Token::to_string(Self) -> String
+pub impl @loom.TokenKinds for Token
+pub impl @seam.ToRawKind for Token
+pub impl Show for Token
+
+#derive(Eq, @debug.Debug)
+pub(all) enum UnorderedListMarker {
+  Dash
+  Star
+  Plus
+}
+pub fn UnorderedListMarker::equal(Self, Self) -> Bool
+pub fn UnorderedListMarker::from_text(String) -> Self?
+pub fn UnorderedListMarker::not_equal(Self, Self) -> Bool
+pub fn UnorderedListMarker::text(Self) -> String
+pub fn UnorderedListMarker::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,3265 @@
+///|
+fn markdown_ir_from_source(
+  source_id : @diagnostic.SourceId,
+  source : String,
+) -> @ir.Node {
+  let (cst, diagnostics) = @cst.parse(source_id, source)
+  ir_from_cst_with_diagnostics(source_id, cst, diagnostics)
+}
+
+///|
+fn ir_from_cst_with_diagnostics(
+  source_id : @diagnostic.SourceId,
+  cst : @seam.CstNode,
+  diagnostics : @loom.DiagnosticSet,
+) -> @ir.Node {
+  @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
+}
+
+///|
+/// Compare the two Block adapter paths for lex-valid current-subset fixtures.
+fn assert_markdown_ir_block_matches_direct_parse(source : String) -> Unit raise {
+  let direct = @markdown.parse(
+    source,
+    source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+  ).html()
+  let via_ir = @ir.to_html(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
+  )
+  assert_eq(via_ir, direct)
+}
+
+///|
+fn assert_malformed_link_raws_preserved(
+  source : String,
+  expected_raw_text : String,
+) -> Unit raise {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] => {
+      let raw_text = paragraph
+        .children()
+        .iter()
+        .filter(child => ir_is_raw(child))
+        .map(child => origin_source(source, child.origin()))
+        .collect()
+        .join("")
+      inspect(raw_text, content=expected_raw_text)
+    }
+    _ => inspect("unexpected", content="one paragraph")
+  }
+}
+
+///|
+fn current_parser_subset_source() -> String {
+  (
+    #|# Title
+    #|
+    #|Hello **world** and *moon* with `code` plus [link](u(1))
+    #|
+    #|- one
+    #|- two
+    #|
+    #|```moonbit
+    #|let x = 1
+    #|```
+    #|
+  )
+}
+
+///|
+fn origin_source(source : String, origin : @ir.Origin) -> String {
+  source[origin.start:origin.end].to_owned()
+}
+
+///|
+fn malformed_link_raw_diagnostics(
+  source_id : @diagnostic.SourceId,
+) -> @loom.DiagnosticSet {
+  @loom.DiagnosticSet([
+    test_lexer_diagnostic_at(
+      source_id, "synthetic raw bracket diagnostic", 5, 6, "synthetic-raw",
+    ),
+    test_lexer_diagnostic_at(
+      source_id, "synthetic raw paren diagnostic", 6, 7, "synthetic-raw",
+    ),
+  ])
+}
+
+///|
+test "markdown ir: heading lowers with origin and Block adapter" {
+  let source = "# Title\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(ir_kind_tag(ir), content="Document")
+  inspect(ir.origin().start, content="0")
+  inspect(ir.origin().end, content="8")
+  match ir.children() {
+    [heading] => {
+      inspect(ir_kind_tag(heading), content="Heading")
+      match ir_heading_depth(heading) {
+        Some(depth) => inspect(depth, content="1")
+        None => inspect("missing", content="1")
+      }
+      inspect(origin_source(source, heading.origin()), content="# Title\n")
+      match heading.content_origin() {
+        Some(origin) => inspect(origin_source(source, origin), content="Title")
+        None => inspect("missing", content="Title")
+      }
+      inspect(
+        @ir.to_html(ir),
+        content=(
+          #|<h1>Title</h1>
+          #|
+        ),
+      )
+    }
+    _ => inspect("unexpected child count", content="one heading")
+  }
+}
+
+///|
+test "markdown ir: CommonMark example 91 preserves block origins" {
+  let fixture = commonmark_html_fixture_case_by_example(91).unwrap()
+  let source = fixture.source
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-commonmark-example-91"),
+    source,
+  )
+  match ir.children() {
+    [first_heading, backtick_paragraph, html_heading, trailing_paragraph] => {
+      inspect(ir_kind_tag(first_heading), content="Heading")
+      inspect(
+        origin_source(source, first_heading.origin()),
+        content="`Foo\n----",
+      )
+      match first_heading.content_origin() {
+        Some(origin) => inspect(origin_source(source, origin), content="`Foo")
+        None => inspect("missing", content="first heading content origin")
+      }
+      inspect(ir_kind_tag(backtick_paragraph), content="Paragraph")
+      inspect(origin_source(source, backtick_paragraph.origin()), content="`\n")
+      inspect(ir_kind_tag(html_heading), content="Heading")
+      inspect(
+        origin_source(source, html_heading.origin()),
+        content="<a title=\"a lot\n---",
+      )
+      match html_heading.content_origin() {
+        Some(origin) =>
+          inspect(origin_source(source, origin), content="<a title=\"a lot")
+        None =>
+          inspect("missing", content="HTML-looking heading content origin")
+      }
+      inspect(ir_kind_tag(trailing_paragraph), content="Paragraph")
+      inspect(
+        origin_source(source, trailing_paragraph.origin()),
+        content="of dashes\"/>\n",
+      )
+    }
+    _ => inspect("unexpected child count", content="four example 91 blocks")
+  }
+}
+
+///|
+test "markdown ir: paragraph lowers with text origin and Block adapter" {
+  let source = "Hello world\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] => {
+      inspect(ir_kind_tag(paragraph), content="Paragraph")
+      match paragraph.content_origin() {
+        Some(origin) =>
+          inspect(origin_source(source, origin), content="Hello world")
+        None => inspect("missing", content="Hello world")
+      }
+      match paragraph.children() {
+        [text] => {
+          inspect(ir_kind_tag(text), content="Text")
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="Hello world")
+            None => inspect("missing", content="Hello world")
+          }
+          inspect(origin_source(source, text.origin()), content="Hello world")
+        }
+        _ => inspect("unexpected paragraph children", content="one text")
+      }
+      inspect(
+        @ir.to_html(ir),
+        content=(
+          #|<p>Hello world</p>
+          #|
+        ),
+      )
+    }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: text escapes decode semantically and retain raw origin" {
+  let source = "\\!\\A\\φ\\\\z\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [text] => {
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="!\\A\\φ\\z")
+            None => inspect("missing", content="decoded text value")
+          }
+          inspect(
+            origin_source(source, text.origin()),
+            content="\\!\\A\\φ\\\\z",
+          )
+        }
+        _ => inspect("unexpected paragraph children", content="one text")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+  let trailing_source = "\\"
+  let trailing_ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    trailing_source,
+  )
+  match trailing_ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [text] => {
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="\\")
+            None => inspect("missing", content="trailing backslash text")
+          }
+          inspect(
+            origin_source(trailing_source, text.origin()),
+            content=trailing_source,
+          )
+        }
+        _ => inspect("unexpected paragraph children", content="one text")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: escaped delimiter tails stay semantic text" {
+  let source = "\\*not emphasized*\n\\[not a link](/foo)\n\\[\\[x]]\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] => {
+      for child in paragraph.children() {
+        inspect(child.diagnostics().length(), content="0")
+      }
+      inspect(
+        paragraph.children().map(child => ir_kind_tag(child)).join(","),
+        content="Text,SoftBreak,Text,SoftBreak,Text",
+      )
+      match
+        paragraph
+        .children()
+        .search_by(child => ir_text_value(child) == Some("*not emphasized*")) {
+        Some(index) =>
+          inspect(
+            origin_source(source, paragraph.children()[index].origin()),
+            content="\\*not emphasized*",
+          )
+        None => inspect("missing", content="escaped emphasis literal")
+      }
+      match
+        paragraph
+        .children()
+        .search_by(child => ir_text_value(child) == Some("[not a link](/foo)")) {
+        Some(index) =>
+          inspect(
+            origin_source(source, paragraph.children()[index].origin()),
+            content="\\[not a link](/foo)",
+          )
+        None => inspect("missing", content="escaped link literal")
+      }
+      match
+        paragraph
+        .children()
+        .search_by(child => ir_text_value(child) == Some("[[x]]")) {
+        Some(index) =>
+          inspect(
+            origin_source(source, paragraph.children()[index].origin()),
+            content="\\[\\[x]]",
+          )
+        None => inspect("missing", content="nested escaped bracket literal")
+      }
+    }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: literal angle link unescapes split escaped closer" {
+  let source = "[link](<foo\\>)\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-literal-angle-link"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match
+        paragraph
+        .children()
+        .search_by(child => ir_text_value(child) == Some("foo>")) {
+        Some(index) =>
+          inspect(
+            origin_source(source, paragraph.children()[index].origin()),
+            content="foo\\>",
+          )
+        None => inspect("missing", content="literal angle destination text")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: literal link unescapes split escaped backtick" {
+  let source = "[\\`x](<foo\\>)\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-literal-escaped-backtick"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match
+        paragraph
+        .children()
+        .search_by(child => ir_text_value(child) == Some("`")) {
+        Some(index) =>
+          inspect(
+            origin_source(source, paragraph.children()[index].origin()),
+            content="\\`",
+          )
+        None => inspect("missing", content="literal escaped backtick text")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: escaped emphasis recovery handles non-BMP flanking text" {
+  let source = "\\*😈*\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [text] => {
+          inspect(ir_kind_tag(text), content="Text")
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="*😈*")
+            None => inspect("missing", content="escaped literal text")
+          }
+          inspect(origin_source(source, text.origin()), content="\\*😈*")
+          inspect(text.diagnostics().length(), content="0")
+        }
+        _ => inspect("unexpected paragraph children", content="one text")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: child syntax lowering keeps document-relative escape origins" {
+  let source = "😀 prefix\n\n\\*literal*\n"
+  let (cst, _) = @cst.parse(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let syntax = @seam.SyntaxNode(cst)
+  let paragraphs : Array[@seam.SyntaxNode] = syntax
+    .children()
+    .iter()
+    .filter(child => {
+      let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(child.kind())
+      kind == ParagraphNode
+    })
+    .collect()
+  match paragraphs {
+    [_, second] => {
+      inspect(second.start(), content="11")
+      let ir = @ir.from_syntax(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        second,
+      )
+      inspect(ir_kind_tag(ir), content="Paragraph")
+      inspect(ir.origin().start, content="11")
+      inspect(ir.origin().end, content="22")
+      match ir.children() {
+        [text] => {
+          inspect(ir_kind_tag(text), content="Text")
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="*literal*")
+            None => inspect("missing", content="escaped literal text")
+          }
+          inspect(text.origin().start, content="11")
+          inspect(text.origin().end, content="21")
+          inspect(origin_source(source, text.origin()), content="\\*literal*")
+          inspect(text.diagnostics().length(), content="0")
+        }
+        _ => inspect("unexpected paragraph children", content="one text")
+      }
+    }
+    _ => inspect(paragraphs.length(), content="two paragraphs")
+  }
+}
+
+///|
+test "markdown ir: normalized whitespace adjusts text origins" {
+  let paragraph_source = "   Foo\n"
+  let paragraph_ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    paragraph_source,
+  )
+  match paragraph_ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [text] => {
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="Foo")
+            None => inspect("missing", content="Foo")
+          }
+          inspect(origin_source(paragraph_source, text.origin()), content="Foo")
+          inspect(@ir.preserve_rewrite(text, paragraph_source), content="Foo")
+        }
+        _ => inspect("unexpected paragraph children", content="one text")
+      }
+    _ => inspect("unexpected paragraph count", content="one paragraph")
+  }
+  let leading_heading_source = "   Foo\n---\n"
+  let leading_heading_ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    leading_heading_source,
+  )
+  match leading_heading_ir.children() {
+    [heading] =>
+      match heading.children() {
+        [text] => {
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="Foo")
+            None => inspect("missing", content="Foo")
+          }
+          inspect(
+            origin_source(leading_heading_source, text.origin()),
+            content="Foo",
+          )
+          inspect(
+            @ir.preserve_rewrite(text, leading_heading_source),
+            content="Foo",
+          )
+        }
+        _ => inspect("unexpected heading children", content="one text")
+      }
+    _ => inspect("unexpected heading count", content="one heading")
+  }
+  let trailing_heading_source = "Foo  \n---\n"
+  let trailing_heading_ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    trailing_heading_source,
+  )
+  match trailing_heading_ir.children() {
+    [heading] =>
+      match heading.children() {
+        [text] => {
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="Foo")
+            None => inspect("missing", content="Foo")
+          }
+          inspect(
+            origin_source(trailing_heading_source, text.origin()),
+            content="Foo",
+          )
+          inspect(
+            @ir.preserve_rewrite(text, trailing_heading_source),
+            content="Foo",
+          )
+        }
+        _ => inspect("unexpected heading children", content="one text")
+      }
+    _ => inspect("unexpected heading count", content="one heading")
+  }
+}
+
+///|
+test "markdown ir: mdast JSON snapshots for current parser subset" {
+  let source = current_parser_subset_source()
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"heading","depth":1,"children":[{"type":"text","value":"Title"}]},{"type":"paragraph","children":[{"type":"text","value":"Hello "},{"type":"strong","children":[{"type":"text","value":"world"}]},{"type":"text","value":" and "},{"type":"emphasis","children":[{"type":"text","value":"moon"}]},{"type":"text","value":" with "},{"type":"inlineCode","value":"code"},{"type":"text","value":" plus "},{"type":"link","url":"u(1)","children":[{"type":"text","value":"link"}]}]},{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"one"}]}]},{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"two"}]}]}]},{"type":"code","lang":"moonbit","value":"let x = 1"}]}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast JSON includes recovery metadata" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "[text](\n",
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"[text"},{"type":"mdastRaw","value":"]","origin":{"start":5,"end":6},"diagnostics":["raw recovered Markdown [5,6]"]},{"type":"mdastRaw","value":"(","origin":{"start":6,"end":7},"diagnostics":["raw recovered Markdown [6,7]"]}]}]}
+    ),
+  )
+}
+
+///|
+test "markdown ir: Block adapter matches direct parse for headings" {
+  assert_markdown_ir_block_matches_direct_parse("# Title\n")
+  assert_markdown_ir_block_matches_direct_parse("### Deep Title\n")
+}
+
+///|
+test "markdown ir: Block adapter matches direct parse for paragraphs" {
+  assert_markdown_ir_block_matches_direct_parse("Hello world\n")
+  assert_markdown_ir_block_matches_direct_parse("line one\nline two\n")
+}
+
+///|
+test "markdown ir: Block adapter matches direct parse for unordered lists" {
+  assert_markdown_ir_block_matches_direct_parse("- one\n- two\n")
+  assert_markdown_ir_block_matches_direct_parse(
+    "- **bold** item\n- [link](target)\n",
+  )
+}
+
+///|
+test "markdown ir: list items expose flow-content paragraphs" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "- one\n- two\n",
+  )
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [first, second] => {
+          debug_inspect(ir_spread(list), content="Some(false)")
+          debug_inspect(ir_spread(first), content="Some(false)")
+          debug_inspect(ir_spread(second), content="Some(false)")
+          debug_inspect(
+            first.children().map(child => ir_kind_tag(child)),
+            content=(
+              #|<ReadOnlyArray: ["Paragraph"]>
+            ),
+          )
+          debug_inspect(
+            second.children().map(child => ir_kind_tag(child)),
+            content=(
+              #|<ReadOnlyArray: ["Paragraph"]>
+            ),
+          )
+          assert_markdown_ir_block_matches_direct_parse("- one\n- two\n")
+        }
+        _ => inspect("unexpected list children", content="two items")
+      }
+    _ => inspect("unexpected document children", content="one list")
+  }
+}
+
+///|
+test "markdown ir: nested list item lowers as flow child" {
+  let source = "- parent\n  - child\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [item] => {
+          debug_inspect(ir_spread(list), content="Some(false)")
+          debug_inspect(ir_spread(item), content="Some(false)")
+          debug_inspect(
+            item.children().map(child => ir_kind_tag(child)),
+            content=(
+              #|<ReadOnlyArray: ["Paragraph", "UnorderedList"]>
+            ),
+          )
+          inspect(
+            @ir.to_mdast_json(ir).stringify(),
+            content=(
+              #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"parent"}]},{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"child"}]}]}]}]}]}]}
+            ),
+          )
+          assert_markdown_ir_block_matches_direct_parse(source)
+        }
+        _ => inspect("unexpected list children", content="one item")
+      }
+    _ => inspect("unexpected document children", content="one list")
+  }
+}
+
+///|
+test "markdown ir: adjacent nested marker boundary stays in list item flow" {
+  let source = "- parent\n  - child\n  + child2\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [item] => {
+          debug_inspect(
+            item.children().map(child => ir_kind_tag(child)),
+            content=(
+              #|<ReadOnlyArray: ["Paragraph", "UnorderedList", "UnorderedList"]>
+            ),
+          )
+          inspect(
+            @ir.canonical_format(ir),
+            content="- parent\n  - child\n  + child2",
+          )
+          assert_markdown_ir_block_matches_direct_parse(source)
+        }
+        _ => inspect("unexpected list children", content="one item")
+      }
+    _ => inspect("unexpected document children", content="one list")
+  }
+}
+
+///|
+test "markdown ir: multi-item nested list lowers as one flow child" {
+  let source = "- a\n  - b\n  - c\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [item] => {
+          debug_inspect(
+            item.children().map(child => ir_kind_tag(child)),
+            content=(
+              #|<ReadOnlyArray: ["Paragraph", "UnorderedList"]>
+            ),
+          )
+          match item.children() {
+            [_, nested] => {
+              inspect(nested.children().length(), content="2")
+              inspect(
+                @ir.to_mdast_json(ir).stringify(),
+                content=(
+                  #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a"}]},{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"b"}]}]},{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"c"}]}]}]}]}]}]}
+                ),
+              )
+              inspect(@ir.canonical_format(ir), content="- a\n  - b\n  - c")
+              assert_markdown_ir_block_matches_direct_parse(source)
+            }
+            _ =>
+              inspect(
+                "unexpected item children",
+                content="paragraph and nested list",
+              )
+          }
+        }
+        _ => inspect("unexpected list children", content="one item")
+      }
+    _ => inspect("unexpected document children", content="one list")
+  }
+}
+
+///|
+test "markdown ir: outdented marker resumes top-level list after nested flow" {
+  let source = "- a\n  - b\n- c\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [first, second] => {
+          debug_inspect(
+            first.children().map(child => ir_kind_tag(child)),
+            content=(
+              #|<ReadOnlyArray: ["Paragraph", "UnorderedList"]>
+            ),
+          )
+          debug_inspect(
+            second.children().map(child => ir_kind_tag(child)),
+            content=(
+              #|<ReadOnlyArray: ["Paragraph"]>
+            ),
+          )
+          inspect(
+            @ir.to_mdast_json(ir).stringify(),
+            content=(
+              #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a"}]},{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"b"}]}]}]}]},{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"c"}]}]}]}]}
+            ),
+          )
+          inspect(@ir.canonical_format(ir), content="- a\n  - b\n- c")
+          assert_markdown_ir_block_matches_direct_parse(source)
+        }
+        _ => inspect("unexpected list children", content="two items")
+      }
+    _ => inspect("unexpected document children", content="one list")
+  }
+}
+
+///|
+test "markdown ir: list item lazy continuation stays in item paragraph" {
+  let source = "- a\nb\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [item] => {
+          debug_inspect(
+            item.children().map(child => ir_kind_tag(child)),
+            content=(
+              #|<ReadOnlyArray: ["Paragraph"]>
+            ),
+          )
+          inspect(
+            @ir.to_mdast_json(ir).stringify(),
+            content=(
+              #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a\nb"}]}]}]}]}
+            ),
+          )
+          assert_markdown_ir_block_matches_direct_parse(source)
+        }
+        _ => inspect("unexpected list children", content="one item")
+      }
+    _ => inspect("unexpected document children", content="one list")
+  }
+}
+
+///|
+test "markdown ir: non-one ordered marker lazy continuation stays in item paragraph" {
+  let source = "- a\n2. b\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a\n2. b"}]}]}]}]}
+    ),
+  )
+  assert_markdown_ir_block_matches_direct_parse(source)
+}
+
+///|
+test "markdown ir: indented non-one ordered marker starts nested ordered list" {
+  let source = "- a\n  2. b\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a"}]},{"type":"list","ordered":true,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"b"}]}]}],"start":2}]}]}]}
+    ),
+  )
+  assert_markdown_ir_block_matches_direct_parse(source)
+}
+
+///|
+test "markdown ir: list item preserves whitespace-only inline syntax" {
+  let source = "- ` `\n- [](/)\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"inlineCode","value":" "}]}]},{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"link","url":"/","children":[]}]}]}]}]}
+    ),
+  )
+  assert_markdown_ir_block_matches_direct_parse(source)
+}
+
+///|
+test "markdown ir: direct list-item inline filtering matches Block adapter" {
+  for
+    source in [
+      "- \nfoo\n", "-   \nfoo\n", "- a\nb\n", "- parent\n  - child\n", "- ` `\n",
+      "- [](/)\n",
+    ] {
+    assert_markdown_ir_block_matches_direct_parse(source)
+  }
+}
+
+///|
+test "markdown ir: loose list separator sets list spread" {
+  let source = "- one\n\n- two\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [first, second] => {
+          debug_inspect(ir_spread(list), content="Some(true)")
+          debug_inspect(ir_spread(first), content="Some(false)")
+          debug_inspect(ir_spread(second), content="Some(false)")
+          inspect(
+            @ir.to_mdast_json(ir).stringify(),
+            content=(
+              #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"one"}]}]},{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"two"}]}]}],"spread":true}]}
+            ),
+          )
+          assert_markdown_ir_block_matches_direct_parse(source)
+        }
+        _ => inspect("unexpected list children", content="two items")
+      }
+    _ => inspect("unexpected document children", content="one list")
+  }
+}
+
+///|
+test "markdown ir: CRLF loose list separator sets list spread" {
+  let source = "- one\r\n\r\n- two\r\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-crlf-loose-list"),
+    source,
+  )
+  match ir.children() {
+    [list] => {
+      debug_inspect(ir_spread(list), content="Some(true)")
+      inspect(
+        @ir.to_html(ir),
+        content=(
+          #|<ul>
+          #|<li>
+          #|<p>one</p>
+          #|</li>
+          #|<li>
+          #|<p>two</p>
+          #|</li>
+          #|</ul>
+          #|
+        ),
+      )
+    }
+    _ => inspect("unexpected document children", content="one list")
+  }
+}
+
+///|
+test "markdown ir: same-marker loose list carries marker metadata" {
+  let source = "- one\n\n- two\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [list] => {
+      debug_inspect(ir_list_marker(list), content="Some(Dash)")
+      match list.children() {
+        [first, second] => {
+          debug_inspect(ir_list_marker(first), content="Some(Dash)")
+          debug_inspect(ir_list_marker(second), content="Some(Dash)")
+        }
+        _ => inspect("unexpected list children", content="two items")
+      }
+    }
+    _ => inspect("unexpected document children", content="one list")
+  }
+}
+
+///|
+test "markdown ir: marker-change boundary carries marker metadata" {
+  let source = "- one\n\n+ two\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [first, second] => {
+      debug_inspect(ir_list_marker(first), content="Some(Dash)")
+      debug_inspect(ir_list_marker(second), content="Some(Plus)")
+    }
+    _ => inspect("unexpected document children", content="two lists")
+  }
+}
+
+///|
+test "markdown ir: ordered list delimiter boundary carries start metadata" {
+  let source = "1. one\n2. two\n3) three\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [first, second] => {
+      inspect(ir_kind_tag(first), content="OrderedList")
+      inspect(ir_kind_tag(second), content="OrderedList")
+      inspect(
+        @ir.to_mdast_json(ir).stringify(),
+        content=(
+          #|{"type":"root","children":[{"type":"list","ordered":true,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"one"}]}]},{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"two"}]}]}]},{"type":"list","ordered":true,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"three"}]}]}],"start":3}]}
+        ),
+      )
+      inspect(
+        @ir.to_html(ir),
+        content=(
+          #|<ol>
+          #|<li>one</li>
+          #|<li>two</li>
+          #|</ol>
+          #|<ol start="3">
+          #|<li>three</li>
+          #|</ol>
+          #|
+        ),
+      )
+      assert_markdown_ir_block_matches_direct_parse(source)
+    }
+    _ => inspect("unexpected document children", content="two ordered lists")
+  }
+}
+
+///|
+test "markdown ir: blank-line-separated marker change stays separate lists" {
+  let source = "- one\n\n+ two\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [first, second] => {
+      debug_inspect(ir_spread(first), content="Some(false)")
+      debug_inspect(ir_spread(second), content="Some(false)")
+      inspect(
+        @ir.to_mdast_json(ir).stringify(),
+        content=(
+          #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"one"}]}]}]},{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"two"}]}]}]}]}
+        ),
+      )
+      assert_markdown_ir_block_matches_direct_parse(source)
+    }
+    _ => inspect("unexpected document children", content="two lists")
+  }
+}
+
+///|
+test "markdown ir: Block adapter matches direct parse for fenced code blocks" {
+  assert_markdown_ir_block_matches_direct_parse("```moonbit\nlet x = 1\n```\n")
+  assert_markdown_ir_block_matches_direct_parse("````\n```\n````\n")
+}
+
+///|
+test "markdown ir: Block adapter matches direct parse for inline formatting" {
+  assert_markdown_ir_block_matches_direct_parse(
+    "Hello **world** and *moon* with `code` plus [link](u(1))\n",
+  )
+  assert_markdown_ir_block_matches_direct_parse("\\*a **b** c*\n")
+  assert_markdown_ir_block_matches_direct_parse("[\\*literal*](/)\n")
+}
+
+///|
+test "markdown ir: unresolved link openers stay literal" {
+  for source in ["[unclosed\n", "[text\n"] {
+    let ir = markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    )
+    assert_false(
+      ir.children()[0].children().any(child => ir_is_recovered(child)),
+    )
+    assert_markdown_ir_block_matches_direct_parse(source)
+  }
+}
+
+///|
+test "markdown ir: lex-valid malformed heading/list recovery matches direct parse" {
+  let sources = [
+    "# **unclosed\n", "# [text](\n", "- **unclosed\n", "- [text](\n",
+  ]
+  for source in sources {
+    assert_markdown_ir_block_matches_direct_parse(source)
+  }
+}
+
+///|
+test "markdown ir: diagnostics do not reclassify literal emphasis" {
+  let source = "\\*literal*\n"
+  let (cst, _) = @cst.parse(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let diagnostic = test_lexer_diagnostic_at(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "synthetic literal diagnostic",
+    9,
+    10,
+    "synthetic-literal",
+  )
+  let ir = ir_from_cst_with_diagnostics(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    cst,
+    @loom.DiagnosticSet([diagnostic]),
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [text] => {
+          inspect(ir_kind_tag(text), content="Text")
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="*literal*")
+            None => inspect("missing", content="literal text value")
+          }
+          inspect(text.diagnostics().length(), content="0")
+        }
+        _ => inspect("unexpected", content="one literal text child")
+      }
+    _ => inspect("unexpected", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: incoming diagnostics are attached to raw nodes" {
+  let source = "[text](\n"
+  let (cst, _) = @cst.parse(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let ir = ir_from_cst_with_diagnostics(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    cst,
+    malformed_link_raw_diagnostics(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+    ),
+  )
+  match ir.children() {
+    [paragraph] =>
+      match
+        paragraph.children().iter().filter(child => ir_is_raw(child)).collect() {
+        [raw_bracket, raw_paren] => {
+          inspect(origin_source(source, raw_bracket.origin()), content="]")
+          match raw_bracket.diagnostics() {
+            [diagnostic] =>
+              inspect(
+                diagnostic.format(),
+                content="synthetic raw bracket diagnostic [5,6]",
+              )
+            _ => inspect("unexpected", content="one raw bracket diagnostic")
+          }
+          inspect(origin_source(source, raw_paren.origin()), content="(")
+          match raw_paren.diagnostics() {
+            [diagnostic] =>
+              inspect(
+                diagnostic.format(),
+                content="synthetic raw paren diagnostic [6,7]",
+              )
+            _ => inspect("unexpected", content="one raw paren diagnostic")
+          }
+        }
+        _ => inspect("unexpected", content="two raw children")
+      }
+    _ => inspect("unexpected", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: unclosed link parens keep opener text and orphan raw tokens" {
+  let source = "[text](\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let via_ir = @ir.to_html(ir)
+  assert_eq(
+    via_ir,
+    @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [opener, text, raw_bracket, raw_paren] => {
+          inspect(ir_kind_tag(opener), content="Text")
+          match ir_text_value(opener) {
+            Some(value) => inspect(value, content="[")
+            None => inspect("missing", content="opener text value")
+          }
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="text")
+            None => inspect("missing", content="text value")
+          }
+          inspect(ir_kind_tag(raw_bracket), content="Raw")
+          inspect(origin_source(source, raw_bracket.origin()), content="]")
+          inspect(raw_bracket.diagnostics().length(), content="1")
+          inspect(ir_kind_tag(raw_paren), content="Raw")
+          inspect(origin_source(source, raw_paren.origin()), content="(")
+          inspect(raw_paren.diagnostics().length(), content="1")
+        }
+        _ => inspect("unexpected", content="opener text raw raw")
+      }
+    _ => inspect("unexpected", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: mdastRaw export carries injected diagnostics" {
+  let source = "[text](\n"
+  let (cst, _) = @cst.parse(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let ir = ir_from_cst_with_diagnostics(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    cst,
+    malformed_link_raw_diagnostics(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+    ),
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"[text"},{"type":"mdastRaw","value":"]","origin":{"start":5,"end":6},"diagnostics":["synthetic raw bracket diagnostic [5,6]"]},{"type":"mdastRaw","value":"(","origin":{"start":6,"end":7},"diagnostics":["synthetic raw paren diagnostic [6,7]"]}]}]}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast position export converts UTF-16 origins to unist points" {
+  let source = "# T\n\n😀a"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir, source~).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"heading","depth":1,"children":[{"type":"text","value":"T","position":{"start":{"line":1,"column":3,"offset":2},"end":{"line":1,"column":4,"offset":3}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":4,"offset":3}}},{"type":"paragraph","children":[{"type":"text","value":"😀a","position":{"start":{"line":3,"column":1,"offset":5},"end":{"line":3,"column":4,"offset":8}}}],"position":{"start":{"line":3,"column":1,"offset":5},"end":{"line":3,"column":4,"offset":8}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":4,"offset":8}}}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast position export covers literal and raw nodes" {
+  let source = "[text](\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir, source~).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"[","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":2,"offset":1}}},{"type":"text","value":"text","position":{"start":{"line":1,"column":2,"offset":1},"end":{"line":1,"column":6,"offset":5}}},{"type":"mdastRaw","value":"]","origin":{"start":5,"end":6},"diagnostics":["raw recovered Markdown [5,6]"],"position":{"start":{"line":1,"column":6,"offset":5},"end":{"line":1,"column":7,"offset":6}}},{"type":"mdastRaw","value":"(","origin":{"start":6,"end":7},"diagnostics":["raw recovered Markdown [6,7]"],"position":{"start":{"line":1,"column":7,"offset":6},"end":{"line":1,"column":8,"offset":7}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":8,"offset":7}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":8}}}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast position export trims code block separator blank lines" {
+  let source = "```\nx\n```\n\nnext"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir, source~).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"code","value":"x","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":4,"offset":9}}},{"type":"paragraph","children":[{"type":"text","value":"next","position":{"start":{"line":5,"column":1,"offset":11},"end":{"line":5,"column":5,"offset":15}}}],"position":{"start":{"line":5,"column":1,"offset":11},"end":{"line":5,"column":5,"offset":15}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":5,"column":5,"offset":15}}}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast position export trims tilde code block separator blank lines" {
+  let source = "~~~\nx\n~~~\n\nnext"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir, source~).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"code","value":"x","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":4,"offset":9}}},{"type":"paragraph","children":[{"type":"text","value":"next","position":{"start":{"line":5,"column":1,"offset":11},"end":{"line":5,"column":5,"offset":15}}}],"position":{"start":{"line":5,"column":1,"offset":11},"end":{"line":5,"column":5,"offset":15}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":5,"column":5,"offset":15}}}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast position export finds indented tilde close fence" {
+  let source = "~~~\nx\n  ~~~\n\nnext"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir, source~).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"code","value":"x","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":6,"offset":11}}},{"type":"paragraph","children":[{"type":"text","value":"next","position":{"start":{"line":5,"column":1,"offset":13},"end":{"line":5,"column":5,"offset":17}}}],"position":{"start":{"line":5,"column":1,"offset":13},"end":{"line":5,"column":5,"offset":17}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":5,"column":5,"offset":17}}}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast position export handles CRLF code fences" {
+  let source = "```\r\nx\r\n```\r\n\r\nnext"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir, source~).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"code","value":"x","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":4,"offset":11}}},{"type":"paragraph","children":[{"type":"text","value":"next","position":{"start":{"line":5,"column":1,"offset":15},"end":{"line":5,"column":5,"offset":19}}}],"position":{"start":{"line":5,"column":1,"offset":15},"end":{"line":5,"column":5,"offset":19}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":5,"column":5,"offset":19}}}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast position export includes closing fence trailing spaces" {
+  let source = "```\nx\n```  \nnext"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir, source~).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"code","value":"x","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":6,"offset":11}}},{"type":"paragraph","children":[{"type":"text","value":"next","position":{"start":{"line":4,"column":1,"offset":12},"end":{"line":4,"column":5,"offset":16}}}],"position":{"start":{"line":4,"column":1,"offset":12},"end":{"line":4,"column":5,"offset":16}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":4,"column":5,"offset":16}}}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast position export preserves unclosed CRLF code fence" {
+  let source = "```\r\ncode\r\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir, source~).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"code","value":"code","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":1,"offset":11}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":1,"offset":11}}}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast position export treats CRLF as paragraph newline" {
+  let source = "Hello\r\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir, source~).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"Hello","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":6,"offset":5}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":6,"offset":5}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":7}}}
+    ),
+  )
+}
+
+///|
+test "markdown ir: mdast position export uses empty list item content range" {
+  let source = "- \n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir, source~).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[],"position":{"start":{"line":1,"column":3,"offset":2},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":3}}}
+    ),
+  )
+}
+
+///|
+test "markdown ir: adjacent malformed links preserve raw delimiters" {
+  assert_malformed_link_raws_preserved("[text](url\n", "](")
+  assert_malformed_link_raws_preserved("[text](\nnext\n", "](")
+  assert_malformed_link_raws_preserved("[*x](url\n", "](")
+  assert_malformed_link_raws_preserved("\\[prefix [text](\n", "")
+}
+
+///|
+test "markdown ir: unclosed code fence remains a code block" {
+  let source = "```\ncode without close\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  assert_eq(
+    @ir.to_html(ir),
+    @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+  )
+  match ir.children() {
+    [code_block] => {
+      inspect(ir_kind_tag(code_block), content="CodeBlock")
+      inspect(origin_source(source, code_block.origin()), content=source)
+      inspect(
+        @ir.to_mdast_json(ir, source~).stringify(),
+        content=(
+          #|{"type":"root","children":[{"type":"code","value":"code without close","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":1,"offset":23}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":3,"column":1,"offset":23}}}
+        ),
+      )
+    }
+    _ => inspect("unexpected", content="one code block")
+  }
+}
+
+///|
+test "markdown ir: Block adapter matches direct parse for current subset mixture" {
+  assert_markdown_ir_block_matches_direct_parse(current_parser_subset_source())
+}
+
+///|
+test "markdown ir: preserve rewrite keeps source slices" {
+  let source = "# Title\nParagraph text\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(@ir.preserve_rewrite(ir, source), content=source)
+  match ir.children() {
+    [heading, paragraph] => {
+      inspect(@ir.preserve_rewrite(heading, source), content="# Title\n")
+      inspect(
+        @ir.preserve_rewrite(paragraph, source),
+        content="Paragraph text\n",
+      )
+    }
+    _ => inspect("unexpected child count", content="heading and paragraph")
+  }
+}
+
+///|
+test "markdown ir: preserve rewrite round-trips code block" {
+  let source = "```moonbit\nlet x = 1\n```\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(@ir.preserve_rewrite(ir, source), content=source)
+}
+
+///|
+fn local_code_block_content_rewrite(
+  source : String,
+  replacement_text : String,
+) -> String raise {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [code_block, ..] =>
+      match code_block.content_origin() {
+        Some(origin) =>
+          @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=origin,
+            replacement_text~,
+          )
+        None => {
+          inspect("missing", content="code block content origin")
+          ""
+        }
+      }
+    [] => {
+      inspect("unexpected child count", content="code block")
+      ""
+    }
+  }
+}
+
+///|
+fn assert_local_code_block_content_rewrite(
+  source : String,
+  replacement_text : String,
+  expected : String,
+) -> String raise {
+  let result = local_code_block_content_rewrite(source, replacement_text)
+  inspect(result, content=expected)
+  result
+}
+
+///|
+test "markdown ir: local transform rewrites code block content origin" {
+  let _ = assert_local_code_block_content_rewrite(
+    "```moonbit\nlet x = 1\n```\n", "let y = 2", "```moonbit\nlet y = 2\n```\n",
+  )
+}
+
+///|
+test "markdown ir: local transform preserves tilde code fence" {
+  let _ = assert_local_code_block_content_rewrite(
+    "~~~moonbit\nlet x = 1\n~~~\n", "let y = 2", "~~~moonbit\nlet y = 2\n~~~\n",
+  )
+}
+
+///|
+test "markdown ir: local transform preserves indented tilde close fence" {
+  let _ = assert_local_code_block_content_rewrite(
+    "~~~\nold\n  ~~~\n", "new", "~~~\nnew\n  ~~~\n",
+  )
+}
+
+///|
+test "markdown ir: local transform preserves wider code fence" {
+  let _ = assert_local_code_block_content_rewrite(
+    "````moonbit\nlet x = 1\n````\n", "let y = 2", "````moonbit\nlet y = 2\n````\n",
+  )
+}
+
+///|
+test "markdown ir: local transform widens code fence for backticks" {
+  let result = assert_local_code_block_content_rewrite(
+    "```\nold code\n```\n", "line\n```\nline", "````\nline\n```\nline\n````\n",
+  )
+  inspect(
+    @markdown.parse(
+      result,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+    content=(
+      #|<pre><code>line
+      #|```
+      #|line
+      #|</code></pre>
+      #|
+    ),
+  )
+}
+
+///|
+test "markdown ir: local transform preserves unclosed code fence" {
+  let result = assert_local_code_block_content_rewrite(
+    "```\nold\n", "new", "```\nnew\n",
+  )
+  inspect(
+    @markdown.parse(
+      result,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+    content=(
+      #|<pre><code>new
+      #|</code></pre>
+      #|
+    ),
+  )
+}
+
+///|
+test "markdown ir: local transform widens unclosed code fence" {
+  let result = assert_local_code_block_content_rewrite(
+    "```\nold\n", "line\n```\nline", "````\nline\n```\nline\n",
+  )
+  inspect(
+    @markdown.parse(
+      result,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+    content=(
+      #|<pre><code>line
+      #|```
+      #|line
+      #|</code></pre>
+      #|
+    ),
+  )
+}
+
+///|
+test "markdown ir: local transform preserves code fence separator" {
+  let _ = assert_local_code_block_content_rewrite(
+    "```\nold\n```\n\nNext\n", "new", "```\nnew\n```\n\nNext\n",
+  )
+}
+
+///|
+test "markdown ir: local transform preserves CRLF code fence" {
+  let _ = assert_local_code_block_content_rewrite(
+    "```\r\nold\r\n```\r\n", "new", "```\r\nnew\r\n```\r\n",
+  )
+}
+
+///|
+test "markdown ir: local transform rewrites empty closed code fence" {
+  let source = "```\n```\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [code_block] =>
+      match code_block.content_origin() {
+        Some(origin) => {
+          inspect(origin.start, content="4")
+          inspect(origin.end, content="4")
+          let result = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=origin,
+            replacement_text="new",
+          )
+          inspect(result, content="```\nnew\n```\n")
+          inspect(
+            @markdown.parse(
+              result,
+              source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+            ).html(),
+            content=(
+              #|<pre><code>new
+              #|</code></pre>
+              #|
+            ),
+          )
+        }
+        None => inspect("missing", content="code block content origin")
+      }
+    _ => inspect("unexpected child count", content="one code block")
+  }
+}
+
+///|
+test "markdown ir: local transform rewrites empty unclosed code fence" {
+  let source = "```\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [code_block] =>
+      match code_block.content_origin() {
+        Some(origin) => {
+          inspect(origin.start, content="4")
+          inspect(origin.end, content="4")
+          let result = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=origin,
+            replacement_text="new",
+          )
+          inspect(result, content="```\nnew\n")
+          inspect(
+            @markdown.parse(
+              result,
+              source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+            ).html(),
+            content=(
+              #|<pre><code>new
+              #|</code></pre>
+              #|
+            ),
+          )
+        }
+        None => inspect("missing", content="code block content origin")
+      }
+    _ => inspect("unexpected child count", content="one code block")
+  }
+}
+
+///|
+test "markdown ir: local transform rewrites empty EOF code fence" {
+  let source = "```"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [code_block] =>
+      match code_block.content_origin() {
+        Some(origin) => {
+          inspect(origin.start, content="3")
+          inspect(origin.end, content="3")
+          let result = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=origin,
+            replacement_text="new",
+          )
+          inspect(result, content="```\nnew\n")
+          inspect(
+            @markdown.parse(
+              result,
+              source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+            ).html(),
+            content=(
+              #|<pre><code>new
+              #|</code></pre>
+              #|
+            ),
+          )
+        }
+        None => inspect("missing", content="code block content origin")
+      }
+    _ => inspect("unexpected child count", content="one code block")
+  }
+}
+
+///|
+test "markdown ir: empty code fence rewrite preserves replacement trailing newline" {
+  let result = assert_local_code_block_content_rewrite(
+    "```\n```\n", "new\n", "```\nnew\n\n```\n",
+  )
+  inspect(
+    @markdown.parse(
+      result,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+    content=(
+      #|<pre><code>new
+      #|
+      #|</code></pre>
+      #|
+    ),
+  )
+}
+
+///|
+test "markdown ir: unclosed EOF code fence preserves replacement trailing newline" {
+  let result = assert_local_code_block_content_rewrite(
+    "```\nold", "new\n", "```\nnew\n\n",
+  )
+  inspect(
+    @markdown.parse(
+      result,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+    content=(
+      #|<pre><code>new
+      #|
+      #|</code></pre>
+      #|
+    ),
+  )
+}
+
+///|
+test "markdown ir: local transform rewrites code block full origin" {
+  let source = "```\nold code\n```\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [code_block] => {
+      let result = @ir.local_transform_rewrite(
+        ir,
+        source,
+        target_origin=code_block.origin(),
+        replacement_text="Replaced\n",
+      )
+      inspect(result, content="Replaced\n")
+    }
+    _ => inspect("unexpected child count", content="one code block")
+  }
+}
+
+///|
+test "markdown ir: local transform sibling preserves code block" {
+  let source = "Para.\n\n```\ncode here\n```\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph, _] =>
+      match paragraph.content_origin() {
+        Some(origin) => {
+          let result = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=origin,
+            replacement_text="Changed.",
+          )
+          inspect(result, content="Changed.\n\n```\ncode here\n```\n")
+        }
+        None => inspect("missing", content="paragraph content origin")
+      }
+    _ => inspect("unexpected child count", content="paragraph and code block")
+  }
+}
+
+///|
+test "markdown ir: unmatched inline delimiters adapt to text" {
+  let source = "Hello *\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let block = @ir.to_html(ir)
+  inspect(
+    block,
+    content=(
+      #|<p>Hello *</p>
+      #|
+    ),
+  )
+  assert_eq(
+    block,
+    @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [text] => {
+          inspect(ir_kind_tag(text), content="Text")
+          inspect(origin_source(source, text.origin()), content="Hello *")
+        }
+        _ => inspect("unexpected", content="one literal text child")
+      }
+    _ => inspect("unexpected", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform splices changed text" {
+  let source = "# Title\nParagraph text\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [_, paragraph] =>
+      match paragraph.children() {
+        [text] => {
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=text.origin(),
+            replacement_text="Changed text",
+          )
+          inspect(local_rewrite, content="# Title\nChanged text\n")
+        }
+        _ => inspect("unexpected paragraph children", content="one text")
+      }
+    _ => inspect("unexpected child count", content="heading and paragraph")
+  }
+}
+
+///|
+test "markdown ir: Block adapter normalizes paragraph soft breaks" {
+  assert_markdown_ir_block_matches_direct_parse("a\nb\nc\n")
+}
+
+///|
+test "markdown ir: Block adapter matches nested inline soft breaks" {
+  assert_markdown_ir_block_matches_direct_parse("**bold\ntext**\n")
+  assert_markdown_ir_block_matches_direct_parse("*italic\ntext*\n")
+  assert_markdown_ir_block_matches_direct_parse("[link\ntext](target)\n")
+}
+
+///|
+test "markdown ir: canonical format preserves hard breaks" {
+  let source = "aaa     \nbbb     \n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let canonical = @ir.canonical_format(ir)
+  inspect(canonical, content="aaa     \nbbb")
+  inspect(
+    @ir.to_html(ir),
+    content=(
+      #|<p>aaa<br />
+      #|bbb</p>
+      #|
+    ),
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [_, hard_break, _] => {
+          inspect(ir_kind_tag(hard_break), content="HardBreak")
+          inspect(origin_source(source, hard_break.origin()), content="     \n")
+        }
+        _ => inspect("unexpected paragraph children", content="hard break")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+  let reparsed = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    canonical,
+  )
+  inspect(@ir.to_html(reparsed), content="<p>aaa<br />\nbbb</p>\n")
+  inspect(@ir.canonical_format(reparsed), content=canonical)
+}
+
+///|
+test "markdown ir: inline delimiter close flushes pending breaks" {
+  let strong_hard = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "**foo  \nbar**\n",
+  )
+  inspect(
+    @ir.to_html(strong_hard),
+    content="<p><strong>foo<br />\nbar</strong></p>\n",
+  )
+  inspect(@ir.canonical_format(strong_hard), content="**foo  \nbar**")
+  inspect(
+    @ir.to_html(strong_hard),
+    content=(
+      #|<p><strong>foo<br />
+      #|bar</strong></p>
+      #|
+    ),
+  )
+  inspect(
+    @ir.to_html(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        "**foo\nbar**\n",
+      ),
+    ),
+    content="<p><strong>foo\nbar</strong></p>\n",
+  )
+}
+
+///|
+test "markdown ir: local transform renders paragraph soft breaks" {
+  let source = "line one\nline two\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [text_before, _softbreak, _text_after] => {
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=text_before.origin(),
+            replacement_text="first line",
+          )
+          inspect(local_rewrite, content="first line\nline two\n")
+        }
+        _ =>
+          inspect("unexpected paragraph children", content="three text nodes")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform rewrites link destination origin" {
+  let source = "[label](old)\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [link] =>
+          match link.destination_origin() {
+            Some(origin) => {
+              let local_rewrite = @ir.local_transform_rewrite(
+                ir,
+                source,
+                target_origin=origin,
+                replacement_text="new",
+              )
+              inspect(local_rewrite, content="[label](new)\n")
+            }
+            None => inspect("missing", content="link destination origin")
+          }
+        _ => inspect("unexpected paragraph children", content="link")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: link label origin excludes brackets" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "[label](old)\n",
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [link] =>
+          match link.label_origin() {
+            Some(origin) => {
+              inspect(origin.start, content="1")
+              inspect(origin.end, content="6")
+            }
+            None => inspect("missing", content="link label origin")
+          }
+        _ => inspect("unexpected paragraph children", content="link")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: formatted link label origin includes delimiters" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "[**label**](old)\n",
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [link] =>
+          match link.label_origin() {
+            Some(origin) => {
+              inspect(origin.start, content="1")
+              inspect(origin.end, content="10")
+            }
+            None => inspect("missing", content="formatted link label origin")
+          }
+        _ => inspect("unexpected paragraph children", content="link")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform rewrites inline code content origin" {
+  let source = "`code`\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [inline_code] =>
+          match inline_code.content_origin() {
+            Some(origin) => {
+              let local_rewrite = @ir.local_transform_rewrite(
+                ir,
+                source,
+                target_origin=origin,
+                replacement_text="`",
+              )
+              inspect(local_rewrite, content="`` ` ``\n")
+              inspect(
+                @ir.local_transform_rewrite(
+                  ir,
+                  source,
+                  target_origin=origin,
+                  replacement_text="",
+                ),
+                content="\n",
+              )
+            }
+            None => inspect("missing", content="inline code content origin")
+          }
+        _ => inspect("unexpected paragraph children", content="inline code")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform preserves noncanonical inline code sibling" {
+  let source = "`` foo ` bar ``old\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [_inline_code, text] => {
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=text.origin(),
+            replacement_text="new",
+          )
+          inspect(local_rewrite, content="`` foo ` bar ``new\n")
+          inspect(
+            @ir.to_mdast_json(
+              markdown_ir_from_source(
+                @diagnostic.SourceId("markdown-ir-test-document"),
+                local_rewrite,
+              ),
+            ).stringify(),
+            content=@ir.to_mdast_json(
+              markdown_ir_from_source(
+                @diagnostic.SourceId("markdown-ir-test-document"),
+                "`` foo ` bar ``new\n",
+              ),
+            ).stringify(),
+          )
+        }
+        _ =>
+          inspect(
+            "unexpected paragraph children",
+            content="inline code and text",
+          )
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform rewrites container content origins" {
+  let source = "# Old\n\nHello **world**\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [heading, paragraph] => {
+      match heading.content_origin() {
+        Some(origin) =>
+          inspect(
+            @ir.local_transform_rewrite(
+              ir,
+              source,
+              target_origin=origin,
+              replacement_text="New",
+            ),
+            content="# New\n\nHello **world**\n",
+          )
+        None => inspect("missing", content="heading content origin")
+      }
+      match paragraph.content_origin() {
+        Some(origin) =>
+          inspect(
+            @ir.local_transform_rewrite(
+              ir,
+              source,
+              target_origin=origin,
+              replacement_text="Changed",
+            ),
+            content="# Old\n\nChanged\n",
+          )
+        None => inspect("missing", content="paragraph content origin")
+      }
+    }
+    _ => inspect("unexpected child count", content="heading and paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform rewrites full node origins" {
+  let source = "# Old\n\nParagraph\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [heading, _] => {
+      let local_rewrite = @ir.local_transform_rewrite(
+        ir,
+        source,
+        target_origin=heading.origin(),
+        replacement_text="Replacement\n",
+      )
+      inspect(local_rewrite, content="Replacement\n\nParagraph\n")
+    }
+    _ => inspect("unexpected child count", content="heading and paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform preserves inline container siblings" {
+  let source = "Hello **world** tail\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [text, _, _] => {
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=text.origin(),
+            replacement_text="Hi ",
+          )
+          inspect(local_rewrite, content="Hi **world** tail\n")
+        }
+        _ => inspect("unexpected paragraph children", content="text bold text")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform preserves escaped text sibling" {
+  let source = "\\*literal* and **old**\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [escaped, bold] => {
+          match ir_text_value(escaped) {
+            Some(value) => inspect(value, content="*literal* and ")
+            None => inspect("missing", content="decoded escaped sibling")
+          }
+          inspect(
+            origin_source(source, escaped.origin()),
+            content="\\*literal* and ",
+          )
+          match bold.children() {
+            [old_text] => {
+              let local_rewrite = @ir.local_transform_rewrite(
+                ir,
+                source,
+                target_origin=old_text.origin(),
+                replacement_text="new",
+              )
+              inspect(local_rewrite, content="\\*literal* and **new**\n")
+            }
+            _ => inspect("unexpected bold children", content="one text")
+          }
+        }
+        _ => inspect("unexpected paragraph children", content="text then bold")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform preserves underscore emphasis delimiters" {
+  for case in [("_old_\n", "_new_\n"), ("__old__\n", "__new__\n")] {
+    let (source, expected) = case
+    let ir = markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    )
+    match ir.children() {
+      [paragraph] =>
+        match paragraph.children() {
+          [emphasis] =>
+            match emphasis.children() {
+              [old_text] => {
+                let local_rewrite = @ir.local_transform_rewrite(
+                  ir,
+                  source,
+                  target_origin=old_text.origin(),
+                  replacement_text="new",
+                )
+                inspect(local_rewrite, content=expected)
+              }
+              _ => inspect("unexpected emphasis children", content="one text")
+            }
+          _ => inspect("unexpected paragraph children", content="one emphasis")
+        }
+      _ => inspect("unexpected child count", content="one paragraph")
+    }
+  }
+}
+
+///|
+test "markdown ir: local transform preserves CRLF block ending" {
+  let source = "# Old\r\nParagraph\r\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [_, paragraph] =>
+      match paragraph.content_origin() {
+        Some(origin) => {
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=origin,
+            replacement_text="Changed",
+          )
+          inspect(local_rewrite, content="# Old\r\nChanged\r\n")
+        }
+        None => inspect("missing", content="paragraph content origin")
+      }
+    _ => inspect("unexpected child count", content="heading and paragraph")
+  }
+}
+
+///|
+test "markdown ir: canonical formatter renders inline containers" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "Hello **world** and [link](u(1))\n",
+  )
+  inspect(@ir.canonical_format(ir), content="Hello **world** and [link](u(1))")
+}
+
+///|
+test "markdown ir: checked canonical formatter preserves literal marker semantics" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "\\*a\\*\n",
+  )
+  let formatted = @ir.canonical_format(ir)
+  assert_eq(formatted, "\\*a\\*")
+  let reparsed = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    formatted,
+  )
+  assert_eq(
+    @ir.to_mdast_json(reparsed).stringify(),
+    @ir.to_mdast_json(ir).stringify(),
+  )
+}
+
+///|
+fn assert_checked_canonical_round_trip(source : String) -> String raise {
+  let intended = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let formatted = @ir.canonical_format(intended)
+  let reparsed = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    formatted,
+  )
+  assert_eq(@ir.to_html(reparsed), @ir.to_html(intended))
+  assert_eq(@ir.canonical_format(reparsed), formatted)
+  formatted
+}
+
+///|
+test "markdown ir: checked canonical formatter covers delimiter interactions" {
+  let sources = [
+    "x*_a_*\n", "_a_*b*\n", "***a*** and __b *c*__\n", "*foo**bar*\n", "\\*odd\\* and \\\\*even*\n",
+    "[\\*literal\\*](u) and `*code*`\n", "。_a_→*b*😈\n", "[a](u \"x\\\"y\")\n",
+  ]
+  for source in sources {
+    ignore(assert_checked_canonical_round_trip(source))
+  }
+}
+
+///|
+test "markdown ir: checked canonical formatter validates block context" {
+  let formatted = assert_checked_canonical_round_trip("\\-\\-\\-\n")
+  assert_eq(formatted, "\\-\\-\\-")
+  assert_eq(
+    @markdown.parse(
+      formatted,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+    "<p>---</p>\n",
+  )
+}
+
+///|
+test "markdown ir: canonical formatter requires a Document root" {
+  let document = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "plain\n",
+  )
+  match document.children() {
+    [paragraph] => {
+      let result : Result[String, @ir.CanonicalFormatFailure] = Ok(
+        @ir.canonical_format(paragraph),
+      ) catch {
+        err => Err(err)
+      }
+      assert_true(result is Err(@ir.CanonicalFormatFailure::ExpectedDocument))
+    }
+    _ => fail("expected one paragraph")
+  }
+}
+
+///|
+test "markdown ir: canonical formatter rejects opaque input" {
+  let document = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "[text](url\n",
+  )
+  try @ir.canonical_format(document) catch {
+    @ir.CanonicalFormatFailure::OpaqueNode(Raw, Some(_)) => ()
+    other => fail("expected opaque rejection, got " + @debug.to_string(other))
+  } noraise {
+    formatted =>
+      fail("expected opaque rejection, got " + @debug.to_string(formatted))
+  }
+}
+
+///|
+test "markdown ir: canonical code fence exceeds content backtick run" {
+  let formatted = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      "````\n```\n````\n",
+    ),
+  )
+  inspect(formatted, content="````\n```\n````")
+  inspect(
+    @markdown.parse(
+      formatted,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+    content=(
+      #|<pre><code>```
+      #|</code></pre>
+      #|
+    ),
+  )
+}
+
+///|
+test "markdown ir: canonical inline code protects interior backticks" {
+  let source = "``foo ` bar``\n"
+  let canonical = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
+  )
+  inspect(canonical, content="``foo ` bar``")
+  inspect(
+    @ir.to_mdast_json(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        canonical,
+      ),
+    ).stringify(),
+    content=@ir.to_mdast_json(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        source,
+      ),
+    ).stringify(),
+  )
+}
+
+///|
+test "markdown ir: canonical inline code preserves boundary spaces around backticks" {
+  let source = "``  `  ``\n"
+  let canonical = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
+  )
+  inspect(canonical, content="``  `  ``")
+  inspect(
+    @ir.to_mdast_json(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        canonical,
+      ),
+    ).stringify(),
+    content=@ir.to_mdast_json(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        source,
+      ),
+    ).stringify(),
+  )
+}
+
+///|
+test "markdown ir: canonical inline code keeps all and one-sided spaces" {
+  let source = "`  ` ``  foo `` `` foo  ``\n"
+  let canonical = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
+  )
+  inspect(canonical, content="`  ` ` foo` `foo `")
+  inspect(
+    @ir.to_mdast_json(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        canonical,
+      ),
+    ).stringify(),
+    content=@ir.to_mdast_json(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        source,
+      ),
+    ).stringify(),
+  )
+}
+
+///|
+test "markdown ir: canonical inline code protects edge and maximal runs" {
+  let source = "`` `foo `` `` foo` `` ```foo `` bar```\n"
+  let canonical = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
+  )
+  inspect(canonical, content="`` `foo `` `` foo` `` ```foo `` bar```")
+  inspect(
+    @ir.to_mdast_json(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        canonical,
+      ),
+    ).stringify(),
+    content=@ir.to_mdast_json(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        source,
+      ),
+    ).stringify(),
+  )
+}
+
+///|
+test "markdown ir: canonical format preserves code block info string" {
+  let formatted = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      "```moonbit\nlet x = 1\n```\n",
+    ),
+  )
+  inspect(formatted, content="```moonbit\nlet x = 1\n```")
+  inspect(
+    @markdown.parse(
+      formatted,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+    content=(
+      #|<pre><code class="language-moonbit">let x = 1
+      #|</code></pre>
+      #|
+    ),
+  )
+}
+
+///|
+test "markdown ir: rewrite modes are distinguishable" {
+  let source = "# Title\nParagraph text\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let preserve = @ir.preserve_rewrite(ir, source)
+  let canonical = @ir.canonical_format(ir)
+  match ir.children() {
+    [_, paragraph] =>
+      match paragraph.children() {
+        [text] => {
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=text.origin(),
+            replacement_text="Changed text",
+          )
+          inspect(preserve, content="# Title\nParagraph text\n")
+          inspect(local_rewrite, content="# Title\nChanged text\n")
+          inspect(canonical, content="# Title\n\nParagraph text")
+          inspect(preserve != local_rewrite, content="true")
+          inspect(local_rewrite != canonical, content="true")
+        }
+        _ => inspect("unexpected paragraph children", content="one text")
+      }
+    _ => inspect("unexpected child count", content="heading and paragraph")
+  }
+}
+
+///|
+test "markdown ir: Inline adapter renders raw children as text" {
+  let source = "[text](url\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let html = @ir.to_html(ir)
+  assert_eq(
+    html,
+    @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-ir-test-document"),
+    ).html(),
+  )
+  assert_eq(html, "<p>[text](url</p>\n")
+}
+
+///|
+test "markdown ir: canonical formatter preserves recovered source text" {
+  let source = "Hello *\n"
+  let formatted = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    ),
+  )
+  inspect(formatted, content="Hello *")
+}
+
+///|
+test "markdown ir: preserve rewrite keeps unresolved bracket text" {
+  let source = "[unclosed\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(@ir.preserve_rewrite(ir, source), content=source)
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [opener, text] => {
+          assert_false(ir_is_recovered(opener))
+          inspect(origin_source(source, opener.origin()), content="[")
+          inspect(origin_source(source, text.origin()), content="unclosed")
+        }
+        _ => inspect("unexpected", content="literal opener plus text")
+      }
+    _ => inspect("unexpected", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform replaces unresolved bracket text" {
+  let source = "[unclosed\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [opener, _] => {
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=opener.origin(),
+            replacement_text="world",
+          )
+          inspect(local_rewrite, content="worldunclosed\n")
+        }
+        _ => inspect("unexpected", content="literal opener plus text")
+      }
+    _ => inspect("unexpected", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: preserve rewrite round-trips valid link" {
+  let source = "[text](url)\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(@ir.preserve_rewrite(ir, source), content=source)
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [link] =>
+          inspect(@ir.preserve_rewrite(link, source), content="[text](url)")
+        _ => inspect("unexpected paragraph children", content="link")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform rewrites link label" {
+  let source = "[old](url)\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [link] =>
+          match link.children() {
+            [text] => {
+              let local_rewrite = @ir.local_transform_rewrite(
+                ir,
+                source,
+                target_origin=text.origin(),
+                replacement_text="new",
+              )
+              inspect(local_rewrite, content="[new](url)\n")
+            }
+            _ => inspect("unexpected link children", content="text")
+          }
+        _ => inspect("unexpected paragraph children", content="link")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform preserves sibling link" {
+  let source = "Hello [link](url) world\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [text, link, _] => {
+          inspect(ir_kind_tag(link), content="Link")
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=text.origin(),
+            replacement_text="Hi ",
+          )
+          inspect(local_rewrite, content="Hi [link](url) world\n")
+        }
+        _ => inspect("unexpected paragraph children", content="text link text")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform replaces raw delimiter in malformed link" {
+  let source = "[text](\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [_, _, raw_bracket, _] if ir_is_raw(raw_bracket) => {
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=raw_bracket.origin(),
+            replacement_text="X",
+          )
+          inspect(local_rewrite, content="[textX(\n")
+        }
+        _ =>
+          inspect(
+            "unexpected paragraph children",
+            content="recovered text raw raw",
+          )
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: local transform replaces literal prefix in malformed link" {
+  let source = "[text](\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [opener, _, _, _] if !ir_is_recovered(opener) => {
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=opener.origin(),
+            replacement_text="R",
+          )
+          inspect(local_rewrite, content="Rtext](\n")
+        }
+        _ =>
+          inspect(
+            "unexpected paragraph children",
+            content="recovered text raw raw",
+          )
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: canonical formatter renders rich and multiple links" {
+  let bold_link = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "[**bold** text](url)",
+  )
+  match bold_link.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [link] => {
+          inspect(ir_kind_tag(link), content="Link")
+          match link.children() {
+            [bold, text] => {
+              inspect(ir_kind_tag(bold), content="Bold")
+              match ir_text_value(text) {
+                Some(value) => inspect(value, content=" text")
+                None => inspect("missing", content="text value")
+              }
+            }
+            _ => inspect("unexpected link children", content="bold text")
+          }
+        }
+        _ => inspect("unexpected paragraph children", content="link")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+  inspect(@ir.canonical_format(bold_link), content="[**bold** text](url)")
+
+  let code_link = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "[`code` here](url)",
+  )
+  match code_link.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [link] => {
+          inspect(ir_kind_tag(link), content="Link")
+          match link.children() {
+            [inline_code, text] => {
+              inspect(ir_kind_tag(inline_code), content="InlineCode")
+              match ir_text_value(text) {
+                Some(value) => inspect(value, content=" here")
+                None => inspect("missing", content="text value")
+              }
+            }
+            _ => inspect("unexpected link children", content="inline-code text")
+          }
+        }
+        _ => inspect("unexpected paragraph children", content="link")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+  inspect(@ir.canonical_format(code_link), content="[`code` here](url)")
+
+  let multiple_links = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "[a](u1) and [b](u2)\n",
+  )
+  match multiple_links.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [first, text, second] => {
+          inspect(ir_kind_tag(first), content="Link")
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content=" and ")
+            None => inspect("missing", content="text value")
+          }
+          inspect(ir_kind_tag(second), content="Link")
+        }
+        _ => inspect("unexpected paragraph children", content="link text link")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+  inspect(@ir.canonical_format(multiple_links), content="[a](u1) and [b](u2)")
+}
+
+///|
+test "markdown ir: heading preserve rewrite keeps source slices" {
+  let source = "### Deep\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(@ir.preserve_rewrite(ir, source), content=source)
+  match ir.children() {
+    [heading] =>
+      inspect(
+        @ir.preserve_rewrite(heading, source),
+        content=origin_source(source, heading.origin()),
+      )
+    _ => inspect("unexpected child count", content="one heading")
+  }
+}
+
+///|
+test "markdown ir: heading canonical format keeps ATX depth" {
+  inspect(
+    @ir.canonical_format(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        "### Deep\n",
+      ),
+    ),
+    content="### Deep",
+  )
+  inspect(
+    @ir.canonical_format(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        "# Shallow\n",
+      ),
+    ),
+    content="# Shallow",
+  )
+}
+
+///|
+test "markdown ir: heading local transform rewrites content origin" {
+  let source = "### Old\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [heading] =>
+      match heading.content_origin() {
+        Some(origin) =>
+          inspect(
+            @ir.local_transform_rewrite(
+              ir,
+              source,
+              target_origin=origin,
+              replacement_text="New",
+            ),
+            content="### New\n",
+          )
+        None => inspect("missing", content="heading content origin")
+      }
+    _ => inspect("unexpected child count", content="one heading")
+  }
+}
+
+///|
+test "markdown ir: heading rewrite modes are distinguishable" {
+  let source = "# Title\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let preserve = @ir.preserve_rewrite(ir, source)
+  let canonical = @ir.canonical_format(ir)
+  match ir.children() {
+    [heading] =>
+      match heading.content_origin() {
+        Some(origin) => {
+          let local_rewrite = @ir.local_transform_rewrite(
+            ir,
+            source,
+            target_origin=origin,
+            replacement_text="New",
+          )
+          inspect(preserve, content="# Title\n")
+          inspect(local_rewrite, content="# New\n")
+          inspect(canonical, content="# Title")
+          inspect(preserve != local_rewrite, content="true")
+          inspect(preserve != canonical, content="true")
+          inspect(local_rewrite != canonical, content="true")
+        }
+        None => inspect("missing", content="heading content origin")
+      }
+    _ => inspect("unexpected child count", content="one heading")
+  }
+}
+
+///|
+test "markdown ir: unordered list preserve rewrite keeps source slices" {
+  let source = "- one\n- two\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(@ir.preserve_rewrite(ir, source), content=source)
+  match ir.children() {
+    [list] => {
+      inspect(
+        @ir.preserve_rewrite(list, source),
+        content=origin_source(source, list.origin()),
+      )
+      match list.children() {
+        [first, second] => {
+          inspect(
+            @ir.preserve_rewrite(first, source),
+            content=origin_source(source, first.origin()),
+          )
+          inspect(
+            @ir.preserve_rewrite(second, source),
+            content=origin_source(source, second.origin()),
+          )
+        }
+        _ => inspect("unexpected list children", content="two items")
+      }
+    }
+    _ => inspect("unexpected child count", content="one list")
+  }
+}
+
+///|
+test "markdown ir: unordered list canonical format keeps items" {
+  let formatted = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      "- one\n- two\n",
+    ),
+  )
+  inspect(formatted, content="- one\n- two")
+  let normalized_marker_formatted = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      "* one\n* two\n",
+    ),
+  )
+  inspect(normalized_marker_formatted, content="- one\n- two")
+  inspect(
+    @ir.canonical_format(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        formatted,
+      ),
+    ),
+    content=formatted,
+  )
+
+  let boundary_formatted = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      "* one\n+ two\n",
+    ),
+  )
+  inspect(boundary_formatted, content="- one\n\n+ two")
+
+  let rich_formatted = @ir.canonical_format(
+    markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      "- **bold** item\n- `code`\n",
+    ),
+  )
+  inspect(rich_formatted, content="- **bold** item\n- `code`")
+  inspect(
+    @ir.canonical_format(
+      markdown_ir_from_source(
+        @diagnostic.SourceId("markdown-ir-test-document"),
+        rich_formatted,
+      ),
+    ),
+    content=rich_formatted,
+  )
+}
+
+///|
+test "markdown ir: unordered list local transform and modes are distinguishable" {
+  let source = "- old\n- two\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  let preserve = @ir.preserve_rewrite(ir, source)
+  let canonical = @ir.canonical_format(ir)
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [first, _] =>
+          match first.content_origin() {
+            Some(origin) => {
+              let local_rewrite = @ir.local_transform_rewrite(
+                ir,
+                source,
+                target_origin=origin,
+                replacement_text="new",
+              )
+              inspect(preserve, content="- old\n- two\n")
+              inspect(local_rewrite, content="- new\n- two\n")
+              inspect(canonical, content="- old\n- two")
+              inspect(preserve != local_rewrite, content="true")
+              inspect(preserve != canonical, content="true")
+              inspect(local_rewrite != canonical, content="true")
+            }
+            None => inspect("missing", content="list item content origin")
+          }
+        _ => inspect("unexpected list children", content="two items")
+      }
+    _ => inspect("unexpected child count", content="one list")
+  }
+}
+
+///|
+test "markdown ir: nested unordered list rewrites preserve flow children" {
+  let source = "- parent\n  - child\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(@ir.preserve_rewrite(ir, source), content=source)
+  inspect(@ir.canonical_format(ir), content="- parent\n  - child")
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [item] =>
+          match item.content_origin() {
+            Some(parent_origin) => {
+              let parent_rewrite = @ir.local_transform_rewrite(
+                ir,
+                source,
+                target_origin=parent_origin,
+                replacement_text="grown",
+              )
+              inspect(parent_rewrite, content="- grown\n  - child\n")
+              match item.children() {
+                [_, nested] =>
+                  match nested.children() {
+                    [nested_item] =>
+                      match nested_item.content_origin() {
+                        Some(child_origin) => {
+                          let child_rewrite = @ir.local_transform_rewrite(
+                            ir,
+                            source,
+                            target_origin=child_origin,
+                            replacement_text="kid",
+                          )
+                          inspect(child_rewrite, content="- parent\n  - kid\n")
+                        }
+                        None => inspect("missing", content="child origin")
+                      }
+                    _ => inspect("unexpected", content="nested item")
+                  }
+                _ => inspect("unexpected", content="paragraph and nested list")
+              }
+            }
+            None => inspect("missing", content="parent origin")
+          }
+        _ => inspect("unexpected", content="one item")
+      }
+    _ => inspect("unexpected", content="one list")
+  }
+}
+
+///|
+test "markdown ir: ordered list local transform preserves marker source" {
+  let source = "01. old\n02. two\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [first, _] =>
+          match first.content_origin() {
+            Some(origin) => {
+              let local_rewrite = @ir.local_transform_rewrite(
+                ir,
+                source,
+                target_origin=origin,
+                replacement_text="new",
+              )
+              inspect(local_rewrite, content="01. new\n02. two\n")
+            }
+            None => inspect("missing", content="list item content origin")
+          }
+        _ => inspect("unexpected list children", content="two items")
+      }
+    _ => inspect("unexpected child count", content="one list")
+  }
+}
+
+///|
+test "markdown ir: unmatched maximal backtick run remains literal text" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "``unclosed\n",
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"``unclosed"}]}]}
+    ),
+  )
+}
+
+///|
+test "markdown ir: escaped literal backtick spans token boundaries" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "\\`\n",
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"`"}]}]}
+    ),
+  )
+}
+
+///|
+test "markdown ir: escaped literal backtick joins adjacent text" {
+  let source = "\\`literal\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [text] => {
+          match ir_text_value(text) {
+            Some(value) => inspect(value, content="`literal")
+            None => inspect("missing", content="text value")
+          }
+          inspect(origin_source(source, text.origin()), content="\\`literal")
+        }
+        _ => inspect(paragraph.children().length(), content="one text child")
+      }
+    _ => inspect(ir.children().length(), content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: code spans normalize line endings and boundaries" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "` a\nb `\n",
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"inlineCode","value":"a b"}]}]}
+    ),
+  )
+}
+
+///|
+test "markdown ir: code spans normalize CRLF and carriage returns" {
+  for source in ["`a\r\nb`\n", "`a\rb`\n"] {
+    let ir = markdown_ir_from_source(
+      @diagnostic.SourceId("markdown-ir-test-document"),
+      source,
+    )
+    inspect(
+      @ir.to_mdast_json(ir).stringify(),
+      content=(
+        #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"inlineCode","value":"a b"}]}]}
+      ),
+    )
+  }
+}
+
+///|
+test "markdown ir: code spans retain root indentation and content origin" {
+  let source = "`a\n  b`\n"
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    source,
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"inlineCode","value":"a   b"}]}]}
+    ),
+  )
+  match ir.children() {
+    [paragraph] =>
+      match paragraph.children() {
+        [inline_code] =>
+          match inline_code.content_origin() {
+            Some(origin) =>
+              inspect(origin_source(source, origin), content="a\n  b")
+            None => inspect("missing", content="inline code content origin")
+          }
+        _ => inspect("unexpected paragraph children", content="inline code")
+      }
+    _ => inspect("unexpected child count", content="one paragraph")
+  }
+}
+
+///|
+test "markdown ir: code spans retain excess list continuation indentation" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "- `a\n    b`\n",
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"inlineCode","value":"a   b"}]}]}]}]}
+    ),
+  )
+}
+
+///|
+test "markdown ir: code spans crossing a block quote have no content origin" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "> `a\n> b`\n",
+  )
+  match ir.children() {
+    [quote] =>
+      match quote.children() {
+        [paragraph] =>
+          match paragraph.children() {
+            [inline_code] =>
+              inspect(inline_code.content_origin() is None, content="true")
+            _ => inspect("unexpected paragraph children", content="inline code")
+          }
+        _ => inspect("unexpected quote children", content="paragraph")
+      }
+    _ => inspect("unexpected root children", content="block quote")
+  }
+}
+
+///|
+test "markdown ir: code spans crossing a list continuation have no content origin" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "- `a\n  b`\n",
+  )
+  match ir.children() {
+    [list] =>
+      match list.children() {
+        [item] =>
+          match item.children() {
+            [paragraph] =>
+              match paragraph.children() {
+                [inline_code] =>
+                  inspect(inline_code.content_origin() is None, content="true")
+                _ =>
+                  inspect(
+                    "unexpected paragraph children",
+                    content="inline code",
+                  )
+              }
+            _ => inspect("unexpected list item children", content="paragraph")
+          }
+        _ => inspect("unexpected list children", content="list item")
+      }
+    _ => inspect("unexpected root children", content="list")
+  }
+}
+
+///|
+test "markdown ir: link label retains escaped literal backtick" {
+  let ir = markdown_ir_from_source(
+    @diagnostic.SourceId("markdown-ir-test-document"),
+    "[\\`literal](/)\n",
+  )
+  inspect(
+    @ir.to_mdast_json(ir).stringify(),
+    content=(
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"link","url":"/","children":[{"type":"text","value":"`literal"}]}]}]}
+    ),
+  )
+}

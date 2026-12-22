@@ -1,0 +1,41 @@
+#!/bin/sh
+# Pre-push: run `moon fmt --check` for every first-party module touched by the push.
+set -e
+
+ROOT=$(git rev-parse --show-toplevel)
+CHANGED=$(git diff --name-only @{upstream}...HEAD 2>/dev/null || git diff --name-only HEAD~1..HEAD)
+
+# Discover unique first-party module directories (nearest ancestor with moon.mod, excluding vendor/).
+TOUCHED_MODS=""
+for f in $CHANGED; do
+  case "$f" in
+    vendor/*) continue ;;
+  esac
+  dir=$(dirname "$f")
+  while [ "$dir" != "." ] && [ "$dir" != "/" ]; do
+    if [ -f "$ROOT/$dir/moon.mod" ]; then
+      case " $TOUCHED_MODS " in
+        *" $dir "*) ;;
+        *) TOUCHED_MODS="$TOUCHED_MODS $dir" ;;
+      esac
+      break
+    fi
+    dir=$(dirname "$dir")
+  done
+done
+
+if [ -z "$TOUCHED_MODS" ]; then
+  echo "[pre-push] no first-party module files changed, skipping format checks"
+  exit 0
+fi
+
+for dir in $TOUCHED_MODS; do
+  echo "[pre-push] $dir: moon fmt --check..."
+  # MOON_WORK=off scopes the check to this member only so vendored-submodule drift
+  # under vendor/ does not block local pushes.
+  (cd "$ROOT/$dir" && MOON_WORK=off moon fmt --check 2>/dev/null) || {
+    echo "[pre-push] $dir: format check FAILED. Run '(cd $dir && moon fmt)' first."
+    exit 1
+  }
+  echo "[pre-push] $dir: format OK"
+done

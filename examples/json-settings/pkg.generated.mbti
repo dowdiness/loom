@@ -1,0 +1,53 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/json-settings"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom",
+  "dowdiness/text_change",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct LiveSettings {
+  // private fields
+}
+pub fn LiveSettings::LiveSettings(String, source_id? : @diagnostic.SourceId) -> Self
+pub fn LiveSettings::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
+pub fn LiveSettings::replace_source(Self, String) -> Unit
+pub fn LiveSettings::state(Self) -> SettingsState
+
+#derive(Eq, @debug.Debug)
+pub struct Setting {
+  id : String
+  key : String
+  value : Double
+}
+pub fn Setting::Setting(id~ : String, key~ : String, value~ : Double) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct SettingsDoc {
+  // private fields
+}
+pub fn SettingsDoc::SettingsDoc(ArrayView[Setting]) -> Self
+pub fn SettingsDoc::settings(Self) -> ReadOnlyArray[Setting]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SettingsRejection {
+  Parser(@loom.DiagnosticSet)
+  Projection(ReadOnlyArray[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub enum SettingsState {
+  Current(SettingsDoc)
+  Rejected(reason~ : SettingsRejection, last_good~ : SettingsDoc?)
+}
+
+// Type aliases
+
+// Traits

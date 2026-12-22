@@ -1,0 +1,200 @@
+///|
+fn unterminated_inline_comment_workload(repeat_count : Int32) -> String {
+  let builder = StringBuilder::StringBuilder()
+  builder.write_string("x ")
+  for i = 0; i < repeat_count; i = i + 1 {
+    builder.write_string("<!--x")
+  }
+  builder.write_char('\n')
+  builder.to_string()
+}
+
+///|
+fn benchmark_unterminated_inline_comment_tokenize(
+  b : @bench.T,
+  repeat_count : Int32,
+) -> Unit {
+  let source = unterminated_inline_comment_workload(repeat_count)
+  b.bench(() => {
+    let tokens = @lexer.tokenize(source)
+    b.keep(tokens)
+  })
+}
+
+///|
+test "markdown unterminated inline comments 1024x tokenize" (b : @bench.T) {
+  benchmark_unterminated_inline_comment_tokenize(b, 1024)
+}
+
+///|
+test "markdown unterminated inline comments 4096x tokenize" (b : @bench.T) {
+  benchmark_unterminated_inline_comment_tokenize(b, 4096)
+}
+
+///|
+fn angle_free_inline_workload(repeat_count : Int32) -> String {
+  let builder = StringBuilder::StringBuilder()
+  for i = 0; i < repeat_count; i = i + 1 {
+    builder.write_string("plain *emphasis* and [link](url) ")
+  }
+  builder.write_char('\n')
+  builder.to_string()
+}
+
+///|
+test "markdown angle-free 4096x production tokenize" (b : @bench.T) {
+  let source = angle_free_inline_workload(4096)
+  b.bench(() => {
+    let tokens = @lexer.tokenize(source)
+    b.keep(tokens)
+  })
+}
+
+///|
+fn greater_than_heavy_inline_workload(repeat_count : Int32) -> String {
+  let builder = StringBuilder::StringBuilder()
+  for i = 0; i < repeat_count; i = i + 1 {
+    builder.write_string("plain text > with a marker and >> more >> ")
+  }
+  builder.write_char('\n')
+  builder.to_string()
+}
+
+///|
+// A `>`-heavy, `<`-free control: every `>` becomes a one-character Text token
+// boundary while no angle index or autolink plan is constructed. This measures
+// the unavoidable `>` boundary cost separately from semantic angle planning.
+test "markdown greater-than-heavy 4096x production tokenize" (b : @bench.T) {
+  let source = greater_than_heavy_inline_workload(4096)
+  b.bench(() => {
+    let tokens = @lexer.tokenize(source)
+    b.keep(tokens)
+  })
+}
+
+///|
+fn successful_single_line_inline_html_workload(repeat_count : Int32) -> String {
+  let builder = StringBuilder::StringBuilder()
+  for i = 0; i < repeat_count; i = i + 1 {
+    builder.write_string(
+      "prefix <a data-i=\"\{i}\" title=\"a deliberately long attribute value\">suffix</a>\n",
+    )
+  }
+  builder.to_string()
+}
+
+///|
+test "markdown successful single-line inline HTML 512x production tokenize" (
+  b : @bench.T,
+) {
+  let source = successful_single_line_inline_html_workload(512)
+  b.bench(() => {
+    let tokens = @lexer.tokenize(source)
+    b.keep(tokens)
+  })
+}
+
+///|
+fn successful_multiline_inline_html_workload(repeat_count : Int32) -> String {
+  let builder = StringBuilder::StringBuilder()
+  for i = 0; i < repeat_count; i = i + 1 {
+    builder.write_string(
+      "prefix <a data-i=\"\{i}\" title=\"line one\nline two\nline three\">suffix</a>\n",
+    )
+  }
+  builder.to_string()
+}
+
+///|
+test "markdown successful multiline inline HTML 512x production tokenize" (
+  b : @bench.T,
+) {
+  let source = successful_multiline_inline_html_workload(512)
+  b.bench(() => {
+    let tokens = @lexer.tokenize(source)
+    b.keep(tokens)
+  })
+}
+
+///|
+fn benchmark_inline_html_cst(
+  b : @bench.T,
+  source_id : @diagnostic.SourceId,
+  source : String,
+) -> Unit {
+  b.bench(() => {
+    let (cst, diagnostics) = @cst.parse(source_id, source)
+    b.keep(cst)
+    b.keep(diagnostics)
+  })
+}
+
+///|
+test "markdown successful single-line inline HTML 512x CST" (b : @bench.T) {
+  benchmark_inline_html_cst(
+    b,
+    @diagnostic.SourceId("markdown-inline-html-single-line-cst"),
+    successful_single_line_inline_html_workload(512),
+  )
+}
+
+///|
+test "markdown successful multiline inline HTML 512x CST" (b : @bench.T) {
+  benchmark_inline_html_cst(
+    b,
+    @diagnostic.SourceId("markdown-inline-html-multiline-cst"),
+    successful_multiline_inline_html_workload(512),
+  )
+}
+
+///|
+test "markdown backtick-bearing inline HTML 512x CST" (b : @bench.T) {
+  benchmark_inline_html_cst(
+    b,
+    @diagnostic.SourceId("markdown-inline-html-backtick-cst"),
+    "prefix <a title=\"`\">` suffix\n".repeat(512),
+  )
+}
+
+///|
+fn benchmark_inline_html_cst_ir(
+  b : @bench.T,
+  source_id : @diagnostic.SourceId,
+  source : String,
+) -> Unit {
+  b.bench(() => {
+    let (cst, diagnostics) = @cst.parse(source_id, source)
+    let ir = @ir.from_syntax(source_id, @seam.SyntaxNode(cst), diagnostics~)
+    b.keep(cst)
+    b.keep(ir)
+  })
+}
+
+///|
+test "markdown successful single-line inline HTML 512x CST plus IR" (
+  b : @bench.T,
+) {
+  benchmark_inline_html_cst_ir(
+    b,
+    @diagnostic.SourceId("markdown-inline-html-single-line-cst-ir"),
+    successful_single_line_inline_html_workload(512),
+  )
+}
+
+///|
+test "markdown successful multiline inline HTML 512x CST plus IR" (b : @bench.T) {
+  benchmark_inline_html_cst_ir(
+    b,
+    @diagnostic.SourceId("markdown-inline-html-multiline-cst-ir"),
+    successful_multiline_inline_html_workload(512),
+  )
+}
+
+///|
+test "markdown backtick-bearing inline HTML 512x CST plus IR" (b : @bench.T) {
+  benchmark_inline_html_cst_ir(
+    b,
+    @diagnostic.SourceId("markdown-inline-html-backtick-cst-ir"),
+    "prefix <a title=\"`\">` suffix\n".repeat(512),
+  )
+}

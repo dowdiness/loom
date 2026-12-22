@@ -1,0 +1,43 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/diagnostic_pretty"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/moji",
+  "dowdiness/pretty",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn[R : @diagnostic.SourceResolver] layout(@diagnostic.Diagnostic, R, options? : DiagnosticPrettyOptions) -> @pretty.Layout[DiagnosticStyle] raise DiagnosticPrettyError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DiagnosticPrettyError {
+  Diagnostic(@diagnostic.DiagnosticRenderError)
+  DisplayWidth(@moji.DisplayWidthError)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct DiagnosticPrettyOptions {
+  tab_width : Int32
+  ambiguous_width : @moji.AmbiguousWidth
+}
+pub fn DiagnosticPrettyOptions::DiagnosticPrettyOptions(tab_width? : Int32, ambiguous_width? : @moji.AmbiguousWidth) -> Self raise DiagnosticPrettyError
+pub impl Default for DiagnosticPrettyOptions
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticStyle {
+  Severity(@diagnostic.DiagnosticSeverity)
+  Code
+  SourceName
+  Gutter
+  Primary
+  Secondary
+  Note
+}
+
+// Type aliases
+
+// Traits

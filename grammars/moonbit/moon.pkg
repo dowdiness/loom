@@ -1,0 +1,14 @@
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/seam",
+  "dowdiness/loom",
+  "moonbitlang/core/debug",
+  "moonbitlang/lexer",
+  "moonbitlang/lexer/tokens",
+}
+
+import {
+  "dowdiness/text_change",
+  "moonbitlang/parser",
+  "moonbitlang/parser/syntax",
+} for "test"

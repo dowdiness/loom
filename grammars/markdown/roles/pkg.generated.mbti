@@ -1,0 +1,46 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/markdown/roles"
+
+import {
+  "dowdiness/seam",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn export_json(ArrayView[RoleSpan]) -> @json.Json
+
+pub fn project(@seam.SyntaxNode) -> ReadOnlyArray[RoleSpan]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Role {
+  HeadingMarker
+  HeadingText
+  ListMarker
+  ListContent
+  CodeFenceDelimiter
+  CodeFenceContent
+  InlineCodeDelimiter
+  InlineCodeContent
+  EmphasisDelimiter
+  EmphasisContent
+  LinkText
+  LinkDestination
+  Punctuation
+  Error
+}
+
+#derive(Eq, @debug.Debug)
+pub struct RoleSpan {
+  // private fields
+}
+pub fn RoleSpan::end(Self) -> Int32
+pub fn RoleSpan::role(Self) -> Role
+pub fn RoleSpan::start(Self) -> Int32
+
+// Type aliases
+
+// Traits

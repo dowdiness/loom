@@ -1,0 +1,274 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/seam"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror CardinalityError {
+  CardinalityError(message~ : String, node_kind~ : RawKind, target_kind~ : RawKind, element_kind~ : ElementKind, expected~ : Cardinality, actual~ : Int32, start~ : Int32, end~ : Int32)
+}
+pub impl Show for CardinalityError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror SyntaxPolicyError {
+  PolicyMismatch
+}
+pub impl Show for SyntaxPolicyError
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror TreeBuilderError {
+  UnbalancedFinish
+  UnbalancedStart(unclosed_nodes~ : Int32)
+  ReusePolicyMismatch
+}
+pub impl Show for TreeBuilderError
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Cardinality {
+  Zero
+  AtMostOne
+  ExactlyOne
+  AtLeastOne
+}
+
+#derive(@debug.Debug)
+pub(all) enum CstElement {
+  Token(CstToken)
+  Node(CstNode)
+}
+pub fn CstElement::iter(Self) -> Iter[Self]
+pub fn CstElement::kind(Self) -> RawKind
+pub fn CstElement::rewrite(Self, (Self) -> Self) -> Self raise SyntaxPolicyError
+pub fn CstElement::text_len(Self) -> Int32
+pub fn[R] CstElement::transform(Self, on_token~ : (CstToken) -> R raise?, on_node~ : (RawKind, Array[R]) -> R raise?) -> R raise?
+pub impl Eq for CstElement
+pub impl Hash for CstElement
+pub impl Show for CstElement
+
+#derive(@debug.Debug)
+type CstNode
+pub fn[K : ToRawKind] CstNode::CstNode(K, ArrayView[CstElement], policy? : SyntaxPolicy) -> Self raise SyntaxPolicyError
+pub fn CstNode::all_tokens(Self) -> Iter[CstToken]
+pub fn[K : ToRawKind] CstNode::child(Self, K) -> Self?
+pub fn CstNode::child_at(Self, Int32) -> LocatedChild?
+pub fn CstNode::children(Self) -> Iter[Self]
+pub fn[K : ToRawKind] CstNode::children_of(Self, K) -> Iter[Self]
+pub fn CstNode::contains_error(Self) -> Bool
+pub fn CstNode::elements(Self) -> ArrayView[CstElement]
+pub fn CstNode::first_child(Self) -> Self?
+pub fn CstNode::first_token(Self) -> CstToken?
+pub fn CstNode::kind(Self) -> RawKind
+pub fn CstNode::nth_child(Self, Int32) -> Self?
+pub fn CstNode::policy(Self) -> SyntaxPolicy
+pub fn CstNode::text(Self) -> String
+pub fn CstNode::text_len(Self) -> Int32
+pub fn[K : ToRawKind] CstNode::token(Self, K) -> CstToken?
+pub fn CstNode::token_count(Self) -> Int32
+pub fn CstNode::tokens(Self) -> Iter[CstToken]
+pub fn[K : ToRawKind] CstNode::tokens_of(Self, K) -> Iter[CstToken]
+pub impl Eq for CstNode
+pub impl Hash for CstNode
+pub impl Show for CstNode
+
+#derive(@debug.Debug)
+type CstToken
+pub fn[K : ToRawKind] CstToken::CstToken(K, StringView) -> Self
+pub fn CstToken::is_source_backed(Self) -> Bool
+pub fn CstToken::kind(Self) -> RawKind
+pub fn CstToken::text(Self) -> StringView
+pub fn CstToken::text_len(Self) -> Int32
+pub impl Eq for CstToken
+pub impl Hash for CstToken
+pub impl Show for CstToken
+
+#derive(Eq, @debug.Debug)
+pub struct ElementGroup {
+  index : Int32
+  elements : ReadOnlyArray[SyntaxElement]
+  start : Int32
+  end : Int32
+  // private fields
+}
+#alias("_[_]")
+pub fn ElementGroup::at(Self, Int32) -> SyntaxElement
+pub fn ElementGroup::is_empty(Self) -> Bool
+pub fn ElementGroup::iter(Self) -> Iter[SyntaxElement]
+pub fn ElementGroup::length(Self) -> Int32
+pub fn[K : ToRawKind] ElementGroup::query_children(Self, K) -> ElementQuery[SyntaxNode]
+pub fn[K : ToRawKind] ElementGroup::query_tokens(Self, K) -> ElementQuery[SyntaxToken]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ElementKind {
+  Token
+  Child
+}
+
+type ElementQuery[T]
+pub fn[T] ElementQuery::expect_many(Self[T], message~ : String) -> Array[T] raise CardinalityError
+pub fn[T] ElementQuery::expect_none(Self[T], message~ : String) -> Unit raise CardinalityError
+pub fn[T] ElementQuery::expect_one(Self[T], message~ : String) -> T raise CardinalityError
+pub fn[T] ElementQuery::expect_optional(Self[T], message~ : String) -> T? raise CardinalityError
+pub fn[T] ElementQuery::iter(Self[T]) -> Iter[T]
+
+pub(all) enum Interning {
+  Disabled
+  Tokens(TokenInterner)
+  Full(TokenInterner, NodeInterner)
+}
+pub impl Default for Interning
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LocatedChild {
+  element : CstElement
+  index : Int32
+  offset : Int32
+}
+
+type NodeInterner
+pub fn NodeInterner::NodeInterner() -> Self
+pub fn NodeInterner::clear(Self) -> Unit
+pub fn NodeInterner::intern(Self, CstNode) -> CstNode
+pub fn NodeInterner::size(Self) -> Int32
+pub impl Default for NodeInterner
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub(all) struct RawKind(Int32)
+pub impl ToRawKind for RawKind
+pub impl Show for RawKind
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SyntaxElement {
+  Node(SyntaxNode)
+  Token(SyntaxToken)
+}
+pub fn SyntaxElement::end(Self) -> Int32
+pub fn SyntaxElement::kind(Self) -> RawKind
+pub fn SyntaxElement::start(Self) -> Int32
+pub impl Hash for SyntaxElement
+pub impl Show for SyntaxElement
+
+#derive(@debug.Debug)
+type SyntaxNode
+pub fn SyntaxNode::SyntaxNode(CstNode, offset? : Int32) -> Self
+pub fn SyntaxNode::all_tokens(Self) -> Iter[SyntaxToken]
+pub fn SyntaxNode::ancestors(Self) -> Iter[Self]
+pub fn[K : ToRawKind] SyntaxNode::child(Self, K) -> Self?
+pub fn SyntaxNode::children(Self) -> Iter[Self]
+pub fn[K : ToRawKind] SyntaxNode::children_of(Self, K) -> Iter[Self]
+pub fn SyntaxNode::contains_error(Self) -> Bool
+pub fn SyntaxNode::cst_node(Self) -> CstNode
+pub fn SyntaxNode::elements(Self) -> Iter[SyntaxElement]
+pub fn SyntaxNode::end(Self) -> Int32
+pub fn SyntaxNode::first_child(Self) -> Self?
+pub fn SyntaxNode::first_token(Self) -> SyntaxToken?
+pub fn SyntaxNode::is_error(Self) -> Bool
+pub fn SyntaxNode::kind(Self) -> RawKind
+pub fn SyntaxNode::node_at(Self, Int32) -> Self?
+pub fn SyntaxNode::nodes_and_tokens(Self, include_trivia? : Bool) -> (Array[Self], Array[SyntaxToken])
+pub fn SyntaxNode::nth_child(Self, Int32) -> Self?
+pub fn SyntaxNode::parent(Self) -> Self?
+pub fn[K : ToRawKind] SyntaxNode::query_children(Self, K) -> ElementQuery[Self]
+pub fn[K : ToRawKind] SyntaxNode::query_tokens(Self, K) -> ElementQuery[SyntaxToken]
+pub fn[K : ToRawKind] SyntaxNode::split_by(Self, K, include_trivia? : Bool) -> Array[ElementGroup]
+pub fn SyntaxNode::start(Self) -> Int32
+pub fn SyntaxNode::text(Self) -> String
+pub fn SyntaxNode::tight_span(Self) -> (Int32, Int32)
+pub fn[K : ToRawKind] SyntaxNode::token(Self, K) -> SyntaxToken?
+pub fn SyntaxNode::token_at(Self, Int32) -> TokenAtOffset
+pub fn SyntaxNode::tokens(Self) -> Iter[SyntaxToken]
+pub fn[K : ToRawKind] SyntaxNode::tokens_of(Self, K) -> Iter[SyntaxToken]
+pub fn[V : SyntaxVisitor] SyntaxNode::walk(Self, V) -> Unit
+pub impl Eq for SyntaxNode
+pub impl Hash for SyntaxNode
+pub impl Show for SyntaxNode
+pub impl @json.ToJson for SyntaxNode
+
+#derive(@debug.Debug)
+pub struct SyntaxPolicy {
+  trivia_kinds : ReadOnlyArray[RawKind]
+  error_kind : RawKind?
+  incomplete_kind : RawKind?
+  // private fields
+}
+pub fn SyntaxPolicy::SyntaxPolicy(trivia_kinds? : ArrayView[RawKind], error_kind? : RawKind, incomplete_kind? : RawKind) -> Self
+pub impl Default for SyntaxPolicy
+pub impl Eq for SyntaxPolicy
+
+#derive(Eq, @debug.Debug)
+type SyntaxToken
+pub fn SyntaxToken::SyntaxToken(CstToken, Int32) -> Self
+pub fn SyntaxToken::end(Self) -> Int32
+pub fn SyntaxToken::kind(Self) -> RawKind
+pub fn SyntaxToken::start(Self) -> Int32
+pub fn SyntaxToken::text(Self) -> StringView
+pub impl Hash for SyntaxToken
+pub impl Show for SyntaxToken
+
+#derive(Eq, @debug.Debug)
+pub enum TokenAtOffset {
+  None
+  Single(SyntaxToken)
+  Between(SyntaxToken, SyntaxToken)
+}
+
+type TokenInterner
+pub fn TokenInterner::TokenInterner() -> Self
+pub fn TokenInterner::clear(Self) -> Unit
+pub fn[K : ToRawKind] TokenInterner::intern(Self, K, StringView) -> CstToken
+pub fn TokenInterner::size(Self) -> Int32
+pub impl Default for TokenInterner
+
+type TreeBuilder
+pub fn[K : ToRawKind] TreeBuilder::TreeBuilder(K, policy? : SyntaxPolicy, interning? : Interning) -> Self
+pub fn TreeBuilder::finish(Self) -> CstNode raise TreeBuilderError
+pub fn TreeBuilder::finish_node(Self) -> Unit raise TreeBuilderError
+pub fn[K : ToRawKind, R] TreeBuilder::node(Self, K, () -> R raise?) -> R raise?
+pub fn[K : ToRawKind] TreeBuilder::placeholder_token(Self, K) -> Unit
+pub fn TreeBuilder::reuse_node(Self, CstNode) -> Unit raise TreeBuilderError
+pub fn[K : ToRawKind] TreeBuilder::start_node(Self, K) -> Unit
+pub fn[K : ToRawKind] TreeBuilder::token(Self, K, StringView) -> Unit
+
+// Type aliases
+
+// Traits
+pub(open) trait AstView {
+  fn syntax_node(Self) -> SyntaxNode
+  fn start(Self) -> Int32 = _
+  fn end(Self) -> Int32 = _
+  fn text(Self) -> String = _
+  fn tight_span(Self) -> (Int32, Int32) = _
+  fn contains_error(Self) -> Bool = _
+}
+
+pub(open) trait FromRawKind {
+  fn from_raw(RawKind) -> Self
+}
+
+pub(open) trait IsEof {
+  fn is_eof(Self) -> Bool
+}
+
+pub(open) trait IsError {
+  fn is_error(Self) -> Bool
+}
+
+pub(open) trait IsTrivia {
+  fn is_trivia(Self) -> Bool
+}
+
+pub(open) trait SyntaxVisitor {
+  fn enter_node(Self, SyntaxNode) -> Bool = _
+  fn exit_node(Self, SyntaxNode) -> Unit = _
+  fn visit_token(Self, SyntaxToken) -> Unit = _
+}
+
+pub(open) trait ToRawKind {
+  fn to_raw(Self) -> RawKind
+}

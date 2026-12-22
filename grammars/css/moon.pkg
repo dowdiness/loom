@@ -1,0 +1,11 @@
+import {
+  "dowdiness/css-example/token",
+  "dowdiness/css-example/syntax",
+  "dowdiness/loom",
+}
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom/testing",
+  "dowdiness/text_change",
+} for "wbtest"

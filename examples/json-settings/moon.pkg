@@ -1,0 +1,16 @@
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom",
+  "dowdiness/loom/projection",
+  "dowdiness/loom/reactive",
+  "dowdiness/seam",
+  "dowdiness/text_change",
+  "dowdiness/json",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/string",
+}
+
+import {
+  "dowdiness/incr",
+  "moonbitlang/core/bench",
+} for "test"

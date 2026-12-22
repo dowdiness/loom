@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/jsx"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/jsx/syntax",
+  "dowdiness/jsx/token",
+  "dowdiness/loom",
+  "dowdiness/seam",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn jsx_fold_node(@seam.CstNode, (@seam.CstNode) -> JsxNode) -> JsxNode
+
+pub let jsx_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
+
+pub fn lex(@diagnostic.SourceId, String) -> @loom.LexResult[@token.Token]
+
+pub fn parse_ast(@diagnostic.SourceId, String) -> (JsxNode, @loom.DiagnosticSet)
+
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct JsxAttr {
+  name : String
+  value : JsxAttrValue
+}
+pub fn JsxAttr::JsxAttr(name~ : String, value~ : JsxAttrValue) -> Self
+pub fn JsxAttr::equal(Self, Self) -> Bool
+pub fn JsxAttr::not_equal(Self, Self) -> Bool
+pub fn JsxAttr::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JsxAttrValue {
+  StringLit(String)
+  ExprSpan(raw~ : String)
+  Bare
+}
+pub fn JsxAttrValue::equal(Self, Self) -> Bool
+pub fn JsxAttrValue::not_equal(Self, Self) -> Bool
+pub fn JsxAttrValue::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum JsxNode {
+  Root(children~ : ReadOnlyArray[JsxNode])
+  Element(tag~ : String, attrs~ : ReadOnlyArray[JsxAttr], children~ : ReadOnlyArray[JsxNode])
+  Fragment(children~ : ReadOnlyArray[JsxNode])
+  Text(String)
+  ExprSpan(raw~ : String)
+  Error(String)
+}
+pub fn JsxNode::equal(Self, Self) -> Bool
+pub fn JsxNode::not_equal(Self, Self) -> Bool
+pub fn JsxNode::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+
+// Traits

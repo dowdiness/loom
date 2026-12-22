@@ -1,0 +1,229 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/markdown/ir"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom",
+  "dowdiness/markdown/token",
+  "dowdiness/seam",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn canonical_format(Node) -> String raise CanonicalFormatFailure
+
+pub fn from_cst(@diagnostic.SourceId, @seam.CstNode, String, diagnostics? : @loom.DiagnosticSet, extensions? : Extensions) -> Node
+
+pub fn from_syntax(@diagnostic.SourceId, @seam.SyntaxNode, diagnostics? : @loom.DiagnosticSet, extensions? : Extensions) -> Node
+
+pub fn from_syntax_snapshot(@loom.ParseSnapshot, extensions? : Extensions) -> Node
+
+pub fn local_transform_rewrite(Node, String, target_origin~ : Origin, replacement_text~ : String) -> String
+
+pub fn preserve_rewrite(Node, String) -> String
+
+pub fn to_html(Node) -> String
+
+pub fn to_html_checked(Node, RawHtmlPolicy) -> String raise HtmlRenderError
+
+pub fn to_mdast_json(Node, source? : String) -> @json.Json
+
+// Errors
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub suberror CanonicalFormatFailure {
+  ExpectedDocument
+  OpaqueNode(CanonicalOpaqueKind, Origin?)
+  Unrepresentable
+  SearchLimitExceeded(observed~ : Int32, limit~ : Int32)
+}
+pub fn CanonicalFormatFailure::equal(Self, Self) -> Bool
+pub fn CanonicalFormatFailure::not_equal(Self, Self) -> Bool
+pub fn CanonicalFormatFailure::to_repr(Self) -> @debug.Repr
+
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub suberror HtmlRenderError {
+  RawHtmlRejected(RawHtmlSurface, Origin)
+}
+pub fn HtmlRenderError::equal(Self, Self) -> Bool
+pub fn HtmlRenderError::not_equal(Self, Self) -> Bool
+pub fn HtmlRenderError::to_repr(Self) -> @debug.Repr
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum AutolinkKind {
+  Uri
+  Email
+}
+pub fn AutolinkKind::equal(Self, Self) -> Bool
+pub fn AutolinkKind::not_equal(Self, Self) -> Bool
+pub fn AutolinkKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum CanonicalOpaqueKind {
+  Raw
+  Recovered
+  Unsupported
+}
+pub fn CanonicalOpaqueKind::equal(Self, Self) -> Bool
+pub fn CanonicalOpaqueKind::not_equal(Self, Self) -> Bool
+pub fn CanonicalOpaqueKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum CodeBlockKind {
+  Indented
+  Fenced(info~ : String, closed~ : Bool)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct Extensions {
+  // private fields
+}
+pub fn Extensions::equal(Self, Self) -> Bool
+pub fn Extensions::none() -> Self
+pub fn Extensions::not_equal(Self, Self) -> Bool
+pub fn Extensions::task_list() -> Self
+pub fn Extensions::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HardBreakSurface {
+  TrailingSpaces(Int32)
+  Backslash
+}
+pub fn HardBreakSurface::equal(Self, Self) -> Bool
+pub fn HardBreakSurface::not_equal(Self, Self) -> Bool
+pub fn HardBreakSurface::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct IncrementalUpdate {
+  root : Node
+  matched_previous_block_indices : ReadOnlyArray[Int32?]
+}
+pub fn IncrementalUpdate::equal(Self, Self) -> Bool
+pub fn IncrementalUpdate::not_equal(Self, Self) -> Bool
+pub fn IncrementalUpdate::to_repr(Self) -> @debug.Repr
+
+pub struct IncrementalUpdater {
+  // private fields
+}
+pub fn IncrementalUpdater::IncrementalUpdater(extensions? : Extensions) -> Self
+pub fn IncrementalUpdater::update(Self, @loom.ParseSnapshot) -> IncrementalUpdate
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LinkReferenceForm {
+  Inline
+  FullReference
+  CollapsedReference
+  ShortcutReference
+}
+pub fn LinkReferenceForm::equal(Self, Self) -> Bool
+pub fn LinkReferenceForm::not_equal(Self, Self) -> Bool
+pub fn LinkReferenceForm::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct LinkSurface {
+  form : LinkReferenceForm
+  label_origin : Origin?
+  reference_label_origin : Origin?
+  destination_origin : Origin?
+  title_origin : Origin?
+}
+pub fn LinkSurface::equal(Self, Self) -> Bool
+pub fn LinkSurface::not_equal(Self, Self) -> Bool
+pub fn LinkSurface::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Node {
+  // private fields
+}
+pub fn Node::children(Self) -> ReadOnlyArray[Self]
+pub fn Node::content_origin(Self) -> Origin?
+pub fn Node::destination_origin(Self) -> Origin?
+pub fn Node::diagnostics(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
+pub fn Node::equal(Self, Self) -> Bool
+pub fn Node::label_origin(Self) -> Origin?
+pub fn Node::not_equal(Self, Self) -> Bool
+pub fn Node::origin(Self) -> Origin
+pub fn Node::to_repr(Self) -> @debug.Repr
+pub fn Node::view(Self) -> View
+
+#derive(Eq, @debug.Debug)
+pub struct Origin {
+  start : Int32
+  end : Int32
+}
+pub fn Origin::equal(Self, Self) -> Bool
+pub fn Origin::not_equal(Self, Self) -> Bool
+pub fn Origin::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RawHtmlPolicy {
+  Escape
+  Omit
+  Reject
+  Passthrough
+}
+pub fn RawHtmlPolicy::equal(Self, Self) -> Bool
+pub fn RawHtmlPolicy::not_equal(Self, Self) -> Bool
+pub fn RawHtmlPolicy::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub enum RawHtmlSurface {
+  RawHtmlBlock
+  RawHtmlInline
+}
+pub fn RawHtmlSurface::equal(Self, Self) -> Bool
+pub fn RawHtmlSurface::not_equal(Self, Self) -> Bool
+pub fn RawHtmlSurface::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct Task {
+  checked : Bool
+  marker_origin : Origin
+}
+pub fn Task::equal(Self, Self) -> Bool
+pub fn Task::not_equal(Self, Self) -> Bool
+pub fn Task::to_repr(Self) -> @debug.Repr
+
+#non_exhaustive
+#derive(Eq, @debug.Debug)
+pub enum View {
+  Document
+  Heading(depth~ : Int32)
+  Paragraph
+  BlockQuote
+  UnorderedList(spread~ : Bool, marker~ : @token.UnorderedListMarker?)
+  OrderedList(spread~ : Bool, marker~ : @token.OrderedListMarker?)
+  ListItem(spread~ : Bool, marker~ : @token.UnorderedListMarker?, task~ : Task?)
+  OrderedListItem(spread~ : Bool, marker~ : @token.OrderedListMarker?, task~ : Task?)
+  CodeBlock(value~ : String, kind~ : CodeBlockKind)
+  HtmlBlock(value~ : String)
+  ThematicBreak
+  Text(value~ : String)
+  Strong
+  Emphasis
+  InlineCode(value~ : String)
+  Link(destination~ : String, title~ : String?, surface~ : LinkSurface)
+  Image(destination~ : String, title~ : String?, surface~ : LinkSurface)
+  Autolink(kind~ : AutolinkKind, display~ : String, destination~ : String, label_origin~ : Origin?, destination_origin~ : Origin?)
+  InlineHtml(value~ : String)
+  SoftBreak
+  HardBreak(surface~ : HardBreakSurface)
+  Unsupported(message~ : String)
+  Raw(value~ : String)
+  Recovered(value~ : String)
+}
+pub fn View::equal(Self, Self) -> Bool
+pub fn View::not_equal(Self, Self) -> Bool
+pub fn View::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+pub using @token {type OrderedListDelimiter}
+
+pub using @token {type OrderedListMarker}
+
+pub using @token {type UnorderedListMarker}
+
+// Traits

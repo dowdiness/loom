@@ -1,0 +1,443 @@
+# Changelog
+
+Notable user-facing changes to Loom and its sibling modules.
+
+## Unreleased
+
+### Added
+
+- Isolated candidate preview across `core/loom`, `core/loom/reactive`, and `examples/graph-dsl`:
+  - `ParsePreview` and `Parser::preview_changes` parse a `@text_change.ChangeSet` in isolation without advancing revisions or mutating committed parser state (lexer session, reuse metadata, or token interner).
+  - `Preview`, `ReactiveParser::preview_changes`, and `LastGood::evaluate` separate one-shot candidate parsing from semantic evaluation so multiple attached `LastGood` handles can evaluate the same `Preview` without re-parsing, returning `Verdict[Model, Reason]` while matching `EditLog` eviction semantics at `MAX_RECORDED_EDITS` (256).
+  - `LiveGraph::preview_changes` exposes isolated candidate evaluation for Graph DSL proposals.
+
+### Changed
+
+- Breaking: in the Lambda grammar, an empty block `{}` is a Unit-valued block
+  rather than an error. The parser no longer reports "Empty block expression";
+  `syntax_node_to_term` folds `{}` to `Module([], Unit)` (and a definition
+  initializer or function body to `Unit`), and the typed converter produces
+  `Unit`. This matches a defs-only block, whose missing body was already Unit.
+  An unclosed `{` without content stays an error, now `Error("unclosed block")`.
+
+- Breaking: `print_term` and the Lambda pretty-printer write Unit as `{}`
+  instead of `()`, which never parsed, and leave a Unit body out of its block
+  (`{ let x = 1 }`). Printed Unit terms therefore parse back.
+
+- Breaking: `Candidate[Model]` now exposes flat revision-agnostic fields (`source_id`, `source`, `syntax`, `diagnostics`, `last_accepted`, `edits`) and implements `@diagnostic.SourceResolver` directly so analyzers evaluate committed snapshots and speculative previews uniformly without depending on parser revisions or reuse telemetry.
+
+- Breaking: the last-good semantic API is renamed around what it keeps and
+  now settles eagerly. See
+  [ADR 2026-12-21](docs/decisions/2026-12-21-last-good-model-api.md).
+  - **Attaching and reading.**
+    `ReactiveParser::watch_semantic(evaluate) -> SemanticWatch` becomes
+    `keep_last_good(analyze) -> LastGood[Model, Reason]`.
+    - The parser runs the analyzer immediately and on every
+      `apply_changes` / `replace_source`, before publishing the new snapshot.
+    - `LastGood::state() -> ModelState` replaces `evaluate()` and
+      `last_state()`. It is always current and never optional.
+    - `LastGood::detach()` stops analysis. When the last handle detaches,
+      the parser stops recording edit history.
+    - Editing, attaching to, or detaching from a parser while it is updating,
+      from a lexer, grammar, analyzer or reactive listener, aborts.
+  - **Analyzer.** The analyzer is an `Analyzer = (Candidate) -> Verdict`.
+    - `Candidate` names the `snapshot`, the `last_accepted` model, and the
+      `edits : EditHistory` between them.
+    - `Verdict::{Accept, Reject}` replaces `AnalysisDecision`.
+  - **Model state.**
+    - `AcceptedModel { model, snapshot }` replaces `Accepted { value, .. }`.
+    - `ModelState::{Accepted, Rejected(reason~, snapshot~, last_accepted~)}`
+      replaces `AnalysisState::{Current, Rejected(revision~, source~, ..)}`.
+      `ModelState::last_accepted()` returns the most recent good model in
+      either case.
+  - **Edit history.** `EditHistory::{Recorded(edits), Lost}` passes the
+    ordered `ChangeSet`s since the last acceptance, rejected ones included,
+    instead of one composed `ChangeSet`.
+    - History is `Lost` after `replace_source`, or once the edits since the
+      last acceptance exceed 256, counting the current one.
+    - The private surrogate-safe diff fallback is removed, so analyzers
+      choose an explicit policy for lost history.
+  - **Direct history queries.**
+    `ReactiveParser::edits_between(from~, to~) -> EditHistory` exposes the same
+    history. It reports `Lost` when either snapshot's `source_id` differs from
+    the parser's. Both snapshots must come from the same parser.
+  - **Identity baselines.** `@projection.IdentityBaseline` keeps three ways to
+    produce the next baseline: `from_leaves`, `follow_edits(edits, to=leaves)`
+    (ordered edits) and `rematch_by_unique_key(to=leaves)` (lost history; keeps
+    an ID only for a key unique on both sides).
+    - `advance`, `realign`, `realign_steps` and `realign_items` are removed.
+      Pass a single edit as `[edit][:]`, and pair returned leaves with items by
+      index.
+    - `examples/json-settings` and `examples/graph-dsl` follow the new
+      pattern.
+- Breaking: remove the in-repo `libs/text-change` module and adopt the shared
+  `dowdiness/text_change@0.2.0` package across `core/loom`, `grammars/*`, and
+  `examples/*`. `core/loom/projection` delegates range projection directly to
+  `ChangeSet::project_range`, `grammars/markdown` replaces
+  `IncrementalParser::update(source, changes?)` and `UpdateError` with `apply_changes(changes)` / `replace_source(source)`,
+  and `examples/graph-dsl` replaces `SourceReplacement::to_text_change` with
+  `SourceReplacement::to_edit`.
+
+- Target MoonBit compiler/core `1.0.0-rc1+3c0520448` in CI and agent setup,
+  with current iterator/set APIs and warning-clean lexer tests.
+- Correct Markdown list-item padding: padded headings, quotes, ordered lists,
+  fences and HTML become nested blocks; five or more padding columns produce
+  indented code. Also fix tab-indented nested quotes, dash/backtick paragraph
+  continuations and empty nested list items.
+- Keep incremental parsing consistent with a full parse when emptying the first
+  list item or absorbing lazy continuation lines into the last item.
+- Markdown re-lexes a mid-line edit locally again once the line's first plain
+  character ends its block prefix, via the new resumable
+  `MarkdownLexMode::InlineAfterLineAnchor`. Same-line list-prefix fixes had
+  made every such edit re-lex its whole line (a 1,000-character paragraph line:
+  95 µs → 8.4 µs per edit cycle). Breaking: `MarkdownLexSession::step` can
+  return `InlineAfterLineAnchor` where it returned `Inline`, and exhaustive
+  matches on `MarkdownLexMode` need the new variant.
+- Breaking: `markdown_lex_step` and `markdown_mode_lexer` are no longer public.
+  Use `MarkdownLexSession::step` for detached stepping and `tokenize` for a
+  full token stream.
+- Breaking: `seam` replaces the 16 per-scope `*_of_kind` cardinality helpers on
+  `SyntaxNode` and `ElementGroup` with reusable `token_query(kind)` /
+  `child_query(kind)` returning `ElementQuery[T]` (`.iter`, `.expect_none`,
+  `.optional`, `.required`, `.required_many`).
+- Breaking: `diagnostic` moves `source_id : SourceId` onto `DiagnosticFix` with
+  labeled constructor arguments (`title~`, `applicability~ = MaybeIncorrect`,
+  `edits~`), removes `MultiSourceDiagnosticFix`, returns `ArrayView[TextReplacement]`
+  from `DiagnosticFix::edits`, narrows `TextReplacement` to
+  `(range : TextRange, replacement : String)` and range-error payloads to
+  `TextRange`, and rewrites `DiagnosticFix::apply` with a single-pass
+  `StringBuilder`.
+- Breaking: `Diagnostic::labels`, `Diagnostic::notes`, and `Diagnostic::fixes`
+  now return `ArrayView[...]` instead of copying `Array[...]`; remove unused
+  `DiagnosticSeverity::all()`.
+- Add infallible `TextRange::at(offset : TextOffset)` for zero-width insertion
+  ranges.
+- Breaking: `loomgen` parses MoonBit `#loom.*` attributes directly without
+  rewriting multiple `#loom.*` annotations on a single line; place one
+  attribute per line following standard MoonBit syntax.
+
+### Added
+
+- Mode-lexer factories accept `resumable_mode`; `ModeRelexState` accepts
+  `resume_index` and exposes `resume_index()` so edits can restart at a
+  language's safe lexical boundary.
+- `Parser::attach_semantic` and the `SemanticAnalysis`, `SemanticDecision`,
+  `SemanticStatus`, `SemanticSnapshot`, `SemanticAccepted`, `SemanticObservation`
+  and `SemanticChange` APIs. Core publishes a semantic value and matching source
+  baseline together; callers choose settlement and explicit fault retry.
+- `SettingsAttachment::retry()` retries the latest source after a semantic fault.
+- Opt-in parser reuse dependencies: `LanguageSpec::new` accepts
+  `track_reuse_dependencies`; `ParserContext` exposes exact entry-context scopes
+  and explicit source observations. Indexed parses can publish an immutable
+  `ReuseDependencies` sidecar for the next reuse cursor.
+- Opaque `EventCheckpoint` snapshots with `EventBuffer::checkpoint` and
+  `EventBuffer::restore` for rolling back appended events and retroactive marks.
+
+### Fixed
+
+- Incremental reuse no longer produces a tree that differs from a full parse
+  after a pure deletion at a node boundary or after a sequence of edits. The
+  follow-token lookup skipped the deleted token, a node whose last token merged
+  with the text after the deletion was reused, and the old-token cache kept
+  stale tokens across edits. Old follow tokens are now looked up in the
+  immutable old CST for each edit, in old-tree coordinates, so nothing is
+  carried between edits or offset-mapped: the first few lookups walk the tree
+  and later ones use a table built from it. Known remaining case: a
+  node ending in error recovery can still be reused when an edit follows
+  several separator tokens.
+- Parser rollback restores children moved by speculative `start_at` wrapping,
+  including nested same-kind/same-span dependency occurrences. It also undoes
+  claims on earlier event marks, preventing unbalanced CSTs and allowing a
+  restored mark to be claimed by another alternative.
+
+- Markdown quoted list items retain nested lists, headings, fenced and indented
+  code, HTML, and paragraphs after quoted blank lines inside the owning item.
+  Continuation tabs use physical columns; indented code consumes every enclosing
+  quote marker, and HTML stops when its line leaves the list item. HTML lowering
+  removes list-owned indentation while preserving relative content indentation.
+  List-owned quotes stop before root-level quote markers; nested fence prefixes
+  preserve literal quote characters and list-owned indentation. Fresh, keyed,
+  and document-update IR agree across prefix, indentation, and body edits and
+  their reversal through both incremental edit APIs (#966, #967).
+  Quoted lists, items, and code now reuse certified unchanged nodes rather than
+  disabling reuse by node family. Certification includes failed lookahead,
+  inherited ownership/indentation context, and the lexer's retokenized range.
+
+- Markdown list items inside blockquotes now keep their continuation lines.
+  A quoted line that continues the item's paragraph stays in the same list item
+  instead of lowering as a sibling paragraph of the quote, including lazy
+  (unquoted) continuation, ordered items, hard breaks, and nested blockquotes.
+
+- Markdown list-item inline sequences now resolve shortcut references,
+  emphasis-boundary references, and images through a shared collector.
+  Paragraphs inside blockquotes and lists normalize whitespace before deferred
+  reference completion, keeping fresh and keyed IR text and source origins in
+  agreement. Definition-only list paragraphs retain their empty source anchors.
+
+- Repeated identical single-token CST nodes now share a bounded, build-local
+  reference, reducing GC pressure on adversarial Markdown opener runs without
+  changing syntax, token provenance, or performance-gate thresholds.
+- Failed incremental edits no longer change the parser's internal source before
+  parsing succeeds. Reapplying the already-published source after a failure stays
+  a no-op instead of fabricating a semantic revision; edits before the first parse
+  preserve the original source on failure as well.
+
+### Removed
+
+- `OldTokenCache`, `ReuseCursor::get_old_token_cache` and the
+  `old_token_cache` argument of `ReuseCursor::new`/`new_with_edit` and the
+  example `make_reuse_cursor*` helpers. Reuse checks no longer keep a token
+  table between edits.
+
+- **Breaking diagnostic API cleanup:** removed `DiagnosticSource`,
+  `DiagnosticSourceFile`, the callback-holder `SourceProvider`, and the
+  `Diagnostic::lexer_error*` parser convenience methods. Loom now exposes
+  `lexer_diagnostic` / `lexer_diagnostic_at` as parser-owned adapters.
+
+- **Breaking `@core` API removal:** `ParserContext::lex_mode()` and
+  `ParserContext::set_lex_mode(Int)` are removed. Persistent lexer-decided modes
+  should use `ModeLexer`/`ModeRelexFactory`; explicit parser-directed goals
+  should use `GoalTokenSource`. The unused private checkpoint state was
+  also removed.
+
+### Changed
+
+- Dependency-aware parser checkpoints retain a shared parent-linked frame chain
+  instead of copying every open dependency frame. Rollback preserves failed
+  lookahead observations and the existing parser-state contract while reducing
+  checkpoint allocation.
+
+- CI and scheduled benchmarks now use MoonBit `0.10.14+7d59c7ec9`.
+  Source formatting and strict-warning compatibility follow that toolchain.
+  Existing trait implementations use explicit `pub extend` declarations where
+  MoonBit 0.10.14 requires public method visibility; the generated interfaces
+  gain callable methods without removing existing types or methods. Loomgen
+  emits these declarations for generated syntax kinds and tokens.
+
+- `examples/markdown` now passes all 652 CommonMark 0.31.2 examples through the
+  clean CST-to-MarkdownIR-to-HTML pipeline. Type 6 HTML blocks that begin after
+  blockquote or list markers retain their container boundaries in direct and
+  incremental parsing.
+
+- JSON settings uses core-owned semantic publication while retaining its
+  document/projection and ordinary eager ID policy. **Exhaustive-match change:**
+  `SettingsState::CandidateBlocked` distinguishes candidate exceptions from
+  `GraphBlocked`. Parser updates can succeed while semantic state reports a
+  fault; last-good remains available and the next edit can continue normally.
+
+- **Breaking block-reparse configuration and parser contract:**
+  `BlockReparseSpec` is now opaque and constructed with
+  `BlockReparseSpec::new`. Existing grammars keep strict-interior admission by
+  omitting `may_reparse_boundary`; grammar-owned boundary admission remains an
+  optional fail-closed preflight. Every selected isolated parser must consume
+  its complete stream and emit exactly one same-kind replacement node. A parser
+  that previously left residue or emitted ambiguous output now falls through
+  instead of splicing a partial first node. The public `reparse_block` token
+  bound now includes `Eq`, matching the equality already required by normal
+  complete-lex validation and parser factories.
+
+- **Breaking CST metadata ownership boundary:** `CstNode` fields are private,
+  public construction copies children, and every node retains an immutable
+  `CstMetadataPolicy`. Reconstruction and event builders require a policy and
+  reject mixed metadata domains with catchable `Failure`; parser facades
+  propagate that failure. Use `CstNode::new_unclassified` or
+  `CstMetadataPolicy::unclassified()` for language-agnostic trees. `CstFold`
+  now keys its cache by `CstNode`, `tree_diff` verifies structural equality,
+  and the private numeric node hash is no longer a persistent identifier.
+  Root reconstruction uses `CstNode::with_replaced_root` to validate the
+  replacement domain without exposing policy state.
+
+- **Breaking mode-relex ownership boundary:** mode-aware token buffers are now
+  constructed with `TokenBuffer::new_from_mode_relex` and a retained
+  `ModeRelexFactory`. Custom relex callbacks receive opaque `OldTokenStarts`
+  instead of a mutable offset array and return validated `ModeRelexResult`
+  values. Invalid partial output discards the session and retries through a
+  fresh factory session without partially committing parser-visible state.
+
+- **Breaking diagnostic naming:** `Diagnostic` construction/access now uses
+  `origin` and `DiagnosticOrigin`; rendering receives any `SourceResolver`, and
+  coherent rendering inputs use `SourceSnapshot`.
+
+- `examples/markdown` adds
+  `experimental_markdown_ir_canonical_format_checked`, which formats a
+  semantic `MarkdownIR::Document` through a finite, deterministic candidate
+  search and accepts output only after `parse_cst` plus diagnostic-aware
+  MarkdownIR lowering reproduces the same position- and surface-independent
+  document semantics. It returns structured failures for non-document roots,
+  opaque recovery/unsupported nodes, unrepresentable input, and exhausted
+  search limits. The existing string-returning formatter delegates to this
+  checked path for semantic documents while preserving its legacy unchecked
+  behavior for subtree and opaque compatibility inputs.
+
+- **Breaking `examples/markdown` token/CST shape change:** CommonMark emphasis
+  is now resolved by a private parser-owned delimiter-run pass for `*` and `_`,
+  including Unicode-aware flanking and unmatched/partial runs. Inline lexing
+  emits one `Token::Star` per unescaped `*` (and no longer emits
+  `Token::StarStar` for inline `**`) and adds `Token::Underscore`. Matched
+  emphasis boundaries are emitted as `EmphasisDelimiterToken`; unmatched,
+  escaped, and unused marker portions are ordinary `TextToken`s rather than
+  recovery errors. `UnderscoreToken` and `EmphasisDelimiterToken` use append-only
+  raw kinds 39 and 40; existing variants and raw IDs remain available. CST/role
+  consumers should identify editable emphasis boundaries by token kind, not by
+  marker spelling.
+
+- **Breaking `examples/markdown` CST API:** `SyntaxKind::HeadingMarkerToken`
+  has been split into `AtxHeadingMarkerToken` and
+  `SetextHeadingUnderlineToken`. Consumers that match the old variant or query
+  `direct_token_of_kind(HeadingMarkerToken.to_raw())` must query the
+  form-specific kind: use `AtxHeadingMarkerToken` for `#` prefixes and
+  `SetextHeadingUnderlineToken` for `=`/`-` underline lines.
+  `Token::HeadingMarker(Int)`, `HeadingNode`, and
+  `MarkdownRole::HeadingMarker` are unchanged.
+
+- `examples/markdown`: improved CommonMark tab handling for list and
+  blockquote indentation, including tab-expanded nested list markers and
+  container-relative indented code blocks.
+
+- **`dowdiness/loom/core` — `@core` package surface reduction (Stage A1):**
+  `ProjectionIdentityBaseline`, `ProjectionIdentityTracker`, `ProjectionLeaf`,
+  `StableProjectionLeaf`, `ProjectionStringIdAllocator`, and the four
+  `realign_projection_*` functions are removed from the `@core` package's
+  public `.mbti`. They are now in the new `dowdiness/loom/projection` package
+  and continue to be re-exported unchanged by the `dowdiness/loom` facade.
+  **No change required for code that imports via `@loom.*`** — the facade
+  surface is identical. Direct `@core.ProjectionIdentity*` importers must
+  switch to `@loom.*` or `@projection.*`.
+
+- `dowdiness/seam`: hardened source-span/reuse APIs before stabilization.
+  `CstToken::is_source_backed` is the stable token-provenance predicate;
+  `CstToken::unsafe_backing_source`,
+  `EventBuffer::push_parser_reuse_node_rebased*`, and
+  `EventBuffer::push_parser_synthetic_zero_width_token` carry explicit
+  unstable, parser-owned naming. The older `CstToken::source`,
+  `EventBuffer::push_reuse_node_at*`, and
+  `EventBuffer::push_synthetic_zero_width_token` names are deprecated
+  compatibility aliases.
+
+### Added
+
+- **`dowdiness/diagnostic`:** new parser-independent module for validated UTF-16
+  offsets/ranges, structured diagnostics, source-qualified labels, line
+  indexing, deterministic plain rendering, and atomic single-source fixes. The
+  open `SourceResolver`, `TextDisplay`, and `ToDiagnostic` traits support
+  external source stores, presentation policy, and application-defined errors
+  without a Loom dependency. Loom's `LexError` is the first production
+  `ToDiagnostic` implementation. The default plain renderer remains
+  code-unit-compatible and the production module remains MoonBit-core-only.
+
+- **`dowdiness/diagnostic_moji`:** new opt-in adapter that renders structured
+  diagnostics with `dowdiness/moji` display cells for Unicode marker alignment,
+  deterministic four-column tab expansion, combined display units, and visible
+  markers for non-empty zero-width spans.
+
+- **`dowdiness/diagnostic_pretty`:** new opt-in adapter that converts structured
+  diagnostics into width-aware `dowdiness/pretty` layouts with typed severity,
+  code, source, gutter, label, and note annotations. Unicode display-cell
+  measurement, configurable tabs, and East Asian Ambiguous-width policy come
+  from `dowdiness/moji`; ANSI, HTML, themes, and terminal detection remain
+  separate consumers.
+
+- **`dowdiness/moji`:** added grapheme-aware terminal display measurement.
+  `display_width` and `display_units` combine moji's UTF-16 grapheme boundaries
+  with UAX #11 widths, explicit East Asian Ambiguous policy, absolute tab-stop
+  expansion, zero-width units, and non-additive ligature grouping. Width-table
+  Unicode versioning is exposed independently from segmentation data.
+
+- **`dowdiness/loomgen` — M16 EBNF subset: `~` (Emit), `!` (EmitOr), `@until` (ErrorUntil):**
+  Postfix `Token~` lowers to `Expr::Emit(token, kind)` — silently skip if absent.
+  Postfix `Token!` lowers to `Expr::EmitOr(token, kind, msg)` — emit diagnostic + placeholder if absent.
+  `@until(Token)` / `@until(T1 | T2)` lowers to `Expr::ErrorUntil(Pred::IsToken/OneOf, msg)` — consume until synchronization point.
+  All three syntaxes available in `#loom.rule` annotations and `.loomgrammar` files.
+  Golden fixture + parity test added under `fixtures/rule_emit_fixture.*`.
+
+- **`dowdiness/loomgen` — default lex patterns for `#loom.ident`, `#loom.literal`, `#loom.trivia` (#635, #641):**
+  Token variants annotated with `#loom.ident`, `#loom.literal`, or `#loom.trivia` no
+  longer require an explicit `#loom.pattern("...")` annotation. The generated lexer
+  uses sensible defaults: `[a-zA-Z_][a-zA-Z0-9_]*` for identifiers,
+  `[0-9]+(\.[0-9]+)?` for literals, and `[ \t\r\n]+` for trivia. Explicit
+  `#loom.pattern` still overrides with a custom regex. `#loom.custom_lex` variants
+  are unaffected (no default pattern emitted).
+
+
+### Fixed
+
+- **`dowdiness/loom/core` — detached boundary reparsing rejects malformed lex
+  spans:** grammar-admitted boundary candidates now validate parallel arrays,
+  source bounds, monotonic non-overlapping spans, and exact trailing EOF sentinel
+  identity and placement before isolated parsing. Equal-length overlap/gap
+  cancellation and non-EOF raw-kind aliases can no longer pass the replacement
+  checks with divergent CST output. A failed boundary-only attempt resumes at
+  the enclosing strict candidate that existed before boundary admission;
+  selected strict failures retain their no-widen fallback. Strict-interior sparse
+  token streams retain their compatibility path.
+
+- **`dowdiness/loom/core` — bounded long-lived `CstFold` cache retention
+  ([#782](https://github.com/dowdiness/loom/issues/782)):** the memoized CST→AST
+  fold now compacts its private cache every 64 folds, retaining entries
+  reachable from the current CST and releasing deleted historical subtrees.
+  Structural collision verification and descendant warming remain unchanged.
+
+- **`examples/html` — infinite loop on a stray close tag; native `moon test` no longer hangs (#646):**
+  `parse_html_root`'s fallthrough recovery called `skip_until(is_sync_point)`,
+  which consumes nothing when the current token is already a sync point. A
+  mismatched close tag (e.g. `<div></span>`) leaves a `CloseTag` — itself a sync
+  point — at the root, so the recovery loop spun forever at the same position
+  (observed as a 100% CPU `tcc @…html.blackbox_test.rspfile` spin under
+  `--target native`, and identically under `moonrun` on `wasm-gc`). Switched to
+  `skip_until_progress`, which guarantees forward progress by consuming one error
+  token when already at a sync point.
+
+- **`dowdiness/loom/grammar` — `@until` no longer emits spurious diagnostic when already at sync point (#636):**
+  `ErrorUntil(stop, msg)` now guards `ctx.error(msg)` behind
+  `if !stop.matches(ctx.peek())` — when the current token already satisfies the
+  stop predicate (e.g. `@until(RBrace)` with `peek = RBrace`), no diagnostic is
+  emitted and `skip_until` is skipped. Fix applied to both the interpreter and
+  the compiled emission path.
+
+- **`dowdiness/loom/core` — `ParserContext::expect` and `expect_adjacent` no longer emit "emit_token: unexpected EOF" diagnostic:**
+  Both functions now skip `emit_token` when at EOF — EOF has no source text to
+  emit as a CST token, so attempting to do so produced a spurious diagnostic on
+  every well-formed parse that uses `Expect(EOF, ...)` (e.g. every grammar with
+  a trailing `EOF` in its root rule). The diagnostic was harmless but added
+  noise, obscuring real recovery diagnostics.
+
+### Added
+
+- `dowdiness/loom`: added `ParserContext` grammar-author helpers:
+  `emit_current_token`, `current_token_text`, `current_token_range`, and
+  `too_many_errors`.
+- `dowdiness/loom`: added `ParserContext` node-introspection helpers:
+  `current_node_kind()` (returns `K?` — the kind of the most recently opened
+  node), `peek_index(n)` (trivia-inclusive token-buffer access), and
+  `finish_nodes_until(kind)` (auto-close nodes above a target kind, used for
+  HTML-style optional closing tags).
+- `dowdiness/loom`: added `finish_nodes_until_inclusive(kind)` —
+  like `finish_nodes_until` but also closes the matching node.
+  Eliminates the two-step pattern
+  (`if ctx.finish_nodes_until(K) { ctx.finish_node() }`).
+
+- **`dowdiness/loom/projection`** — new package containing the stable
+  semantic projection-identity subsystem extracted from `loom/core` (Stage A1).
+  Depends on `loom/core` data types and `text_change`; the engine
+  (`loom/core` parser, `loom/incremental`, `loom/pipeline`) is structurally
+  prohibited from depending on it. All projection-identity symbols remain
+  accessible via the `dowdiness/loom` facade unchanged.
+
+- `dowdiness/loom`: added `SyntaxGrammar`, `SyntaxParser`,
+  `SyntaxSnapshot`, and `new_syntax_parser` for reactive CST/diagnostics
+  consumers that do not have an AST fold or whose AST is not naturally `Eq`.
+- `dowdiness/loom`: added stable semantic projection identity helpers
+  (`ProjectionIdentityBaseline`, `ProjectionIdentityTracker`, `ProjectionLeaf`,
+  `StableProjectionLeaf`, `ProjectionStringIdAllocator`,
+  `realign_projection_identities`, and `realign_projection_items`) for
+  preserving domain IDs across editor edits and malformed-input recovery.
+- `dowdiness/seam`: added projection-friendly direct CST query helpers on
+  `SyntaxNode`: `direct_token_of_kind`, `direct_tokens_of_kind`, and
+  `direct_children_of_kind`. These make direct argument-shape validation more
+  obvious for library users and help avoid accidentally accepting nested tokens
+  during semantic projection.
+- `dowdiness/seam`: added `CstNode::direct_elements_iter` for lazy direct
+  visible-child traversal with transparent `RepeatGroup` flattening.
+- `dowdiness/seam`: added `SyntaxNode::direct_elements_iter` for lazy
+  positioned direct-child traversal as `SyntaxElement`s, reusing the same
+  transparent `RepeatGroup` flattening semantics.

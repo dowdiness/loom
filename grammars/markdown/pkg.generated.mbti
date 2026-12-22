@@ -1,0 +1,129 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/markdown"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom",
+  "dowdiness/loom/reactive",
+  "dowdiness/markdown/ir",
+  "dowdiness/markdown/token",
+  "dowdiness/text_change",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> Document
+
+// Errors
+
+// Types and methods
+pub struct Document {
+  // private fields
+}
+pub fn Document::canonical_format(Self) -> String raise @ir.CanonicalFormatFailure
+pub fn Document::diagnostics(Self) -> @loom.DiagnosticSet
+pub fn Document::html(Self) -> String
+pub fn Document::html_checked(Self, @ir.RawHtmlPolicy) -> String raise @ir.HtmlRenderError
+pub fn Document::preserve_rewrite(Self) -> String
+pub fn Document::resolve_source(Self, @diagnostic.SourceId) -> @diagnostic.SourceSnapshot?
+pub fn Document::root(Self) -> @ir.Node
+pub fn Document::selection(Self, @ir.Node, SelectionKind) -> Selection?
+pub fn Document::source(Self) -> String
+pub fn Document::source_id(Self) -> @diagnostic.SourceId
+pub fn Document::source_span(Self, @ir.Node) -> @diagnostic.SourceSpan?
+pub fn Document::to_mdast_json(Self) -> @json.Json
+pub impl @diagnostic.SourceResolver for Document
+
+pub struct DocumentUpdate {
+  // private fields
+}
+pub fn DocumentUpdate::as_previous(Self) -> PreviousUpdate
+pub fn DocumentUpdate::document(Self) -> Document
+pub fn DocumentUpdate::top_level_blocks(Self, previous? : PreviousUpdate) -> ArrayView[TopLevelBlock]
+
+pub struct DocumentUpdates {
+  // private fields
+}
+pub fn DocumentUpdates::DocumentUpdates(@reactive.ReactiveParser, extensions? : @ir.Extensions) -> Self
+pub fn DocumentUpdates::document_update(Self) -> DocumentUpdate
+
+pub struct IncrementalParser {
+  // private fields
+}
+pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> Self
+pub fn IncrementalParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
+pub fn IncrementalParser::latest_update(Self) -> DocumentUpdate
+pub fn IncrementalParser::replace_source(Self, String) -> Unit
+pub fn IncrementalParser::snapshot(Self) -> Document
+
+pub struct PreviousUpdate {
+  // private fields
+}
+
+pub struct Selection {
+  // private fields
+}
+pub fn Selection::rewrite(Self, String) -> String
+pub fn Selection::span(Self) -> @diagnostic.SourceSpan
+pub fn Selection::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SelectionKind {
+  WholeNode
+  Content
+  Destination
+  Title
+  AutolinkDisplay
+}
+pub fn SelectionKind::equal(Self, Self) -> Bool
+pub fn SelectionKind::not_equal(Self, Self) -> Bool
+pub fn SelectionKind::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub struct TopLevelBlock {
+  node : @ir.Node
+  matched_previous_block_index : Int32?
+}
+pub fn TopLevelBlock::equal(Self, Self) -> Bool
+pub fn TopLevelBlock::not_equal(Self, Self) -> Bool
+pub fn TopLevelBlock::to_repr(Self) -> @debug.Repr
+
+// Type aliases
+pub using @ir {type AutolinkKind}
+
+pub using @ir {type CanonicalFormatFailure}
+
+pub using @ir {type CanonicalOpaqueKind}
+
+pub using @ir {type CodeBlockKind}
+
+pub using @ir {type Extensions}
+
+pub using @ir {type HardBreakSurface}
+
+pub using @ir {type HtmlRenderError}
+
+pub using @ir {type LinkReferenceForm}
+
+pub using @ir {type LinkSurface}
+
+pub using @ir {type Node}
+
+pub using @token {type OrderedListDelimiter}
+
+pub using @token {type OrderedListMarker}
+
+pub using @ir {type Origin}
+
+pub using @ir {type RawHtmlPolicy}
+
+pub using @ir {type RawHtmlSurface}
+
+pub using @ir {type Task}
+
+pub using @token {type UnorderedListMarker}
+
+pub using @ir {type View}
+
+// Traits

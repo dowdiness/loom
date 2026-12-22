@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/loom/projection"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/text_change",
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct IdentifiedLeaf[Id] {
+  range : @diagnostic.TextRange
+  key : String
+  id : Id
+}
+pub fn[Id] IdentifiedLeaf::IdentifiedLeaf(range~ : @diagnostic.TextRange, key~ : String, id~ : Id) -> Self[Id]
+
+#derive(Eq, @debug.Debug)
+pub struct IdentityBaseline[Id] {
+  leaves : ReadOnlyArray[IdentifiedLeaf[Id]]
+}
+pub fn[Id] IdentityBaseline::IdentityBaseline(ArrayView[IdentifiedLeaf[Id]]) -> Self[Id]
+pub fn[Id] IdentityBaseline::follow_edits(Self[Id], ArrayView[@text_change.ChangeSet], to~ : ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
+pub fn[Id] IdentityBaseline::from_leaves(ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
+pub fn[Id] IdentityBaseline::rematch_by_unique_key(Self[Id], to~ : ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
+
+#derive(Eq, @debug.Debug)
+pub struct LeafSpan {
+  range : @diagnostic.TextRange
+  key : String
+}
+pub fn LeafSpan::LeafSpan(range~ : @diagnostic.TextRange, key~ : String) -> Self
+
+type StringIdPool
+pub fn StringIdPool::StringIdPool(format~ : (String, Int32) -> String, baseline? : IdentityBaseline[String]) -> Self
+pub fn StringIdPool::allocate(Self, LeafSpan) -> String
+
+// Type aliases
+
+// Traits

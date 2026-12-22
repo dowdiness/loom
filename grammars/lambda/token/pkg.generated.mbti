@@ -1,0 +1,66 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/lambda/token"
+
+import {
+  "dowdiness/loom",
+  "dowdiness/seam",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn is_sync_point(Token) -> Bool
+
+pub fn print_token(Token) -> String
+
+pub fn print_token_info(@loom.TokenInfo[Token]) -> String
+
+pub fn print_token_infos(Array[@loom.TokenInfo[Token]]) -> String
+
+pub fn print_tokens(Array[Token]) -> String
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum Token {
+  Lambda
+  Dot
+  LeftParen
+  RightParen
+  Plus
+  Minus
+  If
+  Then
+  Else
+  Fn
+  Let
+  Eq
+  LBrace
+  RBrace
+  Comma
+  Semicolon
+  Colon
+  Arrow
+  FatArrow
+  Hole
+  Identifier
+  Integer
+  Whitespace
+  Newline
+  Error(String)
+  EOF
+}
+pub fn Token::equal(Self, Self) -> Bool
+pub fn Token::not_equal(Self, Self) -> Bool
+pub fn Token::output(Self, &Logger) -> Unit
+pub fn Token::to_raw(Self) -> @seam.RawKind
+pub fn Token::to_repr(Self) -> @debug.Repr
+pub fn Token::to_string(Self) -> String
+pub impl @loom.TokenKinds for Token
+pub impl @seam.ToRawKind for Token
+pub impl Show for Token
+
+// Type aliases
+pub using @loom {type TokenInfo}
+
+// Traits

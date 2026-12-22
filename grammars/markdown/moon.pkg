@@ -1,0 +1,34 @@
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom",
+  "dowdiness/loom/reactive",
+  "dowdiness/text_change",
+  "dowdiness/markdown/cst",
+  "dowdiness/markdown/ir",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "dowdiness/seam",
+  "dowdiness/markdown/syntax",
+  "dowdiness/markdown/cst",
+  "dowdiness/markdown/ir",
+  "dowdiness/markdown/roles",
+  "dowdiness/markdown/internal/lexer",
+  "dowdiness/loom/testing",
+  "moonbitlang/core/json",
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/bench",
+  "dowdiness/markdown/token",
+} for "test"
+
+import {
+  "dowdiness/seam",
+  "dowdiness/markdown/syntax",
+  "dowdiness/markdown/internal/delimiter",
+  "dowdiness/markdown/internal/lexer",
+  "dowdiness/loom/testing",
+  "moonbitlang/core/bench",
+  "moonbitlang/core/quickcheck",
+  "dowdiness/markdown/token",
+} for "wbtest"

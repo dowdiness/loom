@@ -1,0 +1,1062 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      markdown_delimiter_aa_calibration:
+        description: Run the Markdown delimiter performance guard as an exact same-SHA A/A calibration
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Covers loom modules and checked-out submodules, including the lambda/egraph
+# path that depends on event-graph-walker.
+
+jobs:
+  dep-check:
+    name: Dependency Boundary Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Run check-deps.sh
+        run: bash scripts/check-deps.sh
+
+  constructor-ratchet:
+    name: Constructor Ratchet Check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Constructor ratchet self-test
+        run: python -m unittest discover -s scripts/tests -p 'test_constructor_ratchet.py'
+      - name: Enforce Type::new constructor ratchet
+        run: python scripts/check-constructor-ratchet.py
+
+  warnings-ratchet:
+    name: Warnings Ratchet Check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Warnings ratchet self-test
+        run: python -m unittest discover -s scripts/tests -p 'test_warnings_ratchet.py'
+      - name: Enforce zero non-test #warnings ratchet
+        run: python scripts/check-warnings-ratchet.py
+
+  bench-detector-selftest:
+    name: Benchmark Detector Self-Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Detector policy self-test
+        run: bash scripts/bench-check-selftest.sh
+      - name: MarkdownIR performance guard self-test
+        run: bash scripts/markdown-ir-perf-guard-selftest.sh
+      - name: Validate checked-in detector policy
+        run: bash scripts/bench-check.sh --validate
+
+  markdown-ir-perf-guard:
+    name: MarkdownIR Performance Guard (${{ matrix.target }})
+    if: >-
+      github.event_name == 'pull_request' ||
+      (github.event_name == 'workflow_dispatch' &&
+       inputs.markdown_delimiter_aa_calibration)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [wasm-gc, js]
+    env:
+      BENCH_TARGET: ${{ matrix.target }}
+      DELIMITER_PERF_HARNESS_FILE: delimiter_performance_wbtest.mbt
+      DELIMITER_PERF_ADAPTER_FILE: delimiter_performance_api_wbtest.mbt
+      SOURCE_BOUND_PERF_HARNESS_FILE: markdown_document_benchmark_wbtest.mbt
+      SOURCE_BOUND_PERF_ADAPTER_FILE: markdown_document_benchmark_api_wbtest.mbt
+    steps:
+      - name: Checkout base
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.sha }}
+          path: perf-base
+          persist-credentials: false
+          submodules: recursive
+      - name: Checkout head
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+          path: perf-head
+          persist-credentials: false
+          submodules: recursive
+      - name: Snapshot shared delimiter benchmark harness
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          base_sha=$(git -C perf-base rev-parse HEAD)
+          head_sha=$(git -C perf-head rev-parse HEAD)
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" &&
+                ("$base_sha" != "$GITHUB_SHA" || "$head_sha" != "$GITHUB_SHA") ]]; then
+            echo "A/A calibration must compare github.sha with itself" >&2
+            echo "github.sha=$GITHUB_SHA base=$base_sha head=$head_sha" >&2
+            exit 1
+          fi
+
+          md_dir="grammars/markdown"
+          source_path="perf-head/$md_dir/$DELIMITER_PERF_HARNESS_FILE"
+          snapshot_dir="$RUNNER_TEMP/markdown-delimiter-perf-harness"
+          snapshot_path="$snapshot_dir/delimiter_performance_wbtest.mbt"
+          base_adapter_source="perf-base/$md_dir/$DELIMITER_PERF_ADAPTER_FILE"
+          base_adapter_snapshot="$snapshot_dir/base-delimiter-performance-api-wbtest.mbt"
+          head_adapter_source="perf-head/$md_dir/$DELIMITER_PERF_ADAPTER_FILE"
+          head_adapter_snapshot="$snapshot_dir/head-delimiter-performance-api-wbtest.mbt"
+
+          git -C perf-head ls-files --error-unmatch -- \
+            "$md_dir/$DELIMITER_PERF_HARNESS_FILE" \
+            "$md_dir/$DELIMITER_PERF_ADAPTER_FILE" >/dev/null
+          git -C perf-base ls-files --error-unmatch -- \
+            "$md_dir/$DELIMITER_PERF_ADAPTER_FILE" >/dev/null
+          for tracked_input in \
+            "$source_path" \
+            "$base_adapter_source" \
+            "$head_adapter_source"; do
+            if [[ ! -f "$tracked_input" || -L "$tracked_input" ]]; then
+              echo "delimiter benchmark input must be a tracked regular file: $tracked_input" >&2
+              exit 1
+            fi
+          done
+
+          install -d -m 0755 "$snapshot_dir"
+          install -m 0644 "$source_path" "$snapshot_path"
+          install -m 0644 "$base_adapter_source" "$base_adapter_snapshot"
+          install -m 0644 "$head_adapter_source" "$head_adapter_snapshot"
+          harness_sha256=$(sha256sum "$snapshot_path" | awk '{print $1}')
+          base_adapter_sha256=$(sha256sum "$base_adapter_snapshot" | awk '{print $1}')
+          head_adapter_sha256=$(sha256sum "$head_adapter_snapshot" | awk '{print $1}')
+
+          echo "Markdown delimiter benchmark harness SHA-256: $harness_sha256"
+          echo "Markdown delimiter base adapter SHA-256: $base_adapter_sha256"
+          echo "Markdown delimiter head adapter SHA-256: $head_adapter_sha256"
+          echo "Benchmark refs: base=$base_sha head=$head_sha"
+          {
+            echo "DELIMITER_PERF_HARNESS_SNAPSHOT=$snapshot_path"
+            echo "DELIMITER_PERF_HARNESS_SHA256=$harness_sha256"
+            echo "DELIMITER_PERF_BASE_ADAPTER_SNAPSHOT=$base_adapter_snapshot"
+            echo "DELIMITER_PERF_BASE_ADAPTER_SHA256=$base_adapter_sha256"
+            echo "DELIMITER_PERF_HEAD_ADAPTER_SNAPSHOT=$head_adapter_snapshot"
+            echo "DELIMITER_PERF_HEAD_ADAPTER_SHA256=$head_adapter_sha256"
+          } >> "$GITHUB_ENV"
+      - name: Snapshot shared source-bound benchmark harness
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          md_dir="grammars/markdown"
+          source_path="perf-head/$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE"
+          snapshot_dir="$RUNNER_TEMP/markdown-source-bound-perf-harness"
+          snapshot_path="$snapshot_dir/markdown_document_benchmark_wbtest.mbt"
+          base_adapter_source="perf-base/$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
+          base_adapter_snapshot="$snapshot_dir/base-markdown-document-benchmark-api-wbtest.mbt"
+          head_adapter_source="perf-head/$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
+          head_adapter_snapshot="$snapshot_dir/head-markdown-document-benchmark-api-wbtest.mbt"
+
+          git -C perf-head ls-files --error-unmatch -- \
+            "$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE" \
+            "$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE" >/dev/null
+          git -C perf-base ls-files --error-unmatch -- \
+            "$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE" >/dev/null
+          for tracked_input in \
+            "$source_path" \
+            "$base_adapter_source" \
+            "$head_adapter_source"; do
+            if [[ ! -f "$tracked_input" || -L "$tracked_input" ]]; then
+              echo "source-bound benchmark input must be a tracked regular file: $tracked_input" >&2
+              exit 1
+            fi
+          done
+
+          install -d -m 0755 "$snapshot_dir"
+          install -m 0644 "$source_path" "$snapshot_path"
+          install -m 0644 "$base_adapter_source" "$base_adapter_snapshot"
+          install -m 0644 "$head_adapter_source" "$head_adapter_snapshot"
+          harness_sha256=$(sha256sum "$snapshot_path" | awk '{print $1}')
+          base_adapter_sha256=$(sha256sum "$base_adapter_snapshot" | awk '{print $1}')
+          head_adapter_sha256=$(sha256sum "$head_adapter_snapshot" | awk '{print $1}')
+
+          echo "Markdown source-bound benchmark harness SHA-256: $harness_sha256"
+          echo "Markdown source-bound base adapter SHA-256: $base_adapter_sha256"
+          echo "Markdown source-bound head adapter SHA-256: $head_adapter_sha256"
+          {
+            echo "SOURCE_BOUND_PERF_HARNESS_SNAPSHOT=$snapshot_path"
+            echo "SOURCE_BOUND_PERF_HARNESS_SHA256=$harness_sha256"
+            echo "SOURCE_BOUND_PERF_BASE_ADAPTER_SNAPSHOT=$base_adapter_snapshot"
+            echo "SOURCE_BOUND_PERF_BASE_ADAPTER_SHA256=$base_adapter_sha256"
+            echo "SOURCE_BOUND_PERF_HEAD_ADAPTER_SNAPSHOT=$head_adapter_snapshot"
+            echo "SOURCE_BOUND_PERF_HEAD_ADAPTER_SHA256=$head_adapter_sha256"
+          } >> "$GITHUB_ENV"
+      - name: Install MoonBit
+        env:
+          MOONBIT_INSTALL_VERSION: 1.0.0-rc1+3c0520448
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Verify MoonBit
+        run: moon version --all
+      - name: Resolve base and head dependencies
+        run: |
+          (cd perf-base && moon update)
+          (cd perf-head && moon update)
+      # Compare base/head on one runner for each backend matrix leg. Alternate
+      # execution order to cancel thermal and host-load drift. Benchmark
+      # harnesses are snapshotted from head and overlaid identically so row
+      # structure remains comparable. Each revision supplies its own private
+      # source-bound API adapter; API changes therefore do not require a
+      # compatibility wrapper or a capability classifier. The checker blocks
+      # persistent regressions; the weekly detector remains the more sensitive
+      # absolute-baseline alert.
+      - name: Compare Markdown performance
+        run: |
+          set -euo pipefail
+
+          output_dir="$RUNNER_TEMP/markdown-ir-perf-guard/$BENCH_TARGET"
+          mkdir -p "$output_dir"
+
+          md_dir="grammars/markdown"
+
+          remove_overlay() {
+            local checkout="$1"
+            rm -f "$checkout/$md_dir/$DELIMITER_PERF_HARNESS_FILE"
+            rm -f "$checkout/$md_dir/$DELIMITER_PERF_ADAPTER_FILE"
+            rm -f "$checkout/$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE"
+            rm -f "$checkout/$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
+          }
+
+          remove_all_overlays() {
+            remove_overlay perf-base
+            remove_overlay perf-head
+          }
+
+          verify_file_hash() {
+            local path="$1"
+            local expected="$2"
+            local description="$3"
+            local actual
+            if [[ ! -f "$path" || -L "$path" ]]; then
+              echo "$description must be a regular file: $path" >&2
+              return 1
+            fi
+            actual=$(sha256sum "$path" | awk '{print $1}')
+            if [[ "$actual" != "$expected" ]]; then
+              echo "$description hash changed: expected $expected, got $actual" >&2
+              return 1
+            fi
+          }
+
+          verify_overlay() {
+            local checkout="$1"
+            local adapter_sha256="$DELIMITER_PERF_HEAD_ADAPTER_SHA256"
+            if [[ "$checkout" == "perf-base" ]]; then
+              adapter_sha256="$DELIMITER_PERF_BASE_ADAPTER_SHA256"
+            fi
+            verify_file_hash \
+              "$checkout/$md_dir/$DELIMITER_PERF_HARNESS_FILE" \
+              "$DELIMITER_PERF_HARNESS_SHA256" \
+              "delimiter benchmark harness overlay in $checkout" || return 1
+            verify_file_hash \
+              "$checkout/$md_dir/$DELIMITER_PERF_ADAPTER_FILE" \
+              "$adapter_sha256" \
+              "delimiter benchmark API adapter overlay in $checkout" || return 1
+          }
+          verify_source_bound_overlay() {
+            local checkout="$1"
+            local adapter_sha256="$SOURCE_BOUND_PERF_HEAD_ADAPTER_SHA256"
+            if [[ "$checkout" == "perf-base" ]]; then
+              adapter_sha256="$SOURCE_BOUND_PERF_BASE_ADAPTER_SHA256"
+            fi
+            verify_file_hash \
+              "$checkout/$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE" \
+              "$SOURCE_BOUND_PERF_HARNESS_SHA256" \
+              "source-bound benchmark harness overlay in $checkout" || return 1
+            verify_file_hash \
+              "$checkout/$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE" \
+              "$adapter_sha256" \
+              "source-bound benchmark API adapter overlay in $checkout" || return 1
+          }
+
+          install_overlay() {
+            local checkout="$1"
+            local adapter_snapshot="$DELIMITER_PERF_HEAD_ADAPTER_SNAPSHOT"
+            local adapter_sha256="$DELIMITER_PERF_HEAD_ADAPTER_SHA256"
+            local source_adapter_snapshot="$SOURCE_BOUND_PERF_HEAD_ADAPTER_SNAPSHOT"
+            local source_adapter_sha256="$SOURCE_BOUND_PERF_HEAD_ADAPTER_SHA256"
+            if [[ "$checkout" == "perf-base" ]]; then
+              adapter_snapshot="$DELIMITER_PERF_BASE_ADAPTER_SNAPSHOT"
+              adapter_sha256="$DELIMITER_PERF_BASE_ADAPTER_SHA256"
+              source_adapter_snapshot="$SOURCE_BOUND_PERF_BASE_ADAPTER_SNAPSHOT"
+              source_adapter_sha256="$SOURCE_BOUND_PERF_BASE_ADAPTER_SHA256"
+            fi
+            remove_overlay "$checkout"
+            verify_file_hash \
+              "$DELIMITER_PERF_HARNESS_SNAPSHOT" \
+              "$DELIMITER_PERF_HARNESS_SHA256" \
+              "delimiter benchmark harness snapshot" || return 1
+            verify_file_hash \
+              "$adapter_snapshot" \
+              "$adapter_sha256" \
+              "delimiter benchmark API adapter snapshot" || return 1
+            verify_file_hash \
+              "$SOURCE_BOUND_PERF_HARNESS_SNAPSHOT" \
+              "$SOURCE_BOUND_PERF_HARNESS_SHA256" \
+              "source-bound benchmark harness snapshot" || return 1
+            verify_file_hash \
+              "$source_adapter_snapshot" \
+              "$source_adapter_sha256" \
+              "source-bound benchmark API adapter snapshot" || return 1
+            install -m 0644 "$DELIMITER_PERF_HARNESS_SNAPSHOT" \
+              "$checkout/$md_dir/$DELIMITER_PERF_HARNESS_FILE"
+            install -m 0644 "$adapter_snapshot" \
+              "$checkout/$md_dir/$DELIMITER_PERF_ADAPTER_FILE"
+            install -m 0644 "$SOURCE_BOUND_PERF_HARNESS_SNAPSHOT" \
+              "$checkout/$md_dir/$SOURCE_BOUND_PERF_HARNESS_FILE"
+            install -m 0644 "$source_adapter_snapshot" \
+              "$checkout/$md_dir/$SOURCE_BOUND_PERF_ADAPTER_FILE"
+            verify_overlay "$checkout"
+            verify_source_bound_overlay "$checkout"
+          }
+
+          trap remove_all_overlays EXIT
+
+          run_trial() {
+            label="$1"
+            checkout="$2"
+            output="$3"
+            remove_all_overlays
+            install_overlay "$checkout"
+            echo "Running $label"
+            command_status=0
+            (
+              cd "$checkout"
+              if ! moon bench --release --target "$BENCH_TARGET" \
+                -p dowdiness/markdown -f benchmark_test.mbt; then
+                printf 'standard Markdown benchmark failed for %s\n' "$label" >&2
+                exit 1
+              fi
+              # The shared white-box harness requires these private resolver
+              # symbols on both revisions: DelimiterResolverEvent,
+              # EmphasisDelimiterMarker, AsteriskDelimiter,
+              # UnderscoreDelimiter, PushLinkLabelScope,
+              # ResolveLinkLabelScope, OpaqueInlineEvent, and
+              # DelimiterSourceRange.
+              if ! moon bench --release --target "$BENCH_TARGET" \
+                -p dowdiness/markdown -f delimiter_performance_wbtest.mbt; then
+                printf '%s\n' \
+                  "shared delimiter benchmark failed for $label" \
+                  'keep the harness and its versioned API adapter compatible with both base and head' >&2
+                exit 1
+              fi
+              if ! moon bench --release --target "$BENCH_TARGET" \
+                -p dowdiness/markdown -f markdown_document_benchmark_wbtest.mbt; then
+                printf '%s\n' \
+                  "source-bound Markdown benchmark failed for $label" \
+                  'keep the harness and its versioned API adapter compatible with both base and head' >&2
+                exit 1
+              fi
+            ) > "$output" 2>&1 || command_status=$?
+
+            hash_status=0
+            verify_file_hash \
+              "$DELIMITER_PERF_HARNESS_SNAPSHOT" \
+              "$DELIMITER_PERF_HARNESS_SHA256" \
+              "delimiter benchmark harness snapshot" || hash_status=$?
+            verify_overlay "$checkout" || hash_status=$?
+            verify_file_hash \
+              "$SOURCE_BOUND_PERF_HARNESS_SNAPSHOT" \
+              "$SOURCE_BOUND_PERF_HARNESS_SHA256" \
+              "source-bound benchmark harness snapshot" || hash_status=$?
+            verify_source_bound_overlay "$checkout" || hash_status=$?
+            remove_overlay "$checkout"
+
+            if [[ "$hash_status" -ne 0 ]]; then
+              cat "$output"
+              return "$hash_status"
+            fi
+            if [[ "$command_status" -ne 0 ]]; then
+              cat "$output"
+              return "$command_status"
+            fi
+          }
+
+          for trial in 1 2 3; do
+            if (( trial % 2 == 1 )); then
+              run_trial "$BENCH_TARGET base trial $trial" perf-base "$output_dir/base-$trial.txt"
+              run_trial "$BENCH_TARGET head trial $trial" perf-head "$output_dir/head-$trial.txt"
+            else
+              run_trial "$BENCH_TARGET head trial $trial" perf-head "$output_dir/head-$trial.txt"
+              run_trial "$BENCH_TARGET base trial $trial" perf-base "$output_dir/base-$trial.txt"
+            fi
+          done
+
+          echo "Checking $BENCH_TARGET Markdown performance"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            export MARKDOWN_DELIMITER_PERF_CALIBRATION=1
+            export MARKDOWN_COMPLEXITY_PERF_CALIBRATION=1
+          fi
+          bash perf-head/scripts/markdown-ir-perf-guard.sh \
+            "$output_dir/base-1.txt" "$output_dir/head-1.txt" \
+            "$output_dir/base-2.txt" "$output_dir/head-2.txt" \
+            "$output_dir/base-3.txt" "$output_dir/head-3.txt"
+
+  markdown-session-benchmark:
+    name: Markdown Lexer Session Benchmark (${{ matrix.target }})
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [wasm-gc, js]
+    env:
+      BENCH_TARGET: ${{ matrix.target }}
+      NEW_MOON_MOD: '0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - name: Install MoonBit
+        env:
+          MOONBIT_INSTALL_VERSION: 1.0.0-rc1+3c0520448
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Verify MoonBit
+        run: moon version --all
+      - name: moon update
+        run: moon update
+      - name: Run informational session benchmark
+        shell: bash
+        run: |
+          set +e
+          output="$RUNNER_TEMP/markdown-lexer-session-$BENCH_TARGET.txt"
+          moon bench --release --target "$BENCH_TARGET" \
+            -p dowdiness/markdown -f markdown_lex_session_wbtest.mbt \
+            > "$output" 2>&1
+          status=$?
+
+          summary=$(awk '
+            /\) ok$/ {
+              name = $0
+              sub(/.*\("/, "", name)
+              sub(/"\).*/, "", name)
+              next
+            }
+            name != "" && /^[[:space:]]+[0-9]/ {
+              if (name == "integrated session replay: 1024 lines") {
+                count[name]++
+                if (count[name] == 1) {
+                  printf "| Session replay | `%s %s` |\n", $1, $2
+                }
+              } else if (name == "integrated stateless replay control: 1024 lines") {
+                count[name]++
+                if (count[name] == 1) {
+                  printf "| Stateless control | `%s %s` |\n", $1, $2
+                }
+              }
+              name = ""
+            }
+            END {
+              exit !(count["integrated session replay: 1024 lines"] == 1 &&
+                count["integrated stateless replay control: 1024 lines"] == 1)
+            }
+          ' "$output")
+          summary_status=$?
+
+          {
+            echo "### Markdown lexer session benchmark ($BENCH_TARGET)"
+            echo
+            if [[ "$status" -eq 0 && "$summary_status" -eq 0 ]]; then
+              echo '| Workload | Mean |'
+              echo '| --- | ---: |'
+              printf '%s\n' "$summary"
+              echo
+              echo '> Informational only: benchmark variance does not fail the PR.'
+            else
+              echo '> ⚠️ Benchmark command failed or produced no expected rows; this job is informational and does not gate the PR.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$status" -ne 0 || "$summary_status" -ne 0 ]]; then
+            echo "::warning title=Markdown lexer session benchmark::${BENCH_TARGET} benchmark failed or produced no expected rows; see step summary"
+            tail -40 "$output"
+          fi
+          exit 0
+
+  docs-check:
+    name: Docs Health Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          # Full history so the changed-archived-plan decision-record check
+          # can diff against origin/main instead of warn-skipping.
+          fetch-depth: 0
+          # Submodules so links pointing INTO incr/egraph/egglog docs
+          # resolve — the link check validates them against the pinned
+          # submodule revision, same as a local --recursive clone.
+          submodules: recursive
+      - name: Run check-docs.sh
+        env:
+          # For the Active-plans GitHub-state check (section 8).
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/check-docs.sh
+
+  agent-readiness-selftest:
+    name: Agent Readiness Self-Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Run agent-readiness unit tests
+        run: python -m unittest discover -s scripts/tests -p 'test_agent_readiness.py'
+      - name: Run constructor ratchet unit tests
+        run: python -m unittest discover -s scripts/tests -p 'test_constructor_ratchet.py'
+      - name: Run constructor ratchet check
+        run: python scripts/check-constructor-ratchet.py
+
+  mbti-check:
+    name: Interface Drift Check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          # moon info resolves cross-member workspace deps, so submodule
+          # members must be present.
+          submodules: recursive
+      - name: Install MoonBit
+        env:
+          MOONBIT_INSTALL_VERSION: 1.0.0-rc1+3c0520448
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> $GITHUB_PATH
+      - name: Verify MoonBit
+        run: moon version --all
+      - name: moon update
+        run: moon update
+      # Regenerate every workspace member's .mbti and fail on drift:
+      # committed interfaces must match what the pinned toolchain derives
+      # from the code. Submodules regenerate too but their inner files are
+      # invisible to the parent pathspec diff — each submodule owns its own
+      # interface hygiene.
+      - name: moon info
+        run: moon info
+      - name: Interfaces are committed and current
+        run: |
+          git diff --exit-code -- '*.mbti'
+          untracked=$(git ls-files --others --exclude-standard -- '*.mbti')
+          if [[ -n "$untracked" ]]; then
+            echo "Untracked generated interfaces:"
+            echo "$untracked"
+            exit 1
+          fi
+
+  quickstart-check:
+    name: README Quick Start
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Install MoonBit
+        env:
+          MOONBIT_INSTALL_VERSION: 1.0.0-rc1+3c0520448
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> $GITHUB_PATH
+      - name: Verify MoonBit
+        run: moon version --all
+      # Runs the commands extracted from the root README's Quick Start fence,
+      # so a broken or drifted Quick Start fails CI instead of the next
+      # fresh clone. See scripts/check-quickstart.sh for the two documented
+      # transformations (clone → ls-remote, skip the post-clone cd).
+      - name: Quick Start commands (tests)
+        run: bash scripts/check-quickstart.sh --tests
+      - name: Quick Start commands (bench)
+        # moon bench --release is advisory until the known benchmark bug is fixed.
+        continue-on-error: true
+        timeout-minutes: 10
+        run: bash scripts/check-quickstart.sh --bench
+
+  fmt-check:
+    name: Format Check ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - name: diagnostic
+            path: libs/diagnostic/core
+          - name: diagnostic-moji
+            path: libs/diagnostic/moji
+          - name: diagnostic-pretty
+            path: libs/diagnostic/pretty
+          - name: diagnostic-text-change
+            path: libs/diagnostic/text_change
+          - name: diagnostic-consumer-fixture
+            path: tests/fixtures/diagnostic_consumer
+          - name: diagnostic-pretty-consumer-fixture
+            path: tests/fixtures/diagnostic_pretty_consumer
+          - name: loom
+            path: core/loom
+          - name: viz
+            path: libs/viz
+          - name: moji
+            path: libs/moji
+          - name: seam
+            path: core/seam
+          - name: pretty
+            path: libs/pretty
+          - name: loomgen
+            path: tools/loomgen
+          - name: grammars-lambda
+            path: grammars/lambda
+          - name: grammars-json
+            path: grammars/json
+          - name: examples-json-settings
+            path: examples/json-settings
+          - name: grammars-markdown
+            path: grammars/markdown
+          - name: grammars-jsx
+            path: grammars/jsx
+          - name: incr
+            path: vendor/incr
+            format_path: vendor/incr/incr
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Install MoonBit
+        env:
+          MOONBIT_INSTALL_VERSION: 1.0.0-rc1+3c0520448
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> $GITHUB_PATH
+
+      - name: Verify MoonBit
+        run: moon version --all
+
+      - name: moon update
+        working-directory: ${{ matrix.path }}
+        run: moon update
+
+      - name: moon fmt --check
+        run: moon fmt "${{ matrix.format_path || matrix.path }}" --check
+
+      - name: Verify Markdown Unicode data regenerated
+        if: matrix.name == 'grammars-markdown'
+        working-directory: grammars/markdown
+        run: |
+          python3 tools/gen_unicode_punctuation_symbol.py
+          moon fmt internal/unicode/unicode_punctuation_symbol.mbt
+          ../../scripts/check-generated-artifacts.sh \
+            grammars/markdown/tools/DerivedGeneralCategory-16.0.0.txt \
+            grammars/markdown/tools/UNICODE-LICENSE.txt \
+            grammars/markdown/tools/gen_unicode_punctuation_symbol.py \
+            grammars/markdown/internal/unicode/unicode_punctuation_symbol.mbt
+          node tools/update_commonmark_emphasis_fixtures.mjs
+          moon fmt commonmark_emphasis_html_fixture_data_test.mbt
+          ../../scripts/check-generated-artifacts.sh \
+            grammars/markdown/tools/commonmark-0.31.2-spec.json \
+            grammars/markdown/tools/commonmark_html_fixture_overrides.json \
+            grammars/markdown/tools/update_commonmark_emphasis_fixtures.mjs \
+            grammars/markdown/commonmark_emphasis_html_fixture_data_test.mbt
+
+  fmt-check-submodules:
+    name: Format Check ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: egglog
+            path: vendor/egglog
+            format_path: vendor/egglog/src
+    env:
+      NEW_MOON_MOD: '0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Install MoonBit
+        env:
+          MOONBIT_INSTALL_VERSION: 1.0.0-rc1+3c0520448
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> $GITHUB_PATH
+
+      - name: Verify MoonBit
+        run: moon version --all
+
+      - name: moon update
+        working-directory: ${{ matrix.path }}
+        run: moon update
+
+      - name: moon fmt --check
+        run: moon fmt "${{ matrix.format_path || matrix.path }}" --check
+
+  test-modules:
+    name: Check + Test ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      NEW_MOON_MOD: '0'
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        include:
+          - name: diagnostic
+            path: libs/diagnostic/core
+            module: dowdiness/diagnostic
+          - name: diagnostic-moji
+            path: libs/diagnostic/moji
+            module: dowdiness/diagnostic_moji
+          - name: diagnostic-pretty
+            path: libs/diagnostic/pretty
+            module: dowdiness/diagnostic_pretty
+          - name: diagnostic-text-change
+            path: libs/diagnostic/text_change
+            module: dowdiness/diagnostic_text_change
+          - name: diagnostic-consumer-fixture
+            path: tests/fixtures/diagnostic_consumer
+            module: dowdiness/diagnostic-consumer-fixture
+          - name: diagnostic-pretty-consumer-fixture
+            path: tests/fixtures/diagnostic_pretty_consumer
+            module: dowdiness/diagnostic-pretty-consumer-fixture
+          - name: loom
+            path: core/loom
+            module: dowdiness/loom
+          - name: viz
+            path: libs/viz
+            module: dowdiness/loom_viz
+          - name: moji
+            path: libs/moji
+            module: dowdiness/moji
+          - name: seam
+            path: core/seam
+            module: dowdiness/seam
+          - name: pretty
+            path: libs/pretty
+            module: dowdiness/pretty
+          - name: grammars-lambda
+            path: grammars/lambda
+            module: dowdiness/lambda
+          - name: grammars-json
+            path: grammars/json
+            module: dowdiness/json
+          - name: examples-json-settings
+            path: examples/json-settings
+            module: dowdiness/json-settings
+          - name: grammars-markdown
+            path: grammars/markdown
+            module: dowdiness/markdown
+          - name: grammars-html
+            path: grammars/html
+            module: dowdiness/html
+            target: native
+          - name: grammars-css
+            path: grammars/css
+            module: dowdiness/css-example
+            target: native
+          - name: examples-graph-dsl
+            path: examples/graph-dsl
+            module: dowdiness/graph-dsl
+            target: native
+          - name: grammars-moonbit
+            path: grammars/moonbit
+            module: dowdiness/moonbit-example
+            target: native
+          - name: grammars-jsx
+            path: grammars/jsx
+            module: dowdiness/jsx
+            target: native
+          - name: incr
+            path: vendor/incr
+            module: ''
+          - name: loomgen
+            path: tools/loomgen
+            module: dowdiness/loomgen
+            target: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Install MoonBit
+        env:
+          MOONBIT_INSTALL_VERSION: 1.0.0-rc1+3c0520448
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> $GITHUB_PATH
+
+      - name: Verify MoonBit
+        run: moon version --all
+
+      - name: moon update
+        working-directory: ${{ matrix.path }}
+        run: moon update
+
+      - name: moon check
+        if: matrix.name != 'incr'
+        working-directory: ${{ matrix.path }}
+        run: |
+          args=(--deny-warn)
+          if [[ -n "${{ matrix.target }}" ]]; then
+            args+=(--target "${{ matrix.target }}")
+          fi
+          moon check "${args[@]}"
+
+      - name: moon check incr library
+        if: matrix.name == 'incr'
+        run: moon check vendor/incr/incr --deny-warn
+
+      - name: moon test
+        if: matrix.name != 'incr'
+        working-directory: ${{ matrix.path }}
+        run: |
+          args=()
+          if [[ -n "${{ matrix.module }}" ]]; then
+            args+=(-p "${{ matrix.module }}")
+          fi
+          if [[ -n "${{ matrix.target }}" ]]; then
+            args+=(--target "${{ matrix.target }}")
+          fi
+          moon test "${args[@]}" --deny-warn
+
+      - name: moon test incr library
+        if: matrix.name == 'incr'
+        working-directory: vendor/incr
+        run: |
+          moon test -p dowdiness/incr/cells --deny-warn
+          moon test -p dowdiness/incr/tests --deny-warn
+          moon test -p dowdiness/incr/types --deny-warn
+
+      - name: Native Markdown CST safety regression
+        if: matrix.name == 'examples-markdown'
+        working-directory: grammars/markdown
+        run: moon test native_regression_test.mbt --target native --deny-warn
+
+      - name: Native CommonMark audit taxonomy
+        if: matrix.name == 'examples-markdown'
+        working-directory: grammars/markdown
+        run: moon test src/tools/commonmark_html_audit --target native --deny-warn
+
+  test-modules-submodules:
+    name: Check + Test ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: egglog
+            path: vendor/egglog
+    env:
+      NEW_MOON_MOD: '0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Install MoonBit
+        env:
+          MOONBIT_INSTALL_VERSION: 1.0.0-rc1+3c0520448
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> $GITHUB_PATH
+
+      - name: Verify MoonBit
+        run: moon version --all
+
+      - name: moon update
+        working-directory: ${{ matrix.path }}
+        run: moon update
+
+      - name: moon check
+        working-directory: ${{ matrix.path }}
+        run: moon check --deny-warn
+
+      - name: moon test
+        working-directory: ${{ matrix.path }}
+        run: moon test --deny-warn
+
+
+  check-loomgen:
+    name: Check Loomgen
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Test generated artifact integrity helper
+        run: bash scripts/check-generated-artifacts-selftest.sh
+
+      - name: Install MoonBit
+        env:
+          MOONBIT_INSTALL_VERSION: 1.0.0-rc1+3c0520448
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> $GITHUB_PATH
+
+      - name: Verify MoonBit
+        run: moon version --all
+
+      - name: moon update
+        working-directory: .
+        run: moon update
+
+      - name: Build loomgen
+        working-directory: .
+        run: moon build tools/loomgen --target native --deny-warn
+
+      - name: Run loomgen unit and QuickCheck tests
+        working-directory: .
+        run: moon test tools/loomgen --target native --deny-warn
+
+  all-checks-passed:
+    name: All Checks Passed
+    runs-on: ubuntu-latest
+    needs:
+      - warnings-ratchet
+      - agent-readiness-selftest
+      - bench-detector-selftest
+      - markdown-ir-perf-guard
+      - markdown-session-benchmark
+      - dep-check
+      - docs-check
+      - mbti-check
+      - quickstart-check
+      - fmt-check
+      - fmt-check-submodules
+      - test-modules
+      - test-modules-submodules
+      - check-loomgen
+    if: always()
+    steps:
+      - name: Verify all jobs succeeded
+        run: |
+          if [[ "${{ needs.warnings-ratchet.result }}" != "success" ]]; then
+            echo "warnings-ratchet job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.agent-readiness-selftest.result }}" != "success" ]]; then
+            echo "agent-readiness-selftest job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.bench-detector-selftest.result }}" != "success" ]]; then
+            echo "bench-detector-selftest job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.markdown-ir-perf-guard.result }}" != "success" && \
+                "${{ needs.markdown-ir-perf-guard.result }}" != "skipped" ]]; then
+            echo "markdown-ir-perf-guard job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.markdown-session-benchmark.result }}" != "success" && \
+                "${{ needs.markdown-session-benchmark.result }}" != "skipped" ]]; then
+            echo "markdown-session-benchmark job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.dep-check.result }}" != "success" ]]; then
+            echo "dep-check job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.docs-check.result }}" != "success" ]]; then
+            echo "docs-check job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.mbti-check.result }}" != "success" ]]; then
+            echo "mbti-check job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.quickstart-check.result }}" != "success" ]]; then
+            echo "quickstart-check job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.fmt-check.result }}" != "success" ]]; then
+            echo "fmt-check job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.fmt-check-submodules.result }}" != "success" ]]; then
+            echo "fmt-check-submodules job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.test-modules.result }}" != "success" ]]; then
+            echo "test-modules job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.test-modules-submodules.result }}" != "success" ]]; then
+            echo "test-modules-submodules job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.check-loomgen.result }}" != "success" ]]; then
+            echo "check-loomgen job failed"
+            exit 1
+          fi
+          echo "All checks passed"

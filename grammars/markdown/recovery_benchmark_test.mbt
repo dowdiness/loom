@@ -1,0 +1,68 @@
+// Release characterization rows for #396/#772. This separate file keeps them
+// available on both compared revisions without silently widening the existing
+// PR base/head guard. Promotion can set workload-specific thresholds in a
+// dedicated performance-policy change.
+
+///|
+fn recovery_parity_heavy_markdown_doc(repeats : Int32) -> String {
+  let slash = "\\"
+  let escaped_literal = slash + "*literal*"
+  let two_escaped_openers = slash + "*" + slash + "*literal**"
+  let even_backslashes = slash + slash + "*em*"
+  let non_bmp_literal = slash + "*😈*"
+  let flanking_recovery = slash + "* literal *unclosed"
+  let link_literal = "[" + slash + "*literal*](/)"
+  let consume_then_reset = slash + "*a " + slash + "*b***"
+  let buf = StringBuilder()
+  for i = 0; i < repeats; i = i + 1 {
+    buf.write_string(
+      "case " +
+      i.to_string() +
+      ": " +
+      escaped_literal +
+      " " +
+      two_escaped_openers +
+      " " +
+      even_backslashes +
+      " " +
+      non_bmp_literal +
+      " " +
+      flanking_recovery +
+      "\n",
+    )
+    buf.write_string(link_literal + " " + consume_then_reset + "\n\n")
+  }
+  buf.to_string()
+}
+
+///|
+/// Parse diagnostics are intentionally excluded: this row isolates syntax-only
+/// MarkdownIR lowering work. Diagnostic attachment is covered separately by
+/// MarkdownIR recovery tests.
+fn recovery_benchmark_parse_to_syntax(
+  source_id : @diagnostic.SourceId,
+  source : String,
+) -> @seam.SyntaxNode {
+  let (cst, _) = @cst.parse(source_id, source)
+  @seam.SyntaxNode(cst)
+}
+
+///|
+fn recovery_benchmark_ir_block(
+  source_id : @diagnostic.SourceId,
+  syntax : @seam.SyntaxNode,
+) -> @ir.Node {
+  @ir.from_syntax(source_id, syntax)
+}
+
+///|
+test "markdown: recovery-parity-heavy doc - lowering SyntaxNode -> MarkdownIR -> Block" (
+  b : @bench.T,
+) {
+  let source_id = @diagnostic.SourceId("markdown-recovery-benchmark:ir")
+  let syntax = recovery_benchmark_parse_to_syntax(
+    source_id,
+    recovery_parity_heavy_markdown_doc(128),
+  )
+  b.bench(() => b.keep(recovery_benchmark_ir_block(source_id, syntax)))
+}

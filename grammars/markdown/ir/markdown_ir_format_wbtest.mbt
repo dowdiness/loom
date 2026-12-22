@@ -1,0 +1,956 @@
+///|
+fn canonical_test_origin(start : Int32, end : Int32) -> Origin {
+  Origin::Origin(start~, end~)
+}
+
+///|
+fn canonical_test_document_with_text(value : String) -> Node {
+  let origin = canonical_test_origin(0, value.length())
+  let text = Node::text(value, origin)
+  let paragraph = Node::paragraph([text], origin, Some(origin))
+  Node::document([paragraph], origin)
+}
+
+///|
+fn canonical_test_candidates(ir : Node) -> Array[CanonicalCandidate] raise {
+  let candidates : Array[CanonicalCandidate] = []
+  let mut search = canonical_search_start(ir, canonical_default_limits())
+  while true {
+    match canonical_search_next_layer(search, ir) {
+      CandidateLayer(next, layer) => {
+        for candidate in layer {
+          candidates.push(candidate)
+        }
+        search = next
+      }
+      Exhausted(_) => return candidates
+      ExpansionLimited(_, failure) =>
+        fail("unexpected candidate search limit: " + @debug.to_string(failure))
+    }
+  }
+  abort("unreachable canonical test candidate search")
+}
+
+///|
+fn assert_canonical_semantic_distinct(left : Node, right : Node) -> Unit raise {
+  assert_true(canonical_semantic(left) != canonical_semantic(right))
+}
+
+///|
+test "checked canonical semantic comparison ignores origins and adjacent Text segmentation" {
+  let wide = canonical_test_origin(0, 2)
+  let first = Node::document(
+    [
+      Node::paragraph(
+        [
+          Node::text("a", canonical_test_origin(0, 1)),
+          Node::text("b", canonical_test_origin(1, 2)),
+        ],
+        wide,
+        Some(wide),
+      ),
+    ],
+    wide,
+  )
+  let shifted = canonical_test_origin(10, 12)
+  let second = Node::document(
+    [Node::paragraph([Node::text("ab", shifted)], shifted, Some(shifted))],
+    shifted,
+  )
+  assert_eq(canonical_semantic(first), canonical_semantic(second))
+}
+
+///|
+test "checked canonical semantic comparison preserves meaning-bearing fields" {
+  let origin = canonical_test_origin(0, 1)
+  let text = Node::text("a", origin)
+  let plain = Node::document(
+    [Node::paragraph([text], origin, Some(origin))],
+    origin,
+  )
+  let bold = Node::document(
+    [
+      Node::paragraph(
+        [Node::bold([text], origin, Some(origin))],
+        origin,
+        Some(origin),
+      ),
+    ],
+    origin,
+  )
+  assert_true(canonical_semantic(plain) != canonical_semantic(bold))
+
+  let dash = Node::document(
+    [Node::unordered_list([], origin, spread=false, marker=Some(Dash))],
+    origin,
+  )
+  let plus = Node::document(
+    [Node::unordered_list([], origin, spread=false, marker=Some(Plus))],
+    origin,
+  )
+  assert_eq(canonical_semantic(dash), canonical_semantic(plus))
+
+  let period = @token.OrderedListMarker::OrderedListMarker(
+    start=1,
+    delimiter=Period,
+  )
+  let paren = @token.OrderedListMarker::OrderedListMarker(
+    start=1,
+    delimiter=Paren,
+  )
+  let ordered_period = Node::document(
+    [Node::ordered_list([], origin, spread=false, marker=Some(period))],
+    origin,
+  )
+  let ordered_paren = Node::document(
+    [Node::ordered_list([], origin, spread=false, marker=Some(paren))],
+    origin,
+  )
+  let ordered_default = Node::document(
+    [Node::ordered_list([], origin, spread=false, marker=None)],
+    origin,
+  )
+  assert_eq(
+    canonical_semantic(ordered_period),
+    canonical_semantic(ordered_paren),
+  )
+  assert_eq(
+    canonical_semantic(ordered_period),
+    canonical_semantic(ordered_default),
+  )
+  let ordered_spread = Node::document(
+    [Node::ordered_list([], origin, spread=true, marker=Some(period))],
+    origin,
+  )
+  assert_true(
+    canonical_semantic(ordered_period) != canonical_semantic(ordered_spread),
+  )
+}
+
+///|
+test "checked canonical semantic comparison covers every supported payload class" {
+  let origin = canonical_test_origin(0, 1)
+  let text_a = Node::text("a", origin)
+  let text_b = Node::text("b", origin)
+  assert_canonical_semantic_distinct(
+    Node::heading(1, [text_a], origin, Some(origin)),
+    Node::heading(2, [text_a], origin, Some(origin)),
+  )
+  assert_canonical_semantic_distinct(
+    Node::paragraph([text_a], origin, Some(origin)),
+    Node::block_quote([Node::paragraph([text_a], origin, Some(origin))], origin),
+  )
+  assert_canonical_semantic_distinct(
+    Node::unordered_list([], origin, spread=false, marker=Some(Dash)),
+    Node::ordered_list([], origin, spread=false, marker=None),
+  )
+  let start_one = @token.OrderedListMarker::OrderedListMarker(
+    start=1,
+    delimiter=Period,
+  )
+  let start_two = @token.OrderedListMarker::OrderedListMarker(
+    start=2,
+    delimiter=Period,
+  )
+  assert_canonical_semantic_distinct(
+    Node::ordered_list([], origin, spread=false, marker=Some(start_one)),
+    Node::ordered_list([], origin, spread=false, marker=Some(start_two)),
+  )
+  assert_canonical_semantic_distinct(
+    Node::list_item([], origin, spread=false, None, marker=Some(Dash)),
+    Node::ordered_list_item(
+      [],
+      origin,
+      spread=false,
+      None,
+      marker=Some(start_one),
+    ),
+  )
+  assert_canonical_semantic_distinct(
+    Node::list_item([], origin, spread=false, None, marker=Some(Dash)),
+    Node::list_item([], origin, spread=true, None, marker=Some(Plus)),
+  )
+  assert_canonical_semantic_distinct(
+    Node::code_block(
+      "a",
+      CodeBlockKind::Fenced(info="mbt", closed=true),
+      origin,
+      Some(origin),
+    ),
+    Node::code_block(
+      "a",
+      CodeBlockKind::Fenced(info="text", closed=true),
+      origin,
+      Some(origin),
+    ),
+  )
+  assert_canonical_semantic_distinct(
+    Node::code_block(
+      "a",
+      CodeBlockKind::Fenced(info="mbt", closed=true),
+      origin,
+      Some(origin),
+    ),
+    Node::code_block(
+      "b",
+      CodeBlockKind::Fenced(info="mbt", closed=true),
+      origin,
+      Some(origin),
+    ),
+  )
+  assert_canonical_semantic_distinct(
+    Node::html_block("<a>", origin, Some(origin)),
+    Node::html_block("<b>", origin, Some(origin)),
+  )
+  assert_canonical_semantic_distinct(Node::thematic_break(origin), text_a)
+  assert_canonical_semantic_distinct(text_a, text_b)
+  assert_canonical_semantic_distinct(
+    Node::bold([text_a], origin, Some(origin)),
+    Node::italic([text_a], origin, Some(origin)),
+  )
+  assert_canonical_semantic_distinct(
+    Node::inline_code("a", origin, Some(origin)),
+    Node::inline_code("b", origin, Some(origin)),
+  )
+  assert_canonical_semantic_distinct(
+    Node::link([text_a], "/a", origin, Some(origin), Some(origin)),
+    Node::link([text_a], "/b", origin, None, None),
+  )
+  assert_canonical_semantic_distinct(
+    Node::link([text_a], "/a", origin, Some(origin), Some(origin)),
+    Node::link([text_b], "/a", origin, None, None),
+  )
+  assert_canonical_semantic_distinct(
+    Node::hard_break(HardBreakSurface::TrailingSpaces(2), origin),
+    Node::text("  \n", origin),
+  )
+  assert_canonical_semantic_distinct(
+    Node::document([Node::paragraph([text_a], origin, Some(origin))], origin),
+    Node::document(
+      [
+        Node::paragraph([text_a], origin, Some(origin)),
+        Node::paragraph([text_b], origin, Some(origin)),
+      ],
+      origin,
+    ),
+  )
+}
+
+///|
+test "checked canonical formatting reports root and opaque failures before search" {
+  let origin = canonical_test_origin(0, 1)
+  let raw = Node::raw(
+    @diagnostic.SourceId("markdown-ir-format-test-document"),
+    "*",
+    origin,
+    [],
+  )
+  let root_attempt = canonical_format_attempt(raw, canonical_default_limits())
+  assert_eq(root_attempt.result, Err(ExpectedDocument))
+  assert_eq(root_attempt.stats.candidates, 0)
+  assert_eq(root_attempt.stats.search_expansions, 0)
+  assert_eq(root_attempt.stats.reparses, 0)
+
+  let recovered = Node::recovered(
+    @diagnostic.SourceId("markdown-ir-format-test-document"),
+    "broken",
+    origin,
+    [],
+  )
+  let unsupported = Node::unsupported("extension", origin)
+  let paragraph = Node::paragraph(
+    [raw, recovered, unsupported],
+    origin,
+    Some(origin),
+  )
+  let document = Node::document([paragraph], origin)
+  let opaque_attempt = canonical_format_attempt(
+    document,
+    canonical_default_limits(),
+  )
+  match opaque_attempt.result {
+    Err(OpaqueNode(kind, Some(found_origin))) => {
+      assert_eq(kind, CanonicalOpaqueKind::Raw)
+      assert_eq(found_origin, origin)
+    }
+    other =>
+      fail(
+        "expected first preorder Raw failure, got " + @debug.to_string(other),
+      )
+  }
+  assert_eq(opaque_attempt.stats.candidates, 0)
+  assert_eq(opaque_attempt.stats.search_expansions, 0)
+  assert_eq(opaque_attempt.stats.reparses, 0)
+}
+
+///|
+test "canonical formatter rejects every opaque node kind" {
+  let origin = canonical_test_origin(2, 7)
+  let cases : Array[(Node, CanonicalOpaqueKind)] = [
+    (
+      Node::raw(
+        @diagnostic.SourceId("markdown-ir-format-test-document"),
+        "raw",
+        origin,
+        [],
+      ),
+      CanonicalOpaqueKind::Raw,
+    ),
+    (
+      Node::recovered(
+        @diagnostic.SourceId("markdown-ir-format-test-document"),
+        "parse error",
+        origin,
+        [],
+      ),
+      CanonicalOpaqueKind::Recovered,
+    ),
+    (
+      Node::recovered(
+        @diagnostic.SourceId("markdown-ir-format-test-document"),
+        "literal fallback",
+        origin,
+        [],
+      ),
+      CanonicalOpaqueKind::Recovered,
+    ),
+    (Node::unsupported("extension", origin), CanonicalOpaqueKind::Unsupported),
+  ]
+  for case in cases {
+    let (node, expected_kind) = case
+    let document = Node::document([node], origin)
+    let attempt = canonical_format_attempt(document, canonical_default_limits())
+    match attempt.result {
+      Err(OpaqueNode(kind, Some(found_origin))) => {
+        assert_eq(kind, expected_kind)
+        assert_eq(found_origin, origin)
+      }
+      other =>
+        fail("expected checked opaque failure, got " + @debug.to_string(other))
+    }
+    assert_eq(attempt.stats.candidates, 0)
+    assert_eq(attempt.stats.search_expansions, 0)
+    assert_eq(attempt.stats.reparses, 0)
+    try canonical_format(document) catch {
+      OpaqueNode(kind, Some(found_origin)) => {
+        assert_eq(kind, expected_kind)
+        assert_eq(found_origin, origin)
+      }
+      other => fail("expected opaque failure, got " + @debug.to_string(other))
+    } noraise {
+      _ => fail("expected opaque failure")
+    }
+  }
+}
+
+///|
+test "checked canonical formatting validates every returned whole document" {
+  let document = canonical_test_document_with_text("*a*")
+  let expected = match canonical_semantic(document) {
+    Some(expected) => expected
+    None => fail("expected semantic document")
+  }
+  assert_false(canonical_candidate_matches(expected, "*a*"))
+  assert_true(canonical_candidate_matches(expected, "\\*a\\*"))
+
+  let attempt = canonical_format_attempt(document, canonical_default_limits())
+  assert_eq(attempt.result, Ok("\\*a\\*"))
+  assert_eq(attempt.stats.candidates, 2)
+  assert_eq(attempt.stats.search_expansions, 3)
+  assert_eq(attempt.stats.reparses, 2)
+}
+
+///|
+test "checked canonical candidates follow the documented stable preference order" {
+  let literal_markers = canonical_test_document_with_text("*a*")
+  let text_candidates = canonical_test_candidates(literal_markers)
+  assert_eq(text_candidates.map(candidate => candidate.markdown), [
+    "*a*", "\\*a\\*", "&#x2a;a&#x2a;",
+  ])
+
+  let origin = canonical_test_origin(0, 1)
+  let emphasis = Node::document(
+    [
+      Node::paragraph(
+        [
+          Node::italic([Node::text("a", origin)], origin, Some(origin)),
+          Node::text(" ", origin),
+          Node::bold([Node::text("b", origin)], origin, Some(origin)),
+        ],
+        origin,
+        Some(origin),
+      ),
+    ],
+    origin,
+  )
+  let emphasis_candidates = canonical_test_candidates(emphasis)
+  assert_eq(emphasis_candidates.map(candidate => candidate.markdown), [
+    "*a* **b**", "*a* __b__", "_a_ **b**", "_a_ __b__",
+  ])
+}
+
+///|
+test "checked canonical numeric references stay limited to sensitive ASCII" {
+  for code = 33; code <= 126; code = code + 1 {
+    let ch = code.unsafe_to_char()
+    if ch.is_ascii_punctuation() {
+      let expected = match ch {
+        '*'
+        | '_'
+        | '`'
+        | '['
+        | ']'
+        | '('
+        | ')'
+        | '!'
+        | '\\'
+        | '&'
+        | '<'
+        | '>' => true
+        _ => false
+      }
+      assert_eq(canonical_reference_sensitive(ch), expected)
+      let value = ch.to_string()
+      let referenced = canonical_reference_text(value)
+      if expected {
+        assert_true(referenced != value)
+        assert_eq(canonical_text_choices(value).length(), 3)
+      } else {
+        assert_eq(referenced, value)
+        assert_eq(canonical_text_choices(value).length(), 2)
+      }
+    }
+  }
+}
+
+///|
+test "checked canonical candidate stream deduplicates globally" {
+  let origin = canonical_test_origin(0, 1)
+  let document = Node::document(
+    [
+      Node::paragraph(
+        [
+          Node::text("\\\\", origin),
+          Node::text("\\", origin),
+          Node::text("\\", origin),
+          Node::italic([Node::text("a", origin)], origin, Some(origin)),
+        ],
+        origin,
+        Some(origin),
+      ),
+    ],
+    origin,
+  )
+  let candidates = canonical_test_candidates(document)
+  let seen : Array[String] = []
+  for candidate in candidates {
+    assert_false(seen.any(markdown => markdown == candidate.markdown))
+    seen.push(candidate.markdown)
+  }
+}
+
+///|
+test "checked canonical formatting distinguishes complete exhaustion" {
+  let origin = canonical_test_origin(0, 1)
+  let invalid_document = Node::document([Node::text("x", origin)], origin)
+  let attempt = canonical_format_attempt(
+    invalid_document,
+    canonical_default_limits(),
+  )
+  assert_eq(attempt.result, Err(Unrepresentable))
+  assert_eq(attempt.stats.candidates, 1)
+  assert_eq(attempt.stats.search_expansions, 1)
+  assert_eq(attempt.stats.reparses, 1)
+}
+
+///|
+test "canonical formatting raises Unrepresentable for unrepresentable semantic documents" {
+  let origin = canonical_test_origin(0, 1)
+  let invalid_document = Node::document([Node::text("x", origin)], origin)
+  try canonical_format(invalid_document) catch {
+    Unrepresentable => ()
+    other =>
+      fail("expected Unrepresentable failure, got " + @debug.to_string(other))
+  } noraise {
+    _ => fail("expected Unrepresentable failure")
+  }
+}
+
+///|
+test "checked canonical formatting reports deterministic injected search limits" {
+  let document = canonical_test_document_with_text("*a*")
+  let candidate_limited = canonical_format_attempt(
+    document,
+    canonical_limits(
+      max_container_candidates=100,
+      max_container_expansions=100,
+      max_document_candidates_per_container=1,
+      max_document_expansions_per_container=100,
+    ),
+  )
+  assert_eq(
+    candidate_limited.result,
+    Err(SearchLimitExceeded(observed=2, limit=1)),
+  )
+
+  let expansion_limited = canonical_format_attempt(
+    document,
+    canonical_limits(
+      max_container_candidates=100,
+      max_container_expansions=100,
+      max_document_candidates_per_container=100,
+      max_document_expansions_per_container=1,
+    ),
+  )
+  assert_eq(
+    expansion_limited.result,
+    Err(SearchLimitExceeded(observed=2, limit=1)),
+  )
+
+  let origin = canonical_test_origin(0, 3)
+  let two_containers = Node::document(
+    [
+      Node::paragraph([Node::text("*a*", origin)], origin, Some(origin)),
+      Node::paragraph([Node::text("*a*", origin)], origin, Some(origin)),
+    ],
+    origin,
+  )
+  let document_limited = canonical_format_attempt(
+    two_containers,
+    canonical_limits(
+      max_container_candidates=10,
+      max_container_expansions=100,
+      max_document_candidates_per_container=1,
+      max_document_expansions_per_container=100,
+    ),
+  )
+  assert_eq(
+    document_limited.result,
+    Err(SearchLimitExceeded(observed=3, limit=2)),
+  )
+}
+
+///|
+test "checked canonical search validates early candidates before finite caps" {
+  let origin = canonical_test_origin(0, 6)
+  let stars : Array[Node] = []
+  for _ in 0..<6 {
+    stars.push(Node::text("*", origin))
+  }
+  let paragraph = Node::paragraph(stars, origin, Some(origin))
+  let document = Node::document([paragraph], origin)
+  let attempt = canonical_format_attempt(document, canonical_default_limits())
+  match attempt.result {
+    Ok(markdown) =>
+      assert_true(
+        canonical_candidate_matches(
+          canonical_semantic(document).unwrap(),
+          markdown,
+        ),
+      )
+    Err(failure) =>
+      fail(
+        "expected an in-budget six-star candidate: " + @debug.to_string(failure),
+      )
+  }
+  assert_true(attempt.stats.reparses > 0)
+  assert_true(attempt.stats.reparses <= 256)
+}
+
+///|
+test "checked canonical search keeps per-container caps independent" {
+  let origin = canonical_test_origin(0, 6)
+  let stars : Array[Node] = []
+  for _ in 0..<6 {
+    stars.push(Node::text("*", origin))
+  }
+  let document = Node::document(
+    [
+      Node::paragraph(stars, origin, Some(origin)),
+      Node::paragraph([Node::text("plain", origin)], origin, Some(origin)),
+    ],
+    origin,
+  )
+  let attempt = canonical_format_attempt(
+    document,
+    canonical_limits(
+      max_container_candidates=1,
+      max_container_expansions=100,
+      max_document_candidates_per_container=100,
+      max_document_expansions_per_container=100,
+    ),
+  )
+  assert_eq(attempt.result, Err(SearchLimitExceeded(observed=2, limit=1)))
+
+  let unrepresentable_container = Node::document(
+    [Node::text("*a*", origin)],
+    origin,
+  )
+  let expansion_attempt = canonical_format_attempt(
+    unrepresentable_container,
+    canonical_limits(
+      max_container_candidates=100,
+      max_container_expansions=1,
+      max_document_candidates_per_container=100,
+      max_document_expansions_per_container=100,
+    ),
+  )
+  assert_eq(
+    expansion_attempt.result,
+    Err(SearchLimitExceeded(observed=2, limit=1)),
+  )
+  assert_eq(expansion_attempt.stats.reparses, 2)
+}
+
+///|
+test "checked canonical per-container candidate caps count deduplicated spellings" {
+  let origin = canonical_test_origin(0, 2)
+  let document = Node::document(
+    [
+      Node::paragraph(
+        [Node::text("\\", origin), Node::text("\\", origin)],
+        origin,
+        Some(origin),
+      ),
+    ],
+    origin,
+  )
+  let unrestricted = canonical_format_attempt(
+    document,
+    canonical_default_limits(),
+  )
+  let capped = canonical_format_attempt(
+    document,
+    canonical_limits(
+      max_container_candidates=2,
+      max_container_expansions=100,
+      max_document_candidates_per_container=100,
+      max_document_expansions_per_container=100,
+    ),
+  )
+  assert_eq(capped.result, unrestricted.result)
+  match capped.result {
+    Ok(_) => ()
+    Err(failure) =>
+      fail(
+        "deduplicated container candidate should fit: " +
+        @debug.to_string(failure),
+      )
+  }
+}
+
+///|
+test "checked canonical expansion cutoff validates lexical prefix of a cost layer" {
+  let origin = canonical_test_origin(0, 4)
+  let document = Node::document(
+    [
+      Node::paragraph(
+        [Node::text("_a", origin), Node::text("_", origin)],
+        origin,
+        Some(origin),
+      ),
+    ],
+    origin,
+  )
+  let attempt = canonical_format_attempt(
+    document,
+    canonical_limits(
+      max_container_candidates=100,
+      max_container_expansions=100,
+      max_document_candidates_per_container=100,
+      max_document_expansions_per_container=2,
+    ),
+  )
+  assert_eq(attempt.result, Ok("\\_a_"))
+  assert_eq(attempt.stats.search_expansions, 2)
+  assert_eq(attempt.stats.reparses, 2)
+}
+
+///|
+priv struct CanonicalCorpusRng {
+  mut state : Int32
+}
+
+///|
+fn CanonicalCorpusRng::next(self : CanonicalCorpusRng, bound : Int32) -> Int32 {
+  guard bound > 0 else { abort("canonical corpus bound must be positive") }
+  self.state = (self.state * 25173 + 13849) % 65521
+  self.state % bound
+}
+
+///|
+fn canonical_corpus_alphabet() -> Array[Char] {
+  let alphabet = ['a', 'Z', '0', ' ', '。', '→', '😈']
+  for code = 33; code <= 126; code = code + 1 {
+    let ch = code.unsafe_to_char()
+    if ch.is_ascii_punctuation() {
+      alphabet.push(ch)
+    }
+  }
+  alphabet
+}
+
+///|
+fn canonical_corpus_payload(
+  rng : CanonicalCorpusRng,
+  alphabet : Array[Char],
+) -> String {
+  let buf = StringBuilder::StringBuilder()
+  let length = 1 + rng.next(6)
+  buf.write_char(if rng.next(2) == 0 { 'a' } else { '0' })
+  for position = 1; position < length; position = position + 1 {
+    if position == length - 1 {
+      buf.write_char(if rng.next(2) == 0 { 'a' } else { '0' })
+    } else {
+      buf.write_char(alphabet[rng.next(alphabet.length())])
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn canonical_corpus_inline(
+  kind : Int32,
+  payload : String,
+  origin : Origin,
+) -> Node {
+  let text = Node::text(payload, origin)
+  match kind % 5 {
+    0 => text
+    1 => Node::bold([text], origin, Some(origin))
+    2 => Node::italic([text], origin, Some(origin))
+    3 => Node::link([text], "/u", origin, None, None)
+    _ => Node::inline_code(payload, origin, Some(origin))
+  }
+}
+
+///|
+fn canonical_corpus_nested(
+  depth : Int32,
+  selector : Int32,
+  payload : String,
+  origin : Origin,
+) -> Node {
+  if depth == 0 {
+    return Node::text(payload, origin)
+  }
+  let child = canonical_corpus_nested(depth - 1, selector, payload, origin)
+  let children = [Node::text("x ", origin), child, Node::text(" y", origin)]
+  if (selector + depth) % 2 == 0 {
+    Node::bold(children, origin, Some(origin))
+  } else {
+    Node::italic(children, origin, Some(origin))
+  }
+}
+
+///|
+fn canonical_corpus_case(
+  recursive : Bool,
+  index : Int32,
+  rng : CanonicalCorpusRng,
+  alphabet : Array[Char],
+) -> (Node, Int32, Int32) {
+  let depth = if recursive { 1 + index % 3 } else { 0 }
+  let width = 1 + index / 3 % 4
+  let origin = canonical_test_origin(0, 1)
+  let children : Array[Node] = []
+  if recursive {
+    let payload = canonical_corpus_payload(rng, alphabet)
+    let nested = canonical_corpus_nested(depth, index, payload, origin)
+    children.push(
+      if index % 4 == 0 {
+        Node::link([nested], "/u", origin, None, None)
+      } else {
+        nested
+      },
+    )
+    for position = 1; position < width; position = position + 1 {
+      if position % 2 == 0 {
+        children.push(Node::inline_code("f", origin, Some(origin)))
+      } else {
+        children.push(Node::text("f", origin))
+      }
+    }
+  } else {
+    for position = 0; position < width; position = position + 1 {
+      children.push(
+        canonical_corpus_inline(
+          index + position,
+          canonical_corpus_payload(rng, alphabet),
+          origin,
+        ),
+      )
+    }
+  }
+  let paragraph = Node::paragraph(children, origin, Some(origin))
+  (Node::document([paragraph], origin), depth, width)
+}
+
+///|
+fn canonical_pad4(value : Int32) -> String {
+  let text = value.to_string()
+  let buf = StringBuilder::StringBuilder()
+  for index = text.length(); index < 4; index = index + 1 {
+    buf.write_char('0')
+  }
+  buf.write_string(text)
+  buf.to_string()
+}
+
+///|
+priv struct CanonicalCorpusRun {
+  transcript : String
+  replay_keys : Array[String]
+  digest : Int32
+  max_container_candidates : Int32
+  max_container_expansions : Int32
+  max_document_candidates : Int32
+  max_document_expansions : Int32
+  max_reparses : Int32
+  saw_depth3 : Bool
+  saw_width4 : Bool
+}
+
+///|
+fn run_canonical_corpus() -> CanonicalCorpusRun raise {
+  let rng = { state: 39777, }
+  let alphabet = canonical_corpus_alphabet()
+  let transcript = StringBuilder::StringBuilder()
+  transcript.write_string(
+    "canonical-v2 seed=39777 shallow=128 recursive=128 depth=3 width=4 " +
+    "alphabet=ascii-punctuation+aZ0-space-unicode\n",
+  )
+  let replay_keys : Array[String] = []
+  let mut max_container_candidates = 0
+  let mut max_container_expansions = 0
+  let mut max_document_candidates = 0
+  let mut max_document_expansions = 0
+  let mut max_reparses = 0
+  let mut saw_depth3 = false
+  let mut saw_width4 = false
+  for recursive in [false, true] {
+    for index = 0; index < 128; index = index + 1 {
+      let (document, depth, width) = canonical_corpus_case(
+        recursive, index, rng, alphabet,
+      )
+      if depth == 3 {
+        saw_depth3 = true
+      }
+      if width == 4 {
+        saw_width4 = true
+      }
+      let class = if recursive { "recursive" } else { "shallow" }
+      let key = "canonical-v2/s39777/" +
+        class +
+        "/i" +
+        canonical_pad4(index) +
+        "/d" +
+        depth.to_string() +
+        "/w" +
+        width.to_string()
+      replay_keys.push(key)
+      let attempt = canonical_format_attempt(
+        document,
+        canonical_default_limits(),
+      )
+      let formatted = match attempt.result {
+        Ok(formatted) => formatted
+        Err(failure) =>
+          fail(
+            "canonical corpus failure " +
+            key +
+            ": " +
+            @debug.to_string(failure) +
+            " document=" +
+            @debug.to_string(document),
+          )
+      }
+      max_container_candidates = max_container_candidates.max(
+        attempt.stats.container_candidates,
+      )
+      max_container_expansions = max_container_expansions.max(
+        attempt.stats.container_expansions,
+      )
+      max_document_candidates = max_document_candidates.max(
+        attempt.stats.candidates,
+      )
+      max_document_expansions = max_document_expansions.max(
+        attempt.stats.search_expansions,
+      )
+      max_reparses = max_reparses.max(attempt.stats.reparses)
+      transcript.write_string(key)
+      transcript.write_char('\t')
+      transcript.write_string(formatted)
+      transcript.write_char('\t')
+      transcript.write_string(attempt.stats.container_candidates.to_string())
+      transcript.write_char('/')
+      transcript.write_string(attempt.stats.container_expansions.to_string())
+      transcript.write_char('/')
+      transcript.write_string(attempt.stats.candidates.to_string())
+      transcript.write_char('/')
+      transcript.write_string(attempt.stats.search_expansions.to_string())
+      transcript.write_char('/')
+      transcript.write_string(attempt.stats.reparses.to_string())
+      transcript.write_char('\n')
+    }
+  }
+  let transcript = transcript.to_string()
+  {
+    transcript,
+    replay_keys,
+    digest: corpus_fnv1a(transcript),
+    max_container_candidates,
+    max_container_expansions,
+    max_document_candidates,
+    max_document_expansions,
+    max_reparses,
+    saw_depth3,
+    saw_width4,
+  }
+}
+
+///|
+fn corpus_fnv1a(s : String) -> Int32 {
+  let mut h = -2128831035
+  for i = 0; i < s.length(); i = i + 1 {
+    h = (h ^ s.code_unit_at(i).to_int()) * 16777619
+  }
+  h
+}
+
+///|
+test "checked canonical source-free corpus is deterministic and bounded" {
+  let first = run_canonical_corpus()
+  let second = run_canonical_corpus()
+  assert_eq(first.transcript, second.transcript)
+  assert_eq(first.replay_keys, second.replay_keys)
+  assert_eq(first.digest, second.digest)
+  assert_eq(first.replay_keys.length(), 256)
+  assert_true(first.saw_depth3)
+  assert_true(first.saw_width4)
+  assert_true(
+    MARKDOWN_CANONICAL_CONTAINER_CANDIDATE_LIMIT >=
+    first.max_container_candidates * 2,
+  )
+  assert_true(
+    MARKDOWN_CANONICAL_CONTAINER_EXPANSION_LIMIT >=
+    first.max_container_expansions * 2,
+  )
+  assert_true(
+    MARKDOWN_CANONICAL_DOCUMENT_CANDIDATES_PER_CONTAINER >=
+    first.max_document_candidates * 2,
+  )
+  assert_true(
+    MARKDOWN_CANONICAL_DOCUMENT_EXPANSIONS_PER_CONTAINER >=
+    first.max_document_expansions * 2,
+  )
+  // Reference opener candidates now finalize as typed Text instead of parser
+  // recovery, so the deterministic corpus transcript changes.
+  assert_eq(first.digest, 348457563)
+  assert_eq(first.transcript.length(), 18437)
+  assert_eq(first.max_container_candidates, 49)
+  assert_eq(first.max_container_expansions, 17)
+  assert_eq(first.max_document_candidates, 17)
+  assert_eq(first.max_document_expansions, 49)
+  assert_eq(first.max_reparses, 17)
+}

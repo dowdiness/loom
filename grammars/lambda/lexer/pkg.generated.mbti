@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/lambda/lexer"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/lambda/token",
+  "dowdiness/loom",
+}
+
+// Values
+pub fn lambda_step_lexer(StringView) -> @loom.LexStep[@token.Token]
+
+pub fn lex(@diagnostic.SourceId, String) -> @loom.LexResult[@token.Token]
+
+pub fn tokenize(String) -> Array[@loom.TokenInfo[@token.Token]] raise LexError
+
+pub fn tokenize_range(String, Int32, Int32) -> Array[@loom.TokenInfo[@token.Token]] raise LexError
+
+// Errors
+pub suberror LexError {
+  LexError(String)
+}
+
+// Types and methods
+
+// Type aliases
+
+// Traits

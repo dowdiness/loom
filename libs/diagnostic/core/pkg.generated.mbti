@@ -1,0 +1,169 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/diagnostic"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn[R : SourceResolver] render(ArrayView[Diagnostic], R, display? : &TextDisplay) -> String raise DiagnosticRenderError
+
+// Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror DiagnosticBuildError {
+  NegativeTextOffset(Int32)
+  InvalidTextRange(Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DiagnosticFixError {
+  Empty
+  OverlappingEdits(TextRange, TextRange)
+  DuplicateInsertion(TextRange, TextRange)
+  SourceMismatch(SourceId, SourceId)
+  RangeOutOfBounds(TextRange, Int32)
+  InvalidUtf16Boundary(TextRange)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) suberror DiagnosticRenderError {
+  MissingSource(SourceId)
+  RangeOutOfBounds(SourceSpan, Int32)
+  InvalidUtf16Boundary(SourceSpan)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct Diagnostic {
+  origin : DiagnosticOrigin
+  severity : DiagnosticSeverity
+  code : DiagnosticCode?
+  message : String
+  labels : ReadOnlyArray[DiagnosticLabel]
+  notes : ReadOnlyArray[String]
+  fixes : ReadOnlyArray[DiagnosticFix]
+}
+pub fn Diagnostic::Diagnostic(origin~ : DiagnosticOrigin, severity~ : DiagnosticSeverity, message~ : String, code? : DiagnosticCode, labels? : ArrayView[DiagnosticLabel], notes? : ArrayView[String], fixes? : ArrayView[DiagnosticFix]) -> Self
+pub fn Diagnostic::format(Self, line_index? : LineIndex) -> String
+pub fn Diagnostic::line_range(Self, LineIndex) -> LineRange?
+pub fn[R : SourceResolver] Diagnostic::render(Self, R, display? : &TextDisplay) -> String raise DiagnosticRenderError
+pub fn Diagnostic::shift(Self, SourceId, Int32, after? : TextOffset) -> Self raise DiagnosticBuildError
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct DiagnosticCode(String)
+
+#derive(Eq, @debug.Debug)
+pub struct DiagnosticFix {
+  source_id : SourceId
+  title : String
+  applicability : FixApplicability
+  edits : ReadOnlyArray[TextReplacement]
+}
+pub fn DiagnosticFix::DiagnosticFix(SourceId, title~ : String, applicability? : FixApplicability, edits~ : ArrayView[TextReplacement]) -> Self raise DiagnosticFixError
+pub fn DiagnosticFix::apply(Self, SourceId, String) -> String raise DiagnosticFixError
+
+#derive(Eq, @debug.Debug)
+pub struct DiagnosticLabel {
+  style : LabelStyle
+  span : SourceSpan
+  message : String?
+}
+pub fn DiagnosticLabel::DiagnosticLabel(LabelStyle, SourceSpan, message? : String) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct DiagnosticOrigin(String)
+
+#derive(Eq, @debug.Debug)
+pub(all) enum DiagnosticSeverity {
+  Error
+  Warning
+  Info
+  Hint
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FixApplicability {
+  Always
+  MaybeIncorrect
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum LabelStyle {
+  Primary
+  Secondary
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LineCol {
+  line : Int32
+  column : Int32
+}
+
+type LineIndex
+pub fn LineIndex::LineIndex(String) -> Self
+pub fn LineIndex::line_col(Self, Int32) -> LineCol
+pub fn LineIndex::line_range(Self, Int32, Int32) -> LineRange
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LineRange {
+  start : LineCol
+  end : LineCol
+}
+
+#derive(Eq, Hash, @debug.Debug)
+pub(all) struct SourceId(String)
+
+pub struct SourceSnapshot {
+  name : String
+  text : String
+  line_index : LineIndex
+}
+pub fn SourceSnapshot::SourceSnapshot(String, String) -> Self
+
+#derive(Eq, Hash, @debug.Debug)
+pub struct SourceSpan {
+  source_id : SourceId
+  range : TextRange
+}
+pub fn SourceSpan::SourceSpan(SourceId, TextRange) -> Self
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct TextOffset {
+  value : Int32
+}
+pub fn TextOffset::TextOffset(Int32) -> Self raise DiagnosticBuildError
+pub fn TextOffset::shift(Self, Int32) -> Self raise DiagnosticBuildError
+
+#derive(Compare, Eq, Hash, @debug.Debug)
+pub struct TextRange {
+  start : TextOffset
+  end : TextOffset
+}
+pub fn TextRange::TextRange(TextOffset, TextOffset) -> Self raise DiagnosticBuildError
+pub fn TextRange::at(TextOffset) -> Self
+pub fn TextRange::from_offsets(Int32, Int32) -> Self raise DiagnosticBuildError
+pub fn TextRange::length(Self) -> Int32
+pub fn TextRange::shift(Self, Int32, after? : TextOffset) -> Self raise DiagnosticBuildError
+
+#derive(Eq, @debug.Debug)
+pub struct TextReplacement {
+  range : TextRange
+  replacement : String
+}
+pub fn TextReplacement::TextReplacement(TextRange, String) -> Self
+
+// Type aliases
+
+// Traits
+pub(open) trait SourceResolver {
+  fn resolve_source(Self, SourceId) -> SourceSnapshot?
+}
+
+pub(open) trait TextDisplay {
+  fn render_line(Self, String, Int32) -> String
+  fn marker_cells(Self, String, Int32, Int32, Int32) -> (Int32, Int32)
+}
+
+pub(open) trait ToDiagnostic {
+  fn to_diagnostic(Self) -> Diagnostic
+}

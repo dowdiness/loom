@@ -1,0 +1,182 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/graph-dsl"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom",
+  "dowdiness/seam",
+  "dowdiness/text_change",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub let graph_language : @loom.Language[Token, SyntaxKind]
+
+pub fn project_graph_source(@diagnostic.SourceId, String) -> Result[GraphDoc, Array[String]]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct GraphDoc {
+  // private fields
+}
+pub fn GraphDoc::add_connection(Self, target~ : String, source~ : String) -> LoweredGraphEdit?
+pub fn GraphDoc::add_node(Self, name~ : String, kind~ : String) -> LoweredGraphEdit?
+pub fn GraphDoc::find_node(Self, String) -> GraphNode?
+pub fn GraphDoc::find_node_by_id(Self, String) -> GraphNode?
+pub fn GraphDoc::nodes(Self) -> ReadOnlyArray[GraphNode]
+pub fn GraphDoc::remove_connection(Self, target~ : String, param~ : String, source~ : String) -> LoweredGraphEdit?
+pub fn GraphDoc::rename_node(Self, from~ : String, to~ : String) -> LoweredGraphEdit?
+pub fn GraphDoc::set_number(Self, node~ : String, param~ : String, value~ : String) -> LoweredGraphEdit?
+pub fn GraphDoc::source(Self) -> String
+pub fn GraphDoc::tokens(Self) -> ReadOnlyArray[GraphToken]
+pub fn GraphDoc::tokens_for_role(Self, GraphTokenRole) -> Array[GraphToken]
+
+#derive(Eq, @debug.Debug)
+pub struct GraphNode {
+  // private fields
+}
+pub fn GraphNode::binding(Self) -> String
+pub fn GraphNode::binding_token(Self) -> GraphToken
+pub fn GraphNode::constructor_name(Self) -> String
+pub fn GraphNode::constructor_token(Self) -> GraphToken
+pub fn GraphNode::end(Self) -> Int32
+pub fn GraphNode::id(Self) -> String
+pub fn GraphNode::output_tokens(Self) -> ReadOnlyArray[GraphToken]
+pub fn GraphNode::params(Self) -> ReadOnlyArray[GraphParam]
+pub fn GraphNode::start(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub struct GraphParam {
+  // private fields
+}
+pub fn GraphParam::name(Self) -> String
+pub fn GraphParam::name_token(Self) -> GraphToken
+pub fn GraphParam::value_kind(Self) -> GraphValueKind
+pub fn GraphParam::value_tokens(Self) -> ReadOnlyArray[GraphToken]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GraphRejection {
+  Parser(@loom.DiagnosticSet)
+  Projection(ReadOnlyArray[String])
+}
+
+#derive(Eq, @debug.Debug)
+pub enum GraphState {
+  Current(GraphDoc)
+  Rejected(reason~ : GraphRejection, last_good~ : GraphDoc?)
+}
+
+#derive(Eq, @debug.Debug)
+pub struct GraphToken {
+  // private fields
+}
+pub fn GraphToken::end(Self) -> Int32
+pub fn GraphToken::role(Self) -> GraphTokenRole
+pub fn GraphToken::span(Self) -> SourceSpan
+pub fn GraphToken::start(Self) -> Int32
+pub fn GraphToken::text(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub(all) enum GraphTokenRole {
+  NodeBindingName
+  ConstructorName
+  ParameterName
+  InputReference
+  OutputMarker
+  OutputName
+  NumericParameter
+  Unit
+  StringField
+  EnumField
+}
+pub impl Show for GraphTokenRole
+
+#derive(Eq, @debug.Debug)
+pub enum GraphValueKind {
+  Numeric
+  StringValue
+  EnumValue
+  InputRef
+}
+pub impl Show for GraphValueKind
+
+pub struct LiveGraph {
+  // private fields
+}
+pub fn LiveGraph::LiveGraph(String, source_id? : @diagnostic.SourceId) -> Self
+pub fn LiveGraph::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
+pub fn LiveGraph::preview_changes(Self, @text_change.ChangeSet) -> GraphState raise @loom.SourceMismatch
+pub fn LiveGraph::replace_source(Self, String) -> Unit
+pub fn LiveGraph::state(Self) -> GraphState
+
+#derive(Eq, @debug.Debug)
+pub struct LoweredGraphEdit {
+  // private fields
+}
+pub fn LoweredGraphEdit::change_set(Self) -> @text_change.ChangeSet
+pub fn LoweredGraphEdit::new_source(Self) -> String
+
+#derive(Eq, @debug.Debug)
+pub struct SourceSpan {
+  // private fields
+}
+pub fn SourceSpan::end(Self) -> Int32
+pub fn SourceSpan::length(Self) -> Int32
+pub fn SourceSpan::start(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub enum SyntaxKind {
+  IdentifierToken
+  NumberToken
+  StringToken
+  EqualToken
+  LParenToken
+  RParenToken
+  ColonToken
+  CommaToken
+  ArrowToken
+  NewlineToken
+  WhitespaceToken
+  ErrorToken
+  RootNode
+  ErrorNode
+  BindingNode
+  CallNode
+  ArgumentNode
+  ValueNode
+  OutputNode
+}
+pub impl @loom.SyntaxKinds for SyntaxKind
+pub impl @seam.FromRawKind for SyntaxKind
+pub impl @seam.IsError for SyntaxKind
+pub impl @seam.IsTrivia for SyntaxKind
+pub impl @seam.ToRawKind for SyntaxKind
+pub impl Show for SyntaxKind
+
+#derive(Eq, @debug.Debug)
+pub enum Token {
+  Identifier
+  Number
+  StringLit
+  Equal
+  LParen
+  RParen
+  Colon
+  Comma
+  Arrow
+  Newline
+  Whitespace
+  Error(String)
+  EOF
+}
+pub impl @loom.TokenKinds for Token
+pub impl @seam.IsEof for Token
+pub impl @seam.IsTrivia for Token
+pub impl @seam.ToRawKind for Token
+pub impl Show for Token
+
+// Type aliases
+
+// Traits

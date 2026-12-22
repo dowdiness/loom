@@ -1,0 +1,110 @@
+///|
+fn list_incremental_html(ir : @ir.Node) -> String raise {
+  @ir.to_html_checked(ir, Escape)
+}
+
+///|
+fn assert_list_incremental_parity(
+  label : String,
+  source : String,
+  edit : TestEdit,
+  updated : String,
+) -> Unit raise {
+  let source_id = @diagnostic.SourceId("markdown-list-incremental-" + label)
+  let incremental = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  assert_true(edit.start >= 0 && edit.old_len >= 0 && edit.new_len >= 0)
+  assert_true(edit.old_end() <= source.length())
+  assert_true(edit.new_end() <= updated.length())
+  assert_eq(source[:edit.start].to_owned(), updated[:edit.start].to_owned())
+  assert_eq(
+    source[edit.old_end():].to_owned(),
+    updated[edit.new_end():].to_owned(),
+  )
+  apply_test_edit(incremental, edit, updated)
+  let fresh = @reactive.ReactiveParser(updated, @cst.language, source_id~)
+  let incremental_syntax = incremental.syntax_tree().read_or_abort()
+  let fresh_syntax = fresh.syntax_tree().read_or_abort()
+  let (direct_cst, direct_diagnostics) = @cst.parse(source_id, updated)
+  let direct_syntax = @seam.SyntaxNode(direct_cst)
+  if incremental_syntax.cst_node() != direct_cst {
+    fail(
+      label +
+      "\ninc=" +
+      @debug.to_string(incremental_syntax) +
+      "\ndirect=" +
+      @debug.to_string(direct_syntax),
+    )
+  }
+  assert_true(fresh_syntax.cst_node() == direct_cst)
+  assert_eq(
+    incremental.diagnostics().read_or_abort(),
+    fresh.diagnostics().read_or_abort(),
+  )
+  assert_eq(fresh.diagnostics().read_or_abort(), direct_diagnostics)
+  assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
+  assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
+  assert_eq(@roles.project(fresh_syntax), @roles.project(direct_syntax))
+  let incremental_ir = @ir.from_syntax(
+    source_id,
+    incremental_syntax,
+    diagnostics=incremental.diagnostics().read_or_abort(),
+  )
+  let fresh_ir = @ir.from_syntax(
+    source_id,
+    fresh_syntax,
+    diagnostics=fresh.diagnostics().read_or_abort(),
+  )
+  let direct_ir = @ir.from_syntax(
+    source_id,
+    direct_syntax,
+    diagnostics=direct_diagnostics,
+  )
+  assert_eq(incremental_ir, fresh_ir)
+  assert_eq(fresh_ir, direct_ir)
+  assert_eq(
+    list_incremental_html(incremental_ir),
+    list_incremental_html(fresh_ir),
+  )
+  assert_eq(list_incremental_html(fresh_ir), list_incremental_html(direct_ir))
+  ignore(
+    markdown_incremental_edit_reuse_count(
+      source_id, label, source, edit, updated,
+    ),
+  )
+}
+
+///|
+test "list incremental construction destruction boundaries content and recovery stay fresh-parity" {
+  let cases : Array[(String, String, TestEdit, String)] = [
+    (
+      "construction",
+      "- a\n- b\n",
+      TestEdit("- a\n".length(), 3, 5),
+      "- a\n  - b\n",
+    ),
+    (
+      "destruction",
+      "- a\n  - b\n",
+      TestEdit::delete("- a\n".length(), "- a\n  - b\n".length()),
+      "- a\n",
+    ),
+    (
+      "boundary-movement",
+      "- a\n- b\n",
+      TestEdit::insert("- a\n".length(), 1),
+      "- a\n\n- b\n",
+    ),
+    ("content-edit", "- foo\n", TestEdit(2, 3, 3), "- bar\n"),
+    ("malformed-intermediate", "- [a](u)\n", TestEdit(2, 6, 2), "- [a\n"),
+    (
+      "blank-blockquote-boundary",
+      "- a\n\n  >\n\n  b\n",
+      TestEdit("- a\n\n  >\n\n  ".length(), 1, 1),
+      "- a\n\n  >\n\n  c\n",
+    ),
+  ]
+  for case in cases {
+    let (label, source, edit, updated) = case
+    assert_list_incremental_parity(label, source, edit, updated)
+  }
+}

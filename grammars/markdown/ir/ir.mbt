@@ -1,0 +1,804 @@
+///|
+pub using @token {
+  type UnorderedListMarker,
+  type OrderedListMarker,
+  type OrderedListDelimiter,
+}
+
+///|
+/// source origin for MarkdownIR nodes.
+///
+/// Offsets are half-open UTF-16 code-unit source ranges, matching
+/// `@seam.SyntaxNode::start` / `end`. Origins point back to the original
+/// source; MarkdownIR does not copy CST tokens or trivia.
+#valtype
+#derive(Eq, Debug)
+pub struct Origin {
+  start : Int32
+  end : Int32
+}
+
+///|
+fn Origin::Origin(start~ : Int32, end~ : Int32) -> Origin {
+  guard start >= 0 && start <= end else { abort("invalid MarkdownIR origin") }
+  { start, end, }
+}
+
+///|
+/// semantic form retained by a Markdown link or image.
+#derive(Eq, Debug)
+pub(all) enum LinkReferenceForm {
+  Inline
+  FullReference
+  CollapsedReference
+  ShortcutReference
+}
+
+///|
+/// source-aware surface metadata for a Markdown link or image.
+///
+/// These origins identify semantic source regions. Exact punctuation and
+/// trivia remain the responsibility of the CST and source text.
+#unsafe_cycle_free
+#derive(Eq, Debug)
+pub struct LinkSurface {
+  form : LinkReferenceForm
+  label_origin : Origin?
+  reference_label_origin : Origin?
+  destination_origin : Origin?
+  title_origin : Origin?
+}
+
+///|
+/// semantic kind of an autolink.
+#derive(Eq, Debug)
+pub(all) enum AutolinkKind {
+  Uri
+  Email
+}
+
+///|
+/// syntactic kind retained by a Markdown code block.
+///
+/// Indented code blocks cannot carry an info string; fenced code blocks carry
+/// their decoded info string and whether a closing fence was present.
+#derive(Eq, Debug)
+pub(all) enum CodeBlockKind {
+  Indented
+  Fenced(info~ : String, closed~ : Bool)
+}
+
+///|
+/// semantic state and source marker for a GFM task list item.
+#valtype
+#derive(Eq, Debug)
+pub struct Task {
+  checked : Bool
+  marker_origin : Origin
+}
+
+///|
+fn Task::Task(checked~ : Bool, marker_origin~ : Origin) -> Task {
+  { checked, marker_origin, }
+}
+
+///|
+/// source form retained for a hard line break.
+#derive(Eq, Debug)
+pub(all) enum HardBreakSurface {
+  TrailingSpaces(Int32)
+  Backslash
+}
+
+///|
+/// exhaustive read view of one MarkdownIR node.
+///
+/// Child nodes, whole-node origins, content origins, and diagnostics remain
+/// available through their common `MarkdownIR` accessors instead of being
+/// repeated in every variant.
+#non_exhaustive
+#unsafe_cycle_free
+#derive(Eq, Debug)
+pub enum View {
+  Document
+  Heading(depth~ : Int32)
+  Paragraph
+  BlockQuote
+  UnorderedList(spread~ : Bool, marker~ : @token.UnorderedListMarker?)
+  OrderedList(spread~ : Bool, marker~ : @token.OrderedListMarker?)
+  ListItem(spread~ : Bool, marker~ : @token.UnorderedListMarker?, task~ : Task?)
+  OrderedListItem(
+    spread~ : Bool,
+    marker~ : @token.OrderedListMarker?,
+    task~ : Task?,
+  )
+  CodeBlock(value~ : String, kind~ : CodeBlockKind)
+  HtmlBlock(value~ : String)
+  ThematicBreak
+  Text(value~ : String)
+  Strong
+  Emphasis
+  InlineCode(value~ : String)
+  Link(destination~ : String, title~ : String?, surface~ : LinkSurface)
+  Image(destination~ : String, title~ : String?, surface~ : LinkSurface)
+  Autolink(
+    kind~ : AutolinkKind,
+    display~ : String,
+    destination~ : String,
+    label_origin~ : Origin?,
+    destination_origin~ : Origin?,
+  )
+  InlineHtml(value~ : String)
+  SoftBreak
+  HardBreak(surface~ : HardBreakSurface)
+  Unsupported(message~ : String)
+  Raw(value~ : String)
+  Recovered(value~ : String)
+}
+
+///|
+fn Origin::contains(self : Origin, other : Origin) -> Bool {
+  self.start <= other.start && other.end <= self.end
+}
+
+///|
+fn hard_break_surface_text(surface : HardBreakSurface) -> String {
+  match surface {
+    HardBreakSurface::TrailingSpaces(count) => " ".repeat(count) + "\n"
+    HardBreakSurface::Backslash => "\\\n"
+  }
+}
+
+///|
+#unsafe_cycle_free
+#derive(Eq, Debug)
+priv enum NodeKind {
+  Document(ReadOnlyArray[Node])
+  Heading(Int32, ReadOnlyArray[Node], Origin?)
+  Paragraph(ReadOnlyArray[Node], Origin?)
+  BlockQuote(ReadOnlyArray[Node])
+  UnorderedList(ReadOnlyArray[Node], Bool, @token.UnorderedListMarker?)
+  OrderedList(ReadOnlyArray[Node], Bool, @token.OrderedListMarker?)
+  ListItem(
+    ReadOnlyArray[Node],
+    Bool,
+    Origin?,
+    @token.UnorderedListMarker?,
+    Task?,
+  )
+  OrderedListItem(
+    ReadOnlyArray[Node],
+    Bool,
+    Origin?,
+    @token.OrderedListMarker?,
+    Task?,
+  )
+  CodeBlock(String, CodeBlockKind, Origin?)
+  HtmlBlock(String, Origin?)
+  ThematicBreak
+  Text(String)
+  Bold(ReadOnlyArray[Node], Origin?)
+  Italic(ReadOnlyArray[Node], Origin?)
+  InlineCode(String, Origin?)
+  Link(ReadOnlyArray[Node], String, String?, LinkSurface)
+  Image(ReadOnlyArray[Node], String, String?, LinkSurface)
+  Autolink(AutolinkKind, String, String, Origin?, Origin?)
+  InlineHtml(String, Origin?)
+  SoftBreak
+  HardBreak(HardBreakSurface)
+  Unsupported(String)
+  Raw(String, ReadOnlyArray[@diagnostic.Diagnostic])
+  Recovered(String, ReadOnlyArray[@diagnostic.Diagnostic])
+}
+
+///|
+/// Source-aware Markdown semantic intermediate representation.
+///
+/// Build values through `from_syntax` or `from_cst`, then consume them through
+/// the query, formatting, rewrite, and HTML/mdast adapters in this package.
+#unsafe_cycle_free
+#derive(Eq, Debug)
+pub struct Node {
+  priv node : NodeKind
+  priv origin : Origin
+}
+
+///|
+fn Node::document(children : Array[Node], origin : Origin) -> Node {
+  { node: Document(ReadOnlyArray::from_array(children)), origin, }
+}
+
+///|
+fn Node::heading(
+  depth : Int32,
+  children : Array[Node],
+  origin : Origin,
+  content_origin : Origin?,
+) -> Node {
+  guard depth >= 1 && depth <= 6 else {
+    abort("MarkdownIR heading depth must be in 1..6")
+  }
+  {
+    node: Heading(depth, ReadOnlyArray::from_array(children), content_origin),
+    origin,
+  }
+}
+
+///|
+fn Node::paragraph(
+  children : Array[Node],
+  origin : Origin,
+  content_origin : Origin?,
+) -> Node {
+  {
+    node: Paragraph(ReadOnlyArray::from_array(children), content_origin),
+    origin,
+  }
+}
+
+///|
+fn Node::block_quote(children : Array[Node], origin : Origin) -> Node {
+  { node: BlockQuote(ReadOnlyArray::from_array(children)), origin, }
+}
+
+///|
+fn Node::unordered_list(
+  children : Array[Node],
+  origin : Origin,
+  spread~ : Bool,
+  marker~ : @token.UnorderedListMarker?,
+) -> Node {
+  {
+    node: UnorderedList(ReadOnlyArray::from_array(children), spread, marker),
+    origin,
+  }
+}
+
+///|
+fn Node::ordered_list(
+  children : Array[Node],
+  origin : Origin,
+  spread~ : Bool,
+  marker~ : @token.OrderedListMarker?,
+) -> Node {
+  {
+    node: OrderedList(ReadOnlyArray::from_array(children), spread, marker),
+    origin,
+  }
+}
+
+///|
+fn Node::list_item(
+  children : Array[Node],
+  origin : Origin,
+  spread~ : Bool,
+  content_origin : Origin?,
+  marker~ : @token.UnorderedListMarker?,
+  task? : Task,
+) -> Node {
+  {
+    node: ListItem(
+      ReadOnlyArray::from_array(children),
+      spread,
+      content_origin,
+      marker,
+      task,
+    ),
+    origin,
+  }
+}
+
+///|
+fn Node::ordered_list_item(
+  children : Array[Node],
+  origin : Origin,
+  spread~ : Bool,
+  content_origin : Origin?,
+  marker~ : @token.OrderedListMarker?,
+  task? : Task,
+) -> Node {
+  {
+    node: OrderedListItem(
+      ReadOnlyArray::from_array(children),
+      spread,
+      content_origin,
+      marker,
+      task,
+    ),
+    origin,
+  }
+}
+
+///|
+fn Node::code_block(
+  value : String,
+  kind : CodeBlockKind,
+  origin : Origin,
+  content_origin : Origin?,
+) -> Node {
+  { node: CodeBlock(value, kind, content_origin), origin, }
+}
+
+///|
+fn Node::thematic_break(origin : Origin) -> Node {
+  { node: ThematicBreak, origin, }
+}
+
+///|
+fn Node::html_block(
+  value : String,
+  origin : Origin,
+  content_origin : Origin?,
+) -> Node {
+  { node: HtmlBlock(value, content_origin), origin, }
+}
+
+///|
+fn Node::text(value : String, origin : Origin) -> Node {
+  { node: Text(value), origin, }
+}
+
+///|
+fn Node::bold(
+  children : Array[Node],
+  origin : Origin,
+  content_origin : Origin?,
+) -> Node {
+  { node: Bold(ReadOnlyArray::from_array(children), content_origin), origin, }
+}
+
+///|
+fn Node::italic(
+  children : Array[Node],
+  origin : Origin,
+  content_origin : Origin?,
+) -> Node {
+  { node: Italic(ReadOnlyArray::from_array(children), content_origin), origin, }
+}
+
+///|
+fn Node::inline_code(
+  value : String,
+  origin : Origin,
+  content_origin : Origin?,
+) -> Node {
+  { node: InlineCode(value, content_origin), origin, }
+}
+
+///|
+fn Node::link_with_metadata(
+  children : Array[Node],
+  destination : String,
+  title : String?,
+  form : LinkReferenceForm,
+  origin : Origin,
+  label_origin : Origin?,
+  reference_label_origin : Origin?,
+  destination_origin : Origin?,
+  title_origin : Origin?,
+) -> Node {
+  {
+    node: Link(ReadOnlyArray::from_array(children), destination, title, {
+      form,
+      label_origin,
+      reference_label_origin,
+      destination_origin,
+      title_origin,
+    }),
+    origin,
+  }
+}
+
+///|
+fn Node::image_from_link(link : Node, origin : Origin) -> Node {
+  match link.node {
+    Link(children, destination, title, surface) =>
+      { node: Image(children, destination, title, surface), origin, }
+    _ => abort("MarkdownIR::image_from_link requires a Link node")
+  }
+}
+
+///|
+fn Node::autolink(
+  kind : AutolinkKind,
+  display : String,
+  destination : String,
+  origin : Origin,
+  display_origin : Origin?,
+  destination_origin : Origin?,
+) -> Node {
+  {
+    node: Autolink(
+      kind, display, destination, display_origin, destination_origin,
+    ),
+    origin,
+  }
+}
+
+///|
+fn Node::inline_html(
+  value : String,
+  origin : Origin,
+  content_origin : Origin?,
+) -> Node {
+  { node: InlineHtml(value, content_origin), origin, }
+}
+
+///|
+fn Node::soft_break(origin : Origin) -> Node {
+  { node: SoftBreak, origin, }
+}
+
+///|
+fn Node::hard_break(surface : HardBreakSurface, origin : Origin) -> Node {
+  match surface {
+    HardBreakSurface::TrailingSpaces(count) if count < 2 =>
+      abort("trailing-space hard break requires at least two spaces")
+    _ => ()
+  }
+  { node: HardBreak(surface), origin, }
+}
+
+///|
+fn Node::unsupported(message : String, origin : Origin) -> Node {
+  { node: Unsupported(message), origin, }
+}
+
+///|
+fn Node::raw(
+  source_id : @diagnostic.SourceId,
+  value : String,
+  origin : Origin,
+  diagnostics : Array[@diagnostic.Diagnostic],
+) -> Node {
+  {
+    node: Raw(
+      value,
+      recovery_diagnostics(
+        source_id, "raw recovered Markdown", origin, diagnostics,
+      ),
+    ),
+    origin,
+  }
+}
+
+///|
+fn Node::recovered(
+  source_id : @diagnostic.SourceId,
+  value : String,
+  origin : Origin,
+  diagnostics : Array[@diagnostic.Diagnostic],
+) -> Node {
+  {
+    node: Recovered(
+      value,
+      recovery_diagnostics(
+        source_id, "recovered malformed Markdown", origin, diagnostics,
+      ),
+    ),
+    origin,
+  }
+}
+
+///|
+pub fn Node::origin(self : Node) -> Origin {
+  self.origin
+}
+
+///|
+/// Return an exhaustive typed read view of this semantic node.
+///
+/// The view contains only meaning-bearing scalar and surface metadata. Use
+/// `children`, `origin`, `content_origin`, and `diagnostics` for common tree
+/// and source-attachment facts.
+pub fn Node::view(self : Node) -> View {
+  match self.node {
+    Document(_) => View::Document
+    Heading(depth, _, _) => View::Heading(depth~)
+    Paragraph(_, _) => View::Paragraph
+    BlockQuote(_) => View::BlockQuote
+    UnorderedList(_, spread, marker) => View::UnorderedList(spread~, marker~)
+    OrderedList(_, spread, marker) => View::OrderedList(spread~, marker~)
+    ListItem(_, spread, _, marker, task) =>
+      View::ListItem(spread~, marker~, task~)
+    OrderedListItem(_, spread, _, marker, task) =>
+      View::OrderedListItem(spread~, marker~, task~)
+    CodeBlock(value, kind, _) => View::CodeBlock(value~, kind~)
+    HtmlBlock(value, _) => View::HtmlBlock(value~)
+    ThematicBreak => View::ThematicBreak
+    Text(value) => View::Text(value~)
+    Bold(_, _) => View::Strong
+    Italic(_, _) => View::Emphasis
+    InlineCode(value, _) => View::InlineCode(value~)
+    Link(_, destination, title, surface) =>
+      View::Link(destination~, title~, surface~)
+    Image(_, destination, title, surface) =>
+      View::Image(destination~, title~, surface~)
+    Autolink(kind, display, destination, label_origin, destination_origin) =>
+      View::Autolink(
+        kind~,
+        display~,
+        destination~,
+        label_origin~,
+        destination_origin~,
+      )
+    InlineHtml(value, _) => View::InlineHtml(value~)
+    SoftBreak => View::SoftBreak
+    HardBreak(surface) => View::HardBreak(surface~)
+    Unsupported(message) => View::Unsupported(message~)
+    Raw(value, _) => View::Raw(value~)
+    Recovered(value, _) => View::Recovered(value~)
+  }
+}
+
+///|
+pub fn Node::children(self : Node) -> ReadOnlyArray[Node] {
+  match self.node {
+    Document(children)
+    | Heading(_, children, _)
+    | Paragraph(children, _)
+    | BlockQuote(children)
+    | UnorderedList(children, _, _)
+    | OrderedList(children, _, _)
+    | ListItem(children, _, _, _, _)
+    | OrderedListItem(children, _, _, _, _)
+    | Bold(children, _)
+    | Italic(children, _)
+    | Link(children, _, _, _)
+    | Image(children, _, _, _) => children
+    CodeBlock(_, _, _)
+    | HtmlBlock(_, _)
+    | ThematicBreak
+    | Text(_)
+    | InlineCode(_, _)
+    | Autolink(_, _, _, _, _)
+    | InlineHtml(_, _)
+    | SoftBreak
+    | HardBreak(_)
+    | Unsupported(_)
+    | Raw(_, _)
+    | Recovered(_, _) => []
+  }
+}
+
+///|
+pub fn Node::content_origin(self : Node) -> Origin? {
+  match self.node {
+    Heading(_, _, origin)
+    | Paragraph(_, origin)
+    | ListItem(_, _, origin, _, _)
+    | OrderedListItem(_, _, origin, _, _)
+    | CodeBlock(_, _, origin)
+    | HtmlBlock(_, origin)
+    | Bold(_, origin)
+    | Italic(_, origin)
+    | InlineCode(_, origin)
+    | InlineHtml(_, origin) => origin
+    SoftBreak | HardBreak(_) => Some(self.origin)
+    _ => None
+  }
+}
+
+///|
+fn Node::spread(self : Node) -> Bool? {
+  match self.node {
+    UnorderedList(_, spread, _)
+    | OrderedList(_, spread, _)
+    | ListItem(_, spread, _, _, _)
+    | OrderedListItem(_, spread, _, _, _) => Some(spread)
+    _ => None
+  }
+}
+
+///|
+fn Node::list_marker(self : Node) -> @token.UnorderedListMarker? {
+  match self.node {
+    UnorderedList(_, _, marker) | ListItem(_, _, _, marker, _) => marker
+    _ => None
+  }
+}
+
+///|
+pub fn Node::label_origin(self : Node) -> Origin? {
+  match self.node {
+    Link(_, _, _, surface) | Image(_, _, _, surface) => surface.label_origin
+    Autolink(_, _, _, origin, _) => origin
+    _ => None
+  }
+}
+
+///|
+pub fn Node::destination_origin(self : Node) -> Origin? {
+  match self.node {
+    Link(_, _, _, surface) | Image(_, _, _, surface) =>
+      surface.destination_origin
+    Autolink(_, _, _, _, origin) => origin
+    _ => None
+  }
+}
+
+///|
+fn plain_text(children : ReadOnlyArray[Node]) -> String {
+  let builder = StringBuilder::StringBuilder()
+  fn append(node : Node) -> Unit {
+    match node.node {
+      Text(value)
+      | InlineCode(value, _)
+      | InlineHtml(value, _)
+      | Raw(value, _) => builder.write_string(value)
+      Autolink(_, display, _, _, _) => builder.write_string(display)
+      SoftBreak | HardBreak(_) => builder.write_char('\n')
+      Bold(children, _)
+      | Italic(children, _)
+      | Link(children, _, _, _)
+      | Image(children, _, _, _) =>
+        for child in children {
+          append(child)
+        }
+      Recovered(value, _) => builder.write_string(value)
+      Unsupported(message) => builder.write_string(message)
+      Document(children)
+      | Heading(_, children, _)
+      | Paragraph(children, _)
+      | BlockQuote(children)
+      | UnorderedList(children, _, _)
+      | OrderedList(children, _, _)
+      | ListItem(children, _, _, _, _)
+      | OrderedListItem(children, _, _, _, _) =>
+        for child in children {
+          append(child)
+        }
+      CodeBlock(value, _, _) | HtmlBlock(value, _) =>
+        builder.write_string(value)
+      ThematicBreak => ()
+    }
+  }
+  for child in children {
+    append(child)
+  }
+  builder.to_string()
+}
+
+///|
+pub fn Node::diagnostics(self : Node) -> ReadOnlyArray[@diagnostic.Diagnostic] {
+  match self.node {
+    Raw(_, diagnostics) | Recovered(_, diagnostics) => diagnostics
+    _ => []
+  }
+}
+
+///|
+fn recovery_diagnostic(
+  source_id : @diagnostic.SourceId,
+  message : String,
+  origin : Origin,
+) -> @diagnostic.Diagnostic {
+  let range = try! @diagnostic.TextRange::from_offsets(origin.start, origin.end)
+  @diagnostic.Diagnostic::Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("parser"),
+    severity=@diagnostic.DiagnosticSeverity::Error,
+    code=@diagnostic.DiagnosticCode("markdown-ir.recovery"),
+    message~,
+    labels=[
+      @diagnostic.DiagnosticLabel(
+        @diagnostic.LabelStyle::Primary,
+        @diagnostic.SourceSpan(source_id, range),
+      ),
+    ],
+  )
+}
+
+///|
+fn recovery_diagnostics(
+  source_id : @diagnostic.SourceId,
+  message : String,
+  origin : Origin,
+  diagnostics : Array[@diagnostic.Diagnostic],
+) -> ReadOnlyArray[@diagnostic.Diagnostic] {
+  if diagnostics.length() > 0 {
+    ReadOnlyArray::from_array(diagnostics)
+  } else {
+    [recovery_diagnostic(source_id, message, origin)]
+  }
+}
+
+///|
+fn origin_from_node(node : @seam.SyntaxNode) -> Origin {
+  Origin(start=node.start(), end=node.end())
+}
+
+///|
+fn origin_from_token(token : @seam.SyntaxToken) -> Origin {
+  Origin(start=token.start(), end=token.end())
+}
+
+///|
+fn span_origin_of_children(children : Array[Node]) -> Origin? {
+  match children {
+    [] => None
+    [first, ..] => {
+      // Safe: the match arm guarantees children is non-empty.
+      let last = children.last().unwrap()
+      Some(Origin(start=first.origin().start, end=last.origin().end))
+    }
+  }
+}
+
+///|
+fn delimiter_text(kind : @syntax.SyntaxKind) -> String? {
+  match kind {
+    @syntax.StarToken => Some("*")
+    @syntax.BacktickToken => Some("`")
+    @syntax.LeftBracketToken => Some("[")
+    @syntax.RightBracketToken => Some("]")
+    @syntax.LeftParenToken => Some("(")
+    @syntax.RightParenToken => Some(")")
+    _ => None
+  }
+}
+
+///|
+fn zero_width_origin_at(offset : Int32) -> Origin {
+  Origin(start=offset, end=offset)
+}
+
+///|
+fn source_slice_between(source : String, start : Int32, end : Int32) -> String {
+  guard start >= 0 && start <= end && end <= source.length() else {
+    abort("invalid MarkdownIR origin bounds")
+  }
+  source[start:end].to_owned()
+}
+
+///|
+fn source_slice(source : String, origin : Origin) -> String {
+  source_slice_between(source, origin.start, origin.end)
+}
+
+///|
+pub extend Node with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend Node with Eq::{equal, not_equal}
+
+///|
+pub extend AutolinkKind with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend AutolinkKind with Eq::{equal, not_equal}
+
+///|
+pub extend HardBreakSurface with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend HardBreakSurface with Eq::{equal, not_equal}
+
+///|
+pub extend LinkReferenceForm with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend LinkReferenceForm with Eq::{equal, not_equal}
+
+///|
+pub extend LinkSurface with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend LinkSurface with Eq::{equal, not_equal}
+
+///|
+pub extend Origin with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend Origin with Eq::{equal, not_equal}
+
+///|
+pub extend Task with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend Task with Eq::{equal, not_equal}
+
+///|
+pub extend View with @moonbitlang/core/debug.Debug::{to_repr}
+
+///|
+pub extend View with Eq::{equal, not_equal}

@@ -1,0 +1,15 @@
+.DS_Store
+target
+target/
+.mooncakes/
+.moonagent/
+node_modules/
+dist/
+.env
+_build
+.grepai/
+.worktrees/
+.slopless/
+graphify-out/
+loom.registry.g.txt
+.amp/portals/*

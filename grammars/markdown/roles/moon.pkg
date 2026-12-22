@@ -1,0 +1,12 @@
+import {
+  "dowdiness/markdown/syntax",
+  "dowdiness/seam",
+}
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom/reactive",
+  "dowdiness/markdown/cst",
+  "dowdiness/text_change",
+  "moonbitlang/core/debug",
+} for "test"

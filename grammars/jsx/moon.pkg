@@ -1,0 +1,15 @@
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom",
+  "dowdiness/jsx/token",
+  "dowdiness/jsx/syntax",
+  "dowdiness/seam",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "dowdiness/incr",
+  "dowdiness/loom/reactive",
+  "dowdiness/text_change",
+  "moonbitlang/core/debug",
+} for "test"

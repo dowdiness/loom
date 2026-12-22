@@ -1,0 +1,25 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/html"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/html/syntax",
+  "dowdiness/html/token",
+  "dowdiness/loom",
+  "dowdiness/seam",
+}
+
+// Values
+pub let html_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
+
+pub fn lex(@diagnostic.SourceId, String) -> @loom.LexResult[@token.Token]
+
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

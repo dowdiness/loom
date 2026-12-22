@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/css-example"
+
+import {
+  "dowdiness/css-example/syntax",
+  "dowdiness/css-example/token",
+  "dowdiness/loom",
+}
+
+// Values
+pub let css_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
+
+// Errors
+
+// Types and methods
+pub(all) enum TermKind {
+  Stylesheet
+  Rule
+  Decls
+  Decl
+  ErrorNode
+}
+
+// Type aliases
+
+// Traits

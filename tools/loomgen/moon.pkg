@@ -1,0 +1,20 @@
+import {
+  "moonbitlang/parser",
+  "moonbitlang/parser/attribute",
+  "moonbitlang/parser/syntax",
+  "moonbitlang/core/argparse",
+  "moonbitlang/core/list",
+  "moonbitlang/core/hashset",
+  "moonbitlang/core/env",
+  "moonbitlang/x/fs",
+  "moonbitlang/x/sys",
+}
+
+import {
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/splitmix",
+} for "wbtest"
+
+supported_targets = "+native"
+
+pkgtype(kind: "executable")

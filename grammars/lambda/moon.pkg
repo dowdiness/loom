@@ -1,0 +1,24 @@
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/lambda/lexer",
+  "dowdiness/lambda/ast",
+  "dowdiness/lambda/token",
+  "dowdiness/lambda/syntax",
+  "dowdiness/lambda/typecheck",
+  "dowdiness/incr",
+  "dowdiness/loom",
+  "dowdiness/loom/reactive",
+  "dowdiness/loom_viz" @viz,
+  "dowdiness/seam",
+  "dowdiness/text_change",
+  "moonbitlang/core/debug",
+}
+
+import {
+  "dowdiness/loom/testing",
+  "moonbitlang/core/quickcheck",
+  "dowdiness/pretty",
+  "dowdiness/event-graph-walker/text" @egw,
+  "dowdiness/event-graph-walker/sync" @egw_sync,
+  "dowdiness/loom/projection",
+} for "test"

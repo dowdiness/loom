@@ -1,0 +1,9 @@
+[submodule "incr"]
+	path = vendor/incr
+	url = https://github.com/dowdiness/incr.git
+[submodule "egraph"]
+	path = vendor/egraph
+	url = https://github.com/dowdiness/egraph.git
+[submodule "egglog"]
+	path = vendor/egglog
+	url = https://github.com/dowdiness/egglog.git

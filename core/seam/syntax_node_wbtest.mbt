@@ -1,0 +1,903 @@
+///|
+test "SyntaxNode Show" {
+  let tok = CstToken::CstToken(RawKind(9), "hello")
+  let cst = CstNode(RawKind(20), [CstElement::Token(tok)])
+  let sn = SyntaxNode(cst)
+  inspect(sn, content="SyntaxNode@[0,5)")
+}
+
+///|
+test "SyntaxElement wraps node and token" {
+  let tok = CstToken::CstToken(RawKind(9), "x")
+  let st = SyntaxToken(tok, 5)
+  let elem_tok = SyntaxElement::Token(st)
+  inspect(elem_tok.start(), content="5")
+  inspect(elem_tok.end(), content="6")
+
+  let cst = CstNode(RawKind(20), [])
+  let sn = SyntaxNode(cst)
+  let elem_node = SyntaxElement::Node(sn)
+  inspect(elem_node.start(), content="0")
+}
+
+///|
+test "SyntaxNode creates root at offset 0" {
+  let cst = CstNode(RawKind(22), [])
+  let syntax = SyntaxNode(cst)
+  inspect(syntax.start(), content="0")
+  inspect(syntax.end(), content="0")
+  assert_eq(syntax.kind(), RawKind(22))
+}
+
+///|
+test "SyntaxToken::start and end" {
+  let tok = CstToken::CstToken(RawKind(9), "hello")
+  let st = SyntaxToken(tok, 3)
+  inspect(st.start(), content="3")
+  inspect(st.end(), content="8")
+}
+
+///|
+test "SyntaxToken::kind and text" {
+  let tok = CstToken::CstToken(RawKind(9), "foo")
+  let st = SyntaxToken(tok, 0)
+  assert_eq(st.kind(), RawKind(9))
+  inspect(st.text(), content="foo")
+}
+
+///|
+test "SyntaxToken Show" {
+  let tok = CstToken::CstToken(RawKind(9), "foo")
+  let st = SyntaxToken(tok, 3)
+  inspect(st, content="SyntaxToken@[3,6)")
+}
+
+///|
+test "SyntaxNode::elements includes tokens and nodes" {
+  let tok = CstToken::CstToken(RawKind(9), "hi")
+  let inner = CstNode(RawKind(20), [])
+  let root = CstNode(RawKind(22), [
+    CstElement::Token(tok),
+    CstElement::Node(inner),
+  ])
+  let sn = SyntaxNode(root)
+  let children = sn.elements().to_array()
+  inspect(children.length(), content="2")
+  inspect(children[0].start(), content="0")
+  inspect(children[0].end(), content="2")
+  inspect(children[1].start(), content="2")
+}
+
+///|
+test "SyntaxNode::elements preserves mixed order and offsets" {
+  let leading = CstToken::CstToken(RawKind(1), "a")
+  let inner = CstNode(RawKind(2), [
+    CstElement::Token(CstToken::CstToken(RawKind(3), "bb")),
+  ])
+  let mid_tok = CstToken::CstToken(RawKind(4), "c")
+  let mid_node = CstNode(RawKind(5), [
+    CstElement::Token(CstToken::CstToken(RawKind(6), "de")),
+  ])
+  let trailing = CstToken::CstToken(RawKind(7), "f")
+  let root = CstNode(RawKind(0), [
+    CstElement::Token(leading),
+    CstElement::Node(inner),
+    CstElement::Token(mid_tok),
+    CstElement::Node(mid_node),
+    CstElement::Token(trailing),
+  ])
+  let sn = SyntaxNode(root, offset=10)
+  let seen = sn
+    .elements()
+    .map(elem => {
+      match elem {
+        SyntaxElement::Token(tok) => {
+          let kind = tok.kind()
+          "token:" +
+          kind.0.to_string() +
+          ":" +
+          tok.text().to_owned() +
+          "@" +
+          tok.start().to_string() +
+          "-" +
+          tok.end().to_string()
+        }
+        SyntaxElement::Node(node) => {
+          let kind = node.kind()
+          "node:" +
+          kind.0.to_string() +
+          "@" +
+          node.start().to_string() +
+          "-" +
+          node.end().to_string()
+        }
+      }
+    })
+    .collect()
+
+  inspect(
+    seen.join("|"),
+    content="token:1:a@10-11|node:2@11-13|token:4:c@13-14|node:5@14-16|token:7:f@16-17",
+  )
+}
+
+///|
+test "SyntaxNode::elements returns empty iterator for empty node" {
+  let sn = SyntaxNode(CstNode(RawKind(0), []), offset=42)
+  inspect(sn.elements().count(), content="0")
+}
+
+///|
+test "SyntaxNode::tokens returns only leaf tokens with offsets" {
+  let t1 = CstToken::CstToken(RawKind(9), "ab")
+  let t2 = CstToken::CstToken(RawKind(10), "cd")
+  let inner = CstNode(RawKind(20), [CstElement::Token(t2)])
+  let root = CstNode(RawKind(22), [
+    CstElement::Token(t1),
+    CstElement::Node(inner),
+  ])
+  let sn = SyntaxNode(root)
+  let toks = sn.tokens().to_array()
+  inspect(toks.length(), content="1")
+  inspect(toks[0].text(), content="ab")
+  inspect(toks[0].start(), content="0")
+}
+
+///|
+test "SyntaxNode::tokens accumulates offset past skipped node" {
+  // Structure: root[ node("cd"), token("ab") ]
+  // tokens() skips the node (text_len=2) then yields "ab" at offset 2
+  let inner_tok = CstToken::CstToken(RawKind(10), "cd")
+  let inner = CstNode(RawKind(20), [CstElement::Token(inner_tok)])
+  let trailing = CstToken::CstToken(RawKind(9), "ab")
+  let root = CstNode(RawKind(22), [
+    CstElement::Node(inner),
+    CstElement::Token(trailing),
+  ])
+  let sn = SyntaxNode(root)
+  let toks = sn.tokens().to_array()
+  inspect(toks.length(), content="1")
+  inspect(toks[0].text(), content="ab")
+  inspect(toks[0].start(), content="2")
+}
+
+///|
+test "SyntaxNode::direct_token_of_kind returns first matching token" {
+  let ident = CstToken::CstToken(RawKind(9), "x")
+  let dot = CstToken::CstToken(RawKind(2), ".")
+  let root = CstNode(RawKind(22), [
+    CstElement::Token(ident),
+    CstElement::Token(dot),
+  ])
+  let sn = SyntaxNode(root)
+  match sn.token(RawKind(2)) {
+    Some(t) => inspect(t.text(), content=".")
+    None => inspect("none", content=".")
+  }
+  match sn.token(RawKind(99)) {
+    Some(_) => inspect("found", content="none")
+    None => inspect("none", content="none")
+  }
+}
+
+///|
+test "SyntaxNode::direct_tokens_of_kind collects all matching tokens" {
+  let plus1 = CstToken::CstToken(RawKind(5), "+")
+  let ident = CstToken::CstToken(RawKind(9), "x")
+  let plus2 = CstToken::CstToken(RawKind(5), "+")
+  let root = CstNode(RawKind(22), [
+    CstElement::Token(plus1),
+    CstElement::Token(ident),
+    CstElement::Token(plus2),
+  ])
+  let sn = SyntaxNode(root)
+  let ops = sn.tokens_of(RawKind(5)).to_array()
+  inspect(ops.length(), content="2")
+  inspect(ops[0].start(), content="0")
+  inspect(ops[1].start(), content="2")
+}
+
+///|
+test "direct query helpers expose direct tokens and nodes only" {
+  let number = CstToken::CstToken(RawKind(5), "1")
+  let child = CstNode(RawKind(20), [
+    CstElement::Token(CstToken::CstToken(RawKind(6), "x")),
+  ])
+  let root = CstNode(RawKind(22), [
+    CstElement::Token(number),
+    CstElement::Node(child),
+  ])
+  let sn = SyntaxNode(root)
+  let numbers = sn.tokens_of(RawKind(5)).to_array()
+  let children = sn.children_of(RawKind(20)).to_array()
+  inspect(numbers.length(), content="1")
+  inspect(sn.token(RawKind(5)) is Some(_), content="true")
+  inspect(sn.token(RawKind(6)) is None, content="true")
+  inspect(children.length(), content="1")
+  inspect(children[0].start(), content="1")
+}
+
+///|
+test "direct token validation rejects nested callback argument tokens" {
+  let method_kind = RawKind(30)
+  let callback_kind = RawKind(31)
+  let name_kind = RawKind(32)
+  let number_kind = RawKind(33)
+  let method_tok = CstToken::CstToken(method_kind, ".fast")
+  let direct_number = CstToken::CstToken(number_kind, "2")
+  let nested_number = CstToken::CstToken(number_kind, "2")
+  let callback = CstNode(callback_kind, [
+    CstElement::Token(CstToken::CstToken(name_kind, "slow")),
+    CstElement::Token(nested_number),
+  ])
+  let direct_call = SyntaxNode(
+    CstNode(method_kind, [
+      CstElement::Token(method_tok),
+      CstElement::Token(direct_number),
+    ]),
+  )
+  let nested_call = SyntaxNode(
+    CstNode(method_kind, [
+      CstElement::Token(method_tok),
+      CstElement::Node(callback),
+    ]),
+  )
+  assert_eq(direct_call.tokens_of(number_kind).count(), 1)
+  assert_eq(nested_call.tokens_of(number_kind).count(), 0)
+  inspect(nested_call.token(number_kind) is None, content="true")
+}
+
+///|
+test "SyntaxNode::tight_span no trivia" {
+  let t1 = CstToken::CstToken(RawKind(9), "ab")
+  let t2 = CstToken::CstToken(RawKind(9), "cd")
+  let root = CstNode(RawKind(22), [CstElement::Token(t1), CstElement::Token(t2)])
+  let sn = SyntaxNode(root)
+  let (s, e) = sn.tight_span()
+  inspect(s, content="0")
+  inspect(e, content="4")
+}
+
+///|
+test "SyntaxNode::tight_span skips leading and trailing policy trivia" {
+  let policy = SyntaxPolicy(trivia_kinds=[RawKind(0), RawKind(1)])
+  let ws1 = CstToken::CstToken(RawKind(0), " ")
+  let ident = CstToken::CstToken(RawKind(9), "x")
+  let comment = CstToken::CstToken(RawKind(1), "//")
+  let root = CstNode(
+    RawKind(22),
+    [
+      CstElement::Token(ws1),
+      CstElement::Token(ident),
+      CstElement::Token(comment),
+    ],
+    policy~,
+  )
+  let sn = SyntaxNode(root)
+  let (s, e) = sn.tight_span()
+  inspect(s, content="1")
+  inspect(e, content="2") // "x" is 1 char at offset 1, so end = 2
+}
+
+///|
+test "SyntaxNode::tight_span all-trivia collapses to start" {
+  let policy = SyntaxPolicy(trivia_kinds=[RawKind(0)])
+  let ws1 = CstToken::CstToken(RawKind(0), " ")
+  let ws2 = CstToken::CstToken(RawKind(0), "  ")
+  let inner = CstNode(
+    RawKind(20),
+    [CstElement::Token(ws1), CstElement::Token(ws2)],
+    policy~,
+  )
+  let lead = CstToken::CstToken(RawKind(9), "x")
+  let root = CstNode(
+    RawKind(22),
+    [CstElement::Token(lead), CstElement::Node(inner)],
+    policy~,
+  )
+  let sn = SyntaxNode(root)
+  let child = sn.first_child().unwrap()
+  let (s, e) = child.tight_span()
+  inspect(s, content="1")
+  inspect(e, content="1")
+}
+
+///|
+test "SyntaxNode::children computes offsets" {
+  // Build: SourceFile containing a CstToken "hello"
+  let tok = CstToken::CstToken(RawKind(9), "hello")
+  let child_elem = CstElement::Token(tok)
+  let inner = CstNode(RawKind(20), [child_elem])
+  let root = CstNode(RawKind(22), [CstElement::Node(inner)])
+  let syntax = SyntaxNode(root)
+  let children = syntax.children().to_array()
+  inspect(children.length(), content="1")
+  inspect(children[0].start(), content="0")
+  inspect(children[0].end(), content="5")
+}
+
+///|
+test "SyntaxNode::node_at returns None for out-of-range offset" {
+  let tok = CstToken::CstToken(RawKind(9), "ab")
+  let root = CstNode(RawKind(22), [CstElement::Token(tok)])
+  let sn = SyntaxNode(root) // span [0, 2)
+  inspect(sn.node_at(-1) is None, content="true")
+  inspect(sn.node_at(2) is None, content="true")
+  inspect(sn.node_at(99) is None, content="true")
+}
+
+///|
+test "SyntaxNode::node_at returns None for empty node" {
+  let empty = CstNode(RawKind(22), [])
+  let sn = SyntaxNode(empty) // span [0, 0)
+  inspect(sn.node_at(0) is None, content="true")
+}
+
+///|
+test "SyntaxNode::node_at returns Some(self) when no child node covers offset" {
+  let tok = CstToken::CstToken(RawKind(9), "x")
+  let cst = CstNode(RawKind(22), [CstElement::Token(tok)])
+  let sn = SyntaxNode(cst)
+  let found = sn.node_at(0).unwrap()
+  assert_eq(found.kind(), RawKind(22))
+}
+
+///|
+test "SyntaxNode::cst_node returns underlying CstNode" {
+  let cst = CstNode(RawKind(22), [])
+  let sn = SyntaxNode(cst)
+  assert_eq(sn.cst_node(), cst)
+}
+
+///|
+test "SyntaxNode ToJson: produces kind, start, end, children keys" {
+  let cst = CstNode(RawKind(5), [])
+  let syn = SyntaxNode::with_parent(cst, None, 10)
+  let j = ToJson::to_json(syn)
+  let s = j.stringify()
+  inspect(s.contains("\"kind\""), content="true")
+  inspect(s.contains("\"start\""), content="true")
+  inspect(s.contains("\"end\""), content="true")
+}
+
+///|
+test "nth_child: returns None on empty node" {
+  let cst = CstNode(RawKind(0), [])
+  let syn = SyntaxNode(cst)
+  inspect(syn.nth_child(0) is None, content="true")
+}
+
+///|
+test "nth_child: returns first interior child" {
+  let leaf = CstElement::Node(CstNode(RawKind(1), []))
+  let root = CstNode(RawKind(0), [leaf])
+  let syn = SyntaxNode(root)
+  inspect(syn.nth_child(0) is Some(_), content="true")
+}
+
+///|
+test "nth_child: skips token children" {
+  let tok = CstElement::Token(CstToken::CstToken(RawKind(99), "x"))
+  let inner = CstElement::Node(CstNode(RawKind(1), []))
+  let root = CstNode(RawKind(0), [tok, inner])
+  let syn = SyntaxNode(root)
+  // nth_child(0) skips the token, returns the node
+  inspect(syn.nth_child(0) is Some(_), content="true")
+  // nth_child(1) is None — only one inner node
+  inspect(syn.nth_child(1) is None, content="true")
+}
+
+///|
+test "child: finds matching child" {
+  let inner = CstElement::Node(CstNode(RawKind(7), []))
+  let root = CstNode(RawKind(0), [inner])
+  let syn = SyntaxNode(root)
+  inspect(syn.child(RawKind(7)) is Some(_), content="true")
+  inspect(syn.child(RawKind(99)) is None, content="true")
+}
+
+///|
+test "SyntaxNode::first_token: empty node returns None" {
+  let cst = CstNode(RawKind(1), [])
+  let node = SyntaxNode(cst)
+  inspect(node.first_token() is None, content="true")
+}
+
+///|
+test "SyntaxNode::first_token: returns first token with correct offset" {
+  let tok_a = CstToken::CstToken(RawKind(9), "ab")
+  let tok_b = CstToken::CstToken(RawKind(9), "cd")
+  let cst = CstNode(RawKind(1), [
+    CstElement::Token(tok_a),
+    CstElement::Token(tok_b),
+  ])
+  let node = SyntaxNode(cst)
+  let ft = node.first_token()
+  inspect(ft is Some(_), content="true")
+  inspect(ft.unwrap().start(), content="0")
+  inspect(ft.unwrap().text(), content="ab")
+}
+
+///|
+test "SyntaxNode::first_token: skips leading node child to find token" {
+  let tok = CstToken::CstToken(RawKind(9), "x")
+  let child_node = CstNode(RawKind(2), [])
+  let cst = CstNode(RawKind(1), [
+    CstElement::Node(child_node),
+    CstElement::Token(tok),
+  ])
+  let node = SyntaxNode(cst)
+  let ft = node.first_token()
+  inspect(ft is Some(_), content="true")
+  inspect(ft.unwrap().text(), content="x")
+}
+
+///|
+test "SyntaxNode::first_token: descends into nested node child" {
+  let inner = CstNode(RawKind(3), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "yz")),
+  ])
+  let empty_child = CstNode(RawKind(2), [])
+  let cst = CstNode(RawKind(1), [
+    CstElement::Node(empty_child),
+    CstElement::Node(inner),
+    CstElement::Token(CstToken::CstToken(RawKind(9), "w")),
+  ])
+  let node = SyntaxNode(cst, offset=5)
+  let ft = node.first_token()
+  inspect(ft is Some(_), content="true")
+  inspect(ft.unwrap().text(), content="yz")
+  inspect(ft.unwrap().start(), content="5")
+}
+
+///|
+test "SyntaxNode::all_tokens yields all subtree tokens positioned in source order" {
+  let inner = CstNode(RawKind(3), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "cd")),
+  ])
+  let empty_child = CstNode(RawKind(2), [])
+  let root = CstNode(RawKind(1), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "ab")),
+    CstElement::Node(empty_child),
+    CstElement::Node(inner),
+    CstElement::Token(CstToken::CstToken(RawKind(4), " ")),
+    CstElement::Token(CstToken::CstToken(RawKind(9), "ef")),
+  ])
+  let sn = SyntaxNode(root, offset=10)
+  let seen = sn
+    .all_tokens()
+    .map(t => t.text() + "@" + t.start().to_string())
+    .collect()
+  inspect(seen.join("|"), content="ab@10|cd@12| @14|ef@15")
+}
+
+///|
+test "SyntaxNode::first_child: leaf node returns None" {
+  let cst = CstNode(RawKind(1), [])
+  let leaf = SyntaxNode(cst)
+  inspect(leaf.first_child() is None, content="true")
+}
+
+///|
+test "SyntaxNode::first_child: node with children returns first" {
+  let a = CstNode(RawKind(2), [])
+  let b = CstNode(RawKind(3), [])
+  let root_cst = CstNode(RawKind(1), [CstElement::Node(a), CstElement::Node(b)])
+  let root = SyntaxNode(root_cst)
+  let first = root.first_child()
+  inspect(first is Some(_), content="true")
+  assert_eq(first.unwrap().kind(), RawKind(2))
+}
+
+///|
+test "SyntaxNode::parent: root returns None" {
+  let cst = CstNode(RawKind(1), [])
+  let root = SyntaxNode(cst)
+  inspect(root.parent() is None, content="true")
+}
+
+///|
+test "SyntaxNode::parent: child returns Some(parent)" {
+  let child_cst = CstNode(RawKind(2), [])
+  let root_cst = CstNode(RawKind(1), [CstElement::Node(child_cst)])
+  let root = SyntaxNode(root_cst)
+  let child = root.first_child().unwrap()
+  match child.parent() {
+    Some(p) => assert_eq(p, root)
+    None => inspect("no parent", content="Some(parent)")
+  }
+}
+
+///|
+test "SyntaxNode::is_error: error-kind node returns true" {
+  let error_kind = RawKind(99)
+  let policy = SyntaxPolicy(error_kind~)
+  let cst = CstNode(error_kind, [], policy~)
+  let node = SyntaxNode(cst)
+  inspect(node.is_error(), content="true")
+}
+
+///|
+test "SyntaxNode::is_error: non-error node returns false" {
+  let error_kind = RawKind(99)
+  let policy = SyntaxPolicy(error_kind~)
+  let cst = CstNode(RawKind(1), [], policy~)
+  let node = SyntaxNode(cst)
+  inspect(node.is_error(), content="false")
+}
+
+///|
+test "SyntaxNode::contains_error: clean subtree returns false" {
+  let policy = SyntaxPolicy(error_kind=RawKind(99), incomplete_kind=RawKind(98))
+  let tok = CstToken::CstToken(RawKind(5), "x")
+  let cst = CstNode(RawKind(1), [CstElement::Token(tok)], policy~)
+  let node = SyntaxNode(cst)
+  inspect(node.contains_error(), content="false")
+}
+
+///|
+test "SyntaxNode::contains_error: subtree with error node returns true" {
+  let policy = SyntaxPolicy(error_kind=RawKind(99), incomplete_kind=RawKind(98))
+  let error_node = CstNode(RawKind(99), [], policy~)
+  let root_cst = CstNode(RawKind(1), [CstElement::Node(error_node)], policy~)
+  let root = SyntaxNode(root_cst)
+  inspect(root.contains_error(), content="true")
+}
+
+///|
+test "SyntaxNode::contains_error: subtree with incomplete/error token returns true" {
+  let policy = SyntaxPolicy(error_kind=RawKind(99), incomplete_kind=RawKind(98))
+  let err_tok = CstToken::CstToken(RawKind(98), "?")
+  let cst = CstNode(RawKind(1), [CstElement::Token(err_tok)], policy~)
+  let node = SyntaxNode(cst)
+  inspect(node.contains_error(), content="true")
+}
+
+///|
+test "SyntaxNode::node_at: boundary conditions" {
+  // span [0,5) — "hello" is 5 UTF-16 code units
+  let tok = CstToken::CstToken(RawKind(9), "hello")
+  let cst = CstNode(RawKind(1), [CstElement::Token(tok)])
+  let root = SyntaxNode(cst)
+  inspect(root.node_at(0) is Some(_), content="true") // start (inclusive)
+  inspect(root.node_at(4) is Some(_), content="true") // end-1 (inclusive)
+  inspect(root.node_at(5) is None, content="true") // end (exclusive)
+  inspect(root.node_at(-1) is None, content="true") // before start
+}
+
+///|
+test "SyntaxNode::node_at drills into deepest child" {
+  // Build: root[0,5) → child[0,3) → grandchild[0,2)
+  let leaf_tok = CstToken::CstToken(RawKind(9), "ab")
+  let grandchild = CstNode(RawKind(21), [CstElement::Token(leaf_tok)])
+  let child_tok = CstToken::CstToken(RawKind(10), "c")
+  let child = CstNode(RawKind(20), [
+    CstElement::Node(grandchild),
+    CstElement::Token(child_tok),
+  ])
+  let root_tok = CstToken::CstToken(RawKind(11), "de")
+  let root = CstNode(RawKind(22), [
+    CstElement::Node(child),
+    CstElement::Token(root_tok),
+  ])
+  let sn = SyntaxNode(root)
+  // offset 1 is inside grandchild [0,2)
+  assert_eq(sn.node_at(1).unwrap().kind(), RawKind(21))
+  // offset 2 is inside child [0,3), past grandchild [0,2)
+  assert_eq(sn.node_at(2).unwrap().kind(), RawKind(20))
+  // offset 4 is inside root only (past child [0,3))
+  assert_eq(sn.node_at(4).unwrap().kind(), RawKind(22))
+}
+
+///|
+test "SyntaxNode::token_at: Single (offset inside token)" {
+  // token "hello" spans [0,5), query offset=2 → Single
+  let tok = CstToken::CstToken(RawKind(9), "hello")
+  let cst = CstNode(RawKind(22), [CstElement::Token(tok)])
+  let root = SyntaxNode(cst)
+  match root.token_at(2) {
+    Single(t) => inspect(t.text(), content="hello")
+    _ => inspect("wrong", content="hello")
+  }
+}
+
+///|
+test "SyntaxNode::token_at: Single (offset at start)" {
+  let tok = CstToken::CstToken(RawKind(9), "hi")
+  let cst = CstNode(RawKind(22), [CstElement::Token(tok)])
+  let root = SyntaxNode(cst)
+  // offset=0 is inside "hi"[0,2) → Single
+  match root.token_at(0) {
+    Single(t) => inspect(t.text(), content="hi")
+    _ => inspect("wrong", content="hi")
+  }
+}
+
+///|
+test "SyntaxNode::token_at: Between (offset at boundary)" {
+  // "ab"[0,2) then "cd"[2,4), query offset=2 → Between
+  let t1 = CstToken::CstToken(RawKind(9), "ab")
+  let t2 = CstToken::CstToken(RawKind(9), "cd")
+  let cst = CstNode(RawKind(22), [CstElement::Token(t1), CstElement::Token(t2)])
+  let root = SyntaxNode(cst)
+  match root.token_at(2) {
+    Between(l, r) => {
+      inspect(l.text(), content="ab")
+      inspect(r.text(), content="cd")
+    }
+    _ => inspect("wrong", content="ab")
+  }
+}
+
+///|
+test "SyntaxNode::token_at: None (empty tree)" {
+  let cst = CstNode(RawKind(22), [])
+  let root = SyntaxNode(cst)
+  match root.token_at(0) {
+    TokenAtOffset::None => inspect("none", content="none")
+    _ => inspect("wrong", content="none")
+  }
+}
+
+///|
+test "SyntaxNode::token_at: None (offset past end)" {
+  let tok = CstToken::CstToken(RawKind(9), "x")
+  let cst = CstNode(RawKind(22), [CstElement::Token(tok)])
+  let root = SyntaxNode(cst)
+  // "x"[0,1), offset=5 → None
+  match root.token_at(5) {
+    TokenAtOffset::None => inspect("none", content="none")
+    _ => inspect("wrong", content="none")
+  }
+}
+
+///|
+test "SyntaxNode::children().drop skips first N node children" {
+  let a = CstNode(RawKind(1), [])
+  let b = CstNode(RawKind(2), [])
+  let c = CstNode(RawKind(3), [])
+  let root = CstNode(RawKind(0), [
+    CstElement::Node(a),
+    CstElement::Node(b),
+    CstElement::Node(c),
+  ])
+  let sn = SyntaxNode(root)
+  let tail = sn.children().drop(1).to_array()
+  inspect(tail.length(), content="2")
+  inspect(tail[0].kind() == RawKind(2), content="true")
+  inspect(tail[1].kind() == RawKind(3), content="true")
+}
+
+///|
+test "SyntaxNode::children().drop skips tokens in indexing" {
+  let tok = CstToken::CstToken(RawKind(99), "+")
+  let a = CstNode(RawKind(1), [])
+  let b = CstNode(RawKind(2), [])
+  let root = CstNode(RawKind(0), [
+    CstElement::Node(a),
+    CstElement::Token(tok),
+    CstElement::Node(b),
+  ])
+  let sn = SyntaxNode(root)
+  let tail = sn.children().drop(1).to_array()
+  inspect(tail.length(), content="1")
+  inspect(tail[0].kind() == RawKind(2), content="true")
+}
+
+///|
+test "SyntaxNode::children().drop(0) returns all children" {
+  let a = CstNode(RawKind(1), [])
+  let b = CstNode(RawKind(2), [])
+  let root = CstNode(RawKind(0), [CstElement::Node(a), CstElement::Node(b)])
+  let sn = SyntaxNode(root)
+  inspect(sn.children().drop(0).count(), content="2")
+}
+
+///|
+test "SyntaxNode::children().drop with negative start returns all children" {
+  let a = CstNode(RawKind(1), [])
+  let b = CstNode(RawKind(2), [])
+  let root = CstNode(RawKind(0), [CstElement::Node(a), CstElement::Node(b)])
+  let sn = SyntaxNode(root)
+  inspect(sn.children().drop(0).count(), content="2")
+}
+
+///|
+test "SyntaxNode::children().drop past end returns empty" {
+  let a = CstNode(RawKind(1), [])
+  let root = CstNode(RawKind(0), [CstElement::Node(a)])
+  let sn = SyntaxNode(root)
+  inspect(sn.children().drop(5).count(), content="0")
+}
+
+///|
+test "SyntaxNode::children().drop computes correct offsets" {
+  let lead = CstToken::CstToken(RawKind(99), "ab")
+  let a = CstNode(RawKind(1), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "cd")),
+  ])
+  let b = CstNode(RawKind(2), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "ef")),
+  ])
+  let root = CstNode(RawKind(0), [
+    CstElement::Token(lead),
+    CstElement::Node(a),
+    CstElement::Node(b),
+  ])
+  let sn = SyntaxNode(root)
+  let tail = sn.children().drop(1).to_array()
+  inspect(tail.length(), content="1")
+  inspect(tail[0].start(), content="4")
+  inspect(tail[0].end(), content="6")
+}
+
+///|
+test "SyntaxNode::nodes_and_tokens partitions children" {
+  let a = CstNode(RawKind(1), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "1")),
+  ])
+  let plus = CstToken::CstToken(RawKind(5), "+")
+  let b = CstNode(RawKind(1), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "2")),
+  ])
+  let root = CstNode(RawKind(0), [
+    CstElement::Node(a),
+    CstElement::Token(plus),
+    CstElement::Node(b),
+  ])
+  let sn = SyntaxNode(root)
+  let (nodes, tokens) = sn.nodes_and_tokens()
+  inspect(nodes.length(), content="2")
+  inspect(tokens.length(), content="1")
+  inspect(tokens[0].text(), content="+")
+}
+
+///|
+test "SyntaxNode::nodes_and_tokens filters policy trivia by default" {
+  let policy = SyntaxPolicy(trivia_kinds=[RawKind(0)])
+  let a = CstNode(
+    RawKind(1),
+    [CstElement::Token(CstToken::CstToken(RawKind(9), "1"))],
+    policy~,
+  )
+  let ws = CstToken::CstToken(RawKind(0), " ")
+  let plus = CstToken::CstToken(RawKind(5), "+")
+  let ws2 = CstToken::CstToken(RawKind(0), " ")
+  let b = CstNode(
+    RawKind(1),
+    [CstElement::Token(CstToken::CstToken(RawKind(9), "2"))],
+    policy~,
+  )
+  let root = CstNode(
+    RawKind(2),
+    [
+      CstElement::Node(a),
+      CstElement::Token(ws),
+      CstElement::Token(plus),
+      CstElement::Token(ws2),
+      CstElement::Node(b),
+    ],
+    policy~,
+  )
+  let sn = SyntaxNode(root)
+  let (nodes, tokens) = sn.nodes_and_tokens()
+  inspect(nodes.length(), content="2")
+  inspect(tokens.length(), content="1")
+  inspect(tokens[0].text(), content="+")
+  let (_nodes_all, tokens_all) = sn.nodes_and_tokens(include_trivia=true)
+  inspect(tokens_all.length(), content="3")
+}
+
+///|
+test "SyntaxNode::nodes_and_tokens on empty node" {
+  let root = CstNode(RawKind(0), [])
+  let sn = SyntaxNode(root)
+  let (nodes, tokens) = sn.nodes_and_tokens()
+  inspect(nodes.length(), content="0")
+  inspect(tokens.length(), content="0")
+}
+
+///|
+test "SyntaxNode::nodes_and_tokens tokens only" {
+  let a = CstToken::CstToken(RawKind(5), "+")
+  let b = CstToken::CstToken(RawKind(6), "-")
+  let root = CstNode(RawKind(0), [CstElement::Token(a), CstElement::Token(b)])
+  let sn = SyntaxNode(root)
+  let (nodes, tokens) = sn.nodes_and_tokens()
+  inspect(nodes.length(), content="0")
+  inspect(tokens.length(), content="2")
+}
+
+///|
+test "SyntaxNode::nodes_and_tokens nodes only" {
+  let a = CstNode(RawKind(1), [])
+  let b = CstNode(RawKind(2), [])
+  let root = CstNode(RawKind(0), [CstElement::Node(a), CstElement::Node(b)])
+  let sn = SyntaxNode(root)
+  let (nodes, tokens) = sn.nodes_and_tokens()
+  inspect(nodes.length(), content="2")
+  inspect(tokens.length(), content="0")
+}
+
+///|
+test "SyntaxNode::nodes_and_tokens preserves offsets" {
+  let a = CstNode(RawKind(1), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "ab")),
+  ])
+  let plus = CstToken::CstToken(RawKind(5), "+")
+  let b = CstNode(RawKind(1), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "cd")),
+  ])
+  let root = CstNode(RawKind(0), [
+    CstElement::Node(a),
+    CstElement::Token(plus),
+    CstElement::Node(b),
+  ])
+  let sn = SyntaxNode(root)
+  let (nodes, tokens) = sn.nodes_and_tokens()
+  inspect(nodes[0].start(), content="0")
+  inspect(nodes[0].end(), content="2")
+  inspect(tokens[0].start(), content="2")
+  inspect(tokens[0].end(), content="3")
+  inspect(nodes[1].start(), content="3")
+  inspect(nodes[1].end(), content="5")
+}
+
+///|
+test "SyntaxNode::nodes_and_tokens without trivia_kind includes all tokens" {
+  let ws = CstToken::CstToken(RawKind(0), " ")
+  let plus = CstToken::CstToken(RawKind(5), "+")
+  let root = CstNode(RawKind(0), [
+    CstElement::Token(ws),
+    CstElement::Token(plus),
+  ])
+  let sn = SyntaxNode(root)
+  let (_nodes, tokens) = sn.nodes_and_tokens()
+  inspect(tokens.length(), content="2")
+}
+
+///|
+test "SyntaxNode::token distinguishes zero-width token from missing" {
+  let zw = CstToken::CstToken(RawKind(9), "")
+  let root = CstNode(RawKind(22), [CstElement::Token(zw)])
+  let sn = SyntaxNode(root)
+  inspect(sn.token(RawKind(9)) is Some(_), content="true")
+  inspect(sn.token(RawKind(99)) is None, content="true")
+}
+
+///|
+test "SyntaxNode::children matches children().drop(0)" {
+  // Regression test: children() and children().drop(0) must produce
+  // identical results on a mixed token/node child list.
+  let tok = CstToken::CstToken(RawKind(99), "ab")
+  let a = CstNode(RawKind(1), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "cd")),
+  ])
+  let b = CstNode(RawKind(2), [
+    CstElement::Token(CstToken::CstToken(RawKind(9), "ef")),
+  ])
+  let root = CstNode(RawKind(0), [
+    CstElement::Token(tok),
+    CstElement::Node(a),
+    CstElement::Node(b),
+  ])
+  let sn = SyntaxNode(root)
+  let via_children = sn.children().to_array()
+  let via_from = sn.children().drop(0).to_array()
+  assert_eq(via_children.length(), via_from.length())
+  for i = 0; i < via_children.length(); i = i + 1 {
+    inspect(via_children[i] == via_from[i], content="true")
+    inspect(via_children[i].start() == via_from[i].start(), content="true")
+  }
+}
+
+///|
+test "SyntaxElement::kind returns the contained node or token kind" {
+  let child = CstNode(RawKind(20), [])
+  let tok = CstToken(RawKind(9), "x")
+  let root = SyntaxNode(
+    CstNode(RawKind(1), [CstElement::Node(child), CstElement::Token(tok)]),
+  )
+  let kinds = root.elements().map(elem => elem.kind().0).to_array()
+  assert_eq(kinds, [20, 9])
+}

@@ -1,0 +1,231 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/moonbit-example"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/loom",
+  "dowdiness/seam",
+  "moonbitlang/core/debug",
+  "moonbitlang/lexer/tokens",
+}
+
+// Values
+pub fn lex_moonbit(@diagnostic.SourceId, String, name? : String) -> @loom.LexResult[MoonToken]
+
+pub fn moonbit_fold_node(@seam.CstNode, (@seam.CstNode) -> MoonbitParseShell) -> MoonbitParseShell
+
+pub let moonbit_language : @loom.Language[MoonToken, MoonbitSyntaxKind]
+
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
+
+pub fn parse_moonbit(@diagnostic.SourceId, String) -> (MoonbitParseShell, @loom.DiagnosticSet)
+
+pub fn tokenize(@diagnostic.SourceId, String) -> ReadOnlyArray[@loom.TokenInfo[MoonToken]]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum MoonToken {
+  Official(kind~ : @tokens.TokenKind)
+  Whitespace
+  Error(String)
+  EOF
+}
+pub fn MoonToken::equal(Self, Self) -> Bool
+pub fn MoonToken::not_equal(Self, Self) -> Bool
+pub fn MoonToken::output(Self, &Logger) -> Unit
+pub fn MoonToken::to_raw(Self) -> @seam.RawKind
+pub fn MoonToken::to_repr(Self) -> @debug.Repr
+pub fn MoonToken::to_string(Self) -> String
+pub impl @loom.TokenKinds for MoonToken
+pub impl @seam.ToRawKind for MoonToken
+pub impl Show for MoonToken
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MoonbitParseShell {
+  item_count : Int32
+  token_count : Int32
+  contains_errors : Bool
+}
+pub fn MoonbitParseShell::equal(Self, Self) -> Bool
+pub fn MoonbitParseShell::not_equal(Self, Self) -> Bool
+pub fn MoonbitParseShell::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MoonbitSyntaxKind {
+  TriviaToken
+  ErrorToken
+  IncompleteToken
+  EofToken
+  AmperToken
+  AmperAmperToken
+  AndToken
+  AsToken
+  AsyncToken
+  AttributeToken
+  AugmentedAssignmentToken
+  BarToken
+  BarBarToken
+  BreakToken
+  ByteToken
+  BytesToken
+  CaretToken
+  CatchToken
+  CharToken
+  ColonToken
+  ColonColonToken
+  CommaToken
+  CommentToken
+  ConstToken
+  ContinueToken
+  DeclareToken
+  DeferToken
+  DeriveToken
+  DotDotToken
+  DotIntToken
+  DotLidentToken
+  DotLparenToken
+  DotUidentToken
+  DoubleToken
+  EllipsisToken
+  ElseToken
+  EnumToken
+  EnumviewToken
+  EqualToken
+  EqTildeToken
+  ExclamationToken
+  ExistsToken
+  ExtenumToken
+  ExternToken
+  FalseToken
+  FatArrowToken
+  FloatToken
+  FnToken
+  FnaliasToken
+  ForToken
+  ForallToken
+  GuardToken
+  IfToken
+  ImplToken
+  ImpliesToken
+  ImportToken
+  InToken
+  Infix1Token
+  Infix2Token
+  Infix3Token
+  Infix4Token
+  IntToken
+  InterpToken
+  IsToken
+  LbraceToken
+  LbracketToken
+  LetToken
+  LetrecToken
+  LexmatchToken
+  LexmatchQuestionToken
+  LidentToken
+  LoopToken
+  LparenToken
+  LtPlusToken
+  MatchToken
+  MinusToken
+  MultilineInterpToken
+  MultilineStringToken
+  MutableToken
+  NewlineToken
+  NobreakToken
+  NoraiseToken
+  PackageToken
+  PackageNameToken
+  PipeToken
+  PipeLeftToken
+  PlusToken
+  PlusEqualToken
+  PostLabelToken
+  PrivToken
+  ProofAssertToken
+  ProofLetToken
+  PubToken
+  QuestionToken
+  RaiseToken
+  RangeExclusiveToken
+  RangeExclusiveRevToken
+  RangeInclusiveToken
+  RangeInclusiveRevToken
+  RangeLtInclusiveToken
+  RbraceToken
+  RbracketToken
+  ReadonlyToken
+  RegexInterpToken
+  RegexLiteralToken
+  ReturnToken
+  RparenToken
+  SemiToken
+  StringToken
+  StructToken
+  SuberrorToken
+  TestToken
+  ThinArrowToken
+  ThrowToken
+  TraitToken
+  TraitaliasToken
+  TrueToken
+  TryToken
+  TryExclamationToken
+  TryQuestionToken
+  TypeToken
+  TypealiasToken
+  UidentToken
+  UnderscoreToken
+  UsingToken
+  WhereToken
+  WhileToken
+  WithToken
+  BytesInterpToken
+  PostLabelTransparentToken
+  LbracketBarToken
+  BarRbracketToken
+  LtQuestionToken
+  GuardExclamationToken
+  LexscanToken
+  ExtendToken
+  VarToken
+  ErrdeferToken
+  NocancelToken
+  StarToken
+  BytesRegexLiteralToken
+  SourceFileNode
+  SourceItemNode
+  LetItemNode
+  FunctionItemNode
+  StructItemNode
+  EnumItemNode
+  TypeItemNode
+  LetItemHeaderNode
+  FunctionItemHeaderNode
+  StructItemHeaderNode
+  EnumItemHeaderNode
+  TypeItemHeaderNode
+  IfExprNode
+  BlockExprNode
+  WhileExprNode
+  MatchExprNode
+  ForExprNode
+  BinExprNode
+}
+pub fn MoonbitSyntaxKind::equal(Self, Self) -> Bool
+pub fn MoonbitSyntaxKind::from_raw(@seam.RawKind) -> Self
+pub fn MoonbitSyntaxKind::not_equal(Self, Self) -> Bool
+pub fn MoonbitSyntaxKind::output(Self, &Logger) -> Unit
+pub fn MoonbitSyntaxKind::to_raw(Self) -> @seam.RawKind
+pub fn MoonbitSyntaxKind::to_repr(Self) -> @debug.Repr
+pub fn MoonbitSyntaxKind::to_string(Self) -> String
+pub impl @loom.SyntaxKinds for MoonbitSyntaxKind
+pub impl @seam.FromRawKind for MoonbitSyntaxKind
+pub impl @seam.ToRawKind for MoonbitSyntaxKind
+pub impl Show for MoonbitSyntaxKind
+
+// Type aliases
+
+// Traits

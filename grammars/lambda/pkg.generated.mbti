@@ -1,0 +1,133 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "dowdiness/lambda"
+
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/incr/cells",
+  "dowdiness/lambda/ast",
+  "dowdiness/lambda/syntax",
+  "dowdiness/lambda/token",
+  "dowdiness/lambda/typecheck",
+  "dowdiness/loom",
+  "dowdiness/loom/reactive",
+  "dowdiness/seam",
+  "dowdiness/text_change",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn attach_lambda_analysis(@reactive.ReactiveParser) -> LambdaAnalysis
+
+pub fn attach_typecheck(@reactive.ReactiveParser) -> TypecheckAttachment
+
+pub fn lambda_fold_node(@seam.CstNode, (@seam.CstNode) -> @ast.Term) -> @ast.Term
+
+pub let lambda_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
+
+pub fn new_parser(@diagnostic.SourceId, String) -> @loom.Parser
+
+pub fn new_reactive_parser(@diagnostic.SourceId, String) -> @reactive.ReactiveParser
+
+pub fn parse(@diagnostic.SourceId, String) -> @ast.Term raise ParseError
+
+pub fn parse_block_expr(@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> @loom.CompletedMarker
+
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
+
+pub fn parse_term(@diagnostic.SourceId, String) -> (@ast.Term, @loom.DiagnosticSet)
+
+pub fn resolve(@ast.Term) -> (@ast.Term, Resolution)
+
+pub fn syntax_node_to_term(@seam.SyntaxNode) -> @ast.Term
+
+pub fn term_to_dot(@ast.Term) -> String
+
+pub fn term_to_dot_resolved(@ast.Term, Resolution) -> String
+
+// Errors
+pub suberror ParseError {
+  ParseError(String)
+}
+pub fn ParseError::output(Self, &Logger) -> Unit
+pub fn ParseError::to_string(Self) -> String
+pub impl Show for ParseError
+
+// Types and methods
+pub(all) struct LambdaAnalysis {
+  parser : @reactive.ReactiveParser
+  typecheck : TypecheckAttachment
+  scope : @cells.Scope
+  watch : @cells.Watch[Array[LambdaDiagnostic]]
+}
+pub fn LambdaAnalysis::LambdaAnalysis(@diagnostic.SourceId, String) -> Self
+pub fn LambdaAnalysis::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
+pub fn LambdaAnalysis::diagnostics(Self) -> Array[LambdaDiagnostic]
+pub fn LambdaAnalysis::dispose(Self) -> Unit
+pub fn LambdaAnalysis::replace_source(Self, String) -> Unit
+pub fn LambdaAnalysis::typecheck_result(Self) -> @typecheck.ModuleTypeResult
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LambdaDiagnostic {
+  ParseDiagnostic(@diagnostic.Diagnostic)
+  TypecheckDiagnostic(@typecheck.TypeDiagnostic)
+}
+pub fn LambdaDiagnostic::equal(Self, Self) -> Bool
+pub fn LambdaDiagnostic::from_parse(@diagnostic.Diagnostic) -> Self
+pub fn LambdaDiagnostic::from_typecheck(@typecheck.TypeDiagnostic) -> Self
+pub fn LambdaDiagnostic::message(Self) -> String
+pub fn LambdaDiagnostic::not_equal(Self, Self) -> Bool
+pub fn LambdaDiagnostic::phase(Self) -> LambdaDiagnosticPhase
+pub fn LambdaDiagnostic::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LambdaDiagnosticPhase {
+  ParsePhase
+  TypecheckPhase
+}
+pub fn LambdaDiagnosticPhase::equal(Self, Self) -> Bool
+pub fn LambdaDiagnosticPhase::not_equal(Self, Self) -> Bool
+pub fn LambdaDiagnosticPhase::to_repr(Self) -> @debug.Repr
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Resolution {
+  vars : Map[Int32, VarStatus]
+}
+pub fn Resolution::equal(Self, Self) -> Bool
+pub fn Resolution::not_equal(Self, Self) -> Bool
+pub fn Resolution::to_repr(Self) -> @debug.Repr
+
+pub(all) struct TypecheckAttachment {
+  scope : @cells.Scope
+  result : @cells.Derived[@typecheck.ModuleTypeResult]
+  watch : @cells.Watch[@typecheck.ModuleTypeResult]
+  index : @typecheck.TypecheckIndex
+}
+pub fn TypecheckAttachment::dispose(Self) -> Unit
+pub fn TypecheckAttachment::get(Self) -> @typecheck.ModuleTypeResult
+
+#derive(Eq, @debug.Debug)
+pub(all) enum VarStatus {
+  Bound(depth~ : Int32)
+  Free
+}
+pub fn VarStatus::equal(Self, Self) -> Bool
+pub fn VarStatus::not_equal(Self, Self) -> Bool
+pub fn VarStatus::output(Self, &Logger) -> Unit
+pub fn VarStatus::to_repr(Self) -> @debug.Repr
+pub fn VarStatus::to_string(Self) -> String
+pub impl Show for VarStatus
+
+// Type aliases
+pub using @ast {type Bop}
+
+pub using @seam {type SyntaxElement}
+
+pub using @seam {type SyntaxNode}
+
+pub using @seam {type SyntaxToken}
+
+pub using @ast {type Term}
+
+pub type VarName = String
+
+// Traits
