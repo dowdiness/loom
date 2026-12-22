@@ -98,23 +98,38 @@ pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
 
 ///|
 /// Keeps the last model that `analyze` accepted while the source passes
-/// through states it rejects. The parser settles it on every edit, so
-/// `state()` is always current.
+/// through states it rejects. The parser settles it on every edit and publishes
+/// its state to the parser's `@incr` runtime in the same batch as the snapshot.
 struct LastGood[Model, Reason] {
   /// The parser this handle is attached to; `None` once detached.
   mut parser : ReactiveParser?
   token : Int32
   analyze : Analyzer[Model, Reason]
-  mut state : ModelState[Model, Reason]
+  /// Synchronously settled state; read by analyzers, `evaluate`, and
+  /// non-reactive `snapshot()`.
+  mut settled_state : ModelState[Model, Reason]
+  /// Reactive cell updated on every edit inside `settle_and_publish`'s batch.
+  published_state : @cells.Input[ModelState[Model, Reason]]
+  /// Reactive cell updated only when the analyzer returns `Accept`.
+  published_accepted : @cells.Input[AcceptedModel[Model]?]
+}
+
+///|
+/// The two publication phases for one settled handle: updating its synchronous
+/// `settled_state`, then publishing its reactive `@incr` cells inside the
+/// parser's commit batch.
+priv struct PendingSettlement {
+  commit_settled : () -> Unit
+  publish_reactive : () -> Unit
 }
 
 ///|
 /// A type-erased attached handle. `prepare` analyzes a new snapshot and returns
-/// the step that publishes the result, so every handle is analyzed before any
-/// of them changes its visible state.
+/// the settlement steps, so every handle is analyzed before any of them changes
+/// its visible state.
 priv struct HandleRegistration {
   token : Int32
-  prepare : (ReactiveParser, @loom.ParseSnapshot) -> () -> Unit
+  prepare : (ReactiveParser, @loom.ParseSnapshot) -> PendingSettlement
 }
 
 ///|
@@ -122,9 +137,9 @@ priv struct HandleRegistration {
 ///
 /// `analyze` runs immediately on the current snapshot and then once for every
 /// `apply_changes` or `replace_source`, in attachment order, before the new
-/// snapshot is published to reactive cells. Attaching the first handle starts
-/// recording edit history; one bounded history is shared by all handles.
-/// Aborts when called while this parser is updating.
+/// states and snapshot are published to reactive cells in one batch. Attaching
+/// the first handle starts recording edit history; one bounded history is
+/// shared by all handles. Aborts when called while this parser is updating.
 pub fn[Model, Reason] ReactiveParser::keep_last_good(
   self : ReactiveParser,
   analyze : Analyzer[Model, Reason],
@@ -138,18 +153,43 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
   })
   let token = self.next_handle_token
   self.next_handle_token += 1
-  let handle = { parser: Some(self), token, analyze, state: initial, }
+  let published_state = @incr.Input(
+    self.rt,
+    initial,
+    label="loom_last_good_state",
+  )
+  let published_accepted = @incr.Input(
+    self.rt,
+    initial.last_accepted(),
+    label="loom_last_good_accepted",
+  )
+  let handle = {
+    parser: Some(self),
+    token,
+    analyze,
+    settled_state: initial,
+    published_state,
+    published_accepted,
+  }
   self.handles.push({
     token,
     prepare: (parser, snapshot) => {
-      let last_accepted = handle.state.last_accepted()
+      let last_accepted = handle.settled_state.last_accepted()
       let edits = match last_accepted {
         Some(accepted) =>
           parser.edits_between(from=accepted.snapshot, to=snapshot)
         None => Recorded([])
       }
       let next = judge(analyze, snapshot, last_accepted~, edits~)
-      () => handle.state = next
+      {
+        commit_settled: () => handle.settled_state = next,
+        publish_reactive: () => {
+          handle.published_state.force_set(next)
+          if next is Accepted(accepted) {
+            handle.published_accepted.force_set(Some(accepted))
+          }
+        },
+      }
     },
   })
   handle
@@ -178,12 +218,44 @@ fn[Model, Reason] judge(
 }
 
 ///|
-/// The outcome of analyzing the parser's latest snapshot (or, once detached,
-/// the last snapshot analyzed before detaching).
+/// The reactive outcome of analyzing the parser's latest committed snapshot
+/// (or, once detached, the frozen last state before detaching).
+///
+/// Calling this inside an `@incr.Derived` on the parser's runtime registers a
+/// dependency so the derived cell recomputes on every edit. Aborts if called
+/// inside another `@incr.Runtime`'s compute; use `snapshot()` for non-reactive
+/// or cross-runtime reads.
 pub fn[Model, Reason] LastGood::state(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason] {
-  self.state
+  self.published_state.get()
+}
+
+///|
+/// The most recent accepted model, tracked reactively (or, once detached, the
+/// frozen last accepted model before detaching).
+///
+/// Unlike `state()`, this only invalidates downstream `@incr.Derived` cells
+/// when the analyzer returns `Accept`, so repeated `Reject` edits do not cause
+/// downstream recomputation even when `Model` does not implement `Eq`. Aborts
+/// if called inside another `@incr.Runtime`'s compute; use `snapshot()` for
+/// non-reactive or cross-runtime reads.
+pub fn[Model, Reason] LastGood::last_accepted(
+  self : LastGood[Model, Reason],
+) -> AcceptedModel[Model]? {
+  self.published_accepted.get()
+}
+
+///|
+/// A non-reactive point-in-time read of the settled `ModelState` (or, once
+/// detached, the frozen last state before detaching).
+///
+/// Does not record an `@incr` dependency and is safe to call from inside
+/// another `@incr.Runtime`'s compute.
+pub fn[Model, Reason] LastGood::snapshot(
+  self : LastGood[Model, Reason],
+) -> ModelState[Model, Reason] {
+  self.settled_state
 }
 
 ///|
@@ -216,7 +288,7 @@ pub fn[Model, Reason] LastGood::evaluate(
         "LastGood::evaluate received a stale Preview (base revision \{preview.parse.base_revision}, current revision \{committed.revision})",
       )
     }
-    let last_accepted = self.state.last_accepted()
+    let last_accepted = self.settled_state.last_accepted()
     let edits = match last_accepted {
       Some(accepted) =>
         parser.edit_log.between_with_pending(
@@ -252,19 +324,24 @@ pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
 }
 
 ///|
-/// Settle every attached handle against `next`, then publish `next` to the
-/// reactive cells. Analysis for all
+/// Settle every attached handle against `next`, then publish all updated
+/// handles and `next` to the reactive cells in one batch. Analysis for all
 /// handles completes before any handle's state changes, and all states are
 /// current before reactive listeners run.
 fn ReactiveParser::settle_and_publish(
   self : ReactiveParser,
   next : @loom.ParseSnapshot,
 ) -> Unit {
-  let publish_steps = self.handles.map(handle => (handle.prepare)(self, next))
-  for publish in publish_steps {
-    publish()
+  let settlements = self.handles.map(handle => (handle.prepare)(self, next))
+  for settlement in settlements {
+    (settlement.commit_settled)()
   }
-  self.rt.batch(() => self.snapshot_input.set(next))
+  self.rt.batch(() => {
+    for settlement in settlements {
+      (settlement.publish_reactive)()
+    }
+    self.snapshot_input.set(next)
+  })
 }
 
 ///|

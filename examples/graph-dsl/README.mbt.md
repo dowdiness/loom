@@ -79,7 +79,7 @@ test "README lower numeric parameter" {
 `LiveGraph` attaches one analyzer to `@reactive.ReactiveParser` with
 `keep_last_good`. The parser re-analyzes on every edit, before publishing the
 new snapshot, and keeps the last accepted graph across parser and projection
-failures. `LiveGraph::state()` only reads `@reactive.LastGood::state()`, which
+failures. `LiveGraph::state()` only reads `@reactive.LastGood::snapshot()`, which
 is already settled when an edit returns.
 
 Node IDs follow recorded edits with `IdentityBaseline::follow_edits`. When

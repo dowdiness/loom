@@ -41,6 +41,8 @@ pub(all) enum EditHistory {
 type LastGood[Model, Reason]
 pub fn[Model, Reason] LastGood::detach(Self[Model, Reason]) -> Unit
 pub fn[Model, Reason] LastGood::evaluate(Self[Model, Reason], Preview) -> Verdict[Model, Reason]
+pub fn[Model, Reason] LastGood::last_accepted(Self[Model, Reason]) -> AcceptedModel[Model]?
+pub fn[Model, Reason] LastGood::snapshot(Self[Model, Reason]) -> ModelState[Model, Reason]
 pub fn[Model, Reason] LastGood::state(Self[Model, Reason]) -> ModelState[Model, Reason]
 
 #derive(Eq, @debug.Debug)

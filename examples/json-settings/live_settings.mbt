@@ -122,9 +122,7 @@ pub fn LiveSettings::LiveSettings(
 ///|
 /// Latest settings observation, retaining `last_good` across rejections.
 pub fn LiveSettings::state(self : LiveSettings) -> SettingsState {
-  // `LastGood::state` returns settled state without reading the parser's
-  // `@incr.Runtime`, so callers inside another reactive runtime can call this.
-  match self.settings.state() {
+  match self.settings.snapshot() {
     @reactive.ModelState::Accepted(accepted) => Current(accepted.model.doc)
     @reactive.ModelState::Rejected(reason~, last_accepted~, ..) =>
       Rejected(reason~, last_good=last_accepted.map(a => a.model.doc))

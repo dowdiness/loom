@@ -405,10 +405,10 @@ During interactive editing, tools often need to keep the most recent valid seman
 Each update runs in this order:
 
 1. Analyze every attached handle, in attachment order.
-2. Publish all of their states.
-3. Set the `@incr` snapshot input.
+2. Commit all of their settled states.
+3. Publish all handles' reactive `@incr` cells (`state()` on every edit, `last_accepted()` on `Accept`) together with the `@incr` snapshot input in one batch.
 
-`LastGood::state()` is therefore always current and never runs analysis. `detach()` stops analysis and freezes the state. Lexers, grammars, analyzers, and reactive listeners must not edit, attach to, or detach from the parser while it updates. Such calls abort before changing anything.
+`LastGood::state()` and `LastGood::last_accepted()` are therefore always current, participate in `@incr` dependency tracking, and never run analysis. Use `LastGood::snapshot()` for non-reactive / cross-runtime reads. `detach()` stops analysis and freezes `state()`, `last_accepted()`, and `snapshot()`. Lexers, grammars, analyzers, and reactive listeners must not edit, attach to, or detach from the parser while it updates. Such calls abort before changing anything.
 
 Each `Candidate` carries the parsed source fields (`source_id`, `source`, `syntax`, `diagnostics`), the last accepted model, and an `EditHistory` covering the edits between them:
 
@@ -471,6 +471,12 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
   analyze : Analyzer[Model, Reason],
 ) -> LastGood[Model, Reason]
 pub fn[Model, Reason] LastGood::state(
+  self : LastGood[Model, Reason],
+) -> ModelState[Model, Reason]
+pub fn[Model, Reason] LastGood::last_accepted(
+  self : LastGood[Model, Reason],
+) -> AcceptedModel[Model]?
+pub fn[Model, Reason] LastGood::snapshot(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason]
 pub fn[Model, Reason] LastGood::evaluate(

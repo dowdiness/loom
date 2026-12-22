@@ -1348,3 +1348,237 @@ test "property: discarded preview_changes leave ReactiveParser and LastGood iden
     counterexample_context=trace => "src0=\{trace.words.join(" ")}",
   )
 }
+
+///|
+priv struct NonEqModel {
+  text : String
+}
+
+///|
+test "LastGood::state() tracks edits reactively in downstream Derived" {
+  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  let is_accepted = @incr.Derived(rp.runtime(), () => lg.state() is Accepted(_))
+  let status_label = @incr.Derived(rp.runtime(), () => {
+    match lg.state() {
+      Accepted(accepted) => "ok:" + accepted.model
+      Rejected(reason~, ..) => "err:" + reason
+    }
+  })
+
+  assert_eq(is_accepted.read_or_abort(), true)
+  assert_eq(status_label.read_or_abort(), "ok:a b")
+
+  rp.replace_source("a !")
+  assert_eq(is_accepted.read_or_abort(), false)
+  assert_eq(status_label.read_or_abort(), "err:syntax error")
+
+  rp.replace_source("a c")
+  assert_eq(is_accepted.read_or_abort(), true)
+  assert_eq(status_label.read_or_abort(), "ok:a c")
+}
+
+///|
+test "LastGood::last_accepted() skips downstream recomputation on Reject edits without Eq" {
+  let rp = @reactive.ReactiveParser("!", word_lang)
+  let lg = rp.keep_last_good(candidate => {
+    if candidate.diagnostics.is_empty() {
+      Accept({ text: candidate.source, })
+    } else {
+      Reject("bad")
+    }
+  })
+  let mut runs = 0
+  let rendered = @incr.Derived(rp.runtime(), () => {
+    runs += 1
+    match lg.last_accepted() {
+      Some(accepted) => accepted.model.text
+      None => "<none>"
+    }
+  })
+
+  // Initial Reject -> None
+  assert_eq(rendered.read_or_abort(), "<none>")
+  assert_eq(runs, 1)
+
+  // Reject -> Reject: last_accepted() does not invalidate downstream Derived
+  rp.replace_source("!!")
+  assert_eq(rendered.read_or_abort(), "<none>")
+  assert_eq(runs, 1)
+
+  // Reject -> Accept: recomputes
+  rp.replace_source("alpha")
+  assert_eq(rendered.read_or_abort(), "alpha")
+  assert_eq(runs, 2)
+
+  // Accept -> Reject -> Reject: still no recomputation
+  rp.replace_source("alpha !")
+  assert_eq(rendered.read_or_abort(), "alpha")
+  assert_eq(runs, 2)
+  rp.replace_source("alpha !!")
+  assert_eq(rendered.read_or_abort(), "alpha")
+  assert_eq(runs, 2)
+
+  // Recover with a new Accept: recomputes once
+  rp.replace_source("beta")
+  assert_eq(rendered.read_or_abort(), "beta")
+  assert_eq(runs, 3)
+}
+
+///|
+test "LastGood::last_accepted() backdates downstream work on whitespace edits via projected Derived" {
+  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let lg = rp.keep_last_good(candidate => {
+    if !candidate.diagnostics.is_empty() {
+      return Reject("syntax error")
+    }
+    let words = ReadOnlyArray::from_iter(
+      candidate.syntax
+      .all_tokens()
+      .filter(token => token.text().trim() != "")
+      .map(token => token.text()),
+    )
+    Accept(words)
+  })
+  let model = @incr.Derived(rp.runtime(), () => {
+    lg.last_accepted().map(accepted => accepted.model)
+  })
+  let mut downstream_runs = 0
+  let downstream = @incr.Derived(rp.runtime(), () => {
+    downstream_runs += 1
+    match model.read_or_abort() {
+      Some(words) => words.length()
+      None => 0
+    }
+  })
+
+  assert_eq(downstream.read_or_abort(), 2)
+  assert_eq(downstream_runs, 1)
+
+  // Whitespace-only edit: analyzer accepts equal model (["a", "b"]), so
+  // projected Derived backdates and downstream does not re-run.
+  rp.replace_source("a   b")
+  assert_eq(downstream.read_or_abort(), 2)
+  assert_eq(downstream_runs, 1)
+
+  // Repeated rejections: neither model nor downstream re-runs.
+  rp.replace_source("a !")
+  rp.replace_source("a !!")
+  assert_eq(downstream.read_or_abort(), 2)
+  assert_eq(downstream_runs, 1)
+
+  // Meaningful semantic edit: downstream re-runs once.
+  rp.replace_source("a b c")
+  assert_eq(downstream.read_or_abort(), 3)
+  assert_eq(downstream_runs, 2)
+}
+
+///|
+test "LastGood::detach() freezes reactive state(), last_accepted(), and snapshot() without aborting" {
+  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  let mut state_runs = 0
+  let mut accepted_runs = 0
+  let state_derived = @incr.Derived(rp.runtime(), () => {
+    state_runs += 1
+    lg.state() is Accepted(_)
+  })
+  let accepted_derived = @incr.Derived(rp.runtime(), () => {
+    accepted_runs += 1
+    lg.last_accepted().map(a => a.model)
+  })
+
+  assert_eq(state_derived.read_or_abort(), true)
+  assert_eq(accepted_derived.read_or_abort(), Some("a b"))
+  assert_eq(state_runs, 1)
+  assert_eq(accepted_runs, 1)
+
+  let frozen_snapshot = lg.snapshot()
+  lg.detach()
+
+  rp.replace_source("!")
+  rp.replace_source("x y z")
+
+  // Frozen values remain readable without aborting and do not re-run.
+  assert_eq(state_derived.read_or_abort(), true)
+  assert_eq(accepted_derived.read_or_abort(), Some("a b"))
+  assert_eq(lg.state(), frozen_snapshot)
+  assert_eq(lg.snapshot(), frozen_snapshot)
+  assert_eq(lg.last_accepted().map(a => a.model), Some("a b"))
+  assert_eq(state_runs, 1)
+  assert_eq(accepted_runs, 1)
+}
+
+///|
+test "LastGood::snapshot() is safe from inside another runtime's Derived" {
+  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  let other_rt = @incr.Runtime()
+  let trigger = @incr.Input(other_rt, 0)
+  let other_derived = @incr.Derived(other_rt, () => {
+    ignore(trigger.get())
+    match lg.snapshot() {
+      Accepted(accepted) => accepted.model
+      Rejected(..) => "rejected"
+    }
+  })
+
+  assert_eq(other_derived.read_or_abort(), "a b")
+  rp.replace_source("c d")
+  trigger.set(1)
+  assert_eq(other_derived.read_or_abort(), "c d")
+}
+
+///|
+test "panic LastGood::state() aborts when read from another runtime's Derived" {
+  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  let other_rt = @incr.Runtime()
+  let other_derived = @incr.Derived(other_rt, () => lg.state() is Accepted(_))
+  ignore(other_derived.read_or_abort())
+}
+
+///|
+test "panic LastGood::last_accepted() aborts when read from another runtime's Derived" {
+  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let lg = rp.keep_last_good(accept_words)
+  let other_rt = @incr.Runtime()
+  let other_derived = @incr.Derived(other_rt, () => {
+    lg.last_accepted().map(a => a.model)
+  })
+  ignore(other_derived.read_or_abort())
+}
+
+///|
+test "LastGood publishes state, last_accepted, and snapshot in a single batch commit" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let lg1 = rp.keep_last_good(accept_words)
+  let lg2 = rp.keep_last_good(accept_words)
+  let mut notifications = 0
+  let snapshots_seen : Array[(String, String?, String?)] = []
+  ignore(
+    rp
+    .runtime()
+    .add_on_change_listener(() => {
+      notifications += 1
+      snapshots_seen.push(
+        (
+          rp.snapshot().read_or_abort().source,
+          lg1.last_accepted().map(a => a.model),
+          lg2.last_accepted().map(a => a.model),
+        ),
+      )
+    }),
+  )
+
+  append(rp, " b")
+  assert_eq(notifications, 1)
+  assert_eq(snapshots_seen, [("a b", Some("a b"), Some("a b"))])
+
+  append(rp, "!")
+  assert_eq(notifications, 2)
+  assert_eq(snapshots_seen, [
+    ("a b", Some("a b"), Some("a b")),
+    ("a b!", Some("a b"), Some("a b")),
+  ])
+}

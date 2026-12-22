@@ -22,7 +22,7 @@ three rules the grammar cannot —
   retained state.
 - **Eager settlement.** The parser re-analyzes on every `apply_changes` or
   `replace_source`, before publishing the new snapshot. The facade therefore
-  only reads `@reactive.LastGood::state()`. It needs no settle call, cache, or
+  only reads `@reactive.LastGood::snapshot()`. It needs no settle call, cache, or
   parallel tracker. `SettingsState` is a view of that one state.
 - **Stable identity across edits.** Each accepted model owns an immutable
   `@projection.IdentityBaseline`.
