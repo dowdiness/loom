@@ -93,9 +93,7 @@ pub fn LiveGraph::LiveGraph(
 ///|
 /// Latest graph observation, retaining `last_good` across rejections.
 pub fn LiveGraph::state(self : LiveGraph) -> GraphState {
-  // `LastGood::state` returns settled state without reading the parser's
-  // `@incr.Runtime`, so callers inside another reactive runtime can call this.
-  match self.graph.state() {
+  match self.graph.snapshot() {
     @reactive.ModelState::Accepted(accepted) => Current(accepted.model.doc)
     @reactive.ModelState::Rejected(reason~, last_accepted~, ..) =>
       Rejected(reason~, last_good=last_accepted.map(a => a.model.doc))
@@ -115,7 +113,7 @@ pub fn LiveGraph::preview_changes(
     Reject(reason) =>
       Rejected(
         reason~,
-        last_good=self.graph.state().last_accepted().map(a => a.model.doc),
+        last_good=self.graph.snapshot().last_accepted().map(a => a.model.doc),
       )
   }
 }

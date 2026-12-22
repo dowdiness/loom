@@ -21,7 +21,8 @@ Both handles follow the same attach → read → detach lifecycle:
 |---|---|---|
 | Attach | `parser.view(compute, label?)` | `parser.keep_last_good(analyze)` |
 | Callback | `(@seam.SyntaxNode) -> T` | `(@reactive.Candidate[Model]) -> @reactive.Verdict[Model, Reason]` |
-| Read | `view.current() -> T` | `last_good.state() -> @reactive.ModelState[Model, Reason]` |
+| Read (reactive) | `view.current() -> T` | `last_good.state() -> ModelState` / `last_good.last_accepted() -> AcceptedModel?` |
+| Read (non-reactive) | — | `last_good.snapshot() -> ModelState` |
 | Detach | `view.detach()` | `last_good.detach()` |
 
 Both handles evaluate once when attached so their initial value is immediately available. Both `detach()` methods are idempotent and leave the parser active for other handles and future edits.
@@ -163,13 +164,14 @@ A few lifecycle and runtime details differ between the two handles:
 
 1. **Reading after `detach()`:**
    - `SyntaxView::current()` **aborts** (`"Watch: already disposed"`) after `detach()`, because detaching disposes its `@incr.Scope`.
-   - `LastGood::state()` **returns the frozen last state** from before `detach()`. Detaching the last `LastGood` handle also stops edit-history recording on the parser.
+   - `LastGood::state()`, `LastGood::last_accepted()`, and `LastGood::snapshot()` **return the frozen last value** from before `detach()` without aborting. Detaching the last `LastGood` handle also stops edit-history recording on the parser.
 2. **Reading from another `@incr` runtime:**
-   - `SyntaxView::current()` reads from the parser's `@incr` runtime and **aborts** if called inside another runtime's active compute. Reading it at top level, outside any compute, is fine.
-   - `LastGood::state()` reads a plain field without touching `@incr`, so calling it from another runtime's compute is safe.
+   - `SyntaxView::current()`, `LastGood::state()`, and `LastGood::last_accepted()` read from the parser's `@incr` runtime and **abort** if called inside another runtime's active compute. Reading them at top level, outside any compute, is fine.
+   - `LastGood::snapshot()` reads the synchronously settled state without touching `@incr`, so calling it from another runtime's compute is safe.
 3. **Observing changes from downstream `@incr` cells:**
    - Reading `view.current()` inside a `Derived` on the parser's runtime **records a dependency** and gets `Eq` backdating. Keep the view alive at least as long as its consumers (detaching it makes downstream reads abort), or build on `parser.syntax_tree()` / `parser.derive_ast(...)` for in-graph composition.
-   - `LastGood::state()` is not an `@incr` cell. A `Derived` that only calls `last_good.state()` will not track edits and will stay stale. To observe updates on the parser's runtime, also read `parser.snapshot()` (which updates after all `LastGood` handles settle); note that this re-runs on every edit even when `last_accepted` did not change (tracked in issue #1048).
+   - Reading `last_good.state()` inside a `Derived` on the parser's runtime **records a dependency**, recomputes on every edit (`Accepted` or `Rejected`), and stays atomic with `parser.snapshot()` inside an outer `Runtime::batch`.
+   - Reading `last_good.last_accepted()` inside a `Derived` **records a dependency** that only invalidates downstream pull `Derived` cells on `Accept`, skipping downstream `Derived` recomputation across repeated `Reject` edits without requiring `Model : Eq` (push-mode `@incr.Effect` nodes bridge transparently through pull `Derived` cells on snapshot commits). For equal-model `Accept` edits (such as whitespace changes), project an `Eq` value in a lightweight `Derived` so `@incr` backdates downstream dependents.
 4. **Reading views inside a `LastGood` analyzer:**
    - Analyzers run before the new snapshot is published to `@incr`. Inside an analyzer, `SyntaxView::current()`, `parser.syntax_tree()`, and `derive_ast` cells still reflect the **previous** revision. Always judge `candidate` (`source`, `syntax`, `diagnostics`), not views or reactive cells.
 5. **Re-entrancy during parser updates:**
