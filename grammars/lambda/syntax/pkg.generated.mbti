@@ -9,6 +9,7 @@ import {
 }
 
 // Values
+pub fn is_unclosed_empty_block(@seam.CstNode) -> Bool
 
 // Errors
 

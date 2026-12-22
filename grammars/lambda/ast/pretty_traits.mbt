@@ -30,6 +30,11 @@ let prec_app : Int32 = 4
 let prec_atom : Int32 = 5
 
 ///|
+/// Unit binds like an atom. Its own level lets `mod` recognize a Unit body,
+/// which a block's source leaves out.
+let prec_unit : Int32 = 6
+
+///|
 /// SourceText: compact, minimal-parenthesized source-text interpretation.
 /// Named `SourceText` (not `Source`) to avoid colliding with the `@pretty.Source`
 /// trait that `Term` implements. Mirrors `PrettyLayout`'s precedence discipline:
@@ -110,13 +115,21 @@ pub impl TermSym for SourceText with fn let_def(name, init) {
 
 ///|
 pub impl TermSym for SourceText with fn mod(defs, body) {
-  let parts = [..defs.map(d => "let " + d.0 + " = " + d.1.repr), body.repr]
-  { repr: "{ " + parts.join("\n") + " }", prec: prec_atom, }
+  let parts = [..defs.map(d => "let " + d.0 + " = " + d.1.repr)]
+  if body.prec != prec_unit {
+    parts.push(body.repr)
+  }
+  let repr = if parts.is_empty() {
+    "{}"
+  } else {
+    "{ " + parts.join("\n") + " }"
+  }
+  { repr, prec: prec_atom, }
 }
 
 ///|
 pub impl TermSym for SourceText with fn unit() {
-  { repr: "()", prec: prec_atom, }
+  { repr: "{}", prec: prec_unit, }
 }
 
 ///|
@@ -213,7 +226,7 @@ pub impl TermSym for PrettyLayout with fn variable(name) {
 
 ///|
 pub impl TermSym for PrettyLayout with fn unit() {
-  { layout: punc("()"), prec: prec_atom, }
+  { layout: punc("{}"), prec: prec_unit, }
 }
 
 ///|
@@ -299,7 +312,7 @@ pub impl TermSym for PrettyLayout with fn let_def(name, init) {
 
 ///|
 pub impl TermSym for PrettyLayout with fn mod(defs, body) {
-  let def_layouts : Array[@pretty.Layout[@pretty.SyntaxCategory]] = Array::from_iter(
+  let part_layouts : Array[@pretty.Layout[@pretty.SyntaxCategory]] = Array::from_iter(
     defs
     .iter()
     .map(fn(d) {
@@ -315,12 +328,13 @@ pub impl TermSym for PrettyLayout with fn mod(defs, body) {
       )
     }),
   )
-  let defs_doc = @pretty.separate(@pretty.hardline(), def_layouts)
-  let contents = if def_layouts.is_empty() {
-    body.layout
-  } else {
-    defs_doc + @pretty.hardline() + body.layout
+  if body.prec != prec_unit {
+    part_layouts.push(body.layout)
   }
+  if part_layouts.is_empty() {
+    return { layout: punc("{}"), prec: prec_atom, }
+  }
+  let contents = @pretty.separate(@pretty.hardline(), part_layouts)
   {
     layout: @pretty.group(
       punc("{") +

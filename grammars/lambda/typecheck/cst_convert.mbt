@@ -225,23 +225,18 @@ fn convert_source_file(n : @seam.CstNode) -> TypedTerm {
 }
 
 ///|
-/// Handle a BlockExpr: same collection as SourceFile, but an empty block
-/// `{}` is not legal lambda-calculus syntax.
+/// Handle a BlockExpr: same collection as SourceFile. A missing body,
+/// including the whole of `{}`, is Unit once the block is closed.
 fn convert_block_expr(n : @seam.CstNode) -> TypedTerm {
+  if @syntax.is_unclosed_empty_block(n) {
+    return TypedTerm::Error("unclosed block")
+  }
   let (defs, body_opt) = collect_typed_defs_and_body(n)
-  match body_opt {
-    None =>
-      if defs.is_empty() {
-        TypedTerm::Error("empty block")
-      } else {
-        TypedTerm::Module(ReadOnlyArray::from_array(defs), TypedTerm::Unit)
-      }
-    Some(body) =>
-      if defs.is_empty() {
-        body
-      } else {
-        TypedTerm::Module(ReadOnlyArray::from_array(defs), body)
-      }
+  let body = body_opt.unwrap_or(TypedTerm::Unit)
+  if defs.is_empty() {
+    body
+  } else {
+    TypedTerm::Module(ReadOnlyArray::from_array(defs), body)
   }
 }
 

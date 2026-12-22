@@ -435,8 +435,7 @@ test "parse_term: two defs produce Module with Unit body" {
     @ast.print_term(term),
     content=(
       #|{ let id = 1
-      #|let const = 2
-      #|() }
+      #|let const = 2 }
     ),
   )
 }
@@ -554,7 +553,7 @@ test "parse_term: missing newline between defs reports diagnostic" {
 test "parse_term: empty file" {
   let (term, diagnostics) = @lambda.parse_term(parser_test_source_id(), "")
   inspect(diagnostics.length(), content="0")
-  inspect(@ast.print_term(term), content="()")
+  inspect(@ast.print_term(term), content="{}")
 }
 
 // ===== ParamList → Lam Desugaring Tests =====

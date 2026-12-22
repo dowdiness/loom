@@ -19,8 +19,10 @@ fn pretty_roundtrip_source_id() -> @diagnostic.SourceId {
 }
 
 ///|
-/// Generator for well-formed, roundtrippable lambda terms (excludes Unit,
-/// LetDef, Error, Unbound, and Hole so QuickCheck never discards cases).
+/// Generator for well-formed, roundtrippable lambda terms (excludes LetDef,
+/// Error, Unbound, and Hole so QuickCheck never discards cases). Unit appears
+/// only as a definition initializer or a module body: elsewhere its source
+/// `{}` reads back as the block `Module([], Unit)`.
 fn roundtrip_term_gen(depth : Int32) -> @quickcheck.Generator[@ast.Term] {
   let name_gen = elements(["x", "y", "f", "n"])
   let int_gen = int_range(0, 100, inclusive=false).map(n => @ast.Term::Int(n))
@@ -32,9 +34,10 @@ fn roundtrip_term_gen(depth : Int32) -> @quickcheck.Generator[@ast.Term] {
     let bop_gen = one_of([pure(@ast.Bop::Plus), pure(@ast.Bop::Minus)])
     let module_gen = int_range(1, 4, inclusive=false).flat_map(num_defs => {
       let names = ["x", "y", "f", "n"]
-      sub
+      let sub_or_unit = frequency([(4, sub), (1, pure(@ast.Term::Unit))])
+      sub_or_unit
       .array_with_size(num_defs)
-      .zip_with(sub, (inits, body) => {
+      .zip_with(sub_or_unit, (inits, body) => {
         let defs : Array[(@ast.VarName, @ast.Term)] = []
         for i, init in inits {
           defs.push((names[i % names.length()], init))
@@ -78,7 +81,7 @@ fn shrink_term(term : @ast.Term) -> Iter[@ast.Term] {
       .concat(shrink_term(t).map(t2 => @ast.Term::If(c, t2, e)))
       .concat(shrink_term(e).map(e2 => @ast.Term::If(c, t, e2)))
     Module(defs, body) => {
-      let candidates : Array[@ast.Term] = [body]
+      let candidates : Array[@ast.Term] = if body is Unit { [] } else { [body] }
       for i, def in defs {
         if defs.length() > 1 {
           let trimmed : Array[(@ast.VarName, @ast.Term)] = []
@@ -327,4 +330,19 @@ test "roundtrip: app with block argument in let initializer" {
   let formatted = @pretty.pretty_print(term)
   let reparsed = @lambda.parse(pretty_roundtrip_source_id(), formatted)
   inspect(reparsed == term, content="true")
+}
+
+///|
+test "empty blocks print as source that parses back" {
+  for source in ["{}", "let x = {}\nx", "{ let x = 1 }", "(x) => {}", "f {}"] {
+    let (term, _) = @lambda.parse_term(pretty_roundtrip_source_id(), source)
+    for printed in [@ast.print_term(term), @pretty.pretty_print(term)] {
+      let (again, diagnostics) = @lambda.parse_term(
+        pretty_roundtrip_source_id(),
+        printed,
+      )
+      assert_eq(diagnostics.length(), 0)
+      assert_eq(again, term)
+    }
+  }
 }
