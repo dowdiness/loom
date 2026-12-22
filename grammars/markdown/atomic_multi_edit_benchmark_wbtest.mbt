@@ -55,13 +55,13 @@ fn bench_atomic_multi_edit(
   parser.apply_changes(forward) catch {
     _ => abort("atomic multi-edit benchmark preflight forward failed")
   }
-  if parser.snapshot().read_or_abort().reuse_count == 0 {
+  if parser.state().read_or_abort().reuse_count == 0 {
     abort("atomic multi-edit benchmark expected incremental reuse on forward")
   }
   parser.apply_changes(backward) catch {
     _ => abort("atomic multi-edit benchmark preflight backward failed")
   }
-  if parser.snapshot().read_or_abort().reuse_count == 0 {
+  if parser.state().read_or_abort().reuse_count == 0 {
     abort("atomic multi-edit benchmark expected incremental reuse on backward")
   }
   let mut forward_next = true

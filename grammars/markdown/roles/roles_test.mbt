@@ -20,7 +20,7 @@ fn apply_test_edit(
   edit : TestEdit,
   new_source : String,
 ) -> Unit {
-  let old_source = parser.current_snapshot().source
+  let old_source = parser.snapshot().source
   let inserted = new_source
     .unsafe_view(start=edit.start, end=edit.start + edit.new_len)
     .to_owned()

@@ -105,7 +105,7 @@ test "editor role spans: live syntax view and export JSON" {
   )
   let roles = parser.view(@roles.project, label="markdown_role_spans")
   defer roles.detach()
-  let spans = roles.current()
+  let spans = roles.value()
   inspect(spans.length() > 0, content="true")
   inspect(spans[0].role() == Punctuation, content="true")
   inspect(

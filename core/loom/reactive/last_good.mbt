@@ -116,7 +116,7 @@ impl[T] Eq for Versioned[T] with fn equal(self, other) {
 /// `settled_state` advances immediately on every parser edit; `published_state`
 /// and `published_accepted` advance only once `parser.snapshot_input` commits
 /// `settled_snapshot_revision`, keeping cached and fresh `Derived` cells atomic
-/// with `parser.snapshot()` inside an uncommitted outer `Runtime::batch`.
+/// with `parser.state()` inside an uncommitted outer `Runtime::batch`.
 priv struct PublicationBuffer[Model, Reason] {
   mut settled_state : ModelState[Model, Reason]
   mut settled_snapshot_revision : Int32
@@ -337,7 +337,9 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
     accepted_cell: None,
   }
   let active : AttachedHandle[Model, Reason] = { token, analyze, channel, }
-  let handle = { lifecycle: Attached(active), }
+  let handle : LastGood[Model, Reason] = {
+    lifecycle: LastGoodLifecycle::Attached(active),
+  }
   self.handles.push({
     token,
     prepare: (parser, snapshot) => {
@@ -405,7 +407,7 @@ fn[Model, Reason] judge(
 ///
 /// Calling this inside an `@incr.Derived` on the parser's runtime registers a
 /// dependency so the derived cell recomputes on every edit, and stays atomic
-/// with `parser.snapshot()` inside a caller-owned outer `Runtime::batch`.
+/// with `parser.state()` inside a caller-owned outer `Runtime::batch`.
 /// Aborts if called inside another `@incr.Runtime`'s compute while attached;
 /// use `snapshot()` for non-reactive or cross-runtime reads.
 pub fn[Model, Reason] LastGood::state(
@@ -430,7 +432,7 @@ pub fn[Model, Reason] LastGood::state(
 /// Unlike `state()`, this only invalidates downstream `@incr.Derived` cells
 /// when the analyzer returns `Accept`, so repeated `Reject` edits do not cause
 /// downstream `Derived` recomputation even when `Model` does not implement
-/// `Eq`. Stays atomic with `parser.snapshot()` inside a caller-owned outer
+/// `Eq`. Stays atomic with `parser.state()` inside a caller-owned outer
 /// `Runtime::batch`. Aborts if called inside another `@incr.Runtime`'s compute
 /// while attached; use `snapshot()` for non-reactive or cross-runtime reads.
 pub fn[Model, Reason] LastGood::last_accepted(

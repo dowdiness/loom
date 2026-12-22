@@ -46,7 +46,7 @@ test "atomic multi-edit does not retain prior roots across 5000 batches" {
         _ => abort("atomic multi-edit retention backward update failed")
       }
     }
-    assert_true(parser.snapshot().read_or_abort().reuse_count > 0)
+    assert_true(parser.state().read_or_abort().reuse_count > 0)
     forward_next = !forward_next
     if (iteration + 1) % 100 == 0 {
       atomic_retention_collect()

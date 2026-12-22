@@ -275,7 +275,7 @@ fn quoted_ownership_assert_owned_quote_cst(
 fn quoted_ownership_assert_syntax_clean(
   parser : @reactive.ReactiveParser,
 ) -> Unit raise {
-  assert_true(parser.snapshot().read_or_abort().diagnostics.is_empty())
+  assert_true(parser.state().read_or_abort().diagnostics.is_empty())
 }
 
 ///|
@@ -995,7 +995,7 @@ test "quoted fallback preserves entry context and reuses certified items" {
   let changed = source[:start].to_owned() + "I" + source[start + 1:].to_owned()
   let source_id = @diagnostic.SourceId("quoted-list-certified-reuse")
   let parser = @reactive.ReactiveParser(source, grammar, source_id~)
-  let snapshot = parser.snapshot().watch()
+  let snapshot = parser.state().watch()
   defer snapshot.dispose()
   ignore(snapshot.read_or_abort())
   apply_test_edit(parser, TestEdit(start, 1, 1), changed)
@@ -1020,7 +1020,7 @@ test "quoted fallback preserves entry context and reuses certified items" {
       ),
     ] {
     let contextual = @reactive.ReactiveParser(original, grammar, source_id~)
-    let watched = contextual.snapshot().watch()
+    let watched = contextual.state().watch()
     defer watched.dispose()
     let initial = watched.read_or_abort()
     apply_test_edit(contextual, edit, updated)

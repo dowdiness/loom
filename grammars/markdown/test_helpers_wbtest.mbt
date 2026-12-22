@@ -65,7 +65,7 @@ fn apply_test_edit(
   edit : TestEdit,
   new_source : String,
 ) -> Unit {
-  let old_source = parser.current_snapshot().source
+  let old_source = parser.snapshot().source
   let changes = test_edit_to_changes(old_source, edit, new_source)
   parser.apply_changes(changes) catch {
     e => abort("apply_changes failed: " + @debug.to_string(e))
@@ -89,7 +89,7 @@ fn apply_imperative_test_edit(
 ///|
 #warnings("-unused_value")
 fn parser_block_ast(parser : @reactive.ReactiveParser) -> @ir.Node {
-  let snap = parser.snapshot().read_or_abort()
+  let snap = parser.state().read_or_abort()
   @ir.from_syntax_snapshot(snap)
 }
 

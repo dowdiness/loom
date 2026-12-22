@@ -6,7 +6,7 @@ test "markdown role view matches pure initial projection" {
   let roles = parser.view(@roles.project, label="markdown_role_spans")
   defer roles.detach()
   let expected = @roles.project(parser.syntax_tree().read_or_abort())
-  assert_eq(roles.current(), expected)
+  assert_eq(roles.value(), expected)
 }
 
 ///|
@@ -24,7 +24,7 @@ test "markdown role view updates after syntax parser edit" {
     source_id~,
   )
   let expected = @roles.project(fresh_parser.syntax_tree().read_or_abort())
-  assert_eq(roles.current(), expected)
+  assert_eq(roles.value(), expected)
 }
 
 ///|
@@ -36,7 +36,7 @@ test "markdown role view survives parser runtime gc" {
   defer roles.detach()
   parser.runtime().gc()
   let expected = @roles.project(parser.syntax_tree().read_or_abort())
-  assert_eq(roles.current(), expected)
+  assert_eq(roles.value(), expected)
 }
 
 ///|
@@ -49,7 +49,7 @@ test "markdown role view exports pure spans" {
   let expected = @roles.export_json(
     @roles.project(parser.syntax_tree().read_or_abort()),
   )
-  assert_eq(@roles.export_json(roles.current()), expected)
+  assert_eq(@roles.export_json(roles.value()), expected)
 }
 
 ///|
@@ -60,7 +60,7 @@ test "markdown role view leaves unmatched emphasis as ordinary text" {
   let roles = parser.view(@roles.project, label="markdown_role_spans")
   defer roles.detach()
   let expected : Array[(@roles.Role, Int32, Int32)] = []
-  assert_eq(markdown_test_observations(roles.current()), expected)
+  assert_eq(markdown_test_observations(roles.value()), expected)
 }
 
 ///|
@@ -72,8 +72,8 @@ test "markdown role view leaves diagnostics parser-owned" {
   let before = parser.diagnostics().read_or_abort().format()
   let roles = parser.view(@roles.project, label="markdown_role_spans")
   defer roles.detach()
-  ignore(roles.current())
-  ignore(@roles.export_json(roles.current()))
+  ignore(roles.value())
+  ignore(@roles.export_json(roles.value()))
   assert_eq(parser.diagnostics().read_or_abort().format(), before)
   apply_test_edit(parser, TestEdit(2, 8, 7), updated)
   let fresh_parser = @reactive.ReactiveParser(
@@ -94,8 +94,8 @@ test "markdown role view returns immutable cached spans without copying" {
   let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
   let roles = parser.view(@roles.project, label="markdown_role_spans")
   defer roles.detach()
-  let first = roles.current()
-  let second = roles.current()
+  let first = roles.value()
+  let second = roles.value()
   let expected = @roles.project(parser.syntax_tree().read_or_abort())
   assert_true(physical_equal(first, second))
   assert_eq(first, expected)

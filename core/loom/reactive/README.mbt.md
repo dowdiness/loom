@@ -2,7 +2,7 @@
 
 `dowdiness/loom/reactive` connects a `@loom.Parser` to `@incr` so editors and tools can keep derived views and semantic models up to date across incremental edits.
 
-Create a parser with `@reactive.ReactiveParser(source, language, source_id?, runtime?)`, update it with `apply_changes(changes)` or `replace_source(source)`, and read built-in `@incr` cells via `snapshot()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (plus `current_snapshot()`, `source_id()`, and `runtime()`).
+Create a parser with `@reactive.ReactiveParser(source, language, source_id?, runtime?)`, update it with `apply_changes(changes)` or `replace_source(source)`, and read built-in `@incr` cells via `state()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (plus non-reactive `snapshot()`, `source_id()`, and `runtime()`).
 
 ## Attaching Live Views: `SyntaxView` vs. `LastGood`
 
@@ -21,8 +21,8 @@ Both handles follow the same attach → read → detach lifecycle:
 |---|---|---|
 | Attach | `parser.view(compute, label?)` | `parser.keep_last_good(analyze)` |
 | Callback | `(@seam.SyntaxNode) -> T` | `(@reactive.Candidate[Model]) -> @reactive.Verdict[Model, Reason]` |
-| Read (reactive) | `view.current() -> T` | `last_good.state() -> ModelState` / `last_good.last_accepted() -> AcceptedModel?` |
-| Read (non-reactive) | — | `last_good.snapshot() -> ModelState` |
+| Read (reactive) | `view.value() -> T` | `last_good.state() -> ModelState` / `last_good.last_accepted() -> AcceptedModel?` |
+| Read (non-reactive) | `view.snapshot() -> T` | `last_good.snapshot() -> ModelState` |
 | Detach | `view.detach()` | `last_good.detach()` |
 
 Both handles evaluate once when attached so their initial value is immediately available. Both `detach()` methods are idempotent and leave the parser active for other handles and future edits.
@@ -48,17 +48,17 @@ test "SyntaxView tracks edits and composes with Derived" {
     },
     label="words",
   )
-  assert_eq(words.current(), ["alpha", "beta"])
+  assert_eq(words.value(), ["alpha", "beta"])
 
-  // A Derived on the parser's runtime that reads words.current() tracks edits.
-  let count = @incr.Derived(parser.runtime(), () => words.current().length())
+  // A Derived on the parser's runtime that reads words.value() tracks edits.
+  let count = @incr.Derived(parser.runtime(), () => words.value().length())
   assert_eq(count.read_or_abort(), 2)
 
   let insert_gamma = @text_change.ChangeSet::without_source(old_length=10, edits=[
     @text_change.Edit::{ start: 10, end: 10, text: " gamma", },
   ])
   parser.apply_changes(insert_gamma)
-  assert_eq(words.current(), ["alpha", "beta", "gamma"])
+  assert_eq(words.value(), ["alpha", "beta", "gamma"])
   assert_eq(count.read_or_abort(), 3)
 
   words.detach()
@@ -163,20 +163,19 @@ Every other difference between the two handles follows from that single pure-vs-
 A few lifecycle and runtime details differ between the two handles:
 
 1. **Reading after `detach()`:**
-   - `SyntaxView::current()` **aborts** (`"Watch: already disposed"`) after `detach()`, because detaching disposes its `@incr.Scope`.
-   - `LastGood::state()`, `LastGood::last_accepted()`, and `LastGood::snapshot()` **return the frozen last value** from before `detach()` without aborting. Detaching the last `LastGood` handle also stops edit-history recording on the parser.
+   - Both `SyntaxView` (`value()`, `snapshot()`) and `LastGood` (`state()`, `last_accepted()`, `snapshot()`) **return the frozen last value** from before `detach()` without aborting. Existing downstream `Derived` cells also freeze without aborting, and internal `@incr` cells are reclaimed by `Runtime::gc()` once no live subscribers remain. Detaching the last `LastGood` handle also stops edit-history recording on the parser.
 2. **Reading from another `@incr` runtime:**
-   - `SyntaxView::current()`, `LastGood::state()`, and `LastGood::last_accepted()` read from the parser's `@incr` runtime and **abort** if called inside another runtime's active compute. Reading them at top level, outside any compute, is fine.
-   - `LastGood::snapshot()` reads the synchronously settled state without touching `@incr`, so calling it from another runtime's compute is safe.
+   - `SyntaxView::value()`, `LastGood::state()`, and `LastGood::last_accepted()` read from the parser's `@incr` runtime and **abort** if called inside another runtime's active compute while attached. Reading them at top level, outside any compute, is fine.
+   - `ReactiveParser::snapshot()`, `SyntaxView::snapshot()`, and `LastGood::snapshot()` read synchronously without touching `@incr`, so calling them from another runtime's compute is safe.
 3. **Observing changes from downstream `@incr` cells:**
-   - Reading `view.current()` inside a `Derived` on the parser's runtime **records a dependency** and gets `Eq` backdating. Keep the view alive at least as long as its consumers (detaching it makes downstream reads abort), or build on `parser.syntax_tree()` / `parser.derive_ast(...)` for in-graph composition.
-   - Reading `last_good.state()` inside a `Derived` on the parser's runtime **records a dependency**, recomputes on every edit (`Accepted` or `Rejected`), and stays atomic with `parser.snapshot()` inside an outer `Runtime::batch`.
+   - Reading `view.value()` inside a `Derived` on the parser's runtime **records a dependency** and gets `Eq` backdating. After `detach()`, existing downstream `Derived` cells freeze on the last value without aborting.
+   - Reading `last_good.state()` inside a `Derived` on the parser's runtime **records a dependency**, recomputes on every edit (`Accepted` or `Rejected`), and stays atomic with `parser.state()` inside an outer `Runtime::batch`.
    - Reading `last_good.last_accepted()` inside a `Derived` **records a dependency** that only invalidates downstream pull `Derived` cells on `Accept`, skipping downstream `Derived` recomputation across repeated `Reject` edits without requiring `Model : Eq` (push-mode `@incr.Effect` nodes bridge transparently through pull `Derived` cells on snapshot commits). For equal-model `Accept` edits (such as whitespace changes), project an `Eq` value in a lightweight `Derived` so `@incr` backdates downstream dependents.
 4. **Reading views inside a `LastGood` analyzer:**
-   - Analyzers run before the new snapshot is published to `@incr`. Inside an analyzer, `SyntaxView::current()`, `parser.syntax_tree()`, and `derive_ast` cells still reflect the **previous** revision. Always judge `candidate` (`source`, `syntax`, `diagnostics`), not views or reactive cells.
+   - Analyzers run before the new snapshot is published to `@incr`. Inside an analyzer, `SyntaxView::value()`, `parser.state()`, `parser.syntax_tree()`, and `derive_ast` cells still reflect the **previous** revision. Always judge `candidate` (`source`, `syntax`, `diagnostics`), not views or reactive cells.
 5. **Re-entrancy during parser updates:**
    - Calling `apply_changes`, `replace_source`, `keep_last_good`, or `LastGood::detach` on a parser while it is updating (lexing, parsing, settling `LastGood` analyzers, or publishing) aborts.
-   - `ReactiveParser::view` and `SyntaxView::detach` are not guarded by the parser. Keep `compute` pure and never edit the parser inside it: because `compute` runs lazily on `current()`, outside the parser's update window, the parser cannot catch re-entrant edits from `compute`.
+   - `ReactiveParser::view` and `SyntaxView::detach` are not guarded by the parser. Keep `compute` pure and never edit the parser inside it: because `compute` runs lazily on `value()`, outside the parser's update window, the parser cannot catch re-entrant edits from `compute`.
 
 ## Example Language Setup
 
