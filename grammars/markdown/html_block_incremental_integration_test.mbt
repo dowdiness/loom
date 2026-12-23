@@ -11,13 +11,13 @@ fn assert_html_block_incremental_projection_parity(
   let reuse_count = markdown_incremental_edit_reuse_count(
     source_id, label, source, edit, updated,
   )
-  let incremental = @loom_reactive.Parser(source, @cst.language, source_id~)
+  let incremental = @loom.Parser(source, @cst.language, source_id~)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @loom_reactive.Parser(updated, @cst.language, source_id~)
-  let incremental_syntax = incremental.syntax_tree().read_or_abort()
-  let fresh_syntax = fresh.syntax_tree().read_or_abort()
-  let incremental_diagnostics = incremental.diagnostics().read_or_abort()
-  let fresh_diagnostics = fresh.diagnostics().read_or_abort()
+  let fresh = @loom.Parser(updated, @cst.language, source_id~)
+  let incremental_syntax = incremental.snapshot().syntax
+  let fresh_syntax = fresh.snapshot().syntax
+  let incremental_diagnostics = incremental.snapshot().diagnostics
+  let fresh_diagnostics = fresh.snapshot().diagnostics
   let incremental_ir = @ir.from_syntax(
     source_id,
     incremental_syntax,

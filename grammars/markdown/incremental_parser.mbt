@@ -1,11 +1,11 @@
 ///|
 /// Mutable owner of one Markdown source and its latest canonical update.
 ///
-/// Delegates incremental CST reparsing and top-level semantic block reuse to
-/// `DocumentUpdates`, exposing both detached `Document` snapshots and
-/// `DocumentUpdate` reuse evidence.
+/// Delegates incremental CST reparsing to `@loom.Parser` and top-level
+/// semantic block reuse to `DocumentUpdates`, exposing both detached
+/// `Document` snapshots and `DocumentUpdate` reuse evidence.
 pub struct IncrementalParser {
-  priv parser : @loom_reactive.Parser
+  priv parser : @loom.Parser
   priv updates : DocumentUpdates
   priv mut current : DocumentUpdate
 }
@@ -25,9 +25,9 @@ pub fn IncrementalParser::IncrementalParser(
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> IncrementalParser {
-  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
-  let updates = DocumentUpdates(parser, extensions~)
-  let current = updates.document_update()
+  let parser = @loom.Parser(source, @cst.language, source_id~)
+  let updates = DocumentUpdates(extensions~)
+  let current = updates.update(parser.snapshot())
   { parser, updates, current, }
 }
 
@@ -40,8 +40,8 @@ pub fn IncrementalParser::apply_changes(
   self : IncrementalParser,
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch {
-  self.parser.apply_changes(changes)
-  self.current = self.updates.document_update()
+  let snapshot = self.parser.apply_changes(changes)
+  self.current = self.updates.update(snapshot)
 }
 
 ///|
@@ -50,8 +50,8 @@ pub fn IncrementalParser::replace_source(
   self : IncrementalParser,
   source : String,
 ) -> Unit {
-  self.parser.replace_source(source)
-  self.current = self.updates.document_update()
+  let snapshot = self.parser.replace_source(source)
+  self.current = self.updates.update(snapshot)
 }
 
 ///|

@@ -25,18 +25,18 @@ fn benchmark_document_update_cycle(
   initial : String,
   operations : Array[(TestEdit, String)],
 ) -> Unit {
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     initial,
     @cst.language,
     source_id=@diagnostic.SourceId("document-update-benchmark"),
   )
-  let updates = DocumentUpdates(parser)
-  ignore(updates.document_update())
+  let updates = DocumentUpdates()
+  ignore(updates.update(parser.snapshot()))
   let mut index = 0
   b.bench(() => {
     let (edit, source) = operations[index]
     apply_test_edit(parser, edit, source)
-    b.keep(updates.document_update())
+    b.keep(updates.update(parser.snapshot()))
     index = (index + 1) % operations.length()
   })
 }

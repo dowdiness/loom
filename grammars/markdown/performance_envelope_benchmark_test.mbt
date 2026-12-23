@@ -123,40 +123,38 @@ fn bench_perf_imperative_ast_cycle(b : @bench.T, count : Int32) -> Unit {
 }
 
 ///|
-fn bench_perf_reactive_syntax_cycle(b : @bench.T, count : Int32) -> Unit {
+fn bench_perf_incremental_syntax_cycle(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   let (edited, edit) = perf_middle_edit(source)
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown-perf-envelope"),
   )
-  let syntax = parser.syntax_tree()
-  ignore(syntax.read_or_abort())
+  ignore(parser.snapshot().syntax)
   b.bench(fn() {
     apply_test_edit(parser, edit, edited)
-    b.keep(syntax.read_or_abort())
+    b.keep(parser.snapshot().syntax)
     apply_test_edit(parser, edit, source)
-    b.keep(syntax.read_or_abort())
+    b.keep(parser.snapshot().syntax)
   })
 }
 
 ///|
-fn bench_perf_reactive_ast_cycle(b : @bench.T, count : Int32) -> Unit {
+fn bench_perf_incremental_ast_cycle(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   let (edited, edit) = perf_middle_edit(source)
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown-perf-envelope"),
   )
-  let ast = parser.syntax_tree()
-  ignore(ast.read_or_abort())
+  ignore(parser.snapshot().syntax)
   b.bench(fn() {
     apply_test_edit(parser, edit, edited)
-    b.keep(ast.read_or_abort())
+    b.keep(parser.snapshot().syntax)
     apply_test_edit(parser, edit, source)
-    b.keep(ast.read_or_abort())
+    b.keep(parser.snapshot().syntax)
   })
 }
 
@@ -246,31 +244,31 @@ test "perf envelope: imperative AST cycle 500 paragraphs" (b : @bench.T) {
 }
 
 ///|
-test "perf envelope: reactive syntax cycle 10 paragraphs" (b : @bench.T) {
-  bench_perf_reactive_syntax_cycle(b, 10)
+test "perf envelope: incremental syntax cycle 10 paragraphs" (b : @bench.T) {
+  bench_perf_incremental_syntax_cycle(b, 10)
 }
 
 ///|
-test "perf envelope: reactive syntax cycle 100 paragraphs" (b : @bench.T) {
-  bench_perf_reactive_syntax_cycle(b, 100)
+test "perf envelope: incremental syntax cycle 100 paragraphs" (b : @bench.T) {
+  bench_perf_incremental_syntax_cycle(b, 100)
 }
 
 ///|
-test "perf envelope: reactive syntax cycle 500 paragraphs" (b : @bench.T) {
-  bench_perf_reactive_syntax_cycle(b, 500)
+test "perf envelope: incremental syntax cycle 500 paragraphs" (b : @bench.T) {
+  bench_perf_incremental_syntax_cycle(b, 500)
 }
 
 ///|
-test "perf envelope: reactive AST cycle 10 paragraphs" (b : @bench.T) {
-  bench_perf_reactive_ast_cycle(b, 10)
+test "perf envelope: incremental AST cycle 10 paragraphs" (b : @bench.T) {
+  bench_perf_incremental_ast_cycle(b, 10)
 }
 
 ///|
-test "perf envelope: reactive AST cycle 100 paragraphs" (b : @bench.T) {
-  bench_perf_reactive_ast_cycle(b, 100)
+test "perf envelope: incremental AST cycle 100 paragraphs" (b : @bench.T) {
+  bench_perf_incremental_ast_cycle(b, 100)
 }
 
 ///|
-test "perf envelope: reactive AST cycle 500 paragraphs" (b : @bench.T) {
-  bench_perf_reactive_ast_cycle(b, 500)
+test "perf envelope: incremental AST cycle 500 paragraphs" (b : @bench.T) {
+  bench_perf_incremental_ast_cycle(b, 500)
 }

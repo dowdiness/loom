@@ -67,7 +67,7 @@ test "selection: inspect and rewrite link destination without touching surroundi
 
 ### Top-Level Block Reuse (`DocumentUpdate`)
 
-Live preview renderers can skip unchanged blocks via `IncrementalParser::latest_update()` (or `@markdown.DocumentUpdates(reactive_parser)`):
+Live preview renderers can skip unchanged blocks via `IncrementalParser::latest_update()` (or `@markdown.DocumentUpdates().update(snapshot)`):
 
 1. Save `let prev = update.as_previous()` after rendering.
 2. On the next revision, call `next_update.top_level_blocks(previous=prev)`.
@@ -77,35 +77,29 @@ A match index is returned only when the previous update came directly from the s
 
 ### Direct `@loom` Integration
 
-Use `@cst.language` (`dowdiness/markdown/cst`) with `@loom.Parser` or `@loom_reactive.Parser` directly:
+Use `@cst.language` (`dowdiness/markdown/cst`) with `@loom.Parser` directly:
 
 ```mbt check
 ///|
-test "grammar integration: reactive parser" {
-  let source_id = @diagnostic.SourceId("markdown-readme-reactive")
-  let parser = @loom_reactive.Parser("# Hello\n", @cst.language, source_id~)
-  parser.replace_source("## World\n")
-  let doc = @markdown.DocumentUpdates(parser).document_update().document()
+test "grammar integration: direct parser" {
+  let source_id = @diagnostic.SourceId("markdown-readme-parser")
+  let parser = @loom.Parser("# Hello\n", @cst.language, source_id~)
+  let snapshot = parser.replace_source("## World\n")
+  let doc = @markdown.DocumentUpdates().update(snapshot).document()
   assert_eq(doc.html(), "<h2>World</h2>\n")
 }
 ```
 
 ### Editor Role Spans (`dowdiness/markdown/roles`)
 
-`@roles.project` maps `@seam.SyntaxNode` to syntax-highlighting spans, and `parser.view(@roles.project)` keeps them live until detached:
+`@roles.project` maps `@seam.SyntaxNode` to syntax-highlighting spans (and can be attached to `@loom_reactive.Parser::view(@roles.project)` for live reactive updates):
 
 ```mbt check
 ///|
-test "editor role spans: live syntax view and export JSON" {
+test "editor role spans: projection and export JSON" {
   let source_id = @diagnostic.SourceId("markdown-readme-role-spans")
-  let parser = @loom_reactive.Parser(
-    "[text](page_(C).html)\n",
-    @cst.language,
-    source_id~,
-  )
-  let roles = parser.view(@roles.project, label="markdown_role_spans")
-  defer roles.detach()
-  let spans = roles.value()
+  let snapshot = @cst.language.parse_once("[text](page_(C).html)\n", source_id~)
+  let spans = @roles.project(snapshot.syntax)
   inspect(spans.length() > 0, content="true")
   inspect(spans[0].role() == Punctuation, content="true")
   inspect(

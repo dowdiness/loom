@@ -70,7 +70,7 @@ fn markdown_document_benchmark_attachment_runner(
   source : String,
 ) -> () -> String {
   let source_id = @diagnostic.SourceId("markdown-document-benchmark-attachment")
-  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
-  let updates = DocumentUpdates(parser)
-  () => updates.document_update().document().source()
+  let parser = @loom.Parser(source, @cst.language, source_id~)
+  let updates = DocumentUpdates()
+  () => updates.update(parser.snapshot()).document().source()
 }

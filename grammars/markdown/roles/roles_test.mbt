@@ -16,7 +16,7 @@ fn TestEdit::TestEdit(
 
 ///|
 fn apply_test_edit(
-  parser : @loom_reactive.Parser,
+  parser : @loom.Parser,
   edit : TestEdit,
   new_source : String,
 ) -> Unit {
@@ -36,9 +36,11 @@ fn apply_test_edit(
   ) catch {
     e => abort("invalid TestEdit: " + @debug.to_string(e))
   }
-  parser.apply_changes(changes) catch {
-    e => abort("apply_changes failed: " + @debug.to_string(e))
-  }
+  ignore(
+    parser.apply_changes(changes) catch {
+      e => abort("apply_changes failed: " + @debug.to_string(e))
+    },
+  )
 }
 
 ///|
@@ -46,8 +48,8 @@ fn markdown_test_roles(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> ReadOnlyArray[@roles.RoleSpan] {
-  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
-  @roles.project(parser.syntax_tree().read_or_abort())
+  let parser = @loom.Parser(source, @cst.language, source_id~)
+  @roles.project(parser.snapshot().syntax)
 }
 
 ///|
@@ -266,12 +268,12 @@ test "markdown roles link punctuation label and balanced destination" {
 ///|
 test "markdown roles project a LinkNode directly like its document root" {
   let source_id = @diagnostic.SourceId("markdown-roles-direct-link-node")
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     "[text](page_(C).html)\n",
     @cst.language,
     source_id~,
   )
-  let root = parser.syntax_tree().read_or_abort()
+  let root = parser.snapshot().syntax
   let root_roles = @roles.project(root)
   guard markdown_test_find_link_node(root) is Some(link_node) else {
     fail("expected parsed link subtree")
@@ -298,12 +300,12 @@ test "markdown roles project a LinkNode directly like its document root" {
 ///|
 test "markdown roles leave unmatched emphasis as ordinary text" {
   let source_id = @diagnostic.SourceId("markdown-roles-unmatched-emphasis")
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     "**unclosed\n",
     @cst.language,
     source_id~,
   )
-  let roles = @roles.project(parser.syntax_tree().read_or_abort())
+  let roles = @roles.project(parser.snapshot().syntax)
   let expected : Array[(@roles.Role, Int32, Int32)] = []
   guard markdown_test_observations(roles) == expected else {
     fail("expected no recovery role for literal unmatched emphasis")
@@ -380,15 +382,15 @@ test "markdown role spans after edit match fresh parser" {
   let source_id = @diagnostic.SourceId("markdown-role-spans-after-edit")
   let source = "# Hello\n"
   let updated = "## World\n"
-  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
+  let parser = @loom.Parser(source, @cst.language, source_id~)
   apply_test_edit(parser, TestEdit(0, 8, 9), updated)
-  let incremental_roles = @roles.project(parser.syntax_tree().read_or_abort())
-  let fresh_parser = @loom_reactive.Parser(
+  let incremental_roles = @roles.project(parser.snapshot().syntax)
+  let fresh_parser = @loom.Parser(
     updated,
     @cst.language,
     source_id~,
   )
-  let fresh_roles = @roles.project(fresh_parser.syntax_tree().read_or_abort())
+  let fresh_roles = @roles.project(fresh_parser.snapshot().syntax)
   guard incremental_roles == fresh_roles else {
     fail("expected edited Markdown role spans to match a fresh parser")
   }

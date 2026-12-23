@@ -13,6 +13,10 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
+- Breaking: decoupled `dowdiness/markdown` (`DocumentUpdates`, `IncrementalParser`) from `dowdiness/loom_reactive`:
+  - `DocumentUpdates::DocumentUpdates(extensions?)` no longer takes a `@loom_reactive.Parser`, and `DocumentUpdates::update(snapshot)` takes a `@loom.ParseSnapshot` directly (usable with `@loom.Parser`, `@loom_reactive.Parser`, or `parse_once`).
+  - `IncrementalParser` is now backed directly by `@loom.Parser`, removing `dowdiness/loom_reactive` and `dowdiness/incr` from `dowdiness/markdown`'s module dependencies.
+
 - Breaking: extracted `dowdiness/loom/reactive` (`core/loom/reactive`) into a standalone module `dowdiness/loom_reactive` (`core/reactive`) and renamed `ReactiveParser` to `@loom_reactive.Parser`, so `dowdiness/loom` and pure grammar modules (`dowdiness/json`, `dowdiness/jsx`, etc.) no longer pull `dowdiness/incr` (or its transitive `moonbitlang/quickcheck` dependency) into their module dependency graph (#1056).
   - Migration: add `"dowdiness/loom_reactive@0.1.0"` to `moon.mod`, replace `"dowdiness/loom/reactive"` in `moon.pkg` with `"dowdiness/loom_reactive"`, and update `@reactive.ReactiveParser` / `@reactive.*` references to `@loom_reactive.Parser` / `@loom_reactive.*`.
 
