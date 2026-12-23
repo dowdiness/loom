@@ -1548,33 +1548,25 @@ fn lower_list_item_flow_children_with_diags(
 }
 
 ///|
-fn commonmark_info_string_language(info : StringView) -> String {
+fn commonmark_info_string_language(info : StringView) -> String? {
   match info.to_owned().replace(old="\t", new=" ").split(" ").nth(0) {
-    Some(word) => word.to_owned()
-    None => ""
+    Some(word) if !word.is_empty() => Some(word.to_owned())
+    _ => None
   }
 }
 
 ///|
-fn code_block_info(node : @seam.SyntaxNode, source : String) -> String {
-  if code_block_is_indented_form(node, source) {
-    return ""
-  }
-  match node.token(@syntax.CodeFenceOpenToken.to_raw()) {
-    Some(fence_token) => {
-      let text = fence_token.text().to_owned()
-      let i = count_leading_fence_characters(text)
-      if i < text.length() {
-        commonmark_info_string_language(
-          decode_markdown_info_string_entities(text[i:].to_owned()).trim(
-            chars=" \t"[:],
-          ),
-        )
-      } else {
-        ""
-      }
-    }
-    None => ""
+fn fenced_code_block_info(fence_token : @seam.SyntaxToken) -> String? {
+  let text = fence_token.text().to_owned()
+  let i = count_leading_fence_characters(text)
+  if i < text.length() {
+    commonmark_info_string_language(
+      decode_markdown_info_string_entities(text[i:].to_owned()).trim(
+        chars=" \t"[:],
+      ),
+    )
+  } else {
+    None
   }
 }
 
@@ -1926,17 +1918,7 @@ fn html_block_content_origin(node : @seam.SyntaxNode) -> Origin? {
 }
 
 ///|
-fn code_block_content_origin(
-  node : @seam.SyntaxNode,
-  source : String,
-) -> Origin? {
-  // Indented code content is visually deindented using CommonMark tab stops;
-  // that mapping is not necessarily a single source slice. Keep local rewrite
-  // targets fenced-only until indented-code rewrites can reindent per line.
-  guard !code_block_is_indented_form(node, source) &&
-    node.token(@syntax.CodeFenceOpenToken.to_raw()) is Some(_) else {
-    return None
-  }
+fn fenced_code_block_content_origin(node : @seam.SyntaxNode) -> Origin? {
   let mut in_code = false
   let content_tokens : Array[@seam.SyntaxToken] = []
   for element in node.elements() {
@@ -2225,13 +2207,7 @@ fn fold_node_with_diags(
           )
       }
     }
-    @syntax.CodeBlockNode =>
-      Node::code_block(
-        code_block_info(node, context.source),
-        code_block_value(node, context.source),
-        origin_from_node(node),
-        code_block_content_origin(node, context.source),
-      )
+    @syntax.CodeBlockNode => lower_code_block(node, context.source)
     @syntax.HtmlBlockNode =>
       Node::html_block(
         html_block_value(node, Some(context.source)),
@@ -2252,6 +2228,35 @@ fn fold_node_with_diags(
       Node::unsupported(
         "unsupported node: " + kind.to_string(),
         origin_from_node(node),
+      )
+  }
+}
+
+///|
+fn lower_code_block(node : @seam.SyntaxNode, source : String) -> Node {
+  let origin = origin_from_node(node)
+  match node.token(@syntax.CodeFenceOpenToken.to_raw()) {
+    Some(open_token) if !code_block_is_indented_fence(node, source) => {
+      let info = fenced_code_block_info(open_token)
+      let closed = node.token(@syntax.CodeFenceCloseToken.to_raw()) is Some(_)
+      let value = fenced_code_block_value(node, source)
+      let content_origin = fenced_code_block_content_origin(node)
+      Node::code_block(
+        value,
+        CodeBlockKind::Fenced(info~, closed~),
+        origin,
+        content_origin,
+      )
+    }
+    _ =>
+      // Indented code content is visually deindented using CommonMark tab stops;
+      // that mapping is not necessarily a single source slice, so content_origin
+      // remains None until indented-code local rewrites reindent per line.
+      Node::code_block(
+        indented_code_block_value(node, source),
+        CodeBlockKind::Indented,
+        origin,
+        None,
       )
   }
 }

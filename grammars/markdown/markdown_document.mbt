@@ -8,6 +8,7 @@ pub using @ir {
   type LinkSurface,
   type LinkReferenceForm,
   type AutolinkKind,
+  type CodeBlockKind,
   type HardBreakSurface,
   type UnorderedListMarker,
   type OrderedListMarker,

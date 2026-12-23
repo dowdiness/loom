@@ -13,7 +13,10 @@ fn collect_syntax_code_block_values(
   values : Array[String],
 ) -> Unit {
   if node.kind() == @syntax.CodeBlockNode.to_raw() {
-    values.push(code_block_value(node, source))
+    match lower_code_block(node, source).node {
+      CodeBlock(value, _, _) => values.push(value)
+      _ => abort("expected CodeBlock node")
+    }
   }
   for child in node.children() {
     collect_syntax_code_block_values(child, source, values)
@@ -27,7 +30,7 @@ fn collect_ir_code_block_facts(
   content_origins : Array[Origin?],
 ) -> Unit {
   match ir.node {
-    CodeBlock(_, value, content_origin) => {
+    CodeBlock(value, _, content_origin) => {
       values.push(value)
       content_origins.push(content_origin)
     }

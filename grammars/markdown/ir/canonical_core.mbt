@@ -106,7 +106,8 @@ fn canonical_semantic(ir : Node) -> CanonicalSemantic? {
       canonical_semantic_children(children).map(c => {
         SemanticOrderedListItem(c, spread, task.map(task => task.checked))
       })
-    CodeBlock(info, value, _) => Some(SemanticCodeBlock(info, value))
+    CodeBlock(value, kind, _) =>
+      Some(SemanticCodeBlock(kind.info_or_empty(), value))
     HtmlBlock(value, _) => Some(SemanticHtmlBlock(value))
     ThematicBreak => Some(SemanticThematicBreak)
     Text(value) => Some(SemanticText(value))
@@ -773,7 +774,8 @@ fn canonical_candidate_format_with_list_marker(
         marker_text, children, task, list_marker, reader,
       )
     }
-    CodeBlock(info, value, _) => code_block_markdown(info, value)
+    CodeBlock(value, kind, _) =>
+      code_block_markdown(kind.info_or_empty(), value)
     HtmlBlock(value, _) => value
     ThematicBreak => "---"
     Text(value) => reader.choose(canonical_text_choices(value))

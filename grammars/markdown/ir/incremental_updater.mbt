@@ -462,8 +462,8 @@ fn shift_node_origins(ir : Node, delta : Int32) -> Node {
         marker,
         shift_task(task, delta),
       )
-    CodeBlock(info, value, content_origin) =>
-      CodeBlock(info, value, shift_optional_origin(content_origin, delta))
+    CodeBlock(value, kind, content_origin) =>
+      CodeBlock(value, kind, shift_optional_origin(content_origin, delta))
     HtmlBlock(value, content_origin) =>
       HtmlBlock(value, shift_optional_origin(content_origin, delta))
     ThematicBreak => ThematicBreak

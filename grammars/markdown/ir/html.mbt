@@ -257,9 +257,9 @@ fn write_node_html(
       )
       buf <+ "</li>\n"
     }
-    CodeBlock(info, value, _) => {
+    CodeBlock(value, kind, _) => {
       buf <+ "<pre><code"
-      if info.length() > 0 {
+      if kind is Fenced(info=Some(info), ..) {
         buf <+ " class=\"language-"
         write_html_escaped_text(buf, info)
         buf <+ "\""

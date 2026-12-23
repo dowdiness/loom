@@ -72,6 +72,12 @@ pub fn CanonicalOpaqueKind::not_equal(Self, Self) -> Bool
 pub fn CanonicalOpaqueKind::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
+pub enum CodeBlockKind {
+  Indented
+  Fenced(info~ : String?, closed~ : Bool)
+}
+
+#derive(Eq, @debug.Debug)
 pub struct Extensions {
   // private fields
 }
@@ -192,7 +198,7 @@ pub enum View {
   OrderedList(spread~ : Bool, marker~ : @token.OrderedListMarker?)
   ListItem(spread~ : Bool, marker~ : @token.UnorderedListMarker?, task~ : Task?)
   OrderedListItem(spread~ : Bool, marker~ : @token.OrderedListMarker?, task~ : Task?)
-  CodeBlock(info~ : String, value~ : String)
+  CodeBlock(value~ : String, kind~ : CodeBlockKind)
   HtmlBlock(value~ : String)
   ThematicBreak
   Text(value~ : String)

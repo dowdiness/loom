@@ -147,16 +147,12 @@ fn blank_line_spaces(text : String) -> String {
 /// A fence-looking opener is still indented code when it starts at least four
 /// columns past the nearest list or block-quote content column. Container-owned
 /// fences at 0–3 relative columns stay fenced.
-fn code_block_is_indented_form(
+fn code_block_is_indented_fence(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Bool {
-  match node.token(@syntax.CodeFenceOpenToken.to_raw()) {
-    Some(_) =>
-      fenced_code_block_structural_indent(node, source) >=
-      nearest_container_content_column(node, source) + 4
-    None => true
-  }
+  fenced_code_block_structural_indent(node, source) >=
+  nearest_container_content_column(node, source) + 4
 }
 
 ///|
@@ -313,13 +309,4 @@ fn indented_code_block_value(
   indented_code_block_value_with_line_stripper(node, fn(token, text) {
     strip_indented_code_line(node, source, token, text)
   })
-}
-
-///|
-fn code_block_value(node : @seam.SyntaxNode, source : String) -> String {
-  if code_block_is_indented_form(node, source) {
-    indented_code_block_value(node, source)
-  } else {
-    fenced_code_block_value(node, source)
-  }
 }

@@ -58,6 +58,26 @@ pub(all) enum AutolinkKind {
 }
 
 ///|
+/// syntactic kind retained by a Markdown code block.
+///
+/// Indented code blocks cannot carry an info string; fenced code blocks carry
+/// their optional non-empty decoded info string and whether a closing fence was
+/// present.
+#derive(Eq, Debug)
+pub enum CodeBlockKind {
+  Indented
+  Fenced(info~ : String?, closed~ : Bool)
+}
+
+///|
+fn CodeBlockKind::info_or_empty(self : CodeBlockKind) -> String {
+  match self {
+    Fenced(info=Some(info), ..) => info
+    _ => ""
+  }
+}
+
+///|
 /// semantic state and source marker for a GFM task list item.
 #valtype
 #derive(Eq, Debug)
@@ -101,7 +121,7 @@ pub enum View {
     marker~ : @token.OrderedListMarker?,
     task~ : Task?,
   )
-  CodeBlock(info~ : String, value~ : String)
+  CodeBlock(value~ : String, kind~ : CodeBlockKind)
   HtmlBlock(value~ : String)
   ThematicBreak
   Text(value~ : String)
@@ -162,7 +182,7 @@ priv enum NodeKind {
     @token.OrderedListMarker?,
     Task?,
   )
-  CodeBlock(String, String, Origin?)
+  CodeBlock(String, CodeBlockKind, Origin?)
   HtmlBlock(String, Origin?)
   ThematicBreak
   Text(String)
@@ -300,12 +320,12 @@ fn Node::ordered_list_item(
 
 ///|
 fn Node::code_block(
-  info : String,
   value : String,
+  kind : CodeBlockKind,
   origin : Origin,
   content_origin : Origin?,
 ) -> Node {
-  { node: CodeBlock(info, value, content_origin), origin, }
+  { node: CodeBlock(value, kind, content_origin), origin, }
 }
 
 ///|
@@ -492,7 +512,7 @@ pub fn Node::view(self : Node) -> View {
       View::ListItem(spread~, marker~, task~)
     OrderedListItem(_, spread, _, marker, task) =>
       View::OrderedListItem(spread~, marker~, task~)
-    CodeBlock(info, value, _) => View::CodeBlock(info~, value~)
+    CodeBlock(value, kind, _) => View::CodeBlock(value~, kind~)
     HtmlBlock(value, _) => View::HtmlBlock(value~)
     ThematicBreak => View::ThematicBreak
     Text(value) => View::Text(value~)
@@ -637,7 +657,7 @@ fn plain_text(children : ReadOnlyArray[Node]) -> String {
         for child in children {
           append(child)
         }
-      CodeBlock(_, value, _) | HtmlBlock(value, _) =>
+      CodeBlock(value, _, _) | HtmlBlock(value, _) =>
         builder.write_string(value)
       ThematicBreak => ()
     }

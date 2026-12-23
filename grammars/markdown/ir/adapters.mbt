@@ -238,12 +238,9 @@ fn node_to_mdast_json(ir : Node, context : MdastPositionContext?) -> Json {
         ),
         task,
       )
-    CodeBlock(info, value, _) =>
-      if info.length() > 0 {
-        { "type": "code", "lang": info, "value": value }
-      } else {
-        { "type": "code", "value": value }
-      }
+    CodeBlock(value, Fenced(info=Some(info), ..), _) =>
+      { "type": "code", "lang": info, "value": value }
+    CodeBlock(value, _, _) => { "type": "code", "value": value }
     HtmlBlock(value, _) => { "type": "html", "value": value }
     ThematicBreak => { "type": "thematicBreak" }
     Text(value) => { "type": "text", "value": value }

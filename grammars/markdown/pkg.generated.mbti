@@ -96,6 +96,8 @@ pub using @ir {type CanonicalFormatFailure}
 
 pub using @ir {type CanonicalOpaqueKind}
 
+pub using @ir {type CodeBlockKind}
+
 pub using @ir {type Extensions}
 
 pub using @ir {type HardBreakSurface}

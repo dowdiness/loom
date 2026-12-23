@@ -126,7 +126,7 @@ test "CommonMark entities: code content and raw HTML do not decode" {
   match ir.children() {
     [code_block, paragraph, html_block] => {
       match code_block.view() {
-        View::CodeBlock(info~, value~) => {
+        View::CodeBlock(value~, kind=Fenced(info=Some(info), closed=true)) => {
           inspect(info, content="föö")
           inspect(value, content="f&ouml;")
         }

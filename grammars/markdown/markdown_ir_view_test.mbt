@@ -70,7 +70,17 @@ fn markdown_ir_view_test_collect_external_tags(
       markdown_ir_view_test_is_some(marker).to_string() +
       ":" +
       markdown_ir_view_test_is_some(task).to_string()
-    CodeBlock(info~, value~) => "CodeBlock:" + info + ":" + value
+    CodeBlock(value~, kind~) =>
+      match kind {
+        Indented => "CodeBlock:Indented:" + value
+        Fenced(info~, closed~) =>
+          "CodeBlock:Fenced(" +
+          closed.to_string() +
+          "):" +
+          info.unwrap_or("") +
+          ":" +
+          value
+      }
     HtmlBlock(value~) => "HtmlBlock:" + value
     ThematicBreak => "ThematicBreak"
     Text(value~) => "Text:" + value
@@ -192,7 +202,7 @@ test "MarkdownIR public view supports an exhaustive external adapter" {
   for
     expected in [
       "Document", "Heading:1", "BlockQuote", "UnorderedList:false:true", "ListItem:false:true:false",
-      "OrderedList:false:true", "OrderedListItem:false:true:false", "CodeBlock:mbt:code",
+      "OrderedList:false:true", "OrderedListItem:false:true:false", "CodeBlock:Fenced(true):mbt:code",
       "ThematicBreak", "Strong", "Emphasis", "InlineCode:code", "Link:/url:true:inline",
       "Image:/img:true:inline", "SoftBreak", "HardBreak:spaces:2", "HardBreak:backslash",
       "Autolink:uri:http://example.com:http://example.com:true:true", "Autolink:email:foo@bar.example.com:mailto:foo@bar.example.com:true:false",
@@ -290,4 +300,155 @@ test "MarkdownIR public view keeps genuine recovery and returned arrays detached
   let tags : Array[String] = []
   markdown_ir_view_test_collect_external_tags(raw_document, tags)
   assert_true(tags.search_by(tag => tag.has_prefix("Raw:")) is Some(_))
+}
+
+///|
+fn assert_single_code_block_kind(
+  source : String,
+  predicate : (@markdown.CodeBlockKind) -> Bool,
+) -> Unit raise {
+  let doc = @markdown.parse(source)
+  match doc.root().children() {
+    [block] =>
+      match block.view() {
+        @markdown.View::CodeBlock(kind~, ..) => assert_true(predicate(kind))
+        _ => fail("expected CodeBlock for: " + source)
+      }
+    _ => fail("expected single CodeBlock child for: " + source)
+  }
+}
+
+///|
+test "MarkdownIR CodeBlockKind distinguishes indented, closed fenced, and unclosed fenced blocks" {
+  assert_single_code_block_kind("```mbt\nlet x = 1\n```\n", kind => {
+    kind is Fenced(info=Some("mbt"), closed=true)
+  })
+  assert_single_code_block_kind("~~~txt\nhello\n~~~\n", kind => {
+    kind is Fenced(info=Some("txt"), closed=true)
+  })
+  assert_single_code_block_kind("```\nlet x = 1\n```\n", kind => {
+    kind is Fenced(info=None, closed=true)
+  })
+  assert_single_code_block_kind("```   \nlet x = 1\n```\n", kind => {
+    kind is Fenced(info=None, closed=true)
+  })
+  assert_single_code_block_kind("```mbt\nlet x = 1\n", kind => {
+    kind is Fenced(info=Some("mbt"), closed=false)
+  })
+  assert_single_code_block_kind("~~~txt\nhello\n", kind => {
+    kind is Fenced(info=Some("txt"), closed=false)
+  })
+  assert_single_code_block_kind("```\nlet x = 1\n", kind => {
+    kind is Fenced(info=None, closed=false)
+  })
+  assert_single_code_block_kind("    let x = 1\n", kind => kind is Indented)
+  assert_single_code_block_kind("    ```mbt\n    let x = 1\n", kind => {
+    kind is Indented
+  })
+
+  let quoted_closed = @markdown.parse("> ```mbt\n> let x = 1\n> ```\n")
+  match quoted_closed.root().children() {
+    [quote] =>
+      match quote.children() {
+        [block] =>
+          assert_true(
+            block.view()
+            is @markdown.View::CodeBlock(
+              kind=Fenced(info=Some("mbt"), closed=true),
+              ..
+            ),
+          )
+        _ => fail("expected single child inside closed quote")
+      }
+    _ => fail("expected single quote block")
+  }
+
+  let quoted_unclosed = @markdown.parse("> ```mbt\n> let x = 1\n")
+  match quoted_unclosed.root().children() {
+    [quote] =>
+      match quote.children() {
+        [block] =>
+          assert_true(
+            block.view()
+            is @markdown.View::CodeBlock(
+              kind=Fenced(info=Some("mbt"), closed=false),
+              ..
+            ),
+          )
+        _ => fail("expected single child inside unclosed quote")
+      }
+    _ => fail("expected single quote block")
+  }
+}
+
+///|
+test "MarkdownIR CodeBlockKind tracks fence closure across incremental edits" {
+  let source_id = @diagnostic.SourceId(
+    "markdown-code-block-closure-incremental",
+  )
+  let initial = "```mbt\nlet x = 1\n"
+  let parser = @reactive.ReactiveParser(initial, @cst.language, source_id~)
+  let updates = @markdown.DocumentUpdates(parser)
+
+  let doc0 = updates.document_update().document()
+  match doc0.root().children() {
+    [block] =>
+      assert_true(
+        block.view()
+        is @markdown.View::CodeBlock(
+          value="let x = 1",
+          kind=Fenced(info=Some("mbt"), closed=false),
+        ),
+      )
+    _ => fail("expected single unclosed fenced CodeBlock")
+  }
+
+  let close_changes = @text_change.ChangeSet::without_source(
+    old_length=initial.length(),
+    edits=[
+      @text_change.Edit::{
+        start: initial.length(),
+        end: initial.length(),
+        text: "```\n",
+      },
+    ],
+  )
+  parser.apply_changes(close_changes)
+  let doc1 = updates.document_update().document()
+  match doc1.root().children() {
+    [block] =>
+      assert_true(
+        block.view()
+        is @markdown.View::CodeBlock(
+          value="let x = 1",
+          kind=Fenced(info=Some("mbt"), closed=true),
+        ),
+      )
+    _ => fail("expected single closed fenced CodeBlock after insert")
+  }
+
+  let closed_source = doc1.source()
+  let reopen_changes = @text_change.ChangeSet::without_source(
+    old_length=closed_source.length(),
+    edits=[
+      @text_change.Edit::{
+        start: initial.length(),
+        end: closed_source.length(),
+        text: "",
+      },
+    ],
+  )
+  parser.apply_changes(reopen_changes)
+  let doc2 = updates.document_update().document()
+  match doc2.root().children() {
+    [block] =>
+      assert_true(
+        block.view()
+        is @markdown.View::CodeBlock(
+          value="let x = 1",
+          kind=Fenced(info=Some("mbt"), closed=false),
+        ),
+      )
+    _ => fail("expected single unclosed fenced CodeBlock after delete")
+  }
 }

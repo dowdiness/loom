@@ -171,12 +171,32 @@ test "checked canonical semantic comparison covers every supported payload class
     Node::list_item([], origin, spread=true, None, marker=Some(Plus)),
   )
   assert_canonical_semantic_distinct(
-    Node::code_block("mbt", "a", origin, Some(origin)),
-    Node::code_block("text", "a", origin, Some(origin)),
+    Node::code_block(
+      "a",
+      CodeBlockKind::Fenced(info=Some("mbt"), closed=true),
+      origin,
+      Some(origin),
+    ),
+    Node::code_block(
+      "a",
+      CodeBlockKind::Fenced(info=Some("text"), closed=true),
+      origin,
+      Some(origin),
+    ),
   )
   assert_canonical_semantic_distinct(
-    Node::code_block("mbt", "a", origin, Some(origin)),
-    Node::code_block("mbt", "b", origin, Some(origin)),
+    Node::code_block(
+      "a",
+      CodeBlockKind::Fenced(info=Some("mbt"), closed=true),
+      origin,
+      Some(origin),
+    ),
+    Node::code_block(
+      "b",
+      CodeBlockKind::Fenced(info=Some("mbt"), closed=true),
+      origin,
+      Some(origin),
+    ),
   )
   assert_canonical_semantic_distinct(
     Node::html_block("<a>", origin, Some(origin)),
