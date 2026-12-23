@@ -59,4 +59,4 @@ Ephemeral positioned views over a green tree:
 - `ToRawKind` / `FromRawKind`: map between language enums and `RawKind`.
 - `IsEof`, `IsError`, `IsTrivia`: token-classification hooks.
 - `AstView`: exposes `syntax_node(self) -> SyntaxNode`.
-- `SyntaxVisitor`: enter/exit/token hooks returning `WalkControl` (`Continue | SkipChildren | Stop`) for imperative tree walks via `SyntaxNode::walk(visitor, start?, end?)`.
+- `SyntaxVisitor`: `enter_node` / `visit_token` hooks returning `WalkControl` (`Continue | SkipChildren | Stop`) and `exit_node` returning `Unit` for imperative tree walks via `SyntaxNode::walk(visitor, start?, end?)`.

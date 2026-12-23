@@ -1,12 +1,13 @@
 // syntax_visitor.mbt — Positioned traversal over SyntaxNode.
 
 ///|
-/// Control flow returned by `SyntaxVisitor::enter_node`.
+/// Control flow returned by `SyntaxVisitor::enter_node` and
+/// `SyntaxVisitor::visit_token`.
 ///
-/// - `Continue`: descend into this node's children and call `exit_node`
-///   afterward.
+/// - `Continue`: keep walking (descend into children and call `exit_node`
+///   afterward for nodes).
 /// - `SkipChildren`: skip this node's subtree and suppress `exit_node`, then
-///   continue with following siblings.
+///   continue with following siblings. On leaf tokens, behaves like `Continue`.
 /// - `Stop`: terminate the entire walk immediately without visiting remaining
 ///   children, siblings, or pending `exit_node` callbacks.
 #derive(Eq, Debug)
@@ -25,9 +26,9 @@ pub(all) enum WalkControl {
 ///
 /// `enter_node` and `visit_token` return a `WalkControl` directive
 /// (`Continue`, `SkipChildren`, or `Stop`). On leaf tokens, `SkipChildren`
-/// behaves like `Continue`.
-/// All three hooks provide no-op defaults (`Continue`) so
-/// visitors only need to implement the callbacks they care about.
+/// behaves like `Continue`. `exit_node` returns `Unit`.
+/// All three hooks provide no-op defaults (`Continue`) so visitors only need
+/// to implement the callbacks they care about.
 pub(open) trait SyntaxVisitor {
   fn enter_node(Self, SyntaxNode) -> WalkControl = _
   fn exit_node(Self, SyntaxNode) -> Unit = _
@@ -54,7 +55,10 @@ impl SyntaxVisitor with fn visit_token(_self, _token) {
 /// half-open UTF-16 range `[start, end)`.
 ///
 /// Subtrees outside `[start, end)` are skipped in `O(log B)` per level via
-/// `CstNode::child_reaching` without allocating child `SyntaxNode` views.
+/// `CstNode::child_reaching` without allocating out-of-range child `SyntaxNode`
+/// views (right-boundary nodes that may hold trailing zero-length elements at
+/// `start` are scanned iteratively, materializing parent links only when a
+/// zero-length node is actually visited).
 ///
 /// - Omitting `start` or `end` leaves that side unbounded; omitting both walks
 ///   the entire subtree.
@@ -73,6 +77,113 @@ pub fn[V : SyntaxVisitor] SyntaxNode::walk(
     return
   }
   ignore(walk_node(self, visitor, start, end))
+}
+
+///|
+/// Frame describing trailing zero-length siblings at a right-edge boundary.
+#valtype
+priv struct TrailingZeroFrame {
+  depth : Int32
+  children : Array[CstElement]
+  first_zero_idx : Int32
+}
+
+///|
+/// Materialize the `SyntaxNode` chain for `spine[0..=depth]` lazily, only when
+/// an in-range zero-length node is actually visited.
+fn materialize_spine_node(
+  root_parent : SyntaxNode,
+  spine : Array[(CstNode, Int32)],
+  depth : Int32,
+) -> SyntaxNode {
+  let mut parent = root_parent
+  for i = 0; i <= depth; i = i + 1 {
+    let (cst, offset) = spine[i]
+    parent = SyntaxNode::with_parent(cst, Some(parent), offset)
+  }
+  parent
+}
+
+///|
+/// Iteratively scan a right-boundary-touching subtree (`node_end == target`)
+/// for trailing zero-length elements at `target` in source order, without
+/// recursing or allocating `SyntaxNode` views for out-of-range ancestors.
+///
+/// Returns `true` to continue walking, or `false` on `WalkControl::Stop`.
+fn[V : SyntaxVisitor] walk_trailing_zero_width(
+  root_parent : SyntaxNode,
+  start_cst : CstNode,
+  start_offset : Int32,
+  start : Int32?,
+  end : Int32?,
+  visitor : V,
+) -> Bool {
+  let target = start_offset + start_cst.text_len
+  let spine : Array[(CstNode, Int32)] = []
+  let pending : Array[TrailingZeroFrame] = []
+  let mut cur_opt : (CstNode, Int32)? = Some((start_cst, start_offset))
+  for ;; {
+    match cur_opt {
+      Some((cst, offset)) => {
+        let children = cst.children
+        let mut first_zero = children.length()
+        while first_zero > 0 && children[first_zero - 1].text_len() == 0 {
+          first_zero = first_zero - 1
+        }
+        let depth = spine.length()
+        spine.push((cst, offset))
+        if first_zero < children.length() {
+          pending.push({ depth, children, first_zero_idx: first_zero, })
+        }
+        cur_opt = if first_zero > 0 {
+          match children[first_zero - 1] {
+            CstElement::Node(prev) => Some((prev, target - prev.text_len))
+            CstElement::Token(_) => None
+          }
+        } else {
+          None
+        }
+      }
+      None =>
+        match pending.pop() {
+          None => return true
+          Some(frame) => {
+            let mut cached_parent : SyntaxNode? = None
+            for i = frame.first_zero_idx; i < frame.children.length(); i = i + 1 {
+              match frame.children[i] {
+                CstElement::Token(t) =>
+                  if V::visit_token(visitor, SyntaxToken(t, target))
+                    is WalkControl::Stop {
+                    return false
+                  }
+                CstElement::Node(zw_child) => {
+                  let parent = match cached_parent {
+                    Some(p) => p
+                    None => {
+                      let p = materialize_spine_node(
+                        root_parent,
+                        spine,
+                        frame.depth,
+                      )
+                      cached_parent = Some(p)
+                      p
+                    }
+                  }
+                  if !walk_node(
+                      SyntaxNode::with_parent(zw_child, Some(parent), target),
+                      visitor,
+                      start,
+                      end,
+                    ) {
+                    return false
+                  }
+                }
+              }
+            }
+          }
+        }
+    }
+  }
 }
 
 ///|
@@ -104,14 +215,21 @@ fn[V : SyntaxVisitor] walk_node(
         let elem_end = pos + elem.text_len()
         match elem {
           CstElement::Node(child) =>
-            if may_contain_range(child, pos, start, end) &&
-              !walk_node(
-                SyntaxNode::with_parent(child, Some(node), pos),
-                visitor,
-                start,
-                end,
-              ) {
-              return false
+            if span_intersects_range(pos, elem_end, start, end) {
+              if !walk_node(
+                  SyntaxNode::with_parent(child, Some(node), pos),
+                  visitor,
+                  start,
+                  end,
+                ) {
+                return false
+              }
+            } else if may_contain_range(child, pos, start, end) {
+              if !walk_trailing_zero_width(
+                  node, child, pos, start, end, visitor,
+                ) {
+                return false
+              }
             }
           CstElement::Token(t) =>
             if span_intersects_range(pos, elem_end, start, end) &&

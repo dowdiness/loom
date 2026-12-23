@@ -355,3 +355,55 @@ test "SyntaxNode::tokens and walk handle deep trailing zero-width spine" {
     content="enter:0@0-513|enter:1@512-512|token:11@512-512:|exit:1@512-512|enter:2@512-513|token:12@512-513:b|exit:2@512-513|exit:0@0-513",
   )
 }
+
+///|
+test "SyntaxNode::walk does not stack overflow on deep out-of-range left subtree" {
+  let mut left = CstNode(RawKind(1), [syntax_visitor_token(10, "a")])
+  for _ in 0..<10000 {
+    left = CstNode(RawKind(1), [CstElement::Node(left)])
+  }
+  let right = CstNode(RawKind(2), [syntax_visitor_token(12, "b")])
+  let root = SyntaxNode(
+    CstNode(RawKind(0), [CstElement::Node(left), CstElement::Node(right)]),
+  )
+
+  let visitor = RecordingSyntaxVisitor::{
+    log: [],
+    skip_kind: None,
+    stop_kind: None,
+  }
+  root.walk(visitor, start=1, end=2)
+  inspect(
+    visitor.log.join("|"),
+    content="enter:0@0-2|enter:2@1-2|token:12@1-2:b|exit:2@1-2|exit:0@0-2",
+  )
+}
+
+///|
+test "SyntaxNode::walk visits nested trailing zero-width elements in source order with intact parent links" {
+  // Left [0,1) -> inner [0,1) { "a"@0-1, zw_inner@1-1 }, zw_outer_node [1,1) { zw_tok@1-1 }
+  let inner = CstNode(RawKind(1), [
+    syntax_visitor_token(10, "a"),
+    syntax_visitor_token(11, ""),
+  ])
+  let zw_outer_node = CstNode(RawKind(3), [syntax_visitor_token(12, "")])
+  let left = CstNode(RawKind(1), [
+    CstElement::Node(inner),
+    CstElement::Node(zw_outer_node),
+  ])
+  let right = CstNode(RawKind(2), [syntax_visitor_token(13, "b")])
+  let root = SyntaxNode(
+    CstNode(RawKind(0), [CstElement::Node(left), CstElement::Node(right)]),
+  )
+
+  let visitor = RecordingSyntaxVisitor::{
+    log: [],
+    skip_kind: None,
+    stop_kind: None,
+  }
+  root.walk(visitor, start=1, end=2)
+  inspect(
+    visitor.log.join("|"),
+    content="enter:0@0-2|token:11@1-1:|enter:3@1-1|token:12@1-1:|exit:3@1-1|enter:2@1-2|token:13@1-2:b|exit:2@1-2|exit:0@0-2",
+  )
+}

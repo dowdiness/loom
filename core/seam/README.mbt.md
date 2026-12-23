@@ -47,7 +47,7 @@ The token traversal APIs are unified across both `CstNode` and `SyntaxNode`:
 | Previous API | New API | Note |
 |---|---|---|
 | `node.tokens()` | `node.direct_tokens()` | **Semantic change:** `tokens()` now walks the entire subtree |
-| `node.all_tokens()` | `node.tokens()` | Optional half-open UTF-16 bounds: `node.tokens(start?, end?)` |
+| `node.all_tokens()` | `node.tokens()` | `SyntaxNode` also accepts optional half-open UTF-16 bounds: `syntax.tokens(start?, end?)` |
 | `root.walk(visitor)` | `root.walk(visitor, start?, end?)` | Optional range pruning; `enter_node` and `visit_token` return `WalkControl` |
 
 ## Guides
