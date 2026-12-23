@@ -3,20 +3,14 @@
 /// `to`, or `Lost` when they were not all recorded: across `replace_source`,
 /// once reclaimed under the parser's `EditHistoryLimit` (default
 /// `KeepWhileNeeded(recent=256)`), while no `LastGood` was attached, or when
-/// either snapshot belongs to another document.
-///
-/// Contract: both snapshots must come from this `Parser`. A foreign
-/// `source_id` is detected and yields `Lost`, but another parser that shares
-/// this parser's `SourceId` cannot be told apart and yields meaningless edits.
+/// either snapshot was not produced by this `Parser` instance.
 pub fn Parser::edits_between(
   self : Parser,
   from~ : @loom.ParseSnapshot,
   to~ : @loom.ParseSnapshot,
 ) -> EditHistory {
-  let source_id = self.source_id()
-  guard from.source_id == source_id && to.source_id == source_id else {
-    return Lost
-  }
+  let current = self.parser.snapshot()
+  guard current.same_owner(from) && current.same_owner(to) else { return Lost }
   self.edit_log.between(from=from.revision, to=to.revision)
 }
 
@@ -48,10 +42,10 @@ struct Parser {
   parser : @loom.Parser
   rt : @cells.Runtime
   snapshot_input : @cells.Input[@loom.ParseSnapshot]
-  snapshot_view : @cells.Derived[@loom.ParseSnapshot]
-  source_view : @cells.Derived[String]
+  mut snapshot_view : @cells.Derived[@loom.ParseSnapshot]
+  mut source_view : @cells.Derived[String]
   mut syntax_view : @cells.Derived[@seam.SyntaxNode]
-  diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
+  mut diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
   edit_log : EditLog
   /// Attached `LastGood` handles, settled in attachment order on every edit.
   mut handles : Array[HandleRegistration]
@@ -131,26 +125,53 @@ pub fn Parser::runtime(self : Parser) -> @cells.Runtime {
 }
 
 ///|
+fn[T : Eq] live_derived(
+  rt : @cells.Runtime,
+  current : @cells.Derived[T],
+  label~ : String,
+  compute : () -> T raise Failure,
+) -> @cells.Derived[T] {
+  if current.is_disposed() {
+    @incr.Derived(rt, compute, label~)
+  } else {
+    current
+  }
+}
+
+///|
 /// Reactive cell publishing the parser's latest committed `ParseSnapshot`.
 pub fn Parser::state(self : Parser) -> @cells.Derived[@loom.ParseSnapshot] {
+  let snapshot_input = self.snapshot_input
+  self.snapshot_view = live_derived(
+    self.rt,
+    self.snapshot_view,
+    label="loom_snapshot_view",
+    () => snapshot_input.get(),
+  )
   self.snapshot_view
 }
 
 ///|
 pub fn Parser::source(self : Parser) -> @cells.Derived[String] {
+  let snapshot_input = self.snapshot_input
+  self.source_view = live_derived(
+    self.rt,
+    self.source_view,
+    label="loom_source_view",
+    () => snapshot_input.get().source,
+  )
   self.source_view
 }
 
 ///|
 pub fn Parser::syntax_tree(self : Parser) -> @cells.Derived[@seam.SyntaxNode] {
-  if self.syntax_view.is_disposed() {
-    let snapshot_input = self.snapshot_input
-    self.syntax_view = @incr.Derived(
-      self.rt,
-      () => snapshot_input.get().syntax,
-      label="loom_syntax_view",
-    )
-  }
+  let snapshot_input = self.snapshot_input
+  self.syntax_view = live_derived(
+    self.rt,
+    self.syntax_view,
+    label="loom_syntax_view",
+    () => snapshot_input.get().syntax,
+  )
   self.syntax_view
 }
 
@@ -158,6 +179,13 @@ pub fn Parser::syntax_tree(self : Parser) -> @cells.Derived[@seam.SyntaxNode] {
 pub fn Parser::diagnostics(
   self : Parser,
 ) -> @cells.Derived[@loom.DiagnosticSet] {
+  let snapshot_input = self.snapshot_input
+  self.diagnostics_view = live_derived(
+    self.rt,
+    self.diagnostics_view,
+    label="loom_diagnostics_view",
+    () => snapshot_input.get().diagnostics,
+  )
   self.diagnostics_view
 }
 

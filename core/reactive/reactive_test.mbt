@@ -597,6 +597,40 @@ test "Parser::edits_between reports Lost for snapshots from another document" {
 }
 
 ///|
+test "Parser::edits_between reports Lost for another parser sharing the same SourceId" {
+  let shared_id = @diagnostic.SourceId("shared.txt")
+  let rp = @loom_reactive.Parser("x a", word_lang, source_id=shared_id)
+  let other = @loom_reactive.Parser("x a", word_lang, source_id=shared_id)
+  let once = word_lang.parse_once("x a", source_id=shared_id)
+  let own = rp.snapshot()
+  let foreign = other.snapshot()
+  assert_eq(own.source_id, foreign.source_id)
+  assert_eq(own.revision, foreign.revision)
+  assert_true(rp.edits_between(from=own, to=own) is Recorded([]))
+  assert_true(rp.edits_between(from=foreign, to=own) is Lost)
+  assert_true(rp.edits_between(from=own, to=foreign) is Lost)
+  assert_true(rp.edits_between(from=once, to=own) is Lost)
+  assert_true(rp.edits_between(from=own, to=once) is Lost)
+}
+
+///|
+test "Parser built-in derived cells recover uniformly after Runtime::gc()" {
+  let rp = @loom_reactive.Parser("x a", word_lang)
+  assert_eq(rp.source().read_or_abort(), "x a")
+  assert_eq(rp.state().read_or_abort().source, "x a")
+  assert_eq(rp.syntax_tree().read_or_abort().text(), "x a")
+  assert_true(rp.diagnostics().read_or_abort().is_empty())
+
+  rp.runtime().gc()
+  rp.replace_source("y b")
+
+  assert_eq(rp.source().read_or_abort(), "y b")
+  assert_eq(rp.state().read_or_abort().source, "y b")
+  assert_eq(rp.syntax_tree().read_or_abort().text(), "y b")
+  assert_true(rp.diagnostics().read_or_abort().is_empty())
+}
+
+///|
 test "LastGood reports Lost once the edits since the last acceptance exceed KeepRecent(256)" {
   let run = (rejected_steps : Int32) => {
     let rp = @loom_reactive.Parser("a", word_lang, edit_history=KeepRecent(256))

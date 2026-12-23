@@ -94,7 +94,9 @@ pub struct ParseSnapshot {
   diagnostics : DiagnosticSet
   reuse_count : Int32
   revision : Int32
+  // private fields
 }
+pub fn ParseSnapshot::same_owner(Self, Self) -> Bool
 pub impl @diagnostic.SourceResolver for ParseSnapshot
 pub impl Eq for ParseSnapshot
 
