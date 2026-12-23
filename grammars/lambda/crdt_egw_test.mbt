@@ -377,7 +377,7 @@ test "egw concurrent peers converge regardless of delivery order" {
 fn egw_ident_leaves(syntax : @seam.SyntaxNode) -> Array[@projection.LeafSpan] {
   let ident = @syntax.SyntaxKind::IdentToken.to_raw()
   syntax
-  .all_tokens()
+  .tokens()
   .filter(token => token.kind() == ident)
   .map(token => {
     @projection.LeafSpan(

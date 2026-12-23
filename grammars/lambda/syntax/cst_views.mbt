@@ -245,7 +245,7 @@ pub fn BinaryExprCst::operands(self : BinaryExprCst) -> Iter[@seam.CstNode] {
 
 ///|
 pub fn BinaryExprCst::ops(self : BinaryExprCst) -> Iter[@ast.Bop] {
-  self.0.tokens().filter_map(t => token_to_bop(t.kind()))
+  self.0.direct_tokens().filter_map(t => token_to_bop(t.kind()))
 }
 
 // ─── IfExprCst ───────────────────────────────────────────────────────────────
@@ -403,5 +403,7 @@ pub fn BlockExprCst::body(self : BlockExprCst) -> @seam.CstNode? {
 /// brace. It has no value yet, unlike `{}`, whose missing body is Unit.
 pub fn is_unclosed_empty_block(node : @seam.CstNode) -> Bool {
   node.first_child() is None &&
-  !node.tokens().any(token => SyntaxKind::from_raw(token.kind()) == RBraceToken)
+  !node
+  .direct_tokens()
+  .any(token => SyntaxKind::from_raw(token.kind()) == RBraceToken)
 }

@@ -548,7 +548,7 @@ test "property: SyntaxNode Eq/Hash offset congruence, node_at, token_at, tight_s
 
     // 2) text() == concatenation of all_tokens() and length matches span
     let all_tok_text = root
-      .all_tokens()
+      .tokens()
       .fold(init="", (acc, t) => acc + t.text().to_owned())
     guard root.text() == all_tok_text &&
       root.text().length() == root.end() - root.start() else {
@@ -637,5 +637,89 @@ test "property: SyntaxPolicy normalizes trivia_kinds as a set independent of ord
       p1 == p2
     },
     observe=spec => [classify(spec.trivia_kinds.length() >= 2, "multi-trivia")],
+  )
+}
+
+///|
+#derive(Debug)
+priv struct RangeQuerySpec {
+  tree : TreeSpec
+  root_offset : Int32
+  start : Int32?
+  end : Int32?
+}
+
+///|
+impl Arbitrary for RangeQuerySpec with fn arbitrary(size, rs) {
+  let tree : TreeSpec = Arbitrary::arbitrary(size, rs)
+  let root_offset = frequency([
+    (3U, pure(0)),
+    (2U, int_range(1, 50, inclusive=true)),
+  ]).run(size, rs)
+  let len = tree.expected_text().length()
+  let gen_val = frequency([
+    (1U, pure(-5)),
+    (2U, pure(root_offset)),
+    (2U, pure(root_offset + len)),
+    (1U, pure(root_offset + len + 1)),
+    (4U, int_range(root_offset - 2, root_offset + len + 2, inclusive=true)),
+  ])
+  let gen_opt = frequency([
+    (1U, pure((None : Int32?))),
+    (4U, gen_val.map(v => Some(v))),
+  ])
+  let start = gen_opt.run(size, rs)
+  let end = gen_opt.run(size, rs)
+  { tree, root_offset, start, end, }
+}
+
+///|
+impl Shrink for RangeQuerySpec with fn shrink(self) {
+  Shrink::shrink(self.tree).map(tree => { ..self, tree, })
+}
+
+///|
+priv struct RangeTokenCollector {
+  tokens : Array[SyntaxToken]
+}
+
+///|
+impl SyntaxVisitor for RangeTokenCollector with fn visit_token(self, token) {
+  self.tokens.push(token)
+  WalkControl::Continue
+}
+
+///|
+test "property: ranged tokens and walk match filtered unbounded tokens" {
+  check(
+    (q : RangeQuerySpec) => {
+      let policy = q.tree.policy()
+      let builder = TreeBuilder(prop_root_kind, policy~)
+      emit_spec(builder, q.tree)
+      let cst = builder.finish()
+      let root = SyntaxNode(cst, offset=q.root_offset)
+
+      let expected = if is_empty_range(q.start, q.end) {
+        []
+      } else {
+        root
+        .tokens()
+        .filter(t => span_intersects_range(t.start(), t.end(), q.start, q.end))
+        .collect()
+      }
+      let via_iter = root.tokens(start?=q.start, end?=q.end).collect()
+      let collector = RangeTokenCollector::{ tokens: [], }
+      root.walk(collector, start?=q.start, end?=q.end)
+
+      via_iter == expected && collector.tokens == expected
+    },
+    observe=q => {
+      [
+        classify(is_empty_range(q.start, q.end), "empty-or-inverted"),
+        classify(q.start is None || q.end is None, "half-or-fully-unbounded"),
+        classify(q.root_offset > 0, "non-zero-offset"),
+        classify(q.tree.elems.length() > 8, "wide-node"),
+      ]
+    },
   )
 }

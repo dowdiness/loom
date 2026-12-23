@@ -205,7 +205,7 @@ pub fn SyntaxNode::nodes_and_tokens(
 
 ///|
 /// Direct leaf tokens in source order (child nodes are skipped).
-pub fn SyntaxNode::tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
+pub fn SyntaxNode::direct_tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
   let children = self.cst.children
   let mut i = 0
   let mut pos = self.offset
@@ -470,41 +470,163 @@ pub fn SyntaxNode::contains_error(self : SyntaxNode) -> Bool {
 }
 
 ///|
-/// Push `children` onto `stack` in reverse source order, pairing each with
-/// its absolute offset. Offsets are derived right-to-left from the parent's
-/// exclusive `end`, so no forward prefix-sum pass or temporary array is
-/// needed.
-fn push_positioned_for_dfs(
-  stack : Array[(CstElement, Int32)],
-  children : Array[CstElement],
-  end : Int32,
-) -> Unit {
-  let mut pos = end
-  for i = children.length() - 1; i >= 0; i = i - 1 {
-    let elem = children[i]
-    pos = pos - elem.text_len()
-    stack.push((elem, pos))
+/// True when the optional half-open range `[start, end)` is empty (`start >= end`).
+fn is_empty_range(start : Int32?, end : Int32?) -> Bool {
+  match (start, end) {
+    (Some(s), Some(e)) => s >= e
+    _ => false
   }
 }
 
 ///|
-/// Lazy iterator over every token in this subtree, positioned, in source
-/// order (trivia included). The subtree-deep complement of
-/// `elements()`.
+/// Half-open UTF-16 intersection test for `[elem_start, elem_end)` against
+/// optional bounds `[start, end)` (assuming `!is_empty_range(start, end)`).
 ///
-/// Uses an explicit stack (same approach as `CstElement::iter`) so each
-/// pull is O(1) amortized regardless of tree depth — a recursive
-/// `flat_map` formulation benchmarked 11-25x slower on this hot path.
-pub fn SyntaxNode::all_tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
-  let stack : Array[(CstElement, Int32)] = []
-  push_positioned_for_dfs(stack, self.cst.children, self.end())
+/// - Non-empty elements (`elem_start < elem_end`) intersect when
+///   `elem_end > start` (if given) and `elem_start < end` (if given).
+/// - Zero-length elements (`elem_start == elem_end == p`) intersect when
+///   `start <= p` (if given) and `p < end` (if given).
+fn span_intersects_range(
+  elem_start : Int32,
+  elem_end : Int32,
+  start : Int32?,
+  end : Int32?,
+) -> Bool {
+  let after_start = match start {
+    None => true
+    Some(s) =>
+      if elem_start == elem_end {
+        s <= elem_start
+      } else {
+        elem_end > s
+      }
+  }
+  let before_end = match end {
+    None => true
+    Some(e) => elem_start < e
+  }
+  after_start && before_end
+}
+
+///|
+/// True when descending into `cst` at `node_offset` may yield elements
+/// intersecting `[start, end)`. Runs in O(1): includes right-boundary-touching
+/// nodes (`node_end == start`) because they may hold trailing zero-length
+/// descendants satisfying `start <= p < end`.
+///
+/// Use `span_intersects_range` (not this helper) when deciding whether to
+/// invoke visitor callbacks for `cst` itself.
+fn may_contain_range(
+  cst : CstNode,
+  node_offset : Int32,
+  start : Int32?,
+  end : Int32?,
+) -> Bool {
+  let node_end = node_offset + cst.text_len
+  if span_intersects_range(node_offset, node_end, start, end) {
+    return true
+  }
+  match start {
+    Some(s) =>
+      node_end == s && span_intersects_range(node_end, node_end, start, end)
+    None => false
+  }
+}
+
+///|
+#valtype
+priv struct CursorFrame {
+  children : Array[CstElement]
+  index : Int32
+  offset : Int32
+}
+
+///|
+fn first_child_in_range(
+  cst : CstNode,
+  node_offset : Int32,
+  start : Int32?,
+) -> (Int32, Int32)? {
+  match start {
+    None => if cst.children.is_empty() { None } else { Some((0, node_offset)) }
+    Some(s) => {
+      let local_start = if s <= node_offset { 0 } else { s - node_offset }
+      match cst.child_reaching(local_start) {
+        Some((index, rel_offset)) => Some((index, node_offset + rel_offset))
+        None => None
+      }
+    }
+  }
+}
+
+///|
+fn push_cursor_frame(
+  stack : Array[CursorFrame],
+  cst : CstNode,
+  node_offset : Int32,
+  start : Int32?,
+) -> Unit {
+  match first_child_in_range(cst, node_offset, start) {
+    Some((index, offset)) =>
+      stack.push({ children: cst.children, index, offset, })
+    None => ()
+  }
+}
+
+///|
+/// Lazy iterator over all tokens in this subtree in source order (trivia
+/// included), optionally pruned to the half-open UTF-16 range `[start, end)`.
+///
+/// Uses an explicit `#valtype` cursor stack (`O(depth)` space) and `O(log B)`
+/// per-level subtree pruning via `CstNode::child_reaching` when `start` is
+/// provided.
+///
+/// - Omitting `start` or `end` leaves that side unbounded; omitting both walks
+///   the entire subtree.
+/// - Empty or inverted ranges (`start >= end`) yield no tokens.
+/// - Non-empty tokens intersect when `token.end() > start` and
+///   `token.start() < end` (boundary-touching tokens are excluded).
+/// - Zero-length tokens (`start == end == p`) intersect when `start <= p < end`.
+///   For point/boundary queries at a cursor offset, use `SyntaxNode::token_at`.
+pub fn SyntaxNode::tokens(
+  self : SyntaxNode,
+  start? : Int32,
+  end? : Int32,
+) -> Iter[SyntaxToken] {
+  guard !is_empty_range(start, end) &&
+    may_contain_range(self.cst, self.offset, start, end) else {
+    return Iter::empty()
+  }
+  let stack : Array[CursorFrame] = []
+  push_cursor_frame(stack, self.cst, self.offset, start)
   Iter(() => {
     for ;; {
-      match stack.pop() {
-        None => return None
-        Some((CstElement::Token(t), pos)) => return Some(SyntaxToken(t, pos))
-        Some((CstElement::Node(n), pos)) =>
-          push_positioned_for_dfs(stack, n.children, pos + n.text_len)
+      let top_idx = stack.length() - 1
+      if top_idx < 0 {
+        return None
+      }
+      let frame = stack[top_idx]
+      let past_end = match end {
+        Some(e) => frame.offset >= e
+        None => false
+      }
+      if frame.index >= frame.children.length() || past_end {
+        ignore(stack.pop())
+        continue
+      }
+      let elem = frame.children[frame.index]
+      let elem_start = frame.offset
+      let elem_end = elem_start + elem.text_len()
+      stack[top_idx] = { ..frame, index: frame.index + 1, offset: elem_end, }
+      match elem {
+        CstElement::Token(t) =>
+          if span_intersects_range(elem_start, elem_end, start, end) {
+            return Some(SyntaxToken(t, elem_start))
+          }
+        CstElement::Node(child) =>
+          if may_contain_range(child, elem_start, start, end) {
+            push_cursor_frame(stack, child, elem_start, start)
+          }
       }
     }
   })

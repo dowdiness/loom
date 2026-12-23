@@ -87,7 +87,7 @@ test "TreeBuilder: distinct node kinds token kinds and text stay distinct" {
   let actual = syntax
     .children()
     .map(node => {
-      let token = node.tokens().head().unwrap()
+      let token = node.direct_tokens().head().unwrap()
       (node.kind(), token.kind(), token.text().to_owned())
     })
     .to_array()
@@ -106,7 +106,7 @@ test "TreeBuilder: identical leaves have distinct structural positions" {
   })
   let syntax = SyntaxNode(cst)
   let spans = syntax
-    .all_tokens()
+    .tokens()
     .map(token => (token.start(), token.end()))
     .to_array()
   assert_eq(spans, [(0, 1), (1, 2)])

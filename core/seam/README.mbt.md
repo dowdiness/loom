@@ -40,6 +40,16 @@ test "seam basic usage" {
 - **Incremental reuse**: call `builder.reuse_node(existing_cst)` to splice an unchanged `CstNode` in $O(1)$.
 - **Validated CST lowering**: use `syntax.query_children(kind)` / `query_tokens(kind)` (`ElementQuery`) to enforce exact child cardinality (`expect_one`, `expect_optional`, `expect_many`, `expect_none`), or `syntax.split_by(sep)` for separator-delimited lists.
 
+## Migration Guide (Token & Walk Traversal)
+
+The token traversal APIs are unified across both `CstNode` and `SyntaxNode`:
+
+| Previous API | New API | Note |
+|---|---|---|
+| `node.tokens()` | `node.direct_tokens()` | **Semantic change:** `tokens()` now walks the entire subtree |
+| `node.all_tokens()` | `node.tokens()` | `SyntaxNode` also accepts optional half-open UTF-16 bounds: `syntax.tokens(start?, end?)` |
+| `root.walk(visitor)` | `root.walk(visitor, start?, end?)` | Optional range pruning; `enter_node` and `visit_token` return `WalkControl` |
+
 ## Guides
 
 - [Seam Two-Tree Model](../../docs/architecture/seam-model.md) — invariants, syntax policies, and backing spans vs. structural offsets

@@ -11,7 +11,7 @@ fn expr_span_raw(node : @seam.CstNode) -> String {
   let raw_text = @syntax.SyntaxKind::ExprRawTextToken.to_raw()
   let unterminated = @syntax.SyntaxKind::ExprStringUnterminatedToken.to_raw()
   let buf = StringBuilder()
-  for t in node.tokens() {
+  for t in node.direct_tokens() {
     if t.kind() == raw_text || t.kind() == unterminated {
       buf.write_stringview(t.text())
     }

@@ -40,10 +40,7 @@ test "SyntaxView tracks edits and composes with Derived" {
   let words = parser.view(
     syntax => {
       ReadOnlyArray::from_iter(
-        syntax
-        .all_tokens()
-        .filter(t => t.text().trim() != "")
-        .map(t => t.text()),
+        syntax.tokens().filter(t => t.text().trim() != "").map(t => t.text()),
       )
     },
     label="words",
@@ -79,7 +76,7 @@ test "LastGood retains the last accepted model and reports edit history" {
     guard candidate.diagnostics.is_empty() else { Reject("syntax error") }
     let words = ReadOnlyArray::from_iter(
       candidate.syntax
-      .all_tokens()
+      .tokens()
       .filter(t => t.text().trim() != "")
       .map(t => t.text()),
     )

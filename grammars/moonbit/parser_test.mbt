@@ -33,7 +33,7 @@ fn syntax_token_kind_names(tokens : Iter[@seam.SyntaxToken]) -> Array[String] {
 ///|
 fn root_token_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
-  @seam.SyntaxNode(cst).tokens() |> syntax_token_kind_names
+  @seam.SyntaxNode(cst).direct_tokens() |> syntax_token_kind_names
 }
 
 ///|
@@ -41,7 +41,7 @@ fn first_item_token_kind_names(source : String) -> Array[String] {
   let (cst, _) = @moonbit-example.parse_cst(test_source_id(), source)
   let root = @seam.SyntaxNode(cst)
   match root.children().to_array() {
-    [item, ..] => item.tokens() |> syntax_token_kind_names
+    [item, ..] => item.direct_tokens() |> syntax_token_kind_names
     [] => []
   }
 }
@@ -73,7 +73,7 @@ fn first_item_header_token_kind_names(source : String) -> Array[String] {
   match root.children().to_array() {
     [item, ..] =>
       match item.children().to_array() {
-        [header, ..] => header.tokens() |> syntax_token_kind_names
+        [header, ..] => header.direct_tokens() |> syntax_token_kind_names
         [] => []
       }
     [] => []
@@ -631,7 +631,10 @@ test "skeleton grammar parses nested if expressions" {
                   )
                   inspect(else_kind.to_string(), content="BlockExprNode")
                   // Inner if is inside then_block
-                  inspect(then_block.tokens().count() > 0, content="true")
+                  inspect(
+                    then_block.direct_tokens().count() > 0,
+                    content="true",
+                  )
                 }
                 _ => abort("outer if should have 3 children (cond, then, else)")
               }

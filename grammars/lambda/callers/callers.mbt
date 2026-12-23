@@ -211,7 +211,7 @@ impl @seam.SyntaxVisitor for FactCollector with fn enter_node(self, node) {
           @syntax.SyntaxKind::from_raw(child.kind()) == @syntax.ParamList
         }) {
         Some(param_list) =>
-          for tok in param_list.tokens() {
+          for tok in param_list.direct_tokens() {
             if @syntax.SyntaxKind::from_raw(tok.kind()) == @syntax.IdentToken {
               let name = tok.text().to_owned()
               names.push(name)
@@ -246,7 +246,7 @@ impl @seam.SyntaxVisitor for FactCollector with fn enter_node(self, node) {
         self.enclosing.push((frame_id, self.stack[self.stack.length() - 1].id))
       }
       self.stack.push({ id: frame_id, names, })
-      true
+      @seam.WalkControl::Continue
     }
     @syntax.LetDef => {
       let outer_scope = self.stack[self.stack.length() - 1].id
@@ -266,7 +266,7 @@ impl @seam.SyntaxVisitor for FactCollector with fn enter_node(self, node) {
           })
         None => ()
       }
-      true
+      @seam.WalkControl::Continue
     }
     @syntax.ParamList =>
       match node.parent() {
@@ -274,7 +274,7 @@ impl @seam.SyntaxVisitor for FactCollector with fn enter_node(self, node) {
           @syntax.LetDef => {
           let frame_id = LambdaScope(parent.start(), parent.end())
           let names : Array[String] = []
-          for tok in node.tokens() {
+          for tok in node.direct_tokens() {
             if @syntax.SyntaxKind::from_raw(tok.kind()) == @syntax.IdentToken {
               let name = tok.text().to_owned()
               names.push(name)
@@ -294,9 +294,9 @@ impl @seam.SyntaxVisitor for FactCollector with fn enter_node(self, node) {
             )
           }
           self.stack.push({ id: frame_id, names, })
-          false
+          @seam.WalkControl::SkipChildren
         }
-        _ => true
+        _ => @seam.WalkControl::Continue
       }
     @syntax.VarRef => {
       match node.token(@syntax.IdentToken.to_raw()) {
@@ -312,9 +312,9 @@ impl @seam.SyntaxVisitor for FactCollector with fn enter_node(self, node) {
         }
         None => ()
       }
-      true
+      @seam.WalkControl::Continue
     }
-    _ => true
+    _ => @seam.WalkControl::Continue
   }
 }
 

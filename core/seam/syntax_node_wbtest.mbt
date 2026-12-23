@@ -128,7 +128,7 @@ test "SyntaxNode::elements returns empty iterator for empty node" {
 }
 
 ///|
-test "SyntaxNode::tokens returns only leaf tokens with offsets" {
+test "SyntaxNode::direct_tokens returns only leaf tokens with offsets" {
   let t1 = CstToken::CstToken(RawKind(9), "ab")
   let t2 = CstToken::CstToken(RawKind(10), "cd")
   let inner = CstNode(RawKind(20), [CstElement::Token(t2)])
@@ -137,14 +137,14 @@ test "SyntaxNode::tokens returns only leaf tokens with offsets" {
     CstElement::Node(inner),
   ])
   let sn = SyntaxNode(root)
-  let toks = sn.tokens().to_array()
+  let toks = sn.direct_tokens().to_array()
   inspect(toks.length(), content="1")
   inspect(toks[0].text(), content="ab")
   inspect(toks[0].start(), content="0")
 }
 
 ///|
-test "SyntaxNode::tokens accumulates offset past skipped node" {
+test "SyntaxNode::direct_tokens accumulates offset past skipped node" {
   // Structure: root[ node("cd"), token("ab") ]
   // tokens() skips the node (text_len=2) then yields "ab" at offset 2
   let inner_tok = CstToken::CstToken(RawKind(10), "cd")
@@ -155,7 +155,7 @@ test "SyntaxNode::tokens accumulates offset past skipped node" {
     CstElement::Token(trailing),
   ])
   let sn = SyntaxNode(root)
-  let toks = sn.tokens().to_array()
+  let toks = sn.direct_tokens().to_array()
   inspect(toks.length(), content="1")
   inspect(toks[0].text(), content="ab")
   inspect(toks[0].start(), content="2")
@@ -451,7 +451,7 @@ test "SyntaxNode::first_token: descends into nested node child" {
 }
 
 ///|
-test "SyntaxNode::all_tokens yields all subtree tokens positioned in source order" {
+test "SyntaxNode::tokens yields all subtree tokens positioned in source order" {
   let inner = CstNode(RawKind(3), [
     CstElement::Token(CstToken::CstToken(RawKind(9), "cd")),
   ])
@@ -465,7 +465,7 @@ test "SyntaxNode::all_tokens yields all subtree tokens positioned in source orde
   ])
   let sn = SyntaxNode(root, offset=10)
   let seen = sn
-    .all_tokens()
+    .tokens()
     .map(t => t.text() + "@" + t.start().to_string())
     .collect()
   inspect(seen.join("|"), content="ab@10|cd@12| @14|ef@15")
@@ -900,4 +900,128 @@ test "SyntaxElement::kind returns the contained node or token kind" {
   )
   let kinds = root.elements().map(elem => elem.kind().0).to_array()
   assert_eq(kinds, [20, 9])
+}
+
+///|
+test "SyntaxNode::tokens range bounds, half-unbounded, empty, and extreme values" {
+  // "aa" [0,2), "bbb" [2,5), "cc" [5,7), "ddd" [7,10)
+  let n1 = CstNode(RawKind(1), [
+    CstElement::Token(CstToken(RawKind(10), "aa")),
+    CstElement::Token(CstToken(RawKind(11), "bbb")),
+  ])
+  let n2 = CstNode(RawKind(2), [
+    CstElement::Token(CstToken(RawKind(12), "cc")),
+    CstElement::Token(CstToken(RawKind(13), "ddd")),
+  ])
+  let root = SyntaxNode(
+    CstNode(RawKind(0), [CstElement::Node(n1), CstElement::Node(n2)]),
+  )
+
+  // Empty & inverted ranges
+  inspect(root.tokens(start=3, end=3).count(), content="0")
+  inspect(root.tokens(start=5, end=2).count(), content="0")
+  inspect(root.tokens(start=-5, end=0).count(), content="0")
+  inspect(root.tokens(start=10, end=20).count(), content="0")
+
+  // Exact token boundaries: [2, 5) excludes "aa" (end==2) and "cc" (start==5)
+  assert_eq(
+    root.tokens(start=2, end=5).map(t => t.text().to_owned()).collect(),
+    ["bbb"],
+  )
+
+  // Half-unbounded ranges
+  assert_eq(root.tokens(start=5).map(t => t.text().to_owned()).collect(), [
+    "cc", "ddd",
+  ])
+  assert_eq(root.tokens(end=5).map(t => t.text().to_owned()).collect(), [
+    "aa", "bbb",
+  ])
+
+  // Partial overlap across subtree boundary: [4, 6) intersects "bbb" and "cc"
+  assert_eq(
+    root
+    .tokens(start=4, end=6)
+    .map(t => (t.text().to_owned(), t.start(), t.end()))
+    .collect(),
+    [("bbb", 2, 5), ("cc", 5, 7)],
+  )
+
+  // Extreme Int32 bounds do not overflow
+  assert_eq(
+    root
+    .tokens(start=-2147483648, end=2147483647)
+    .map(t => t.text().to_owned())
+    .collect(),
+    ["aa", "bbb", "cc", "ddd"],
+  )
+
+  // Lazy early exit
+  assert_eq(
+    root.tokens(start=2, end=10).take(1).map(t => t.text().to_owned()).collect(),
+    ["bbb"],
+  )
+}
+
+///|
+test "SyntaxNode::tokens zero-length tokens and partition invariance" {
+  // Tokens: ""@0, "ab"@[0,2), ""@2, "cd"@[2,4), ""@4
+  let root = SyntaxNode(
+    CstNode(RawKind(0), [
+      CstElement::Token(CstToken(RawKind(1), "")),
+      CstElement::Token(CstToken(RawKind(2), "ab")),
+      CstElement::Token(CstToken(RawKind(3), "")),
+      CstElement::Token(CstToken(RawKind(4), "cd")),
+      CstElement::Token(CstToken(RawKind(5), "")),
+    ]),
+  )
+
+  // Unbounded includes all including trailing p=4
+  assert_eq(root.tokens().map(t => t.kind().0).collect(), [1, 2, 3, 4, 5])
+  // start=4 (unbounded end) includes trailing p=4
+  assert_eq(root.tokens(start=4).map(t => t.kind().0).collect(), [5])
+  // [0, 4) includes p=0 and p=2, excludes trailing p=4 (end boundary)
+  assert_eq(root.tokens(start=0, end=4).map(t => t.kind().0).collect(), [
+    1, 2, 3, 4,
+  ])
+  // [0, 5) includes trailing p=4 because 0 <= 4 < 5
+  assert_eq(root.tokens(start=0, end=5).map(t => t.kind().0).collect(), [
+    1, 2, 3, 4, 5,
+  ])
+
+  // Partition [0, 2) + [2, 4): zero-length token at 2 appears exactly once (in [2, 4))
+  assert_eq(root.tokens(start=0, end=2).map(t => t.kind().0).collect(), [1, 2])
+  assert_eq(root.tokens(start=2, end=4).map(t => t.kind().0).collect(), [3, 4])
+
+  // Zero-length root node [0, 0)
+  let zw_root = SyntaxNode(
+    CstNode(RawKind(0), [CstElement::Token(CstToken(RawKind(9), ""))]),
+  )
+  assert_eq(zw_root.tokens().map(t => t.kind().0).collect(), [9])
+  assert_eq(zw_root.tokens(start=0, end=1).map(t => t.kind().0).collect(), [9])
+  assert_eq(zw_root.tokens(start=1, end=2).count(), 0)
+}
+
+///|
+test "SyntaxNode::tokens non-zero root offset and wide child_ends node" {
+  // 12 children (> 8 threshold to exercise child_ends binary search)
+  let children : Array[CstElement] = [
+    for i in 0..<12 => {
+      CstElement::Node(
+        CstNode(RawKind(10 + i), [
+          CstElement::Token(CstToken(RawKind(100 + i), "xx")),
+        ]),
+      )
+    }
+  ]
+  let root = SyntaxNode(CstNode(RawKind(0), children), offset=100)
+  let got = root
+    .tokens(start=107, end=113)
+    .map(t => (t.kind().0, t.start(), t.end()))
+    .collect()
+  assert_eq(got, [
+    (103, 106, 108),
+    (104, 108, 110),
+    (105, 110, 112),
+    (106, 112, 114),
+  ])
 }

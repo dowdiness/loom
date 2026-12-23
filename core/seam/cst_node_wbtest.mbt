@@ -160,7 +160,7 @@ test "CstNode::first_token: returns first token in source order" {
     None => inspect("none", content=" ")
   }
   // Trivia filtering composes with all_tokens().find_first(...)
-  let non_trivia = cst.all_tokens().find_first(t => t.kind != RawKind(11))
+  let non_trivia = cst.tokens().find_first(t => t.kind != RawKind(11))
   assert_eq(non_trivia.map(t => t.text().to_owned()), Some("x"))
 }
 
@@ -182,7 +182,7 @@ test "CstNode::first_token: returns None for empty node" {
 }
 
 ///|
-test "CstNode::all_tokens yields all subtree tokens in source order" {
+test "CstNode::tokens yields all subtree tokens in source order" {
   let a = CstToken::CstToken(RawKind(1), "a")
   let b = CstToken::CstToken(RawKind(2), "b")
   let c = CstToken::CstToken(RawKind(3), "c")
@@ -191,7 +191,7 @@ test "CstNode::all_tokens yields all subtree tokens in source order" {
     CstElement::Node(inner),
     CstElement::Token(c),
   ])
-  let texts = outer.all_tokens().map(t => t.text().to_owned()).to_array()
+  let texts = outer.tokens().map(t => t.text().to_owned()).to_array()
   assert_eq(texts, ["a", "b", "c"])
 }
 
@@ -246,7 +246,7 @@ test "CstNode green-tree query helpers" {
   assert_eq(parent.nth_child(2), Some(c))
   assert_eq(parent.nth_child(3), None)
 
-  assert_eq(parent.tokens().to_array(), [ws, plus, ws])
+  assert_eq(parent.direct_tokens().to_array(), [ws, plus, ws])
 
   assert_eq(parent.child(RawKind(10)), Some(a))
   assert_eq(parent.child(RawKind(11)), Some(b))
