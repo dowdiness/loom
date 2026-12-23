@@ -157,7 +157,7 @@ pub impl Show for SyntaxElement
 #derive(@debug.Debug)
 type SyntaxNode
 pub fn SyntaxNode::SyntaxNode(CstNode, offset? : Int32) -> Self
-pub fn SyntaxNode::all_tokens(Self) -> Iter[SyntaxToken]
+pub fn SyntaxNode::all_tokens(Self, start? : Int32, end? : Int32) -> Iter[SyntaxToken]
 pub fn SyntaxNode::ancestors(Self) -> Iter[Self]
 pub fn[K : ToRawKind] SyntaxNode::child(Self, K) -> Self?
 pub fn SyntaxNode::children(Self) -> Iter[Self]
@@ -183,10 +183,8 @@ pub fn SyntaxNode::tight_span(Self) -> (Int32, Int32)
 pub fn[K : ToRawKind] SyntaxNode::token(Self, K) -> SyntaxToken?
 pub fn SyntaxNode::token_at(Self, Int32) -> TokenAtOffset
 pub fn SyntaxNode::tokens(Self) -> Iter[SyntaxToken]
-pub fn SyntaxNode::tokens_in_range(Self, start~ : Int32, end~ : Int32) -> Iter[SyntaxToken]
 pub fn[K : ToRawKind] SyntaxNode::tokens_of(Self, K) -> Iter[SyntaxToken]
-pub fn[V : SyntaxVisitor] SyntaxNode::walk(Self, V) -> Unit
-pub fn[V : SyntaxVisitor] SyntaxNode::walk_range(Self, start~ : Int32, end~ : Int32, V) -> Unit
+pub fn[V : SyntaxVisitor] SyntaxNode::walk(Self, V, start? : Int32, end? : Int32) -> Unit
 pub impl Eq for SyntaxNode
 pub impl Hash for SyntaxNode
 pub impl Show for SyntaxNode
@@ -237,6 +235,13 @@ pub fn TreeBuilder::reuse_node(Self, CstNode) -> Unit raise TreeBuilderError
 pub fn[K : ToRawKind] TreeBuilder::start_node(Self, K) -> Unit
 pub fn[K : ToRawKind] TreeBuilder::token(Self, K, StringView) -> Unit
 
+#derive(Eq, @debug.Debug)
+pub(all) enum WalkControl {
+  Continue
+  SkipChildren
+  Stop
+}
+
 // Type aliases
 
 // Traits
@@ -266,7 +271,7 @@ pub(open) trait IsTrivia {
 }
 
 pub(open) trait SyntaxVisitor {
-  fn enter_node(Self, SyntaxNode) -> Bool = _
+  fn enter_node(Self, SyntaxNode) -> WalkControl = _
   fn exit_node(Self, SyntaxNode) -> Unit = _
   fn visit_token(Self, SyntaxToken) -> Unit = _
 }
