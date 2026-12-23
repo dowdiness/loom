@@ -95,19 +95,19 @@ fn delimiter_plan_edit_fixture() -> (String, String, TestEdit) {
 fn delimiter_plan_new_parser(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @loom_reactive.Parser {
-  @loom_reactive.Parser(source, @cst.language, source_id~)
+) -> @loom.Parser {
+  @loom.Parser(source, @cst.language, source_id~)
 }
 
 ///|
 fn delimiter_plan_parser_ir(
   source_id : @diagnostic.SourceId,
-  parser : @loom_reactive.Parser,
+  parser : @loom.Parser,
 ) -> Node {
   from_syntax(
     source_id,
-    parser.syntax_tree().read_or_abort(),
-    diagnostics=parser.diagnostics().read_or_abort(),
+    parser.snapshot().syntax,
+    diagnostics=parser.snapshot().diagnostics,
   )
 }
 
@@ -115,20 +115,20 @@ fn delimiter_plan_parser_ir(
 fn assert_delimiter_plan_parser_matches_fresh(
   source_id : @diagnostic.SourceId,
   label : String,
-  parser : @loom_reactive.Parser,
+  parser : @loom.Parser,
   source : String,
 ) -> Unit raise {
   let fresh = delimiter_plan_new_parser(source_id, source)
-  guard parser.source().read_or_abort() == source else {
+  guard parser.snapshot().source == source else {
     fail("unexpected delimiter-plan source: " + label)
   }
   assert_eq(
-    parser.syntax_tree().read_or_abort(),
-    fresh.syntax_tree().read_or_abort(),
+    parser.snapshot().syntax,
+    fresh.snapshot().syntax,
   )
   assert_eq(
-    parser.diagnostics().read_or_abort(),
-    fresh.diagnostics().read_or_abort(),
+    parser.snapshot().diagnostics,
+    fresh.snapshot().diagnostics,
   )
   assert_eq(
     delimiter_plan_parser_ir(source_id, parser),
@@ -287,11 +287,11 @@ test "delimiter prototype: representative incremental edit and restore" (
   )
   let (source, edited, edit) = delimiter_plan_edit_fixture()
   let parser = delimiter_plan_new_parser(source_id, source)
-  ignore(parser.syntax_tree().read_or_abort())
+  ignore(parser.snapshot().syntax)
   b.bench(() => {
     apply_test_edit(parser, edit, edited)
-    b.keep(parser.syntax_tree().read_or_abort())
+    b.keep(parser.snapshot().syntax)
     apply_test_edit(parser, edit, source)
-    b.keep(parser.syntax_tree().read_or_abort())
+    b.keep(parser.snapshot().syntax)
   })
 }

@@ -47,35 +47,43 @@ fn bench_atomic_multi_edit(
   let (forward, backward) = atomic_multi_edit_benchmark_pair(
     source, block_count, edit_count,
   )
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId(source_id),
   )
-  parser.apply_changes(forward) catch {
-    _ => abort("atomic multi-edit benchmark preflight forward failed")
-  }
-  if parser.state().read_or_abort().reuse_count == 0 {
+  ignore(
+    parser.apply_changes(forward) catch {
+      _ => abort("atomic multi-edit benchmark preflight forward failed")
+    },
+  )
+  if parser.snapshot().reuse_count == 0 {
     abort("atomic multi-edit benchmark expected incremental reuse on forward")
   }
-  parser.apply_changes(backward) catch {
-    _ => abort("atomic multi-edit benchmark preflight backward failed")
-  }
-  if parser.state().read_or_abort().reuse_count == 0 {
+  ignore(
+    parser.apply_changes(backward) catch {
+      _ => abort("atomic multi-edit benchmark preflight backward failed")
+    },
+  )
+  if parser.snapshot().reuse_count == 0 {
     abort("atomic multi-edit benchmark expected incremental reuse on backward")
   }
   let mut forward_next = true
   b.bench(() => {
     if forward_next {
-      parser.apply_changes(forward) catch {
-        _ => abort("atomic multi-edit benchmark forward failed")
-      }
+      ignore(
+        parser.apply_changes(forward) catch {
+          _ => abort("atomic multi-edit benchmark forward failed")
+        },
+      )
     } else {
-      parser.apply_changes(backward) catch {
-        _ => abort("atomic multi-edit benchmark backward failed")
-      }
+      ignore(
+        parser.apply_changes(backward) catch {
+          _ => abort("atomic multi-edit benchmark backward failed")
+        },
+      )
     }
-    b.keep(parser.syntax_tree().read_or_abort())
+    b.keep(parser.snapshot().syntax)
     forward_next = !forward_next
   })
 }

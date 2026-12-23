@@ -25,13 +25,13 @@ fn assert_delimiter_incremental_projection_parity(
     source_id, label, source, edit, updated,
   )
 
-  let incremental = @loom_reactive.Parser(source, @cst.language, source_id~)
+  let incremental = @loom.Parser(source, @cst.language, source_id~)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @loom_reactive.Parser(updated, @cst.language, source_id~)
-  let incremental_syntax = incremental.syntax_tree().read_or_abort()
-  let fresh_syntax = fresh.syntax_tree().read_or_abort()
-  let incremental_diagnostics = incremental.diagnostics().read_or_abort()
-  let fresh_diagnostics = fresh.diagnostics().read_or_abort()
+  let fresh = @loom.Parser(updated, @cst.language, source_id~)
+  let incremental_syntax = incremental.snapshot().syntax
+  let fresh_syntax = fresh.snapshot().syntax
+  let incremental_diagnostics = incremental.snapshot().diagnostics
+  let fresh_diagnostics = fresh.snapshot().diagnostics
   let incremental_block = parser_block_ast(incremental)
   let fresh_block = parser_block_ast(fresh)
   let incremental_ir = @ir.from_syntax(
@@ -72,13 +72,12 @@ fn assert_delimiter_incremental_projection_parity(
     )
   }
 
-  let role_parser = @loom_reactive.Parser(source, @cst.language, source_id~)
-  let role_view = role_parser.view(@roles.project, label="markdown_role_spans")
-  defer role_view.detach()
+  let role_parser = @loom.Parser(source, @cst.language, source_id~)
   apply_test_edit(role_parser, edit, updated)
-  guard role_view.value() == fresh_roles else {
+  guard @roles.project(role_parser.snapshot().syntax) == fresh_roles else {
     fail(
-      "expected live delimiter role view to match a fresh projection: " + label,
+      "expected incremental delimiter role projection to match a fresh projection: " +
+      label,
     )
   }
 }

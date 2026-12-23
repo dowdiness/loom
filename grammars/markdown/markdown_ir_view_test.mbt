@@ -387,10 +387,10 @@ test "MarkdownIR CodeBlockKind tracks fence closure across incremental edits" {
     "markdown-code-block-closure-incremental",
   )
   let initial = "```mbt\nlet x = 1\n"
-  let parser = @loom_reactive.Parser(initial, @cst.language, source_id~)
-  let updates = @markdown.DocumentUpdates(parser)
+  let parser = @loom.Parser(initial, @cst.language, source_id~)
+  let updates = @markdown.DocumentUpdates()
 
-  let doc0 = updates.document_update().document()
+  let doc0 = updates.update(parser.snapshot()).document()
   match doc0.root().children() {
     [block] =>
       assert_true(
@@ -413,8 +413,8 @@ test "MarkdownIR CodeBlockKind tracks fence closure across incremental edits" {
       },
     ],
   )
-  parser.apply_changes(close_changes)
-  let doc1 = updates.document_update().document()
+  ignore(parser.apply_changes(close_changes))
+  let doc1 = updates.update(parser.snapshot()).document()
   match doc1.root().children() {
     [block] =>
       assert_true(
@@ -438,8 +438,8 @@ test "MarkdownIR CodeBlockKind tracks fence closure across incremental edits" {
       },
     ],
   )
-  parser.apply_changes(reopen_changes)
-  let doc2 = updates.document_update().document()
+  ignore(parser.apply_changes(reopen_changes))
+  let doc2 = updates.update(parser.snapshot()).document()
   match doc2.root().children() {
     [block] =>
       assert_true(

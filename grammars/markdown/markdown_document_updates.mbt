@@ -7,13 +7,13 @@ priv struct CachedDocumentUpdate {
 }
 
 ///|
-/// Parser-bound producer of canonical Markdown document updates.
+/// Stateful producer of canonical Markdown document updates from parse snapshots.
 ///
 /// The producer retains exactly one semantic baseline. It reports only safe
 /// position-independent matches to its direct previous result and never
-/// allocates renderer keys. The caller owns and mutates the `Parser`.
+/// allocates renderer keys. Callers supply snapshots from any parser
+/// (`@loom.Parser`, `@loom_reactive.Parser`, or `parse_once`).
 pub struct DocumentUpdates {
-  priv parser : @loom_reactive.Parser
   priv updater : @ir.IncrementalUpdater
   priv domain : Ref[Unit]
   priv mut next_sequence : Int32
@@ -22,16 +22,14 @@ pub struct DocumentUpdates {
 }
 
 ///|
-/// Attach document-update production to a caller-owned syntax parser.
+/// Create a document-update producer with fixed Markdown extensions.
 ///
-/// Extensions are fixed for the producer lifetime. A replacement producer has
-/// a distinct update domain even when it observes the same parser and source.
+/// Extensions are fixed for the producer lifetime. Each producer has a
+/// distinct update domain so `PreviousUpdate` tokens cannot cross lifetimes.
 pub fn DocumentUpdates::DocumentUpdates(
-  parser : @loom_reactive.Parser,
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> DocumentUpdates {
   {
-    parser,
     updater: @ir.IncrementalUpdater(extensions~),
     domain: Ref::Ref(()),
     next_sequence: 0,
@@ -41,16 +39,15 @@ pub fn DocumentUpdates::DocumentUpdates(
 }
 
 ///|
-/// Produce the canonical document and safe matches for the parser's current
-/// snapshot.
+/// Produce the canonical document and safe matches for `snapshot`.
 ///
 /// The completed update is built before the sole retained baseline and update
 /// sequence advance. Repeated calls therefore create distinct direct-previous
-/// positions even when the parser source has not changed.
-pub fn DocumentUpdates::document_update(
+/// positions even when the snapshot has not changed.
+pub fn DocumentUpdates::update(
   self : DocumentUpdates,
+  snapshot : @loom.ParseSnapshot,
 ) -> DocumentUpdate {
-  let snapshot = self.parser.state().read_or_abort()
   match self.cached {
     Some(cached) if physical_equal(cached.snapshot, snapshot) &&
       snapshot.diagnostics.is_empty() => {

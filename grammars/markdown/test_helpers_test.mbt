@@ -61,15 +61,17 @@ fn test_edit_to_changes(
 ///|
 #warnings("-unused_value")
 fn apply_test_edit(
-  parser : @loom_reactive.Parser,
+  parser : @loom.Parser,
   edit : TestEdit,
   new_source : String,
 ) -> Unit {
   let old_source = parser.snapshot().source
   let changes = test_edit_to_changes(old_source, edit, new_source)
-  parser.apply_changes(changes) catch {
-    e => abort("apply_changes failed: " + @debug.to_string(e))
-  }
+  ignore(
+    parser.apply_changes(changes) catch {
+      e => abort("apply_changes failed: " + @debug.to_string(e))
+    },
+  )
 }
 
 ///|
@@ -88,8 +90,8 @@ fn apply_imperative_test_edit(
 
 ///|
 #warnings("-unused_value")
-fn parser_block_ast(parser : @loom_reactive.Parser) -> @ir.Node {
-  let snap = parser.state().read_or_abort()
+fn parser_block_ast(parser : @loom.Parser) -> @ir.Node {
+  let snap = parser.snapshot()
   @ir.from_syntax_snapshot(snap)
 }
 

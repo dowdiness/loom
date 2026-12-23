@@ -43,16 +43,8 @@ test "interleaved reactive parsers stay independent across edits" {
   let source_id_b = @diagnostic.SourceId("markdown-session-b")
   let source_a = session_test_source(16, "  ")
   let source_b = session_test_source(16, "    ")
-  let parser_a = @loom_reactive.Parser(
-    source_a,
-    @cst.language,
-    source_id=source_id_a,
-  )
-  let parser_b = @loom_reactive.Parser(
-    source_b,
-    @cst.language,
-    source_id=source_id_b,
-  )
+  let parser_a = @loom.Parser(source_a, @cst.language, source_id=source_id_a)
+  let parser_b = @loom.Parser(source_b, @cst.language, source_id=source_id_b)
   let code_a = source_a.find("code_8").unwrap()
   let code_b = source_b.find("code_8").unwrap()
   let inserted = "x_"
@@ -72,24 +64,10 @@ test "interleaved reactive parsers stay independent across edits" {
     TestEdit::insert(code_b, inserted.length()),
     edited_b,
   )
-  let fresh_a = @loom_reactive.Parser(
-    edited_a,
-    @cst.language,
-    source_id=source_id_a,
-  )
-  let fresh_b = @loom_reactive.Parser(
-    edited_b,
-    @cst.language,
-    source_id=source_id_b,
-  )
-  assert_eq(
-    parser_a.syntax_tree().read_or_abort(),
-    fresh_a.syntax_tree().read_or_abort(),
-  )
-  assert_eq(
-    parser_b.syntax_tree().read_or_abort(),
-    fresh_b.syntax_tree().read_or_abort(),
-  )
+  let fresh_a = @loom.Parser(edited_a, @cst.language, source_id=source_id_a)
+  let fresh_b = @loom.Parser(edited_b, @cst.language, source_id=source_id_b)
+  assert_eq(parser_a.snapshot().syntax, fresh_a.snapshot().syntax)
+  assert_eq(parser_b.snapshot().syntax, fresh_b.snapshot().syntax)
   apply_test_edit(
     parser_a,
     TestEdit::delete(code_a, code_a + inserted.length()),
@@ -100,24 +78,18 @@ test "interleaved reactive parsers stay independent across edits" {
     TestEdit::delete(code_b, code_b + inserted.length()),
     source_b,
   )
-  let restored_fresh_a = @loom_reactive.Parser(
+  let restored_fresh_a = @loom.Parser(
     source_a,
     @cst.language,
     source_id=source_id_a,
   )
-  let restored_fresh_b = @loom_reactive.Parser(
+  let restored_fresh_b = @loom.Parser(
     source_b,
     @cst.language,
     source_id=source_id_b,
   )
-  assert_eq(
-    parser_a.syntax_tree().read_or_abort(),
-    restored_fresh_a.syntax_tree().read_or_abort(),
-  )
-  assert_eq(
-    parser_b.syntax_tree().read_or_abort(),
-    restored_fresh_b.syntax_tree().read_or_abort(),
-  )
+  assert_eq(parser_a.snapshot().syntax, restored_fresh_a.snapshot().syntax)
+  assert_eq(parser_b.snapshot().syntax, restored_fresh_b.snapshot().syntax)
   assert_eq(parser_block_ast(parser_a), parser_block_ast(restored_fresh_a))
   assert_eq(parser_block_ast(parser_b), parser_block_ast(restored_fresh_b))
 }

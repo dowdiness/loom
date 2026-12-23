@@ -80,6 +80,7 @@ PURE_GRAMMAR_MODS=(
   "grammars/html"
   "grammars/json"
   "grammars/jsx"
+  "grammars/markdown"
   "grammars/moonbit"
 )
 for mod in "${PURE_GRAMMAR_MODS[@]}"; do
