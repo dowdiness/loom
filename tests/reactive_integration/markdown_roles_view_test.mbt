@@ -1,4 +1,11 @@
 ///|
+fn markdown_test_observations(
+  spans : ArrayView[@roles.RoleSpan],
+) -> Array[(@roles.Role, Int32, Int32)] {
+  spans.map(span => (span.role(), span.start(), span.end()))
+}
+
+///|
 test "markdown role view matches pure initial projection" {
   let source_id = @diagnostic.SourceId("markdown-role-view-initial")
   let source = "# Hello\n"
@@ -17,12 +24,19 @@ test "markdown role view updates after syntax parser edit" {
   let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   let roles = parser.view(@roles.project, label="markdown_role_spans")
   defer roles.detach()
-  apply_test_edit(parser, TestEdit(2, 5, 5), updated)
-  let fresh_parser = @loom_reactive.Parser(
-    updated,
-    @cst.language,
-    source_id~,
+  try! parser.apply_changes(
+    try! @text_change.ChangeSet::without_source(
+      old_length=parser.snapshot().source.length(),
+      edits=[
+        @text_change.Edit::{
+          start: 2,
+          end: 7,
+          text: updated.unsafe_view(start=2, end=7).to_owned(),
+        },
+      ],
+    ),
   )
+  let fresh_parser = @loom_reactive.Parser(updated, @cst.language, source_id~)
   let expected = @roles.project(fresh_parser.syntax_tree().read_or_abort())
   assert_eq(roles.value(), expected)
 }
@@ -75,12 +89,19 @@ test "markdown role view leaves diagnostics parser-owned" {
   ignore(roles.value())
   ignore(@roles.export_json(roles.value()))
   assert_eq(parser.diagnostics().read_or_abort().format(), before)
-  apply_test_edit(parser, TestEdit(2, 8, 7), updated)
-  let fresh_parser = @loom_reactive.Parser(
-    updated,
-    @cst.language,
-    source_id~,
+  try! parser.apply_changes(
+    try! @text_change.ChangeSet::without_source(
+      old_length=parser.snapshot().source.length(),
+      edits=[
+        @text_change.Edit::{
+          start: 2,
+          end: 10,
+          text: updated.unsafe_view(start=2, end=9).to_owned(),
+        },
+      ],
+    ),
   )
+  let fresh_parser = @loom_reactive.Parser(updated, @cst.language, source_id~)
   assert_eq(
     parser.diagnostics().read_or_abort().format(),
     fresh_parser.diagnostics().read_or_abort().format(),

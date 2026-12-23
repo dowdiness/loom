@@ -342,29 +342,26 @@ test "nested blockquote stack: incremental edit and restore match fresh parse" {
     edit, edited, @cst.language,
   )
   assert_true(reuse_count > 0)
-  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
+  let parser = @loom.Parser(source, @cst.language, source_id~)
   apply_test_edit(parser, edit, edited)
-  let edited_fresh = @loom_reactive.Parser(edited, @cst.language, source_id~)
+  let edited_fresh = @loom.Parser(edited, @cst.language, source_id~)
   assert_eq(
-    parser.syntax_tree().read_or_abort().cst_node(),
-    edited_fresh.syntax_tree().read_or_abort().cst_node(),
+    parser.snapshot().syntax.cst_node(),
+    edited_fresh.snapshot().syntax.cst_node(),
   )
-  assert_eq(
-    parser.diagnostics().read_or_abort(),
-    edited_fresh.diagnostics().read_or_abort(),
-  )
+  assert_eq(parser.snapshot().diagnostics, edited_fresh.snapshot().diagnostics)
   assert_eq(parser_block_ast(parser), parser_block_ast(edited_fresh))
 
   apply_test_edit(parser, edit, source)
-  let restored_fresh = @loom_reactive.Parser(source, @cst.language, source_id~)
+  let restored_fresh = @loom.Parser(source, @cst.language, source_id~)
   assert_eq(
-    parser.syntax_tree().read_or_abort().cst_node(),
-    restored_fresh.syntax_tree().read_or_abort().cst_node(),
+    parser.snapshot().syntax.cst_node(),
+    restored_fresh.snapshot().syntax.cst_node(),
   )
   assert_eq(
-    parser.diagnostics().read_or_abort(),
-    restored_fresh.diagnostics().read_or_abort(),
+    parser.snapshot().diagnostics,
+    restored_fresh.snapshot().diagnostics,
   )
   assert_eq(parser_block_ast(parser), parser_block_ast(restored_fresh))
-  assert_eq(parser.syntax_tree().read_or_abort().text(), source)
+  assert_eq(parser.snapshot().syntax.text(), source)
 }

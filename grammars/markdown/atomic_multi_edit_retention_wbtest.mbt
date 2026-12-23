@@ -29,7 +29,7 @@ test "atomic multi-edit does not retain prior roots across 5000 batches" {
   let (forward, backward) = atomic_multi_edit_benchmark_pair(
     source, block_count, edit_count,
   )
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("atomic-multi-edit-retention"),
@@ -38,15 +38,19 @@ test "atomic multi-edit does not retain prior roots across 5000 batches" {
   let mut checkpoint_heap = 0
   for iteration in 0..<5000 {
     if forward_next {
-      parser.apply_changes(forward) catch {
-        _ => abort("atomic multi-edit retention forward update failed")
-      }
+      ignore(
+        parser.apply_changes(forward) catch {
+          _ => abort("atomic multi-edit retention forward update failed")
+        },
+      )
     } else {
-      parser.apply_changes(backward) catch {
-        _ => abort("atomic multi-edit retention backward update failed")
-      }
+      ignore(
+        parser.apply_changes(backward) catch {
+          _ => abort("atomic multi-edit retention backward update failed")
+        },
+      )
     }
-    assert_true(parser.state().read_or_abort().reuse_count > 0)
+    assert_true(parser.snapshot().reuse_count > 0)
     forward_next = !forward_next
     if (iteration + 1) % 100 == 0 {
       atomic_retention_collect()
@@ -62,5 +66,5 @@ test "atomic multi-edit does not retain prior roots across 5000 batches" {
   let final_heap = atomic_retention_heap_used()
   // Allow runtime and test-runner noise while rejecting linear old-root growth.
   assert_true(final_heap <= checkpoint_heap + 16 * 1024 * 1024)
-  ignore(parser.syntax_tree().read_or_abort())
+  ignore(parser.snapshot().syntax)
 }

@@ -121,18 +121,18 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
     "> - plain\\\n>   next\n", "> - plain\n>   next\n> - second\n",
   ]
   for source in sources {
-    let parser = @loom_reactive.Parser(
+    let parser = @loom.Parser(
       source,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown"),
     )
-    let attachment = @markdown.DocumentUpdates(parser)
+    let attachment = @markdown.DocumentUpdates()
     let direct = @markdown.parse(source).root()
-    assert_eq(attachment.document_update().document().root(), direct)
+    assert_eq(attachment.update(parser.snapshot()).document().root(), direct)
     let shifted = "prefix\n\n" + source
     apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
     assert_eq(
-      attachment.document_update().document().root(),
+      attachment.update(parser.snapshot()).document().root(),
       @markdown.parse(shifted).root(),
     )
   }
@@ -144,14 +144,14 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
 /// validated change set, so the edit evidence and the text cannot drift.
 test "quoted list continuation tracks indentation edits" {
   let source = "> - plain\n>   next\n"
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown"),
   )
-  let attachment = @markdown.DocumentUpdates(parser)
+  let attachment = @markdown.DocumentUpdates()
   assert_eq(
-    attachment.document_update().document().root(),
+    attachment.update(parser.snapshot()).document().root(),
     @markdown.parse(source).root(),
   )
   // Continuation indent 2 -> 3 columns.
@@ -161,9 +161,9 @@ test "quoted list continuation tracks indentation edits" {
   )
   let wider = widen.apply(source)
   assert_eq(wider, "> - plain\n>    next\n")
-  parser.apply_changes(widen)
+  ignore(parser.apply_changes(widen))
   assert_eq(
-    attachment.document_update().document().root(),
+    attachment.update(parser.snapshot()).document().root(),
     @markdown.parse(wider).root(),
   )
   // Continuation indent 3 -> 1 columns (still a lazy continuation line).
@@ -173,9 +173,9 @@ test "quoted list continuation tracks indentation edits" {
   )
   let narrower = narrow.apply(wider)
   assert_eq(narrower, "> - plain\n>  next\n")
-  parser.apply_changes(narrow)
+  ignore(parser.apply_changes(narrow))
   assert_eq(
-    attachment.document_update().document().root(),
+    attachment.update(parser.snapshot()).document().root(),
     @markdown.parse(narrower).root(),
   )
   // Continuation indent back to 2 columns.
@@ -185,9 +185,9 @@ test "quoted list continuation tracks indentation edits" {
   )
   let restored = restore.apply(narrower)
   assert_eq(restored, source)
-  parser.apply_changes(restore)
+  ignore(parser.apply_changes(restore))
   assert_eq(
-    attachment.document_update().document().root(),
+    attachment.update(parser.snapshot()).document().root(),
     @markdown.parse(source).root(),
   )
 }
@@ -196,14 +196,14 @@ test "quoted list continuation tracks indentation edits" {
 /// Exercise the incremental edit API separately from validated atomic changes.
 test "quoted list continuation tracks apply_edit indentation changes" {
   let source = "> - plain\n>   next\n"
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown"),
   )
-  let attachment = @markdown.DocumentUpdates(parser)
+  let attachment = @markdown.DocumentUpdates()
   assert_eq(
-    attachment.document_update().document().root(),
+    attachment.update(parser.snapshot()).document().root(),
     @markdown.parse(source).root(),
   )
   // Insert one space at 12: continuation indent 2 -> 3 columns.
@@ -211,7 +211,7 @@ test "quoted list continuation tracks apply_edit indentation changes" {
   assert_eq(wider, "> - plain\n>    next\n")
   apply_test_edit(parser, TestEdit(12, 0, 1), wider)
   assert_eq(
-    attachment.document_update().document().root(),
+    attachment.update(parser.snapshot()).document().root(),
     @markdown.parse(wider).root(),
   )
   // Delete two spaces at 12: continuation indent 3 -> 1 columns.
@@ -219,7 +219,7 @@ test "quoted list continuation tracks apply_edit indentation changes" {
   assert_eq(narrower, "> - plain\n>  next\n")
   apply_test_edit(parser, TestEdit(12, 2, 0), narrower)
   assert_eq(
-    attachment.document_update().document().root(),
+    attachment.update(parser.snapshot()).document().root(),
     @markdown.parse(narrower).root(),
   )
   // Insert one space at 12: continuation indent 1 -> 2 columns.
@@ -227,7 +227,7 @@ test "quoted list continuation tracks apply_edit indentation changes" {
   assert_eq(restored, source)
   apply_test_edit(parser, TestEdit(12, 0, 1), restored)
   assert_eq(
-    attachment.document_update().document().root(),
+    attachment.update(parser.snapshot()).document().root(),
     @markdown.parse(source).root(),
   )
 }

@@ -4,8 +4,8 @@ fn reference_candidate_semantics_ir(
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> @ir.Node raise {
   let source_id = @diagnostic.SourceId("markdown-reference-candidate-semantics")
-  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
-  let snapshot = parser.state().read_or_abort()
+  let parser = @loom.Parser(source, @cst.language, source_id~)
+  let snapshot = parser.snapshot()
   assert_eq(snapshot.source_id, source_id)
   let from_snapshot = @ir.from_syntax_snapshot(snapshot, extensions~)
   let from_syntax = @ir.from_syntax(
@@ -93,18 +93,18 @@ test "container whitespace has identical source origins in fresh and keyed IR" {
     "> > - [label]\n> >   next\n\n[label]: /url\n", "- first\n\n    [label]\n\n[label]: /url\n",
   ]
   for source in sources {
-    let parser = @loom_reactive.Parser(
+    let parser = @loom.Parser(
       source,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown"),
     )
-    let attachment = @markdown.DocumentUpdates(parser)
+    let attachment = @markdown.DocumentUpdates()
     let direct = @markdown.parse(source).root()
-    assert_eq(attachment.document_update().document().root(), direct)
+    assert_eq(attachment.update(parser.snapshot()).document().root(), direct)
     let shifted = "prefix\n\n" + source
     apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
     assert_eq(
-      attachment.document_update().document().root(),
+      attachment.update(parser.snapshot()).document().root(),
       @markdown.parse(shifted).root(),
     )
   }
@@ -139,13 +139,13 @@ test "list inline sequences complete references and images" {
   for (source, expected_html) in cases {
     let direct = @markdown.parse(source).root()
     assert_eq(@ir.to_html(direct), expected_html)
-    let parser = @loom_reactive.Parser(
+    let parser = @loom.Parser(
       source,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown"),
     )
-    let attachment = @markdown.DocumentUpdates(parser)
-    assert_eq(attachment.document_update().document().root(), direct)
+    let attachment = @markdown.DocumentUpdates()
+    assert_eq(attachment.update(parser.snapshot()).document().root(), direct)
   }
 }
 
@@ -158,17 +158,17 @@ test "definition-only list content keeps its source anchor in keyed lowering" {
   assert_eq(paragraph.origin().end, 2)
   assert_true(paragraph.content_origin() is None)
   assert_true(paragraph.children().is_empty())
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown"),
   )
-  let attachment = @markdown.DocumentUpdates(parser)
-  assert_eq(attachment.document_update().document().root(), direct)
+  let attachment = @markdown.DocumentUpdates()
+  assert_eq(attachment.update(parser.snapshot()).document().root(), direct)
   let shifted = "prefix\n\n" + source
   apply_test_edit(parser, TestEdit(0, 0, 8), shifted)
   assert_eq(
-    attachment.document_update().document().root(),
+    attachment.update(parser.snapshot()).document().root(),
     @markdown.parse(shifted).root(),
   )
 }
@@ -183,18 +183,18 @@ test "container references survive definition removal and restoration without ch
     let definition = "[label]: /url\n"
     let initial = block + definition
     let changed = block + "[label]: /new\n"
-    let parser = @loom_reactive.Parser(
+    let parser = @loom.Parser(
       initial,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown"),
     )
-    let attachment = @markdown.DocumentUpdates(parser)
-    let original = attachment.document_update().document().root()
+    let attachment = @markdown.DocumentUpdates()
+    let original = attachment.update(parser.snapshot()).document().root()
     assert_eq(original, @markdown.parse(initial).root())
     let original_html = @ir.to_html(original)
     assert_true(original_html.contains("/url"))
     apply_test_edit(parser, TestEdit(block.length() + 9, 4, 4), changed)
-    let updated = attachment.document_update().document().root()
+    let updated = attachment.update(parser.snapshot()).document().root()
     assert_eq(updated, @markdown.parse(changed).root())
     let updated_html = @ir.to_html(updated)
     assert_true(updated_html.contains("/new"))
@@ -204,7 +204,7 @@ test "container references survive definition removal and restoration without ch
       TestEdit(block.length(), definition.length(), 0),
       block,
     )
-    let missing = attachment.document_update().document().root()
+    let missing = attachment.update(parser.snapshot()).document().root()
     assert_eq(missing, @markdown.parse(block).root())
     let missing_html = @ir.to_html(missing)
     assert_true(missing_html.contains("[label]"))
@@ -214,7 +214,7 @@ test "container references survive definition removal and restoration without ch
       TestEdit(block.length(), 0, definition.length()),
       initial,
     )
-    assert_eq(attachment.document_update().document().root(), original)
+    assert_eq(attachment.update(parser.snapshot()).document().root(), original)
     assert_eq(@ir.to_html(original), original_html)
     assert_eq(@ir.to_html(updated), updated_html)
   }
@@ -237,14 +237,14 @@ test "paragraph and heading whitespace precedes deferred reference completion" {
     ),
   ]
   for (source, expected_html) in cases {
-    let parser = @loom_reactive.Parser(
+    let parser = @loom.Parser(
       source,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown"),
     )
-    let attachment = @markdown.DocumentUpdates(parser)
+    let attachment = @markdown.DocumentUpdates()
     let direct = @markdown.parse(source).root()
     assert_eq(@ir.to_html(direct), expected_html)
-    assert_eq(attachment.document_update().document().root(), direct)
+    assert_eq(attachment.update(parser.snapshot()).document().root(), direct)
   }
 }

@@ -2,8 +2,8 @@
 fn markdown_document_test_parser(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @loom_reactive.Parser {
-  @loom_reactive.Parser(source, @cst.language, source_id~)
+) -> @loom.Parser {
+  @loom.Parser(source, @cst.language, source_id~)
 }
 
 ///|
@@ -572,11 +572,11 @@ test "MarkdownSemanticAttachment source_document tracks parser snapshots" {
     "markdown-semantic-attachment-source-document",
   )
   let parser = markdown_document_test_parser(source_id, "first\n")
-  let attachment = @markdown.DocumentUpdates(parser)
-  let first = attachment.document_update().document()
+  let attachment = @markdown.DocumentUpdates()
+  let first = attachment.update(parser.snapshot()).document()
   assert_eq(first.source(), "first\n")
-  parser.replace_source("second\n")
-  let second = attachment.document_update().document()
+  ignore(parser.replace_source("second\n"))
+  let second = attachment.update(parser.snapshot()).document()
   assert_eq(second.source(), "second\n")
   assert_eq(first.source(), "first\n")
   let first_read = first
@@ -701,8 +701,8 @@ test "MarkdownDocumentUpdates agrees with fresh parse across task-marker toggles
   let unchecked_source = "- [ ] [label]\n\n[label]: /url\n"
   let uppercase_source = "- [X] [label]\n\n[label]: /url\n"
   let literal_source = "- [y] [label]\n\n[label]: /url\n"
-  let parser = @loom_reactive.Parser(checked_source, @cst.language, source_id~)
-  let updates = @markdown.DocumentUpdates(parser, extensions~)
+  let parser = @loom.Parser(checked_source, @cst.language, source_id~)
+  let updates = @markdown.DocumentUpdates(extensions~)
   let steps = [
     (checked_source, Some(true)),
     (unchecked_source, Some(false)),
@@ -715,7 +715,7 @@ test "MarkdownDocumentUpdates agrees with fresh parse across task-marker toggles
     if index > 0 {
       apply_test_edit(parser, TestEdit::replace(3, 4, 4), source)
     }
-    let update = updates.document_update()
+    let update = updates.update(parser.snapshot())
     let fresh = @markdown.parse(source, source_id~, extensions~)
     assert_eq(update.document().root(), fresh.root())
     let states : Array[Bool?] = []

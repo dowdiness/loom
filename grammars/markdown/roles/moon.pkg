@@ -5,7 +5,7 @@ import {
 
 import {
   "dowdiness/diagnostic",
-  "dowdiness/loom_reactive",
+  "dowdiness/loom",
   "dowdiness/markdown/cst",
   "dowdiness/text_change",
   "moonbitlang/core/debug",

@@ -538,7 +538,7 @@ fn benchmark_delimiter_performance_incremental_cycle(
       fixture.new_len,
       fixture.edited,
     )
-    b.keep(parser.syntax_tree().read_or_abort())
+    b.keep(parser.snapshot().syntax)
     delimiter_performance_apply_edit(
       parser,
       fixture.edit_start,
@@ -546,7 +546,7 @@ fn benchmark_delimiter_performance_incremental_cycle(
       fixture.old_len,
       fixture.source,
     )
-    b.keep(parser.syntax_tree().read_or_abort())
+    b.keep(parser.snapshot().syntax)
   })
 }
 

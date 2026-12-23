@@ -1,16 +1,16 @@
 ///|
 fn assert_inline_angle_parser_matches_fresh(
   source_id : @diagnostic.SourceId,
-  parser : @loom_reactive.Parser,
+  parser : @loom.Parser,
   source : String,
   expected_html : String,
 ) -> Unit raise {
-  let fresh = @loom_reactive.Parser(source, @cst.language, source_id~)
-  assert_eq(parser.source().read_or_abort(), source)
-  let syntax = parser.syntax_tree().read_or_abort()
-  let fresh_syntax = fresh.syntax_tree().read_or_abort()
-  let diagnostics = parser.diagnostics().read_or_abort()
-  let fresh_diagnostics = fresh.diagnostics().read_or_abort()
+  let fresh = @loom.Parser(source, @cst.language, source_id~)
+  assert_eq(parser.snapshot().source, source)
+  let syntax = parser.snapshot().syntax
+  let fresh_syntax = fresh.snapshot().syntax
+  let diagnostics = parser.snapshot().diagnostics
+  let fresh_diagnostics = fresh.snapshot().diagnostics
   assert_eq(syntax, fresh_syntax)
   assert_eq(diagnostics, fresh_diagnostics)
   assert_eq(parser_block_ast(parser), parser_block_ast(fresh))
@@ -42,7 +42,7 @@ fn assert_inline_angle_incremental_parity(
       source_id, label, source, edit, updated,
     ),
   )
-  let incremental = @loom_reactive.Parser(source, @cst.language, source_id~)
+  let incremental = @loom.Parser(source, @cst.language, source_id~)
   apply_test_edit(incremental, edit, updated)
   assert_inline_angle_parser_matches_fresh(
     source_id, incremental, updated, expected_html,
@@ -165,7 +165,7 @@ test "CommonMark example 91 edits and restores match fresh parsing" {
   let fixture = commonmark_html_fixture_case_by_example(91).unwrap()
   let source = fixture.source
   let expected = fixture.expected_html
-  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
+  let parser = @loom.Parser(source, @cst.language, source_id~)
   assert_inline_angle_parser_matches_fresh(source_id, parser, source, expected)
 
   guard source.find("\n---\nof dashes") is Some(anchor_start) else {
@@ -210,19 +210,11 @@ test "inline angle index invalidation is isolated across parser sessions" {
   let source_id_a = @diagnostic.SourceId("markdown-inline-angle-session-a")
   let source_a = "x <!--open\n"
   let updated_a = "x <!--open-->\n"
-  let parser_a = @loom_reactive.Parser(
-    source_a,
-    @cst.language,
-    source_id=source_id_a,
-  )
+  let parser_a = @loom.Parser(source_a, @cst.language, source_id=source_id_a)
   let source_id_b = @diagnostic.SourceId("markdown-inline-angle-session-b")
   let source_b = "x <?pi?>\n"
   let updated_b = "x <?pi\n"
-  let parser_b = @loom_reactive.Parser(
-    source_b,
-    @cst.language,
-    source_id=source_id_b,
-  )
+  let parser_b = @loom.Parser(source_b, @cst.language, source_id=source_id_b)
   apply_test_edit(
     parser_a,
     TestEdit::insert("x <!--open".length(), "-->".length()),
@@ -233,46 +225,32 @@ test "inline angle index invalidation is isolated across parser sessions" {
     TestEdit("x <?pi".length(), "?>".length(), 0),
     updated_b,
   )
-  let fresh_a = @loom_reactive.Parser(
-    updated_a,
-    @cst.language,
-    source_id=source_id_a,
-  )
-  let fresh_b = @loom_reactive.Parser(
-    updated_b,
-    @cst.language,
-    source_id=source_id_b,
-  )
-  assert_eq(
-    parser_a.syntax_tree().read_or_abort(),
-    fresh_a.syntax_tree().read_or_abort(),
-  )
-  assert_eq(
-    parser_b.syntax_tree().read_or_abort(),
-    fresh_b.syntax_tree().read_or_abort(),
-  )
+  let fresh_a = @loom.Parser(updated_a, @cst.language, source_id=source_id_a)
+  let fresh_b = @loom.Parser(updated_b, @cst.language, source_id=source_id_b)
+  assert_eq(parser_a.snapshot().syntax, fresh_a.snapshot().syntax)
+  assert_eq(parser_b.snapshot().syntax, fresh_b.snapshot().syntax)
   assert_eq(
     @ir.from_syntax(
       source_id_a,
-      parser_a.syntax_tree().read_or_abort(),
-      diagnostics=parser_a.diagnostics().read_or_abort(),
+      parser_a.snapshot().syntax,
+      diagnostics=parser_a.snapshot().diagnostics,
     ),
     @ir.from_syntax(
       source_id_a,
-      fresh_a.syntax_tree().read_or_abort(),
-      diagnostics=fresh_a.diagnostics().read_or_abort(),
+      fresh_a.snapshot().syntax,
+      diagnostics=fresh_a.snapshot().diagnostics,
     ),
   )
   assert_eq(
     @ir.from_syntax(
       source_id_b,
-      parser_b.syntax_tree().read_or_abort(),
-      diagnostics=parser_b.diagnostics().read_or_abort(),
+      parser_b.snapshot().syntax,
+      diagnostics=parser_b.snapshot().diagnostics,
     ),
     @ir.from_syntax(
       source_id_b,
-      fresh_b.syntax_tree().read_or_abort(),
-      diagnostics=fresh_b.diagnostics().read_or_abort(),
+      fresh_b.snapshot().syntax,
+      diagnostics=fresh_b.snapshot().diagnostics,
     ),
   )
 }

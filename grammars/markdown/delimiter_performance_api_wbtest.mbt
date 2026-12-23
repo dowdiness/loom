@@ -24,8 +24,8 @@ fn delimiter_performance_source_id(
 fn delimiter_performance_new_syntax_parser(
   source_identity : String,
   source : String,
-) -> @loom_reactive.Parser {
-  @loom_reactive.Parser(
+) -> @loom.Parser {
+  @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId(source_identity),
@@ -34,7 +34,7 @@ fn delimiter_performance_new_syntax_parser(
 
 ///|
 fn delimiter_performance_apply_edit(
-  parser : @loom_reactive.Parser,
+  parser : @loom.Parser,
   start : Int32,
   old_len : Int32,
   new_len : Int32,
@@ -47,19 +47,18 @@ fn delimiter_performance_apply_edit(
 fn delimiter_performance_assert_matches_fresh(
   source_identity : String,
   label : String,
-  parser : @loom_reactive.Parser,
+  parser : @loom.Parser,
   source : String,
 ) -> Unit raise {
   let fresh = delimiter_performance_new_syntax_parser(source_identity, source)
-  guard parser.source().read_or_abort() == source else {
+  guard parser.snapshot().source == source else {
     fail("unexpected incremental source: " + label)
   }
-  guard parser.syntax_tree().read_or_abort() ==
-    fresh.syntax_tree().read_or_abort() else {
+  guard parser.snapshot().syntax == fresh.snapshot().syntax else {
     fail("incremental syntax differs from a fresh parse: " + label)
   }
-  guard parser.diagnostics().read_or_abort().format() ==
-    fresh.diagnostics().read_or_abort().format() else {
+  guard parser.snapshot().diagnostics.format() ==
+    fresh.snapshot().diagnostics.format() else {
     fail("incremental diagnostics differ from a fresh parse: " + label)
   }
 }

@@ -9,32 +9,29 @@ fn assert_block_container_incremental_parity(
   updated : String,
 ) -> Int32 raise {
   let source_id = @diagnostic.SourceId("markdown-block-container-decision-core")
-  let incremental = @loom_reactive.Parser(source, @cst.language, source_id~)
+  let incremental = @loom.Parser(source, @cst.language, source_id~)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @loom_reactive.Parser(updated, @cst.language, source_id~)
-  let incremental_syntax = incremental.syntax_tree().read_or_abort()
-  let fresh_syntax = fresh.syntax_tree().read_or_abort()
+  let fresh = @loom.Parser(updated, @cst.language, source_id~)
+  let incremental_syntax = incremental.snapshot().syntax
+  let fresh_syntax = fresh.snapshot().syntax
   let (direct_cst, direct_diagnostics) = @cst.parse(source_id, updated)
   let direct_syntax = @seam.SyntaxNode(direct_cst)
   assert_eq(incremental_syntax.cst_node(), direct_cst)
   assert_eq(fresh_syntax.cst_node(), direct_cst)
   assert_eq(@roles.project(incremental_syntax), @roles.project(fresh_syntax))
   assert_eq(@roles.project(fresh_syntax), @roles.project(direct_syntax))
-  assert_eq(
-    incremental.diagnostics().read_or_abort(),
-    fresh.diagnostics().read_or_abort(),
-  )
-  assert_eq(fresh.diagnostics().read_or_abort(), direct_diagnostics)
+  assert_eq(incremental.snapshot().diagnostics, fresh.snapshot().diagnostics)
+  assert_eq(fresh.snapshot().diagnostics, direct_diagnostics)
   assert_eq(parser_block_ast(incremental), parser_block_ast(fresh))
   let incremental_ir = @ir.from_syntax(
     source_id,
     incremental_syntax,
-    diagnostics=incremental.diagnostics().read_or_abort(),
+    diagnostics=incremental.snapshot().diagnostics,
   )
   let fresh_ir = @ir.from_syntax(
     source_id,
     fresh_syntax,
-    diagnostics=fresh.diagnostics().read_or_abort(),
+    diagnostics=fresh.snapshot().diagnostics,
   )
   let direct_ir = @ir.from_syntax(
     source_id,
@@ -157,13 +154,13 @@ test "block container core: indentation boundary edits preserve fresh parser and
     if case.assert_nonlocal_reparse {
       inspect(reuse_count != 1, content="true")
     }
-    let parser = @loom_reactive.Parser(case.source, @cst.language, source_id~)
+    let parser = @loom.Parser(case.source, @cst.language, source_id~)
     apply_test_edit(parser, case.edit, case.updated)
-    let syntax = parser.syntax_tree().read_or_abort()
+    let syntax = parser.snapshot().syntax
     let ir = @ir.from_syntax(
       source_id,
       syntax,
-      diagnostics=parser.diagnostics().read_or_abort(),
+      diagnostics=parser.snapshot().diagnostics,
     )
     assert_eq(@ir.to_html(ir), case.expected_html)
   }

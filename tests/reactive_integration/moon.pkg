@@ -6,6 +6,8 @@ import {
   "dowdiness/loom",
   "dowdiness/loom/projection",
   "dowdiness/loom_reactive",
+  "dowdiness/markdown/roles",
+  "dowdiness/markdown/cst",
   "dowdiness/seam",
   "dowdiness/text_change",
 } for "test"

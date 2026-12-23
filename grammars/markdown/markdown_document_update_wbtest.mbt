@@ -20,11 +20,11 @@ fn document_update_match_indexes(
 
 ///|
 fn assert_document_update_matches_direct(
-  parser : @loom_reactive.Parser,
+  parser : @loom.Parser,
   update : DocumentUpdate,
   extensions : @ir.Extensions,
 ) -> Unit raise {
-  let snapshot = parser.state().read_or_abort()
+  let snapshot = parser.snapshot()
   let direct = @ir.from_syntax_snapshot(snapshot, extensions~)
   assert_eq(update.document().root(), direct)
   assert_eq(update.top_level_blocks().length(), direct.children().length())
@@ -33,23 +33,23 @@ fn assert_document_update_matches_direct(
 ///|
 test "document updates gate matches by the accepted direct previous update" {
   let source = "Alpha.\n\nBeta.\n"
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("document-update-gating"),
   )
-  let updates = DocumentUpdates(parser)
+  let updates = DocumentUpdates()
 
-  let initial = updates.document_update()
+  let initial = updates.update(parser.snapshot())
   assert_eq(document_update_match_indexes(initial, None), [None, None])
 
-  let repeated = updates.document_update()
+  let repeated = updates.update(parser.snapshot())
   assert_eq(
     document_update_match_indexes(repeated, Some(initial.as_previous())),
     [Some(0), Some(1)],
   )
 
-  let skipped = updates.document_update()
+  let skipped = updates.update(parser.snapshot())
   assert_eq(
     document_update_match_indexes(skipped, Some(initial.as_previous())),
     [None, None],
@@ -63,18 +63,18 @@ test "document updates gate matches by the accepted direct previous update" {
 ///|
 test "document updates expose only unchanged direct-previous blocks" {
   let source = "Alpha.\n\nBeta.\n\nGamma.\n"
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("document-update-local-edit"),
   )
-  let updates = DocumentUpdates(parser)
-  let initial = updates.document_update()
+  let updates = DocumentUpdates()
+  let initial = updates.update(parser.snapshot())
 
   let beta = source.find("Beta").unwrap()
   let changed = document_update_replace(source, beta, 1, "Z")
   apply_test_edit(parser, TestEdit::replace(beta, beta + 1, beta + 1), changed)
-  let update = updates.document_update()
+  let update = updates.update(parser.snapshot())
   assert_document_update_matches_direct(parser, update, @ir.Extensions::none())
   assert_eq(
     document_update_match_indexes(update, Some(initial.as_previous())),
@@ -86,18 +86,18 @@ test "document updates expose only unchanged direct-previous blocks" {
 ///|
 test "document updates reject a previous update from another producer" {
   let source = "Alpha.\n\nBeta.\n"
-  let first_parser = @loom_reactive.Parser(
+  let first_parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("document-update-first-producer"),
   )
-  let first = DocumentUpdates(first_parser).document_update()
-  let replacement_parser = @loom_reactive.Parser(
+  let first = DocumentUpdates().update(first_parser.snapshot())
+  let replacement_parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("document-update-replacement-producer"),
   )
-  let replacement = DocumentUpdates(replacement_parser).document_update()
+  let replacement = DocumentUpdates().update(replacement_parser.snapshot())
   assert_eq(
     document_update_match_indexes(replacement, Some(first.as_previous())),
     [None, None],
@@ -107,13 +107,13 @@ test "document updates reject a previous update from another producer" {
 ///|
 test "document updates hide matches for insert delete move and definitions" {
   let source = "[ref]: /a\n\nAlpha [x][ref].\n\nBeta.\n"
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("document-update-fallbacks"),
   )
-  let updates = DocumentUpdates(parser)
-  let initial = updates.document_update()
+  let updates = DocumentUpdates()
+  let initial = updates.update(parser.snapshot())
 
   let insertion = source.find("Beta").unwrap()
   let inserted_text = "Inserted.\n\n"
@@ -125,7 +125,7 @@ test "document updates hide matches for insert delete move and definitions" {
     TestEdit::insert(insertion, inserted_text.length()),
     inserted_source,
   )
-  let inserted = updates.document_update()
+  let inserted = updates.update(parser.snapshot())
   assert_eq(
     document_update_match_indexes(inserted, Some(initial.as_previous())),
     [None, None, None],
@@ -136,7 +136,7 @@ test "document updates hide matches for insert delete move and definitions" {
     TestEdit::delete(insertion, insertion + inserted_text.length()),
     source,
   )
-  let deleted = updates.document_update()
+  let deleted = updates.update(parser.snapshot())
   assert_eq(
     document_update_match_indexes(deleted, Some(inserted.as_previous())),
     [None, None],
@@ -149,7 +149,7 @@ test "document updates hide matches for insert delete move and definitions" {
     TestEdit::replace(definition, definition + 1, definition + 1),
     changed_definition,
   )
-  let definition_update = updates.document_update()
+  let definition_update = updates.update(parser.snapshot())
   assert_eq(
     document_update_match_indexes(
       definition_update,
@@ -163,13 +163,13 @@ test "document updates hide matches for insert delete move and definitions" {
 test "document updates preserve task semantics and recover after fallback" {
   let source = "- [ ] first task\n\nParagraph alpha.\n\nTail omega.\n"
   let extensions = @ir.Extensions::task_list()
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("document-update-task-list"),
   )
-  let updates = DocumentUpdates(parser, extensions~)
-  let initial = updates.document_update()
+  let updates = DocumentUpdates(extensions~)
+  let initial = updates.update(parser.snapshot())
   assert_document_update_matches_direct(parser, initial, extensions)
 
   let task_position = source.find("[ ]").unwrap() + 1
@@ -179,7 +179,7 @@ test "document updates preserve task semantics and recover after fallback" {
     TestEdit::replace(task_position, task_position + 1, task_position + 1),
     checked_source,
   )
-  let checked = updates.document_update()
+  let checked = updates.update(parser.snapshot())
   assert_document_update_matches_direct(parser, checked, extensions)
   assert_eq(
     document_update_match_indexes(checked, Some(initial.as_previous())),
@@ -191,7 +191,7 @@ test "document updates preserve task semantics and recover after fallback" {
     checked_source, tail, 0, "```\n",
   )
   apply_test_edit(parser, TestEdit::insert(tail, 4), recovered_source)
-  let recovered = updates.document_update()
+  let recovered = updates.update(parser.snapshot())
   assert_document_update_matches_direct(parser, recovered, extensions)
   assert_eq(
     document_update_match_indexes(recovered, Some(checked.as_previous())),
@@ -202,20 +202,20 @@ test "document updates preserve task semantics and recover after fallback" {
 ///|
 test "document updates fail closed for moves and duplicate block content" {
   let source = "Same.\n\nMiddle.\n\nSame.\n"
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("document-update-move"),
   )
-  let updates = DocumentUpdates(parser)
-  let initial = updates.document_update()
+  let updates = DocumentUpdates()
+  let initial = updates.update(parser.snapshot())
   let moved_source = "Same.\n\nSame.\n\nMiddle.\n"
   apply_test_edit(
     parser,
     TestEdit::replace(0, source.length(), moved_source.length()),
     moved_source,
   )
-  let moved = updates.document_update()
+  let moved = updates.update(parser.snapshot())
   assert_eq(document_update_match_indexes(moved, Some(initial.as_previous())), [
     None,
     None,
@@ -226,13 +226,13 @@ test "document updates fail closed for moves and duplicate block content" {
 ///|
 test "document updates hide matches while diagnostics are present" {
   let source = "Alpha.\n\nBeta.\n"
-  let parser = @loom_reactive.Parser(
+  let parser = @loom.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("document-update-diagnostics"),
   )
-  let updates = DocumentUpdates(parser)
-  let initial = updates.document_update()
+  let updates = DocumentUpdates()
+  let initial = updates.update(parser.snapshot())
   // With immutable DiagnosticSet, a parser with diagnostics is created via a language that reports one.
   let diag_lang : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
     lexer=@lexer.new(),
@@ -253,15 +253,15 @@ test "document updates hide matches while diagnostics are present" {
       }
     },
   )
-  let diag_parser = @loom_reactive.Parser(
+  let diag_parser = @loom.Parser(
     source,
     diag_lang,
     source_id=@diagnostic.SourceId("document-update-diagnostics"),
   )
-  let diag_updates = DocumentUpdates(diag_parser)
-  let diag_initial = diag_updates.document_update()
-  diag_parser.replace_source(source + "!")
-  let dirty = diag_updates.document_update()
+  let diag_updates = DocumentUpdates()
+  let diag_initial = diag_updates.update(diag_parser.snapshot())
+  ignore(diag_parser.replace_source(source + "!"))
+  let dirty = diag_updates.update(diag_parser.snapshot())
   assert_eq(
     document_update_match_indexes(dirty, Some(diag_initial.as_previous())),
     [None, None],
@@ -273,8 +273,8 @@ test "document updates hide matches while diagnostics are present" {
 test "document update nodes belong only to their update document" {
   let source = "Alpha.\n\nBeta.\n"
   let source_id = @diagnostic.SourceId("document-update-node-membership")
-  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
-  let update = DocumentUpdates(parser).document_update()
+  let parser = @loom.Parser(source, @cst.language, source_id~)
+  let update = DocumentUpdates().update(parser.snapshot())
   let document = update.document()
   let node = update.top_level_blocks()[0].node
   assert_true(document.source_span(node) is Some(_))
