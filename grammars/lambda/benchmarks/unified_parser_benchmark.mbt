@@ -1,4 +1,4 @@
-// ReactiveParser benchmarks: signal/derived publish overhead on top of
+// Parser benchmarks: signal/derived publish overhead on top of
 // the incremental engine, replace_source, and apply_changes reuse path.
 // Run with: moon bench --release
 
@@ -10,7 +10,7 @@ fn unified_parser_benchmark_source_id() -> @diagnostic.SourceId {
 ///|
 test "parser: cold - new + derive_ast" (b : @bench.T) {
   b.bench(fn() {
-    let parser = @reactive.ReactiveParser(
+    let parser = @loom_reactive.Parser(
       "(f, x) => if f x then x + 1 else x - 1",
       @lambda.lambda_language,
       source_id=unified_parser_benchmark_source_id(),
@@ -22,7 +22,7 @@ test "parser: cold - new + derive_ast" (b : @bench.T) {
 
 ///|
 test "parser: warm - ast read with no source change" (b : @bench.T) {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "(f, x) => if f x then x + 1 else x - 1",
     @lambda.lambda_language,
     source_id=unified_parser_benchmark_source_id(),
@@ -34,7 +34,7 @@ test "parser: warm - ast read with no source change" (b : @bench.T) {
 
 ///|
 test "parser: full recompute - replace_source + ast" (b : @bench.T) {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "(f, x) => if f x then x + 1 else x - 1",
     @lambda.lambda_language,
     source_id=unified_parser_benchmark_source_id(),
@@ -53,7 +53,7 @@ test "parser: full recompute - replace_source + ast" (b : @bench.T) {
 ///|
 test "parser: apply_changes - single char flip in nested lambda" (b : @bench.T) {
   let s1 = "(f, x) => if f x then x + 1 else x - 1"
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     s1,
     @lambda.lambda_language,
     source_id=unified_parser_benchmark_source_id(),
@@ -87,9 +87,9 @@ test "parity: Parser apply_changes - let init edit" (b : @bench.T) {
 }
 
 ///|
-test "parity: ReactiveParser apply_changes - let init edit" (b : @bench.T) {
+test "parity: loom_reactive.Parser apply_changes - let init edit" (b : @bench.T) {
   b.bench(fn() {
-    let parser = @reactive.ReactiveParser(
+    let parser = @loom_reactive.Parser(
       "let x = 1\ny",
       @lambda.lambda_language,
       source_id=unified_parser_benchmark_source_id(),
@@ -103,7 +103,7 @@ test "parity: ReactiveParser apply_changes - let init edit" (b : @bench.T) {
 
 ///|
 test "parser: diagnostics - valid <-> malformed cycle" (b : @bench.T) {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "(x) => x",
     @lambda.lambda_language,
     source_id=unified_parser_benchmark_source_id(),

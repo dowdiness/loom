@@ -77,13 +77,13 @@ A match index is returned only when the previous update came directly from the s
 
 ### Direct `@loom` Integration
 
-Use `@cst.language` (`dowdiness/markdown/cst`) with `@loom.Parser` or `@reactive.ReactiveParser` directly:
+Use `@cst.language` (`dowdiness/markdown/cst`) with `@loom.Parser` or `@loom_reactive.Parser` directly:
 
 ```mbt check
 ///|
 test "grammar integration: reactive parser" {
   let source_id = @diagnostic.SourceId("markdown-readme-reactive")
-  let parser = @reactive.ReactiveParser("# Hello\n", @cst.language, source_id~)
+  let parser = @loom_reactive.Parser("# Hello\n", @cst.language, source_id~)
   parser.replace_source("## World\n")
   let doc = @markdown.DocumentUpdates(parser).document_update().document()
   assert_eq(doc.html(), "<h2>World</h2>\n")
@@ -98,7 +98,7 @@ test "grammar integration: reactive parser" {
 ///|
 test "editor role spans: live syntax view and export JSON" {
   let source_id = @diagnostic.SourceId("markdown-readme-role-spans")
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "[text](page_(C).html)\n",
     @cst.language,
     source_id~,

@@ -13,8 +13,8 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
-- Breaking: extracted `dowdiness/loom/reactive` (`core/loom/reactive`) into a standalone module `dowdiness/loom_reactive` (`core/reactive`) so `dowdiness/loom` and pure grammar modules (`dowdiness/json`, `dowdiness/jsx`, etc.) no longer pull `dowdiness/incr` (or its transitive `moonbitlang/quickcheck` dependency) into their module dependency graph (#1056).
-  - Migration: add `"dowdiness/loom_reactive@0.1.0"` to `moon.mod` and replace `"dowdiness/loom/reactive"` in `moon.pkg` with `"dowdiness/loom_reactive"` (or `"dowdiness/loom_reactive" @reactive` to keep `@reactive.*` call sites unchanged).
+- Breaking: extracted `dowdiness/loom/reactive` (`core/loom/reactive`) into a standalone module `dowdiness/loom_reactive` (`core/reactive`) and renamed `ReactiveParser` to `@loom_reactive.Parser`, so `dowdiness/loom` and pure grammar modules (`dowdiness/json`, `dowdiness/jsx`, etc.) no longer pull `dowdiness/incr` (or its transitive `moonbitlang/quickcheck` dependency) into their module dependency graph (#1056).
+  - Migration: add `"dowdiness/loom_reactive@0.1.0"` to `moon.mod`, replace `"dowdiness/loom/reactive"` in `moon.pkg` with `"dowdiness/loom_reactive"`, and update `@reactive.ReactiveParser` / `@reactive.*` references to `@loom_reactive.Parser` / `@loom_reactive.*`.
 
 - Breaking: in the Lambda grammar, an empty block `{}` is a Unit-valued block
   rather than an error. The parser no longer reports "Empty block expression";

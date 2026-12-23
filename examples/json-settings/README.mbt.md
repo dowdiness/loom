@@ -14,15 +14,15 @@ three rules the grammar cannot —
 ## What this example demonstrates
 
 - **Parser-owned semantic layer.** `LiveSettings` attaches one analyzer
-  to `@reactive.ReactiveParser` with `keep_last_good`. The analyzer receives a
-  `@reactive.Candidate`: the new `@loom.ParseSnapshot`, the last accepted
-  model, and the `@reactive.EditHistory` between them. It gates on parser
+  to `@loom_reactive.Parser` with `keep_last_good`. The analyzer receives a
+  `@loom_reactive.Candidate`: the new `@loom.ParseSnapshot`, the last accepted
+  model, and the `@loom_reactive.EditHistory` between them. It gates on parser
   diagnostics, runs the real settings projection, and returns one complete
   accepted model or a language-owned rejection. It never reparses or mutates
   retained state.
 - **Eager settlement.** The parser re-analyzes on every `apply_changes` or
   `replace_source`, before publishing the new snapshot. The facade therefore
-  only reads `@reactive.LastGood::snapshot()`. It needs no settle call, cache, or
+  only reads `@loom_reactive.LastGood::snapshot()`. It needs no settle call, cache, or
   parallel tracker. `SettingsState` is a view of that one state.
 - **Stable identity across edits.** Each accepted model owns an immutable
   `@projection.IdentityBaseline`.

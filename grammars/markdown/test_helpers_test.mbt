@@ -61,7 +61,7 @@ fn test_edit_to_changes(
 ///|
 #warnings("-unused_value")
 fn apply_test_edit(
-  parser : @reactive.ReactiveParser,
+  parser : @loom_reactive.Parser,
   edit : TestEdit,
   new_source : String,
 ) -> Unit {
@@ -88,7 +88,7 @@ fn apply_imperative_test_edit(
 
 ///|
 #warnings("-unused_value")
-fn parser_block_ast(parser : @reactive.ReactiveParser) -> @ir.Node {
+fn parser_block_ast(parser : @loom_reactive.Parser) -> @ir.Node {
   let snap = parser.state().read_or_abort()
   @ir.from_syntax_snapshot(snap)
 }

@@ -1,7 +1,7 @@
 // Reactive parser + type checker integration for the lambda calculus.
 
 ///|
-/// A bidirectional type-checker attached to a `ReactiveParser`.
+/// A bidirectional type-checker attached to a `Parser`.
 pub(all) struct TypecheckAttachment {
   scope : @incr.Scope
   result : @incr.Derived[@typecheck.ModuleTypeResult]
@@ -24,10 +24,8 @@ pub fn TypecheckAttachment::dispose(self : TypecheckAttachment) -> Unit {
 }
 
 ///|
-/// Attach the bidirectional type checker to a lambda `ReactiveParser`.
-pub fn attach_typecheck(
-  parser : @reactive.ReactiveParser,
-) -> TypecheckAttachment {
+/// Attach the bidirectional type checker to a lambda `Parser`.
+pub fn attach_typecheck(parser : @loom_reactive.Parser) -> TypecheckAttachment {
   let rt = parser.runtime()
   let scope = @incr.Scope::new(rt)
   let typed_derived = scope.derived(

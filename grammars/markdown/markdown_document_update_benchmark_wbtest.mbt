@@ -25,7 +25,7 @@ fn benchmark_document_update_cycle(
   initial : String,
   operations : Array[(TestEdit, String)],
 ) -> Unit {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     initial,
     @cst.language,
     source_id=@diagnostic.SourceId("document-update-benchmark"),

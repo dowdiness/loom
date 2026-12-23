@@ -2,7 +2,7 @@
 test "incremental: reactive parser derive_ast tracks edits" {
   let source_id = @diagnostic.SourceId("json-incremental-reactive-ast")
   let source = "{\"a\": 1, \"b\": [true, null]}"
-  let parser = @reactive.ReactiveParser(source, @json.json_language, source_id~)
+  let parser = @loom_reactive.Parser(source, @json.json_language, source_id~)
   let ast = parser.derive_ast(@json.json_fold_node)
   inspect(ast.read_or_abort().to_string().contains("1"), content="true")
   let changes = try! @text_change.ChangeSet::without_source(
@@ -17,7 +17,7 @@ test "incremental: reactive parser derive_ast tracks edits" {
 test "incremental: reactive derive_ast backdates on trivia and no-op edits" {
   let source_id = @diagnostic.SourceId("json-reactive-backdate")
   let source = "{\"a\": 1, \"b\": [true, null]}"
-  let parser = @reactive.ReactiveParser(source, @json.json_language, source_id~)
+  let parser = @loom_reactive.Parser(source, @json.json_language, source_id~)
   let mut fold_calls = 0
   let ast = parser.derive_ast(fn(node, recurse) {
     fold_calls += 1

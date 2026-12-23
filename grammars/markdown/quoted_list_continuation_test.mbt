@@ -121,7 +121,7 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
     "> - plain\\\n>   next\n", "> - plain\n>   next\n> - second\n",
   ]
   for source in sources {
-    let parser = @reactive.ReactiveParser(
+    let parser = @loom_reactive.Parser(
       source,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown"),
@@ -144,7 +144,7 @@ test "quoted list continuation agrees across fresh and keyed lowering" {
 /// validated change set, so the edit evidence and the text cannot drift.
 test "quoted list continuation tracks indentation edits" {
   let source = "> - plain\n>   next\n"
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown"),
@@ -196,7 +196,7 @@ test "quoted list continuation tracks indentation edits" {
 /// Exercise the incremental edit API separately from validated atomic changes.
 test "quoted list continuation tracks apply_edit indentation changes" {
   let source = "> - plain\n>   next\n"
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown"),

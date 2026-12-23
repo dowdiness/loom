@@ -2,8 +2,8 @@
 fn markdown_document_test_parser(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @reactive.ReactiveParser {
-  @reactive.ReactiveParser(source, @cst.language, source_id~)
+) -> @loom_reactive.Parser {
+  @loom_reactive.Parser(source, @cst.language, source_id~)
 }
 
 ///|
@@ -701,11 +701,7 @@ test "MarkdownDocumentUpdates agrees with fresh parse across task-marker toggles
   let unchecked_source = "- [ ] [label]\n\n[label]: /url\n"
   let uppercase_source = "- [X] [label]\n\n[label]: /url\n"
   let literal_source = "- [y] [label]\n\n[label]: /url\n"
-  let parser = @reactive.ReactiveParser(
-    checked_source,
-    @cst.language,
-    source_id~,
-  )
+  let parser = @loom_reactive.Parser(checked_source, @cst.language, source_id~)
   let updates = @markdown.DocumentUpdates(parser, extensions~)
   let steps = [
     (checked_source, Some(true)),

@@ -325,7 +325,7 @@ fn bench_perf_residual_syntax_cycle(
   b : @bench.T,
   fixture : PerfResidualEditFixture,
 ) -> Unit {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     fixture.source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown-performance-residual-edit"),
@@ -377,13 +377,13 @@ test "perf residual: 10k edit matrix covers position and block kind" {
   assert_true(cases[2].edit.start < source_length * 3 / 4)
   assert_true(cases[3].edit.start > source_length * 9 / 10)
   for fixture in cases {
-    let incremental = @reactive.ReactiveParser(
+    let incremental = @loom_reactive.Parser(
       fixture.source,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown-performance-residual-parity"),
     )
     apply_test_edit(incremental, fixture.edit, fixture.edited)
-    let fresh = @reactive.ReactiveParser(
+    let fresh = @loom_reactive.Parser(
       fixture.edited,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown-performance-residual-parity"),

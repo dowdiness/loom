@@ -124,7 +124,7 @@ test "LambdaAnalysis: diagnostics survive Runtime::gc" {
 
 ///|
 test "LambdaAnalysis: dispose does not dispose parser" {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "1 + 2",
     @lambda.lambda_language,
     source_id=lambda_analysis_test_source_id(),

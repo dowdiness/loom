@@ -392,7 +392,7 @@ fn egw_ident_leaves(
 
 ///|
 fn egw_identity_ids(
-  state : @reactive.ModelState[
+  state : @loom_reactive.ModelState[
     @projection.IdentityBaseline[String, Int32],
     String,
   ],
@@ -413,7 +413,9 @@ test "egw syntax errors and recovery keep last-good identity baselines" {
     id
   }
   let watch = reactive.keep_last_good((
-    candidate : @reactive.Candidate[@projection.IdentityBaseline[String, Int32]],
+    candidate : @loom_reactive.Candidate[
+      @projection.IdentityBaseline[String, Int32],
+    ],
   ) => {
     if !candidate.diagnostics.is_empty() {
       return Reject("syntax error")

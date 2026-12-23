@@ -15,9 +15,9 @@ first porting step for the real MoonBit grammar.
   token kind to a stable `MoonbitSyntaxKind` token variant while keeping Loom's
   synthetic trivia/error/EOF kinds separate.
 - `moonbit_language` is a `@loom.Language[MoonToken, SyntaxKind]` value that can be
-  passed to `@loom.Parser` or `@reactive.ReactiveParser` without an AST fold.
+  passed to `@loom.Parser` or `@loom_reactive.Parser` without an AST fold.
 - `moonbit_grammar` remains available for placeholder AST smoke tests,
-  `@reactive.ReactiveParser`, and `@loom.Parser` experiments.
+  `@loom_reactive.Parser`, and `@loom.Parser` experiments.
 - The internal root parser creates coarse top-level item nodes (`LetItemNode`,
   `FunctionItemNode`, `StructItemNode`, `EnumItemNode`, `TypeItemNode`, or
   fallback `SourceItemNode`) split by official ASI semicolon tokens while

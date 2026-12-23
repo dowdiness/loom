@@ -51,9 +51,9 @@ pub fn LambdaDiagnostic::message(self : LambdaDiagnostic) -> String {
 }
 
 ///|
-/// A lambda-owned analysis attachment over a `ReactiveParser`.
+/// A lambda-owned analysis attachment over a `Parser`.
 pub(all) struct LambdaAnalysis {
-  parser : @reactive.ReactiveParser
+  parser : @loom_reactive.Parser
   typecheck : TypecheckAttachment
   scope : @incr.Scope
   watch : @incr.Watch[Array[LambdaDiagnostic]]
@@ -70,9 +70,7 @@ pub fn LambdaAnalysis::LambdaAnalysis(
 
 ///|
 /// Attach lambda analysis to an existing reactive parser.
-pub fn attach_lambda_analysis(
-  parser : @reactive.ReactiveParser,
-) -> LambdaAnalysis {
+pub fn attach_lambda_analysis(parser : @loom_reactive.Parser) -> LambdaAnalysis {
   let typecheck = attach_typecheck(parser)
   let scope = @incr.Scope::new(parser.runtime())
   let combined = scope.derived(

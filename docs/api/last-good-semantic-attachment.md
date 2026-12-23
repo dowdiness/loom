@@ -2,17 +2,17 @@
 
 Syntax recovery always produces a tree, even on half-typed code. Semantic validation often cannot: an incomplete JSON file or a broken type annotation has no valid model yet.
 
-`@reactive.ReactiveParser::keep_last_good` separates the two timelines:
+`@loom_reactive.Parser::keep_last_good` separates the two timelines:
 
 - **Parser timeline**: `snapshot()` reflects the latest settled edit immediately, and reactive `state()`, `syntax_tree()`, and `diagnostics()` reflect the latest committed batch.
-- **Semantic timeline**: a `@reactive.LastGood[Model, Reason]` moves forward only when your analyzer returns `Accept(model)`. When it returns `Reject(reason)`, the previous `AcceptedModel` stays available as `last_accepted`.
+- **Semantic timeline**: a `@loom_reactive.LastGood[Model, Reason]` moves forward only when your analyzer returns `Accept(model)`. When it returns `Reject(reason)`, the previous `AcceptedModel` stays available as `last_accepted`.
 
 ## Basic Usage
 
 ```mbt nocheck
 fn analyze_settings(
-  candidate : @reactive.Candidate[Settings],
-) -> @reactive.Verdict[Settings, SettingsError] {
+  candidate : @loom_reactive.Candidate[Settings],
+) -> @loom_reactive.Verdict[Settings, SettingsError] {
   guard candidate.diagnostics.is_empty() else {
     Reject(SyntaxBroken)
   }
@@ -102,7 +102,7 @@ let baseline = match (previous_model, candidate.edits) {
 }
 ```
 
-`ReactiveParser::edits_between(from~, to~)` exposes the same history directly. It returns `Lost` when either snapshot belongs to another document (a different `source_id`). Both snapshots must come from the same `ReactiveParser`: parsers that share a `SourceId` cannot be told apart.
+`@loom_reactive.Parser::edits_between(from~, to~)` exposes the same history directly. It returns `Lost` when either snapshot belongs to another document (a different `source_id`). Both snapshots must come from the same `@loom_reactive.Parser`: parsers that share a `SourceId` cannot be told apart.
 
 ## Design Rules
 
@@ -111,4 +111,4 @@ let baseline = match (previous_model, candidate.edits) {
 - **Keep rejection separate from stale data**: never return the last accepted model disguised as a fresh `Accept`. Surface the rejection reason and render `last_accepted` explicitly as stale fallback.
 - **Initial failure**: if the very first analysis rejects, `last_accepted` is `None`.
 
-See [`dowdiness/loom_reactive`: `SyntaxView` and `LastGood`](../../core/reactive/README.mbt.md) for a side-by-side comparison with `ReactiveParser::view`, and [`examples/json-settings/`](../../examples/json-settings/) and [`examples/graph-dsl/`](../../examples/graph-dsl/) for complete examples combining `ReactiveParser`, `keep_last_good`, and stable projection IDs.
+See [`dowdiness/loom_reactive`: `SyntaxView` and `LastGood`](../../core/reactive/README.mbt.md) for a side-by-side comparison with `@loom_reactive.Parser::view`, and [`examples/json-settings/`](../../examples/json-settings/) and [`examples/graph-dsl/`](../../examples/graph-dsl/) for complete examples combining `@loom_reactive.Parser`, `keep_last_good`, and stable projection IDs.

@@ -43,12 +43,12 @@ test "interleaved reactive parsers stay independent across edits" {
   let source_id_b = @diagnostic.SourceId("markdown-session-b")
   let source_a = session_test_source(16, "  ")
   let source_b = session_test_source(16, "    ")
-  let parser_a = @reactive.ReactiveParser(
+  let parser_a = @loom_reactive.Parser(
     source_a,
     @cst.language,
     source_id=source_id_a,
   )
-  let parser_b = @reactive.ReactiveParser(
+  let parser_b = @loom_reactive.Parser(
     source_b,
     @cst.language,
     source_id=source_id_b,
@@ -72,12 +72,12 @@ test "interleaved reactive parsers stay independent across edits" {
     TestEdit::insert(code_b, inserted.length()),
     edited_b,
   )
-  let fresh_a = @reactive.ReactiveParser(
+  let fresh_a = @loom_reactive.Parser(
     edited_a,
     @cst.language,
     source_id=source_id_a,
   )
-  let fresh_b = @reactive.ReactiveParser(
+  let fresh_b = @loom_reactive.Parser(
     edited_b,
     @cst.language,
     source_id=source_id_b,
@@ -100,12 +100,12 @@ test "interleaved reactive parsers stay independent across edits" {
     TestEdit::delete(code_b, code_b + inserted.length()),
     source_b,
   )
-  let restored_fresh_a = @reactive.ReactiveParser(
+  let restored_fresh_a = @loom_reactive.Parser(
     source_a,
     @cst.language,
     source_id=source_id_a,
   )
-  let restored_fresh_b = @reactive.ReactiveParser(
+  let restored_fresh_b = @loom_reactive.Parser(
     source_b,
     @cst.language,
     source_id=source_id_b,

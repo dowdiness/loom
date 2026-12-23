@@ -18,10 +18,10 @@ pub fn new_parser(
 }
 
 ///|
-/// Create a reactive incremental lambda calculus `ReactiveParser`.
+/// Create a reactive incremental lambda calculus `Parser`.
 pub fn new_reactive_parser(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @reactive.ReactiveParser {
-  @reactive.ReactiveParser(source, lambda_language, source_id~)
+) -> @loom_reactive.Parser {
+  @loom_reactive.Parser(source, lambda_language, source_id~)
 }

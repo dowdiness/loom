@@ -37,4 +37,4 @@ let latest = parser.snapshot()                // read without reparsing
 
 When you want memoized AST construction without `dowdiness/incr`, fold `snap.syntax.cst_node()` through `@loom.CstFold[Ast]`. Reused green subtrees hit the fold cache and skip recomputation.
 
-For reactive derived views and `keep_last_good`, use `@reactive.ReactiveParser` instead. See [Choosing a Parser](choosing-a-parser.md).
+For reactive derived views and `keep_last_good`, use `@loom_reactive.Parser` instead. See [Choosing a Parser](choosing-a-parser.md).

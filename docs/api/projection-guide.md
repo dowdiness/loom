@@ -172,10 +172,10 @@ conversion code. It does not need to become public API.
 
 When a semantic model has user-facing leaf IDs, keep a last-good
 `@projection.IdentityBaseline` inside the accepted semantic model, and attach
-the analysis with `@reactive.ReactiveParser::keep_last_good`. After a
+the analysis with `@loom_reactive.Parser::keep_last_good`. After a
 successful parse and projection, extract new `@projection.LeafSpan` values in
 source order. Then build the next baseline according to the
-`@reactive.EditHistory` in the candidate:
+`@loom_reactive.EditHistory` in the candidate:
 
 ```mbt nocheck
 let previous = candidate.last_accepted.map(accepted => accepted.model)

@@ -273,7 +273,7 @@ fn quoted_ownership_assert_owned_quote_cst(
 
 ///|
 fn quoted_ownership_assert_syntax_clean(
-  parser : @reactive.ReactiveParser,
+  parser : @loom_reactive.Parser,
 ) -> Unit raise {
   assert_true(parser.state().read_or_abort().diagnostics.is_empty())
 }
@@ -292,17 +292,13 @@ fn quoted_ownership_assert_incremental_parity(
       _ => abort("Passthrough rejected")
     }
   }
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   // Semantic attachment collection only retains observed parser views.
   let diagnostics_watch = parser.diagnostics().watch()
   defer diagnostics_watch.dispose()
   assert_true(diagnostics_watch.read_or_abort().is_empty())
   let attachment = @markdown.DocumentUpdates(parser)
-  let syntax_parser = @reactive.ReactiveParser(
-    source,
-    @cst.language,
-    source_id~,
-  )
+  let syntax_parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   let updates = @markdown.DocumentUpdates(syntax_parser)
   quoted_ownership_assert_syntax_clean(syntax_parser)
   let initial_ir = @markdown.parse(source, source_id~).root()
@@ -540,13 +536,9 @@ test "nested quoted fence edits preserve literal quote content" {
     quoted_ownership_assert_incremental_parity(
       "nested-fence", source_id, source, expected,
     )
-    let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+    let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
     let attachment = @markdown.DocumentUpdates(parser)
-    let syntax_parser = @reactive.ReactiveParser(
-      source,
-      @cst.language,
-      source_id~,
-    )
+    let syntax_parser = @loom_reactive.Parser(source, @cst.language, source_id~)
     let updates = @markdown.DocumentUpdates(syntax_parser)
     let initial = @markdown.parse(source, source_id~).root()
     assert_eq(attachment.document_update().document().root(), initial)
@@ -628,16 +620,12 @@ test "quoted fence prefixes retain list-owned indentation between markers" {
       expected,
       widen_continuation=false,
     )
-    let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+    let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
     let diagnostics = parser.diagnostics().watch()
     defer diagnostics.dispose()
     assert_true(diagnostics.read_or_abort().is_empty())
     let attachment = @markdown.DocumentUpdates(parser)
-    let syntax_parser = @reactive.ReactiveParser(
-      source,
-      @cst.language,
-      source_id~,
-    )
+    let syntax_parser = @loom_reactive.Parser(source, @cst.language, source_id~)
     let updates = @markdown.DocumentUpdates(syntax_parser)
     let initial = attachment.document_update().document().root()
     assert_eq(updates.document_update().document().root(), initial)
@@ -788,15 +776,11 @@ test "review 967 body and ownership edits agree across parser APIs" {
       ),
     ] {
     let source_id = @diagnostic.SourceId(label)
-    let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+    let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
     let diagnostics = parser.diagnostics().watch()
     defer diagnostics.dispose()
     let attachment = @markdown.DocumentUpdates(parser)
-    let syntax_parser = @reactive.ReactiveParser(
-      source,
-      @cst.language,
-      source_id~,
-    )
+    let syntax_parser = @loom_reactive.Parser(source, @cst.language, source_id~)
     let updates = @markdown.DocumentUpdates(syntax_parser)
     let initial = @markdown.parse(source, source_id~).root()
     assert_eq(attachment.document_update().document().root(), initial)
@@ -859,13 +843,9 @@ test "review 967 body and ownership edits agree across parser APIs" {
 test "quoted list body edit then ownership edit and undo stays consumer-safe" {
   let source_id = @diagnostic.SourceId("quoted-list-body-ownership-undo")
   let source = "> 10. foo\n> \t# bar\n"
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   let attachment = @markdown.DocumentUpdates(parser)
-  let syntax_parser = @reactive.ReactiveParser(
-    source,
-    @cst.language,
-    source_id~,
-  )
+  let syntax_parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   let updates = @markdown.DocumentUpdates(syntax_parser)
   let check = fn(current : String, expected_html : String) raise {
     let fresh = @markdown.parse(current, source_id~).root()
@@ -941,13 +921,9 @@ test "nested quoted list code at EOF invalidates on appended owned line" {
   let source_id = @diagnostic.SourceId("nested-quoted-list-code-eof-append")
   let source = "> > - foo\n> >\n> >       one"
   let appended = source + "\n> >       two\n"
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   let attachment = @markdown.DocumentUpdates(parser)
-  let syntax_parser = @reactive.ReactiveParser(
-    source,
-    @cst.language,
-    source_id~,
-  )
+  let syntax_parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   let updates = @markdown.DocumentUpdates(syntax_parser)
   let initial = @markdown.parse(source, source_id~).root()
   assert_eq(attachment.document_update().document().root(), initial)
@@ -994,7 +970,7 @@ test "quoted fallback preserves entry context and reuses certified items" {
   let start = source.find("item_10").unwrap()
   let changed = source[:start].to_owned() + "I" + source[start + 1:].to_owned()
   let source_id = @diagnostic.SourceId("quoted-list-certified-reuse")
-  let parser = @reactive.ReactiveParser(source, grammar, source_id~)
+  let parser = @loom_reactive.Parser(source, grammar, source_id~)
   let snapshot = parser.state().watch()
   defer snapshot.dispose()
   ignore(snapshot.read_or_abort())
@@ -1019,7 +995,7 @@ test "quoted fallback preserves entry context and reuses certified items" {
         TestEdit(0, 2, 0),
       ),
     ] {
-    let contextual = @reactive.ReactiveParser(original, grammar, source_id~)
+    let contextual = @loom_reactive.Parser(original, grammar, source_id~)
     let watched = contextual.state().watch()
     defer watched.dispose()
     let initial = watched.read_or_abort()

@@ -26,7 +26,7 @@ fn callers_test_source_id() -> @diagnostic.SourceId {
 /// the pure-extraction tests below, which don't care about incremental
 /// re-derivation.
 fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @lambda.lambda_language,
     source_id=callers_test_source_id(),
@@ -112,7 +112,7 @@ test "pipeline: apply_edit re-derives index incrementally" {
   // Initial source:  "let f = 1\nlet g = f x\n" (length 22)
   //                   012345678901234567890123
   //                             1111111111222
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "let f = 1\nlet g = f x\n",
     @lambda.lambda_language,
     source_id=callers_test_source_id(),
@@ -159,7 +159,7 @@ test "pipeline: set_source forces full reparse" {
   // set_source discards incremental state — exercised once here to
   // confirm the pipeline still re-derives correctly through that path
   // (e.g., file-open or a non-edit-shaped source change).
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "let f = 1\n",
     @lambda.lambda_language,
     source_id=callers_test_source_id(),
@@ -185,7 +185,7 @@ test "pipeline: survives rt.gc() between queries" {
   // Watch anchoring the index Derived, rt.gc() would sweep the interior
   // facts/index cells (they have no other reachability path) and
   // subsequent reads would abort instead of returning empty arrays.
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "let f = 1\nlet g = f x\nlet h = f x\n",
     @lambda.lambda_language,
     source_id=callers_test_source_id(),
@@ -412,7 +412,7 @@ test "extract_facts wrapper: backward-compat 2-tuple shape preserved" {
 /// for tests that need to mutate via parser (apply_edit, set_source, gc),
 /// construct parser and pipeline separately.
 fn build_test_pipeline(source : String) -> @callers.CallersPipeline {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @lambda.lambda_language,
     source_id=callers_test_source_id(),

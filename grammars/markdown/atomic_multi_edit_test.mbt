@@ -12,10 +12,10 @@ test "atomic multi-edit matches a fresh Markdown parse" {
     ],
   )
   let updated = changes.apply(source)
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   parser.apply_changes(changes)
   let actual = parser.state().read_or_abort()
-  let fresh = @reactive.ReactiveParser(updated, @cst.language, source_id~)
+  let fresh = @loom_reactive.Parser(updated, @cst.language, source_id~)
   let expected = fresh.state().read_or_abort()
   assert_eq(actual.source, expected.source)
   assert_eq(actual.syntax, expected.syntax)
@@ -37,10 +37,10 @@ test "atomic multi-edit uses a bounded reparse forest for safe paragraphs" {
     ],
   )
   let updated = changes.apply(source)
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   parser.apply_changes(changes)
   let actual = parser.state().read_or_abort()
-  let expected = @reactive.ReactiveParser(updated, @cst.language, source_id~)
+  let expected = @loom_reactive.Parser(updated, @cst.language, source_id~)
   assert_eq(actual.syntax, expected.syntax_tree().read_or_abort())
   assert_eq(syntax_block_ast(actual.syntax), parser_block_ast(expected))
   assert_eq(actual.diagnostics, expected.diagnostics().read_or_abort())
@@ -55,7 +55,7 @@ test "atomic multi-edit uses a bounded reparse forest for safe paragraphs" {
 
   apply_test_edit(parser, TestEdit(edit_start, 1, 1), next_source)
   let after_edit = parser.state().read_or_abort()
-  let fresh_after_edit = @reactive.ReactiveParser(
+  let fresh_after_edit = @loom_reactive.Parser(
     next_source,
     @cst.language,
     source_id~,
@@ -87,10 +87,10 @@ test "atomic multi-edit forest matches fresh parse across line terminators" {
     )
     let updated = changes.apply(source)
     let source_id = @diagnostic.SourceId("markdown-atomic-terminator-\{name}")
-    let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+    let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
     parser.apply_changes(changes)
     let actual = parser.state().read_or_abort()
-    let expected = @reactive.ReactiveParser(updated, @cst.language, source_id~)
+    let expected = @loom_reactive.Parser(updated, @cst.language, source_id~)
     assert_eq(actual.syntax, expected.syntax_tree().read_or_abort())
     assert_eq(syntax_block_ast(actual.syntax), parser_block_ast(expected))
     assert_eq(actual.diagnostics, expected.diagnostics().read_or_abort())
@@ -111,10 +111,10 @@ test "atomic multi-edit falls back for a structural same-length change" {
     ],
   )
   let updated = changes.apply(source)
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   parser.apply_changes(changes)
   let actual = parser.state().read_or_abort()
-  let expected = @reactive.ReactiveParser(updated, @cst.language, source_id~)
+  let expected = @loom_reactive.Parser(updated, @cst.language, source_id~)
   assert_eq(actual.syntax, expected.syntax_tree().read_or_abort())
   assert_eq(syntax_block_ast(actual.syntax), parser_block_ast(expected))
   assert_eq(actual.diagnostics, expected.diagnostics().read_or_abort())
@@ -131,10 +131,10 @@ test "atomic multi-edit falls back for length-changing edits" {
     edits=[@text_change.Edit::{ start, end: start + 1, text: "RR", }],
   )
   let updated = changes.apply(source)
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   parser.apply_changes(changes)
   let actual = parser.state().read_or_abort()
-  let expected = @reactive.ReactiveParser(updated, @cst.language, source_id~)
+  let expected = @loom_reactive.Parser(updated, @cst.language, source_id~)
   assert_eq(actual.syntax, expected.syntax_tree().read_or_abort())
   assert_eq(syntax_block_ast(actual.syntax), parser_block_ast(expected))
   assert_eq(actual.diagnostics, expected.diagnostics().read_or_abort())
@@ -163,10 +163,10 @@ test "atomic multi-edit falls back above the forest cutoff" {
     edits=changes[:],
   )
   let updated = evidence.apply(source)
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   parser.apply_changes(evidence)
   let actual = parser.state().read_or_abort()
-  let expected = @reactive.ReactiveParser(updated, @cst.language, source_id~)
+  let expected = @loom_reactive.Parser(updated, @cst.language, source_id~)
   assert_eq(actual.syntax, expected.syntax_tree().read_or_abort())
   assert_eq(syntax_block_ast(actual.syntax), parser_block_ast(expected))
   assert_eq(actual.diagnostics, expected.diagnostics().read_or_abort())
@@ -187,10 +187,10 @@ test "atomic multi-edit preserves Markdown recovery parity" {
     ],
   )
   let updated = changes.apply(source)
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   parser.apply_changes(changes)
   let actual = parser.state().read_or_abort()
-  let fresh = @reactive.ReactiveParser(updated, @cst.language, source_id~)
+  let fresh = @loom_reactive.Parser(updated, @cst.language, source_id~)
   let expected = fresh.state().read_or_abort()
   assert_eq(actual.syntax, expected.syntax)
   assert_eq(syntax_block_ast(actual.syntax), syntax_block_ast(expected.syntax))

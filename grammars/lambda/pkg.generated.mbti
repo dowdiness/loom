@@ -16,9 +16,9 @@ import {
 }
 
 // Values
-pub fn attach_lambda_analysis(@loom_reactive.ReactiveParser) -> LambdaAnalysis
+pub fn attach_lambda_analysis(@loom_reactive.Parser) -> LambdaAnalysis
 
-pub fn attach_typecheck(@loom_reactive.ReactiveParser) -> TypecheckAttachment
+pub fn attach_typecheck(@loom_reactive.Parser) -> TypecheckAttachment
 
 pub fn lambda_fold_node(@seam.CstNode, (@seam.CstNode) -> @ast.Term) -> @ast.Term
 
@@ -26,7 +26,7 @@ pub let lambda_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
 
 pub fn new_parser(@diagnostic.SourceId, String) -> @loom.Parser
 
-pub fn new_reactive_parser(@diagnostic.SourceId, String) -> @loom_reactive.ReactiveParser
+pub fn new_reactive_parser(@diagnostic.SourceId, String) -> @loom_reactive.Parser
 
 pub fn parse(@diagnostic.SourceId, String) -> @ast.Term raise ParseError
 
@@ -54,7 +54,7 @@ pub impl Show for ParseError
 
 // Types and methods
 pub(all) struct LambdaAnalysis {
-  parser : @loom_reactive.ReactiveParser
+  parser : @loom_reactive.Parser
   typecheck : TypecheckAttachment
   scope : @cells.Scope
   watch : @cells.Watch[Array[LambdaDiagnostic]]

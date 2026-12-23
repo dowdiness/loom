@@ -29,7 +29,7 @@ test "atomic multi-edit does not retain prior roots across 5000 batches" {
   let (forward, backward) = atomic_multi_edit_benchmark_pair(
     source, block_count, edit_count,
   )
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("atomic-multi-edit-retention"),

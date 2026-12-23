@@ -1,5 +1,5 @@
 ///|
-/// Default `recent` window retained for `ReactiveParser::edits_between` by
+/// Default `recent` window retained for `Parser::edits_between` by
 /// `EditHistoryLimit::default()`.
 const DEFAULT_RECENT_EDITS : Int32 = 256
 
@@ -9,13 +9,13 @@ const DEFAULT_RECENT_EDITS : Int32 = 256
 const COMPACT_HEAD_THRESHOLD : Int32 = 64
 
 ///|
-/// How `ReactiveParser` bounds recorded edit history while at least one
+/// How `Parser` bounds recorded edit history while at least one
 /// `LastGood` handle is attached.
 #derive(Eq, @debug.Debug)
 pub(all) enum EditHistoryLimit {
   /// Retain every edit since the oldest attached `LastGood` handle's last
   /// accepted revision, plus at least `recent` recent edits for
-  /// `ReactiveParser::edits_between` (`recent >= 0`).
+  /// `Parser::edits_between` (`recent >= 0`).
   ///
   /// Older edits are reclaimed automatically once all attached handles advance
   /// or detach: pass `recent=0` to reclaim accepted edits immediately, or a
@@ -59,11 +59,11 @@ fn EditLog::EditLog(limit~ : EditHistoryLimit) -> EditLog {
   match limit {
     KeepWhileNeeded(recent~) if recent < 0 =>
       abort(
-        "ReactiveParser edit_history KeepWhileNeeded recent window must be non-negative, got \{recent}",
+        "Parser edit_history KeepWhileNeeded recent window must be non-negative, got \{recent}",
       )
     KeepRecent(max_edits) if max_edits <= 0 =>
       abort(
-        "ReactiveParser edit_history KeepRecent limit must be at least 1, got \{max_edits}",
+        "Parser edit_history KeepRecent limit must be at least 1, got \{max_edits}",
       )
     _ => ()
   }

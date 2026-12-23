@@ -17,7 +17,7 @@ New to loom? Read in this order:
 2. [../CONTEXT.md](../CONTEXT.md) — canonical parser-core ownership vocabulary
 3. [../core/loom/README.mbt.md](../core/loom/README.mbt.md) — `dowdiness/loom` package: install, Quick Start, public API
 4. [architecture/overview.md](architecture/overview.md) — layer diagram and architectural principles
-5. [api/choosing-a-parser.md](api/choosing-a-parser.md) — choosing between `parse_once`, `Parser`, and `ReactiveParser`
+5. [api/choosing-a-parser.md](api/choosing-a-parser.md) — choosing between `parse_once`, `Parser`, and `@loom_reactive.Parser`
 6. [../grammars/lambda/](../grammars/lambda/) — a complete grammar as reference
 
 Going deeper:
@@ -33,14 +33,14 @@ Framework-level:
 - [../libs/diagnostic/moji/README.mbt.md](../libs/diagnostic/moji/README.mbt.md) — opt-in grapheme-aware display-cell rendering for structured diagnostics
 - [../libs/diagnostic/pretty/README.mbt.md](../libs/diagnostic/pretty/README.mbt.md) — opt-in width-aware Unicode report layouts with semantic annotations
 - [../libs/diagnostic/text_change/README.mbt.md](../libs/diagnostic/text_change/README.mbt.md) — opt-in adapter converting `DiagnosticFix` to `ChangeSet` and remapping ranges, spans, and diagnostic labels across edits
-- [api/choosing-a-parser.md](api/choosing-a-parser.md) — choosing between `Language::parse_once`, `@loom.Parser`, and `@reactive.ReactiveParser`
+- [api/choosing-a-parser.md](api/choosing-a-parser.md) — choosing between `Language::parse_once`, `@loom.Parser`, and `@loom_reactive.Parser`
 - [api/loom-api-specification.md](api/loom-api-specification.md) — MoonBit 1.0 `loom` API specification
 - [api/api-contract.md](api/api-contract.md) — `Parser[Ast]` API contract and stability guarantees
 - [api/imperative-api-contract.md](api/imperative-api-contract.md) — `ImperativeParser` API contract
 - [api/projection-guide.md](api/projection-guide.md) — CST → private IR → semantic model projection guide, including direct CST shape validation
 - [api/cst-traversal-idioms.md](api/cst-traversal-idioms.md) — the three CST traversal idioms (`SyntaxNode` direct queries / `CstFold` / position-independent `CstElement` combinators) and when to use which
 - [api/authoring-only-integration.md](api/authoring-only-integration.md) — keep Loom-backed editor diagnostics/projections behind an authoring facade without leaking into runtime packages
-- [../core/reactive/README.mbt.md](../core/reactive/README.mbt.md) — `dowdiness/loom_reactive` guide: shared lifecycle and decision guide for `@reactive.SyntaxView` (`view`) vs. `@reactive.LastGood` (`keep_last_good`)
+- [../core/reactive/README.mbt.md](../core/reactive/README.mbt.md) — `dowdiness/loom_reactive` guide: shared lifecycle and decision guide for `@loom_reactive.SyntaxView` (`view`) vs. `@loom_reactive.LastGood` (`keep_last_good`)
 - [api/last-good-semantic-attachment.md](api/last-good-semantic-attachment.md) — `keep_last_good`: analyzer `Candidate`/`Verdict`, eager settlement order, `EditHistory` (`Recorded`/`Lost`), reentrancy and `detach` lifetime
 - [api/markdown-typed-angle-cst-compatibility.md](api/markdown-typed-angle-cst-compatibility.md) — package-wide #891 typed-angle CST compatibility inventory
 - [../core/loom/pkg.generated.mbti](../core/loom/pkg.generated.mbti) — generated `.mbti` signatures for the `@loom` facade
@@ -51,7 +51,7 @@ Language-specific:
 
 Superseded:
 
-- [archive/pipeline-api-contract.md](archive/pipeline-api-contract.md) — *(archived 2026-04-19)* pre-Stage 6 `ReactiveParser` pipeline API contract; superseded by the unified `Parser[Ast]` (see [ADR 2026-04-17](decisions/2026-04-17-unified-parser-proposal.md))
+- [archive/pipeline-api-contract.md](archive/pipeline-api-contract.md) — *(archived 2026-04-19)* pre-Stage 6 `@loom_reactive.Parser` pipeline API contract; superseded by the unified `Parser[Ast]` (see [ADR 2026-04-17](decisions/2026-04-17-unified-parser-proposal.md))
 
 ---
 
@@ -98,7 +98,7 @@ Short records of the *why* behind significant design choices. Most recent first.
 
 - [decisions/2026-12-23-strict-causal-identity-matching.md](decisions/2026-12-23-strict-causal-identity-matching.md) — **Accepted** generic `IdentityBaseline[Key, Id]`, symmetrical `follow_untouched` / `follow_or_rescue` + `surviving_after` / `reconcile_exact`, consistent `ChangeError` boundaries, and explicit `EditHistoryLimit::KeepWhileNeeded(recent~)` compaction (#1053)
 - [decisions/2026-12-21-last-good-model-api.md](decisions/2026-12-21-last-good-model-api.md) — **Accepted** `keep_last_good` / `LastGood` / `Candidate` / `EditHistory` vocabulary, eager core-owned settlement (amends 2026-09-12 timing), and intention-named `IdentityBaseline::{follow_edits, rematch_by_unique_key}`
-- [decisions/2026-12-13-reactive-derive-ast-ownership.md](decisions/2026-12-13-reactive-derive-ast-ownership.md) — **Accepted** value-level immutability by construction (`ReadOnlyArray[T]` for all exposed AST/IR sequences) and `syntax_view`-backed `ReactiveParser::derive_ast` (#784)
+- [decisions/2026-12-13-reactive-derive-ast-ownership.md](decisions/2026-12-13-reactive-derive-ast-ownership.md) — **Accepted** value-level immutability by construction (`ReadOnlyArray[T]` for all exposed AST/IR sequences) and `syntax_view`-backed `@loom_reactive.Parser::derive_ast` (#784)
 - [decisions/2026-12-13-chunked-stateful-lexer-and-markdown-read-extents.md](decisions/2026-12-13-chunked-stateful-lexer-and-markdown-read-extents.md) — **Accepted** `LexEmitter[T]` / `StatefulLexer::chunked` API and `LineReader` read-extent-driven Markdown lexer (#972)
 - [decisions/2026-09-12-semantic-publication-ownership.md](decisions/2026-09-12-semantic-publication-ownership.md) — **Accepted (timing amended by 2026-12-21)** core-owned model/baseline publication, caller-chosen eager settlement, partial success and fault continuation; JSON settings production migration
 - [decisions/2026-08-30-editor-neutral-atomic-parser-transitions.md](decisions/2026-08-30-editor-neutral-atomic-parser-transitions.md) — **Accepted** validated `ChangeSet` transitions, transactional full parsing, and one final reactive publication (#928)
@@ -291,7 +291,7 @@ _Shipped: Canonical companion trait shipped 2026-05-17 (see [ADR](decisions/2026
 - [archive/](archive/) — research notes and retired design snapshots:
   - [archive/lezer.md](archive/lezer.md), [archive/LEZER_IMPLEMENTATION.md](archive/LEZER_IMPLEMENTATION.md), [archive/LEZER_FRAGMENT_REUSE.md](archive/LEZER_FRAGMENT_REUSE.md) — Lezer parser framework investigation
   - [archive/green-tree-extraction.md](archive/green-tree-extraction.md) — Green Tree / Red Tree research
-  - [archive/pipeline-api-contract.md](archive/pipeline-api-contract.md) — pre-Stage 6 `ReactiveParser` pipeline API contract (superseded 2026-04-19)
+  - [archive/pipeline-api-contract.md](archive/pipeline-api-contract.md) — pre-Stage 6 `@loom_reactive.Parser` pipeline API contract (superseded 2026-04-19)
   - [archive/2026-03-06-code-analysis-report.md](archive/2026-03-06-code-analysis-report.md) — *(stale 2026-04-17)* comprehensive code analysis — pre-unification architecture
   - [archive/2026-03-06-defect-analysis-report.md](archive/2026-03-06-defect-analysis-report.md) — *(stale 2026-04-17)* defect analysis — pre-unification architecture
   - [archive/TODO.md](archive/TODO.md), [archive/TODO_ARCHIVE.md](archive/TODO_ARCHIVE.md), [archive/COMPLETION_SUMMARY.md](archive/COMPLETION_SUMMARY.md), [archive/IMPLEMENTATION_COMPLETE.md](archive/IMPLEMENTATION_COMPLETE.md), [archive/IMPLEMENTATION_SUMMARY.md](archive/IMPLEMENTATION_SUMMARY.md) — historical status docs

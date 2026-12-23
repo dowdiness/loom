@@ -2,11 +2,11 @@
 
 `dowdiness/loom_reactive` connects a `@loom.Parser` to `@incr` so editors and tools can keep derived views and semantic models up to date across incremental edits.
 
-Create a parser with `@loom_reactive.ReactiveParser(source, language, source_id?, runtime?)`, update it with `apply_changes(changes)` or `replace_source(source)`, and read built-in `@incr` cells via `state()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (plus non-reactive `snapshot()`, `source_id()`, and `runtime()`).
+Create a parser with `@loom_reactive.Parser(source, language, source_id?, runtime?)`, update it with `apply_changes(changes)` or `replace_source(source)`, and read built-in `@incr` cells via `state()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (plus non-reactive `snapshot()`, `source_id()`, and `runtime()`).
 
 ## Attaching Live Views: `SyntaxView` vs. `LastGood`
 
-Beyond the built-in cells, `@loom_reactive.ReactiveParser` provides two attachment handles for deriving live data from edits:
+Beyond the built-in cells, `@loom_reactive.Parser` provides two attachment handles for deriving live data from edits:
 
 - **`parser.view(compute)` → `@loom_reactive.SyntaxView[T]`**: for pure values determined solely by the **current syntax tree**.
 - **`parser.keep_last_good(analyze)` → `@loom_reactive.LastGood[Model, Reason]`**: for models that also depend on **previously accepted results** (such as stable IDs or retaining the last valid model across broken intermediate edits).
@@ -34,7 +34,7 @@ Using the minimal `word_language` defined in [Example Language Setup](#example-l
 ```mbt check
 ///|
 test "SyntaxView tracks edits and composes with Derived" {
-  let parser = @loom_reactive.ReactiveParser("alpha beta", word_language)
+  let parser = @loom_reactive.Parser("alpha beta", word_language)
 
   // Store the handle for the lifetime of the view; detach when closing.
   let words = parser.view(
@@ -69,7 +69,7 @@ test "SyntaxView tracks edits and composes with Derived" {
 ```mbt check
 ///|
 test "LastGood retains the last accepted model and reports edit history" {
-  let parser = @loom_reactive.ReactiveParser("alpha beta", word_language)
+  let parser = @loom_reactive.Parser("alpha beta", word_language)
 
   // Store the handle for the lifetime of the document; detach when closing.
   let model = parser.keep_last_good(candidate => {
@@ -150,7 +150,7 @@ Every other difference between the two handles follows from that single pure-vs-
 | Token roles, syntax highlighting, word/token counts | `parser.view(...)` (`SyntaxView`) | Pure `(@seam.SyntaxNode) -> T` callback; GC-rooted against `runtime().gc()`, `Eq`-cached, explicit `detach()` lifetime |
 | Stateless outline or folding ranges | `parser.view(...)` (`SyntaxView`) | If UI state needs stable IDs across edits, use `LastGood` instead |
 | Memoized AST cell for downstream `@incr` graphs | `parser.derive_ast(...)` | Takes a `@loom.CstFold` algebra over `@seam.CstNode` and returns an unrooted `@cells.Derived[Ast]` for in-graph composition |
-| Live diagnostics | `parser.diagnostics()` | Built into `ReactiveParser` |
+| Live diagnostics | `parser.diagnostics()` | Built into `Parser` |
 | Validated semantic model (settings panel, graph/node editor) | `parser.keep_last_good(...)` (`LastGood`) | Keeps the last valid model while showing live rejection reasons |
 | Stable projection IDs across edits and recovery | `parser.keep_last_good(...)` (`LastGood`) | Pair `candidate.edits` with `@projection.IdentityBaseline::{follow_or_rescue, follow_untouched, rematch_by_unique_key}` |
 | Partial analysis on broken syntax | `parser.keep_last_good(...)` (`LastGood`) | Return `Accept(partial_model)` if partial results are usable, or `Reject(reason)` to hold the previous model |
@@ -163,7 +163,7 @@ A few lifecycle and runtime details differ between the two handles:
    - Both `SyntaxView` (`value()`, `snapshot()`) and `LastGood` (`state()`, `last_accepted()`, `snapshot()`) **return the frozen last value** from before `detach()` without aborting. Existing downstream `Derived` cells also freeze without aborting, and internal `@incr` cells are reclaimed by `Runtime::gc()` once no live subscribers remain. Detaching the last `LastGood` handle also stops edit-history recording on the parser.
 2. **Reading from another `@incr` runtime:**
    - `SyntaxView::value()`, `LastGood::state()`, and `LastGood::last_accepted()` read from the parser's `@incr` runtime and **abort** if called inside another runtime's active compute while attached. Reading them at top level, outside any compute, is fine.
-   - `ReactiveParser::snapshot()`, `SyntaxView::snapshot()`, and `LastGood::snapshot()` read synchronously without touching `@incr`, so calling them from another runtime's compute is safe.
+   - `Parser::snapshot()`, `SyntaxView::snapshot()`, and `LastGood::snapshot()` read synchronously without touching `@incr`, so calling them from another runtime's compute is safe.
 3. **Observing changes from downstream `@incr` cells:**
    - Reading `view.value()` inside a `Derived` on the parser's runtime **records a dependency** and gets `Eq` backdating. After `detach()`, existing downstream `Derived` cells freeze on the last value without aborting.
    - Reading `last_good.state()` inside a `Derived` on the parser's runtime **records a dependency**, recomputes on every edit (`Accepted` or `Rejected`), and stays atomic with `parser.state()` inside an outer `Runtime::batch`.
@@ -172,7 +172,7 @@ A few lifecycle and runtime details differ between the two handles:
    - Analyzers run before the new snapshot is published to `@incr`. Inside an analyzer, `SyntaxView::value()`, `parser.state()`, `parser.syntax_tree()`, and `derive_ast` cells still reflect the **previous** revision. Always judge `candidate` (`source`, `syntax`, `diagnostics`), not views or reactive cells.
 5. **Re-entrancy during parser updates:**
    - Calling `apply_changes`, `replace_source`, `keep_last_good`, or `LastGood::detach` on a parser while it is updating (lexing, parsing, settling `LastGood` analyzers, or publishing) aborts.
-   - `ReactiveParser::view` and `SyntaxView::detach` are not guarded by the parser. Keep `compute` pure and never edit the parser inside it: because `compute` runs lazily on `value()`, outside the parser's update window, the parser cannot catch re-entrant edits from `compute`.
+   - `Parser::view` and `SyntaxView::detach` are not guarded by the parser. Keep `compute` pure and never edit the parser inside it: because `compute` runs lazily on `value()`, outside the parser's update window, the parser cannot catch re-entrant edits from `compute`.
 
 ## Example Language Setup
 
@@ -301,7 +301,7 @@ let word_language : @loom.Language[DocToken, DocKind] = @loom.Language(
 
 ## Further Reading
 
-- [Choosing a Parser](../../docs/api/choosing-a-parser.md) — `parse_once` vs. `@loom.Parser` vs. `@loom_reactive.ReactiveParser`
+- [Choosing a Parser](../../docs/api/choosing-a-parser.md) — `parse_once` vs. `@loom.Parser` vs. `@loom_reactive.Parser`
 - [Last-Good Semantic Models](../../docs/api/last-good-semantic-attachment.md) — full `keep_last_good` contract, settlement order, and `EditHistory`
 - [Projection Guide](../../docs/api/projection-guide.md) — CST → IR → semantic model projection and `IdentityBaseline`
 - [ADR: Last-Good Model API](../../docs/decisions/2026-12-21-last-good-model-api.md) — design rationale for `keep_last_good`

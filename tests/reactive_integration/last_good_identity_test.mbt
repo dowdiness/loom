@@ -2,7 +2,7 @@
 using @text_change {type ChangeSet}
 
 // last_good_identity_test.mbt — end-to-end identity tracking through a
-// real `@reactive.LastGood`. It lives in the projection test package
+// real `@loom_reactive.LastGood`. It lives in the projection test package
 // because engine packages (including their tests) must not import projection
 // (see scripts/check-deps.sh).
 
@@ -155,8 +155,8 @@ priv struct WordIdentity {
 /// Keep word IDs: recorded edits project positions, and lost history falls
 /// back to unique-key matching, which never resolves the shared "word" key.
 fn watch_word_ids(
-  rp : @reactive.ReactiveParser,
-) -> @reactive.LastGood[WordIdentity, String] {
+  rp : @loom_reactive.Parser,
+) -> @loom_reactive.LastGood[WordIdentity, String] {
   rp.keep_last_good(candidate => {
     if !candidate.diagnostics.is_empty() {
       return Reject("syntax error")
@@ -189,21 +189,23 @@ fn watch_word_ids(
 
 ///|
 fn verdict_word_ids(
-  verdict : @reactive.Verdict[WordIdentity, String],
+  verdict : @loom_reactive.Verdict[WordIdentity, String],
 ) -> Array[Int32] {
   guard verdict is Accept(model) else { abort("expected an accepted verdict") }
   model.baseline.leaves.iter().map(leaf => leaf.id).collect()
 }
 
 ///|
-fn word_ids(state : @reactive.ModelState[WordIdentity, String]) -> Array[Int32] {
+fn word_ids(
+  state : @loom_reactive.ModelState[WordIdentity, String],
+) -> Array[Int32] {
   guard state is Accepted(accepted) else { abort("expected an accepted state") }
   accepted.model.baseline.leaves.iter().map(leaf => leaf.id).collect()
 }
 
 ///|
 test "LastGood keeps a surviving word's ID through ordered rejected steps" {
-  let rp = @reactive.ReactiveParser("x a", word_lang)
+  let rp = @loom_reactive.Parser("x a", word_lang)
   let watch = watch_word_ids(rp)
   assert_eq(word_ids(watch.state()), [0, 1])
   // "x a" -> "x 1": rejected (digits are lex errors).
@@ -233,7 +235,7 @@ test "LastGood keeps a surviving word's ID through ordered rejected steps" {
 
 ///|
 test "LastGood never gives a deleted word's ID away when history is unavailable" {
-  let rp = @reactive.ReactiveParser("x a", word_lang)
+  let rp = @loom_reactive.Parser("x a", word_lang)
   let watch = watch_word_ids(rp)
   assert_eq(word_ids(watch.state()), [0, 1])
   rp.replace_source("x 1")
@@ -249,9 +251,9 @@ test "LastGood never gives a deleted word's ID away when history is unavailable"
 
 ///|
 test "discarded previews do not advance committed word IDs" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let watch = watch_word_ids(rp)
-  let control = @reactive.ReactiveParser("a", word_lang)
+  let control = @loom_reactive.Parser("a", word_lang)
   let control_watch = watch_word_ids(control)
   assert_eq(word_ids(watch.state()), [0])
   assert_eq(word_ids(control_watch.state()), [0])
@@ -273,9 +275,9 @@ test "discarded previews do not advance committed word IDs" {
 
 ///|
 fn watch_strict_word_ids(
-  rp : @reactive.ReactiveParser,
+  rp : @loom_reactive.Parser,
   on_edge~ : (String) -> @projection.EdgeEdit = _ => KeepId,
-) -> @reactive.LastGood[WordIdentity, String] {
+) -> @loom_reactive.LastGood[WordIdentity, String] {
   rp.keep_last_good(candidate => {
     if !candidate.diagnostics.is_empty() {
       return Reject("syntax error")
@@ -311,7 +313,7 @@ fn watch_strict_word_ids(
 test "LastGood default KeepWhileNeeded with follow_untouched keeps untouched IDs across > 256 rejected edits" {
   // No opt-in flag required: KeepWhileNeeded retains edits while a LastGood
   // handle is rejected and compacts them once it accepts again.
-  let rp = @reactive.ReactiveParser("alpha beta", word_lang)
+  let rp = @loom_reactive.Parser("alpha beta", word_lang)
   let watch = watch_strict_word_ids(rp)
   assert_eq(word_ids(watch.state()), [0, 1])
 

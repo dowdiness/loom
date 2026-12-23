@@ -191,7 +191,7 @@ fn[Model, Reason] PublicationBuffer::record_edit(
 /// Holds lazy, GC-eligible `@incr.Derived` cells that are recreated if
 /// collected by `Runtime::gc()`.
 priv struct ReactiveChannel[Model, Reason] {
-  parser : ReactiveParser
+  parser : Parser
   publication : PublicationBuffer[Model, Reason]
   mut state_cell : @cells.Derived[Versioned[ModelState[Model, Reason]]]?
   mut accepted_cell : @cells.Derived[Versioned[AcceptedModel[Model]?]]?
@@ -298,7 +298,7 @@ struct LastGood[Model, Reason] {
 /// oldest snapshot revision this handle still depends on for edit compaction.
 priv struct HandleRegistration {
   token : Int32
-  prepare : (ReactiveParser, @loom.ParseSnapshot) -> () -> Unit
+  prepare : (Parser, @loom.ParseSnapshot) -> () -> Unit
   last_accepted_revision : () -> Int32?
 }
 
@@ -311,12 +311,12 @@ priv struct HandleRegistration {
 /// handle starts recording edit history according to the parser's
 /// `EditHistoryLimit`, shared by all attached handles. Aborts when called while
 /// this parser is updating.
-pub fn[Model, Reason] ReactiveParser::keep_last_good(
-  self : ReactiveParser,
+pub fn[Model, Reason] Parser::keep_last_good(
+  self : Parser,
   analyze : Analyzer[Model, Reason],
 ) -> LastGood[Model, Reason] {
   let (initial, initial_revision) = self.with_update_guard(
-    "ReactiveParser::keep_last_good",
+    "Parser::keep_last_good",
     () => {
       let snapshot = self.parser.snapshot()
       if self.handles.is_empty() {
@@ -480,7 +480,7 @@ pub fn[Model, Reason] LastGood::snapshot(
 /// mutating committed parser state, `state()`, `last_accepted`, edit history,
 /// or reactive observers.
 ///
-/// Multiple `LastGood` handles attached to the same `ReactiveParser` can
+/// Multiple `LastGood` handles attached to the same `Parser` can
 /// evaluate the same `Preview` without re-parsing.
 ///
 /// Aborts if this handle has been detached, if `preview` belongs to a
@@ -495,9 +495,7 @@ pub fn[Model, Reason] LastGood::evaluate(
   }
   let parser = active.channel.parser
   guard physical_equal(parser, preview.parser) else {
-    abort(
-      "LastGood::evaluate received a Preview from a different ReactiveParser",
-    )
+    abort("LastGood::evaluate received a Preview from a different Parser")
   }
   parser.with_update_guard("LastGood::evaluate", () => {
     let committed = parser.parser.snapshot()
@@ -562,7 +560,7 @@ pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
 ///|
 /// Reclaim recorded edits no longer needed by any attached `LastGood` handle
 /// or the recent `edits_between` window.
-fn ReactiveParser::compact_edit_log(self : ReactiveParser) -> Unit {
+fn Parser::compact_edit_log(self : Parser) -> Unit {
   let pinned_revisions = self.handles
     .iter()
     .filter_map(handle => (handle.last_accepted_revision)())
@@ -577,8 +575,8 @@ fn ReactiveParser::compact_edit_log(self : ReactiveParser) -> Unit {
 /// history, then publish `next` to the reactive snapshot input in one batch.
 /// Analysis for all handles completes before any handle's state changes, and
 /// all states are current before reactive listeners run.
-fn ReactiveParser::settle_and_publish(
-  self : ReactiveParser,
+fn Parser::settle_and_publish(
+  self : Parser,
   next : @loom.ParseSnapshot,
 ) -> Unit {
   let commit_steps = self.handles.map(handle => (handle.prepare)(self, next))
@@ -592,8 +590,8 @@ fn ReactiveParser::settle_and_publish(
 ///|
 /// Run `body` while marking the parser as updating for `operation`, aborting on
 /// re-entry and releasing the flag on every normal or raising exit path.
-fn[T] ReactiveParser::with_update_guard(
-  self : ReactiveParser,
+fn[T] Parser::with_update_guard(
+  self : Parser,
   operation : String,
   body : () -> T raise?,
 ) -> T raise? {
@@ -606,10 +604,7 @@ fn[T] ReactiveParser::with_update_guard(
 }
 
 ///|
-fn ReactiveParser::abort_if_updating(
-  self : ReactiveParser,
-  operation : String,
-) -> Unit {
+fn Parser::abort_if_updating(self : Parser, operation : String) -> Unit {
   if self.updating {
     abort(
       "\{operation} was called while the parser is updating; lexers, grammars, analyzers and reactive listeners must not edit, attach to or detach from the parser they belong to",
