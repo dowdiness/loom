@@ -82,11 +82,11 @@ Each edit settles synchronously, and reactive listeners receive one notification
 `candidate.edits` tells the analyzer how the source moved from `last_accepted`'s snapshot to `candidate`:
 
 - **`Recorded(edits)`**: every `ChangeSet` applied since the last acceptance, in order, including those of rejected candidates. It is `Recorded([])` on the first analysis. Each edit is relative to the source the previous one produced.
-  - To track positions, project through the edits one at a time with `@projection.IdentityBaseline::follow_edits`, not through their `compose()`.
+  - To track positions, project through the edits one at a time with `@projection.IdentityBaseline::follow_or_rescue` (or `follow_untouched` for strict causal survival), not through their `compose()`.
   - Composition is right for text, but it can place a deleted element and a survivor at the same range.
 - **`Lost`**: no recorded edits relate the two sources. This happens in two cases:
   - **After `replace_source`.** It stays `Lost` until a new acceptance.
-  - **When the edits since the last acceptance exceed 256**, counting the current one. So 256 rejected edits followed by a recovering edit report `Lost`.
+  - **When the parser is configured with `EditHistoryLimit::KeepRecent(n)` and the edits since the last acceptance exceed `n`**, counting the current one. Under the default `EditHistoryLimit::KeepWhileNeeded(recent=256)`, edits since the oldest attached handle's `last_accepted` are retained across arbitrarily long invalid stretches and automatically compacted down to `recent` edits once all attached handles advance or detach (`recent=0` reclaims accepted edits immediately).
 
   Positions in the last accepted snapshot then say nothing about the candidate's source. Choose an explicit policy: `IdentityBaseline::rematch_by_unique_key` when keys are semantic identities, such as setting or binding names, or fresh IDs otherwise.
 
@@ -96,7 +96,7 @@ There is no implicit text-diff fallback. A diff guesses at an edit that may neve
 let baseline = match (previous_model, candidate.edits) {
   (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
   (Some(model), Recorded(edits)) =>
-    model.baseline.follow_edits(edits, to=leaves[:], allocate~)
+    try! model.baseline.follow_or_rescue(edits, to=leaves[:], allocate~)
   (Some(model), Lost) =>
     model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
 }

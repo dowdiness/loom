@@ -82,7 +82,7 @@ new snapshot, and keeps the last accepted graph across parser and projection
 failures. `LiveGraph::state()` only reads `@reactive.LastGood::snapshot()`, which
 is already settled when an edit returns.
 
-Node IDs follow recorded edits with `IdentityBaseline::follow_edits`. When
+Node IDs follow recorded edits with `IdentityBaseline::follow_or_rescue`. When
 history is lost after `replace_source`, IDs carry over only for binding names
 that are unique on both sides, via `rematch_by_unique_key`.
 

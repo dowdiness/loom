@@ -374,7 +374,9 @@ test "egw concurrent peers converge regardless of delivery order" {
 
 ///|
 /// Identifier leaves of `syntax`, keyed by their text.
-fn egw_ident_leaves(syntax : @seam.SyntaxNode) -> Array[@projection.LeafSpan] {
+fn egw_ident_leaves(
+  syntax : @seam.SyntaxNode,
+) -> Array[@projection.LeafSpan[String]] {
   let ident = @syntax.SyntaxKind::IdentToken.to_raw()
   syntax
   .tokens()
@@ -390,7 +392,10 @@ fn egw_ident_leaves(syntax : @seam.SyntaxNode) -> Array[@projection.LeafSpan] {
 
 ///|
 fn egw_identity_ids(
-  state : @reactive.ModelState[@projection.IdentityBaseline[Int32], String],
+  state : @reactive.ModelState[
+    @projection.IdentityBaseline[String, Int32],
+    String,
+  ],
 ) -> Array[Int32] raise {
   guard state is Accepted(accepted) else { fail("expected an accepted model") }
   accepted.model.leaves.iter().map(leaf => leaf.id).collect()
@@ -402,13 +407,13 @@ test "egw syntax errors and recovery keep last-good identity baselines" {
   let bob = EditorPeer("bob")
   let reactive = @lambda.new_reactive_parser(egw_source_id(), "")
   let mut next_id = 0
-  let allocate = (_ : @projection.LeafSpan) => {
+  let allocate = (_ : @projection.LeafSpan[String]) => {
     let id = next_id
     next_id += 1
     id
   }
   let watch = reactive.keep_last_good((
-    candidate : @reactive.Candidate[@projection.IdentityBaseline[Int32]],
+    candidate : @reactive.Candidate[@projection.IdentityBaseline[String, Int32]],
   ) => {
     if !candidate.diagnostics.is_empty() {
       return Reject("syntax error")
@@ -418,7 +423,7 @@ test "egw syntax errors and recovery keep last-good identity baselines" {
       (None, _) =>
         @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
       (Some(accepted), Recorded(edits)) =>
-        accepted.model.follow_edits(edits, to=leaves[:], allocate~)
+        try! accepted.model.follow_or_rescue(edits, to=leaves[:], allocate~)
       (Some(accepted), Lost) =>
         accepted.model.rematch_by_unique_key(to=leaves[:], allocate~)
     }

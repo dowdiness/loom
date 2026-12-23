@@ -23,7 +23,7 @@ Parser/reactive triggers: `@reactive.ReactiveParser`, `@loom.Parser`,
 `separated_list`, or any code building a parser inside a reactive closure.
 
 Projection-identity triggers: `@projection.IdentityBaseline`, `LeafSpan`,
-`IdentifiedLeaf`, `StringIdPool`, `follow_edits`, `rematch_by_unique_key`,
+`IdentifiedLeaf`, `StringIdPool`, `follow_or_rescue`, `follow_untouched`, `rematch_by_unique_key`,
 `@reactive.LastGood`, `keep_last_good`, `EditHistory`, `edits_between`, stable IDs,
 last-good semantic projection, or malformed input recovery.
 
@@ -202,7 +202,7 @@ survive edits and malformed intermediate input. Loom supplies the reusable
 identity alignment policy; downstream code still owns the semantic document,
 projection diagnostics, public ID type, and allocator.
 
-Keep a `@projection.IdentityBaseline[Id]` inside the model your analyzer
+Keep a `@projection.IdentityBaseline[Key, Id]` inside the model your analyzer
 accepts with `parser.keep_last_good(analyze)`. The parser runs `analyze` on
 every edit and hands it a `@reactive.Candidate`: `snapshot`, `last_accepted`,
 and `edits : @reactive.EditHistory`. Pick the identity policy from the edits:
@@ -212,12 +212,12 @@ let previous = candidate.last_accepted.map(accepted => accepted.model)
 let baseline = match (previous, candidate.edits) {
   (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
   // Every ChangeSet since the last acceptance (rejected ones included):
-  // follow ranges through them one by one.
+  // follow ranges through them one by one (`follow_or_rescue` for heuristic
+  // overlap rescue, or `follow_untouched` for strict causal survival).
   (Some(model), Recorded(edits)) =>
-    model.baseline.follow_edits(edits, to=leaves[:], allocate~)
-  // History lost (replace_source, or more than 256 edits since the last
-  // acceptance): positions say nothing; keep IDs only for keys unique on
-  // both sides.
+    try! model.baseline.follow_or_rescue(edits, to=leaves[:], allocate~)
+  // History lost (replace_source, or exceeding a KeepRecent(n) hard cap):
+  // positions say nothing; keep IDs only for keys unique on both sides.
   (Some(model), Lost) =>
     model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
 }
@@ -231,7 +231,7 @@ Rules:
 - Build the next baseline only on the `Accept` path. A rejected candidate must
   leave the previous accepted model intact; the next candidate carries every
   edit since that acceptance.
-- Never pass the `compose()` of the edits to `follow_edits`. Composition can
+- Never pass the `compose()` of the edits to `follow_or_rescue` or `follow_untouched`. Composition can
   place a deleted leaf and a survivor on the same range.
 - There is no implicit text-diff fallback. Handle `Lost` explicitly, and never
   let a repeated key or a stale position transfer a deleted leaf's ID.
@@ -279,7 +279,7 @@ location from ordering or message text.
 | Reading parser views with `rt.read(...)` inside a Derived body | One-shot observer overhead and wrong read semantics | Use `.get_or_abort()` inside tracked closures |
 | Storing a downstream Derived without a persistent Watch/Observer | `Runtime::gc()` can sweep the chain | Store a `Scope` and `Watch`; dispose the scope explicitly |
 | Advancing an `IdentityBaseline` after parse success but before projection/lowering success | Failed semantic lowering can replace the last-good baseline | Build the next baseline only on the `Verdict::Accept` path |
-| Projecting IDs through a composed `ChangeSet`, or positionally after `replace_source` | A deleted leaf's ID moves to a survivor that now occupies its old range | Use `follow_edits` for `EditHistory::Recorded` and an explicit policy such as `rematch_by_unique_key` for `Lost` |
+| Projecting IDs through a composed `ChangeSet`, or positionally after `replace_source` | A deleted leaf's ID moves to a survivor that now occupies its old range | Use `follow_or_rescue` / `follow_untouched` for `EditHistory::Recorded` and an explicit policy such as `rematch_by_unique_key` for `Lost` |
 | `separated_list` `element_start` consumes input or is broader than `parse_element` | Noisy recovery or dropped element structure | Keep `element_start` pure lookahead and aligned with the next valid element start |
 | Migrating a flat existing grammar to `separated_list` without checking wrappers | Extra wrapper nodes can break CST projections | Use default wrapped mode for new list shapes; use `wrap_element=false` when existing element parsers own the node shape |
 
@@ -300,7 +300,7 @@ location from ordering or message text.
   whether `ParserContext::separated_list` with `element_start` and, if needed,
   `wrap_element=false` already covers it.
 - About to implement custom projection-ID realignment downstream → check
-  `IdentityBaseline::follow_edits` and `rematch_by_unique_key` first.
+  `IdentityBaseline::follow_or_rescue`, `follow_untouched`, and `rematch_by_unique_key` first.
 
 ## Canonical Files to Cite (Verify Before Asserting)
 
@@ -317,7 +317,7 @@ location from ordering or message text.
 - `docs/decisions/2026-06-11-separated-list-boundary-model.md` — ADR for the
   shared separated-list boundary model.
 - `core/loom/projection/projection.mbt` — `LeafSpan`, `IdentifiedLeaf`,
-  `IdentityBaseline` (`follow_edits`, `rematch_by_unique_key`), and
+  `IdentityBaseline` (`follow_or_rescue`, `follow_untouched`, `surviving_after`, `reconcile_exact`, `rematch_by_unique_key`), and
   `StringIdPool`.
 - `core/loom/reactive/last_good.mbt` — `keep_last_good`, `LastGood`,
   `Candidate`, `Verdict`, `ModelState`, and `EditHistory`;

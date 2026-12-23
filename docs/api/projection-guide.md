@@ -183,14 +183,14 @@ let pool = @projection.StringIdPool(
   format=(key, n) => "my-domain:\{key}:\{n}",
   baseline?=previous.map(model => model.baseline),
 )
-let allocate = (leaf : @projection.LeafSpan) => pool.allocate(leaf)
+let allocate = (leaf : @projection.LeafSpan[String]) => pool.allocate(leaf)
 let baseline = match (previous, candidate.edits) {
   (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
   // Every ChangeSet since the last acceptance, rejected ones included.
   (Some(model), Recorded(edits)) =>
-    model.baseline.follow_edits(edits, to=leaves[:], allocate~)
-  // History lost (replace_source, or more than 256 edits since the last
-  // acceptance): positions say nothing, so match on unique keys only.
+    try! model.baseline.follow_or_rescue(edits, to=leaves[:], allocate~)
+  // History lost (replace_source, or exceeding a KeepRecent(n) hard cap):
+  // positions say nothing, so match on unique keys only.
   (Some(model), Lost) =>
     model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
 }
@@ -200,10 +200,20 @@ Build the next baseline only on the `Accept` path. A rejected candidate leaves
 the previous accepted model intact, and the next candidate carries every edit
 since that acceptance.
 
-- **`follow_edits`** projects each prior range through the edits one at a
+- **`follow_or_rescue`** projects each prior range through the edits one at a
   time. It then matches on exact projected range plus key first, and on a
   unique same-key overlap second. Ambiguous cases get fresh IDs rather than a
   deleted leaf's ID.
+- **`follow_untouched`** (or `surviving_after` + `reconcile_exact`) enforces
+  strict causal survival: any edit hitting a leaf's range retires its ID
+  immediately with no overlap rescue or resurrection, with per-key `EdgeEdit`
+  rules (`KeepId` vs. `RetireId`).
+  - **Allocator lifetime caveat:** seeding `StringIdPool` from only the
+    previous accepted baseline prevents collisions with *live* IDs, but can
+    still reuse an ID after an accepted deletion followed by a later
+    reinsertion. Strict causal consumers that require lifetime-unique IDs must
+    carry a monotonic counter or persistent allocator inside their accepted
+    `Model`.
 - **`rematch_by_unique_key`** ignores ranges. It keeps an ID only when the key
   occurs exactly once on both sides. That suits keys that are semantic
   identities, such as setting names or binding names. For keys that merely

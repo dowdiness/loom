@@ -64,7 +64,7 @@ test "SyntaxView tracks edits and composes with Derived" {
 
 ### Example: `LastGood`
 
-`candidate` gives the analyzer the new `snapshot`, the previous `last_accepted` model (if any), and `edits` (`Recorded(edits)` across `apply_changes`, or `Lost` after `replace_source` or more than 256 edits). See [Last-Good Semantic Models](../../../docs/api/last-good-semantic-attachment.md) for pairing `candidate.edits` with `@projection.IdentityBaseline`.
+`candidate` gives the analyzer the new `snapshot`, the previous `last_accepted` model (if any), and `edits` (`Recorded(edits)` across `apply_changes`, or `Lost` after `replace_source` or beyond a `KeepRecent(n)` hard cap). Under the default `EditHistoryLimit::KeepWhileNeeded(recent=256)`, edits since the oldest attached handle's `last_accepted` are retained across invalid stretches and automatically compacted down to `recent` edits once all handles advance. See [Last-Good Semantic Models](../../../docs/api/last-good-semantic-attachment.md) for pairing `candidate.edits` with `@projection.IdentityBaseline`.
 
 ```mbt check
 ///|
@@ -152,7 +152,7 @@ Every other difference between the two handles follows from that single pure-vs-
 | Memoized AST cell for downstream `@incr` graphs | `parser.derive_ast(...)` | Takes a `@loom.CstFold` algebra over `@seam.CstNode` and returns an unrooted `@cells.Derived[Ast]` for in-graph composition |
 | Live diagnostics | `parser.diagnostics()` | Built into `ReactiveParser` |
 | Validated semantic model (settings panel, graph/node editor) | `parser.keep_last_good(...)` (`LastGood`) | Keeps the last valid model while showing live rejection reasons |
-| Stable projection IDs across edits and recovery | `parser.keep_last_good(...)` (`LastGood`) | Pair `candidate.edits` with `@projection.IdentityBaseline::{follow_edits, rematch_by_unique_key}` |
+| Stable projection IDs across edits and recovery | `parser.keep_last_good(...)` (`LastGood`) | Pair `candidate.edits` with `@projection.IdentityBaseline::{follow_or_rescue, follow_untouched, rematch_by_unique_key}` |
 | Partial analysis on broken syntax | `parser.keep_last_good(...)` (`LastGood`) | Return `Accept(partial_model)` if partial results are usable, or `Reject(reason)` to hold the previous model |
 
 ## Important Behavioral Differences
