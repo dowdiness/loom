@@ -1,20 +1,20 @@
 ///|
-priv struct ReactiveMarkdownDocumentRoot {
+priv struct MarkdownDocumentRoot {
   cst : @seam.CstNode
   start : Int32
 }
 
 ///|
-priv struct ReactiveMarkdownBlockSlot {
+priv struct MarkdownBlockSlot {
   cst : @seam.CstNode
   start : Int32
   document_child_index : Int32
 }
 
 ///|
-priv struct ReactiveMarkdownDocumentLayout {
+priv struct MarkdownDocumentLayout {
   origin : Origin
-  blocks : Array[ReactiveMarkdownBlockSlot]
+  blocks : Array[MarkdownBlockSlot]
 }
 
 ///|
@@ -35,26 +35,26 @@ fn is_document_flow_block(node : @seam.SyntaxNode) -> Bool {
 }
 
 ///|
-fn reactive_markdown_document_root(
+fn markdown_document_root(
   syntax : @seam.SyntaxNode,
-) -> ReactiveMarkdownDocumentRoot {
+) -> MarkdownDocumentRoot {
   let root = syntax_root(syntax)
   { cst: root.cst_node(), start: root.start(), }
 }
 
 ///|
-fn reactive_markdown_syntax_root(
-  root : ReactiveMarkdownDocumentRoot,
+fn markdown_syntax_root(
+  root : MarkdownDocumentRoot,
 ) -> @seam.SyntaxNode {
   @seam.SyntaxNode(root.cst, offset=root.start)
 }
 
 ///|
-fn reactive_markdown_document_layout(
-  root : ReactiveMarkdownDocumentRoot,
-) -> ReactiveMarkdownDocumentLayout {
-  let syntax = reactive_markdown_syntax_root(root)
-  let blocks : Array[ReactiveMarkdownBlockSlot] = [
+fn markdown_document_layout(
+  root : MarkdownDocumentRoot,
+) -> MarkdownDocumentLayout {
+  let syntax = markdown_syntax_root(root)
+  let blocks : Array[MarkdownBlockSlot] = [
     for child_index, child in syntax.children() if is_document_flow_block(child) => {
       {
         cst: child.cst_node(),
@@ -68,7 +68,7 @@ fn reactive_markdown_document_layout(
 
 ///|
 priv struct CachedDocument {
-  root : ReactiveMarkdownDocumentRoot
+  root : MarkdownDocumentRoot
   document : Node
   diagnostics_clean : Bool
 }
@@ -107,7 +107,7 @@ fn IncrementalUpdater::direct_document(
   self : IncrementalUpdater,
   snapshot : @loom.ParseSnapshot,
 ) -> (Node, Array[Int32?], CachedDocument) {
-  let root = reactive_markdown_document_root(snapshot.syntax)
+  let root = markdown_document_root(snapshot.syntax)
   let document = from_syntax_snapshot(snapshot, extensions=self.extensions)
   (
     document,
@@ -181,8 +181,8 @@ fn document_update_last_cst_child(cst : @seam.CstNode) -> @seam.CstNode? {
 
 ///|
 fn document_update_has_boundary_continuity(
-  previous : ReactiveMarkdownDocumentRoot,
-  current : ReactiveMarkdownDocumentRoot,
+  previous : MarkdownDocumentRoot,
+  current : MarkdownDocumentRoot,
 ) -> Bool {
   match
     (
@@ -208,7 +208,7 @@ fn IncrementalUpdater::next_document(
   snapshot : @loom.ParseSnapshot,
   previous : CachedDocument,
 ) -> (Node, Array[Int32?], CachedDocument) {
-  let current_root = reactive_markdown_document_root(snapshot.syntax)
+  let current_root = markdown_document_root(snapshot.syntax)
   if previous.diagnostics_clean &&
     snapshot.diagnostics.is_empty() &&
     previous.root.start == current_root.start &&
@@ -224,16 +224,16 @@ fn IncrementalUpdater::next_document(
     !snapshot.diagnostics.is_empty() {
     return self.direct_document(snapshot)
   }
-  let current_syntax = reactive_markdown_syntax_root(current_root)
-  let current_layout = reactive_markdown_document_layout(current_root)
+  let current_syntax = markdown_syntax_root(current_root)
+  let current_layout = markdown_document_layout(current_root)
   let definitions = collect_link_reference_definitions(current_syntax)
   let previous_definitions = collect_link_reference_definitions(
-    reactive_markdown_syntax_root(previous.root),
+    markdown_syntax_root(previous.root),
   )
   if definitions != previous_definitions {
     return self.direct_document(snapshot)
   }
-  let previous_layout = reactive_markdown_document_layout(previous.root)
+  let previous_layout = markdown_document_layout(previous.root)
   let previous_children = previous.document.children()
   guard previous_children.length() == previous_layout.blocks.length() else {
     abort("Markdown document update layout mismatch")

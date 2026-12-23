@@ -243,12 +243,12 @@ perf envelope: isolated MarkdownIR 500 paragraphs	3300000.00
 perf envelope: imperative AST cycle 10 paragraphs	50940.00
 perf envelope: imperative AST cycle 100 paragraphs	351560.00
 perf envelope: imperative AST cycle 500 paragraphs	2020000.00
-perf envelope: reactive syntax cycle 10 paragraphs	32770.00
-perf envelope: reactive syntax cycle 100 paragraphs	179080.00
-perf envelope: reactive syntax cycle 500 paragraphs	851700.00
-perf envelope: reactive AST cycle 10 paragraphs	32570.00
-perf envelope: reactive AST cycle 100 paragraphs	180430.00
-perf envelope: reactive AST cycle 500 paragraphs	863600.00
+perf envelope: incremental syntax cycle 10 paragraphs	32770.00
+perf envelope: incremental syntax cycle 100 paragraphs	179080.00
+perf envelope: incremental syntax cycle 500 paragraphs	851700.00
+perf envelope: incremental AST cycle 10 paragraphs	32570.00
+perf envelope: incremental AST cycle 100 paragraphs	180430.00
+perf envelope: incremental AST cycle 500 paragraphs	863600.00
 markdown: 10x (~200 lines) - tokenize	65400.00
 markdown: 10x (~200 lines) - full parse	337810.00
 markdown: 10x (~200 lines) - incremental	143820.00
