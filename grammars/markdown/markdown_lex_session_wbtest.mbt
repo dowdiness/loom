@@ -38,7 +38,7 @@ test "quoted fence ownership bands tokenize owned and unowned lines" {
 }
 
 ///|
-test "interleaved reactive parsers stay independent across edits" {
+test "interleaved incremental parsers stay independent across edits" {
   let source_id_a = @diagnostic.SourceId("markdown-session-a")
   let source_id_b = @diagnostic.SourceId("markdown-session-b")
   let source_a = session_test_source(16, "  ")

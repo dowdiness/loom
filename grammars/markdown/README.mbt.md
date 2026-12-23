@@ -67,7 +67,7 @@ test "selection: inspect and rewrite link destination without touching surroundi
 
 ### Top-Level Block Reuse (`DocumentUpdate`)
 
-Live preview renderers can skip unchanged blocks via `IncrementalParser::latest_update()` (or `@markdown.DocumentUpdates(reactive_parser)`):
+Live preview renderers can skip unchanged blocks via `IncrementalParser::latest_update()` (or `@markdown.DocumentUpdates().update(snapshot)`):
 
 1. Save `let prev = update.as_previous()` after rendering.
 2. On the next revision, call `next_update.top_level_blocks(previous=prev)`.
