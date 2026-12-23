@@ -36,7 +36,8 @@ Run a single package or file:
 ```bash
 # From core/loom/
 moon test -p dowdiness/loom
-moon test -p dowdiness/loom/reactive
+# From core/reactive/
+moon test -p dowdiness/loom_reactive
 
 # From grammars/lambda/
 moon test -p dowdiness/lambda
@@ -54,17 +55,18 @@ moon test -p dowdiness/lambda -f cst_tree_test.mbt
   - `libs/diagnostic/core/` (`dowdiness/diagnostic`), `libs/diagnostic/moji/` (`dowdiness/diagnostic_moji`), `libs/diagnostic/pretty/` (`dowdiness/diagnostic_pretty`)
 - **`core/`** — Loom parser engine & CST primitives:
   - `core/seam/` (`dowdiness/seam`): language-agnostic CST (`CstNode`, `SyntaxNode`)
-  - `core/loom/` (`dowdiness/loom`): parser framework (`core/loom/` root, `core/loom/projection/`, `core/loom/reactive/`, `core/loom/testing/`)
+  - `core/loom/` (`dowdiness/loom`): parser framework (`core/loom/` root, `core/loom/projection/`, `core/loom/testing/`, no `dowdiness/incr` dependency)
+  - `core/reactive/` (`dowdiness/loom_reactive`): reactive parser integration (`@loom_reactive.Parser`, `SyntaxView`, `LastGood`) built on `dowdiness/incr`
 - **`tools/`** — developer tooling:
   - `tools/loomgen/` (`dowdiness/loomgen`): code generator for `#loom.*` annotated grammars
 - **`grammars/`** — language parser grammars (`lambda`, `markdown`, `json`, `moonbit`, `css`, `html`, `jsx`)
 - **`examples/`** — application & integration examples built on grammars (`json-settings`, `graph-dsl`)
-- **`tests/fixtures/`** — integration test consumer fixtures (`diagnostic_consumer`, `diagnostic_pretty_consumer`)
+- **`tests/`** — consumer fixtures (`tests/fixtures/diagnostic_consumer`, `tests/fixtures/diagnostic_pretty_consumer`) and cross-grammar reactive integration tests (`tests/reactive_integration`)
 - **`vendor/`** — external git submodules (`vendor/incr`, `vendor/egraph`, `vendor/egglog`)
 
 ## Architecture
 
-**Unified pipeline (post Stage 6, 2026-04-17):** `Parser[Ast]` wraps `ImperativeParser` and publishes source + syntax + AST + diagnostics as `@incr.Input` / `@incr.Derived` cells. `ReactiveParser` was removed in commit d85d5ff; prior ADRs about `TokenStage` (2026-02-27, 2026-03-15) and the two-parser design (2026-03-02) are superseded by `docs/decisions/2026-04-17-unified-parser-proposal.md`.
+**Unified pipeline (post Stage 6, 2026-04-17):** `Parser[Ast]` wraps `ImperativeParser` and publishes source + syntax + AST + diagnostics as `@incr.Input` / `@incr.Derived` cells. `@loom_reactive.Parser` was removed in commit d85d5ff; prior ADRs about `TokenStage` (2026-02-27, 2026-03-15) and the two-parser design (2026-03-02) are superseded by `docs/decisions/2026-04-17-unified-parser-proposal.md`.
 
 **CST traversal primitives (`core/seam/cst_traverse.mbt`; see `docs/performance/2026-03-30-cst-traversal-tiers.md`):** closure methods `transform`, `fold`, `transform_fold`, `each`, `iter`, `map`, plus `token_count`. ROADMAP #59/#60 cover remaining extensions. **Do not claim "no CST traversal abstraction exists" — it does.**
 

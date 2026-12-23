@@ -126,7 +126,7 @@ fn bench_perf_imperative_ast_cycle(b : @bench.T, count : Int32) -> Unit {
 fn bench_perf_reactive_syntax_cycle(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   let (edited, edit) = perf_middle_edit(source)
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown-perf-envelope"),
@@ -145,7 +145,7 @@ fn bench_perf_reactive_syntax_cycle(b : @bench.T, count : Int32) -> Unit {
 fn bench_perf_reactive_ast_cycle(b : @bench.T, count : Int32) -> Unit {
   let source = perf_paragraph_doc(count)
   let (edited, edit) = perf_middle_edit(source)
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown-perf-envelope"),

@@ -11,7 +11,7 @@ fn assert_list_incremental_parity(
   updated : String,
 ) -> Unit raise {
   let source_id = @diagnostic.SourceId("markdown-list-incremental-" + label)
-  let incremental = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let incremental = @loom_reactive.Parser(source, @cst.language, source_id~)
   assert_true(edit.start >= 0 && edit.old_len >= 0 && edit.new_len >= 0)
   assert_true(edit.old_end() <= source.length())
   assert_true(edit.new_end() <= updated.length())
@@ -21,7 +21,7 @@ fn assert_list_incremental_parity(
     updated[edit.new_end():].to_owned(),
   )
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(updated, @cst.language, source_id~)
+  let fresh = @loom_reactive.Parser(updated, @cst.language, source_id~)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let (direct_cst, direct_diagnostics) = @cst.parse(source_id, updated)

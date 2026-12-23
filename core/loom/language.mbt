@@ -70,5 +70,13 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
   source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> ParseSnapshot {
   let (syntax, diagnostics) = self.parse_isolated(source_id, source)
-  { source_id, source, syntax, diagnostics, reuse_count: 0, revision: 0, }
+  {
+    source_id,
+    source,
+    syntax,
+    diagnostics,
+    reuse_count: 0,
+    revision: 0,
+    owner: Ref::Ref(()),
+  }
 }

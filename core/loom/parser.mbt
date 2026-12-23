@@ -20,6 +20,17 @@ pub struct ParseSnapshot {
   diagnostics : DiagnosticSet
   reuse_count : Int32
   revision : Int32
+  priv owner : Ref[Unit]
+}
+
+///|
+/// Return `true` when `self` and `other` were produced by the same `Parser`
+/// instance.
+pub fn ParseSnapshot::same_owner(
+  self : ParseSnapshot,
+  other : ParseSnapshot,
+) -> Bool {
+  physical_equal(self.owner, other.owner)
 }
 
 ///|
@@ -75,6 +86,7 @@ fn[T : TokenKinds, K : SyntaxKinds] run_incremental_parse(
   source_id~ : @diagnostic.SourceId,
   source~ : String,
   revision~ : Int32,
+  owner~ : Ref[Unit],
   lex~ : SessionLexResult[T],
   interner~ : @seam.TokenInterner,
   reuse? : ReuseCursor,
@@ -99,6 +111,7 @@ fn[T : TokenKinds, K : SyntaxKinds] run_incremental_parse(
       diagnostics: parsed.diagnostics,
       reuse_count: parsed.reuse_count,
       revision,
+      owner,
     },
     parsed.reuse_meta,
   )
@@ -138,6 +151,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       base_revision: prev.revision,
     }
   }
+  let owner : Ref[Unit] = Ref::Ref(())
   let lex_session = language.lexer.open_session()
   let token_interner = @seam.TokenInterner()
   let parse_full = fn(
@@ -151,6 +165,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       source_id=id,
       source=src,
       revision~,
+      owner~,
       lex~,
       interner=token_interner,
     )
@@ -187,6 +202,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
       source_id=prev.source_id,
       source=new_source,
       revision=prev.revision + 1,
+      owner~,
       lex~,
       interner=token_interner,
       reuse=reuse_cursor,

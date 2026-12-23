@@ -18,7 +18,7 @@ fn callers_wbtest_source_id() -> @diagnostic.SourceId {
 /// the helper in callers_test.mbt for whitebox tests that need to invoke
 /// package-private extract_facts_full.
 fn parse_to_syntax_wb(source : String) -> @seam.SyntaxNode {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @lambda.lambda_language,
     source_id=callers_wbtest_source_id(),
@@ -66,7 +66,7 @@ test "visible_from: malformed lambda still sees enclosing bindings" {
   // binding `f`. Whitebox because identifying the malformed scope reuses
   // extract_facts_full to read its byte-range id.
   let src = "let f = 1\nlet g = () => f\n"
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     src,
     @lambda.lambda_language,
     source_id=callers_wbtest_source_id(),
@@ -93,7 +93,7 @@ test "from_parser: uses parser runtime and survives rt.gc() before first read" {
   // when it calls `syntax.get_or_abort()`. The constructor's
   // `let _ = facts_watch.read_or_abort()` materializes the
   // `facts -> syntax_tree` edge before returning, so gc finds it.
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "let f = 1\nlet g = f x\n",
     @lambda.lambda_language,
     source_id=callers_wbtest_source_id(),
@@ -111,7 +111,7 @@ test "from_parser: uses parser runtime and survives rt.gc() before first read" {
 
 ///|
 test "from_parser: parser apply_edit updates first callers query" {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "let f = 1\nlet g = f x\n",
     @lambda.lambda_language,
     source_id=callers_wbtest_source_id(),
@@ -131,7 +131,7 @@ test "from_parser: parser apply_edit updates first callers query" {
 
 ///|
 test "pipeline: dispose does not dispose parser runtime cells" {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "let f = 1\n",
     @lambda.lambda_language,
     source_id=callers_wbtest_source_id(),
@@ -155,7 +155,7 @@ test "panic pipeline: wrong-runtime syntax pairing aborts through incr guard" {
   // test only pins CallersPipeline's precondition at the attachment boundary:
   // constructor priming must touch the foreign syntax read and fail fast.
   let pipeline_rt = @incr.Runtime()
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "let f = 1\n",
     @lambda.lambda_language,
     source_id=callers_wbtest_source_id(),

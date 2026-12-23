@@ -2,7 +2,7 @@
 
 Loom is an incremental CST parser framework for MoonBit. When source text changes, it re-lexes the edited span, reuses untouched subtrees from the previous parse, and returns a lossless tree with diagnostics.
 
-Every grammar plugs in through one `Language[T, K]` value. You parse it once with `parse_once`, update it across edits with `Parser`, or connect it to reactive cells with `ReactiveParser`.
+Every grammar plugs in through one `Language[T, K]` value. You parse it once with `parse_once`, update it across edits with `Parser`, or connect it to reactive cells with `@loom_reactive.Parser`.
 
 ## Parsing and Editing
 
@@ -169,7 +169,7 @@ let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
 Add these only as your use case grows:
 
 - **Memoized AST folding (`CstFold[Ast]`)**: lowers `@seam.CstNode` to an AST bottom-up and caches results by green node equality, skipping untouched subtrees.
-- **Reactive queries (`dowdiness/loom/reactive`)**: `@reactive.ReactiveParser` wraps `Parser` in `dowdiness/incr` cells (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) and adds `keep_last_good(...)` to keep a last-good model during syntax errors.
+- **Reactive queries (`dowdiness/loom_reactive`)**: `@loom_reactive.Parser` wraps `Parser` in `dowdiness/incr` cells (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) and adds `keep_last_good(...)` to keep a last-good model during syntax errors.
 - **Stable leaf IDs (`dowdiness/loom/projection`)**: `IdentityBaseline[Id]` preserves IDs across edits for outlines, headings, or diagram nodes.
 - **Incremental parity tests (`dowdiness/loom/testing`)**: `@testing.assert_changes_match_full_parse` checks that an incremental edit matches a full parse in both CST and diagnostics.
 
@@ -178,5 +178,5 @@ Add these only as your use case grows:
 - [Architecture Overview](../../docs/architecture/overview.md) — how the workspace modules fit together
 - [Generic Parser Core](../../docs/architecture/generic-parser.md) — stateful lexers, lookahead, recovery, and `ReuseScope`
 - [Parse Pipeline](../../docs/architecture/pipeline.md) — what happens step by step on an edit
-- [Choosing a Parser](../../docs/api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `ReactiveParser`
+- [Choosing a Parser](../../docs/api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `@loom_reactive.Parser`
 - [Full API Specification](../../docs/api/loom-api-specification.md) | [`pkg.generated.mbti`](pkg.generated.mbti)

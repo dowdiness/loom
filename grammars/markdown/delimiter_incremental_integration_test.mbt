@@ -25,9 +25,9 @@ fn assert_delimiter_incremental_projection_parity(
     source_id, label, source, edit, updated,
   )
 
-  let incremental = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let incremental = @loom_reactive.Parser(source, @cst.language, source_id~)
   apply_test_edit(incremental, edit, updated)
-  let fresh = @reactive.ReactiveParser(updated, @cst.language, source_id~)
+  let fresh = @loom_reactive.Parser(updated, @cst.language, source_id~)
   let incremental_syntax = incremental.syntax_tree().read_or_abort()
   let fresh_syntax = fresh.syntax_tree().read_or_abort()
   let incremental_diagnostics = incremental.diagnostics().read_or_abort()
@@ -72,7 +72,7 @@ fn assert_delimiter_incremental_projection_parity(
     )
   }
 
-  let role_parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let role_parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   let role_view = role_parser.view(@roles.project, label="markdown_role_spans")
   defer role_view.detach()
   apply_test_edit(role_parser, edit, updated)

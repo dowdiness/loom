@@ -83,14 +83,14 @@ priv enum SyntaxViewCellState[T] {
 
 ///|
 priv struct AttachedSyntaxView[T] {
-  parser : ReactiveParser
+  parser : Parser
   watch : @incr.Watch[T]
   cell_state : Ref[SyntaxViewCellState[T]]
 }
 
 ///|
 priv struct DetachingSyntaxView[T] {
-  parser : ReactiveParser
+  parser : Parser
   watch : @incr.Watch[T]
   cell_state : Ref[SyntaxViewCellState[T]]
   pending_revision : Int32
@@ -123,8 +123,8 @@ struct SyntaxView[T] {
 /// Ownership contract: `SyntaxView[T]` caches and publishes `T` values by
 /// reference and uses `Eq` for reactive backdating. `T` must be externally
 /// immutable, using `ReadOnlyArray[U]` for any exposed sequence payload.
-pub fn[T : Eq] ReactiveParser::view(
-  self : ReactiveParser,
+pub fn[T : Eq] Parser::view(
+  self : Parser,
   compute : (@seam.SyntaxNode) -> T,
   label? : String,
 ) -> SyntaxView[T] {

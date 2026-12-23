@@ -1,6 +1,6 @@
 ---
 name: loom
-description: Use when writing or reviewing MoonBit code against the `dowdiness/loom` framework — constructing parsers with `new_parser`, updating `Parser` via `apply_edit`/`set_source`, attaching downstream `@incr.Derived` pipelines to `parser.runtime()`, or preserving semantic projection IDs with `@projection.IdentityBaseline` inside a `@reactive.LastGood` (`keep_last_good`). Catches recurring mistakes such as constructing `@incremental.ImperativeParser` inside a reactive closure, advancing identity baselines before semantic lowering succeeds, or tracking IDs through a composed `ChangeSet` instead of ordered steps.
+description: Use when writing or reviewing MoonBit code against the `dowdiness/loom` framework — constructing parsers with `new_parser`, updating `Parser` via `apply_edit`/`set_source`, attaching downstream `@incr.Derived` pipelines to `parser.runtime()`, or preserving semantic projection IDs with `@projection.IdentityBaseline` inside a `@loom_reactive.LastGood` (`keep_last_good`). Catches recurring mistakes such as constructing `@incremental.ImperativeParser` inside a reactive closure, advancing identity baselines before semantic lowering succeeds, or tracking IDs through a composed `ChangeSet` instead of ordered steps.
 ---
 
 # loom
@@ -17,14 +17,14 @@ parser-framework package itself lives at `loom/src/`; the lambda example at
 
 ## When to Use
 
-Parser/reactive triggers: `@reactive.ReactiveParser`, `@loom.Parser`,
+Parser/reactive triggers: `@loom_reactive.Parser`, `@loom.Parser`,
 `@incremental.ImperativeParser`, `apply_edit`, `set_source`, `syntax_tree`,
 `parser.runtime()`, `Grammar`, `<lang>_grammar`, `ParserContext`,
 `separated_list`, or any code building a parser inside a reactive closure.
 
 Projection-identity triggers: `@projection.IdentityBaseline`, `LeafSpan`,
 `IdentifiedLeaf`, `StringIdPool`, `follow_or_rescue`, `follow_untouched`, `rematch_by_unique_key`,
-`@reactive.LastGood`, `keep_last_good`, `EditHistory`, `edits_between`, stable IDs,
+`@loom_reactive.LastGood`, `keep_last_good`, `EditHistory`, `edits_between`, stable IDs,
 last-good semantic projection, or malformed input recovery.
 
 Sister skill: **incr** — for the GC anchor / `.get_or_abort()` vs
@@ -71,7 +71,7 @@ let derived = scope.derived(
 **Don't call `@incremental.ImperativeParser::new` directly in user code.** The
 two sanctioned entry points are:
 
-- `@reactive.ReactiveParser(source_id, source, language, runtime?)` — the default. Use
+- `@loom_reactive.Parser(source_id, source, language, runtime?)` — the default. Use
   this for every reactive / attached pipeline AND for one-shot tests where you
   would otherwise want a throwaway parser. The reactive wrapping cost is not
   interesting in a test, and the call site stays liftable into a real reactive
@@ -86,7 +86,7 @@ two sanctioned entry points are:
 
 | Goal | Call | Notes |
 |------|------|-------|
-| Build a unified, incr-integrated parser | `@reactive.ReactiveParser(source_id, source, language, runtime?)` | Returns `@reactive.ReactiveParser`. Pass `runtime~` to join an existing graph; omit for a fresh `Runtime` owned by the parser. |
+| Build a unified, incr-integrated parser | `@loom_reactive.Parser(source_id, source, language, runtime?)` | Returns `@loom_reactive.Parser`. Pass `runtime~` to join an existing graph; omit for a fresh `Runtime` owned by the parser. |
 | Build the raw engine (rarely needed in user code) | `@loom.Parser(source_id, source, language)` | Intentional non-reactive engine cases only: engine tests/probes, batch tools, or runtime-lifecycle constraints — not a general "skip the wrapper" escape hatch. |
 | Get the parser's stable source identity | `parser.source_id()` | `-> @loom.SourceId`; unchanged by `apply_edit` and `set_source`. |
 | Get the reactive source text view | `parser.source()` | `-> @incr.Derived[String]` |
@@ -204,8 +204,8 @@ projection diagnostics, public ID type, and allocator.
 
 Keep a `@projection.IdentityBaseline[Key, Id]` inside the model your analyzer
 accepts with `parser.keep_last_good(analyze)`. The parser runs `analyze` on
-every edit and hands it a `@reactive.Candidate`: `snapshot`, `last_accepted`,
-and `edits : @reactive.EditHistory`. Pick the identity policy from the edits:
+every edit and hands it a `@loom_reactive.Candidate`: `snapshot`, `last_accepted`,
+and `edits : @loom_reactive.EditHistory`. Pick the identity policy from the edits:
 
 ```moonbit
 let previous = candidate.last_accepted.map(accepted => accepted.model)
@@ -238,7 +238,7 @@ Rules:
 - Read `last_good.state()`; never add a settle call. The parser settles on
   every edit. Lexers, grammars, analyzers and reactive listeners must not edit,
   attach to, or detach from that parser while it updates; doing so aborts.
-- `ReactiveParser::edits_between(from~, to~)` requires both snapshots to come
+- `@loom_reactive.Parser::edits_between(from~, to~)` requires both snapshots to come
   from the same parser. It returns `Lost` for a foreign `source_id`, but it
   cannot tell apart parsers that share a `SourceId`.
 
@@ -286,7 +286,7 @@ location from ordering or message text.
 ## Red Flags — Pause and Verify
 
 - About to write `@incremental.ImperativeParser` anywhere in user code that isn't
-  the loom framework itself → reach for `@reactive.ReactiveParser` or
+  the loom framework itself → reach for `@loom_reactive.Parser` or
   `@loom.Parser` instead.
 - Building a parser inside a `scope.derived` / `scope.memo` closure → stop,
   hoist it.
@@ -319,9 +319,9 @@ location from ordering or message text.
 - `core/loom/projection/projection.mbt` — `LeafSpan`, `IdentifiedLeaf`,
   `IdentityBaseline` (`follow_or_rescue`, `follow_untouched`, `surviving_after`, `reconcile_exact`, `rematch_by_unique_key`), and
   `StringIdPool`.
-- `core/loom/reactive/last_good.mbt` — `keep_last_good`, `LastGood`,
+- `core/reactive/last_good.mbt` — `keep_last_good`, `LastGood`,
   `Candidate`, `Verdict`, `ModelState`, and `EditHistory`;
-  `core/loom/reactive/reactive.mbt` — `ReactiveParser::edits_between`.
+  `core/reactive/reactive.mbt` — `@loom_reactive.Parser::edits_between`.
 - `docs/api/projection-guide.md#stable-identity-across-edits` — public guidance
   for identity baselines inside a `LastGood` model.
 - `docs/api/last-good-semantic-attachment.md` — state policy for current parser

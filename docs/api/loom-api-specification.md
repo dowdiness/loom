@@ -14,7 +14,7 @@ Every parse follows a single pipeline:
 3. **Structured Parsing (`SyntaxContext[T, K]`)**: Grammar rules consume tokens and build a lossless CST (`@seam.SyntaxNode`) alongside a `DiagnosticSet`, reusing unchanged subtrees from the previous parse whenever their tokens, lookahead extent, and context scope still match.
 4. **Optional Downstream Layers**:
    - **AST Lowering (`CstFold[Ast]`)**: Folds the CST into a typed AST while memoizing reused subtrees.
-   - **Reactive Graph (`dowdiness/loom/reactive`)**: Exposes parse outputs as reactive cells and maintains last-good semantic state during broken intermediate edits.
+   - **Reactive Graph (`dowdiness/loom_reactive`)**: Exposes parse outputs as reactive cells and maintains last-good semantic state during broken intermediate edits.
    - **Identity Projection (`dowdiness/loom/projection`)**: Preserves stable IDs for projected items (outline entries, settings, graph nodes) across edits.
 
 ### Foundation Modules
@@ -26,7 +26,7 @@ Loom builds on four focused libraries:
 | `dowdiness/seam` | Language-agnostic lossless CST: immutable position-independent `CstNode`, positioned cursor view `SyntaxNode`, and raw kind traits |
 | `dowdiness/diagnostic` | Document identity (`SourceId`), UTF-16 spans (`TextRange`), structured `Diagnostic` values, and plain-text rendering |
 | `dowdiness/text_change` | UTF-16 text edits: single `TextChange` and validated, atomic multi-edit `ChangeSet` |
-| `dowdiness/incr` | Demand-driven reactive computation graph (`Runtime`, `Derived`); imported only by `dowdiness/loom/reactive` |
+| `dowdiness/incr` | Demand-driven reactive computation graph (`Runtime`, `Derived`); imported only by `dowdiness/loom_reactive` |
 
 ### Package Layout
 
@@ -35,7 +35,7 @@ Loom is organized into four packages with unidirectional dependencies:
 | Package | When to Import | Key Public Types |
 | --- | --- | --- |
 | `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K]`, `CompletedMarker`, `ReuseScope`, `Backtrack`, `Recover` |
-| `dowdiness/loom/reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `ReactiveParser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
+| `dowdiness/loom_reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `@loom_reactive.Parser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `EdgeEdit`, `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `IdentityBaseline[Key, Id]`, `StringIdPool[Key]`, `follow_untouched_range` |
 | `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
 
@@ -353,44 +353,44 @@ pub fn[T : TokenKinds, K] SyntaxContext::error_expected(
 
 `SyntaxContext::lookahead` executes `body` without emitting events or diagnostics, restores the token position on exit, and preserves the maximum lookahead reach for incremental reuse.
 
-## 4. Reactive Integration (`dowdiness/loom/reactive`)
+## 4. Reactive Integration (`dowdiness/loom_reactive`)
 
-`ReactiveParser` owns an internal `@loom.Parser` and publishes its snapshot, source, syntax tree, and diagnostics as `@incr` derived cells.
+`@loom_reactive.Parser` owns an internal `@loom.Parser` and publishes its snapshot, source, syntax tree, and diagnostics as `@incr` derived cells.
 
 - Omit `runtime` to create a dedicated `@cells.Runtime`, or pass `runtime=rt` to share an existing runtime.
 - Build any downstream derived cells on `parser.runtime()`.
 - Use `source_id()` and `snapshot()` when synchronous read access is needed outside a reactive cell.
 
 ```moonbit
-pub struct ReactiveParser { /* private */ }
-pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(
+pub struct Parser { /* private */ }
+pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] Parser::Parser(
   source : String,
   language : @loom.Language[T, K],
   source_id~ : @diagnostic.SourceId = default_source_id,
   runtime? : @cells.Runtime,
   edit_history~ : EditHistoryLimit = Default::default(),
-) -> ReactiveParser
-pub fn ReactiveParser::source_id(self : ReactiveParser) -> @diagnostic.SourceId
-pub fn ReactiveParser::snapshot(self : ReactiveParser) -> @loom.ParseSnapshot
-pub fn ReactiveParser::runtime(self : ReactiveParser) -> @cells.Runtime
-pub fn ReactiveParser::state(self : ReactiveParser) -> @cells.Derived[@loom.ParseSnapshot]
-pub fn ReactiveParser::source(self : ReactiveParser) -> @cells.Derived[String]
-pub fn ReactiveParser::syntax_tree(self : ReactiveParser) -> @cells.Derived[@seam.SyntaxNode]
-pub fn ReactiveParser::diagnostics(self : ReactiveParser) -> @cells.Derived[@loom.DiagnosticSet]
+) -> Parser
+pub fn Parser::source_id(self : Parser) -> @diagnostic.SourceId
+pub fn Parser::snapshot(self : Parser) -> @loom.ParseSnapshot
+pub fn Parser::runtime(self : Parser) -> @cells.Runtime
+pub fn Parser::state(self : Parser) -> @cells.Derived[@loom.ParseSnapshot]
+pub fn Parser::source(self : Parser) -> @cells.Derived[String]
+pub fn Parser::syntax_tree(self : Parser) -> @cells.Derived[@seam.SyntaxNode]
+pub fn Parser::diagnostics(self : Parser) -> @cells.Derived[@loom.DiagnosticSet]
 
-pub fn ReactiveParser::apply_changes(
-  self : ReactiveParser,
+pub fn Parser::apply_changes(
+  self : Parser,
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch
-pub fn ReactiveParser::replace_source(self : ReactiveParser, source : String) -> Unit
-pub fn ReactiveParser::edits_between(
-  self : ReactiveParser,
+pub fn Parser::replace_source(self : Parser, source : String) -> Unit
+pub fn Parser::edits_between(
+  self : Parser,
   from~ : @loom.ParseSnapshot,
   to~ : @loom.ParseSnapshot,
 ) -> EditHistory
 
-pub fn[Ast : Eq] ReactiveParser::derive_ast(
-  self : ReactiveParser,
+pub fn[Ast : Eq] Parser::derive_ast(
+  self : Parser,
   algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast,
 ) -> @cells.Derived[Ast]
 ```
@@ -418,7 +418,7 @@ Each `Candidate` carries the parsed source fields (`source_id`, `source`, `synta
 
 There is no implicit text-diff fallback. The analyzer chooses an explicit identity policy for `Lost`, for example `IdentityBaseline::rematch_by_unique_key`.
 
-`edits_between(from~, to~)` returns the same history directly, or `Lost` when either snapshot's `source_id` differs from the parser's. Both snapshots must come from the same `ReactiveParser`: parsers that share a `SourceId` cannot be distinguished.
+`edits_between(from~, to~)` returns the same history directly, or `Lost` when either snapshot's `source_id` differs from the parser's. Both snapshots must come from the same `@loom_reactive.Parser`: parsers that share a `SourceId` cannot be distinguished.
 
 See the [last-good semantic model guide](last-good-semantic-attachment.md) for the full contract.
 
@@ -474,8 +474,8 @@ pub struct Candidate[Model] {
 pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
 
 pub struct LastGood[Model, Reason] { /* private */ }
-pub fn[Model, Reason] ReactiveParser::keep_last_good(
-  self : ReactiveParser,
+pub fn[Model, Reason] Parser::keep_last_good(
+  self : Parser,
   analyze : Analyzer[Model, Reason],
 ) -> LastGood[Model, Reason]
 pub fn[Model, Reason] LastGood::state(
@@ -698,7 +698,7 @@ let root = snap.syntax
 let diags = snap.diagnostics
 
 // Reactive parse with memoized AST derivation
-let reactive = @reactive.ReactiveParser(source, expr_language, source_id~)
+let reactive = @loom_reactive.Parser(source, expr_language, source_id~)
 let ast = reactive.derive_ast(fold_expr_node)
 reactive.apply_changes(changes)
 let value = ast.read_or_abort()
@@ -710,7 +710,7 @@ let value = ast.read_or_abort()
 fn next_identities(
   baseline : @projection.IdentityBaseline[String, String],
   leaves : ArrayView[@projection.LeafSpan[String]],
-  edits : @reactive.EditHistory,
+  edits : @loom_reactive.EditHistory,
 ) -> @projection.IdentityBaseline[String, String] {
   let pool = @projection.StringIdPool(format=(key, n) => "\{key}#\{n}", baseline~)
   let allocate = (leaf : @projection.LeafSpan[String]) => pool.allocate(leaf)

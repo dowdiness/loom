@@ -50,7 +50,7 @@ while ctx.at(Plus) {
 
 ### 4. Assemble `Language[T, K]`
 
-Create one module-level `Language[T, K]` and share it across `parse_once`, `@loom.Parser`, and `@reactive.ReactiveParser`:
+Create one module-level `Language[T, K]` and share it across `parse_once`, `@loom.Parser`, and `@loom_reactive.Parser`:
 
 ```mbt nocheck
 pub let language : @loom.Language[Token, SyntaxKind] = @loom.Language(

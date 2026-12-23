@@ -132,7 +132,7 @@ let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
 
 ///|
 /// The parser a `reentrant_lang` lexer edits when it meets `!`.
-let reentrant_target : Ref[@reactive.ReactiveParser?] = Ref(None)
+let reentrant_target : Ref[@loom_reactive.Parser?] = Ref(None)
 
 ///|
 /// Lexes words like `word_lang`, but re-enters `reentrant_target` on `!`.
@@ -264,12 +264,12 @@ fn fold_word_ast(node : @seam.CstNode) -> ImmutableWordAst {
 }
 
 ///|
-test "property: ReactiveParser derive_ast matches full fold, backdates trivia edits, and skips identical replace_source" {
+test "property: Parser derive_ast matches full fold, backdates trivia edits, and skips identical replace_source" {
   let id = @diagnostic.SourceId("reactive-prop.txt")
   check(
     (trace : AstTrace) => {
       let src0 = trace.words.join(" ")
-      let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
+      let rp = @loom_reactive.Parser(src0, word_lang, source_id=id)
       let mut fold_root_calls = 0
       let mut fold_word_calls = 0
       let ast : @cells.Derived[ImmutableWordAst] = rp.derive_ast(fn(
@@ -362,7 +362,7 @@ test "property: LastGood retains the last accepted model across valid and invali
   check(
     (trace : WatchTrace) => {
       let src0 = trace.words.join(" ")
-      let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
+      let rp = @loom_reactive.Parser(src0, word_lang, source_id=id)
       let watch = rp.keep_last_good(candidate => {
         // Every edit in this trace goes through apply_changes and the trace
         // stays far below the history bound, so recorded edits must always be
@@ -451,8 +451,8 @@ test "property: LastGood retains the last accepted model across valid and invali
 }
 
 ///|
-test "ReactiveParser defaults source_id and derives Eq/Debug on last-good types" {
-  let rp = @reactive.ReactiveParser("alpha beta", word_lang)
+test "Parser defaults source_id and derives Eq/Debug on last-good types" {
+  let rp = @loom_reactive.Parser("alpha beta", word_lang)
   assert_eq(rp.source_id(), @diagnostic.SourceId("<input>"))
 
   let watch = rp.keep_last_good(candidate => {
@@ -466,9 +466,9 @@ test "ReactiveParser defaults source_id and derives Eq/Debug on last-good types"
   let state2 = watch.state()
   assert_eq(state1, state2)
 
-  let d1 : @reactive.Verdict[Int32, String] = Accept(10)
-  let d2 : @reactive.Verdict[Int32, String] = Accept(10)
-  let d3 : @reactive.Verdict[Int32, String] = Reject("err")
+  let d1 : @loom_reactive.Verdict[Int32, String] = Accept(10)
+  let d2 : @loom_reactive.Verdict[Int32, String] = Accept(10)
+  let d3 : @loom_reactive.Verdict[Int32, String] = Reject("err")
   assert_eq(d1, d2)
   assert_not_eq(d1, d3)
   assert_eq(@debug.to_string(d1).contains("Accept"), true)
@@ -477,8 +477,8 @@ test "ReactiveParser defaults source_id and derives Eq/Debug on last-good types"
 
 ///|
 test "LastGood passes recorded edits across rejected candidates" {
-  let rp = @reactive.ReactiveParser("alpha beta gamma", word_lang)
-  let mut observed : @reactive.EditHistory = Lost
+  let rp = @loom_reactive.Parser("alpha beta gamma", word_lang)
+  let mut observed : @loom_reactive.EditHistory = Lost
   let watch = rp.keep_last_good(candidate => {
     observed = candidate.edits
     if !candidate.diagnostics.is_empty() {
@@ -542,8 +542,8 @@ test "LastGood passes recorded edits across rejected candidates" {
 }
 
 ///|
-test "ReactiveParser::edits_between returns recorded edits and Lost after replace_source" {
-  let rp = @reactive.ReactiveParser("x a", word_lang)
+test "Parser::edits_between returns recorded edits and Lost after replace_source" {
+  let rp = @loom_reactive.Parser("x a", word_lang)
   let snap0 = rp.snapshot()
   let _ = rp.keep_last_good(candidate => {
     if candidate.diagnostics.is_empty() {
@@ -575,13 +575,13 @@ test "ReactiveParser::edits_between returns recorded edits and Lost after replac
 }
 
 ///|
-test "ReactiveParser::edits_between reports Lost for snapshots from another document" {
-  let rp = @reactive.ReactiveParser(
+test "Parser::edits_between reports Lost for snapshots from another document" {
+  let rp = @loom_reactive.Parser(
     "x a",
     word_lang,
     source_id=@diagnostic.SourceId("history-a.txt"),
   )
-  let other = @reactive.ReactiveParser(
+  let other = @loom_reactive.Parser(
     "x a",
     word_lang,
     source_id=@diagnostic.SourceId("history-b.txt"),
@@ -597,14 +597,44 @@ test "ReactiveParser::edits_between reports Lost for snapshots from another docu
 }
 
 ///|
+test "Parser::edits_between reports Lost for another parser sharing the same SourceId" {
+  let shared_id = @diagnostic.SourceId("shared.txt")
+  let rp = @loom_reactive.Parser("x a", word_lang, source_id=shared_id)
+  let other = @loom_reactive.Parser("x a", word_lang, source_id=shared_id)
+  let once = word_lang.parse_once("x a", source_id=shared_id)
+  let own = rp.snapshot()
+  let foreign = other.snapshot()
+  assert_eq(own.source_id, foreign.source_id)
+  assert_eq(own.revision, foreign.revision)
+  assert_true(rp.edits_between(from=own, to=own) is Recorded([]))
+  assert_true(rp.edits_between(from=foreign, to=own) is Lost)
+  assert_true(rp.edits_between(from=own, to=foreign) is Lost)
+  assert_true(rp.edits_between(from=once, to=own) is Lost)
+  assert_true(rp.edits_between(from=own, to=once) is Lost)
+}
+
+///|
+test "Parser built-in derived cells recover uniformly after Runtime::gc()" {
+  let rp = @loom_reactive.Parser("x a", word_lang)
+  assert_eq(rp.source().read_or_abort(), "x a")
+  assert_eq(rp.state().read_or_abort().source, "x a")
+  assert_eq(rp.syntax_tree().read_or_abort().text(), "x a")
+  assert_true(rp.diagnostics().read_or_abort().is_empty())
+
+  rp.runtime().gc()
+  rp.replace_source("y b")
+
+  assert_eq(rp.source().read_or_abort(), "y b")
+  assert_eq(rp.state().read_or_abort().source, "y b")
+  assert_eq(rp.syntax_tree().read_or_abort().text(), "y b")
+  assert_true(rp.diagnostics().read_or_abort().is_empty())
+}
+
+///|
 test "LastGood reports Lost once the edits since the last acceptance exceed KeepRecent(256)" {
   let run = (rejected_steps : Int32) => {
-    let rp = @reactive.ReactiveParser(
-      "a",
-      word_lang,
-      edit_history=KeepRecent(256),
-    )
-    let mut observed : @reactive.EditHistory = Lost
+    let rp = @loom_reactive.Parser("a", word_lang, edit_history=KeepRecent(256))
+    let mut observed : @loom_reactive.EditHistory = Lost
     let watch = rp.keep_last_good(candidate => {
       observed = candidate.edits
       if candidate.diagnostics.is_empty() {
@@ -649,15 +679,15 @@ fn append_edit(length : Int32, text : String) -> ChangeSet {
 
 ///|
 /// Append `text` to the parser's current source.
-fn append(rp : @reactive.ReactiveParser, text : String) -> Unit raise {
+fn append(rp : @loom_reactive.Parser, text : String) -> Unit raise {
   rp.apply_changes(append_edit(rp.snapshot().source.length(), text))
 }
 
 ///|
 /// Accept the source text when it parses as words; reject it otherwise.
 fn accept_words(
-  candidate : @reactive.Candidate[String],
-) -> @reactive.Verdict[String, String] {
+  candidate : @loom_reactive.Candidate[String],
+) -> @loom_reactive.Verdict[String, String] {
   if candidate.diagnostics.is_empty() {
     Accept(candidate.source)
   } else {
@@ -667,7 +697,7 @@ fn accept_words(
 
 ///|
 fn[Model, Reason] analyzed_revision(
-  state : @reactive.ModelState[Model, Reason],
+  state : @loom_reactive.ModelState[Model, Reason],
 ) -> Int32 {
   match state {
     Accepted(accepted) => accepted.snapshot.revision
@@ -677,7 +707,7 @@ fn[Model, Reason] analyzed_revision(
 
 ///|
 test "LastGood analyzes once on attach and once per edit, never on reads" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let mut analyses = 0
   let watch = rp.keep_last_good(candidate => {
     analyses += 1
@@ -709,8 +739,8 @@ test "LastGood analyzes once on attach and once per edit, never on reads" {
 
 ///|
 test "LastGood keeps recorded edits across more than 256 accepted edits without reads" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
-  let seen : Array[@reactive.Candidate[String]] = []
+  let rp = @loom_reactive.Parser("a", word_lang)
+  let seen : Array[@loom_reactive.Candidate[String]] = []
   let watch = rp.keep_last_good(candidate => {
     seen.push(candidate)
     accept_words(candidate)
@@ -752,9 +782,9 @@ test "LastGood keeps recorded edits across more than 256 accepted edits without 
 
 ///|
 test "LastGood handles settle independently and a newcomer does not reset history" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let order : Array[String] = []
-  let mut words_edits : @reactive.EditHistory = Lost
+  let mut words_edits : @loom_reactive.EditHistory = Lost
   let words = rp.keep_last_good(candidate => {
     order.push("words")
     words_edits = candidate.edits
@@ -762,8 +792,8 @@ test "LastGood handles settle independently and a newcomer does not reset histor
   })
   append(rp, "1") // "a1": rejected by `words`
   order.clear()
-  let mut revisions_edits : @reactive.EditHistory = Lost
-  let revisions : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(candidate => {
+  let mut revisions_edits : @loom_reactive.EditHistory = Lost
+  let revisions : @loom_reactive.LastGood[Int32, Unit] = rp.keep_last_good(candidate => {
     order.push("revisions")
     revisions_edits = candidate.edits
     Accept(candidate.source.length())
@@ -804,7 +834,7 @@ test "LastGood handles settle independently and a newcomer does not reset histor
 
 ///|
 test "LastGood::detach freezes state and the last detach stops recording" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let mut first_runs = 0
   let mut middle_runs = 0
   let mut last_runs = 0
@@ -851,7 +881,7 @@ test "LastGood::detach freezes state and the last detach stops recording" {
   assert_eq(first.state(), first_frozen)
   // Re-attaching records only new history.
   let before_reattach = rp.snapshot()
-  let mut seen : @reactive.EditHistory = Lost
+  let mut seen : @loom_reactive.EditHistory = Lost
   let _ = rp.keep_last_good(candidate => {
     seen = candidate.edits
     accept_words(candidate)
@@ -868,7 +898,7 @@ test "LastGood::detach freezes state and the last detach stops recording" {
 
 ///|
 test "LastGood state is complete before reactive listeners run" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let candidates : Array[String] = []
   let watch = rp.keep_last_good(candidate => {
     candidates.push(candidate.source)
@@ -921,8 +951,8 @@ test "LastGood state is complete before reactive listeners run" {
 
 ///|
 test "LastGood analyzers may read their parser and edit an independent one" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
-  let other = @reactive.ReactiveParser("z", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
+  let other = @loom_reactive.Parser("z", word_lang)
   let mut current_during_analysis = ""
   let _ = rp.keep_last_good(candidate => {
     current_during_analysis = rp.snapshot().source
@@ -936,7 +966,7 @@ test "LastGood analyzers may read their parser and edit an independent one" {
 
 ///|
 test "panic LastGood analyzer editing its own parser aborts" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let _ = rp.keep_last_good(candidate => {
     if candidate.source == "a b" {
       try! append(rp, " c")
@@ -948,7 +978,7 @@ test "panic LastGood analyzer editing its own parser aborts" {
 
 ///|
 test "panic LastGood analyzer replacing its own parser's source aborts" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let _ = rp.keep_last_good(candidate => {
     if candidate.source == "a b" {
       rp.replace_source("c")
@@ -960,7 +990,7 @@ test "panic LastGood analyzer replacing its own parser's source aborts" {
 
 ///|
 test "panic LastGood analyzer editing its parser during the initial analysis aborts" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let _ = rp.keep_last_good(candidate => {
     rp.replace_source("b")
     accept_words(candidate)
@@ -969,7 +999,7 @@ test "panic LastGood analyzer editing its parser during the initial analysis abo
 
 ///|
 test "panic LastGood analyzer attaching to its own parser aborts" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let _ = rp.keep_last_good(candidate => {
     if candidate.source == "a b" {
       ignore(rp.keep_last_good(accept_words))
@@ -981,8 +1011,8 @@ test "panic LastGood analyzer attaching to its own parser aborts" {
 
 ///|
 test "panic LastGood analyzer detaching itself aborts" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
-  let self_ref : Ref[@reactive.LastGood[String, String]?] = Ref(None)
+  let rp = @loom_reactive.Parser("a", word_lang)
+  let self_ref : Ref[@loom_reactive.LastGood[String, String]?] = Ref(None)
   let watch = rp.keep_last_good(candidate => {
     if self_ref.val is Some(watch) {
       watch.detach()
@@ -995,8 +1025,8 @@ test "panic LastGood analyzer detaching itself aborts" {
 
 ///|
 test "panic LastGood analyzer detaching a sibling aborts" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
-  let sibling_ref : Ref[@reactive.LastGood[String, String]?] = Ref(None)
+  let rp = @loom_reactive.Parser("a", word_lang)
+  let sibling_ref : Ref[@loom_reactive.LastGood[String, String]?] = Ref(None)
   let _ = rp.keep_last_good(candidate => {
     if sibling_ref.val is Some(sibling) {
       sibling.detach()
@@ -1009,7 +1039,7 @@ test "panic LastGood analyzer detaching a sibling aborts" {
 
 ///|
 test "panic reactive listener editing the settling parser aborts" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let _ = rp.keep_last_good(accept_words)
   let mut edited = false
   ignore(
@@ -1026,9 +1056,9 @@ test "panic reactive listener editing the settling parser aborts" {
 }
 
 ///|
-test "ReactiveParser::edits_between covers interior, reversed and retained ranges" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
-  let mut captured : @reactive.EditHistory = Lost
+test "Parser::edits_between covers interior, reversed and retained ranges" {
+  let rp = @loom_reactive.Parser("a", word_lang)
+  let mut captured : @loom_reactive.EditHistory = Lost
   let _ = rp.keep_last_good(candidate => {
     captured = candidate.edits
     accept_words(candidate)
@@ -1059,8 +1089,8 @@ test "ReactiveParser::edits_between covers interior, reversed and retained range
 
 ///|
 test "LastGood gives empty history while nothing has been accepted yet" {
-  let rp = @reactive.ReactiveParser("1", word_lang)
-  let seen : Array[@reactive.Candidate[String]] = []
+  let rp = @loom_reactive.Parser("1", word_lang)
+  let seen : Array[@loom_reactive.Candidate[String]] = []
   let watch = rp.keep_last_good(candidate => {
     seen.push(candidate)
     accept_words(candidate)
@@ -1076,7 +1106,7 @@ test "LastGood gives empty history while nothing has been accepted yet" {
 
 ///|
 test "panic lexer editing its own parser while it parses aborts" {
-  let rp = @reactive.ReactiveParser("a", reentrant_lang)
+  let rp = @loom_reactive.Parser("a", reentrant_lang)
   reentrant_target.val = Some(rp)
   try! append(rp, "!")
 }
@@ -1084,8 +1114,8 @@ test "panic lexer editing its own parser while it parses aborts" {
 ///|
 test "preview_changes isolates parser, LastGood state, edit log, and reactive observers" {
   let id = @diagnostic.SourceId("preview-isolation.txt")
-  let rp = @reactive.ReactiveParser("alpha beta", word_lang, source_id=id)
-  let control = @reactive.ReactiveParser("alpha beta", word_lang, source_id=id)
+  let rp = @loom_reactive.Parser("alpha beta", word_lang, source_id=id)
+  let control = @loom_reactive.Parser("alpha beta", word_lang, source_id=id)
   let mut reactive_runs = 0
   let word_len = rp.view(
     syntax => {
@@ -1161,8 +1191,8 @@ test "preview_changes isolates parser, LastGood state, edit log, and reactive ob
 
 ///|
 test "LastGood::evaluate carries ordered edits from last_accepted across a Rejected state" {
-  let rp = @reactive.ReactiveParser("alpha beta", word_lang)
-  let seen_edits : Array[@reactive.EditHistory] = []
+  let rp = @loom_reactive.Parser("alpha beta", word_lang)
+  let seen_edits : Array[@loom_reactive.EditHistory] = []
   let watch = rp.keep_last_good(candidate => {
     seen_edits.push(candidate.edits)
     accept_words(candidate)
@@ -1194,8 +1224,8 @@ test "LastGood::evaluate carries ordered edits from last_accepted across a Rejec
 
 ///|
 test "one Preview can be evaluated across multiple LastGood handles with distinct baselines" {
-  let rp = @reactive.ReactiveParser("alpha", word_lang)
-  let mut words_edits : @reactive.EditHistory = Lost
+  let rp = @loom_reactive.Parser("alpha", word_lang)
+  let mut words_edits : @loom_reactive.EditHistory = Lost
   let words = rp.keep_last_good(candidate => {
     words_edits = candidate.edits
     accept_words(candidate)
@@ -1205,8 +1235,8 @@ test "one Preview can be evaluated across multiple LastGood handles with distinc
     { start: 5, end: 5, text: " 1", },
   ])
   rp.apply_changes(bad_edit)
-  let mut lengths_edits : @reactive.EditHistory = Lost
-  let lengths : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(candidate => {
+  let mut lengths_edits : @loom_reactive.EditHistory = Lost
+  let lengths : @loom_reactive.LastGood[Int32, Unit] = rp.keep_last_good(candidate => {
     lengths_edits = candidate.edits
     Accept(candidate.source.length())
   })
@@ -1225,12 +1255,8 @@ test "one Preview can be evaluated across multiple LastGood handles with distinc
 
 ///|
 test "LastGood::evaluate matches apply_changes at the KeepRecent(256) eviction boundary" {
-  let rp = @reactive.ReactiveParser(
-    "a",
-    word_lang,
-    edit_history=KeepRecent(256),
-  )
-  let mut last_edits : @reactive.EditHistory = Lost
+  let rp = @loom_reactive.Parser("a", word_lang, edit_history=KeepRecent(256))
+  let mut last_edits : @loom_reactive.EditHistory = Lost
   let watch = rp.keep_last_good(candidate => {
     last_edits = candidate.edits
     accept_words(candidate)
@@ -1267,7 +1293,7 @@ test "LastGood::evaluate matches apply_changes at the KeepRecent(256) eviction b
 
 ///|
 test "panic LastGood::evaluate after detach aborts" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let watch = rp.keep_last_good(accept_words)
   let preview = try! rp.preview_changes(append_edit(1, " b"))
   watch.detach()
@@ -1275,9 +1301,9 @@ test "panic LastGood::evaluate after detach aborts" {
 }
 
 ///|
-test "panic LastGood::evaluate with Preview from another ReactiveParser aborts" {
-  let rp1 = @reactive.ReactiveParser("a", word_lang)
-  let rp2 = @reactive.ReactiveParser("a", word_lang)
+test "panic LastGood::evaluate with Preview from another Parser aborts" {
+  let rp1 = @loom_reactive.Parser("a", word_lang)
+  let rp2 = @loom_reactive.Parser("a", word_lang)
   let watch1 = rp1.keep_last_good(accept_words)
   let preview2 = try! rp2.preview_changes(append_edit(1, " b"))
   let _ = watch1.evaluate(preview2)
@@ -1285,7 +1311,7 @@ test "panic LastGood::evaluate with Preview from another ReactiveParser aborts" 
 
 ///|
 test "panic LastGood::evaluate with stale Preview after apply_changes aborts" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let watch = rp.keep_last_good(accept_words)
   let preview = try! rp.preview_changes(append_edit(1, " b"))
   try! append(rp, " c")
@@ -1293,13 +1319,13 @@ test "panic LastGood::evaluate with stale Preview after apply_changes aborts" {
 }
 
 ///|
-test "property: discarded preview_changes leave ReactiveParser and LastGood identical to a control parser" {
+test "property: discarded preview_changes leave Parser and LastGood identical to a control parser" {
   let id = @diagnostic.SourceId("preview-prop.txt")
   check(
     (trace : WatchTrace) => {
       let src0 = trace.words.join(" ")
-      let rp = @reactive.ReactiveParser(src0, word_lang, source_id=id)
-      let control = @reactive.ReactiveParser(src0, word_lang, source_id=id)
+      let rp = @loom_reactive.Parser(src0, word_lang, source_id=id)
+      let control = @loom_reactive.Parser(src0, word_lang, source_id=id)
       let watch = rp.keep_last_good(accept_words)
       let control_watch = control.keep_last_good(accept_words)
       for step in trace.steps {
@@ -1362,7 +1388,7 @@ priv struct NonEqModel {
 
 ///|
 test "LastGood::state() tracks edits reactively in downstream Derived" {
-  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let rp = @loom_reactive.Parser("a b", word_lang)
   let lg = rp.keep_last_good(accept_words)
   let is_accepted = @incr.Derived(rp.runtime(), () => lg.state() is Accepted(_))
   let status_label = @incr.Derived(rp.runtime(), () => {
@@ -1386,7 +1412,7 @@ test "LastGood::state() tracks edits reactively in downstream Derived" {
 
 ///|
 test "LastGood::last_accepted() skips downstream recomputation on Reject edits without Eq" {
-  let rp = @reactive.ReactiveParser("!", word_lang)
+  let rp = @loom_reactive.Parser("!", word_lang)
   let lg = rp.keep_last_good(candidate => {
     if candidate.diagnostics.is_empty() {
       Accept({ text: candidate.source, })
@@ -1433,7 +1459,7 @@ test "LastGood::last_accepted() skips downstream recomputation on Reject edits w
 
 ///|
 test "LastGood::last_accepted() backdates downstream work on whitespace edits via projected Derived" {
-  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let rp = @loom_reactive.Parser("a b", word_lang)
   let lg = rp.keep_last_good(candidate => {
     if !candidate.diagnostics.is_empty() {
       return Reject("syntax error")
@@ -1481,7 +1507,7 @@ test "LastGood::last_accepted() backdates downstream work on whitespace edits vi
 
 ///|
 test "LastGood::detach() freezes reactive state(), last_accepted(), and snapshot() without aborting" {
-  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let rp = @loom_reactive.Parser("a b", word_lang)
   let lg = rp.keep_last_good(accept_words)
   let mut state_runs = 0
   let mut accepted_runs = 0
@@ -1517,7 +1543,7 @@ test "LastGood::detach() freezes reactive state(), last_accepted(), and snapshot
 
 ///|
 test "LastGood::snapshot() is safe from inside another runtime's Derived" {
-  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let rp = @loom_reactive.Parser("a b", word_lang)
   let lg = rp.keep_last_good(accept_words)
   let other_rt = @incr.Runtime()
   let trigger = @incr.Input(other_rt, 0)
@@ -1537,7 +1563,7 @@ test "LastGood::snapshot() is safe from inside another runtime's Derived" {
 
 ///|
 test "panic LastGood::state() aborts when read from another runtime's Derived" {
-  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let rp = @loom_reactive.Parser("a b", word_lang)
   let lg = rp.keep_last_good(accept_words)
   let other_rt = @incr.Runtime()
   let other_derived = @incr.Derived(other_rt, () => lg.state() is Accepted(_))
@@ -1546,7 +1572,7 @@ test "panic LastGood::state() aborts when read from another runtime's Derived" {
 
 ///|
 test "panic LastGood::last_accepted() aborts when read from another runtime's Derived" {
-  let rp = @reactive.ReactiveParser("a b", word_lang)
+  let rp = @loom_reactive.Parser("a b", word_lang)
   let lg = rp.keep_last_good(accept_words)
   let other_rt = @incr.Runtime()
   let other_derived = @incr.Derived(other_rt, () => {
@@ -1557,7 +1583,7 @@ test "panic LastGood::last_accepted() aborts when read from another runtime's De
 
 ///|
 test "LastGood publishes state, last_accepted, and snapshot in a single batch commit" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let lg1 = rp.keep_last_good(accept_words)
   let lg2 = rp.keep_last_good(accept_words)
   let mut notifications = 0
@@ -1591,7 +1617,7 @@ test "LastGood publishes state, last_accepted, and snapshot in a single batch co
 
 ///|
 test "LastGood::detach() allows Runtime::gc() to reclaim reactive gate cells" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let rt = rp.runtime()
   let before = @incr.Input(rt, 0).id()
   for _ in 0..<1000 {
@@ -1613,7 +1639,7 @@ test "LastGood::detach() allows Runtime::gc() to reclaim reactive gate cells" {
 
 ///|
 test "LastGood recovers reactive gates after Runtime::gc() while still attached" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let lg = rp.keep_last_good(accept_words)
   ignore(lg.state())
   ignore(lg.last_accepted())
@@ -1639,12 +1665,12 @@ test "LastGood recovers reactive gates after Runtime::gc() while still attached"
 
 ///|
 test "LastGood sibling sees preceding completed edit via snapshot() and batch-published state via state() inside an outer batch" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let first = rp.keep_last_good(accept_words)
-  let via_state : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(_ => {
+  let via_state : @loom_reactive.LastGood[Int32, Unit] = rp.keep_last_good(_ => {
     Accept(analyzed_revision(first.state()))
   })
-  let via_snapshot : @reactive.LastGood[Int32, Unit] = rp.keep_last_good(_ => {
+  let via_snapshot : @loom_reactive.LastGood[Int32, Unit] = rp.keep_last_good(_ => {
     Accept(analyzed_revision(first.snapshot()))
   })
 
@@ -1671,7 +1697,7 @@ test "LastGood sibling sees preceding completed edit via snapshot() and batch-pu
 
 ///|
 test "LastGood state() and last_accepted() stay atomic with parser.state() inside an outer batch" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let lg = rp.keep_last_good(accept_words)
   let read_revisions = () => {
     let snap_rev = rp.state().read_or_abort().revision
@@ -1706,7 +1732,7 @@ test "LastGood state() and last_accepted() stay atomic with parser.state() insid
 
 ///|
 test "LastGood::last_accepted() with watch and detach before next read preserves final accepted model" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let lg = rp.keep_last_good(accept_words)
   let model = @incr.Derived(rp.runtime(), () => {
     lg.last_accepted().unwrap().model
@@ -1724,10 +1750,10 @@ test "LastGood::last_accepted() with watch and detach before next read preserves
 
 ///|
 test "Derived evaluated inside a sibling analyzer retains its reactive dependency" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let lg = rp.keep_last_good(accept_words)
   let d = @incr.Derived(rp.runtime(), () => lg.last_accepted().unwrap().model)
-  let sibling : @reactive.LastGood[String, Unit] = rp.keep_last_good(_ => {
+  let sibling : @loom_reactive.LastGood[String, Unit] = rp.keep_last_good(_ => {
     Accept(d.read_or_abort())
   })
 
@@ -1740,7 +1766,7 @@ test "Derived evaluated inside a sibling analyzer retains its reactive dependenc
 
 ///|
 test "unread committed edit is preserved when the next edit runs inside an outer batch" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let lg = rp.keep_last_good(accept_words)
   let read_revisions = () => {
     (
@@ -1773,7 +1799,7 @@ test "unread committed edit is preserved when the next edit runs inside an outer
 
 ///|
 test "LastGood::detach() inside an outer batch stays atomic until batch commit then freezes" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let lg = rp.keep_last_good(accept_words)
   let read_revisions = () => {
     (
@@ -1812,7 +1838,7 @@ test "LastGood::detach() inside an outer batch stays atomic until batch commit t
 
 ///|
 test "LastGood::detach() inside an outer batch finalizes on batch commit for cross-runtime reads and new Effects" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   let lg = rp.keep_last_good(accept_words)
   rp
   .runtime()
@@ -1843,8 +1869,8 @@ test "LastGood::detach() inside an outer batch finalizes on batch commit for cro
 
 ///|
 test "KeepWhileNeeded retains > 256 rejected edits and compacts automatically once accepted" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
-  let mut last_edits : @reactive.EditHistory = Lost
+  let rp = @loom_reactive.Parser("a", word_lang)
+  let mut last_edits : @loom_reactive.EditHistory = Lost
   let watch = rp.keep_last_good(candidate => {
     last_edits = candidate.edits
     accept_words(candidate)
@@ -1899,11 +1925,12 @@ test "KeepWhileNeeded retains > 256 rejected edits and compacts automatically on
 
 ///|
 test "KeepWhileNeeded protects the slowest LastGood handle and compacts when it detaches" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+  let rp = @loom_reactive.Parser("a", word_lang)
   // Handle A accepts every edit; Handle B stays pinned at revision 0.
-  let _always_accept : @reactive.LastGood[String, Unit] = rp.keep_last_good(candidate => {
-    Accept(candidate.source)
-  })
+  let _always_accept : @loom_reactive.LastGood[String, Unit] = rp.keep_last_good(candidate => {
+      Accept(candidate.source)
+    },
+  )
   let slow_handle = rp.keep_last_good(candidate => {
     if candidate.source == "a" {
       Accept(candidate.source)
@@ -1937,12 +1964,12 @@ test "KeepWhileNeeded protects the slowest LastGood handle and compacts when it 
 
 ///|
 test "KeepWhileNeeded(recent=0) reclaims accepted edits immediately while retaining rejected stretches" {
-  let rp = @reactive.ReactiveParser(
+  let rp = @loom_reactive.Parser(
     "a",
     word_lang,
     edit_history=KeepWhileNeeded(recent=0),
   )
-  let mut last_edits : @reactive.EditHistory = Lost
+  let mut last_edits : @loom_reactive.EditHistory = Lost
   let watch = rp.keep_last_good(candidate => {
     last_edits = candidate.edits
     accept_words(candidate)
@@ -1984,8 +2011,8 @@ test "KeepWhileNeeded(recent=0) reclaims accepted edits immediately while retain
 }
 
 ///|
-test "panic ReactiveParser rejects negative KeepWhileNeeded recent window" {
-  let _ = @reactive.ReactiveParser(
+test "panic Parser rejects negative KeepWhileNeeded recent window" {
+  let _ = @loom_reactive.Parser(
     "a",
     word_lang,
     edit_history=KeepWhileNeeded(recent=-1),
@@ -1994,12 +2021,12 @@ test "panic ReactiveParser rejects negative KeepWhileNeeded recent window" {
 
 ///|
 test "rejected replace_source does not leave an obsolete pin that retains later edits" {
-  let rp = @reactive.ReactiveParser(
+  let rp = @loom_reactive.Parser(
     "a",
     word_lang,
     edit_history=KeepWhileNeeded(recent=0),
   )
-  let mut last_edits : @reactive.EditHistory = Lost
+  let mut last_edits : @loom_reactive.EditHistory = Lost
   let watch = rp.keep_last_good(candidate => {
     last_edits = candidate.edits
     accept_words(candidate)
@@ -2036,7 +2063,7 @@ test "rejected replace_source does not leave an obsolete pin that retains later 
 
 ///|
 test "KeepWhileNeeded(recent=0) with two handles and non-final detach inside an outer batch" {
-  let rp = @reactive.ReactiveParser(
+  let rp = @loom_reactive.Parser(
     "a",
     word_lang,
     edit_history=KeepWhileNeeded(recent=0),
@@ -2050,7 +2077,7 @@ test "KeepWhileNeeded(recent=0) with two handles and non-final detach inside an 
     }
   })
   // Handle B accepts valid words (accepts rev 0 and rev 1, rejects rev 2+).
-  let mut fast_edits : @reactive.EditHistory = Lost
+  let mut fast_edits : @loom_reactive.EditHistory = Lost
   let fast = rp.keep_last_good(candidate => {
     fast_edits = candidate.edits
     accept_words(candidate)
@@ -2106,7 +2133,7 @@ test "KeepWhileNeeded(recent=0) with two handles and non-final detach inside an 
 
 ///|
 test "previously observed Recorded ArrayView remains immutable across compaction and replace_source" {
-  let rp = @reactive.ReactiveParser("a", word_lang, edit_history=KeepRecent(10))
+  let rp = @loom_reactive.Parser("a", word_lang, edit_history=KeepRecent(10))
   let _watch = rp.keep_last_good(accept_words)
   let snap0 = rp.snapshot()
   append(rp, " b")
@@ -2125,14 +2152,14 @@ test "previously observed Recorded ArrayView remains immutable across compaction
 }
 
 ///|
-test "ReactiveParser with custom KeepRecent(n) aligns preview and commit eviction boundaries" {
+test "Parser with custom KeepRecent(n) aligns preview and commit eviction boundaries" {
   for limit in [1, 4] {
-    let rp = @reactive.ReactiveParser(
+    let rp = @loom_reactive.Parser(
       "a",
       word_lang,
       edit_history=KeepRecent(limit),
     )
-    let mut last_edits : @reactive.EditHistory = Lost
+    let mut last_edits : @loom_reactive.EditHistory = Lost
     let watch = rp.keep_last_good(candidate => {
       last_edits = candidate.edits
       accept_words(candidate)
@@ -2167,11 +2194,11 @@ test "ReactiveParser with custom KeepRecent(n) aligns preview and commit evictio
 }
 
 ///|
-test "panic ReactiveParser rejects KeepRecent(0)" {
-  let _ = @reactive.ReactiveParser("a", word_lang, edit_history=KeepRecent(0))
+test "panic Parser rejects KeepRecent(0)" {
+  let _ = @loom_reactive.Parser("a", word_lang, edit_history=KeepRecent(0))
 }
 
 ///|
-test "panic ReactiveParser rejects negative KeepRecent" {
-  let _ = @reactive.ReactiveParser("a", word_lang, edit_history=KeepRecent(-3))
+test "panic Parser rejects negative KeepRecent" {
+  let _ = @loom_reactive.Parser("a", word_lang, edit_history=KeepRecent(-3))
 }

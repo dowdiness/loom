@@ -61,7 +61,7 @@ fn test_edit_to_changes(
 ///|
 #warnings("-unused_value")
 fn apply_test_edit(
-  parser : @reactive.ReactiveParser,
+  parser : @loom_reactive.Parser,
   edit : TestEdit,
   new_source : String,
 ) -> Unit {

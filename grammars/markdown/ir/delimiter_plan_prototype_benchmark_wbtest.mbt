@@ -95,14 +95,14 @@ fn delimiter_plan_edit_fixture() -> (String, String, TestEdit) {
 fn delimiter_plan_new_parser(
   source_id : @diagnostic.SourceId,
   source : String,
-) -> @reactive.ReactiveParser {
-  @reactive.ReactiveParser(source, @cst.language, source_id~)
+) -> @loom_reactive.Parser {
+  @loom_reactive.Parser(source, @cst.language, source_id~)
 }
 
 ///|
 fn delimiter_plan_parser_ir(
   source_id : @diagnostic.SourceId,
-  parser : @reactive.ReactiveParser,
+  parser : @loom_reactive.Parser,
 ) -> Node {
   from_syntax(
     source_id,
@@ -115,7 +115,7 @@ fn delimiter_plan_parser_ir(
 fn assert_delimiter_plan_parser_matches_fresh(
   source_id : @diagnostic.SourceId,
   label : String,
-  parser : @reactive.ReactiveParser,
+  parser : @loom_reactive.Parser,
   source : String,
 ) -> Unit raise {
   let fresh = delimiter_plan_new_parser(source_id, source)

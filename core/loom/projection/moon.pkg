@@ -7,9 +7,6 @@ import {
 }
 
 import {
-  "dowdiness/loom",
-  "dowdiness/loom/reactive",
-  "dowdiness/seam",
   "moonbitlang/core/cmp",
   "moonbitlang/core/quickcheck",
 } for "test"

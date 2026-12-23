@@ -24,8 +24,8 @@ fn delimiter_performance_source_id(
 fn delimiter_performance_new_syntax_parser(
   source_identity : String,
   source : String,
-) -> @reactive.ReactiveParser {
-  @reactive.ReactiveParser(
+) -> @loom_reactive.Parser {
+  @loom_reactive.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId(source_identity),
@@ -34,7 +34,7 @@ fn delimiter_performance_new_syntax_parser(
 
 ///|
 fn delimiter_performance_apply_edit(
-  parser : @reactive.ReactiveParser,
+  parser : @loom_reactive.Parser,
   start : Int32,
   old_len : Int32,
   new_len : Int32,
@@ -47,7 +47,7 @@ fn delimiter_performance_apply_edit(
 fn delimiter_performance_assert_matches_fresh(
   source_identity : String,
   label : String,
-  parser : @reactive.ReactiveParser,
+  parser : @loom_reactive.Parser,
   source : String,
 ) -> Unit raise {
   let fresh = delimiter_performance_new_syntax_parser(source_identity, source)

@@ -4,7 +4,7 @@ fn reference_candidate_semantics_ir(
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> @ir.Node raise {
   let source_id = @diagnostic.SourceId("markdown-reference-candidate-semantics")
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   let snapshot = parser.state().read_or_abort()
   assert_eq(snapshot.source_id, source_id)
   let from_snapshot = @ir.from_syntax_snapshot(snapshot, extensions~)
@@ -93,7 +93,7 @@ test "container whitespace has identical source origins in fresh and keyed IR" {
     "> > - [label]\n> >   next\n\n[label]: /url\n", "- first\n\n    [label]\n\n[label]: /url\n",
   ]
   for source in sources {
-    let parser = @reactive.ReactiveParser(
+    let parser = @loom_reactive.Parser(
       source,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown"),
@@ -139,7 +139,7 @@ test "list inline sequences complete references and images" {
   for (source, expected_html) in cases {
     let direct = @markdown.parse(source).root()
     assert_eq(@ir.to_html(direct), expected_html)
-    let parser = @reactive.ReactiveParser(
+    let parser = @loom_reactive.Parser(
       source,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown"),
@@ -158,7 +158,7 @@ test "definition-only list content keeps its source anchor in keyed lowering" {
   assert_eq(paragraph.origin().end, 2)
   assert_true(paragraph.content_origin() is None)
   assert_true(paragraph.children().is_empty())
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId("markdown"),
@@ -183,7 +183,7 @@ test "container references survive definition removal and restoration without ch
     let definition = "[label]: /url\n"
     let initial = block + definition
     let changed = block + "[label]: /new\n"
-    let parser = @reactive.ReactiveParser(
+    let parser = @loom_reactive.Parser(
       initial,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown"),
@@ -237,7 +237,7 @@ test "paragraph and heading whitespace precedes deferred reference completion" {
     ),
   ]
   for (source, expected_html) in cases {
-    let parser = @reactive.ReactiveParser(
+    let parser = @loom_reactive.Parser(
       source,
       @cst.language,
       source_id=@diagnostic.SourceId("markdown"),

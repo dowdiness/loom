@@ -1,6 +1,6 @@
 ///|
 test "syntax view evaluates initially and tracks parser edits" {
-  let parser = @reactive.ReactiveParser("ab cd", word_lang)
+  let parser = @loom_reactive.Parser("ab cd", word_lang)
   let token_count = parser.view(
     syntax => syntax.tokens().count(),
     label="token_count",
@@ -20,7 +20,7 @@ test "syntax view evaluates initially and tracks parser edits" {
 
 ///|
 test "syntax view survives parser runtime gc and reuses equal results" {
-  let parser = @reactive.ReactiveParser("ab cd", word_lang)
+  let parser = @loom_reactive.Parser("ab cd", word_lang)
   let tokens = parser.view(
     syntax => ReadOnlyArray::from_iter(syntax.tokens().map(t => t.text())),
     label="tokens",
@@ -36,7 +36,7 @@ test "syntax view survives parser runtime gc and reuses equal results" {
 
 ///|
 test "syntax view detach is idempotent, freezes value/snapshot, and leaves parser active" {
-  let parser = @reactive.ReactiveParser("ab", word_lang)
+  let parser = @loom_reactive.Parser("ab", word_lang)
   let length = parser.view(syntax => syntax.text().length())
   let mut downstream_runs = 0
   let doubled = @incr.Derived(parser.runtime(), () => {
@@ -61,7 +61,7 @@ test "syntax view detach is idempotent, freezes value/snapshot, and leaves parse
 
 ///|
 test "syntax view can be recreated after detaching all views and running gc" {
-  let parser = @reactive.ReactiveParser("ab", word_lang)
+  let parser = @loom_reactive.Parser("ab", word_lang)
   let first = parser.view(syntax => syntax.text())
   assert_eq(first.value(), "ab")
   first.detach()
@@ -76,7 +76,7 @@ test "syntax view can be recreated after detaching all views and running gc" {
 
 ///|
 test "syntax view detach allows Runtime::gc() to reclaim internal cells" {
-  let parser = @reactive.ReactiveParser("ab", word_lang)
+  let parser = @loom_reactive.Parser("ab", word_lang)
   let rt = parser.runtime()
   // Prime syntax_tree first so it is allocated before the loop.
   ignore(parser.syntax_tree().read_or_abort())
@@ -99,7 +99,7 @@ test "syntax view detach allows Runtime::gc() to reclaim internal cells" {
 
 ///|
 test "syntax view snapshot() is cross-runtime safe and caches per revision" {
-  let parser = @reactive.ReactiveParser("ab cd", word_lang)
+  let parser = @loom_reactive.Parser("ab cd", word_lang)
   let mut compute_runs = 0
   let count = parser.view(syntax => {
     compute_runs += 1
@@ -139,7 +139,7 @@ test "syntax view snapshot() is cross-runtime safe and caches per revision" {
 
 ///|
 test "panic syntax view value() aborts when read from another runtime's Derived while attached" {
-  let parser = @reactive.ReactiveParser("ab", word_lang)
+  let parser = @loom_reactive.Parser("ab", word_lang)
   let view = parser.view(syntax => syntax.text().length())
   let other_rt = @incr.Runtime()
   let other_derived = @incr.Derived(other_rt, () => view.value())
@@ -148,7 +148,7 @@ test "panic syntax view value() aborts when read from another runtime's Derived 
 
 ///|
 test "syntax view shares cache bidirectionally between snapshot() and value() and on equal syntax" {
-  let parser = @reactive.ReactiveParser("ab cd", word_lang)
+  let parser = @loom_reactive.Parser("ab cd", word_lang)
   let mut runs = 0
   let tokens = parser.view(syntax => {
     runs += 1
@@ -176,7 +176,7 @@ test "syntax view shares cache bidirectionally between snapshot() and value() an
 
 ///|
 test "syntax view detach() inside an outer batch freezes at the batch's edited value after commit" {
-  let parser = @reactive.ReactiveParser("a", word_lang)
+  let parser = @loom_reactive.Parser("a", word_lang)
   let view = parser.view(s => s.text())
   let existing_derived = @incr.Derived(parser.runtime(), () => view.value())
   let effect_seen : Array[String] = []
@@ -224,7 +224,7 @@ test "syntax view detach() inside an outer batch freezes at the batch's edited v
 
 ///|
 test "syntax view detach() does not record reactive dependencies or abort cross-runtime" {
-  let parser = @reactive.ReactiveParser("a", word_lang)
+  let parser = @loom_reactive.Parser("a", word_lang)
   let view = parser.view(s => s.text())
   let mut effect_runs = 0
   let effect = @incr.Effect(parser.runtime(), () => {
@@ -249,7 +249,7 @@ test "syntax view detach() does not record reactive dependencies or abort cross-
 
 ///|
 test "syntax view downstream Derived observes frozen value even when parser reverts to earlier syntax" {
-  let parser = @reactive.ReactiveParser("a", word_lang)
+  let parser = @loom_reactive.Parser("a", word_lang)
   let view = parser.view(s => s.text())
   let downstream = @incr.Derived(parser.runtime(), () => view.value())
   let w = downstream.watch()
@@ -268,7 +268,7 @@ test "syntax view downstream Derived observes frozen value even when parser reve
 
 ///|
 test "syntax view mid-batch snapshot -> value -> detach preserves cache and reference identity" {
-  let parser = @reactive.ReactiveParser("a", word_lang)
+  let parser = @loom_reactive.Parser("a", word_lang)
   let mut runs = 0
   let tokens = parser.view(syntax => {
     runs += 1
@@ -296,7 +296,7 @@ test "syntax view mid-batch snapshot -> value -> detach preserves cache and refe
 
 ///|
 test "syntax view promotes committed snapshot cache before next outer batch overwrites settled" {
-  let parser = @reactive.ReactiveParser("a", word_lang)
+  let parser = @loom_reactive.Parser("a", word_lang)
   let mut runs = 0
   let tokens = parser.view(syntax => {
     runs += 1

@@ -140,7 +140,7 @@ test "incremental: escaped emphasis recovery handles non-BMP flanking text" {
   let source_id = @diagnostic.SourceId("markdown-incremental-non-bmp-emphasis")
   let source = "\\*a*\n"
   let updated = "\\*😈*\n"
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   apply_test_edit(parser, TestEdit(2, "a".length(), "😈".length()), updated)
   inspect(@ir.to_html(parser_block_ast(parser)), content="<p>*😈*</p>\n")
 }

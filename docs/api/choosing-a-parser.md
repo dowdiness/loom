@@ -4,7 +4,7 @@ Pick one of Loom's three parser entry points by how your source changes:
 
 - **Parse once and discard** → `Language::parse_once` (`dowdiness/loom`)
 - **Edit repeatedly, pull snapshots yourself** → `@loom.Parser` (`dowdiness/loom`)
-- **Edit repeatedly, cache downstream analyses** → `@reactive.ReactiveParser` (`dowdiness/loom/reactive`)
+- **Edit repeatedly, cache downstream analyses** → `@loom_reactive.Parser` (`dowdiness/loom_reactive`)
 
 All three return the same `@loom.ParseSnapshot`.
 
@@ -32,26 +32,26 @@ let snap2 = parser.replace_source(new_source) // full reparse under the same sou
 
 Malformed syntax still returns a recovered `ParseSnapshot` with diagnostics. Pair with `@loom.CstFold[Ast]` if you want memoized AST building without a reactive runtime.
 
-## 3. `@reactive.ReactiveParser`
+## 3. `@loom_reactive.Parser`
 
 Best for editors and IDEs where downstream work (AST lowering, type checking, outlines) should skip recomputation when structural `Eq` holds:
 
 ```mbt nocheck
 let source_id = @diagnostic.SourceId("workspace.src")
-let parser = @reactive.ReactiveParser(initial_source, language, source_id~)
+let parser = @loom_reactive.Parser(initial_source, language, source_id~)
 let ast_cell = parser.derive_ast(fold_cst_node)
 
 parser.apply_changes(changes)
 let ast = ast_cell.get()
 ```
 
-Available derived views on `parser`: `state()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (requires `Ast : Eq`). Use `parser.snapshot()` for a non-reactive point-in-time `ParseSnapshot`. For a GC-rooted value computed from the `SyntaxNode` and frozen with `detach()`, use `parser.view(compute)` (`@reactive.SyntaxView[T]`). Pass `runtime? : @cells.Runtime` when several parsers share one reactive graph.
+Available derived views on `parser`: `state()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (requires `Ast : Eq`). Use `parser.snapshot()` for a non-reactive point-in-time `ParseSnapshot`. For a GC-rooted value computed from the `SyntaxNode` and frozen with `detach()`, use `parser.view(compute)` (`@loom_reactive.SyntaxView[T]`). Pass `runtime? : @cells.Runtime` when several parsers share one reactive graph.
 
 ## Advanced Details
 
 ### Keeping a Last-Good Model (`keep_last_good`)
 
-When semantic validation rejects half-typed input, `parser.keep_last_good(analyze)` returns a `@reactive.LastGood[Model, Reason]`. It keeps the last accepted model alongside live rejection reasons, so previews do not flicker. The parser re-runs `analyze` on every edit, so `state()` is always current:
+When semantic validation rejects half-typed input, `parser.keep_last_good(analyze)` returns a `@loom_reactive.LastGood[Model, Reason]`. It keeps the last accepted model alongside live rejection reasons, so previews do not flicker. The parser re-runs `analyze` on every edit, so `state()` is always current:
 
 ```mbt nocheck
 let settings = parser.keep_last_good(candidate => {
@@ -73,8 +73,8 @@ match settings.state() {
 }
 ```
 
-See [`dowdiness/loom/reactive`: `SyntaxView` and `LastGood`](../../core/loom/reactive/README.mbt.md) for when to choose `view` vs. `keep_last_good`, and [Last-good semantic models](last-good-semantic-attachment.md) for settlement order, edit history, and lifetime.
+See [`dowdiness/loom_reactive`: `SyntaxView` and `LastGood`](../../core/reactive/README.mbt.md) for when to choose `view` vs. `keep_last_good`, and [Last-good semantic models](last-good-semantic-attachment.md) for settlement order, edit history, and lifetime.
 
 ### Managing `SourceId`
 
-`source_id~` is optional on `parse_once`, `@loom.Parser`, and `@reactive.ReactiveParser` (defaulting to `@diagnostic.SourceId("<input>")`). For multi-file editors or file-backed tools, allocate `@diagnostic.SourceId` at your document boundary and keep it stable across edits and `replace_source` calls on that file. Every `ParseSnapshot` implements `@diagnostic.SourceResolver`, so you can render its diagnostics directly via `snap.diagnostics.render(snap)`.
+`source_id~` is optional on `parse_once`, `@loom.Parser`, and `@loom_reactive.Parser` (defaulting to `@diagnostic.SourceId("<input>")`). For multi-file editors or file-backed tools, allocate `@diagnostic.SourceId` at your document boundary and keep it stable across edits and `replace_source` calls on that file. Every `ParseSnapshot` implements `@diagnostic.SourceResolver`, so you can render its diagnostics directly via `snap.diagnostics.render(snap)`.

@@ -3,8 +3,10 @@
 # Run from repo root: bash scripts/check-deps.sh
 #
 # Rules enforced:
-#   1. Engine packages (loom, loom/reactive) MUST NOT import loom/projection.
+#   1. Engine packages (loom, loom_reactive) MUST NOT import loom/projection.
 #      Prevents the layering inversion from recurring (see docs/analysis/2026-06-20-architecture-restructuring.md §5).
+#   1b. dowdiness/loom (core/loom) MUST NOT depend on dowdiness/incr or dowdiness/loom_reactive.
+#   1c. Pure grammar modules MUST NOT depend on dowdiness/incr or dowdiness/loom_reactive.
 #   2. seam MUST NOT import dowdiness/loom.
 #      Keeps the CST model usable by packages above it.
 #      Note: seam importing example packages (dowdiness/json etc.) is already
@@ -38,7 +40,7 @@ echo "Rule 1: engine packages must not import dowdiness/loom/projection"
 
 ENGINE_PKGS=(
   "core/loom"
-  "core/loom/reactive"
+  "core/reactive"
 )
 
 for pkg in "${ENGINE_PKGS[@]}"; do
@@ -55,12 +57,43 @@ for pkg in "${ENGINE_PKGS[@]}"; do
 done
 
 echo ""
-echo "Rule 1b: loom root engine must not import dowdiness/incr"
-if grep -q '"dowdiness/incr' "core/loom/moon.pkg"; then
-  fail "core/loom/moon.pkg imports dowdiness/incr — reactive integration belongs in dowdiness/loom/reactive"
+echo "Rule 1b: dowdiness/loom must not depend on dowdiness/incr or dowdiness/loom_reactive"
+if grep -qE '"dowdiness/(incr|loom_reactive)' "core/loom/moon.mod"; then
+  fail "core/loom/moon.mod depends on dowdiness/incr or dowdiness/loom_reactive — reactive integration belongs in dowdiness/loom_reactive"
 else
-  ok "core/loom/moon.pkg: no incr import"
+  ok "core/loom/moon.mod: no incr or loom_reactive dependency"
 fi
+
+LOOM_PKGS=$(find core/loom -name "moon.pkg" 2>/dev/null)
+while IFS= read -r pkg_file; do
+  if grep -qE '"dowdiness/(incr|loom_reactive)' "$pkg_file"; then
+    fail "$pkg_file imports dowdiness/incr or dowdiness/loom_reactive"
+  else
+    ok "$pkg_file: no incr or loom_reactive import"
+  fi
+done <<< "$LOOM_PKGS"
+
+echo ""
+echo "Rule 1c: pure grammar modules must not depend on dowdiness/incr or dowdiness/loom_reactive"
+PURE_GRAMMAR_MODS=(
+  "grammars/css"
+  "grammars/html"
+  "grammars/json"
+  "grammars/jsx"
+  "grammars/moonbit"
+)
+for mod in "${PURE_GRAMMAR_MODS[@]}"; do
+  mod_file="$mod/moon.mod"
+  if [[ ! -f "$mod_file" ]]; then
+    fail "$mod_file not found — module layout changed, update this script"
+    continue
+  fi
+  if grep -qE '"dowdiness/(incr|loom_reactive)' "$mod_file"; then
+    fail "$mod_file depends on dowdiness/incr or dowdiness/loom_reactive — keep pure grammars reactive-free (put reactive integration tests in tests/reactive_integration)"
+  else
+    ok "$mod/moon.mod: no incr or loom_reactive dependency"
+  fi
+done
 
 echo ""
 echo "Rule 2: seam must not import dowdiness/loom"

@@ -2,7 +2,7 @@
 
 Use this pattern when you want Loom for editor diagnostics, outlines, or CST projections without adding `dowdiness/loom` or `dowdiness/seam` to your runtime or browser bundle.
 
-If your runtime is fine depending on Loom directly, skip this boundary and use `@loom.Parser` or `@reactive.ReactiveParser` directly.
+If your runtime is fine depending on Loom directly, skip this boundary and use `@loom.Parser` or `@loom_reactive.Parser` directly.
 
 ## The Boundary
 
@@ -22,7 +22,7 @@ pub fn analyze_for_editor(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> AuthoringSnapshot {
-  let parser = @reactive.ReactiveParser(source, my_language, source_id~)
+  let parser = @loom_reactive.Parser(source, my_language, source_id~)
   let snap = parser.snapshot()
   {
     diagnostics: lower_diagnostics(snap.diagnostics),
@@ -36,7 +36,7 @@ Editor callers see only `AuthoringSnapshot`. Runtime callers keep using the inde
 ## Design Rules
 
 - **Keep `SourceId` stable**: allocate `@diagnostic.SourceId` at the document boundary and reuse it across edits to that file. Never derive it from source text or diagnostic messages.
-- **Separate live diagnostics from last-good models**: for stateful editor sessions, pair `@reactive.ReactiveParser` with `keep_last_good` so syntax errors show immediately without clearing the last valid model. See [Last-Good Semantic Models](last-good-semantic-attachment.md).
+- **Separate live diagnostics from last-good models**: for stateful editor sessions, pair `@loom_reactive.Parser` with `keep_last_good` so syntax errors show immediately without clearing the last valid model. See [Last-Good Semantic Models](last-good-semantic-attachment.md).
 - **Use versioned dependencies for published packages**: local path dependencies work for spikes, not for published runtime modules.
 
 ## Quick Verification Checklist

@@ -18,7 +18,7 @@ import {
   "dowdiness/text_change",
   "dowdiness/markdown/internal/lexer",
   "dowdiness/markdown/roles",
-  "dowdiness/loom/reactive",
+  "dowdiness/loom_reactive",
   "dowdiness/loom/testing",
   "moonbitlang/core/bench",
 } for "wbtest"

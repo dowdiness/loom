@@ -5,7 +5,7 @@ When a file changes from `let x = 1\nlet y = 2` to `let x = 42\nlet y = 2`, Loom
 1. **Validate and re-lex** only the edited range.
 2. **Parse with reuse**, splicing untouched subtrees from the previous CST.
 3. **Publish a `ParseSnapshot`** bundling the new source, tree, and diagnostics.
-4. **Update downstream views** (direct queries, `CstFold`, or `ReactiveParser`).
+4. **Update downstream views** (direct queries, `CstFold`, or `@loom_reactive.Parser`).
 
 In this edit, `let x = 42` reparses while the entire `let y = 2` subtree is reused untouched.
 
@@ -44,7 +44,7 @@ Choose how much caching you need on top of `ParseSnapshot`:
 
 - **Direct `SyntaxNode` traversal**: query spans or tokens on demand (`find_at`, `token_at_offset`, `tight_span`).
 - **`@loom.CstFold[Ast]`**: folds `@seam.CstNode` bottom-up and caches results by green node equality.
-- **`@reactive.ReactiveParser`**: publishes the snapshot into `dowdiness/incr` so derived views (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) skip downstream work when structural `Eq` holds.
+- **`@loom_reactive.Parser`**: publishes the snapshot into `dowdiness/incr` so derived views (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) skip downstream work when structural `Eq` holds.
 
 ## Further Reading
 

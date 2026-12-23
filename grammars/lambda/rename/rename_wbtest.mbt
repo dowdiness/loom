@@ -7,7 +7,7 @@ fn wb_facts(
   Array[@callers.Call],
   Array[(@callers.ScopeId, @callers.ScopeId)],
 ) {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @lambda.lambda_language,
     source_id=@diagnostic.SourceId::SourceId("lambda-rename-wbtest"),

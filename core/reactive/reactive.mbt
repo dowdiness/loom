@@ -3,32 +3,26 @@
 /// `to`, or `Lost` when they were not all recorded: across `replace_source`,
 /// once reclaimed under the parser's `EditHistoryLimit` (default
 /// `KeepWhileNeeded(recent=256)`), while no `LastGood` was attached, or when
-/// either snapshot belongs to another document.
-///
-/// Contract: both snapshots must come from this `ReactiveParser`. A foreign
-/// `source_id` is detected and yields `Lost`, but another parser that shares
-/// this parser's `SourceId` cannot be told apart and yields meaningless edits.
-pub fn ReactiveParser::edits_between(
-  self : ReactiveParser,
+/// either snapshot was not produced by this `Parser` instance.
+pub fn Parser::edits_between(
+  self : Parser,
   from~ : @loom.ParseSnapshot,
   to~ : @loom.ParseSnapshot,
 ) -> EditHistory {
-  let source_id = self.source_id()
-  guard from.source_id == source_id && to.source_id == source_id else {
-    return Lost
-  }
+  let current = self.parser.snapshot()
+  guard current.same_owner(from) && current.same_owner(to) else { return Lost }
   self.edit_log.between(from=from.revision, to=to.revision)
 }
 
 ///|
-/// An isolated speculative parse produced by `ReactiveParser::preview_changes`.
+/// An isolated speculative parse produced by `Parser::preview_changes`.
 ///
 /// Parses the candidate `ChangeSet` once so any number of attached `LastGood`
 /// handles can evaluate the same candidate via `LastGood::evaluate` without
 /// re-parsing, and cannot be passed to committed-history APIs such as
-/// `ReactiveParser::edits_between`.
+/// `Parser::edits_between`.
 pub struct Preview {
-  priv parser : ReactiveParser
+  priv parser : Parser
   parse : @loom.ParsePreview
   changes : @text_change.ChangeSet
 }
@@ -44,14 +38,14 @@ pub impl @diagnostic.SourceResolver for Preview with fn resolve_source(
 
 ///|
 /// Reactive wrapper owning a `@loom.Parser` exclusively and publishing `@incr` cells.
-struct ReactiveParser {
+struct Parser {
   parser : @loom.Parser
   rt : @cells.Runtime
   snapshot_input : @cells.Input[@loom.ParseSnapshot]
-  snapshot_view : @cells.Derived[@loom.ParseSnapshot]
-  source_view : @cells.Derived[String]
+  mut snapshot_view : @cells.Derived[@loom.ParseSnapshot]
+  mut source_view : @cells.Derived[String]
   mut syntax_view : @cells.Derived[@seam.SyntaxNode]
-  diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
+  mut diagnostics_view : @cells.Derived[@loom.DiagnosticSet]
   edit_log : EditLog
   /// Attached `LastGood` handles, settled in attachment order on every edit.
   mut handles : Array[HandleRegistration]
@@ -62,13 +56,13 @@ struct ReactiveParser {
 }
 
 ///|
-pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(
+pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] Parser::Parser(
   source : String,
   language : @loom.Language[T, K],
   source_id~ : @diagnostic.SourceId = @loom.default_source_id,
   runtime? : @cells.Runtime,
   edit_history~ : EditHistoryLimit = Default::default(),
-) -> ReactiveParser {
+) -> Parser {
   let edit_log = EditLog(limit=edit_history)
   let parser = @loom.Parser(source, language, source_id~)
   let initial = parser.snapshot()
@@ -116,52 +110,82 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
 /// A non-reactive point-in-time read of the parser's latest committed
 /// `ParseSnapshot`. Does not record an `@incr` dependency and is safe to call
 /// from any `@incr.Runtime`.
-pub fn ReactiveParser::snapshot(self : ReactiveParser) -> @loom.ParseSnapshot {
+pub fn Parser::snapshot(self : Parser) -> @loom.ParseSnapshot {
   self.parser.snapshot()
 }
 
 ///|
-pub fn ReactiveParser::source_id(self : ReactiveParser) -> @diagnostic.SourceId {
+pub fn Parser::source_id(self : Parser) -> @diagnostic.SourceId {
   self.parser.source_id()
 }
 
 ///|
-pub fn ReactiveParser::runtime(self : ReactiveParser) -> @cells.Runtime {
+pub fn Parser::runtime(self : Parser) -> @cells.Runtime {
   self.rt
 }
 
 ///|
+fn[T : Eq] live_derived(
+  rt : @cells.Runtime,
+  current : @cells.Derived[T],
+  label~ : String,
+  compute : () -> T raise Failure,
+) -> @cells.Derived[T] {
+  if current.is_disposed() {
+    @incr.Derived(rt, compute, label~)
+  } else {
+    current
+  }
+}
+
+///|
 /// Reactive cell publishing the parser's latest committed `ParseSnapshot`.
-pub fn ReactiveParser::state(
-  self : ReactiveParser,
-) -> @cells.Derived[@loom.ParseSnapshot] {
+pub fn Parser::state(self : Parser) -> @cells.Derived[@loom.ParseSnapshot] {
+  let snapshot_input = self.snapshot_input
+  self.snapshot_view = live_derived(
+    self.rt,
+    self.snapshot_view,
+    label="loom_snapshot_view",
+    () => snapshot_input.get(),
+  )
   self.snapshot_view
 }
 
 ///|
-pub fn ReactiveParser::source(self : ReactiveParser) -> @cells.Derived[String] {
+pub fn Parser::source(self : Parser) -> @cells.Derived[String] {
+  let snapshot_input = self.snapshot_input
+  self.source_view = live_derived(
+    self.rt,
+    self.source_view,
+    label="loom_source_view",
+    () => snapshot_input.get().source,
+  )
   self.source_view
 }
 
 ///|
-pub fn ReactiveParser::syntax_tree(
-  self : ReactiveParser,
-) -> @cells.Derived[@seam.SyntaxNode] {
-  if self.syntax_view.is_disposed() {
-    let snapshot_input = self.snapshot_input
-    self.syntax_view = @incr.Derived(
-      self.rt,
-      () => snapshot_input.get().syntax,
-      label="loom_syntax_view",
-    )
-  }
+pub fn Parser::syntax_tree(self : Parser) -> @cells.Derived[@seam.SyntaxNode] {
+  let snapshot_input = self.snapshot_input
+  self.syntax_view = live_derived(
+    self.rt,
+    self.syntax_view,
+    label="loom_syntax_view",
+    () => snapshot_input.get().syntax,
+  )
   self.syntax_view
 }
 
 ///|
-pub fn ReactiveParser::diagnostics(
-  self : ReactiveParser,
+pub fn Parser::diagnostics(
+  self : Parser,
 ) -> @cells.Derived[@loom.DiagnosticSet] {
+  let snapshot_input = self.snapshot_input
+  self.diagnostics_view = live_derived(
+    self.rt,
+    self.diagnostics_view,
+    label="loom_diagnostics_view",
+    () => snapshot_input.get().diagnostics,
+  )
   self.diagnostics_view
 }
 
@@ -172,11 +196,11 @@ pub fn ReactiveParser::diagnostics(
 /// Aborts when called from a lexer, grammar, analyzer or reactive listener
 /// while this parser is updating. A `SourceMismatch` leaves the parser
 /// unchanged.
-pub fn ReactiveParser::apply_changes(
-  self : ReactiveParser,
+pub fn Parser::apply_changes(
+  self : Parser,
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch {
-  self.with_update_guard("ReactiveParser::apply_changes", () => {
+  self.with_update_guard("Parser::apply_changes", () => {
     let from_revision = self.parser.snapshot().revision
     let next = self.parser.apply_changes(changes)
     self.edit_log.record(changes, from_revision~)
@@ -194,11 +218,11 @@ pub fn ReactiveParser::apply_changes(
 ///
 /// Raises `@loom.SourceMismatch` when `changes` does not match the current
 /// source. Aborts when called while this parser is updating.
-pub fn ReactiveParser::preview_changes(
-  self : ReactiveParser,
+pub fn Parser::preview_changes(
+  self : Parser,
   changes : @text_change.ChangeSet,
 ) -> Preview raise @loom.SourceMismatch {
-  self.with_update_guard("ReactiveParser::preview_changes", () => {
+  self.with_update_guard("Parser::preview_changes", () => {
     let parse = self.parser.preview_changes(changes)
     { parser: self, parse, changes, }
   })
@@ -209,11 +233,8 @@ pub fn ReactiveParser::preview_changes(
 /// every attached `LastGood`, then publish the new snapshot.
 ///
 /// Aborts when called while this parser is updating.
-pub fn ReactiveParser::replace_source(
-  self : ReactiveParser,
-  source : String,
-) -> Unit {
-  self.with_update_guard("ReactiveParser::replace_source", () => {
+pub fn Parser::replace_source(self : Parser, source : String) -> Unit {
+  self.with_update_guard("Parser::replace_source", () => {
     let next = self.parser.replace_source(source)
     self.edit_log.restart(after_revision=next.revision)
     self.settle_and_publish(next)
@@ -228,8 +249,8 @@ pub fn ReactiveParser::replace_source(
 /// immutable, with `ReadOnlyArray[T]` for any exposed sequence payload or
 /// accessor. For mutable or non-`Eq` semantic state, use `syntax_tree()` or
 /// `keep_last_good` instead.
-pub fn[Ast : Eq] ReactiveParser::derive_ast(
-  self : ReactiveParser,
+pub fn[Ast : Eq] Parser::derive_ast(
+  self : Parser,
   algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast,
 ) -> @cells.Derived[Ast] {
   let syntax_view = self.syntax_tree()

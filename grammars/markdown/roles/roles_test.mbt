@@ -16,7 +16,7 @@ fn TestEdit::TestEdit(
 
 ///|
 fn apply_test_edit(
-  parser : @reactive.ReactiveParser,
+  parser : @loom_reactive.Parser,
   edit : TestEdit,
   new_source : String,
 ) -> Unit {
@@ -46,7 +46,7 @@ fn markdown_test_roles(
   source_id : @diagnostic.SourceId,
   source : String,
 ) -> ReadOnlyArray[@roles.RoleSpan] {
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   @roles.project(parser.syntax_tree().read_or_abort())
 }
 
@@ -266,7 +266,7 @@ test "markdown roles link punctuation label and balanced destination" {
 ///|
 test "markdown roles project a LinkNode directly like its document root" {
   let source_id = @diagnostic.SourceId("markdown-roles-direct-link-node")
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "[text](page_(C).html)\n",
     @cst.language,
     source_id~,
@@ -298,7 +298,7 @@ test "markdown roles project a LinkNode directly like its document root" {
 ///|
 test "markdown roles leave unmatched emphasis as ordinary text" {
   let source_id = @diagnostic.SourceId("markdown-roles-unmatched-emphasis")
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     "**unclosed\n",
     @cst.language,
     source_id~,
@@ -380,10 +380,10 @@ test "markdown role spans after edit match fresh parser" {
   let source_id = @diagnostic.SourceId("markdown-role-spans-after-edit")
   let source = "# Hello\n"
   let updated = "## World\n"
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   apply_test_edit(parser, TestEdit(0, 8, 9), updated)
   let incremental_roles = @roles.project(parser.syntax_tree().read_or_abort())
-  let fresh_parser = @reactive.ReactiveParser(
+  let fresh_parser = @loom_reactive.Parser(
     updated,
     @cst.language,
     source_id~,

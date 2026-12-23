@@ -27,8 +27,8 @@ pub enum SettingsState {
 /// build the settings model, carrying setting IDs over from the last accepted
 /// one.
 fn analyze_settings(
-  candidate : @reactive.Candidate[SettingsModel],
-) -> @reactive.Verdict[SettingsModel, SettingsRejection] {
+  candidate : @loom_reactive.Candidate[SettingsModel],
+) -> @loom_reactive.Verdict[SettingsModel, SettingsRejection] {
   guard candidate.diagnostics.is_empty() else {
     Reject(Parser(candidate.diagnostics))
   }
@@ -50,7 +50,7 @@ fn analyze_settings(
 fn build_settings_model(
   raws : Array[RawSetting],
   previous~ : SettingsModel?,
-  edits~ : @reactive.EditHistory,
+  edits~ : @loom_reactive.EditHistory,
 ) -> SettingsModel {
   let leaves = raws.map(RawSetting::to_leaf)
   let allocate = setting_id_allocator(
@@ -100,8 +100,8 @@ fn setting_id_allocator(
 ///|
 /// A parser-attached last-good settings projection.
 pub struct LiveSettings {
-  priv parser : @reactive.ReactiveParser
-  priv settings : @reactive.LastGood[SettingsModel, SettingsRejection]
+  priv parser : @loom_reactive.Parser
+  priv settings : @loom_reactive.LastGood[SettingsModel, SettingsRejection]
 }
 
 ///|
@@ -110,7 +110,7 @@ pub fn LiveSettings::LiveSettings(
   initial_source : String,
   source_id~ : @diagnostic.SourceId = @loom.default_source_id,
 ) -> LiveSettings {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     initial_source,
     @json.json_language,
     source_id~,
@@ -123,8 +123,8 @@ pub fn LiveSettings::LiveSettings(
 /// Latest settings observation, retaining `last_good` across rejections.
 pub fn LiveSettings::state(self : LiveSettings) -> SettingsState {
   match self.settings.snapshot() {
-    @reactive.ModelState::Accepted(accepted) => Current(accepted.model.doc)
-    @reactive.ModelState::Rejected(reason~, last_accepted~, ..) =>
+    @loom_reactive.ModelState::Accepted(accepted) => Current(accepted.model.doc)
+    @loom_reactive.ModelState::Rejected(reason~, last_accepted~, ..) =>
       Rejected(reason~, last_good=last_accepted.map(a => a.model.doc))
   }
 }

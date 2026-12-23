@@ -20,7 +20,7 @@ A language provides one `@loom.Language[T, K]` combining a `@loom.Lexer[T]` and 
 
 Two optional subpackages sit on top of the engine:
 
-- `dowdiness/loom/reactive`: `@reactive.ReactiveParser` connects `Parser` to `dowdiness/incr` so downstream analyses skip work when structural `Eq` holds, and `keep_last_good` retains a last-good model during syntax errors, re-analyzing on every edit.
+- `dowdiness/loom_reactive`: `@loom_reactive.Parser` connects `Parser` to `dowdiness/incr` so downstream analyses skip work when structural `Eq` holds, and `keep_last_good` retains a last-good model during syntax errors, re-analyzing on every edit.
 - `dowdiness/loom/projection`: `IdentityBaseline[Id]` preserves stable IDs on projected leaves across edits.
 
 ### 3. Grammars (`grammars/`) and Examples (`examples/`)
@@ -52,4 +52,4 @@ vendor/    incr
 - [Parse Pipeline](pipeline.md) — trace one edit from `ChangeSet` to `ParseSnapshot`
 - [Seam Two-Tree Model](seam-model.md) — green/red tree invariants and edge cases
 - [Generic Parser Core](generic-parser.md) — writing a `Language[T, K]`
-- [Choosing a Parser](../api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `ReactiveParser`
+- [Choosing a Parser](../api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `@loom_reactive.Parser`

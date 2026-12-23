@@ -10,10 +10,10 @@ import {
 import {
   "dowdiness/seam",
   "dowdiness/lambda",
-  "dowdiness/loom/reactive",
+  "dowdiness/loom_reactive",
 } for "test"
 
 import {
   "dowdiness/lambda",
-  "dowdiness/loom/reactive",
+  "dowdiness/loom_reactive",
 } for "wbtest"

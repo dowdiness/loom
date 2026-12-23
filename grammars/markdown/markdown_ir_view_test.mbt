@@ -387,7 +387,7 @@ test "MarkdownIR CodeBlockKind tracks fence closure across incremental edits" {
     "markdown-code-block-closure-incremental",
   )
   let initial = "```mbt\nlet x = 1\n"
-  let parser = @reactive.ReactiveParser(initial, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(initial, @cst.language, source_id~)
   let updates = @markdown.DocumentUpdates(parser)
 
   let doc0 = updates.document_update().document()

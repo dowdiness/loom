@@ -8,7 +8,7 @@ fn rename_test_source_id() -> @diagnostic.SourceId {
 
 ///|
 fn parse_to_syntax(source : String) -> @seam.SyntaxNode {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @lambda.lambda_language,
     source_id=rename_test_source_id(),
@@ -49,7 +49,7 @@ fn facts_for_test(
   Array[@callers.Call],
   Array[(@callers.ScopeId, @callers.ScopeId)],
 ) {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @lambda.lambda_language,
     source_id=rename_test_source_id(),
@@ -65,7 +65,7 @@ fn facts_for_test(
 fn setup_pipeline(
   source : String,
 ) -> (@callers.CallersPipeline, @seam.SyntaxNode) {
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @lambda.lambda_language,
     source_id=rename_test_source_id(),

@@ -47,7 +47,7 @@ fn bench_atomic_multi_edit(
   let (forward, backward) = atomic_multi_edit_benchmark_pair(
     source, block_count, edit_count,
   )
-  let parser = @reactive.ReactiveParser(
+  let parser = @loom_reactive.Parser(
     source,
     @cst.language,
     source_id=@diagnostic.SourceId(source_id),

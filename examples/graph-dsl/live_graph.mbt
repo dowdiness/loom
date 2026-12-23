@@ -24,8 +24,8 @@ pub enum GraphState {
 /// Judge one parsed candidate: reject parser or projection failures, otherwise
 /// build the graph model, carrying node IDs over from the last accepted one.
 fn analyze_graph(
-  candidate : @reactive.Candidate[GraphModel],
-) -> @reactive.Verdict[GraphModel, GraphRejection] {
+  candidate : @loom_reactive.Candidate[GraphModel],
+) -> @loom_reactive.Verdict[GraphModel, GraphRejection] {
   guard candidate.diagnostics.is_empty() else {
     Reject(Parser(candidate.diagnostics))
   }
@@ -47,7 +47,7 @@ fn analyze_graph(
 fn build_graph_model(
   raw : RawGraphProjection,
   previous~ : GraphModel?,
-  edits~ : @reactive.EditHistory,
+  edits~ : @loom_reactive.EditHistory,
 ) -> GraphModel {
   let leaves = raw.nodes.map(RawGraphNode::to_leaf)
   let pool = @projection.StringIdPool(
@@ -72,8 +72,8 @@ fn build_graph_model(
 
 ///|
 pub struct LiveGraph {
-  priv parser : @reactive.ReactiveParser
-  priv graph : @reactive.LastGood[GraphModel, GraphRejection]
+  priv parser : @loom_reactive.Parser
+  priv graph : @loom_reactive.LastGood[GraphModel, GraphRejection]
 }
 
 ///|
@@ -81,11 +81,7 @@ pub fn LiveGraph::LiveGraph(
   initial_source : String,
   source_id~ : @diagnostic.SourceId = @loom.default_source_id,
 ) -> LiveGraph {
-  let parser = @reactive.ReactiveParser(
-    initial_source,
-    graph_language,
-    source_id~,
-  )
+  let parser = @loom_reactive.Parser(initial_source, graph_language, source_id~)
   let graph = parser.keep_last_good(analyze_graph)
   { parser, graph, }
 }
@@ -94,8 +90,8 @@ pub fn LiveGraph::LiveGraph(
 /// Latest graph observation, retaining `last_good` across rejections.
 pub fn LiveGraph::state(self : LiveGraph) -> GraphState {
   match self.graph.snapshot() {
-    @reactive.ModelState::Accepted(accepted) => Current(accepted.model.doc)
-    @reactive.ModelState::Rejected(reason~, last_accepted~, ..) =>
+    @loom_reactive.ModelState::Accepted(accepted) => Current(accepted.model.doc)
+    @loom_reactive.ModelState::Rejected(reason~, last_accepted~, ..) =>
       Rejected(reason~, last_good=last_accepted.map(a => a.model.doc))
   }
 }

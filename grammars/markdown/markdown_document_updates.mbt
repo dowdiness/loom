@@ -11,9 +11,9 @@ priv struct CachedDocumentUpdate {
 ///
 /// The producer retains exactly one semantic baseline. It reports only safe
 /// position-independent matches to its direct previous result and never
-/// allocates renderer keys. The caller owns and mutates the `ReactiveParser`.
+/// allocates renderer keys. The caller owns and mutates the `Parser`.
 pub struct DocumentUpdates {
-  priv parser : @reactive.ReactiveParser
+  priv parser : @loom_reactive.Parser
   priv updater : @ir.IncrementalUpdater
   priv domain : Ref[Unit]
   priv mut next_sequence : Int32
@@ -27,7 +27,7 @@ pub struct DocumentUpdates {
 /// Extensions are fixed for the producer lifetime. A replacement producer has
 /// a distinct update domain even when it observes the same parser and source.
 pub fn DocumentUpdates::DocumentUpdates(
-  parser : @reactive.ReactiveParser,
+  parser : @loom_reactive.Parser,
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> DocumentUpdates {
   {

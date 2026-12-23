@@ -5,7 +5,7 @@
 /// `DocumentUpdates`, exposing both detached `Document` snapshots and
 /// `DocumentUpdate` reuse evidence.
 pub struct IncrementalParser {
-  priv parser : @reactive.ReactiveParser
+  priv parser : @loom_reactive.Parser
   priv updates : DocumentUpdates
   priv mut current : DocumentUpdate
 }
@@ -25,7 +25,7 @@ pub fn IncrementalParser::IncrementalParser(
   source_id~ : @diagnostic.SourceId = @diagnostic.SourceId("markdown"),
   extensions~ : @ir.Extensions = @ir.Extensions::none(),
 ) -> IncrementalParser {
-  let parser = @reactive.ReactiveParser(source, @cst.language, source_id~)
+  let parser = @loom_reactive.Parser(source, @cst.language, source_id~)
   let updates = DocumentUpdates(parser, extensions~)
   let current = updates.document_update()
   { parser, updates, current, }
