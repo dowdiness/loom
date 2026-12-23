@@ -45,7 +45,7 @@ Ephemeral positioned views over a green tree:
 
 - `SyntaxNode(cst, offset?)` anchors a root (default offset `0`).
 - `start()` and `end()` return absolute UTF-16 offsets computed from `text_len()`.
-- `children()`, `elements()`, `tokens()`, and `all_tokens()` traverse lazily.
+- `children()`, `elements()`, `direct_tokens()`, and `tokens(start?, end?)` traverse lazily.
 - `node_at(offset)` (returning `SyntaxNode?`) and `token_at(offset)` run in $O(\log B)$ on nodes with more than eight direct children.
 - `tight_span()` trims leading and trailing trivia classified by the tree's `SyntaxPolicy`.
 
@@ -59,4 +59,4 @@ Ephemeral positioned views over a green tree:
 - `ToRawKind` / `FromRawKind`: map between language enums and `RawKind`.
 - `IsEof`, `IsError`, `IsTrivia`: token-classification hooks.
 - `AstView`: exposes `syntax_node(self) -> SyntaxNode`.
-- `SyntaxVisitor`: enter/exit/token hooks for imperative tree walks via `SyntaxNode::walk`.
+- `SyntaxVisitor`: enter/exit/token hooks returning `WalkControl` (`Continue | SkipChildren | Stop`) for imperative tree walks via `SyntaxNode::walk(visitor, start?, end?)`.

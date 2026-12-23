@@ -69,7 +69,7 @@ pub fn[V : SyntaxVisitor] SyntaxNode::walk(
   end? : Int32,
 ) -> Unit {
   guard !is_empty_range(start, end) &&
-    node_intersects_range(self.cst, self.offset, start, end) else {
+    may_contain_range(self.cst, self.offset, start, end) else {
     return
   }
   ignore(walk_node(self, visitor, start, end))
@@ -83,10 +83,13 @@ fn[V : SyntaxVisitor] walk_node(
   start : Int32?,
   end : Int32?,
 ) -> Bool {
-  match V::enter_node(visitor, node) {
-    WalkControl::SkipChildren => return true
-    WalkControl::Stop => return false
-    WalkControl::Continue => ()
+  let visit_self = span_intersects_range(node.start(), node.end(), start, end)
+  if visit_self {
+    match V::enter_node(visitor, node) {
+      WalkControl::SkipChildren => return true
+      WalkControl::Stop => return false
+      WalkControl::Continue => ()
+    }
   }
   match first_child_in_range(node.cst, node.offset, start) {
     Some((first_idx, first_offset)) => {
@@ -101,7 +104,7 @@ fn[V : SyntaxVisitor] walk_node(
         let elem_end = pos + elem.text_len()
         match elem {
           CstElement::Node(child) =>
-            if node_intersects_range(child, pos, start, end) &&
+            if may_contain_range(child, pos, start, end) &&
               !walk_node(
                 SyntaxNode::with_parent(child, Some(node), pos),
                 visitor,
@@ -121,6 +124,8 @@ fn[V : SyntaxVisitor] walk_node(
     }
     None => ()
   }
-  V::exit_node(visitor, node)
+  if visit_self {
+    V::exit_node(visitor, node)
+  }
   true
 }

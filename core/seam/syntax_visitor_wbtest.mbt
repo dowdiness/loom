@@ -287,3 +287,71 @@ test "SyntaxNode::walk stops immediately when visit_token returns Stop" {
     content="enter:0@0-3|token:1@0-1:a|enter:2@1-2|token:3@1-2:b",
   )
 }
+
+///|
+test "SyntaxNode::walk does not visit out-of-range node hosting trailing zero-width token" {
+  // Root [0,2) -> Left [0,1) { "a" [0,1), "" [1,1) }, Right [1,2) { "b" [1,2) }
+  let root = SyntaxNode(
+    CstNode(RawKind(0), [
+      syntax_visitor_node(1, [
+        syntax_visitor_token(10, "a"),
+        syntax_visitor_token(11, ""),
+      ]),
+      syntax_visitor_node(2, [syntax_visitor_token(12, "b")]),
+    ]),
+  )
+
+  let visitor = RecordingSyntaxVisitor::{
+    log: [],
+    skip_kind: None,
+    stop_kind: None,
+  }
+  root.walk(visitor, start=1, end=2)
+  inspect(
+    visitor.log.join("|"),
+    content="enter:0@0-2|token:11@1-1:|enter:2@1-2|token:12@1-2:b|exit:2@1-2|exit:0@0-2",
+  )
+
+  // A Stop directive keyed on Left (kind 1) must never fire because Left is out of range.
+  let stop_on_left = RecordingSyntaxVisitor::{
+    log: [],
+    skip_kind: None,
+    stop_kind: Some(RawKind(1)),
+  }
+  root.walk(stop_on_left, start=1, end=2)
+  inspect(
+    stop_on_left.log.join("|"),
+    content="enter:0@0-2|token:11@1-1:|enter:2@1-2|token:12@1-2:b|exit:2@1-2|exit:0@0-2",
+  )
+}
+
+///|
+test "SyntaxNode::tokens and walk handle deep trailing zero-width spine" {
+  let mut left = CstNode(RawKind(1), [syntax_visitor_token(11, "")])
+  for _ in 0..<512 {
+    left = CstNode(RawKind(1), [
+      syntax_visitor_token(10, "a"),
+      CstElement::Node(left),
+    ])
+  }
+  let right = CstNode(RawKind(2), [syntax_visitor_token(12, "b")])
+  let root = SyntaxNode(
+    CstNode(RawKind(0), [CstElement::Node(left), CstElement::Node(right)]),
+  )
+  let via_tokens = root
+    .tokens(start=512, end=513)
+    .map(t => t.kind().0)
+    .collect()
+  assert_eq(via_tokens, [11, 12])
+
+  let visitor = RecordingSyntaxVisitor::{
+    log: [],
+    skip_kind: None,
+    stop_kind: None,
+  }
+  root.walk(visitor, start=512, end=513)
+  inspect(
+    visitor.log.join("|"),
+    content="enter:0@0-513|enter:1@512-512|token:11@512-512:|exit:1@512-512|enter:2@512-513|token:12@512-513:b|exit:2@512-513|exit:0@0-513",
+  )
+}

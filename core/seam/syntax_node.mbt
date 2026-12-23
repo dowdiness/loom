@@ -509,33 +509,14 @@ fn span_intersects_range(
 }
 
 ///|
-/// True when `cst` ends with a zero-length child node or token at its right edge.
-/// Runs in O(1) for the common case where the last child is non-empty, and at
-/// most O(depth) along the rightmost spine.
-fn has_trailing_zero_width(cst : CstNode) -> Bool {
-  let mut cur = cst
-  for ;; {
-    let len = cur.children.length()
-    if len == 0 {
-      return false
-    }
-    match cur.children[len - 1] {
-      CstElement::Token(t) => return t.text_len() == 0
-      CstElement::Node(child) => {
-        if child.text_len == 0 {
-          return true
-        }
-        cur = child
-      }
-    }
-  }
-}
-
-///|
-/// True when `cst` at `node_offset` intersects `[start, end)`, including when
-/// `node_end == start` and `cst` carries a trailing zero-length descendant at
-/// `start` (which satisfies `start <= p < end`).
-fn node_intersects_range(
+/// True when descending into `cst` at `node_offset` may yield elements
+/// intersecting `[start, end)`. Runs in O(1): includes right-boundary-touching
+/// nodes (`node_end == start`) because they may hold trailing zero-length
+/// descendants satisfying `start <= p < end`.
+///
+/// Use `span_intersects_range` (not this helper) when deciding whether to
+/// invoke visitor callbacks for `cst` itself.
+fn may_contain_range(
   cst : CstNode,
   node_offset : Int32,
   start : Int32?,
@@ -546,10 +527,9 @@ fn node_intersects_range(
     return true
   }
   match start {
-    Some(s) if node_end == s &&
-      span_intersects_range(node_end, node_end, start, end) =>
-      has_trailing_zero_width(cst)
-    _ => false
+    Some(s) =>
+      node_end == s && span_intersects_range(node_end, node_end, start, end)
+    None => false
   }
 }
 
@@ -614,7 +594,7 @@ pub fn SyntaxNode::tokens(
   end? : Int32,
 ) -> Iter[SyntaxToken] {
   guard !is_empty_range(start, end) &&
-    node_intersects_range(self.cst, self.offset, start, end) else {
+    may_contain_range(self.cst, self.offset, start, end) else {
     return Iter::empty()
   }
   let stack : Array[CursorFrame] = []
@@ -644,7 +624,7 @@ pub fn SyntaxNode::tokens(
             return Some(SyntaxToken(t, elem_start))
           }
         CstElement::Node(child) =>
-          if node_intersects_range(child, elem_start, start, end) {
+          if may_contain_range(child, elem_start, start, end) {
             push_cursor_frame(stack, child, elem_start, start)
           }
       }

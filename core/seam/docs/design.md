@@ -23,8 +23,8 @@ kind()             -> RawKind
 tight_span()       -> (Int32, Int32)
 elements()         -> Iter[SyntaxElement]
 children()         -> Iter[SyntaxNode]
-tokens()           -> Iter[SyntaxToken]
-all_tokens()       -> Iter[SyntaxToken]
+direct_tokens()    -> Iter[SyntaxToken]
+tokens(start?, end?) -> Iter[SyntaxToken]
 children_of(kind)  -> Iter[SyntaxNode]
 tokens_of(kind)    -> Iter[SyntaxToken]
 ancestors()        -> Iter[SyntaxNode]
@@ -69,10 +69,11 @@ Projection cardinality helpers (`ElementQuery::expect_none`, `expect_optional`,
 ## Direct vs recursive queries
 
 The `SyntaxNode` navigation surface is intentionally direct by default:
-`elements()`, `children()`, `tokens()`, `child()`, `token()`, `children_of()`,
-`tokens_of()`, and `query_children()` / `query_tokens()` inspect direct
-children only; nested interior nodes are not searched. Use `all_tokens()` or
-`walk(visitor)` when subtree traversal is intended.
+`elements()`, `children()`, `direct_tokens()`, `child()`, `token()`,
+`children_of()`, `tokens_of()`, and `query_children()` / `query_tokens()`
+inspect direct children only; nested interior nodes are not searched. Use
+`tokens(start?, end?)` or `walk(visitor, start?, end?)` when subtree traversal
+is intended.
 
 ## Anti-patterns to avoid
 

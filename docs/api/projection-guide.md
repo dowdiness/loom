@@ -239,7 +239,7 @@ The direct-visible-child contract is:
 - `RepeatGroup` nodes are transparent, so repeated grammar elements appear as
   direct siblings.
 - Ordinary nested nodes are not searched.
-- `elements()`, `children()`, `tokens()`, `child_of_kind()`, and `token_of_kind()`
+- `elements()`, `children()`, `direct_tokens()`, `child_of_kind()`, and `token_of_kind()`
   all operate on direct children only.
 
 `token_text(kind)` is a display-oriented convenience for typed views and JSON
