@@ -250,7 +250,7 @@ pub fn CstNode::nth_child(self : CstNode, n : Int32) -> CstNode? {
 
 ///|
 /// Direct leaf tokens in source order (child nodes are skipped).
-pub fn CstNode::tokens(self : CstNode) -> Iter[CstToken] {
+pub fn CstNode::direct_tokens(self : CstNode) -> Iter[CstToken] {
   self.children
   .iter()
   .filter_map(fn(elem) {
@@ -324,7 +324,7 @@ pub fn[K : ToRawKind] CstNode::tokens_of(
 ///|
 /// Lazy iterator over every leaf token in this subtree, in source order
 /// (trivia included).
-pub fn CstNode::all_tokens(self : CstNode) -> Iter[CstToken] {
+pub fn CstNode::tokens(self : CstNode) -> Iter[CstToken] {
   let stack : Array[CstElement] = []
   for i = self.children.length() - 1; i >= 0; i = i - 1 {
     stack.push(self.children[i])
@@ -348,7 +348,7 @@ pub fn CstNode::all_tokens(self : CstNode) -> Iter[CstToken] {
 /// text in this subtree, in source order (trivia included).
 pub fn CstNode::text(self : CstNode) -> String {
   let buf = StringBuilder()
-  for token in self.all_tokens() {
+  for token in self.tokens() {
     buf.write_stringview(token.text())
   }
   buf.to_string()

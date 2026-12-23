@@ -55,12 +55,12 @@ pub impl Show for CstElement
 #derive(@debug.Debug)
 type CstNode
 pub fn[K : ToRawKind] CstNode::CstNode(K, ArrayView[CstElement], policy? : SyntaxPolicy) -> Self raise SyntaxPolicyError
-pub fn CstNode::all_tokens(Self) -> Iter[CstToken]
 pub fn[K : ToRawKind] CstNode::child(Self, K) -> Self?
 pub fn CstNode::child_at(Self, Int32) -> LocatedChild?
 pub fn CstNode::children(Self) -> Iter[Self]
 pub fn[K : ToRawKind] CstNode::children_of(Self, K) -> Iter[Self]
 pub fn CstNode::contains_error(Self) -> Bool
+pub fn CstNode::direct_tokens(Self) -> Iter[CstToken]
 pub fn CstNode::elements(Self) -> ArrayView[CstElement]
 pub fn CstNode::first_child(Self) -> Self?
 pub fn CstNode::first_token(Self) -> CstToken?
