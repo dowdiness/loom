@@ -308,7 +308,7 @@ fn local_transform_render(
       )
       buf.to_string()
     }
-    CodeBlock(_info, _value, content_origin) =>
+    CodeBlock(_value, _kind, content_origin) =>
       if content_origin == Some(target_origin) {
         local_code_block_markdown(
           source,

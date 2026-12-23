@@ -36,7 +36,7 @@ test "code block value: fenced corpus extracts values directly with source" {
   let code_blocks : Array[@seam.SyntaxNode] = []
   collect_code_block_nodes(syntax, code_blocks)
   for code_block in code_blocks {
-    let value = code_block_value(code_block, text)
+    let value = fenced_code_block_value(code_block, text)
     assert_true(value.has_prefix("fn item_"))
   }
   assert_eq(code_blocks.length(), 128)
@@ -63,7 +63,7 @@ test "code block value: indented corpus extracts values directly with source" {
   let code_blocks : Array[@seam.SyntaxNode] = []
   collect_code_block_nodes(syntax, code_blocks)
   let values = code_blocks.map(fn(code_block) {
-    code_block_value(code_block, source)
+    indented_code_block_value(code_block, source)
   })
   assert_eq(values, ["first", "second"])
 }
