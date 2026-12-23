@@ -362,35 +362,35 @@ pub fn[T : TokenKinds, K] SyntaxContext::error_expected(
 - Use `source_id()` and `snapshot()` when synchronous read access is needed outside a reactive cell.
 
 ```moonbit
-pub struct ReactiveParser { /* private */ }
-pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] @loom_reactive.Parser::ReactiveParser(
+pub struct Parser { /* private */ }
+pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] Parser::Parser(
   source : String,
   language : @loom.Language[T, K],
   source_id~ : @diagnostic.SourceId = default_source_id,
   runtime? : @cells.Runtime,
   edit_history~ : EditHistoryLimit = Default::default(),
-) -> ReactiveParser
-pub fn @loom_reactive.Parser::source_id(self : ReactiveParser) -> @diagnostic.SourceId
-pub fn @loom_reactive.Parser::snapshot(self : ReactiveParser) -> @loom.ParseSnapshot
-pub fn @loom_reactive.Parser::runtime(self : ReactiveParser) -> @cells.Runtime
-pub fn @loom_reactive.Parser::state(self : ReactiveParser) -> @cells.Derived[@loom.ParseSnapshot]
-pub fn @loom_reactive.Parser::source(self : ReactiveParser) -> @cells.Derived[String]
-pub fn @loom_reactive.Parser::syntax_tree(self : ReactiveParser) -> @cells.Derived[@seam.SyntaxNode]
-pub fn @loom_reactive.Parser::diagnostics(self : ReactiveParser) -> @cells.Derived[@loom.DiagnosticSet]
+) -> Parser
+pub fn Parser::source_id(self : Parser) -> @diagnostic.SourceId
+pub fn Parser::snapshot(self : Parser) -> @loom.ParseSnapshot
+pub fn Parser::runtime(self : Parser) -> @cells.Runtime
+pub fn Parser::state(self : Parser) -> @cells.Derived[@loom.ParseSnapshot]
+pub fn Parser::source(self : Parser) -> @cells.Derived[String]
+pub fn Parser::syntax_tree(self : Parser) -> @cells.Derived[@seam.SyntaxNode]
+pub fn Parser::diagnostics(self : Parser) -> @cells.Derived[@loom.DiagnosticSet]
 
-pub fn @loom_reactive.Parser::apply_changes(
-  self : ReactiveParser,
+pub fn Parser::apply_changes(
+  self : Parser,
   changes : @text_change.ChangeSet,
 ) -> Unit raise @loom.SourceMismatch
-pub fn @loom_reactive.Parser::replace_source(self : ReactiveParser, source : String) -> Unit
-pub fn @loom_reactive.Parser::edits_between(
-  self : ReactiveParser,
+pub fn Parser::replace_source(self : Parser, source : String) -> Unit
+pub fn Parser::edits_between(
+  self : Parser,
   from~ : @loom.ParseSnapshot,
   to~ : @loom.ParseSnapshot,
 ) -> EditHistory
 
-pub fn[Ast : Eq] @loom_reactive.Parser::derive_ast(
-  self : ReactiveParser,
+pub fn[Ast : Eq] Parser::derive_ast(
+  self : Parser,
   algebra : (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast,
 ) -> @cells.Derived[Ast]
 ```
@@ -474,8 +474,8 @@ pub struct Candidate[Model] {
 pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
 
 pub struct LastGood[Model, Reason] { /* private */ }
-pub fn[Model, Reason] @loom_reactive.Parser::keep_last_good(
-  self : ReactiveParser,
+pub fn[Model, Reason] Parser::keep_last_good(
+  self : Parser,
   analyze : Analyzer[Model, Reason],
 ) -> LastGood[Model, Reason]
 pub fn[Model, Reason] LastGood::state(
