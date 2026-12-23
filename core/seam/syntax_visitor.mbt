@@ -122,6 +122,10 @@ fn[V : SyntaxVisitor] walk_trailing_zero_width(
   let spine : Array[(CstNode, Int32)] = []
   let pending : Array[TrailingZeroFrame] = []
   let mut cur_opt : (CstNode, Int32)? = Some((start_cst, start_offset))
+  // Pending frames are popped strictly deepest-first, so walking up from the
+  // cached deepest materialized ancestor allocates each spine node at most once.
+  let mut cached_parent : SyntaxNode? = None
+  let mut cached_depth : Int32 = -1
   for ;; {
     match cur_opt {
       Some((cst, offset)) => {
@@ -147,8 +151,7 @@ fn[V : SyntaxVisitor] walk_trailing_zero_width(
       None =>
         match pending.pop() {
           None => return true
-          Some(frame) => {
-            let mut cached_parent : SyntaxNode? = None
+          Some(frame) =>
             for i = frame.first_zero_idx; i < frame.children.length(); i = i + 1 {
               match frame.children[i] {
                 CstElement::Token(t) =>
@@ -158,14 +161,26 @@ fn[V : SyntaxVisitor] walk_trailing_zero_width(
                   }
                 CstElement::Node(zw_child) => {
                   let parent = match cached_parent {
-                    Some(p) => p
-                    None => {
+                    Some(p) if cached_depth >= frame.depth => {
+                      let mut cur = p
+                      while cached_depth > frame.depth {
+                        match cur.parent() {
+                          Some(next) => cur = next
+                          None => break
+                        }
+                        cached_depth = cached_depth - 1
+                      }
+                      cached_parent = Some(cur)
+                      cur
+                    }
+                    _ => {
                       let p = materialize_spine_node(
                         root_parent,
                         spine,
                         frame.depth,
                       )
                       cached_parent = Some(p)
+                      cached_depth = frame.depth
                       p
                     }
                   }
@@ -180,7 +195,6 @@ fn[V : SyntaxVisitor] walk_trailing_zero_width(
                 }
               }
             }
-          }
         }
     }
   }

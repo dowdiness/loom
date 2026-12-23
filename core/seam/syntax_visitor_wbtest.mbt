@@ -407,3 +407,43 @@ test "SyntaxNode::walk visits nested trailing zero-width elements in source orde
     content="enter:0@0-2|token:11@1-1:|enter:3@1-1|token:12@1-1:|exit:3@1-1|enter:2@1-2|token:13@1-2:b|exit:2@1-2|exit:0@0-2",
   )
 }
+
+///|
+priv struct DepthCheckVisitor {
+  mut visited : Int32
+  mut all_valid : Bool
+}
+
+///|
+impl SyntaxVisitor for DepthCheckVisitor with fn enter_node(self, node) {
+  if node.kind() == RawKind(99) {
+    self.visited = self.visited + 1
+    // Every zero-length node sits at end=depth_of_spine, and its parent chain
+    // must reach the root node (kind 0).
+    let mut top = node
+    while top.parent() is Some(p) {
+      top = p
+    }
+    if top.kind() != RawKind(0) {
+      self.all_valid = false
+    }
+  }
+  WalkControl::Continue
+}
+
+///|
+test "SyntaxNode::walk reuses materialized spine parents across many zero-width levels" {
+  let empty = syntax_visitor_node(99, [])
+  let mut left = CstNode(RawKind(1), [syntax_visitor_token(10, "a"), empty])
+  for _ in 1..<256 {
+    left = CstNode(RawKind(1), [CstElement::Node(left), empty])
+  }
+  let right = CstNode(RawKind(2), [syntax_visitor_token(12, "b")])
+  let root = SyntaxNode(
+    CstNode(RawKind(0), [CstElement::Node(left), CstElement::Node(right)]),
+  )
+  let visitor = DepthCheckVisitor::{ visited: 0, all_valid: true, }
+  root.walk(visitor, start=1, end=2)
+  assert_eq(visitor.visited, 256)
+  assert_eq(visitor.all_valid, true)
+}
