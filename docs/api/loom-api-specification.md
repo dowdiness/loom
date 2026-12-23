@@ -14,7 +14,7 @@ Every parse follows a single pipeline:
 3. **Structured Parsing (`SyntaxContext[T, K]`)**: Grammar rules consume tokens and build a lossless CST (`@seam.SyntaxNode`) alongside a `DiagnosticSet`, reusing unchanged subtrees from the previous parse whenever their tokens, lookahead extent, and context scope still match.
 4. **Optional Downstream Layers**:
    - **AST Lowering (`CstFold[Ast]`)**: Folds the CST into a typed AST while memoizing reused subtrees.
-   - **Reactive Graph (`dowdiness/loom/reactive`)**: Exposes parse outputs as reactive cells and maintains last-good semantic state during broken intermediate edits.
+   - **Reactive Graph (`dowdiness/loom_reactive`)**: Exposes parse outputs as reactive cells and maintains last-good semantic state during broken intermediate edits.
    - **Identity Projection (`dowdiness/loom/projection`)**: Preserves stable IDs for projected items (outline entries, settings, graph nodes) across edits.
 
 ### Foundation Modules
@@ -26,7 +26,7 @@ Loom builds on four focused libraries:
 | `dowdiness/seam` | Language-agnostic lossless CST: immutable position-independent `CstNode`, positioned cursor view `SyntaxNode`, and raw kind traits |
 | `dowdiness/diagnostic` | Document identity (`SourceId`), UTF-16 spans (`TextRange`), structured `Diagnostic` values, and plain-text rendering |
 | `dowdiness/text_change` | UTF-16 text edits: single `TextChange` and validated, atomic multi-edit `ChangeSet` |
-| `dowdiness/incr` | Demand-driven reactive computation graph (`Runtime`, `Derived`); imported only by `dowdiness/loom/reactive` |
+| `dowdiness/incr` | Demand-driven reactive computation graph (`Runtime`, `Derived`); imported only by `dowdiness/loom_reactive` |
 
 ### Package Layout
 
@@ -35,7 +35,7 @@ Loom is organized into four packages with unidirectional dependencies:
 | Package | When to Import | Key Public Types |
 | --- | --- | --- |
 | `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K]`, `CompletedMarker`, `ReuseScope`, `Backtrack`, `Recover` |
-| `dowdiness/loom/reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `ReactiveParser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
+| `dowdiness/loom_reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `ReactiveParser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `EdgeEdit`, `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `IdentityBaseline[Key, Id]`, `StringIdPool[Key]`, `follow_untouched_range` |
 | `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
 
@@ -353,7 +353,7 @@ pub fn[T : TokenKinds, K] SyntaxContext::error_expected(
 
 `SyntaxContext::lookahead` executes `body` without emitting events or diagnostics, restores the token position on exit, and preserves the maximum lookahead reach for incremental reuse.
 
-## 4. Reactive Integration (`dowdiness/loom/reactive`)
+## 4. Reactive Integration (`dowdiness/loom_reactive`)
 
 `ReactiveParser` owns an internal `@loom.Parser` and publishes its snapshot, source, syntax tree, and diagnostics as `@incr` derived cells.
 

@@ -3,7 +3,7 @@ import {
   "dowdiness/lambda/lexer",
   "dowdiness/lambda",
   "dowdiness/loom",
-  "dowdiness/loom/reactive",
+  "dowdiness/loom_reactive" @reactive,
   "dowdiness/seam",
   "dowdiness/text_change",
   "moonbitlang/core/bench",

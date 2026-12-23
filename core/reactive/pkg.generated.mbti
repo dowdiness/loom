@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "dowdiness/loom/reactive"
+package "dowdiness/loom_reactive"
 
 import {
   "dowdiness/diagnostic",

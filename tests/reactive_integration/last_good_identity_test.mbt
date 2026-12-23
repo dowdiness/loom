@@ -1,3 +1,6 @@
+///|
+using @text_change {type ChangeSet}
+
 // last_good_identity_test.mbt — end-to-end identity tracking through a
 // real `@reactive.LastGood`. It lives in the projection test package
 // because engine packages (including their tests) must not import projection

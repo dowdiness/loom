@@ -4,7 +4,7 @@ package "dowdiness/markdown"
 import {
   "dowdiness/diagnostic",
   "dowdiness/loom",
-  "dowdiness/loom/reactive",
+  "dowdiness/loom_reactive",
   "dowdiness/markdown/ir",
   "dowdiness/markdown/token",
   "dowdiness/text_change",
@@ -45,7 +45,7 @@ pub fn DocumentUpdate::top_level_blocks(Self, previous? : PreviousUpdate) -> Arr
 pub struct DocumentUpdates {
   // private fields
 }
-pub fn DocumentUpdates::DocumentUpdates(@reactive.ReactiveParser, extensions? : @ir.Extensions) -> Self
+pub fn DocumentUpdates::DocumentUpdates(@loom_reactive.ReactiveParser, extensions? : @ir.Extensions) -> Self
 pub fn DocumentUpdates::document_update(Self) -> DocumentUpdate
 
 pub struct IncrementalParser {

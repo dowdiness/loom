@@ -4,7 +4,7 @@ Pick one of Loom's three parser entry points by how your source changes:
 
 - **Parse once and discard** → `Language::parse_once` (`dowdiness/loom`)
 - **Edit repeatedly, pull snapshots yourself** → `@loom.Parser` (`dowdiness/loom`)
-- **Edit repeatedly, cache downstream analyses** → `@reactive.ReactiveParser` (`dowdiness/loom/reactive`)
+- **Edit repeatedly, cache downstream analyses** → `@reactive.ReactiveParser` (`dowdiness/loom_reactive`)
 
 All three return the same `@loom.ParseSnapshot`.
 
@@ -73,7 +73,7 @@ match settings.state() {
 }
 ```
 
-See [`dowdiness/loom/reactive`: `SyntaxView` and `LastGood`](../../core/loom/reactive/README.mbt.md) for when to choose `view` vs. `keep_last_good`, and [Last-good semantic models](last-good-semantic-attachment.md) for settlement order, edit history, and lifetime.
+See [`dowdiness/loom_reactive`: `SyntaxView` and `LastGood`](../../core/reactive/README.mbt.md) for when to choose `view` vs. `keep_last_good`, and [Last-good semantic models](last-good-semantic-attachment.md) for settlement order, edit history, and lifetime.
 
 ### Managing `SourceId`
 

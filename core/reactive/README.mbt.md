@@ -1,15 +1,15 @@
-# `dowdiness/loom/reactive`
+# `dowdiness/loom_reactive`
 
-`dowdiness/loom/reactive` connects a `@loom.Parser` to `@incr` so editors and tools can keep derived views and semantic models up to date across incremental edits.
+`dowdiness/loom_reactive` connects a `@loom.Parser` to `@incr` so editors and tools can keep derived views and semantic models up to date across incremental edits.
 
-Create a parser with `@reactive.ReactiveParser(source, language, source_id?, runtime?)`, update it with `apply_changes(changes)` or `replace_source(source)`, and read built-in `@incr` cells via `state()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (plus non-reactive `snapshot()`, `source_id()`, and `runtime()`).
+Create a parser with `@loom_reactive.ReactiveParser(source, language, source_id?, runtime?)`, update it with `apply_changes(changes)` or `replace_source(source)`, and read built-in `@incr` cells via `state()`, `source()`, `syntax_tree()`, `diagnostics()`, and `derive_ast(fold)` (plus non-reactive `snapshot()`, `source_id()`, and `runtime()`).
 
 ## Attaching Live Views: `SyntaxView` vs. `LastGood`
 
-Beyond the built-in cells, `@reactive.ReactiveParser` provides two attachment handles for deriving live data from edits:
+Beyond the built-in cells, `@loom_reactive.ReactiveParser` provides two attachment handles for deriving live data from edits:
 
-- **`parser.view(compute)` → `@reactive.SyntaxView[T]`**: for pure values determined solely by the **current syntax tree**.
-- **`parser.keep_last_good(analyze)` → `@reactive.LastGood[Model, Reason]`**: for models that also depend on **previously accepted results** (such as stable IDs or retaining the last valid model across broken intermediate edits).
+- **`parser.view(compute)` → `@loom_reactive.SyntaxView[T]`**: for pure values determined solely by the **current syntax tree**.
+- **`parser.keep_last_good(analyze)` → `@loom_reactive.LastGood[Model, Reason]`**: for models that also depend on **previously accepted results** (such as stable IDs or retaining the last valid model across broken intermediate edits).
 
 Choose between them with one question: **does your value depend only on the current syntax tree, or does it need the previous accepted result and edit history?**
 
@@ -17,10 +17,10 @@ Choose between them with one question: **does your value depend only on the curr
 
 Both handles follow the same attach → read → detach lifecycle:
 
-| Step | `@reactive.SyntaxView[T]` | `@reactive.LastGood[Model, Reason]` |
+| Step | `@loom_reactive.SyntaxView[T]` | `@loom_reactive.LastGood[Model, Reason]` |
 |---|---|---|
 | Attach | `parser.view(compute, label?)` | `parser.keep_last_good(analyze)` |
-| Callback | `(@seam.SyntaxNode) -> T` | `(@reactive.Candidate[Model]) -> @reactive.Verdict[Model, Reason]` |
+| Callback | `(@seam.SyntaxNode) -> T` | `(@loom_reactive.Candidate[Model]) -> @loom_reactive.Verdict[Model, Reason]` |
 | Read (reactive) | `view.value() -> T` | `last_good.state() -> ModelState` / `last_good.last_accepted() -> AcceptedModel?` |
 | Read (non-reactive) | `view.snapshot() -> T` | `last_good.snapshot() -> ModelState` |
 | Detach | `view.detach()` | `last_good.detach()` |
@@ -34,7 +34,7 @@ Using the minimal `word_language` defined in [Example Language Setup](#example-l
 ```mbt check
 ///|
 test "SyntaxView tracks edits and composes with Derived" {
-  let parser = @reactive.ReactiveParser("alpha beta", word_language)
+  let parser = @loom_reactive.ReactiveParser("alpha beta", word_language)
 
   // Store the handle for the lifetime of the view; detach when closing.
   let words = parser.view(
@@ -64,12 +64,12 @@ test "SyntaxView tracks edits and composes with Derived" {
 
 ### Example: `LastGood`
 
-`candidate` gives the analyzer the new `snapshot`, the previous `last_accepted` model (if any), and `edits` (`Recorded(edits)` across `apply_changes`, or `Lost` after `replace_source` or beyond a `KeepRecent(n)` hard cap). Under the default `EditHistoryLimit::KeepWhileNeeded(recent=256)`, edits since the oldest attached handle's `last_accepted` are retained across invalid stretches and automatically compacted down to `recent` edits once all handles advance. See [Last-Good Semantic Models](../../../docs/api/last-good-semantic-attachment.md) for pairing `candidate.edits` with `@projection.IdentityBaseline`.
+`candidate` gives the analyzer the new `snapshot`, the previous `last_accepted` model (if any), and `edits` (`Recorded(edits)` across `apply_changes`, or `Lost` after `replace_source` or beyond a `KeepRecent(n)` hard cap). Under the default `EditHistoryLimit::KeepWhileNeeded(recent=256)`, edits since the oldest attached handle's `last_accepted` are retained across invalid stretches and automatically compacted down to `recent` edits once all handles advance. See [Last-Good Semantic Models](../../docs/api/last-good-semantic-attachment.md) for pairing `candidate.edits` with `@projection.IdentityBaseline`.
 
 ```mbt check
 ///|
 test "LastGood retains the last accepted model and reports edit history" {
-  let parser = @reactive.ReactiveParser("alpha beta", word_language)
+  let parser = @loom_reactive.ReactiveParser("alpha beta", word_language)
 
   // Store the handle for the lifetime of the document; detach when closing.
   let model = parser.keep_last_good(candidate => {
@@ -133,7 +133,7 @@ Every other difference between the two handles follows from that single pure-vs-
 
 | Property | `SyntaxView[T]` | `LastGood[Model, Reason]` |
 |---|---|---|
-| **Input** | Current `@seam.SyntaxNode` only | `@reactive.Candidate[Model]` (`snapshot`, `last_accepted`, `edits`) |
+| **Input** | Current `@seam.SyntaxNode` only | `@loom_reactive.Candidate[Model]` (`snapshot`, `last_accepted`, `edits`) |
 | **Evaluation timing** | **Lazy**: backed by `@incr` `Derived` + `Watch`; recomputes on read when the syntax tree changes | **Eager**: runs once on attach and once per handle on every `apply_changes` / `replace_source`, before reactive cells publish (skipped if `apply_changes` raises `SourceMismatch`) |
 | **Failure handling** | None (always returns `T`) | `Verdict::{Accept(model), Reject(reason)}`; keeps `last_accepted` on rejection |
 | **Type requirements** | `T : Eq`; must be externally immutable (use `ReadOnlyArray` for sequences) | No `Eq` bound on `Model` or `Reason`; do not mutate `candidate.last_accepted` |
@@ -301,7 +301,7 @@ let word_language : @loom.Language[DocToken, DocKind] = @loom.Language(
 
 ## Further Reading
 
-- [Choosing a Parser](../../../docs/api/choosing-a-parser.md) — `parse_once` vs. `@loom.Parser` vs. `@reactive.ReactiveParser`
-- [Last-Good Semantic Models](../../../docs/api/last-good-semantic-attachment.md) — full `keep_last_good` contract, settlement order, and `EditHistory`
-- [Projection Guide](../../../docs/api/projection-guide.md) — CST → IR → semantic model projection and `IdentityBaseline`
-- [ADR: Last-Good Model API](../../../docs/decisions/2026-12-21-last-good-model-api.md) — design rationale for `keep_last_good`
+- [Choosing a Parser](../../docs/api/choosing-a-parser.md) — `parse_once` vs. `@loom.Parser` vs. `@loom_reactive.ReactiveParser`
+- [Last-Good Semantic Models](../../docs/api/last-good-semantic-attachment.md) — full `keep_last_good` contract, settlement order, and `EditHistory`
+- [Projection Guide](../../docs/api/projection-guide.md) — CST → IR → semantic model projection and `IdentityBaseline`
+- [ADR: Last-Good Model API](../../docs/decisions/2026-12-21-last-good-model-api.md) — design rationale for `keep_last_good`

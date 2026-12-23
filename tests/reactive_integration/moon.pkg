@@ -1,0 +1,11 @@
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/incr",
+  "dowdiness/json",
+  "dowdiness/jsx",
+  "dowdiness/loom",
+  "dowdiness/loom/projection",
+  "dowdiness/loom_reactive" @reactive,
+  "dowdiness/seam",
+  "dowdiness/text_change",
+} for "test"

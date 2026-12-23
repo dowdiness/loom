@@ -7,7 +7,7 @@ import {
   "dowdiness/lambda/typecheck",
   "dowdiness/incr",
   "dowdiness/loom",
-  "dowdiness/loom/reactive",
+  "dowdiness/loom_reactive" @reactive,
   "dowdiness/loom_viz" @viz,
   "dowdiness/seam",
   "dowdiness/text_change",

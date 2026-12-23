@@ -319,9 +319,9 @@ location from ordering or message text.
 - `core/loom/projection/projection.mbt` — `LeafSpan`, `IdentifiedLeaf`,
   `IdentityBaseline` (`follow_or_rescue`, `follow_untouched`, `surviving_after`, `reconcile_exact`, `rematch_by_unique_key`), and
   `StringIdPool`.
-- `core/loom/reactive/last_good.mbt` — `keep_last_good`, `LastGood`,
+- `core/reactive/last_good.mbt` — `keep_last_good`, `LastGood`,
   `Candidate`, `Verdict`, `ModelState`, and `EditHistory`;
-  `core/loom/reactive/reactive.mbt` — `ReactiveParser::edits_between`.
+  `core/reactive/reactive.mbt` — `ReactiveParser::edits_between`.
 - `docs/api/projection-guide.md#stable-identity-across-edits` — public guidance
   for identity baselines inside a `LastGood` model.
 - `docs/api/last-good-semantic-attachment.md` — state policy for current parser

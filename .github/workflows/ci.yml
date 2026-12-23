@@ -653,6 +653,10 @@ jobs:
             path: tests/fixtures/diagnostic_pretty_consumer
           - name: loom
             path: core/loom
+          - name: loom-reactive
+            path: core/reactive
+          - name: reactive-integration-tests
+            path: tests/reactive_integration
           - name: viz
             path: libs/viz
           - name: moji
@@ -787,6 +791,12 @@ jobs:
           - name: loom
             path: core/loom
             module: dowdiness/loom
+          - name: loom-reactive
+            path: core/reactive
+            module: dowdiness/loom_reactive
+          - name: reactive-integration-tests
+            path: tests/reactive_integration
+            module: dowdiness/reactive-integration-tests
           - name: viz
             path: libs/viz
             module: dowdiness/loom_viz

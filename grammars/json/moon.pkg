@@ -8,8 +8,6 @@ import {
 }
 
 import {
-  "dowdiness/incr",
-  "dowdiness/loom/reactive",
   "dowdiness/loom/testing",
   "dowdiness/text_change",
   "moonbitlang/core/bench",
