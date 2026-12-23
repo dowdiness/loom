@@ -8,7 +8,7 @@ Notable user-facing changes to Loom and its sibling modules.
 
 - Isolated candidate preview across `core/loom`, `core/loom/reactive`, and `examples/graph-dsl`:
   - `ParsePreview` and `Parser::preview_changes` parse a `@text_change.ChangeSet` in isolation without advancing revisions or mutating committed parser state (lexer session, reuse metadata, or token interner).
-  - `Preview`, `ReactiveParser::preview_changes`, and `LastGood::evaluate` separate one-shot candidate parsing from semantic evaluation so multiple attached `LastGood` handles can evaluate the same `Preview` without re-parsing, returning `Verdict[Model, Reason]` while matching `EditLog` eviction semantics at `MAX_RECORDED_EDITS` (256).
+  - `Preview`, `ReactiveParser::preview_changes`, and `LastGood::evaluate` separate one-shot candidate parsing from semantic evaluation so multiple attached `LastGood` handles can evaluate the same `Preview` without re-parsing, returning `Verdict[Model, Reason]` while matching `EditLog` eviction semantics under the parser's `EditHistoryLimit`.
   - `LiveGraph::preview_changes` exposes isolated candidate evaluation for Graph DSL proposals.
 
 ### Changed
@@ -53,18 +53,27 @@ Notable user-facing changes to Loom and its sibling modules.
   - **Edit history.** `EditHistory::{Recorded(edits), Lost}` passes the
     ordered `ChangeSet`s since the last acceptance, rejected ones included,
     instead of one composed `ChangeSet`.
-    - History is `Lost` after `replace_source`, or once the edits since the
-      last acceptance exceed 256, counting the current one.
+    - `EditHistoryLimit::{KeepWhileNeeded(recent~), KeepRecent(n)}` configures
+      retention on `ReactiveParser` (default `KeepWhileNeeded(recent=256)`):
+      edits needed by any attached `LastGood` handle are retained across
+      invalid stretches and automatically reclaimed once all handles advance or
+      detach, while `KeepRecent(n)` enforces a hard cap. History is `Lost`
+      after `replace_source` or past a `KeepRecent(n)` cap.
     - The private surrogate-safe diff fallback is removed, so analyzers
       choose an explicit policy for lost history.
   - **Direct history queries.**
     `ReactiveParser::edits_between(from~, to~) -> EditHistory` exposes the same
-    history. It reports `Lost` when either snapshot's `source_id` differs from
-    the parser's. Both snapshots must come from the same parser.
-  - **Identity baselines.** `@projection.IdentityBaseline` keeps three ways to
-    produce the next baseline: `from_leaves`, `follow_edits(edits, to=leaves)`
-    (ordered edits) and `rematch_by_unique_key(to=leaves)` (lost history; keeps
-    an ID only for a key unique on both sides).
+    history as an O(1) zero-copy `ArrayView`. It reports `Lost` when either
+    snapshot's `source_id` differs from the parser's. Both snapshots must come
+    from the same parser.
+  - **Identity baselines.** `@projection.IdentityBaseline[Key, Id]` (and
+    `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `StringIdPool[Key]`)
+    parameterize over a generic `Key` and provide orthogonal tracking
+    operations: `from_leaves`, `follow_or_rescue` (heuristic overlap rescue),
+    `follow_untouched` / `surviving_after` + `reconcile_exact` +
+    `follow_untouched_range` with `EdgeEdit::{KeepId, RetireId}` (strict causal
+    survival), and `rematch_by_unique_key` (lost history; keeps an ID only for
+    a key unique on both sides).
     - `advance`, `realign`, `realign_steps` and `realign_items` are removed.
       Pass a single edit as `[edit][:]`, and pair returned leaves with items by
       index.

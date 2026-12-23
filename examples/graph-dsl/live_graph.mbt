@@ -1,7 +1,7 @@
 ///|
 priv struct GraphModel {
   doc : GraphDoc
-  baseline : @projection.IdentityBaseline[String]
+  baseline : @projection.IdentityBaseline[String, String]
 }
 
 ///|
@@ -54,12 +54,12 @@ fn build_graph_model(
     format=make_node_id,
     baseline?=previous.map(model => model.baseline),
   )
-  let allocate = (leaf : @projection.LeafSpan) => pool.allocate(leaf)
+  let allocate = (leaf : @projection.LeafSpan[String]) => pool.allocate(leaf)
   let baseline = match (previous, edits) {
     (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
     // Recorded edits: follow each binding's range through them.
     (Some(model), Recorded(edits)) =>
-      model.baseline.follow_edits(edits, to=leaves[:], allocate~)
+      try! model.baseline.follow_or_rescue(edits, to=leaves[:], allocate~)
     // History lost (replace_source, or more than 256 edits since the last
     // acceptance): old positions say nothing, so match by binding name alone.
     // A name that appears more than once on either side is ambiguous and gets

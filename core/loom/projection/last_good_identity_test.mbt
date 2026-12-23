@@ -120,8 +120,8 @@ let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
 
 ///|
 /// Space-separated words of `source`, all sharing the key "word".
-fn word_leaves(source : String) -> Array[@projection.LeafSpan] {
-  let leaves : Array[@projection.LeafSpan] = []
+fn word_leaves(source : String) -> Array[@projection.LeafSpan[String]] {
+  let leaves : Array[@projection.LeafSpan[String]] = []
   for word in source.split(" "); offset = 0 {
     if !word.is_empty() {
       leaves.push(
@@ -144,7 +144,7 @@ fn word_leaves(source : String) -> Array[@projection.LeafSpan] {
 /// Word identity baseline paired with its next fresh ID counter so discarded
 /// previews never mutate state used by future evaluations.
 priv struct WordIdentity {
-  baseline : @projection.IdentityBaseline[Int32]
+  baseline : @projection.IdentityBaseline[String, Int32]
   next_id : Int32
 }
 
@@ -162,7 +162,7 @@ fn watch_word_ids(
       Some(accepted) => accepted.model.next_id
       None => 0
     }
-    let allocate = (_ : @projection.LeafSpan) => {
+    let allocate = (_ : @projection.LeafSpan[String]) => {
       let id = next_id
       next_id += 1
       id
@@ -172,7 +172,11 @@ fn watch_word_ids(
       (None, _) =>
         @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
       (Some(accepted), Recorded(edits)) =>
-        accepted.model.baseline.follow_edits(edits, to=leaves[:], allocate~)
+        try! accepted.model.baseline.follow_or_rescue(
+          edits,
+          to=leaves[:],
+          allocate~,
+        )
       (Some(accepted), Lost) =>
         accepted.model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
     }
@@ -262,4 +266,75 @@ test "discarded previews do not advance committed word IDs" {
   control.apply_changes(edit)
   assert_eq(word_ids(watch.state()), [0, 1])
   assert_eq(word_ids(watch.state()), word_ids(control_watch.state()))
+}
+
+///|
+fn watch_strict_word_ids(
+  rp : @reactive.ReactiveParser,
+  on_edge~ : (String) -> @projection.EdgeEdit = _ => KeepId,
+) -> @reactive.LastGood[WordIdentity, String] {
+  rp.keep_last_good(candidate => {
+    if !candidate.diagnostics.is_empty() {
+      return Reject("syntax error")
+    }
+    let mut next_id = match candidate.last_accepted {
+      Some(accepted) => accepted.model.next_id
+      None => 0
+    }
+    let allocate = (_ : @projection.LeafSpan[String]) => {
+      let id = next_id
+      next_id += 1
+      id
+    }
+    let leaves = word_leaves(candidate.source)
+    let baseline = match (candidate.last_accepted, candidate.edits) {
+      (None, _) =>
+        @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
+      (Some(accepted), Recorded(edits)) =>
+        try! accepted.model.baseline.follow_untouched(
+          edits,
+          to=leaves[:],
+          allocate~,
+          on_edge~,
+        )
+      (Some(accepted), Lost) =>
+        accepted.model.baseline.rematch_by_unique_key(to=leaves[:], allocate~)
+    }
+    Accept({ baseline, next_id, })
+  })
+}
+
+///|
+test "LastGood default KeepWhileNeeded with follow_untouched keeps untouched IDs across > 256 rejected edits" {
+  // No opt-in flag required: KeepWhileNeeded retains edits while a LastGood
+  // handle is rejected and compacts them once it accepts again.
+  let rp = @reactive.ReactiveParser("alpha beta", word_lang)
+  let watch = watch_strict_word_ids(rp)
+  assert_eq(word_ids(watch.state()), [0, 1])
+
+  // Corrupt "beta" with 270 rejected edits (past the 256-edit recent window).
+  rp.apply_changes(
+    ChangeSet::without_source(old_length=10, edits=[
+      { start: 6, end: 10, text: "1", },
+    ]),
+  )
+  for _ in 0..<269 {
+    let len = rp.snapshot().source.length()
+    rp.apply_changes(
+      ChangeSet::without_source(old_length=len, edits=[
+        { start: len, end: len, text: "1", },
+      ]),
+    )
+  }
+  assert_true(watch.state() is Rejected(..))
+
+  // Restore exact original spelling "beta": "alpha" stayed untouched (keeps ID 0),
+  // while "beta" was overwritten during the invalid stretch and must retire (new ID 2).
+  let len = rp.snapshot().source.length()
+  rp.apply_changes(
+    ChangeSet::without_source(old_length=len, edits=[
+      { start: 6, end: len, text: "beta", },
+    ]),
+  )
+  assert_eq(word_ids(watch.state()), [0, 2])
 }

@@ -1,8 +1,9 @@
 ///|
 /// The edits that moved this parser's source from snapshot `from` to snapshot
 /// `to`, or `Lost` when they were not all recorded: across `replace_source`,
-/// beyond the last `MAX_RECORDED_EDITS` (256) edits, while no `LastGood` was
-/// attached, or when either snapshot belongs to another document.
+/// once reclaimed under the parser's `EditHistoryLimit` (default
+/// `KeepWhileNeeded(recent=256)`), while no `LastGood` was attached, or when
+/// either snapshot belongs to another document.
 ///
 /// Contract: both snapshots must come from this `ReactiveParser`. A foreign
 /// `source_id` is detected and yields `Lost`, but another parser that shares
@@ -66,7 +67,9 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
   language : @loom.Language[T, K],
   source_id~ : @diagnostic.SourceId = @loom.default_source_id,
   runtime? : @cells.Runtime,
+  edit_history~ : EditHistoryLimit = Default::default(),
 ) -> ReactiveParser {
+  let edit_log = EditLog(limit=edit_history)
   let parser = @loom.Parser(source, language, source_id~)
   let initial = parser.snapshot()
   let rt = match runtime {
@@ -102,7 +105,7 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
     source_view,
     syntax_view,
     diagnostics_view,
-    edit_log: EditLog(),
+    edit_log,
     handles: [],
     next_handle_token: 0,
     updating: false,

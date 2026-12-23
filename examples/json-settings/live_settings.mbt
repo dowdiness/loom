@@ -3,7 +3,7 @@
 ///|
 priv struct SettingsModel {
   doc : SettingsDoc
-  baseline : @projection.IdentityBaseline[String]
+  baseline : @projection.IdentityBaseline[String, String]
 }
 
 ///|
@@ -60,7 +60,7 @@ fn build_settings_model(
     (None, _) => @projection.IdentityBaseline::from_leaves(leaves[:], allocate~)
     // Recorded edits: follow each setting's key range through them.
     (Some(model), Recorded(edits)) =>
-      model.baseline.follow_edits(edits, to=leaves[:], allocate~)
+      try! model.baseline.follow_or_rescue(edits, to=leaves[:], allocate~)
     // History lost (replace_source, or more than 256 edits since the last
     // acceptance): old positions say nothing, so match by setting key alone.
     // A key appearing more than once on either side is ambiguous and gets a
@@ -78,8 +78,8 @@ fn build_settings_model(
 /// Allocates `setting#<n>` IDs from one namespace shared by all keys, skipping
 /// IDs the previous baseline still uses, in a single forward scan.
 fn setting_id_allocator(
-  reserving~ : @projection.IdentityBaseline[String]?,
-) -> (@projection.LeafSpan) -> String {
+  reserving~ : @projection.IdentityBaseline[String, String]?,
+) -> (@projection.LeafSpan[String]) -> String {
   let taken : Set[String] = Set([])
   if reserving is Some(baseline) {
     for leaf in baseline.leaves {

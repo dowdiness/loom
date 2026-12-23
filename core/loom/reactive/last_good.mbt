@@ -53,9 +53,10 @@ pub fn[Model, Reason] ModelState::last_accepted(
 ///   their `compose()`, which can merge a deleted element's range with a
 ///   survivor's.
 /// - `Lost`: no recorded edits relate the two sources, after `replace_source`
-///   or once the edits since the last acceptance exceed `MAX_RECORDED_EDITS`
-///   (256, counting the current one). Positions in the last accepted snapshot
-///   then say nothing about the candidate's source.
+///   or when the parser is configured with `EditHistoryLimit::KeepRecent(n)`
+///   and the edits since the last acceptance exceed `n` (counting the current
+///   edit). Positions in the last accepted snapshot then say nothing about the
+///   candidate's source.
 #derive(Eq, @debug.Debug)
 pub(all) enum EditHistory {
   Recorded(ArrayView[@text_change.ChangeSet])
@@ -293,10 +294,12 @@ struct LastGood[Model, Reason] {
 ///|
 /// A type-erased attached handle. `prepare` analyzes a new snapshot and returns
 /// the step that commits the settled state, so every handle is analyzed before
-/// any of them changes its visible state.
+/// any of them changes its visible state. `last_accepted_revision` reports the
+/// oldest snapshot revision this handle still depends on for edit compaction.
 priv struct HandleRegistration {
   token : Int32
   prepare : (ReactiveParser, @loom.ParseSnapshot) -> () -> Unit
+  last_accepted_revision : () -> Int32?
 }
 
 ///|
@@ -305,8 +308,9 @@ priv struct HandleRegistration {
 /// `analyze` runs immediately on the current snapshot and then once for every
 /// `apply_changes` or `replace_source`, in attachment order, before the new
 /// snapshot is published to reactive cells in one batch. Attaching the first
-/// handle starts recording edit history; one bounded history is shared by all
-/// handles. Aborts when called while this parser is updating.
+/// handle starts recording edit history according to the parser's
+/// `EditHistoryLimit`, shared by all attached handles. Aborts when called while
+/// this parser is updating.
 pub fn[Model, Reason] ReactiveParser::keep_last_good(
   self : ReactiveParser,
   analyze : Analyzer[Model, Reason],
@@ -357,6 +361,11 @@ pub fn[Model, Reason] ReactiveParser::keep_last_good(
           committed_revision=parser.snapshot_input.peek().revision,
         )
       }
+    },
+    last_accepted_revision: () => {
+      publication.settled_state
+      .last_accepted()
+      .map(accepted => accepted.snapshot.revision)
     },
   })
   handle
@@ -529,6 +538,8 @@ pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
   parser.handles = parser.handles.filter(handle => handle.token != active.token)
   if parser.handles.is_empty() {
     parser.edit_log.stop()
+  } else {
+    parser.compact_edit_log()
   }
   let channel = active.channel
   if channel.sync_committed() {
@@ -549,10 +560,23 @@ pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit {
 }
 
 ///|
-/// Settle every attached handle against `next`, then publish `next` to the
-/// reactive snapshot input in one batch. Analysis for all handles completes
-/// before any handle's state changes, and all states are current before
-/// reactive listeners run.
+/// Reclaim recorded edits no longer needed by any attached `LastGood` handle
+/// or the recent `edits_between` window.
+fn ReactiveParser::compact_edit_log(self : ReactiveParser) -> Unit {
+  let pinned_revisions = self.handles
+    .iter()
+    .filter_map(handle => (handle.last_accepted_revision)())
+  self.edit_log.compact(
+    current_revision=self.parser.snapshot().revision,
+    pinned_revisions~,
+  )
+}
+
+///|
+/// Settle every attached handle against `next`, reclaim no-longer-needed edit
+/// history, then publish `next` to the reactive snapshot input in one batch.
+/// Analysis for all handles completes before any handle's state changes, and
+/// all states are current before reactive listeners run.
 fn ReactiveParser::settle_and_publish(
   self : ReactiveParser,
   next : @loom.ParseSnapshot,
@@ -561,6 +585,7 @@ fn ReactiveParser::settle_and_publish(
   for commit in commit_steps {
     commit()
   }
+  self.compact_edit_log()
   self.rt.batch(() => self.snapshot_input.set(next))
 }
 

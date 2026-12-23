@@ -36,7 +36,7 @@ Loom is organized into four packages with unidirectional dependencies:
 | --- | --- | --- |
 | `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K]`, `CompletedMarker`, `ReuseScope`, `Backtrack`, `Recover` |
 | `dowdiness/loom/reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `ReactiveParser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
-| `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `LeafSpan`, `IdentifiedLeaf[Id]`, `IdentityBaseline[Id]`, `StringIdPool` |
+| `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `EdgeEdit`, `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `IdentityBaseline[Key, Id]`, `StringIdPool[Key]`, `follow_untouched_range` |
 | `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
 
 Grammar rules can be written directly in MoonBit against `SyntaxContext[T, K]` or generated with `loomgen`.
@@ -368,6 +368,7 @@ pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactivePars
   language : @loom.Language[T, K],
   source_id~ : @diagnostic.SourceId = default_source_id,
   runtime? : @cells.Runtime,
+  edit_history~ : EditHistoryLimit = Default::default(),
 ) -> ReactiveParser
 pub fn ReactiveParser::source_id(self : ReactiveParser) -> @diagnostic.SourceId
 pub fn ReactiveParser::snapshot(self : ReactiveParser) -> @loom.ParseSnapshot
@@ -413,7 +414,7 @@ Each update runs in this order:
 Each `Candidate` carries the parsed source fields (`source_id`, `source`, `syntax`, `diagnostics`), the last accepted model, and an `EditHistory` covering the edits between them:
 
 - `Recorded(edits)`: the ordered `ChangeSet`s since the last acceptance, rejected ones included.
-- `Lost`: no recorded history relates the two snapshots. This happens across `replace_source`, or once the edits since the last acceptance exceed 256 (counting the current one).
+- `Lost`: no recorded history relates the two snapshots. This happens across `replace_source`, or when the parser is configured with `EditHistoryLimit::KeepRecent(n)` and the edits since the last acceptance exceed `n` (counting the current one). Under the default `EditHistoryLimit::KeepWhileNeeded(recent=256)`, edits since the oldest attached handle's `last_accepted` are retained across arbitrarily long invalid stretches and automatically reclaimed down to `recent` edits once all attached handles advance or detach (`recent=0` reclaims accepted edits immediately).
 
 There is no implicit text-diff fallback. The analyzer chooses an explicit identity policy for `Lost`, for example `IdentityBaseline::rematch_by_unique_key`.
 
@@ -454,6 +455,13 @@ pub(all) enum EditHistory {
 }
 
 #derive(Eq, @debug.Debug)
+pub(all) enum EditHistoryLimit {
+  KeepWhileNeeded(recent~ : Int32)
+  KeepRecent(Int32)
+}
+pub impl Default for EditHistoryLimit
+
+#derive(Eq, @debug.Debug)
 pub struct Candidate[Model] {
   source_id : @diagnostic.SourceId
   source : String
@@ -488,76 +496,115 @@ pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit
 
 ## 5. Stable Identity Projection (`dowdiness/loom/projection`)
 
-When projecting syntax items into editor panels, outlines, or graph views, existing items should keep stable IDs across text insertions and deletions. `IdentityBaseline` produces the next baseline in one of three ways:
+When projecting syntax items into editor panels, outlines, or graph views, existing items should keep stable IDs across text insertions and deletions. `IdentityBaseline[Key, Id]` parameterizes over both the domain key type `Key` (e.g. `String` or a typed category enum) and the external identifier type `Id`, and separates heuristic editor tracking from strict causal survival:
 
 - `from_leaves` assigns fresh IDs.
-- `follow_edits(edits, to=leaves)` carries IDs through ordered edits.
-- `rematch_by_unique_key(to=leaves)` is the policy for lost history.
+- `follow_or_rescue(edits, to=leaves, allocate~)` carries IDs through ordered edits with heuristic overlap rescue.
+- `follow_untouched(edits, to=leaves, allocate~, on_edge~)` enforces strict causal survival (no overlap rescue, no resurrection): equivalent to `self.surviving_after(edits, on_edge~).reconcile_exact(to~, allocate~)`.
+- `surviving_after(edits, on_edge~)` + `reconcile_exact(to~, allocate~)` split strict survival into an associative per-edit step and exact `(key, range)` reconciliation, enabling O(surviving leaves) per-edit progression across arbitrarily long invalid stretches.
+- `rematch_by_unique_key(to=leaves, allocate~)` is the history-less policy for `EditHistory::Lost`.
 
-`follow_edits` projects each prior leaf range through the edits one at a time, then maps each new `LeafSpan` to a prior ID:
+`follow_or_rescue` projects each prior leaf range through the edits one at a time, then maps each new `LeafSpan[Key]` to a prior ID:
 
 1. **Exact mapped range match**: Leaves whose mapped span matches a previous leaf with the same `key` keep their existing ID.
-2. **Unique 1-to-1 same-key overlap**: Remaining leaves that overlap uniquely with a single unmatched previous leaf of the same `key` keep its ID.
+2. **Unique 1-to-1 same-key overlap**: Remaining leaves that overlap uniquely with a single unmatched previous leaf of the same `key` keep its ID (with outward re-projection for collapsed replacements).
 3. **Fresh allocation**: Genuinely new leaves and ambiguous reorders receive fresh IDs from `allocate`.
+
+`follow_untouched` (built from `follow_untouched_range`, `surviving_after`, and `reconcile_exact`) retires any prior leaf on the first edit that intersects its range — strictly inside `[start, end)` when `on_edge(key)` returns `EdgeEdit::KeepId` (`ChangeSet::overlaps`), or anywhere on `[start, end]` including edge insertions and adjacent replacements when `on_edge(key)` returns `EdgeEdit::RetireId` (`ChangeSet::touches`). Retired leaves never resurrect, and only unique exact `(key, range)` matches survive.
+
+All edit-following APIs (`follow_untouched_range`, `surviving_after`, `follow_untouched`, `follow_or_rescue`) raise `@text_change.ChangeError` if a prior range falls outside an edit's `old_length`.
 
 Pass the ordered edits rather than their `compose()`. A single composed change can be passed as a one-element sequence, but it can collapse a deleted leaf and a survivor onto the same range. The exact-match rule then treats that collision as ambiguous and allocates a fresh ID. Projecting edit by edit keeps them apart.
 
-The returned leaves are in the order of `leaves`, so pair them with your items by index.
+The returned leaves are in the order of `to`, so pair them with your items by index.
 
 When no recorded history exists (`EditHistory::Lost`), use `rematch_by_unique_key`. It ignores ranges and keeps a prior ID only for a `key` that occurs exactly once in both the baseline and the new leaves. Every other leaf receives a fresh ID, so a deleted leaf's ID is never inherited through a repeated key. This only preserves identity when `key` names a semantic identity, such as a setting or binding name.
 
 ```moonbit
-#derive(Eq, @debug.Debug)
-pub struct LeafSpan {
-  range : @diagnostic.TextRange
-  key : String
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum EdgeEdit {
+  KeepId
+  RetireId
 }
-pub fn LeafSpan::LeafSpan(
-  range~ : @diagnostic.TextRange,
-  key~ : String,
-) -> LeafSpan
+pub impl Default for EdgeEdit
+
+pub fn follow_untouched_range(
+  range : @diagnostic.TextRange,
+  edits : ArrayView[@text_change.ChangeSet],
+  on_edge~ : EdgeEdit = KeepId,
+) -> @diagnostic.TextRange? raise @text_change.ChangeError
 
 #derive(Eq, @debug.Debug)
-pub struct IdentifiedLeaf[Id] {
+pub struct LeafSpan[Key] {
   range : @diagnostic.TextRange
-  key : String
+  key : Key
+}
+pub fn[Key] LeafSpan::LeafSpan(
+  range~ : @diagnostic.TextRange,
+  key~ : Key,
+) -> LeafSpan[Key]
+
+#derive(Eq, @debug.Debug)
+pub struct IdentifiedLeaf[Key, Id] {
+  range : @diagnostic.TextRange
+  key : Key
   id : Id
 }
-pub fn[Id] IdentifiedLeaf::IdentifiedLeaf(
+pub fn[Key, Id] IdentifiedLeaf::IdentifiedLeaf(
   range~ : @diagnostic.TextRange,
-  key~ : String,
+  key~ : Key,
   id~ : Id,
-) -> IdentifiedLeaf[Id]
+) -> IdentifiedLeaf[Key, Id]
 
 #derive(Eq, @debug.Debug)
-pub struct IdentityBaseline[Id] {
-  leaves : ReadOnlyArray[IdentifiedLeaf[Id]]
+pub struct IdentityBaseline[Key, Id] {
+  leaves : ReadOnlyArray[IdentifiedLeaf[Key, Id]]
 }
-pub fn[Id] IdentityBaseline::IdentityBaseline(
-  leaves : ArrayView[IdentifiedLeaf[Id]],
-) -> IdentityBaseline[Id]
-pub fn[Id] IdentityBaseline::from_leaves(
-  leaves : ArrayView[LeafSpan],
-  allocate~ : (LeafSpan) -> Id,
-) -> IdentityBaseline[Id]
-pub fn[Id] IdentityBaseline::follow_edits(
-  self : IdentityBaseline[Id],
+pub fn[Key, Id] IdentityBaseline::IdentityBaseline(
+  leaves : ArrayView[IdentifiedLeaf[Key, Id]],
+) -> IdentityBaseline[Key, Id]
+pub fn[Key, Id] IdentityBaseline::from_leaves(
+  leaves : ArrayView[LeafSpan[Key]],
+  allocate~ : (LeafSpan[Key]) -> Id raise?,
+) -> IdentityBaseline[Key, Id] raise?
+pub fn[Key, Id] IdentityBaseline::surviving_after(
+  self : IdentityBaseline[Key, Id],
   edits : ArrayView[@text_change.ChangeSet],
-  to~ : ArrayView[LeafSpan],
-  allocate~ : (LeafSpan) -> Id,
-) -> IdentityBaseline[Id]
-pub fn[Id] IdentityBaseline::rematch_by_unique_key(
-  self : IdentityBaseline[Id],
-  to~ : ArrayView[LeafSpan],
-  allocate~ : (LeafSpan) -> Id,
-) -> IdentityBaseline[Id]
+  on_edge~ : (Key) -> EdgeEdit = _ => KeepId,
+) -> IdentityBaseline[Key, Id] raise @text_change.ChangeError
+pub fn[Key : Eq + Hash, Id] IdentityBaseline::reconcile_exact(
+  self : IdentityBaseline[Key, Id],
+  to~ : ArrayView[LeafSpan[Key]],
+  allocate~ : (LeafSpan[Key]) -> Id raise?,
+) -> IdentityBaseline[Key, Id] raise?
+pub fn[Key : Eq + Hash, Id] IdentityBaseline::follow_untouched(
+  self : IdentityBaseline[Key, Id],
+  edits : ArrayView[@text_change.ChangeSet],
+  to~ : ArrayView[LeafSpan[Key]],
+  allocate~ : (LeafSpan[Key]) -> Id,
+  on_edge~ : (Key) -> EdgeEdit = _ => KeepId,
+) -> IdentityBaseline[Key, Id] raise @text_change.ChangeError
+pub fn[Key : Eq + Hash, Id] IdentityBaseline::follow_or_rescue(
+  self : IdentityBaseline[Key, Id],
+  edits : ArrayView[@text_change.ChangeSet],
+  to~ : ArrayView[LeafSpan[Key]],
+  allocate~ : (LeafSpan[Key]) -> Id,
+) -> IdentityBaseline[Key, Id] raise @text_change.ChangeError
+pub fn[Key : Eq + Hash, Id] IdentityBaseline::rematch_by_unique_key(
+  self : IdentityBaseline[Key, Id],
+  to~ : ArrayView[LeafSpan[Key]],
+  allocate~ : (LeafSpan[Key]) -> Id raise?,
+) -> IdentityBaseline[Key, Id] raise?
 
-pub struct StringIdPool { /* private */ }
-pub fn StringIdPool::StringIdPool(
-  format~ : (String, Int32) -> String,
-  baseline? : IdentityBaseline[String],
-) -> StringIdPool
-pub fn StringIdPool::allocate(self : StringIdPool, leaf : LeafSpan) -> String
+pub struct StringIdPool[Key] { /* private */ }
+pub fn[Key : Eq + Hash] StringIdPool::StringIdPool(
+  format~ : (Key, Int32) -> String,
+  baseline? : IdentityBaseline[Key, String],
+) -> StringIdPool[Key]
+pub fn[Key : Eq + Hash] StringIdPool::allocate(
+  self : StringIdPool[Key],
+  leaf : LeafSpan[Key],
+) -> String
 ```
 
 ## 6. Incremental Equivalence Testing (`dowdiness/loom/testing`)
@@ -661,14 +708,14 @@ let value = ast.read_or_abort()
 
 ```moonbit
 fn next_identities(
-  baseline : @projection.IdentityBaseline[String],
-  leaves : ArrayView[@projection.LeafSpan],
+  baseline : @projection.IdentityBaseline[String, String],
+  leaves : ArrayView[@projection.LeafSpan[String]],
   edits : @reactive.EditHistory,
-) -> @projection.IdentityBaseline[String] {
+) -> @projection.IdentityBaseline[String, String] {
   let pool = @projection.StringIdPool(format=(key, n) => "\{key}#\{n}", baseline~)
-  let allocate = (leaf : @projection.LeafSpan) => pool.allocate(leaf)
+  let allocate = (leaf : @projection.LeafSpan[String]) => pool.allocate(leaf)
   match edits {
-    Recorded(edits) => baseline.follow_edits(edits, to=leaves, allocate~)
+    Recorded(edits) => try! baseline.follow_or_rescue(edits, to=leaves, allocate~)
     Lost => baseline.rematch_by_unique_key(to=leaves, allocate~)
   }
 }

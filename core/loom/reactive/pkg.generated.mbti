@@ -38,6 +38,13 @@ pub(all) enum EditHistory {
   Lost
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum EditHistoryLimit {
+  KeepWhileNeeded(recent~ : Int32)
+  KeepRecent(Int32)
+}
+pub impl Default for EditHistoryLimit
+
 type LastGood[Model, Reason]
 pub fn[Model, Reason] LastGood::detach(Self[Model, Reason]) -> Unit
 pub fn[Model, Reason] LastGood::evaluate(Self[Model, Reason], Preview) -> Verdict[Model, Reason]
@@ -60,7 +67,7 @@ pub struct Preview {
 pub impl @diagnostic.SourceResolver for Preview
 
 type ReactiveParser
-pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(String, @loom.Language[T, K], source_id? : @diagnostic.SourceId, runtime? : @cells.Runtime) -> Self
+pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] ReactiveParser::ReactiveParser(String, @loom.Language[T, K], source_id? : @diagnostic.SourceId, runtime? : @cells.Runtime, edit_history? : EditHistoryLimit) -> Self
 pub fn ReactiveParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn[Ast : Eq] ReactiveParser::derive_ast(Self, (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast) -> @cells.Derived[Ast]
 pub fn ReactiveParser::diagnostics(Self) -> @cells.Derived[@loom.DiagnosticSet]

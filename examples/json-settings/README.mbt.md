@@ -27,7 +27,7 @@ three rules the grammar cannot —
 - **Stable identity across edits.** Each accepted model owns an immutable
   `@projection.IdentityBaseline`.
   - With recorded edits (`Recorded(edits)`), key ranges are followed through
-    each edit in turn with `follow_edits`.
+    each edit in turn with `follow_or_rescue`.
   - When history is lost (`Lost`: after `replace_source`, or after more than
     256 edits since the last acceptance), positions are ignored and IDs carry
     over by setting key with `rematch_by_unique_key`. This is sound here

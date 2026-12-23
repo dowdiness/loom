@@ -8,37 +8,48 @@ import {
 }
 
 // Values
+pub fn follow_untouched_range(@diagnostic.TextRange, ArrayView[@text_change.ChangeSet], on_edge? : EdgeEdit) -> @diagnostic.TextRange? raise @text_change.ChangeError
 
 // Errors
 
 // Types and methods
+#derive(Eq, Hash, @debug.Debug)
+pub(all) enum EdgeEdit {
+  KeepId
+  RetireId
+}
+pub impl Default for EdgeEdit
+
 #derive(Eq, @debug.Debug)
-pub struct IdentifiedLeaf[Id] {
+pub struct IdentifiedLeaf[Key, Id] {
   range : @diagnostic.TextRange
-  key : String
+  key : Key
   id : Id
 }
-pub fn[Id] IdentifiedLeaf::IdentifiedLeaf(range~ : @diagnostic.TextRange, key~ : String, id~ : Id) -> Self[Id]
+pub fn[Key, Id] IdentifiedLeaf::IdentifiedLeaf(range~ : @diagnostic.TextRange, key~ : Key, id~ : Id) -> Self[Key, Id]
 
 #derive(Eq, @debug.Debug)
-pub struct IdentityBaseline[Id] {
-  leaves : ReadOnlyArray[IdentifiedLeaf[Id]]
+pub struct IdentityBaseline[Key, Id] {
+  leaves : ReadOnlyArray[IdentifiedLeaf[Key, Id]]
 }
-pub fn[Id] IdentityBaseline::IdentityBaseline(ArrayView[IdentifiedLeaf[Id]]) -> Self[Id]
-pub fn[Id] IdentityBaseline::follow_edits(Self[Id], ArrayView[@text_change.ChangeSet], to~ : ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
-pub fn[Id] IdentityBaseline::from_leaves(ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
-pub fn[Id] IdentityBaseline::rematch_by_unique_key(Self[Id], to~ : ArrayView[LeafSpan], allocate~ : (LeafSpan) -> Id) -> Self[Id]
+pub fn[Key, Id] IdentityBaseline::IdentityBaseline(ArrayView[IdentifiedLeaf[Key, Id]]) -> Self[Key, Id]
+pub fn[Key : Eq + Hash, Id] IdentityBaseline::follow_or_rescue(Self[Key, Id], ArrayView[@text_change.ChangeSet], to~ : ArrayView[LeafSpan[Key]], allocate~ : (LeafSpan[Key]) -> Id) -> Self[Key, Id] raise @text_change.ChangeError
+pub fn[Key : Eq + Hash, Id] IdentityBaseline::follow_untouched(Self[Key, Id], ArrayView[@text_change.ChangeSet], to~ : ArrayView[LeafSpan[Key]], allocate~ : (LeafSpan[Key]) -> Id, on_edge? : (Key) -> EdgeEdit) -> Self[Key, Id] raise @text_change.ChangeError
+pub fn[Key, Id] IdentityBaseline::from_leaves(ArrayView[LeafSpan[Key]], allocate~ : (LeafSpan[Key]) -> Id raise?) -> Self[Key, Id] raise?
+pub fn[Key : Eq + Hash, Id] IdentityBaseline::reconcile_exact(Self[Key, Id], to~ : ArrayView[LeafSpan[Key]], allocate~ : (LeafSpan[Key]) -> Id raise?) -> Self[Key, Id] raise?
+pub fn[Key : Eq + Hash, Id] IdentityBaseline::rematch_by_unique_key(Self[Key, Id], to~ : ArrayView[LeafSpan[Key]], allocate~ : (LeafSpan[Key]) -> Id raise?) -> Self[Key, Id] raise?
+pub fn[Key, Id] IdentityBaseline::surviving_after(Self[Key, Id], ArrayView[@text_change.ChangeSet], on_edge? : (Key) -> EdgeEdit) -> Self[Key, Id] raise @text_change.ChangeError
 
 #derive(Eq, @debug.Debug)
-pub struct LeafSpan {
+pub struct LeafSpan[Key] {
   range : @diagnostic.TextRange
-  key : String
+  key : Key
 }
-pub fn LeafSpan::LeafSpan(range~ : @diagnostic.TextRange, key~ : String) -> Self
+pub fn[Key] LeafSpan::LeafSpan(range~ : @diagnostic.TextRange, key~ : Key) -> Self[Key]
 
-type StringIdPool
-pub fn StringIdPool::StringIdPool(format~ : (String, Int32) -> String, baseline? : IdentityBaseline[String]) -> Self
-pub fn StringIdPool::allocate(Self, LeafSpan) -> String
+type StringIdPool[Key]
+pub fn[Key : Eq + Hash] StringIdPool::StringIdPool(format~ : (Key, Int32) -> String, baseline? : IdentityBaseline[Key, String]) -> Self[Key]
+pub fn[Key : Eq + Hash] StringIdPool::allocate(Self[Key], LeafSpan[Key]) -> String
 
 // Type aliases
 

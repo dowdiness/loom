@@ -57,7 +57,7 @@ When semantic validation rejects half-typed input, `parser.keep_last_good(analyz
 let settings = parser.keep_last_good(candidate => {
   // candidate.source / candidate.syntax / candidate.diagnostics to judge, candidate.last_accepted (if any), and
   // candidate.edits : Recorded(ordered ChangeSets) or Lost (after
-  // replace_source, or more than 256 edits since the last acceptance).
+  // replace_source, or past a KeepRecent(n) hard cap).
   match validate_model(candidate) {
     Ok(model) => Accept(model)
     Err(reason) => Reject(reason)

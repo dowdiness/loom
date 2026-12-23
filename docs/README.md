@@ -96,6 +96,7 @@ Understanding how the layers fit together. Principles only — no specific types
 
 Short records of the *why* behind significant design choices. Most recent first.
 
+- [decisions/2026-12-23-strict-causal-identity-matching.md](decisions/2026-12-23-strict-causal-identity-matching.md) — **Accepted** generic `IdentityBaseline[Key, Id]`, symmetrical `follow_untouched` / `follow_or_rescue` + `surviving_after` / `reconcile_exact`, consistent `ChangeError` boundaries, and explicit `EditHistoryLimit::KeepWhileNeeded(recent~)` compaction (#1053)
 - [decisions/2026-12-21-last-good-model-api.md](decisions/2026-12-21-last-good-model-api.md) — **Accepted** `keep_last_good` / `LastGood` / `Candidate` / `EditHistory` vocabulary, eager core-owned settlement (amends 2026-09-12 timing), and intention-named `IdentityBaseline::{follow_edits, rematch_by_unique_key}`
 - [decisions/2026-12-13-reactive-derive-ast-ownership.md](decisions/2026-12-13-reactive-derive-ast-ownership.md) — **Accepted** value-level immutability by construction (`ReadOnlyArray[T]` for all exposed AST/IR sequences) and `syntax_view`-backed `ReactiveParser::derive_ast` (#784)
 - [decisions/2026-12-13-chunked-stateful-lexer-and-markdown-read-extents.md](decisions/2026-12-13-chunked-stateful-lexer-and-markdown-read-extents.md) — **Accepted** `LexEmitter[T]` / `StatefulLexer::chunked` API and `LineReader` read-extent-driven Markdown lexer (#972)

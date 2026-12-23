@@ -597,9 +597,13 @@ test "ReactiveParser::edits_between reports Lost for snapshots from another docu
 }
 
 ///|
-test "LastGood reports Lost once the edits since the last acceptance exceed the bound" {
+test "LastGood reports Lost once the edits since the last acceptance exceed KeepRecent(256)" {
   let run = (rejected_steps : Int32) => {
-    let rp = @reactive.ReactiveParser("a", word_lang)
+    let rp = @reactive.ReactiveParser(
+      "a",
+      word_lang,
+      edit_history=KeepRecent(256),
+    )
     let mut observed : @reactive.EditHistory = Lost
     let watch = rp.keep_last_good(candidate => {
       observed = candidate.edits
@@ -1220,8 +1224,12 @@ test "one Preview can be evaluated across multiple LastGood handles with distinc
 }
 
 ///|
-test "LastGood::evaluate matches apply_changes at the 256-edit history eviction boundary" {
-  let rp = @reactive.ReactiveParser("a", word_lang)
+test "LastGood::evaluate matches apply_changes at the KeepRecent(256) eviction boundary" {
+  let rp = @reactive.ReactiveParser(
+    "a",
+    word_lang,
+    edit_history=KeepRecent(256),
+  )
   let mut last_edits : @reactive.EditHistory = Lost
   let watch = rp.keep_last_good(candidate => {
     last_edits = candidate.edits
@@ -1831,4 +1839,339 @@ test "LastGood::detach() inside an outer batch finalizes on batch commit for cro
   rp.replace_source("d")
   effect.dispose()
   assert_eq(seen, [1])
+}
+
+///|
+test "KeepWhileNeeded retains > 256 rejected edits and compacts automatically once accepted" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  let mut last_edits : @reactive.EditHistory = Lost
+  let watch = rp.keep_last_good(candidate => {
+    last_edits = candidate.edits
+    accept_words(candidate)
+  })
+  let snapshots : Array[@loom.ParseSnapshot] = [rp.snapshot()]
+  for _ in 0..<270 {
+    append(rp, "1")
+    snapshots.push(rp.snapshot())
+  }
+  let len = rp.snapshot().source.length()
+  let recovery = ChangeSet::without_source(old_length=len, edits=[
+    { start: 1, end: len, text: " b", },
+  ])
+  let preview = rp.preview_changes(recovery)
+  assert_eq(watch.evaluate(preview), Accept("a b"))
+  guard last_edits is Recorded(preview_edits) else {
+    fail("expected KeepWhileNeeded preview to retain all 271 edits")
+  }
+  assert_eq(preview_edits.length(), 271)
+
+  rp.apply_changes(recovery)
+  let recovered = rp.snapshot()
+  guard last_edits is Recorded(committed_edits) else {
+    fail("expected KeepWhileNeeded commit to retain all 271 edits")
+  }
+  assert_eq(committed_edits.length(), 271)
+
+  // Now that the only handle accepted at revision 271, older edits past the
+  // 256-edit recent window (revisions 0..15) were automatically reclaimed.
+  assert_true(rp.edits_between(from=snapshots[0], to=recovered) is Lost)
+  guard rp.edits_between(from=snapshots[15], to=recovered)
+    is Recorded(recent_edits) else {
+    fail("expected last 256 edits to remain recorded after compaction")
+  }
+  assert_eq(recent_edits.length(), 256)
+
+  // replace_source still clears history and reports Lost.
+  rp.replace_source("c")
+  assert_true(last_edits is Lost)
+  assert_true(rp.edits_between(from=snapshots[15], to=rp.snapshot()) is Lost)
+
+  // Detaching the final handle stops recording and drops history.
+  let before_detach = rp.snapshot()
+  append(rp, " d")
+  let after_edit = rp.snapshot()
+  assert_true(
+    rp.edits_between(from=before_detach, to=after_edit) is Recorded([_]),
+  )
+  watch.detach()
+  assert_true(rp.edits_between(from=before_detach, to=after_edit) is Lost)
+}
+
+///|
+test "KeepWhileNeeded protects the slowest LastGood handle and compacts when it detaches" {
+  let rp = @reactive.ReactiveParser("a", word_lang)
+  // Handle A accepts every edit; Handle B stays pinned at revision 0.
+  let _always_accept : @reactive.LastGood[String, Unit] = rp.keep_last_good(candidate => {
+    Accept(candidate.source)
+  })
+  let slow_handle = rp.keep_last_good(candidate => {
+    if candidate.source == "a" {
+      Accept(candidate.source)
+    } else {
+      Reject("waiting")
+    }
+  })
+  let snapshots : Array[@loom.ParseSnapshot] = [rp.snapshot()]
+  for _ in 0..<280 {
+    append(rp, " b")
+    snapshots.push(rp.snapshot())
+  }
+  // While slow_handle is attached, all 280 edits remain pinned from rev 0.
+  guard rp.edits_between(from=snapshots[0], to=snapshots[280])
+    is Recorded(pinned) else {
+    fail("expected slow_handle to pin edits from revision 0")
+  }
+  assert_eq(pinned.length(), 280)
+
+  // Detaching slow_handle immediately compacts down to the 256-edit window.
+  slow_handle.detach()
+  assert_true(rp.edits_between(from=snapshots[0], to=snapshots[280]) is Lost)
+  guard rp.edits_between(from=snapshots[24], to=snapshots[280])
+    is Recorded(compacted) else {
+    fail(
+      "expected last 256 edits to survive compaction after slow_handle detach",
+    )
+  }
+  assert_eq(compacted.length(), 256)
+}
+
+///|
+test "KeepWhileNeeded(recent=0) reclaims accepted edits immediately while retaining rejected stretches" {
+  let rp = @reactive.ReactiveParser(
+    "a",
+    word_lang,
+    edit_history=KeepWhileNeeded(recent=0),
+  )
+  let mut last_edits : @reactive.EditHistory = Lost
+  let watch = rp.keep_last_good(candidate => {
+    last_edits = candidate.edits
+    accept_words(candidate)
+  })
+  let snap0 = rp.snapshot()
+  // Valid accepted edit is reclaimed immediately once accepted.
+  append(rp, " b")
+  let snap1 = rp.snapshot()
+  assert_true(last_edits is Recorded([_]))
+  assert_true(rp.edits_between(from=snap0, to=snap1) is Lost)
+
+  // Rejected stretch of 10 edits stays fully recorded until recovery.
+  for _ in 0..<10 {
+    append(rp, "1")
+  }
+  let len = rp.snapshot().source.length()
+  let recover = ChangeSet::without_source(old_length=len, edits=[
+    { start: 3, end: len, text: " c", },
+  ])
+  let preview = rp.preview_changes(recover)
+  assert_eq(watch.evaluate(preview), Accept("a b c"))
+  guard last_edits is Recorded(preview_edits) else {
+    fail("expected KeepWhileNeeded(recent=0) preview to retain rejected edits")
+  }
+  assert_eq(preview_edits.length(), 11)
+
+  rp.apply_changes(recover)
+  let snap_recovered = rp.snapshot()
+  guard last_edits is Recorded(committed_edits) else {
+    fail("expected KeepWhileNeeded(recent=0) commit to retain rejected edits")
+  }
+  assert_eq(committed_edits.length(), 11)
+  // Once accepted, all 11 edits are reclaimed immediately.
+  assert_true(rp.edits_between(from=snap1, to=snap_recovered) is Lost)
+
+  // Subsequent edit still starts cleanly from the newly accepted snapshot.
+  append(rp, " d")
+  assert_true(last_edits is Recorded([_]))
+}
+
+///|
+test "panic ReactiveParser rejects negative KeepWhileNeeded recent window" {
+  let _ = @reactive.ReactiveParser(
+    "a",
+    word_lang,
+    edit_history=KeepWhileNeeded(recent=-1),
+  )
+}
+
+///|
+test "rejected replace_source does not leave an obsolete pin that retains later edits" {
+  let rp = @reactive.ReactiveParser(
+    "a",
+    word_lang,
+    edit_history=KeepWhileNeeded(recent=0),
+  )
+  let mut last_edits : @reactive.EditHistory = Lost
+  let watch = rp.keep_last_good(candidate => {
+    last_edits = candidate.edits
+    accept_words(candidate)
+  })
+  assert_true(watch.state() is Accepted(_))
+
+  // Rejected wholesale replacement starts a new epoch at revision 1 while
+  // watch.last_accepted remains at revision 0.
+  rp.replace_source("1")
+  assert_true(watch.state() is Rejected(..))
+  assert_true(last_edits is Lost)
+  let after_replace = rp.snapshot()
+
+  // Repeated rejected edits must not be retained by the pre-replace pin (rev 0).
+  for _ in 0..<10 {
+    append(rp, "1")
+    assert_true(last_edits is Lost)
+  }
+  assert_true(rp.edits_between(from=after_replace, to=rp.snapshot()) is Lost)
+
+  // Recovering edit still sees Lost (crossing replace_source), then accepts,
+  // and subsequent edits in the new epoch are recorded normally.
+  let len = rp.snapshot().source.length()
+  rp.apply_changes(
+    ChangeSet::without_source(old_length=len, edits=[
+      { start: 0, end: len, text: "b", },
+    ]),
+  )
+  assert_true(watch.state() is Accepted(_))
+  assert_true(last_edits is Lost)
+  append(rp, " c")
+  assert_true(last_edits is Recorded([_]))
+}
+
+///|
+test "KeepWhileNeeded(recent=0) with two handles and non-final detach inside an outer batch" {
+  let rp = @reactive.ReactiveParser(
+    "a",
+    word_lang,
+    edit_history=KeepWhileNeeded(recent=0),
+  )
+  // Handle A pins at revision 0 (rejects everything after "a").
+  let slow = rp.keep_last_good(candidate => {
+    if candidate.source == "a" {
+      Accept(candidate.source)
+    } else {
+      Reject("pinned at a")
+    }
+  })
+  // Handle B accepts valid words (accepts rev 0 and rev 1, rejects rev 2+).
+  let mut fast_edits : @reactive.EditHistory = Lost
+  let fast = rp.keep_last_good(candidate => {
+    fast_edits = candidate.edits
+    accept_words(candidate)
+  })
+  let snap0 = rp.snapshot()
+  append(rp, " b")
+  let snap1 = rp.snapshot()
+  assert_eq(fast.state().last_accepted().unwrap().model, "a b")
+
+  let observed_fast_state = @incr.Derived(rp.runtime(), () => {
+    analyzed_revision(fast.state())
+  })
+  assert_eq(observed_fast_state.read_or_abort(), 1)
+
+  // Inside an outer batch: reject rev 2 (fast stays pinned at rev 1, slow at rev 0),
+  // then detach slow before batch commit.
+  rp
+  .runtime()
+  .batch(() => {
+    try! append(rp, "1")
+    // Before commit, derived view still sees revision 1 (batch atomicity).
+    assert_eq(observed_fast_state.read_or_abort(), 1)
+    // Detaching slow compacts away rev 0..1 while keeping rev 1..2 for fast.
+    slow.detach()
+  })
+
+  let snap2 = rp.snapshot()
+  // After commit, derived view atomically reflects revision 2.
+  assert_eq(observed_fast_state.read_or_abort(), 2)
+  assert_true(rp.edits_between(from=snap0, to=snap1) is Lost)
+  assert_true(rp.edits_between(from=snap1, to=snap2) is Recorded([_]))
+
+  // Remaining handle's preview and commit both see the 2-step history from rev 1.
+  let len = snap2.source.length()
+  let fix = ChangeSet::without_source(old_length=len, edits=[
+    { start: 3, end: len, text: " c", },
+  ])
+  let preview = rp.preview_changes(fix)
+  assert_eq(fast.evaluate(preview), Accept("a b c"))
+  guard fast_edits is Recorded(preview_steps) else {
+    fail("expected fast preview to retain edits since revision 1")
+  }
+  assert_eq(preview_steps.length(), 2)
+
+  rp.apply_changes(fix)
+  guard fast_edits is Recorded(commit_steps) else {
+    fail("expected fast commit to retain edits since revision 1")
+  }
+  assert_eq(commit_steps.length(), 2)
+  // Once fast accepts at rev 3 under recent=0, rev 1..3 is reclaimed immediately.
+  assert_true(rp.edits_between(from=snap1, to=rp.snapshot()) is Lost)
+}
+
+///|
+test "previously observed Recorded ArrayView remains immutable across compaction and replace_source" {
+  let rp = @reactive.ReactiveParser("a", word_lang, edit_history=KeepRecent(10))
+  let _watch = rp.keep_last_good(accept_words)
+  let snap0 = rp.snapshot()
+  append(rp, " b")
+  append(rp, " c")
+  let snap2 = rp.snapshot()
+  guard rp.edits_between(from=snap0, to=snap2) is Recorded(observed) else {
+    fail("expected recorded slice")
+  }
+  let expected = observed.iter().collect()
+  // Trigger > COMPACT_HEAD_THRESHOLD (64) drops and a wholesale replace_source.
+  for _ in 0..<80 {
+    append(rp, " d")
+  }
+  rp.replace_source("z")
+  assert_eq(observed.iter().collect(), expected)
+}
+
+///|
+test "ReactiveParser with custom KeepRecent(n) aligns preview and commit eviction boundaries" {
+  for limit in [1, 4] {
+    let rp = @reactive.ReactiveParser(
+      "a",
+      word_lang,
+      edit_history=KeepRecent(limit),
+    )
+    let mut last_edits : @reactive.EditHistory = Lost
+    let watch = rp.keep_last_good(candidate => {
+      last_edits = candidate.edits
+      accept_words(candidate)
+    })
+    for _ in 0..<(limit - 1) {
+      append(rp, "1")
+    }
+    let len_fit = rp.snapshot().source.length()
+    let recover_fit = ChangeSet::without_source(old_length=len_fit, edits=[
+      { start: 1, end: len_fit, text: " b", },
+    ])
+    let preview_fit = rp.preview_changes(recover_fit)
+    assert_eq(watch.evaluate(preview_fit), Accept("a b"))
+    guard last_edits is Recorded(fit_edits) else {
+      fail("expected \{limit} edits to fit in KeepRecent(\{limit})")
+    }
+    assert_eq(fit_edits.length(), limit)
+
+    // One more rejected edit makes the recovery edit exceed KeepRecent(limit).
+    append(rp, "1")
+    let len_over = rp.snapshot().source.length()
+    let recover_over = ChangeSet::without_source(old_length=len_over, edits=[
+      { start: 1, end: len_over, text: " b", },
+    ])
+    let preview_over = rp.preview_changes(recover_over)
+    assert_eq(watch.evaluate(preview_over), Accept("a b"))
+    assert_true(last_edits is Lost)
+
+    rp.apply_changes(recover_over)
+    assert_true(last_edits is Lost)
+  }
+}
+
+///|
+test "panic ReactiveParser rejects KeepRecent(0)" {
+  let _ = @reactive.ReactiveParser("a", word_lang, edit_history=KeepRecent(0))
+}
+
+///|
+test "panic ReactiveParser rejects negative KeepRecent" {
+  let _ = @reactive.ReactiveParser("a", word_lang, edit_history=KeepRecent(-3))
 }
