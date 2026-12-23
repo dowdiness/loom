@@ -50,6 +50,10 @@ impl SyntaxVisitor for RecordingSyntaxVisitor with fn visit_token(self, token) {
     ":" +
     token.text().to_owned(),
   )
+  match self.stop_kind {
+    Some(kind) if token.kind() == kind => WalkControl::Stop
+    _ => WalkControl::Continue
+  }
 }
 
 ///|
@@ -128,6 +132,7 @@ priv struct TokenOnlyVisitor {
 ///|
 impl SyntaxVisitor for TokenOnlyVisitor with fn visit_token(self, token) {
   self.tokens.push(token.text().to_owned())
+  WalkControl::Continue
 }
 
 ///|
@@ -262,4 +267,23 @@ test "SyntaxNode::walk with range preserves parent pointers on visited children"
   root.walk(visitor, start=12, end=14)
   assert_eq(visitor.checked_children, 1)
   assert_eq(visitor.all_parents_match_root, true)
+}
+
+///|
+test "SyntaxNode::walk stops immediately when visit_token returns Stop" {
+  let root = CstNode(RawKind(0), [
+    syntax_visitor_token(1, "a"),
+    syntax_visitor_node(2, [syntax_visitor_token(3, "b")]),
+    syntax_visitor_token(4, "c"),
+  ])
+  let visitor = RecordingSyntaxVisitor::{
+    log: [],
+    skip_kind: None,
+    stop_kind: Some(RawKind(3)),
+  }
+  SyntaxNode(root).walk(visitor)
+  inspect(
+    visitor.log.join("|"),
+    content="enter:0@0-3|token:1@0-1:a|enter:2@1-2|token:3@1-2:b",
+  )
 }

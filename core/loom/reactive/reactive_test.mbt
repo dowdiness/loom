@@ -1432,7 +1432,7 @@ test "LastGood::last_accepted() backdates downstream work on whitespace edits vi
     }
     let words = ReadOnlyArray::from_iter(
       candidate.syntax
-      .all_tokens()
+      .tokens()
       .filter(token => token.text().trim() != "")
       .map(token => token.text()),
     )

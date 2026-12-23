@@ -23,14 +23,15 @@ pub(all) enum WalkControl {
 /// `SyntaxNode::elements`, so callbacks receive `SyntaxNode` and
 /// `SyntaxToken` values in source order.
 ///
-/// `enter_node` runs before visible children and returns a `WalkControl`
-/// directive (`Continue`, `SkipChildren`, or `Stop`).
-/// All three hooks provide no-op defaults (`enter_node` returns `Continue`) so
+/// `enter_node` and `visit_token` return a `WalkControl` directive
+/// (`Continue`, `SkipChildren`, or `Stop`). On leaf tokens, `SkipChildren`
+/// behaves like `Continue`.
+/// All three hooks provide no-op defaults (`Continue`) so
 /// visitors only need to implement the callbacks they care about.
 pub(open) trait SyntaxVisitor {
   fn enter_node(Self, SyntaxNode) -> WalkControl = _
   fn exit_node(Self, SyntaxNode) -> Unit = _
-  fn visit_token(Self, SyntaxToken) -> Unit = _
+  fn visit_token(Self, SyntaxToken) -> WalkControl = _
 }
 
 ///|
@@ -45,7 +46,7 @@ impl SyntaxVisitor with fn exit_node(_self, _node) {
 
 ///|
 impl SyntaxVisitor with fn visit_token(_self, _token) {
-  ()
+  WalkControl::Continue
 }
 
 ///|
@@ -110,8 +111,9 @@ fn[V : SyntaxVisitor] walk_node(
               return false
             }
           CstElement::Token(t) =>
-            if span_intersects_range(pos, elem_end, start, end) {
-              V::visit_token(visitor, SyntaxToken(t, pos))
+            if span_intersects_range(pos, elem_end, start, end) &&
+              V::visit_token(visitor, SyntaxToken(t, pos)) is WalkControl::Stop {
+              return false
             }
         }
         pos = elem_end

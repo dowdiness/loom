@@ -2,7 +2,7 @@
 test "syntax view evaluates initially and tracks parser edits" {
   let parser = @reactive.ReactiveParser("ab cd", word_lang)
   let token_count = parser.view(
-    syntax => syntax.all_tokens().count(),
+    syntax => syntax.tokens().count(),
     label="token_count",
   )
   defer token_count.detach()
@@ -22,7 +22,7 @@ test "syntax view evaluates initially and tracks parser edits" {
 test "syntax view survives parser runtime gc and reuses equal results" {
   let parser = @reactive.ReactiveParser("ab cd", word_lang)
   let tokens = parser.view(
-    syntax => ReadOnlyArray::from_iter(syntax.all_tokens().map(t => t.text())),
+    syntax => ReadOnlyArray::from_iter(syntax.tokens().map(t => t.text())),
     label="tokens",
   )
   defer tokens.detach()
@@ -103,7 +103,7 @@ test "syntax view snapshot() is cross-runtime safe and caches per revision" {
   let mut compute_runs = 0
   let count = parser.view(syntax => {
     compute_runs += 1
-    syntax.all_tokens().count()
+    syntax.tokens().count()
   })
   defer count.detach()
   assert_eq(compute_runs, 1)
@@ -152,7 +152,7 @@ test "syntax view shares cache bidirectionally between snapshot() and value() an
   let mut runs = 0
   let tokens = parser.view(syntax => {
     runs += 1
-    ReadOnlyArray::from_iter(syntax.all_tokens().map(t => t.text()))
+    ReadOnlyArray::from_iter(syntax.tokens().map(t => t.text()))
   })
   defer tokens.detach()
   assert_eq(runs, 1)
@@ -272,7 +272,7 @@ test "syntax view mid-batch snapshot -> value -> detach preserves cache and refe
   let mut runs = 0
   let tokens = parser.view(syntax => {
     runs += 1
-    ReadOnlyArray::from_iter(syntax.all_tokens().map(t => t.text()))
+    ReadOnlyArray::from_iter(syntax.tokens().map(t => t.text()))
   })
   assert_eq(runs, 1)
 
@@ -300,7 +300,7 @@ test "syntax view promotes committed snapshot cache before next outer batch over
   let mut runs = 0
   let tokens = parser.view(syntax => {
     runs += 1
-    ReadOnlyArray::from_iter(syntax.all_tokens().map(t => t.text()))
+    ReadOnlyArray::from_iter(syntax.tokens().map(t => t.text()))
   })
   assert_eq(runs, 1)
 

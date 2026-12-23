@@ -205,7 +205,7 @@ pub fn SyntaxNode::nodes_and_tokens(
 
 ///|
 /// Direct leaf tokens in source order (child nodes are skipped).
-pub fn SyntaxNode::tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
+pub fn SyntaxNode::direct_tokens(self : SyntaxNode) -> Iter[SyntaxToken] {
   let children = self.cst.children
   let mut i = 0
   let mut pos = self.offset
@@ -608,7 +608,7 @@ fn push_cursor_frame(
 ///   `token.start() < end` (boundary-touching tokens are excluded).
 /// - Zero-length tokens (`start == end == p`) intersect when `start <= p < end`.
 ///   For point/boundary queries at a cursor offset, use `SyntaxNode::token_at`.
-pub fn SyntaxNode::all_tokens(
+pub fn SyntaxNode::tokens(
   self : SyntaxNode,
   start? : Int32,
   end? : Int32,

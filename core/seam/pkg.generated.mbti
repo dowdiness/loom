@@ -157,13 +157,13 @@ pub impl Show for SyntaxElement
 #derive(@debug.Debug)
 type SyntaxNode
 pub fn SyntaxNode::SyntaxNode(CstNode, offset? : Int32) -> Self
-pub fn SyntaxNode::all_tokens(Self, start? : Int32, end? : Int32) -> Iter[SyntaxToken]
 pub fn SyntaxNode::ancestors(Self) -> Iter[Self]
 pub fn[K : ToRawKind] SyntaxNode::child(Self, K) -> Self?
 pub fn SyntaxNode::children(Self) -> Iter[Self]
 pub fn[K : ToRawKind] SyntaxNode::children_of(Self, K) -> Iter[Self]
 pub fn SyntaxNode::contains_error(Self) -> Bool
 pub fn SyntaxNode::cst_node(Self) -> CstNode
+pub fn SyntaxNode::direct_tokens(Self) -> Iter[SyntaxToken]
 pub fn SyntaxNode::elements(Self) -> Iter[SyntaxElement]
 pub fn SyntaxNode::end(Self) -> Int32
 pub fn SyntaxNode::first_child(Self) -> Self?
@@ -182,7 +182,7 @@ pub fn SyntaxNode::text(Self) -> String
 pub fn SyntaxNode::tight_span(Self) -> (Int32, Int32)
 pub fn[K : ToRawKind] SyntaxNode::token(Self, K) -> SyntaxToken?
 pub fn SyntaxNode::token_at(Self, Int32) -> TokenAtOffset
-pub fn SyntaxNode::tokens(Self) -> Iter[SyntaxToken]
+pub fn SyntaxNode::tokens(Self, start? : Int32, end? : Int32) -> Iter[SyntaxToken]
 pub fn[K : ToRawKind] SyntaxNode::tokens_of(Self, K) -> Iter[SyntaxToken]
 pub fn[V : SyntaxVisitor] SyntaxNode::walk(Self, V, start? : Int32, end? : Int32) -> Unit
 pub impl Eq for SyntaxNode
@@ -273,7 +273,7 @@ pub(open) trait IsTrivia {
 pub(open) trait SyntaxVisitor {
   fn enter_node(Self, SyntaxNode) -> WalkControl = _
   fn exit_node(Self, SyntaxNode) -> Unit = _
-  fn visit_token(Self, SyntaxToken) -> Unit = _
+  fn visit_token(Self, SyntaxToken) -> WalkControl = _
 }
 
 pub(open) trait ToRawKind {

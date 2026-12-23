@@ -548,7 +548,7 @@ test "property: SyntaxNode Eq/Hash offset congruence, node_at, token_at, tight_s
 
     // 2) text() == concatenation of all_tokens() and length matches span
     let all_tok_text = root
-      .all_tokens()
+      .tokens()
       .fold(init="", (acc, t) => acc + t.text().to_owned())
     guard root.text() == all_tok_text &&
       root.text().length() == root.end() - root.start() else {
@@ -686,10 +686,11 @@ priv struct RangeTokenCollector {
 ///|
 impl SyntaxVisitor for RangeTokenCollector with fn visit_token(self, token) {
   self.tokens.push(token)
+  WalkControl::Continue
 }
 
 ///|
-test "property: ranged all_tokens and walk match filtered unbounded all_tokens" {
+test "property: ranged tokens and walk match filtered unbounded tokens" {
   check(
     (q : RangeQuerySpec) => {
       let policy = q.tree.policy()
@@ -702,11 +703,11 @@ test "property: ranged all_tokens and walk match filtered unbounded all_tokens" 
         []
       } else {
         root
-        .all_tokens()
+        .tokens()
         .filter(t => span_intersects_range(t.start(), t.end(), q.start, q.end))
         .collect()
       }
-      let via_iter = root.all_tokens(start?=q.start, end?=q.end).collect()
+      let via_iter = root.tokens(start?=q.start, end?=q.end).collect()
       let collector = RangeTokenCollector::{ tokens: [], }
       root.walk(collector, start?=q.start, end?=q.end)
 

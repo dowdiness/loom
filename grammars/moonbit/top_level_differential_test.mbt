@@ -343,10 +343,10 @@ fn top_level_item_boundary_snapshot(
     [header, ..] =>
       (
         differential_syntax_kind_name(header),
-        differential_token_kind_names(header.tokens()),
-        differential_token_kind_names(item.tokens()),
+        differential_token_kind_names(header.direct_tokens()),
+        differential_token_kind_names(item.direct_tokens()),
       )
-    [] => ("", [], differential_token_kind_names(item.tokens()))
+    [] => ("", [], differential_token_kind_names(item.direct_tokens()))
   }
   {
     item_kind: differential_syntax_kind_name(item),
@@ -376,7 +376,7 @@ fn skeleton_top_level_summary(
     diagnostic_count: diagnostics.length(),
     contains_errors: ast.contains_errors,
     item_boundaries,
-    root_tokens: differential_token_kind_names(root.tokens()),
+    root_tokens: differential_token_kind_names(root.direct_tokens()),
   }
 }
 

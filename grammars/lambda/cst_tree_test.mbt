@@ -322,7 +322,7 @@ test "cst: identical integer tokens have same text" {
   let root = test_parse_syntax("1 + 1")
   fn collect_int_tokens(node : @seam.SyntaxNode) -> Array[String] {
     let tokens : Array[String] = []
-    for t in node.tokens() {
+    for t in node.direct_tokens() {
       if t.kind() == @syntax.IntToken.to_raw() {
         tokens.push(t.text().to_owned())
       }
@@ -345,7 +345,7 @@ test "cst: identical identifier tokens have same text" {
   let root = test_parse_syntax("x + x")
   fn collect_ident_tokens(node : @seam.SyntaxNode) -> Array[String] {
     let tokens : Array[String] = []
-    for t in node.tokens() {
+    for t in node.direct_tokens() {
       if t.kind() == @syntax.IdentToken.to_raw() {
         tokens.push(t.text().to_owned())
       }
@@ -367,7 +367,7 @@ test "cst: identical identifier tokens have same text" {
 test "cst: token text is preserved correctly" {
   let root = test_parse_syntax("abc + 123")
   fn find_first_ident(node : @seam.SyntaxNode) -> String? {
-    for t in node.tokens() {
+    for t in node.direct_tokens() {
       if t.kind() == @syntax.IdentToken.to_raw() {
         return Some(t.text().to_owned())
       }
@@ -383,7 +383,7 @@ test "cst: token text is preserved correctly" {
   }
 
   fn find_first_int(node : @seam.SyntaxNode) -> String? {
-    for t in node.tokens() {
+    for t in node.direct_tokens() {
       if t.kind() == @syntax.IntToken.to_raw() {
         return Some(t.text().to_owned())
       }
