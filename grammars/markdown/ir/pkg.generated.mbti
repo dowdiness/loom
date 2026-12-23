@@ -146,6 +146,7 @@ pub fn Node::equal(Self, Self) -> Bool
 pub fn Node::label_origin(Self) -> Origin?
 pub fn Node::not_equal(Self, Self) -> Bool
 pub fn Node::origin(Self) -> Origin
+pub fn Node::structural_eq(Self, Self) -> Bool
 pub fn Node::to_repr(Self) -> @debug.Repr
 pub fn Node::view(Self) -> View
 
