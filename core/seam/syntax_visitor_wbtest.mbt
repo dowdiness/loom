@@ -119,3 +119,101 @@ test "SyntaxVisitor default hooks allow implementing only visit_token" {
   SyntaxNode(root).walk(visitor)
   inspect(visitor.tokens.join(","), content="a,b,c")
 }
+
+///|
+test "SyntaxNode::walk_range prunes out-of-range subtrees and preserves order" {
+  // a@[0,1), node2(b@[1,2)), c@[2,3), node5(d@[3,4)), e@[4,5)
+  let root = CstNode(RawKind(0), [
+    syntax_visitor_token(1, "a"),
+    syntax_visitor_node(2, [syntax_visitor_token(3, "b")]),
+    syntax_visitor_token(4, "c"),
+    syntax_visitor_node(5, [syntax_visitor_token(6, "d")]),
+    syntax_visitor_token(7, "e"),
+  ])
+  let visitor = RecordingSyntaxVisitor::{ log: [], skip_kind: None, }
+  SyntaxNode(root).walk_range(start=1, end=3, visitor)
+  inspect(
+    visitor.log.join("|"),
+    content="enter:0@0-5|enter:2@1-2|token:3@1-2:b|exit:2@1-2|token:4@2-3:c|exit:0@0-5",
+  )
+
+  // Empty & inverted ranges invoke zero callbacks
+  let empty_visitor = RecordingSyntaxVisitor::{ log: [], skip_kind: None, }
+  SyntaxNode(root).walk_range(start=2, end=2, empty_visitor)
+  SyntaxNode(root).walk_range(start=4, end=1, empty_visitor)
+  SyntaxNode(root).walk_range(start=5, end=10, empty_visitor)
+  assert_eq(empty_visitor.log.length(), 0)
+}
+
+///|
+test "SyntaxNode::walk_range respects enter_node skip, zero-length, wide nodes, and parents" {
+  let children : Array[CstElement] = [
+    for i in 0..<12 => {
+      syntax_visitor_node(10 + i, [syntax_visitor_token(100 + i, "xx")])
+    }
+  ]
+  let root = SyntaxNode(CstNode(RawKind(0), children), offset=50)
+  // Child i is at [50 + 2*i, 52 + 2*i). Query [56, 60) hits i=3 ([56,58)) and i=4 ([58,60)).
+  let visitor = RecordingSyntaxVisitor::{
+    log: [],
+    skip_kind: Some(RawKind(13)),
+  }
+  root.walk_range(start=56, end=60, visitor)
+  inspect(
+    visitor.log.join("|"),
+    content="enter:0@50-74|enter:13@56-58|enter:14@58-60|token:104@58-60:xx|exit:14@58-60|exit:0@50-74",
+  )
+
+  // Zero-length node at start boundary is included; at end boundary is excluded
+  let zw = SyntaxNode(
+    CstNode(RawKind(0), [
+      syntax_visitor_node(20, [syntax_visitor_token(21, "")]),
+      syntax_visitor_token(22, "ab"),
+      syntax_visitor_node(23, [syntax_visitor_token(24, "")]),
+    ]),
+  )
+  let zw_visitor = RecordingSyntaxVisitor::{ log: [], skip_kind: None, }
+  zw.walk_range(start=0, end=2, zw_visitor)
+  inspect(
+    zw_visitor.log.join("|"),
+    content="enter:0@0-2|enter:20@0-0|token:21@0-0:|exit:20@0-0|token:22@0-2:ab|exit:0@0-2",
+  )
+}
+
+///|
+priv struct ParentCheckVisitor {
+  mut checked_children : Int32
+  mut all_parents_match_root : Bool
+  root : SyntaxNode
+}
+
+///|
+impl SyntaxVisitor for ParentCheckVisitor with fn enter_node(self, node) {
+  if node != self.root {
+    self.checked_children = self.checked_children + 1
+    if node.parent() != Some(self.root) {
+      self.all_parents_match_root = false
+    }
+  }
+  true
+}
+
+///|
+test "SyntaxNode::walk_range preserves parent pointers on visited children" {
+  let root = SyntaxNode(
+    CstNode(RawKind(0), [
+      syntax_visitor_node(1, [syntax_visitor_token(10, "aa")]),
+      syntax_visitor_node(2, [syntax_visitor_token(11, "bb")]),
+      syntax_visitor_node(3, [syntax_visitor_token(12, "cc")]),
+    ]),
+    offset=10,
+  )
+  let visitor = ParentCheckVisitor::{
+    checked_children: 0,
+    all_parents_match_root: true,
+    root,
+  }
+  root.walk_range(start=12, end=14, visitor)
+  assert_eq(visitor.checked_children, 1)
+  assert_eq(visitor.all_parents_match_root, true)
+}

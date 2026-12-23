@@ -639,3 +639,81 @@ test "property: SyntaxPolicy normalizes trivia_kinds as a set independent of ord
     observe=spec => [classify(spec.trivia_kinds.length() >= 2, "multi-trivia")],
   )
 }
+
+///|
+#derive(Debug)
+priv struct RangeQuerySpec {
+  tree : TreeSpec
+  root_offset : Int32
+  start : Int32
+  end : Int32
+}
+
+///|
+impl Arbitrary for RangeQuerySpec with fn arbitrary(size, rs) {
+  let tree : TreeSpec = Arbitrary::arbitrary(size, rs)
+  let root_offset = frequency([
+    (3U, pure(0)),
+    (2U, int_range(1, 50, inclusive=true)),
+  ]).run(size, rs)
+  let len = tree.expected_text().length()
+  let gen_bound = frequency([
+    (1U, pure(-5)),
+    (2U, pure(root_offset)),
+    (2U, pure(root_offset + len)),
+    (1U, pure(root_offset + len + 1)),
+    (4U, int_range(root_offset - 2, root_offset + len + 2, inclusive=true)),
+  ])
+  let start = gen_bound.run(size, rs)
+  let end = gen_bound.run(size, rs)
+  { tree, root_offset, start, end, }
+}
+
+///|
+impl Shrink for RangeQuerySpec with fn shrink(self) {
+  Shrink::shrink(self.tree).map(tree => { ..self, tree, })
+}
+
+///|
+priv struct RangeTokenCollector {
+  tokens : Array[SyntaxToken]
+}
+
+///|
+impl SyntaxVisitor for RangeTokenCollector with fn visit_token(self, token) {
+  self.tokens.push(token)
+}
+
+///|
+test "property: tokens_in_range and walk_range match filtered all_tokens" {
+  check(
+    (q : RangeQuerySpec) => {
+      let policy = q.tree.policy()
+      let builder = TreeBuilder(prop_root_kind, policy~)
+      emit_spec(builder, q.tree)
+      let cst = builder.finish()
+      let root = SyntaxNode(cst, offset=q.root_offset)
+
+      let expected = if q.start < q.end {
+        root
+        .all_tokens()
+        .filter(t => span_intersects_range(t.start(), t.end(), q.start, q.end))
+        .collect()
+      } else {
+        []
+      }
+      let via_iter = root.tokens_in_range(start=q.start, end=q.end).collect()
+      let collector = RangeTokenCollector::{ tokens: [], }
+      root.walk_range(start=q.start, end=q.end, collector)
+
+      via_iter == expected && collector.tokens == expected
+    },
+    observe=q => {
+      [
+        classify(q.start >= q.end, "empty-or-inverted"),
+        classify(q.root_offset > 0, "non-zero-offset"),
+        classify(q.tree.elems.length() > 8, "wide-node"),
+      ]
+    },
+  )
+}

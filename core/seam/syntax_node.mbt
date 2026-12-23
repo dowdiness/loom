@@ -583,3 +583,100 @@ pub fn SyntaxNode::token_at(self : SyntaxNode, offset : Int32) -> TokenAtOffset 
       }
   }
 }
+
+///|
+/// Half-open UTF-16 intersection test for `[elem_start, elem_end)` against
+/// non-empty query range `[start, end)`.
+///
+/// Zero-length elements (`elem_start == elem_end`) match iff `start <= p < end`.
+fn span_intersects_range(
+  elem_start : Int32,
+  elem_end : Int32,
+  start : Int32,
+  end : Int32,
+) -> Bool {
+  if elem_start == elem_end {
+    start <= elem_start && elem_start < end
+  } else {
+    elem_start < end && elem_end > start
+  }
+}
+
+///|
+#valtype
+priv struct RangeFrame {
+  children : Array[CstElement]
+  index : Int32
+  offset : Int32
+}
+
+///|
+fn push_range_frame(
+  stack : Array[RangeFrame],
+  cst : CstNode,
+  node_offset : Int32,
+  start : Int32,
+) -> Unit {
+  let local_start = if start <= node_offset { 0 } else { start - node_offset }
+  match cst.child_reaching(local_start) {
+    Some((index, rel_offset)) =>
+      stack.push({
+        children: cst.children,
+        index,
+        offset: node_offset + rel_offset,
+      })
+    None => ()
+  }
+}
+
+///|
+/// Lazy iterator over all tokens in this subtree intersecting the half-open
+/// UTF-16 range `[start, end)`, in source order (trivia included).
+///
+/// Subtrees outside `[start, end)` are pruned in O(log B) per level via
+/// `CstNode::child_reaching`, using O(depth) cursor stack space.
+///
+/// - Empty or inverted ranges (`start >= end`) yield no tokens.
+/// - Non-empty tokens intersect when `token.start() < end && token.end() > start`
+///   (boundary-touching tokens with `token.end() == start` or `token.start() == end`
+///   are excluded).
+/// - Zero-length tokens (`token.start() == token.end() == p`) intersect when
+///   `start <= p && p < end`. For point/boundary queries at a cursor offset,
+///   use `SyntaxNode::token_at`.
+pub fn SyntaxNode::tokens_in_range(
+  self : SyntaxNode,
+  start~ : Int32,
+  end~ : Int32,
+) -> Iter[SyntaxToken] {
+  guard start < end &&
+    span_intersects_range(self.start(), self.end(), start, end) else {
+    return Iter::empty()
+  }
+  let stack : Array[RangeFrame] = []
+  push_range_frame(stack, self.cst, self.offset, start)
+  Iter(() => {
+    for ;; {
+      let top_idx = stack.length() - 1
+      if top_idx < 0 {
+        return None
+      }
+      let frame = stack[top_idx]
+      if frame.index >= frame.children.length() || frame.offset >= end {
+        ignore(stack.pop())
+        continue
+      }
+      let elem = frame.children[frame.index]
+      let elem_start = frame.offset
+      let elem_end = elem_start + elem.text_len()
+      stack[top_idx] = { ..frame, index: frame.index + 1, offset: elem_end, }
+      if !span_intersects_range(elem_start, elem_end, start, end) {
+        continue
+      }
+      match elem {
+        CstElement::Token(t) => return Some(SyntaxToken(t, elem_start))
+        CstElement::Node(child) =>
+          push_range_frame(stack, child, elem_start, start)
+      }
+    }
+  })
+}

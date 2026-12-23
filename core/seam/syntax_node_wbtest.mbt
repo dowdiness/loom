@@ -901,3 +901,128 @@ test "SyntaxElement::kind returns the contained node or token kind" {
   let kinds = root.elements().map(elem => elem.kind().0).to_array()
   assert_eq(kinds, [20, 9])
 }
+
+///|
+test "SyntaxNode::tokens_in_range basic, boundary, empty, and extreme bounds" {
+  // "aa" [0,2), "bbb" [2,5), "cc" [5,7), "ddd" [7,10)
+  let n1 = CstNode(RawKind(1), [
+    CstElement::Token(CstToken(RawKind(10), "aa")),
+    CstElement::Token(CstToken(RawKind(11), "bbb")),
+  ])
+  let n2 = CstNode(RawKind(2), [
+    CstElement::Token(CstToken(RawKind(12), "cc")),
+    CstElement::Token(CstToken(RawKind(13), "ddd")),
+  ])
+  let root = SyntaxNode(
+    CstNode(RawKind(0), [CstElement::Node(n1), CstElement::Node(n2)]),
+  )
+
+  // Empty & inverted ranges
+  inspect(root.tokens_in_range(start=3, end=3).count(), content="0")
+  inspect(root.tokens_in_range(start=5, end=2).count(), content="0")
+  inspect(root.tokens_in_range(start=-5, end=0).count(), content="0")
+  inspect(root.tokens_in_range(start=10, end=20).count(), content="0")
+
+  // Exact token boundaries: [2, 5) excludes "aa" (end==2) and "cc" (start==5)
+  let mid = root
+    .tokens_in_range(start=2, end=5)
+    .map(t => t.text().to_owned())
+    .collect()
+  assert_eq(mid, ["bbb"])
+
+  // Partial overlap across subtree boundary: [4, 6) intersects "bbb" and "cc"
+  let cross = root
+    .tokens_in_range(start=4, end=6)
+    .map(t => (t.text().to_owned(), t.start(), t.end()))
+    .collect()
+  assert_eq(cross, [("bbb", 2, 5), ("cc", 5, 7)])
+
+  // Extreme Int32 bounds do not overflow
+  let all = root
+    .tokens_in_range(start=-2147483648, end=2147483647)
+    .map(t => t.text().to_owned())
+    .collect()
+  assert_eq(all, ["aa", "bbb", "cc", "ddd"])
+
+  // Lazy early exit
+  let first_only = root
+    .tokens_in_range(start=2, end=10)
+    .take(1)
+    .map(t => t.text().to_owned())
+    .collect()
+  assert_eq(first_only, ["bbb"])
+}
+
+///|
+test "SyntaxNode::tokens_in_range zero-length tokens and partition invariance" {
+  // Tokens: ""@0, "ab"@[0,2), ""@2, "cd"@[2,4), ""@4
+  let root = SyntaxNode(
+    CstNode(RawKind(0), [
+      CstElement::Token(CstToken(RawKind(1), "")),
+      CstElement::Token(CstToken(RawKind(2), "ab")),
+      CstElement::Token(CstToken(RawKind(3), "")),
+      CstElement::Token(CstToken(RawKind(4), "cd")),
+      CstElement::Token(CstToken(RawKind(5), "")),
+    ]),
+  )
+
+  // [0, 4) includes p=0 and p=2, excludes trailing p=4 (end boundary)
+  let in_0_4 = root
+    .tokens_in_range(start=0, end=4)
+    .map(t => t.kind().0)
+    .collect()
+  assert_eq(in_0_4, [1, 2, 3, 4])
+
+  // [0, 5) includes trailing p=4 because 0 <= 4 < 5
+  let in_0_5 = root
+    .tokens_in_range(start=0, end=5)
+    .map(t => t.kind().0)
+    .collect()
+  assert_eq(in_0_5, [1, 2, 3, 4, 5])
+
+  // Partition [0, 2) + [2, 4): zero-length token at 2 appears exactly once (in [2, 4))
+  let left = root.tokens_in_range(start=0, end=2).map(t => t.kind().0).collect()
+  let right = root
+    .tokens_in_range(start=2, end=4)
+    .map(t => t.kind().0)
+    .collect()
+  assert_eq(left, [1, 2])
+  assert_eq(right, [3, 4])
+
+  // Zero-length root node [0, 0) queried with [0, 1)
+  let zw_root = SyntaxNode(
+    CstNode(RawKind(0), [CstElement::Token(CstToken(RawKind(9), ""))]),
+  )
+  assert_eq(
+    zw_root.tokens_in_range(start=0, end=1).map(t => t.kind().0).collect(),
+    [9],
+  )
+  assert_eq(zw_root.tokens_in_range(start=1, end=2).count(), 0)
+}
+
+///|
+test "SyntaxNode::tokens_in_range non-zero root offset and wide child_ends node" {
+  // 12 children (> 8 threshold to exercise child_ends binary search)
+  let children : Array[CstElement] = [
+    for i in 0..<12 => {
+      CstElement::Node(
+        CstNode(RawKind(10 + i), [
+          CstElement::Token(CstToken(RawKind(100 + i), "xx")),
+        ]),
+      )
+    }
+  ]
+  let root = SyntaxNode(CstNode(RawKind(0), children), offset=100)
+  // Child i occupies [100 + 2*i, 100 + 2*i + 2)
+  // Query [107, 113) intersects i=3 ([106,108)), i=4 ([108,110)), i=5 ([110,112)), i=6 ([112,114))
+  let got = root
+    .tokens_in_range(start=107, end=113)
+    .map(t => (t.kind().0, t.start(), t.end()))
+    .collect()
+  assert_eq(got, [
+    (103, 106, 108),
+    (104, 108, 110),
+    (105, 110, 112),
+    (106, 112, 114),
+  ])
+}

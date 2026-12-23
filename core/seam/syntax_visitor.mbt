@@ -54,3 +54,70 @@ pub fn[V : SyntaxVisitor] SyntaxNode::walk(
   }
   V::exit_node(visitor, self)
 }
+
+///|
+/// Walk nodes and tokens in `self` that intersect the half-open UTF-16 range
+/// `[start, end)` with a mutable positioned visitor.
+///
+/// Subtrees outside `[start, end)` are skipped in O(log B) per level without
+/// allocating child `SyntaxNode` views. `enter_node` returning `false` skips
+/// that node's subtree and suppresses `exit_node`, matching `SyntaxNode::walk`.
+///
+/// - Empty or inverted ranges (`start >= end`) invoke no callbacks.
+/// - Non-empty elements intersect when `elem.start() < end && elem.end() > start`
+///   (boundary-touching elements are excluded).
+/// - Zero-length elements (`elem.start() == elem.end() == p`) intersect when
+///   `start <= p && p < end`.
+pub fn[V : SyntaxVisitor] SyntaxNode::walk_range(
+  self : SyntaxNode,
+  start~ : Int32,
+  end~ : Int32,
+  visitor : V,
+) -> Unit {
+  guard start < end &&
+    span_intersects_range(self.start(), self.end(), start, end) else {
+    return
+  }
+  walk_node_in_range(self, start, end, visitor)
+}
+
+///|
+fn[V : SyntaxVisitor] walk_node_in_range(
+  node : SyntaxNode,
+  start : Int32,
+  end : Int32,
+  visitor : V,
+) -> Unit {
+  if !V::enter_node(visitor, node) {
+    return
+  }
+  let local_start = if start <= node.offset { 0 } else { start - node.offset }
+  match node.cst.child_reaching(local_start) {
+    Some((first_idx, rel_offset)) => {
+      let children = node.cst.children
+      let mut pos = node.offset + rel_offset
+      for i = first_idx; i < children.length() && pos < end; i = i + 1 {
+        let elem = children[i]
+        let elem_end = pos + elem.text_len()
+        match elem {
+          CstElement::Node(child) if span_intersects_range(
+              pos, elem_end, start, end,
+            ) =>
+            walk_node_in_range(
+              SyntaxNode::with_parent(child, Some(node), pos),
+              start,
+              end,
+              visitor,
+            )
+          CstElement::Token(t) if span_intersects_range(
+              pos, elem_end, start, end,
+            ) => V::visit_token(visitor, SyntaxToken(t, pos))
+          _ => ()
+        }
+        pos = elem_end
+      }
+    }
+    None => ()
+  }
+  V::exit_node(visitor, node)
+}
