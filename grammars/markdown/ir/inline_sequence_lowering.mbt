@@ -2,13 +2,14 @@
 // Return raw, source-ordered inline children. Container whitespace and source
 // facts must be settled before adding deferred reference-finalization markers.
 //
+// `elements` narrows the node to a part of it, such as a link's label.
 // `skip_kind` drops the node's own delimiters. `direct_list_item` leaves block
 // children to the item's flow lowering.
 fn collect_inline_children(
   node : @seam.SyntaxNode,
   context : LoweringContext,
+  elements~ : Iter[@seam.SyntaxElement] = node.elements(),
   skip_kind? : @syntax.SyntaxKind,
-  soft_breaks~ : Bool,
   direct_list_item~ : Bool = false,
 ) -> Array[Node] {
   let children : Array[Node] = []
@@ -16,7 +17,7 @@ fn collect_inline_children(
   let mut adjacency = not_adjacent
   fn flush_newline() -> Bool {
     guard pending_newline is Some(origin) else { return false }
-    flush_pending_inline_newline(children, origin, soft_breaks, context.source)
+    flush_pending_inline_newline(children, origin, context.source)
     pending_newline = None
     true
   }
@@ -30,7 +31,7 @@ fn collect_inline_children(
       },
     )
   }
-  for element in node.elements() {
+  for element in elements {
     let previous = adjacency
     adjacency = not_adjacent
     match element {
@@ -67,7 +68,7 @@ fn collect_inline_children(
         }
       Node(child) =>
         if !direct_list_item || child.kind() == @syntax.LinkNode.to_raw() {
-          lower_inline_atoms(child, context, soft_breaks~).each(push)
+          lower_inline_atoms(child, context).each(push)
         } else if lower_direct_inline_node(child, context) is Some(inline) {
           push(inline)
         }

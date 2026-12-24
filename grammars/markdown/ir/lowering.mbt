@@ -77,7 +77,6 @@ fn take_hard_break_backslash(
 fn flush_pending_inline_newline(
   children : Array[Node],
   origin : Origin,
-  soft_breaks : Bool,
   source : String,
 ) -> Unit {
   let hard_break_spaces = trim_inline_text_end_before_newline(children)
@@ -95,7 +94,7 @@ fn flush_pending_inline_newline(
         Origin(start=origin.start - 1, end=origin.end),
       ),
     )
-  } else if soft_breaks {
+  } else {
     children.push(Node::soft_break(origin))
   }
 }
@@ -486,7 +485,7 @@ fn lower_direct_inline_node(
     LinkReferenceDefinitionNode => None
     TaskListMarkerNode if context.extensions.has_task_list() => None
     kind if is_flow_block_kind(kind) => None
-    _ => Some(lower_inline_node(node, context, soft_breaks=true))
+    _ => Some(lower_inline_node(node, context))
   }
 }
 
@@ -680,7 +679,7 @@ fn lower_literal_link_node_atoms(
           // literal source, but preserve every already-typed non-recovery
           // atom (notably inline HTML and any nested image/link result).
           LinkNode =>
-            lower_link_node_atoms(child, context, soft_breaks=false).map(atom => {
+            lower_link_node_atoms(child, context).map(atom => {
               match atom.node {
                 Raw(value, _) | Recovered(value, _) =>
                   Node::text(value, atom.origin())
@@ -690,7 +689,7 @@ fn lower_literal_link_node_atoms(
           // See lower_literal_link_token: only this literal @syntax.LinkNode fallback
           // has authority to turn parser recovery into visible text.
           ErrorNode => [Node::text(child.text(), origin_from_node(child))]
-          _ => [lower_inline_node(child, context, soft_breaks=false)]
+          _ => [lower_inline_node(child, context)]
         }
         contains_nested_link = contains_nested_link ||
           lowered.any(node_contains_link)
@@ -741,77 +740,68 @@ fn origin_between(start : Int32?, end : Int32?) -> Origin? {
 fn lower_link_node_atoms(
   node : @seam.SyntaxNode,
   context : LoweringContext,
-  soft_breaks~ : Bool,
 ) -> Array[Node] {
   if is_literal_link_node_envelope(node) {
     return lower_literal_link_node_atoms(node, context)
   }
-  let display : Array[Node] = []
-  let mut label_start : Int32? = None
-  let mut label_end : Int32? = None
+  let elements = node.elements().collect()
+  // Any other bracket in the label is text, so these two are the link's own.
+  let label_length = elements
+    .search_by(element => {
+      element is Token(token) &&
+      token.kind() == @syntax.RightBracketToken.to_raw()
+    })
+    .map_or(elements.length(), closer => closer + 1)
+  let display = collect_inline_children(
+    node,
+    context,
+    elements=elements[1:label_length].iter(),
+    skip_kind=RightBracketToken,
+  )
+  let label = match (elements.get(0), elements.get(label_length - 1)) {
+    (Some(Token(opener)), Some(Token(closer))) if closer.kind() ==
+      @syntax.RightBracketToken.to_raw() =>
+      Some(Origin(start=opener.end(), end=closer.start()))
+    _ => None
+  }
   let mut target_start : Int32? = None
   let mut target_end : Int32? = None
   let mut reference_start : Int32? = None
   let mut reference_end : Int32? = None
   let mut target_depth = 0
   let mut in_angle_destination = false
-  let mut adjacency = not_adjacent
-  for element in node.elements() {
-    let previous = adjacency
-    adjacency = not_adjacent
-    match element {
-      Token(token) => {
-        let origin = origin_from_token(token)
-        let in_label = label_end is None
-        let in_target = target_depth > 0
-        match @syntax.SyntaxKind::from_raw(token.kind()) {
-          LeftBracketToken if in_label => label_start = Some(origin.end)
-          RightBracketToken if in_label => label_end = Some(origin.start)
-          LeftBracketToken if !in_target => reference_start = Some(origin.end)
-          RightBracketToken if !in_target && reference_start is Some(_) =>
-            reference_end = Some(origin.start)
-          LeftParenToken if !in_label && !in_target => {
-            target_depth = 1
-            target_start = Some(origin.end)
-            in_angle_destination = false
-          }
-          LeftParenToken if in_target && !in_angle_destination =>
-            target_depth += 1
-          RightParenToken if in_target && !in_angle_destination => {
-            target_depth -= 1
-            if target_depth == 0 {
-              target_end = Some(origin.start)
-            }
-          }
-          TextToken if in_target => {
-            if target_start == Some(origin.start) &&
-              token.text().has_prefix("<") {
-              in_angle_destination = true
-            }
-            if in_angle_destination && token.text().has_suffix(">") {
-              in_angle_destination = false
-            }
-          }
-          TextToken if in_label =>
-            adjacency = push_inline_text_token(display, token, previous, push=child => {
-              display.push(child)
-            })
-          BacktickToken if in_label =>
-            adjacency = push_inline_backtick_token(display, token, previous, push=child => {
-              display.push(child)
-            })
-          ErrorToken | ErrorNode if in_label => display.push(context.raw(token))
-          _ => ()
+  for element in elements[label_length:] {
+    guard element is Token(token) else { continue }
+    let origin = origin_from_token(token)
+    let in_target = target_depth > 0
+    match @syntax.SyntaxKind::from_raw(token.kind()) {
+      LeftBracketToken if !in_target => reference_start = Some(origin.end)
+      RightBracketToken if !in_target && reference_start is Some(_) =>
+        reference_end = Some(origin.start)
+      LeftParenToken if !in_target => {
+        target_depth = 1
+        target_start = Some(origin.end)
+        in_angle_destination = false
+      }
+      LeftParenToken if !in_angle_destination => target_depth += 1
+      RightParenToken if in_target && !in_angle_destination => {
+        target_depth -= 1
+        if target_depth == 0 {
+          target_end = Some(origin.start)
         }
       }
-      Node(child) =>
-        if label_end is None {
-          display.append(lower_inline_atoms(child, context, soft_breaks~))
+      TextToken if in_target => {
+        if target_start == Some(origin.start) && token.text().has_prefix("<") {
+          in_angle_destination = true
         }
+        if in_angle_destination && token.text().has_suffix(">") {
+          in_angle_destination = false
+        }
+      }
+      _ => ()
     }
   }
   let normalized_display = finalize_inline_reference_children(display, context)
-  let label = origin_between(label_start, label_end)
   let label_origin = label.bind(label => {
     contiguous_label_origin(normalized_display, label.start, label.end)
   })
@@ -900,12 +890,11 @@ fn emphasis_content_origin_from_boundaries(
 fn lower_inline_atoms(
   node : @seam.SyntaxNode,
   context : LoweringContext,
-  soft_breaks~ : Bool,
 ) -> Array[Node] {
   if @syntax.SyntaxKind::from_raw(node.kind()) is LinkNode {
-    lower_link_node_atoms(node, context, soft_breaks~)
+    lower_link_node_atoms(node, context)
   } else {
-    [lower_inline_node(node, context, soft_breaks~)]
+    [lower_inline_node(node, context)]
   }
 }
 
@@ -913,17 +902,11 @@ fn lower_inline_atoms(
 fn lower_inline_node(
   node : @seam.SyntaxNode,
   context : LoweringContext,
-  soft_breaks~ : Bool,
 ) -> Node {
   let origin = origin_from_node(node)
   let emphasis_children = () => {
     finalize_inline_reference_children(
-      collect_inline_children(
-        node,
-        context,
-        skip_kind=EmphasisDelimiterToken,
-        soft_breaks~,
-      ),
+      collect_inline_children(node, context, skip_kind=EmphasisDelimiterToken),
       context,
     )
   }
@@ -948,7 +931,7 @@ fn lower_inline_node(
       lower_typed_inline_angle_node(node, context.source)
     TaskListMarkerNode => Node::text(node.text(), origin)
     ReferenceLinkOpenerNode => Node::text("[", origin)
-    LinkNode => lower_link_node_atoms(node, context, soft_breaks~)[0]
+    LinkNode => lower_link_node_atoms(node, context)[0]
     ErrorNode => context.recovered(node)
     kind =>
       Node::unsupported("unsupported inline node: " + kind.to_string(), origin)
@@ -1007,7 +990,7 @@ fn lower_paragraph(
   trim_start~ : Bool = false,
 ) -> Node {
   let children = normalize_paragraph_boundary_spaces(
-    collect_inline_children(node, context, soft_breaks=true),
+    collect_inline_children(node, context),
   )
   complete_paragraph(
     node,
@@ -1166,12 +1149,7 @@ fn lower_list_item_children(
   let collected_inline_children = normalize_paragraph_boundary_spaces(
     remove_task_marker_line_break(
       node,
-      collect_inline_children(
-        node,
-        context,
-        soft_breaks=true,
-        direct_list_item=true,
-      ),
+      collect_inline_children(node, context, direct_list_item=true),
       context.extensions,
     ),
   )
@@ -1442,7 +1420,7 @@ fn lower_node(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
         return Node::unsupported("invalid heading marker", origin)
       }
       let children = normalize_heading_whitespace(
-        collect_inline_children(node, context, soft_breaks=true),
+        collect_inline_children(node, context),
         node,
         setext=is_setext_heading(node),
       )

@@ -179,6 +179,9 @@ Notable user-facing changes to Loom and its sibling modules.
     another column than the first used to end up in the code.
   - Raw HTML blocks of type 7 (`<b>`) open in list items, and blocks of types 6
     and 7 in quotes and items end with their container.
+- A line break in the text of a Markdown link or image description is a soft or
+  hard break. It used to vanish and join the words around it. An escaped `>` in
+  link text loses its backslash.
 - A link reference definition ends with its paragraph. It no longer takes the
   line that opens the next block.
 - Editing a paragraph reparses its links and emphasis, whose pairs depend on the
