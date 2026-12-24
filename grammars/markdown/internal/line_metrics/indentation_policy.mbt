@@ -78,19 +78,6 @@ pub fn list_marker_body_end_offset(text : String, ordered~ : Bool) -> Int32? {
 }
 
 ///|
-pub fn block_quote_marker_gt_offset(text : String) -> Int32? {
-  let len = text.length()
-  for i = 0; i < len; {
-    if text.unsafe_get(i) == '>' {
-      break Some(i)
-    }
-    continue i + 1
-  } nobreak {
-    None
-  }
-}
-
-///|
 pub fn line_start_offset_before(source : String, offset : Int32) -> Int32 {
   for i = offset - 1 {
     guard i >= 0 else { break 0 }

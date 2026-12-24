@@ -53,16 +53,24 @@ fn trim_inline_text_end_before_newline(children : Array[Node]) -> Int32 {
 }
 
 ///|
-fn trim_inline_backslash_end_before_newline(children : Array[Node]) -> Unit {
-  guard children.pop() is Some({ node: Text(value), .. } as last) else {
-    abort("hard-break backslash must follow inline text")
+/// Take the unescaped backslash that turns the line ending at `offset` into a
+/// hard break. Only inline text can end in one: a backslash that closes raw
+/// HTML belongs to that HTML.
+fn take_hard_break_backslash(
+  children : Array[Node],
+  source : String,
+  offset : Int32,
+) -> Bool {
+  guard children.last() is Some({ node: Text(value), .. } as last) &&
+    value.has_suffix("\\") &&
+    @line_metrics.preceded_by_odd_backslashes(source, offset) else {
+    return false
   }
-  guard value.has_suffix("\\") else {
-    abort("hard-break backslash must end inline text")
-  }
+  ignore(children.pop())
   if value.length() > 1 {
     children.push(last.cut_text(end=1))
   }
+  true
 }
 
 ///|
@@ -80,8 +88,7 @@ fn flush_pending_inline_newline(
         Origin(start=origin.start - hard_break_spaces, end=origin.end),
       ),
     )
-  } else if @line_metrics.preceded_by_odd_backslashes(source, origin.start) {
-    trim_inline_backslash_end_before_newline(children)
+  } else if take_hard_break_backslash(children, source, origin.start) {
     children.push(
       Node::hard_break(
         Backslash,
@@ -92,8 +99,6 @@ fn flush_pending_inline_newline(
     children.push(Node::soft_break(origin))
   }
 }
-
-///|
 
 ///|
 /// Append a delimiter the lexer split from its escaping backslash: it replaces
@@ -497,8 +502,6 @@ fn is_flow_block_kind(kind : @syntax.SyntaxKind) -> Bool {
   | CodeBlockNode
   | BlockQuoteNode)
 }
-
-///|
 
 ///|
 fn normalize_inline_code_value(value : String) -> String {
@@ -1266,36 +1269,16 @@ fn normalize_heading_whitespace(
 }
 
 ///|
-/// The offset is a structural prefix token, before any HTML content.
-fn html_quote_content_column_before(source : String, offset : Int32) -> Int32 {
-  let line_start = @line_metrics.line_start_offset_before(source, offset)
-  match source[line_start:offset].rev_find(">") {
-    Some(relative) => {
-      let after_marker = line_start + relative + 1
-      let column = @line_metrics.visual_column_at_offset(source, after_marker)
-      match source.get_char(after_marker) {
-        Some(' ' | '\t') => column + 1
-        _ => column
-      }
-    }
-    None => 0
-  }
-}
-
-///|
 /// Extract HTML content while removing list-owned physical indentation.
 /// Relative HTML indentation and line endings remain content.
 fn html_block_value(node : @seam.SyntaxNode, source : String) -> String {
   let list_owner = node
     .parent()
     .filter(parent => parent.kind() == @syntax.ListItemNode.to_raw())
-  let container_indent = match list_owner {
-    Some(owner) =>
-      nearest_container_content_column(node, source) -
-      list_item_marker_token(owner).map_or(0, marker => {
-        html_quote_content_column_before(source, marker.start())
-      })
-    None => 0
+  let container_indent = if list_owner is Some(_) {
+    container_indent_in_quote(node, source)
+  } else {
+    0
   }
   let buf = StringBuilder()
   let mut in_html = false
@@ -1310,7 +1293,7 @@ fn html_block_value(node : @seam.SyntaxNode, source : String) -> String {
           continue
         }
         let container_column = container_indent +
-          html_quote_content_column_before(source, token.start())
+          quote_content_column_before(source, token.start())
         buf.write_string(
           strip_container_columns(source, token, container_column, text),
         )

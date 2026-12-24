@@ -52,25 +52,48 @@ fn list_item_content_column_from_node(
 }
 
 ///|
-fn block_quote_content_column_from_node(
-  node : @seam.SyntaxNode,
-  source : String,
-) -> Int32? {
-  guard node.token(@syntax.BlockQuoteMarkerToken.to_raw()) is Some(marker) else {
-    return None
+/// Content column of the innermost quote whose marker stands before `offset` on
+/// its line, or 0. Only markers may stand there, not text.
+fn quote_content_column_before(source : String, offset : Int32) -> Int32 {
+  let line_start = @line_metrics.line_start_offset_before(source, offset)
+  guard source[line_start:offset].rev_find(">") is Some(relative) else {
+    return 0
   }
-  let text = marker.text().to_owned()
-  guard @line_metrics.block_quote_marker_gt_offset(text) is Some(gt_offset) else {
-    return None
+  let after_marker = line_start + relative + 1
+  let column = @line_metrics.visual_column_at_offset(source, after_marker)
+  match source.get_char(after_marker) {
+    Some(' ' | '\t') => column + 1
+    _ => column
   }
-  let body_end_col = @line_metrics.visual_column_at_offset(
-    source,
-    marker.start() + gt_offset + 1,
-  )
-  if gt_offset + 1 < text.length() {
-    Some(body_end_col + 1)
-  } else {
-    Some(body_end_col)
+}
+
+///|
+/// Content column of the quote around `node`, or 0. Every line of a quote may
+/// put its marker at another column, so this measures the line on which the
+/// block that holds the node starts.
+fn quote_content_column(node : @seam.SyntaxNode, source : String) -> Int32 {
+  for block = node {
+    guard block.parent() is Some(parent) else { break 0 }
+    match @syntax.SyntaxKind::from_raw(parent.kind()) {
+      BlockQuoteNode | ListItemNode | UnorderedListNode | OrderedListNode =>
+        break quote_content_column_before(source, block.start())
+      _ => continue parent
+    }
+  }
+}
+
+///|
+/// Content column of the nearest container relative to the quote around it.
+fn container_indent_in_quote(node : @seam.SyntaxNode, source : String) -> Int32 {
+  for current = node.parent() {
+    guard current is Some(parent) else { break 0 }
+    let column = match @syntax.SyntaxKind::from_raw(parent.kind()) {
+      BlockQuoteNode => break 0
+      ListItemNode => list_item_content_column_from_node(parent, source)
+      _ => None
+    }
+    guard column is Some(column) else { continue parent.parent() }
+    break column - quote_content_column(parent, source)
   }
 }
 
@@ -79,15 +102,15 @@ fn nearest_container_content_column(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Int32 {
-  for current = node.parent() {
-    guard current is Some(parent) else { break 0 }
-    let column = match @syntax.SyntaxKind::from_raw(parent.kind()) {
-      ListItemNode => list_item_content_column_from_node(parent, source)
-      BlockQuoteNode => block_quote_content_column_from_node(parent, source)
-      _ => None
-    }
-    guard column is Some(column) else { continue parent.parent() }
-    break column
+  quote_content_column(node, source) + container_indent_in_quote(node, source)
+}
+
+///|
+fn enclosing_quote_depth(node : @seam.SyntaxNode) -> Int32 {
+  for current = node.parent(), depth = 0 {
+    guard current is Some(parent) else { break depth }
+    let is_quote = parent.kind() == @syntax.BlockQuoteNode.to_raw()
+    continue parent.parent(), if is_quote { depth + 1 } else { depth }
   }
 }
 
@@ -167,7 +190,12 @@ fn indented_code_block_value(
   node : @seam.SyntaxNode,
   source : String,
 ) -> String {
-  let code_column = nearest_container_content_column(node, source) + 4
+  let quote_depth = enclosing_quote_depth(node)
+  let code_indent = container_indent_in_quote(node, source) + 4
+  let mut code_column = quote_content_column(node, source) + code_indent
+  // Markers of the enclosing quotes still to come on the current line. The
+  // first line's stand in front of the node.
+  let mut prefix_markers = 0
   let buf = StringBuilder()
   let line = StringBuilder()
   let mut line_start : @seam.SyntaxToken? = None
@@ -182,6 +210,12 @@ fn indented_code_block_value(
   }
   for token in node.direct_tokens() {
     match @syntax.SyntaxKind::from_raw(token.kind()) {
+      IndentationToken if prefix_markers > 0 => ()
+      BlockQuoteMarkerToken if prefix_markers > 0 => {
+        prefix_markers -= 1
+        code_column = quote_content_column_before(source, token.end()) +
+          code_indent
+      }
       IndentationToken
       | HtmlBlockOpenToken
       | HtmlTextToken
@@ -197,10 +231,24 @@ fn indented_code_block_value(
         if line_start is None {
           line_start = Some(token)
         }
-        line.write_stringview(token.text())
+        let text = token.text().to_owned()
+        let content = trim_trailing_line_ending(text)
+        line.write_string(content)
+        // The closing fence token holds its own line break.
+        if content.length() < text.length() {
+          flush_line()
+          buf.write_string("\n")
+          prefix_markers = quote_depth
+        }
+      }
+      // The break of a line such as `>  `, whose last marker is code.
+      BlankLineToken if line_start is Some(_) => {
+        line.write_string(trim_trailing_line_ending(token.text().to_owned()))
+        flush_line()
+        buf.write_string("\n")
+        prefix_markers = quote_depth
       }
       BlankLineToken if in_code => {
-        flush_line()
         let spaces = trim_trailing_line_ending(token.text().to_owned())
         if @line_metrics.count_leading_indent(spaces) >= 4 {
           buf.write_string(
@@ -208,10 +256,12 @@ fn indented_code_block_value(
           )
         }
         buf.write_string("\n")
+        prefix_markers = quote_depth
       }
       NewlineToken if in_code => {
         flush_line()
         buf.write_string("\n")
+        prefix_markers = quote_depth
       }
       _ if line_start is Some(_) => line.write_stringview(token.text())
       _ => ()

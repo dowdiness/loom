@@ -13,8 +13,3 @@ fn line_at_offset_is_thematic_break(ctx : Ctx, offset : Int32) -> Bool {
     continue i + 1
   }
 }
-
-///|
-fn next_unquoted_line_is_thematic_break(ctx : Ctx) -> Bool {
-  line_at_offset_is_thematic_break(ctx, 1)
-}

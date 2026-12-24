@@ -1,8 +1,3 @@
-///|
-fn emit_current_token(ctx : Ctx) -> Unit {
-  ctx.bump(@seam.FromRawKind::from_raw(ctx.peek().to_raw()))
-}
-
 // Inline parser for Markdown.
 //
 // Markdown delimiters (*, _, `, [) are ambiguous. One container-local analysis
@@ -18,23 +13,16 @@ fn is_inline_end(token : @token.Token) -> Bool {
 }
 
 ///|
-fn token_is_inline_block_boundary(
-  token : @token.Token,
-  policy : InlineParsePolicy,
-) -> Bool {
+fn token_is_inline_block_boundary(token : @token.Token) -> Bool {
   match token {
-    OrderedListMarker(_) if policy.allows_ordered_marker() =>
-      token_breaks_paragraph_after_newline(token)
+    OrderedListMarker(_) => token_breaks_paragraph_after_newline(token)
     _ => is_block_boundary(token)
   }
 }
 
 ///|
-fn token_is_inline_end(
-  token : @token.Token,
-  policy : InlineParsePolicy,
-) -> Bool {
-  token_is_inline_block_boundary(token, policy) || token is Newline
+fn token_is_inline_end(token : @token.Token) -> Bool {
+  token_is_inline_block_boundary(token) || token is Newline
 }
 
 ///|
@@ -229,6 +217,81 @@ fn close_inline_link_label_frame(
 }
 
 ///|
+/// Drop the links that would cross a span the parser emits whole, since nodes
+/// have to nest. The sweep meets spans in the order the parser emits them. Code,
+/// inline HTML and autolinks win over the labels and malformed targets they
+/// overlap. A link wins over the labels around it that end in its target,
+/// because its own label closed first, unless its target is malformed and hence
+/// only text.
+fn drop_crossing_links(
+  links : InlineLinkDelimiterIndex,
+  tokens : Array[InlineAnalysisToken],
+  code_delimiters : CodeSpanDelimiterIndex,
+  literal_openers : Set[Int32],
+) -> Unit {
+  let drop = (link : InlineLinkCandidate) => {
+    link.active = false
+    mark_inline_link_candidate_literal_boundaries(links, link, literal_openers)
+  }
+  // Links whose label is open, innermost last.
+  let open : Array[InlineLinkCandidate] = []
+  // Links whose opener is part of another span. They are text already, and must
+  // go only if their label ends in plain sight.
+  let hidden : Array[InlineLinkCandidate] = []
+  let mut span_end = 0
+  let mut cursor = 0
+  for index, token in tokens {
+    let offset = token.start
+    if links.candidates.get(cursor) is Some(link) && link.opener_start == offset {
+      cursor += 1
+      if link.active {
+        (if offset < span_end { hidden } else { open }).push(link)
+      }
+    }
+    guard offset >= span_end else { continue }
+    while hidden.last() is Some(link) && link.label_closer_start <= offset {
+      ignore(hidden.pop())
+      if link.label_closer_start == offset {
+        drop(link)
+      }
+    }
+    if inline_autolink_candidate_for_opener(links, offset) is Some(angle) {
+      span_end = angle.end
+    } else if analysis_code_closer_index(tokens, index, code_delimiters)
+      is Some(closer) {
+      span_end = tokens[closer].end
+    }
+    while open.last() is Some(link) && link.label_closer_start < span_end {
+      ignore(open.pop())
+      drop(link)
+    }
+    guard open.last() is Some(link) && link.label_closer_start == offset else {
+      continue
+    }
+    ignore(open.pop())
+    let is_literal = link.disposition is LiteralLinkDisposition
+    if is_literal &&
+      links.autolinks is Some(autolinks) &&
+      inline_autolink_spans(autolinks, link.suffix_end) {
+      drop(link)
+    }
+    while link.active &&
+          open.last() is Some(outer) &&
+          outer.label_closer_start < link.suffix_end {
+      if is_literal {
+        drop(link)
+      } else {
+        ignore(open.pop())
+        drop(outer)
+      }
+    }
+    if link.active {
+      span_end = link.suffix_end
+    }
+  }
+}
+
+///|
 /// Select candidates with one source sweep. Destination intervals are
 /// converted to start/end coverage deltas so malformed crossing intervals are
 /// handled without relying on a nesting assumption. Candidate labels are
@@ -236,6 +299,7 @@ fn close_inline_link_label_frame(
 fn finalize_inline_link_candidates(
   links : InlineLinkDelimiterIndex,
   tokens : Array[InlineAnalysisToken],
+  code_delimiters : CodeSpanDelimiterIndex,
   bracket_matches : Map[Int32, InlineBracketMatch],
   literal_openers : Set[Int32],
 ) -> Unit {
@@ -271,6 +335,7 @@ fn finalize_inline_link_candidates(
   guard candidate_cursor == links.candidates.length() else {
     abort("link candidate opener lies outside its analysis token stream")
   }
+  drop_crossing_links(links, tokens, code_delimiters, literal_openers)
 
   let label_stack : Array[InlineLinkLabelFrame] = []
   for candidate_index = 0
@@ -362,6 +427,25 @@ fn inline_autolink_candidate_index_for_opener(
 }
 
 ///|
+/// Whether an active autolink or inline HTML starts before `offset` and ends
+/// after it.
+fn inline_autolink_spans(
+  autolinks : InlineAutolinkIndex,
+  offset : Int32,
+) -> Bool {
+  match
+    autolinks.candidates[:].binary_search_by(candidate => {
+      candidate.start.compare(offset)
+    }) {
+    Err(index) if index > 0 => {
+      let candidate = autolinks.candidates[index - 1]
+      candidate.active && candidate.end > offset
+    }
+    _ => false
+  }
+}
+
+///|
 fn inline_autolink_candidate_at(
   autolinks : InlineAutolinkIndex,
   opener_start : Int32,
@@ -405,14 +489,10 @@ fn inline_analysis_token_kind(
 /// running inline delimiter/link indexing. `LeftBracket` is included because
 /// it can only become a link or reference opener if a later `RightBracket`
 /// appears, which forces backtracking to the indexed pass.
-fn inline_token_is_plain_text(
-  ctx : Ctx,
-  token : @token.Token,
-  policy : InlineParsePolicy,
-) -> Bool {
+fn inline_token_is_plain_text(ctx : Ctx, token : @token.Token) -> Bool {
   match token {
     LeftBracket | Indentation(_) => true
-    OrderedListMarker(_) => policy.allows_ordered_marker()
+    OrderedListMarker(_) => true
     Text(_) => {
       let text = ctx.current_text()
       text != "<" && text != ">"
@@ -424,19 +504,18 @@ fn inline_token_is_plain_text(
 ///|
 fn try_parse_plain_inline_container(
   ctx : Ctx,
-  policy : InlineParsePolicy,
   continue_line : () -> Bool,
 ) -> Bool {
   ctx.try_parse(fn() raise @loom.Backtrack {
     while true {
-      while !token_is_inline_end(ctx.peek(), policy) {
+      while !token_is_inline_end(ctx.peek()) {
         let token = ctx.peek()
-        if !inline_token_is_plain_text(ctx, token, policy) {
+        if !inline_token_is_plain_text(ctx, token) {
           raise @loom.Backtrack
         }
         ctx.bump(@syntax.TextToken)
       }
-      if ctx.peek() is Newline {
+      if at_line_break(ctx) {
         if !continue_line() {
           break
         }
@@ -451,12 +530,11 @@ fn try_parse_plain_inline_container(
 ///|
 fn collect_inline_analysis_tokens(
   ctx : Ctx,
-  policy : InlineParsePolicy,
   continue_line : () -> Bool,
 ) -> Array[InlineAnalysisToken] {
   let tokens : Array[InlineAnalysisToken] = []
   while true {
-    while !token_is_inline_end(ctx.peek(), policy) {
+    while !token_is_inline_end(ctx.peek()) {
       let token = ctx.peek()
       let range = ctx.current_range()
       let text = ctx.current_text()
@@ -473,7 +551,7 @@ fn collect_inline_analysis_tokens(
       })
       ctx.bump(@syntax.TextToken)
     }
-    if ctx.peek() is Newline {
+    if at_line_break(ctx) {
       let boundary_start = ctx.current_range().start.value
       if continue_line() {
         let next_start = ctx.current_range().start.value
@@ -1107,7 +1185,7 @@ fn index_inline_links(
   let literal_openers : Set[Int32] = Set([])
   resolve_inline_autolink_link_conflicts(links, tokens, literal_openers)
   finalize_inline_link_candidates(
-    links, tokens, bracket_matches, literal_openers,
+    links, tokens, code_delimiters, bracket_matches, literal_openers,
   )
   links
 }
@@ -1453,7 +1531,6 @@ fn advance_delimiter_cursor_past(
 ///|
 fn try_emit_planned_delimiter(
   ctx : Ctx,
-  policy : InlineParsePolicy,
   delimiters : CodeSpanDelimiterIndex,
   links : InlineLinkDelimiterIndex,
   cursor : InlineDelimiterPlanCursor,
@@ -1506,22 +1583,19 @@ fn try_emit_planned_delimiter(
               _ => ()
             }
           }
-          if ctx.peek() is Newline {
+          if at_line_break(ctx) {
             guard continue_line() else {
               abort("inline container ended with unclosed emphasis nodes")
             }
             continue
           }
-          guard !token_is_inline_end(ctx.peek(), policy) else {
+          guard !token_is_inline_end(ctx.peek()) else {
             abort("inline container ended with unclosed emphasis nodes")
           }
           match ctx.peek() {
             Backtick =>
               parse_indexed_inline_code(ctx, delimiters, continue_line)
-            _ =>
-              parse_inline(
-                ctx, policy, delimiters, links, cursor, continue_line,
-              )
+            _ => parse_inline(ctx, delimiters, links, cursor, continue_line)
           }
         }
       })
@@ -1610,49 +1684,15 @@ fn build_code_span_delimiter_index(
 }
 
 ///|
-priv enum ContinuationDecision[T] {
-  Continue(T)
-  Stop
-}
-
-///|
-/// Applies the parser-local effects chosen by a continuation decision.
-///
-/// Both decision and application may run speculatively and more than once.
-/// Implementations must mutate only `ParserContext` state covered by its
-/// checkpoint; external state, I/O, and non-checkpointed configuration are
-/// outside this contract.
-priv trait InlineContinuationAction {
-  fn apply(Self, Ctx) -> Unit
-}
-
-///|
-fn[T : InlineContinuationAction] continuation_step(
-  ctx : Ctx,
-  decide : () -> ContinuationDecision[T],
-) -> () -> Bool {
-  () => {
-    match decide() {
-      Continue(action) => {
-        T::apply(action, ctx)
-        true
-      }
-      Stop => false
-    }
-  }
-}
-
-///|
 fn parse_indexed_inline_container_with_continue_line(
   ctx : Ctx,
-  policy : InlineParsePolicy,
   continue_line : () -> Bool,
 ) -> Unit {
-  if try_parse_plain_inline_container(ctx, policy, continue_line) {
+  if try_parse_plain_inline_container(ctx, continue_line) {
     return
   }
   let analysis_tokens = ctx.lookahead(() => {
-    collect_inline_analysis_tokens(ctx, policy, continue_line)
+    collect_inline_analysis_tokens(ctx, continue_line)
   })
   let delimiters = build_code_span_delimiter_index(analysis_tokens)
   let links = index_inline_links(analysis_tokens, delimiters)
@@ -1664,18 +1704,23 @@ fn parse_indexed_inline_container_with_continue_line(
     event_index: 0,
     emphasis_depth: 0,
   }
-  while true {
-    while !token_is_inline_end(ctx.peek(), policy) {
-      match ctx.peek() {
-        Backtick => parse_indexed_inline_code(ctx, delimiters, continue_line)
-        _ =>
-          parse_inline(
-            ctx, policy, delimiters, links, delimiter_cursor, continue_line,
-          )
+  // The plan covers the whole container, so a node in it is only as good as the
+  // text around it.
+  let scope = @loom.ReuseScope((70, analysis_tokens.map(token => token.text)))
+  ctx.with_reuse_scope(scope, () => {
+    while true {
+      while !token_is_inline_end(ctx.peek()) {
+        match ctx.peek() {
+          Backtick => parse_indexed_inline_code(ctx, delimiters, continue_line)
+          _ =>
+            parse_inline(
+              ctx, delimiters, links, delimiter_cursor, continue_line,
+            )
+        }
       }
+      guard at_line_break(ctx) && continue_line() else { break }
     }
-    guard ctx.peek() is Newline && continue_line() else { break }
-  }
+  })
   validate_delimiter_cursor_completion(
     event_index=delimiter_cursor.event_index,
     event_count=delimiter_cursor.events.length(),
@@ -1684,21 +1729,59 @@ fn parse_indexed_inline_container_with_continue_line(
 }
 
 ///|
-fn[T : InlineContinuationAction] parse_indexed_inline_container(
+fn parse_indexed_inline_container(
   ctx : Ctx,
-  policy : InlineParsePolicy,
-  decide : () -> ContinuationDecision[T],
+  decide : () -> LineContinuation?,
 ) -> Unit {
-  let continue_line = continuation_step(ctx, decide)
-  parse_indexed_inline_container_with_continue_line(ctx, policy, continue_line)
+  parse_indexed_inline_container_with_continue_line(ctx, () => {
+    guard decide() is Some(line) else { return false }
+    line.apply(ctx)
+    true
+  })
 }
 
 ///|
-fn parse_indexed_inline_container_without_continuation(
+fn parse_indexed_inline_container_without_continuation(ctx : Ctx) -> Unit {
+  parse_indexed_inline_container_with_continue_line(ctx, () => false)
+}
+
+///|
+/// Emit the span that ends at source offset `end`. The analysis pass already
+/// proved the span reachable inside this container, so its extent is the only
+/// authority here: no token rule may end the span early.
+fn emit_indexed_span(
   ctx : Ctx,
-  policy : InlineParsePolicy,
+  end : Int32,
+  continue_line : () -> Bool,
+  emit : () -> Unit,
 ) -> Unit {
-  parse_indexed_inline_container_with_continue_line(ctx, policy, () => false)
+  while ctx.current_range().start.value < end {
+    if at_line_break(ctx) {
+      guard continue_line() else {
+        abort("indexed inline span crossed its container boundary")
+      }
+    } else {
+      emit()
+    }
+  }
+  guard ctx.current_range().start.value == end else {
+    abort("indexed inline span did not end on a lexer token boundary")
+  }
+}
+
+///|
+fn bump_span_punctuation(ctx : Ctx) -> Unit {
+  ctx.bump(
+    match ctx.peek() {
+      Star => @syntax.StarToken
+      Backtick => @syntax.BacktickToken
+      LeftBracket => @syntax.LeftBracketToken
+      RightBracket => @syntax.RightBracketToken
+      LeftParen => @syntax.LeftParenToken
+      RightParen => @syntax.RightParenToken
+      _ => @syntax.TextToken
+    },
+  )
 }
 
 ///|
@@ -1708,36 +1791,16 @@ fn parse_indexed_inline_code(
   continue_line : () -> Bool,
 ) -> Unit {
   let opener_start = ctx.current_range().start.value
-  guard delimiters.eligible_openers.get(opener_start).unwrap_or(false) else {
-    ctx.bump(@syntax.BacktickToken)
-    return
-  }
-  guard delimiters.successors.get(opener_start) is Some(closer_start) else {
+  guard delimiters.eligible_openers.get_or_default(opener_start, false) &&
+    delimiters.successors.get(opener_start) is Some(closer_start) else {
     ctx.bump(@syntax.BacktickToken)
     return
   }
   let _ = ctx.node(@syntax.InlineCodeNode, fn() {
     ctx.bump(@syntax.BacktickToken)
-    while ctx.current_range().start.value != closer_start {
-      if ctx.peek() is Newline {
-        guard continue_line() else {
-          abort("indexed code span crossed its container boundary")
-        }
-        continue
-      }
-      match ctx.peek() {
-        Text(_) => ctx.bump(@syntax.TextToken)
-        Indentation(_) => ctx.bump(@syntax.TextToken)
-        Star => ctx.bump(@syntax.StarToken)
-        Underscore => ctx.bump(@syntax.TextToken)
-        Backtick => ctx.bump(@syntax.BacktickToken)
-        LeftBracket => ctx.bump(@syntax.LeftBracketToken)
-        RightBracket => ctx.bump(@syntax.RightBracketToken)
-        LeftParen => ctx.bump(@syntax.LeftParenToken)
-        RightParen => ctx.bump(@syntax.RightParenToken)
-        _ => ctx.bump_as_error()
-      }
-    }
+    emit_indexed_span(ctx, closer_start, continue_line, () => {
+      bump_span_punctuation(ctx)
+    })
     ctx.bump(@syntax.BacktickToken)
   })
 }
@@ -1757,31 +1820,19 @@ fn parse_indexed_inline_autolink(
     @inline_angle.InlineAngleKind::InlineHtmlAngle => @syntax.InlineHtmlNode
   }
   let _ = ctx.node(kind, fn() {
-    while ctx.current_range().start.value < candidate.end {
-      if ctx.peek() is Newline {
-        guard continue_line() else {
-          abort("indexed angle candidate crossed its inline container boundary")
-        }
-      } else {
-        guard !is_inline_end(ctx.peek()) else {
-          abort("indexed angle candidate crossed its inline container boundary")
-        }
-        emit_current_token(ctx)
+    emit_indexed_span(ctx, candidate.end, continue_line, () => {
+      match ctx.peek() {
+        OrderedListMarker(_) => ctx.bump(@syntax.TextToken)
+        _ => emit_current_token_with_actual_kind(ctx)
       }
-    }
-    guard ctx.current_range().start.value == candidate.end else {
-      abort("indexed autolink did not end on a lexer token boundary")
-    }
+    })
   })
 }
 
 ///|
-fn parse_indexed_inline_angles_in_literal_line(
-  ctx : Ctx,
-  policy : InlineParsePolicy,
-) -> Unit {
+fn parse_indexed_inline_angles_in_literal_line(ctx : Ctx) -> Unit {
   let analysis_tokens = ctx.lookahead(() => {
-    collect_inline_analysis_tokens(ctx, policy, () => false)
+    collect_inline_analysis_tokens(ctx, () => false)
   })
   let delimiters = build_code_span_delimiter_index(analysis_tokens)
   let angles = if delimiters.has_angle_open {
@@ -1789,7 +1840,7 @@ fn parse_indexed_inline_angles_in_literal_line(
   } else {
     None
   }
-  while !token_is_inline_end(ctx.peek(), policy) {
+  while !token_is_inline_end(ctx.peek()) {
     let candidate = match angles {
       Some(angles) =>
         inline_autolink_candidate_at(angles, ctx.current_range().start.value)
@@ -1807,14 +1858,13 @@ fn parse_indexed_inline_angles_in_literal_line(
 /// Parse a single inline element.
 fn parse_inline(
   ctx : Ctx,
-  policy : InlineParsePolicy,
   delimiters : CodeSpanDelimiterIndex,
   links : InlineLinkDelimiterIndex,
   delimiter_cursor : InlineDelimiterPlanCursor,
   continue_line : () -> Bool,
 ) -> Unit {
   if try_emit_planned_delimiter(
-      ctx, policy, delimiters, links, delimiter_cursor, continue_line,
+      ctx, delimiters, links, delimiter_cursor, continue_line,
     ) {
     return
   }
@@ -1838,9 +1888,7 @@ fn parse_inline(
     LeftBracket => {
       let opener_start = ctx.current_range().start.value
       if inline_link_candidate_for_opener(links, opener_start) is Some(_) {
-        parse_link(
-          ctx, policy, delimiters, links, delimiter_cursor, continue_line,
-        )
+        parse_link(ctx, delimiters, links, delimiter_cursor, continue_line)
       } else if links.reference_openers.contains(opener_start) {
         let _ = ctx.node(@syntax.ReferenceLinkOpenerNode, fn() {
           ctx.bump(@syntax.LeftBracketToken)
@@ -1849,10 +1897,11 @@ fn parse_inline(
         ctx.bump(@syntax.TextToken)
       }
     }
-    Text(_) => ctx.bump(@syntax.TextToken)
-    Indentation(_) => ctx.bump(@syntax.TextToken)
-    OrderedListMarker(_) if policy.allows_ordered_marker() =>
+    // The lexer can still be in raw-block mode after an opener that the parser
+    // read as indented code; the lines that follow are ordinary text.
+    Text(_) | Indentation(_) | CodeText(_) | HtmlText(_) =>
       ctx.bump(@syntax.TextToken)
+    OrderedListMarker(_) => ctx.bump(@syntax.TextToken)
     _ =>
       // Unexpected inline token — emit as error
       ctx.bump_as_error()
@@ -1863,7 +1912,6 @@ fn parse_inline(
 /// Parse link: [text](url)
 fn parse_link(
   ctx : Ctx,
-  policy : InlineParsePolicy,
   delimiters : CodeSpanDelimiterIndex,
   links : InlineLinkDelimiterIndex,
   delimiter_cursor : InlineDelimiterPlanCursor,
@@ -1873,187 +1921,64 @@ fn parse_link(
   guard inline_link_candidate_for_opener(links, opener_start) is Some(candidate) else {
     abort("parse_link requires a pre-indexed confirmed link")
   }
-  let label_closer_start = candidate.label_closer_start
   let _ = ctx.node(@syntax.LinkNode, fn() {
-    ctx.bump(@syntax.LeftBracketToken) // [
+    ctx.bump(@syntax.LeftBracketToken)
     // The link index owns bracket matching. Earlier unmatched brackets are
     // literal label text and must not terminate a confirmed outer label.
-    while !token_is_inline_block_boundary(ctx.peek(), policy) &&
-          ctx.current_range().start.value != label_closer_start {
-      if ctx.peek() is Newline {
-        guard continue_line() else {
-          abort("indexed link label crossed its container boundary")
-        }
-        continue
-      }
+    emit_indexed_span(ctx, candidate.label_closer_start, continue_line, () => {
       match ctx.peek() {
-        LeftBracket =>
+        RightBracket => ctx.bump(@syntax.TextToken)
+        LeftBracket if inline_link_candidate_for_opener(
+            links,
+            ctx.current_range().start.value,
+          )
+          is None => ctx.bump(@syntax.TextToken)
+        _ =>
+          parse_inline(ctx, delimiters, links, delimiter_cursor, continue_line)
+      }
+    })
+    ctx.bump(@syntax.RightBracketToken)
+    let closer_start = candidate.suffix_end - 1
+    match (candidate.disposition, candidate.form) {
+      (ValidLinkDisposition, InlineTargetForm) => {
+        ctx.bump(@syntax.LeftParenToken)
+        emit_indexed_span(ctx, closer_start, continue_line, () => {
+          if ctx.peek() is Star {
+            ctx.bump(@syntax.TextToken)
+          } else {
+            bump_span_punctuation(ctx)
+          }
+        })
+        ctx.bump(@syntax.RightParenToken)
+      }
+      (ValidLinkDisposition, _) => {
+        ctx.bump(@syntax.LeftBracketToken)
+        emit_indexed_span(ctx, closer_start, continue_line, () => {
+          if ctx.peek() is (Star | LeftParen | RightParen) {
+            ctx.bump(@syntax.TextToken)
+          } else {
+            bump_span_punctuation(ctx)
+          }
+        })
+        ctx.bump(@syntax.RightBracketToken)
+      }
+      // A malformed-but-bounded candidate stays in one LinkNode envelope with
+      // its suffix typed as text; only its inline HTML keeps a node, which
+      // lowering preserves without recovery nodes.
+      (LiteralLinkDisposition, form) =>
+        emit_indexed_span(ctx, candidate.suffix_end, continue_line, () => {
           match
-            inline_link_candidate_for_opener(
+            inline_autolink_candidate_for_opener(
               links,
               ctx.current_range().start.value,
             ) {
-            None => ctx.bump(@syntax.TextToken)
-            Some(_) =>
-              parse_inline(
-                ctx, policy, delimiters, links, delimiter_cursor, continue_line,
-              )
+            Some({ kind: InlineHtmlAngle, .. } as angle) if form
+              is InlineTargetForm &&
+              angle.end <= candidate.suffix_end =>
+              parse_indexed_inline_autolink(ctx, angle, continue_line)
+            _ => ctx.bump(@syntax.TextToken)
           }
-        RightBracket => ctx.bump(@syntax.TextToken)
-        _ =>
-          parse_inline(
-            ctx, policy, delimiters, links, delimiter_cursor, continue_line,
-          )
-      }
-    }
-    if token_is_inline_block_boundary(ctx.peek(), policy) ||
-      ctx.current_range().start.value != label_closer_start ||
-      !(ctx.peek() is RightBracket) {
-      abort("pre-indexed link label did not reach its closing bracket")
-    }
-    ctx.bump(@syntax.RightBracketToken) // ]
-    match candidate.form {
-      InlineTargetForm =>
-        match candidate.disposition {
-          ValidLinkDisposition => {
-            guard ctx.peek() is LeftParen else {
-              abort("pre-indexed link label did not reach its destination")
-            }
-            guard ctx.current_range().start.value == candidate.suffix_start else {
-              abort(
-                "pre-indexed link label did not reach its destination start",
-              )
-            }
-            ctx.bump(@syntax.LeftParenToken)
-            // The analysis pass is the single owner of destination balancing.
-            while !token_is_inline_block_boundary(ctx.peek(), policy) &&
-                  ctx.current_range().end.value < candidate.suffix_end {
-              match ctx.peek() {
-                Newline => {
-                  guard continue_line() else {
-                    abort(
-                      "indexed link destination crossed its container boundary",
-                    )
-                  }
-                }
-                LeftParen => ctx.bump(@syntax.LeftParenToken)
-                RightParen => ctx.bump(@syntax.RightParenToken)
-                Text(_) => ctx.bump(@syntax.TextToken)
-                Indentation(_) => ctx.bump(@syntax.TextToken)
-                Star | Underscore => ctx.bump(@syntax.TextToken)
-                Backtick => ctx.bump(@syntax.BacktickToken)
-                LeftBracket => ctx.bump(@syntax.LeftBracketToken)
-                RightBracket => ctx.bump(@syntax.RightBracketToken)
-                _ => ctx.bump_as_error()
-              }
-            }
-            guard !is_inline_end(ctx.peek()) &&
-              ctx.current_range().end.value == candidate.suffix_end &&
-              ctx.peek() is RightParen else {
-              abort(
-                "pre-indexed link destination did not reach its closing parenthesis",
-              )
-            }
-            ctx.bump(@syntax.RightParenToken)
-          }
-          LiteralLinkDisposition => {
-            // Keep a malformed-but-bounded candidate in one @syntax.LinkNode envelope.
-            // Every token in the arena range is typed @syntax.TextToken; lowering can
-            // then preserve typed inline HTML atoms without recovery Raw nodes.
-            while !token_is_inline_block_boundary(ctx.peek(), policy) &&
-                  ctx.current_range().start.value < candidate.suffix_start {
-              if ctx.peek() is Newline {
-                guard continue_line() else {
-                  abort("literal link suffix crossed its container boundary")
-                }
-              } else {
-                ctx.bump(@syntax.TextToken)
-              }
-            }
-            guard ctx.current_range().start.value == candidate.suffix_start else {
-              abort("pre-indexed literal link did not reach its suffix start")
-            }
-            while ctx.current_range().start.value < candidate.suffix_end {
-              match
-                inline_autolink_candidate_for_opener(
-                  links,
-                  ctx.current_range().start.value,
-                ) {
-                Some(angle) if angle.kind is InlineHtmlAngle =>
-                  parse_indexed_inline_autolink(ctx, angle, continue_line)
-                _ =>
-                  if ctx.peek() is Newline {
-                    guard continue_line() else {
-                      abort(
-                        "literal link destination crossed its container boundary",
-                      )
-                    }
-                  } else {
-                    match ctx.peek() {
-                      Text(_)
-                      | Indentation(_)
-                      | Star
-                      | Underscore
-                      | Backtick
-                      | LeftBracket
-                      | RightBracket
-                      | LeftParen
-                      | RightParen => ctx.bump(@syntax.TextToken)
-                      OrderedListMarker(_) if policy.allows_ordered_marker() =>
-                        ctx.bump(@syntax.TextToken)
-                      _ => ctx.bump_as_error()
-                    }
-                  }
-              }
-            }
-            guard ctx.current_range().start.value == candidate.suffix_end else {
-              abort(
-                "pre-indexed literal link did not reach its bounded destination",
-              )
-            }
-          }
-        }
-      FullReferenceForm | CollapsedReferenceForm => {
-        guard ctx.peek() is LeftBracket else {
-          abort("pre-indexed reference link did not reach its reference label")
-        }
-        guard ctx.current_range().start.value == candidate.suffix_start else {
-          abort("pre-indexed reference link did not reach its reference start")
-        }
-        let literal_suffix = candidate.disposition is LiteralLinkDisposition
-        if literal_suffix {
-          ctx.bump(@syntax.TextToken)
-        } else {
-          ctx.bump(@syntax.LeftBracketToken)
-        }
-        while !token_is_inline_block_boundary(ctx.peek(), policy) &&
-              ctx.current_range().end.value < candidate.suffix_end {
-          if ctx.peek() is Newline {
-            guard continue_line() else {
-              abort("indexed reference label crossed its container boundary")
-            }
-          } else if literal_suffix {
-            ctx.bump(@syntax.TextToken)
-          } else {
-            match ctx.peek() {
-              LeftBracket => ctx.bump(@syntax.LeftBracketToken)
-              RightBracket => ctx.bump(@syntax.RightBracketToken)
-              Backtick => ctx.bump(@syntax.BacktickToken)
-              _ => ctx.bump(@syntax.TextToken)
-            }
-          }
-        }
-        guard !token_is_inline_block_boundary(ctx.peek(), policy) &&
-          ctx.current_range().end.value == candidate.suffix_end &&
-          ctx.peek() is RightBracket else {
-          abort("pre-indexed reference label did not reach its closing bracket")
-        }
-        if literal_suffix {
-          ctx.bump(@syntax.TextToken)
-        } else {
-          ctx.bump(@syntax.RightBracketToken)
-        }
-      }
+        })
     }
   })
   advance_delimiter_cursor_past(

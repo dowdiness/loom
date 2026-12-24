@@ -151,6 +151,46 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Fixed
 
+- Markdown decides in one place whether a line continues a paragraph or opens a
+  block, for blockquotes of every depth, list items and lists inside quotes. It
+  consumes the container markers the line carries and measures the rest from the
+  innermost container the line still belongs to. HTML changes for documents that
+  were read differently from CommonMark:
+  - An ordered marker outside a bullet item opens a list whatever its number is
+    (`- a` then `2. b`), and one inside an item's paragraph is text unless its
+    list starts at one (`- a` then `  2. b`). Both used to do the opposite.
+  - A block opener that lines up with an outer list item closes the nested
+    lists, instead of joining their last paragraph.
+  - A blank line ends a nested quote (`>> a`, blank, `>> b` is two quotes), and
+    an empty quoted line ends a nested paragraph.
+  - Setext underlines in quotes accept up to three columns of indentation and
+    apply to multi-line, lazy and nested text, and a later paragraph of a list
+    item can be a setext heading.
+  - Tabs after a quote marker or a quoted list marker reach the source tab
+    stops.
+  - A list nested on its item's own line inside a quote keeps its later lines.
+  - A list item keeps every following block that is indented to its content,
+    such as a heading after a nested list, an empty quote, or a block after a
+    setext heading. These used to land outside the item.
+  - Text after a reference definition cannot open a block that would not
+    interrupt a paragraph, such as `2. x` or `<b>`, and a definition may be
+    indented as far as its container allows (`- a`, blank, `    [a]: x`).
+  - Quoted indented code is measured from each line's own marker. Markers at
+    another column than the first used to end up in the code.
+  - Raw HTML blocks of type 7 (`<b>`) open in list items, and blocks of types 6
+    and 7 in quotes and items end with their container.
+- A link reference definition ends with its paragraph. It no longer takes the
+  line that opens the next block.
+- Editing a paragraph reparses its links and emphasis, whose pairs depend on the
+  text around them.
+- Markdown parsing and lowering no longer abort on an ordered marker inside
+  inline HTML, on links that overlap other links, code, autolinks or inline
+  HTML, on a backslash that closes inline HTML, or on a hard break that opens a
+  paragraph after indented fence-like code.
+- An edit that moves a quoted list to another column reparses its items.
+- The Markdown lexer emits `HtmlBlockOpen` for type 7 HTML after a list marker,
+  and one `BlockQuoteMarker` per `>` on the lines of a quoted fence. Code that
+  reads the token stream or the CST sees the new tokens.
 - Incremental reuse no longer produces a tree that differs from a full parse
   after a pure deletion at a node boundary or after a sequence of edits. The
   follow-token lookup skipped the deleted token, a node whose last token merged

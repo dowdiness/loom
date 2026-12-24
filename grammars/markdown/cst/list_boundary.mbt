@@ -92,15 +92,13 @@ fn consume_list_item_separator(
   kind : ListKind,
   min_indent : Int32,
 ) -> Unit {
-  if ctx.peek() is Newline {
-    ctx.bump(@syntax.NewlineToken)
-  }
+  consume_newline(ctx)
   let consume_blank_lines = () => {
-    while ctx.peek() is BlankLine {
-      ctx.bump(@syntax.BlankLineToken)
+    while at_blank_line(ctx) {
+      consume_blank_line(ctx)
     }
   }
-  if ctx.peek() is BlankLine &&
+  if at_blank_line(ctx) &&
     ctx.lookahead(() => {
       consume_blank_lines()
       at_list_item(ctx, kind, min_indent)
