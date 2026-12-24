@@ -2,133 +2,84 @@
 /// Inspect content only after the enclosing quote's complete physical prefix.
 /// Indentation belongs to the list item, not to its paragraph continuation.
 fn quoted_list_item_next_line_starts_block(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   quote : BlockQuoteLineContext,
 ) -> Bool {
   ctx.lookahead(() => {
     guard ctx.peek() is Newline else { return false }
     ctx.bump(@syntax.NewlineToken)
-    guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
-      is Some(_) else {
-      return false
-    }
-    if ctx.peek() is Indentation(_) {
-      ctx.bump(@syntax.IndentationToken)
-    }
+    guard quote.consume_prefix(ctx) is Some(_) else { return false }
+    consume_line_prefix(ctx, ctx.peek() is Indentation(_))
     is_block_boundary(ctx.peek()) ||
     current_line_is_link_reference_definition(ctx)
   })
 }
 
 ///|
-/// Consume quote-owned separators transactionally. A blank quoted line is
-/// provisional until the following block meets the item's content indent.
-fn consume_quoted_list_item_block_prefix(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+/// Consume the quote prefix of the next non-blank line, along with any quoted
+/// blank lines before it, when `accepts` admits that line's content. Tokens
+/// may already be consumed when it declines, so run it under `try_consume`.
+fn consume_quoted_line_prefix(
+  ctx : Ctx,
   quote : BlockQuoteLineContext,
-  content_indent : Int32,
-) -> (Int32, Int32)? {
-  if ctx.peek() is Newline {
-    ctx.bump(@syntax.NewlineToken)
-  }
-  while true {
-    guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
-      is Some(columns) else {
-      return None
-    }
+  accepts : (QuoteColumns) -> Bool,
+) -> QuoteColumns? {
+  while quote.consume_prefix(ctx) is Some(columns) {
     if ctx.peek() is BlankLine {
       ctx.bump(@syntax.BlankLineToken)
       continue
     }
-    return if ctx.peek() is Indentation(_) &&
-      current_quoted_content_indent(ctx, columns) >= content_indent {
-      Some(columns)
-    } else {
-      None
-    }
+    guard accepts(columns) else { break }
+    return Some(columns)
   }
   None
 }
 
 ///|
 fn parse_quoted_list_item_flow(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   item : ListItemFlowContext,
   quote : BlockQuoteLineContext,
 ) -> Unit {
-  while ctx.lookahead(() => {
-          consume_quoted_list_item_block_prefix(ctx, quote, item.content_indent)
-          is Some(_)
-        }) {
-    let columns = consume_quoted_list_item_block_prefix(
-      ctx,
-      quote,
-      item.content_indent,
-    ).unwrap()
-    let indent = current_quoted_content_indent(ctx, columns)
-    if indent >= item.content_indent + 4 {
-      parse_quoted_indented_code_block_at_min_indent(
-        ctx,
-        item.content_indent + 4,
-        quote,
-      )
+  let content_indent = item.content_indent
+  while try_consume(ctx, () => {
+          consume_newline(ctx)
+          consume_quoted_line_prefix(ctx, quote, columns => {
+            ctx.peek() is Indentation(_) &&
+            current_quoted_content_indent(ctx, columns) >= content_indent
+          })
+        })
+        is Some(columns) {
+    if current_quoted_content_indent(ctx, columns) >= content_indent + 4 {
+      parse_quoted_indented_code_block(ctx, content_indent + 4, quote)
       continue
     }
     match ctx.peek_ahead(1) {
-      ListMarker =>
-        parse_block_quote_list_at_min_indent(
-          ctx,
-          item.content_indent,
-          columns.0,
-          columns.1,
-          quote.ownership,
-          quote.depth,
-        )
-      OrderedListMarker(_) =>
-        parse_block_quote_ordered_list_at_min_indent(
-          ctx,
-          item.content_indent,
-          columns.0,
-          columns.1,
-          quote.ownership,
-          quote.depth,
-        )
-      HeadingMarker(_) =>
-        parse_heading_with_prefix(ctx, Some(PresentLinePrefix))
-      ThematicBreak =>
-        parse_thematic_break_with_prefix(ctx, Some(PresentLinePrefix))
-      CodeFenceOpen(_, _) =>
-        parse_quoted_code_block_with_prefix(
-          ctx,
-          Some(PresentLinePrefix),
-          quote_depth=physical_quote_depth(quote.ownership, quote.depth),
-        )
+      ListMarker | OrderedListMarker(_) =>
+        parse_quoted_list(ctx, content_indent, columns, quote)
+      HeadingMarker(_) => parse_heading(ctx, prefixed=true)
+      ThematicBreak => parse_thematic_break(ctx, prefixed=true)
+      CodeFenceOpen(_, _) => parse_quoted_code_block(ctx, quote, prefixed=true)
       BlockQuoteMarker =>
-        parse_block_quote_with_prefix(
+        parse_block_quote(
           ctx,
-          Some(PresentLinePrefix),
-          QuotedListOwned(quote, item.content_indent),
+          QuotedListOwned(quote, content_indent),
+          prefixed=true,
         )
       HtmlBlockOpen(_) =>
         parse_html_block(
           ctx,
-          Some(PresentLinePrefix),
-          HtmlQuotedListItem(quote, item.content_indent),
+          HtmlQuotedListItem(quote, content_indent),
+          prefixed=true,
         )
       _ if current_line_is_link_reference_definition(ctx) =>
         parse_link_reference_definition(ctx)
-      _ =>
-        ignore(
-          ctx.node(@syntax.ParagraphNode, fn() {
-            ctx.bump(@syntax.IndentationToken)
-            parse_list_item_inline_content(
-              ctx,
-              item.content_indent,
-              allow_ordered_marker=item.allow_ordered_marker,
-              quote_context=Some(quote),
-            )
-          }),
-        )
+      _ => {
+        let _ = ctx.node(@syntax.ParagraphNode, fn() {
+          ctx.bump(@syntax.IndentationToken)
+          parse_list_item_inline_content(ctx, item)
+        })
+      }
     }
   }
 }

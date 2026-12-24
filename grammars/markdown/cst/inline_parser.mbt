@@ -1,7 +1,5 @@
 ///|
-fn emit_current_token(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn emit_current_token(ctx : Ctx) -> Unit {
   ctx.bump(@seam.FromRawKind::from_raw(ctx.peek().to_raw()))
 }
 
@@ -408,7 +406,7 @@ fn inline_analysis_token_kind(
 /// it can only become a link or reference opener if a later `RightBracket`
 /// appears, which forces backtracking to the indexed pass.
 fn inline_token_is_plain_text(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   token : @token.Token,
   policy : InlineParsePolicy,
 ) -> Bool {
@@ -425,7 +423,7 @@ fn inline_token_is_plain_text(
 
 ///|
 fn try_parse_plain_inline_container(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   policy : InlineParsePolicy,
   continue_line : () -> Bool,
 ) -> Bool {
@@ -452,7 +450,7 @@ fn try_parse_plain_inline_container(
 
 ///|
 fn collect_inline_analysis_tokens(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   policy : InlineParsePolicy,
   continue_line : () -> Bool,
 ) -> Array[InlineAnalysisToken] {
@@ -1400,7 +1398,7 @@ fn delimiter_token_matches_marker(
 
 ///|
 fn emit_planned_delimiter_range(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   range : @delimiter.DelimiterSourceRange,
   kind : @syntax.SyntaxKind,
   marker : @delimiter.EmphasisDelimiterMarker?,
@@ -1454,7 +1452,7 @@ fn advance_delimiter_cursor_past(
 
 ///|
 fn try_emit_planned_delimiter(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   policy : InlineParsePolicy,
   delimiters : CodeSpanDelimiterIndex,
   links : InlineLinkDelimiterIndex,
@@ -1625,12 +1623,12 @@ priv enum ContinuationDecision[T] {
 /// checkpoint; external state, I/O, and non-checkpointed configuration are
 /// outside this contract.
 priv trait InlineContinuationAction {
-  fn apply(Self, @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> Unit
+  fn apply(Self, Ctx) -> Unit
 }
 
 ///|
 fn[T : InlineContinuationAction] continuation_step(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   decide : () -> ContinuationDecision[T],
 ) -> () -> Bool {
   () => {
@@ -1646,7 +1644,7 @@ fn[T : InlineContinuationAction] continuation_step(
 
 ///|
 fn parse_indexed_inline_container_with_continue_line(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   policy : InlineParsePolicy,
   continue_line : () -> Bool,
 ) -> Unit {
@@ -1687,7 +1685,7 @@ fn parse_indexed_inline_container_with_continue_line(
 
 ///|
 fn[T : InlineContinuationAction] parse_indexed_inline_container(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   policy : InlineParsePolicy,
   decide : () -> ContinuationDecision[T],
 ) -> Unit {
@@ -1697,7 +1695,7 @@ fn[T : InlineContinuationAction] parse_indexed_inline_container(
 
 ///|
 fn parse_indexed_inline_container_without_continuation(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   policy : InlineParsePolicy,
 ) -> Unit {
   parse_indexed_inline_container_with_continue_line(ctx, policy, () => false)
@@ -1705,7 +1703,7 @@ fn parse_indexed_inline_container_without_continuation(
 
 ///|
 fn parse_indexed_inline_code(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   delimiters : CodeSpanDelimiterIndex,
   continue_line : () -> Bool,
 ) -> Unit {
@@ -1746,7 +1744,7 @@ fn parse_indexed_inline_code(
 
 ///|
 fn parse_indexed_inline_autolink(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   candidate : InlineAutolinkCandidate,
   continue_line : () -> Bool,
 ) -> Unit {
@@ -1779,7 +1777,7 @@ fn parse_indexed_inline_autolink(
 
 ///|
 fn parse_indexed_inline_angles_in_literal_line(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   policy : InlineParsePolicy,
 ) -> Unit {
   let analysis_tokens = ctx.lookahead(() => {
@@ -1808,7 +1806,7 @@ fn parse_indexed_inline_angles_in_literal_line(
 ///|
 /// Parse a single inline element.
 fn parse_inline(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   policy : InlineParsePolicy,
   delimiters : CodeSpanDelimiterIndex,
   links : InlineLinkDelimiterIndex,
@@ -1864,7 +1862,7 @@ fn parse_inline(
 ///|
 /// Parse link: [text](url)
 fn parse_link(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   policy : InlineParsePolicy,
   delimiters : CodeSpanDelimiterIndex,
   links : InlineLinkDelimiterIndex,

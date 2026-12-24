@@ -3,29 +3,21 @@
 // the ordinary blockquote paragraph and Setext parsing seams.
 
 ///|
+/// Consume one owned quote marker, or nothing at all when the line has none.
 fn consume_current_block_quote_marker(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   ownership : BlockQuotePrefixOwnership,
-) -> (Int32, Int32)? {
+) -> QuoteColumns? {
   if ownership is QuotedListOwned(quote, indent) {
-    return ctx.try_parse(fn() raise @loom.Backtrack {
-      guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
-        is Some(_) else {
-        raise @loom.Backtrack
-      }
-      guard consume_current_block_quote_marker(ctx, ListOwned(indent))
-        is Some(columns) else {
-        raise @loom.Backtrack
-      }
-      columns
+    return try_consume(ctx, () => {
+      guard quote.consume_prefix(ctx) is Some(_) else { return None }
+      consume_current_block_quote_marker(ctx, ListOwned(indent))
     })
   }
   if ctx.peek() is BlockQuoteMarker && !ownership.accepts_marker_indent(0) {
     return None
   }
-  if prefixed_block_quote_marker(ctx, ownership) {
-    ctx.bump(@syntax.IndentationToken)
-  }
+  consume_line_prefix(ctx, prefixed_block_quote_marker(ctx, ownership))
   guard ctx.peek() is BlockQuoteMarker else { return None }
   let columns = current_block_quote_marker_columns(ctx)
   ctx.bump(@syntax.BlockQuoteMarkerToken)
@@ -33,42 +25,26 @@ fn consume_current_block_quote_marker(
 }
 
 ///|
-fn consume_block_quote_marker_count(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+/// Consume as many markers as the line carries, up to `limit`, and count them.
+fn consume_available_block_quote_markers(
+  ctx : Ctx,
   ownership : BlockQuotePrefixOwnership,
-  count : Int32,
-) -> (Int32, Int32)? {
-  let mut content_column = 0
-  let mut marker_end_column = 0
-  for index = 0; index < count; index = index + 1 {
-    let owner = if index == 0 { ownership } else { Root }
-    match consume_current_block_quote_marker(ctx, owner) {
-      Some((next_content_column, next_marker_end_column)) => {
-        content_column = next_content_column
-        marker_end_column = next_marker_end_column
-      }
-      None => return None
-    }
-  }
-  Some((content_column, marker_end_column))
-}
+  limit? : Int32,
+) -> Int32 {
+  for count = 0, owner = ownership
+      limit.map_or(true, limit => count < limit) &&
+     consume_current_block_quote_marker(ctx, owner) is Some(_)
+      count = count + 1, owner = Root {
 
-///|
-fn consume_repeated_nested_block_quote_line_prefix(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
-) -> (Int32, Int32)? {
-  if ctx.peek() is Newline {
-    ctx.bump(@syntax.NewlineToken)
+  } nobreak {
+    count
   }
-  consume_block_quote_marker_count(ctx, ownership, depth)
 }
 
 ///|
 fn repeated_nested_block_quote_paragraph_starts(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  columns : (Int32, Int32),
+  ctx : Ctx,
+  columns : QuoteColumns,
 ) -> Bool {
   // At a block start, every ordered marker can open a list; the paragraph
   // interruption rule (start=1) does not apply. Indented code is also a block.
@@ -83,105 +59,62 @@ fn repeated_nested_block_quote_paragraph_starts(
     return false
   }
   !current_line_is_link_reference_definition(ctx) &&
-  !token_is_inline_end(ctx.peek(), InlineParsePolicy::paragraph())
+  !token_is_inline_end(ctx.peek(), Paragraph)
 }
 
 ///|
 fn next_repeated_nested_block_quote_depth(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   ownership : BlockQuotePrefixOwnership,
 ) -> Int32 {
   ctx.lookahead(() => {
-    match ctx.peek() {
-      Newline => ctx.bump(@syntax.NewlineToken)
-      BlankLine => ctx.bump(@syntax.BlankLineToken)
-      _ => ()
-    }
-    let mut depth = 0
-    while consume_current_block_quote_marker(
-            ctx,
-            if depth == 0 {
-              ownership
-            } else {
-              Root
-            },
-          )
-          is Some(_) {
-      depth += 1
-    }
-    depth
+    consume_line_break(ctx)
+    consume_available_block_quote_markers(ctx, ownership)
   })
 }
 
 ///|
-fn repeated_nested_block_quote_depth(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  prefix : LinePrefix?,
-) -> Int32? {
-  ctx.lookahead(() => {
-    match prefix {
-      Some(_) => ctx.bump(@syntax.IndentationToken)
-      None => ()
-    }
-    let mut depth = 0
-    while consume_current_block_quote_marker(ctx, Root) is Some(_) {
-      depth += 1
-    }
-    if depth > 1 {
-      Some(depth)
-    } else {
-      None
-    }
-  })
+fn consume_line_break(ctx : Ctx) -> Unit {
+  match ctx.peek() {
+    Newline => ctx.bump(@syntax.NewlineToken)
+    BlankLine => ctx.bump(@syntax.BlankLineToken)
+    _ => ()
+  }
 }
 
 ///|
 priv enum RepeatedNestedBlockQuoteContinuation {
-  ContinueNestedMarkers(BlockQuotePrefixOwnership, Int32)
+  ContinueNestedMarkers(BlockQuoteLineContext)
   ContinueExistingQuote(BlockContinuationAction)
 }
 
 ///|
 fn repeated_nested_block_quote_paragraph_continuation(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
+  ctx : Ctx,
+  quote : BlockQuoteLineContext,
 ) -> ContinuationDecision[RepeatedNestedBlockQuoteContinuation] {
   // An enclosing quote can be explicit while the item's inner quote is lazy.
   // Its marker belongs to the outer container, not to a new root quote.
-  if ownership is QuotedListOwned(quote, _) &&
+  if quote.ownership is QuotedListOwned(outer, _) &&
     ctx.lookahead(() => {
       guard ctx.peek() is Newline else { return false }
       ctx.bump(@syntax.NewlineToken)
-      guard consume_block_quote_marker_count(ctx, quote.ownership, quote.depth)
-        is Some(_) else {
-        return false
-      }
-      if ctx.peek() is Indentation(_) {
-        ctx.bump(@syntax.IndentationToken)
-      }
+      guard outer.consume_prefix(ctx) is Some(_) else { return false }
+      consume_line_prefix(ctx, ctx.peek() is Indentation(_))
       token_continues_paragraph_after_softbreak(ctx.peek())
     }) {
-    return Continue(ContinueNestedMarkers(quote.ownership, quote.depth))
+    return Continue(ContinueNestedMarkers(outer))
   }
   let nested_marker_count = ctx.lookahead(() => {
     guard ctx.peek() is Newline else { return None }
     ctx.bump(@syntax.NewlineToken)
     let marked = ctx.peek() is BlockQuoteMarker ||
       (ctx.peek() is Indentation(_) && ctx.peek_ahead(1) is BlockQuoteMarker)
-    let mut count = 0
-    while count < depth &&
-          consume_current_block_quote_marker(
-            ctx,
-            if count == 0 {
-              ownership
-            } else {
-              Root
-            },
-          )
-          is Some(_) {
-      count += 1
-    }
+    let count = consume_available_block_quote_markers(
+      ctx,
+      quote.ownership,
+      limit=quote.depth,
+    )
     if count == 0 && marked {
       Some(0)
     } else if count > 0 && token_continues_paragraph_after_softbreak(ctx.peek()) {
@@ -192,7 +125,7 @@ fn repeated_nested_block_quote_paragraph_continuation(
   })
   match nested_marker_count {
     Some(0) => Stop
-    Some(count) => Continue(ContinueNestedMarkers(ownership, count))
+    Some(count) => Continue(ContinueNestedMarkers({ ..quote, depth: count, }))
     None =>
       match decide_block_quote_paragraph_continuation(ctx) {
         Continue(action) => Continue(ContinueExistingQuote(action))
@@ -207,11 +140,9 @@ impl InlineContinuationAction for RepeatedNestedBlockQuoteContinuation with fn a
   ctx,
 ) {
   match self {
-    ContinueNestedMarkers(ownership, depth) => {
-      guard consume_repeated_nested_block_quote_line_prefix(
-          ctx, ownership, depth,
-        )
-        is Some(_) else {
+    ContinueNestedMarkers(quote) => {
+      consume_newline(ctx)
+      guard quote.consume_prefix(ctx) is Some(_) else {
         abort(
           "nested blockquote continuation marker run changed after lookahead",
         )
@@ -223,230 +154,118 @@ impl InlineContinuationAction for RepeatedNestedBlockQuoteContinuation with fn a
 }
 
 ///|
-fn repeated_nested_block_quote_decider(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
-) -> () -> ContinuationDecision[RepeatedNestedBlockQuoteContinuation] {
-  () => {
-    repeated_nested_block_quote_paragraph_continuation(ctx, ownership, depth)
-  }
-}
-
-///|
 fn parse_repeated_nested_block_quote_paragraph(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
+  ctx : Ctx,
+  quote : BlockQuoteLineContext,
 ) -> Unit {
-  parse_block_quote_paragraph_with_continuation(
-    ctx,
-    repeated_nested_block_quote_decider(ctx, ownership, depth),
-  )
+  parse_paragraph_node(ctx, () => {
+    repeated_nested_block_quote_paragraph_continuation(ctx, quote)
+  })
 }
 
 ///|
-fn repeated_nested_block_quote_setext_underline_depth(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
-) -> Int32? {
-  ctx.lookahead(() => {
+/// Consume the line break and quote prefix in front of a Setext underline.
+fn try_consume_nested_setext_underline_prefix(
+  ctx : Ctx,
+  quote : BlockQuoteLineContext,
+) -> Bool {
+  try_consume(ctx, () => {
     guard ctx.peek() is Newline else { return None }
-    guard consume_repeated_nested_block_quote_line_prefix(ctx, ownership, depth)
-      is Some(_) else {
-      return None
-    }
+    ctx.bump(@syntax.NewlineToken)
+    guard quote.consume_prefix(ctx) is Some(_) else { return None }
     setext_underline_depth_at_current_line(
       ctx,
       allow_list_marker=true,
       min_indent=0,
     )
   })
+  is Some(_)
 }
 
 ///|
 fn repeated_nested_block_quote_starts_setext_heading(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
+  ctx : Ctx,
+  quote : BlockQuoteLineContext,
 ) -> Bool {
   ctx.lookahead(() => {
-    parse_indexed_inline_container_without_continuation(
-      ctx,
-      InlineParsePolicy::paragraph(),
-    )
-    repeated_nested_block_quote_setext_underline_depth(ctx, ownership, depth)
-    is Some(_)
+    parse_indexed_inline_container_without_continuation(ctx, Paragraph)
+    try_consume_nested_setext_underline_prefix(ctx, quote)
   })
 }
 
 ///|
-fn consume_repeated_nested_block_quote_setext_underline(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
-) -> Unit {
-  guard consume_repeated_nested_block_quote_line_prefix(ctx, ownership, depth)
-    is Some(_) else {
-    abort("nested blockquote setext prefix changed after lookahead")
-  }
-  emit_setext_underline_line(ctx)
-}
-
-///|
 fn try_parse_repeated_nested_block_quote_setext_heading(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
+  ctx : Ctx,
+  quote : BlockQuoteLineContext,
 ) -> Bool {
-  try_parse_block_quote_setext_heading_with_continuation(
+  try_parse_setext_heading_node(
     ctx,
-    repeated_nested_block_quote_decider(ctx, ownership, depth),
-    () => {
-      repeated_nested_block_quote_setext_underline_depth(ctx, ownership, depth)
-    },
-    () => {
-      consume_repeated_nested_block_quote_setext_underline(
-        ctx, ownership, depth,
-      )
-    },
+    Paragraph,
+    () => repeated_nested_block_quote_paragraph_continuation(ctx, quote),
+    () => try_consume_nested_setext_underline_prefix(ctx, quote),
   )
 }
 
 ///|
 fn parse_repeated_nested_block_quote_block(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
-  content_column : Int32,
-  marker_end_column : Int32,
+  ctx : Ctx,
+  quote : BlockQuoteLineContext,
+  columns : QuoteColumns,
 ) -> Unit {
-  ctx.with_reuse_scope(
-    block_quote_content_reuse_scope(content_column, marker_end_column, depth),
-    fn() {
-      if repeated_nested_block_quote_paragraph_starts(
-          ctx,
-          (content_column, marker_end_column),
-        ) {
-        if !repeated_nested_block_quote_starts_setext_heading(
-            ctx, ownership, depth,
-          ) ||
-          !try_parse_repeated_nested_block_quote_setext_heading(
-            ctx, ownership, depth,
-          ) {
-          parse_repeated_nested_block_quote_paragraph(ctx, ownership, depth)
-        }
-      } else {
-        parse_block_quote_after_marker(
-          ctx, content_column, marker_end_column, ownership, depth,
-        )
-      }
-    },
-  )
+  ctx.with_reuse_scope(block_quote_content_reuse_scope(columns, quote.depth), fn() {
+    if !repeated_nested_block_quote_paragraph_starts(ctx, columns) {
+      parse_block_quote_after_marker(ctx, columns, quote)
+    } else if !repeated_nested_block_quote_starts_setext_heading(ctx, quote) ||
+      !try_parse_repeated_nested_block_quote_setext_heading(ctx, quote) {
+      parse_repeated_nested_block_quote_paragraph(ctx, quote)
+    }
+  })
 }
 
 ///|
+/// Parse the quote at `level`, whose current line carries `target_depth`
+/// markers, and return the depth of the line that follows it.
 fn parse_nested_block_quote_level(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   ownership : BlockQuotePrefixOwnership,
   level : Int32,
   target_depth : Int32,
-  prefix : LinePrefix?,
+  prefixed : Bool,
 ) -> Int32 {
+  let quote = BlockQuoteLineContext::{ ownership, depth: level, }
   let _ = ctx.node(@syntax.BlockQuoteNode, fn() {
-    if level == 1 {
-      match prefix {
-        Some(_) => ctx.bump(@syntax.IndentationToken)
-        None => ()
+    consume_line_prefix(ctx, prefixed)
+    let mut marker = consume_current_block_quote_marker(ctx, Root)
+    let mut depth = target_depth
+    while true {
+      guard marker is Some(columns) else {
+        abort("nested blockquote marker depth changed after lookahead")
       }
-    }
-    guard consume_current_block_quote_marker(ctx, Root)
-      is Some((content_column, marker_end_column)) else {
-      abort("nested blockquote marker depth changed after lookahead")
-    }
-    let mut next_depth = if level < target_depth {
-      parse_nested_block_quote_level(
-        ctx,
-        ownership,
-        level + 1,
-        target_depth,
-        None,
-      )
-    } else {
-      parse_repeated_nested_block_quote_block(
-        ctx, ownership, level, content_column, marker_end_column,
-      )
-      next_repeated_nested_block_quote_depth(ctx, ownership)
-    }
-    while next_depth >= level {
-      match ctx.peek() {
-        Newline => ctx.bump(@syntax.NewlineToken)
-        BlankLine => ctx.bump(@syntax.BlankLineToken)
-        _ => ()
-      }
-      let mut next_content_column = 0
-      let mut next_marker_end_column = 0
-      for marker_index = 0
-          marker_index < level
-          marker_index = marker_index + 1 {
-        match
-          consume_current_block_quote_marker(
-            ctx,
-            if marker_index == 0 {
-              ownership
-            } else {
-              Root
-            },
-          ) {
-          Some((line_content_column, line_marker_end_column)) => {
-            next_content_column = line_content_column
-            next_marker_end_column = line_marker_end_column
-          }
-          None => abort("nested blockquote depth changed after lookahead")
-        }
-      }
-      if next_depth > level {
-        next_depth = parse_nested_block_quote_level(
-          ctx,
-          ownership,
-          level + 1,
-          next_depth,
-          None,
-        )
+      depth = if depth > level {
+        parse_nested_block_quote_level(ctx, ownership, level + 1, depth, false)
       } else {
-        parse_repeated_nested_block_quote_block(
-          ctx, ownership, level, next_content_column, next_marker_end_column,
-        )
-        next_depth = next_repeated_nested_block_quote_depth(ctx, ownership)
+        parse_repeated_nested_block_quote_block(ctx, quote, columns)
+        next_repeated_nested_block_quote_depth(ctx, ownership)
       }
+      guard depth >= level else { break }
+      consume_line_break(ctx)
+      marker = quote.consume_prefix(ctx)
     }
-    ignore(next_depth)
   })
   next_repeated_nested_block_quote_depth(ctx, ownership)
 }
 
 ///|
-fn parse_repeated_nested_block_quote(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  ownership : BlockQuotePrefixOwnership,
-  depth : Int32,
-  prefix : LinePrefix?,
-) -> Unit {
-  let _ = parse_nested_block_quote_level(ctx, ownership, 1, depth, prefix)
-}
-
-///|
 fn try_parse_repeated_nested_block_quote(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  prefix : LinePrefix?,
+  ctx : Ctx,
   ownership : BlockQuotePrefixOwnership,
+  prefixed~ : Bool,
 ) -> Bool {
-  match repeated_nested_block_quote_depth(ctx, prefix) {
-    Some(depth) => {
-      parse_repeated_nested_block_quote(ctx, ownership, depth, prefix)
-      true
-    }
-    None => false
-  }
+  let depth = ctx.lookahead(() => {
+    consume_line_prefix(ctx, prefixed)
+    consume_available_block_quote_markers(ctx, Root)
+  })
+  guard depth > 1 else { return false }
+  ignore(parse_nested_block_quote_level(ctx, ownership, 1, depth, prefixed))
+  true
 }

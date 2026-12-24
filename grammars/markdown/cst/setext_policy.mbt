@@ -13,16 +13,14 @@ fn text_has_min_leading_spaces(text : StringView, min_indent : Int32) -> Bool {
 
 ///|
 fn current_token_text_has_min_leading_spaces(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   min_indent : Int32,
 ) -> Bool {
   text_has_min_leading_spaces(ctx.current_text(), min_indent)
 }
 
 ///|
-fn setext_list_marker_line_ends_after_marker(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Bool {
+fn setext_list_marker_line_ends_after_marker(ctx : Ctx) -> Bool {
   match ctx.peek_ahead(1) {
     Newline | BlankLine | EOF => true
     Text(text) if !@line_metrics.has_non_blank_inline_content(text) =>
@@ -34,9 +32,7 @@ fn setext_list_marker_line_ends_after_marker(
 }
 
 ///|
-fn setext_text_run_ends_line(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Bool {
+fn setext_text_run_ends_line(ctx : Ctx) -> Bool {
   for i = 1 {
     match ctx.peek_ahead(i) {
       Newline | BlankLine | EOF => break true
@@ -49,7 +45,7 @@ fn setext_text_run_ends_line(
 
 ///|
 fn setext_underline_depth_at_current_line(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   allow_list_marker~ : Bool,
   min_indent~ : Int32,
 ) -> Int32? {
@@ -71,7 +67,7 @@ fn setext_underline_depth_at_current_line(
 
 ///|
 fn setext_underline_depth_after_newline(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   allow_list_marker~ : Bool,
   min_indent~ : Int32,
 ) -> Int32? {
@@ -102,9 +98,7 @@ fn setext_underline_depth_after_newline(
 }
 
 ///|
-fn quoted_setext_underline_depth_after_newline(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Int32? {
+fn quoted_setext_underline_depth_after_newline(ctx : Ctx) -> Int32? {
   ctx.lookahead(() => {
     ctx.bump(@syntax.NewlineToken)
     match ctx.peek() {

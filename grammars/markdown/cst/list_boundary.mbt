@@ -1,156 +1,110 @@
 ///|
-/// Shared unordered-list boundary model for the current narrow CommonMark slice.
+/// Opening-marker metadata of a list. It is the single source of every
+/// difference between bullet and ordered lists: which markers continue the
+/// list, which CST kinds it emits, and which markers interrupt its items.
 ///
 /// The boundary-bearing value is explicit marker metadata, not raw token text:
-/// a list can continue only when the next list marker has the same metadata as
-/// the opening marker. The full parser may also continue across blank-line runs
-/// when the following marker still matches; block reparse intentionally applies
-/// the same marker rule inside a stricter single-node replacement window and may
-/// decline blank-line/container-widening edits so the normal incremental path can
+/// a list can continue only when the next list marker matches the opening
+/// marker. The full parser may also continue across blank-line runs when the
+/// following marker still matches; block reparse intentionally applies the same
+/// marker rule inside a stricter single-node replacement window and may decline
+/// blank-line/container-widening edits so the normal incremental path can
 /// reparse the affected region.
-fn current_unordered_list_marker(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> @token.UnorderedListMarker? {
+priv enum ListKind {
+  Unordered(@token.UnorderedListMarker)
+  Ordered(@token.OrderedListMarker)
+}
+
+///|
+/// The item number does not split a CommonMark ordered list; only the opening
+/// marker supplies `start`, so ordered markers match by delimiter alone.
+fn ListKind::continues_with(self : ListKind, next : ListKind) -> Bool {
+  match (self, next) {
+    (Unordered(opening), Unordered(marker)) => opening == marker
+    (Ordered(opening), Ordered(marker)) =>
+      opening.delimiter() == marker.delimiter()
+    _ => false
+  }
+}
+
+///|
+fn ListKind::node_kind(self : ListKind) -> @syntax.SyntaxKind {
+  match self {
+    Unordered(_) => @syntax.UnorderedListNode
+    Ordered(_) => @syntax.OrderedListNode
+  }
+}
+
+///|
+fn ListKind::marker_token(self : ListKind) -> @syntax.SyntaxKind {
+  match self {
+    Unordered(_) => @syntax.ListMarkerToken
+    Ordered(_) => @syntax.OrderedListMarkerToken
+  }
+}
+
+///|
+/// The kind of list the current line's marker, optionally indented, opens.
+fn current_list_kind(ctx : Ctx) -> ListKind? {
   match ctx.peek() {
     ListMarker =>
-      @token.UnorderedListMarker::from_text(ctx.current_text().to_owned())
+      @token.UnorderedListMarker::from_text(ctx.current_text().to_owned()).map(marker => {
+        Unordered(marker)
+      })
+    OrderedListMarker(marker) => Some(Ordered(marker))
     Indentation(_) =>
       ctx.lookahead(() => {
         ctx.bump(@syntax.IndentationToken)
-        current_unordered_list_marker(ctx)
+        current_list_kind(ctx)
       })
     _ => None
   }
 }
 
 ///|
-/// Returns true when the current token is a list marker with the same explicit
-/// marker metadata as the list's opening marker.
-fn list_marker_matches(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  opening_marker : @token.UnorderedListMarker,
-) -> Bool {
-  current_unordered_list_marker(ctx) == Some(opening_marker)
+/// A marker belongs to a container only within three columns of its content.
+fn in_marker_band(indent : Int32?, min_indent : Int32) -> Bool {
+  indent is Some(indent) && indent >= min_indent && indent <= min_indent + 3
 }
 
 ///|
-fn current_list_marker_indent(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Int32? {
+fn current_list_marker_indent(ctx : Ctx) -> Int32? {
   match ctx.peek() {
-    Indentation(_) => Some(current_token_leading_indent(ctx))
-    ListMarker | OrderedListMarker(_) =>
-      Some(@line_metrics.count_leading_indent(ctx.current_text()))
+    Indentation(_) | ListMarker | OrderedListMarker(_) =>
+      Some(current_token_leading_indent(ctx))
     _ => None
   }
 }
 
 ///|
-fn list_marker_matches_at_min_indent(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  opening_marker : @token.UnorderedListMarker,
-  min_indent : Int32,
-) -> Bool {
-  list_marker_matches(ctx, opening_marker) &&
-  current_list_marker_indent(ctx).map_or(false, indent => indent >= min_indent)
+/// True when the current line's marker is another item of the `kind` list.
+fn at_list_item(ctx : Ctx, kind : ListKind, min_indent : Int32) -> Bool {
+  current_list_kind(ctx) is Some(next) &&
+  kind.continues_with(next) &&
+  in_marker_band(current_list_marker_indent(ctx), min_indent)
 }
 
 ///|
-fn current_ordered_list_marker(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> @token.OrderedListMarker? {
-  match ctx.peek() {
-    OrderedListMarker(marker) => Some(marker)
-    Indentation(_) =>
-      ctx.lookahead(() => {
-        ctx.bump(@syntax.IndentationToken)
-        current_ordered_list_marker(ctx)
-      })
-    _ => None
-  }
-}
-
-///|
-/// Returns true when the current token is an ordered-list marker with the same
-/// delimiter as the list's opening marker. The item number itself does not
-/// split a CommonMark ordered list; only the opening marker supplies `start`.
-fn ordered_list_marker_matches(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  opening_marker : @token.OrderedListMarker,
-) -> Bool {
-  current_ordered_list_marker(ctx).map_or(false, marker => {
-    marker.delimiter() == opening_marker.delimiter()
-  })
-}
-
-///|
-fn ordered_list_marker_matches_at_min_indent(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  opening_marker : @token.OrderedListMarker,
-  min_indent : Int32,
-) -> Bool {
-  ordered_list_marker_matches(ctx, opening_marker) &&
-  current_list_marker_indent(ctx).map_or(false, indent => indent >= min_indent)
-}
-
-///|
-fn blank_line_run_is_followed_by_marker_matching(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  matches_marker : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> Bool,
-) -> Bool {
-  guard ctx.peek() is BlankLine else { return false }
-  ctx.lookahead(() => {
-    while ctx.peek() is BlankLine {
-      ctx.bump(@syntax.BlankLineToken)
-    }
-    matches_marker(ctx)
-  })
-}
-
-///|
-/// Returns true when a run of blank lines is followed by another list item with
-/// the same marker metadata as the list's opening marker.
-fn blank_line_run_is_followed_by_matching_list_marker_at_min_indent(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  opening_marker : @token.UnorderedListMarker,
-  min_indent : Int32,
-) -> Bool {
-  blank_line_run_is_followed_by_marker_matching(ctx, ctx => {
-    list_marker_matches_at_min_indent(ctx, opening_marker, min_indent) &&
-    current_list_marker_indent(ctx).map_or(false, indent => {
-      indent <= min_indent + 3
-    })
-  })
-}
-
-///|
-fn blank_line_run_is_followed_by_matching_ordered_list_marker_at_min_indent(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  opening_marker : @token.OrderedListMarker,
-  min_indent : Int32,
-) -> Bool {
-  blank_line_run_is_followed_by_marker_matching(ctx, ctx => {
-    ordered_list_marker_matches_at_min_indent(ctx, opening_marker, min_indent) &&
-    current_list_marker_indent(ctx).map_or(false, indent => {
-      indent <= min_indent + 3
-    })
-  })
-}
-
-///|
-fn consume_ordered_list_item_separator_at_min_indent(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  opening_marker : @token.OrderedListMarker,
+/// Consume the separator after a list item, including blank-line separators
+/// that keep the following matching marker in the same loose list.
+fn consume_list_item_separator(
+  ctx : Ctx,
+  kind : ListKind,
   min_indent : Int32,
 ) -> Unit {
   if ctx.peek() is Newline {
     ctx.bump(@syntax.NewlineToken)
   }
-  if blank_line_run_is_followed_by_matching_ordered_list_marker_at_min_indent(
-      ctx, opening_marker, min_indent,
-    ) {
+  let consume_blank_lines = () => {
     while ctx.peek() is BlankLine {
       ctx.bump(@syntax.BlankLineToken)
     }
+  }
+  if ctx.peek() is BlankLine &&
+    ctx.lookahead(() => {
+      consume_blank_lines()
+      at_list_item(ctx, kind, min_indent)
+    }) {
+    consume_blank_lines()
   }
 }

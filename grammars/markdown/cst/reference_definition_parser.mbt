@@ -1,6 +1,6 @@
 ///|
 fn current_reference_definition_scan(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
 ) -> @link_syntax.ReferenceDefinitionScanOutcome {
   ctx.lookahead(fn() {
     let texts : Array[StringView] = []
@@ -22,7 +22,7 @@ fn current_reference_definition_scan(
 
 ///|
 fn current_link_reference_definition(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
 ) -> @link_syntax.LinkReferenceDefinitionMatch? {
   let possible_opener = match ctx.peek() {
     LeftBracket => true
@@ -38,15 +38,13 @@ fn current_link_reference_definition(
 }
 
 ///|
-fn current_line_is_link_reference_definition(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Bool {
+fn current_line_is_link_reference_definition(ctx : Ctx) -> Bool {
   current_link_reference_definition(ctx) is Some(_)
 }
 
 ///|
 fn current_line_has_invalid_reference_definition_angle_destination(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
 ) -> Bool {
   let possible_opener = match ctx.peek() {
     LeftBracket => true
@@ -59,9 +57,7 @@ fn current_line_has_invalid_reference_definition_angle_destination(
 }
 
 ///|
-fn parse_link_reference_definition(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_link_reference_definition(ctx : Ctx) -> Unit {
   guard current_link_reference_definition(ctx) is Some(definition) else {
     abort("reference-definition parser requires a complete definition")
   }
@@ -89,14 +85,11 @@ fn parse_link_reference_definition(
 /// ownership emits its tokens literally so inline recovery cannot reinterpret
 /// the candidate.
 fn parse_invalid_reference_definition_angle_destination_paragraph(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
 ) -> Unit {
   let _ = ctx.node(@syntax.ParagraphNode, fn() {
-    parse_indexed_inline_angles_in_literal_line(
-      ctx,
-      InlineParsePolicy::paragraph(),
-    )
-    parse_indexed_inline_container(ctx, InlineParsePolicy::paragraph(), () => {
+    parse_indexed_inline_angles_in_literal_line(ctx, Paragraph)
+    parse_indexed_inline_container(ctx, Paragraph, () => {
       decide_root_paragraph_continuation(ctx)
     })
     if ctx.peek() is Newline {

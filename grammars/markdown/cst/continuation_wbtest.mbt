@@ -214,14 +214,13 @@ fn assert_root_setext_candidate_is_complete(
   prefixed : Bool,
 ) -> Unit {
   let source_id = @diagnostic.SourceId("markdown-root-setext-candidate-parity")
-  let prefix = current_line_prefix(prefixed)
   let mut candidate = false
   let mut parsed = false
   run_with_continuation_context(source_id, source, fn(ctx) {
-    candidate = root_paragraph_has_setext_candidate(ctx, prefix)
+    candidate = SetextCandidate::root(ctx, prefixed~).is_plausible(ctx)
   })
   run_with_continuation_context(source_id, source, fn(ctx) {
-    parsed = try_parse_setext_heading(ctx, prefix)
+    parsed = SetextCandidate::root(ctx, prefixed~).try_parse(ctx)
   })
   guard !parsed || candidate else {
     abort("root Setext candidate scan rejected a valid heading")
@@ -250,17 +249,15 @@ fn assert_list_item_setext_candidate_is_complete(source : String) -> Unit {
   let mut candidate = false
   let mut parsed = false
   run_with_list_item_setext_body_context(source_id, source, fn(ctx, indent) {
-    candidate = list_item_has_setext_candidate(
+    candidate = SetextCandidate::list_item(
       ctx,
       indent,
       allow_ordered_marker=true,
-    )
+    ).is_plausible(ctx)
   })
   run_with_list_item_setext_body_context(source_id, source, fn(ctx, indent) {
-    parsed = try_parse_list_item_setext_heading(
+    parsed = SetextCandidate::list_item(ctx, indent, allow_ordered_marker=true).try_parse(
       ctx,
-      indent,
-      allow_ordered_marker=true,
     )
   })
   guard !parsed || candidate else {
