@@ -51,51 +51,31 @@ pub fn plan_rename(
   new_name : String,
 ) -> RenamePlan {
   let (defs, calls, enclosing) = pipeline.facts()
-  match locate_target(defs, syntax, offset) {
-    None =>
-      RenamePlan::{
-        target: None,
-        edits: [],
-        diagnostics: [make_no_target_diagnostic(offset)],
-      }
-    Some(target) =>
-      if new_name == target.name {
-        RenamePlan::{
-          target: Some(target),
-          edits: [],
-          diagnostics: [make_no_op_diagnostic()],
-        }
-      } else {
-        let edits = compute_edits(
-          target, defs, calls, enclosing, syntax, new_name,
-        )
-        let diagnostics : Array[@diagnostic.Diagnostic] = []
-        match
-          check_sibling_collision(source_id, target, new_name, defs, syntax) {
-          Some(d) => diagnostics.push(d)
-          None => ()
-        }
-        match
-          check_forward_capture(
-            source_id, target, new_name, defs, calls, enclosing, syntax,
-          ) {
-          Some(d) => diagnostics.push(d)
-          None => ()
-        }
-        match
-          check_converse_capture(
-            source_id, target, new_name, calls, enclosing, syntax,
-          ) {
-          Some(d) => diagnostics.push(d)
-          None => ()
-        }
-        match
-          check_shadow(source_id, target, new_name, defs, enclosing, syntax) {
-          Some(d) => diagnostics.push(d)
-          None => ()
-        }
-        RenamePlan::{ target: Some(target), edits, diagnostics, }
-      }
+  let target = locate_target(defs, syntax, offset)
+  guard target is Some(def) else {
+    return {
+      target,
+      edits: [],
+      diagnostics: [make_no_target_diagnostic(offset)],
+    }
+  }
+  guard new_name != def.name else {
+    return { target, edits: [], diagnostics: [make_no_op_diagnostic()], }
+  }
+  let conflicts = [
+    check_sibling_collision(source_id, def, new_name, defs, syntax),
+    check_forward_capture(
+      source_id, def, new_name, defs, calls, enclosing, syntax,
+    ),
+    check_converse_capture(source_id, def, new_name, calls, enclosing, syntax),
+    check_shadow(source_id, def, new_name, defs, enclosing, syntax),
+  ]
+  {
+    target,
+    edits: compute_edits(def, defs, calls, enclosing, syntax, new_name),
+    diagnostics: [
+      for conflict in conflicts if conflict is Some(d) => d
+    ],
   }
 }
 
@@ -108,125 +88,79 @@ fn compute_edits(
   syntax : @seam.SyntaxNode,
   new_name : String,
 ) -> Array[TextEdit] {
-  let edits : Array[TextEdit] = []
+  let edit = (start, end) => TextEdit::{ start, end, new_text: new_name, }
   let (name_start, name_end) = name_range_of(target, syntax)
-  edits.push(TextEdit::{ start: name_start, end: name_end, new_text: new_name, })
+  let edits = [edit(name_start, name_end)]
   for c in calls {
-    if c.callee == target.name {
-      let (call_start, call_end) = call_name_range_of(c, syntax)
-      if call_resolves_to_target(target, defs, enclosing, syntax, c, call_start) {
-        edits.push(TextEdit::{
-          start: call_start,
-          end: call_end,
-          new_text: new_name,
-        })
-      }
+    guard c.callee == target.name else { continue }
+    let (start, end) = call_name_range_of(c, syntax)
+    if resolve_binding_at(
+        start,
+        d => d.name == target.name,
+        defs,
+        enclosing,
+        syntax,
+      ) ==
+      Some(target) {
+      edits.push(edit(start, end))
     }
   }
   edits
 }
 
 ///|
-fn call_resolves_to_target(
-  target : @callers.Def,
+/// The binding that a reference at `offset` sees among the defs `matches`
+/// accepts. A rename asks the same question twice: with the current names, and
+/// with the target already renamed.
+fn resolve_binding_at(
+  offset : Int32,
+  matches : (@callers.Def) -> Bool,
   defs : Array[@callers.Def],
   enclosing : Array[(@callers.ScopeId, @callers.ScopeId)],
   syntax : @seam.SyntaxNode,
-  call : @callers.Call,
-  call_start : Int32,
-) -> Bool {
-  if call.callee != target.name {
-    return false
-  }
-  match resolve_call_binding(defs, enclosing, syntax, call.callee, call_start) {
-    Some(d) => d == target
-    None => false
-  }
-}
-
-///|
-fn resolve_call_binding(
-  defs : Array[@callers.Def],
-  enclosing : Array[(@callers.ScopeId, @callers.ScopeId)],
-  syntax : @seam.SyntaxNode,
-  name : String,
-  call_start : Int32,
 ) -> @callers.Def? {
-  let lexical_scope = lexical_scope_at(defs, enclosing, call_start)
-  let visited : @hashset.HashSet[@callers.ScopeId] = @hashset.HashSet([])
   resolve_binding_from(
-    lexical_scope, name, defs, enclosing, syntax, call_start, visited,
+    lexical_scope_at(defs, enclosing, offset),
+    matches,
+    defs,
+    enclosing,
+    syntax,
+    offset,
   )
 }
 
 ///|
+/// Search outwards from `scope`. In each scope the last let completed before
+/// `offset` hides the binding the scope itself introduces.
 fn resolve_binding_from(
   scope : @callers.ScopeId,
-  name : String,
+  matches : (@callers.Def) -> Bool,
   defs : Array[@callers.Def],
   enclosing : Array[(@callers.ScopeId, @callers.ScopeId)],
   syntax : @seam.SyntaxNode,
-  call_start : Int32,
-  visited : @hashset.HashSet[@callers.ScopeId],
+  offset : Int32,
 ) -> @callers.Def? {
-  if visited.contains(scope) {
-    return None
-  }
-  visited.insert(scope)
-  match nearest_completed_let(scope, name, defs, syntax, call_start) {
-    Some(d) => return Some(d)
-    None => ()
-  }
-  match scope_binding_def(scope, name, defs) {
-    Some(d) => return Some(d)
-    None => ()
-  }
-  match parent_scope_of(scope, enclosing) {
-    Some(parent) =>
-      resolve_binding_from(
-        parent, name, defs, enclosing, syntax, call_start, visited,
-      )
-    None => None
-  }
-}
-
-///|
-fn nearest_completed_let(
-  scope : @callers.ScopeId,
-  name : String,
-  defs : Array[@callers.Def],
-  syntax : @seam.SyntaxNode,
-  call_start : Int32,
-) -> @callers.Def? {
-  let mut winner : @callers.Def? = None
-  let mut winner_end = -1
-  for d in defs {
-    if d.scope == scope &&
-      d.name == name &&
-      !is_scope_binding_def(d) &&
-      let_container_contains(d, syntax, call_start) {
-      if d.end <= call_start && d.end >= winner_end {
-        winner = Some(d)
-        winner_end = d.end
+  let visited = @hashset.HashSet([])
+  for current = Some(scope) {
+    guard current is Some(scope) && !visited.contains(scope) else { break None }
+    visited.insert(scope)
+    let mut completed_let : @callers.Def? = None
+    let mut scope_binding : @callers.Def? = None
+    for d in defs {
+      guard d.scope == scope && matches(d) else { continue }
+      if is_scope_binding_def(d) {
+        scope_binding = Some(d)
+      } else if d.end <= offset &&
+        completed_let.map_or(true, best => d.end >= best.end) &&
+        let_container_contains(d, syntax, offset) {
+        completed_let = Some(d)
       }
     }
-  }
-  winner
-}
-
-///|
-fn scope_binding_def(
-  scope : @callers.ScopeId,
-  name : String,
-  defs : Array[@callers.Def],
-) -> @callers.Def? {
-  let mut winner : @callers.Def? = None
-  for d in defs {
-    if d.scope == scope && d.name == name && is_scope_binding_def(d) {
-      winner = Some(d)
+    match (completed_let, scope_binding) {
+      (Some(found), _) | (None, Some(found)) => break Some(found)
+      (None, None) => continue parent_scope_of(scope, enclosing)
     }
   }
-  winner
 }
 
 ///|
@@ -243,14 +177,10 @@ fn let_container_contains(
   syntax : @seam.SyntaxNode,
   offset : Int32,
 ) -> Bool {
-  match find_def_node(syntax, def) {
-    Some(node) =>
-      match nearest_let_container_range(node) {
-        Some((start, end)) => offset >= start && offset < end
-        None => false
-      }
-    None => false
-  }
+  find_def_node(syntax, def).bind(nearest_let_container_range)
+  is Some((start, end)) &&
+  offset >= start &&
+  offset < end
 }
 
 ///|
@@ -277,76 +207,49 @@ fn find_def_node(
 
 ///|
 fn nearest_let_container_range(node : @seam.SyntaxNode) -> (Int32, Int32)? {
-  let mut current = node.parent()
-  while current is Some(parent) {
-    let kind = @syntax.SyntaxKind::from_raw(parent.kind())
-    if kind == @syntax.SourceFile || kind == @syntax.BlockExpr {
-      return Some((parent.start(), parent.end()))
+  for current = node.parent() {
+    guard current is Some(parent) else { break None }
+    if @syntax.SyntaxKind::from_raw(parent.kind()) is (SourceFile | BlockExpr) {
+      break Some((parent.start(), parent.end()))
     }
-    current = parent.parent()
+    continue parent.parent()
   }
-  None
 }
 
 ///|
+/// The narrowest known scope around `offset`; the first one seen wins a tie.
 fn lexical_scope_at(
   defs : Array[@callers.Def],
   enclosing : Array[(@callers.ScopeId, @callers.ScopeId)],
   offset : Int32,
 ) -> @callers.ScopeId {
   let mut best = @callers.TopScope
-  let mut best_width = 2147483647
-  for d in defs {
-    let (next, width) = consider_scope(d.scope, offset, best, best_width)
-    best = next
-    best_width = width
-  }
-  for edge in enclosing {
-    let (next_child, child_width) = consider_scope(
-      edge.0,
-      offset,
-      best,
-      best_width,
-    )
-    best = next_child
-    best_width = child_width
-    let (next_parent, parent_width) = consider_scope(
-      edge.1,
-      offset,
-      best,
-      best_width,
-    )
-    best = next_parent
-    best_width = parent_width
-  }
-  best
-}
-
-///|
-fn consider_scope(
-  candidate : @callers.ScopeId,
-  offset : Int32,
-  current : @callers.ScopeId,
-  current_width : Int32,
-) -> (@callers.ScopeId, Int32) {
-  match candidate {
-    @callers.TopScope => (current, current_width)
-    @callers.LambdaScope(start, end) => {
-      let width = end - start
-      if offset >= start && offset < end && width < current_width {
-        (candidate, width)
-      } else {
-        (current, current_width)
-      }
+  let consider = (candidate : @callers.ScopeId) => {
+    if candidate is LambdaScope(start, end) &&
+      offset >= start &&
+      offset < end &&
+      (match best {
+        TopScope => true
+        LambdaScope(best_start, best_end) => end - start < best_end - best_start
+      }) {
+      best = candidate
     }
   }
+  for d in defs {
+    consider(d.scope)
+  }
+  for edge in enclosing {
+    consider(edge.0)
+    consider(edge.1)
+  }
+  best
 }
 
 ///|
 fn make_no_target_diagnostic(offset : Int32) -> @diagnostic.Diagnostic {
   @diagnostic.Diagnostic::Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("rename"),
-    severity=severity_error(),
+    severity=Error,
     message="No binding identifier at offset \{offset}",
     code=@diagnostic.DiagnosticCode::DiagnosticCode(
       "rename.no_target_at_offset",
@@ -358,15 +261,10 @@ fn make_no_target_diagnostic(offset : Int32) -> @diagnostic.Diagnostic {
 fn make_no_op_diagnostic() -> @diagnostic.Diagnostic {
   @diagnostic.Diagnostic::Diagnostic(
     origin=@diagnostic.DiagnosticOrigin("rename"),
-    severity=severity_info(),
+    severity=Info,
     message="new_name equals existing name; nothing to do",
     code=@diagnostic.DiagnosticCode::DiagnosticCode("rename.no_op"),
   )
-}
-
-///|
-fn severity_info() -> @diagnostic.DiagnosticSeverity {
-  @diagnostic.DiagnosticSeverity::Info
 }
 
 ///|

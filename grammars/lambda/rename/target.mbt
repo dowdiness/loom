@@ -21,7 +21,7 @@ fn call_name_range_of(
     Some(range) => range
     None =>
       abort(
-        "call_name_range_of: no IdentToken matched call \\{call.callee} in \\{call.start}..\\{call.end}",
+        "call_name_range_of: no IdentToken matched call \{call.callee} in \{call.start}..\{call.end}",
       )
   }
 }
