@@ -1,4 +1,7 @@
 ///|
+type Ctx = @loom.SyntaxContext[Token, SyntaxKind]
+
+///|
 fn is_statement_start(token : Token) -> Bool {
   token == Identifier
 }
@@ -21,7 +24,7 @@ fn is_argument_end(token : Token) -> Bool {
 
 ///|
 fn graph_expect(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
+  ctx : Ctx,
   expected : Token,
   kind : SyntaxKind,
   label : String,
@@ -36,7 +39,7 @@ fn graph_expect(
 }
 
 ///|
-fn parse_value(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_value(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(ValueNode, fn() {
       match ctx.peek() {
@@ -64,7 +67,7 @@ fn parse_value(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 }
 
 ///|
-fn parse_argument(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_argument(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(ArgumentNode, fn() {
       if ctx.peek() == Identifier {
@@ -80,7 +83,7 @@ fn parse_argument(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 }
 
 ///|
-fn parse_arguments(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_arguments(ctx : Ctx) -> Unit {
   let mut need_argument = true
   while ctx.peek() != RParen && ctx.peek() != Newline && ctx.peek() != EOF {
     if need_argument {
@@ -107,7 +110,7 @@ fn parse_arguments(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 }
 
 ///|
-fn parse_call(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_call(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(CallNode, fn() {
       if ctx.peek() == Identifier {
@@ -125,7 +128,7 @@ fn parse_call(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 }
 
 ///|
-fn parse_output(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_output(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(OutputNode, fn() {
       ctx.bump(ArrowToken)
@@ -140,7 +143,7 @@ fn parse_output(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 }
 
 ///|
-fn skip_statement_tail(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn skip_statement_tail(ctx : Ctx) -> Unit {
   while ctx.peek() != Newline && ctx.peek() != EOF {
     ctx.error_at_current("Unexpected token after graph binding")
     ctx.bump_as_error()
@@ -148,7 +151,7 @@ fn skip_statement_tail(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 }
 
 ///|
-fn parse_binding(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_binding(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(BindingNode, fn() {
       if ctx.peek() == Identifier {
@@ -168,7 +171,7 @@ fn parse_binding(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
 }
 
 ///|
-fn parse_graph_root(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_graph_root(ctx : Ctx) -> Unit {
   while !ctx.at_eof() {
     match ctx.peek() {
       Newline => ctx.bump(NewlineToken)

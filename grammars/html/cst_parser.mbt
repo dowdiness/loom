@@ -1,3 +1,6 @@
+///|
+type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]
+
 // Recursive descent parser for simplified HTML with error recovery.
 //
 // This is a simplified tree builder, NOT a full HTML5 spec parser.
@@ -8,10 +11,7 @@
 const MAX_DEPTH : Int32 = 512
 
 ///|
-fn close_matches_top(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  tag_stack : Array[String],
-) -> Bool {
+fn close_matches_top(ctx : Ctx, tag_stack : Array[String]) -> Bool {
   match (ctx.peek(), tag_stack.last()) {
     (@token.CloseTag(close_name), Some(open_name)) =>
       ascii_lower_tag_name(close_name) == ascii_lower_tag_name(open_name)
@@ -20,10 +20,7 @@ fn close_matches_top(
 }
 
 ///|
-fn skip_until_progress(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  stop : (@token.Token) -> Bool,
-) -> Unit {
+fn skip_until_progress(ctx : Ctx, stop : (@token.Token) -> Bool) -> Unit {
   if !ctx.at_eof() && stop(ctx.peek()) {
     ctx.bump_as_error()
   }
@@ -31,11 +28,7 @@ fn skip_until_progress(
 }
 
 ///|
-fn parse_element(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  tag_stack : Array[String],
-  depth~ : Int32,
-) -> Unit {
+fn parse_element(ctx : Ctx, tag_stack : Array[String], depth~ : Int32) -> Unit {
   if depth > MAX_DEPTH {
     ctx.error_at_current("Maximum HTML nesting depth exceeded")
     skip_until_progress(ctx, @token.is_sync_point)
@@ -91,7 +84,7 @@ fn parse_element(
 
 ///|
 fn parse_content(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   tag_stack : Array[String],
   tag_name : String,
   depth~ : Int32,
@@ -132,7 +125,7 @@ fn parse_content(
 
 ///|
 fn finish_element(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   tag_stack : Array[String],
   tag_name : String,
 ) -> Unit {
@@ -162,9 +155,7 @@ fn finish_element(
 }
 
 ///|
-fn parse_html_root(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_html_root(ctx : Ctx) -> Unit {
   let tag_stack : Array[String] = []
   if ctx.at_eof() {
     ctx.error_at_current("Empty HTML input")

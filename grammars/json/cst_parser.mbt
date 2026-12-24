@@ -1,14 +1,13 @@
+///|
+type Ctx = @loom.SyntaxContext[Token, SyntaxKind]
+
 // Recursive descent parser for JSON with error recovery on MoonBit 1.0 loom API.
 
 ///|
 const MAX_NESTING_DEPTH : Int32 = 512
 
 ///|
-fn json_expect(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  expected : Token,
-  kind : SyntaxKind,
-) -> Bool {
+fn json_expect(ctx : Ctx, expected : Token, kind : SyntaxKind) -> Bool {
   if ctx.eat(expected, as_=kind) {
     true
   } else {
@@ -19,10 +18,7 @@ fn json_expect(
 }
 
 ///|
-fn parse_value(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  depth~ : Int32,
-) -> Unit {
+fn parse_value(ctx : Ctx, depth~ : Int32) -> Unit {
   if depth > MAX_NESTING_DEPTH {
     ctx.error_at_current("Maximum JSON nesting depth exceeded")
     if is_sync_point(ctx.peek()) || ctx.at_eof() {
@@ -56,10 +52,7 @@ fn parse_value(
 }
 
 ///|
-fn parse_object_at_depth(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  depth~ : Int32,
-) -> Unit {
+fn parse_object_at_depth(ctx : Ctx, depth~ : Int32) -> Unit {
   ignore(
     ctx.node(ObjectNode, () => {
       ctx.bump(LBraceToken)
@@ -89,10 +82,7 @@ fn parse_object_at_depth(
 }
 
 ///|
-fn parse_array_at_depth(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  depth~ : Int32,
-) -> Unit {
+fn parse_array_at_depth(ctx : Ctx, depth~ : Int32) -> Unit {
   ignore(
     ctx.node(ArrayNode, () => {
       ctx.bump(LBracketToken)
@@ -122,10 +112,7 @@ fn parse_array_at_depth(
 }
 
 ///|
-fn parse_member(
-  ctx : @loom.SyntaxContext[Token, SyntaxKind],
-  value_depth~ : Int32,
-) -> Unit {
+fn parse_member(ctx : Ctx, value_depth~ : Int32) -> Unit {
   ignore(
     ctx.node(MemberNode, () => {
       if !ctx.eat(StringLit, as_=StringToken) {
@@ -140,7 +127,7 @@ fn parse_member(
 
 ///|
 /// Root entry point for JSON grammar.
-fn parse_json_root(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
+fn parse_json_root(ctx : Ctx) -> Unit {
   if ctx.at_eof() {
     ctx.error_at_current("Empty JSON input")
     ctx.insert_empty(ErrorToken)
