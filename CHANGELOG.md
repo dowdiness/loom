@@ -6,6 +6,9 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Added
 
+- `SyntaxContext::node` takes an optional `scope`: state that this node alone
+  depends on for incremental reuse. Nodes inside it do not inherit it, unlike
+  with `with_reuse_scope`.
 - Isolated candidate preview across `core/loom`, `core/loom/reactive`, and `examples/graph-dsl`:
   - `ParsePreview` and `Parser::preview_changes` parse a `@text_change.ChangeSet` in isolation without advancing revisions or mutating committed parser state (lexer session, reuse metadata, or token interner).
   - `Preview`, `ReactiveParser::preview_changes`, and `LastGood::evaluate` separate one-shot candidate parsing from semantic evaluation so multiple attached `LastGood` handles can evaluate the same `Preview` without re-parsing, returning `Verdict[Model, Reason]` while matching `EditLog` eviction semantics under the parser's `EditHistoryLimit`.

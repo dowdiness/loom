@@ -134,7 +134,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_immediately(Self[T
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_or_recover(Self[T, K], T, as_~ : K) -> Unit raise Recover
 pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(Self[T, K], K) -> Unit
 pub fn[T, K, R] SyntaxContext::lookahead(Self[T, K], () -> R raise?) -> R raise?
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(Self[T, K], K, () -> Unit raise?) -> CompletedMarker raise?
+pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(Self[T, K], K, scope? : ReuseScope, () -> Unit raise?) -> CompletedMarker raise?
 pub fn[T : TokenKinds, K] SyntaxContext::peek(Self[T, K]) -> T
 pub fn[T : TokenKinds, K] SyntaxContext::peek_ahead(Self[T, K], Int32) -> T
 pub fn[T : TokenKinds, K] SyntaxContext::peek_past(Self[T, K], (T) -> Bool) -> T

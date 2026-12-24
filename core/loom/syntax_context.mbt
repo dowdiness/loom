@@ -256,14 +256,14 @@ fn[T : TokenKinds, K] SyntaxContext::flush_leading_trivia(
 fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
   self : SyntaxContext[T, K],
   kind : K,
+  scope : ReuseScope?,
 ) -> CompletedMarker? {
   guard self.reuse is Some(reuse) else { return None }
   self.flush_leading_trivia()
   let start_offset = self.current_byte_offset()
   let start_tok_pos = self.pos
   let raw_kind = @seam.ToRawKind::to_raw(kind)
-  guard reuse.find_reusable(start_offset, raw_kind, self.current_scope())
-    is Some(reused) else {
+  guard reuse.find_reusable(start_offset, raw_kind, scope) is Some(reused) else {
     return None
   }
   guard self.advance_reused(reused.meta.token_count, reused.node.text_len()) else {
@@ -637,15 +637,31 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(
   }
 }
 
+///|
+fn[T, K] SyntaxContext::chained_scope(
+  self : SyntaxContext[T, K],
+  scope : ReuseScope,
+) -> ReuseScope {
+  self.current_scope().map_or(scope, parent => ReuseScope(scope, parent~))
+}
+
 // --- Structured nodes, backtracking & recovery ---
 
 ///|
+/// Parse a node, or reuse an earlier one. `scope` is what this node alone
+/// depends on besides its text; unlike `with_reuse_scope`, it does not extend to
+/// the nodes inside.
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   self : SyntaxContext[T, K],
   kind : K,
+  scope? : ReuseScope,
   body : () -> Unit raise?,
 ) -> CompletedMarker raise? {
-  if self.lookahead_depth == 0 && self.try_reuse_node(kind) is Some(cm) {
+  let scope = match scope {
+    Some(scope) => Some(self.chained_scope(scope))
+    None => self.current_scope()
+  }
+  if self.lookahead_depth == 0 && self.try_reuse_node(kind, scope) is Some(cm) {
     return cm
   }
   self.flush_leading_trivia()
@@ -678,7 +694,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   let has_diagnostics = self.diagnostic_events > start_diag_events
   self.events.push(
     Finish(
-      scope=self.current_scope(),
+      scope~,
       lookahead_len=lookahead_end - start_offset,
       token_count=self.pos - start_tok_pos,
       has_diagnostics~,
@@ -865,11 +881,7 @@ pub fn[T, K, R] SyntaxContext::with_reuse_scope(
   scope : ReuseScope,
   body : () -> R raise?,
 ) -> R raise? {
-  let chained = match self.current_scope() {
-    Some(parent) => ReuseScope(scope, parent~)
-    None => scope
-  }
-  self.scope_stack.push(chained)
+  self.scope_stack.push(self.chained_scope(scope))
   defer {
     let _ = self.scope_stack.pop()
   }
