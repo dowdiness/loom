@@ -209,3 +209,28 @@ test "emphasis is reused when an edit changes what is around it" {
   // All but the one next to the edit.
   assert_true(actual.reuse_count >= 39)
 }
+
+///|
+/// In each case the text of an emphasis stays the same, and the edit outside it
+/// changes how the delimiters inside pair up.
+test "emphasis is reparsed when an edit changes what its delimiters mean" {
+  let source_id = @diagnostic.SourceId("markdown-emphasis-stale")
+  let cases = [
+    ("x *x[ x* x[", 10, 11, "]"),
+    ("[z *x`](`)x* x", 0, 1, ""),
+    ("x *[x***x](u)* x", 0, 0, "](<u)](`)"),
+  ]
+  for case in cases {
+    let (source, start, end, text) = case
+    let changes = @text_change.ChangeSet::replace(
+      old_length=source.length(),
+      start~,
+      end~,
+      text~,
+    )
+    let parser = @loom.Parser(source, @cst.language, source_id~)
+    let actual = parser.apply_changes(changes)
+    let (expected, _) = @cst.parse(source_id, changes.apply(source))
+    assert_eq(actual.syntax.cst_node(), expected)
+  }
+}
