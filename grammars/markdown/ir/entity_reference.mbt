@@ -232,158 +232,55 @@ fn map_children_if_changed(
 }
 
 ///|
-fn with_updated_children(
-  ir : Node,
-  transform : (Node) -> (Node, Bool),
-) -> (Node, Bool) {
-  match ir.node {
-    Document(children) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        ({ node: Document(next), origin: ir.origin, }, true)
-      } else {
-        (ir, false)
-      }
-    }
-    Heading(depth, children, content_origin) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        (
-          { node: Heading(depth, next, content_origin), origin: ir.origin, },
-          true,
-        )
-      } else {
-        (ir, false)
-      }
-    }
-    Paragraph(children, content_origin) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        ({ node: Paragraph(next, content_origin), origin: ir.origin, }, true)
-      } else {
-        (ir, false)
-      }
-    }
-    BlockQuote(children) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        ({ node: BlockQuote(next), origin: ir.origin, }, true)
-      } else {
-        (ir, false)
-      }
-    }
-    UnorderedList(children, spread, marker) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        (
-          { node: UnorderedList(next, spread, marker), origin: ir.origin, },
-          true,
-        )
-      } else {
-        (ir, false)
-      }
-    }
-    OrderedList(children, spread, marker) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        ({ node: OrderedList(next, spread, marker), origin: ir.origin, }, true)
-      } else {
-        (ir, false)
-      }
-    }
-    ListItem(children, spread, content_origin, marker, task) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        (
-          {
-            node: ListItem(next, spread, content_origin, marker, task),
-            origin: ir.origin,
-          },
-          true,
-        )
-      } else {
-        (ir, false)
-      }
-    }
-    OrderedListItem(children, spread, content_origin, marker, task) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        (
-          {
-            node: OrderedListItem(next, spread, content_origin, marker, task),
-            origin: ir.origin,
-          },
-          true,
-        )
-      } else {
-        (ir, false)
-      }
-    }
-    Bold(children, content_origin) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        ({ node: Bold(next, content_origin), origin: ir.origin, }, true)
-      } else {
-        (ir, false)
-      }
-    }
-    Italic(children, content_origin) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        ({ node: Italic(next, content_origin), origin: ir.origin, }, true)
-      } else {
-        (ir, false)
-      }
-    }
-    Link(children, destination, title, surface) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        (
-          { node: Link(next, destination, title, surface), origin: ir.origin, },
-          true,
-        )
-      } else {
-        (ir, false)
-      }
-    }
-    Image(children, destination, title, surface) => {
-      let (next, changed) = map_children_if_changed(children, transform)
-      if changed {
-        (
-          { node: Image(next, destination, title, surface), origin: ir.origin, },
-          true,
-        )
-      } else {
-        (ir, false)
-      }
-    }
-    _ => (ir, false)
+/// The same node over different children; leaf nodes have none to replace.
+fn Node::with_children(self : Node, children : ReadOnlyArray[Node]) -> Node {
+  let node : NodeKind = match self.node {
+    Document(_) => Document(children)
+    Heading(depth, _, content) => Heading(depth, children, content)
+    Paragraph(_, content) => Paragraph(children, content)
+    BlockQuote(_) => BlockQuote(children)
+    UnorderedList(_, spread, marker) => UnorderedList(children, spread, marker)
+    OrderedList(_, spread, marker) => OrderedList(children, spread, marker)
+    ListItem(_, spread, content, marker, task) =>
+      ListItem(children, spread, content, marker, task)
+    OrderedListItem(_, spread, content, marker, task) =>
+      OrderedListItem(children, spread, content, marker, task)
+    Bold(_, content) => Bold(children, content)
+    Italic(_, content) => Italic(children, content)
+    Link(_, destination, title, surface) =>
+      Link(children, destination, title, surface)
+    Image(_, destination, title, surface) =>
+      Image(children, destination, title, surface)
+    leaf => leaf
   }
+  { node, origin: self.origin, }
 }
 
 ///|
 fn decode_text_entities_changed(ir : Node, source : String) -> (Node, Bool) {
-  match ir.node {
-    Text(value) => {
-      let origin = ir.origin()
-      let raw = source[origin.start:origin.end].to_owned()
-      // Some pre-existing lowering paths intentionally normalize source text
-      // (for example CRLF to LF). Preserve those values unless the origin is
-      // an exact backslash-unescape witness for this Text node.
-      guard @unicode.strip_backslash_escapes(raw) == value else {
-        return (ir, false)
-      }
-      let decoded = decode_markdown_inline_text(raw)
-      if decoded == value {
-        (ir, false)
-      } else {
-        (Node::text(decoded, origin), true)
-      }
+  guard ir.node is Text(value) else {
+    let (children, changed) = map_children_if_changed(ir.children(), child => {
+      decode_text_entities_changed(child, source)
+    })
+    return if changed {
+      (ir.with_children(children), true)
+    } else {
+      (ir, false)
     }
-    _ =>
-      with_updated_children(ir, fn(child) {
-        decode_text_entities_changed(child, source)
-      })
+  }
+  let origin = ir.origin()
+  let raw = source[origin.start:origin.end].to_owned()
+  // Some pre-existing lowering paths intentionally normalize source text
+  // (for example CRLF to LF). Preserve those values unless the origin is
+  // an exact backslash-unescape witness for this Text node.
+  guard @unicode.strip_backslash_escapes(raw) == value else {
+    return (ir, false)
+  }
+  let decoded = decode_markdown_inline_text(raw)
+  if decoded == value {
+    (ir, false)
+  } else {
+    (Node::text(decoded, origin), true)
   }
 }
 

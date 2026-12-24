@@ -555,18 +555,7 @@ pub fn Node::children(self : Node) -> ReadOnlyArray[Node] {
     | Italic(children, _)
     | Link(children, _, _, _)
     | Image(children, _, _, _) => children
-    CodeBlock(_, _, _)
-    | HtmlBlock(_, _)
-    | ThematicBreak
-    | Text(_)
-    | InlineCode(_, _)
-    | Autolink(_, _, _, _, _)
-    | InlineHtml(_, _)
-    | SoftBreak
-    | HardBreak(_)
-    | Unsupported(_)
-    | Raw(_, _)
-    | Recovered(_, _) => []
+    _ => []
   }
 }
 
@@ -628,43 +617,23 @@ pub fn Node::destination_origin(self : Node) -> Origin? {
 
 ///|
 fn plain_text(children : ReadOnlyArray[Node]) -> String {
-  let builder = StringBuilder::StringBuilder()
+  let builder = StringBuilder()
   fn append(node : Node) -> Unit {
     match node.node {
       Text(value)
       | InlineCode(value, _)
       | InlineHtml(value, _)
-      | Raw(value, _) => builder.write_string(value)
-      Autolink(_, display, _, _, _) => builder.write_string(display)
+      | Raw(value, _)
+      | Recovered(value, _)
+      | Unsupported(value)
+      | Autolink(_, value, _, _, _)
+      | CodeBlock(value, _, _)
+      | HtmlBlock(value, _) => builder.write_string(value)
       SoftBreak | HardBreak(_) => builder.write_char('\n')
-      Bold(children, _)
-      | Italic(children, _)
-      | Link(children, _, _, _)
-      | Image(children, _, _, _) =>
-        for child in children {
-          append(child)
-        }
-      Recovered(value, _) => builder.write_string(value)
-      Unsupported(message) => builder.write_string(message)
-      Document(children)
-      | Heading(_, children, _)
-      | Paragraph(children, _)
-      | BlockQuote(children)
-      | UnorderedList(children, _, _)
-      | OrderedList(children, _, _)
-      | ListItem(children, _, _, _, _)
-      | OrderedListItem(children, _, _, _, _) =>
-        for child in children {
-          append(child)
-        }
-      CodeBlock(value, _, _) | HtmlBlock(value, _) =>
-        builder.write_string(value)
-      ThematicBreak => ()
+      _ => node.children().each(append)
     }
   }
-  for child in children {
-    append(child)
-  }
+  children.each(append)
   builder.to_string()
 }
 

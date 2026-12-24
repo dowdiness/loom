@@ -35,17 +35,13 @@ fn is_document_flow_block(node : @seam.SyntaxNode) -> Bool {
 }
 
 ///|
-fn markdown_document_root(
-  syntax : @seam.SyntaxNode,
-) -> MarkdownDocumentRoot {
+fn markdown_document_root(syntax : @seam.SyntaxNode) -> MarkdownDocumentRoot {
   let root = syntax_root(syntax)
   { cst: root.cst_node(), start: root.start(), }
 }
 
 ///|
-fn markdown_syntax_root(
-  root : MarkdownDocumentRoot,
-) -> @seam.SyntaxNode {
+fn markdown_syntax_root(root : MarkdownDocumentRoot) -> @seam.SyntaxNode {
   @seam.SyntaxNode(root.cst, offset=root.start)
 }
 
@@ -367,10 +363,7 @@ fn lower_document_block(
     diagnostics_in_origin: diagnostics_in_block,
     extensions,
   }
-  fn lower(node : @seam.SyntaxNode) -> Node {
-    fold_node_with_diags(node, lower, context)
-  }
-  decode_text_entities(lower(block), source)
+  decode_text_entities(lower_node(block, context), source)
 }
 
 ///|

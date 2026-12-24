@@ -5,40 +5,63 @@ fn is_literal_emphasis_marker_text(text : String) -> Bool {
 }
 
 ///|
+/// Cut characters from the edges of a text node, keeping its origin aligned
+/// with the remaining source. Other nodes have no text edge and are unchanged.
+fn Node::cut_text(self : Node, start~ : Int32 = 0, end~ : Int32 = 0) -> Node {
+  guard self.node is Text(value) && start + end > 0 else { return self }
+  Node::text(
+    value[start:value.length() - end].to_owned(),
+    Origin(start=self.origin.start + start, end=self.origin.end - end),
+  )
+}
+
+///|
+fn Node::trim_text_start(
+  self : Node,
+  chars : StringView,
+  limit? : Int32,
+) -> Node {
+  guard self.node is Text(value) else { return self }
+  let count = value.length() - value.trim_start(chars~).length()
+  self.cut_text(start=limit.map_or(count, limit => count.min(limit)))
+}
+
+///|
+fn Node::trim_text_end(self : Node, chars : StringView) -> Node {
+  guard self.node is Text(value) else { return self }
+  self.cut_text(end=value.length() - value.trim_end(chars~).length())
+}
+
+///|
+fn update_first(children : Array[Node], f : (Node) -> Node) -> Array[Node] {
+  children.mapi((index, child) => if index == 0 { f(child) } else { child })
+}
+
+///|
+fn update_last(children : Array[Node], f : (Node) -> Node) -> Array[Node] {
+  let last = children.length() - 1
+  children.mapi((index, child) => if index == last { f(child) } else { child })
+}
+
+///|
 fn trim_inline_text_end_before_newline(children : Array[Node]) -> Int32 {
-  match children.last() {
-    Some({ node: Text(value), origin, }) => {
-      let hard_break_spaces = value.length() -
-        value.trim_end(chars=" "[:]).length()
-      let trimmed = value.trim_end(chars=" \t"[:])
-      let removed = value.length() - trimmed.length()
-      if removed > 0 {
-        children[children.length() - 1] = Node::text(
-          trimmed.to_owned(),
-          Origin(start=origin.start, end=origin.end - removed),
-        )
-      }
-      hard_break_spaces
-    }
-    _ => 0
+  guard children.last() is Some({ node: Text(value), .. } as last) else {
+    return 0
   }
+  children[children.length() - 1] = last.trim_text_end(" \t")
+  value.length() - value.trim_end(chars=" ").length()
 }
 
 ///|
 fn trim_inline_backslash_end_before_newline(children : Array[Node]) -> Unit {
-  match children.pop() {
-    Some({ node: Text(value), origin, }) => {
-      guard value.has_suffix("\\") else {
-        abort("hard-break backslash must end inline text")
-      }
-      let retained = value[:value.length() - 1].to_owned()
-      if retained.length() > 0 {
-        children.push(
-          Node::text(retained, Origin(start=origin.start, end=origin.end - 1)),
-        )
-      }
-    }
-    _ => abort("hard-break backslash must follow inline text")
+  guard children.pop() is Some({ node: Text(value), .. } as last) else {
+    abort("hard-break backslash must follow inline text")
+  }
+  guard value.has_suffix("\\") else {
+    abort("hard-break backslash must end inline text")
+  }
+  if value.length() > 1 {
+    children.push(last.cut_text(end=1))
   }
 }
 
@@ -46,14 +69,14 @@ fn trim_inline_backslash_end_before_newline(children : Array[Node]) -> Unit {
 fn flush_pending_inline_newline(
   children : Array[Node],
   origin : Origin,
-  newline_text : String?,
+  soft_breaks : Bool,
   source : String,
 ) -> Unit {
   let hard_break_spaces = trim_inline_text_end_before_newline(children)
   if hard_break_spaces >= 2 {
     children.push(
       Node::hard_break(
-        HardBreakSurface::TrailingSpaces(hard_break_spaces),
+        TrailingSpaces(hard_break_spaces),
         Origin(start=origin.start - hard_break_spaces, end=origin.end),
       ),
     )
@@ -61,66 +84,31 @@ fn flush_pending_inline_newline(
     trim_inline_backslash_end_before_newline(children)
     children.push(
       Node::hard_break(
-        HardBreakSurface::Backslash,
+        Backslash,
         Origin(start=origin.start - 1, end=origin.end),
       ),
     )
-  } else {
-    match newline_text {
-      Some(_) => children.push(Node::soft_break(origin))
-      None => ()
-    }
-  }
-}
-
-///|
-fn trim_inline_text_start_after_newline(child : Node) -> Node {
-  match child.node {
-    Text(value) => {
-      let trimmed = value.trim_start(chars=" \t"[:])
-      let removed = value.length() - trimmed.length()
-      if removed > 0 {
-        let origin = child.origin()
-        Node::text(
-          trimmed.to_owned(),
-          Origin(start=origin.start + removed, end=origin.end),
-        )
-      } else {
-        child
-      }
-    }
-    _ => child
+  } else if soft_breaks {
+    children.push(Node::soft_break(origin))
   }
 }
 
 ///|
 
 ///|
+/// Append a delimiter the lexer split from its escaping backslash: it replaces
+/// that backslash, which ends the preceding text.
 fn append_escaped_inline_delimiter_ir(
   children : Array[Node],
   text : String,
   origin : Origin,
-  preceded_by_escaped_text : Bool,
 ) -> Unit {
-  if preceded_by_escaped_text {
-    match children.last() {
-      Some(previous) =>
-        match previous.node {
-          Text(value) if value.length() > 0 => {
-            let prefix = value[:value.length() - 1].to_owned()
-            let merged_origin = Origin(
-              start=previous.origin().start,
-              end=origin.end,
-            )
-            children[children.length() - 1] = Node::text(
-              prefix + text,
-              merged_origin,
-            )
-          }
-          _ => children.push(Node::text(text, origin))
-        }
-      None => children.push(Node::text(text, origin))
-    }
+  if children.last() is Some({ node: Text(value), origin: previous, }) &&
+    value.length() > 0 {
+    children[children.length() - 1] = Node::text(
+      value[:value.length() - 1].to_owned() + text,
+      Origin(start=previous.start, end=origin.end),
+    )
   } else {
     children.push(Node::text(text, origin))
   }
@@ -132,18 +120,86 @@ fn append_inline_text_ir(
   text : String,
   origin : Origin,
 ) -> Unit {
-  match children.last() {
-    Some(previous) =>
-      match previous.node {
-        Text(value) if previous.origin().end == origin.start =>
-          children[children.length() - 1] = Node::text(
-            value + text,
-            Origin(start=previous.origin().start, end=origin.end),
-          )
-        _ => children.push(Node::text(text, origin))
-      }
-    None => children.push(Node::text(text, origin))
+  if children.last() is Some({ node: Text(value), origin: previous, }) &&
+    previous.end == origin.start {
+    children[children.length() - 1] = Node::text(
+      value + text,
+      Origin(start=previous.start, end=origin.end),
+    )
+  } else {
+    children.push(Node::text(text, origin))
   }
+}
+
+///|
+/// How the previous sibling token constrains the next one.
+priv struct InlineAdjacency {
+  /// The previous text ends in an unpaired backslash, escaping what follows.
+  ends_escaped : Bool
+  /// The previous token was a literal delimiter that merges with what follows.
+  joins_next : Bool
+}
+
+///|
+let not_adjacent : InlineAdjacency = { ends_escaped: false, joins_next: false, }
+
+///|
+fn push_inline_text_token(
+  children : Array[Node],
+  token : @seam.SyntaxToken,
+  previous : InlineAdjacency,
+  can_join~ : Bool = true,
+  push~ : (Node) -> Unit,
+) -> InlineAdjacency {
+  let raw = token.text().to_owned()
+  let origin = origin_from_token(token)
+  let text = @unicode.strip_backslash_escapes(raw)
+  let literal_marker = is_literal_emphasis_marker_text(raw)
+  if can_join && (previous.joins_next || literal_marker) {
+    append_inline_text_ir(children, text, origin)
+  } else {
+    push(Node::text(text, origin))
+  }
+  {
+    ends_escaped: @line_metrics.text_ends_with_odd_backslashes(raw),
+    joins_next: literal_marker,
+  }
+}
+
+///|
+fn push_inline_backtick_token(
+  children : Array[Node],
+  token : @seam.SyntaxToken,
+  previous : InlineAdjacency,
+  push~ : (Node) -> Unit,
+) -> InlineAdjacency {
+  let text = token.text().to_owned()
+  let origin = origin_from_token(token)
+  if previous.ends_escaped {
+    append_escaped_inline_delimiter_ir(children, text, origin)
+  } else {
+    push(Node::text(text, origin))
+  }
+  { ends_escaped: false, joins_next: previous.ends_escaped, }
+}
+
+///|
+/// Remove the part of `text` that lies left of the container's content column.
+fn strip_container_columns(
+  source : String,
+  token : @seam.SyntaxToken,
+  content_column : Int32,
+  text : String,
+) -> String {
+  let token_column = @line_metrics.visual_column_at_offset(
+    source,
+    token.start(),
+  )
+  @line_metrics.strip_visual_columns(
+    text,
+    token_column,
+    (content_column - token_column).max(0),
+  )
 }
 
 ///|
@@ -155,35 +211,27 @@ fn typed_inline_html_semantic_text(
   if content_column == 0 {
     return (node.text(), false)
   }
-  let buf = StringBuilder::StringBuilder()
+  let buf = StringBuilder()
   let mut crosses_structural_prefix = false
   for element in node.elements() {
     match element {
-      @seam.SyntaxElement::Token(token) => {
-        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        match kind {
-          @syntax.BlockQuoteMarkerToken => crosses_structural_prefix = true
-          @syntax.IndentationToken => {
-            let token_column = @line_metrics.visual_column_at_offset(
-              source,
-              token.start(),
+      Token(token) => {
+        let text = token.text().to_owned()
+        match @syntax.SyntaxKind::from_raw(token.kind()) {
+          BlockQuoteMarkerToken => crosses_structural_prefix = true
+          IndentationToken => {
+            let stripped = strip_container_columns(
+              source, token, content_column, text,
             )
-            let stripped = @line_metrics.strip_visual_columns(
-              token.text().to_owned(),
-              token_column,
-              (content_column - token_column).max(0),
-            )
-            if stripped != token.text().to_owned() {
+            if stripped != text {
               crosses_structural_prefix = true
             }
             buf.write_string(stripped)
           }
-          _ => buf.write_stringview(token.text())
+          _ => buf.write_string(text)
         }
       }
-      @seam.SyntaxElement::Node(child) => buf.write_string(child.text())
+      Node(child) => buf.write_string(child.text())
     }
   }
   (buf.to_string(), crosses_structural_prefix)
@@ -194,47 +242,42 @@ fn lower_typed_inline_angle_node(
   node : @seam.SyntaxNode,
   source : String,
 ) -> Node {
-  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
+  let kind = @syntax.SyntaxKind::from_raw(node.kind())
   let origin = origin_from_node(node)
-  if kind is @syntax.InlineHtmlNode {
+  if kind is InlineHtmlNode {
     let (text, crosses_structural_prefix) = typed_inline_html_semantic_text(
       node, source,
     )
-    return Node::inline_html(
-      text,
-      origin,
-      if crosses_structural_prefix {
-        None
-      } else {
-        Some(origin)
-      },
-    )
+    let content_origin = if crosses_structural_prefix {
+      None
+    } else {
+      Some(origin)
+    }
+    return Node::inline_html(text, origin, content_origin)
   }
   let text = node.text()
   guard text.length() >= 2 else { return Node::text(text, origin) }
   let value = text[1:text.length() - 1].to_owned()
-  let value_origin = Origin(start=origin.start + 1, end=origin.end - 1)
+  let value_origin = Some(Origin(start=origin.start + 1, end=origin.end - 1))
   match kind {
-    @syntax.UriAutolinkNode =>
+    UriAutolinkNode =>
       Node::autolink(
         Uri,
         value,
         @inline_angle.normalize_autolink_uri_destination(value),
         origin,
-        Some(value_origin),
-        Some(value_origin),
+        value_origin,
+        value_origin,
       )
-    @syntax.EmailAutolinkNode =>
+    EmailAutolinkNode =>
       Node::autolink(
         Email,
         value,
         "mailto:" + value,
         origin,
-        Some(value_origin),
+        value_origin,
         None,
       )
-    @syntax.InlineHtmlNode =>
-      abort("typed inline HTML returned before autolink lowering")
     _ => Node::text(text, origin)
   }
 }
@@ -269,6 +312,34 @@ priv struct LoweringContext {
   reference_definition_lookup : (String) -> LinkReferenceDefinition?
   diagnostics_in_origin : (Origin) -> Array[@diagnostic.Diagnostic]
   extensions : Extensions
+}
+
+///|
+fn LoweringContext::recovered(
+  self : LoweringContext,
+  node : @seam.SyntaxNode,
+) -> Node {
+  let origin = origin_from_node(node)
+  Node::recovered(
+    self.source_id,
+    source_slice(self.source, origin),
+    origin,
+    (self.diagnostics_in_origin)(origin),
+  )
+}
+
+///|
+fn LoweringContext::raw(
+  self : LoweringContext,
+  token : @seam.SyntaxToken,
+) -> Node {
+  let origin = origin_from_token(token)
+  Node::raw(
+    self.source_id,
+    token.text().to_owned(),
+    origin,
+    (self.diagnostics_in_origin)(origin),
+  )
 }
 
 ///|
@@ -390,183 +461,90 @@ fn finalize_inline_reference_children(
   children : Array[Node],
   context : LoweringContext,
 ) -> Array[Node] {
-  let normalized = normalize_escaped_inline_recoveries(
-    children,
+  children
+  |> normalize_escaped_inline_recoveries(
     context.source,
     context.diagnostics_in_origin,
   )
-  resolve_normalized_inline_reference_children(normalized, context)
+  |> resolve_shortcut_references(context)
+  |> resolve_emphasis_boundary_shortcuts(context)
+  |> literalize_balanced_raw_parentheses
+  |> resolve_inline_images(context.source)
 }
 
 ///|
-fn resolve_normalized_inline_reference_children(
-  normalized : Array[Node],
-  context : LoweringContext,
-) -> Array[Node] {
-  resolve_inline_images(
-    literalize_balanced_raw_parentheses(
-      resolve_emphasis_boundary_shortcuts(
-        resolve_shortcut_references(normalized, context),
-        context,
-      ),
-    ),
-    context.source,
-  )
-}
-
-///|
-fn lower_inline_children_skip_with_diags(
+fn lower_direct_inline_node(
   node : @seam.SyntaxNode,
-  skip_kind : @syntax.SyntaxKind?,
-  newline_text : String?,
-  context : LoweringContext,
-) -> Array[Node] {
-  finalize_inline_reference_children(
-    collect_inline_children(
-      node,
-      GeneralInlineChildren(skip_kind, newline_text),
-      context,
-    ),
-    context,
-  )
-}
-
-///|
-fn lower_direct_inline_node_with_diags(
-  node : @seam.SyntaxNode,
-  newline_text : String?,
   context : LoweringContext,
 ) -> Node? {
-  let node_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
-  match node_kind {
-    @syntax.HeadingNode
-    | @syntax.ParagraphNode
-    | @syntax.UnorderedListNode
-    | @syntax.OrderedListNode
-    | @syntax.HtmlBlockNode
-    | @syntax.ThematicBreakNode
-    | @syntax.CodeBlockNode
-    | @syntax.BlockQuoteNode
-    | @syntax.LinkReferenceDefinitionNode => None
-    @syntax.ReferenceLinkOpenerNode =>
-      Some(Node::text("[", origin_from_node(node)))
-    @syntax.TaskListMarkerNode =>
-      if context.extensions.has_task_list() {
-        None
-      } else {
-        Some(Node::text(node.text(), origin_from_node(node)))
-      }
-    _ => Some(lower_inline_node_with_diags(node, newline_text, context))
+  match @syntax.SyntaxKind::from_raw(node.kind()) {
+    LinkReferenceDefinitionNode => None
+    TaskListMarkerNode if context.extensions.has_task_list() => None
+    kind if is_flow_block_kind(kind) => None
+    _ => Some(lower_inline_node(node, context, soft_breaks=true))
   }
+}
+
+///|
+fn is_flow_block_kind(kind : @syntax.SyntaxKind) -> Bool {
+  kind
+  is (HeadingNode
+  | ParagraphNode
+  | UnorderedListNode
+  | OrderedListNode
+  | HtmlBlockNode
+  | ThematicBreakNode
+  | CodeBlockNode
+  | BlockQuoteNode)
 }
 
 ///|
 
 ///|
 fn normalize_inline_code_value(value : String) -> String {
-  let line_normalized = StringBuilder::StringBuilder()
-  let mut pending_carriage_return = false
-  for ch in value {
-    if pending_carriage_return {
-      line_normalized.write_char(' ')
-      pending_carriage_return = false
-      if ch == '\n' {
-        continue
-      }
-    }
-    if ch == '\r' {
-      pending_carriage_return = true
-    } else if ch == '\n' {
-      line_normalized.write_char(' ')
-    } else {
-      line_normalized.write_char(ch)
-    }
-  }
-  if pending_carriage_return {
-    line_normalized.write_char(' ')
-  }
-  let normalized = line_normalized.to_string()
-  if normalized.length() >= 2 &&
-    normalized.has_prefix(" ") &&
-    normalized.has_suffix(" ") {
-    let interior = normalized[1:normalized.length() - 1].to_owned()
-    let has_non_space = for ch in interior {
-      if ch != ' ' {
-        break true
-      }
-    } nobreak {
-      false
-    }
-    if has_non_space {
-      interior
-    } else {
-      normalized
-    }
+  let normalized = value
+    .replace_all(old="\r\n", new=" ")
+    .replace_all(old="\r", new=" ")
+    .replace_all(old="\n", new=" ")
+  if normalized is [' ', .. interior, ' '] &&
+    !interior.iter().all(ch => ch == ' ') {
+    interior.to_owned()
   } else {
     normalized
   }
 }
 
 ///|
-fn lower_code_span_with_source(
+fn lower_code_span(
   node : @seam.SyntaxNode,
-  source : String?,
+  source : String,
 ) -> (String, Origin?) {
   let mut crosses_structural_prefix = false
-  let buf = StringBuilder::StringBuilder()
+  let buf = StringBuilder()
   let content_tokens : Array[Origin] = []
-  let mut continuation_source : String? = None
-  let mut continuation_content_column = 0
-  for element in node.elements() {
-    match element {
-      @seam.SyntaxElement::Token(token) => {
-        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
+  for token in node.direct_tokens() {
+    let text = token.text().to_owned()
+    match @syntax.SyntaxKind::from_raw(token.kind()) {
+      BlockQuoteMarkerToken | ListMarkerToken | OrderedListMarkerToken =>
+        crosses_structural_prefix = true
+      IndentationToken => {
+        let stripped = strip_container_columns(
+          source,
+          token,
+          nearest_container_content_column(node, source),
+          text,
         )
-        match token_kind {
-          @syntax.BlockQuoteMarkerToken
-          | @syntax.ListMarkerToken
-          | @syntax.OrderedListMarkerToken => crosses_structural_prefix = true
-          @syntax.IndentationToken => {
-            let source = match continuation_source {
-              Some(source) => source
-              None => {
-                let source = source.unwrap_or_else(fn() {
-                  syntax_root(node).text()
-                })
-                continuation_content_column = nearest_container_content_column(
-                  node, source,
-                )
-                continuation_source = Some(source)
-                source
-              }
-            }
-            let token_column = @line_metrics.visual_column_at_offset(
-              source,
-              token.start(),
-            )
-            let stripped = @line_metrics.strip_visual_columns(
-              token.text().to_owned(),
-              token_column,
-              (continuation_content_column - token_column).max(0),
-            )
-            if stripped != token.text().to_owned() {
-              crosses_structural_prefix = true
-            }
-            buf.write_string(stripped)
-          }
-          @syntax.BacktickToken =>
-            if token.start() != node.start() && token.end() != node.end() {
-              buf.write_stringview(token.text())
-              content_tokens.push(origin_from_token(token))
-            }
-          _ => {
-            buf.write_stringview(token.text())
-            content_tokens.push(origin_from_token(token))
-          }
+        if stripped != text {
+          crosses_structural_prefix = true
         }
+        buf.write_string(stripped)
       }
-      _ => ()
+      BacktickToken if token.start() == node.start() ||
+        token.end() == node.end() => ()
+      _ => {
+        buf.write_string(text)
+        content_tokens.push(origin_from_token(token))
+      }
     }
   }
   let content_origin = if crosses_structural_prefix {
@@ -581,10 +559,8 @@ fn lower_code_span_with_source(
 fn span_token_origins(origins : Array[Origin]) -> Origin? {
   match origins {
     [] => None
-    [first, ..] => {
-      let last = origins.last().unwrap()
-      Some(Origin(start=first.start, end=last.end))
-    }
+    [only] => Some(only)
+    [first, .., last] => Some(Origin(start=first.start, end=last.end))
   }
 }
 
@@ -608,20 +584,16 @@ fn contiguous_label_origin(
 }
 
 ///|
-fn lower_literal_link_token(
-  token : @seam.SyntaxToken,
-  _context : LoweringContext,
-) -> Node? {
-  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(token.kind())
+fn lower_literal_link_token(token : @seam.SyntaxToken) -> Node? {
+  let kind = @syntax.SyntaxKind::from_raw(token.kind())
   let origin = origin_from_token(token)
   match kind {
-    @syntax.TextToken => Some(lower_inline_text_token(token))
-    @syntax.BacktickToken => Some(Node::text(token.text().to_owned(), origin))
-    @syntax.NewlineToken => Some(Node::soft_break(origin))
+    TextToken => Some(lower_inline_text_token(token))
+    NewlineToken => Some(Node::soft_break(origin))
     // This helper is used exclusively for the parser-confirmed
     // LiteralLinkDisposition envelope.  Its recovery tokens spell literal
     // Markdown, unlike recovery elsewhere in the document.
-    @syntax.ErrorToken | @syntax.ErrorNode =>
+    BacktickToken | ErrorToken | ErrorNode =>
       Some(Node::text(token.text().to_owned(), origin))
     _ => delimiter_text(kind).map(text => Node::text(text, origin))
   }
@@ -649,21 +621,21 @@ fn node_contains_link(node : Node) -> Bool {
 /// Hide an outer literal link opener from shortcut-reference resolution by
 /// joining it to its contiguous label prefix so nested-link precedence holds.
 fn hide_nested_link_opener(atoms : Array[Node]) -> Array[Node] {
-  match atoms {
-    [first, second, ..] =>
-      match (first.node, second.node) {
-        (Text("["), Text(prefix)) if first.origin().end == second.origin().start => {
-          atoms[0] = Node::text(
-            "[" + prefix,
-            Origin(start=first.origin().start, end=second.origin().end),
-          )
-          ignore(atoms.remove(1))
-        }
-        _ => ()
-      }
-    _ => ()
+  if atoms
+    is [
+      { node: Text("["), origin: opener, },
+      { node: Text(prefix), origin: label, },
+      .. rest,
+    ] &&
+    opener.end == label.start {
+    let joined = Node::text(
+      "[" + prefix,
+      Origin(start=opener.start, end=label.end),
+    )
+    [joined, ..rest]
+  } else {
+    atoms
   }
-  atoms
 }
 
 ///|
@@ -672,19 +644,16 @@ fn lower_literal_link_node_atoms(
   context : LoweringContext,
 ) -> Array[Node] {
   let atoms : Array[Node] = []
-  let mut contains_nested_link = false
   let mut preceding_text_ends_escaped = false
+  let mut contains_nested_link = false
   for element in node.elements() {
+    let escaped = preceding_text_ends_escaped
+    preceding_text_ends_escaped = false
     match element {
-      @seam.SyntaxElement::Token(token) => {
-        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        if preceding_text_ends_escaped &&
-          (
-            kind == @syntax.BacktickToken ||
-            (kind == @syntax.TextToken && token.text() == ">")
-          ) {
+      Token(token) => {
+        let kind = @syntax.SyntaxKind::from_raw(token.kind())
+        if escaped &&
+          (kind is BacktickToken || (kind is TextToken && token.text() == ">")) {
           // The lexer may split an escaped inline delimiter from the
           // preceding @syntax.TextToken. Reuse the normal inline recovery path so the
           // escape is removed while the merged origin still covers both
@@ -693,54 +662,36 @@ fn lower_literal_link_node_atoms(
             atoms,
             token.text().to_owned(),
             origin_from_token(token),
-            true,
           )
-          preceding_text_ends_escaped = false
-        } else {
-          match lower_literal_link_token(token, context) {
-            Some(atom) => atoms.push(atom)
-            None => ()
-          }
-          preceding_text_ends_escaped = if kind == @syntax.TextToken {
-            @line_metrics.text_ends_with_odd_backslashes(token.text())
-          } else {
-            false
-          }
+          continue
         }
-      }
-      @seam.SyntaxElement::Node(child_node) => {
-        preceding_text_ends_escaped = false
-        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          child_node.kind(),
-        )
-        if kind == @syntax.LinkNode {
-          for
-            atom in lower_link_node_atoms_with_diags(child_node, None, context) {
-            if node_contains_link(atom) {
-              contains_nested_link = true
-            }
-            // A nested candidate in a LiteralLinkDisposition envelope is
-            // literal source, but preserve every already-typed non-recovery
-            // atom (notably inline HTML and any nested image/link result).
-            match atom.node {
-              Raw(value, _) | Recovered(value, _) =>
-                atoms.push(Node::text(value, atom.origin()))
-              _ => atoms.push(atom)
-            }
-          }
-        } else if kind == @syntax.ErrorNode {
-          // See lower_literal_link_token: only this literal @syntax.LinkNode fallback
-          // has authority to turn parser recovery into visible text.
-          atoms.push(
-            Node::text(child_node.text(), origin_from_node(child_node)),
-          )
-        } else {
-          let atom = lower_inline_node_with_diags(child_node, None, context)
-          if node_contains_link(atom) {
-            contains_nested_link = true
-          }
+        if lower_literal_link_token(token) is Some(atom) {
           atoms.push(atom)
         }
+        preceding_text_ends_escaped = kind is TextToken &&
+          @line_metrics.text_ends_with_odd_backslashes(token.text())
+      }
+      Node(child) => {
+        let lowered = match @syntax.SyntaxKind::from_raw(child.kind()) {
+          // A nested candidate in a LiteralLinkDisposition envelope is
+          // literal source, but preserve every already-typed non-recovery
+          // atom (notably inline HTML and any nested image/link result).
+          LinkNode =>
+            lower_link_node_atoms(child, context, soft_breaks=false).map(atom => {
+              match atom.node {
+                Raw(value, _) | Recovered(value, _) =>
+                  Node::text(value, atom.origin())
+                _ => atom
+              }
+            })
+          // See lower_literal_link_token: only this literal @syntax.LinkNode fallback
+          // has authority to turn parser recovery into visible text.
+          ErrorNode => [Node::text(child.text(), origin_from_node(child))]
+          _ => [lower_inline_node(child, context, soft_breaks=false)]
+        }
+        contains_nested_link = contains_nested_link ||
+          lowered.any(node_contains_link)
+        atoms.append(lowered)
       }
     }
   }
@@ -761,300 +712,163 @@ fn lower_literal_link_node_atoms(
 /// full/collapsed-reference candidates always retain a structural suffix
 /// opener, so this shape is unambiguous without rereading source text.
 fn is_literal_link_node_envelope(node : @seam.SyntaxNode) -> Bool {
-  let mut saw_label_closer = false
-  let mut saw_post_label_text = false
-  let mut saw_structural_suffix = false
-  for element in node.elements() {
-    match element {
-      @seam.SyntaxElement::Token(token) => {
-        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        if !saw_label_closer {
-          if kind == @syntax.RightBracketToken {
-            saw_label_closer = true
-          }
-        } else {
-          match kind {
-            @syntax.LeftParenToken | @syntax.LeftBracketToken =>
-              saw_structural_suffix = true
-            @syntax.TextToken => saw_post_label_text = true
-            _ => ()
-          }
-        }
-      }
-      @seam.SyntaxElement::Node(_) => ()
-    }
+  let kinds = node
+    .direct_tokens()
+    .map(token => @syntax.SyntaxKind::from_raw(token.kind()))
+    .collect()
+  guard kinds.search(RightBracketToken) is Some(label_closer) else {
+    return false
   }
-  saw_label_closer && saw_post_label_text && !saw_structural_suffix
+  let suffix = kinds[label_closer + 1:]
+  suffix.contains(TextToken) &&
+  !suffix.contains(LeftParenToken) &&
+  !suffix.contains(LeftBracketToken)
 }
 
 ///|
-fn lower_link_node_atoms_with_diags(
+fn origin_between(start : Int32?, end : Int32?) -> Origin? {
+  if start is Some(start) && end is Some(end) && start <= end {
+    Some(Origin(start~, end~))
+  } else {
+    None
+  }
+}
+
+///|
+fn lower_link_node_atoms(
   node : @seam.SyntaxNode,
-  newline_text : String?,
   context : LoweringContext,
+  soft_breaks~ : Bool,
 ) -> Array[Node] {
   if is_literal_link_node_envelope(node) {
     return lower_literal_link_node_atoms(node, context)
   }
   let display : Array[Node] = []
-  let destination_buf = StringBuilder::StringBuilder()
-  let destination_origins : Array[Origin] = []
   let mut label_start : Int32? = None
   let mut label_end : Int32? = None
-  let mut url_depth = 0
-  let mut past_bracket = false
   let mut target_start : Int32? = None
   let mut target_end : Int32? = None
+  let mut reference_start : Int32? = None
+  let mut reference_end : Int32? = None
+  let mut target_depth = 0
   let mut in_angle_destination = false
-  let mut reference_label_start : Int32? = None
-  let mut reference_label_end : Int32? = None
-  let mut preceding_text_ends_escaped = false
-  let mut previous_was_escaped_backtick = false
-  let mut previous_was_literal_emphasis_marker = false
+  let mut adjacency = not_adjacent
   for element in node.elements() {
+    let previous = adjacency
+    adjacency = not_adjacent
     match element {
-      @seam.SyntaxElement::Token(token) => {
-        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        match token_kind {
-          @syntax.LeftBracketToken if !past_bracket && url_depth == 0 => {
-            label_start = Some(origin_from_token(token).end)
-            previous_was_literal_emphasis_marker = false
-          }
-          @syntax.RightBracketToken if !past_bracket && url_depth == 0 => {
-            label_end = Some(origin_from_token(token).start)
-            past_bracket = true
-            previous_was_literal_emphasis_marker = false
-          }
-          @syntax.LeftBracketToken if past_bracket && url_depth == 0 =>
-            reference_label_start = Some(origin_from_token(token).end)
-          @syntax.RightBracketToken if past_bracket &&
-            url_depth == 0 &&
-            reference_label_start is Some(_) =>
-            reference_label_end = Some(origin_from_token(token).start)
-          @syntax.LeftParenToken if past_bracket && url_depth == 0 => {
-            url_depth = 1
-            target_start = Some(origin_from_token(token).end)
+      Token(token) => {
+        let origin = origin_from_token(token)
+        let in_label = label_end is None
+        let in_target = target_depth > 0
+        match @syntax.SyntaxKind::from_raw(token.kind()) {
+          LeftBracketToken if in_label => label_start = Some(origin.end)
+          RightBracketToken if in_label => label_end = Some(origin.start)
+          LeftBracketToken if !in_target => reference_start = Some(origin.end)
+          RightBracketToken if !in_target && reference_start is Some(_) =>
+            reference_end = Some(origin.start)
+          LeftParenToken if !in_label && !in_target => {
+            target_depth = 1
+            target_start = Some(origin.end)
             in_angle_destination = false
           }
-          @syntax.LeftParenToken if past_bracket && in_angle_destination => {
-            destination_buf.write_stringview(token.text())
-            destination_origins.push(origin_from_token(token))
-          }
-          @syntax.LeftParenToken if past_bracket => {
-            url_depth = url_depth + 1
-            destination_buf.write_stringview(token.text())
-            destination_origins.push(origin_from_token(token))
-          }
-          @syntax.RightParenToken if url_depth > 1 || in_angle_destination => {
-            url_depth = url_depth - 1
-            if in_angle_destination {
-              url_depth = url_depth + 1
+          LeftParenToken if in_target && !in_angle_destination =>
+            target_depth += 1
+          RightParenToken if in_target && !in_angle_destination => {
+            target_depth -= 1
+            if target_depth == 0 {
+              target_end = Some(origin.start)
             }
-            destination_buf.write_stringview(token.text())
-            destination_origins.push(origin_from_token(token))
           }
-          @syntax.RightParenToken if url_depth == 1 => {
-            url_depth = 0
-            target_end = Some(origin_from_token(token).start)
-          }
-          @syntax.TextToken if url_depth > 0 => {
-            let origin = origin_from_token(token)
+          TextToken if in_target => {
             if target_start == Some(origin.start) &&
               token.text().has_prefix("<") {
               in_angle_destination = true
             }
-            destination_buf.write_stringview(token.text())
-            destination_origins.push(origin)
             if in_angle_destination && token.text().has_suffix(">") {
               in_angle_destination = false
             }
           }
-          _ if url_depth > 0 => {
-            destination_buf.write_stringview(token.text())
-            destination_origins.push(origin_from_token(token))
-          }
-          @syntax.TextToken if !past_bracket => {
-            let origin = origin_from_token(token)
-            let text = @unicode.strip_backslash_escapes(token.text().to_owned())
-            let literal_marker = is_literal_emphasis_marker_text(
-              token.text().to_owned(),
-            )
-            if previous_was_escaped_backtick ||
-              previous_was_literal_emphasis_marker ||
-              literal_marker {
-              append_inline_text_ir(display, text, origin)
-            } else {
-              display.push(Node::text(text, origin))
-            }
-            preceding_text_ends_escaped = @line_metrics.text_ends_with_odd_backslashes(
-              token.text().to_owned(),
-            )
-            previous_was_escaped_backtick = false
-            previous_was_literal_emphasis_marker = literal_marker
-          }
-          @syntax.BacktickToken if !past_bracket => {
-            let origin = origin_from_token(token)
-            let escaped = preceding_text_ends_escaped
-            if escaped {
-              append_escaped_inline_delimiter_ir(
-                display,
-                token.text().to_owned(),
-                origin,
-                true,
-              )
-            } else {
-              display.push(Node::text(token.text().to_owned(), origin))
-            }
-            preceding_text_ends_escaped = false
-            previous_was_escaped_backtick = escaped
-            previous_was_literal_emphasis_marker = false
-          }
-          @syntax.ErrorToken | @syntax.ErrorNode if !past_bracket => {
-            let origin = origin_from_token(token)
-            display.push(
-              Node::raw(
-                context.source_id,
-                token.text().to_owned(),
-                origin,
-                (context.diagnostics_in_origin)(origin),
-              ),
-            )
-            preceding_text_ends_escaped = false
-            previous_was_escaped_backtick = false
-            previous_was_literal_emphasis_marker = false
-          }
-          _ => {
-            preceding_text_ends_escaped = false
-            previous_was_escaped_backtick = false
-            previous_was_literal_emphasis_marker = false
-          }
+          TextToken if in_label =>
+            adjacency = push_inline_text_token(display, token, previous, push=child => {
+              display.push(child)
+            })
+          BacktickToken if in_label =>
+            adjacency = push_inline_backtick_token(display, token, previous, push=child => {
+              display.push(child)
+            })
+          ErrorToken | ErrorNode if in_label => display.push(context.raw(token))
+          _ => ()
         }
       }
-      @seam.SyntaxElement::Node(child_node) => {
-        if !past_bracket && url_depth == 0 {
-          let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-            child_node.kind(),
-          )
-          if child_kind == @syntax.LinkNode {
-            for
-              atom in lower_link_node_atoms_with_diags(
-                child_node, newline_text, context,
-              ) {
-              display.push(atom)
-            }
-          } else {
-            display.push(
-              lower_inline_node_with_diags(child_node, newline_text, context),
-            )
-          }
+      Node(child) =>
+        if label_end is None {
+          display.append(lower_inline_atoms(child, context, soft_breaks~))
         }
-        preceding_text_ends_escaped = false
-        previous_was_escaped_backtick = false
-        previous_was_literal_emphasis_marker = false
-      }
     }
   }
   let normalized_display = finalize_inline_reference_children(display, context)
-  let label_origin = match (label_start, label_end) {
-    (Some(start), Some(end)) if start <= end =>
-      contiguous_label_origin(normalized_display, start, end)
-    _ => None
-  }
-  match (target_start, target_end) {
-    (Some(start), Some(end)) if start <= end =>
-      match parse_inline_link_target(context.source[start:end].to_owned()) {
-        Some(target) =>
-          [
-            Node::link_with_metadata(
-              normalized_display,
-              target.destination,
-              target.title,
-              LinkReferenceForm::Inline,
-              origin_from_node(node),
-              label_origin,
-              None,
-              Some(
-                Origin(
-                  start=start + target.destination_start,
-                  end=start + target.destination_end,
-                ),
-              ),
-              match (target.title_start, target.title_end) {
-                (Some(title_start), Some(title_end)) =>
-                  Some(Origin(start=start + title_start, end=start + title_end))
-                _ => None
-              },
-            ),
-          ]
-        None => lower_literal_link_node_atoms(node, context)
-      }
-    _ => {
-      let reference_candidate = match
-        (label_start, label_end, reference_label_start, reference_label_end) {
-        (
-          Some(label_start),
-          Some(label_end),
-          Some(reference_start),
-          Some(reference_end),
-        ) if label_start <= label_end && reference_start <= reference_end => {
-          let collapsed = reference_start == reference_end
-          let lookup_start = if collapsed {
-            label_start
-          } else {
-            reference_start
-          }
-          let lookup_end = if collapsed { label_end } else { reference_end }
-          Some(
-            (
-              Origin(start=lookup_start, end=lookup_end),
-              if collapsed {
-                LinkReferenceForm::CollapsedReference
-              } else {
-                LinkReferenceForm::FullReference
-              },
-              Some(Origin(start=reference_start, end=reference_end)),
-            ),
-          )
-        }
-        (Some(label_start), Some(label_end), None, None) if label_start <=
-          label_end =>
-          Some(
-            (
-              Origin(start=label_start, end=label_end),
-              LinkReferenceForm::ShortcutReference,
-              None,
-            ),
-          )
-        _ => None
-      }
-      match reference_candidate {
-        Some((lookup_origin, form, reference_label_origin)) =>
-          match
-            lookup_bounded_link_reference_definition(context, lookup_origin) {
-            Some(definition) =>
-              [
-                Node::link_with_metadata(
-                  normalized_display,
-                  definition.destination_value,
-                  definition.title_value,
-                  form,
-                  origin_from_node(node),
-                  label_origin,
-                  reference_label_origin,
-                  Some(definition.destination_value_origin),
-                  definition.title_value_origin,
-                ),
-              ]
-            None => lower_literal_link_node_atoms(node, context)
-          }
-        None => lower_literal_link_node_atoms(node, context)
-      }
+  let label = origin_between(label_start, label_end)
+  let label_origin = label.bind(label => {
+    contiguous_label_origin(normalized_display, label.start, label.end)
+  })
+  if origin_between(target_start, target_end)
+    is Some({ start, .. } as target_origin) {
+    guard parse_inline_link_target(source_slice(context.source, target_origin))
+      is Some(target) else {
+      return lower_literal_link_node_atoms(node, context)
     }
+    let link = Node::link_with_metadata(
+      normalized_display,
+      target.destination,
+      target.title,
+      Inline,
+      origin_from_node(node),
+      label_origin,
+      None,
+      Some(
+        Origin(
+          start=start + target.destination_start,
+          end=start + target.destination_end,
+        ),
+      ),
+      if target.title_start is Some(title_start) &&
+        target.title_end is Some(title_end) {
+        Some(Origin(start=start + title_start, end=start + title_end))
+      } else {
+        None
+      },
+    )
+    return [link]
   }
+  let reference_label_origin = origin_between(reference_start, reference_end)
+  guard label is Some(label) &&
+    (reference_label_origin is Some(_) || reference_start is None) else {
+    return lower_literal_link_node_atoms(node, context)
+  }
+  let (lookup_origin, form) : (Origin, LinkReferenceForm) = match
+    reference_label_origin {
+    None => (label, ShortcutReference)
+    Some(reference) if reference.start == reference.end =>
+      (label, CollapsedReference)
+    Some(reference) => (reference, FullReference)
+  }
+  guard lookup_bounded_link_reference_definition(context, lookup_origin)
+    is Some(definition) else {
+    return lower_literal_link_node_atoms(node, context)
+  }
+  let link = Node::link_with_metadata(
+    normalized_display,
+    definition.destination_value,
+    definition.title_value,
+    form,
+    origin_from_node(node),
+    label_origin,
+    reference_label_origin,
+    Some(definition.destination_value_origin),
+    definition.title_value_origin,
+  )
+  [link]
 }
 
 ///|
@@ -1062,20 +876,10 @@ fn emphasis_content_origin_from_boundaries(
   node : @seam.SyntaxNode,
   boundary_width : Int32,
 ) -> Origin? {
-  let boundaries : Array[Origin] = []
-  for element in node.elements() {
-    match element {
-      @seam.SyntaxElement::Token(token) => {
-        let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        if kind == @syntax.EmphasisDelimiterToken {
-          boundaries.push(origin_from_token(token))
-        }
-      }
-      @seam.SyntaxElement::Node(_) => ()
-    }
-  }
+  let boundaries : Array[Origin] = [
+    for token in node.direct_tokens() if token.kind() ==
+    @syntax.EmphasisDelimiterToken.to_raw() => origin_from_token(token)
+  ]
   guard boundary_width > 0 && boundaries.length() == boundary_width * 2 else {
     return None
   }
@@ -1088,69 +892,63 @@ fn emphasis_content_origin_from_boundaries(
 }
 
 ///|
-fn lower_inline_node_with_diags(
+/// Lower an inline child; a link that falls back to literal text spans several
+/// atoms so later passes can still pair its brackets.
+fn lower_inline_atoms(
   node : @seam.SyntaxNode,
-  newline_text : String?,
   context : LoweringContext,
+  soft_breaks~ : Bool,
+) -> Array[Node] {
+  if @syntax.SyntaxKind::from_raw(node.kind()) is LinkNode {
+    lower_link_node_atoms(node, context, soft_breaks~)
+  } else {
+    [lower_inline_node(node, context, soft_breaks~)]
+  }
+}
+
+///|
+fn lower_inline_node(
+  node : @seam.SyntaxNode,
+  context : LoweringContext,
+  soft_breaks~ : Bool,
 ) -> Node {
-  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
-  match kind {
-    @syntax.BoldNode => {
-      let children = lower_inline_children_skip_with_diags(
+  let origin = origin_from_node(node)
+  let emphasis_children = () => {
+    finalize_inline_reference_children(
+      collect_inline_children(
         node,
-        Some(@syntax.EmphasisDelimiterToken),
-        newline_text,
         context,
-      )
+        skip_kind=EmphasisDelimiterToken,
+        soft_breaks~,
+      ),
+      context,
+    )
+  }
+  match @syntax.SyntaxKind::from_raw(node.kind()) {
+    BoldNode =>
       Node::bold(
-        children,
-        origin_from_node(node),
+        emphasis_children(),
+        origin,
         emphasis_content_origin_from_boundaries(node, 2),
       )
-    }
-    @syntax.ItalicNode => {
-      let children = lower_inline_children_skip_with_diags(
-        node,
-        Some(@syntax.EmphasisDelimiterToken),
-        newline_text,
-        context,
-      )
+    ItalicNode =>
       Node::italic(
-        children,
-        origin_from_node(node),
+        emphasis_children(),
+        origin,
         emphasis_content_origin_from_boundaries(node, 1),
       )
+    InlineCodeNode => {
+      let (value, content_origin) = lower_code_span(node, context.source)
+      Node::inline_code(value, origin, content_origin)
     }
-    @syntax.InlineCodeNode => {
-      let (value, content_origin) = lower_code_span_with_source(
-        node,
-        Some(context.source),
-      )
-      Node::inline_code(value, origin_from_node(node), content_origin)
-    }
-    @syntax.UriAutolinkNode
-    | @syntax.EmailAutolinkNode
-    | @syntax.InlineHtmlNode =>
+    UriAutolinkNode | EmailAutolinkNode | InlineHtmlNode =>
       lower_typed_inline_angle_node(node, context.source)
-    @syntax.TaskListMarkerNode =>
-      Node::text(node.text(), origin_from_node(node))
-    @syntax.ReferenceLinkOpenerNode => Node::text("[", origin_from_node(node))
-    @syntax.LinkNode =>
-      lower_link_node_atoms_with_diags(node, newline_text, context)[0]
-    @syntax.ErrorNode => {
-      let origin = origin_from_node(node)
-      Node::recovered(
-        context.source_id,
-        source_slice(context.source, origin),
-        origin,
-        (context.diagnostics_in_origin)(origin),
-      )
-    }
-    _ =>
-      Node::unsupported(
-        "unsupported inline node: " + kind.to_string(),
-        origin_from_node(node),
-      )
+    TaskListMarkerNode => Node::text(node.text(), origin)
+    ReferenceLinkOpenerNode => Node::text("[", origin)
+    LinkNode => lower_link_node_atoms(node, context, soft_breaks~)[0]
+    ErrorNode => context.recovered(node)
+    kind =>
+      Node::unsupported("unsupported inline node: " + kind.to_string(), origin)
   }
 }
 
@@ -1160,70 +958,22 @@ fn is_setext_heading(node : @seam.SyntaxNode) -> Bool {
 }
 
 ///|
-/// Trim leading and trailing whitespace from setext heading inline children.
-/// CommonMark spec: leading indentation (up to 3 spaces) and trailing
-/// whitespace on content lines are not part of the heading's text content.
-/// Also adjusts each child's origin so that position-aware consumers (mdast,
-/// content-origin) receive ranges that match the trimmed text value.
-fn trim_setext_heading_children(children : Array[Node]) -> Array[Node] {
-  let len = children.length()
-  if len == 0 {
-    return children
-  }
-  children.mapi((i, child) => {
-    match child.node {
-      Text(value) => {
-        let mut trimmed = value
-        let mut origin = child.origin()
-        // Trim leading whitespace on first child
-        if i == 0 {
-          let trimmed_view = value.trim_start(chars=" \t"[:])
-          let removed = value.length() - trimmed_view.length()
-          if removed > 0 {
-            trimmed = trimmed_view.to_owned()
-            origin = Origin(start=origin.start + removed, end=origin.end)
-          }
-        }
-        // Trim trailing whitespace on last child
-        if i == len - 1 {
-          let trimmed_view = trimmed.trim_end(chars=" \t"[:])
-          let removed = trimmed.length() - trimmed_view.length()
-          if removed > 0 {
-            trimmed = trimmed_view.to_owned()
-            origin = Origin(start=origin.start, end=origin.end - removed)
-          }
-        }
-        if trimmed.length() != value.length() {
-          Node::text(trimmed, origin)
-        } else {
-          child
-        }
-      }
-      _ => child
-    }
-  })
-}
-
-///|
 fn heading_depth_from_marker(node : @seam.CstNode) -> Int32? {
-  match node.token(@syntax.AtxHeadingMarkerToken.to_raw()) {
-    Some(marker) => {
-      let text = marker.text().to_owned()
-      let marker_start = @line_metrics.skip_leading_spaces(text, 0)
-      let n = @line_metrics.count_hashes(text, marker_start)
-      // @line_metrics.count_hashes caps at 6, so n <= 6 is guaranteed.
-      if n >= 1 {
-        Some(n)
-      } else {
-        None
-      }
-    }
-    None =>
-      match node.token(@syntax.SetextHeadingUnderlineToken.to_raw()) {
-        Some(underline) =>
-          @line_metrics.parse_setext_underline_depth(underline.text())
-        None => None
-      }
+  guard node.token(@syntax.AtxHeadingMarkerToken.to_raw()) is Some(marker) else {
+    return node
+      .token(@syntax.SetextHeadingUnderlineToken.to_raw())
+      .bind(underline => {
+        @line_metrics.parse_setext_underline_depth(underline.text())
+      })
+  }
+  let text = marker.text().to_owned()
+  let marker_start = @line_metrics.skip_leading_spaces(text, 0)
+  // @line_metrics.count_hashes caps at 6, so depth <= 6 is guaranteed.
+  let depth = @line_metrics.count_hashes(text, marker_start)
+  if depth >= 1 {
+    Some(depth)
+  } else {
+    None
   }
 }
 
@@ -1248,18 +998,13 @@ fn complete_paragraph(
 }
 
 ///|
-fn lower_paragraph_with_newline_and_diags(
+fn lower_paragraph(
   node : @seam.SyntaxNode,
-  newline_text : String,
   context : LoweringContext,
   trim_start~ : Bool = false,
 ) -> Node {
   let children = normalize_paragraph_boundary_spaces(
-    collect_inline_children(
-      node,
-      GeneralInlineChildren(None, Some(newline_text)),
-      context,
-    ),
+    collect_inline_children(node, context, soft_breaks=true),
   )
   complete_paragraph(
     node,
@@ -1273,44 +1018,17 @@ fn lower_paragraph_with_newline_and_diags(
 }
 
 ///|
-fn lower_container_child_with_diags(
+/// Lower a block child of a flow container, skipping structural-only nodes.
+fn lower_flow_child(
   child : @seam.SyntaxNode,
-  recurse : (@seam.SyntaxNode) -> Node,
-  paragraph_newline_text : String,
   context : LoweringContext,
   trim_paragraph_start~ : Bool = false,
 ) -> Node? {
-  let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-    child.kind(),
-  )
-  match child_kind {
-    @syntax.ParagraphNode =>
-      Some(
-        lower_paragraph_with_newline_and_diags(
-          child,
-          paragraph_newline_text,
-          context,
-          trim_start=trim_paragraph_start,
-        ),
-      )
-    @syntax.HeadingNode
-    | @syntax.BlockQuoteNode
-    | @syntax.UnorderedListNode
-    | @syntax.OrderedListNode
-    | @syntax.CodeBlockNode
-    | @syntax.HtmlBlockNode
-    | @syntax.ThematicBreakNode => Some(recurse(child))
-    @syntax.ErrorNode => {
-      let origin = origin_from_node(child)
-      Some(
-        Node::recovered(
-          context.source_id,
-          source_slice(context.source, origin),
-          origin,
-          (context.diagnostics_in_origin)(origin),
-        ),
-      )
-    }
+  match @syntax.SyntaxKind::from_raw(child.kind()) {
+    ParagraphNode =>
+      Some(lower_paragraph(child, context, trim_start=trim_paragraph_start))
+    kind if is_flow_block_kind(kind) || kind is ErrorNode =>
+      Some(lower_node(child, context))
     _ => None
   }
 }
@@ -1319,22 +1037,20 @@ fn lower_container_child_with_diags(
 fn list_marker_from_node(
   node : @seam.SyntaxNode,
 ) -> @token.UnorderedListMarker? {
-  match node.token(@syntax.ListMarkerToken.to_raw()) {
-    Some(marker) =>
-      @token.UnorderedListMarker::from_text(marker.text().to_owned())
-    None => None
-  }
+  node
+  .token(@syntax.ListMarkerToken.to_raw())
+  .bind(marker => {
+    @token.UnorderedListMarker::from_text(marker.text().to_owned())
+  })
 }
 
 ///|
 fn ordered_list_marker_from_node(
   node : @seam.SyntaxNode,
 ) -> @token.OrderedListMarker? {
-  match node.token(@syntax.OrderedListMarkerToken.to_raw()) {
-    Some(marker) =>
-      @token.OrderedListMarker::from_text(marker.text().to_owned())
-    None => None
-  }
+  node
+  .token(@syntax.OrderedListMarkerToken.to_raw())
+  .bind(marker => @token.OrderedListMarker::from_text(marker.text().to_owned()))
 }
 
 ///|
@@ -1352,35 +1068,26 @@ fn task_from_list_item_node(
   extensions : Extensions,
 ) -> Task? {
   guard extensions.has_task_list() else { return None }
-  let task_kind = @seam.ToRawKind::to_raw(@syntax.TaskListMarkerNode)
+  let task_kind = @syntax.TaskListMarkerNode.to_raw()
   let marker = match node.child(task_kind) {
-    Some(marker) => Some(marker)
-    None if allow_prefixed =>
-      match
-        node
-        .children()
-        .iter()
-        .find_first(child => {
-          @seam.FromRawKind::from_raw(child.kind()) !=
-          @syntax.LinkReferenceDefinitionNode
-        }) {
-        Some(first_block) if @seam.FromRawKind::from_raw(first_block.kind()) ==
-          @syntax.ParagraphNode => first_block.child(task_kind)
-        _ => None
-      }
-    None => None
+    None if allow_prefixed &&
+      node
+      .children()
+      .find_first(child => {
+        child.kind() != @syntax.LinkReferenceDefinitionNode.to_raw()
+      })
+      is Some(first_block) &&
+      first_block.kind() == @syntax.ParagraphNode.to_raw() =>
+      first_block.child(task_kind)
+    direct => direct
   }
-  match marker {
-    Some(marker) =>
-      match marker.text().trim_start(chars=" "[:]) {
-        ['[', 'x' | 'X', ']'] =>
-          Some(Task(checked=true, marker_origin=origin_from_node(marker)))
-        ['[', ' ' | '\t', ']'] =>
-          Some(Task(checked=false, marker_origin=origin_from_node(marker)))
-        _ => None
-      }
-    None => None
+  guard marker is Some(marker) else { return None }
+  let checked = match marker.text().trim_start(chars=" ") {
+    ['[', 'x' | 'X', ']'] => true
+    ['[', ' ' | '\t', ']'] => false
+    _ => return None
   }
+  Some(Task(checked~, marker_origin=origin_from_node(marker)))
 }
 
 ///|
@@ -1388,76 +1095,16 @@ fn list_item_paragraph_origin(
   node : @seam.SyntaxNode,
   content_origin : Origin?,
 ) -> Origin {
-  match content_origin {
-    Some(origin) => origin
-    None =>
-      match node.token(@syntax.ListMarkerToken.to_raw()) {
-        Some(marker) => zero_width_origin_at(marker.end())
-        None =>
-          match node.token(@syntax.OrderedListMarkerToken.to_raw()) {
-            Some(marker) => zero_width_origin_at(marker.end())
-            None => zero_width_origin_at(node.end())
-          }
-      }
+  match (content_origin, list_item_marker_token(node)) {
+    (Some(origin), _) => origin
+    (None, Some(marker)) => zero_width_origin_at(marker.end())
+    (None, None) => zero_width_origin_at(node.end())
   }
 }
 
 ///|
 fn trim_container_inline_start(children : Array[Node]) -> Array[Node] {
-  match children {
-    [{ node: Text(value), origin, }, ..] => {
-      let trimmed_value = value.trim_start(chars=" \t"[:])
-      let removed = value.length() - trimmed_value.length()
-      if removed == 0 {
-        children
-      } else {
-        children.mapi((index, child) => {
-          if index == 0 {
-            Node::text(
-              trimmed_value.to_owned(),
-              Origin(start=origin.start + removed, end=origin.end),
-            )
-          } else {
-            child
-          }
-        })
-      }
-    }
-    _ => children
-  }
-}
-
-///|
-fn append_list_item_flow_block_children(
-  node : @seam.SyntaxNode,
-  children : Array[Node],
-  recurse : (@seam.SyntaxNode) -> Node,
-  context : LoweringContext,
-) -> Unit {
-  for child in node.children() {
-    let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-      child.kind(),
-    )
-    match child_kind {
-      @syntax.ParagraphNode =>
-        children.push(
-          lower_paragraph_with_newline_and_diags(
-            child,
-            "\n",
-            context,
-            trim_start=true,
-          ),
-        )
-      @syntax.HeadingNode
-      | @syntax.UnorderedListNode
-      | @syntax.OrderedListNode
-      | @syntax.HtmlBlockNode
-      | @syntax.ThematicBreakNode
-      | @syntax.CodeBlockNode
-      | @syntax.BlockQuoteNode => children.push(recurse(child))
-      _ => ()
-    }
-  }
+  update_first(children, first => first.trim_text_start(" \t"))
 }
 
 ///|
@@ -1490,61 +1137,60 @@ fn remove_selected_task_marker(
   children : Array[Node],
   task : Task?,
 ) -> Array[Node] {
-  guard task is Some(task) else { return children }
-  let prefixed = children
-    .iter()
-    .any(child => {
-      match child.node {
-        Paragraph([first, ..], _) => first.origin() == task.marker_origin
-        _ => false
-      }
-    })
+  guard task is Some({ marker_origin, .. }) else { return children }
+  let mut prefixed = false
   let retained_children = children.map(child => {
-    match child.node {
-      Paragraph([{ node: Text(_), origin, }, .. rest], _) if origin ==
-        task.marker_origin => {
-        let retained = trim_container_inline_start(rest.to_owned())
-        Node::paragraph(
-          retained,
-          child.origin(),
-          span_origin_of_children(retained),
-        )
-      }
-      _ => child
+    guard child.node is Paragraph([first, .. rest], _) &&
+      first.origin() == marker_origin else {
+      return child
     }
+    prefixed = true
+    guard first.node is Text(_) else { return child }
+    let retained = trim_container_inline_start(rest.to_owned())
+    Node::paragraph(retained, child.origin(), span_origin_of_children(retained))
   })
-  if prefixed {
-    match retained_children {
-      [{ node: Paragraph([], _), .. }, .. rest] => rest.to_owned()
-      _ => retained_children
-    }
-  } else {
-    retained_children
+  match retained_children {
+    [{ node: Paragraph([], _), .. }, .. rest] if prefixed => rest.to_owned()
+    _ => retained_children
   }
 }
 
 ///|
-fn lower_list_item_flow_children_with_diags(
+fn lower_list_item_children(
   node : @seam.SyntaxNode,
-  recurse : (@seam.SyntaxNode) -> Node,
   context : LoweringContext,
-) -> (Array[Node], Origin?) {
+) -> Array[Node] {
   let collected_inline_children = normalize_paragraph_boundary_spaces(
     remove_task_marker_line_break(
       node,
-      collect_inline_children(node, DirectListItemChildren, context),
+      collect_inline_children(
+        node,
+        context,
+        soft_breaks=true,
+        direct_list_item=true,
+      ),
       context.extensions,
     ),
   )
   let inline_children = trim_container_inline_start(
-    retain_direct_list_item_inline_children(
-      collected_inline_children, has_non_blank_inline_content,
-    ),
+    if collected_inline_children.any(has_non_blank_inline_content) {
+      collected_inline_children
+    } else {
+      []
+    },
   )
-  let paragraph = complete_paragraph(node, inline_children, context)
-  let children = [paragraph]
-  append_list_item_flow_block_children(node, children, recurse, context)
-  (children, paragraph.content_origin())
+  [
+    complete_paragraph(node, inline_children, context),
+    ..node
+    .children()
+    .filter_map(child => {
+      if @syntax.SyntaxKind::from_raw(child.kind()) is ErrorNode {
+        None
+      } else {
+        lower_flow_child(child, context, trim_paragraph_start=true)
+      }
+    }),
+  ]
 }
 
 ///|
@@ -1557,241 +1203,66 @@ fn commonmark_info_string_language(info : StringView) -> String? {
 
 ///|
 fn fenced_code_block_info(fence_token : @seam.SyntaxToken) -> String? {
-  let text = fence_token.text().to_owned()
-  let i = count_leading_fence_characters(text)
-  if i < text.length() {
-    commonmark_info_string_language(
-      decode_markdown_info_string_entities(text[i:].to_owned()).trim(
-        chars=" \t"[:],
-      ),
-    )
-  } else {
-    None
-  }
+  let text = fence_token.text()
+  guard text is [fence_character, ..] else { return None }
+  let info = text.trim_start(chars=fence_character.to_string())
+  guard !info.is_empty() else { return None }
+  commonmark_info_string_language(
+    decode_markdown_info_string_entities(info.to_owned()).trim(chars=" \t"),
+  )
 }
 
 ///|
-fn count_leading_fence_characters(text : String) -> Int32 {
-  match text.get_char(0) {
-    None => 0
-    Some(fence_character) => {
-      let mut count = 0
-      while count < text.length() {
-        match text.get_char(count) {
-          Some(ch) if ch == fence_character => count = count + 1
-          _ => break
-        }
-      }
-      count
-    }
-  }
-}
-
-///|
-fn trim_commonmark_leading_indent_spaces(value : String) -> (String, Int32) {
-  // CommonMark permits up to three literal spaces of block indentation before
-  // paragraph/setext heading content. Tabs and four-space indented-code
-  // semantics are parser concerns and intentionally stay outside this Slice A
-  // MarkdownIR normalization.
-  let count = for ch in value; count = 0 {
-    match ch {
-      ' ' if count < 3 => continue count + 1
-      _ => break count
-    }
-  } nobreak {
-    count
-  }
-  if count == 0 {
-    (value, 0)
-  } else {
-    (value[count:].to_owned(), count)
-  }
-}
-
-///|
-fn trim_commonmark_trailing_spaces(value : String) -> (String, Int32) {
-  // Setext heading content excludes trailing literal spaces before the newline.
-  // Keep this ASCII-space-only so tab handling remains with the later full
-  // indentation semantics slice.
-  let count = for pos = value.length() - 1, count = 0 {
-    guard pos >= 0 else { break count }
-    match value.get_char(pos) {
-      Some(' ') => continue pos - 1, count + 1
-      _ => break count
-    }
-  }
-  if count == 0 {
-    (value, 0)
-  } else {
-    (value[:value.length() - count].to_owned(), count)
-  }
-}
-
-///|
+/// CommonMark permits up to three literal spaces of block indentation before
+/// paragraph/setext heading content, and excludes trailing literal spaces.
+/// Tabs and four-space indented-code semantics are parser concerns and
+/// intentionally stay outside this MarkdownIR normalization.
 fn normalize_paragraph_boundary_spaces(children : Array[Node]) -> Array[Node] {
-  let len = children.length()
-  if len == 0 {
-    return children
-  }
-  children.mapi((index, child) => {
-    match child.node {
-      Text(value) => {
-        let (trimmed, origin) = if index == 0 {
-          let (leading_trimmed, cut) = trim_commonmark_leading_indent_spaces(
-            value,
-          )
-          if cut > 0 {
-            (
-              leading_trimmed,
-              Origin(start=child.origin().start + cut, end=child.origin().end),
-            )
-          } else {
-            (value, child.origin())
-          }
-        } else {
-          (value, child.origin())
-        }
-        let (trimmed, origin) = if index == len - 1 {
-          let (trailing_trimmed, cut) = trim_commonmark_trailing_spaces(trimmed)
-          if cut > 0 {
-            (trailing_trimmed, Origin(start=origin.start, end=origin.end - cut))
-          } else {
-            (trimmed, origin)
-          }
-        } else {
-          (trimmed, origin)
-        }
-        if trimmed.length() == value.length() {
-          child
-        } else {
-          Node::text(trimmed, origin)
-        }
-      }
-      _ => child
-    }
-  })
+  children
+  |> update_first(first => first.trim_text_start(" ", limit=3))
+  |> update_last(last => last.trim_text_end(" "))
 }
 
 ///|
-fn trim_trailing_atx_closing_hashes(
-  value : String,
-  source_text : String,
-  source_offset : Int32,
-  origin_end : Int32,
-) -> (String, Int32) {
-  let hash_count = for pos = value.length() - 1, count = 0 {
-    guard pos >= 0 else { break count }
-    match value.get_char(pos) {
-      Some('#') => continue pos - 1, count + 1
-      _ => break count
-    }
-  }
-  guard hash_count > 0 else { return (value, 0) }
-  let before_hash_pos = value.length() - hash_count
-  let space_count = for pos = before_hash_pos - 1, count = 0 {
-    guard pos >= 0 else { break count }
-    match value.get_char(pos) {
-      Some(' ') | Some('\t') => continue pos - 1, count + 1
-      _ => break count
-    }
-  }
-  guard origin_end >= source_offset else { return (value, 0) }
-  let raw_end = origin_end - source_offset
-  let raw_hash_count = for pos = raw_end - 1, count = 0 {
-    guard pos >= 0 else { break count }
-    match source_text.get_char(pos) {
-      Some('#') => continue pos - 1, count + 1
-      _ => break count
-    }
-  }
-  guard raw_hash_count > 0 else { return (value, 0) }
-  let raw_hash_start = raw_end - raw_hash_count
+/// Width of the ATX closing sequence, with the blanks before it, that ends a
+/// heading's last text. `raw` is the heading source up to the end of `value`.
+fn atx_closing_sequence_width(value : String, raw : StringView) -> Int32 {
+  let before_hashes = value.trim_end(chars="#")
+  let content = before_hashes.trim_end(chars=" \t")
+  guard before_hashes.length() < value.length() else { return 0 }
   // Escaped trailing hashes are content, not an ATX closing sequence. The raw
   // source still contains the backslash while `value` has already been unescaped.
-  guard raw_hash_start > 0 else { return (value, 0) }
-  match source_text.get_char(raw_hash_start - 1) {
-    Some('\\') => (value, 0)
-    Some(' ' | '\t') if before_hash_pos == 0 || space_count > 0 => {
-      let cut = hash_count + space_count
-      (value[:value.length() - cut].to_owned(), cut)
-    }
-    _ => (value, 0)
-  }
-}
-
-///|
-fn normalize_heading_leading_whitespace(
-  children : Array[Node],
-  trim_all~ : Bool,
-) -> Array[Node] {
-  if !trim_all {
-    return normalize_paragraph_boundary_spaces(children)
-  }
-  match children {
-    [{ node: Text(value), origin, }, ..] => {
-      let trimmed_view = value.trim_start(chars=" \t"[:])
-      let cut = value.length() - trimmed_view.length()
-      if cut == 0 {
-        children
-      } else {
-        children.mapi((index, child) => {
-          if index == 0 {
-            Node::text(
-              trimmed_view.to_owned(),
-              Origin(start=origin.start + cut, end=origin.end),
-            )
-          } else {
-            child
-          }
-        })
-      }
-    }
-    _ => children
+  if raw is [.., '#'] &&
+    raw.trim_end(chars="#") is [.., ' ' | '\t'] &&
+    (before_hashes.is_empty() || content.length() < before_hashes.length()) {
+    value.length() - content.length()
+  } else {
+    0
   }
 }
 
 ///|
 fn normalize_heading_whitespace(
   children : Array[Node],
-  source_text : String,
-  source_offset : Int32,
-  trim_all_leading~ : Bool,
-  skip_closing_hashes~ : Bool = false,
+  heading : @seam.SyntaxNode,
+  setext~ : Bool,
 ) -> Array[Node] {
-  let leading_normalized = normalize_heading_leading_whitespace(
-    children,
-    trim_all=trim_all_leading,
-  )
-  match leading_normalized {
-    [.., { node: Text(value), origin, }] => {
-      let (space_trimmed, space_cut) = trim_commonmark_trailing_spaces(value)
-      let trimmed_end = origin.end - space_cut
-      let (trimmed, hash_cut) = if skip_closing_hashes {
-        (space_trimmed, 0)
-      } else {
-        trim_trailing_atx_closing_hashes(
-          space_trimmed, source_text, source_offset, trimmed_end,
-        )
-      }
-      let cut = space_cut + hash_cut
-      if cut == 0 {
-        leading_normalized
-      } else {
-        let last_index = leading_normalized.length() - 1
-        leading_normalized.mapi((index, child) => {
-          if index == last_index {
-            Node::text(
-              trimmed,
-              Origin(start=origin.start, end=origin.end - cut),
-            )
-          } else {
-            child
-          }
-        })
-      }
-    }
-    _ => leading_normalized
+  if setext {
+    // Leading indentation and trailing whitespace on content lines are not
+    // part of a Setext heading's text content.
+    return children
+      |> normalize_paragraph_boundary_spaces
+      |> update_first(first => first.trim_text_start(" \t"))
+      |> update_last(last => last.trim_text_end(" \t"))
   }
+  children
+  |> trim_container_inline_start
+  |> update_last(last => {
+    let last = last.trim_text_end(" ")
+    guard last.node is Text(value) else { return last }
+    let raw = heading.text()[:last.origin().end - heading.start()]
+    last.cut_text(end=atx_closing_sequence_width(value, raw))
+  })
 }
 
 ///|
@@ -1814,77 +1285,49 @@ fn html_quote_content_column_before(source : String, offset : Int32) -> Int32 {
 ///|
 /// Extract HTML content while removing list-owned physical indentation.
 /// Relative HTML indentation and line endings remain content.
-fn html_block_value(node : @seam.SyntaxNode, source : String?) -> String {
-  let list_owned = node
+fn html_block_value(node : @seam.SyntaxNode, source : String) -> String {
+  let list_owner = node
     .parent()
-    .map_or(false, parent => parent.kind() == @syntax.ListItemNode.to_raw())
-  let source = if list_owned {
-    match source {
-      Some(source) => source
-      None => syntax_root(node).text()
-    }
-  } else {
-    ""
-  }
-  let container_indent = if list_owned {
-    let quote_column = node
-      .parent()
-      .bind(list_item_marker_token)
-      .map_or(0, marker => {
+    .filter(parent => parent.kind() == @syntax.ListItemNode.to_raw())
+  let container_indent = match list_owner {
+    Some(owner) =>
+      nearest_container_content_column(node, source) -
+      list_item_marker_token(owner).map_or(0, marker => {
         html_quote_content_column_before(source, marker.start())
       })
-    nearest_container_content_column(node, source) - quote_column
-  } else {
-    0
+    None => 0
   }
-  let buf = StringBuilder::StringBuilder()
+  let buf = StringBuilder()
   let mut in_html = false
   let elements = node.elements().to_array()
   for index, element in elements {
-    match element {
-      @seam.SyntaxElement::Token(token) => {
-        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        match token_kind {
-          @syntax.IndentationToken if list_owned => {
-            if elements.get(index + 1) is Some(@seam.SyntaxElement::Token(next)) &&
-              next.kind() == @syntax.BlockQuoteMarkerToken.to_raw() {
-              continue
-            }
-            let container_column = container_indent +
-              html_quote_content_column_before(source, token.start())
-            let column = @line_metrics.visual_column_at_offset(
-              source,
-              token.start(),
-            )
-            buf.write_string(
-              @line_metrics.strip_visual_columns(
-                token.text().to_owned(),
-                column,
-                (container_column - column).max(0),
-              ),
-            )
-          }
-          @syntax.IndentationToken if !in_html =>
-            buf.write_stringview(token.text())
-          @syntax.IndentationToken => ()
-          @syntax.HtmlBlockOpenToken => {
-            in_html = true
-            // NB: HtmlBlockOpen text does not include the trailing newline;
-            // the lexer emits that separately as a @syntax.NewlineToken.
-            buf.write_stringview(token.text())
-          }
-          // Defensive: the parser guarantees @syntax.HtmlBlockOpenToken is first, so
-          // in_html is always true here for well-formed CSTs.
-          @syntax.HtmlTextToken | @syntax.TextToken if in_html =>
-            buf.write_stringview(token.text())
-          // HTML block parsing emits newline runs as @syntax.NewlineToken; @syntax.BlankLineToken
-          // remains structural outside code blocks.
-          @syntax.NewlineToken if in_html => buf.write_string("\n")
-          _ => ()
+    guard element is Token(token) else { continue }
+    let text = token.text().to_owned()
+    match @syntax.SyntaxKind::from_raw(token.kind()) {
+      IndentationToken if list_owner is Some(_) => {
+        if elements.get(index + 1) is Some(Token(next)) &&
+          next.kind() == @syntax.BlockQuoteMarkerToken.to_raw() {
+          continue
         }
+        let container_column = container_indent +
+          html_quote_content_column_before(source, token.start())
+        buf.write_string(
+          strip_container_columns(source, token, container_column, text),
+        )
       }
+      IndentationToken if !in_html => buf.write_string(text)
+      HtmlBlockOpenToken => {
+        in_html = true
+        // NB: HtmlBlockOpen text does not include the trailing newline;
+        // the lexer emits that separately as a @syntax.NewlineToken.
+        buf.write_string(text)
+      }
+      // Defensive: the parser guarantees @syntax.HtmlBlockOpenToken is first, so
+      // in_html is always true here for well-formed CSTs.
+      HtmlTextToken | TextToken if in_html => buf.write_string(text)
+      // HTML block parsing emits newline runs as @syntax.NewlineToken; @syntax.BlankLineToken
+      // remains structural outside code blocks.
+      NewlineToken if in_html => buf.write_string("\n")
       _ => ()
     }
   }
@@ -1895,179 +1338,95 @@ fn html_block_value(node : @seam.SyntaxNode, source : String?) -> String {
 fn html_block_content_origin(node : @seam.SyntaxNode) -> Origin? {
   // Unlike code_block_content_origin, include @syntax.HtmlBlockOpenToken: HTML blocks
   // have no close fence, and the opening line is content.
-  let content_tokens : Array[@seam.SyntaxToken] = []
-  for element in node.elements() {
-    match element {
-      @seam.SyntaxElement::Token(token) => {
-        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        match token_kind {
-          @syntax.IndentationToken
-          | @syntax.HtmlBlockOpenToken
-          | @syntax.HtmlTextToken
-          | @syntax.TextToken
-          | @syntax.NewlineToken => content_tokens.push(token)
-          _ => ()
-        }
-      }
-      _ => ()
-    }
-  }
-  span_token_origins(content_tokens.map(origin_from_token))
+  span_token_origins(
+    [
+      for token in node.direct_tokens() if @syntax.SyntaxKind::from_raw(
+        token.kind(),
+      )
+      is (IndentationToken
+      | HtmlBlockOpenToken
+      | HtmlTextToken
+      | TextToken
+      | NewlineToken) => origin_from_token(token)
+    ],
+  )
 }
 
 ///|
+/// The origin excludes the line break after the opening fence and the one
+/// before the closing fence.
 fn fenced_code_block_content_origin(node : @seam.SyntaxNode) -> Origin? {
   let mut in_code = false
+  let mut last_end : Int32? = None
   let content_tokens : Array[@seam.SyntaxToken] = []
-  for element in node.elements() {
-    match element {
-      @seam.SyntaxElement::Token(token) => {
-        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        match token_kind {
-          @syntax.CodeFenceOpenToken => in_code = true
-          @syntax.CodeFenceCloseToken => in_code = false
-          @syntax.CodeTextToken if in_code => content_tokens.push(token)
-          @syntax.IndentationToken => {
-            in_code = true
-            content_tokens.push(token)
-          }
-          @syntax.NewlineToken | @syntax.BlankLineToken if in_code =>
-            content_tokens.push(token)
-          _ => ()
+  for token in node.direct_tokens() {
+    match @syntax.SyntaxKind::from_raw(token.kind()) {
+      CodeFenceOpenToken => {
+        in_code = true
+        if last_end is None {
+          last_end = Some(token.end())
         }
+        continue
       }
+      CodeFenceCloseToken => in_code = false
+      IndentationToken => {
+        in_code = true
+        content_tokens.push(token)
+      }
+      CodeTextToken | NewlineToken | BlankLineToken if in_code =>
+        content_tokens.push(token)
       _ => ()
     }
   }
-  let start_offset = if content_tokens.length() > 0 {
-    let first_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-      content_tokens[0].kind(),
-    )
-    if first_kind is @syntax.NewlineToken {
-      1
-    } else {
-      0
-    }
-  } else {
-    0
+  let is_newline = fn(token : @seam.SyntaxToken) {
+    token.kind() == @syntax.NewlineToken.to_raw()
   }
-  let end_offset = if content_tokens.length() > start_offset {
-    let last_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-      content_tokens[content_tokens.length() - 1].kind(),
-    )
-    if last_kind is @syntax.NewlineToken {
-      content_tokens.length() - 1
-    } else {
-      content_tokens.length()
-    }
-  } else {
-    0
+  let content = match content_tokens[:] {
+    [first, .. rest] if is_newline(first) => rest
+    all => all
   }
-  if start_offset < end_offset {
-    Some(
-      Origin(
-        start=content_tokens[start_offset].start(),
-        end=content_tokens[end_offset - 1].end(),
-      ),
-    )
-  } else if content_tokens.length() > start_offset {
-    Some(
-      Origin(
-        start=content_tokens[start_offset].start(),
-        end=content_tokens[start_offset].start(),
-      ),
-    )
-  } else if content_tokens.length() > 0 {
-    let last_token = content_tokens[content_tokens.length() - 1]
-    Some(Origin(start=last_token.end(), end=last_token.end()))
-  } else {
-    match node.token(@syntax.CodeFenceOpenToken.to_raw()) {
-      Some(fence_token) =>
-        Some(Origin(start=fence_token.end(), end=fence_token.end()))
-      None => None
-    }
+  let trimmed = match content {
+    [.. rest, last] if is_newline(last) => rest
+    all => all
+  }
+  match (trimmed, content, content_tokens) {
+    ([first, ..], _, _) =>
+      Some(Origin(start=first.start(), end=trimmed[trimmed.length() - 1].end()))
+    (_, [first, ..], _) => Some(zero_width_origin_at(first.start()))
+    (_, _, [.., last]) => Some(zero_width_origin_at(last.end()))
+    _ => last_end.map(zero_width_origin_at)
   }
 }
 
 ///|
 fn lower_list_children(
   node : @seam.SyntaxNode,
-  recurse : (@seam.SyntaxNode) -> Node,
-) -> Array[Node] {
-  node
-  .children()
-  .iter()
-  .filter_map(child => {
-    let child_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-      child.kind(),
-    )
-    match child_kind {
-      @syntax.ListItemNode => Some(recurse(child))
-      _ => None
-    }
-  })
-  .collect()
-}
-
-///|
-fn lower_block_quote_children(
-  node : @seam.SyntaxNode,
-  recurse : (@seam.SyntaxNode) -> Node,
   context : LoweringContext,
 ) -> Array[Node] {
-  node
-  .children()
-  .iter()
-  .filter_map(child => {
-    lower_container_child_with_diags(
-      child,
-      recurse,
-      "\n",
-      context,
-      trim_paragraph_start=true,
-    )
-  })
-  .collect()
+  [
+    for child in node.children() if child.kind() ==
+    @syntax.ListItemNode.to_raw() => lower_node(child, context)
+  ]
 }
 
 ///|
 fn list_node_has_structural_blank_line(node : @seam.SyntaxNode) -> Bool {
-  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
-  guard kind
-    is (@syntax.UnorderedListNode
-    | @syntax.OrderedListNode
-    | @syntax.ListItemNode) else {
-    return false
-  }
   let mut previous_was_setext_heading = false
-  let mut found_structural_blank = false
   for element in node.elements() {
     match element {
-      @seam.SyntaxElement::Node(child) =>
-        previous_was_setext_heading = child.token(
-            @syntax.SetextHeadingUnderlineToken.to_raw(),
-          )
-          is Some(_)
-      @seam.SyntaxElement::Token(token) => {
-        let token_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-          token.kind(),
-        )
-        if token_kind is @syntax.BlankLineToken {
-          // A @syntax.BlankLineToken immediately after a setext heading is the
-          // heading's structural line ending, not a loose-list separator.
-          if !previous_was_setext_heading {
-            found_structural_blank = true
-          }
+      Node(child) => previous_was_setext_heading = is_setext_heading(child)
+      Token(token) => {
+        // A @syntax.BlankLineToken immediately after a setext heading is the
+        // heading's structural line ending, not a loose-list separator.
+        if token.kind() == @syntax.BlankLineToken.to_raw() &&
+          !previous_was_setext_heading {
+          return true
         }
         previous_was_setext_heading = false
       }
     }
   }
-  found_structural_blank
+  false
 }
 
 ///|
@@ -2076,158 +1435,119 @@ fn list_spread_from_node(
   children : Array[Node],
 ) -> Bool {
   list_node_has_structural_blank_line(node) ||
-  children.iter().any(child => child.spread() == Some(true))
+  children.any(child => child.spread() == Some(true))
 }
 
 ///|
-/// CstFold algebra for lowering Markdown syntax nodes into IR.
+/// Lower one Markdown syntax node, and its descendants, into IR.
 ///
-/// Covers documents, headings, paragraphs, and text. Other Markdown constructs
-/// lower to explicit `Unsupported` IR nodes instead of cloned CST token piles.
-fn fold_node_with_diags(
-  node : @seam.SyntaxNode,
-  recurse : (@seam.SyntaxNode) -> Node,
-  context : LoweringContext,
-) -> Node {
-  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
-  match kind {
-    @syntax.DocumentNode => {
-      let children : Array[Node] = node
+/// Constructs without a MarkdownIR counterpart lower to explicit `Unsupported`
+/// nodes instead of cloned CST token piles.
+fn lower_node(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
+  let origin = origin_from_node(node)
+  match @syntax.SyntaxKind::from_raw(node.kind()) {
+    DocumentNode =>
+      Node::document(
+        node
         .children()
-        .iter()
-        .filter_map(child => {
-          lower_container_child_with_diags(child, recurse, "\n", context)
-        })
-        .collect()
-      Node::document(children, origin_from_node(node))
-    }
-    @syntax.HeadingNode => {
-      let setext = is_setext_heading(node)
+        .filter_map(child => lower_flow_child(child, context))
+        .collect(),
+        origin,
+      )
+    HeadingNode => {
+      guard heading_depth_from_marker(node.cst_node()) is Some(depth) else {
+        return Node::unsupported("invalid heading marker", origin)
+      }
       let children = normalize_heading_whitespace(
-        collect_inline_children(
-          node,
-          GeneralInlineChildren(None, Some("\n")),
-          context,
-        ),
-        node.text(),
-        node.start(),
-        trim_all_leading=!setext,
-        skip_closing_hashes=setext,
+        collect_inline_children(node, context, soft_breaks=true),
+        node,
+        setext=is_setext_heading(node),
       )
-      let content_children = if setext {
-        trim_setext_heading_children(children)
-      } else {
-        children
-      }
-      match heading_depth_from_marker(node.cst_node()) {
-        Some(depth) => {
-          let content_origin = span_origin_of_children(content_children)
-          Node::heading(
-            depth,
-            finalize_inline_reference_children(content_children, context),
-            origin_from_node(node),
-            content_origin,
-          )
-        }
-        None =>
-          Node::unsupported("invalid heading marker", origin_from_node(node))
-      }
+      Node::heading(
+        depth,
+        finalize_inline_reference_children(children, context),
+        origin,
+        span_origin_of_children(children),
+      )
     }
-    @syntax.ParagraphNode =>
-      lower_paragraph_with_newline_and_diags(node, "\n", context)
-    @syntax.BlockQuoteNode =>
+    ParagraphNode => lower_paragraph(node, context)
+    BlockQuoteNode =>
       Node::block_quote(
-        lower_block_quote_children(node, recurse, context),
-        origin_from_node(node),
+        node
+        .children()
+        .filter_map(child => {
+          lower_flow_child(child, context, trim_paragraph_start=true)
+        })
+        .collect(),
+        origin,
       )
-    @syntax.UnorderedListNode => {
-      let children = lower_list_children(node, recurse)
-      let marker = match children {
-        [first, ..] => first.list_marker()
-        [] => None
-      }
+    UnorderedListNode => {
+      let children = lower_list_children(node, context)
       Node::unordered_list(
         children,
-        origin_from_node(node),
+        origin,
         spread=list_spread_from_node(node, children),
-        marker~,
+        marker=children.get(0).bind(first => first.list_marker()),
       )
     }
-    @syntax.OrderedListNode => {
-      let children = lower_list_children(node, recurse)
-      let marker = match children {
-        [first, ..] => ordered_list_marker_from_ir(first)
-        [] => None
-      }
+    OrderedListNode => {
+      let children = lower_list_children(node, context)
       Node::ordered_list(
         children,
-        origin_from_node(node),
+        origin,
         spread=list_spread_from_node(node, children),
-        marker~,
+        marker=children.get(0).bind(ordered_list_marker_from_ir),
       )
     }
-    @syntax.ListItemNode => {
-      let (children, content_origin) = lower_list_item_flow_children_with_diags(
-        node, recurse, context,
-      )
-      let spread = list_node_has_structural_blank_line(node)
-      let allow_prefixed_task = match children {
-        [{ node: Paragraph(inlines, _), .. }, ..] =>
-          !inlines.iter().any(has_non_blank_inline_content)
-        _ => false
-      }
-      let task = task_from_list_item_node(
-        node,
-        allow_prefixed=allow_prefixed_task,
-        context.extensions,
-      )
-      let children = remove_selected_task_marker(children, task)
-      let content_origin = match children {
-        [first, ..] => first.content_origin()
-        [] => content_origin
-      }
-      match ordered_list_marker_from_node(node) {
-        Some(marker) =>
-          Node::ordered_list_item(
-            children,
-            origin_from_node(node),
-            spread~,
-            content_origin,
-            marker=Some(marker),
-            task?,
-          )
-        None =>
-          Node::list_item(
-            children,
-            origin_from_node(node),
-            spread~,
-            content_origin,
-            marker=list_marker_from_node(node),
-            task?,
-          )
-      }
-    }
-    @syntax.CodeBlockNode => lower_code_block(node, context.source)
-    @syntax.HtmlBlockNode =>
+    ListItemNode => lower_list_item(node, context)
+    CodeBlockNode => lower_code_block(node, context.source)
+    HtmlBlockNode =>
       Node::html_block(
-        html_block_value(node, Some(context.source)),
-        origin_from_node(node),
+        html_block_value(node, context.source),
+        origin,
         html_block_content_origin(node),
       )
-    @syntax.ThematicBreakNode => Node::thematic_break(origin_from_node(node))
-    @syntax.ErrorNode => {
-      let origin = origin_from_node(node)
-      Node::recovered(
-        context.source_id,
-        source_slice(context.source, origin),
+    ThematicBreakNode => Node::thematic_break(origin)
+    ErrorNode => context.recovered(node)
+    kind => Node::unsupported("unsupported node: " + kind.to_string(), origin)
+  }
+}
+
+///|
+fn lower_list_item(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
+  let children = lower_list_item_children(node, context)
+  let own_content_origin = children[0].content_origin()
+  let task = task_from_list_item_node(
+    node,
+    allow_prefixed=children[0].node is Paragraph(inlines, _) &&
+      !inlines.iter().any(has_non_blank_inline_content),
+    context.extensions,
+  )
+  let children = remove_selected_task_marker(children, task)
+  let content_origin = match children {
+    [first, ..] => first.content_origin()
+    [] => own_content_origin
+  }
+  let origin = origin_from_node(node)
+  let spread = list_node_has_structural_blank_line(node)
+  match ordered_list_marker_from_node(node) {
+    Some(_) as marker =>
+      Node::ordered_list_item(
+        children,
         origin,
-        (context.diagnostics_in_origin)(origin),
+        spread~,
+        content_origin,
+        marker~,
+        task?,
       )
-    }
-    _ =>
-      Node::unsupported(
-        "unsupported node: " + kind.to_string(),
-        origin_from_node(node),
+    None =>
+      Node::list_item(
+        children,
+        origin,
+        spread~,
+        content_origin,
+        marker=list_marker_from_node(node),
+        task?,
       )
   }
 }
@@ -2235,63 +1555,27 @@ fn fold_node_with_diags(
 ///|
 fn lower_code_block(node : @seam.SyntaxNode, source : String) -> Node {
   let origin = origin_from_node(node)
-  match node.token(@syntax.CodeFenceOpenToken.to_raw()) {
-    Some(open_token) if !code_block_is_indented_fence(node, source) => {
-      let info = fenced_code_block_info(open_token)
-      let closed = node.token(@syntax.CodeFenceCloseToken.to_raw()) is Some(_)
-      let value = fenced_code_block_value(node, source)
-      let content_origin = fenced_code_block_content_origin(node)
-      Node::code_block(
-        value,
-        CodeBlockKind::Fenced(info~, closed~),
-        origin,
-        content_origin,
-      )
-    }
-    _ =>
-      // Indented code content is visually deindented using CommonMark tab stops;
-      // that mapping is not necessarily a single source slice, so content_origin
-      // remains None until indented-code local rewrites reindent per line.
-      Node::code_block(
-        indented_code_block_value(node, source),
-        CodeBlockKind::Indented,
-        origin,
-        None,
-      )
+  if node.token(@syntax.CodeFenceOpenToken.to_raw()) is Some(open_token) &&
+    !code_block_is_indented_fence(node, source) {
+    let info = fenced_code_block_info(open_token)
+    let closed = node.token(@syntax.CodeFenceCloseToken.to_raw()) is Some(_)
+    Node::code_block(
+      fenced_code_block_value(node, source),
+      Fenced(info~, closed~),
+      origin,
+      fenced_code_block_content_origin(node),
+    )
+  } else {
+    // Indented code content is visually deindented using CommonMark tab stops;
+    // that mapping is not necessarily a single source slice, so content_origin
+    // remains None until indented-code local rewrites reindent per line.
+    Node::code_block(
+      indented_code_block_value(node, source),
+      Indented,
+      origin,
+      None,
+    )
   }
-}
-
-///|
-fn fold_node(
-  node : @seam.SyntaxNode,
-  recurse : (@seam.SyntaxNode) -> Node,
-  context : LoweringContext,
-) -> Node {
-  fold_node_with_diags(node, recurse, context)
-}
-
-///|
-fn diagnostic_primary_overlaps_origin(
-  diagnostic : @diagnostic.Diagnostic,
-  source_id : @diagnostic.SourceId,
-  origin : Origin,
-) -> Bool {
-  diagnostic.labels.any(label => {
-    let span = label.span
-    label.style == @diagnostic.LabelStyle::Primary &&
-    span.source_id == source_id &&
-    ({
-      let a_start = span.range.start.value
-      let a_end = span.range.end.value
-      let b_start = origin.start
-      let b_end = origin.end
-      if a_start == a_end && b_start == b_end {
-        a_start == b_start
-      } else {
-        a_start < b_end && b_start < a_end
-      }
-    })
-  })
 }
 
 ///|
@@ -2300,13 +1584,21 @@ fn diagnostics_in_origin(
   diagnostics : @loom.DiagnosticSet,
   origin : Origin,
 ) -> Array[@diagnostic.Diagnostic] {
-  diagnostics
-  .items()
-  .iter()
-  .filter(diagnostic => {
-    diagnostic_primary_overlaps_origin(diagnostic, source_id, origin)
-  })
-  .collect()
+  let overlaps = fn(label : @diagnostic.DiagnosticLabel) {
+    let start = label.span.range.start.value
+    let end = label.span.range.end.value
+    label.style == Primary &&
+    label.span.source_id == source_id &&
+    (if start == end && origin.start == origin.end {
+      start == origin.start
+    } else {
+      start < origin.end && origin.start < end
+    })
+  }
+  [
+    for diagnostic in diagnostics.items() if diagnostic.labels.any(overlaps) =>
+      diagnostic
+  ]
 }
 
 ///|
@@ -2325,8 +1617,9 @@ fn from_syntax_core(
   diagnostics : @loom.DiagnosticSet?,
   extensions : Extensions,
 ) -> Node {
-  let document_root = syntax_root(root)
-  let reference_definitions = collect_link_reference_definitions(document_root)
+  let reference_definitions = collect_link_reference_definitions(
+    syntax_root(root),
+  )
   let context : LoweringContext = {
     source_id,
     source,
@@ -2337,13 +1630,7 @@ fn from_syntax_core(
     },
     extensions,
   }
-  fn lower(node : @seam.SyntaxNode) -> Node {
-    match diagnostics {
-      Some(_) => fold_node_with_diags(node, lower, context)
-      None => fold_node(node, lower, context)
-    }
-  }
-  decode_text_entities(lower(root), context.source)
+  decode_text_entities(lower_node(root, context), source)
 }
 
 ///|

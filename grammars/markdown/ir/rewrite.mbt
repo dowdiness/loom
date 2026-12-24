@@ -22,54 +22,42 @@ fn original_block_trailing_newline(source : String, origin : Origin) -> String {
 }
 
 ///|
-fn local_transform_inline_text(
+/// Copy a node's source, re-rendering only the child that holds the target.
+/// `span` is the source range the children live in.
+fn local_transform_children(
   children : ReadOnlyArray[Node],
   source : String,
+  span : Origin,
   target_origin : Origin,
   replacement_text : String,
 ) -> String {
-  match children {
-    [] => ""
-    [first, ..] => {
-      let buf = StringBuilder()
-      for child in children; cursor = first.origin().start {
-        let child_origin = child.origin()
-        buf.write_string(
-          source_slice_between(source, cursor, child_origin.start),
-        )
-        if child_origin.contains(target_origin) {
-          buf.write_string(
-            local_transform_render(
-              child, source, target_origin, replacement_text,
-            ),
-          )
-        } else {
-          buf.write_string(source_slice(source, child_origin))
-        }
-        continue child_origin.end
-      } nobreak {
-        buf.to_string()
-      }
-    }
+  let buf = StringBuilder()
+  let end = for child in children; cursor = span.start {
+    let origin = child.origin()
+    buf.write_string(source_slice_between(source, cursor, origin.start))
+    buf.write_string(
+      if origin.contains(target_origin) {
+        local_transform_render(child, source, target_origin, replacement_text)
+      } else {
+        source_slice(source, origin)
+      },
+    )
+    continue origin.end
+  } nobreak {
+    cursor
   }
+  buf.write_string(source_slice_between(source, end, span.end))
+  buf.to_string()
 }
 
 ///|
 fn max_fence_run(value : String, fence_character : Char) -> Int32 {
-  let mut max_run = 0
-  let mut current_run = 0
-  for i = 0; i < value.length(); i = i + 1 {
-    match value.code_unit_at(i).to_char() {
-      Some(ch) if ch == fence_character => {
-        current_run = current_run + 1
-        if current_run > max_run {
-          max_run = current_run
-        }
-      }
-      _ => current_run = 0
-    }
+  for ch in value; longest = 0, run = 0 {
+    let run = if ch == fence_character { run + 1 } else { 0 }
+    continue longest.max(run), run
+  } nobreak {
+    longest
   }
-  max_run
 }
 
 ///|
@@ -78,13 +66,7 @@ fn code_block_fence_width(
   minimum_width : Int32,
   fence_character : Char,
 ) -> Int32 {
-  let run_width = max_fence_run(value, fence_character)
-  let required_width = if run_width >= 3 { run_width + 1 } else { 3 }
-  if minimum_width > required_width {
-    minimum_width
-  } else {
-    required_width
-  }
+  minimum_width.max(max_fence_run(value, fence_character) + 1).max(3)
 }
 
 ///|
@@ -204,226 +186,106 @@ fn local_transform_render(
   target_origin : Origin,
   replacement_text : String,
 ) -> String {
-  if ir.origin() == target_origin {
+  let origin = ir.origin()
+  if origin == target_origin {
     return replacement_text
   }
-  match ir.node {
-    Document(children) => {
-      let buf = StringBuilder()
-      let final_cursor = for child in children; cursor = ir.origin().start {
-        let child_origin = child.origin()
-        buf.write_string(
-          source_slice_between(source, cursor, child_origin.start),
-        )
-        if child_origin.contains(target_origin) {
-          buf.write_string(
-            local_transform_render(
-              child, source, target_origin, replacement_text,
-            ),
-          )
-        } else {
-          buf.write_string(source_slice(source, child_origin))
-        }
-        continue child_origin.end
-      } nobreak {
-        cursor
-      }
-      buf.write_string(
-        source_slice_between(source, final_cursor, ir.origin().end),
+  let replaces = attached => attached == Some(target_origin)
+  let render_inline = (children : ReadOnlyArray[Node], content_origin : Origin?) => {
+    if replaces(content_origin) {
+      replacement_text
+    } else if children is [first, ..] && children is [.., last] {
+      local_transform_children(
+        children,
+        source,
+        Origin(start=first.origin().start, end=last.origin().end),
+        target_origin,
+        replacement_text,
       )
-      buf.to_string()
+    } else {
+      ""
     }
-    Heading(depth, children, content_origin) => {
-      let rendered = if content_origin == Some(target_origin) {
-        replacement_text
-      } else {
-        local_transform_inline_text(
-          children, source, target_origin, replacement_text,
-        )
-      }
+  }
+  let render_emphasis = (children, content_origin : Origin?, delimiter) => {
+    let rendered = render_inline(children, content_origin)
+    match content_origin {
+      Some(content) =>
+        source_slice_between(source, origin.start, content.start) +
+        rendered +
+        source_slice_between(source, content.end, origin.end)
+      None => delimiter + rendered + delimiter
+    }
+  }
+  let render_target = (children, destination, title, surface : LinkSurface) => {
+    let destination = if replaces(surface.destination_origin) {
+      replacement_text
+    } else {
+      destination
+    }
+    let title = if replaces(surface.title_origin) {
+      Some(replacement_text)
+    } else {
+      title
+    }
+    "[\{render_inline(children, None)}](\{destination}\{markdown_link_title_suffix(title)})"
+  }
+  match ir.node {
+    Document(children)
+    | BlockQuote(children)
+    | UnorderedList(children, _, _)
+    | OrderedList(children, _, _)
+    | ListItem(children, _, _, _, _)
+    | OrderedListItem(children, _, _, _, _) =>
+      local_transform_children(
+        children, source, origin, target_origin, replacement_text,
+      )
+    Heading(depth, children, content_origin) =>
       "#".repeat(depth) +
       " " +
-      rendered +
-      original_block_trailing_newline(source, ir.origin())
-    }
-    Paragraph(children, content_origin) => {
-      let rendered = if content_origin == Some(target_origin) {
-        replacement_text
+      render_inline(children, content_origin) +
+      original_block_trailing_newline(source, origin)
+    Paragraph(children, content_origin) =>
+      render_inline(children, content_origin) +
+      original_block_trailing_newline(source, origin)
+    CodeBlock(_, _, content_origin) if replaces(content_origin) =>
+      local_code_block_markdown(source, origin, target_origin, replacement_text)
+    CodeBlock(_, _, _)
+    | ThematicBreak
+    | HtmlBlock(_, _)
+    | Text(_)
+    | InlineHtml(_, _)
+    | Raw(_, _)
+    | SoftBreak
+    | HardBreak(_) => source_slice(source, origin)
+    Bold(children, content_origin) =>
+      render_emphasis(children, content_origin, "**")
+    Italic(children, content_origin) =>
+      render_emphasis(children, content_origin, "*")
+    InlineCode(_, content_origin) if replaces(content_origin) =>
+      if replacement_text == "" {
+        ""
       } else {
-        local_transform_inline_text(
-          children, source, target_origin, replacement_text,
-        )
+        inline_code_markdown(replacement_text)
       }
-      rendered + original_block_trailing_newline(source, ir.origin())
-    }
-    BlockQuote(children)
-    | UnorderedList(children, _, _)
-    | OrderedList(children, _, _) => {
-      let buf = StringBuilder()
-      let final_cursor = for child in children; cursor = ir.origin().start {
-        let child_origin = child.origin()
-        buf.write_string(
-          source_slice_between(source, cursor, child_origin.start),
-        )
-        if child_origin.contains(target_origin) {
-          buf.write_string(
-            local_transform_render(
-              child, source, target_origin, replacement_text,
-            ),
-          )
-        } else {
-          buf.write_string(source_slice(source, child_origin))
-        }
-        continue child_origin.end
-      } nobreak {
-        cursor
-      }
-      buf.write_string(
-        source_slice_between(source, final_cursor, ir.origin().end),
-      )
-      buf.to_string()
-    }
-    ListItem(children, _, _, _, _) | OrderedListItem(children, _, _, _, _) => {
-      let buf = StringBuilder()
-      let final_cursor = for child in children; cursor = ir.origin().start {
-        let child_origin = child.origin()
-        buf.write_string(
-          source_slice_between(source, cursor, child_origin.start),
-        )
-        if child_origin.contains(target_origin) {
-          buf.write_string(
-            local_transform_render(
-              child, source, target_origin, replacement_text,
-            ),
-          )
-        } else {
-          buf.write_string(source_slice(source, child_origin))
-        }
-        continue child_origin.end
-      } nobreak {
-        cursor
-      }
-      buf.write_string(
-        source_slice_between(source, final_cursor, ir.origin().end),
-      )
-      buf.to_string()
-    }
-    CodeBlock(_value, _kind, content_origin) =>
-      if content_origin == Some(target_origin) {
-        local_code_block_markdown(
-          source,
-          ir.origin(),
-          target_origin,
-          replacement_text,
-        )
-      } else {
-        source_slice(source, ir.origin())
-      }
-    ThematicBreak => source_slice(source, ir.origin())
-    HtmlBlock(_, _) => source_slice(source, ir.origin())
-    Text(_) | InlineHtml(_, _) | Raw(_, _) | SoftBreak | HardBreak(_) =>
-      source_slice(source, ir.origin())
-    Bold(children, content_origin) => {
-      let rendered = if content_origin == Some(target_origin) {
-        replacement_text
-      } else {
-        local_transform_inline_text(
-          children, source, target_origin, replacement_text,
-        )
-      }
-      match content_origin {
-        Some(origin) =>
-          source_slice_between(source, ir.origin().start, origin.start) +
-          rendered +
-          source_slice_between(source, origin.end, ir.origin().end)
-        None => "**" + rendered + "**"
-      }
-    }
-    Italic(children, content_origin) => {
-      let rendered = if content_origin == Some(target_origin) {
-        replacement_text
-      } else {
-        local_transform_inline_text(
-          children, source, target_origin, replacement_text,
-        )
-      }
-      match content_origin {
-        Some(origin) =>
-          source_slice_between(source, ir.origin().start, origin.start) +
-          rendered +
-          source_slice_between(source, origin.end, ir.origin().end)
-        None => "*" + rendered + "*"
-      }
-    }
-    InlineCode(value, content_origin) =>
-      if content_origin == Some(target_origin) {
-        if replacement_text == "" {
-          ""
-        } else {
-          inline_code_markdown(replacement_text)
-        }
-      } else {
-        inline_code_markdown(value)
-      }
-    Link(children, destination, title, surface) => {
-      let rendered_destination = if surface.destination_origin ==
-        Some(target_origin) {
-        replacement_text
-      } else {
-        destination
-      }
-      let rendered_title = if surface.title_origin == Some(target_origin) {
-        Some(replacement_text)
-      } else {
-        title
-      }
-      "[" +
-      local_transform_inline_text(
-        children, source, target_origin, replacement_text,
-      ) +
-      "](" +
-      rendered_destination +
-      markdown_link_title_suffix(rendered_title) +
-      ")"
-    }
-    Image(children, destination, title, surface) => {
-      let rendered_destination = if surface.destination_origin ==
-        Some(target_origin) {
-        replacement_text
-      } else {
-        destination
-      }
-      let rendered_title = if surface.title_origin == Some(target_origin) {
-        Some(replacement_text)
-      } else {
-        title
-      }
-      "![" +
-      local_transform_inline_text(
-        children, source, target_origin, replacement_text,
-      ) +
-      "](" +
-      rendered_destination +
-      markdown_link_title_suffix(rendered_title) +
-      ")"
-    }
+    InlineCode(value, _) => inline_code_markdown(value)
+    Link(children, destination, title, surface) =>
+      render_target(children, destination, title, surface)
+    Image(children, destination, title, surface) =>
+      "!" + render_target(children, destination, title, surface)
     Autolink(_, display, destination, display_origin, destination_origin) => {
-      let rendered = if display_origin == Some(target_origin) {
-        replacement_text
-      } else if destination_origin == Some(target_origin) {
+      let rendered = if replaces(display_origin) || replaces(destination_origin) {
         replacement_text
       } else if destination.has_prefix("mailto:") {
         display
       } else {
         destination
       }
-      "<" + rendered + ">"
+      "<\{rendered}>"
     }
-    Unsupported(_message) | Recovered(_message, _) =>
-      // The caller only reaches this branch when target_origin is inside the
-      // unsupported/recovered node's origin. Emit the replacement text rather
-      // than a diagnostic comment so the edit is not silently lost.
-      replacement_text
+    // The caller only reaches this branch when target_origin is inside the
+    // unsupported/recovered node's origin. Emit the replacement text rather
+    // than a diagnostic comment so the edit is not silently lost.
+    Unsupported(_) | Recovered(_, _) => replacement_text
   }
 }
 
