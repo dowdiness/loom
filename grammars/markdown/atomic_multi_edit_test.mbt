@@ -189,3 +189,23 @@ test "atomic multi-edit preserves Markdown recovery parity" {
   assert_eq(syntax_block_ast(actual.syntax), syntax_block_ast(expected.syntax))
   assert_eq(actual.diagnostics, expected.diagnostics)
 }
+
+///|
+/// The new `_` moves every later emphasis into another one. The nodes whose own
+/// text and delimiters stay the same are still reused.
+test "emphasis is reused when an edit changes what is around it" {
+  let source_id = @diagnostic.SourceId("markdown-emphasis-reuse")
+  let source = "x " + "*a* _b_ ".repeat(20) + "z_\n"
+  let parser = @loom.Parser(source, @cst.language, source_id~)
+  let changes = @text_change.ChangeSet::replace(
+    old_length=source.length(),
+    start=0,
+    end=2,
+    text="_x ",
+  )
+  let actual = parser.apply_changes(changes)
+  let (expected, _) = @cst.parse(source_id, "_x " + source[2:].to_owned())
+  assert_eq(actual.syntax.cst_node(), expected)
+  // All but the one next to the edit.
+  assert_true(actual.reuse_count >= 39)
+}

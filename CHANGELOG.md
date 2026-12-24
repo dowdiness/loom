@@ -187,8 +187,8 @@ Notable user-facing changes to Loom and its sibling modules.
   link text loses its backslash.
 - A link reference definition ends with its paragraph. It no longer takes the
   line that opens the next block.
-- Editing a paragraph reparses its links and emphasis, whose pairs depend on the
-  text around them.
+- An edit in a paragraph reparses the links and emphasis whose delimiters now
+  pair differently. They used to be reused if their own text was the same.
 - Markdown parsing and lowering no longer abort on an ordered marker inside
   inline HTML, on links that overlap other links, code, autolinks or inline
   HTML, on a backslash that closes inline HTML, or on a hard break that opens a
