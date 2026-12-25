@@ -52,17 +52,20 @@ fn ContinuationCase::ContinuationCase(
 ///|
 fn ContinuationCase::decide(self : ContinuationCase, ctx : Ctx) -> String {
   let quote = if self.quoted {
-    Some(BlockQuoteLineContext(Root, 1))
+    Some(BlockQuoteContext::{ ownership: Root, depth: 1, })
   } else {
     None
   }
-  let line = if self.setext {
-    SetextCandidate::{ quote, item: self.item, prefixed: false, }.decide_line(
-      ctx,
-    )
-  } else {
-    decide_paragraph_continuation(ctx, quote, self.item)
-  }
+  let line = ctx.with_state(
+    { container: { quote, item: self.item, }, node: NoNodeKey, },
+    () => {
+      if self.setext {
+        decide_setext_line(ctx)
+      } else {
+        decide_paragraph_continuation(ctx)
+      }
+    },
+  )
   match line {
     None => "stop"
     Some(LineContinuation(None)) => "text"
@@ -185,14 +188,10 @@ fn assert_root_setext_candidate_is_complete(
   let mut candidate = false
   let mut parsed = false
   run_with_continuation_context(source_id, source, fn(ctx) {
-    candidate = SetextCandidate::{ quote: None, item: None, prefixed, }.is_plausible(
-      ctx,
-    )
+    candidate = is_plausible_setext_heading(ctx, prefixed~)
   })
   run_with_continuation_context(source_id, source, fn(ctx) {
-    parsed = SetextCandidate::{ quote: None, item: None, prefixed, }.try_parse(
-      ctx,
-    )
+    parsed = try_parse_setext_heading_node(ctx, prefixed~)
   })
   guard !parsed || candidate else {
     abort("root Setext candidate scan rejected a valid heading")
@@ -208,7 +207,7 @@ fn item_indents(content : Int32) -> ItemIndents {
 fn run_with_list_item_setext_body_context(
   source_id : @diagnostic.SourceId,
   source : String,
-  f : (Ctx, ItemIndents) -> Unit,
+  f : (Ctx) -> Unit,
 ) -> Unit {
   run_with_continuation_context(source_id, source, fn(ctx) {
     let marker_start_column = current_token_leading_indent(ctx)
@@ -217,7 +216,7 @@ fn run_with_list_item_setext_body_context(
       ctx, marker_start_column,
     )
     ctx.bump(@syntax.ListMarkerToken)
-    f(ctx, item_indents(content_indent))
+    with_item(ctx, content_indent, () => f(ctx))
   })
 }
 
@@ -226,19 +225,11 @@ fn assert_list_item_setext_candidate_is_complete(source : String) -> Unit {
   let source_id = @diagnostic.SourceId("markdown-list-setext-candidate-parity")
   let mut candidate = false
   let mut parsed = false
-  run_with_list_item_setext_body_context(source_id, source, fn(ctx, indent) {
-    candidate = SetextCandidate::{
-      quote: None,
-      item: Some(indent),
-      prefixed: false,
-    }.is_plausible(ctx)
+  run_with_list_item_setext_body_context(source_id, source, fn(ctx) {
+    candidate = is_plausible_setext_heading(ctx, prefixed=false)
   })
-  run_with_list_item_setext_body_context(source_id, source, fn(ctx, indent) {
-    parsed = SetextCandidate::{
-      quote: None,
-      item: Some(indent),
-      prefixed: false,
-    }.try_parse(ctx)
+  run_with_list_item_setext_body_context(source_id, source, fn(ctx) {
+    parsed = try_parse_setext_heading_node(ctx, prefixed=false)
   })
   guard !parsed || candidate else {
     abort("list-item Setext candidate scan rejected a valid heading")
@@ -274,7 +265,7 @@ test "applying a continuation rolls back with lookahead" {
     seek_continuation_newline(ctx)
     let before = ctx.current_range()
     ctx.lookahead(() => {
-      guard decide_paragraph_continuation(ctx, None, None) is Some(line) else {
+      guard decide_paragraph_continuation(ctx) is Some(line) else {
         abort("expected paragraph continuation")
       }
       line.apply(ctx)
