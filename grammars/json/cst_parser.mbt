@@ -1,10 +1,7 @@
 ///|
-type Ctx = @loom.SyntaxContext[Token, SyntaxKind]
+type Ctx = @loom.SyntaxContext[Token, SyntaxKind, Unit]
 
 // Recursive descent parser for JSON with error recovery on MoonBit 1.0 loom API.
-
-///|
-const MAX_NESTING_DEPTH : Int32 = 512
 
 ///|
 fn json_expect(ctx : Ctx, expected : Token, kind : SyntaxKind) -> Bool {
@@ -18,8 +15,8 @@ fn json_expect(ctx : Ctx, expected : Token, kind : SyntaxKind) -> Bool {
 }
 
 ///|
-fn parse_value(ctx : Ctx, depth~ : Int32) -> Unit {
-  if depth > MAX_NESTING_DEPTH {
+fn parse_value(ctx : Ctx) -> Unit {
+  if ctx.depth_exceeded() {
     ctx.error_at_current("Maximum JSON nesting depth exceeded")
     if is_sync_point(ctx.peek()) || ctx.at_eof() {
       ignore(ctx.node(ErrorNode, () => ctx.insert_empty(ErrorToken)))
@@ -29,8 +26,8 @@ fn parse_value(ctx : Ctx, depth~ : Int32) -> Unit {
     return
   }
   match ctx.peek() {
-    LBrace => parse_object_at_depth(ctx, depth~)
-    LBracket => parse_array_at_depth(ctx, depth~)
+    LBrace => parse_object(ctx)
+    LBracket => parse_array(ctx)
     StringLit => ignore(ctx.node(StringValue, () => ctx.bump(StringToken)))
     NumberLit => ignore(ctx.node(NumberValue, () => ctx.bump(NumberToken)))
     True => ignore(ctx.node(BoolValue, () => ctx.bump(TrueKeyword)))
@@ -52,12 +49,12 @@ fn parse_value(ctx : Ctx, depth~ : Int32) -> Unit {
 }
 
 ///|
-fn parse_object_at_depth(ctx : Ctx, depth~ : Int32) -> Unit {
+fn parse_object(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(ObjectNode, () => {
       ctx.bump(LBraceToken)
       if !ctx.at(RBrace) && !ctx.at_eof() {
-        parse_member(ctx, value_depth=depth + 1)
+        parse_member(ctx)
         while !ctx.at(RBrace) && !ctx.at_eof() {
           if ctx.eat(Comma, as_=CommaToken) {
             if ctx.at(RBrace) || ctx.at_eof() {
@@ -65,11 +62,11 @@ fn parse_object_at_depth(ctx : Ctx, depth~ : Int32) -> Unit {
               ctx.insert_empty(ErrorToken)
               break
             }
-            parse_member(ctx, value_depth=depth + 1)
+            parse_member(ctx)
           } else if ctx.at(StringLit) {
             ctx.error_expected(",")
             ctx.insert_empty(ErrorToken)
-            parse_member(ctx, value_depth=depth + 1)
+            parse_member(ctx)
           } else {
             ctx.error_expected(",")
             ctx.bump_as_error()
@@ -82,12 +79,12 @@ fn parse_object_at_depth(ctx : Ctx, depth~ : Int32) -> Unit {
 }
 
 ///|
-fn parse_array_at_depth(ctx : Ctx, depth~ : Int32) -> Unit {
+fn parse_array(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(ArrayNode, () => {
       ctx.bump(LBracketToken)
       if !ctx.at(RBracket) && !ctx.at_eof() {
-        parse_value(ctx, depth=depth + 1)
+        parse_value(ctx)
         while !ctx.at(RBracket) && !ctx.at_eof() {
           if ctx.eat(Comma, as_=CommaToken) {
             if ctx.at(RBracket) || ctx.at_eof() {
@@ -95,11 +92,11 @@ fn parse_array_at_depth(ctx : Ctx, depth~ : Int32) -> Unit {
               ctx.insert_empty(ErrorToken)
               break
             }
-            parse_value(ctx, depth=depth + 1)
+            parse_value(ctx)
           } else if is_value_start(ctx.peek()) {
             ctx.error_expected(",")
             ctx.insert_empty(ErrorToken)
-            parse_value(ctx, depth=depth + 1)
+            parse_value(ctx)
           } else {
             ctx.error_expected(",")
             ctx.bump_as_error()
@@ -112,7 +109,7 @@ fn parse_array_at_depth(ctx : Ctx, depth~ : Int32) -> Unit {
 }
 
 ///|
-fn parse_member(ctx : Ctx, value_depth~ : Int32) -> Unit {
+fn parse_member(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(MemberNode, () => {
       if !ctx.eat(StringLit, as_=StringToken) {
@@ -120,7 +117,7 @@ fn parse_member(ctx : Ctx, value_depth~ : Int32) -> Unit {
         ctx.insert_empty(ErrorToken)
       }
       ignore(json_expect(ctx, Colon, ColonToken))
-      parse_value(ctx, depth=value_depth)
+      parse_value(ctx)
     }),
   )
 }
@@ -133,7 +130,7 @@ fn parse_json_root(ctx : Ctx) -> Unit {
     ctx.insert_empty(ErrorToken)
     return
   }
-  parse_value(ctx, depth=0)
+  parse_value(ctx)
   if !ctx.at_eof() {
     ctx.error_at_current("Unexpected tokens after JSON value")
     ignore(ctx.skip_until(t => t == EOF))

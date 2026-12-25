@@ -2,9 +2,13 @@
 fn run_with_continuation_context(
   source_id : @diagnostic.SourceId,
   source : String,
-  f : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> Unit,
+  f : (Ctx) -> Unit,
 ) -> Unit {
-  let lang = @loom.Language(lexer=@lexer.new(), parse=f)
+  let lang = @loom.Language::stateful(
+    lexer=@lexer.new(),
+    initial_state=MarkdownState::initial(),
+    parse=f,
+  )
   ignore(lang.parse_once(source, source_id~))
 }
 
@@ -12,9 +16,7 @@ fn run_with_continuation_context(
 /// Advance to the first Newline softbreak. A source that begins with `\n`
 /// tokenizes that leading break as BlankLine, which is not the observation
 /// point used by the inline continuation driver.
-fn seek_continuation_newline(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn seek_continuation_newline(ctx : Ctx) -> Unit {
   while !(ctx.peek() is Newline) && ctx.peek() != EOF {
     match ctx.peek() {
       BlankLine => ctx.bump(@syntax.BlankLineToken)
@@ -206,7 +208,7 @@ fn item_indents(content : Int32) -> ItemIndents {
 fn run_with_list_item_setext_body_context(
   source_id : @diagnostic.SourceId,
   source : String,
-  f : (@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind], ItemIndents) -> Unit,
+  f : (Ctx, ItemIndents) -> Unit,
 ) -> Unit {
   run_with_continuation_context(source_id, source, fn(ctx) {
     let marker_start_column = current_token_leading_indent(ctx)

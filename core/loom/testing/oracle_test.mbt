@@ -189,7 +189,7 @@ fn step_mini(src : StringView) -> @loom.LexStep[MiniToken] {
 
 ///|
 fn parse_atom(
-  ctx : @loom.SyntaxContext[MiniToken, MiniKind],
+  ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit],
 ) -> @loom.CompletedMarker {
   if ctx.at(IntLit) {
     ctx.node(IntTok, () => ctx.bump(IntTok))
@@ -207,7 +207,7 @@ fn parse_atom(
 
 ///|
 fn parse_expr(
-  ctx : @loom.SyntaxContext[MiniToken, MiniKind],
+  ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit],
 ) -> @loom.CompletedMarker {
   let mut lhs = parse_atom(ctx)
   while ctx.at(Plus) {
@@ -221,7 +221,7 @@ fn parse_expr(
 
 ///|
 fn parse_lambda_params(
-  ctx : @loom.SyntaxContext[MiniToken, MiniKind],
+  ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit],
 ) -> @loom.CompletedMarker? {
   ctx.try_parse(() => {
     ctx.node(LambdaParams, () => {
@@ -234,7 +234,7 @@ fn parse_lambda_params(
 }
 
 ///|
-fn parse_block(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> Unit {
+fn parse_block(ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit]) -> Unit {
   let _ = ctx.node(BlockStmt, () => {
     ctx.expect(LBrace, as_=PunctTok)
     while !ctx.at_eof() && !ctx.at(RBrace) {
@@ -245,7 +245,7 @@ fn parse_block(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> Unit {
 }
 
 ///|
-fn parse_stmt(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> Unit {
+fn parse_stmt(ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit]) -> Unit {
   if ctx.at(Let) {
     let _ = ctx.recover(LetStmt, sync_at=t => t == Semi, () => {
       ctx
@@ -277,7 +277,7 @@ fn parse_stmt(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> Unit {
 }
 
 ///|
-fn parse_root(ctx : @loom.SyntaxContext[MiniToken, MiniKind]) -> Unit {
+fn parse_root(ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit]) -> Unit {
   while !ctx.at_eof() {
     if ctx.at(RBrace) {
       ctx.error_at_current("unexpected '}'")

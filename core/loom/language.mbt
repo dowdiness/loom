@@ -1,21 +1,59 @@
 ///|
-/// Immutable language definition bundling lexing, parsing, and incremental settings.
-struct Language[T, K] {
-  lexer : Lexer[T]
-  parse : (SyntaxContext[T, K]) -> Unit
-  reuse_threshold : Int32
-  max_errors : Int32
-  policy : @seam.SyntaxPolicy
-  trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
-  eof_raw_kind : @seam.RawKind
+/// Session callbacks created by `Language::open_session` with parser state type
+/// `S` erased behind closures.
+priv struct ParseSession {
+  initial : ParseSnapshot
+  reparse_incremental : (ParseSnapshot, String, DamageRange) -> ParseSnapshot
+  reparse_full : (@diagnostic.SourceId, String, Int32) -> ParseSnapshot
+  preview_isolated : (ParseSnapshot, String) -> ParsePreview
 }
 
 ///|
+/// Immutable language definition bundling lexing, parsing, and incremental settings.
+struct Language[T, K] {
+  parse_isolated : (@diagnostic.SourceId, String) -> (
+    @seam.SyntaxNode,
+    DiagnosticSet,
+  )
+  open_session : (@diagnostic.SourceId, String) -> ParseSession
+  _marker : (T, K)?
+}
+
+///|
+/// Create a stateless language definition (`S = Unit`).
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   lexer~ : Lexer[T],
-  parse~ : (SyntaxContext[T, K]) -> Unit,
+  parse~ : (SyntaxContext[T, K, Unit]) -> Unit,
   reuse_threshold? : Int32,
   max_errors? : Int32,
+  max_depth? : Int32,
+) -> Language[T, K] {
+  Language::stateful(
+    lexer~,
+    initial_state=(),
+    parse~,
+    reuse_threshold?,
+    max_errors?,
+    max_depth?,
+  )
+}
+
+///|
+/// Create a language definition whose parser threads an immutable `Eq` context
+/// state `S`.
+///
+/// Every CST node records the active `ctx.state()` and retains it across edits,
+/// so `S` must be immutable (never store mutable caches in `S`). Incremental
+/// reuse compares states by `Eq` at `SyntaxContext::node` / `recover`. `S` is
+/// erased inside `Language[T, K]` so callers (`Parser`, `@loom_reactive.Parser`,
+/// and tests) stay independent of it.
+pub fn[T : TokenKinds, K : SyntaxKinds, S] Language::stateful(
+  lexer~ : Lexer[T],
+  initial_state~ : S,
+  parse~ : (SyntaxContext[T, K, S]) -> Unit,
+  reuse_threshold? : Int32,
+  max_errors? : Int32,
+  max_depth? : Int32,
 ) -> Language[T, K] {
   let trivia_tokens = T::trivia()
   let trivia_raw : Array[@seam.RawKind] = []
@@ -30,46 +68,140 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
     error_kind=@seam.ToRawKind::to_raw(K::error()),
     incomplete_kind=@seam.ToRawKind::to_raw(K::incomplete()),
   )
-  {
-    lexer,
-    parse,
-    reuse_threshold: reuse_threshold.unwrap_or(16),
-    max_errors: max_errors.unwrap_or(50),
-    policy,
-    trivia_raw_kinds: ReadOnlyArray::from_array(trivia_raw),
-    eof_raw_kind: @seam.ToRawKind::to_raw(T::eof()),
+  let reuse_threshold = reuse_threshold.unwrap_or(16)
+  let max_errors = max_errors.unwrap_or(50)
+  let trivia_raw_kinds = ReadOnlyArray::from_array(trivia_raw)
+  let eof_raw_kind = @seam.ToRawKind::to_raw(T::eof())
+  let parse_isolated = fn(
+    source_id : @diagnostic.SourceId,
+    source : String,
+  ) -> (@seam.SyntaxNode, DiagnosticSet) {
+    let lex = (lexer.open_session().lex_full)(source_id, source)
+    let ctx : SyntaxContext[T, K, S] = SyntaxContext(
+      source_id, source, lex, initial_state, max_errors, max_depth, policy, trivia_raw_kinds,
+      eof_raw_kind,
+    )
+    parse(ctx)
+    ctx.finish_once()
   }
+  let run_incremental_parse = fn(
+    source_id : @diagnostic.SourceId,
+    source : String,
+    revision : Int32,
+    owner : Ref[Unit],
+    lex : SessionLexResult[T],
+    interner : @seam.TokenInterner,
+    reuse : ReuseCursor[S]?,
+  ) -> (ParseSnapshot, ReuseMeta[S]) {
+    let ctx : SyntaxContext[T, K, S] = SyntaxContext(
+      source_id,
+      source,
+      lex,
+      initial_state,
+      max_errors,
+      max_depth,
+      policy,
+      trivia_raw_kinds,
+      eof_raw_kind,
+      reuse?,
+    )
+    parse(ctx)
+    let parsed = ctx.finish_incremental(reuse_threshold, interner)
+    (
+      {
+        source_id,
+        source,
+        syntax: parsed.syntax,
+        diagnostics: parsed.diagnostics,
+        reuse_count: parsed.reuse_count,
+        revision,
+        owner,
+      },
+      parsed.reuse_meta,
+    )
+  }
+  let open_session = fn(
+    source_id : @diagnostic.SourceId,
+    source : String,
+  ) -> ParseSession {
+    // Defined before committed mutable state (`lex_session`, `token_interner`,
+    // `last_reuse_meta`) so lexical scoping guarantees candidate previews
+    // cannot observe or mutate committed parser internals.
+    let preview_isolated = fn(
+      prev : ParseSnapshot,
+      next_source : String,
+    ) -> ParsePreview {
+      let (syntax, diagnostics) = parse_isolated(prev.source_id, next_source)
+      {
+        source_id: prev.source_id,
+        source: next_source,
+        syntax,
+        diagnostics,
+        base_revision: prev.revision,
+      }
+    }
+    let owner : Ref[Unit] = Ref::Ref(())
+    let lex_session = lexer.open_session()
+    let token_interner = @seam.TokenInterner()
+    let parse_full = fn(
+      id : @diagnostic.SourceId,
+      src : String,
+      revision : Int32,
+    ) -> (ParseSnapshot, ReuseMeta[S]) {
+      let lex = (lex_session.lex_full)(id, src)
+      run_incremental_parse(id, src, revision, owner, lex, token_interner, None)
+    }
+    let (initial, initial_meta) = parse_full(source_id, source, 0)
+    let mut last_reuse_meta = initial_meta
+    let reparse_full = fn(
+      id : @diagnostic.SourceId,
+      src : String,
+      revision : Int32,
+    ) -> ParseSnapshot {
+      token_interner.clear()
+      let (snapshot, reuse_meta) = parse_full(id, src, revision)
+      last_reuse_meta = reuse_meta
+      snapshot
+    }
+    let reparse_incremental = fn(
+      prev : ParseSnapshot,
+      new_source : String,
+      damage : DamageRange,
+    ) -> ParseSnapshot {
+      let (lex, eff_damage) = (lex_session.lex_incremental)(
+        prev.source_id,
+        new_source,
+        damage,
+      )
+      let reuse_cursor = ReuseCursor(
+        prev.syntax.cst_node(),
+        last_reuse_meta,
+        eff_damage,
+      )
+      let (snapshot, reuse_meta) = run_incremental_parse(
+        prev.source_id,
+        new_source,
+        prev.revision + 1,
+        owner,
+        lex,
+        token_interner,
+        Some(reuse_cursor),
+      )
+      last_reuse_meta = reuse_meta
+      snapshot
+    }
+    { initial, reparse_incremental, reparse_full, preview_isolated, }
+  }
+  { parse_isolated, open_session, _marker: None, }
 }
 
 ///|
-/// Lex and parse `source` in a fresh, isolated session without constructing
-/// incremental reuse metadata or touching any parser state.
-fn[T : TokenKinds, K : SyntaxKinds] Language::parse_isolated(
-  self : Language[T, K],
-  source_id : @diagnostic.SourceId,
-  source : String,
-) -> (@seam.SyntaxNode, DiagnosticSet) {
-  let lex = (self.lexer.open_session().lex_full)(source_id, source)
-  let ctx : SyntaxContext[T, K] = SyntaxContext(
-    source_id,
-    source,
-    lex,
-    self.max_errors,
-    self.policy,
-    self.trivia_raw_kinds,
-    self.eof_raw_kind,
-  )
-  (self.parse)(ctx)
-  ctx.finish_once()
-}
-
-///|
-pub fn[T : TokenKinds, K : SyntaxKinds] Language::parse_once(
+pub fn[T, K] Language::parse_once(
   self : Language[T, K],
   source : String,
   source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> ParseSnapshot {
-  let (syntax, diagnostics) = self.parse_isolated(source_id, source)
+  let (syntax, diagnostics) = (self.parse_isolated)(source_id, source)
   {
     source_id,
     source,

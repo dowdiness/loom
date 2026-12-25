@@ -2,7 +2,7 @@
 /// Verifies that applying a `ChangeSet` incrementally produces the exact
 /// same CST and `DiagnosticSet` as parsing the resulting source from scratch.
 #callsite(autofill(loc))
-pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] assert_changes_match_full_parse(
+pub fn[T, K] assert_changes_match_full_parse(
   old_source : String,
   changes : @text_change.ChangeSet,
   language : @loom.Language[T, K],

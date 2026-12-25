@@ -4,7 +4,7 @@
 /// Sources are lists of `fragments`, and each edit inserts, deletes or replaces
 /// one of them, so an edit often changes the context of text it does not touch.
 /// The seed is fixed: a failure names the source and edit that reproduce it.
-fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] assert_random_edits_match_full_parse(
+fn[T, K] assert_random_edits_match_full_parse(
   language : @loom.Language[T, K],
   fragments : Array[String],
 ) -> Unit raise {
@@ -116,4 +116,62 @@ test "random edits match a full parse: markdown" {
     "]", "# ", "```\n", "    ", "<b>", "---\n", "[a]: b\n", "[a]: b\n\"t", "\"",
     " t\"\n",
   ])
+}
+
+///|
+fn nested_tag_source(depth : Int32) -> String {
+  "<i>".repeat(depth) + "x" + "</i>".repeat(depth)
+}
+
+///|
+fn[T, K] assert_tag_nesting_limit(
+  language : @loom.Language[T, K],
+  expected_message : String,
+) -> Unit raise {
+  // Wrapping past 512 levels must reject reuse and surface the depth error.
+  // Leading text keeps the inner tree disjoint from the edit at offset 0.
+  let deep = " " + nested_tag_source(512)
+  let p_deep = @loom.Parser(deep, language)
+  let inc_deep = p_deep.apply_changes(
+    @text_change.ChangeSet::replace(
+      old_length=deep.length(),
+      start=0,
+      end=0,
+      text="<i><i>",
+    ),
+  )
+  let full_deep = language.parse_once(inc_deep.source)
+  assert_eq(inc_deep.syntax, full_deep.syntax)
+  assert_eq(inc_deep.diagnostics, full_deep.diagnostics)
+  assert_true(
+    inc_deep.diagnostics.items().iter().any(d => d.message == expected_message),
+  )
+
+  // Wrapping well below 512 levels must still reuse the inner tree.
+  let shallow = " " + nested_tag_source(100)
+  let p_shallow = @loom.Parser(shallow, language)
+  let inc_shallow = p_shallow.apply_changes(
+    @text_change.ChangeSet::replace(
+      old_length=shallow.length(),
+      start=0,
+      end=0,
+      text="<div>",
+    ),
+  )
+  let full_shallow = language.parse_once(inc_shallow.source)
+  assert_eq(inc_shallow.syntax, full_shallow.syntax)
+  assert_eq(inc_shallow.diagnostics, full_shallow.diagnostics)
+  assert_true(inc_shallow.reuse_count > 0)
+}
+
+///|
+/// Regression for #1084: HTML and JSX must match a full parse when wrapping
+/// pushes nesting past `max_depth`, while still reusing below `max_depth`.
+test "incremental: HTML and JSX nesting limits match full parse and reuse below limit (#1084)" {
+  assert_tag_nesting_limit(
+    @html.html_language, "Maximum HTML nesting depth exceeded",
+  )
+  assert_tag_nesting_limit(
+    @jsx.jsx_language, "Maximum JSX nesting depth exceeded",
+  )
 }

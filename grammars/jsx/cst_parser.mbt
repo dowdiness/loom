@@ -1,10 +1,7 @@
 ///|
-type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]
+type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind, Unit]
 
 // Recursive descent parser for simplified JSX with streaming-prefix error recovery.
-
-///|
-const MAX_DEPTH : Int32 = 512
 
 ///|
 fn skip_until_progress(ctx : Ctx, stop : (@token.Token) -> Bool) -> Unit {
@@ -52,7 +49,7 @@ fn parse_text_leaf(ctx : Ctx) -> Unit {
 
 ///|
 fn parse_expr_span(ctx : Ctx) -> Unit {
-  let _ = ctx.node(@syntax.ExprSpanNode, fn() {
+  let _ = ctx.node(@syntax.ExprSpanNode, () => {
     ctx.bump(@syntax.BraceOpenToken)
     while true {
       match ctx.peek() {
@@ -76,7 +73,7 @@ fn parse_expr_span(ctx : Ctx) -> Unit {
 
 ///|
 fn parse_attribute(ctx : Ctx) -> Unit {
-  let _ = ctx.node(@syntax.AttrNode, fn() {
+  let _ = ctx.node(@syntax.AttrNode, () => {
     ctx.bump(@syntax.AttrNameToken)
     if ctx.peek() is @token.Eq {
       ctx.bump(@syntax.EqToken)
@@ -94,13 +91,13 @@ fn parse_attribute(ctx : Ctx) -> Unit {
 }
 
 ///|
-fn parse_element(ctx : Ctx, depth~ : Int32) -> Unit {
-  if depth > MAX_DEPTH {
+fn parse_element(ctx : Ctx) -> Unit {
+  if ctx.depth_exceeded() {
     ctx.error_at_current("Maximum JSX nesting depth exceeded")
     skip_until_progress(ctx, @token.is_sync_point)
     return
   }
-  let _ = ctx.node(@syntax.ElementNode, fn() {
+  let _ = ctx.node(@syntax.ElementNode, () => {
     ctx.bump(@syntax.OpenTagStartToken)
     let tag_name = if ctx.peek() is @token.TagName {
       let name = ctx.current_text().to_owned()
@@ -118,7 +115,7 @@ fn parse_element(ctx : Ctx, depth~ : Int32) -> Unit {
         }
         @token.TagEnd => {
           ctx.bump(@syntax.TagEndToken)
-          parse_content(ctx, tag_name, depth=depth + 1)
+          parse_content(ctx, tag_name)
           return
         }
         @token.AttrName => parse_attribute(ctx)
@@ -136,7 +133,7 @@ fn parse_element(ctx : Ctx, depth~ : Int32) -> Unit {
 }
 
 ///|
-fn parse_content(ctx : Ctx, tag_name : String, depth~ : Int32) -> Unit {
+fn parse_content(ctx : Ctx, tag_name : String) -> Unit {
   while !ctx.at_eof() {
     if at_close_tag(ctx) {
       match peek_close_tag_name(ctx) {
@@ -162,8 +159,8 @@ fn parse_content(ctx : Ctx, tag_name : String, depth~ : Int32) -> Unit {
       }
     }
     match ctx.peek() {
-      @token.OpenTagStart => parse_element(ctx, depth~)
-      @token.FragmentOpen => parse_fragment(ctx, depth~)
+      @token.OpenTagStart => parse_element(ctx)
+      @token.FragmentOpen => parse_fragment(ctx)
       @token.FragmentClose => {
         ctx.error_at_current(
           "Mismatched close tag: expected </" + tag_name + ">, got </>",
@@ -183,20 +180,20 @@ fn parse_content(ctx : Ctx, tag_name : String, depth~ : Int32) -> Unit {
 }
 
 ///|
-fn parse_fragment(ctx : Ctx, depth~ : Int32) -> Unit {
-  if depth > MAX_DEPTH {
+fn parse_fragment(ctx : Ctx) -> Unit {
+  if ctx.depth_exceeded() {
     ctx.error_at_current("Maximum JSX nesting depth exceeded")
     skip_until_progress(ctx, @token.is_sync_point)
     return
   }
-  let _ = ctx.node(@syntax.FragmentNode, fn() {
+  let _ = ctx.node(@syntax.FragmentNode, () => {
     ctx.bump(@syntax.FragmentOpenToken)
-    parse_fragment_content(ctx, depth=depth + 1)
+    parse_fragment_content(ctx)
   })
 }
 
 ///|
-fn parse_fragment_content(ctx : Ctx, depth~ : Int32) -> Unit {
+fn parse_fragment_content(ctx : Ctx) -> Unit {
   while !ctx.at_eof() {
     if at_close_tag(ctx) {
       let got = match peek_close_tag_name(ctx) {
@@ -212,8 +209,8 @@ fn parse_fragment_content(ctx : Ctx, depth~ : Int32) -> Unit {
         ctx.bump(@syntax.FragmentCloseToken)
         return
       }
-      @token.OpenTagStart => parse_element(ctx, depth~)
-      @token.FragmentOpen => parse_fragment(ctx, depth~)
+      @token.OpenTagStart => parse_element(ctx)
+      @token.FragmentOpen => parse_fragment(ctx)
       @token.Text => parse_text_leaf(ctx)
       @token.BraceOpen => parse_expr_span(ctx)
       _ => {
@@ -235,7 +232,7 @@ fn parse_jsx_root(ctx : Ctx) -> Unit {
   while !ctx.at_eof() {
     if at_close_tag(ctx) {
       ctx.error_at_current("Unexpected close tag")
-      let _ = ctx.node(@syntax.ErrorNode, fn() {
+      let _ = ctx.node(@syntax.ErrorNode, () => {
         ctx.bump(@syntax.ErrorToken)
         ctx.bump(@syntax.ErrorToken)
         if ctx.peek() is @token.TagName {
@@ -248,8 +245,8 @@ fn parse_jsx_root(ctx : Ctx) -> Unit {
       continue
     }
     match ctx.peek() {
-      @token.OpenTagStart => parse_element(ctx, depth=0)
-      @token.FragmentOpen => parse_fragment(ctx, depth=0)
+      @token.OpenTagStart => parse_element(ctx)
+      @token.FragmentOpen => parse_fragment(ctx)
       @token.Text => parse_text_leaf(ctx)
       @token.BraceOpen => parse_expr_span(ctx)
       _ => {

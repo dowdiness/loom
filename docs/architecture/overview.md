@@ -16,7 +16,7 @@ Storing absolute offsets inside tree nodes breaks sharing whenever earlier text 
 
 ### 2. Incremental Engine (`core/loom`)
 
-A language provides one `@loom.Language[T, K]` combining a `@loom.Lexer[T]` and a parse function over `@loom.SyntaxContext[T, K]`. From that definition, Loom runs edit-aware lexing, $O(1)$ subtree reuse, and error recovery, returning a coherent `@loom.ParseSnapshot`.
+A language provides one `@loom.Language[T, K]` combining a `@loom.Lexer[T]` and a parse function over `@loom.SyntaxContext[T, K, S]`. From that definition, Loom runs edit-aware lexing, $O(1)$ subtree reuse, and error recovery, returning a coherent `@loom.ParseSnapshot`.
 
 Two optional subpackages sit on top of the engine:
 

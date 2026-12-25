@@ -56,7 +56,7 @@ struct Parser {
 }
 
 ///|
-pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] Parser::Parser(
+pub fn[T, K] Parser::Parser(
   source : String,
   language : @loom.Language[T, K],
   source_id~ : @diagnostic.SourceId = @loom.default_source_id,

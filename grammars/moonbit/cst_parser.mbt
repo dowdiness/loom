@@ -1,5 +1,5 @@
 ///|
-type Ctx = @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind]
+type Ctx = @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind, Int32]
 
 ///|
 const MAX_ITEM_PREFIX_LOOKAHEAD : Int32 = 8
@@ -504,33 +504,39 @@ fn parse_atom_expr(ctx : Ctx) -> Unit {
 }
 
 ///|
+fn parse_bin_expr_body(ctx : Ctx) -> Unit {
+  let min_prec = ctx.state()
+  parse_atom_expr(ctx)
+  // Pratt loop: consume operators at or above min_prec
+  while !ctx.at_eof() {
+    let token = ctx.peek()
+    // Stop at block/item boundaries, balanced delimiters, layout
+    if token.is_layout_token() ||
+      token.is_item_delimiter() ||
+      token.closes_balanced_group() ||
+      is_lbrace(token) {
+      break
+    }
+    let prec = infix_op_precedence(token)
+    // prec == 0 means not a binary operator
+    if prec == 0 || prec < min_prec {
+      break
+    }
+    // Consume the operator
+    ctx.bump(token.syntax_kind())
+    // Parse right-hand side with higher min precedence (left-assoc)
+    parse_bin_expr(ctx, prec + 1)
+  }
+}
+
+///|
 /// Parse a binary expression using a Pratt parser loop.
 /// Breaks at `{`, `}`, `(`, `)`, `[`, `]`, `;`, layout tokens, and item delimiters.
 fn parse_bin_expr(ctx : Ctx, min_prec : Int32) -> Unit {
   if ctx.at_eof() {
     return
   }
-  let _ = ctx.node(BinExprNode, scope=@loom.ReuseScope(min_prec), fn() {
-    parse_atom_expr(ctx)
-    // Pratt loop: consume operators at or above min_prec
-    while !ctx.at_eof() {
-      let token = ctx.peek()
-      // Stop at block/item boundaries, balanced delimiters, layout
-      if token.is_layout_token() ||
-        token.is_item_delimiter() ||
-        token.closes_balanced_group() ||
-        is_lbrace(token) {
-        break
-      }
-      let prec = infix_op_precedence(token)
-      // prec == 0 means not a binary operator
-      if prec == 0 || prec < min_prec {
-        break
-      }
-      // Consume the operator
-      ctx.bump(token.syntax_kind())
-      // Parse right-hand side with higher min precedence (left-assoc)
-      parse_bin_expr(ctx, prec + 1)
-    }
+  ctx.with_state(min_prec, () => {
+    ignore(ctx.node(BinExprNode, () => parse_bin_expr_body(ctx)))
   })
 }

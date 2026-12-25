@@ -86,10 +86,11 @@ fn parse_link_reference_definition(
   consume_line_prefix(ctx, code_indented)
   // The classifier reads past the definition, so an edit behind it can move
   // its end.
-  let _ = ctx.node(
+  node_with_key(
+    ctx,
     @syntax.LinkReferenceDefinitionNode,
-    scope=@loom.ReuseScope(definition.end),
-    fn() {
+    ReferenceDefinition(end=definition.end),
+    () => {
       consume_line_prefix(ctx, indented && !code_indented)
       let mut consumed = 0
       while consumed < definition.end {
@@ -145,7 +146,7 @@ fn parse_reference_definitions(
 fn parse_invalid_reference_definition_angle_destination_paragraph(
   ctx : Ctx,
 ) -> Unit {
-  let _ = ctx.node(@syntax.ParagraphNode, fn() {
+  let _ = ctx.node(@syntax.ParagraphNode, () => {
     parse_indexed_inline_angles_in_literal_line(ctx)
     parse_indexed_inline_container(ctx, () => {
       decide_paragraph_continuation(ctx, None, None)

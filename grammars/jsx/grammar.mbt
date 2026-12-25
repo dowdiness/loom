@@ -92,6 +92,7 @@ pub let jsx_language : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.
   parse=parse_jsx_root,
   reuse_threshold=0,
   max_errors=50,
+  max_depth=512,
 )
 
 ///|

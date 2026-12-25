@@ -112,7 +112,7 @@ fn step_word(src : StringView) -> @loom.LexStep[RToken] {
 }
 
 ///|
-fn parse_words(ctx : @loom.SyntaxContext[RToken, RKind]) -> Unit {
+fn parse_words(ctx : @loom.SyntaxContext[RToken, RKind, Unit]) -> Unit {
   while !ctx.at_eof() {
     if ctx.at(Word) {
       let _ = ctx.node(WordNode, () => ctx.bump(WordNode))

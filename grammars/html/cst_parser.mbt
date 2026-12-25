@@ -1,14 +1,11 @@
 ///|
-type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]
+type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind, Unit]
 
 // Recursive descent parser for simplified HTML with error recovery.
 //
 // This is a simplified tree builder, NOT a full HTML5 spec parser.
 // Out of scope: optional closing tags, implied elements, foster parenting,
 // namespace handling, entity references, and attribute value resolution.
-
-///|
-const MAX_DEPTH : Int32 = 512
 
 ///|
 fn close_matches_top(ctx : Ctx, tag_stack : Array[String]) -> Bool {
@@ -28,8 +25,8 @@ fn skip_until_progress(ctx : Ctx, stop : (@token.Token) -> Bool) -> Unit {
 }
 
 ///|
-fn parse_element(ctx : Ctx, tag_stack : Array[String], depth~ : Int32) -> Unit {
-  if depth > MAX_DEPTH {
+fn parse_element(ctx : Ctx, tag_stack : Array[String]) -> Unit {
+  if ctx.depth_exceeded() {
     ctx.error_at_current("Maximum HTML nesting depth exceeded")
     skip_until_progress(ctx, @token.is_sync_point)
     return
@@ -47,7 +44,7 @@ fn parse_element(ctx : Ctx, tag_stack : Array[String], depth~ : Int32) -> Unit {
         Some(value) => @syntax.is_raw_text_element(value)
         None => false
       }
-      let _ = ctx.node(@syntax.ElementNode, fn() {
+      let _ = ctx.node(@syntax.ElementNode, () => {
         ctx.bump(@syntax.OpenTagToken)
         if is_void {
           return
@@ -69,7 +66,7 @@ fn parse_element(ctx : Ctx, tag_stack : Array[String], depth~ : Int32) -> Unit {
           }
           return
         }
-        parse_content(ctx, tag_stack, tag_name, depth=depth + 1)
+        parse_content(ctx, tag_stack, tag_name)
         while tag_stack.length() > base {
           ignore(tag_stack.pop())
         }
@@ -87,7 +84,6 @@ fn parse_content(
   ctx : Ctx,
   tag_stack : Array[String],
   tag_name : String,
-  depth~ : Int32,
 ) -> Unit {
   while !ctx.at_eof() {
     match ctx.peek() {
@@ -110,7 +106,7 @@ fn parse_content(
         ctx.insert_empty(@syntax.ErrorNode)
         return
       }
-      @token.OpenTag(_) => parse_element(ctx, tag_stack, depth~)
+      @token.OpenTag(_) => parse_element(ctx, tag_stack)
       @token.Text => {
         let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump(@syntax.TextToken))
       }
@@ -164,7 +160,7 @@ fn parse_html_root(ctx : Ctx) -> Unit {
   }
   while !ctx.at_eof() {
     match ctx.peek() {
-      @token.OpenTag(_) => parse_element(ctx, tag_stack, depth=0)
+      @token.OpenTag(_) => parse_element(ctx, tag_stack)
       @token.Comment => {
         let _ = ctx.node(@syntax.CommentNode, () => {
           ctx.bump(@syntax.CommentToken)

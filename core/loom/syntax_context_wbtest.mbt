@@ -76,7 +76,7 @@ impl SyntaxKinds for LookaheadTestKind with fn error() {
 ///|
 fn make_lookahead_test_ctx(
   source : String,
-) -> SyntaxContext[LookaheadTestTok, LookaheadTestKind] {
+) -> SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit] {
   let tokens = [
     for ch in source => {
       if ch == ' ' {
@@ -95,7 +95,9 @@ fn make_lookahead_test_ctx(
       starts: lex.starts[:],
       diagnostics: lex.diagnostics,
     },
+    (),
     64,
+    None,
     @seam.SyntaxPolicy(
       trivia_kinds=[@seam.RawKind(1)],
       error_kind=@seam.RawKind(14),
@@ -441,24 +443,25 @@ test "property: Parser::apply_changes preserves physical_equal on untouched reus
 }
 
 ///|
-/// Edits the word after a `Wrapped` node of three items while the state `key`
-/// goes from 0 to `key`, and returns how many nodes were reused.
-fn reuse_count_after_key_change(
-  key~ : Int32,
+/// Edits the word after a `Wrapped` node of three items while the root state
+/// changes from 0 to `next_state`, and returns how many nodes were reused.
+fn reuse_count_after_state_change(
+  next_state~ : Int32,
   wrap : (
-    SyntaxContext[LookaheadTestTok, LookaheadTestKind],
-    ReuseScope,
+    SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
+    Int32,
     () -> Unit,
   ) -> Unit,
 ) -> Int32 raise {
   let state = Ref(0)
-  let item = (ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind]) => {
+  let item = (ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32]) => {
     ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
   }
-  let language : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+  let language : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
     lexer=Lexer::Stateless(wbtest_step_word),
+    initial_state=0,
     parse=ctx => {
-      wrap(ctx, ReuseScope(state.val), () => {
+      wrap(ctx, state.val, () => {
         for _ in 0..<3 {
           item(ctx)
         }
@@ -470,39 +473,93 @@ fn reuse_count_after_key_change(
   let parser = Parser(
     "aa bb cc dd",
     language,
-    source_id=@diagnostic.SourceId("node-scope"),
+    source_id=@diagnostic.SourceId("node-state"),
   )
-  state.val = key
+  state.val = next_state
   parser.apply_changes(
     @text_change.ChangeSet::replace(old_length=11, start=10, end=11, text="e"),
   ).reuse_count
 }
 
 ///|
-test "a scope on a node covers that node but not the nodes inside" {
-  let on_node = (
-    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind],
-    scope,
-    body,
-  ) => ignore(ctx.node(Wrapped, scope~, body))
-  // The wrapper as a whole, then its three items one by one.
-  assert_eq(reuse_count_after_key_change(key=0, on_node), 1)
-  assert_eq(reuse_count_after_key_change(key=1, on_node), 3)
+test "with_state covers a node and all descendants by Eq" {
+  let scoped = (
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
+    s : Int32,
+    body : () -> Unit,
+  ) => ctx.with_state(s, () => ignore(ctx.node(Wrapped, body)))
+  assert_eq(reuse_count_after_state_change(next_state=0, scoped), 1)
+  assert_eq(reuse_count_after_state_change(next_state=1, scoped), 0)
 }
 
 ///|
-test "a scope on a node adds to the enclosing scope" {
-  let nested = (
-    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind],
-    scope,
-    body,
+test "with_state replaces rather than chains, so returning to a state reuses" {
+  let outer_and_reset = (
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
+    s : Int32,
+    body : () -> Unit,
   ) => {
-    ctx.with_reuse_scope(scope, () => {
-      ignore(ctx.node(Wrapped, scope=ReuseScope("fixed"), body))
+    ctx.with_state(s, () => {
+      ignore(ctx.node(Wrapped, () => ctx.with_state(0, body)))
     })
   }
-  assert_eq(reuse_count_after_key_change(key=0, nested), 1)
-  assert_eq(reuse_count_after_key_change(key=1, nested), 0)
+  // Same state: outer Wrapped is reused as 1 node.
+  assert_eq(reuse_count_after_state_change(next_state=0, outer_and_reset), 1)
+  // Different outer state: Wrapped reparses, but inner items reset to state 0 and all 3 reuse.
+  assert_eq(reuse_count_after_state_change(next_state=1, outer_and_reset), 3)
+}
+
+///|
+test "max_depth rejects reuse only when current depth + reach exceeds limit" {
+  fn parse_nested(
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit],
+  ) -> Unit {
+    if ctx.at_eof() {
+      return
+    }
+    if ctx.depth_exceeded() {
+      ctx.error_at_current("too deep")
+      ctx.bump(IdentTok)
+      return
+    }
+    ignore(
+      ctx.node(Wrapped, () => {
+        ctx.bump(IdentTok)
+        parse_nested(ctx)
+      }),
+    )
+  }
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    parse=parse_nested,
+    reuse_threshold=1,
+    max_depth=3,
+  )
+  // 2 nested nodes: depth checks reach 2. Prepending 1 keeps max depth 3 <= 3 (reused!).
+  let p1 = Parser("a b", lang, source_id=@diagnostic.SourceId("depth-ok"))
+  let s1 = p1.apply_changes(
+    @text_change.ChangeSet::replace(old_length=3, start=0, end=0, text="x "),
+  )
+  let f1 = lang.parse_once(
+    s1.source,
+    source_id=@diagnostic.SourceId("depth-ok"),
+  )
+  assert_eq(s1.syntax, f1.syntax)
+  assert_eq(s1.diagnostics, f1.diagnostics)
+  assert_eq(s1.diagnostics.length(), 0)
+  assert_eq(s1.reuse_count > 0, true)
+
+  // Prepending 2 more pushes depth to 5 > 3: must reject reuse and emit diagnostics matching full parse.
+  let s2 = p1.apply_changes(
+    @text_change.ChangeSet::replace(old_length=5, start=0, end=0, text="y z "),
+  )
+  let f2 = lang.parse_once(
+    s2.source,
+    source_id=@diagnostic.SourceId("depth-ok"),
+  )
+  assert_eq(s2.syntax, f2.syntax)
+  assert_eq(s2.diagnostics, f2.diagnostics)
+  assert_eq(s2.diagnostics.length() > 0, true)
 }
 
 ///|
@@ -632,6 +689,183 @@ test "property: StatefulLexer::chunked keeps prefix chunk non-resumable and resu
       !step_starts.is_empty() &&
       step_starts[0] > 0 &&
       lex_slices_equal(inc2, fresh2)
+    },
+    counterexample_context=trace => "src0=\{trace.words.join(" ")}",
+  )
+}
+
+///|
+test "depth_exceeded inside lookahead or try_parse prevents stale reuse at shallower depth" {
+  let make_lang = (use_try_parse : Bool) => {
+    fn go(
+      ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit],
+    ) -> Unit {
+      if ctx.at_eof() {
+        return
+      }
+      let exceeded = if use_try_parse {
+        ctx.try_parse(() => if ctx.depth_exceeded() { raise Backtrack }) is None
+      } else {
+        ctx.lookahead(() => ctx.depth_exceeded())
+      }
+      if exceeded {
+        while !ctx.at_eof() {
+          ctx.bump(IdentTok)
+        }
+        return
+      }
+      ignore(
+        ctx.node(Wrapped, () => {
+          ctx.bump(IdentTok)
+          go(ctx)
+        }),
+      )
+    }
+    Language(
+      lexer=Lexer::Stateless(wbtest_step_word),
+      parse=go,
+      reuse_threshold=1,
+      max_depth=3,
+    )
+  }
+  for use_try_parse in [false, true] {
+    let lang = make_lang(use_try_parse)
+    let src = "aa bb cc dd ee ff gg"
+    let parser = Parser(
+      src,
+      lang,
+      source_id=@diagnostic.SourceId("depth-speculative"),
+    )
+    // Delete the leading word so previously depth-exceeded nodes move shallower.
+    let inc = parser.apply_changes(
+      @text_change.ChangeSet::replace(
+        old_length=src.length(),
+        start=0,
+        end=3,
+        text="",
+      ),
+    )
+    let full = lang.parse_once(
+      inc.source,
+      source_id=@diagnostic.SourceId("depth-speculative"),
+    )
+    assert_eq(inc.syntax, full.syntax)
+    assert_eq(inc.diagnostics, full.diagnostics)
+  }
+}
+
+///|
+test "with_state restores state on Backtrack and Recover" {
+  let observed_after_backtrack = Ref(-1)
+  let observed_after_recover = Ref(-1)
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    initial_state=10,
+    parse=ctx => {
+      let _ : Unit? = ctx.try_parse(() => {
+        ctx.with_state(20, () => raise Backtrack)
+      })
+      observed_after_backtrack.val = ctx.state()
+      let _ = ctx.recover(Wrapped, sync_at=_ => true, () => {
+        ctx.with_state(30, () => raise Recover)
+      })
+      observed_after_recover.val = ctx.state()
+      while !ctx.at_eof() {
+        ctx.bump(IdentTok)
+      }
+    },
+  )
+  ignore(lang.parse_once("aa bb"))
+  assert_eq(observed_after_backtrack.val, 10)
+  assert_eq(observed_after_recover.val, 10)
+}
+
+///|
+test "wrap preserves depth_check_reach across reuse" {
+  fn parse_wrapped_chain(
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit],
+  ) -> Unit {
+    if ctx.at_eof() {
+      return
+    }
+    if ctx.depth_exceeded() {
+      ctx.error_at_current("too deep")
+      ctx.bump(IdentTok)
+      return
+    }
+    let lhs = ctx.node(Item, () => ctx.bump(IdentTok))
+    if !ctx.at_eof() {
+      ignore(ctx.wrap(lhs, Wrapped, () => parse_wrapped_chain(ctx)))
+    }
+  }
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    parse=parse_wrapped_chain,
+    reuse_threshold=1,
+    max_depth=3,
+  )
+  let src0 = "a b c"
+  let parser = Parser(src0, lang, source_id=@diagnostic.SourceId("wrap-depth"))
+  let s1 = parser.apply_changes(
+    @text_change.ChangeSet::replace(
+      old_length=src0.length(),
+      start=0,
+      end=0,
+      text="x y ",
+    ),
+  )
+  let f1 = lang.parse_once(
+    s1.source,
+    source_id=@diagnostic.SourceId("wrap-depth"),
+  )
+  assert_eq(s1.syntax, f1.syntax)
+  assert_eq(s1.diagnostics, f1.diagnostics)
+  assert_true(s1.diagnostics.length() > 0)
+}
+
+///|
+test "property: small max_depth incremental edits match full parse" {
+  fn parse_nested(
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit],
+  ) -> Unit {
+    if ctx.at_eof() {
+      return
+    }
+    if ctx.depth_exceeded() {
+      ctx.error_at_current("too deep")
+      while !ctx.at_eof() {
+        ctx.bump(IdentTok)
+      }
+      return
+    }
+    ignore(
+      ctx.node(Wrapped, () => {
+        ctx.bump(IdentTok)
+        parse_nested(ctx)
+      }),
+    )
+  }
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    parse=parse_nested,
+    reuse_threshold=1,
+    max_depth=4,
+  )
+  let id = @diagnostic.SourceId("small-max-depth-prop")
+  check(
+    (trace : WordEditTrace) => {
+      let mut src = trace.words.join(" ")
+      let parser = Parser(src, lang, source_id=id)
+      for step in trace.steps {
+        let cs = materialize_word_edit(src, step)
+        let inc = parser.apply_changes(cs)
+        src = inc.source
+        let full = lang.parse_once(src, source_id=id)
+        guard inc.syntax == full.syntax && inc.diagnostics == full.diagnostics else {
+          return false
+        }
+      }
+      true
     },
     counterexample_context=trace => "src0=\{trace.words.join(" ")}",
   )

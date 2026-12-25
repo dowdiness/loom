@@ -1557,60 +1557,54 @@ fn try_emit_planned_delimiter(
         .unwrap_or_else(() => {
           abort("delimiter plan emitted an unbalanced emphasis open")
         })
-      let _ = ctx.node(
-        node_kind,
-        scope=cursor.decisions.reuse_scope(start, end),
-        fn() {
-          emit_planned_delimiter_range(
-            ctx,
-            range,
-            @syntax.EmphasisDelimiterToken,
-            None,
-          )
-          cursor.event_index = cursor.event_index + 1
-          cursor.emphasis_depth = cursor.emphasis_depth + 1
-          while true {
-            if cursor.event_index < cursor.events.length() {
-              match cursor.events[cursor.event_index] {
-                CloseEmphasisDelimiter(close_kind, close_range) => {
-                  let @delimiter.DelimiterSourceRange(close_start, _) = close_range
-                  if close_start == ctx.current_range().start.value {
-                    guard close_kind == kind else {
-                      abort(
-                        "delimiter plan emitted an unbalanced emphasis close",
-                      )
-                    }
-                    emit_planned_delimiter_range(
-                      ctx,
-                      close_range,
-                      @syntax.EmphasisDelimiterToken,
-                      None,
-                    )
-                    cursor.event_index = cursor.event_index + 1
-                    cursor.emphasis_depth = cursor.emphasis_depth - 1
-                    break
+      node_with_key(ctx, node_kind, cursor.decisions.reuse_key(start, end), () => {
+        emit_planned_delimiter_range(
+          ctx,
+          range,
+          @syntax.EmphasisDelimiterToken,
+          None,
+        )
+        cursor.event_index = cursor.event_index + 1
+        cursor.emphasis_depth = cursor.emphasis_depth + 1
+        while true {
+          if cursor.event_index < cursor.events.length() {
+            match cursor.events[cursor.event_index] {
+              CloseEmphasisDelimiter(close_kind, close_range) => {
+                let @delimiter.DelimiterSourceRange(close_start, _) = close_range
+                if close_start == ctx.current_range().start.value {
+                  guard close_kind == kind else {
+                    abort("delimiter plan emitted an unbalanced emphasis close")
                   }
+                  emit_planned_delimiter_range(
+                    ctx,
+                    close_range,
+                    @syntax.EmphasisDelimiterToken,
+                    None,
+                  )
+                  cursor.event_index = cursor.event_index + 1
+                  cursor.emphasis_depth = cursor.emphasis_depth - 1
+                  break
                 }
-                _ => ()
               }
-            }
-            if at_line_break(ctx) {
-              guard continue_line() else {
-                abort("inline container ended with unclosed emphasis nodes")
-              }
-              continue
-            }
-            guard !token_is_inline_end(ctx.peek()) else {
-              abort("inline container ended with unclosed emphasis nodes")
-            }
-            match ctx.peek() {
-              Backtick =>
-                parse_indexed_inline_code(ctx, delimiters, continue_line)
-              _ => parse_inline(ctx, delimiters, links, cursor, continue_line)
+              _ => ()
             }
           }
-        },
-      )
+          if at_line_break(ctx) {
+            guard continue_line() else {
+              abort("inline container ended with unclosed emphasis nodes")
+            }
+            continue
+          }
+          guard !token_is_inline_end(ctx.peek()) else {
+            abort("inline container ended with unclosed emphasis nodes")
+          }
+          match ctx.peek() {
+            Backtick =>
+              parse_indexed_inline_code(ctx, delimiters, continue_line)
+            _ => parse_inline(ctx, delimiters, links, cursor, continue_line)
+          }
+        }
+      })
       advance_delimiter_cursor_past(cursor, ctx.current_range().start.value)
     }
     CloseEmphasisDelimiter(_, _) =>
@@ -1795,11 +1789,11 @@ fn InlineDecisionIndex::InlineDecisionIndex(
 }
 
 ///|
-fn InlineDecisionIndex::reuse_scope(
+fn InlineDecisionIndex::reuse_key(
   self : InlineDecisionIndex,
   start : Int32,
   end : Int32,
-) -> @loom.ReuseScope {
+) -> NodeReuseKey {
   let index_at = (offset : Int32) => {
     match
       self.tokens[:].binary_search_by(token => token.start.compare(offset)) {
@@ -1810,7 +1804,7 @@ fn InlineDecisionIndex::reuse_scope(
   let last = index_at(end)
   let decisions = self.prefix_hashes[last] -
     self.prefix_hashes[first] * self.powers[last - first]
-  @loom.ReuseScope((70, end - start, decisions))
+  InlineDecisions(len=end - start, hash=decisions)
 }
 
 ///|
@@ -1925,7 +1919,7 @@ fn parse_indexed_inline_code(
     ctx.bump(@syntax.BacktickToken)
     return
   }
-  let _ = ctx.node(@syntax.InlineCodeNode, fn() {
+  let _ = ctx.node(@syntax.InlineCodeNode, () => {
     ctx.bump(@syntax.BacktickToken)
     emit_indexed_span(ctx, closer_start, continue_line, () => {
       bump_span_punctuation(ctx)
@@ -1948,7 +1942,7 @@ fn parse_indexed_inline_autolink(
     @inline_angle.InlineAngleKind::Email => @syntax.EmailAutolinkNode
     @inline_angle.InlineAngleKind::InlineHtmlAngle => @syntax.InlineHtmlNode
   }
-  let _ = ctx.node(kind, fn() {
+  let _ = ctx.node(kind, () => {
     emit_indexed_span(ctx, candidate.end, continue_line, () => {
       match ctx.peek() {
         OrderedListMarker(_) => ctx.bump(@syntax.TextToken)
@@ -2019,7 +2013,7 @@ fn parse_inline(
       if inline_link_candidate_for_opener(links, opener_start) is Some(_) {
         parse_link(ctx, delimiters, links, delimiter_cursor, continue_line)
       } else if links.reference_openers.contains(opener_start) {
-        let _ = ctx.node(@syntax.ReferenceLinkOpenerNode, fn() {
+        let _ = ctx.node(@syntax.ReferenceLinkOpenerNode, () => {
           ctx.bump(@syntax.LeftBracketToken)
         })
       } else {
@@ -2050,13 +2044,11 @@ fn parse_link(
   guard inline_link_candidate_for_opener(links, opener_start) is Some(candidate) else {
     abort("parse_link requires a pre-indexed confirmed link")
   }
-  let _ = ctx.node(
+  node_with_key(
+    ctx,
     @syntax.LinkNode,
-    scope=delimiter_cursor.decisions.reuse_scope(
-      opener_start,
-      candidate.suffix_end,
-    ),
-    fn() {
+    delimiter_cursor.decisions.reuse_key(opener_start, candidate.suffix_end),
+    () => {
       ctx.bump(@syntax.LeftBracketToken)
       // The link index owns bracket matching. Earlier unmatched brackets are
       // literal label text and must not terminate a confirmed outer label.

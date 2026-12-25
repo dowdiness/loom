@@ -23,14 +23,15 @@ Lexer errors (`Invalid`, `Incomplete`) are stored in `@loom.DiagnosticSet` so pa
 
 ## 2. Parse with Subtree Reuse
 
-`SyntaxContext[T, K]` runs the grammar while tracking a reuse cursor over the previous CST and the damage window.
+`SyntaxContext[T, K, S]` runs the grammar while tracking a reuse cursor over the previous CST and the damage window.
 
 At each `ctx.node(kind, body)`, Loom checks whether the old tree has a candidate node where:
 
 1. `kind` matches.
 2. Its span and any lookahead tokens it read lie outside the damaged window.
-3. Its leading tokens match the new stream in kind and text.
-4. The active `@loom.ReuseScope` matches.
+3. Its token count and UTF-16 length align with the new token stream.
+4. Its recorded parser state `S` matches the active `ctx.state()` by `Eq`.
+5. Its recorded `depth_exceeded()` reach fits within `max_depth` at the current nesting depth.
 
 On a hit, Loom calls `@seam.TreeBuilder::reuse_node` and skips `body`. On a miss, `body` runs normally. Because `@seam.CstNode` stores no absolute start offset, the reused `let y = 2` node needs zero rewriting even though its offset shifted right by one code unit.
 
