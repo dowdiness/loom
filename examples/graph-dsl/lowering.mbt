@@ -237,14 +237,13 @@ pub fn GraphDoc::rename_node(
   from~ : String,
   to~ : String,
 ) -> @text_change.ChangeSet raise LoweringError {
+  guard self.find_node(from) is Some(_) else { raise NodeNotFound(from) }
   guard from != to else { raise UnchangedBinding(from) }
   guard is_identifier_text(to) else { raise InvalidIdentifier(to) }
   guard self.find_node(to) is None else { raise DuplicateBinding(to) }
   let edits : Array[@text_change.Edit] = []
-  let mut found_binding = false
   for node in self.nodes() {
     if node.binding == from {
-      found_binding = true
       edits.push(edit_for_token(node.binding_token, to))
     }
     for param in node.params {
@@ -257,7 +256,6 @@ pub fn GraphDoc::rename_node(
       }
     }
   }
-  guard found_binding else { raise NodeNotFound(from) }
   change_set_from_edits(self.source(), edits[:])
 }
 
@@ -269,6 +267,7 @@ pub fn GraphDoc::add_connection(
   target~ : String,
   source~ : String,
 ) -> @text_change.ChangeSet raise LoweringError {
+  guard is_identifier_text(target) else { raise InvalidIdentifier(target) }
   guard is_identifier_text(source) else { raise InvalidIdentifier(source) }
   guard self.find_node(source) is Some(_) else { raise NodeNotFound(source) }
   guard self.find_node(target) is Some(node) else { raise NodeNotFound(target) }
@@ -290,6 +289,7 @@ pub fn GraphDoc::remove_connection(
   param~ : String,
   source~ : String,
 ) -> @text_change.ChangeSet raise LoweringError {
+  guard is_identifier_text(target) else { raise InvalidIdentifier(target) }
   guard is_identifier_text(param) else { raise InvalidIdentifier(param) }
   guard is_identifier_text(source) else { raise InvalidIdentifier(source) }
   guard self.find_node(source) is Some(_) else { raise NodeNotFound(source) }

@@ -321,6 +321,10 @@ test "lowering rejects edits that would generate invalid graph source" {
     ParamNotNumeric(node="osc", param="wave"),
   )
   expect_lowering_error(
+    () => doc.rename_node(from="missing", to="missing"),
+    NodeNotFound("missing"),
+  )
+  expect_lowering_error(
     () => doc.rename_node(from="osc", to="osc"),
     UnchangedBinding("osc"),
   )
@@ -337,8 +341,16 @@ test "lowering rejects edits that would generate invalid graph source" {
     ParamAlreadyExists(node="filter", param="input"),
   )
   expect_lowering_error(
+    () => doc.add_connection(target="bad name", source="osc"),
+    InvalidIdentifier("bad name"),
+  )
+  expect_lowering_error(
     () => doc.add_connection(target="filter", source="missing"),
     NodeNotFound("missing"),
+  )
+  expect_lowering_error(
+    () => doc.remove_connection(target="bad name", param="input", source="osc"),
+    InvalidIdentifier("bad name"),
   )
   expect_lowering_error(
     () => {
