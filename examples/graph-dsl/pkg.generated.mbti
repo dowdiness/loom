@@ -26,6 +26,8 @@ pub(all) suberror LoweringError {
   ParamNotNumeric(node~ : String, param~ : String)
   ParamAlreadyExists(node~ : String, param~ : String)
   ConnectionNotFound(target~ : String, param~ : String, source~ : String)
+  NoNodesSpecified
+  StillReferenced(node~ : String, by~ : String)
   InvalidChange(@text_change.ChangeError)
 }
 pub fn LoweringError::to_string(Self) -> String
@@ -33,15 +35,23 @@ pub impl Show for LoweringError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
+pub(all) enum EditVerdict {
+  Accepted(GraphDoc)
+  Rejected(RejectionReason)
+  SourceMismatch
+}
+
+#derive(Eq, @debug.Debug)
 pub struct GraphDoc {
   // private fields
 }
-pub fn GraphDoc::add_connection(Self, target~ : String, source~ : String) -> @text_change.ChangeSet raise LoweringError
+pub fn GraphDoc::add_connection(Self, target~ : String, source~ : String, param? : String) -> @text_change.ChangeSet raise LoweringError
 pub fn GraphDoc::add_node(Self, name~ : String, kind~ : String) -> @text_change.ChangeSet raise LoweringError
 pub fn GraphDoc::find_node(Self, String) -> GraphNode?
 pub fn GraphDoc::find_node_by_id(Self, String) -> GraphNode?
 pub fn GraphDoc::nodes(Self) -> ReadOnlyArray[GraphNode]
 pub fn GraphDoc::remove_connection(Self, target~ : String, param~ : String, source~ : String) -> @text_change.ChangeSet raise LoweringError
+pub fn GraphDoc::remove_nodes(Self, ArrayView[String]) -> @text_change.ChangeSet raise LoweringError
 pub fn GraphDoc::rename_node(Self, from~ : String, to~ : String) -> @text_change.ChangeSet raise LoweringError
 pub fn GraphDoc::set_number(Self, node~ : String, param~ : String, value~ : String) -> @text_change.ChangeSet raise LoweringError
 pub fn GraphDoc::source(Self) -> String
@@ -66,21 +76,17 @@ pub fn GraphNode::start(Self) -> Int32
 pub struct GraphParam {
   // private fields
 }
+pub fn GraphParam::input_reference(Self) -> String?
 pub fn GraphParam::name(Self) -> String
 pub fn GraphParam::name_token(Self) -> GraphToken
+pub fn GraphParam::token_for_role(Self, GraphTokenRole) -> GraphToken?
 pub fn GraphParam::value_kind(Self) -> GraphValueKind
 pub fn GraphParam::value_tokens(Self) -> ReadOnlyArray[GraphToken]
 
 #derive(Eq, @debug.Debug)
-pub(all) enum GraphRejection {
-  Parser(@loom.DiagnosticSet)
-  Projection(ReadOnlyArray[String])
-}
-
-#derive(Eq, @debug.Debug)
 pub enum GraphState {
   Current(GraphDoc)
-  Rejected(reason~ : GraphRejection, last_good~ : GraphDoc?)
+  Rejected(reason~ : RejectionReason, last_good~ : GraphDoc?)
 }
 
 #derive(Eq, @debug.Debug)
@@ -122,11 +128,21 @@ pub struct LiveGraph {
 }
 pub fn LiveGraph::LiveGraph(String, source_id? : @diagnostic.SourceId) -> Self
 pub fn LiveGraph::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
-pub fn LiveGraph::preview_changes(Self, @text_change.ChangeSet) -> GraphState raise @loom.SourceMismatch
+pub fn LiveGraph::apply_if_valid(Self, @text_change.ChangeSet) -> EditVerdict
+pub fn LiveGraph::preview_changes(Self, @text_change.ChangeSet) -> EditVerdict
 pub fn LiveGraph::replace_source(Self, String) -> Unit
 pub fn LiveGraph::source(Self) -> String
 pub fn LiveGraph::state(Self) -> GraphState
 pub impl @diagnostic.SourceResolver for LiveGraph
+
+#derive(Eq, @debug.Debug)
+pub(all) enum RejectionReason {
+  Syntax(@loom.DiagnosticSet)
+  Projection(ReadOnlyArray[String])
+}
+pub fn RejectionReason::messages(Self) -> Array[String]
+pub fn RejectionReason::to_string(Self) -> String
+pub impl Show for RejectionReason
 
 #derive(Eq, @debug.Debug)
 pub struct SourceSpan {

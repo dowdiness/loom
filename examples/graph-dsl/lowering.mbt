@@ -10,6 +10,8 @@ pub(all) suberror LoweringError {
   ParamNotNumeric(node~ : String, param~ : String)
   ParamAlreadyExists(node~ : String, param~ : String)
   ConnectionNotFound(target~ : String, param~ : String, source~ : String)
+  NoNodesSpecified
+  StillReferenced(node~ : String, by~ : String)
   InvalidChange(@text_change.ChangeError)
 }
 
@@ -38,6 +40,9 @@ pub impl Show for LoweringError with fn output(self, logger) {
       logger.write_string(
         "connection '\{param}: \{source}' not found on node '\{target}'",
       )
+    NoNodesSpecified => logger.write_string("no nodes specified to remove")
+    StillReferenced(node~, by~) =>
+      logger.write_string("node '\{node}' is still referenced by '\{by}'")
     InvalidChange(err) => logger.write_string("invalid text change: \{err}")
   }
 }
@@ -135,26 +140,13 @@ fn graph_param_text_end(param : GraphParam) -> Int32? {
 }
 
 ///|
-fn graph_param_input_reference(param : GraphParam) -> String? {
-  if param.value_kind != InputRef {
-    return None
-  }
-  match
-    param.value_tokens.iter().find_first(token => token.role == InputReference) {
-    Some(token) => Some(token.text)
-    None => None
-  }
-}
-
-///|
 fn connection_param_index(
   params : ReadOnlyArray[GraphParam],
   parameter : String,
   input_ref : String,
 ) -> Int32? {
   for index, param in params {
-    if param.name == parameter &&
-      graph_param_input_reference(param) == Some(input_ref) {
+    if param.name == parameter && param.input_reference() == Some(input_ref) {
       return Some(index)
     }
   }
@@ -260,22 +252,25 @@ pub fn GraphDoc::rename_node(
 }
 
 ///|
-/// Lower an edge insertion by adding an `input: <binding>` argument before the
-/// constructor call's closing parenthesis.
+/// Lower an edge insertion by adding a `<param>: <binding>` argument (default
+/// `input`) before the constructor call's closing parenthesis.
 pub fn GraphDoc::add_connection(
   self : GraphDoc,
   target~ : String,
   source~ : String,
+  param~ : String = "input",
 ) -> @text_change.ChangeSet raise LoweringError {
   guard is_identifier_text(target) else { raise InvalidIdentifier(target) }
+  guard is_identifier_text(param) else { raise InvalidIdentifier(param) }
   guard is_identifier_text(source) else { raise InvalidIdentifier(source) }
   guard self.find_node(source) is Some(_) else { raise NodeNotFound(source) }
   guard self.find_node(target) is Some(node) else { raise NodeNotFound(target) }
-  guard node.params.iter().find_first(param => param.name == "input") is None else {
-    raise ParamAlreadyExists(node=target, param="input")
+  guard node.params.iter().find_first(candidate => candidate.name == param)
+    is None else {
+    raise ParamAlreadyExists(node=target, param~)
   }
   let prefix = if node.connection_separator { ", " } else { "" }
-  let text = prefix + "input: " + source
+  let text = prefix + param + ": " + source
   let offset = node.argument_insert_offset
   change_set_from_edits(self.source(), [{ start: offset, end: offset, text, }])
 }
@@ -324,4 +319,122 @@ pub fn GraphDoc::add_node(
   change_set_from_edits(self.source(), [
     { start: offset, end: offset, text: insert_text, },
   ])
+}
+
+///|
+fn line_end_after_break(source : String, end : Int32) -> Int32 {
+  if end >= source.length() {
+    end
+  } else if source[end] == '\r' {
+    if end + 1 < source.length() && source[end + 1] == '\n' {
+      end + 2
+    } else {
+      end + 1
+    }
+  } else if source[end] == '\n' {
+    end + 1
+  } else {
+    end
+  }
+}
+
+///|
+fn previous_line_break_start(source : String, start : Int32) -> Int32 {
+  if start >= 2 && source[start - 2] == '\r' && source[start - 1] == '\n' {
+    start - 2
+  } else if start >= 1 &&
+    (source[start - 1] == '\n' || source[start - 1] == '\r') {
+    start - 1
+  } else {
+    start
+  }
+}
+
+///|
+fn resolve_nodes_to_remove(
+  doc : GraphDoc,
+  names : ArrayView[String],
+) -> Array[GraphNode] raise LoweringError {
+  guard !names.is_empty() else { raise NoNodesSpecified }
+  let resolved : Array[GraphNode] = []
+  let seen : Array[String] = []
+  for name in names {
+    guard doc.find_node(name) is Some(node) else { raise NodeNotFound(name) }
+    if !seen.contains(node.binding) {
+      seen.push(node.binding)
+      resolved.push(node)
+    }
+  }
+  resolved
+}
+
+///|
+fn ensure_unreferenced(
+  doc : GraphDoc,
+  removed_bindings : Array[String],
+) -> Unit raise LoweringError {
+  for node in doc.nodes() {
+    if !removed_bindings.contains(node.binding) {
+      for param in node.params {
+        match param.input_reference() {
+          Some(target) if removed_bindings.contains(target) =>
+            raise StillReferenced(node=target, by=node.binding)
+          _ => ()
+        }
+      }
+    }
+  }
+}
+
+///|
+fn merge_deletion_spans(
+  source : String,
+  spans : Array[(Int32, Int32)],
+) -> Array[@text_change.Edit] {
+  let ordered = spans.copy()
+  ordered.sort_by(Compare::compare)
+  let merged : Array[(Int32, Int32)] = []
+  for span in ordered {
+    if merged.is_empty() {
+      merged.push(span)
+    } else {
+      let last_index = merged.length() - 1
+      let (last_start, last_end) = merged[last_index]
+      if span.0 <= last_end {
+        if span.1 > last_end {
+          merged[last_index] = (last_start, span.1)
+        }
+      } else {
+        merged.push(span)
+      }
+    }
+  }
+  merged.map(span => {
+    let (start, end) = span
+    let adjusted_start = if end == source.length() {
+      previous_line_break_start(source, start)
+    } else {
+      start
+    }
+    { start: adjusted_start, end, text: "", }
+  })
+}
+
+///|
+/// Lower a node removal by deleting each target binding's statement line.
+/// Raises `NoNodesSpecified`, `NodeNotFound`, or `StillReferenced` when the
+/// removal is invalid.
+pub fn GraphDoc::remove_nodes(
+  self : GraphDoc,
+  nodes : ArrayView[String],
+) -> @text_change.ChangeSet raise LoweringError {
+  let targets = resolve_nodes_to_remove(self, nodes)
+  let removed_bindings = targets.map(GraphNode::binding)
+  ensure_unreferenced(self, removed_bindings)
+  let source = self.source()
+  let spans = targets.map(node => {
+    (node.start, line_end_after_break(source, node.end))
+  })
+  let edits = merge_deletion_spans(source, spans)
+  change_set_from_edits(source, edits[:])
 }
