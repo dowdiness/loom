@@ -85,3 +85,15 @@ test "incremental: a block keeps reuse when moving into or out of a let initiali
   )
   inspect(into_let > 0, content="true")
 }
+
+///|
+/// A parameter list's `allow_empty` mode does not leak to its child type
+/// annotations, so changing owner still reuses unchanged type annotations.
+test "incremental: parameter type annotations are reused when owner changes" {
+  let reused = @testing.assert_changes_match_full_parse(
+    "fn f (x : Int -> Unit) => 1",
+    @text_change.ChangeSet::replace(old_length=27, start=0, end=5, text=""),
+    @lambda.lambda_language,
+  )
+  inspect(reused > 0, content="true")
+}

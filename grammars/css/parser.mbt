@@ -86,7 +86,7 @@ fn expect_token(
 /// Decl = Ident Colon (Ident | Number)* Semicolon
 fn parse_decl(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(@syntax.Decl, ctx => {
+    ctx.node(@syntax.Decl, () => {
       expect_token(ctx, @token.Ident, @syntax.IdentToken)
       expect_token(ctx, @token.Colon, @syntax.ColonToken)
       while true {
@@ -105,7 +105,7 @@ fn parse_decl(ctx : Ctx) -> Unit {
 /// Decls = Decl* (recover until RBrace)
 fn parse_decls(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(@syntax.Decls, ctx => {
+    ctx.node(@syntax.Decls, () => {
       while ctx.peek() == @token.Ident {
         parse_decl(ctx)
       }
@@ -121,7 +121,7 @@ fn parse_decls(ctx : Ctx) -> Unit {
 /// Rule = Ident LBrace Decls RBrace
 fn parse_rule(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(@syntax.Rule, ctx => {
+    ctx.node(@syntax.Rule, () => {
       ctx.bump(@syntax.IdentToken)
       expect_token(ctx, @token.LBrace, @syntax.LBraceToken)
       parse_decls(ctx)

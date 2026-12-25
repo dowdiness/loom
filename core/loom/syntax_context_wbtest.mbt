@@ -199,8 +199,8 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
       let ctx = make_lookahead_test_ctx(make_spaced_letters(sc.token_count))
       let mut invariant_ok = true
       let mut max_seen_offset = 0
-      let outer = ctx.node(Root, ctx => {
-        let first = ctx.node(Item, ctx => ctx.bump(IdentTok))
+      let outer = ctx.node(Root, () => {
+        let first = ctx.node(Item, () => ctx.bump(IdentTok))
         let events_before = ctx.events.length()
         let diags_before = ctx.diagnostics.length()
         let pos_before = ctx.pos
@@ -210,12 +210,12 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
             match op {
               Bump => if !ctx.at_eof() { ctx.bump(IdentTok) }
               NodeWrap => {
-                let inner = ctx.node(Item, ctx => {
+                let inner = ctx.node(Item, () => {
                   if !ctx.at_eof() {
                     ctx.bump(IdentTok)
                   }
                 })
-                let _ = ctx.wrap(inner, Wrapped, ctx => {
+                let _ = ctx.wrap(inner, Wrapped, () => {
                   if !ctx.at_eof() {
                     ctx.bump(IdentTok)
                   }
@@ -244,7 +244,7 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
           ctx.diagnostics.length() != diags_before {
           invariant_ok = false
         }
-        let _ = ctx.wrap(first, Wrapped, ctx => {
+        let _ = ctx.wrap(first, Wrapped, () => {
           if !ctx.at_eof() {
             ctx.bump(IdentTok)
           }
@@ -388,7 +388,7 @@ test "property: Parser::apply_changes preserves physical_equal on untouched reus
     lexer~,
     parse=fn(ctx) {
       while !ctx.at_eof() {
-        let _ = ctx.node(Item, ctx => ctx.bump(IdentTok))
+        let _ = ctx.node(Item, () => ctx.bump(IdentTok))
       }
     },
     reuse_threshold=1,
@@ -450,18 +450,18 @@ fn reuse_count_after_state_change(
   wrap : (
     SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
     Int32,
-    (SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32]) -> Unit,
+    () -> Unit,
   ) -> Unit,
 ) -> Int32 raise {
   let state = Ref(0)
   let item = (ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32]) => {
-    ignore(ctx.node(Item, ctx => ctx.bump(IdentTok)))
+    ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
   }
   let language : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
     lexer=Lexer::Stateless(wbtest_step_word),
     initial_state=0,
     parse=ctx => {
-      wrap(ctx, state.val, ctx => {
+      wrap(ctx, state.val, () => {
         for _ in 0..<3 {
           item(ctx)
         }
@@ -486,8 +486,8 @@ test "with_state covers a node and all descendants by Eq" {
   let scoped = (
     ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
     s : Int32,
-    body : (SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32]) -> Unit,
-  ) => ctx.with_state(s, ctx => ignore(ctx.node(Wrapped, body)))
+    body : () -> Unit,
+  ) => ctx.with_state(s, () => ignore(ctx.node(Wrapped, body)))
   assert_eq(reuse_count_after_state_change(next_state=0, scoped), 1)
   assert_eq(reuse_count_after_state_change(next_state=1, scoped), 0)
 }
@@ -497,10 +497,10 @@ test "with_state replaces rather than chains, so returning to a state reuses" {
   let outer_and_reset = (
     ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
     s : Int32,
-    body : (SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32]) -> Unit,
+    body : () -> Unit,
   ) => {
-    ctx.with_state(s, ctx => {
-      ignore(ctx.node(Wrapped, ctx => ctx.with_state(0, body)))
+    ctx.with_state(s, () => {
+      ignore(ctx.node(Wrapped, () => ctx.with_state(0, body)))
     })
   }
   // Same state: outer Wrapped is reused as 1 node.
@@ -523,7 +523,7 @@ test "max_depth rejects reuse only when current depth + reach exceeds limit" {
       return
     }
     ignore(
-      ctx.node(Wrapped, ctx => {
+      ctx.node(Wrapped, () => {
         ctx.bump(IdentTok)
         parse_nested(ctx)
       }),

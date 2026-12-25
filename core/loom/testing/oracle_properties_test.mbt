@@ -311,7 +311,7 @@ test "property: automatic lookahead tracking prevents false reuse when peeked to
     lexer=Stateless(step_mini),
     parse=fn(ctx) {
       if ctx.at(Let) {
-        let _ = ctx.node(LetStmt, ctx => {
+        let _ = ctx.node(LetStmt, () => {
           ctx
           ..bump(KeywordTok)
           ..expect(Ident, as_=IdentTok)
@@ -448,7 +448,7 @@ test "property: SyntaxContext::wrap records reuse metadata for left-recursive no
     lexer=Stateless(step_mini),
     parse=fn(ctx) {
       while !ctx.at_eof() {
-        let mut lhs = ctx.node(BinaryExpr, ctx => {
+        let mut lhs = ctx.node(BinaryExpr, () => {
           if ctx.at(Ident) {
             ctx.bump(IdentTok)
           } else {
@@ -456,7 +456,7 @@ test "property: SyntaxContext::wrap records reuse metadata for left-recursive no
           }
         })
         while ctx.at(Plus) {
-          lhs = ctx.wrap(lhs, BinaryExpr, ctx => {
+          lhs = ctx.wrap(lhs, BinaryExpr, () => {
             ctx.bump(PunctTok)
             if ctx.at(Ident) {
               ctx.bump(IdentTok)
@@ -538,7 +538,7 @@ test "property: SyntaxContext::try_parse rolls back recorded_meta on Backtrack" 
     parse=fn(ctx) {
       while !ctx.at_eof() {
         let matched = ctx.try_parse(fn() raise @loom.Backtrack {
-          let _ = ctx.node(BlockStmt, ctx => {
+          let _ = ctx.node(BlockStmt, () => {
             if ctx.at(Ident) {
               ctx.bump(IdentTok)
             }
@@ -549,7 +549,7 @@ test "property: SyntaxContext::try_parse rolls back recorded_meta on Backtrack" 
           ctx.bump(PunctTok)
         })
         if matched is None {
-          let _ = ctx.node(BinaryExpr, ctx => {
+          let _ = ctx.node(BinaryExpr, () => {
             if ctx.at(Ident) {
               ctx.bump(IdentTok)
             } else {
@@ -735,7 +735,7 @@ test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapp
       while !ctx.at_eof() {
         if ctx.at(Let) {
           ctx.insert_empty(KeywordTok)
-          let inner = ctx.node(LetStmt, ctx => {
+          let inner = ctx.node(LetStmt, () => {
             ctx.bump(KeywordTok)
             ignore(ctx.eat(Ident, as_=IdentTok))
             ignore(ctx.eat(Eq, as_=PunctTok))
@@ -744,7 +744,7 @@ test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapp
           })
           if ctx.at(Plus) {
             ignore(
-              ctx.wrap(inner, BlockStmt, ctx => {
+              ctx.wrap(inner, BlockStmt, () => {
                 ctx.bump(PunctTok)
                 ignore(ctx.eat(IntLit, as_=IntTok))
                 ignore(ctx.eat(Semi, as_=PunctTok))
@@ -833,7 +833,7 @@ test "property: incremental reuse matches full parse when diagnostics occur befo
     lexer=Stateless(step_mini),
     parse=fn(ctx) {
       while !ctx.at_eof() {
-        let mut lhs = ctx.node(BinaryExpr, ctx => {
+        let mut lhs = ctx.node(BinaryExpr, () => {
           if ctx.at(Ident) {
             ctx.bump(IdentTok)
           } else {
@@ -842,7 +842,7 @@ test "property: incremental reuse matches full parse when diagnostics occur befo
         })
         while ctx.at(Plus) || ctx.at(Ident) {
           ctx.expect(Plus, as_=PunctTok)
-          lhs = ctx.wrap(lhs, BinaryExpr, ctx => ctx.expect(Ident, as_=IdentTok))
+          lhs = ctx.wrap(lhs, BinaryExpr, () => ctx.expect(Ident, as_=IdentTok))
         }
         ignore(ctx.eat(Semi, as_=PunctTok))
       }

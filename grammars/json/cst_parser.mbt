@@ -19,7 +19,7 @@ fn parse_value(ctx : Ctx) -> Unit {
   if ctx.depth_exceeded() {
     ctx.error_at_current("Maximum JSON nesting depth exceeded")
     if is_sync_point(ctx.peek()) || ctx.at_eof() {
-      ignore(ctx.node(ErrorNode, ctx => ctx.insert_empty(ErrorToken)))
+      ignore(ctx.node(ErrorNode, () => ctx.insert_empty(ErrorToken)))
     } else {
       ignore(ctx.skip_until(t => is_sync_point(t) || t == EOF))
     }
@@ -28,18 +28,18 @@ fn parse_value(ctx : Ctx) -> Unit {
   match ctx.peek() {
     LBrace => parse_object(ctx)
     LBracket => parse_array(ctx)
-    StringLit => ignore(ctx.node(StringValue, ctx => ctx.bump(StringToken)))
-    NumberLit => ignore(ctx.node(NumberValue, ctx => ctx.bump(NumberToken)))
-    True => ignore(ctx.node(BoolValue, ctx => ctx.bump(TrueKeyword)))
-    False => ignore(ctx.node(BoolValue, ctx => ctx.bump(FalseKeyword)))
-    Null => ignore(ctx.node(NullValue, ctx => ctx.bump(NullKeyword)))
+    StringLit => ignore(ctx.node(StringValue, () => ctx.bump(StringToken)))
+    NumberLit => ignore(ctx.node(NumberValue, () => ctx.bump(NumberToken)))
+    True => ignore(ctx.node(BoolValue, () => ctx.bump(TrueKeyword)))
+    False => ignore(ctx.node(BoolValue, () => ctx.bump(FalseKeyword)))
+    Null => ignore(ctx.node(NullValue, () => ctx.bump(NullKeyword)))
     _ => {
       ctx.error_expected("JSON value")
       if is_sync_point(ctx.peek()) || ctx.at_eof() {
-        ignore(ctx.node(ErrorNode, ctx => ctx.insert_empty(ErrorToken)))
+        ignore(ctx.node(ErrorNode, () => ctx.insert_empty(ErrorToken)))
       } else {
         ignore(
-          ctx.node(ErrorNode, ctx => {
+          ctx.node(ErrorNode, () => {
             ignore(ctx.skip_until(t => is_sync_point(t) || t == EOF))
           }),
         )
@@ -51,7 +51,7 @@ fn parse_value(ctx : Ctx) -> Unit {
 ///|
 fn parse_object(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(ObjectNode, ctx => {
+    ctx.node(ObjectNode, () => {
       ctx.bump(LBraceToken)
       if !ctx.at(RBrace) && !ctx.at_eof() {
         parse_member(ctx)
@@ -81,7 +81,7 @@ fn parse_object(ctx : Ctx) -> Unit {
 ///|
 fn parse_array(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(ArrayNode, ctx => {
+    ctx.node(ArrayNode, () => {
       ctx.bump(LBracketToken)
       if !ctx.at(RBracket) && !ctx.at_eof() {
         parse_value(ctx)
@@ -111,7 +111,7 @@ fn parse_array(ctx : Ctx) -> Unit {
 ///|
 fn parse_member(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(MemberNode, ctx => {
+    ctx.node(MemberNode, () => {
       if !ctx.eat(StringLit, as_=StringToken) {
         ctx.error_expected("string key")
         ctx.insert_empty(ErrorToken)

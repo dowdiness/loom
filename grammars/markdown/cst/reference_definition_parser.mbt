@@ -90,7 +90,7 @@ fn parse_link_reference_definition(
     ctx,
     @syntax.LinkReferenceDefinitionNode,
     ReferenceDefinition(end=definition.end),
-    ctx => {
+    () => {
       consume_line_prefix(ctx, indented && !code_indented)
       let mut consumed = 0
       while consumed < definition.end {
@@ -146,7 +146,7 @@ fn parse_reference_definitions(
 fn parse_invalid_reference_definition_angle_destination_paragraph(
   ctx : Ctx,
 ) -> Unit {
-  let _ = ctx.node(@syntax.ParagraphNode, ctx => {
+  let _ = ctx.node(@syntax.ParagraphNode, () => {
     parse_indexed_inline_angles_in_literal_line(ctx)
     parse_indexed_inline_container(ctx, () => {
       decide_paragraph_continuation(ctx, None, None)

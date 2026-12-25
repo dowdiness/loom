@@ -1557,7 +1557,7 @@ fn try_emit_planned_delimiter(
         .unwrap_or_else(() => {
           abort("delimiter plan emitted an unbalanced emphasis open")
         })
-      node_with_key(ctx, node_kind, cursor.decisions.reuse_key(start, end), ctx => {
+      node_with_key(ctx, node_kind, cursor.decisions.reuse_key(start, end), () => {
         emit_planned_delimiter_range(
           ctx,
           range,
@@ -1919,7 +1919,7 @@ fn parse_indexed_inline_code(
     ctx.bump(@syntax.BacktickToken)
     return
   }
-  let _ = ctx.node(@syntax.InlineCodeNode, ctx => {
+  let _ = ctx.node(@syntax.InlineCodeNode, () => {
     ctx.bump(@syntax.BacktickToken)
     emit_indexed_span(ctx, closer_start, continue_line, () => {
       bump_span_punctuation(ctx)
@@ -1942,7 +1942,7 @@ fn parse_indexed_inline_autolink(
     @inline_angle.InlineAngleKind::Email => @syntax.EmailAutolinkNode
     @inline_angle.InlineAngleKind::InlineHtmlAngle => @syntax.InlineHtmlNode
   }
-  let _ = ctx.node(kind, ctx => {
+  let _ = ctx.node(kind, () => {
     emit_indexed_span(ctx, candidate.end, continue_line, () => {
       match ctx.peek() {
         OrderedListMarker(_) => ctx.bump(@syntax.TextToken)
@@ -2013,7 +2013,7 @@ fn parse_inline(
       if inline_link_candidate_for_opener(links, opener_start) is Some(_) {
         parse_link(ctx, delimiters, links, delimiter_cursor, continue_line)
       } else if links.reference_openers.contains(opener_start) {
-        let _ = ctx.node(@syntax.ReferenceLinkOpenerNode, ctx => {
+        let _ = ctx.node(@syntax.ReferenceLinkOpenerNode, () => {
           ctx.bump(@syntax.LeftBracketToken)
         })
       } else {
@@ -2048,7 +2048,7 @@ fn parse_link(
     ctx,
     @syntax.LinkNode,
     delimiter_cursor.decisions.reuse_key(opener_start, candidate.suffix_end),
-    ctx => {
+    () => {
       ctx.bump(@syntax.LeftBracketToken)
       // The link index owns bracket matching. Earlier unmatched brackets are
       // literal label text and must not terminate a confirmed outer label.

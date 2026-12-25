@@ -207,10 +207,18 @@ fn parse_block_quote_level(
   let mut next_depth : Int32? = None
   with_container(
     ctx,
-    parent => BlockQuote(parent~, ownership~, prefixed~, level~, start_column~),
-    ctx => {
+    parent => {
+      BlockQuote(
+        parent~,
+        ownership=ownership.reuse_key(),
+        prefixed~,
+        level~,
+        start_column~,
+      )
+    },
+    () => {
       ignore(
-        ctx.node(@syntax.BlockQuoteNode, ctx => {
+        ctx.node(@syntax.BlockQuoteNode, () => {
           consume_line_prefix(ctx, prefixed)
           let mut marker = consume_current_block_quote_marker(ctx, Root, after?)
           let mut depth = target_depth
@@ -238,7 +246,7 @@ fn parse_block_quote_level(
                     depth=level,
                   )
                 },
-                ctx => parse_block_quote_block(ctx, current, quote),
+                () => parse_block_quote_block(ctx, current, quote),
               )
               next_line_quote_depth(ctx, ownership)
             }

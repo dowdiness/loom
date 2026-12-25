@@ -44,7 +44,7 @@ fn parse_element(ctx : Ctx, tag_stack : Array[String]) -> Unit {
         Some(value) => @syntax.is_raw_text_element(value)
         None => false
       }
-      let _ = ctx.node(@syntax.ElementNode, ctx => {
+      let _ = ctx.node(@syntax.ElementNode, () => {
         ctx.bump(@syntax.OpenTagToken)
         if is_void {
           return
@@ -54,7 +54,7 @@ fn parse_element(ctx : Ctx, tag_stack : Array[String]) -> Unit {
         if is_raw {
           match ctx.peek() {
             @token.RawText => {
-              let _ = ctx.node(@syntax.RawTextLeaf, ctx => {
+              let _ = ctx.node(@syntax.RawTextLeaf, () => {
                 ctx.bump(@syntax.RawTextToken)
               })
             }
@@ -108,7 +108,7 @@ fn parse_content(
       }
       @token.OpenTag(_) => parse_element(ctx, tag_stack)
       @token.Text => {
-        let _ = ctx.node(@syntax.TextLeaf, ctx => ctx.bump(@syntax.TextToken))
+        let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump(@syntax.TextToken))
       }
       _ => {
         ctx.error_at_current("Unexpected token in element content")
@@ -162,17 +162,17 @@ fn parse_html_root(ctx : Ctx) -> Unit {
     match ctx.peek() {
       @token.OpenTag(_) => parse_element(ctx, tag_stack)
       @token.Comment => {
-        let _ = ctx.node(@syntax.CommentNode, ctx => {
+        let _ = ctx.node(@syntax.CommentNode, () => {
           ctx.bump(@syntax.CommentToken)
         })
       }
       @token.Doctype => {
-        let _ = ctx.node(@syntax.DoctypeNode, ctx => {
+        let _ = ctx.node(@syntax.DoctypeNode, () => {
           ctx.bump(@syntax.DoctypeToken)
         })
       }
       @token.Text => {
-        let _ = ctx.node(@syntax.TextLeaf, ctx => ctx.bump(@syntax.TextToken))
+        let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump(@syntax.TextToken))
       }
       _ => {
         ctx.error_at_current("Unexpected token")

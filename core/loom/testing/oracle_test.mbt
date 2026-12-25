@@ -192,11 +192,11 @@ fn parse_atom(
   ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit],
 ) -> @loom.CompletedMarker {
   if ctx.at(IntLit) {
-    ctx.node(IntTok, ctx => ctx.bump(IntTok))
+    ctx.node(IntTok, () => ctx.bump(IntTok))
   } else if ctx.at(Ident) {
-    ctx.node(IdentTok, ctx => ctx.bump(IdentTok))
+    ctx.node(IdentTok, () => ctx.bump(IdentTok))
   } else {
-    ctx.node(ErrKind, ctx => {
+    ctx.node(ErrKind, () => {
       ctx.error_expected("expression")
       if !ctx.at_eof() && !ctx.at(Semi) && !ctx.at(RBrace) {
         ctx.bump_as_error()
@@ -211,7 +211,7 @@ fn parse_expr(
 ) -> @loom.CompletedMarker {
   let mut lhs = parse_atom(ctx)
   while ctx.at(Plus) {
-    lhs = ctx.wrap(lhs, BinaryExpr, ctx => {
+    lhs = ctx.wrap(lhs, BinaryExpr, () => {
       ctx.bump(PunctTok)
       let _ = parse_atom(ctx)
     })
@@ -224,7 +224,7 @@ fn parse_lambda_params(
   ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit],
 ) -> @loom.CompletedMarker? {
   ctx.try_parse(() => {
-    ctx.node(LambdaParams, ctx => {
+    ctx.node(LambdaParams, () => {
       guard ctx.eat(LParen, as_=PunctTok) else { raise @loom.Backtrack }
       guard ctx.eat(Ident, as_=IdentTok) else { raise @loom.Backtrack }
       guard ctx.eat(RParen, as_=PunctTok) else { raise @loom.Backtrack }
@@ -235,7 +235,7 @@ fn parse_lambda_params(
 
 ///|
 fn parse_block(ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit]) -> Unit {
-  let _ = ctx.node(BlockStmt, ctx => {
+  let _ = ctx.node(BlockStmt, () => {
     ctx.expect(LBrace, as_=PunctTok)
     while !ctx.at_eof() && !ctx.at(RBrace) {
       parse_stmt(ctx)
@@ -247,7 +247,7 @@ fn parse_block(ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit]) -> Unit {
 ///|
 fn parse_stmt(ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit]) -> Unit {
   if ctx.at(Let) {
-    let _ = ctx.recover(LetStmt, sync_at=t => t == Semi, ctx => {
+    let _ = ctx.recover(LetStmt, sync_at=t => t == Semi, () => {
       ctx
       ..bump(KeywordTok)
       ..expect_or_recover(Ident, as_=IdentTok)
@@ -349,10 +349,10 @@ test "regression: incremental reuse preserves diagnostic emitted between node an
     lexer=Stateless(step_mini),
     parse=fn(ctx) {
       while !ctx.at_eof() {
-        let mut lhs = ctx.node(BinaryExpr, ctx => ctx.bump(IdentTok))
+        let mut lhs = ctx.node(BinaryExpr, () => ctx.bump(IdentTok))
         while ctx.at(Plus) || ctx.at(Ident) {
           ctx.expect(Plus, as_=PunctTok)
-          lhs = ctx.wrap(lhs, BinaryExpr, ctx => ctx.expect(Ident, as_=IdentTok))
+          lhs = ctx.wrap(lhs, BinaryExpr, () => ctx.expect(Ident, as_=IdentTok))
         }
         ignore(ctx.eat(Semi, as_=PunctTok))
       }
@@ -380,9 +380,9 @@ test "regression: incremental reuse preserves diagnostic emitted inside wrap bod
     lexer=Stateless(step_mini),
     parse=fn(ctx) {
       while !ctx.at_eof() {
-        let mut lhs = ctx.node(BinaryExpr, ctx => ctx.bump(IdentTok))
+        let mut lhs = ctx.node(BinaryExpr, () => ctx.bump(IdentTok))
         while ctx.at(Plus) {
-          lhs = ctx.wrap(lhs, BinaryExpr, ctx => {
+          lhs = ctx.wrap(lhs, BinaryExpr, () => {
             ctx.bump(PunctTok)
             ctx.expect(Ident, as_=IdentTok)
           })

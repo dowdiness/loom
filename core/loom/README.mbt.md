@@ -146,11 +146,11 @@ fn lex_step(view : StringView) -> @loom.LexStep[Token] {
 ```mbt check
 ///|
 fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind, Unit]) -> Unit {
-  let mut lhs = ctx.node(NumberExpr, ctx => ctx.expect(Number, as_=NumberToken))
+  let mut lhs = ctx.node(NumberExpr, () => ctx.expect(Number, as_=NumberToken))
   while ctx.at(Plus) {
-    lhs = ctx.wrap(lhs, AddExpr, ctx => {
+    lhs = ctx.wrap(lhs, AddExpr, () => {
       ctx.bump(PlusToken)
-      let _ = ctx.node(NumberExpr, ctx => ctx.expect(Number, as_=NumberToken))
+      let _ = ctx.node(NumberExpr, () => ctx.expect(Number, as_=NumberToken))
     })
   }
 }

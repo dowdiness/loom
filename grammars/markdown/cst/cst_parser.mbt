@@ -1,11 +1,33 @@
 ///|
+/// Pure, cache-free ownership key for blockquote reuse (keeps mutable
+/// `BlockQuoteLineContext::found_line` out of `ReuseMeta`).
+#derive(Eq)
+priv enum BlockQuoteOwnershipKey {
+  RootOwner
+  ListOwner(Int32)
+  QuotedListOwner(BlockQuoteOwnershipKey, Int32, Int32)
+}
+
+///|
+fn BlockQuotePrefixOwnership::reuse_key(
+  self : BlockQuotePrefixOwnership,
+) -> BlockQuoteOwnershipKey {
+  match self {
+    Root => RootOwner
+    ListOwned(item) => ListOwner(item.content)
+    QuotedListOwned(quote, item) =>
+      QuotedListOwner(quote.ownership.reuse_key(), quote.depth, item.content)
+  }
+}
+
+///|
 /// Enclosing block container state tracked for exact `Eq` subtree reuse.
 #derive(Eq)
 priv enum BlockContainerState {
   Root
   BlockQuote(
     parent~ : BlockContainerState,
-    ownership~ : BlockQuotePrefixOwnership,
+    ownership~ : BlockQuoteOwnershipKey,
     prefixed~ : Bool,
     level~ : Int32,
     start_column~ : Int32,
@@ -75,7 +97,7 @@ type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind, MarkdownState]
 fn with_container(
   ctx : Ctx,
   make : (BlockContainerState) -> BlockContainerState,
-  body : (Ctx) -> Unit,
+  body : () -> Unit,
 ) -> Unit {
   let outer = ctx.state()
   ctx.with_state({ container: make(outer.container), node: NoNodeKey, }, body)
@@ -86,11 +108,11 @@ fn node_with_key(
   ctx : Ctx,
   kind : @syntax.SyntaxKind,
   key : NodeReuseKey,
-  body : (Ctx) -> Unit,
+  body : () -> Unit,
 ) -> Unit {
   let outer = ctx.state()
-  ctx.with_state({ ..outer, node: key, }, ctx => {
-    ignore(ctx.node(kind, ctx => ctx.with_state(outer, body)))
+  ctx.with_state({ ..outer, node: key, }, () => {
+    ignore(ctx.node(kind, () => ctx.with_state(outer, body)))
   })
 }
 
@@ -239,7 +261,6 @@ priv enum HtmlBlockContainerContext {
 ///|
 /// Content indents of the list items around a line, innermost first, relative
 /// to the quote or document that holds them.
-#derive(Eq)
 priv struct ItemIndents {
   content : Int32
   enclosing : ItemIndents?
@@ -259,7 +280,6 @@ fn indent_within_items(items : ItemIndents?, columns : Int32) -> Int32 {
 ///|
 /// Physical quote-prefix ownership, separate from item-relative indentation.
 /// Quoted items consume their enclosing quote before checking their own band.
-#derive(Eq)
 priv enum BlockQuotePrefixOwnership {
   Root
   ListOwned(ItemIndents)
@@ -297,11 +317,6 @@ fn BlockQuoteLineContext::BlockQuoteLineContext(
   depth : Int32,
 ) -> BlockQuoteLineContext {
   { ownership, depth, found_line: (-1, -1), }
-}
-
-///|
-impl Eq for BlockQuoteLineContext with fn equal(self, other) {
-  self.depth == other.depth && self.ownership == other.ownership
 }
 
 ///|
@@ -362,7 +377,7 @@ fn observe_root_block_start(ctx : Ctx) -> BlockStartFacts {
 fn parse_over_indented_html_paragraph(ctx : Ctx) -> Unit {
   // Consume all remaining HtmlText lines so the lexer's HTML mode doesn't
   // leave unconsumed tokens in the stream.
-  let _ = ctx.node(@syntax.ParagraphNode, ctx => {
+  let _ = ctx.node(@syntax.ParagraphNode, () => {
     ctx.bump(@syntax.TextToken)
     while ctx.peek() is Newline {
       ctx.bump(@syntax.NewlineToken)
@@ -489,7 +504,7 @@ fn SetextCandidate::is_plausible(self : SetextCandidate, ctx : Ctx) -> Bool {
 /// underline stays a distinct token so lowering can recover heading depth.
 fn SetextCandidate::try_parse(self : SetextCandidate, ctx : Ctx) -> Bool {
   ctx.try_parse(fn() raise @loom.Backtrack {
-    let _ = ctx.node(@syntax.HeadingNode, fn(ctx) raise @loom.Backtrack {
+    let _ = ctx.node(@syntax.HeadingNode, fn() raise @loom.Backtrack {
       consume_paragraph_start(ctx, self.prefixed)
       parse_indexed_inline_container(ctx, () => self.decide_line(ctx))
       guard self.try_consume_underline_prefix(ctx) else {
@@ -525,7 +540,7 @@ fn emit_setext_underline_line(ctx : Ctx) -> Unit {
 ///|
 /// Parse a heading: HeadingMarker followed by inline content.
 fn parse_heading(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
-  let _ = ctx.node(@syntax.HeadingNode, ctx => {
+  let _ = ctx.node(@syntax.HeadingNode, () => {
     consume_line_prefix(ctx, prefixed)
     ctx.bump(@syntax.AtxHeadingMarkerToken)
     parse_indexed_inline_container_without_continuation(ctx)
@@ -544,7 +559,7 @@ fn token_is_blank(token : @token.Token) -> Bool {
 
 ///|
 fn emit_html_opener_as_inline(ctx : Ctx) -> Unit {
-  let _ = ctx.node(@syntax.InlineHtmlNode, ctx => ctx.bump(@syntax.TextToken))
+  let _ = ctx.node(@syntax.InlineHtmlNode, () => ctx.bump(@syntax.TextToken))
 }
 
 ///|
@@ -592,7 +607,7 @@ fn parse_paragraph_node(
   quote : BlockQuoteLineContext?,
   prefixed~ : Bool,
 ) -> Unit {
-  let _ = ctx.node(@syntax.ParagraphNode, ctx => {
+  let _ = ctx.node(@syntax.ParagraphNode, () => {
     consume_paragraph_start(ctx, prefixed)
     parse_indexed_inline_container(ctx, () => {
       decide_paragraph_continuation(ctx, quote, None)
@@ -667,8 +682,8 @@ fn parse_quoted_list(
         depth=quote.depth,
       )
     },
-    ctx => {
-      let _ = ctx.node(kind.node_kind(), ctx => {
+    () => {
+      let _ = ctx.node(kind.node_kind(), () => {
         guard at_quoted_list_item(ctx, kind, min_indent, columns) else {
           return
         }
@@ -825,8 +840,8 @@ fn parse_list(
         first_item_column=first_item_column.unwrap_or(-1),
       )
     },
-    ctx => {
-      let _ = ctx.node(kind.node_kind(), ctx => {
+    () => {
+      let _ = ctx.node(kind.node_kind(), () => {
         for column = first_item_column, min_indent = min_indent
             at_list_item(ctx, kind, min_indent)
             column = None, min_indent = continuation_min_indent {
@@ -901,7 +916,7 @@ fn try_parse_gfm_task_list_marker(ctx : Ctx) -> Bool {
     gfm_task_has_following_content(ctx, marker_index + 3) else {
     return false
   }
-  let _ = ctx.node(@syntax.TaskListMarkerNode, ctx => {
+  let _ = ctx.node(@syntax.TaskListMarkerNode, () => {
     if marker_index == 1 {
       ctx.bump(@syntax.TextToken)
     }
@@ -935,7 +950,7 @@ fn parse_list_item_inline_content(
 
 ///|
 fn parse_inline_thematic_break(ctx : Ctx) -> Unit {
-  let _ = ctx.node(@syntax.ThematicBreakNode, ctx => {
+  let _ = ctx.node(@syntax.ThematicBreakNode, () => {
     while !(ctx.peek() is Newline) && ctx.peek() != EOF {
       match ctx.peek() {
         Text(_) => ctx.bump(@syntax.TextToken)
@@ -1107,7 +1122,7 @@ fn consume_indented_code_body(ctx : Ctx, min_indent : Int32) -> Unit {
 
 ///|
 fn parse_indented_code_block(ctx : Ctx, min_indent~ : Int32) -> Unit {
-  node_with_key(ctx, @syntax.CodeBlockNode, IndentedCodeBlock(min_indent~), ctx => {
+  node_with_key(ctx, @syntax.CodeBlockNode, IndentedCodeBlock(min_indent~), () => {
     emit_indented_code_line(ctx)
     consume_indented_code_body(ctx, min_indent)
   })
@@ -1196,7 +1211,7 @@ fn parse_list_item_continuation_text(
 ) -> Unit {
   let prefixed = ctx.peek() is Indentation(_)
   if !try_parse_list_item_setext_heading(ctx, item, prefixed~) {
-    let _ = ctx.node(@syntax.ParagraphNode, ctx => {
+    let _ = ctx.node(@syntax.ParagraphNode, () => {
       consume_paragraph_start(ctx, prefixed)
       parse_list_item_inline_content(ctx, item, has_paragraph_content=true)
       consume_newline(ctx)
@@ -1225,8 +1240,8 @@ fn parse_list_item(
   with_container(
     ctx,
     parent => ListItem(parent~, ordered~, marker_start_column~, origin~),
-    ctx => {
-      let _ = ctx.node(@syntax.ListItemNode, ctx => {
+    () => {
+      let _ = ctx.node(@syntax.ListItemNode, () => {
         consume_line_prefix(ctx, ctx.peek() is Indentation(_))
         let marker_start = origin + marker_start_column
         let item = ListItemFlowContext::{
@@ -1250,7 +1265,7 @@ fn parse_list_item(
               content_indent=item.content_indent,
             )
           },
-          ctx => parse_list_item_body(ctx, item),
+          () => parse_list_item_body(ctx, item),
         )
       })
     },
@@ -1259,7 +1274,7 @@ fn parse_list_item(
 
 ///|
 fn parse_thematic_break(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
-  let _ = ctx.node(@syntax.ThematicBreakNode, ctx => {
+  let _ = ctx.node(@syntax.ThematicBreakNode, () => {
     consume_line_prefix(ctx, prefixed)
     ctx.bump(@syntax.ThematicBreakToken)
     if ctx.peek() is BlankLine {
@@ -1372,7 +1387,7 @@ fn parse_html_block(
   guard @lexer.classify_html_block_opening(line[:]) is Some(open_kind) else {
     abort("parse_html_block expected a classified HtmlBlockOpen")
   }
-  let parse_body = fn(ctx : Ctx) {
+  let parse_body = fn() {
     consume_line_prefix(ctx, prefixed)
     ctx.bump(@syntax.HtmlBlockOpenToken)
     consume_newline(ctx)
@@ -1408,7 +1423,7 @@ fn parse_html_block(
 ///|
 /// Parse a fenced code block: CodeFenceOpen, content lines, CodeFenceClose.
 fn parse_code_block(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
-  node_with_key(ctx, @syntax.CodeBlockNode, FencedCodeBlock(prefixed~), ctx => {
+  node_with_key(ctx, @syntax.CodeBlockNode, FencedCodeBlock(prefixed~), () => {
     consume_line_prefix(ctx, prefixed)
     ctx.bump(@syntax.CodeFenceOpenToken)
     while !(ctx.peek() is (CodeFenceClose | EOF)) {
@@ -1453,7 +1468,7 @@ fn parse_quoted_code_block(
     ctx,
     @syntax.CodeBlockNode,
     QuotedFencedCodeBlock(physical_depth=quote.physical_depth(), min_indent~),
-    ctx => {
+    () => {
       consume_line_prefix(ctx, prefixed)
       ctx.bump(@syntax.CodeFenceOpenToken)
       while true {
@@ -1496,7 +1511,7 @@ fn parse_quoted_indented_code_block(
     ctx,
     @syntax.CodeBlockNode,
     QuotedIndentedCodeBlock(min_indent~, depth=quote.depth),
-    ctx => {
+    () => {
       while true {
         emit_indented_code_line(ctx)
         if at_line_break(ctx) {

@@ -262,7 +262,7 @@ Grammar rules take a `SyntaxContext[T, K, S]` (`S = Unit` for stateless grammars
 
 - **Trivia-skipping lookahead**: `peek`, `peek_ahead`, `peek_past`, and `at` inspect significant tokens; `at_immediately` requires adjacency with no intervening trivia. Every lookahead call automatically records its reach so incremental reuse invalidates a node if tokens within its lookahead window are edited.
 - **Cascade-friendly actions**: Token-consuming and diagnostic methods (`bump`, `expect`, `insert_empty`) return `Unit` so they chain with MoonBit's `..` operator; predicates (`at`, `eat`) return `Bool`.
-- **Scoped node construction**: Nodes are created with `node(kind, body)`, `recover(kind, sync_at~, body)`, and left-recursive `wrap(completed, kind, body)`. Callbacks receive `ctx` (so top-level rule functions can be passed directly) and are error-polymorphic (`raise?`), so rules that do not raise stay `noraise`.
+- **Scoped node construction**: Nodes are created with `node(kind, body)`, `recover(kind, sync_at~, body)`, and left-recursive `wrap(completed, kind, body)`. Callbacks are error-polymorphic (`raise?`), so rules that do not raise stay `noraise`.
 - **Typed context-sensitive reuse**: `state()` reads the active parser state `S` and `with_state(next, body)` replaces it for a region (restoring on exit). Every node records the active `S` and reuses an earlier node only when `S` matches by `Eq`.
 - **Reuse-aware nesting limits**: `depth_exceeded()` checks open CST nesting against `max_depth` and tracks the deepest depth checked inside each reusable subtree.
 
@@ -290,7 +290,7 @@ pub fn[T, K, S] SyntaxContext::state(self : SyntaxContext[T, K, S]) -> S
 pub fn[T, K, S, R] SyntaxContext::with_state(
   self : SyntaxContext[T, K, S],
   state : S,
-  body : (SyntaxContext[T, K, S]) -> R raise?,
+  body : () -> R raise?,
 ) -> R raise?
 pub fn[T, K, S] SyntaxContext::depth_exceeded(self : SyntaxContext[T, K, S]) -> Bool
 
@@ -308,19 +308,19 @@ pub fn[T, K : SyntaxKinds, S] SyntaxContext::insert_empty(self : SyntaxContext[T
 pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::node(
   self : SyntaxContext[T, K, S],
   kind : K,
-  body : (SyntaxContext[T, K, S]) -> Unit raise?,
+  body : () -> Unit raise?,
 ) -> CompletedMarker raise?
 pub fn[T, K : SyntaxKinds, S] SyntaxContext::wrap(
   self : SyntaxContext[T, K, S],
   completed : CompletedMarker,
   kind : K,
-  body : (SyntaxContext[T, K, S]) -> Unit raise?,
+  body : () -> Unit raise?,
 ) -> CompletedMarker raise?
 pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::recover(
   self : SyntaxContext[T, K, S],
   kind : K,
   sync_at~ : (T) -> Bool,
-  body : (SyntaxContext[T, K, S]) -> Unit raise Recover,
+  body : () -> Unit raise Recover,
 ) -> CompletedMarker
 pub fn[T, K, S, R] SyntaxContext::try_parse(
   self : SyntaxContext[T, K, S],
@@ -655,7 +655,7 @@ pub let expr_language : @loom.Language[Tok, Kind] = @loom.Language(
 
 ```moonbit
 fn parse_let_stmt(ctx : @loom.SyntaxContext[Tok, Kind, Unit]) -> @loom.CompletedMarker {
-  ctx.recover(LetStmt, sync_at=tok => tok is Semi || tok is Eof, ctx => {
+  ctx.recover(LetStmt, sync_at=tok => tok is Semi || tok is Eof, () => {
     ctx
     ..bump(LetKw)
     ..expect_or_recover(Ident, as_=IdentTok)
@@ -668,7 +668,7 @@ fn parse_let_stmt(ctx : @loom.SyntaxContext[Tok, Kind, Unit]) -> @loom.Completed
 fn parse_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit]) -> @loom.CompletedMarker {
   let mut lhs = parse_atom(ctx)
   while ctx.at(Plus) {
-    lhs = ctx.wrap(lhs, BinaryExpr, ctx => {
+    lhs = ctx.wrap(lhs, BinaryExpr, () => {
       ctx.bump(PlusTok)
       let _ = parse_atom(ctx)
     })
@@ -678,7 +678,7 @@ fn parse_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit]) -> @loom.CompletedMark
 
 fn parse_paren_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit]) -> @loom.CompletedMarker? {
   ctx.try_parse(() => {
-    ctx.node(ParenExpr, ctx => {
+    ctx.node(ParenExpr, () => {
       guard ctx.eat(LParen, as_=LParenTok) else { raise @loom.Backtrack }
       let _ = parse_expr(ctx)
       guard ctx.eat(RParen, as_=RParenTok) else { raise @loom.Backtrack }

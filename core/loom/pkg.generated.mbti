@@ -132,19 +132,19 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect_immediately(Sel
 pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect_or_recover(Self[T, K, S], T, as_~ : K) -> Unit raise Recover
 pub fn[T, K : SyntaxKinds, S] SyntaxContext::insert_empty(Self[T, K, S], K) -> Unit
 pub fn[T, K, S, R] SyntaxContext::lookahead(Self[T, K, S], () -> R raise?) -> R raise?
-pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::node(Self[T, K, S], K, (Self[T, K, S]) -> Unit raise?) -> CompletedMarker raise?
+pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::node(Self[T, K, S], K, () -> Unit raise?) -> CompletedMarker raise?
 pub fn[T : TokenKinds, K, S] SyntaxContext::peek(Self[T, K, S]) -> T
 pub fn[T : TokenKinds, K, S] SyntaxContext::peek_ahead(Self[T, K, S], Int32) -> T
 pub fn[T : TokenKinds, K, S] SyntaxContext::peek_past(Self[T, K, S], (T) -> Bool) -> T
-pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::recover(Self[T, K, S], K, sync_at~ : (T) -> Bool, (Self[T, K, S]) -> Unit raise Recover) -> CompletedMarker
+pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::recover(Self[T, K, S], K, sync_at~ : (T) -> Bool, () -> Unit raise Recover) -> CompletedMarker
 pub fn[T, K, S] SyntaxContext::report(Self[T, K, S], @diagnostic.Diagnostic) -> Unit
 pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::skip_until(Self[T, K, S], (T) -> Bool) -> Int32
 pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::skip_until_balanced(Self[T, K, S], (T) -> Bool, (T) -> Bool) -> Int32
 pub fn[T, K, S] SyntaxContext::source_id(Self[T, K, S]) -> @diagnostic.SourceId
 pub fn[T, K, S] SyntaxContext::state(Self[T, K, S]) -> S
 pub fn[T, K, S, R] SyntaxContext::try_parse(Self[T, K, S], () -> R raise Backtrack) -> R?
-pub fn[T, K, S, R] SyntaxContext::with_state(Self[T, K, S], S, (Self[T, K, S]) -> R raise?) -> R raise?
-pub fn[T, K : SyntaxKinds, S] SyntaxContext::wrap(Self[T, K, S], CompletedMarker, K, (Self[T, K, S]) -> Unit raise?) -> CompletedMarker raise?
+pub fn[T, K, S, R] SyntaxContext::with_state(Self[T, K, S], S, () -> R raise?) -> R raise?
+pub fn[T, K : SyntaxKinds, S] SyntaxContext::wrap(Self[T, K, S], CompletedMarker, K, () -> Unit raise?) -> CompletedMarker raise?
 
 #derive(Eq, @debug.Debug)
 pub struct TokenInfo[T] {

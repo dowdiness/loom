@@ -35,13 +35,13 @@ Use four core methods for most recursive-descent rules:
 
 - `ctx.peek()` / `ctx.at(tok)` / `ctx.at_eof()` — inspect the next non-trivia token.
 - `ctx.bump(kind)` / `ctx.eat(tok, as_~)` / `ctx.expect(tok, as_~)` — consume tokens (recording a diagnostic on `expect` mismatch).
-- `ctx.node(kind, body)` — open a reuse-aware node passing `ctx` to `body` (top-level rule functions work directly without closures). On an incremental hit, Loom splices the old `CstNode` and skips `body`; see [What a node body may touch](#what-a-node-body-may-touch).
+- `ctx.node(kind, body)` — open a reuse-aware node. On an incremental hit, Loom splices the old `CstNode` and skips `body`; see [What a node body may touch](#what-a-node-body-may-touch).
 - `ctx.wrap(marker, kind, body)` — retroactively wrap a `CompletedMarker` for left-associative operators (`1 + 2 + 3`):
 
 ```mbt nocheck
 let mut lhs = parse_primary(ctx)
 while ctx.at(Plus) {
-  lhs = ctx.wrap(lhs, BinaryExpr, ctx => {
+  lhs = ctx.wrap(lhs, BinaryExpr, fn() {
     ctx.bump(PlusToken)
     let _ = parse_primary(ctx)
   })
@@ -87,20 +87,22 @@ If the same tokens parse differently depending on enclosing grammar state (such 
 Read the active state with `ctx.state()` and replace it for a region with `ctx.with_state(next, body)`:
 
 ```mbt nocheck
-ctx.with_state({ ..ctx.state(), allow_struct_literal: false }, parse_expr)
+ctx.with_state({ ..ctx.state(), allow_struct_literal: false }, () => {
+  parse_expr(ctx)
+})
 ```
 
 `with_state` replaces the active state and restores the previous one on return or error. Every node records the state active on entry and reuses an earlier node only when `Eq` holds, so grammar behaviour and reuse keys share a single source of truth.
 
 ### Nesting Limits (`max_depth` and `depth_exceeded`)
 
-Pass `max_depth=512` to `Language` / `Language::stateful` and guard recursive rules with `if ctx.depth_exceeded() { ... }`. Loom records the deepest nesting depth checked inside each reusable subtree and rejects reuse only when placing that subtree at the current depth would exceed `max_depth`, keeping reuse intact below the limit.
+Pass `max_depth=512` to `Language` / `Language::stateful` and guard recursive rules with `if ctx.depth_exceeded() { ... }`. `max_depth` bounds open CST nodes (`node` / `wrap`). Loom records the deepest nesting depth checked inside each reusable subtree and rejects reuse only when placing that subtree at the current depth would exceed `max_depth`, keeping reuse intact below the limit.
 
 ### What a Node Body May Touch
 
 A reused node's `body` does not run, so an incremental parse matches a full parse only if both rules hold. They also apply to `ctx.recover`; the body of `ctx.wrap` always runs.
 
-1. **Write nothing that later code needs.** Prefer top-level functions `(Ctx) -> Unit` over capturing closures. A captured `let mut result` keeps its initial value on reuse. Derive values from the position after the node, or report errors inside it: a node with a diagnostic is never reused.
+1. **Write nothing that later code needs.** A captured `let mut result` keeps its initial value on reuse. Derive values from the position after the node, or report errors inside it: a node with a diagnostic is never reused.
 2. **Read nothing untracked.** Tokens read through `ctx`, `ctx.state()`, and `ctx.depth_exceeded()` are tracked automatically. Do not depend on untracked parameters, captured variables, or absolute offsets such as `ctx.current_range()` returns: a reused node can move.
 
 A body can also run without its node being kept: `ctx.try_parse` rolls back parser state but not captured variables, and `ctx.lookahead` always runs the body.

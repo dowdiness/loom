@@ -41,7 +41,7 @@ fn graph_expect(
 ///|
 fn parse_value(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(ValueNode, ctx => {
+    ctx.node(ValueNode, fn() {
       match ctx.peek() {
         Number => {
           ctx.bump(NumberToken)
@@ -69,7 +69,7 @@ fn parse_value(ctx : Ctx) -> Unit {
 ///|
 fn parse_argument(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(ArgumentNode, ctx => {
+    ctx.node(ArgumentNode, fn() {
       if ctx.peek() == Identifier {
         ctx.bump(IdentifierToken)
       } else {
@@ -112,7 +112,7 @@ fn parse_arguments(ctx : Ctx) -> Unit {
 ///|
 fn parse_call(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(CallNode, ctx => {
+    ctx.node(CallNode, fn() {
       if ctx.peek() == Identifier {
         ctx.bump(IdentifierToken)
       } else {
@@ -130,7 +130,7 @@ fn parse_call(ctx : Ctx) -> Unit {
 ///|
 fn parse_output(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(OutputNode, ctx => {
+    ctx.node(OutputNode, fn() {
       ctx.bump(ArrowToken)
       if ctx.peek() == Identifier {
         ctx.bump(IdentifierToken)
@@ -153,7 +153,7 @@ fn skip_statement_tail(ctx : Ctx) -> Unit {
 ///|
 fn parse_binding(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(BindingNode, ctx => {
+    ctx.node(BindingNode, fn() {
       if ctx.peek() == Identifier {
         ctx.bump(IdentifierToken)
       } else {

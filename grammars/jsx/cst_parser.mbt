@@ -44,12 +44,12 @@ fn emit_close_tag(ctx : Ctx, tag_name : String) -> Unit {
 
 ///|
 fn parse_text_leaf(ctx : Ctx) -> Unit {
-  let _ = ctx.node(@syntax.TextLeaf, ctx => ctx.bump(@syntax.TextToken))
+  let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump(@syntax.TextToken))
 }
 
 ///|
 fn parse_expr_span(ctx : Ctx) -> Unit {
-  let _ = ctx.node(@syntax.ExprSpanNode, ctx => {
+  let _ = ctx.node(@syntax.ExprSpanNode, () => {
     ctx.bump(@syntax.BraceOpenToken)
     while true {
       match ctx.peek() {
@@ -73,7 +73,7 @@ fn parse_expr_span(ctx : Ctx) -> Unit {
 
 ///|
 fn parse_attribute(ctx : Ctx) -> Unit {
-  let _ = ctx.node(@syntax.AttrNode, ctx => {
+  let _ = ctx.node(@syntax.AttrNode, () => {
     ctx.bump(@syntax.AttrNameToken)
     if ctx.peek() is @token.Eq {
       ctx.bump(@syntax.EqToken)
@@ -97,7 +97,7 @@ fn parse_element(ctx : Ctx) -> Unit {
     skip_until_progress(ctx, @token.is_sync_point)
     return
   }
-  let _ = ctx.node(@syntax.ElementNode, ctx => {
+  let _ = ctx.node(@syntax.ElementNode, () => {
     ctx.bump(@syntax.OpenTagStartToken)
     let tag_name = if ctx.peek() is @token.TagName {
       let name = ctx.current_text().to_owned()
@@ -186,7 +186,7 @@ fn parse_fragment(ctx : Ctx) -> Unit {
     skip_until_progress(ctx, @token.is_sync_point)
     return
   }
-  let _ = ctx.node(@syntax.FragmentNode, ctx => {
+  let _ = ctx.node(@syntax.FragmentNode, () => {
     ctx.bump(@syntax.FragmentOpenToken)
     parse_fragment_content(ctx)
   })
@@ -232,7 +232,7 @@ fn parse_jsx_root(ctx : Ctx) -> Unit {
   while !ctx.at_eof() {
     if at_close_tag(ctx) {
       ctx.error_at_current("Unexpected close tag")
-      let _ = ctx.node(@syntax.ErrorNode, ctx => {
+      let _ = ctx.node(@syntax.ErrorNode, () => {
         ctx.bump(@syntax.ErrorToken)
         ctx.bump(@syntax.ErrorToken)
         if ctx.peek() is @token.TagName {

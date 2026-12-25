@@ -578,14 +578,14 @@ pub fn[T, K, S] SyntaxContext::state(self : SyntaxContext[T, K, S]) -> S {
 pub fn[T, K, S, R] SyntaxContext::with_state(
   self : SyntaxContext[T, K, S],
   state : S,
-  body : (SyntaxContext[T, K, S]) -> R raise?,
+  body : () -> R raise?,
 ) -> R raise? {
   let saved = self.state
   self.state = state
   defer {
     self.state = saved
   }
-  body(self)
+  body()
 }
 
 ///|
@@ -597,16 +597,20 @@ pub fn[T, K, S, R] SyntaxContext::with_state(
 pub fn[T, K, S] SyntaxContext::depth_exceeded(
   self : SyntaxContext[T, K, S],
 ) -> Bool {
-  let depth = self.lookahead_stack.length()
-  self.record_depth_check(depth)
   match self.max_depth {
-    Some(limit) if depth > limit => {
-      if self.lookahead_depth == 0 {
-        self.depth_limit_events += 1
+    Some(limit) => {
+      let depth = self.lookahead_stack.length()
+      self.record_depth_check(depth)
+      if depth > limit {
+        if self.lookahead_depth == 0 {
+          self.depth_limit_events += 1
+        }
+        true
+      } else {
+        false
       }
-      true
     }
-    _ => false
+    None => false
   }
 }
 
@@ -722,13 +726,20 @@ pub fn[T, K : SyntaxKinds, S] SyntaxContext::insert_empty(
 /// Parse a node, or reuse an earlier one matching `kind`, `ctx.state()`,
 /// lookahead span, and `max_depth`.
 ///
-/// On reuse `body` does not run. Prefer passing top-level rule functions and
-/// reading all context through `ctx.state()` and `ctx.depth_exceeded()` rather
-/// than capturing local variables or mutating state needed after the node.
+/// On reuse `body` does not run, so an incremental parse matches a full parse
+/// only if:
+///
+/// - Nothing after the node depends on state that `body` writes. Derive such a
+///   value from the position after the node, or report the problem inside it.
+///   State that `body` restores before it returns is safe.
+/// - Everything `body` reads besides `kind` and tokens read through `ctx` comes
+///   from `ctx.state()` or `ctx.depth_exceeded()`. Do not depend on untracked
+///   parameters, captured variables, or absolute offsets such as
+///   `ctx.current_range()`: a reused node can move.
 pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::node(
   self : SyntaxContext[T, K, S],
   kind : K,
-  body : (SyntaxContext[T, K, S]) -> Unit raise?,
+  body : () -> Unit raise?,
 ) -> CompletedMarker raise? {
   if self.lookahead_depth == 0 && self.try_reuse_node(kind) is Some(cm) {
     return cm
@@ -738,16 +749,25 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::node(
   let start_tok_pos = self.pos
   let entry_depth = self.lookahead_stack.length()
   let node_state = self.state
+  let track_depth = self.max_depth is Some(_)
   self.lookahead_stack.push(start_offset)
-  self.depth_check_stack.push(-1)
+  if track_depth {
+    self.depth_check_stack.push(-1)
+  }
   if self.lookahead_depth > 0 {
     errdefer {
       ignore(self.pop_lookahead())
-      ignore(self.pop_depth_check())
+      if track_depth {
+        ignore(self.pop_depth_check())
+      }
     }
-    body(self)
+    body()
     let lookahead_end = self.pop_lookahead()
-    let max_checked_depth = self.pop_depth_check()
+    let max_checked_depth = if track_depth {
+      self.pop_depth_check()
+    } else {
+      -1
+    }
     return {
       pos: None,
       start_offset,
@@ -766,12 +786,14 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::node(
   )
   errdefer {
     ignore(self.pop_lookahead())
-    ignore(self.pop_depth_check())
+    if track_depth {
+      ignore(self.pop_depth_check())
+    }
     self.events.truncate(start_pos)
   }
-  body(self)
+  body()
   let lookahead_end = self.pop_lookahead()
-  let max_checked_depth = self.pop_depth_check()
+  let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
   let depth_check_reach = if max_checked_depth > entry_depth {
     max_checked_depth - entry_depth
   } else {
@@ -804,20 +826,29 @@ pub fn[T, K : SyntaxKinds, S] SyntaxContext::wrap(
   self : SyntaxContext[T, K, S],
   completed : CompletedMarker,
   kind : K,
-  body : (SyntaxContext[T, K, S]) -> Unit raise?,
+  body : () -> Unit raise?,
 ) -> CompletedMarker raise? {
   let entry_depth = self.lookahead_stack.length()
   let node_state = self.state
+  let track_depth = self.max_depth is Some(_)
   if self.lookahead_depth > 0 {
     self.lookahead_stack.push(completed.lookahead_end)
-    self.depth_check_stack.push(completed.max_checked_depth)
+    if track_depth {
+      self.depth_check_stack.push(completed.max_checked_depth)
+    }
     errdefer {
       ignore(self.pop_lookahead())
-      ignore(self.pop_depth_check())
+      if track_depth {
+        ignore(self.pop_depth_check())
+      }
     }
-    body(self)
+    body()
     let lookahead_end = self.pop_lookahead()
-    let max_checked_depth = self.pop_depth_check()
+    let max_checked_depth = if track_depth {
+      self.pop_depth_check()
+    } else {
+      -1
+    }
     return {
       pos: None,
       start_offset: completed.start_offset,
@@ -835,7 +866,9 @@ pub fn[T, K : SyntaxKinds, S] SyntaxContext::wrap(
   let prev_event = self.events[completed_pos]
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   self.lookahead_stack.push(completed.lookahead_end)
-  self.depth_check_stack.push(completed.max_checked_depth)
+  if track_depth {
+    self.depth_check_stack.push(completed.max_checked_depth)
+  }
   self.events.push(Start(kind=raw_kind, forward_parent=None))
   match prev_event {
     Start(kind=child_kind, forward_parent=None) =>
@@ -855,13 +888,15 @@ pub fn[T, K : SyntaxKinds, S] SyntaxContext::wrap(
   let start_depth_events = completed.start_depth_events
   errdefer {
     ignore(self.pop_lookahead())
-    ignore(self.pop_depth_check())
+    if track_depth {
+      ignore(self.pop_depth_check())
+    }
     self.events[completed_pos] = prev_event
     self.events.truncate(new_pos)
   }
-  body(self)
+  body()
   let lookahead_end = self.pop_lookahead()
-  let max_checked_depth = self.pop_depth_check()
+  let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
   let depth_check_reach = if max_checked_depth > entry_depth {
     max_checked_depth - entry_depth
   } else {
@@ -896,11 +931,11 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::recover(
   self : SyntaxContext[T, K, S],
   kind : K,
   sync_at~ : (T) -> Bool,
-  body : (SyntaxContext[T, K, S]) -> Unit raise Recover,
+  body : () -> Unit raise Recover,
 ) -> CompletedMarker {
-  self.node(kind, ctx => {
-    body(ctx) catch {
-      Recover => ignore(ctx.skip_until(sync_at))
+  self.node(kind, () => {
+    body() catch {
+      Recover => ignore(self.skip_until(sync_at))
     }
   })
 }

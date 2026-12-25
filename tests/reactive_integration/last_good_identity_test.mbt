@@ -111,7 +111,7 @@ let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
   parse=fn(ctx) {
     while !ctx.at_eof() {
       if ctx.at(Word) {
-        let _ = ctx.node(WordNode, ctx => ctx.bump(WordNode))
+        let _ = ctx.node(WordNode, () => ctx.bump(WordNode))
       } else {
         ctx.error_at_current("expected word")
         ctx.bump_as_error()

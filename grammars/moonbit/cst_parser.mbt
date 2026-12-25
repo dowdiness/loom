@@ -28,7 +28,7 @@ fn consume_layout_tokens(ctx : Ctx) -> Unit {
 ///|
 fn parse_source_item(ctx : Ctx) -> Unit {
   let kind = source_item_node_kind(ctx)
-  let _ = ctx.node(kind, ctx => {
+  let _ = ctx.node(kind, fn() {
     parse_source_item_header(ctx, kind)
     report_unclosed_group(ctx, consume_source_item_tokens(ctx))
   })
@@ -40,7 +40,7 @@ fn parse_source_item_header(ctx : Ctx, item_kind : MoonbitSyntaxKind) -> Unit {
     item_header_rule(item_kind) is Some(rule) else {
     return
   }
-  let _ = ctx.node(header_kind, ctx => {
+  let _ = ctx.node(header_kind, fn() {
     report_unclosed_group(ctx, parse_source_item_header_tokens(ctx, rule))
   })
 }
@@ -319,7 +319,7 @@ fn parse_keyword_body_expr(
   node_kind : MoonbitSyntaxKind,
   keyword_token : MoonbitSyntaxKind,
 ) -> Unit {
-  let _ = ctx.node(node_kind, ctx => {
+  let _ = ctx.node(node_kind, fn() {
     ctx.bump(keyword_token)
     consume_until_body(ctx)
     if !ctx.at_eof() && is_lbrace(ctx.peek()) {
@@ -352,7 +352,7 @@ fn parse_for_expr(ctx : Ctx) -> Unit {
 ///|
 /// Parse an `if cond { then } else { else }` expression.
 fn parse_if_expr(ctx : Ctx) -> Unit {
-  let _ = ctx.node(IfExprNode, ctx => {
+  let _ = ctx.node(IfExprNode, fn() {
     ctx.bump(IfToken)
     consume_until_body(ctx)
     if !ctx.at_eof() && is_lbrace(ctx.peek()) {
@@ -390,7 +390,7 @@ fn consume_until_body(ctx : Ctx) -> Unit {
 ///|
 /// separated by `;` or NEWLINE (ASI).
 fn parse_block_expr(ctx : Ctx) -> Unit {
-  let _ = ctx.node(BlockExprNode, ctx => {
+  let _ = ctx.node(BlockExprNode, fn() {
     ctx.bump(LbraceToken)
     while !ctx.at_eof() {
       let token = ctx.peek()
@@ -536,7 +536,7 @@ fn parse_bin_expr(ctx : Ctx, min_prec : Int32) -> Unit {
   if ctx.at_eof() {
     return
   }
-  ctx.with_state(min_prec, ctx => {
-    ignore(ctx.node(BinExprNode, parse_bin_expr_body))
+  ctx.with_state(min_prec, () => {
+    ignore(ctx.node(BinExprNode, () => parse_bin_expr_body(ctx)))
   })
 }
