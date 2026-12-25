@@ -53,24 +53,9 @@ fn parse_inline_link_target(input : String) -> InlineLinkTarget? {
 }
 
 ///|
-fn origin_is_ascii_char(
-  source : String,
-  origin : Origin,
-  expected : UInt16,
-) -> Bool {
-  guard origin.start >= 0 &&
-    origin.start <= origin.end &&
-    origin.end <= source.length() else {
-    abort("invalid MarkdownIR origin bounds")
-  }
-  origin.end - origin.start == 1 &&
-  source.code_unit_at(origin.start) == expected
-}
-
-///|
 fn is_shortcut_reference_open(child : Node, source : String) -> Bool {
   match child.node {
-    Text("[") => origin_is_ascii_char(source, child.origin(), b'['.to_uint16())
+    Text("[") => source_slice_equals(source, child.origin(), "[")
     _ => false
   }
 }
@@ -79,7 +64,7 @@ fn is_shortcut_reference_open(child : Node, source : String) -> Bool {
 fn is_shortcut_reference_close(child : Node, source : String) -> Bool {
   match child.node {
     Raw(value, _) | Recovered(value, _) => value == "]"
-    Text("]") => origin_is_ascii_char(source, child.origin(), b']'.to_uint16())
+    Text("]") => source_slice_equals(source, child.origin(), "]")
     _ => false
   }
 }
