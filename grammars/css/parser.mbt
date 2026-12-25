@@ -1,5 +1,5 @@
 ///|
-type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind, Unit]
+type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind, Unit, Unit]
 
 ///|
 fn is_ws_cu(c : UInt16) -> Bool {

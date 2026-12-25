@@ -113,31 +113,18 @@ fn parse_list_item_flow(ctx : Ctx, cache? : QuotedLineCache) -> Unit {
 ///|
 /// Parse the block that a marker opens on the current line, or nothing at all
 /// when the line is text. `columns` locate the line within the item's quote.
-/// `first_item_column` is given on the item's own line, where a nested marker
-/// has no indentation to measure.
 fn try_parse_list_item_block(
   ctx : Ctx,
   columns : QuoteColumns,
-  first_item_column? : Int32,
   cache? : QuotedLineCache,
 ) -> Bool {
-  let content_indent = require_item(ctx).content
   // A tab after the quote marker can hold all of the indentation.
   let prefixed = ctx.peek() is Indentation(_)
   let is_quoted = current_quote(ctx) is Some(_)
   match (ctx.peek_ahead(if prefixed { 1 } else { 0 }), is_quoted) {
     (ListMarker | OrderedListMarker(_), true) =>
       parse_quoted_list(ctx, columns, cache?)
-    (ListMarker | OrderedListMarker(_), false) =>
-      parse_list(
-        ctx,
-        if first_item_column is Some(_) {
-          0
-        } else {
-          content_indent
-        },
-        first_item_column?,
-      )
+    (ListMarker | OrderedListMarker(_), false) => parse_list(ctx)
     (BlockQuoteMarker, _) => parse_block_quote(ctx, prefixed~)
     (CodeFenceOpen(_, _), true) => parse_quoted_code_block(ctx, prefixed~)
     (CodeFenceOpen(_, _), false) => parse_code_block(ctx, prefixed~)

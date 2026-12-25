@@ -4,7 +4,7 @@ A Loom grammar is one `@loom.Language[T, K]` value built from three required par
 
 1. **Kind traits** (`TokenKinds`, `SyntaxKinds`) telling Loom which tokens are trivia, EOF, or errors.
 2. **A lexer** (`Lexer[T]`) turning source text into tokens.
-3. **A parse function** `(SyntaxContext[T, K, S]) -> Unit` building CST nodes (`S = Unit` for stateless grammars).
+3. **A parse function** `(SyntaxContext[T, K, S, N]) -> Unit` building CST nodes (`S = Unit, N = Unit` for stateless grammars).
 
 Loom handles damage tracking, token splicing, subtree reuse, and diagnostics automatically.
 
@@ -29,7 +29,7 @@ Loom derives the `@seam.SyntaxPolicy` from these traits and skips trivia during 
 
 For languages where each token depends only on the remaining `StringView`, use `Lexer::Stateless`. Return `@loom.LexStep::Token(tok, len~)`, `Invalid(offset~, len~, message~)`, `Incomplete(expected~)`, or `Done`. All lengths are UTF-16 code units.
 
-### 3. Build Nodes with `SyntaxContext[T, K, S]`
+### 3. Build Nodes with `SyntaxContext[T, K, S, N]`
 
 Use four core methods for most recursive-descent rules:
 
@@ -82,9 +82,10 @@ Optional tuning parameters: `reuse_threshold?`, `max_errors?`, and `max_depth?`.
 
 ### Context-Sensitive Reuse (`Language::stateful`)
 
-If the same tokens parse differently depending on enclosing grammar state (such as struct literals disallowed in an `if` condition, or operator precedence), construct the language with `Language::stateful(lexer~, initial_state~, parse~)` where `S : Eq`.
+If the same tokens parse differently depending on grammar context, construct the language with `Language::stateful(lexer~, initial_state~, parse~)` where `S : Eq` is inherited context and `N : Eq` is an optional node-local key (`Unit` when unused):
 
-Read the active state with `ctx.state()` and replace it for a region with `ctx.with_state(next, body)`:
+- **Inherited state (`S`)**: read with `ctx.state()` and replace for a region with `ctx.with_state(next, body)` (for example, disallowing struct literals in an `if` condition or carrying enclosing Markdown block containers). Every node records the active `S` and reuses an earlier node only when `Eq` holds.
+- **Node-local key (`N`)**: pass `key=value` to `ctx.node(kind, key=value, body)` or `ctx.recover(kind, sync_at~, key=value, body)` when an input affects only that node and must not leak to children (for example, Pratt `min_prec` on a binary expression or `allow_empty` on a parameter list).
 
 ```mbt nocheck
 ctx.with_state({ ..ctx.state(), allow_struct_literal: false }, () => {
@@ -92,7 +93,7 @@ ctx.with_state({ ..ctx.state(), allow_struct_literal: false }, () => {
 })
 ```
 
-`with_state` replaces the active state and restores the previous one on return or error. Every node records the state active on entry and reuses an earlier node only when `Eq` holds, so grammar behaviour and reuse keys share a single source of truth.
+`with_state` replaces the active state and restores the previous one on return or error. Both `S` and `N` are retained in reuse metadata across edits and must be immutable. Do not share a `SyntaxKind` between `ctx.wrap` (which always records `node_key = None`) and a `ctx.node` that uses a different key or state.
 
 ### Nesting Limits (`max_depth` and `depth_exceeded`)
 
@@ -102,8 +103,8 @@ Pass `max_depth=512` to `Language` / `Language::stateful` and guard recursive ru
 
 A reused node's `body` does not run, so an incremental parse matches a full parse only if both rules hold. They also apply to `ctx.recover`; the body of `ctx.wrap` always runs.
 
-1. **Write nothing that later code needs.** A captured `let mut result` keeps its initial value on reuse. Derive values from the position after the node, or report errors inside it: a node with a diagnostic is never reused.
-2. **Read nothing untracked.** Tokens read through `ctx`, `ctx.state()`, and `ctx.depth_exceeded()` are tracked automatically. Do not depend on untracked parameters, captured variables, or absolute offsets such as `ctx.current_range()` returns: a reused node can move.
+1. **Write nothing that later code needs.** A captured `let mut result` keeps its initial value on reuse. Only write to outer state when the caller restores or recomputes it from the position after the node (or reports errors inside the node, which disables reuse).
+2. **Read nothing untracked.** Everything `body` reads besides `kind` and tokens read through `ctx` must be determined by `ctx.state()`, `key`, or `ctx.depth_exceeded()`. Do not depend on untracked parameters, captured variables, or absolute offsets such as `ctx.current_range()` returns: a reused node can move.
 
 A body can also run without its node being kept: `ctx.try_parse` rolls back parser state but not captured variables, and `ctx.lookahead` always runs the body.
 

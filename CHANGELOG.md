@@ -6,7 +6,7 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Added
 
-- `Language::stateful` constructs a `Language[T, K]` whose `SyntaxContext[T, K, S]` carries a typed `Eq` state `S` erased from `Language[T, K]`, `Parser`, and `@loom_reactive.Parser`.
+- `Language::stateful` constructs a `Language[T, K]` whose `SyntaxContext[T, K, S, N]` carries a typed `Eq` inherited state `S` and optional node-local reuse key `N` (`key? : N` on `node` / `recover`), both erased from `Language[T, K]`, `Parser`, and `@loom_reactive.Parser`.
 - `Language` and `Language::stateful` accept an optional `max_depth`, paired with `SyntaxContext::depth_exceeded()`, tracking the deepest depth checked inside each reusable subtree so reuse is rejected only when nesting would exceed `max_depth` (#1084).
 - Isolated candidate preview across `core/loom`, `core/loom/reactive`, and `examples/graph-dsl`:
   - `ParsePreview` and `Parser::preview_changes` parse a `@text_change.ChangeSet` in isolation without advancing revisions or mutating committed parser state (lexer session, reuse metadata, or token interner).
@@ -15,7 +15,9 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
-- Breaking: replaced `ReuseScope` and `SyntaxContext::with_reuse_scope` with typed `SyntaxContext[T, K, S]` state (`state()`, `with_state(...)`):
+- Breaking: split `dowdiness/markdown/syntax`'s `SyntaxKind::CodeBlockNode` into `FencedCodeBlockNode` and `IndentedCodeBlockNode`, eliminating CST ambiguity between fenced and indented code blocks in incremental reuse, lowering, and semantic roles.
+
+- Breaking: replaced `ReuseScope` and `SyntaxContext::with_reuse_scope` with typed `SyntaxContext[T, K, S, N]` inherited state (`state()`, `with_state(...)`) and node-local keys (`node(kind, key?, body)` / `recover(kind, sync_at~, key?, body)`):
   - `with_state` replaces the active state by value (restoring on exit) rather than chaining 32-bit hashes, and node reuse compares states by exact `Eq`.
   - Removed the unused public `parse_block_expr` export from `dowdiness/lambda`.
   - JSON, HTML, and JSX now enforce their nesting limits through `Language(max_depth=512)` and `ctx.depth_exceeded()`, fixing missing nesting-limit errors when edits wrap reused subtrees (#1084). Because `max_depth` counts simultaneously open nodes (`node` / `wrap`), JSON objects (which open both `ObjectNode` and `MemberNode` per level) now cap at 256 nested objects instead of 512, while JSON arrays, HTML elements, and JSX elements/fragments remain at 512.

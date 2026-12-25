@@ -103,11 +103,12 @@ fn role_for_token(
     ) => Some(ListMarker)
     (@syntax.ListItemNode, @syntax.TextToken) => Some(ListContent)
     (
-      @syntax.CodeBlockNode,
+      @syntax.FencedCodeBlockNode,
       @syntax.CodeFenceOpenToken
       | @syntax.CodeFenceCloseToken,
     ) => Some(CodeFenceDelimiter)
-    (@syntax.CodeBlockNode, @syntax.CodeTextToken) => Some(CodeFenceContent)
+    (@syntax.FencedCodeBlockNode, @syntax.CodeTextToken) =>
+      Some(CodeFenceContent)
     (@syntax.InlineCodeNode, @syntax.BacktickToken) => Some(InlineCodeDelimiter)
     (@syntax.InlineCodeNode, _) => Some(InlineCodeContent)
     (@syntax.BoldNode | @syntax.ItalicNode, @syntax.EmphasisDelimiterToken) =>

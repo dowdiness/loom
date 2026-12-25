@@ -28,14 +28,15 @@ pub(all) enum SyntaxKind {
   // Parser-synthesized token kinds (23..24)
   SetextHeadingUnderlineToken
   EmphasisDelimiterToken
-  // Node kinds (25..45)
+  // Node kinds (25..46)
   DocumentNode
   HeadingNode
   ParagraphNode
   UnorderedListNode
   OrderedListNode
   ListItemNode
-  CodeBlockNode
+  FencedCodeBlockNode
+  IndentedCodeBlockNode
   BoldNode
   ItalicNode
   InlineCodeNode
@@ -97,21 +98,22 @@ pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
       UnorderedListNode => 28
       OrderedListNode => 29
       ListItemNode => 30
-      CodeBlockNode => 31
-      BoldNode => 32
-      ItalicNode => 33
-      InlineCodeNode => 34
-      LinkNode => 35
-      ErrorNode => 36
-      BlockQuoteNode => 37
-      ThematicBreakNode => 38
-      HtmlBlockNode => 39
-      LinkReferenceDefinitionNode => 40
-      UriAutolinkNode => 41
-      EmailAutolinkNode => 42
-      InlineHtmlNode => 43
-      TaskListMarkerNode => 44
-      ReferenceLinkOpenerNode => 45
+      FencedCodeBlockNode => 31
+      IndentedCodeBlockNode => 32
+      BoldNode => 33
+      ItalicNode => 34
+      InlineCodeNode => 35
+      LinkNode => 36
+      ErrorNode => 37
+      BlockQuoteNode => 38
+      ThematicBreakNode => 39
+      HtmlBlockNode => 40
+      LinkReferenceDefinitionNode => 41
+      UriAutolinkNode => 42
+      EmailAutolinkNode => 43
+      InlineHtmlNode => 44
+      TaskListMarkerNode => 45
+      ReferenceLinkOpenerNode => 46
     },
   )
 }
@@ -150,21 +152,22 @@ pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {
     28 => UnorderedListNode
     29 => OrderedListNode
     30 => ListItemNode
-    31 => CodeBlockNode
-    32 => BoldNode
-    33 => ItalicNode
-    34 => InlineCodeNode
-    35 => LinkNode
-    36 => ErrorNode
-    37 => BlockQuoteNode
-    38 => ThematicBreakNode
-    39 => HtmlBlockNode
-    40 => LinkReferenceDefinitionNode
-    41 => UriAutolinkNode
-    42 => EmailAutolinkNode
-    43 => InlineHtmlNode
-    44 => TaskListMarkerNode
-    45 => ReferenceLinkOpenerNode
+    31 => FencedCodeBlockNode
+    32 => IndentedCodeBlockNode
+    33 => BoldNode
+    34 => ItalicNode
+    35 => InlineCodeNode
+    36 => LinkNode
+    37 => ErrorNode
+    38 => BlockQuoteNode
+    39 => ThematicBreakNode
+    40 => HtmlBlockNode
+    41 => LinkReferenceDefinitionNode
+    42 => UriAutolinkNode
+    43 => EmailAutolinkNode
+    44 => InlineHtmlNode
+    45 => TaskListMarkerNode
+    46 => ReferenceLinkOpenerNode
     _ => ErrorNode
   }
 }

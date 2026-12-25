@@ -23,7 +23,7 @@ Lexer errors (`Invalid`, `Incomplete`) are stored in `@loom.DiagnosticSet` so pa
 
 ## 2. Parse with Subtree Reuse
 
-`SyntaxContext[T, K, S]` runs the grammar while tracking a reuse cursor over the previous CST and the damage window.
+`SyntaxContext[T, K, S, N]` runs the grammar while tracking a reuse cursor over the previous CST and the damage window.
 
 At each `ctx.node(kind, body)`, Loom checks whether the old tree has a candidate node where:
 
