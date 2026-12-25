@@ -84,24 +84,30 @@ fn parse_link_reference_definition(
   // Lowering reads the node's text by itself, where four columns are code.
   let code_indented = indented && current_token_leading_indent(ctx) > 3
   consume_line_prefix(ctx, code_indented)
-  let _ = ctx.node(@syntax.LinkReferenceDefinitionNode, fn() {
-    consume_line_prefix(ctx, indented && !code_indented)
-    let mut consumed = 0
-    while consumed < definition.end {
-      let token_length = ctx.current_text().length()
-      guard token_length > 0 else {
-        abort("reference-definition parser stopped before its classified end")
+  // The classifier reads past the definition, so an edit behind it can move
+  // its end.
+  let _ = ctx.node(
+    @syntax.LinkReferenceDefinitionNode,
+    scope=@loom.ReuseScope(definition.end),
+    fn() {
+      consume_line_prefix(ctx, indented && !code_indented)
+      let mut consumed = 0
+      while consumed < definition.end {
+        let token_length = ctx.current_text().length()
+        guard token_length > 0 else {
+          abort("reference-definition parser stopped before its classified end")
+        }
+        guard consumed + token_length <= definition.end else {
+          abort("reference-definition classifier ended inside a token")
+        }
+        emit_current_token_with_actual_kind(ctx)
+        consumed = consumed + token_length
       }
-      guard consumed + token_length <= definition.end else {
-        abort("reference-definition classifier ended inside a token")
+      guard consumed == definition.end else {
+        abort("reference-definition parser did not reach its classified end")
       }
-      emit_current_token_with_actual_kind(ctx)
-      consumed = consumed + token_length
-    }
-    guard consumed == definition.end else {
-      abort("reference-definition parser did not reach its classified end")
-    }
-  })
+    },
+  )
 }
 
 ///|

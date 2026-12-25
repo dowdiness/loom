@@ -194,6 +194,15 @@ Notable user-facing changes to Loom and its sibling modules.
   HTML, on a backslash that closes inline HTML, or on a hard break that opens a
   paragraph after indented fence-like code.
 - An edit that moves a quoted list to another column reparses its items.
+- An edit no longer leaves a tree or diagnostics that differ from a full parse
+  in these cases (#1081):
+  - MoonBit: the error for an unclosed item header vanished when the edit was
+    elsewhere. The header node now holds the `IncompleteToken`, not the item.
+  - MoonBit: `b + c` stayed one operand after `g *` was typed in front of it.
+  - Lambda: a parameter list kept from `fn` to an arrow function, or an
+    expression moved into or out of a `let` initializer, was reused as it was.
+  - Markdown: a link reference definition did not grow over a title that the
+    edit closed.
 - The Markdown lexer emits `HtmlBlockOpen` for type 7 HTML after a list marker,
   and one `BlockQuoteMarker` per `>` on the lines of a quoted fence. Code that
   reads the token stream or the CST sees the new tokens.

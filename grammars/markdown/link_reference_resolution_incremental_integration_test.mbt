@@ -270,3 +270,31 @@ test "link indexing preserves an immediately following emphasis opener" {
     inspect(@ir.to_html(ir), content=expected)
   }
 }
+
+///|
+/// The title is invalid until its closing quote, so the definition first ends
+/// on its own line.
+test "incremental: a reference definition grows over a title that an edit closes" {
+  let cases = [
+    ("[a]: b\n'one\ntwo\nthree", 21, 21, "'"),
+    ("[a]: b\n\"t *x* y", 15, 15, "\""),
+    ("- [a]: b\n  'one\n  two\n  three", 29, 29, "'"),
+  ]
+  for c in cases {
+    let (source, start, end, text) = c
+    let changes = @text_change.ChangeSet::replace(
+      old_length=source.length(),
+      start~,
+      end~,
+      text~,
+    )
+    ignore(
+      @testing.assert_changes_match_full_parse(
+        source,
+        changes,
+        @cst.language,
+        label=source.escape(),
+      ),
+    )
+  }
+}
