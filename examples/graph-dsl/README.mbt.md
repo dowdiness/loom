@@ -50,27 +50,24 @@ test "README token roles preserve source ranges" {
 
 ## Lowering graph operations to text edits
 
-The lowering helpers return `LoweredGraphEdit`: a normalized
-`@text_change.ChangeSet` suitable for `LiveGraph::apply_changes` (both
-single-range and multi-range edits) and the resulting `new_source`.
+The lowering helpers return a normalized `@text_change.ChangeSet` (raising
+`LoweringError` on invalid edits) suitable for `LiveGraph::apply_changes` and
+`LiveGraph::preview_changes` (both single-range and multi-range edits).
 
 ```mbt check
 ///|
 test "README lower numeric parameter" {
   let source_id = @diagnostic.SourceId("graph-dsl-readme-lowering")
-  let doc = match
-    @graph-dsl.project_graph_source(source_id, "osc = sine(freq: 440Hz)") {
+  let source = "osc = sine(freq: 440Hz)"
+  let doc = match @graph-dsl.project_graph_source(source_id, source) {
     Ok(doc) => doc
     Err(messages) => abort(messages.join("; "))
   }
-  let lowered = match doc.set_number(node="osc", param="freq", value="880") {
-    Some(edit) => edit
-    None => abort("expected lowered edit")
-  }
-  let edits = lowered.change_set().iter().collect()
+  let changes = doc.set_number(node="osc", param="freq", value="880")
+  let edits = changes.iter().collect()
   inspect(edits[0].start, content="17")
   inspect(edits[0].end, content="20")
-  inspect(lowered.new_source(), content="osc = sine(freq: 880Hz)")
+  inspect(changes.apply(source), content="osc = sine(freq: 880Hz)")
 }
 ```
 
