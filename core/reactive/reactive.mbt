@@ -103,6 +103,7 @@ pub fn Draft::commit(self : Draft) -> Unit raise StaleDraft {
         cached=self.evaluated,
       ),
     )
+    self.evaluated.clear()
   })
 }
 
