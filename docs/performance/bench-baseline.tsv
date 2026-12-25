@@ -141,7 +141,6 @@ parser: warm - ast read with no source change	23.39
 parser: full recompute - replace_source + ast	17420.00
 parser: apply_changes - single char flip in nested lambda	10280.00
 parity: Parser apply_changes - let init edit	4220.00
-parity: ReactiveParser apply_changes - let init edit	8830.00
 parser: diagnostics - valid <-> malformed cycle	5150.00
 let-chain: 80 lets - initial parse	82080.00
 let-chain: 320 lets - initial parse	361840.00
@@ -157,19 +156,6 @@ concrete-syntax-tree - token constructor	19.46
 concrete-syntax-tree - node constructor from 32 children	174.03
 concrete-syntax-tree - equality identical 32 children	212.31
 concrete-syntax-tree - equality mismatch hash fast path	8.11
-interner - intern_token cold miss	72.59
-interner - intern_token warm hit	28.10
-build_tree - x + 1	190.96
-build_tree_interned - x + 1, cold interner	349.62
-build_tree_interned - x + 1, warm interner	249.32
-build_tree - 100 identical ident tokens	1470.00
-build_tree_interned - 100 identical tokens, warm interner	2110.00
-build_tree_fully_interned - x + x, cold	470.61
-build_tree_fully_interned - x + x, warm	339.45
-build_tree_interned - x + x, warm	251.30
-build_tree - x + x	193.88
-node_interner - intern_node cold miss	56.99
-node_interner - intern_node warm hit	47.82
 parse_cst - end-to-end	4490.00
 full parse - simple	841.37
 full parse - lambda	2950.00
@@ -272,25 +258,6 @@ same-line list facts: 1024 markers stateless control	17750000.00
 reference definition: consecutive 256 tokenize	165680.00
 reference definition: consecutive 256 parse	630260.00
 reference definition: consecutive 1024 parse	2800000.00
-reactive keyed MarkdownIR: direct full cycle 2500 blocks	41710000.00
-reactive keyed MarkdownIR: shell full cycle 2500 blocks	13690000.00
-reactive keyed MarkdownIR: instrumented shell calibration 2500 blocks	13350000.00
-Markdown projection: direct IR to Block full cycle 2500 blocks	39050000.00
-Markdown projection: keyed attachment full cycle 2500 blocks	12990000.00
-Markdown projection: compatibility Block parser full cycle 2500 blocks	12270000.00
-Markdown semantic: keyed attachment full cycle 2500 blocks	15430000.00
-Markdown semantic: Loomark late replacement full cycle 500 blocks	2020000.00
-Markdown semantic: direct Parser Block full cycle 2500 blocks	43240000.00
-Markdown semantic: direct initial read 2500 blocks	18440000.00
-Markdown semantic: syntax-only direct initial read 2500 blocks	16420000.00
-Markdown semantic: attachment initial read 2500 blocks	43690000.00
-Markdown semantic: projection initial read 2500 blocks	57730000.00
-perf source-aware IR Block projection mixed 2k	280280.00
-perf source-aware IR Block projection mixed 10k	1960000.00
-perf indented source: compatibility fold 2k	630590.00
-perf indented source: compatibility fold 10k	3750000.00
-perf indented source: source-aware fold 2k	586090.00
-perf indented source: source-aware fold 10k	3380000.00
 perf envelope: token buffer build 10 paragraphs	18780.00
 perf envelope: token buffer build 100 paragraphs	174490.00
 perf envelope: token buffer build 500 paragraphs	914820.00
@@ -349,13 +316,9 @@ line-end cache: depth 128 cached	3170000.00
 markdown unterminated inline comments 1024x tokenize	161450.00
 markdown unterminated inline comments 4096x tokenize	843990.00
 markdown angle-free 4096x production tokenize	6890000.00
-markdown angle-free 4096x stateless tokenize	9950000000.00
 markdown greater-than-heavy 4096x production tokenize	6360000.00
-markdown greater-than-heavy 4096x stateless tokenize	9190000000.00
 markdown successful single-line inline HTML 512x production tokenize	725240.00
-markdown successful single-line inline HTML 512x stateless tokenize	1250000.00
 markdown successful multiline inline HTML 512x production tokenize	915060.00
-markdown successful multiline inline HTML 512x stateless tokenize	1160000.00
 markdown successful single-line inline HTML 512x CST	3200000.00
 markdown successful multiline inline HTML 512x CST	4500000.00
 markdown backtick-bearing inline HTML 512x CST	2010000.00
@@ -406,20 +369,6 @@ atomic multi-edit: 2500 blocks, 10 edits	3720000.00
 atomic multi-edit: 2500 blocks, 32 edits	3860000.00
 atomic multi-edit: 2500 blocks, 100 edits	3960000.00
 payload generated lexer: full stateless lex	547400.00
-bench: token_at_offset interior hit mid-tree	86.49
-bench: token_at_offset boundary Between mid-tree	94.41
-bench: token_at_offset out-of-range miss (full scan)	7.77
-bench: EventBuffer::build_tree (Disabled) fresh stream	97990.00
-bench: EventBuffer::build_tree (Tokens) fresh stream	166310.00
-bench: EventBuffer::build_tree (Full) fresh stream	184090.00
-bench: build_tree (Disabled) with ReuseNode	652.02
-bench: build_tree (Tokens) with ReuseNode	836.68
-bench: build_tree (Full) with ReuseNode	185200.00
-bench: text_len hand-written	455240.00
-bench: text_len via closure fold	555330.00
-bench: node_count hand-written	459300.00
-bench: node_count via closure transform_fold	559680.00
-bench: token_count (trivia filter) via CstElement::token_count	642830.00
 core ownership: CST public construction from 32 children	172.93
 core ownership: CST package-owned construction from 32 children	142.24
 classified CST: package-owned construction from 32 token children	221.03
