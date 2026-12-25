@@ -510,7 +510,7 @@ fn parse_bin_expr(ctx : Ctx, min_prec : Int32) -> Unit {
   if ctx.at_eof() {
     return
   }
-  let _ = ctx.node(BinExprNode, fn() {
+  let _ = ctx.node(BinExprNode, scope=@loom.ReuseScope(min_prec), fn() {
     parse_atom_expr(ctx)
     // Pratt loop: consume operators at or above min_prec
     while !ctx.at_eof() {
