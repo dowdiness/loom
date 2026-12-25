@@ -35,7 +35,7 @@ Use four core methods for most recursive-descent rules:
 
 - `ctx.peek()` / `ctx.at(tok)` / `ctx.at_eof()` — inspect the next non-trivia token.
 - `ctx.bump(kind)` / `ctx.eat(tok, as_~)` / `ctx.expect(tok, as_~)` — consume tokens (recording a diagnostic on `expect` mismatch).
-- `ctx.node(kind, body)` — open a reuse-aware node. On an incremental hit, Loom splices the old `CstNode` and skips `body`.
+- `ctx.node(kind, body)` — open a reuse-aware node. On an incremental hit, Loom splices the old `CstNode` and skips `body`; see [What a node body may touch](#what-a-node-body-may-touch).
 - `ctx.wrap(marker, kind, body)` — retroactively wrap a `CompletedMarker` for left-associative operators (`1 + 2 + 3`):
 
 ```mbt nocheck
@@ -89,7 +89,20 @@ let scope = @loom.ReuseScope(allow_struct_literal)
 ctx.with_reuse_scope(scope, fn() { parse_expr(ctx) })
 ```
 
-Loom rejects reuse whenever the enclosing `ReuseScope` changed.
+Loom rejects reuse whenever the enclosing `ReuseScope` changed. Enter a scope at every switch, including the one back to the default: a block inside an `if` condition that allows struct literals again needs its own scope.
+
+`ctx.node(kind, scope=..., body)` keys that node alone and does not extend to the nodes inside.
+
+### What a Node Body May Touch
+
+A reused node's `body` does not run, so an incremental parse matches a full parse only if both rules hold. They also apply to `ctx.recover`; the body of `ctx.wrap` always runs.
+
+1. **Write nothing that later code needs.** A captured `let mut result` keeps its initial value on reuse. Derive the value from the position after the node, or report the problem inside the node: a node with a diagnostic is never reused.
+2. **Read nothing untracked.** Tokens read through `ctx` inside the body are tracked. Parameters, captured variables, and facts from tokens peeked before `ctx.node` are not, so put them in a scope. Do not depend on absolute offsets such as `ctx.current_range()` returns: a reused node can move.
+
+A body can also run without its node being kept: `ctx.try_parse` rolls back parser state but not captured variables, and `ctx.lookahead` always runs the body.
+
+Check a grammar with `@testing.assert_changes_match_full_parse`, and add it to the random edits in [`incremental_parity_test.mbt`](../../tests/reactive_integration/incremental_parity_test.mbt).
 
 ## Reference Grammars
 

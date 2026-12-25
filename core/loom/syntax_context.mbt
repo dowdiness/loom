@@ -648,9 +648,19 @@ fn[T, K] SyntaxContext::chained_scope(
 // --- Structured nodes, backtracking & recovery ---
 
 ///|
-/// Parse a node, or reuse an earlier one. `scope` is what this node alone
-/// depends on besides its text; unlike `with_reuse_scope`, it does not extend to
-/// the nodes inside.
+/// Parse a node, or reuse an earlier one. On reuse `body` does not run, so an
+/// incremental parse matches a full parse only if:
+///
+/// - Nothing after the node depends on state that `body` writes. Derive such a
+///   value from the position after the node, or report the problem inside it.
+///   State that `body` restores before it returns is safe.
+/// - Everything `body` reads besides `kind` and what it reads through `ctx` is
+///   in a reuse scope: parameters, captured variables, and facts from tokens
+///   peeked before the call, which are not tracked as this node's lookahead.
+///   Absolute offsets do not qualify: a reused node can move.
+///
+/// `scope` covers this node alone; `with_reuse_scope` also covers the nodes
+/// inside.
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   self : SyntaxContext[T, K],
   kind : K,
@@ -780,6 +790,8 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
 }
 
 ///|
+/// Parse a node that skips to `sync_at` on `Recover`. `body` follows the reuse
+/// rules of `node`, and so does `sync_at` if it differs between calls.
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
   self : SyntaxContext[T, K],
   kind : K,
