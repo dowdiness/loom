@@ -209,3 +209,70 @@ test "block container core: migrated edit families match fresh semantic projecti
     ),
   )
 }
+
+///|
+test "block container core: container state transitions match full parse" {
+  // Replacing `> ` with `>\t` shifts `  ``` ` from fenced code to indented code
+  // without damaging the code-block tokens themselves.
+  ignore(
+    assert_block_container_incremental_parity(
+      "quoted fenced code becomes indented code on tab",
+      ">   ```\n> x\n> ```\n",
+      TestEdit(">".length(), " ".length(), "\t".length()),
+      ">\t  ```\n> x\n> ```\n",
+    ),
+  )
+  ignore(
+    assert_block_container_incremental_parity(
+      "quoted indented code becomes fenced code on space",
+      ">\t  ```\n> x\n> ```\n",
+      TestEdit(">".length(), "\t".length(), " ".length()),
+      ">   ```\n> x\n> ```\n",
+    ),
+  )
+  // Moving an HTML block across root, blockquote, and list-item containers
+  // changes its container state and reparses deferred continuation lines.
+  ignore(
+    assert_block_container_incremental_parity(
+      "root HTML block enters blockquote",
+      "<div>\n> foo\n",
+      TestEdit::insert(0, "> ".length()),
+      "> <div>\n> foo\n",
+    ),
+  )
+  ignore(
+    assert_block_container_incremental_parity(
+      "blockquote HTML block returns to root",
+      "> <div>\n> foo\n",
+      TestEdit::delete(0, "> ".length()),
+      "<div>\n> foo\n",
+    ),
+  )
+  ignore(
+    assert_block_container_incremental_parity(
+      "list-item HTML block widens indent",
+      "- <div>\n  foo\n",
+      TestEdit::insert("-".length(), " ".length()),
+      "-  <div>\n  foo\n",
+    ),
+  )
+  // Widening an outer list item changes `ItemIndents::enclosing` inside a
+  // nested list item's blockquote.
+  ignore(
+    assert_block_container_incremental_parity(
+      "nested list-owned blockquote updates enclosing indent",
+      "- - > foo\n  2. bar\n",
+      TestEdit::insert("-".length(), " ".length()),
+      "-  - > foo\n  2. bar\n",
+    ),
+  )
+  // Shifting an outer blockquote's opening column keeps inner blocks reusable
+  // because `BlockQuote(prefixed~, start_column~)` is node-local.
+  let reused = assert_block_container_incremental_parity(
+    "outer blockquote column shift reuses inner paragraph",
+    "> foo\n>\n> bar\n",
+    TestEdit::insert(0, " ".length()),
+    " > foo\n>\n> bar\n",
+  )
+  inspect(reused > 0, content="true")
+}

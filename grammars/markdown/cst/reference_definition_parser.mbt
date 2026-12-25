@@ -1,10 +1,8 @@
 ///|
-/// Scan the paragraph that starts here, which `quote` and an `item` inside it
-/// own when they are given. A definition cannot reach past its paragraph.
+/// Scan the paragraph that starts here in the active container. A definition
+/// cannot reach past its paragraph.
 fn current_reference_definition_scan(
   ctx : Ctx,
-  quote : BlockQuoteLineContext?,
-  item : ItemIndents?,
 ) -> @link_syntax.ReferenceDefinitionScanOutcome {
   ctx.lookahead(fn() {
     let texts : Array[StringView] = []
@@ -16,7 +14,7 @@ fn current_reference_definition_scan(
           _ if paragraph_ends => return None
           token => {
             paragraph_ends = token is Newline &&
-              decide_paragraph_continuation(ctx, quote, item) is None
+              decide_paragraph_continuation(ctx) is None
             texts.push(ctx.current_text())
             ctx.bump(@syntax.TextToken)
           }
@@ -33,13 +31,11 @@ fn current_reference_definition_scan(
 /// in its container, is not indented code, so any indentation is skipped.
 fn current_link_reference_definition(
   ctx : Ctx,
-  quote : BlockQuoteLineContext?,
-  item : ItemIndents?,
 ) -> @link_syntax.LinkReferenceDefinitionMatch? {
   ctx.lookahead(() => {
     consume_line_prefix(ctx, ctx.peek() is Indentation(_))
     guard ctx.peek() is LeftBracket &&
-      current_reference_definition_scan(ctx, quote, item)
+      current_reference_definition_scan(ctx)
       is @link_syntax.ReferenceDefinitionFound(definition) else {
       return None
     }
@@ -48,12 +44,8 @@ fn current_link_reference_definition(
 }
 
 ///|
-fn current_line_is_link_reference_definition(
-  ctx : Ctx,
-  quote : BlockQuoteLineContext?,
-  item : ItemIndents?,
-) -> Bool {
-  current_link_reference_definition(ctx, quote, item) is Some(_)
+fn current_line_is_link_reference_definition(ctx : Ctx) -> Bool {
+  current_link_reference_definition(ctx) is Some(_)
 }
 
 ///|
@@ -67,17 +59,12 @@ fn current_line_has_invalid_reference_definition_angle_destination(
     _ => false
   }
   possible_opener &&
-  current_reference_definition_scan(ctx, None, None)
-  is InvalidAngleDestinationLiteral
+  current_reference_definition_scan(ctx) is InvalidAngleDestinationLiteral
 }
 
 ///|
-fn parse_link_reference_definition(
-  ctx : Ctx,
-  quote : BlockQuoteLineContext?,
-  item : ItemIndents?,
-) -> Unit {
-  guard current_link_reference_definition(ctx, quote, item) is Some(definition) else {
+fn parse_link_reference_definition(ctx : Ctx) -> Unit {
+  guard current_link_reference_definition(ctx) is Some(definition) else {
     abort("reference-definition parser requires a complete definition")
   }
   let indented = ctx.peek() is Indentation(_)
@@ -115,25 +102,19 @@ fn parse_link_reference_definition(
 /// Parse the definitions at the head of a paragraph, and return whether text
 /// goes on from them. A definition cannot interrupt a paragraph, nor can the
 /// line after one open a block that would not.
-fn parse_reference_definitions(
-  ctx : Ctx,
-  quote : BlockQuoteLineContext?,
-  item : ItemIndents?,
-) -> Bool {
+fn parse_reference_definitions(ctx : Ctx) -> Bool {
   while true {
-    parse_link_reference_definition(ctx, quote, item)
+    parse_link_reference_definition(ctx)
     let rejoins = try_consume(ctx, () => {
-      let carried = consume_carried_prefix(ctx, quote)
-      if carried.line_interrupts_paragraph(ctx, item) {
+      let carried = consume_carried_prefix(ctx)
+      if carried.line_interrupts_paragraph(ctx) {
         None
       } else {
         Some(())
       }
     })
     guard rejoins is Some(_) else { return false }
-    guard current_line_is_link_reference_definition(ctx, quote, item) else {
-      return true
-    }
+    guard current_line_is_link_reference_definition(ctx) else { return true }
   } nobreak {
     false
   }
@@ -148,9 +129,7 @@ fn parse_invalid_reference_definition_angle_destination_paragraph(
 ) -> Unit {
   let _ = ctx.node(@syntax.ParagraphNode, () => {
     parse_indexed_inline_angles_in_literal_line(ctx)
-    parse_indexed_inline_container(ctx, () => {
-      decide_paragraph_continuation(ctx, None, None)
-    })
+    parse_indexed_inline_container(ctx, () => decide_paragraph_continuation(ctx))
     if at_line_break(ctx) {
       ctx.bump(@syntax.NewlineToken)
     }
