@@ -15,20 +15,34 @@ pub let graph_language : @loom.Language[Token, SyntaxKind]
 pub fn project_graph_source(@diagnostic.SourceId, String) -> Result[GraphDoc, Array[String]]
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror LoweringError {
+  InvalidIdentifier(String)
+  InvalidNumber(String)
+  NodeNotFound(String)
+  DuplicateBinding(String)
+  UnchangedBinding(String)
+  ParamNotFound(node~ : String, param~ : String)
+  ParamNotNumeric(node~ : String, param~ : String)
+  ParamAlreadyExists(node~ : String, param~ : String)
+  ConnectionNotFound(target~ : String, param~ : String, source~ : String)
+  InvalidChange(@text_change.ChangeError)
+}
+pub impl Show for LoweringError
 
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub struct GraphDoc {
   // private fields
 }
-pub fn GraphDoc::add_connection(Self, target~ : String, source~ : String) -> LoweredGraphEdit?
-pub fn GraphDoc::add_node(Self, name~ : String, kind~ : String) -> LoweredGraphEdit?
+pub fn GraphDoc::add_connection(Self, target~ : String, source~ : String) -> @text_change.ChangeSet raise LoweringError
+pub fn GraphDoc::add_node(Self, name~ : String, kind~ : String) -> @text_change.ChangeSet raise LoweringError
 pub fn GraphDoc::find_node(Self, String) -> GraphNode?
 pub fn GraphDoc::find_node_by_id(Self, String) -> GraphNode?
 pub fn GraphDoc::nodes(Self) -> ReadOnlyArray[GraphNode]
-pub fn GraphDoc::remove_connection(Self, target~ : String, param~ : String, source~ : String) -> LoweredGraphEdit?
-pub fn GraphDoc::rename_node(Self, from~ : String, to~ : String) -> LoweredGraphEdit?
-pub fn GraphDoc::set_number(Self, node~ : String, param~ : String, value~ : String) -> LoweredGraphEdit?
+pub fn GraphDoc::remove_connection(Self, target~ : String, param~ : String, source~ : String) -> @text_change.ChangeSet raise LoweringError
+pub fn GraphDoc::rename_node(Self, from~ : String, to~ : String) -> @text_change.ChangeSet raise LoweringError
+pub fn GraphDoc::set_number(Self, node~ : String, param~ : String, value~ : String) -> @text_change.ChangeSet raise LoweringError
 pub fn GraphDoc::source(Self) -> String
 pub fn GraphDoc::tokens(Self) -> ReadOnlyArray[GraphToken]
 pub fn GraphDoc::tokens_for_role(Self, GraphTokenRole) -> Array[GraphToken]
@@ -109,14 +123,8 @@ pub fn LiveGraph::LiveGraph(String, source_id? : @diagnostic.SourceId) -> Self
 pub fn LiveGraph::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn LiveGraph::preview_changes(Self, @text_change.ChangeSet) -> GraphState raise @loom.SourceMismatch
 pub fn LiveGraph::replace_source(Self, String) -> Unit
+pub fn LiveGraph::source(Self) -> String
 pub fn LiveGraph::state(Self) -> GraphState
-
-#derive(Eq, @debug.Debug)
-pub struct LoweredGraphEdit {
-  // private fields
-}
-pub fn LoweredGraphEdit::change_set(Self) -> @text_change.ChangeSet
-pub fn LoweredGraphEdit::new_source(Self) -> String
 
 #derive(Eq, @debug.Debug)
 pub struct SourceSpan {

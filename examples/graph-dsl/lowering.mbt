@@ -1,43 +1,55 @@
 ///|
-#derive(Eq, Debug)
-pub struct LoweredGraphEdit {
-  priv new_source : String
-  priv change_set : @text_change.ChangeSet
+#derive(Eq, @debug.Debug)
+pub(all) suberror LoweringError {
+  InvalidIdentifier(String)
+  InvalidNumber(String)
+  NodeNotFound(String)
+  DuplicateBinding(String)
+  UnchangedBinding(String)
+  ParamNotFound(node~ : String, param~ : String)
+  ParamNotNumeric(node~ : String, param~ : String)
+  ParamAlreadyExists(node~ : String, param~ : String)
+  ConnectionNotFound(target~ : String, param~ : String, source~ : String)
+  InvalidChange(@text_change.ChangeError)
 }
 
 ///|
-fn LoweredGraphEdit::LoweredGraphEdit(
-  new_source~ : String,
-  change_set~ : @text_change.ChangeSet,
-) -> LoweredGraphEdit {
-  { new_source, change_set, }
+pub impl Show for LoweringError with fn output(self, logger) {
+  match self {
+    InvalidIdentifier(value) =>
+      logger.write_string("invalid identifier '\{value}'")
+    InvalidNumber(value) => logger.write_string("invalid number '\{value}'")
+    NodeNotFound(name) => logger.write_string("node '\{name}' not found")
+    DuplicateBinding(name) =>
+      logger.write_string("binding '\{name}' already exists")
+    UnchangedBinding(name) =>
+      logger.write_string("binding '\{name}' is unchanged")
+    ParamNotFound(node~, param~) =>
+      logger.write_string("parameter '\{param}' not found on node '\{node}'")
+    ParamNotNumeric(node~, param~) =>
+      logger.write_string(
+        "parameter '\{param}' on node '\{node}' is not numeric",
+      )
+    ParamAlreadyExists(node~, param~) =>
+      logger.write_string(
+        "parameter '\{param}' already exists on node '\{node}'",
+      )
+    ConnectionNotFound(target~, param~, source~) =>
+      logger.write_string(
+        "connection '\{param}: \{source}' not found on node '\{target}'",
+      )
+    InvalidChange(err) => logger.write_string("invalid text change: \{err}")
+  }
 }
 
 ///|
-pub fn LoweredGraphEdit::new_source(self : LoweredGraphEdit) -> String {
-  self.new_source
-}
-
-///|
-pub fn LoweredGraphEdit::change_set(
-  self : LoweredGraphEdit,
-) -> @text_change.ChangeSet {
-  self.change_set
-}
-
-///|
-fn lowered_from_edits(
+fn change_set_from_edits(
   source : String,
   edits : ArrayView[@text_change.Edit],
-) -> LoweredGraphEdit? {
-  if edits.is_empty() {
-    return None
+) -> @text_change.ChangeSet raise LoweringError {
+  @text_change.ChangeSet(source~, edits~) catch {
+    err => raise InvalidChange(err)
   }
-  let change_set = @text_change.ChangeSet(source~, edits~) catch {
-    _ => return None
-  }
-  let new_source = change_set.apply(source) catch { _ => return None }
-  Some(LoweredGraphEdit(new_source~, change_set~))
 }
 
 ///|
@@ -216,41 +228,32 @@ pub fn GraphDoc::set_number(
   node~ : String,
   param~ : String,
   value~ : String,
-) -> LoweredGraphEdit? {
-  if !is_number_text(value) {
-    return None
+) -> @text_change.ChangeSet raise LoweringError {
+  guard is_number_text(value) else { raise InvalidNumber(value) }
+  guard self.find_node(node) is Some(target_node) else {
+    raise NodeNotFound(node)
   }
-  let target_node = match self.find_node(node) {
-    Some(n) => n
-    None => return None
+  guard find_param(target_node, param) is Some(target_param) else {
+    raise ParamNotFound(node~, param~)
   }
-  let target_param = match find_param(target_node, param) {
-    Some(param) => param
-    None => return None
+  guard first_token_with_role(target_param.value_tokens, NumericParameter)
+    is Some(token) else {
+    raise ParamNotNumeric(node~, param~)
   }
-  let token = match
-    first_token_with_role(target_param.value_tokens, NumericParameter) {
-    Some(token) => token
-    None => return None
-  }
-  lowered_from_edits(self.source(), [edit_for_token(token, value)])
+  change_set_from_edits(self.source(), [edit_for_token(token, value)])
 }
 
 ///|
 /// Lower a rename by replacing the binding token and every input-reference token
-/// that points at the old binding. Multi-range edits are represented directly
-/// in `change_set()`.
+/// that points at the old binding.
 pub fn GraphDoc::rename_node(
   self : GraphDoc,
   from~ : String,
   to~ : String,
-) -> LoweredGraphEdit? {
-  if from == to || !is_identifier_text(to) {
-    return None
-  }
-  if self.find_node(to) is Some(_) {
-    return None
-  }
+) -> @text_change.ChangeSet raise LoweringError {
+  guard from != to else { raise UnchangedBinding(from) }
+  guard is_identifier_text(to) else { raise InvalidIdentifier(to) }
+  guard self.find_node(to) is None else { raise DuplicateBinding(to) }
   let edits : Array[@text_change.Edit] = []
   let mut found_binding = false
   for node in self.nodes() {
@@ -268,10 +271,8 @@ pub fn GraphDoc::rename_node(
       }
     }
   }
-  if !found_binding {
-    return None
-  }
-  lowered_from_edits(self.source(), edits[:])
+  guard found_binding else { raise NodeNotFound(from) }
+  change_set_from_edits(self.source(), edits[:])
 }
 
 ///|
@@ -281,21 +282,17 @@ pub fn GraphDoc::add_connection(
   self : GraphDoc,
   target~ : String,
   source~ : String,
-) -> LoweredGraphEdit? {
-  if !is_identifier_text(source) || self.find_node(source) is None {
-    return None
-  }
-  let node = match self.find_node(target) {
-    Some(node) => node
-    None => return None
-  }
-  if find_param(node, "input") is Some(_) {
-    return None
+) -> @text_change.ChangeSet raise LoweringError {
+  guard is_identifier_text(source) else { raise InvalidIdentifier(source) }
+  guard self.find_node(source) is Some(_) else { raise NodeNotFound(source) }
+  guard self.find_node(target) is Some(node) else { raise NodeNotFound(target) }
+  guard find_param(node, "input") is None else {
+    raise ParamAlreadyExists(node=target, param="input")
   }
   let prefix = if node.connection_separator { ", " } else { "" }
   let text = prefix + "input: " + source
   let offset = node.argument_insert_offset
-  lowered_from_edits(self.source(), [{ start: offset, end: offset, text, }])
+  change_set_from_edits(self.source(), [{ start: offset, end: offset, text, }])
 }
 
 ///|
@@ -306,25 +303,18 @@ pub fn GraphDoc::remove_connection(
   target~ : String,
   param~ : String,
   source~ : String,
-) -> LoweredGraphEdit? {
-  if !is_identifier_text(param) ||
-    !is_identifier_text(source) ||
-    self.find_node(source) is None {
-    return None
+) -> @text_change.ChangeSet raise LoweringError {
+  guard is_identifier_text(param) else { raise InvalidIdentifier(param) }
+  guard is_identifier_text(source) else { raise InvalidIdentifier(source) }
+  guard self.find_node(source) is Some(_) else { raise NodeNotFound(source) }
+  guard self.find_node(target) is Some(node) else { raise NodeNotFound(target) }
+  guard connection_param_index(node.params, param, source) is Some(index) else {
+    raise ConnectionNotFound(target~, param~, source~)
   }
-  let node = match self.find_node(target) {
-    Some(node) => node
-    None => return None
+  guard removal_edit_for_param(self.source(), node.params, index) is Some(edit) else {
+    raise ConnectionNotFound(target~, param~, source~)
   }
-  let index = match connection_param_index(node.params, param, source) {
-    Some(index) => index
-    None => return None
-  }
-  let edit = match removal_edit_for_param(self.source(), node.params, index) {
-    Some(edit) => edit
-    None => return None
-  }
-  lowered_from_edits(self.source(), [edit])
+  change_set_from_edits(self.source(), [edit])
 }
 
 ///|
@@ -333,12 +323,10 @@ pub fn GraphDoc::add_node(
   self : GraphDoc,
   name~ : String,
   kind~ : String,
-) -> LoweredGraphEdit? {
-  if !is_identifier_text(name) ||
-    !is_identifier_text(kind) ||
-    self.find_node(name) is Some(_) {
-    return None
-  }
+) -> @text_change.ChangeSet raise LoweringError {
+  guard is_identifier_text(name) else { raise InvalidIdentifier(name) }
+  guard is_identifier_text(kind) else { raise InvalidIdentifier(kind) }
+  guard self.find_node(name) is None else { raise DuplicateBinding(name) }
   let line = name + " = " + kind + "()"
   let insert_text = if self.source().length() == 0 ||
     self.source().has_suffix("\n") {
@@ -347,7 +335,7 @@ pub fn GraphDoc::add_node(
     "\n" + line
   }
   let offset = self.source().length()
-  lowered_from_edits(self.source(), [
+  change_set_from_edits(self.source(), [
     { start: offset, end: offset, text: insert_text, },
   ])
 }

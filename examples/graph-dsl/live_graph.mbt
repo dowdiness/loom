@@ -87,6 +87,12 @@ pub fn LiveGraph::LiveGraph(
 }
 
 ///|
+/// Current source text held by the live parser.
+pub fn LiveGraph::source(self : LiveGraph) -> String {
+  self.parser.snapshot().source
+}
+
+///|
 /// Latest graph observation, retaining `last_good` across rejections.
 pub fn LiveGraph::state(self : LiveGraph) -> GraphState {
   match self.graph.snapshot() {
