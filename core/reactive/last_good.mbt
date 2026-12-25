@@ -420,29 +420,28 @@ fn[Model, Reason] judge(
 }
 
 ///|
-/// Evaluate an isolated `ParsePreview` against a handle's current baseline.
-fn[Model, Reason] evaluate_parse(
+/// Evaluate a staged `@loom.Draft` against a handle's current baseline.
+fn[Model, Reason] evaluate_draft(
   analyze : Analyzer[Model, Reason],
   parser : Parser,
-  parse : @loom.ParsePreview,
+  loom_draft : @loom.Draft,
   changes : @text_change.ChangeSet,
-  committed_revision~ : Int32,
   last_accepted~ : AcceptedModel[Model]?,
 ) -> Verdict[Model, Reason] {
   let edits = match last_accepted {
     Some(accepted) =>
       parser.edit_log.between_with_pending(
         from=accepted.snapshot.revision,
-        to=committed_revision,
+        to=loom_draft.base_revision,
         changes,
       )
     None => Recorded([])
   }
   analyze({
-    source_id: parse.source_id,
-    source: parse.source,
-    syntax: parse.syntax,
-    diagnostics: parse.diagnostics,
+    source_id: loom_draft.source_id,
+    source: loom_draft.source,
+    syntax: loom_draft.syntax,
+    diagnostics: loom_draft.diagnostics,
     last_accepted,
     edits,
   })
@@ -528,7 +527,7 @@ pub fn[Model, Reason] LastGood::snapshot(
 pub fn[Model, Reason] LastGood::evaluate(
   self : LastGood[Model, Reason],
   draft : Draft,
-) -> Verdict[Model, Reason] raise StaleDraft {
+) -> Verdict[Model, Reason] raise @loom.StaleDraft {
   guard self.lifecycle is Attached(active) else {
     abort("LastGood::evaluate was called after LastGood::detach")
   }
@@ -537,20 +536,13 @@ pub fn[Model, Reason] LastGood::evaluate(
     abort("LastGood::evaluate received a Draft from a different Parser")
   }
   parser.with_update_guard("LastGood::evaluate", () => {
-    let committed = parser.parser.snapshot()
-    guard committed.revision == draft.parse.base_revision else {
-      raise StaleDraft(
-        base_revision=draft.parse.base_revision,
-        current_revision=committed.revision,
-      )
-    }
+    draft.loom_draft.ensure_fresh()
     let last_accepted = active.channel.publication.settled_state.last_accepted()
-    let verdict = evaluate_parse(
+    let verdict = evaluate_draft(
       active.analyze,
       parser,
-      draft.parse,
+      draft.loom_draft,
       draft.changes,
-      committed_revision=committed.revision,
       last_accepted~,
     )
     draft.evaluated.set(
@@ -584,16 +576,14 @@ pub fn[Model, Reason] LastGood::apply_if_accepted(
   }
   let parser = active.channel.parser
   parser.with_update_guard("LastGood::apply_if_accepted", () => {
-    let committed = parser.parser.snapshot()
-    let parse = parser.parser.preview_changes(changes)
+    let loom_draft = parser.parser.draft_changes(changes)
     let last_accepted = active.channel.publication.settled_state.last_accepted()
     match
-      evaluate_parse(
+      evaluate_draft(
         active.analyze,
         parser,
-        parse,
+        loom_draft,
         changes,
-        committed_revision=committed.revision,
         last_accepted~,
       ) {
       Reject(reason) => Reject(reason)
@@ -603,11 +593,7 @@ pub fn[Model, Reason] LastGood::apply_if_accepted(
           active.token,
           make_cached_step(active, Accept(model), last_accepted~),
         )
-        let next = parser.commit_staged(
-          changes,
-          from_revision=committed.revision,
-          cached~,
-        )
+        let next = try! parser.commit_staged(loom_draft, changes, cached~)
         Accept({ model, snapshot: next, })
       }
     }
@@ -681,16 +667,17 @@ fn[Model, Reason] make_cached_step(
 }
 
 ///|
-/// Commit already-validated `changes` from `from_revision`, recording edit
-/// history, settling all attached handles (reusing any cached verdicts in
-/// `cached`), and publishing the new snapshot in one batch.
+/// Promote a staged `@loom.Draft` in O(1), record edit history, settle all
+/// attached handles (reusing any cached verdicts in `cached`), and publish the
+/// new snapshot in one batch.
 fn Parser::commit_staged(
   self : Parser,
+  loom_draft : @loom.Draft,
   changes : @text_change.ChangeSet,
-  from_revision~ : Int32,
   cached~ : Map[Int32, (@loom.ParseSnapshot) -> () -> Unit],
-) -> @loom.ParseSnapshot {
-  let next = try! self.parser.apply_changes(changes)
+) -> @loom.ParseSnapshot raise @loom.StaleDraft {
+  let from_revision = loom_draft.base_revision
+  let next = loom_draft.commit()
   self.edit_log.record(changes, from_revision~)
   self.settle_and_publish(next, cached~)
   next

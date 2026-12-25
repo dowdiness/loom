@@ -5,7 +5,10 @@ priv struct ParseSession {
   initial : ParseSnapshot
   reparse_incremental : (ParseSnapshot, String, DamageRange) -> ParseSnapshot
   reparse_full : (@diagnostic.SourceId, String, Int32) -> ParseSnapshot
-  preview_isolated : (ParseSnapshot, String) -> ParsePreview
+  stage_incremental : (ParseSnapshot, String, DamageRange) -> (
+    ParseSnapshot,
+    () -> Unit,
+  )
 }
 
 ///|
@@ -124,22 +127,6 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S] Language::stateful(
     source_id : @diagnostic.SourceId,
     source : String,
   ) -> ParseSession {
-    // Defined before committed mutable state (`lex_session`, `token_interner`,
-    // `last_reuse_meta`) so lexical scoping guarantees candidate previews
-    // cannot observe or mutate committed parser internals.
-    let preview_isolated = fn(
-      prev : ParseSnapshot,
-      next_source : String,
-    ) -> ParsePreview {
-      let (syntax, diagnostics) = parse_isolated(prev.source_id, next_source)
-      {
-        source_id: prev.source_id,
-        source: next_source,
-        syntax,
-        diagnostics,
-        base_revision: prev.revision,
-      }
-    }
     let owner : Ref[Unit] = Ref::Ref(())
     let lex_session = lexer.open_session()
     let token_interner = @seam.TokenInterner()
@@ -190,7 +177,40 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S] Language::stateful(
       last_reuse_meta = reuse_meta
       snapshot
     }
-    { initial, reparse_incremental, reparse_full, preview_isolated, }
+    let stage_incremental = fn(
+      prev : ParseSnapshot,
+      new_source : String,
+      damage : DamageRange,
+    ) -> (ParseSnapshot, () -> Unit) {
+      let (lex, eff_damage, promote_lex) = (lex_session.lex_draft)(
+        prev.source_id,
+        new_source,
+        damage,
+      )
+      let reuse_cursor = ReuseCursor(
+        prev.syntax.cst_node(),
+        last_reuse_meta,
+        eff_damage,
+      )
+      // Use a fresh TokenInterner so discarded drafts cannot retain token
+      // strings inside the parser's long-lived interner.
+      let draft_interner = @seam.TokenInterner()
+      let (snapshot, reuse_meta) = run_incremental_parse(
+        prev.source_id,
+        new_source,
+        prev.revision + 1,
+        owner,
+        lex,
+        draft_interner,
+        Some(reuse_cursor),
+      )
+      let promote = fn() -> Unit {
+        promote_lex()
+        last_reuse_meta = reuse_meta
+      }
+      (snapshot, promote)
+    }
+    { initial, reparse_incremental, reparse_full, stage_incremental, }
   }
   { parse_isolated, open_session, _marker: None, }
 }

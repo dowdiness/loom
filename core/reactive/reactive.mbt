@@ -1,4 +1,7 @@
 ///|
+pub using @loom {type SourceMismatch, type StaleDraft}
+
+///|
 /// The edits that moved this parser's source from snapshot `from` to snapshot
 /// `to`, or `Lost` when they were not all recorded: across `replace_source`,
 /// once reclaimed under the parser's `EditHistoryLimit` (default
@@ -15,58 +18,26 @@ pub fn Parser::edits_between(
 }
 
 ///|
-/// Error raised when evaluating or committing a `Draft` after its owning
-/// `Parser` has advanced past `base_revision` (including double-commit).
-#derive(Eq, @debug.Debug)
-pub suberror StaleDraft {
-  StaleDraft(base_revision~ : Int32, current_revision~ : Int32)
-}
-
-///|
 /// An uncommitted staged edit handle bound to its owning `Parser`.
 ///
-/// Parses the candidate `ChangeSet` once so any number of attached `LastGood`
-/// handles can evaluate it via `LastGood::evaluate` without re-parsing, and
-/// cannot be passed to committed-history APIs such as `Parser::edits_between`.
-/// Evaluated handle verdicts are memoized on the `Draft` and reused if
-/// `Draft::commit` is called while the parser is still at `base_revision`.
+/// Incrementally parses the candidate `ChangeSet` once so any number of
+/// attached `LastGood` handles can evaluate it via `LastGood::evaluate`
+/// without re-parsing, and cannot be passed to committed-history APIs such as
+/// `Parser::edits_between`. Evaluated handle verdicts are memoized on the
+/// `Draft` and reused if `Draft::commit` is called while the parser is still
+/// at `base_revision`, promoting the staged parse in O(1) without re-parsing.
 /// Discarding a `Draft` leaves committed parser state, edit history, and
 /// reactive cells untouched.
-struct Draft {
-  parser : Parser
-  parse : @loom.ParsePreview
+pub struct Draft {
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : @loom.DiagnosticSet
   changes : @text_change.ChangeSet
-  evaluated : Map[Int32, (@loom.ParseSnapshot) -> () -> Unit]
-}
-
-///|
-pub fn Draft::source_id(self : Draft) -> @diagnostic.SourceId {
-  self.parse.source_id
-}
-
-///|
-pub fn Draft::source(self : Draft) -> String {
-  self.parse.source
-}
-
-///|
-pub fn Draft::syntax(self : Draft) -> @seam.SyntaxNode {
-  self.parse.syntax
-}
-
-///|
-pub fn Draft::diagnostics(self : Draft) -> @loom.DiagnosticSet {
-  self.parse.diagnostics
-}
-
-///|
-pub fn Draft::changes(self : Draft) -> @text_change.ChangeSet {
-  self.changes
-}
-
-///|
-pub fn Draft::base_revision(self : Draft) -> Int32 {
-  self.parse.base_revision
+  base_revision : Int32
+  priv parser : Parser
+  priv loom_draft : @loom.Draft
+  priv evaluated : Map[Int32, (@loom.ParseSnapshot) -> () -> Unit]
 }
 
 ///|
@@ -75,33 +46,23 @@ pub impl @diagnostic.SourceResolver for Draft with fn resolve_source(
   self,
   source_id,
 ) {
-  @diagnostic.SourceResolver::resolve_source(self.parse, source_id)
+  @diagnostic.SourceResolver::resolve_source(self.loom_draft, source_id)
 }
 
 ///|
-/// Commit this staged `Draft` to its owning `Parser`, recording edit history,
-/// settling every attached `LastGood` handle (reusing verdicts already
-/// evaluated on this `Draft`), and publishing the new snapshot in one batch.
+/// Commit this staged `Draft` to its owning `Parser` in O(1) without
+/// re-parsing, recording edit history, settling every attached `LastGood`
+/// handle (reusing verdicts already evaluated on this `Draft`), and publishing
+/// the new snapshot in one batch.
 ///
 /// Raises `StaleDraft` if the parser has advanced since `draft_changes`
 /// (including if this `Draft` was already committed). Aborts when called while
 /// the parser is updating.
-pub fn Draft::commit(self : Draft) -> Unit raise StaleDraft {
+pub fn Draft::commit(self : Draft) -> Unit raise @loom.StaleDraft {
   let parser = self.parser
   parser.with_update_guard("Draft::commit", () => {
-    let committed = parser.parser.snapshot()
-    guard committed.revision == self.parse.base_revision else {
-      raise StaleDraft(
-        base_revision=self.parse.base_revision,
-        current_revision=committed.revision,
-      )
-    }
     ignore(
-      parser.commit_staged(
-        self.changes,
-        from_revision=committed.revision,
-        cached=self.evaluated,
-      ),
+      parser.commit_staged(self.loom_draft, self.changes, cached=self.evaluated),
     )
     self.evaluated.clear()
   })
@@ -284,9 +245,9 @@ pub fn Parser::apply_changes(
 /// settling `LastGood` handles, or publishing to reactive cells.
 ///
 /// Pass the returned `Draft` to `LastGood::evaluate` on any attached handle to
-/// evaluate semantic models against the same parsed candidate without
-/// re-parsing, then call `Draft::commit` to apply it or discard it with zero
-/// side effects.
+/// evaluate semantic models against the same incrementally parsed candidate
+/// without re-parsing, then call `Draft::commit` to promote it in O(1) or
+/// discard it with zero side effects.
 ///
 /// Raises `@loom.SourceMismatch` when `changes` does not match the current
 /// source. Aborts when called while this parser is updating.
@@ -295,8 +256,18 @@ pub fn Parser::draft_changes(
   changes : @text_change.ChangeSet,
 ) -> Draft raise @loom.SourceMismatch {
   self.with_update_guard("Parser::draft_changes", () => {
-    let parse = self.parser.preview_changes(changes)
-    { parser: self, parse, changes, evaluated: Map([]), }
+    let loom_draft = self.parser.draft_changes(changes)
+    {
+      source_id: loom_draft.source_id,
+      source: loom_draft.source,
+      syntax: loom_draft.syntax,
+      diagnostics: loom_draft.diagnostics,
+      changes,
+      base_revision: loom_draft.base_revision,
+      parser: self,
+      loom_draft,
+      evaluated: Map([]),
+    }
   })
 }
 

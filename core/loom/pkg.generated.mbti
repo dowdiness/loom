@@ -18,6 +18,15 @@ pub(all) suberror Recover
 
 #derive(Eq, @debug.Debug)
 pub suberror SourceMismatch
+pub fn SourceMismatch::to_string(Self) -> String
+pub impl Show for SourceMismatch
+
+#derive(Eq, @debug.Debug)
+pub suberror StaleDraft {
+  StaleDraft(base_revision~ : Int32, current_revision~ : Int32)
+}
+pub fn StaleDraft::to_string(Self) -> String
+pub impl Show for StaleDraft
 
 // Types and methods
 type CompletedMarker
@@ -38,6 +47,19 @@ pub fn DiagnosticSet::iter(Self) -> Iter[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::length(Self) -> Int32
 pub fn DiagnosticSet::remap_labels(Self, source_id~ : @diagnostic.SourceId, through~ : @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> Self raise @text_change.ChangeError
 pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(Self, R, display? : &@diagnostic.TextDisplay) -> String raise @diagnostic.DiagnosticRenderError
+
+pub struct Draft {
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : DiagnosticSet
+  reuse_count : Int32
+  base_revision : Int32
+  // private fields
+}
+pub fn Draft::commit(Self) -> ParseSnapshot raise StaleDraft
+pub fn Draft::ensure_fresh(Self) -> Unit raise StaleDraft
+pub impl @diagnostic.SourceResolver for Draft
 
 #derive(Eq, @debug.Debug)
 pub struct FoldStats {
@@ -77,16 +99,6 @@ pub(all) enum Lexer[T] {
 }
 pub fn[T : TokenKinds] Lexer::lex(Self[T], String, source_id? : @diagnostic.SourceId) -> LexResult[T]
 
-#derive(Eq, @debug.Debug)
-pub struct ParsePreview {
-  source_id : @diagnostic.SourceId
-  source : String
-  syntax : @seam.SyntaxNode
-  diagnostics : DiagnosticSet
-  base_revision : Int32
-}
-pub impl @diagnostic.SourceResolver for ParsePreview
-
 #derive(@debug.Debug)
 pub struct ParseSnapshot {
   source_id : @diagnostic.SourceId
@@ -104,7 +116,7 @@ pub impl Eq for ParseSnapshot
 type Parser
 pub fn[T, K] Parser::Parser(String, Language[T, K], source_id? : @diagnostic.SourceId) -> Self
 pub fn Parser::apply_changes(Self, @text_change.ChangeSet) -> ParseSnapshot raise SourceMismatch
-pub fn Parser::preview_changes(Self, @text_change.ChangeSet) -> ParsePreview raise SourceMismatch
+pub fn Parser::draft_changes(Self, @text_change.ChangeSet) -> Draft raise SourceMismatch
 pub fn Parser::replace_source(Self, String) -> ParseSnapshot
 pub fn Parser::snapshot(Self) -> ParseSnapshot
 pub fn Parser::source_id(Self) -> @diagnostic.SourceId

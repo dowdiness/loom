@@ -227,14 +227,39 @@ pub fn[T, K] Parser::Parser(
 ) -> Parser
 pub fn Parser::source_id(self : Parser) -> @diagnostic.SourceId
 pub fn Parser::snapshot(self : Parser) -> ParseSnapshot
+#derive(Eq, @debug.Debug)
+pub suberror StaleDraft {
+  StaleDraft(base_revision~ : Int32, current_revision~ : Int32)
+}
+pub impl Show for StaleDraft
+pub impl Show for SourceMismatch
+
+pub struct Draft {
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : DiagnosticSet
+  reuse_count : Int32
+  base_revision : Int32
+  // private fields
+}
+pub impl @diagnostic.SourceResolver for Draft
+pub fn Draft::ensure_fresh(self : Draft) -> Unit raise StaleDraft
+pub fn Draft::commit(self : Draft) -> ParseSnapshot raise StaleDraft
+
 pub fn Parser::apply_changes(
   self : Parser,
   changes : @text_change.ChangeSet,
 ) -> ParseSnapshot raise SourceMismatch
+pub fn Parser::draft_changes(
+  self : Parser,
+  changes : @text_change.ChangeSet,
+) -> Draft raise SourceMismatch
 pub fn Parser::replace_source(self : Parser, source : String) -> ParseSnapshot
 ```
 
 - `apply_changes(changes)`: Applies a validated `ChangeSet` atomically. Raises `SourceMismatch` if `changes.old_length` does not match the current source length, leaving the previous snapshot untouched.
+- `draft_changes(changes)`: Incrementally parses `changes` without mutating committed parser state, returning a read-only `Draft`. Call `Draft::commit()` to promote it in O(1) without re-parsing (raising `StaleDraft` if the parser has advanced), or discard it with zero side effects.
 - `replace_source(source)`: Replaces the entire document text when no structured diff is available.
 
 ### 3.5 Memoized CST Folding
@@ -493,29 +518,28 @@ pub fn[Model, Reason] LastGood::last_accepted(
 pub fn[Model, Reason] LastGood::snapshot(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason]
-#derive(Eq, @debug.Debug)
-pub suberror StaleDraft {
-  StaleDraft(base_revision~ : Int32, current_revision~ : Int32)
-}
+pub using @loom {type SourceMismatch, type StaleDraft}
 
-pub struct Draft { /* private */ }
+pub struct Draft {
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : @loom.DiagnosticSet
+  changes : @text_change.ChangeSet
+  base_revision : Int32
+  // private fields
+}
 pub fn Parser::draft_changes(
   self : Parser,
   changes : @text_change.ChangeSet,
 ) -> Draft raise @loom.SourceMismatch
-pub fn Draft::source_id(self : Draft) -> @diagnostic.SourceId
-pub fn Draft::source(self : Draft) -> String
-pub fn Draft::syntax(self : Draft) -> @seam.SyntaxNode
-pub fn Draft::diagnostics(self : Draft) -> @loom.DiagnosticSet
-pub fn Draft::changes(self : Draft) -> @text_change.ChangeSet
-pub fn Draft::base_revision(self : Draft) -> Int32
 pub impl @diagnostic.SourceResolver for Draft
-pub fn Draft::commit(self : Draft) -> Unit raise StaleDraft
+pub fn Draft::commit(self : Draft) -> Unit raise @loom.StaleDraft
 
 pub fn[Model, Reason] LastGood::evaluate(
   self : LastGood[Model, Reason],
   draft : Draft,
-) -> Verdict[Model, Reason] raise StaleDraft
+) -> Verdict[Model, Reason] raise @loom.StaleDraft
 pub fn[Model, Reason] LastGood::apply_if_accepted(
   self : LastGood[Model, Reason],
   changes : @text_change.ChangeSet,

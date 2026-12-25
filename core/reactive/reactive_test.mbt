@@ -1152,10 +1152,10 @@ test "preview_changes isolates parser, LastGood state, edit log, and reactive ob
   let preview_a2 = rp.draft_changes(edit_a)
 
   // Candidate results match fresh evaluation and are order/repeat independent.
-  assert_eq(preview_a1.source(), preview_a2.source())
-  assert_eq(preview_a1.syntax(), preview_a2.syntax())
-  assert_eq(preview_a1.diagnostics(), preview_a2.diagnostics())
-  assert_eq(preview_a1.base_revision(), snap0.revision)
+  assert_eq(preview_a1.source, preview_a2.source)
+  assert_eq(preview_a1.syntax, preview_a2.syntax)
+  assert_eq(preview_a1.diagnostics, preview_a2.diagnostics)
+  assert_eq(preview_a1.base_revision, snap0.revision)
   assert_eq(watch.evaluate(preview_a1), Accept("alpha gamma"))
   assert_eq(watch.evaluate(preview_a2), Accept("alpha gamma"))
   assert_true(watch.evaluate(preview_b) is Reject(_))
@@ -1318,7 +1318,7 @@ test "LastGood::evaluate and Draft::commit raise StaleDraft after intervening ed
 
   // 1. Intervening apply_changes
   let d1 = rp.draft_changes(append_edit(1, " b"))
-  assert_eq(d1.base_revision(), 0)
+  assert_eq(d1.base_revision, 0)
   append(rp, " c")
   let mut err1 : (Int32, Int32)? = None
   try {
@@ -1337,7 +1337,7 @@ test "LastGood::evaluate and Draft::commit raise StaleDraft after intervening ed
 
   // 2. Intervening replace_source
   let d2 = rp.draft_changes(append_edit(3, " d"))
-  assert_eq(d2.base_revision(), 1)
+  assert_eq(d2.base_revision, 1)
   rp.replace_source("x")
   let mut err2 : (Int32, Int32)? = None
   try {
@@ -1406,9 +1406,7 @@ test "property: discarded preview_changes leave Parser and LastGood identical to
         // Preview and discard on `rp`, then verify committed state still matches `control`.
         let preview = rp.draft_changes(candidate_edit)
         let verdict = watch.evaluate(preview)
-        guard preview.source() == candidate_edit.apply(cur) else {
-          return false
-        }
+        guard preview.source == candidate_edit.apply(cur) else { return false }
         guard rp.snapshot() == control.snapshot() &&
           watch.state() == control_watch.state() else {
           return false
@@ -1422,9 +1420,9 @@ test "property: discarded preview_changes leave Parser and LastGood identical to
           (Reject(pr), Rejected(reason=cr, ..)) => pr == cr
           _ => false
         }
-        let preview_matches = preview.source() == committed.source &&
-          preview.syntax() == committed.syntax &&
-          preview.diagnostics() == committed.diagnostics &&
+        let preview_matches = preview.source == committed.source &&
+          preview.syntax == committed.syntax &&
+          preview.diagnostics == committed.diagnostics &&
           verdict_matches
         guard rp.snapshot() == control.snapshot() &&
           watch.state() == control_watch.state() &&
@@ -2272,10 +2270,10 @@ test "Draft::commit matches apply_changes for non-empty and empty ChangeSets" {
   // Non-empty edit via draft -> evaluate -> commit
   let edit1 = append_edit(5, " beta")
   let d1 = rp.draft_changes(edit1)
-  assert_eq(d1.source_id(), id)
-  assert_eq(d1.source(), "alpha beta")
-  assert_eq(d1.changes(), edit1)
-  assert_eq(d1.base_revision(), 0)
+  assert_eq(d1.source_id, id)
+  assert_eq(d1.source, "alpha beta")
+  assert_eq(d1.changes, edit1)
+  assert_eq(d1.base_revision, 0)
   assert_eq(watch.evaluate(d1), Accept("alpha beta"))
   d1.commit()
   control.apply_changes(edit1)
@@ -2289,7 +2287,7 @@ test "Draft::commit matches apply_changes for non-empty and empty ChangeSets" {
   // Empty ChangeSet via draft -> commit advances revision and rejects double-commit
   let empty = ChangeSet::without_source(old_length=10, edits=[])
   let d_empty = rp.draft_changes(empty)
-  assert_eq(d_empty.base_revision(), 1)
+  assert_eq(d_empty.base_revision, 1)
   d_empty.commit()
   control.apply_changes(empty)
   assert_eq(rp.snapshot(), control.snapshot())
@@ -2309,8 +2307,8 @@ test "Draft implements SourceResolver for diagnostic rendering" {
   let rp = @loom_reactive.Parser("alpha", word_lang, source_id=id)
   let bad_edit = append_edit(5, " 123")
   let draft = rp.draft_changes(bad_edit)
-  assert_false(draft.diagnostics().is_empty())
-  let rendered = draft.diagnostics().render(draft)
+  assert_false(draft.diagnostics.is_empty())
+  let rendered = draft.diagnostics.render(draft)
   assert_true(rendered.contains("draft-diag.txt"))
   assert_true(rendered.contains("alpha 123"))
 }
@@ -2496,4 +2494,66 @@ test "Draft::commit and LastGood::apply_if_accepted stay atomic inside caller-ow
   }
   assert_eq(final_last.model, "alpha beta gamma")
   assert_eq(final_last.snapshot, final_snap)
+}
+
+///|
+test "Draft::commit and LastGood::apply_if_accepted parse once without re-parsing and re-export errors" {
+  let lex_calls : Ref[Int32] = Ref(0)
+  let inner_lexer = @loom.Lexer::Stateless(step_word)
+  let counting_lang : @loom.Language[RToken, RKind] = @loom.Language(
+    lexer=@loom.Lexer::Batch(fn(src, id) {
+      lex_calls.val += 1
+      inner_lexer.lex(src, source_id=id)
+    }),
+    parse=parse_words,
+  )
+  let rp = @loom_reactive.Parser("alpha", counting_lang)
+  assert_eq(lex_calls.val, 1)
+  let watch = rp.keep_last_good(accept_words)
+
+  // draft_changes parses once; Draft::commit promotes in O(1) without re-lexing.
+  let draft = try! rp.draft_changes(append_edit(5, " beta"))
+  assert_eq(lex_calls.val, 2)
+  // Read-only struct pattern matching works on @loom_reactive.Draft.
+  let { source, base_revision, .. } = draft
+  assert_eq(source, "alpha beta")
+  assert_eq(base_revision, 0)
+  assert_eq(try! watch.evaluate(draft), Accept("alpha beta"))
+  try! draft.commit()
+  assert_eq(lex_calls.val, 2)
+
+  // apply_if_accepted parses once and commits in O(1) without re-lexing.
+  guard (try! watch.apply_if_accepted(append_edit(10, " gamma"))) is Accept(acc) else {
+    fail("expected Accept")
+  }
+  assert_eq(acc.model, "alpha beta gamma")
+  assert_eq(lex_calls.val, 3)
+
+  // Re-exported @loom_reactive.StaleDraft and @loom_reactive.SourceMismatch work via pub using.
+  fn check_stale(
+    d : @loom_reactive.Draft,
+  ) -> Unit raise @loom_reactive.StaleDraft {
+    d.commit()
+  }
+  let stale_ok = try {
+    check_stale(draft)
+    false
+  } catch {
+    StaleDraft(base_revision~, current_revision~) =>
+      base_revision == 0 && current_revision == 2
+  }
+  assert_true(stale_ok)
+
+  fn check_mismatch(
+    p : @loom_reactive.Parser,
+  ) -> Unit raise @loom_reactive.SourceMismatch {
+    ignore(p.draft_changes(append_edit(999, " bad")))
+  }
+  let mismatch_ok = try {
+    check_mismatch(rp)
+    false
+  } catch {
+    SourceMismatch => true
+  }
+  assert_true(mismatch_ok)
 }
