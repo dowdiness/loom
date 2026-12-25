@@ -199,37 +199,34 @@ fn parse_block_quote_level(
   // Known unless the whole subtree is reused. Asking again at every level that
   // the same line closes would read its markers once per level.
   let mut next_depth : Int32? = None
-  let container = ContainerState::{ quote: Some(quote), item: None, }
-  ctx.with_state({ container, node: BlockQuote(prefixed~, start_column~), }, () => {
+  ctx.with_state({ quote: Some(quote), item: None, }, () => {
     ignore(
-      ctx.node(@syntax.BlockQuoteNode, () => {
-        ctx.with_state({ container, node: NoNodeKey, }, () => {
-          consume_line_prefix(ctx, prefixed)
-          let mut marker = consume_current_block_quote_marker(ctx, Root, after?)
-          let mut depth = target_depth
-          while true {
-            guard marker is Some(current) else {
-              abort("nested blockquote marker depth changed after lookahead")
-            }
-            depth = if depth > level {
-              parse_block_quote_level(
-                ctx,
-                ownership,
-                level + 1,
-                depth,
-                false,
-                Some(current),
-              )
-            } else {
-              parse_block_quote_block(ctx, current)
-              next_line_quote_depth(ctx, ownership)
-            }
-            next_depth = Some(depth)
-            guard depth >= level else { break }
-            consume_newline(ctx)
-            marker = quote.consume_prefix(ctx)
+      ctx.node(@syntax.BlockQuoteNode, key=BlockQuote(start_column~), () => {
+        consume_line_prefix(ctx, prefixed)
+        let mut marker = consume_current_block_quote_marker(ctx, Root, after?)
+        let mut depth = target_depth
+        while true {
+          guard marker is Some(current) else {
+            abort("nested blockquote marker depth changed after lookahead")
           }
-        })
+          depth = if depth > level {
+            parse_block_quote_level(
+              ctx,
+              ownership,
+              level + 1,
+              depth,
+              false,
+              Some(current),
+            )
+          } else {
+            parse_block_quote_block(ctx, current)
+            next_line_quote_depth(ctx, ownership)
+          }
+          next_depth = Some(depth)
+          guard depth >= level else { break }
+          consume_newline(ctx)
+          marker = quote.consume_prefix(ctx)
+        }
       }),
     )
   })

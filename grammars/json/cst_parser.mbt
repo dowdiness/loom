@@ -1,5 +1,5 @@
 ///|
-type Ctx = @loom.SyntaxContext[Token, SyntaxKind, Unit]
+type Ctx = @loom.SyntaxContext[Token, SyntaxKind, Unit, Unit]
 
 // Recursive descent parser for JSON with error recovery on MoonBit 1.0 loom API.
 

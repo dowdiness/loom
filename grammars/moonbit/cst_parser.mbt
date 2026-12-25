@@ -1,5 +1,5 @@
 ///|
-type Ctx = @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind, Int32]
+type Ctx = @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind, Unit, Int32]
 
 ///|
 const MAX_ITEM_PREFIX_LOOKAHEAD : Int32 = 8
@@ -504,8 +504,7 @@ fn parse_atom_expr(ctx : Ctx) -> Unit {
 }
 
 ///|
-fn parse_bin_expr_body(ctx : Ctx) -> Unit {
-  let min_prec = ctx.state()
+fn parse_bin_expr_body(ctx : Ctx, min_prec : Int32) -> Unit {
   parse_atom_expr(ctx)
   // Pratt loop: consume operators at or above min_prec
   while !ctx.at_eof() {
@@ -536,7 +535,7 @@ fn parse_bin_expr(ctx : Ctx, min_prec : Int32) -> Unit {
   if ctx.at_eof() {
     return
   }
-  ctx.with_state(min_prec, () => {
-    ignore(ctx.node(BinExprNode, () => parse_bin_expr_body(ctx)))
-  })
+  ignore(
+    ctx.node(BinExprNode, key=min_prec, () => parse_bin_expr_body(ctx, min_prec)),
+  )
 }

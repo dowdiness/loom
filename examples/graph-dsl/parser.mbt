@@ -1,5 +1,5 @@
 ///|
-type Ctx = @loom.SyntaxContext[Token, SyntaxKind, Unit]
+type Ctx = @loom.SyntaxContext[Token, SyntaxKind, Unit, Unit]
 
 ///|
 fn is_statement_start(token : Token) -> Bool {

@@ -145,7 +145,7 @@ fn lex_step(view : StringView) -> @loom.LexStep[Token] {
 
 ```mbt check
 ///|
-fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind, Unit]) -> Unit {
+fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind, Unit, Unit]) -> Unit {
   let mut lhs = ctx.node(NumberExpr, () => ctx.expect(Number, as_=NumberToken))
   while ctx.at(Plus) {
     lhs = ctx.wrap(lhs, AddExpr, () => {

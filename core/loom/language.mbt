@@ -20,10 +20,10 @@ struct Language[T, K] {
 }
 
 ///|
-/// Create a stateless language definition (`S = Unit`).
+/// Create a stateless language definition (`S = Unit, N = Unit`).
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   lexer~ : Lexer[T],
-  parse~ : (SyntaxContext[T, K, Unit]) -> Unit,
+  parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit,
   reuse_threshold? : Int32,
   max_errors? : Int32,
   max_depth? : Int32,
@@ -39,18 +39,19 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
 }
 
 ///|
-/// Create a language definition whose parser threads an immutable `Eq` context
-/// state `S`.
+/// Create a language definition whose parser threads an immutable `Eq`
+/// inherited context state `S` and optional node-local keys `N`.
 ///
-/// Every CST node records the active `ctx.state()` and retains it across edits,
-/// so `S` must be immutable (never store mutable caches in `S`). Incremental
-/// reuse compares states by `Eq` at `SyntaxContext::node` / `recover`. `S` is
-/// erased inside `Language[T, K]` so callers (`Parser`, `@loom_reactive.Parser`,
-/// and tests) stay independent of it.
-pub fn[T : TokenKinds, K : SyntaxKinds, S] Language::stateful(
+/// Every CST node records the active `ctx.state()` (and any node-local `key`
+/// passed to `SyntaxContext::node` / `recover`) and retains them across edits,
+/// so both `S` and `N` must be immutable (never store mutable caches in them).
+/// Incremental reuse compares `state` and `node_key` by exact `Eq`. Both `S`
+/// and `N` are erased inside `Language[T, K]` so callers (`Parser`,
+/// `@loom_reactive.Parser`, and tests) stay independent of them.
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   lexer~ : Lexer[T],
   initial_state~ : S,
-  parse~ : (SyntaxContext[T, K, S]) -> Unit,
+  parse~ : (SyntaxContext[T, K, S, N]) -> Unit,
   reuse_threshold? : Int32,
   max_errors? : Int32,
   max_depth? : Int32,
@@ -77,7 +78,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S] Language::stateful(
     source : String,
   ) -> (@seam.SyntaxNode, DiagnosticSet) {
     let lex = (lexer.open_session().lex_full)(source_id, source)
-    let ctx : SyntaxContext[T, K, S] = SyntaxContext(
+    let ctx : SyntaxContext[T, K, S, N] = SyntaxContext(
       source_id, source, lex, initial_state, max_errors, max_depth, policy, trivia_raw_kinds,
       eof_raw_kind,
     )
@@ -91,9 +92,9 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S] Language::stateful(
     owner : Ref[Unit],
     lex : SessionLexResult[T],
     interner : @seam.TokenInterner,
-    reuse : ReuseCursor[S]?,
-  ) -> (ParseSnapshot, ReuseMeta[S]) {
-    let ctx : SyntaxContext[T, K, S] = SyntaxContext(
+    reuse : ReuseCursor[S, N]?,
+  ) -> (ParseSnapshot, ReuseMeta[S, N]) {
+    let ctx : SyntaxContext[T, K, S, N] = SyntaxContext(
       source_id,
       source,
       lex,
@@ -147,7 +148,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S] Language::stateful(
       id : @diagnostic.SourceId,
       src : String,
       revision : Int32,
-    ) -> (ParseSnapshot, ReuseMeta[S]) {
+    ) -> (ParseSnapshot, ReuseMeta[S, N]) {
       let lex = (lex_session.lex_full)(id, src)
       run_incremental_parse(id, src, revision, owner, lex, token_interner, None)
     }
