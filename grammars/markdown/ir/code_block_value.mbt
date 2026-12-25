@@ -115,18 +115,6 @@ fn enclosing_quote_depth(node : @seam.SyntaxNode) -> Int32 {
 }
 
 ///|
-/// A fence-looking opener is still indented code when it starts at least four
-/// columns past the nearest list or block-quote content column. Container-owned
-/// fences at 0–3 relative columns stay fenced.
-fn code_block_is_indented_fence(
-  node : @seam.SyntaxNode,
-  source : String,
-) -> Bool {
-  fenced_code_block_structural_indent(node, source) >=
-  nearest_container_content_column(node, source) + 4
-}
-
-///|
 fn trim_code_boundary_newlines(value : String, fenced~ : Bool) -> String {
   let content = match value[:] {
     ['\n', .. rest] => rest

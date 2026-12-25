@@ -15,14 +15,13 @@ fn ContainerState::root() -> ContainerState {
 
 ///|
 /// Node-local reuse key for nodes whose result depends on inputs outside the
-/// inherited `ContainerState` (opening-line column offsets, indented vs fenced
-/// code-block dispatch, or pre-indexed inline delimiter plans).
+/// inherited `ContainerState` (opening-line column offsets or pre-indexed
+/// inline delimiter plans).
 #derive(Eq)
 priv enum NodeKey {
   BlockQuote(start_column~ : Int32)
   QuotedList(columns~ : QuoteColumns)
   ListItem(marker_start_column~ : Int32, origin~ : Int32)
-  IndentedCodeBlock
   InlineDecisions(len~ : Int32, hash~ : Int32)
 }
 
@@ -997,7 +996,7 @@ fn consume_indented_code_body(ctx : Ctx, min_indent : Int32) -> Unit {
 fn parse_indented_code_block(ctx : Ctx) -> Unit {
   let min_indent = current_item_content_indent(ctx) + 4
   ignore(
-    ctx.node(@syntax.CodeBlockNode, key=IndentedCodeBlock, () => {
+    ctx.node(@syntax.IndentedCodeBlockNode, () => {
       emit_indented_code_line(ctx)
       consume_indented_code_body(ctx, min_indent)
     }),
@@ -1243,7 +1242,7 @@ fn parse_html_block(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
 /// Parse a fenced code block: CodeFenceOpen, content lines, CodeFenceClose.
 fn parse_code_block(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
   ignore(
-    ctx.node(@syntax.CodeBlockNode, () => {
+    ctx.node(@syntax.FencedCodeBlockNode, () => {
       consume_line_prefix(ctx, prefixed)
       ctx.bump(@syntax.CodeFenceOpenToken)
       while !(ctx.peek() is (CodeFenceClose | EOF)) {
@@ -1283,7 +1282,7 @@ fn parse_quoted_code_block(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
     }
   }
   ignore(
-    ctx.node(@syntax.CodeBlockNode, () => {
+    ctx.node(@syntax.FencedCodeBlockNode, () => {
       consume_line_prefix(ctx, prefixed)
       ctx.bump(@syntax.CodeFenceOpenToken)
       while true {
@@ -1322,7 +1321,7 @@ fn parse_quoted_indented_code_block(
     })
   }
   ignore(
-    ctx.node(@syntax.CodeBlockNode, key=IndentedCodeBlock, () => {
+    ctx.node(@syntax.IndentedCodeBlockNode, () => {
       while true {
         emit_indented_code_line(ctx)
         if at_line_break(ctx) {

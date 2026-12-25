@@ -12,8 +12,13 @@ fn collect_syntax_code_block_values(
   source : String,
   values : Array[String],
 ) -> Unit {
-  if node.kind() == @syntax.CodeBlockNode.to_raw() {
-    match lower_code_block(node, source).node {
+  if node.kind() == @syntax.FencedCodeBlockNode.to_raw() {
+    match lower_fenced_code_block(node, source).node {
+      CodeBlock(value, _, _) => values.push(value)
+      _ => abort("expected CodeBlock node")
+    }
+  } else if node.kind() == @syntax.IndentedCodeBlockNode.to_raw() {
+    match lower_indented_code_block(node, source).node {
       CodeBlock(value, _, _) => values.push(value)
       _ => abort("expected CodeBlock node")
     }

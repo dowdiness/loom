@@ -45,7 +45,8 @@ pub(all) enum SyntaxKind {
   UnorderedListNode
   OrderedListNode
   ListItemNode
-  CodeBlockNode
+  FencedCodeBlockNode
+  IndentedCodeBlockNode
   BoldNode
   ItalicNode
   InlineCodeNode

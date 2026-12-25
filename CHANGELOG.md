@@ -15,6 +15,8 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
+- Breaking: split `dowdiness/markdown/syntax`'s `SyntaxKind::CodeBlockNode` into `FencedCodeBlockNode` and `IndentedCodeBlockNode`, eliminating CST ambiguity between fenced and indented code blocks in incremental reuse, lowering, and semantic roles.
+
 - Breaking: replaced `ReuseScope` and `SyntaxContext::with_reuse_scope` with typed `SyntaxContext[T, K, S, N]` inherited state (`state()`, `with_state(...)`) and node-local keys (`node(kind, key?, body)` / `recover(kind, sync_at~, key?, body)`):
   - `with_state` replaces the active state by value (restoring on exit) rather than chaining 32-bit hashes, and node reuse compares states by exact `Eq`.
   - Removed the unused public `parse_block_expr` export from `dowdiness/lambda`.

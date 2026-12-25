@@ -26,7 +26,8 @@ fn is_document_flow_block(node : @seam.SyntaxNode) -> Bool {
     | @syntax.BlockQuoteNode
     | @syntax.UnorderedListNode
     | @syntax.OrderedListNode
-    | @syntax.CodeBlockNode
+    | @syntax.FencedCodeBlockNode
+    | @syntax.IndentedCodeBlockNode
     | @syntax.HtmlBlockNode
     | @syntax.ThematicBreakNode
     | @syntax.ErrorNode => true

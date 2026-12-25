@@ -146,7 +146,7 @@ fn quoted_ownership_assert_cst(
       )
     "23-fenced-code" =>
       assert_true(
-        quoted_ownership_syntax_has_descendant(list_item, CodeBlockNode),
+        quoted_ownership_syntax_has_descendant(list_item, FencedCodeBlockNode),
       )
     "26-quote-exits-list-with-list" | "27-quote-exits-list-with-paragraph" => {
       assert_true(

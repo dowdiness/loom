@@ -498,7 +498,8 @@ fn is_flow_block_kind(kind : @syntax.SyntaxKind) -> Bool {
   | OrderedListNode
   | HtmlBlockNode
   | ThematicBreakNode
-  | CodeBlockNode
+  | FencedCodeBlockNode
+  | IndentedCodeBlockNode
   | BlockQuoteNode)
 }
 
@@ -1461,7 +1462,8 @@ fn lower_node(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
       )
     }
     ListItemNode => lower_list_item(node, context)
-    CodeBlockNode => lower_code_block(node, context.source)
+    FencedCodeBlockNode => lower_fenced_code_block(node, context.source)
+    IndentedCodeBlockNode => lower_indented_code_block(node, context.source)
     HtmlBlockNode =>
       Node::html_block(
         html_block_value(node, context.source),
@@ -1514,29 +1516,32 @@ fn lower_list_item(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
 }
 
 ///|
-fn lower_code_block(node : @seam.SyntaxNode, source : String) -> Node {
+fn lower_fenced_code_block(node : @seam.SyntaxNode, source : String) -> Node {
   let origin = origin_from_node(node)
-  if node.token(@syntax.CodeFenceOpenToken.to_raw()) is Some(open_token) &&
-    !code_block_is_indented_fence(node, source) {
-    let info = fenced_code_block_info(open_token)
-    let closed = node.token(@syntax.CodeFenceCloseToken.to_raw()) is Some(_)
-    Node::code_block(
-      fenced_code_block_value(node, source),
-      Fenced(info~, closed~),
-      origin,
-      fenced_code_block_content_origin(node),
-    )
-  } else {
-    // Indented code content is visually deindented using CommonMark tab stops;
-    // that mapping is not necessarily a single source slice, so content_origin
-    // remains None until indented-code local rewrites reindent per line.
-    Node::code_block(
-      indented_code_block_value(node, source),
-      Indented,
-      origin,
-      None,
-    )
+  let info = match node.token(@syntax.CodeFenceOpenToken.to_raw()) {
+    Some(open_token) => fenced_code_block_info(open_token)
+    None => None
   }
+  let closed = node.token(@syntax.CodeFenceCloseToken.to_raw()) is Some(_)
+  Node::code_block(
+    fenced_code_block_value(node, source),
+    Fenced(info~, closed~),
+    origin,
+    fenced_code_block_content_origin(node),
+  )
+}
+
+///|
+fn lower_indented_code_block(node : @seam.SyntaxNode, source : String) -> Node {
+  // Indented code content is visually deindented using CommonMark tab stops;
+  // that mapping is not necessarily a single source slice, so content_origin
+  // remains None until indented-code local rewrites reindent per line.
+  Node::code_block(
+    indented_code_block_value(node, source),
+    Indented,
+    origin_from_node(node),
+    None,
+  )
 }
 
 ///|

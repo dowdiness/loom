@@ -217,14 +217,14 @@ test "parse cst: heading forms have distinct marker token kinds" {
 test "syntax kind: all raw kinds are contiguous and round-trip cleanly" {
   let first_node = @syntax.DocumentNode.to_raw().0
   assert_eq(first_node, 25)
-  for raw = 0; raw <= 45; raw = raw + 1 {
+  for raw = 0; raw <= 46; raw = raw + 1 {
     let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
       @seam.RawKind(raw),
     )
     assert_eq(kind.to_raw().0, raw)
     assert_eq(kind.is_token(), raw < first_node)
   }
-  assert_eq(@seam.FromRawKind::from_raw(@seam.RawKind(46)), @syntax.ErrorNode)
+  assert_eq(@seam.FromRawKind::from_raw(@seam.RawKind(47)), @syntax.ErrorNode)
 }
 
 ///|
@@ -538,7 +538,7 @@ test "parse: indented blockquote fence remains quoted CST child" {
           let code_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
             code.kind(),
           )
-          inspect(code_kind, content="CodeBlockNode")
+          inspect(code_kind, content="FencedCodeBlockNode")
         }
         _ => inspect(quote.children().count(), content="one code block")
       }
@@ -604,7 +604,7 @@ test "parse: blank-line blockquote indented code remains quoted child" {
         let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
           child.kind(),
         )
-        if kind is CodeBlockNode {
+        if kind is IndentedCodeBlockNode {
           has_code = true
         }
       }
@@ -780,7 +780,10 @@ test "parse: list-item indented quote remains list child" {
 
 ///|
 test "parse: list-item indented fence remains list child" {
-  try! assert_list_item_prefixed_block_child("- item\n  ```\n", CodeBlockNode)
+  try! assert_list_item_prefixed_block_child(
+    "- item\n  ```\n",
+    FencedCodeBlockNode,
+  )
 }
 
 ///|
@@ -831,14 +834,17 @@ test "parse: an empty quote after a blank line stays in the list item" {
 
 ///|
 test "parse: blank-line list-item indented fence remains list child" {
-  try! assert_list_item_prefixed_block_child("- item\n\n  ```\n", CodeBlockNode)
+  try! assert_list_item_prefixed_block_child(
+    "- item\n\n  ```\n",
+    FencedCodeBlockNode,
+  )
 }
 
 ///|
 test "parse: list-item blank-line indented code remains list child" {
   try! assert_list_item_prefixed_block_child(
     "- item\n\n      code\n",
-    CodeBlockNode,
+    IndentedCodeBlockNode,
   )
 }
 

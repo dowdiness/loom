@@ -90,7 +90,8 @@ exposed four structural problems:
   `max_depth=512` caps JSON at 256 nested objects (arrays, HTML, and JSX remain
   at 512).
 - Markdown's block-container state is single-sourced into `S = ContainerState`
-  (#1089), and its remaining node-local keys live in a 5-variant `N = NodeKey`
-  (retaining its internal 32-bit rolling hash in `InlineDecisions` for O(1)
-  inline range summaries; link reference definitions are scanned inside
-  `ctx.node` so `lookahead_len` tracks them directly).
+  (#1089), `CodeBlockNode` is split into `FencedCodeBlockNode` and
+  `IndentedCodeBlockNode`, and its remaining node-local keys live in a
+  4-variant `N = NodeKey` (retaining its internal 32-bit rolling hash in
+  `InlineDecisions` for O(1) inline range summaries; link reference definitions
+  are scanned inside `ctx.node` so `lookahead_len` tracks them directly).
