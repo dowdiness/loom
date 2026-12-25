@@ -407,7 +407,7 @@ test "attachment retains last good projection across parser and projection failu
 
   attachment.replace_source("osc = sine(freq: )")
   guard attachment.state()
-    is Rejected(reason=Parser(diagnostics), last_good=retained) else {
+    is Rejected(reason=Syntax(diagnostics), last_good=retained) else {
     fail("expected Parser rejection")
   }
   assert_true(!diagnostics.is_empty())
@@ -540,17 +540,18 @@ test "LiveGraph::preview_changes isolates candidates, matches fresh evaluation, 
   let fresh_eval = (cs : @text_change.ChangeSet) => {
     let fresh = @graph-dsl.LiveGraph(base_source, source_id~)
     try! fresh.apply_changes(cs)
-    fresh.state()
+    match fresh.state() {
+      Current(doc) => @graph-dsl.EditVerdict::Accepted(doc)
+      Rejected(reason~, ..) => @graph-dsl.EditVerdict::Rejected(reason)
+    }
   }
   @debug.assert_eq(res_a1, fresh_eval(edit_a))
   @debug.assert_eq(res_b1, fresh_eval(edit_b))
   @debug.assert_eq(res_c1, fresh_eval(edit_c))
   @debug.assert_eq(res_d1, fresh_eval(edit_d))
 
-  assert_true(res_b1 is @graph-dsl.GraphState::Rejected(reason=Parser(_), ..))
-  assert_true(
-    res_c1 is @graph-dsl.GraphState::Rejected(reason=Projection(_), ..),
-  )
+  assert_true(res_b1 is @graph-dsl.EditVerdict::Rejected(Syntax(_)))
+  assert_true(res_c1 is @graph-dsl.EditVerdict::Rejected(Projection(_)))
 
   // Discard all candidates: committed source, state and node IDs stay completely untouched.
   @debug.assert_eq(live.source(), base_source)
@@ -573,4 +574,130 @@ test "LiveGraph::preview_changes isolates candidates, matches fresh evaluation, 
   @debug.assert_eq(node_id(committed1, "osc"), osc_id0)
   @debug.assert_eq(node_id(committed1, "filter"), filter_id0)
   @debug.assert_eq(node_id(committed1, "out"), out_id0)
+}
+
+///|
+test "GraphParam::token_for_role and input_reference expose semantic values" {
+  let doc = ok_doc(
+    @graph-dsl.project_graph_source(
+      @diagnostic.SourceId("graph-param-helpers"),
+      SAMPLE_SOURCE,
+    ),
+  )
+  let osc = doc.find_node("osc").unwrap()
+  let freq = osc.params()[0]
+  inspect(freq.token_for_role(NumericParameter).unwrap().text(), content="440")
+  inspect(freq.token_for_role(Unit).unwrap().text(), content="Hz")
+  @debug.assert_eq(freq.input_reference(), None)
+  let filter = doc.find_node("filter").unwrap()
+  let input_param = filter.params()[0]
+  @debug.assert_eq(input_param.input_reference(), Some("osc"))
+}
+
+///|
+test "GraphDoc::add_connection supports custom parameter name" {
+  let source = "osc = sine(freq: 440Hz)\nlfo = sine(freq: 2Hz)\nfilter = lowpass(input: osc)"
+  let doc = ok_doc(
+    @graph-dsl.project_graph_source(
+      @diagnostic.SourceId("graph-add-conn-param"),
+      source,
+    ),
+  )
+  let changes = doc.add_connection(target="filter", source="lfo", param="mod")
+  inspect(
+    changes.apply(source),
+    content="osc = sine(freq: 440Hz)\nlfo = sine(freq: 2Hz)\nfilter = lowpass(input: osc, mod: lfo)",
+  )
+}
+
+///|
+test "GraphDoc::remove_nodes lowers leaf, multi-node, and CRLF removals cleanly" {
+  let source = "osc = sine(freq: 440Hz)\r\nfilter = lowpass(input: osc)\r\nout = speaker(input: filter)"
+  let doc = ok_doc(
+    @graph-dsl.project_graph_source(
+      @diagnostic.SourceId("graph-remove-nodes"),
+      source,
+    ),
+  )
+  let remove_out = doc.remove_nodes(["out"])
+  inspect(
+    remove_out.apply(source),
+    content="osc = sine(freq: 440Hz)\r\nfilter = lowpass(input: osc)",
+  )
+  let remove_chain = doc.remove_nodes(["filter", "out", "filter"])
+  inspect(remove_chain.apply(source), content="osc = sine(freq: 440Hz)")
+  let remove_all = doc.remove_nodes(["osc", "filter", "out"])
+  inspect(remove_all.apply(source), content="")
+}
+
+///|
+test "GraphDoc::remove_nodes raises typed LoweringError on invalid removals" {
+  let doc = ok_doc(
+    @graph-dsl.project_graph_source(
+      @diagnostic.SourceId("graph-remove-nodes-errors"),
+      SAMPLE_SOURCE,
+    ),
+  )
+  expect_lowering_error(
+    () => doc.remove_nodes([]),
+    @graph-dsl.LoweringError::NoNodesSpecified,
+  )
+  expect_lowering_error(
+    () => doc.remove_nodes(["missing"]),
+    @graph-dsl.LoweringError::NodeNotFound("missing"),
+  )
+  expect_lowering_error(
+    () => doc.remove_nodes(["osc"]),
+    @graph-dsl.LoweringError::StillReferenced(node="osc", by="filter"),
+  )
+  inspect(
+    @graph-dsl.LoweringError::StillReferenced(node="osc", by="filter").to_string(),
+    content="node 'osc' is still referenced by 'filter'",
+  )
+}
+
+///|
+test "LiveGraph::apply_if_valid commits valid edits, rejects invalid edits, and reports SourceMismatch" {
+  let source_id = @diagnostic.SourceId("graph-apply-if-valid")
+  let live = @graph-dsl.LiveGraph(SAMPLE_SOURCE, source_id~)
+  guard live.state() is Current(before) else {
+    fail("expected initial Current")
+  }
+  let osc_id = node_id(before, "osc")
+  let filter_id = node_id(before, "filter")
+
+  // Syntax error is rejected without mutating live source or state.
+  let freq_pos = SAMPLE_SOURCE.find("440").unwrap()
+  let broken = @text_change.ChangeSet(source=SAMPLE_SOURCE, edits=[
+    { start: freq_pos, end: freq_pos + 3, text: "(((", },
+  ])
+  match live.apply_if_valid(broken) {
+    Rejected(reason) => {
+      assert_true(reason is Syntax(_))
+      assert_true(!reason.messages().is_empty())
+      assert_true(!reason.to_string().is_empty())
+    }
+    _ => fail("expected Rejected(Syntax)")
+  }
+  @debug.assert_eq(live.source(), SAMPLE_SOURCE)
+  @debug.assert_eq(live.state(), live.state())
+  assert_true(live.state() is Current(still_before) && still_before == before)
+
+  // Stale change set reports SourceMismatch without mutating live state.
+  let stale = @text_change.ChangeSet(source="x", edits=[
+    { start: 0, end: 1, text: "y", },
+  ])
+  @debug.assert_eq(live.apply_if_valid(stale), SourceMismatch)
+  @debug.assert_eq(live.preview_changes(stale), SourceMismatch)
+  @debug.assert_eq(live.source(), SAMPLE_SOURCE)
+
+  // Valid edit commits and preserves node IDs.
+  let valid = before.set_number(node="osc", param="freq", value="880")
+  guard live.apply_if_valid(valid) is Accepted(after) else {
+    fail("expected Accepted verdict")
+  }
+  @debug.assert_eq(live.source(), after.source())
+  assert_true(live.state() is Current(committed) && committed == after)
+  @debug.assert_eq(node_id(after, "osc"), osc_id)
+  @debug.assert_eq(node_id(after, "filter"), filter_id)
 }

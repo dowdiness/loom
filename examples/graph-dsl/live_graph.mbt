@@ -5,29 +5,56 @@ priv struct GraphModel {
 }
 
 ///|
-/// Why the latest source revision failed semantic projection.
+/// Why a source revision failed syntax or semantic projection.
 #derive(Eq, @debug.Debug)
-pub(all) enum GraphRejection {
-  Parser(@loom.DiagnosticSet)
+pub(all) enum RejectionReason {
+  Syntax(@loom.DiagnosticSet)
   Projection(ReadOnlyArray[String])
 }
+
+///|
+/// Human-readable error messages describing this rejection.
+pub fn RejectionReason::messages(self : RejectionReason) -> Array[String] {
+  match self {
+    Syntax(diagnostics) => diagnostics.format()
+    Projection(messages) => messages.iter().collect()
+  }
+}
+
+///|
+pub impl Show for RejectionReason with fn output(self, logger) {
+  logger.write_string(self.messages().join("; "))
+}
+
+///|
+pub extend RejectionReason with Show::{to_string}
 
 ///|
 /// Single source of truth for the latest graph observation.
 #derive(Eq, @debug.Debug)
 pub enum GraphState {
   Current(GraphDoc)
-  Rejected(reason~ : GraphRejection, last_good~ : GraphDoc?)
+  Rejected(reason~ : RejectionReason, last_good~ : GraphDoc?)
 }
 
 ///|
-/// Judge one parsed candidate: reject parser or projection failures, otherwise
+/// Outcome of evaluating or conditionally applying a change set against a
+/// `LiveGraph`.
+#derive(Eq, @debug.Debug)
+pub(all) enum EditVerdict {
+  Accepted(GraphDoc)
+  Rejected(RejectionReason)
+  SourceMismatch
+}
+
+///|
+/// Judge one parsed candidate: reject syntax or projection failures, otherwise
 /// build the graph model, carrying node IDs over from the last accepted one.
 fn analyze_graph(
   candidate : @loom_reactive.Candidate[GraphModel],
-) -> @loom_reactive.Verdict[GraphModel, GraphRejection] {
+) -> @loom_reactive.Verdict[GraphModel, RejectionReason] {
   guard candidate.diagnostics.is_empty() else {
-    Reject(Parser(candidate.diagnostics))
+    Reject(Syntax(candidate.diagnostics))
   }
   match project_graph_raw(candidate.source, candidate.syntax) {
     Err(messages) =>
@@ -73,7 +100,7 @@ fn build_graph_model(
 ///|
 pub struct LiveGraph {
   priv parser : @loom_reactive.Parser
-  priv graph : @loom_reactive.LastGood[GraphModel, GraphRejection]
+  priv graph : @loom_reactive.LastGood[GraphModel, RejectionReason]
 }
 
 ///|
@@ -116,19 +143,44 @@ pub fn LiveGraph::state(self : LiveGraph) -> GraphState {
 pub fn LiveGraph::preview_changes(
   self : LiveGraph,
   changes : @text_change.ChangeSet,
-) -> GraphState raise @loom.SourceMismatch {
-  let preview = self.parser.preview_changes(changes)
+) -> EditVerdict {
+  let preview = self.parser.preview_changes(changes) catch {
+    @loom.SourceMismatch => return SourceMismatch
+  }
   match self.graph.evaluate(preview) {
-    Accept(model) => Current(model.doc)
-    Reject(reason) =>
-      Rejected(
-        reason~,
-        last_good=self.graph.snapshot().last_accepted().map(a => a.model.doc),
-      )
+    Accept(model) => Accepted(model.doc)
+    Reject(reason) => Rejected(reason)
   }
 }
 
 ///|
+/// Apply `changes` only if the resulting source produces a valid graph.
+/// On `Rejected` or `SourceMismatch`, committed source, `state()`, and node
+/// identity baselines remain untouched.
+pub fn LiveGraph::apply_if_valid(
+  self : LiveGraph,
+  changes : @text_change.ChangeSet,
+) -> EditVerdict {
+  let preview = self.parser.preview_changes(changes) catch {
+    @loom.SourceMismatch => return SourceMismatch
+  }
+  match self.graph.evaluate(preview) {
+    Accept(_) => {
+      self.parser.apply_changes(changes) catch {
+        @loom.SourceMismatch => return SourceMismatch
+      }
+      match self.state() {
+        Current(doc) => Accepted(doc)
+        Rejected(reason~, ..) => Rejected(reason)
+      }
+    }
+    Reject(reason) => Rejected(reason)
+  }
+}
+
+///|
+/// Unconditionally apply an editor change batch (even if it introduces syntax
+/// or projection errors, preserving `last_good` for display).
 pub fn LiveGraph::apply_changes(
   self : LiveGraph,
   changes : @text_change.ChangeSet,

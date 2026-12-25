@@ -91,7 +91,7 @@ test "README last-good graph projection" {
   inspect(attachment.state() is Current(_), content="true")
   attachment.replace_source("osc = sine(freq: )")
   inspect(
-    attachment.state() is Rejected(reason=Parser(_), last_good=Some(_)),
+    attachment.state() is Rejected(reason=Syntax(_), last_good=Some(_)),
     content="true",
   )
   attachment.replace_source("osc = sine(input: missing)")

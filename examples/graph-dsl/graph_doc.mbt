@@ -168,6 +168,22 @@ pub fn GraphParam::value_tokens(self : GraphParam) -> ReadOnlyArray[GraphToken] 
 }
 
 ///|
+/// First value token with the given role, if present.
+pub fn GraphParam::token_for_role(
+  self : GraphParam,
+  role : GraphTokenRole,
+) -> GraphToken? {
+  self.value_tokens.iter().find_first(token => token.role == role)
+}
+
+///|
+/// Referenced node binding name when this parameter is an input reference.
+pub fn GraphParam::input_reference(self : GraphParam) -> String? {
+  guard self.value_kind == InputRef else { return None }
+  self.token_for_role(InputReference).map(GraphToken::text)
+}
+
+///|
 #derive(Eq, Debug)
 pub struct GraphNode {
   priv id : String
