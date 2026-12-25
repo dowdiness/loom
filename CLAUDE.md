@@ -61,7 +61,7 @@ moon test -p dowdiness/lambda -f cst_tree_test.mbt
   - `tools/loomgen/` (`dowdiness/loomgen`): code generator for `#loom.*` annotated grammars
 - **`grammars/`** — language parser grammars (`lambda`, `markdown`, `json`, `moonbit`, `css`, `html`, `jsx`)
 - **`examples/`** — application & integration examples built on grammars (`json-settings`, `graph-dsl`)
-- **`tests/`** — consumer fixtures (`tests/fixtures/diagnostic_consumer`, `tests/fixtures/diagnostic_pretty_consumer`) and cross-grammar reactive integration tests (`tests/reactive_integration`)
+- **`tests/`** — consumer fixtures (`tests/fixtures/diagnostic_consumer`, `tests/fixtures/diagnostic_pretty_consumer`) and cross-grammar tests (`tests/reactive_integration`: reactive integration, incremental/full parse parity)
 - **`vendor/`** — external git submodules (`vendor/incr`, `vendor/egraph`, `vendor/egglog`)
 
 ## Architecture
