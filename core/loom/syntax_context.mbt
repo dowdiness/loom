@@ -40,9 +40,8 @@ priv enum RawEvent[S] {
 ///
 /// `S` is the grammar's context state (`Unit` for stateless grammars). Every
 /// node records the active `state` and reuses an earlier node only when its
-/// `state` matches by `Eq`, so reading `ctx.state()` and switching via
-/// `ctx.with_state(...)` keeps grammar behaviour and incremental reuse keys
-/// from a single source of truth.
+/// `state` matches by `Eq`. `S` values are retained in reuse metadata across
+/// edits, so `S` must be immutable (do not embed mutable caches in `S`).
 struct SyntaxContext[T, K, S] {
   source_id : @diagnostic.SourceId
   source : String
@@ -602,9 +601,10 @@ pub fn[T, K, S] SyntaxContext::depth_exceeded(
       let depth = self.lookahead_stack.length()
       self.record_depth_check(depth)
       if depth > limit {
-        if self.lookahead_depth == 0 {
-          self.depth_limit_events += 1
-        }
+        // Record exceeding the limit even inside `lookahead` or `try_parse`:
+        // an enclosing node whose structure branched on this observation must
+        // not be reused at a shallower depth.
+        self.depth_limit_events += 1
         true
       } else {
         false
@@ -950,7 +950,6 @@ pub fn[T, K, S, R] SyntaxContext::try_parse(
   let saved_diags = self.diagnostics.length()
   let saved_limit = self.error_limit_reached
   let saved_diag_events = self.diagnostic_events
-  let saved_depth_events = self.depth_limit_events
   let saved_reuse = self.reuse_count
   Some(body()) catch {
     Backtrack => {
@@ -959,7 +958,6 @@ pub fn[T, K, S, R] SyntaxContext::try_parse(
       self.diagnostics.truncate(saved_diags)
       self.error_limit_reached = saved_limit
       self.diagnostic_events = saved_diag_events
-      self.depth_limit_events = saved_depth_events
       self.reuse_count = saved_reuse
       None
     }

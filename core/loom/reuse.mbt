@@ -241,8 +241,7 @@ fn[S : Eq] ReuseCursor::match_candidate(
   guard candidate_old_start == target_old_start &&
     candidate_node.kind() == expected_kind &&
     !candidate_node.contains_error() &&
-    !candidate_meta.has_diagnostics &&
-    candidate_meta.state == expected_state else {
+    !candidate_meta.has_diagnostics else {
     return None
   }
   if max_depth is Some(limit) &&
@@ -252,7 +251,8 @@ fn[S : Eq] ReuseCursor::match_candidate(
   }
   let effective_old_end = candidate_old_start +
     candidate_meta.effective_span_len(candidate_node.text_len())
-  guard self.damage.is_old_span_clean(candidate_old_start, effective_old_end) else {
+  guard self.damage.is_old_span_clean(candidate_old_start, effective_old_end) &&
+    candidate_meta.state == expected_state else {
     return None
   }
   Some({

@@ -96,7 +96,7 @@ ctx.with_state({ ..ctx.state(), allow_struct_literal: false }, () => {
 
 ### Nesting Limits (`max_depth` and `depth_exceeded`)
 
-Pass `max_depth=512` to `Language` / `Language::stateful` and guard recursive rules with `if ctx.depth_exceeded() { ... }`. `max_depth` bounds open CST nodes (`node` / `wrap`). Loom records the deepest nesting depth checked inside each reusable subtree and rejects reuse only when placing that subtree at the current depth would exceed `max_depth`, keeping reuse intact below the limit.
+Pass `max_depth=512` to `Language` / `Language::stateful` and guard recursive rules with `if ctx.depth_exceeded() { ... }`. `max_depth` limits simultaneously open nodes (`node` / `wrap`), not the total CST height produced by iterative left-recursive `wrap` loops. Loom records the deepest nesting depth checked inside each reusable subtree and rejects reuse only when placing that subtree at the current depth would exceed `max_depth`, keeping reuse intact below the limit.
 
 ### What a Node Body May Touch
 

@@ -29,7 +29,7 @@ At each `ctx.node(kind, body)`, Loom checks whether the old tree has a candidate
 
 1. `kind` matches.
 2. Its span and any lookahead tokens it read lie outside the damaged window.
-3. Its leading tokens match the new stream in kind and text.
+3. Its token count and UTF-16 length align with the new token stream.
 4. Its recorded parser state `S` matches the active `ctx.state()` by `Eq`.
 5. Its recorded `depth_exceeded()` reach fits within `max_depth` at the current nesting depth.
 

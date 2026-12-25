@@ -11,7 +11,7 @@ Every parse follows a single pipeline:
 
 1. **Text & Edits (`dowdiness/text_change`)**: A document starts as a `String` and evolves through validated `ChangeSet` edits in UTF-16 code-unit coordinates.
 2. **Total Lexing (`Lexer[T]`)**: The lexer tokenizes every character—including whitespace and comments (*trivia*)—into a gap-free `LexResult[T]`. On edit, stateless and stateful lexers re-lex only the affected region.
-3. **Structured Parsing (`SyntaxContext[T, K]`)**: Grammar rules consume tokens and build a lossless CST (`@seam.SyntaxNode`) alongside a `DiagnosticSet`, reusing unchanged subtrees from the previous parse whenever their tokens, lookahead extent, and context scope still match.
+3. **Structured Parsing (`SyntaxContext[T, K, S]`)**: Grammar rules consume tokens and build a lossless CST (`@seam.SyntaxNode`) alongside a `DiagnosticSet`, reusing unchanged subtrees from the previous parse whenever their tokens, lookahead extent, parser state `S`, and depth-check reach still match.
 4. **Optional Downstream Layers**:
    - **AST Lowering (`CstFold[Ast]`)**: Folds the CST into a typed AST while memoizing reused subtrees.
    - **Reactive Graph (`dowdiness/loom_reactive`)**: Exposes parse outputs as reactive cells and maintains last-good semantic state during broken intermediate edits.
@@ -34,12 +34,12 @@ Loom is organized into four packages with unidirectional dependencies:
 
 | Package | When to Import | Key Public Types |
 | --- | --- | --- |
-| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K]`, `CompletedMarker`, `ReuseScope`, `Backtrack`, `Recover` |
+| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K, S]`, `CompletedMarker`, `Backtrack`, `Recover` |
 | `dowdiness/loom_reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `@loom_reactive.Parser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `EdgeEdit`, `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `IdentityBaseline[Key, Id]`, `StringIdPool[Key]`, `follow_untouched_range` |
 | `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
 
-Grammar rules can be written directly in MoonBit against `SyntaxContext[T, K]` or generated with `loomgen`.
+Grammar rules can be written directly in MoonBit against `SyntaxContext[T, K, S]` or generated with `loomgen`.
 
 ## 2. Core Concepts
 
@@ -182,7 +182,7 @@ pub fn[T, K] Language::parse_once(
 
 - `reuse_threshold`: Minimum UTF-16 length for a subtree to be considered for reuse (default: `16`).
 - `max_errors`: Maximum diagnostics recorded per parse before suppressing further entries (default: `50`).
-- `max_depth`: Optional CST node nesting limit checked by `SyntaxContext::depth_exceeded()` and enforced during incremental reuse.
+- `max_depth`: Optional limit on simultaneously open nodes (`node` / `wrap`) checked by `SyntaxContext::depth_exceeded()` and enforced during incremental reuse. It bounds active recursion depth, not the total CST height built by iterative left-recursive `wrap` loops.
 - `parse_once`: Convenience entry point for one-shot parses when incremental state is not needed.
 
 ### 3.4 Incremental Parser and Snapshots

@@ -18,7 +18,7 @@ Notable user-facing changes to Loom and its sibling modules.
 - Breaking: replaced `ReuseScope` and `SyntaxContext::with_reuse_scope` with typed `SyntaxContext[T, K, S]` state (`state()`, `with_state(...)`):
   - `with_state` replaces the active state by value (restoring on exit) rather than chaining 32-bit hashes, and node reuse compares states by exact `Eq`.
   - Removed the unused public `parse_block_expr` export from `dowdiness/lambda`.
-  - JSON, HTML, and JSX now enforce their 512-level CST nesting limit through `Language(max_depth=512)` and `ctx.depth_exceeded()`, fixing missing nesting-limit errors when edits wrap reused subtrees (#1084).
+  - JSON, HTML, and JSX now enforce their nesting limits through `Language(max_depth=512)` and `ctx.depth_exceeded()`, fixing missing nesting-limit errors when edits wrap reused subtrees (#1084). Because `max_depth` counts simultaneously open nodes (`node` / `wrap`), JSON objects (which open both `ObjectNode` and `MemberNode` per level) now cap at 256 nested objects instead of 512, while JSON arrays, HTML elements, and JSX elements/fragments remain at 512.
 
 - Breaking: decoupled `dowdiness/markdown` (`DocumentUpdates`, `IncrementalParser`) from `dowdiness/loom_reactive`:
   - `DocumentUpdates::DocumentUpdates(extensions?)` no longer takes a `@loom_reactive.Parser`, and `DocumentUpdates::update(snapshot)` takes a `@loom.ParseSnapshot` directly (usable with `@loom.Parser`, `@loom_reactive.Parser`, or `parse_once`).

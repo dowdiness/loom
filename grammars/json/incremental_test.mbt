@@ -153,3 +153,32 @@ test "incremental: wrapping below max depth reuses inner array (#1084)" {
   )
   inspect(reused > 0, content="true")
 }
+
+///|
+fn nested_object_source(depth : Int32, leaf : String) -> String {
+  let builder = StringBuilder()
+  for _i = 0; _i < depth; _i = _i + 1 {
+    builder.write_string("{\"a\":")
+  }
+  builder.write_string(leaf)
+  for _i = 0; _i < depth; _i = _i + 1 {
+    builder.write_char('}')
+  }
+  builder.to_string()
+}
+
+///|
+/// Each JSON object opens both `ObjectNode` and `MemberNode`, so `max_depth=512`
+/// admits 256 nested objects (512 open nodes) and diagnoses at 257.
+test "JSON object nesting boundary: 256 objects succeed and 257 exceed max_depth=512" {
+  let ok = @json.json_language.parse_once(nested_object_source(256, "1"))
+  assert_eq(ok.diagnostics.length(), 0)
+
+  let too_deep = @json.json_language.parse_once(nested_object_source(257, "1"))
+  assert_true(
+    too_deep.diagnostics
+    .items()
+    .iter()
+    .any(d => d.message == "Maximum JSON nesting depth exceeded"),
+  )
+}

@@ -39,11 +39,14 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
 }
 
 ///|
-/// Create a language definition whose parser threads an `Eq` context state `S`.
+/// Create a language definition whose parser threads an immutable `Eq` context
+/// state `S`.
 ///
-/// Every CST node records the active `ctx.state()`, and incremental reuse
-/// compares states by `Eq`. `S` is erased inside `Language[T, K]` so callers
-/// (`Parser`, `@loom_reactive.Parser`, and tests) stay independent of it.
+/// Every CST node records the active `ctx.state()` and retains it across edits,
+/// so `S` must be immutable (never store mutable caches in `S`). Incremental
+/// reuse compares states by `Eq` at `SyntaxContext::node` / `recover`. `S` is
+/// erased inside `Language[T, K]` so callers (`Parser`, `@loom_reactive.Parser`,
+/// and tests) stay independent of it.
 pub fn[T : TokenKinds, K : SyntaxKinds, S] Language::stateful(
   lexer~ : Lexer[T],
   initial_state~ : S,
