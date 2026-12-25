@@ -1,4 +1,4 @@
-# ADR: Typed Parser Context State (`SyntaxContext[T, K, S]`) and Reuse-Aware `max_depth`
+# ADR: Typed Parser Context State (`SyntaxContext[T, K, S, N]`) and Reuse-Aware `max_depth`
 
 **Date:** 2026-12-25
 **Status:** Accepted
@@ -29,16 +29,21 @@ exposed four structural problems:
 ## Decision
 
 1. **Replace `ReuseScope` / `with_reuse_scope` / `node(scope=...)` with typed
-   parser state `SyntaxContext[T, K, S]`:**
-   - `Language::Language` remains stateless (`S = Unit`), and
-     `Language::stateful(lexer~, initial_state~, parse~)` erases `S` inside
-     `Language[T, K]` (mirroring `StatefulLexer[T]`), keeping `Parser`,
-     `@loom_reactive.Parser`, and `@testing` independent of `S`.
-   - `ctx.state()` reads the active immutable `Eq` state and
+   parser state `SyntaxContext[T, K, S, N]`:**
+   - `Language::Language` remains stateless (`S = Unit, N = Unit`), and
+     `Language::stateful(lexer~, initial_state~, parse~)` erases `S` and `N`
+     inside `Language[T, K]` (mirroring `StatefulLexer[T]`), keeping `Parser`,
+     `@loom_reactive.Parser`, and `@testing` independent of them.
+   - `ctx.state()` reads the active immutable inherited `Eq` state `S` and
      `ctx.with_state(next, body)` replaces it by value (restoring on return,
      `Backtrack`, or `Recover`), with no hash chaining.
-   - `ReuseMeta[S]` records `state : S` and checks exact `Eq` after verifying
-     damage cleanliness (`is_old_span_clean`).
+   - `ctx.node(kind, key? : N, body)` and `ctx.recover(kind, sync_at~, key? : N, body)`
+     accept an optional node-local `Eq` key `N` checked only on that node and
+     never inherited by children (eliminating double `with_state` restore
+     wrappers in Lambda's `ParamList` and Markdown's container/inline nodes).
+   - `ReuseMeta[S, N]` records `state : S` (always compared by exact `Eq`) and
+     `node_key : N?`, checking both after verifying damage cleanliness
+     (`is_old_span_clean`).
    - All `SyntaxContext` combinators (`node`, `wrap`, `recover`, `with_state`,
      `try_parse`, `lookahead`) keep one uniform `() -> ...` callback shape.
 2. **Add reuse-aware `max_depth` + `SyntaxContext::depth_exceeded()`:**
@@ -63,24 +68,29 @@ exposed four structural problems:
 - **Counting open `node` / `wrap` frames for `max_depth`** requires zero manual
   depth-increment calls that grammars could forget, bounds real parser recursion
   depth, and keeps subtrees reusable whenever they remain below the limit.
-- **Keeping `() -> ...` callbacks** avoids splitting `node`/`with_state` from
-  `try_parse`/`lookahead` since MoonBit does not statically forbid capturing
-  closures in function types anyway.
+- **Separating node-local `key? : N` from inherited `S`, while always comparing `S`:**
+  Observation-based state tracking (comparing `S` only when a node called
+  `ctx.state()`) was prototyped and rejected after independent review exposed
+  control-dependency unsoundness: when multiple parser bodies share one
+  `SyntaxKind` (e.g. Markdown's four `ParagraphNode` paths), dispatching on `S`
+  outside `ctx.node` lets an EOF-terminated body skip reading `ctx.state()`,
+  record `None`, and be falsely reused by a different body. Always comparing
+  `S` stays fail-safe, while `key? : N` isolates node-local inputs (`min_prec`,
+  `allow_empty`, Markdown opening columns / indented code / inline decisions)
+  without polluting `S` or leaking to children.
 
 ## Consequences
 
 - Breaking change for `dowdiness/loom`: `ReuseScope` and `with_reuse_scope` are
-  removed; `SyntaxContext` gains the `S` type parameter (`Unit` for stateless
-  grammars).
-- `S` values are stored in `ReuseMeta[S]` across revisions and must be
-  immutable (never embed mutable parse caches in `S`).
+  removed; `SyntaxContext` gains the `S` and `N` type parameters (`Unit, Unit`
+  for stateless grammars) and `node`/`recover` accept optional `key? : N`.
+- `S` and `N` values are stored in `ReuseMeta[S, N]` across revisions and must
+  be immutable (never embed mutable parse caches in them).
 - JSON objects open both `ObjectNode` and `MemberNode` per level, so
   `max_depth=512` caps JSON at 256 nested objects (arrays, HTML, and JSX remain
   at 512).
-- Markdown's `BlockContainerState` / `NodeReuseKey` migrates off `ReuseScope`
-  in this change (retaining its internal 32-bit rolling hash in
-  `InlineDecisions` for O(1) inline range summaries). Single-sourcing Markdown's
-  block-parser arguments into `ctx.state()` is deferred to a focused follow-up
-  PR so `MarkdownIR Performance Guard` isolates its performance impact; once
-  Markdown reads `ctx.state()`, observation-based state tracking can be
-  evaluated as a further simplification.
+- Markdown's block-container state is single-sourced into `S = ContainerState`
+  (#1089), and its remaining node-local keys live in a 5-variant `N = NodeKey`
+  (retaining its internal 32-bit rolling hash in `InlineDecisions` for O(1)
+  inline range summaries; link reference definitions are scanned inside
+  `ctx.node` so `lookahead_len` tracks them directly).
