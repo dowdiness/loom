@@ -55,7 +55,7 @@ fn parse_inline_link_target(input : String) -> InlineLinkTarget? {
 ///|
 fn is_shortcut_reference_open(child : Node, source : String) -> Bool {
   match child.node {
-    Text("[") => source_slice(source, child.origin()) == "["
+    Text("[") => source_slice_equals(source, child.origin(), "[")
     _ => false
   }
 }
@@ -64,7 +64,7 @@ fn is_shortcut_reference_open(child : Node, source : String) -> Bool {
 fn is_shortcut_reference_close(child : Node, source : String) -> Bool {
   match child.node {
     Raw(value, _) | Recovered(value, _) => value == "]"
-    Text("]") => source_slice(source, child.origin()) == "]"
+    Text("]") => source_slice_equals(source, child.origin(), "]")
     _ => false
   }
 }

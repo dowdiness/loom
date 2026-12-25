@@ -3,8 +3,6 @@ baseline: reactive create-dispose cycle (existing free list)	informational	high-
 layer1: input create-dispose cycle (free list)	informational	high-variance lifecycle benchmark
 layer2: scope create and dispose (empty)	informational	high-variance empty-scope benchmark
 fixpoint: one iteration, single fact delta (identity rule)	informational	high-variance single-delta benchmark
-bench: node_count hand-written	informational	unclassifiable measurement
-bench: node_count via closure transform_fold	informational	unclassifiable measurement
 perf envelope: tokenize 500 paragraphs	gated	Markdown full-parse contract lexer stage
 perf envelope: token buffer build 500 paragraphs	gated	Markdown full-parse contract owned-token stage
 perf envelope: pretokenized CST 500 paragraphs	gated	Markdown full-parse contract grammar-and-CST stage
