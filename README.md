@@ -4,7 +4,7 @@ Loom is an incremental, lossless concrete syntax tree (CST) parser framework for
 
 Every token, whitespace run, and recovery leaf stays in the tree, so formatters, diagnostics, and editors work from a single parse. When the source changes, Loom re-lexes and re-parses the affected region and reuses unchanged subtrees from the previous tree.
 
-Any grammar integrates through one `Language[T, K]` value: a lexer (`Lexer[T]`), a recursive-descent parser over `SyntaxContext[T, K]`, and token/syntax-kind traits.
+Any grammar integrates through one `Language[T, K]` value: a lexer (`Lexer[T]`), a recursive-descent parser over `SyntaxContext[T, K, S]`, and token/syntax-kind traits.
 
 New to the repository? Start with [`core/loom/README.mbt.md`](core/loom/README.mbt.md), read [the architecture overview](docs/architecture/overview.md), and browse [the documentation index](docs/README.md).
 

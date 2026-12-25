@@ -4,7 +4,7 @@ A Loom grammar is one `@loom.Language[T, K]` value built from three required par
 
 1. **Kind traits** (`TokenKinds`, `SyntaxKinds`) telling Loom which tokens are trivia, EOF, or errors.
 2. **A lexer** (`Lexer[T]`) turning source text into tokens.
-3. **A parse function** `(SyntaxContext[T, K]) -> Unit` building CST nodes.
+3. **A parse function** `(SyntaxContext[T, K, S]) -> Unit` building CST nodes (`S = Unit` for stateless grammars).
 
 Loom handles damage tracking, token splicing, subtree reuse, and diagnostics automatically.
 
@@ -29,19 +29,19 @@ Loom derives the `@seam.SyntaxPolicy` from these traits and skips trivia during 
 
 For languages where each token depends only on the remaining `StringView`, use `Lexer::Stateless`. Return `@loom.LexStep::Token(tok, len~)`, `Invalid(offset~, len~, message~)`, `Incomplete(expected~)`, or `Done`. All lengths are UTF-16 code units.
 
-### 3. Build Nodes with `SyntaxContext[T, K]`
+### 3. Build Nodes with `SyntaxContext[T, K, S]`
 
 Use four core methods for most recursive-descent rules:
 
 - `ctx.peek()` / `ctx.at(tok)` / `ctx.at_eof()` — inspect the next non-trivia token.
 - `ctx.bump(kind)` / `ctx.eat(tok, as_~)` / `ctx.expect(tok, as_~)` — consume tokens (recording a diagnostic on `expect` mismatch).
-- `ctx.node(kind, body)` — open a reuse-aware node. On an incremental hit, Loom splices the old `CstNode` and skips `body`; see [What a node body may touch](#what-a-node-body-may-touch).
+- `ctx.node(kind, body)` — open a reuse-aware node passing `ctx` to `body` (top-level rule functions work directly without closures). On an incremental hit, Loom splices the old `CstNode` and skips `body`; see [What a node body may touch](#what-a-node-body-may-touch).
 - `ctx.wrap(marker, kind, body)` — retroactively wrap a `CompletedMarker` for left-associative operators (`1 + 2 + 3`):
 
 ```mbt nocheck
 let mut lhs = parse_primary(ctx)
 while ctx.at(Plus) {
-  lhs = ctx.wrap(lhs, BinaryExpr, fn() {
+  lhs = ctx.wrap(lhs, BinaryExpr, ctx => {
     ctx.bump(PlusToken)
     let _ = parse_primary(ctx)
   })
@@ -59,7 +59,7 @@ pub let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
 )
 ```
 
-Optional tuning parameters: `reuse_threshold?` and `max_errors?`.
+Optional tuning parameters: `reuse_threshold?`, `max_errors?`, and `max_depth?`.
 
 ## When Your Grammar Needs More
 
@@ -80,25 +80,28 @@ Optional tuning parameters: `reuse_threshold?` and `max_errors?`.
 - `ctx.skip_until(pred)` / `ctx.skip_until_balanced(open, close)` / `ctx.bump_as_error()` — manual recovery primitives.
 - `error_at`, `error_at_current`, `error_expected`, `report` — emit diagnostics without aborting. Override `SyntaxKinds::incomplete()` to distinguish EOF truncation from general errors.
 
-### Context-Sensitive Reuse (`ReuseScope`)
+### Context-Sensitive Reuse (`Language::stateful`)
 
-If the same tokens parse differently depending on enclosing state (such as struct literals disallowed in an `if` condition), wrap the region in `ctx.with_reuse_scope(scope, body)`:
+If the same tokens parse differently depending on enclosing grammar state (such as struct literals disallowed in an `if` condition, or operator precedence), construct the language with `Language::stateful(lexer~, initial_state~, parse~)` where `S : Eq`.
+
+Read the active state with `ctx.state()` and replace it for a region with `ctx.with_state(next, body)`:
 
 ```mbt nocheck
-let scope = @loom.ReuseScope(allow_struct_literal)
-ctx.with_reuse_scope(scope, fn() { parse_expr(ctx) })
+ctx.with_state({ ..ctx.state(), allow_struct_literal: false }, parse_expr)
 ```
 
-Loom rejects reuse whenever the enclosing `ReuseScope` changed. Enter a scope at every switch, including the one back to the default: a block inside an `if` condition that allows struct literals again needs its own scope.
+`with_state` replaces the active state and restores the previous one on return or error. Every node records the state active on entry and reuses an earlier node only when `Eq` holds, so grammar behaviour and reuse keys share a single source of truth.
 
-`ctx.node(kind, scope=..., body)` keys that node alone and does not extend to the nodes inside.
+### Nesting Limits (`max_depth` and `depth_exceeded`)
+
+Pass `max_depth=512` to `Language` / `Language::stateful` and guard recursive rules with `if ctx.depth_exceeded() { ... }`. Loom records the deepest nesting depth checked inside each reusable subtree and rejects reuse only when placing that subtree at the current depth would exceed `max_depth`, keeping reuse intact below the limit.
 
 ### What a Node Body May Touch
 
 A reused node's `body` does not run, so an incremental parse matches a full parse only if both rules hold. They also apply to `ctx.recover`; the body of `ctx.wrap` always runs.
 
-1. **Write nothing that later code needs.** A captured `let mut result` keeps its initial value on reuse. Derive the value from the position after the node, or report the problem inside the node: a node with a diagnostic is never reused.
-2. **Read nothing untracked.** Tokens read through `ctx` inside the body are tracked. Parameters, captured variables, and facts from tokens peeked before `ctx.node` are not, so put them in a scope. Do not depend on absolute offsets such as `ctx.current_range()` returns: a reused node can move.
+1. **Write nothing that later code needs.** Prefer top-level functions `(Ctx) -> Unit` over capturing closures. A captured `let mut result` keeps its initial value on reuse. Derive values from the position after the node, or report errors inside it: a node with a diagnostic is never reused.
+2. **Read nothing untracked.** Tokens read through `ctx`, `ctx.state()`, and `ctx.depth_exceeded()` are tracked automatically. Do not depend on untracked parameters, captured variables, or absolute offsets such as `ctx.current_range()` returns: a reused node can move.
 
 A body can also run without its node being kept: `ctx.try_parse` rolls back parser state but not captured variables, and `ctx.lookahead` always runs the body.
 
