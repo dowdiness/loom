@@ -280,7 +280,9 @@ fn lex_doc_word(src : StringView) -> @loom.LexStep[DocToken] {
 }
 
 ///|
-fn parse_doc_words(ctx : @loom.SyntaxContext[DocToken, DocKind, Unit, Unit]) -> Unit {
+fn parse_doc_words(
+  ctx : @loom.SyntaxContext[DocToken, DocKind, Unit, Unit],
+) -> Unit {
   while !ctx.at_eof() {
     if ctx.at(DocWord) {
       let _ = ctx.node(DocWordNode, () => ctx.bump(DocWordNode))
