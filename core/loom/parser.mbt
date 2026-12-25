@@ -99,7 +99,7 @@ pub struct Draft {
   base_revision : Int32
   priv parser : Parser
   priv next_snapshot : ParseSnapshot
-  priv promote : () -> Unit
+  priv mut promote : (() -> Unit)?
 }
 
 ///|
@@ -133,7 +133,10 @@ pub fn Draft::ensure_fresh(self : Draft) -> Unit raise StaleDraft {
 /// (including if this `Draft` was already committed).
 pub fn Draft::commit(self : Draft) -> ParseSnapshot raise StaleDraft {
   self.ensure_fresh()
-  (self.promote)()
+  if self.promote is Some(promote) {
+    self.promote = None
+    promote()
+  }
   self.parser.current = self.next_snapshot
   self.next_snapshot
 }
@@ -212,8 +215,11 @@ pub fn Parser::draft_changes(
     _ => raise SourceMismatch
   }
   let (next_snapshot, promote) = match DamageRange::from_change_set(changes) {
-    Some(damage) => (self.stage_incremental)(prev, next_source, damage)
-    None => ({ ..prev, reuse_count: 1, revision: prev.revision + 1, }, () => ())
+    Some(damage) => {
+      let (snap, promote) = (self.stage_incremental)(prev, next_source, damage)
+      (snap, Some(promote))
+    }
+    None => ({ ..prev, reuse_count: 1, revision: prev.revision + 1, }, None)
   }
   {
     source_id: next_snapshot.source_id,
