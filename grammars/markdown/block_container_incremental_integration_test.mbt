@@ -267,7 +267,7 @@ test "block container core: container state transitions match full parse" {
     ),
   )
   // Shifting an outer blockquote's opening column keeps inner blocks reusable
-  // because `BlockQuote(prefixed~, start_column~)` is node-local.
+  // because `BlockQuote(start_column~)` is node-local.
   let reused = assert_block_container_incremental_parity(
     "outer blockquote column shift reuses inner paragraph",
     "> foo\n>\n> bar\n",
@@ -275,4 +275,54 @@ test "block container core: container state transitions match full parse" {
     " > foo\n>\n> bar\n",
   )
   inspect(reused > 0, content="true")
+  // Editing an outer list marker changes which container owns the trailing
+  // EOF-terminated paragraph, HTML block, indented code, or fenced code.
+  ignore(
+    assert_block_container_incremental_parity(
+      "list-item task-marker paragraph becomes root paragraph",
+      "- a\n\n  [ ] foo bar",
+      TestEdit(0, 1, 1),
+      "x a\n\n  [ ] foo bar",
+    ),
+  )
+  ignore(
+    assert_block_container_incremental_parity(
+      "quoted list-item task-marker paragraph becomes blockquote paragraph",
+      "> - a\n>\n>   [ ] foo bar",
+      TestEdit("> ".length(), 1, 1),
+      "> x a\n>\n>   [ ] foo bar",
+    ),
+  )
+  ignore(
+    assert_block_container_incremental_parity(
+      "root invalid-angle paragraph enters list item",
+      "x a\n\n  [*f*]: <b>(c)",
+      TestEdit(0, 1, 1),
+      "- a\n\n  [*f*]: <b>(c)",
+    ),
+  )
+  ignore(
+    assert_block_container_incremental_parity(
+      "root HTML block enters list item",
+      "x a\n\n  <b>\nd\n",
+      TestEdit(0, 1, 1),
+      "- a\n\n  <b>\nd\n",
+    ),
+  )
+  ignore(
+    assert_block_container_incremental_parity(
+      "list-item indented code moves to root",
+      "- a\n\n      code\n    x\n",
+      TestEdit(0, 1, 1),
+      "x a\n\n      code\n    x\n",
+    ),
+  )
+  ignore(
+    assert_block_container_incremental_parity(
+      "quoted list-item fenced code moves to blockquote",
+      "> - a\n>\n>   ```\n>   x\n> y\n",
+      TestEdit("> ".length(), 1, 1),
+      "> x a\n>\n>   ```\n>   x\n> y\n",
+    ),
+  )
 }

@@ -16,15 +16,13 @@ fn ContainerState::root() -> ContainerState {
 ///|
 /// Node-local reuse key for nodes whose result depends on inputs outside the
 /// inherited `ContainerState` (opening-line column offsets, indented vs fenced
-/// code-block dispatch, pre-scanned reference definitions, or pre-indexed
-/// inline delimiter plans).
+/// code-block dispatch, or pre-indexed inline delimiter plans).
 #derive(Eq)
 priv enum NodeKey {
   BlockQuote(start_column~ : Int32)
   QuotedList(columns~ : QuoteColumns)
   ListItem(marker_start_column~ : Int32, origin~ : Int32)
   IndentedCodeBlock
-  ReferenceDefinition(end~ : Int32)
   InlineDecisions(len~ : Int32, hash~ : Int32)
 }
 

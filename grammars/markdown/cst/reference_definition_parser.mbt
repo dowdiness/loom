@@ -64,40 +64,35 @@ fn current_line_has_invalid_reference_definition_angle_destination(
 
 ///|
 fn parse_link_reference_definition(ctx : Ctx) -> Unit {
-  guard current_link_reference_definition(ctx) is Some(definition) else {
-    abort("reference-definition parser requires a complete definition")
-  }
   let indented = ctx.peek() is Indentation(_)
   // Lowering reads the node's text by itself, where four columns are code.
   let code_indented = indented && current_token_leading_indent(ctx) > 3
   consume_line_prefix(ctx, code_indented)
-  // The classifier reads past the definition, so an edit behind it can move
-  // its end.
+  // Scan inside `ctx.node` so the classifier's lookahead past the definition
+  // (e.g. a multiline title closing delimiter) is tracked automatically by
+  // `lookahead_len` without needing a separate node key.
   ignore(
-    ctx.node(
-      @syntax.LinkReferenceDefinitionNode,
-      key=ReferenceDefinition(end=definition.end),
-      () => {
-        consume_line_prefix(ctx, indented && !code_indented)
-        let mut consumed = 0
-        while consumed < definition.end {
-          let token_length = ctx.current_text().length()
-          guard token_length > 0 else {
-            abort(
-              "reference-definition parser stopped before its classified end",
-            )
-          }
-          guard consumed + token_length <= definition.end else {
-            abort("reference-definition classifier ended inside a token")
-          }
-          emit_current_token_with_actual_kind(ctx)
-          consumed = consumed + token_length
+    ctx.node(@syntax.LinkReferenceDefinitionNode, () => {
+      guard current_link_reference_definition(ctx) is Some(definition) else {
+        abort("reference-definition parser requires a complete definition")
+      }
+      consume_line_prefix(ctx, indented && !code_indented)
+      let mut consumed = 0
+      while consumed < definition.end {
+        let token_length = ctx.current_text().length()
+        guard token_length > 0 else {
+          abort("reference-definition parser stopped before its classified end")
         }
-        guard consumed == definition.end else {
-          abort("reference-definition parser did not reach its classified end")
+        guard consumed + token_length <= definition.end else {
+          abort("reference-definition classifier ended inside a token")
         }
-      },
-    ),
+        emit_current_token_with_actual_kind(ctx)
+        consumed = consumed + token_length
+      }
+      guard consumed == definition.end else {
+        abort("reference-definition parser did not reach its classified end")
+      }
+    }),
   )
 }
 
