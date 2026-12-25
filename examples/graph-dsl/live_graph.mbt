@@ -144,10 +144,10 @@ pub fn LiveGraph::preview_changes(
   self : LiveGraph,
   changes : @text_change.ChangeSet,
 ) -> EditVerdict {
-  let preview = self.parser.preview_changes(changes) catch {
+  let draft = self.parser.draft_changes(changes) catch {
     @loom.SourceMismatch => return SourceMismatch
   }
-  match self.graph.evaluate(preview) {
+  match (try! self.graph.evaluate(draft)) {
     Accept(model) => Accepted(model.doc)
     Reject(reason) => Rejected(reason)
   }
@@ -161,15 +161,12 @@ pub fn LiveGraph::apply_if_valid(
   self : LiveGraph,
   changes : @text_change.ChangeSet,
 ) -> EditVerdict {
-  match self.preview_changes(changes) {
-    Accepted(_) => {
-      try! self.parser.apply_changes(changes)
-      match self.state() {
-        Current(doc) => Accepted(doc)
-        Rejected(reason~, ..) => Rejected(reason)
-      }
-    }
-    other => other
+  let verdict = self.graph.apply_if_accepted(changes) catch {
+    @loom.SourceMismatch => return SourceMismatch
+  }
+  match verdict {
+    Accept(accepted) => Accepted(accepted.model.doc)
+    Reject(reason) => Rejected(reason)
   }
 }
 

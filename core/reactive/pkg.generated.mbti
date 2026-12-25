@@ -13,6 +13,10 @@ import {
 // Values
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub suberror StaleDraft {
+  StaleDraft(base_revision~ : Int32, current_revision~ : Int32)
+}
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -32,6 +36,16 @@ pub struct Candidate[Model] {
 }
 pub impl[Model] @diagnostic.SourceResolver for Candidate[Model]
 
+type Draft
+pub fn Draft::base_revision(Self) -> Int32
+pub fn Draft::changes(Self) -> @text_change.ChangeSet
+pub fn Draft::commit(Self) -> Unit raise StaleDraft
+pub fn Draft::diagnostics(Self) -> @loom.DiagnosticSet
+pub fn Draft::source(Self) -> String
+pub fn Draft::source_id(Self) -> @diagnostic.SourceId
+pub fn Draft::syntax(Self) -> @seam.SyntaxNode
+pub impl @diagnostic.SourceResolver for Draft
+
 #derive(Eq, @debug.Debug)
 pub(all) enum EditHistory {
   Recorded(ArrayView[@text_change.ChangeSet])
@@ -46,8 +60,9 @@ pub(all) enum EditHistoryLimit {
 pub impl Default for EditHistoryLimit
 
 type LastGood[Model, Reason]
+pub fn[Model, Reason] LastGood::apply_if_accepted(Self[Model, Reason], @text_change.ChangeSet) -> Verdict[AcceptedModel[Model], Reason] raise @loom.SourceMismatch
 pub fn[Model, Reason] LastGood::detach(Self[Model, Reason]) -> Unit
-pub fn[Model, Reason] LastGood::evaluate(Self[Model, Reason], Preview) -> Verdict[Model, Reason]
+pub fn[Model, Reason] LastGood::evaluate(Self[Model, Reason], Draft) -> Verdict[Model, Reason] raise StaleDraft
 pub fn[Model, Reason] LastGood::last_accepted(Self[Model, Reason]) -> AcceptedModel[Model]?
 pub fn[Model, Reason] LastGood::snapshot(Self[Model, Reason]) -> ModelState[Model, Reason]
 pub fn[Model, Reason] LastGood::state(Self[Model, Reason]) -> ModelState[Model, Reason]
@@ -64,9 +79,9 @@ pub fn[T, K] Parser::Parser(String, @loom.Language[T, K], source_id? : @diagnost
 pub fn Parser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn[Ast : Eq] Parser::derive_ast(Self, (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast) -> @cells.Derived[Ast]
 pub fn Parser::diagnostics(Self) -> @cells.Derived[@loom.DiagnosticSet]
+pub fn Parser::draft_changes(Self, @text_change.ChangeSet) -> Draft raise @loom.SourceMismatch
 pub fn Parser::edits_between(Self, from~ : @loom.ParseSnapshot, to~ : @loom.ParseSnapshot) -> EditHistory
 pub fn[Model, Reason] Parser::keep_last_good(Self, (Candidate[Model]) -> Verdict[Model, Reason]) -> LastGood[Model, Reason]
-pub fn Parser::preview_changes(Self, @text_change.ChangeSet) -> Preview raise @loom.SourceMismatch
 pub fn Parser::replace_source(Self, String) -> Unit
 pub fn Parser::runtime(Self) -> @cells.Runtime
 pub fn Parser::snapshot(Self) -> @loom.ParseSnapshot
@@ -75,13 +90,6 @@ pub fn Parser::source_id(Self) -> @diagnostic.SourceId
 pub fn Parser::state(Self) -> @cells.Derived[@loom.ParseSnapshot]
 pub fn Parser::syntax_tree(Self) -> @cells.Derived[@seam.SyntaxNode]
 pub fn[T : Eq] Parser::view(Self, (@seam.SyntaxNode) -> T, label? : String) -> SyntaxView[T]
-
-pub struct Preview {
-  parse : @loom.ParsePreview
-  changes : @text_change.ChangeSet
-  // private fields
-}
-pub impl @diagnostic.SourceResolver for Preview
 
 type SyntaxView[T]
 pub fn[T] SyntaxView::detach(Self[T]) -> Unit

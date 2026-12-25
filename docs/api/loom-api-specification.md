@@ -493,10 +493,33 @@ pub fn[Model, Reason] LastGood::last_accepted(
 pub fn[Model, Reason] LastGood::snapshot(
   self : LastGood[Model, Reason],
 ) -> ModelState[Model, Reason]
+#derive(Eq, @debug.Debug)
+pub suberror StaleDraft {
+  StaleDraft(base_revision~ : Int32, current_revision~ : Int32)
+}
+
+pub struct Draft { /* private */ }
+pub fn Parser::draft_changes(
+  self : Parser,
+  changes : @text_change.ChangeSet,
+) -> Draft raise @loom.SourceMismatch
+pub fn Draft::source_id(self : Draft) -> @diagnostic.SourceId
+pub fn Draft::source(self : Draft) -> String
+pub fn Draft::syntax(self : Draft) -> @seam.SyntaxNode
+pub fn Draft::diagnostics(self : Draft) -> @loom.DiagnosticSet
+pub fn Draft::changes(self : Draft) -> @text_change.ChangeSet
+pub fn Draft::base_revision(self : Draft) -> Int32
+pub impl @diagnostic.SourceResolver for Draft
+pub fn Draft::commit(self : Draft) -> Unit raise StaleDraft
+
 pub fn[Model, Reason] LastGood::evaluate(
   self : LastGood[Model, Reason],
-  preview : Preview,
-) -> Verdict[Model, Reason]
+  draft : Draft,
+) -> Verdict[Model, Reason] raise StaleDraft
+pub fn[Model, Reason] LastGood::apply_if_accepted(
+  self : LastGood[Model, Reason],
+  changes : @text_change.ChangeSet,
+) -> Verdict[AcceptedModel[Model], Reason] raise @loom.SourceMismatch
 pub fn[Model, Reason] LastGood::detach(self : LastGood[Model, Reason]) -> Unit
 ```
 

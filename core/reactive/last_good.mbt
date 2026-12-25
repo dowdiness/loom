@@ -65,7 +65,7 @@ pub(all) enum EditHistory {
 
 ///|
 /// Everything an analyzer needs to judge one parsed source (committed or
-/// previewed) without depending on parser revisions or reuse telemetry.
+/// drafted) without depending on parser revisions or reuse telemetry.
 #derive(Eq, @debug.Debug)
 pub struct Candidate[Model] {
   source_id : @diagnostic.SourceId
@@ -93,7 +93,7 @@ pub impl[Model] @diagnostic.SourceResolver for Candidate[Model] with fn resolve_
 /// candidate with a reason. Keep it pure with respect to external state: do not
 /// mutate `candidate.last_accepted` or capture mutable counters/ID generators
 /// outside `Model` (carry them inside `Model` so discarded
-/// `LastGood::evaluate` previews cannot affect future commits), and do not
+/// `LastGood::evaluate` drafts cannot affect future commits), and do not
 /// edit, attach to or detach from the parser that is settling it.
 pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
 
@@ -306,11 +306,11 @@ priv struct HandleRegistration {
 /// Keep the last model `analyze` accepts for this parser's source.
 ///
 /// `analyze` runs immediately on the current snapshot and then once for every
-/// `apply_changes` or `replace_source`, in attachment order, before the new
-/// snapshot is published to reactive cells in one batch. Attaching the first
-/// handle starts recording edit history according to the parser's
-/// `EditHistoryLimit`, shared by all attached handles. Aborts when called while
-/// this parser is updating.
+/// `apply_changes`, `Draft::commit`, `apply_if_accepted`, or `replace_source`,
+/// in attachment order, before the new snapshot is published to reactive cells
+/// in one batch. Attaching the first handle starts recording edit history
+/// according to the parser's `EditHistoryLimit`, shared by all attached
+/// handles. Aborts when called while this parser is updating.
 pub fn[Model, Reason] Parser::keep_last_good(
   self : Parser,
   analyze : Analyzer[Model, Reason],
@@ -389,6 +389,18 @@ fn[Model, Reason] LastGood::try_freeze_detaching(
 }
 
 ///|
+fn[Model, Reason] verdict_to_state(
+  verdict : Verdict[Model, Reason],
+  snapshot : @loom.ParseSnapshot,
+  last_accepted~ : AcceptedModel[Model]?,
+) -> ModelState[Model, Reason] {
+  match verdict {
+    Accept(model) => Accepted({ model, snapshot, })
+    Reject(reason) => Rejected(reason~, snapshot~, last_accepted~)
+  }
+}
+
+///|
 /// Run the analyzer on one committed snapshot and turn its verdict into a state.
 fn[Model, Reason] judge(
   analyze : Analyzer[Model, Reason],
@@ -396,18 +408,44 @@ fn[Model, Reason] judge(
   last_accepted~ : AcceptedModel[Model]?,
   edits~ : EditHistory,
 ) -> ModelState[Model, Reason] {
-  match
-    analyze({
-      source_id: snapshot.source_id,
-      source: snapshot.source,
-      syntax: snapshot.syntax,
-      diagnostics: snapshot.diagnostics,
-      last_accepted,
-      edits,
-    }) {
-    Accept(model) => Accepted({ model, snapshot, })
-    Reject(reason) => Rejected(reason~, snapshot~, last_accepted~)
+  let verdict = analyze({
+    source_id: snapshot.source_id,
+    source: snapshot.source,
+    syntax: snapshot.syntax,
+    diagnostics: snapshot.diagnostics,
+    last_accepted,
+    edits,
+  })
+  verdict_to_state(verdict, snapshot, last_accepted~)
+}
+
+///|
+/// Evaluate an isolated `ParsePreview` against a handle's current baseline.
+fn[Model, Reason] evaluate_parse(
+  analyze : Analyzer[Model, Reason],
+  parser : Parser,
+  parse : @loom.ParsePreview,
+  changes : @text_change.ChangeSet,
+  committed_revision~ : Int32,
+  last_accepted~ : AcceptedModel[Model]?,
+) -> Verdict[Model, Reason] {
+  let edits = match last_accepted {
+    Some(accepted) =>
+      parser.edit_log.between_with_pending(
+        from=accepted.snapshot.revision,
+        to=committed_revision,
+        changes,
+      )
+    None => Recorded([])
   }
+  analyze({
+    source_id: parse.source_id,
+    source: parse.source,
+    syntax: parse.syntax,
+    diagnostics: parse.diagnostics,
+    last_accepted,
+    edits,
+  })
 }
 
 ///|
@@ -476,52 +514,114 @@ pub fn[Model, Reason] LastGood::snapshot(
 }
 
 ///|
-/// Evaluate a `Preview` against this handle's current baseline without
-/// mutating committed parser state, `state()`, `last_accepted`, edit history,
-/// or reactive observers.
+/// Evaluate a `Draft` against this handle's current baseline without mutating
+/// committed parser state, `state()`, `last_accepted`, edit history, or
+/// reactive observers.
 ///
-/// Multiple `LastGood` handles attached to the same `Parser` can
-/// evaluate the same `Preview` without re-parsing.
+/// Multiple `LastGood` handles attached to the same `Parser` can evaluate the
+/// same `Draft` without re-parsing, and their verdicts are memoized on the
+/// `Draft` so `Draft::commit` does not re-run their analyzers.
 ///
-/// Aborts if this handle has been detached, if `preview` belongs to a
-/// different parser, if the parser has advanced since `preview` was created,
-/// or while the parser is updating.
+/// Raises `StaleDraft` if the parser has advanced since `draft` was created.
+/// Aborts if this handle has been detached, if `draft` belongs to a different
+/// parser, or while the parser is updating.
 pub fn[Model, Reason] LastGood::evaluate(
   self : LastGood[Model, Reason],
-  preview : Preview,
-) -> Verdict[Model, Reason] {
+  draft : Draft,
+) -> Verdict[Model, Reason] raise StaleDraft {
   guard self.lifecycle is Attached(active) else {
     abort("LastGood::evaluate was called after LastGood::detach")
   }
   let parser = active.channel.parser
-  guard physical_equal(parser, preview.parser) else {
-    abort("LastGood::evaluate received a Preview from a different Parser")
+  guard physical_equal(parser, draft.parser) else {
+    abort("LastGood::evaluate received a Draft from a different Parser")
   }
   parser.with_update_guard("LastGood::evaluate", () => {
     let committed = parser.parser.snapshot()
-    guard committed.revision == preview.parse.base_revision else {
-      abort(
-        "LastGood::evaluate received a stale Preview (base revision \{preview.parse.base_revision}, current revision \{committed.revision})",
+    guard committed.revision == draft.parse.base_revision else {
+      raise StaleDraft(
+        base_revision=draft.parse.base_revision,
+        current_revision=committed.revision,
       )
     }
     let last_accepted = active.channel.publication.settled_state.last_accepted()
-    let edits = match last_accepted {
-      Some(accepted) =>
-        parser.edit_log.between_with_pending(
-          from=accepted.snapshot.revision,
-          to=committed.revision,
-          preview.changes,
+    let verdict = evaluate_parse(
+      active.analyze,
+      parser,
+      draft.parse,
+      draft.changes,
+      committed_revision=committed.revision,
+      last_accepted~,
+    )
+    draft.evaluated.set(active.token, snapshot => {
+      let next = verdict_to_state(verdict, snapshot, last_accepted~)
+      () => {
+        active.channel.publication.record_edit(
+          next,
+          snapshot_revision=snapshot.revision,
+          committed_revision=parser.snapshot_input.peek().revision,
         )
-      None => Recorded([])
-    }
-    (active.analyze)({
-      source_id: preview.parse.source_id,
-      source: preview.parse.source,
-      syntax: preview.parse.syntax,
-      diagnostics: preview.parse.diagnostics,
-      last_accepted,
-      edits,
+      }
     })
+    verdict
+  })
+}
+
+///|
+/// Synchronously evaluate `changes` against this handle and commit atomically
+/// only if `self`'s analyzer returns `Accept`.
+///
+/// Gating is solely on `self`: on `Accept`, commits the edit and settles all
+/// attached `LastGood` handles in attachment order in one reactive batch
+/// without re-running `self`'s analyzer (other handles that reject the new
+/// revision transition to `Rejected` and retain their own `last_accepted`).
+/// On `Reject`, leaves committed source, edit history, reactive cells, and all
+/// handles untouched.
+///
+/// Raises `@loom.SourceMismatch` when `changes` does not match the current
+/// source. Aborts if this handle has been detached or while the parser is
+/// updating.
+pub fn[Model, Reason] LastGood::apply_if_accepted(
+  self : LastGood[Model, Reason],
+  changes : @text_change.ChangeSet,
+) -> Verdict[AcceptedModel[Model], Reason] raise @loom.SourceMismatch {
+  guard self.lifecycle is Attached(active) else {
+    abort("LastGood::apply_if_accepted was called after LastGood::detach")
+  }
+  let parser = active.channel.parser
+  parser.with_update_guard("LastGood::apply_if_accepted", () => {
+    let committed = parser.parser.snapshot()
+    let parse = parser.parser.preview_changes(changes)
+    let last_accepted = active.channel.publication.settled_state.last_accepted()
+    match
+      evaluate_parse(
+        active.analyze,
+        parser,
+        parse,
+        changes,
+        committed_revision=committed.revision,
+        last_accepted~,
+      ) {
+      Reject(reason) => Reject(reason)
+      Accept(model) => {
+        let next = try! parser.parser.apply_changes(changes)
+        parser.edit_log.record(changes, from_revision=committed.revision)
+        let accepted : AcceptedModel[Model] = { model, snapshot: next, }
+        let cached : Map[Int32, (@loom.ParseSnapshot) -> () -> Unit] = Map([])
+        cached.set(active.token, snapshot => {
+          let next_state = ModelState::Accepted({ model, snapshot, })
+          () => {
+            active.channel.publication.record_edit(
+              next_state,
+              snapshot_revision=snapshot.revision,
+              committed_revision=parser.snapshot_input.peek().revision,
+            )
+          }
+        })
+        parser.settle_and_publish(next, cached~)
+        Accept(accepted)
+      }
+    }
   })
 }
 
@@ -578,8 +678,18 @@ fn Parser::compact_edit_log(self : Parser) -> Unit {
 fn Parser::settle_and_publish(
   self : Parser,
   next : @loom.ParseSnapshot,
+  cached? : Map[Int32, (@loom.ParseSnapshot) -> () -> Unit],
 ) -> Unit {
-  let commit_steps = self.handles.map(handle => (handle.prepare)(self, next))
+  let commit_steps = self.handles.map(handle => {
+    match cached {
+      Some(map) =>
+        match map.get(handle.token) {
+          Some(prepare_cached) => prepare_cached(next)
+          None => (handle.prepare)(self, next)
+        }
+      None => (handle.prepare)(self, next)
+    }
+  })
   for commit in commit_steps {
     commit()
   }

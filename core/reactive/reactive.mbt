@@ -15,25 +15,91 @@ pub fn Parser::edits_between(
 }
 
 ///|
-/// An isolated speculative parse produced by `Parser::preview_changes`.
-///
-/// Parses the candidate `ChangeSet` once so any number of attached `LastGood`
-/// handles can evaluate the same candidate via `LastGood::evaluate` without
-/// re-parsing, and cannot be passed to committed-history APIs such as
-/// `Parser::edits_between`.
-pub struct Preview {
-  priv parser : Parser
-  parse : @loom.ParsePreview
-  changes : @text_change.ChangeSet
+/// Error raised when evaluating or committing a `Draft` after its owning
+/// `Parser` has advanced past `base_revision` (including double-commit).
+#derive(Eq, @debug.Debug)
+pub suberror StaleDraft {
+  StaleDraft(base_revision~ : Int32, current_revision~ : Int32)
 }
 
 ///|
-/// Resolve the source owned by this preview.
-pub impl @diagnostic.SourceResolver for Preview with fn resolve_source(
+/// An uncommitted staged edit handle bound to its owning `Parser`.
+///
+/// Parses the candidate `ChangeSet` once so any number of attached `LastGood`
+/// handles can evaluate it via `LastGood::evaluate` without re-parsing, and
+/// cannot be passed to committed-history APIs such as `Parser::edits_between`.
+/// Evaluated handle verdicts are memoized on the `Draft` and reused if
+/// `Draft::commit` is called while the parser is still at `base_revision`.
+/// Discarding a `Draft` leaves committed parser state, edit history, and
+/// reactive cells untouched.
+struct Draft {
+  parser : Parser
+  parse : @loom.ParsePreview
+  changes : @text_change.ChangeSet
+  evaluated : Map[Int32, (@loom.ParseSnapshot) -> () -> Unit]
+}
+
+///|
+pub fn Draft::source_id(self : Draft) -> @diagnostic.SourceId {
+  self.parse.source_id
+}
+
+///|
+pub fn Draft::source(self : Draft) -> String {
+  self.parse.source
+}
+
+///|
+pub fn Draft::syntax(self : Draft) -> @seam.SyntaxNode {
+  self.parse.syntax
+}
+
+///|
+pub fn Draft::diagnostics(self : Draft) -> @loom.DiagnosticSet {
+  self.parse.diagnostics
+}
+
+///|
+pub fn Draft::changes(self : Draft) -> @text_change.ChangeSet {
+  self.changes
+}
+
+///|
+pub fn Draft::base_revision(self : Draft) -> Int32 {
+  self.parse.base_revision
+}
+
+///|
+/// Resolve the source owned by this draft.
+pub impl @diagnostic.SourceResolver for Draft with fn resolve_source(
   self,
   source_id,
 ) {
   @diagnostic.SourceResolver::resolve_source(self.parse, source_id)
+}
+
+///|
+/// Commit this staged `Draft` to its owning `Parser`, recording edit history,
+/// settling every attached `LastGood` handle (reusing verdicts already
+/// evaluated on this `Draft`), and publishing the new snapshot in one batch.
+///
+/// Raises `StaleDraft` if the parser has advanced since `draft_changes`
+/// (including if this `Draft` was already committed). Aborts when called while
+/// the parser is updating.
+pub fn Draft::commit(self : Draft) -> Unit raise StaleDraft {
+  let parser = self.parser
+  parser.with_update_guard("Draft::commit", () => {
+    let committed = parser.parser.snapshot()
+    guard committed.revision == self.parse.base_revision else {
+      raise StaleDraft(
+        base_revision=self.parse.base_revision,
+        current_revision=committed.revision,
+      )
+    }
+    let next = try! parser.parser.apply_changes(self.changes)
+    parser.edit_log.record(self.changes, from_revision=committed.revision)
+    parser.settle_and_publish(next, cached=self.evaluated)
+  })
 }
 
 ///|
@@ -50,7 +116,7 @@ struct Parser {
   /// Attached `LastGood` handles, settled in attachment order on every edit.
   mut handles : Array[HandleRegistration]
   mut next_handle_token : Int32
-  /// True while an edit, preview, or attachment is parsing, running analyzers
+  /// True while an edit, draft, or attachment is parsing, running analyzers
   /// or publishing; re-entering the parser then is a programming error.
   mut updating : Bool
 }
@@ -209,22 +275,23 @@ pub fn Parser::apply_changes(
 }
 
 ///|
-/// Parse `changes` against the current source without recording edit history,
+/// Stage `changes` against the current source without recording edit history,
 /// settling `LastGood` handles, or publishing to reactive cells.
 ///
-/// Pass the returned `Preview` to `LastGood::evaluate` on any attached handle
-/// to evaluate semantic models against the same parsed candidate without
-/// re-parsing.
+/// Pass the returned `Draft` to `LastGood::evaluate` on any attached handle to
+/// evaluate semantic models against the same parsed candidate without
+/// re-parsing, then call `Draft::commit` to apply it or discard it with zero
+/// side effects.
 ///
 /// Raises `@loom.SourceMismatch` when `changes` does not match the current
 /// source. Aborts when called while this parser is updating.
-pub fn Parser::preview_changes(
+pub fn Parser::draft_changes(
   self : Parser,
   changes : @text_change.ChangeSet,
-) -> Preview raise @loom.SourceMismatch {
-  self.with_update_guard("Parser::preview_changes", () => {
+) -> Draft raise @loom.SourceMismatch {
+  self.with_update_guard("Parser::draft_changes", () => {
     let parse = self.parser.preview_changes(changes)
-    { parser: self, parse, changes, }
+    { parser: self, parse, changes, evaluated: Map([]), }
   })
 }
 
