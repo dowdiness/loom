@@ -1,8 +1,5 @@
 ///|
-fn line_at_offset_is_thematic_break(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  offset : Int32,
-) -> Bool {
+fn line_at_offset_is_thematic_break(ctx : Ctx, offset : Int32) -> Bool {
   let line = StringBuilder()
   for i = offset {
     match ctx.peek_ahead(i) {
@@ -15,11 +12,4 @@ fn line_at_offset_is_thematic_break(
     }
     continue i + 1
   }
-}
-
-///|
-fn next_unquoted_line_is_thematic_break(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Bool {
-  line_at_offset_is_thematic_break(ctx, 1)
 }

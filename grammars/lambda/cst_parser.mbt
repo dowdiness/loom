@@ -1,3 +1,6 @@
+///|
+type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]
+
 // Recursive descent CST parser for Lambda Calculus on MoonBit 1.0 loom API.
 
 // ─── Grammar helpers ──────────────────────────────────────────────────────────
@@ -37,9 +40,7 @@ fn token_starts_application_atom(token : @token.Token) -> Bool {
 
 ///|
 /// Consume consecutive Newline tokens, emitting each into the CST.
-fn consume_newline_tokens(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Int32 {
+fn consume_newline_tokens(ctx : Ctx) -> Int32 {
   for count = 0 {
     guard ctx.peek() == @token.Newline else { break count }
     ctx.bump(@syntax.NewlineToken)
@@ -49,9 +50,7 @@ fn consume_newline_tokens(
 
 ///|
 /// Consume Newline and Semicolon tokens as block delimiters.
-fn consume_delimiters(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Int32 {
+fn consume_delimiters(ctx : Ctx) -> Int32 {
   let mut count = 0
   while true {
     match ctx.peek() {
@@ -65,41 +64,32 @@ fn consume_delimiters(
 }
 
 ///|
-fn consume_soft_newlines_if(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  pred : (@token.Token) -> Bool,
-) -> Unit {
+fn consume_soft_newlines_if(ctx : Ctx, pred : (@token.Token) -> Bool) -> Unit {
   if pred(ctx.peek_past(t => t == @token.Newline)) {
     ctx.bump_while(t => t == @token.Newline, as_=@syntax.NewlineToken)
   }
 }
 
 ///|
-fn consume_soft_newlines_before_expression(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn consume_soft_newlines_before_expression(ctx : Ctx) -> Unit {
   consume_soft_newlines_if(ctx, token_starts_expression)
 }
 
 ///|
 fn consume_soft_newlines_before_expected(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   expected : @token.Token,
 ) -> Unit {
   consume_soft_newlines_if(ctx, t => t == expected)
 }
 
 ///|
-fn consume_soft_newlines_before_binary_operator(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn consume_soft_newlines_before_binary_operator(ctx : Ctx) -> Unit {
   consume_soft_newlines_if(ctx, token_is_binary_operator)
 }
 
 ///|
-fn consume_soft_newlines_before_application_atom(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn consume_soft_newlines_before_application_atom(ctx : Ctx) -> Unit {
   consume_soft_newlines_if(ctx, token_starts_application_atom)
 }
 
@@ -107,7 +97,7 @@ fn consume_soft_newlines_before_application_atom(
 /// Expect a specific token, consuming optional soft newlines before it.
 /// Returns true when the token was consumed, false when recovery fired.
 fn lambda_expect(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   expected : @token.Token,
   kind : @syntax.SyntaxKind,
 ) -> Bool {
@@ -149,9 +139,7 @@ fn lambda_expect(
 
 ///|
 /// Skip malformed paren payload while preserving parent-level sync tokens.
-fn skip_until_paren_close_or_sync(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Int32 {
+fn skip_until_paren_close_or_sync(ctx : Ctx) -> Int32 {
   let mut paren_depth = 0
   let mut brace_depth = 0
   let mut skipped = 0
@@ -196,15 +184,13 @@ fn skip_until_paren_close_or_sync(
 // ─── Grammar (entry point + rules) ───────────────────────────────────────────
 
 ///|
-fn parse_expression(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_expression(ctx : Ctx) -> Unit {
   parse_expression_with_mode(ctx, true)
 }
 
 ///|
 fn parse_expression_with_mode(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   allow_newline_application : Bool,
 ) -> Unit {
   consume_soft_newlines_before_expression(ctx)
@@ -213,7 +199,7 @@ fn parse_expression_with_mode(
 
 ///|
 fn parse_binary_op(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   allow_newline_application : Bool,
 ) -> @loom.CompletedMarker {
   let lhs = parse_application(ctx, allow_newline_application)
@@ -244,7 +230,7 @@ fn parse_binary_op(
 
 ///|
 fn parse_application(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   allow_newline_application : Bool,
 ) -> @loom.CompletedMarker {
   if allow_newline_application {
@@ -288,9 +274,7 @@ fn token_starts_definition(token : @token.Token) -> Bool {
 }
 
 ///|
-fn parse_definition_item(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_definition_item(ctx : Ctx) -> Unit {
   match ctx.peek() {
     @token.Fn => parse_fn_item(ctx)
     @token.Let => parse_let_item(ctx)
@@ -300,9 +284,7 @@ fn parse_definition_item(
 
 ///|
 /// Parse block expression: { ((FnDef | LetDef) (Newline|;))* Expression? }
-pub fn parse_block_expr(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> @loom.CompletedMarker {
+pub fn parse_block_expr(ctx : Ctx) -> @loom.CompletedMarker {
   ctx.node(@syntax.BlockExpr, fn() {
     ctx.bump(@syntax.LBraceToken) // {
     let _ = consume_delimiters(ctx)
@@ -328,10 +310,7 @@ pub fn parse_block_expr(
 }
 
 ///|
-fn token_after_soft_newlines(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  start_index : Int32,
-) -> @token.Token? {
+fn token_after_soft_newlines(ctx : Ctx, start_index : Int32) -> @token.Token? {
   for index = start_index {
     match ctx.peek_ahead(index) {
       @token.EOF => break None
@@ -342,9 +321,7 @@ fn token_after_soft_newlines(
 }
 
 ///|
-fn token_after_matching_right_paren(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> @token.Token? {
+fn token_after_matching_right_paren(ctx : Ctx) -> @token.Token? {
   for index = 1, paren_depth = 0 {
     match ctx.peek_ahead(index) {
       @token.EOF => break None
@@ -361,9 +338,7 @@ fn token_after_matching_right_paren(
 }
 
 ///|
-fn left_paren_starts_arrow_lambda(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Bool {
+fn left_paren_starts_arrow_lambda(ctx : Ctx) -> Bool {
   match token_after_matching_right_paren(ctx) {
     Some(@token.FatArrow) => true
     _ => false
@@ -372,7 +347,7 @@ fn left_paren_starts_arrow_lambda(
 
 ///|
 fn parse_arrow_lambda(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   allow_newline_application : Bool,
 ) -> @loom.CompletedMarker {
   ctx.recover(@syntax.LambdaExpr, sync_at=@token.is_sync_point, () => {
@@ -390,7 +365,7 @@ fn parse_arrow_lambda(
 
 ///|
 fn parse_atom(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   allow_newline_application : Bool,
 ) -> @loom.CompletedMarker {
   match ctx.peek() {
@@ -459,10 +434,7 @@ fn parse_atom(
 // ─── Lambda grammar ((FnDef | LetDef)* Expression?) ───────────────────────────
 
 ///|
-fn parse_param_list(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  allow_empty~ : Bool,
-) -> Int32 {
+fn parse_param_list(ctx : Ctx, allow_empty~ : Bool) -> Int32 {
   let mut count = 0
   ignore(
     ctx.node(@syntax.ParamList, fn() {
@@ -512,9 +484,7 @@ fn parse_param_list(
 }
 
 ///|
-fn parse_let_item(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_let_item(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.LetDef, fn() {
       ctx.bump(@syntax.LetKeyword)
@@ -537,9 +507,7 @@ fn parse_let_item(
 }
 
 ///|
-fn parse_fn_item(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_fn_item(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.LetDef, fn() {
       ctx.bump(@syntax.FnKeyword)
@@ -569,9 +537,7 @@ fn parse_fn_item(
 
 ///|
 /// Entry point for lambda grammar: (FnDef | LetDef)* Expression?
-fn parse_lambda_root(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_lambda_root(ctx : Ctx) -> Unit {
   let _ = consume_newline_tokens(ctx)
   while token_starts_definition(ctx.peek()) {
     parse_definition_item(ctx)
@@ -602,9 +568,7 @@ fn parse_lambda_root(
 }
 
 ///|
-fn parse_type(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_type(ctx : Ctx) -> Unit {
   match ctx.peek() {
     @token.LeftParen =>
       if token_after_matching_right_paren(ctx) == Some(@token.Arrow) {
@@ -641,9 +605,7 @@ fn parse_type(
 }
 
 ///|
-fn parse_atom_type(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> @loom.CompletedMarker {
+fn parse_atom_type(ctx : Ctx) -> @loom.CompletedMarker {
   match ctx.peek() {
     @token.Identifier => {
       let text = ctx.current_text().to_owned()
@@ -668,9 +630,7 @@ fn parse_atom_type(
 }
 
 ///|
-fn parse_type_annotation(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_type_annotation(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.TypeAnnot, fn() {
       ctx.bump(@syntax.ColonToken)

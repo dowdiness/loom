@@ -121,7 +121,7 @@ test "CommonMark list regressions: structural first children keep continuation" 
       39406, "- a\n\n  [ref]: /url\n\n  [x][ref]\n", "<ul>\n<li>\n<p>a</p>\n<p><a href=\"/url\">x</a></p>\n</li>\n</ul>\n",
     ),
     (
-      39407, "- a\n\n  >\n\n  b\n", "<ul>\n<li>a</li>\n</ul>\n<blockquote>\n</blockquote>\n<p>b</p>\n",
+      39407, "- a\n\n  >\n\n  b\n", "<ul>\n<li>\n<p>a</p>\n<blockquote>\n</blockquote>\n<p>b</p>\n</li>\n</ul>\n",
     ),
   ]
   for case in cases {

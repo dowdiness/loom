@@ -780,14 +780,14 @@ fn lex_line_start_chunk(
         }
       Some('<') =>
         match classify_html_block_opening_at(reader, probe) {
-          Some(Type6) if after_list => {
+          Some(Type6 | Type7 as kind) if after_list => {
             emit_padding()
             return emit_html_block_open_line(
               input,
               probe,
               line_end,
               break_end,
-              Type6,
+              kind,
               emit,
               defer_type6_body=true,
             )
@@ -937,23 +937,24 @@ fn lex_quoted_code_block_chunk(
   match quoted_code_prefix_end(input, pos, quote_indents) {
     None => lex_line_start_chunk(input, pos, emit)
     Some(prefix_end) => {
+      // One token per marker, as on any other line: a marker may belong to
+      // another container than the one before it.
       let mut cur = pos
-      if cur < input.length() &&
-        (input.unsafe_get(cur) == ' ' || input.unsafe_get(cur) == '\t') {
-        let (indent_end, _) = @line_metrics.leading_indent_end_offset_and_column(
+      while cur < prefix_end {
+        let (marker, _) = @line_metrics.leading_indent_end_offset_and_column(
           input, cur, 0,
         )
-        if indent_end > cur {
+        if marker > cur {
           emit.token(
-            Indentation(detach_lexeme_slice(input, cur, indent_end)),
-            len=indent_end - cur,
+            Indentation(detach_lexeme_slice(input, cur, marker)),
+            len=marker - cur,
           )
-          cur = indent_end
         }
-      }
-      if prefix_end > cur {
-        emit.token(BlockQuoteMarker, len=prefix_end - cur)
-        cur = prefix_end
+        let padded = marker + 1 < prefix_end &&
+          input.unsafe_get(marker + 1) is (' ' | '\t')
+        let len = if padded { 2 } else { 1 }
+        emit.token(BlockQuoteMarker, len~)
+        cur = marker + len
       }
       lex_code_block_body_line(
         input, cur, fence_len, fence_character, opening_indent, mode, emit,

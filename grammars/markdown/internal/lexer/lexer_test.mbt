@@ -244,6 +244,12 @@ test "lexer: indented thematic break preserves indentation token" {
 }
 
 ///|
+test "lexer: type 7 HTML opens a block after a list marker" {
+  let tokens = @lexer.tokenize("- <b>\n")
+  inspect(@debug.to_string(tokens[1].token), content="HtmlBlockOpen(\"<b>\")")
+}
+
+///|
 test "lexer: three-space-prefixed closing fence closes code block" {
   let tokens = @lexer.tokenize("   ```\ncode\n   ```\n")
   inspect(@debug.to_string(tokens[5].token), content="CodeFenceClose")
@@ -272,4 +278,11 @@ test "lexer: inline backtick runs are maximal and escaped runs remain visible" {
   let escaped = @lexer.tokenize("\\`literal\n")
   inspect(escaped[0].len, content="1")
   inspect(@debug.to_string(escaped[1].token), content="Backtick")
+}
+
+///|
+test "lines of a quoted fence have one token per quote marker" {
+  let tokens = @lexer.tokenize("> - > ```\n>   > a\n")
+  let kinds = tokens.map(info => @debug.to_string(info.token))
+  assert_eq(kinds.filter(kind => kind == "BlockQuoteMarker").length(), 4)
 }

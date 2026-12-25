@@ -1,13 +1,13 @@
+///|
+type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]
+
 // Recursive descent parser for simplified JSX with streaming-prefix error recovery.
 
 ///|
 const MAX_DEPTH : Int32 = 512
 
 ///|
-fn skip_until_progress(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  stop : (@token.Token) -> Bool,
-) -> Unit {
+fn skip_until_progress(ctx : Ctx, stop : (@token.Token) -> Bool) -> Unit {
   if !ctx.at_eof() && stop(ctx.peek()) {
     ctx.bump_as_error()
   }
@@ -15,16 +15,12 @@ fn skip_until_progress(
 }
 
 ///|
-fn at_close_tag(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Bool {
+fn at_close_tag(ctx : Ctx) -> Bool {
   ctx.peek() is @token.OpenTagStart && ctx.peek_ahead(1) is @token.Slash
 }
 
 ///|
-fn peek_close_tag_name(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> String? {
+fn peek_close_tag_name(ctx : Ctx) -> String? {
   ctx.lookahead(() => {
     ctx.bump(@syntax.OpenTagStartToken)
     ctx.bump(@syntax.SlashToken)
@@ -37,10 +33,7 @@ fn peek_close_tag_name(
 }
 
 ///|
-fn emit_close_tag(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  tag_name : String,
-) -> Unit {
+fn emit_close_tag(ctx : Ctx, tag_name : String) -> Unit {
   ctx.bump(@syntax.OpenTagStartToken)
   ctx.bump(@syntax.SlashToken)
   if ctx.peek() is @token.TagName {
@@ -53,16 +46,12 @@ fn emit_close_tag(
 }
 
 ///|
-fn parse_text_leaf(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_text_leaf(ctx : Ctx) -> Unit {
   let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump(@syntax.TextToken))
 }
 
 ///|
-fn parse_expr_span(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_expr_span(ctx : Ctx) -> Unit {
   let _ = ctx.node(@syntax.ExprSpanNode, fn() {
     ctx.bump(@syntax.BraceOpenToken)
     while true {
@@ -86,9 +75,7 @@ fn parse_expr_span(
 }
 
 ///|
-fn parse_attribute(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_attribute(ctx : Ctx) -> Unit {
   let _ = ctx.node(@syntax.AttrNode, fn() {
     ctx.bump(@syntax.AttrNameToken)
     if ctx.peek() is @token.Eq {
@@ -107,10 +94,7 @@ fn parse_attribute(
 }
 
 ///|
-fn parse_element(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  depth~ : Int32,
-) -> Unit {
+fn parse_element(ctx : Ctx, depth~ : Int32) -> Unit {
   if depth > MAX_DEPTH {
     ctx.error_at_current("Maximum JSX nesting depth exceeded")
     skip_until_progress(ctx, @token.is_sync_point)
@@ -152,11 +136,7 @@ fn parse_element(
 }
 
 ///|
-fn parse_content(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  tag_name : String,
-  depth~ : Int32,
-) -> Unit {
+fn parse_content(ctx : Ctx, tag_name : String, depth~ : Int32) -> Unit {
   while !ctx.at_eof() {
     if at_close_tag(ctx) {
       match peek_close_tag_name(ctx) {
@@ -203,10 +183,7 @@ fn parse_content(
 }
 
 ///|
-fn parse_fragment(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  depth~ : Int32,
-) -> Unit {
+fn parse_fragment(ctx : Ctx, depth~ : Int32) -> Unit {
   if depth > MAX_DEPTH {
     ctx.error_at_current("Maximum JSX nesting depth exceeded")
     skip_until_progress(ctx, @token.is_sync_point)
@@ -219,10 +196,7 @@ fn parse_fragment(
 }
 
 ///|
-fn parse_fragment_content(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-  depth~ : Int32,
-) -> Unit {
+fn parse_fragment_content(ctx : Ctx, depth~ : Int32) -> Unit {
   while !ctx.at_eof() {
     if at_close_tag(ctx) {
       let got = match peek_close_tag_name(ctx) {
@@ -252,9 +226,7 @@ fn parse_fragment_content(
 }
 
 ///|
-fn parse_jsx_root(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_jsx_root(ctx : Ctx) -> Unit {
   if ctx.at_eof() {
     ctx.error_at_current("Empty JSX input")
     ctx.insert_empty(@syntax.ErrorToken)

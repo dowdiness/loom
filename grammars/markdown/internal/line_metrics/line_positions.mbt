@@ -264,18 +264,6 @@ pub fn line_starts_with_block_quote_marker(input : String, pos : Int32) -> Bool 
 }
 
 ///|
-/// Count the number of `>` block quote markers in a prefix slice.
-pub fn quote_marker_count(prefix : StringView) -> Int32 {
-  let mut depth = 0
-  for offset = 0; offset < prefix.length(); offset = offset + 1 {
-    if prefix.unsafe_get(offset) == '>' {
-      depth += 1
-    }
-  }
-  depth
-}
-
-///|
 /// True when `text` ends with an odd-length contiguous run of backslashes.
 pub fn text_ends_with_odd_backslashes(text : StringView) -> Bool {
   let mut count = 0

@@ -135,47 +135,20 @@ fn canonical_semantic(ir : Node) -> CanonicalSemantic? {
 
 ///|
 fn first_canonical_opaque(ir : Node) -> (CanonicalOpaqueKind, Origin?)? {
-  match ir.node {
-    Raw(_, _) => return Some((CanonicalOpaqueKind::Raw, Some(ir.origin)))
-    Recovered(_, _) =>
-      return Some((CanonicalOpaqueKind::Recovered, Some(ir.origin)))
-    Unsupported(_) =>
-      return Some((CanonicalOpaqueKind::Unsupported, Some(ir.origin)))
-    _ => ()
-  }
-  match ir.node {
-    Document(children)
-    | Heading(_, children, _)
-    | Paragraph(children, _)
-    | BlockQuote(children)
-    | UnorderedList(children, _, _)
-    | OrderedList(children, _, _)
-    | ListItem(children, _, _, _, _)
-    | OrderedListItem(children, _, _, _, _)
-    | Bold(children, _)
-    | Italic(children, _)
-    | Link(children, _, _, _)
-    | Image(children, _, _, _) =>
-      for child in children {
-        match first_canonical_opaque(child) {
-          Some(found) => return Some(found)
-          None => ()
+  let kind : CanonicalOpaqueKind = match ir.node {
+    Raw(_, _) => Raw
+    Recovered(_, _) => Recovered
+    Unsupported(_) => Unsupported
+    _ => {
+      for child in ir.children() {
+        if first_canonical_opaque(child) is Some(found) {
+          return Some(found)
         }
       }
-    CodeBlock(_, _, _)
-    | HtmlBlock(_, _)
-    | ThematicBreak
-    | Text(_)
-    | InlineCode(_, _)
-    | Autolink(_, _, _, _, _)
-    | InlineHtml(_, _)
-    | SoftBreak
-    | HardBreak(_)
-    | Unsupported(_)
-    | Raw(_, _)
-    | Recovered(_, _) => ()
+      return None
+    }
   }
-  None
+  Some((kind, Some(ir.origin)))
 }
 
 ///|
@@ -231,11 +204,30 @@ fn canonical_limits(
 }
 
 ///|
-priv struct CanonicalChoiceAlternative {
-  value : String
+/// Search order of canonical spellings: least growth first, then the plainest
+/// encoding, then the preferred marker.
+#derive(Eq, Compare)
+priv struct CanonicalCost {
   growth : Int32
   encoding_rank : Int32
   marker_rank : Int32
+}
+
+///|
+impl Add for CanonicalCost with fn add(self, other) {
+  {
+    growth: self.growth + other.growth,
+    encoding_rank: self.encoding_rank + other.encoding_rank,
+    marker_rank: self.marker_rank + other.marker_rank,
+  }
+}
+
+///|
+/// One spelling of a choice site. Equal costs order by the spelling itself.
+#derive(Eq, Compare)
+priv struct CanonicalChoiceAlternative {
+  cost : CanonicalCost
+  value : String
 }
 
 ///|
@@ -245,51 +237,12 @@ fn canonical_choice(
   encoding_rank~ : Int32 = 0,
   marker_rank~ : Int32 = 0,
 ) -> CanonicalChoiceAlternative {
-  { value, growth, encoding_rank, marker_rank, }
-}
-
-///|
-fn canonical_append_choice(
-  choices : Array[CanonicalChoiceAlternative],
-  choice : CanonicalChoiceAlternative,
-) -> Unit {
-  if !choices.any(existing => existing.value == choice.value) {
-    choices.push(choice)
-  }
-}
-
-///|
-fn canonical_hex_digit(value : Int32) -> Char {
-  match value {
-    0 => '0'
-    1 => '1'
-    2 => '2'
-    3 => '3'
-    4 => '4'
-    5 => '5'
-    6 => '6'
-    7 => '7'
-    8 => '8'
-    9 => '9'
-    10 => 'a'
-    11 => 'b'
-    12 => 'c'
-    13 => 'd'
-    14 => 'e'
-    15 => 'f'
-    _ => abort("hex digit out of range")
-  }
+  { cost: { growth, encoding_rank, marker_rank, }, value, }
 }
 
 ///|
 fn canonical_write_numeric_reference(buf : StringBuilder, ch : Char) -> Unit {
-  let code = ch.to_int()
-  buf.write_string("&#x")
-  if code >= 16 {
-    buf.write_char(canonical_hex_digit(code / 16))
-  }
-  buf.write_char(canonical_hex_digit(code % 16))
-  buf.write_char(';')
+  buf <+ "&#x\{ch.to_int().to_string(radix=16)};"
 }
 
 ///|
@@ -327,47 +280,24 @@ fn canonical_reference_text(value : String) -> String {
 }
 
 ///|
-fn canonical_compare_choice(
-  left : CanonicalChoiceAlternative,
-  right : CanonicalChoiceAlternative,
-) -> Int32 {
-  let growth = left.growth.compare(right.growth)
-  if growth != 0 {
-    return growth
-  }
-  let encoding = left.encoding_rank.compare(right.encoding_rank)
-  if encoding != 0 {
-    return encoding
-  }
-  let marker = left.marker_rank.compare(right.marker_rank)
-  if marker != 0 {
-    return marker
-  }
-  String::compare(left.value, right.value)
-}
-
-///|
 fn canonical_text_choices(value : String) -> Array[CanonicalChoiceAlternative] {
   let choices = [canonical_choice(value)]
-  let escaped = canonical_backslash_text(value)
-  canonical_append_choice(
-    choices,
-    canonical_choice(
-      escaped,
-      growth=escaped.length() - value.length(),
-      encoding_rank=1,
-    ),
-  )
-  let referenced = canonical_reference_text(value)
-  canonical_append_choice(
-    choices,
-    canonical_choice(
-      referenced,
-      growth=referenced.length() - value.length(),
-      encoding_rank=2,
-    ),
-  )
-  choices.sort_by(canonical_compare_choice)
+  for
+    rank, spelling in [
+      canonical_backslash_text(value),
+      canonical_reference_text(value),
+    ] {
+    if !choices.any(existing => existing.value == spelling) {
+      choices.push(
+        canonical_choice(
+          spelling,
+          growth=spelling.length() - value.length(),
+          encoding_rank=rank + 1,
+        ),
+      )
+    }
+  }
+  choices.sort()
   choices
 }
 
@@ -397,46 +327,14 @@ fn collect_inline_choice_radices(ir : Node, radices : Array[Int32]) -> Unit {
       if count > 1 {
         radices.push(count)
       }
+      return
     }
-    Bold(children, _) => {
-      radices.push(2)
-      for child in children {
-        collect_inline_choice_radices(child, radices)
-      }
-    }
-    Italic(children, _) => {
-      radices.push(2)
-      for child in children {
-        collect_inline_choice_radices(child, radices)
-      }
-    }
-    Link(children, _, _, _) =>
-      for child in children {
-        collect_inline_choice_radices(child, radices)
-      }
-    Image(children, _, _, _) =>
-      for child in children {
-        collect_inline_choice_radices(child, radices)
-      }
-    InlineCode(_, _)
-    | Autolink(_, _, _, _, _)
-    | InlineHtml(_, _)
-    | SoftBreak
-    | HardBreak(_) => ()
-    Document(_)
-    | Heading(_, _, _)
-    | Paragraph(_, _)
-    | BlockQuote(_)
-    | UnorderedList(_, _, _)
-    | OrderedList(_, _, _)
-    | ListItem(_, _, _, _, _)
-    | OrderedListItem(_, _, _, _, _)
-    | CodeBlock(_, _, _)
-    | HtmlBlock(_, _)
-    | ThematicBreak
-    | Unsupported(_)
-    | Raw(_, _)
-    | Recovered(_, _) => ()
+    Bold(_, _) | Italic(_, _) => radices.push(2)
+    Link(_, _, _, _) | Image(_, _, _, _) => ()
+    _ => return
+  }
+  for child in ir.children() {
+    collect_inline_choice_radices(child, radices)
   }
 }
 
@@ -446,46 +344,33 @@ fn collect_block_choice_containers(
   containers : Array[Array[Int32]],
   container_nodes : Array[Node],
 ) -> Unit {
+  let radices : Array[Int32] = []
   match ir.node {
-    Heading(_, children, _) | Paragraph(children, _) => {
-      let radices : Array[Int32] = []
-      for child in children {
+    Heading(_, _, _) | Paragraph(_, _) =>
+      for child in ir.children() {
         collect_inline_choice_radices(child, radices)
       }
-      containers.push(radices)
-      container_nodes.push(ir)
-    }
-    Document(children)
-    | BlockQuote(children)
-    | UnorderedList(children, _, _)
-    | OrderedList(children, _, _)
-    | ListItem(children, _, _, _, _)
-    | OrderedListItem(children, _, _, _, _) =>
-      for child in children {
+    Document(_)
+    | BlockQuote(_)
+    | UnorderedList(_, _, _)
+    | OrderedList(_, _, _)
+    | ListItem(_, _, _, _, _)
+    | OrderedListItem(_, _, _, _, _) => {
+      for child in ir.children() {
         collect_block_choice_containers(child, containers, container_nodes)
       }
-    Text(_)
-    | Bold(_, _)
-    | Italic(_, _)
-    | InlineCode(_, _)
-    | Link(_, _, _, _)
-    | Image(_, _, _, _)
-    | Autolink(_, _, _, _, _)
-    | InlineHtml(_, _)
-    | SoftBreak
-    | HardBreak(_) => {
-      let radices : Array[Int32] = []
-      collect_inline_choice_radices(ir, radices)
-      containers.push(radices)
-      container_nodes.push(ir)
+      return
     }
     CodeBlock(_, _, _)
     | HtmlBlock(_, _)
     | ThematicBreak
     | Unsupported(_)
     | Raw(_, _)
-    | Recovered(_, _) => ()
+    | Recovered(_, _) => return
+    _ => collect_inline_choice_radices(ir, radices)
   }
+  containers.push(radices)
+  container_nodes.push(ir)
 }
 
 ///|
@@ -522,38 +407,32 @@ fn canonical_document_search_limits(
   plan : CanonicalChoicePlan,
   limits : CanonicalFormatLimits,
 ) -> (Int32, Int32) {
-  let container_count = if plan.containers.length() > 0 {
-    plan.containers.length()
-  } else {
-    1
+  let container_count = plan.containers.length().max(1)
+  let scaled = limit => {
+    canonical_limited_product(limit, container_count, 2147483646)
   }
-  let document_candidate_limit = canonical_limited_product(
-    limits.max_document_candidates_per_container,
-    container_count,
-    2147483646,
+  (
+    scaled(limits.max_document_candidates_per_container),
+    scaled(limits.max_document_expansions_per_container),
   )
-  let document_expansion_limit = canonical_limited_product(
-    limits.max_document_expansions_per_container,
-    container_count,
-    2147483646,
-  )
-  (document_candidate_limit, document_expansion_limit)
 }
 
 ///|
 priv struct CanonicalAssignmentReader {
   assignment : Array[Int32]
   mut index : Int32
-  mut growth : Int32
-  mut encoding_rank : Int32
-  mut marker_rank : Int32
+  mut cost : CanonicalCost
 }
 
 ///|
 fn CanonicalAssignmentReader::CanonicalAssignmentReader(
   assignment : Array[Int32],
 ) -> CanonicalAssignmentReader {
-  { assignment, index: 0, growth: 0, encoding_rank: 0, marker_rank: 0, }
+  {
+    assignment,
+    index: 0,
+    cost: { growth: 0, encoding_rank: 0, marker_rank: 0, },
+  }
 }
 
 ///|
@@ -567,20 +446,16 @@ fn CanonicalAssignmentReader::choose(
   let selected = if choices.length() == 1 {
     0
   } else {
-    let selected = match self.assignment.get(self.index) {
-      Some(selected) => selected
-      None => abort("canonical assignment ended before rendering completed")
+    guard self.assignment.get(self.index) is Some(selected) else {
+      abort("canonical assignment ended before rendering completed")
     }
-    self.index = self.index + 1
+    self.index += 1
     selected
   }
-  guard selected >= 0 && selected < choices.length() else {
+  guard choices.get(selected) is Some(choice) else {
     abort("canonical assignment choice is out of range")
   }
-  let choice = choices[selected]
-  self.growth = self.growth + choice.growth
-  self.encoding_rank = self.encoding_rank + choice.encoding_rank
-  self.marker_rank = self.marker_rank + choice.marker_rank
+  self.cost = self.cost + choice.cost
   choice.value
 }
 
@@ -589,60 +464,39 @@ fn canonical_candidate_inline_text(
   children : ReadOnlyArray[Node],
   reader : CanonicalAssignmentReader,
 ) -> String {
-  let buf = StringBuilder::StringBuilder()
-  for child in children {
-    buf.write_string(
-      canonical_candidate_format_with_list_marker(child, Dash, reader),
-    )
-  }
-  buf.to_string()
-}
-
-///|
-fn canonical_candidate_nested_flow_child(
-  child : Node,
-  list_marker : @token.UnorderedListMarker,
-  previous_nested_marker : @token.UnorderedListMarker?,
-  reader : CanonicalAssignmentReader,
-) -> (String, @token.UnorderedListMarker?) {
-  let (marker, next_previous) = match child.node {
-    UnorderedList(_, _, surface_marker) => {
-      let marker = match previous_nested_marker {
-        Some(previous_marker) =>
-          boundary_preserving_list_marker(previous_marker, surface_marker)
-        None => list_marker
-      }
-      (marker, Some(marker))
+  [
+    for child in children => {
+      canonical_candidate_format_with_list_marker(child, Dash, reader)
     }
-    _ => (list_marker, None)
-  }
-  let buf = StringBuilder::StringBuilder()
-  buf.write_char('\n')
-  buf.write_string(
-    indent_canonical_block(
-      canonical_candidate_format_with_list_marker(child, marker, reader),
-      "  ",
-    ),
-  )
-  (buf.to_string(), next_previous)
+  ].join("")
 }
 
 ///|
-fn canonical_candidate_nested_flow_children(
+/// Render consecutive blocks, alternating bullet markers so that adjacent
+/// lists stay separate. `first_marker` is used until a list precedes another.
+fn canonical_candidate_flow(
   children : ArrayView[Node],
-  list_marker : @token.UnorderedListMarker,
+  first_marker : @token.UnorderedListMarker,
+  other_marker : @token.UnorderedListMarker,
   reader : CanonicalAssignmentReader,
-) -> String {
-  let buf = StringBuilder::StringBuilder()
-  let mut previous_nested_marker : @token.UnorderedListMarker? = None
-  for child in children {
-    let (rendered, next_previous) = canonical_candidate_nested_flow_child(
-      child, list_marker, previous_nested_marker, reader,
-    )
-    buf.write_string(rendered)
-    previous_nested_marker = next_previous
-  }
-  buf.to_string()
+) -> Array[String] {
+  let mut previous : @token.UnorderedListMarker? = None
+  [
+    for child in children => {
+      let marker = match (child.node, previous) {
+        (UnorderedList(_, _, surface), Some(previous)) =>
+          boundary_preserving_list_marker(previous, surface)
+        (UnorderedList(_, _, _), None) => first_marker
+        _ => other_marker
+      }
+      previous = if child.node is UnorderedList(_, _, _) {
+        Some(marker)
+      } else {
+        None
+      }
+      canonical_candidate_format_with_list_marker(child, marker, reader)
+    }
+  ]
 }
 
 ///|
@@ -653,22 +507,18 @@ fn canonical_candidate_list_item_flow(
   list_marker : @token.UnorderedListMarker,
   reader : CanonicalAssignmentReader,
 ) -> String {
-  let buf = StringBuilder::StringBuilder()
-  buf.write_string(marker_text)
-  buf.write_char(' ')
-  match task {
-    Some(task) => buf.write_string(if task.checked { "[x] " } else { "[ ] " })
-    None => ()
+  let buf = StringBuilder()
+  buf <+ "\{marker_text} "
+  if task is Some(task) {
+    buf.write_string(if task.checked { "[x] " } else { "[ ] " })
   }
-  match children {
-    [] => ()
-    [first, .. rest] => {
-      buf.write_string(
-        canonical_candidate_format_with_list_marker(first, list_marker, reader),
-      )
-      buf.write_string(
-        canonical_candidate_nested_flow_children(rest, list_marker, reader),
-      )
+  if children is [first, .. rest] {
+    buf.write_string(
+      canonical_candidate_format_with_list_marker(first, list_marker, reader),
+    )
+    for
+      block in canonical_candidate_flow(rest, list_marker, list_marker, reader) {
+      buf <+ "\n\{indent_canonical_block(block, "  ")}"
     }
   }
   buf.to_string()
@@ -680,16 +530,11 @@ fn canonical_candidate_list_children(
   list_marker : @token.UnorderedListMarker,
   reader : CanonicalAssignmentReader,
 ) -> String {
-  let buf = StringBuilder::StringBuilder()
-  for index, child in children {
-    if index > 0 {
-      buf.write_char('\n')
+  [
+    for child in children => {
+      canonical_candidate_format_with_list_marker(child, list_marker, reader)
     }
-    buf.write_string(
-      canonical_candidate_format_with_list_marker(child, list_marker, reader),
-    )
-  }
-  buf.to_string()
+  ].join("\n")
 }
 
 ///|
@@ -697,39 +542,7 @@ fn canonical_candidate_document_format(
   children : ReadOnlyArray[Node],
   reader : CanonicalAssignmentReader,
 ) -> String {
-  let buf = StringBuilder::StringBuilder()
-  let mut previous_list_marker : @token.UnorderedListMarker? = None
-  for index, child in children {
-    if index > 0 {
-      buf.write_string("\n\n")
-    }
-    match child.node {
-      UnorderedList(_, _, surface_marker) => {
-        let marker = match previous_list_marker {
-          Some(previous_marker) =>
-            boundary_preserving_list_marker(previous_marker, surface_marker)
-          None => Dash
-        }
-        buf.write_string(
-          canonical_candidate_format_with_list_marker(child, marker, reader),
-        )
-        previous_list_marker = Some(marker)
-      }
-      OrderedList(_, _, _) => {
-        buf.write_string(
-          canonical_candidate_format_with_list_marker(child, Dash, reader),
-        )
-        previous_list_marker = None
-      }
-      _ => {
-        buf.write_string(
-          canonical_candidate_format_with_list_marker(child, Dash, reader),
-        )
-        previous_list_marker = None
-      }
-    }
-  }
-  buf.to_string()
+  canonical_candidate_flow(children[:], Dash, Dash, reader).join("\n\n")
 }
 
 ///|
@@ -738,24 +551,21 @@ fn canonical_candidate_format_with_list_marker(
   list_marker : @token.UnorderedListMarker,
   reader : CanonicalAssignmentReader,
 ) -> String {
+  let inline = children => canonical_candidate_inline_text(children, reader)
+  let delimited = (delimiters, children) => {
+    let delimiter = reader.choose(delimiters)
+    "\{delimiter}\{inline(children)}\{delimiter}"
+  }
   match ir.node {
     Document(children) => canonical_candidate_document_format(children, reader)
-    Heading(depth, children, _) => {
-      let buf = StringBuilder::StringBuilder()
-      buf.write_string("#".repeat(depth))
-      buf.write_char(' ')
-      buf.write_string(canonical_candidate_inline_text(children, reader))
-      buf.to_string()
-    }
-    Paragraph(children, _) => canonical_candidate_inline_text(children, reader)
+    Heading(depth, children, _) => "\{"#".repeat(depth)} \{inline(children)}"
+    Paragraph(children, _) => inline(children)
     BlockQuote(children) =>
       indent_canonical_block(
         canonical_candidate_document_format(children, reader),
         "> ",
       )
-    UnorderedList(children, _, _) =>
-      canonical_candidate_list_children(children, list_marker, reader)
-    OrderedList(children, _, _) =>
+    UnorderedList(children, _, _) | OrderedList(children, _, _) =>
       canonical_candidate_list_children(children, list_marker, reader)
     ListItem(children, _, _, _, task) =>
       canonical_candidate_list_item_flow(
@@ -765,176 +575,49 @@ fn canonical_candidate_format_with_list_marker(
         list_marker,
         reader,
       )
-    OrderedListItem(children, _, _, marker, task) => {
-      let marker_text = match marker {
-        Some(marker) => marker.text()
-        None => "1."
-      }
+    OrderedListItem(children, _, _, marker, task) =>
       canonical_candidate_list_item_flow(
-        marker_text, children, task, list_marker, reader,
+        marker.map_or("1.", marker => marker.text()),
+        children,
+        task,
+        list_marker,
+        reader,
       )
-    }
     CodeBlock(value, kind, _) =>
       code_block_markdown(kind.info_or_empty(), value)
-    HtmlBlock(value, _) => value
     ThematicBreak => "---"
     Text(value) => reader.choose(canonical_text_choices(value))
     SoftBreak => "\n"
     HardBreak(surface) => hard_break_surface_text(surface)
-    Bold(children, _) => {
-      let delimiter = reader.choose(canonical_bold_choices())
-      let buf = StringBuilder::StringBuilder()
-      buf.write_string(delimiter)
-      buf.write_string(canonical_candidate_inline_text(children, reader))
-      buf.write_string(delimiter)
-      buf.to_string()
-    }
-    Italic(children, _) => {
-      let delimiter = reader.choose(canonical_italic_choices())
-      let buf = StringBuilder::StringBuilder()
-      buf.write_string(delimiter)
-      buf.write_string(canonical_candidate_inline_text(children, reader))
-      buf.write_string(delimiter)
-      buf.to_string()
-    }
+    Bold(children, _) => delimited(canonical_bold_choices(), children)
+    Italic(children, _) => delimited(canonical_italic_choices(), children)
     InlineCode(value, _) => inline_code_markdown(value)
-    Link(children, destination, title, _) => {
-      let buf = StringBuilder::StringBuilder()
-      buf.write_char('[')
-      buf.write_string(canonical_candidate_inline_text(children, reader))
-      buf.write_string("](")
-      buf.write_string(destination)
-      buf.write_string(markdown_link_title_suffix(title))
-      buf.write_char(')')
-      buf.to_string()
-    }
-    Image(children, destination, title, _) => {
-      let buf = StringBuilder::StringBuilder()
-      buf.write_string("![")
-      buf.write_string(canonical_candidate_inline_text(children, reader))
-      buf.write_string("](")
-      buf.write_string(destination)
-      buf.write_string(markdown_link_title_suffix(title))
-      buf.write_char(')')
-      buf.to_string()
-    }
-    Autolink(_, display, _, _, _) => "<" + display + ">"
-    InlineHtml(value, _) => value
-    Unsupported(message) => {
-      let buf = StringBuilder::StringBuilder()
-      buf.write_string("<!-- unsupported MarkdownIR: ")
-      buf.write_string(message)
-      buf.write_string(" -->")
-      buf.to_string()
-    }
-    Raw(value, _) => value
-    Recovered(value, _) => value
+    Link(children, destination, title, _) =>
+      "[\{inline(children)}](\{destination}\{markdown_link_title_suffix(title)})"
+    Image(children, destination, title, _) =>
+      "![\{inline(children)}](\{destination}\{markdown_link_title_suffix(title)})"
+    Autolink(_, display, _, _, _) => "<\{display}>"
+    Unsupported(message) => "<!-- unsupported MarkdownIR: \{message} -->"
+    HtmlBlock(value, _)
+    | InlineHtml(value, _)
+    | Raw(value, _)
+    | Recovered(value, _) => value
   }
 }
 
 ///|
+/// A rendered document. Equal costs order by the Markdown itself.
+#derive(Eq, Compare)
 priv struct CanonicalCandidate {
+  cost : CanonicalCost
   markdown : String
-  growth : Int32
-  encoding_rank : Int32
-  marker_rank : Int32
 }
 
 ///|
-fn canonical_compare_candidate(
-  left : CanonicalCandidate,
-  right : CanonicalCandidate,
-) -> Int32 {
-  let growth = left.growth.compare(right.growth)
-  if growth != 0 {
-    return growth
-  }
-  let encoding = left.encoding_rank.compare(right.encoding_rank)
-  if encoding != 0 {
-    return encoding
-  }
-  let marker = left.marker_rank.compare(right.marker_rank)
-  if marker != 0 {
-    return marker
-  }
-  String::compare(left.markdown, right.markdown)
-}
-
-///|
-#derive(Eq)
-priv struct CanonicalPrimary {
-  growth : Int32
-  encoding_rank : Int32
-  marker_rank : Int32
-}
-
-///|
-fn CanonicalCandidate::primary(self : CanonicalCandidate) -> CanonicalPrimary {
-  {
-    growth: self.growth,
-    encoding_rank: self.encoding_rank,
-    marker_rank: self.marker_rank,
-  }
-}
-
-///|
-fn canonical_compare_primary(
-  left : CanonicalPrimary,
-  right : CanonicalPrimary,
-) -> Int32 {
-  let growth = left.growth.compare(right.growth)
-  if growth != 0 {
-    return growth
-  }
-  let encoding = left.encoding_rank.compare(right.encoding_rank)
-  if encoding != 0 {
-    return encoding
-  }
-  left.marker_rank.compare(right.marker_rank)
-}
-
-///|
-fn canonical_compare_assignment(
-  left : Array[Int32],
-  right : Array[Int32],
-) -> Int32 {
-  let common = left.length().min(right.length())
-  for index = 0; index < common; index = index + 1 {
-    let compared = left[index].compare(right[index])
-    if compared != 0 {
-      return compared
-    }
-  }
-  left.length().compare(right.length())
-}
-
-///|
+#derive(Eq, Compare)
 priv struct CanonicalSearchNode {
-  assignment : Array[Int32]
   candidate : CanonicalCandidate
-}
-
-///|
-fn canonical_compare_search_node(
-  left : CanonicalSearchNode,
-  right : CanonicalSearchNode,
-) -> Int32 {
-  let candidate = canonical_compare_candidate(left.candidate, right.candidate)
-  if candidate != 0 {
-    return candidate
-  }
-  canonical_compare_assignment(left.assignment, right.assignment)
-}
-
-///|
-fn canonical_frontier_last_has_primary(
-  frontier : Array[CanonicalSearchNode],
-  primary : CanonicalPrimary,
-) -> Bool {
-  match frontier.last() {
-    Some(node) => node.candidate.primary() == primary
-    None => false
-  }
+  assignment : Array[Int32]
 }
 
 ///|
@@ -943,28 +626,12 @@ fn canonical_render_search_node(
   plan : CanonicalChoicePlan,
   assignment : Array[Int32],
 ) -> CanonicalSearchNode {
-  let reader = CanonicalAssignmentReader::CanonicalAssignmentReader(assignment)
+  let reader = CanonicalAssignmentReader(assignment)
   let markdown = canonical_candidate_format_with_list_marker(ir, Dash, reader)
   guard reader.index == plan.radices.length() else {
     abort("canonical assignment was not consumed exactly")
   }
-  {
-    assignment,
-    candidate: {
-      markdown,
-      growth: reader.growth,
-      encoding_rank: reader.encoding_rank,
-      marker_rank: reader.marker_rank,
-    },
-  }
-}
-
-///|
-fn canonical_assignment_seen(
-  assignments : Array[Array[Int32]],
-  assignment : Array[Int32],
-) -> Bool {
-  assignments.any(existing => existing == assignment)
+  { assignment, candidate: { markdown, cost: reader.cost, }, }
 }
 
 ///|
@@ -973,13 +640,10 @@ fn canonical_project_assignment(
   site_container_indices : Array[Int32],
   container_index : Int32,
 ) -> Array[Int32] {
-  let projected : Array[Int32] = []
-  for site_index, site_container_index in site_container_indices {
-    if site_container_index == container_index {
-      projected.push(assignment[site_index])
-    }
-  }
-  projected
+  [
+    for site_index, site_container_index in site_container_indices if site_container_index ==
+    container_index => assignment[site_index]
+  ]
 }
 
 ///|
@@ -988,9 +652,7 @@ fn canonical_render_container_markdown(
   container_index : Int32,
   projected_assignment : Array[Int32],
 ) -> String {
-  let reader = CanonicalAssignmentReader::CanonicalAssignmentReader(
-    projected_assignment,
-  )
+  let reader = CanonicalAssignmentReader(projected_assignment)
   let markdown = canonical_candidate_format_with_list_marker(
     plan.container_nodes[container_index],
     Dash,
@@ -1003,41 +665,25 @@ fn canonical_render_container_markdown(
 }
 
 ///|
-fn canonical_copy_assignment_sets(
-  sets : Array[Array[Array[Int32]]],
-) -> Array[Array[Array[Int32]]] {
-  sets.map(set => set.copy())
-}
-
-///|
-fn canonical_copy_string_sets(
-  sets : Array[Array[String]],
-) -> Array[Array[String]] {
-  sets.map(set => set.copy())
-}
-
-///|
 priv struct CanonicalBlockedSearch {
   candidate : CanonicalCandidate
   failure : CanonicalFormatFailure
 }
 
 ///|
+/// Keep the earliest candidate, in search order, that a limit cut off.
 fn canonical_record_blocked(
   blocked : CanonicalBlockedSearch?,
   node : CanonicalSearchNode,
-  failure : CanonicalFormatFailure,
+  limit~ : Int32,
 ) -> CanonicalBlockedSearch? {
-  let next = { candidate: node.candidate, failure, }
-  match blocked {
-    None => Some(next)
-    Some(current) =>
-      if canonical_compare_candidate(next.candidate, current.candidate) < 0 {
-        Some(next)
-      } else {
-        blocked
-      }
+  if blocked is Some(current) && node.candidate >= current.candidate {
+    return blocked
   }
+  Some({
+    candidate: node.candidate,
+    failure: SearchLimitExceeded(observed=limit + 1, limit~),
+  })
 }
 
 ///|
@@ -1106,162 +752,107 @@ fn canonical_search_start(
 }
 
 ///|
-fn canonical_search_state(
-  base : CanonicalSearchState,
-  frontier : Array[CanonicalSearchNode],
-  seen_assignments : Array[Array[Int32]],
-  container_seen_markdown : Array[Array[String]],
-  container_expanded_assignments : Array[Array[Array[Int32]]],
-  seen_markdown : Array[String],
-  expansions : Int32,
-  blocked : CanonicalBlockedSearch?,
-) -> CanonicalSearchState {
-  {
-    plan: base.plan,
+fn canonical_search_next_layer(
+  state : CanonicalSearchState,
+  ir : Node,
+) -> CanonicalSearchStep {
+  let plan = state.plan
+  let frontier = state.frontier.copy()
+  let seen_assignments = state.seen_assignments.copy()
+  let container_seen_markdown = state.container_seen_markdown.map(set => {
+    set.copy()
+  })
+  let container_expanded_assignments = state.container_expanded_assignments.map(set => {
+      set.copy()
+    },
+  )
+  let seen_markdown = state.seen_markdown.copy()
+  let mut expansions = state.expansions
+  let mut blocked = state.blocked
+  let snapshot = () => {
+    ..state,
     frontier,
     seen_assignments,
     container_seen_markdown,
     container_expanded_assignments,
     seen_markdown,
     expansions,
-    document_expansion_limit: base.document_expansion_limit,
-    max_container_candidates: base.max_container_candidates,
-    max_container_expansions: base.max_container_expansions,
     blocked,
   }
-}
-
-///|
-fn canonical_search_next_layer(
-  state : CanonicalSearchState,
-  ir : Node,
-) -> CanonicalSearchStep {
-  let frontier = state.frontier.copy()
-  let seen_assignments = state.seen_assignments.copy()
-  let container_seen_markdown = canonical_copy_string_sets(
-    state.container_seen_markdown,
-  )
-  let container_expanded_assignments = canonical_copy_assignment_sets(
-    state.container_expanded_assignments,
-  )
-  let seen_markdown = state.seen_markdown.copy()
-  let mut expansions = state.expansions
-  let mut blocked = state.blocked
+  // The cheapest node sorts last so that it can be popped.
+  let sort_frontier = () => {
+    frontier.sort_by((left, right) => Compare::compare(right, left))
+  }
   while true {
-    frontier.sort_by(fn(left, right) {
-      canonical_compare_search_node(right, left)
-    })
-    let first = match frontier.last() {
-      Some(first) => first
-      None => {
-        let done = canonical_search_state(
-          state, frontier, seen_assignments, container_seen_markdown, container_expanded_assignments,
-          seen_markdown, expansions, blocked,
-        )
-        return match blocked {
-          Some(blocked) => ExpansionLimited(done, blocked.failure)
-          None => Exhausted(done)
-        }
+    sort_frontier()
+    guard frontier.last() is Some(first) else {
+      return match blocked {
+        Some(blocked) => ExpansionLimited(snapshot(), blocked.failure)
+        None => Exhausted(snapshot())
       }
     }
-    match blocked {
-      Some(blocked_entry) if canonical_compare_candidate(
-          blocked_entry.candidate,
-          first.candidate,
-        ) <
-        0 => {
-        let stopped = canonical_search_state(
-          state,
-          frontier,
-          seen_assignments,
-          container_seen_markdown,
-          container_expanded_assignments,
-          seen_markdown,
-          expansions,
-          Some(blocked_entry),
-        )
-        return ExpansionLimited(stopped, blocked_entry.failure)
-      }
-      _ => ()
+    if blocked is Some(entry) && entry.candidate < first.candidate {
+      return ExpansionLimited(snapshot(), entry.failure)
     }
-    let layer_primary = first.candidate.primary()
+    let layer_cost = first.candidate.cost
     let layer : Array[CanonicalCandidate] = []
-    while canonical_frontier_last_has_primary(frontier, layer_primary) {
-      let node = match frontier.pop() {
-        Some(node) => node
-        None => abort("canonical search frontier changed during layer closure")
-      }
+    while frontier.last() is Some(node) && node.candidate.cost == layer_cost {
+      ignore(frontier.pop())
       layer.push(node.candidate)
-      let container_allowed = Array::make(state.plan.containers.length(), true)
-      for site_index, radix in state.plan.radices {
+      let container_allowed = Array::make(plan.containers.length(), true)
+      for site_index, radix in plan.radices {
         let next_value = node.assignment[site_index] + 1
         if next_value >= radix {
           continue
         }
-        let container_index = state.plan.site_container_indices[site_index]
-        if container_allowed[container_index] {
-          let projection = canonical_project_assignment(
-            node.assignment,
-            state.plan.site_container_indices,
+        let container_index = plan.site_container_indices[site_index]
+        let project = assignment => {
+          canonical_project_assignment(
+            assignment,
+            plan.site_container_indices,
             container_index,
           )
-          if !canonical_assignment_seen(
-              container_expanded_assignments[container_index],
-              projection,
-            ) {
-            if container_expanded_assignments[container_index].length() >=
-              state.max_container_expansions {
+        }
+        if container_allowed[container_index] {
+          let expanded = container_expanded_assignments[container_index]
+          let projection = project(node.assignment)
+          if !expanded.contains(projection) {
+            if expanded.length() >= state.max_container_expansions {
               container_allowed[container_index] = false
             } else {
-              container_expanded_assignments[container_index].push(projection)
+              expanded.push(projection)
             }
           }
         }
         let next_assignment = node.assignment.copy()
         next_assignment[site_index] = next_value
-        if canonical_assignment_seen(seen_assignments, next_assignment) {
+        if seen_assignments.contains(next_assignment) {
           continue
         }
-        let next_node = canonical_render_search_node(
-          ir,
-          state.plan,
-          next_assignment,
-        )
+        let next_node = canonical_render_search_node(ir, plan, next_assignment)
         if !container_allowed[container_index] {
           blocked = canonical_record_blocked(
             blocked,
             next_node,
-            SearchLimitExceeded(
-              observed=state.max_container_expansions + 1,
-              limit=state.max_container_expansions,
-            ),
+            limit=state.max_container_expansions,
           )
           continue
         }
-        let next_projection = canonical_project_assignment(
-          next_assignment,
-          state.plan.site_container_indices,
+        let container_markdown = canonical_render_container_markdown(
+          plan,
           container_index,
+          project(next_assignment),
         )
-        let next_container_markdown = canonical_render_container_markdown(
-          state.plan,
-          container_index,
-          next_projection,
-        )
-        let container_candidate_is_new = !container_seen_markdown[container_index].any(markdown => {
-            markdown == next_container_markdown
-          },
+        let container_seen = container_seen_markdown[container_index]
+        let container_candidate_is_new = !container_seen.contains(
+          container_markdown,
         )
         if container_candidate_is_new &&
-          container_seen_markdown[container_index].length() >=
-          state.max_container_candidates {
+          container_seen.length() >= state.max_container_candidates {
           blocked = canonical_record_blocked(
             blocked,
             next_node,
-            SearchLimitExceeded(
-              observed=state.max_container_candidates + 1,
-              limit=state.max_container_candidates,
-            ),
+            limit=state.max_container_candidates,
           )
           continue
         }
@@ -1269,57 +860,36 @@ fn canonical_search_next_layer(
           blocked = canonical_record_blocked(
             blocked,
             next_node,
-            SearchLimitExceeded(
-              observed=state.document_expansion_limit + 1,
-              limit=state.document_expansion_limit,
-            ),
+            limit=state.document_expansion_limit,
           )
           continue
         }
         if container_candidate_is_new {
-          container_seen_markdown[container_index].push(next_container_markdown)
+          container_seen.push(container_markdown)
         }
         seen_assignments.push(next_assignment)
         frontier.push(next_node)
-        expansions = expansions + 1
+        expansions += 1
       }
-      frontier.sort_by(fn(left, right) {
-        canonical_compare_search_node(right, left)
-      })
+      sort_frontier()
     }
-    layer.sort_by(canonical_compare_candidate)
+    layer.sort()
     let unique : Array[CanonicalCandidate] = []
     for candidate in layer {
-      let is_before_blocked = match blocked {
-        Some(blocked_entry) => {
-          let compared = canonical_compare_candidate(
-            candidate,
-            blocked_entry.candidate,
-          )
-          compared < 0 || candidate.markdown == blocked_entry.candidate.markdown
-        }
-        None => true
-      }
-      if is_before_blocked &&
-        !seen_markdown.any(markdown => markdown == candidate.markdown) {
+      let is_before_blocked = blocked.map_or(true, entry => {
+        candidate < entry.candidate ||
+        candidate.markdown == entry.candidate.markdown
+      })
+      if is_before_blocked && !seen_markdown.contains(candidate.markdown) {
         seen_markdown.push(candidate.markdown)
         unique.push(candidate)
       }
     }
-    let next = canonical_search_state(
-      state, frontier, seen_assignments, container_seen_markdown, container_expanded_assignments,
-      seen_markdown, expansions, blocked,
-    )
     if unique.length() > 0 {
-      return CandidateLayer(next, unique)
+      return CandidateLayer(snapshot(), unique)
     }
-    match blocked {
-      Some(blocked_entry) if canonical_compare_primary(
-          blocked_entry.candidate.primary(),
-          layer_primary,
-        ) <=
-        0 => return ExpansionLimited(next, blocked_entry.failure)
-      _ => ()
+    if blocked is Some(entry) && entry.candidate.cost <= layer_cost {
+      return ExpansionLimited(snapshot(), entry.failure)
     }
   }
   abort("unreachable canonical search state")

@@ -1,4 +1,7 @@
 ///|
+type Ctx = @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind]
+
+///|
 const MAX_ITEM_PREFIX_LOOKAHEAD : Int32 = 8
 
 ///|
@@ -6,9 +9,7 @@ const MAX_ITEM_PREFIX_LOOKAHEAD : Int32 = 8
 ///
 /// This is intentionally not the real MoonBit grammar yet. It establishes the
 /// Loom integration points: official lexer tokens in, reusable CST nodes out.
-fn parse_moonbit_root(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Unit {
+fn parse_moonbit_root(ctx : Ctx) -> Unit {
   consume_layout_tokens(ctx)
   while !ctx.at_eof() {
     parse_source_item(ctx)
@@ -17,9 +18,7 @@ fn parse_moonbit_root(
 }
 
 ///|
-fn consume_layout_tokens(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Unit {
+fn consume_layout_tokens(ctx : Ctx) -> Unit {
   while !ctx.at_eof() && ctx.peek().is_layout_token() {
     let token = ctx.peek()
     ctx.bump(token.syntax_kind())
@@ -27,9 +26,7 @@ fn consume_layout_tokens(
 }
 
 ///|
-fn parse_source_item(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Unit {
+fn parse_source_item(ctx : Ctx) -> Unit {
   let kind = source_item_node_kind(ctx)
   let _ = ctx.node(kind, fn() {
     let (header_consumed, header_depth) = parse_source_item_header(ctx, kind)
@@ -53,143 +50,83 @@ fn parse_source_item(
 
 ///|
 fn parse_source_item_header(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
+  ctx : Ctx,
   item_kind : MoonbitSyntaxKind,
 ) -> (Int32, Int32) {
-  match item_kind.item_header_kind() {
-    Some(header_kind) => {
-      let mut result = (0, 0)
-      let _ = ctx.node(header_kind, fn() {
-        result = parse_source_item_header_tokens(ctx, item_kind)
+  guard item_kind.item_header_kind() is Some(header_kind) &&
+    item_header_rule(item_kind) is Some(rule) else {
+    return (0, 0)
+  }
+  let mut result = (0, 0)
+  let _ = ctx.node(header_kind, fn() {
+    result = parse_source_item_header_tokens(ctx, rule)
+  })
+  result
+}
+
+///|
+/// What tells one item kind's header from another's: the keyword that opens it
+/// and the token its body starts with. `starts_body` also learns whether the
+/// header has named its type yet, since a legacy `type T U` body is just the
+/// next name.
+priv struct ItemHeaderRule {
+  is_keyword : (MoonToken) -> Bool
+  starts_body : (MoonToken, Bool) -> Bool
+}
+
+///|
+fn item_header_rule(item_kind : MoonbitSyntaxKind) -> ItemHeaderRule? {
+  match item_kind {
+    LetItemNode =>
+      Some({
+        is_keyword: token => token.is_let_item_keyword(),
+        starts_body: (token, _) => token.starts_let_item_body(),
       })
-      result
-    }
-    None => (0, 0)
+    FunctionItemNode =>
+      Some({
+        is_keyword: token => token.is_function_item_keyword(),
+        starts_body: (token, _) => token.starts_function_item_body(),
+      })
+    StructItemNode =>
+      Some({
+        is_keyword: token => token.is_struct_item_keyword(),
+        starts_body: (token, _) => token.starts_struct_item_body(),
+      })
+    EnumItemNode =>
+      Some({
+        is_keyword: token => token.is_enum_item_keyword(),
+        starts_body: (token, _) => token.starts_enum_item_body(),
+      })
+    TypeItemNode =>
+      Some({
+        is_keyword: token => token.is_type_item_keyword(),
+        starts_body: (token, type_name_seen) => {
+          token.starts_type_item_body() ||
+          token.starts_legacy_type_body_after_name(type_name_seen)
+        },
+      })
+    _ => None
   }
 }
 
 ///|
 fn parse_source_item_header_tokens(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-  item_kind : MoonbitSyntaxKind,
-) -> (Int32, Int32) {
-  match item_kind {
-    LetItemNode => parse_let_item_header(ctx)
-    FunctionItemNode => parse_function_item_header(ctx)
-    StructItemNode => parse_struct_item_header(ctx)
-    EnumItemNode => parse_enum_item_header(ctx)
-    TypeItemNode => parse_type_item_header(ctx)
-    _ => (0, 0)
-  }
-}
-
-///|
-fn parse_item_header_with(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-  is_keyword : (MoonToken) -> Bool,
-  parse_tail : (@loom.SyntaxContext[MoonToken, MoonbitSyntaxKind]) -> (
-    Int32,
-    Int32,
-  ),
+  ctx : Ctx,
+  rule : ItemHeaderRule,
 ) -> (Int32, Int32) {
   let (prefix_consumed, prefix_depth) = parse_source_item_prefixes(ctx)
-  if prefix_depth > 0 {
-    (prefix_consumed, prefix_depth)
-  } else {
-    let keyword_consumed = consume_item_header_keyword(ctx, is_keyword)
-    let (tail_consumed, tail_depth) = parse_tail(ctx)
-    (prefix_consumed + keyword_consumed + tail_consumed, tail_depth)
-  }
-}
-
-///|
-fn parse_let_item_header(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
-  parse_item_header_with(
+  guard prefix_depth <= 0 else { return (prefix_consumed, prefix_depth) }
+  let keyword_consumed = consume_item_header_keyword(ctx, rule.is_keyword)
+  let (tail_consumed, tail_depth) = consume_header_tokens_until(
     ctx,
-    fn(token) { token.is_let_item_keyword() },
-    parse_let_item_header_tail,
+    rule.starts_body,
   )
-}
-
-///|
-fn parse_function_item_header(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
-  parse_item_header_with(
-    ctx,
-    fn(token) { token.is_function_item_keyword() },
-    parse_function_item_header_tail,
-  )
-}
-
-///|
-fn parse_struct_item_header(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
-  parse_item_header_with(
-    ctx,
-    fn(token) { token.is_struct_item_keyword() },
-    parse_struct_item_header_tail,
-  )
-}
-
-///|
-fn parse_enum_item_header(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
-  parse_item_header_with(
-    ctx,
-    fn(token) { token.is_enum_item_keyword() },
-    parse_enum_item_header_tail,
-  )
-}
-
-///|
-fn parse_type_item_header(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
-  parse_item_header_with(
-    ctx,
-    fn(token) { token.is_type_item_keyword() },
-    parse_type_item_header_tail,
-  )
-}
-
-///|
-fn parse_let_item_header_tail(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
-  consume_header_tokens_until(ctx, fn(token) { token.starts_let_item_body() })
-}
-
-///|
-fn parse_function_item_header_tail(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
-  consume_header_tokens_until(ctx, fn(token) {
-    token.starts_function_item_body()
-  })
-}
-
-///|
-fn parse_struct_item_header_tail(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
-  consume_header_tokens_until(ctx, fn(token) { token.starts_struct_item_body() })
-}
-
-///|
-fn parse_enum_item_header_tail(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
-  consume_header_tokens_until(ctx, fn(token) { token.starts_enum_item_body() })
+  (prefix_consumed + keyword_consumed + tail_consumed, tail_depth)
 }
 
 ///|
 fn consume_item_header_keyword(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
+  ctx : Ctx,
   is_item_keyword : (MoonToken) -> Bool,
 ) -> Int32 {
   if !ctx.at_eof() && is_item_keyword(ctx.peek()) {
@@ -202,9 +139,7 @@ fn consume_item_header_keyword(
 }
 
 ///|
-fn parse_source_item_prefixes(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
+fn parse_source_item_prefixes(ctx : Ctx) -> (Int32, Int32) {
   for consumed = 0; !ctx.at_eof(); {
     let token = ctx.peek()
     if token.is_layout_token() {
@@ -229,7 +164,7 @@ fn parse_source_item_prefixes(
 
 ///|
 fn parse_source_item_prefix_payload(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
+  ctx : Ctx,
   prefix : MoonToken,
 ) -> (Int32, Int32) {
   if prefix.accepts_source_item_prefix_group_payload() {
@@ -242,9 +177,7 @@ fn parse_source_item_prefix_payload(
 }
 
 ///|
-fn parse_group_prefix_payload(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
+fn parse_group_prefix_payload(ctx : Ctx) -> (Int32, Int32) {
   let layout_consumed = consume_header_layout_tokens(ctx)
   if !ctx.at_eof() && ctx.peek().opens_balanced_group() {
     let (payload_consumed, payload_depth) = consume_balanced_header_group(ctx)
@@ -255,9 +188,7 @@ fn parse_group_prefix_payload(
 }
 
 ///|
-fn parse_literal_prefix_payload(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
+fn parse_literal_prefix_payload(ctx : Ctx) -> (Int32, Int32) {
   let layout_consumed = consume_header_layout_tokens(ctx)
   if !ctx.at_eof() && ctx.peek().is_source_item_prefix_literal_payload() {
     let token = ctx.peek()
@@ -269,9 +200,7 @@ fn parse_literal_prefix_payload(
 }
 
 ///|
-fn consume_header_layout_tokens(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Int32 {
+fn consume_header_layout_tokens(ctx : Ctx) -> Int32 {
   for consumed = 0; !ctx.at_eof() && ctx.peek().is_layout_token(); {
     let token = ctx.peek()
     ctx.bump(token.syntax_kind())
@@ -282,9 +211,7 @@ fn consume_header_layout_tokens(
 }
 
 ///|
-fn consume_balanced_header_group(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
+fn consume_balanced_header_group(ctx : Ctx) -> (Int32, Int32) {
   for consumed = 0, group_depth = 0; !ctx.at_eof(); {
     let token = ctx.peek()
     ctx.bump(token.syntax_kind())
@@ -300,34 +227,13 @@ fn consume_balanced_header_group(
 
 ///|
 fn consume_header_tokens_until(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-  starts_item_body : (MoonToken) -> Bool,
-) -> (Int32, Int32) {
-  for consumed = 0, group_depth = 0; !ctx.at_eof(); {
-    let token = ctx.peek()
-    if group_depth == 0 &&
-      (token.is_item_delimiter() || starts_item_body(token)) {
-      break (consumed, group_depth)
-    }
-    ctx.bump(token.syntax_kind())
-    continue consumed + 1, token.next_group_depth(group_depth)
-  } nobreak {
-    (consumed, group_depth)
-  }
-}
-
-///|
-fn parse_type_item_header_tail(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
+  ctx : Ctx,
+  starts_item_body : (MoonToken, Bool) -> Bool,
 ) -> (Int32, Int32) {
   for consumed = 0, group_depth = 0, type_name_seen = false; !ctx.at_eof(); {
     let token = ctx.peek()
     if group_depth == 0 &&
-      (
-        token.is_item_delimiter() ||
-        token.starts_type_item_body() ||
-        token.starts_legacy_type_body_after_name(type_name_seen)
-      ) {
+      (token.is_item_delimiter() || starts_item_body(token, type_name_seen)) {
       break (consumed, group_depth)
     }
     ctx.bump(token.syntax_kind())
@@ -340,9 +246,7 @@ fn parse_type_item_header_tail(
 }
 
 ///|
-fn source_item_node_kind(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> MoonbitSyntaxKind {
+fn source_item_node_kind(ctx : Ctx) -> MoonbitSyntaxKind {
   for index = 0, meaningful = 0; meaningful < MAX_ITEM_PREFIX_LOOKAHEAD; {
     let token = ctx.peek_ahead(index)
     match token.source_item_node_kind() {
@@ -363,7 +267,7 @@ fn source_item_node_kind(
 
 ///|
 fn skip_source_item_prefix(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
+  ctx : Ctx,
   index : Int32,
   token : MoonToken,
 ) -> Int32 {
@@ -381,10 +285,7 @@ fn skip_source_item_prefix(
 }
 
 ///|
-fn skip_layout_from(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-  index : Int32,
-) -> Int32 {
+fn skip_layout_from(ctx : Ctx, index : Int32) -> Int32 {
   for next_index = index; ctx.peek_ahead(next_index).is_layout_token(); {
     continue next_index + 1
   } nobreak {
@@ -393,10 +294,7 @@ fn skip_layout_from(
 }
 
 ///|
-fn skip_balanced_prefix_group(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-  group_start : Int32,
-) -> Int32 {
+fn skip_balanced_prefix_group(ctx : Ctx, group_start : Int32) -> Int32 {
   for index = group_start, depth = 0, meaningful = 0; meaningful <
      MAX_ITEM_PREFIX_LOOKAHEAD; {
     let token = ctx.peek_ahead(index)
@@ -415,9 +313,7 @@ fn skip_balanced_prefix_group(
 }
 
 ///|
-fn consume_source_item_tokens(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> (Int32, Int32) {
+fn consume_source_item_tokens(ctx : Ctx) -> (Int32, Int32) {
   for consumed = 0, group_depth = 0; !ctx.at_eof(); {
     let token = ctx.peek()
     if group_depth == 0 {
@@ -481,7 +377,7 @@ fn is_rbrace(token : MoonToken) -> Bool {
 /// the condition/scrutinee, then parse a `{ ... }` block. Used by match,
 /// while, and similar constructs whose shape is keyword + condition + block.
 fn parse_keyword_body_expr(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
+  ctx : Ctx,
   node_kind : MoonbitSyntaxKind,
   keyword_token : MoonbitSyntaxKind,
 ) -> Unit {
@@ -496,25 +392,19 @@ fn parse_keyword_body_expr(
 
 ///|
 /// Parse a `match expr { arm; arm; ... }` expression.
-fn parse_match_expr(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Unit {
+fn parse_match_expr(ctx : Ctx) -> Unit {
   parse_keyword_body_expr(ctx, MatchExprNode, MatchToken)
 }
 
 ///|
 /// Parse a `while cond { body }` expression.
-fn parse_while_expr(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Unit {
+fn parse_while_expr(ctx : Ctx) -> Unit {
   parse_keyword_body_expr(ctx, WhileExprNode, WhileToken)
 }
 
 ///|
 /// Parse a `for init; cond; step { body }` expression.
-fn parse_for_expr(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Unit {
+fn parse_for_expr(ctx : Ctx) -> Unit {
   parse_keyword_body_expr(ctx, ForExprNode, ForToken)
 }
 
@@ -523,9 +413,7 @@ fn parse_for_expr(
 
 ///|
 /// Parse an `if cond { then } else { else }` expression.
-fn parse_if_expr(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Unit {
+fn parse_if_expr(ctx : Ctx) -> Unit {
   let _ = ctx.node(IfExprNode, fn() {
     ctx.bump(IfToken)
     consume_until_body(ctx)
@@ -543,9 +431,7 @@ fn parse_if_expr(
 
 ///|
 /// Consume tokens that form the condition, stopping at `{`, `}`, or item delimiter.
-fn consume_until_body(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Unit {
+fn consume_until_body(ctx : Ctx) -> Unit {
   while !ctx.at_eof() {
     let token = ctx.peek()
     if is_lbrace(token) || is_rbrace(token) || token.is_item_delimiter() {
@@ -565,9 +451,7 @@ fn consume_until_body(
 
 ///|
 /// separated by `;` or NEWLINE (ASI).
-fn parse_block_expr(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Unit {
+fn parse_block_expr(ctx : Ctx) -> Unit {
   let _ = ctx.node(BlockExprNode, fn() {
     ctx.bump(LbraceToken)
     while !ctx.at_eof() {
@@ -648,10 +532,7 @@ fn is_atom_start_token(token : MoonToken) -> Bool {
 }
 
 ///|
-fn next_non_trivial_token(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-  start : Int32,
-) -> MoonToken {
+fn next_non_trivial_token(ctx : Ctx, start : Int32) -> MoonToken {
   for i = start; ; i = i + 1 {
     let t = ctx.peek_ahead(i)
     if t == EOF || (t != Whitespace && !t.is_layout_token()) {
@@ -664,9 +545,7 @@ fn next_non_trivial_token(
 
 ///|
 /// Parse an atomic expression: literals, identifiers, parenthesized groups.
-fn parse_atom_expr(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-) -> Unit {
+fn parse_atom_expr(ctx : Ctx) -> Unit {
   if ctx.at_eof() {
     return
   }
@@ -689,10 +568,7 @@ fn parse_atom_expr(
 ///|
 /// Parse a binary expression using a Pratt parser loop.
 /// Breaks at `{`, `}`, `(`, `)`, `[`, `]`, `;`, layout tokens, and item delimiters.
-fn parse_bin_expr(
-  ctx : @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind],
-  min_prec : Int32,
-) -> Unit {
+fn parse_bin_expr(ctx : Ctx, min_prec : Int32) -> Unit {
   if ctx.at_eof() {
     return
   }

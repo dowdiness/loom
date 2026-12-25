@@ -242,3 +242,27 @@ test "link delimiter boundaries: long mixed delimiter input completes structural
   assert_link_delimiter_boundary_has_no_raw_or_recovered(ir)
   assert_eq(link_delimiter_boundary_commonmark_html(ir), expected_html)
 }
+
+///|
+/// A line break in link text used to vanish, and joined the words around it.
+test "link text keeps its line breaks" {
+  for
+    case in [
+      (
+        "See [the\n  guide](u) now", "<p>See <a href=\"u\">the\nguide</a> now</p>\n",
+      ),
+      ("[a\nb](c)", "<p><a href=\"c\">a\nb</a></p>\n"),
+      ("![a\n b](c)", "<p><img src=\"c\" alt=\"a\nb\" /></p>\n"),
+      (
+        "> see [foo\n>  bar](u)", "<blockquote>\n<p>see <a href=\"u\">foo\nbar</a></p>\n</blockquote>\n",
+      ),
+      ("[a  \nb](c)", "<p><a href=\"c\">a<br />\nb</a></p>\n"),
+      ("[*a*\n b][r]\n\n[r]: u", "<p><a href=\"u\"><em>a</em>\nb</a></p>\n"),
+      ("[[a\nb](c)](d)", "<p>[<a href=\"c\">a\nb</a>](d)</p>\n"),
+      ("[a\n](b)", "<p><a href=\"b\">a\n</a></p>\n"),
+      ("[a\\>b](c)", "<p><a href=\"c\">a&gt;b</a></p>\n"),
+    ] {
+    let (source, html) = case
+    assert_eq(block_quote_html(source), html)
+  }
+}

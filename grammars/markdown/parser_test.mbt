@@ -812,20 +812,21 @@ test "parse: blank-line list-item indented quote remains list child" {
 }
 
 ///|
-test "parse: blank-line empty quote does not create phantom list paragraph" {
+test "parse: an empty quote after a blank line stays in the list item" {
   let (cst, _) = @cst.parse(
     @diagnostic.SourceId("markdown-parser-test-document"),
     "- item\n\n  >\n\n  body\n",
   )
-  let syntax = @seam.SyntaxNode(cst)
-  match syntax.children().to_array() {
-    [list, ..] =>
-      match list.children().to_array() {
-        [item, ..] => inspect(item.children().count(), content="0")
-        _ => inspect(list.children().count(), content="one list item")
-      }
-    _ => inspect(syntax.children().count(), content="one list")
-  }
+  let kinds : Array[@syntax.SyntaxKind] = [
+    for
+      node in @seam.SyntaxNode(cst)
+      .children()
+      .flat_map(list => list.children())
+      .flat_map(item => item.children()) => {
+      @seam.FromRawKind::from_raw(node.kind())
+    }
+  ]
+  debug_inspect(kinds, content="[BlockQuoteNode, ParagraphNode]")
 }
 
 ///|
@@ -884,7 +885,8 @@ test "parse: empty list item does not promote indented underline to setext headi
               fail("empty list item must not contain a setext heading")
             }
           }
-          inspect(item.children().count(), content="0")
+          // The line is a thematic break in the item.
+          inspect(item.children().count(), content="1")
         }
         _ => inspect(list.children().count(), content="one list item")
       }
@@ -1167,29 +1169,21 @@ test "parse: outdented marker resumes top-level list after nested CST container"
 }
 
 ///|
-test "parse: indented non-one ordered marker starts nested ordered CST container" {
-  let (cst, _) = @cst.parse(
-    @diagnostic.SourceId("markdown-parser-test-document"),
+test "parse: indented non-one ordered marker continues the item paragraph" {
+  let block = @markdown.parse(
     "- a\n  2. b\n",
+    source_id=@diagnostic.SourceId("markdown-parser-test-document"),
+  ).html()
+  inspect(
+    block,
+    content=(
+      #|<ul>
+      #|<li>a
+      #|2. b</li>
+      #|</ul>
+      #|
+    ),
   )
-  let syntax = @seam.SyntaxNode(cst)
-  match syntax.children().to_array() {
-    [list] =>
-      match list.children().to_array() {
-        [item] =>
-          match item.children().to_array() {
-            [nested] => {
-              let nested_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-                nested.kind(),
-              )
-              inspect(nested_kind, content="OrderedListNode")
-            }
-            _ => inspect(item.children().count(), content="one nested list")
-          }
-        _ => inspect(list.children().count(), content="one item")
-      }
-    _ => inspect(syntax.children().count(), content="one list")
-  }
 }
 
 ///|
@@ -1233,7 +1227,7 @@ test "parse: list item lazy continuation stays in item" {
 }
 
 ///|
-test "parse: non-one ordered marker lazy continuation stays in item" {
+test "parse: non-one ordered marker outside the item starts a list" {
   let block = @markdown.parse(
     "- a\n2. b\n",
     source_id=@diagnostic.SourceId("markdown-parser-test-document"),
@@ -1242,9 +1236,11 @@ test "parse: non-one ordered marker lazy continuation stays in item" {
     block,
     content=(
       #|<ul>
-      #|<li>a
-      #|2. b</li>
+      #|<li>a</li>
       #|</ul>
+      #|<ol start="2">
+      #|<li>b</li>
+      #|</ol>
       #|
     ),
   )

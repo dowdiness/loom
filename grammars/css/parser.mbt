@@ -1,4 +1,7 @@
 ///|
+type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]
+
+///|
 fn is_ws_cu(c : UInt16) -> Bool {
   c == ' ' || c == '\t' || c == '\n' || c == '\r'
 }
@@ -69,7 +72,7 @@ fn css_step_lexer(input : StringView) -> @loom.LexStep[@token.Token] {
 
 ///|
 fn expect_token(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
+  ctx : Ctx,
   expected : @token.Token,
   kind : @syntax.SyntaxKind,
 ) -> Unit {
@@ -81,9 +84,7 @@ fn expect_token(
 
 ///|
 /// Decl = Ident Colon (Ident | Number)* Semicolon
-fn parse_decl(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_decl(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.Decl, () => {
       expect_token(ctx, @token.Ident, @syntax.IdentToken)
@@ -102,9 +103,7 @@ fn parse_decl(
 
 ///|
 /// Decls = Decl* (recover until RBrace)
-fn parse_decls(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_decls(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.Decls, () => {
       while ctx.peek() == @token.Ident {
@@ -120,9 +119,7 @@ fn parse_decls(
 
 ///|
 /// Rule = Ident LBrace Decls RBrace
-fn parse_rule(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_rule(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.Rule, () => {
       ctx.bump(@syntax.IdentToken)
@@ -135,9 +132,7 @@ fn parse_rule(
 
 ///|
 /// Stylesheet = Rule*
-fn parse_stylesheet(
-  ctx : @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind],
-) -> Unit {
+fn parse_stylesheet(ctx : Ctx) -> Unit {
   while !ctx.at_eof() {
     if ctx.peek() == @token.Ident {
       parse_rule(ctx)

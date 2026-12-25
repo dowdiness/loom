@@ -253,7 +253,7 @@ Grammar rules take a `SyntaxContext[T, K]` and compose a small set of orthogonal
 - **Trivia-skipping lookahead**: `peek`, `peek_ahead`, `peek_past`, and `at` inspect significant tokens; `at_immediately` requires adjacency with no intervening trivia. Every lookahead call automatically records its reach so incremental reuse invalidates a node if tokens within its lookahead window are edited.
 - **Cascade-friendly actions**: Token-consuming and diagnostic methods (`bump`, `expect`, `insert_empty`) return `Unit` so they chain with MoonBit's `..` operator; predicates (`at`, `eat`) return `Bool`.
 - **Scoped node construction**: Nodes are created with `node(kind, body)`, `recover(kind, sync_at~, body)`, and left-recursive `wrap(completed, kind, body)`. Callbacks are error-polymorphic (`raise?`), so rules that do not raise stay `noraise`.
-- **Context-sensitive reuse**: `with_reuse_scope(scope, body)` attaches any `Hash`-implementing grammar state (such as indentation level or nesting context) so subtrees are reused only under a matching scope.
+- **Context-sensitive reuse**: `with_reuse_scope(scope, body)` attaches any `Hash`-implementing grammar state (such as indentation level or nesting context) so subtrees are reused only under a matching scope. `node(kind, scope=..., body)` attaches state that a single node depends on; nodes inside it do not inherit it.
 
 ```moonbit
 pub(all) suberror Backtrack
@@ -295,6 +295,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(self : SyntaxContext[T, K
 pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
   self : SyntaxContext[T, K],
   kind : K,
+  scope? : ReuseScope,
   body : () -> Unit raise?,
 ) -> CompletedMarker raise?
 pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(

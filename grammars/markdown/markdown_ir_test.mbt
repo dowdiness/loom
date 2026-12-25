@@ -758,7 +758,7 @@ test "markdown ir: list item lazy continuation stays in item paragraph" {
 }
 
 ///|
-test "markdown ir: non-one ordered marker lazy continuation stays in item paragraph" {
+test "markdown ir: non-one ordered marker outside the item starts a list" {
   let source = "- a\n2. b\n"
   let ir = markdown_ir_from_source(
     @diagnostic.SourceId("markdown-ir-test-document"),
@@ -767,14 +767,14 @@ test "markdown ir: non-one ordered marker lazy continuation stays in item paragr
   inspect(
     @ir.to_mdast_json(ir).stringify(),
     content=(
-      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a\n2. b"}]}]}]}]}
+      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a"}]}]}]},{"type":"list","ordered":true,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"b"}]}]}],"start":2}]}
     ),
   )
   assert_markdown_ir_block_matches_direct_parse(source)
 }
 
 ///|
-test "markdown ir: indented non-one ordered marker starts nested ordered list" {
+test "markdown ir: indented non-one ordered marker continues the item paragraph" {
   let source = "- a\n  2. b\n"
   let ir = markdown_ir_from_source(
     @diagnostic.SourceId("markdown-ir-test-document"),
@@ -783,7 +783,7 @@ test "markdown ir: indented non-one ordered marker starts nested ordered list" {
   inspect(
     @ir.to_mdast_json(ir).stringify(),
     content=(
-      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a"}]},{"type":"list","ordered":true,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"b"}]}]}],"start":2}]}]}]}
+      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"text","value":"a\n2. b"}]}]}]}]}
     ),
   )
   assert_markdown_ir_block_matches_direct_parse(source)

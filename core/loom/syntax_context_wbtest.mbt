@@ -441,6 +441,71 @@ test "property: Parser::apply_changes preserves physical_equal on untouched reus
 }
 
 ///|
+/// Edits the word after a `Wrapped` node of three items while the state `key`
+/// goes from 0 to `key`, and returns how many nodes were reused.
+fn reuse_count_after_key_change(
+  key~ : Int32,
+  wrap : (
+    SyntaxContext[LookaheadTestTok, LookaheadTestKind],
+    ReuseScope,
+    () -> Unit,
+  ) -> Unit,
+) -> Int32 raise {
+  let state = Ref(0)
+  let item = (ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind]) => {
+    ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
+  }
+  let language : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    parse=ctx => {
+      wrap(ctx, ReuseScope(state.val), () => {
+        for _ in 0..<3 {
+          item(ctx)
+        }
+      })
+      ctx.bump(IdentTok)
+    },
+    reuse_threshold=1,
+  )
+  let parser = Parser(
+    "aa bb cc dd",
+    language,
+    source_id=@diagnostic.SourceId("node-scope"),
+  )
+  state.val = key
+  parser.apply_changes(
+    @text_change.ChangeSet::replace(old_length=11, start=10, end=11, text="e"),
+  ).reuse_count
+}
+
+///|
+test "a scope on a node covers that node but not the nodes inside" {
+  let on_node = (
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind],
+    scope,
+    body,
+  ) => ignore(ctx.node(Wrapped, scope~, body))
+  // The wrapper as a whole, then its three items one by one.
+  assert_eq(reuse_count_after_key_change(key=0, on_node), 1)
+  assert_eq(reuse_count_after_key_change(key=1, on_node), 3)
+}
+
+///|
+test "a scope on a node adds to the enclosing scope" {
+  let nested = (
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind],
+    scope,
+    body,
+  ) => {
+    ctx.with_reuse_scope(scope, () => {
+      ignore(ctx.node(Wrapped, scope=ReuseScope("fixed"), body))
+    })
+  }
+  assert_eq(reuse_count_after_key_change(key=0, nested), 1)
+  assert_eq(reuse_count_after_key_change(key=1, nested), 0)
+}
+
+///|
 test "property: StatefulLexer in-place splice matches full lex across arbitrary edit sequences" {
   let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
     StatefulLexer(initial_mode=0, step=fn(view, mode) {

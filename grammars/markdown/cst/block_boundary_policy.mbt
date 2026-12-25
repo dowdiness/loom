@@ -35,27 +35,3 @@ fn token_breaks_paragraph_after_newline(token : @token.Token) -> Bool {
     _ => is_block_boundary(token)
   }
 }
-
-///|
-fn token_continues_paragraph_after_softbreak(token : @token.Token) -> Bool {
-  match token {
-    Newline | EOF => false
-    _ => !token_breaks_paragraph_after_newline(token)
-  }
-}
-
-///|
-fn token_can_start_lazy_list_item_continuation(
-  token : @token.Token,
-  allow_ordered_marker~ : Bool,
-) -> Bool {
-  match token {
-    Text([' ' | '\t', ..]) => false
-    Newline | EOF => false
-    OrderedListMarker(_) if allow_ordered_marker =>
-      !token_breaks_paragraph_after_newline(token)
-    // Type 7 HTML may continue a lazy list-item paragraph.
-    HtmlBlockOpen(line) => !html_block_open_interrupts_paragraph(line)
-    _ => !is_block_boundary(token)
-  }
-}
