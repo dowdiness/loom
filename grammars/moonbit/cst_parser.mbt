@@ -30,12 +30,7 @@ fn parse_source_item(ctx : Ctx) -> Unit {
   let kind = source_item_node_kind(ctx)
   let _ = ctx.node(kind, fn() {
     parse_source_item_header(ctx, kind)
-    let (consumed, group_depth) = consume_source_item_tokens(ctx)
-    report_unclosed_group(ctx, group_depth)
-    if consumed == 0 && !ctx.at_eof() {
-      ctx.error_at_current("moonbit skeleton parser made no progress")
-      ctx.bump_as_error()
-    }
+    report_unclosed_group(ctx, consume_source_item_tokens(ctx))
   })
 }
 
@@ -46,8 +41,7 @@ fn parse_source_item_header(ctx : Ctx, item_kind : MoonbitSyntaxKind) -> Unit {
     return
   }
   let _ = ctx.node(header_kind, fn() {
-    let (_, group_depth) = parse_source_item_header_tokens(ctx, rule)
-    report_unclosed_group(ctx, group_depth)
+    report_unclosed_group(ctx, parse_source_item_header_tokens(ctx, rule))
   })
 }
 
@@ -109,118 +103,64 @@ fn item_header_rule(item_kind : MoonbitSyntaxKind) -> ItemHeaderRule? {
 }
 
 ///|
-fn parse_source_item_header_tokens(
-  ctx : Ctx,
-  rule : ItemHeaderRule,
-) -> (Int32, Int32) {
-  let (prefix_consumed, prefix_depth) = parse_source_item_prefixes(ctx)
-  guard prefix_depth <= 0 else { return (prefix_consumed, prefix_depth) }
-  let keyword_consumed = consume_item_header_keyword(ctx, rule.is_keyword)
-  let (tail_consumed, tail_depth) = consume_header_tokens_until(
-    ctx,
-    rule.starts_body,
-  )
-  (prefix_consumed + keyword_consumed + tail_consumed, tail_depth)
+fn parse_source_item_header_tokens(ctx : Ctx, rule : ItemHeaderRule) -> Int32 {
+  let prefix_depth = parse_source_item_prefixes(ctx)
+  guard prefix_depth <= 0 else { return prefix_depth }
+  if !ctx.at_eof() && (rule.is_keyword)(ctx.peek()) {
+    ctx.bump(ctx.peek().syntax_kind())
+  }
+  consume_header_tokens_until(ctx, rule.starts_body)
 }
 
 ///|
-fn consume_item_header_keyword(
-  ctx : Ctx,
-  is_item_keyword : (MoonToken) -> Bool,
-) -> Int32 {
-  if !ctx.at_eof() && is_item_keyword(ctx.peek()) {
+fn parse_source_item_prefixes(ctx : Ctx) -> Int32 {
+  while !ctx.at_eof() {
     let token = ctx.peek()
+    if token.is_layout_token() {
+      ctx.bump(token.syntax_kind())
+      continue
+    }
+    guard token.is_source_item_prefix() else { break }
     ctx.bump(token.syntax_kind())
-    1
+    let payload_depth = parse_source_item_prefix_payload(ctx, token)
+    if payload_depth > 0 {
+      return payload_depth
+    }
+  }
+  0
+}
+
+///|
+fn parse_source_item_prefix_payload(ctx : Ctx, prefix : MoonToken) -> Int32 {
+  let accepts_group = prefix.accepts_source_item_prefix_group_payload()
+  guard accepts_group || prefix.accepts_source_item_prefix_literal_payload() else {
+    return 0
+  }
+  consume_layout_tokens(ctx)
+  guard !ctx.at_eof() else { return 0 }
+  let token = ctx.peek()
+  if accepts_group && token.opens_balanced_group() {
+    consume_balanced_header_group(ctx)
   } else {
+    if !accepts_group && token.is_source_item_prefix_literal_payload() {
+      ctx.bump(token.syntax_kind())
+    }
     0
   }
 }
 
 ///|
-fn parse_source_item_prefixes(ctx : Ctx) -> (Int32, Int32) {
-  for consumed = 0; !ctx.at_eof(); {
-    let token = ctx.peek()
-    if token.is_layout_token() {
-      ctx.bump(token.syntax_kind())
-      continue consumed + 1
-    }
-    if token.is_source_item_prefix() {
-      ctx.bump(token.syntax_kind())
-      let (payload_consumed, payload_depth) = parse_source_item_prefix_payload(
-        ctx, token,
-      )
-      if payload_depth > 0 {
-        break (consumed + 1 + payload_consumed, payload_depth)
-      }
-      continue consumed + 1 + payload_consumed
-    }
-    break (consumed, 0)
-  } nobreak {
-    (consumed, 0)
-  }
-}
-
-///|
-fn parse_source_item_prefix_payload(
-  ctx : Ctx,
-  prefix : MoonToken,
-) -> (Int32, Int32) {
-  if prefix.accepts_source_item_prefix_group_payload() {
-    parse_group_prefix_payload(ctx)
-  } else if prefix.accepts_source_item_prefix_literal_payload() {
-    parse_literal_prefix_payload(ctx)
-  } else {
-    (0, 0)
-  }
-}
-
-///|
-fn parse_group_prefix_payload(ctx : Ctx) -> (Int32, Int32) {
-  let layout_consumed = consume_header_layout_tokens(ctx)
-  if !ctx.at_eof() && ctx.peek().opens_balanced_group() {
-    let (payload_consumed, payload_depth) = consume_balanced_header_group(ctx)
-    (layout_consumed + payload_consumed, payload_depth)
-  } else {
-    (layout_consumed, 0)
-  }
-}
-
-///|
-fn parse_literal_prefix_payload(ctx : Ctx) -> (Int32, Int32) {
-  let layout_consumed = consume_header_layout_tokens(ctx)
-  if !ctx.at_eof() && ctx.peek().is_source_item_prefix_literal_payload() {
-    let token = ctx.peek()
-    ctx.bump(token.syntax_kind())
-    (layout_consumed + 1, 0)
-  } else {
-    (layout_consumed, 0)
-  }
-}
-
-///|
-fn consume_header_layout_tokens(ctx : Ctx) -> Int32 {
-  for consumed = 0; !ctx.at_eof() && ctx.peek().is_layout_token(); {
-    let token = ctx.peek()
-    ctx.bump(token.syntax_kind())
-    continue consumed + 1
-  } nobreak {
-    consumed
-  }
-}
-
-///|
-fn consume_balanced_header_group(ctx : Ctx) -> (Int32, Int32) {
-  for consumed = 0, group_depth = 0; !ctx.at_eof(); {
+fn consume_balanced_header_group(ctx : Ctx) -> Int32 {
+  for group_depth = 0; !ctx.at_eof(); {
     let token = ctx.peek()
     ctx.bump(token.syntax_kind())
     let next_depth = token.next_group_depth(group_depth)
     if next_depth == 0 {
-      break (consumed + 1, next_depth)
+      break next_depth
     }
-    continue consumed + 1, next_depth
+    continue next_depth
   } nobreak {
-    (consumed, group_depth)
+    group_depth
   }
 }
 
@@ -228,19 +168,18 @@ fn consume_balanced_header_group(ctx : Ctx) -> (Int32, Int32) {
 fn consume_header_tokens_until(
   ctx : Ctx,
   starts_item_body : (MoonToken, Bool) -> Bool,
-) -> (Int32, Int32) {
-  for consumed = 0, group_depth = 0, type_name_seen = false; !ctx.at_eof(); {
+) -> Int32 {
+  for group_depth = 0, type_name_seen = false; !ctx.at_eof(); {
     let token = ctx.peek()
     if group_depth == 0 &&
       (token.is_item_delimiter() || starts_item_body(token, type_name_seen)) {
-      break (consumed, group_depth)
+      break group_depth
     }
     ctx.bump(token.syntax_kind())
-    continue consumed + 1,
-      token.next_group_depth(group_depth),
+    continue token.next_group_depth(group_depth),
       type_name_seen || (group_depth == 0 && token.is_type_header_name())
   } nobreak {
-    (consumed, group_depth)
+    group_depth
   }
 }
 
@@ -312,34 +251,34 @@ fn skip_balanced_prefix_group(ctx : Ctx, group_start : Int32) -> Int32 {
 }
 
 ///|
-fn consume_source_item_tokens(ctx : Ctx) -> (Int32, Int32) {
-  for consumed = 0, group_depth = 0; !ctx.at_eof(); {
+fn consume_source_item_tokens(ctx : Ctx) -> Int32 {
+  for group_depth = 0; !ctx.at_eof(); {
     let token = ctx.peek()
     if group_depth == 0 {
       if token.is_item_delimiter() {
         ctx.bump(token.syntax_kind())
-        break (consumed + 1, group_depth)
+        break group_depth
       }
       match token {
         Official(kind=TK_LBRACE) => {
           ignore(parse_block_expr(ctx))
-          continue consumed + 1, 0
+          continue 0
         }
         Official(kind=TK_IF) => {
           ignore(parse_if_expr(ctx))
-          continue consumed + 1, 0
+          continue 0
         }
         Official(kind=TK_WHILE) => {
           ignore(parse_while_expr(ctx))
-          continue consumed + 1, 0
+          continue 0
         }
         Official(kind=TK_MATCH) => {
           ignore(parse_match_expr(ctx))
-          continue consumed + 1, 0
+          continue 0
         }
         Official(kind=TK_FOR) => {
           ignore(parse_for_expr(ctx))
-          continue consumed + 1, 0
+          continue 0
         }
         _ =>
           // Only parse as binary expression if a binary operator follows
@@ -347,15 +286,15 @@ fn consume_source_item_tokens(ctx : Ctx) -> (Int32, Int32) {
             let next = next_non_trivial_token(ctx, 1)
             if infix_op_precedence(next) > 0 {
               ignore(parse_bin_expr(ctx, 0))
-              continue consumed + 1, 0
+              continue 0
             }
           }
       }
     }
     ctx.bump(token.syntax_kind())
-    continue consumed + 1, token.next_group_depth(group_depth)
+    continue token.next_group_depth(group_depth)
   } nobreak {
-    (consumed, group_depth)
+    group_depth
   }
 }
 
