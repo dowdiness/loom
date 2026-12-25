@@ -184,6 +184,13 @@ fn skip_until_paren_close_or_sync(ctx : Ctx) -> Int32 {
 // ─── Grammar (entry point + rules) ───────────────────────────────────────────
 
 ///|
+/// Whether a newline may continue an application changes how the same tokens
+/// parse, so every place that switches the mode enters its scope.
+fn newline_application_scope(allowed : Bool) -> @loom.ReuseScope {
+  @loom.ReuseScope(("newline_application", allowed))
+}
+
+///|
 fn parse_expression(ctx : Ctx) -> Unit {
   parse_expression_with_mode(ctx, true)
 }
@@ -400,7 +407,12 @@ fn parse_atom(
       })
     @token.Hole =>
       ctx.node(@syntax.HoleLiteral, fn() { ctx.bump(@syntax.HoleToken) })
-    @token.LBrace => parse_block_expr(ctx)
+    @token.LBrace if allow_newline_application => parse_block_expr(ctx)
+    @token.LBrace =>
+      // A block allows newlines again.
+      ctx.with_reuse_scope(newline_application_scope(true), () => {
+        parse_block_expr(ctx)
+      })
     @token.LeftParen =>
       if left_paren_starts_arrow_lambda(ctx) {
         parse_arrow_lambda(ctx, allow_newline_application)
@@ -436,7 +448,7 @@ fn parse_atom(
 ///|
 fn parse_param_list(ctx : Ctx, allow_empty~ : Bool) -> Unit {
   ignore(
-    ctx.node(@syntax.ParamList, fn() {
+    ctx.node(@syntax.ParamList, scope=@loom.ReuseScope(allow_empty), fn() {
       ctx.bump(@syntax.LeftParenToken) // (
       match ctx.peek() {
         @token.RightParen =>
@@ -495,7 +507,9 @@ fn parse_let_item(ctx : Ctx) -> Unit {
         )
       }
       let _ = lambda_expect(ctx, @token.Eq, @syntax.EqToken)
-      parse_expression_with_mode(ctx, false)
+      ctx.with_reuse_scope(newline_application_scope(false), () => {
+        parse_expression_with_mode(ctx, false)
+      })
     }),
   )
 }
