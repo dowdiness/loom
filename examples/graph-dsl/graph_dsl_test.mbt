@@ -134,7 +134,21 @@ test "rename binding lowers to multi-range ChangeSet applied directly to attachm
     { start: 70, end: 73, text: "lfo", },
   ])
   attachment.apply_changes(changes)
-  @debug.assert_eq(attachment.source(), changes.apply(SAMPLE_SOURCE))
+  let expected_source = changes.apply(SAMPLE_SOURCE)
+  @debug.assert_eq(attachment.source(), expected_source)
+  guard @diagnostic.SourceResolver::resolve_source(attachment, source_id)
+    is Some(resolved) else {
+    fail("expected SourceResolver to resolve LiveGraph source")
+  }
+  @debug.assert_eq(resolved.name, source_id.0)
+  @debug.assert_eq(resolved.text, expected_source)
+  assert_true(
+    @diagnostic.SourceResolver::resolve_source(
+      attachment,
+      @diagnostic.SourceId("other-source"),
+    )
+    is None,
+  )
   guard attachment.state() is Current(renamed) else {
     abort("expected renamed Current graph state")
   }
@@ -344,8 +358,10 @@ test "lowering rejects edits that would generate invalid graph source" {
     () => doc.add_node(name="bad name", kind="plate"),
     InvalidIdentifier("bad name"),
   )
-  let duplicate_err = @graph-dsl.LoweringError::DuplicateBinding("filter")
-  @debug.assert_eq("\{duplicate_err}", "binding 'filter' already exists")
+  @debug.assert_eq(
+    @graph-dsl.LoweringError::DuplicateBinding("filter").to_string(),
+    "binding 'filter' already exists",
+  )
 }
 
 ///|

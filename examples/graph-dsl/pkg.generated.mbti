@@ -28,6 +28,7 @@ pub(all) suberror LoweringError {
   ConnectionNotFound(target~ : String, param~ : String, source~ : String)
   InvalidChange(@text_change.ChangeError)
 }
+pub fn LoweringError::to_string(Self) -> String
 pub impl Show for LoweringError
 
 // Types and methods
@@ -125,6 +126,7 @@ pub fn LiveGraph::preview_changes(Self, @text_change.ChangeSet) -> GraphState ra
 pub fn LiveGraph::replace_source(Self, String) -> Unit
 pub fn LiveGraph::source(Self) -> String
 pub fn LiveGraph::state(Self) -> GraphState
+pub impl @diagnostic.SourceResolver for LiveGraph
 
 #derive(Eq, @debug.Debug)
 pub struct SourceSpan {

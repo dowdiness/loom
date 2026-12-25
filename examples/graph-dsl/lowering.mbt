@@ -43,6 +43,9 @@ pub impl Show for LoweringError with fn output(self, logger) {
 }
 
 ///|
+pub extend LoweringError with Show::{to_string}
+
+///|
 fn change_set_from_edits(
   source : String,
   edits : ArrayView[@text_change.Edit],
@@ -76,29 +79,6 @@ fn is_number_text(text : String) -> Bool {
 ///|
 fn edit_for_token(token : GraphToken, text : String) -> @text_change.Edit {
   { start: token.start, end: token.end, text, }
-}
-
-///|
-fn find_param(node : GraphNode, name : String) -> GraphParam? {
-  for param in node.params {
-    if param.name == name {
-      return Some(param)
-    }
-  }
-  None
-}
-
-///|
-fn first_token_with_role(
-  tokens : ReadOnlyArray[GraphToken],
-  role : GraphTokenRole,
-) -> GraphToken? {
-  for token in tokens {
-    if token.role == role {
-      return Some(token)
-    }
-  }
-  None
 }
 
 ///|
@@ -159,7 +139,8 @@ fn graph_param_input_reference(param : GraphParam) -> String? {
   if param.value_kind != InputRef {
     return None
   }
-  match first_token_with_role(param.value_tokens, InputReference) {
+  match
+    param.value_tokens.iter().find_first(token => token.role == InputReference) {
     Some(token) => Some(token.text)
     None => None
   }
@@ -233,10 +214,15 @@ pub fn GraphDoc::set_number(
   guard self.find_node(node) is Some(target_node) else {
     raise NodeNotFound(node)
   }
-  guard find_param(target_node, param) is Some(target_param) else {
+  guard target_node.params
+    .iter()
+    .find_first(candidate => candidate.name == param)
+    is Some(target_param) else {
     raise ParamNotFound(node~, param~)
   }
-  guard first_token_with_role(target_param.value_tokens, NumericParameter)
+  guard target_param.value_tokens
+    .iter()
+    .find_first(token => token.role == NumericParameter)
     is Some(token) else {
     raise ParamNotNumeric(node~, param~)
   }
@@ -286,7 +272,7 @@ pub fn GraphDoc::add_connection(
   guard is_identifier_text(source) else { raise InvalidIdentifier(source) }
   guard self.find_node(source) is Some(_) else { raise NodeNotFound(source) }
   guard self.find_node(target) is Some(node) else { raise NodeNotFound(target) }
-  guard find_param(node, "input") is None else {
+  guard node.params.iter().find_first(param => param.name == "input") is None else {
     raise ParamAlreadyExists(node=target, param="input")
   }
   let prefix = if node.connection_separator { ", " } else { "" }
