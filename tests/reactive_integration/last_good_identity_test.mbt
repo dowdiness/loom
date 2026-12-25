@@ -261,10 +261,10 @@ test "discarded previews do not advance committed word IDs" {
   let edit = ChangeSet::without_source(old_length=1, edits=[
     { start: 1, end: 1, text: " b", },
   ])
-  let first = try! rp.preview_changes(edit)
-  assert_eq(verdict_word_ids(watch.evaluate(first)), [0, 1])
-  let second = try! rp.preview_changes(edit)
-  assert_eq(verdict_word_ids(watch.evaluate(second)), [0, 1])
+  let first = try! rp.draft_changes(edit)
+  assert_eq(verdict_word_ids(try! watch.evaluate(first)), [0, 1])
+  let second = try! rp.draft_changes(edit)
+  assert_eq(verdict_word_ids(try! watch.evaluate(second)), [0, 1])
   assert_eq(word_ids(watch.state()), [0])
 
   rp.apply_changes(edit)

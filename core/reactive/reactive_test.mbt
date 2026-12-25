@@ -1146,14 +1146,16 @@ test "preview_changes isolates parser, LastGood state, edit log, and reactive ob
     { start: 6, end: 10, text: "omega", },
   ])
 
-  let preview_a1 = rp.preview_changes(edit_a)
-  let preview_b = rp.preview_changes(edit_b)
-  let preview_c = rp.preview_changes(edit_c)
-  let preview_a2 = rp.preview_changes(edit_a)
+  let preview_a1 = rp.draft_changes(edit_a)
+  let preview_b = rp.draft_changes(edit_b)
+  let preview_c = rp.draft_changes(edit_c)
+  let preview_a2 = rp.draft_changes(edit_a)
 
   // Candidate results match fresh evaluation and are order/repeat independent.
-  assert_eq(preview_a1.parse, preview_a2.parse)
-  assert_eq(preview_a1.parse.base_revision, snap0.revision)
+  assert_eq(preview_a1.source(), preview_a2.source())
+  assert_eq(preview_a1.syntax(), preview_a2.syntax())
+  assert_eq(preview_a1.diagnostics(), preview_a2.diagnostics())
+  assert_eq(preview_a1.base_revision(), snap0.revision)
   assert_eq(watch.evaluate(preview_a1), Accept("alpha gamma"))
   assert_eq(watch.evaluate(preview_a2), Accept("alpha gamma"))
   assert_true(watch.evaluate(preview_b) is Reject(_))
@@ -1165,7 +1167,7 @@ test "preview_changes isolates parser, LastGood state, edit log, and reactive ob
   ])
   let mut saw_mismatch = false
   try {
-    let _ = rp.preview_changes(wrong)
+    let _ = rp.draft_changes(wrong)
   } catch {
     @loom.SourceMismatch => saw_mismatch = true
   }
@@ -1210,7 +1212,7 @@ test "LastGood::evaluate carries ordered edits from last_accepted across a Rejec
   let fix_edit = ChangeSet::without_source(old_length=9, edits=[
     { start: 6, end: 9, text: "gamma", },
   ])
-  let preview = rp.preview_changes(fix_edit)
+  let preview = rp.draft_changes(fix_edit)
   assert_eq(watch.evaluate(preview), Accept("alpha gamma"))
   assert_eq(
     seen_edits[seen_edits.length() - 1],
@@ -1246,7 +1248,7 @@ test "one Preview can be evaluated across multiple LastGood handles with distinc
   let fix_edit = ChangeSet::without_source(old_length=7, edits=[
     { start: 6, end: 7, text: "beta", },
   ])
-  let preview = rp.preview_changes(fix_edit)
+  let preview = rp.draft_changes(fix_edit)
   assert_eq(words.evaluate(preview), Accept("alpha beta"))
   assert_eq(lengths.evaluate(preview), Accept(10))
   assert_eq(words_edits, Recorded([bad_edit, fix_edit][:]))
@@ -1269,7 +1271,7 @@ test "LastGood::evaluate matches apply_changes at the KeepRecent(256) eviction b
   let recovery_256 = ChangeSet::without_source(old_length=len_255, edits=[
     { start: 1, end: len_255, text: " b", },
   ])
-  let preview_256 = rp.preview_changes(recovery_256)
+  let preview_256 = rp.draft_changes(recovery_256)
   assert_eq(watch.evaluate(preview_256), Accept("a b"))
   guard last_edits is Recorded(edits_256) else {
     fail("expected 256th edit to remain recorded")
@@ -1282,7 +1284,7 @@ test "LastGood::evaluate matches apply_changes at the KeepRecent(256) eviction b
   let recovery_257 = ChangeSet::without_source(old_length=len_256, edits=[
     { start: 1, end: len_256, text: " b", },
   ])
-  let preview_257 = rp.preview_changes(recovery_257)
+  let preview_257 = rp.draft_changes(recovery_257)
   assert_eq(watch.evaluate(preview_257), Accept("a b"))
   assert_true(last_edits is Lost)
 
@@ -1295,27 +1297,82 @@ test "LastGood::evaluate matches apply_changes at the KeepRecent(256) eviction b
 test "panic LastGood::evaluate after detach aborts" {
   let rp = @loom_reactive.Parser("a", word_lang)
   let watch = rp.keep_last_good(accept_words)
-  let preview = try! rp.preview_changes(append_edit(1, " b"))
+  let draft = try! rp.draft_changes(append_edit(1, " b"))
   watch.detach()
-  let _ = watch.evaluate(preview)
+  let _ = try! watch.evaluate(draft)
 }
 
 ///|
-test "panic LastGood::evaluate with Preview from another Parser aborts" {
+test "panic LastGood::evaluate with Draft from another Parser aborts" {
   let rp1 = @loom_reactive.Parser("a", word_lang)
   let rp2 = @loom_reactive.Parser("a", word_lang)
   let watch1 = rp1.keep_last_good(accept_words)
-  let preview2 = try! rp2.preview_changes(append_edit(1, " b"))
-  let _ = watch1.evaluate(preview2)
+  let draft2 = try! rp2.draft_changes(append_edit(1, " b"))
+  let _ = try! watch1.evaluate(draft2)
 }
 
 ///|
-test "panic LastGood::evaluate with stale Preview after apply_changes aborts" {
+test "LastGood::evaluate and Draft::commit raise StaleDraft after intervening edit, replace_source, or double-commit" {
   let rp = @loom_reactive.Parser("a", word_lang)
   let watch = rp.keep_last_good(accept_words)
-  let preview = try! rp.preview_changes(append_edit(1, " b"))
-  try! append(rp, " c")
-  let _ = watch.evaluate(preview)
+
+  // 1. Intervening apply_changes
+  let d1 = rp.draft_changes(append_edit(1, " b"))
+  assert_eq(d1.base_revision(), 0)
+  append(rp, " c")
+  let mut err1 : (Int32, Int32)? = None
+  try {
+    let _ = watch.evaluate(d1)
+  } catch {
+    StaleDraft(base_revision~, current_revision~) =>
+      err1 = Some((base_revision, current_revision))
+  }
+  assert_eq(err1, Some((0, 1)))
+  let mut commit_err1 : (Int32, Int32)? = None
+  d1.commit() catch {
+    StaleDraft(base_revision~, current_revision~) =>
+      commit_err1 = Some((base_revision, current_revision))
+  }
+  assert_eq(commit_err1, Some((0, 1)))
+
+  // 2. Intervening replace_source
+  let d2 = rp.draft_changes(append_edit(3, " d"))
+  assert_eq(d2.base_revision(), 1)
+  rp.replace_source("x")
+  let mut err2 : (Int32, Int32)? = None
+  try {
+    let _ = watch.evaluate(d2)
+  } catch {
+    StaleDraft(base_revision~, current_revision~) =>
+      err2 = Some((base_revision, current_revision))
+  }
+  assert_eq(err2, Some((1, 2)))
+  let mut commit_err2 : (Int32, Int32)? = None
+  d2.commit() catch {
+    StaleDraft(base_revision~, current_revision~) =>
+      commit_err2 = Some((base_revision, current_revision))
+  }
+  assert_eq(commit_err2, Some((1, 2)))
+
+  // 3. Double-commit (and evaluate after commit)
+  let d3 = rp.draft_changes(append_edit(1, " y"))
+  assert_eq(watch.evaluate(d3), Accept("x y"))
+  d3.commit()
+  assert_eq(rp.snapshot().source, "x y")
+  let mut double_commit_err : (Int32, Int32)? = None
+  d3.commit() catch {
+    StaleDraft(base_revision~, current_revision~) =>
+      double_commit_err = Some((base_revision, current_revision))
+  }
+  assert_eq(double_commit_err, Some((2, 3)))
+  let mut eval_after_commit_err : (Int32, Int32)? = None
+  try {
+    let _ = watch.evaluate(d3)
+  } catch {
+    StaleDraft(base_revision~, current_revision~) =>
+      eval_after_commit_err = Some((base_revision, current_revision))
+  }
+  assert_eq(eval_after_commit_err, Some((2, 3)))
 }
 
 ///|
@@ -1347,9 +1404,9 @@ test "property: discarded preview_changes leave Parser and LastGood identical to
             ])
         }
         // Preview and discard on `rp`, then verify committed state still matches `control`.
-        let preview = rp.preview_changes(candidate_edit)
+        let preview = rp.draft_changes(candidate_edit)
         let verdict = watch.evaluate(preview)
-        guard preview.parse.source == candidate_edit.apply(cur) else {
+        guard preview.source() == candidate_edit.apply(cur) else {
           return false
         }
         guard rp.snapshot() == control.snapshot() &&
@@ -1365,9 +1422,9 @@ test "property: discarded preview_changes leave Parser and LastGood identical to
           (Reject(pr), Rejected(reason=cr, ..)) => pr == cr
           _ => false
         }
-        let preview_matches = preview.parse.source == committed.source &&
-          preview.parse.syntax == committed.syntax &&
-          preview.parse.diagnostics == committed.diagnostics &&
+        let preview_matches = preview.source() == committed.source &&
+          preview.syntax() == committed.syntax &&
+          preview.diagnostics() == committed.diagnostics &&
           verdict_matches
         guard rp.snapshot() == control.snapshot() &&
           watch.state() == control_watch.state() &&
@@ -1884,7 +1941,7 @@ test "KeepWhileNeeded retains > 256 rejected edits and compacts automatically on
   let recovery = ChangeSet::without_source(old_length=len, edits=[
     { start: 1, end: len, text: " b", },
   ])
-  let preview = rp.preview_changes(recovery)
+  let preview = rp.draft_changes(recovery)
   assert_eq(watch.evaluate(preview), Accept("a b"))
   guard last_edits is Recorded(preview_edits) else {
     fail("expected KeepWhileNeeded preview to retain all 271 edits")
@@ -1989,7 +2046,7 @@ test "KeepWhileNeeded(recent=0) reclaims accepted edits immediately while retain
   let recover = ChangeSet::without_source(old_length=len, edits=[
     { start: 3, end: len, text: " c", },
   ])
-  let preview = rp.preview_changes(recover)
+  let preview = rp.draft_changes(recover)
   assert_eq(watch.evaluate(preview), Accept("a b c"))
   guard last_edits is Recorded(preview_edits) else {
     fail("expected KeepWhileNeeded(recent=0) preview to retain rejected edits")
@@ -2115,7 +2172,7 @@ test "KeepWhileNeeded(recent=0) with two handles and non-final detach inside an 
   let fix = ChangeSet::without_source(old_length=len, edits=[
     { start: 3, end: len, text: " c", },
   ])
-  let preview = rp.preview_changes(fix)
+  let preview = rp.draft_changes(fix)
   assert_eq(fast.evaluate(preview), Accept("a b c"))
   guard fast_edits is Recorded(preview_steps) else {
     fail("expected fast preview to retain edits since revision 1")
@@ -2171,7 +2228,7 @@ test "Parser with custom KeepRecent(n) aligns preview and commit eviction bounda
     let recover_fit = ChangeSet::without_source(old_length=len_fit, edits=[
       { start: 1, end: len_fit, text: " b", },
     ])
-    let preview_fit = rp.preview_changes(recover_fit)
+    let preview_fit = rp.draft_changes(recover_fit)
     assert_eq(watch.evaluate(preview_fit), Accept("a b"))
     guard last_edits is Recorded(fit_edits) else {
       fail("expected \{limit} edits to fit in KeepRecent(\{limit})")
@@ -2184,7 +2241,7 @@ test "Parser with custom KeepRecent(n) aligns preview and commit eviction bounda
     let recover_over = ChangeSet::without_source(old_length=len_over, edits=[
       { start: 1, end: len_over, text: " b", },
     ])
-    let preview_over = rp.preview_changes(recover_over)
+    let preview_over = rp.draft_changes(recover_over)
     assert_eq(watch.evaluate(preview_over), Accept("a b"))
     assert_true(last_edits is Lost)
 
@@ -2201,4 +2258,242 @@ test "panic Parser rejects KeepRecent(0)" {
 ///|
 test "panic Parser rejects negative KeepRecent" {
   let _ = @loom_reactive.Parser("a", word_lang, edit_history=KeepRecent(-3))
+}
+
+///|
+test "Draft::commit matches apply_changes for non-empty and empty ChangeSets" {
+  let id = @diagnostic.SourceId("draft-commit-eq.txt")
+  let rp = @loom_reactive.Parser("alpha", word_lang, source_id=id)
+  let control = @loom_reactive.Parser("alpha", word_lang, source_id=id)
+  let watch = rp.keep_last_good(accept_words)
+  let control_watch = control.keep_last_good(accept_words)
+  let snap0 = rp.snapshot()
+
+  // Non-empty edit via draft -> evaluate -> commit
+  let edit1 = append_edit(5, " beta")
+  let d1 = rp.draft_changes(edit1)
+  assert_eq(d1.source_id(), id)
+  assert_eq(d1.source(), "alpha beta")
+  assert_eq(d1.changes(), edit1)
+  assert_eq(d1.base_revision(), 0)
+  assert_eq(watch.evaluate(d1), Accept("alpha beta"))
+  d1.commit()
+  control.apply_changes(edit1)
+  assert_eq(rp.snapshot(), control.snapshot())
+  assert_eq(watch.state(), control_watch.state())
+  assert_eq(
+    rp.edits_between(from=snap0, to=rp.snapshot()),
+    Recorded([edit1][:]),
+  )
+
+  // Empty ChangeSet via draft -> commit advances revision and rejects double-commit
+  let empty = ChangeSet::without_source(old_length=10, edits=[])
+  let d_empty = rp.draft_changes(empty)
+  assert_eq(d_empty.base_revision(), 1)
+  d_empty.commit()
+  control.apply_changes(empty)
+  assert_eq(rp.snapshot(), control.snapshot())
+  assert_eq(watch.state(), control_watch.state())
+  assert_eq(rp.snapshot().revision, 2)
+  let mut double_empty_err : (Int32, Int32)? = None
+  d_empty.commit() catch {
+    StaleDraft(base_revision~, current_revision~) =>
+      double_empty_err = Some((base_revision, current_revision))
+  }
+  assert_eq(double_empty_err, Some((1, 2)))
+}
+
+///|
+test "Draft implements SourceResolver for diagnostic rendering" {
+  let id = @diagnostic.SourceId("draft-diag.txt")
+  let rp = @loom_reactive.Parser("alpha", word_lang, source_id=id)
+  let bad_edit = append_edit(5, " 123")
+  let draft = rp.draft_changes(bad_edit)
+  assert_false(draft.diagnostics().is_empty())
+  let rendered = draft.diagnostics().render(draft)
+  assert_true(rendered.contains("draft-diag.txt"))
+  assert_true(rendered.contains("alpha 123"))
+}
+
+///|
+test "Draft::commit multi-handle edge cases: partial eval, detach after eval, attach after draft" {
+  let rp = @loom_reactive.Parser("alpha", word_lang)
+  let mut runs_h1 = 0
+  let h1 = rp.keep_last_good(candidate => {
+    runs_h1 += 1
+    accept_words(candidate)
+  })
+  let mut runs_h2 = 0
+  let h2 : @loom_reactive.LastGood[Int32, Unit] = rp.keep_last_good(candidate => {
+    runs_h2 += 1
+    Accept(candidate.source.length())
+  })
+  let mut runs_h3 = 0
+  let h3 = rp.keep_last_good(candidate => {
+    runs_h3 += 1
+    accept_words(candidate)
+  })
+  assert_eq((runs_h1, runs_h2, runs_h3), (1, 1, 1))
+
+  let edit = append_edit(5, " beta")
+  let draft = rp.draft_changes(edit)
+
+  // Evaluate h1 and h3, leave h2 unevaluated.
+  assert_eq(h1.evaluate(draft), Accept("alpha beta"))
+  assert_eq(h3.evaluate(draft), Accept("alpha beta"))
+  assert_eq((runs_h1, runs_h2, runs_h3), (2, 1, 2))
+
+  // Detach h3 after evaluate, before commit.
+  h3.detach()
+
+  // Attach h4 after draft_changes, before commit.
+  let mut runs_h4 = 0
+  let h4 : @loom_reactive.LastGood[String, Unit] = rp.keep_last_good(candidate => {
+    runs_h4 += 1
+    Accept("len=\{candidate.source.length()}")
+  })
+  assert_eq(runs_h4, 1)
+
+  // Commit: h1 reuses cached verdict (no re-run), h2 & h4 run once, h3 stays frozen.
+  draft.commit()
+  assert_eq((runs_h1, runs_h2, runs_h3, runs_h4), (2, 2, 2, 2))
+  let snap1 = rp.snapshot()
+  guard h1.state() is Accepted(a1) else { fail("expected h1 Accepted") }
+  assert_eq(a1.model, "alpha beta")
+  assert_eq(a1.snapshot, snap1)
+  guard h2.state() is Accepted(a2) else { fail("expected h2 Accepted") }
+  assert_eq(a2.model, 10)
+  assert_eq(a2.snapshot, snap1)
+  guard h4.state() is Accepted(a4) else { fail("expected h4 Accepted") }
+  assert_eq(a4.model, "len=10")
+  assert_eq(a4.snapshot, snap1)
+  guard h3.state() is Accepted(frozen_h3) else {
+    fail("expected h3 frozen Accepted")
+  }
+  assert_eq(frozen_h3.model, "alpha")
+}
+
+///|
+test "LastGood::apply_if_accepted runs analyzer once on Accept, gates only on self, and is side-effect free on Reject" {
+  let rp = @loom_reactive.Parser("alpha", word_lang)
+  let mut runs_self = 0
+  let watch = rp.keep_last_good(candidate => {
+    runs_self += 1
+    accept_words(candidate)
+  })
+  // Second handle that rejects any source longer than 8 chars.
+  let mut runs_other = 0
+  let short_only : @loom_reactive.LastGood[String, String] = rp.keep_last_good(candidate => {
+    runs_other += 1
+    if candidate.source.length() <= 8 {
+      Accept(candidate.source)
+    } else {
+      Reject("too long")
+    }
+  })
+  assert_eq((runs_self, runs_other), (1, 1))
+  let snap0 = rp.snapshot()
+  let watch_state0 = watch.state()
+  let short_state0 = short_only.state()
+
+  // Reject path: leaves committed source, edit log, and other handle untouched.
+  let bad = append_edit(5, " 123")
+  assert_true(watch.apply_if_accepted(bad) is Reject(_))
+  assert_eq((runs_self, runs_other), (2, 1))
+  assert_eq(rp.snapshot(), snap0)
+  assert_eq(watch.state(), watch_state0)
+  assert_eq(short_only.state(), short_state0)
+
+  // SourceMismatch leaves state untouched.
+  let wrong = ChangeSet::without_source(old_length=99, edits=[])
+  let mut saw_mismatch = false
+  try {
+    let _ = watch.apply_if_accepted(wrong)
+  } catch {
+    @loom.SourceMismatch => saw_mismatch = true
+  }
+  assert_true(saw_mismatch)
+  assert_eq(rp.snapshot(), snap0)
+
+  // Accept path: runs self's analyzer ONCE (not twice), commits atomically,
+  // and settles other handle (which rejects >8 chars and retains its last_accepted).
+  let good = append_edit(5, " beta")
+  let verdict = watch.apply_if_accepted(good)
+  assert_eq((runs_self, runs_other), (3, 2))
+  let snap1 = rp.snapshot()
+  assert_eq(snap1.source, "alpha beta")
+  guard verdict is Accept(accepted) else { fail("expected Accept") }
+  assert_eq(accepted.model, "alpha beta")
+  assert_eq(accepted.snapshot, snap1)
+  guard watch.state() is Accepted(watch_acc) else {
+    fail("expected watch Accepted")
+  }
+  assert_eq(watch_acc.model, "alpha beta")
+  assert_eq(watch_acc.snapshot, snap1)
+  guard short_only.state() is Rejected(reason~, snapshot~, last_accepted~) else {
+    fail("expected short_only Rejected")
+  }
+  assert_eq(reason, "too long")
+  assert_eq(snapshot, snap1)
+  guard last_accepted is Some(prev_short) else {
+    fail("expected retained last_accepted")
+  }
+  assert_eq(prev_short.model, "alpha")
+  assert_eq(prev_short.snapshot, snap0)
+}
+
+///|
+test "panic LastGood::apply_if_accepted after detach aborts" {
+  let rp = @loom_reactive.Parser("a", word_lang)
+  let watch = rp.keep_last_good(accept_words)
+  watch.detach()
+  let _ = try! watch.apply_if_accepted(append_edit(1, " b"))
+}
+
+///|
+test "Draft::commit and LastGood::apply_if_accepted stay atomic inside caller-owned Runtime::batch" {
+  let rt = @incr.Runtime()
+  let rp = @loom_reactive.Parser("alpha", word_lang, runtime=rt)
+  let watch = rp.keep_last_good(accept_words)
+  let snap0 = rp.snapshot()
+  let state0 = watch.state()
+  let acc0 = watch.last_accepted()
+  assert_eq(rp.state().read_or_abort(), snap0)
+
+  // Inside an uncommitted outer batch, reactive reads still see snap0 until batch ends.
+  rt.batch(() => {
+    let d1 = try! rp.draft_changes(append_edit(5, " beta"))
+    assert_eq(try! watch.evaluate(d1), Accept("alpha beta"))
+    try! d1.commit()
+    // Reactive cells remain synchronized at snap0 before batch commit.
+    assert_eq(rp.state().read_or_abort(), snap0)
+    assert_eq(watch.state(), state0)
+    assert_eq(watch.last_accepted(), acc0)
+    // Non-reactive snapshot reflects committed edit immediately.
+    assert_eq(rp.snapshot().source, "alpha beta")
+
+    // Chain apply_if_accepted in the same outer batch.
+    let v2 = try! watch.apply_if_accepted(append_edit(10, " gamma"))
+    guard v2 is Accept(acc2) else { abort("expected Accept") }
+    assert_eq(acc2.model, "alpha beta gamma")
+    // Still atomic with parser.state() inside the uncommitted batch.
+    assert_eq(rp.state().read_or_abort(), snap0)
+    assert_eq(watch.state(), state0)
+  })
+
+  // Once the outer batch commits, parser.state(), watch.state(), and last_accepted()
+  // all advance atomically to the final revision.
+  let final_snap = rp.snapshot()
+  assert_eq(final_snap.source, "alpha beta gamma")
+  assert_eq(rp.state().read_or_abort(), final_snap)
+  guard watch.state() is Accepted(final_acc) else {
+    fail("expected final Accepted")
+  }
+  assert_eq(final_acc.model, "alpha beta gamma")
+  assert_eq(final_acc.snapshot, final_snap)
+  guard watch.last_accepted() is Some(final_last) else {
+    fail("expected final last_accepted")
+  }
+  assert_eq(final_last.model, "alpha beta gamma")
+  assert_eq(final_last.snapshot, final_snap)
 }
