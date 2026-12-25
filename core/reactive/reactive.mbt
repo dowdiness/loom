@@ -96,9 +96,13 @@ pub fn Draft::commit(self : Draft) -> Unit raise StaleDraft {
         current_revision=committed.revision,
       )
     }
-    let next = try! parser.parser.apply_changes(self.changes)
-    parser.edit_log.record(self.changes, from_revision=committed.revision)
-    parser.settle_and_publish(next, cached=self.evaluated)
+    ignore(
+      parser.commit_staged(
+        self.changes,
+        from_revision=committed.revision,
+        cached=self.evaluated,
+      ),
+    )
   })
 }
 

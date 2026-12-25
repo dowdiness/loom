@@ -553,16 +553,10 @@ pub fn[Model, Reason] LastGood::evaluate(
       committed_revision=committed.revision,
       last_accepted~,
     )
-    draft.evaluated.set(active.token, snapshot => {
-      let next = verdict_to_state(verdict, snapshot, last_accepted~)
-      () => {
-        active.channel.publication.record_edit(
-          next,
-          snapshot_revision=snapshot.revision,
-          committed_revision=parser.snapshot_input.peek().revision,
-        )
-      }
-    })
+    draft.evaluated.set(
+      active.token,
+      make_cached_step(active, verdict, last_accepted~),
+    )
     verdict
   })
 }
@@ -604,22 +598,17 @@ pub fn[Model, Reason] LastGood::apply_if_accepted(
       ) {
       Reject(reason) => Reject(reason)
       Accept(model) => {
-        let next = try! parser.parser.apply_changes(changes)
-        parser.edit_log.record(changes, from_revision=committed.revision)
-        let accepted : AcceptedModel[Model] = { model, snapshot: next, }
         let cached : Map[Int32, (@loom.ParseSnapshot) -> () -> Unit] = Map([])
-        cached.set(active.token, snapshot => {
-          let next_state = ModelState::Accepted({ model, snapshot, })
-          () => {
-            active.channel.publication.record_edit(
-              next_state,
-              snapshot_revision=snapshot.revision,
-              committed_revision=parser.snapshot_input.peek().revision,
-            )
-          }
-        })
-        parser.settle_and_publish(next, cached~)
-        Accept(accepted)
+        cached.set(
+          active.token,
+          make_cached_step(active, Accept(model), last_accepted~),
+        )
+        let next = parser.commit_staged(
+          changes,
+          from_revision=committed.revision,
+          cached~,
+        )
+        Accept({ model, snapshot: next, })
       }
     }
   })
@@ -668,6 +657,43 @@ fn Parser::compact_edit_log(self : Parser) -> Unit {
     current_revision=self.parser.snapshot().revision,
     pinned_revisions~,
   )
+}
+
+///|
+/// Build a cached commit step for an already-evaluated handle verdict so
+/// `Draft::commit` and `LastGood::apply_if_accepted` do not re-run `analyze`.
+fn[Model, Reason] make_cached_step(
+  active : AttachedHandle[Model, Reason],
+  verdict : Verdict[Model, Reason],
+  last_accepted~ : AcceptedModel[Model]?,
+) -> (@loom.ParseSnapshot) -> () -> Unit {
+  let parser = active.channel.parser
+  snapshot => {
+    let next = verdict_to_state(verdict, snapshot, last_accepted~)
+    () => {
+      active.channel.publication.record_edit(
+        next,
+        snapshot_revision=snapshot.revision,
+        committed_revision=parser.snapshot_input.peek().revision,
+      )
+    }
+  }
+}
+
+///|
+/// Commit already-validated `changes` from `from_revision`, recording edit
+/// history, settling all attached handles (reusing any cached verdicts in
+/// `cached`), and publishing the new snapshot in one batch.
+fn Parser::commit_staged(
+  self : Parser,
+  changes : @text_change.ChangeSet,
+  from_revision~ : Int32,
+  cached~ : Map[Int32, (@loom.ParseSnapshot) -> () -> Unit],
+) -> @loom.ParseSnapshot {
+  let next = try! self.parser.apply_changes(changes)
+  self.edit_log.record(changes, from_revision~)
+  self.settle_and_publish(next, cached~)
+  next
 }
 
 ///|
