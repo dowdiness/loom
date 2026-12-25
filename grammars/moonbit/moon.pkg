@@ -8,6 +8,7 @@ import {
 }
 
 import {
+  "dowdiness/loom/testing",
   "dowdiness/text_change",
   "moonbitlang/parser",
   "moonbitlang/parser/syntax",

@@ -29,19 +29,10 @@ fn consume_layout_tokens(ctx : Ctx) -> Unit {
 fn parse_source_item(ctx : Ctx) -> Unit {
   let kind = source_item_node_kind(ctx)
   let _ = ctx.node(kind, fn() {
-    let (header_consumed, header_depth) = parse_source_item_header(ctx, kind)
-    let (body_consumed, group_depth) = if header_depth > 0 {
-      (0, header_depth)
-    } else {
-      consume_source_item_tokens(ctx)
-    }
-    if group_depth > 0 {
-      ctx.error_at_current(
-        "moonbit skeleton parser reached item boundary with an unclosed delimiter",
-      )
-      ctx.insert_empty(IncompleteToken)
-    }
-    if header_consumed + body_consumed == 0 && !ctx.at_eof() {
+    parse_source_item_header(ctx, kind)
+    let (consumed, group_depth) = consume_source_item_tokens(ctx)
+    report_unclosed_group(ctx, group_depth)
+    if consumed == 0 && !ctx.at_eof() {
       ctx.error_at_current("moonbit skeleton parser made no progress")
       ctx.bump_as_error()
     }
@@ -49,19 +40,27 @@ fn parse_source_item(ctx : Ctx) -> Unit {
 }
 
 ///|
-fn parse_source_item_header(
-  ctx : Ctx,
-  item_kind : MoonbitSyntaxKind,
-) -> (Int32, Int32) {
+fn parse_source_item_header(ctx : Ctx, item_kind : MoonbitSyntaxKind) -> Unit {
   guard item_kind.item_header_kind() is Some(header_kind) &&
     item_header_rule(item_kind) is Some(rule) else {
-    return (0, 0)
+    return
   }
-  let mut result = (0, 0)
   let _ = ctx.node(header_kind, fn() {
-    result = parse_source_item_header_tokens(ctx, rule)
+    let (_, group_depth) = parse_source_item_header_tokens(ctx, rule)
+    report_unclosed_group(ctx, group_depth)
   })
-  result
+}
+
+///|
+/// Report a group left open at the end of the source. The node that read the
+/// tokens calls this itself: a reused node cannot hand its depth to the parent.
+fn report_unclosed_group(ctx : Ctx, group_depth : Int32) -> Unit {
+  if group_depth > 0 {
+    ctx.error_at_current(
+      "moonbit skeleton parser reached item boundary with an unclosed delimiter",
+    )
+    ctx.insert_empty(IncompleteToken)
+  }
 }
 
 ///|
