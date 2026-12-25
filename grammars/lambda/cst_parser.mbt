@@ -351,7 +351,7 @@ fn parse_arrow_lambda(
   allow_newline_application : Bool,
 ) -> @loom.CompletedMarker {
   ctx.recover(@syntax.LambdaExpr, sync_at=@token.is_sync_point, () => {
-    let _ = parse_param_list(ctx, allow_empty=false)
+    parse_param_list(ctx, allow_empty=false)
     if !lambda_expect(ctx, @token.FatArrow, @syntax.FatArrowToken) {
       raise @loom.Recover
     }
@@ -434,8 +434,7 @@ fn parse_atom(
 // ─── Lambda grammar ((FnDef | LetDef)* Expression?) ───────────────────────────
 
 ///|
-fn parse_param_list(ctx : Ctx, allow_empty~ : Bool) -> Int32 {
-  let mut count = 0
+fn parse_param_list(ctx : Ctx, allow_empty~ : Bool) -> Unit {
   ignore(
     ctx.node(@syntax.ParamList, fn() {
       ctx.bump(@syntax.LeftParenToken) // (
@@ -447,17 +446,13 @@ fn parse_param_list(ctx : Ctx, allow_empty~ : Bool) -> Int32 {
           }
         @token.Identifier => {
           ctx.bump(@syntax.IdentToken)
-          count += 1
           if ctx.peek() == @token.Colon {
             parse_type_annotation(ctx)
           }
           while ctx.peek() == @token.Comma {
             ctx.bump(@syntax.CommaToken) // ,
             match ctx.peek() {
-              @token.Identifier => {
-                ctx.bump(@syntax.IdentToken)
-                count += 1
-              }
+              @token.Identifier => ctx.bump(@syntax.IdentToken)
               @token.RightParen => {
                 ctx.error_at_current("Trailing comma in parameter list")
                 break
@@ -480,7 +475,6 @@ fn parse_param_list(ctx : Ctx, allow_empty~ : Bool) -> Int32 {
       let _ = lambda_expect(ctx, @token.RightParen, @syntax.RightParenToken)
     }),
   )
-  count
 }
 
 ///|
@@ -519,7 +513,7 @@ fn parse_fn_item(ctx : Ctx) -> Unit {
         }
       }
       if ctx.peek() == @token.LeftParen {
-        let _ = parse_param_list(ctx, allow_empty=true)
+        parse_param_list(ctx, allow_empty=true)
       } else {
         ctx.error_at_current("Expected parameter list after function name")
         ctx.insert_empty(@syntax.ErrorToken)
