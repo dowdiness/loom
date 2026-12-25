@@ -1,5 +1,5 @@
 ///|
-type Ctx = @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind]
+type Ctx = @loom.SyntaxContext[MoonToken, MoonbitSyntaxKind, Int32]
 
 ///|
 const MAX_ITEM_PREFIX_LOOKAHEAD : Int32 = 8
@@ -28,7 +28,7 @@ fn consume_layout_tokens(ctx : Ctx) -> Unit {
 ///|
 fn parse_source_item(ctx : Ctx) -> Unit {
   let kind = source_item_node_kind(ctx)
-  let _ = ctx.node(kind, fn() {
+  let _ = ctx.node(kind, ctx => {
     parse_source_item_header(ctx, kind)
     report_unclosed_group(ctx, consume_source_item_tokens(ctx))
   })
@@ -40,7 +40,7 @@ fn parse_source_item_header(ctx : Ctx, item_kind : MoonbitSyntaxKind) -> Unit {
     item_header_rule(item_kind) is Some(rule) else {
     return
   }
-  let _ = ctx.node(header_kind, fn() {
+  let _ = ctx.node(header_kind, ctx => {
     report_unclosed_group(ctx, parse_source_item_header_tokens(ctx, rule))
   })
 }
@@ -319,7 +319,7 @@ fn parse_keyword_body_expr(
   node_kind : MoonbitSyntaxKind,
   keyword_token : MoonbitSyntaxKind,
 ) -> Unit {
-  let _ = ctx.node(node_kind, fn() {
+  let _ = ctx.node(node_kind, ctx => {
     ctx.bump(keyword_token)
     consume_until_body(ctx)
     if !ctx.at_eof() && is_lbrace(ctx.peek()) {
@@ -352,7 +352,7 @@ fn parse_for_expr(ctx : Ctx) -> Unit {
 ///|
 /// Parse an `if cond { then } else { else }` expression.
 fn parse_if_expr(ctx : Ctx) -> Unit {
-  let _ = ctx.node(IfExprNode, fn() {
+  let _ = ctx.node(IfExprNode, ctx => {
     ctx.bump(IfToken)
     consume_until_body(ctx)
     if !ctx.at_eof() && is_lbrace(ctx.peek()) {
@@ -390,7 +390,7 @@ fn consume_until_body(ctx : Ctx) -> Unit {
 ///|
 /// separated by `;` or NEWLINE (ASI).
 fn parse_block_expr(ctx : Ctx) -> Unit {
-  let _ = ctx.node(BlockExprNode, fn() {
+  let _ = ctx.node(BlockExprNode, ctx => {
     ctx.bump(LbraceToken)
     while !ctx.at_eof() {
       let token = ctx.peek()
@@ -504,33 +504,39 @@ fn parse_atom_expr(ctx : Ctx) -> Unit {
 }
 
 ///|
+fn parse_bin_expr_body(ctx : Ctx) -> Unit {
+  let min_prec = ctx.state()
+  parse_atom_expr(ctx)
+  // Pratt loop: consume operators at or above min_prec
+  while !ctx.at_eof() {
+    let token = ctx.peek()
+    // Stop at block/item boundaries, balanced delimiters, layout
+    if token.is_layout_token() ||
+      token.is_item_delimiter() ||
+      token.closes_balanced_group() ||
+      is_lbrace(token) {
+      break
+    }
+    let prec = infix_op_precedence(token)
+    // prec == 0 means not a binary operator
+    if prec == 0 || prec < min_prec {
+      break
+    }
+    // Consume the operator
+    ctx.bump(token.syntax_kind())
+    // Parse right-hand side with higher min precedence (left-assoc)
+    parse_bin_expr(ctx, prec + 1)
+  }
+}
+
+///|
 /// Parse a binary expression using a Pratt parser loop.
 /// Breaks at `{`, `}`, `(`, `)`, `[`, `]`, `;`, layout tokens, and item delimiters.
 fn parse_bin_expr(ctx : Ctx, min_prec : Int32) -> Unit {
   if ctx.at_eof() {
     return
   }
-  let _ = ctx.node(BinExprNode, scope=@loom.ReuseScope(min_prec), fn() {
-    parse_atom_expr(ctx)
-    // Pratt loop: consume operators at or above min_prec
-    while !ctx.at_eof() {
-      let token = ctx.peek()
-      // Stop at block/item boundaries, balanced delimiters, layout
-      if token.is_layout_token() ||
-        token.is_item_delimiter() ||
-        token.closes_balanced_group() ||
-        is_lbrace(token) {
-        break
-      }
-      let prec = infix_op_precedence(token)
-      // prec == 0 means not a binary operator
-      if prec == 0 || prec < min_prec {
-        break
-      }
-      // Consume the operator
-      ctx.bump(token.syntax_kind())
-      // Parse right-hand side with higher min precedence (left-assoc)
-      parse_bin_expr(ctx, prec + 1)
-    }
+  ctx.with_state(min_prec, ctx => {
+    ignore(ctx.node(BinExprNode, parse_bin_expr_body))
   })
 }

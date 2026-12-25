@@ -30,8 +30,6 @@ pub fn new_reactive_parser(@diagnostic.SourceId, String) -> @loom_reactive.Parse
 
 pub fn parse(@diagnostic.SourceId, String) -> @ast.Term raise ParseError
 
-pub fn parse_block_expr(@loom.SyntaxContext[@token.Token, @syntax.SyntaxKind]) -> @loom.CompletedMarker
-
 pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
 
 pub fn parse_term(@diagnostic.SourceId, String) -> (@ast.Term, @loom.DiagnosticSet)

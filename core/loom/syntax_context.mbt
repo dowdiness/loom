@@ -14,39 +14,20 @@ struct CompletedMarker {
   start_offset : Int32
   start_tok_pos : Int32
   lookahead_end : Int32
+  max_checked_depth : Int32
   start_diag_events : Int32
+  start_depth_events : Int32
 }
 
 ///|
-/// Context key for context-sensitive subtree reuse.
-#valtype
-#derive(Eq, Hash)
-struct ReuseScope {
-  hash : Int32
-}
-
-///|
-pub fn[C : Hash] ReuseScope::ReuseScope(
-  value : C,
-  parent? : ReuseScope,
-) -> ReuseScope {
-  let hasher = Hasher()
-  match parent {
-    Some(p) => hasher.combine_int(p.hash)
-    None => ()
-  }
-  value.hash_combine(hasher)
-  { hash: hasher.finalize(), }
-}
-
-///|
-priv enum RawEvent {
+priv enum RawEvent[S] {
   Start(kind~ : @seam.RawKind, forward_parent~ : Int32?)
-  Reuse(node~ : @seam.CstNode, meta~ : ReuseMeta, forward_parent~ : Int32?)
+  Reuse(node~ : @seam.CstNode, meta~ : ReuseMeta[S], forward_parent~ : Int32?)
   Finish(
-    scope~ : ReuseScope?,
+    state~ : S,
     lookahead_len~ : Int32,
     token_count~ : Int32,
+    depth_check_reach~ : Int32,
     has_diagnostics~ : Bool,
   )
   Token(@seam.RawKind, StringView)
@@ -56,39 +37,50 @@ priv enum RawEvent {
 
 ///|
 /// Structured, error-polymorphic parsing context passed to grammar rules.
-struct SyntaxContext[T, K] {
+///
+/// `S` is the grammar's context state (`Unit` for stateless grammars). Every
+/// node records the active `state` and reuses an earlier node only when its
+/// `state` matches by `Eq`, so reading `ctx.state()` and switching via
+/// `ctx.with_state(...)` keeps grammar behaviour and incremental reuse keys
+/// from a single source of truth.
+struct SyntaxContext[T, K, S] {
   source_id : @diagnostic.SourceId
   source : String
   tokens : ArrayView[TokenInfo[T]]
   starts : ArrayView[Int32]
   mut pos : Int32
-  events : Array[RawEvent]
+  events : Array[RawEvent[S]]
   diagnostics : Array[@diagnostic.Diagnostic]
   max_errors : Int32
+  max_depth : Int32?
   mut error_limit_reached : Bool
   mut diagnostic_events : Int32
-  scope_stack : Array[ReuseScope]
+  mut depth_limit_events : Int32
+  mut state : S
   lookahead_stack : Array[Int32]
+  depth_check_stack : Array[Int32]
   policy : @seam.SyntaxPolicy
   trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
   eof_raw_kind : @seam.RawKind
-  reuse : ReuseCursor?
+  reuse : ReuseCursor[S]?
   mut reuse_count : Int32
   mut lookahead_depth : Int32
   _marker : K?
 }
 
 ///|
-fn[T, K] SyntaxContext::SyntaxContext(
+fn[T, K, S] SyntaxContext::SyntaxContext(
   source_id : @diagnostic.SourceId,
   source : String,
   lex : SessionLexResult[T],
+  initial_state : S,
   max_errors : Int32,
+  max_depth : Int32?,
   policy : @seam.SyntaxPolicy,
   trivia_raw_kinds : ReadOnlyArray[@seam.RawKind],
   eof_raw_kind : @seam.RawKind,
-  reuse? : ReuseCursor,
-) -> SyntaxContext[T, K] {
+  reuse? : ReuseCursor[S],
+) -> SyntaxContext[T, K, S] {
   let diags : Array[@diagnostic.Diagnostic] = []
   for d in lex.diagnostics.items() {
     diags.push(d)
@@ -102,10 +94,13 @@ fn[T, K] SyntaxContext::SyntaxContext(
     events: [],
     diagnostics: diags,
     max_errors,
+    max_depth,
     error_limit_reached: false,
     diagnostic_events: 0,
-    scope_stack: [],
+    depth_limit_events: 0,
+    state: initial_state,
     lookahead_stack: [],
+    depth_check_stack: [],
     policy,
     trivia_raw_kinds,
     eof_raw_kind,
@@ -117,8 +112,8 @@ fn[T, K] SyntaxContext::SyntaxContext(
 }
 
 ///|
-fn[T, K] SyntaxContext::record_lookahead_end(
-  self : SyntaxContext[T, K],
+fn[T, K, S] SyntaxContext::record_lookahead_end(
+  self : SyntaxContext[T, K, S],
   end_offset : Int32,
 ) -> Unit {
   let n = self.lookahead_stack.length()
@@ -128,8 +123,8 @@ fn[T, K] SyntaxContext::record_lookahead_end(
 }
 
 ///|
-fn[T, K] SyntaxContext::record_token_peek(
-  self : SyntaxContext[T, K],
+fn[T, K, S] SyntaxContext::record_token_peek(
+  self : SyntaxContext[T, K, S],
   idx : Int32,
 ) -> Unit {
   let end_offset = if idx < self.tokens.length() {
@@ -141,7 +136,9 @@ fn[T, K] SyntaxContext::record_token_peek(
 }
 
 ///|
-fn[T, K] SyntaxContext::pop_lookahead(self : SyntaxContext[T, K]) -> Int32 {
+fn[T, K, S] SyntaxContext::pop_lookahead(
+  self : SyntaxContext[T, K, S],
+) -> Int32 {
   let top = match self.lookahead_stack.pop() {
     Some(v) => v
     None => abort("internal invariant violated: lookahead_stack underflow")
@@ -151,20 +148,31 @@ fn[T, K] SyntaxContext::pop_lookahead(self : SyntaxContext[T, K]) -> Int32 {
 }
 
 ///|
-fn[T, K] SyntaxContext::current_scope(
-  self : SyntaxContext[T, K],
-) -> ReuseScope? {
-  let len = self.scope_stack.length()
-  if len == 0 {
-    None
-  } else {
-    Some(self.scope_stack[len - 1])
+fn[T, K, S] SyntaxContext::record_depth_check(
+  self : SyntaxContext[T, K, S],
+  depth : Int32,
+) -> Unit {
+  let n = self.depth_check_stack.length()
+  if n > 0 && depth > self.depth_check_stack[n - 1] {
+    self.depth_check_stack[n - 1] = depth
   }
 }
 
 ///|
-fn[T, K] SyntaxContext::current_byte_offset(
-  self : SyntaxContext[T, K],
+fn[T, K, S] SyntaxContext::pop_depth_check(
+  self : SyntaxContext[T, K, S],
+) -> Int32 {
+  let top = match self.depth_check_stack.pop() {
+    Some(v) => v
+    None => abort("internal invariant violated: depth_check_stack underflow")
+  }
+  self.record_depth_check(top)
+  top
+}
+
+///|
+fn[T, K, S] SyntaxContext::current_byte_offset(
+  self : SyntaxContext[T, K, S],
 ) -> Int32 {
   if self.pos < self.starts.length() {
     self.starts[self.pos]
@@ -174,8 +182,8 @@ fn[T, K] SyntaxContext::current_byte_offset(
 }
 
 ///|
-fn[T, K] SyntaxContext::advance_reused(
-  self : SyntaxContext[T, K],
+fn[T, K, S] SyntaxContext::advance_reused(
+  self : SyntaxContext[T, K, S],
   token_count : Int32,
   target_len : Int32,
 ) -> Bool {
@@ -199,8 +207,8 @@ fn[T, K] SyntaxContext::advance_reused(
 }
 
 ///|
-fn[T : @seam.ToRawKind, K] SyntaxContext::is_trivia_token(
-  self : SyntaxContext[T, K],
+fn[T : @seam.ToRawKind, K, S] SyntaxContext::is_trivia_token(
+  self : SyntaxContext[T, K, S],
   tok : T,
 ) -> Bool {
   let len = self.trivia_raw_kinds.length()
@@ -220,8 +228,8 @@ fn[T : @seam.ToRawKind, K] SyntaxContext::is_trivia_token(
 }
 
 ///|
-fn[T : TokenKinds, K] SyntaxContext::next_non_trivia_index(
-  self : SyntaxContext[T, K],
+fn[T : TokenKinds, K, S] SyntaxContext::next_non_trivia_index(
+  self : SyntaxContext[T, K, S],
   from : Int32,
 ) -> Int32 {
   let mut i = from
@@ -233,8 +241,8 @@ fn[T : TokenKinds, K] SyntaxContext::next_non_trivia_index(
 }
 
 ///|
-fn[T : TokenKinds, K] SyntaxContext::flush_leading_trivia(
-  self : SyntaxContext[T, K],
+fn[T : TokenKinds, K, S] SyntaxContext::flush_leading_trivia(
+  self : SyntaxContext[T, K, S],
 ) -> Unit {
   let len = self.tokens.length()
   if self.lookahead_depth > 0 {
@@ -253,23 +261,37 @@ fn[T : TokenKinds, K] SyntaxContext::flush_leading_trivia(
 }
 
 ///|
-fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
-  self : SyntaxContext[T, K],
+fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::try_reuse_node(
+  self : SyntaxContext[T, K, S],
   kind : K,
-  scope : ReuseScope?,
 ) -> CompletedMarker? {
   guard self.reuse is Some(reuse) else { return None }
   self.flush_leading_trivia()
   let start_offset = self.current_byte_offset()
   let start_tok_pos = self.pos
+  let current_depth = self.lookahead_stack.length()
   let raw_kind = @seam.ToRawKind::to_raw(kind)
-  guard reuse.find_reusable(start_offset, raw_kind, scope) is Some(reused) else {
+  guard reuse.find_reusable(
+      start_offset,
+      raw_kind,
+      self.state,
+      current_depth,
+      self.max_depth,
+    )
+    is Some(reused) else {
     return None
   }
   guard self.advance_reused(reused.meta.token_count, reused.node.text_len()) else {
     return None
   }
   self.record_lookahead_end(reused.lookahead_end)
+  let max_checked_depth = if reused.meta.depth_check_reach > 0 {
+    let propagated = current_depth + reused.meta.depth_check_reach
+    self.record_depth_check(propagated)
+    propagated
+  } else {
+    -1
+  }
   let ev_pos = self.events.length()
   self.events.push(
     Reuse(node=reused.node, meta=reused.meta, forward_parent=None),
@@ -280,23 +302,25 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::try_reuse_node(
     start_offset,
     start_tok_pos,
     lookahead_end: reused.lookahead_end,
+    max_checked_depth,
     start_diag_events: self.diagnostic_events,
+    start_depth_events: self.depth_limit_events,
   })
 }
 
 ///|
 /// Completed result of an incremental parse revision, including the reuse
 /// metadata needed by the next edit.
-priv struct ParsedRevision {
+priv struct ParsedRevision[S] {
   syntax : @seam.SyntaxNode
   diagnostics : DiagnosticSet
   reuse_count : Int32
-  reuse_meta : ReuseMeta
+  reuse_meta : ReuseMeta[S]
 }
 
 ///|
-fn[T, K] SyntaxContext::collect_wrapper_kinds(
-  self : SyntaxContext[T, K],
+fn[T, K, S] SyntaxContext::collect_wrapper_kinds(
+  self : SyntaxContext[T, K, S],
   first_parent : Int32,
   wrapper_kinds : Array[@seam.RawKind],
 ) -> Unit {
@@ -321,9 +345,9 @@ fn[T, K] SyntaxContext::collect_wrapper_kinds(
 /// Build the CST directly from `self.events` via `@seam.TreeBuilder` in a single
 /// pass (updating `meta_builder` in lockstep when incremental reuse is active),
 /// without allocating an intermediate event buffer.
-fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
-  self : SyntaxContext[T, K],
-  meta_builder : ReuseMetaBuilder?,
+fn[T, K : SyntaxKinds, S] SyntaxContext::build_syntax_tree(
+  self : SyntaxContext[T, K, S],
+  meta_builder : ReuseMetaBuilder[S]?,
   interning~ : @seam.Interning = Disabled,
 ) -> @seam.SyntaxNode {
   let builder = @seam.TreeBuilder(K::root(), policy=self.policy, interning~)
@@ -356,13 +380,20 @@ fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
           }
         }
         Tombstone => ()
-        Finish(scope~, lookahead_len~, token_count~, has_diagnostics~) => {
+        Finish(
+          state~,
+          lookahead_len~,
+          token_count~,
+          depth_check_reach~,
+          has_diagnostics~,
+        ) => {
           builder.finish_node()
           if meta_builder is Some(mb) {
             mb.close_node(
-              scope~,
+              state~,
               lookahead_len~,
               token_count~,
+              depth_check_reach~,
               has_diagnostics~,
             )
           }
@@ -390,8 +421,8 @@ fn[T, K : SyntaxKinds] SyntaxContext::build_syntax_tree(
 
 ///|
 /// Finalize a one-shot parse without constructing incremental reuse metadata.
-fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_once(
-  self : SyntaxContext[T, K],
+fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::finish_once(
+  self : SyntaxContext[T, K, S],
 ) -> (@seam.SyntaxNode, DiagnosticSet) {
   self.flush_leading_trivia()
   (self.build_syntax_tree(None), DiagnosticSet::from_array(self.diagnostics))
@@ -399,13 +430,13 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_once(
 
 ///|
 /// Finalize an incremental parse revision and build `ReuseMeta` for the next edit.
-fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_incremental(
-  self : SyntaxContext[T, K],
+fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::finish_incremental(
+  self : SyntaxContext[T, K, S],
   reuse_threshold : Int32,
   interner : @seam.TokenInterner,
-) -> ParsedRevision {
+) -> ParsedRevision[S] {
   self.flush_leading_trivia()
-  let meta_builder = ReuseMetaBuilder(reuse_threshold)
+  let meta_builder : ReuseMetaBuilder[S] = ReuseMetaBuilder(reuse_threshold)
   {
     syntax: self.build_syntax_tree(
       Some(meta_builder),
@@ -413,14 +444,16 @@ fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::finish_incremental(
     ),
     diagnostics: DiagnosticSet::from_array(self.diagnostics),
     reuse_count: self.reuse_count,
-    reuse_meta: meta_builder.finish_root(self.tokens.length()),
+    reuse_meta: meta_builder.finish_root(self.state, self.tokens.length()),
   }
 }
 
 // --- Lookahead & inspection ---
 
 ///|
-pub fn[T : TokenKinds, K] SyntaxContext::peek(self : SyntaxContext[T, K]) -> T {
+pub fn[T : TokenKinds, K, S] SyntaxContext::peek(
+  self : SyntaxContext[T, K, S],
+) -> T {
   let idx = self.next_non_trivia_index(self.pos)
   self.record_token_peek(idx)
   if idx < self.tokens.length() {
@@ -431,8 +464,8 @@ pub fn[T : TokenKinds, K] SyntaxContext::peek(self : SyntaxContext[T, K]) -> T {
 }
 
 ///|
-pub fn[T : TokenKinds, K] SyntaxContext::peek_ahead(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K, S] SyntaxContext::peek_ahead(
+  self : SyntaxContext[T, K, S],
   offset : Int32,
 ) -> T {
   let mut idx = self.next_non_trivia_index(self.pos)
@@ -451,8 +484,8 @@ pub fn[T : TokenKinds, K] SyntaxContext::peek_ahead(
 }
 
 ///|
-pub fn[T : TokenKinds, K] SyntaxContext::peek_past(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K, S] SyntaxContext::peek_past(
+  self : SyntaxContext[T, K, S],
   skip : (T) -> Bool,
 ) -> T {
   let mut idx = self.next_non_trivia_index(self.pos)
@@ -469,16 +502,16 @@ pub fn[T : TokenKinds, K] SyntaxContext::peek_past(
 }
 
 ///|
-pub fn[T : TokenKinds, K] SyntaxContext::at(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K, S] SyntaxContext::at(
+  self : SyntaxContext[T, K, S],
   token : T,
 ) -> Bool {
   self.peek() == token
 }
 
 ///|
-pub fn[T : TokenKinds, K] SyntaxContext::at_immediately(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K, S] SyntaxContext::at_immediately(
+  self : SyntaxContext[T, K, S],
   token : T,
 ) -> Bool {
   self.record_token_peek(self.pos)
@@ -490,8 +523,8 @@ pub fn[T : TokenKinds, K] SyntaxContext::at_immediately(
 }
 
 ///|
-pub fn[T : TokenKinds, K] SyntaxContext::at_eof(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K, S] SyntaxContext::at_eof(
+  self : SyntaxContext[T, K, S],
 ) -> Bool {
   let idx = self.next_non_trivia_index(self.pos)
   self.record_token_peek(idx)
@@ -500,8 +533,8 @@ pub fn[T : TokenKinds, K] SyntaxContext::at_eof(
 }
 
 ///|
-pub fn[T : TokenKinds, K] SyntaxContext::current_text(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K, S] SyntaxContext::current_text(
+  self : SyntaxContext[T, K, S],
 ) -> StringView {
   let idx = self.next_non_trivia_index(self.pos)
   self.record_token_peek(idx)
@@ -514,8 +547,8 @@ pub fn[T : TokenKinds, K] SyntaxContext::current_text(
 }
 
 ///|
-pub fn[T : TokenKinds, K] SyntaxContext::current_range(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K, S] SyntaxContext::current_range(
+  self : SyntaxContext[T, K, S],
 ) -> @diagnostic.TextRange {
   let idx = self.next_non_trivia_index(self.pos)
   self.record_token_peek(idx)
@@ -531,11 +564,57 @@ pub fn[T : TokenKinds, K] SyntaxContext::current_range(
   }
 }
 
+// --- Parser state & nesting limit ---
+
+///|
+/// Return the active parser state recorded for node reuse.
+pub fn[T, K, S] SyntaxContext::state(self : SyntaxContext[T, K, S]) -> S {
+  self.state
+}
+
+///|
+/// Run `body` with `state` replacing the active parser state, restoring the
+/// previous state when `body` returns or raises.
+pub fn[T, K, S, R] SyntaxContext::with_state(
+  self : SyntaxContext[T, K, S],
+  state : S,
+  body : (SyntaxContext[T, K, S]) -> R raise?,
+) -> R raise? {
+  let saved = self.state
+  self.state = state
+  defer {
+    self.state = saved
+  }
+  body(self)
+}
+
+///|
+/// Return `true` when open CST node nesting exceeds the language's `max_depth`.
+///
+/// Loom tracks the deepest node depth checked inside every reusable subtree
+/// and rejects reuse whenever placing that subtree at the current depth would
+/// reach beyond `max_depth`.
+pub fn[T, K, S] SyntaxContext::depth_exceeded(
+  self : SyntaxContext[T, K, S],
+) -> Bool {
+  let depth = self.lookahead_stack.length()
+  self.record_depth_check(depth)
+  match self.max_depth {
+    Some(limit) if depth > limit => {
+      if self.lookahead_depth == 0 {
+        self.depth_limit_events += 1
+      }
+      true
+    }
+    _ => false
+  }
+}
+
 // --- Token consumption & placeholders ---
 
 ///|
-fn[T, K : SyntaxKinds] SyntaxContext::emit_current_token(
-  self : SyntaxContext[T, K],
+fn[T, K : SyntaxKinds, S] SyntaxContext::emit_current_token(
+  self : SyntaxContext[T, K, S],
   kind : K,
 ) -> Unit {
   let info = self.tokens[self.pos]
@@ -549,8 +628,8 @@ fn[T, K : SyntaxKinds] SyntaxContext::emit_current_token(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::bump(
+  self : SyntaxContext[T, K, S],
   kind : K,
 ) -> Unit {
   self.flush_leading_trivia()
@@ -560,15 +639,15 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_as_error(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::bump_as_error(
+  self : SyntaxContext[T, K, S],
 ) -> Unit {
   self.bump(K::error())
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::eat(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::eat(
+  self : SyntaxContext[T, K, S],
   token : T,
   as_~ : K,
 ) -> Bool {
@@ -581,8 +660,8 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::eat(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect(
+  self : SyntaxContext[T, K, S],
   token : T,
   as_~ : K,
 ) -> Unit {
@@ -592,8 +671,8 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_immediately(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect_immediately(
+  self : SyntaxContext[T, K, S],
   token : T,
   as_~ : K,
 ) -> Unit {
@@ -605,8 +684,8 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_immediately(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_or_recover(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect_or_recover(
+  self : SyntaxContext[T, K, S],
   token : T,
   as_~ : K,
 ) -> Unit raise Recover {
@@ -617,8 +696,8 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::expect_or_recover(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_while(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::bump_while(
+  self : SyntaxContext[T, K, S],
   pred : (T) -> Bool,
   as_~ : K,
 ) -> Unit {
@@ -628,8 +707,8 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::bump_while(
 }
 
 ///|
-pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(
-  self : SyntaxContext[T, K],
+pub fn[T, K : SyntaxKinds, S] SyntaxContext::insert_empty(
+  self : SyntaxContext[T, K, S],
   kind : K,
 ) -> Unit {
   if self.lookahead_depth == 0 {
@@ -637,76 +716,75 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::insert_empty(
   }
 }
 
-///|
-fn[T, K] SyntaxContext::chained_scope(
-  self : SyntaxContext[T, K],
-  scope : ReuseScope,
-) -> ReuseScope {
-  self.current_scope().map_or(scope, parent => ReuseScope(scope, parent~))
-}
-
 // --- Structured nodes, backtracking & recovery ---
 
 ///|
-/// Parse a node, or reuse an earlier one. On reuse `body` does not run, so an
-/// incremental parse matches a full parse only if:
+/// Parse a node, or reuse an earlier one matching `kind`, `ctx.state()`,
+/// lookahead span, and `max_depth`.
 ///
-/// - Nothing after the node depends on state that `body` writes. Derive such a
-///   value from the position after the node, or report the problem inside it.
-///   State that `body` restores before it returns is safe.
-/// - Everything `body` reads besides `kind` and what it reads through `ctx` is
-///   in a reuse scope: parameters, captured variables, and facts from tokens
-///   peeked before the call, which are not tracked as this node's lookahead.
-///   Absolute offsets do not qualify: a reused node can move.
-///
-/// `scope` covers this node alone; `with_reuse_scope` also covers the nodes
-/// inside.
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
-  self : SyntaxContext[T, K],
+/// On reuse `body` does not run. Prefer passing top-level rule functions and
+/// reading all context through `ctx.state()` and `ctx.depth_exceeded()` rather
+/// than capturing local variables or mutating state needed after the node.
+pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::node(
+  self : SyntaxContext[T, K, S],
   kind : K,
-  scope? : ReuseScope,
-  body : () -> Unit raise?,
+  body : (SyntaxContext[T, K, S]) -> Unit raise?,
 ) -> CompletedMarker raise? {
-  let scope = match scope {
-    Some(scope) => Some(self.chained_scope(scope))
-    None => self.current_scope()
-  }
-  if self.lookahead_depth == 0 && self.try_reuse_node(kind, scope) is Some(cm) {
+  if self.lookahead_depth == 0 && self.try_reuse_node(kind) is Some(cm) {
     return cm
   }
   self.flush_leading_trivia()
   let start_offset = self.current_byte_offset()
   let start_tok_pos = self.pos
+  let entry_depth = self.lookahead_stack.length()
+  let node_state = self.state
   self.lookahead_stack.push(start_offset)
+  self.depth_check_stack.push(-1)
   if self.lookahead_depth > 0 {
-    errdefer ignore(self.pop_lookahead())
-    body()
+    errdefer {
+      ignore(self.pop_lookahead())
+      ignore(self.pop_depth_check())
+    }
+    body(self)
     let lookahead_end = self.pop_lookahead()
+    let max_checked_depth = self.pop_depth_check()
     return {
       pos: None,
       start_offset,
       start_tok_pos,
       lookahead_end,
+      max_checked_depth,
       start_diag_events: self.diagnostic_events,
+      start_depth_events: self.depth_limit_events,
     }
   }
   let start_pos = self.events.length()
   let start_diag_events = self.diagnostic_events
+  let start_depth_events = self.depth_limit_events
   self.events.push(
     Start(kind=@seam.ToRawKind::to_raw(kind), forward_parent=None),
   )
   errdefer {
     ignore(self.pop_lookahead())
+    ignore(self.pop_depth_check())
     self.events.truncate(start_pos)
   }
-  body()
+  body(self)
   let lookahead_end = self.pop_lookahead()
-  let has_diagnostics = self.diagnostic_events > start_diag_events
+  let max_checked_depth = self.pop_depth_check()
+  let depth_check_reach = if max_checked_depth > entry_depth {
+    max_checked_depth - entry_depth
+  } else {
+    0
+  }
+  let has_diagnostics = self.diagnostic_events > start_diag_events ||
+    self.depth_limit_events > start_depth_events
   self.events.push(
     Finish(
-      scope~,
+      state=node_state,
       lookahead_len=lookahead_end - start_offset,
       token_count=self.pos - start_tok_pos,
+      depth_check_reach~,
       has_diagnostics~,
     ),
   )
@@ -715,30 +793,39 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::node(
     start_offset,
     start_tok_pos,
     lookahead_end,
+    max_checked_depth,
     start_diag_events,
+    start_depth_events,
   }
 }
 
 ///|
-pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
-  self : SyntaxContext[T, K],
+pub fn[T, K : SyntaxKinds, S] SyntaxContext::wrap(
+  self : SyntaxContext[T, K, S],
   completed : CompletedMarker,
   kind : K,
-  body : () -> Unit raise?,
+  body : (SyntaxContext[T, K, S]) -> Unit raise?,
 ) -> CompletedMarker raise? {
+  let entry_depth = self.lookahead_stack.length()
+  let node_state = self.state
   if self.lookahead_depth > 0 {
     self.lookahead_stack.push(completed.lookahead_end)
+    self.depth_check_stack.push(completed.max_checked_depth)
     errdefer {
-      let _ = self.pop_lookahead()
+      ignore(self.pop_lookahead())
+      ignore(self.pop_depth_check())
     }
-    body()
+    body(self)
     let lookahead_end = self.pop_lookahead()
+    let max_checked_depth = self.pop_depth_check()
     return {
       pos: None,
       start_offset: completed.start_offset,
       start_tok_pos: completed.start_tok_pos,
       lookahead_end,
+      max_checked_depth,
       start_diag_events: completed.start_diag_events,
+      start_depth_events: completed.start_depth_events,
     }
   }
   guard completed.pos is Some(completed_pos) else {
@@ -748,6 +835,7 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
   let prev_event = self.events[completed_pos]
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   self.lookahead_stack.push(completed.lookahead_end)
+  self.depth_check_stack.push(completed.max_checked_depth)
   self.events.push(Start(kind=raw_kind, forward_parent=None))
   match prev_event {
     Start(kind=child_kind, forward_parent=None) =>
@@ -764,19 +852,29 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
     _ => abort("wrap called on invalid or already-wrapped CompletedMarker")
   }
   let start_diag_events = completed.start_diag_events
+  let start_depth_events = completed.start_depth_events
   errdefer {
-    let _ = self.pop_lookahead()
+    ignore(self.pop_lookahead())
+    ignore(self.pop_depth_check())
     self.events[completed_pos] = prev_event
     self.events.truncate(new_pos)
   }
-  body()
+  body(self)
   let lookahead_end = self.pop_lookahead()
-  let has_diagnostics = self.diagnostic_events > start_diag_events
+  let max_checked_depth = self.pop_depth_check()
+  let depth_check_reach = if max_checked_depth > entry_depth {
+    max_checked_depth - entry_depth
+  } else {
+    0
+  }
+  let has_diagnostics = self.diagnostic_events > start_diag_events ||
+    self.depth_limit_events > start_depth_events
   self.events.push(
     Finish(
-      scope=self.current_scope(),
+      state=node_state,
       lookahead_len=lookahead_end - completed.start_offset,
       token_count=self.pos - completed.start_tok_pos,
+      depth_check_reach~,
       has_diagnostics~,
     ),
   )
@@ -785,29 +883,31 @@ pub fn[T, K : SyntaxKinds] SyntaxContext::wrap(
     start_offset: completed.start_offset,
     start_tok_pos: completed.start_tok_pos,
     lookahead_end,
+    max_checked_depth,
     start_diag_events,
+    start_depth_events,
   }
 }
 
 ///|
 /// Parse a node that skips to `sync_at` on `Recover`. `body` follows the reuse
 /// rules of `node`, and so does `sync_at` if it differs between calls.
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::recover(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::recover(
+  self : SyntaxContext[T, K, S],
   kind : K,
   sync_at~ : (T) -> Bool,
-  body : () -> Unit raise Recover,
+  body : (SyntaxContext[T, K, S]) -> Unit raise Recover,
 ) -> CompletedMarker {
-  self.node(kind, () => {
-    body() catch {
-      Recover => ignore(self.skip_until(sync_at))
+  self.node(kind, ctx => {
+    body(ctx) catch {
+      Recover => ignore(ctx.skip_until(sync_at))
     }
   })
 }
 
 ///|
-pub fn[T, K, R] SyntaxContext::try_parse(
-  self : SyntaxContext[T, K],
+pub fn[T, K, S, R] SyntaxContext::try_parse(
+  self : SyntaxContext[T, K, S],
   body : () -> R raise Backtrack,
 ) -> R? {
   let saved_pos = self.pos
@@ -815,6 +915,7 @@ pub fn[T, K, R] SyntaxContext::try_parse(
   let saved_diags = self.diagnostics.length()
   let saved_limit = self.error_limit_reached
   let saved_diag_events = self.diagnostic_events
+  let saved_depth_events = self.depth_limit_events
   let saved_reuse = self.reuse_count
   Some(body()) catch {
     Backtrack => {
@@ -823,6 +924,7 @@ pub fn[T, K, R] SyntaxContext::try_parse(
       self.diagnostics.truncate(saved_diags)
       self.error_limit_reached = saved_limit
       self.diagnostic_events = saved_diag_events
+      self.depth_limit_events = saved_depth_events
       self.reuse_count = saved_reuse
       None
     }
@@ -830,8 +932,8 @@ pub fn[T, K, R] SyntaxContext::try_parse(
 }
 
 ///|
-pub fn[T, K, R] SyntaxContext::lookahead(
-  self : SyntaxContext[T, K],
+pub fn[T, K, S, R] SyntaxContext::lookahead(
+  self : SyntaxContext[T, K, S],
   body : () -> R raise?,
 ) -> R raise? {
   let saved_pos = self.pos
@@ -844,8 +946,8 @@ pub fn[T, K, R] SyntaxContext::lookahead(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::skip_until(
+  self : SyntaxContext[T, K, S],
   stop : (T) -> Bool,
 ) -> Int32 {
   let mut skipped = 0
@@ -857,8 +959,8 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until_balanced(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::skip_until_balanced(
+  self : SyntaxContext[T, K, S],
   open : (T) -> Bool,
   close : (T) -> Bool,
 ) -> Int32 {
@@ -885,34 +987,19 @@ pub fn[T : TokenKinds, K : SyntaxKinds] SyntaxContext::skip_until_balanced(
   skipped
 }
 
-// --- Incremental reuse scope ---
-
-///|
-pub fn[T, K, R] SyntaxContext::with_reuse_scope(
-  self : SyntaxContext[T, K],
-  scope : ReuseScope,
-  body : () -> R raise?,
-) -> R raise? {
-  self.scope_stack.push(self.chained_scope(scope))
-  defer {
-    let _ = self.scope_stack.pop()
-  }
-  body()
-}
-
 // --- Diagnostics ---
 
 ///|
 /// Return the caller-owned source identity for the current parse.
-pub fn[T, K] SyntaxContext::source_id(
-  self : SyntaxContext[T, K],
+pub fn[T, K, S] SyntaxContext::source_id(
+  self : SyntaxContext[T, K, S],
 ) -> @diagnostic.SourceId {
   self.source_id
 }
 
 ///|
-pub fn[T, K] SyntaxContext::report(
-  self : SyntaxContext[T, K],
+pub fn[T, K, S] SyntaxContext::report(
+  self : SyntaxContext[T, K, S],
   diagnostic : @diagnostic.Diagnostic,
 ) -> Unit {
   if self.lookahead_depth > 0 {
@@ -940,8 +1027,8 @@ pub fn[T, K] SyntaxContext::report(
 }
 
 ///|
-pub fn[T : TokenKinds, K] SyntaxContext::error_at_current(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K, S] SyntaxContext::error_at_current(
+  self : SyntaxContext[T, K, S],
   message : String,
   code? : @diagnostic.DiagnosticCode,
 ) -> Unit {
@@ -949,8 +1036,8 @@ pub fn[T : TokenKinds, K] SyntaxContext::error_at_current(
 }
 
 ///|
-pub fn[T, K] SyntaxContext::error_at(
-  self : SyntaxContext[T, K],
+pub fn[T, K, S] SyntaxContext::error_at(
+  self : SyntaxContext[T, K, S],
   range : @diagnostic.TextRange,
   message : String,
   code? : @diagnostic.DiagnosticCode,
@@ -968,8 +1055,8 @@ pub fn[T, K] SyntaxContext::error_at(
 }
 
 ///|
-pub fn[T : TokenKinds, K] SyntaxContext::error_expected(
-  self : SyntaxContext[T, K],
+pub fn[T : TokenKinds, K, S] SyntaxContext::error_expected(
+  self : SyntaxContext[T, K, S],
   expected : String,
   code? : @diagnostic.DiagnosticCode,
 ) -> Unit {

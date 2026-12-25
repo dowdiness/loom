@@ -76,7 +76,7 @@ impl SyntaxKinds for LookaheadTestKind with fn error() {
 ///|
 fn make_lookahead_test_ctx(
   source : String,
-) -> SyntaxContext[LookaheadTestTok, LookaheadTestKind] {
+) -> SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit] {
   let tokens = [
     for ch in source => {
       if ch == ' ' {
@@ -95,7 +95,9 @@ fn make_lookahead_test_ctx(
       starts: lex.starts[:],
       diagnostics: lex.diagnostics,
     },
+    (),
     64,
+    None,
     @seam.SyntaxPolicy(
       trivia_kinds=[@seam.RawKind(1)],
       error_kind=@seam.RawKind(14),
@@ -197,8 +199,8 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
       let ctx = make_lookahead_test_ctx(make_spaced_letters(sc.token_count))
       let mut invariant_ok = true
       let mut max_seen_offset = 0
-      let outer = ctx.node(Root, () => {
-        let first = ctx.node(Item, () => ctx.bump(IdentTok))
+      let outer = ctx.node(Root, ctx => {
+        let first = ctx.node(Item, ctx => ctx.bump(IdentTok))
         let events_before = ctx.events.length()
         let diags_before = ctx.diagnostics.length()
         let pos_before = ctx.pos
@@ -208,12 +210,12 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
             match op {
               Bump => if !ctx.at_eof() { ctx.bump(IdentTok) }
               NodeWrap => {
-                let inner = ctx.node(Item, () => {
+                let inner = ctx.node(Item, ctx => {
                   if !ctx.at_eof() {
                     ctx.bump(IdentTok)
                   }
                 })
-                let _ = ctx.wrap(inner, Wrapped, () => {
+                let _ = ctx.wrap(inner, Wrapped, ctx => {
                   if !ctx.at_eof() {
                     ctx.bump(IdentTok)
                   }
@@ -242,7 +244,7 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
           ctx.diagnostics.length() != diags_before {
           invariant_ok = false
         }
-        let _ = ctx.wrap(first, Wrapped, () => {
+        let _ = ctx.wrap(first, Wrapped, ctx => {
           if !ctx.at_eof() {
             ctx.bump(IdentTok)
           }
@@ -386,7 +388,7 @@ test "property: Parser::apply_changes preserves physical_equal on untouched reus
     lexer~,
     parse=fn(ctx) {
       while !ctx.at_eof() {
-        let _ = ctx.node(Item, () => ctx.bump(IdentTok))
+        let _ = ctx.node(Item, ctx => ctx.bump(IdentTok))
       }
     },
     reuse_threshold=1,
@@ -441,24 +443,25 @@ test "property: Parser::apply_changes preserves physical_equal on untouched reus
 }
 
 ///|
-/// Edits the word after a `Wrapped` node of three items while the state `key`
-/// goes from 0 to `key`, and returns how many nodes were reused.
-fn reuse_count_after_key_change(
-  key~ : Int32,
+/// Edits the word after a `Wrapped` node of three items while the root state
+/// changes from 0 to `next_state`, and returns how many nodes were reused.
+fn reuse_count_after_state_change(
+  next_state~ : Int32,
   wrap : (
-    SyntaxContext[LookaheadTestTok, LookaheadTestKind],
-    ReuseScope,
-    () -> Unit,
+    SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
+    Int32,
+    (SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32]) -> Unit,
   ) -> Unit,
 ) -> Int32 raise {
   let state = Ref(0)
-  let item = (ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind]) => {
-    ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
+  let item = (ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32]) => {
+    ignore(ctx.node(Item, ctx => ctx.bump(IdentTok)))
   }
-  let language : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+  let language : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
     lexer=Lexer::Stateless(wbtest_step_word),
+    initial_state=0,
     parse=ctx => {
-      wrap(ctx, ReuseScope(state.val), () => {
+      wrap(ctx, state.val, ctx => {
         for _ in 0..<3 {
           item(ctx)
         }
@@ -470,39 +473,93 @@ fn reuse_count_after_key_change(
   let parser = Parser(
     "aa bb cc dd",
     language,
-    source_id=@diagnostic.SourceId("node-scope"),
+    source_id=@diagnostic.SourceId("node-state"),
   )
-  state.val = key
+  state.val = next_state
   parser.apply_changes(
     @text_change.ChangeSet::replace(old_length=11, start=10, end=11, text="e"),
   ).reuse_count
 }
 
 ///|
-test "a scope on a node covers that node but not the nodes inside" {
-  let on_node = (
-    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind],
-    scope,
-    body,
-  ) => ignore(ctx.node(Wrapped, scope~, body))
-  // The wrapper as a whole, then its three items one by one.
-  assert_eq(reuse_count_after_key_change(key=0, on_node), 1)
-  assert_eq(reuse_count_after_key_change(key=1, on_node), 3)
+test "with_state covers a node and all descendants by Eq" {
+  let scoped = (
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
+    s : Int32,
+    body : (SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32]) -> Unit,
+  ) => ctx.with_state(s, ctx => ignore(ctx.node(Wrapped, body)))
+  assert_eq(reuse_count_after_state_change(next_state=0, scoped), 1)
+  assert_eq(reuse_count_after_state_change(next_state=1, scoped), 0)
 }
 
 ///|
-test "a scope on a node adds to the enclosing scope" {
-  let nested = (
-    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind],
-    scope,
-    body,
+test "with_state replaces rather than chains, so returning to a state reuses" {
+  let outer_and_reset = (
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
+    s : Int32,
+    body : (SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32]) -> Unit,
   ) => {
-    ctx.with_reuse_scope(scope, () => {
-      ignore(ctx.node(Wrapped, scope=ReuseScope("fixed"), body))
+    ctx.with_state(s, ctx => {
+      ignore(ctx.node(Wrapped, ctx => ctx.with_state(0, body)))
     })
   }
-  assert_eq(reuse_count_after_key_change(key=0, nested), 1)
-  assert_eq(reuse_count_after_key_change(key=1, nested), 0)
+  // Same state: outer Wrapped is reused as 1 node.
+  assert_eq(reuse_count_after_state_change(next_state=0, outer_and_reset), 1)
+  // Different outer state: Wrapped reparses, but inner items reset to state 0 and all 3 reuse.
+  assert_eq(reuse_count_after_state_change(next_state=1, outer_and_reset), 3)
+}
+
+///|
+test "max_depth rejects reuse only when current depth + reach exceeds limit" {
+  fn parse_nested(
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit],
+  ) -> Unit {
+    if ctx.at_eof() {
+      return
+    }
+    if ctx.depth_exceeded() {
+      ctx.error_at_current("too deep")
+      ctx.bump(IdentTok)
+      return
+    }
+    ignore(
+      ctx.node(Wrapped, ctx => {
+        ctx.bump(IdentTok)
+        parse_nested(ctx)
+      }),
+    )
+  }
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    parse=parse_nested,
+    reuse_threshold=1,
+    max_depth=3,
+  )
+  // 2 nested nodes: depth checks reach 2. Prepending 1 keeps max depth 3 <= 3 (reused!).
+  let p1 = Parser("a b", lang, source_id=@diagnostic.SourceId("depth-ok"))
+  let s1 = p1.apply_changes(
+    @text_change.ChangeSet::replace(old_length=3, start=0, end=0, text="x "),
+  )
+  let f1 = lang.parse_once(
+    s1.source,
+    source_id=@diagnostic.SourceId("depth-ok"),
+  )
+  assert_eq(s1.syntax, f1.syntax)
+  assert_eq(s1.diagnostics, f1.diagnostics)
+  assert_eq(s1.diagnostics.length(), 0)
+  assert_eq(s1.reuse_count > 0, true)
+
+  // Prepending 2 more pushes depth to 5 > 3: must reject reuse and emit diagnostics matching full parse.
+  let s2 = p1.apply_changes(
+    @text_change.ChangeSet::replace(old_length=5, start=0, end=0, text="y z "),
+  )
+  let f2 = lang.parse_once(
+    s2.source,
+    source_id=@diagnostic.SourceId("depth-ok"),
+  )
+  assert_eq(s2.syntax, f2.syntax)
+  assert_eq(s2.diagnostics, f2.diagnostics)
+  assert_eq(s2.diagnostics.length() > 0, true)
 }
 
 ///|

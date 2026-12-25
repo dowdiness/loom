@@ -81,43 +81,6 @@ pub impl @diagnostic.SourceResolver for ParsePreview with fn resolve_source(
 }
 
 ///|
-fn[T : TokenKinds, K : SyntaxKinds] run_incremental_parse(
-  language~ : Language[T, K],
-  source_id~ : @diagnostic.SourceId,
-  source~ : String,
-  revision~ : Int32,
-  owner~ : Ref[Unit],
-  lex~ : SessionLexResult[T],
-  interner~ : @seam.TokenInterner,
-  reuse? : ReuseCursor,
-) -> (ParseSnapshot, ReuseMeta) {
-  let ctx : SyntaxContext[T, K] = SyntaxContext(
-    source_id,
-    source,
-    lex,
-    language.max_errors,
-    language.policy,
-    language.trivia_raw_kinds,
-    language.eof_raw_kind,
-    reuse?,
-  )
-  (language.parse)(ctx)
-  let parsed = ctx.finish_incremental(language.reuse_threshold, interner)
-  (
-    {
-      source_id,
-      source,
-      syntax: parsed.syntax,
-      diagnostics: parsed.diagnostics,
-      reuse_count: parsed.reuse_count,
-      revision,
-      owner,
-    },
-    parsed.reuse_meta,
-  )
-}
-
-///|
 /// Live incremental parser state for a single document.
 struct Parser {
   reparse_incremental : (ParseSnapshot, String, DamageRange) -> ParseSnapshot
@@ -127,94 +90,17 @@ struct Parser {
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds] Parser::Parser(
+pub fn[T, K] Parser::Parser(
   source : String,
   language : Language[T, K],
   source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> Parser {
-  // Defined before committed mutable state (`lex_session`, `token_interner`,
-  // `last_reuse_meta`) so lexical scoping guarantees candidate previews cannot
-  // observe or mutate committed parser internals.
-  let preview_isolated = fn(
-    prev : ParseSnapshot,
-    next_source : String,
-  ) -> ParsePreview {
-    let (syntax, diagnostics) = language.parse_isolated(
-      prev.source_id,
-      next_source,
-    )
-    {
-      source_id: prev.source_id,
-      source: next_source,
-      syntax,
-      diagnostics,
-      base_revision: prev.revision,
-    }
-  }
-  let owner : Ref[Unit] = Ref::Ref(())
-  let lex_session = language.lexer.open_session()
-  let token_interner = @seam.TokenInterner()
-  let parse_full = fn(
-    id : @diagnostic.SourceId,
-    src : String,
-    revision : Int32,
-  ) -> (ParseSnapshot, ReuseMeta) {
-    let lex = (lex_session.lex_full)(id, src)
-    run_incremental_parse(
-      language~,
-      source_id=id,
-      source=src,
-      revision~,
-      owner~,
-      lex~,
-      interner=token_interner,
-    )
-  }
-  let (initial, initial_meta) = parse_full(source_id, source, 0)
-  let mut last_reuse_meta = initial_meta
-  let run_full = fn(
-    id : @diagnostic.SourceId,
-    src : String,
-    revision : Int32,
-  ) -> ParseSnapshot {
-    token_interner.clear()
-    let (snapshot, reuse_meta) = parse_full(id, src, revision)
-    last_reuse_meta = reuse_meta
-    snapshot
-  }
-  let run_incremental = fn(
-    prev : ParseSnapshot,
-    new_source : String,
-    damage : DamageRange,
-  ) -> ParseSnapshot {
-    let (lex, eff_damage) = (lex_session.lex_incremental)(
-      prev.source_id,
-      new_source,
-      damage,
-    )
-    let reuse_cursor = ReuseCursor(
-      prev.syntax.cst_node(),
-      last_reuse_meta,
-      eff_damage,
-    )
-    let (snapshot, reuse_meta) = run_incremental_parse(
-      language~,
-      source_id=prev.source_id,
-      source=new_source,
-      revision=prev.revision + 1,
-      owner~,
-      lex~,
-      interner=token_interner,
-      reuse=reuse_cursor,
-    )
-    last_reuse_meta = reuse_meta
-    snapshot
-  }
+  let session = (language.open_session)(source_id, source)
   {
-    reparse_incremental: run_incremental,
-    reparse_full: run_full,
-    preview_isolated,
-    current: initial,
+    reparse_incremental: session.reparse_incremental,
+    reparse_full: session.reparse_full,
+    preview_isolated: session.preview_isolated,
+    current: session.initial,
   }
 }
 

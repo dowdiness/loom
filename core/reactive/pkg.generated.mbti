@@ -60,7 +60,7 @@ pub enum ModelState[Model, Reason] {
 pub fn[Model, Reason] ModelState::last_accepted(Self[Model, Reason]) -> AcceptedModel[Model]?
 
 type Parser
-pub fn[T : @loom.TokenKinds, K : @loom.SyntaxKinds] Parser::Parser(String, @loom.Language[T, K], source_id? : @diagnostic.SourceId, runtime? : @cells.Runtime, edit_history? : EditHistoryLimit) -> Self
+pub fn[T, K] Parser::Parser(String, @loom.Language[T, K], source_id? : @diagnostic.SourceId, runtime? : @cells.Runtime, edit_history? : EditHistoryLimit) -> Self
 pub fn Parser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn[Ast : Eq] Parser::derive_ast(Self, (@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast) -> @cells.Derived[Ast]
 pub fn Parser::diagnostics(Self) -> @cells.Derived[@loom.DiagnosticSet]

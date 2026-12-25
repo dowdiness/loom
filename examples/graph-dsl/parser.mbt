@@ -1,5 +1,5 @@
 ///|
-type Ctx = @loom.SyntaxContext[Token, SyntaxKind]
+type Ctx = @loom.SyntaxContext[Token, SyntaxKind, Unit]
 
 ///|
 fn is_statement_start(token : Token) -> Bool {
@@ -41,7 +41,7 @@ fn graph_expect(
 ///|
 fn parse_value(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(ValueNode, fn() {
+    ctx.node(ValueNode, ctx => {
       match ctx.peek() {
         Number => {
           ctx.bump(NumberToken)
@@ -69,7 +69,7 @@ fn parse_value(ctx : Ctx) -> Unit {
 ///|
 fn parse_argument(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(ArgumentNode, fn() {
+    ctx.node(ArgumentNode, ctx => {
       if ctx.peek() == Identifier {
         ctx.bump(IdentifierToken)
       } else {
@@ -112,7 +112,7 @@ fn parse_arguments(ctx : Ctx) -> Unit {
 ///|
 fn parse_call(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(CallNode, fn() {
+    ctx.node(CallNode, ctx => {
       if ctx.peek() == Identifier {
         ctx.bump(IdentifierToken)
       } else {
@@ -130,7 +130,7 @@ fn parse_call(ctx : Ctx) -> Unit {
 ///|
 fn parse_output(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(OutputNode, fn() {
+    ctx.node(OutputNode, ctx => {
       ctx.bump(ArrowToken)
       if ctx.peek() == Identifier {
         ctx.bump(IdentifierToken)
@@ -153,7 +153,7 @@ fn skip_statement_tail(ctx : Ctx) -> Unit {
 ///|
 fn parse_binding(ctx : Ctx) -> Unit {
   ignore(
-    ctx.node(BindingNode, fn() {
+    ctx.node(BindingNode, ctx => {
       if ctx.peek() == Identifier {
         ctx.bump(IdentifierToken)
       } else {

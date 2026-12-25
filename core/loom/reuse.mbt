@@ -1,25 +1,22 @@
 ///|
-/// Shared empty child list for leaf `ReuseMeta` nodes with no reusable children.
-let empty_reuse_children : ReadOnlyArray[ReuseMeta?] = []
-
-///|
 /// Persistent, offset-independent reuse metadata aligned 1-to-1 by child index
 /// with `CstNode::children()`.
 ///
 /// Entries for tokens and subtrees below `reuse_threshold` are `None` (with
 /// trailing `None`s omitted), so reused subtrees share their `ReuseMeta` in
 /// O(1) without duplicating CST geometry (`offset`, `text_len`, `kind`).
-priv struct ReuseMeta {
-  scope : ReuseScope?
+priv struct ReuseMeta[S] {
+  state : S
   lookahead_len : Int32
   token_count : Int32
+  depth_check_reach : Int32
   has_diagnostics : Bool
-  children : ReadOnlyArray[ReuseMeta?]
+  children : ReadOnlyArray[ReuseMeta[S]?]
 }
 
 ///|
 #alias("_[_]")
-fn ReuseMeta::get(self : ReuseMeta, index : Int32) -> ReuseMeta? {
+fn[S] ReuseMeta::get(self : ReuseMeta[S], index : Int32) -> ReuseMeta[S]? {
   if index >= 0 && index < self.children.length() {
     self.children[index]
   } else {
@@ -28,7 +25,10 @@ fn ReuseMeta::get(self : ReuseMeta, index : Int32) -> ReuseMeta? {
 }
 
 ///|
-fn ReuseMeta::effective_span_len(self : ReuseMeta, node_len : Int32) -> Int32 {
+fn[S] ReuseMeta::effective_span_len(
+  self : ReuseMeta[S],
+  node_len : Int32,
+) -> Int32 {
   if self.lookahead_len > node_len {
     self.lookahead_len
   } else {
@@ -38,39 +38,39 @@ fn ReuseMeta::effective_span_len(self : ReuseMeta, node_len : Int32) -> Int32 {
 
 ///|
 /// A validated subtree candidate matched from the previous revision.
-priv struct ReusedSubtree {
+priv struct ReusedSubtree[S] {
   node : @seam.CstNode
-  meta : ReuseMeta
+  meta : ReuseMeta[S]
   lookahead_end : Int32
 }
 
 ///|
 /// Stack-based builder that constructs a `ReuseMeta` tree in lockstep with CST
 /// event lowering, using a single shared child pool instead of per-node arrays.
-priv struct ReuseMetaBuilder {
+priv struct ReuseMetaBuilder[S] {
   min_reusable_len : Int32
-  child_pool : Array[ReuseMeta?]
+  child_pool : Array[ReuseMeta[S]?]
   frame_starts : Array[Int32]
   frame_byte_lens : Array[Int32]
 }
 
 ///|
-fn ReuseMetaBuilder::ReuseMetaBuilder(
+fn[S] ReuseMetaBuilder::ReuseMetaBuilder(
   reuse_threshold : Int32,
-) -> ReuseMetaBuilder {
+) -> ReuseMetaBuilder[S] {
   let min_reusable_len = if reuse_threshold > 1 { reuse_threshold } else { 1 }
   { min_reusable_len, child_pool: [], frame_starts: [0], frame_byte_lens: [0], }
 }
 
 ///|
-fn ReuseMetaBuilder::open_node(self : ReuseMetaBuilder) -> Unit {
+fn[S] ReuseMetaBuilder::open_node(self : ReuseMetaBuilder[S]) -> Unit {
   self.frame_starts.push(self.child_pool.length())
   self.frame_byte_lens.push(0)
 }
 
 ///|
-fn ReuseMetaBuilder::record_token(
-  self : ReuseMetaBuilder,
+fn[S] ReuseMetaBuilder::record_token(
+  self : ReuseMetaBuilder[S],
   byte_len : Int32,
 ) -> Unit {
   self.child_pool.push(None)
@@ -78,9 +78,9 @@ fn ReuseMetaBuilder::record_token(
 }
 
 ///|
-fn ReuseMetaBuilder::record_reused_node(
-  self : ReuseMetaBuilder,
-  meta : ReuseMeta,
+fn[S] ReuseMetaBuilder::record_reused_node(
+  self : ReuseMetaBuilder[S],
+  meta : ReuseMeta[S],
   byte_len : Int32,
 ) -> Unit {
   self.child_pool.push(Some(meta))
@@ -88,22 +88,24 @@ fn ReuseMetaBuilder::record_reused_node(
 }
 
 ///|
-fn ReuseMetaBuilder::close_node(
-  self : ReuseMetaBuilder,
-  scope~ : ReuseScope?,
+fn[S] ReuseMetaBuilder::close_node(
+  self : ReuseMetaBuilder[S],
+  state~ : S,
   lookahead_len~ : Int32,
   token_count~ : Int32,
+  depth_check_reach~ : Int32,
   has_diagnostics~ : Bool,
 ) -> Unit {
   guard self.frame_starts.pop() is Some(frame_start) &&
     self.frame_byte_lens.pop() is Some(node_byte_len) else {
     abort("internal invariant violated: ReuseMetaBuilder stack underflow")
   }
-  let entry : ReuseMeta? = if node_byte_len >= self.min_reusable_len {
+  let entry : ReuseMeta[S]? = if node_byte_len >= self.min_reusable_len {
     Some({
-      scope,
+      state,
       lookahead_len,
       token_count,
+      depth_check_reach,
       has_diagnostics,
       children: self.snapshot_trimmed_children(frame_start),
     })
@@ -116,22 +118,24 @@ fn ReuseMetaBuilder::close_node(
 }
 
 ///|
-fn ReuseMetaBuilder::finish_root(
-  self : ReuseMetaBuilder,
+fn[S] ReuseMetaBuilder::finish_root(
+  self : ReuseMetaBuilder[S],
+  root_state : S,
   total_token_count : Int32,
-) -> ReuseMeta {
+) -> ReuseMeta[S] {
   {
-    scope: None,
+    state: root_state,
     lookahead_len: self.frame_byte_lens[0],
     token_count: total_token_count,
+    depth_check_reach: 0,
     has_diagnostics: false,
     children: self.snapshot_trimmed_children(0),
   }
 }
 
 ///|
-fn ReuseMetaBuilder::add_bytes_to_current_frame(
-  self : ReuseMetaBuilder,
+fn[S] ReuseMetaBuilder::add_bytes_to_current_frame(
+  self : ReuseMetaBuilder[S],
   byte_len : Int32,
 ) -> Unit {
   if byte_len > 0 {
@@ -141,17 +145,17 @@ fn ReuseMetaBuilder::add_bytes_to_current_frame(
 }
 
 ///|
-fn ReuseMetaBuilder::snapshot_trimmed_children(
-  self : ReuseMetaBuilder,
+fn[S] ReuseMetaBuilder::snapshot_trimmed_children(
+  self : ReuseMetaBuilder[S],
   frame_start : Int32,
-) -> ReadOnlyArray[ReuseMeta?] {
+) -> ReadOnlyArray[ReuseMeta[S]?] {
   let mut end = self.child_pool.length()
   while end > frame_start && self.child_pool[end - 1] is None {
     end -= 1
   }
   let len = end - frame_start
   if len == 0 {
-    empty_reuse_children
+    []
   } else {
     ReadOnlyArray::makei(len, fn(offset) {
       self.child_pool[frame_start + offset]
@@ -164,28 +168,28 @@ fn ReuseMetaBuilder::snapshot_trimmed_children(
 /// Lookups descend along the path to the mapped old offset in O(depth * log B)
 /// via a single `@seam.CstNode::child_at` per level and O(1) indexed
 /// lookup into `ReuseMeta`.
-priv struct ReuseCursor {
+priv struct ReuseCursor[S] {
   old_root : @seam.CstNode
-  old_meta : ReuseMeta
+  old_meta : ReuseMeta[S]
   damage : DamageRange
   mut root_hint_index : Int32
   mut root_hint_offset : Int32
 }
 
 ///|
-fn ReuseCursor::ReuseCursor(
+fn[S] ReuseCursor::ReuseCursor(
   old_root : @seam.CstNode,
-  old_meta : ReuseMeta,
+  old_meta : ReuseMeta[S],
   damage : DamageRange,
-) -> ReuseCursor {
+) -> ReuseCursor[S] {
   { old_root, old_meta, damage, root_hint_index: 0, root_hint_offset: 0, }
 }
 
 ///|
 /// Locate the root child containing `target_old_start` in O(1) when advancing
 /// sequentially across siblings, falling back to `CstNode::child_at`.
-fn ReuseCursor::locate_root_child(
-  self : ReuseCursor,
+fn[S] ReuseCursor::locate_root_child(
+  self : ReuseCursor[S],
   target_old_start : Int32,
 ) -> @seam.LocatedChild? {
   let children = self.old_root.elements()
@@ -223,20 +227,27 @@ fn ReuseCursor::locate_root_child(
 }
 
 ///|
-fn ReuseCursor::match_candidate(
-  self : ReuseCursor,
+fn[S : Eq] ReuseCursor::match_candidate(
+  self : ReuseCursor[S],
   candidate_node : @seam.CstNode,
-  candidate_meta : ReuseMeta,
+  candidate_meta : ReuseMeta[S],
   candidate_old_start : Int32,
   target_old_start : Int32,
   expected_kind : @seam.RawKind,
-  expected_scope : ReuseScope?,
-) -> ReusedSubtree? {
+  expected_state : S,
+  current_depth : Int32,
+  max_depth : Int32?,
+) -> ReusedSubtree[S]? {
   guard candidate_old_start == target_old_start &&
     candidate_node.kind() == expected_kind &&
     !candidate_node.contains_error() &&
     !candidate_meta.has_diagnostics &&
-    candidate_meta.scope == expected_scope else {
+    candidate_meta.state == expected_state else {
+    return None
+  }
+  if max_depth is Some(limit) &&
+    candidate_meta.depth_check_reach > 0 &&
+    current_depth + candidate_meta.depth_check_reach > limit {
     return None
   }
   let effective_old_end = candidate_old_start +
@@ -252,12 +263,14 @@ fn ReuseCursor::match_candidate(
 }
 
 ///|
-fn ReuseCursor::find_reusable(
-  self : ReuseCursor,
+fn[S : Eq] ReuseCursor::find_reusable(
+  self : ReuseCursor[S],
   new_start : Int32,
   expected_kind : @seam.RawKind,
-  expected_scope : ReuseScope?,
-) -> ReusedSubtree? {
+  expected_state : S,
+  current_depth : Int32,
+  max_depth : Int32?,
+) -> ReusedSubtree[S]? {
   guard self.damage.map_new_to_old(new_start) is Some(target_old_start) else {
     return None
   }
@@ -269,7 +282,7 @@ fn ReuseCursor::find_reusable(
   for current_node = root_child, current_meta = root_child_meta, current_offset = root_off {
     if self.match_candidate(
         current_node, current_meta, current_offset, target_old_start, expected_kind,
-        expected_scope,
+        expected_state, current_depth, max_depth,
       )
       is Some(reused) {
       break Some(reused)

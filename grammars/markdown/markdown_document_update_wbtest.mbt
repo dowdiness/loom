@@ -241,7 +241,7 @@ test "document updates hide matches while diagnostics are present" {
         if ctx.peek() is BlankLine {
           ctx.bump(@syntax.BlankLineToken)
         } else {
-          let _ = ctx.node(@syntax.ParagraphNode, fn() {
+          let _ = ctx.node(@syntax.ParagraphNode, ctx => {
             while !ctx.at_eof() && !(ctx.peek() is BlankLine) {
               if ctx.current_text().data().contains("!") {
                 ctx.error_at_current("synthetic diagnostic")

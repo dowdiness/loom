@@ -145,14 +145,12 @@ fn lex_step(view : StringView) -> @loom.LexStep[Token] {
 
 ```mbt check
 ///|
-fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind]) -> Unit {
-  let mut lhs = ctx.node(NumberExpr, fn() {
-    ctx.expect(Number, as_=NumberToken)
-  })
+fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind, Unit]) -> Unit {
+  let mut lhs = ctx.node(NumberExpr, ctx => ctx.expect(Number, as_=NumberToken))
   while ctx.at(Plus) {
-    lhs = ctx.wrap(lhs, AddExpr, fn() {
+    lhs = ctx.wrap(lhs, AddExpr, ctx => {
       ctx.bump(PlusToken)
-      let _ = ctx.node(NumberExpr, fn() { ctx.expect(Number, as_=NumberToken) })
+      let _ = ctx.node(NumberExpr, ctx => ctx.expect(Number, as_=NumberToken))
     })
   }
 }
@@ -176,7 +174,7 @@ Add these only as your use case grows:
 ## Guides
 
 - [Architecture Overview](../../docs/architecture/overview.md) — how the workspace modules fit together
-- [Generic Parser Core](../../docs/architecture/generic-parser.md) — stateful lexers, lookahead, recovery, and `ReuseScope`
+- [Generic Parser Core](../../docs/architecture/generic-parser.md) — stateful lexers, lookahead, recovery, typed state, and `max_depth`
 - [Parse Pipeline](../../docs/architecture/pipeline.md) — what happens step by step on an edit
 - [Choosing a Parser](../../docs/api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `@loom_reactive.Parser`
 - [Full API Specification](../../docs/api/loom-api-specification.md) | [`pkg.generated.mbti`](pkg.generated.mbti)
