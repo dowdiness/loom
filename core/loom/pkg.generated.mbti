@@ -68,9 +68,9 @@ pub struct FoldStats {
 }
 
 type Language[T, K]
-pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], parse~ : (SyntaxContext[T, K, Unit]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
+pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
 pub fn[T, K] Language::parse_once(Self[T, K], String, source_id? : @diagnostic.SourceId) -> ParseSnapshot
-pub fn[T : TokenKinds, K : SyntaxKinds, S] Language::stateful(lexer~ : Lexer[T], initial_state~ : S, parse~ : (SyntaxContext[T, K, S]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(lexer~ : Lexer[T], initial_state~ : S, parse~ : (SyntaxContext[T, K, S, N]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
 
 type LexEmitter[T]
 pub fn[T : TokenKinds] LexEmitter::incomplete(Self[T], expected~ : String) -> Unit
@@ -125,38 +125,38 @@ type StatefulLexer[T]
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(initial_mode~ : M, step~ : (StringView, M) -> (LexStep[T], M), can_resume? : (M) -> Bool) -> Self[T]
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(initial_mode~ : M, step~ : (StringView, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
 
-type SyntaxContext[T, K, S]
-pub fn[T : TokenKinds, K, S] SyntaxContext::at(Self[T, K, S], T) -> Bool
-pub fn[T : TokenKinds, K, S] SyntaxContext::at_eof(Self[T, K, S]) -> Bool
-pub fn[T : TokenKinds, K, S] SyntaxContext::at_immediately(Self[T, K, S], T) -> Bool
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::bump(Self[T, K, S], K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::bump_as_error(Self[T, K, S]) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::bump_while(Self[T, K, S], (T) -> Bool, as_~ : K) -> Unit
-pub fn[T : TokenKinds, K, S] SyntaxContext::current_range(Self[T, K, S]) -> @diagnostic.TextRange
-pub fn[T : TokenKinds, K, S] SyntaxContext::current_text(Self[T, K, S]) -> StringView
-pub fn[T, K, S] SyntaxContext::depth_exceeded(Self[T, K, S]) -> Bool
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::eat(Self[T, K, S], T, as_~ : K) -> Bool
-pub fn[T, K, S] SyntaxContext::error_at(Self[T, K, S], @diagnostic.TextRange, String, code? : @diagnostic.DiagnosticCode) -> Unit
-pub fn[T : TokenKinds, K, S] SyntaxContext::error_at_current(Self[T, K, S], String, code? : @diagnostic.DiagnosticCode) -> Unit
-pub fn[T : TokenKinds, K, S] SyntaxContext::error_expected(Self[T, K, S], String, code? : @diagnostic.DiagnosticCode) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect(Self[T, K, S], T, as_~ : K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect_immediately(Self[T, K, S], T, as_~ : K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect_or_recover(Self[T, K, S], T, as_~ : K) -> Unit raise Recover
-pub fn[T, K : SyntaxKinds, S] SyntaxContext::insert_empty(Self[T, K, S], K) -> Unit
-pub fn[T, K, S, R] SyntaxContext::lookahead(Self[T, K, S], () -> R raise?) -> R raise?
-pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::node(Self[T, K, S], K, () -> Unit raise?) -> CompletedMarker raise?
-pub fn[T : TokenKinds, K, S] SyntaxContext::peek(Self[T, K, S]) -> T
-pub fn[T : TokenKinds, K, S] SyntaxContext::peek_ahead(Self[T, K, S], Int32) -> T
-pub fn[T : TokenKinds, K, S] SyntaxContext::peek_past(Self[T, K, S], (T) -> Bool) -> T
-pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::recover(Self[T, K, S], K, sync_at~ : (T) -> Bool, () -> Unit raise Recover) -> CompletedMarker
-pub fn[T, K, S] SyntaxContext::report(Self[T, K, S], @diagnostic.Diagnostic) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::skip_until(Self[T, K, S], (T) -> Bool) -> Int32
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::skip_until_balanced(Self[T, K, S], (T) -> Bool, (T) -> Bool) -> Int32
-pub fn[T, K, S] SyntaxContext::source_id(Self[T, K, S]) -> @diagnostic.SourceId
-pub fn[T, K, S] SyntaxContext::state(Self[T, K, S]) -> S
-pub fn[T, K, S, R] SyntaxContext::try_parse(Self[T, K, S], () -> R raise Backtrack) -> R?
-pub fn[T, K, S, R] SyntaxContext::with_state(Self[T, K, S], S, () -> R raise?) -> R raise?
-pub fn[T, K : SyntaxKinds, S] SyntaxContext::wrap(Self[T, K, S], CompletedMarker, K, () -> Unit raise?) -> CompletedMarker raise?
+type SyntaxContext[T, K, S, N]
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(Self[T, K, S, N], T) -> Bool
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_eof(Self[T, K, S, N]) -> Bool
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_immediately(Self[T, K, S, N], T) -> Bool
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump(Self[T, K, S, N], K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump_as_error(Self[T, K, S, N]) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump_while(Self[T, K, S, N], (T) -> Bool, as_~ : K) -> Unit
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::current_range(Self[T, K, S, N]) -> @diagnostic.TextRange
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::current_text(Self[T, K, S, N]) -> StringView
+pub fn[T, K, S, N] SyntaxContext::depth_exceeded(Self[T, K, S, N]) -> Bool
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::eat(Self[T, K, S, N], T, as_~ : K) -> Bool
+pub fn[T, K, S, N] SyntaxContext::error_at(Self[T, K, S, N], @diagnostic.TextRange, String, code? : @diagnostic.DiagnosticCode) -> Unit
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::error_at_current(Self[T, K, S, N], String, code? : @diagnostic.DiagnosticCode) -> Unit
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::error_expected(Self[T, K, S, N], String, code? : @diagnostic.DiagnosticCode) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(Self[T, K, S, N], T, as_~ : K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_immediately(Self[T, K, S, N], T, as_~ : K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_or_recover(Self[T, K, S, N], T, as_~ : K) -> Unit raise Recover
+pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(Self[T, K, S, N], K) -> Unit
+pub fn[T, K, S, N, R] SyntaxContext::lookahead(Self[T, K, S, N], () -> R raise?) -> R raise?
+pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(Self[T, K, S, N], K, key? : N, () -> Unit raise?) -> CompletedMarker raise?
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek(Self[T, K, S, N]) -> T
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_ahead(Self[T, K, S, N], Int32) -> T
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_past(Self[T, K, S, N], (T) -> Bool) -> T
+pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::recover(Self[T, K, S, N], K, sync_at~ : (T) -> Bool, key? : N, () -> Unit raise Recover) -> CompletedMarker
+pub fn[T, K, S, N] SyntaxContext::report(Self[T, K, S, N], @diagnostic.Diagnostic) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::skip_until(Self[T, K, S, N], (T) -> Bool) -> Int32
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::skip_until_balanced(Self[T, K, S, N], (T) -> Bool, (T) -> Bool) -> Int32
+pub fn[T, K, S, N] SyntaxContext::source_id(Self[T, K, S, N]) -> @diagnostic.SourceId
+pub fn[T, K, S, N] SyntaxContext::state(Self[T, K, S, N]) -> S
+pub fn[T, K, S, N, R] SyntaxContext::try_parse(Self[T, K, S, N], () -> R raise Backtrack) -> R?
+pub fn[T, K, S, N, R] SyntaxContext::with_state(Self[T, K, S, N], S, () -> R raise?) -> R raise?
+pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(Self[T, K, S, N], CompletedMarker, K, () -> Unit raise?) -> CompletedMarker raise?
 
 #derive(Eq, @debug.Debug)
 pub struct TokenInfo[T] {

@@ -1,5 +1,5 @@
 ///|
-type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind, Unit]
+type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind, Unit, Unit]
 
 // Recursive descent parser for simplified HTML with error recovery.
 //

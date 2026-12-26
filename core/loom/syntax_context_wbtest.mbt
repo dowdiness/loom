@@ -76,7 +76,7 @@ impl SyntaxKinds for LookaheadTestKind with fn error() {
 ///|
 fn make_lookahead_test_ctx(
   source : String,
-) -> SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit] {
+) -> SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Unit] {
   let tokens = [
     for ch in source => {
       if ch == ' ' {
@@ -448,19 +448,21 @@ test "property: Parser::apply_changes preserves physical_equal on untouched reus
 fn reuse_count_after_state_change(
   next_state~ : Int32,
   wrap : (
-    SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
+    SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32, Unit],
     Int32,
     () -> Unit,
   ) -> Unit,
 ) -> Int32 raise {
   let state = Ref(0)
-  let item = (ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32]) => {
-    ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
-  }
+  let item = (
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32, Unit],
+  ) => ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
   let language : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
     lexer=Lexer::Stateless(wbtest_step_word),
     initial_state=0,
-    parse=ctx => {
+    parse=(
+      ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32, Unit],
+    ) => {
       wrap(ctx, state.val, () => {
         for _ in 0..<3 {
           item(ctx)
@@ -484,7 +486,7 @@ fn reuse_count_after_state_change(
 ///|
 test "with_state covers a node and all descendants by Eq" {
   let scoped = (
-    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32, Unit],
     s : Int32,
     body : () -> Unit,
   ) => ctx.with_state(s, () => ignore(ctx.node(Wrapped, body)))
@@ -495,7 +497,7 @@ test "with_state covers a node and all descendants by Eq" {
 ///|
 test "with_state replaces rather than chains, so returning to a state reuses" {
   let outer_and_reset = (
-    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32],
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32, Unit],
     s : Int32,
     body : () -> Unit,
   ) => {
@@ -512,7 +514,7 @@ test "with_state replaces rather than chains, so returning to a state reuses" {
 ///|
 test "max_depth rejects reuse only when current depth + reach exceeds limit" {
   fn parse_nested(
-    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit],
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Unit],
   ) -> Unit {
     if ctx.at_eof() {
       return
@@ -698,7 +700,7 @@ test "property: StatefulLexer::chunked keeps prefix chunk non-resumable and resu
 test "depth_exceeded inside lookahead or try_parse prevents stale reuse at shallower depth" {
   let make_lang = (use_try_parse : Bool) => {
     fn go(
-      ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit],
+      ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Unit],
     ) -> Unit {
       if ctx.at_eof() {
         return
@@ -761,7 +763,9 @@ test "with_state restores state on Backtrack and Recover" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
     lexer=Lexer::Stateless(wbtest_step_word),
     initial_state=10,
-    parse=ctx => {
+    parse=(
+      ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32, Unit],
+    ) => {
       let _ : Unit? = ctx.try_parse(() => {
         ctx.with_state(20, () => raise Backtrack)
       })
@@ -781,9 +785,71 @@ test "with_state restores state on Backtrack and Recover" {
 }
 
 ///|
+test "node key? matches only its own node and does not leak to children" {
+  let key = Ref(0)
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    initial_state=(),
+    parse=(
+      ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Int32],
+    ) => {
+      ignore(
+        ctx.node(Wrapped, key=key.val, () => {
+          ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
+          ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
+        }),
+      )
+      ctx.bump(IdentTok)
+    },
+    reuse_threshold=1,
+  )
+  let parser = Parser("aa bb cc", lang, source_id=@diagnostic.SourceId("key"))
+  let same = parser.apply_changes(
+    @text_change.ChangeSet::replace(old_length=8, start=6, end=8, text="cx"),
+  )
+  assert_eq(same.reuse_count, 1)
+  key.val = 1
+  let diff = parser.apply_changes(
+    @text_change.ChangeSet::replace(old_length=8, start=6, end=8, text="cy"),
+  )
+  assert_eq(diff.reuse_count, 2)
+}
+
+///|
+test "recover forwards key? without leaking it to children" {
+  let key = Ref(0)
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    initial_state=(),
+    parse=(
+      ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Int32],
+    ) => {
+      ignore(
+        ctx.recover(Wrapped, sync_at=_ => false, key=key.val, () => {
+          ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
+          ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
+        }),
+      )
+      ctx.bump(IdentTok)
+    },
+    reuse_threshold=1,
+  )
+  let parser = Parser("aa bb cc", lang, source_id=@diagnostic.SourceId("rkey"))
+  let same = parser.apply_changes(
+    @text_change.ChangeSet::replace(old_length=8, start=6, end=8, text="cx"),
+  )
+  assert_eq(same.reuse_count, 1)
+  key.val = 1
+  let diff = parser.apply_changes(
+    @text_change.ChangeSet::replace(old_length=8, start=6, end=8, text="cy"),
+  )
+  assert_eq(diff.reuse_count, 2)
+}
+
+///|
 test "wrap preserves depth_check_reach across reuse" {
   fn parse_wrapped_chain(
-    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit],
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Unit],
   ) -> Unit {
     if ctx.at_eof() {
       return
@@ -826,7 +892,7 @@ test "wrap preserves depth_check_reach across reuse" {
 ///|
 test "property: small max_depth incremental edits match full parse" {
   fn parse_nested(
-    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit],
+    ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Unit],
   ) -> Unit {
     if ctx.at_eof() {
       return

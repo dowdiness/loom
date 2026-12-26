@@ -3,7 +3,8 @@ fn collect_code_block_nodes(
   node : @seam.SyntaxNode,
   code_blocks : Array[@seam.SyntaxNode],
 ) -> Unit {
-  if node.kind() == @syntax.CodeBlockNode.to_raw() {
+  if node.kind() == @syntax.FencedCodeBlockNode.to_raw() ||
+    node.kind() == @syntax.IndentedCodeBlockNode.to_raw() {
     code_blocks.push(node)
   }
   for child in node.children() {

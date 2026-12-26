@@ -6,7 +6,7 @@ fn run_with_continuation_context(
 ) -> Unit {
   let lang = @loom.Language::stateful(
     lexer=@lexer.new(),
-    initial_state=MarkdownState::initial(),
+    initial_state=ContainerState::root(),
     parse=f,
   )
   ignore(lang.parse_once(source, source_id~))
@@ -56,16 +56,13 @@ fn ContinuationCase::decide(self : ContinuationCase, ctx : Ctx) -> String {
   } else {
     None
   }
-  let line = ctx.with_state(
-    { container: { quote, item: self.item, }, node: NoNodeKey, },
-    () => {
-      if self.setext {
-        decide_setext_line(ctx)
-      } else {
-        decide_paragraph_continuation(ctx)
-      }
-    },
-  )
+  let line = ctx.with_state({ quote, item: self.item, }, () => {
+    if self.setext {
+      decide_setext_line(ctx)
+    } else {
+      decide_paragraph_continuation(ctx)
+    }
+  })
   match line {
     None => "stop"
     Some(LineContinuation(None)) => "text"

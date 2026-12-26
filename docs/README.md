@@ -66,7 +66,7 @@ Understanding how the layers fit together. Principles only — no specific types
 - [superpowers/specs/2026-08-02-markdown-local-unresolved-block-design.md](superpowers/specs/2026-08-02-markdown-local-unresolved-block-design.md) — accepted private unresolved block-lowering seam for relative origins, per-label reference dependencies, and lazy keyed MarkdownIR reuse
 - [architecture/language.md](architecture/language.md) — grammar, syntax, Token/Term data types
 - [architecture/seam-model.md](architecture/seam-model.md) — `CstNode`/`SyntaxNode` two-tree model
-- [architecture/generic-parser.md](architecture/generic-parser.md) — authoring grammars with `Language[T, K]` and `SyntaxContext[T, K, S]`
+- [architecture/generic-parser.md](architecture/generic-parser.md) — authoring grammars with `Language[T, K]` and `SyntaxContext[T, K, S, N]`
 - [architecture/goal-token-source.md](architecture/goal-token-source.md) — low-level opt-in parser-directed goal tokenization overlay on TokenBuffer; explicit goal caches/steps, invalidation, and reuse-suppression, with no standard Grammar/factory auto-wiring
 - [architecture/lexer-guidelines.md](architecture/lexer-guidelines.md) — preferred lexer cursor, `StringView`, and Unicode-safe offset patterns
 - [architecture/polymorphism-patterns.md](architecture/polymorphism-patterns.md) — choosing between generic, trait object, struct-of-closures, defunctionalization
@@ -96,7 +96,7 @@ Understanding how the layers fit together. Principles only — no specific types
 
 Short records of the *why* behind significant design choices. Most recent first.
 
-- [decisions/2026-12-25-typed-parser-state-and-max-depth.md](decisions/2026-12-25-typed-parser-state-and-max-depth.md) — **Accepted** typed `SyntaxContext[T, K, S]` state with value-replacement `with_state` / exact `Eq`, `Language::stateful` state erasure, and reuse-aware `max_depth` / `depth_exceeded()` (#1084, #1087)
+- [decisions/2026-12-25-typed-parser-state-and-max-depth.md](decisions/2026-12-25-typed-parser-state-and-max-depth.md) — **Accepted** typed `SyntaxContext[T, K, S, N]` inherited state and node-local `key? : N` with value-replacement `with_state` / exact `Eq`, `Language::stateful` erasure, and reuse-aware `max_depth` / `depth_exceeded()` (#1084, #1087, #1089)
 - [decisions/2026-12-23-strict-causal-identity-matching.md](decisions/2026-12-23-strict-causal-identity-matching.md) — **Accepted** generic `IdentityBaseline[Key, Id]`, symmetrical `follow_untouched` / `follow_or_rescue` + `surviving_after` / `reconcile_exact`, consistent `ChangeError` boundaries, and explicit `EditHistoryLimit::KeepWhileNeeded(recent~)` compaction (#1053)
 - [decisions/2026-12-21-last-good-model-api.md](decisions/2026-12-21-last-good-model-api.md) — **Accepted** `keep_last_good` / `LastGood` / `Candidate` / `EditHistory` vocabulary, eager core-owned settlement (amends 2026-09-12 timing), and intention-named `IdentityBaseline::{follow_edits, rematch_by_unique_key}`
 - [decisions/2026-12-13-reactive-derive-ast-ownership.md](decisions/2026-12-13-reactive-derive-ast-ownership.md) — **Accepted** value-level immutability by construction (`ReadOnlyArray[T]` for all exposed AST/IR sequences) and `syntax_view`-backed `@loom_reactive.Parser::derive_ast` (#784)

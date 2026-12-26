@@ -11,7 +11,7 @@ Every parse follows a single pipeline:
 
 1. **Text & Edits (`dowdiness/text_change`)**: A document starts as a `String` and evolves through validated `ChangeSet` edits in UTF-16 code-unit coordinates.
 2. **Total Lexing (`Lexer[T]`)**: The lexer tokenizes every character—including whitespace and comments (*trivia*)—into a gap-free `LexResult[T]`. On edit, stateless and stateful lexers re-lex only the affected region.
-3. **Structured Parsing (`SyntaxContext[T, K, S]`)**: Grammar rules consume tokens and build a lossless CST (`@seam.SyntaxNode`) alongside a `DiagnosticSet`, reusing unchanged subtrees from the previous parse whenever their tokens, lookahead extent, parser state `S`, and depth-check reach still match.
+3. **Structured Parsing (`SyntaxContext[T, K, S, N]`)**: Grammar rules consume tokens and build a lossless CST (`@seam.SyntaxNode`) alongside a `DiagnosticSet`, reusing unchanged subtrees from the previous parse whenever their tokens, lookahead extent, parser state `S`, node-local key `N?`, and depth-check reach still match.
 4. **Optional Downstream Layers**:
    - **AST Lowering (`CstFold[Ast]`)**: Folds the CST into a typed AST while memoizing reused subtrees.
    - **Reactive Graph (`dowdiness/loom_reactive`)**: Exposes parse outputs as reactive cells and maintains last-good semantic state during broken intermediate edits.
@@ -34,12 +34,12 @@ Loom is organized into four packages with unidirectional dependencies:
 
 | Package | When to Import | Key Public Types |
 | --- | --- | --- |
-| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K, S]`, `CompletedMarker`, `Backtrack`, `Recover` |
+| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K, S, N]`, `CompletedMarker`, `Backtrack`, `Recover` |
 | `dowdiness/loom_reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `@loom_reactive.Parser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `EdgeEdit`, `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `IdentityBaseline[Key, Id]`, `StringIdPool[Key]`, `follow_untouched_range` |
 | `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
 
-Grammar rules can be written directly in MoonBit against `SyntaxContext[T, K, S]` or generated with `loomgen`.
+Grammar rules can be written directly in MoonBit against `SyntaxContext[T, K, S, N]` or generated with `loomgen`.
 
 ## 2. Core Concepts
 
@@ -160,15 +160,15 @@ In `LexStep::Invalid`, `offset` and `len` are relative to the start of the curre
 pub struct Language[T, K] { /* private */ }
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   lexer~ : Lexer[T],
-  parse~ : (SyntaxContext[T, K, Unit]) -> Unit,
+  parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit,
   reuse_threshold? : Int32,
   max_errors? : Int32,
   max_depth? : Int32,
 ) -> Language[T, K]
-pub fn[T : TokenKinds, K : SyntaxKinds, S] Language::stateful(
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   lexer~ : Lexer[T],
   initial_state~ : S,
-  parse~ : (SyntaxContext[T, K, S]) -> Unit,
+  parse~ : (SyntaxContext[T, K, S, N]) -> Unit,
   reuse_threshold? : Int32,
   max_errors? : Int32,
   max_depth? : Int32,
@@ -283,12 +283,12 @@ pub fn[Ast] CstFold::stats(self : CstFold[Ast]) -> FoldStats
 
 ### 3.6 Structured Grammar DSL (`SyntaxContext`)
 
-Grammar rules take a `SyntaxContext[T, K, S]` (`S = Unit` for stateless grammars) and compose a small set of orthogonal primitives:
+Grammar rules take a `SyntaxContext[T, K, S, N]` (`S = Unit, N = Unit` for stateless grammars) and compose a small set of orthogonal primitives:
 
 - **Trivia-skipping lookahead**: `peek`, `peek_ahead`, `peek_past`, and `at` inspect significant tokens; `at_immediately` requires adjacency with no intervening trivia. Every lookahead call automatically records its reach so incremental reuse invalidates a node if tokens within its lookahead window are edited.
 - **Cascade-friendly actions**: Token-consuming and diagnostic methods (`bump`, `expect`, `insert_empty`) return `Unit` so they chain with MoonBit's `..` operator; predicates (`at`, `eat`) return `Bool`.
-- **Scoped node construction**: Nodes are created with `node(kind, body)`, `recover(kind, sync_at~, body)`, and left-recursive `wrap(completed, kind, body)`. Callbacks are error-polymorphic (`raise?`), so rules that do not raise stay `noraise`.
-- **Typed context-sensitive reuse**: `state()` reads the active parser state `S` and `with_state(next, body)` replaces it for a region (restoring on exit). Every node records the active `S` and reuses an earlier node only when `S` matches by `Eq`.
+- **Scoped node construction**: Nodes are created with `node(kind, key?, body)`, `recover(kind, sync_at~, key?, body)`, and left-recursive `wrap(completed, kind, body)`. Callbacks are error-polymorphic (`raise?`), so rules that do not raise stay `noraise`.
+- **Typed context-sensitive reuse**: `state()` reads the active parser state `S` and `with_state(next, body)` replaces it for a region (restoring on exit). Optional `key? : N` on `node` / `recover` attaches a node-local `Eq` key checked only on that node without leaking to children. Every node reuses an earlier node only when both `S` and `N?` match by `Eq`.
 - **Reuse-aware nesting limits**: `depth_exceeded()` checks open CST nesting against `max_depth` and tracks the deepest depth checked inside each reusable subtree.
 
 ```moonbit
@@ -297,86 +297,88 @@ pub(all) suberror Recover
 
 pub struct CompletedMarker { /* private */ }
 
-pub struct SyntaxContext[T, K, S] { /* private */ }
+pub struct SyntaxContext[T, K, S, N] { /* private */ }
 
 // Source metadata and lookahead (significant tokens)
-pub fn[T, K, S] SyntaxContext::source_id(self : SyntaxContext[T, K, S]) -> @diagnostic.SourceId
-pub fn[T : TokenKinds, K, S] SyntaxContext::peek(self : SyntaxContext[T, K, S]) -> T
-pub fn[T : TokenKinds, K, S] SyntaxContext::peek_ahead(self : SyntaxContext[T, K, S], offset : Int32) -> T
-pub fn[T : TokenKinds, K, S] SyntaxContext::peek_past(self : SyntaxContext[T, K, S], skip : (T) -> Bool) -> T
-pub fn[T : TokenKinds, K, S] SyntaxContext::at(self : SyntaxContext[T, K, S], token : T) -> Bool
-pub fn[T : TokenKinds, K, S] SyntaxContext::at_immediately(self : SyntaxContext[T, K, S], token : T) -> Bool
-pub fn[T : TokenKinds, K, S] SyntaxContext::at_eof(self : SyntaxContext[T, K, S]) -> Bool
-pub fn[T : TokenKinds, K, S] SyntaxContext::current_text(self : SyntaxContext[T, K, S]) -> StringView
-pub fn[T : TokenKinds, K, S] SyntaxContext::current_range(self : SyntaxContext[T, K, S]) -> @diagnostic.TextRange
+pub fn[T, K, S, N] SyntaxContext::source_id(self : SyntaxContext[T, K, S, N]) -> @diagnostic.SourceId
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek(self : SyntaxContext[T, K, S, N]) -> T
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_ahead(self : SyntaxContext[T, K, S, N], offset : Int32) -> T
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_past(self : SyntaxContext[T, K, S, N], skip : (T) -> Bool) -> T
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(self : SyntaxContext[T, K, S, N], token : T) -> Bool
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_immediately(self : SyntaxContext[T, K, S, N], token : T) -> Bool
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_eof(self : SyntaxContext[T, K, S, N]) -> Bool
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::current_text(self : SyntaxContext[T, K, S, N]) -> StringView
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::current_range(self : SyntaxContext[T, K, S, N]) -> @diagnostic.TextRange
 
 // Parser state and nesting limit
-pub fn[T, K, S] SyntaxContext::state(self : SyntaxContext[T, K, S]) -> S
-pub fn[T, K, S, R] SyntaxContext::with_state(
-  self : SyntaxContext[T, K, S],
+pub fn[T, K, S, N] SyntaxContext::state(self : SyntaxContext[T, K, S, N]) -> S
+pub fn[T, K, S, N, R] SyntaxContext::with_state(
+  self : SyntaxContext[T, K, S, N],
   state : S,
   body : () -> R raise?,
 ) -> R raise?
-pub fn[T, K, S] SyntaxContext::depth_exceeded(self : SyntaxContext[T, K, S]) -> Bool
+pub fn[T, K, S, N] SyntaxContext::depth_exceeded(self : SyntaxContext[T, K, S, N]) -> Bool
 
 // Token consumption and placeholder insertion
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::bump(self : SyntaxContext[T, K, S], kind : K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::bump_as_error(self : SyntaxContext[T, K, S]) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::eat(self : SyntaxContext[T, K, S], token : T, as_~ : K) -> Bool
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect(self : SyntaxContext[T, K, S], token : T, as_~ : K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect_immediately(self : SyntaxContext[T, K, S], token : T, as_~ : K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::expect_or_recover(self : SyntaxContext[T, K, S], token : T, as_~ : K) -> Unit raise Recover
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::bump_while(self : SyntaxContext[T, K, S], pred : (T) -> Bool, as_~ : K) -> Unit
-pub fn[T, K : SyntaxKinds, S] SyntaxContext::insert_empty(self : SyntaxContext[T, K, S], kind : K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump(self : SyntaxContext[T, K, S, N], kind : K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump_as_error(self : SyntaxContext[T, K, S, N]) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::eat(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Bool
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_immediately(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_or_recover(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Unit raise Recover
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump_while(self : SyntaxContext[T, K, S, N], pred : (T) -> Bool, as_~ : K) -> Unit
+pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(self : SyntaxContext[T, K, S, N], kind : K) -> Unit
 
 // Structured nodes, backtracking, lookahead, and error recovery
-pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::node(
-  self : SyntaxContext[T, K, S],
+pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
+  self : SyntaxContext[T, K, S, N],
   kind : K,
+  key? : N,
   body : () -> Unit raise?,
 ) -> CompletedMarker raise?
-pub fn[T, K : SyntaxKinds, S] SyntaxContext::wrap(
-  self : SyntaxContext[T, K, S],
+pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
+  self : SyntaxContext[T, K, S, N],
   completed : CompletedMarker,
   kind : K,
   body : () -> Unit raise?,
 ) -> CompletedMarker raise?
-pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq] SyntaxContext::recover(
-  self : SyntaxContext[T, K, S],
+pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::recover(
+  self : SyntaxContext[T, K, S, N],
   kind : K,
   sync_at~ : (T) -> Bool,
+  key? : N,
   body : () -> Unit raise Recover,
 ) -> CompletedMarker
-pub fn[T, K, S, R] SyntaxContext::try_parse(
-  self : SyntaxContext[T, K, S],
+pub fn[T, K, S, N, R] SyntaxContext::try_parse(
+  self : SyntaxContext[T, K, S, N],
   body : () -> R raise Backtrack,
 ) -> R?
-pub fn[T, K, S, R] SyntaxContext::lookahead(
-  self : SyntaxContext[T, K, S],
+pub fn[T, K, S, N, R] SyntaxContext::lookahead(
+  self : SyntaxContext[T, K, S, N],
   body : () -> R raise?,
 ) -> R raise?
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::skip_until(self : SyntaxContext[T, K, S], stop : (T) -> Bool) -> Int32
-pub fn[T : TokenKinds, K : SyntaxKinds, S] SyntaxContext::skip_until_balanced(
-  self : SyntaxContext[T, K, S],
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::skip_until(self : SyntaxContext[T, K, S, N], stop : (T) -> Bool) -> Int32
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::skip_until_balanced(
+  self : SyntaxContext[T, K, S, N],
   open : (T) -> Bool,
   close : (T) -> Bool,
 ) -> Int32
 
 // Diagnostics
-pub fn[T, K, S] SyntaxContext::report(self : SyntaxContext[T, K, S], diagnostic : @diagnostic.Diagnostic) -> Unit
-pub fn[T : TokenKinds, K, S] SyntaxContext::error_at_current(
-  self : SyntaxContext[T, K, S],
+pub fn[T, K, S, N] SyntaxContext::report(self : SyntaxContext[T, K, S, N], diagnostic : @diagnostic.Diagnostic) -> Unit
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::error_at_current(
+  self : SyntaxContext[T, K, S, N],
   message : String,
   code? : @diagnostic.DiagnosticCode,
 ) -> Unit
-pub fn[T, K, S] SyntaxContext::error_at(
-  self : SyntaxContext[T, K, S],
+pub fn[T, K, S, N] SyntaxContext::error_at(
+  self : SyntaxContext[T, K, S, N],
   range : @diagnostic.TextRange,
   message : String,
   code? : @diagnostic.DiagnosticCode,
 ) -> Unit
-pub fn[T : TokenKinds, K, S] SyntaxContext::error_expected(
-  self : SyntaxContext[T, K, S],
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::error_expected(
+  self : SyntaxContext[T, K, S, N],
   expected : String,
   code? : @diagnostic.DiagnosticCode,
 ) -> Unit
@@ -701,7 +703,7 @@ pub let expr_language : @loom.Language[Tok, Kind] = @loom.Language(
 ### 7.2 Write Grammar Rules
 
 ```moonbit
-fn parse_let_stmt(ctx : @loom.SyntaxContext[Tok, Kind, Unit]) -> @loom.CompletedMarker {
+fn parse_let_stmt(ctx : @loom.SyntaxContext[Tok, Kind, Unit, Unit]) -> @loom.CompletedMarker {
   ctx.recover(LetStmt, sync_at=tok => tok is Semi || tok is Eof, () => {
     ctx
     ..bump(LetKw)
@@ -712,7 +714,7 @@ fn parse_let_stmt(ctx : @loom.SyntaxContext[Tok, Kind, Unit]) -> @loom.Completed
   })
 }
 
-fn parse_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit]) -> @loom.CompletedMarker {
+fn parse_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit, Unit]) -> @loom.CompletedMarker {
   let mut lhs = parse_atom(ctx)
   while ctx.at(Plus) {
     lhs = ctx.wrap(lhs, BinaryExpr, () => {
@@ -723,7 +725,7 @@ fn parse_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit]) -> @loom.CompletedMark
   lhs
 }
 
-fn parse_paren_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit]) -> @loom.CompletedMarker? {
+fn parse_paren_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit, Unit]) -> @loom.CompletedMarker? {
   ctx.try_parse(() => {
     ctx.node(ParenExpr, () => {
       guard ctx.eat(LParen, as_=LParenTok) else { raise @loom.Backtrack }

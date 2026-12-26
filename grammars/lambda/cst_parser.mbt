@@ -1,17 +1,9 @@
 ///|
-#derive(Eq)
-priv struct LambdaState {
-  allow_newline_application : Bool
-  allow_empty_params : Bool
-}
-
-///|
-fn LambdaState::initial() -> LambdaState {
-  { allow_newline_application: true, allow_empty_params: false, }
-}
-
-///|
-type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind, LambdaState]
+/// Inherited state (`Bool`): whether newline-separated atoms form function
+/// application (`false` inside `let` initializers, `true` at root and inside
+/// `{ ... }` blocks).
+/// Node-local key (`Bool`): `allow_empty` for `ParamList`.
+type Ctx = @loom.SyntaxContext[@token.Token, @syntax.SyntaxKind, Bool, Bool]
 
 // Recursive descent CST parser for Lambda Calculus on MoonBit 1.0 loom API.
 
@@ -231,7 +223,7 @@ fn parse_binary_op(ctx : Ctx) -> @loom.CompletedMarker {
 
 ///|
 fn parse_application(ctx : Ctx) -> @loom.CompletedMarker {
-  let allow_newline_application = ctx.state().allow_newline_application
+  let allow_newline_application = ctx.state()
   if allow_newline_application {
     consume_soft_newlines_before_application_atom(ctx)
   }
@@ -246,7 +238,7 @@ fn parse_application(ctx : Ctx) -> @loom.CompletedMarker {
     | @token.Integer
     | @token.Hole =>
       ctx.wrap(head, @syntax.AppExpr, () => {
-        let allow_newline_application = ctx.state().allow_newline_application
+        let allow_newline_application = ctx.state()
         while true {
           if allow_newline_application {
             consume_soft_newlines_before_application_atom(ctx)
@@ -285,7 +277,7 @@ fn parse_definition_item(ctx : Ctx) -> Unit {
 ///|
 /// Parse block expression: { ((FnDef | LetDef) (Newline|;))* Expression? }
 fn parse_block_expr(ctx : Ctx) -> @loom.CompletedMarker {
-  ctx.with_state({ ..ctx.state(), allow_newline_application: true, }, () => {
+  ctx.with_state(true, () => {
     ctx.node(@syntax.BlockExpr, () => {
       ctx.bump(@syntax.LBraceToken) // {
       let _ = consume_delimiters(ctx)
@@ -453,16 +445,11 @@ fn parse_param_list_body(ctx : Ctx, allow_empty : Bool) -> Unit {
 
 ///|
 fn parse_param_list(ctx : Ctx, allow_empty~ : Bool) -> Unit {
-  let outer = ctx.state()
-  ctx.with_state({ ..outer, allow_empty_params: allow_empty, }, () => {
-    ignore(
-      ctx.node(@syntax.ParamList, () => {
-        let allow_empty = ctx.state().allow_empty_params
-        // Restore outer state so child type annotations stay reusable across owners.
-        ctx.with_state(outer, () => parse_param_list_body(ctx, allow_empty))
-      }),
-    )
-  })
+  ignore(
+    ctx.node(@syntax.ParamList, key=allow_empty, () => {
+      parse_param_list_body(ctx, allow_empty)
+    }),
+  )
 }
 
 ///|
@@ -483,9 +470,7 @@ fn parse_let_item(ctx : Ctx) -> Unit {
         )
       }
       let _ = lambda_expect(ctx, @token.Eq, @syntax.EqToken)
-      ctx.with_state({ ..ctx.state(), allow_newline_application: false, }, () => {
-        parse_expression(ctx)
-      })
+      ctx.with_state(false, () => parse_expression(ctx))
     }),
   )
 }
