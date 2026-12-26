@@ -251,7 +251,11 @@ struct LexCursor {
 
 ///|
 pub fn LexCursor::LexCursor(src : String, base~ : Int32 = 0) -> LexCursor {
-  { src, base, total: src.length(), max_read: 0, }
+  let total = src.length()
+  if base < 0 || base > total {
+    abort("LexCursor: base offset out of bounds")
+  }
+  { src, base, total, max_read: 0, }
 }
 
 ///|
@@ -264,11 +268,13 @@ fn LexCursor::reset(self : LexCursor, base : Int32) -> Unit {
 ///|
 #inline
 fn LexCursor::note_read(self : LexCursor, offset : Int32) -> Unit {
-  if offset >= 0 {
-    let r = offset + 1
-    if r > self.max_read {
-      self.max_read = r
-    }
+  if offset < 0 {
+    return
+  }
+  let rem = self.total - self.base
+  let r = if offset >= rem { rem + 1 } else { offset + 1 }
+  if r > self.max_read {
+    self.max_read = r
   }
 }
 
@@ -281,18 +287,14 @@ pub fn LexCursor::max_read(self : LexCursor) -> Int32 {
 ///|
 /// Unboxed code-unit read at `offset` relative to the current token start.
 /// Returns `0..0xFFFF`, or `-1` on EOF / negative offset. Updates `max_read`
-/// in both cases. Prefer `at` over `peek` in tight inner loops.
+/// in both cases.
 #inline
 pub fn LexCursor::at(self : LexCursor, offset : Int32) -> Int32 {
   self.note_read(offset)
-  if offset < 0 {
-    return -1
-  }
-  let idx = self.base + offset
-  if idx >= self.total {
+  if offset < 0 || offset >= self.total - self.base {
     -1
   } else {
-    self.src[idx].to_int()
+    self.src[self.base + offset].to_int()
   }
 }
 
@@ -301,7 +303,7 @@ pub fn LexCursor::at(self : LexCursor, offset : Int32) -> Int32 {
 #inline
 pub fn LexCursor::is_eof(self : LexCursor, offset : Int32) -> Bool {
   self.note_read(offset)
-  offset < 0 || self.base + offset >= self.total
+  offset < 0 || offset >= self.total - self.base
 }
 
 ///|
@@ -311,10 +313,10 @@ pub fn LexCursor::is_eof(self : LexCursor, offset : Int32) -> Bool {
 #inline
 pub fn LexCursor::starts_with(self : LexCursor, prefix : String) -> Bool {
   let plen = prefix.length()
+  let rem = self.total - self.base
   for i in 0..<plen {
     self.note_read(i)
-    let idx = self.base + i
-    if idx >= self.total || self.src[idx] != prefix[i] {
+    if i >= rem || self.src[self.base + i] != prefix[i] {
       return false
     }
   }
@@ -322,18 +324,50 @@ pub fn LexCursor::starts_with(self : LexCursor, prefix : String) -> Bool {
 }
 
 ///|
-/// Return a `StringView` covering `[start, end)` relative to the current token
-/// start, recording `end` (exclusive) as read.
+/// Check without allocation whether `[start, end)` relative to the current
+/// token equals `expected`, recording `end` (exclusive) as read.
 #inline
-pub fn LexCursor::slice(
+pub fn LexCursor::range_equals(
   self : LexCursor,
   start : Int32,
   end : Int32,
-) -> StringView {
+  expected : String,
+) -> Bool {
+  if start < 0 || end < start {
+    abort("LexCursor::range_equals: invalid range")
+  }
   if end > start {
     self.note_read(end - 1)
   }
-  self.src[self.base + start:self.base + end]
+  let rem = self.total - self.base
+  if end > rem || end - start != expected.length() {
+    return false
+  }
+  let base_start = self.base + start
+  for i in 0..<expected.length() {
+    if self.src[base_start + i] != expected[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Return an owned `String` covering `[start, end)` relative to the current
+/// token start, recording `end` (exclusive) as read.
+///
+/// Returns an owned copy rather than a `StringView` so callers cannot access
+/// the underlying source buffer past `max_read` via `StringView::data()`.
+#inline
+pub fn LexCursor::text(self : LexCursor, start : Int32, end : Int32) -> String {
+  let rem = self.total - self.base
+  if start < 0 || end < start || end > rem {
+    abort("LexCursor::text: range out of bounds")
+  }
+  if end > start {
+    self.note_read(end - 1)
+  }
+  self.src[self.base + start:self.base + end].to_owned()
 }
 
 ///|

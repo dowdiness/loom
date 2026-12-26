@@ -34,7 +34,7 @@ Loom is organized into four packages with unidirectional dependencies:
 
 | Package | When to Import | Key Public Types |
 | --- | --- | --- |
-| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K, S, N]`, `CompletedMarker`, `Backtrack`, `Recover` |
+| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `LexCursor`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K, S, N]`, `CompletedMarker`, `Backtrack`, `Recover` |
 | `dowdiness/loom_reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `@loom_reactive.Parser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `EdgeEdit`, `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `IdentityBaseline[Key, Id]`, `StringIdPool[Key]`, `follow_untouched_range` |
 | `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
@@ -97,12 +97,12 @@ pub(open) trait SyntaxKinds : @seam.ToRawKind {
 
 Choose one of three `Lexer[T]` strategies depending on your language:
 
-- **`Stateless((StringView) -> LexStep[T])`**: Context-free lexer. Each token depends only on the remaining slice, so edits automatically re-lex only the local changed region.
-- **`Stateful(StatefulLexer[T])`**: Mode-dependent lexer (e.g., fenced code blocks, nested comments, string interpolation). All state lives in an immutable mode value `M : Eq`; Loom checkpoints `M` per token and resumes incremental re-lexing from boundaries where `can_resume(mode)` holds.
+- **`Stateless((LexCursor) -> LexStep[T])`**: Context-free lexer. Each token reads through `LexCursor` (which automatically tracks lookahead extent), so edits automatically re-lex only the local changed region and rewind past any multi-character lookahead overlapping the edit.
+- **`Stateful(StatefulLexer[T])`**: Mode-dependent lexer (e.g., fenced code blocks, nested comments, string interpolation). All state lives in an immutable mode value `M : Eq`; single-token steps read through `LexCursor`, and Loom checkpoints `M` per token and resumes incremental re-lexing from boundaries where `can_resume(mode)` holds. (Note: `StatefulLexer::chunked` still accepts `StringView` pending #1115.)
 - **`Batch((String, @diagnostic.SourceId) -> LexResult[T])`**: Whole-source lexer for integrating an existing external tokenizer. Supports zero-length synthetic tokens (such as automatic semicolon insertion) with exact UTF-16 offset tracking.
 
 `Stateless` and `Stateful` step functions must be:
-1. **Deterministic**: Identical input slice (and mode) always yields the identical `LexStep`.
+1. **Deterministic**: Identical remaining input (and mode) always yields the identical `LexStep`.
 2. **Strictly progressing**: Every variant except `Done` consumes at least one UTF-16 code unit without splitting a surrogate pair.
 3. **Total and lossless**: Never raise; cover every character without gaps, reporting malformed spans via `Invalid` and truncated constructs via `Incomplete`.
 
@@ -132,15 +132,26 @@ pub fn[T] LexResult::tokens(self : LexResult[T]) -> ReadOnlyArray[TokenInfo[T]]
 pub fn[T] LexResult::starts(self : LexResult[T]) -> ReadOnlyArray[Int32]
 pub fn[T] LexResult::diagnostics(self : LexResult[T]) -> DiagnosticSet
 
+pub type LexCursor // abstract: tracks max_read automatically
+pub fn LexCursor::LexCursor(src : String, base~ : Int32 = 0) -> LexCursor
+pub fn LexCursor::max_read(self : LexCursor) -> Int32
+pub fn LexCursor::at(self : LexCursor, offset : Int32) -> Int32
+pub fn LexCursor::is_eof(self : LexCursor, offset : Int32) -> Bool
+pub fn LexCursor::starts_with(self : LexCursor, prefix : String) -> Bool
+pub fn LexCursor::range_equals(self : LexCursor, start : Int32, end : Int32, expected : String) -> Bool
+pub fn LexCursor::text(self : LexCursor, start : Int32, end : Int32) -> String
+pub fn LexCursor::next_cu_len(self : LexCursor, offset : Int32) -> Int32
+pub fn LexCursor::skip_while(self : LexCursor, start : Int32, pred : (UInt16) -> Bool) -> Int32
+
 pub struct StatefulLexer[T] { /* private */ }
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
   initial_mode~ : M,
-  step~ : (StringView, M) -> (LexStep[T], M),
+  step~ : (LexCursor, M) -> (LexStep[T], M),
   can_resume? : (M) -> Bool,
 ) -> StatefulLexer[T]
 
 pub(all) enum Lexer[T] {
-  Stateless((StringView) -> LexStep[T])
+  Stateless((LexCursor) -> LexStep[T])
   Stateful(StatefulLexer[T])
   Batch((String, @diagnostic.SourceId) -> LexResult[T])
 }
@@ -151,7 +162,7 @@ pub fn[T : TokenKinds] Lexer::lex(
 ) -> LexResult[T]
 ```
 
-In `LexStep::Invalid`, `offset` and `len` are relative to the start of the current `StringView`, allowing exact diagnostics inside compound tokens (for example, highlighting `\q` inside `"hello \q world"`).
+In `LexStep::Invalid`, `offset` and `len` are relative to the current `LexCursor` position (`offset = 0` at the token start), allowing exact diagnostics inside compound tokens (for example, highlighting `\q` inside `"hello \q world"`).
 
 ### 3.3 Language Configuration
 

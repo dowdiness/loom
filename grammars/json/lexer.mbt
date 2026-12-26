@@ -185,11 +185,10 @@ pub fn json_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
     return @loom.LexStep::Token(Null, len=4)
   }
   let width = cur.next_cu_len(0)
-  let text = cur.slice(0, width)
   @loom.LexStep::Invalid(
     offset=0,
     len=width,
-    message="Unexpected character: " + text.to_owned(),
+    message="Unexpected character: " + cur.text(0, width),
   )
 }
 

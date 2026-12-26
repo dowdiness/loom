@@ -27,7 +27,7 @@ Loom derives the `@seam.SyntaxPolicy` from these traits and skips trivia during 
 
 ### 2. Write a Stateless Lexer
 
-For languages where each token depends only on the remaining `StringView`, use `Lexer::Stateless`. Return `@loom.LexStep::Token(tok, len~)`, `Invalid(offset~, len~, message~)`, `Incomplete(expected~)`, or `Done`. All lengths are UTF-16 code units.
+For languages where each token depends only on the remaining source, use `Lexer::Stateless((LexCursor) -> LexStep[T])`. Read source characters through `LexCursor` (`at`, `is_eof`, `starts_with`, `range_equals`, `text`, `next_cu_len`, `skip_while`), which automatically tracks lookahead extent so incremental re-lexing rewinds accurately. Return `@loom.LexStep::Token(tok, len~)`, `Invalid(offset~, len~, message~)`, `Incomplete(expected~)`, or `Done`. All lengths are UTF-16 code units.
 
 ### 3. Build Nodes with `SyntaxContext[T, K, S, N]`
 
@@ -65,7 +65,7 @@ Optional tuning parameters: `reuse_threshold?`, `max_errors?`, and `max_depth?`.
 
 ### Stateful and Batch Lexers
 
-- **`Lexer::Stateful(StatefulLexer[T])`**: threads a mode `M : Eq` across tokens (e.g. HTML tags, Markdown fences). Use `StatefulLexer::chunked` with `LexEmitter[T]` when one step emits several tokens. Pass `can_resume?` to mark safe resynchronization points.
+- **`Lexer::Stateful(StatefulLexer[T])`**: threads a mode `M : Eq` across tokens (e.g. HTML tags, Markdown fences). Single-token steps take `(LexCursor, M) -> (LexStep[T], M)`. Use `StatefulLexer::chunked` with `LexEmitter[T]` when one step emits several tokens (currently still taking `StringView`, tracked in #1115). Pass `can_resume?` to mark safe resynchronization points.
 - **`Lexer::Batch((String, @diagnostic.SourceId) -> LexResult[T])`**: wraps an existing whole-file tokenizer.
 
 ### Lookahead and Backtracking

@@ -100,14 +100,18 @@ pub fn lambda_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
   }
   if is_alphabet_cu(cu) {
     let i = cur.skip_while(1, is_identifier_cu)
-    let text = cur.slice(0, i)
-    let token = match text {
-      "if" => @token.Token::If
-      "then" => @token.Token::Then
-      "else" => @token.Token::Else
-      "fn" => @token.Token::Fn
-      "let" => @token.Token::Let
-      _ => @token.Token::Identifier
+    let token = if cur.range_equals(0, i, "if") {
+      @token.Token::If
+    } else if cur.range_equals(0, i, "then") {
+      @token.Token::Then
+    } else if cur.range_equals(0, i, "else") {
+      @token.Token::Else
+    } else if cur.range_equals(0, i, "fn") {
+      @token.Token::Fn
+    } else if cur.range_equals(0, i, "let") {
+      @token.Token::Let
+    } else {
+      @token.Token::Identifier
     }
     return @loom.LexStep::Token(token, len=i)
   }
@@ -121,7 +125,7 @@ pub fn lambda_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
   @loom.LexStep::Invalid(
     offset=0,
     len=width,
-    message="unexpected character: " + cur.slice(0, width).to_owned(),
+    message="unexpected character: " + cur.text(0, width),
   )
 }
 

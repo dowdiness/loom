@@ -262,7 +262,7 @@ test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
       let c = raw.to_uint16()
       if c == '#' {
         let len = cur.skip_while(1, ch => ch != '\n')
-        return Token(Comment(cur.slice(0, len).to_owned()), len~)
+        return Token(Comment(cur.text(0, len)), len~)
       }
       if c == '\n' {
         return Token(Comment("\n"), len=1)

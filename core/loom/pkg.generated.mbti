@@ -79,9 +79,10 @@ pub fn LexCursor::at(Self, Int32) -> Int32
 pub fn LexCursor::is_eof(Self, Int32) -> Bool
 pub fn LexCursor::max_read(Self) -> Int32
 pub fn LexCursor::next_cu_len(Self, Int32) -> Int32
+pub fn LexCursor::range_equals(Self, Int32, Int32, String) -> Bool
 pub fn LexCursor::skip_while(Self, Int32, (UInt16) -> Bool) -> Int32
-pub fn LexCursor::slice(Self, Int32, Int32) -> StringView
 pub fn LexCursor::starts_with(Self, String) -> Bool
+pub fn LexCursor::text(Self, Int32, Int32) -> String
 
 type LexEmitter[T]
 pub fn[T : TokenKinds] LexEmitter::incomplete(Self[T], expected~ : String) -> Unit

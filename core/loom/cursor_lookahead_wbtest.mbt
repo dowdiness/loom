@@ -209,3 +209,28 @@ test "LexCursor: StatefulLexer shares unified extra_lookaheads rewind" {
   assert_session_matches_full(lexer, "   abcdefghi", 12, 12, "j")
   assert_session_matches_full(lexer, "abcdefghij", 9, 10, "")
 }
+
+///|
+test "LexCursor: overflow-safe at/is_eof/note_read at Int32 max" {
+  let cur = LexCursor("ab", base=1)
+  assert_eq(cur.is_eof(2147483647), true)
+  assert_eq(cur.at(2147483647), -1)
+  // Saturated to rem + 1 = (2 - 1) + 1 = 2 (preserves EOF dependency, no overflow).
+  assert_eq(cur.max_read(), 2)
+  assert_eq(cur.at(-1), -1)
+  assert_eq(cur.is_eof(-1), true)
+}
+
+///|
+test "LexCursor: range_equals and text track max_read without leaking StringView" {
+  let cur = LexCursor("xxwhile!", base=2)
+  assert_eq(cur.range_equals(0, 5, "while"), true)
+  assert_eq(cur.max_read(), 5)
+  assert_eq(cur.range_equals(0, 5, "where"), false)
+  // Out-of-bounds end saturates max_read to rem + 1 without panicking.
+  assert_eq(cur.range_equals(0, 2147483647, "x"), false)
+  assert_eq(cur.max_read(), 7)
+  let cur2 = LexCursor("xxwhile!", base=2)
+  assert_eq(cur2.text(0, 5), "while")
+  assert_eq(cur2.max_read(), 5)
+}

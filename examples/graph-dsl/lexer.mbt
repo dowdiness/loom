@@ -125,6 +125,6 @@ fn graph_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
   @loom.LexStep::Invalid(
     offset=0,
     len=width,
-    message="unexpected character: " + cur.slice(0, width).to_owned(),
+    message="unexpected character: " + cur.text(0, width),
   )
 }

@@ -63,7 +63,7 @@ fn css_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
   @loom.LexStep::Invalid(
     offset=0,
     len=width,
-    message="Unexpected character: " + cur.slice(0, width).to_owned(),
+    message="Unexpected character: " + cur.text(0, width),
   )
 }
 

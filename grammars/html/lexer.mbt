@@ -53,7 +53,7 @@ fn skip_ws(cur : @loom.LexCursor, pos : Int32) -> Int32 {
 ///|
 fn read_tag_name(cur : @loom.LexCursor, pos : Int32) -> (String, Int32) {
   let i = cur.skip_while(pos, is_tag_name_cu)
-  (cur.slice(pos, i).to_owned(), i)
+  (cur.text(pos, i), i)
 }
 
 ///|

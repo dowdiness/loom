@@ -138,7 +138,7 @@ fn step_mini(cur : @loom.LexCursor) -> @loom.LexStep[MiniToken] {
   }
   if is_alpha(c) {
     let i = cur.skip_while(1, ch => is_alpha(ch) || is_digit(ch))
-    if cur.slice(0, i) == "let" {
+    if cur.range_equals(0, i, "let") {
       return Token(Let, len=i)
     }
     return Token(Ident, len=i)
