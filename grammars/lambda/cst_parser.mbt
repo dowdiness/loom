@@ -47,7 +47,7 @@ fn token_starts_application_atom(token : @token.Token) -> Bool {
 fn consume_newline_tokens(ctx : Ctx) -> Int32 {
   for count = 0 {
     guard ctx.peek() == @token.Newline else { break count }
-    ctx.bump(@syntax.NewlineToken)
+    ctx.bump()
     continue count + 1
   }
 }
@@ -58,8 +58,8 @@ fn consume_delimiters(ctx : Ctx) -> Int32 {
   let mut count = 0
   while true {
     match ctx.peek() {
-      @token.Newline => ctx.bump(@syntax.NewlineToken)
-      @token.Semicolon => ctx.bump(@syntax.SemicolonToken)
+      @token.Newline => ctx.bump()
+      @token.Semicolon => ctx.bump()
       _ => break
     }
     count += 1
@@ -70,7 +70,9 @@ fn consume_delimiters(ctx : Ctx) -> Int32 {
 ///|
 fn consume_soft_newlines_if(ctx : Ctx, pred : (@token.Token) -> Bool) -> Unit {
   if pred(ctx.peek_past(t => t == @token.Newline)) {
-    ctx.bump_while(t => t == @token.Newline, as_=@syntax.NewlineToken)
+    while !ctx.at_eof() && ctx.peek() == @token.Newline {
+      ctx.bump()
+    }
   }
 }
 
@@ -100,13 +102,9 @@ fn consume_soft_newlines_before_application_atom(ctx : Ctx) -> Unit {
 ///|
 /// Expect a specific token, consuming optional soft newlines before it.
 /// Returns true when the token was consumed, false when recovery fired.
-fn lambda_expect(
-  ctx : Ctx,
-  expected : @token.Token,
-  kind : @syntax.SyntaxKind,
-) -> Bool {
+fn lambda_expect(ctx : Ctx, expected : @token.Token) -> Bool {
   consume_soft_newlines_before_expected(ctx, expected)
-  if ctx.eat(expected, as_=kind) {
+  if ctx.eat(expected) {
     true
   } else {
     if expected == @token.Else {
@@ -204,12 +202,12 @@ fn parse_binary_op(ctx : Ctx) -> @loom.CompletedMarker {
           consume_soft_newlines_before_binary_operator(ctx)
           match ctx.peek() {
             @token.Plus => {
-              ctx.bump(@syntax.PlusToken)
+              ctx.bump()
               consume_soft_newlines_before_expression(ctx)
               ignore(parse_application(ctx))
             }
             @token.Minus => {
-              ctx.bump(@syntax.MinusToken)
+              ctx.bump()
               consume_soft_newlines_before_expression(ctx)
               ignore(parse_application(ctx))
             }
@@ -279,7 +277,7 @@ fn parse_definition_item(ctx : Ctx) -> Unit {
 fn parse_block_expr(ctx : Ctx) -> @loom.CompletedMarker {
   ctx.with_state(true, () => {
     ctx.node(@syntax.BlockExpr, () => {
-      ctx.bump(@syntax.LBraceToken) // {
+      ctx.bump() // {
       let _ = consume_delimiters(ctx)
       while token_starts_definition(ctx.peek()) {
         parse_definition_item(ctx)
@@ -293,10 +291,10 @@ fn parse_block_expr(ctx : Ctx) -> @loom.CompletedMarker {
         parse_expression(ctx)
       }
       let _ = consume_delimiters(ctx)
-      if !lambda_expect(ctx, @token.RBrace, @syntax.RBraceToken) {
+      if !lambda_expect(ctx, @token.RBrace) {
         let _ = skip_until_paren_close_or_sync(ctx)
         if ctx.peek() == @token.RBrace {
-          ctx.bump(@syntax.RBraceToken)
+          ctx.bump()
         }
       }
     })
@@ -343,7 +341,7 @@ fn left_paren_starts_arrow_lambda(ctx : Ctx) -> Bool {
 fn parse_arrow_lambda(ctx : Ctx) -> @loom.CompletedMarker {
   ctx.recover(@syntax.LambdaExpr, sync_at=@token.is_sync_point, () => {
     parse_param_list(ctx, allow_empty=false)
-    if !lambda_expect(ctx, @token.FatArrow, @syntax.FatArrowToken) {
+    if !lambda_expect(ctx, @token.FatArrow) {
       raise @loom.Recover
     }
     ignore(ctx.node(@syntax.LambdaBody, () => parse_expression(ctx)))
@@ -353,37 +351,34 @@ fn parse_arrow_lambda(ctx : Ctx) -> @loom.CompletedMarker {
 ///|
 fn parse_atom(ctx : Ctx) -> @loom.CompletedMarker {
   match ctx.peek() {
-    @token.Integer =>
-      ctx.node(@syntax.IntLiteral, () => ctx.bump(@syntax.IntToken))
-    @token.Identifier =>
-      ctx.node(@syntax.VarRef, () => ctx.bump(@syntax.IdentToken))
+    @token.Integer => ctx.node(@syntax.IntLiteral, () => ctx.bump())
+    @token.Identifier => ctx.node(@syntax.VarRef, () => ctx.bump())
     @token.If =>
       ctx.recover(@syntax.IfExpr, sync_at=@token.is_sync_point, () => {
-        ctx.bump(@syntax.IfKeyword)
+        ctx.bump()
         ignore(ctx.node(@syntax.IfCondition, () => parse_expression(ctx)))
-        if !lambda_expect(ctx, @token.Then, @syntax.ThenKeyword) {
+        if !lambda_expect(ctx, @token.Then) {
           raise @loom.Recover
         }
         ignore(ctx.node(@syntax.IfThen, () => parse_expression(ctx)))
-        if !lambda_expect(ctx, @token.Else, @syntax.ElseKeyword) {
+        if !lambda_expect(ctx, @token.Else) {
           raise @loom.Recover
         }
         ignore(ctx.node(@syntax.IfElse, () => parse_expression(ctx)))
       })
-    @token.Hole =>
-      ctx.node(@syntax.HoleLiteral, () => ctx.bump(@syntax.HoleToken))
+    @token.Hole => ctx.node(@syntax.HoleLiteral, () => ctx.bump())
     @token.LBrace => parse_block_expr(ctx)
     @token.LeftParen =>
       if left_paren_starts_arrow_lambda(ctx) {
         parse_arrow_lambda(ctx)
       } else {
         ctx.node(@syntax.ParenExpr, () => {
-          ctx.bump(@syntax.LeftParenToken)
+          ctx.bump()
           parse_expression(ctx)
-          if !lambda_expect(ctx, @token.RightParen, @syntax.RightParenToken) {
+          if !lambda_expect(ctx, @token.RightParen) {
             let _ = skip_until_paren_close_or_sync(ctx)
             if ctx.peek() == @token.RightParen {
-              ctx.bump(@syntax.RightParenToken)
+              ctx.bump()
             }
           }
         })
@@ -405,7 +400,7 @@ fn parse_atom(ctx : Ctx) -> @loom.CompletedMarker {
 
 ///|
 fn parse_param_list_body(ctx : Ctx, allow_empty : Bool) -> Unit {
-  ctx.bump(@syntax.LeftParenToken) // (
+  ctx.bump() // (
   match ctx.peek() {
     @token.RightParen =>
       if !allow_empty {
@@ -413,14 +408,14 @@ fn parse_param_list_body(ctx : Ctx, allow_empty : Bool) -> Unit {
         ctx.insert_empty(@syntax.ErrorToken)
       }
     @token.Identifier => {
-      ctx.bump(@syntax.IdentToken)
+      ctx.bump()
       if ctx.peek() == @token.Colon {
         parse_type_annotation(ctx)
       }
       while ctx.peek() == @token.Comma {
-        ctx.bump(@syntax.CommaToken) // ,
+        ctx.bump() // ,
         match ctx.peek() {
-          @token.Identifier => ctx.bump(@syntax.IdentToken)
+          @token.Identifier => ctx.bump()
           @token.RightParen => {
             ctx.error_at_current("Trailing comma in parameter list")
             break
@@ -440,7 +435,7 @@ fn parse_param_list_body(ctx : Ctx, allow_empty : Bool) -> Unit {
       ctx.insert_empty(@syntax.ErrorToken)
     }
   }
-  let _ = lambda_expect(ctx, @token.RightParen, @syntax.RightParenToken)
+  let _ = lambda_expect(ctx, @token.RightParen)
 }
 
 ///|
@@ -456,9 +451,9 @@ fn parse_param_list(ctx : Ctx, allow_empty~ : Bool) -> Unit {
 fn parse_let_item(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.LetDef, () => {
-      ctx.bump(@syntax.LetKeyword)
+      ctx.bump()
       match ctx.peek() {
-        @token.Identifier => ctx.bump(@syntax.IdentToken)
+        @token.Identifier => ctx.bump()
         _ => {
           ctx.error_at_current("Expected variable name after 'let'")
           ctx.insert_empty(@syntax.ErrorToken)
@@ -469,7 +464,7 @@ fn parse_let_item(ctx : Ctx) -> Unit {
           "'let' declarations do not take parameter lists; use 'fn'",
         )
       }
-      let _ = lambda_expect(ctx, @token.Eq, @syntax.EqToken)
+      let _ = lambda_expect(ctx, @token.Eq)
       ctx.with_state(false, () => parse_expression(ctx))
     }),
   )
@@ -479,9 +474,9 @@ fn parse_let_item(ctx : Ctx) -> Unit {
 fn parse_fn_item(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.LetDef, () => {
-      ctx.bump(@syntax.FnKeyword)
+      ctx.bump()
       match ctx.peek() {
-        @token.Identifier => ctx.bump(@syntax.IdentToken)
+        @token.Identifier => ctx.bump()
         _ => {
           ctx.error_at_current("Expected function name after 'fn'")
           ctx.insert_empty(@syntax.ErrorToken)
@@ -543,28 +538,24 @@ fn parse_type(ctx : Ctx) -> Unit {
       if token_after_matching_right_paren(ctx) == Some(@token.Arrow) {
         ignore(
           ctx.node(@syntax.TypeArrow, () => {
-            ctx.bump(@syntax.LeftParenToken)
+            ctx.bump()
             parse_type(ctx)
-            let _ = lambda_expect(
-              ctx,
-              @token.RightParen,
-              @syntax.RightParenToken,
-            )
-            ctx.bump(@syntax.ArrowToken)
+            let _ = lambda_expect(ctx, @token.RightParen)
+            ctx.bump()
             parse_type(ctx)
           }),
         )
       } else {
-        ctx.bump(@syntax.LeftParenToken)
+        ctx.bump()
         parse_type(ctx)
-        let _ = lambda_expect(ctx, @token.RightParen, @syntax.RightParenToken)
+        let _ = lambda_expect(ctx, @token.RightParen)
       }
     _ => {
       let lhs = parse_atom_type(ctx)
       if ctx.peek() == @token.Arrow {
         ignore(
           ctx.wrap(lhs, @syntax.TypeArrow, () => {
-            ctx.bump(@syntax.ArrowToken)
+            ctx.bump()
             parse_type(ctx)
           }),
         )
@@ -579,8 +570,8 @@ fn parse_atom_type(ctx : Ctx) -> @loom.CompletedMarker {
     @token.Identifier => {
       let text = ctx.current_text().to_owned()
       match text {
-        "Int" => ctx.node(@syntax.TypeInt, () => ctx.bump(@syntax.IdentToken))
-        "Unit" => ctx.node(@syntax.TypeUnit, () => ctx.bump(@syntax.IdentToken))
+        "Int" => ctx.node(@syntax.TypeInt, () => ctx.bump())
+        "Unit" => ctx.node(@syntax.TypeUnit, () => ctx.bump())
         _ => {
           ctx.error_at_current("expected type, got identifier '" + text + "'")
           ctx.node(@syntax.ErrorNode, () => ctx.insert_empty(@syntax.ErrorToken))
@@ -598,7 +589,7 @@ fn parse_atom_type(ctx : Ctx) -> @loom.CompletedMarker {
 fn parse_type_annotation(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.TypeAnnot, () => {
-      ctx.bump(@syntax.ColonToken)
+      ctx.bump()
       parse_type(ctx)
     }),
   )

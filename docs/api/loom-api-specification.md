@@ -291,7 +291,7 @@ pub fn[Ast] CstFold::stats(self : CstFold[Ast]) -> FoldStats
 
 Grammar rules take a `SyntaxContext[T, K, S, N]` (`S = Unit, N = Unit` for stateless grammars) and compose a small set of orthogonal primitives:
 
-- **Trivia-skipping lookahead**: `peek`, `peek_ahead`, `peek_past`, and `at` inspect significant tokens; `at_immediately` requires adjacency with no intervening trivia. Every lookahead call automatically records its reach so incremental reuse invalidates a node if tokens within its lookahead window are edited.
+- **Trivia-skipping lookahead**: `peek`, `peek_ahead`, `peek_past`, and `at` inspect significant tokens; passing `immediately=true` to `at`, `eat`, or `expect` requires adjacency with no intervening trivia. Every lookahead call automatically records its reach so incremental reuse invalidates a node if tokens within its lookahead window are edited.
 - **Cascade-friendly actions**: Token-consuming and diagnostic methods (`bump`, `expect`, `insert_empty`) return `Unit` so they chain with MoonBit's `..` operator; predicates (`at`, `eat`) return `Bool`.
 - **Scoped node construction**: Nodes are created with `node(kind, key?, body)`, `recover(kind, sync_at~, key?, body)`, and left-recursive `wrap(completed, kind, body)`. Callbacks are error-polymorphic (`raise?`), so rules that do not raise stay `noraise`.
 - **Typed context-sensitive reuse**: `state()` reads the active parser state `S` and `with_state(next, body)` replaces it for a region (restoring on exit). Optional `key? : N` on `node` / `recover` attaches a node-local `Eq` key checked only on that node without leaking to children. Every node reuses an earlier node only when both `S` and `N?` match by `Eq`.
@@ -310,8 +310,7 @@ pub fn[T, K, S, N] SyntaxContext::source_id(self : SyntaxContext[T, K, S, N]) ->
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek(self : SyntaxContext[T, K, S, N]) -> T
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_ahead(self : SyntaxContext[T, K, S, N], offset : Int32) -> T
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_past(self : SyntaxContext[T, K, S, N], skip : (T) -> Bool) -> T
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(self : SyntaxContext[T, K, S, N], token : T) -> Bool
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_immediately(self : SyntaxContext[T, K, S, N], token : T) -> Bool
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(self : SyntaxContext[T, K, S, N], token : T, immediately? : Bool = false) -> Bool
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_eof(self : SyntaxContext[T, K, S, N]) -> Bool
 pub fn[T, K, S, N] SyntaxContext::current_text(self : SyntaxContext[T, K, S, N]) -> StringView
 pub fn[T, K, S, N] SyntaxContext::current_range(self : SyntaxContext[T, K, S, N]) -> @diagnostic.TextRange
@@ -326,13 +325,10 @@ pub fn[T, K, S, N, R] SyntaxContext::with_state(
 pub fn[T, K, S, N] SyntaxContext::depth_exceeded(self : SyntaxContext[T, K, S, N]) -> Bool
 
 // Token consumption and placeholder insertion
-pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump(self : SyntaxContext[T, K, S, N], kind : K) -> Unit
+pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump(self : SyntaxContext[T, K, S, N], kind? : K) -> Unit
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump_as_error(self : SyntaxContext[T, K, S, N]) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::eat(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Bool
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_immediately(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_or_recover(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Unit raise Recover
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump_while(self : SyntaxContext[T, K, S, N], pred : (T) -> Bool, as_~ : K) -> Unit
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::eat(self : SyntaxContext[T, K, S, N], token : T, kind? : K, immediately? : Bool = false) -> Bool
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(self : SyntaxContext[T, K, S, N], token : T, kind? : K, immediately? : Bool = false) -> Unit
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(self : SyntaxContext[T, K, S, N], kind : K) -> Unit
 
 // Structured nodes, backtracking, lookahead, and error recovery
@@ -712,12 +708,17 @@ pub let expr_language : @loom.Language[Tok, Kind] = @loom.Language(
 ```moonbit
 fn parse_let_stmt(ctx : @loom.SyntaxContext[Tok, Kind, Unit, Unit]) -> @loom.CompletedMarker {
   ctx.recover(LetStmt, sync_at=tok => tok is Semi || tok is Eof, () => {
-    ctx
-    ..bump(LetKw)
-    ..expect_or_recover(Ident, as_=IdentTok)
-    .expect_or_recover(Eq, as_=EqTok)
+    ctx.bump()
+    if !ctx.eat(Ident) {
+      ctx.error_expected("Ident")
+      raise @loom.Recover
+    }
+    if !ctx.eat(Eq) {
+      ctx.error_expected("Eq")
+      raise @loom.Recover
+    }
     let _ = parse_expr(ctx)
-    let _ = ctx.eat(Semi, as_=SemiTok)
+    let _ = ctx.eat(Semi)
   })
 }
 
@@ -725,7 +726,7 @@ fn parse_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit, Unit]) -> @loom.Complet
   let mut lhs = parse_atom(ctx)
   while ctx.at(Plus) {
     lhs = ctx.wrap(lhs, BinaryExpr, () => {
-      ctx.bump(PlusTok)
+      ctx.bump()
       let _ = parse_atom(ctx)
     })
   }
@@ -735,9 +736,9 @@ fn parse_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit, Unit]) -> @loom.Complet
 fn parse_paren_expr(ctx : @loom.SyntaxContext[Tok, Kind, Unit, Unit]) -> @loom.CompletedMarker? {
   ctx.try_parse(() => {
     ctx.node(ParenExpr, () => {
-      guard ctx.eat(LParen, as_=LParenTok) else { raise @loom.Backtrack }
+      guard ctx.eat(LParen) else { raise @loom.Backtrack }
       let _ = parse_expr(ctx)
-      guard ctx.eat(RParen, as_=RParenTok) else { raise @loom.Backtrack }
+      guard ctx.eat(RParen) else { raise @loom.Backtrack }
     })
   })
 }

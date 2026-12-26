@@ -95,7 +95,7 @@ let minimal_lang : @loom.Language[MinimalTok, MinimalKind] = @loom.Language(
   parse=fn(ctx) {
     while !ctx.at_eof() {
       if ctx.at(Word) {
-        ctx.bump(WordTok)
+        ctx.bump()
       } else {
         ctx.bump_as_error()
       }
@@ -298,7 +298,7 @@ test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
     parse=fn(ctx) {
       while !ctx.at_eof() {
         if ctx.at(Word) {
-          ctx.bump(WordTok)
+          ctx.bump()
         } else {
           ctx.bump_as_error()
         }
@@ -339,7 +339,7 @@ test "no trivia skips mapping even if Word and Eof would share a kind" {
     },
     parse=fn(ctx) {
       while !ctx.at_eof() {
-        ctx.bump(WordTok)
+        ctx.bump(kind=WordTok)
       }
     },
   )
@@ -356,7 +356,7 @@ test "Language::policy exposes SyntaxPolicy and detects bare error token via err
     parse=fn(ctx) {
       if !ctx.at_eof() {
         ctx.insert_empty(ErrorNode)
-        ctx.bump(WordTok)
+        ctx.bump()
       }
     },
   )
@@ -442,9 +442,9 @@ test "incremental reuse excludes a bare secondary error token without diagnostic
           let s = ctx.current_text().to_owned()
           parsed.push(s)
           if s == "b" {
-            ctx.bump(ErrorTok)
+            ctx.bump(kind=ErrorTok)
           } else {
-            ctx.bump(WordTok)
+            ctx.bump()
           }
         })
       }
@@ -471,4 +471,108 @@ test "incremental reuse excludes a bare secondary error token without diagnostic
   assert_false(parsed.contains("a"))
   assert_true(parsed.contains("b"))
   assert_false(parsed.contains("c"))
+}
+
+///|
+test "no trivia maps on demand when bump omits kind" {
+  let mut calls = 0
+  let lang : @loom.Language[MinimalTok, MinimalKind] = @loom.Language(
+    lexer=minimal_lexer,
+    token_kind=fn(_) {
+      calls += 1
+      WordTok
+    },
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        ctx.bump()
+      }
+    },
+  )
+  let snap = lang.parse_once("abc")
+  assert_eq(snap.syntax.text(), "abc")
+  assert_eq(calls, 1)
+}
+
+///|
+test "at, eat, and expect support immediately=true without skipping trivia" {
+  let seen : Array[Bool] = []
+  let lang : @loom.Language[PayloadTriviaTok, PayloadTriviaKind] = @loom.Language(
+    lexer=@loom.Lexer::Stateless(view => {
+      if view.is_empty() {
+        Done
+      } else if view[0] == ' ' {
+        Token(PayloadTriviaTok::Comment(" "), len=1)
+      } else {
+        Token(PayloadTriviaTok::Word, len=1)
+      }
+    }),
+    token_kind=fn(tok) {
+      match tok {
+        Comment(_) => PayloadTriviaKind::CommentTok
+        Word => PayloadTriviaKind::WordTok
+        Eof => PayloadTriviaKind::Root
+        Err => PayloadTriviaKind::ErrorNode
+      }
+    },
+    parse=fn(ctx) {
+      // Leading space before 'a': immediately=true sees Space, not Word
+      seen.push(ctx.at(Word, immediately=true))
+      seen.push(ctx.eat(Word, immediately=true))
+      // Normal eat skips leading Space and consumes 'a'
+      seen.push(ctx.eat(Word))
+      // Now directly at 'b' with no trivia in between
+      seen.push(ctx.at(Word, immediately=true))
+      ctx.expect(Word, immediately=true)
+      // Space before 'c': expect(..., immediately=true) records an error
+      ctx.expect(Word, immediately=true)
+      while !ctx.at_eof() {
+        ctx.bump()
+      }
+      // At EOF, eat(Eof) returns false symmetrically for both modes
+      seen.push(ctx.eat(PayloadTriviaTok::Eof))
+      seen.push(ctx.eat(PayloadTriviaTok::Eof, immediately=true))
+    },
+  )
+  let snap = lang.parse_once(" ab c")
+  assert_eq(seen, [false, false, true, true, false, false])
+  assert_eq(snap.diagnostics.length(), 1)
+  assert_eq(snap.syntax.text(), " ab c")
+}
+
+///|
+test "expect(Eof) succeeds at EOF and respects immediately=true for trailing trivia" {
+  let make_lang = fn(
+    immediately : Bool,
+  ) -> @loom.Language[PayloadTriviaTok, PayloadTriviaKind] {
+    @loom.Language(
+      lexer=@loom.Lexer::Stateless(view => {
+        if view.is_empty() {
+          Done
+        } else if view[0] == ' ' {
+          Token(PayloadTriviaTok::Comment(" "), len=1)
+        } else {
+          Token(PayloadTriviaTok::Word, len=1)
+        }
+      }),
+      token_kind=fn(tok) {
+        match tok {
+          Comment(_) => PayloadTriviaKind::CommentTok
+          Word => PayloadTriviaKind::WordTok
+          Eof => PayloadTriviaKind::Root
+          Err => PayloadTriviaKind::ErrorNode
+        }
+      },
+      parse=fn(ctx) {
+        ctx.expect(PayloadTriviaTok::Word)
+        ctx.expect(PayloadTriviaTok::Eof, immediately~)
+      },
+    )
+  }
+  let normal = make_lang(false)
+  assert_true(normal.parse_once("a").diagnostics.is_empty())
+  assert_true(normal.parse_once("a ").diagnostics.is_empty())
+  assert_eq(normal.parse_once("ab").diagnostics.length(), 1)
+  let strict = make_lang(true)
+  assert_true(strict.parse_once("a").diagnostics.is_empty())
+  assert_eq(strict.parse_once("a ").diagnostics.length(), 1)
 }

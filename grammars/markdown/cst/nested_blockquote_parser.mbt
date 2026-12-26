@@ -32,7 +32,7 @@ fn consume_current_block_quote_marker(
   guard ownership.accepts_marker_indent(column - content) else { return None }
   consume_line_prefix(ctx, indentation != "")
   let marker = QuoteColumns(ctx.current_text(), column)
-  ctx.bump(@syntax.BlockQuoteMarkerToken)
+  ctx.bump()
   Some(marker)
 }
 
@@ -153,7 +153,7 @@ priv struct LineContinuation(BlockQuoteContext?)
 fn decide_paragraph_continuation(ctx : Ctx) -> LineContinuation? {
   guard at_line_break(ctx) else { return None }
   ctx.lookahead(() => {
-    ctx.bump(@syntax.NewlineToken)
+    ctx.bump(kind=@syntax.NewlineToken)
     let carried = consume_carried_prefix(ctx)
     if carried.line_interrupts_paragraph(ctx) {
       None

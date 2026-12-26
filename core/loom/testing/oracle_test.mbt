@@ -185,9 +185,9 @@ fn parse_atom(
   ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit, Unit],
 ) -> @loom.CompletedMarker {
   if ctx.at(IntLit) {
-    ctx.node(IntTok, () => ctx.bump(IntTok))
+    ctx.node(IntTok, () => ctx.bump())
   } else if ctx.at(Ident) {
-    ctx.node(IdentTok, () => ctx.bump(IdentTok))
+    ctx.node(IdentTok, () => ctx.bump())
   } else {
     ctx.node(ErrKind, () => {
       ctx.error_expected("expression")
@@ -205,7 +205,7 @@ fn parse_expr(
   let mut lhs = parse_atom(ctx)
   while ctx.at(Plus) {
     lhs = ctx.wrap(lhs, BinaryExpr, () => {
-      ctx.bump(PunctTok)
+      ctx.bump()
       let _ = parse_atom(ctx)
     })
   }
@@ -218,9 +218,9 @@ fn parse_lambda_params(
 ) -> @loom.CompletedMarker? {
   ctx.try_parse(() => {
     ctx.node(LambdaParams, () => {
-      guard ctx.eat(LParen, as_=PunctTok) else { raise @loom.Backtrack }
-      guard ctx.eat(Ident, as_=IdentTok) else { raise @loom.Backtrack }
-      guard ctx.eat(RParen, as_=PunctTok) else { raise @loom.Backtrack }
+      guard ctx.eat(LParen) else { raise @loom.Backtrack }
+      guard ctx.eat(Ident) else { raise @loom.Backtrack }
+      guard ctx.eat(RParen) else { raise @loom.Backtrack }
       guard ctx.at(Arrow) else { raise @loom.Backtrack }
     })
   })
@@ -231,11 +231,11 @@ fn parse_block(
   ctx : @loom.SyntaxContext[MiniToken, MiniKind, Unit, Unit],
 ) -> Unit {
   let _ = ctx.node(BlockStmt, () => {
-    ctx.expect(LBrace, as_=PunctTok)
+    ctx.expect(LBrace)
     while !ctx.at_eof() && !ctx.at(RBrace) {
       parse_stmt(ctx)
     }
-    ctx.expect(RBrace, as_=PunctTok)
+    ctx.expect(RBrace)
   })
 }
 
@@ -245,31 +245,36 @@ fn parse_stmt(
 ) -> Unit {
   if ctx.at(Let) {
     let _ = ctx.recover(LetStmt, sync_at=t => t == Semi, () => {
-      ctx
-      ..bump(KeywordTok)
-      ..expect_or_recover(Ident, as_=IdentTok)
-      .expect_or_recover(Eq, as_=PunctTok)
+      ctx.bump()
+      if !ctx.eat(Ident) {
+        ctx.error_expected(Show::to_string(Ident))
+        raise @loom.Recover
+      }
+      if !ctx.eat(Eq) {
+        ctx.error_expected(Show::to_string(Eq))
+        raise @loom.Recover
+      }
       let _ = parse_expr(ctx)
-      let _ = ctx.eat(Semi, as_=PunctTok)
+      let _ = ctx.eat(Semi)
     })
   } else if ctx.at(LBrace) {
     parse_block(ctx)
   } else if ctx.at(LParen) {
     match parse_lambda_params(ctx) {
       Some(_) => {
-        ctx.bump(PunctTok)
+        ctx.bump()
         let _ = parse_expr(ctx)
-        let _ = ctx.eat(Semi, as_=PunctTok)
+        let _ = ctx.eat(Semi)
       }
       None => {
         ctx.error_at_current("unexpected '('")
         let _ = ctx.skip_until(t => t == Semi)
-        let _ = ctx.eat(Semi, as_=PunctTok)
+        let _ = ctx.eat(Semi)
       }
     }
   } else {
     let _ = parse_expr(ctx)
-    let _ = ctx.eat(Semi, as_=PunctTok)
+    let _ = ctx.eat(Semi)
   }
 }
 
@@ -351,12 +356,12 @@ test "regression: incremental reuse preserves diagnostic emitted between node an
     token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
-        let mut lhs = ctx.node(BinaryExpr, () => ctx.bump(IdentTok))
+        let mut lhs = ctx.node(BinaryExpr, () => ctx.bump())
         while ctx.at(Plus) || ctx.at(Ident) {
-          ctx.expect(Plus, as_=PunctTok)
-          lhs = ctx.wrap(lhs, BinaryExpr, () => ctx.expect(Ident, as_=IdentTok))
+          ctx.expect(Plus)
+          lhs = ctx.wrap(lhs, BinaryExpr, () => ctx.expect(Ident))
         }
-        ignore(ctx.eat(Semi, as_=PunctTok))
+        ignore(ctx.eat(Semi))
       }
     },
     reuse_threshold=4,
@@ -383,14 +388,14 @@ test "regression: incremental reuse preserves diagnostic emitted inside wrap bod
     token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
-        let mut lhs = ctx.node(BinaryExpr, () => ctx.bump(IdentTok))
+        let mut lhs = ctx.node(BinaryExpr, () => ctx.bump())
         while ctx.at(Plus) {
           lhs = ctx.wrap(lhs, BinaryExpr, () => {
-            ctx.bump(PunctTok)
-            ctx.expect(Ident, as_=IdentTok)
+            ctx.bump()
+            ctx.expect(Ident)
           })
         }
-        ignore(ctx.eat(Semi, as_=PunctTok))
+        ignore(ctx.eat(Semi))
       }
     },
     reuse_threshold=4,

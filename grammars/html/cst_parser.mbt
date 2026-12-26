@@ -45,7 +45,7 @@ fn parse_element(ctx : Ctx, tag_stack : Array[String]) -> Unit {
         None => false
       }
       let _ = ctx.node(@syntax.ElementNode, () => {
-        ctx.bump(@syntax.OpenTagToken)
+        ctx.bump()
         if is_void {
           return
         }
@@ -54,9 +54,7 @@ fn parse_element(ctx : Ctx, tag_stack : Array[String]) -> Unit {
         if is_raw {
           match ctx.peek() {
             @token.RawText => {
-              let _ = ctx.node(@syntax.RawTextLeaf, () => {
-                ctx.bump(@syntax.RawTextToken)
-              })
+              let _ = ctx.node(@syntax.RawTextLeaf, () => ctx.bump())
             }
             _ => ()
           }
@@ -89,7 +87,7 @@ fn parse_content(
     match ctx.peek() {
       @token.CloseTag(name) => {
         if close_matches_top(ctx, tag_stack) {
-          ctx.bump(@syntax.CloseTagToken)
+          ctx.bump()
           return
         }
         match tag_stack.last() {
@@ -108,7 +106,7 @@ fn parse_content(
       }
       @token.OpenTag(_) => parse_element(ctx, tag_stack)
       @token.Text => {
-        let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump(@syntax.TextToken))
+        let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump())
       }
       _ => {
         ctx.error_at_current("Unexpected token in element content")
@@ -128,7 +126,7 @@ fn finish_element(
   match ctx.peek() {
     @token.CloseTag(name) =>
       if close_matches_top(ctx, tag_stack) {
-        ctx.bump(@syntax.CloseTagToken)
+        ctx.bump()
       } else {
         match tag_stack.last() {
           Some(expected_name) =>
@@ -162,17 +160,13 @@ fn parse_html_root(ctx : Ctx) -> Unit {
     match ctx.peek() {
       @token.OpenTag(_) => parse_element(ctx, tag_stack)
       @token.Comment => {
-        let _ = ctx.node(@syntax.CommentNode, () => {
-          ctx.bump(@syntax.CommentToken)
-        })
+        let _ = ctx.node(@syntax.CommentNode, () => ctx.bump())
       }
       @token.Doctype => {
-        let _ = ctx.node(@syntax.DoctypeNode, () => {
-          ctx.bump(@syntax.DoctypeToken)
-        })
+        let _ = ctx.node(@syntax.DoctypeNode, () => ctx.bump())
       }
       @token.Text => {
-        let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump(@syntax.TextToken))
+        let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump())
       }
       _ => {
         ctx.error_at_current("Unexpected token")

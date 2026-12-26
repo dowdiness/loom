@@ -19,8 +19,8 @@ fn at_close_tag(ctx : Ctx) -> Bool {
 ///|
 fn peek_close_tag_name(ctx : Ctx) -> String? {
   ctx.lookahead(() => {
-    ctx.bump(@syntax.OpenTagStartToken)
-    ctx.bump(@syntax.SlashToken)
+    ctx.bump()
+    ctx.bump()
     if ctx.peek() is @token.TagName {
       Some(ctx.current_text().to_owned())
     } else {
@@ -31,35 +31,35 @@ fn peek_close_tag_name(ctx : Ctx) -> String? {
 
 ///|
 fn emit_close_tag(ctx : Ctx, tag_name : String) -> Unit {
-  ctx.bump(@syntax.OpenTagStartToken)
-  ctx.bump(@syntax.SlashToken)
+  ctx.bump()
+  ctx.bump()
   if ctx.peek() is @token.TagName {
-    ctx.bump(@syntax.TagNameToken)
+    ctx.bump()
   }
   match ctx.peek() {
-    @token.TagEnd => ctx.bump(@syntax.TagEndToken)
+    @token.TagEnd => ctx.bump()
     _ => ctx.error_at_current("Truncated close tag: </" + tag_name + ">")
   }
 }
 
 ///|
 fn parse_text_leaf(ctx : Ctx) -> Unit {
-  let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump(@syntax.TextToken))
+  let _ = ctx.node(@syntax.TextLeaf, () => ctx.bump())
 }
 
 ///|
 fn parse_expr_span(ctx : Ctx) -> Unit {
   let _ = ctx.node(@syntax.ExprSpanNode, () => {
-    ctx.bump(@syntax.BraceOpenToken)
+    ctx.bump()
     while true {
       match ctx.peek() {
-        @token.ExprRawText => ctx.bump(@syntax.ExprRawTextToken)
+        @token.ExprRawText => ctx.bump()
         @token.ExprStringUnterminated => {
           ctx.error_at_current("Unterminated string literal in expression")
-          ctx.bump(@syntax.ExprStringUnterminatedToken)
+          ctx.bump()
         }
         @token.BraceClose => {
-          ctx.bump(@syntax.BraceCloseToken)
+          ctx.bump()
           return
         }
         _ => {
@@ -74,14 +74,14 @@ fn parse_expr_span(ctx : Ctx) -> Unit {
 ///|
 fn parse_attribute(ctx : Ctx) -> Unit {
   let _ = ctx.node(@syntax.AttrNode, () => {
-    ctx.bump(@syntax.AttrNameToken)
+    ctx.bump()
     if ctx.peek() is @token.Eq {
-      ctx.bump(@syntax.EqToken)
+      ctx.bump()
       match ctx.peek() {
-        @token.AttrStringLit => ctx.bump(@syntax.AttrStringLitToken)
+        @token.AttrStringLit => ctx.bump()
         @token.AttrStringLitUnterminated => {
           ctx.error_at_current("Unterminated attribute string literal")
-          ctx.bump(@syntax.AttrStringLitUnterminatedToken)
+          ctx.bump()
         }
         @token.BraceOpen => parse_expr_span(ctx)
         _ => ctx.error_at_current("Expected attribute value")
@@ -98,10 +98,10 @@ fn parse_element(ctx : Ctx) -> Unit {
     return
   }
   let _ = ctx.node(@syntax.ElementNode, () => {
-    ctx.bump(@syntax.OpenTagStartToken)
+    ctx.bump()
     let tag_name = if ctx.peek() is @token.TagName {
       let name = ctx.current_text().to_owned()
-      ctx.bump(@syntax.TagNameToken)
+      ctx.bump()
       name
     } else {
       ctx.error_at_current("Expected tag name")
@@ -110,11 +110,11 @@ fn parse_element(ctx : Ctx) -> Unit {
     while true {
       match ctx.peek() {
         @token.SelfCloseEnd => {
-          ctx.bump(@syntax.SelfCloseEndToken)
+          ctx.bump()
           return
         }
         @token.TagEnd => {
-          ctx.bump(@syntax.TagEndToken)
+          ctx.bump()
           parse_content(ctx, tag_name)
           return
         }
@@ -187,7 +187,7 @@ fn parse_fragment(ctx : Ctx) -> Unit {
     return
   }
   let _ = ctx.node(@syntax.FragmentNode, () => {
-    ctx.bump(@syntax.FragmentOpenToken)
+    ctx.bump()
     parse_fragment_content(ctx)
   })
 }
@@ -206,7 +206,7 @@ fn parse_fragment_content(ctx : Ctx) -> Unit {
     }
     match ctx.peek() {
       @token.FragmentClose => {
-        ctx.bump(@syntax.FragmentCloseToken)
+        ctx.bump()
         return
       }
       @token.OpenTagStart => parse_element(ctx)
@@ -233,13 +233,13 @@ fn parse_jsx_root(ctx : Ctx) -> Unit {
     if at_close_tag(ctx) {
       ctx.error_at_current("Unexpected close tag")
       let _ = ctx.node(@syntax.ErrorNode, () => {
-        ctx.bump(@syntax.ErrorToken)
-        ctx.bump(@syntax.ErrorToken)
+        ctx.bump(kind=@syntax.ErrorToken)
+        ctx.bump(kind=@syntax.ErrorToken)
         if ctx.peek() is @token.TagName {
-          ctx.bump(@syntax.ErrorToken)
+          ctx.bump(kind=@syntax.ErrorToken)
         }
         if ctx.peek() is @token.TagEnd {
-          ctx.bump(@syntax.ErrorToken)
+          ctx.bump(kind=@syntax.ErrorToken)
         }
       })
       continue

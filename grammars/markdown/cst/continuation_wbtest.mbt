@@ -20,9 +20,9 @@ fn run_with_continuation_context(
 fn seek_continuation_newline(ctx : Ctx) -> Unit {
   while !(ctx.peek() is Newline) && ctx.peek() != EOF {
     match ctx.peek() {
-      BlankLine => ctx.bump(@syntax.BlankLineToken)
-      Text(_) => ctx.bump(@syntax.TextToken)
-      Indentation(_) => ctx.bump(@syntax.IndentationToken)
+      BlankLine => ctx.bump()
+      Text(_) => ctx.bump()
+      Indentation(_) => ctx.bump()
       _ => abort("continuation fixture could not reach newline")
     }
   }
@@ -213,7 +213,7 @@ fn run_with_list_item_setext_body_context(
     let content_indent = current_list_item_content_indent(
       ctx, marker_start_column,
     )
-    ctx.bump(@syntax.ListMarkerToken)
+    ctx.bump()
     with_item(ctx, content_indent, () => f(ctx))
   })
 }

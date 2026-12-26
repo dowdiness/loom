@@ -200,7 +200,7 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
       let mut invariant_ok = true
       let mut max_seen_offset = 0
       let outer = ctx.node(Root, () => {
-        let first = ctx.node(Item, () => ctx.bump(IdentTok))
+        let first = ctx.node(Item, () => ctx.bump())
         let events_before = ctx.events.length()
         let diags_before = ctx.diagnostics.length()
         let pos_before = ctx.pos
@@ -208,23 +208,18 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
         let seen_offset = ctx.lookahead(() => {
           for op in sc.ops {
             match op {
-              Bump => if !ctx.at_eof() { ctx.bump(IdentTok) }
+              Bump => if !ctx.at_eof() { ctx.bump() }
               NodeWrap => {
-                let inner = ctx.node(Item, () => {
-                  if !ctx.at_eof() {
-                    ctx.bump(IdentTok)
-                  }
-                })
+                let inner = ctx.node(Item, () => if !ctx.at_eof() { ctx.bump() })
                 let _ = ctx.wrap(inner, Wrapped, () => {
                   if !ctx.at_eof() {
-                    ctx.bump(IdentTok)
+                    ctx.bump()
                   }
                 })
               }
               InsertEmpty => ctx.insert_empty(IdentTok)
               EmitError => ctx.error_at_current("suppressed")
-              NestedBump =>
-                ctx.lookahead(() => if !ctx.at_eof() { ctx.bump(IdentTok) })
+              NestedBump => ctx.lookahead(() => if !ctx.at_eof() { ctx.bump() })
             }
             max_seen_offset = @cmp.maximum(
               max_seen_offset,
@@ -244,13 +239,9 @@ test "property: SyntaxContext::lookahead suppresses events and diagnostics while
           ctx.diagnostics.length() != diags_before {
           invariant_ok = false
         }
-        let _ = ctx.wrap(first, Wrapped, () => {
-          if !ctx.at_eof() {
-            ctx.bump(IdentTok)
-          }
-        })
+        let _ = ctx.wrap(first, Wrapped, () => if !ctx.at_eof() { ctx.bump() })
         while !ctx.at_eof() {
-          ctx.bump(IdentTok)
+          ctx.bump()
         }
       })
       invariant_ok &&
@@ -274,7 +265,7 @@ test "property: SyntaxContext::lookahead restores depth and position on nested B
       fn descend(depth : Int32) -> Unit raise Backtrack {
         ctx.lookahead(() => {
           if !ctx.at_eof() {
-            ctx.bump(IdentTok)
+            ctx.bump()
           }
           if depth <= 1 {
             raise Backtrack
@@ -389,7 +380,7 @@ test "property: Parser::apply_changes preserves physical_equal on untouched reus
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
-        let _ = ctx.node(Item, () => ctx.bump(IdentTok))
+        let _ = ctx.node(Item, () => ctx.bump())
       }
     },
     reuse_threshold=1,
@@ -457,7 +448,7 @@ fn reuse_count_after_state_change(
   let state = Ref(0)
   let item = (
     ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32, Unit],
-  ) => ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
+  ) => ignore(ctx.node(Item, () => ctx.bump()))
   let language : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
     lexer=Lexer::Stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
@@ -470,7 +461,7 @@ fn reuse_count_after_state_change(
           item(ctx)
         }
       })
-      ctx.bump(IdentTok)
+      ctx.bump()
     },
     reuse_threshold=1,
   )
@@ -523,12 +514,12 @@ test "max_depth rejects reuse only when current depth + reach exceeds limit" {
     }
     if ctx.depth_exceeded() {
       ctx.error_at_current("too deep")
-      ctx.bump(IdentTok)
+      ctx.bump()
       return
     }
     ignore(
       ctx.node(Wrapped, () => {
-        ctx.bump(IdentTok)
+        ctx.bump()
         parse_nested(ctx)
       }),
     )
@@ -715,13 +706,13 @@ test "depth_exceeded inside lookahead or try_parse prevents stale reuse at shall
       }
       if exceeded {
         while !ctx.at_eof() {
-          ctx.bump(IdentTok)
+          ctx.bump()
         }
         return
       }
       ignore(
         ctx.node(Wrapped, () => {
-          ctx.bump(IdentTok)
+          ctx.bump()
           go(ctx)
         }),
       )
@@ -780,7 +771,7 @@ test "with_state restores state on Backtrack and Recover" {
       })
       observed_after_recover.val = ctx.state()
       while !ctx.at_eof() {
-        ctx.bump(IdentTok)
+        ctx.bump()
       }
     },
   )
@@ -801,11 +792,11 @@ test "node key? matches only its own node and does not leak to children" {
     ) => {
       ignore(
         ctx.node(Wrapped, key=key.val, () => {
-          ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
-          ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
+          ignore(ctx.node(Item, () => ctx.bump()))
+          ignore(ctx.node(Item, () => ctx.bump()))
         }),
       )
-      ctx.bump(IdentTok)
+      ctx.bump()
     },
     reuse_threshold=1,
   )
@@ -833,11 +824,11 @@ test "recover forwards key? without leaking it to children" {
     ) => {
       ignore(
         ctx.recover(Wrapped, sync_at=_ => false, key=key.val, () => {
-          ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
-          ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
+          ignore(ctx.node(Item, () => ctx.bump()))
+          ignore(ctx.node(Item, () => ctx.bump()))
         }),
       )
-      ctx.bump(IdentTok)
+      ctx.bump()
     },
     reuse_threshold=1,
   )
@@ -863,10 +854,10 @@ test "wrap preserves depth_check_reach across reuse" {
     }
     if ctx.depth_exceeded() {
       ctx.error_at_current("too deep")
-      ctx.bump(IdentTok)
+      ctx.bump()
       return
     }
-    let lhs = ctx.node(Item, () => ctx.bump(IdentTok))
+    let lhs = ctx.node(Item, () => ctx.bump())
     if !ctx.at_eof() {
       ignore(ctx.wrap(lhs, Wrapped, () => parse_wrapped_chain(ctx)))
     }
@@ -908,13 +899,13 @@ test "property: small max_depth incremental edits match full parse" {
     if ctx.depth_exceeded() {
       ctx.error_at_current("too deep")
       while !ctx.at_eof() {
-        ctx.bump(IdentTok)
+        ctx.bump()
       }
       return
     }
     ignore(
       ctx.node(Wrapped, () => {
-        ctx.bump(IdentTok)
+        ctx.bump()
         parse_nested(ctx)
       }),
     )

@@ -71,12 +71,8 @@ fn css_step_lexer(input : StringView) -> @loom.LexStep[@token.Token] {
 }
 
 ///|
-fn expect_token(
-  ctx : Ctx,
-  expected : @token.Token,
-  kind : @syntax.SyntaxKind,
-) -> Unit {
-  if !ctx.eat(expected, as_=kind) {
+fn expect_token(ctx : Ctx, expected : @token.Token) -> Unit {
+  if !ctx.eat(expected) {
     ctx.error_expected(expected.to_string())
     ctx.insert_empty(@syntax.ErrorToken)
   }
@@ -87,16 +83,16 @@ fn expect_token(
 fn parse_decl(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.Decl, () => {
-      expect_token(ctx, @token.Ident, @syntax.IdentToken)
-      expect_token(ctx, @token.Colon, @syntax.ColonToken)
+      expect_token(ctx, @token.Ident)
+      expect_token(ctx, @token.Colon)
       while true {
         match ctx.peek() {
-          @token.Ident => ctx.bump(@syntax.IdentToken)
-          @token.Number => ctx.bump(@syntax.NumberToken)
+          @token.Ident => ctx.bump()
+          @token.Number => ctx.bump()
           _ => break
         }
       }
-      expect_token(ctx, @token.Semicolon, @syntax.SemicolonToken)
+      expect_token(ctx, @token.Semicolon)
     }),
   )
 }
@@ -122,10 +118,10 @@ fn parse_decls(ctx : Ctx) -> Unit {
 fn parse_rule(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.Rule, () => {
-      ctx.bump(@syntax.IdentToken)
-      expect_token(ctx, @token.LBrace, @syntax.LBraceToken)
+      ctx.bump()
+      expect_token(ctx, @token.LBrace)
       parse_decls(ctx)
-      expect_token(ctx, @token.RBrace, @syntax.RBraceToken)
+      expect_token(ctx, @token.RBrace)
     }),
   )
 }

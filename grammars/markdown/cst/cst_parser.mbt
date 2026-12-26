@@ -144,7 +144,7 @@ fn QuoteColumns::QuoteColumns(
 /// caller has established that the line is indented.
 fn consume_line_prefix(ctx : Ctx, prefixed : Bool) -> Unit {
   if prefixed {
-    ctx.bump(@syntax.IndentationToken)
+    ctx.bump(kind=@syntax.IndentationToken)
   }
 }
 
@@ -169,7 +169,7 @@ fn starts_source_line(text : StringView) -> Bool {
 ///|
 fn consume_newline(ctx : Ctx) -> Unit {
   if at_line_break(ctx) {
-    ctx.bump(@syntax.NewlineToken)
+    ctx.bump(kind=@syntax.NewlineToken)
   }
 }
 
@@ -194,9 +194,9 @@ fn at_blank_line(ctx : Ctx) -> Bool {
 ///|
 fn consume_blank_line(ctx : Ctx) -> Unit {
   if ctx.peek() is BlankLine {
-    ctx.bump(@syntax.BlankLineToken)
+    ctx.bump()
   } else {
-    ctx.bump(@syntax.IndentationToken)
+    ctx.bump(kind=@syntax.IndentationToken)
     consume_newline(ctx)
   }
 }
@@ -312,11 +312,11 @@ fn parse_over_indented_html_paragraph(ctx : Ctx) -> Unit {
   // Consume all remaining HtmlText lines so the lexer's HTML mode doesn't
   // leave unconsumed tokens in the stream.
   let _ = ctx.node(@syntax.ParagraphNode, () => {
-    ctx.bump(@syntax.TextToken)
+    ctx.bump(kind=@syntax.TextToken)
     while ctx.peek() is Newline {
-      ctx.bump(@syntax.NewlineToken)
+      ctx.bump(kind=@syntax.NewlineToken)
       match ctx.peek() {
-        HtmlText(_) => ctx.bump(@syntax.TextToken)
+        HtmlText(_) => ctx.bump(kind=@syntax.TextToken)
         _ => break
       }
     }
@@ -339,12 +339,12 @@ fn execute_root_block_start(ctx : Ctx, action : BlockStartAction) -> Unit {
     StartIndentedCode => parse_indented_code_block(ctx)
     StartParagraph => parse_text_block(ctx)
     StartMarkerParagraph => {
-      ctx.bump(@syntax.TextToken)
+      ctx.bump(kind=@syntax.TextToken)
       parse_paragraph_node(ctx, prefixed=false)
     }
     StartOverIndentedHtmlParagraph => parse_over_indented_html_paragraph(ctx)
     ConsumeBlankLine => consume_blank_line(ctx)
-    ConsumeNewline => ctx.bump(@syntax.NewlineToken)
+    ConsumeNewline => ctx.bump()
     EndOfInput => ()
   }
 }
@@ -368,7 +368,7 @@ fn parse_block(ctx : Ctx) -> Unit {
 fn try_consume_setext_underline_prefix(ctx : Ctx) -> Bool {
   try_consume(ctx, () => {
     guard at_line_break(ctx) else { return None }
-    ctx.bump(@syntax.NewlineToken)
+    ctx.bump(kind=@syntax.NewlineToken)
     let carried = consume_carried_prefix(ctx)
     let indent = current_indent_after_marker(ctx, carried.marker)
     guard carried.complete &&
@@ -400,7 +400,7 @@ fn is_plausible_setext_heading(ctx : Ctx, prefixed~ : Bool) -> Bool {
     consume_paragraph_start(ctx, prefixed)
     while true {
       while !token_is_inline_end(ctx.peek()) {
-        emit_current_token_with_actual_kind(ctx)
+        ctx.bump()
       }
       guard at_line_break(ctx) else { return false }
       if try_consume_setext_underline_prefix(ctx) {
@@ -444,9 +444,9 @@ fn try_parse_setext_heading(ctx : Ctx, prefixed~ : Bool) -> Bool {
 fn emit_setext_underline_line(ctx : Ctx) -> Unit {
   while !at_line_end(ctx) {
     match ctx.peek() {
-      Indentation(_) => ctx.bump(@syntax.IndentationToken)
+      Indentation(_) => ctx.bump()
       Text(_) | ThematicBreak | ListMarker =>
-        ctx.bump(@syntax.SetextHeadingUnderlineToken)
+        ctx.bump(kind=@syntax.SetextHeadingUnderlineToken)
       _ => ctx.bump_as_error()
     }
   }
@@ -457,7 +457,7 @@ fn emit_setext_underline_line(ctx : Ctx) -> Unit {
 fn parse_heading(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
   let _ = ctx.node(@syntax.HeadingNode, () => {
     consume_line_prefix(ctx, prefixed)
-    ctx.bump(@syntax.AtxHeadingMarkerToken)
+    ctx.bump()
     parse_indexed_inline_container_without_continuation(ctx)
     consume_newline(ctx)
   })
@@ -474,7 +474,9 @@ fn token_is_blank(token : @token.Token) -> Bool {
 
 ///|
 fn emit_html_opener_as_inline(ctx : Ctx) -> Unit {
-  let _ = ctx.node(@syntax.InlineHtmlNode, () => ctx.bump(@syntax.TextToken))
+  let _ = ctx.node(@syntax.InlineHtmlNode, () => {
+    ctx.bump(kind=@syntax.TextToken)
+  })
 }
 
 ///|
@@ -492,7 +494,7 @@ fn emit_block_openers_as_text(ctx : Ctx) -> Unit {
       token if opens_block(token) ||
         // Padding is `Text` after a list marker, `Indentation` after a quote.
         (token_is_blank(token) && opens_block(ctx.peek_ahead(1))) =>
-        ctx.bump(@syntax.TextToken)
+        ctx.bump(kind=@syntax.TextToken)
       _ => break
     }
   }
@@ -582,7 +584,7 @@ fn parse_quoted_list(
     ctx.node(kind.node_kind(), key=QuotedList(columns~), () => {
       guard at_quoted_list_item(ctx, kind, min_indent, columns) else { return }
       for columns = columns {
-        parse_list_item(ctx, kind, None, columns~, cache~)
+        parse_list_item(ctx, None, columns~, cache~)
         guard try_consume_quoted_list_item_separator(
             ctx, kind, min_indent, cache,
           )
@@ -694,8 +696,8 @@ fn parse_block_quote_block(ctx : Ctx, columns : QuoteColumns) -> Unit {
         _ => parse_text_block(ctx)
       }
     HtmlBlockOpen(_) => parse_html_block(ctx)
-    Newline => ctx.bump(@syntax.NewlineToken)
-    BlankLine => ctx.bump(@syntax.BlankLineToken)
+    Newline => ctx.bump()
+    BlankLine => ctx.bump()
     EOF => ()
     _ => parse_text_block(ctx)
   }
@@ -723,7 +725,7 @@ fn parse_list(ctx : Ctx) -> Unit {
       for column = first_item_column, min_indent = first_min_indent
           at_list_item(ctx, kind, min_indent)
           column = None, min_indent = item_indent {
-        parse_list_item(ctx, kind, column)
+        parse_list_item(ctx, column)
         consume_list_item_separator(ctx, kind, item_indent)
       }
     }),
@@ -795,11 +797,11 @@ fn try_parse_gfm_task_list_marker(ctx : Ctx) -> Bool {
   }
   let _ = ctx.node(@syntax.TaskListMarkerNode, () => {
     if marker_index == 1 {
-      ctx.bump(@syntax.TextToken)
+      ctx.bump(kind=@syntax.TextToken)
     }
-    ctx.bump(@syntax.LeftBracketToken)
-    ctx.bump(@syntax.TextToken)
-    ctx.bump(@syntax.RightBracketToken)
+    ctx.bump()
+    ctx.bump(kind=@syntax.TextToken)
+    ctx.bump()
   })
   true
 }
@@ -825,8 +827,8 @@ fn parse_inline_thematic_break(ctx : Ctx) -> Unit {
   let _ = ctx.node(@syntax.ThematicBreakNode, () => {
     while !(ctx.peek() is Newline) && ctx.peek() != EOF {
       match ctx.peek() {
-        Text(_) => ctx.bump(@syntax.TextToken)
-        Star => ctx.bump(@syntax.StarToken)
+        Text(_) => ctx.bump()
+        Star => ctx.bump()
         _ => ctx.bump_as_error()
       }
     }
@@ -918,19 +920,14 @@ fn current_list_item_content_indent(
 }
 
 ///|
-fn emit_current_token_with_actual_kind(ctx : Ctx) -> Unit {
-  ctx.bump(token_kind(ctx.peek()))
-}
-
-///|
 fn emit_indented_code_line(ctx : Ctx) -> Unit {
   if ctx.peek() is (Indentation(_) | Text(_)) {
-    ctx.bump(@syntax.IndentationToken)
+    ctx.bump(kind=@syntax.IndentationToken)
   }
   while !at_line_end(ctx) {
     // The token of a closing fence holds its own line break.
     let ends_line = ctx.peek() is CodeFenceClose
-    emit_current_token_with_actual_kind(ctx)
+    ctx.bump()
     if ends_line {
       break
     }
@@ -969,7 +966,7 @@ fn consume_indented_code_body(ctx : Ctx, min_indent : Int32) -> Unit {
   while indented_code_body_continues(ctx, min_indent) {
     match ctx.peek() {
       // Keep the kind: a blank break holds the line's trailing spaces.
-      _ if at_line_break(ctx) => emit_current_token_with_actual_kind(ctx)
+      _ if at_line_break(ctx) => ctx.bump()
       // Blank lines belong to the code only if an indented line follows them.
       _ if at_blank_line(ctx) => {
         let continues = try_consume(ctx, () => {
@@ -1027,7 +1024,7 @@ fn parse_list_item_body(
   if list_padding_before_nested_block(ctx, 0) {
     // Padding belongs to the outer item, not to its first child.
     start_column = columns_after(ctx.current_text(), start_column)
-    ctx.bump(@syntax.IndentationToken)
+    ctx.bump(kind=@syntax.IndentationToken)
   }
   // The columns matter only for a list, whose later items sit on lines that
   // carry the quote's markers.
@@ -1077,7 +1074,6 @@ fn parse_list_item_continuation_text(ctx : Ctx) -> Unit {
 /// Parse a single list item: its marker followed by the item's content.
 fn parse_list_item(
   ctx : Ctx,
-  kind : ListKind,
   marker_start_column : Int32?,
   columns? : QuoteColumns,
   cache? : QuotedLineCache,
@@ -1101,7 +1097,7 @@ fn parse_list_item(
           origin
         let marker_end_column = columns_after(ctx.current_text(), marker_start) -
           origin
-        ctx.bump(kind.marker_token())
+        ctx.bump()
         with_item(ctx, content_indent, () => {
           parse_list_item_body(ctx, marker_end_column~, origin~, cache?)
         })
@@ -1114,9 +1110,9 @@ fn parse_list_item(
 fn parse_thematic_break(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
   let _ = ctx.node(@syntax.ThematicBreakNode, () => {
     consume_line_prefix(ctx, prefixed)
-    ctx.bump(@syntax.ThematicBreakToken)
+    ctx.bump(kind=@syntax.ThematicBreakToken)
     if ctx.peek() is BlankLine {
-      ctx.bump(@syntax.BlankLineToken)
+      ctx.bump()
     }
   })
 }
@@ -1137,12 +1133,12 @@ fn consume_html_block_html_text_body(ctx : Ctx) -> Unit {
   while ctx.peek() is HtmlText(_) ||
         (ctx.peek() is Newline && html_newline_run_continues(ctx)) {
     match ctx.peek() {
-      HtmlText(_) => ctx.bump(@syntax.HtmlTextToken)
-      Newline => ctx.bump(@syntax.NewlineToken)
+      HtmlText(_) => ctx.bump()
+      Newline => ctx.bump()
       _ => ()
     }
     if ctx.peek() is Newline && !(ctx.peek_ahead(1) is Newline) {
-      ctx.bump(@syntax.NewlineToken)
+      ctx.bump(kind=@syntax.NewlineToken)
     }
   }
 }
@@ -1151,7 +1147,7 @@ fn consume_html_block_html_text_body(ctx : Ctx) -> Unit {
 /// Consume one deferred HTML continuation line after its container prefix.
 fn consume_deferred_html_line(ctx : Ctx) -> Unit {
   while !at_line_end(ctx) {
-    ctx.bump(@syntax.TextToken)
+    ctx.bump(kind=@syntax.TextToken)
   }
   consume_newline(ctx)
 }
@@ -1175,7 +1171,7 @@ fn consume_deferred_html_body(ctx : Ctx) -> Unit {
     { quote: None, item: Some(item), } =>
       while ctx.peek() is Indentation(_) &&
             current_token_leading_indent(ctx) >= item.content {
-        ctx.bump(@syntax.IndentationToken)
+        ctx.bump(kind=@syntax.IndentationToken)
         consume_deferred_html_line(ctx)
       }
     { quote: Some(quote), item: Some(item), } =>
@@ -1206,7 +1202,7 @@ fn parse_html_block(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
   ignore(
     ctx.node(@syntax.HtmlBlockNode, () => {
       consume_line_prefix(ctx, prefixed)
-      ctx.bump(@syntax.HtmlBlockOpenToken)
+      ctx.bump()
       consume_newline(ctx)
       match open_kind {
         // Type 7 leaves LineStart after open, so body lines are ordinary tokens
@@ -1214,9 +1210,9 @@ fn parse_html_block(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
         Type7 if is_root => {
           while !(ctx.peek() is (BlankLine | EOF)) {
             match ctx.peek() {
-              Newline => ctx.bump(@syntax.NewlineToken)
-              HtmlText(_) => ctx.bump(@syntax.HtmlTextToken)
-              _ => ctx.bump(@syntax.TextToken)
+              Newline => ctx.bump()
+              HtmlText(_) => ctx.bump()
+              _ => ctx.bump(kind=@syntax.TextToken)
             }
           }
           return
@@ -1229,7 +1225,7 @@ fn parse_html_block(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
       // its closing tag, trailing blank lines are part of the block content, not
       // structural separators.
       while ctx.peek() is Newline {
-        ctx.bump(@syntax.NewlineToken)
+        ctx.bump(kind=@syntax.NewlineToken)
       }
     }),
   )
@@ -1241,17 +1237,17 @@ fn parse_code_block(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
   ignore(
     ctx.node(@syntax.FencedCodeBlockNode, () => {
       consume_line_prefix(ctx, prefixed)
-      ctx.bump(@syntax.CodeFenceOpenToken)
+      ctx.bump()
       while !(ctx.peek() is (CodeFenceClose | EOF)) {
         match ctx.peek() {
-          CodeText(_) => ctx.bump(@syntax.CodeTextToken)
-          Newline => ctx.bump(@syntax.NewlineToken)
-          BlankLine => ctx.bump(@syntax.BlankLineToken)
+          CodeText(_) => ctx.bump()
+          Newline => ctx.bump()
+          BlankLine => ctx.bump()
           _ => ctx.bump_as_error()
         }
       }
       if ctx.peek() is CodeFenceClose {
-        ctx.bump(@syntax.CodeFenceCloseToken)
+        ctx.bump()
       }
       consume_newline(ctx)
     }),
@@ -1281,18 +1277,18 @@ fn parse_quoted_code_block(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
   ignore(
     ctx.node(@syntax.FencedCodeBlockNode, () => {
       consume_line_prefix(ctx, prefixed)
-      ctx.bump(@syntax.CodeFenceOpenToken)
+      ctx.bump()
       while true {
         if ctx.peek() is CodeText(_) {
-          ctx.bump(@syntax.CodeTextToken)
+          ctx.bump()
         }
         if ctx.peek() is CodeFenceClose {
-          ctx.bump(@syntax.CodeFenceCloseToken)
+          ctx.bump()
           consume_newline(ctx)
           break
         }
         guard ctx.peek() is Newline else { break }
-        ctx.bump(@syntax.NewlineToken)
+        ctx.bump(kind=@syntax.NewlineToken)
         guard try_consume(ctx, consume_body_line_prefix) is Some(_) else {
           break
         }
@@ -1323,7 +1319,7 @@ fn parse_quoted_indented_code_block(
         emit_indented_code_line(ctx)
         if at_line_break(ctx) {
           // Keep the kind: a blank break holds the line's trailing spaces.
-          emit_current_token_with_actual_kind(ctx)
+          ctx.bump()
         }
         guard try_consume(ctx, consume_prefix) is Some(_) else { break }
       }

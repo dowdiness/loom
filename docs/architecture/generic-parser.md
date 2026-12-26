@@ -34,7 +34,7 @@ For languages where each token depends only on the remaining `StringView`, use `
 Use four core methods for most recursive-descent rules:
 
 - `ctx.peek()` / `ctx.at(tok)` / `ctx.at_eof()` — inspect the next non-trivia token.
-- `ctx.bump(kind)` / `ctx.eat(tok, as_~)` / `ctx.expect(tok, as_~)` — consume tokens (recording a diagnostic on `expect` mismatch).
+- `ctx.bump(kind?)` / `ctx.eat(tok, kind?, immediately?)` / `ctx.expect(tok, kind?, immediately?)` — consume tokens (defaulting to `token_kind`, recording a diagnostic on `expect` mismatch).
 - `ctx.node(kind, body)` — open a reuse-aware node. On an incremental hit, Loom splices the old `CstNode` and skips `body`; see [What a node body may touch](#what-a-node-body-may-touch).
 - `ctx.wrap(marker, kind, body)` — retroactively wrap a `CompletedMarker` for left-associative operators (`1 + 2 + 3`):
 
@@ -70,13 +70,13 @@ Optional tuning parameters: `reuse_threshold?`, `max_errors?`, and `max_depth?`.
 
 ### Lookahead and Backtracking
 
-- `ctx.peek_ahead(n)` / `ctx.peek_past(pred)` / `ctx.at_immediately(tok)` — bounded lookahead or trivia-sensitive checks.
+- `ctx.peek_ahead(n)` / `ctx.peek_past(pred)` / `ctx.at(tok, immediately=true)` — bounded lookahead or trivia-sensitive checks.
 - `ctx.lookahead(body)` — runs a predicate and always rolls back parser state.
 - `ctx.try_parse(body)` — commits on success, or rolls back and returns `None` on `raise @loom.Backtrack`.
 
 ### Error Recovery
 
-- `ctx.recover(kind, sync_at~, body)` — catches `@loom.Recover` (from `expect_or_recover`), skips until `sync_at`, wraps skipped tokens in an error node, and closes `kind`.
+- `ctx.recover(kind, sync_at~, body)` — catches `@loom.Recover`, skips until `sync_at`, wraps skipped tokens in an error node, and closes `kind`.
 - `ctx.skip_until(pred)` / `ctx.skip_until_balanced(open, close)` / `ctx.bump_as_error()` — manual recovery primitives.
 - `error_at`, `error_at_current`, `error_expected`, `report` — emit diagnostics without aborting. Override `SyntaxKinds::incomplete()` to distinguish EOF truncation from general errors.
 

@@ -542,23 +542,21 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_past(
 }
 
 ///|
+#inline
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(
   self : SyntaxContext[T, K, S, N],
   token : T,
+  immediately~ : Bool = false,
 ) -> Bool {
-  self.peek() == token
-}
-
-///|
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_immediately(
-  self : SyntaxContext[T, K, S, N],
-  token : T,
-) -> Bool {
-  self.record_token_peek(self.pos)
-  if self.pos < self.tokens.length() {
-    self.tokens[self.pos].token == token
+  if immediately {
+    self.record_token_peek(self.pos)
+    if self.pos < self.tokens.length() {
+      self.tokens[self.pos].token == token
+    } else {
+      token == T::eof()
+    }
   } else {
-    token == T::eof()
+    self.peek() == token
   }
 }
 
@@ -657,24 +655,30 @@ pub fn[T, K, S, N] SyntaxContext::depth_exceeded(
 // --- Token consumption & placeholders ---
 
 ///|
+#inline
 fn[T, K : SyntaxKinds, S, N] SyntaxContext::emit_current_token(
   self : SyntaxContext[T, K, S, N],
-  kind : K,
+  kind : K?,
 ) -> Unit {
   let info = self.tokens[self.pos]
   let start = self.starts[self.pos]
   self.record_lookahead_end(start + info.len)
   if self.lookahead_depth == 0 {
+    let raw = match kind {
+      Some(k) => @seam.ToRawKind::to_raw(k)
+      None => (self.token_raw_kind)(info.token)
+    }
     let text = self.source[start:start + info.len]
-    self.events.push(Token(@seam.ToRawKind::to_raw(kind), text))
+    self.events.push(Token(raw, text))
   }
   self.pos += 1
 }
 
 ///|
+#inline
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump(
   self : SyntaxContext[T, K, S, N],
-  kind : K,
+  kind? : K,
 ) -> Unit {
   self.flush_leading_trivia()
   if self.pos < self.tokens.length() {
@@ -686,17 +690,26 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump(
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump_as_error(
   self : SyntaxContext[T, K, S, N],
 ) -> Unit {
-  self.bump(K::error())
+  self.bump(kind=K::error())
 }
 
 ///|
+#inline
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::eat(
   self : SyntaxContext[T, K, S, N],
   token : T,
-  as_~ : K,
+  kind? : K,
+  immediately~ : Bool = false,
 ) -> Bool {
-  if self.at(token) {
-    self.bump(as_)
+  if immediately {
+    if self.at(token, immediately=true) && self.pos < self.tokens.length() {
+      self.emit_current_token(kind)
+      true
+    } else {
+      false
+    }
+  } else if self.at(token) && !self.at_eof() {
+    self.bump(kind?)
     true
   } else {
     false
@@ -704,49 +717,21 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::eat(
 }
 
 ///|
+#inline
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(
   self : SyntaxContext[T, K, S, N],
   token : T,
-  as_~ : K,
+  kind? : K,
+  immediately~ : Bool = false,
 ) -> Unit {
-  if !self.eat(token, as_~) {
-    self.error_expected(Show::to_string(token))
+  if token == T::eof() && self.at(token, immediately~) {
+    if !immediately {
+      self.flush_leading_trivia()
+    }
+    return
   }
-}
-
-///|
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_immediately(
-  self : SyntaxContext[T, K, S, N],
-  token : T,
-  as_~ : K,
-) -> Unit {
-  if self.at_immediately(token) && self.pos < self.tokens.length() {
-    self.emit_current_token(as_)
-  } else {
+  if !self.eat(token, kind?, immediately~) {
     self.error_expected(Show::to_string(token))
-  }
-}
-
-///|
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_or_recover(
-  self : SyntaxContext[T, K, S, N],
-  token : T,
-  as_~ : K,
-) -> Unit raise Recover {
-  if !self.eat(token, as_~) {
-    self.error_expected(Show::to_string(token))
-    raise Recover
-  }
-}
-
-///|
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump_while(
-  self : SyntaxContext[T, K, S, N],
-  pred : (T) -> Bool,
-  as_~ : K,
-) -> Unit {
-  while !self.at_eof() && pred(self.peek()) {
-    self.bump(as_)
   }
 }
 

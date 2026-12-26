@@ -284,7 +284,7 @@ fn parse_doc_words(
 ) -> Unit {
   while !ctx.at_eof() {
     if ctx.at(DocWord) {
-      let _ = ctx.node(DocWordNode, () => ctx.bump(DocWordNode))
+      let _ = ctx.node(DocWordNode, () => ctx.bump())
     } else {
       ctx.error_at_current("expected word")
       ctx.bump_as_error()

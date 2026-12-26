@@ -514,7 +514,7 @@ fn try_parse_plain_inline_container(
         if !inline_token_is_plain_text(ctx, token) {
           raise @loom.Backtrack
         }
-        ctx.bump(@syntax.TextToken)
+        ctx.bump(kind=@syntax.TextToken)
       }
       if at_line_break(ctx) {
         if !continue_line() {
@@ -550,7 +550,7 @@ fn collect_inline_analysis_tokens(
         ends_with_odd_backslashes: token is Text(_) &&
         @line_metrics.text_ends_with_odd_backslashes(text),
       })
-      ctx.bump(@syntax.TextToken)
+      ctx.bump(kind=@syntax.TextToken)
     }
     if at_line_break(ctx) {
       let boundary_start = ctx.current_range().start.value
@@ -1504,7 +1504,7 @@ fn emit_planned_delimiter_range(
       }
       None => inferred_marker = Some(current_marker)
     }
-    ctx.bump(kind)
+    ctx.bump(kind~)
     offset = current.end.value
   }
   guard offset == end else {
@@ -1899,7 +1899,7 @@ fn emit_indexed_span(
 ///|
 fn bump_span_punctuation(ctx : Ctx) -> Unit {
   ctx.bump(
-    match ctx.peek() {
+    kind=match ctx.peek() {
       Star => @syntax.StarToken
       Backtick => @syntax.BacktickToken
       LeftBracket => @syntax.LeftBracketToken
@@ -1920,15 +1920,15 @@ fn parse_indexed_inline_code(
   let opener_start = ctx.current_range().start.value
   guard delimiters.eligible_openers.get_or_default(opener_start, false) &&
     delimiters.successors.get(opener_start) is Some(closer_start) else {
-    ctx.bump(@syntax.BacktickToken)
+    ctx.bump()
     return
   }
   let _ = ctx.node(@syntax.InlineCodeNode, () => {
-    ctx.bump(@syntax.BacktickToken)
+    ctx.bump()
     emit_indexed_span(ctx, closer_start, continue_line, () => {
       bump_span_punctuation(ctx)
     })
-    ctx.bump(@syntax.BacktickToken)
+    ctx.bump()
   })
 }
 
@@ -1949,8 +1949,8 @@ fn parse_indexed_inline_autolink(
   let _ = ctx.node(kind, () => {
     emit_indexed_span(ctx, candidate.end, continue_line, () => {
       match ctx.peek() {
-        OrderedListMarker(_) => ctx.bump(@syntax.TextToken)
-        _ => emit_current_token_with_actual_kind(ctx)
+        OrderedListMarker(_) => ctx.bump(kind=@syntax.TextToken)
+        _ => ctx.bump()
       }
     })
   })
@@ -1976,7 +1976,7 @@ fn parse_indexed_inline_angles_in_literal_line(ctx : Ctx) -> Unit {
     match candidate {
       Some(candidate) =>
         parse_indexed_inline_autolink(ctx, candidate, () => false)
-      None => ctx.bump(@syntax.TextToken)
+      None => ctx.bump(kind=@syntax.TextToken)
     }
   }
 }
@@ -2004,31 +2004,29 @@ fn parse_inline(
     None => ()
   }
   match ctx.peek() {
-    Star | Underscore => ctx.bump(@syntax.TextToken)
+    Star | Underscore => ctx.bump(kind=@syntax.TextToken)
     Backtick => parse_indexed_inline_code(ctx, delimiters, continue_line)
     LeftParen | RightParen if links.code_conflict_parens.contains(
         ctx.current_range().start.value,
-      ) => ctx.bump(@syntax.TextToken)
+      ) => ctx.bump(kind=@syntax.TextToken)
     RightBracket if links.code_conflict_closers.contains(
         ctx.current_range().start.value,
-      ) => ctx.bump(@syntax.TextToken)
+      ) => ctx.bump(kind=@syntax.TextToken)
     LeftBracket => {
       let opener_start = ctx.current_range().start.value
       if inline_link_candidate_for_opener(links, opener_start) is Some(_) {
         parse_link(ctx, delimiters, links, delimiter_cursor, continue_line)
       } else if links.reference_openers.contains(opener_start) {
-        let _ = ctx.node(@syntax.ReferenceLinkOpenerNode, () => {
-          ctx.bump(@syntax.LeftBracketToken)
-        })
+        let _ = ctx.node(@syntax.ReferenceLinkOpenerNode, () => ctx.bump())
       } else {
-        ctx.bump(@syntax.TextToken)
+        ctx.bump(kind=@syntax.TextToken)
       }
     }
     // The lexer can still be in raw-block mode after an opener that the parser
     // read as indented code; the lines that follow are ordinary text.
     Text(_) | Indentation(_) | CodeText(_) | HtmlText(_) =>
-      ctx.bump(@syntax.TextToken)
-    OrderedListMarker(_) => ctx.bump(@syntax.TextToken)
+      ctx.bump(kind=@syntax.TextToken)
+    OrderedListMarker(_) => ctx.bump(kind=@syntax.TextToken)
     _ =>
       // Unexpected inline token — emit as error
       ctx.bump_as_error()
@@ -2056,47 +2054,47 @@ fn parse_link(
         candidate.suffix_end,
       ),
       () => {
-        ctx.bump(@syntax.LeftBracketToken)
+        ctx.bump()
         // The link index owns bracket matching. Earlier unmatched brackets are
         // literal label text and must not terminate a confirmed outer label.
         emit_indexed_span(ctx, candidate.label_closer_start, continue_line, () => {
           match ctx.peek() {
-            RightBracket => ctx.bump(@syntax.TextToken)
+            RightBracket => ctx.bump(kind=@syntax.TextToken)
             LeftBracket if inline_link_candidate_for_opener(
                 links,
                 ctx.current_range().start.value,
               )
-              is None => ctx.bump(@syntax.TextToken)
+              is None => ctx.bump(kind=@syntax.TextToken)
             _ =>
               parse_inline(
                 ctx, delimiters, links, delimiter_cursor, continue_line,
               )
           }
         })
-        ctx.bump(@syntax.RightBracketToken)
+        ctx.bump()
         let closer_start = candidate.suffix_end - 1
         match (candidate.disposition, candidate.form) {
           (ValidLinkDisposition, InlineTargetForm) => {
-            ctx.bump(@syntax.LeftParenToken)
+            ctx.bump()
             emit_indexed_span(ctx, closer_start, continue_line, () => {
               if ctx.peek() is Star {
-                ctx.bump(@syntax.TextToken)
+                ctx.bump(kind=@syntax.TextToken)
               } else {
                 bump_span_punctuation(ctx)
               }
             })
-            ctx.bump(@syntax.RightParenToken)
+            ctx.bump()
           }
           (ValidLinkDisposition, _) => {
-            ctx.bump(@syntax.LeftBracketToken)
+            ctx.bump()
             emit_indexed_span(ctx, closer_start, continue_line, () => {
               if ctx.peek() is (Star | LeftParen | RightParen) {
-                ctx.bump(@syntax.TextToken)
+                ctx.bump(kind=@syntax.TextToken)
               } else {
                 bump_span_punctuation(ctx)
               }
             })
-            ctx.bump(@syntax.RightBracketToken)
+            ctx.bump()
           }
           // A malformed-but-bounded candidate stays in one LinkNode envelope with
           // its suffix typed as text; only its inline HTML keeps a node, which
@@ -2112,7 +2110,7 @@ fn parse_link(
                   is InlineTargetForm &&
                   angle.end <= candidate.suffix_end =>
                   parse_indexed_inline_autolink(ctx, angle, continue_line)
-                _ => ctx.bump(@syntax.TextToken)
+                _ => ctx.bump(kind=@syntax.TextToken)
               }
             })
         }

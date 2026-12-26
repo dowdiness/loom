@@ -23,13 +23,8 @@ fn is_argument_end(token : Token) -> Bool {
 }
 
 ///|
-fn graph_expect(
-  ctx : Ctx,
-  expected : Token,
-  kind : SyntaxKind,
-  label : String,
-) -> Bool {
-  if ctx.eat(expected, as_=kind) {
+fn graph_expect(ctx : Ctx, expected : Token, label : String) -> Bool {
+  if ctx.eat(expected) {
     true
   } else {
     ctx.error_expected(label)
@@ -44,15 +39,15 @@ fn parse_value(ctx : Ctx) -> Unit {
     ctx.node(ValueNode, fn() {
       match ctx.peek() {
         Number => {
-          ctx.bump(NumberToken)
+          ctx.bump()
           if ctx.peek() == Identifier {
             // Unit suffix, for example `440Hz` or `2ms`. The projection assigns
             // the semantic Unit role; syntactically it is still an identifier.
-            ctx.bump(IdentifierToken)
+            ctx.bump()
           }
         }
-        StringLit => ctx.bump(StringToken)
-        Identifier => ctx.bump(IdentifierToken)
+        StringLit => ctx.bump()
+        Identifier => ctx.bump()
         _ => {
           ctx.error_at_current("Expected argument value")
           if is_argument_end(ctx.peek()) {
@@ -71,12 +66,12 @@ fn parse_argument(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(ArgumentNode, fn() {
       if ctx.peek() == Identifier {
-        ctx.bump(IdentifierToken)
+        ctx.bump()
       } else {
         ctx.error_at_current("Expected argument name")
         ctx.insert_empty(ErrorToken)
       }
-      let _ = graph_expect(ctx, Colon, ColonToken, "':'")
+      let _ = graph_expect(ctx, Colon, "':'")
       parse_value(ctx)
     }),
   )
@@ -96,7 +91,7 @@ fn parse_arguments(ctx : Ctx) -> Unit {
         need_argument = false
       }
     } else if ctx.peek() == Comma {
-      ctx.bump(CommaToken)
+      ctx.bump()
       need_argument = true
     } else if ctx.peek() == Identifier {
       ctx.error_at_current("Expected ',' between arguments")
@@ -114,14 +109,14 @@ fn parse_call(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(CallNode, fn() {
       if ctx.peek() == Identifier {
-        ctx.bump(IdentifierToken)
+        ctx.bump()
       } else {
         ctx.error_at_current("Expected constructor name")
         ctx.insert_empty(ErrorToken)
       }
-      if graph_expect(ctx, LParen, LParenToken, "'('") {
+      if graph_expect(ctx, LParen, "'('") {
         parse_arguments(ctx)
-        let _ = graph_expect(ctx, RParen, RParenToken, "')'")
+        let _ = graph_expect(ctx, RParen, "')'")
       }
     }),
   )
@@ -131,9 +126,9 @@ fn parse_call(ctx : Ctx) -> Unit {
 fn parse_output(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(OutputNode, fn() {
-      ctx.bump(ArrowToken)
+      ctx.bump()
       if ctx.peek() == Identifier {
-        ctx.bump(IdentifierToken)
+        ctx.bump()
       } else {
         ctx.error_at_current("Expected output name")
         ctx.insert_empty(ErrorToken)
@@ -155,12 +150,12 @@ fn parse_binding(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(BindingNode, fn() {
       if ctx.peek() == Identifier {
-        ctx.bump(IdentifierToken)
+        ctx.bump()
       } else {
         ctx.error_at_current("Expected node binding name")
         ctx.insert_empty(ErrorToken)
       }
-      let _ = graph_expect(ctx, Equal, EqualToken, "'='")
+      let _ = graph_expect(ctx, Equal, "'='")
       parse_call(ctx)
       if ctx.peek() == Arrow {
         parse_output(ctx)
@@ -174,7 +169,7 @@ fn parse_binding(ctx : Ctx) -> Unit {
 fn parse_graph_root(ctx : Ctx) -> Unit {
   while !ctx.at_eof() {
     match ctx.peek() {
-      Newline => ctx.bump(NewlineToken)
+      Newline => ctx.bump()
       token if is_statement_start(token) => parse_binding(ctx)
       _ => {
         ctx.error_at_current("Expected graph node binding")
