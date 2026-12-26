@@ -84,43 +84,39 @@ fn stmt_token_kind(tok : StmtTok) -> StmtKind {
 }
 
 ///|
-fn stmt_lex_stateless_step(view : StringView) -> @loom.LexStep[StmtTok] {
-  match view {
-    [] => Done
-    [' ', ..] => Token(Space, len=1)
-    [';', ..] => Token(Semi, len=1)
-    ['"', .. tail] => {
-      let mut len = 1
-      for rest = tail {
-        match rest {
-          [] => break
-          ['"', ..] => {
-            len += 1
-            break
-          }
-          [_, .. next] => {
-            len += 1
-            continue next
-          }
-        }
-      }
-      Token(Str, len~)
-    }
-    ['a'..<='z' | '0'..<='9', ..] => {
-      let mut len = 0
-      for rest = view {
-        match rest {
-          ['a'..<='z' | '0'..<='9', .. tail] => {
-            len += 1
-            continue tail
-          }
-          _ => break
-        }
-      }
-      Token(Ident, len~)
-    }
-    _ => Invalid(offset=0, len=1, message="bad char")
+fn stmt_lex_stateless_step(cur : @loom.LexCursor) -> @loom.LexStep[StmtTok] {
+  let raw = cur.at(0)
+  if raw < 0 {
+    return Done
   }
+  let c = raw.to_uint16()
+  if c == ' ' {
+    return Token(Space, len=1)
+  }
+  if c == ';' {
+    return Token(Semi, len=1)
+  }
+  if c == '"' {
+    let mut len : Int32 = 1
+    while true {
+      let ch = cur.at(len)
+      if ch < 0 {
+        break
+      }
+      len += 1
+      if ch == '"' {
+        break
+      }
+    }
+    return Token(Str, len~)
+  }
+  if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+    let len = cur.skip_while(1, ch => {
+      (ch >= 'a' && ch <= 'z') || (ch >= '0' && ch <= '9')
+    })
+    return Token(Ident, len~)
+  }
+  Invalid(offset=0, len=1, message="bad char")
 }
 
 ///|
@@ -132,27 +128,27 @@ enum QuoteMode {
 
 ///|
 fn stmt_lex_stateful_step(
-  view : StringView,
+  cur : @loom.LexCursor,
   mode : QuoteMode,
 ) -> (@loom.LexStep[StmtTok], QuoteMode) {
-  match (mode, view) {
-    (_, []) => (Done, mode)
-    (Normal, ['"', ..]) => (Token(Str, len=1), InQuote)
-    (InQuote, ['"', ..]) => (Token(Str, len=1), Normal)
-    (InQuote, [_, .. tail]) => {
-      let mut len = 1
-      for rest = tail {
-        match rest {
-          [] | ['"', ..] => break
-          [_, .. next] => {
-            len += 1
-            continue next
-          }
-        }
+  let raw = cur.at(0)
+  if raw < 0 {
+    return (Done, mode)
+  }
+  match mode {
+    Normal =>
+      if raw == '"' {
+        (Token(Str, len=1), InQuote)
+      } else {
+        (stmt_lex_stateless_step(cur), Normal)
       }
-      (Token(Str, len~), InQuote)
-    }
-    (Normal, _) => (stmt_lex_stateless_step(view), Normal)
+    InQuote =>
+      if raw == '"' {
+        (Token(Str, len=1), Normal)
+      } else {
+        let len = cur.skip_while(1, ch => ch != '"')
+        (Token(Str, len~), InQuote)
+      }
   }
 }
 

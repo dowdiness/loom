@@ -128,6 +128,255 @@ fn diag_end(diag : @diagnostic.Diagnostic) -> Int32 {
 }
 
 ///|
+/// Sparse record of a token whose stateless lexer peeked beyond
+/// `emitted_len + 1`, augmented with a monotonic prefix maximum of `read_end`
+/// so rewind queries run in O(log k) time.
+priv struct ExtraLookahead {
+  tok_idx : Int32
+  read_end : Int32
+  prefix_max_read_end : Int32
+}
+
+///|
+fn lower_bound_extra(
+  extras : ArrayView[ExtraLookahead],
+  target_tok : Int32,
+) -> Int32 {
+  let mut lo : Int32 = 0
+  let mut hi : Int32 = extras.length()
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
+    if extras[mid].tok_idx < target_tok {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  lo
+}
+
+///|
+/// Returns the earliest `tok_idx < keep_count` whose recorded `read_end`
+/// exceeds `old_start`, or `keep_count` if no recorded lookahead overlaps.
+/// Runs in O(1) on valid files (empty `extras`) and O(log k) worst-case.
+fn find_extra_rewind(
+  extras : ArrayView[ExtraLookahead],
+  keep_count : Int32,
+  old_start : Int32,
+) -> Int32 {
+  if extras.is_empty() || keep_count <= 0 {
+    return keep_count
+  }
+  let hi = lower_bound_extra(extras, keep_count)
+  if hi == 0 || extras[hi - 1].prefix_max_read_end <= old_start {
+    return keep_count
+  }
+  let mut lo : Int32 = 0
+  let mut r : Int32 = hi
+  while lo < r {
+    let mid = lo + (r - lo) / 2
+    if extras[mid].prefix_max_read_end > old_start {
+      r = mid
+    } else {
+      lo = mid + 1
+    }
+  }
+  extras[lo].tok_idx
+}
+
+///|
+fn build_spliced_extras(
+  prev : ArrayView[ExtraLookahead],
+  k : Int32,
+  splice_end : Int32,
+  mid : ArrayView[ExtraLookahead],
+  tok_delta : Int32,
+  byte_delta : Int32,
+) -> Array[ExtraLookahead] {
+  let keep_e = lower_bound_extra(prev, k)
+  let suffix_e = lower_bound_extra(prev, splice_end)
+  let suffix_len = prev.length() - suffix_e
+  let out : Array[ExtraLookahead] = Array(
+    capacity=keep_e + mid.length() + suffix_len,
+  )
+  let mut run_max : Int32 = 0
+  for i in 0..<keep_e {
+    let e = prev[i]
+    if e.read_end > run_max {
+      run_max = e.read_end
+    }
+    out.push(e)
+  }
+  for e in mid {
+    if e.read_end > run_max {
+      run_max = e.read_end
+    }
+    out.push({
+      tok_idx: e.tok_idx,
+      read_end: e.read_end,
+      prefix_max_read_end: run_max,
+    })
+  }
+  for i in suffix_e..<prev.length() {
+    let e = prev[i]
+    let re = e.read_end + byte_delta
+    if re > run_max {
+      run_max = re
+    }
+    out.push({
+      tok_idx: e.tok_idx + tok_delta,
+      read_end: re,
+      prefix_max_read_end: run_max,
+    })
+  }
+  out
+}
+
+///|
+/// Source cursor passed to stateless step lexers via `Lexer::Stateless`.
+///
+/// Automatically tracks `max_read` (the furthest relative UTF-16 offset
+/// observed, including EOF probes) so incremental re-lexing rewinds past every
+/// token whose lookahead overlaps an edit.
+///
+/// One `LexCursor` instance is reused per lexing pass (via `reset`), incurring
+/// zero per-token heap allocation. Underlying fields remain private so callers
+/// cannot bypass lookahead tracking.
+struct LexCursor {
+  src : String
+  mut base : Int32
+  total : Int32
+  mut max_read : Int32
+}
+
+///|
+pub fn LexCursor::LexCursor(src : String, base~ : Int32 = 0) -> LexCursor {
+  { src, base, total: src.length(), max_read: 0, }
+}
+
+///|
+#inline
+fn LexCursor::reset(self : LexCursor, base : Int32) -> Unit {
+  self.base = base
+  self.max_read = 0
+}
+
+///|
+#inline
+fn LexCursor::note_read(self : LexCursor, offset : Int32) -> Unit {
+  if offset >= 0 {
+    let r = offset + 1
+    if r > self.max_read {
+      self.max_read = r
+    }
+  }
+}
+
+///|
+/// Furthest relative UTF-16 offset read since the last reset (exclusive).
+pub fn LexCursor::max_read(self : LexCursor) -> Int32 {
+  self.max_read
+}
+
+///|
+/// Unboxed code-unit read at `offset` relative to the current token start.
+/// Returns `0..0xFFFF`, or `-1` on EOF / negative offset. Updates `max_read`
+/// in both cases. Prefer `at` over `peek` in tight inner loops.
+#inline
+pub fn LexCursor::at(self : LexCursor, offset : Int32) -> Int32 {
+  self.note_read(offset)
+  if offset < 0 {
+    return -1
+  }
+  let idx = self.base + offset
+  if idx >= self.total {
+    -1
+  } else {
+    self.src[idx].to_int()
+  }
+}
+
+///|
+/// Check whether `offset` is at or past EOF, recording the probe in `max_read`.
+#inline
+pub fn LexCursor::is_eof(self : LexCursor, offset : Int32) -> Bool {
+  self.note_read(offset)
+  offset < 0 || self.base + offset >= self.total
+}
+
+///|
+/// Check whether the source starting at the current token matches `prefix`,
+/// comparing code units left-to-right and recording every probed offset
+/// (including mismatch or EOF) in `max_read`.
+#inline
+pub fn LexCursor::starts_with(self : LexCursor, prefix : String) -> Bool {
+  let plen = prefix.length()
+  for i in 0..<plen {
+    self.note_read(i)
+    let idx = self.base + i
+    if idx >= self.total || self.src[idx] != prefix[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Return a `StringView` covering `[start, end)` relative to the current token
+/// start, recording `end` (exclusive) as read.
+#inline
+pub fn LexCursor::slice(
+  self : LexCursor,
+  start : Int32,
+  end : Int32,
+) -> StringView {
+  if end > start {
+    self.note_read(end - 1)
+  }
+  self.src[self.base + start:self.base + end]
+}
+
+///|
+/// UTF-16 code-unit width of the scalar value starting at `offset` (0 at EOF,
+/// 2 for a valid surrogate pair, 1 otherwise). Tracks `max_read` automatically.
+#inline
+pub fn LexCursor::next_cu_len(self : LexCursor, offset : Int32) -> Int32 {
+  let raw = self.at(offset)
+  if raw < 0 {
+    return 0
+  }
+  if raw >= 0xD800 && raw <= 0xDBFF {
+    let next = self.at(offset + 1)
+    if next >= 0xDC00 && next <= 0xDFFF {
+      return 2
+    }
+  }
+  1
+}
+
+///|
+/// Advance from `start` while `pred` holds on each UTF-16 code unit, returning
+/// the first offset where `pred` fails or EOF is reached. Automatically records
+/// the terminating offset / EOF probe in `max_read`.
+#inline
+pub fn LexCursor::skip_while(
+  self : LexCursor,
+  start : Int32,
+  pred : (UInt16) -> Bool,
+) -> Int32 {
+  let mut i = start
+  while true {
+    let c = self.at(i)
+    if c >= 0 && pred(c.to_uint16()) {
+      i += 1
+    } else {
+      break
+    }
+  }
+  i
+}
+
+///|
 /// Token sink for lexer steps, used directly by `StatefulLexer::chunked`
 /// and internally by single-token stateless/stateful lexers.
 ///
@@ -142,6 +391,34 @@ struct LexEmitter[T] {
   starts : Array[Int32]
   diags : Array[@diagnostic.Diagnostic]
   mut count : Int32
+  base_tok_idx : Int32
+  extras : Array[ExtraLookahead]
+  mut extras_run_max : Int32
+}
+
+///|
+/// Records a sparse lookahead entry when a step observed beyond
+/// `emitted_len + 1` (the `+1` bound is covered for free by `keep_count -= 1`
+/// in `IncrementalSession::prepare_incremental`).
+#inline
+fn[T] LexEmitter::record_lookahead(
+  self : LexEmitter[T],
+  start : Int32,
+  local_idx : Int32,
+  max_read : Int32,
+) -> Unit {
+  let emitted_len = self.pos - start
+  if max_read > emitted_len + 1 {
+    let read_end = start + max_read
+    if read_end > self.extras_run_max {
+      self.extras_run_max = read_end
+    }
+    self.extras.push({
+      tok_idx: self.base_tok_idx + local_idx,
+      read_end,
+      prefix_max_read_end: self.extras_run_max,
+    })
+  }
 }
 
 ///|
@@ -486,6 +763,7 @@ priv struct IncrementalSession[T] {
   driver : LexDriver[T]
   mut prev_tokens : Array[TokenInfo[T]]
   mut prev_starts : Array[Int32]
+  mut prev_extras : Array[ExtraLookahead]
   mut prev_diags : DiagnosticSet
   mut prev_total : Int32
 }
@@ -496,6 +774,7 @@ priv struct PreparedLex[T] {
   splice_end : Int32
   mid_tokens : Array[TokenInfo[T]]
   mid_starts : Array[Int32]
+  mid_extras : Array[ExtraLookahead]
   diags : Array[@diagnostic.Diagnostic]
   total : Int32
   eff_damage : DamageRange
@@ -508,6 +787,7 @@ fn[T : Eq] IncrementalSession::open(driver : LexDriver[T]) -> LexerSession[T] {
     driver,
     prev_tokens: [],
     prev_starts: [],
+    prev_extras: [],
     prev_diags: DiagnosticSet::empty(),
     prev_total: 0,
   }
@@ -529,6 +809,7 @@ fn[T] IncrementalSession::lex_full(
   let tokens : Array[TokenInfo[T]] = Array(capacity=cap)
   let starts : Array[Int32] = Array(capacity=cap)
   let diags : Array[@diagnostic.Diagnostic] = []
+  let extras : Array[ExtraLookahead] = []
   let emitter : LexEmitter[T] = {
     pos: 0,
     total,
@@ -537,10 +818,14 @@ fn[T] IncrementalSession::lex_full(
     starts,
     diags,
     count: 0,
+    base_tok_idx: 0,
+    extras,
+    extras_run_max: 0,
   }
   (self.driver.lex_full_body)(source, emitter)
   self.prev_tokens = tokens
   self.prev_starts = starts
+  self.prev_extras = extras
   self.prev_diags = DiagnosticSet::from_array(diags)
   self.prev_total = total
   {
@@ -563,10 +848,17 @@ fn[T : Eq] IncrementalSession::prepare_incremental(
     self.prev_starts[:],
     damage.old_start,
   )
-  // 1-token conservative lookback so boundary token merges are re-lexed.
+  // Stage 1: 1-token lookback covers every maximal-munch `+1` peek for free.
   if keep_count > 0 {
     keep_count -= 1
   }
+  // Stage 2: Sparse lookahead rewind covers steps that read past `len + 1`.
+  keep_count = find_extra_rewind(
+    self.prev_extras[:],
+    keep_count,
+    damage.old_start,
+  )
+  // Stage 3: Driver rewind covers non-resumable modes and chunk interiors.
   keep_count = (self.driver.rewind_keep_count)(keep_count)
   let relex_start = if keep_count < old_len {
     self.prev_starts[keep_count]
@@ -575,6 +867,7 @@ fn[T : Eq] IncrementalSession::prepare_incremental(
   }
   let mid_tokens : Array[TokenInfo[T]] = []
   let mid_starts : Array[Int32] = []
+  let mid_extras : Array[ExtraLookahead] = []
   let diags = collect_prefix_diagnostics(self.prev_diags, relex_start)
   let total = source.length()
   let emitter : LexEmitter[T] = {
@@ -585,6 +878,9 @@ fn[T : Eq] IncrementalSession::prepare_incremental(
     starts: mid_starts,
     diags,
     count: 0,
+    base_tok_idx: keep_count,
+    extras: mid_extras,
+    extras_run_max: 0,
   }
   let step = (self.driver.lex_incremental_body)(
     source,
@@ -619,6 +915,7 @@ fn[T : Eq] IncrementalSession::prepare_incremental(
     splice_end,
     mid_tokens,
     mid_starts,
+    mid_extras,
     diags,
     total,
     eff_damage,
@@ -647,6 +944,18 @@ fn[T : Eq] IncrementalSession::lex_incremental(
     prepared.mid_starts[:],
     damage.delta,
   )
+  if !self.prev_extras.is_empty() || !prepared.mid_extras.is_empty() {
+    let tok_delta = prepared.mid_tokens.length() -
+      (prepared.splice_end - prepared.keep_count)
+    self.prev_extras = build_spliced_extras(
+      self.prev_extras[:],
+      prepared.keep_count,
+      prepared.splice_end,
+      prepared.mid_extras[:],
+      tok_delta,
+      damage.delta,
+    )
+  }
   if prepared.driver_hooks is Some(hooks) {
     (hooks.splice)(prepared.keep_count, prepared.splice_end)
   }
@@ -685,6 +994,23 @@ fn[T : Eq] IncrementalSession::lex_draft(
   )
   let next_diags = DiagnosticSet::from_array(prepared.diags)
   let next_total = prepared.total
+  let next_extras : Array[ExtraLookahead]? = if self.prev_extras.is_empty() &&
+    prepared.mid_extras.is_empty() {
+    None
+  } else {
+    let tok_delta = prepared.mid_tokens.length() -
+      (prepared.splice_end - prepared.keep_count)
+    Some(
+      build_spliced_extras(
+        self.prev_extras[:],
+        prepared.keep_count,
+        prepared.splice_end,
+        prepared.mid_extras[:],
+        tok_delta,
+        damage.delta,
+      ),
+    )
+  }
   let promote_driver = match prepared.driver_hooks {
     Some(hooks) => Some((hooks.stage)(prepared.keep_count, prepared.splice_end))
     None => None
@@ -695,6 +1021,9 @@ fn[T : Eq] IncrementalSession::lex_draft(
     () => {
       self.prev_tokens = next_tokens
       self.prev_starts = next_starts
+      if next_extras is Some(extras) {
+        self.prev_extras = extras
+      }
       self.prev_diags = next_diags
       self.prev_total = next_total
       if promote_driver is Some(promote) {
@@ -706,18 +1035,24 @@ fn[T : Eq] IncrementalSession::lex_draft(
 
 ///|
 fn[T : TokenKinds] stateless_driver(
-  step : (StringView) -> LexStep[T],
+  step : (LexCursor) -> LexStep[T],
 ) -> LexDriver[T] {
   {
     rewind_keep_count: k => k,
     lex_full_body: (source, emitter) => {
+      let cursor = LexCursor(source)
       while emitter.pos < emitter.total {
-        if !emitter.apply_step(step(source[emitter.pos:])) {
+        let start = emitter.pos
+        let local_idx = emitter.tokens.length()
+        cursor.reset(start)
+        if !emitter.apply_step(step(cursor)) {
           break
         }
+        emitter.record_lookahead(start, local_idx, cursor.max_read)
       }
     },
     lex_incremental_body: (source, _keep_count, prev_starts, damage, emitter) => {
+      let cursor = LexCursor(source)
       let mut converged : Int32? = None
       while emitter.pos < emitter.total {
         if emitter.pos > damage.new_end &&
@@ -726,9 +1061,13 @@ fn[T : TokenKinds] stateless_driver(
           converged = Some(old_idx)
           break
         }
-        if !emitter.apply_step(step(source[emitter.pos:])) {
+        let start = emitter.pos
+        let local_idx = emitter.tokens.length()
+        cursor.reset(start)
+        if !emitter.apply_step(step(cursor)) {
           break
         }
+        emitter.record_lookahead(start, local_idx, cursor.max_read)
       }
       { converged_old_idx: converged, hooks: None, }
     },
@@ -748,7 +1087,7 @@ struct StatefulLexer[T] {
 /// non-resumable, so lookahead decisions over a line or prefix stay atomic.
 priv struct ChunkedState[T, M] {
   initial_mode : M
-  step : (StringView, M, LexEmitter[T]) -> M
+  run_step : (LexCursor, String, M, LexEmitter[T]) -> M
   can_resume : (M) -> Bool
   mut prev_modes : Array[M?]
 }
@@ -788,11 +1127,12 @@ fn[T, M : Eq] ChunkedState::to_driver(
       let modes : Array[M?] = Array(
         capacity=initial_token_capacity(emitter.total),
       )
+      let cursor = LexCursor(source)
       let mut mode = self.initial_mode
       while emitter.pos < emitter.total {
         emitter.count = 0
         let entry_mode = mode
-        mode = (self.step)(source[emitter.pos:], entry_mode, emitter)
+        mode = (self.run_step)(cursor, source, entry_mode, emitter)
         if emitter.count == 0 {
           break
         }
@@ -807,6 +1147,7 @@ fn[T, M : Eq] ChunkedState::to_driver(
       } else {
         self.initial_mode
       }
+      let cursor = LexCursor(source)
       let mut converged : Int32? = None
       while emitter.pos < emitter.total {
         if emitter.pos > damage.new_end && (self.can_resume)(mode) {
@@ -819,7 +1160,7 @@ fn[T, M : Eq] ChunkedState::to_driver(
         }
         emitter.count = 0
         let entry_mode = mode
-        mode = (self.step)(source[emitter.pos:], entry_mode, emitter)
+        mode = (self.run_step)(cursor, source, entry_mode, emitter)
         if emitter.count == 0 {
           break
         }
@@ -856,7 +1197,9 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(
     create_session: () => {
       let state : ChunkedState[T, M] = {
         initial_mode,
-        step,
+        run_step: (_cursor, source, mode, emit) => {
+          step(source[emit.pos:], mode, emit)
+        },
         can_resume,
         prev_modes: [],
       }
@@ -868,25 +1211,36 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(
 ///|
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
   initial_mode~ : M,
-  step~ : (StringView, M) -> (LexStep[T], M),
+  step~ : (LexCursor, M) -> (LexStep[T], M),
   can_resume? : (M) -> Bool,
 ) -> StatefulLexer[T] {
   let resume_pred = can_resume.unwrap_or(m => m == initial_mode)
-  StatefulLexer::chunked(
-    initial_mode~,
-    step=(view, mode, emit) => {
-      let (lex_step, next_mode) = step(view, mode)
-      ignore(emit.apply_step(lex_step))
-      next_mode
+  {
+    create_session: () => {
+      let state : ChunkedState[T, M] = {
+        initial_mode,
+        run_step: (cursor, _source, mode, emit) => {
+          let start = emit.pos
+          let local_idx = emit.tokens.length()
+          cursor.reset(start)
+          let (lex_step, next_mode) = step(cursor, mode)
+          if emit.apply_step(lex_step) {
+            emit.record_lookahead(start, local_idx, cursor.max_read)
+          }
+          next_mode
+        },
+        can_resume: resume_pred,
+        prev_modes: [],
+      }
+      IncrementalSession::open(state.to_driver())
     },
-    can_resume=resume_pred,
-  )
+  }
 }
 
 ///|
 /// Lexer strategy for a language.
 pub(all) enum Lexer[T] {
-  Stateless((StringView) -> LexStep[T])
+  Stateless((LexCursor) -> LexStep[T])
   Stateful(StatefulLexer[T])
   Batch((String, @diagnostic.SourceId) -> LexResult[T])
 }

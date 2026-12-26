@@ -34,13 +34,11 @@ fn is_tag_name_cu(c : UInt16) -> Bool {
 }
 
 ///|
-fn starts_with_at(src : StringView, pos : Int32, prefix : String) -> Bool {
+fn starts_with_at(cur : @loom.LexCursor, pos : Int32, prefix : String) -> Bool {
   let plen = prefix.length()
-  if pos + plen > src.length() {
-    return false
-  }
-  for i = 0; i < plen; i = i + 1 {
-    if src[pos + i] != prefix[i] {
+  for i in 0..<plen {
+    let raw = cur.at(pos + i)
+    if raw < 0 || raw.to_uint16() != prefix[i] {
       return false
     }
   }
@@ -48,41 +46,34 @@ fn starts_with_at(src : StringView, pos : Int32, prefix : String) -> Bool {
 }
 
 ///|
-fn skip_ws(src : StringView, pos : Int32) -> Int32 {
-  let mut i = pos
-  let len = src.length()
-  while i < len && is_whitespace_code_unit(src[i]) {
-    i += 1
-  }
-  i
+fn skip_ws(cur : @loom.LexCursor, pos : Int32) -> Int32 {
+  cur.skip_while(pos, is_whitespace_code_unit)
 }
 
 ///|
-fn read_tag_name(src : StringView, pos : Int32) -> (String, Int32) {
-  let mut i = pos
-  let len = src.length()
-  while i < len && is_tag_name_cu(src[i]) {
-    i += 1
-  }
-  (src[pos:i].to_owned(), i)
+fn read_tag_name(cur : @loom.LexCursor, pos : Int32) -> (String, Int32) {
+  let i = cur.skip_while(pos, is_tag_name_cu)
+  (cur.slice(pos, i).to_owned(), i)
 }
 
 ///|
-fn read_attr_value(src : StringView, pos : Int32) -> Int32 {
-  let len = src.length()
-  if pos >= len {
+fn read_attr_value(cur : @loom.LexCursor, pos : Int32) -> Int32 {
+  let q = cur.at(pos)
+  if q < 0 {
     return pos
   }
-  let q = src[pos]
   if q == '"' {
     let mut i = pos + 1
-    while i < len {
-      let c = src[i]
+    while true {
+      let c = cur.at(i)
+      if c < 0 {
+        break
+      }
       if c == '"' {
         return i + 1
       } else if c == '\\' {
         i += 1
-        if i < len {
+        if cur.at(i) >= 0 {
           i += 1
         }
       } else {
@@ -92,8 +83,12 @@ fn read_attr_value(src : StringView, pos : Int32) -> Int32 {
     i
   } else if q == '\'' {
     let mut i = pos + 1
-    while i < len {
-      if src[i] == '\'' {
+    while true {
+      let c = cur.at(i)
+      if c < 0 {
+        break
+      }
+      if c == '\'' {
         return i + 1
       }
       i += 1
@@ -105,36 +100,36 @@ fn read_attr_value(src : StringView, pos : Int32) -> Int32 {
 }
 
 ///|
-fn read_open_tag_body(src : StringView, pos : Int32) -> (String, Int32) {
-  let len = src.length()
-  let mut i = skip_ws(src, pos)
-  let (name, next_i) = read_tag_name(src, i)
+fn read_open_tag_body(cur : @loom.LexCursor, pos : Int32) -> (String, Int32) {
+  let mut i = skip_ws(cur, pos)
+  let (name, next_i) = read_tag_name(cur, i)
   i = next_i
   let mut done = false
-  while !done && i < len {
-    i = skip_ws(src, i)
-    if i >= len {
+  while !done {
+    i = skip_ws(cur, i)
+    let raw = cur.at(i)
+    if raw < 0 {
       break
     }
-    let ch = src[i]
+    let ch = raw.to_uint16()
     if ch == '>' {
       i += 1
       done = true
     } else if ch == '/' {
       i += 1
-      if i < len && src[i] == '>' {
+      if cur.at(i) == '>' {
         i += 1
         done = true
       }
     } else if is_tag_name_cu(ch) {
-      let (_, after_attr) = read_tag_name(src, i)
-      i = skip_ws(src, after_attr)
-      if i < len && src[i] == '=' {
-        i = skip_ws(src, i + 1)
-        i = read_attr_value(src, i)
+      let (_, after_attr) = read_tag_name(cur, i)
+      i = skip_ws(cur, after_attr)
+      if cur.at(i) == '=' {
+        i = skip_ws(cur, i + 1)
+        i = read_attr_value(cur, i)
       }
     } else if ch == '"' || ch == '\'' {
-      i = read_attr_value(src, i)
+      i = read_attr_value(cur, i)
     } else {
       done = true
     }
@@ -143,55 +138,58 @@ fn read_open_tag_body(src : StringView, pos : Int32) -> (String, Int32) {
 }
 
 ///|
-fn read_close_tag_body(src : StringView, pos : Int32) -> (String, Int32) {
-  let len = src.length()
-  let mut i = skip_ws(src, pos)
-  let (name, next_i) = read_tag_name(src, i)
-  i = skip_ws(src, next_i)
-  if i < len && src[i] == '>' {
+fn read_close_tag_body(cur : @loom.LexCursor, pos : Int32) -> (String, Int32) {
+  let mut i = skip_ws(cur, pos)
+  let (name, next_i) = read_tag_name(cur, i)
+  i = skip_ws(cur, next_i)
+  if cur.at(i) == '>' {
     i += 1
   }
   (name, i)
 }
 
 ///|
-fn html_step_normal(src : StringView) -> @loom.LexStep[@token.Token] {
-  let len = src.length()
-  if len == 0 {
+fn html_step_normal(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
+  let raw = cur.at(0)
+  if raw < 0 {
     return Done
   }
-  let ch = src[0]
+  let ch = raw.to_uint16()
   if is_whitespace_code_unit(ch) {
-    return Token(@token.Whitespace, len=skip_ws(src, 1))
+    return Token(@token.Whitespace, len=skip_ws(cur, 1))
   }
   if ch == '<' {
-    if starts_with_at(src, 0, "</") {
-      let (name, end) = read_close_tag_body(src, 2)
+    if cur.starts_with("</") {
+      let (name, end) = read_close_tag_body(cur, 2)
       return Token(@token.CloseTag(name), len=end)
-    } else if starts_with_at(src, 0, "<!--") {
-      let mut i = 4
-      while i < len {
-        if starts_with_at(src, i, "-->") {
+    } else if cur.starts_with("<!--") {
+      let mut i : Int32 = 4
+      while cur.at(i) >= 0 {
+        if starts_with_at(cur, i, "-->") {
           i += 3
           break
         }
         i += 1
       }
       return Token(@token.Comment, len=i)
-    } else if starts_with_at(src, 0, "<![CDATA[") {
-      let mut i = 9
-      while i < len {
-        if starts_with_at(src, i, "]]>") {
+    } else if cur.starts_with("<![CDATA[") {
+      let mut i : Int32 = 9
+      while cur.at(i) >= 0 {
+        if starts_with_at(cur, i, "]]>") {
           i += 3
           break
         }
         i += 1
       }
       return Token(@token.CData, len=i)
-    } else if starts_with_at(src, 0, "<!") {
-      let mut i = 2
-      while i < len {
-        if src[i] == '>' {
+    } else if cur.starts_with("<!") {
+      let mut i : Int32 = 2
+      while true {
+        let c = cur.at(i)
+        if c < 0 {
+          break
+        }
+        if c == '>' {
           i += 1
           break
         }
@@ -199,7 +197,7 @@ fn html_step_normal(src : StringView) -> @loom.LexStep[@token.Token] {
       }
       return Token(@token.Doctype, len=i)
     } else {
-      let (tag_name, end) = read_open_tag_body(src, 1)
+      let (tag_name, end) = read_open_tag_body(cur, 1)
       return Token(@token.OpenTag(tag_name), len=end)
     }
   }
@@ -207,13 +205,10 @@ fn html_step_normal(src : StringView) -> @loom.LexStep[@token.Token] {
     return Token(@token.Eq, len=1)
   }
   if ch == '"' || ch == '\'' {
-    let end = read_attr_value(src, 0)
+    let end = read_attr_value(cur, 0)
     return Token(@token.StringLit, len=end)
   }
-  let mut i = 1
-  while i < len && src[i] != '<' {
-    i += 1
-  }
+  let i = cur.skip_while(1, c => c != '<')
   Token(@token.Text, len=i)
 }
 
@@ -226,17 +221,21 @@ priv enum HtmlLexMode {
 }
 
 ///|
-fn matches_raw_text_close(src : StringView, pos : Int32, tag : String) -> Bool {
-  let len = src.length()
+fn matches_raw_text_close(
+  cur : @loom.LexCursor,
+  pos : Int32,
+  tag : String,
+) -> Bool {
   let tlen = tag.length()
-  if pos + 2 + tlen > len {
+  if cur.at(pos) != '<' || cur.at(pos + 1) != '/' {
     return false
   }
-  if src[pos] != '<' || src[pos + 1] != '/' {
-    return false
-  }
-  for i = 0; i < tlen; i = i + 1 {
-    let c = src[pos + 2 + i]
+  for i in 0..<tlen {
+    let raw = cur.at(pos + 2 + i)
+    if raw < 0 {
+      return false
+    }
+    let c = raw.to_uint16()
     let lower = if c >= 'A' && c <= 'Z' {
       (c.to_int() + 32).to_uint16()
     } else {
@@ -246,31 +245,34 @@ fn matches_raw_text_close(src : StringView, pos : Int32, tag : String) -> Bool {
       return false
     }
   }
-  let after = pos + 2 + tlen
-  after >= len || !is_tag_name_cu(src[after])
+  let after = cur.at(pos + 2 + tlen)
+  after < 0 || !is_tag_name_cu(after.to_uint16())
 }
 
 ///|
-fn find_raw_text_close(src : StringView, tag : String) -> Int32 {
-  let len = src.length()
-  let mut i = 0
-  while i < len {
-    if src[i] == '<' && matches_raw_text_close(src, i, tag) {
+fn find_raw_text_close(cur : @loom.LexCursor, tag : String) -> Int32 {
+  let mut i : Int32 = 0
+  while true {
+    let c = cur.at(i)
+    if c < 0 {
+      return i
+    }
+    if c == '<' && matches_raw_text_close(cur, i, tag) {
       return i
     }
     i += 1
   }
-  len
+  i
 }
 
 ///|
 fn html_mode_lex_step(
-  src : StringView,
+  cur : @loom.LexCursor,
   mode : HtmlLexMode,
 ) -> (@loom.LexStep[@token.Token], HtmlLexMode) {
   match mode {
     Normal => {
-      let step = html_step_normal(src)
+      let step = html_step_normal(cur)
       let next_mode = match step {
         Token(@token.OpenTag(name), ..) =>
           match @syntax.classify_element(name) {
@@ -283,12 +285,12 @@ fn html_mode_lex_step(
       (step, next_mode)
     }
     RawText(tag) => {
-      let close_at = find_raw_text_close(src, tag)
+      let close_at = find_raw_text_close(cur, tag)
       if close_at > 0 {
         (Token(@token.RawText, len=close_at), Normal)
       } else {
         // Empty content (e.g. `<script></script>`) — re-dispatch in Normal mode.
-        html_mode_lex_step(src, Normal)
+        html_mode_lex_step(cur, Normal)
       }
     }
   }

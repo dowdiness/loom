@@ -17,8 +17,31 @@ fn payload_lexer_input() -> String {
 
 ///|
 fn payload_lexer() -> @loom.Lexer[@payload.Token] {
-  @loom.Lexer::Stateless(fn(src : StringView) {
-    @payload.step_lex(src.data(), src.start_offset())
+  @loom.Lexer::Batch(fn(source, _source_id) {
+    let tokens : Array[@loom.TokenInfo[@payload.Token]] = []
+    let mut pos : Int32 = 0
+    let total = source.length()
+    while pos < total {
+      match @payload.step_lex(source, pos) {
+        @loom.LexStep::Token(tok, len~) => {
+          tokens.push(@loom.TokenInfo(tok, len~))
+          pos += len
+        }
+        @loom.LexStep::Invalid(offset~, len~, ..) => {
+          let step_len = offset + len
+          tokens.push(@loom.TokenInfo(@loom.TokenKinds::error(), len=step_len))
+          pos += step_len
+        }
+        @loom.LexStep::Incomplete(..) => {
+          tokens.push(
+            @loom.TokenInfo(@loom.TokenKinds::error(), len=total - pos),
+          )
+          pos = total
+        }
+        @loom.LexStep::Done => break
+      }
+    }
+    @loom.LexResult(tokens[:])
   })
 }
 

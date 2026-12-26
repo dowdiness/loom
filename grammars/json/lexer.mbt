@@ -1,4 +1,4 @@
-// Stateless StringView step lexer for RFC 8259 JSON tokens.
+// Stateless LexCursor step lexer for RFC 8259 JSON tokens.
 
 ///|
 fn is_digit_cu(cu : UInt16) -> Bool {
@@ -18,49 +18,43 @@ fn is_ws_cu(cu : UInt16) -> Bool {
 }
 
 ///|
-fn next_cu_len(view : StringView, pos : Int32) -> Int32 {
-  if pos >= view.length() {
-    return 0
-  }
-  let cu = view[pos]
-  if cu >= 0xD800 && cu <= 0xDBFF && pos + 1 < view.length() {
-    let next = view[pos + 1]
-    if next >= 0xDC00 && next <= 0xDFFF {
-      return 2
+fn lex_string(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
+  let mut i : Int32 = 1 // skip opening '"'
+  while true {
+    let raw = cur.at(i)
+    if raw < 0 {
+      break
     }
-  }
-  1
-}
-
-///|
-fn lex_string(view : StringView) -> @loom.LexStep[Token] {
-  let len = view.length()
-  let mut i = 1 // skip opening '"'
-  while i < len {
-    let cu = view[i]
+    let cu = raw.to_uint16()
     if cu == '"' {
       return @loom.LexStep::Token(StringLit, len=i + 1)
     }
     if cu == '\\' {
       let esc_start = i
       i = i + 1
-      if i >= len {
+      let esc_raw = cur.at(i)
+      if esc_raw < 0 {
         return @loom.LexStep::Invalid(
           offset=0,
           len=i,
           message="unterminated string",
         )
       }
-      let esc = view[i]
+      let esc = esc_raw.to_uint16()
       if esc == 'u' {
         i = i + 1
-        let mut hex = 0
-        while hex < 4 && i < len && is_hex_cu(view[i]) {
-          i = i + 1
-          hex = hex + 1
+        let mut hex : Int32 = 0
+        while hex < 4 {
+          let h = cur.at(i)
+          if h >= 0 && is_hex_cu(h.to_uint16()) {
+            i = i + 1
+            hex = hex + 1
+          } else {
+            break
+          }
         }
         if hex != 4 {
-          let err_end = i + next_cu_len(view, i)
+          let err_end = i + cur.next_cu_len(i)
           return @loom.LexStep::Invalid(
             offset=esc_start,
             len=err_end - esc_start,
@@ -77,7 +71,7 @@ fn lex_string(view : StringView) -> @loom.LexStep[Token] {
         esc == 't' {
         i = i + 1
       } else {
-        let step = next_cu_len(view, i)
+        let step = cur.next_cu_len(i)
         return @loom.LexStep::Invalid(
           offset=esc_start,
           len=1 + step,
@@ -90,44 +84,44 @@ fn lex_string(view : StringView) -> @loom.LexStep[Token] {
         len=1,
         message="Invalid control character in string",
       )
+    } else if cu >= 0xD800 && cu <= 0xDBFF {
+      i = i + cur.next_cu_len(i)
     } else {
-      i = i + next_cu_len(view, i)
+      i = i + 1
     }
   }
-  @loom.LexStep::Invalid(offset=0, len~, message="unterminated string")
+  @loom.LexStep::Invalid(offset=0, len=i, message="unterminated string")
 }
 
 ///|
-fn lex_number(view : StringView) -> @loom.LexStep[Token] {
-  let len = view.length()
-  let mut i = 0
-  if i < len && view[i] == '-' {
+fn lex_number(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
+  let mut i : Int32 = 0
+  if cur.at(i) == '-' {
     i = i + 1
   }
-  if i < len && view[i] == '0' {
+  let c0 = cur.at(i)
+  if c0 == '0' {
     i = i + 1
-  } else if i < len && view[i] >= '1' && view[i] <= '9' {
-    i = i + 1
-    while i < len && is_digit_cu(view[i]) {
-      i = i + 1
+  } else if c0 >= '1' && c0 <= '9' {
+    i = cur.skip_while(i + 1, is_digit_cu)
+  }
+  if cur.at(i) == '.' {
+    let next = cur.at(i + 1)
+    if next >= 0 && is_digit_cu(next.to_uint16()) {
+      i = cur.skip_while(i + 2, is_digit_cu)
     }
   }
-  if i < len && view[i] == '.' && i + 1 < len && is_digit_cu(view[i + 1]) {
-    i = i + 1
-    while i < len && is_digit_cu(view[i]) {
-      i = i + 1
-    }
-  }
-  if i < len && (view[i] == 'e' || view[i] == 'E') {
+  let exp = cur.at(i)
+  if exp == 'e' || exp == 'E' {
     let saved = i
     i = i + 1
-    if i < len && (view[i] == '+' || view[i] == '-') {
+    let sign = cur.at(i)
+    if sign == '+' || sign == '-' {
       i = i + 1
     }
-    if i < len && is_digit_cu(view[i]) {
-      while i < len && is_digit_cu(view[i]) {
-        i = i + 1
-      }
+    let d = cur.at(i)
+    if d >= 0 && is_digit_cu(d.to_uint16()) {
+      i = cur.skip_while(i + 1, is_digit_cu)
     } else {
       i = saved
     }
@@ -137,11 +131,12 @@ fn lex_number(view : StringView) -> @loom.LexStep[Token] {
 
 ///|
 /// Stateless step lexer for JSON tokens.
-pub fn json_step_lexer(view : StringView) -> @loom.LexStep[Token] {
-  if view.length() == 0 {
+pub fn json_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
+  let raw = cur.at(0)
+  if raw < 0 {
     return @loom.LexStep::Done
   }
-  let cu = view[0]
+  let cu = raw.to_uint16()
   if cu == '{' {
     return @loom.LexStep::Token(LBrace, len=1)
   }
@@ -161,18 +156,15 @@ pub fn json_step_lexer(view : StringView) -> @loom.LexStep[Token] {
     return @loom.LexStep::Token(Comma, len=1)
   }
   if is_ws_cu(cu) {
-    let mut i = 1
-    while i < view.length() && is_ws_cu(view[i]) {
-      i = i + 1
-    }
-    return @loom.LexStep::Token(Whitespace, len=i)
+    return @loom.LexStep::Token(Whitespace, len=cur.skip_while(1, is_ws_cu))
   }
   if cu == '"' {
-    return lex_string(view)
+    return lex_string(cur)
   }
   if cu == '-' {
-    if view.length() > 1 && is_digit_cu(view[1]) {
-      return lex_number(view)
+    let next = cur.at(1)
+    if next >= 0 && is_digit_cu(next.to_uint16()) {
+      return lex_number(cur)
     }
     return @loom.LexStep::Invalid(
       offset=0,
@@ -181,25 +173,24 @@ pub fn json_step_lexer(view : StringView) -> @loom.LexStep[Token] {
     )
   }
   if is_digit_cu(cu) {
-    return lex_number(view)
+    return lex_number(cur)
   }
-  match view {
-    [.. "true", ..] => @loom.LexStep::Token(True, len=4)
-    [.. "false", ..] => @loom.LexStep::Token(False, len=5)
-    [.. "null", ..] => @loom.LexStep::Token(Null, len=4)
-    [ch, ..] =>
-      @loom.LexStep::Invalid(
-        offset=0,
-        len=next_cu_len(view, 0),
-        message="Unexpected character: \{ch.to_string()}",
-      )
-    _ =>
-      @loom.LexStep::Invalid(
-        offset=0,
-        len=next_cu_len(view, 0),
-        message="Invalid character",
-      )
+  if cu == 't' && cur.starts_with("true") {
+    return @loom.LexStep::Token(True, len=4)
   }
+  if cu == 'f' && cur.starts_with("false") {
+    return @loom.LexStep::Token(False, len=5)
+  }
+  if cu == 'n' && cur.starts_with("null") {
+    return @loom.LexStep::Token(Null, len=4)
+  }
+  let width = cur.next_cu_len(0)
+  let text = cur.slice(0, width)
+  @loom.LexStep::Invalid(
+    offset=0,
+    len=width,
+    message="Unexpected character: " + text.to_owned(),
+  )
 }
 
 ///|

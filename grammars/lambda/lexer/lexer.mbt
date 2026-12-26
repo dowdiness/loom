@@ -32,27 +32,26 @@ fn is_horizontal_ws_cu(cu : UInt16) -> Bool {
 
 ///|
 /// Stateless step lexer for the lambda grammar (newlines as separate tokens).
-pub fn lambda_step_lexer(input : StringView) -> @loom.LexStep[@token.Token] {
-  let len = input.length()
-  if len == 0 {
+pub fn lambda_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
+  let raw = cur.at(0)
+  if raw < 0 {
     return @loom.LexStep::Done
   }
-  let cu = input[0]
+  let cu = raw.to_uint16()
   if cu == '\n' {
     return @loom.LexStep::Token(@token.Newline, len=1)
   }
   if cu == '\r' {
-    if len >= 2 && input[1] == '\n' {
+    if cur.at(1) == '\n' {
       return @loom.LexStep::Token(@token.Newline, len=2)
     }
     return @loom.LexStep::Token(@token.Newline, len=1)
   }
   if is_horizontal_ws_cu(cu) {
-    let mut i : Int32 = 1
-    while i < len && is_horizontal_ws_cu(input[i]) {
-      i = i + 1
-    }
-    return @loom.LexStep::Token(@token.Whitespace, len=i)
+    return @loom.LexStep::Token(
+      @token.Whitespace,
+      len=cur.skip_while(1, is_horizontal_ws_cu),
+    )
   }
   if cu == 'λ' || cu == '\\' {
     return @loom.LexStep::Token(@token.Lambda, len=1)
@@ -70,13 +69,13 @@ pub fn lambda_step_lexer(input : StringView) -> @loom.LexStep[@token.Token] {
     return @loom.LexStep::Token(@token.Plus, len=1)
   }
   if cu == '-' {
-    if len >= 2 && input[1] == '>' {
+    if cur.at(1) == '>' {
       return @loom.LexStep::Token(@token.Arrow, len=2)
     }
     return @loom.LexStep::Token(@token.Minus, len=1)
   }
   if cu == '=' {
-    if len >= 2 && input[1] == '>' {
+    if cur.at(1) == '>' {
       return @loom.LexStep::Token(@token.FatArrow, len=2)
     }
     return @loom.LexStep::Token(@token.Eq, len=1)
@@ -100,11 +99,8 @@ pub fn lambda_step_lexer(input : StringView) -> @loom.LexStep[@token.Token] {
     return @loom.LexStep::Token(@token.Hole, len=1)
   }
   if is_alphabet_cu(cu) {
-    let mut i : Int32 = 1
-    while i < len && is_identifier_cu(input[i]) {
-      i = i + 1
-    }
-    let text = input[:i]
+    let i = cur.skip_while(1, is_identifier_cu)
+    let text = cur.slice(0, i)
     let token = match text {
       "if" => @token.Token::If
       "then" => @token.Token::Then
@@ -116,21 +112,16 @@ pub fn lambda_step_lexer(input : StringView) -> @loom.LexStep[@token.Token] {
     return @loom.LexStep::Token(token, len=i)
   }
   if is_numeric_cu(cu) {
-    let mut i : Int32 = 1
-    while i < len && is_numeric_cu(input[i]) {
-      i = i + 1
-    }
-    return @loom.LexStep::Token(@token.Integer, len=i)
+    return @loom.LexStep::Token(
+      @token.Integer,
+      len=cur.skip_while(1, is_numeric_cu),
+    )
   }
-  let width : Int32 = if cu >= 0xD800 && cu <= 0xDBFF && len >= 2 {
-    2
-  } else {
-    1
-  }
+  let width = cur.next_cu_len(0)
   @loom.LexStep::Invalid(
     offset=0,
     len=width,
-    message="unexpected character: " + input[:width].to_owned(),
+    message="unexpected character: " + cur.slice(0, width).to_owned(),
   )
 }
 
@@ -150,7 +141,7 @@ pub fn tokenize(
   let mut pos : Int32 = 0
   let len = input.length()
   while pos < len {
-    match lambda_step_lexer(input[pos:]) {
+    match lambda_step_lexer(@loom.LexCursor(input, base=pos)) {
       @loom.LexStep::Token(tok, len=tlen) => {
         tokens.push(@loom.TokenInfo(tok, len=tlen))
         pos = pos + tlen

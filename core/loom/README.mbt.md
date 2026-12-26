@@ -117,28 +117,27 @@ fn token_kind(tok : Token) -> SyntaxKind {
 }
 ```
 
-**2. Lexer.** Scan one token at a time from the remaining `StringView`:
+**2. Lexer.** Scan one token at a time from `@loom.LexCursor` (which automatically tracks lookahead for incremental re-lexing):
 
 ```mbt check
 ///|
-fn scan_digits(view : StringView) -> Int32 {
-  for rest = view, len = 0 {
-    match rest {
-      ['0'..<='9', .. tail] => continue tail, len + 1
-      _ => break len
-    }
+fn lex_step(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
+  let raw = cur.at(0)
+  if raw < 0 {
+    return @loom.LexStep::Done
   }
-}
-
-///|
-fn lex_step(view : StringView) -> @loom.LexStep[Token] {
-  match view {
-    [' ', ..] => @loom.LexStep::Token(Whitespace, len=1)
-    ['+', ..] => @loom.LexStep::Token(Plus, len=1)
-    ['0'..<='9', ..] => @loom.LexStep::Token(Number, len=scan_digits(view))
-    [] => @loom.LexStep::Done
-    _ => @loom.LexStep::Invalid(offset=0, len=1, message="unexpected character")
+  let c = raw.to_uint16()
+  if c == ' ' {
+    return @loom.LexStep::Token(Whitespace, len=1)
   }
+  if c == '+' {
+    return @loom.LexStep::Token(Plus, len=1)
+  }
+  if c >= '0' && c <= '9' {
+    let len = cur.skip_while(1, ch => ch >= '0' && ch <= '9')
+    return @loom.LexStep::Token(Number, len~)
+  }
+  @loom.LexStep::Invalid(offset=0, len=1, message="unexpected character")
 }
 ```
 

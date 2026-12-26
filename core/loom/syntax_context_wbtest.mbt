@@ -285,18 +285,16 @@ test "property: SyntaxContext::lookahead restores depth and position on nested B
 }
 
 ///|
-fn wbtest_step_word(view : StringView) -> LexStep[LookaheadTestTok] {
-  match view {
-    [] => Done
-    [' ', ..] => Token(Space, len=1)
-    _ => {
-      let mut len = 1
-      while len < view.length() && view.code_unit_at(len) != ' ' {
-        len += 1
-      }
-      Token(Ident, len~)
-    }
+fn wbtest_step_word(cur : LexCursor) -> LexStep[LookaheadTestTok] {
+  let raw = cur.at(0)
+  if raw < 0 {
+    return Done
   }
+  if raw == ' ' {
+    return Token(Space, len=1)
+  }
+  let len = cur.skip_while(1, ch => ch != ' ')
+  Token(Ident, len~)
 }
 
 ///|
@@ -561,8 +559,8 @@ test "max_depth rejects reuse only when current depth + reach exceeds limit" {
 ///|
 test "property: StatefulLexer in-place splice matches full lex across arbitrary edit sequences" {
   let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
-    StatefulLexer(initial_mode=0, step=fn(view, mode) {
-      (wbtest_step_word(view), mode)
+    StatefulLexer(initial_mode=0, step=fn(cur, mode) {
+      (wbtest_step_word(cur), mode)
     }),
   )
   let source_id = @diagnostic.SourceId("splice-test")
@@ -607,7 +605,7 @@ test "property: StatefulLexer::chunked keeps prefix chunk non-resumable and resu
               let mut pos = start
               let mut emitted = 0
               while pos < total && emitted < 2 {
-                match wbtest_step_word(data[pos:]) {
+                match wbtest_step_word(LexCursor(data, base=pos)) {
                   Token(tok, len~) => {
                     emit.token(tok, len~)
                     pos += len
@@ -618,7 +616,7 @@ test "property: StatefulLexer::chunked keeps prefix chunk non-resumable and resu
               }
               1
             } else {
-              match wbtest_step_word(view) {
+              match wbtest_step_word(LexCursor(view.to_owned())) {
                 Token(tok, len~) => emit.token(tok, len~)
                 _ => ()
               }

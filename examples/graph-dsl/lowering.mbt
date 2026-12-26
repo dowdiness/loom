@@ -65,7 +65,7 @@ fn lexes_as_single_token(text : String, expected : Token) -> Bool {
   if text.length() == 0 {
     return false
   }
-  match graph_step_lexer(text[:]) {
+  match graph_step_lexer(@loom.LexCursor(text)) {
     Token(tok, len~) if tok == expected && len == text.length() => true
     _ => false
   }
