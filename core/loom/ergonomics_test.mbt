@@ -538,3 +538,41 @@ test "at, eat, and expect support immediately=true without skipping trivia" {
   assert_eq(snap.diagnostics.length(), 1)
   assert_eq(snap.syntax.text(), " ab c")
 }
+
+///|
+test "expect(Eof) succeeds at EOF and respects immediately=true for trailing trivia" {
+  let make_lang = fn(
+    immediately : Bool,
+  ) -> @loom.Language[PayloadTriviaTok, PayloadTriviaKind] {
+    @loom.Language(
+      lexer=@loom.Lexer::Stateless(view => {
+        if view.is_empty() {
+          Done
+        } else if view[0] == ' ' {
+          Token(PayloadTriviaTok::Comment(" "), len=1)
+        } else {
+          Token(PayloadTriviaTok::Word, len=1)
+        }
+      }),
+      token_kind=fn(tok) {
+        match tok {
+          Comment(_) => PayloadTriviaKind::CommentTok
+          Word => PayloadTriviaKind::WordTok
+          Eof => PayloadTriviaKind::Root
+          Err => PayloadTriviaKind::ErrorNode
+        }
+      },
+      parse=fn(ctx) {
+        ctx.expect(PayloadTriviaTok::Word)
+        ctx.expect(PayloadTriviaTok::Eof, immediately~)
+      },
+    )
+  }
+  let normal = make_lang(false)
+  assert_true(normal.parse_once("a").diagnostics.is_empty())
+  assert_true(normal.parse_once("a ").diagnostics.is_empty())
+  assert_eq(normal.parse_once("ab").diagnostics.length(), 1)
+  let strict = make_lang(true)
+  assert_true(strict.parse_once("a").diagnostics.is_empty())
+  assert_eq(strict.parse_once("a ").diagnostics.length(), 1)
+}

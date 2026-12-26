@@ -724,6 +724,12 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(
   kind? : K,
   immediately~ : Bool = false,
 ) -> Unit {
+  if token == T::eof() && self.at(token, immediately~) {
+    if !immediately {
+      self.flush_leading_trivia()
+    }
+    return
+  }
   if !self.eat(token, kind?, immediately~) {
     self.error_expected(Show::to_string(token))
   }

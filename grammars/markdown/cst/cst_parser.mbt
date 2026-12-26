@@ -316,7 +316,7 @@ fn parse_over_indented_html_paragraph(ctx : Ctx) -> Unit {
     while ctx.peek() is Newline {
       ctx.bump(kind=@syntax.NewlineToken)
       match ctx.peek() {
-        HtmlText(_) => ctx.bump()
+        HtmlText(_) => ctx.bump(kind=@syntax.TextToken)
         _ => break
       }
     }
