@@ -76,7 +76,7 @@ fn expect_token(
   expected : @token.Token,
   kind : @syntax.SyntaxKind,
 ) -> Unit {
-  if !ctx.eat(expected, as_=kind) {
+  if !ctx.eat(expected, kind~) {
     ctx.error_expected(expected.to_string())
     ctx.insert_empty(@syntax.ErrorToken)
   }
@@ -91,8 +91,8 @@ fn parse_decl(ctx : Ctx) -> Unit {
       expect_token(ctx, @token.Colon, @syntax.ColonToken)
       while true {
         match ctx.peek() {
-          @token.Ident => ctx.bump(@syntax.IdentToken)
-          @token.Number => ctx.bump(@syntax.NumberToken)
+          @token.Ident => ctx.bump()
+          @token.Number => ctx.bump()
           _ => break
         }
       }
@@ -122,7 +122,7 @@ fn parse_decls(ctx : Ctx) -> Unit {
 fn parse_rule(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(@syntax.Rule, () => {
-      ctx.bump(@syntax.IdentToken)
+      ctx.bump()
       expect_token(ctx, @token.LBrace, @syntax.LBraceToken)
       parse_decls(ctx)
       expect_token(ctx, @token.RBrace, @syntax.RBraceToken)

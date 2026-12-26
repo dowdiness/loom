@@ -20,8 +20,7 @@ fn parse_moonbit_root(ctx : Ctx) -> Unit {
 ///|
 fn consume_layout_tokens(ctx : Ctx) -> Unit {
   while !ctx.at_eof() && ctx.peek().is_layout_token() {
-    let token = ctx.peek()
-    ctx.bump(token.syntax_kind())
+    ctx.bump()
   }
 }
 
@@ -107,7 +106,7 @@ fn parse_source_item_header_tokens(ctx : Ctx, rule : ItemHeaderRule) -> Int32 {
   let prefix_depth = parse_source_item_prefixes(ctx)
   guard prefix_depth <= 0 else { return prefix_depth }
   if !ctx.at_eof() && (rule.is_keyword)(ctx.peek()) {
-    ctx.bump(ctx.peek().syntax_kind())
+    ctx.bump()
   }
   consume_header_tokens_until(ctx, rule.starts_body)
 }
@@ -117,11 +116,11 @@ fn parse_source_item_prefixes(ctx : Ctx) -> Int32 {
   while !ctx.at_eof() {
     let token = ctx.peek()
     if token.is_layout_token() {
-      ctx.bump(token.syntax_kind())
+      ctx.bump()
       continue
     }
     guard token.is_source_item_prefix() else { break }
-    ctx.bump(token.syntax_kind())
+    ctx.bump()
     let payload_depth = parse_source_item_prefix_payload(ctx, token)
     if payload_depth > 0 {
       return payload_depth
@@ -143,7 +142,7 @@ fn parse_source_item_prefix_payload(ctx : Ctx, prefix : MoonToken) -> Int32 {
     consume_balanced_header_group(ctx)
   } else {
     if !accepts_group && token.is_source_item_prefix_literal_payload() {
-      ctx.bump(token.syntax_kind())
+      ctx.bump()
     }
     0
   }
@@ -153,7 +152,7 @@ fn parse_source_item_prefix_payload(ctx : Ctx, prefix : MoonToken) -> Int32 {
 fn consume_balanced_header_group(ctx : Ctx) -> Int32 {
   for group_depth = 0; !ctx.at_eof(); {
     let token = ctx.peek()
-    ctx.bump(token.syntax_kind())
+    ctx.bump()
     let next_depth = token.next_group_depth(group_depth)
     if next_depth == 0 {
       break next_depth
@@ -175,7 +174,7 @@ fn consume_header_tokens_until(
       (token.is_item_delimiter() || starts_item_body(token, type_name_seen)) {
       break group_depth
     }
-    ctx.bump(token.syntax_kind())
+    ctx.bump()
     continue token.next_group_depth(group_depth),
       type_name_seen || (group_depth == 0 && token.is_type_header_name())
   } nobreak {
@@ -256,7 +255,7 @@ fn consume_source_item_tokens(ctx : Ctx) -> Int32 {
     let token = ctx.peek()
     if group_depth == 0 {
       if token.is_item_delimiter() {
-        ctx.bump(token.syntax_kind())
+        ctx.bump()
         break group_depth
       }
       match token {
@@ -291,7 +290,7 @@ fn consume_source_item_tokens(ctx : Ctx) -> Int32 {
           }
       }
     }
-    ctx.bump(token.syntax_kind())
+    ctx.bump()
     continue token.next_group_depth(group_depth)
   } nobreak {
     group_depth
@@ -320,7 +319,7 @@ fn parse_keyword_body_expr(
   keyword_token : MoonbitSyntaxKind,
 ) -> Unit {
   let _ = ctx.node(node_kind, fn() {
-    ctx.bump(keyword_token)
+    ctx.bump(kind=keyword_token)
     consume_until_body(ctx)
     if !ctx.at_eof() && is_lbrace(ctx.peek()) {
       ignore(parse_block_expr(ctx))
@@ -353,13 +352,13 @@ fn parse_for_expr(ctx : Ctx) -> Unit {
 /// Parse an `if cond { then } else { else }` expression.
 fn parse_if_expr(ctx : Ctx) -> Unit {
   let _ = ctx.node(IfExprNode, fn() {
-    ctx.bump(IfToken)
+    ctx.bump()
     consume_until_body(ctx)
     if !ctx.at_eof() && is_lbrace(ctx.peek()) {
       ignore(parse_block_expr(ctx))
     }
     if !ctx.at_eof() && ctx.peek() is Official(kind=TK_ELSE) {
-      ctx.bump(ElseToken)
+      ctx.bump()
       if !ctx.at_eof() && is_lbrace(ctx.peek()) {
         ignore(parse_block_expr(ctx))
       }
@@ -376,13 +375,13 @@ fn consume_until_body(ctx : Ctx) -> Unit {
       break
     }
     if token.is_layout_token() {
-      ctx.bump(token.syntax_kind())
+      ctx.bump()
       continue
     }
     if is_atom_start_token(token) {
       ignore(parse_bin_expr(ctx, 0))
     } else {
-      ctx.bump(token.syntax_kind())
+      ctx.bump()
     }
   }
 }
@@ -391,14 +390,14 @@ fn consume_until_body(ctx : Ctx) -> Unit {
 /// separated by `;` or NEWLINE (ASI).
 fn parse_block_expr(ctx : Ctx) -> Unit {
   let _ = ctx.node(BlockExprNode, fn() {
-    ctx.bump(LbraceToken)
+    ctx.bump()
     while !ctx.at_eof() {
       let token = ctx.peek()
       if is_rbrace(token) {
         break
       }
       if token.is_layout_token() || token.is_item_delimiter() {
-        ctx.bump(token.syntax_kind())
+        ctx.bump()
         continue
       }
       match token {
@@ -410,12 +409,12 @@ fn parse_block_expr(ctx : Ctx) -> Unit {
           if is_atom_start_token(token) {
             ignore(parse_bin_expr(ctx, 0))
           } else {
-            ctx.bump(token.syntax_kind())
+            ctx.bump()
           }
       }
     }
     if !ctx.at_eof() && is_rbrace(ctx.peek()) {
-      ctx.bump(RbraceToken)
+      ctx.bump()
     } else {
       ctx.error_at_current(
         "moonbit skeleton parser reached EOF with an unclosed block",
@@ -490,16 +489,16 @@ fn parse_atom_expr(ctx : Ctx) -> Unit {
   let token = ctx.peek()
   match token {
     Official(kind=TK_LPAREN) => {
-      ctx.bump(LparenToken)
+      ctx.bump()
       // Recursively parse the content as a binary expression
       parse_bin_expr(ctx, 0)
       if !ctx.at_eof() && ctx.peek() is Official(kind=TK_RPAREN) {
-        ctx.bump(RparenToken)
+        ctx.bump()
       }
     }
     _ =>
       // Non-special tokens and Whitespace/Error/EOF — emit normally
-      ctx.bump(token.syntax_kind())
+      ctx.bump()
   }
 }
 
@@ -522,7 +521,7 @@ fn parse_bin_expr_body(ctx : Ctx, min_prec : Int32) -> Unit {
       break
     }
     // Consume the operator
-    ctx.bump(token.syntax_kind())
+    ctx.bump()
     // Parse right-hand side with higher min precedence (left-assoc)
     parse_bin_expr(ctx, prec + 1)
   }

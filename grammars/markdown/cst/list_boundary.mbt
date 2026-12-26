@@ -54,7 +54,7 @@ fn current_list_kind(ctx : Ctx) -> ListKind? {
     OrderedListMarker(marker) => Some(Ordered(marker))
     Indentation(_) =>
       ctx.lookahead(() => {
-        ctx.bump(@syntax.IndentationToken)
+        ctx.bump()
         current_list_kind(ctx)
       })
     _ => None

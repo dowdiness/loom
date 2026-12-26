@@ -5,7 +5,7 @@ type Ctx = @loom.SyntaxContext[Token, SyntaxKind, Unit, Unit]
 
 ///|
 fn json_expect(ctx : Ctx, expected : Token, kind : SyntaxKind) -> Bool {
-  if ctx.eat(expected, as_=kind) {
+  if ctx.eat(expected, kind~) {
     true
   } else {
     ctx.error_expected(expected.to_string())
@@ -28,11 +28,11 @@ fn parse_value(ctx : Ctx) -> Unit {
   match ctx.peek() {
     LBrace => parse_object(ctx)
     LBracket => parse_array(ctx)
-    StringLit => ignore(ctx.node(StringValue, () => ctx.bump(StringToken)))
-    NumberLit => ignore(ctx.node(NumberValue, () => ctx.bump(NumberToken)))
-    True => ignore(ctx.node(BoolValue, () => ctx.bump(TrueKeyword)))
-    False => ignore(ctx.node(BoolValue, () => ctx.bump(FalseKeyword)))
-    Null => ignore(ctx.node(NullValue, () => ctx.bump(NullKeyword)))
+    StringLit => ignore(ctx.node(StringValue, () => ctx.bump()))
+    NumberLit => ignore(ctx.node(NumberValue, () => ctx.bump()))
+    True => ignore(ctx.node(BoolValue, () => ctx.bump()))
+    False => ignore(ctx.node(BoolValue, () => ctx.bump()))
+    Null => ignore(ctx.node(NullValue, () => ctx.bump()))
     _ => {
       ctx.error_expected("JSON value")
       if is_sync_point(ctx.peek()) || ctx.at_eof() {
@@ -52,11 +52,11 @@ fn parse_value(ctx : Ctx) -> Unit {
 fn parse_object(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(ObjectNode, () => {
-      ctx.bump(LBraceToken)
+      ctx.bump()
       if !ctx.at(RBrace) && !ctx.at_eof() {
         parse_member(ctx)
         while !ctx.at(RBrace) && !ctx.at_eof() {
-          if ctx.eat(Comma, as_=CommaToken) {
+          if ctx.eat(Comma) {
             if ctx.at(RBrace) || ctx.at_eof() {
               ctx.error_at_current("Trailing comma in object")
               ctx.insert_empty(ErrorToken)
@@ -82,11 +82,11 @@ fn parse_object(ctx : Ctx) -> Unit {
 fn parse_array(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(ArrayNode, () => {
-      ctx.bump(LBracketToken)
+      ctx.bump()
       if !ctx.at(RBracket) && !ctx.at_eof() {
         parse_value(ctx)
         while !ctx.at(RBracket) && !ctx.at_eof() {
-          if ctx.eat(Comma, as_=CommaToken) {
+          if ctx.eat(Comma) {
             if ctx.at(RBracket) || ctx.at_eof() {
               ctx.error_at_current("Trailing comma in array")
               ctx.insert_empty(ErrorToken)
@@ -112,7 +112,7 @@ fn parse_array(ctx : Ctx) -> Unit {
 fn parse_member(ctx : Ctx) -> Unit {
   ignore(
     ctx.node(MemberNode, () => {
-      if !ctx.eat(StringLit, as_=StringToken) {
+      if !ctx.eat(StringLit) {
         ctx.error_expected("string key")
         ctx.insert_empty(ErrorToken)
       }

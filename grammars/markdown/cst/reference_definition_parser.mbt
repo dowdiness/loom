@@ -16,7 +16,7 @@ fn current_reference_definition_scan(
             paragraph_ends = token is Newline &&
               decide_paragraph_continuation(ctx) is None
             texts.push(ctx.current_text())
-            ctx.bump(@syntax.TextToken)
+            ctx.bump(kind=@syntax.TextToken)
           }
         }
       }
@@ -86,7 +86,7 @@ fn parse_link_reference_definition(ctx : Ctx) -> Unit {
         guard consumed + token_length <= definition.end else {
           abort("reference-definition classifier ended inside a token")
         }
-        emit_current_token_with_actual_kind(ctx)
+        ctx.bump()
         consumed = consumed + token_length
       }
       guard consumed == definition.end else {
@@ -129,7 +129,7 @@ fn parse_invalid_reference_definition_angle_destination_paragraph(
     parse_indexed_inline_angles_in_literal_line(ctx)
     parse_indexed_inline_container(ctx, () => decide_paragraph_continuation(ctx))
     if at_line_break(ctx) {
-      ctx.bump(@syntax.NewlineToken)
+      ctx.bump(kind=@syntax.NewlineToken)
     }
   })
 }

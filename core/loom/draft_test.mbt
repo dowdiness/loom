@@ -164,15 +164,15 @@ fn parse_stmts(
     let _ = ctx.node(Stmt, () => {
       while !ctx.at_eof() && !ctx.at(Semi) {
         if ctx.at(Ident) {
-          ctx.bump(IdentTok)
+          ctx.bump()
         } else if ctx.at(Str) {
-          ctx.bump(StrTok)
+          ctx.bump()
         } else {
           ctx.bump_as_error()
         }
       }
       if ctx.at(Semi) {
-        ctx.bump(SemiTok)
+        ctx.bump()
       }
     })
   }

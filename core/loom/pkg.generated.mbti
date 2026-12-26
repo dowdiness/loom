@@ -127,22 +127,18 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(initial_mode~ : M, s
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(initial_mode~ : M, step~ : (StringView, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
 
 type SyntaxContext[T, K, S, N]
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(Self[T, K, S, N], T) -> Bool
+pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(Self[T, K, S, N], T, immediately? : Bool) -> Bool
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_eof(Self[T, K, S, N]) -> Bool
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_immediately(Self[T, K, S, N], T) -> Bool
-pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump(Self[T, K, S, N], K) -> Unit
+pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump(Self[T, K, S, N], kind? : K) -> Unit
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump_as_error(Self[T, K, S, N]) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump_while(Self[T, K, S, N], (T) -> Bool, as_~ : K) -> Unit
 pub fn[T, K, S, N] SyntaxContext::current_range(Self[T, K, S, N]) -> @diagnostic.TextRange
 pub fn[T, K, S, N] SyntaxContext::current_text(Self[T, K, S, N]) -> StringView
 pub fn[T, K, S, N] SyntaxContext::depth_exceeded(Self[T, K, S, N]) -> Bool
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::eat(Self[T, K, S, N], T, as_~ : K) -> Bool
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::eat(Self[T, K, S, N], T, kind? : K, immediately? : Bool) -> Bool
 pub fn[T, K, S, N] SyntaxContext::error_at(Self[T, K, S, N], @diagnostic.TextRange, String, code? : @diagnostic.DiagnosticCode) -> Unit
 pub fn[T, K, S, N] SyntaxContext::error_at_current(Self[T, K, S, N], String, code? : @diagnostic.DiagnosticCode) -> Unit
 pub fn[T, K, S, N] SyntaxContext::error_expected(Self[T, K, S, N], String, code? : @diagnostic.DiagnosticCode) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(Self[T, K, S, N], T, as_~ : K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_immediately(Self[T, K, S, N], T, as_~ : K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_or_recover(Self[T, K, S, N], T, as_~ : K) -> Unit raise Recover
+pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(Self[T, K, S, N], T, kind? : K, immediately? : Bool) -> Unit
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(Self[T, K, S, N], K) -> Unit
 pub fn[T, K, S, N, R] SyntaxContext::lookahead(Self[T, K, S, N], () -> R raise?) -> R raise?
 pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(Self[T, K, S, N], K, key? : N, () -> Unit raise?) -> CompletedMarker raise?

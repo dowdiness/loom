@@ -314,12 +314,7 @@ test "property: automatic lookahead tracking prevents false reuse when peeked to
     parse=fn(ctx) {
       if ctx.at(Let) {
         let _ = ctx.node(LetStmt, () => {
-          ctx
-          ..bump(KeywordTok)
-          ..expect(Ident, as_=IdentTok)
-          ..expect(Eq, as_=PunctTok)
-          ..expect(IntLit, as_=IntTok)
-          .expect(Semi, as_=PunctTok)
+          ctx..bump()..expect(Ident)..expect(Eq)..expect(IntLit).expect(Semi)
           if ctx.at(Let) {
             ctx.insert_empty(KeywordTok)
           }
@@ -453,22 +448,22 @@ test "property: SyntaxContext::wrap records reuse metadata for left-recursive no
       while !ctx.at_eof() {
         let mut lhs = ctx.node(BinaryExpr, () => {
           if ctx.at(Ident) {
-            ctx.bump(IdentTok)
+            ctx.bump()
           } else {
-            ctx.bump(IntTok)
+            ctx.bump()
           }
         })
         while ctx.at(Plus) {
           lhs = ctx.wrap(lhs, BinaryExpr, () => {
-            ctx.bump(PunctTok)
+            ctx.bump()
             if ctx.at(Ident) {
-              ctx.bump(IdentTok)
+              ctx.bump()
             } else {
-              ctx.bump(IntTok)
+              ctx.bump()
             }
           })
         }
-        ignore(ctx.eat(Semi, as_=PunctTok))
+        ignore(ctx.eat(Semi))
       }
     },
     reuse_threshold=4,
@@ -542,26 +537,22 @@ test "property: SyntaxContext::try_parse rolls back recorded_meta on Backtrack" 
     parse=fn(ctx) {
       while !ctx.at_eof() {
         let matched = ctx.try_parse(fn() raise @loom.Backtrack {
-          let _ = ctx.node(BlockStmt, () => {
-            if ctx.at(Ident) {
-              ctx.bump(IdentTok)
-            }
-          })
+          let _ = ctx.node(BlockStmt, () => if ctx.at(Ident) { ctx.bump() })
           if !ctx.at(Arrow) {
             raise @loom.Backtrack
           }
-          ctx.bump(PunctTok)
+          ctx.bump()
         })
         if matched is None {
           let _ = ctx.node(BinaryExpr, () => {
             if ctx.at(Ident) {
-              ctx.bump(IdentTok)
+              ctx.bump()
             } else {
               ctx.bump_as_error()
             }
           })
         }
-        ignore(ctx.eat(Semi, as_=PunctTok))
+        ignore(ctx.eat(Semi))
       }
     },
     reuse_threshold=2,
@@ -741,18 +732,18 @@ test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapp
         if ctx.at(Let) {
           ctx.insert_empty(KeywordTok)
           let inner = ctx.node(LetStmt, () => {
-            ctx.bump(KeywordTok)
-            ignore(ctx.eat(Ident, as_=IdentTok))
-            ignore(ctx.eat(Eq, as_=PunctTok))
-            ignore(ctx.eat(IntLit, as_=IntTok))
-            ignore(ctx.eat(Semi, as_=PunctTok))
+            ctx.bump()
+            ignore(ctx.eat(Ident))
+            ignore(ctx.eat(Eq))
+            ignore(ctx.eat(IntLit))
+            ignore(ctx.eat(Semi))
           })
           if ctx.at(Plus) {
             ignore(
               ctx.wrap(inner, BlockStmt, () => {
-                ctx.bump(PunctTok)
-                ignore(ctx.eat(IntLit, as_=IntTok))
-                ignore(ctx.eat(Semi, as_=PunctTok))
+                ctx.bump()
+                ignore(ctx.eat(IntLit))
+                ignore(ctx.eat(Semi))
               }),
             )
           }
@@ -841,16 +832,16 @@ test "property: incremental reuse matches full parse when diagnostics occur befo
       while !ctx.at_eof() {
         let mut lhs = ctx.node(BinaryExpr, () => {
           if ctx.at(Ident) {
-            ctx.bump(IdentTok)
+            ctx.bump()
           } else {
             ctx.bump_as_error()
           }
         })
         while ctx.at(Plus) || ctx.at(Ident) {
-          ctx.expect(Plus, as_=PunctTok)
-          lhs = ctx.wrap(lhs, BinaryExpr, () => ctx.expect(Ident, as_=IdentTok))
+          ctx.expect(Plus)
+          lhs = ctx.wrap(lhs, BinaryExpr, () => ctx.expect(Ident))
         }
-        ignore(ctx.eat(Semi, as_=PunctTok))
+        ignore(ctx.eat(Semi))
       }
     },
     reuse_threshold=4,
