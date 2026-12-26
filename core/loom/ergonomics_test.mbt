@@ -347,3 +347,128 @@ test "no trivia skips mapping even if Word and Eof would share a kind" {
   assert_eq(snap.syntax.text(), "abc")
   assert_eq(calls, 0)
 }
+
+///|
+test "Language::policy exposes SyntaxPolicy and detects bare error token via error_kinds" {
+  let lang : @loom.Language[MinimalTok, MinimalKind] = @loom.Language(
+    lexer=minimal_lexer,
+    token_kind=fn(_) { WordTok },
+    parse=fn(ctx) {
+      if !ctx.at_eof() {
+        ctx.insert_empty(ErrorNode)
+        ctx.bump(WordTok)
+      }
+    },
+  )
+  let policy = lang.policy()
+  assert_true(policy.trivia_kinds().is_empty())
+  assert_eq(policy.error_kinds(), [
+    @seam.ToRawKind::to_raw(MinimalKind::ErrorNode),
+  ])
+  assert_eq(policy.incomplete_kind(), None)
+
+  let snap = lang.parse_once("abc")
+  assert_eq(snap.syntax.policy(), policy)
+  assert_true(snap.syntax.contains_error())
+}
+
+///|
+enum PartialErrorKindsKind {
+  Root
+  ErrorNode
+  ErrorTok
+  WordTok
+}
+
+///|
+impl @seam.ToRawKind for PartialErrorKindsKind with fn to_raw(self) {
+  match self {
+    Root => @seam.RawKind(0)
+    ErrorNode => @seam.RawKind(1)
+    ErrorTok => @seam.RawKind(2)
+    WordTok => @seam.RawKind(3)
+  }
+}
+
+///|
+impl @loom.SyntaxKinds for PartialErrorKindsKind with fn root() {
+  Root
+}
+
+///|
+impl @loom.SyntaxKinds for PartialErrorKindsKind with fn error() {
+  ErrorNode
+}
+
+///|
+impl @loom.SyntaxKinds for PartialErrorKindsKind with fn error_kinds() {
+  [ErrorTok]
+}
+
+///|
+test "Language::policy always includes K::error() even when error_kinds() omits it" {
+  let lang : @loom.Language[MinimalTok, PartialErrorKindsKind] = @loom.Language(
+    lexer=minimal_lexer,
+    token_kind=fn(_) { WordTok },
+    parse=fn(ctx) { if !ctx.at_eof() { ctx.bump_as_error() } },
+  )
+  let policy = lang.policy()
+  assert_true(
+    policy.is_error(@seam.ToRawKind::to_raw(PartialErrorKindsKind::ErrorNode)),
+  )
+  assert_true(
+    policy.is_error(@seam.ToRawKind::to_raw(PartialErrorKindsKind::ErrorTok)),
+  )
+  let snap = lang.parse_once("abc")
+  assert_true(snap.syntax.contains_error())
+}
+
+///|
+test "incremental reuse excludes a bare secondary error token without diagnostics" {
+  let parsed : Array[String] = []
+  let lang : @loom.Language[MinimalTok, PartialErrorKindsKind] = @loom.Language(
+    lexer=@loom.Lexer::Stateless(view => {
+      if view.is_empty() {
+        Done
+      } else {
+        Token(Word, len=1)
+      }
+    }),
+    token_kind=fn(_) { WordTok },
+    reuse_threshold=0,
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        let _ = ctx.node(WordTok, () => {
+          let s = ctx.current_text().to_owned()
+          parsed.push(s)
+          if s == "b" {
+            ctx.bump(ErrorTok)
+          } else {
+            ctx.bump(WordTok)
+          }
+        })
+      }
+    },
+  )
+  let parser = @loom.Parser("abcdef", lang)
+  let before = parser.snapshot()
+  assert_true(before.diagnostics.is_empty())
+  assert_true(before.syntax.contains_error())
+  assert_eq(before.syntax.policy(), lang.policy())
+  assert_eq(parsed, ["a", "b", "c", "d", "e", "f"])
+  parsed.clear()
+  let edit = @text_change.ChangeSet::replace(
+    old_length=6,
+    start=5,
+    end=6,
+    text="z",
+  )
+  let after = parser.apply_changes(edit)
+  assert_eq(after.syntax.text(), "abcdez")
+  assert_true(after.diagnostics.is_empty())
+  assert_true(after.syntax.contains_error())
+  assert_true(after.reuse_count > 0)
+  assert_false(parsed.contains("a"))
+  assert_true(parsed.contains("b"))
+  assert_false(parsed.contains("c"))
+}

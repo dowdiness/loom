@@ -131,7 +131,7 @@ test "contains_error detects error node kind" {
   let error_node_kind = RawKind(21)
   let error_token_kind = RawKind(12)
   let policy = SyntaxPolicy(
-    error_kind=error_node_kind,
+    error_kinds=[error_node_kind],
     incomplete_kind=error_token_kind,
   )
   let err = CstNode(error_node_kind, [], policy~)
@@ -143,7 +143,7 @@ test "contains_error returns false for clean node" {
   let error_node_kind = RawKind(21)
   let error_token_kind = RawKind(12)
   let policy = SyntaxPolicy(
-    error_kind=error_node_kind,
+    error_kinds=[error_node_kind],
     incomplete_kind=error_token_kind,
   )
   let clean = CstNode(RawKind(22), [], policy~)

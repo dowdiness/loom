@@ -112,7 +112,10 @@ fn TreeSpec::policy(self : TreeSpec) -> SyntaxPolicy {
   let trivia = self.trivia_kinds.map(k => RawKind(k))
   SyntaxPolicy(
     trivia_kinds=trivia[:],
-    error_kind?=self.error_kind.map(k => RawKind(k)),
+    error_kinds=match self.error_kind {
+      Some(k) => [RawKind(k)]
+      None => []
+    },
     incomplete_kind?=self.incomplete_kind.map(k => RawKind(k)),
   )
 }
@@ -631,7 +634,10 @@ test "property: SyntaxPolicy normalizes trivia_kinds as a set independent of ord
       let p1 = spec.policy()
       let p2 = SyntaxPolicy(
         trivia_kinds=reversed[:],
-        error_kind?=spec.error_kind.map(k => RawKind(k)),
+        error_kinds=match spec.error_kind {
+          Some(k) => [RawKind(k)]
+          None => []
+        },
         incomplete_kind?=spec.incomplete_kind.map(k => RawKind(k)),
       )
       p1 == p2

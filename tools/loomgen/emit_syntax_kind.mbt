@@ -54,8 +54,7 @@ fn build_kind_entries(
           if existing_is_trivia != current_is_trivia ||
             existing_is_error != current_is_error {
             abort(
-              "conflicting IsTrivia/IsError classification for kind " +
-              kind_name,
+              "conflicting trivia/error classification for kind " + kind_name,
             )
           }
         }
@@ -139,37 +138,8 @@ fn emit_syntax_kind(
 
   let trivia_names = trivia_set.to_array()
   trivia_names.sort()
-  let trivia_self = if trivia_names.length() == 0 { "_self" } else { "self" }
-  b.write_string("///|\n")
-  b.write_string(
-    "pub impl @seam.IsTrivia for SyntaxKind with is_trivia(" +
-    trivia_self +
-    ") {\n",
-  )
-  if trivia_names.length() == 0 {
-    b.write_string("  false\n")
-  } else {
-    let parts = trivia_names.map(fn(n) { "self == " + n })
-    b.write_string("  " + parts.join(" || ") + "\n")
-  }
-  b.write_string("}\n\n")
-
   let error_names = error_set.to_array()
   error_names.sort()
-  let error_self = if error_names.length() == 0 { "_self" } else { "self" }
-  b.write_string("///|\n")
-  b.write_string(
-    "pub impl @seam.IsError for SyntaxKind with is_error(" +
-    error_self +
-    ") {\n",
-  )
-  if error_names.length() == 0 {
-    b.write_string("  false\n")
-  } else {
-    let parts = error_names.map(fn(n) { "self == " + n })
-    b.write_string("  " + parts.join(" || ") + "\n")
-  }
-  b.write_string("}\n")
 
   // @loom.SyntaxKinds (emitted when both a root node and an error kind exist)
   let syntax_error_name : String? = match error_node_name {
@@ -195,6 +165,20 @@ fn emit_syntax_kind(
       )
       b.write_string("  " + err_name + "\n")
       b.write_string("}\n")
+      let all_error_names : Array[String] = [err_name]
+      for name in error_names {
+        if name != err_name {
+          all_error_names.push(name)
+        }
+      }
+      if all_error_names.length() > 1 {
+        b.write_string("\n///|\n")
+        b.write_string(
+          "pub impl @loom.SyntaxKinds for SyntaxKind with error_kinds() {\n",
+        )
+        b.write_string("  [" + all_error_names.join(", ") + "]\n")
+        b.write_string("}\n")
+      }
       if trivia_names.length() > 0 {
         b.write_string("\n///|\n")
         b.write_string(
@@ -210,14 +194,6 @@ fn emit_syntax_kind(
   b.write_string("\n///|\n")
   b.write_string(
     "pub extend SyntaxKind with @dowdiness/seam.FromRawKind::{from_raw}\n\n",
-  )
-  b.write_string("///|\n")
-  b.write_string(
-    "pub extend SyntaxKind with @dowdiness/seam.IsError::{is_error}\n\n",
-  )
-  b.write_string("///|\n")
-  b.write_string(
-    "pub extend SyntaxKind with @dowdiness/seam.IsTrivia::{is_trivia}\n\n",
   )
   b.write_string("///|\n")
   b.write_string(

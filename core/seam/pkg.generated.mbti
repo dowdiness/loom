@@ -174,6 +174,7 @@ pub fn SyntaxNode::node_at(Self, Int32) -> Self?
 pub fn SyntaxNode::nodes_and_tokens(Self, include_trivia? : Bool) -> (Array[Self], Array[SyntaxToken])
 pub fn SyntaxNode::nth_child(Self, Int32) -> Self?
 pub fn SyntaxNode::parent(Self) -> Self?
+pub fn SyntaxNode::policy(Self) -> SyntaxPolicy
 pub fn[K : ToRawKind] SyntaxNode::query_children(Self, K) -> ElementQuery[Self]
 pub fn[K : ToRawKind] SyntaxNode::query_tokens(Self, K) -> ElementQuery[SyntaxToken]
 pub fn[K : ToRawKind] SyntaxNode::split_by(Self, K, include_trivia? : Bool) -> Array[ElementGroup]
@@ -191,13 +192,15 @@ pub impl Show for SyntaxNode
 pub impl @json.ToJson for SyntaxNode
 
 #derive(@debug.Debug)
-pub struct SyntaxPolicy {
-  trivia_kinds : ReadOnlyArray[RawKind]
-  error_kind : RawKind?
-  incomplete_kind : RawKind?
-  // private fields
-}
-pub fn SyntaxPolicy::SyntaxPolicy(trivia_kinds? : ArrayView[RawKind], error_kind? : RawKind, incomplete_kind? : RawKind) -> Self
+type SyntaxPolicy
+pub fn SyntaxPolicy::SyntaxPolicy(trivia_kinds? : ArrayView[RawKind], error_kinds? : ArrayView[RawKind], incomplete_kind? : RawKind) -> Self
+pub fn SyntaxPolicy::error_kinds(Self) -> ReadOnlyArray[RawKind]
+pub fn SyntaxPolicy::incomplete_kind(Self) -> RawKind?
+pub fn SyntaxPolicy::is_error(Self, RawKind) -> Bool
+pub fn SyntaxPolicy::is_error_or_incomplete(Self, RawKind) -> Bool
+pub fn SyntaxPolicy::is_incomplete(Self, RawKind) -> Bool
+pub fn SyntaxPolicy::is_trivia(Self, RawKind) -> Bool
+pub fn SyntaxPolicy::trivia_kinds(Self) -> ReadOnlyArray[RawKind]
 pub impl Default for SyntaxPolicy
 pub impl Eq for SyntaxPolicy
 
@@ -256,18 +259,6 @@ pub(open) trait AstView {
 
 pub(open) trait FromRawKind {
   fn from_raw(RawKind) -> Self
-}
-
-pub(open) trait IsEof {
-  fn is_eof(Self) -> Bool
-}
-
-pub(open) trait IsError {
-  fn is_error(Self) -> Bool
-}
-
-pub(open) trait IsTrivia {
-  fn is_trivia(Self) -> Bool
 }
 
 pub(open) trait SyntaxVisitor {

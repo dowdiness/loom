@@ -56,7 +56,7 @@ test "NodeInterner: nodes differing only in contains_error are distinct" {
   let ni = NodeInterner()
   // Same structure, different contains_error (built with vs without error_kind)
   let healthy = CstNode(RawKind(1), [])
-  let error_policy = SyntaxPolicy(error_kind=RawKind(1))
+  let error_policy = SyntaxPolicy(error_kinds=[RawKind(1)])
   let error_bearing = CstNode(RawKind(1), [], policy=error_policy)
   inspect(healthy.contains_error, content="false")
   inspect(error_bearing.contains_error, content="true")

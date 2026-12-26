@@ -2,7 +2,7 @@
 /// HTML token types used by the loom-generated parser pipeline.
 ///
 /// Variants are annotated with #loom.token metadata for loomgen code generation.
-/// Trait impls (Show, IsTrivia, IsEof, ToRawKind, FromRawKind) are generated
+/// Trait impls (Show, TokenKinds) are generated
 /// by loomgen into token_impls.g.mbt — do not hand-write them here.
 #derive(Eq, Debug)
 #loom.token

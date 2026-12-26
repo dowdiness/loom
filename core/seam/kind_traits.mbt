@@ -15,26 +15,6 @@ pub(open) trait FromRawKind {
 }
 
 ///|
-/// Classify a token or syntax-kind as trivia (whitespace, comments).
-/// Trivia is skipped during non-trivia token queries.
-pub(open) trait IsTrivia {
-  fn is_trivia(Self) -> Bool
-}
-
-///|
-/// Classify a token or syntax-kind as an error sentinel.
-pub(open) trait IsError {
-  fn is_error(Self) -> Bool
-}
-
-///|
-/// Classify a token as end-of-input.
-/// Implement this on the token type T used with LanguageSpec.
-pub(open) trait IsEof {
-  fn is_eof(Self) -> Bool
-}
-
-///|
 /// Marker trait for typed SyntaxNode view types.
 /// Every view type in your language package should implement this trait.
 pub(open) trait AstView {

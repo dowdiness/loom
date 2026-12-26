@@ -291,7 +291,7 @@ and [#642](https://github.com/dowdiness/loom/issues/642).
 
 **What is NOT emitted:** `--grammar-ir` emits only the `GrammarIr` value itself.
 It does not generate the `Token`/`SyntaxKind` enums, trait impls (`Show`,
-`IsTrivia`, `IsEof`, `ToRawKind`), `pkg.generated.mbti`, or `moon.pkg`.
+`ToRawKind`, `FromRawKind`, `SyntaxKinds`), `pkg.generated.mbti`, or `moon.pkg`.
 Consumers must hand-author those (or use loomgen's Phase 1/2 emitters for the
 same source annotations).
 

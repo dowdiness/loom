@@ -136,7 +136,7 @@ impl @seam.AstView for SampleView with fn syntax_node(self) {
 test "AstView provides default span, text, and error accessors" {
   let ws = @seam.RawKind(10)
   let err_kind = @seam.RawKind(11)
-  let policy = @seam.SyntaxPolicy(trivia_kinds=[ws], error_kind=err_kind)
+  let policy = @seam.SyntaxPolicy(trivia_kinds=[ws], error_kinds=[err_kind])
   let builder = @seam.TreeBuilder(SampleKind::Root, policy~)
   builder.node(SampleKind::Expr, () => {
     builder.token(ws, "  ")

@@ -114,16 +114,6 @@ pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {
 }
 
 ///|
-pub impl @seam.IsTrivia for SyntaxKind with fn is_trivia(self) {
-  self == WhitespaceToken
-}
-
-///|
-pub impl @seam.IsError for SyntaxKind with fn is_error(self) {
-  self == ErrorNode || self == ErrorToken
-}
-
-///|
 pub impl @loom.SyntaxKinds for SyntaxKind with fn root() {
   RootNode
 }
@@ -134,18 +124,17 @@ pub impl @loom.SyntaxKinds for SyntaxKind with fn error() {
 }
 
 ///|
+pub impl @loom.SyntaxKinds for SyntaxKind with fn error_kinds() {
+  [ErrorNode, ErrorToken]
+}
+
+///|
 pub impl @loom.SyntaxKinds for SyntaxKind with fn trivia_kinds() {
   [WhitespaceToken]
 }
 
 ///|
 pub extend SyntaxKind with @dowdiness/seam.FromRawKind::{from_raw}
-
-///|
-pub extend SyntaxKind with @dowdiness/seam.IsError::{is_error}
-
-///|
-pub extend SyntaxKind with @dowdiness/seam.IsTrivia::{is_trivia}
 
 ///|
 pub extend SyntaxKind with @dowdiness/seam.ToRawKind::{to_raw}

@@ -20,10 +20,9 @@ test "seam basic usage" {
   let whitespace = @seam.RawKind(3)
   let error_node = @seam.RawKind(4)
 
-  let policy = @seam.SyntaxPolicy(
-    trivia_kinds=[whitespace],
-    error_kind=error_node,
-  )
+  let policy = @seam.SyntaxPolicy(trivia_kinds=[whitespace], error_kinds=[
+    error_node,
+  ])
   let builder = @seam.TreeBuilder(root_kind, policy~)
   builder.node(expr_kind, () => builder.token(ident_kind, "x"))
 

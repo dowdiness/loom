@@ -129,10 +129,10 @@ fn ident_after_lead(
   for elem in node.elements() {
     match elem {
       @seam.SyntaxElement::Token(tok) => {
-        let k = @syntax.SyntaxKind::from_raw(tok.kind())
-        if k.is_trivia() {
+        if node.policy().is_trivia(tok.kind()) {
           continue
         }
+        let k = @syntax.SyntaxKind::from_raw(tok.kind())
         if seen_lead {
           if k == @syntax.IdentToken {
             return Some(tok)

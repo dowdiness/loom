@@ -1,19 +1,24 @@
 ///|
 test "SyntaxKind: WhitespaceToken is trivia" {
-  inspect(@syntax.WhitespaceToken.is_trivia(), content="true")
+  let trivia : ReadOnlyArray[@syntax.SyntaxKind] = @loom.SyntaxKinds::trivia_kinds()
+  inspect(trivia.contains(@syntax.WhitespaceToken), content="true")
 }
 
 ///|
 test "SyntaxKind: LambdaToken is not trivia" {
-  inspect(@syntax.LambdaToken.is_trivia(), content="false")
+  let trivia : ReadOnlyArray[@syntax.SyntaxKind] = @loom.SyntaxKinds::trivia_kinds()
+  inspect(trivia.contains(@syntax.LambdaToken), content="false")
 }
 
 ///|
-test "SyntaxKind: ErrorToken is error" {
-  inspect(@syntax.ErrorToken.is_error(), content="true")
+test "SyntaxKind: ErrorToken and ErrorNode are errors" {
+  let errors : ReadOnlyArray[@syntax.SyntaxKind] = @loom.SyntaxKinds::error_kinds()
+  inspect(errors.contains(@syntax.ErrorToken), content="true")
+  inspect(errors.contains(@syntax.ErrorNode), content="true")
 }
 
 ///|
 test "SyntaxKind: LambdaToken is not error" {
-  inspect(@syntax.LambdaToken.is_error(), content="false")
+  let errors : ReadOnlyArray[@syntax.SyntaxKind] = @loom.SyntaxKinds::error_kinds()
+  inspect(errors.contains(@syntax.LambdaToken), content="false")
 }

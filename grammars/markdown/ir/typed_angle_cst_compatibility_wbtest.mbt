@@ -2,7 +2,7 @@
 fn typed_angle_fixture_policy() -> @seam.SyntaxPolicy {
   @seam.SyntaxPolicy(
     trivia_kinds=[@syntax.ErrorToken.to_raw()],
-    error_kind=@syntax.ErrorNode.to_raw(),
+    error_kinds=[@syntax.ErrorNode.to_raw()],
     incomplete_kind=@syntax.ErrorNode.to_raw(),
   )
 }

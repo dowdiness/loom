@@ -81,6 +81,7 @@ pub(open) trait TokenKinds : Eq + Show {
 pub(open) trait SyntaxKinds : @seam.ToRawKind {
   fn root() -> Self
   fn error() -> Self
+  fn error_kinds() -> ReadOnlyArray[Self] = _  // defaults to [Self::error()]
   fn trivia_kinds() -> ReadOnlyArray[Self] = _ // defaults to []
   fn incomplete() -> Self? = _                 // defaults to None
 }
@@ -90,7 +91,7 @@ pub(open) trait SyntaxKinds : @seam.ToRawKind {
 - `TokenKinds::error()`: Token kind emitted for unrecognized input.
 - `SyntaxKinds::root()`: Kind of the root CST node.
 - `SyntaxKinds::trivia_kinds()`: Syntax kinds skipped during lookahead and attached automatically to the CST (mapped from `T` via `token_kind`). Cached once in `Language` as a `@seam.SyntaxPolicy`.
-- `SyntaxKinds::error()` / `incomplete()`: Node kinds used for error recovery and (optionally) truncated input at EOF.
+- `SyntaxKinds::error()` / `error_kinds()` / `incomplete()`: Default error node kind for recovery, kinds classified as errors in `@seam.SyntaxPolicy` (defaults to `[Self::error()]`; `Language` always unions `Self::error()` into the policy so overriding with `[ErrorToken]` still classifies `Self::error()`), and optional truncated-input sentinel at EOF.
 
 ### 3.2 Lexing
 
@@ -175,6 +176,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   max_errors? : Int32,
   max_depth? : Int32,
 ) -> Language[T, K]
+pub fn[T, K] Language::policy(self : Language[T, K]) -> @seam.SyntaxPolicy
 pub fn[T, K] Language::parse_once(
   self : Language[T, K],
   source : String,
@@ -186,6 +188,7 @@ pub fn[T, K] Language::parse_once(
 - `reuse_threshold`: Minimum UTF-16 length for a subtree to be considered for reuse (default: `16`).
 - `max_errors`: Maximum diagnostics recorded per parse before suppressing further entries (default: `50`).
 - `max_depth`: Optional limit on simultaneously open nodes (`node` / `wrap`) checked by `SyntaxContext::depth_exceeded()` and enforced during incremental reuse. It bounds active recursion depth, not the total CST height built by iterative left-recursive `wrap` loops.
+- `policy`: Returns the immutable `@seam.SyntaxPolicy` derived from `K::trivia_kinds()`, `K::error_kinds()`, and `K::incomplete()`.
 - `parse_once`: Convenience entry point for one-shot parses when incremental state is not needed.
 
 ### 3.4 Incremental Parser and Snapshots

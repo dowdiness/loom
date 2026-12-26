@@ -99,11 +99,10 @@ fn make_lookahead_test_ctx(
     (),
     64,
     None,
-    @seam.SyntaxPolicy(
-      trivia_kinds=[@seam.RawKind(15)],
-      error_kind=@seam.RawKind(14),
-    ),
-    [@seam.RawKind(15)],
+    @seam.SyntaxPolicy(trivia_kinds=[@seam.RawKind(15)], error_kinds=[
+      @seam.RawKind(14),
+    ]),
+    SingleTrivia(@seam.RawKind(15)),
     fn(tok) { @seam.ToRawKind::to_raw(lookahead_token_kind(tok)) },
   )
 }

@@ -70,6 +70,7 @@ pub struct FoldStats {
 type Language[T, K]
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], token_kind~ : (T) -> K, parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
 pub fn[T, K] Language::parse_once(Self[T, K], String, source_id? : @diagnostic.SourceId) -> ParseSnapshot
+pub fn[T, K] Language::policy(Self[T, K]) -> @seam.SyntaxPolicy
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(lexer~ : Lexer[T], token_kind~ : (T) -> K, initial_state~ : S, parse~ : (SyntaxContext[T, K, S, N]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
 
 type LexEmitter[T]
@@ -171,6 +172,7 @@ pub fn[T] TokenInfo::TokenInfo(T, len~ : Int32) -> Self[T]
 pub(open) trait SyntaxKinds : @seam.ToRawKind {
   fn root() -> Self
   fn error() -> Self
+  fn error_kinds() -> ReadOnlyArray[Self] = _
   fn trivia_kinds() -> ReadOnlyArray[Self] = _
   fn incomplete() -> Self? = _
 }

@@ -11,14 +11,12 @@ test "SyntaxPolicy canonicalizes semantic-empty construction" {
 test "SyntaxPolicy implements Eq and Default" {
   let def : SyntaxPolicy = Default::default()
   assert_eq(def, SyntaxPolicy())
-  let a = SyntaxPolicy(
-    trivia_kinds=[RawKind(2), RawKind(1)],
-    error_kind=RawKind(9),
-  )
-  let b = SyntaxPolicy(
-    trivia_kinds=[RawKind(1), RawKind(2)],
-    error_kind=RawKind(9),
-  )
+  let a = SyntaxPolicy(trivia_kinds=[RawKind(2), RawKind(1)], error_kinds=[
+    RawKind(9),
+  ])
+  let b = SyntaxPolicy(trivia_kinds=[RawKind(1), RawKind(2)], error_kinds=[
+    RawKind(9),
+  ])
   let c = SyntaxPolicy(trivia_kinds=[RawKind(1)], incomplete_kind=RawKind(9))
   assert_eq(a, b)
   assert_not_eq(a, c)
@@ -26,7 +24,7 @@ test "SyntaxPolicy implements Eq and Default" {
 
 ///|
 fn error_policy(error_kind : RawKind) -> SyntaxPolicy {
-  SyntaxPolicy(error_kind~)
+  SyntaxPolicy(error_kinds=[error_kind])
 }
 
 ///|

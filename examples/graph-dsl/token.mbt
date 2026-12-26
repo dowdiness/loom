@@ -38,16 +38,6 @@ pub impl Show for Token with fn output(self, logger) {
 }
 
 ///|
-pub impl @seam.IsTrivia for Token with fn is_trivia(self) {
-  self == Whitespace
-}
-
-///|
-pub impl @seam.IsEof for Token with fn is_eof(self) {
-  self == EOF
-}
-
-///|
 pub impl @loom.TokenKinds for Token with fn eof() {
   EOF
 }
