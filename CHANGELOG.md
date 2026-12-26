@@ -8,12 +8,15 @@ Notable user-facing changes to Loom and its sibling modules.
 
 - `Language::stateful` constructs a `Language[T, K]` whose `SyntaxContext[T, K, S, N]` carries a typed `Eq` inherited state `S` and optional node-local reuse key `N` (`key? : N` on `node` / `recover`), both erased from `Language[T, K]`, `Parser`, and `@loom_reactive.Parser`.
 - `Language` and `Language::stateful` accept an optional `max_depth`, paired with `SyntaxContext::depth_exceeded()`, tracking the deepest depth checked inside each reusable subtree so reuse is rejected only when nesting would exceed `max_depth` (#1084).
-- Isolated candidate preview across `core/loom`, `core/loom/reactive`, and `examples/graph-dsl`:
-  - `ParsePreview` and `Parser::preview_changes` parse a `@text_change.ChangeSet` in isolation without advancing revisions or mutating committed parser state (lexer session, reuse metadata, or token interner).
-  - `Preview`, `ReactiveParser::preview_changes`, and `LastGood::evaluate` separate one-shot candidate parsing from semantic evaluation so multiple attached `LastGood` handles can evaluate the same `Preview` without re-parsing, returning `Verdict[Model, Reason]` while matching `EditLog` eviction semantics under the parser's `EditHistoryLimit`.
+- Incremental `Draft` staging with O(1) parse promotion across `core/loom`, `core/reactive`, and `examples/graph-dsl` (#1088):
+  - `@loom.Draft` (read-only `pub struct` with public `source_id`, `source`, `syntax`, `diagnostics`, `reuse_count`, `base_revision` fields and `priv` internal state), `Parser::draft_changes`, `Draft::ensure_fresh`, `Draft::commit`, and `@loom.StaleDraft` stage a `@text_change.ChangeSet` incrementally without mutating committed parser state and promote the staged parse in O(1) without re-parsing.
+  - `Show` / `to_string` implementations on `@loom.SourceMismatch` and `@loom.StaleDraft`.
+  - `@loom_reactive.Draft` (read-only `pub struct`), `Parser::draft_changes`, `Draft::commit`, `LastGood::evaluate`, and `LastGood::apply_if_accepted` evaluate and commit candidates with a single incremental parse and O(1) parse promotion; `@loom_reactive` re-exports `@loom.SourceMismatch` and `@loom.StaleDraft` via `pub using`.
   - `LiveGraph::preview_changes` exposes isolated candidate evaluation for Graph DSL proposals.
 
 ### Changed
+
+- Breaking: replaced `ParsePreview` / `Parser::preview_changes` with incremental `@loom.Draft` / `Parser::draft_changes` / `Draft::commit`, moved `StaleDraft` from `@loom_reactive` to `@loom` (re-exported via `pub using`), and replaced `@loom_reactive.Draft` getter methods (`draft.source()`, etc.) with read-only struct fields (`draft.source`, etc.) (#1088).
 
 - Breaking: split `dowdiness/markdown/syntax`'s `SyntaxKind::CodeBlockNode` into `FencedCodeBlockNode` and `IndentedCodeBlockNode`, eliminating CST ambiguity between fenced and indented code blocks in incremental reuse, lowering, and semantic roles.
 

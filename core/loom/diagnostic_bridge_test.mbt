@@ -4,7 +4,7 @@ fn range_of(start : Int32, end : Int32) -> @diagnostic.TextRange {
 }
 
 ///|
-test "fix_to_change_set feeds Parser::preview_changes and apply_changes" {
+test "fix_to_change_set feeds Parser::draft_changes and Draft::commit" {
   let source_id = @diagnostic.SourceId("bridge.min")
   let source = "bad foo bad"
   let fix = try! @diagnostic.DiagnosticFix(
@@ -22,10 +22,10 @@ test "fix_to_change_set feeds Parser::preview_changes and apply_changes" {
     source~,
   )
   let parser = @loom.Parser(source, minimal_lang, source_id~)
-  let preview = try! parser.preview_changes(changes)
-  assert_eq(preview.source, "ok foo ok")
+  let draft = try! parser.draft_changes(changes)
+  assert_eq(draft.source, "ok foo ok")
   assert_eq(parser.snapshot().source, source)
-  let committed = try! parser.apply_changes(changes)
+  let committed = try! draft.commit()
   assert_eq(committed.source, "ok foo ok")
 }
 

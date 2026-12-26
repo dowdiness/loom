@@ -13,10 +13,6 @@ import {
 // Values
 
 // Errors
-#derive(Eq, @debug.Debug)
-pub suberror StaleDraft {
-  StaleDraft(base_revision~ : Int32, current_revision~ : Int32)
-}
 
 // Types and methods
 #derive(Eq, @debug.Debug)
@@ -36,14 +32,16 @@ pub struct Candidate[Model] {
 }
 pub impl[Model] @diagnostic.SourceResolver for Candidate[Model]
 
-type Draft
-pub fn Draft::base_revision(Self) -> Int32
-pub fn Draft::changes(Self) -> @text_change.ChangeSet
-pub fn Draft::commit(Self) -> Unit raise StaleDraft
-pub fn Draft::diagnostics(Self) -> @loom.DiagnosticSet
-pub fn Draft::source(Self) -> String
-pub fn Draft::source_id(Self) -> @diagnostic.SourceId
-pub fn Draft::syntax(Self) -> @seam.SyntaxNode
+pub struct Draft {
+  source_id : @diagnostic.SourceId
+  source : String
+  syntax : @seam.SyntaxNode
+  diagnostics : @loom.DiagnosticSet
+  changes : @text_change.ChangeSet
+  base_revision : Int32
+  // private fields
+}
+pub fn Draft::commit(Self) -> Unit raise @loom.StaleDraft
 pub impl @diagnostic.SourceResolver for Draft
 
 #derive(Eq, @debug.Debug)
@@ -62,7 +60,7 @@ pub impl Default for EditHistoryLimit
 type LastGood[Model, Reason]
 pub fn[Model, Reason] LastGood::apply_if_accepted(Self[Model, Reason], @text_change.ChangeSet) -> Verdict[AcceptedModel[Model], Reason] raise @loom.SourceMismatch
 pub fn[Model, Reason] LastGood::detach(Self[Model, Reason]) -> Unit
-pub fn[Model, Reason] LastGood::evaluate(Self[Model, Reason], Draft) -> Verdict[Model, Reason] raise StaleDraft
+pub fn[Model, Reason] LastGood::evaluate(Self[Model, Reason], Draft) -> Verdict[Model, Reason] raise @loom.StaleDraft
 pub fn[Model, Reason] LastGood::last_accepted(Self[Model, Reason]) -> AcceptedModel[Model]?
 pub fn[Model, Reason] LastGood::snapshot(Self[Model, Reason]) -> ModelState[Model, Reason]
 pub fn[Model, Reason] LastGood::state(Self[Model, Reason]) -> ModelState[Model, Reason]
@@ -104,5 +102,9 @@ pub(all) enum Verdict[Model, Reason] {
 
 // Type aliases
 pub type Analyzer[Model, Reason] = (Candidate[Model]) -> Verdict[Model, Reason]
+
+pub using @loom {type SourceMismatch}
+
+pub using @loom {type StaleDraft}
 
 // Traits

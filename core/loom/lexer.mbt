@@ -342,6 +342,49 @@ fn splice_starts_in_place(
 }
 
 ///|
+fn[A] build_spliced_array(
+  prev : ArrayView[A],
+  start : Int32,
+  old_end : Int32,
+  mid : ArrayView[A],
+) -> Array[A] {
+  let suffix_len = prev.length() - old_end
+  let out : Array[A] = Array(capacity=start + mid.length() + suffix_len)
+  for i in 0..<start {
+    out.push(prev[i])
+  }
+  for item in mid {
+    out.push(item)
+  }
+  for i in old_end..<prev.length() {
+    out.push(prev[i])
+  }
+  out
+}
+
+///|
+fn build_spliced_starts(
+  prev : ArrayView[Int32],
+  start : Int32,
+  old_end : Int32,
+  mid : ArrayView[Int32],
+  delta : Int32,
+) -> Array[Int32] {
+  let suffix_len = prev.length() - old_end
+  let out : Array[Int32] = Array(capacity=start + mid.length() + suffix_len)
+  for i in 0..<start {
+    out.push(prev[i])
+  }
+  for s in mid {
+    out.push(s)
+  }
+  for i in old_end..<prev.length() {
+    out.push(prev[i] + delta)
+  }
+  out
+}
+
+///|
 fn collect_prefix_diagnostics(
   prev_diags : DiagnosticSet,
   relex_start : Int32,
@@ -394,6 +437,30 @@ priv struct LexerSession[T] {
     SessionLexResult[T],
     DamageRange,
   )
+  lex_draft : (@diagnostic.SourceId, String, DamageRange) -> (
+    SessionLexResult[T],
+    DamageRange,
+    () -> Unit,
+  )
+}
+
+///|
+/// Stateful driver completion hooks for an incremental lex step.
+///
+/// - `splice(keep_count, splice_end)`: mutates committed driver state in place.
+/// - `stage(keep_count, splice_end)`: builds the next driver state without
+///   mutating committed state and returns an O(1) promote callback for commit.
+priv struct LexDriverHooks {
+  splice : (Int32, Int32) -> Unit
+  stage : (Int32, Int32) -> () -> Unit
+}
+
+///|
+/// Outcome of running a `LexDriver`'s incremental body without mutating
+/// committed driver state.
+priv struct LexDriverStep {
+  converged_old_idx : Int32?
+  hooks : LexDriverHooks?
 }
 
 ///|
@@ -408,8 +475,7 @@ priv struct LexDriver[T] {
     ArrayView[Int32],
     DamageRange,
     LexEmitter[T],
-  ) -> Int32?
-  commit_incremental_state : (Int32, Int32) -> Unit
+  ) -> LexDriverStep
 }
 
 ///|
@@ -425,6 +491,18 @@ priv struct IncrementalSession[T] {
 }
 
 ///|
+priv struct PreparedLex[T] {
+  keep_count : Int32
+  splice_end : Int32
+  mid_tokens : Array[TokenInfo[T]]
+  mid_starts : Array[Int32]
+  diags : Array[@diagnostic.Diagnostic]
+  total : Int32
+  eff_damage : DamageRange
+  driver_hooks : LexDriverHooks?
+}
+
+///|
 fn[T : Eq] IncrementalSession::open(driver : LexDriver[T]) -> LexerSession[T] {
   let session : IncrementalSession[T] = {
     driver,
@@ -436,6 +514,7 @@ fn[T : Eq] IncrementalSession::open(driver : LexDriver[T]) -> LexerSession[T] {
   {
     lex_full: (id, src) => session.lex_full(id, src),
     lex_incremental: (id, src, dmg) => session.lex_incremental(id, src, dmg),
+    lex_draft: (id, src, dmg) => session.lex_draft(id, src, dmg),
   }
 }
 
@@ -472,12 +551,12 @@ fn[T] IncrementalSession::lex_full(
 }
 
 ///|
-fn[T : Eq] IncrementalSession::lex_incremental(
+fn[T : Eq] IncrementalSession::prepare_incremental(
   self : IncrementalSession[T],
   source_id : @diagnostic.SourceId,
   source : String,
   damage : DamageRange,
-) -> (SessionLexResult[T], DamageRange) {
+) -> PreparedLex[T] {
   let old_len = self.prev_tokens.length()
   let mut keep_count = find_keep_count(
     self.prev_tokens[:],
@@ -507,13 +586,14 @@ fn[T : Eq] IncrementalSession::lex_incremental(
     diags,
     count: 0,
   }
-  let converged_old_idx = (self.driver.lex_incremental_body)(
+  let step = (self.driver.lex_incremental_body)(
     source,
     keep_count,
     self.prev_starts[:],
     damage,
     emitter,
   )
+  let converged_old_idx = step.converged_old_idx
   append_shifted_suffix_diagnostics(
     diags,
     self.prev_diags,
@@ -534,24 +614,93 @@ fn[T : Eq] IncrementalSession::lex_incremental(
     converged_old_idx?,
   )
   let splice_end = converged_old_idx.unwrap_or(old_len)
-  splice_array_in_place(self.prev_tokens, keep_count, splice_end, mid_tokens[:])
-  splice_starts_in_place(
-    self.prev_starts,
+  {
     keep_count,
     splice_end,
-    mid_starts[:],
+    mid_tokens,
+    mid_starts,
+    diags,
+    total,
+    eff_damage,
+    driver_hooks: step.hooks,
+  }
+}
+
+///|
+fn[T : Eq] IncrementalSession::lex_incremental(
+  self : IncrementalSession[T],
+  source_id : @diagnostic.SourceId,
+  source : String,
+  damage : DamageRange,
+) -> (SessionLexResult[T], DamageRange) {
+  let prepared = self.prepare_incremental(source_id, source, damage)
+  splice_array_in_place(
+    self.prev_tokens,
+    prepared.keep_count,
+    prepared.splice_end,
+    prepared.mid_tokens[:],
+  )
+  splice_starts_in_place(
+    self.prev_starts,
+    prepared.keep_count,
+    prepared.splice_end,
+    prepared.mid_starts[:],
     damage.delta,
   )
-  (self.driver.commit_incremental_state)(keep_count, splice_end)
-  self.prev_diags = DiagnosticSet::from_array(diags)
-  self.prev_total = total
+  if prepared.driver_hooks is Some(hooks) {
+    (hooks.splice)(prepared.keep_count, prepared.splice_end)
+  }
+  self.prev_diags = DiagnosticSet::from_array(prepared.diags)
+  self.prev_total = prepared.total
   (
     {
       tokens: self.prev_tokens[:],
       starts: self.prev_starts[:],
       diagnostics: self.prev_diags,
     },
-    eff_damage,
+    prepared.eff_damage,
+  )
+}
+
+///|
+fn[T : Eq] IncrementalSession::lex_draft(
+  self : IncrementalSession[T],
+  source_id : @diagnostic.SourceId,
+  source : String,
+  damage : DamageRange,
+) -> (SessionLexResult[T], DamageRange, () -> Unit) {
+  let prepared = self.prepare_incremental(source_id, source, damage)
+  let next_tokens = build_spliced_array(
+    self.prev_tokens[:],
+    prepared.keep_count,
+    prepared.splice_end,
+    prepared.mid_tokens[:],
+  )
+  let next_starts = build_spliced_starts(
+    self.prev_starts[:],
+    prepared.keep_count,
+    prepared.splice_end,
+    prepared.mid_starts[:],
+    damage.delta,
+  )
+  let next_diags = DiagnosticSet::from_array(prepared.diags)
+  let next_total = prepared.total
+  let promote_driver = match prepared.driver_hooks {
+    Some(hooks) => Some((hooks.stage)(prepared.keep_count, prepared.splice_end))
+    None => None
+  }
+  (
+    { tokens: next_tokens[:], starts: next_starts[:], diagnostics: next_diags, },
+    prepared.eff_damage,
+    () => {
+      self.prev_tokens = next_tokens
+      self.prev_starts = next_starts
+      self.prev_diags = next_diags
+      self.prev_total = next_total
+      if promote_driver is Some(promote) {
+        promote()
+      }
+    },
   )
 }
 
@@ -569,19 +718,20 @@ fn[T : TokenKinds] stateless_driver(
       }
     },
     lex_incremental_body: (source, _keep_count, prev_starts, damage, emitter) => {
+      let mut converged : Int32? = None
       while emitter.pos < emitter.total {
         if emitter.pos > damage.new_end &&
           find_start_index(prev_starts, emitter.pos - damage.delta)
           is Some(old_idx) {
-          return Some(old_idx)
+          converged = Some(old_idx)
+          break
         }
         if !emitter.apply_step(step(source[emitter.pos:])) {
           break
         }
       }
-      None
+      { converged_old_idx: converged, hooks: None, }
     },
-    commit_incremental_state: (_, _) => (),
   }
 }
 
@@ -601,7 +751,6 @@ priv struct ChunkedState[T, M] {
   step : (StringView, M, LexEmitter[T]) -> M
   can_resume : (M) -> Bool
   mut prev_modes : Array[M?]
-  mid_modes : Array[M?]
 }
 
 ///|
@@ -652,18 +801,20 @@ fn[T, M : Eq] ChunkedState::to_driver(
       self.prev_modes = modes
     },
     lex_incremental_body: (source, keep_count, prev_starts, damage, emitter) => {
-      self.mid_modes.clear()
+      let mid_modes : Array[M?] = []
       let mut mode = if keep_count < self.prev_modes.length() {
         self.prev_modes[keep_count].unwrap_or(self.initial_mode)
       } else {
         self.initial_mode
       }
+      let mut converged : Int32? = None
       while emitter.pos < emitter.total {
         if emitter.pos > damage.new_end && (self.can_resume)(mode) {
           let old_pos = emitter.pos - damage.delta
           if find_start_index(prev_starts, old_pos) is Some(old_idx) &&
             self.prev_modes[old_idx] == Some(mode) {
-            return Some(old_idx)
+            converged = Some(old_idx)
+            break
           }
         }
         emitter.count = 0
@@ -672,18 +823,25 @@ fn[T, M : Eq] ChunkedState::to_driver(
         if emitter.count == 0 {
           break
         }
-        self.record_chunk_modes(self.mid_modes, entry_mode, emitter.count)
+        self.record_chunk_modes(mid_modes, entry_mode, emitter.count)
       }
-      None
-    },
-    commit_incremental_state: (keep_count, splice_end) => {
-      splice_array_in_place(
-        self.prev_modes,
-        keep_count,
-        splice_end,
-        self.mid_modes[:],
-      )
-      self.mid_modes.clear()
+      {
+        converged_old_idx: converged,
+        hooks: Some({
+          splice: (k, splice_end) => {
+            splice_array_in_place(self.prev_modes, k, splice_end, mid_modes[:])
+          },
+          stage: (k, splice_end) => {
+            let next_modes = build_spliced_array(
+              self.prev_modes[:],
+              k,
+              splice_end,
+              mid_modes[:],
+            )
+            () => self.prev_modes = next_modes
+          },
+        }),
+      }
     },
   }
 }
@@ -701,7 +859,6 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(
         step,
         can_resume,
         prev_modes: [],
-        mid_modes: [],
       }
       IncrementalSession::open(state.to_driver())
     },
@@ -743,6 +900,20 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
       let mut prev_tokens : ReadOnlyArray[TokenInfo[T]] = []
       let mut prev_starts : ReadOnlyArray[Int32] = []
       let mut prev_total : Int32 = 0
+      let run_incremental = fn(
+        id : @diagnostic.SourceId,
+        src : String,
+        damage : DamageRange,
+      ) -> (LexResult[T], Int32, DamageRange) {
+        let res = f(src, id)
+        let total = src.length()
+        let eff_damage = compute_effective_damage(
+          { tokens: prev_tokens[:], starts: prev_starts[:], total: prev_total, },
+          { tokens: res.tokens[:], starts: res.starts[:], total, },
+          damage,
+        )
+        (res, total, eff_damage)
+      }
       {
         lex_full: (id, src) => {
           let res = f(src, id)
@@ -756,23 +927,10 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
           }
         },
         lex_incremental: (id, src, damage) => {
-          let res = f(src, id)
-          let eff_damage = compute_effective_damage(
-            {
-              tokens: prev_tokens[:],
-              starts: prev_starts[:],
-              total: prev_total,
-            },
-            {
-              tokens: res.tokens[:],
-              starts: res.starts[:],
-              total: src.length(),
-            },
-            damage,
-          )
+          let (res, total, eff_damage) = run_incremental(id, src, damage)
           prev_tokens = res.tokens
           prev_starts = res.starts
-          prev_total = src.length()
+          prev_total = total
           (
             {
               tokens: res.tokens[:],
@@ -780,6 +938,22 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
               diagnostics: res.diagnostics,
             },
             eff_damage,
+          )
+        },
+        lex_draft: (id, src, damage) => {
+          let (res, total, eff_damage) = run_incremental(id, src, damage)
+          (
+            {
+              tokens: res.tokens[:],
+              starts: res.starts[:],
+              diagnostics: res.diagnostics,
+            },
+            eff_damage,
+            () => {
+              prev_tokens = res.tokens
+              prev_starts = res.starts
+              prev_total = total
+            },
           )
         },
       }
