@@ -156,7 +156,9 @@ fn stmt_lex_stateful_step(
 }
 
 ///|
-fn parse_stmts(ctx : @loom.SyntaxContext[StmtTok, StmtKind, Unit]) -> Unit {
+fn parse_stmts(
+  ctx : @loom.SyntaxContext[StmtTok, StmtKind, Unit, Unit],
+) -> Unit {
   while !ctx.at_eof() {
     let _ = ctx.node(Stmt, () => {
       while !ctx.at_eof() && !ctx.at(Semi) {

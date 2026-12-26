@@ -50,10 +50,11 @@ pub impl @diagnostic.SourceResolver for Draft with fn resolve_source(
 }
 
 ///|
-/// Commit this staged `Draft` to its owning `Parser` in O(1) without
-/// re-parsing, recording edit history, settling every attached `LastGood`
-/// handle (reusing verdicts already evaluated on this `Draft`), and publishing
-/// the new snapshot in one batch.
+/// Promote this staged `Draft`'s parse to its owning `Parser` in O(1) without
+/// re-parsing, then record edit history, settle every attached `LastGood`
+/// handle (reusing verdicts already evaluated on this `Draft` and running
+/// `analyze` for any unevaluated handle), and publish the new snapshot in one
+/// batch.
 ///
 /// Raises `StaleDraft` if the parser has advanced since `draft_changes`
 /// (including if this `Draft` was already committed). Aborts when called while

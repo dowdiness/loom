@@ -12,8 +12,10 @@ fn[T, K] assert_random_edits_match_full_parse(
   let pick = () => fragments[random.int(limit=fragments.length())]
   let reuse_count = for _ in 0..<4000; total = 0 {
     let parts = Array::makei(random.int(limit=5) + 2, _ => pick())
-    let parser = @loom.Parser(parts.join(""), language)
-    let reused = for _ in 0..<2; reused = 0 {
+    let initial = parts.join("")
+    let parser = @loom.Parser(initial, language)
+    let draft_parser = @loom.Parser(initial, language)
+    let reused = for step in 0..<2; reused = 0 {
       let before = parts.join("")
       let at = random.int(limit=parts.length() + 1)
       let start = parts[:at].join("").length()
@@ -35,11 +37,28 @@ fn[T, K] assert_random_edits_match_full_parse(
         text~,
       )
       let incremental = parser.apply_changes(changes)
+      // Exercise discarded draft isolation before committing the real draft on step 0.
+      if step == 0 {
+        let decoy = @text_change.ChangeSet::replace(
+          old_length=before.length(),
+          start=0,
+          end=before.length(),
+          text=pick(),
+        )
+        ignore(draft_parser.draft_changes(decoy))
+      }
+      let draft = draft_parser.draft_changes(changes)
+      let committed = draft.commit()
       let full = language.parse_once(incremental.source)
       guard incremental.syntax == full.syntax &&
         incremental.diagnostics == full.diagnostics else {
         fail(
           "incremental parse diverged: \{before.escape()}, replacing \{start}..\{end} with \{text.escape()}",
+        )
+      }
+      guard committed == incremental else {
+        fail(
+          "draft commit diverged from apply_changes: \{before.escape()}, replacing \{start}..\{end} with \{text.escape()}",
         )
       }
       continue reused + incremental.reuse_count

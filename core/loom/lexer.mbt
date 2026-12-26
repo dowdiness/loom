@@ -445,17 +445,22 @@ priv struct LexerSession[T] {
 }
 
 ///|
+/// Stateful driver completion hooks for an incremental lex step.
+///
+/// - `splice(keep_count, splice_end)`: mutates committed driver state in place.
+/// - `stage(keep_count, splice_end)`: builds the next driver state without
+///   mutating committed state and returns an O(1) promote callback for commit.
+priv struct LexDriverHooks {
+  splice : (Int32, Int32) -> Unit
+  stage : (Int32, Int32) -> () -> Unit
+}
+
+///|
 /// Outcome of running a `LexDriver`'s incremental body without mutating
 /// committed driver state.
-///
-/// `finish`, when present (stateful drivers only), takes
-/// `(keep_count, splice_end, stage)`:
-/// - `stage = false`: splices driver state in place and returns `None`.
-/// - `stage = true`: builds the next driver state without mutating committed
-///   state and returns `Some(promote)` for O(1) swap on commit.
 priv struct LexDriverStep {
   converged_old_idx : Int32?
-  finish : ((Int32, Int32, Bool) -> (() -> Unit)?)?
+  hooks : LexDriverHooks?
 }
 
 ///|
@@ -494,7 +499,7 @@ priv struct PreparedLex[T] {
   diags : Array[@diagnostic.Diagnostic]
   total : Int32
   eff_damage : DamageRange
-  finish_driver : ((Int32, Int32, Bool) -> (() -> Unit)?)?
+  driver_hooks : LexDriverHooks?
 }
 
 ///|
@@ -617,7 +622,7 @@ fn[T : Eq] IncrementalSession::prepare_incremental(
     diags,
     total,
     eff_damage,
-    finish_driver: step.finish,
+    driver_hooks: step.hooks,
   }
 }
 
@@ -642,8 +647,8 @@ fn[T : Eq] IncrementalSession::lex_incremental(
     prepared.mid_starts[:],
     damage.delta,
   )
-  if prepared.finish_driver is Some(finish) {
-    ignore(finish(prepared.keep_count, prepared.splice_end, false))
+  if prepared.driver_hooks is Some(hooks) {
+    (hooks.splice)(prepared.keep_count, prepared.splice_end)
   }
   self.prev_diags = DiagnosticSet::from_array(prepared.diags)
   self.prev_total = prepared.total
@@ -680,8 +685,8 @@ fn[T : Eq] IncrementalSession::lex_draft(
   )
   let next_diags = DiagnosticSet::from_array(prepared.diags)
   let next_total = prepared.total
-  let promote_driver = match prepared.finish_driver {
-    Some(finish) => finish(prepared.keep_count, prepared.splice_end, true)
+  let promote_driver = match prepared.driver_hooks {
+    Some(hooks) => Some((hooks.stage)(prepared.keep_count, prepared.splice_end))
     None => None
   }
   (
@@ -725,7 +730,7 @@ fn[T : TokenKinds] stateless_driver(
           break
         }
       }
-      { converged_old_idx: converged, finish: None, }
+      { converged_old_idx: converged, hooks: None, }
     },
   }
 }
@@ -822,19 +827,19 @@ fn[T, M : Eq] ChunkedState::to_driver(
       }
       {
         converged_old_idx: converged,
-        finish: Some((k, splice_end, stage) => {
-          if stage {
+        hooks: Some({
+          splice: (k, splice_end) => {
+            splice_array_in_place(self.prev_modes, k, splice_end, mid_modes[:])
+          },
+          stage: (k, splice_end) => {
             let next_modes = build_spliced_array(
               self.prev_modes[:],
               k,
               splice_end,
               mid_modes[:],
             )
-            Some(() => self.prev_modes = next_modes)
-          } else {
-            splice_array_in_place(self.prev_modes, k, splice_end, mid_modes[:])
-            None
-          }
+            () => self.prev_modes = next_modes
+          },
         }),
       }
     },
