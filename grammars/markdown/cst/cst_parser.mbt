@@ -584,7 +584,7 @@ fn parse_quoted_list(
     ctx.node(kind.node_kind(), key=QuotedList(columns~), () => {
       guard at_quoted_list_item(ctx, kind, min_indent, columns) else { return }
       for columns = columns {
-        parse_list_item(ctx, kind, None, columns~, cache~)
+        parse_list_item(ctx, None, columns~, cache~)
         guard try_consume_quoted_list_item_separator(
             ctx, kind, min_indent, cache,
           )
@@ -725,7 +725,7 @@ fn parse_list(ctx : Ctx) -> Unit {
       for column = first_item_column, min_indent = first_min_indent
           at_list_item(ctx, kind, min_indent)
           column = None, min_indent = item_indent {
-        parse_list_item(ctx, kind, column)
+        parse_list_item(ctx, column)
         consume_list_item_separator(ctx, kind, item_indent)
       }
     }),
@@ -1074,7 +1074,6 @@ fn parse_list_item_continuation_text(ctx : Ctx) -> Unit {
 /// Parse a single list item: its marker followed by the item's content.
 fn parse_list_item(
   ctx : Ctx,
-  kind : ListKind,
   marker_start_column : Int32?,
   columns? : QuoteColumns,
   cache? : QuotedLineCache,
@@ -1098,7 +1097,7 @@ fn parse_list_item(
           origin
         let marker_end_column = columns_after(ctx.current_text(), marker_start) -
           origin
-        ctx.bump(kind=kind.marker_token())
+        ctx.bump()
         with_item(ctx, content_indent, () => {
           parse_list_item_body(ctx, marker_end_column~, origin~, cache?)
         })

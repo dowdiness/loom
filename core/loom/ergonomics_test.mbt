@@ -528,10 +528,13 @@ test "at, eat, and expect support immediately=true without skipping trivia" {
       while !ctx.at_eof() {
         ctx.bump()
       }
+      // At EOF, eat(Eof) returns false symmetrically for both modes
+      seen.push(ctx.eat(PayloadTriviaTok::Eof))
+      seen.push(ctx.eat(PayloadTriviaTok::Eof, immediately=true))
     },
   )
   let snap = lang.parse_once(" ab c")
-  assert_eq(seen, [false, false, true, true])
+  assert_eq(seen, [false, false, true, true, false, false])
   assert_eq(snap.diagnostics.length(), 1)
   assert_eq(snap.syntax.text(), " ab c")
 }

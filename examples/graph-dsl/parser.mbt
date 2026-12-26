@@ -23,13 +23,8 @@ fn is_argument_end(token : Token) -> Bool {
 }
 
 ///|
-fn graph_expect(
-  ctx : Ctx,
-  expected : Token,
-  kind : SyntaxKind,
-  label : String,
-) -> Bool {
-  if ctx.eat(expected, kind~) {
+fn graph_expect(ctx : Ctx, expected : Token, label : String) -> Bool {
+  if ctx.eat(expected) {
     true
   } else {
     ctx.error_expected(label)
@@ -76,7 +71,7 @@ fn parse_argument(ctx : Ctx) -> Unit {
         ctx.error_at_current("Expected argument name")
         ctx.insert_empty(ErrorToken)
       }
-      let _ = graph_expect(ctx, Colon, ColonToken, "':'")
+      let _ = graph_expect(ctx, Colon, "':'")
       parse_value(ctx)
     }),
   )
@@ -119,9 +114,9 @@ fn parse_call(ctx : Ctx) -> Unit {
         ctx.error_at_current("Expected constructor name")
         ctx.insert_empty(ErrorToken)
       }
-      if graph_expect(ctx, LParen, LParenToken, "'('") {
+      if graph_expect(ctx, LParen, "'('") {
         parse_arguments(ctx)
-        let _ = graph_expect(ctx, RParen, RParenToken, "')'")
+        let _ = graph_expect(ctx, RParen, "')'")
       }
     }),
   )
@@ -160,7 +155,7 @@ fn parse_binding(ctx : Ctx) -> Unit {
         ctx.error_at_current("Expected node binding name")
         ctx.insert_empty(ErrorToken)
       }
-      let _ = graph_expect(ctx, Equal, EqualToken, "'='")
+      let _ = graph_expect(ctx, Equal, "'='")
       parse_call(ctx)
       if ctx.peek() == Arrow {
         parse_output(ctx)

@@ -313,13 +313,9 @@ fn is_rbrace(token : MoonToken) -> Bool {
 /// Parse a keyword-before-body construct: emit `keyword_token`, consume
 /// the condition/scrutinee, then parse a `{ ... }` block. Used by match,
 /// while, and similar constructs whose shape is keyword + condition + block.
-fn parse_keyword_body_expr(
-  ctx : Ctx,
-  node_kind : MoonbitSyntaxKind,
-  keyword_token : MoonbitSyntaxKind,
-) -> Unit {
+fn parse_keyword_body_expr(ctx : Ctx, node_kind : MoonbitSyntaxKind) -> Unit {
   let _ = ctx.node(node_kind, fn() {
-    ctx.bump(kind=keyword_token)
+    ctx.bump()
     consume_until_body(ctx)
     if !ctx.at_eof() && is_lbrace(ctx.peek()) {
       ignore(parse_block_expr(ctx))
@@ -330,19 +326,19 @@ fn parse_keyword_body_expr(
 ///|
 /// Parse a `match expr { arm; arm; ... }` expression.
 fn parse_match_expr(ctx : Ctx) -> Unit {
-  parse_keyword_body_expr(ctx, MatchExprNode, MatchToken)
+  parse_keyword_body_expr(ctx, MatchExprNode)
 }
 
 ///|
 /// Parse a `while cond { body }` expression.
 fn parse_while_expr(ctx : Ctx) -> Unit {
-  parse_keyword_body_expr(ctx, WhileExprNode, WhileToken)
+  parse_keyword_body_expr(ctx, WhileExprNode)
 }
 
 ///|
 /// Parse a `for init; cond; step { body }` expression.
 fn parse_for_expr(ctx : Ctx) -> Unit {
-  parse_keyword_body_expr(ctx, ForExprNode, ForToken)
+  parse_keyword_body_expr(ctx, ForExprNode)
 }
 
 ///|

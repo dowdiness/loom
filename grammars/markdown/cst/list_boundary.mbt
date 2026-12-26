@@ -36,14 +36,6 @@ fn ListKind::node_kind(self : ListKind) -> @syntax.SyntaxKind {
 }
 
 ///|
-fn ListKind::marker_token(self : ListKind) -> @syntax.SyntaxKind {
-  match self {
-    Unordered(_) => @syntax.ListMarkerToken
-    Ordered(_) => @syntax.OrderedListMarkerToken
-  }
-}
-
-///|
 /// The kind of list the current line's marker, optionally indented, opens.
 fn current_list_kind(ctx : Ctx) -> ListKind? {
   match ctx.peek() {

@@ -4,8 +4,8 @@ type Ctx = @loom.SyntaxContext[Token, SyntaxKind, Unit, Unit]
 // Recursive descent parser for JSON with error recovery on MoonBit 1.0 loom API.
 
 ///|
-fn json_expect(ctx : Ctx, expected : Token, kind : SyntaxKind) -> Bool {
-  if ctx.eat(expected, kind~) {
+fn json_expect(ctx : Ctx, expected : Token) -> Bool {
+  if ctx.eat(expected) {
     true
   } else {
     ctx.error_expected(expected.to_string())
@@ -73,7 +73,7 @@ fn parse_object(ctx : Ctx) -> Unit {
           }
         }
       }
-      ignore(json_expect(ctx, RBrace, RBraceToken))
+      ignore(json_expect(ctx, RBrace))
     }),
   )
 }
@@ -103,7 +103,7 @@ fn parse_array(ctx : Ctx) -> Unit {
           }
         }
       }
-      ignore(json_expect(ctx, RBracket, RBracketToken))
+      ignore(json_expect(ctx, RBracket))
     }),
   )
 }
@@ -116,7 +116,7 @@ fn parse_member(ctx : Ctx) -> Unit {
         ctx.error_expected("string key")
         ctx.insert_empty(ErrorToken)
       }
-      ignore(json_expect(ctx, Colon, ColonToken))
+      ignore(json_expect(ctx, Colon))
       parse_value(ctx)
     }),
   )

@@ -708,7 +708,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::eat(
     } else {
       false
     }
-  } else if self.at(token) {
+  } else if self.at(token) && !self.at_eof() {
     self.bump(kind?)
     true
   } else {
