@@ -8,7 +8,7 @@
 pub(all) enum MoonToken {
   Official(kind~ : @tokens.TokenKind)
   Whitespace
-  Error(String)
+  Error
   EOF
 }
 
@@ -23,7 +23,7 @@ pub impl Show for MoonToken with fn output(self, logger) {
       )
     }
     Whitespace => logger.write_string("Whitespace")
-    Error(message) => logger.write_string("error: " + message)
+    Error => logger.write_string("<error>")
     EOF => logger.write_string("EOF")
   }
 }
@@ -35,7 +35,7 @@ pub impl @loom.TokenKinds for MoonToken with fn eof() {
 
 ///|
 pub impl @loom.TokenKinds for MoonToken with fn error() {
-  Error("")
+  Error
 }
 
 ///|
@@ -43,7 +43,7 @@ fn MoonToken::syntax_kind(self : MoonToken) -> MoonbitSyntaxKind {
   match self {
     Official(kind~) => MoonbitSyntaxKind::from_token_kind(kind)
     Whitespace => TriviaToken
-    Error(_) => ErrorToken
+    Error => ErrorToken
     EOF => EofToken
   }
 }

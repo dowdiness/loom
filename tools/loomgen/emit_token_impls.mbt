@@ -31,35 +31,15 @@ fn to_lowercase_first(s : String) -> String {
 
 ///|
 /// Generate the match arm pattern for a variant.
-/// `for_show`: if true, single-String ErrorToken variants bind `msg`.
-fn pattern_for(variant : VariantDecl, for_show : Bool) -> String {
+fn pattern_for(variant : VariantDecl) -> String {
   if variant.arg_count == 0 {
     return variant.name
-  }
-  if for_show &&
-    variant.display is None &&
-    variant.role is ErrorToken &&
-    variant.single_string_arg {
-    return variant.name + "(msg)"
   }
   let parts : Array[String] = []
   for i = 0; i < variant.arg_count; i = i + 1 {
     parts.push("_")
   }
   variant.name + "(" + parts.join(", ") + ")"
-}
-
-///|
-/// Returns the full RHS expression for the Show match arm (the part after `=>`).
-fn show_expr_for(variant : VariantDecl) -> String {
-  match variant.display {
-    Some(text) => "\"" + escape_string(text) + "\""
-    None =>
-      match variant.role {
-        ErrorToken if variant.single_string_arg => "\"<error: \" + msg + \">\""
-        _ => "\"" + escape_string(show_literal_for(variant)) + "\""
-      }
-  }
 }
 
 ///|
@@ -94,8 +74,8 @@ fn emit_token_impls(token_enum : EnumDecl) -> String {
   b.write_string("  logger.write_string(\n")
   b.write_string("    match self {\n")
   for v in annotated {
-    let pat = pattern_for(v, true)
-    let expr = show_expr_for(v)
+    let pat = pattern_for(v)
+    let expr = "\"" + escape_string(show_literal_for(v)) + "\""
     b.write_string("      " + pat + " => " + expr + "\n")
   }
   b.write_string("    },\n")
@@ -107,18 +87,7 @@ fn emit_token_impls(token_enum : EnumDecl) -> String {
   let error_variants = annotated.filter(fn(v) { v.role is ErrorToken })
   if eof_variants.length() > 0 && error_variants.length() > 0 {
     let eof_expr = eof_variants[0].name
-    let err_v = error_variants[0]
-    let err_expr = if err_v.arg_count == 0 {
-      err_v.name
-    } else if err_v.single_string_arg {
-      err_v.name + "(\"\")"
-    } else {
-      abort(
-        "unsupported payload on #loom.error_token variant `" +
-        err_v.name +
-        "`: expected 0 args or single String arg",
-      )
-    }
+    let err_expr = error_variants[0].name
     b.write_string("\n///|\n")
     b.write_string(
       "pub impl @loom.TokenKinds for " + token_enum.name + " with eof() {\n",

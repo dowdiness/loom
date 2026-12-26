@@ -121,7 +121,7 @@ pub(all) enum Token {
   CodeText(String) // line of fenced code block content
   Indentation(String) // exact leading spaces/tabs of a nonblank physical line
   Newline // \n
-  Error(String)
+  Error
   EOF
 }
 
@@ -150,7 +150,7 @@ pub impl Show for Token with fn output(self, logger) {
       CodeText(s) => s
       Indentation(s) => s
       Newline => "\n"
-      Error(msg) => "<error: " + msg + ">"
+      Error => "<error>"
       EOF => ""
     },
   )
@@ -163,7 +163,7 @@ pub impl @loom.TokenKinds for Token with fn eof() {
 
 ///|
 pub impl @loom.TokenKinds for Token with fn error() {
-  Error("lex error")
+  Error
 }
 
 ///|

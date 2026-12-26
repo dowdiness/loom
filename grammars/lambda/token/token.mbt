@@ -63,7 +63,7 @@ pub(all) enum Token {
   #loom.recovery("sync")
   Newline // newline (\n or \r\n) — non-trivia in source-file grammar
   #loom.error
-  Error(String) // lexer error placeholder for step-based resilient mode
+  Error // lexer error placeholder for step-based resilient mode
   #loom.eof
   #loom.recovery("sync")
   EOF // end of input

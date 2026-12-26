@@ -28,7 +28,7 @@ fn emit_token_membership_function(
     b.write_string("  false\n")
   } else {
     b.write_string("  match token {\n")
-    let arms = variants.map(v => pattern_for(v, false)).join(" | ") + " => true"
+    let arms = variants.map(v => pattern_for(v)).join(" | ") + " => true"
     b.write_string("    " + arms + "\n")
     b.write_string("    _ => false\n")
     b.write_string("  }\n")

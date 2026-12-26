@@ -151,7 +151,7 @@ pub(all) enum Token {
   False
   Null
   Whitespace
-  Error(String)
+  Error
   EOF
 }
 pub fn Token::equal(Self, Self) -> Bool

@@ -36,7 +36,6 @@ struct VariantDecl {
   name : String
   role : SyntaxRole
   arg_count : Int32
-  single_string_arg : Bool
   kind_override : String?
   display : String?
   tag_name : String?
@@ -89,26 +88,6 @@ fn is_token_role(role : SyntaxRole) -> Bool {
     | ErrorToken
     | Eof => true
     Leaf | Node | ErrorNode | Root | View(_, _, _) => false
-  }
-}
-
-///|
-fn is_single_string_arg(args : @list.List[@syntax.ConstrParam]?) -> Bool {
-  match args {
-    Some(params) if params.length() == 1 =>
-      match params.head() {
-        Some(p) if p.label is None =>
-          match p.ty {
-            @syntax.Name(constr_id~, tys~, ..) if tys.is_empty() =>
-              match constr_id.id {
-                @syntax.Ident(name="String") => true
-                _ => false
-              }
-            _ => false
-          }
-        _ => false
-      }
-    _ => false
   }
 }
 
@@ -191,7 +170,6 @@ fn parse_variants(
       Some(args) => args.length()
       None => 0
     }
-    let single_string_arg = is_single_string_arg(cd.args)
     let mut assigned_role : SyntaxRole? = None
     let mut kind_override : String? = None
     let mut display : String? = None
@@ -514,7 +492,6 @@ fn parse_variants(
       name: vname,
       role,
       arg_count,
-      single_string_arg,
       kind_override,
       display,
       tag_name,
@@ -534,11 +511,11 @@ fn validate_token_enum(variants : Array[VariantDecl]) -> Result[Unit, String] {
         return Err(
           "#loom.eof variant " + v.name + " must not have constructor arguments",
         )
-      ErrorToken if v.arg_count > 0 && !v.single_string_arg =>
+      ErrorToken if v.arg_count > 0 =>
         return Err(
           "#loom.error variant " +
           v.name +
-          " must have either 0 arguments or a single String payload",
+          " must not have constructor arguments",
         )
       _ => ()
     }

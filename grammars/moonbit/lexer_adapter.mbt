@@ -1,12 +1,42 @@
 ///|
+/// Matches `moonbitlang/lexer`'s `RE_UNICODE_SPACES1` plus CR/LF so gaps
+/// skipped as whitespace by the official lexer are never misclassified as `Error`.
+fn is_blank_code_unit(c : UInt16) -> Bool {
+  match c {
+    0x0009
+    | 0x000A
+    | 0x000B
+    | 0x000C
+    | 0x000D
+    | 0x0020
+    | 0x00A0
+    | 0x1680
+    | 0x2000..<=0x200A
+    | 0x202F
+    | 0x205F
+    | 0x3000
+    | 0xFEFF => true
+    _ => false
+  }
+}
+
+///|
 fn is_blank_gap(source : String, start : Int32, end : Int32) -> Bool {
   for i = start; i < end; i = i + 1 {
-    let c = source[i]
-    if c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+    if !is_blank_code_unit(source[i]) {
       return false
     }
   }
   true
+}
+
+///|
+fn gap_token(source : String, start : Int32, end : Int32) -> MoonToken {
+  if is_blank_gap(source, start, end) {
+    Whitespace
+  } else {
+    Error
+  }
 }
 
 ///|
@@ -67,12 +97,9 @@ pub fn lex_moonbit(
     let start = start_pos.cnum
     let end = end_pos.cnum
     if start > cursor {
-      let gap_tok = if is_blank_gap(source, cursor, start) {
-        Whitespace
-      } else {
-        Error("unlexed source")
-      }
-      tokens.push(@loom.TokenInfo(gap_tok, len=start - cursor))
+      tokens.push(
+        @loom.TokenInfo(gap_token(source, cursor, start), len=start - cursor),
+      )
       cursor = start
     }
     let len = if end >= cursor { end - cursor } else { 0 }
@@ -82,12 +109,9 @@ pub fn lex_moonbit(
     }
   }
   if cursor < total {
-    let gap_tok = if is_blank_gap(source, cursor, total) {
-      Whitespace
-    } else {
-      Error("unlexed source")
-    }
-    tokens.push(@loom.TokenInfo(gap_tok, len=total - cursor))
+    tokens.push(
+      @loom.TokenInfo(gap_token(source, cursor, total), len=total - cursor),
+    )
   }
   @loom.LexResult(tokens[:], diagnostics=@loom.DiagnosticSet(diags[:]))
 }

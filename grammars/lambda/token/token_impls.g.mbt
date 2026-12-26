@@ -26,7 +26,7 @@ pub impl Show for Token with fn output(self, logger) {
       Integer => "<int>"
       Whitespace => "whitespace"
       Newline => "newline"
-      Error(msg) => "<error: " + msg + ">"
+      Error => "<error>"
       EOF => "EOF"
     },
   )
@@ -39,7 +39,7 @@ pub impl @loom.TokenKinds for Token with fn eof() {
 
 ///|
 pub impl @loom.TokenKinds for Token with fn error() {
-  Error("")
+  Error
 }
 
 ///|

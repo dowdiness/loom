@@ -11,7 +11,7 @@ fn html_token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
     RawText => RawTextToken
     CData => CDataToken
     Whitespace => WhitespaceToken
-    Error(_) => ErrorToken
+    Error => ErrorToken
     EOF => EofToken
   }
 }

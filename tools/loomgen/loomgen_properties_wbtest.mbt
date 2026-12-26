@@ -186,7 +186,6 @@ test "property: canonical_tag_name is idempotent and lowercase" {
 ///|
 #derive(Debug, Eq)
 struct SpecCase {
-  error_has_string_payload : Bool
   has_trivia : Bool
   has_sync : Bool
   has_token_set : Bool
@@ -206,7 +205,6 @@ impl @quickcheck.Arbitrary for SpecCase with fn arbitrary(_size, random) {
     view_cardinalities.push(qc_pick(random, 4))
   }
   {
-    error_has_string_payload: qc_bool(random),
     has_trivia: qc_bool(random),
     has_sync: qc_bool(random),
     has_token_set: qc_bool(random),
@@ -240,11 +238,7 @@ fn render_spec_case(case : SpecCase) -> String {
   if case.has_trivia {
     b.write_string("  #loom.trivia\n  Whitespace\n")
   }
-  if case.error_has_string_payload {
-    b.write_string("  #loom.error\n  Error(String)\n")
-  } else {
-    b.write_string("  #loom.error\n  Error\n")
-  }
+  b.write_string("  #loom.error\n  Error\n")
   b.write_string("  #loom.eof\n  EOF\n")
   b.write_string("}\n\n")
 
@@ -430,6 +424,17 @@ test "parse_annotations rejects removed legacy annotations" {
 
 ///|
 test "parse_annotations rejects invalid error payloads, duplicate roots, and bad tags" {
+  // String error payload (all #loom.error payloads are forbidden)
+  let bad_err_str =
+    #|#loom.token
+    #|pub(all) enum T {
+    #|  #loom.error
+    #|  Error(String)
+    #|  #loom.eof
+    #|  EOF
+    #|}
+  assert_true(parse_annotations(bad_err_str) is Err(_))
+
   // Non-String error payload
   let bad_err_ty =
     #|#loom.token

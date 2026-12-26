@@ -106,7 +106,7 @@ fn jsx_token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
     FragmentOpen => FragmentOpenToken
     FragmentClose => FragmentCloseToken
     Whitespace => WhitespaceToken
-    Error(_) => ErrorToken
+    Error => ErrorToken
     EOF => EofToken
   }
 }
