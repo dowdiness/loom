@@ -69,3 +69,30 @@ test "official lexer diagnostics retain supplied source IDs independently of nam
   inspect(diagnostic_a.labels[0].span.source_id.0, content="moonbit-lexer-a")
   inspect(diagnostic_b.labels[0].span.source_id.0, content="moonbit-lexer-b")
 }
+
+///|
+test "official lexer unicode spaces and BOM are classified as Whitespace" {
+  let cases = [
+    ("fullwidth-space", "let\u{3000}x = 1"),
+    ("nbsp", "let\u{00A0}x = 1"),
+    ("leading-bom", "\u{FEFF}let x = 1"),
+    ("form-feed-and-vtab", "let\u{000C}\u{000B}x = 1"),
+  ]
+  for pair in cases {
+    let (label, source) = pair
+    let source_id = @diagnostic.SourceId("moonbit-unicode-" + label)
+    let lexed = @moonbit-example.lex_moonbit(source_id, source)
+    assert_eq(lexed.diagnostics().length(), 0)
+    assert_true(lexed.tokens().iter().any(info => info.token == Whitespace))
+    assert_true(!lexed.tokens().iter().any(info => info.token == Error))
+    let (shell, parse_diags) = @moonbit-example.parse_moonbit(source_id, source)
+    assert_false(shell.contains_errors)
+    assert_eq(parse_diags.length(), 0)
+  }
+  let invalid = @moonbit-example.lex_moonbit(
+    @diagnostic.SourceId("moonbit-invalid-backtick"),
+    "let x = `",
+  )
+  assert_eq(invalid.diagnostics().length(), 1)
+  assert_true(invalid.tokens().iter().any(info => info.token == Error))
+}

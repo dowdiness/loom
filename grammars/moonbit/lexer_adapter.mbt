@@ -1,8 +1,29 @@
 ///|
+/// Matches `moonbitlang/lexer`'s `RE_UNICODE_SPACES1` plus CR/LF so gaps
+/// skipped as whitespace by the official lexer are never misclassified as `Error`.
+fn is_blank_code_unit(c : UInt16) -> Bool {
+  match c {
+    0x0009
+    | 0x000A
+    | 0x000B
+    | 0x000C
+    | 0x000D
+    | 0x0020
+    | 0x00A0
+    | 0x1680
+    | 0x2000..<=0x200A
+    | 0x202F
+    | 0x205F
+    | 0x3000
+    | 0xFEFF => true
+    _ => false
+  }
+}
+
+///|
 fn is_blank_gap(source : String, start : Int32, end : Int32) -> Bool {
   for i = start; i < end; i = i + 1 {
-    let c = source[i]
-    if c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+    if !is_blank_code_unit(source[i]) {
       return false
     }
   }
