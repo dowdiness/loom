@@ -989,6 +989,54 @@ jobs:
         working-directory: .
         run: moon test tools/loomgen --target native --deny-warn
 
+  codemirror-bridge:
+    name: CodeMirror 6 Bridge
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install MoonBit
+        env:
+          MOONBIT_INSTALL_VERSION: 1.0.0-rc1+3c0520448
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> $GITHUB_PATH
+
+      - name: Verify MoonBit
+        run: moon version --all
+
+      - name: moon update
+        working-directory: .
+        run: moon update
+
+      - name: Check examples/codemirror-json (js)
+        working-directory: .
+        run: moon check examples/codemirror-json --target js --deny-warn
+
+      - name: Build @dowdiness/loom-codemirror
+        working-directory: packages/codemirror
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          npm run typecheck
+
+      - name: Build and test examples/codemirror-json
+        working-directory: examples/codemirror-json
+        run: |
+          npm install --no-audit --no-fund
+          npm run build:mbt
+          npm test
+
   all-checks-passed:
     name: All Checks Passed
     runs-on: ubuntu-latest
@@ -1007,6 +1055,7 @@ jobs:
       - test-modules
       - test-modules-submodules
       - check-loomgen
+      - codemirror-bridge
     if: always()
     steps:
       - name: Verify all jobs succeeded
@@ -1067,6 +1116,10 @@ jobs:
           fi
           if [[ "${{ needs.check-loomgen.result }}" != "success" ]]; then
             echo "check-loomgen job failed"
+            exit 1
+          fi
+          if [[ "${{ needs.codemirror-bridge.result }}" != "success" ]]; then
+            echo "codemirror-bridge job failed"
             exit 1
           fi
           echo "All checks passed"

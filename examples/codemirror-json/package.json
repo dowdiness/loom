@@ -1,0 +1,21 @@
+{
+  "name": "@dowdiness/loom-codemirror-json-example",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reference MoonBit JS FFI and CodeMirror 6 integration tests for grammars/json",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "build:mbt": "node -e \"const {execSync}=require('child_process'),fs=require('fs'),path=require('path');const root=path.resolve('../..');execSync('moon build examples/codemirror-json --target js --release --deny-warn',{cwd:root,stdio:'inherit'});fs.mkdirSync('dist',{recursive:true});fs.copyFileSync(path.join(root,'_build/js/release/build/dowdiness/codemirror-json/codemirror-json.js'),'dist/codemirror-json.mjs');fs.copyFileSync(path.join(root,'_build/js/release/build/dowdiness/codemirror-json/codemirror-json.d.ts'),'dist/codemirror-json.d.ts');\"",
+    "test": "node --test js/codemirror_json.test.mjs",
+    "bench": "node js/bench.mjs"
+  },
+  "dependencies": {
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.8",
+    "@codemirror/state": "^6.7.6",
+    "@dowdiness/loom-codemirror": "file:../../packages/codemirror",
+    "@lezer/common": "^1.5.7",
+    "@lezer/highlight": "^1.2.5"
+  }
+}

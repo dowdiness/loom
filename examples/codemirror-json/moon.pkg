@@ -1,0 +1,12 @@
+import {
+  "dowdiness/diagnostic",
+  "dowdiness/json",
+  "dowdiness/loom",
+  "dowdiness/seam",
+  "dowdiness/text_change",
+  "moonbitlang/core/debug",
+}
+
+pkgtype(kind: "foreign_library")
+
+supported_targets = "js"

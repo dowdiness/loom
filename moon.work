@@ -19,6 +19,7 @@ members = [
   "./grammars/jsx",
   "./examples/json-settings",
   "./examples/graph-dsl",
+  "./examples/codemirror-json",
   "./tests/fixtures/diagnostic_consumer",
   "./tests/fixtures/diagnostic_pretty_consumer",
   "./tests/reactive_integration",
