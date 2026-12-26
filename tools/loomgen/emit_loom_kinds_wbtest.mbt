@@ -101,9 +101,15 @@ test "emit_syntax_kind emits @loom.SyntaxKinds when root and error exist" {
   )
   assert_true(
     out.contains(
+      "pub impl @loom.SyntaxKinds for SyntaxKind with error_kinds() {\n  [ErrorNode, ErrorToken]\n}",
+    ),
+  )
+  assert_true(
+    out.contains(
       "pub impl @loom.SyntaxKinds for SyntaxKind with trivia_kinds() {\n  [WhitespaceToken]\n}",
     ),
   )
-  assert_true(out.contains("self == ErrorNode || self == ErrorToken"))
+  assert_true(!out.contains("@seam.IsTrivia"))
+  assert_true(!out.contains("@seam.IsError"))
   assert_true(!out.contains("with fn "))
 }

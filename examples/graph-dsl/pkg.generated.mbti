@@ -176,8 +176,6 @@ pub enum SyntaxKind {
 }
 pub impl @loom.SyntaxKinds for SyntaxKind
 pub impl @seam.FromRawKind for SyntaxKind
-pub impl @seam.IsError for SyntaxKind
-pub impl @seam.IsTrivia for SyntaxKind
 pub impl @seam.ToRawKind for SyntaxKind
 pub impl Show for SyntaxKind
 
@@ -198,8 +196,6 @@ pub enum Token {
   EOF
 }
 pub impl @loom.TokenKinds for Token
-pub impl @seam.IsEof for Token
-pub impl @seam.IsTrivia for Token
 pub impl Show for Token
 
 // Type aliases

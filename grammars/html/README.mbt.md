@@ -104,7 +104,7 @@ The example was built to measure how much of a real parser loomgen generates vs.
 
 ### What Loomgen Does For You
 
-- Generates `ToRawKind` / `FromRawKind` / `Show` / `IsTrivia` / `IsError` for both `Token` and `SyntaxKind` from `#loom.token` / `#loom.term` annotations
+- Generates `ToRawKind` / `FromRawKind` / `Show` / `TokenKinds` / `SyntaxKinds` for `Token` and `SyntaxKind` from `#loom.token` / `#loom.term` annotations
 - Maintains raw-kind numbering consistency between token and syntax kinds
 - Generates the `LanguageSpec` factory (`make_html_spec`) with correct trivia/error/root configuration
 - Generates the canonical element classifier plus void/raw-text predicates from `#loom.tag`, `#loom.void`, and `#loom.rawtext`

@@ -347,3 +347,27 @@ test "no trivia skips mapping even if Word and Eof would share a kind" {
   assert_eq(snap.syntax.text(), "abc")
   assert_eq(calls, 0)
 }
+
+///|
+test "Language::policy exposes SyntaxPolicy and detects bare error token via error_kinds" {
+  let lang : @loom.Language[MinimalTok, MinimalKind] = @loom.Language(
+    lexer=minimal_lexer,
+    token_kind=fn(_) { WordTok },
+    parse=fn(ctx) {
+      if !ctx.at_eof() {
+        ctx.insert_empty(ErrorNode)
+        ctx.bump(WordTok)
+      }
+    },
+  )
+  let policy = lang.policy()
+  assert_false(policy.has_trivia())
+  assert_eq(policy.error_kinds(), [
+    @seam.ToRawKind::to_raw(MinimalKind::ErrorNode),
+  ])
+  assert_eq(policy.incomplete_kind(), None)
+
+  let snap = lang.parse_once("abc")
+  assert_eq(snap.syntax.policy(), policy)
+  assert_true(snap.syntax.contains_error())
+}

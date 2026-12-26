@@ -463,6 +463,12 @@ pub fn SyntaxNode::is_error(self : SyntaxNode) -> Bool {
 }
 
 ///|
+/// Return the metadata policy associated with this node.
+pub fn SyntaxNode::policy(self : SyntaxNode) -> SyntaxPolicy {
+  self.cst.policy()
+}
+
+///|
 /// O(1) cached check: true when this node or any descendant carries an error
 /// or incomplete kind under the tree's `SyntaxPolicy`.
 pub fn SyntaxNode::contains_error(self : SyntaxNode) -> Bool {

@@ -14,12 +14,20 @@ priv struct ParseSession {
 ///|
 /// Immutable language definition bundling lexing, parsing, and incremental settings.
 struct Language[T, K] {
+  policy : @seam.SyntaxPolicy
   parse_isolated : (@diagnostic.SourceId, String) -> (
     @seam.SyntaxNode,
     DiagnosticSet,
   )
   open_session : (@diagnostic.SourceId, String) -> ParseSession
   _marker : (T, K)?
+}
+
+///|
+/// Return the immutable `SyntaxPolicy` derived from `K::trivia_kinds()`,
+/// `K::error_kinds()`, and `K::incomplete()`.
+pub fn[T, K] Language::policy(self : Language[T, K]) -> @seam.SyntaxPolicy {
+  self.policy
 }
 
 ///|
@@ -62,22 +70,22 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   max_errors? : Int32,
   max_depth? : Int32,
 ) -> Language[T, K] {
-  let trivia_kinds = K::trivia_kinds()
   let trivia_raw : Array[@seam.RawKind] = []
-  for kind in trivia_kinds {
-    let rk = @seam.ToRawKind::to_raw(kind)
-    if !trivia_raw.contains(rk) {
-      trivia_raw.push(rk)
-    }
+  for kind in K::trivia_kinds() {
+    trivia_raw.push(@seam.ToRawKind::to_raw(kind))
+  }
+  let error_raw : Array[@seam.RawKind] = []
+  for kind in K::error_kinds() {
+    error_raw.push(@seam.ToRawKind::to_raw(kind))
   }
   let policy = @seam.SyntaxPolicy(
     trivia_kinds=trivia_raw,
-    error_kind=@seam.ToRawKind::to_raw(K::error()),
+    error_kinds=error_raw,
     incomplete_kind?=K::incomplete().map(@seam.ToRawKind::to_raw),
   )
+  let trivia_matcher = trivia_matcher_from_policy(policy)
   let reuse_threshold = reuse_threshold.unwrap_or(16)
   let max_errors = max_errors.unwrap_or(50)
-  let trivia_raw_kinds = ReadOnlyArray::from_array(trivia_raw)
   let token_raw_kind = fn(tok : T) -> @seam.RawKind {
     @seam.ToRawKind::to_raw(token_kind(tok))
   }
@@ -87,7 +95,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   ) -> (@seam.SyntaxNode, DiagnosticSet) {
     let lex = (lexer.open_session().lex_full)(source_id, source)
     let ctx : SyntaxContext[T, K, S, N] = SyntaxContext(
-      source_id, source, lex, initial_state, max_errors, max_depth, policy, trivia_raw_kinds,
+      source_id, source, lex, initial_state, max_errors, max_depth, policy, trivia_matcher,
       token_raw_kind,
     )
     parse(ctx)
@@ -110,7 +118,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
       max_errors,
       max_depth,
       policy,
-      trivia_raw_kinds,
+      trivia_matcher,
       token_raw_kind,
       reuse?,
     )
@@ -218,7 +226,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
     }
     { initial, reparse_incremental, reparse_full, stage_incremental, }
   }
-  { parse_isolated, open_session, _marker: None, }
+  { policy, parse_isolated, open_session, _marker: None, }
 }
 
 ///|

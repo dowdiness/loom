@@ -94,7 +94,7 @@ test "parity: all TreeBuilder operations and trivia/error/incomplete metadata" {
   let incomplete_kind = RawKind(98)
   let policy = SyntaxPolicy(
     trivia_kinds=[ws],
-    error_kind=err_kind,
+    error_kinds=[err_kind],
     incomplete_kind~,
   )
 

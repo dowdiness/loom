@@ -41,6 +41,13 @@ priv enum RawEvent[S, N] {
 }
 
 ///|
+priv enum TriviaMatcher {
+  NoTrivia
+  SingleTrivia(@seam.RawKind)
+  MultiTrivia
+}
+
+///|
 /// Structured, error-polymorphic parsing context passed to grammar rules.
 ///
 /// `S` is the grammar's inherited context state (`Unit` for stateless grammars)
@@ -66,12 +73,22 @@ struct SyntaxContext[T, K, S, N] {
   lookahead_stack : Array[Int32]
   depth_check_stack : Array[Int32]
   policy : @seam.SyntaxPolicy
-  trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
+  trivia_matcher : TriviaMatcher
   token_raw_kind : (T) -> @seam.RawKind
   reuse : ReuseCursor[S, N]?
   mut reuse_count : Int32
   mut lookahead_depth : Int32
   _marker : K?
+}
+
+///|
+fn trivia_matcher_from_policy(policy : @seam.SyntaxPolicy) -> TriviaMatcher {
+  let kinds = policy.trivia_kinds()
+  match kinds.length() {
+    0 => NoTrivia
+    1 => SingleTrivia(kinds[0])
+    _ => MultiTrivia
+  }
 }
 
 ///|
@@ -83,7 +100,7 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
   max_errors : Int32,
   max_depth : Int32?,
   policy : @seam.SyntaxPolicy,
-  trivia_raw_kinds : ReadOnlyArray[@seam.RawKind],
+  trivia_matcher : TriviaMatcher,
   token_raw_kind : (T) -> @seam.RawKind,
   reuse? : ReuseCursor[S, N],
 ) -> SyntaxContext[T, K, S, N] {
@@ -108,7 +125,7 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
     lookahead_stack: [],
     depth_check_stack: [],
     policy,
-    trivia_raw_kinds,
+    trivia_matcher,
     token_raw_kind,
     reuse,
     reuse_count: 0,
@@ -217,19 +234,11 @@ fn[T, K, S, N] SyntaxContext::is_trivia_raw(
   self : SyntaxContext[T, K, S, N],
   raw : @seam.RawKind,
 ) -> Bool {
-  let len = self.trivia_raw_kinds.length()
-  if len == 0 {
-    return false
+  match self.trivia_matcher {
+    NoTrivia => false
+    SingleTrivia(k) => raw == k
+    MultiTrivia => self.policy.is_trivia(raw)
   }
-  if len == 1 {
-    return raw == self.trivia_raw_kinds[0]
-  }
-  for k in self.trivia_raw_kinds {
-    if k == raw {
-      return true
-    }
-  }
-  false
 }
 
 ///|
@@ -237,10 +246,11 @@ fn[T, K, S, N] SyntaxContext::is_trivia_token(
   self : SyntaxContext[T, K, S, N],
   tok : T,
 ) -> Bool {
-  if self.trivia_raw_kinds.length() == 0 {
-    return false
+  match self.trivia_matcher {
+    NoTrivia => false
+    SingleTrivia(k) => (self.token_raw_kind)(tok) == k
+    MultiTrivia => self.policy.is_trivia((self.token_raw_kind)(tok))
   }
-  self.is_trivia_raw((self.token_raw_kind)(tok))
 }
 
 ///|
@@ -248,7 +258,7 @@ fn[T, K, S, N] SyntaxContext::next_non_trivia_index(
   self : SyntaxContext[T, K, S, N],
   from : Int32,
 ) -> Int32 {
-  if self.trivia_raw_kinds.length() == 0 {
+  if self.trivia_matcher is NoTrivia {
     return from
   }
   let mut i = from
@@ -263,7 +273,7 @@ fn[T, K, S, N] SyntaxContext::next_non_trivia_index(
 fn[T, K, S, N] SyntaxContext::flush_leading_trivia(
   self : SyntaxContext[T, K, S, N],
 ) -> Unit {
-  if self.trivia_raw_kinds.length() == 0 {
+  if self.trivia_matcher is NoTrivia {
     return
   }
   let len = self.tokens.length()

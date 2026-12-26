@@ -6,7 +6,7 @@
 ///|
 let event_bench_policy : SyntaxPolicy = SyntaxPolicy(
   trivia_kinds=[RawKind(11)],
-  error_kind=RawKind(99),
+  error_kinds=[RawKind(99)],
   incomplete_kind=RawKind(98),
 )
 

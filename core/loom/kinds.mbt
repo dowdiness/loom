@@ -10,8 +10,14 @@ pub(open) trait TokenKinds: Eq + Show {
 pub(open) trait SyntaxKinds: @seam.ToRawKind {
   fn root() -> Self
   fn error() -> Self
+  fn error_kinds() -> ReadOnlyArray[Self] = _
   fn trivia_kinds() -> ReadOnlyArray[Self] = _
   fn incomplete() -> Self? = _
+}
+
+///|
+impl SyntaxKinds with fn error_kinds() {
+  [Self::error()]
 }
 
 ///|

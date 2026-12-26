@@ -511,7 +511,7 @@ test "SyntaxNode::parent: child returns Some(parent)" {
 ///|
 test "SyntaxNode::is_error: error-kind node returns true" {
   let error_kind = RawKind(99)
-  let policy = SyntaxPolicy(error_kind~)
+  let policy = SyntaxPolicy(error_kinds=[error_kind])
   let cst = CstNode(error_kind, [], policy~)
   let node = SyntaxNode(cst)
   inspect(node.is_error(), content="true")
@@ -520,7 +520,7 @@ test "SyntaxNode::is_error: error-kind node returns true" {
 ///|
 test "SyntaxNode::is_error: non-error node returns false" {
   let error_kind = RawKind(99)
-  let policy = SyntaxPolicy(error_kind~)
+  let policy = SyntaxPolicy(error_kinds=[error_kind])
   let cst = CstNode(RawKind(1), [], policy~)
   let node = SyntaxNode(cst)
   inspect(node.is_error(), content="false")
@@ -528,7 +528,10 @@ test "SyntaxNode::is_error: non-error node returns false" {
 
 ///|
 test "SyntaxNode::contains_error: clean subtree returns false" {
-  let policy = SyntaxPolicy(error_kind=RawKind(99), incomplete_kind=RawKind(98))
+  let policy = SyntaxPolicy(
+    error_kinds=[RawKind(99)],
+    incomplete_kind=RawKind(98),
+  )
   let tok = CstToken::CstToken(RawKind(5), "x")
   let cst = CstNode(RawKind(1), [CstElement::Token(tok)], policy~)
   let node = SyntaxNode(cst)
@@ -537,7 +540,10 @@ test "SyntaxNode::contains_error: clean subtree returns false" {
 
 ///|
 test "SyntaxNode::contains_error: subtree with error node returns true" {
-  let policy = SyntaxPolicy(error_kind=RawKind(99), incomplete_kind=RawKind(98))
+  let policy = SyntaxPolicy(
+    error_kinds=[RawKind(99)],
+    incomplete_kind=RawKind(98),
+  )
   let error_node = CstNode(RawKind(99), [], policy~)
   let root_cst = CstNode(RawKind(1), [CstElement::Node(error_node)], policy~)
   let root = SyntaxNode(root_cst)
@@ -546,7 +552,10 @@ test "SyntaxNode::contains_error: subtree with error node returns true" {
 
 ///|
 test "SyntaxNode::contains_error: subtree with incomplete/error token returns true" {
-  let policy = SyntaxPolicy(error_kind=RawKind(99), incomplete_kind=RawKind(98))
+  let policy = SyntaxPolicy(
+    error_kinds=[RawKind(99)],
+    incomplete_kind=RawKind(98),
+  )
   let err_tok = CstToken::CstToken(RawKind(98), "?")
   let cst = CstNode(RawKind(1), [CstElement::Token(err_tok)], policy~)
   let node = SyntaxNode(cst)
