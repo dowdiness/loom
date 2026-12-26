@@ -234,3 +234,29 @@ test "LexCursor: range_equals and text track max_read without leaking StringView
   assert_eq(cur2.text(0, 5), "while")
   assert_eq(cur2.max_read(), 5)
 }
+
+///|
+test "LexCursor: empty range_equals at distant offset tracks length/EOF dependency" {
+  let c1 = LexCursor("abcd")
+  assert_eq(c1.range_equals(5, 5, ""), false)
+  assert_eq(c1.max_read(), 5)
+  let c2 = LexCursor("abcde")
+  assert_eq(c2.range_equals(5, 5, ""), true)
+  assert_eq(c2.max_read(), 5)
+  let c0 = LexCursor("abcd")
+  assert_eq(c0.range_equals(0, 0, ""), true)
+  assert_eq(c0.max_read(), 0)
+  let step = fn(cur : LexCursor) -> LexStep[CursorTestTok] {
+    let raw = cur.at(0)
+    if raw < 0 {
+      return Done
+    }
+    if raw == 'a' && cur.range_equals(5, 5, "") {
+      return Token(AtEof, len=1)
+    }
+    Token(Letter, len=1)
+  }
+  let lexer = Lexer::Stateless(step)
+  assert_session_matches_full(lexer, "abcd", 4, 4, "e")
+  assert_session_matches_full(lexer, "abcde", 4, 5, "")
+}

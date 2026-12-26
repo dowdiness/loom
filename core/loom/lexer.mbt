@@ -336,7 +336,7 @@ pub fn LexCursor::range_equals(
   if start < 0 || end < start {
     abort("LexCursor::range_equals: invalid range")
   }
-  if end > start {
+  if end > 0 {
     self.note_read(end - 1)
   }
   let rem = self.total - self.base
@@ -364,7 +364,7 @@ pub fn LexCursor::text(self : LexCursor, start : Int32, end : Int32) -> String {
   if start < 0 || end < start || end > rem {
     abort("LexCursor::text: range out of bounds")
   }
-  if end > start {
+  if end > 0 {
     self.note_read(end - 1)
   }
   self.src[self.base + start:self.base + end].to_owned()
