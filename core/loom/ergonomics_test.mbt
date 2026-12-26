@@ -270,7 +270,7 @@ test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
             match rest {
               [] | ['\n', ..] => break
               [_, .. next] => {
-                len += 1
+                len = view.length() - next.length()
                 continue next
               }
             }
@@ -305,9 +305,9 @@ test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
       }
     },
   )
-  let snap = lang.parse_once("#hi\nabc#bye")
+  let snap = lang.parse_once("#😀\nabc#bye")
   assert_eq(snap.diagnostics.is_empty(), true)
-  assert_eq(snap.syntax.text(), "#hi\nabc#bye")
+  assert_eq(snap.syntax.text(), "#😀\nabc#bye")
   let tokens = snap.syntax.tokens().collect()
   assert_eq(tokens.length(), 4)
   assert_eq(
@@ -326,4 +326,24 @@ test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
     tokens[3].kind(),
     @seam.ToRawKind::to_raw(PayloadTriviaKind::CommentTok),
   )
+}
+
+///|
+test "no trivia skips mapping even if Word and Eof would share a kind" {
+  let mut calls = 0
+  let lang : @loom.Language[MinimalTok, MinimalKind] = @loom.Language(
+    lexer=minimal_lexer,
+    token_kind=fn(_) {
+      calls += 1
+      WordTok
+    },
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        ctx.bump(WordTok)
+      }
+    },
+  )
+  let snap = lang.parse_once("abc")
+  assert_eq(snap.syntax.text(), "abc")
+  assert_eq(calls, 0)
 }

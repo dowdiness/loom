@@ -31,7 +31,7 @@ Every parse returns a `ParseSnapshot`. Its source string, syntax tree, and diagn
 
 Building your own grammar takes three small pieces.
 
-**1. Kind traits.** Map your token enum `T` and syntax-kind enum `K` to `@seam.ToRawKind`, then tell Loom which tokens are EOF, errors, or (optionally; defaults to `[]`) trivia:
+**1. Kind traits.** Implement `TokenKinds` (`Eq + Show`) on your token enum `T`, map your syntax-kind enum `K` to `@seam.ToRawKind` + `SyntaxKinds` (including optional `trivia_kinds()`, defaulting to `[]`), and provide a total `token_kind : (T) -> K` function:
 
 ```mbt check
 ///|
