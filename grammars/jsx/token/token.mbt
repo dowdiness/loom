@@ -89,7 +89,7 @@ pub(all) enum Token {
   Whitespace
   // lex error
   #loom.error
-  Error(String)
+  Error
   // end of input
   #loom.eof
   #loom.recovery("sync")

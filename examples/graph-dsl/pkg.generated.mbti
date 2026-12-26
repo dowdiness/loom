@@ -192,7 +192,7 @@ pub enum Token {
   Arrow
   Newline
   Whitespace
-  Error(String)
+  Error
   EOF
 }
 pub impl @loom.TokenKinds for Token

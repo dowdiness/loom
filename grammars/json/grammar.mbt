@@ -13,7 +13,7 @@ fn json_token_kind(tok : Token) -> SyntaxKind {
     False => FalseKeyword
     Null => NullKeyword
     Whitespace => WhitespaceToken
-    Error(_) => ErrorToken
+    Error => ErrorToken
     EOF => EofToken
   }
 }

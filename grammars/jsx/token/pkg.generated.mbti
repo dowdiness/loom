@@ -31,7 +31,7 @@ pub(all) enum Token {
   FragmentOpen
   FragmentClose
   Whitespace
-  Error(String)
+  Error
   EOF
 }
 pub fn Token::equal(Self, Self) -> Bool

@@ -22,7 +22,7 @@ pub fn token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
     CodeText(_) => CodeTextToken
     Indentation(_) => IndentationToken
     Newline => NewlineToken
-    Error(_) => ErrorToken
+    Error => ErrorToken
     EOF => EofToken
   }
 }

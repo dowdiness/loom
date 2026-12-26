@@ -24,7 +24,7 @@ pub(all) enum Token {
   RawText
   CData
   Whitespace
-  Error(String)
+  Error
   EOF
 }
 pub fn Token::equal(Self, Self) -> Bool

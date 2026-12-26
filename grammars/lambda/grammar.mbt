@@ -25,7 +25,7 @@ fn lambda_token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
     Integer => IntToken
     Whitespace => WhitespaceToken
     Newline => NewlineToken
-    Error(_) => ErrorToken
+    Error => ErrorToken
     EOF => EofToken
   }
 }

@@ -208,31 +208,7 @@ pub fn lex(
   source_id : @diagnostic.SourceId,
   input : String,
 ) -> @loom.LexResult[Token] {
-  let tokens : Array[@loom.TokenInfo[Token]] = []
-  let mut pos = 0
-  let len = input.length()
-  while pos < len {
-    let slice = input.unsafe_view(start=pos, end=len)
-    match json_step_lexer(slice) {
-      @loom.LexStep::Token(tok, len=tlen) => {
-        tokens.push(@loom.TokenInfo(tok, len=tlen))
-        pos = pos + tlen
-      }
-      @loom.LexStep::Invalid(offset~, len=elen, message~) => {
-        let advance = offset + elen
-        tokens.push(@loom.TokenInfo(Error(message), len=advance))
-        pos = pos + advance
-      }
-      @loom.LexStep::Incomplete(expected~) => {
-        let rem = len - pos
-        tokens.push(@loom.TokenInfo(Error(expected), len=rem))
-        pos = len
-      }
-      @loom.LexStep::Done => break
-    }
-  }
-  ignore(source_id)
-  @loom.LexResult(tokens[:])
+  @loom.Lexer::Stateless(json_step_lexer).lex(input, source_id~)
 }
 
 ///|

@@ -57,7 +57,7 @@ pub(all) enum Token {
   CodeText(String)
   Indentation(String)
   Newline
-  Error(String)
+  Error
   EOF
 }
 pub fn Token::equal(Self, Self) -> Bool

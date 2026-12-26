@@ -46,7 +46,7 @@ pub(all) enum Token {
   Integer
   Whitespace
   Newline
-  Error(String)
+  Error
   EOF
 }
 pub fn Token::equal(Self, Self) -> Bool

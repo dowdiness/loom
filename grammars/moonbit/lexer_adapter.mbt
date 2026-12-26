@@ -10,6 +10,23 @@ fn is_blank_gap(source : String, start : Int32, end : Int32) -> Bool {
 }
 
 ///|
+fn has_overlapping_diagnostic(
+  diags : Array[@diagnostic.Diagnostic],
+  start : Int32,
+  end : Int32,
+) -> Bool {
+  for diag in diags {
+    for label in diag.labels {
+      let r = label.span.range
+      if r.start.value < end && start < r.end.value {
+        return true
+      }
+    }
+  }
+  false
+}
+
+///|
 fn make_lexer_diagnostic(
   source_id : @diagnostic.SourceId,
   message : String,
@@ -70,7 +87,12 @@ pub fn lex_moonbit(
       let gap_tok = if is_blank_gap(source, cursor, start) {
         Whitespace
       } else {
-        Error("unlexed source")
+        if !has_overlapping_diagnostic(diags, cursor, start) {
+          diags.push(
+            make_lexer_diagnostic(source_id, "unlexed source", cursor, start),
+          )
+        }
+        Error
       }
       tokens.push(@loom.TokenInfo(gap_tok, len=start - cursor))
       cursor = start
@@ -85,7 +107,12 @@ pub fn lex_moonbit(
     let gap_tok = if is_blank_gap(source, cursor, total) {
       Whitespace
     } else {
-      Error("unlexed source")
+      if !has_overlapping_diagnostic(diags, cursor, total) {
+        diags.push(
+          make_lexer_diagnostic(source_id, "unlexed source", cursor, total),
+        )
+      }
+      Error
     }
     tokens.push(@loom.TokenInfo(gap_tok, len=total - cursor))
   }

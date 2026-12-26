@@ -172,8 +172,12 @@ test "tokenize invalid string escape preserves following comma" {
   let tokens = @json.lex(source_id, "\"a\\q,1")
   inspect(
     @json.print_token_infos(tokens.tokens()),
-    content="<error: Invalid escape sequence>(4), ,(1), <number>(1)",
+    content="<error>(4), ,(1), <number>(1)",
   )
+  inspect(tokens.diagnostics().length(), content="1")
+  let diag = tokens.diagnostics().items()[0]
+  inspect(diag.message, content="Invalid escape sequence")
+  inspect(diag.labels[0].span.source_id.0, content="json-lexer-invalid-escape")
 }
 
 ///|
@@ -187,9 +191,13 @@ test "tokenize string with non-BMP character" {
 test "tokenize unexpected non-BMP character as one error token" {
   let source_id = @diagnostic.SourceId("json-lexer-unexpected-non-bmp")
   let tokens = @json.lex(source_id, "😈")
+  inspect(@json.print_token_infos(tokens.tokens()), content="<error>(2)")
+  inspect(tokens.diagnostics().length(), content="1")
+  let diag = tokens.diagnostics().items()[0]
+  inspect(diag.message, content="Unexpected character: 😈")
   inspect(
-    @json.print_token_infos(tokens.tokens()),
-    content="<error: Unexpected character: 😈>(2)",
+    diag.labels[0].span.source_id.0,
+    content="json-lexer-unexpected-non-bmp",
   )
 }
 

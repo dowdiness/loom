@@ -29,7 +29,7 @@ pub fn tokenize(@diagnostic.SourceId, String) -> ReadOnlyArray[@loom.TokenInfo[M
 pub(all) enum MoonToken {
   Official(kind~ : @tokens.TokenKind)
   Whitespace
-  Error(String)
+  Error
   EOF
 }
 pub fn MoonToken::equal(Self, Self) -> Bool

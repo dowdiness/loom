@@ -18,7 +18,7 @@ pub(all) enum Token {
   #loom.trivia
   Whitespace // whitespace (spaces, tabs)
   #loom.error
-  Error(String) // lexer error
+  Error // lexer error
   #loom.eof
   EOF // end of input
 }

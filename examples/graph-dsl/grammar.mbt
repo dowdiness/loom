@@ -12,7 +12,7 @@ fn graph_token_kind(tok : Token) -> SyntaxKind {
     Arrow => ArrowToken
     Newline => NewlineToken
     Whitespace => WhitespaceToken
-    Error(_) | EOF => ErrorToken
+    Error | EOF => ErrorToken
   }
 }
 

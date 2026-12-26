@@ -32,7 +32,7 @@ test "emit_token_impls emits @loom.TokenKinds for unit Error and Eof" {
 }
 
 ///|
-test "emit_token_impls emits @loom.TokenKinds for payload Error(String)" {
+test "parse_annotations rejects payload Error(String)" {
   let src =
     #|#loom.token
     #|pub(all) enum Token {
@@ -41,17 +41,10 @@ test "emit_token_impls emits @loom.TokenKinds for payload Error(String)" {
     #|  #loom.eof
     #|  EOF
     #|}
-  let annotated = parse_annotations(src).unwrap()
-  let te = annotated.token_enum.unwrap()
-  let out = emit_token_impls(te)
-  assert_true(
-    out.contains("pub impl @loom.TokenKinds for Token with eof() {\n  EOF\n}"),
-  )
-  assert_true(
-    out.contains(
-      "pub impl @loom.TokenKinds for Token with error() {\n  Error(\"\")\n}",
-    ),
-  )
+  match parse_annotations(src) {
+    Err(msg) => assert_true(msg.contains("must not have constructor arguments"))
+    Ok(_) => abort("expected #loom.error payload to be rejected")
+  }
 }
 
 ///|

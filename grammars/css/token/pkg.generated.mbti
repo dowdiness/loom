@@ -25,7 +25,7 @@ pub(all) enum Token {
   RBrace
   Number
   Whitespace
-  Error(String)
+  Error
   EOF
 }
 pub fn Token::equal(Self, Self) -> Bool

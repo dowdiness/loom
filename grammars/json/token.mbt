@@ -34,7 +34,7 @@ pub(all) enum Token {
   #loom.display(" ")
   Whitespace // spaces, tabs, newlines, carriage returns
   #loom.error
-  Error(String) // lexer error
+  Error // lexer error
   #loom.eof
   #loom.recovery("sync")
   EOF // end of input
