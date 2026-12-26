@@ -37,11 +37,12 @@ pub(all) suberror TreeExportError {
 #derive(Eq, @debug.Debug)
 pub(all) suberror TreeExportSpecError {
   EmptyKinds
-  NegativeRawKind(RawKind)
+  RawKindOutOfRange(RawKind)
   DuplicateRawKind(RawKind)
   UnknownTopKind(RawKind)
   UnknownBracketKind(RawKind)
   UnknownSkipKind(RawKind)
+  TooManyNodeTypes(Int32)
 }
 
 // Types and methods

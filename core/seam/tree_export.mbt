@@ -1,13 +1,23 @@
 ///|
+/// Maximum supported `RawKind` value for `TreeExportSpec`'s dense lookup table.
+const MaxRawKind : Int32 = 65535
+
+///|
+/// Maximum number of exported node types supported by `@lezer/common`'s
+/// `Uint16Array` `TreeBuffer` (`1..=65535`, with `0` reserved for `NodeType.none`).
+const MaxExportedNodeTypes : Int32 = 65535
+
+///|
 /// Errors raised when constructing a `TreeExportSpec`.
 #derive(Eq, @debug.Debug)
 pub(all) suberror TreeExportSpecError {
   EmptyKinds
-  NegativeRawKind(RawKind)
+  RawKindOutOfRange(RawKind)
   DuplicateRawKind(RawKind)
   UnknownTopKind(RawKind)
   UnknownBracketKind(RawKind)
   UnknownSkipKind(RawKind)
+  TooManyNodeTypes(Int32)
 }
 
 ///|
@@ -33,7 +43,7 @@ priv struct TreeExportNode {
 /// `NodeType.none`).
 ///
 /// Internal table encoding in `ids` (indexed by `RawKind`):
-/// - `> 0`: mapped 1-based exported node type ID
+/// - `> 0`: mapped 1-based exported node type ID (`1..=65535`)
 /// - `-1`: intentionally skipped (e.g. whitespace or EOF tokens)
 /// - `0`: unmapped
 struct TreeExportSpec {
@@ -76,6 +86,8 @@ fn push_unique_string(arr : Array[String], value : String) -> Unit {
 /// Build a `TreeExportSpec` from a grammar's syntax kinds, root kind, and
 /// `SyntaxPolicy`.
 ///
+/// - `RawKind` values must be in `0..=65535`, and at most `65535` non-skipped
+///   node types may be exported (matching `@lezer/common`'s 16-bit type IDs).
 /// - Error / incomplete flags are derived from `policy`.
 /// - `skip` lists kinds from `kinds` that should be intentionally omitted from
 ///   the exported node table and tree buffer (e.g., whitespace and EOF tokens).
@@ -97,8 +109,8 @@ pub fn[K : ToRawKind + Show] TreeExportSpec::TreeExportSpec(
   for kind in kinds {
     let raw = ToRawKind::to_raw(kind)
     let RawKind(raw_int) = raw
-    if raw_int < 0 {
-      raise NegativeRawKind(raw)
+    if raw_int < 0 || raw_int > MaxRawKind {
+      raise RawKindOutOfRange(raw)
     }
     if declared.contains(raw) {
       raise DuplicateRawKind(raw)
@@ -116,8 +128,12 @@ pub fn[K : ToRawKind + Show] TreeExportSpec::TreeExportSpec(
     }
     skipped.set(raw, ())
   }
+  let exported_count = declared.length() - skipped.length()
+  if exported_count > MaxExportedNodeTypes {
+    raise TooManyNodeTypes(exported_count)
+  }
   let ids = FixedArray::make(max_raw + 1, (0 : Int32))
-  let nodes : Array[TreeExportNode] = []
+  let nodes : Array[TreeExportNode] = Array(capacity=exported_count)
   let mut top_id : Int32 = 0
   for kind in kinds {
     let raw = ToRawKind::to_raw(kind)
@@ -244,8 +260,15 @@ pub fn TreeExportSpec::to_json(self : TreeExportSpec) -> Json {
 }
 
 ///|
-/// Walk `syntax` directly and return all distinct `RawKind`s encountered that
-/// are neither mapped nor listed in `skip`.
+#valtype
+priv struct UnmappedFrame {
+  children : Array[CstElement]
+  index : Int32
+}
+
+///|
+/// Iteratively walk `syntax` directly and return all distinct `RawKind`s
+/// encountered that are neither mapped nor listed in `skip`.
 pub fn TreeExportSpec::unmapped_kinds(
   self : TreeExportSpec,
   syntax : SyntaxNode,
@@ -261,134 +284,259 @@ pub fn TreeExportSpec::unmapped_kinds(
       missing.push(raw)
     }
   }
-  fn walk(cst : CstNode) -> Unit {
-    check_kind(cst.kind)
-    for elem in cst.children {
-      match elem {
-        CstElement::Token(tok) => check_kind(tok.kind)
-        CstElement::Node(child) => walk(child)
+  check_kind(syntax.cst.kind)
+  let stack : Array[UnmappedFrame] = [
+    { children: syntax.cst.children, index: 0, },
+  ]
+  while !stack.is_empty() {
+    let top_idx = stack.length() - 1
+    let frame = stack[top_idx]
+    if frame.index >= frame.children.length() {
+      ignore(stack.pop())
+      continue
+    }
+    let elem = frame.children[frame.index]
+    stack[top_idx] = { children: frame.children, index: frame.index + 1, }
+    match elem {
+      CstElement::Token(tok) => check_kind(tok.kind)
+      CstElement::Node(child) => {
+        check_kind(child.kind)
+        if !child.children.is_empty() {
+          stack.push({ children: child.children, index: 0, })
+        }
       }
     }
   }
-  walk(syntax.cst)
   missing
+}
+
+///|
+#valtype
+priv struct ExportFrame {
+  children : Array[CstElement]
+  index : Int32
+  pos : Int32
+  node_start : Int32
+  node_end : Int32
+  out_start : Int32
+  node_id : Int32
 }
 
 ///|
 fn walk_unbounded(
   spec : TreeExportSpec,
-  cst : CstNode,
-  node_offset : Int32,
+  root : CstNode,
+  root_offset : Int32,
   out : Array[Int32],
-) -> Int32 {
-  let mut pos = node_offset
-  let mut total_size : Int32 = 0
-  for elem in cst.children {
-    match elem {
-      CstElement::Token(tok) => {
-        let elem_end = pos + tok.text_len()
-        let id = spec.lookup_entry(tok.kind)
-        if id > 0 {
-          out.push(id)
-          out.push(pos)
-          out.push(elem_end)
-          out.push(4)
-          total_size = total_size + 4
-        }
-        pos = elem_end
-      }
-      CstElement::Node(child) => {
-        let child_end = pos + child.text_len
-        let id = spec.lookup_entry(child.kind)
-        let children_size = walk_unbounded(spec, child, pos, out)
-        if id > 0 {
-          let size = 4 + children_size
-          out.push(id)
-          out.push(pos)
-          out.push(child_end)
-          out.push(size)
-          total_size = total_size + size
-        } else {
-          total_size = total_size + children_size
-        }
-        pos = child_end
-      }
-    }
+) -> Unit {
+  if root.children.is_empty() {
+    return
   }
-  total_size
-}
-
-///|
-fn walk_range(
-  spec : TreeExportSpec,
-  cst : CstNode,
-  node_offset : Int32,
-  start : Int32?,
-  end : Int32?,
-  out : Array[Int32],
-) -> Int32 {
-  let (start_idx, start_offset) = match
-    first_child_in_range(cst, node_offset, start) {
-    Some(pair) => pair
-    None => return 0
-  }
-  let mut pos = start_offset
-  let mut total_size : Int32 = 0
-  let children = cst.children
-  for i = start_idx; i < children.length(); i = i + 1 {
-    match end {
-      Some(e) => if pos >= e { break }
-      None => ()
-    }
-    match children[i] {
-      CstElement::Token(tok) => {
-        let elem_end = pos + tok.text_len()
-        if span_intersects_range(pos, elem_end, start, end) {
+  let stack : Array[ExportFrame] = []
+  let mut children = root.children
+  let mut index : Int32 = 0
+  let mut pos = root_offset
+  let mut node_start = root_offset
+  let mut node_end = root_offset + root.text_len
+  let mut out_start = out.length()
+  let mut node_id : Int32 = 0
+  for ;; {
+    let len = children.length()
+    let mut descended = false
+    while index < len {
+      match children[index] {
+        CstElement::Token(tok) => {
+          let elem_end = pos + tok.text_len()
           let id = spec.lookup_entry(tok.kind)
           if id > 0 {
             out.push(id)
             out.push(pos)
             out.push(elem_end)
             out.push(4)
-            total_size = total_size + 4
           }
+          pos = elem_end
+          index = index + 1
         }
-        pos = elem_end
-      }
-      CstElement::Node(child) => {
-        let child_end = pos + child.text_len
-        if may_contain_range(child, pos, start, end) {
+        CstElement::Node(child) => {
+          let child_end = pos + child.text_len
           let id = spec.lookup_entry(child.kind)
-          let children_size = walk_range(spec, child, pos, start, end, out)
-          if id > 0 &&
-            (
-              children_size > 0 ||
-              span_intersects_range(pos, child_end, start, end)
-            ) {
-            let size = 4 + children_size
-            out.push(id)
-            out.push(pos)
-            out.push(child_end)
-            out.push(size)
-            total_size = total_size + size
+          if child.children.is_empty() {
+            if id > 0 {
+              out.push(id)
+              out.push(pos)
+              out.push(child_end)
+              out.push(4)
+            }
+            pos = child_end
+            index = index + 1
           } else {
-            total_size = total_size + children_size
+            stack.push({
+              children,
+              index: index + 1,
+              pos: child_end,
+              node_start,
+              node_end,
+              out_start,
+              node_id,
+            })
+            children = child.children
+            index = 0
+            node_start = pos
+            node_end = child_end
+            out_start = out.length()
+            node_id = id
+            descended = true
+            break
           }
         }
-        pos = child_end
       }
     }
+    if descended {
+      continue
+    }
+    if node_id > 0 {
+      let size = 4 + (out.length() - out_start)
+      out.push(node_id)
+      out.push(node_start)
+      out.push(node_end)
+      out.push(size)
+    }
+    match stack.pop() {
+      Some(parent) => {
+        children = parent.children
+        index = parent.index
+        pos = parent.pos
+        node_start = parent.node_start
+        node_end = parent.node_end
+        out_start = parent.out_start
+        node_id = parent.node_id
+      }
+      None => break
+    }
   }
-  total_size
+}
+
+///|
+fn walk_range(
+  spec : TreeExportSpec,
+  root : CstNode,
+  root_offset : Int32,
+  start : Int32?,
+  end : Int32?,
+  out : Array[Int32],
+) -> Unit {
+  let (root_idx, root_pos) = match
+    first_child_in_range(root, root_offset, start) {
+    Some(pair) => pair
+    None => return
+  }
+  let stack : Array[ExportFrame] = []
+  let mut children = root.children
+  let mut index = root_idx
+  let mut pos = root_pos
+  let mut node_start = root_offset
+  let mut node_end = root_offset + root.text_len
+  let mut out_start = out.length()
+  let mut node_id : Int32 = 0
+  for ;; {
+    let len = children.length()
+    let mut descended = false
+    while index < len {
+      match end {
+        Some(e) => if pos >= e { break }
+        None => ()
+      }
+      match children[index] {
+        CstElement::Token(tok) => {
+          let elem_end = pos + tok.text_len()
+          if span_intersects_range(pos, elem_end, start, end) {
+            let id = spec.lookup_entry(tok.kind)
+            if id > 0 {
+              out.push(id)
+              out.push(pos)
+              out.push(elem_end)
+              out.push(4)
+            }
+          }
+          pos = elem_end
+          index = index + 1
+        }
+        CstElement::Node(child) => {
+          let child_end = pos + child.text_len
+          if may_contain_range(child, pos, start, end) {
+            let id = spec.lookup_entry(child.kind)
+            match first_child_in_range(child, pos, start) {
+              Some((start_idx, start_offset)) => {
+                stack.push({
+                  children,
+                  index: index + 1,
+                  pos: child_end,
+                  node_start,
+                  node_end,
+                  out_start,
+                  node_id,
+                })
+                children = child.children
+                index = start_idx
+                node_start = pos
+                pos = start_offset
+                node_end = child_end
+                out_start = out.length()
+                node_id = id
+                descended = true
+                break
+              }
+              None =>
+                if id > 0 && span_intersects_range(pos, child_end, start, end) {
+                  out.push(id)
+                  out.push(pos)
+                  out.push(child_end)
+                  out.push(4)
+                }
+            }
+          }
+          pos = child_end
+          index = index + 1
+        }
+      }
+    }
+    if descended {
+      continue
+    }
+    if node_id > 0 {
+      let children_size = out.length() - out_start
+      if children_size > 0 ||
+        span_intersects_range(node_start, node_end, start, end) {
+        let size = 4 + children_size
+        out.push(node_id)
+        out.push(node_start)
+        out.push(node_end)
+        out.push(size)
+      }
+    }
+    match stack.pop() {
+      Some(parent) => {
+        children = parent.children
+        index = parent.index
+        pos = parent.pos
+        node_start = parent.node_start
+        node_end = parent.node_end
+        out_start = parent.out_start
+        node_id = parent.node_id
+      }
+      None => break
+    }
+  }
 }
 
 ///|
 /// Export `syntax` into a caller-owned reusable `out` buffer in postfix
 /// 4-tuple format (`[type_id, start, end, size]`), clearing `out` first.
 ///
-/// Walks the underlying `CstNode` directly with zero intermediate `SyntaxNode`
-/// allocations. When `start` or `end` is provided, subtrees outside `[start, end)`
-/// are pruned via `CstNode::child_reaching`.
+/// Walks the underlying `CstNode` iteratively with an explicit `#valtype`
+/// stack (stack-safe on arbitrarily deep CSTs, zero intermediate `SyntaxNode`
+/// allocations). When `start` or `end` is provided, subtrees outside
+/// `[start, end)` are pruned via `CstNode::child_reaching`.
 ///
 /// Raises `TreeExportError::UnmappedRootKind` if `syntax.kind()` is not mapped
 /// by this spec (leaving `out` untouched).
@@ -405,11 +553,11 @@ pub fn TreeExportSpec::export_flat_tree_into(
   }
   out.clear()
   match (start, end) {
-    (None, None) => ignore(walk_unbounded(self, syntax.cst, syntax.offset, out))
+    (None, None) => walk_unbounded(self, syntax.cst, syntax.offset, out)
     _ =>
       if !is_empty_range(start, end) &&
         may_contain_range(syntax.cst, syntax.offset, start, end) {
-        ignore(walk_range(self, syntax.cst, syntax.offset, start, end, out))
+        walk_range(self, syntax.cst, syntax.offset, start, end, out)
       }
   }
   { top_id, length: syntax.end(), }

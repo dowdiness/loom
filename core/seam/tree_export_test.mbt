@@ -9,6 +9,7 @@ priv enum ExportTestKind {
   Whitespace
   ErrorNode
   NegativeKind
+  OverflowKind
 }
 
 ///|
@@ -27,6 +28,7 @@ impl @seam.ToRawKind for ExportTestKind with fn to_raw(self) {
     Whitespace => @seam.RawKind(5)
     ErrorNode => @seam.RawKind(6)
     NegativeKind => @seam.RawKind(-1)
+    OverflowKind => @seam.RawKind(2147483647)
   }
 }
 
@@ -39,6 +41,11 @@ fn test_policy() -> @seam.SyntaxPolicy {
 }
 
 ///|
+/// Iteratively verify every 4-tuple and interior node invariant in `flat`:
+/// - every 4-tuple has valid `type_id` (`1..=node_count`), span, and `size`
+/// - every child's span is contained within its parent's span
+/// - sibling spans are in non-decreasing source order
+/// - every interior node's `size` equals `4 + sum(child.size)`
 fn assert_valid_flat_tree(
   flat : @seam.FlatTree,
   node_count : Int32,
@@ -46,23 +53,40 @@ fn assert_valid_flat_tree(
   let buf = flat.buffer
   assert_eq(buf.length() % 4, 0)
   assert_true(flat.top_id >= 1 && flat.top_id <= node_count)
-  let mut i = buf.length() - 4
-  while i >= 0 {
-    let type_id = buf[i]
-    let start = buf[i + 1]
-    let end = buf[i + 2]
-    let size = buf[i + 3]
-    assert_true(type_id >= 1 && type_id <= node_count)
-    assert_true(start >= 0 && start <= end && end <= flat.length)
-    assert_true(size >= 4 && size % 4 == 0)
-    assert_true(i + 4 - size >= 0)
-    i = i - size
+  // Stack of (slice_start, slice_end, parent_start, parent_end)
+  let work : Array[(Int32, Int32, Int32, Int32)] = [
+    (0, buf.length(), 0, flat.length),
+  ]
+  let mut visited_tuples : Int32 = 0
+  while !work.is_empty() {
+    let (slice_start, slice_end, parent_start, parent_end) = work.pop().unwrap()
+    let mut i = slice_end - 4
+    let mut next_sibling_start = parent_end
+    while i >= slice_start {
+      let type_id = buf[i]
+      let start = buf[i + 1]
+      let end = buf[i + 2]
+      let size = buf[i + 3]
+      visited_tuples = visited_tuples + 1
+      assert_true(type_id >= 1 && type_id <= node_count)
+      assert_true(parent_start <= start && start <= end && end <= parent_end)
+      assert_true(end <= next_sibling_start)
+      assert_true(size >= 4 && size % 4 == 0)
+      let child_slice_start = i + 4 - size
+      assert_true(child_slice_start >= slice_start)
+      if size > 4 {
+        work.push((child_slice_start, i, start, end))
+      }
+      next_sibling_start = start
+      i = child_slice_start - 4
+    }
+    assert_eq(i, slice_start - 4)
   }
-  assert_eq(i, -4)
+  assert_eq(visited_tuples * 4, buf.length())
 }
 
 ///|
-test "TreeExportSpec validates empty, negative, duplicate, unknown top/bracket/skip" {
+test "TreeExportSpec validates empty, out-of-range, duplicate, unknown top/bracket/skip, and 16-bit ID limit" {
   let empty : Array[ExportTestKind] = []
   let res_empty : Result[Unit, @seam.TreeExportSpecError] = try {
     ignore(@seam.TreeExportSpec(kinds=empty[:], top=ExportTestKind::Root))
@@ -85,7 +109,35 @@ test "TreeExportSpec validates empty, negative, duplicate, unknown top/bracket/s
   }
   assert_eq(
     res_neg,
-    Err(@seam.TreeExportSpecError::NegativeRawKind(@seam.RawKind(-1))),
+    Err(@seam.TreeExportSpecError::RawKindOutOfRange(@seam.RawKind(-1))),
+  )
+
+  let res_overflow : Result[Unit, @seam.TreeExportSpecError] = try {
+    ignore(
+      @seam.TreeExportSpec(
+        kinds=[ExportTestKind::Root, ExportTestKind::OverflowKind][:],
+        top=ExportTestKind::Root,
+      ),
+    )
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  assert_eq(
+    res_overflow,
+    Err(@seam.TreeExportSpecError::RawKindOutOfRange(@seam.RawKind(2147483647))),
+  )
+
+  let res_above_max : Result[Unit, @seam.TreeExportSpecError] = try {
+    let k = @seam.RawKind(65536)
+    ignore(@seam.TreeExportSpec(kinds=[k][:], top=k))
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  assert_eq(
+    res_above_max,
+    Err(@seam.TreeExportSpecError::RawKindOutOfRange(@seam.RawKind(65536))),
   )
 
   let res_dup : Result[Unit, @seam.TreeExportSpecError] = try {
@@ -170,6 +222,27 @@ test "TreeExportSpec validates empty, negative, duplicate, unknown top/bracket/s
     res_bracket,
     Err(@seam.TreeExportSpecError::UnknownBracketKind(@seam.RawKind(3))),
   )
+
+  // 65,536 exported kinds exceed Lezer's 16-bit Uint16Array ID range (1..=65535)
+  let max_kinds = Array::makei(65536, fn(i) { @seam.RawKind(i) })
+  let res_too_many : Result[Unit, @seam.TreeExportSpecError] = try {
+    ignore(@seam.TreeExportSpec(kinds=max_kinds[:], top=max_kinds[0]))
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  assert_eq(
+    res_too_many,
+    Err(@seam.TreeExportSpecError::TooManyNodeTypes(65536)),
+  )
+
+  // Skipping 1 of the 65,536 kinds leaves exactly 65,535 exported types (valid)
+  let spec_65535 = try! @seam.TreeExportSpec(
+    kinds=max_kinds[:],
+    top=max_kinds[0],
+    skip=[max_kinds[65535]][:],
+  )
+  assert_eq(spec_65535.node_count(), 65535)
 }
 
 ///|
@@ -357,4 +430,45 @@ test "TreeExportSpec::unmapped_kinds reports only genuinely unmapped kinds" {
   let syntax = @seam.SyntaxNode(root)
   // Whitespace is explicitly skipped; Key and ErrorNode are genuinely unmapped.
   assert_eq(spec.unmapped_kinds(syntax), [@seam.RawKind(4), @seam.RawKind(6)])
+}
+
+///|
+fn deep_export_fixture() -> (@seam.TreeExportSpec, @seam.SyntaxNode) {
+  let spec = try! @seam.TreeExportSpec(
+    kinds=[ExportTestKind::Root, ExportTestKind::Object, ExportTestKind::Key][:],
+    top=ExportTestKind::Root,
+  )
+  let mut left = try! @seam.CstNode(
+    ExportTestKind::Object,
+    [@seam.CstElement::Token(@seam.CstToken(ExportTestKind::Key, "a"))][:],
+  )
+  for _ in 0..<10000 {
+    left = try! @seam.CstNode(
+      ExportTestKind::Object,
+      [@seam.CstElement::Node(left)][:],
+    )
+  }
+  let root = try! @seam.CstNode(
+    ExportTestKind::Root,
+    [
+      @seam.CstElement::Node(left),
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::Key, "b")),
+    ][:],
+  )
+  (spec, @seam.SyntaxNode(root))
+}
+
+///|
+test "TreeExportSpec handles depth-10000 trees without stack overflow" {
+  let (spec, root) = deep_export_fixture()
+  assert_eq(spec.unmapped_kinds(root), [])
+
+  let full = try! spec.export_flat_tree(root)
+  // 10,001 Object nodes + 2 Key tokens = 10,003 tuples * 4 = 40,012 ints
+  assert_eq(full.buffer.length(), 40012)
+  assert_valid_flat_tree(full, spec.node_count())
+
+  let sliced = try! spec.export_flat_tree(root, start=1, end=2)
+  assert_eq(sliced.buffer.length(), 4)
+  assert_valid_flat_tree(sliced, spec.node_count())
 }
