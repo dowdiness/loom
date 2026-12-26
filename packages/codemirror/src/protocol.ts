@@ -41,11 +41,9 @@ export interface FlatTreeSlice {
 
 export type LoomSeverity = "error" | "warning" | "info" | "hint";
 
-export interface LoomDiagnosticLabel {
-  readonly style: "primary" | "secondary";
+export interface LoomDiagnosticSpan {
   readonly from: number;
   readonly to: number;
-  readonly message?: string;
 }
 
 export interface LoomDiagnosticEdit {
@@ -56,17 +54,15 @@ export interface LoomDiagnosticEdit {
 
 export interface LoomDiagnosticFix {
   readonly title: string;
-  readonly applicability: "always" | "maybeIncorrect";
   readonly edits: readonly LoomDiagnosticEdit[];
 }
 
 export interface LoomDiagnostic {
-  readonly origin?: string;
   readonly severity: LoomSeverity;
-  readonly code?: string;
   readonly message: string;
-  readonly labels: readonly LoomDiagnosticLabel[];
-  readonly notes?: readonly string[];
+  /** Primary UTF-16 span in the current document; omitted when unlocated. */
+  readonly span?: LoomDiagnosticSpan;
+  readonly source?: string;
   readonly fixes?: readonly LoomDiagnosticFix[];
 }
 
@@ -104,9 +100,6 @@ export interface LoomSession {
    * `LoomDiagnostic[]`.
    */
   diagnosticsJson(): string;
-
-  /** Optional cleanup hook for handle-backed (e.g. Wasm-GC / Worker) backends. */
-  dispose?(): void;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -168,69 +161,26 @@ export function parseDiagnosticsJson(raw: string): readonly LoomDiagnostic[] {
         `Diagnostic[${i}].message must be a string`,
       );
     }
-    if (item.origin !== undefined && typeof item.origin !== "string") {
+    if (item.source !== undefined && typeof item.source !== "string") {
       throw new LoomBridgeError(
         "INVALID_DIAGNOSTICS_JSON",
-        `Diagnostic[${i}].origin must be a string when present`,
-      );
-    }
-    if (item.code !== undefined && typeof item.code !== "string") {
-      throw new LoomBridgeError(
-        "INVALID_DIAGNOSTICS_JSON",
-        `Diagnostic[${i}].code must be a string when present`,
-      );
-    }
-    if (!Array.isArray(item.labels)) {
-      throw new LoomBridgeError(
-        "INVALID_DIAGNOSTICS_JSON",
-        `Diagnostic[${i}].labels must be an array`,
+        `Diagnostic[${i}].source must be a string when present`,
       );
     }
 
-    const labels: LoomDiagnosticLabel[] = [];
-    for (let j = 0; j < item.labels.length; j++) {
-      const label = item.labels[j];
-      if (!isRecord(label)) {
+    let span: LoomDiagnosticSpan | undefined;
+    if (item.span !== undefined) {
+      if (
+        !isRecord(item.span) ||
+        !isNonNegativeInt(item.span.from) ||
+        !isNonNegativeInt(item.span.to)
+      ) {
         throw new LoomBridgeError(
           "INVALID_DIAGNOSTICS_JSON",
-          `Diagnostic[${i}].labels[${j}] must be an object`,
+          `Diagnostic[${i}].span must have non-negative integer from/to`,
         );
       }
-      if (label.style !== "primary" && label.style !== "secondary") {
-        throw new LoomBridgeError(
-          "INVALID_DIAGNOSTICS_JSON",
-          `Diagnostic[${i}].labels[${j}].style must be "primary" or "secondary"`,
-        );
-      }
-      if (!isNonNegativeInt(label.from) || !isNonNegativeInt(label.to)) {
-        throw new LoomBridgeError(
-          "INVALID_DIAGNOSTICS_JSON",
-          `Diagnostic[${i}].labels[${j}] from/to must be non-negative integers`,
-        );
-      }
-      if (label.message !== undefined && typeof label.message !== "string") {
-        throw new LoomBridgeError(
-          "INVALID_DIAGNOSTICS_JSON",
-          `Diagnostic[${i}].labels[${j}].message must be a string when present`,
-        );
-      }
-      labels.push({
-        style: label.style,
-        from: label.from,
-        to: label.to,
-        ...(label.message !== undefined ? { message: label.message } : {}),
-      });
-    }
-
-    let notes: string[] | undefined;
-    if (item.notes !== undefined) {
-      if (!Array.isArray(item.notes) || !item.notes.every((n) => typeof n === "string")) {
-        throw new LoomBridgeError(
-          "INVALID_DIAGNOSTICS_JSON",
-          `Diagnostic[${i}].notes must be a string array when present`,
-        );
-      }
-      notes = item.notes;
+      span = { from: item.span.from, to: item.span.to };
     }
 
     let fixes: LoomDiagnosticFix[] | undefined;
@@ -248,12 +198,6 @@ export function parseDiagnosticsJson(raw: string): readonly LoomDiagnostic[] {
           throw new LoomBridgeError(
             "INVALID_DIAGNOSTICS_JSON",
             `Diagnostic[${i}].fixes[${f}] must have string title and edits array`,
-          );
-        }
-        if (fix.applicability !== "always" && fix.applicability !== "maybeIncorrect") {
-          throw new LoomBridgeError(
-            "INVALID_DIAGNOSTICS_JSON",
-            `Diagnostic[${i}].fixes[${f}].applicability must be "always" or "maybeIncorrect"`,
           );
         }
         const edits: LoomDiagnosticEdit[] = [];
@@ -276,21 +220,15 @@ export function parseDiagnosticsJson(raw: string): readonly LoomDiagnostic[] {
             replacement: edit.replacement,
           });
         }
-        fixes.push({
-          title: fix.title,
-          applicability: fix.applicability,
-          edits,
-        });
+        fixes.push({ title: fix.title, edits });
       }
     }
 
     out.push({
-      ...(item.origin !== undefined ? { origin: item.origin } : {}),
       severity,
-      ...(item.code !== undefined ? { code: item.code } : {}),
       message: item.message,
-      labels,
-      ...(notes !== undefined ? { notes } : {}),
+      ...(span !== undefined ? { span } : {}),
+      ...(item.source !== undefined ? { source: item.source } : {}),
       ...(fixes !== undefined ? { fixes } : {}),
     });
   }

@@ -1,7 +1,9 @@
 import { foldInside, foldNodeProp } from "@codemirror/language";
 import { styleTags, tags as t } from "@lezer/highlight";
-import { createLoomLanguage } from "@dowdiness/loom-codemirror";
+import { createLoomLanguage, validateSpec } from "@dowdiness/loom-codemirror";
 import * as jsonFfi from "../dist/codemirror-json.mjs";
+
+const parsedJsonSpec = validateSpec(jsonFfi.spec_json());
 
 /**
  * CodeMirror 6 highlight tags and fold rules for Loom's `grammars/json`.
@@ -42,11 +44,10 @@ export function createJsonLoomSession(initialSource, options = {}) {
       jsonFfi.replace_source(session, source);
     },
     exportTree() {
-      const buffer = jsonFfi.export_tree(session);
       return {
-        topId: jsonFfi.tree_top_id(session),
+        topId: parsedJsonSpec.topId,
         length: jsonFfi.tree_length(session),
-        buffer,
+        buffer: jsonFfi.export_tree(session),
       };
     },
     diagnosticsJson() {
@@ -61,7 +62,7 @@ export function createJsonLoomSession(initialSource, options = {}) {
 export function createJsonLoomLanguage(options = {}) {
   return createLoomLanguage({
     name: "json",
-    specJson: jsonFfi.spec_json(),
+    specJson: parsedJsonSpec,
     createSession: (initialSource) => createJsonLoomSession(initialSource, options),
     props: jsonNodeProps,
     languageData: {

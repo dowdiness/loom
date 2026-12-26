@@ -85,11 +85,6 @@ export interface LoomLanguageHandle {
    * installed on `state`.
    */
   diagnostics(state: EditorState): readonly LoomDiagnostic[];
-  /**
-   * Explicitly dispose the underlying `LoomSession` attached to `state` (if the
-   * backend implements `dispose()`).
-   */
-  dispose(state: EditorState): void;
 }
 
 /**
@@ -224,10 +219,6 @@ export function createLoomLanguage(config: LoomLanguageConfig): LoomLanguageHand
         snap.parsedDiagnostics = parseDiagnosticsJson(snap.rawDiagnosticsJson);
       }
       return snap.parsedDiagnostics;
-    },
-    dispose(state: EditorState): void {
-      const snap = state.field(syncField, false);
-      snap?.holder.session.dispose?.();
     },
   };
 }

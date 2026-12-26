@@ -5,7 +5,7 @@ export {
   type LoomDiagnostic,
   type LoomDiagnosticEdit,
   type LoomDiagnosticFix,
-  type LoomDiagnosticLabel,
+  type LoomDiagnosticSpan,
   type LoomSession,
   type LoomSeverity,
   parseDiagnosticsJson,
@@ -30,7 +30,7 @@ export {
 
 export {
   type LoomLinterOptions,
-  type UnlocatedDiagnosticPolicy,
+  type UnlocatedDiagnosticHandler,
   createLoomLinter,
   mapDiagnosticsToCM6,
 } from "./lint.js";

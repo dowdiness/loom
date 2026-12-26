@@ -10,8 +10,6 @@ pub struct JsonEditorSession {
   priv spec : @seam.TreeExportSpec
   priv mut snapshot : @loom.ParseSnapshot
   priv flat_buf : Array[Int32]
-  priv mut last_top_id : Int32
-  priv mut last_length : Int32
 }
 
 ///|
@@ -20,14 +18,7 @@ pub fn JsonEditorSession::JsonEditorSession(
 ) -> JsonEditorSession {
   let parser = @loom.Parser(initial_source, @json.json_language)
   let snapshot = parser.snapshot()
-  {
-    parser,
-    spec: @json.json_tree_export_spec,
-    snapshot,
-    flat_buf: [],
-    last_top_id: @json.json_tree_export_spec.top_id(),
-    last_length: initial_source.length(),
-  }
+  { parser, spec: @json.json_tree_export_spec, snapshot, flat_buf: [], }
 }
 
 ///|
@@ -48,18 +39,44 @@ fn severity_to_string(sev : @diagnostic.DiagnosticSeverity) -> String {
 }
 
 ///|
-fn label_style_to_string(style : @diagnostic.LabelStyle) -> String {
-  match style {
-    Primary => "primary"
-    Secondary => "secondary"
+fn primary_label_for_source(
+  diag : @diagnostic.Diagnostic,
+  source_id : @diagnostic.SourceId,
+) -> @diagnostic.DiagnosticLabel? {
+  for label in diag.labels {
+    if label.span.source_id == source_id && label.style == Primary {
+      return Some(label)
+    }
   }
+  None
 }
 
 ///|
-fn applicability_to_string(app : @diagnostic.FixApplicability) -> String {
-  match app {
-    Always => "always"
-    MaybeIncorrect => "maybeIncorrect"
+fn format_message(
+  diag : @diagnostic.Diagnostic,
+  primary : @diagnostic.DiagnosticLabel?,
+) -> String {
+  let parts : Array[String] = [diag.message]
+  match primary {
+    Some(label) =>
+      match label.message {
+        Some(msg) if msg != diag.message => parts.push(msg)
+        _ => ()
+      }
+    None => ()
+  }
+  for note in diag.notes {
+    parts.push("note: " + note)
+  }
+  parts.join("\n")
+}
+
+///|
+fn format_source(diag : @diagnostic.Diagnostic) -> String {
+  let @diagnostic.DiagnosticOrigin(origin) = diag.origin
+  match diag.code {
+    Some(@diagnostic.DiagnosticCode(code)) => origin + "(" + code + ")"
+    None => origin
   }
 }
 
@@ -70,41 +87,24 @@ fn diagnostics_to_json(
 ) -> Json {
   let items : Array[Json] = Array(capacity=diags.length())
   for diag in diags.items() {
-    let labels : Array[Json] = []
-    for label in diag.labels {
-      if label.span.source_id != source_id {
-        continue
-      }
-      let lobj : Map[String, Json] = Map([
-        ("style", Json::string(label_style_to_string(label.style))),
-        ("from", Json::number(label.span.range.start.value.to_double())),
-        ("to", Json::number(label.span.range.end.value.to_double())),
-      ])
-      match label.message {
-        Some(msg) => lobj.set("message", Json::string(msg))
-        None => ()
-      }
-      labels.push(Json::object(lobj))
-    }
-
-    let @diagnostic.DiagnosticOrigin(origin) = diag.origin
+    let primary = primary_label_for_source(diag, source_id)
     let obj : Map[String, Json] = Map([
-      ("origin", Json::string(origin)),
       ("severity", Json::string(severity_to_string(diag.severity))),
-      ("message", Json::string(diag.message)),
-      ("labels", Json::array(labels)),
+      ("message", Json::string(format_message(diag, primary))),
+      ("source", Json::string(format_source(diag))),
     ])
-    match diag.code {
-      Some(@diagnostic.DiagnosticCode(code)) =>
-        obj.set("code", Json::string(code))
+    match primary {
+      Some(label) =>
+        obj.set(
+          "span",
+          Json::object(
+            Map([
+              ("from", Json::number(label.span.range.start.value.to_double())),
+              ("to", Json::number(label.span.range.end.value.to_double())),
+            ]),
+          ),
+        )
       None => ()
-    }
-    if !diag.notes.is_empty() {
-      let notes : Array[Json] = Array(capacity=diag.notes.length())
-      for note in diag.notes {
-        notes.push(Json::string(note))
-      }
-      obj.set("notes", Json::array(notes))
     }
     if !diag.fixes.is_empty() {
       let fixes : Array[Json] = []
@@ -128,10 +128,6 @@ fn diagnostics_to_json(
           Json::object(
             Map([
               ("title", Json::string(fix.title)),
-              (
-                "applicability",
-                Json::string(applicability_to_string(fix.applicability)),
-              ),
               ("edits", Json::array(edits)),
             ]),
           ),
@@ -196,27 +192,19 @@ pub fn replace_source(session : JsonEditorSession, source : String) -> Unit {
 ///|
 #export_name("export_tree")
 pub fn export_tree(session : JsonEditorSession) -> FixedArray[Int32] {
-  let meta = unwrap_or_abort(() => {
+  let _ = unwrap_or_abort(() => {
     session.spec.export_flat_tree_into(
       session.snapshot.syntax,
       session.flat_buf,
     )
   })
-  session.last_top_id = meta.top_id
-  session.last_length = meta.length
   FixedArray::from_array(session.flat_buf)
-}
-
-///|
-#export_name("tree_top_id")
-pub fn tree_top_id(session : JsonEditorSession) -> Int32 {
-  session.last_top_id
 }
 
 ///|
 #export_name("tree_length")
 pub fn tree_length(session : JsonEditorSession) -> Int32 {
-  session.last_length
+  session.snapshot.syntax.end()
 }
 
 ///|

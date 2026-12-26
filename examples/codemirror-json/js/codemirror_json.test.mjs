@@ -275,22 +275,21 @@ test("linter maps real diagnostics, DiagnosticFix actions, and refuses silent (0
   assert.equal(cm6Diags[0].severity, "error");
   assert.ok(cm6Diags[0].from >= 0 && cm6Diags[0].to <= invalidDoc.length);
 
-  // Label-less diagnostic policy: throw (default), skip, callback
+  // Unlocated diagnostic handling: throw (default), skip, callback
   const unlocated = [
-    { severity: "warning", message: "Document-level warning", labels: [] },
+    { severity: "warning", message: "Document-level warning" },
   ];
   assert.throws(
     () => mapDiagnosticsToCM6(unlocated, 10),
     (err) => err instanceof LoomBridgeError && err.code === "UNLOCATED_DIAGNOSTIC",
   );
   assert.deepEqual(
-    mapDiagnosticsToCM6(unlocated, 10, { unlocatedPolicy: "skip" }),
+    mapDiagnosticsToCM6(unlocated, 10, { onUnlocated: "skip" }),
     [],
   );
   const captured = [];
   assert.deepEqual(
     mapDiagnosticsToCM6(unlocated, 10, {
-      unlocatedPolicy: "callback",
       onUnlocated: (d) => captured.push(d.message),
     }),
     [],
@@ -300,15 +299,13 @@ test("linter maps real diagnostics, DiagnosticFix actions, and refuses silent (0
   // DiagnosticFix -> CM6 Action[]
   const withFix = [
     {
-      origin: "json",
-      code: "E001",
+      source: "json(E001)",
       severity: "error",
       message: "Unexpected token",
-      labels: [{ style: "primary", from: 6, to: 7 }],
+      span: { from: 6, to: 7 },
       fixes: [
         {
           title: "Replace with null",
-          applicability: "always",
           edits: [{ from: 6, to: 7, replacement: "null" }],
         },
       ],

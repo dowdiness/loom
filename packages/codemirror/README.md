@@ -11,7 +11,7 @@ Reusable, language-agnostic bridge connecting [Loom](https://github.com/dowdines
   - `buildTreeFromFlatSlice(slice, nodeSet)` / `LoomLezerParser` — synchronous `Tree.build` with zero silent `Tree.empty` fallbacks.
 - **`@dowdiness/loom-codemirror`** (`src/codemirror.ts`, `src/lint.ts`):
   - `createLoomLanguage(config)` — owns an isolated `LoomSession` per `EditorState` inside a `Prec.high` `StateField`, detects linear edits vs. `EditorState` branches in O(1) via `Text` reference identity, and serves the immutable `Tree` to CM6's `Language` via `ParseContext.get()` (zero mutable closure cache, zero double-parse on `EditorState.create()`).
-  - `createLoomLinter(handle, options)` — reads diagnostics directly from the `StateField` snapshot, converts `DiagnosticFix` entries into CM6 lint `Action`s, and refuses to silently fabricate `(0, 0)` spans for label-less diagnostics (`unlocatedPolicy: "throw" | "skip" | "callback"`).
+  - `createLoomLinter(handle, options)` — reads diagnostics directly from the `StateField` snapshot, converts `DiagnosticFix` entries into CM6 lint `Action`s, and refuses to silently fabricate `(0, 0)` spans for label-less diagnostics (`onUnlocated: "throw" | "skip" | ((diagnostic) => void)`).
 
 ## Editor-Friendly Recovery Patterns
 

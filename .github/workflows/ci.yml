@@ -1023,19 +1023,21 @@ jobs:
         working-directory: .
         run: moon check examples/codemirror-json --target js --deny-warn
 
-      - name: Build @dowdiness/loom-codemirror
-        working-directory: packages/codemirror
+      - name: Install JS workspace dependencies
+        working-directory: .
+        run: npm install --no-audit --no-fund --no-package-lock
+
+      - name: Build and typecheck @dowdiness/loom-codemirror
+        working-directory: .
         run: |
-          npm install --no-audit --no-fund
-          npm run build
-          npm run typecheck
+          npm --workspace @dowdiness/loom-codemirror run build
+          npm --workspace @dowdiness/loom-codemirror run typecheck
 
       - name: Build and test examples/codemirror-json
-        working-directory: examples/codemirror-json
+        working-directory: .
         run: |
-          npm install --no-audit --no-fund
-          npm run build:mbt
-          npm test
+          npm --workspace @dowdiness/loom-codemirror-json-example run build:mbt
+          npm --workspace @dowdiness/loom-codemirror-json-example test
 
   all-checks-passed:
     name: All Checks Passed

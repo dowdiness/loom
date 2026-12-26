@@ -1,55 +1,25 @@
 import { type Action, type Diagnostic as CM6Diagnostic, linter } from "@codemirror/lint";
 import type { Extension } from "@codemirror/state";
 import type { LoomLanguageHandle } from "./codemirror.js";
-import {
-  LoomBridgeError,
-  type LoomDiagnostic,
-  type LoomDiagnosticLabel,
-  type LoomSeverity,
-} from "./protocol.js";
+import { LoomBridgeError, type LoomDiagnostic } from "./protocol.js";
 
 /**
- * How `mapDiagnosticsToCM6` handles Loom diagnostics that carry no span labels.
+ * How `mapDiagnosticsToCM6` handles Loom diagnostics that carry no primary span.
  *
  * - `"throw"` (default): throw `LoomBridgeError("UNLOCATED_DIAGNOSTIC")` — never
  *   silently fabricate `(0, 0)` spans.
  * - `"skip"`: omit unlocated diagnostics from the CodeMirror lint list.
- * - `"callback"`: forward to `onUnlocated` instead of fabricating a span.
+ * - `(diagnostic) => void`: forward to a caller-supplied handler.
  */
-export type UnlocatedDiagnosticPolicy = "throw" | "skip" | "callback";
+export type UnlocatedDiagnosticHandler =
+  | "throw"
+  | "skip"
+  | ((diagnostic: LoomDiagnostic) => void);
 
 export interface LoomLinterOptions {
-  readonly unlocatedPolicy?: UnlocatedDiagnosticPolicy;
-  readonly onUnlocated?: (diagnostic: LoomDiagnostic) => void;
+  readonly onUnlocated?: UnlocatedDiagnosticHandler;
   /** Debounce delay passed to CodeMirror's `linter()` (default: 250 ms). */
   readonly delay?: number;
-}
-
-function mapSeverity(severity: LoomSeverity): CM6Diagnostic["severity"] {
-  // CodeMirror 6 supports "hint" | "info" | "warning" | "error"
-  return severity;
-}
-
-function pickPrimaryLabel(
-  labels: readonly LoomDiagnosticLabel[],
-): LoomDiagnosticLabel | undefined {
-  for (const label of labels) {
-    if (label.style === "primary") return label;
-  }
-  return labels[0];
-}
-
-function formatMessage(diag: LoomDiagnostic, primary: LoomDiagnosticLabel): string {
-  const parts: string[] = [diag.message];
-  if (primary.message && primary.message !== diag.message) {
-    parts.push(primary.message);
-  }
-  if (diag.notes && diag.notes.length > 0) {
-    for (const note of diag.notes) {
-      parts.push(`note: ${note}`);
-    }
-  }
-  return parts.join("\n");
 }
 
 function mapFixesToActions(
@@ -87,50 +57,45 @@ function mapFixesToActions(
  * Convert Loom diagnostics into CodeMirror 6 `@codemirror/lint` diagnostics.
  *
  * Strictly validates UTF-16 span bounds and refuses to silently fabricate
- * `(0, 0)` spans for label-less diagnostics.
+ * `(0, 0)` spans for unlocated diagnostics.
  */
 export function mapDiagnosticsToCM6(
   diagnostics: readonly LoomDiagnostic[],
   docLength: number,
-  options: Pick<LoomLinterOptions, "unlocatedPolicy" | "onUnlocated"> = {},
+  options: Pick<LoomLinterOptions, "onUnlocated"> = {},
 ): CM6Diagnostic[] {
-  const policy = options.unlocatedPolicy ?? "throw";
+  const onUnlocated = options.onUnlocated ?? "throw";
   const result: CM6Diagnostic[] = [];
 
   for (const diag of diagnostics) {
-    const primary = pickPrimaryLabel(diag.labels);
-    if (!primary) {
-      if (policy === "throw") {
+    if (!diag.span) {
+      if (onUnlocated === "throw") {
         throw new LoomBridgeError(
           "UNLOCATED_DIAGNOSTIC",
-          `Diagnostic "${diag.message}" has no span labels; configure unlocatedPolicy ("skip" or "callback") to handle document-level diagnostics explicitly`,
+          `Diagnostic "${diag.message}" has no primary span; pass onUnlocated ("skip" or a callback) to handle document-level diagnostics explicitly`,
         );
       }
-      if (policy === "callback") {
-        options.onUnlocated?.(diag);
+      if (typeof onUnlocated === "function") {
+        onUnlocated(diag);
       }
       continue;
     }
 
-    if (primary.from > primary.to || primary.to > docLength) {
+    const { from, to } = diag.span;
+    if (from > to || to > docLength) {
       throw new LoomBridgeError(
         "INVALID_DIAGNOSTIC_SPAN",
-        `Diagnostic "${diag.message}" span [${primary.from}, ${primary.to}] is out of bounds for document length ${docLength}`,
+        `Diagnostic "${diag.message}" span [${from}, ${to}] is out of bounds for document length ${docLength}`,
       );
     }
 
     const actions = mapFixesToActions(diag, docLength);
-    const source =
-      diag.origin && diag.code
-        ? `${diag.origin}(${diag.code})`
-        : (diag.origin ?? diag.code);
-
     result.push({
-      from: primary.from,
-      to: primary.to,
-      severity: mapSeverity(diag.severity),
-      message: formatMessage(diag, primary),
-      ...(source !== undefined ? { source } : {}),
+      from,
+      to,
+      severity: diag.severity,
+      message: diag.message,
+      ...(diag.source !== undefined ? { source: diag.source } : {}),
       ...(actions !== undefined ? { actions } : {}),
     });
   }
