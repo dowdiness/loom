@@ -6,7 +6,6 @@ import {
   "dowdiness/seam",
   "dowdiness/text_change",
   "moonbitlang/core/debug",
-  "moonbitlang/core/json",
 }
 
 // Values
@@ -48,8 +47,6 @@ pub fn DiagnosticSet::iter(Self) -> Iter[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::length(Self) -> Int32
 pub fn DiagnosticSet::remap_labels(Self, source_id~ : @diagnostic.SourceId, through~ : @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> Self raise @text_change.ChangeError
 pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(Self, R, display? : &@diagnostic.TextDisplay) -> String raise @diagnostic.DiagnosticRenderError
-pub fn DiagnosticSet::to_flat_json(Self) -> @json.Json
-pub fn DiagnosticSet::to_flat_json_string(Self) -> String
 
 pub struct Draft {
   source_id : @diagnostic.SourceId

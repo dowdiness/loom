@@ -7,7 +7,7 @@ test "benchmark: json export_flat_tree (500 entries, fresh alloc)" (
   let snap = @json.json_language.parse_once(source, source_id~)
   let spec = @json.json_tree_export_spec
   b.bench(fn() {
-    let flat = spec.export_flat_tree(snap.syntax)
+    let flat = try! spec.export_flat_tree(snap.syntax)
     b.keep(flat.buffer.length())
   })
 }
@@ -22,7 +22,7 @@ test "benchmark: json export_flat_tree_into (500 entries, buffer reuse)" (
   let spec = @json.json_tree_export_spec
   let buf : Array[Int32] = []
   b.bench(fn() {
-    let top_id = spec.export_flat_tree_into(snap.syntax, buf)
-    b.keep(top_id + buf.length())
+    let meta = try! spec.export_flat_tree_into(snap.syntax, buf)
+    b.keep(meta.top_id + buf.length())
   })
 }

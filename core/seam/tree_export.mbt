@@ -3,15 +3,19 @@
 #derive(Eq, @debug.Debug)
 pub(all) suberror TreeExportSpecError {
   EmptyKinds
+  NegativeRawKind(RawKind)
   DuplicateRawKind(RawKind)
   UnknownTopKind(RawKind)
   UnknownBracketKind(RawKind)
+  UnknownSkipKind(RawKind)
 }
 
 ///|
-/// Maximum non-negative `RawKind` value stored in the O(1) dense lookup table.
-/// Kinds outside `0..=MaxDenseRawKind` fall back to `sparse_ids`.
-const MaxDenseRawKind : Int32 = 4096
+/// Errors raised when exporting a `SyntaxNode` to a `FlatTree`.
+#derive(Eq, @debug.Debug)
+pub(all) suberror TreeExportError {
+  UnmappedRootKind(RawKind)
+}
 
 ///|
 priv struct TreeExportNode {
@@ -28,15 +32,23 @@ priv struct TreeExportNode {
 /// `@lezer/common`-compatible node type IDs (`1..=N`, reserving `0` for
 /// `NodeType.none`).
 ///
-/// Built once per grammar and reused across all `export_flat_tree` /
-/// `export_flat_tree_into` calls.
+/// Internal table encoding in `ids` (indexed by `RawKind`):
+/// - `> 0`: mapped 1-based exported node type ID
+/// - `-1`: intentionally skipped (e.g. whitespace or EOF tokens)
+/// - `0`: unmapped
 struct TreeExportSpec {
-  dense_ids : FixedArray[Int32]
-  sparse_ids : Map[RawKind, Int32]
+  ids : FixedArray[Int32]
   top_id : Int32
   nodes : Array[TreeExportNode]
-  policy : SyntaxPolicy
-  skip_trivia : Bool
+}
+
+///|
+/// Metadata returned by `TreeExportSpec::export_flat_tree_into`.
+#derive(Eq, @debug.Debug)
+#valtype
+pub struct FlatTreeMeta {
+  top_id : Int32
+  length : Int32
 }
 
 ///|
@@ -64,40 +76,58 @@ fn push_unique_string(arr : Array[String], value : String) -> Unit {
 /// Build a `TreeExportSpec` from a grammar's syntax kinds, root kind, and
 /// `SyntaxPolicy`.
 ///
-/// - Error / incomplete flags are derived directly from `policy`.
-/// - When `skip_trivia` is `true` (default), kinds classified as trivia by
-///   `policy` are omitted from the node table and skipped during export.
+/// - Error / incomplete flags are derived from `policy`.
+/// - `skip` lists kinds from `kinds` that should be intentionally omitted from
+///   the exported node table and tree buffer (e.g., whitespace and EOF tokens).
 /// - `brackets` registers `(open, close)` pairs, populating `closedBy` on the
 ///   opening node and `openedBy` on the closing node with their node names.
 pub fn[K : ToRawKind + Show] TreeExportSpec::TreeExportSpec(
   kinds~ : ArrayView[K],
   top~ : K,
   policy~ : SyntaxPolicy = SyntaxPolicy(),
+  skip~ : ArrayView[K] = [],
   brackets~ : ArrayView[(K, K)] = [],
-  skip_trivia~ : Bool = true,
 ) -> TreeExportSpec raise TreeExportSpecError {
   if kinds.is_empty() {
     raise EmptyKinds
   }
   let top_raw = ToRawKind::to_raw(top)
-  let seen : Map[RawKind, Int32] = Map([])
+  let declared : Map[RawKind, Unit] = Map([])
+  let mut max_raw : Int32 = -1
+  for kind in kinds {
+    let raw = ToRawKind::to_raw(kind)
+    let RawKind(raw_int) = raw
+    if raw_int < 0 {
+      raise NegativeRawKind(raw)
+    }
+    if declared.contains(raw) {
+      raise DuplicateRawKind(raw)
+    }
+    declared.set(raw, ())
+    if raw_int > max_raw {
+      max_raw = raw_int
+    }
+  }
+  let skipped : Map[RawKind, Unit] = Map([])
+  for kind in skip {
+    let raw = ToRawKind::to_raw(kind)
+    if !declared.contains(raw) {
+      raise UnknownSkipKind(raw)
+    }
+    skipped.set(raw, ())
+  }
+  let ids = FixedArray::make(max_raw + 1, (0 : Int32))
   let nodes : Array[TreeExportNode] = []
-  let mut max_dense : Int32 = -1
   let mut top_id : Int32 = 0
   for kind in kinds {
     let raw = ToRawKind::to_raw(kind)
-    if seen.contains(raw) {
-      raise DuplicateRawKind(raw)
-    }
-    if skip_trivia && policy.is_trivia(raw) && raw != top_raw {
+    let RawKind(raw_int) = raw
+    if skipped.contains(raw) {
+      ids[raw_int] = -1
       continue
     }
     let id = nodes.length() + 1
-    seen.set(raw, id)
-    let RawKind(raw_int) = raw
-    if raw_int >= 0 && raw_int <= MaxDenseRawKind && raw_int > max_dense {
-      max_dense = raw_int
-    }
+    ids[raw_int] = id
     let is_top = raw == top_raw
     if is_top {
       top_id = id
@@ -114,46 +144,43 @@ pub fn[K : ToRawKind + Show] TreeExportSpec::TreeExportSpec(
   if top_id == 0 {
     raise UnknownTopKind(top_raw)
   }
-  let dense_ids = FixedArray::make(max_dense + 1, (0 : Int32))
-  let sparse_ids : Map[RawKind, Int32] = Map([])
-  seen.each(fn(raw, id) {
-    let RawKind(raw_int) = raw
-    if raw_int >= 0 && raw_int <= max_dense {
-      dense_ids[raw_int] = id
-    } else {
-      sparse_ids.set(raw, id)
-    }
-  })
   for pair in brackets {
     let (open_k, close_k) = pair
     let open_raw = ToRawKind::to_raw(open_k)
     let close_raw = ToRawKind::to_raw(close_k)
-    let open_id = match seen.get(open_raw) {
-      Some(id) => id
-      None => raise UnknownBracketKind(open_raw)
+    let RawKind(open_int) = open_raw
+    let RawKind(close_int) = close_raw
+    let open_id = if open_int >= 0 && open_int < ids.length() {
+      ids[open_int]
+    } else {
+      0
     }
-    let close_id = match seen.get(close_raw) {
-      Some(id) => id
-      None => raise UnknownBracketKind(close_raw)
+    let close_id = if close_int >= 0 && close_int < ids.length() {
+      ids[close_int]
+    } else {
+      0
+    }
+    if open_id <= 0 {
+      raise UnknownBracketKind(open_raw)
+    }
+    if close_id <= 0 {
+      raise UnknownBracketKind(close_raw)
     }
     let open_node = nodes[open_id - 1]
     let close_node = nodes[close_id - 1]
     push_unique_string(open_node.closed_by, close_node.name)
     push_unique_string(close_node.opened_by, open_node.name)
   }
-  { dense_ids, sparse_ids, top_id, nodes, policy, skip_trivia, }
+  { ids, top_id, nodes, }
 }
 
 ///|
-fn TreeExportSpec::lookup_id(self : TreeExportSpec, raw : RawKind) -> Int32 {
+fn TreeExportSpec::lookup_entry(self : TreeExportSpec, raw : RawKind) -> Int32 {
   let RawKind(raw_int) = raw
-  if raw_int >= 0 && raw_int < self.dense_ids.length() {
-    self.dense_ids[raw_int]
+  if raw_int >= 0 && raw_int < self.ids.length() {
+    self.ids[raw_int]
   } else {
-    match self.sparse_ids.get(raw) {
-      Some(id) => id
-      None => 0
-    }
+    0
   }
 }
 
@@ -171,13 +198,13 @@ pub fn TreeExportSpec::node_count(self : TreeExportSpec) -> Int32 {
 
 ///|
 /// Look up the 1-based exported node type ID for `raw`, or `None` if unmapped
-/// (or skipped as trivia).
+/// or intentionally skipped.
 pub fn TreeExportSpec::node_id(self : TreeExportSpec, raw : RawKind) -> Int32? {
-  let id = self.lookup_id(raw)
-  if id == 0 {
-    None
-  } else {
+  let id = self.lookup_entry(raw)
+  if id > 0 {
     Some(id)
+  } else {
+    None
   }
 }
 
@@ -217,15 +244,8 @@ pub fn TreeExportSpec::to_json(self : TreeExportSpec) -> Json {
 }
 
 ///|
-/// Serialize the node table specification to a JSON string, suitable for
-/// direct JS/Wasm FFI consumption via `JSON.parse(...)`.
-pub fn TreeExportSpec::to_json_string(self : TreeExportSpec) -> String {
-  self.to_json().stringify()
-}
-
-///|
 /// Walk `syntax` directly and return all distinct `RawKind`s encountered that
-/// are not mapped by this spec (excluding trivia when `skip_trivia` is `true`).
+/// are neither mapped nor listed in `skip`.
 pub fn TreeExportSpec::unmapped_kinds(
   self : TreeExportSpec,
   syntax : SyntaxNode,
@@ -233,10 +253,7 @@ pub fn TreeExportSpec::unmapped_kinds(
   let missing : Array[RawKind] = []
   let seen : Map[RawKind, Unit] = Map([])
   fn check_kind(raw : RawKind) -> Unit {
-    if self.lookup_id(raw) != 0 {
-      return
-    }
-    if self.skip_trivia && self.policy.is_trivia(raw) {
+    if self.lookup_entry(raw) != 0 {
       return
     }
     if !seen.contains(raw) {
@@ -270,8 +287,8 @@ fn walk_unbounded(
     match elem {
       CstElement::Token(tok) => {
         let elem_end = pos + tok.text_len()
-        let id = spec.lookup_id(tok.kind)
-        if id != 0 {
+        let id = spec.lookup_entry(tok.kind)
+        if id > 0 {
           out.push(id)
           out.push(pos)
           out.push(elem_end)
@@ -282,9 +299,9 @@ fn walk_unbounded(
       }
       CstElement::Node(child) => {
         let child_end = pos + child.text_len
-        let id = spec.lookup_id(child.kind)
+        let id = spec.lookup_entry(child.kind)
         let children_size = walk_unbounded(spec, child, pos, out)
-        if id != 0 {
+        if id > 0 {
           let size = 4 + children_size
           out.push(id)
           out.push(pos)
@@ -327,8 +344,8 @@ fn walk_range(
       CstElement::Token(tok) => {
         let elem_end = pos + tok.text_len()
         if span_intersects_range(pos, elem_end, start, end) {
-          let id = spec.lookup_id(tok.kind)
-          if id != 0 {
+          let id = spec.lookup_entry(tok.kind)
+          if id > 0 {
             out.push(id)
             out.push(pos)
             out.push(elem_end)
@@ -341,9 +358,9 @@ fn walk_range(
       CstElement::Node(child) => {
         let child_end = pos + child.text_len
         if may_contain_range(child, pos, start, end) {
-          let id = spec.lookup_id(child.kind)
+          let id = spec.lookup_entry(child.kind)
           let children_size = walk_range(spec, child, pos, start, end, out)
-          if id != 0 &&
+          if id > 0 &&
             (
               children_size > 0 ||
               span_intersects_range(pos, child_end, start, end)
@@ -373,19 +390,20 @@ fn walk_range(
 /// allocations. When `start` or `end` is provided, subtrees outside `[start, end)`
 /// are pruned via `CstNode::child_reaching`.
 ///
-/// Returns the resolved 1-based root `top_id`.
+/// Raises `TreeExportError::UnmappedRootKind` if `syntax.kind()` is not mapped
+/// by this spec (leaving `out` untouched).
 pub fn TreeExportSpec::export_flat_tree_into(
   self : TreeExportSpec,
   syntax : SyntaxNode,
   out : Array[Int32],
   start? : Int32,
   end? : Int32,
-) -> Int32 {
-  out.clear()
-  let resolved_top = match self.lookup_id(syntax.cst.kind) {
-    0 => self.top_id
-    id => id
+) -> FlatTreeMeta raise TreeExportError {
+  let top_id = self.lookup_entry(syntax.cst.kind)
+  if top_id <= 0 {
+    raise UnmappedRootKind(syntax.cst.kind)
   }
+  out.clear()
   match (start, end) {
     (None, None) => ignore(walk_unbounded(self, syntax.cst, syntax.offset, out))
     _ =>
@@ -394,20 +412,23 @@ pub fn TreeExportSpec::export_flat_tree_into(
         ignore(walk_range(self, syntax.cst, syntax.offset, start, end, out))
       }
   }
-  resolved_top
+  { top_id, length: syntax.end(), }
 }
 
 ///|
 /// Export `syntax` to an immutable `FlatTree` ready for `@lezer/common`'s
 /// `Tree.build({ buffer, nodeSet, topID, length })`.
+///
+/// Raises `TreeExportError::UnmappedRootKind` if `syntax.kind()` is not mapped
+/// by this spec.
 pub fn TreeExportSpec::export_flat_tree(
   self : TreeExportSpec,
   syntax : SyntaxNode,
   start? : Int32,
   end? : Int32,
-) -> FlatTree {
+) -> FlatTree raise TreeExportError {
   let out : Array[Int32] = []
-  let top_id = self.export_flat_tree_into(syntax, out, start?, end?)
+  let meta = self.export_flat_tree_into(syntax, out, start?, end?)
   let buffer = FixedArray::from_array(out)
-  { top_id, length: syntax.end(), buffer, }
+  { top_id: meta.top_id, length: meta.length, buffer, }
 }

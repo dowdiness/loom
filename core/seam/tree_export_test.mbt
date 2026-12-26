@@ -8,7 +8,7 @@ priv enum ExportTestKind {
   Key
   Whitespace
   ErrorNode
-  SparseKind
+  NegativeKind
 }
 
 ///|
@@ -26,7 +26,7 @@ impl @seam.ToRawKind for ExportTestKind with fn to_raw(self) {
     Key => @seam.RawKind(4)
     Whitespace => @seam.RawKind(5)
     ErrorNode => @seam.RawKind(6)
-    SparseKind => @seam.RawKind(5000)
+    NegativeKind => @seam.RawKind(-1)
   }
 }
 
@@ -62,7 +62,7 @@ fn assert_valid_flat_tree(
 }
 
 ///|
-test "TreeExportSpec validates empty, duplicate, unknown top, unknown bracket" {
+test "TreeExportSpec validates empty, negative, duplicate, unknown top/bracket/skip" {
   let empty : Array[ExportTestKind] = []
   let res_empty : Result[Unit, @seam.TreeExportSpecError] = try {
     ignore(@seam.TreeExportSpec(kinds=empty[:], top=ExportTestKind::Root))
@@ -71,6 +71,22 @@ test "TreeExportSpec validates empty, duplicate, unknown top, unknown bracket" {
     e => Err(e)
   }
   assert_eq(res_empty, Err(@seam.TreeExportSpecError::EmptyKinds))
+
+  let res_neg : Result[Unit, @seam.TreeExportSpecError] = try {
+    ignore(
+      @seam.TreeExportSpec(
+        kinds=[ExportTestKind::Root, ExportTestKind::NegativeKind][:],
+        top=ExportTestKind::Root,
+      ),
+    )
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  assert_eq(
+    res_neg,
+    Err(@seam.TreeExportSpecError::NegativeRawKind(@seam.RawKind(-1))),
+  )
 
   let res_dup : Result[Unit, @seam.TreeExportSpecError] = try {
     ignore(
@@ -104,6 +120,40 @@ test "TreeExportSpec validates empty, duplicate, unknown top, unknown bracket" {
     Err(@seam.TreeExportSpecError::UnknownTopKind(@seam.RawKind(0))),
   )
 
+  let res_skip_top : Result[Unit, @seam.TreeExportSpecError] = try {
+    ignore(
+      @seam.TreeExportSpec(
+        kinds=[ExportTestKind::Root][:],
+        top=ExportTestKind::Root,
+        skip=[ExportTestKind::Root][:],
+      ),
+    )
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  assert_eq(
+    res_skip_top,
+    Err(@seam.TreeExportSpecError::UnknownTopKind(@seam.RawKind(0))),
+  )
+
+  let res_skip : Result[Unit, @seam.TreeExportSpecError] = try {
+    ignore(
+      @seam.TreeExportSpec(
+        kinds=[ExportTestKind::Root][:],
+        top=ExportTestKind::Root,
+        skip=[ExportTestKind::Whitespace][:],
+      ),
+    )
+    Ok(())
+  } catch {
+    e => Err(e)
+  }
+  assert_eq(
+    res_skip,
+    Err(@seam.TreeExportSpecError::UnknownSkipKind(@seam.RawKind(5))),
+  )
+
   let res_bracket : Result[Unit, @seam.TreeExportSpecError] = try {
     ignore(
       @seam.TreeExportSpec(
@@ -123,7 +173,7 @@ test "TreeExportSpec validates empty, duplicate, unknown top, unknown bracket" {
 }
 
 ///|
-test "TreeExportSpec exports postfix 4-tuples, brackets by name, and skips trivia" {
+test "TreeExportSpec exports postfix 4-tuples, brackets by name, and explicit skip kinds" {
   let policy = test_policy()
   let spec = try! @seam.TreeExportSpec(
     kinds=[
@@ -134,18 +184,17 @@ test "TreeExportSpec exports postfix 4-tuples, brackets by name, and skips trivi
         ExportTestKind::Key,
         ExportTestKind::Whitespace,
         ExportTestKind::ErrorNode,
-        ExportTestKind::SparseKind,
       ][:],
     top=ExportTestKind::Root,
     policy~,
+    skip=[ExportTestKind::Whitespace][:],
     brackets=[(ExportTestKind::LBrace, ExportTestKind::RBrace)][:],
   )
-  // Whitespace is skipped as trivia -> 7 mapped kinds (1..=7)
-  assert_eq(spec.node_count(), 7)
+  // Whitespace is explicitly skipped -> 6 mapped kinds (1..=6)
+  assert_eq(spec.node_count(), 6)
   assert_eq(spec.node_id(@seam.RawKind(5)), None)
-  assert_true(spec.node_id(@seam.RawKind(5000)) is Some(_))
 
-  let json_str = spec.to_json_string()
+  let json_str = spec.to_json().stringify()
   assert_true(json_str.contains("\"closedBy\":[\"RBrace\"]"))
   assert_true(json_str.contains("\"openedBy\":[\"LBrace\"]"))
   assert_true(json_str.contains("\"top\":true"))
@@ -170,7 +219,7 @@ test "TreeExportSpec exports postfix 4-tuples, brackets by name, and skips trivi
   let syntax = @seam.SyntaxNode(root)
   assert_eq(spec.unmapped_kinds(syntax), [])
 
-  let flat = spec.export_flat_tree(syntax)
+  let flat = try! spec.export_flat_tree(syntax)
   assert_eq(flat.top_id, spec.top_id())
   assert_eq(flat.length, 4)
   assert_valid_flat_tree(flat, spec.node_count())
@@ -190,13 +239,34 @@ test "TreeExportSpec exports postfix 4-tuples, brackets by name, and skips trivi
 
   // Reusable buffer path matches export_flat_tree exactly.
   let reusable : Array[Int32] = [999, 888]
-  let top_id = spec.export_flat_tree_into(syntax, reusable)
-  assert_eq(top_id, flat.top_id)
+  let meta = try! spec.export_flat_tree_into(syntax, reusable)
+  assert_eq(meta.top_id, flat.top_id)
+  assert_eq(meta.length, flat.length)
   assert_eq(FixedArray::from_array(reusable), flat.buffer)
 }
 
 ///|
-test "TreeExportSpec range pruning and zero-width token handling" {
+test "TreeExportSpec rejects unmapped root without mutating output buffer" {
+  let policy = test_policy()
+  let spec = try! @seam.TreeExportSpec(
+    kinds=[ExportTestKind::Root][:],
+    top=ExportTestKind::Root,
+    policy~,
+  )
+  let other_root = try! @seam.CstNode(ExportTestKind::Object, [][:], policy~)
+  let syntax = @seam.SyntaxNode(other_root)
+  let buf : Array[Int32] = [42]
+  let res : Result[@seam.FlatTreeMeta, @seam.TreeExportError] = Ok(
+    spec.export_flat_tree_into(syntax, buf),
+  ) catch {
+    e => Err(e)
+  }
+  assert_eq(res, Err(@seam.TreeExportError::UnmappedRootKind(@seam.RawKind(1))))
+  assert_eq(buf, [42])
+}
+
+///|
+test "TreeExportSpec range pruning and zero-width node handling" {
   let policy = test_policy()
   let spec = try! @seam.TreeExportSpec(
     kinds=[
@@ -242,7 +312,7 @@ test "TreeExportSpec range pruning and zero-width token handling" {
   let syntax = @seam.SyntaxNode(root)
 
   // Range [3, 6) skips obj1, includes zero-width ErrorNode at 3 and obj2 at [3, 6)
-  let sliced = spec.export_flat_tree(syntax, start=3, end=6)
+  let sliced = try! spec.export_flat_tree(syntax, start=3, end=6)
   assert_valid_flat_tree(sliced, spec.node_count())
   let err_id = spec.node_id(@seam.RawKind(6)).unwrap()
   let lbrace_id = spec.node_id(@seam.RawKind(2)).unwrap()
@@ -258,28 +328,33 @@ test "TreeExportSpec range pruning and zero-width token handling" {
   )
 
   // Empty range yields empty buffer
-  let empty = spec.export_flat_tree(syntax, start=3, end=3)
+  let empty = try! spec.export_flat_tree(syntax, start=3, end=3)
   assert_eq(empty.buffer.length(), 0)
 }
 
 ///|
-test "TreeExportSpec::unmapped_kinds reports missing non-trivia kinds" {
+test "TreeExportSpec::unmapped_kinds reports only genuinely unmapped kinds" {
   let policy = test_policy()
   let spec = try! @seam.TreeExportSpec(
-    kinds=[ExportTestKind::Root, ExportTestKind::Object][:],
+    kinds=[
+        ExportTestKind::Root,
+        ExportTestKind::Object,
+        ExportTestKind::Whitespace,
+      ][:],
     top=ExportTestKind::Root,
     policy~,
+    skip=[ExportTestKind::Whitespace][:],
   )
   let root = try! @seam.CstNode(
     ExportTestKind::Root,
     [
       @seam.CstElement::Token(@seam.CstToken(ExportTestKind::Whitespace, " ")),
       @seam.CstElement::Token(@seam.CstToken(ExportTestKind::Key, "x")),
-      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::SparseKind, "y")),
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::ErrorNode, "y")),
     ][:],
     policy~,
   )
   let syntax = @seam.SyntaxNode(root)
-  // Whitespace is skipped as trivia; Key and SparseKind are reported.
-  assert_eq(spec.unmapped_kinds(syntax), [@seam.RawKind(4), @seam.RawKind(5000)])
+  // Whitespace is explicitly skipped; Key and ErrorNode are genuinely unmapped.
+  assert_eq(spec.unmapped_kinds(syntax), [@seam.RawKind(4), @seam.RawKind(6)])
 }

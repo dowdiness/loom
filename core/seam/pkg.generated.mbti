@@ -30,11 +30,18 @@ pub(all) suberror TreeBuilderError {
 pub impl Show for TreeBuilderError
 
 #derive(Eq, @debug.Debug)
+pub(all) suberror TreeExportError {
+  UnmappedRootKind(RawKind)
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) suberror TreeExportSpecError {
   EmptyKinds
+  NegativeRawKind(RawKind)
   DuplicateRawKind(RawKind)
   UnknownTopKind(RawKind)
   UnknownBracketKind(RawKind)
+  UnknownSkipKind(RawKind)
 }
 
 // Types and methods
@@ -130,6 +137,12 @@ pub struct FlatTree {
   top_id : Int32
   length : Int32
   buffer : FixedArray[Int32]
+}
+
+#derive(Eq, @debug.Debug)
+pub struct FlatTreeMeta {
+  top_id : Int32
+  length : Int32
 }
 
 pub(all) enum Interning {
@@ -254,13 +267,12 @@ pub fn[K : ToRawKind] TreeBuilder::start_node(Self, K) -> Unit
 pub fn[K : ToRawKind] TreeBuilder::token(Self, K, StringView) -> Unit
 
 type TreeExportSpec
-pub fn[K : ToRawKind + Show] TreeExportSpec::TreeExportSpec(kinds~ : ArrayView[K], top~ : K, policy? : SyntaxPolicy, brackets? : ArrayView[(K, K)], skip_trivia? : Bool) -> Self raise TreeExportSpecError
-pub fn TreeExportSpec::export_flat_tree(Self, SyntaxNode, start? : Int32, end? : Int32) -> FlatTree
-pub fn TreeExportSpec::export_flat_tree_into(Self, SyntaxNode, Array[Int32], start? : Int32, end? : Int32) -> Int32
+pub fn[K : ToRawKind + Show] TreeExportSpec::TreeExportSpec(kinds~ : ArrayView[K], top~ : K, policy? : SyntaxPolicy, skip? : ArrayView[K], brackets? : ArrayView[(K, K)]) -> Self raise TreeExportSpecError
+pub fn TreeExportSpec::export_flat_tree(Self, SyntaxNode, start? : Int32, end? : Int32) -> FlatTree raise TreeExportError
+pub fn TreeExportSpec::export_flat_tree_into(Self, SyntaxNode, Array[Int32], start? : Int32, end? : Int32) -> FlatTreeMeta raise TreeExportError
 pub fn TreeExportSpec::node_count(Self) -> Int32
 pub fn TreeExportSpec::node_id(Self, RawKind) -> Int32?
 pub fn TreeExportSpec::to_json(Self) -> @json.Json
-pub fn TreeExportSpec::to_json_string(Self) -> String
 pub fn TreeExportSpec::top_id(Self) -> Int32
 pub fn TreeExportSpec::unmapped_kinds(Self, SyntaxNode) -> Array[RawKind]
 
