@@ -16,7 +16,7 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
-- Breaking: replaced `@loom.ParsePreview` / `Parser::preview_changes` with incremental `@loom.Draft` / `Parser::draft_changes` / `Draft::commit`, moved `StaleDraft` from `@loom_reactive` to `@loom` (re-exported via `pub using`), and replaced `@loom_reactive.Draft` getter methods (`draft.source()`, etc.) with read-only struct fields (`draft.source`, etc.) (#1088).
+- Breaking: replaced `ParsePreview` / `Parser::preview_changes` with incremental `@loom.Draft` / `Parser::draft_changes` / `Draft::commit`, moved `StaleDraft` from `@loom_reactive` to `@loom` (re-exported via `pub using`), and replaced `@loom_reactive.Draft` getter methods (`draft.source()`, etc.) with read-only struct fields (`draft.source`, etc.) (#1088).
 
 - Breaking: split `dowdiness/markdown/syntax`'s `SyntaxKind::CodeBlockNode` into `FencedCodeBlockNode` and `IndentedCodeBlockNode`, eliminating CST ambiguity between fenced and indented code blocks in incremental reuse, lowering, and semantic roles.
 
