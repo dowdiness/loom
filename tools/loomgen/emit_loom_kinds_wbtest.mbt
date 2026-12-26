@@ -17,9 +17,7 @@ test "emit_token_impls emits @loom.TokenKinds for unit Error and Eof" {
     #|}
   let annotated = parse_annotations(src).unwrap()
   let te = annotated.token_enum.unwrap()
-  let registry = RawKindRegistry()
-  let kinds = build_kind_entries(te, registry)
-  let out = emit_token_impls(te, kinds)
+  let out = emit_token_impls(te)
   assert_true(
     out.contains("pub impl @loom.TokenKinds for Token with eof() {\n  EOF\n}"),
   )
@@ -28,6 +26,8 @@ test "emit_token_impls emits @loom.TokenKinds for unit Error and Eof" {
       "pub impl @loom.TokenKinds for Token with error() {\n  Error\n}",
     ),
   )
+  assert_true(!out.contains("ToRawKind"))
+  assert_true(!out.contains("trivia()"))
   assert_true(!out.contains("with fn "))
 }
 
@@ -43,9 +43,7 @@ test "emit_token_impls emits @loom.TokenKinds for payload Error(String)" {
     #|}
   let annotated = parse_annotations(src).unwrap()
   let te = annotated.token_enum.unwrap()
-  let registry = RawKindRegistry()
-  let kinds = build_kind_entries(te, registry)
-  let out = emit_token_impls(te, kinds)
+  let out = emit_token_impls(te)
   assert_true(
     out.contains("pub impl @loom.TokenKinds for Token with eof() {\n  EOF\n}"),
   )
@@ -99,6 +97,11 @@ test "emit_syntax_kind emits @loom.SyntaxKinds when root and error exist" {
   assert_true(
     out.contains(
       "pub impl @loom.SyntaxKinds for SyntaxKind with error() {\n  ErrorNode\n}",
+    ),
+  )
+  assert_true(
+    out.contains(
+      "pub impl @loom.SyntaxKinds for SyntaxKind with trivia_kinds() {\n  [WhitespaceToken]\n}",
     ),
   )
   assert_true(out.contains("self == ErrorNode || self == ErrorToken"))

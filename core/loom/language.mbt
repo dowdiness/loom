@@ -26,6 +26,7 @@ struct Language[T, K] {
 /// Create a stateless language definition (`S = Unit, N = Unit`).
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   lexer~ : Lexer[T],
+  token_kind~ : (T) -> K,
   parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit,
   reuse_threshold? : Int32,
   max_errors? : Int32,
@@ -33,6 +34,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
 ) -> Language[T, K] {
   Language::stateful(
     lexer~,
+    token_kind~,
     initial_state=(),
     parse~,
     reuse_threshold?,
@@ -53,16 +55,17 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
 /// `@loom_reactive.Parser`, and tests) stay independent of them.
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   lexer~ : Lexer[T],
+  token_kind~ : (T) -> K,
   initial_state~ : S,
   parse~ : (SyntaxContext[T, K, S, N]) -> Unit,
   reuse_threshold? : Int32,
   max_errors? : Int32,
   max_depth? : Int32,
 ) -> Language[T, K] {
-  let trivia_tokens = T::trivia()
+  let trivia_kinds = K::trivia_kinds()
   let trivia_raw : Array[@seam.RawKind] = []
-  for tok in trivia_tokens {
-    let rk = @seam.ToRawKind::to_raw(tok)
+  for kind in trivia_kinds {
+    let rk = @seam.ToRawKind::to_raw(kind)
     if !trivia_raw.contains(rk) {
       trivia_raw.push(rk)
     }
@@ -70,12 +73,14 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   let policy = @seam.SyntaxPolicy(
     trivia_kinds=trivia_raw,
     error_kind=@seam.ToRawKind::to_raw(K::error()),
-    incomplete_kind=@seam.ToRawKind::to_raw(K::incomplete()),
+    incomplete_kind?=K::incomplete().map(@seam.ToRawKind::to_raw),
   )
   let reuse_threshold = reuse_threshold.unwrap_or(16)
   let max_errors = max_errors.unwrap_or(50)
   let trivia_raw_kinds = ReadOnlyArray::from_array(trivia_raw)
-  let eof_raw_kind = @seam.ToRawKind::to_raw(T::eof())
+  let token_raw_kind = fn(tok : T) -> @seam.RawKind {
+    @seam.ToRawKind::to_raw(token_kind(tok))
+  }
   let parse_isolated = fn(
     source_id : @diagnostic.SourceId,
     source : String,
@@ -83,7 +88,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
     let lex = (lexer.open_session().lex_full)(source_id, source)
     let ctx : SyntaxContext[T, K, S, N] = SyntaxContext(
       source_id, source, lex, initial_state, max_errors, max_depth, policy, trivia_raw_kinds,
-      eof_raw_kind,
+      token_raw_kind,
     )
     parse(ctx)
     ctx.finish_once()
@@ -106,7 +111,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
       max_depth,
       policy,
       trivia_raw_kinds,
-      eof_raw_kind,
+      token_raw_kind,
       reuse?,
     )
     parse(ctx)

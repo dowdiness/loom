@@ -73,24 +73,24 @@ Loom separates four kinds of failure into distinct mechanisms:
 Each language defines its token enum `T` and syntax kind enum `K` and implements `TokenKinds` and `SyntaxKinds` (either by hand or via `loomgen`):
 
 ```moonbit
-pub(open) trait TokenKinds : Eq + Show + @seam.ToRawKind {
+pub(open) trait TokenKinds : Eq + Show {
   fn eof() -> Self
   fn error() -> Self
-  fn trivia() -> ReadOnlyArray[Self] = _ // defaults to []
 }
 
 pub(open) trait SyntaxKinds : @seam.ToRawKind {
   fn root() -> Self
   fn error() -> Self
-  fn incomplete() -> Self = _ // defaults to Self::error()
+  fn trivia_kinds() -> ReadOnlyArray[Self] = _ // defaults to []
+  fn incomplete() -> Self? = _                 // defaults to None
 }
 ```
 
 - `TokenKinds::eof()`: End-of-input sentinel token. `Show` provides token names for expected-token diagnostics.
 - `TokenKinds::error()`: Token kind emitted for unrecognized input.
-- `TokenKinds::trivia()`: Token kinds skipped during lookahead and attached automatically to the CST. Cached once in `Language` as a `@seam.SyntaxPolicy`.
 - `SyntaxKinds::root()`: Kind of the root CST node.
-- `SyntaxKinds::error()` / `incomplete()`: Node kinds used for error recovery and truncated input at EOF.
+- `SyntaxKinds::trivia_kinds()`: Syntax kinds skipped during lookahead and attached automatically to the CST (mapped from `T` via `token_kind`). Cached once in `Language` as a `@seam.SyntaxPolicy`.
+- `SyntaxKinds::error()` / `incomplete()`: Node kinds used for error recovery and (optionally) truncated input at EOF.
 
 ### 3.2 Lexing
 
@@ -160,6 +160,7 @@ In `LexStep::Invalid`, `offset` and `len` are relative to the start of the curre
 pub struct Language[T, K] { /* private */ }
 pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   lexer~ : Lexer[T],
+  token_kind~ : (T) -> K,
   parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit,
   reuse_threshold? : Int32,
   max_errors? : Int32,
@@ -167,6 +168,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
 ) -> Language[T, K]
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   lexer~ : Lexer[T],
+  token_kind~ : (T) -> K,
   initial_state~ : S,
   parse~ : (SyntaxContext[T, K, S, N]) -> Unit,
   reuse_threshold? : Int32,
@@ -180,6 +182,7 @@ pub fn[T, K] Language::parse_once(
 ) -> ParseSnapshot
 ```
 
+- `token_kind`: Total mapping `(T) -> K` used to classify and emit trivia in `K`'s `RawKind` namespace (short-circuited with zero calls when `K::trivia_kinds()` is empty).
 - `reuse_threshold`: Minimum UTF-16 length for a subtree to be considered for reuse (default: `16`).
 - `max_errors`: Maximum diagnostics recorded per parse before suppressing further entries (default: `50`).
 - `max_depth`: Optional limit on simultaneously open nodes (`node` / `wrap`) checked by `SyntaxContext::depth_exceeded()` and enforced during incremental reuse. It bounds active recursion depth, not the total CST height built by iterative left-recursive `wrap` loops.
@@ -307,8 +310,8 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_past(self : SyntaxContext[T,
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(self : SyntaxContext[T, K, S, N], token : T) -> Bool
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_immediately(self : SyntaxContext[T, K, S, N], token : T) -> Bool
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_eof(self : SyntaxContext[T, K, S, N]) -> Bool
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::current_text(self : SyntaxContext[T, K, S, N]) -> StringView
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::current_range(self : SyntaxContext[T, K, S, N]) -> @diagnostic.TextRange
+pub fn[T, K, S, N] SyntaxContext::current_text(self : SyntaxContext[T, K, S, N]) -> StringView
+pub fn[T, K, S, N] SyntaxContext::current_range(self : SyntaxContext[T, K, S, N]) -> @diagnostic.TextRange
 
 // Parser state and nesting limit
 pub fn[T, K, S, N] SyntaxContext::state(self : SyntaxContext[T, K, S, N]) -> S
@@ -320,8 +323,8 @@ pub fn[T, K, S, N, R] SyntaxContext::with_state(
 pub fn[T, K, S, N] SyntaxContext::depth_exceeded(self : SyntaxContext[T, K, S, N]) -> Bool
 
 // Token consumption and placeholder insertion
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump(self : SyntaxContext[T, K, S, N], kind : K) -> Unit
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump_as_error(self : SyntaxContext[T, K, S, N]) -> Unit
+pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump(self : SyntaxContext[T, K, S, N], kind : K) -> Unit
+pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump_as_error(self : SyntaxContext[T, K, S, N]) -> Unit
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::eat(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Bool
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Unit
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect_immediately(self : SyntaxContext[T, K, S, N], token : T, as_~ : K) -> Unit
@@ -330,7 +333,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump_while(self : S
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(self : SyntaxContext[T, K, S, N], kind : K) -> Unit
 
 // Structured nodes, backtracking, lookahead, and error recovery
-pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
+pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
   self : SyntaxContext[T, K, S, N],
   kind : K,
   key? : N,
@@ -366,7 +369,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::skip_until_balanced
 
 // Diagnostics
 pub fn[T, K, S, N] SyntaxContext::report(self : SyntaxContext[T, K, S, N], diagnostic : @diagnostic.Diagnostic) -> Unit
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::error_at_current(
+pub fn[T, K, S, N] SyntaxContext::error_at_current(
   self : SyntaxContext[T, K, S, N],
   message : String,
   code? : @diagnostic.DiagnosticCode,
@@ -377,7 +380,7 @@ pub fn[T, K, S, N] SyntaxContext::error_at(
   message : String,
   code? : @diagnostic.DiagnosticCode,
 ) -> Unit
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::error_expected(
+pub fn[T, K, S, N] SyntaxContext::error_expected(
   self : SyntaxContext[T, K, S, N],
   expected : String,
   code? : @diagnostic.DiagnosticCode,
@@ -689,13 +692,14 @@ The following walkthrough builds a tiny `let`-binding expression language (`let 
 ```moonbit
 pub impl @loom.TokenKinds for Tok with eof() { Eof }
 pub impl @loom.TokenKinds for Tok with error() { Err }
-pub impl @loom.TokenKinds for Tok with trivia() { [Space] }
 
 pub impl @loom.SyntaxKinds for Kind with root() { Program }
 pub impl @loom.SyntaxKinds for Kind with error() { ErrorNode }
+pub impl @loom.SyntaxKinds for Kind with trivia_kinds() { [SpaceTok] }
 
 pub let expr_language : @loom.Language[Tok, Kind] = @loom.Language(
   lexer=Stateless(step_token),
+  token_kind=tok_to_kind,
   parse=parse_program,
 )
 ```

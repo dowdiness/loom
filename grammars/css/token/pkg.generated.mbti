@@ -3,7 +3,6 @@ package "dowdiness/css-example/token"
 
 import {
   "dowdiness/loom",
-  "dowdiness/seam",
   "moonbitlang/core/debug",
 }
 
@@ -32,11 +31,9 @@ pub(all) enum Token {
 pub fn Token::equal(Self, Self) -> Bool
 pub fn Token::not_equal(Self, Self) -> Bool
 pub fn Token::output(Self, &Logger) -> Unit
-pub fn Token::to_raw(Self) -> @seam.RawKind
 pub fn Token::to_repr(Self) -> @debug.Repr
 pub fn Token::to_string(Self) -> String
 pub impl @loom.TokenKinds for Token
-pub impl @seam.ToRawKind for Token
 pub impl Show for Token
 
 // Type aliases

@@ -919,10 +919,7 @@ fn current_list_item_content_indent(
 
 ///|
 fn emit_current_token_with_actual_kind(ctx : Ctx) -> Unit {
-  let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
-    ctx.peek().to_raw(),
-  )
-  ctx.bump(kind)
+  ctx.bump(token_kind(ctx.peek()))
 }
 
 ///|

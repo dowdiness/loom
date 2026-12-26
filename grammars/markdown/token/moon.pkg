@@ -1,8 +1,6 @@
 import {
   "dowdiness/loom",
-  "dowdiness/seam",
   "dowdiness/markdown/internal/line_metrics",
-  "dowdiness/markdown/syntax",
   "moonbitlang/core/debug",
   "moonbitlang/core/string",
 }

@@ -67,7 +67,7 @@ struct SyntaxContext[T, K, S, N] {
   depth_check_stack : Array[Int32]
   policy : @seam.SyntaxPolicy
   trivia_raw_kinds : ReadOnlyArray[@seam.RawKind]
-  eof_raw_kind : @seam.RawKind
+  token_raw_kind : (T) -> @seam.RawKind
   reuse : ReuseCursor[S, N]?
   mut reuse_count : Int32
   mut lookahead_depth : Int32
@@ -84,7 +84,7 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
   max_depth : Int32?,
   policy : @seam.SyntaxPolicy,
   trivia_raw_kinds : ReadOnlyArray[@seam.RawKind],
-  eof_raw_kind : @seam.RawKind,
+  token_raw_kind : (T) -> @seam.RawKind,
   reuse? : ReuseCursor[S, N],
 ) -> SyntaxContext[T, K, S, N] {
   let diags : Array[@diagnostic.Diagnostic] = []
@@ -109,7 +109,7 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
     depth_check_stack: [],
     policy,
     trivia_raw_kinds,
-    eof_raw_kind,
+    token_raw_kind,
     reuse,
     reuse_count: 0,
     lookahead_depth: 0,
@@ -213,15 +213,14 @@ fn[T, K, S, N] SyntaxContext::advance_reused(
 }
 
 ///|
-fn[T : @seam.ToRawKind, K, S, N] SyntaxContext::is_trivia_token(
+fn[T, K, S, N] SyntaxContext::is_trivia_raw(
   self : SyntaxContext[T, K, S, N],
-  tok : T,
+  raw : @seam.RawKind,
 ) -> Bool {
   let len = self.trivia_raw_kinds.length()
   if len == 0 {
     return false
   }
-  let raw = @seam.ToRawKind::to_raw(tok)
   if len == 1 {
     return raw == self.trivia_raw_kinds[0]
   }
@@ -234,10 +233,24 @@ fn[T : @seam.ToRawKind, K, S, N] SyntaxContext::is_trivia_token(
 }
 
 ///|
-fn[T : TokenKinds, K, S, N] SyntaxContext::next_non_trivia_index(
+fn[T, K, S, N] SyntaxContext::is_trivia_token(
+  self : SyntaxContext[T, K, S, N],
+  tok : T,
+) -> Bool {
+  if self.trivia_raw_kinds.length() == 0 {
+    return false
+  }
+  self.is_trivia_raw((self.token_raw_kind)(tok))
+}
+
+///|
+fn[T, K, S, N] SyntaxContext::next_non_trivia_index(
   self : SyntaxContext[T, K, S, N],
   from : Int32,
 ) -> Int32 {
+  if self.trivia_raw_kinds.length() == 0 {
+    return from
+  }
   let mut i = from
   let len = self.tokens.length()
   while i < len && self.is_trivia_token(self.tokens[i].token) {
@@ -247,9 +260,12 @@ fn[T : TokenKinds, K, S, N] SyntaxContext::next_non_trivia_index(
 }
 
 ///|
-fn[T : TokenKinds, K, S, N] SyntaxContext::flush_leading_trivia(
+fn[T, K, S, N] SyntaxContext::flush_leading_trivia(
   self : SyntaxContext[T, K, S, N],
 ) -> Unit {
+  if self.trivia_raw_kinds.length() == 0 {
+    return
+  }
   let len = self.tokens.length()
   if self.lookahead_depth > 0 {
     while self.pos < len && self.is_trivia_token(self.tokens[self.pos].token) {
@@ -257,17 +273,21 @@ fn[T : TokenKinds, K, S, N] SyntaxContext::flush_leading_trivia(
     }
     return
   }
-  while self.pos < len && self.is_trivia_token(self.tokens[self.pos].token) {
+  while self.pos < len {
     let info = self.tokens[self.pos]
+    let raw = (self.token_raw_kind)(info.token)
+    if !self.is_trivia_raw(raw) {
+      break
+    }
     let start = self.starts[self.pos]
     let text = self.source[start:start + info.len]
-    self.events.push(Token(@seam.ToRawKind::to_raw(info.token), text))
+    self.events.push(Token(raw, text))
     self.pos += 1
   }
 }
 
 ///|
-fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::try_reuse_node(
+fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::try_reuse_node(
   self : SyntaxContext[T, K, S, N],
   kind : K,
   node_key : N?,
@@ -431,7 +451,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::build_syntax_tree(
 
 ///|
 /// Finalize a one-shot parse without constructing incremental reuse metadata.
-fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::finish_once(
+fn[T, K : SyntaxKinds, S, N] SyntaxContext::finish_once(
   self : SyntaxContext[T, K, S, N],
 ) -> (@seam.SyntaxNode, DiagnosticSet) {
   self.flush_leading_trivia()
@@ -440,7 +460,7 @@ fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::finish_once(
 
 ///|
 /// Finalize an incremental parse revision and build `ReuseMeta` for the next edit.
-fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::finish_incremental(
+fn[T, K : SyntaxKinds, S, N] SyntaxContext::finish_incremental(
   self : SyntaxContext[T, K, S, N],
   reuse_threshold : Int32,
   interner : @seam.TokenInterner,
@@ -538,12 +558,11 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_eof(
 ) -> Bool {
   let idx = self.next_non_trivia_index(self.pos)
   self.record_token_peek(idx)
-  idx >= self.tokens.length() ||
-  @seam.ToRawKind::to_raw(self.tokens[idx].token) == self.eof_raw_kind
+  idx >= self.tokens.length() || self.tokens[idx].token == T::eof()
 }
 
 ///|
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::current_text(
+pub fn[T, K, S, N] SyntaxContext::current_text(
   self : SyntaxContext[T, K, S, N],
 ) -> StringView {
   let idx = self.next_non_trivia_index(self.pos)
@@ -557,7 +576,7 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::current_text(
 }
 
 ///|
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::current_range(
+pub fn[T, K, S, N] SyntaxContext::current_range(
   self : SyntaxContext[T, K, S, N],
 ) -> @diagnostic.TextRange {
   let idx = self.next_non_trivia_index(self.pos)
@@ -643,7 +662,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::emit_current_token(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump(
+pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump(
   self : SyntaxContext[T, K, S, N],
   kind : K,
 ) -> Unit {
@@ -654,7 +673,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump(
 }
 
 ///|
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::bump_as_error(
+pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump_as_error(
   self : SyntaxContext[T, K, S, N],
 ) -> Unit {
   self.bump(K::error())
@@ -748,7 +767,7 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(
 ///   determined by `ctx.state()`, `key`, or `ctx.depth_exceeded()`. Do not
 ///   depend on untracked parameters, captured variables, or absolute offsets
 ///   such as `ctx.current_range()`: a reused node can move.
-pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
+pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
   self : SyntaxContext[T, K, S, N],
   kind : K,
   key? : N,
@@ -1080,7 +1099,7 @@ pub fn[T, K, S, N] SyntaxContext::report(
 }
 
 ///|
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::error_at_current(
+pub fn[T, K, S, N] SyntaxContext::error_at_current(
   self : SyntaxContext[T, K, S, N],
   message : String,
   code? : @diagnostic.DiagnosticCode,
@@ -1108,7 +1127,7 @@ pub fn[T, K, S, N] SyntaxContext::error_at(
 }
 
 ///|
-pub fn[T : TokenKinds, K, S, N] SyntaxContext::error_expected(
+pub fn[T, K, S, N] SyntaxContext::error_expected(
   self : SyntaxContext[T, K, S, N],
   expected : String,
   code? : @diagnostic.DiagnosticCode,

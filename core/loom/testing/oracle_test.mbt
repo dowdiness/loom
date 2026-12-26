@@ -39,27 +39,6 @@ impl Show for MiniToken with fn output(self, logger) {
 }
 
 ///|
-impl @seam.ToRawKind for MiniToken with fn to_raw(self) {
-  let n = match self {
-    Let => 1
-    Ident => 2
-    IntLit => 3
-    Eq => 4
-    Plus => 5
-    Semi => 6
-    LParen => 7
-    RParen => 8
-    LBrace => 13
-    RBrace => 14
-    Arrow => 9
-    Ws => 10
-    Err => 11
-    Eof => 12
-  }
-  @seam.RawKind(n)
-}
-
-///|
 impl @loom.TokenKinds for MiniToken with fn eof() {
   Eof
 }
@@ -67,11 +46,6 @@ impl @loom.TokenKinds for MiniToken with fn eof() {
 ///|
 impl @loom.TokenKinds for MiniToken with fn error() {
   Err
-}
-
-///|
-impl @loom.TokenKinds for MiniToken with fn trivia() {
-  [Ws]
 }
 
 ///|
@@ -85,6 +59,7 @@ enum MiniKind {
   IntTok
   KeywordTok
   PunctTok
+  WsTok
   ErrKind
 }
 
@@ -100,6 +75,7 @@ impl @seam.ToRawKind for MiniKind with fn to_raw(self) {
     IntTok => 105
     KeywordTok => 106
     PunctTok => 107
+    WsTok => 109
     ErrKind => 11
   }
   @seam.RawKind(n)
@@ -113,6 +89,23 @@ impl @loom.SyntaxKinds for MiniKind with fn root() {
 ///|
 impl @loom.SyntaxKinds for MiniKind with fn error() {
   ErrKind
+}
+
+///|
+impl @loom.SyntaxKinds for MiniKind with fn trivia_kinds() {
+  [WsTok]
+}
+
+///|
+fn mini_token_kind(tok : MiniToken) -> MiniKind {
+  match tok {
+    Let => KeywordTok
+    Ident => IdentTok
+    IntLit => IntTok
+    Eq | Plus | Semi | LParen | RParen | LBrace | RBrace | Arrow => PunctTok
+    Ws => WsTok
+    Err | Eof => ErrKind
+  }
 }
 
 ///|
@@ -297,6 +290,7 @@ fn parse_root(
 ///|
 let mini_language : @loom.Language[MiniToken, MiniKind] = @loom.Language(
   lexer=Stateless(step_mini),
+  token_kind=mini_token_kind,
   parse=parse_root,
   reuse_threshold=4,
 )
@@ -328,6 +322,7 @@ test "max_errors caps diagnostics without raising" {
   let id = @diagnostic.SourceId("caps.mini")
   let capped_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateless(step_mini),
+    token_kind=mini_token_kind,
     parse=parse_root,
     max_errors=2,
   )
@@ -353,6 +348,7 @@ test "regression: incremental reuse preserves diagnostic emitted between node an
   let id = @diagnostic.SourceId("between-node-wrap.mini")
   let lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateless(step_mini),
+    token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
         let mut lhs = ctx.node(BinaryExpr, () => ctx.bump(IdentTok))
@@ -384,6 +380,7 @@ test "regression: incremental reuse preserves diagnostic emitted inside wrap bod
   let id = @diagnostic.SourceId("inside-wrap.mini")
   let lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateless(step_mini),
+    token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
         let mut lhs = ctx.node(BinaryExpr, () => ctx.bump(IdentTok))
@@ -435,6 +432,7 @@ test "regression: diagnostic suppressed by max_errors revives when earlier error
   let id = @diagnostic.SourceId("max-errors-revive.mini")
   let capped_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateless(step_mini),
+    token_kind=mini_token_kind,
     parse=parse_root,
     reuse_threshold=4,
     max_errors=1,

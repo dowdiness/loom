@@ -19,16 +19,6 @@ impl Show for LookaheadTestTok with fn output(self, logger) {
 }
 
 ///|
-impl @seam.ToRawKind for LookaheadTestTok with fn to_raw(self) {
-  match self {
-    Ident => @seam.RawKind(0)
-    Space => @seam.RawKind(1)
-    Err => @seam.RawKind(2)
-    Eof => @seam.RawKind(3)
-  }
-}
-
-///|
 impl TokenKinds for LookaheadTestTok with fn eof() {
   Eof
 }
@@ -39,16 +29,12 @@ impl TokenKinds for LookaheadTestTok with fn error() {
 }
 
 ///|
-impl TokenKinds for LookaheadTestTok with fn trivia() {
-  [Space]
-}
-
-///|
 priv enum LookaheadTestKind {
   Root
   Item
   Wrapped
   IdentTok
+  SpaceTok
   ErrKind
 }
 
@@ -60,6 +46,7 @@ impl @seam.ToRawKind for LookaheadTestKind with fn to_raw(self) {
     Wrapped => @seam.RawKind(12)
     IdentTok => @seam.RawKind(13)
     ErrKind => @seam.RawKind(14)
+    SpaceTok => @seam.RawKind(15)
   }
 }
 
@@ -71,6 +58,20 @@ impl SyntaxKinds for LookaheadTestKind with fn root() {
 ///|
 impl SyntaxKinds for LookaheadTestKind with fn error() {
   ErrKind
+}
+
+///|
+impl SyntaxKinds for LookaheadTestKind with fn trivia_kinds() {
+  [SpaceTok]
+}
+
+///|
+fn lookahead_token_kind(tok : LookaheadTestTok) -> LookaheadTestKind {
+  match tok {
+    Ident => IdentTok
+    Space => SpaceTok
+    Err | Eof => ErrKind
+  }
 }
 
 ///|
@@ -99,11 +100,11 @@ fn make_lookahead_test_ctx(
     64,
     None,
     @seam.SyntaxPolicy(
-      trivia_kinds=[@seam.RawKind(1)],
+      trivia_kinds=[@seam.RawKind(15)],
       error_kind=@seam.RawKind(14),
     ),
-    [@seam.RawKind(1)],
-    @seam.RawKind(3),
+    [@seam.RawKind(15)],
+    fn(tok) { @seam.ToRawKind::to_raw(lookahead_token_kind(tok)) },
   )
 }
 
@@ -386,6 +387,7 @@ test "property: Parser::apply_changes preserves physical_equal on untouched reus
   let lexer : Lexer[LookaheadTestTok] = Lexer::Stateless(wbtest_step_word)
   let language : Language[LookaheadTestTok, LookaheadTestKind] = Language(
     lexer~,
+    token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
         let _ = ctx.node(Item, () => ctx.bump(IdentTok))
@@ -459,6 +461,7 @@ fn reuse_count_after_state_change(
   ) => ignore(ctx.node(Item, () => ctx.bump(IdentTok)))
   let language : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
     lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
     initial_state=0,
     parse=(
       ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32, Unit],
@@ -533,6 +536,7 @@ test "max_depth rejects reuse only when current depth + reach exceeds limit" {
   }
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
     lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
     parse=parse_nested,
     reuse_threshold=1,
     max_depth=3,
@@ -725,6 +729,7 @@ test "depth_exceeded inside lookahead or try_parse prevents stale reuse at shall
     }
     Language(
       lexer=Lexer::Stateless(wbtest_step_word),
+      token_kind=lookahead_token_kind,
       parse=go,
       reuse_threshold=1,
       max_depth=3,
@@ -762,6 +767,7 @@ test "with_state restores state on Backtrack and Recover" {
   let observed_after_recover = Ref(-1)
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
     lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
     initial_state=10,
     parse=(
       ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32, Unit],
@@ -789,6 +795,7 @@ test "node key? matches only its own node and does not leak to children" {
   let key = Ref(0)
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
     lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
     initial_state=(),
     parse=(
       ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Int32],
@@ -820,6 +827,7 @@ test "recover forwards key? without leaking it to children" {
   let key = Ref(0)
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
     lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
     initial_state=(),
     parse=(
       ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Int32],
@@ -866,6 +874,7 @@ test "wrap preserves depth_check_reach across reuse" {
   }
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
     lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
     parse=parse_wrapped_chain,
     reuse_threshold=1,
     max_depth=3,
@@ -913,6 +922,7 @@ test "property: small max_depth incremental edits match full parse" {
   }
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
     lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
     parse=parse_nested,
     reuse_threshold=1,
     max_depth=4,

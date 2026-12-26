@@ -167,3 +167,8 @@ pub impl @loom.SyntaxKinds for SyntaxKind with fn root() {
 pub impl @loom.SyntaxKinds for SyntaxKind with fn error() {
   ErrorNode
 }
+
+///|
+pub impl @loom.SyntaxKinds for SyntaxKind with fn trivia_kinds() {
+  [WhitespaceToken]
+}

@@ -693,6 +693,11 @@ pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with fn error() {
 }
 
 ///|
+pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with fn trivia_kinds() {
+  [TriviaToken]
+}
+
+///|
 pub impl @loom.SyntaxKinds for MoonbitSyntaxKind with fn incomplete() {
-  IncompleteToken
+  Some(IncompleteToken)
 }

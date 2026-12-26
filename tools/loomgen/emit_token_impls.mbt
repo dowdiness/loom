@@ -1,5 +1,5 @@
 ///|
-/// Emit `token_impls.g.mbt` — Show, ToRawKind, and @loom.TokenKinds for Token.
+/// Emit `token_impls.g.mbt` — Show and @loom.TokenKinds for Token.
 
 ///|
 /// Escape special characters for MoonBit string literal embedding.
@@ -17,20 +17,6 @@ fn escape_string(s : String) -> String {
     }
   }
   b.to_string()
-}
-
-///|
-fn kind_name_to_raw(
-  kinds : Array[(String, Int32)],
-  kind_name : String,
-) -> Int32 {
-  for i = 0; i < kinds.length(); i = i + 1 {
-    let (kn, raw) = kinds[i]
-    if kn == kind_name {
-      return raw
-    }
-  }
-  abort("kind not found: " + kind_name)
 }
 
 ///|
@@ -97,10 +83,7 @@ fn show_literal_for(variant : VariantDecl) -> String {
 }
 
 ///|
-fn emit_token_impls(
-  token_enum : EnumDecl,
-  token_kinds : Array[(String, Int32)],
-) -> String {
+fn emit_token_impls(token_enum : EnumDecl) -> String {
   let annotated = token_enum.variants
   let b = StringBuilder()
 
@@ -117,28 +100,10 @@ fn emit_token_impls(
   }
   b.write_string("    },\n")
   b.write_string("  )\n")
-  b.write_string("}\n\n")
-
-  let trivia_variants = annotated.filter(fn(v) { v.role is Trivia })
-  let eof_variants = annotated.filter(fn(v) { v.role is Eof })
-
-  // ToRawKind
-  b.write_string("///|\n")
-  b.write_string("/// Maps tokens to the same raw-kind space as SyntaxKind.\n")
-  b.write_string("pub impl @seam.ToRawKind for " + token_enum.name)
-  b.write_string(" with to_raw(self) {\n")
-  b.write_string("  let n : Int32 = match self {\n")
-  for v in annotated {
-    let pat = pattern_for(v, false)
-    let kind_name = derive_kind_name(v.name, v.role, v.kind_override)
-    let raw = kind_name_to_raw(token_kinds, kind_name)
-    b.write_string("    " + pat + " => " + raw.to_string() + "\n")
-  }
-  b.write_string("  }\n")
-  b.write_string("  @seam.RawKind(n)\n")
   b.write_string("}\n")
 
   // @loom.TokenKinds (emitted when both Eof and ErrorToken variants exist)
+  let eof_variants = annotated.filter(fn(v) { v.role is Eof })
   let error_variants = annotated.filter(fn(v) { v.role is ErrorToken })
   if eof_variants.length() > 0 && error_variants.length() > 0 {
     let eof_expr = eof_variants[0].name
@@ -165,36 +130,10 @@ fn emit_token_impls(
       "pub impl @loom.TokenKinds for " + token_enum.name + " with error() {\n",
     )
     b.write_string("  " + err_expr + "\n")
-    b.write_string("}\n\n")
-    let trivia_exprs : Array[String] = []
-    for tv in trivia_variants {
-      if tv.arg_count == 0 {
-        trivia_exprs.push(tv.name)
-      } else if tv.single_string_arg {
-        trivia_exprs.push(tv.name + "(\"\")")
-      } else {
-        abort(
-          "unsupported payload on #loom.trivia variant `" +
-          tv.name +
-          "`: expected 0 args or single String arg",
-        )
-      }
-    }
-    b.write_string("///|\n")
-    b.write_string(
-      "pub impl @loom.TokenKinds for " + token_enum.name + " with trivia() {\n",
-    )
-    b.write_string("  [" + trivia_exprs.join(", ") + "]\n")
     b.write_string("}\n")
   }
 
   b.write_string("\n///|\n")
-  b.write_string(
-    "pub extend " +
-    token_enum.name +
-    " with @dowdiness/seam.ToRawKind::{to_raw}\n\n",
-  )
-  b.write_string("///|\n")
   b.write_string(
     "pub extend " + token_enum.name + " with Show::{output, to_string}\n",
   )

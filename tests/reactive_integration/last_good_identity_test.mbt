@@ -27,18 +27,6 @@ impl Show for RToken with fn output(self, logger) {
 }
 
 ///|
-impl @seam.ToRawKind for RToken with fn to_raw(self) {
-  @seam.RawKind(
-    match self {
-      Word => 1
-      Ws => 2
-      Err => 3
-      Eof => 4
-    },
-  )
-}
-
-///|
 impl @loom.TokenKinds for RToken with fn eof() {
   Eof
 }
@@ -49,14 +37,10 @@ impl @loom.TokenKinds for RToken with fn error() {
 }
 
 ///|
-impl @loom.TokenKinds for RToken with fn trivia() {
-  [Ws]
-}
-
-///|
 enum RKind {
   Root
   WordNode
+  WsTok
   ErrKind
 }
 
@@ -66,6 +50,7 @@ impl @seam.ToRawKind for RKind with fn to_raw(self) {
     match self {
       Root => 10
       WordNode => 11
+      WsTok => 12
       ErrKind => 3
     },
   )
@@ -79,6 +64,20 @@ impl @loom.SyntaxKinds for RKind with fn root() {
 ///|
 impl @loom.SyntaxKinds for RKind with fn error() {
   ErrKind
+}
+
+///|
+impl @loom.SyntaxKinds for RKind with fn trivia_kinds() {
+  [WsTok]
+}
+
+///|
+fn r_token_kind(tok : RToken) -> RKind {
+  match tok {
+    Word => WordNode
+    Ws => WsTok
+    Err | Eof => ErrKind
+  }
 }
 
 ///|
@@ -108,6 +107,7 @@ fn step_word(src : StringView) -> @loom.LexStep[RToken] {
 ///|
 let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
   lexer=Stateless(step_word),
+  token_kind=r_token_kind,
   parse=fn(ctx) {
     while !ctx.at_eof() {
       if ctx.at(Word) {

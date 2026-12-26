@@ -236,6 +236,7 @@ test "document updates hide matches while diagnostics are present" {
   // With immutable DiagnosticSet, a parser with diagnostics is created via a language that reports one.
   let diag_lang : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
     lexer=@lexer.new(),
+    token_kind=@cst.token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
         if ctx.peek() is BlankLine {

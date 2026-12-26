@@ -18,16 +18,6 @@ impl Show for MinimalTok with fn output(self, logger) {
 }
 
 ///|
-impl @seam.ToRawKind for MinimalTok with fn to_raw(self) {
-  match self {
-    Word => @seam.RawKind(0)
-    Eof => @seam.RawKind(1)
-    Err => @seam.RawKind(2)
-  }
-}
-
-///|
-// Intentionally omits `trivia()` to exercise the `TokenKinds` default `[]`.
 impl @loom.TokenKinds for MinimalTok with fn eof() {
   Eof
 }
@@ -59,8 +49,17 @@ impl @loom.SyntaxKinds for MinimalKind with fn root() {
 }
 
 ///|
+// Intentionally omits `trivia_kinds()` and `incomplete()` to exercise defaults.
 impl @loom.SyntaxKinds for MinimalKind with fn error() {
   ErrorNode
+}
+
+///|
+fn minimal_token_kind(tok : MinimalTok) -> MinimalKind {
+  match tok {
+    Word => WordTok
+    Eof | Err => ErrorNode
+  }
 }
 
 ///|
@@ -92,6 +91,7 @@ let minimal_lexer : @loom.Lexer[MinimalTok] = @loom.Lexer::Stateless(
 ///|
 let minimal_lang : @loom.Language[MinimalTok, MinimalKind] = @loom.Language(
   lexer=minimal_lexer,
+  token_kind=minimal_token_kind,
   parse=fn(ctx) {
     while !ctx.at_eof() {
       if ctx.at(Word) {
@@ -104,9 +104,11 @@ let minimal_lang : @loom.Language[MinimalTok, MinimalKind] = @loom.Language(
 )
 
 ///|
-test "TokenKinds::trivia defaults to empty array" {
-  let default_trivia : ReadOnlyArray[MinimalTok] = @loom.TokenKinds::trivia()
+test "SyntaxKinds::trivia_kinds and incomplete defaults" {
+  let default_trivia : ReadOnlyArray[MinimalKind] = @loom.SyntaxKinds::trivia_kinds()
   assert_eq(default_trivia.length(), 0)
+  let default_incomplete : MinimalKind? = @loom.SyntaxKinds::incomplete()
+  assert_true(default_incomplete is None)
 }
 
 ///|
@@ -181,4 +183,167 @@ test "LexStep derives Eq and Debug" {
   assert_not_eq(a, c)
   assert_eq(@debug.to_string(a).contains("Token"), true)
   assert_eq(@debug.to_string(c).contains("Incomplete"), true)
+}
+
+///|
+#derive(Eq, @debug.Debug)
+enum PayloadTriviaTok {
+  Word
+  Comment(String)
+  Eof
+  Err
+}
+
+///|
+impl Show for PayloadTriviaTok with fn output(self, logger) {
+  logger.write_string(
+    match self {
+      Word => "Word"
+      Comment(text) => "Comment(" + text + ")"
+      Eof => "Eof"
+      Err => "Err"
+    },
+  )
+}
+
+///|
+impl @loom.TokenKinds for PayloadTriviaTok with fn eof() {
+  Eof
+}
+
+///|
+impl @loom.TokenKinds for PayloadTriviaTok with fn error() {
+  Err
+}
+
+///|
+enum PayloadTriviaKind {
+  Root
+  ErrorNode
+  WordTok
+  CommentTok
+}
+
+///|
+impl @seam.ToRawKind for PayloadTriviaKind with fn to_raw(self) {
+  match self {
+    Root => @seam.RawKind(0)
+    ErrorNode => @seam.RawKind(1)
+    WordTok => @seam.RawKind(2)
+    CommentTok => @seam.RawKind(3)
+  }
+}
+
+///|
+impl @loom.SyntaxKinds for PayloadTriviaKind with fn root() {
+  Root
+}
+
+///|
+impl @loom.SyntaxKinds for PayloadTriviaKind with fn error() {
+  ErrorNode
+}
+
+///|
+impl @loom.SyntaxKinds for PayloadTriviaKind with fn trivia_kinds() {
+  [CommentTok]
+}
+
+///|
+fn payload_trivia_token_kind(tok : PayloadTriviaTok) -> PayloadTriviaKind {
+  match tok {
+    Word => WordTok
+    Comment(_) => CommentTok
+    Eof | Err => ErrorNode
+  }
+}
+
+///|
+test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
+  let lang : @loom.Language[PayloadTriviaTok, PayloadTriviaKind] = @loom.Language(
+    lexer=@loom.Lexer::Stateless(fn(view) {
+      match view {
+        [] => Done
+        ['#', .. tail] => {
+          let mut len = 1
+          for rest = tail {
+            match rest {
+              [] | ['\n', ..] => break
+              [_, .. next] => {
+                len = view.length() - next.length()
+                continue next
+              }
+            }
+          }
+          Token(Comment(view[0:len].to_owned()), len~)
+        }
+        ['\n', ..] => Token(Comment("\n"), len=1)
+        ['a'..<='z', ..] => {
+          let mut len = 0
+          for rest = view {
+            match rest {
+              ['a'..<='z', .. tail] => {
+                len += 1
+                continue tail
+              }
+              _ => break
+            }
+          }
+          Token(Word, len~)
+        }
+        _ => Invalid(offset=0, len=1, message="unexpected")
+      }
+    }),
+    token_kind=payload_trivia_token_kind,
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        if ctx.at(Word) {
+          ctx.bump(WordTok)
+        } else {
+          ctx.bump_as_error()
+        }
+      }
+    },
+  )
+  let snap = lang.parse_once("#😀\nabc#bye")
+  assert_eq(snap.diagnostics.is_empty(), true)
+  assert_eq(snap.syntax.text(), "#😀\nabc#bye")
+  let tokens = snap.syntax.tokens().collect()
+  assert_eq(tokens.length(), 4)
+  assert_eq(
+    tokens[0].kind(),
+    @seam.ToRawKind::to_raw(PayloadTriviaKind::CommentTok),
+  )
+  assert_eq(
+    tokens[1].kind(),
+    @seam.ToRawKind::to_raw(PayloadTriviaKind::CommentTok),
+  )
+  assert_eq(
+    tokens[2].kind(),
+    @seam.ToRawKind::to_raw(PayloadTriviaKind::WordTok),
+  )
+  assert_eq(
+    tokens[3].kind(),
+    @seam.ToRawKind::to_raw(PayloadTriviaKind::CommentTok),
+  )
+}
+
+///|
+test "no trivia skips mapping even if Word and Eof would share a kind" {
+  let mut calls = 0
+  let lang : @loom.Language[MinimalTok, MinimalKind] = @loom.Language(
+    lexer=minimal_lexer,
+    token_kind=fn(_) {
+      calls += 1
+      WordTok
+    },
+    parse=fn(ctx) {
+      while !ctx.at_eof() {
+        ctx.bump(WordTok)
+      }
+    },
+  )
+  let snap = lang.parse_once("abc")
+  assert_eq(snap.syntax.text(), "abc")
+  assert_eq(calls, 0)
 }

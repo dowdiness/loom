@@ -31,7 +31,7 @@ Every parse returns a `ParseSnapshot`. Its source string, syntax tree, and diagn
 
 Building your own grammar takes three small pieces.
 
-**1. Kind traits.** Map your token enum `T` and syntax-kind enum `K` to `@seam.ToRawKind`, then tell Loom which tokens are EOF, errors, or (optionally; defaults to `[]`) trivia:
+**1. Kind traits.** Implement `TokenKinds` (`Eq + Show`) on your token enum `T`, map your syntax-kind enum `K` to `@seam.ToRawKind` + `SyntaxKinds` (including optional `trivia_kinds()`, defaulting to `[]`), and provide a total `token_kind : (T) -> K` function:
 
 ```mbt check
 ///|
@@ -58,17 +58,6 @@ impl Show for Token with fn output(self, logger) {
 }
 
 ///|
-impl @seam.ToRawKind for Token with fn to_raw(self) {
-  match self {
-    Number => @seam.RawKind(0)
-    Plus => @seam.RawKind(1)
-    Whitespace => @seam.RawKind(2)
-    Eof => @seam.RawKind(3)
-    Error => @seam.RawKind(4)
-  }
-}
-
-///|
 impl @loom.TokenKinds for Token with fn eof() {
   Eof
 }
@@ -79,11 +68,6 @@ impl @loom.TokenKinds for Token with fn error() {
 }
 
 ///|
-impl @loom.TokenKinds for Token with fn trivia() {
-  [Whitespace]
-}
-
-///|
 enum SyntaxKind {
   SourceFile
   ErrorNode
@@ -91,6 +75,7 @@ enum SyntaxKind {
   AddExpr
   NumberToken
   PlusToken
+  WhitespaceToken
 }
 
 ///|
@@ -102,6 +87,7 @@ impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
     AddExpr => @seam.RawKind(3)
     NumberToken => @seam.RawKind(4)
     PlusToken => @seam.RawKind(5)
+    WhitespaceToken => @seam.RawKind(6)
   }
 }
 
@@ -113,6 +99,21 @@ impl @loom.SyntaxKinds for SyntaxKind with fn root() {
 ///|
 impl @loom.SyntaxKinds for SyntaxKind with fn error() {
   ErrorNode
+}
+
+///|
+impl @loom.SyntaxKinds for SyntaxKind with fn trivia_kinds() {
+  [WhitespaceToken]
+}
+
+///|
+fn token_kind(tok : Token) -> SyntaxKind {
+  match tok {
+    Number => NumberToken
+    Plus => PlusToken
+    Whitespace => WhitespaceToken
+    Eof | Error => ErrorNode
+  }
 }
 ```
 
@@ -158,6 +159,7 @@ fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind, Unit, Unit]) -> Unit 
 ///|
 let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
   lexer=@loom.Lexer::Stateless(lex_step),
+  token_kind~,
   parse=parse_expr,
 )
 ```

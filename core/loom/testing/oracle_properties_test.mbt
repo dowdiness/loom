@@ -273,6 +273,7 @@ test "property: stateful lexer incremental re-lex matches full parse across brac
   )
   let lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateful(stateful_lexer),
+    token_kind=mini_token_kind,
     parse=parse_root,
     reuse_threshold=4,
   )
@@ -309,6 +310,7 @@ test "property: automatic lookahead tracking prevents false reuse when peeked to
   let id = @diagnostic.SourceId("lookahead-prop.mini")
   let lookahead_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateless(step_mini),
+    token_kind=mini_token_kind,
     parse=fn(ctx) {
       if ctx.at(Let) {
         let _ = ctx.node(LetStmt, () => {
@@ -446,6 +448,7 @@ impl Shrink for LeftRecCase with fn shrink(self) {
 test "property: SyntaxContext::wrap records reuse metadata for left-recursive nodes" {
   let expr_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateless(step_mini),
+    token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
         let mut lhs = ctx.node(BinaryExpr, () => {
@@ -535,6 +538,7 @@ impl Shrink for SpeculativeCase with fn shrink(self) {
 test "property: SyntaxContext::try_parse rolls back recorded_meta on Backtrack" {
   let spec_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateless(step_mini),
+    token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
         let matched = ctx.try_parse(fn() raise @loom.Backtrack {
@@ -731,6 +735,7 @@ impl Shrink for AlignedWrapCase with fn shrink(self) {
 test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapped Reuse nodes" {
   let aligned_lang = @loom.Language(
     lexer=Stateless(step_mini),
+    token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
         if ctx.at(Let) {
@@ -831,6 +836,7 @@ impl Shrink for WrapDiagCase with fn shrink(self) {
 test "property: incremental reuse matches full parse when diagnostics occur before and inside wrap" {
   let diag_wrap_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
     lexer=Stateless(step_mini),
+    token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
         let mut lhs = ctx.node(BinaryExpr, () => {

@@ -134,6 +134,11 @@ pub impl @loom.SyntaxKinds for SyntaxKind with fn error() {
 }
 
 ///|
+pub impl @loom.SyntaxKinds for SyntaxKind with fn trivia_kinds() {
+  [WhitespaceToken]
+}
+
+///|
 pub extend SyntaxKind with @dowdiness/seam.FromRawKind::{from_raw}
 
 ///|

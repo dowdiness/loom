@@ -3,7 +3,7 @@
 /// Usage: loomgen [--seed <syntax_kind.mbt>] [--term <term.mbt>] [--skip-syntax] <token.mbt> [token_out_dir] [syntax_out_dir]
 ///
 /// Reads annotated MoonBit source and emits:
-///   - token_impls.g.mbt       (Show, @seam.*, @loom.TokenKinds)
+///   - token_impls.g.mbt       (Show, @loom.TokenKinds)
 ///   - sync_point.g.mbt        (is_sync_point from #loom.recovery("sync"))
 ///   - token_membership.g.mbt  (is_<set> from #loom.token_set)
 ///   - syntax_kind.mbt         (SyntaxKind, @seam.*, @loom.SyntaxKinds)
@@ -306,7 +306,7 @@ fn write_outputs(
   syntax_out : String,
   term_enum_decl : EnumDecl?,
 ) -> Result[Unit, Unit] {
-  let token_impls_content = emit_token_impls(te, build.kinds)
+  let token_impls_content = emit_token_impls(te)
   @fs.write_string_to_file(
     token_out + "/token_impls.g.mbt",
     token_impls_content,
