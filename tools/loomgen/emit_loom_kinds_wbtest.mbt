@@ -104,5 +104,12 @@ test "emit_syntax_kind emits @loom.SyntaxKinds when root and error exist" {
   )
   assert_true(!out.contains("@seam.IsTrivia"))
   assert_true(!out.contains("@seam.IsError"))
+  assert_true(
+    out.contains(
+      "pub fn SyntaxKind::all_kinds() -> ReadOnlyArray[SyntaxKind] {\n",
+    ),
+  )
+  assert_true(out.contains("    LBraceToken,\n"))
+  assert_true(out.contains("    Root,\n"))
   assert_true(!out.contains("with fn "))
 }

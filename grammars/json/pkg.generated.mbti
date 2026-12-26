@@ -22,6 +22,8 @@ pub let json_language : @loom.Language[Token, SyntaxKind]
 
 pub fn json_step_lexer(StringView) -> @loom.LexStep[Token]
 
+pub let json_tree_export_spec : @seam.TreeExportSpec
+
 pub fn lex(@diagnostic.SourceId, String) -> @loom.LexResult[Token]
 
 pub fn parse(@diagnostic.SourceId, String) -> JsonValue raise ParseError
@@ -127,6 +129,7 @@ pub(all) enum SyntaxKind {
   ErrorNode
   RootNode
 }
+pub fn SyntaxKind::all_kinds() -> ReadOnlyArray[Self]
 pub fn SyntaxKind::from_raw(@seam.RawKind) -> Self
 pub fn SyntaxKind::is_token(Self) -> Bool
 pub fn SyntaxKind::output(Self, &Logger) -> Unit
