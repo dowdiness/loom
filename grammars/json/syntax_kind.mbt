@@ -32,6 +32,35 @@ pub impl Show for SyntaxKind with fn output(self, logger) {
 }
 
 ///|
+pub fn SyntaxKind::all_kinds() -> ReadOnlyArray[SyntaxKind] {
+  [
+    LBraceToken,
+    RBraceToken,
+    LBracketToken,
+    RBracketToken,
+    ColonToken,
+    CommaToken,
+    StringToken,
+    NumberToken,
+    TrueKeyword,
+    FalseKeyword,
+    NullKeyword,
+    WhitespaceToken,
+    ErrorToken,
+    EofToken,
+    ObjectNode,
+    ArrayNode,
+    MemberNode,
+    StringValue,
+    NumberValue,
+    BoolValue,
+    NullValue,
+    ErrorNode,
+    RootNode,
+  ]
+}
+
+///|
 pub fn SyntaxKind::is_token(self : SyntaxKind) -> Bool {
   match self {
     LBraceToken

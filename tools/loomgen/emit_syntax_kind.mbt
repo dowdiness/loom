@@ -97,6 +97,18 @@ fn emit_syntax_kind(
   b.write_string("}\n\n")
 
   b.write_string("///|\n")
+  b.write_string(
+    "pub fn SyntaxKind::all_kinds() -> ReadOnlyArray[SyntaxKind] {\n",
+  )
+  b.write_string("  [\n")
+  for pair in all {
+    let (name, _) = pair
+    b.write_string("    " + name + ",\n")
+  }
+  b.write_string("  ]\n")
+  b.write_string("}\n\n")
+
+  b.write_string("///|\n")
   b.write_string("pub fn SyntaxKind::is_token(self : SyntaxKind) -> Bool {\n")
   b.write_string("  match self {\n")
   for i = 0; i < token_kinds.length(); i = i + 1 {

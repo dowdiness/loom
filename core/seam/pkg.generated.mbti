@@ -29,6 +29,14 @@ pub(all) suberror TreeBuilderError {
 }
 pub impl Show for TreeBuilderError
 
+#derive(Eq, @debug.Debug)
+pub(all) suberror TreeExportSpecError {
+  EmptyKinds
+  DuplicateRawKind(RawKind)
+  UnknownTopKind(RawKind)
+  UnknownBracketKind(RawKind)
+}
+
 // Types and methods
 #derive(Eq, @debug.Debug)
 pub(all) enum Cardinality {
@@ -116,6 +124,13 @@ pub fn[T] ElementQuery::expect_none(Self[T], message~ : String) -> Unit raise Ca
 pub fn[T] ElementQuery::expect_one(Self[T], message~ : String) -> T raise CardinalityError
 pub fn[T] ElementQuery::expect_optional(Self[T], message~ : String) -> T? raise CardinalityError
 pub fn[T] ElementQuery::iter(Self[T]) -> Iter[T]
+
+#derive(Eq, @debug.Debug)
+pub struct FlatTree {
+  top_id : Int32
+  length : Int32
+  buffer : FixedArray[Int32]
+}
 
 pub(all) enum Interning {
   Disabled
@@ -237,6 +252,17 @@ pub fn[K : ToRawKind] TreeBuilder::placeholder_token(Self, K) -> Unit
 pub fn TreeBuilder::reuse_node(Self, CstNode) -> Unit raise TreeBuilderError
 pub fn[K : ToRawKind] TreeBuilder::start_node(Self, K) -> Unit
 pub fn[K : ToRawKind] TreeBuilder::token(Self, K, StringView) -> Unit
+
+type TreeExportSpec
+pub fn[K : ToRawKind + Show] TreeExportSpec::TreeExportSpec(kinds~ : ArrayView[K], top~ : K, policy? : SyntaxPolicy, brackets? : ArrayView[(K, K)], skip_trivia? : Bool) -> Self raise TreeExportSpecError
+pub fn TreeExportSpec::export_flat_tree(Self, SyntaxNode, start? : Int32, end? : Int32) -> FlatTree
+pub fn TreeExportSpec::export_flat_tree_into(Self, SyntaxNode, Array[Int32], start? : Int32, end? : Int32) -> Int32
+pub fn TreeExportSpec::node_count(Self) -> Int32
+pub fn TreeExportSpec::node_id(Self, RawKind) -> Int32?
+pub fn TreeExportSpec::to_json(Self) -> @json.Json
+pub fn TreeExportSpec::to_json_string(Self) -> String
+pub fn TreeExportSpec::top_id(Self) -> Int32
+pub fn TreeExportSpec::unmapped_kinds(Self, SyntaxNode) -> Array[RawKind]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WalkControl {
