@@ -128,6 +128,279 @@ fn diag_end(diag : @diagnostic.Diagnostic) -> Int32 {
 }
 
 ///|
+/// Sparse record of a token whose stateless lexer peeked beyond
+/// `emitted_len + 1`, augmented with a monotonic prefix maximum of `read_end`
+/// so rewind queries run in O(log k) time.
+priv struct ExtraLookahead {
+  tok_idx : Int32
+  read_end : Int32
+  prefix_max_read_end : Int32
+}
+
+///|
+fn lower_bound_extra(
+  extras : ArrayView[ExtraLookahead],
+  target_tok : Int32,
+) -> Int32 {
+  let mut lo : Int32 = 0
+  let mut hi : Int32 = extras.length()
+  while lo < hi {
+    let mid = lo + (hi - lo) / 2
+    if extras[mid].tok_idx < target_tok {
+      lo = mid + 1
+    } else {
+      hi = mid
+    }
+  }
+  lo
+}
+
+///|
+/// Returns the earliest `tok_idx < keep_count` whose recorded `read_end`
+/// exceeds `old_start`, or `keep_count` if no recorded lookahead overlaps.
+/// Runs in O(1) on valid files (empty `extras`) and O(log k) worst-case.
+fn find_extra_rewind(
+  extras : ArrayView[ExtraLookahead],
+  keep_count : Int32,
+  old_start : Int32,
+) -> Int32 {
+  if extras.is_empty() || keep_count <= 0 {
+    return keep_count
+  }
+  let hi = lower_bound_extra(extras, keep_count)
+  if hi == 0 || extras[hi - 1].prefix_max_read_end <= old_start {
+    return keep_count
+  }
+  let mut lo : Int32 = 0
+  let mut r : Int32 = hi
+  while lo < r {
+    let mid = lo + (r - lo) / 2
+    if extras[mid].prefix_max_read_end > old_start {
+      r = mid
+    } else {
+      lo = mid + 1
+    }
+  }
+  extras[lo].tok_idx
+}
+
+///|
+fn build_spliced_extras(
+  prev : ArrayView[ExtraLookahead],
+  k : Int32,
+  splice_end : Int32,
+  mid : ArrayView[ExtraLookahead],
+  tok_delta : Int32,
+  byte_delta : Int32,
+) -> Array[ExtraLookahead] {
+  let keep_e = lower_bound_extra(prev, k)
+  let suffix_e = lower_bound_extra(prev, splice_end)
+  let suffix_len = prev.length() - suffix_e
+  let out : Array[ExtraLookahead] = Array(
+    capacity=keep_e + mid.length() + suffix_len,
+  )
+  let mut run_max : Int32 = 0
+  for i in 0..<keep_e {
+    let e = prev[i]
+    if e.read_end > run_max {
+      run_max = e.read_end
+    }
+    out.push(e)
+  }
+  for e in mid {
+    if e.read_end > run_max {
+      run_max = e.read_end
+    }
+    out.push({
+      tok_idx: e.tok_idx,
+      read_end: e.read_end,
+      prefix_max_read_end: run_max,
+    })
+  }
+  for i in suffix_e..<prev.length() {
+    let e = prev[i]
+    let re = e.read_end + byte_delta
+    if re > run_max {
+      run_max = re
+    }
+    out.push({
+      tok_idx: e.tok_idx + tok_delta,
+      read_end: re,
+      prefix_max_read_end: run_max,
+    })
+  }
+  out
+}
+
+///|
+/// Source cursor passed to stateless step lexers via `Lexer::Stateless`.
+///
+/// Automatically tracks `max_read` (the furthest relative UTF-16 offset
+/// observed, including EOF probes) so incremental re-lexing rewinds past every
+/// token whose lookahead overlaps an edit.
+///
+/// One `LexCursor` instance is reused per lexing pass (via `reset`), incurring
+/// zero per-token heap allocation. Underlying fields remain private so callers
+/// cannot bypass lookahead tracking.
+pub struct LexCursor {
+  src : String
+  mut base : Int32
+  total : Int32
+  mut max_read : Int32
+}
+
+///|
+pub fn LexCursor::LexCursor(src : String, base~ : Int32 = 0) -> LexCursor {
+  { src, base, total: src.length(), max_read: 0, }
+}
+
+///|
+#inline
+fn LexCursor::reset(self : LexCursor, base : Int32) -> Unit {
+  self.base = base
+  self.max_read = 0
+}
+
+///|
+#inline
+fn LexCursor::note_read(self : LexCursor, offset : Int32) -> Unit {
+  if offset >= 0 {
+    let r = offset + 1
+    if r > self.max_read {
+      self.max_read = r
+    }
+  }
+}
+
+///|
+/// Furthest relative UTF-16 offset read since the last reset (exclusive).
+pub fn LexCursor::max_read(self : LexCursor) -> Int32 {
+  self.max_read
+}
+
+///|
+/// Unboxed code-unit read at `offset` relative to the current token start.
+/// Returns `0..0xFFFF`, or `-1` on EOF / negative offset. Updates `max_read`
+/// in both cases. Prefer `at` over `peek` in tight inner loops.
+#inline
+pub fn LexCursor::at(self : LexCursor, offset : Int32) -> Int32 {
+  self.note_read(offset)
+  if offset < 0 {
+    return -1
+  }
+  let idx = self.base + offset
+  if idx >= self.total {
+    -1
+  } else {
+    self.src[idx].to_int()
+  }
+}
+
+///|
+/// Read the UTF-16 code unit at `offset` relative to the current token start.
+/// Updates `max_read` on both `Some` and `None` (EOF) observations.
+#inline
+pub fn LexCursor::peek(self : LexCursor, offset : Int32) -> UInt16? {
+  self.note_read(offset)
+  if offset < 0 {
+    return None
+  }
+  let idx = self.base + offset
+  if idx >= self.total {
+    None
+  } else {
+    Some(self.src[idx])
+  }
+}
+
+///|
+/// Check whether `offset` is at or past EOF, recording the probe in `max_read`.
+#inline
+pub fn LexCursor::is_eof(self : LexCursor, offset : Int32) -> Bool {
+  self.note_read(offset)
+  offset < 0 || self.base + offset >= self.total
+}
+
+///|
+/// Check whether the source starting at the current token matches `prefix`,
+/// comparing code units left-to-right and recording every probed offset
+/// (including mismatch or EOF) in `max_read`.
+#inline
+pub fn LexCursor::starts_with(self : LexCursor, prefix : String) -> Bool {
+  let plen = prefix.length()
+  for i in 0..<plen {
+    self.note_read(i)
+    let idx = self.base + i
+    if idx >= self.total || self.src[idx] != prefix[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+/// Alias for `starts_with` matching ASCII/UTF-16 literal prefixes.
+#inline
+pub fn LexCursor::eat_ascii(self : LexCursor, prefix : String) -> Bool {
+  self.starts_with(prefix)
+}
+
+///|
+/// Return a `StringView` covering `[start, end)` relative to the current token
+/// start, recording `end` (exclusive) as read.
+#inline
+pub fn LexCursor::slice(
+  self : LexCursor,
+  start : Int32,
+  end : Int32,
+) -> StringView {
+  if end > start {
+    self.note_read(end - 1)
+  }
+  self.src[self.base + start:self.base + end]
+}
+
+///|
+/// UTF-16 code-unit width of the scalar value starting at `offset` (0 at EOF,
+/// 2 for a valid surrogate pair, 1 otherwise). Tracks `max_read` automatically.
+#inline
+pub fn LexCursor::next_cu_len(self : LexCursor, offset : Int32) -> Int32 {
+  let raw = self.at(offset)
+  if raw < 0 {
+    return 0
+  }
+  if raw >= 0xD800 && raw <= 0xDBFF {
+    let next = self.at(offset + 1)
+    if next >= 0xDC00 && next <= 0xDFFF {
+      return 2
+    }
+  }
+  1
+}
+
+///|
+/// Advance from `start` while `pred` holds on each UTF-16 code unit, returning
+/// the first offset where `pred` fails or EOF is reached. Automatically records
+/// the terminating offset / EOF probe in `max_read`.
+#inline
+pub fn LexCursor::skip_while(
+  self : LexCursor,
+  start : Int32,
+  pred : (UInt16) -> Bool,
+) -> Int32 {
+  let mut i = start
+  while true {
+    let c = self.at(i)
+    if c >= 0 && pred(c.to_uint16()) {
+      i += 1
+    } else {
+      break
+    }
+  }
+  i
+}
+
+///|
 /// Token sink for lexer steps, used directly by `StatefulLexer::chunked`
 /// and internally by single-token stateless/stateful lexers.
 ///
@@ -467,7 +740,7 @@ priv struct LexDriverStep {
 /// Strategy hooks capturing the only differences between stateless and
 /// mode-tracking chunked incremental lexing.
 priv struct LexDriver[T] {
-  rewind_keep_count : (Int32) -> Int32
+  rewind_keep_count : (Int32, Int32) -> Int32
   lex_full_body : (String, LexEmitter[T]) -> Unit
   lex_incremental_body : (
     String,
@@ -567,7 +840,7 @@ fn[T : Eq] IncrementalSession::prepare_incremental(
   if keep_count > 0 {
     keep_count -= 1
   }
-  keep_count = (self.driver.rewind_keep_count)(keep_count)
+  keep_count = (self.driver.rewind_keep_count)(keep_count, damage.old_start)
   let relex_start = if keep_count < old_len {
     self.prev_starts[keep_count]
   } else {
@@ -705,19 +978,44 @@ fn[T : Eq] IncrementalSession::lex_draft(
 }
 
 ///|
-fn[T : TokenKinds] stateless_driver(
-  step : (StringView) -> LexStep[T],
+priv struct StatelessState[T] {
+  step : (LexCursor) -> LexStep[T]
+  mut extras : Array[ExtraLookahead]
+}
+
+///|
+fn[T : TokenKinds] StatelessState::to_driver(
+  self : StatelessState[T],
 ) -> LexDriver[T] {
   {
-    rewind_keep_count: k => k,
+    rewind_keep_count: (keep_count, old_start) => {
+      find_extra_rewind(self.extras[:], keep_count, old_start)
+    },
     lex_full_body: (source, emitter) => {
+      let cursor = LexCursor(source)
+      let extras : Array[ExtraLookahead] = []
+      let mut run_max : Int32 = 0
       while emitter.pos < emitter.total {
-        if !emitter.apply_step(step(source[emitter.pos:])) {
+        let start = emitter.pos
+        let tok_idx = emitter.tokens.length()
+        cursor.reset(start)
+        if !emitter.apply_step((self.step)(cursor)) {
           break
         }
+        let emitted_len = emitter.pos - start
+        if cursor.max_read > emitted_len + 1 {
+          let read_end = start + cursor.max_read
+          if read_end > run_max {
+            run_max = read_end
+          }
+          extras.push({ tok_idx, read_end, prefix_max_read_end: run_max, })
+        }
       }
+      self.extras = extras
     },
-    lex_incremental_body: (source, _keep_count, prev_starts, damage, emitter) => {
+    lex_incremental_body: (source, keep_count, prev_starts, damage, emitter) => {
+      let cursor = LexCursor(source)
+      let mid_extras : Array[ExtraLookahead] = []
       let mut converged : Int32? = None
       while emitter.pos < emitter.total {
         if emitter.pos > damage.new_end &&
@@ -726,13 +1024,64 @@ fn[T : TokenKinds] stateless_driver(
           converged = Some(old_idx)
           break
         }
-        if !emitter.apply_step(step(source[emitter.pos:])) {
+        let start = emitter.pos
+        let local_idx = emitter.tokens.length()
+        cursor.reset(start)
+        if !emitter.apply_step((self.step)(cursor)) {
           break
         }
+        let emitted_len = emitter.pos - start
+        if cursor.max_read > emitted_len + 1 {
+          mid_extras.push({
+            tok_idx: keep_count + local_idx,
+            read_end: start + cursor.max_read,
+            prefix_max_read_end: 0,
+          })
+        }
       }
-      { converged_old_idx: converged, hooks: None, }
+      let mid_tokens_len = emitter.tokens.length()
+      let byte_delta = damage.delta
+      let hooks : LexDriverHooks? = if self.extras.is_empty() &&
+        mid_extras.is_empty() {
+        None
+      } else {
+        Some({
+          splice: (k, splice_end) => {
+            let tok_delta = mid_tokens_len - (splice_end - k)
+            self.extras = build_spliced_extras(
+              self.extras[:],
+              k,
+              splice_end,
+              mid_extras[:],
+              tok_delta,
+              byte_delta,
+            )
+          },
+          stage: (k, splice_end) => {
+            let tok_delta = mid_tokens_len - (splice_end - k)
+            let next_extras = build_spliced_extras(
+              self.extras[:],
+              k,
+              splice_end,
+              mid_extras[:],
+              tok_delta,
+              byte_delta,
+            )
+            () => self.extras = next_extras
+          },
+        })
+      }
+      { converged_old_idx: converged, hooks, }
     },
   }
+}
+
+///|
+fn[T : TokenKinds] stateless_driver(
+  step : (LexCursor) -> LexStep[T],
+) -> LexDriver[T] {
+  let state : StatelessState[T] = { step, extras: [], }
+  state.to_driver()
 }
 
 ///|
@@ -777,7 +1126,7 @@ fn[T, M : Eq] ChunkedState::to_driver(
   self : ChunkedState[T, M],
 ) -> LexDriver[T] {
   {
-    rewind_keep_count: keep_count => {
+    rewind_keep_count: (keep_count, _old_start) => {
       let mut k = keep_count
       while k > 0 && self.prev_modes[k] is None {
         k -= 1
@@ -886,7 +1235,7 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
 ///|
 /// Lexer strategy for a language.
 pub(all) enum Lexer[T] {
-  Stateless((StringView) -> LexStep[T])
+  Stateless((LexCursor) -> LexStep[T])
   Stateful(StatefulLexer[T])
   Batch((String, @diagnostic.SourceId) -> LexResult[T])
 }

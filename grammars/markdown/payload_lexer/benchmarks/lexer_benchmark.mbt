@@ -17,9 +17,11 @@ fn payload_lexer_input() -> String {
 
 ///|
 fn payload_lexer() -> @loom.Lexer[@payload.Token] {
-  @loom.Lexer::Stateless(fn(src : StringView) {
-    @payload.step_lex(src.data(), src.start_offset())
-  })
+  @loom.Lexer::Stateful(
+    @loom.StatefulLexer(initial_mode=(), step=(src, _mode) => {
+      (@payload.step_lex(src.data(), src.start_offset()), ())
+    }),
+  )
 }
 
 ///|

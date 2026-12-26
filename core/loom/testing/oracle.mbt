@@ -31,3 +31,107 @@ pub fn[T, K] assert_changes_match_full_parse(
   }
   inc.reuse_count
 }
+
+///|
+/// Verifies that both `Parser::apply_changes` and `Parser::draft_changes` +
+/// `commit` produce the exact same CST and `DiagnosticSet` as `parse_once`.
+#callsite(autofill(loc))
+pub fn[T, K] assert_draft_and_apply_match_full_parse(
+  old_source : String,
+  changes : @text_change.ChangeSet,
+  language : @loom.Language[T, K],
+  source_id~ : @diagnostic.SourceId = @loom.default_source_id,
+  label? : String,
+  loc~ : SourceLoc,
+) -> Unit raise {
+  ignore(
+    assert_changes_match_full_parse(
+      old_source,
+      changes,
+      language,
+      source_id~,
+      label?,
+      loc~,
+    ),
+  )
+  let draft_parser = @loom.Parser(old_source, language, source_id~)
+  let draft = draft_parser.draft_changes(changes)
+  let full = language.parse_once(draft.source, source_id~)
+  let prefix = match label {
+    Some(l) => "[" + l + "] "
+    None => ""
+  }
+  if draft.syntax != full.syntax {
+    fail(prefix + "draft CST diverged from full parse at " + loc.to_string())
+  }
+  if draft.diagnostics != full.diagnostics {
+    fail(
+      prefix +
+      "draft diagnostics diverged from full parse at " +
+      loc.to_string(),
+    )
+  }
+  let committed = draft.commit()
+  if committed.syntax != full.syntax ||
+    committed.diagnostics != full.diagnostics {
+    fail(
+      prefix + "committed draft diverged from full parse at " + loc.to_string(),
+    )
+  }
+}
+
+///|
+let default_suffix_probes : ReadOnlyArray[String] = [
+  "", "a", "e", "0", "2", "+", "-", ".", " ", "\n", "\"", "\\", "x", "true",
+]
+
+///|
+/// Differential suffix-invariance contract oracle for stateless `LexCursor`
+/// step lexers.
+///
+/// Runs `step` on `source`, records `max_read = cursor.max_read()`, and
+/// verifies that mutating everything at or after `max_read` (when `max_read <=
+/// source.length()`, i.e. EOF was not observed) never changes the emitted
+/// `LexStep`. Catches hidden mutable state or untracked lookahead regressions.
+#callsite(autofill(loc))
+pub fn[T : Eq] assert_stateless_lookahead_sound(
+  step : (@loom.LexCursor) -> @loom.LexStep[T],
+  source : String,
+  probes? : ReadOnlyArray[String],
+  label? : String,
+  loc~ : SourceLoc,
+) -> Int32 raise {
+  let cursor = @loom.LexCursor(source)
+  let expected = step(cursor)
+  let max_read = cursor.max_read()
+  if max_read > source.length() {
+    // EOF was observed inside `source`; suffix mutations past EOF are valid
+    // lookahead dependencies and will be invalidated on edits at EOF.
+    return max_read
+  }
+  let prefix_text = source[:max_read].to_owned()
+  let suffix_probes = probes.unwrap_or(default_suffix_probes)
+  let tag = match label {
+    Some(l) => "[" + l + "] "
+    None => ""
+  }
+  for suffix in suffix_probes {
+    let mutated = prefix_text + suffix
+    let probe_cursor = @loom.LexCursor(mutated)
+    let actual = step(probe_cursor)
+    if actual != expected {
+      fail(
+        tag +
+        "stateless lexer depended on suffix past max_read=" +
+        max_read.to_string() +
+        " (source=" +
+        source +
+        ", mutated=" +
+        mutated +
+        ") at " +
+        loc.to_string(),
+      )
+    }
+  }
+  max_read
+}

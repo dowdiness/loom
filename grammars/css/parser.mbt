@@ -23,32 +23,29 @@ fn is_ident_cu(c : UInt16) -> Bool {
 
 ///|
 /// Stateless CSS lexer producing `@token.Token` steps.
-fn css_step_lexer(input : StringView) -> @loom.LexStep[@token.Token] {
-  let len = input.length()
-  if len == 0 {
+fn css_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
+  let raw = cur.at(0)
+  if raw < 0 {
     return @loom.LexStep::Done
   }
-  let c = input[0]
+  let c = raw.to_uint16()
   if is_ws_cu(c) {
-    let mut i : Int32 = 1
-    while i < len && is_ws_cu(input[i]) {
-      i = i + 1
-    }
-    return @loom.LexStep::Token(@token.Whitespace, len=i)
+    return @loom.LexStep::Token(
+      @token.Whitespace,
+      len=cur.skip_while(1, is_ws_cu),
+    )
   }
   if is_digit_cu(c) {
-    let mut i : Int32 = 1
-    while i < len && is_digit_cu(input[i]) {
-      i = i + 1
-    }
-    return @loom.LexStep::Token(@token.Number, len=i)
+    return @loom.LexStep::Token(
+      @token.Number,
+      len=cur.skip_while(1, is_digit_cu),
+    )
   }
   if is_ident_start_cu(c) {
-    let mut i : Int32 = 1
-    while i < len && is_ident_cu(input[i]) {
-      i = i + 1
-    }
-    return @loom.LexStep::Token(@token.Ident, len=i)
+    return @loom.LexStep::Token(
+      @token.Ident,
+      len=cur.skip_while(1, is_ident_cu),
+    )
   }
   if c == ':' {
     return @loom.LexStep::Token(@token.Colon, len=1)
@@ -62,11 +59,11 @@ fn css_step_lexer(input : StringView) -> @loom.LexStep[@token.Token] {
   if c == '}' {
     return @loom.LexStep::Token(@token.RBrace, len=1)
   }
-  let width : Int32 = if c >= 0xD800 && c <= 0xDBFF && len >= 2 { 2 } else { 1 }
+  let width = cur.next_cu_len(0)
   @loom.LexStep::Invalid(
     offset=0,
     len=width,
-    message="Unexpected character: " + input[:width].to_owned(),
+    message="Unexpected character: " + cur.slice(0, width).to_owned(),
   )
 }
 

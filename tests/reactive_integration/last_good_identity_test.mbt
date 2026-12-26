@@ -81,25 +81,22 @@ fn r_token_kind(tok : RToken) -> RKind {
 }
 
 ///|
-fn step_word(src : StringView) -> @loom.LexStep[RToken] {
-  if src.length() == 0 {
+fn step_word(cur : @loom.LexCursor) -> @loom.LexStep[RToken] {
+  let raw = cur.at(0)
+  if raw < 0 {
     return Done
   }
-  let c = src[0]
+  let c = raw.to_uint16()
   if c == ' ' || c == '\n' {
-    let mut i = 1
-    while i < src.length() && (src[i] == ' ' || src[i] == '\n') {
-      i += 1
-    }
-    return Token(Ws, len=i)
+    return Token(Ws, len=cur.skip_while(1, ch => ch == ' ' || ch == '\n'))
   }
   if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') {
-    let mut i = 1
-    while i < src.length() &&
-          ((src[i] >= 'a' && src[i] <= 'z') || (src[i] >= 'A' && src[i] <= 'Z')) {
-      i += 1
-    }
-    return Token(Word, len=i)
+    return Token(
+      Word,
+      len=cur.skip_while(1, ch => {
+        (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+      }),
+    )
   }
   Invalid(offset=0, len=1, message="invalid char")
 }

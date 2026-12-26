@@ -63,24 +63,17 @@ fn minimal_token_kind(tok : MinimalTok) -> MinimalKind {
 }
 
 ///|
-fn minimal_lex_step(view : StringView) -> @loom.LexStep[MinimalTok] {
-  match view {
-    [] => Done
-    ['a'..<='z', ..] => {
-      let mut len = 0
-      for rest = view {
-        match rest {
-          ['a'..<='z', .. tail] => {
-            len += 1
-            continue tail
-          }
-          _ => break
-        }
-      }
-      Token(Word, len~)
-    }
-    _ => Invalid(offset=0, len=1, message="unexpected char")
+fn minimal_lex_step(cur : @loom.LexCursor) -> @loom.LexStep[MinimalTok] {
+  let raw = cur.at(0)
+  if raw < 0 {
+    return Done
   }
+  let c = raw.to_uint16()
+  if c >= 'a' && c <= 'z' {
+    let len = cur.skip_while(1, ch => ch >= 'a' && ch <= 'z')
+    return Token(Word, len~)
+  }
+  Invalid(offset=0, len=1, message="unexpected char")
 }
 
 ///|
@@ -261,38 +254,24 @@ fn payload_trivia_token_kind(tok : PayloadTriviaTok) -> PayloadTriviaKind {
 ///|
 test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
   let lang : @loom.Language[PayloadTriviaTok, PayloadTriviaKind] = @loom.Language(
-    lexer=@loom.Lexer::Stateless(fn(view) {
-      match view {
-        [] => Done
-        ['#', .. tail] => {
-          let mut len = 1
-          for rest = tail {
-            match rest {
-              [] | ['\n', ..] => break
-              [_, .. next] => {
-                len = view.length() - next.length()
-                continue next
-              }
-            }
-          }
-          Token(Comment(view[0:len].to_owned()), len~)
-        }
-        ['\n', ..] => Token(Comment("\n"), len=1)
-        ['a'..<='z', ..] => {
-          let mut len = 0
-          for rest = view {
-            match rest {
-              ['a'..<='z', .. tail] => {
-                len += 1
-                continue tail
-              }
-              _ => break
-            }
-          }
-          Token(Word, len~)
-        }
-        _ => Invalid(offset=0, len=1, message="unexpected")
+    lexer=@loom.Lexer::Stateless(fn(cur) {
+      let raw = cur.at(0)
+      if raw < 0 {
+        return Done
       }
+      let c = raw.to_uint16()
+      if c == '#' {
+        let len = cur.skip_while(1, ch => ch != '\n')
+        return Token(Comment(cur.slice(0, len).to_owned()), len~)
+      }
+      if c == '\n' {
+        return Token(Comment("\n"), len=1)
+      }
+      if c >= 'a' && c <= 'z' {
+        let len = cur.skip_while(1, ch => ch >= 'a' && ch <= 'z')
+        return Token(Word, len~)
+      }
+      Invalid(offset=0, len=1, message="unexpected")
     }),
     token_kind=payload_trivia_token_kind,
     parse=fn(ctx) {
@@ -427,8 +406,8 @@ test "Language::policy always includes K::error() even when error_kinds() omits 
 test "incremental reuse excludes a bare secondary error token without diagnostics" {
   let parsed : Array[String] = []
   let lang : @loom.Language[MinimalTok, PartialErrorKindsKind] = @loom.Language(
-    lexer=@loom.Lexer::Stateless(view => {
-      if view.is_empty() {
+    lexer=@loom.Lexer::Stateless(cur => {
+      if cur.is_eof(0) {
         Done
       } else {
         Token(Word, len=1)
@@ -497,10 +476,11 @@ test "no trivia maps on demand when bump omits kind" {
 test "at, eat, and expect support immediately=true without skipping trivia" {
   let seen : Array[Bool] = []
   let lang : @loom.Language[PayloadTriviaTok, PayloadTriviaKind] = @loom.Language(
-    lexer=@loom.Lexer::Stateless(view => {
-      if view.is_empty() {
+    lexer=@loom.Lexer::Stateless(cur => {
+      let c = cur.at(0)
+      if c < 0 {
         Done
-      } else if view[0] == ' ' {
+      } else if c == ' ' {
         Token(PayloadTriviaTok::Comment(" "), len=1)
       } else {
         Token(PayloadTriviaTok::Word, len=1)
@@ -545,10 +525,11 @@ test "expect(Eof) succeeds at EOF and respects immediately=true for trailing tri
     immediately : Bool,
   ) -> @loom.Language[PayloadTriviaTok, PayloadTriviaKind] {
     @loom.Language(
-      lexer=@loom.Lexer::Stateless(view => {
-        if view.is_empty() {
+      lexer=@loom.Lexer::Stateless(cur => {
+        let c = cur.at(0)
+        if c < 0 {
           Done
-        } else if view[0] == ' ' {
+        } else if c == ' ' {
           Token(PayloadTriviaTok::Comment(" "), len=1)
         } else {
           Token(PayloadTriviaTok::Word, len=1)

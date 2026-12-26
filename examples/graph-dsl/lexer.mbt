@@ -19,35 +19,35 @@ fn is_horizontal_ws_cu(cu : UInt16) -> Bool {
 }
 
 ///|
-fn scan_number_len(input : StringView) -> Int32 {
-  let len = input.length()
+fn scan_number_len(cur : @loom.LexCursor) -> Int32 {
   let mut i : Int32 = 0
-  if i < len && input[i] == '-' {
+  if cur.at(i) == '-' {
     i = i + 1
   }
-  while i < len && is_digit_cu(input[i]) {
-    i = i + 1
-  }
-  if i + 1 < len && input[i] == '.' && is_digit_cu(input[i + 1]) {
-    i = i + 1
-    while i < len && is_digit_cu(input[i]) {
-      i = i + 1
+  i = cur.skip_while(i, is_digit_cu)
+  if cur.at(i) == '.' {
+    let next = cur.at(i + 1)
+    if next >= 0 && is_digit_cu(next.to_uint16()) {
+      i = cur.skip_while(i + 2, is_digit_cu)
     }
   }
   i
 }
 
 ///|
-fn scan_string(input : StringView) -> @loom.LexStep[Token] {
-  let len = input.length()
+fn scan_string(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
   let mut i : Int32 = 1 // skip opening '"'
-  while i < len {
-    let cu = input[i]
+  while true {
+    let raw = cur.at(i)
+    if raw < 0 {
+      break
+    }
+    let cu = raw.to_uint16()
     if cu == '"' {
       return @loom.LexStep::Token(StringLit, len=i + 1)
     } else if cu == '\\' {
       i = i + 1
-      if i >= len {
+      if cur.at(i) < 0 {
         return @loom.LexStep::Invalid(
           offset=0,
           len=i,
@@ -69,13 +69,13 @@ fn scan_string(input : StringView) -> @loom.LexStep[Token] {
 }
 
 ///|
-fn graph_step_lexer(input : StringView) -> @loom.LexStep[Token] {
-  let len = input.length()
-  if len == 0 {
+fn graph_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
+  let raw = cur.at(0)
+  if raw < 0 {
     return @loom.LexStep::Done
   }
-  let cu = input[0]
-  if cu == '-' && len >= 2 && input[1] == '>' {
+  let cu = raw.to_uint16()
+  if cu == '-' && cur.at(1) == '>' {
     return @loom.LexStep::Token(Arrow, len=2)
   }
   if cu == '=' {
@@ -97,34 +97,34 @@ fn graph_step_lexer(input : StringView) -> @loom.LexStep[Token] {
     return @loom.LexStep::Token(Newline, len=1)
   }
   if is_horizontal_ws_cu(cu) {
-    let mut i : Int32 = 1
-    while i < len && is_horizontal_ws_cu(input[i]) {
-      i = i + 1
-    }
-    return @loom.LexStep::Token(Whitespace, len=i)
+    return @loom.LexStep::Token(
+      Whitespace,
+      len=cur.skip_while(1, is_horizontal_ws_cu),
+    )
   }
   if cu == '"' {
-    return scan_string(input)
+    return scan_string(cur)
   }
-  if (cu == '-' && len >= 2 && is_digit_cu(input[1])) || is_digit_cu(cu) {
-    return @loom.LexStep::Token(Number, len=scan_number_len(input))
+  if is_digit_cu(cu) {
+    return @loom.LexStep::Token(Number, len=scan_number_len(cur))
+  }
+  if cu == '-' {
+    let next = cur.at(1)
+    if next >= 0 && is_digit_cu(next.to_uint16()) {
+      return @loom.LexStep::Token(Number, len=scan_number_len(cur))
+    }
   }
   if is_identifier_start_cu(cu) {
-    let mut i : Int32 = 1
-    while i < len && is_identifier_cu(input[i]) {
-      i = i + 1
-    }
-    return @loom.LexStep::Token(Identifier, len=i)
+    return @loom.LexStep::Token(
+      Identifier,
+      len=cur.skip_while(1, is_identifier_cu),
+    )
   }
   // Consume one Unicode scalar (handling surrogate pairs).
-  let width : Int32 = if cu >= 0xD800 && cu <= 0xDBFF && len >= 2 {
-    2
-  } else {
-    1
-  }
+  let width = cur.next_cu_len(0)
   @loom.LexStep::Invalid(
     offset=0,
     len=width,
-    message="unexpected character: " + input[:width].to_owned(),
+    message="unexpected character: " + cur.slice(0, width).to_owned(),
   )
 }

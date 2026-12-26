@@ -124,37 +124,27 @@ fn is_alpha(c : UInt16) -> Bool {
 }
 
 ///|
-fn step_mini(src : StringView) -> @loom.LexStep[MiniToken] {
-  if src.length() == 0 {
+fn step_mini(cur : @loom.LexCursor) -> @loom.LexStep[MiniToken] {
+  let raw = cur.at(0)
+  if raw < 0 {
     return Done
   }
-  let c = src[0]
+  let c = raw.to_uint16()
   if is_space(c) {
-    let mut i = 1
-    while i < src.length() && is_space(src[i]) {
-      i += 1
-    }
-    return Token(Ws, len=i)
+    return Token(Ws, len=cur.skip_while(1, is_space))
   }
   if is_digit(c) {
-    let mut i = 1
-    while i < src.length() && is_digit(src[i]) {
-      i += 1
-    }
-    return Token(IntLit, len=i)
+    return Token(IntLit, len=cur.skip_while(1, is_digit))
   }
   if is_alpha(c) {
-    let mut i = 1
-    while i < src.length() && (is_alpha(src[i]) || is_digit(src[i])) {
-      i += 1
-    }
-    if src[:i] == "let" {
+    let i = cur.skip_while(1, ch => is_alpha(ch) || is_digit(ch))
+    if cur.slice(0, i) == "let" {
       return Token(Let, len=i)
     }
     return Token(Ident, len=i)
   }
   if c == '=' {
-    if src.length() >= 2 && src[1] == '>' {
+    if cur.at(1) == '>' {
       return Token(Arrow, len=2)
     }
     return Token(Eq, len=1)

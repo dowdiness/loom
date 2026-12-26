@@ -73,6 +73,23 @@ pub fn[T, K] Language::parse_once(Self[T, K], String, source_id? : @diagnostic.S
 pub fn[T, K] Language::policy(Self[T, K]) -> @seam.SyntaxPolicy
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(lexer~ : Lexer[T], token_kind~ : (T) -> K, initial_state~ : S, parse~ : (SyntaxContext[T, K, S, N]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
 
+pub struct LexCursor {
+  src : String
+  mut base : Int32
+  total : Int32
+  mut max_read : Int32
+}
+pub fn LexCursor::LexCursor(String, base? : Int32) -> Self
+pub fn LexCursor::at(Self, Int32) -> Int32
+pub fn LexCursor::eat_ascii(Self, String) -> Bool
+pub fn LexCursor::is_eof(Self, Int32) -> Bool
+pub fn LexCursor::max_read(Self) -> Int32
+pub fn LexCursor::next_cu_len(Self, Int32) -> Int32
+pub fn LexCursor::peek(Self, Int32) -> UInt16?
+pub fn LexCursor::skip_while(Self, Int32, (UInt16) -> Bool) -> Int32
+pub fn LexCursor::slice(Self, Int32, Int32) -> StringView
+pub fn LexCursor::starts_with(Self, String) -> Bool
+
 type LexEmitter[T]
 pub fn[T : TokenKinds] LexEmitter::incomplete(Self[T], expected~ : String) -> Unit
 pub fn[T : TokenKinds] LexEmitter::invalid(Self[T], offset~ : Int32, len~ : Int32, message~ : String) -> Unit
@@ -94,7 +111,7 @@ pub(all) enum LexStep[T] {
 }
 
 pub(all) enum Lexer[T] {
-  Stateless((StringView) -> LexStep[T])
+  Stateless((LexCursor) -> LexStep[T])
   Stateful(StatefulLexer[T])
   Batch((String, @diagnostic.SourceId) -> LexResult[T])
 }
