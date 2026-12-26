@@ -311,7 +311,7 @@ test "property: all 6 emitters generate valid MoonBit 1.0 syntax and consistent 
     let registry = RawKindRegistry()
     let build = build_kinds(te, registry, Some(term)).unwrap()
 
-    let tok_impls = emit_token_impls(te, build.kinds)
+    let tok_impls = emit_token_impls(te)
     assert_valid_mbt_source("token_impls.g.mbt", tok_impls)
     assert_true(
       tok_impls.contains("pub impl @loom.TokenKinds for Token with eof()"),
@@ -319,6 +319,8 @@ test "property: all 6 emitters generate valid MoonBit 1.0 syntax and consistent 
     assert_true(
       tok_impls.contains("pub impl @loom.TokenKinds for Token with error()"),
     )
+    assert_true(!tok_impls.contains("ToRawKind"))
+    assert_true(!tok_impls.contains("trivia()"))
 
     let syn_kind = emit_syntax_kind(
       build.kinds,

@@ -167,44 +167,6 @@ pub impl @loom.TokenKinds for Token with fn error() {
 }
 
 ///|
-pub impl @loom.TokenKinds for Token with fn trivia() {
-  []
-}
-
-///|
-/// Maps Token to the same RawKind as the corresponding SyntaxKind.
-/// Payload-carrying variants (HeadingMarker, CodeFenceOpen, Text, CodeText)
-/// collapse to their kind — text is available via token_text_at at the framework level.
-pub impl @seam.ToRawKind for Token with fn to_raw(self) {
-  let kind : @syntax.SyntaxKind = match self {
-    HeadingMarker(_) => AtxHeadingMarkerToken
-    ListMarker => ListMarkerToken
-    OrderedListMarker(_) => OrderedListMarkerToken
-    BlockQuoteMarker => BlockQuoteMarkerToken
-    ThematicBreak => ThematicBreakToken
-    CodeFenceOpen(_, _) => CodeFenceOpenToken
-    CodeFenceClose => CodeFenceCloseToken
-    HtmlBlockOpen(_) => HtmlBlockOpenToken
-    HtmlText(_) => HtmlTextToken
-    BlankLine => BlankLineToken
-    Star => StarToken
-    Underscore => UnderscoreToken
-    Backtick => BacktickToken
-    LeftBracket => LeftBracketToken
-    RightBracket => RightBracketToken
-    LeftParen => LeftParenToken
-    RightParen => RightParenToken
-    Text(_) => TextToken
-    CodeText(_) => CodeTextToken
-    Indentation(_) => IndentationToken
-    Newline => NewlineToken
-    Error(_) => ErrorToken
-    EOF => EofToken
-  }
-  kind.to_raw()
-}
-
-///|
 pub extend OrderedListDelimiter with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
@@ -215,9 +177,6 @@ pub extend OrderedListMarker with @moonbitlang/core/debug.Debug::{to_repr}
 
 ///|
 pub extend OrderedListMarker with Eq::{equal, not_equal}
-
-///|
-pub extend Token with @dowdiness/seam.ToRawKind::{to_raw}
 
 ///|
 pub extend Token with @moonbitlang/core/debug.Debug::{to_repr}

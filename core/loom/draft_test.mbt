@@ -24,18 +24,6 @@ impl Show for StmtTok with fn output(self, logger) {
 }
 
 ///|
-impl @seam.ToRawKind for StmtTok with fn to_raw(self) {
-  match self {
-    Ident => @seam.RawKind(0)
-    Str => @seam.RawKind(1)
-    Semi => @seam.RawKind(2)
-    Space => @seam.RawKind(3)
-    Eof => @seam.RawKind(4)
-    Err => @seam.RawKind(5)
-  }
-}
-
-///|
 impl @loom.TokenKinds for StmtTok with fn eof() {
   Eof
 }
@@ -46,11 +34,6 @@ impl @loom.TokenKinds for StmtTok with fn error() {
 }
 
 ///|
-impl @loom.TokenKinds for StmtTok with fn trivia() {
-  [Space]
-}
-
-///|
 enum StmtKind {
   Root
   Stmt
@@ -58,6 +41,7 @@ enum StmtKind {
   IdentTok
   StrTok
   SemiTok
+  SpaceTok
 }
 
 ///|
@@ -69,6 +53,7 @@ impl @seam.ToRawKind for StmtKind with fn to_raw(self) {
     IdentTok => @seam.RawKind(3)
     StrTok => @seam.RawKind(4)
     SemiTok => @seam.RawKind(5)
+    SpaceTok => @seam.RawKind(6)
   }
 }
 
@@ -80,6 +65,22 @@ impl @loom.SyntaxKinds for StmtKind with fn root() {
 ///|
 impl @loom.SyntaxKinds for StmtKind with fn error() {
   ErrorNode
+}
+
+///|
+impl @loom.SyntaxKinds for StmtKind with fn trivia_kinds() {
+  [SpaceTok]
+}
+
+///|
+fn stmt_token_kind(tok : StmtTok) -> StmtKind {
+  match tok {
+    Ident => IdentTok
+    Str => StrTok
+    Semi => SemiTok
+    Space => SpaceTok
+    Eof | Err => ErrorNode
+  }
 }
 
 ///|
@@ -181,7 +182,12 @@ fn parse_stmts(
 fn make_stmt_lang(
   lexer : @loom.Lexer[StmtTok],
 ) -> @loom.Language[StmtTok, StmtKind] {
-  @loom.Language(lexer~, parse=parse_stmts, reuse_threshold=1)
+  @loom.Language(
+    lexer~,
+    token_kind=stmt_token_kind,
+    parse=parse_stmts,
+    reuse_threshold=1,
+  )
 }
 
 ///|

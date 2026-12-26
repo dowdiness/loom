@@ -144,9 +144,25 @@ fn parse_stylesheet(ctx : Ctx) -> Unit {
 }
 
 ///|
+fn css_token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
+  match tok {
+    Ident => IdentToken
+    Colon => ColonToken
+    Semicolon => SemicolonToken
+    LBrace => LBraceToken
+    RBrace => RBraceToken
+    Number => NumberToken
+    Whitespace => WhitespaceToken
+    Error(_) => ErrorToken
+    EOF => EofToken
+  }
+}
+
+///|
 /// CSS language definition wiring the stateless lexer and recursive-descent parser.
 pub let css_language : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
   lexer=@loom.Lexer::Stateless(css_step_lexer),
+  token_kind=css_token_kind,
   parse=parse_stylesheet,
   max_errors=50,
 )

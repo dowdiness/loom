@@ -33,18 +33,6 @@ impl Show for RToken with fn output(self, logger) {
 }
 
 ///|
-impl @seam.ToRawKind for RToken with fn to_raw(self) {
-  @seam.RawKind(
-    match self {
-      Word => 1
-      Ws => 2
-      Err => 3
-      Eof => 4
-    },
-  )
-}
-
-///|
 impl @loom.TokenKinds for RToken with fn eof() {
   Eof
 }
@@ -55,14 +43,10 @@ impl @loom.TokenKinds for RToken with fn error() {
 }
 
 ///|
-impl @loom.TokenKinds for RToken with fn trivia() {
-  [Ws]
-}
-
-///|
 enum RKind {
   Root
   WordNode
+  WsTok
   ErrKind
 }
 
@@ -72,6 +56,7 @@ impl @seam.ToRawKind for RKind with fn to_raw(self) {
     match self {
       Root => 10
       WordNode => 11
+      WsTok => 12
       ErrKind => 3
     },
   )
@@ -85,6 +70,20 @@ impl @loom.SyntaxKinds for RKind with fn root() {
 ///|
 impl @loom.SyntaxKinds for RKind with fn error() {
   ErrKind
+}
+
+///|
+impl @loom.SyntaxKinds for RKind with fn trivia_kinds() {
+  [WsTok]
+}
+
+///|
+fn r_token_kind(tok : RToken) -> RKind {
+  match tok {
+    Word => WordNode
+    Ws => WsTok
+    Err | Eof => ErrKind
+  }
 }
 
 ///|
@@ -126,6 +125,7 @@ fn parse_words(ctx : @loom.SyntaxContext[RToken, RKind, Unit, Unit]) -> Unit {
 ///|
 let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
   lexer=Stateless(step_word),
+  token_kind=r_token_kind,
   parse=parse_words,
   reuse_threshold=2,
 )
@@ -143,6 +143,7 @@ let reentrant_lang : @loom.Language[RToken, RKind] = @loom.Language(
     }
     step_word(src)
   }),
+  token_kind=r_token_kind,
   parse=parse_words,
   reuse_threshold=2,
 )
@@ -2505,6 +2506,7 @@ test "Draft::commit and LastGood::apply_if_accepted parse once without re-parsin
       lex_calls.val += 1
       inner_lexer.lex(src, source_id=id)
     }),
+    token_kind=r_token_kind,
     parse=parse_words,
   )
   let rp = @loom_reactive.Parser("alpha", counting_lang)

@@ -87,8 +87,34 @@ pub fn jsx_fold_node(
 }
 
 ///|
+fn jsx_token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
+  match tok {
+    OpenTagStart => OpenTagStartToken
+    TagName => TagNameToken
+    Slash => SlashToken
+    TagEnd => TagEndToken
+    SelfCloseEnd => SelfCloseEndToken
+    AttrName => AttrNameToken
+    Eq => EqToken
+    AttrStringLit => AttrStringLitToken
+    AttrStringLitUnterminated => AttrStringLitUnterminatedToken
+    BraceOpen => BraceOpenToken
+    BraceClose => BraceCloseToken
+    ExprRawText => ExprRawTextToken
+    ExprStringUnterminated => ExprStringUnterminatedToken
+    Text => TextToken
+    FragmentOpen => FragmentOpenToken
+    FragmentClose => FragmentCloseToken
+    Whitespace => WhitespaceToken
+    Error(_) => ErrorToken
+    EOF => EofToken
+  }
+}
+
+///|
 pub let jsx_language : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
   lexer=Stateful(jsx_stateful_lexer),
+  token_kind=jsx_token_kind,
   parse=parse_jsx_root,
   reuse_threshold=0,
   max_errors=50,

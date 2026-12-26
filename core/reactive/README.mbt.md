@@ -201,18 +201,6 @@ impl Show for DocToken with fn output(self, logger) {
 }
 
 ///|
-impl @seam.ToRawKind for DocToken with fn to_raw(self) {
-  @seam.RawKind(
-    match self {
-      DocWord => 1
-      DocWs => 2
-      DocErr => 3
-      DocEof => 4
-    },
-  )
-}
-
-///|
 impl @loom.TokenKinds for DocToken with fn eof() {
   DocEof
 }
@@ -223,14 +211,10 @@ impl @loom.TokenKinds for DocToken with fn error() {
 }
 
 ///|
-impl @loom.TokenKinds for DocToken with fn trivia() {
-  [DocWs]
-}
-
-///|
 enum DocKind {
   DocRoot
   DocWordNode
+  DocWsTok
   DocErrKind
 }
 
@@ -240,6 +224,7 @@ impl @seam.ToRawKind for DocKind with fn to_raw(self) {
     match self {
       DocRoot => 10
       DocWordNode => 11
+      DocWsTok => 12
       DocErrKind => 3
     },
   )
@@ -253,6 +238,20 @@ impl @loom.SyntaxKinds for DocKind with fn root() {
 ///|
 impl @loom.SyntaxKinds for DocKind with fn error() {
   DocErrKind
+}
+
+///|
+impl @loom.SyntaxKinds for DocKind with fn trivia_kinds() {
+  [DocWsTok]
+}
+
+///|
+fn doc_token_kind(tok : DocToken) -> DocKind {
+  match tok {
+    DocWord => DocWordNode
+    DocWs => DocWsTok
+    DocErr | DocEof => DocErrKind
+  }
 }
 
 ///|
@@ -296,6 +295,7 @@ fn parse_doc_words(
 ///|
 let word_language : @loom.Language[DocToken, DocKind] = @loom.Language(
   lexer=Stateless(lex_doc_word),
+  token_kind=doc_token_kind,
   parse=parse_doc_words,
   reuse_threshold=2,
 )

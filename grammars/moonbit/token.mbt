@@ -39,21 +39,6 @@ pub impl @loom.TokenKinds for MoonToken with fn error() {
 }
 
 ///|
-pub impl @loom.TokenKinds for MoonToken with fn trivia() {
-  [Whitespace]
-}
-
-///|
-pub impl @seam.ToRawKind for MoonToken with fn to_raw(self) {
-  match self {
-    Official(kind~) => MoonbitSyntaxKind::from_token_kind(kind).to_raw()
-    Whitespace => TriviaToken.to_raw()
-    Error(_) => ErrorToken.to_raw()
-    EOF => EofToken.to_raw()
-  }
-}
-
-///|
 fn MoonToken::syntax_kind(self : MoonToken) -> MoonbitSyntaxKind {
   match self {
     Official(kind~) => MoonbitSyntaxKind::from_token_kind(kind)
@@ -304,9 +289,6 @@ fn MoonToken::from_official(token : @tokens.Token) -> MoonToken {
     kind => Official(kind~)
   }
 }
-
-///|
-pub extend MoonToken with @dowdiness/seam.ToRawKind::{to_raw}
 
 ///|
 pub extend MoonToken with @moonbitlang/core/debug.Debug::{to_repr}

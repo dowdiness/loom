@@ -195,6 +195,14 @@ fn emit_syntax_kind(
       )
       b.write_string("  " + err_name + "\n")
       b.write_string("}\n")
+      if trivia_names.length() > 0 {
+        b.write_string("\n///|\n")
+        b.write_string(
+          "pub impl @loom.SyntaxKinds for SyntaxKind with trivia_kinds() {\n",
+        )
+        b.write_string("  [" + trivia_names.join(", ") + "]\n")
+        b.write_string("}\n")
+      }
     }
     _ => ()
   }

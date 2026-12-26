@@ -6,6 +6,7 @@ fn run_with_continuation_context(
 ) -> Unit {
   let lang = @loom.Language::stateful(
     lexer=@lexer.new(),
+    token_kind~,
     initial_state=ContainerState::root(),
     parse=f,
   )

@@ -48,26 +48,6 @@ pub impl @seam.IsEof for Token with fn is_eof(self) {
 }
 
 ///|
-pub impl @seam.ToRawKind for Token with fn to_raw(self) {
-  let n : Int32 = match self {
-    Identifier => 0
-    Number => 1
-    StringLit => 2
-    Equal => 3
-    LParen => 4
-    RParen => 5
-    Colon => 6
-    Comma => 7
-    Arrow => 8
-    Newline => 9
-    Whitespace => 10
-    Error(_) => 11
-    EOF => 12
-  }
-  @seam.RawKind(n)
-}
-
-///|
 pub impl @loom.TokenKinds for Token with fn eof() {
   EOF
 }
@@ -75,9 +55,4 @@ pub impl @loom.TokenKinds for Token with fn eof() {
 ///|
 pub impl @loom.TokenKinds for Token with fn error() {
   Error("")
-}
-
-///|
-pub impl @loom.TokenKinds for Token with fn trivia() {
-  [Whitespace]
 }

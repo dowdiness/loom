@@ -35,11 +35,9 @@ pub(all) enum MoonToken {
 pub fn MoonToken::equal(Self, Self) -> Bool
 pub fn MoonToken::not_equal(Self, Self) -> Bool
 pub fn MoonToken::output(Self, &Logger) -> Unit
-pub fn MoonToken::to_raw(Self) -> @seam.RawKind
 pub fn MoonToken::to_repr(Self) -> @debug.Repr
 pub fn MoonToken::to_string(Self) -> String
 pub impl @loom.TokenKinds for MoonToken
-pub impl @seam.ToRawKind for MoonToken
 pub impl Show for MoonToken
 
 #derive(Eq, @debug.Debug)
