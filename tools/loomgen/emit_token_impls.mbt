@@ -43,12 +43,6 @@ fn pattern_for(variant : VariantDecl) -> String {
 }
 
 ///|
-/// Returns the full RHS expression for the Show match arm (the part after `=>`).
-fn show_expr_for(variant : VariantDecl) -> String {
-  "\"" + escape_string(show_literal_for(variant)) + "\""
-}
-
-///|
 fn show_literal_for(variant : VariantDecl) -> String {
   match variant.display {
     Some(text) => text
@@ -81,7 +75,7 @@ fn emit_token_impls(token_enum : EnumDecl) -> String {
   b.write_string("    match self {\n")
   for v in annotated {
     let pat = pattern_for(v)
-    let expr = show_expr_for(v)
+    let expr = "\"" + escape_string(show_literal_for(v)) + "\""
     b.write_string("      " + pat + " => " + expr + "\n")
   }
   b.write_string("    },\n")
@@ -93,16 +87,7 @@ fn emit_token_impls(token_enum : EnumDecl) -> String {
   let error_variants = annotated.filter(fn(v) { v.role is ErrorToken })
   if eof_variants.length() > 0 && error_variants.length() > 0 {
     let eof_expr = eof_variants[0].name
-    let err_v = error_variants[0]
-    let err_expr = if err_v.arg_count == 0 {
-      err_v.name
-    } else {
-      abort(
-        "unsupported payload on #loom.error variant `" +
-        err_v.name +
-        "`: expected 0 args",
-      )
-    }
+    let err_expr = error_variants[0].name
     b.write_string("\n///|\n")
     b.write_string(
       "pub impl @loom.TokenKinds for " + token_enum.name + " with eof() {\n",
