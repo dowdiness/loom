@@ -361,7 +361,7 @@ test "Language::policy exposes SyntaxPolicy and detects bare error token via err
     },
   )
   let policy = lang.policy()
-  assert_false(policy.has_trivia())
+  assert_true(policy.trivia_kinds().is_empty())
   assert_eq(policy.error_kinds(), [
     @seam.ToRawKind::to_raw(MinimalKind::ErrorNode),
   ])
@@ -369,5 +369,56 @@ test "Language::policy exposes SyntaxPolicy and detects bare error token via err
 
   let snap = lang.parse_once("abc")
   assert_eq(snap.syntax.policy(), policy)
+  assert_true(snap.syntax.contains_error())
+}
+
+///|
+enum PartialErrorKindsKind {
+  Root
+  ErrorNode
+  ErrorTok
+  WordTok
+}
+
+///|
+impl @seam.ToRawKind for PartialErrorKindsKind with fn to_raw(self) {
+  match self {
+    Root => @seam.RawKind(0)
+    ErrorNode => @seam.RawKind(1)
+    ErrorTok => @seam.RawKind(2)
+    WordTok => @seam.RawKind(3)
+  }
+}
+
+///|
+impl @loom.SyntaxKinds for PartialErrorKindsKind with fn root() {
+  Root
+}
+
+///|
+impl @loom.SyntaxKinds for PartialErrorKindsKind with fn error() {
+  ErrorNode
+}
+
+///|
+impl @loom.SyntaxKinds for PartialErrorKindsKind with fn error_kinds() {
+  [ErrorTok]
+}
+
+///|
+test "Language::policy always includes K::error() even when error_kinds() omits it" {
+  let lang : @loom.Language[MinimalTok, PartialErrorKindsKind] = @loom.Language(
+    lexer=minimal_lexer,
+    token_kind=fn(_) { WordTok },
+    parse=fn(ctx) { if !ctx.at_eof() { ctx.bump_as_error() } },
+  )
+  let policy = lang.policy()
+  assert_true(
+    policy.is_error(@seam.ToRawKind::to_raw(PartialErrorKindsKind::ErrorNode)),
+  )
+  assert_true(
+    policy.is_error(@seam.ToRawKind::to_raw(PartialErrorKindsKind::ErrorTok)),
+  )
+  let snap = lang.parse_once("abc")
   assert_true(snap.syntax.contains_error())
 }

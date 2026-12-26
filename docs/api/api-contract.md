@@ -25,7 +25,7 @@ An immutable leaf token holding a `RawKind`, a zero-copy `StringView`, and prove
 
 An immutable interior node caching `kind()`, `text_len()`, non-trivia `token_count()`, `contains_error()`, and a structural hash:
 
-- Every node in a single tree belongs to the same metadata domain. `SyntaxPolicy` is an abstract type comparing by value semantics (canonical trivia and error kind sets plus optional incomplete kind), with read-only accessors (`trivia_kinds()`, `error_kinds()`, `incomplete_kind()`) and classification predicates (`has_trivia()`, `is_trivia()`, `is_error()`, `is_incomplete()`, `is_error_or_incomplete()`). Both `CstNode::policy()` and `SyntaxNode::policy()` expose the active policy.
+- Every node in a single tree belongs to the same metadata domain. `SyntaxPolicy` is an abstract type comparing by value semantics (canonical trivia and error kind sets plus optional incomplete kind), with read-only accessors (`trivia_kinds()`, `error_kinds()`, `incomplete_kind()`) and classification predicates (`is_trivia()`, `is_error()`, `is_incomplete()`, `is_error_or_incomplete()`). Both `CstNode::policy()` and `SyntaxNode::policy()` expose the active policy.
 - Attempting to reuse or attach a node from another domain raises `TreeBuilderError::ReusePolicyMismatch`.
 - Pass `SyntaxPolicy()` when no trivia, error, or incomplete classification is needed.
 - `Eq` and `Hash` are structural and position-independent. Do not persist the numeric hash across runs.

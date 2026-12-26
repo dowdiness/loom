@@ -195,7 +195,6 @@ pub impl @json.ToJson for SyntaxNode
 type SyntaxPolicy
 pub fn SyntaxPolicy::SyntaxPolicy(trivia_kinds? : ArrayView[RawKind], error_kinds? : ArrayView[RawKind], incomplete_kind? : RawKind) -> Self
 pub fn SyntaxPolicy::error_kinds(Self) -> ReadOnlyArray[RawKind]
-pub fn SyntaxPolicy::has_trivia(Self) -> Bool
 pub fn SyntaxPolicy::incomplete_kind(Self) -> RawKind?
 pub fn SyntaxPolicy::is_error(Self, RawKind) -> Bool
 pub fn SyntaxPolicy::is_error_or_incomplete(Self, RawKind) -> Bool

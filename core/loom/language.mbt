@@ -74,7 +74,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   for kind in K::trivia_kinds() {
     trivia_raw.push(@seam.ToRawKind::to_raw(kind))
   }
-  let error_raw : Array[@seam.RawKind] = []
+  let error_raw : Array[@seam.RawKind] = [@seam.ToRawKind::to_raw(K::error())]
   for kind in K::error_kinds() {
     error_raw.push(@seam.ToRawKind::to_raw(kind))
   }

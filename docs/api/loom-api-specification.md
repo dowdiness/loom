@@ -91,7 +91,7 @@ pub(open) trait SyntaxKinds : @seam.ToRawKind {
 - `TokenKinds::error()`: Token kind emitted for unrecognized input.
 - `SyntaxKinds::root()`: Kind of the root CST node.
 - `SyntaxKinds::trivia_kinds()`: Syntax kinds skipped during lookahead and attached automatically to the CST (mapped from `T` via `token_kind`). Cached once in `Language` as a `@seam.SyntaxPolicy`.
-- `SyntaxKinds::error()` / `error_kinds()` / `incomplete()`: Default error node kind for recovery, full set of kinds classified as errors in `@seam.SyntaxPolicy` (defaults to `[Self::error()]`; override when grammars emit both `ErrorNode` and bare `ErrorToken`), and optional truncated-input sentinel at EOF.
+- `SyntaxKinds::error()` / `error_kinds()` / `incomplete()`: Default error node kind for recovery, kinds classified as errors in `@seam.SyntaxPolicy` (defaults to `[Self::error()]`; `Language` always unions `Self::error()` into the policy so overriding with `[ErrorToken]` still classifies `Self::error()`), and optional truncated-input sentinel at EOF.
 
 ### 3.2 Lexing
 

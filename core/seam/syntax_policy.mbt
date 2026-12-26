@@ -156,12 +156,6 @@ pub fn SyntaxPolicy::incomplete_kind(self : SyntaxPolicy) -> RawKind? {
 }
 
 ///|
-/// True when this policy classifies at least one kind as trivia.
-pub fn SyntaxPolicy::has_trivia(self : SyntaxPolicy) -> Bool {
-  !self.trivia_kinds.is_empty()
-}
-
-///|
 /// True when `kind` is classified as trivia under this policy.
 pub fn SyntaxPolicy::is_trivia(self : SyntaxPolicy, kind : RawKind) -> Bool {
   self.trivia_kinds.contains(kind)

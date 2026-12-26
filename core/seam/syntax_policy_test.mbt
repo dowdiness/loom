@@ -169,7 +169,7 @@ test "SyntaxPolicy error_kinds supports 0, 1, 2, and 3+ kinds with canonical equ
 
   // 0 error kinds
   let p0 = @seam.SyntaxPolicy()
-  assert_false(p0.has_trivia())
+  assert_true(p0.trivia_kinds().is_empty())
   assert_false(p0.is_trivia(k0))
   assert_false(p0.is_error(k0))
   assert_false(p0.is_incomplete(inc))
