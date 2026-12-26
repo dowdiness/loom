@@ -559,8 +559,8 @@ test "max_depth rejects reuse only when current depth + reach exceeds limit" {
 ///|
 test "property: StatefulLexer in-place splice matches full lex across arbitrary edit sequences" {
   let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
-    StatefulLexer(initial_mode=0, step=fn(view, mode) {
-      (wbtest_step_word(LexCursor(view.to_owned())), mode)
+    StatefulLexer(initial_mode=0, step=fn(cur, mode) {
+      (wbtest_step_word(cur), mode)
     }),
   )
   let source_id = @diagnostic.SourceId("splice-test")

@@ -26,20 +26,6 @@ fn is_jsx_quote_cu(c : UInt16) -> Bool {
 }
 
 ///|
-fn starts_with_prefix(src : StringView, prefix : String) -> Bool {
-  let plen = prefix.length()
-  if plen > src.length() {
-    return false
-  }
-  for i = 0; i < plen; i = i + 1 {
-    if src[i] != prefix[i] {
-      return false
-    }
-  }
-  true
-}
-
-///|
 #derive(Eq)
 priv enum ExprOrigin {
   FromChildren
@@ -55,16 +41,18 @@ priv enum JsxLexMode {
 }
 
 ///|
-fn lex_children(src : StringView) -> (@loom.LexStep[@token.Token], JsxLexMode) {
-  let len = src.length()
-  if len == 0 {
+fn lex_children(
+  cur : @loom.LexCursor,
+) -> (@loom.LexStep[@token.Token], JsxLexMode) {
+  let raw = cur.at(0)
+  if raw < 0 {
     return (Done, Children)
   }
-  let ch = src[0]
+  let ch = raw.to_uint16()
   if ch == '<' {
-    if starts_with_prefix(src, "</>") {
+    if cur.starts_with("</>") {
       (Token(@token.FragmentClose, len=3), Children)
-    } else if starts_with_prefix(src, "<>") {
+    } else if cur.starts_with("<>") {
       (Token(@token.FragmentOpen, len=2), Children)
     } else {
       (Token(@token.OpenTagStart, len=1), TagBody(expects_tag_name=true))
@@ -72,23 +60,23 @@ fn lex_children(src : StringView) -> (@loom.LexStep[@token.Token], JsxLexMode) {
   } else if ch == '{' {
     (Token(@token.BraceOpen, len=1), JsExprRaw(depth=1, origin=FromChildren))
   } else {
-    let mut i = 1
-    while i < len && src[i] != '<' && src[i] != '{' {
-      i += 1
-    }
+    let i = cur.skip_while(1, c => c != '<' && c != '{')
     (Token(@token.Text, len=i), Children)
   }
 }
 
 ///|
 fn lex_attr_string(
-  src : StringView,
+  cur : @loom.LexCursor,
   quote : UInt16,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
-  let len = src.length()
-  let mut i = 1
-  while i < len {
-    let c = src[i]
+  let mut i : Int32 = 1
+  while true {
+    let raw = cur.at(i)
+    if raw < 0 {
+      break
+    }
+    let c = raw.to_uint16()
     if c == quote {
       return (
         Token(@token.AttrStringLit, len=i + 1),
@@ -96,7 +84,7 @@ fn lex_attr_string(
       )
     } else if c == '\\' {
       i += 1
-      if i < len {
+      if cur.at(i) >= 0 {
         i += 1
       }
     } else {
@@ -111,21 +99,20 @@ fn lex_attr_string(
 
 ///|
 fn lex_tag_body(
-  src : StringView,
+  cur : @loom.LexCursor,
   expects_tag_name : Bool,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
-  let len = src.length()
-  if len == 0 {
+  let raw = cur.at(0)
+  if raw < 0 {
     return (Done, TagBody(expects_tag_name~))
   }
-  let ch = src[0]
+  let ch = raw.to_uint16()
   if is_jsx_whitespace_cu(ch) {
-    let mut i = 1
-    while i < len && is_jsx_whitespace_cu(src[i]) {
-      i += 1
-    }
-    (Token(@token.Whitespace, len=i), TagBody(expects_tag_name~))
-  } else if ch == '/' && starts_with_prefix(src, "/>") {
+    (
+      Token(@token.Whitespace, len=cur.skip_while(1, is_jsx_whitespace_cu)),
+      TagBody(expects_tag_name~),
+    )
+  } else if ch == '/' && cur.starts_with("/>") {
     (Token(@token.SelfCloseEnd, len=2), Children)
   } else if ch == '/' {
     (Token(@token.Slash, len=1), TagBody(expects_tag_name~))
@@ -136,12 +123,9 @@ fn lex_tag_body(
   } else if ch == '{' {
     (Token(@token.BraceOpen, len=1), JsExprRaw(depth=1, origin=FromAttrValue))
   } else if is_jsx_quote_cu(ch) {
-    lex_attr_string(src, ch)
+    lex_attr_string(cur, ch)
   } else if is_jsx_name_start_cu(ch) {
-    let mut i = 1
-    while i < len && is_jsx_name_cu(src[i]) {
-      i += 1
-    }
+    let i = cur.skip_while(1, is_jsx_name_cu)
     let kind = if expects_tag_name { @token.TagName } else { @token.AttrName }
     (Token(kind, len=i), TagBody(expects_tag_name=false))
   } else {
@@ -154,20 +138,23 @@ fn lex_tag_body(
 
 ///|
 fn lex_expr_string_literal(
-  src : StringView,
+  cur : @loom.LexCursor,
   quote : UInt16,
   depth : Int32,
   origin : ExprOrigin,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
-  let len = src.length()
-  let mut i = 1
-  while i < len {
-    let c = src[i]
+  let mut i : Int32 = 1
+  while true {
+    let raw = cur.at(i)
+    if raw < 0 {
+      break
+    }
+    let c = raw.to_uint16()
     if c == quote {
       return (Token(@token.ExprRawText, len=i + 1), JsExprRaw(depth~, origin~))
     } else if c == '\\' {
       i += 1
-      if i < len {
+      if cur.at(i) >= 0 {
         i += 1
       }
     } else {
@@ -179,17 +166,17 @@ fn lex_expr_string_literal(
 
 ///|
 fn lex_expr_raw(
-  src : StringView,
+  cur : @loom.LexCursor,
   depth : Int32,
   origin : ExprOrigin,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
-  let len = src.length()
-  if len == 0 {
+  let raw = cur.at(0)
+  if raw < 0 {
     return (Done, JsExprRaw(depth~, origin~))
   }
-  let ch = src[0]
+  let ch = raw.to_uint16()
   if is_jsx_quote_cu(ch) {
-    return lex_expr_string_literal(src, ch, depth, origin)
+    return lex_expr_string_literal(cur, ch, depth, origin)
   }
   if ch == '}' && depth == 1 {
     let return_mode = match origin {
@@ -199,9 +186,13 @@ fn lex_expr_raw(
     return (Token(@token.BraceClose, len=1), return_mode)
   }
   let mut local_depth = depth
-  let mut i = 0
-  while i < len {
-    let c = src[i]
+  let mut i : Int32 = 0
+  while true {
+    let r = cur.at(i)
+    if r < 0 {
+      break
+    }
+    let c = r.to_uint16()
     if c == '{' {
       local_depth += 1
       i += 1
@@ -222,16 +213,16 @@ fn lex_expr_raw(
 
 ///|
 fn jsx_lex_step(
-  src : StringView,
+  cur : @loom.LexCursor,
   mode : JsxLexMode,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
-  if src.length() == 0 {
+  if cur.is_eof(0) {
     return (Done, mode)
   }
   match mode {
-    Children => lex_children(src)
-    TagBody(expects_tag_name~) => lex_tag_body(src, expects_tag_name)
-    JsExprRaw(depth~, origin~) => lex_expr_raw(src, depth, origin)
+    Children => lex_children(cur)
+    TagBody(expects_tag_name~) => lex_tag_body(cur, expects_tag_name)
+    JsExprRaw(depth~, origin~) => lex_expr_raw(cur, depth, origin)
   }
 }
 

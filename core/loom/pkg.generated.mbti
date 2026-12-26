@@ -73,19 +73,12 @@ pub fn[T, K] Language::parse_once(Self[T, K], String, source_id? : @diagnostic.S
 pub fn[T, K] Language::policy(Self[T, K]) -> @seam.SyntaxPolicy
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(lexer~ : Lexer[T], token_kind~ : (T) -> K, initial_state~ : S, parse~ : (SyntaxContext[T, K, S, N]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
 
-pub struct LexCursor {
-  src : String
-  mut base : Int32
-  total : Int32
-  mut max_read : Int32
-}
+type LexCursor
 pub fn LexCursor::LexCursor(String, base? : Int32) -> Self
 pub fn LexCursor::at(Self, Int32) -> Int32
-pub fn LexCursor::eat_ascii(Self, String) -> Bool
 pub fn LexCursor::is_eof(Self, Int32) -> Bool
 pub fn LexCursor::max_read(Self) -> Int32
 pub fn LexCursor::next_cu_len(Self, Int32) -> Int32
-pub fn LexCursor::peek(Self, Int32) -> UInt16?
 pub fn LexCursor::skip_while(Self, Int32, (UInt16) -> Bool) -> Int32
 pub fn LexCursor::slice(Self, Int32, Int32) -> StringView
 pub fn LexCursor::starts_with(Self, String) -> Bool
@@ -140,7 +133,7 @@ pub fn Parser::snapshot(Self) -> ParseSnapshot
 pub fn Parser::source_id(Self) -> @diagnostic.SourceId
 
 type StatefulLexer[T]
-pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(initial_mode~ : M, step~ : (StringView, M) -> (LexStep[T], M), can_resume? : (M) -> Bool) -> Self[T]
+pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(initial_mode~ : M, step~ : (LexCursor, M) -> (LexStep[T], M), can_resume? : (M) -> Bool) -> Self[T]
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(initial_mode~ : M, step~ : (StringView, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
 
 type SyntaxContext[T, K, S, N]

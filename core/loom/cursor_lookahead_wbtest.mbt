@@ -183,3 +183,29 @@ test "LexCursor: pathological 200 multi-char lookahead errors rewind accurately"
   let pos = src.length() - 1
   assert_session_matches_full(lexer, src, pos, pos, "j")
 }
+
+///|
+test "LexCursor: StatefulLexer shares unified extra_lookaheads rewind" {
+  let lexer : Lexer[CursorTestTok] = Lexer::Stateful(
+    StatefulLexer(
+      initial_mode=0,
+      step=fn(cur, mode) {
+        let raw = cur.at(0)
+        if raw < 0 {
+          return (Done, mode)
+        }
+        if raw == ' ' {
+          return (Token(CursorSpace, len=1), mode)
+        }
+        if cur.starts_with("abcdefghij") {
+          return (Token(Kw10, len=10), mode)
+        }
+        (Invalid(offset=0, len=1, message="bad"), mode)
+      },
+      can_resume=_ => true,
+    ),
+  )
+  assert_session_matches_full(lexer, "abcdefghi", 9, 9, "j")
+  assert_session_matches_full(lexer, "   abcdefghi", 12, 12, "j")
+  assert_session_matches_full(lexer, "abcdefghij", 9, 10, "")
+}

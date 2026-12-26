@@ -128,28 +128,27 @@ enum QuoteMode {
 
 ///|
 fn stmt_lex_stateful_step(
-  view : StringView,
+  cur : @loom.LexCursor,
   mode : QuoteMode,
 ) -> (@loom.LexStep[StmtTok], QuoteMode) {
-  match (mode, view) {
-    (_, []) => (Done, mode)
-    (Normal, ['"', ..]) => (Token(Str, len=1), InQuote)
-    (InQuote, ['"', ..]) => (Token(Str, len=1), Normal)
-    (InQuote, [_, .. tail]) => {
-      let mut len = 1
-      for rest = tail {
-        match rest {
-          [] | ['"', ..] => break
-          [_, .. next] => {
-            len += 1
-            continue next
-          }
-        }
+  let raw = cur.at(0)
+  if raw < 0 {
+    return (Done, mode)
+  }
+  match mode {
+    Normal =>
+      if raw == '"' {
+        (Token(Str, len=1), InQuote)
+      } else {
+        (stmt_lex_stateless_step(cur), Normal)
       }
-      (Token(Str, len~), InQuote)
-    }
-    (Normal, _) =>
-      (stmt_lex_stateless_step(@loom.LexCursor(view.to_owned())), Normal)
+    InQuote =>
+      if raw == '"' {
+        (Token(Str, len=1), Normal)
+      } else {
+        let len = cur.skip_while(1, ch => ch != '"')
+        (Token(Str, len~), InQuote)
+      }
   }
 }
 
