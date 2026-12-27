@@ -293,24 +293,19 @@ fn check_thematic_break(cur : @loom.LexCursor, pos : Int32) -> (Bool, Int32) {
   guard marker == '-' || marker == '_' || marker == '*' else {
     return (false, pos + 1)
   }
-  let mut count = 1
-  let mut i = pos + 1
-  while true {
+  for i = pos + 1, count = 1 {
     let cu = cur.at(i)
     if is_eol(cu) {
-      return (count >= 3, i)
+      break (count >= 3, i)
     }
     if cu == marker {
-      count += 1
-      i += 1
-    } else if is_space_or_tab(cu) {
-      i += 1
-    } else {
-      let step = cur.next_cu_len(i)
-      return (false, i + step)
+      continue i + 1, count + 1
     }
+    if is_space_or_tab(cu) {
+      continue i + 1, count
+    }
+    break (false, i + cur.next_cu_len(i))
   }
-  (false, i)
 }
 
 ///|
@@ -318,21 +313,27 @@ fn html_block_next_line_mode(
   line : StringView,
   kind : HtmlBlockKind,
   defer_type6_body : Bool,
+  outer_levels : ReadOnlyArray[ListContextLevel],
 ) -> MarkdownLexMode {
   match kind {
     Type1(delimiter) =>
       if html_block_until_line_ends(line, delimiter) {
-        LineStart
+        line_start_mode(outer_levels)
       } else {
-        HtmlBlockUntil(delimiter)
+        HtmlBlockUntil(delimiter~, outer_levels~)
       }
-    Type6 => if defer_type6_body { LineStart } else { HtmlBlockRaw }
-    Type7 => LineStart
+    Type6 =>
+      if defer_type6_body {
+        line_start_mode(outer_levels)
+      } else {
+        HtmlBlockRaw(outer_levels~)
+      }
+    Type7 => line_start_mode(outer_levels)
     Until(delimiter) =>
       if html_block_until_line_ends(line, delimiter) {
-        LineStart
+        line_start_mode(outer_levels)
       } else {
-        HtmlBlockUntil(delimiter)
+        HtmlBlockUntil(delimiter~, outer_levels~)
       }
   }
 }
@@ -355,6 +356,7 @@ fn emit_html_block_open_line(
   line_end : Int32,
   cached_line : String?,
   kind : HtmlBlockKind,
+  outer_levels : ReadOnlyArray[ListContextLevel],
   emit : @loom.LexEmitter[@token.Token],
   defer_type6_body~ : Bool = false,
 ) -> MarkdownLexMode {
@@ -365,7 +367,7 @@ fn emit_html_block_open_line(
   }
   emit.token(HtmlBlockOpen(detach_owned_lexeme(line)), len=line_end - pos)
   emit_newline_if_present(emit, line_end, break_end)
-  html_block_next_line_mode(line[:], kind, defer_type6_body)
+  html_block_next_line_mode(line[:], kind, defer_type6_body, outer_levels)
 }
 
 ///|
@@ -375,18 +377,16 @@ fn find_backtick_or_line_end(
   cur : @loom.LexCursor,
   start : Int32,
 ) -> (Bool, Int32) {
-  let mut i = start
-  while true {
+  for i = start {
     let cu = cur.at(i)
     if is_eol(cu) {
-      return (false, i)
+      break (false, i)
     }
     if cu == '`' {
-      return (true, i)
+      break (true, i)
     }
-    i += cur.next_cu_len(i)
+    continue i + cur.next_cu_len(i)
   }
-  (false, i)
 }
 
 ///|
@@ -404,7 +404,7 @@ fn try_emit_code_fence_line(
   opening_indent : Int32,
   fence_character : Char,
   quoted : Bool,
-  quote_indents : Array[Int32],
+  quote_indents : ReadOnlyArray[Int32],
   outer_levels : ReadOnlyArray[ListContextLevel],
   emit_padding : () -> Unit,
   emit : @loom.LexEmitter[@token.Token],
@@ -431,7 +431,7 @@ fn try_emit_code_fence_line(
       fence_len=n,
       fence_char=fence_character,
       opening_indent~,
-      quote_indents=ReadOnlyArray::from_array(quote_indents),
+      quote_indents~,
       outer_levels~,
     )
   } else {
@@ -531,9 +531,6 @@ fn emit_inline_token(
           i += cur.next_cu_len(i)
         }
       }
-      if i == pos {
-        i = pos + cur.next_cu_len(pos)
-      }
       emit.token(Text(cursor_detach_text(cur, pos, i)), len=i - pos)
       i
     }
@@ -561,18 +558,7 @@ fn lex_line_start_chunk(
   let mut col : Int32 = 0
   let mut quote_content_col : Int32 = 0
   let mut state = AtLineStart
-  // Forward quote/list context tracking (replaces backward source walking).
-  let mut depth : Int32 = 0
-  let mut matching_old = !prev_levels.is_empty()
-  let mut current_quote_indent : Int32 = 0
-  let mut had_indent_at_depth = false
-  let mut any_list_on_line = false
-  let mut has_pending_list = false
-  let mut pending_marker_end_col : Int32 = 0
-  let mut owned_indent : Int32 = 0
-  let quote_indents : Array[Int32] = []
-  let depth_list_indents : Array[Int32] = []
-  let committed_levels : Array[ListContextLevel] = []
+  let tracker = LineListTracker(prev_levels)
 
   // Memoize the most recent failed thematic-break scan on this line so
   // repeated identical markers (e.g. 1024 `- ` markers) stay O(N).
@@ -595,54 +581,6 @@ fn lex_line_start_chunk(
     }
   }
 
-  fn finalize_pending_list(content_col : Int32, at_eol : Bool) -> Unit {
-    if has_pending_list {
-      let content_indent = if at_eol {
-        pending_marker_end_col + 1
-      } else {
-        let padding = content_col - pending_marker_end_col
-        if padding == 0 || padding > 4 {
-          pending_marker_end_col + 1
-        } else {
-          content_col
-        }
-      }
-      let required = content_indent - quote_content_col
-      depth_list_indents.push(required)
-      owned_indent = required
-      any_list_on_line = true
-      has_pending_list = false
-    }
-  }
-
-  fn finalize_next_levels(
-    is_blank_at_depth : Bool,
-  ) -> ReadOnlyArray[ListContextLevel] {
-    if !any_list_on_line && prev_levels.is_empty() {
-      return empty_list_levels
-    }
-    if !any_list_on_line &&
-      matching_old &&
-      (is_blank_at_depth || had_indent_at_depth) &&
-      depth + 1 == prev_levels.length() {
-      return prev_levels
-    }
-    let last_list_indents = if !depth_list_indents.is_empty() {
-      ReadOnlyArray::from_array(depth_list_indents)
-    } else if (is_blank_at_depth || had_indent_at_depth) &&
-      matching_old &&
-      depth < prev_levels.length() {
-      prev_levels[depth].list_indents
-    } else {
-      empty_indents
-    }
-    committed_levels.push({
-      quote_indent: current_quote_indent,
-      list_indents: last_list_indents,
-    })
-    trim_list_levels(committed_levels)
-  }
-
   while !is_eol(cur.at(pos)) {
     let after_list = state is AfterListMarker
     let quoted = state is AfterBlockQuote
@@ -657,7 +595,7 @@ fn lex_line_start_chunk(
       probe_col = p_col
       let ch = cur.at(probe)
       let at_eol = is_eol(ch)
-      finalize_pending_list(probe_col, at_eol)
+      tracker.finalize_pending_list(probe_col, quote_content_col, at_eol)
       if at_eol {
         break
       }
@@ -670,7 +608,7 @@ fn lex_line_start_chunk(
         if is_eol(after_indent_cu) {
           let break_end = cursor_break_end(cur, indent_end)
           emit.token(BlankLine, len=break_end - pos)
-          return line_start_mode(finalize_next_levels(true))
+          return line_start_mode(tracker.finalize_next_levels(true))
         }
         emit.token(
           Indentation(cursor_detach_text(cur, pos, indent_end)),
@@ -678,7 +616,7 @@ fn lex_line_start_chunk(
         )
         pos = indent_end
         col = indent_col
-        had_indent_at_depth = col > quote_content_col
+        tracker.had_indent_at_depth = col > quote_content_col
         continue
       }
       cu
@@ -701,7 +639,7 @@ fn lex_line_start_chunk(
             if break_end > tb_line_end {
               emit.token(BlankLine, len=break_end - tb_line_end)
             }
-            return line_start_mode(finalize_next_levels(false))
+            return line_start_mode(tracker.finalize_next_levels(false))
           }
         }
         if next_cu == '_' {
@@ -711,12 +649,12 @@ fn lex_line_start_chunk(
         if is_space_or_tab(after_marker) {
           emit_padding()
           emit.token(ListMarker, len=2)
-          pending_marker_end_col = probe_col + 1
-          has_pending_list = true
+          let marker_end_col = probe_col + 1
+          tracker.start_list_marker(marker_end_col)
           col = if after_marker == '\t' {
-            @line_metrics.next_tab_stop(pending_marker_end_col)
+            @line_metrics.next_tab_stop(marker_end_col)
           } else {
-            pending_marker_end_col + 1
+            marker_end_col + 1
           }
           pos = probe + 2
           state = AfterListMarker
@@ -724,10 +662,10 @@ fn lex_line_start_chunk(
         } else if is_eol(after_marker) {
           emit_padding()
           emit.token(ListMarker, len=1)
-          pending_marker_end_col = probe_col + 1
-          has_pending_list = true
-          finalize_pending_list(pending_marker_end_col, true)
-          col = pending_marker_end_col
+          let marker_end_col = probe_col + 1
+          tracker.start_list_marker(marker_end_col)
+          tracker.finalize_pending_list(marker_end_col, quote_content_col, true)
+          col = marker_end_col
           pos = probe + 1
           state = AfterListMarker
           break
@@ -751,12 +689,12 @@ fn lex_line_start_chunk(
               let marker_len = digits + 2
               emit_padding()
               emit.token(OrderedListMarker(marker), len=marker_len)
-              pending_marker_end_col = probe_col + digits + 1
-              has_pending_list = true
+              let marker_end_col = probe_col + digits + 1
+              tracker.start_list_marker(marker_end_col)
               col = if after_delim == '\t' {
-                @line_metrics.next_tab_stop(pending_marker_end_col)
+                @line_metrics.next_tab_stop(marker_end_col)
               } else {
-                pending_marker_end_col + 1
+                marker_end_col + 1
               }
               pos = probe + marker_len
               state = AfterListMarker
@@ -770,10 +708,12 @@ fn lex_line_start_chunk(
             Some(marker) => {
               emit_padding()
               emit.token(OrderedListMarker(marker), len=digits + 1)
-              pending_marker_end_col = probe_col + digits + 1
-              has_pending_list = true
-              finalize_pending_list(pending_marker_end_col, true)
-              col = pending_marker_end_col
+              let marker_end_col = probe_col + digits + 1
+              tracker.start_list_marker(marker_end_col)
+              tracker.finalize_pending_list(
+                marker_end_col, quote_content_col, true,
+              )
+              col = marker_end_col
               pos = delim_pos + 1
               state = AfterListMarker
               break
@@ -799,40 +739,7 @@ fn lex_line_start_chunk(
         break
       }
       '>' => {
-        let marker_indent = probe_col - quote_content_col
-        let req = if owned_indent > 0 {
-          owned_indent
-        } else if marker_indent > 0 &&
-          matching_old &&
-          depth < prev_levels.length() {
-          find_owned_list_indent(prev_levels[depth].list_indents, marker_indent)
-        } else {
-          0
-        }
-        // Commit the current depth's list context before entering depth + 1.
-        let level_lists = if !depth_list_indents.is_empty() {
-          ReadOnlyArray::from_array(depth_list_indents)
-        } else if marker_indent > 0 &&
-          matching_old &&
-          depth < prev_levels.length() {
-          prev_levels[depth].list_indents
-        } else {
-          empty_indents
-        }
-        committed_levels.push({
-          quote_indent: current_quote_indent,
-          list_indents: level_lists,
-        })
-        depth_list_indents.clear()
-        quote_indents.push(req)
-        matching_old = matching_old &&
-          depth + 1 < prev_levels.length() &&
-          marker_indent >= prev_levels[depth + 1].quote_indent &&
-          marker_indent <= prev_levels[depth + 1].quote_indent + 3
-        current_quote_indent = req
-        depth += 1
-        owned_indent = 0
-        had_indent_at_depth = false
+        tracker.enter_quote(probe_col - quote_content_col)
 
         let pad = cur.at(probe + 1)
         let len = if is_space_or_tab(pad) { 2 } else { 1 }
@@ -861,8 +768,8 @@ fn lex_line_start_chunk(
             probe_col,
             fence,
             quoted,
-            quote_indents,
-            finalize_next_levels(false),
+            tracker.quote_indents_array(),
+            tracker.finalize_next_levels(false),
             emit_padding,
             emit,
           ) {
@@ -884,6 +791,7 @@ fn lex_line_start_chunk(
               line_end,
               cached_line,
               kind,
+              tracker.finalize_next_levels(false),
               emit,
               defer_type6_body=true,
             )
@@ -895,6 +803,7 @@ fn lex_line_start_chunk(
               line_end,
               cached_line,
               kind,
+              tracker.finalize_next_levels(false),
               emit,
               defer_type6_body=quoted,
             )
@@ -914,10 +823,10 @@ fn lex_line_start_chunk(
       }
     }
     return line_start_mode(
-      finalize_next_levels(state is (AtLineStart | AfterBlockQuote)),
+      tracker.finalize_next_levels(state is (AtLineStart | AfterBlockQuote)),
     )
   }
-  let next_levels = finalize_next_levels(false)
+  let next_levels = tracker.finalize_next_levels(false)
   // Emit inline tokens until we have passed `cur.max_read()`, so the
   // subsequent `Inline` step boundary is guaranteed not to have been read by
   // any prefix decision.
@@ -1066,6 +975,8 @@ fn lex_quoted_code_block_chunk(
 ///|
 fn lex_html_block_raw_chunk(
   cur : @loom.LexCursor,
+  outer_levels : ReadOnlyArray[ListContextLevel],
+  mode : MarkdownLexMode,
   emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
   let (non_ws, _) = cursor_leading_indent(cur, 0, 0)
@@ -1074,13 +985,13 @@ fn lex_html_block_raw_chunk(
     if break_end > 0 {
       emit.token(BlankLine, len=break_end)
     }
-    LineStart
+    line_start_mode(outer_levels)
   } else {
     let line_end = cursor_line_end(cur, non_ws)
     let break_end = cursor_break_end(cur, line_end)
     emit.token(HtmlText(cursor_detach_text(cur, 0, line_end)), len=line_end)
     emit_newline_if_present(emit, line_end, break_end)
-    HtmlBlockRaw
+    mode
   }
 }
 
@@ -1088,6 +999,8 @@ fn lex_html_block_raw_chunk(
 fn lex_html_block_until_chunk(
   cur : @loom.LexCursor,
   delimiter : String,
+  outer_levels : ReadOnlyArray[ListContextLevel],
+  mode : MarkdownLexMode,
   emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
   let line_end = cursor_line_end(cur, 0)
@@ -1102,9 +1015,13 @@ fn lex_html_block_until_chunk(
   }
   emit_newline_if_present(emit, line_end, break_end)
   if closes {
-    LineStart
+    if is_space_or_tab(cur.at(0)) {
+      line_start_mode(outer_levels)
+    } else {
+      LineStart
+    }
   } else {
-    HtmlBlockUntil(delimiter)
+    mode
   }
 }
 
@@ -1138,9 +1055,10 @@ fn lex_chunk(
         cur, fence_len, fence_char, opening_indent, mode, quote_indents, outer_levels,
         emit,
       )
-    HtmlBlockRaw => lex_html_block_raw_chunk(cur, emit)
-    HtmlBlockUntil(delimiter) =>
-      lex_html_block_until_chunk(cur, delimiter, emit)
+    HtmlBlockRaw(outer_levels~) =>
+      lex_html_block_raw_chunk(cur, outer_levels, mode, emit)
+    HtmlBlockUntil(delimiter~, outer_levels~) =>
+      lex_html_block_until_chunk(cur, delimiter, outer_levels, mode, emit)
   }
 }
 

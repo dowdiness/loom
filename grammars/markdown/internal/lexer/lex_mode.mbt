@@ -29,6 +29,9 @@ priv enum MarkdownLexMode {
     quote_indents~ : ReadOnlyArray[Int32],
     outer_levels~ : ReadOnlyArray[ListContextLevel],
   )
-  HtmlBlockRaw
-  HtmlBlockUntil(String)
+  HtmlBlockRaw(outer_levels~ : ReadOnlyArray[ListContextLevel])
+  HtmlBlockUntil(
+    delimiter~ : String,
+    outer_levels~ : ReadOnlyArray[ListContextLevel],
+  )
 }
