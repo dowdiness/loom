@@ -1,5 +1,10 @@
-import { type Action, type Diagnostic as CM6Diagnostic, linter } from "@codemirror/lint";
-import type { Extension } from "@codemirror/state";
+import {
+  type Action,
+  type Diagnostic as CM6Diagnostic,
+  forceLinting,
+  linter,
+} from "@codemirror/lint";
+import type { Extension, Text } from "@codemirror/state";
 import type { LoomLanguageHandle } from "./codemirror.js";
 import { LoomBridgeError, type LoomDiagnostic } from "./protocol.js";
 
@@ -24,22 +29,31 @@ export interface LoomLinterOptions {
 
 function mapFixesToActions(
   diag: LoomDiagnostic,
-  docLength: number,
+  doc: Text,
 ): Action[] | undefined {
   if (!diag.fixes || diag.fixes.length === 0) return undefined;
   const actions: Action[] = [];
   for (const fix of diag.fixes) {
     for (const edit of fix.edits) {
-      if (edit.from > edit.to || edit.to > docLength) {
+      if (edit.from > edit.to || edit.to > doc.length) {
         throw new LoomBridgeError(
           "INVALID_DIAGNOSTIC_SPAN",
-          `DiagnosticFix "${fix.title}" edit [${edit.from}, ${edit.to}] is out of bounds for document length ${docLength}`,
+          `DiagnosticFix "${fix.title}" edit [${edit.from}, ${edit.to}] is out of bounds for document length ${doc.length}`,
         );
       }
     }
     actions.push({
       name: fix.title,
       apply(view) {
+        // Guard against stale quick-fixes: CodeMirror maps diagnostic spans
+        // across edits, but a multi-edit DiagnosticFix's absolute offsets are
+        // only valid for the exact immutable `Text` snapshot it was created on.
+        if (view.state.doc !== doc) {
+          if (typeof view.plugin === "function") {
+            forceLinting(view);
+          }
+          return;
+        }
         view.dispatch({
           changes: fix.edits.map((e) => ({
             from: e.from,
@@ -56,12 +70,13 @@ function mapFixesToActions(
 /**
  * Convert Loom diagnostics into CodeMirror 6 `@codemirror/lint` diagnostics.
  *
- * Strictly validates UTF-16 span bounds and refuses to silently fabricate
- * `(0, 0)` spans for unlocated diagnostics.
+ * Strictly validates UTF-16 span bounds against `doc`, captures `doc` so
+ * `DiagnosticFix` actions refuse to apply stale offsets after subsequent edits,
+ * and refuses to silently fabricate `(0, 0)` spans for unlocated diagnostics.
  */
 export function mapDiagnosticsToCM6(
   diagnostics: readonly LoomDiagnostic[],
-  docLength: number,
+  doc: Text,
   options: Pick<LoomLinterOptions, "onUnlocated"> = {},
 ): CM6Diagnostic[] {
   const onUnlocated = options.onUnlocated ?? "throw";
@@ -82,14 +97,14 @@ export function mapDiagnosticsToCM6(
     }
 
     const { from, to } = diag.span;
-    if (from > to || to > docLength) {
+    if (from > to || to > doc.length) {
       throw new LoomBridgeError(
         "INVALID_DIAGNOSTIC_SPAN",
-        `Diagnostic "${diag.message}" span [${from}, ${to}] is out of bounds for document length ${docLength}`,
+        `Diagnostic "${diag.message}" span [${from}, ${to}] is out of bounds for document length ${doc.length}`,
       );
     }
 
-    const actions = mapFixesToActions(diag, docLength);
+    const actions = mapFixesToActions(diag, doc);
     result.push({
       from,
       to,
@@ -115,7 +130,7 @@ export function createLoomLinter(
     (view) =>
       mapDiagnosticsToCM6(
         handle.diagnostics(view.state),
-        view.state.doc.length,
+        view.state.doc,
         options,
       ),
     options.delay !== undefined ? { delay: options.delay } : undefined,

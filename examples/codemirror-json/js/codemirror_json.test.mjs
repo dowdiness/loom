@@ -6,7 +6,8 @@ import {
   syntaxTree,
   syntaxTreeAvailable,
 } from "@codemirror/language";
-import { Compartment, EditorState } from "@codemirror/state";
+import { forEachDiagnostic, setDiagnostics } from "@codemirror/lint";
+import { Compartment, EditorState, Text } from "@codemirror/state";
 import { classHighlighter, highlightTree } from "@lezer/highlight";
 import {
   FlatTreeCursor,
@@ -32,6 +33,19 @@ function collectAncestors(tree, pos, side = -1) {
     node = node.parent;
   }
   return names;
+}
+
+function hasErrorNode(tree) {
+  let found = false;
+  tree.iterate({
+    enter(node) {
+      if (node.type.isError) {
+        found = true;
+        return false;
+      }
+    },
+  });
+  return found;
 }
 
 test("initial parse builds full Lezer syntaxTree with exact UTF-16 spans", () => {
@@ -89,6 +103,26 @@ test("incremental edits reuse CST nodes and support multi-cursor edits", () => {
 
   assert.equal(syntaxTree(state).length, state.doc.length);
   assert.deepEqual(jsonLang.diagnostics(state), []);
+});
+
+test("incremental lexer lookahead edits (tru -> true, 1e+ -> 1e+2) recover cleanly", () => {
+  const jsonLang = createJsonLoomLanguage();
+
+  // tru -> true
+  let s1 = EditorState.create({ doc: "tru", extensions: [jsonLang.support] });
+  assert.ok(jsonLang.diagnostics(s1).length > 0);
+  s1 = s1.update({ changes: { from: 3, to: 3, insert: "e" } }).state;
+  assert.equal(s1.doc.toString(), "true");
+  assert.equal(syntaxTree(s1).length, 4);
+  assert.deepEqual(jsonLang.diagnostics(s1), []);
+
+  // 1e+ -> 1e+2
+  let s2 = EditorState.create({ doc: "1e+", extensions: [jsonLang.support] });
+  assert.ok(jsonLang.diagnostics(s2).length > 0);
+  s2 = s2.update({ changes: { from: 3, to: 3, insert: "2" } }).state;
+  assert.equal(s2.doc.toString(), "1e+2");
+  assert.equal(syntaxTree(s2).length, 4);
+  assert.deepEqual(jsonLang.diagnostics(s2), []);
 });
 
 test("EditorState branching, Undo, and Compartment reconfigure stay strictly consistent", () => {
@@ -195,7 +229,7 @@ test("bracketMatching and foldable work via TreeExportSpec metadata", () => {
   });
 });
 
-test("UTF-16 emoji, ZWJ sequences, and CJK offsets remain exact across edits", () => {
+test("UTF-16 emoji, ZWJ sequences, CJK, and surrogate-pair half edits remain exact", () => {
   const jsonLang = createJsonLoomLanguage();
   const doc = '{"emoji": "😀", "zwj": "👨‍👩‍👧‍👦", "jp": "日本語", "n": 7}';
   let state = EditorState.create({ doc, extensions: [jsonLang.support] });
@@ -210,6 +244,23 @@ test("UTF-16 emoji, ZWJ sequences, and CJK offsets remain exact across edits", (
   assert.equal(syntaxTree(state).length, state.doc.length);
   assert.equal(syntaxTree(state).resolveInner(numPos, 1).name, "NumberToken");
   assert.deepEqual(jsonLang.diagnostics(state), []);
+
+  // Surrogate-pair half-replacement: "😀" -> "😁" by replacing only the low surrogate
+  let emojiState = EditorState.create({ doc: '"😀"', extensions: [jsonLang.support] });
+  emojiState = emojiState.update({
+    changes: { from: 2, to: 3, insert: "😁"[1] },
+  }).state;
+  assert.equal(emojiState.doc.toString(), '"😁"');
+  assert.equal(syntaxTree(emojiState).length, emojiState.doc.length);
+  assert.deepEqual(jsonLang.diagnostics(emojiState), []);
+
+  // Subsequent normal incremental edit after surrogate-boundary fallback still works
+  emojiState = emojiState.update({
+    changes: { from: 3, to: 3, insert: "!" },
+  }).state;
+  assert.equal(emojiState.doc.toString(), '"😁!"');
+  assert.equal(syntaxTree(emojiState).length, emojiState.doc.length);
+  assert.deepEqual(jsonLang.diagnostics(emojiState), []);
 });
 
 test("empty document produces length-0 RootNode and explicit diagnostic", () => {
@@ -259,7 +310,7 @@ test("large document (>3000 chars InitViewport) keeps syntaxTreeAvailable() === 
   assert.equal(syntaxTreeAvailable(state, doc.length), true);
 });
 
-test("linter maps real diagnostics, DiagnosticFix actions, and refuses silent (0,0) spans", () => {
+test("linter maps real diagnostics, rejects stale DiagnosticFix actions, and refuses silent (0,0) spans", () => {
   const jsonLang = createJsonLoomLanguage();
   const invalidDoc = '{"a": @}';
   const state = EditorState.create({
@@ -269,7 +320,7 @@ test("linter maps real diagnostics, DiagnosticFix actions, and refuses silent (0
 
   const cm6Diags = mapDiagnosticsToCM6(
     jsonLang.diagnostics(state),
-    state.doc.length,
+    state.doc,
   );
   assert.ok(cm6Diags.length > 0);
   assert.equal(cm6Diags[0].severity, "error");
@@ -279,50 +330,98 @@ test("linter maps real diagnostics, DiagnosticFix actions, and refuses silent (0
   const unlocated = [
     { severity: "warning", message: "Document-level warning" },
   ];
+  const sampleDoc = Text.of(["0123456789"]);
   assert.throws(
-    () => mapDiagnosticsToCM6(unlocated, 10),
+    () => mapDiagnosticsToCM6(unlocated, sampleDoc),
     (err) => err instanceof LoomBridgeError && err.code === "UNLOCATED_DIAGNOSTIC",
   );
   assert.deepEqual(
-    mapDiagnosticsToCM6(unlocated, 10, { onUnlocated: "skip" }),
+    mapDiagnosticsToCM6(unlocated, sampleDoc, { onUnlocated: "skip" }),
     [],
   );
   const captured = [];
   assert.deepEqual(
-    mapDiagnosticsToCM6(unlocated, 10, {
+    mapDiagnosticsToCM6(unlocated, sampleDoc, {
       onUnlocated: (d) => captured.push(d.message),
     }),
     [],
   );
   assert.deepEqual(captured, ["Document-level warning"]);
 
-  // DiagnosticFix -> CM6 Action[]
+  // DiagnosticFix -> CM6 Action[] applies cleanly on the exact originating doc
+  let s0 = EditorState.create({
+    doc: "[0, x]",
+    extensions: [jsonLang.support, createLoomLinter(jsonLang)],
+  });
   const withFix = [
     {
       source: "json(E001)",
       severity: "error",
-      message: "Unexpected token",
-      span: { from: 6, to: 7 },
+      message: "Replace x with 1",
+      span: { from: 4, to: 5 },
       fixes: [
         {
-          title: "Replace with null",
-          edits: [{ from: 6, to: 7, replacement: "null" }],
+          title: "Replace with 1",
+          edits: [{ from: 4, to: 5, replacement: "1" }],
         },
       ],
     },
   ];
-  const mapped = mapDiagnosticsToCM6(withFix, invalidDoc.length);
+  const mapped = mapDiagnosticsToCM6(withFix, s0.doc);
   assert.equal(mapped.length, 1);
   assert.equal(mapped[0].source, "json(E001)");
   assert.equal(mapped[0].actions?.length, 1);
-  let dispatched = null;
-  mapped[0].actions[0].apply({ dispatch: (tr) => (dispatched = tr) }, 6, 7);
-  assert.deepEqual(dispatched, {
-    changes: [{ from: 6, to: 7, insert: "null" }],
-  });
+
+  // Attach diagnostics via real CM6 setDiagnostics
+  s0 = s0.update(setDiagnostics(s0, mapped)).state;
+
+  // Fresh application on unchanged doc succeeds
+  let freshResult = null;
+  mapped[0].actions[0].apply(
+    {
+      state: s0,
+      dispatch: (spec) => {
+        freshResult = s0.update(spec).state.doc.toString();
+      },
+    },
+    4,
+    5,
+  );
+  assert.equal(freshResult, "[0, 1]");
+
+  // Stale application after inserting two leading spaces must NOT overwrite ','
+  const s1 = s0.update({ changes: { from: 0, to: 0, insert: "  " } }).state;
+  assert.equal(s1.doc.toString(), "  [0, x]");
+
+  const moved = [];
+  forEachDiagnostic(s1, (d, from, to) => moved.push({ d, from, to }));
+  assert.equal(moved.length, 1);
+  assert.equal(moved[0].from, 6);
+  assert.equal(moved[0].to, 7);
+
+  let staleDispatched = false;
+  let forceCalled = false;
+  moved[0].d.actions[0].apply(
+    {
+      state: s1,
+      dispatch: () => {
+        staleDispatched = true;
+      },
+      plugin: () => ({
+        force: () => {
+          forceCalled = true;
+        },
+      }),
+    },
+    moved[0].from,
+    moved[0].to,
+  );
+  assert.equal(staleDispatched, false, "stale DiagnosticFix must not dispatch edits");
+  assert.equal(forceCalled, true, "stale DiagnosticFix should trigger forceLinting");
+  assert.equal(s1.doc.toString(), "  [0, x]");
 });
 
-test("strict validation, Int32Array FlatTreeCursor immutability, and standalone LoomLezerParser", () => {
+test("strict validation, Int32Array FlatTreeCursor immutability, and LoomLezerParser range contract", () => {
   // Malformed specs fail loud
   const badSpecs = [
     "{not-json",
@@ -377,7 +476,7 @@ test("strict validation, Int32Array FlatTreeCursor immutability, and standalone 
     (err) => err instanceof LoomBridgeError && err.code === "UNKNOWN_TOP_ID",
   );
 
-  // Standalone LoomLezerParser
+  // Standalone LoomLezerParser: full document
   const standalone = new LoomLezerParser(nodeSet, (src) => {
     const s = createJsonLoomSession(src);
     return s.exportTree();
@@ -385,6 +484,30 @@ test("strict validation, Int32Array FlatTreeCursor immutability, and standalone 
   const standaloneTree = standalone.parse('{"a": 1}');
   assert.equal(standaloneTree.type.name, "RootNode");
   assert.equal(standaloneTree.length, 8);
+  assert.equal(hasErrorNode(standaloneTree), false);
+
+  // Standalone LoomLezerParser: single sub-range (e.g. parseMixed embedded region)
+  const rangedTree = standalone.parse("xx[1]yy", [], [{ from: 2, to: 5 }]);
+  assert.equal(rangedTree.type.name, "RootNode");
+  assert.equal(rangedTree.length, 3);
+  assert.equal(hasErrorNode(rangedTree), false);
+  assert.equal(rangedTree.resolveInner(1, 1).name, "NumberToken");
+
+  // Standalone LoomLezerParser: discontinuous multi-range fails loudly
+  assert.throws(
+    () =>
+      standalone.parse("xx[1]yy[2]zz", [], [
+        { from: 2, to: 5 },
+        { from: 7, to: 10 },
+      ]),
+    (err) => err instanceof LoomBridgeError && err.code === "UNSUPPORTED_PARSE_RANGES",
+  );
+
+  // Standalone LoomLezerParser: out-of-bounds range fails loudly
+  assert.throws(
+    () => standalone.parse("[1]", [], [{ from: 0, to: 99 }]),
+    (err) => err instanceof LoomBridgeError && err.code === "UNSUPPORTED_PARSE_RANGES",
+  );
 
   // Calling CM6 synced parser outside CM6 fails loudly
   const jsonLang = createJsonLoomLanguage();

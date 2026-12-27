@@ -7,7 +7,8 @@ export type LoomBridgeErrorCode =
   | "INVALID_DIAGNOSTIC_SPAN"
   | "MISSING_PARSE_CONTEXT"
   | "MISSING_SYNC_STATE"
-  | "STALE_SYNC_STATE";
+  | "STALE_SYNC_STATE"
+  | "UNSUPPORTED_PARSE_RANGES";
 
 /**
  * Explicit error raised by `@dowdiness/loom-codemirror` when a protocol

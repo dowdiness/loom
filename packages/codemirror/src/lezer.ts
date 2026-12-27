@@ -329,7 +329,12 @@ export function buildTreeFromFlatSlice(slice: FlatTreeSlice, nodeSet: NodeSet): 
  * Standalone `@lezer/common` `Parser` backed by a stateless `parseOnce` function.
  *
  * Useful for non-CodeMirror `@lezer/common` consumers (e.g. headless tree
- * inspection, highlighting via `highlightTree`, or tests).
+ * inspection, highlighting via `highlightTree`, single-range `parseMixed`
+ * embedding, or tests).
+ *
+ * Honors single-range `ranges` (`[{ from, to }]`) per `@lezer/common`'s
+ * `Parser.startParse` contract and throws `LoomBridgeError("UNSUPPORTED_PARSE_RANGES")`
+ * on multi-range discontinuous inputs.
  */
 export class LoomLezerParser extends Parser {
   readonly nodeSet: NodeSet;
@@ -344,16 +349,36 @@ export class LoomLezerParser extends Parser {
   override createParse(
     input: Input,
     _fragments: readonly TreeFragment[],
-    _ranges: readonly { from: number; to: number }[],
+    ranges: readonly { from: number; to: number }[],
   ): PartialParse {
-    const source = input.read(0, input.length);
+    if (ranges.length > 1) {
+      throw new LoomBridgeError(
+        "UNSUPPORTED_PARSE_RANGES",
+        `LoomLezerParser does not support multi-range discontinuous parsing (received ${ranges.length} ranges)`,
+      );
+    }
+    const range = ranges.length === 1 ? ranges[0]! : { from: 0, to: 0 };
+    if (
+      !Number.isInteger(range.from) ||
+      !Number.isInteger(range.to) ||
+      range.from < 0 ||
+      range.from > range.to ||
+      range.to > input.length
+    ) {
+      throw new LoomBridgeError(
+        "UNSUPPORTED_PARSE_RANGES",
+        `Invalid parse range [${range.from}, ${range.to}] for input length ${input.length}`,
+      );
+    }
+
+    const source = input.read(range.from, range.to);
     const tree = buildTreeFromFlatSlice(this.parseSource(source), this.nodeSet);
     return {
-      parsedPos: tree.length,
+      parsedPos: range.to,
       stoppedAt: null,
       stopAt() {
-        // Full-document synchronous parse: leaving stoppedAt as null ensures
-        // callers never mistake the complete tree for a viewport-truncated one.
+        // Complete synchronous parse: leaving stoppedAt as null ensures
+        // callers never mistake the finished tree for a viewport-truncated one.
       },
       advance() {
         return tree;
