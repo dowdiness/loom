@@ -2,7 +2,10 @@
 let empty_list_levels : ReadOnlyArray[ListContextLevel] = []
 
 ///|
-let empty_indents : ReadOnlyArray[Int32] = []
+let empty_list_indents : ReadOnlyArray[ListIndent] = []
+
+///|
+let empty_quote_indents : ReadOnlyArray[Int32] = []
 
 ///|
 fn line_start_mode(levels : ReadOnlyArray[ListContextLevel]) -> MarkdownLexMode {
@@ -24,16 +27,86 @@ fn inline_mode(levels : ReadOnlyArray[ListContextLevel]) -> MarkdownLexMode {
 
 ///|
 fn find_owned_list_indent(
-  list_indents : ReadOnlyArray[Int32],
+  list_indents : ReadOnlyArray[ListIndent],
   marker_indent : Int32,
 ) -> Int32 {
   let mut owned = 0
-  for required in list_indents {
-    if required <= marker_indent && marker_indent < required + 4 {
-      owned = required
+  for entry in list_indents {
+    if entry.required <= marker_indent && marker_indent < entry.required + 4 {
+      owned = entry.required
     }
   }
   owned
+}
+
+///|
+/// On a blank line, empty list items close (CommonMark 5.2: a list item can
+/// begin with at most one blank line), while non-empty list items persist.
+fn filter_list_indents_for_blank(
+  list_indents : ReadOnlyArray[ListIndent],
+) -> ReadOnlyArray[ListIndent] {
+  let mut has_empty = false
+  for entry in list_indents {
+    if entry.is_empty {
+      has_empty = true
+      break
+    }
+  }
+  if !has_empty {
+    return list_indents
+  }
+  let kept : Array[ListIndent] = []
+  for entry in list_indents {
+    if !entry.is_empty {
+      kept.push(entry)
+    }
+  }
+  if kept.is_empty() {
+    empty_list_indents
+  } else {
+    ReadOnlyArray::from_array(kept)
+  }
+}
+
+///|
+/// On a non-blank line with leading `indent`, any list item with
+/// `required <= indent` receives content (so `is_empty` becomes `false`).
+/// Deeper list items survive only as lazy paragraph continuations when
+/// `allow_lazy` is true and the item is already non-empty.
+fn filter_list_indents_for_content(
+  list_indents : ReadOnlyArray[ListIndent],
+  indent : Int32,
+  allow_lazy~ : Bool,
+) -> ReadOnlyArray[ListIndent] {
+  let mut unchanged = true
+  for entry in list_indents {
+    let keep_strict = entry.required <= indent
+    if keep_strict {
+      if entry.is_empty {
+        unchanged = false
+        break
+      }
+    } else if !(allow_lazy && !entry.is_empty) {
+      unchanged = false
+      break
+    }
+  }
+  if unchanged {
+    return list_indents
+  }
+  let kept : Array[ListIndent] = []
+  for entry in list_indents {
+    if entry.required <= indent {
+      kept.push({ required: entry.required, is_empty: false, })
+    } else if allow_lazy && !entry.is_empty {
+      kept.push(entry)
+    }
+  }
+  if kept.is_empty() {
+    empty_list_indents
+  } else {
+    ReadOnlyArray::from_array(kept)
+  }
 }
 
 ///|
@@ -52,6 +125,89 @@ fn trim_list_levels(
 }
 
 ///|
+/// Update `outer_levels` across a verbatim/raw block line (`HtmlBlockRaw`,
+/// `HtmlBlockUntil`, `CodeBlock`, `QuotedCodeBlock`) where list ownership
+/// cannot continue lazily. Returns `outer_levels` unchanged (0 allocations)
+/// whenever all outer levels still hold.
+fn prune_outer_levels_for_raw_line(
+  cur : @loom.LexCursor,
+  outer_levels : ReadOnlyArray[ListContextLevel],
+) -> ReadOnlyArray[ListContextLevel] {
+  if outer_levels.is_empty() {
+    return empty_list_levels
+  }
+  let mut pos : Int32 = 0
+  let mut col : Int32 = 0
+  let mut content_col : Int32 = 0
+  let mut updated : Array[ListContextLevel]? = None
+  for d = 0; d < outer_levels.length(); d = d + 1 {
+    let (non_ws, indent_col) = cursor_leading_indent(cur, pos, col)
+    let indent = indent_col - content_col
+    let prev_level = outer_levels[d]
+    let at_eol = is_eol(cur.at(non_ws))
+    let next_indents = if at_eol {
+      filter_list_indents_for_blank(prev_level.list_indents)
+    } else {
+      filter_list_indents_for_content(
+        prev_level.list_indents,
+        indent,
+        allow_lazy=false,
+      )
+    }
+    let can_descend = !at_eol &&
+      d + 1 < outer_levels.length() &&
+      cur.at(non_ws) == '>' &&
+      indent >= outer_levels[d + 1].quote_indent &&
+      indent <= outer_levels[d + 1].quote_indent + 3
+    let level_changed = next_indents != prev_level.list_indents
+    let stops_early = !can_descend && d + 1 < outer_levels.length()
+    if level_changed || stops_early {
+      match updated {
+        None => {
+          let arr : Array[ListContextLevel] = []
+          for j = 0; j < d; j = j + 1 {
+            arr.push(outer_levels[j])
+          }
+          arr.push({
+            quote_indent: prev_level.quote_indent,
+            list_indents: next_indents,
+          })
+          updated = Some(arr)
+        }
+        Some(arr) =>
+          arr.push({
+            quote_indent: prev_level.quote_indent,
+            list_indents: next_indents,
+          })
+      }
+    } else if updated is Some(arr) {
+      arr.push(prev_level)
+    }
+    if !can_descend {
+      break
+    }
+    pos = non_ws + 1
+    let after_gt_col = indent_col + 1
+    content_col = after_gt_col
+    col = after_gt_col
+    let pad = cur.at(pos)
+    if pad == ' ' {
+      pos += 1
+      content_col += 1
+      col += 1
+    } else if pad == '\t' {
+      pos += 1
+      content_col += 1
+      col = @line_metrics.next_tab_stop(after_gt_col)
+    }
+  }
+  match updated {
+    None => outer_levels
+    Some(arr) => trim_list_levels(arr)
+  }
+}
+
+///|
 /// Forward quote/list indentation context tracker for a single `LineStart` chunk.
 /// Internal arrays are allocated lazily so ordinary lines without list or
 /// blockquote markers perform zero heap allocations.
@@ -60,13 +216,13 @@ priv struct LineListTracker {
   mut depth : Int32
   mut matching_old : Bool
   mut current_quote_indent : Int32
-  mut had_indent_at_depth : Bool
+  mut indent_at_depth : Int32
   mut any_list_on_line : Bool
   mut has_pending_list : Bool
   mut pending_marker_end_col : Int32
   mut owned_indent : Int32
   mut quote_indents : Array[Int32]?
-  mut depth_list_indents : Array[Int32]?
+  mut depth_list_indents : Array[ListIndent]?
   mut committed_levels : Array[ListContextLevel]?
 }
 
@@ -79,7 +235,7 @@ fn LineListTracker::LineListTracker(
     depth: 0,
     matching_old: !prev_levels.is_empty(),
     current_quote_indent: 0,
-    had_indent_at_depth: false,
+    indent_at_depth: 0,
     any_list_on_line: false,
     has_pending_list: false,
     pending_marker_end_col: 0,
@@ -93,8 +249,27 @@ fn LineListTracker::LineListTracker(
 ///|
 fn LineListTracker::start_list_marker(
   self : LineListTracker,
+  marker_indent : Int32,
   marker_end_col : Int32,
 ) -> Unit {
+  let no_lists_yet = match self.depth_list_indents {
+    Some(arr) => arr.is_empty()
+    None => true
+  }
+  if no_lists_yet &&
+    marker_indent > 0 &&
+    self.matching_old &&
+    self.depth < self.prev_levels.length() {
+    for entry in self.prev_levels[self.depth].list_indents {
+      if entry.required <= marker_indent {
+        let kept : ListIndent = { required: entry.required, is_empty: false, }
+        match self.depth_list_indents {
+          Some(arr) => arr.push(kept)
+          None => self.depth_list_indents = Some([kept])
+        }
+      }
+    }
+  }
   self.pending_marker_end_col = marker_end_col
   self.has_pending_list = true
 }
@@ -120,9 +295,10 @@ fn LineListTracker::finalize_pending_list(
     }
   }
   let required = content_indent - quote_content_col
+  let entry : ListIndent = { required, is_empty: at_eol, }
   match self.depth_list_indents {
-    Some(arr) => arr.push(required)
-    None => self.depth_list_indents = Some([required])
+    Some(arr) => arr.push(entry)
+    None => self.depth_list_indents = Some([entry])
   }
   self.owned_indent = required
   self.any_list_on_line = true
@@ -156,9 +332,13 @@ fn LineListTracker::enter_quote(
       if marker_indent > 0 &&
         self.matching_old &&
         self.depth < self.prev_levels.length() {
-        self.prev_levels[self.depth].list_indents
+        filter_list_indents_for_content(
+          self.prev_levels[self.depth].list_indents,
+          marker_indent,
+          allow_lazy=false,
+        )
       } else {
-        empty_indents
+        empty_list_indents
       }
   }
   let level : ListContextLevel = {
@@ -180,7 +360,7 @@ fn LineListTracker::enter_quote(
   self.current_quote_indent = req
   self.depth += 1
   self.owned_indent = 0
-  self.had_indent_at_depth = false
+  self.indent_at_depth = 0
 }
 
 ///|
@@ -189,7 +369,7 @@ fn LineListTracker::quote_indents_array(
 ) -> ReadOnlyArray[Int32] {
   match self.quote_indents {
     Some(arr) => ReadOnlyArray::from_array(arr)
-    None => empty_indents
+    None => empty_quote_indents
   }
 }
 
@@ -197,41 +377,54 @@ fn LineListTracker::quote_indents_array(
 fn LineListTracker::finalize_next_levels(
   self : LineListTracker,
   is_blank_at_depth : Bool,
+  allow_lazy~ : Bool = true,
 ) -> ReadOnlyArray[ListContextLevel] {
   if !self.any_list_on_line && self.prev_levels.is_empty() {
     return empty_list_levels
   }
-  if !self.any_list_on_line &&
-    self.matching_old &&
-    (is_blank_at_depth || self.had_indent_at_depth) &&
-    self.depth + 1 == self.prev_levels.length() {
-    return self.prev_levels
-  }
   let last_list_indents = match self.depth_list_indents {
     Some(arr) if !arr.is_empty() => ReadOnlyArray::from_array(arr)
     _ =>
-      if (is_blank_at_depth || self.had_indent_at_depth) &&
-        self.matching_old &&
-        self.depth < self.prev_levels.length() {
-        self.prev_levels[self.depth].list_indents
+      if self.matching_old && self.depth < self.prev_levels.length() {
+        if is_blank_at_depth {
+          filter_list_indents_for_blank(
+            self.prev_levels[self.depth].list_indents,
+          )
+        } else if self.indent_at_depth > 0 {
+          filter_list_indents_for_content(
+            self.prev_levels[self.depth].list_indents,
+            self.indent_at_depth,
+            allow_lazy~,
+          )
+        } else {
+          empty_list_indents
+        }
       } else {
-        empty_indents
+        empty_list_indents
       }
-  }
-  let last : ListContextLevel = {
-    quote_indent: self.current_quote_indent,
-    list_indents: last_list_indents,
   }
   match self.committed_levels {
     Some(arr) => {
-      arr.push(last)
+      arr.push({
+        quote_indent: self.current_quote_indent,
+        list_indents: last_list_indents,
+      })
       trim_list_levels(arr)
     }
     None =>
       if last_list_indents.is_empty() {
         empty_list_levels
+      } else if !self.any_list_on_line &&
+        self.prev_levels.length() == 1 &&
+        last_list_indents == self.prev_levels[0].list_indents {
+        self.prev_levels
       } else {
-        ReadOnlyArray::from_array([last])
+        ReadOnlyArray::from_array([
+          {
+            quote_indent: self.current_quote_indent,
+            list_indents: last_list_indents,
+          },
+        ])
       }
   }
 }

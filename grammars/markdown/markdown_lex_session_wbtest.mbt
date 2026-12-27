@@ -159,3 +159,150 @@ test "incremental: editing list marker before blank-separated quoted fence match
     )
   }
 }
+
+///|
+test "html block ending list ownership before quoted fence" {
+  let source_id = @diagnostic.SourceId("markdown-html-block-list-exit")
+  // HtmlBlockRaw: unindented line `x` exits the outer list item so the
+  // subsequent quoted fence is top-level (not list-owned).
+  let html_raw_source =
+    #|- a
+    #|  <div>
+    #|x
+    #|
+    #|  > ~~~
+    #|> *abc*
+    #|> ~~~
+    #|
+  assert_eq(
+    parse(html_raw_source, source_id~).html(),
+    (
+      #|<ul>
+      #|<li>a
+      #|&lt;div&gt;
+      #|</li>
+      #|</ul>
+      #|<p>x</p>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|
+    ),
+  )
+  // Incremental parity: indenting `x` to `  x` keeps the list item open across
+  // the HTML block and changes ownership of `  > ~~~`.
+  let html_raw_indented =
+    #|- a
+    #|  <div>
+    #|  x
+    #|
+    #|  > ~~~
+    #|> *abc*
+    #|> ~~~
+    #|
+  let x_pos = html_raw_source.find("x").unwrap()
+  let _ = assert_test_edit_matches_full_parse(
+    source_id,
+    "indenting line inside HtmlBlockRaw restores list ownership",
+    html_raw_source,
+    TestEdit::insert(x_pos, 2),
+    html_raw_indented,
+    @cst.language,
+  )
+  // HtmlBlockUntil: unindented `x` inside `<!-- ... -->` drops outer list
+  // ownership even when the closing delimiter line `  -->` is indented.
+  let html_until_source =
+    #|- a
+    #|  <!--
+    #|x
+    #|  -->
+    #|
+    #|  > ~~~
+    #|> *abc*
+    #|> ~~~
+    #|
+  let until_tokens = @lexer.tokenize(html_until_source)
+  assert_true(until_tokens.iter().any(tok => tok.token is CodeText("*abc*")))
+  // CodeBlock: unindented `x` inside a fenced code block also drops outer list
+  // ownership even when the closing fence line is indented.
+  let code_block_source =
+    #|- a
+    #|  ```
+    #|x
+    #|  ```
+    #|
+    #|  > ~~~
+    #|> *abc*
+    #|> ~~~
+    #|
+  let code_tokens = @lexer.tokenize(code_block_source)
+  assert_true(code_tokens.iter().any(tok => tok.token is CodeText("*abc*")))
+}
+
+///|
+test "empty list item followed by blank line does not own subsequent quoted fence" {
+  let source_id = @diagnostic.SourceId("markdown-empty-list-blank-quoted-fence")
+  // Empty list item (`-  \n`) closes on the blank line (CommonMark 5.2),
+  // so `  > ~~~` is a top-level blockquote whose fence continues on `> *abc*`.
+  let empty_with_spaces = "-  \n\n  > ~~~\n> *abc*\n> ~~~\n"
+  assert_eq(
+    parse(empty_with_spaces, source_id~).html(),
+    (
+      #|<ul>
+      #|<li></li>
+      #|</ul>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|
+    ),
+  )
+  let empty_bare = "-\n\n  > ~~~\n> *abc*\n> ~~~\n"
+  assert_eq(
+    parse(empty_bare, source_id~).html(),
+    (
+      #|<ul>
+      #|<li></li>
+      #|</ul>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|
+    ),
+  )
+  // Incremental parity: adding content to the empty list item before the blank
+  // line makes it own `  > ~~~`.
+  let filled_same_line = "- a\n\n  > ~~~\n> *abc*\n> ~~~\n"
+  let _ = assert_test_edit_matches_full_parse(
+    source_id,
+    "filling empty list item before blank line",
+    empty_with_spaces,
+    { start: 2, old_len: 1, new_len: 1, },
+    filled_same_line,
+    @cst.language,
+  )
+  // Contrast: once an empty list item receives indented content before the
+  // blank line, it stays open across the blank line and owns `  > ~~~`.
+  let filled_before_blank = "-\n  foo\n\n  > ~~~\n> *abc*\n> ~~~\n"
+  assert_eq(
+    parse(filled_before_blank, source_id~).html(),
+    (
+      #|<ul>
+      #|<li>
+      #|<p>foo</p>
+      #|<blockquote>
+      #|<pre><code></code></pre>
+      #|</blockquote>
+      #|</li>
+      #|</ul>
+      #|<blockquote>
+      #|<p><em>abc</em></p>
+      #|<pre><code></code></pre>
+      #|</blockquote>
+      #|
+    ),
+  )
+}

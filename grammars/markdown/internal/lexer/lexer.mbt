@@ -553,6 +553,7 @@ fn lex_line_start_chunk(
   let mut col : Int32 = 0
   let mut quote_content_col : Int32 = 0
   let mut state = AtLineStart
+  let mut allow_lazy = true
   let tracker = LineListTracker(prev_levels)
 
   // Memoize the most recent failed thematic-break scan on this line so
@@ -611,7 +612,7 @@ fn lex_line_start_chunk(
         )
         pos = indent_end
         col = indent_col
-        tracker.had_indent_at_depth = col > quote_content_col
+        tracker.indent_at_depth = col - quote_content_col
         continue
       }
       cu
@@ -634,7 +635,9 @@ fn lex_line_start_chunk(
             if break_end > tb_line_end {
               emit.token(BlankLine, len=break_end - tb_line_end)
             }
-            return line_start_mode(tracker.finalize_next_levels(false))
+            return line_start_mode(
+              tracker.finalize_next_levels(false, allow_lazy=false),
+            )
           }
         }
         if next_cu == '_' {
@@ -645,7 +648,10 @@ fn lex_line_start_chunk(
           emit_padding()
           emit.token(ListMarker, len=2)
           let marker_end_col = probe_col + 1
-          tracker.start_list_marker(marker_end_col)
+          tracker.start_list_marker(
+            probe_col - quote_content_col,
+            marker_end_col,
+          )
           col = if after_marker == '\t' {
             @line_metrics.next_tab_stop(marker_end_col)
           } else {
@@ -658,7 +664,10 @@ fn lex_line_start_chunk(
           emit_padding()
           emit.token(ListMarker, len=1)
           let marker_end_col = probe_col + 1
-          tracker.start_list_marker(marker_end_col)
+          tracker.start_list_marker(
+            probe_col - quote_content_col,
+            marker_end_col,
+          )
           tracker.finalize_pending_list(marker_end_col, quote_content_col, true)
           col = marker_end_col
           pos = probe + 1
@@ -685,7 +694,10 @@ fn lex_line_start_chunk(
               emit_padding()
               emit.token(OrderedListMarker(marker), len=marker_len)
               let marker_end_col = probe_col + digits + 1
-              tracker.start_list_marker(marker_end_col)
+              tracker.start_list_marker(
+                probe_col - quote_content_col,
+                marker_end_col,
+              )
               col = if after_delim == '\t' {
                 @line_metrics.next_tab_stop(marker_end_col)
               } else {
@@ -704,7 +716,10 @@ fn lex_line_start_chunk(
               emit_padding()
               emit.token(OrderedListMarker(marker), len=digits + 1)
               let marker_end_col = probe_col + digits + 1
-              tracker.start_list_marker(marker_end_col)
+              tracker.start_list_marker(
+                probe_col - quote_content_col,
+                marker_end_col,
+              )
               tracker.finalize_pending_list(
                 marker_end_col, quote_content_col, true,
               )
@@ -726,10 +741,12 @@ fn lex_line_start_chunk(
           emit_padding()
           emit.token(HeadingMarker(n), len=n + 1)
           pos = probe + n + 1
+          allow_lazy = false
         } else if is_eol(after_hash) {
           emit_padding()
           emit.token(HeadingMarker(n), len=n)
           pos = probe + n
+          allow_lazy = false
         }
         break
       }
@@ -764,7 +781,7 @@ fn lex_line_start_chunk(
             fence,
             quoted,
             tracker.quote_indents_array(),
-            tracker.finalize_next_levels(false),
+            tracker.finalize_next_levels(false, allow_lazy=false),
             emit_padding,
             emit,
           ) {
@@ -786,7 +803,7 @@ fn lex_line_start_chunk(
               line_end,
               cached_line,
               kind,
-              tracker.finalize_next_levels(false),
+              tracker.finalize_next_levels(false, allow_lazy=false),
               emit,
               defer_type6_body=true,
             )
@@ -798,7 +815,7 @@ fn lex_line_start_chunk(
               line_end,
               cached_line,
               kind,
-              tracker.finalize_next_levels(false),
+              tracker.finalize_next_levels(false, allow_lazy=false),
               emit,
               defer_type6_body=quoted,
             )
@@ -821,7 +838,7 @@ fn lex_line_start_chunk(
       tracker.finalize_next_levels(state is (AtLineStart | AfterBlockQuote)),
     )
   }
-  let next_levels = tracker.finalize_next_levels(false)
+  let next_levels = tracker.finalize_next_levels(false, allow_lazy~)
   // Emit inline tokens until we have passed `cur.max_read()`, so the
   // subsequent `Inline` step boundary is guaranteed not to have been read by
   // any prefix decision.
@@ -885,6 +902,44 @@ fn code_fence_close_end(
 }
 
 ///|
+fn update_block_outer_levels(
+  mode : MarkdownLexMode,
+  outer_levels : ReadOnlyArray[ListContextLevel],
+  next_levels : ReadOnlyArray[ListContextLevel],
+) -> MarkdownLexMode {
+  if next_levels == outer_levels {
+    return mode
+  }
+  match mode {
+    CodeBlock(fence_len~, fence_char~, opening_indent~, ..) =>
+      CodeBlock(
+        fence_len~,
+        fence_char~,
+        opening_indent~,
+        outer_levels=next_levels,
+      )
+    QuotedCodeBlock(
+      fence_len~,
+      fence_char~,
+      opening_indent~,
+      quote_indents~,
+      ..
+    ) =>
+      QuotedCodeBlock(
+        fence_len~,
+        fence_char~,
+        opening_indent~,
+        quote_indents~,
+        outer_levels=next_levels,
+      )
+    HtmlBlockRaw(..) => HtmlBlockRaw(outer_levels=next_levels)
+    HtmlBlockUntil(delimiter~, ..) =>
+      HtmlBlockUntil(delimiter~, outer_levels=next_levels)
+    _ => mode
+  }
+}
+
+///|
 fn lex_code_block_body_line(
   cur : @loom.LexCursor,
   pos : Int32,
@@ -895,6 +950,7 @@ fn lex_code_block_body_line(
   mode : MarkdownLexMode,
   emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
+  let next_levels = prune_outer_levels_for_raw_line(cur, outer_levels)
   let max_leading_spaces = code_block_max_leading_spaces(opening_indent)
   let mut fence_start = pos
   let mut leading_spaces = 0
@@ -907,11 +963,7 @@ fn lex_code_block_body_line(
     match code_fence_close_end(cur, fence_start, fence_len, fence_character) {
       Some(fence_end) => {
         emit.token(CodeFenceClose, len=fence_end - pos)
-        return if pos > 0 || leading_spaces > 0 {
-          line_start_mode(outer_levels)
-        } else {
-          LineStart
-        }
+        return line_start_mode(next_levels)
       }
       None => ()
     }
@@ -925,7 +977,7 @@ fn lex_code_block_body_line(
     )
   }
   emit_newline_if_present(emit, line_end, break_end)
-  mode
+  update_block_outer_levels(mode, outer_levels, next_levels)
 }
 
 ///|
@@ -974,19 +1026,20 @@ fn lex_html_block_raw_chunk(
   mode : MarkdownLexMode,
   emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
+  let next_levels = prune_outer_levels_for_raw_line(cur, outer_levels)
   let (non_ws, _) = cursor_leading_indent(cur, 0, 0)
   if is_eol(cur.at(non_ws)) {
     let break_end = cursor_break_end(cur, non_ws)
     if break_end > 0 {
       emit.token(BlankLine, len=break_end)
     }
-    line_start_mode(outer_levels)
+    line_start_mode(next_levels)
   } else {
     let line_end = cursor_line_end(cur, non_ws)
     let break_end = cursor_break_end(cur, line_end)
     emit.token(HtmlText(cursor_detach_text(cur, 0, line_end)), len=line_end)
     emit_newline_if_present(emit, line_end, break_end)
-    mode
+    update_block_outer_levels(mode, outer_levels, next_levels)
   }
 }
 
@@ -998,6 +1051,7 @@ fn lex_html_block_until_chunk(
   mode : MarkdownLexMode,
   emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
+  let next_levels = prune_outer_levels_for_raw_line(cur, outer_levels)
   let line_end = cursor_line_end(cur, 0)
   let break_end = cursor_break_end(cur, line_end)
   let closes = if line_end > 0 {
@@ -1010,13 +1064,9 @@ fn lex_html_block_until_chunk(
   }
   emit_newline_if_present(emit, line_end, break_end)
   if closes {
-    if is_space_or_tab(cur.at(0)) {
-      line_start_mode(outer_levels)
-    } else {
-      LineStart
-    }
+    line_start_mode(next_levels)
   } else {
-    mode
+    update_block_outer_levels(mode, outer_levels, next_levels)
   }
 }
 

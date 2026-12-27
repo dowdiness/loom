@@ -1,12 +1,23 @@
 ///|
 #derive(Eq)
+priv struct ListIndent {
+  /// Required indentation column (relative to the enclosing quote's content
+  /// column) for a subsequent line to belong to this list item.
+  required : Int32
+  /// Whether this list item has not yet seen any non-blank content. An empty
+  /// list item cannot continue across a blank line (CommonMark 5.2).
+  is_empty : Bool
+}
+
+///|
+#derive(Eq)
 priv struct ListContextLevel {
   /// Required indentation before the `>` marker that enters this level
   /// (always 0 at root depth 0).
   quote_indent : Int32
-  /// Active list-item content indents at this quote depth (relative to this
+  /// Active list-item ownership states at this quote depth (relative to this
   /// quote's content column).
-  list_indents : ReadOnlyArray[Int32]
+  list_indents : ReadOnlyArray[ListIndent]
 }
 
 ///|
