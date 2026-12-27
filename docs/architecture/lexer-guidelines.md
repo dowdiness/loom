@@ -28,7 +28,7 @@ pub let lexer : @loom.Lexer[Token] = @loom.Lexer::Stateful(
 
 Incremental convergence assumes a token depends only on its mode and the characters starting at its own offset. When deciding one token requires reading ahead (such as a Markdown line-start rule that inspects the rest of the line), use `StatefulLexer::chunked`:
 
-- `step` currently takes `(StringView, M, LexEmitter[T])` and returns the next `M` (unification with `LexCursor` is tracked in #1115).
+- `step` takes `(LexCursor, M, LexEmitter[T])` and returns the next `M`; `LexCursor` tracks the chunk's lookahead extent automatically.
 - Emit every token covered by that decision in one chunk (`emitter.token`, `emitter.invalid`, `emitter.incomplete`).
 - Interior tokens inside a chunk are never used as resynchronization points.
 - Return `false` from `can_resume(mode)` for modes that depend on outer context so re-lexing restarts only at safe boundaries.

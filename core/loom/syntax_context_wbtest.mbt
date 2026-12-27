@@ -596,27 +596,29 @@ test "property: StatefulLexer::chunked keeps prefix chunk non-resumable and resu
       let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
         StatefulLexer::chunked(
           initial_mode=0,
-          step=fn(view, mode, emit) {
-            step_starts.push(view.start_offset())
-            let data = view.data()
-            let start = view.start_offset()
-            let total = data.length()
+          step=fn(cur, mode, emit) {
+            step_starts.push(cur.base)
             if mode == 0 {
-              let mut pos = start
+              let mut pos = 0
               let mut emitted = 0
-              while pos < total && emitted < 2 {
-                match wbtest_step_word(LexCursor(data, base=pos)) {
-                  Token(tok, len~) => {
-                    emit.token(tok, len~)
-                    pos += len
-                    emitted += 1
-                  }
-                  _ => break
+              while emitted < 2 {
+                let c = cur.at(pos)
+                if c < 0 {
+                  break
                 }
+                if c == ' ' {
+                  emit.token(Space, len=1)
+                  pos += 1
+                } else {
+                  let end = cur.skip_while(pos + 1, ch => ch != ' ')
+                  emit.token(Ident, len=end - pos)
+                  pos = end
+                }
+                emitted += 1
               }
               1
             } else {
-              match wbtest_step_word(LexCursor(view.to_owned())) {
+              match wbtest_step_word(cur) {
                 Token(tok, len~) => emit.token(tok, len~)
                 _ => ()
               }
@@ -933,4 +935,54 @@ test "property: small max_depth incremental edits match full parse" {
     },
     counterexample_context=trace => "src0=\{trace.words.join(" ")}",
   )
+}
+
+///|
+test "StatefulLexer::chunked tracks cursor.max_read lookahead across chunk boundary" {
+  let source_id = @diagnostic.SourceId("chunked-lookahead")
+  let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
+    StatefulLexer::chunked(
+      initial_mode=0,
+      step=fn(cur, mode, emit) {
+        if mode == 0 {
+          // Probe far ahead (offset 5) before emitting only a 2-unit chunk.
+          let far = cur.at(5)
+          let tok : LookaheadTestTok = if far == '!' { Err } else { Ident }
+          emit.token(tok, len=1)
+          if !cur.is_eof(1) {
+            emit.token(Space, len=1)
+          }
+          1
+        } else {
+          let c = cur.at(0)
+          if c < 0 {
+            return 1
+          }
+          emit.token(Ident, len=1)
+          1
+        }
+      },
+      can_resume=fn(_) { true },
+    ),
+  )
+  let session = lexer.open_session()
+  let src0 = "a bcd!"
+  let _ = (session.lex_full)(source_id, src0)
+  // Edit offset 5 ('!' -> '?'): chunk 0 emitted [0, 2) but read offset 5,
+  // so incremental lexing MUST rewind to chunk 0 and re-emit Word("plain").
+  let cs = @text_change.ChangeSet::replace(
+    old_length=src0.length(),
+    start=5,
+    end=6,
+    text="?",
+  )
+  let src1 = cs.apply(src0)
+  let (inc, _) = (session.lex_incremental)(
+    source_id,
+    src1,
+    DamageRange::from_change_set(cs).unwrap(),
+  )
+  let fresh = lexer.lex(src1, source_id~)
+  assert_true(lex_slices_equal(inc, fresh))
+  assert_true(inc.tokens[0].token == Ident)
 }

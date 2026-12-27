@@ -123,3 +123,39 @@ test "incremental: production marker delimiter relex matches detached tokenize" 
     source_id, "production marker delimiter relex", source, edit, new_source, @cst.language,
   )
 }
+
+///|
+test "incremental: editing list marker before blank-separated quoted fence matches full parse" {
+  let source_id = @diagnostic.SourceId("markdown-incremental-quoted-fence-list")
+  let cases : Array[(String, String, TestEdit, String)] = [
+    (
+      "root ordered list removed before blank lines and 4-space quoted fence",
+      "10. item\n\n\n    > ```\n    > code\n    > ```\n",
+      { start: 0, old_len: 1, new_len: 1, },
+      "x0. item\n\n\n    > ```\n    > code\n    > ```\n",
+    ),
+    (
+      "root ordered list narrowed before blank lines and 4-space quoted fence",
+      "10. item\n\n\n    > ```\n    > code\n    > ```\n",
+      { start: 1, old_len: 1, new_len: 0, },
+      "1. item\n\n\n    > ```\n    > code\n    > ```\n",
+    ),
+    (
+      "quoted ordered list removed before blank quote lines and nested quoted fence",
+      "> 10. item\n>\n>\n>     > ```\n>     > code\n>     > ```\n",
+      { start: 2, old_len: 1, new_len: 1, },
+      "> x0. item\n>\n>\n>     > ```\n>     > code\n>     > ```\n",
+    ),
+    (
+      "root ordered list removed before consecutive quoted fences",
+      "10. item\n    > ```\n    > a\n    > ```\n    > ```\n    > b\n    > ```\n",
+      { start: 0, old_len: 1, new_len: 1, },
+      "x0. item\n    > ```\n    > a\n    > ```\n    > ```\n    > b\n    > ```\n",
+    ),
+  ]
+  for (label, source, edit, new_source) in cases {
+    let _ = assert_test_edit_matches_full_parse(
+      source_id, label, source, edit, new_source, @cst.language,
+    )
+  }
+}
