@@ -45,11 +45,7 @@ fn cursor_detach_text(
 
 ///|
 fn cursor_line_end(cur : @loom.LexCursor, start : Int32) -> Int32 {
-  let mut i = start
-  while !is_eol(cur.at(i)) {
-    i += 1
-  }
-  i
+  cur.skip_while(start, ch => ch != '\r' && ch != '\n')
 }
 
 ///|
@@ -451,7 +447,11 @@ fn try_emit_code_fence_line(
 }
 
 ///|
-fn is_inline_special_cu(cu : Int32) -> Bool {
+#inline
+fn is_inline_special_u16(cu : UInt16) -> Bool {
+  if cu > '`' {
+    return false
+  }
   match cu {
     '*' | '_' | '`' | '[' | ']' | '(' | ')' | '<' | '>' | '\r' | '\n' | '\\' =>
       true
@@ -510,11 +510,8 @@ fn emit_inline_token(
       // Matches `^(?:(?:[^*_`\[\]()<>\r\n\\]|\\[^`>\r\n])+\\?|\\)`
       let mut i = pos
       while true {
-        let c = cur.at(i)
-        if c < 0 {
-          break
-        }
-        if c == '\\' {
+        i = cur.skip_while(i, ch => !is_inline_special_u16(ch))
+        if cur.at(i) == '\\' {
           let next = cur.at(i + 1)
           if next < 0 ||
             next == '`' ||
@@ -525,10 +522,8 @@ fn emit_inline_token(
             break
           }
           i += 1 + cur.next_cu_len(i + 1)
-        } else if is_inline_special_cu(c) {
-          break
         } else {
-          i += cur.next_cu_len(i)
+          break
         }
       }
       emit.token(Text(cursor_detach_text(cur, pos, i)), len=i - pos)

@@ -398,16 +398,19 @@ pub fn LexCursor::skip_while(
   start : Int32,
   pred : (UInt16) -> Bool,
 ) -> Int32 {
-  let mut i = start
-  while true {
-    let c = self.at(i)
-    if c >= 0 && pred(c.to_uint16()) {
-      i += 1
-    } else {
-      break
-    }
+  if start < 0 {
+    return start
   }
-  i
+  let src = self.src
+  let base = self.base
+  let total = self.total
+  let mut abs = base + start
+  while abs < total && pred(src[abs]) {
+    abs += 1
+  }
+  let end = abs - base
+  self.note_read(end)
+  end
 }
 
 ///|
