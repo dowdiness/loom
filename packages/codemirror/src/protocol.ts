@@ -71,8 +71,9 @@ export interface LoomDiagnostic {
  * Minimal language-agnostic session contract implemented by a Loom grammar's
  * JS/Wasm FFI boundary.
  *
- * Hot-path methods (`applyEdits`, `replaceSource`, `exportTree`) avoid JSON
- * serialization. Cold-path diagnostics use `diagnosticsJson()`.
+ * Hot-path methods (`applyEdits`, `replaceSource`, `exportTree`) operate on
+ * primitive arrays/buffers without JSON serialization. FFI backends that
+ * transport diagnostics as JSON strings can use `parseDiagnosticsJson()`.
  */
 export interface LoomSession {
   /**
@@ -96,11 +97,8 @@ export interface LoomSession {
    */
   exportTree(): FlatTreeSlice;
 
-  /**
-   * Return the current snapshot's diagnostics serialized as JSON matching
-   * `LoomDiagnostic[]`.
-   */
-  diagnosticsJson(): string;
+  /** Return the current snapshot's diagnostics. */
+  diagnostics(): readonly LoomDiagnostic[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -127,7 +125,8 @@ function parseSeverity(value: unknown, index: number): LoomSeverity {
 }
 
 /**
- * Parse and strictly validate the JSON string returned by `LoomSession.diagnosticsJson()`.
+ * Parse and strictly validate a JSON-encoded `LoomDiagnostic[]` string emitted
+ * by a Loom FFI backend.
  */
 export function parseDiagnosticsJson(raw: string): readonly LoomDiagnostic[] {
   let parsed: unknown;

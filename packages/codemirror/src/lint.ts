@@ -49,9 +49,7 @@ function mapFixesToActions(
         // across edits, but a multi-edit DiagnosticFix's absolute offsets are
         // only valid for the exact immutable `Text` snapshot it was created on.
         if (view.state.doc !== doc) {
-          if (typeof view.plugin === "function") {
-            forceLinting(view);
-          }
+          forceLinting(view);
           return;
         }
         view.dispatch({

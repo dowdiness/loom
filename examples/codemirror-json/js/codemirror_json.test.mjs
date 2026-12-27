@@ -245,22 +245,43 @@ test("UTF-16 emoji, ZWJ sequences, CJK, and surrogate-pair half edits remain exa
   assert.equal(syntaxTree(state).resolveInner(numPos, 1).name, "NumberToken");
   assert.deepEqual(jsonLang.diagnostics(state), []);
 
-  // Surrogate-pair half-replacement: "😀" -> "😁" by replacing only the low surrogate
-  let emojiState = EditorState.create({ doc: '"😀"', extensions: [jsonLang.support] });
+  // Surrogate-pair half-replacement: "😀" -> "😁" stays on the incremental applyEdits path
+  const emojiReuseCounts = [];
+  const emojiLang = createJsonLoomLanguage({
+    onReuseCount: (n) => emojiReuseCounts.push(n),
+  });
+  const entries = Array.from(
+    { length: 120 },
+    (_, i) => `"member_${String(i).padStart(3, "0")}": ${i === 40 ? '"😀"' : "true"}`,
+  );
+  const emojiDoc = `{${entries.join(", ")}}`;
+  let emojiState = EditorState.create({
+    doc: emojiDoc,
+    extensions: [emojiLang.support],
+  });
+  const lowSurrogatePos = emojiDoc.indexOf("😀") + 1;
   emojiState = emojiState.update({
-    changes: { from: 2, to: 3, insert: "😁"[1] },
+    changes: { from: lowSurrogatePos, to: lowSurrogatePos + 1, insert: "😁"[1] },
   }).state;
-  assert.equal(emojiState.doc.toString(), '"😁"');
+  assert.equal(emojiState.doc.toString(), emojiDoc.replace("😀", "😁"));
   assert.equal(syntaxTree(emojiState).length, emojiState.doc.length);
-  assert.deepEqual(jsonLang.diagnostics(emojiState), []);
+  assert.deepEqual(emojiLang.diagnostics(emojiState), []);
+  assert.ok(
+    emojiReuseCounts.length === 1 && emojiReuseCounts[0] > 0,
+    `expected incremental reuse on surrogate-pair edit, got ${emojiReuseCounts}`,
+  );
 
-  // Subsequent normal incremental edit after surrogate-boundary fallback still works
-  emojiState = emojiState.update({
-    changes: { from: 3, to: 3, insert: "!" },
+  // Adjacent surrogate-pair edits in the same transaction merge cleanly
+  let adjState = EditorState.create({ doc: '"😀😀"', extensions: [jsonLang.support] });
+  adjState = adjState.update({
+    changes: [
+      { from: 2, to: 3, insert: "😁"[1] },
+      { from: 4, to: 5, insert: "😂"[1] },
+    ],
   }).state;
-  assert.equal(emojiState.doc.toString(), '"😁!"');
-  assert.equal(syntaxTree(emojiState).length, emojiState.doc.length);
-  assert.deepEqual(jsonLang.diagnostics(emojiState), []);
+  assert.equal(adjState.doc.toString(), '"😁😂"');
+  assert.equal(syntaxTree(adjState).length, adjState.doc.length);
+  assert.deepEqual(jsonLang.diagnostics(adjState), []);
 });
 
 test("empty document produces length-0 RootNode and explicit diagnostic", () => {

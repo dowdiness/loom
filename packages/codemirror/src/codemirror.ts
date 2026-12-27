@@ -11,6 +11,7 @@ import {
   Prec,
   StateField,
   type Text,
+  type Transaction,
 } from "@codemirror/state";
 import {
   type Input,
@@ -30,7 +31,6 @@ import {
   LoomBridgeError,
   type LoomDiagnostic,
   type LoomSession,
-  parseDiagnosticsJson,
 } from "./protocol.js";
 
 function isHighSurrogate(code: number): boolean {
@@ -66,6 +66,60 @@ function hasUnpairedSurrogate(text: string): boolean {
   return false;
 }
 
+/**
+ * Normalize CodeMirror's `tr.changes` to UTF-16 scalar-value boundaries so
+ * edits that modify only one half of a surrogate pair (e.g. `"😀"` -> `"😁"`
+ * by replacing the low surrogate) expand to the enclosing pair and stay on
+ * Loom's incremental `applyEdits` path.
+ *
+ * Returns `null` only if the resulting text still contains an unpaired
+ * surrogate (ill-formed UTF-16 in `tr.newDoc`), in which case the caller
+ * synchronizes via `replaceSource`.
+ */
+function collectScalarAlignedEdits(
+  tr: Transaction,
+): { starts: number[]; ends: number[]; texts: string[] } | null {
+  const oldDoc = tr.startState.doc;
+  const newDoc = tr.newDoc;
+  const ranges: { fromA: number; toA: number; fromB: number; toB: number }[] = [];
+
+  tr.changes.iterChanges((fromA, toA, fromB, toB) => {
+    if (splitsSurrogatePair(oldDoc, fromA) || splitsSurrogatePair(newDoc, fromB)) {
+      if (fromA > 0 && fromB > 0) {
+        fromA -= 1;
+        fromB -= 1;
+      }
+    }
+    if (splitsSurrogatePair(oldDoc, toA) || splitsSurrogatePair(newDoc, toB)) {
+      if (toA < oldDoc.length && toB < newDoc.length) {
+        toA += 1;
+        toB += 1;
+      }
+    }
+    const prev = ranges.length > 0 ? ranges[ranges.length - 1] : undefined;
+    if (prev && fromA <= prev.toA) {
+      if (toA > prev.toA) prev.toA = toA;
+      if (toB > prev.toB) prev.toB = toB;
+    } else {
+      ranges.push({ fromA, toA, fromB, toB });
+    }
+  });
+
+  const starts: number[] = [];
+  const ends: number[] = [];
+  const texts: string[] = [];
+  for (const r of ranges) {
+    const text = newDoc.sliceString(r.fromB, r.toB);
+    if (hasUnpairedSurrogate(text)) {
+      return null;
+    }
+    starts.push(r.fromA);
+    ends.push(r.toA);
+    texts.push(text);
+  }
+  return { starts, ends, texts };
+}
+
 export interface LoomLanguageConfig {
   /** Human-readable language name registered on CodeMirror's `Language`. */
   readonly name: string;
@@ -99,13 +153,7 @@ interface LoomSyncState {
   readonly holder: SessionHolder;
   readonly doc: Text;
   readonly tree: Tree;
-  /**
-   * Raw diagnostics JSON captured immediately after each parse so branched
-   * `EditorState` snapshots always retain their own diagnostics, while JSON
-   * parsing is deferred until `diagnostics(state)` is actually queried.
-   */
-  readonly rawDiagnosticsJson: string;
-  parsedDiagnostics: readonly LoomDiagnostic[] | null;
+  readonly diagnostics: readonly LoomDiagnostic[];
 }
 
 export interface LoomLanguageHandle {
@@ -113,7 +161,7 @@ export interface LoomLanguageHandle {
   readonly support: LanguageSupport;
   readonly nodeSet: NodeSet;
   /**
-   * Read the parsed Loom diagnostics for `state` without re-parsing.
+   * Read the Loom diagnostics for `state` without re-parsing.
    * Throws `LoomBridgeError("MISSING_SYNC_STATE")` if this language is not
    * installed on `state`.
    */
@@ -126,10 +174,9 @@ export interface LoomLanguageHandle {
  *
  * Architecture:
  * - A `Prec.high` `StateField` owns a per-`EditorState` `LoomSession`, applies
- *   incremental `tr.changes` on linear edits (`O(1)` `Text` identity check) or
- *   `replaceSource` on non-linear state branches (and edits that split a UTF-16
- *   surrogate pair), and builds the immutable Lezer `Tree` synchronously via
- *   `FlatTreeCursor`.
+ *   scalar-aligned incremental `tr.changes` on linear edits (`O(1)` `Text`
+ *   identity check) or `replaceSource` on non-linear state branches, and builds
+ *   the immutable Lezer `Tree` synchronously via `FlatTreeCursor`.
  * - The `Parser` reads the immutable snapshot directly via CM6's public
  *   `ParseContext.get()?.state.field(syncField, false)` — zero mutable closure
  *   cache, zero double-parse on `EditorState.create()`, and zero private CM6
@@ -146,13 +193,11 @@ export function createLoomLanguage(config: LoomLanguageConfig): LoomLanguageHand
     create(state) {
       const session = config.createSession(state.doc.toString());
       const tree = buildTreeFromFlatSlice(session.exportTree(), nodeSet);
-      const rawDiagnosticsJson = session.diagnosticsJson();
       return {
         holder: { session, lastSyncedDoc: state.doc },
         doc: state.doc,
         tree,
-        rawDiagnosticsJson,
-        parsedDiagnostics: null,
+        diagnostics: session.diagnostics(),
       };
     },
     update(prev, tr) {
@@ -161,42 +206,22 @@ export function createLoomLanguage(config: LoomLanguageConfig): LoomLanguageHand
       }
       const { holder } = prev;
       if (holder.lastSyncedDoc === tr.startState.doc) {
-        const starts: number[] = [];
-        const ends: number[] = [];
-        const texts: string[] = [];
-        let requiresFullReplace = false;
-        tr.changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
-          if (requiresFullReplace) return;
-          const insertedText = inserted.toString();
-          if (
-            splitsSurrogatePair(tr.startState.doc, fromA) ||
-            splitsSurrogatePair(tr.startState.doc, toA) ||
-            hasUnpairedSurrogate(insertedText)
-          ) {
-            requiresFullReplace = true;
-            return;
-          }
-          starts.push(fromA);
-          ends.push(toA);
-          texts.push(insertedText);
-        });
-        if (requiresFullReplace) {
-          holder.session.replaceSource(tr.newDoc.toString());
+        const edits = collectScalarAlignedEdits(tr);
+        if (edits !== null) {
+          holder.session.applyEdits(edits.starts, edits.ends, edits.texts);
         } else {
-          holder.session.applyEdits(starts, ends, texts);
+          holder.session.replaceSource(tr.newDoc.toString());
         }
       } else {
         holder.session.replaceSource(tr.newDoc.toString());
       }
       holder.lastSyncedDoc = tr.newDoc;
       const tree = buildTreeFromFlatSlice(holder.session.exportTree(), nodeSet);
-      const rawDiagnosticsJson = holder.session.diagnosticsJson();
       return {
         holder,
         doc: tr.newDoc,
         tree,
-        rawDiagnosticsJson,
-        parsedDiagnostics: null,
+        diagnostics: holder.session.diagnostics(),
       };
     },
   });
@@ -274,10 +299,7 @@ export function createLoomLanguage(config: LoomLanguageConfig): LoomLanguageHand
           `Loom sync StateField is missing from EditorState for language "${config.name}".`,
         );
       }
-      if (snap.parsedDiagnostics === null) {
-        snap.parsedDiagnostics = parseDiagnosticsJson(snap.rawDiagnosticsJson);
-      }
-      return snap.parsedDiagnostics;
+      return snap.diagnostics;
     },
   };
 }

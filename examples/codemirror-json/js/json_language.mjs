@@ -1,6 +1,10 @@
 import { foldInside, foldNodeProp } from "@codemirror/language";
 import { styleTags, tags as t } from "@lezer/highlight";
-import { createLoomLanguage, validateSpec } from "@dowdiness/loom-codemirror";
+import {
+  createLoomLanguage,
+  parseDiagnosticsJson,
+  validateSpec,
+} from "@dowdiness/loom-codemirror";
 import * as jsonFfi from "../dist/codemirror-json.mjs";
 
 const parsedJsonSpec = validateSpec(jsonFfi.spec_json());
@@ -50,8 +54,8 @@ export function createJsonLoomSession(initialSource, options = {}) {
         buffer: jsonFfi.export_tree(session),
       };
     },
-    diagnosticsJson() {
-      return jsonFfi.diagnostics_json(session);
+    diagnostics() {
+      return parseDiagnosticsJson(jsonFfi.diagnostics_json(session));
     },
   };
 }
