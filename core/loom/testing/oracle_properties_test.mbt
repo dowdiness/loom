@@ -260,8 +260,8 @@ test "property: stateful lexer incremental re-lex matches full parse across brac
   let id = @diagnostic.SourceId("stateful-prop.mini")
   let stateful_lexer = @loom.StatefulLexer(
     initial_mode=0,
-    step=fn(src, depth) {
-      let step = step_mini(src)
+    step=fn(cur, depth) {
+      let step = step_mini(cur)
       let next_depth = match step {
         Token(LBrace, ..) => depth + 1
         Token(RBrace, ..) => if depth > 0 { depth - 1 } else { 0 }

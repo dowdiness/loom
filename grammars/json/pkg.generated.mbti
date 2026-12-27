@@ -20,7 +20,7 @@ pub fn json_fold_node(@seam.CstNode, (@seam.CstNode) -> JsonValue) -> JsonValue
 
 pub let json_language : @loom.Language[Token, SyntaxKind]
 
-pub fn json_step_lexer(StringView) -> @loom.LexStep[Token]
+pub fn json_step_lexer(@loom.LexCursor) -> @loom.LexStep[Token]
 
 pub let json_tree_export_spec : @seam.TreeExportSpec
 

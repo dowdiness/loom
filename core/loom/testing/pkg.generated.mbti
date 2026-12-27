@@ -11,6 +11,12 @@ import {
 #callsite(autofill(loc))
 pub fn[T, K] assert_changes_match_full_parse(String, @text_change.ChangeSet, @loom.Language[T, K], source_id? : @diagnostic.SourceId, label? : String, loc~ : SourceLoc) -> Int32 raise
 
+#callsite(autofill(loc))
+pub fn[T, K] assert_draft_and_apply_match_full_parse(String, @text_change.ChangeSet, @loom.Language[T, K], source_id? : @diagnostic.SourceId, label? : String, loc~ : SourceLoc) -> Unit raise
+
+#callsite(autofill(loc))
+pub fn[T : Eq] assert_stateless_lookahead_sound((@loom.LexCursor) -> @loom.LexStep[T], String, probes? : ReadOnlyArray[String], label? : String, loc~ : SourceLoc) -> Int32 raise
+
 // Errors
 
 // Types and methods

@@ -224,7 +224,7 @@ test "tokenize nested structure" {
 
 ///|
 test "step_lex returns Done on empty input" {
-  let result = @json.json_step_lexer("")
+  let result = @json.json_step_lexer(@loom.LexCursor(""))
   let is_done = match result {
     Done => true
     _ => false
@@ -234,7 +234,7 @@ test "step_lex returns Done on empty input" {
 
 ///|
 test "step_lex returns Done past end" {
-  let result = @json.json_step_lexer("x"[1:])
+  let result = @json.json_step_lexer(@loom.LexCursor("x", base=1))
   let is_done = match result {
     Done => true
     _ => false
