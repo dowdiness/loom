@@ -442,6 +442,89 @@ test("linter maps real diagnostics, rejects stale DiagnosticFix actions, and ref
   assert.equal(s1.doc.toString(), "  [0, x]");
 });
 
+test("DiagnosticFix rejects surrogate-pair splits, unpaired surrogates, non-integers, and overlapping edits", () => {
+  const emojiDoc = Text.of(['"😀"']);
+  const makeFixDiag = (edits, span = { from: 0, to: emojiDoc.length }) => [
+    {
+      severity: "error",
+      message: "Bad fix",
+      span,
+      fixes: [{ title: "Apply fix", edits }],
+    },
+  ];
+
+  // Surrogate-pair split at start or end must fail before any Action/dispatch exists
+  for (const edits of [
+    [{ from: 2, to: 3, replacement: "x" }],
+    [{ from: 1, to: 2, replacement: "x" }],
+    // Unpaired surrogate in replacement
+    [{ from: 1, to: 3, replacement: "😁"[0] }],
+    // Negative and non-integer bounds
+    [{ from: -1, to: 1, replacement: "x" }],
+    [{ from: 1.5, to: 3, replacement: "x" }],
+    [{ from: 1, to: Number.NaN, replacement: "x" }],
+    // Overlapping ranges and duplicate point insertions
+    [
+      { from: 0, to: 3, replacement: "a" },
+      { from: 2, to: 4, replacement: "b" },
+    ],
+    [
+      { from: 1, to: 1, replacement: "a" },
+      { from: 1, to: 1, replacement: "b" },
+    ],
+  ]) {
+    assert.throws(
+      () => mapDiagnosticsToCM6(makeFixDiag(edits), emojiDoc),
+      (err) => err instanceof LoomBridgeError && err.code === "INVALID_DIAGNOSTIC_SPAN",
+    );
+  }
+
+  // Diagnostic span itself also rejects negative / non-integer bounds
+  assert.throws(
+    () =>
+      mapDiagnosticsToCM6(
+        [{ severity: "error", message: "Bad span", span: { from: -1, to: 1 } }],
+        emojiDoc,
+      ),
+    (err) => err instanceof LoomBridgeError && err.code === "INVALID_DIAGNOSTIC_SPAN",
+  );
+
+  // Valid non-overlapping multi-edit (including unsorted and adjacent ranges) succeeds
+  const jsonLang = createJsonLoomLanguage();
+  const s0 = EditorState.create({ doc: "[x, y]", extensions: [jsonLang.support] });
+  const mapped = mapDiagnosticsToCM6(
+    [
+      {
+        severity: "error",
+        message: "Replace both",
+        span: { from: 1, to: 5 },
+        fixes: [
+          {
+            title: "Replace x and y",
+            edits: [
+              { from: 4, to: 5, replacement: "2" },
+              { from: 1, to: 2, replacement: "1" },
+            ],
+          },
+        ],
+      },
+    ],
+    s0.doc,
+  );
+  let appliedDoc = null;
+  mapped[0].actions[0].apply(
+    {
+      state: s0,
+      dispatch: (spec) => {
+        appliedDoc = s0.update(spec).state.doc.toString();
+      },
+    },
+    1,
+    5,
+  );
+  assert.equal(appliedDoc, "[1, 2]");
+});
+
 test("strict validation, Int32Array FlatTreeCursor immutability, and LoomLezerParser range contract", () => {
   // Malformed specs fail loud
   const badSpecs = [

@@ -6,7 +6,12 @@ import {
 } from "@codemirror/lint";
 import type { Extension, Text } from "@codemirror/state";
 import type { LoomLanguageHandle } from "./codemirror.js";
-import { LoomBridgeError, type LoomDiagnostic } from "./protocol.js";
+import {
+  LoomBridgeError,
+  type LoomDiagnostic,
+  type LoomDiagnosticEdit,
+} from "./protocol.js";
+import { hasUnpairedSurrogate, splitsSurrogatePair } from "./utf16.js";
 
 /**
  * How `mapDiagnosticsToCM6` handles Loom diagnostics that carry no primary span.
@@ -27,6 +32,73 @@ export interface LoomLinterOptions {
   readonly delay?: number;
 }
 
+function validateSpanBounds(
+  from: number,
+  to: number,
+  docLength: number,
+  context: string,
+): void {
+  if (
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    from < 0 ||
+    from > to ||
+    to > docLength
+  ) {
+    throw new LoomBridgeError(
+      "INVALID_DIAGNOSTIC_SPAN",
+      `${context} [${from}, ${to}] is out of bounds or not a non-negative integer range for document length ${docLength}`,
+    );
+  }
+}
+
+function validateFixEdits(
+  edits: readonly LoomDiagnosticEdit[],
+  doc: Text,
+  fixTitle: string,
+): void {
+  for (const edit of edits) {
+    validateSpanBounds(
+      edit.from,
+      edit.to,
+      doc.length,
+      `DiagnosticFix "${fixTitle}" edit`,
+    );
+    if (
+      splitsSurrogatePair(doc, edit.from) ||
+      splitsSurrogatePair(doc, edit.to)
+    ) {
+      throw new LoomBridgeError(
+        "INVALID_DIAGNOSTIC_SPAN",
+        `DiagnosticFix "${fixTitle}" edit [${edit.from}, ${edit.to}] splits a UTF-16 surrogate pair`,
+      );
+    }
+    if (hasUnpairedSurrogate(edit.replacement)) {
+      throw new LoomBridgeError(
+        "INVALID_DIAGNOSTIC_SPAN",
+        `DiagnosticFix "${fixTitle}" replacement contains an unpaired UTF-16 surrogate`,
+      );
+    }
+  }
+
+  if (edits.length > 1) {
+    const sorted = [...edits].sort((a, b) => a.from - b.from || a.to - b.to);
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = sorted[i - 1]!;
+      const curr = sorted[i]!;
+      if (
+        prev.to > curr.from ||
+        (prev.from === curr.from && prev.to === curr.to)
+      ) {
+        throw new LoomBridgeError(
+          "INVALID_DIAGNOSTIC_SPAN",
+          `DiagnosticFix "${fixTitle}" contains overlapping edits [${prev.from}, ${prev.to}] and [${curr.from}, ${curr.to}]`,
+        );
+      }
+    }
+  }
+}
+
 function mapFixesToActions(
   diag: LoomDiagnostic,
   doc: Text,
@@ -34,14 +106,7 @@ function mapFixesToActions(
   if (!diag.fixes || diag.fixes.length === 0) return undefined;
   const actions: Action[] = [];
   for (const fix of diag.fixes) {
-    for (const edit of fix.edits) {
-      if (edit.from > edit.to || edit.to > doc.length) {
-        throw new LoomBridgeError(
-          "INVALID_DIAGNOSTIC_SPAN",
-          `DiagnosticFix "${fix.title}" edit [${edit.from}, ${edit.to}] is out of bounds for document length ${doc.length}`,
-        );
-      }
-    }
+    validateFixEdits(fix.edits, doc, fix.title);
     actions.push({
       name: fix.title,
       apply(view) {
@@ -68,8 +133,9 @@ function mapFixesToActions(
 /**
  * Convert Loom diagnostics into CodeMirror 6 `@codemirror/lint` diagnostics.
  *
- * Strictly validates UTF-16 span bounds against `doc`, captures `doc` so
- * `DiagnosticFix` actions refuse to apply stale offsets after subsequent edits,
+ * Strictly validates UTF-16 span bounds, surrogate-pair boundaries, and
+ * non-overlapping `DiagnosticFix` edits against `doc`; captures `doc` so
+ * `DiagnosticFix` actions refuse to apply stale offsets after subsequent edits;
  * and refuses to silently fabricate `(0, 0)` spans for unlocated diagnostics.
  */
 export function mapDiagnosticsToCM6(
@@ -95,12 +161,7 @@ export function mapDiagnosticsToCM6(
     }
 
     const { from, to } = diag.span;
-    if (from > to || to > doc.length) {
-      throw new LoomBridgeError(
-        "INVALID_DIAGNOSTIC_SPAN",
-        `Diagnostic "${diag.message}" span [${from}, ${to}] is out of bounds for document length ${doc.length}`,
-      );
-    }
+    validateSpanBounds(from, to, doc.length, `Diagnostic "${diag.message}" span`);
 
     const actions = mapFixesToActions(diag, doc);
     result.push({

@@ -32,39 +32,7 @@ import {
   type LoomDiagnostic,
   type LoomSession,
 } from "./protocol.js";
-
-function isHighSurrogate(code: number): boolean {
-  return code >= 0xd800 && code <= 0xdbff;
-}
-
-function isLowSurrogate(code: number): boolean {
-  return code >= 0xdc00 && code <= 0xdfff;
-}
-
-function splitsSurrogatePair(doc: Text, pos: number): boolean {
-  if (pos <= 0 || pos >= doc.length) return false;
-  const pair = doc.sliceString(pos - 1, pos + 1);
-  return (
-    pair.length === 2 &&
-    isHighSurrogate(pair.charCodeAt(0)) &&
-    isLowSurrogate(pair.charCodeAt(1))
-  );
-}
-
-function hasUnpairedSurrogate(text: string): boolean {
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (isHighSurrogate(code)) {
-      if (i + 1 >= text.length || !isLowSurrogate(text.charCodeAt(i + 1))) {
-        return true;
-      }
-      i++;
-    } else if (isLowSurrogate(code)) {
-      return true;
-    }
-  }
-  return false;
-}
+import { hasUnpairedSurrogate, splitsSurrogatePair } from "./utf16.js";
 
 /**
  * Normalize CodeMirror's `tr.changes` to UTF-16 scalar-value boundaries so
