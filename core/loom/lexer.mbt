@@ -401,6 +401,11 @@ pub fn LexCursor::skip_while(
   if start < 0 {
     return start
   }
+  let rem = self.total - self.base
+  if start >= rem {
+    self.note_read(start)
+    return start
+  }
   let src = self.src
   let base = self.base
   let total = self.total

@@ -233,7 +233,7 @@ fn classify_html_block_opening_at(
     let line_end = cursor_line_end(cur, pos + 2)
     return Some((Until("?>"), line_end, None))
   }
-  let is_close = cur.at(pos + 1) == '/'
+  let is_close = second == '/'
   let name_start = if is_close { pos + 2 } else { pos + 1 }
   guard is_ascii_letter_cu(cur.at(name_start)) else { return None }
   let mut tag_end = name_start + 1
