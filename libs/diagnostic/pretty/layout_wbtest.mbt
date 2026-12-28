@@ -436,3 +436,44 @@ test "layout omits options to use Default::default() and supports Eq" {
     content="info: default options",
   )
 }
+
+///|
+test "projected embedded diagnostic renders against host SourceResolver" {
+  let host_id = @diagnostic.SourceId("doc.md")
+  let local_id = @diagnostic.SourceId("embedded.json")
+  let host_text = "# Title\n```json\n{\"k\": @}\n```\n"
+  // Embedded JSON starts right after "# Title\n```json\n" (16 UTF-16 code units)
+  let base_offset = try! @diagnostic.TextOffset(16)
+  let proj = @diagnostic.OffsetProjection(host_id, base_offset)
+
+  let local_diag = @diagnostic.Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("json"),
+    severity=@diagnostic.DiagnosticSeverity::Error,
+    message="unexpected token",
+    labels=[pretty_test_label(Primary, local_id, 6, 7, message="here")],
+  )
+  let projected = try! local_diag.project(local_id, proj)
+  let resolver = PrettyTestResolver::{
+    resolve: id => {
+      if id == host_id {
+        Some(@diagnostic.SourceSnapshot("doc.md", host_text))
+      } else {
+        None
+      }
+    },
+  }
+  let rendered = @pretty.render_string(
+    layout(projected, resolver, options=pretty_test_options()),
+    width=80,
+  )
+  inspect(
+    rendered,
+    content=(
+      #|error: unexpected token
+      #|--> doc.md
+      #|primary 3:7-3:8: here
+      #|  3 | {"k": @}
+      #|    |       ^
+    ),
+  )
+}

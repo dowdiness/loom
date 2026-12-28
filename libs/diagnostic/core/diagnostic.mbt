@@ -11,6 +11,7 @@ pub struct TextOffset {
 pub(all) suberror DiagnosticBuildError {
   NegativeTextOffset(Int32)
   InvalidTextRange(Int32, Int32)
+  TextOffsetOverflow(Int32, Int32)
 }
 
 ///|
@@ -26,7 +27,11 @@ pub fn TextOffset::shift(
   self : TextOffset,
   delta : Int32,
 ) -> TextOffset raise DiagnosticBuildError {
-  TextOffset(self.value + delta)
+  let shifted = self.value.to_int64() + delta.to_int64()
+  guard shifted <= 2147483647L else {
+    raise TextOffsetOverflow(self.value, delta)
+  }
+  TextOffset(shifted.to_int())
 }
 
 ///|
