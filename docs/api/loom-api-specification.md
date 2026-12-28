@@ -37,7 +37,7 @@ Loom is organized into four packages with unidirectional dependencies:
 | `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `LexCursor`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K, S, N]`, `CompletedMarker`, `Backtrack`, `Recover` |
 | `dowdiness/loom_reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `@loom_reactive.Parser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `EdgeEdit`, `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `IdentityBaseline[Key, Id]`, `StringIdPool[Key]`, `follow_untouched_range` |
-| `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
+| `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse`, `assert_snapshot_covers_source` |
 
 Grammar rules can be written directly in MoonBit against `SyntaxContext[T, K, S, N]` or generated with `loomgen`.
 

@@ -13,6 +13,7 @@ Notable user-facing changes to Loom and its sibling modules.
   - `Show` / `to_string` implementations on `@loom.SourceMismatch` and `@loom.StaleDraft`.
   - `@loom_reactive.Draft` (read-only `pub struct`), `Parser::draft_changes`, `Draft::commit`, `LastGood::evaluate`, and `LastGood::apply_if_accepted` evaluate and commit candidates with a single incremental parse and O(1) parse promotion; `@loom_reactive` re-exports `@loom.SourceMismatch` and `@loom.StaleDraft` via `pub using`.
   - `LiveGraph::preview_changes` exposes isolated candidate evaluation for Graph DSL proposals.
+- `@testing.assert_snapshot_covers_source` checks a `ParseSnapshot` against its own source: the tree text is the source, and no token boundary or diagnostic range splits a surrogate pair. `assert_changes_match_full_parse` applies it to the full parse (#1126).
 
 ### Changed
 
@@ -163,6 +164,8 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Fixed
 
+- A non-BMP character such as an emoji inside a JSX tag no longer disappears from the tree, and later edits no longer reuse the wrong node after it. JSX reports it as one error whose range can be rendered (#1126).
+- The tree and `SyntaxContext::current_text` keep exactly the code units of each token, even when a lexer ends a token inside a surrogate pair. A `Batch` lexer whose tokens run past the end of the source now aborts instead of being cut off silently (#1126).
 - Markdown decides in one place whether a line continues a paragraph or opens a
   block, for blockquotes of every depth, list items and lists inside quotes. It
   consumes the container markers the line carries and measures the rest from the

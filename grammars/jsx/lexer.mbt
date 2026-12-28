@@ -129,8 +129,14 @@ fn lex_tag_body(
     let kind = if expects_tag_name { @token.TagName } else { @token.AttrName }
     (Token(kind, len=i), TagBody(expects_tag_name=false))
   } else {
+    // Cover the whole character: a diagnostic range that ends inside a
+    // surrogate pair cannot be rendered.
     (
-      Invalid(offset=0, len=1, message="unexpected character in tag"),
+      Invalid(
+        offset=0,
+        len=cur.next_cu_len(0),
+        message="unexpected character in tag",
+      ),
       TagBody(expects_tag_name~),
     )
   }
