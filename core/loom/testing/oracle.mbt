@@ -14,9 +14,11 @@ fn splits_surrogate_pair(source : String, offset : Int32) -> Bool {
 ///
 /// Comparing an incremental parse with a full parse cannot find these defects,
 /// because both can carry the same one.
+#callsite(autofill(loc))
 pub fn assert_snapshot_covers_source(
   snapshot : @loom.ParseSnapshot,
   label? : String,
+  loc~ : SourceLoc,
 ) -> Unit raise {
   let prefix = match label {
     Some(l) => "[" + l + "] "
@@ -24,29 +26,34 @@ pub fn assert_snapshot_covers_source(
   }
   let source = snapshot.source
   if snapshot.syntax.text() != source {
-    fail(prefix + "tree text differs from the source: " + source.escape())
+    fail(
+      "\{prefix}tree text differs from the source: \{source.escape()} at \{loc}",
+    )
   }
   let mut offset = 0
   for token in snapshot.syntax.tokens() {
     offset += token.text().length()
     if splits_surrogate_pair(source, offset) {
       fail(
-        "\{prefix}token boundary \{offset} splits a surrogate pair: \{source.escape()}",
+        "\{prefix}token boundary \{offset} splits a surrogate pair: \{source.escape()} at \{loc}",
       )
     }
   }
   if offset != source.length() {
     fail(
-      "\{prefix}tokens cover \{offset} of \{source.length()} units: \{source.escape()}",
+      "\{prefix}tokens cover \{offset} of \{source.length()} units: \{source.escape()} at \{loc}",
     )
   }
   for diagnostic in snapshot.diagnostics.items() {
     for item in diagnostic.labels {
+      if item.span.source_id != snapshot.source_id {
+        continue
+      }
       let range = item.span.range
       for edge in [range.start.value, range.end.value] {
         if splits_surrogate_pair(source, edge) {
           fail(
-            "\{prefix}diagnostic edge \{edge} splits a surrogate pair: \{source.escape()}",
+            "\{prefix}diagnostic edge \{edge} splits a surrogate pair: \{source.escape()} at \{loc}",
           )
         }
       }
@@ -69,7 +76,7 @@ pub fn[T, K] assert_changes_match_full_parse(
   let parser = @loom.Parser(old_source, language, source_id~)
   let inc = parser.apply_changes(changes)
   let full = language.parse_once(inc.source, source_id~)
-  assert_snapshot_covers_source(full, label?)
+  assert_snapshot_covers_source(full, label?, loc~)
   let prefix = match label {
     Some(l) => "[" + l + "] "
     None => ""

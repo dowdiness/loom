@@ -493,3 +493,48 @@ test "snapshot check rejects a lexer that splits a surrogate pair" {
     assert_true(message.contains("token boundary 2 splits a surrogate pair"))
   }
 }
+
+///|
+test "snapshot check covers only diagnostic labels of its own source" {
+  let own = @diagnostic.SourceId("main")
+  let check = (source_id : @diagnostic.SourceId) => {
+    let language : @loom.Language[MiniToken, MiniKind] = @loom.Language(
+      lexer=Stateless(cur => {
+        if cur.at(0) < 0 {
+          Done
+        } else {
+          Token(Ident, len=cur.next_cu_len(0))
+        }
+      }),
+      token_kind=mini_token_kind,
+      parse=ctx => {
+        let range = @diagnostic.TextRange::from_offsets(0, 1) catch {
+          _ => abort("unreachable: valid range")
+        }
+        ctx.report(
+          @diagnostic.Diagnostic(
+            origin=DiagnosticOrigin("parser"),
+            severity=Error,
+            message="half a character",
+            labels=[
+              @diagnostic.DiagnosticLabel(Primary, SourceSpan(source_id, range)),
+            ],
+          ),
+        )
+        while !ctx.at_eof() {
+          ctx.bump()
+        }
+      },
+    )
+    try {
+      @testing.assert_snapshot_covers_source(
+        language.parse_once("😀", source_id=own),
+      )
+      true
+    } catch {
+      _ => false
+    }
+  }
+  assert_true(check(SourceId("other")))
+  assert_false(check(own))
+}

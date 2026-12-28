@@ -41,8 +41,12 @@ pub fn[T] LexResult::LexResult(
     if info.len < 0 {
       abort("LexResult: TokenInfo length must be non-negative")
     }
+    let end = offset + info.len
+    if end < offset {
+      abort("LexResult: total token length must not overflow")
+    }
     starts.push(offset)
-    offset += info.len
+    offset = end
   }
   {
     tokens: ReadOnlyArray::makei(tokens.length(), i => tokens[i]),
@@ -367,7 +371,8 @@ pub fn LexCursor::text(self : LexCursor, start : Int32, end : Int32) -> String {
   if end > 0 {
     self.note_read(end - 1)
   }
-  self.src[self.base + start:self.base + end].to_owned()
+  // Slicing would round inward at the middle of a surrogate pair.
+  self.src.unsafe_view(start=self.base + start, end=self.base + end).to_owned()
 }
 
 ///|
@@ -469,7 +474,7 @@ pub fn[T] LexEmitter::token(
   tok : T,
   len~ : Int32,
 ) -> Unit {
-  if len <= 0 || self.pos + len > self.total {
+  if len <= 0 || len > self.total - self.pos {
     abort(
       "LexEmitter::token length must be positive and within remaining source",
     )
@@ -487,7 +492,8 @@ pub fn[T : TokenKinds] LexEmitter::invalid(
   len~ : Int32,
   message~ : String,
 ) -> Unit {
-  if offset < 0 || len <= 0 || self.pos + offset + len > self.total {
+  let remaining = self.total - self.pos
+  if offset < 0 || len <= 0 || offset > remaining || len > remaining - offset {
     abort(
       "LexEmitter::invalid span must be positive and within remaining source",
     )

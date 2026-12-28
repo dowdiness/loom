@@ -110,3 +110,28 @@ test "panic batch lexer tokens must not run past the source" {
   )
   ignore(language.parse_once("abc"))
 }
+
+///|
+test "LexCursor::text keeps a half pair" {
+  assert_eq(@loom.LexCursor("😀").text(0, 1).length(), 1)
+  assert_eq(@loom.LexCursor("😀", base=1).text(0, 1).length(), 1)
+  assert_true(@loom.LexCursor("a😀").text(1, 3) == "😀")
+}
+
+///|
+/// The sum of these lengths wraps around to 2, which lies inside the source.
+test "panic batch lexer token lengths must not overflow" {
+  let max = 0x7FFF_FFFF
+  let lengths = [10, max - 9, max, 3]
+  ignore(@loom.LexResult(lengths.map(len => @loom.TokenInfo(Ident, len~))))
+}
+
+///|
+test "panic a token length must not overflow the lexer position" {
+  let language = make_stmt_lang(
+    Stateless(cur => {
+      Token(Ident, len=if cur.at(1) < 0 { 0x7FFF_FFFF } else { 1 })
+    }),
+  )
+  ignore(language.parse_once("ab"))
+}

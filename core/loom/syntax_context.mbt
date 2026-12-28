@@ -185,7 +185,8 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
   token_raw_kind : (T) -> @seam.RawKind,
   reuse? : ReuseCursor[S, N],
 ) -> SyntaxContext[T, K, S, N] {
-  // Starts are running sums of non-negative lengths, so the last end bounds all.
+  // Starts are running sums of non-negative lengths that never overflow, so the
+  // last end bounds all.
   let last = lex.tokens.length() - 1
   if last >= 0 && lex.starts[last] + lex.tokens[last].len > source.length() {
     abort("SyntaxContext: lexer tokens run past the end of the source")

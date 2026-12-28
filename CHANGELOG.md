@@ -165,7 +165,7 @@ Notable user-facing changes to Loom and its sibling modules.
 ### Fixed
 
 - A non-BMP character such as an emoji inside a JSX tag no longer disappears from the tree, and later edits no longer reuse the wrong node after it. JSX reports it as one error whose range can be rendered (#1126).
-- The tree and `SyntaxContext::current_text` keep exactly the code units of each token, even when a lexer ends a token inside a surrogate pair. A `Batch` lexer whose tokens run past the end of the source now aborts instead of being cut off silently (#1126).
+- The tree, `SyntaxContext::current_text` and `LexCursor::text` keep exactly the code units of each token, even when a lexer ends a token inside a surrogate pair. A `Batch` lexer whose tokens run past the end of the source now aborts instead of being cut off silently (#1126).
 - Markdown decides in one place whether a line continues a paragraph or opens a
   block, for blockquotes of every depth, list items and lists inside quotes. It
   consumes the container markers the line carries and measures the rest from the
