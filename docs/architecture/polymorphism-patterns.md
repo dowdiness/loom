@@ -61,35 +61,26 @@ Use when:
 - The "methods" need **captured mutable state** (closures close over `Ref` values)
 - You want to **store the vtable in a struct field** without leaking token types
 
-**Primary API — `Grammar[T,K,Ast]` (loom/src/grammar.mbt):**
+**Primary API — `Language[T, K]` (`core/loom/`):**
 
 ```moonbit
-pub struct Grammar[T, K, Ast] {
-  spec         : @core.LanguageSpec[T, K]
-  lex          : (@core.SourceId, String) -> @core.LexResult[T]
-  fold_node    : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast
-  // plus incremental_relex_enabled, block_reparse_spec, mode_relex
-}
+// Constructed via @loom.Language(...) or @loom.Language::stateful(...)
+@loom.Language(
+  lexer=...,      // Lexer[T] (total; diagnostics carried in LexResult)
+  token_kind=..., // (T) -> K
+  parse=...,      // (SyntaxContext[T, K, Unit, Unit]) -> Unit
+)
 ```
 
-Grammar authors supply these fields. `lex` is total and carries lexer
-diagnostics through `LexResult`; strict tokenizers can remain lower-level
-helpers, but factories do not catch lexer raises. The `@loom` factories erase
-`T`/`K` internally and produce fully-generic consumers:
+Grammar authors supply `lexer`, `token_kind`, and `parse`. `lexer` is total and
+carries lexer diagnostics through `LexResult`. `@loom.Parser` and
+`@loom_reactive.Parser` erase `T`/`K` internally:
 
 ```moonbit
-// examples/lambda/src/grammar.mbt
-pub let lambda_grammar : @loom.Grammar[@token.Token, @syntax.SyntaxKind, @ast.Term] =
-  @loom.Grammar::new(
-    spec=lambda_spec,
-    lex=@lexer.lex,
-    fold_node=lambda_fold_node,
-  )
-
-// Call sites — token type never mentioned again
-let source_id = @loom.SourceId("lambda-document")
-let parser = @loom.new_imperative_parser(source_id, source, lambda_grammar)
-let p      = @loom.new_parser(source_id, source, lambda_grammar)
+// grammars/lambda/
+let source_id = @diagnostic.SourceId("lambda-document")
+let parser = @loom.Parser(source, @lambda.lambda_language, source_id~)
+let reactive = @loom_reactive.Parser(source, @lambda.lambda_language, source_id~)
 ```
 
 **Escape hatch — `ImperativeLanguage[Ast]` / `Language[Ast]`:**
@@ -153,7 +144,7 @@ enum Recovery {
 
 fn apply_recovery[T, K](
   strategy : Recovery,
-  ctx : @core.ParserContext[T, K],
+  ctx : @loom.SyntaxContext[T, K, Unit, Unit],
 ) -> Unit {
   match strategy {
     Placeholder   => ctx.emit_error_placeholder()
@@ -168,9 +159,9 @@ fn apply_recovery[T, K](
 Now `Recovery` is a value — you can log `"used SkipUntilSync at position 11"`,
 persist it, or compare two parsers' strategies. A closure cannot do any of this.
 
-**Why defunctionalization does not fit `LanguageSpec.parse_root`**
+**Why defunctionalization does not fit `Language`'s `parse` callback**
 
-If `LanguageSpec` stored `enum Grammar { Lambda }` instead of a closure, `@core`
+If `Language` stored `enum Grammar { Lambda }` instead of a closure, `@loom`
 would have to import `@lambda` to dispatch on `Lambda`. That reverses the
 dependency arrow:
 

@@ -147,7 +147,7 @@ reparseable_node(tree_after, edit).text_range
 BlockReparseSpec::new(
   is_reparseable : (RawKind) -> Bool,
   get_reparser : (SyntaxNode, String, Array[TokenInfo[T]])
-    -> ((ParserContext[T, K]) -> Unit)?,
+    -> ((SyntaxContext[T, K, S, N]) -> Unit)?,
   is_balanced : (Array[TokenInfo[T]]) -> Bool,
   may_reparse_boundary? : (SyntaxNode, Edit, StringView) -> Bool,
 )

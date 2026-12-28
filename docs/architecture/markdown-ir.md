@@ -63,7 +63,7 @@ Current public surfaces separate common and structural consumers:
   target:  SyntaxNode -> MarkdownIR -> Block/Inline -> ProjNode[Block] -> SourceMap/edit ops
   ```
 
-`LanguageSpec` and block-reparse APIs are parser contracts, not MarkdownIR
+`@loom.Language` (formerly `LanguageSpec`) and block-reparse APIs are parser contracts, not MarkdownIR
 contracts. MarkdownIR lowering may reuse existing parser and fold APIs, but M0
 does not add parser-core API surface.
 
@@ -346,7 +346,7 @@ Implementation guidance for future PRs:
   typed token payload, as the current Markdown fold does for heading depth and
   code info. Store the result as validated semantic/surface data, not as the
   token itself.
-- Keep `LanguageSpec`, lexer/parser recovery, and block-reparse APIs parser-side.
+- Keep `@loom.Language` (formerly `LanguageSpec`), lexer/parser recovery, and block-reparse APIs parser-side.
   MarkdownIR lowering may consume their outputs but should not add parser-core
   hooks for transform policy.
 - Keep `SourceMap` and `ProjNode` concerns adapter-side. Editor source maps can
@@ -378,10 +378,10 @@ Compatibility floor:
   document resolves its own source snapshot. Callers aggregating diagnostics
   from multiple documents supply distinct stable `SourceId` values;
   `DiagnosticOrigin` remains the separate producer identity.
-- `markdown_spec` remains the Markdown `LanguageSpec`; `LanguageSpec`,
-  lexer/recovery choices, and block-reparse configuration stay parser-side.
-- `markdown_grammar` remains `Grammar[Token, SyntaxKind, Block]` initially, so
-  `new_parser` / `new_imperative_parser` keep publishing `Block` as their AST
+- In Loom 1.0, parser configuration lives on `@loom.Language` (formerly
+  `LanguageSpec` / `markdown_spec`), while lexer/recovery choices stay parser-side.
+- Historically, `markdown_grammar` was `Grammar[Token, SyntaxKind, Block]`, with
+  the pre-1.0 `new_parser` / `new_imperative_parser` factories publishing `Block` as their AST
   view. A separate IR grammar is not part of M0; introduce one only for a real
   consumer that needs a parser AST view of MarkdownIR and after explaining why
   `parse_cst` plus lowering, `CstFold`, or `Grammar::to_syntax_grammar` is not

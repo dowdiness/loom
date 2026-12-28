@@ -58,7 +58,7 @@ required.
 `examples/markdown/typed_angle_cst_compatibility_wbtest.mbt` constructs
 source-backed typed nodes with `CstNode::new` and a private test helper. The
 helper uses the exact metadata domain produced by
-`LanguageSpec::new(ErrorToken, ErrorNode, ...)`: trivia
+pre-1.0 `LanguageSpec::new(ErrorToken, ErrorNode, ...)` (replaced by `@loom.Language` in Loom 1.0): trivia
 `[ErrorToken.to_raw()]`, error `ErrorNode`, and incomplete `ErrorNode`; a test
 also proves typed fixture nodes compose under that equivalent domain. These
 are standalone constructed compatibility inputs, not parser output. The
@@ -66,7 +66,7 @@ fixture proves raw-kind roundtrip, exact reconstruction, typed URI/email/HTML
 lowering and origins, existing role output, Block/mdast/HTML adapter behavior,
 and MarkdownIR projection identity. It does not expose or access generic policy
 internals: canonical policy provenance remains privately owned by
-`LanguageSpec`/#896, while production composition and emission are completed by
+pre-1.0 `LanguageSpec`/#896 (now `@loom.Language`), while production composition and emission are completed by
 #893–#895.
 
 The inventory was checked with the following focused searches from the

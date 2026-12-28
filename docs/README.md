@@ -60,7 +60,7 @@ Superseded:
 Understanding how the layers fit together. Principles only — no specific types/fields/lines.
 
 - [architecture/overview.md](architecture/overview.md) — layer diagram, architectural principles
-- [plans/2026-08-05-core-collection-ownership-migration.md](plans/2026-08-05-core-collection-ownership-migration.md) — proposed staged migration that seals CST, lexer-result, mode-relex, language-spec, and damage-tracker collection aliases (#783)
+- [archive/completed-phases/2026-08-05-core-collection-ownership-migration.md](archive/completed-phases/2026-08-05-core-collection-ownership-migration.md) — completed staged migration that sealed CST, lexer-result, mode-relex, language-spec, and damage-tracker collection aliases (#783, closed 2026-12-11)
 - [architecture/pipeline.md](architecture/pipeline.md) — parse pipeline step by step
 - [architecture/markdown-ir.md](architecture/markdown-ir.md) — MarkdownIR responsibilities, identity boundary, invariants, anti-CST-cloning rule, extension scope, and M0/M1 exit criteria
 - [superpowers/specs/2026-08-02-markdown-local-unresolved-block-design.md](superpowers/specs/2026-08-02-markdown-local-unresolved-block-design.md) — accepted private unresolved block-lowering seam for relative origins, per-label reference dependencies, and lazy keyed MarkdownIR reuse

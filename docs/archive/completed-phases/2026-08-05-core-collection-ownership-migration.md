@@ -1,10 +1,12 @@
 # Core collection ownership migration plan
 
-**Status:** Proposed
+**Status:** Completed & archived (issue [#783](https://github.com/dowdiness/loom/issues/783) closed 2026-12-11)
+
+> Historical pre-1.0 migration plan. File paths and types below (such as `LanguageSpec`, `seam/`, `loom/core/`, and `examples/lambda/`) reflect the 2026-08-05 repository layout prior to the Loom 1.0 migration.
 
 **Decision record:**
 
-- [ADR: Core collection ownership boundary](../decisions/2026-08-05-core-collection-ownership-boundary.md)
+- [ADR: Core collection ownership boundary](../../decisions/2026-08-05-core-collection-ownership-boundary.md)
 
 **Issue:** [#783](https://github.com/dowdiness/loom/issues/783)
 

@@ -36,11 +36,11 @@ goal-directed results and a goal-span check that callers can wire into reuse.
 
 ```text
 Baseline:
-  ParserContext.get_token(position) → TokenBuffer.get_token(i)
+  SyntaxContext.peek() / get_token(position) → TokenBuffer.get_token(i)
 
-With explicit goal-source wiring:
-  ParserContext.get_token(position) → TokenBuffer.get_token(i)   (baseline)
-  ParserContext.token_at(offset, goal) → GoalTokenSource         (goal-directed)
+With explicit goal-source wiring (pre-1.0 `ParserContext` design):
+  SyntaxContext.get_token(position) → TokenBuffer.get_token(i)   (baseline)
+  SyntaxContext.token_at(offset, goal) → GoalTokenSource         (goal-directed)
 ```
 
 GoalTokenSource is a **parallel access path**, not a wrapper around the
