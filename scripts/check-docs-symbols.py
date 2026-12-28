@@ -18,7 +18,7 @@ DOC_EXCLUDE_PREFIXES = (
     ".worktrees",
 )
 DOC_EXCLUDE_FILES = frozenset(
-    {"docs/performance/benchmark_history.md", "ROADMAP.md"}
+    {"ROADMAP.md"}
 )
 
 PKG_SKIP_PREFIXES = ("/_build/", "/.mooncakes/", "/.claude/", "/.worktrees/")

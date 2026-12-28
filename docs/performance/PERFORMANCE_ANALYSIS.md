@@ -5,7 +5,7 @@
 > subtree reuse, and token interning were added. They are kept for reference
 > but do not reflect current performance.
 >
-> **Current benchmark snapshots:** [`docs/benchmark_history.md`](benchmark_history.md)
+> **Current benchmark baseline:** [`bench-baseline.tsv`](bench-baseline.tsv)
 
 Benchmark results for the incremental parser implementation (Release mode).
 

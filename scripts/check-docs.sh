@@ -60,7 +60,7 @@ done < <(find docs \
 #
 # Deleted/renamed public API names that must not appear in *current* docs.
 # Historical material (ADRs, ROADMAP completed-work sections,
-# benchmark_history) is excluded by path — it legitimately cites history.
+# ROADMAP completed-work sections) is excluded by path — it legitimately cites history.
 #
 # When a public package/function is renamed or removed, add its old name to
 # `fossils` below in the same commit as the rename.
@@ -84,7 +84,6 @@ done < <(find . -name "*.md" \
   ! -path "*/.worktrees/*" \
   ! -path "./.claude/*" \
   ! -path "./docs/decisions/*" \
-  ! -path "./docs/performance/benchmark_history.md" \
   ! -name "ROADMAP.md" \
   -print0 | sort -z)
 [[ "$fossil_hits" -eq 0 ]] && ok "No fossil references found"
