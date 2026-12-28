@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  Language,
+  LanguageSupport,
+  defineLanguageFacet,
   foldable,
   matchBrackets,
   syntaxTree,
@@ -8,6 +11,13 @@ import {
 } from "@codemirror/language";
 import { forEachDiagnostic, setDiagnostics } from "@codemirror/lint";
 import { Compartment, EditorState, Text } from "@codemirror/state";
+import {
+  NodeSet,
+  NodeType,
+  Parser,
+  Tree,
+  parseMixed,
+} from "@lezer/common";
 import { classHighlighter, highlightTree } from "@lezer/highlight";
 import {
   FlatTreeCursor,
@@ -618,5 +628,180 @@ test("strict validation, Int32Array FlatTreeCursor immutability, and LoomLezerPa
   assert.throws(
     () => jsonLang.language.parser.parse('{"a": 1}'),
     (err) => err instanceof LoomBridgeError && err.code === "MISSING_PARSE_CONTEXT",
+  );
+});
+
+const hostNodeSet = new NodeSet([
+  NodeType.none,
+  NodeType.define({ id: 1, name: "HostDocument", top: true }),
+  NodeType.define({ id: 2, name: "JsonFence" }),
+  NodeType.define({ id: 3, name: "JsonBody" }),
+]);
+
+/**
+ * Minimal host parser recognizing ` ```json\n...\n``` ` fences and optionally
+ * applying an `@lezer/common` `parseMixed` wrapper to `JsonBody` nodes.
+ */
+class FencedHostParser extends Parser {
+  constructor(wrapper = null) {
+    super();
+    this.wrapper = wrapper;
+  }
+
+  createParse(input, fragments, ranges) {
+    const doc = input.read(0, input.length);
+    const buffer = [];
+    const fenceRe = /```json\n([\s\S]*?)```/g;
+    let match;
+    while ((match = fenceRe.exec(doc)) !== null) {
+      const fenceFrom = match.index;
+      const fenceTo = fenceFrom + match[0].length;
+      const bodyFrom = fenceFrom + "```json\n".length;
+      const bodyTo = fenceTo - "```".length;
+      // Postfix 4-tuple: JsonBody inside JsonFence
+      buffer.push(3, bodyFrom, bodyTo, 4);
+      buffer.push(2, fenceFrom, fenceTo, 8);
+    }
+    const baseTree = Tree.build({
+      buffer,
+      nodeSet: hostNodeSet,
+      topID: 1,
+      length: doc.length,
+    });
+    const baseParse = {
+      parsedPos: doc.length,
+      stoppedAt: null,
+      stopAt() {},
+      advance() {
+        return baseTree;
+      },
+    };
+    return this.wrapper
+      ? this.wrapper(baseParse, input, fragments, ranges)
+      : baseParse;
+  }
+}
+
+function createFencedHostSupport(embeddedParser) {
+  const wrapper = parseMixed((node) => {
+    if (node.type.name === "JsonBody") {
+      return { parser: embeddedParser };
+    }
+    return null;
+  });
+  const lang = new Language(
+    defineLanguageFacet(),
+    new FencedHostParser(wrapper),
+    [],
+    "fenced-host",
+  );
+  return new LanguageSupport(lang);
+}
+
+test("CM6 parseMixed embeds LoomLezerParser at non-zero offsets, handles errors, empty blocks, live edits, and length guards", () => {
+  const nodeSet = buildNodeSet(jsonFfi.spec_json());
+  const embeddedJson = new LoomLezerParser(nodeSet, (src) => {
+    const s = createJsonLoomSession(src);
+    return s.exportTree();
+  });
+  const hostSupport = createFencedHostSupport(embeddedJson);
+
+  // (a) Valid embedded JSON at range.from > 0
+  const docValid = 'prefix text\n```json\n{"k": 42}\n```\nsuffix';
+  let state = EditorState.create({ doc: docValid, extensions: [hostSupport] });
+  let tree = syntaxTree(state);
+  assert.equal(tree.length, docValid.length);
+  assert.equal(hasErrorNode(tree), false);
+  const numPos = docValid.indexOf("42");
+  assert.ok(numPos > 10);
+  assert.equal(tree.resolveInner(numPos, 1).name, "NumberToken");
+  assert.equal(tree.resolve(numPos, 1).name, "NumberToken");
+  const keyPos = docValid.indexOf('"k"') + 1;
+  assert.deepEqual(collectAncestors(tree, keyPos, 1), [
+    "StringToken",
+    "MemberNode",
+    "ObjectNode",
+    "RootNode",
+    "JsonFence",
+    "HostDocument",
+  ]);
+
+  // (b) Syntax errors inside embedded JSON block stay localized to the embedded tree
+  const docError = 'header\n```json\n{"bad": @}\n```\nfooter';
+  const errState = EditorState.create({ doc: docError, extensions: [hostSupport] });
+  const errTree = syntaxTree(errState);
+  assert.equal(errTree.length, docError.length);
+  assert.equal(hasErrorNode(errTree), true);
+  assert.equal(errTree.resolveInner(0, 1).name, "HostDocument");
+
+  // (c) Empty embedded JSON block (range.from === range.to)
+  const docEmpty = "lead\n```json\n```\ntrail";
+  const emptyState = EditorState.create({ doc: docEmpty, extensions: [hostSupport] });
+  const emptyTree = syntaxTree(emptyState);
+  assert.equal(emptyTree.length, docEmpty.length);
+  const emptyBodyPos = docEmpty.indexOf("```json\n") + "```json\n".length;
+  const mountedRoots = [];
+  emptyTree.iterate({
+    enter(node) {
+      if (node.name === "RootNode") {
+        mountedRoots.push({ from: node.from, to: node.to });
+      }
+    },
+  });
+  assert.deepEqual(mountedRoots, [{ from: emptyBodyPos, to: emptyBodyPos }]);
+
+  // (d) Live EditorState updates: prefix shift, interior edit, and block deletion
+  // 1. Prefix shift before fence
+  state = state.update({
+    changes: { from: 0, to: 0, insert: "EXTRA PREFIX " },
+  }).state;
+  tree = syntaxTree(state);
+  const shiftedNumPos = state.doc.toString().indexOf("42");
+  assert.equal(shiftedNumPos, numPos + "EXTRA PREFIX ".length);
+  assert.equal(tree.resolveInner(shiftedNumPos, 1).name, "NumberToken");
+
+  // 2. Interior edit inside embedded JSON block
+  state = state.update({
+    changes: { from: shiftedNumPos, to: shiftedNumPos + 2, insert: "true" },
+  }).state;
+  tree = syntaxTree(state);
+  const boolPos = state.doc.toString().indexOf("true");
+  assert.equal(tree.resolveInner(boolPos, 1).name, "TrueKeyword");
+  assert.equal(hasErrorNode(tree), false);
+
+  // 3. Delete the entire fenced block
+  const fenceStart = state.doc.toString().indexOf("```json");
+  const fenceEnd = state.doc.toString().indexOf("```", fenceStart + 7) + 3;
+  state = state.update({
+    changes: { from: fenceStart, to: fenceEnd, insert: "" },
+  }).state;
+  tree = syntaxTree(state);
+  assert.equal(tree.length, state.doc.length);
+  assert.equal(tree.resolveInner(0, 1).name, "HostDocument");
+
+  // (e) Fail-fast guards:
+  // 1. Malformed/shifted FlatTreeSlice length throws INVALID_FLAT_BUFFER
+  const badLengthParser = new LoomLezerParser(nodeSet, (src) => {
+    const s = createJsonLoomSession(src);
+    const slice = s.exportTree();
+    return { ...slice, length: slice.length + 10 };
+  });
+  assert.throws(
+    () => badLengthParser.parse("xx[1]yy", [], [{ from: 2, to: 5 }]),
+    (err) => err instanceof LoomBridgeError && err.code === "INVALID_FLAT_BUFFER",
+  );
+
+  // 2. LoomSyncedParser rejects sub-range parseMixed calls with UNSUPPORTED_PARSE_RANGES
+  const syncedLang = createJsonLoomLanguage();
+  const badHostSupport = createFencedHostSupport(syncedLang.language.parser);
+  assert.throws(
+    () => {
+      const badState = EditorState.create({
+        doc: docValid,
+        extensions: [badHostSupport],
+      });
+      syntaxTree(badState);
+    },
+    (err) => err instanceof LoomBridgeError && err.code === "UNSUPPORTED_PARSE_RANGES",
   );
 });

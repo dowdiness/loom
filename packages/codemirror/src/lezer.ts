@@ -371,8 +371,16 @@ export class LoomLezerParser extends Parser {
       );
     }
 
+    const expectedLength = range.to - range.from;
     const source = input.read(range.from, range.to);
-    const tree = buildTreeFromFlatSlice(this.parseSource(source), this.nodeSet);
+    const slice = this.parseSource(source);
+    if (slice.length !== expectedLength) {
+      throw new LoomBridgeError(
+        "INVALID_FLAT_BUFFER",
+        `FlatTreeSlice length ${slice.length} does not match expected range length ${expectedLength} for [${range.from}, ${range.to}]`,
+      );
+    }
+    const tree = buildTreeFromFlatSlice(slice, this.nodeSet);
     return {
       parsedPos: range.to,
       stoppedAt: null,

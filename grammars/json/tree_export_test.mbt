@@ -118,8 +118,8 @@ test "json FlatTree invariants and CST equivalence across valid, unclosed, error
       src,
       source_id=@diagnostic.SourceId("json-export-" + name),
     )
-    assert_eq(spec.unmapped_kinds(snap.syntax), [])
-    let flat = try! spec.export_flat_tree(snap.syntax)
+    assert_eq(spec.unmapped_kinds(snap.syntax.cst_node()), [])
+    let flat = try! spec.export_flat_tree(snap.syntax.cst_node())
     assert_eq(flat.length, src.length())
     assert_valid_json_flat_tree(flat, spec.node_count())
 
@@ -133,7 +133,7 @@ test "json FlatTree invariants and CST equivalence across valid, unclosed, error
       assert_eq(flat.buffer[idx * 4 + 2], exp_end)
     }
 
-    let meta = try! spec.export_flat_tree_into(snap.syntax, reusable)
+    let meta = try! spec.export_flat_tree_into(snap.syntax.cst_node(), reusable)
     assert_eq(meta.top_id, flat.top_id)
     assert_eq(meta.length, flat.length)
     assert_eq(FixedArray::from_array(reusable), flat.buffer)
@@ -148,8 +148,12 @@ test "json FlatTree range-pruned export" {
     src,
     source_id=@diagnostic.SourceId("json-export-range"),
   )
-  let full = try! spec.export_flat_tree(snap.syntax)
-  let sliced = try! spec.export_flat_tree(snap.syntax, start=13, end=24)
+  let full = try! spec.export_flat_tree(snap.syntax.cst_node())
+  let sliced = try! spec.export_flat_tree(
+    snap.syntax.cst_node(),
+    start=13,
+    end=24,
+  )
   assert_valid_json_flat_tree(sliced, spec.node_count())
   assert_true(sliced.buffer.length() > 0)
   assert_true(sliced.buffer.length() < full.buffer.length())
