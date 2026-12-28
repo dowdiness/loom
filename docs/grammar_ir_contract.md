@@ -1,6 +1,6 @@
 # Grammar IR Alternation Contract: Strict LL(1) Choice
 
-**Status:** Active contract
+**Status:** Historical contract (`emit_grammar_ir.mbt` and `@grammar` removed in Loom 1.0; retained for design rationale)
 **Date:** 2026-07-04
 **Issue:** [#540](https://github.com/dowdiness/loom/issues/540) (item 3)
 **Documents:** [design spec](superpowers/specs/2026-06-21-loomgen-ir-contract-design.md),
@@ -91,7 +91,7 @@ is not fragment‑bound.  `ManualNewlineAppExpr` is interpreter‑only residue t
 cannot be authored in any notation path.
 
 These fragment‑bound variants are proven necessary by real usage in loom's own
-reference grammar (`examples/lambda/spike/lambda_grammar_ir.mbt`, cited in
+reference grammar (`examples/lambda/spike/lambda_grammar_ir.mbt` *(removed in loom 1.0)*, cited in
 [#540 comment](https://github.com/dowdiness/loom/issues/540#issuecomment-4857593443)).
 They are not theoretical — but they are also not expressible in the notation
 subset.
@@ -324,7 +324,7 @@ EBNF. At this scale:
 
 ### 6.3 Relationship to `@grammar.compile`
 
-The `@grammar.compile` function (in `loom/grammar/compile.mbt`) is **agnostic**
+The `@grammar.compile` function (formerly in `loom/grammar/compile.mbt`, removed in loom 1.0) was **agnostic**
 to the LL(1) contract. It compiles any `GrammarIr` value, including one whose
 `Choice` nodes have overlapping FIRST sets — those are valid (first-match
 semantics, PEG-like) at the `@grammar` layer. The strict LL(1) contract is
@@ -386,9 +386,9 @@ at the `@grammar` library boundary, so `@grammar` remains general while
   policy, and the decision to reify-to-data rather than admit `Opaque` closures.
 - [Implementation plan: loomgen IR contract](superpowers/plans/2026-06-22-loomgen-ir-contract.md)
   — Execution tasks for the reified `[T,K]` grammar IR.
-- `loomgen/emit_grammar_ir.mbt` — The `lower_choice` function where the
-  disjoint-FIRST check lives.
-- `loom/grammar/interpreter.mbt` — The `Choice(alts)` arm in `run_expr` where
-  the first-match peek-and-run dispatch executes.
-- `loom/grammar/compile.mbt` — Grammar compilation (rule interning, ref
+- `loomgen/emit_grammar_ir.mbt` *(removed in loom 1.0)* — The `lower_choice` function where the
+  disjoint-FIRST check lived.
+- `loom/grammar/interpreter.mbt` *(removed in loom 1.0)* — The `Choice(alts)` arm in `run_expr` where
+  the first-match peek-and-run dispatch executed.
+- `loom/grammar/compile.mbt` *(removed in loom 1.0)* — Grammar compilation (rule interning, ref
   resolution), independent of the LL(1) contract.

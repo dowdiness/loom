@@ -36,11 +36,11 @@ goal-directed results and a goal-span check that callers can wire into reuse.
 
 ```text
 Baseline:
-  ParserContext.get_token(position) → TokenBuffer.get_token(i)
+  SyntaxContext.peek() / get_token(position) → TokenBuffer.get_token(i)
 
-With explicit goal-source wiring:
-  ParserContext.get_token(position) → TokenBuffer.get_token(i)   (baseline)
-  ParserContext.token_at(offset, goal) → GoalTokenSource         (goal-directed)
+With explicit goal-source wiring (pre-1.0 `ParserContext` design):
+  SyntaxContext.get_token(position) → TokenBuffer.get_token(i)   (baseline)
+  SyntaxContext.token_at(offset, goal) → GoalTokenSource         (goal-directed)
 ```
 
 GoalTokenSource is a **parallel access path**, not a wrapper around the
@@ -48,7 +48,7 @@ baseline path:
 
 - **TokenBuffer** owns the baseline token array, `GoalCache`, and an optional
   goal-step closure installed with `set_goal_step`.
-- **ParserContext** receives a goal-source closure and optional subsumption
+- **SyntaxContext** (formerly `ParserContext`) receives a goal-source closure and optional subsumption
   predicate through `set_goal_source`.
 - **Standard `Grammar` and parser factories do not wire these closures.** A
   caller must opt in explicitly.
@@ -81,7 +81,7 @@ regex body. The position→offset mapping is desynchronized.
 
 ### Solution: offset-based advancement
 
-`ParserContext.advance_with_goal(goal)` does NOT increment the position index
+`SyntaxContext.advance_with_goal(goal)` does NOT increment the position index
 by 1. Instead it:
 1. Get current offset: start = get_start(position)
 2. Query GoalTokenSource: (token, end_offset) = token_at(start, goal)
@@ -89,7 +89,7 @@ by 1. Instead it:
 4. Set position = found_index
 5. Return token
 
-This is valid because ParserContext already has the building blocks:
+This is valid because `SyntaxContext` already has the building blocks:
 
 - `get_start(position)` — current token's source offset
 - TokenBuffer's `starts` array is monotonic (non-decreasing offsets)
@@ -180,9 +180,9 @@ trigger semantics:
 Mode re-lex and goal queries can coexist on one `TokenBuffer`, but there is no
 automatic parser-to-lexer mode bridge.
 
-### ParserContext
+### SyntaxContext
 
-`ParserContext::peek` and `advance` continue to use the baseline linear index.
+`SyntaxContext::peek` and `advance` continue to use the baseline linear index.
 The low-level `token_at`, `advance_with_goal`, and `emit_token_with_goal`
 methods use an explicitly installed goal-source closure. Without one,
 `token_at` falls back to the baseline token.
@@ -227,7 +227,7 @@ baseline-only.
 1. `TokenBuffer` owns `GoalCache` and the optional goal-step closure, keeping
    cache invalidation coupled to source edits.
 2. Goals are opaque `Int` values whose meaning belongs to the caller.
-3. `ParserContext` receives the goal-source and subsumption closures explicitly.
+3. `SyntaxContext` receives the goal-source and subsumption closures explicitly.
 4. Offset-based advancement keeps the baseline cursor aligned when a goal token
    spans several baseline positions.
 5. The reuse path can reject candidates inside goal-subsumed spans.

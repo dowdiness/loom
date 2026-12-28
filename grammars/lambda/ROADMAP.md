@@ -64,9 +64,9 @@ Typed wrappers over `SyntaxNode` — `LambdaExprView`, `AppExprView`, `LetDefVie
 
 ### What Was Built
 
-1. ✅ **Green tree diff utility:** `tree_diff(old, new) -> Array[Edit]` in `loom/core/diff.mbt` — uses collision-safe structural node equality to skip unchanged subtrees.
+1. ✅ **Green tree diff utility:** `tree_diff(old, new) -> Array[Edit]` (formerly in `loom/core/diff.mbt`) — uses collision-safe structural node equality to skip unchanged subtrees.
 
-2. ✅ **Text CRDT adapter:** `text_to_delta(old, new) -> Array[TextDelta]` in `loom/src/core/delta.mbt` — translates string pairs to minimal Retain/Delete/Insert sequences; `to_edits()` converts these to `Edit` structs for the parser.
+2. ✅ **Text CRDT adapter:** `text_to_delta(old, new) -> Array[TextDelta]` (formerly in `loom/src/core/delta.mbt`) — translates string pairs to minimal Retain/Delete/Insert sequences; `to_edits()` converts these to `Edit` structs for the parser.
 
 3. ✅ **Integration test harness:** `crdt_peer_test.mbt` (two simulated peers), `crdt_egw_test.mbt` (real event-graph-walker CRDT) — both verify identical text and parse trees after sync.
 

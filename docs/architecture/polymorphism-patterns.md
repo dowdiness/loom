@@ -61,54 +61,31 @@ Use when:
 - The "methods" need **captured mutable state** (closures close over `Ref` values)
 - You want to **store the vtable in a struct field** without leaking token types
 
-**Primary API — `Grammar[T,K,Ast]` (loom/src/grammar.mbt):**
+**Primary API — `Language[T, K]` (`core/loom/`):**
 
 ```moonbit
-pub struct Grammar[T, K, Ast] {
-  spec         : @core.LanguageSpec[T, K]
-  lex          : (@core.SourceId, String) -> @core.LexResult[T]
-  fold_node    : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast
-  // plus incremental_relex_enabled, block_reparse_spec, mode_relex
-}
+// Constructed via @loom.Language(...) or @loom.Language::stateful(...)
+@loom.Language(
+  lexer=...,      // Lexer[T] (total; diagnostics carried in LexResult)
+  token_kind=..., // (T) -> K
+  parse=...,      // (SyntaxContext[T, K, Unit, Unit]) -> Unit
+)
 ```
 
-Grammar authors supply these fields. `lex` is total and carries lexer
-diagnostics through `LexResult`; strict tokenizers can remain lower-level
-helpers, but factories do not catch lexer raises. The `@loom` factories erase
-`T`/`K` internally and produce fully-generic consumers:
+Grammar authors supply `lexer`, `token_kind`, and `parse`. `lexer` is total and
+carries lexer diagnostics through `LexResult`. `@loom.Parser` and
+`@loom_reactive.Parser` erase `T`/`K` internally:
 
 ```moonbit
-// examples/lambda/src/grammar.mbt
-pub let lambda_grammar : @loom.Grammar[@token.Token, @syntax.SyntaxKind, @ast.Term] =
-  @loom.Grammar::new(
-    spec=lambda_spec,
-    lex=@lexer.lex,
-    fold_node=lambda_fold_node,
-  )
-
-// Call sites — token type never mentioned again
-let source_id = @loom.SourceId("lambda-document")
-let parser = @loom.new_imperative_parser(source_id, source, lambda_grammar)
-let p      = @loom.new_parser(source_id, source, lambda_grammar)
+// grammars/lambda/
+let source_id = @diagnostic.SourceId("lambda-document")
+let parser = @loom.Parser(source, @lambda.lambda_language, source_id~)
+let reactive = @loom_reactive.Parser(source, @lambda.lambda_language, source_id~)
 ```
 
-**Escape hatch — `ImperativeLanguage[Ast]` / `Language[Ast]`:**
-
-```moonbit
-// src/incremental/incremental_language.mbt
-pub struct ImperativeLanguage[Ast] {
-  priv full_parse        : (SourceId, String) -> (SyntaxNode, DiagnosticSet, Int)
-  priv incremental_parse : (SourceId, String, SyntaxNode, Edit) -> (SyntaxNode, DiagnosticSet, Int)
-  priv to_ast            : (@seam.SyntaxNode) -> Ast
-}
-```
-
-Construct these directly (via `Language::from_closures` / `ImperativeLanguage::new`)
-only when you need to customise TokenBuffer lifecycle or parse result
-construction beyond what the bridge factories provide.
-
-`ImperativeParser[Ast]` is fully generic — it stores `ImperativeLanguage[Ast]`
-without ever knowing what `T` or `K` are.
+`@loom.Parser` stores the erased parse/edit closures internally without ever
+exposing `T` or `K` to consumers. AST lowering is decoupled via `@loom.CstFold[Ast]`
+or direct `@seam.SyntaxNode` traversal.
 
 ---
 
@@ -153,7 +130,7 @@ enum Recovery {
 
 fn apply_recovery[T, K](
   strategy : Recovery,
-  ctx : @core.ParserContext[T, K],
+  ctx : @loom.SyntaxContext[T, K, Unit, Unit],
 ) -> Unit {
   match strategy {
     Placeholder   => ctx.emit_error_placeholder()
@@ -168,9 +145,9 @@ fn apply_recovery[T, K](
 Now `Recovery` is a value — you can log `"used SkipUntilSync at position 11"`,
 persist it, or compare two parsers' strategies. A closure cannot do any of this.
 
-**Why defunctionalization does not fit `LanguageSpec.parse_root`**
+**Why defunctionalization does not fit `Language`'s `parse` callback**
 
-If `LanguageSpec` stored `enum Grammar { Lambda }` instead of a closure, `@core`
+If `Language` stored `enum Grammar { Lambda }` instead of a closure, `@loom`
 would have to import `@lambda` to dispatch on `Lambda`. That reverses the
 dependency arrow:
 
@@ -228,9 +205,7 @@ without the concrete type leaking into the struct's signature?
 
 | Pattern | Location | What is abstracted |
 |---|---|---|
-| Generic `[T, K]` | `@loom.SyntaxContext` | token type + kind type |
-| Generic `[Ast]` | `@incremental.ImperativeParser` | AST output type |
+| Generic `[T, K, S, N]` | `@loom.SyntaxContext` | token type, kind type, state, reuse key |
+| Generic `[Ast]` | `@loom.CstFold[Ast]` | memoized AST output type |
 | Struct-of-closures | `@loom.Language[T, K]` + `@loom.Parser` | token/kind types erased by `@loom.Parser`; `Language` is the grammar-author API |
-| Struct-of-closures | `@incremental.ImperativeLanguage[Ast]` | token type (erased into closures) — used internally by `@loom`, escape hatch for custom wiring |
-| Struct-of-closures | `@loom.Language[T, K]` | grammar entry point + lexer + token predicates |
-| Defunctionalization | (not used — would break `@core` ↔ `@lambda` layering) | — |
+| Defunctionalization | (not used — would break `@loom` ↔ `@lambda` layering) | — |

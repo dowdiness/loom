@@ -35,8 +35,8 @@ Framework-level:
 - [../libs/diagnostic/text_change/README.mbt.md](../libs/diagnostic/text_change/README.mbt.md) — opt-in adapter converting `DiagnosticFix` to `ChangeSet` and remapping ranges, spans, and diagnostic labels across edits
 - [api/choosing-a-parser.md](api/choosing-a-parser.md) — choosing between `Language::parse_once`, `@loom.Parser`, and `@loom_reactive.Parser`
 - [api/loom-api-specification.md](api/loom-api-specification.md) — MoonBit 1.0 `loom` API specification
-- [api/api-contract.md](api/api-contract.md) — `Parser[Ast]` API contract and stability guarantees
-- [api/imperative-api-contract.md](api/imperative-api-contract.md) — `ImperativeParser` API contract
+- [api/api-contract.md](api/api-contract.md) — `@loom_reactive.Parser` API contract and stability guarantees
+- [api/imperative-api-contract.md](api/imperative-api-contract.md) — `@loom.Parser` (non-reactive incremental engine) API contract
 - [api/projection-guide.md](api/projection-guide.md) — CST → private IR → semantic model projection guide, including direct CST shape validation
 - [api/cst-traversal-idioms.md](api/cst-traversal-idioms.md) — the three CST traversal idioms (`SyntaxNode` direct queries / `CstFold` / position-independent `CstElement` combinators) and when to use which
 - [api/authoring-only-integration.md](api/authoring-only-integration.md) — keep Loom-backed editor diagnostics/projections behind an authoring facade without leaking into runtime packages
@@ -44,6 +44,11 @@ Framework-level:
 - [api/last-good-semantic-attachment.md](api/last-good-semantic-attachment.md) — `keep_last_good`: analyzer `Candidate`/`Verdict`, eager settlement order, `EditHistory` (`Recorded`/`Lost`), reentrancy and `detach` lifetime
 - [api/markdown-typed-angle-cst-compatibility.md](api/markdown-typed-angle-cst-compatibility.md) — package-wide #891 typed-angle CST compatibility inventory
 - [../core/loom/pkg.generated.mbti](../core/loom/pkg.generated.mbti) — generated `.mbti` signatures for the `@loom` facade
+
+Editor integrations:
+
+- [../packages/codemirror/README.md](../packages/codemirror/README.md) — `@dowdiness/loom-codemirror` CodeMirror 6 integration package (Wasm/JS bridge, incremental edits, diagnostics)
+- [../examples/codemirror-json/README.md](../examples/codemirror-json/README.md) — interactive JSON editor demo wiring `grammars/json` with `@dowdiness/loom-codemirror`
 
 Language-specific:
 
@@ -60,7 +65,7 @@ Superseded:
 Understanding how the layers fit together. Principles only — no specific types/fields/lines.
 
 - [architecture/overview.md](architecture/overview.md) — layer diagram, architectural principles
-- [plans/2026-08-05-core-collection-ownership-migration.md](plans/2026-08-05-core-collection-ownership-migration.md) — proposed staged migration that seals CST, lexer-result, mode-relex, language-spec, and damage-tracker collection aliases (#783)
+- [archive/completed-phases/2026-08-05-core-collection-ownership-migration.md](archive/completed-phases/2026-08-05-core-collection-ownership-migration.md) — completed staged migration that sealed CST, lexer-result, mode-relex, language-spec, and damage-tracker collection aliases (#783, closed 2026-12-11)
 - [architecture/pipeline.md](architecture/pipeline.md) — parse pipeline step by step
 - [architecture/markdown-ir.md](architecture/markdown-ir.md) — MarkdownIR responsibilities, identity boundary, invariants, anti-CST-cloning rule, extension scope, and M0/M1 exit criteria
 - [superpowers/specs/2026-08-02-markdown-local-unresolved-block-design.md](superpowers/specs/2026-08-02-markdown-local-unresolved-block-design.md) — accepted private unresolved block-lowering seam for relative origins, per-label reference dependencies, and lazy keyed MarkdownIR reuse

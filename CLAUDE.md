@@ -46,43 +46,37 @@ moon test -p dowdiness/lambda -f cst_tree_test.mbt
 
 ## Package Map
 
-**Monorepo** — no root `moon.mod.json`. Modules are grouped in dependency DAG order (`libs/` ← `core/` ← `grammars/` / `examples/`):
+**Monorepo** — no root `moon.mod.json`. Modules are grouped in dependency DAG order (`libs/` ← `core/` ← `grammars/` / `examples/` / `packages/`):
 
 - **`libs/`** — parser-independent supporting libraries:
   - `libs/moji/` (`dowdiness/moji`): UAX #29 grapheme cluster + word boundary segmentation, UTF-16 indexed
   - `libs/pretty/` (`dowdiness/pretty`): Wadler-Lindig pretty-printer
   - `libs/viz/` (`dowdiness/loom_viz`): standalone DOT graph renderer (`DotNode` trait)
-  - `libs/diagnostic/core/` (`dowdiness/diagnostic`), `libs/diagnostic/moji/` (`dowdiness/diagnostic_moji`), `libs/diagnostic/pretty/` (`dowdiness/diagnostic_pretty`)
+  - `libs/diagnostic/core/` (`dowdiness/diagnostic`), `libs/diagnostic/moji/` (`dowdiness/diagnostic_moji`), `libs/diagnostic/pretty/` (`dowdiness/diagnostic_pretty`), `libs/diagnostic/text_change/` (`dowdiness/diagnostic_text_change`)
 - **`core/`** — Loom parser engine & CST primitives:
-  - `core/seam/` (`dowdiness/seam`): language-agnostic CST (`CstNode`, `SyntaxNode`)
+  - `core/seam/` (`dowdiness/seam`): language-agnostic lossless CST (`CstNode`, `SyntaxNode`, `SyntaxPolicy`, `TreeExportSpec`, `FlatTree`)
   - `core/loom/` (`dowdiness/loom`): parser framework (`core/loom/` root, `core/loom/projection/`, `core/loom/testing/`, no `dowdiness/incr` dependency)
-  - `core/reactive/` (`dowdiness/loom_reactive`): reactive parser integration (`@loom_reactive.Parser`, `SyntaxView`, `LastGood`) built on `dowdiness/incr`
+  - `core/reactive/` (`dowdiness/loom_reactive`): reactive parser integration (`@loom_reactive.Parser`, `Draft`, `LastGood`, `EditHistory`) built on `dowdiness/incr`
 - **`tools/`** — developer tooling:
   - `tools/loomgen/` (`dowdiness/loomgen`): code generator for `#loom.*` annotated grammars
+- **`packages/`** — editor integration packages:
+  - `packages/codemirror/` (`@dowdiness/loom-codemirror`): CodeMirror 6 / `@lezer/common` bridge (`FlatTreeCursor`, `parseMixed`, `lint`, `utf16`)
 - **`grammars/`** — language parser grammars (`lambda`, `markdown`, `json`, `moonbit`, `css`, `html`, `jsx`)
-- **`examples/`** — application & integration examples built on grammars (`json-settings`, `graph-dsl`)
+- **`examples/`** — application & integration examples (`json-settings`, `graph-dsl`, `codemirror-json`)
 - **`tests/`** — consumer fixtures (`tests/fixtures/diagnostic_consumer`, `tests/fixtures/diagnostic_pretty_consumer`) and cross-grammar tests (`tests/reactive_integration`: reactive integration, incremental/full parse parity)
 - **`vendor/`** — external git submodules (`vendor/incr`, `vendor/egraph`, `vendor/egglog`)
 
 ## Architecture
 
-**Unified pipeline (post Stage 6, 2026-04-17):** `Parser[Ast]` wraps `ImperativeParser` and publishes source + syntax + AST + diagnostics as `@incr.Input` / `@incr.Derived` cells. `@loom_reactive.Parser` was removed in commit d85d5ff; prior ADRs about `TokenStage` (2026-02-27, 2026-03-15) and the two-parser design (2026-03-02) are superseded by `docs/decisions/2026-04-17-unified-parser-proposal.md`.
+**Layered parser & reactive pipeline:** `@loom.Parser` owns the incremental parse session (`apply_changes`, `draft_changes`, `replace_source`, `snapshot`) without depending on `dowdiness/incr`. `@loom_reactive.Parser` in `core/reactive/` layers `@cells.Input` / `@cells.Derived` cells (`source`, `syntax_tree`, `diagnostics`, `state`), `Draft` staging with `O(1)` commit promotion, and `keep_last_good` semantic attachment on top.
 
-**CST traversal primitives (`core/seam/cst_traverse.mbt`; see `docs/performance/2026-03-30-cst-traversal-tiers.md`):** closure methods `transform`, `fold`, `transform_fold`, `each`, `iter`, `map`, plus `token_count`. ROADMAP #59/#60 cover remaining extensions. **Do not claim "no CST traversal abstraction exists" — it does.**
+**CST traversal primitives (`core/seam/cst_traverse.mbt`; see `docs/performance/2026-03-30-cst-traversal-tiers.md`):** closure methods `transform`, `fold`, `transform_fold`, `each`, `iter`, `map`, plus `token_count`. ROADMAP tracks deferred extensions (`#59`, `#60`, `children_iter`). **Do not claim "no CST traversal abstraction exists" — it does.**
 
-**Two-tree model:** `CstNode` (immutable, position-independent, structurally shareable) +
-`SyntaxNode` (ephemeral positioned facade). All callers use `SyntaxNode`; `.cst` is private.
+**Two-tree model & coordinate-frame purity:** `CstNode` (immutable, 0-relative, position-independent, structurally shareable) + `SyntaxNode` (ephemeral positioned facade). `core/seam` and `core/loom` stay strictly 0-relative; host-document projection lives in `libs/diagnostic` (`TextProjection`, `OffsetProjection`, `Diagnostic::project`).
 
-**Edit protocol:** `Edit { start, old_len, new_len }` — lengths not endpoints.
-`pub trait Editable { start/old_len/new_len }` implemented by `Edit`.
-`TextDelta (Retain|Insert|Delete)` → `.to_edits()` → `[Edit]` (planned).
+**Incremental lexer & rollback soundness:** `LexCursor` tracks read extents with sparse `extra_lookaheads` and `O(log k)` rewind. `RawEvent::WrapStart` enables rollback without losing prior `forward_parent` links, `Recover` unwinds preserve consumed tokens as diagnostic-marked partial nodes, and `last_completed_marker_id` enforces `wrap()` boundary validity in `O(1)` with zero allocation.
 
-**Validated CST subtree reuse:** `ReuseCursor` protocol (kind + leading token
-context + trailing token context + no damage overlap). Parser-owned edit paths
-construct it with `ReuseCursor::new_with_edit`; raw-coordinate
-`ReuseCursor::new` is a low-level escape hatch for tests/infrastructure. This is
-structural reuse, not stable parser-owned token/subtree identity. O(depth) per
-lookup via stateful frame stack.
+**Validated CST subtree reuse:** `ReuseCursor` protocol (kind + leading token context + trailing token context + no damage overlap). This is structural reuse, not stable parser-owned token/subtree identity. `O(depth)` per lookup via stateful frame stack.
 
 Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
 
@@ -126,9 +120,9 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
 ## Key Design Decisions
 
 - `Edit` stores lengths (`old_len`, `new_len`), not endpoints — matches Loro/Quill/diamond-types
-- `TokenStage` memo: removed 2026-02-27, reintroduced 2026-03-15, removed again as part of Stage 6 ReactiveParser deletion 2026-04-17 — the unified `Parser[Ast]` does not use it
+- `TokenStage` memo: removed 2026-02-27, reintroduced 2026-03-15, removed again in Stage 6 (2026-04-17) — neither `@loom.Parser` nor `@loom_reactive.Parser` uses it
 - `ReuseCursor` uses trailing-context check (Option B) to prevent false reuse
-- `ParserContext` is generic `[T, K]` — any grammar can plug in via `LanguageSpec`
+- `SyntaxContext[T, K, S, N]` is generic over token, syntax kind, parser state, and node key — grammars plug in via `Language[T, K]` and `@seam.SyntaxPolicy`
 - CST traversal lives in `core/seam/cst_traverse.mbt` — check there before proposing new traversal work
 
 ## Constructor Conventions

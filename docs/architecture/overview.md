@@ -2,30 +2,30 @@
 
 Loom is an incremental, lossless parser workspace organized into three core layers. Dependencies flow strictly downward so lower packages stay small and reusable.
 
-1. **CST storage (`core/seam`)**: immutable, offset-free syntax trees and positioned views.
-2. **Parser engine (`core/loom`)**: edit-aware lexing, subtree reuse, error recovery, and reactive caching.
-3. **Grammars and apps (`grammars/`, `examples/`)**: concrete languages built on `Language[T, K]`.
+1. **CST storage (`core/seam`)**: immutable, 0-relative syntax trees, `SyntaxPolicy`, `TreeExportSpec`, and positioned views.
+2. **Parser engine (`core/loom`) and reactive layer (`core/reactive`)**: edit-aware lexing (`LexCursor`), subtree reuse, lossless error recovery, and incremental `@cells` caching (`Draft` / `LastGood`).
+3. **Grammars, examples, and editor bridges (`grammars/`, `examples/`, `packages/`)**: concrete languages built on `Language[T, K]` and CodeMirror 6 integration (`@dowdiness/loom-codemirror`).
 
-Small standalone libraries (`libs/` and `vendor/incr`) sit underneath to provide diagnostics, text edits, Unicode segmentation, pretty-printing, and reactive cells.
+Small standalone libraries (`libs/` and `vendor/incr`) sit underneath to provide diagnostics (`TextProjection`, `OffsetProjection`), text edits, Unicode segmentation, pretty-printing, and reactive cells.
 
 ## How the Layers Fit Together
 
 ### 1. CST Storage (`core/seam`)
 
-Storing absolute offsets inside tree nodes breaks sharing whenever earlier text changes. `seam` splits the tree into offset-free green nodes (`@seam.CstNode`) and on-demand positioned views (`@seam.SyntaxNode`). Unchanged subtrees survive edits without copying.
+Storing absolute offsets inside tree nodes breaks sharing whenever earlier text changes. `seam` splits the tree into offset-free, 0-relative green nodes (`@seam.CstNode`) and on-demand positioned views (`@seam.SyntaxNode`). Unchanged subtrees survive edits without copying. `TreeExportSpec` and `FlatTree` export 0-relative CSTs to editor parse trees (such as Lezer / CodeMirror 6).
 
-### 2. Incremental Engine (`core/loom`)
+### 2. Incremental Engine (`core/loom`) & Reactive Layer (`core/reactive`)
 
-A language provides one `@loom.Language[T, K]` combining a `@loom.Lexer[T]` and a parse function over `@loom.SyntaxContext[T, K, S, N]`. From that definition, Loom runs edit-aware lexing, $O(1)$ subtree reuse, and error recovery, returning a coherent `@loom.ParseSnapshot`.
+A language provides one `@loom.Language[T, K]` combining a `@loom.Lexer[T]` and a parse function over `@loom.SyntaxContext[T, K, S, N]` with `@seam.SyntaxPolicy`. From that definition, Loom runs edit-aware lexing, $O(1)$ subtree reuse, and lossless error recovery, returning a coherent `@loom.ParseSnapshot`.
 
-Two optional subpackages sit on top of the engine:
+Optional layers sit on top of the engine:
 
-- `dowdiness/loom_reactive`: `@loom_reactive.Parser` connects `Parser` to `dowdiness/incr` so downstream analyses skip work when structural `Eq` holds, and `keep_last_good` retains a last-good model during syntax errors, re-analyzing on every edit.
+- `dowdiness/loom_reactive` (`core/reactive/`): `@loom_reactive.Parser` connects `@loom.Parser` to `dowdiness/incr` so downstream analyses skip work when structural `Eq` holds, supports `Draft` staging with `O(1)` commit promotion, and `keep_last_good` retains a last-good model during syntax errors.
 - `dowdiness/loom/projection`: `IdentityBaseline[Id]` preserves stable IDs on projected leaves across edits.
 
-### 3. Grammars (`grammars/`) and Examples (`examples/`)
+### 3. Grammars (`grammars/`), Examples (`examples/`), and Editor Bridges (`packages/`)
 
-Each grammar demonstrates a different Loom capability, from simple stateless lexing (`json`, `lambda`) to chunked stateful lexing (`markdown`), external batch lexers (`moonbit`), and truncation recovery (`jsx`).
+Each grammar demonstrates a different Loom capability, from simple stateless lexing (`json`, `lambda`) to chunked stateful lexing (`markdown`), external batch lexers (`moonbit`), and truncation recovery (`jsx`). `packages/codemirror` (`@dowdiness/loom-codemirror`) bridges `FlatTree` buffers into CodeMirror 6 and `@lezer/common` (including `parseMixed`), demonstrated end-to-end by `examples/codemirror-json`.
 
 ## Verification Boundaries
 
@@ -35,15 +35,16 @@ Each grammar demonstrates a different Loom capability, from simple stateless lex
 ## Workspace Reference
 
 ```
+packages/  codemirror (@dowdiness/loom-codemirror)
+examples/  json-settings, graph-dsl, codemirror-json
 grammars/  lambda, json, markdown, moonbit, css, html, jsx
-examples/  json-settings, graph-dsl
 tools/     loomgen
    │
    ▼
-core/      loom (engine, reactive, projection, testing) → seam (CST)
+core/      reactive (dowdiness/loom_reactive) → loom (engine, projection, testing) → seam (CST, SyntaxPolicy, TreeExportSpec)
    │
    ▼
-libs/      diagnostic/{core,moji,pretty}, text-change, moji, pretty, viz
+libs/      diagnostic/{core,moji,pretty,text_change}, moji, pretty, viz
 vendor/    incr
 ```
 
@@ -52,4 +53,4 @@ vendor/    incr
 - [Parse Pipeline](pipeline.md) — trace one edit from `ChangeSet` to `ParseSnapshot`
 - [Seam Two-Tree Model](seam-model.md) — green/red tree invariants and edge cases
 - [Generic Parser Core](generic-parser.md) — writing a `Language[T, K]`
-- [Choosing a Parser](../api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `@loom_reactive.Parser`
+- [Choosing a Parser](../api/choosing-a-parser.md) — `parse_once` vs. `@loom.Parser` vs. `@loom_reactive.Parser`
