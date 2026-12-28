@@ -101,7 +101,7 @@ pub(all) enum LexStep[T] {
   Token(T, len~ : Int32)
   Invalid(offset~ : Int32, len~ : Int32, message~ : String)
   Incomplete(expected~ : String)
-  Done
+  UnexpectedChar(message~ : String)
 }
 
 pub(all) enum Lexer[T] {

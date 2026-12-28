@@ -38,7 +38,11 @@ fn payload_lexer() -> @loom.Lexer[@payload.Token] {
           )
           pos = total
         }
-        @loom.LexStep::Done => break
+        @loom.LexStep::UnexpectedChar(..) => {
+          let len = @loom.LexCursor(source, base=pos).next_cu_len(0)
+          tokens.push(@loom.TokenInfo(@loom.TokenKinds::error(), len~))
+          pos += len
+        }
       }
     }
     @loom.LexResult(tokens[:])

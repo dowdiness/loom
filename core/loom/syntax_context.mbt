@@ -196,8 +196,13 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
   // Starts are running sums of non-negative lengths that never overflow, so the
   // last end bounds all.
   let last = lex.tokens.length() - 1
-  if last >= 0 && lex.starts[last] + lex.tokens[last].len > source.length() {
-    abort("SyntaxContext: lexer tokens run past the end of the source")
+  let covered = if last < 0 {
+    0
+  } else {
+    lex.starts[last] + lex.tokens[last].len
+  }
+  if covered != source.length() {
+    abort("SyntaxContext: lexer tokens must cover the source exactly")
   }
   let diags : Array[@diagnostic.Diagnostic] = []
   for d in lex.diagnostics.items() {

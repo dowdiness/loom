@@ -38,7 +38,7 @@ test "non-BMP character in a tag is one token with one diagnostic" {
   assert_eq(result.starts(), starts)
   let diagnostics = result.diagnostics().items()
   assert_eq(diagnostics.length(), 1)
-  assert_eq(diagnostics[0].message, "unexpected character in tag")
+  assert_eq(diagnostics[0].message, "unexpected character in tag: 😀")
   let range = diagnostics[0].labels[0].span.range
   assert_eq((range.start.value, range.end.value), (1, 3))
   // Rendering raises InvalidUtf16Boundary for a range that splits a pair.

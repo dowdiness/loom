@@ -17,6 +17,11 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
+- Breaking: a lexer now has to cover its source exactly, and `LexStep` can no longer express the two ways to miss it (#1126).
+  - Removed `LexStep::Done`. Loom calls a step only while input remains, so `Done` was either unreachable or cut off the rest of the source without a diagnostic. Migration: delete the end-of-input check at the start of the step.
+  - Added `LexStep::UnexpectedChar(message~)`. Loom measures the character, keeps surrogate pairs together and appends the character to the message. Migration: use it instead of `Invalid(offset=0, len=cur.next_cu_len(0), ...)`.
+  - A `Batch` lexer whose tokens end before or after the end of the source aborts. So does a `StatefulLexer::chunked` step that emits no token.
+
 - Breaking: replaced `ParsePreview` / `Parser::preview_changes` with incremental `@loom.Draft` / `Parser::draft_changes` / `Draft::commit`, moved `StaleDraft` from `@loom_reactive` to `@loom` (re-exported via `pub using`), and replaced `@loom_reactive.Draft` getter methods (`draft.source()`, etc.) with read-only struct fields (`draft.source`, etc.) (#1088).
 
 - Breaking: split `dowdiness/markdown/syntax`'s `SyntaxKind::CodeBlockNode` into `FencedCodeBlockNode` and `IndentedCodeBlockNode`, eliminating CST ambiguity between fenced and indented code blocks in incremental reuse, lowering, and semantic roles.
@@ -165,7 +170,7 @@ Notable user-facing changes to Loom and its sibling modules.
 ### Fixed
 
 - A non-BMP character such as an emoji inside a JSX tag no longer disappears from the tree, and later edits no longer reuse the wrong node after it. JSX reports it as one error whose range can be rendered (#1126).
-- The tree, `SyntaxContext::current_text` and `LexCursor::text` keep exactly the code units of each token, even when a lexer ends a token inside a surrogate pair. A `Batch` lexer whose tokens run past the end of the source now aborts instead of being cut off silently (#1126).
+- The tree, `SyntaxContext::current_text` and `LexCursor::text` keep exactly the code units of each token, even when a lexer ends a token inside a surrogate pair (#1126).
 - Markdown decides in one place whether a line continues a paragraph or opens a
   block, for blockquotes of every depth, list items and lists inside quotes. It
   consumes the container markers the line carries and measures the rest from the

@@ -287,9 +287,6 @@ test "property: SyntaxContext::lookahead restores depth and position on nested B
 ///|
 fn wbtest_step_word(cur : LexCursor) -> LexStep[LookaheadTestTok] {
   let raw = cur.at(0)
-  if raw < 0 {
-    return Done
-  }
   if raw == ' ' {
     return Token(Space, len=1)
   }

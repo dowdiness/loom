@@ -125,11 +125,7 @@ fn is_alpha(c : UInt16) -> Bool {
 
 ///|
 fn step_mini(cur : @loom.LexCursor) -> @loom.LexStep[MiniToken] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return Done
-  }
-  let c = raw.to_uint16()
+  let c = cur.at(0).to_uint16()
   if is_space(c) {
     return Token(Ws, len=cur.skip_while(1, is_space))
   }
@@ -167,7 +163,7 @@ fn step_mini(cur : @loom.LexCursor) -> @loom.LexStep[MiniToken] {
   if c == '}' {
     return Token(RBrace, len=1)
   }
-  Invalid(offset=0, len=1, message="unexpected character")
+  UnexpectedChar(message="unexpected character")
 }
 
 ///|
@@ -451,9 +447,7 @@ test "lookahead oracle keeps a prefix that ends inside a surrogate pair" {
   // The step reads only the leading surrogate, so no suffix can change it.
   let max_read = @testing.assert_stateless_lookahead_sound(
     cur => {
-      if cur.at(0) < 0 {
-        @loom.LexStep::Done
-      } else if cur.at(0) >= 0xD800 {
+      if cur.at(0) >= 0xD800 {
         Invalid(offset=0, len=1, message="bad char")
       } else {
         Token(Ident, len=1)
@@ -474,7 +468,7 @@ test "snapshot check rejects a lexer that splits a surrogate pair" {
   ]
   for step in split_steps {
     let language : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-      lexer=Stateless(cur => if cur.at(0) < 0 { Done } else { step(cur) }),
+      lexer=Stateless(step),
       token_kind=mini_token_kind,
       parse=ctx => {
         while !ctx.at_eof() {
@@ -499,13 +493,7 @@ test "snapshot check covers only diagnostic labels of its own source" {
   let own = @diagnostic.SourceId("main")
   let check = (source_id : @diagnostic.SourceId) => {
     let language : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-      lexer=Stateless(cur => {
-        if cur.at(0) < 0 {
-          Done
-        } else {
-          Token(Ident, len=cur.next_cu_len(0))
-        }
-      }),
+      lexer=Stateless(cur => Token(Ident, len=cur.next_cu_len(0))),
       token_kind=mini_token_kind,
       parse=ctx => {
         let range = @diagnostic.TextRange::from_offsets(0, 1) catch {

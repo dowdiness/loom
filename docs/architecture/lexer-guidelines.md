@@ -37,9 +37,11 @@ Incremental convergence assumes a token depends only on its mode and the charact
 
 Return errors as data instead of aborting lexing:
 
-- `LexStep::Invalid(offset~, len~, message~)` records a lexer diagnostic and advances past the bad span.
+- `LexStep::UnexpectedChar(message~)` reports a character that starts no token. Loom measures the character and appends it to the message.
+- `LexStep::Invalid(offset~, len~, message~)` reports a malformed token, such as a bad escape inside a string, and advances past the bad span.
 - `LexStep::Incomplete(expected~)` records an unterminated construct at EOF (such as an unclosed string or comment).
-- `LexStep::Done` ends the stream without inventing missing closing delimiters.
+
+Loom calls a step only while input remains, so a step needs no end-of-input case.
 
 ## In-Repo Examples
 

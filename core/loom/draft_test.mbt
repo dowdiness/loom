@@ -85,11 +85,7 @@ fn stmt_token_kind(tok : StmtTok) -> StmtKind {
 
 ///|
 fn stmt_lex_stateless_step(cur : @loom.LexCursor) -> @loom.LexStep[StmtTok] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return Done
-  }
-  let c = raw.to_uint16()
+  let c = cur.at(0).to_uint16()
   if c == ' ' {
     return Token(Space, len=1)
   }
@@ -116,7 +112,7 @@ fn stmt_lex_stateless_step(cur : @loom.LexCursor) -> @loom.LexStep[StmtTok] {
     })
     return Token(Ident, len~)
   }
-  Invalid(offset=0, len=1, message="bad char")
+  UnexpectedChar(message="bad char")
 }
 
 ///|
@@ -132,9 +128,6 @@ fn stmt_lex_stateful_step(
   mode : QuoteMode,
 ) -> (@loom.LexStep[StmtTok], QuoteMode) {
   let raw = cur.at(0)
-  if raw < 0 {
-    return (Done, mode)
-  }
   match mode {
     Normal =>
       if raw == '"' {

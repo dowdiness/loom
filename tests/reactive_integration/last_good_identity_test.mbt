@@ -82,11 +82,7 @@ fn r_token_kind(tok : RToken) -> RKind {
 
 ///|
 fn step_word(cur : @loom.LexCursor) -> @loom.LexStep[RToken] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return Done
-  }
-  let c = raw.to_uint16()
+  let c = cur.at(0).to_uint16()
   if c == ' ' || c == '\n' {
     return Token(Ws, len=cur.skip_while(1, ch => ch == ' ' || ch == '\n'))
   }
@@ -98,7 +94,7 @@ fn step_word(cur : @loom.LexCursor) -> @loom.LexStep[RToken] {
       }),
     )
   }
-  Invalid(offset=0, len=1, message="invalid char")
+  UnexpectedChar(message="invalid char")
 }
 
 ///|

@@ -24,11 +24,7 @@ fn is_ident_cu(c : UInt16) -> Bool {
 ///|
 /// Stateless CSS lexer producing `@token.Token` steps.
 fn css_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return @loom.LexStep::Done
-  }
-  let c = raw.to_uint16()
+  let c = cur.at(0).to_uint16()
   if is_ws_cu(c) {
     return @loom.LexStep::Token(
       @token.Whitespace,
@@ -59,12 +55,7 @@ fn css_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
   if c == '}' {
     return @loom.LexStep::Token(@token.RBrace, len=1)
   }
-  let width = cur.next_cu_len(0)
-  @loom.LexStep::Invalid(
-    offset=0,
-    len=width,
-    message="Unexpected character: " + cur.text(0, width),
-  )
+  @loom.LexStep::UnexpectedChar(message="Unexpected character")
 }
 
 ///|

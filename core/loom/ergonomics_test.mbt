@@ -64,16 +64,12 @@ fn minimal_token_kind(tok : MinimalTok) -> MinimalKind {
 
 ///|
 fn minimal_lex_step(cur : @loom.LexCursor) -> @loom.LexStep[MinimalTok] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return Done
-  }
-  let c = raw.to_uint16()
+  let c = cur.at(0).to_uint16()
   if c >= 'a' && c <= 'z' {
     let len = cur.skip_while(1, ch => ch >= 'a' && ch <= 'z')
     return Token(Word, len~)
   }
-  Invalid(offset=0, len=1, message="unexpected char")
+  UnexpectedChar(message="unexpected char")
 }
 
 ///|
@@ -164,7 +160,7 @@ test "ParseSnapshot implements SourceResolver and DiagnosticSet supports for-in"
   for diag in snap.diagnostics {
     messages.push(diag.message)
   }
-  assert_eq(messages, ["unexpected char", "unexpected char"])
+  assert_eq(messages, ["unexpected char: !", "unexpected char: ?"])
 }
 
 ///|
@@ -255,11 +251,7 @@ fn payload_trivia_token_kind(tok : PayloadTriviaTok) -> PayloadTriviaKind {
 test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
   let lang : @loom.Language[PayloadTriviaTok, PayloadTriviaKind] = @loom.Language(
     lexer=@loom.Lexer::Stateless(fn(cur) {
-      let raw = cur.at(0)
-      if raw < 0 {
-        return Done
-      }
-      let c = raw.to_uint16()
+      let c = cur.at(0).to_uint16()
       if c == '#' {
         let len = cur.skip_while(1, ch => ch != '\n')
         return Token(Comment(cur.text(0, len)), len~)
@@ -271,7 +263,7 @@ test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
         let len = cur.skip_while(1, ch => ch >= 'a' && ch <= 'z')
         return Token(Word, len~)
       }
-      Invalid(offset=0, len=1, message="unexpected")
+      UnexpectedChar(message="unexpected")
     }),
     token_kind=payload_trivia_token_kind,
     parse=fn(ctx) {
@@ -406,13 +398,7 @@ test "Language::policy always includes K::error() even when error_kinds() omits 
 test "incremental reuse excludes a bare secondary error token without diagnostics" {
   let parsed : Array[String] = []
   let lang : @loom.Language[MinimalTok, PartialErrorKindsKind] = @loom.Language(
-    lexer=@loom.Lexer::Stateless(cur => {
-      if cur.is_eof(0) {
-        Done
-      } else {
-        Token(Word, len=1)
-      }
-    }),
+    lexer=@loom.Lexer::Stateless(_ => Token(Word, len=1)),
     token_kind=fn(_) { WordTok },
     reuse_threshold=0,
     parse=fn(ctx) {
@@ -478,9 +464,7 @@ test "at, eat, and expect support immediately=true without skipping trivia" {
   let lang : @loom.Language[PayloadTriviaTok, PayloadTriviaKind] = @loom.Language(
     lexer=@loom.Lexer::Stateless(cur => {
       let c = cur.at(0)
-      if c < 0 {
-        Done
-      } else if c == ' ' {
+      if c == ' ' {
         Token(PayloadTriviaTok::Comment(" "), len=1)
       } else {
         Token(PayloadTriviaTok::Word, len=1)
@@ -527,9 +511,7 @@ test "expect(Eof) succeeds at EOF and respects immediately=true for trailing tri
     @loom.Language(
       lexer=@loom.Lexer::Stateless(cur => {
         let c = cur.at(0)
-        if c < 0 {
-          Done
-        } else if c == ' ' {
+        if c == ' ' {
           Token(PayloadTriviaTok::Comment(" "), len=1)
         } else {
           Token(PayloadTriviaTok::Word, len=1)

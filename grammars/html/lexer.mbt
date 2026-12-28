@@ -150,11 +150,7 @@ fn read_close_tag_body(cur : @loom.LexCursor, pos : Int32) -> (String, Int32) {
 
 ///|
 fn html_step_normal(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return Done
-  }
-  let ch = raw.to_uint16()
+  let ch = cur.at(0).to_uint16()
   if is_whitespace_code_unit(ch) {
     return Token(@token.Whitespace, len=skip_ws(cur, 1))
   }

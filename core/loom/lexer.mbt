@@ -1,11 +1,20 @@
 ///|
-/// Result of a single total, deterministic lexing step on a remaining slice.
+/// Result of a single total, deterministic lexing step.
+///
+/// Loom calls a step only while input remains, so every variant consumes at
+/// least one code unit and no variant means "end of input".
+///
+/// - `UnexpectedChar`: no token starts here. Loom consumes the whole character
+///   and appends it to `message`, so a lexer never measures it.
+/// - `Invalid`: a malformed token that ends at `offset + len`; the diagnostic
+///   covers only the last `len` units.
+/// - `Incomplete`: a construct that runs to the end of the source unclosed.
 #derive(Eq, @debug.Debug)
 pub(all) enum LexStep[T] {
   Token(T, len~ : Int32)
   Invalid(offset~ : Int32, len~ : Int32, message~ : String)
   Incomplete(expected~ : String)
-  Done
+  UnexpectedChar(message~ : String)
 }
 
 ///|
@@ -527,26 +536,20 @@ pub fn[T : TokenKinds] LexEmitter::incomplete(
 }
 
 ///|
-/// Applies one `LexStep` to this emitter. Returns `true` to continue or `false`
-/// on `Done`.
+/// Applies the `LexStep` that a step returned for the token at `cursor`.
 fn[T : TokenKinds] LexEmitter::apply_step(
   self : LexEmitter[T],
+  cursor : LexCursor,
   lex_step : LexStep[T],
-) -> Bool {
+) -> Unit {
   match lex_step {
-    Token(tok, len~) => {
-      self.token(tok, len~)
-      true
+    Token(tok, len~) => self.token(tok, len~)
+    Invalid(offset~, len~, message~) => self.invalid(offset~, len~, message~)
+    Incomplete(expected~) => self.incomplete(expected~)
+    UnexpectedChar(message~) => {
+      let len = cursor.next_cu_len(0)
+      self.invalid(offset=0, len~, message="\{message}: \{cursor.text(0, len)}")
     }
-    Invalid(offset~, len~, message~) => {
-      self.invalid(offset~, len~, message~)
-      true
-    }
-    Incomplete(expected~) => {
-      self.incomplete(expected~)
-      true
-    }
-    Done => false
   }
 }
 
@@ -1093,9 +1096,7 @@ fn[T : TokenKinds] stateless_driver(
         let start = emitter.pos
         let local_idx = emitter.tokens.length()
         cursor.reset(start)
-        if !emitter.apply_step(step(cursor)) {
-          break
-        }
+        emitter.apply_step(cursor, step(cursor))
         emitter.record_lookahead(start, local_idx, cursor.max_read)
       }
     },
@@ -1112,9 +1113,7 @@ fn[T : TokenKinds] stateless_driver(
         let start = emitter.pos
         let local_idx = emitter.tokens.length()
         cursor.reset(start)
-        if !emitter.apply_step(step(cursor)) {
-          break
-        }
+        emitter.apply_step(cursor, step(cursor))
         emitter.record_lookahead(start, local_idx, cursor.max_read)
       }
       { converged_old_idx: converged, hooks: None, }
@@ -1185,7 +1184,7 @@ fn[T, M : Eq] ChunkedState::to_driver(
         let entry_mode = mode
         mode = (self.run_step)(cursor, entry_mode, emitter)
         if emitter.count == 0 {
-          break
+          abort("StatefulLexer::chunked step must emit at least one token")
         }
         emitter.record_lookahead(start, local_idx, cursor.max_read)
         self.record_chunk_modes(modes, entry_mode, emitter.count)
@@ -1217,7 +1216,7 @@ fn[T, M : Eq] ChunkedState::to_driver(
         let entry_mode = mode
         mode = (self.run_step)(cursor, entry_mode, emitter)
         if emitter.count == 0 {
-          break
+          abort("StatefulLexer::chunked step must emit at least one token")
         }
         emitter.record_lookahead(start, local_idx, cursor.max_read)
         self.record_chunk_modes(mid_modes, entry_mode, emitter.count)
@@ -1275,7 +1274,7 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
         initial_mode,
         run_step: (cursor, mode, emit) => {
           let (lex_step, next_mode) = step(cursor, mode)
-          ignore(emit.apply_step(lex_step))
+          emit.apply_step(cursor, lex_step)
           next_mode
         },
         can_resume: resume_pred,

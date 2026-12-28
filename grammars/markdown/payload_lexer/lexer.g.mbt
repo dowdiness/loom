@@ -1,17 +1,6 @@
 ///|
-fn next_char_width(source : String, pos : Int32) -> Int32 {
-  match source.get_char(pos) {
-    Some(ch) => ch.utf16_len()
-    None => 0
-  }
-}
-
-///|
 /// Step-based lexer (longest-match; declaration order breaks ties).
 pub fn step_lex(source : String, pos : Int32) -> @loom.LexStep[Token] {
-  if pos >= source.length() {
-    return Done
-  }
   let view = source[pos:]
   let mut best_len = 0
   let mut best : Token? = None
@@ -56,12 +45,7 @@ pub fn step_lex(source : String, pos : Int32) -> @loom.LexStep[Token] {
     None => ()
   }
   match best {
-    None =>
-      @loom.LexStep::Invalid(
-        offset=0,
-        len=next_char_width(source, pos),
-        message="Unexpected character",
-      )
+    None => @loom.LexStep::UnexpectedChar(message="Unexpected character")
     Some(tok) => @loom.LexStep::Token(tok, len=best_len)
   }
 }

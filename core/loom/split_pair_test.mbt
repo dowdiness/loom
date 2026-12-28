@@ -13,28 +13,32 @@ fn assert_lossless(snapshot : @loom.ParseSnapshot) -> Unit raise {
 }
 
 ///|
-/// Splits a surrogate pair into two trivia tokens instead of two errors.
-fn split_trivia_step(cur : @loom.LexCursor) -> @loom.LexStep[StmtTok] {
-  if cur.at(0) >= 0x80 {
-    Token(Space, len=1)
-  } else {
-    stmt_lex_stateless_step(cur)
-  }
+/// Splits a surrogate pair into two one-unit steps.
+fn split_step(
+  half : @loom.LexStep[StmtTok],
+) -> (@loom.LexCursor) -> @loom.LexStep[StmtTok] {
+  cur => if cur.at(0) >= 0x80 { half } else { stmt_lex_stateless_step(cur) }
 }
 
 ///|
 fn split_pair_languages() -> Array[@loom.Language[StmtTok, StmtKind]] {
+  let as_error = split_step(Invalid(offset=0, len=1, message="half"))
+  let as_trivia = split_step(Token(Space, len=1))
   [
-    make_stmt_lang(Stateless(stmt_lex_stateless_step)),
+    make_stmt_lang(Stateless(as_error)),
+    make_stmt_lang(Stateless(as_trivia)),
     make_stmt_lang(
       Stateful(
-        StatefulLexer(initial_mode=Normal, step=stmt_lex_stateful_step, can_resume=m => {
-          m == Normal
+        StatefulLexer(initial_mode=Normal, step=(cur, mode) => {
+          (as_error(cur), mode)
         }),
       ),
     ),
-    make_stmt_lang(make_batch_lexer(Ref(0))),
-    make_stmt_lang(Stateless(split_trivia_step)),
+    make_stmt_lang(
+      Batch((source, source_id) => {
+        @loom.Lexer::Stateless(as_error).lex(source, source_id~)
+      }),
+    ),
   ]
 }
 
@@ -88,7 +92,7 @@ test "incremental and draft parses match a full parse around split pairs" {
 test "current_text covers exactly the current token when it is half a pair" {
   let lengths : Array[Int32] = []
   let language : @loom.Language[StmtTok, StmtKind] = @loom.Language(
-    lexer=Stateless(stmt_lex_stateless_step),
+    lexer=Stateless(split_step(Token(Ident, len=1))),
     token_kind=stmt_token_kind,
     parse=ctx => {
       while !ctx.at_eof() {
@@ -103,12 +107,68 @@ test "current_text covers exactly the current token when it is half a pair" {
 
 ///|
 test "panic batch lexer tokens must not run past the source" {
-  let language = make_stmt_lang(
+  ignore(batch_stmt_lang(len => [len + 1]).parse_once("abc"))
+}
+
+///|
+test "panic batch lexer tokens must reach the end of the source" {
+  ignore(batch_stmt_lang(len => [len - 1]).parse_once("abc"))
+}
+
+///|
+test "panic batch lexer must return tokens for a non-empty source" {
+  ignore(batch_stmt_lang(_ => []).parse_once("abc"))
+}
+
+///|
+test "batch lexer may return no tokens for an empty source" {
+  assert_eq(batch_stmt_lang(_ => []).parse_once("").syntax.text(), "")
+}
+
+///|
+/// A language whose Batch lexer derives its token lengths from the source length.
+fn batch_stmt_lang(
+  lengths : (Int32) -> Array[Int32],
+) -> @loom.Language[StmtTok, StmtKind] {
+  make_stmt_lang(
     Batch((source, _) => {
-      @loom.LexResult([@loom.TokenInfo(Ident, len=source.length() + 1)])
+      let tokens = lengths(source.length()).map(len => {
+        @loom.TokenInfo(Ident, len~)
+      })
+      @loom.LexResult(tokens)
     }),
   )
-  ignore(language.parse_once("abc"))
+}
+
+///|
+test "panic a chunked step must emit a token" {
+  let lexer : @loom.StatefulLexer[StmtTok] = @loom.StatefulLexer::chunked(
+    initial_mode=Normal,
+    step=(_, mode, _) => mode,
+    can_resume=_ => true,
+  )
+  ignore(make_stmt_lang(Stateful(lexer)).parse_once("abc"))
+}
+
+///|
+test "UnexpectedChar covers one whole character and names it" {
+  let half = "😀".unsafe_substring(start=0, end=1)
+  let step : (@loom.LexCursor) -> @loom.LexStep[StmtTok] = _ => {
+    UnexpectedChar(message="odd")
+  }
+  let lexers : Array[@loom.Lexer[StmtTok]] = [
+    Stateless(step),
+    Stateful(
+      StatefulLexer(initial_mode=Normal, step=(cur, mode) => (step(cur), mode)),
+    ),
+  ]
+  for lexer in lexers {
+    let result = lexer.lex("a😀" + half)
+    let starts : ReadOnlyArray[Int32] = [0, 1, 3]
+    assert_eq(result.starts(), starts)
+    let messages = result.diagnostics().items().map(d => d.message)
+    assert_true(messages == ["odd: a", "odd: 😀", "odd: " + half])
+  }
 }
 
 ///|
@@ -130,7 +190,7 @@ test "panic batch lexer token lengths must not overflow" {
 test "panic a token length must not overflow the lexer position" {
   let language = make_stmt_lang(
     Stateless(cur => {
-      Token(Ident, len=if cur.at(1) < 0 { 0x7FFF_FFFF } else { 1 })
+      Token(Ident, len=if cur.is_eof(1) { 0x7FFF_FFFF } else { 1 })
     }),
   )
   ignore(language.parse_once("ab"))

@@ -70,11 +70,7 @@ fn scan_string(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
 
 ///|
 fn graph_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return @loom.LexStep::Done
-  }
-  let cu = raw.to_uint16()
+  let cu = cur.at(0).to_uint16()
   if cu == '-' && cur.at(1) == '>' {
     return @loom.LexStep::Token(Arrow, len=2)
   }
@@ -121,10 +117,5 @@ fn graph_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
     )
   }
   // Consume one Unicode scalar (handling surrogate pairs).
-  let width = cur.next_cu_len(0)
-  @loom.LexStep::Invalid(
-    offset=0,
-    len=width,
-    message="unexpected character: " + cur.text(0, width),
-  )
+  @loom.LexStep::UnexpectedChar(message="unexpected character")
 }
