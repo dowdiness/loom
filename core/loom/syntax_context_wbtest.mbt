@@ -1116,25 +1116,15 @@ test "try_parse rollback restores forward_parent on Reuse event" {
 }
 
 ///|
-test "wrap body raising Backtrack or Recover restores earlier wrapped markers" {
+test "empty wrap raising Recover cancels cleanly and restores forward_parent" {
   let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
     lexer=Lexer::Stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
-      let a = ctx.node(Item, () => ctx.bump())
-      let b = ctx.node(Item, () => ctx.bump())
-      // Outer wrap on `a` wraps `b` inside a succeeding inner try_parse, then
-      // unwinds via Recover; both `a` and `b` must have forward_parent cleared.
       ignore(
         ctx.recover(Item, sync_at=_ => false, () => {
-          ignore(
-            ctx.wrap(a, Wrapped, () => {
-              ignore(
-                ctx.try_parse(() => ignore(ctx.wrap(b, Wrapped, () => ()))),
-              )
-              raise Recover
-            }),
-          )
+          let a = ctx.node(Item, () => ctx.bump())
+          ignore(ctx.wrap(a, Wrapped, () => raise Recover))
         }),
       )
     },
@@ -1143,14 +1133,202 @@ test "wrap body raising Backtrack or Recover restores earlier wrapped markers" {
     lexer=Lexer::Stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
-      ignore(ctx.node(Item, () => ctx.bump()))
-      ignore(ctx.node(Item, () => ctx.bump()))
-      ignore(ctx.recover(Item, sync_at=_ => false, () => raise Recover))
+      ignore(
+        ctx.recover(Item, sync_at=_ => false, () => {
+          ignore(ctx.node(Item, () => ctx.bump()))
+          raise Recover
+        }),
+      )
     },
   )
   let spec = lang_spec.parse_once("a b c")
   let direct = lang_direct.parse_once("a b c")
   assert_eq(spec.syntax, direct.syntax)
+  assert_eq(spec.syntax.text(), "a b c")
+  assert_eq(spec.syntax.children_of(Wrapped).count(), 0)
+}
+
+///|
+test "panic wrap rejects CompletedMarker from outer open node" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let a = ctx.node(Item, () => ctx.bump())
+      ignore(
+        ctx.recover(Item, sync_at=_ => false, () => {
+          ignore(
+            ctx.wrap(a, Wrapped, () => {
+              ctx.bump()
+              raise Recover
+            }),
+          )
+        }),
+      )
+    },
+  )
+  ignore(lang.parse_once("a b c"))
+}
+
+///|
+test "Recover inside node preserves consumed tokens and partial node losslessly" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      ignore(ctx.node(Item, () => ctx.bump()))
+      ignore(
+        ctx.recover(Item, sync_at=_ => false, () => {
+          ignore(
+            ctx.node(Wrapped, () => {
+              ctx.bump()
+              raise Recover
+            }),
+          )
+        }),
+      )
+    },
+  )
+  let snap = lang.parse_once("a b c")
+  assert_eq(snap.syntax.text(), "a b c")
+  let items = snap.syntax.children_of(Item).collect()
+  assert_eq(items.length(), 2)
+  assert_eq(items[0].text(), "a")
+  assert_eq(items[1].text(), "b c")
+  let partial = items[1].children_of(Wrapped).collect()
+  assert_eq(partial.length(), 1)
+  assert_eq(partial[0].text(), "b")
+}
+
+///|
+test "Recover inside wrap preserves consumed tokens and partial Wrapped node losslessly" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      ignore(
+        ctx.recover(Item, sync_at=_ => false, () => {
+          let a = ctx.node(Item, () => ctx.bump())
+          ignore(
+            ctx.wrap(a, Wrapped, () => {
+              ctx.bump()
+              raise Recover
+            }),
+          )
+        }),
+      )
+    },
+  )
+  let snap = lang.parse_once("a b c")
+  assert_eq(snap.syntax.text(), "a b c")
+  let outer = snap.syntax.children_of(Item).collect()
+  assert_eq(outer.length(), 1)
+  assert_eq(outer[0].text(), "a b c")
+  let wrapped = outer[0].children_of(Wrapped).collect()
+  assert_eq(wrapped.length(), 1)
+  assert_eq(wrapped[0].text(), "a b")
+}
+
+///|
+test "Recover unwinding through nested node and wrap preserves all tokens" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      ignore(
+        ctx.recover(Item, sync_at=_ => false, () => {
+          ignore(
+            ctx.node(Item, () => {
+              let a = ctx.node(Item, () => ctx.bump())
+              ignore(
+                ctx.wrap(a, Wrapped, () => {
+                  ignore(
+                    ctx.node(Wrapped, () => {
+                      ctx.bump()
+                      raise Recover
+                    }),
+                  )
+                }),
+              )
+            }),
+          )
+        }),
+      )
+    },
+  )
+  let snap = lang.parse_once("a b c")
+  assert_eq(snap.syntax.text(), "a b c")
+}
+
+///|
+test "Recover when sync_at matches already-consumed token does not rewind" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      ignore(
+        ctx.recover(Item, sync_at=tok => tok == Ident, () => {
+          let a = ctx.node(Item, () => ctx.bump())
+          ignore(
+            ctx.wrap(a, Wrapped, () => {
+              ctx.bump()
+              raise Recover
+            }),
+          )
+        }),
+      )
+      if !ctx.at_eof() {
+        ignore(ctx.node(Item, () => ctx.bump()))
+      }
+    },
+  )
+  let snap = lang.parse_once("a b c")
+  assert_eq(snap.syntax.text(), "a b c")
+  let items = snap.syntax.children_of(Item).collect()
+  assert_eq(items.length(), 2)
+  assert_eq(items[0].text(), "a b")
+  assert_eq(items[1].text(), "c")
+}
+
+///|
+test "incremental reuse after Recover with partial node and zero skipped tokens matches full parse" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    initial_state=(),
+    parse=fn(
+      ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Int32],
+    ) {
+      ignore(ctx.node(Item, () => ctx.bump()))
+      ignore(
+        ctx.recover(Item, sync_at=tok => tok == Ident, key=1, () => {
+          let b = ctx.node(Item, () => ctx.bump())
+          ignore(
+            ctx.wrap(b, Wrapped, () => {
+              if !ctx.at_eof() {
+                ctx.bump()
+              }
+              raise Recover
+            }),
+          )
+        }),
+      )
+      while !ctx.at_eof() {
+        ignore(ctx.node(Item, () => ctx.bump()))
+      }
+    },
+    reuse_threshold=1,
+  )
+  let id = @diagnostic.SourceId("recover-lossless-reuse")
+  let parser = Parser("aa bb cc dd", lang, source_id=id)
+  let inc = parser.apply_changes(
+    @text_change.ChangeSet::replace(old_length=11, start=9, end=11, text="ee"),
+  )
+  let full = lang.parse_once("aa bb cc ee", source_id=id)
+  assert_eq(inc.syntax.text(), "aa bb cc ee")
+  assert_eq(inc.syntax, full.syntax)
+  assert_eq(inc.diagnostics, full.diagnostics)
+  assert_true(inc.reuse_count >= 1)
 }
 
 ///|
@@ -1293,4 +1471,182 @@ test "property: speculative wrap rollback matches non-speculative parse" {
     spec.diagnostics == direct.diagnostics &&
     spec.syntax.text() == src
   })
+}
+
+///|
+#derive(Debug)
+priv enum RecoverStep {
+  ConsumeThenRecover
+  EmptyRecover
+  NestedNodeRecover
+  WrapConsumeRecover
+  SpecBacktrackThenRecover
+}
+
+///|
+impl Shrink for RecoverStep
+
+///|
+#derive(Debug)
+priv struct RecoverLosslessCase {
+  steps : Array[RecoverStep]
+  sync_on_ident : Bool
+}
+
+///|
+impl Arbitrary for RecoverLosslessCase with fn arbitrary(size, rs) {
+  let step_gen = elements([
+    RecoverStep::ConsumeThenRecover,
+    EmptyRecover,
+    NestedNodeRecover,
+    WrapConsumeRecover,
+    SpecBacktrackThenRecover,
+  ])
+  let steps_gen = int_range(1, 5, inclusive=true).flat_map(n => {
+    step_gen.array_with_size(n)
+  })
+  steps_gen
+  .zip_with(elements([false, true]), (steps, sync_on_ident) => {
+    steps,
+    sync_on_ident,
+  })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for RecoverLosslessCase with fn shrink(self) {
+  Shrink::shrink(self.steps)
+  .filter(steps => !steps.is_empty())
+  .map(steps => { ..self, steps, })
+}
+
+///|
+test "property: Recover unwinds through nested node/wrap stay lossless and match incremental parse" {
+  check((sc : RecoverLosslessCase) => {
+    let token_count = 2 + sc.steps.length() * 3
+    let src0 = make_spaced_letters(token_count)
+    let sync_at : (LookaheadTestTok) -> Bool = if sc.sync_on_ident {
+      tok => tok == Ident
+    } else {
+      _ => false
+    }
+    let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
+      lexer=Lexer::Stateless(wbtest_step_word),
+      token_kind=lookahead_token_kind,
+      initial_state=(),
+      parse=fn(
+        ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Int32],
+      ) {
+        for step in sc.steps {
+          if ctx.at_eof() {
+            break
+          }
+          ignore(
+            ctx.recover(Item, sync_at~, key=1, () => {
+              match step {
+                ConsumeThenRecover =>
+                  ignore(
+                    ctx.node(Wrapped, () => {
+                      ctx.bump()
+                      raise Recover
+                    }),
+                  )
+                EmptyRecover => ignore(ctx.node(Wrapped, () => raise Recover))
+                NestedNodeRecover =>
+                  ignore(
+                    ctx.node(Item, () => {
+                      ctx.bump()
+                      ignore(
+                        ctx.node(Wrapped, () => {
+                          if !ctx.at_eof() {
+                            ctx.bump()
+                          }
+                          raise Recover
+                        }),
+                      )
+                    }),
+                  )
+                WrapConsumeRecover => {
+                  let m = ctx.node(Item, () => ctx.bump())
+                  ignore(
+                    ctx.wrap(m, Wrapped, () => {
+                      if !ctx.at_eof() {
+                        ctx.bump()
+                      }
+                      raise Recover
+                    }),
+                  )
+                }
+                SpecBacktrackThenRecover => {
+                  let m = ctx.node(Item, () => ctx.bump())
+                  let _ : Unit? = ctx.try_parse(() => {
+                    ignore(ctx.wrap(m, Wrapped, () => ctx.bump()))
+                    raise Backtrack
+                  })
+                  ignore(
+                    ctx.wrap(m, Wrapped, () => {
+                      if !ctx.at_eof() {
+                        ctx.bump()
+                      }
+                      raise Recover
+                    }),
+                  )
+                }
+              }
+            }),
+          )
+        }
+        while !ctx.at_eof() {
+          ignore(ctx.node(Item, () => ctx.bump()))
+        }
+      },
+      reuse_threshold=1,
+    )
+    let id = @diagnostic.SourceId("recover-lossless-prop")
+    let parser = Parser(src0, lang, source_id=id)
+    let s0 = parser.snapshot()
+    guard s0.syntax.text() == src0 else { return false }
+    let cs = @text_change.ChangeSet::replace(
+      old_length=src0.length(),
+      start=src0.length() - 1,
+      end=src0.length(),
+      text="z",
+    )
+    let inc = parser.apply_changes(cs)
+    let full = lang.parse_once(inc.source, source_id=id)
+    inc.syntax.text() == inc.source &&
+    inc.syntax == full.syntax &&
+    inc.diagnostics == full.diagnostics
+  })
+}
+
+///|
+test "panic wrap rejects CompletedMarker escaped from closed child node" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let inner : Ref[CompletedMarker?] = Ref(None)
+      ignore(
+        ctx.node(Item, () => inner.val = Some(ctx.node(Item, () => ctx.bump()))),
+      )
+      ignore(ctx.wrap(inner.val.unwrap(), Wrapped, () => ctx.bump()))
+    },
+  )
+  ignore(lang.parse_once("a b"))
+}
+
+///|
+test "panic wrap rejects earlier sibling marker after later sibling node completed" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let a = ctx.node(Item, () => ctx.bump())
+      let b = ctx.node(Item, () => ctx.bump())
+      ignore(ctx.wrap(a, Wrapped, () => ()))
+      ignore(ctx.wrap(b, Wrapped, () => ctx.bump()))
+    },
+  )
+  ignore(lang.parse_once("a b c"))
 }
