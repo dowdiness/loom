@@ -262,6 +262,40 @@ fn[T, K, S, N] SyntaxContext::emit_finish(
 }
 
 ///|
+/// Unwind an open `node` or `wrap` on error: cancel cleanly if no child events
+/// were emitted, otherwise close as a partial node (`has_diagnostics = true`)
+/// so consumed tokens remain lossless.
+fn[T, K, S, N] SyntaxContext::unwind_open_node(
+  self : SyntaxContext[T, K, S, N],
+  event_pos~ : Int32,
+  saved_wraps~ : Int32,
+  track_depth~ : Bool,
+  state~ : S,
+  node_key~ : N?,
+  start_offset~ : Int32,
+  start_tok_pos~ : Int32,
+  entry_depth~ : Int32,
+) -> Unit {
+  ignore(self.open_node_starts.pop())
+  let lookahead_end = self.pop_lookahead()
+  let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
+  if self.events.length() == event_pos + 1 {
+    self.truncate_events(event_pos, saved_wraps)
+  } else {
+    self.emit_finish(
+      state~,
+      node_key~,
+      start_offset~,
+      start_tok_pos~,
+      entry_depth~,
+      lookahead_end~,
+      max_checked_depth~,
+      has_diagnostics=true,
+    )
+  }
+}
+
+///|
 /// Truncate `self.events` back to `target_len`, restoring `forward_parent`
 /// to `None` on any surviving event (`< target_len`) that was wrapped by a
 /// `WrapStart` inside `[target_len, self.events.length())`.
@@ -971,29 +1005,16 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
     Start(kind=@seam.ToRawKind::to_raw(kind), forward_parent=None, marker_id~),
   )
   self.open_node_starts.push(start_pos)
-  errdefer {
-    ignore(self.open_node_starts.pop())
-    let lookahead_end = self.pop_lookahead()
-    let max_checked_depth = if track_depth {
-      self.pop_depth_check()
-    } else {
-      -1
-    }
-    if self.pos == start_tok_pos && self.events.length() == start_pos + 1 {
-      self.truncate_events(start_pos, start_wraps)
-    } else {
-      self.emit_finish(
-        state=node_state,
-        node_key=key,
-        start_offset~,
-        start_tok_pos~,
-        entry_depth~,
-        lookahead_end~,
-        max_checked_depth~,
-        has_diagnostics=true,
-      )
-    }
-  }
+  errdefer self.unwind_open_node(
+    event_pos=start_pos,
+    saved_wraps=start_wraps,
+    track_depth~,
+    state=node_state,
+    node_key=key,
+    start_offset~,
+    start_tok_pos~,
+    entry_depth~,
+  )
   body()
   ignore(self.open_node_starts.pop())
   let lookahead_end = self.pop_lookahead()
@@ -1092,7 +1113,6 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     abort("wrap called on already-wrapped CompletedMarker")
   }
   let saved_wraps = self.wrap_count
-  let body_start_tok_pos = self.pos
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   let updated_child = target_event.with_forward_parent(Some(new_pos))
   let new_marker_id = self.alloc_marker_id()
@@ -1113,29 +1133,16 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
   self.open_node_starts.push(new_pos)
   let start_diag_events = completed.start_diag_events
   let start_depth_events = completed.start_depth_events
-  errdefer {
-    ignore(self.open_node_starts.pop())
-    let lookahead_end = self.pop_lookahead()
-    let max_checked_depth = if track_depth {
-      self.pop_depth_check()
-    } else {
-      -1
-    }
-    if self.pos == body_start_tok_pos && self.events.length() == new_pos + 1 {
-      self.truncate_events(new_pos, saved_wraps)
-    } else {
-      self.emit_finish(
-        state=node_state,
-        node_key=None,
-        start_offset=completed.start_offset,
-        start_tok_pos=completed.start_tok_pos,
-        entry_depth~,
-        lookahead_end~,
-        max_checked_depth~,
-        has_diagnostics=true,
-      )
-    }
-  }
+  errdefer self.unwind_open_node(
+    event_pos=new_pos,
+    saved_wraps~,
+    track_depth~,
+    state=node_state,
+    node_key=None,
+    start_offset=completed.start_offset,
+    start_tok_pos=completed.start_tok_pos,
+    entry_depth~,
+  )
   body()
   ignore(self.open_node_starts.pop())
   let lookahead_end = self.pop_lookahead()
