@@ -86,13 +86,11 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
 
 | Type | Location |
 |------|----------|
-| Active / future plan | `docs/plans/` |
-| Completed plan | `docs/archive/completed-phases/` |
 | Architecture explanation | `docs/architecture/` |
 | API reference | `docs/api/` |
 | Correctness / testing | `docs/correctness/` |
 | Benchmarks / performance | `docs/performance/` |
-| Stale status docs, research notes | `docs/archive/` |
+| Plans, investigations, and completed-work logs | GitHub Issues / PRs (not `docs/`) |
 | Top-level navigation | `README.md` (≤60 lines) · `ROADMAP.md` (≤450 lines) |
 
 **Three rules:**
@@ -101,15 +99,11 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
    must update `docs/README.md` in the same commit. The index is the entry point for
    AI agents — an unlisted file is effectively invisible.
 
-2. **Archive on completion.** When a plan's last task is done:
-   - Add `**Status:** Complete` near the top of the plan file
-   - Add a `Decision record:` note:
-     - link a new/updated ADR for major plan closures
-     - or write `No ADR needed:` with a short reason for mechanical archival
-   - `git mv docs/plans/<plan>.md docs/archive/completed-phases/<plan>.md`
-   - Update `docs/README.md` (move entry from Active Plans → Archive)
-   - `bash scripts/check-docs.sh` should show no warnings before committing
-   Do this in the same commit that marks the plan complete, not later.
+2. **Keep `docs/` for living documentation.** Track implementation plans,
+   investigations, and point-in-time status notes in GitHub Issues/PRs rather than
+   committing transient plans under `docs/`. Record lasting architectural decisions
+   as ADRs in `docs/decisions/`, and verify `bash scripts/check-docs.sh` passes
+   before committing.
 
 3. **Follow the agent docs protocol.** For ADR thresholds and closure workflow,
    read `docs/development/agent-docs-protocol.md`.

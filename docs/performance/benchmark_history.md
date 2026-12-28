@@ -627,7 +627,7 @@ When every entry is invalidated, keyed lowering is 1.62× slower on wasm-gc and
 syntax-local unresolved block plans and resolves references later through
 per-label dependencies. Recovery diagnostics, cache retirement, and A/A
 calibration remain gates in the
-[production design](../superpowers/specs/2026-08-02-markdown-local-unresolved-block-design.md).
+production design (`2026-08-02-markdown-local-unresolved-block-design.md`, in git history).
 
 ## 2026-08-02 (Markdown fenced-code source reconstruction removal)
 

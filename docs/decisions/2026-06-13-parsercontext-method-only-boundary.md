@@ -3,7 +3,7 @@
 **Date:** 2026-06-13
 **Status:** Accepted
 **Issue:** [#251](https://github.com/dowdiness/loom/issues/251)
-**Implementation plan:** [docs/archive/completed-phases/2026-06-12-parsercontext-field-boundary-design.md](../archive/completed-phases/2026-06-12-parsercontext-field-boundary-design.md)
+**Implementation plan:** docs/archive/completed-phases/2026-06-12-parsercontext-field-boundary-design.md *(in git history)*
 **Related:** [ADR 2026-06-07 parser context grammar-author helpers](2026-06-07-parser-context-grammar-author-helpers.md)
 
 ## Context

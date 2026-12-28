@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-15
 **Status:** Accepted
-**Implementation plan:** [2026-07-15-block-reparse-ancestor-widening.md](../archive/completed-phases/2026-07-15-block-reparse-ancestor-widening.md)
+**Implementation plan:** 2026-07-15-block-reparse-ancestor-widening.md *(in git history)*
 
 ## Context
 

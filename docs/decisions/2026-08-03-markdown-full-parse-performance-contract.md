@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-03
 **Status:** Accepted
-**Implementation plan:** [completed plan](../archive/completed-phases/2026-08-03-markdown-full-parse-performance-contract.md)
+**Implementation plan:** completed plan *(in git history)*
 
 ## Context
 

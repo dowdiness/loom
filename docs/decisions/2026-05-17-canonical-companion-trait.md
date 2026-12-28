@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-17
 **Status:** Accepted
-**Implementation plan:** [docs/archive/completed-phases/2026-05-17-canonical-trait.md](../archive/completed-phases/2026-05-17-canonical-trait.md)
+**Implementation plan:** docs/archive/completed-phases/2026-05-17-canonical-trait.md *(in git history)*
 
 ## Context
 

@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parent.parent
 DOC_EXCLUDE_PREFIXES = (
     "_build",
     ".claude",
-    "docs/archive",
     "docs/decisions",
     "vendor",
     ".mooncakes",
