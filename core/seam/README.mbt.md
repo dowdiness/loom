@@ -52,5 +52,5 @@ The token traversal APIs are unified across both `CstNode` and `SyntaxNode`:
 ## Guides
 
 - [Seam Two-Tree Model](../../docs/architecture/seam-model.md) — invariants, syntax policies, and backing spans vs. structural offsets
-- [CST Traversal Idioms](../../docs/api/cst-traversal-idioms.md) — choosing between `SyntaxNode`, `SyntaxVisitor`, and `CstElement`
+- [CST Traversal Idioms](../../docs/guides/cst-traversal-idioms.md) — choosing between `SyntaxNode`, `SyntaxVisitor`, and `CstElement`
 - [`pkg.generated.mbti`](pkg.generated.mbti) — generated public signatures

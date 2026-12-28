@@ -86,11 +86,13 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
 
 | Type | Location |
 |------|----------|
-| Architecture explanation | `docs/architecture/` |
-| API reference | `docs/api/` |
-| Correctness / testing | `docs/correctness/` |
-| Benchmarks / performance | `docs/performance/` |
-| Plans, investigations, and completed-work logs | GitHub Issues / PRs (not `docs/`) |
+| How-to & usage guides | `docs/guides/` |
+| Public API specification | `docs/reference/` (and package `pkg.generated.mbti`) |
+| Architecture, glossary & correctness | `docs/architecture/` |
+| Benchmarks & performance | `docs/performance/` |
+| Active ADRs | `docs/decisions/` |
+| Grammar-specific deep docs | `grammars/<lang>/` |
+| Plans, investigations & status logs | GitHub Issues / PRs (not `docs/`) |
 | Top-level navigation | `README.md` (≤60 lines) · `ROADMAP.md` (≤450 lines) |
 
 **Three rules:**

@@ -50,5 +50,5 @@ Choose how much caching you need on top of `ParseSnapshot`:
 ## Further Reading
 
 - [Seam Two-Tree Model](seam-model.md)
-- [Generic Parser Core](generic-parser.md)
-- [Choosing a Parser](../api/choosing-a-parser.md)
+- [Generic Parser Core](../guides/writing-a-grammar.md)
+- [Choosing a Parser](../guides/choosing-a-parser.md)

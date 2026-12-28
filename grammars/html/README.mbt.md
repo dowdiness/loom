@@ -199,4 +199,4 @@ moon test grammars/html/lexer_test.mbt grammars/html/parser_test.mbt
 - [`grammars/lambda`](../lambda/) — reference grammar with typed SyntaxNode views
 - [`examples/markdown`](../markdown/) — mode-aware lexing via `ModeLexer`
 - [`loomgen`](../../tools/loomgen/) — the code generator used by this example
-- [`docs/api/choosing-a-parser.md`](../../docs/api/choosing-a-parser.md) — parser selection guide
+- [`docs/api/choosing-a-parser.md`](../../docs/guides/choosing-a-parser.md) — parser selection guide

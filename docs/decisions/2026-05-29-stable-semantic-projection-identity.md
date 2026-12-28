@@ -5,7 +5,7 @@
 **Issue:** [#162](https://github.com/dowdiness/loom/issues/162)
 **Follow-ups:** [#177](https://github.com/dowdiness/loom/issues/177),
 [#178](https://github.com/dowdiness/loom/issues/178)
-**Guide:** [CST Projection Guide](../api/projection-guide.md#stable-identity-across-edits)
+**Guide:** [CST Projection Guide](../guides/projection-guide.md#stable-identity-across-edits)
 
 ## Context
 
