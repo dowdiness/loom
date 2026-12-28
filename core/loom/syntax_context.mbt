@@ -19,11 +19,15 @@ pub(all) suberror Recover
 ///   speculatively wraps it and later rolls back on `Backtrack`: rollback
 ///   restores the marker's `forward_parent` to `None`, so it may be wrapped
 ///   again on a subsequent attempt.
-/// - A marker created *inside* a `try_parse` (or inside an enclosing `node` or
-///   `wrap` body that unwinds via `Backtrack` or `Recover`) becomes stale as
-///   soon as its event is truncated, even if a later event occupies the same
-///   buffer index. Passing a stale, lookahead-created, or already-wrapped
-///   marker to `wrap` aborts immediately.
+/// - A marker must be a sibling completed within the currently open `node`,
+///   `wrap`, or `recover` body. Passing a marker created outside the currently
+///   open node would cross-nest `Start`/`Finish` events and aborts immediately.
+/// - A marker created *inside* a `try_parse` (or an empty unwound `node` or
+///   `wrap`) becomes stale as soon as its event is truncated, even if a later
+///   event occupies the same buffer index within the same `SyntaxContext`.
+///   Passing a stale, lookahead-created, outer-node, or already-wrapped marker
+///   to `wrap` aborts immediately. (ABA detection is scoped to a single
+///   `SyntaxContext`; markers must never be passed across separate parses.)
 #valtype
 struct CompletedMarker {
   /// Event buffer index, or `-1` when created inside `lookahead`.
@@ -151,6 +155,7 @@ struct SyntaxContext[T, K, S, N] {
   mut state : S
   lookahead_stack : Array[Int32]
   depth_check_stack : Array[Int32]
+  open_node_starts : Array[Int32]
   policy : @seam.SyntaxPolicy
   trivia_matcher : TriviaMatcher
   token_raw_kind : (T) -> @seam.RawKind
@@ -205,6 +210,7 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
     state: initial_state,
     lookahead_stack: [],
     depth_check_stack: [],
+    open_node_starts: [],
     policy,
     trivia_matcher,
     token_raw_kind,
@@ -224,6 +230,35 @@ fn[T, K, S, N] SyntaxContext::alloc_marker_id(
   let id = self.next_marker_id
   self.next_marker_id += 1
   id
+}
+
+///|
+fn[T, K, S, N] SyntaxContext::emit_finish(
+  self : SyntaxContext[T, K, S, N],
+  state~ : S,
+  node_key~ : N?,
+  start_offset~ : Int32,
+  start_tok_pos~ : Int32,
+  entry_depth~ : Int32,
+  lookahead_end~ : Int32,
+  max_checked_depth~ : Int32,
+  has_diagnostics~ : Bool,
+) -> Unit {
+  let depth_check_reach = if max_checked_depth > entry_depth {
+    max_checked_depth - entry_depth
+  } else {
+    0
+  }
+  self.events.push(
+    Finish(
+      state~,
+      node_key~,
+      lookahead_len=lookahead_end - start_offset,
+      token_count=self.pos - start_tok_pos,
+      depth_check_reach~,
+      has_diagnostics~,
+    ),
+  )
 }
 
 ///|
@@ -935,32 +970,45 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
   self.events.push(
     Start(kind=@seam.ToRawKind::to_raw(kind), forward_parent=None, marker_id~),
   )
+  self.open_node_starts.push(start_pos)
   errdefer {
-    ignore(self.pop_lookahead())
-    if track_depth {
-      ignore(self.pop_depth_check())
+    ignore(self.open_node_starts.pop())
+    let lookahead_end = self.pop_lookahead()
+    let max_checked_depth = if track_depth {
+      self.pop_depth_check()
+    } else {
+      -1
     }
-    self.truncate_events(start_pos, start_wraps)
+    if self.pos == start_tok_pos && self.events.length() == start_pos + 1 {
+      self.truncate_events(start_pos, start_wraps)
+    } else {
+      self.emit_finish(
+        state=node_state,
+        node_key=key,
+        start_offset~,
+        start_tok_pos~,
+        entry_depth~,
+        lookahead_end~,
+        max_checked_depth~,
+        has_diagnostics=true,
+      )
+    }
   }
   body()
+  ignore(self.open_node_starts.pop())
   let lookahead_end = self.pop_lookahead()
   let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
-  let depth_check_reach = if max_checked_depth > entry_depth {
-    max_checked_depth - entry_depth
-  } else {
-    0
-  }
   let has_diagnostics = self.diagnostic_events > start_diag_events ||
     self.depth_limit_events > start_depth_events
-  self.events.push(
-    Finish(
-      state=node_state,
-      node_key=key,
-      lookahead_len=lookahead_end - start_offset,
-      token_count=self.pos - start_tok_pos,
-      depth_check_reach~,
-      has_diagnostics~,
-    ),
+  self.emit_finish(
+    state=node_state,
+    node_key=key,
+    start_offset~,
+    start_tok_pos~,
+    entry_depth~,
+    lookahead_end~,
+    max_checked_depth~,
+    has_diagnostics~,
   )
   {
     pos: start_pos,
@@ -1027,6 +1075,12 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
   if completed_pos >= new_pos {
     abort("wrap called on stale or invalid CompletedMarker")
   }
+  if self.open_node_starts.last() is Some(parent_start) &&
+    completed_pos < parent_start {
+    abort(
+      "wrap called on CompletedMarker from outer node (must be a sibling within the current open node)",
+    )
+  }
   let target_event = self.events[completed_pos]
   guard target_event.wrappable_header() is Some((marker_id, forward_parent)) else {
     abort("wrap called on stale or invalid CompletedMarker")
@@ -1038,6 +1092,7 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     abort("wrap called on already-wrapped CompletedMarker")
   }
   let saved_wraps = self.wrap_count
+  let body_start_tok_pos = self.pos
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   let updated_child = target_event.with_forward_parent(Some(new_pos))
   let new_marker_id = self.alloc_marker_id()
@@ -1055,34 +1110,47 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
   )
   self.wrap_count += 1
   self.events[completed_pos] = updated_child
+  self.open_node_starts.push(new_pos)
   let start_diag_events = completed.start_diag_events
   let start_depth_events = completed.start_depth_events
   errdefer {
-    ignore(self.pop_lookahead())
-    if track_depth {
-      ignore(self.pop_depth_check())
+    ignore(self.open_node_starts.pop())
+    let lookahead_end = self.pop_lookahead()
+    let max_checked_depth = if track_depth {
+      self.pop_depth_check()
+    } else {
+      -1
     }
-    self.truncate_events(new_pos, saved_wraps)
+    if self.pos == body_start_tok_pos && self.events.length() == new_pos + 1 {
+      self.truncate_events(new_pos, saved_wraps)
+    } else {
+      self.emit_finish(
+        state=node_state,
+        node_key=None,
+        start_offset=completed.start_offset,
+        start_tok_pos=completed.start_tok_pos,
+        entry_depth~,
+        lookahead_end~,
+        max_checked_depth~,
+        has_diagnostics=true,
+      )
+    }
   }
   body()
+  ignore(self.open_node_starts.pop())
   let lookahead_end = self.pop_lookahead()
   let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
-  let depth_check_reach = if max_checked_depth > entry_depth {
-    max_checked_depth - entry_depth
-  } else {
-    0
-  }
   let has_diagnostics = self.diagnostic_events > start_diag_events ||
     self.depth_limit_events > start_depth_events
-  self.events.push(
-    Finish(
-      state=node_state,
-      node_key=None,
-      lookahead_len=lookahead_end - completed.start_offset,
-      token_count=self.pos - completed.start_tok_pos,
-      depth_check_reach~,
-      has_diagnostics~,
-    ),
+  self.emit_finish(
+    state=node_state,
+    node_key=None,
+    start_offset=completed.start_offset,
+    start_tok_pos=completed.start_tok_pos,
+    entry_depth~,
+    lookahead_end~,
+    max_checked_depth~,
+    has_diagnostics~,
   )
   {
     pos: new_pos,
@@ -1099,6 +1167,11 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
 ///|
 /// Parse a node that skips to `sync_at` on `Recover`. `body` follows the reuse
 /// rules of `node`, and so does `sync_at` if it differs between calls.
+///
+/// Any inner `node` or `wrap` that consumed tokens or emitted child events
+/// before `Recover` is raised closes as a partial node (`has_diagnostics = true`)
+/// so the CST remains lossless (`syntax.text() == source`) and partial syntax
+/// is preserved. Empty unwound nodes are cancelled cleanly.
 pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::recover(
   self : SyntaxContext[T, K, S, N],
   kind : K,
@@ -1108,7 +1181,10 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::recover(
 ) -> CompletedMarker {
   self.node(kind, key?, () => {
     body() catch {
-      Recover => ignore(self.skip_until(sync_at))
+      Recover => {
+        self.diagnostic_events += 1
+        ignore(self.skip_until(sync_at))
+      }
     }
   })
 }
