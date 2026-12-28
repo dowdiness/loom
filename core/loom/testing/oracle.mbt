@@ -1,4 +1,60 @@
 ///|
+/// Whether `offset` falls between the halves of a valid surrogate pair.
+/// Lone surrogates never count.
+fn splits_surrogate_pair(source : String, offset : Int32) -> Bool {
+  offset > 0 &&
+  offset < source.length() &&
+  source[offset].is_trailing_surrogate() &&
+  source[offset - 1].is_leading_surrogate()
+}
+
+///|
+/// Verifies a snapshot against its own source: the tree text is the source, and
+/// no token boundary or diagnostic range splits a surrogate pair.
+///
+/// Comparing an incremental parse with a full parse cannot find these defects,
+/// because both can carry the same one.
+pub fn assert_snapshot_covers_source(
+  snapshot : @loom.ParseSnapshot,
+  label? : String,
+) -> Unit raise {
+  let prefix = match label {
+    Some(l) => "[" + l + "] "
+    None => ""
+  }
+  let source = snapshot.source
+  if snapshot.syntax.text() != source {
+    fail(prefix + "tree text differs from the source: " + source.escape())
+  }
+  let mut offset = 0
+  for token in snapshot.syntax.tokens() {
+    offset += token.text().length()
+    if splits_surrogate_pair(source, offset) {
+      fail(
+        "\{prefix}token boundary \{offset} splits a surrogate pair: \{source.escape()}",
+      )
+    }
+  }
+  if offset != source.length() {
+    fail(
+      "\{prefix}tokens cover \{offset} of \{source.length()} units: \{source.escape()}",
+    )
+  }
+  for diagnostic in snapshot.diagnostics.items() {
+    for item in diagnostic.labels {
+      let range = item.span.range
+      for edge in [range.start.value, range.end.value] {
+        if splits_surrogate_pair(source, edge) {
+          fail(
+            "\{prefix}diagnostic edge \{edge} splits a surrogate pair: \{source.escape()}",
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
 /// Verifies that applying a `ChangeSet` incrementally produces the exact
 /// same CST and `DiagnosticSet` as parsing the resulting source from scratch.
 #callsite(autofill(loc))
@@ -13,6 +69,7 @@ pub fn[T, K] assert_changes_match_full_parse(
   let parser = @loom.Parser(old_source, language, source_id~)
   let inc = parser.apply_changes(changes)
   let full = language.parse_once(inc.source, source_id~)
+  assert_snapshot_covers_source(full, label?)
   let prefix = match label {
     Some(l) => "[" + l + "] "
     None => ""
@@ -109,7 +166,8 @@ pub fn[T : Eq] assert_stateless_lookahead_sound(
     // lookahead dependencies and will be invalidated on edits at EOF.
     return max_read
   }
-  let prefix_text = source[:max_read].to_owned()
+  // `max_read` may fall inside a surrogate pair, where slicing would round.
+  let prefix_text = source.unsafe_view(start=0, end=max_read).to_owned()
   let suffix_probes = probes.unwrap_or(default_suffix_probes)
   let tag = match label {
     Some(l) => "[" + l + "] "

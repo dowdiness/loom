@@ -445,3 +445,51 @@ test "regression: diagnostic suppressed by max_errors revives when earlier error
   assert_eq(snap1.diagnostics, full1.diagnostics)
   assert_eq(snap1.diagnostics.length(), 1)
 }
+
+///|
+test "lookahead oracle keeps a prefix that ends inside a surrogate pair" {
+  // The step reads only the leading surrogate, so no suffix can change it.
+  let max_read = @testing.assert_stateless_lookahead_sound(
+    cur => {
+      if cur.at(0) < 0 {
+        @loom.LexStep::Done
+      } else if cur.at(0) >= 0xD800 {
+        Invalid(offset=0, len=1, message="bad char")
+      } else {
+        Token(Ident, len=1)
+      }
+    },
+    "😀",
+  )
+  assert_eq(max_read, 1)
+}
+
+///|
+test "snapshot check rejects a lexer that splits a surrogate pair" {
+  // One lexer reports the halves as errors, the other as ordinary tokens, so
+  // the second has no diagnostic range to find.
+  let split_steps : Array[(@loom.LexCursor) -> @loom.LexStep[MiniToken]] = [
+    _ => Invalid(offset=0, len=1, message="bad char"),
+    _ => Token(Ident, len=1),
+  ]
+  for step in split_steps {
+    let language : @loom.Language[MiniToken, MiniKind] = @loom.Language(
+      lexer=Stateless(cur => if cur.at(0) < 0 { Done } else { step(cur) }),
+      token_kind=mini_token_kind,
+      parse=ctx => {
+        while !ctx.at_eof() {
+          ctx.bump()
+        }
+      },
+    )
+    @testing.assert_snapshot_covers_source(language.parse_once("ab"))
+    let message = try {
+      @testing.assert_snapshot_covers_source(language.parse_once("a😀b"))
+      "accepted"
+    } catch {
+      Failure(message) => message
+      _ => "other error"
+    }
+    assert_true(message.contains("token boundary 2 splits a surrogate pair"))
+  }
+}
