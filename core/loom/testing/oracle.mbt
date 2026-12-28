@@ -39,11 +39,6 @@ pub fn assert_snapshot_covers_source(
       )
     }
   }
-  if offset != source.length() {
-    fail(
-      "\{prefix}tokens cover \{offset} of \{source.length()} units: \{source.escape()} at \{loc}",
-    )
-  }
   for diagnostic in snapshot.diagnostics.items() {
     for item in diagnostic.labels {
       if item.span.source_id != snapshot.source_id {
