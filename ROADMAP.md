@@ -22,7 +22,7 @@ The workspace follows a single-direction dependency DAG:
 
 | Milestone | Completed | Key Highlights |
 |-----------|-----------|----------------|
-| Core Foundations (Phases 0–7) | 2026-02 – 03 | Incremental lexer, `seam` red-green CST, error recovery, subtree reuse, `NodeInterner`, typed `SyntaxNode` views, reactive pipeline ([archive](docs/archive/completed-phases/phases-0-4.md)) |
+| Core Foundations (Phases 0–7) | 2026-02 – 03 | Incremental lexer, `seam` red-green CST, error recovery, subtree reuse, `NodeInterner`, typed `SyntaxNode` views, reactive pipeline |
 | Zero-Copy Span CST (`#61`, `#186`, `#187`) | 2026-05 | Span-backed `CstToken`, parser-owned token-span rebase, structural `CstNode` equality |
 | Loom 1.0 Rewrite & CI Ratchets (`#976`–`#1046`) | 2026-12 | 4-package `loom` rewrite, lazy `Iter` queries, single-pass `TreeBuilder`, `--deny-warn`, zero-constructor & zero-`#warnings` ratchets, stdlib QuickCheck, `#valtype SyntaxView[T]` |
 | Reactive Extraction & Draft/LastGood (`#1073`, `#1090`, `#1092`) | 2026-12 | Extracted `dowdiness/loom_reactive` (`core/reactive`), `Draft` staging with `O(1)` commit promotion, `LastGood::apply_if_accepted`, typed `SyntaxContext` state (`#1087`, `#1091`) |
@@ -59,7 +59,7 @@ Strengthen `incremental_parse(history) ≡ full_parse(final)` across multi-step 
 
 ## Deferred & Non-Goals
 
-1. **Speculative CST traversal traits (`#59`, `#60`, `children_iter`)**: Deferred under the "require a concrete consumer with a measured perf wall" rule (see `docs/analysis/2026-04-19-architecture-diagnosis.md`).
+1. **Speculative CST traversal traits (`#59`, `#60`, `children_iter`)**: Deferred under the "require a concrete consumer with a measured perf wall" rule.
 2. **Full parser-generator DSL (`tools/loomgen`)**: Hand-written recursive descent over `SyntaxContext` remains the production path; `loomgen` stays scoped to mechanical code generation (`SyntaxKind::all_kinds()`, typed views, export specs) unless a concrete deep-grammar consumer motivates broader emission (`#560`, `#608`, `#614`, `#637`).
 3. **GLR or Earley parsing**: Unambiguous grammars do not need generalized parsing.
 4. **Language Server Protocol (LSP)**: An LSP layer sits on top of the CST and diagnostics; out of scope for this repository.

@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-17
 **Status:** Accepted
-**Implementation plan:** [completed pattern allowlist tokenizer plan](../archive/completed-phases/2026-07-17-pattern-allowlist-tokenizer.md)
+**Implementation plan:** completed pattern allowlist tokenizer plan *(in git history)*
 
 ## Context
 

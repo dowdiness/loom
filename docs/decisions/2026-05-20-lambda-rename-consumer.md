@@ -2,8 +2,8 @@
 
 **Date:** 2026-05-20
 **Status:** Accepted
-**Implementation plan:** [docs/archive/completed-phases/2026-05-19-rename-consumer-plan.md](../archive/completed-phases/2026-05-19-rename-consumer-plan.md)
-**Spec:** [docs/archive/completed-phases/2026-05-19-rename-consumer-design.md](../archive/completed-phases/2026-05-19-rename-consumer-design.md)
+**Implementation plan:** docs/archive/completed-phases/2026-05-19-rename-consumer-plan.md *(in git history)*
+**Spec:** docs/archive/completed-phases/2026-05-19-rename-consumer-design.md *(in git history)*
 
 ## Context
 

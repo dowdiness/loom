@@ -4,7 +4,7 @@
 #
 # Rules enforced:
 #   1. Engine packages (loom, loom_reactive) MUST NOT import loom/projection.
-#      Prevents the layering inversion from recurring (see docs/analysis/2026-06-20-architecture-restructuring.md §5).
+#      Prevents the layering inversion from recurring (see git history: 2026-06-20-architecture-restructuring.md §5).
 #   1b. dowdiness/loom (core/loom) MUST NOT depend on dowdiness/incr or dowdiness/loom_reactive.
 #   1c. Pure grammar modules MUST NOT depend on dowdiness/incr or dowdiness/loom_reactive.
 #   2. seam MUST NOT import dowdiness/loom.

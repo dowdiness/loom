@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-13
 **Status:** Accepted
-**Implementation plan:** [docs/archive/completed-phases/2026-07-13-benchmark-inventory-reconciliation-improvements.md](../archive/completed-phases/2026-07-13-benchmark-inventory-reconciliation-improvements.md)
+**Implementation plan:** docs/archive/completed-phases/2026-07-13-benchmark-inventory-reconciliation-improvements.md *(in git history)*
 
 ## Context
 

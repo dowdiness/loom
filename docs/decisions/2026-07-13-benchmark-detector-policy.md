@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-13  
 **Status:** Accepted  
-**Implementation plan:** [2026-07-13 benchmark detector policy](../archive/completed-phases/2026-07-13-benchmark-detector-policy.md)
+**Implementation plan:** 2026-07-13 benchmark detector policy *(in git history)*
 
 ## Context
 

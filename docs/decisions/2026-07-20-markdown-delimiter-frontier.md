@@ -3,8 +3,8 @@
 **Date:** 2026-07-20
 **Status:** Accepted
 **Issue:** #719
-**Related:** [Markdown delimiter frontier design](../superpowers/specs/2026-07-20-markdown-delimiter-frontier-design.md); [investigation plan](../archive/completed-phases/2026-07-20-markdown-delimiter-frontier.md)
-**Implementation plan:** [Investigation plan](../archive/completed-phases/2026-07-20-markdown-delimiter-frontier.md)
+**Related:** Markdown delimiter frontier design *(in git history)*; investigation plan *(in git history)*
+**Implementation plan:** Investigation plan *(in git history)*
 
 ## Context
 

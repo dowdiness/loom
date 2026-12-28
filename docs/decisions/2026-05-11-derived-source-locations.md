@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-11
 **Status:** Accepted
-**Implementation plan:** [docs/archive/completed-phases/2026-05-11-line-index-source-locations.md](../archive/completed-phases/2026-05-11-line-index-source-locations.md)
+**Implementation plan:** docs/archive/completed-phases/2026-05-11-line-index-source-locations.md *(in git history)*
 
 ## Context
 

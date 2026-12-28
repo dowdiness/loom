@@ -160,7 +160,7 @@ private position-independent block plan, then resolves through explicit
 per-label dependencies and places origins from the live layout. Recovery
 diagnostics and stale-key retirement remain correctness gates. The existing
 lazy policy, direct one-shot path, and Block `CstFold` remain unchanged. See the
-[design specification](../superpowers/specs/2026-08-02-markdown-local-unresolved-block-design.md)
+design specification *(in git history)*
 and the throwaway evidence commit
 [`4f743f7`](https://github.com/dowdiness/loom/commit/4f743f78ee3e61aec94f1b8c9b19ef9d7587cdca).
 

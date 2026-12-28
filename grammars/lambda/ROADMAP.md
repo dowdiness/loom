@@ -30,8 +30,8 @@
 
 ### Completed
 
-- **`let` bindings** ✅ (2026-02-28) — `LetExpr` CST node, `Let`/`In` tokens, `parse_let_expr` in grammar — [notes](../../docs/archive/completed-phases/2026-02-28-grammar-expansion-let.md)
-- **Multi-expression files** ✅ (2026-03-05) — `parse_source_file`/`parse_source_file_term`; `LetDef`/`SourceFile` CST nodes; top-level `let` sequences right-folded into nested `Let` terms; independent subtree reuse verified by fuzz test — [design](../../docs/archive/completed-phases/2026-03-04-multi-expression-files-design.md) · [impl](../../docs/archive/completed-phases/2026-03-04-multi-expression-files.md)
+- **`let` bindings** ✅ (2026-02-28) — `LetExpr` CST node, `Let`/`In` tokens, `parse_let_expr` in grammar
+- **Multi-expression files** ✅ (2026-03-05) — `parse_source_file`/`parse_source_file_term`; `LetDef`/`SourceFile` CST nodes; top-level `let` sequences right-folded into nested `Let` terms; independent subtree reuse verified by fuzz test
 
 ### Planned: Type Annotations
 
@@ -49,7 +49,7 @@ f 1
 
 ## Typed SyntaxNode Views ✅ Complete (2026-03-03)
 
-**Status:** Complete — [design](../../docs/archive/completed-phases/2026-03-03-typed-syntax-node-views-design.md) · [impl](../../docs/archive/completed-phases/2026-03-03-typed-syntax-node-views.md)
+**Status:** Complete
 
 Typed wrappers over `SyntaxNode` — `LambdaExprView`, `AppExprView`, `LetDefView`, etc. — give callers structured tree access without pattern-matching raw `SyntaxKind` enums. `syntax_node_to_term` replaces the old `AstNode`-based path. The `AstView` trait is exported from `loom/core` for other grammars to follow the same pattern.
 

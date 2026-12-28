@@ -2,8 +2,8 @@
 
 **Date:** 2026-07-26
 **Status:** Accepted
-**Implementation plan:** [Remove the public ParserContext lex-mode API](../archive/completed-phases/2026-07-26-remove-parser-context-lex-mode-api.md)
-**Follow-up plan:** [Remove private ParserContext lex-mode state](../archive/completed-phases/2026-07-26-remove-private-parser-context-lex-mode-state.md)
+**Implementation plan:** Remove the public ParserContext lex-mode API *(in git history)*
+**Follow-up plan:** Remove private ParserContext lex-mode state *(in git history)*
 
 ## Context
 

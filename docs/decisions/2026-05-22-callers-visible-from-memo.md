@@ -2,8 +2,8 @@
 
 **Date:** 2026-05-22
 **Status:** Accepted
-**Implementation plan:** [docs/archive/completed-phases/2026-05-19-callers-visible-from-plan.md](../archive/completed-phases/2026-05-19-callers-visible-from-plan.md)
-**Spec:** [docs/archive/completed-phases/2026-05-19-callers-visible-from.md](../archive/completed-phases/2026-05-19-callers-visible-from.md)
+**Implementation plan:** docs/archive/completed-phases/2026-05-19-callers-visible-from-plan.md *(in git history)*
+**Spec:** docs/archive/completed-phases/2026-05-19-callers-visible-from.md *(in git history)*
 
 ## Context
 
