@@ -198,7 +198,7 @@ pub fn lex(
   source_id : @diagnostic.SourceId,
   input : String,
 ) -> @loom.LexResult[Token] {
-  @loom.Lexer::Stateless(json_step_lexer).lex(input, source_id~)
+  @loom.Lexer::stateless(json_step_lexer).lex(input, source_id~)
 }
 
 ///|

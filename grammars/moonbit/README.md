@@ -9,8 +9,8 @@ first porting step for the real MoonBit grammar.
 
 ## What exists now
 
-- `lex_moonbit` adapts `moonbitlang/lexer` output to
-  `@loom.LexResult[MoonToken]` through `@loom.Lexer::Batch`.
+- `lex_moonbit_into` adapts `moonbitlang/lexer` output into a
+  `@loom.LexEmitter[MoonToken]` through `@loom.Lexer::whole_source`.
 - `MoonToken` stores the official `@tokens.TokenKind` and maps every official
   token kind to a stable `MoonbitSyntaxKind` token variant while keeping Loom's
   synthetic trivia/error/EOF kinds separate.

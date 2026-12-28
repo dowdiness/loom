@@ -33,7 +33,7 @@ fn lambda_token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
 ///|
 /// Lambda language definition: handles `(FnDef | LetDef)* Expression?` sequences.
 pub let lambda_language : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language::stateful(
-  lexer=@loom.Lexer::Stateless(@lexer.lambda_step_lexer),
+  lexer=@loom.Lexer::stateless(@lexer.lambda_step_lexer),
   token_kind=lambda_token_kind,
   initial_state=true,
   parse=parse_lambda_root,

@@ -87,14 +87,14 @@ fn make_lookahead_test_ctx(
       }
     }
   ]
-  let lex = LexResult(tokens)
+  let starts = Array::makei(tokens.length(), i => i)
   SyntaxContext(
     @diagnostic.SourceId("lookahead-test"),
     source,
     {
-      tokens: lex.tokens[:],
-      starts: lex.starts[:],
-      diagnostics: lex.diagnostics,
+      tokens: tokens[:],
+      starts: starts[:],
+      diagnostics: DiagnosticSet::empty(),
     },
     (),
     64,
@@ -372,7 +372,7 @@ fn lex_slices_equal(
 
 ///|
 test "property: Parser::apply_changes preserves physical_equal on untouched reused CST subtrees" {
-  let lexer : Lexer[LookaheadTestTok] = Lexer::Stateless(wbtest_step_word)
+  let lexer : Lexer[LookaheadTestTok] = Lexer::stateless(wbtest_step_word)
   let language : Language[LookaheadTestTok, LookaheadTestKind] = Language(
     lexer~,
     token_kind=lookahead_token_kind,
@@ -448,7 +448,7 @@ fn reuse_count_after_state_change(
     ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Int32, Unit],
   ) => ignore(ctx.node(Item, () => ctx.bump()))
   let language : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     initial_state=0,
     parse=(
@@ -523,7 +523,7 @@ test "max_depth rejects reuse only when current depth + reach exceeds limit" {
     )
   }
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=parse_nested,
     reuse_threshold=1,
@@ -557,12 +557,13 @@ test "max_depth rejects reuse only when current depth + reach exceeds limit" {
 }
 
 ///|
-test "property: StatefulLexer in-place splice matches full lex across arbitrary edit sequences" {
-  let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
-    StatefulLexer(initial_mode=0, step=fn(cur, mode) {
-      (wbtest_step_word(cur), mode)
-    }),
-  )
+test "property: Lexer::stateful in-place splice matches full lex across arbitrary edit sequences" {
+  let lexer : Lexer[LookaheadTestTok] = Lexer::stateful(initial_mode=0, step=fn(
+    cur,
+    mode,
+  ) {
+    (wbtest_step_word(cur), mode)
+  })
   let source_id = @diagnostic.SourceId("splice-test")
   check(
     (trace : WordEditTrace) => {
@@ -588,45 +589,43 @@ test "property: StatefulLexer in-place splice matches full lex across arbitrary 
 }
 
 ///|
-test "property: StatefulLexer::chunked keeps prefix chunk non-resumable and resumes after chunk" {
+test "property: Lexer::chunked keeps prefix chunk non-resumable and resumes after chunk" {
   let source_id = @diagnostic.SourceId("chunked-test")
   check(
     (trace : WordEditTrace) => {
       let step_starts : Array[Int32] = []
-      let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
-        StatefulLexer::chunked(
-          initial_mode=0,
-          step=fn(cur, mode, emit) {
-            step_starts.push(cur.base)
-            if mode == 0 {
-              let mut pos = 0
-              let mut emitted = 0
-              while emitted < 2 {
-                let c = cur.at(pos)
-                if c < 0 {
-                  break
-                }
-                if c == ' ' {
-                  emit.token(Space, len=1)
-                  pos += 1
-                } else {
-                  let end = cur.skip_while(pos + 1, ch => ch != ' ')
-                  emit.token(Ident, len=end - pos)
-                  pos = end
-                }
-                emitted += 1
+      let lexer : Lexer[LookaheadTestTok] = Lexer::chunked(
+        initial_mode=0,
+        step=fn(cur, mode, emit) {
+          step_starts.push(cur.base)
+          if mode == 0 {
+            let mut pos = 0
+            let mut emitted = 0
+            while emitted < 2 {
+              let c = cur.at(pos)
+              if c < 0 {
+                break
               }
-              1
-            } else {
-              match wbtest_step_word(cur) {
-                Token(tok, len~) => emit.token(tok, len~)
-                _ => ()
+              if c == ' ' {
+                emit.token(Space, len=1)
+                pos += 1
+              } else {
+                let end = cur.skip_while(pos + 1, ch => ch != ' ')
+                emit.token(Ident, len=end - pos)
+                pos = end
               }
-              1
+              emitted += 1
             }
-          },
-          can_resume=fn(_) { true },
-        ),
+            1
+          } else {
+            match wbtest_step_word(cur) {
+              Token(tok, len~) => emit.token(tok, len~)
+              _ => ()
+            }
+            1
+          }
+        },
+        can_resume=fn(_) { true },
       )
       let session = lexer.open_session()
       let src0 = trace.words.join(" ")
@@ -718,7 +717,7 @@ test "depth_exceeded inside lookahead or try_parse prevents stale reuse at shall
       )
     }
     Language(
-      lexer=Lexer::Stateless(wbtest_step_word),
+      lexer=Lexer::stateless(wbtest_step_word),
       token_kind=lookahead_token_kind,
       parse=go,
       reuse_threshold=1,
@@ -756,7 +755,7 @@ test "with_state restores state on Backtrack and Recover" {
   let observed_after_backtrack = Ref(-1)
   let observed_after_recover = Ref(-1)
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     initial_state=10,
     parse=(
@@ -784,7 +783,7 @@ test "with_state restores state on Backtrack and Recover" {
 test "node key? matches only its own node and does not leak to children" {
   let key = Ref(0)
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     initial_state=(),
     parse=(
@@ -816,7 +815,7 @@ test "node key? matches only its own node and does not leak to children" {
 test "recover forwards key? without leaking it to children" {
   let key = Ref(0)
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     initial_state=(),
     parse=(
@@ -863,7 +862,7 @@ test "wrap preserves depth_check_reach across reuse" {
     }
   }
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=parse_wrapped_chain,
     reuse_threshold=1,
@@ -911,7 +910,7 @@ test "property: small max_depth incremental edits match full parse" {
     )
   }
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=parse_nested,
     reuse_threshold=1,
@@ -938,32 +937,30 @@ test "property: small max_depth incremental edits match full parse" {
 }
 
 ///|
-test "StatefulLexer::chunked tracks cursor.max_read lookahead across chunk boundary" {
+test "Lexer::chunked tracks cursor.max_read lookahead across chunk boundary" {
   let source_id = @diagnostic.SourceId("chunked-lookahead")
-  let lexer : Lexer[LookaheadTestTok] = Lexer::Stateful(
-    StatefulLexer::chunked(
-      initial_mode=0,
-      step=fn(cur, mode, emit) {
-        if mode == 0 {
-          // Probe far ahead (offset 5) before emitting only a 2-unit chunk.
-          let far = cur.at(5)
-          let tok : LookaheadTestTok = if far == '!' { Err } else { Ident }
-          emit.token(tok, len=1)
-          if !cur.is_eof(1) {
-            emit.token(Space, len=1)
-          }
-          1
-        } else {
-          let c = cur.at(0)
-          if c < 0 {
-            return 1
-          }
-          emit.token(Ident, len=1)
-          1
+  let lexer : Lexer[LookaheadTestTok] = Lexer::chunked(
+    initial_mode=0,
+    step=fn(cur, mode, emit) {
+      if mode == 0 {
+        // Probe far ahead (offset 5) before emitting only a 2-unit chunk.
+        let far = cur.at(5)
+        let tok : LookaheadTestTok = if far == '!' { Err } else { Ident }
+        emit.token(tok, len=1)
+        if !cur.is_eof(1) {
+          emit.token(Space, len=1)
         }
-      },
-      can_resume=fn(_) { true },
-    ),
+        1
+      } else {
+        let c = cur.at(0)
+        if c < 0 {
+          return 1
+        }
+        emit.token(Ident, len=1)
+        1
+      }
+    },
+    can_resume=fn(_) { true },
   )
   let session = lexer.open_session()
   let src0 = "a bcd!"
@@ -990,7 +987,7 @@ test "StatefulLexer::chunked tracks cursor.max_read lookahead across chunk bound
 ///|
 test "try_parse rollback restores forward_parent after successful wrap and slot reuse" {
   let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let lhs = ctx.node(Item, () => ctx.bump())
@@ -1003,7 +1000,7 @@ test "try_parse rollback restores forward_parent after successful wrap and slot 
     },
   )
   let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       ignore(ctx.node(Item, () => ctx.bump()))
@@ -1020,7 +1017,7 @@ test "try_parse rollback restores forward_parent after successful wrap and slot 
 ///|
 test "try_parse rollback allows retrying wrap on original marker" {
   let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let lhs = ctx.node(Item, () => ctx.bump())
@@ -1032,7 +1029,7 @@ test "try_parse rollback allows retrying wrap on original marker" {
     },
   )
   let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let lhs = ctx.node(Item, () => ctx.bump())
@@ -1048,7 +1045,7 @@ test "try_parse rollback allows retrying wrap on original marker" {
 ///|
 test "nested try_parse: inner wrap succeeds then outer backtracks" {
   let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let lhs = ctx.node(Item, () => ctx.bump())
@@ -1066,7 +1063,7 @@ test "nested try_parse: inner wrap succeeds then outer backtracks" {
     },
   )
   let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let lhs = ctx.node(Item, () => ctx.bump())
@@ -1082,7 +1079,7 @@ test "nested try_parse: inner wrap succeeds then outer backtracks" {
 ///|
 test "try_parse rollback restores forward_parent on Reuse event" {
   let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let lhs = ctx.node(Item, () => ctx.bump())
@@ -1095,7 +1092,7 @@ test "try_parse rollback restores forward_parent on Reuse event" {
     reuse_threshold=1,
   )
   let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       ignore(ctx.node(Item, () => ctx.bump()))
@@ -1118,7 +1115,7 @@ test "try_parse rollback restores forward_parent on Reuse event" {
 ///|
 test "empty wrap raising Recover cancels cleanly and restores forward_parent" {
   let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       ignore(
@@ -1130,7 +1127,7 @@ test "empty wrap raising Recover cancels cleanly and restores forward_parent" {
     },
   )
   let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       ignore(
@@ -1151,7 +1148,7 @@ test "empty wrap raising Recover cancels cleanly and restores forward_parent" {
 ///|
 test "panic wrap rejects CompletedMarker from outer open node" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let a = ctx.node(Item, () => ctx.bump())
@@ -1173,7 +1170,7 @@ test "panic wrap rejects CompletedMarker from outer open node" {
 ///|
 test "Recover inside node preserves consumed tokens and partial node losslessly" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       ignore(ctx.node(Item, () => ctx.bump()))
@@ -1203,7 +1200,7 @@ test "Recover inside node preserves consumed tokens and partial node losslessly"
 ///|
 test "Recover inside wrap preserves consumed tokens and partial Wrapped node losslessly" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       ignore(
@@ -1232,7 +1229,7 @@ test "Recover inside wrap preserves consumed tokens and partial Wrapped node los
 ///|
 test "Recover unwinding through nested node and wrap preserves all tokens" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       ignore(
@@ -1263,7 +1260,7 @@ test "Recover unwinding through nested node and wrap preserves all tokens" {
 ///|
 test "Recover when sync_at matches already-consumed token does not rewind" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       ignore(
@@ -1293,7 +1290,7 @@ test "Recover when sync_at matches already-consumed token does not rewind" {
 ///|
 test "incremental reuse after Recover with partial node and zero skipped tokens matches full parse" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     initial_state=(),
     parse=fn(
@@ -1334,7 +1331,7 @@ test "incremental reuse after Recover with partial node and zero skipped tokens 
 ///|
 test "panic wrap rejects stale CompletedMarker after rollback and slot reuse (ABA)" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let escaped : Ref[CompletedMarker?] = Ref(None)
@@ -1356,7 +1353,7 @@ test "panic wrap rejects stale CompletedMarker after rollback and slot reuse (AB
 ///|
 test "panic wrap rejects already-wrapped CompletedMarker" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let lhs = ctx.node(Item, () => ctx.bump())
@@ -1453,13 +1450,13 @@ test "property: speculative wrap rollback matches non-speculative parse" {
       }
     }
     let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-      lexer=Lexer::Stateless(wbtest_step_word),
+      lexer=Lexer::stateless(wbtest_step_word),
       token_kind=lookahead_token_kind,
       parse=ctx => run_steps(ctx, true),
       reuse_threshold=1,
     )
     let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-      lexer=Lexer::Stateless(wbtest_step_word),
+      lexer=Lexer::stateless(wbtest_step_word),
       token_kind=lookahead_token_kind,
       parse=ctx => run_steps(ctx, false),
       reuse_threshold=1,
@@ -1531,7 +1528,7 @@ test "property: Recover unwinds through nested node/wrap stay lossless and match
       _ => false
     }
     let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language::stateful(
-      lexer=Lexer::Stateless(wbtest_step_word),
+      lexer=Lexer::stateless(wbtest_step_word),
       token_kind=lookahead_token_kind,
       initial_state=(),
       parse=fn(
@@ -1623,7 +1620,7 @@ test "property: Recover unwinds through nested node/wrap stay lossless and match
 ///|
 test "panic wrap rejects CompletedMarker escaped from closed child node" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let inner : Ref[CompletedMarker?] = Ref(None)
@@ -1639,7 +1636,7 @@ test "panic wrap rejects CompletedMarker escaped from closed child node" {
 ///|
 test "panic wrap rejects earlier sibling marker after later sibling node completed" {
   let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
-    lexer=Lexer::Stateless(wbtest_step_word),
+    lexer=Lexer::stateless(wbtest_step_word),
     token_kind=lookahead_token_kind,
     parse=fn(ctx) {
       let a = ctx.node(Item, () => ctx.bump())

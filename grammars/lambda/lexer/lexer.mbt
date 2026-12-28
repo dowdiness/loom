@@ -175,5 +175,5 @@ pub fn lex(
   source_id : @diagnostic.SourceId,
   input : String,
 ) -> @loom.LexResult[@token.Token] {
-  @loom.Lexer::Stateless(lambda_step_lexer).lex(input, source_id~)
+  @loom.Lexer::stateless(lambda_step_lexer).lex(input, source_id~)
 }

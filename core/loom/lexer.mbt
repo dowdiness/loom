@@ -31,27 +31,6 @@ struct LexResult[T] {
 }
 
 ///|
-pub fn[T] LexResult::LexResult(
-  tokens : ArrayView[TokenInfo[T]],
-  diagnostics? : DiagnosticSet,
-) -> LexResult[T] {
-  let starts : Array[Int32] = Array(capacity=tokens.length())
-  let mut offset = 0
-  for info in tokens {
-    if info.len < 0 {
-      abort("LexResult: TokenInfo length must be non-negative")
-    }
-    starts.push(offset)
-    offset += info.len
-  }
-  {
-    tokens: ReadOnlyArray::makei(tokens.length(), i => tokens[i]),
-    starts: ReadOnlyArray::from_array(starts),
-    diagnostics: diagnostics.unwrap_or_else(DiagnosticSet::empty),
-  }
-}
-
-///|
 pub fn[T] LexResult::tokens(self : LexResult[T]) -> ReadOnlyArray[TokenInfo[T]] {
   self.tokens
 }
@@ -81,16 +60,17 @@ fn find_start_index(starts : ArrayView[Int32], target : Int32) -> Int32? {
   let mut hi = starts.length()
   while lo < hi {
     let mid = lo + (hi - lo) / 2
-    let v = starts[mid]
-    if v < target {
+    if starts[mid] < target {
       lo = mid + 1
-    } else if v > target {
-      hi = mid
     } else {
-      return Some(mid)
+      hi = mid
     }
   }
-  None
+  if lo < starts.length() && starts[lo] == target {
+    Some(lo)
+  } else {
+    None
+  }
 }
 
 ///|
@@ -233,7 +213,7 @@ fn build_spliced_extras(
 }
 
 ///|
-/// Source cursor passed to stateless step lexers via `Lexer::Stateless`.
+/// Source cursor passed to `Lexer::stateless`, `Lexer::stateful`, and `Lexer::chunked`.
 ///
 /// Automatically tracks `max_read` (the furthest relative UTF-16 offset
 /// observed, including EOF probes) so incremental re-lexing rewinds past every
@@ -419,7 +399,7 @@ pub fn LexCursor::skip_while(
 }
 
 ///|
-/// Token sink for lexer steps, used directly by `StatefulLexer::chunked`
+/// Token sink for lexer steps, used directly by `Lexer::chunked` and `Lexer::whole_source`
 /// and internally by single-token stateless/stateful lexers.
 ///
 /// Tokens emitted within one chunk form an atomic lookahead unit: only the
@@ -436,6 +416,7 @@ struct LexEmitter[T] {
   base_tok_idx : Int32
   extras : Array[ExtraLookahead]
   mut extras_run_max : Int32
+  mut max_diag_end : Int32
 }
 
 ///|
@@ -469,7 +450,7 @@ pub fn[T] LexEmitter::token(
   tok : T,
   len~ : Int32,
 ) -> Unit {
-  if len <= 0 || self.pos + len > self.total {
+  if len <= 0 || len > self.total - self.pos {
     abort(
       "LexEmitter::token length must be positive and within remaining source",
     )
@@ -487,7 +468,8 @@ pub fn[T : TokenKinds] LexEmitter::invalid(
   len~ : Int32,
   message~ : String,
 ) -> Unit {
-  if offset < 0 || len <= 0 || self.pos + offset + len > self.total {
+  let rem = self.total - self.pos
+  if offset < 0 || len <= 0 || offset > rem || len > rem - offset {
     abort(
       "LexEmitter::invalid span must be positive and within remaining source",
     )
@@ -518,6 +500,44 @@ pub fn[T : TokenKinds] LexEmitter::incomplete(
   )
   self.pos = self.total
   self.count += 1
+}
+
+///|
+/// Emit a zero-length synthetic token (such as an automatic semicolon) at the
+/// current offset without advancing `pos`.
+pub fn[T] LexEmitter::zero_token(self : LexEmitter[T], tok : T) -> Unit {
+  self.tokens.push(TokenInfo(tok, len=0))
+  self.starts.push(self.pos)
+  self.count += 1
+}
+
+///|
+/// Record a lexer diagnostic at `[self.pos + offset, self.pos + offset + len)`
+/// anchored to this session's `source_id` with `origin="lexer"`, without
+/// emitting a token or advancing `pos`. Note that `offset` is always relative
+/// to the current emitted `pos` (including inside `Lexer::whole_source`).
+/// Aborts if the span is negative or extends past the end of the source.
+pub fn[T] LexEmitter::diagnostic(
+  self : LexEmitter[T],
+  offset~ : Int32,
+  len~ : Int32,
+  message~ : String,
+  code? : @diagnostic.DiagnosticCode,
+) -> Unit {
+  let rem = self.total - self.pos
+  if offset < 0 || len < 0 || offset > rem || len > rem - offset {
+    abort(
+      "LexEmitter::diagnostic span must be non-negative and within remaining source",
+    )
+  }
+  let start = self.pos + offset
+  let end = start + len
+  if end > self.max_diag_end {
+    self.max_diag_end = end
+  }
+  self.diags.push(
+    make_diagnostic(self.source_id, "lexer", start, end, message, code?),
+  )
 }
 
 ///|
@@ -708,7 +728,17 @@ fn collect_prefix_diagnostics(
   prev_diags : DiagnosticSet,
   relex_start : Int32,
 ) -> Array[@diagnostic.Diagnostic] {
-  prev_diags.items().iter().filter(d => diag_end(d) <= relex_start).collect()
+  if relex_start <= 0 {
+    return []
+  }
+  prev_diags
+  .items()
+  .iter()
+  .filter(d => {
+    let end = diag_end(d)
+    end < relex_start || (end == relex_start && diag_start(d) < relex_start)
+  })
+  .collect()
 }
 
 ///|
@@ -863,6 +893,7 @@ fn[T] IncrementalSession::lex_full(
     base_tok_idx: 0,
     extras,
     extras_run_max: 0,
+    max_diag_end: 0,
   }
   (self.driver.lex_full_body)(source, emitter)
   self.prev_tokens = tokens
@@ -923,6 +954,7 @@ fn[T : Eq] IncrementalSession::prepare_incremental(
     base_tok_idx: keep_count,
     extras: mid_extras,
     extras_run_max: 0,
+    max_diag_end: relex_start,
   }
   let step = (self.driver.lex_incremental_body)(
     source,
@@ -1021,19 +1053,29 @@ fn[T : Eq] IncrementalSession::lex_draft(
   damage : DamageRange,
 ) -> (SessionLexResult[T], DamageRange, () -> Unit) {
   let prepared = self.prepare_incremental(source_id, source, damage)
-  let next_tokens = build_spliced_array(
-    self.prev_tokens[:],
-    prepared.keep_count,
-    prepared.splice_end,
-    prepared.mid_tokens[:],
-  )
-  let next_starts = build_spliced_starts(
-    self.prev_starts[:],
-    prepared.keep_count,
-    prepared.splice_end,
-    prepared.mid_starts[:],
-    damage.delta,
-  )
+  let whole_replace = prepared.keep_count == 0 &&
+    prepared.splice_end == self.prev_tokens.length()
+  let next_tokens = if whole_replace {
+    prepared.mid_tokens
+  } else {
+    build_spliced_array(
+      self.prev_tokens[:],
+      prepared.keep_count,
+      prepared.splice_end,
+      prepared.mid_tokens[:],
+    )
+  }
+  let next_starts = if whole_replace {
+    prepared.mid_starts
+  } else {
+    build_spliced_starts(
+      self.prev_starts[:],
+      prepared.keep_count,
+      prepared.splice_end,
+      prepared.mid_starts[:],
+      damage.delta,
+    )
+  }
   let next_diags = DiagnosticSet::from_array(prepared.diags)
   let next_total = prepared.total
   let next_extras : Array[ExtraLookahead]? = if self.prev_extras.is_empty() &&
@@ -1117,12 +1159,6 @@ fn[T : TokenKinds] stateless_driver(
 }
 
 ///|
-/// Type-erased stateful lexer storing pure mode transitions.
-struct StatefulLexer[T] {
-  create_session : () -> LexerSession[T]
-}
-
-///|
 /// Mode-tracking state for a stateful lexer whose step emits one or more
 /// tokens per chunk. Only the entry boundary of a chunk is resumable (when
 /// `can_resume(mode)` holds); interior tokens emitted in the same chunk are
@@ -1176,13 +1212,22 @@ fn[T, M : Eq] ChunkedState::to_driver(
         let local_idx = emitter.tokens.length()
         cursor.reset(start)
         emitter.count = 0
+        emitter.max_diag_end = start
         let entry_mode = mode
         mode = (self.run_step)(cursor, entry_mode, emitter)
+        if emitter.max_diag_end > emitter.pos {
+          abort(
+            "Lexer::chunked diagnostic must stay within the chunk's emitted span",
+          )
+        }
         if emitter.count == 0 {
           break
         }
         emitter.record_lookahead(start, local_idx, cursor.max_read)
         self.record_chunk_modes(modes, entry_mode, emitter.count)
+        if emitter.pos == start {
+          break
+        }
       }
       self.prev_modes = modes
     },
@@ -1208,13 +1253,22 @@ fn[T, M : Eq] ChunkedState::to_driver(
         let local_idx = emitter.tokens.length()
         cursor.reset(start)
         emitter.count = 0
+        emitter.max_diag_end = start
         let entry_mode = mode
         mode = (self.run_step)(cursor, entry_mode, emitter)
+        if emitter.max_diag_end > emitter.pos {
+          abort(
+            "Lexer::chunked diagnostic must stay within the chunk's emitted span",
+          )
+        }
         if emitter.count == 0 {
           break
         }
         emitter.record_lookahead(start, local_idx, cursor.max_read)
         self.record_chunk_modes(mid_modes, entry_mode, emitter.count)
+        if emitter.pos == start {
+          break
+        }
       }
       {
         converged_old_idx: converged,
@@ -1238,11 +1292,48 @@ fn[T, M : Eq] ChunkedState::to_driver(
 }
 
 ///|
-pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(
+fn[T] whole_source_driver(
+  lex : (String, LexEmitter[T]) -> Unit,
+) -> LexDriver[T] {
+  let run = (source : String, emitter : LexEmitter[T]) => {
+    lex(source, emitter)
+    if emitter.pos != emitter.total {
+      abort("Lexer::whole_source must emit tokens covering the entire source")
+    }
+  }
+  {
+    rewind_keep_count: _ => 0,
+    lex_full_body: run,
+    lex_incremental_body: (source, _keep_count, _prev_starts, _damage, emitter) => {
+      run(source, emitter)
+      { converged_old_idx: None, hooks: None, }
+    },
+  }
+}
+
+///|
+/// Unified opaque lexer backed by an incremental session factory.
+struct Lexer[T] {
+  create_session : () -> LexerSession[T]
+}
+
+///|
+/// Construct a stateless single-token lexer with automatic lookahead tracking.
+pub fn[T : TokenKinds] Lexer::stateless(
+  step : (LexCursor) -> LexStep[T],
+) -> Lexer[T] {
+  { create_session: () => IncrementalSession::open(stateless_driver(step)), }
+}
+
+///|
+/// Construct a mode-tracking chunked lexer. Only chunk entry boundaries where
+/// `can_resume(mode)` holds are eligible for incremental relex resumption and
+/// convergence.
+pub fn[T : Eq, M : Eq] Lexer::chunked(
   initial_mode~ : M,
   step~ : (LexCursor, M, LexEmitter[T]) -> M,
   can_resume~ : (M) -> Bool,
-) -> StatefulLexer[T] {
+) -> Lexer[T] {
   {
     create_session: () => {
       let state : ChunkedState[T, M] = {
@@ -1257,11 +1348,12 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(
 }
 
 ///|
-pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
+/// Construct a mode-tracking single-token lexer.
+pub fn[T : TokenKinds, M : Eq] Lexer::stateful(
   initial_mode~ : M,
   step~ : (LexCursor, M) -> (LexStep[T], M),
   can_resume? : (M) -> Bool,
-) -> StatefulLexer[T] {
+) -> Lexer[T] {
   let resume_pred = can_resume.unwrap_or(m => m == initial_mode)
   {
     create_session: () => {
@@ -1281,98 +1373,31 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
 }
 
 ///|
-/// Lexer strategy for a language.
-pub(all) enum Lexer[T] {
-  Stateless((LexCursor) -> LexStep[T])
-  Stateful(StatefulLexer[T])
-  Batch((String, @diagnostic.SourceId) -> LexResult[T])
+/// Construct a whole-source lexer adapter `(source, emit) -> Unit` with zero
+/// mode-array allocation and no `LexCursor` wrapping. Every incremental edit
+/// re-runs `lex` from offset 0 while `IncrementalSession` computes minimal
+/// effective damage and supports O(1) draft commits.
+pub fn[T : Eq] Lexer::whole_source(
+  lex : (String, LexEmitter[T]) -> Unit,
+) -> Lexer[T] {
+  { create_session: () => IncrementalSession::open(whole_source_driver(lex)), }
 }
 
 ///|
-fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
-  match self {
-    Stateless(step) => IncrementalSession::open(stateless_driver(step))
-    Stateful(s) => (s.create_session)()
-    Batch(f) => {
-      let mut prev_tokens : ReadOnlyArray[TokenInfo[T]] = []
-      let mut prev_starts : ReadOnlyArray[Int32] = []
-      let mut prev_total : Int32 = 0
-      let run_incremental = fn(
-        id : @diagnostic.SourceId,
-        src : String,
-        damage : DamageRange,
-      ) -> (LexResult[T], Int32, DamageRange) {
-        let res = f(src, id)
-        let total = src.length()
-        let eff_damage = compute_effective_damage(
-          { tokens: prev_tokens[:], starts: prev_starts[:], total: prev_total, },
-          { tokens: res.tokens[:], starts: res.starts[:], total, },
-          damage,
-        )
-        (res, total, eff_damage)
-      }
-      {
-        lex_full: (id, src) => {
-          let res = f(src, id)
-          prev_tokens = res.tokens
-          prev_starts = res.starts
-          prev_total = src.length()
-          {
-            tokens: res.tokens[:],
-            starts: res.starts[:],
-            diagnostics: res.diagnostics,
-          }
-        },
-        lex_incremental: (id, src, damage) => {
-          let (res, total, eff_damage) = run_incremental(id, src, damage)
-          prev_tokens = res.tokens
-          prev_starts = res.starts
-          prev_total = total
-          (
-            {
-              tokens: res.tokens[:],
-              starts: res.starts[:],
-              diagnostics: res.diagnostics,
-            },
-            eff_damage,
-          )
-        },
-        lex_draft: (id, src, damage) => {
-          let (res, total, eff_damage) = run_incremental(id, src, damage)
-          (
-            {
-              tokens: res.tokens[:],
-              starts: res.starts[:],
-              diagnostics: res.diagnostics,
-            },
-            eff_damage,
-            () => {
-              prev_tokens = res.tokens
-              prev_starts = res.starts
-              prev_total = total
-            },
-          )
-        },
-      }
-    }
-  }
+fn[T] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
+  (self.create_session)()
 }
 
 ///|
-pub fn[T : TokenKinds] Lexer::lex(
+pub fn[T] Lexer::lex(
   self : Lexer[T],
   source : String,
   source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> LexResult[T] {
-  match self {
-    Batch(f) => f(source, source_id)
-    Stateless(_) | Stateful(_) => {
-      let res = (self.open_session().lex_full)(source_id, source)
-      {
-        tokens: ReadOnlyArray::makei(res.tokens.length(), i => res.tokens[i]),
-        starts: ReadOnlyArray::makei(res.starts.length(), i => res.starts[i]),
-        diagnostics: res.diagnostics,
-      }
-    }
+  let res = (self.open_session().lex_full)(source_id, source)
+  {
+    tokens: ReadOnlyArray::makei(res.tokens.length(), i => res.tokens[i]),
+    starts: ReadOnlyArray::makei(res.starts.length(), i => res.starts[i]),
+    diagnostics: res.diagnostics,
   }
 }

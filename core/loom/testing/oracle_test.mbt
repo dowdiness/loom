@@ -284,7 +284,7 @@ fn parse_root(
 
 ///|
 let mini_language : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-  lexer=Stateless(step_mini),
+  lexer=@loom.Lexer::stateless(step_mini),
   token_kind=mini_token_kind,
   parse=parse_root,
   reuse_threshold=4,
@@ -316,7 +316,7 @@ test "Parser::apply_changes rolls back on SourceMismatch" {
 test "max_errors caps diagnostics without raising" {
   let id = @diagnostic.SourceId("caps.mini")
   let capped_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-    lexer=Stateless(step_mini),
+    lexer=@loom.Lexer::stateless(step_mini),
     token_kind=mini_token_kind,
     parse=parse_root,
     max_errors=2,
@@ -342,7 +342,7 @@ test "assert_changes_match_full_parse works with default source_id" {
 test "regression: incremental reuse preserves diagnostic emitted between node and wrap" {
   let id = @diagnostic.SourceId("between-node-wrap.mini")
   let lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-    lexer=Stateless(step_mini),
+    lexer=@loom.Lexer::stateless(step_mini),
     token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
@@ -374,7 +374,7 @@ test "regression: incremental reuse preserves diagnostic emitted between node an
 test "regression: incremental reuse preserves diagnostic emitted inside wrap body" {
   let id = @diagnostic.SourceId("inside-wrap.mini")
   let lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-    lexer=Stateless(step_mini),
+    lexer=@loom.Lexer::stateless(step_mini),
     token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
@@ -426,7 +426,7 @@ test "regression: unclosed block preserves missing-brace diagnostic while reusin
 test "regression: diagnostic suppressed by max_errors revives when earlier error is fixed" {
   let id = @diagnostic.SourceId("max-errors-revive.mini")
   let capped_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-    lexer=Stateless(step_mini),
+    lexer=@loom.Lexer::stateless(step_mini),
     token_kind=mini_token_kind,
     parse=parse_root,
     reuse_threshold=4,

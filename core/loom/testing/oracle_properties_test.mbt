@@ -258,7 +258,7 @@ test "property: incremental subtree reuse matches full parse across single and m
 ///|
 test "property: stateful lexer incremental re-lex matches full parse across brace-depth edits" {
   let id = @diagnostic.SourceId("stateful-prop.mini")
-  let stateful_lexer = @loom.StatefulLexer(
+  let stateful_lexer = @loom.Lexer::stateful(
     initial_mode=0,
     step=fn(cur, depth) {
       let step = step_mini(cur)
@@ -272,7 +272,7 @@ test "property: stateful lexer incremental re-lex matches full parse across brac
     can_resume=depth => depth == 0,
   )
   let lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-    lexer=Stateful(stateful_lexer),
+    lexer=stateful_lexer,
     token_kind=mini_token_kind,
     parse=parse_root,
     reuse_threshold=4,
@@ -309,7 +309,7 @@ test "property: stateful lexer incremental re-lex matches full parse across brac
 test "property: automatic lookahead tracking prevents false reuse when peeked token changes" {
   let id = @diagnostic.SourceId("lookahead-prop.mini")
   let lookahead_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-    lexer=Stateless(step_mini),
+    lexer=@loom.Lexer::stateless(step_mini),
     token_kind=mini_token_kind,
     parse=fn(ctx) {
       if ctx.at(Let) {
@@ -442,7 +442,7 @@ impl Shrink for LeftRecCase with fn shrink(self) {
 ///|
 test "property: SyntaxContext::wrap records reuse metadata for left-recursive nodes" {
   let expr_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-    lexer=Stateless(step_mini),
+    lexer=@loom.Lexer::stateless(step_mini),
     token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
@@ -532,7 +532,7 @@ impl Shrink for SpeculativeCase with fn shrink(self) {
 ///|
 test "property: SyntaxContext::try_parse rolls back recorded_meta on Backtrack" {
   let spec_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-    lexer=Stateless(step_mini),
+    lexer=@loom.Lexer::stateless(step_mini),
     token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
@@ -725,7 +725,7 @@ impl Shrink for AlignedWrapCase with fn shrink(self) {
 ///|
 test "property: reuse alignment holds across SyntheticZeroWidth tokens and wrapped Reuse nodes" {
   let aligned_lang = @loom.Language(
-    lexer=Stateless(step_mini),
+    lexer=@loom.Lexer::stateless(step_mini),
     token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {
@@ -826,7 +826,7 @@ impl Shrink for WrapDiagCase with fn shrink(self) {
 ///|
 test "property: incremental reuse matches full parse when diagnostics occur before and inside wrap" {
   let diag_wrap_lang : @loom.Language[MiniToken, MiniKind] = @loom.Language(
-    lexer=Stateless(step_mini),
+    lexer=@loom.Lexer::stateless(step_mini),
     token_kind=mini_token_kind,
     parse=fn(ctx) {
       while !ctx.at_eof() {

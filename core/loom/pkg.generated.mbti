@@ -68,10 +68,10 @@ pub struct FoldStats {
 }
 
 type Language[T, K]
-pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], token_kind~ : (T) -> K, parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
+pub fn[T, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], token_kind~ : (T) -> K, parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
 pub fn[T, K] Language::parse_once(Self[T, K], String, source_id? : @diagnostic.SourceId) -> ParseSnapshot
 pub fn[T, K] Language::policy(Self[T, K]) -> @seam.SyntaxPolicy
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(lexer~ : Lexer[T], token_kind~ : (T) -> K, initial_state~ : S, parse~ : (SyntaxContext[T, K, S, N]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
+pub fn[T, K : SyntaxKinds, S, N] Language::stateful(lexer~ : Lexer[T], token_kind~ : (T) -> K, initial_state~ : S, parse~ : (SyntaxContext[T, K, S, N]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
 
 type LexCursor
 pub fn LexCursor::LexCursor(String, base? : Int32) -> Self
@@ -85,13 +85,14 @@ pub fn LexCursor::starts_with(Self, String) -> Bool
 pub fn LexCursor::text(Self, Int32, Int32) -> String
 
 type LexEmitter[T]
+pub fn[T] LexEmitter::diagnostic(Self[T], offset~ : Int32, len~ : Int32, message~ : String, code? : @diagnostic.DiagnosticCode) -> Unit
 pub fn[T : TokenKinds] LexEmitter::incomplete(Self[T], expected~ : String) -> Unit
 pub fn[T : TokenKinds] LexEmitter::invalid(Self[T], offset~ : Int32, len~ : Int32, message~ : String) -> Unit
 pub fn[T] LexEmitter::token(Self[T], T, len~ : Int32) -> Unit
+pub fn[T] LexEmitter::zero_token(Self[T], T) -> Unit
 
 #derive(Eq, @debug.Debug)
 type LexResult[T]
-pub fn[T] LexResult::LexResult(ArrayView[TokenInfo[T]], diagnostics? : DiagnosticSet) -> Self[T]
 pub fn[T] LexResult::diagnostics(Self[T]) -> DiagnosticSet
 pub fn[T] LexResult::starts(Self[T]) -> ReadOnlyArray[Int32]
 pub fn[T] LexResult::tokens(Self[T]) -> ReadOnlyArray[TokenInfo[T]]
@@ -104,12 +105,12 @@ pub(all) enum LexStep[T] {
   Done
 }
 
-pub(all) enum Lexer[T] {
-  Stateless((LexCursor) -> LexStep[T])
-  Stateful(StatefulLexer[T])
-  Batch((String, @diagnostic.SourceId) -> LexResult[T])
-}
-pub fn[T : TokenKinds] Lexer::lex(Self[T], String, source_id? : @diagnostic.SourceId) -> LexResult[T]
+type Lexer[T]
+pub fn[T : Eq, M : Eq] Lexer::chunked(initial_mode~ : M, step~ : (LexCursor, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
+pub fn[T] Lexer::lex(Self[T], String, source_id? : @diagnostic.SourceId) -> LexResult[T]
+pub fn[T : TokenKinds, M : Eq] Lexer::stateful(initial_mode~ : M, step~ : (LexCursor, M) -> (LexStep[T], M), can_resume? : (M) -> Bool) -> Self[T]
+pub fn[T : TokenKinds] Lexer::stateless((LexCursor) -> LexStep[T]) -> Self[T]
+pub fn[T : Eq] Lexer::whole_source((String, LexEmitter[T]) -> Unit) -> Self[T]
 
 #derive(@debug.Debug)
 pub struct ParseSnapshot {
@@ -132,10 +133,6 @@ pub fn Parser::draft_changes(Self, @text_change.ChangeSet) -> Draft raise Source
 pub fn Parser::replace_source(Self, String) -> ParseSnapshot
 pub fn Parser::snapshot(Self) -> ParseSnapshot
 pub fn Parser::source_id(Self) -> @diagnostic.SourceId
-
-type StatefulLexer[T]
-pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(initial_mode~ : M, step~ : (LexCursor, M) -> (LexStep[T], M), can_resume? : (M) -> Bool) -> Self[T]
-pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(initial_mode~ : M, step~ : (LexCursor, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
 
 type SyntaxContext[T, K, S, N]
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(Self[T, K, S, N], T, immediately? : Bool) -> Bool

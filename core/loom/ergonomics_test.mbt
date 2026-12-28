@@ -77,7 +77,7 @@ fn minimal_lex_step(cur : @loom.LexCursor) -> @loom.LexStep[MinimalTok] {
 }
 
 ///|
-let minimal_lexer : @loom.Lexer[MinimalTok] = @loom.Lexer::Stateless(
+let minimal_lexer : @loom.Lexer[MinimalTok] = @loom.Lexer::stateless(
   minimal_lex_step,
 )
 
@@ -254,7 +254,7 @@ fn payload_trivia_token_kind(tok : PayloadTriviaTok) -> PayloadTriviaKind {
 ///|
 test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
   let lang : @loom.Language[PayloadTriviaTok, PayloadTriviaKind] = @loom.Language(
-    lexer=@loom.Lexer::Stateless(fn(cur) {
+    lexer=@loom.Lexer::stateless(fn(cur) {
       let raw = cur.at(0)
       if raw < 0 {
         return Done
@@ -406,7 +406,7 @@ test "Language::policy always includes K::error() even when error_kinds() omits 
 test "incremental reuse excludes a bare secondary error token without diagnostics" {
   let parsed : Array[String] = []
   let lang : @loom.Language[MinimalTok, PartialErrorKindsKind] = @loom.Language(
-    lexer=@loom.Lexer::Stateless(cur => {
+    lexer=@loom.Lexer::stateless(cur => {
       if cur.is_eof(0) {
         Done
       } else {
@@ -476,7 +476,7 @@ test "no trivia maps on demand when bump omits kind" {
 test "at, eat, and expect support immediately=true without skipping trivia" {
   let seen : Array[Bool] = []
   let lang : @loom.Language[PayloadTriviaTok, PayloadTriviaKind] = @loom.Language(
-    lexer=@loom.Lexer::Stateless(cur => {
+    lexer=@loom.Lexer::stateless(cur => {
       let c = cur.at(0)
       if c < 0 {
         Done
@@ -525,7 +525,7 @@ test "expect(Eof) succeeds at EOF and respects immediately=true for trailing tri
     immediately : Bool,
   ) -> @loom.Language[PayloadTriviaTok, PayloadTriviaKind] {
     @loom.Language(
-      lexer=@loom.Lexer::Stateless(cur => {
+      lexer=@loom.Lexer::stateless(cur => {
         let c = cur.at(0)
         if c < 0 {
           Done
