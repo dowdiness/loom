@@ -501,8 +501,7 @@ pub fn[T : TokenKinds] LexEmitter::invalid(
   len~ : Int32,
   message~ : String,
 ) -> Unit {
-  let remaining = self.total - self.pos
-  if offset < 0 || len <= 0 || offset > remaining || len > remaining - offset {
+  if offset < 0 || len <= 0 || len > self.total - self.pos - offset {
     abort(
       "LexEmitter::invalid span must be positive and within remaining source",
     )
@@ -524,15 +523,11 @@ pub fn[T : TokenKinds] LexEmitter::incomplete(
   self : LexEmitter[T],
   expected~ : String,
 ) -> Unit {
-  let rem_len = self.total - self.pos
-  let msg = "incomplete token: expected " + expected
-  self.tokens.push(TokenInfo(T::error(), len=rem_len))
-  self.starts.push(self.pos)
-  self.diags.push(
-    make_diagnostic(self.source_id, "lexer", self.pos, self.total, msg),
+  self.invalid(
+    offset=0,
+    len=self.total - self.pos,
+    message="incomplete token: expected \{expected}",
   )
-  self.pos = self.total
-  self.count += 1
 }
 
 ///|
@@ -561,6 +556,26 @@ priv struct SessionLexResult[T] {
   tokens : ArrayView[TokenInfo[T]]
   starts : ArrayView[Int32]
   diagnostics : DiagnosticSet
+}
+
+///|
+/// Every token stream passes through here, whatever the lexer strategy, so this
+/// is the one place that requires tokens to cover the source exactly.
+///
+/// Starts are running sums of non-negative lengths that never overflow, so the
+/// last end bounds every token.
+fn[T] SessionLexResult::SessionLexResult(
+  tokens : ArrayView[TokenInfo[T]],
+  starts : ArrayView[Int32],
+  diagnostics : DiagnosticSet,
+  total~ : Int32,
+) -> SessionLexResult[T] {
+  let last = tokens.length() - 1
+  let covered = if last < 0 { 0 } else { starts[last] + tokens[last].len }
+  if covered != total {
+    abort("lexer tokens must cover the source exactly")
+  }
+  { tokens, starts, diagnostics, }
 }
 
 ///|
@@ -879,11 +894,12 @@ fn[T] IncrementalSession::lex_full(
   self.prev_extras = extras
   self.prev_diags = DiagnosticSet::from_array(diags)
   self.prev_total = total
-  {
-    tokens: self.prev_tokens[:],
-    starts: self.prev_starts[:],
-    diagnostics: self.prev_diags,
-  }
+  SessionLexResult(
+    self.prev_tokens[:],
+    self.prev_starts[:],
+    self.prev_diags,
+    total~,
+  )
 }
 
 ///|
@@ -1013,11 +1029,12 @@ fn[T : Eq] IncrementalSession::lex_incremental(
   self.prev_diags = DiagnosticSet::from_array(prepared.diags)
   self.prev_total = prepared.total
   (
-    {
-      tokens: self.prev_tokens[:],
-      starts: self.prev_starts[:],
-      diagnostics: self.prev_diags,
-    },
+    SessionLexResult(
+      self.prev_tokens[:],
+      self.prev_starts[:],
+      self.prev_diags,
+      total=self.prev_total,
+    ),
     prepared.eff_damage,
   )
 }
@@ -1067,7 +1084,12 @@ fn[T : Eq] IncrementalSession::lex_draft(
     None => None
   }
   (
-    { tokens: next_tokens[:], starts: next_starts[:], diagnostics: next_diags, },
+    SessionLexResult(
+      next_tokens[:],
+      next_starts[:],
+      next_diags,
+      total=next_total,
+    ),
     prepared.eff_damage,
     () => {
       self.prev_tokens = next_tokens
@@ -1184,7 +1206,7 @@ fn[T, M : Eq] ChunkedState::to_driver(
         let entry_mode = mode
         mode = (self.run_step)(cursor, entry_mode, emitter)
         if emitter.count == 0 {
-          abort("StatefulLexer::chunked step must emit at least one token")
+          break
         }
         emitter.record_lookahead(start, local_idx, cursor.max_read)
         self.record_chunk_modes(modes, entry_mode, emitter.count)
@@ -1216,7 +1238,7 @@ fn[T, M : Eq] ChunkedState::to_driver(
         let entry_mode = mode
         mode = (self.run_step)(cursor, entry_mode, emitter)
         if emitter.count == 0 {
-          abort("StatefulLexer::chunked step must emit at least one token")
+          break
         }
         emitter.record_lookahead(start, local_idx, cursor.max_read)
         self.record_chunk_modes(mid_modes, entry_mode, emitter.count)
@@ -1299,64 +1321,38 @@ fn[T : TokenKinds] Lexer::open_session(self : Lexer[T]) -> LexerSession[T] {
     Stateless(step) => IncrementalSession::open(stateless_driver(step))
     Stateful(s) => (s.create_session)()
     Batch(f) => {
-      let mut prev_tokens : ReadOnlyArray[TokenInfo[T]] = []
-      let mut prev_starts : ReadOnlyArray[Int32] = []
-      let mut prev_total : Int32 = 0
-      let run_incremental = fn(
-        id : @diagnostic.SourceId,
-        src : String,
-        damage : DamageRange,
-      ) -> (LexResult[T], Int32, DamageRange) {
-        let res = f(src, id)
-        let total = src.length()
-        let eff_damage = compute_effective_damage(
-          { tokens: prev_tokens[:], starts: prev_starts[:], total: prev_total, },
-          { tokens: res.tokens[:], starts: res.starts[:], total, },
-          damage,
+      let run = (source_id : @diagnostic.SourceId, source : String) => {
+        let res = f(source, source_id)
+        SessionLexResult(
+          res.tokens[:],
+          res.starts[:],
+          res.diagnostics,
+          total=source.length(),
         )
-        (res, total, eff_damage)
+      }
+      let mut prev : TokenStreamView[T] = { tokens: [], starts: [], total: 0, }
+      let view = (res : SessionLexResult[T], source : String) => TokenStreamView::{
+        tokens: res.tokens,
+        starts: res.starts,
+        total: source.length(),
       }
       {
         lex_full: (id, src) => {
-          let res = f(src, id)
-          prev_tokens = res.tokens
-          prev_starts = res.starts
-          prev_total = src.length()
-          {
-            tokens: res.tokens[:],
-            starts: res.starts[:],
-            diagnostics: res.diagnostics,
-          }
+          let res = run(id, src)
+          prev = view(res, src)
+          res
         },
         lex_incremental: (id, src, damage) => {
-          let (res, total, eff_damage) = run_incremental(id, src, damage)
-          prev_tokens = res.tokens
-          prev_starts = res.starts
-          prev_total = total
-          (
-            {
-              tokens: res.tokens[:],
-              starts: res.starts[:],
-              diagnostics: res.diagnostics,
-            },
-            eff_damage,
-          )
+          let res = run(id, src)
+          let next = view(res, src)
+          let eff_damage = compute_effective_damage(prev, next, damage)
+          prev = next
+          (res, eff_damage)
         },
         lex_draft: (id, src, damage) => {
-          let (res, total, eff_damage) = run_incremental(id, src, damage)
-          (
-            {
-              tokens: res.tokens[:],
-              starts: res.starts[:],
-              diagnostics: res.diagnostics,
-            },
-            eff_damage,
-            () => {
-              prev_tokens = res.tokens
-              prev_starts = res.starts
-              prev_total = total
-            },
-          )
+          let res = run(id, src)
+          let next = view(res, src)
+          (res, compute_effective_damage(prev, next, damage), () => prev = next)
         },
       }
     }
@@ -1369,15 +1365,10 @@ pub fn[T : TokenKinds] Lexer::lex(
   source : String,
   source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> LexResult[T] {
-  match self {
-    Batch(f) => f(source, source_id)
-    Stateless(_) | Stateful(_) => {
-      let res = (self.open_session().lex_full)(source_id, source)
-      {
-        tokens: ReadOnlyArray::makei(res.tokens.length(), i => res.tokens[i]),
-        starts: ReadOnlyArray::makei(res.starts.length(), i => res.starts[i]),
-        diagnostics: res.diagnostics,
-      }
-    }
+  let res = (self.open_session().lex_full)(source_id, source)
+  {
+    tokens: ReadOnlyArray::makei(res.tokens.length(), i => res.tokens[i]),
+    starts: ReadOnlyArray::makei(res.starts.length(), i => res.starts[i]),
+    diagnostics: res.diagnostics,
   }
 }

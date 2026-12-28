@@ -141,13 +141,69 @@ fn batch_stmt_lang(
 }
 
 ///|
-test "panic a chunked step must emit a token" {
-  let lexer : @loom.StatefulLexer[StmtTok] = @loom.StatefulLexer::chunked(
-    initial_mode=Normal,
-    step=(_, mode, _) => mode,
-    can_resume=_ => true,
+test "panic Lexer::lex checks the coverage of a batch lexer" {
+  let lexer : @loom.Lexer[StmtTok] = Batch((_, _) => @loom.LexResult([]))
+  ignore(lexer.lex("abc"))
+}
+
+///|
+/// Emits the source as one token, except that it emits nothing at `!`.
+fn silent_chunk_lexer() -> @loom.Lexer[StmtTok] {
+  Stateful(
+    @loom.StatefulLexer::chunked(
+      initial_mode=Normal,
+      step=(cur, mode, emit) => {
+        if cur.at(0) != '!' {
+          emit.token(Ident, len=cur.skip_while(1, c => c != '!'))
+        }
+        mode
+      },
+      can_resume=_ => true,
+    ),
   )
-  ignore(make_stmt_lang(Stateful(lexer)).parse_once("abc"))
+}
+
+///|
+test "panic a chunked step must emit a token" {
+  ignore(silent_chunk_lexer().lex("ab!"))
+}
+
+///|
+test "panic a chunked step must emit a token in an incremental parse" {
+  let parser = @loom.Parser("ab", make_stmt_lang(silent_chunk_lexer()))
+  ignore(
+    parser.apply_changes(
+      @text_change.ChangeSet::insert(old_length=2, at=1, text="!"),
+    ),
+  )
+}
+
+///|
+test "panic an invalid span must not overflow the lexer position" {
+  let lexer : @loom.Lexer[StmtTok] = Stateless(cur => {
+    if cur.is_eof(1) {
+      Invalid(offset=0x7FFF_FFFF, len=1, message="x")
+    } else {
+      Token(Ident, len=1)
+    }
+  })
+  ignore(lexer.lex("ab"))
+}
+
+///|
+test "panic an incomplete token must not be empty" {
+  let lexer : @loom.Lexer[StmtTok] = Stateful(
+    @loom.StatefulLexer::chunked(
+      initial_mode=Normal,
+      step=(_, mode, emit) => {
+        emit.token(Ident, len=2)
+        emit.incomplete(expected="x")
+        mode
+      },
+      can_resume=_ => true,
+    ),
+  )
+  ignore(lexer.lex("ab"))
 }
 
 ///|

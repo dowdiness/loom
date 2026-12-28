@@ -106,7 +106,7 @@ Choose one of three `Lexer[T]` strategies depending on your language:
 2. **Strictly progressing**: Loom calls a step only while input remains, and every variant consumes at least one UTF-16 code unit. There is no end-of-input variant.
 3. **Total**: Never raise. Report a character that starts no token via `UnexpectedChar`, a malformed token via `Invalid`, and a construct left open at the end of the source via `Incomplete`.
 
-Loom enforces the coverage of the source and aborts when a lexer breaks it: tokens must cover the source exactly, and a chunked step must emit at least one token. A token should also not end inside a surrogate pair. Loom keeps the tree text exact even then, so this is a grammar quality rule, checked by `@testing.assert_snapshot_covers_source`.
+Loom enforces the coverage of the source and aborts when a lexer breaks it: tokens must cover the source exactly, so a chunked step must emit at least one token. A token should also not end inside a surrogate pair. Loom keeps the tree text exact even then, so this is a grammar quality rule, checked by `@testing.assert_snapshot_covers_source`.
 
 ```moonbit
 #derive(Eq, @debug.Debug)

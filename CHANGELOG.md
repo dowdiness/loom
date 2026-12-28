@@ -20,7 +20,7 @@ Notable user-facing changes to Loom and its sibling modules.
 - Breaking: a lexer now has to cover its source exactly, and `LexStep` can no longer express the two ways to miss it (#1126).
   - Removed `LexStep::Done`. Loom calls a step only while input remains, so `Done` was either unreachable or cut off the rest of the source without a diagnostic. Migration: delete the end-of-input check at the start of the step.
   - Added `LexStep::UnexpectedChar(message~)`. Loom measures the character, keeps surrogate pairs together and appends the character to the message. Migration: use it instead of `Invalid(offset=0, len=cur.next_cu_len(0), ...)`.
-  - A `Batch` lexer whose tokens end before or after the end of the source aborts. So does a `StatefulLexer::chunked` step that emits no token.
+  - A `Batch` lexer whose tokens end before or after the end of the source aborts. So does a `StatefulLexer::chunked` lexer with a step that emits no token.
 
 - Breaking: replaced `ParsePreview` / `Parser::preview_changes` with incremental `@loom.Draft` / `Parser::draft_changes` / `Draft::commit`, moved `StaleDraft` from `@loom_reactive` to `@loom` (re-exported via `pub using`), and replaced `@loom_reactive.Draft` getter methods (`draft.source()`, etc.) with read-only struct fields (`draft.source`, etc.) (#1088).
 

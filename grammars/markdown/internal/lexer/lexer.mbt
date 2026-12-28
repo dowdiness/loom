@@ -1078,9 +1078,6 @@ fn lex_chunk(
   mode : MarkdownLexMode,
   emit : @loom.LexEmitter[@token.Token],
 ) -> MarkdownLexMode {
-  if cur.is_eof(0) {
-    return mode
-  }
   match mode {
     LineStart => lex_line_start_chunk(cur, empty_list_levels, emit)
     LineStartInList(levels) => lex_line_start_chunk(cur, levels, emit)

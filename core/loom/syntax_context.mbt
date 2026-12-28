@@ -193,17 +193,6 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
   token_raw_kind : (T) -> @seam.RawKind,
   reuse? : ReuseCursor[S, N],
 ) -> SyntaxContext[T, K, S, N] {
-  // Starts are running sums of non-negative lengths that never overflow, so the
-  // last end bounds all.
-  let last = lex.tokens.length() - 1
-  let covered = if last < 0 {
-    0
-  } else {
-    lex.starts[last] + lex.tokens[last].len
-  }
-  if covered != source.length() {
-    abort("SyntaxContext: lexer tokens must cover the source exactly")
-  }
   let diags : Array[@diagnostic.Diagnostic] = []
   for d in lex.diagnostics.items() {
     diags.push(d)
@@ -476,7 +465,7 @@ fn[T, K, S, N] SyntaxContext::next_non_trivia_index(
 ///
 /// A lexer may end a token between the halves of a surrogate pair. `String`
 /// slicing would round such a boundary inward and drop a half, so this takes a
-/// raw code-unit view. The constructor has checked that every token lies inside
+/// raw code-unit view. `SessionLexResult` guarantees that every token lies inside
 /// `source`, which is what `unsafe_view` requires.
 fn[T, K, S, N] SyntaxContext::token_text(
   self : SyntaxContext[T, K, S, N],
