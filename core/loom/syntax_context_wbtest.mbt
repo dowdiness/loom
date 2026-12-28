@@ -986,3 +986,311 @@ test "StatefulLexer::chunked tracks cursor.max_read lookahead across chunk bound
   assert_true(lex_slices_equal(inc, fresh))
   assert_true(inc.tokens[0].token == Ident)
 }
+
+///|
+test "try_parse rollback restores forward_parent after successful wrap and slot reuse" {
+  let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let lhs = ctx.node(Item, () => ctx.bump())
+      let _ : Unit? = ctx.try_parse(() => {
+        ignore(ctx.wrap(lhs, Wrapped, () => ()))
+        raise Backtrack
+      })
+      // Occupy the exact event slot that the rolled-back WrapStart used.
+      ignore(ctx.node(Item, () => ctx.bump()))
+    },
+  )
+  let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      ignore(ctx.node(Item, () => ctx.bump()))
+      ignore(ctx.node(Item, () => ctx.bump()))
+    },
+  )
+  let spec = lang_spec.parse_once("a b")
+  let direct = lang_direct.parse_once("a b")
+  assert_eq(spec.syntax, direct.syntax)
+  assert_eq(spec.syntax.children_of(Item).count(), 2)
+  assert_eq(spec.syntax.children_of(Wrapped).count(), 0)
+}
+
+///|
+test "try_parse rollback allows retrying wrap on original marker" {
+  let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let lhs = ctx.node(Item, () => ctx.bump())
+      let _ : Unit? = ctx.try_parse(() => {
+        ignore(ctx.wrap(lhs, Wrapped, () => ctx.bump()))
+        raise Backtrack
+      })
+      ignore(ctx.wrap(lhs, Wrapped, () => ctx.bump()))
+    },
+  )
+  let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let lhs = ctx.node(Item, () => ctx.bump())
+      ignore(ctx.wrap(lhs, Wrapped, () => ctx.bump()))
+    },
+  )
+  let spec = lang_spec.parse_once("a b")
+  let direct = lang_direct.parse_once("a b")
+  assert_eq(spec.syntax, direct.syntax)
+  assert_eq(spec.syntax.children_of(Wrapped).count(), 1)
+}
+
+///|
+test "nested try_parse: inner wrap succeeds then outer backtracks" {
+  let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let lhs = ctx.node(Item, () => ctx.bump())
+      let w0 = ctx.wrap(lhs, Wrapped, () => ctx.bump())
+      let _ : Unit? = ctx.try_parse(() => {
+        let inner = ctx.try_parse(() => {
+          let w1 = ctx.wrap(w0, Wrapped, () => ctx.bump())
+          ignore(ctx.wrap(w1, Wrapped, () => ()))
+        })
+        guard inner is Some(_) else { raise Backtrack }
+        raise Backtrack
+      })
+      // Occupy rolled-back slots with a new node, then wrap w0 cleanly.
+      ignore(ctx.wrap(w0, Wrapped, () => ctx.bump()))
+    },
+  )
+  let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let lhs = ctx.node(Item, () => ctx.bump())
+      let w0 = ctx.wrap(lhs, Wrapped, () => ctx.bump())
+      ignore(ctx.wrap(w0, Wrapped, () => ctx.bump()))
+    },
+  )
+  let spec = lang_spec.parse_once("a b c")
+  let direct = lang_direct.parse_once("a b c")
+  assert_eq(spec.syntax, direct.syntax)
+}
+
+///|
+test "try_parse rollback restores forward_parent on Reuse event" {
+  let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let lhs = ctx.node(Item, () => ctx.bump())
+      let _ : Unit? = ctx.try_parse(() => {
+        ignore(ctx.wrap(lhs, Wrapped, () => ctx.bump()))
+        raise Backtrack
+      })
+      ignore(ctx.node(Item, () => ctx.bump()))
+    },
+    reuse_threshold=1,
+  )
+  let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      ignore(ctx.node(Item, () => ctx.bump()))
+      ignore(ctx.node(Item, () => ctx.bump()))
+    },
+    reuse_threshold=1,
+  )
+  let id = @diagnostic.SourceId("reuse-wrap-backtrack")
+  let parser = Parser("aa bb", lang_spec, source_id=id)
+  let inc = parser.apply_changes(
+    @text_change.ChangeSet::replace(old_length=5, start=3, end=5, text="cc"),
+  )
+  assert_true(inc.reuse_count >= 1)
+  let direct = lang_direct.parse_once("aa cc", source_id=id)
+  assert_eq(inc.syntax, direct.syntax)
+  assert_eq(inc.syntax.children_of(Item).count(), 2)
+  assert_eq(inc.syntax.children_of(Wrapped).count(), 0)
+}
+
+///|
+test "wrap body raising Backtrack or Recover restores earlier wrapped markers" {
+  let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let a = ctx.node(Item, () => ctx.bump())
+      let b = ctx.node(Item, () => ctx.bump())
+      // Outer wrap on `a` wraps `b` inside a succeeding inner try_parse, then
+      // unwinds via Recover; both `a` and `b` must have forward_parent cleared.
+      ignore(
+        ctx.recover(Item, sync_at=_ => false, () => {
+          ignore(
+            ctx.wrap(a, Wrapped, () => {
+              ignore(
+                ctx.try_parse(() => ignore(ctx.wrap(b, Wrapped, () => ()))),
+              )
+              raise Recover
+            }),
+          )
+        }),
+      )
+    },
+  )
+  let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      ignore(ctx.node(Item, () => ctx.bump()))
+      ignore(ctx.node(Item, () => ctx.bump()))
+      ignore(ctx.recover(Item, sync_at=_ => false, () => raise Recover))
+    },
+  )
+  let spec = lang_spec.parse_once("a b c")
+  let direct = lang_direct.parse_once("a b c")
+  assert_eq(spec.syntax, direct.syntax)
+}
+
+///|
+test "panic wrap rejects stale CompletedMarker after rollback and slot reuse (ABA)" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let escaped : Ref[CompletedMarker?] = Ref(None)
+      let _ : Unit? = ctx.try_parse(() => {
+        let m = ctx.node(Item, () => ctx.bump())
+        escaped.val = Some(m)
+        raise Backtrack
+      })
+      // Reuse the exact same event slot with a fresh node.
+      ignore(ctx.node(Item, () => ctx.bump()))
+      // Wrapping the escaped stale marker must abort rather than silently
+      // attaching to the replacement node.
+      ignore(ctx.wrap(escaped.val.unwrap(), Wrapped, () => ()))
+    },
+  )
+  ignore(lang.parse_once("a"))
+}
+
+///|
+test "panic wrap rejects already-wrapped CompletedMarker" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let lhs = ctx.node(Item, () => ctx.bump())
+      ignore(ctx.wrap(lhs, Wrapped, () => ()))
+      ignore(ctx.wrap(lhs, Wrapped, () => ()))
+    },
+  )
+  ignore(lang.parse_once("a"))
+}
+
+///|
+#derive(Debug)
+priv enum SpecWrapStep {
+  BacktrackWrap
+  NestedInnerOkOuterBacktrack
+  CommitWrap
+  PlainNode
+}
+
+///|
+impl Shrink for SpecWrapStep
+
+///|
+#derive(Debug)
+priv struct SpecWrapCase {
+  steps : Array[SpecWrapStep]
+}
+
+///|
+impl Arbitrary for SpecWrapCase with fn arbitrary(size, rs) {
+  let step_gen = elements([
+    SpecWrapStep::BacktrackWrap,
+    NestedInnerOkOuterBacktrack,
+    CommitWrap,
+    PlainNode,
+  ])
+  int_range(1, 8, inclusive=true)
+  .flat_map(n => step_gen.array_with_size(n))
+  .map(steps => { steps, })
+  .run(size, rs)
+}
+
+///|
+impl Shrink for SpecWrapCase with fn shrink(self) {
+  Shrink::shrink(self.steps)
+  .filter(steps => !steps.is_empty())
+  .map(steps => { steps, })
+}
+
+///|
+test "property: speculative wrap rollback matches non-speculative parse" {
+  check((sc : SpecWrapCase) => {
+    let token_count = 1 + sc.steps.length() * 2
+    let src = make_spaced_letters(token_count)
+    fn run_steps(
+      ctx : SyntaxContext[LookaheadTestTok, LookaheadTestKind, Unit, Unit],
+      speculative : Bool,
+    ) -> Unit {
+      let mut cur = ctx.node(Item, () => ctx.bump())
+      for step in sc.steps {
+        match step {
+          BacktrackWrap =>
+            if speculative {
+              let _ : Unit? = ctx.try_parse(() => {
+                ignore(ctx.wrap(cur, Wrapped, () => ctx.bump()))
+                raise Backtrack
+              })
+            }
+          NestedInnerOkOuterBacktrack =>
+            if speculative {
+              let _ : Unit? = ctx.try_parse(() => {
+                let inner = ctx.try_parse(() => {
+                  let w1 = ctx.wrap(cur, Wrapped, () => ctx.bump())
+                  ignore(ctx.wrap(w1, Wrapped, () => ()))
+                })
+                guard inner is Some(_) else { raise Backtrack }
+                raise Backtrack
+              })
+            }
+          CommitWrap =>
+            if speculative {
+              if ctx.try_parse(() => ctx.wrap(cur, Wrapped, () => ctx.bump()))
+                is Some(next) {
+                cur = next
+              }
+            } else {
+              cur = ctx.wrap(cur, Wrapped, () => ctx.bump())
+            }
+          PlainNode => cur = ctx.node(Item, () => ctx.bump())
+        }
+      }
+      while !ctx.at_eof() {
+        ctx.bump()
+      }
+    }
+    let lang_spec : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+      lexer=Lexer::Stateless(wbtest_step_word),
+      token_kind=lookahead_token_kind,
+      parse=ctx => run_steps(ctx, true),
+      reuse_threshold=1,
+    )
+    let lang_direct : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+      lexer=Lexer::Stateless(wbtest_step_word),
+      token_kind=lookahead_token_kind,
+      parse=ctx => run_steps(ctx, false),
+      reuse_threshold=1,
+    )
+    let id = @diagnostic.SourceId("spec-wrap-prop")
+    let spec = lang_spec.parse_once(src, source_id=id)
+    let direct = lang_direct.parse_once(src, source_id=id)
+    spec.syntax == direct.syntax &&
+    spec.diagnostics == direct.diagnostics &&
+    spec.syntax.text() == src
+  })
+}

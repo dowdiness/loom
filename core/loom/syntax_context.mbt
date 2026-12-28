@@ -8,9 +8,26 @@ pub(all) suberror Recover
 
 ///|
 /// Handle to a completed syntax node that can be wrapped via `SyntaxContext::wrap`.
+///
+/// ### Marker lifetime contract (see #312)
+///
+/// - A `CompletedMarker` is bound to the specific node event emitted by `node`,
+///   `wrap`, or `recover` in the active `SyntaxContext`.
+/// - Markers created inside `lookahead` have no backing event and cannot be
+///   passed to `wrap`.
+/// - A marker created *before* a `try_parse` remains valid if that `try_parse`
+///   speculatively wraps it and later rolls back on `Backtrack`: rollback
+///   restores the marker's `forward_parent` to `None`, so it may be wrapped
+///   again on a subsequent attempt.
+/// - A marker created *inside* a `try_parse` (or inside an enclosing `node` or
+///   `wrap` body that unwinds via `Backtrack` or `Recover`) becomes stale as
+///   soon as its event is truncated, even if a later event occupies the same
+///   buffer index. Passing a stale, lookahead-created, or already-wrapped
+///   marker to `wrap` aborts immediately.
 #valtype
 struct CompletedMarker {
   pos : Int32?
+  marker_id : Int32
   start_offset : Int32
   start_tok_pos : Int32
   lookahead_end : Int32
@@ -21,11 +38,18 @@ struct CompletedMarker {
 
 ///|
 priv enum RawEvent[S, N] {
-  Start(kind~ : @seam.RawKind, forward_parent~ : Int32?)
+  Start(kind~ : @seam.RawKind, forward_parent~ : Int32?, marker_id~ : Int32)
+  WrapStart(
+    kind~ : @seam.RawKind,
+    forward_parent~ : Int32?,
+    child_pos~ : Int32,
+    marker_id~ : Int32,
+  )
   Reuse(
     node~ : @seam.CstNode,
     meta~ : ReuseMeta[S, N],
     forward_parent~ : Int32?,
+    marker_id~ : Int32,
   )
   Finish(
     state~ : S,
@@ -78,6 +102,8 @@ struct SyntaxContext[T, K, S, N] {
   reuse : ReuseCursor[S, N]?
   mut reuse_count : Int32
   mut lookahead_depth : Int32
+  mut wrap_count : Int32
+  mut next_marker_id : Int32
   _marker : K?
 }
 
@@ -130,8 +156,66 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
     reuse,
     reuse_count: 0,
     lookahead_depth: 0,
+    wrap_count: 0,
+    next_marker_id: 0,
     _marker: None,
   }
+}
+
+///|
+fn[T, K, S, N] SyntaxContext::alloc_marker_id(
+  self : SyntaxContext[T, K, S, N],
+) -> Int32 {
+  let id = self.next_marker_id
+  self.next_marker_id += 1
+  id
+}
+
+///|
+/// Truncate `self.events` back to `target_len`, restoring `forward_parent`
+/// to `None` on any surviving event (`< target_len`) that was wrapped by a
+/// `WrapStart` inside `[target_len, self.events.length())`.
+fn[T, K, S, N] SyntaxContext::truncate_events(
+  self : SyntaxContext[T, K, S, N],
+  target_len : Int32,
+  target_wraps : Int32,
+) -> Unit {
+  if self.wrap_count > target_wraps {
+    for i = self.events.length() - 1; i >= target_len; i = i - 1 {
+      match self.events[i] {
+        WrapStart(child_pos~, ..) if child_pos < target_len =>
+          match self.events[child_pos] {
+            Start(kind~, marker_id~, ..) =>
+              self.events[child_pos] = Start(
+                kind~,
+                forward_parent=None,
+                marker_id~,
+              )
+            WrapStart(kind~, child_pos=inner_child, marker_id~, ..) =>
+              self.events[child_pos] = WrapStart(
+                kind~,
+                forward_parent=None,
+                child_pos=inner_child,
+                marker_id~,
+              )
+            Reuse(node~, meta~, marker_id~, ..) =>
+              self.events[child_pos] = Reuse(
+                node~,
+                meta~,
+                forward_parent=None,
+                marker_id~,
+              )
+            _ =>
+              abort(
+                "internal invariant violated: WrapStart child_pos does not point to wrappable event",
+              )
+          }
+        _ => ()
+      }
+    }
+    self.wrap_count = target_wraps
+  }
+  self.events.truncate(target_len)
 }
 
 ///|
@@ -331,12 +415,14 @@ fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::try_reuse_node(
     -1
   }
   let ev_pos = self.events.length()
+  let marker_id = self.alloc_marker_id()
   self.events.push(
-    Reuse(node=reused.node, meta=reused.meta, forward_parent=None),
+    Reuse(node=reused.node, meta=reused.meta, forward_parent=None, marker_id~),
   )
   self.reuse_count += 1
   Some({
     pos: Some(ev_pos),
+    marker_id,
     start_offset,
     start_tok_pos,
     lookahead_end: reused.lookahead_end,
@@ -364,17 +450,20 @@ fn[T, K, S, N] SyntaxContext::collect_wrapper_kinds(
 ) -> Unit {
   for parent_index = first_parent {
     match self.events[parent_index] {
-      Start(kind=parent_kind, forward_parent=Some(outer_parent)) => {
+      WrapStart(kind=parent_kind, forward_parent=Some(outer_parent), ..) => {
         wrapper_kinds.push(parent_kind)
         self.events[parent_index] = Tombstone
         continue outer_parent
       }
-      Start(kind=parent_kind, forward_parent=None) => {
+      WrapStart(kind=parent_kind, forward_parent=None, ..) => {
         wrapper_kinds.push(parent_kind)
         self.events[parent_index] = Tombstone
         break
       }
-      _ => break
+      _ =>
+        abort(
+          "internal invariant violated: forward_parent does not point to WrapStart",
+        )
     }
   }
 }
@@ -399,14 +488,16 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::build_syntax_tree(
   let cst = try {
     for i in 0..<self.events.length() {
       match self.events[i] {
-        Start(kind~, forward_parent=None) => emit_start(kind)
-        Start(kind~, forward_parent=Some(first_parent)) => {
+        Start(kind~, forward_parent=None, ..) => emit_start(kind)
+        Start(kind~, forward_parent=Some(first_parent), ..) => {
           wrapper_kinds.clear()
           wrapper_kinds.push(kind)
           self.collect_wrapper_kinds(first_parent, wrapper_kinds)
           wrapper_kinds.rev_each(emit_start)
         }
-        Reuse(node~, meta~, forward_parent~) => {
+        WrapStart(..) =>
+          abort("internal invariant violated: unconsumed WrapStart event")
+        Reuse(node~, meta~, forward_parent~, ..) => {
           if forward_parent is Some(first_parent) {
             wrapper_kinds.clear()
             self.collect_wrapper_kinds(first_parent, wrapper_kinds)
@@ -797,6 +888,7 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
     }
     return {
       pos: None,
+      marker_id: -1,
       start_offset,
       start_tok_pos,
       lookahead_end,
@@ -806,17 +898,19 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
     }
   }
   let start_pos = self.events.length()
+  let start_wraps = self.wrap_count
+  let marker_id = self.alloc_marker_id()
   let start_diag_events = self.diagnostic_events
   let start_depth_events = self.depth_limit_events
   self.events.push(
-    Start(kind=@seam.ToRawKind::to_raw(kind), forward_parent=None),
+    Start(kind=@seam.ToRawKind::to_raw(kind), forward_parent=None, marker_id~),
   )
   errdefer {
     ignore(self.pop_lookahead())
     if track_depth {
       ignore(self.pop_depth_check())
     }
-    self.events.truncate(start_pos)
+    self.truncate_events(start_pos, start_wraps)
   }
   body()
   let lookahead_end = self.pop_lookahead()
@@ -840,6 +934,7 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
   )
   {
     pos: Some(start_pos),
+    marker_id,
     start_offset,
     start_tok_pos,
     lookahead_end,
@@ -854,6 +949,10 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
 ///
 /// `wrap` records `ctx.state()` with `node_key = None`. Do not share `kind`
 /// between `wrap` and a `node` that carries a different `key` or state.
+///
+/// `completed` must satisfy the `CompletedMarker` lifetime contract: it must
+/// not come from `lookahead`, must not already be wrapped, and must not have
+/// been invalidated by a rolled-back `try_parse` or aborted `node`/`wrap`.
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
   self : SyntaxContext[T, K, S, N],
   completed : CompletedMarker,
@@ -883,6 +982,7 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     }
     return {
       pos: None,
+      marker_id: -1,
       start_offset: completed.start_offset,
       start_tok_pos: completed.start_tok_pos,
       lookahead_end,
@@ -895,27 +995,61 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     abort("wrap called on CompletedMarker created inside lookahead")
   }
   let new_pos = self.events.length()
-  let prev_event = self.events[completed_pos]
+  if completed_pos < 0 || completed_pos >= new_pos {
+    abort("wrap called on stale or invalid CompletedMarker")
+  }
+  let saved_wraps = self.wrap_count
   let raw_kind = @seam.ToRawKind::to_raw(kind)
+  let updated_child : RawEvent[S, N] = match self.events[completed_pos] {
+    Start(kind=child_kind, forward_parent~, marker_id~) => {
+      if marker_id != completed.marker_id {
+        abort("wrap called on stale CompletedMarker")
+      }
+      if forward_parent is Some(_) {
+        abort("wrap called on already-wrapped CompletedMarker")
+      }
+      Start(kind=child_kind, forward_parent=Some(new_pos), marker_id~)
+    }
+    WrapStart(kind=child_kind, forward_parent~, child_pos~, marker_id~) => {
+      if marker_id != completed.marker_id {
+        abort("wrap called on stale CompletedMarker")
+      }
+      if forward_parent is Some(_) {
+        abort("wrap called on already-wrapped CompletedMarker")
+      }
+      WrapStart(
+        kind=child_kind,
+        forward_parent=Some(new_pos),
+        child_pos~,
+        marker_id~,
+      )
+    }
+    Reuse(node~, meta~, forward_parent~, marker_id~) => {
+      if marker_id != completed.marker_id {
+        abort("wrap called on stale CompletedMarker")
+      }
+      if forward_parent is Some(_) {
+        abort("wrap called on already-wrapped CompletedMarker")
+      }
+      Reuse(node~, meta~, forward_parent=Some(new_pos), marker_id~)
+    }
+    _ => abort("wrap called on stale or invalid CompletedMarker")
+  }
+  let new_marker_id = self.alloc_marker_id()
   self.lookahead_stack.push(completed.lookahead_end)
   if track_depth {
     self.depth_check_stack.push(completed.max_checked_depth)
   }
-  self.events.push(Start(kind=raw_kind, forward_parent=None))
-  match prev_event {
-    Start(kind=child_kind, forward_parent=None) =>
-      self.events[completed_pos] = Start(
-        kind=child_kind,
-        forward_parent=Some(new_pos),
-      )
-    Reuse(node~, meta~, forward_parent=None) =>
-      self.events[completed_pos] = Reuse(
-        node~,
-        meta~,
-        forward_parent=Some(new_pos),
-      )
-    _ => abort("wrap called on invalid or already-wrapped CompletedMarker")
-  }
+  self.events.push(
+    WrapStart(
+      kind=raw_kind,
+      forward_parent=None,
+      child_pos=completed_pos,
+      marker_id=new_marker_id,
+    ),
+  )
+  self.wrap_count += 1
+  self.events[completed_pos] = updated_child
   let start_diag_events = completed.start_diag_events
   let start_depth_events = completed.start_depth_events
   errdefer {
@@ -923,8 +1057,7 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     if track_depth {
       ignore(self.pop_depth_check())
     }
-    self.events[completed_pos] = prev_event
-    self.events.truncate(new_pos)
+    self.truncate_events(new_pos, saved_wraps)
   }
   body()
   let lookahead_end = self.pop_lookahead()
@@ -948,6 +1081,7 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
   )
   {
     pos: Some(new_pos),
+    marker_id: new_marker_id,
     start_offset: completed.start_offset,
     start_tok_pos: completed.start_tok_pos,
     lookahead_end,
@@ -975,12 +1109,19 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::recover(
 }
 
 ///|
+/// Run `body` speculatively, returning `None` and rolling back token position,
+/// events (including any `forward_parent` links written to earlier markers by
+/// `wrap`), diagnostics, and reuse counts if `body` raises `Backtrack`.
+///
+/// Any `CompletedMarker` created inside a rolled-back `try_parse` becomes
+/// invalid and must not be passed to `wrap` afterwards (see `CompletedMarker`).
 pub fn[T, K, S, N, R] SyntaxContext::try_parse(
   self : SyntaxContext[T, K, S, N],
   body : () -> R raise Backtrack,
 ) -> R? {
   let saved_pos = self.pos
   let saved_events = self.events.length()
+  let saved_wraps = self.wrap_count
   let saved_diags = self.diagnostics.length()
   let saved_limit = self.error_limit_reached
   let saved_diag_events = self.diagnostic_events
@@ -988,7 +1129,7 @@ pub fn[T, K, S, N, R] SyntaxContext::try_parse(
   Some(body()) catch {
     Backtrack => {
       self.pos = saved_pos
-      self.events.truncate(saved_events)
+      self.truncate_events(saved_events, saved_wraps)
       self.diagnostics.truncate(saved_diags)
       self.error_limit_reached = saved_limit
       self.diagnostic_events = saved_diag_events
