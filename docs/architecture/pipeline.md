@@ -19,7 +19,7 @@ Next, Loom computes the damaged UTF-16 range and updates the token stream (`Toke
 - **`Lexer::stateful` / `Lexer::chunked`** tracks mode `M : Eq` and stops only when both offset and mode match the previous stream. An unclosed `/*` or code fence naturally re-lexes forward until the mode converges or EOF is reached.
 - **`Lexer::whole_source`** runs the whole-file tokenizer into a `@loom.LexEmitter[T]` inside `IncrementalSession`, leaving reuse to the parser stage via `compute_effective_damage`.
 
-Lexer errors (`Invalid`, `Incomplete`) are stored in `@loom.DiagnosticSet` so parsing still proceeds.
+Lexer errors (`UnexpectedChar`, `Invalid`, `Incomplete`) are stored in `@loom.DiagnosticSet` so parsing still proceeds.
 
 ## 2. Parse with Subtree Reuse
 

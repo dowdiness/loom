@@ -256,11 +256,7 @@ fn doc_token_kind(tok : DocToken) -> DocKind {
 
 ///|
 fn lex_doc_word(cur : @loom.LexCursor) -> @loom.LexStep[DocToken] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return Done
-  }
-  let c = raw.to_uint16()
+  let c = cur.at(0).to_uint16()
   if c == ' ' || c == '\n' {
     return Token(DocWs, len=cur.skip_while(1, ch => ch == ' ' || ch == '\n'))
   }
@@ -272,7 +268,7 @@ fn lex_doc_word(cur : @loom.LexCursor) -> @loom.LexStep[DocToken] {
       }),
     )
   }
-  Invalid(offset=0, len=1, message="invalid char")
+  UnexpectedChar(message="invalid char")
 }
 
 ///|

@@ -125,11 +125,7 @@ fn is_alpha(c : UInt16) -> Bool {
 
 ///|
 fn step_mini(cur : @loom.LexCursor) -> @loom.LexStep[MiniToken] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return Done
-  }
-  let c = raw.to_uint16()
+  let c = cur.at(0).to_uint16()
   if is_space(c) {
     return Token(Ws, len=cur.skip_while(1, is_space))
   }
@@ -167,7 +163,7 @@ fn step_mini(cur : @loom.LexCursor) -> @loom.LexStep[MiniToken] {
   if c == '}' {
     return Token(RBrace, len=1)
   }
-  Invalid(offset=0, len=1, message="unexpected character")
+  UnexpectedChar(message="unexpected character")
 }
 
 ///|
@@ -444,4 +440,89 @@ test "regression: diagnostic suppressed by max_errors revives when earlier error
   assert_eq(snap1.syntax, full1.syntax)
   assert_eq(snap1.diagnostics, full1.diagnostics)
   assert_eq(snap1.diagnostics.length(), 1)
+}
+
+///|
+test "lookahead oracle keeps a prefix that ends inside a surrogate pair" {
+  // The step reads only the leading surrogate, so no suffix can change it.
+  let max_read = @testing.assert_stateless_lookahead_sound(
+    cur => {
+      if cur.at(0) >= 0xD800 {
+        Invalid(offset=0, len=1, message="bad char")
+      } else {
+        Token(Ident, len=1)
+      }
+    },
+    "😀",
+  )
+  assert_eq(max_read, 1)
+}
+
+///|
+test "snapshot check rejects a lexer that splits a surrogate pair" {
+  // One lexer reports the halves as errors, the other as ordinary tokens, so
+  // the second has no diagnostic range to find.
+  let split_steps : Array[(@loom.LexCursor) -> @loom.LexStep[MiniToken]] = [
+    _ => Invalid(offset=0, len=1, message="bad char"),
+    _ => Token(Ident, len=1),
+  ]
+  for step in split_steps {
+    let language : @loom.Language[MiniToken, MiniKind] = @loom.Language(
+      lexer=@loom.Lexer::stateless(step),
+      token_kind=mini_token_kind,
+      parse=ctx => {
+        while !ctx.at_eof() {
+          ctx.bump()
+        }
+      },
+    )
+    @testing.assert_snapshot_covers_source(language.parse_once("ab"))
+    let message = try {
+      @testing.assert_snapshot_covers_source(language.parse_once("a😀b"))
+      "accepted"
+    } catch {
+      Failure(message) => message
+      _ => "other error"
+    }
+    assert_true(message.contains("token boundary 2 splits a surrogate pair"))
+  }
+}
+
+///|
+test "snapshot check covers only diagnostic labels of its own source" {
+  let own = @diagnostic.SourceId("main")
+  let check = (source_id : @diagnostic.SourceId) => {
+    let language : @loom.Language[MiniToken, MiniKind] = @loom.Language(
+      lexer=@loom.Lexer::stateless(cur => Token(Ident, len=cur.next_cu_len(0))),
+      token_kind=mini_token_kind,
+      parse=ctx => {
+        let range = @diagnostic.TextRange::from_offsets(0, 1) catch {
+          _ => abort("unreachable: valid range")
+        }
+        ctx.report(
+          @diagnostic.Diagnostic(
+            origin=DiagnosticOrigin("parser"),
+            severity=Error,
+            message="half a character",
+            labels=[
+              @diagnostic.DiagnosticLabel(Primary, SourceSpan(source_id, range)),
+            ],
+          ),
+        )
+        while !ctx.at_eof() {
+          ctx.bump()
+        }
+      },
+    )
+    try {
+      @testing.assert_snapshot_covers_source(
+        language.parse_once("😀", source_id=own),
+      )
+      true
+    } catch {
+      _ => false
+    }
+  }
+  assert_true(check(SourceId("other")))
+  assert_false(check(own))
 }

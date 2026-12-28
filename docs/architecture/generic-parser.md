@@ -27,7 +27,7 @@ Loom derives the `@seam.SyntaxPolicy` from these traits and skips trivia during 
 
 ### 2. Write a Stateless Lexer
 
-For languages where each token depends only on the remaining source, use `Lexer::stateless((LexCursor) -> LexStep[T])`. Read source characters through `LexCursor` (`at`, `is_eof`, `starts_with`, `range_equals`, `text`, `next_cu_len`, `skip_while`), which automatically tracks lookahead extent so incremental re-lexing rewinds accurately. Return `@loom.LexStep::Token(tok, len~)`, `Invalid(offset~, len~, message~)`, `Incomplete(expected~)`, or `Done`. All lengths are UTF-16 code units.
+For languages where each token depends only on the remaining source, use `Lexer::stateless((LexCursor) -> LexStep[T])`. Read source characters through `LexCursor` (`at`, `is_eof`, `starts_with`, `range_equals`, `text`, `next_cu_len`, `skip_while`), which automatically tracks lookahead extent so incremental re-lexing rewinds accurately. Return `@loom.LexStep::Token(tok, len~)`, `UnexpectedChar(message~)`, `Invalid(offset~, len~, message~)`, or `Incomplete(expected~)`. Loom calls the step only while input remains. All lengths are UTF-16 code units.
 
 ### 3. Build Nodes with `SyntaxContext[T, K, S, N]`
 

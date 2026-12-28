@@ -300,11 +300,7 @@ test "markdown roles project a LinkNode directly like its document root" {
 ///|
 test "markdown roles leave unmatched emphasis as ordinary text" {
   let source_id = @diagnostic.SourceId("markdown-roles-unmatched-emphasis")
-  let parser = @loom.Parser(
-    "**unclosed\n",
-    @cst.language,
-    source_id~,
-  )
+  let parser = @loom.Parser("**unclosed\n", @cst.language, source_id~)
   let roles = @roles.project(parser.snapshot().syntax)
   let expected : Array[(@roles.Role, Int32, Int32)] = []
   guard markdown_test_observations(roles) == expected else {
@@ -385,11 +381,7 @@ test "markdown role spans after edit match fresh parser" {
   let parser = @loom.Parser(source, @cst.language, source_id~)
   apply_test_edit(parser, TestEdit(0, 8, 9), updated)
   let incremental_roles = @roles.project(parser.snapshot().syntax)
-  let fresh_parser = @loom.Parser(
-    updated,
-    @cst.language,
-    source_id~,
-  )
+  let fresh_parser = @loom.Parser(updated, @cst.language, source_id~)
   let fresh_roles = @roles.project(fresh_parser.snapshot().syntax)
   guard incremental_roles == fresh_roles else {
     fail("expected edited Markdown role spans to match a fresh parser")

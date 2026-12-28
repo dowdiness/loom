@@ -132,11 +132,7 @@ fn lex_number(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
 ///|
 /// Stateless step lexer for JSON tokens.
 pub fn json_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return @loom.LexStep::Done
-  }
-  let cu = raw.to_uint16()
+  let cu = cur.at(0).to_uint16()
   if cu == '{' {
     return @loom.LexStep::Token(LBrace, len=1)
   }
@@ -166,11 +162,7 @@ pub fn json_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
     if next >= 0 && is_digit_cu(next.to_uint16()) {
       return lex_number(cur)
     }
-    return @loom.LexStep::Invalid(
-      offset=0,
-      len=1,
-      message="Unexpected character: -",
-    )
+    return @loom.LexStep::UnexpectedChar(message="Unexpected character")
   }
   if is_digit_cu(cu) {
     return lex_number(cur)
@@ -184,12 +176,7 @@ pub fn json_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
   if cu == 'n' && cur.starts_with("null") {
     return @loom.LexStep::Token(Null, len=4)
   }
-  let width = cur.next_cu_len(0)
-  @loom.LexStep::Invalid(
-    offset=0,
-    len=width,
-    message="Unexpected character: " + cur.text(0, width),
-  )
+  @loom.LexStep::UnexpectedChar(message="Unexpected character")
 }
 
 ///|

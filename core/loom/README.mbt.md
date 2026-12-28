@@ -122,11 +122,7 @@ fn token_kind(tok : Token) -> SyntaxKind {
 ```mbt check
 ///|
 fn lex_step(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return @loom.LexStep::Done
-  }
-  let c = raw.to_uint16()
+  let c = cur.at(0).to_uint16()
   if c == ' ' {
     return @loom.LexStep::Token(Whitespace, len=1)
   }
@@ -137,7 +133,7 @@ fn lex_step(cur : @loom.LexCursor) -> @loom.LexStep[Token] {
     let len = cur.skip_while(1, ch => ch >= '0' && ch <= '9')
     return @loom.LexStep::Token(Number, len~)
   }
-  @loom.LexStep::Invalid(offset=0, len=1, message="unexpected character")
+  @loom.LexStep::UnexpectedChar(message="unexpected character")
 }
 ```
 

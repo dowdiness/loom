@@ -37,7 +37,7 @@ Loom is organized into four packages with unidirectional dependencies:
 | `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `LexCursor`, `Lexer[T]`, `LexEmitter[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K, S, N]`, `CompletedMarker`, `Backtrack`, `Recover` |
 | `dowdiness/loom_reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `@loom_reactive.Parser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `EdgeEdit`, `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `IdentityBaseline[Key, Id]`, `StringIdPool[Key]`, `follow_untouched_range` |
-| `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse` |
+| `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse`, `assert_snapshot_covers_source` |
 
 Grammar rules can be written directly in MoonBit against `SyntaxContext[T, K, S, N]` or generated with `loomgen`.
 
@@ -103,8 +103,10 @@ Choose one of three `Lexer[T]` strategies depending on your language:
 
 `Stateless` and `Stateful` step functions must be:
 1. **Deterministic**: Identical remaining input (and mode) always yields the identical `LexStep`.
-2. **Strictly progressing**: Every variant except `Done` consumes at least one UTF-16 code unit without splitting a surrogate pair.
-3. **Total and lossless**: Never raise; cover every character without gaps, reporting malformed spans via `Invalid` and truncated constructs via `Incomplete`.
+2. **Strictly progressing**: Loom calls a step only while input remains, and every variant consumes at least one UTF-16 code unit. There is no end-of-input variant.
+3. **Total**: Never raise. Report a character that starts no token via `UnexpectedChar`, a malformed token via `Invalid`, and a construct left open at the end of the source via `Incomplete`.
+
+Loom enforces the coverage of the source and aborts when a lexer breaks it: tokens must cover the source exactly, so a chunked step must emit at least one token. A token should also not end inside a surrogate pair. Loom keeps the tree text exact even then, so this is a grammar quality rule, checked by `@testing.assert_snapshot_covers_source`.
 
 ```moonbit
 #derive(Eq, @debug.Debug)
@@ -112,7 +114,7 @@ pub(all) enum LexStep[T] {
   Token(T, len~ : Int32)
   Invalid(offset~ : Int32, len~ : Int32, message~ : String)
   Incomplete(expected~ : String)
-  Done
+  UnexpectedChar(message~ : String)
 }
 
 #derive(Eq, @debug.Debug)
@@ -158,6 +160,8 @@ pub fn[T : TokenKinds] Lexer::lex(
   source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> LexResult[T]
 ```
+
+For `LexStep::UnexpectedChar`, Loom consumes the whole character, including both halves of a surrogate pair, and appends it to `message`: `UnexpectedChar(message="unexpected character")` reports `unexpected character: 😀`.
 
 In `LexStep::Invalid`, `offset` and `len` are relative to the current `LexCursor` position (`offset = 0` at the token start), allowing exact diagnostics inside compound tokens (for example, highlighting `\q` inside `"hello \q world"`).
 
@@ -705,7 +709,7 @@ pub impl @loom.SyntaxKinds for Kind with error() { ErrorNode }
 pub impl @loom.SyntaxKinds for Kind with trivia_kinds() { [SpaceTok] }
 
 pub let expr_language : @loom.Language[Tok, Kind] = @loom.Language(
-  lexer=Stateless(step_token),
+  lexer=@loom.Lexer::stateless(step_token),
   token_kind=tok_to_kind,
   parse=parse_program,
 )

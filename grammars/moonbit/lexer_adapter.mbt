@@ -70,6 +70,13 @@ fn lex_moonbit_into(
     } else {
       end_pos.cnum
     }
+    // The official lexer ends an illegal non-BMP character after its first code
+    // unit. Extend the range to the whole character.
+    let end = if end > start {
+      end - 1 + @loom.LexCursor(source, base=end - 1).next_cu_len(0)
+    } else {
+      end
+    }
     emit.diagnostic(
       offset=start,
       len=end - start,

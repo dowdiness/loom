@@ -41,9 +41,9 @@ Multi-module workflow: [docs/development/managing-modules.md](docs/development/m
 | Package | Path | Demonstrates |
 |---------|------|--------------|
 | [Lambda](grammars/lambda/) | `grammars/lambda/` | Reference grammar: typed `SyntaxNode` views and error recovery |
-| [JSON](grammars/json/) | `grammars/json/` | `Lexer::Stateless`, `CstFold`, `TreeExportSpec`, and pretty-printing |
-| [Markdown](grammars/markdown/) | `grammars/markdown/` | `Lexer::Stateful` across line-start, inline, and fenced contexts |
-| [MoonBit](grammars/moonbit/) | `grammars/moonbit/` | `Lexer::Batch` with zero-width ASI tokens and coarse CST |
+| [JSON](grammars/json/) | `grammars/json/` | `Lexer::stateless`, `CstFold`, `TreeExportSpec`, and pretty-printing |
+| [Markdown](grammars/markdown/) | `grammars/markdown/` | `Lexer::stateful` across line-start, inline, and fenced contexts |
+| [MoonBit](grammars/moonbit/) | `grammars/moonbit/` | `Lexer::whole_source` with zero-width ASI tokens and coarse CST |
 | [CSS](grammars/css/) / [HTML](grammars/html/) / [JSX](grammars/jsx/) | `grammars/` | Declaration-list, tag/attribute, and streaming-prefix error recovery |
 | [JSON Settings](examples/json-settings/) | `examples/json-settings/` | Reactive semantic validation and `LastGood` projection |
 | [Graph DSL](examples/graph-dsl/) | `examples/graph-dsl/` | Source-map token roles and graph lowering |

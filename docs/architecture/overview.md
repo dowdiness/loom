@@ -30,7 +30,7 @@ Each grammar demonstrates a different Loom capability, from simple stateless lex
 ## Verification Boundaries
 
 - `scripts/check-deps.sh` enforces downward-only imports across all modules.
-- `@testing.assert_changes_match_full_parse` verifies that incremental parses match full reparses in both CST and diagnostics.
+- `@testing.assert_changes_match_full_parse` verifies that incremental parses match full reparses in both CST and diagnostics, and checks the full reparse with `@testing.assert_snapshot_covers_source`.
 
 ## Workspace Reference
 

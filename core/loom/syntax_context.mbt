@@ -461,6 +461,21 @@ fn[T, K, S, N] SyntaxContext::next_non_trivia_index(
 }
 
 ///|
+/// Exactly the code units token `idx` covers.
+///
+/// A lexer may end a token between the halves of a surrogate pair. `String`
+/// slicing would round such a boundary inward and drop a half, so this takes a
+/// raw code-unit view. `SessionLexResult` guarantees that every token lies inside
+/// `source`, which is what `unsafe_view` requires.
+fn[T, K, S, N] SyntaxContext::token_text(
+  self : SyntaxContext[T, K, S, N],
+  idx : Int32,
+) -> StringView {
+  let start = self.starts[idx]
+  self.source.unsafe_view(start~, end=start + self.tokens[idx].len)
+}
+
+///|
 fn[T, K, S, N] SyntaxContext::flush_leading_trivia(
   self : SyntaxContext[T, K, S, N],
 ) -> Unit {
@@ -480,8 +495,7 @@ fn[T, K, S, N] SyntaxContext::flush_leading_trivia(
     if !self.is_trivia_raw(raw) {
       break
     }
-    let start = self.starts[self.pos]
-    let text = self.source[start:start + info.len]
+    let text = self.token_text(self.pos)
     self.events.push(Token(raw, text))
     self.pos += 1
   }
@@ -775,8 +789,7 @@ pub fn[T, K, S, N] SyntaxContext::current_text(
   let idx = self.next_non_trivia_index(self.pos)
   self.record_token_peek(idx)
   if idx < self.tokens.length() {
-    let start = self.starts[idx]
-    self.source[start:start + self.tokens[idx].len]
+    self.token_text(idx)
   } else {
     self.source[self.source.length():]
   }
@@ -867,7 +880,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::emit_current_token(
       Some(k) => @seam.ToRawKind::to_raw(k)
       None => (self.token_raw_kind)(info.token)
     }
-    let text = self.source[start:start + info.len]
+    let text = self.token_text(self.pos)
     self.events.push(Token(raw, text))
   }
   self.pos += 1

@@ -221,46 +221,16 @@ test "Lexer::whole_source handles empty input and zero-length tokens at start, m
 }
 
 ///|
-test "Lexer::chunked terminates cleanly when step emits nothing or only zero_token" {
-  let source_id = @diagnostic.SourceId("chunked-non-advancing")
-  let noop_calls : Ref[Int32] = Ref(0)
-  let noop_lexer : Lexer[AuditTok] = Lexer::chunked(
-    initial_mode=0,
-    step=fn(_cur, mode, _emit) {
-      noop_calls.val += 1
-      mode
-    },
-    can_resume=fn(_) { true },
-  )
-  assert_eq(noop_lexer.lex("abc", source_id~).tokens.length(), 0)
-  assert_eq(noop_calls.val, 1)
-
-  let zero_calls : Ref[Int32] = Ref(0)
-  let zero_only_lexer : Lexer[AuditTok] = Lexer::chunked(
+test "panic a chunked step must not emit only zero-length tokens" {
+  let lexer : Lexer[AuditTok] = Lexer::chunked(
     initial_mode=0,
     step=fn(_cur, mode, emit) {
-      zero_calls.val += 1
       emit.zero_token(Semi)
       mode
     },
     can_resume=fn(_) { true },
   )
-  let res = zero_only_lexer.lex("abc", source_id~)
-  assert_eq(res.tokens.length(), 1)
-  assert_eq(zero_calls.val, 1)
-
-  // Follow-up incremental edit must stay in bounds (prev_modes.length() == prev_tokens.length()).
-  let session = zero_only_lexer.open_session()
-  let r0 = (session.lex_full)(source_id, "abc")
-  assert_eq(r0.tokens.length(), 1)
-  let (r1, _) = (session.lex_incremental)(source_id, "abdc", {
-    old_start: 2,
-    old_end: 2,
-    new_start: 2,
-    new_end: 3,
-    delta: 1,
-  })
-  assert_eq(r1.tokens.length(), 1)
+  ignore(lexer.lex("abc"))
 }
 
 ///|

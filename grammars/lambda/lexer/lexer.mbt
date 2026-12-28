@@ -33,11 +33,7 @@ fn is_horizontal_ws_cu(cu : UInt16) -> Bool {
 ///|
 /// Stateless step lexer for the lambda grammar (newlines as separate tokens).
 pub fn lambda_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return @loom.LexStep::Done
-  }
-  let cu = raw.to_uint16()
+  let cu = cur.at(0).to_uint16()
   if cu == '\n' {
     return @loom.LexStep::Token(@token.Newline, len=1)
   }
@@ -121,12 +117,7 @@ pub fn lambda_step_lexer(cur : @loom.LexCursor) -> @loom.LexStep[@token.Token] {
       len=cur.skip_while(1, is_numeric_cu),
     )
   }
-  let width = cur.next_cu_len(0)
-  @loom.LexStep::Invalid(
-    offset=0,
-    len=width,
-    message="unexpected character: " + cur.text(0, width),
-  )
+  @loom.LexStep::UnexpectedChar(message="unexpected character")
 }
 
 ///|
@@ -141,22 +132,11 @@ pub suberror LexError {
 pub fn tokenize(
   input : String,
 ) -> Array[@loom.TokenInfo[@token.Token]] raise LexError {
-  let tokens : Array[@loom.TokenInfo[@token.Token]] = []
-  let mut pos : Int32 = 0
-  let len = input.length()
-  while pos < len {
-    match lambda_step_lexer(@loom.LexCursor(input, base=pos)) {
-      @loom.LexStep::Token(tok, len=tlen) => {
-        tokens.push(@loom.TokenInfo(tok, len=tlen))
-        pos = pos + tlen
-      }
-      @loom.LexStep::Invalid(message~, ..) => raise LexError(message)
-      @loom.LexStep::Incomplete(expected~) =>
-        raise LexError("incomplete token: expected " + expected)
-      @loom.LexStep::Done => break
-    }
+  let result = @loom.Lexer::stateless(lambda_step_lexer).lex(input)
+  if result.diagnostics().items().get(0) is Some(first) {
+    raise LexError(first.message)
   }
-  tokens
+  Array::from_iter(result.tokens().iter())
 }
 
 ///|

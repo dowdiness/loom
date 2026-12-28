@@ -15,12 +15,10 @@ Use the simplest `@loom.Lexer[T]` constructor that captures your language's lexi
 When the same delimiter has different meanings depending on surrounding context (for example, raw HTML `<script>` bodies, Markdown fenced code blocks, or quoted strings with different rules), keep that decision in the lexer's mode `M : Eq` rather than re-slicing source text inside the parser.
 
 ```mbt nocheck
-pub let lexer : @loom.Lexer[Token] = @loom.Lexer::Stateful(
-  @loom.StatefulLexer(
-    initial_mode=Normal,
-    step=lex_step,
-    can_resume=fn(mode) { mode == Normal },
-  ),
+pub let lexer : @loom.Lexer[Token] = @loom.Lexer::stateful(
+  initial_mode=Normal,
+  step=lex_step,
+  can_resume=fn(mode) { mode == Normal },
 )
 ```
 
@@ -37,13 +35,15 @@ Incremental convergence assumes a token depends only on its mode and the charact
 
 Return errors as data instead of aborting lexing:
 
-- `LexStep::Invalid(offset~, len~, message~)` records a lexer diagnostic and advances past the bad span.
+- `LexStep::UnexpectedChar(message~)` reports a character that starts no token. Loom measures the character and appends it to the message.
+- `LexStep::Invalid(offset~, len~, message~)` reports a malformed token, such as a bad escape inside a string, and advances past the bad span.
 - `LexStep::Incomplete(expected~)` records an unterminated construct at EOF (such as an unclosed string or comment).
-- `LexStep::Done` ends the stream without inventing missing closing delimiters.
+
+Loom calls a step only while input remains, so a step needs no end-of-input case.
 
 ## In-Repo Examples
 
 - Stateless `LexCursor` lexing: [`grammars/json/`](../../grammars/json/), [`grammars/lambda/`](../../grammars/lambda/)
 - Chunked stateful lexing: [`grammars/markdown/internal/lexer/lexer.mbt`](../../grammars/markdown/internal/lexer/lexer.mbt)
 - Stateful raw text & opaque braces: [`grammars/html/lexer.mbt`](../../grammars/html/lexer.mbt), [`grammars/jsx/lexer.mbt`](../../grammars/jsx/lexer.mbt)
-- Batch external lexer adapter: [`grammars/moonbit/`](../../grammars/moonbit/)
+- Whole-source external lexer adapter: [`grammars/moonbit/`](../../grammars/moonbit/)

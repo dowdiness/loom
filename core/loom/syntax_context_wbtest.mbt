@@ -91,11 +91,12 @@ fn make_lookahead_test_ctx(
   SyntaxContext(
     @diagnostic.SourceId("lookahead-test"),
     source,
-    {
-      tokens: tokens[:],
-      starts: starts[:],
-      diagnostics: DiagnosticSet::empty(),
-    },
+    SessionLexResult(
+      tokens[:],
+      starts[:],
+      DiagnosticSet::empty(),
+      total=source.length(),
+    ),
     (),
     64,
     None,
@@ -287,9 +288,6 @@ test "property: SyntaxContext::lookahead restores depth and position on nested B
 ///|
 fn wbtest_step_word(cur : LexCursor) -> LexStep[LookaheadTestTok] {
   let raw = cur.at(0)
-  if raw < 0 {
-    return Done
-  }
   if raw == ' ' {
     return Token(Space, len=1)
   }

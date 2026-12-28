@@ -1,6 +1,9 @@
 ///|
 /// Random edits must leave the same tree and diagnostics as a full parse.
 ///
+/// Each full parse is also checked against its own source, because an error in
+/// both parses would not show up as a difference.
+///
 /// Sources are lists of `fragments`, and each edit inserts, deletes or replaces
 /// one of them, so an edit often changes the context of text it does not touch.
 /// The seed is fixed: a failure names the source and edit that reproduce it.
@@ -8,6 +11,7 @@ fn[T, K] assert_random_edits_match_full_parse(
   language : @loom.Language[T, K],
   fragments : Array[String],
 ) -> Unit raise {
+  let fragments = fragments + ["😀"]
   let random = @random.Rand::chacha8(seed=b"loom-incremental-parity-seed-001")
   let pick = () => fragments[random.int(limit=fragments.length())]
   let reuse_count = for _ in 0..<4000; total = 0 {
@@ -50,6 +54,7 @@ fn[T, K] assert_random_edits_match_full_parse(
       let draft = draft_parser.draft_changes(changes)
       let committed = draft.commit()
       let full = language.parse_once(incremental.source)
+      @testing.assert_snapshot_covers_source(full)
       guard incremental.syntax == full.syntax &&
         incremental.diagnostics == full.diagnostics else {
         fail(

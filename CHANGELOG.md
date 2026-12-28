@@ -13,8 +13,14 @@ Notable user-facing changes to Loom and its sibling modules.
   - `Show` / `to_string` implementations on `@loom.SourceMismatch` and `@loom.StaleDraft`.
   - `@loom_reactive.Draft` (read-only `pub struct`), `Parser::draft_changes`, `Draft::commit`, `LastGood::evaluate`, and `LastGood::apply_if_accepted` evaluate and commit candidates with a single incremental parse and O(1) parse promotion; `@loom_reactive` re-exports `@loom.SourceMismatch` and `@loom.StaleDraft` via `pub using`.
   - `LiveGraph::preview_changes` exposes isolated candidate evaluation for Graph DSL proposals.
+- `@testing.assert_snapshot_covers_source` checks a `ParseSnapshot` against its own source: the tree text is the source, and no token boundary or diagnostic range splits a surrogate pair. `assert_changes_match_full_parse` applies it to the full parse (#1126).
 
 ### Changed
+
+- Breaking: a lexer now has to cover its source exactly, and `LexStep` can no longer express the two ways to miss it (#1126).
+  - Removed `LexStep::Done`. Loom calls a step only while input remains, so `Done` was either unreachable or cut off the rest of the source without a diagnostic. Migration: delete the end-of-input check at the start of the step.
+  - Added `LexStep::UnexpectedChar(message~)`. Loom measures the character, keeps surrogate pairs together and appends the character to the message. Migration: use it instead of `Invalid(offset=0, len=cur.next_cu_len(0), ...)`.
+  - A lexer whose tokens do not reach the end of the source aborts. This includes a `Lexer::chunked` step that does not advance, which used to drop the rest of the source.
 
 - Breaking: replaced `ParsePreview` / `Parser::preview_changes` with incremental `@loom.Draft` / `Parser::draft_changes` / `Draft::commit`, moved `StaleDraft` from `@loom_reactive` to `@loom` (re-exported via `pub using`), and replaced `@loom_reactive.Draft` getter methods (`draft.source()`, etc.) with read-only struct fields (`draft.source`, etc.) (#1088).
 
@@ -163,6 +169,8 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Fixed
 
+- A non-BMP character such as an emoji inside a JSX tag no longer disappears from the tree, and later edits no longer reuse the wrong node after it. JSX reports it as one error whose range can be rendered (#1126).
+- The tree, `SyntaxContext::current_text` and `LexCursor::text` keep exactly the code units of each token, even when a lexer ends a token inside a surrogate pair (#1126).
 - Markdown decides in one place whether a line continues a paragraph or opens a
   block, for blockquotes of every depth, list items and lists inside quotes. It
   consumes the container markers the line carries and measures the rest from the

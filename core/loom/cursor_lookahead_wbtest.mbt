@@ -101,16 +101,13 @@ test "find_extra_rewind binary search handles non-monotonic read_end via prefix_
 test "LexCursor: synthetic 10-char lookahead keyword completion" {
   let step = fn(cur : LexCursor) -> LexStep[CursorTestTok] {
     let raw = cur.at(0)
-    if raw < 0 {
-      return Done
-    }
     if raw == ' ' {
       return Token(CursorSpace, len=1)
     }
     if cur.starts_with("abcdefghij") {
       return Token(Kw10, len=10)
     }
-    Invalid(offset=0, len=1, message="bad")
+    UnexpectedChar(message="bad")
   }
   let lexer = Lexer::stateless(step)
   assert_session_matches_full(lexer, "abcdefghi", 9, 9, "j")
@@ -122,9 +119,6 @@ test "LexCursor: synthetic 10-char lookahead keyword completion" {
 test "LexCursor: synthetic EOF-sensitive lexer" {
   let step = fn(cur : LexCursor) -> LexStep[CursorTestTok] {
     let raw = cur.at(0)
-    if raw < 0 {
-      return Done
-    }
     if raw == ' ' {
       return Token(CursorSpace, len=1)
     }
@@ -143,10 +137,6 @@ test "LexCursor: synthetic EOF-sensitive lexer" {
 ///|
 test "LexCursor: normal-token merge (a,b,c -> abcd)" {
   let step = fn(cur : LexCursor) -> LexStep[CursorTestTok] {
-    let raw = cur.at(0)
-    if raw < 0 {
-      return Done
-    }
     if cur.starts_with("abcd") {
       return Token(Merge4, len=4)
     }
@@ -162,16 +152,13 @@ test "LexCursor: normal-token merge (a,b,c -> abcd)" {
 test "LexCursor: pathological 200 multi-char lookahead errors rewind accurately" {
   let step = fn(cur : LexCursor) -> LexStep[CursorTestTok] {
     let raw = cur.at(0)
-    if raw < 0 {
-      return Done
-    }
     if raw == ' ' {
       return Token(CursorSpace, len=1)
     }
     if cur.starts_with("abcdefghij") {
       return Token(Kw10, len=10)
     }
-    Invalid(offset=0, len=1, message="bad")
+    UnexpectedChar(message="bad")
   }
   let buf = StringBuilder()
   for _ in 0..<200 {
@@ -190,16 +177,13 @@ test "LexCursor: Lexer::stateful shares unified extra_lookaheads rewind" {
     initial_mode=0,
     step=fn(cur, mode) {
       let raw = cur.at(0)
-      if raw < 0 {
-        return (Done, mode)
-      }
       if raw == ' ' {
         return (Token(CursorSpace, len=1), mode)
       }
       if cur.starts_with("abcdefghij") {
         return (Token(Kw10, len=10), mode)
       }
-      (Invalid(offset=0, len=1, message="bad"), mode)
+      (UnexpectedChar(message="bad"), mode)
     },
     can_resume=_ => true,
   )
@@ -246,9 +230,6 @@ test "LexCursor: empty range_equals at distant offset tracks length/EOF dependen
   assert_eq(c0.max_read(), 0)
   let step = fn(cur : LexCursor) -> LexStep[CursorTestTok] {
     let raw = cur.at(0)
-    if raw < 0 {
-      return Done
-    }
     if raw == 'a' && cur.range_equals(5, 5, "") {
       return Token(AtEof, len=1)
     }

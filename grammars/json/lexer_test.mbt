@@ -223,26 +223,6 @@ test "tokenize nested structure" {
 }
 
 ///|
-test "step_lex returns Done on empty input" {
-  let result = @json.json_step_lexer(@loom.LexCursor(""))
-  let is_done = match result {
-    Done => true
-    _ => false
-  }
-  inspect(is_done, content="true")
-}
-
-///|
-test "step_lex returns Done past end" {
-  let result = @json.json_step_lexer(@loom.LexCursor("x", base=1))
-  let is_done = match result {
-    Done => true
-    _ => false
-  }
-  inspect(is_done, content="true")
-}
-
-///|
 test "tokenize whitespace between tokens preserved" {
   let source_id = @diagnostic.SourceId("json-lexer-whitespace-between-tokens")
   let tokens = @json.lex(source_id, "[ 1 , 2 ]")

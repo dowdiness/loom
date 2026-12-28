@@ -122,14 +122,8 @@ fn assert_delimiter_plan_parser_matches_fresh(
   guard parser.snapshot().source == source else {
     fail("unexpected delimiter-plan source: " + label)
   }
-  assert_eq(
-    parser.snapshot().syntax,
-    fresh.snapshot().syntax,
-  )
-  assert_eq(
-    parser.snapshot().diagnostics,
-    fresh.snapshot().diagnostics,
-  )
+  assert_eq(parser.snapshot().syntax, fresh.snapshot().syntax)
+  assert_eq(parser.snapshot().diagnostics, fresh.snapshot().diagnostics)
   assert_eq(
     delimiter_plan_parser_ir(source_id, parser),
     delimiter_plan_parser_ir(source_id, fresh),

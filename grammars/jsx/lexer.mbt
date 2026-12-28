@@ -44,11 +44,7 @@ priv enum JsxLexMode {
 fn lex_children(
   cur : @loom.LexCursor,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return (Done, Children)
-  }
-  let ch = raw.to_uint16()
+  let ch = cur.at(0).to_uint16()
   if ch == '<' {
     if cur.starts_with("</>") {
       (Token(@token.FragmentClose, len=3), Children)
@@ -102,11 +98,7 @@ fn lex_tag_body(
   cur : @loom.LexCursor,
   expects_tag_name : Bool,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return (Done, TagBody(expects_tag_name~))
-  }
-  let ch = raw.to_uint16()
+  let ch = cur.at(0).to_uint16()
   if is_jsx_whitespace_cu(ch) {
     (
       Token(@token.Whitespace, len=cur.skip_while(1, is_jsx_whitespace_cu)),
@@ -130,7 +122,7 @@ fn lex_tag_body(
     (Token(kind, len=i), TagBody(expects_tag_name=false))
   } else {
     (
-      Invalid(offset=0, len=1, message="unexpected character in tag"),
+      UnexpectedChar(message="unexpected character in tag"),
       TagBody(expects_tag_name~),
     )
   }
@@ -170,11 +162,7 @@ fn lex_expr_raw(
   depth : Int32,
   origin : ExprOrigin,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
-  let raw = cur.at(0)
-  if raw < 0 {
-    return (Done, JsExprRaw(depth~, origin~))
-  }
-  let ch = raw.to_uint16()
+  let ch = cur.at(0).to_uint16()
   if is_jsx_quote_cu(ch) {
     return lex_expr_string_literal(cur, ch, depth, origin)
   }
@@ -216,9 +204,6 @@ fn jsx_lex_step(
   cur : @loom.LexCursor,
   mode : JsxLexMode,
 ) -> (@loom.LexStep[@token.Token], JsxLexMode) {
-  if cur.is_eof(0) {
-    return (Done, mode)
-  }
   match mode {
     Children => lex_children(cur)
     TagBody(expects_tag_name~) => lex_tag_body(cur, expects_tag_name)
