@@ -112,7 +112,7 @@ test "LexCursor: synthetic 10-char lookahead keyword completion" {
     }
     Invalid(offset=0, len=1, message="bad")
   }
-  let lexer = Lexer::Stateless(step)
+  let lexer = Lexer::stateless(step)
   assert_session_matches_full(lexer, "abcdefghi", 9, 9, "j")
   assert_session_matches_full(lexer, "   abcdefghi", 12, 12, "j")
   assert_session_matches_full(lexer, "abcdefghij", 9, 10, "")
@@ -134,7 +134,7 @@ test "LexCursor: synthetic EOF-sensitive lexer" {
       Token(NotEof, len=1)
     }
   }
-  let lexer = Lexer::Stateless(step)
+  let lexer = Lexer::stateless(step)
   assert_session_matches_full(lexer, "x", 1, 1, "y")
   assert_session_matches_full(lexer, "a x", 3, 3, "!")
   assert_session_matches_full(lexer, "xy", 1, 2, "")
@@ -152,7 +152,7 @@ test "LexCursor: normal-token merge (a,b,c -> abcd)" {
     }
     Token(Letter, len=1)
   }
-  let lexer = Lexer::Stateless(step)
+  let lexer = Lexer::stateless(step)
   assert_session_matches_full(lexer, "abc", 3, 3, "d")
   assert_session_matches_full(lexer, "xxabc", 5, 5, "d")
   assert_session_matches_full(lexer, "xxabcd", 5, 6, "")
@@ -178,32 +178,30 @@ test "LexCursor: pathological 200 multi-char lookahead errors rewind accurately"
     buf.write_string("abcdefghi ")
   }
   let src = buf.to_string()
-  let lexer = Lexer::Stateless(step)
+  let lexer = Lexer::stateless(step)
   // Complete the final 9-char prefix into the 10-char keyword.
   let pos = src.length() - 1
   assert_session_matches_full(lexer, src, pos, pos, "j")
 }
 
 ///|
-test "LexCursor: StatefulLexer shares unified extra_lookaheads rewind" {
-  let lexer : Lexer[CursorTestTok] = Lexer::Stateful(
-    StatefulLexer(
-      initial_mode=0,
-      step=fn(cur, mode) {
-        let raw = cur.at(0)
-        if raw < 0 {
-          return (Done, mode)
-        }
-        if raw == ' ' {
-          return (Token(CursorSpace, len=1), mode)
-        }
-        if cur.starts_with("abcdefghij") {
-          return (Token(Kw10, len=10), mode)
-        }
-        (Invalid(offset=0, len=1, message="bad"), mode)
-      },
-      can_resume=_ => true,
-    ),
+test "LexCursor: Lexer::stateful shares unified extra_lookaheads rewind" {
+  let lexer : Lexer[CursorTestTok] = Lexer::stateful(
+    initial_mode=0,
+    step=fn(cur, mode) {
+      let raw = cur.at(0)
+      if raw < 0 {
+        return (Done, mode)
+      }
+      if raw == ' ' {
+        return (Token(CursorSpace, len=1), mode)
+      }
+      if cur.starts_with("abcdefghij") {
+        return (Token(Kw10, len=10), mode)
+      }
+      (Invalid(offset=0, len=1, message="bad"), mode)
+    },
+    can_resume=_ => true,
   )
   assert_session_matches_full(lexer, "abcdefghi", 9, 9, "j")
   assert_session_matches_full(lexer, "   abcdefghi", 12, 12, "j")
@@ -256,7 +254,7 @@ test "LexCursor: empty range_equals at distant offset tracks length/EOF dependen
     }
     Token(Letter, len=1)
   }
-  let lexer = Lexer::Stateless(step)
+  let lexer = Lexer::stateless(step)
   assert_session_matches_full(lexer, "abcd", 4, 4, "e")
   assert_session_matches_full(lexer, "abcde", 4, 5, "")
 }

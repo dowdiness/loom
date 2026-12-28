@@ -103,7 +103,7 @@ fn step_word(cur : @loom.LexCursor) -> @loom.LexStep[RToken] {
 
 ///|
 let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
-  lexer=Stateless(step_word),
+  lexer=@loom.Lexer::stateless(step_word),
   token_kind=r_token_kind,
   parse=fn(ctx) {
     while !ctx.at_eof() {

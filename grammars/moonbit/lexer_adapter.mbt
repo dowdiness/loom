@@ -40,52 +40,28 @@ fn gap_token(source : String, start : Int32, end : Int32) -> MoonToken {
 }
 
 ///|
-fn make_lexer_diagnostic(
-  source_id : @diagnostic.SourceId,
-  message : String,
-  start : Int32,
-  end : Int32,
-) -> @diagnostic.Diagnostic {
-  let range = @diagnostic.TextRange::from_offsets(start, end) catch {
-    _ => abort("invalid lexer diagnostic range")
-  }
-  let span = @diagnostic.SourceSpan(source_id, range)
-  let label = @diagnostic.DiagnosticLabel(Primary, span, message~)
-  @diagnostic.Diagnostic(
-    origin=@diagnostic.DiagnosticOrigin("lexer"),
-    severity=Error,
-    message~,
-    code=@diagnostic.DiagnosticCode("moonbitlang/lexer"),
-    labels=[label],
-  )
-}
-
-///|
-/// Lex MoonBit source with the official `moonbitlang/lexer` and adapt it
-/// to Loom's lossless `LexResult[MoonToken]` (preserving zero-length ASI `TK_SEMI`).
-pub fn lex_moonbit(
-  source_id : @diagnostic.SourceId,
+/// Lex MoonBit source with the official `moonbitlang/lexer` and emit Loom's
+/// lossless token stream (including zero-length ASI `TK_SEMI`) and bounded
+/// diagnostics through a coordinate-frame-pure `LexEmitter`.
+fn lex_moonbit_into(
   source : String,
+  emit : @loom.LexEmitter[MoonToken],
   name~ : String = "",
-) -> @loom.LexResult[MoonToken] {
+) -> Unit {
   let official = @lexer.tokens_from_string_with_utf16_location(
     source,
     comment=true,
     name~,
   )
-  let diags : Array[@diagnostic.Diagnostic] = []
   for error in official.errors {
     let (start_pos, end_pos, err) = error
-    diags.push(
-      make_lexer_diagnostic(
-        source_id,
-        Show::to_string(err),
-        start_pos.cnum,
-        end_pos.cnum,
-      ),
+    emit.diagnostic(
+      start=start_pos.cnum,
+      end=end_pos.cnum,
+      message=Show::to_string(err),
+      code=@diagnostic.DiagnosticCode("moonbitlang/lexer"),
     )
   }
-  let tokens : Array[@loom.TokenInfo[MoonToken]] = []
   let mut cursor = 0
   let total = source.length()
   for triple in official.tokens {
@@ -97,23 +73,36 @@ pub fn lex_moonbit(
     let start = start_pos.cnum
     let end = end_pos.cnum
     if start > cursor {
-      tokens.push(
-        @loom.TokenInfo(gap_token(source, cursor, start), len=start - cursor),
-      )
+      emit.token(gap_token(source, cursor, start), len=start - cursor)
       cursor = start
     }
     let len = if end >= cursor { end - cursor } else { 0 }
-    tokens.push(@loom.TokenInfo(tok, len~))
+    if len == 0 {
+      emit.zero_token(tok)
+    } else {
+      emit.token(tok, len~)
+    }
     if end > cursor {
       cursor = end
     }
   }
   if cursor < total {
-    tokens.push(
-      @loom.TokenInfo(gap_token(source, cursor, total), len=total - cursor),
-    )
+    emit.token(gap_token(source, cursor, total), len=total - cursor)
   }
-  @loom.LexResult(tokens[:], diagnostics=@loom.DiagnosticSet(diags[:]))
+}
+
+///|
+/// Lex MoonBit source with the official `moonbitlang/lexer` and adapt it
+/// to Loom's lossless `LexResult[MoonToken]` (preserving zero-length ASI `TK_SEMI`).
+pub fn lex_moonbit(
+  source_id : @diagnostic.SourceId,
+  source : String,
+  name~ : String = "",
+) -> @loom.LexResult[MoonToken] {
+  @loom.Lexer::whole_source((src, emit) => lex_moonbit_into(src, emit, name~)).lex(
+    source,
+    source_id~,
+  )
 }
 
 ///|

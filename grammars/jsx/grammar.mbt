@@ -113,7 +113,7 @@ fn jsx_token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
 
 ///|
 pub let jsx_language : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
-  lexer=Stateful(jsx_stateful_lexer),
+  lexer=jsx_stateful_lexer,
   token_kind=jsx_token_kind,
   parse=parse_jsx_root,
   reuse_threshold=0,

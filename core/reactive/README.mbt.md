@@ -291,7 +291,7 @@ fn parse_doc_words(
 
 ///|
 let word_language : @loom.Language[DocToken, DocKind] = @loom.Language(
-  lexer=Stateless(lex_doc_word),
+  lexer=@loom.Lexer::stateless(lex_doc_word),
   token_kind=doc_token_kind,
   parse=parse_doc_words,
   reuse_threshold=2,

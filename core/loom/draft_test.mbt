@@ -187,11 +187,29 @@ fn make_stmt_lang(
 }
 
 ///|
-fn make_batch_lexer(counter : Ref[Int32]) -> @loom.Lexer[StmtTok] {
-  let inner = @loom.Lexer::Stateless(stmt_lex_stateless_step)
-  @loom.Lexer::Batch(fn(src, id) {
+fn make_whole_source_lexer(counter : Ref[Int32]) -> @loom.Lexer[StmtTok] {
+  @loom.Lexer::whole_source(fn(src, emit) {
     counter.val += 1
-    inner.lex(src, source_id=id)
+    let mut pos : Int32 = 0
+    let total = src.length()
+    while pos < total {
+      let cursor = @loom.LexCursor(src, base=pos)
+      match stmt_lex_stateless_step(cursor) {
+        @loom.LexStep::Token(tok, len~) => {
+          emit.token(tok, len~)
+          pos += len
+        }
+        @loom.LexStep::Invalid(offset~, len~, message~) => {
+          emit.invalid(offset~, len~, message~)
+          pos += offset + len
+        }
+        @loom.LexStep::Incomplete(expected~) => {
+          emit.incomplete(expected~)
+          pos = total
+        }
+        @loom.LexStep::Done => break
+      }
+    }
   })
 }
 
@@ -225,7 +243,7 @@ fn assert_draft_commit_matches_apply(
 }
 
 ///|
-test "draft_changes + commit matches apply_changes across Stateless, Stateful, and Batch lexers" {
+test "draft_changes + commit matches apply_changes across stateless, stateful, and whole_source lexers" {
   let initial = "alpha beta; gamma delta; epsilon zeta;"
   let edit1 = try! @text_change.ChangeSet::replace(
     old_length=initial.length(),
@@ -250,7 +268,7 @@ test "draft_changes + commit matches apply_changes across Stateless, Stateful, a
 
   // 1. Stateless lexer
   assert_draft_commit_matches_apply(
-    make_stmt_lang(@loom.Lexer::Stateless(stmt_lex_stateless_step)),
+    make_stmt_lang(@loom.Lexer::stateless(stmt_lex_stateless_step)),
     initial,
     [edit1, edit2],
     followup,
@@ -278,10 +296,10 @@ test "draft_changes + commit matches apply_changes across Stateless, Stateful, a
     end=st_s2.length() - 2,
     text="final",
   )
-  let stateful_lexer = @loom.Lexer::Stateful(
-    @loom.StatefulLexer(initial_mode=Normal, step=stmt_lex_stateful_step, can_resume=m => {
-      m == Normal
-    }),
+  let stateful_lexer = @loom.Lexer::stateful(
+    initial_mode=Normal,
+    step=stmt_lex_stateful_step,
+    can_resume=m => m == Normal,
   )
   assert_draft_commit_matches_apply(
     make_stmt_lang(stateful_lexer),
@@ -290,11 +308,11 @@ test "draft_changes + commit matches apply_changes across Stateless, Stateful, a
     st_followup,
   )
 
-  // 3. Batch lexer (and verify commit does NOT re-lex)
+  // 3. whole_source lexer (and verify commit does NOT re-lex)
   let lex_calls : Ref[Int32] = Ref(0)
-  let batch_lang = make_stmt_lang(make_batch_lexer(lex_calls))
+  let whole_source_lang = make_stmt_lang(make_whole_source_lexer(lex_calls))
   assert_draft_commit_matches_apply(
-    batch_lang,
+    whole_source_lang,
     initial,
     [edit1, edit2],
     followup,
@@ -305,10 +323,10 @@ test "draft_changes + commit matches apply_changes across Stateless, Stateful, a
 
 ///|
 test "concurrent drafts stay isolated and stale commits raise StaleDraft" {
-  let stateful_lexer = @loom.Lexer::Stateful(
-    @loom.StatefulLexer(initial_mode=Normal, step=stmt_lex_stateful_step, can_resume=m => {
-      m == Normal
-    }),
+  let stateful_lexer = @loom.Lexer::stateful(
+    initial_mode=Normal,
+    step=stmt_lex_stateful_step,
+    can_resume=m => m == Normal,
   )
   let lang = make_stmt_lang(stateful_lexer)
   let initial = "alpha \"one\"; beta \"two\"; gamma \"three\";"
@@ -385,7 +403,7 @@ test "concurrent drafts stay isolated and stale commits raise StaleDraft" {
 
 ///|
 test "discarded drafts do not pollute committed parser state" {
-  let lang = make_stmt_lang(@loom.Lexer::Stateless(stmt_lex_stateless_step))
+  let lang = make_stmt_lang(@loom.Lexer::stateless(stmt_lex_stateless_step))
   let initial = "alpha beta; gamma delta; epsilon zeta;"
   let parser = @loom.Parser(initial, lang)
   let oracle = @loom.Parser(initial, lang)
@@ -415,7 +433,7 @@ test "discarded drafts do not pollute committed parser state" {
 
 ///|
 test "empty ChangeSet draft advances revision with reuse_count 1" {
-  let lang = make_stmt_lang(@loom.Lexer::Stateless(stmt_lex_stateless_step))
+  let lang = make_stmt_lang(@loom.Lexer::stateless(stmt_lex_stateless_step))
   let initial = "alpha beta;"
   let parser = @loom.Parser(initial, lang)
   let empty = try! @text_change.ChangeSet::empty(initial.length())
@@ -431,7 +449,7 @@ test "empty ChangeSet draft advances revision with reuse_count 1" {
 ///|
 test "Draft read-only pattern matching, SourceResolver, and error Show impls" {
   let source_id = @diagnostic.SourceId("draft.stmt")
-  let lang = make_stmt_lang(@loom.Lexer::Stateless(stmt_lex_stateless_step))
+  let lang = make_stmt_lang(@loom.Lexer::stateless(stmt_lex_stateless_step))
   let parser = @loom.Parser("alpha beta;", lang, source_id~)
   let edit = try! @text_change.ChangeSet::replace(
     old_length=11,
