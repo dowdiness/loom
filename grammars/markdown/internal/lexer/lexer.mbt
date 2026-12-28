@@ -553,7 +553,7 @@ fn lex_line_start_chunk(
   let mut col : Int32 = 0
   let mut quote_content_col : Int32 = 0
   let mut state = AtLineStart
-  let mut allow_lazy = true
+  let mut is_paragraph = true
   let tracker = LineListTracker(prev_levels)
 
   // Memoize the most recent failed thematic-break scan on this line so
@@ -635,9 +635,7 @@ fn lex_line_start_chunk(
             if break_end > tb_line_end {
               emit.token(BlankLine, len=break_end - tb_line_end)
             }
-            return line_start_mode(
-              tracker.finalize_next_levels(false, allow_lazy=false),
-            )
+            return line_start_mode(tracker.finalize_next_levels(false))
           }
         }
         if next_cu == '_' {
@@ -651,6 +649,7 @@ fn lex_line_start_chunk(
           tracker.start_list_marker(
             probe_col - quote_content_col,
             marker_end_col,
+            is_hyphen=next_cu == '-',
           )
           col = if after_marker == '\t' {
             @line_metrics.next_tab_stop(marker_end_col)
@@ -667,6 +666,7 @@ fn lex_line_start_chunk(
           tracker.start_list_marker(
             probe_col - quote_content_col,
             marker_end_col,
+            is_hyphen=next_cu == '-',
           )
           tracker.finalize_pending_list(marker_end_col, quote_content_col, true)
           col = marker_end_col
@@ -741,12 +741,12 @@ fn lex_line_start_chunk(
           emit_padding()
           emit.token(HeadingMarker(n), len=n + 1)
           pos = probe + n + 1
-          allow_lazy = false
+          is_paragraph = false
         } else if is_eol(after_hash) {
           emit_padding()
           emit.token(HeadingMarker(n), len=n)
           pos = probe + n
-          allow_lazy = false
+          is_paragraph = false
         }
         break
       }
@@ -781,7 +781,7 @@ fn lex_line_start_chunk(
             fence,
             quoted,
             tracker.quote_indents_array(),
-            tracker.finalize_next_levels(false, allow_lazy=false),
+            tracker.finalize_next_levels(false),
             emit_padding,
             emit,
           ) {
@@ -803,7 +803,7 @@ fn lex_line_start_chunk(
               line_end,
               cached_line,
               kind,
-              tracker.finalize_next_levels(false, allow_lazy=false),
+              tracker.finalize_next_levels(false),
               emit,
               defer_type6_body=true,
             )
@@ -815,7 +815,7 @@ fn lex_line_start_chunk(
               line_end,
               cached_line,
               kind,
-              tracker.finalize_next_levels(false, allow_lazy=false),
+              tracker.finalize_next_levels(false),
               emit,
               defer_type6_body=quoted,
             )
@@ -826,6 +826,7 @@ fn lex_line_start_chunk(
   }
   // Empty line or trailing empty after BlockQuoteMarker / ListMarker.
   if is_eol(cur.at(pos)) {
+    tracker.finalize_pending_list(col, quote_content_col, true)
     let break_end = cursor_break_end(cur, pos)
     if break_end > pos {
       match state {
@@ -838,7 +839,7 @@ fn lex_line_start_chunk(
       tracker.finalize_next_levels(state is (AtLineStart | AfterBlockQuote)),
     )
   }
-  let next_levels = tracker.finalize_next_levels(false, allow_lazy~)
+  let next_levels = tracker.finalize_next_levels(false, is_paragraph~)
   // Emit inline tokens until we have passed `cur.max_read()`, so the
   // subsequent `Inline` step boundary is guaranteed not to have been read by
   // any prefix decision.

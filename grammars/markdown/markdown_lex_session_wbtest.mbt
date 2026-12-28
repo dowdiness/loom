@@ -306,3 +306,101 @@ test "empty list item followed by blank line does not own subsequent quoted fenc
     ),
   )
 }
+
+///|
+test "list marker followed by single trailing space owns subsequent quoted fence" {
+  let source_id = @diagnostic.SourceId("markdown-single-space-list-marker")
+  let unordered_single_space = "- \n    > ~~~\n    > *abc*\n    > ~~~\n"
+  assert_eq(
+    parse(unordered_single_space, source_id~).html(),
+    (
+      #|<ul>
+      #|<li>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|</li>
+      #|</ul>
+      #|
+    ),
+  )
+  let ordered_1_single_space = "1. \n    > ~~~\n    > *abc*\n    > ~~~\n"
+  assert_eq(
+    parse(ordered_1_single_space, source_id~).html(),
+    (
+      #|<ol>
+      #|<li>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|</li>
+      #|</ol>
+      #|
+    ),
+  )
+  let ordered_10_single_space = "10. \n    > ~~~\n    > *abc*\n    > ~~~\n"
+  assert_eq(
+    parse(ordered_10_single_space, source_id~).html(),
+    (
+      #|<ol start="10">
+      #|<li>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|</li>
+      #|</ol>
+      #|
+    ),
+  )
+}
+
+///|
+test "setext hyphen underline inside list item does not shadow outer list ownership" {
+  let source_id = @diagnostic.SourceId("markdown-setext-hyphen-list-ownership")
+  let setext_source =
+    #|- a
+    #|  -
+    #|    - a
+    #|    > ~~~
+    #|  > *abc*
+    #|  > ~~~
+    #|
+  assert_eq(
+    parse(setext_source, source_id~).html(),
+    (
+      #|<ul>
+      #|<li>
+      #|<h2>a</h2>
+      #|<ul>
+      #|<li>a</li>
+      #|</ul>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|</li>
+      #|</ul>
+      #|
+    ),
+  )
+  // Setext underline with trailing space behaves identically.
+  let setext_trailing_space = "- a\n  - \n    - a\n    > ~~~\n  > *abc*\n  > ~~~\n"
+  assert_eq(
+    parse(setext_trailing_space, source_id~).html(),
+    parse(setext_source, source_id~).html(),
+  )
+  // Incremental parity: turning `- a` into `-  ` (empty item) changes `  -`
+  // from a Setext underline into a nested empty list item.
+  let no_setext_source = "-  \n  -\n    - a\n    > ~~~\n  > *abc*\n  > ~~~\n"
+  let _ = assert_test_edit_matches_full_parse(
+    source_id,
+    "clearing list paragraph text turns following hyphen into nested list",
+    setext_source,
+    { start: 2, old_len: 1, new_len: 1, },
+    no_setext_source,
+    @cst.language,
+  )
+}

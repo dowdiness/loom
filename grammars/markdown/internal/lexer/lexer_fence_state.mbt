@@ -40,25 +40,44 @@ fn find_owned_list_indent(
 }
 
 ///|
+/// Whether a standalone `-` (with optional trailing spaces) at `marker_indent`
+/// acts as a Setext heading underline for the innermost open paragraph in
+/// `prev_list_indents` (CommonMark 4.3: cannot be lazy, must sit within 0..3
+/// columns of the owning item's content column).
+fn is_setext_underline_for_prev(
+  prev_list_indents : ReadOnlyArray[ListIndent],
+  marker_indent : Int32,
+) -> Bool {
+  if prev_list_indents.is_empty() {
+    return false
+  }
+  let last = prev_list_indents[prev_list_indents.length() - 1]
+  last.state is OpenParagraph &&
+  last.required <= marker_indent &&
+  marker_indent < last.required + 4
+}
+
+///|
 /// On a blank line, empty list items close (CommonMark 5.2: a list item can
-/// begin with at most one blank line), while non-empty list items persist.
+/// begin with at most one blank line), while non-empty list items persist and
+/// close any open paragraph (`OpenParagraph` -> `Block`).
 fn filter_list_indents_for_blank(
   list_indents : ReadOnlyArray[ListIndent],
 ) -> ReadOnlyArray[ListIndent] {
-  let mut has_empty = false
+  let mut unchanged = true
   for entry in list_indents {
-    if entry.is_empty {
-      has_empty = true
+    if !(entry.state is Block) {
+      unchanged = false
       break
     }
   }
-  if !has_empty {
+  if unchanged {
     return list_indents
   }
   let kept : Array[ListIndent] = []
   for entry in list_indents {
-    if !entry.is_empty {
-      kept.push(entry)
+    if !(entry.state is Empty) {
+      kept.push({ required: entry.required, state: Block, })
     }
   }
   if kept.is_empty() {
@@ -70,43 +89,59 @@ fn filter_list_indents_for_blank(
 
 ///|
 /// On a non-blank line with leading `indent`, any list item with
-/// `required <= indent` receives content (so `is_empty` becomes `false`).
-/// Deeper list items survive only as lazy paragraph continuations when
-/// `allow_lazy` is true and the item is already non-empty.
+/// `required <= indent` receives content; deeper items survive only as lazy
+/// paragraph continuations when `is_paragraph` is true and the item already
+/// has an `OpenParagraph`. Only the innermost surviving item enters/stays in
+/// `OpenParagraph` when `is_paragraph` is true; outer items become `Block`.
 fn filter_list_indents_for_content(
   list_indents : ReadOnlyArray[ListIndent],
   indent : Int32,
-  allow_lazy~ : Bool,
+  is_paragraph~ : Bool,
 ) -> ReadOnlyArray[ListIndent] {
-  let mut unchanged = true
-  for entry in list_indents {
-    let keep_strict = entry.required <= indent
-    if keep_strict {
-      if entry.is_empty {
+  let mut last_kept = -1
+  let mut kept_count = 0
+  for i = 0; i < list_indents.length(); i = i + 1 {
+    let entry = list_indents[i]
+    if entry.required <= indent ||
+      (is_paragraph && entry.state is OpenParagraph) {
+      last_kept = i
+      kept_count += 1
+    }
+  }
+  if kept_count == 0 {
+    return empty_list_indents
+  }
+  if kept_count == list_indents.length() {
+    let mut unchanged = true
+    for i = 0; i < list_indents.length(); i = i + 1 {
+      let expected : ListItemState = if is_paragraph && i == last_kept {
+        OpenParagraph
+      } else {
+        Block
+      }
+      if list_indents[i].state != expected {
         unchanged = false
         break
       }
-    } else if !(allow_lazy && !entry.is_empty) {
-      unchanged = false
-      break
     }
-  }
-  if unchanged {
-    return list_indents
+    if unchanged {
+      return list_indents
+    }
   }
   let kept : Array[ListIndent] = []
-  for entry in list_indents {
-    if entry.required <= indent {
-      kept.push({ required: entry.required, is_empty: false, })
-    } else if allow_lazy && !entry.is_empty {
-      kept.push(entry)
+  for i = 0; i < list_indents.length(); i = i + 1 {
+    let entry = list_indents[i]
+    if entry.required <= indent ||
+      (is_paragraph && entry.state is OpenParagraph) {
+      let state : ListItemState = if is_paragraph && i == last_kept {
+        OpenParagraph
+      } else {
+        Block
+      }
+      kept.push({ required: entry.required, state, })
     }
   }
-  if kept.is_empty() {
-    empty_list_indents
-  } else {
-    ReadOnlyArray::from_array(kept)
-  }
+  ReadOnlyArray::from_array(kept)
 }
 
 ///|
@@ -151,7 +186,7 @@ fn prune_outer_levels_for_raw_line(
       filter_list_indents_for_content(
         prev_level.list_indents,
         indent,
-        allow_lazy=false,
+        is_paragraph=false,
       )
     }
     let can_descend = !at_eol &&
@@ -219,6 +254,9 @@ priv struct LineListTracker {
   mut indent_at_depth : Int32
   mut any_list_on_line : Bool
   mut has_pending_list : Bool
+  mut first_marker_at_depth : Bool
+  mut pending_is_hyphen : Bool
+  mut pending_marker_indent : Int32
   mut pending_marker_end_col : Int32
   mut owned_indent : Int32
   mut quote_indents : Array[Int32]?
@@ -238,6 +276,9 @@ fn LineListTracker::LineListTracker(
     indent_at_depth: 0,
     any_list_on_line: false,
     has_pending_list: false,
+    first_marker_at_depth: false,
+    pending_is_hyphen: false,
+    pending_marker_indent: 0,
     pending_marker_end_col: 0,
     owned_indent: 0,
     quote_indents: None,
@@ -251,25 +292,38 @@ fn LineListTracker::start_list_marker(
   self : LineListTracker,
   marker_indent : Int32,
   marker_end_col : Int32,
+  is_hyphen~ : Bool = false,
 ) -> Unit {
-  let no_lists_yet = match self.depth_list_indents {
-    Some(arr) => arr.is_empty()
-    None => true
-  }
-  if no_lists_yet &&
-    marker_indent > 0 &&
-    self.matching_old &&
-    self.depth < self.prev_levels.length() {
-    for entry in self.prev_levels[self.depth].list_indents {
-      if entry.required <= marker_indent {
-        let kept : ListIndent = { required: entry.required, is_empty: false, }
-        match self.depth_list_indents {
-          Some(arr) => arr.push(kept)
-          None => self.depth_list_indents = Some([kept])
+  match self.depth_list_indents {
+    Some(arr) if !arr.is_empty() => {
+      // A nested list marker on the same line closes any open paragraph on
+      // outer markers at this depth.
+      self.first_marker_at_depth = false
+      for i = 0; i < arr.length(); i = i + 1 {
+        if arr[i].state is OpenParagraph {
+          arr[i] = { required: arr[i].required, state: Block, }
+        }
+      }
+    }
+    _ => {
+      self.first_marker_at_depth = true
+      if marker_indent > 0 &&
+        self.matching_old &&
+        self.depth < self.prev_levels.length() {
+        for entry in self.prev_levels[self.depth].list_indents {
+          if entry.required <= marker_indent {
+            let kept : ListIndent = { required: entry.required, state: Block, }
+            match self.depth_list_indents {
+              Some(arr) => arr.push(kept)
+              None => self.depth_list_indents = Some([kept])
+            }
+          }
         }
       }
     }
   }
+  self.pending_is_hyphen = is_hyphen
+  self.pending_marker_indent = marker_indent
   self.pending_marker_end_col = marker_end_col
   self.has_pending_list = true
 }
@@ -284,6 +338,22 @@ fn LineListTracker::finalize_pending_list(
   if !self.has_pending_list {
     return
   }
+  self.has_pending_list = false
+  if at_eol &&
+    self.pending_is_hyphen &&
+    self.first_marker_at_depth &&
+    self.matching_old &&
+    self.depth < self.prev_levels.length() &&
+    is_setext_underline_for_prev(
+      self.prev_levels[self.depth].list_indents,
+      self.pending_marker_indent,
+    ) {
+    // Standalone `-` inside an open paragraph's indentation band is a Setext
+    // heading underline, not a nested list item. Inherited outer items are
+    // already stored as `Block` in `depth_list_indents`.
+    self.owned_indent = 0
+    return
+  }
   let content_indent = if at_eol {
     self.pending_marker_end_col + 1
   } else {
@@ -295,14 +365,20 @@ fn LineListTracker::finalize_pending_list(
     }
   }
   let required = content_indent - quote_content_col
-  let entry : ListIndent = { required, is_empty: at_eol, }
+  let entry : ListIndent = {
+    required,
+    state: if at_eol {
+      Empty
+    } else {
+      OpenParagraph
+    },
+  }
   match self.depth_list_indents {
     Some(arr) => arr.push(entry)
     None => self.depth_list_indents = Some([entry])
   }
   self.owned_indent = required
   self.any_list_on_line = true
-  self.has_pending_list = false
 }
 
 ///|
@@ -324,6 +400,11 @@ fn LineListTracker::enter_quote(
   }
   let level_lists = match self.depth_list_indents {
     Some(arr) if !arr.is_empty() => {
+      for i = 0; i < arr.length(); i = i + 1 {
+        if arr[i].state is OpenParagraph {
+          arr[i] = { required: arr[i].required, state: Block, }
+        }
+      }
       let out = ReadOnlyArray::from_array(arr)
       arr.clear()
       out
@@ -335,7 +416,7 @@ fn LineListTracker::enter_quote(
         filter_list_indents_for_content(
           self.prev_levels[self.depth].list_indents,
           marker_indent,
-          allow_lazy=false,
+          is_paragraph=false,
         )
       } else {
         empty_list_indents
@@ -377,13 +458,22 @@ fn LineListTracker::quote_indents_array(
 fn LineListTracker::finalize_next_levels(
   self : LineListTracker,
   is_blank_at_depth : Bool,
-  allow_lazy~ : Bool = true,
+  is_paragraph~ : Bool = false,
 ) -> ReadOnlyArray[ListContextLevel] {
   if !self.any_list_on_line && self.prev_levels.is_empty() {
     return empty_list_levels
   }
   let last_list_indents = match self.depth_list_indents {
-    Some(arr) if !arr.is_empty() => ReadOnlyArray::from_array(arr)
+    Some(arr) if !arr.is_empty() => {
+      if !is_paragraph {
+        for i = 0; i < arr.length(); i = i + 1 {
+          if arr[i].state is OpenParagraph {
+            arr[i] = { required: arr[i].required, state: Block, }
+          }
+        }
+      }
+      ReadOnlyArray::from_array(arr)
+    }
     _ =>
       if self.matching_old && self.depth < self.prev_levels.length() {
         if is_blank_at_depth {
@@ -394,7 +484,7 @@ fn LineListTracker::finalize_next_levels(
           filter_list_indents_for_content(
             self.prev_levels[self.depth].list_indents,
             self.indent_at_depth,
-            allow_lazy~,
+            is_paragraph~,
           )
         } else {
           empty_list_indents
@@ -414,8 +504,7 @@ fn LineListTracker::finalize_next_levels(
     None =>
       if last_list_indents.is_empty() {
         empty_list_levels
-      } else if !self.any_list_on_line &&
-        self.prev_levels.length() == 1 &&
+      } else if self.prev_levels.length() == 1 &&
         last_list_indents == self.prev_levels[0].list_indents {
         self.prev_levels
       } else {

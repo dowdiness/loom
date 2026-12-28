@@ -1,12 +1,26 @@
 ///|
 #derive(Eq)
+priv enum ListItemState {
+  /// Marker seen with no content yet: closes on blank line, cannot
+  /// lazy-continue, and cannot be underlined by a Setext `-` underline.
+  Empty
+  /// Currently has an open paragraph: persists across blank lines (transitioning
+  /// to `Block`), allows lazy paragraph continuation, and a standalone `-`
+  /// inside its `[required, required + 3]` band acts as a Setext underline.
+  OpenParagraph
+  /// Has non-empty content without an open paragraph (after blank line,
+  /// heading, Setext underline, thematic break, code fence, HTML block, or
+  /// nested container): persists across blank lines, cannot lazy-continue.
+  Block
+}
+
+///|
+#derive(Eq)
 priv struct ListIndent {
   /// Required indentation column (relative to the enclosing quote's content
   /// column) for a subsequent line to belong to this list item.
   required : Int32
-  /// Whether this list item has not yet seen any non-blank content. An empty
-  /// list item cannot continue across a blank line (CommonMark 5.2).
-  is_empty : Bool
+  state : ListItemState
 }
 
 ///|
