@@ -194,7 +194,7 @@ pub fn replace_source(session : JsonEditorSession, source : String) -> Unit {
 pub fn export_tree(session : JsonEditorSession) -> FixedArray[Int32] {
   let _ = unwrap_or_abort(() => {
     session.spec.export_flat_tree_into(
-      session.snapshot.syntax,
+      session.snapshot.syntax.cst_node(),
       session.flat_buf,
     )
   })
@@ -204,7 +204,7 @@ pub fn export_tree(session : JsonEditorSession) -> FixedArray[Int32] {
 ///|
 #export_name("tree_length")
 pub fn tree_length(session : JsonEditorSession) -> Int32 {
-  session.snapshot.syntax.end()
+  session.snapshot.syntax.cst_node().text_len()
 }
 
 ///|

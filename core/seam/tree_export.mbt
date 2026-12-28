@@ -21,7 +21,7 @@ pub(all) suberror TreeExportSpecError {
 }
 
 ///|
-/// Errors raised when exporting a `SyntaxNode` to a `FlatTree`.
+/// Errors raised when exporting a `CstNode` to a `FlatTree`.
 #derive(Eq, @debug.Debug)
 pub(all) suberror TreeExportError {
   UnmappedRootKind(RawKind)
@@ -267,11 +267,11 @@ priv struct UnmappedFrame {
 }
 
 ///|
-/// Iteratively walk `syntax` directly and return all distinct `RawKind`s
+/// Iteratively walk `cst` directly and return all distinct `RawKind`s
 /// encountered that are neither mapped nor listed in `skip`.
 pub fn TreeExportSpec::unmapped_kinds(
   self : TreeExportSpec,
-  syntax : SyntaxNode,
+  cst : CstNode,
 ) -> Array[RawKind] {
   let missing : Array[RawKind] = []
   let seen : Map[RawKind, Unit] = Map([])
@@ -284,10 +284,8 @@ pub fn TreeExportSpec::unmapped_kinds(
       missing.push(raw)
     }
   }
-  check_kind(syntax.cst.kind)
-  let stack : Array[UnmappedFrame] = [
-    { children: syntax.cst.children, index: 0, },
-  ]
+  check_kind(cst.kind)
+  let stack : Array[UnmappedFrame] = [{ children: cst.children, index: 0, }]
   while !stack.is_empty() {
     let top_idx = stack.length() - 1
     let frame = stack[top_idx]
@@ -326,7 +324,6 @@ priv struct ExportFrame {
 fn walk_unbounded(
   spec : TreeExportSpec,
   root : CstNode,
-  root_offset : Int32,
   out : Array[Int32],
 ) -> Unit {
   if root.children.is_empty() {
@@ -335,9 +332,9 @@ fn walk_unbounded(
   let stack : Array[ExportFrame] = []
   let mut children = root.children
   let mut index : Int32 = 0
-  let mut pos = root_offset
-  let mut node_start = root_offset
-  let mut node_end = root_offset + root.text_len
+  let mut pos : Int32 = 0
+  let mut node_start : Int32 = 0
+  let mut node_end = root.text_len
   let mut out_start = out.length()
   let mut node_id : Int32 = 0
   for ;; {
@@ -420,13 +417,11 @@ fn walk_unbounded(
 fn walk_range(
   spec : TreeExportSpec,
   root : CstNode,
-  root_offset : Int32,
   start : Int32?,
   end : Int32?,
   out : Array[Int32],
 ) -> Unit {
-  let (root_idx, root_pos) = match
-    first_child_in_range(root, root_offset, start) {
+  let (root_idx, root_pos) = match first_child_in_range(root, 0, start) {
     Some(pair) => pair
     None => return
   }
@@ -434,8 +429,8 @@ fn walk_range(
   let mut children = root.children
   let mut index = root_idx
   let mut pos = root_pos
-  let mut node_start = root_offset
-  let mut node_end = root_offset + root.text_len
+  let mut node_start : Int32 = 0
+  let mut node_end = root.text_len
   let mut out_start = out.length()
   let mut node_id : Int32 = 0
   for ;; {
@@ -530,53 +525,60 @@ fn walk_range(
 }
 
 ///|
-/// Export `syntax` into a caller-owned reusable `out` buffer in postfix
-/// 4-tuple format (`[type_id, start, end, size]`), clearing `out` first.
+/// Export `cst` into a caller-owned reusable `out` buffer in 0-relative
+/// postfix 4-tuple format (`[type_id, start, end, size]`), clearing `out`
+/// first. All emitted spans lie within `0..cst.text_len`, and the returned
+/// `FlatTreeMeta.length` equals `cst.text_len`.
 ///
-/// Walks the underlying `CstNode` iteratively with an explicit `#valtype`
-/// stack (stack-safe on arbitrarily deep CSTs, zero intermediate `SyntaxNode`
-/// allocations). When `start` or `end` is provided, subtrees outside
-/// `[start, end)` are pruned via `CstNode::child_reaching`.
+/// Walks `cst` iteratively with an explicit `#valtype` stack (stack-safe on
+/// arbitrarily deep CSTs, zero intermediate `SyntaxNode` allocations). When
+/// `start` or `end` is provided, bounds are interpreted in `cst`'s 0-relative
+/// local coordinates (`0..cst.text_len`); out-of-bounds or partial-overlap
+/// ranges are clamped naturally, empty/inverted/disjoint ranges return in O(1)
+/// with an empty buffer, and subtrees outside `[start, end)` are pruned via
+/// `CstNode::child_reaching`.
 ///
-/// Raises `TreeExportError::UnmappedRootKind` if `syntax.kind()` is not mapped
+/// Raises `TreeExportError::UnmappedRootKind` if `cst.kind` is not mapped
 /// by this spec (leaving `out` untouched).
 pub fn TreeExportSpec::export_flat_tree_into(
   self : TreeExportSpec,
-  syntax : SyntaxNode,
+  cst : CstNode,
   out : Array[Int32],
   start? : Int32,
   end? : Int32,
 ) -> FlatTreeMeta raise TreeExportError {
-  let top_id = self.lookup_entry(syntax.cst.kind)
+  let top_id = self.lookup_entry(cst.kind)
   if top_id <= 0 {
-    raise UnmappedRootKind(syntax.cst.kind)
+    raise UnmappedRootKind(cst.kind)
   }
   out.clear()
   match (start, end) {
-    (None, None) => walk_unbounded(self, syntax.cst, syntax.offset, out)
+    (None, None) => walk_unbounded(self, cst, out)
     _ =>
-      if !is_empty_range(start, end) &&
-        may_contain_range(syntax.cst, syntax.offset, start, end) {
-        walk_range(self, syntax.cst, syntax.offset, start, end, out)
+      if !is_empty_range(start, end) && may_contain_range(cst, 0, start, end) {
+        walk_range(self, cst, start, end, out)
       }
   }
-  { top_id, length: syntax.end(), }
+  { top_id, length: cst.text_len, }
 }
 
 ///|
-/// Export `syntax` to an immutable `FlatTree` ready for `@lezer/common`'s
-/// `Tree.build({ buffer, nodeSet, topID, length })`.
+/// Export `cst` to an immutable 0-relative `FlatTree` ready for
+/// `@lezer/common`'s `Tree.build({ buffer, nodeSet, topID, length })`.
 ///
-/// Raises `TreeExportError::UnmappedRootKind` if `syntax.kind()` is not mapped
+/// Optional `start` and `end` bounds are interpreted in `cst`'s 0-relative
+/// local coordinates (`0..cst.text_len`), matching `export_flat_tree_into`.
+///
+/// Raises `TreeExportError::UnmappedRootKind` if `cst.kind` is not mapped
 /// by this spec.
 pub fn TreeExportSpec::export_flat_tree(
   self : TreeExportSpec,
-  syntax : SyntaxNode,
+  cst : CstNode,
   start? : Int32,
   end? : Int32,
 ) -> FlatTree raise TreeExportError {
   let out : Array[Int32] = []
-  let meta = self.export_flat_tree_into(syntax, out, start?, end?)
+  let meta = self.export_flat_tree_into(cst, out, start?, end?)
   let buffer = FixedArray::from_array(out)
   { top_id: meta.top_id, length: meta.length, buffer, }
 }

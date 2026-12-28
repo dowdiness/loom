@@ -331,11 +331,11 @@ pub fn SyntaxNode::tight_span(self : SyntaxNode) -> (Int32, Int32) {
 }
 
 ///|
-/// Returns the underlying `CstNode`.
+/// Returns the underlying position-independent green `CstNode`.
 ///
-/// **Advanced use only.** Use this when you need to pass the raw
-/// `CstNode` to infrastructure that requires it (e.g. reuse cursors).
-/// Prefer the SyntaxNode API for all navigation and position queries.
+/// Use this when calling green-tree infrastructure that operates in
+/// node-local `0..self.text_len()` coordinates (such as `TreeExportSpec`,
+/// `CstFold`, and `ReuseCursor`).
 pub fn SyntaxNode::cst_node(self : SyntaxNode) -> CstNode {
   self.cst
 }

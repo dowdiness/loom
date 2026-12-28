@@ -269,13 +269,13 @@ pub fn[K : ToRawKind] TreeBuilder::token(Self, K, StringView) -> Unit
 
 type TreeExportSpec
 pub fn[K : ToRawKind + Show] TreeExportSpec::TreeExportSpec(kinds~ : ArrayView[K], top~ : K, policy? : SyntaxPolicy, skip? : ArrayView[K], brackets? : ArrayView[(K, K)]) -> Self raise TreeExportSpecError
-pub fn TreeExportSpec::export_flat_tree(Self, SyntaxNode, start? : Int32, end? : Int32) -> FlatTree raise TreeExportError
-pub fn TreeExportSpec::export_flat_tree_into(Self, SyntaxNode, Array[Int32], start? : Int32, end? : Int32) -> FlatTreeMeta raise TreeExportError
+pub fn TreeExportSpec::export_flat_tree(Self, CstNode, start? : Int32, end? : Int32) -> FlatTree raise TreeExportError
+pub fn TreeExportSpec::export_flat_tree_into(Self, CstNode, Array[Int32], start? : Int32, end? : Int32) -> FlatTreeMeta raise TreeExportError
 pub fn TreeExportSpec::node_count(Self) -> Int32
 pub fn TreeExportSpec::node_id(Self, RawKind) -> Int32?
 pub fn TreeExportSpec::to_json(Self) -> @json.Json
 pub fn TreeExportSpec::top_id(Self) -> Int32
-pub fn TreeExportSpec::unmapped_kinds(Self, SyntaxNode) -> Array[RawKind]
+pub fn TreeExportSpec::unmapped_kinds(Self, CstNode) -> Array[RawKind]
 
 #derive(Eq, @debug.Debug)
 pub(all) enum WalkControl {

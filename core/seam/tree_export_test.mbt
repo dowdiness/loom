@@ -289,10 +289,9 @@ test "TreeExportSpec exports postfix 4-tuples, brackets by name, and explicit sk
     [@seam.CstElement::Node(obj)][:],
     policy~,
   )
-  let syntax = @seam.SyntaxNode(root)
-  assert_eq(spec.unmapped_kinds(syntax), [])
+  assert_eq(spec.unmapped_kinds(root), [])
 
-  let flat = try! spec.export_flat_tree(syntax)
+  let flat = try! spec.export_flat_tree(root)
   assert_eq(flat.top_id, spec.top_id())
   assert_eq(flat.length, 4)
   assert_valid_flat_tree(flat, spec.node_count())
@@ -312,7 +311,7 @@ test "TreeExportSpec exports postfix 4-tuples, brackets by name, and explicit sk
 
   // Reusable buffer path matches export_flat_tree exactly.
   let reusable : Array[Int32] = [999, 888]
-  let meta = try! spec.export_flat_tree_into(syntax, reusable)
+  let meta = try! spec.export_flat_tree_into(root, reusable)
   assert_eq(meta.top_id, flat.top_id)
   assert_eq(meta.length, flat.length)
   assert_eq(FixedArray::from_array(reusable), flat.buffer)
@@ -327,10 +326,9 @@ test "TreeExportSpec rejects unmapped root without mutating output buffer" {
     policy~,
   )
   let other_root = try! @seam.CstNode(ExportTestKind::Object, [][:], policy~)
-  let syntax = @seam.SyntaxNode(other_root)
   let buf : Array[Int32] = [42]
   let res : Result[@seam.FlatTreeMeta, @seam.TreeExportError] = Ok(
-    spec.export_flat_tree_into(syntax, buf),
+    spec.export_flat_tree_into(other_root, buf),
   ) catch {
     e => Err(e)
   }
@@ -382,10 +380,8 @@ test "TreeExportSpec range pruning and zero-width node handling" {
     ][:],
     policy~,
   )
-  let syntax = @seam.SyntaxNode(root)
-
   // Range [3, 6) skips obj1, includes zero-width ErrorNode at 3 and obj2 at [3, 6)
-  let sliced = try! spec.export_flat_tree(syntax, start=3, end=6)
+  let sliced = try! spec.export_flat_tree(root, start=3, end=6)
   assert_valid_flat_tree(sliced, spec.node_count())
   let err_id = spec.node_id(@seam.RawKind(6)).unwrap()
   let lbrace_id = spec.node_id(@seam.RawKind(2)).unwrap()
@@ -401,7 +397,7 @@ test "TreeExportSpec range pruning and zero-width node handling" {
   )
 
   // Empty range yields empty buffer
-  let empty = try! spec.export_flat_tree(syntax, start=3, end=3)
+  let empty = try! spec.export_flat_tree(root, start=3, end=3)
   assert_eq(empty.buffer.length(), 0)
 }
 
@@ -427,13 +423,12 @@ test "TreeExportSpec::unmapped_kinds reports only genuinely unmapped kinds" {
     ][:],
     policy~,
   )
-  let syntax = @seam.SyntaxNode(root)
   // Whitespace is explicitly skipped; Key and ErrorNode are genuinely unmapped.
-  assert_eq(spec.unmapped_kinds(syntax), [@seam.RawKind(4), @seam.RawKind(6)])
+  assert_eq(spec.unmapped_kinds(root), [@seam.RawKind(4), @seam.RawKind(6)])
 }
 
 ///|
-fn deep_export_fixture() -> (@seam.TreeExportSpec, @seam.SyntaxNode) {
+fn deep_export_fixture() -> (@seam.TreeExportSpec, @seam.CstNode) {
   let spec = try! @seam.TreeExportSpec(
     kinds=[ExportTestKind::Root, ExportTestKind::Object, ExportTestKind::Key][:],
     top=ExportTestKind::Root,
@@ -455,7 +450,7 @@ fn deep_export_fixture() -> (@seam.TreeExportSpec, @seam.SyntaxNode) {
       @seam.CstElement::Token(@seam.CstToken(ExportTestKind::Key, "b")),
     ][:],
   )
-  (spec, @seam.SyntaxNode(root))
+  (spec, root)
 }
 
 ///|
@@ -471,4 +466,149 @@ test "TreeExportSpec handles depth-10000 trees without stack overflow" {
   let sliced = try! spec.export_flat_tree(root, start=1, end=2)
   assert_eq(sliced.buffer.length(), 4)
   assert_valid_flat_tree(sliced, spec.node_count())
+}
+
+///|
+test "TreeExportSpec clamps partial-overlap, out-of-bounds, disjoint, and inverted ranges" {
+  let policy = test_policy()
+  let spec = try! @seam.TreeExportSpec(
+    kinds=[
+        ExportTestKind::Root,
+        ExportTestKind::Object,
+        ExportTestKind::LBrace,
+        ExportTestKind::RBrace,
+        ExportTestKind::Key,
+        ExportTestKind::ErrorNode,
+      ][:],
+    top=ExportTestKind::Root,
+    policy~,
+  )
+  // Object("{a}") at [0, 3), Object("{b}") at [3, 6), trailing zero-width ErrorNode at [6, 6)
+  let obj1 = try! @seam.CstNode(
+    ExportTestKind::Object,
+    [
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::LBrace, "{")),
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::Key, "a")),
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::RBrace, "}")),
+    ][:],
+    policy~,
+  )
+  let obj2 = try! @seam.CstNode(
+    ExportTestKind::Object,
+    [
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::LBrace, "{")),
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::Key, "b")),
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::RBrace, "}")),
+    ][:],
+    policy~,
+  )
+  let trailing_zw = try! @seam.CstNode(
+    ExportTestKind::ErrorNode,
+    [][:],
+    policy~,
+  )
+  let root = try! @seam.CstNode(
+    ExportTestKind::Root,
+    [
+      @seam.CstElement::Node(obj1),
+      @seam.CstElement::Node(obj2),
+      @seam.CstElement::Node(trailing_zw),
+    ][:],
+    policy~,
+  )
+  let full = try! spec.export_flat_tree(root)
+
+  // Negative start + past-end clamps to full tree
+  let wide = try! spec.export_flat_tree(root, start=-10, end=100)
+  assert_eq(wide, full)
+
+  // Left partial overlap [-5, 2) matches [0, 2)
+  let left_clamped = try! spec.export_flat_tree(root, start=-5, end=2)
+  let left_exact = try! spec.export_flat_tree(root, start=0, end=2)
+  assert_eq(left_clamped, left_exact)
+  assert_valid_flat_tree(left_clamped, spec.node_count())
+
+  // Right partial overlap [4, 99) includes obj2 + trailing zero-width node at 6
+  let right_clamped = try! spec.export_flat_tree(root, start=4, end=99)
+  assert_valid_flat_tree(right_clamped, spec.node_count())
+  let err_id = spec.node_id(@seam.RawKind(6)).unwrap()
+  assert_eq(right_clamped.buffer[right_clamped.buffer.length() - 4], err_id)
+
+  // Disjoint before, disjoint after, zero-end, and inverted ranges yield empty buffer
+  for pair in [(-10, -2), (-5, 0), (10, 20), (5, 2), (0, 0)] {
+    let (s, e) = pair
+    let empty = try! spec.export_flat_tree(root, start=s, end=e)
+    assert_eq(empty.length, 6)
+    assert_eq(empty.buffer.length(), 0)
+  }
+  let end_zero = try! spec.export_flat_tree(root, end=0)
+  assert_eq(end_zero.buffer.length(), 0)
+
+  // Trailing zero-width node at end of root is still reachable with start=6, end=None
+  let tail = try! spec.export_flat_tree(root, start=6)
+  assert_eq(tail.buffer, FixedArray::from_array([err_id, 6, 6, 4]))
+}
+
+///|
+test "TreeExportSpec exports non-root subtree in 0-relative coordinates" {
+  let policy = test_policy()
+  let obj_spec = try! @seam.TreeExportSpec(
+    kinds=[
+        ExportTestKind::Object,
+        ExportTestKind::LBrace,
+        ExportTestKind::RBrace,
+        ExportTestKind::Key,
+      ][:],
+    top=ExportTestKind::Object,
+    policy~,
+  )
+  let obj1 = try! @seam.CstNode(
+    ExportTestKind::Object,
+    [
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::LBrace, "{")),
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::Key, "a")),
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::RBrace, "}")),
+    ][:],
+    policy~,
+  )
+  let obj2 = try! @seam.CstNode(
+    ExportTestKind::Object,
+    [
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::LBrace, "{")),
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::Key, "bc")),
+      @seam.CstElement::Token(@seam.CstToken(ExportTestKind::RBrace, "}")),
+    ][:],
+    policy~,
+  )
+  let root = try! @seam.CstNode(
+    ExportTestKind::Root,
+    [@seam.CstElement::Node(obj1), @seam.CstElement::Node(obj2)][:],
+    policy~,
+  )
+  let syntax_root = @seam.SyntaxNode(root)
+  let child2 = syntax_root.children().collect()[1] // host span [3, 7), text_len == 4
+  assert_eq(child2.start(), 3)
+  assert_eq(child2.end(), 7)
+
+  // Exporting child2.cst_node() produces 0-relative spans in 0..4, never host 3..7
+  let flat = try! obj_spec.export_flat_tree(child2.cst_node())
+  assert_eq(flat.length, 4)
+  assert_valid_flat_tree(flat, obj_spec.node_count())
+  let lbrace_id = obj_spec.node_id(@seam.RawKind(2)).unwrap()
+  let key_id = obj_spec.node_id(@seam.RawKind(4)).unwrap()
+  let rbrace_id = obj_spec.node_id(@seam.RawKind(3)).unwrap()
+  assert_eq(
+    flat.buffer,
+    FixedArray::from_array([
+      lbrace_id, 0, 1, 4, key_id, 1, 3, 4, rbrace_id, 3, 4, 4,
+    ]),
+  )
+
+  // Local range [1, 3) selects only Key("bc")
+  let viewport_flat = try! obj_spec.export_flat_tree(
+    child2.cst_node(),
+    start=1,
+    end=3,
+  )
+  assert_eq(viewport_flat.buffer, FixedArray::from_array([key_id, 1, 3, 4]))
 }
