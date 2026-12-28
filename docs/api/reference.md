@@ -227,7 +227,7 @@ See [choosing-a-parser.md](choosing-a-parser.md) and [loom-api-specification.md]
 
 Each grammar integrates via a single `@loom.Language[T, K]` value bundling:
 
-- A `@loom.Lexer[T]` (`Lexer::Stateless`, `Lexer::Stateful` over `@loom.LexCursor`, or `Lexer::Batch` during transition).
+- A `@loom.Lexer[T]` (`Lexer::stateless`, `Lexer::stateful`, or `Lexer::chunked` over `@loom.LexCursor`, or `Lexer::whole_source`).
 - A recursive-descent parse function over `@loom.SyntaxContext[T, K, S, N]` (with default `token_kind` emission, uniform `kind?` / `immediately?`, and `wrap()` boundary validation).
 - Kind/policy metadata via `TokenKinds`, `SyntaxKinds`, and `@seam.SyntaxPolicy`.
 

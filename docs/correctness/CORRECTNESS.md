@@ -65,7 +65,7 @@ always parsed from the new source.
 
 For incremental lexing, `LexCursor` tracks read extents per token (including
 sparse `extra_lookaheads`) with `prefix_max_read_end` enabling `O(log k)` rewind
-when edits invalidate prior lookahead. `StatefulLexer::chunked` uses the same
+when edits invalidate prior lookahead. `Lexer::chunked` uses the same
 `LexCursor` contract so stateful grammars cannot silently reuse stale tokens.
 
 ### 3) Incremental Lexer Oracle
