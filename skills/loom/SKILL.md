@@ -164,7 +164,7 @@ Canonical references: `grammars/lambda/typed_parser.mbt` and
 
 For tests or helpers that just need to parse a string and walk the tree once, a
 throwaway `@loom.Language::parse_once` is idiomatic — you
-don't have to construct an `ImperativeParser` manually.
+don't have to construct a reactive parser manually.
 
 ```moonbit
 test "extract callers from snippet" {
@@ -254,7 +254,7 @@ location from ordering or message text.
 
 | Mistake | Symptom | Fix |
 |---------|---------|-----|
-| `@incremental.ImperativeParser::new` inside `scope.derived(fn() { ... })` / `scope.memo(...)` | Every recompute does a full parse; "incremental" is theatre | Hoist the parser out, expose `parser.syntax_tree()`, use `.get_or_abort()` inside the Derived |
+| `@loom.Parser(...)` inside `scope.derived(fn() { ... })` / `scope.memo(...)` | Every recompute does a full parse; "incremental" is theatre | Hoist the parser out, expose `parser.syntax_tree()`, use `.get_or_abort()` inside the Derived |
 | Building a new `Runtime` for a downstream pipeline rooted on a parser | Two disconnected graphs; gc/batch don't reach the parser's interior cells | Use `parser.runtime()` to share |
 | Reading parser views with `rt.read(...)` inside a Derived body | One-shot observer overhead and wrong read semantics | Use `.get_or_abort()` inside tracked closures |
 | Storing a downstream Derived without a persistent Watch/Observer | `Runtime::gc()` can sweep the chain | Store a `Scope` and `Watch`; dispose the scope explicitly |

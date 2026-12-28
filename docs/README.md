@@ -35,8 +35,8 @@ Framework-level:
 - [../libs/diagnostic/text_change/README.mbt.md](../libs/diagnostic/text_change/README.mbt.md) — opt-in adapter converting `DiagnosticFix` to `ChangeSet` and remapping ranges, spans, and diagnostic labels across edits
 - [api/choosing-a-parser.md](api/choosing-a-parser.md) — choosing between `Language::parse_once`, `@loom.Parser`, and `@loom_reactive.Parser`
 - [api/loom-api-specification.md](api/loom-api-specification.md) — MoonBit 1.0 `loom` API specification
-- [api/api-contract.md](api/api-contract.md) — `Parser[Ast]` API contract and stability guarantees
-- [api/imperative-api-contract.md](api/imperative-api-contract.md) — `ImperativeParser` API contract
+- [api/api-contract.md](api/api-contract.md) — `@loom_reactive.Parser` API contract and stability guarantees
+- [api/imperative-api-contract.md](api/imperative-api-contract.md) — `@loom.Parser` (non-reactive incremental engine) API contract
 - [api/projection-guide.md](api/projection-guide.md) — CST → private IR → semantic model projection guide, including direct CST shape validation
 - [api/cst-traversal-idioms.md](api/cst-traversal-idioms.md) — the three CST traversal idioms (`SyntaxNode` direct queries / `CstFold` / position-independent `CstElement` combinators) and when to use which
 - [api/authoring-only-integration.md](api/authoring-only-integration.md) — keep Loom-backed editor diagnostics/projections behind an authoring facade without leaking into runtime packages

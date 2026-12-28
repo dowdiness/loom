@@ -24,7 +24,7 @@ claiming success from one absolute run.
 
 ## Stage attribution
 
-`examples/markdown/performance_envelope_benchmark_test.mbt` and its white-box
+`grammars/markdown/performance_envelope_benchmark_test.mbt` and its white-box
 companion divide `paragraph-v1` into these operations:
 
 1. `tokenize`: source to flat `TokenInfo` values.

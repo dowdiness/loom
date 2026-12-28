@@ -44,7 +44,7 @@ test "grammar example: imperative parser" {
 }
 
 ///|
-test "grammar example: reactive parser + set_source" {
+test "grammar example: reactive parser + replace_source" {
   let source_id = @diagnostic.SourceId("lambda-readme-reactive")
   let parser = @loom_reactive.Parser(
     "1 + 2",

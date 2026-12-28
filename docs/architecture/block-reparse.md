@@ -177,7 +177,7 @@ BlockReparseSpec::new(
 
 ### Integration Point
 
-Block reparse is a **pre-check** before the existing incremental parse. In `ImperativeParser::edit()`:
+Block reparse is a **pre-check** before the existing incremental parse (in `@loom.Parser::apply_changes`, formerly `ImperativeParser::edit`):
 
 ```
 Edit arrives

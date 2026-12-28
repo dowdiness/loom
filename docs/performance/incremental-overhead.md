@@ -157,7 +157,7 @@ Source: [`crates/syntax/src/parsing/reparsing.rs`](https://github.com/rust-lang/
 ### What this means for loom
 
 Loom's current approach (eg-walker style per-node reuse) has O(total_reused_nodes) overhead because:
-- `ParserContext::node()` calls `try_reuse` for every grammar node
+- `SyntaxContext::node()` (formerly `ParserContext::node()`) calls `try_reuse` for every grammar node
 - `emit_reused` walks each reused subtree (position advance, diagnostic replay)
 - `build_tree_fully_interned` walks each reused subtree again (`re_intern_subtree`)
 

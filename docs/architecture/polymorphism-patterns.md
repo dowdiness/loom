@@ -83,23 +83,9 @@ let parser = @loom.Parser(source, @lambda.lambda_language, source_id~)
 let reactive = @loom_reactive.Parser(source, @lambda.lambda_language, source_id~)
 ```
 
-**Escape hatch — `ImperativeLanguage[Ast]` / `Language[Ast]`:**
-
-```moonbit
-// src/incremental/incremental_language.mbt
-pub struct ImperativeLanguage[Ast] {
-  priv full_parse        : (SourceId, String) -> (SyntaxNode, DiagnosticSet, Int)
-  priv incremental_parse : (SourceId, String, SyntaxNode, Edit) -> (SyntaxNode, DiagnosticSet, Int)
-  priv to_ast            : (@seam.SyntaxNode) -> Ast
-}
-```
-
-Construct these directly (via `Language::from_closures` / `ImperativeLanguage::new`)
-only when you need to customise TokenBuffer lifecycle or parse result
-construction beyond what the bridge factories provide.
-
-`ImperativeParser[Ast]` is fully generic — it stores `ImperativeLanguage[Ast]`
-without ever knowing what `T` or `K` are.
+`@loom.Parser` stores the erased parse/edit closures internally without ever
+exposing `T` or `K` to consumers. AST lowering is decoupled via `@loom.CstFold[Ast]`
+or direct `@seam.SyntaxNode` traversal.
 
 ---
 
@@ -219,9 +205,7 @@ without the concrete type leaking into the struct's signature?
 
 | Pattern | Location | What is abstracted |
 |---|---|---|
-| Generic `[T, K]` | `@loom.SyntaxContext` | token type + kind type |
-| Generic `[Ast]` | `@incremental.ImperativeParser` | AST output type |
+| Generic `[T, K, S, N]` | `@loom.SyntaxContext` | token type, kind type, state, reuse key |
+| Generic `[Ast]` | `@loom.CstFold[Ast]` | memoized AST output type |
 | Struct-of-closures | `@loom.Language[T, K]` + `@loom.Parser` | token/kind types erased by `@loom.Parser`; `Language` is the grammar-author API |
-| Struct-of-closures | `@incremental.ImperativeLanguage[Ast]` | token type (erased into closures) — used internally by `@loom`, escape hatch for custom wiring |
-| Struct-of-closures | `@loom.Language[T, K]` | grammar entry point + lexer + token predicates |
-| Defunctionalization | (not used — would break `@core` ↔ `@lambda` layering) | — |
+| Defunctionalization | (not used — would break `@loom` ↔ `@lambda` layering) | — |
