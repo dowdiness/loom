@@ -31,27 +31,6 @@ struct LexResult[T] {
 }
 
 ///|
-pub fn[T] LexResult::LexResult(
-  tokens : ArrayView[TokenInfo[T]],
-  diagnostics? : DiagnosticSet,
-) -> LexResult[T] {
-  let starts : Array[Int32] = Array(capacity=tokens.length())
-  let mut offset = 0
-  for info in tokens {
-    if info.len < 0 {
-      abort("LexResult: TokenInfo length must be non-negative")
-    }
-    starts.push(offset)
-    offset += info.len
-  }
-  {
-    tokens: ReadOnlyArray::makei(tokens.length(), i => tokens[i]),
-    starts: ReadOnlyArray::from_array(starts),
-    diagnostics: diagnostics.unwrap_or_else(DiagnosticSet::empty),
-  }
-}
-
-///|
 pub fn[T] LexResult::tokens(self : LexResult[T]) -> ReadOnlyArray[TokenInfo[T]] {
   self.tokens
 }
@@ -531,22 +510,25 @@ pub fn[T] LexEmitter::zero_token(self : LexEmitter[T], tok : T) -> Unit {
 }
 
 ///|
-/// Record a lexer diagnostic anchored to this session's `source_id` with
-/// `origin="lexer"`. Aborts if `[start, end)` is outside `[0, source.length()]`.
+/// Record a lexer diagnostic at `[self.pos + offset, self.pos + offset + len)`
+/// anchored to this session's `source_id` with `origin="lexer"`, without
+/// emitting a token or advancing `pos`. Aborts if the span is negative or
+/// extends past the end of the source.
 pub fn[T] LexEmitter::diagnostic(
   self : LexEmitter[T],
-  start~ : Int32,
-  end~ : Int32,
+  offset~ : Int32,
+  len~ : Int32,
   message~ : String,
   code? : @diagnostic.DiagnosticCode,
 ) -> Unit {
-  if start < 0 || end < start || end > self.total {
+  if offset < 0 || len < 0 || self.pos + offset + len > self.total {
     abort(
-      "LexEmitter::diagnostic range must satisfy 0 <= start <= end <= source length",
+      "LexEmitter::diagnostic span must be non-negative and within remaining source",
     )
   }
+  let start = self.pos + offset
   self.diags.push(
-    make_diagnostic(self.source_id, "lexer", start, end, message, code?),
+    make_diagnostic(self.source_id, "lexer", start, start + len, message, code?),
   )
 }
 
@@ -1285,11 +1267,17 @@ fn[T, M : Eq] ChunkedState::to_driver(
 fn[T] whole_source_driver(
   lex : (String, LexEmitter[T]) -> Unit,
 ) -> LexDriver[T] {
+  let run = (source : String, emitter : LexEmitter[T]) => {
+    lex(source, emitter)
+    if emitter.pos != emitter.total {
+      abort("Lexer::whole_source must emit tokens covering the entire source")
+    }
+  }
   {
     rewind_keep_count: _ => 0,
-    lex_full_body: (source, emitter) => lex(source, emitter),
+    lex_full_body: run,
     lex_incremental_body: (source, _keep_count, _prev_starts, _damage, emitter) => {
-      lex(source, emitter)
+      run(source, emitter)
       { converged_old_idx: None, hooks: None, }
     },
   }

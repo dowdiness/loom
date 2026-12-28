@@ -55,9 +55,11 @@ fn lex_moonbit_into(
   )
   for error in official.errors {
     let (start_pos, end_pos, err) = error
+    let start = start_pos.cnum
+    let end = end_pos.cnum
     emit.diagnostic(
-      start=start_pos.cnum,
-      end=end_pos.cnum,
+      offset=start,
+      len=if end >= start { end - start } else { 0 },
       message=Show::to_string(err),
       code=@diagnostic.DiagnosticCode("moonbitlang/lexer"),
     )

@@ -87,14 +87,14 @@ fn make_lookahead_test_ctx(
       }
     }
   ]
-  let lex = LexResult(tokens)
+  let starts = Array::makei(tokens.length(), i => i)
   SyntaxContext(
     @diagnostic.SourceId("lookahead-test"),
     source,
     {
-      tokens: lex.tokens[:],
-      starts: lex.starts[:],
-      diagnostics: lex.diagnostics,
+      tokens: tokens[:],
+      starts: starts[:],
+      diagnostics: DiagnosticSet::empty(),
     },
     (),
     64,

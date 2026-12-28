@@ -36,27 +36,63 @@ impl TokenKinds for AuditTok with fn error() {
 }
 
 ///|
-test "panic LexEmitter::diagnostic rejects negative start" {
+test "panic LexEmitter::diagnostic rejects negative offset" {
   let lexer : Lexer[AuditTok] = Lexer::whole_source(fn(_src, emit) {
-    emit.diagnostic(start=-1, end=0, message="bad start")
+    emit.diagnostic(offset=-1, len=0, message="bad offset")
   })
   ignore(lexer.lex("abc"))
 }
 
 ///|
-test "panic LexEmitter::diagnostic rejects end before start" {
+test "panic LexEmitter::diagnostic rejects negative len" {
   let lexer : Lexer[AuditTok] = Lexer::whole_source(fn(_src, emit) {
-    emit.diagnostic(start=2, end=1, message="inverted")
+    emit.diagnostic(offset=2, len=-1, message="bad len")
   })
   ignore(lexer.lex("abc"))
 }
 
 ///|
-test "panic LexEmitter::diagnostic rejects end past source length" {
+test "panic LexEmitter::diagnostic rejects span past remaining source" {
   let lexer : Lexer[AuditTok] = Lexer::whole_source(fn(_src, emit) {
-    emit.diagnostic(start=0, end=4, message="too long")
+    emit.token(Word, len=2)
+    emit.diagnostic(offset=0, len=2, message="past eof")
   })
   ignore(lexer.lex("abc"))
+}
+
+///|
+test "panic Lexer::whole_source rejects incomplete source coverage" {
+  let lexer : Lexer[AuditTok] = Lexer::whole_source(fn(_src, emit) {
+    emit.token(Word, len=2)
+  })
+  ignore(lexer.lex("abc"))
+}
+
+///|
+test "Lexer::chunked emits cursor-relative diagnostic via LexEmitter::diagnostic" {
+  let lexer : Lexer[AuditTok] = Lexer::chunked(
+    initial_mode=0,
+    step=fn(cur, mode, emit) {
+      if cur.at(0) == '!' {
+        emit.diagnostic(
+          offset=0,
+          len=1,
+          message="bang",
+          code=@diagnostic.DiagnosticCode("E_BANG"),
+        )
+      }
+      emit.token(Word, len=1)
+      mode
+    },
+    can_resume=fn(_) { true },
+  )
+  let res = lexer.lex("ab!c", source_id=@diagnostic.SourceId("chunk-diag"))
+  assert_eq(res.tokens().length(), 4)
+  assert_eq(res.diagnostics().length(), 1)
+  let diag = res.diagnostics().items()[0]
+  assert_eq(diag_start(diag), 2)
+  assert_eq(diag_end(diag), 3)
+  assert_eq(diag.code.unwrap().0, "E_BANG")
 }
 
 ///|
@@ -277,15 +313,15 @@ test "collect_prefix_diagnostics excludes point diagnostics at relex_start witho
 ///|
 test "Lexer::whole_source does not duplicate zero-length diagnostic at offset 0 on incremental edit" {
   let lexer : Lexer[AuditTok] = Lexer::whole_source(fn(src, emit) {
-    if src.length() > 0 {
-      emit.token(Word, len=src.length())
-    }
     emit.diagnostic(
-      start=0,
-      end=0,
+      offset=0,
+      len=0,
       message="at-zero",
       code=@diagnostic.DiagnosticCode("E0"),
     )
+    if src.length() > 0 {
+      emit.token(Word, len=src.length())
+    }
   })
   let session = lexer.open_session()
   let sid = @diagnostic.SourceId("ws-diag-zero")

@@ -85,7 +85,7 @@ pub fn LexCursor::starts_with(Self, String) -> Bool
 pub fn LexCursor::text(Self, Int32, Int32) -> String
 
 type LexEmitter[T]
-pub fn[T] LexEmitter::diagnostic(Self[T], start~ : Int32, end~ : Int32, message~ : String, code? : @diagnostic.DiagnosticCode) -> Unit
+pub fn[T] LexEmitter::diagnostic(Self[T], offset~ : Int32, len~ : Int32, message~ : String, code? : @diagnostic.DiagnosticCode) -> Unit
 pub fn[T : TokenKinds] LexEmitter::incomplete(Self[T], expected~ : String) -> Unit
 pub fn[T : TokenKinds] LexEmitter::invalid(Self[T], offset~ : Int32, len~ : Int32, message~ : String) -> Unit
 pub fn[T] LexEmitter::token(Self[T], T, len~ : Int32) -> Unit
@@ -93,7 +93,6 @@ pub fn[T] LexEmitter::zero_token(Self[T], T) -> Unit
 
 #derive(Eq, @debug.Debug)
 type LexResult[T]
-pub fn[T] LexResult::LexResult(ArrayView[TokenInfo[T]], diagnostics? : DiagnosticSet) -> Self[T]
 pub fn[T] LexResult::diagnostics(Self[T]) -> DiagnosticSet
 pub fn[T] LexResult::starts(Self[T]) -> ReadOnlyArray[Int32]
 pub fn[T] LexResult::tokens(Self[T]) -> ReadOnlyArray[TokenInfo[T]]
