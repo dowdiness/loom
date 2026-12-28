@@ -104,10 +104,6 @@ The same pattern applies whenever you need to bridge two foreign
 packages. See [`libs/viz/README.mbt.md`](../../libs/viz/README.mbt.md) for the
 `DotNode` trait contract.
 
-## Roadmap
-
-Grammar expansion plans and CRDT exploration live in
-[ROADMAP.md](ROADMAP.md) alongside this README.
 
 ## Learn More
 

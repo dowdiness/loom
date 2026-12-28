@@ -299,7 +299,7 @@ location from ordering or message text.
   for identity baselines inside a `LastGood` model.
 - `docs/api/last-good-semantic-attachment.md` — state policy for current parser
   diagnostics plus retained last-good semantic documents.
-- `docs/api/api-contract.md#projection-identity-helpers` — API stability table.
+- `docs/api/loom-api-specification.md` — public API specification.
 - `docs/decisions/2026-05-29-stable-semantic-projection-identity.md` — ADR for
   stable projection identity and tracker follow-up (#177).
 - `grammars/lambda/typed_parser.mbt` — canonical parser-attached pipeline
