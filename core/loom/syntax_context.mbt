@@ -1059,9 +1059,9 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
 /// `wrap` records `ctx.state()` with `node_key = None`. Do not share `kind`
 /// between `wrap` and a `node` that carries a different `key` or state.
 ///
-/// `completed` must satisfy the `CompletedMarker` lifetime contract: it must
-/// not come from `lookahead`, must not already be wrapped, and must not have
-/// been invalidated by a rolled-back `try_parse` or aborted `node`/`wrap`.
+/// `completed` must be the most recently completed node at the current nesting
+/// level in this `SyntaxContext` (see `CompletedMarker` for the full lifetime
+/// contract).
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
   self : SyntaxContext[T, K, S, N],
   completed : CompletedMarker,
