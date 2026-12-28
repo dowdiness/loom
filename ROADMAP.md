@@ -29,7 +29,7 @@ The workspace follows a single-direction dependency DAG:
 | Grammar API Purification (`#1097`–`#1102`) | 2026-12-26 | Unified `Language` / `TokenKinds` / `SyntaxKinds`, abstract `SyntaxPolicy::error_kinds`, default `token_kind` emission, orthogonal `kind?`/`immediately?`, unit `Token::Error` across all grammars |
 | Editor Export & CodeMirror 6 Bridge (`#1104`, `#1117`) | 2026-12-26 – 27 | `core/seam` `TreeExportSpec` & `FlatTree` export, `@dowdiness/loom-codemirror` (`FlatTreeCursor`, `lint`, `utf16`), `examples/codemirror-json` JS FFI & E2E tests |
 | Incremental Lexer & Rollback Soundness (`#1116`, `#1118`, `#1122`, `#1125`) | 2026-12-27 – 28 | Abstract `LexCursor` with sparse `extra_lookaheads` & `O(log k)` rewind, unified `StatefulLexer::chunked`, `RawEvent::WrapStart` rollback, lossless `Recover` unwind, `O(1)` `last_completed_marker_id` wrap boundary guard |
-| Coordinate-Frame Purity PRs 1–2 (`#1121`, `#1123`) | 2026-12-28 | Pure 0-relative `TreeExportSpec` on `CstNode` + CM6 `parseMixed` integration; `TextProjection`, `OffsetProjection`, `Diagnostic::project`, and `Int32` overflow guard |
+| Coordinate-Frame Purity & Embedded Parsing (`#1120`, `#1121`, `#1123`, `#1128`, `#1132`) | 2026-12-28 | Pure 0-relative `TreeExportSpec` on `CstNode` + CM6 `parseMixed`; `TextProjection` / `OffsetProjection` / `Diagnostic::project`; opaque `Lexer` + `Lexer::whole_source`; `ProjectedSnapshot[P]`, `partition_host_changes`, `AnchoredParser`, and `AnchoredDraft` (closes `#1054`) |
 
 ---
 
@@ -38,8 +38,8 @@ The workspace follows a single-direction dependency DAG:
 ### 1. Coordinate-Frame Purity & Embedded-Language Architecture (`#1120`)
 - [x] **PR 1 (`#1121`)**: Pure 0-relative `TreeExportSpec` (`CstNode`) + `LoomLezerParser` slice guard & live CM6 `parseMixed` tests
 - [x] **PR 2 (`#1123`)**: `TextProjection`, `OffsetProjection`, `Diagnostic::project`, `DiagnosticFix::project`, and `Int32` offset overflow checks
-- [ ] **PR 3**: Retire `Lexer::Batch`; adapt `StatefulLexer::chunked` and `LexEmitter`
-- [ ] **PR 4**: Keep `core/loom` 100% 0-relative; add outer `ProjectedSnapshot[P]` and `AnchoredParser` (closes `#1054`)
+- [x] **PR 3 (`#1128`)**: Retire `Lexer::Batch`; unify opaque `Lexer[T]` with `Lexer::whole_source` and `LexEmitter[T]`
+- [x] **PR 4 (`#1132`)**: Keep `core/loom` 100% 0-relative; add `ProjectedSnapshot[P]`, `partition_host_changes`, `AnchoredParser`, and `AnchoredDraft` (closes `#1054`)
 
 ### 2. Incremental Equivalence & Differential Verification (`#1103`)
 Strengthen `incremental_parse(history) ≡ full_parse(final)` across multi-step edit histories:

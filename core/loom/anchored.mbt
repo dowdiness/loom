@@ -25,7 +25,7 @@ pub impl Show for AnchorError with fn output(self, logger) {
       )
     HostSourceMismatch =>
       logger.write_string(
-        "HostSourceMismatch: local ChangeSet did not match embedded source",
+        "HostSourceMismatch: host slice text did not match embedded source",
       )
     Projection(err) =>
       logger.write_string("Projection(\{@debug.to_string(err)})")
@@ -36,7 +36,8 @@ pub impl Show for AnchorError with fn output(self, logger) {
 pub extend AnchorError with Show::{to_string}
 
 ///|
-/// Reason a host edit invalidated an anchored embedded region's delimiters.
+/// Reason a host edit invalidated an anchored embedded region's delimiters, or
+/// `AlreadyInvalidated` when a subsequent edit arrives before `reanchor`.
 #derive(Eq, @debug.Debug)
 pub(all) enum BoundaryEvent {
   StraddledStart(edit_start~ : Int32, edit_end~ : Int32)
@@ -68,16 +69,13 @@ pub(all) enum HostEditPlan {
 }
 
 ///|
-fn is_high_surrogate(cu : UInt16) -> Bool {
-  cu >= 0xD800 && cu <= 0xDBFF
-}
-
-///|
 fn is_low_surrogate(cu : UInt16) -> Bool {
   cu >= 0xDC00 && cu <= 0xDFFF
 }
 
 ///|
+/// Validate `[start, end)` against `host_source` bounds and UTF-16 code-unit
+/// boundaries (matching `dowdiness/text_change`'s `is_valid_utf16_boundary`).
 fn validate_slice_bounds(
   host_source : String,
   start : Int32,
@@ -89,15 +87,25 @@ fn validate_slice_bounds(
   }
   if start > 0 &&
     start < host_length &&
-    is_high_surrogate(host_source.code_unit_at(start - 1)) &&
     is_low_surrogate(host_source.code_unit_at(start)) {
     raise InvalidUtf16Boundary(offset=start)
   }
   if end > 0 &&
     end < host_length &&
-    is_high_surrogate(host_source.code_unit_at(end - 1)) &&
     is_low_surrogate(host_source.code_unit_at(end)) {
     raise InvalidUtf16Boundary(offset=end)
+  }
+}
+
+///|
+fn verify_host_slice_matches(
+  host_source : String,
+  start : Int32,
+  end : Int32,
+  expected_local : String,
+) -> Unit raise AnchorError {
+  guard host_source[start:end] == expected_local[:] else {
+    raise HostSourceMismatch
   }
 }
 
@@ -202,6 +210,10 @@ pub fn partition_host_changes(
 /// blockquotes). Host-anchored `SyntaxNode` creation (`syntax`) and O(1)
 /// linear shifting (`shift_to`) are statically restricted to
 /// `ProjectedSnapshot[@diagnostic.OffsetProjection]`.
+///
+/// Sealed via a private sentinel field so callers always construct instances
+/// through `ProjectedSnapshot::ProjectedSnapshot`, guaranteeing that
+/// `diagnostics` is eagerly projected from `inner.diagnostics`.
 #derive(@debug.Debug)
 pub struct ProjectedSnapshot[P] {
   inner : ParseSnapshot
@@ -274,6 +286,22 @@ fn validate_offset_projection_cst(
 }
 
 ///|
+fn make_projected_offset_snapshot(
+  inner : ParseSnapshot,
+  host_source_id : @diagnostic.SourceId,
+  base_offset : @diagnostic.TextOffset,
+  host_source : String,
+) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise AnchorError {
+  let projection = @diagnostic.OffsetProjection(host_source_id, base_offset)
+  validate_offset_projection_cst(inner.syntax.cst_node(), projection) catch {
+    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
+  }
+  ProjectedSnapshot(inner, host_source, projection) catch {
+    err => raise Projection(err)
+  }
+}
+
+///|
 /// Return an O(1) host-anchored `SyntaxNode` positioned at
 /// `self.projection.base_offset`.
 ///
@@ -291,21 +319,32 @@ pub fn ProjectedSnapshot::syntax(
 /// Shift a contiguous `ProjectedSnapshot` to `base_offset` inside
 /// `host_source` in O(1) without re-parsing `inner`.
 ///
-/// Diagnostics are always re-projected from `self.inner.diagnostics`, making
-/// repeated shifts idempotent and drift-free.
+/// Validates `Int32` offset overflow, `host_source` bounds and UTF-16
+/// boundaries, and that `host_source[base_offset..base_offset + len]` matches
+/// `self.inner.source`. Diagnostics are always re-projected from
+/// `self.inner.diagnostics`, making repeated shifts idempotent and drift-free.
 pub fn ProjectedSnapshot::shift_to(
   self : ProjectedSnapshot[@diagnostic.OffsetProjection],
-  base_offset : @diagnostic.TextOffset,
+  base_offset : Int32,
   host_source : String,
-) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise @diagnostic.DiagnosticProjectionError {
+) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise AnchorError {
+  let offset = @diagnostic.TextOffset(base_offset) catch {
+    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
+  }
   let projection = @diagnostic.OffsetProjection(
     self.projection.host_source,
-    base_offset,
+    offset,
   )
-  validate_offset_projection_cst(self.inner.syntax.cst_node(), projection) catch {
-    err => raise @diagnostic.DiagnosticProjectionError::Build(err)
+  let cst = self.inner.syntax.cst_node()
+  validate_offset_projection_cst(cst, projection) catch {
+    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
   }
-  ProjectedSnapshot(self.inner, host_source, projection)
+  let end = base_offset + cst.text_len()
+  validate_slice_bounds(host_source, base_offset, end)
+  verify_host_slice_matches(host_source, base_offset, end, self.inner.source)
+  ProjectedSnapshot(self.inner, host_source, projection) catch {
+    err => raise Projection(err)
+  }
 }
 
 ///|
@@ -325,32 +364,20 @@ pub fn[T, K] Language::parse_slice(
   }
   let slice = host_source[start:end].to_owned()
   let inner = self.parse_once(slice, source_id=local_source_id)
-  let projection = @diagnostic.OffsetProjection(host_source_id, base_offset)
-  validate_offset_projection_cst(inner.syntax.cst_node(), projection) catch {
-    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
-  }
-  ProjectedSnapshot(inner, host_source, projection) catch {
-    err => raise Projection(err)
-  }
+  make_projected_offset_snapshot(
+    inner, host_source_id, base_offset, host_source,
+  )
 }
 
 ///|
-/// Outcome of applying a host `ChangeSet` to an `AnchoredParser`.
-#derive(@debug.Debug)
-pub(all) enum HostEditOutcome {
-  Unchanged(ProjectedSnapshot[@diagnostic.OffsetProjection])
-  Shifted(ProjectedSnapshot[@diagnostic.OffsetProjection])
-  Reparsed(ProjectedSnapshot[@diagnostic.OffsetProjection])
-  BoundaryInvalidated(BoundaryEvent)
-}
-
-///|
-/// Outcome of staging a host `ChangeSet` on an `AnchoredParser` without
-/// mutating committed anchor or parser state.
-pub(all) enum AnchoredDraftOutcome {
-  Unchanged(AnchoredDraft)
-  Shifted(AnchoredDraft)
-  Reparsed(AnchoredDraft)
+/// Outcome of staging (`HostEditOutcome[AnchoredDraft]`) or applying
+/// (`HostEditOutcome[ProjectedSnapshot[@diagnostic.OffsetProjection]]`) a host
+/// `ChangeSet` on an `AnchoredParser`.
+#derive(Eq, @debug.Debug)
+pub(all) enum HostEditOutcome[T] {
+  Unchanged(T)
+  Shifted(T)
+  Reparsed(T)
   BoundaryInvalidated(BoundaryEvent)
 }
 
@@ -366,18 +393,32 @@ pub struct AnchoredDraft {
   end : Int32
   host_length : Int32
   base_host_revision : Int32
+  priv start_offset : @diagnostic.TextOffset
   priv anchor : AnchoredParser
   priv inner_draft : Draft?
   priv mut committed : Bool
 }
 
 ///|
+/// Resolve `self.snapshot.host_source_id()` to `self.snapshot.host_source` for
+/// diagnostic rendering prior to commit.
+pub impl @diagnostic.SourceResolver for AnchoredDraft with fn resolve_source(
+  self,
+  source_id,
+) {
+  @diagnostic.SourceResolver::resolve_source(self.snapshot, source_id)
+}
+
+///|
 /// Verify that this `AnchoredDraft` is still based on its owning
-/// `AnchoredParser`'s current `host_revision`, raising `StaleDraft` otherwise.
+/// `AnchoredParser`'s current non-invalidated `host_revision`, raising
+/// `StaleDraft` otherwise.
 pub fn AnchoredDraft::ensure_fresh(
   self : AnchoredDraft,
 ) -> Unit raise StaleDraft {
-  guard !self.committed && self.anchor.host_revision == self.base_host_revision else {
+  guard !self.committed &&
+    !self.anchor.invalidated &&
+    self.anchor.host_revision == self.base_host_revision else {
     raise StaleDraft(
       base_revision=self.base_host_revision,
       current_revision=self.anchor.host_revision,
@@ -400,7 +441,7 @@ pub fn AnchoredDraft::commit(
   }
   self.committed = true
   self.anchor.host_length = self.host_length
-  self.anchor.start = self.start
+  self.anchor.start = self.start_offset
   self.anchor.end = self.end
   self.anchor.host_revision = self.base_host_revision + 1
   self.snapshot
@@ -417,7 +458,7 @@ struct AnchoredParser {
   parser : Parser
   host_source_id : @diagnostic.SourceId
   mut host_length : Int32
-  mut start : Int32
+  mut start : @diagnostic.TextOffset
   mut end : Int32
   mut host_revision : Int32
   mut invalidated : Bool
@@ -428,20 +469,23 @@ struct AnchoredParser {
 /// of `host_source`.
 pub fn[T, K] AnchoredParser::AnchoredParser(
   host_source : String,
+  language : Language[T, K],
   start~ : Int32,
   end~ : Int32,
-  language : Language[T, K],
   host_source_id~ : @diagnostic.SourceId = default_source_id,
   local_source_id~ : @diagnostic.SourceId = default_source_id,
 ) -> AnchoredParser raise AnchorError {
   validate_slice_bounds(host_source, start, end)
+  let start_offset = @diagnostic.TextOffset(start) catch {
+    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
+  }
   let slice = host_source[start:end].to_owned()
   let parser = Parser(slice, language, source_id=local_source_id)
   {
     parser,
     host_source_id,
     host_length: host_source.length(),
-    start,
+    start: start_offset,
     end,
     host_revision: 0,
     invalidated: false,
@@ -449,6 +493,7 @@ pub fn[T, K] AnchoredParser::AnchoredParser(
 }
 
 ///|
+/// Return the host `SourceId` associated with this anchor.
 pub fn AnchoredParser::host_source_id(
   self : AnchoredParser,
 ) -> @diagnostic.SourceId {
@@ -456,26 +501,34 @@ pub fn AnchoredParser::host_source_id(
 }
 
 ///|
+/// Return the expected UTF-16 length of the host document at the current
+/// committed revision.
 pub fn AnchoredParser::host_length(self : AnchoredParser) -> Int32 {
   self.host_length
 }
 
 ///|
+/// Return the current UTF-16 start offset of the anchored slice in the host.
 pub fn AnchoredParser::start(self : AnchoredParser) -> Int32 {
-  self.start
+  self.start.value
 }
 
 ///|
+/// Return the current UTF-16 end offset of the anchored slice in the host.
 pub fn AnchoredParser::end(self : AnchoredParser) -> Int32 {
   self.end
 }
 
 ///|
+/// Return the monotonic revision counter incremented on every commit,
+/// invalidation transition, and `reanchor`.
 pub fn AnchoredParser::host_revision(self : AnchoredParser) -> Int32 {
   self.host_revision
 }
 
 ///|
+/// Return `true` if a delimiter-touching host edit invalidated this anchor and
+/// `reanchor` has not yet been called.
 pub fn AnchoredParser::is_invalidated(self : AnchoredParser) -> Bool {
   self.invalidated
 }
@@ -484,16 +537,14 @@ pub fn AnchoredParser::is_invalidated(self : AnchoredParser) -> Bool {
 /// Return the current `OffsetProjection` for this anchor.
 pub fn AnchoredParser::projection(
   self : AnchoredParser,
-) -> @diagnostic.OffsetProjection raise @diagnostic.DiagnosticBuildError {
-  @diagnostic.OffsetProjection(
-    self.host_source_id,
-    @diagnostic.TextOffset(self.start),
-  )
+) -> @diagnostic.OffsetProjection {
+  @diagnostic.OffsetProjection(self.host_source_id, self.start)
 }
 
 ///|
 /// Build a `ProjectedSnapshot` for the current committed state against
-/// `host_source` (verifying `host_source.length() == self.host_length`).
+/// `host_source`, verifying both `host_source.length() == self.host_length`
+/// and that `host_source[start..end]` matches the embedded source.
 pub fn AnchoredParser::snapshot(
   self : AnchoredParser,
   host_source : String,
@@ -504,35 +555,19 @@ pub fn AnchoredParser::snapshot(
       actual=host_source.length(),
     )
   }
-  let projection = self.projection() catch {
-    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
-  }
   let inner = self.parser.snapshot()
-  validate_offset_projection_cst(inner.syntax.cst_node(), projection) catch {
-    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
-  }
-  ProjectedSnapshot(inner, host_source, projection) catch {
-    err => raise Projection(err)
-  }
-}
-
-///|
-fn make_projected_offset_snapshot(
-  inner : ParseSnapshot,
-  host_source_id : @diagnostic.SourceId,
-  base_offset : Int32,
-  host_source : String,
-) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise AnchorError {
-  let offset = @diagnostic.TextOffset(base_offset) catch {
-    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
-  }
-  let projection = @diagnostic.OffsetProjection(host_source_id, offset)
-  validate_offset_projection_cst(inner.syntax.cst_node(), projection) catch {
-    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
-  }
-  ProjectedSnapshot(inner, host_source, projection) catch {
-    err => raise Projection(err)
-  }
+  verify_host_slice_matches(
+    host_source,
+    self.start.value,
+    self.end,
+    inner.source,
+  )
+  make_projected_offset_snapshot(
+    inner,
+    self.host_source_id,
+    self.start,
+    host_source,
+  )
 }
 
 ///|
@@ -547,7 +582,7 @@ pub fn AnchoredParser::draft_host_changes(
   new_host_source : String,
   start_bias~ : @text_change.Bias = After,
   end_bias~ : @text_change.Bias = Before,
-) -> AnchoredDraftOutcome raise AnchorError {
+) -> HostEditOutcome[AnchoredDraft] raise AnchorError {
   if self.invalidated {
     return BoundaryInvalidated(AlreadyInvalidated)
   }
@@ -565,34 +600,46 @@ pub fn AnchoredParser::draft_host_changes(
   }
   let plan = partition_host_changes(
     host_changes,
-    self.start,
+    self.start.value,
     self.end,
     start_bias~,
     end_bias~,
   ) catch {
-    _ =>
-      raise InvalidSliceBounds(
-        start=self.start,
-        end=self.end,
-        host_length=host_changes.old_length,
+    @text_change.OutOfBounds(start~, end~, old_length~) =>
+      raise InvalidSliceBounds(start~, end~, host_length=old_length)
+    @text_change.InvalidBoundary(offset~) =>
+      raise InvalidUtf16Boundary(offset=self.start.value + offset)
+    @text_change.LengthMismatch(expected~, actual~) =>
+      raise HostLengthMismatch(expected~, actual~)
+    err =>
+      abort(
+        "internal invariant violated: unexpected ChangeError from partition_host_changes: \{err}",
       )
   }
   match plan {
     BoundaryInvalidated(event) => BoundaryInvalidated(event)
     Unchanged => {
-      validate_slice_bounds(new_host_source, self.start, self.end)
+      validate_slice_bounds(new_host_source, self.start.value, self.end)
+      let inner = self.parser.snapshot()
+      verify_host_slice_matches(
+        new_host_source,
+        self.start.value,
+        self.end,
+        inner.source,
+      )
       let snapshot = make_projected_offset_snapshot(
-        self.parser.snapshot(),
+        inner,
         self.host_source_id,
         self.start,
         new_host_source,
       )
       Unchanged({
         snapshot,
-        start: self.start,
+        start: self.start.value,
         end: self.end,
         host_length: host_changes.new_length,
         base_host_revision: self.host_revision,
+        start_offset: self.start,
         anchor: self,
         inner_draft: None,
         committed: false,
@@ -600,10 +647,21 @@ pub fn AnchoredParser::draft_host_changes(
     }
     Shifted(new_start~, new_end~) => {
       validate_slice_bounds(new_host_source, new_start, new_end)
-      let snapshot = make_projected_offset_snapshot(
-        self.parser.snapshot(),
-        self.host_source_id,
+      let new_start_offset = @diagnostic.TextOffset(new_start) catch {
+        err =>
+          raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
+      }
+      let inner = self.parser.snapshot()
+      verify_host_slice_matches(
+        new_host_source,
         new_start,
+        new_end,
+        inner.source,
+      )
+      let snapshot = make_projected_offset_snapshot(
+        inner,
+        self.host_source_id,
+        new_start_offset,
         new_host_source,
       )
       Shifted({
@@ -612,6 +670,7 @@ pub fn AnchoredParser::draft_host_changes(
         end: new_end,
         host_length: host_changes.new_length,
         base_host_revision: self.host_revision,
+        start_offset: new_start_offset,
         anchor: self,
         inner_draft: None,
         committed: false,
@@ -619,13 +678,30 @@ pub fn AnchoredParser::draft_host_changes(
     }
     Interior(new_start~, new_end~, local_changes~) => {
       validate_slice_bounds(new_host_source, new_start, new_end)
-      let inner_draft = self.parser.draft_changes(local_changes) catch {
-        _ => raise HostSourceMismatch
+      let new_start_offset = @diagnostic.TextOffset(new_start) catch {
+        err =>
+          raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
       }
+      let inner_draft = self.parser.draft_changes(local_changes) catch {
+        SourceMismatch => {
+          let _ = local_changes.apply(self.parser.snapshot().source) catch {
+            @text_change.InvalidBoundary(offset~) =>
+              raise InvalidUtf16Boundary(offset=self.start.value + offset)
+            _ => raise HostSourceMismatch
+          }
+          raise HostSourceMismatch
+        }
+      }
+      verify_host_slice_matches(
+        new_host_source,
+        new_start,
+        new_end,
+        inner_draft.source,
+      )
       let snapshot = make_projected_offset_snapshot(
         inner_draft.next_snapshot,
         self.host_source_id,
-        new_start,
+        new_start_offset,
         new_host_source,
       )
       Reparsed({
@@ -634,6 +710,7 @@ pub fn AnchoredParser::draft_host_changes(
         end: new_end,
         host_length: host_changes.new_length,
         base_host_revision: self.host_revision,
+        start_offset: new_start_offset,
         anchor: self,
         inner_draft: Some(inner_draft),
         committed: false,
@@ -643,16 +720,26 @@ pub fn AnchoredParser::draft_host_changes(
 }
 
 ///|
+fn commit_fresh_draft(
+  draft : AnchoredDraft,
+) -> ProjectedSnapshot[@diagnostic.OffsetProjection] {
+  draft.commit() catch {
+    _ => abort("internal invariant violated: fresh AnchoredDraft was stale")
+  }
+}
+
+///|
 /// Apply `host_changes` (already applied to produce `new_host_source`) to this
 /// anchor, committing in O(1) on `Unchanged`/`Shifted`/`Reparsed` or marking
-/// the anchor invalidated until `reanchor` on `BoundaryInvalidated`.
+/// the anchor invalidated (and incrementing `host_revision` to invalidate any
+/// previously staged drafts) until `reanchor` on `BoundaryInvalidated`.
 pub fn AnchoredParser::apply_host_changes(
   self : AnchoredParser,
   host_changes : @text_change.ChangeSet,
   new_host_source : String,
   start_bias~ : @text_change.Bias = After,
   end_bias~ : @text_change.Bias = Before,
-) -> HostEditOutcome raise AnchorError {
+) -> HostEditOutcome[ProjectedSnapshot[@diagnostic.OffsetProjection]] raise AnchorError {
   match
     self.draft_host_changes(
       host_changes,
@@ -661,33 +748,21 @@ pub fn AnchoredParser::apply_host_changes(
       end_bias~,
     ) {
     BoundaryInvalidated(event) => {
-      self.invalidated = true
+      if !self.invalidated {
+        self.invalidated = true
+        self.host_revision = self.host_revision + 1
+      }
       BoundaryInvalidated(event)
     }
-    Unchanged(draft) => {
-      let snap = draft.commit() catch {
-        _ => abort("internal invariant violated: fresh AnchoredDraft was stale")
-      }
-      Unchanged(snap)
-    }
-    Shifted(draft) => {
-      let snap = draft.commit() catch {
-        _ => abort("internal invariant violated: fresh AnchoredDraft was stale")
-      }
-      Shifted(snap)
-    }
-    Reparsed(draft) => {
-      let snap = draft.commit() catch {
-        _ => abort("internal invariant violated: fresh AnchoredDraft was stale")
-      }
-      Reparsed(snap)
-    }
+    Unchanged(draft) => Unchanged(commit_fresh_draft(draft))
+    Shifted(draft) => Shifted(commit_fresh_draft(draft))
+    Reparsed(draft) => Reparsed(commit_fresh_draft(draft))
   }
 }
 
 ///|
 /// Re-anchor this parser to a newly located UTF-16 slice `[start, end)` in
-/// `host_source`, clearing any `BoundaryInvalidated` state.
+/// `host_source`, clearing any `BoundaryInvalidated` state atomically.
 ///
 /// If the new slice text is identical to the currently parsed local source,
 /// the existing 0-relative `ParseSnapshot` and `CstNode` are reused in O(1)
@@ -699,20 +774,34 @@ pub fn AnchoredParser::reanchor(
   end~ : Int32,
 ) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise AnchorError {
   validate_slice_bounds(host_source, start, end)
-  let slice = host_source[start:end].to_owned()
-  let inner = if slice == self.parser.snapshot().source {
-    self.parser.snapshot()
+  let start_offset = @diagnostic.TextOffset(start) catch {
+    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
+  }
+  let slice_view = host_source[start:end]
+  let prev = self.parser.current
+  let (inner, replaced) = if slice_view == prev.source[:] {
+    (prev, false)
   } else {
-    self.parser.replace_source(slice)
+    (
+      (self.parser.reparse_full)(
+        prev.source_id,
+        slice_view.to_owned(),
+        prev.revision + 1,
+      ),
+      true,
+    )
   }
   let snapshot = make_projected_offset_snapshot(
     inner,
     self.host_source_id,
-    start,
+    start_offset,
     host_source,
   )
+  if replaced {
+    self.parser.current = inner
+  }
   self.host_length = host_source.length()
-  self.start = start
+  self.start = start_offset
   self.end = end
   self.host_revision = self.host_revision + 1
   self.invalidated = false

@@ -163,26 +163,49 @@ test "ProjectedSnapshot supports non-linear rendering and OffsetProjection-only 
 
   // O(1) shift_to preserves physical_equal CstNode and re-projects idempotently from inner
   let shifted_host = "prefix_" + host
-  let shifted = snap.shift_to(@diagnostic.TextOffset(13), shifted_host)
+  let shifted = snap.shift_to(13, shifted_host)
   assert_true(physical_equal(shifted.cst_node(), snap.cst_node()))
   assert_eq(shifted.syntax().start(), 13)
   assert_eq(shifted.syntax().end(), 19)
   assert_eq(shifted.diagnostics.items()[0].labels[0].span.range.start.value, 15)
   // Shifting back produces identical offsets (zero drift)
-  let shifted_back = shifted.shift_to(@diagnostic.TextOffset(6), host)
+  let shifted_back = shifted.shift_to(6, host)
   assert_eq(shifted_back, snap)
 
   // Int32 overflow guard on shift_to
   let overflow_result = try {
-    let _ = snap.shift_to(@diagnostic.TextOffset(2147483645), host)
+    let _ = snap.shift_to(2147483645, host)
     false
   } catch {
-    @diagnostic.DiagnosticProjectionError::Build(
-      @diagnostic.DiagnosticBuildError::TextOffsetOverflow(_, _),
+    @loom.Projection(
+      @diagnostic.DiagnosticProjectionError::Build(
+        @diagnostic.DiagnosticBuildError::TextOffsetOverflow(_, _),
+      ),
     ) => true
     _ => false
   }
   assert_true(overflow_result)
+
+  // Out-of-bounds host_source guard on shift_to
+  let oob_shift = try {
+    let _ = snap.shift_to(100, host)
+    false
+  } catch {
+    @loom.InvalidSliceBounds(start=100, end=106, host_length=14) => true
+    _ => false
+  }
+  assert_true(oob_shift)
+
+  // HostSourceMismatch guard on shift_to when same-length slice differs
+  let forged_host = "call(\"xxxxxx\")"
+  let mismatch_shift = try {
+    let _ = snap.shift_to(6, forged_host)
+    false
+  } catch {
+    @loom.HostSourceMismatch => true
+    _ => false
+  }
+  assert_true(mismatch_shift)
 }
 
 ///|
@@ -350,12 +373,14 @@ test "AnchoredParser: O(1) shift/unchanged physical_equal, multi-hunk reuse_coun
   // Embedded slice "a; b; c; d; e; f;" is at [9, 26)
   let anchor = @loom.AnchoredParser(
     host0,
+    lang,
     start=9,
     end=26,
-    lang,
     host_source_id=host_id,
     local_source_id=local_id,
   )
+  // projection() is infallible
+  assert_eq(anchor.projection().base_offset.value, 9)
   let snap0 = anchor.snapshot(host0)
   assert_eq(snap0.syntax().start(), 9)
   assert_eq(snap0.syntax().end(), 26)
@@ -411,6 +436,7 @@ test "AnchoredParser: O(1) shift/unchanged physical_equal, multi-hunk reuse_coun
   }
 
   // 4. Delimiter deletion -> BoundaryInvalidated(TouchedStart) -> sticky AlreadyInvalidated -> reanchor
+  let rev_before_inv = anchor.host_revision()
   let cs4 = @text_change.ChangeSet::delete(
     old_length=host3.length(),
     start=18,
@@ -420,13 +446,16 @@ test "AnchoredParser: O(1) shift/unchanged physical_equal, multi-hunk reuse_coun
   match anchor.apply_host_changes(cs4, host4) {
     @loom.HostEditOutcome::BoundaryInvalidated(
       @loom.BoundaryEvent::TouchedStart(edit_start=18, edit_end=19),
-    ) => assert_true(anchor.is_invalidated())
+    ) => {
+      assert_true(anchor.is_invalidated())
+      assert_eq(anchor.host_revision(), rev_before_inv + 1)
+    }
     other =>
       fail(
         "expected BoundaryInvalidated(TouchedStart), got \{@debug.to_string(other)}",
       )
   }
-  // Subsequent edits stay sticky AlreadyInvalidated until reanchor
+  // Subsequent edits stay sticky AlreadyInvalidated without re-bumping host_revision
   let cs5 = @text_change.ChangeSet::insert(
     old_length=host4.length(),
     at=18,
@@ -436,7 +465,10 @@ test "AnchoredParser: O(1) shift/unchanged physical_equal, multi-hunk reuse_coun
   match anchor.apply_host_changes(cs5, host5) {
     @loom.HostEditOutcome::BoundaryInvalidated(
       @loom.BoundaryEvent::AlreadyInvalidated,
-    ) => assert_true(anchor.is_invalidated())
+    ) => {
+      assert_true(anchor.is_invalidated())
+      assert_eq(anchor.host_revision(), rev_before_inv + 1)
+    }
     other => fail("expected AlreadyInvalidated, got \{@debug.to_string(other)}")
   }
   // Reanchor to the restored slice (identical local text -> O(1) physical_equal CST reuse!)
@@ -449,23 +481,23 @@ test "AnchoredParser: O(1) shift/unchanged physical_equal, multi-hunk reuse_coun
 }
 
 ///|
-test "AnchoredDraft: atomic two-phase multi-region rollback, double-commit, and stale detection" {
+test "AnchoredDraft: atomic two-phase rollback, invalidation staleness, SourceResolver, and mismatch guards" {
   let lang = anchored_test_lang()
   let host_id = @diagnostic.SourceId("multi.dsl")
   let host0 = "a(\"x; y;\") + b(\"p; q;\")"
   // Region 1: "x; y;" at [3, 8); Region 2: "p; q;" at [16, 21)
   let r1 = @loom.AnchoredParser(
     host0,
+    lang,
     start=3,
     end=8,
-    lang,
     host_source_id=host_id,
   )
   let r2 = @loom.AnchoredParser(
     host0,
+    lang,
     start=16,
     end=21,
-    lang,
     host_source_id=host_id,
   )
 
@@ -473,21 +505,24 @@ test "AnchoredDraft: atomic two-phase multi-region rollback, double-commit, and 
   let bad_tx = @text_change.ChangeSet::without_source(
     old_length=host0.length(),
     edits=[
-      { start: 3, end: 4, text: "xx", },
+      { start: 3, end: 4, text: "x@", },
       { start: 15, end: 17, text: "Z", },
     ],
   )
   let bad_host = bad_tx.apply(host0)
   let d1 = r1.draft_host_changes(bad_tx, bad_host)
   let d2 = r2.draft_host_changes(bad_tx, bad_host)
-  // Region 1 staged Reparsed, Region 2 staged BoundaryInvalidated -> abort without committing d1!
+  // Region 1 staged Reparsed (can render diagnostics via AnchoredDraft SourceResolver!),
+  // Region 2 staged BoundaryInvalidated -> abort without committing d1!
   match (d1, d2) {
     (
-      @loom.AnchoredDraftOutcome::Reparsed(_),
-      @loom.AnchoredDraftOutcome::BoundaryInvalidated(
+      @loom.HostEditOutcome::Reparsed(draft1),
+      @loom.HostEditOutcome::BoundaryInvalidated(
         @loom.BoundaryEvent::StraddledStart(edit_start=15, edit_end=17),
       ),
     ) => {
+      let rendered = draft1.snapshot.diagnostics.render(draft1)
+      assert_true(rendered.contains("multi.dsl"))
       // Neither anchor mutated!
       assert_eq(r1.host_revision(), 0)
       assert_eq(r1.start(), 3)
@@ -499,15 +534,49 @@ test "AnchoredDraft: atomic two-phase multi-region rollback, double-commit, and 
     _ => fail("expected Reparsed + BoundaryInvalidated")
   }
 
-  // Valid shift-only draft: commit succeeds once, double-commit raises StaleDraft
+  // Adversarial regression: a staged draft MUST become stale if apply_host_changes invalidates the anchor
   let shift_tx = @text_change.ChangeSet::insert(
     old_length=host0.length(),
     at=0,
     text="  ",
   )
   let host1 = shift_tx.apply(host0)
+  let staged = match r2.draft_host_changes(shift_tx, host1) {
+    @loom.HostEditOutcome::Shifted(d) => d
+    _ => fail("expected Shifted draft")
+  }
+  let inv_tx = @text_change.ChangeSet::delete(
+    old_length=host0.length(),
+    start=15,
+    end=16,
+  )
+  let inv_host = inv_tx.apply(host0)
+  match r2.apply_host_changes(inv_tx, inv_host) {
+    @loom.HostEditOutcome::BoundaryInvalidated(
+      @loom.BoundaryEvent::TouchedStart(edit_start=15, edit_end=16),
+    ) => assert_true(r2.is_invalidated())
+    _ => fail("expected TouchedStart")
+  }
+  let ensure_stale = try {
+    staged.ensure_fresh()
+    false
+  } catch {
+    @loom.StaleDraft(base_revision=0, current_revision=1) => true
+    _ => false
+  }
+  assert_true(ensure_stale)
+  let commit_stale = try {
+    let _ = staged.commit()
+    false
+  } catch {
+    @loom.StaleDraft(base_revision=0, current_revision=1) => true
+    _ => false
+  }
+  assert_true(commit_stale)
+
+  // Valid shift-only draft on r1: commit succeeds once, double-commit raises StaleDraft
   match r1.draft_host_changes(shift_tx, host1) {
-    @loom.AnchoredDraftOutcome::Shifted(draft) => {
+    @loom.HostEditOutcome::Shifted(draft) => {
       draft.ensure_fresh()
       let committed = draft.commit()
       assert_eq(committed.syntax().start(), 5)
@@ -538,6 +607,52 @@ test "AnchoredDraft: atomic two-phase multi-region rollback, double-commit, and 
     _ => false
   }
   assert_true(mismatch)
+
+  // Same-length forged host_source raises HostSourceMismatch on snapshot() and draft_host_changes()
+  let forged_host1 = "  a(\"ZZZZZ\") + b(\"p; q;\")"
+  assert_eq(forged_host1.length(), host1.length())
+  let snap_mismatch = try {
+    let _ = r1.snapshot(forged_host1)
+    false
+  } catch {
+    @loom.HostSourceMismatch => true
+    _ => false
+  }
+  assert_true(snap_mismatch)
+  let noop_cs = @text_change.ChangeSet::empty(host1.length())
+  let draft_mismatch = try {
+    let _ = r1.draft_host_changes(noop_cs, forged_host1)
+    false
+  } catch {
+    @loom.HostSourceMismatch => true
+    _ => false
+  }
+  assert_true(draft_mismatch)
+
+  // Interior UTF-16 surrogate split raises InvalidUtf16Boundary with host offset
+  let emoji_host = "s(\"a😀b\")"
+  let emoji_anchor = @loom.AnchoredParser(
+    emoji_host,
+    lang,
+    start=3,
+    end=7,
+    host_source_id=host_id,
+  )
+  // '😀' is at host [4, 6); inserting at host offset 5 splits the surrogate pair
+  let split_cs = @text_change.ChangeSet::insert(
+    old_length=emoji_host.length(),
+    at=5,
+    text="x",
+  )
+  let fake_new_host = "s(\"a😀xb\")"
+  let interior_utf16_err = try {
+    let _ = emoji_anchor.draft_host_changes(split_cs, fake_new_host)
+    false
+  } catch {
+    @loom.InvalidUtf16Boundary(offset=5) => true
+    _ => false
+  }
+  assert_true(interior_utf16_err)
 }
 
 ///|
@@ -550,9 +665,9 @@ test "AnchoredParser #1103 history equivalence across mixed multi-edit transacti
   let mut end = 23
   let anchor = @loom.AnchoredParser(
     host,
+    lang,
     start~,
     end~,
-    lang,
     host_source_id=host_id,
     local_source_id=local_id,
   )

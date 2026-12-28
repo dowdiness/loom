@@ -34,7 +34,7 @@ Loom is organized into four packages with unidirectional dependencies:
 
 | Package | When to Import | Key Public Types |
 | --- | --- | --- |
-| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `LexCursor`, `Lexer[T]`, `LexEmitter[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K, S, N]`, `CompletedMarker`, `Backtrack`, `Recover` |
+| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `LexCursor`, `Lexer[T]`, `LexEmitter[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `ProjectedSnapshot[P]`, `AnchoredParser`, `AnchoredDraft`, `HostEditPlan`, `HostEditOutcome[T]`, `CstFold[Ast]`, `SyntaxContext[T, K, S, N]`, `CompletedMarker`, `Backtrack`, `Recover` |
 | `dowdiness/loom_reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `@loom_reactive.Parser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `EdgeEdit`, `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `IdentityBaseline[Key, Id]`, `StringIdPool[Key]`, `follow_untouched_range` |
 | `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse`, `assert_snapshot_covers_source` |
@@ -399,6 +399,15 @@ pub fn[T, K, S, N] SyntaxContext::error_expected(
 ```
 
 `SyntaxContext::lookahead` executes `body` without emitting events or diagnostics, restores the token position on exit, and preserves the maximum lookahead reach for incremental reuse.
+
+### 3.7 Host-Anchored Embedded Parsing
+
+`core/loom`'s `Parser` and `ParseSnapshot` remain strictly 0-relative. For embedded languages (fenced code blocks, template expressions, DSL literals), compose outer host-projection wrappers:
+
+- **`Language::parse_slice(host_source, start~, end~, host_source_id~, local_source_id~)`**: Validates `[start, end)` bounds and UTF-16 surrogate boundaries, parses the local slice in a 0-relative frame, and returns `ProjectedSnapshot[@diagnostic.OffsetProjection]`.
+- **`ProjectedSnapshot[P]`**: Generic over any `P : @diagnostic.TextProjection` (including non-linear projections such as escaped strings or Markdown blockquotes). Eagerly projects `inner.diagnostics` via `DiagnosticSet::project` and implements `@diagnostic.SourceResolver` for `host_source`. O(1) host-anchored `syntax()` and `shift_to(base_offset, host_source)` are statically restricted to `ProjectedSnapshot[@diagnostic.OffsetProjection]`.
+- **`partition_host_changes(changes, start, end, start_bias~, end_bias~)`**: Pure algebraic classifier returning `HostEditPlan` (`Unchanged`, `Shifted`, `Interior`, or `BoundaryInvalidated(BoundaryEvent)`). Prefix/suffix hunks outside `[start, end)` are filtered out to preserve tight local `DamageRange`s and subtree reuse.
+- **`AnchoredParser` & `AnchoredDraft`**: Stateful incremental embedded parser supporting direct `apply_host_changes` (`HostEditOutcome[ProjectedSnapshot[@diagnostic.OffsetProjection]]`), two-phase atomic multi-region staging via `draft_host_changes` (`HostEditOutcome[AnchoredDraft]`) + `AnchoredDraft::ensure_fresh` / `commit`, and O(1) text-identity-reusing `reanchor`.
 
 ## 4. Reactive Integration (`dowdiness/loom_reactive`)
 
