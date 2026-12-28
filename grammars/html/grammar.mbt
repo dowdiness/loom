@@ -19,7 +19,7 @@ fn html_token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
 ///|
 /// HTML language definition: wires stateful raw-text lexer and parser together.
 pub let html_language : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Language(
-  lexer=Stateful(html_stateful_lexer),
+  lexer=html_stateful_lexer,
   token_kind=html_token_kind,
   parse=parse_html_root,
   reuse_threshold=0,

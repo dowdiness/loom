@@ -30,8 +30,8 @@
 
 ### Completed
 
-- **`let` bindings** ✅ (2026-02-28) — `LetExpr` CST node, `Let`/`In` tokens, `parse_let_expr` in grammar — [notes](../../docs/archive/completed-phases/2026-02-28-grammar-expansion-let.md)
-- **Multi-expression files** ✅ (2026-03-05) — `parse_source_file`/`parse_source_file_term`; `LetDef`/`SourceFile` CST nodes; top-level `let` sequences right-folded into nested `Let` terms; independent subtree reuse verified by fuzz test — [design](../../docs/archive/completed-phases/2026-03-04-multi-expression-files-design.md) · [impl](../../docs/archive/completed-phases/2026-03-04-multi-expression-files.md)
+- **`let` bindings** ✅ (2026-02-28) — `LetExpr` CST node, `Let`/`In` tokens, `parse_let_expr` in grammar
+- **Multi-expression files** ✅ (2026-03-05) — `parse_source_file`/`parse_source_file_term`; `LetDef`/`SourceFile` CST nodes; top-level `let` sequences right-folded into nested `Let` terms; independent subtree reuse verified by fuzz test
 
 ### Planned: Type Annotations
 
@@ -49,7 +49,7 @@ f 1
 
 ## Typed SyntaxNode Views ✅ Complete (2026-03-03)
 
-**Status:** Complete — [design](../../docs/archive/completed-phases/2026-03-03-typed-syntax-node-views-design.md) · [impl](../../docs/archive/completed-phases/2026-03-03-typed-syntax-node-views.md)
+**Status:** Complete
 
 Typed wrappers over `SyntaxNode` — `LambdaExprView`, `AppExprView`, `LetDefView`, etc. — give callers structured tree access without pattern-matching raw `SyntaxKind` enums. `syntax_node_to_term` replaces the old `AstNode`-based path. The `AstView` trait is exported from `loom/core` for other grammars to follow the same pattern.
 
@@ -64,9 +64,9 @@ Typed wrappers over `SyntaxNode` — `LambdaExprView`, `AppExprView`, `LetDefVie
 
 ### What Was Built
 
-1. ✅ **Green tree diff utility:** `tree_diff(old, new) -> Array[Edit]` in `loom/core/diff.mbt` — uses collision-safe structural node equality to skip unchanged subtrees.
+1. ✅ **Green tree diff utility:** `tree_diff(old, new) -> Array[Edit]` (formerly in `loom/core/diff.mbt`) — uses collision-safe structural node equality to skip unchanged subtrees.
 
-2. ✅ **Text CRDT adapter:** `text_to_delta(old, new) -> Array[TextDelta]` in `loom/src/core/delta.mbt` — translates string pairs to minimal Retain/Delete/Insert sequences; `to_edits()` converts these to `Edit` structs for the parser.
+2. ✅ **Text CRDT adapter:** `text_to_delta(old, new) -> Array[TextDelta]` (formerly in `loom/src/core/delta.mbt`) — translates string pairs to minimal Retain/Delete/Insert sequences; `to_edits()` converts these to `Edit` structs for the parser.
 
 3. ✅ **Integration test harness:** `crdt_peer_test.mbt` (two simulated peers), `crdt_egw_test.mbt` (real event-graph-walker CRDT) — both verify identical text and parse trees after sync.
 

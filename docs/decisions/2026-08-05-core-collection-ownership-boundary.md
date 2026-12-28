@@ -2,7 +2,7 @@
 
 **Date:** 2026-08-05
 **Status:** Accepted
-**Implementation plan:** [Core collection ownership migration](../plans/2026-08-05-core-collection-ownership-migration.md)
+**Implementation plan:** Core collection ownership migration *(in git history)*
 **Issue:** [#783](https://github.com/dowdiness/loom/issues/783)
 
 ## Context

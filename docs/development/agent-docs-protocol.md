@@ -1,29 +1,22 @@
 # Agent Documentation Protocol
 
 This protocol turns the ADR rule into operational steps for coding agents.
-Follow it whenever a task touches `docs/plans/`, `docs/archive/`, or
-`docs/decisions/`.
+Follow it whenever a task touches `docs/` or `docs/decisions/`.
 
-## Plan States
+## Where Work Lives
 
-Active plans live in `docs/plans/`.
+- Active plans, investigations, and completed-work handoffs live in GitHub Issues and PRs (historical archives remain in git history).
+- Living architecture, API, correctness, and performance documentation lives in `docs/`.
+- Architectural decision records (ADRs) live in `docs/decisions/`.
 
-Completed plans live in `docs/archive/completed-phases/`.
+## Closing Significant Work
 
-Decision records live in `docs/decisions/`.
+When closing a significant issue or multi-PR effort:
 
-## Completing Or Archiving A Plan
-
-When a plan is complete:
-
-1. Mark it `**Status:** Complete`.
-2. Add a completion note with PR/issue links when available.
-3. Decide whether an ADR is required.
-4. Add a `Decision record:` section that links the ADR or says
-   `No ADR needed:` with a one-sentence reason.
-5. Move the plan to `docs/archive/completed-phases/`.
-6. Update `docs/README.md` in the same change.
-7. Update memory if the closure changes likely future work.
+1. Decide whether an ADR is required (see criteria below).
+2. If required, add or update an ADR in `docs/decisions/` and link it from `docs/README.md`.
+3. Update any affected living docs in `docs/` in the same commit.
+4. Run `bash scripts/check-docs.sh` to verify links, index coverage, and symbol references.
 
 ## When An ADR Is Required
 
@@ -43,18 +36,10 @@ the closed work:
 
 Do not create a new ADR for mechanical work:
 
-- archiving a plan that only implements an already accepted ADR
+- implementing an already accepted ADR without changing its boundary
 - small bug fixes with local rationale captured by tests and commit messages
 - typo fixes, doc index updates, or generated-interface refreshes
 - follow-up patches that do not change the prior decision
-
-In those cases, add:
-
-```md
-Decision record:
-
-- No ADR needed: <short reason>.
-```
 
 ## ADR Shape
 
@@ -65,7 +50,7 @@ Use this minimum structure:
 
 **Date:** YYYY-MM-DD
 **Status:** Proposed | Accepted | Superseded
-**Implementation plan:** [docs/archive/completed-phases/<plan>.md](../archive/completed-phases/<plan>.md)
+**Issue / PR:** #<number>
 
 ## Context
 
@@ -77,31 +62,3 @@ Use this minimum structure:
 ```
 
 If the ADR supersedes another ADR, add a `**Supersedes:**` line.
-
-If it is superseded later, update `**Status:**` and add a `**Superseded by:**`
-line.
-
-## Status Field Semantics
-
-`**Status:**` is advisory, not a source of truth for current code state. Do
-not infer "this decision is live in the code" from `Status: Accepted` —
-route current-state questions to `docs/architecture/` and the code itself;
-route "why" questions to the ADR body (which never goes stale).
-
-Supersession must be declared explicitly. If a new ADR undoes an earlier
-decision **even as a side effect** of a larger consolidation, update the
-earlier ADR's `**Status:**` line in the same change — a mention in the new
-ADR's References section does not count. (The 2026-03-15 TokenStage ADR sat
-at `Accepted` for months after Stage 6 removed the memo, because the
-superseding ADR only referenced it as "relevant".) The same applies to
-`**Reverses:**` — add the matching `**Reversed by:**` back-pointer to the
-older ADR.
-
-## Final Response Requirement
-
-When a task completes or archives a plan, the agent's final response must state
-which decision-record path was used:
-
-- linked ADR
-- updated ADR
-- `No ADR needed` reason

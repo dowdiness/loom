@@ -293,7 +293,7 @@ fn html_mode_lex_step(
 }
 
 ///|
-let html_stateful_lexer : @loom.StatefulLexer[@token.Token] = @loom.StatefulLexer(
+let html_stateful_lexer : @loom.Lexer[@token.Token] = @loom.Lexer::stateful(
   initial_mode=Normal,
   step=html_mode_lex_step,
   can_resume=mode => mode == Normal,
@@ -304,5 +304,5 @@ pub fn lex(
   source_id : @diagnostic.SourceId,
   input : String,
 ) -> @loom.LexResult[@token.Token] {
-  @loom.Lexer::Stateful(html_stateful_lexer).lex(input, source_id~)
+  html_stateful_lexer.lex(input, source_id~)
 }

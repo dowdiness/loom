@@ -36,23 +36,10 @@ roadmap_lines=$(wc -l < ROADMAP.md)
   && ok "ROADMAP.md: $roadmap_lines lines (≤450)" \
   || fail "ROADMAP.md: $roadmap_lines lines (limit: 450)"
 
-# 2. Completed plans still in docs/plans/
-echo ""
-echo "Completed plans in docs/plans/:"
-found=0
-shopt -s nullglob
-for f in docs/plans/*.md; do
-  if grep -qiE "^\*\*Status:\*\*\s*Complete|^Status:\s*(Complete|Done)" "$f"; then
-    warn "$f — move to docs/archive/completed-phases/"
-    found=1
-  fi
-done
-shopt -u nullglob
-[[ "$found" -eq 0 ]] && ok "None found"
 
-# 3. Non-archive docs/ files linked from docs/README.md
+# 2. All docs/ files linked from docs/README.md
 echo ""
-echo "Navigation index coverage (docs/ excluding archive):"
+echo "Navigation index coverage (docs/):"
 any_missing=0
 while IFS= read -r -d '' f; do
   rel="${f#docs/}"
@@ -65,49 +52,14 @@ while IFS= read -r -d '' f; do
 done < <(find docs \
   -name "*.md" \
   ! -name "README.md" \
-  ! -path "docs/archive/*" \
   -print0 | sort -z)
 [[ "$any_missing" -eq 0 ]] || true  # warnings already counted above
 
-# 4. Changed archived plans have a decision-record note
-#
-# Historical archived plans predate the ADR rule, so this guard only checks
-# archived plans changed in the current branch/worktree. Override the comparison
-# base with DOCS_BASE_REF when origin/main is not the right baseline.
-echo ""
-echo "Decision records for changed archived plans:"
-decision_checked=0
-check_archived_plan_decision_record() {
-  local f="$1"
-  [[ -f "$f" ]] || return 0
-  decision_checked=1
-  if grep -qF "Decision record:" "$f" &&
-     { grep -qF "decisions/" "$f" || grep -qF "No ADR needed:" "$f"; }; then
-    ok "$f"
-  else
-    fail "$f — add Decision record with an ADR link or No ADR needed"
-  fi
-}
 
-base_ref="${DOCS_BASE_REF:-origin/main}"
-if git rev-parse --verify "$base_ref" >/dev/null 2>&1; then
-  while IFS= read -r -d '' f; do
-    check_archived_plan_decision_record "$f"
-  done < <(git diff --name-only -z --diff-filter=ACMR "$base_ref" -- docs/archive/completed-phases)
-else
-  warn "Skipping changed archived-plan decision check; missing base ref $base_ref"
-fi
-
-while IFS= read -r -d '' f; do
-  check_archived_plan_decision_record "$f"
-done < <(git ls-files --others --exclude-standard -z docs/archive/completed-phases)
-
-[[ "$decision_checked" -eq 1 ]] || ok "No changed archived plans"
-
-# 5. Fossil references in current docs
+# 3. Fossil references in current docs
 #
 # Deleted/renamed public API names that must not appear in *current* docs.
-# Historical material (docs/archive, ADRs, ROADMAP completed-work sections,
+# Historical material (ADRs, ROADMAP completed-work sections,
 # benchmark_history) is excluded by path — it legitimately cites history.
 #
 # When a public package/function is renamed or removed, add its old name to
@@ -131,14 +83,13 @@ done < <(find . -name "*.md" \
   ! -path "*/_build/*" \
   ! -path "*/.worktrees/*" \
   ! -path "./.claude/*" \
-  ! -path "./docs/archive/*" \
   ! -path "./docs/decisions/*" \
   ! -path "./docs/performance/benchmark_history.md" \
   ! -name "ROADMAP.md" \
   -print0 | sort -z)
 [[ "$fossil_hits" -eq 0 ]] && ok "No fossil references found"
 
-# 5b. Backtick @pkg.Symbol references vs pkg.generated.mbti
+# 3b. Backtick @pkg.Symbol references vs pkg.generated.mbti
 #
 # Catches stale API names in current docs automatically (issue #596).
 # Same path exclusions as the fossil scan, plus submodule doc trees.
@@ -152,7 +103,7 @@ if ! python3 scripts/check-docs-symbols.py; then
 fi
 [[ "$symbol_hits" -eq 0 ]] || errors=$((errors + 1))
 
-# 6. Doctest regression guard (warn)
+# 4. Doctest regression guard (warn)
 #
 # A package's top-level README.md that contains runnable MoonBit code fences
 # should have a paired `README.mbt.md` (at package root when `source` is unset,
@@ -195,14 +146,13 @@ done < <(find . -name "moon.mod" \
   -print0 | sort -z)
 [[ "$doctest_hits" -eq 0 ]] && ok "All packages with runnable snippets have README.mbt.md"
 
-# 7. Relative links resolve
+# 5. Relative links resolve
 #
 # Every path-like relative link in current docs must point at an existing
 # file or directory. Catches link rot from file moves, renames, and dangling
 # symlinks (e.g. the 2026-07-04 examples/*/README.md symlink rot).
 #
-# Excluded: docs/archive (historical docs legitimately reference deleted
-# files), submodules (their docs belong to their own repos), and non-path
+# Excluded: submodules (their docs belong to their own repos), and non-path
 # targets (inline code like "Self[Ast](x)" and template placeholders like
 # "<plan>.md" match the markdown link regex but are not links).
 echo ""
@@ -235,12 +185,11 @@ done < <(find . -name "*.md" \
   ! -path "./.claude/*" \
   ! -path "*/.worktrees/*" \
   ! -path "*/.mooncakes/*" \
-  ! -path "./docs/archive/*" \
   ! -path "./vendor/*" \
   -print0 | sort -z)
 [[ "$link_rot" -eq 0 ]] && ok "All relative links resolve"
 
-# 8. Active Plans reflect GitHub state
+# 6. Active Plans reflect GitHub state
 #
 # Every "_Active:" entry in docs/README.md must cite an OPEN issue/PR —
 # the first #NNN reference on the line is treated as the tracking issue.

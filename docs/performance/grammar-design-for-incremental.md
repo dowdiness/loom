@@ -143,6 +143,6 @@ Use `get_last_reuse_count()` to check how many subtrees the incremental parser a
 
 ## Loom-Specific Notes
 
-- **`source_file_grammar`** (flat `LetDef*`) is the incremental-optimized grammar for the lambda calculus editor. Use it instead of `lambda_grammar` (right-recursive `let_expr`) when incremental performance matters.
+- **Flat `SourceFile` (`LetDef*`)** (historically `source_file_grammar`) is the incremental-optimized shape for the lambda calculus editor, avoiding the right-recursive `let_expr` chain when incremental performance matters.
 - **`physical_equal` in `CstNode::Eq`** is critical for efficient reuse. Without it, even reusable subtrees pay O(subtree) equality cost during interning. See the [ADR](../decisions/2026-03-14-physical-equal-interner.md).
 - **Overhead sources** (token buffer copy, upfront CST walk, event round-trip) add constant-factor cost per reuse attempt. These matter most when reuse yields trivial savings (small leaf nodes). See [incremental-overhead.md](incremental-overhead.md).

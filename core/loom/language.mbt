@@ -32,7 +32,7 @@ pub fn[T, K] Language::policy(self : Language[T, K]) -> @seam.SyntaxPolicy {
 
 ///|
 /// Create a stateless language definition (`S = Unit, N = Unit`).
-pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
+pub fn[T, K : SyntaxKinds] Language::Language(
   lexer~ : Lexer[T],
   token_kind~ : (T) -> K,
   parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit,
@@ -61,7 +61,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
 /// Incremental reuse compares `state` and `node_key` by exact `Eq`. Both `S`
 /// and `N` are erased inside `Language[T, K]` so callers (`Parser`,
 /// `@loom_reactive.Parser`, and tests) stay independent of them.
-pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
+pub fn[T, K : SyntaxKinds, S, N] Language::stateful(
   lexer~ : Lexer[T],
   token_kind~ : (T) -> K,
   initial_state~ : S,

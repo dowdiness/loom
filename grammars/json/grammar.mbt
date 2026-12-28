@@ -21,7 +21,7 @@ fn json_token_kind(tok : Token) -> SyntaxKind {
 ///|
 /// JSON language definition wiring the stateless lexer and recursive-descent parser.
 pub let json_language : @loom.Language[Token, SyntaxKind] = @loom.Language(
-  lexer=@loom.Lexer::Stateless(json_step_lexer),
+  lexer=@loom.Lexer::stateless(json_step_lexer),
   token_kind=json_token_kind,
   parse=parse_json_root,
   max_errors=50,

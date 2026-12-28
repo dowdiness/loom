@@ -18,7 +18,7 @@ fn graph_token_kind(tok : Token) -> SyntaxKind {
 
 ///|
 pub let graph_language : @loom.Language[Token, SyntaxKind] = @loom.Language(
-  lexer=@loom.Lexer::Stateless(graph_step_lexer),
+  lexer=@loom.Lexer::stateless(graph_step_lexer),
   token_kind=graph_token_kind,
   parse=parse_graph_root,
   reuse_threshold=0,

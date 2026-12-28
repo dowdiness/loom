@@ -153,7 +153,7 @@ fn parse_expr(ctx : @loom.SyntaxContext[Token, SyntaxKind, Unit, Unit]) -> Unit 
 
 ///|
 let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
-  lexer=@loom.Lexer::Stateless(lex_step),
+  lexer=@loom.Lexer::stateless(lex_step),
   token_kind~,
   parse=parse_expr,
 )

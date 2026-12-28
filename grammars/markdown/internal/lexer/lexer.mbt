@@ -1107,12 +1107,10 @@ fn lex_chunk(
 
 ///|
 pub fn new() -> @loom.Lexer[@token.Token] {
-  @loom.Lexer::Stateful(
-    @loom.StatefulLexer::chunked(
-      initial_mode=MarkdownLexMode::LineStart,
-      step=lex_chunk,
-      can_resume=fn(_) { true },
-    ),
+  @loom.Lexer::chunked(
+    initial_mode=MarkdownLexMode::LineStart,
+    step=lex_chunk,
+    can_resume=fn(_) { true },
   )
 }
 

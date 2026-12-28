@@ -6,11 +6,11 @@ query language; it is to make the safe, reviewable projection shape explicit.
 
 ## Recommended pipeline
 
-1. Parse with the unified parser:
+1. Parse with `@loom_reactive.Parser` (reactive) or `@loom.Parser` (imperative):
 
    ```mbt nocheck
-   let source_id = @loom.SourceId("projection-document")
-   let parser = @loom.new_parser(source_id, source, my_grammar)
+   let source_id = @diagnostic.SourceId("projection-document")
+   let parser = @loom_reactive.Parser(source_id, source, my_language)
    // Share parser.runtime() with downstream reactive cells.
    let syntax = parser.syntax_tree().read_or_abort()
    let diagnostics = parser.diagnostics().read_or_abort()
@@ -34,6 +34,21 @@ query language; it is to make the safe, reviewable projection shape explicit.
 5. Keep recursive traversals explicit. If a projection intentionally walks all
    descendants, write that traversal so reviewers can see the recursive boundary.
 
+## Projecting Embedded-Language Diagnostics
+
+`core/seam` and `core/loom` keep all CST and diagnostic offsets strictly
+0-relative to the parsed slice. When mapping diagnostics from an embedded
+language back to a host document, use the projection primitives in
+`libs/diagnostic`:
+
+- **`@diagnostic.TextProjection`** (`pub(open) trait`): defines `host_source`,
+  `map_range_lossy`, and `map_edit_exact`.
+- **`@diagnostic.OffsetProjection`**: `#valtype` projection for simple
+  contiguous embedded slices `(host_source, base_offset)`.
+- **`Diagnostic::project` / `DiagnosticFix::project`**: projects labels and
+  fixes onto host coordinates with checked `Int32` overflow and monotonic fix
+  validation (`DiagnosticProjectionError`).
+
 ## Using generated `*Proj` view accessors
 
 loomgen emits `views.g.mbt` containing typed `*Proj` structs for every `#loom.term`
@@ -50,13 +65,13 @@ pub impl @seam.AstView for IfExprProj with fn syntax_node(self) { self.node }
 
 ### Imperative usage
 
-With `ImperativeParser`, parse, find the target child, cast, and access:
+With `@loom.Parser`, inspect `snapshot()`, find the target child, cast, and access:
 
 ```mbt nocheck
-let source_id = @loom.SourceId("imperative-projection-document")
-let parser = @loom.new_imperative_parser(source_id, source, my_grammar)
-let snapshot = parser.parse()
-let root = snapshot.syntax
+let source_id = @diagnostic.SourceId("imperative-projection-document")
+let parser = @loom.Parser(source_id, source, my_language)
+let snapshot = parser.snapshot()
+let root = @seam.SyntaxNode(snapshot.cst)
 // Pick a specific child by position — exact index depends on your grammar.
 let if_child = root.children()[0]
 let proj = match IfExprProj::cast(if_child) {
@@ -82,17 +97,18 @@ match proj.else_branch() {
   Err(err) => record_projection_error(err)
 }
 ```
+
 ### Reactive usage
 
-With the unified `Parser[Ast]` or `SyntaxParser`, attach a `@incr.Derived` cell
-that casts the parsed `SyntaxNode` to your `*Proj` type. The cell recomputes
-whenever the parse snapshot changes:
+With `@loom_reactive.Parser`, attach a `@cells.Derived` cell that casts the
+parsed `SyntaxNode` to your `*Proj` type. The cell recomputes whenever the parse
+snapshot changes:
 
 ```mbt nocheck
-let source_id = @loom.SourceId("reactive-projection-document")
-let parser = @loom.new_syntax_parser(source_id, source, my_syntax_grammar)
+let source_id = @diagnostic.SourceId("reactive-projection-document")
+let parser = @loom_reactive.Parser(source_id, source, my_language)
 
-let if_view : @incr.Derived[IfExprProj?] = @incr.Derived(
+let if_view : @cells.Derived[IfExprProj?] = @cells.Derived(
   parser.runtime(),
   fn() {
     let root = parser.syntax_tree().read_or_abort()
@@ -108,8 +124,8 @@ let if_view : @incr.Derived[IfExprProj?] = @incr.Derived(
 ```
 
 The `parser.runtime()` is shared, so your derived cell lives in the same
-dependency graph as the parser's own reactive cells. Use `@incr.Scope`/
-`@incr.Watch` to manage the attachment lifecycle (see
+dependency graph as the parser's own reactive cells. Use `@cells.Scope`/
+`@cells.Watch` to manage the attachment lifecycle (see
 [choosing a parser](choosing-a-parser.md) for the ownership contract).
 
 ### Accessor return types
@@ -133,7 +149,7 @@ let condition_view = match IfConditionProj::cast(condition) {
 
 This preserves the one-to-many relationship between a `*Proj` accessor and its
 callers: the accessor is a shape check, and the caller decides which typed view
-to cast the result to. See the [design spec's return-type and deferred-phase sections](../superpowers/specs/2026-06-28-view-framework-consumer-design.md) for the deferred plan to generate typed return types.
+to cast the result to. Generating typed return types on `*Proj` accessors remains deferred.
 
 ### `*Proj` vs hand-written views
 

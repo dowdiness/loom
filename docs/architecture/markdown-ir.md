@@ -50,7 +50,7 @@ Current public surfaces separate common and structural consumers:
 
 - `parse` and `IncrementalParser` produce detached `MarkdownDocument` values for
   common semantic consumers.
-- `parse_block_ast`, `parse_cst`, and `markdown_grammar` remain explicit
+- `parse_block_ast`, `parse_cst`, and the pre-1.0 `markdown_grammar` remained explicit
   advanced integration surfaces for Block/CST consumers.
 - `markdown_fold_node` may remain the direct `SyntaxNode -> Block` algebra until
   the `SyntaxNode -> MarkdownIR -> Block/Inline` adapter is proven.
@@ -63,7 +63,7 @@ Current public surfaces separate common and structural consumers:
   target:  SyntaxNode -> MarkdownIR -> Block/Inline -> ProjNode[Block] -> SourceMap/edit ops
   ```
 
-`LanguageSpec` and block-reparse APIs are parser contracts, not MarkdownIR
+`@loom.Language` (formerly `LanguageSpec`) and block-reparse APIs are parser contracts, not MarkdownIR
 contracts. MarkdownIR lowering may reuse existing parser and fold APIs, but M0
 does not add parser-core API surface.
 
@@ -346,7 +346,7 @@ Implementation guidance for future PRs:
   typed token payload, as the current Markdown fold does for heading depth and
   code info. Store the result as validated semantic/surface data, not as the
   token itself.
-- Keep `LanguageSpec`, lexer/parser recovery, and block-reparse APIs parser-side.
+- Keep `@loom.Language` (formerly `LanguageSpec`), lexer/parser recovery, and block-reparse APIs parser-side.
   MarkdownIR lowering may consume their outputs but should not add parser-core
   hooks for transform policy.
 - Keep `SourceMap` and `ProjNode` concerns adapter-side. Editor source maps can
@@ -378,10 +378,10 @@ Compatibility floor:
   document resolves its own source snapshot. Callers aggregating diagnostics
   from multiple documents supply distinct stable `SourceId` values;
   `DiagnosticOrigin` remains the separate producer identity.
-- `markdown_spec` remains the Markdown `LanguageSpec`; `LanguageSpec`,
-  lexer/recovery choices, and block-reparse configuration stay parser-side.
-- `markdown_grammar` remains `Grammar[Token, SyntaxKind, Block]` initially, so
-  `new_parser` / `new_imperative_parser` keep publishing `Block` as their AST
+- In Loom 1.0, parser configuration lives on `@loom.Language` (formerly
+  `LanguageSpec` / `markdown_spec`), while lexer/recovery choices stay parser-side.
+- Historically, `markdown_grammar` was `Grammar[Token, SyntaxKind, Block]`, with
+  the pre-1.0 `new_parser` / `new_imperative_parser` factories publishing `Block` as their AST
   view. A separate IR grammar is not part of M0; introduce one only for a real
   consumer that needs a parser AST view of MarkdownIR and after explaining why
   `parse_cst` plus lowering, `CstFold`, or `Grammar::to_syntax_grammar` is not
@@ -408,7 +408,7 @@ New MarkdownIR surfaces:
   kind tags and optional accessors stay compatible during the experimental
   migration.
 - Compatibility tests pin the source-first `parse` document contract and the
-  advanced `parse_block_ast` / `parse_cst` / `markdown_grammar` behavior.
+  advanced `parse_block_ast` / `parse_cst` / pre-1.0 `markdown_grammar` behavior.
   `parse_cst` retains its existing failure and diagnostic contract.
 - Canopy integration stays `SyncEditor[@markdown.Block]` through
   `lang/markdown/companion` and `ProjNode[@markdown.Block]` / `SourceMap`
@@ -685,7 +685,7 @@ metadata.
 Generated-interface review gate:
 
 - The first public IR PR must include `moon info` output review for
-  `examples/markdown/src/pkg.generated.mbti` and for any new IR or Canopy package
+  `grammars/markdown/pkg.generated.mbti` and for any new IR or Canopy package
   interfaces it changes.
 - Review constructor and field visibility, `pub(all)` exposure, mutable fields,
   unchecked helpers, widened trait bounds, target-only payloads, and whether the

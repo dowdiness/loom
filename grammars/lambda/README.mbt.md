@@ -10,16 +10,16 @@ visualization**.
 ## Public API
 
 ```mbt nocheck
-// ── Grammar ───────────────────────────────────────────────────────────────────
+// ── Language ──────────────────────────────────────────────────────────────────
 
-pub let lambda_grammar : @loom.Grammar[@token.Token, @syntax.SyntaxKind, @ast.Term]
-pub let lambda_grammar_no_threshold : @loom.Grammar[...]   // reuse size threshold disabled
+pub let lambda_language : @loom.Language[@token.Token, @syntax.SyntaxKind]
 
 // ── High-level parsing ────────────────────────────────────────────────────────
 
-pub fn parse(@diagnostic.SourceId, String) -> @ast.Term raise
-pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @diagnostic.DiagnosticSet) raise @lexer.LexError
-pub fn new_imperative_parser(@diagnostic.SourceId, String) -> @incremental.ImperativeParser[@ast.Term]
+pub fn parse(@diagnostic.SourceId, String) -> @ast.Term raise ParseError
+pub fn parse_cst(@diagnostic.SourceId, String) -> (@seam.CstNode, @loom.DiagnosticSet)
+pub fn parse_term(@diagnostic.SourceId, String) -> (@ast.Term, @loom.DiagnosticSet)
+pub fn new_parser(@diagnostic.SourceId, String) -> @loom.Parser
 
 // ── Visualization ─────────────────────────────────────────────────────────────
 
@@ -28,11 +28,11 @@ pub fn term_to_dot(@ast.Term) -> String
 
 For the full signature list, see [`pkg.generated.mbti`](pkg.generated.mbti).
 
-## Grammar
+## Language
 
-`lambda_grammar` is the single integration surface. Pass it to the
-[`@loom`](../../core/loom/) factories to get an `ImperativeParser` or the
-unified reactive `Parser[@ast.Term]`:
+`lambda_language` is the single integration surface. Pass it to
+`@loom.Parser` or `@loom_reactive.Parser` (or use the convenience wrappers
+`new_parser`):
 
 ```mbt check
 ///|
@@ -44,7 +44,7 @@ test "grammar example: imperative parser" {
 }
 
 ///|
-test "grammar example: reactive parser + set_source" {
+test "grammar example: reactive parser + replace_source" {
   let source_id = @diagnostic.SourceId("lambda-readme-reactive")
   let parser = @loom_reactive.Parser(
     "1 + 2",
@@ -62,9 +62,9 @@ test "grammar example: reactive parser + set_source" {
 ```
 
 `@loom.Language[T, K]` is the description any language provides —
-`spec`, `lex`, and `fold_node`. The factories erase `T`/`K` internally, so
-consumers only see `Ast`. Grammar authors never write vtable wiring
-(`ImperativeLanguage`) by hand.
+`lexer`, `token_kind`, and `parse`. `@loom.Parser` and `@loom_reactive.Parser`
+erase `T`/`K` internally, so consumers work with a concrete `Parser` and lower
+its `SyntaxNode` with `syntax_node_to_term`.
 
 Lambda's `@lexer.lex` helper wraps the step lexer in a total `LexResult`
 boundary. Invalid steps become error tokens plus structured lexer diagnostics;
@@ -81,7 +81,7 @@ delegating to `@viz.to_dot`.
 ### Orphan rule — why `TermDotNode` exists
 
 MoonBit requires that you own either the trait or the type to implement
-it. `@viz.DotNode` is foreign (defined in `loom/viz`) and `@ast.Term` is
+it. `@viz.DotNode` is foreign (defined in `libs/viz`) and `@ast.Term` is
 foreign (defined in `ast/`), so `lambda` cannot `impl DotNode for Term`
 directly.
 
@@ -115,6 +115,5 @@ Grammar expansion plans and CRDT exploration live in
   flow including `apply_changes`
 - [Architecture overview](../../docs/architecture/overview.md) — layer
   diagram and design principles
-- [`examples/json`](../json/) — step-based total lexing + `block_reparse_spec`
-- [`examples/markdown`](../markdown/) — mode-aware lexing via
-  `ModeLexer`
+- [`grammars/json`](../json/) — step-based total lexing + incremental CST parsing
+- [`grammars/markdown`](../markdown/) — mode-aware lexing and MarkdownIR lowering

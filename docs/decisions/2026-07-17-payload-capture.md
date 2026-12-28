@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-17
 **Status:** Accepted
-**Implementation plan:** [2026-07-17-payload-capture.md](../archive/completed-phases/2026-07-17-payload-capture.md)
+**Implementation plan:** 2026-07-17-payload-capture.md *(in git history)*
 
 ## Context
 

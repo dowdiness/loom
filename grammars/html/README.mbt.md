@@ -106,7 +106,7 @@ The example was built to measure how much of a real parser loomgen generates vs.
 
 - Generates `ToRawKind` / `FromRawKind` / `Show` / `TokenKinds` / `SyntaxKinds` for `Token` and `SyntaxKind` from `#loom.token` / `#loom.term` annotations
 - Maintains raw-kind numbering consistency between token and syntax kinds
-- Generates the `LanguageSpec` factory (`make_html_spec`) with correct trivia/error/root configuration
+- Generates token/syntax kind metadata consumed by `@loom.Language` in `grammar.mbt` (formerly `LanguageSpec` / `make_html_spec`)
 - Generates the canonical element classifier plus void/raw-text predicates from `#loom.tag`, `#loom.void`, and `#loom.rawtext`
 - Re-numbers when variants are added or removed (proven by [SelfClose removal commit](https://github.com/dowdiness/loom/commit/faca0a9))
 
@@ -130,8 +130,7 @@ grammars/html/
 ├── spec.g.mbt                      # generated make_html_spec factory
 ├── lexer.mbt                       # hand-written peek/advance tokenizer
 ├── cst_parser.mbt                  # hand-written recursive descent parser
-├── grammar.mbt                     # Grammar::new wiring
-├── html_spec.mbt                   # LanguageSpec construction
+├── grammar.mbt                     # @loom.Language wiring
 ├── html_grammar_ir.mbt             # hand-written GrammarIr and HTML adapter
 ├── lexer_test.mbt                  # lexer regression tests
 └── parser_test.mbt                 # parser regression tests
@@ -188,7 +187,7 @@ moon test grammars/html/lexer_test.mbt grammars/html/parser_test.mbt
   HTML example.** The current mode-aware lexer handles raw-text `<script>` and
   `<style>` content, with parser tests covering that behavior.
 
-  Parser-driven mode switching is not exposed through `ParserContext`. Use
+  Parser-driven mode switching is not exposed through `SyntaxContext` (formerly `ParserContext`). Use
   `ModeLexer`/`ModeRelexFactory` for persistent lexer-decided modes, as in the
   [mode-aware Markdown example](../markdown/); use the explicit goal-query
   interfaces in [GoalTokenSource](../../docs/architecture/goal-token-source.md)
@@ -196,8 +195,8 @@ moon test grammars/html/lexer_test.mbt grammars/html/parser_test.mbt
 
 ## See Also
 
-- [`examples/json`](../json/) — step-based prefix lexer, block reparse spec
-- [`examples/lambda`](../lambda/) — reference grammar with typed SyntaxNode views
+- [`grammars/json`](../json/) — step-based prefix lexer and incremental CST parsing
+- [`grammars/lambda`](../lambda/) — reference grammar with typed SyntaxNode views
 - [`examples/markdown`](../markdown/) — mode-aware lexing via `ModeLexer`
 - [`loomgen`](../../tools/loomgen/) — the code generator used by this example
 - [`docs/api/choosing-a-parser.md`](../../docs/api/choosing-a-parser.md) — parser selection guide

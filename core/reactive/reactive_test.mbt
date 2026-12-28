@@ -117,7 +117,7 @@ fn parse_words(ctx : @loom.SyntaxContext[RToken, RKind, Unit, Unit]) -> Unit {
 
 ///|
 let word_lang : @loom.Language[RToken, RKind] = @loom.Language(
-  lexer=Stateless(step_word),
+  lexer=@loom.Lexer::stateless(step_word),
   token_kind=r_token_kind,
   parse=parse_words,
   reuse_threshold=2,
@@ -130,7 +130,7 @@ let reentrant_target : Ref[@loom_reactive.Parser?] = Ref(None)
 ///|
 /// Lexes words like `word_lang`, but re-enters `reentrant_target` on `!`.
 let reentrant_lang : @loom.Language[RToken, RKind] = @loom.Language(
-  lexer=Stateless(cur => {
+  lexer=@loom.Lexer::stateless(cur => {
     if cur.at(0) == '!' && reentrant_target.val is Some(parser) {
       parser.replace_source("a")
     }
@@ -2493,11 +2493,33 @@ test "Draft::commit and LastGood::apply_if_accepted stay atomic inside caller-ow
 ///|
 test "Draft::commit and LastGood::apply_if_accepted parse once without re-parsing and re-export errors" {
   let lex_calls : Ref[Int32] = Ref(0)
-  let inner_lexer = @loom.Lexer::Stateless(step_word)
   let counting_lang : @loom.Language[RToken, RKind] = @loom.Language(
-    lexer=@loom.Lexer::Batch(fn(src, id) {
+    lexer=@loom.Lexer::whole_source(fn(src, emit) {
       lex_calls.val += 1
-      inner_lexer.lex(src, source_id=id)
+      let mut pos : Int32 = 0
+      let total = src.length()
+      while pos < total {
+        let cursor = @loom.LexCursor(src, base=pos)
+        match step_word(cursor) {
+          @loom.LexStep::Token(tok, len~) => {
+            emit.token(tok, len~)
+            pos += len
+          }
+          @loom.LexStep::Invalid(offset~, len~, message~) => {
+            emit.invalid(offset~, len~, message~)
+            pos += offset + len
+          }
+          @loom.LexStep::Incomplete(expected~) => {
+            emit.incomplete(expected~)
+            pos = total
+          }
+          @loom.LexStep::UnexpectedChar(message~) => {
+            let len = cursor.next_cu_len(0)
+            emit.invalid(offset=0, len~, message~)
+            pos += len
+          }
+        }
+      }
     }),
     token_kind=r_token_kind,
     parse=parse_words,

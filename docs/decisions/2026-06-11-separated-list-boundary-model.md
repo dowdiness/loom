@@ -4,7 +4,7 @@
 **Status:** Accepted
 **Issue:** [#279](https://github.com/dowdiness/loom/issues/279)
 **Related:** [#196](https://github.com/dowdiness/loom/issues/196), [#251](https://github.com/dowdiness/loom/issues/251), [#291](https://github.com/dowdiness/loom/issues/291)
-**Implementation plan:** [archived design](../archive/completed-phases/2026-06-11-separated-list-grouping.md), [archived plan](../archive/completed-phases/2026-06-11-separated-list-grouping-plan.md)
+**Implementation plan:** archived design *(in git history)*, archived plan *(in git history)*
 **Shipped:** PR [#285](https://github.com/dowdiness/loom/pull/285) (seam, squash 40235fd), PR [#286](https://github.com/dowdiness/loom/pull/286) (loom core, squash e7b5efe)
 **Follow-up:** PR [#293](https://github.com/dowdiness/loom/pull/293) extends the parse-time combinator with missing-separator recovery and wrapper-free adoption for existing CST shapes.
 

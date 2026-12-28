@@ -73,7 +73,7 @@ fn minimal_lex_step(cur : @loom.LexCursor) -> @loom.LexStep[MinimalTok] {
 }
 
 ///|
-let minimal_lexer : @loom.Lexer[MinimalTok] = @loom.Lexer::Stateless(
+let minimal_lexer : @loom.Lexer[MinimalTok] = @loom.Lexer::stateless(
   minimal_lex_step,
 )
 
@@ -250,7 +250,7 @@ fn payload_trivia_token_kind(tok : PayloadTriviaTok) -> PayloadTriviaKind {
 ///|
 test "payload-carrying trivia is classified by SyntaxKind via token_kind" {
   let lang : @loom.Language[PayloadTriviaTok, PayloadTriviaKind] = @loom.Language(
-    lexer=@loom.Lexer::Stateless(fn(cur) {
+    lexer=@loom.Lexer::stateless(fn(cur) {
       let c = cur.at(0).to_uint16()
       if c == '#' {
         let len = cur.skip_while(1, ch => ch != '\n')
@@ -398,7 +398,7 @@ test "Language::policy always includes K::error() even when error_kinds() omits 
 test "incremental reuse excludes a bare secondary error token without diagnostics" {
   let parsed : Array[String] = []
   let lang : @loom.Language[MinimalTok, PartialErrorKindsKind] = @loom.Language(
-    lexer=@loom.Lexer::Stateless(_ => Token(Word, len=1)),
+    lexer=@loom.Lexer::stateless(_ => Token(Word, len=1)),
     token_kind=fn(_) { WordTok },
     reuse_threshold=0,
     parse=fn(ctx) {
@@ -462,7 +462,7 @@ test "no trivia maps on demand when bump omits kind" {
 test "at, eat, and expect support immediately=true without skipping trivia" {
   let seen : Array[Bool] = []
   let lang : @loom.Language[PayloadTriviaTok, PayloadTriviaKind] = @loom.Language(
-    lexer=@loom.Lexer::Stateless(cur => {
+    lexer=@loom.Lexer::stateless(cur => {
       let c = cur.at(0)
       if c == ' ' {
         Token(PayloadTriviaTok::Comment(" "), len=1)
@@ -509,7 +509,7 @@ test "expect(Eof) succeeds at EOF and respects immediately=true for trailing tri
     immediately : Bool,
   ) -> @loom.Language[PayloadTriviaTok, PayloadTriviaKind] {
     @loom.Language(
-      lexer=@loom.Lexer::Stateless(cur => {
+      lexer=@loom.Lexer::stateless(cur => {
         let c = cur.at(0)
         if c == ' ' {
           Token(PayloadTriviaTok::Comment(" "), len=1)

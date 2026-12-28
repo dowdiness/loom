@@ -17,35 +17,30 @@ fn payload_lexer_input() -> String {
 
 ///|
 fn payload_lexer() -> @loom.Lexer[@payload.Token] {
-  @loom.Lexer::Batch(fn(source, _source_id) {
-    let tokens : Array[@loom.TokenInfo[@payload.Token]] = []
+  @loom.Lexer::whole_source(fn(source, emit) {
     let mut pos : Int32 = 0
     let total = source.length()
     while pos < total {
       match @payload.step_lex(source, pos) {
         @loom.LexStep::Token(tok, len~) => {
-          tokens.push(@loom.TokenInfo(tok, len~))
+          emit.token(tok, len~)
           pos += len
         }
-        @loom.LexStep::Invalid(offset~, len~, ..) => {
-          let step_len = offset + len
-          tokens.push(@loom.TokenInfo(@loom.TokenKinds::error(), len=step_len))
-          pos += step_len
+        @loom.LexStep::Invalid(offset~, len~, message~) => {
+          emit.invalid(offset~, len~, message~)
+          pos += offset + len
         }
-        @loom.LexStep::Incomplete(..) => {
-          tokens.push(
-            @loom.TokenInfo(@loom.TokenKinds::error(), len=total - pos),
-          )
+        @loom.LexStep::Incomplete(expected~) => {
+          emit.incomplete(expected~)
           pos = total
         }
-        @loom.LexStep::UnexpectedChar(..) => {
+        @loom.LexStep::UnexpectedChar(message~) => {
           let len = @loom.LexCursor(source, base=pos).next_cu_len(0)
-          tokens.push(@loom.TokenInfo(@loom.TokenKinds::error(), len~))
+          emit.invalid(offset=0, len~, message~)
           pos += len
         }
       }
     }
-    @loom.LexResult(tokens[:])
   })
 }
 

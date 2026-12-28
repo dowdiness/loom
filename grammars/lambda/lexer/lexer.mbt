@@ -132,7 +132,7 @@ pub suberror LexError {
 pub fn tokenize(
   input : String,
 ) -> Array[@loom.TokenInfo[@token.Token]] raise LexError {
-  let result = @loom.Lexer::Stateless(lambda_step_lexer).lex(input)
+  let result = @loom.Lexer::stateless(lambda_step_lexer).lex(input)
   if result.diagnostics().items().get(0) is Some(first) {
     raise LexError(first.message)
   }
@@ -155,5 +155,5 @@ pub fn lex(
   source_id : @diagnostic.SourceId,
   input : String,
 ) -> @loom.LexResult[@token.Token] {
-  @loom.Lexer::Stateless(lambda_step_lexer).lex(input, source_id~)
+  @loom.Lexer::stateless(lambda_step_lexer).lex(input, source_id~)
 }

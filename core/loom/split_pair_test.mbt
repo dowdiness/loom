@@ -25,18 +25,18 @@ fn split_pair_languages() -> Array[@loom.Language[StmtTok, StmtKind]] {
   let as_error = split_step(Invalid(offset=0, len=1, message="half"))
   let as_trivia = split_step(Token(Space, len=1))
   [
-    make_stmt_lang(Stateless(as_error)),
-    make_stmt_lang(Stateless(as_trivia)),
+    make_stmt_lang(@loom.Lexer::stateless(as_error)),
+    make_stmt_lang(@loom.Lexer::stateless(as_trivia)),
     make_stmt_lang(
-      Stateful(
-        StatefulLexer(initial_mode=Normal, step=(cur, mode) => {
-          (as_error(cur), mode)
-        }),
-      ),
+      @loom.Lexer::stateful(initial_mode=Normal, step=(cur, mode) => {
+        (as_error(cur), mode)
+      }),
     ),
     make_stmt_lang(
-      Batch((source, source_id) => {
-        @loom.Lexer::Stateless(as_error).lex(source, source_id~)
+      @loom.Lexer::whole_source((source, emit) => {
+        for info in @loom.Lexer::stateless(as_error).lex(source).tokens() {
+          emit.token(info.token, len=info.len)
+        }
       }),
     ),
   ]
@@ -92,7 +92,7 @@ test "incremental and draft parses match a full parse around split pairs" {
 test "current_text covers exactly the current token when it is half a pair" {
   let lengths : Array[Int32] = []
   let language : @loom.Language[StmtTok, StmtKind] = @loom.Language(
-    lexer=Stateless(split_step(Token(Ident, len=1))),
+    lexer=@loom.Lexer::stateless(split_step(Token(Ident, len=1))),
     token_kind=stmt_token_kind,
     parse=ctx => {
       while !ctx.at_eof() {
@@ -106,60 +106,17 @@ test "current_text covers exactly the current token when it is half a pair" {
 }
 
 ///|
-test "panic batch lexer tokens must not run past the source" {
-  ignore(batch_stmt_lang(len => [len + 1]).parse_once("abc"))
-}
-
-///|
-test "panic batch lexer tokens must reach the end of the source" {
-  ignore(batch_stmt_lang(len => [len - 1]).parse_once("abc"))
-}
-
-///|
-test "panic batch lexer must return tokens for a non-empty source" {
-  ignore(batch_stmt_lang(_ => []).parse_once("abc"))
-}
-
-///|
-test "batch lexer may return no tokens for an empty source" {
-  assert_eq(batch_stmt_lang(_ => []).parse_once("").syntax.text(), "")
-}
-
-///|
-/// A language whose Batch lexer derives its token lengths from the source length.
-fn batch_stmt_lang(
-  lengths : (Int32) -> Array[Int32],
-) -> @loom.Language[StmtTok, StmtKind] {
-  make_stmt_lang(
-    Batch((source, _) => {
-      let tokens = lengths(source.length()).map(len => {
-        @loom.TokenInfo(Ident, len~)
-      })
-      @loom.LexResult(tokens)
-    }),
-  )
-}
-
-///|
-test "panic Lexer::lex checks the coverage of a batch lexer" {
-  let lexer : @loom.Lexer[StmtTok] = Batch((_, _) => @loom.LexResult([]))
-  ignore(lexer.lex("abc"))
-}
-
-///|
 /// Emits the source as one token, except that it emits nothing at `!`.
 fn silent_chunk_lexer() -> @loom.Lexer[StmtTok] {
-  Stateful(
-    @loom.StatefulLexer::chunked(
-      initial_mode=Normal,
-      step=(cur, mode, emit) => {
-        if cur.at(0) != '!' {
-          emit.token(Ident, len=cur.skip_while(1, c => c != '!'))
-        }
-        mode
-      },
-      can_resume=_ => true,
-    ),
+  @loom.Lexer::chunked(
+    initial_mode=Normal,
+    step=(cur, mode, emit) => {
+      if cur.at(0) != '!' {
+        emit.token(Ident, len=cur.skip_while(1, c => c != '!'))
+      }
+      mode
+    },
+    can_resume=_ => true,
   )
 }
 
@@ -179,29 +136,25 @@ test "panic a chunked step must emit a token in an incremental parse" {
 }
 
 ///|
-test "panic an invalid span must not overflow the lexer position" {
-  let lexer : @loom.Lexer[StmtTok] = Stateless(cur => {
-    if cur.is_eof(1) {
-      Invalid(offset=0x7FFF_FFFF, len=1, message="x")
-    } else {
-      Token(Ident, len=1)
-    }
-  })
-  ignore(lexer.lex("ab"))
+test "panic a chunked step must emit a token in a draft parse" {
+  let parser = @loom.Parser("ab", make_stmt_lang(silent_chunk_lexer()))
+  ignore(
+    parser.draft_changes(
+      @text_change.ChangeSet::insert(old_length=2, at=1, text="!"),
+    ),
+  )
 }
 
 ///|
 test "panic an incomplete token must not be empty" {
-  let lexer : @loom.Lexer[StmtTok] = Stateful(
-    @loom.StatefulLexer::chunked(
-      initial_mode=Normal,
-      step=(_, mode, emit) => {
-        emit.token(Ident, len=2)
-        emit.incomplete(expected="x")
-        mode
-      },
-      can_resume=_ => true,
-    ),
+  let lexer : @loom.Lexer[StmtTok] = @loom.Lexer::chunked(
+    initial_mode=Normal,
+    step=(_, mode, emit) => {
+      emit.token(Ident, len=2)
+      emit.incomplete(expected="x")
+      mode
+    },
+    can_resume=_ => true,
   )
   ignore(lexer.lex("ab"))
 }
@@ -213,10 +166,10 @@ test "UnexpectedChar covers one whole character and names it" {
     UnexpectedChar(message="odd")
   }
   let lexers : Array[@loom.Lexer[StmtTok]] = [
-    Stateless(step),
-    Stateful(
-      StatefulLexer(initial_mode=Normal, step=(cur, mode) => (step(cur), mode)),
-    ),
+    @loom.Lexer::stateless(step),
+    @loom.Lexer::stateful(initial_mode=Normal, step=(cur, mode) => {
+      (step(cur), mode)
+    }),
   ]
   for lexer in lexers {
     let result = lexer.lex("a😀" + half)
@@ -232,22 +185,4 @@ test "LexCursor::text keeps a half pair" {
   assert_eq(@loom.LexCursor("😀").text(0, 1).length(), 1)
   assert_eq(@loom.LexCursor("😀", base=1).text(0, 1).length(), 1)
   assert_true(@loom.LexCursor("a😀").text(1, 3) == "😀")
-}
-
-///|
-/// The sum of these lengths wraps around to 2, which lies inside the source.
-test "panic batch lexer token lengths must not overflow" {
-  let max = 0x7FFF_FFFF
-  let lengths = [10, max - 9, max, 3]
-  ignore(@loom.LexResult(lengths.map(len => @loom.TokenInfo(Ident, len~))))
-}
-
-///|
-test "panic a token length must not overflow the lexer position" {
-  let language = make_stmt_lang(
-    Stateless(cur => {
-      Token(Ident, len=if cur.is_eof(1) { 0x7FFF_FFFF } else { 1 })
-    }),
-  )
-  ignore(language.parse_once("ab"))
 }

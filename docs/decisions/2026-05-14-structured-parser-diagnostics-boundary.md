@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-14
 **Status:** Accepted
-**Implementation plan:** [docs/archive/completed-phases/2026-05-12-parser-structured-diagnostics.md](../archive/completed-phases/2026-05-12-parser-structured-diagnostics.md)
+**Implementation plan:** docs/archive/completed-phases/2026-05-12-parser-structured-diagnostics.md *(in git history)*
 **Qualified by:** [ADR: Standalone Structured Diagnostics Boundary](2026-08-01-standalone-structured-diagnostics.md)
 
 ## Context

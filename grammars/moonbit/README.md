@@ -9,8 +9,8 @@ first porting step for the real MoonBit grammar.
 
 ## What exists now
 
-- `lex_moonbit` adapts `moonbitlang/lexer` output to
-  `@loom.LexResult[MoonToken]` through `@loom.Lexer::Batch`.
+- `lex_moonbit_into` adapts `moonbitlang/lexer` output into a
+  `@loom.LexEmitter[MoonToken]` through `@loom.Lexer::whole_source`.
 - `MoonToken` stores the official `@tokens.TokenKind` and maps every official
   token kind to a stable `MoonbitSyntaxKind` token variant while keeping Loom's
   synthetic trivia/error/EOF kinds separate.
@@ -41,11 +41,11 @@ first porting step for the real MoonBit grammar.
 ## Quick check
 
 ```mbt nocheck
-let source_id = @core.SourceId::SourceId("moonbit-readme-example")
-let parser = @loom.new_syntax_parser(
-  source_id,
+let source_id = @diagnostic.SourceId("moonbit-readme-example")
+let parser = @loom_reactive.Parser(
   "let x = 1\n",
-  moonbit_syntax_grammar,
+  moonbit_language,
+  source_id~,
 )
 let syntax = parser.syntax_tree().read_or_abort()
 inspect(parser.diagnostics().read_or_abort().length(), content="0")

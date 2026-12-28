@@ -34,7 +34,7 @@ Loom is organized into four packages with unidirectional dependencies:
 
 | Package | When to Import | Key Public Types |
 | --- | --- | --- |
-| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `LexCursor`, `Lexer[T]`, `StatefulLexer[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K, S, N]`, `CompletedMarker`, `Backtrack`, `Recover` |
+| `dowdiness/loom` | Always. Standalone CLI tools, compilers, and batch/incremental parsers (no `@incr` dependency) | `TokenKinds`, `SyntaxKinds`, `LexCursor`, `Lexer[T]`, `LexEmitter[T]`, `Language[T, K]`, `Parser`, `ParseSnapshot`, `DiagnosticSet`, `SourceMismatch`, `CstFold[Ast]`, `SyntaxContext[T, K, S, N]`, `CompletedMarker`, `Backtrack`, `Recover` |
 | `dowdiness/loom_reactive` | IDEs, language servers, and live editors needing reactive incremental propagation | `@loom_reactive.Parser`, `LastGood[Model, Reason]`, `Analyzer[Model, Reason]`, `Candidate[Model]`, `Verdict[Model, Reason]`, `AcceptedModel[Model]`, `ModelState[Model, Reason]`, `EditHistory` |
 | `dowdiness/loom/projection` | Applications projecting syntax items to stable external IDs across edits | `EdgeEdit`, `LeafSpan[Key]`, `IdentifiedLeaf[Key, Id]`, `IdentityBaseline[Key, Id]`, `StringIdPool[Key]`, `follow_untouched_range` |
 | `dowdiness/loom/testing` | Grammar test suites verifying incremental equivalence | `assert_changes_match_full_parse`, `assert_snapshot_covers_source` |
@@ -97,9 +97,9 @@ pub(open) trait SyntaxKinds : @seam.ToRawKind {
 
 Choose one of three `Lexer[T]` strategies depending on your language:
 
-- **`Stateless((LexCursor) -> LexStep[T])`**: Context-free lexer. Each token reads through `LexCursor` (which automatically tracks lookahead extent), so edits automatically re-lex only the local changed region and rewind past any multi-character lookahead overlapping the edit.
-- **`Stateful(StatefulLexer[T])`**: Mode-dependent lexer (e.g., fenced code blocks, nested comments, string interpolation). All state lives in an immutable mode value `M : Eq`; both single-token (`StatefulLexer`) and multi-token (`StatefulLexer::chunked`) steps read through `LexCursor`, and Loom automatically tracks lookahead and checkpoints `M` per chunk entry boundary where `can_resume(mode)` holds.
-- **`Batch((String, @diagnostic.SourceId) -> LexResult[T])`**: Whole-source lexer for integrating an existing external tokenizer. Supports zero-length synthetic tokens (such as automatic semicolon insertion) with exact UTF-16 offset tracking.
+- **`Lexer::stateless((LexCursor) -> LexStep[T])`**: Context-free lexer. Each token reads through `LexCursor` (which automatically tracks lookahead extent), so edits automatically re-lex only the local changed region and rewind past any multi-character lookahead overlapping the edit.
+- **`Lexer::stateful` / `Lexer::chunked`**: Mode-dependent lexers (e.g., fenced code blocks, nested comments, string interpolation). All state lives in an immutable mode value `M : Eq`; both single-token (`Lexer::stateful`) and multi-token (`Lexer::chunked`) steps read through `LexCursor`, and Loom automatically tracks lookahead and checkpoints `M` per chunk entry boundary where `can_resume(mode)` holds.
+- **`Lexer::whole_source((String, LexEmitter[T]) -> Unit)`**: Whole-source lexer for integrating an existing external tokenizer through a coordinate-frame-pure `LexEmitter[T]`. Supports zero-length synthetic tokens (`zero_token`, such as automatic semicolon insertion) and bounded diagnostics (`diagnostic`) with exact UTF-16 offset tracking.
 
 `Stateless` and `Stateful` step functions must be:
 1. **Deterministic**: Identical remaining input (and mode) always yields the identical `LexStep`.
@@ -126,10 +126,6 @@ pub fn[T] TokenInfo::TokenInfo(token : T, len~ : Int32) -> TokenInfo[T]
 
 #derive(Eq, @debug.Debug)
 pub struct LexResult[T] { /* private */ }
-pub fn[T] LexResult::LexResult(
-  tokens : ArrayView[TokenInfo[T]],
-  diagnostics? : DiagnosticSet,
-) -> LexResult[T]
 pub fn[T] LexResult::tokens(self : LexResult[T]) -> ReadOnlyArray[TokenInfo[T]]
 pub fn[T] LexResult::starts(self : LexResult[T]) -> ReadOnlyArray[Int32]
 pub fn[T] LexResult::diagnostics(self : LexResult[T]) -> DiagnosticSet
@@ -145,18 +141,19 @@ pub fn LexCursor::text(self : LexCursor, start : Int32, end : Int32) -> String
 pub fn LexCursor::next_cu_len(self : LexCursor, offset : Int32) -> Int32
 pub fn LexCursor::skip_while(self : LexCursor, start : Int32, pred : (UInt16) -> Bool) -> Int32
 
-pub struct StatefulLexer[T] { /* private */ }
-pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
+pub struct Lexer[T] { /* private */ }
+pub fn[T : TokenKinds] Lexer::stateless(step : (LexCursor) -> LexStep[T]) -> Lexer[T]
+pub fn[T : TokenKinds, M : Eq] Lexer::stateful(
   initial_mode~ : M,
   step~ : (LexCursor, M) -> (LexStep[T], M),
   can_resume? : (M) -> Bool,
-) -> StatefulLexer[T]
-
-pub(all) enum Lexer[T] {
-  Stateless((LexCursor) -> LexStep[T])
-  Stateful(StatefulLexer[T])
-  Batch((String, @diagnostic.SourceId) -> LexResult[T])
-}
+) -> Lexer[T]
+pub fn[T : Eq, M : Eq] Lexer::chunked(
+  initial_mode~ : M,
+  step~ : (LexCursor, M, LexEmitter[T]) -> M,
+  can_resume~ : (M) -> Bool,
+) -> Lexer[T]
+pub fn[T : Eq] Lexer::whole_source(lex : (String, LexEmitter[T]) -> Unit) -> Lexer[T]
 pub fn[T : TokenKinds] Lexer::lex(
   self : Lexer[T],
   source : String,
@@ -712,7 +709,7 @@ pub impl @loom.SyntaxKinds for Kind with error() { ErrorNode }
 pub impl @loom.SyntaxKinds for Kind with trivia_kinds() { [SpaceTok] }
 
 pub let expr_language : @loom.Language[Tok, Kind] = @loom.Language(
-  lexer=Stateless(step_token),
+  lexer=@loom.Lexer::stateless(step_token),
   token_kind=tok_to_kind,
   parse=parse_program,
 )

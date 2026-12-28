@@ -212,7 +212,7 @@ fn jsx_lex_step(
 }
 
 ///|
-let jsx_stateful_lexer : @loom.StatefulLexer[@token.Token] = @loom.StatefulLexer(
+let jsx_stateful_lexer : @loom.Lexer[@token.Token] = @loom.Lexer::stateful(
   initial_mode=Children,
   step=jsx_lex_step,
   can_resume=mode => mode == Children,
@@ -223,5 +223,5 @@ pub fn lex(
   source_id : @diagnostic.SourceId,
   input : String,
 ) -> @loom.LexResult[@token.Token] {
-  @loom.Lexer::Stateful(jsx_stateful_lexer).lex(input, source_id~)
+  jsx_stateful_lexer.lex(input, source_id~)
 }

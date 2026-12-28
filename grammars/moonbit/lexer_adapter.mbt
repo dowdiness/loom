@@ -40,24 +40,76 @@ fn gap_token(source : String, start : Int32, end : Int32) -> MoonToken {
 }
 
 ///|
-fn make_lexer_diagnostic(
-  source_id : @diagnostic.SourceId,
-  message : String,
-  start : Int32,
-  end : Int32,
-) -> @diagnostic.Diagnostic {
-  let range = @diagnostic.TextRange::from_offsets(start, end) catch {
-    _ => abort("invalid lexer diagnostic range")
-  }
-  let span = @diagnostic.SourceSpan(source_id, range)
-  let label = @diagnostic.DiagnosticLabel(Primary, span, message~)
-  @diagnostic.Diagnostic(
-    origin=@diagnostic.DiagnosticOrigin("lexer"),
-    severity=Error,
-    message~,
-    code=@diagnostic.DiagnosticCode("moonbitlang/lexer"),
-    labels=[label],
+/// Lex MoonBit source with the official `moonbitlang/lexer` and emit Loom's
+/// lossless token stream (including zero-length ASI `TK_SEMI`) and bounded
+/// diagnostics through a coordinate-frame-pure `LexEmitter`.
+fn lex_moonbit_into(
+  source : String,
+  emit : @loom.LexEmitter[MoonToken],
+  name~ : String = "",
+) -> Unit {
+  let official = @lexer.tokens_from_string_with_utf16_location(
+    source,
+    comment=true,
+    name~,
   )
+  let total = source.length()
+  for error in official.errors {
+    let (start_pos, end_pos, err) = error
+    let start = if start_pos.cnum < 0 {
+      0
+    } else if start_pos.cnum > total {
+      total
+    } else {
+      start_pos.cnum
+    }
+    let end = if end_pos.cnum < start {
+      start
+    } else if end_pos.cnum > total {
+      total
+    } else {
+      end_pos.cnum
+    }
+    // The official lexer ends an illegal non-BMP character after its first code
+    // unit. Extend the range to the whole character.
+    let end = if end > start {
+      end - 1 + @loom.LexCursor(source, base=end - 1).next_cu_len(0)
+    } else {
+      end
+    }
+    emit.diagnostic(
+      offset=start,
+      len=end - start,
+      message=Show::to_string(err),
+      code=@diagnostic.DiagnosticCode("moonbitlang/lexer"),
+    )
+  }
+  let mut cursor = 0
+  for triple in official.tokens {
+    let (official_token, start_pos, end_pos) = triple
+    let tok = MoonToken::from_official(official_token)
+    if tok == EOF {
+      continue
+    }
+    let start = start_pos.cnum
+    let end = end_pos.cnum
+    if start > cursor {
+      emit.token(gap_token(source, cursor, start), len=start - cursor)
+      cursor = start
+    }
+    let len = if end >= cursor { end - cursor } else { 0 }
+    if len == 0 {
+      emit.zero_token(tok)
+    } else {
+      emit.token(tok, len~)
+    }
+    if end > cursor {
+      cursor = end
+    }
+  }
+  if cursor < total {
+    emit.token(gap_token(source, cursor, total), len=total - cursor)
+  }
 }
 
 ///|
@@ -68,56 +120,10 @@ pub fn lex_moonbit(
   source : String,
   name~ : String = "",
 ) -> @loom.LexResult[MoonToken] {
-  let official = @lexer.tokens_from_string_with_utf16_location(
+  @loom.Lexer::whole_source((src, emit) => lex_moonbit_into(src, emit, name~)).lex(
     source,
-    comment=true,
-    name~,
+    source_id~,
   )
-  let diags : Array[@diagnostic.Diagnostic] = []
-  for error in official.errors {
-    let (start_pos, end_pos, err) = error
-    let start = start_pos.cnum
-    let end = end_pos.cnum
-    // The official lexer ends an illegal non-BMP character after its first code
-    // unit. Extend the range to the whole character.
-    let end = if end > start {
-      end - 1 + @loom.LexCursor(source, base=end - 1).next_cu_len(0)
-    } else {
-      end
-    }
-    diags.push(
-      make_lexer_diagnostic(source_id, Show::to_string(err), start, end),
-    )
-  }
-  let tokens : Array[@loom.TokenInfo[MoonToken]] = []
-  let mut cursor = 0
-  let total = source.length()
-  for triple in official.tokens {
-    let (official_token, start_pos, end_pos) = triple
-    let tok = MoonToken::from_official(official_token)
-    if tok == EOF {
-      continue
-    }
-    let start = start_pos.cnum
-    let end = end_pos.cnum
-    if start > cursor {
-      tokens.push(
-        @loom.TokenInfo(gap_token(source, cursor, start), len=start - cursor),
-      )
-      cursor = start
-    }
-    let len = if end >= cursor { end - cursor } else { 0 }
-    tokens.push(@loom.TokenInfo(tok, len~))
-    if end > cursor {
-      cursor = end
-    }
-  }
-  if cursor < total {
-    tokens.push(
-      @loom.TokenInfo(gap_token(source, cursor, total), len=total - cursor),
-    )
-  }
-  @loom.LexResult(tokens[:], diagnostics=@loom.DiagnosticSet(diags[:]))
 }
 
 ///|

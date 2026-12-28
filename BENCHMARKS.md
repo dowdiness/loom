@@ -223,8 +223,8 @@ Measures pipeline construction, warm-path overhead, and backdating effectiveness
 **Scenarios:**
 - Cold: full construction + first evaluation
 - Warm: repeated `term()` with no source change (Memo staleness-check only)
-- Signal no-op: `set_source(same)` — `String::Eq` short-circuits before any Memo runs
-- Full recompute: `set_source(new)` — all three Memos recompute from scratch
+- Signal no-op: `replace_source(same)` (formerly `set_source(same)`) — `String::Eq` short-circuits before any Memo runs
+- Full recompute: `replace_source(new)` (formerly `set_source(new)`) — all three Memos recompute from scratch
 - Undo/redo cycle: alternate between two sources
 - Diagnostics: malformed input error path
 
@@ -269,7 +269,7 @@ are reused from the previous parse tree.
 
 *Measured 2026-06-07, `cd loom && NEW_MOON_MOD=0 moon bench --release -p dowdiness/loom/core`*
 
-Timed body creates a fresh `ReuseCursor`/`ParserContext`, drives incremental
+Timed body creates a fresh `ReuseCursor`/`SyntaxContext` (formerly `ParserContext`), drives incremental
 parser-event production, and skips CST rebuilding. The old-token cache is
 warmed before timing to isolate reused-boundary validation and advancement.
 
