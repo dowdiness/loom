@@ -1,5 +1,7 @@
 # Markdown typed-angle CST compatibility inventory
 
+> **Historical inventory (pre-1.0 paths):** File paths in the table below reflect the pre-1.0 layout at the time of issue #891–#895 (`examples/markdown/` → `grammars/markdown/`, `loom/core/` → `core/loom/`, `seam/` → `core/seam/`).
+
 Issue #891 introduced the append-only compatibility surface; issues #893–#895
 completed production migration. This inventory records the final package-wide
 audit. `typed authority` marks the single production classification or

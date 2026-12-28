@@ -50,7 +50,7 @@ Current public surfaces separate common and structural consumers:
 
 - `parse` and `IncrementalParser` produce detached `MarkdownDocument` values for
   common semantic consumers.
-- `parse_block_ast`, `parse_cst`, and `markdown_grammar` remain explicit
+- `parse_block_ast`, `parse_cst`, and the pre-1.0 `markdown_grammar` remained explicit
   advanced integration surfaces for Block/CST consumers.
 - `markdown_fold_node` may remain the direct `SyntaxNode -> Block` algebra until
   the `SyntaxNode -> MarkdownIR -> Block/Inline` adapter is proven.
@@ -408,7 +408,7 @@ New MarkdownIR surfaces:
   kind tags and optional accessors stay compatible during the experimental
   migration.
 - Compatibility tests pin the source-first `parse` document contract and the
-  advanced `parse_block_ast` / `parse_cst` / `markdown_grammar` behavior.
+  advanced `parse_block_ast` / `parse_cst` / pre-1.0 `markdown_grammar` behavior.
   `parse_cst` retains its existing failure and diagnostic contract.
 - Canopy integration stays `SyncEditor[@markdown.Block]` through
   `lang/markdown/companion` and `ProjNode[@markdown.Block]` / `SourceMap`
@@ -685,7 +685,7 @@ metadata.
 Generated-interface review gate:
 
 - The first public IR PR must include `moon info` output review for
-  `examples/markdown/src/pkg.generated.mbti` and for any new IR or Canopy package
+  `grammars/markdown/pkg.generated.mbti` and for any new IR or Canopy package
   interfaces it changes.
 - Review constructor and field visibility, `pub(all)` exposure, mutable fields,
   unchecked helpers, widened trait bounds, target-only payloads, and whether the
