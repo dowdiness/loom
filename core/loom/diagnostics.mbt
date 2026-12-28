@@ -49,6 +49,30 @@ pub fn DiagnosticSet::iter(
 }
 
 ///|
+/// Concatenate two diagnostic sets in order without mutating either input.
+pub fn DiagnosticSet::concat(
+  self : DiagnosticSet,
+  other : DiagnosticSet,
+) -> DiagnosticSet {
+  if self.items.is_empty() {
+    return other
+  }
+  if other.items.is_empty() {
+    return self
+  }
+  let items : Array[@diagnostic.Diagnostic] = Array(
+    capacity=self.items.length() + other.items.length(),
+  )
+  for diag in self.items {
+    items.push(diag)
+  }
+  for diag in other.items {
+    items.push(diag)
+  }
+  DiagnosticSet::from_array(items)
+}
+
+///|
 pub fn DiagnosticSet::format(
   self : DiagnosticSet,
   line_index? : @diagnostic.LineIndex,
@@ -67,6 +91,26 @@ pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(
   display? : &@diagnostic.TextDisplay,
 ) -> String raise @diagnostic.DiagnosticRenderError {
   @diagnostic.render(self.items[:], resolver, display?)
+}
+
+///|
+/// Project every diagnostic in this set from `local_source` into
+/// `projection.host_source()`.
+pub fn[P : @diagnostic.TextProjection] DiagnosticSet::project(
+  self : DiagnosticSet,
+  local_source~ : @diagnostic.SourceId,
+  projection~ : P,
+) -> DiagnosticSet raise @diagnostic.DiagnosticProjectionError {
+  if self.items.is_empty() {
+    return self
+  }
+  let items : Array[@diagnostic.Diagnostic] = Array(
+    capacity=self.items.length(),
+  )
+  for diag in self.items {
+    items.push(diag.project(local_source, projection))
+  }
+  DiagnosticSet::from_array(items)
 }
 
 ///|
