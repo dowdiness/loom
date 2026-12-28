@@ -96,3 +96,19 @@ test "official lexer unicode spaces and BOM are classified as Whitespace" {
   assert_eq(invalid.diagnostics().length(), 1)
   assert_true(invalid.tokens().iter().any(info => info.token == Error))
 }
+
+///|
+test "a diagnostic covers an illegal non-BMP character completely" {
+  let result = @moonbit-example.lex_moonbit(
+    @diagnostic.SourceId("moonbit-illegal-non-bmp"),
+    "x \u{10000}",
+  )
+  let ranges = result
+    .diagnostics()
+    .items()
+    .map(d => {
+      let range = d.labels[0].span.range
+      (range.start.value, range.end.value)
+    })
+  assert_true(ranges == [(2, 4)])
+}
