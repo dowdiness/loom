@@ -141,16 +141,7 @@ fn BlockquoteProjection::map_point(
 
 ///|
 fn rewrite_newlines(text : String, prefix : String) -> String {
-  let buf = StringBuilder(capacity=text.length())
-  for i = 0; i < text.length(); i = i + 1 {
-    let cu = text.code_unit_at(i)
-    buf.write_stringview(text[i:i + 1])
-    if cu == 10 {
-      // '\n' -> "\n" + prefix
-      buf.write_string(prefix)
-    }
-  }
-  buf.to_string()
+  text.replace_all(old="\n", new="\n" + prefix)
 }
 
 ///|
@@ -193,28 +184,17 @@ impl TextProjection for BlockquoteProjection with fn map_edit_exact(self, edit) 
       let (ls, hs, len) = self.hunks[idx]
       let le = ls + len
       if s >= ls && e <= le {
-        // Deleting/replacing up to the trailing '\n' of a non-final hunk also
-        // consumes the next line's stripped blockquote prefix unless the
-        // replacement ends with '\n'.
+        // Deleting/replacing up to the trailing '\n' of a non-final hunk always
+        // consumes the next line's stripped blockquote prefix because
+        // `rewrite_newlines` already inserts `prefix` after every '\n'.
         if e == le && idx + 1 < self.hunks.length() {
           let (_, next_hs, _) = self.hunks[idx + 1]
-          let ends_with_nl = !edit.replacement.is_empty() &&
-            edit.replacement.code_unit_at(edit.replacement.length() - 1) == 10
-          if ends_with_nl {
-            return Some(
-              TextReplacement(
-                TextRange::from_offsets(hs + (s - ls), hs + (e - ls)),
-                rewritten,
-              ),
-            )
-          } else {
-            return Some(
-              TextReplacement(
-                TextRange::from_offsets(hs + (s - ls), next_hs),
-                rewritten,
-              ),
-            )
-          }
+          return Some(
+            TextReplacement(
+              TextRange::from_offsets(hs + (s - ls), next_hs),
+              rewritten,
+            ),
+          )
         }
         return Some(
           TextReplacement(
@@ -295,6 +275,24 @@ test "BlockquoteProjection protects host syntax on newline insertion, newline de
     "> a\n> # Heading\n> b\n> cd",
   )
 
+  // Case D: replacing up to trailing '\n' with "B\n" does not double "> "
+  let fix_d = try! DiagnosticFix(
+    local_src,
+    title="replace ending with newline",
+    edits=[TextReplacement(proj_range(1, 3), "B\n")][:],
+  )
+  let proj_d = (try! fix_d.project(local_src, proj)).unwrap()
+  assert_eq(try! proj_d.apply(host_src, host_text), "> aB\n> cd")
+
+  // Case E: UTF-16 surrogate pair emoji followed by '\n' is preserved intact
+  let fix_e = try! DiagnosticFix(
+    local_src,
+    title="insert emoji line",
+    edits=[TextReplacement(proj_range(1, 1), "😀\n")][:],
+  )
+  let proj_e = (try! fix_e.project(local_src, proj)).unwrap()
+  assert_eq(try! proj_e.apply(host_src, host_text), "> a😀\n> b\n> cd")
+
   // Cross-hunk fix [1, 4) and partial-atomic multi-edit fix are still dropped
   let cross_hunk_fix = try! DiagnosticFix(
     local_src,
@@ -340,20 +338,8 @@ priv struct EscapedJsonStringProjection {
 
 ///|
 fn escape_json_string_content(text : String) -> String {
-  let buf = StringBuilder(capacity=text.length())
-  for i = 0; i < text.length(); i = i + 1 {
-    let cu = text.code_unit_at(i)
-    if cu == 34 {
-      buf.write_string("\\\"")
-    } else if cu == 92 {
-      buf.write_string("\\\\")
-    } else if cu == 10 {
-      buf.write_string("\\n")
-    } else {
-      buf.write_stringview(text[i:i + 1])
-    }
-  }
-  buf.to_string()
+  let encoded = Json::string(text).stringify()
+  encoded[1:encoded.length() - 1].to_owned()
 }
 
 ///|
@@ -422,6 +408,18 @@ test "non-linear escaped JSON string projection maps spans and escapes replaceme
   assert_eq(
     try! projected.fixes[0].apply(host_src, host_text),
     "\"a \\\"x\\\"y\\\\z\\\"\"",
+  )
+
+  // Emoji (UTF-16 surrogate pair) and tab control character are escaped properly
+  let fix_emoji_tab = try! DiagnosticFix(
+    local_src,
+    title="replace b with emoji and tab",
+    edits=[TextReplacement(proj_range(3, 4), "😀\t")][:],
+  )
+  let proj_emoji_tab = (try! fix_emoji_tab.project(local_src, proj)).unwrap()
+  assert_eq(
+    try! proj_emoji_tab.apply(host_src, host_text),
+    "\"a \\\"😀\\t\\\"\"",
   )
 }
 
