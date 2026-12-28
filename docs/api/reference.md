@@ -1,6 +1,6 @@
 # Public API Reference
 
-Lambda calculus parser — user-facing API for tokenizing, parsing, pretty printing, and error handling.
+Lambda calculus parser and core Loom 1.0 parser entry points — user-facing API for tokenizing, parsing, pretty printing, and error handling.
 
 ## 1. Parsing Functions
 
@@ -190,12 +190,14 @@ try {
 
 ## 5. CST Key Types
 
-All CST types come from the `seam` package (`seam/`).
+All CST types come from the `seam` package (`core/seam/`).
 
-- **`CstNode`** — Immutable CST node with private children, metadata policy, text length, collection hash, and token count. Node offsets are external; unchanged regions are structurally shareable. Observe it through `kind()`, `children()`, `text_len()`, `token_count()`, and `has_any_error()`; the numeric cached hash is not a persistent identifier.
+- **`CstNode`** — Immutable, 0-relative CST node with private children, `SyntaxPolicy`, text length, collection hash, and token count. Node offsets are external; unchanged regions are structurally shareable. Observe it through `kind()`, `children()`, `text_len()`, `token_count()`, and `has_any_error()`.
 - **`CstToken`** — Leaf token with kind, source-span text, and cached structural hash.
-- **`SyntaxNode`** — Ephemeral positioned view over a `CstNode`. Computes absolute UTF-16 code-unit offsets on demand via parent pointers; not stored persistently.
+- **`SyntaxNode`** — Ephemeral positioned view over a `CstNode`. Computes absolute UTF-16 code-unit offsets on demand via parent pointers; not stored persistently. Use `cst_node()` to obtain the underlying 0-relative `CstNode` (for example, when calling `TreeExportSpec::export_flat_tree`).
 - **`RawKind`** — Language-agnostic node/token kind (a newtype over `Int`).
+- **`SyntaxPolicy`** — Immutable CST metadata policy (`trivia_kinds`, `error_kinds`, `incomplete_kind`) replacing the retired `IsTrivia` / `IsError` / `IsEof` traits.
+- **`TreeExportSpec` / `FlatTree`** — Dense `0..=65535` export mapping and flat post-order buffer for external editor parse trees such as `@dowdiness/loom-codemirror`.
 
 **Example:**
 
@@ -215,109 +217,41 @@ for child in syntax.children() {
 
 ---
 
-## 6. Parser Factories
+## 6. Parser & Reactive APIs (Loom 1.0)
 
-The loom root package (`loom/src/`) provides the primary way to construct parsers from a `Grammar` description. These factories erase the token type `T` and kind type `K` so callers only see the `Ast` type.
+In Loom 1.0, grammar integration and reactive caching are cleanly split across `core/loom` (`dowdiness/loom`) and `core/reactive` (`dowdiness/loom_reactive`). The retired `LanguageSpec`, `ParserContext`, `new_imperative_parser`, and `new_parser` APIs have been removed.
 
-See [choosing-a-parser.md](choosing-a-parser.md) to decide which parser to use.
+See [choosing-a-parser.md](choosing-a-parser.md) and [loom-api-specification.md](loom-api-specification.md) for the complete specification.
 
-### `Grammar`
+### `Language[T, K]` and `Lexer[T]`
 
-```moonbit
-pub struct Grammar[T, K, Ast] {
-  spec         : @core.LanguageSpec[T, K]
-  lex          : (@core.SourceId, String) -> @core.LexResult[T]
-  fold_node    : (@seam.SyntaxNode, (@seam.SyntaxNode) -> Ast) -> Ast
-  incremental_relex_enabled : Bool
-  block_reparse_spec : @core.BlockReparseSpec[T, K]?
-  mode_relex   : @core.ModeRelexFactory[T]?
-}
-```
+Each grammar integrates via a single `@loom.Language[T, K]` value bundling:
 
-Describes a complete language grammar. Construct with
-`Grammar::new(spec~, lex~, fold_node~)`. The lambda implementation is
-`@lambda.lambda_language`.
+- A `@loom.Lexer[T]` (`Lexer::Stateless`, `Lexer::Stateful` over `@loom.LexCursor`, or `Lexer::Batch` during transition).
+- A recursive-descent parse function over `@loom.SyntaxContext[T, K, S, N]` (with default `token_kind` emission, uniform `kind?` / `immediately?`, and `wrap()` boundary validation).
+- Kind/policy metadata via `TokenKinds`, `SyntaxKinds`, and `@seam.SyntaxPolicy`.
 
-`lex` is the high-level parser boundary. It returns tokens, token starts, and
-lexer diagnostics in one `LexResult`; malformed user input should be recovered
-into error tokens plus diagnostics instead of escaping as `LexError`.
+### `@loom.Parser` (Imperative, no `incr` dependency)
 
-The factory no longer catches a raising tokenizer. Recovery policy belongs in
-the grammar's `lex` implementation. `incremental_relex_enabled=false` marks
-lexers that must be rerun on the whole source instead of arbitrary text slices.
-For mode-aware grammars, build `mode_relex` with `erase_mode_lexer` and provide
-an error token so invalid or incomplete mode steps become structured lexer
-diagnostics plus recoverable error tokens. When incremental mode re-lexing is
-enabled, the factory is the sole token and diagnostic authority: the plain
-`lex` callback is not consulted for initialization or fallback. The buffer
-retains the factory so an invalid partial result can discard its mutated
-session and rebuild through a fresh one. Setting
-`incremental_relex_enabled=false` selects the plain `lex` path and never invokes
-the optional mode factory.
+`@loom.Parser` owns the incremental parse session in `core/loom/`:
 
-### `new_imperative_parser`
+- `apply_changes(@text_change.ChangeSet) -> ParseSnapshot raise SourceMismatch`
+- `draft_changes(@text_change.ChangeSet) -> Draft raise SourceMismatch` (stage speculative changes, promote with `Draft::commit()`)
+- `replace_source(String) -> ParseSnapshot`
+- `snapshot() -> ParseSnapshot`
+- `source_id() -> @diagnostic.SourceId`
 
-```moonbit
-pub fn[T, K, Ast] new_imperative_parser(
-  source_id : @core.SourceId,
-  source  : String,
-  grammar : Grammar[T, K, Ast],
-) -> @incremental.ImperativeParser[Ast]
-```
+### `@loom_reactive.Parser` (Reactive, built on `dowdiness/incr`)
 
-Creates an `ImperativeParser` for the given source and grammar. Supports
-`parse()`, `edit(Edit, String)`, and `reset(String)`, each returning
-`ParseSnapshot[Ast]`.
+`@loom_reactive.Parser` wraps `@loom.Parser` in `core/reactive/`:
 
-### `new_parser`
+- Reactive cells: `source()`, `syntax_tree()`, `diagnostics()`, `state()`, `runtime()`
+- Updates: `apply_changes(...)`, `draft_changes(...)` / `Draft::commit()`, `replace_source(...)`
+- History & semantic projection: `edits_between(from~, to~) -> EditHistory` and `keep_last_good` (`Candidate`, `AcceptedModel`, `ModelState`)
 
-```moonbit
-pub fn[T : @seam.IsTrivia, K : @seam.ToRawKind, Ast : Eq] new_parser(
-  source_id : @core.SourceId,
-  source   : String,
-  grammar  : Grammar[T, K, Ast],
-  runtime? : @incr.Runtime,
-) -> @pipeline.Parser[Ast] raise Failure
-```
+### Diagnostic Projection (`libs/diagnostic`)
 
-Creates the unified `Parser[Ast]` reactive handle (post Stage 6, ADR
-[2026-04-17-unified-parser-proposal.md](../decisions/2026-04-17-unified-parser-proposal.md)).
-`Parser[Ast]` wraps `ImperativeParser` and publishes a coherent
-`ParseSnapshot[Ast]` plus derived source, syntax, AST, and diagnostics views.
-One type owns three update paths: incremental `apply_edit`, validated atomic
-`apply_changes`, and whole-source `set_source`. Downstream consumers attach
-reactive derived cells via `parser.runtime()`.
-
-Runtime ownership follows the parser surface: omitting `runtime?` creates a
-fresh parser-owned runtime, while supplying `runtime?` joins a caller-owned
-graph. Parser-attached pipeline scopes should come from `parser.runtime()`.
-For the `Scope` / `Watch` / priming / `dispose()` lifecycle, see
-[choosing a parser](choosing-a-parser.md#runtime-ownership-and-attachments).
-
-`new_parser` is intentionally stricter than `new_imperative_parser`: the
-AST type `Ast` must implement `Eq`. The derived graph does structural-equality
-backdating at the AST boundary, so equality is part of the public contract.
-
-**Example:**
-
-```moonbit
-let source_id = @loom.SourceId("reactive-lambda-document")
-let p = try! @loom.new_parser(
-  source_id,
-  "(x) => x + 1",
-  @lambda.lambda_grammar,
-)
-let term = p.ast().read_or_abort()            // Ast type parameter of the Grammar
-try! p.set_source("(x) => x + 2")
-let updated = p.ast().read_or_abort()         // re-runs syntax + AST stages only if source changed
-let diags = p.diagnostics().read_or_abort()   // DiagnosticSet, empty on success
-```
-
-The pre-Stage 6 reactive parser factory and struct have been removed — use
-`new_parser` / `Parser[Ast]` instead. See
-[archive/pipeline-api-contract.md](../archive/pipeline-api-contract.md) for
-the pre-consolidation contract and [api/choosing-a-parser.md](choosing-a-parser.md)
-for when to reach for `ImperativeParser` directly.
+For embedded languages parsed in 0-relative local coordinates, `libs/diagnostic` provides `TextProjection`, `OffsetProjection`, `DiagnosticFix::project`, and `Diagnostic::project` (with checked `Int32` overflow and monotonic fix validation) to map local diagnostics back onto host document coordinates.
 
 ---
 

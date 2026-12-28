@@ -25,11 +25,16 @@ layout as a full reparse.
 
 ### Secondary Invariants
 
-- Tokenization correctness: incremental lexing must match full lexing.
-- Error recovery determinism: for the same source, recovery produces the same
-  green tree and diagnostic sequence on each run.
-- Termination: all inputs (including malformed ones) must terminate without
-  panic, producing a tree with ErrorNode/ErrorToken where needed.
+- **Tokenization correctness:** incremental lexing must match full lexing,
+  including lexer lookahead extents tracked through `LexCursor`.
+- **Lossless recovery:** every input (including malformed ones) must terminate
+  without panic and preserve all consumed source text in the CST, even across
+  `Recover` and `Backtrack` unwinds.
+- **Error recovery determinism:** for the same source, recovery produces the
+  same green tree and diagnostic sequence on each run.
+- **Coordinate-frame purity:** `core/seam` and `core/loom` operate strictly in
+  0-relative local coordinates; host-document mapping lives in `libs/diagnostic`
+  and outer projection layers.
 
 ## How Correctness Is Achieved
 
@@ -52,11 +57,16 @@ Subtree reuse is permitted only when multiple checks succeed:
 If any check is uncertain, reuse is skipped and a fresh parse is performed.
 Correctness is never traded for reuse.
 
-### 2) Damage Tracking
+### 2) Damage Tracking & Lexer Lookahead Soundness
 
 Edits produce a damaged range using the Wagner-Graham algorithm. Reuse is
 disallowed for any subtree overlapping this range, so rebuilt regions are
 always parsed from the new source.
+
+For incremental lexing, `LexCursor` tracks read extents per token (including
+sparse `extra_lookaheads`) with `prefix_max_read_end` enabling `O(log k)` rewind
+when edits invalidate prior lookahead. `StatefulLexer::chunked` uses the same
+`LexCursor` contract so stateful grammars cannot silently reuse stale tokens.
 
 ### 3) Incremental Lexer Oracle
 
@@ -64,11 +74,23 @@ TokenBuffer updates are verified against full lexing. Token boundaries and
 TokenInfo ranges must match exactly. This makes the incremental parser's token
 stream a reliable source of truth for both parsing and reuse checks.
 
-### 4) Error Recovery Is Part of Parsing
+### 4) Error Recovery & Lossless Unwind
 
 The parser does not raise on syntax errors. Instead it inserts ErrorNode and
 ErrorToken while continuing to parse. This ensures incremental parsing always
 has a well-defined output tree, even for incomplete or malformed input.
+
+When `Recover` unwinds an open `node()` or `wrap()` frame (`unwind_open_node`):
+
+- If the frame consumed no events, it is cancelled cleanly and the previous
+  `last_completed_marker_id` is restored.
+- If the frame already consumed tokens, it is closed with
+  `has_diagnostics = true` so consumed tokens are never dropped from `text()`,
+  while preventing unsafe incremental reuse of the partial node.
+- `recover()` increments `diagnostic_events` before skipping to the sync point.
+
+`Backtrack` unwinds continue to truncate both events and position back to the
+checkpoint.
 
 ### 5) Green Tree Reuse and Source-Span Rebasing
 
@@ -96,16 +118,6 @@ RepeatGroup reuse has one extra canonicalization rule:
 - This keeps the raw green tree equal to a full reparse even when reuse cuts
   through a previous group.
 
-Coverage and scope:
-
-- PR #242 covers the invariant.
-- `seam/event_wbtest.mbt` has the `build_tree canonicalizes reused RepeatGroup
-  fragments before balancing` regression.
-- `loom/src/core/parser_zero_width_boundary_properties_wbtest.mbt` has the
-  repeat-group property cases.
-- This is separate from explicit token ownership/provenance work tracked in
-  #224.
-
 The reused-boundary protocol is:
 
 - First advance past ordinary token-stream entries whose start offset is inside
@@ -123,39 +135,23 @@ The reused-boundary protocol is:
   reordered zero-width boundary tokens reject reuse before the old node is
   emitted. The same rule applies to repeat-group reuse.
 
-PR #221 locked this down with `loom/src/core/parser_wbtest.mbt` regressions:
-`ParserContext reuse: zero-width lexer leaf at reused boundary advances position`,
-`ParserContext reuse: interned zero-width lexer boundary advances position`,
-`ParserContext reuse: custom synthetic zero-width leaf is not a lexer boundary token`,
-`ParserContext reuse: custom synthetic zero-width leaf does not consume lexer token`,
-`ParserContext reuse: EOF recovery token is synthetic lexer context`,
-`ParserContext reuse: extra zero-width token after empty owned boundary rejects reuse`,
-`ParserContext reuse: partial zero-width boundary match rejects reuse`,
-`ParserContext reuse: extra zero-width boundary token rejects reuse`,
-`ParserContext reuse: partial zero-width RepeatGroup boundary match rejects reuse`,
-`ParserContext reuse: extra zero-width RepeatGroup boundary token rejects reuse`,
-and `ParserContext reuse: zero-width lexer leaf owned by following subtree is not consumed`.
+### 6) Event-Stream Balance & Marker Lifetime Guard Rails
 
-### 6) Event-Stream Balance Guard Rails
+Green tree construction depends on a balanced, non-inverted parse-event stream:
 
-Green tree construction depends on a balanced parse-event stream:
-
-- Every emitted StartNode must have a matching FinishNode.
-- `mark()` / `start_at()` must only claim Tombstone slots exactly once.
-- The SourceFile root is implicit and supplied as `root_kind` to
-  `build_tree`, not emitted as StartNode/FinishNode events.
-
-To make this robust and maintainable, checks exist at two layers:
-
-- Producer-side (`GreenParser`):
-  `open_nodes` tracks StartNode/FinishNode balance during event emission and
-  `assert_event_balance()` verifies the stream before calling `build_tree`.
-- Consumer-side (`EventBuffer` / `build_tree`):
-  `start_at()` validates mark bounds + Tombstone ownership, and `build_tree`
-  aborts on unbalanced FinishNode or missing FinishNode at end-of-stream.
-
-This two-layer approach catches regressions both where events are emitted and
-where they are consumed.
+- Every emitted `StartNode` must have a matching `FinishNode`.
+- `RawEvent::WrapStart` records a back-pointer for wrapped nodes so speculative
+  rollback restores `forward_parent` links cleanly via `truncate_events`, with an
+  `O(1)` `wrap_count` fast-path guard.
+- `CompletedMarker` carries a monotonic per-context `marker_id` (ABA guard).
+  `SyntaxContext` tracks `last_completed_marker_id : Int32` (zero-alloc) so
+  `wrap()` only accepts the immediately preceding completed node at the current
+  nesting level — rejecting outer-node markers, escaped child markers, earlier
+  sibling markers, lookahead markers, stale markers, and already-wrapped markers
+  in `O(1)`.
+- Producer-side (`SyntaxContext`) and consumer-side (`EventBuffer` /
+  `build_tree`) checks catch unbalanced streams both where events are emitted
+  and where they are consumed.
 
 ## Continuous Verification
 
@@ -170,17 +166,15 @@ Random edits and random inputs are used to validate:
 
 - Incremental vs full parse identity
 - Termination under malformed input
+- Lossless recovery across `Recover` / `Backtrack`
 - Error recovery stability
 
 ### Regression Tests
 
-Any bug found becomes a permanent regression test. The test captures:
-
-- Source before the edit
-- Edit specification
-- Expected tree after edit
-- Event-stream invariant tests:
-  `seam/event_wbtest.mbt` and `src/examples/lambda/cst_parser_wbtest.mbt`
+Any bug found becomes a permanent regression test capturing the source before
+the edit, edit specification, expected tree after edit, and event-stream /
+marker-lifetime invariants (for example in `core/seam/event_wbtest.mbt` and
+`core/loom/syntax_context_wbtest.mbt`).
 
 ## Current Edge-Case Findings
 
@@ -203,53 +197,24 @@ These are documented to keep the correctness story honest:
 
 Root-invalidating edits produce many reuse attempts with zero hits. The hot path
 was recursive `find_node_at_offset` searches starting from the root on every
-call — O(tree) per lookup.
+call — `O(tree)` per lookup.
 
 ### Optimizations Implemented
 
 Two optimizations reduce search overhead:
 
-1. **Fast path skip:** When the byte offset being queried falls within the
-   damaged range (half-open: [start, end)), skip the expensive tree search
-   immediately. Tracked via `fast_path_skips` in perf stats.
-
+1. **Fast path skip:** When the offset being queried falls within the damaged
+   range (half-open: `[start, end)`), skip the expensive tree search immediately.
 2. **Stateful cursor:** `ReuseCursor` maintains traversal state using a stack of
-   `CursorFrame`s (node + child_index + start_offset). Instead of searching from
-   root on every call, the cursor advances incrementally through the tree:
-   - Sequential lookups (left-to-right parsing): O(depth) per lookup
-   - Backward seeks (shouldn't happen normally): O(tree) reset, then O(depth)
-
-### Measured Results (During Development)
-
-Direct cursor test (4 sequential VarRef lookups in "a b c d e"):
-- 4 find_node calls
-- 10 total steps (avg 2.5 steps per lookup)
-- 1 successful reuse hit
-
-With O(tree) search, each lookup would traverse the entire tree from root.
-
-Note: Production code has instrumentation removed to avoid overhead. These
-measurements were taken during profiling.
-
-### Why Timing Benchmarks Show Minimal Change
-
-1. **Small test trees:** Current lambda calculus examples have ~15-30 tokens.
-   The O(tree) vs O(depth) difference is more pronounced with larger trees.
-
-2. **Wagner-Graham damage expansion:** For single-expression files, any edit
-   causes the root node to overlap with damage, expanding damage to the entire
-   tree. This triggers the fast-path skip for all positions.
-
-3. **Tree structure:** Lambda calculus produces deeply nested left-leaning
-   spines. The real performance win comes with Phase 5's `let` bindings, which
-   create independent top-level subtrees where localized damage is possible.
+   `CursorFrame`s (node + child_index + start_offset), achieving `O(depth)` per
+   sequential lookup instead of `O(tree)`.
 
 ### When These Optimizations Help
 
 - **Fast path skip:** Any root-invalidating edit (edit at start, structural
   changes) — avoids all tree traversal.
 - **Stateful cursor:** Large trees with localized damage and multiple sequential
-  reuse lookups — achieves O(depth) instead of O(tree) per lookup.
+  reuse lookups — achieves `O(depth)` instead of `O(tree)` per lookup.
 
 ## Scope of Correctness
 
@@ -262,4 +227,5 @@ and full parsing. It does not guarantee:
 
 ## Future Work
 
+- Multi-step edit-history replay and shrinking across all grammars (Roadmap `#1103`, issues `#1108` / `#1109`)
 - Semantics-aware follow-set checks for projectional/live editors
