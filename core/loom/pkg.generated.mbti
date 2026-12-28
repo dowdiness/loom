@@ -106,7 +106,7 @@ pub(all) enum LexStep[T] {
 }
 
 type Lexer[T]
-pub fn[T : TokenKinds, M : Eq] Lexer::chunked(initial_mode~ : M, step~ : (LexCursor, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
+pub fn[T : Eq, M : Eq] Lexer::chunked(initial_mode~ : M, step~ : (LexCursor, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
 pub fn[T] Lexer::lex(Self[T], String, source_id? : @diagnostic.SourceId) -> LexResult[T]
 pub fn[T : TokenKinds, M : Eq] Lexer::stateful(initial_mode~ : M, step~ : (LexCursor, M) -> (LexStep[T], M), can_resume? : (M) -> Bool) -> Self[T]
 pub fn[T : TokenKinds] Lexer::stateless((LexCursor) -> LexStep[T]) -> Self[T]

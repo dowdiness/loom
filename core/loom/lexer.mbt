@@ -1204,11 +1204,14 @@ fn[T, M : Eq] ChunkedState::to_driver(
         emitter.count = 0
         let entry_mode = mode
         mode = (self.run_step)(cursor, entry_mode, emitter)
-        if emitter.count == 0 || emitter.pos == start {
+        if emitter.count == 0 {
           break
         }
         emitter.record_lookahead(start, local_idx, cursor.max_read)
         self.record_chunk_modes(modes, entry_mode, emitter.count)
+        if emitter.pos == start {
+          break
+        }
       }
       self.prev_modes = modes
     },
@@ -1236,11 +1239,14 @@ fn[T, M : Eq] ChunkedState::to_driver(
         emitter.count = 0
         let entry_mode = mode
         mode = (self.run_step)(cursor, entry_mode, emitter)
-        if emitter.count == 0 || emitter.pos == start {
+        if emitter.count == 0 {
           break
         }
         emitter.record_lookahead(start, local_idx, cursor.max_read)
         self.record_chunk_modes(mid_modes, entry_mode, emitter.count)
+        if emitter.pos == start {
+          break
+        }
       }
       {
         converged_old_idx: converged,
@@ -1301,7 +1307,7 @@ pub fn[T : TokenKinds] Lexer::stateless(
 /// Construct a mode-tracking chunked lexer. Only chunk entry boundaries where
 /// `can_resume(mode)` holds are eligible for incremental relex resumption and
 /// convergence.
-pub fn[T : TokenKinds, M : Eq] Lexer::chunked(
+pub fn[T : Eq, M : Eq] Lexer::chunked(
   initial_mode~ : M,
   step~ : (LexCursor, M, LexEmitter[T]) -> M,
   can_resume~ : (M) -> Bool,

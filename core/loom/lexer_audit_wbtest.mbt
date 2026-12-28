@@ -10,29 +10,6 @@ priv enum AuditTok {
   Word
   AuditSpace
   Semi
-  Eof
-  Err
-}
-
-///|
-impl Show for AuditTok with fn output(self, logger) {
-  match self {
-    Word => logger.write_string("Word")
-    AuditSpace => logger.write_string("AuditSpace")
-    Semi => logger.write_string("Semi")
-    Eof => logger.write_string("Eof")
-    Err => logger.write_string("Err")
-  }
-}
-
-///|
-impl TokenKinds for AuditTok with fn eof() {
-  Eof
-}
-
-///|
-impl TokenKinds for AuditTok with fn error() {
-  Err
 }
 
 ///|
@@ -271,6 +248,17 @@ test "Lexer::chunked terminates cleanly when step emits nothing or only zero_tok
   let res = zero_only_lexer.lex("abc", source_id~)
   assert_eq(res.tokens.length(), 1)
   assert_eq(zero_calls.val, 1)
+
+  // Follow-up incremental edit must stay in bounds (prev_modes.length() == prev_tokens.length()).
+  let session = zero_only_lexer.open_session()
+  let r0 = (session.lex_full)(source_id, "abc")
+  assert_eq(r0.tokens.length(), 1)
+  let (r1, _) = (session.lex_incremental)(
+    source_id,
+    "abdc",
+    { old_start: 2, old_end: 2, new_start: 2, new_end: 3, delta: 1 },
+  )
+  assert_eq(r1.tokens.length(), 1)
 }
 
 ///|
