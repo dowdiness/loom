@@ -45,6 +45,11 @@ Framework-level:
 - [api/markdown-typed-angle-cst-compatibility.md](api/markdown-typed-angle-cst-compatibility.md) — package-wide #891 typed-angle CST compatibility inventory
 - [../core/loom/pkg.generated.mbti](../core/loom/pkg.generated.mbti) — generated `.mbti` signatures for the `@loom` facade
 
+Editor integrations:
+
+- [../packages/codemirror/README.md](../packages/codemirror/README.md) — `@dowdiness/loom-codemirror` CodeMirror 6 integration package (Wasm/JS bridge, incremental edits, diagnostics)
+- [../examples/codemirror-json/README.md](../examples/codemirror-json/README.md) — interactive JSON editor demo wiring `grammars/json` with `@dowdiness/loom-codemirror`
+
 Language-specific:
 
 - [api/reference.md](api/reference.md) — **Lambda example** public API (parse / tokenize / pretty-print / `Term`)

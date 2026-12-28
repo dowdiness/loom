@@ -2,6 +2,8 @@
 
 Items the triage agent flagged as `needs-human-review` — mixed signals or insufficient evidence to classify automatically. Each entry has a **Source**, **Context**, **Blocks**, and **Evidence** section. Add human notes under any item to preserve across future triage runs.
 
+> **Status:** No open decisions. All entries below are resolved historical records; pre-1.0 symbol and path names (such as `LanguageSpec`, `ParserContext`, `loom/core/`, and `loom/src/core/`) reflect the layout when each issue was triaged.
+
 ## Core collection ownership boundary (issue #783) — resolved
 **Source:** GitHub issue #783 — "Seal mutable collection aliases at validated result boundaries"
 **Context:** The accepted ADR stores immutable CST metadata policy on every node, includes mode re-lex callbacks/results in the lexer ownership boundary, gives plain and mode-aware token buffers separate constructors so one buffer cannot have two lexing authorities, and keeps public raw-array construction defensive. It rejects the earlier required-but-not-stored policy design after independent review found that it cannot detect mixed-policy subtrees.
