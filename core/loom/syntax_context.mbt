@@ -19,15 +19,18 @@ pub(all) suberror Recover
 ///   speculatively wraps it and later rolls back on `Backtrack`: rollback
 ///   restores the marker's `forward_parent` to `None`, so it may be wrapped
 ///   again on a subsequent attempt.
-/// - A marker must be a sibling completed within the currently open `node`,
-///   `wrap`, or `recover` body. Passing a marker created outside the currently
-///   open node would cross-nest `Start`/`Finish` events and aborts immediately.
+/// - Only the **most recently completed node at the current nesting level**
+///   may be passed to `wrap` (tokens/trivia and `lookahead` between completion
+///   and `wrap` are allowed). This single rule prevents cross-nested
+///   `Start`/`Finish` events, markers escaped from already-closed child nodes,
+///   markers swallowed by an earlier `wrap`, and double-wrapping.
 /// - A marker created *inside* a `try_parse` (or an empty unwound `node` or
 ///   `wrap`) becomes stale as soon as its event is truncated, even if a later
 ///   event occupies the same buffer index within the same `SyntaxContext`.
-///   Passing a stale, lookahead-created, outer-node, or already-wrapped marker
-///   to `wrap` aborts immediately. (ABA detection is scoped to a single
-///   `SyntaxContext`; markers must never be passed across separate parses.)
+///   Passing any stale, lookahead-created, outer-node, escaped-child,
+///   non-latest, or already-wrapped marker to `wrap` aborts immediately.
+///   (Detection is scoped to a single `SyntaxContext`; markers must never be
+///   passed across separate parses.)
 #valtype
 struct CompletedMarker {
   /// Event buffer index, or `-1` when created inside `lookahead`.
@@ -155,7 +158,6 @@ struct SyntaxContext[T, K, S, N] {
   mut state : S
   lookahead_stack : Array[Int32]
   depth_check_stack : Array[Int32]
-  open_node_starts : Array[Int32]
   policy : @seam.SyntaxPolicy
   trivia_matcher : TriviaMatcher
   token_raw_kind : (T) -> @seam.RawKind
@@ -164,6 +166,7 @@ struct SyntaxContext[T, K, S, N] {
   mut lookahead_depth : Int32
   mut wrap_count : Int32
   mut next_marker_id : Int32
+  mut last_completed_marker_id : Int32
   _marker : K?
 }
 
@@ -210,7 +213,6 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
     state: initial_state,
     lookahead_stack: [],
     depth_check_stack: [],
-    open_node_starts: [],
     policy,
     trivia_matcher,
     token_raw_kind,
@@ -219,6 +221,7 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
     lookahead_depth: 0,
     wrap_count: 0,
     next_marker_id: 0,
+    last_completed_marker_id: -1,
     _marker: None,
   }
 }
@@ -269,6 +272,8 @@ fn[T, K, S, N] SyntaxContext::unwind_open_node(
   self : SyntaxContext[T, K, S, N],
   event_pos~ : Int32,
   saved_wraps~ : Int32,
+  saved_last_completed~ : Int32,
+  marker_id~ : Int32,
   track_depth~ : Bool,
   state~ : S,
   node_key~ : N?,
@@ -276,11 +281,11 @@ fn[T, K, S, N] SyntaxContext::unwind_open_node(
   start_tok_pos~ : Int32,
   entry_depth~ : Int32,
 ) -> Unit {
-  ignore(self.open_node_starts.pop())
   let lookahead_end = self.pop_lookahead()
   let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
   if self.events.length() == event_pos + 1 {
     self.truncate_events(event_pos, saved_wraps)
+    self.last_completed_marker_id = saved_last_completed
   } else {
     self.emit_finish(
       state~,
@@ -292,6 +297,7 @@ fn[T, K, S, N] SyntaxContext::unwind_open_node(
       max_checked_depth~,
       has_diagnostics=true,
     )
+    self.last_completed_marker_id = marker_id
   }
 }
 
@@ -521,6 +527,7 @@ fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::try_reuse_node(
     Reuse(node=reused.node, meta=reused.meta, forward_parent=None, marker_id~),
   )
   self.reuse_count += 1
+  self.last_completed_marker_id = marker_id
   Some({
     pos: ev_pos,
     marker_id,
@@ -998,16 +1005,19 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
   }
   let start_pos = self.events.length()
   let start_wraps = self.wrap_count
+  let saved_last_completed = self.last_completed_marker_id
   let marker_id = self.alloc_marker_id()
   let start_diag_events = self.diagnostic_events
   let start_depth_events = self.depth_limit_events
   self.events.push(
     Start(kind=@seam.ToRawKind::to_raw(kind), forward_parent=None, marker_id~),
   )
-  self.open_node_starts.push(start_pos)
+  self.last_completed_marker_id = -1
   errdefer self.unwind_open_node(
     event_pos=start_pos,
     saved_wraps=start_wraps,
+    saved_last_completed~,
+    marker_id~,
     track_depth~,
     state=node_state,
     node_key=key,
@@ -1016,7 +1026,6 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
     entry_depth~,
   )
   body()
-  ignore(self.open_node_starts.pop())
   let lookahead_end = self.pop_lookahead()
   let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
   let has_diagnostics = self.diagnostic_events > start_diag_events ||
@@ -1031,6 +1040,7 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
     max_checked_depth~,
     has_diagnostics~,
   )
+  self.last_completed_marker_id = marker_id
   {
     pos: start_pos,
     marker_id,
@@ -1092,15 +1102,14 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
   if completed_pos < 0 {
     abort("wrap called on CompletedMarker created inside lookahead")
   }
+  if completed.marker_id != self.last_completed_marker_id {
+    abort(
+      "wrap called on CompletedMarker that is not the latest completed node at the current level",
+    )
+  }
   let new_pos = self.events.length()
   if completed_pos >= new_pos {
     abort("wrap called on stale or invalid CompletedMarker")
-  }
-  if self.open_node_starts.last() is Some(parent_start) &&
-    completed_pos < parent_start {
-    abort(
-      "wrap called on CompletedMarker from outer node (must be a sibling within the current open node)",
-    )
   }
   let target_event = self.events[completed_pos]
   guard target_event.wrappable_header() is Some((marker_id, forward_parent)) else {
@@ -1113,6 +1122,7 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     abort("wrap called on already-wrapped CompletedMarker")
   }
   let saved_wraps = self.wrap_count
+  let saved_last_completed = self.last_completed_marker_id
   let raw_kind = @seam.ToRawKind::to_raw(kind)
   let updated_child = target_event.with_forward_parent(Some(new_pos))
   let new_marker_id = self.alloc_marker_id()
@@ -1130,12 +1140,14 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
   )
   self.wrap_count += 1
   self.events[completed_pos] = updated_child
-  self.open_node_starts.push(new_pos)
+  self.last_completed_marker_id = -1
   let start_diag_events = completed.start_diag_events
   let start_depth_events = completed.start_depth_events
   errdefer self.unwind_open_node(
     event_pos=new_pos,
     saved_wraps~,
+    saved_last_completed~,
+    marker_id=new_marker_id,
     track_depth~,
     state=node_state,
     node_key=None,
@@ -1144,7 +1156,6 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     entry_depth~,
   )
   body()
-  ignore(self.open_node_starts.pop())
   let lookahead_end = self.pop_lookahead()
   let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
   let has_diagnostics = self.diagnostic_events > start_diag_events ||
@@ -1159,6 +1170,7 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     max_checked_depth~,
     has_diagnostics~,
   )
+  self.last_completed_marker_id = new_marker_id
   {
     pos: new_pos,
     marker_id: new_marker_id,
@@ -1210,6 +1222,7 @@ pub fn[T, K, S, N, R] SyntaxContext::try_parse(
   let saved_pos = self.pos
   let saved_events = self.events.length()
   let saved_wraps = self.wrap_count
+  let saved_last_completed = self.last_completed_marker_id
   let saved_diags = self.diagnostics.length()
   let saved_limit = self.error_limit_reached
   let saved_diag_events = self.diagnostic_events
@@ -1218,6 +1231,7 @@ pub fn[T, K, S, N, R] SyntaxContext::try_parse(
     Backtrack => {
       self.pos = saved_pos
       self.truncate_events(saved_events, saved_wraps)
+      self.last_completed_marker_id = saved_last_completed
       self.diagnostics.truncate(saved_diags)
       self.error_limit_reached = saved_limit
       self.diagnostic_events = saved_diag_events

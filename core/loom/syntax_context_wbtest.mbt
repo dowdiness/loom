@@ -1619,3 +1619,34 @@ test "property: Recover unwinds through nested node/wrap stay lossless and match
     inc.diagnostics == full.diagnostics
   })
 }
+
+///|
+test "panic wrap rejects CompletedMarker escaped from closed child node" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let inner : Ref[CompletedMarker?] = Ref(None)
+      ignore(
+        ctx.node(Item, () => inner.val = Some(ctx.node(Item, () => ctx.bump()))),
+      )
+      ignore(ctx.wrap(inner.val.unwrap(), Wrapped, () => ctx.bump()))
+    },
+  )
+  ignore(lang.parse_once("a b"))
+}
+
+///|
+test "panic wrap rejects earlier sibling marker after later sibling node completed" {
+  let lang : Language[LookaheadTestTok, LookaheadTestKind] = Language(
+    lexer=Lexer::Stateless(wbtest_step_word),
+    token_kind=lookahead_token_kind,
+    parse=fn(ctx) {
+      let a = ctx.node(Item, () => ctx.bump())
+      let b = ctx.node(Item, () => ctx.bump())
+      ignore(ctx.wrap(a, Wrapped, () => ()))
+      ignore(ctx.wrap(b, Wrapped, () => ctx.bump()))
+    },
+  )
+  ignore(lang.parse_once("a b c"))
+}
