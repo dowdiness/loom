@@ -109,7 +109,7 @@ position-independent `CstFold` cache while it carries absolute origins. The new
 evidence strengthens the case against eager construction in parser snapshots;
 it does not by itself justify a new position-aware memo. Full commands and the
 performance envelope are recorded in
-[`docs/performance/benchmark_history.md`](../performance/benchmark_history.md).
+`benchmark_history.md` *(in git history)*.
 
 The completed 10,000-line residual matrix further separates IR construction
 from its Block adapter. On a code-heavy corpus, constructing MarkdownIR carries
@@ -128,7 +128,7 @@ handling. In the same-machine 10,000-line residual comparison, MarkdownIR
 construction falls from 1.82 s to 37.05 ms on JavaScript and from 1.94 s to
 34.45 ms on wasm-gc; the 2,000-to-10,000 scale ratio returns to the expected
 linear band. Full base/head evidence and commands remain in
-[`docs/performance/benchmark_history.md`](../performance/benchmark_history.md).
+`benchmark_history.md` *(in git history)*.
 
 The compatibility `markdown_fold_node` path also remains source-linear for
 indented code. It reuses the current owning string only when a source-backed
@@ -172,7 +172,7 @@ measurement includes the authoritative IR-to-Block adapter and the defensive
 copy returned to the consumer: 25.93 ms versus 91.23 ms for direct IR-to-Block
 on JavaScript, and 20.92 ms versus 79.80 ms on wasm-gc. Full evidence and the
 much faster remaining `Parser[Block]` compatibility control are recorded in
-[`docs/performance/benchmark_history.md`](../performance/benchmark_history.md).
+`benchmark_history.md` *(in git history)*.
 
 ### Checked canonical formatter policy
 

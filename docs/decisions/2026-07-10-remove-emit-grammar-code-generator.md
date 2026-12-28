@@ -3,7 +3,7 @@
 **Date:** 2026-07-10
 **Status:** Accepted
 **Issue:** [#671](https://github.com/dowdiness/loom/issues/671)
-**Supersedes:** [2026-06-22-grammar-incremental-throughput-gate.md](2026-06-22-grammar-incremental-throughput-gate.md) — the ADR that deferred the emitter
+**Supersedes:** 2026-06-22-grammar-incremental-throughput-gate.md *(in git history)* — the ADR that deferred the emitter
 **Benchmark:** `examples/lambda/benchmarks/grammar_incremental_benchmark.mbt`
 
 ## Context
@@ -76,7 +76,7 @@ deep edits the interpreter is now *structurally faster* than the hand code.
 - [#444]: benchmark gate for `@grammar` incremental throughput
 - [#449]: tracked the deep-subtree reuse gap (now closed)
 - [#476]: fixed malformed-tree contamination on lambda deep-edit workload
-- [2026-06-22 ADR](2026-06-22-grammar-incremental-throughput-gate.md): the gate
+- 2026-06-22 ADR *(in git history)*: the gate
   that graduated the interpreter and deferred the emitter
 
 [#444]: https://github.com/dowdiness/loom/issues/444

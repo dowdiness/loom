@@ -3,7 +3,7 @@
 **Date:** 2026-12-13
 **Status:** Accepted
 **Issue:** [#784](https://github.com/dowdiness/loom/issues/784)
-**Related:** [#783](https://github.com/dowdiness/loom/issues/783) ([ADR 2026-08-05](2026-08-05-core-collection-ownership-boundary.md)), [#332](https://github.com/dowdiness/loom/issues/332), [#976](https://github.com/dowdiness/loom/issues/976)
+**Related:** [#783](https://github.com/dowdiness/loom/issues/783) (ADR 2026-08-05 *(in git history)*), [#332](https://github.com/dowdiness/loom/issues/332), [#976](https://github.com/dowdiness/loom/issues/976)
 
 ## Context
 

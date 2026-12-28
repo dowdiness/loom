@@ -3,7 +3,7 @@
 **Date:** 2026-12-21
 **Status:** Accepted
 **Implementation plan:** docs/archive/completed-phases/2026-12-21-last-good-model-api.md *(in git history)*
-**Amends:** [Semantic publication ownership](2026-09-12-semantic-publication-ownership.md), specifically its "Partial success and eager timing" section (core no longer leaves settlement timing to the caller)
+**Amends:** Semantic publication ownership *(in git history)*, specifically its "Partial success and eager timing" section (core no longer leaves settlement timing to the caller)
 **Related:** [#1045](https://github.com/dowdiness/loom/pull/1045) (ordered `SourceTransition` steps), [Stable semantic projection identity](2026-05-29-stable-semantic-projection-identity.md)
 
 ## Context
