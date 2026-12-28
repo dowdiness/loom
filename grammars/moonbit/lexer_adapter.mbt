@@ -76,13 +76,17 @@ pub fn lex_moonbit(
   let diags : Array[@diagnostic.Diagnostic] = []
   for error in official.errors {
     let (start_pos, end_pos, err) = error
+    let start = start_pos.cnum
+    let end = end_pos.cnum
+    // The official lexer ends an illegal non-BMP character after its first code
+    // unit. Extend the range to the whole character.
+    let end = if end > start {
+      end - 1 + @loom.LexCursor(source, base=end - 1).next_cu_len(0)
+    } else {
+      end
+    }
     diags.push(
-      make_lexer_diagnostic(
-        source_id,
-        Show::to_string(err),
-        start_pos.cnum,
-        end_pos.cnum,
-      ),
+      make_lexer_diagnostic(source_id, Show::to_string(err), start, end),
     )
   }
   let tokens : Array[@loom.TokenInfo[MoonToken]] = []

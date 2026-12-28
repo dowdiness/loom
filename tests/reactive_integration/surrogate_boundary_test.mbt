@@ -6,7 +6,10 @@ fn[T, K] assert_probe_lossless_everywhere(
   language : @loom.Language[T, K],
   samples : Array[String],
 ) -> Unit raise {
-  let probes = ["😀", "\\😀", "😀😀", "\"😀", "\\u1😀", "`😀"]
+  // MoonBit lexes an emoji as an identifier, but U+10000 is illegal there.
+  let probes = [
+    "😀", "\u{10000}", "\\😀", "😀😀", "\"😀", "\\u1😀", "`😀",
+  ]
   for sample in samples {
     for at in 0..<=sample.length() {
       for probe in probes {
