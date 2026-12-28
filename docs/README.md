@@ -248,9 +248,9 @@ Each example demonstrates a different `@loom.Language` feature axis:
 
 - [../grammars/css/](../grammars/css/) — `#loom.rule` EBNF syntax `~` (Emit), `!` (EmitOr), `@until` (ErrorUntil) with parity-verified CSS declaration-list grammar
 - [../grammars/lambda/README.mbt.md](../grammars/lambda/README.mbt.md) — typed `SyntaxNode` views, classical recursive descent
-- [../grammars/json/README.mbt.md](../grammars/json/README.mbt.md) — `Lexer::Stateless`, `CstFold`, and pretty-printing
+- [../grammars/json/README.mbt.md](../grammars/json/README.mbt.md) — `Lexer::stateless`, `CstFold`, and pretty-printing
 - [../examples/json-settings/README.mbt.md](../examples/json-settings/README.mbt.md) — checked last-good semantic projection attachment (pure derived + imperative `settle`)
-- [../grammars/markdown/README.mbt.md](../grammars/markdown/README.mbt.md) — CommonMark 0.31.2 parser with `StatefulLexer::chunked`, detached `Document`, and `IncrementalParser`
+- [../grammars/markdown/README.mbt.md](../grammars/markdown/README.mbt.md) — CommonMark 0.31.2 parser with `Lexer::chunked`, detached `Document`, and `IncrementalParser`
 - [../grammars/jsx/README.mbt.md](../grammars/jsx/README.mbt.md) — streaming-prefix error recovery, truncation-preserving lexer/parser/AST (canopy JSX plan Phase 1)
 - [../grammars/moonbit/README.md](../grammars/moonbit/README.md) — official MoonBit lexer adapter + coarse Loom CST skeleton
 - [../examples/graph-dsl/README.mbt.md](../examples/graph-dsl/README.mbt.md) — source-map/token-role graph authoring example with graph-operation lowering

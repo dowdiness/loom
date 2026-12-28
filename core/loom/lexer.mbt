@@ -213,7 +213,7 @@ fn build_spliced_extras(
 }
 
 ///|
-/// Source cursor passed to stateless step lexers via `Lexer::Stateless`.
+/// Source cursor passed to `Lexer::stateless`, `Lexer::stateful`, and `Lexer::chunked`.
 ///
 /// Automatically tracks `max_read` (the furthest relative UTF-16 offset
 /// observed, including EOF probes) so incremental re-lexing rewinds past every
@@ -416,6 +416,7 @@ struct LexEmitter[T] {
   base_tok_idx : Int32
   extras : Array[ExtraLookahead]
   mut extras_run_max : Int32
+  mut max_diag_end : Int32
 }
 
 ///|
@@ -449,7 +450,7 @@ pub fn[T] LexEmitter::token(
   tok : T,
   len~ : Int32,
 ) -> Unit {
-  if len <= 0 || self.pos + len > self.total {
+  if len <= 0 || len > self.total - self.pos {
     abort(
       "LexEmitter::token length must be positive and within remaining source",
     )
@@ -467,7 +468,8 @@ pub fn[T : TokenKinds] LexEmitter::invalid(
   len~ : Int32,
   message~ : String,
 ) -> Unit {
-  if offset < 0 || len <= 0 || self.pos + offset + len > self.total {
+  let rem = self.total - self.pos
+  if offset < 0 || len <= 0 || offset > rem || len > rem - offset {
     abort(
       "LexEmitter::invalid span must be positive and within remaining source",
     )
@@ -512,8 +514,9 @@ pub fn[T] LexEmitter::zero_token(self : LexEmitter[T], tok : T) -> Unit {
 ///|
 /// Record a lexer diagnostic at `[self.pos + offset, self.pos + offset + len)`
 /// anchored to this session's `source_id` with `origin="lexer"`, without
-/// emitting a token or advancing `pos`. Aborts if the span is negative or
-/// extends past the end of the source.
+/// emitting a token or advancing `pos`. Note that `offset` is always relative
+/// to the current emitted `pos` (including inside `Lexer::whole_source`).
+/// Aborts if the span is negative or extends past the end of the source.
 pub fn[T] LexEmitter::diagnostic(
   self : LexEmitter[T],
   offset~ : Int32,
@@ -521,14 +524,19 @@ pub fn[T] LexEmitter::diagnostic(
   message~ : String,
   code? : @diagnostic.DiagnosticCode,
 ) -> Unit {
-  if offset < 0 || len < 0 || self.pos + offset + len > self.total {
+  let rem = self.total - self.pos
+  if offset < 0 || len < 0 || offset > rem || len > rem - offset {
     abort(
       "LexEmitter::diagnostic span must be non-negative and within remaining source",
     )
   }
   let start = self.pos + offset
+  let end = start + len
+  if end > self.max_diag_end {
+    self.max_diag_end = end
+  }
   self.diags.push(
-    make_diagnostic(self.source_id, "lexer", start, start + len, message, code?),
+    make_diagnostic(self.source_id, "lexer", start, end, message, code?),
   )
 }
 
@@ -885,6 +893,7 @@ fn[T] IncrementalSession::lex_full(
     base_tok_idx: 0,
     extras,
     extras_run_max: 0,
+    max_diag_end: 0,
   }
   (self.driver.lex_full_body)(source, emitter)
   self.prev_tokens = tokens
@@ -945,6 +954,7 @@ fn[T : Eq] IncrementalSession::prepare_incremental(
     base_tok_idx: keep_count,
     extras: mid_extras,
     extras_run_max: 0,
+    max_diag_end: relex_start,
   }
   let step = (self.driver.lex_incremental_body)(
     source,
@@ -1202,8 +1212,14 @@ fn[T, M : Eq] ChunkedState::to_driver(
         let local_idx = emitter.tokens.length()
         cursor.reset(start)
         emitter.count = 0
+        emitter.max_diag_end = start
         let entry_mode = mode
         mode = (self.run_step)(cursor, entry_mode, emitter)
+        if emitter.max_diag_end > emitter.pos {
+          abort(
+            "Lexer::chunked diagnostic must stay within the chunk's emitted span",
+          )
+        }
         if emitter.count == 0 {
           break
         }
@@ -1237,8 +1253,14 @@ fn[T, M : Eq] ChunkedState::to_driver(
         let local_idx = emitter.tokens.length()
         cursor.reset(start)
         emitter.count = 0
+        emitter.max_diag_end = start
         let entry_mode = mode
         mode = (self.run_step)(cursor, entry_mode, emitter)
+        if emitter.max_diag_end > emitter.pos {
+          abort(
+            "Lexer::chunked diagnostic must stay within the chunk's emitted span",
+          )
+        }
         if emitter.count == 0 {
           break
         }

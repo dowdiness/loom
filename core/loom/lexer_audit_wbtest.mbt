@@ -325,3 +325,53 @@ test "Lexer::whole_source does not duplicate zero-length diagnostic at offset 0 
   assert_eq(r1.diagnostics.length(), 1)
   assert_eq(r1.diagnostics.items()[0].code.unwrap().0, "E0")
 }
+
+///|
+test "panic LexEmitter::diagnostic rejects Int32 overflow in offset" {
+  let lexer : Lexer[AuditTok] = Lexer::whole_source(fn(_src, emit) {
+    emit.token(Word, len=1)
+    emit.diagnostic(offset=2147483647, len=0, message="overflow offset")
+  })
+  ignore(lexer.lex("abc"))
+}
+
+///|
+test "panic LexEmitter::diagnostic rejects Int32 overflow in len" {
+  let lexer : Lexer[AuditTok] = Lexer::whole_source(fn(_src, emit) {
+    emit.token(Word, len=1)
+    emit.diagnostic(offset=0, len=2147483647, message="overflow len")
+  })
+  ignore(lexer.lex("abc"))
+}
+
+///|
+test "panic LexEmitter::token rejects Int32 overflow in len" {
+  let lexer : Lexer[AuditTok] = Lexer::whole_source(fn(_src, emit) {
+    emit.token(Word, len=1)
+    emit.token(Word, len=2147483647)
+  })
+  ignore(lexer.lex("abc"))
+}
+
+///|
+test "panic Lexer::chunked rejects diagnostic extending past emitted chunk span" {
+  let lexer : Lexer[AuditTok] = Lexer::chunked(
+    initial_mode=0,
+    step=fn(_cur, mode, emit) {
+      emit.diagnostic(offset=1, len=2, message="future span")
+      emit.token(Word, len=1)
+      mode
+    },
+    can_resume=fn(_) { true },
+  )
+  ignore(lexer.lex("abcdef"))
+}
+
+///|
+test "panic LexEmitter::invalid rejects Int32 overflow in offset" {
+  let lexer : Lexer[LookaheadTestTok] = Lexer::whole_source(fn(_src, emit) {
+    emit.token(Ident, len=1)
+    emit.invalid(offset=2147483647, len=1, message="overflow invalid")
+  })
+  ignore(lexer.lex("abc"))
+}

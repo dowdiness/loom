@@ -53,19 +53,31 @@ fn lex_moonbit_into(
     comment=true,
     name~,
   )
+  let total = source.length()
   for error in official.errors {
     let (start_pos, end_pos, err) = error
-    let start = start_pos.cnum
-    let end = end_pos.cnum
+    let start = if start_pos.cnum < 0 {
+      0
+    } else if start_pos.cnum > total {
+      total
+    } else {
+      start_pos.cnum
+    }
+    let end = if end_pos.cnum < start {
+      start
+    } else if end_pos.cnum > total {
+      total
+    } else {
+      end_pos.cnum
+    }
     emit.diagnostic(
       offset=start,
-      len=if end >= start { end - start } else { 0 },
+      len=end - start,
       message=Show::to_string(err),
       code=@diagnostic.DiagnosticCode("moonbitlang/lexer"),
     )
   }
   let mut cursor = 0
-  let total = source.length()
   for triple in official.tokens {
     let (official_token, start_pos, end_pos) = triple
     let tok = MoonToken::from_official(official_token)

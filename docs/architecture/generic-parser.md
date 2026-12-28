@@ -27,7 +27,7 @@ Loom derives the `@seam.SyntaxPolicy` from these traits and skips trivia during 
 
 ### 2. Write a Stateless Lexer
 
-For languages where each token depends only on the remaining source, use `Lexer::Stateless((LexCursor) -> LexStep[T])`. Read source characters through `LexCursor` (`at`, `is_eof`, `starts_with`, `range_equals`, `text`, `next_cu_len`, `skip_while`), which automatically tracks lookahead extent so incremental re-lexing rewinds accurately. Return `@loom.LexStep::Token(tok, len~)`, `Invalid(offset~, len~, message~)`, `Incomplete(expected~)`, or `Done`. All lengths are UTF-16 code units.
+For languages where each token depends only on the remaining source, use `Lexer::stateless((LexCursor) -> LexStep[T])`. Read source characters through `LexCursor` (`at`, `is_eof`, `starts_with`, `range_equals`, `text`, `next_cu_len`, `skip_while`), which automatically tracks lookahead extent so incremental re-lexing rewinds accurately. Return `@loom.LexStep::Token(tok, len~)`, `Invalid(offset~, len~, message~)`, `Incomplete(expected~)`, or `Done`. All lengths are UTF-16 code units.
 
 ### 3. Build Nodes with `SyntaxContext[T, K, S, N]`
 
@@ -54,7 +54,7 @@ Create one module-level `Language[T, K]` and share it across `parse_once`, `@loo
 
 ```mbt nocheck
 pub let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
-  lexer=@loom.Lexer::Stateless(lex_step),
+  lexer=@loom.Lexer::stateless(lex_step),
   parse=parse_root,
 )
 ```
@@ -63,10 +63,10 @@ Optional tuning parameters: `reuse_threshold?`, `max_errors?`, and `max_depth?`.
 
 ## When Your Grammar Needs More
 
-### Stateful and Batch Lexers
+### Stateful, Chunked, and Whole-Source Lexers
 
-- **`Lexer::Stateful(StatefulLexer[T])`**: threads a mode `M : Eq` across tokens (e.g. HTML tags, Markdown fences). Single-token steps take `(LexCursor, M) -> (LexStep[T], M)`. Use `StatefulLexer::chunked` with `(LexCursor, M, LexEmitter[T]) -> M` when one step emits several tokens. Pass `can_resume?` to mark safe resynchronization points.
-- **`Lexer::Batch((String, @diagnostic.SourceId) -> LexResult[T])`**: wraps an existing whole-file tokenizer.
+- **`Lexer::stateful` / `Lexer::chunked`**: thread a mode `M : Eq` across tokens (e.g. HTML tags, Markdown fences). Single-token steps take `(LexCursor, M) -> (LexStep[T], M)`. Use `Lexer::chunked` with `(LexCursor, M, LexEmitter[T]) -> M` when one step emits several tokens. Pass `can_resume` to mark safe resynchronization points.
+- **`Lexer::whole_source((String, LexEmitter[T]) -> Unit)`**: wraps an existing whole-file tokenizer via `LexEmitter[T]`.
 
 ### Lookahead and Backtracking
 
@@ -113,6 +113,6 @@ Check a grammar with `@testing.assert_changes_match_full_parse`, and add it to t
 ## Reference Grammars
 
 - [`grammars/lambda/`](../../grammars/lambda/) — recursive descent + typed `SyntaxNode` views
-- [`grammars/json/`](../../grammars/json/) — `Lexer::Stateless` + `CstFold`
-- [`grammars/markdown/`](../../grammars/markdown/) — `StatefulLexer::chunked`
-- [`grammars/moonbit/`](../../grammars/moonbit/) — `Lexer::Batch`
+- [`grammars/json/`](../../grammars/json/) — `Lexer::stateless` + `CstFold`
+- [`grammars/markdown/`](../../grammars/markdown/) — `Lexer::chunked`
+- [`grammars/moonbit/`](../../grammars/moonbit/) — `Lexer::whole_source`
