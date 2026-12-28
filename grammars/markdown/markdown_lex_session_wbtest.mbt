@@ -123,3 +123,284 @@ test "incremental: production marker delimiter relex matches detached tokenize" 
     source_id, "production marker delimiter relex", source, edit, new_source, @cst.language,
   )
 }
+
+///|
+test "incremental: editing list marker before blank-separated quoted fence matches full parse" {
+  let source_id = @diagnostic.SourceId("markdown-incremental-quoted-fence-list")
+  let cases : Array[(String, String, TestEdit, String)] = [
+    (
+      "root ordered list removed before blank lines and 4-space quoted fence",
+      "10. item\n\n\n    > ```\n    > code\n    > ```\n",
+      { start: 0, old_len: 1, new_len: 1, },
+      "x0. item\n\n\n    > ```\n    > code\n    > ```\n",
+    ),
+    (
+      "root ordered list narrowed before blank lines and 4-space quoted fence",
+      "10. item\n\n\n    > ```\n    > code\n    > ```\n",
+      { start: 1, old_len: 1, new_len: 0, },
+      "1. item\n\n\n    > ```\n    > code\n    > ```\n",
+    ),
+    (
+      "quoted ordered list removed before blank quote lines and nested quoted fence",
+      "> 10. item\n>\n>\n>     > ```\n>     > code\n>     > ```\n",
+      { start: 2, old_len: 1, new_len: 1, },
+      "> x0. item\n>\n>\n>     > ```\n>     > code\n>     > ```\n",
+    ),
+    (
+      "root ordered list removed before consecutive quoted fences",
+      "10. item\n    > ```\n    > a\n    > ```\n    > ```\n    > b\n    > ```\n",
+      { start: 0, old_len: 1, new_len: 1, },
+      "x0. item\n    > ```\n    > a\n    > ```\n    > ```\n    > b\n    > ```\n",
+    ),
+  ]
+  for (label, source, edit, new_source) in cases {
+    let _ = assert_test_edit_matches_full_parse(
+      source_id, label, source, edit, new_source, @cst.language,
+    )
+  }
+}
+
+///|
+test "html block ending list ownership before quoted fence" {
+  let source_id = @diagnostic.SourceId("markdown-html-block-list-exit")
+  // HtmlBlockRaw: unindented line `x` exits the outer list item so the
+  // subsequent quoted fence is top-level (not list-owned).
+  let html_raw_source =
+    #|- a
+    #|  <div>
+    #|x
+    #|
+    #|  > ~~~
+    #|> *abc*
+    #|> ~~~
+    #|
+  assert_eq(
+    parse(html_raw_source, source_id~).html(),
+    (
+      #|<ul>
+      #|<li>a
+      #|&lt;div&gt;
+      #|</li>
+      #|</ul>
+      #|<p>x</p>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|
+    ),
+  )
+  // Incremental parity: indenting `x` to `  x` keeps the list item open across
+  // the HTML block and changes ownership of `  > ~~~`.
+  let html_raw_indented =
+    #|- a
+    #|  <div>
+    #|  x
+    #|
+    #|  > ~~~
+    #|> *abc*
+    #|> ~~~
+    #|
+  let x_pos = html_raw_source.find("x").unwrap()
+  let _ = assert_test_edit_matches_full_parse(
+    source_id,
+    "indenting line inside HtmlBlockRaw restores list ownership",
+    html_raw_source,
+    TestEdit::insert(x_pos, 2),
+    html_raw_indented,
+    @cst.language,
+  )
+  // HtmlBlockUntil: unindented `x` inside `<!-- ... -->` drops outer list
+  // ownership even when the closing delimiter line `  -->` is indented.
+  let html_until_source =
+    #|- a
+    #|  <!--
+    #|x
+    #|  -->
+    #|
+    #|  > ~~~
+    #|> *abc*
+    #|> ~~~
+    #|
+  let until_tokens = @lexer.tokenize(html_until_source)
+  assert_true(until_tokens.iter().any(tok => tok.token is CodeText("*abc*")))
+  // CodeBlock: unindented `x` inside a fenced code block also drops outer list
+  // ownership even when the closing fence line is indented.
+  let code_block_source =
+    #|- a
+    #|  ```
+    #|x
+    #|  ```
+    #|
+    #|  > ~~~
+    #|> *abc*
+    #|> ~~~
+    #|
+  let code_tokens = @lexer.tokenize(code_block_source)
+  assert_true(code_tokens.iter().any(tok => tok.token is CodeText("*abc*")))
+}
+
+///|
+test "empty list item followed by blank line does not own subsequent quoted fence" {
+  let source_id = @diagnostic.SourceId("markdown-empty-list-blank-quoted-fence")
+  // Empty list item (`-  \n`) closes on the blank line (CommonMark 5.2),
+  // so `  > ~~~` is a top-level blockquote whose fence continues on `> *abc*`.
+  let empty_with_spaces = "-  \n\n  > ~~~\n> *abc*\n> ~~~\n"
+  assert_eq(
+    parse(empty_with_spaces, source_id~).html(),
+    (
+      #|<ul>
+      #|<li></li>
+      #|</ul>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|
+    ),
+  )
+  let empty_bare = "-\n\n  > ~~~\n> *abc*\n> ~~~\n"
+  assert_eq(
+    parse(empty_bare, source_id~).html(),
+    (
+      #|<ul>
+      #|<li></li>
+      #|</ul>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|
+    ),
+  )
+  // Incremental parity: adding content to the empty list item before the blank
+  // line makes it own `  > ~~~`.
+  let filled_same_line = "- a\n\n  > ~~~\n> *abc*\n> ~~~\n"
+  let _ = assert_test_edit_matches_full_parse(
+    source_id,
+    "filling empty list item before blank line",
+    empty_with_spaces,
+    { start: 2, old_len: 1, new_len: 1, },
+    filled_same_line,
+    @cst.language,
+  )
+  // Contrast: once an empty list item receives indented content before the
+  // blank line, it stays open across the blank line and owns `  > ~~~`.
+  let filled_before_blank = "-\n  foo\n\n  > ~~~\n> *abc*\n> ~~~\n"
+  assert_eq(
+    parse(filled_before_blank, source_id~).html(),
+    (
+      #|<ul>
+      #|<li>
+      #|<p>foo</p>
+      #|<blockquote>
+      #|<pre><code></code></pre>
+      #|</blockquote>
+      #|</li>
+      #|</ul>
+      #|<blockquote>
+      #|<p><em>abc</em></p>
+      #|<pre><code></code></pre>
+      #|</blockquote>
+      #|
+    ),
+  )
+}
+
+///|
+test "list marker followed by single trailing space owns subsequent quoted fence" {
+  let source_id = @diagnostic.SourceId("markdown-single-space-list-marker")
+  let unordered_single_space = "- \n    > ~~~\n    > *abc*\n    > ~~~\n"
+  assert_eq(
+    parse(unordered_single_space, source_id~).html(),
+    (
+      #|<ul>
+      #|<li>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|</li>
+      #|</ul>
+      #|
+    ),
+  )
+  let ordered_1_single_space = "1. \n    > ~~~\n    > *abc*\n    > ~~~\n"
+  assert_eq(
+    parse(ordered_1_single_space, source_id~).html(),
+    (
+      #|<ol>
+      #|<li>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|</li>
+      #|</ol>
+      #|
+    ),
+  )
+  let ordered_10_single_space = "10. \n    > ~~~\n    > *abc*\n    > ~~~\n"
+  assert_eq(
+    parse(ordered_10_single_space, source_id~).html(),
+    (
+      #|<ol start="10">
+      #|<li>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|</li>
+      #|</ol>
+      #|
+    ),
+  )
+}
+
+///|
+test "setext hyphen underline inside list item does not shadow outer list ownership" {
+  let source_id = @diagnostic.SourceId("markdown-setext-hyphen-list-ownership")
+  let setext_source =
+    #|- a
+    #|  -
+    #|    - a
+    #|    > ~~~
+    #|  > *abc*
+    #|  > ~~~
+    #|
+  assert_eq(
+    parse(setext_source, source_id~).html(),
+    (
+      #|<ul>
+      #|<li>
+      #|<h2>a</h2>
+      #|<ul>
+      #|<li>a</li>
+      #|</ul>
+      #|<blockquote>
+      #|<pre><code>*abc*
+      #|</code></pre>
+      #|</blockquote>
+      #|</li>
+      #|</ul>
+      #|
+    ),
+  )
+  // Setext underline with trailing space behaves identically.
+  let setext_trailing_space = "- a\n  - \n    - a\n    > ~~~\n  > *abc*\n  > ~~~\n"
+  assert_eq(
+    parse(setext_trailing_space, source_id~).html(),
+    parse(setext_source, source_id~).html(),
+  )
+  // Incremental parity: turning `- a` into `-  ` (empty item) changes `  -`
+  // from a Setext underline into a nested empty list item.
+  let no_setext_source = "-  \n  -\n    - a\n    > ~~~\n  > *abc*\n  > ~~~\n"
+  let _ = assert_test_edit_matches_full_parse(
+    source_id,
+    "clearing list paragraph text turns following hyphen into nested list",
+    setext_source,
+    { start: 2, old_len: 1, new_len: 1, },
+    no_setext_source,
+    @cst.language,
+  )
+}

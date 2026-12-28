@@ -65,7 +65,7 @@ Optional tuning parameters: `reuse_threshold?`, `max_errors?`, and `max_depth?`.
 
 ### Stateful and Batch Lexers
 
-- **`Lexer::Stateful(StatefulLexer[T])`**: threads a mode `M : Eq` across tokens (e.g. HTML tags, Markdown fences). Single-token steps take `(LexCursor, M) -> (LexStep[T], M)`. Use `StatefulLexer::chunked` with `LexEmitter[T]` when one step emits several tokens (currently still taking `StringView`, tracked in #1115). Pass `can_resume?` to mark safe resynchronization points.
+- **`Lexer::Stateful(StatefulLexer[T])`**: threads a mode `M : Eq` across tokens (e.g. HTML tags, Markdown fences). Single-token steps take `(LexCursor, M) -> (LexStep[T], M)`. Use `StatefulLexer::chunked` with `(LexCursor, M, LexEmitter[T]) -> M` when one step emits several tokens. Pass `can_resume?` to mark safe resynchronization points.
 - **`Lexer::Batch((String, @diagnostic.SourceId) -> LexResult[T])`**: wraps an existing whole-file tokenizer.
 
 ### Lookahead and Backtracking

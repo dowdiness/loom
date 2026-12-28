@@ -398,16 +398,24 @@ pub fn LexCursor::skip_while(
   start : Int32,
   pred : (UInt16) -> Bool,
 ) -> Int32 {
-  let mut i = start
-  while true {
-    let c = self.at(i)
-    if c >= 0 && pred(c.to_uint16()) {
-      i += 1
-    } else {
-      break
-    }
+  if start < 0 {
+    return start
   }
-  i
+  let rem = self.total - self.base
+  if start >= rem {
+    self.note_read(start)
+    return start
+  }
+  let src = self.src
+  let base = self.base
+  let total = self.total
+  let mut abs = base + start
+  while abs < total && pred(src[abs]) {
+    abs += 1
+  }
+  let end = abs - base
+  self.note_read(end)
+  end
 }
 
 ///|
@@ -1121,7 +1129,7 @@ struct StatefulLexer[T] {
 /// non-resumable, so lookahead decisions over a line or prefix stay atomic.
 priv struct ChunkedState[T, M] {
   initial_mode : M
-  run_step : (LexCursor, String, M, LexEmitter[T]) -> M
+  run_step : (LexCursor, M, LexEmitter[T]) -> M
   can_resume : (M) -> Bool
   mut prev_modes : Array[M?]
 }
@@ -1164,12 +1172,16 @@ fn[T, M : Eq] ChunkedState::to_driver(
       let cursor = LexCursor(source)
       let mut mode = self.initial_mode
       while emitter.pos < emitter.total {
+        let start = emitter.pos
+        let local_idx = emitter.tokens.length()
+        cursor.reset(start)
         emitter.count = 0
         let entry_mode = mode
-        mode = (self.run_step)(cursor, source, entry_mode, emitter)
+        mode = (self.run_step)(cursor, entry_mode, emitter)
         if emitter.count == 0 {
           break
         }
+        emitter.record_lookahead(start, local_idx, cursor.max_read)
         self.record_chunk_modes(modes, entry_mode, emitter.count)
       }
       self.prev_modes = modes
@@ -1192,12 +1204,16 @@ fn[T, M : Eq] ChunkedState::to_driver(
             break
           }
         }
+        let start = emitter.pos
+        let local_idx = emitter.tokens.length()
+        cursor.reset(start)
         emitter.count = 0
         let entry_mode = mode
-        mode = (self.run_step)(cursor, source, entry_mode, emitter)
+        mode = (self.run_step)(cursor, entry_mode, emitter)
         if emitter.count == 0 {
           break
         }
+        emitter.record_lookahead(start, local_idx, cursor.max_read)
         self.record_chunk_modes(mid_modes, entry_mode, emitter.count)
       }
       {
@@ -1224,16 +1240,14 @@ fn[T, M : Eq] ChunkedState::to_driver(
 ///|
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(
   initial_mode~ : M,
-  step~ : (StringView, M, LexEmitter[T]) -> M,
+  step~ : (LexCursor, M, LexEmitter[T]) -> M,
   can_resume~ : (M) -> Bool,
 ) -> StatefulLexer[T] {
   {
     create_session: () => {
       let state : ChunkedState[T, M] = {
         initial_mode,
-        run_step: (_cursor, source, mode, emit) => {
-          step(source[emit.pos:], mode, emit)
-        },
+        run_step: step,
         can_resume,
         prev_modes: [],
       }
@@ -1253,14 +1267,9 @@ pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(
     create_session: () => {
       let state : ChunkedState[T, M] = {
         initial_mode,
-        run_step: (cursor, _source, mode, emit) => {
-          let start = emit.pos
-          let local_idx = emit.tokens.length()
-          cursor.reset(start)
+        run_step: (cursor, mode, emit) => {
           let (lex_step, next_mode) = step(cursor, mode)
-          if emit.apply_step(lex_step) {
-            emit.record_lookahead(start, local_idx, cursor.max_read)
-          }
+          ignore(emit.apply_step(lex_step))
           next_mode
         },
         can_resume: resume_pred,

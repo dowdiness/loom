@@ -260,3 +260,10 @@ test "LexCursor: empty range_equals at distant offset tracks length/EOF dependen
   assert_session_matches_full(lexer, "abcd", 4, 4, "e")
   assert_session_matches_full(lexer, "abcde", 4, 5, "")
 }
+
+///|
+test "LexCursor::skip_while handles huge start offset without Int32 overflow" {
+  let cur = LexCursor("abcd", base=2)
+  assert_eq(cur.skip_while(2147483647, _ => true), 2147483647)
+  assert_eq(cur.max_read(), 3)
+}

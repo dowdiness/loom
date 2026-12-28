@@ -135,7 +135,7 @@ pub fn Parser::source_id(Self) -> @diagnostic.SourceId
 
 type StatefulLexer[T]
 pub fn[T : TokenKinds, M : Eq] StatefulLexer::StatefulLexer(initial_mode~ : M, step~ : (LexCursor, M) -> (LexStep[T], M), can_resume? : (M) -> Bool) -> Self[T]
-pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(initial_mode~ : M, step~ : (StringView, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
+pub fn[T : TokenKinds, M : Eq] StatefulLexer::chunked(initial_mode~ : M, step~ : (LexCursor, M, LexEmitter[T]) -> M, can_resume~ : (M) -> Bool) -> Self[T]
 
 type SyntaxContext[T, K, S, N]
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(Self[T, K, S, N], T, immediately? : Bool) -> Bool

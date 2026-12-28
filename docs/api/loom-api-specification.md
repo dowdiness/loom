@@ -98,7 +98,7 @@ pub(open) trait SyntaxKinds : @seam.ToRawKind {
 Choose one of three `Lexer[T]` strategies depending on your language:
 
 - **`Stateless((LexCursor) -> LexStep[T])`**: Context-free lexer. Each token reads through `LexCursor` (which automatically tracks lookahead extent), so edits automatically re-lex only the local changed region and rewind past any multi-character lookahead overlapping the edit.
-- **`Stateful(StatefulLexer[T])`**: Mode-dependent lexer (e.g., fenced code blocks, nested comments, string interpolation). All state lives in an immutable mode value `M : Eq`; single-token steps read through `LexCursor`, and Loom checkpoints `M` per token and resumes incremental re-lexing from boundaries where `can_resume(mode)` holds. (Note: `StatefulLexer::chunked` still accepts `StringView` pending #1115.)
+- **`Stateful(StatefulLexer[T])`**: Mode-dependent lexer (e.g., fenced code blocks, nested comments, string interpolation). All state lives in an immutable mode value `M : Eq`; both single-token (`StatefulLexer`) and multi-token (`StatefulLexer::chunked`) steps read through `LexCursor`, and Loom automatically tracks lookahead and checkpoints `M` per chunk entry boundary where `can_resume(mode)` holds.
 - **`Batch((String, @diagnostic.SourceId) -> LexResult[T])`**: Whole-source lexer for integrating an existing external tokenizer. Supports zero-length synthetic tokens (such as automatic semicolon insertion) with exact UTF-16 offset tracking.
 
 `Stateless` and `Stateful` step functions must be:
