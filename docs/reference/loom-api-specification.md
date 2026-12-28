@@ -467,7 +467,7 @@ There is no implicit text-diff fallback. The analyzer chooses an explicit identi
 
 `edits_between(from~, to~)` returns the same history directly, or `Lost` when either snapshot's `source_id` differs from the parser's. Both snapshots must come from the same `@loom_reactive.Parser`: parsers that share a `SourceId` cannot be distinguished.
 
-See the [last-good semantic model guide](last-good-semantic-attachment.md) for the full contract.
+See the [last-good semantic model guide](../guides/last-good-semantic-attachment.md) for the full contract.
 
 ```moonbit
 #derive(Eq, @debug.Debug)

@@ -297,9 +297,9 @@ location from ordering or message text.
   `core/reactive/reactive.mbt` — `@loom_reactive.Parser::edits_between`.
 - `docs/api/projection-guide.md#stable-identity-across-edits` — public guidance
   for identity baselines inside a `LastGood` model.
-- `docs/api/last-good-semantic-attachment.md` — state policy for current parser
+- `docs/guides/last-good-semantic-attachment.md` — state policy for current parser
   diagnostics plus retained last-good semantic documents.
-- `docs/api/api-contract.md#projection-identity-helpers` — API stability table.
+- `docs/reference/loom-api-specification.md` — public API specification.
 - `docs/decisions/2026-05-29-stable-semantic-projection-identity.md` — ADR for
   stable projection identity and tracker follow-up (#177).
 - `grammars/lambda/typed_parser.mbt` — canonical parser-attached pipeline

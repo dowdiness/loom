@@ -51,6 +51,6 @@ Multi-module workflow: [docs/development/managing-modules.md](docs/development/m
 
 ## Documentation
 
-- [docs/api/loom-api-specification.md](docs/api/loom-api-specification.md) — public API specification
+- [docs/api/loom-api-specification.md](docs/reference/loom-api-specification.md) — public API specification
 - [docs/README.md](docs/README.md) — full documentation index
 - [ROADMAP.md](ROADMAP.md) — active roadmap | [CHANGELOG.md](CHANGELOG.md) — release notes
