@@ -253,11 +253,13 @@ test "Lexer::chunked terminates cleanly when step emits nothing or only zero_tok
   let session = zero_only_lexer.open_session()
   let r0 = (session.lex_full)(source_id, "abc")
   assert_eq(r0.tokens.length(), 1)
-  let (r1, _) = (session.lex_incremental)(
-    source_id,
-    "abdc",
-    { old_start: 2, old_end: 2, new_start: 2, new_end: 3, delta: 1 },
-  )
+  let (r1, _) = (session.lex_incremental)(source_id, "abdc", {
+    old_start: 2,
+    old_end: 2,
+    new_start: 2,
+    new_end: 3,
+    delta: 1,
+  })
   assert_eq(r1.tokens.length(), 1)
 }
 
