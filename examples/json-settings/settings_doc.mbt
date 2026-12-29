@@ -37,8 +37,8 @@ pub fn Setting::Setting(
 /// number-valued JSON object with unique keys.
 ///
 #derive(Eq, Debug)
-pub struct SettingsDoc {
-  priv settings : ReadOnlyArray[Setting]
+struct SettingsDoc {
+  settings : ReadOnlyArray[Setting]
 }
 
 ///|

@@ -99,9 +99,9 @@ fn setting_id_allocator(
 
 ///|
 /// A parser-attached last-good settings projection.
-pub struct LiveSettings {
-  priv parser : @loom_reactive.Parser
-  priv settings : @loom_reactive.LastGood[SettingsModel, SettingsRejection]
+struct LiveSettings {
+  parser : @loom_reactive.Parser
+  settings : @loom_reactive.LastGood[SettingsModel, SettingsRejection]
 }
 
 ///|

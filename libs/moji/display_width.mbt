@@ -34,11 +34,11 @@ fn validate_display_width_args(
 ///|
 /// One terminal display unit with half-open UTF-16 and cell-column ranges.
 #derive(Eq, Debug)
-pub struct DisplayUnit {
-  priv utf16_start_ : Int32
-  priv utf16_end_ : Int32
-  priv cell_start_ : Int32
-  priv cell_end_ : Int32
+struct DisplayUnit {
+  utf16_start_ : Int32
+  utf16_end_ : Int32
+  cell_start_ : Int32
+  cell_end_ : Int32
 }
 
 ///|

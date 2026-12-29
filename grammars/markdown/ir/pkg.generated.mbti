@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/markdown/ir"
 
 import {
@@ -78,9 +78,7 @@ pub enum CodeBlockKind {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct Extensions {
-  // private fields
-}
+type Extensions
 pub fn Extensions::equal(Self, Self) -> Bool
 pub fn Extensions::none() -> Self
 pub fn Extensions::not_equal(Self, Self) -> Bool
@@ -105,9 +103,7 @@ pub fn IncrementalUpdate::equal(Self, Self) -> Bool
 pub fn IncrementalUpdate::not_equal(Self, Self) -> Bool
 pub fn IncrementalUpdate::to_repr(Self) -> @debug.Repr
 
-pub struct IncrementalUpdater {
-  // private fields
-}
+type IncrementalUpdater
 pub fn IncrementalUpdater::IncrementalUpdater(extensions? : Extensions) -> Self
 pub fn IncrementalUpdater::update(Self, @loom.ParseSnapshot) -> IncrementalUpdate
 
@@ -135,9 +131,7 @@ pub fn LinkSurface::not_equal(Self, Self) -> Bool
 pub fn LinkSurface::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct Node {
-  // private fields
-}
+type Node
 pub fn Node::children(Self) -> ReadOnlyArray[Self]
 pub fn Node::content_origin(Self) -> Origin?
 pub fn Node::destination_origin(Self) -> Origin?

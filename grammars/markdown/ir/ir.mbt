@@ -207,9 +207,9 @@ priv enum NodeKind {
 /// the query, formatting, rewrite, and HTML/mdast adapters in this package.
 #unsafe_cycle_free
 #derive(Eq, Debug)
-pub struct Node {
-  priv node : NodeKind
-  priv origin : Origin
+struct Node {
+  node : NodeKind
+  origin : Origin
 }
 
 ///|

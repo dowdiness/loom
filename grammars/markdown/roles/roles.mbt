@@ -43,10 +43,10 @@ fn Role::export_name(self : Role) -> String {
 /// A Markdown role assigned to a UTF-16 source span.
 #valtype
 #derive(Eq, Debug)
-pub struct RoleSpan {
-  priv role : Role
-  priv start : Int32
-  priv end : Int32
+struct RoleSpan {
+  role : Role
+  start : Int32
+  end : Int32
 }
 
 ///|

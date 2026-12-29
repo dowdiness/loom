@@ -1,8 +1,8 @@
 ///|
 #derive(Eq, Debug)
-pub struct SourceSpan {
-  priv start : Int32
-  priv end : Int32
+struct SourceSpan {
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -81,11 +81,11 @@ pub impl Show for GraphValueKind with fn output(self, logger) {
 
 ///|
 #derive(Eq, Debug)
-pub struct GraphToken {
-  priv role : GraphTokenRole
-  priv text : String
-  priv start : Int32
-  priv end : Int32
+struct GraphToken {
+  role : GraphTokenRole
+  text : String
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -125,11 +125,11 @@ pub fn GraphToken::span(self : GraphToken) -> SourceSpan {
 
 ///|
 #derive(Eq, Debug)
-pub struct GraphParam {
-  priv name : String
-  priv name_token : GraphToken
-  priv value_kind : GraphValueKind
-  priv value_tokens : ReadOnlyArray[GraphToken]
+struct GraphParam {
+  name : String
+  name_token : GraphToken
+  value_kind : GraphValueKind
+  value_tokens : ReadOnlyArray[GraphToken]
 }
 
 ///|
@@ -185,18 +185,18 @@ pub fn GraphParam::input_reference(self : GraphParam) -> String? {
 
 ///|
 #derive(Eq, Debug)
-pub struct GraphNode {
-  priv id : String
-  priv binding : String
-  priv binding_token : GraphToken
-  priv constructor_name : String
-  priv constructor_token : GraphToken
-  priv params : ReadOnlyArray[GraphParam]
-  priv output_tokens : ReadOnlyArray[GraphToken]
-  priv start : Int32
-  priv end : Int32
-  priv argument_insert_offset : Int32
-  priv connection_separator : Bool
+struct GraphNode {
+  id : String
+  binding : String
+  binding_token : GraphToken
+  constructor_name : String
+  constructor_token : GraphToken
+  params : ReadOnlyArray[GraphParam]
+  output_tokens : ReadOnlyArray[GraphToken]
+  start : Int32
+  end : Int32
+  argument_insert_offset : Int32
+  connection_separator : Bool
 }
 
 ///|
@@ -275,10 +275,10 @@ pub fn GraphNode::end(self : GraphNode) -> Int32 {
 
 ///|
 #derive(Eq, Debug)
-pub struct GraphDoc {
-  priv source : String
-  priv nodes : ReadOnlyArray[GraphNode]
-  priv tokens : ReadOnlyArray[GraphToken]
+struct GraphDoc {
+  source : String
+  nodes : ReadOnlyArray[GraphNode]
+  tokens : ReadOnlyArray[GraphToken]
 }
 
 ///|

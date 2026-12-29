@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/markdown/internal/inline_angle"
 
 // Values
@@ -13,9 +13,7 @@ pub fn normalize_autolink_uri_destination(String) -> String
 // Errors
 
 // Types and methods
-pub struct InlineAngleDelimiterIndex {
-  // private fields
-}
+type InlineAngleDelimiterIndex
 
 pub(all) enum InlineAngleKind {
   Uri

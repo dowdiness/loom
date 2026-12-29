@@ -17,6 +17,10 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
+- Target MoonBit compiler/core `1.0.0-rc3+59b6157b9` in CI and agent setup.
+  Types whose fields were all private are now declared without `pub`, as rc3
+  asks. Their fields were never accessible, so callers do not change.
+
 - Breaking: a lexer now has to cover its source exactly, and `LexStep` can no longer express the two ways to miss it (#1126).
   - Removed `LexStep::Done`. Loom calls a step only while input remains, so `Done` was either unreachable or cut off the rest of the source without a diagnostic. Migration: delete the end-of-input check at the start of the step.
   - Added `LexStep::UnexpectedChar(message~)`. Loom measures the character, keeps surrogate pairs together and appends the character to the message. Migration: use it instead of `Invalid(offset=0, len=cur.next_cu_len(0), ...)`.

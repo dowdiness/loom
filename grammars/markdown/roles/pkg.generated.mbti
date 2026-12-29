@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/markdown/roles"
 
 import {
@@ -34,9 +34,7 @@ pub(all) enum Role {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct RoleSpan {
-  // private fields
-}
+type RoleSpan
 pub fn RoleSpan::end(Self) -> Int32
 pub fn RoleSpan::role(Self) -> Role
 pub fn RoleSpan::start(Self) -> Int32

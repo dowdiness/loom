@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/markdown/token"
 
 import {
@@ -22,9 +22,7 @@ pub fn OrderedListDelimiter::text(Self) -> String
 pub fn OrderedListDelimiter::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct OrderedListMarker {
-  // private fields
-}
+type OrderedListMarker
 pub fn OrderedListMarker::OrderedListMarker(start~ : Int32, delimiter~ : OrderedListDelimiter) -> Self
 pub fn OrderedListMarker::delimiter(Self) -> OrderedListDelimiter
 pub fn OrderedListMarker::equal(Self, Self) -> Bool
