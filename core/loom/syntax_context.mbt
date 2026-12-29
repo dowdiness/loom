@@ -127,6 +127,20 @@ fn[S, N] RawEvent::with_forward_parent(
 }
 
 ///|
+/// Return a copy of a `Start` event with `kind` replaced.
+fn[S, N] RawEvent::with_kind(
+  self : RawEvent[S, N],
+  kind : @seam.RawKind,
+) -> RawEvent[S, N] {
+  match self {
+    Start(forward_parent~, marker_id~, ..) =>
+      Start(kind~, forward_parent~, marker_id~)
+    _ =>
+      abort("internal invariant violated: with_kind called on non-Start event")
+  }
+}
+
+///|
 priv enum TriviaMatcher {
   NoTrivia
   SingleTrivia(@seam.RawKind)
@@ -1039,6 +1053,119 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
     entry_depth~,
   )
   body()
+  let lookahead_end = self.pop_lookahead()
+  let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
+  let has_diagnostics = self.diagnostic_events > start_diag_events ||
+    self.depth_limit_events > start_depth_events
+  self.emit_finish(
+    state=node_state,
+    node_key=key,
+    start_offset~,
+    start_tok_pos~,
+    entry_depth~,
+    lookahead_end~,
+    max_checked_depth~,
+    has_diagnostics~,
+  )
+  self.last_completed_marker_id = marker_id
+  {
+    pos: start_pos,
+    marker_id,
+    start_offset,
+    start_tok_pos,
+    lookahead_end,
+    max_checked_depth,
+    start_diag_events,
+    start_depth_events,
+  }
+}
+
+///|
+/// Parse a node whose final `SyntaxKind` is determined when `body` completes.
+///
+/// Checks `reuse_kinds` in order for incremental reuse (or `[kind]` when
+/// omitted), so ambiguous constructs can parse in a single pass while reusing
+/// untouched nodes of any possible outcome kind.
+pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node_as(
+  self : SyntaxContext[T, K, S, N],
+  kind : K,
+  reuse_kinds? : ArrayView[K],
+  key? : N,
+  body : () -> K raise?,
+) -> CompletedMarker raise? {
+  if self.lookahead_depth == 0 {
+    match reuse_kinds {
+      Some(candidates) =>
+        for candidate in candidates {
+          if self.try_reuse_node(candidate, key) is Some(cm) {
+            return cm
+          }
+        }
+      None =>
+        if self.try_reuse_node(kind, key) is Some(cm) {
+          return cm
+        }
+    }
+  }
+  self.flush_leading_trivia()
+  let start_offset = self.current_byte_offset()
+  let start_tok_pos = self.pos
+  let entry_depth = self.lookahead_stack.length()
+  let node_state = self.state
+  let track_depth = self.max_depth is Some(_)
+  self.lookahead_stack.push(start_offset)
+  if track_depth {
+    self.depth_check_stack.push(-1)
+  }
+  if self.lookahead_depth > 0 {
+    errdefer {
+      ignore(self.pop_lookahead())
+      if track_depth {
+        ignore(self.pop_depth_check())
+      }
+    }
+    let _ = body()
+    let lookahead_end = self.pop_lookahead()
+    let max_checked_depth = if track_depth {
+      self.pop_depth_check()
+    } else {
+      -1
+    }
+    return CompletedMarker::lookahead(
+      start_offset~,
+      start_tok_pos~,
+      lookahead_end~,
+      max_checked_depth~,
+      start_diag_events=self.diagnostic_events,
+      start_depth_events=self.depth_limit_events,
+    )
+  }
+  let start_pos = self.events.length()
+  let start_wraps = self.wrap_count
+  let saved_last_completed = self.last_completed_marker_id
+  let marker_id = self.alloc_marker_id()
+  let start_diag_events = self.diagnostic_events
+  let start_depth_events = self.depth_limit_events
+  let initial_raw = @seam.ToRawKind::to_raw(kind)
+  self.events.push(Start(kind=initial_raw, forward_parent=None, marker_id~))
+  self.last_completed_marker_id = -1
+  errdefer self.unwind_open_node(
+    event_pos=start_pos,
+    saved_wraps=start_wraps,
+    saved_last_completed~,
+    marker_id~,
+    track_depth~,
+    state=node_state,
+    node_key=key,
+    start_offset~,
+    start_tok_pos~,
+    entry_depth~,
+  )
+  let final_kind = body()
+  let final_raw = @seam.ToRawKind::to_raw(final_kind)
+  if final_raw != initial_raw {
+    self.events[start_pos] = self.events[start_pos].with_kind(final_raw)
+  }
   let lookahead_end = self.pop_lookahead()
   let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
   let has_diagnostics = self.diagnostic_events > start_diag_events ||
