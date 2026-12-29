@@ -988,10 +988,11 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(
 ///   determined by `ctx.state()`, `key`, or `ctx.depth_exceeded()`. Do not
 ///   depend on untracked parameters, captured variables, or absolute offsets
 ///   such as `ctx.current_range()`: a reused node can move.
+
 ///|
 priv struct OpenNode[S, N] {
-  start_pos : Int
-  start_wraps : Int
+  start_pos : Int32
+  start_wraps : Int32
   saved_last_completed : Int32
   marker_id : Int32
   track_depth : Bool
@@ -999,9 +1000,9 @@ priv struct OpenNode[S, N] {
   node_key : N?
   start_offset : Int32
   start_tok_pos : Int32
-  entry_depth : Int
-  start_diag_events : Int
-  start_depth_events : Int
+  entry_depth : Int32
+  start_diag_events : Int32
+  start_depth_events : Int32
   initial_raw : @seam.RawKind
   lookahead_only : Bool
 }
@@ -1145,6 +1146,7 @@ fn[T, K, S, N] SyntaxContext::close_node(
   }
 }
 
+///|
 pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
   self : SyntaxContext[T, K, S, N],
   kind : K,
