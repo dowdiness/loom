@@ -1,9 +1,8 @@
 # Roadmap: dowdiness/loom — Incremental Parser Framework
 
-**Updated:** 2026-12-28
-**Status:** Active — Loom 1.0 core purified; CodeMirror 6 bridge shipped; Coordinate-Frame Purity & Differential Verification in progress
+**Updated:** 2026-12-30
+**Status:** Active — Loom 1.0 core, Coordinate-Frame Purity (`#1120`), Diagnostics Composition (`#1137`), and Markdown definition-aware parsing (`#1147`/`#1148`) shipped; focus is now on incremental performance recovery (`#1138`/`#1139`), differential verification (`#1103`), CommonMark edge cases (`#1149`–`#1153`), and the 1.0 cut
 **Goal:** A reusable, language-agnostic incremental CST parser framework for MoonBit. Any grammar plugs in via `Language[T, K]` and `SyntaxPolicy` and gets lossless CSTs, error recovery, subtree reuse, reactive pipelines, structured diagnostics, and CodeMirror 6 editor export.
-
 
 ---
 
@@ -27,18 +26,19 @@ The workspace follows a single-direction dependency DAG:
 | Reactive Extraction & Draft/LastGood (`#1073`, `#1090`, `#1092`) | 2026-12 | Extracted `dowdiness/loom_reactive` (`core/reactive`), `Draft` staging with `O(1)` commit promotion, `LastGood::apply_if_accepted`, typed `SyntaxContext` state (`#1087`, `#1091`) |
 | Grammar API Purification (`#1097`–`#1102`) | 2026-12-26 | Unified `Language` / `TokenKinds` / `SyntaxKinds`, abstract `SyntaxPolicy::error_kinds`, default `token_kind` emission, orthogonal `kind?`/`immediately?`, unit `Token::Error` across all grammars |
 | Editor Export & CodeMirror 6 Bridge (`#1104`, `#1117`) | 2026-12-26 – 27 | `core/seam` `TreeExportSpec` & `FlatTree` export, `@dowdiness/loom-codemirror` (`FlatTreeCursor`, `lint`, `utf16`), `examples/codemirror-json` JS FFI & E2E tests |
-| Incremental Lexer & Rollback Soundness (`#1116`, `#1118`, `#1122`, `#1125`) | 2026-12-27 – 28 | Abstract `LexCursor` with sparse `extra_lookaheads` & `O(log k)` rewind, unified `StatefulLexer::chunked`, `RawEvent::WrapStart` rollback, lossless `Recover` unwind, `O(1)` `last_completed_marker_id` wrap boundary guard |
-| Coordinate-Frame Purity & Embedded Parsing (`#1120`, `#1121`, `#1123`, `#1128`, `#1132`) | 2026-12-28 | Pure 0-relative `TreeExportSpec` on `CstNode` + CM6 `parseMixed`; `TextProjection` / `OffsetProjection` / `Diagnostic::project`; opaque `Lexer` + `Lexer::whole_source`; `ProjectedSnapshot[P]`, `partition_host_changes`, `AnchoredParser`, and `AnchoredDraft` (closes `#1054`) |
+| Incremental Lexer & Rollback Soundness (`#1116`, `#1118`, `#1122`, `#1125`, `#1127`) | 2026-12-27 – 28 | Abstract `LexCursor` with sparse `extra_lookaheads` & `O(log k)` rewind, unified `StatefulLexer::chunked`, exact source coverage (`#1126`), `RawEvent::WrapStart` rollback, lossless `Recover` unwind, `O(1)` `last_completed_marker_id` wrap boundary guard |
+| Coordinate-Frame Purity & Embedded Parsing (`#1120`, `#1121`, `#1123`, `#1128`, `#1132`) | 2026-12-28 – 29 | Pure 0-relative `TreeExportSpec` on `CstNode` + CM6 `parseMixed`; `TextProjection` / `OffsetProjection` / `Diagnostic::project`; opaque `Lexer` + `Lexer::whole_source`; `ProjectedSnapshot[P]`, `partition_host_changes`, `AnchoredParser`, and `AnchoredDraft` (closes `#1054`) |
+| MoonBit 1.0.0-rc3, Diagnostics & Docs Cleanup (`#1131`, `#1133`, `#1135`, `#1136`, `#1137`) | 2026-12-28 – 29 | Upgraded to MoonBit `1.0.0-rc3` with abstract opaque types (`#1136`), added `Spanned` / `DiagnosticLog` / `DiagnosticSet` composition helpers (closes `#1055`), and slimmed docs into a Diátaxis layout with `AGENTS.md -> CLAUDE.md` |
+| Markdown Parser Purification & Definition-Aware Links (`#1140`–`#1142`, `#1146`–`#1148`) | 2026-12-29 | `SyntaxContext::node_as` single-pass Setext/paragraph parsing, nesting depth guard against stack overflow (closes `#1093`), document-wide parser definitions (`#1147`), unified `ListItemNode` paragraphs & GFM task lowering (`#1146`), and parser-decided links with known definitions (`#1148`) |
 
 ---
 
 ## Active Workstreams
 
-### 1. Coordinate-Frame Purity & Embedded-Language Architecture (`#1120`)
-- [x] **PR 1 (`#1121`)**: Pure 0-relative `TreeExportSpec` (`CstNode`) + `LoomLezerParser` slice guard & live CM6 `parseMixed` tests
-- [x] **PR 2 (`#1123`)**: `TextProjection`, `OffsetProjection`, `Diagnostic::project`, `DiagnosticFix::project`, and `Int32` offset overflow checks
-- [x] **PR 3 (`#1128`)**: Retire `Lexer::Batch`; unify opaque `Lexer[T]` with `Lexer::whole_source` and `LexEmitter[T]`
-- [x] **PR 4 (`#1132`)**: Keep `core/loom` 100% 0-relative; add `ProjectedSnapshot[P]`, `partition_host_changes`, `AnchoredParser`, and `AnchoredDraft` (closes `#1054`)
+### 1. Performance Regression Recovery & Browser Runtime Optimization (`#1138`, `#1139`, `#1145`)
+- [ ] **#1138**: Investigate and fix 10–50× Markdown incremental parse and edit-cycle benchmark regression since the Loom 1.0 migration (tracked alongside `#1130`)
+- [ ] **#1139**: Investigate and fix 2–4× Markdown block lowering and isolated AST fold regression
+- [ ] **#1145**: Browser runtime optimization for the Markdown parser (`IncrementalUpdater` and WasmGC dual distribution)
 
 ### 2. Incremental Equivalence & Differential Verification (`#1103`)
 Strengthen `incremental_parse(history) ≡ full_parse(final)` across multi-step edit histories:
@@ -48,11 +48,10 @@ Strengthen `incremental_parse(history) ≡ full_parse(final)` across multi-step 
 - [ ] **#1107**: Document syntax equivalence, history-dependent behavior, and cache transparency
 - [ ] **#1113 / #1114**: Bounded investigations — `DamageRange` property verification and native coverage-guided fuzzing
 
-### 3. Core Stabilization, Grammar Hardening & 1.0 Cut
-- [ ] **Active bugs**: `#1126` (JSX non-BMP UTF-16 characters), `#1093` (deeply nested Markdown stack overflow), `#1080` (CommonMark link bracket pairing)
-- [ ] **Markdown architecture**: `#1119` (eliminate duplicated container-state tracking between lexer and block parser, follow-up to `#1078` & `#1118`), `#1095` (link label/destination nodes)
-- [ ] **Diagnostics ergonomics**: `#1055` (compose CST, cardinality, and projection diagnostics)
-- [ ] **1.0 API freeze & publication**: Freeze public APIs of `core/seam`, `core/loom`, `core/reactive`, and `libs/diagnostic` after `#1120` lands; publish stable Mooncakes and `@dowdiness/loom-codemirror` packages
+### 3. Markdown Hardening & 1.0 Cut
+- [ ] **CommonMark edge-case bugs**: `#1149` (code span after escaped backtick), `#1150` (multi-line reference definitions in block quotes), `#1151` (code span continuation indentation), `#1152` (link title continuation indentation/CR), `#1153` (trailing tabs)
+- [ ] **Markdown architecture & highlighting**: `#1119` (eliminate duplicated container-state tracking between lexer and block parser, follow-up to `#1078` & `#1118`), `#1095` (emit `LinkLabelNode` and `LinkDestinationNode` inside `LinkNode`)
+- [ ] **1.0 API freeze & publication**: Freeze public APIs of `core/seam`, `core/loom`, `core/reactive`, and `libs/diagnostic` once `#1138`/`#1139` and `#1103` clear; publish stable Mooncakes and `@dowdiness/loom-codemirror` packages
 
 ---
 
