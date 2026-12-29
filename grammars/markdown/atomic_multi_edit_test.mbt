@@ -234,3 +234,21 @@ test "emphasis is reparsed when an edit changes what its delimiters mean" {
     assert_eq(actual.syntax.cst_node(), expected)
   }
 }
+
+///|
+/// The link's text stays the same, but the edit deletes the `)` that the `(`
+/// inside it paired with, so that `(` is no longer read as text.
+test "a link is reparsed when an edit changes what its brackets mean" {
+  let source_id = @diagnostic.SourceId("markdown-link-stale")
+  let source = "[[a](u*](u)[*](u)"
+  let changes = @text_change.ChangeSet::replace(
+    old_length=source.length(),
+    start=12,
+    end=source.length(),
+    text="",
+  )
+  let parser = @loom.Parser(source, @cst.language, source_id~)
+  let actual = parser.apply_changes(changes)
+  let (expected, _) = @cst.parse(source_id, "[[a](u*](u)[")
+  assert_eq(actual.syntax.cst_node(), expected)
+}

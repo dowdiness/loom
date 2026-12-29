@@ -268,6 +268,9 @@ test "edits that change quote depth or column match a full parse" {
       (">>---\n>\\\n >-\n", 3, 1, "\n"),
       (">- a\n>- > \t+", 5, 0, "   "),
       (">2. + [r]:/\n>\n>      []()", 11, 2, ""),
+      // The list's own text stays the same, but its tab now reaches another
+      // column.
+      (">- \tb", 0, 0, " "),
     ] {
     let (source, start, deleted, inserted) = case
     let updated = source[:start].to_owned() +

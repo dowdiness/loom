@@ -31,7 +31,9 @@ At each `ctx.node(kind, body)`, Loom checks whether the old tree has a candidate
 2. Its span and any lookahead tokens it read lie outside the damaged window.
 3. Its token count and UTF-16 length align with the new token stream.
 4. Its recorded parser state `S` matches the active `ctx.state()` by `Eq`.
-5. Its recorded `depth_exceeded()` reach fits within `max_depth` at the current nesting depth.
+5. Its recorded node-local `key? : N` matches the `key` passed to this `ctx.node` call by `Eq`.
+6. Its recorded `depth_exceeded()` reach fits within `max_depth` at the current nesting depth.
+7. It produced no diagnostics and contains no error node.
 
 On a hit, Loom calls `@seam.TreeBuilder::reuse_node` and skips `body`. On a miss, `body` runs normally. Because `@seam.CstNode` stores no absolute start offset, the reused `let y = 2` node needs zero rewriting even though its offset shifted right by one code unit.
 
