@@ -18,6 +18,13 @@ pub fn DiagnosticSet::empty() -> DiagnosticSet {
 }
 
 ///|
+pub fn DiagnosticSet::from_iter(
+  iter : Iter[@diagnostic.Diagnostic],
+) -> DiagnosticSet {
+  { items: ReadOnlyArray::from_iter(iter), }
+}
+
+///|
 fn DiagnosticSet::from_array(
   items : Array[@diagnostic.Diagnostic],
 ) -> DiagnosticSet {
@@ -49,6 +56,25 @@ pub fn DiagnosticSet::iter(
 }
 
 ///|
+/// Return a new set with `diag` appended at the end.
+pub fn DiagnosticSet::add(
+  self : DiagnosticSet,
+  diag : @diagnostic.Diagnostic,
+) -> DiagnosticSet {
+  if self.items.is_empty() {
+    return DiagnosticSet::from_array([diag])
+  }
+  let items : Array[@diagnostic.Diagnostic] = Array(
+    capacity=self.items.length() + 1,
+  )
+  for existing in self.items {
+    items.push(existing)
+  }
+  items.push(diag)
+  DiagnosticSet::from_array(items)
+}
+
+///|
 /// Concatenate two diagnostic sets in order without mutating either input.
 pub fn DiagnosticSet::concat(
   self : DiagnosticSet,
@@ -68,6 +94,69 @@ pub fn DiagnosticSet::concat(
   }
   for diag in other.items {
     items.push(diag)
+  }
+  DiagnosticSet::from_array(items)
+}
+
+///|
+/// Concatenate multiple diagnostic sets in a single allocation.
+/// Empty inputs are skipped; when zero or one set is non-empty, no copy is
+/// allocated.
+pub fn DiagnosticSet::join(sets : ArrayView[DiagnosticSet]) -> DiagnosticSet {
+  let mut total : Int32 = 0
+  let mut non_empty_count : Int32 = 0
+  let mut sole = DiagnosticSet::empty()
+  for set in sets {
+    let len = set.items.length()
+    if len > 0 {
+      total += len
+      non_empty_count += 1
+      sole = set
+    }
+  }
+  if non_empty_count == 0 {
+    return DiagnosticSet::empty()
+  }
+  if non_empty_count == 1 {
+    return sole
+  }
+  let items : Array[@diagnostic.Diagnostic] = Array(capacity=total)
+  for set in sets {
+    for diag in set.items {
+      items.push(diag)
+    }
+  }
+  DiagnosticSet::from_array(items)
+}
+
+///|
+pub impl Add for DiagnosticSet with fn add(self, other) {
+  self.concat(other)
+}
+
+///|
+pub impl Default for DiagnosticSet with fn default() {
+  DiagnosticSet::empty()
+}
+
+///|
+/// Shift every label and fix targeting `source_id` by `by` UTF-16 code units.
+/// Useful for rebasing 0-relative subtree diagnostics produced inside a
+/// memoized `CstFold`.
+pub fn DiagnosticSet::shift(
+  self : DiagnosticSet,
+  source_id~ : @diagnostic.SourceId,
+  by~ : Int32,
+  after? : @diagnostic.TextOffset,
+) -> DiagnosticSet raise @diagnostic.DiagnosticBuildError {
+  if self.items.is_empty() || by == 0 {
+    return self
+  }
+  let items : Array[@diagnostic.Diagnostic] = Array(
+    capacity=self.items.length(),
+  )
+  for diag in self.items {
+    items.push(diag.shift(source_id, by, after?))
   }
   DiagnosticSet::from_array(items)
 }
@@ -142,6 +231,86 @@ pub fn DiagnosticSet::remap_labels(
     )
   }
   DiagnosticSet::from_array(items)
+}
+
+///|
+/// Any syntax node, token, error, or range that carries UTF-16 start/end
+/// offsets within a single source document.
+pub(open) trait Spanned {
+  fn offsets(Self) -> (Int32, Int32)
+  fn range(Self) -> @diagnostic.TextRange raise @diagnostic.DiagnosticBuildError = _
+}
+
+///|
+impl Spanned with fn range(self) {
+  let (start, end) = self.offsets()
+  @diagnostic.TextRange::from_offsets(start, end)
+}
+
+///|
+pub impl Spanned for @seam.SyntaxNode with fn offsets(self) {
+  (self.start(), self.end())
+}
+
+///|
+pub impl Spanned for @seam.SyntaxToken with fn offsets(self) {
+  (self.start(), self.end())
+}
+
+///|
+pub impl Spanned for @seam.SyntaxElement with fn offsets(self) {
+  match self {
+    Node(node) => (node.start(), node.end())
+    Token(token) => (token.start(), token.end())
+  }
+}
+
+///|
+pub impl Spanned for @seam.CardinalityError with fn offsets(self) {
+  let CardinalityError(start~, end~, ..) = self
+  (start, end)
+}
+
+///|
+pub impl Spanned for @diagnostic.TextRange with fn offsets(self) {
+  (self.start.value, self.end.value)
+}
+
+///|
+/// Construct a `SourceSpan` in `source_id` from any `Spanned` target.
+pub fn span(
+  source_id : @diagnostic.SourceId,
+  target : &Spanned,
+) -> @diagnostic.SourceSpan raise @diagnostic.DiagnosticBuildError {
+  @diagnostic.SourceSpan(source_id, target.range())
+}
+
+///|
+/// Convert a `@seam.CardinalityError` into a `Diagnostic` anchored in
+/// `source_id`. Raises `DiagnosticBuildError` when the error carries negative
+/// or inverted offsets.
+pub fn from_cardinality(
+  source_id : @diagnostic.SourceId,
+  err : @seam.CardinalityError,
+  origin~ : String = "projection",
+  severity~ : @diagnostic.DiagnosticSeverity = Error,
+  code? : @diagnostic.DiagnosticCode,
+  label_message? : String,
+) -> @diagnostic.Diagnostic raise @diagnostic.DiagnosticBuildError {
+  let CardinalityError(message~, ..) = err
+  let primary_span = span(source_id, err)
+  let label = @diagnostic.DiagnosticLabel(
+    Primary,
+    primary_span,
+    message=label_message.unwrap_or(message),
+  )
+  @diagnostic.Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin(origin),
+    severity~,
+    message~,
+    code?,
+    labels=[label],
+  )
 }
 
 ///|
