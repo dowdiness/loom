@@ -425,12 +425,13 @@ test "AnchoredParser: O(1) shift/unchanged physical_equal, multi-hunk reuse_coun
     { start: host2.length() - 2, end: host2.length() - 1, text: "!", }, // suffix
   ])
   let host3 = cs3.apply(host2)
-  match anchor.apply_host_changes(cs3, host3) {
+  let pre_reanchor_cst = match anchor.apply_host_changes(cs3, host3) {
     @loom.HostEditOutcome::Reparsed(snap3) => {
       assert_true(snap3.inner.reuse_count > 0)
       assert_eq(snap3.syntax().start(), 19)
       assert_eq(snap3.syntax().end(), 37)
       assert_eq(snap3.inner.source, "a; bb; c; d; e; f;")
+      snap3.cst_node()
     }
     other => fail("expected Reparsed, got \{@debug.to_string(other)}")
   }
@@ -471,8 +472,16 @@ test "AnchoredParser: O(1) shift/unchanged physical_equal, multi-hunk reuse_coun
     }
     other => fail("expected AlreadyInvalidated, got \{@debug.to_string(other)}")
   }
-  // Reanchor to the restored slice (identical local text -> O(1) physical_equal CST reuse!)
-  let pre_reanchor_cst = anchor.snapshot(host3).cst_node()
+  // snapshot() MUST reject invalidated anchors
+  let snap_while_invalidated = try {
+    let _ = anchor.snapshot(host3)
+    false
+  } catch {
+    @loom.Invalidated => true
+    _ => false
+  }
+  assert_true(snap_while_invalidated)
+  // Reanchor to the restored slice (identical local text -> physical_equal CST reuse!)
   let reanchored = anchor.reanchor(host5, start=19, end=37)
   assert_true(!anchor.is_invalidated())
   assert_true(physical_equal(reanchored.cst_node(), pre_reanchor_cst))
@@ -751,4 +760,89 @@ test "AnchoredParser #1103 history equivalence across mixed multi-edit transacti
     final_inc.diagnostics.render(final_inc),
     fresh.diagnostics.render(fresh),
   )
+}
+
+///|
+test "Review regressions: invalidated snapshot, empty-slice UTF-16 boundary, and ProjectedSnapshot constructors" {
+  let lang = anchored_test_lang()
+
+  // 1. Delimiter replacement invalidates anchor; snapshot() with same-length host must raise Invalidated
+  let a1 = @loom.AnchoredParser("[a;]", lang, start=1, end=3)
+  let cs = @text_change.ChangeSet::replace(
+    old_length=4,
+    start=0,
+    end=1,
+    text="!",
+  )
+  let h1 = cs.apply("[a;]")
+  match a1.apply_host_changes(cs, h1) {
+    @loom.HostEditOutcome::BoundaryInvalidated(
+      @loom.BoundaryEvent::TouchedStart(edit_start=0, edit_end=1),
+    ) => assert_true(a1.is_invalidated())
+    other => fail("expected TouchedStart, got \{@debug.to_string(other)}")
+  }
+  let inv_snap = try {
+    let _ = a1.snapshot(h1)
+    false
+  } catch {
+    @loom.Invalidated => true
+    _ => false
+  }
+  assert_true(inv_snap)
+
+  // 2. Empty region [1, 1) on "ab" rejected by snapshot("😀") because offset 1 splits surrogate pair
+  let a2 = @loom.AnchoredParser("ab", lang, start=1, end=1)
+  let bad_empty_utf16 = try {
+    let _ = a2.snapshot("😀")
+    false
+  } catch {
+    @loom.InvalidUtf16Boundary(offset=1) => true
+    _ => false
+  }
+  assert_true(bad_empty_utf16)
+
+  // 3. ProjectedSnapshot public constructors enforce host bounds, UTF-16 boundaries, and slice text
+  let s = lang.parse_slice("[a;]", start=1, end=3)
+  let oob_ctor = try {
+    let _ = @loom.ProjectedSnapshot(s.inner, "x", s.projection)
+    false
+  } catch {
+    @loom.InvalidSliceBounds(start=1, end=3, host_length=1) => true
+    _ => false
+  }
+  assert_true(oob_ctor)
+
+  let mismatch_from_offset = try {
+    let _ = @loom.ProjectedSnapshot::from_offset(s.inner, "[zz]", s.projection)
+    false
+  } catch {
+    @loom.HostSourceMismatch => true
+    _ => false
+  }
+  assert_true(mismatch_from_offset)
+
+  // Even when constructed via the generic constructor with matching length/bounds,
+  // syntax() verifies slice text equality before positioning.
+  let generic_wrong_text = @loom.ProjectedSnapshot(
+    s.inner,
+    "[zz]",
+    s.projection,
+  )
+  let mismatch_syntax = try {
+    let _ = generic_wrong_text.syntax()
+    false
+  } catch {
+    @loom.HostSourceMismatch => true
+    _ => false
+  }
+  assert_true(mismatch_syntax)
+
+  // Valid from_offset succeeds and syntax() positions accurately
+  let ok_from_offset = @loom.ProjectedSnapshot::from_offset(
+    s.inner,
+    "[a;]",
+    s.projection,
+  )
+  assert_eq(ok_from_offset.syntax().start(), 1)
+  assert_eq(ok_from_offset.syntax().end(), 3)
 }
