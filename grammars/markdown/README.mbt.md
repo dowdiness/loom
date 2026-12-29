@@ -2,6 +2,8 @@
 
 `dowdiness/markdown` is a CommonMark 0.31.2 parser built on [`dowdiness/loom`](../../core/loom/). Use `parse` for one-shot strings or `IncrementalParser` for live edits; both return the same detached `Document`.
 
+Unlike CommonMark, nesting is limited, so that a hostile document cannot overflow the call stack. A quote, list, emphasis or link opens only where fewer than 256 syntax nodes are open: at most 256 nested quotes or 128 nested lists. The markers of anything deeper are read as text, and the parser reports a diagnostic.
+
 ## Quick Start
 
 ```mbt check

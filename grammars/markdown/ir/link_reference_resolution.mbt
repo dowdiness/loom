@@ -73,6 +73,30 @@ fn is_shortcut_reference_close(child : Node, source : String) -> Bool {
 priv struct ShortcutReferenceFrame {
   opener : Node
   children : Array[ShortcutReferenceChunk]
+  /// Height of the tallest node among `children`.
+  mut height : Int32
+}
+
+///|
+fn ShortcutReferenceFrame::ShortcutReferenceFrame(
+  opener : Node,
+) -> ShortcutReferenceFrame {
+  { opener, children: [], height: 0, }
+}
+
+///|
+/// The parser limits how deep the syntax tree nests, but this pass pairs
+/// brackets that are siblings there. Bounding every link it makes keeps the
+/// whole tree within the parser's limit plus this one (#1093).
+const MAX_RESOLVED_REFERENCE_HEIGHT : Int32 = 64
+
+///|
+fn node_height(node : Node) -> Int32 {
+  1 +
+  node
+  .children()
+  .iter()
+  .fold(init=0, (height, child) => height.max(node_height(child)))
 }
 
 ///|
@@ -86,9 +110,13 @@ fn push_shortcut_reference_chunk(
   output : Array[ShortcutReferenceChunk],
   frames : Array[ShortcutReferenceFrame],
   chunk : ShortcutReferenceChunk,
+  height : Int32,
 ) -> Unit {
   match frames.last() {
-    Some(frame) => frame.children.push(chunk)
+    Some(frame) => {
+      frame.children.push(chunk)
+      frame.height = frame.height.max(height)
+    }
     None => output.push(chunk)
   }
 }
@@ -99,7 +127,14 @@ fn push_shortcut_reference_atom(
   frames : Array[ShortcutReferenceFrame],
   atom : Node,
 ) -> Unit {
-  push_shortcut_reference_chunk(output, frames, ShortcutReferenceAtom(atom))
+  // Only a link needs the height, and none forms outside an open bracket.
+  let height = if frames.is_empty() { 0 } else { node_height(atom) }
+  push_shortcut_reference_chunk(
+    output,
+    frames,
+    ShortcutReferenceAtom(atom),
+    height,
+  )
 }
 
 ///|
@@ -164,6 +199,7 @@ fn emit_literal_shortcut_frame(
       frame.children,
       Node::text("]", closer.origin()),
     ),
+    frame.height,
   )
 }
 
@@ -205,6 +241,18 @@ fn lookup_bounded_link_reference_definition(
 }
 
 ///|
+/// The definition for the link that `self` would become, unless that link is
+/// too high.
+fn ShortcutReferenceFrame::lookup_definition(
+  self : ShortcutReferenceFrame,
+  context : LoweringContext,
+  label_origin : Origin,
+) -> LinkReferenceDefinition? {
+  guard self.height < MAX_RESOLVED_REFERENCE_HEIGHT else { return None }
+  lookup_bounded_link_reference_definition(context, label_origin)
+}
+
+///|
 fn bounded_link_reference_label(
   context : LoweringContext,
   label_origin : Origin,
@@ -228,7 +276,7 @@ fn emit_resolved_shortcut_reference(
   let opener_origin = frame.opener.origin()
   let closer_origin = closer.origin()
   let label_origin = Origin(start=opener_origin.end, end=closer_origin.start)
-  match lookup_bounded_link_reference_definition(context, label_origin) {
+  match frame.lookup_definition(context, label_origin) {
     Some(definition) =>
       push_shortcut_reference_atom(
         output,
@@ -277,7 +325,7 @@ fn resolve_shortcut_references(
   let mut state : ShortcutState = Idle
   fn consume_idle(child : Node) -> ShortcutState {
     if is_shortcut_reference_open(child, context.source) {
-      frames.push({ opener: child, children: [], })
+      frames.push(ShortcutReferenceFrame(child))
       Idle
     } else if is_shortcut_reference_close(child, context.source) {
       match frames.pop() {
@@ -300,8 +348,7 @@ fn resolve_shortcut_references(
             start=suffix.reference_opener.origin().end,
             end=child.origin().start,
           )
-          match
-            lookup_bounded_link_reference_definition(context, reference_origin) {
+          match suffix.label.lookup_definition(context, reference_origin) {
             Some(definition) => {
               push_shortcut_reference_atom(
                 output,
@@ -344,6 +391,9 @@ fn resolve_shortcut_references(
                 {
                   opener: suffix.reference_opener,
                   children: literal_reference_children,
+                  height: suffix.reference_children
+                  .iter()
+                  .fold(init=0, (height, atom) => height.max(node_height(atom))),
                 },
                 child,
               )
@@ -424,7 +474,7 @@ fn resolve_shortcut_references(
       OrphanClose(closer) => {
         push_shortcut_reference_atom(output, frames, closer)
         if is_shortcut_reference_open(child, context.source) {
-          frames.push({ opener: child, children: [], })
+          frames.push(ShortcutReferenceFrame(child))
         } else {
           push_shortcut_reference_atom(output, frames, child)
         }

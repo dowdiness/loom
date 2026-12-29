@@ -99,6 +99,8 @@ ctx.with_state({ ..ctx.state(), allow_struct_literal: false }, () => {
 
 Pass `max_depth=512` to `Language` / `Language::stateful` and guard recursive rules with `if ctx.depth_exceeded() { ... }`. `max_depth` limits simultaneously open nodes (`node` / `wrap`), not the total CST height produced by iterative left-recursive `wrap` loops. Loom records the deepest nesting depth checked inside each reusable subtree and rejects reuse only when placing that subtree at the current depth would exceed `max_depth`, keeping reuse intact below the limit.
 
+Measure the limit instead of copying 512: code that walks the finished tree recurses too, and JavaScript has the smallest stack. Markdown uses 255 because its HTML and mdast output overflow Node's default stack between 400 and 600.
+
 ### What a Node Body May Touch
 
 A reused node's `body` does not run, so an incremental parse matches a full parse only if both rules hold. They also apply to `ctx.recover`; the body of `ctx.wrap` always runs.
