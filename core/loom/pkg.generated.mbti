@@ -261,7 +261,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(Self[T, K, S
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(Self[T, K, S, N], K) -> Unit
 pub fn[T, K, S, N, R] SyntaxContext::lookahead(Self[T, K, S, N], () -> R raise?) -> R raise?
 pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(Self[T, K, S, N], K, key? : N, () -> Unit raise?) -> CompletedMarker raise?
-pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node_as(Self[T, K, S, N], K, reuse_kinds? : ArrayView[K], key? : N, () -> K raise?) -> CompletedMarker raise?
+pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node_as(Self[T, K, S, N], ArrayView[K], key? : N, () -> K raise?) -> CompletedMarker raise?
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek(Self[T, K, S, N]) -> T
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_ahead(Self[T, K, S, N], Int32) -> T
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_past(Self[T, K, S, N], (T) -> Bool) -> T

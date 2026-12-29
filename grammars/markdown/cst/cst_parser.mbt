@@ -401,38 +401,16 @@ fn decide_text_block_line(ctx : Ctx) -> TextLineDecision {
 }
 
 ///|
-/// Parse inline content that stops at a Setext underline, returning whether
-/// an underline line ended it. The underline prefix is not re-probed when
-/// ordinary paragraph continuation stops for another reason.
-fn parse_inline_until_setext(ctx : Ctx) -> Bool {
-  let mut stopped_at_setext = false
-  parse_indexed_inline_container(ctx, () => {
-    match decide_text_block_line(ctx) {
-      Continue(line) => {
-        stopped_at_setext = false
-        Some(line)
-      }
-      SetextUnderline => {
-        stopped_at_setext = true
-        None
-      }
-      Stop => {
-        stopped_at_setext = false
-        None
-      }
-    }
-  })
-  stopped_at_setext
-}
-
-///|
 /// Parse the heading, or restore the context when no underline ends it. The
 /// underline stays a distinct token so lowering can recover heading depth.
 fn try_parse_setext_heading_node(ctx : Ctx, prefixed~ : Bool) -> Bool {
   ctx.try_parse(fn() raise @loom.Backtrack {
     let _ = ctx.node(@syntax.HeadingNode, fn() raise @loom.Backtrack {
       consume_paragraph_start(ctx, prefixed)
-      guard parse_inline_until_setext(ctx) &&
+      guard parse_indexed_inline_container_with_decision(ctx, () => {
+          decide_text_block_line(ctx)
+        })
+        is SetextUnderline &&
         try_consume_setext_underline_prefix(ctx) else {
         raise @loom.Backtrack
       }
@@ -526,12 +504,18 @@ fn parse_text_block_body(
   if task_list_marker {
     ignore(try_parse_gfm_task_list_marker(ctx))
   }
-  if parse_inline_until_setext(ctx) && try_consume_setext_underline_prefix(ctx) {
-    emit_setext_underline_line(ctx)
-    @syntax.HeadingNode
-  } else {
-    consume_newline(ctx)
-    @syntax.ParagraphNode
+  match
+    parse_indexed_inline_container_with_decision(ctx, () => {
+      decide_text_block_line(ctx)
+    }) {
+    SetextUnderline if try_consume_setext_underline_prefix(ctx) => {
+      emit_setext_underline_line(ctx)
+      @syntax.HeadingNode
+    }
+    _ => {
+      consume_newline(ctx)
+      @syntax.ParagraphNode
+    }
   }
 }
 
@@ -540,8 +524,7 @@ fn parse_text_block_body(
 fn parse_text_block(ctx : Ctx) -> Unit {
   let prefixed = ctx.peek() is Indentation(_)
   let _ = ctx.node_as(
-    @syntax.ParagraphNode,
-    reuse_kinds=text_block_reuse_kinds[:],
+    text_block_reuse_kinds[:],
     () => parse_text_block_body(ctx, prefixed, task_list_marker=false),
   )
 }
@@ -1091,8 +1074,7 @@ fn parse_list_item_body(
 fn parse_list_item_continuation_text(ctx : Ctx) -> Unit {
   let prefixed = ctx.peek() is Indentation(_)
   let _ = ctx.node_as(
-    @syntax.ParagraphNode,
-    reuse_kinds=text_block_reuse_kinds[:],
+    text_block_reuse_kinds[:],
     () => parse_text_block_body(ctx, prefixed, task_list_marker=true),
   )
 }

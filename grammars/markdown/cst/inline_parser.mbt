@@ -505,8 +505,8 @@ fn inline_token_is_plain_text(ctx : Ctx, token : @token.Token) -> Bool {
 ///|
 fn try_parse_plain_inline_container(
   ctx : Ctx,
-  continue_line : () -> Bool,
-) -> Bool {
+  decide : () -> TextLineDecision,
+) -> TextLineDecision? {
   ctx.try_parse(fn() raise @loom.Backtrack {
     while true {
       while !token_is_inline_end(ctx.peek()) {
@@ -517,15 +517,17 @@ fn try_parse_plain_inline_container(
         ctx.bump(kind=@syntax.TextToken)
       }
       if at_line_break(ctx) {
-        if !continue_line() {
-          break
+        match decide() {
+          Continue(line) => line.apply(ctx)
+          stop => return stop
         }
       } else {
-        break
+        return Stop
       }
+    } nobreak {
+      Stop
     }
   })
-  is Some(_)
 }
 
 ///|
@@ -1812,12 +1814,21 @@ fn InlineDecisionIndex::reuse_key(
 }
 
 ///|
-fn parse_indexed_inline_container_with_continue_line(
+fn parse_indexed_inline_container_with_decision(
   ctx : Ctx,
-  continue_line : () -> Bool,
-) -> Unit {
-  if try_parse_plain_inline_container(ctx, continue_line) {
-    return
+  decide : () -> TextLineDecision,
+) -> TextLineDecision {
+  if try_parse_plain_inline_container(ctx, decide) is Some(stop) {
+    return stop
+  }
+  let continue_line = () => {
+    match decide() {
+      Continue(line) => {
+        line.apply(ctx)
+        true
+      }
+      SetextUnderline | Stop => false
+    }
   }
   let analysis_tokens = ctx.lookahead(() => {
     collect_inline_analysis_tokens(ctx, continue_line)
@@ -1838,6 +1849,7 @@ fn parse_indexed_inline_container_with_continue_line(
       delimiter_plan.events,
     ),
   }
+  let mut stop_reason = Stop
   while true {
     while !token_is_inline_end(ctx.peek()) {
       match ctx.peek() {
@@ -1846,13 +1858,21 @@ fn parse_indexed_inline_container_with_continue_line(
           parse_inline(ctx, delimiters, links, delimiter_cursor, continue_line)
       }
     }
-    guard at_line_break(ctx) && continue_line() else { break }
+    guard at_line_break(ctx) else { break }
+    match decide() {
+      Continue(line) => line.apply(ctx)
+      stop => {
+        stop_reason = stop
+        break
+      }
+    }
   }
   validate_delimiter_cursor_completion(
     event_index=delimiter_cursor.event_index,
     event_count=delimiter_cursor.events.length(),
     emphasis_depth=delimiter_cursor.emphasis_depth,
   )
+  stop_reason
 }
 
 ///|
@@ -1860,16 +1880,19 @@ fn parse_indexed_inline_container(
   ctx : Ctx,
   decide : () -> LineContinuation?,
 ) -> Unit {
-  parse_indexed_inline_container_with_continue_line(ctx, () => {
-    guard decide() is Some(line) else { return false }
-    line.apply(ctx)
-    true
-  })
+  ignore(
+    parse_indexed_inline_container_with_decision(ctx, () => {
+      match decide() {
+        Some(line) => Continue(line)
+        None => Stop
+      }
+    }),
+  )
 }
 
 ///|
 fn parse_indexed_inline_container_without_continuation(ctx : Ctx) -> Unit {
-  parse_indexed_inline_container_with_continue_line(ctx, () => false)
+  ignore(parse_indexed_inline_container_with_decision(ctx, () => Stop))
 }
 
 ///|
