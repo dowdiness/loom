@@ -966,28 +966,8 @@ fn complete_paragraph(
 }
 
 ///|
-fn task_open_bracket_start(element : @seam.SyntaxElement) -> Int32? {
-  match element {
-    Node(child) if @syntax.SyntaxKind::from_raw(child.kind())
-      is ReferenceLinkOpenerNode &&
-      child.text() == "[" => Some(child.start())
-    Token(token) =>
-      match @syntax.SyntaxKind::from_raw(token.kind()) {
-        LeftBracketToken | TextToken if token.text() == "[" =>
-          Some(token.start())
-        _ => None
-      }
-    _ => None
-  }
-}
-
-///|
-fn task_marker_checked_from_element(element : @seam.SyntaxElement) -> Bool? {
-  guard element is Token(token) &&
-    @syntax.SyntaxKind::from_raw(token.kind()) is TextToken else {
-    return None
-  }
-  match token.text() {
+fn task_marker_checked_from_text(text : String) -> Bool? {
+  match text {
     "x" | "X" => Some(true)
     " " | "\t" => Some(false)
     _ => None
@@ -995,49 +975,19 @@ fn task_marker_checked_from_element(element : @seam.SyntaxElement) -> Bool? {
 }
 
 ///|
-fn task_close_bracket_end(element : @seam.SyntaxElement) -> Int32? {
-  guard element is Token(token) else { return None }
-  match @syntax.SyntaxKind::from_raw(token.kind()) {
-    ErrorNode | TextToken if token.text() == "]" => Some(token.end())
+fn task_open_and_marker_from_text(text : String) -> Bool? {
+  match text {
+    "[x" | "[X" => Some(true)
+    "[ " | "[\t" => Some(false)
     _ => None
   }
 }
 
 ///|
-fn task_separator_starts_with_whitespace(element : @seam.SyntaxElement) -> Bool {
-  guard element is Token(token) else { return false }
-  match @syntax.SyntaxKind::from_raw(token.kind()) {
-    NewlineToken | IndentationToken => true
-    TextToken => {
-      let text = token.text()
-      text.has_prefix(" ") || text.has_prefix("\t")
-    }
+fn inline_atom_is_blank_text(node : Node) -> Bool {
+  match node.node {
+    Text(value) => !@line_metrics.has_non_blank_inline_content(value)
     _ => false
-  }
-}
-
-///|
-fn element_is_leading_blank_space(element : @seam.SyntaxElement) -> Bool {
-  guard element is Token(token) else { return false }
-  match @syntax.SyntaxKind::from_raw(token.kind()) {
-    IndentationToken => true
-    TextToken =>
-      !@line_metrics.has_non_blank_inline_content(token.text().to_owned())
-    _ => false
-  }
-}
-
-///|
-fn element_has_non_blank_inline_content(element : @seam.SyntaxElement) -> Bool {
-  match element {
-    Node(_) => true
-    Token(token) =>
-      match @syntax.SyntaxKind::from_raw(token.kind()) {
-        NewlineToken | IndentationToken | BlankLineToken | EofToken => false
-        TextToken =>
-          @line_metrics.has_non_blank_inline_content(token.text().to_owned())
-        _ => true
-      }
   }
 }
 
@@ -1051,44 +1001,70 @@ priv enum TaskPrefixPhase {
 }
 
 ///|
-fn find_task_prefix_in_paragraph(node : @seam.SyntaxNode) -> (Task, Int32)? {
-  let mut idx = 0
+/// Extract a GFM task marker from pre-reference-resolution inline atoms so
+/// literal link envelopes like `[x] (abc)` and `[x] [foo](bar)` are already
+/// flattened, while valid links like `[x](abc)` remain `Link` nodes and
+/// escaped brackets fail the exact 3-code-unit source span check.
+fn extract_task_prefix_from_inline_children(
+  children : Array[Node],
+) -> (Task, Array[Node])? {
   let mut phase = TaskPrefixPhase::ExpectOpen
-  for element in node.elements() {
+  for idx, atom in children {
     match phase {
       ExpectOpen =>
-        if !element_is_leading_blank_space(element) {
-          guard task_open_bracket_start(element) is Some(start) else {
-            return None
+        if !inline_atom_is_blank_text(atom) {
+          match atom.node {
+            Text("[") | Raw("[", _) => phase = ExpectMarker(atom.origin.start)
+            Text(value) =>
+              match task_open_and_marker_from_text(value) {
+                Some(checked) => phase = ExpectClose(atom.origin.start, checked)
+                None => return None
+              }
+            _ => return None
           }
-          phase = ExpectMarker(start)
         }
-      ExpectMarker(start) => {
-        guard task_marker_checked_from_element(element) is Some(checked) else {
-          return None
+      ExpectMarker(start) =>
+        match atom.node {
+          Text(value) =>
+            match task_marker_checked_from_text(value) {
+              Some(checked) => phase = ExpectClose(start, checked)
+              None => return None
+            }
+          _ => return None
         }
-        phase = ExpectClose(start, checked)
-      }
-      ExpectClose(start, checked) => {
-        guard task_close_bracket_end(element) is Some(end) else { return None }
-        let task = Task(checked~, marker_origin=Origin(start~, end~))
-        phase = ExpectSeparator(task, idx + 1)
-      }
-      ExpectSeparator(task, body_start) => {
-        guard task_separator_starts_with_whitespace(element) else {
-          return None
+      ExpectClose(start, checked) =>
+        match atom.node {
+          Text("]") | Raw("]", _) if atom.origin.end - start == 3 => {
+            let task = Task(
+              checked~,
+              marker_origin=Origin(start~, end=atom.origin.end),
+            )
+            phase = ExpectSeparator(task, idx + 1)
+          }
+          _ => return None
         }
-        if element_has_non_blank_inline_content(element) {
-          return Some((task, body_start))
+      ExpectSeparator(task, body_start) =>
+        match atom.node {
+          Text("") => ()
+          SoftBreak | HardBreak(TrailingSpaces(_)) =>
+            phase = ExpectContent(task, idx + 1)
+          Text(value) if value.has_prefix(" ") || value.has_prefix("\t") =>
+            if @line_metrics.has_non_blank_inline_content(value) {
+              return Some((task, children[body_start:].to_owned()))
+            } else {
+              phase = ExpectContent(task, idx + 1)
+            }
+          _ => return None
         }
-        phase = ExpectContent(task, body_start)
-      }
       ExpectContent(task, body_start) =>
-        if element_has_non_blank_inline_content(element) {
-          return Some((task, body_start))
+        match atom.node {
+          SoftBreak | HardBreak(TrailingSpaces(_)) =>
+            phase = ExpectContent(task, idx + 1)
+          Text(value) if !@line_metrics.has_non_blank_inline_content(value) =>
+            phase = ExpectContent(task, idx + 1)
+          _ => return Some((task, children[body_start:].to_owned()))
         }
     }
-    idx += 1
   }
   None
 }
@@ -1100,23 +1076,19 @@ fn lower_paragraph_with_task(
   trim_start~ : Bool = false,
   extract_task~ : Bool = false,
 ) -> (Node, Task?) {
-  let (task, elements) = if extract_task &&
-    find_task_prefix_in_paragraph(node) is Some((task, body_start)) {
-    (Some(task), node.elements().drop(body_start))
-  } else {
-    (None, node.elements())
-  }
   let normalized = normalize_paragraph_boundary_spaces(
-    collect_inline_children(node, context, elements~),
+    collect_inline_children(node, context),
   )
-  let without_task_break = match (task, normalized) {
-    (Some(_), [{ node: SoftBreak, .. }, .. rest]) => rest.to_owned()
-    _ => normalized
+  let (children, task) = if extract_task &&
+    extract_task_prefix_from_inline_children(normalized) is Some((task, body)) {
+    (body, Some(task))
+  } else {
+    (normalized, None)
   }
   let trimmed = if trim_start || task is Some(_) {
-    trim_container_inline_start(without_task_break)
+    trim_container_inline_start(children)
   } else {
-    without_task_break
+    children
   }
   (complete_paragraph(node, trimmed, context), task)
 }

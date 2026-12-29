@@ -448,3 +448,15 @@ test "markdown roles use node-local precedence in link label text" {
     fail("expected nested emphasis roles to override link text locally")
   }
 }
+
+///|
+test "markdown roles list item task syntax remains pure CST ListContent" {
+  let roles = markdown_test_roles(
+    @diagnostic.SourceId("markdown-roles-list-task-cst"),
+    "- [x] foo\n",
+  )
+  guard markdown_test_observations(roles) ==
+    [(ListMarker, 0, 2), (ListContent, 3, 4), (ListContent, 5, 9)] else {
+    fail("expected pure CommonMark CST ListContent spans for task syntax")
+  }
+}

@@ -879,3 +879,52 @@ test "MarkdownSemanticRead handles empty-first-line task item and escaped/entity
   markdown_document_test_collect_task_states(non_tasks.root(), non_task_states)
   assert_eq(non_task_states, [None, None])
 }
+
+///|
+test "MarkdownSemanticRead recognizes parenthesized and linked task items" {
+  let tasks = @markdown.parse(
+    "- [x] (abc)\n- [ ] (optional) test\n- [x] [foo](bar)\n- [x] [ref]\n- [x]  \n  next\n\n[ref]: /ok\n",
+    source_id=@diagnostic.SourceId("markdown-paren-and-linked-tasks"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  let states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(tasks.root(), states)
+  assert_eq(states, [
+    Some(true),
+    Some(false),
+    Some(true),
+    Some(true),
+    Some(true),
+  ])
+  assert_eq(
+    @ir.to_html(tasks.root()),
+    "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> (abc)</li>\n<li><input type=\"checkbox\" disabled=\"\" /> (optional) test</li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> <a href=\"bar\">foo</a></li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> <a href=\"/ok\">ref</a></li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> next</li>\n</ul>\n",
+  )
+  let non_tasks = @markdown.parse(
+    "- [x](abc)\n- [x\\] escaped-close\n- [x]\\\n  after-backslash\n",
+    source_id=@diagnostic.SourceId("markdown-non-task-links-and-escapes"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  let non_task_states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(non_tasks.root(), non_task_states)
+  assert_eq(non_task_states, [None, None, None])
+}
+
+///|
+test "Document::canonical_format formats list items opening with non-paragraph blocks" {
+  for
+    source in [
+      "-\n  - nested\n", "-\n  > quote\n", "-\n  ---\n", "1.\n   - nested\n",
+    ] {
+    let doc = @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-canonical-non-para-list-item"),
+    )
+    let formatted = doc.canonical_format()
+    let reparsed = @markdown.parse(
+      formatted,
+      source_id=@diagnostic.SourceId("markdown-canonical-non-para-reparsed"),
+    )
+    assert_eq(@ir.to_html(reparsed.root()), @ir.to_html(doc.root()))
+  }
+}

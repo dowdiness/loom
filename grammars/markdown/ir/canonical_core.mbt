@@ -513,9 +513,17 @@ fn canonical_candidate_list_item_flow(
     buf.write_string(if task.checked { "[x] " } else { "[ ] " })
   }
   if children is [first, .. rest] {
-    buf.write_string(
-      canonical_candidate_format_with_list_marker(first, list_marker, reader),
+    let first_text = canonical_candidate_format_with_list_marker(
+      first, list_marker, reader,
     )
+    if first.node is Paragraph(_, _) {
+      buf.write_string(first_text)
+    } else {
+      buf.write_char('\n')
+      buf.write_string(
+        indent_canonical_block(first_text, " ".repeat(marker_text.length() + 1)),
+      )
+    }
     for
       block in canonical_candidate_flow(rest, list_marker, list_marker, reader) {
       buf <+ "\n\{indent_canonical_block(block, "  ")}"

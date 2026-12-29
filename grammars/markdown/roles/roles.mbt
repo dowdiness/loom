@@ -102,6 +102,9 @@ fn role_for_token(
       @syntax.ListMarkerToken
       | @syntax.OrderedListMarkerToken,
     ) => Some(ListMarker)
+    // Pure CommonMark CST projection: direct ParagraphNode text tokens inside
+    // a ListItemNode map to ListContent (GFM task markers are lowered in IR,
+    // so `[x]` brackets remain ordinary inline tokens in the CST).
     (@syntax.ParagraphNode, @syntax.TextToken) if in_list_item =>
       Some(ListContent)
     (
