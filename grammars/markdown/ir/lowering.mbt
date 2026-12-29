@@ -975,15 +975,6 @@ fn task_marker_checked_from_text(text : String) -> Bool? {
 }
 
 ///|
-fn task_open_and_marker_from_text(text : String) -> Bool? {
-  match text {
-    "[x" | "[X" => Some(true)
-    "[ " | "[\t" => Some(false)
-    _ => None
-  }
-}
-
-///|
 fn inline_atom_is_blank_text(node : Node) -> Bool {
   match node.node {
     Text(value) => !@line_metrics.has_non_blank_inline_content(value)
@@ -1001,10 +992,9 @@ priv enum TaskPrefixPhase {
 }
 
 ///|
-/// Extract a GFM task marker from pre-reference-resolution inline atoms so
-/// literal link envelopes like `[x] (abc)` and `[x] [foo](bar)` are already
-/// flattened, while valid links like `[x](abc)` remain `Link` nodes and
-/// escaped brackets fail the exact 3-code-unit source span check.
+/// Extract a GFM task marker from pre-reference-resolution inline atoms.
+/// Valid links like `[x](abc)` are already `Link` nodes, while escaped or
+/// entity brackets fail the exact 3-code-unit source span check.
 fn extract_task_prefix_from_inline_children(
   children : Array[Node],
 ) -> (Task, Array[Node])? {
@@ -1015,11 +1005,6 @@ fn extract_task_prefix_from_inline_children(
         if !inline_atom_is_blank_text(atom) {
           match atom.node {
             Text("[") | Raw("[", _) => phase = ExpectMarker(atom.origin.start)
-            Text(value) =>
-              match task_open_and_marker_from_text(value) {
-                Some(checked) => phase = ExpectClose(atom.origin.start, checked)
-                None => return None
-              }
             _ => return None
           }
         }

@@ -928,3 +928,47 @@ test "Document::canonical_format formats list items opening with non-paragraph b
     assert_eq(@ir.to_html(reparsed.root()), @ir.to_html(doc.root()))
   }
 }
+
+///|
+test "MarkdownSemanticRead preserves inline formatting and origins inside parenthesized task items" {
+  let source = "- [x] (a *b*)\n- [x] (a `b`)\n- [x] (a [b](c))\n- [x] (a [r])\n\n[r]: /ref\n"
+  let doc = @markdown.parse(
+    source,
+    source_id=@diagnostic.SourceId("markdown-paren-inline-tasks"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  let states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(doc.root(), states)
+  assert_eq(states, [Some(true), Some(true), Some(true), Some(true)])
+  assert_eq(
+    @ir.to_html(doc.root()),
+    "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> (a <em>b</em>)</li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> (a <code>b</code>)</li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> (a <a href=\"c\">b</a>)</li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> (a <a href=\"/ref\">r</a>)</li>\n</ul>\n",
+  )
+  // Verify UTF-16 origins of restored inline nodes match original source offsets.
+  let em_start = source.find("*b*").unwrap()
+  let code_start = source.find("`b`").unwrap()
+  let link_start = source.find("[b](c)").unwrap()
+  let ref_start = source.find("[r]").unwrap()
+  guard doc.root().children() is [list, ..] else { fail("expected list") }
+  let items = list.children()
+  guard items.length() == 4 else { fail("expected 4 items") }
+  fn check_child_origin(
+    item : @ir.Node,
+    expected_start : Int32,
+    expected_len : Int32,
+  ) -> Unit raise {
+    guard item.children() is [para] else {
+      fail("expected single paragraph in task list item")
+    }
+    guard para.children().iter().find_first(child => !(child.view() is Text(_)))
+      is Some(target) else {
+      fail("expected formatted inline child in task paragraph")
+    }
+    assert_eq(target.origin().start, expected_start)
+    assert_eq(target.origin().end, expected_start + expected_len)
+  }
+  check_child_origin(items[0], em_start, 3)
+  check_child_origin(items[1], code_start, 3)
+  check_child_origin(items[2], link_start, 6)
+  check_child_origin(items[3], ref_start, 3)
+}
