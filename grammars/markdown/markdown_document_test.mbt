@@ -785,3 +785,42 @@ test "Selection::text and Selection::span read exact slices and spans" {
   assert_eq(display.span().range.start.value, 7)
   assert_eq(display.span().range.end.value, 28)
 }
+
+///|
+test "Setext heading in list continuation keeps reference link looking like task marker" {
+  let source = "- first\n\n  [x] title\n  ===\n\n[x]: /doc\n"
+  let source_id = @diagnostic.SourceId(
+    "markdown-list-continuation-setext-task-marker-ref-link",
+  )
+  for extensions in [@ir.Extensions::none(), @ir.Extensions::task_list()] {
+    let read = @markdown.parse(source, source_id~, extensions~)
+    match read.root().children() {
+      [list] =>
+        match list.children() {
+          [item] =>
+            match item.children() {
+              [_, heading] => {
+                match heading.view() {
+                  Heading(depth=1) => ()
+                  _ => fail("expected level-1 Setext heading")
+                }
+                match heading.children() {
+                  [link, ..] =>
+                    match link.view() {
+                      Link(destination="/doc", ..) => ()
+                      _ =>
+                        fail(
+                          "expected [x] inside Setext heading to resolve as reference link",
+                        )
+                    }
+                  _ => fail("expected heading inline children")
+                }
+              }
+              _ => fail("expected paragraph followed by Setext heading")
+            }
+          _ => fail("expected one list item")
+        }
+      _ => fail("expected one list")
+    }
+  }
+}

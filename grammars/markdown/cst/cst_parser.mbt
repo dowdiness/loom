@@ -401,6 +401,32 @@ fn decide_text_block_line(ctx : Ctx) -> TextLineDecision {
 }
 
 ///|
+/// Lightweight scan used only before backtracking Setext attempts (list-item
+/// first lines without a `ParagraphNode` wrapper, and list continuation lines
+/// starting with a task-list marker candidate) to avoid a full indexed inline
+/// parse + rollback on ordinary non-Setext items.
+fn is_plausible_setext_heading(ctx : Ctx, prefixed~ : Bool) -> Bool {
+  ctx.lookahead(() => {
+    consume_paragraph_start(ctx, prefixed)
+    while true {
+      while !token_is_inline_end(ctx.peek()) {
+        ctx.bump()
+      }
+      guard at_line_break(ctx) else { return false }
+      if try_consume_setext_underline_prefix(ctx) {
+        return true
+      }
+      guard decide_paragraph_continuation(ctx) is Some(line) else {
+        return false
+      }
+      line.apply(ctx)
+    } nobreak {
+      false
+    }
+  })
+}
+
+///|
 /// Parse the heading, or restore the context when no underline ends it. The
 /// underline stays a distinct token so lowering can recover heading depth.
 fn try_parse_setext_heading_node(ctx : Ctx, prefixed~ : Bool) -> Bool {
@@ -1059,6 +1085,7 @@ fn parse_list_item_body(
   } else if line_at_offset_is_thematic_break(ctx, 0) {
     parse_inline_thematic_break(ctx)
   } else if !(has_paragraph_content &&
+    is_plausible_setext_heading(ctx, prefixed=false) &&
     try_parse_setext_heading_node(ctx, prefixed=false)) {
     parse_list_item_inline_content(ctx, has_paragraph_content~)
   }
@@ -1072,6 +1099,17 @@ fn parse_list_item_body(
 /// A later paragraph of the item, or the heading that its text turns out to be.
 fn parse_list_item_continuation_text(ctx : Ctx) -> Unit {
   let prefixed = ctx.peek() is Indentation(_)
+  // A task-list marker like `[x] ` is only valid in a paragraph, not a Setext
+  // heading where `[x]` may resolve as a reference link. Probe Setext first
+  // only when the line starts with a task-list marker candidate.
+  if ctx.lookahead(() => {
+      consume_paragraph_start(ctx, prefixed)
+      try_parse_gfm_task_list_marker(ctx)
+    }) &&
+    is_plausible_setext_heading(ctx, prefixed~) &&
+    try_parse_setext_heading_node(ctx, prefixed~) {
+    return
+  }
   let _ = ctx.node_as(text_block_reuse_kinds[:], () => {
     parse_text_block_body(ctx, prefixed, task_list_marker=true)
   })
