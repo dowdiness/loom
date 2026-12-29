@@ -127,11 +127,13 @@ fn push_shortcut_reference_atom(
   frames : Array[ShortcutReferenceFrame],
   atom : Node,
 ) -> Unit {
+  // Only a link needs the height, and none forms outside an open bracket.
+  let height = if frames.is_empty() { 0 } else { node_height(atom) }
   push_shortcut_reference_chunk(
     output,
     frames,
     ShortcutReferenceAtom(atom),
-    node_height(atom),
+    height,
   )
 }
 
