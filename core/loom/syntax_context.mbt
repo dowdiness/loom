@@ -127,6 +127,20 @@ fn[S, N] RawEvent::with_forward_parent(
 }
 
 ///|
+/// Return a copy of a `Start` event with `kind` replaced.
+fn[S, N] RawEvent::with_kind(
+  self : RawEvent[S, N],
+  kind : @seam.RawKind,
+) -> RawEvent[S, N] {
+  match self {
+    Start(forward_parent~, marker_id~, ..) =>
+      Start(kind~, forward_parent~, marker_id~)
+    _ =>
+      abort("internal invariant violated: with_kind called on non-Start event")
+  }
+}
+
+///|
 priv enum TriviaMatcher {
   NoTrivia
   SingleTrivia(@seam.RawKind)
@@ -960,6 +974,163 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(
 // --- Structured nodes, backtracking & recovery ---
 
 ///|
+priv struct OpenNode[S, N] {
+  start_pos : Int32
+  start_wraps : Int32
+  saved_last_completed : Int32
+  marker_id : Int32
+  track_depth : Bool
+  node_state : S
+  node_key : N?
+  start_offset : Int32
+  start_tok_pos : Int32
+  entry_depth : Int32
+  start_diag_events : Int32
+  start_depth_events : Int32
+  initial_raw : @seam.RawKind
+  lookahead_only : Bool
+}
+
+///|
+fn[T, K : SyntaxKinds, S, N] SyntaxContext::open_node(
+  self : SyntaxContext[T, K, S, N],
+  kind : K,
+  key : N?,
+) -> OpenNode[S, N] {
+  self.flush_leading_trivia()
+  let start_offset = self.current_byte_offset()
+  let start_tok_pos = self.pos
+  let entry_depth = self.lookahead_stack.length()
+  let node_state = self.state
+  let track_depth = self.max_depth is Some(_)
+  self.lookahead_stack.push(start_offset)
+  if track_depth {
+    self.depth_check_stack.push(-1)
+  }
+  let start_diag_events = self.diagnostic_events
+  let start_depth_events = self.depth_limit_events
+  let initial_raw = @seam.ToRawKind::to_raw(kind)
+  if self.lookahead_depth > 0 {
+    return {
+      start_pos: 0,
+      start_wraps: 0,
+      saved_last_completed: -1,
+      marker_id: -1,
+      track_depth,
+      node_state,
+      node_key: key,
+      start_offset,
+      start_tok_pos,
+      entry_depth,
+      start_diag_events,
+      start_depth_events,
+      initial_raw,
+      lookahead_only: true,
+    }
+  }
+  let start_pos = self.events.length()
+  let start_wraps = self.wrap_count
+  let saved_last_completed = self.last_completed_marker_id
+  let marker_id = self.alloc_marker_id()
+  self.events.push(Start(kind=initial_raw, forward_parent=None, marker_id~))
+  self.last_completed_marker_id = -1
+  {
+    start_pos,
+    start_wraps,
+    saved_last_completed,
+    marker_id,
+    track_depth,
+    node_state,
+    node_key: key,
+    start_offset,
+    start_tok_pos,
+    entry_depth,
+    start_diag_events,
+    start_depth_events,
+    initial_raw,
+    lookahead_only: false,
+  }
+}
+
+///|
+fn[T, K, S, N] SyntaxContext::unwind_node(
+  self : SyntaxContext[T, K, S, N],
+  open : OpenNode[S, N],
+) -> Unit {
+  if open.lookahead_only {
+    ignore(self.pop_lookahead())
+    if open.track_depth {
+      ignore(self.pop_depth_check())
+    }
+    return
+  }
+  self.unwind_open_node(
+    event_pos=open.start_pos,
+    saved_wraps=open.start_wraps,
+    saved_last_completed=open.saved_last_completed,
+    marker_id=open.marker_id,
+    track_depth=open.track_depth,
+    state=open.node_state,
+    node_key=open.node_key,
+    start_offset=open.start_offset,
+    start_tok_pos=open.start_tok_pos,
+    entry_depth=open.entry_depth,
+  )
+}
+
+///|
+fn[T, K, S, N] SyntaxContext::close_node(
+  self : SyntaxContext[T, K, S, N],
+  open : OpenNode[S, N],
+  final_raw : @seam.RawKind,
+) -> CompletedMarker {
+  let lookahead_end = self.pop_lookahead()
+  let max_checked_depth = if open.track_depth {
+    self.pop_depth_check()
+  } else {
+    -1
+  }
+  if open.lookahead_only {
+    return CompletedMarker::lookahead(
+      start_offset=open.start_offset,
+      start_tok_pos=open.start_tok_pos,
+      lookahead_end~,
+      max_checked_depth~,
+      start_diag_events=self.diagnostic_events,
+      start_depth_events=self.depth_limit_events,
+    )
+  }
+  if final_raw != open.initial_raw {
+    self.events[open.start_pos] = self.events[open.start_pos].with_kind(
+      final_raw,
+    )
+  }
+  let has_diagnostics = self.diagnostic_events > open.start_diag_events ||
+    self.depth_limit_events > open.start_depth_events
+  self.emit_finish(
+    state=open.node_state,
+    node_key=open.node_key,
+    start_offset=open.start_offset,
+    start_tok_pos=open.start_tok_pos,
+    entry_depth=open.entry_depth,
+    lookahead_end~,
+    max_checked_depth~,
+    has_diagnostics~,
+  )
+  self.last_completed_marker_id = open.marker_id
+  {
+    pos: open.start_pos,
+    marker_id: open.marker_id,
+    start_offset: open.start_offset,
+    start_tok_pos: open.start_tok_pos,
+    lookahead_end,
+    max_checked_depth,
+    start_diag_events: open.start_diag_events,
+    start_depth_events: open.start_depth_events,
+  }
+}
+
+///|
 /// Parse a node, or reuse an earlier one matching `kind`, `ctx.state()`,
 /// optional node-local `key`, lookahead span, and `max_depth`.
 ///
@@ -983,87 +1154,38 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
   if self.lookahead_depth == 0 && self.try_reuse_node(kind, key) is Some(cm) {
     return cm
   }
-  self.flush_leading_trivia()
-  let start_offset = self.current_byte_offset()
-  let start_tok_pos = self.pos
-  let entry_depth = self.lookahead_stack.length()
-  let node_state = self.state
-  let track_depth = self.max_depth is Some(_)
-  self.lookahead_stack.push(start_offset)
-  if track_depth {
-    self.depth_check_stack.push(-1)
+  let open = self.open_node(kind, key)
+  errdefer self.unwind_node(open)
+  body()
+  self.close_node(open, open.initial_raw)
+}
+
+///|
+/// Parse a node whose final `SyntaxKind` is determined when `body` completes.
+///
+/// `reuse_kinds` must be non-empty: its elements are checked in order for
+/// incremental reuse, and `reuse_kinds[0]` is used as the initial node kind
+/// until `body` returns the final kind.
+pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node_as(
+  self : SyntaxContext[T, K, S, N],
+  reuse_kinds : ArrayView[K],
+  key? : N,
+  body : () -> K raise?,
+) -> CompletedMarker raise? {
+  guard reuse_kinds.length() > 0 else {
+    abort("SyntaxContext::node_as requires at least one candidate kind")
   }
-  if self.lookahead_depth > 0 {
-    errdefer {
-      ignore(self.pop_lookahead())
-      if track_depth {
-        ignore(self.pop_depth_check())
+  if self.lookahead_depth == 0 {
+    for candidate in reuse_kinds {
+      if self.try_reuse_node(candidate, key) is Some(cm) {
+        return cm
       }
     }
-    body()
-    let lookahead_end = self.pop_lookahead()
-    let max_checked_depth = if track_depth {
-      self.pop_depth_check()
-    } else {
-      -1
-    }
-    return CompletedMarker::lookahead(
-      start_offset~,
-      start_tok_pos~,
-      lookahead_end~,
-      max_checked_depth~,
-      start_diag_events=self.diagnostic_events,
-      start_depth_events=self.depth_limit_events,
-    )
   }
-  let start_pos = self.events.length()
-  let start_wraps = self.wrap_count
-  let saved_last_completed = self.last_completed_marker_id
-  let marker_id = self.alloc_marker_id()
-  let start_diag_events = self.diagnostic_events
-  let start_depth_events = self.depth_limit_events
-  self.events.push(
-    Start(kind=@seam.ToRawKind::to_raw(kind), forward_parent=None, marker_id~),
-  )
-  self.last_completed_marker_id = -1
-  errdefer self.unwind_open_node(
-    event_pos=start_pos,
-    saved_wraps=start_wraps,
-    saved_last_completed~,
-    marker_id~,
-    track_depth~,
-    state=node_state,
-    node_key=key,
-    start_offset~,
-    start_tok_pos~,
-    entry_depth~,
-  )
-  body()
-  let lookahead_end = self.pop_lookahead()
-  let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
-  let has_diagnostics = self.diagnostic_events > start_diag_events ||
-    self.depth_limit_events > start_depth_events
-  self.emit_finish(
-    state=node_state,
-    node_key=key,
-    start_offset~,
-    start_tok_pos~,
-    entry_depth~,
-    lookahead_end~,
-    max_checked_depth~,
-    has_diagnostics~,
-  )
-  self.last_completed_marker_id = marker_id
-  {
-    pos: start_pos,
-    marker_id,
-    start_offset,
-    start_tok_pos,
-    lookahead_end,
-    max_checked_depth,
-    start_diag_events,
-    start_depth_events,
-  }
+  let open = self.open_node(reuse_kinds[0], key)
+  errdefer self.unwind_node(open)
+  let final_kind = body()
+  self.close_node(open, @seam.ToRawKind::to_raw(final_kind))
 }
 
 ///|

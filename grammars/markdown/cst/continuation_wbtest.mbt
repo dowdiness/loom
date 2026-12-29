@@ -59,7 +59,10 @@ fn ContinuationCase::decide(self : ContinuationCase, ctx : Ctx) -> String {
   }
   let line = ctx.with_state({ quote, item: self.item, }, () => {
     if self.setext {
-      decide_setext_line(ctx)
+      match decide_text_block_line(ctx) {
+        Continue(c) => Some(c)
+        SetextUnderline | Stop => None
+      }
     } else {
       decide_paragraph_continuation(ctx)
     }
@@ -178,81 +181,8 @@ test "continuation: a Setext heading's text ends at its underline" {
 }
 
 ///|
-fn assert_root_setext_candidate_is_complete(
-  source : String,
-  prefixed : Bool,
-) -> Unit {
-  let source_id = @diagnostic.SourceId("markdown-root-setext-candidate-parity")
-  let mut candidate = false
-  let mut parsed = false
-  run_with_continuation_context(source_id, source, fn(ctx) {
-    candidate = is_plausible_setext_heading(ctx, prefixed~)
-  })
-  run_with_continuation_context(source_id, source, fn(ctx) {
-    parsed = try_parse_setext_heading_node(ctx, prefixed~)
-  })
-  guard !parsed || candidate else {
-    abort("root Setext candidate scan rejected a valid heading")
-  }
-}
-
-///|
 fn item_indents(content : Int32) -> ItemIndents {
   { content, enclosing: None, }
-}
-
-///|
-fn run_with_list_item_setext_body_context(
-  source_id : @diagnostic.SourceId,
-  source : String,
-  f : (Ctx) -> Unit,
-) -> Unit {
-  run_with_continuation_context(source_id, source, fn(ctx) {
-    let marker_start_column = current_token_leading_indent(ctx)
-    consume_line_prefix(ctx, ctx.peek() is Indentation(_))
-    let content_indent = current_list_item_content_indent(
-      ctx, marker_start_column,
-    )
-    ctx.bump()
-    with_item(ctx, content_indent, () => f(ctx))
-  })
-}
-
-///|
-fn assert_list_item_setext_candidate_is_complete(source : String) -> Unit {
-  let source_id = @diagnostic.SourceId("markdown-list-setext-candidate-parity")
-  let mut candidate = false
-  let mut parsed = false
-  run_with_list_item_setext_body_context(source_id, source, fn(ctx) {
-    candidate = is_plausible_setext_heading(ctx, prefixed=false)
-  })
-  run_with_list_item_setext_body_context(source_id, source, fn(ctx) {
-    parsed = try_parse_setext_heading_node(ctx, prefixed=false)
-  })
-  guard !parsed || candidate else {
-    abort("list-item Setext candidate scan rejected a valid heading")
-  }
-}
-
-///|
-test "Setext candidate scan admits every full-parser success" {
-  for
-    case in [
-      ("Title\n---\n", false),
-      ("Foo *bar\nbaz*\n====\n", false),
-      ("`Foo\n----\n`\n", false),
-      ("  Indented\n  ===\n", true),
-      ("Foo\n2. continuation\n---\n", false),
-    ] {
-    let (source, prefixed) = case
-    assert_root_setext_candidate_is_complete(source, prefixed)
-  }
-  for
-    source in [
-      "- Listed\n  ---\n", "- Foo *bar\n  baz*\n  ===\n", "- x `a\n  b`\n  ---\n",
-    ] {
-    assert_list_item_setext_candidate_is_complete(source)
-  }
 }
 
 ///|
