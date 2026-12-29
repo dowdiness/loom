@@ -99,51 +99,32 @@ priv struct InlineAnalysisToken {
 
 ///|
 priv struct InlineLinkDelimiterIndex {
-  candidates : Array[InlineLinkCandidate]
+  links : Array[InlineLink]
   autolinks : InlineAutolinkIndex?
-  candidate_by_opener : Map[Int32, Int32]
-  candidate_by_suffix : Map[Int32, Int32]
-  candidate_by_label_closer : Map[Int32, Int32]
-  reference_openers : Set[Int32]
-  code_conflict_closers : Set[Int32]
-  code_conflict_parens : Set[Int32]
+  link_by_opener : Map[Int32, Int32]
+  link_by_suffix : Map[Int32, Int32]
+  link_by_label_closer : Map[Int32, Int32]
+  /// The `]` and `(` of link targets that the text ends in.
+  unfinished : Set[Int32]
 }
 
 ///|
-priv enum InlineLinkSyntacticForm {
+priv enum InlineLinkForm {
   InlineTargetForm
   FullReferenceForm
   CollapsedReferenceForm
+  ShortcutReferenceForm
 }
 
 ///|
-priv struct InlineBracketFrame {
-  index : Int32
-  code_conflict_generation : Int32
-}
-
-///|
-priv struct InlineBracketMatch {
-  closer_index : Int32
-  code_conflict : Bool
-}
-
-///|
-priv enum InlineLinkCandidateDisposition {
-  ValidLinkDisposition
-  LiteralLinkDisposition
-}
-
-///|
-priv struct InlineLinkCandidate {
+/// A bracket pair that is a link or an image for certain. A shortcut has no
+/// suffix: it starts and ends where the label ends.
+priv struct InlineLink {
   opener_start : Int32
   label_closer_start : Int32
   suffix_start : Int32
   suffix_end : Int32
-  form : InlineLinkSyntacticForm
-  mut disposition : InlineLinkCandidateDisposition
-  is_image : Bool
-  mut active : Bool
+  form : InlineLinkForm
 }
 
 ///|
@@ -151,32 +132,16 @@ priv struct InlineAutolinkCandidate {
   kind : @inline_angle.InlineAngleKind
   start : Int32
   end : Int32
-  mut active : Bool
 }
 
 ///|
 priv struct InlineAutolinkIndex {
-  // Source-ordered; lookup uses binary search and keeps conflict deactivation
-  // local to the candidate array instead of maintaining a parallel hash map.
+  // Source-ordered, for binary search.
   candidates : Array[InlineAutolinkCandidate]
 }
 
 ///|
-priv struct InlineLinkLabelFrame {
-  candidate_index : Int32
-  mut contains_qualifying_descendant : Bool
-}
-
-///|
-fn register_inline_link_candidate(
-  links : InlineLinkDelimiterIndex,
-  candidate : InlineLinkCandidate,
-) -> Unit {
-  links.candidates.push(candidate)
-}
-
-///|
-fn inline_link_candidate_is_image(
+fn bracket_opens_image(
   tokens : Array[InlineAnalysisToken],
   opener_index : Int32,
 ) -> Bool {
@@ -185,265 +150,33 @@ fn inline_link_candidate_is_image(
   previous.end == tokens[opener_index].start &&
   previous.last == Some('!') &&
   previous.text.has_suffix("!") &&
-  !previous.ends_with_odd_backslashes
+  !@line_metrics.text_ends_with_odd_backslashes(
+    previous.text[:previous.text.length() - 1],
+  )
 }
 
 ///|
-/// Close one source-nested label frame and propagate whether it contains a
-/// valid non-image descendant to its enclosing candidate. The label brackets
-/// are matched by the analysis stack, so candidates form properly nested
-/// intervals even when destinations contain malformed crossing text.
-fn close_inline_link_label_frame(
-  links : InlineLinkDelimiterIndex,
-  stack : Array[InlineLinkLabelFrame],
-  frame : InlineLinkLabelFrame,
-) -> Unit {
-  let candidate_index = frame.candidate_index
-  let candidate = links.candidates[candidate_index]
-  if frame.contains_qualifying_descendant &&
-    candidate.active &&
-    !candidate.is_image {
-    links.candidates[candidate_index].disposition = LiteralLinkDisposition
-  }
-  let finalized = links.candidates[candidate_index]
-  let qualifies = finalized.active &&
-    !finalized.is_image &&
-    finalized.disposition is ValidLinkDisposition
-  if frame.contains_qualifying_descendant || qualifies {
-    match stack.last() {
-      Some(parent) => parent.contains_qualifying_descendant = true
-      None => ()
-    }
-  }
-}
-
-///|
-/// Drop the links that would cross a span the parser emits whole, since nodes
-/// have to nest. The sweep meets spans in the order the parser emits them. Code,
-/// inline HTML and autolinks win over the labels and malformed targets they
-/// overlap. A link wins over the labels around it that end in its target,
-/// because its own label closed first, unless its target is malformed and hence
-/// only text.
-fn drop_crossing_links(
-  links : InlineLinkDelimiterIndex,
-  tokens : Array[InlineAnalysisToken],
-  code_delimiters : CodeSpanDelimiterIndex,
-  literal_openers : Set[Int32],
-) -> Unit {
-  let drop = (link : InlineLinkCandidate) => {
-    link.active = false
-    mark_inline_link_candidate_literal_boundaries(links, link, literal_openers)
-  }
-  // Links whose label is open, innermost last.
-  let open : Array[InlineLinkCandidate] = []
-  // Links whose opener is part of another span. They are text already, and must
-  // go only if their label ends in plain sight.
-  let hidden : Array[InlineLinkCandidate] = []
-  let mut span_end = 0
-  let mut cursor = 0
-  for index, token in tokens {
-    let offset = token.start
-    if links.candidates.get(cursor) is Some(link) && link.opener_start == offset {
-      cursor += 1
-      if link.active {
-        (if offset < span_end { hidden } else { open }).push(link)
-      }
-    }
-    guard offset >= span_end else { continue }
-    while hidden.last() is Some(link) && link.label_closer_start <= offset {
-      ignore(hidden.pop())
-      if link.label_closer_start == offset {
-        drop(link)
-      }
-    }
-    if inline_autolink_candidate_for_opener(links, offset) is Some(angle) {
-      span_end = angle.end
-    } else if analysis_code_closer_index(tokens, index, code_delimiters)
-      is Some(closer) {
-      span_end = tokens[closer].end
-    }
-    while open.last() is Some(link) && link.label_closer_start < span_end {
-      ignore(open.pop())
-      drop(link)
-    }
-    guard open.last() is Some(link) && link.label_closer_start == offset else {
-      continue
-    }
-    ignore(open.pop())
-    let is_literal = link.disposition is LiteralLinkDisposition
-    if is_literal &&
-      links.autolinks is Some(autolinks) &&
-      inline_autolink_spans(autolinks, link.suffix_end) {
-      drop(link)
-    }
-    while link.active &&
-          open.last() is Some(outer) &&
-          outer.label_closer_start < link.suffix_end {
-      if is_literal {
-        drop(link)
-      } else {
-        ignore(open.pop())
-        drop(outer)
-      }
-    }
-    if link.active {
-      span_end = link.suffix_end
-    }
-  }
-}
-
-///|
-/// Select candidates with one source sweep. Destination intervals are
-/// converted to start/end coverage deltas so malformed crossing intervals are
-/// handled without relying on a nesting assumption. Candidate labels are
-/// properly nested, allowing a single stack to propagate valid descendants.
-fn finalize_inline_link_candidates(
-  links : InlineLinkDelimiterIndex,
-  tokens : Array[InlineAnalysisToken],
-  code_delimiters : CodeSpanDelimiterIndex,
-  bracket_matches : Map[Int32, InlineBracketMatch],
-  literal_openers : Set[Int32],
-) -> Unit {
-  let destination_starts : Map[Int32, Int32] = Map([])
-  let destination_ends : Map[Int32, Int32] = Map([])
-  for candidate in links.candidates {
-    destination_starts[candidate.suffix_start] = destination_starts
-      .get(candidate.suffix_start)
-      .unwrap_or(0) +
-      1
-    destination_ends[candidate.suffix_end] = destination_ends
-      .get(candidate.suffix_end)
-      .unwrap_or(0) +
-      1
-  }
-  let mut destination_coverage = 0
-  let mut candidate_cursor = 0
-  for token in tokens {
-    let offset = token.start
-    // A suffix is half-open: an opener at its end is outside the destination,
-    // while an opener at its start is inside it.
-    destination_coverage = destination_coverage -
-      destination_ends.get(offset).unwrap_or(0)
-    destination_coverage = destination_coverage +
-      destination_starts.get(offset).unwrap_or(0)
-    while candidate_cursor < links.candidates.length() &&
-          links.candidates[candidate_cursor].opener_start == offset {
-      links.candidates[candidate_cursor].active = links.candidates[candidate_cursor].active &&
-        destination_coverage == 0
-      candidate_cursor = candidate_cursor + 1
-    }
-  }
-  guard candidate_cursor == links.candidates.length() else {
-    abort("link candidate opener lies outside its analysis token stream")
-  }
-  drop_crossing_links(links, tokens, code_delimiters, literal_openers)
-
-  let label_stack : Array[InlineLinkLabelFrame] = []
-  for candidate_index = 0
-      candidate_index < links.candidates.length()
-      candidate_index = candidate_index + 1 {
-    let opener = links.candidates[candidate_index].opener_start
-    while label_stack.length() > 0 {
-      let frame = label_stack.last().unwrap()
-      if links.candidates[frame.candidate_index].label_closer_start > opener {
-        break
-      }
-      let closed = label_stack.pop().unwrap()
-      close_inline_link_label_frame(links, label_stack, closed)
-    }
-    label_stack.push({ candidate_index, contains_qualifying_descendant: false, })
-  }
-  while label_stack.pop() is Some(frame) {
-    close_inline_link_label_frame(links, label_stack, frame)
-  }
-
-  for index = 0; index < links.candidates.length(); index = index + 1 {
-    let candidate = links.candidates[index]
-    if candidate.active {
-      links.candidate_by_opener[candidate.opener_start] = index
-      links.candidate_by_suffix[candidate.suffix_start] = index
-      links.candidate_by_label_closer[candidate.label_closer_start] = index
-    }
-  }
-
-  // A code span may make a matched bracket pair literal even though the
-  // opener was eventually popped by a visible closer. Defer both endpoint
-  // marks until active candidates have claimed their pair; otherwise a later
-  // valid link candidate must remain visible to the parser.
-  for opener_index, bracket_match in bracket_matches {
-    let opener_start = tokens[opener_index].start
-    if links.candidate_by_opener.get(opener_start) is None {
-      if bracket_match.code_conflict {
-        let closer_start = tokens[bracket_match.closer_index].start
-        links.code_conflict_closers.insert(closer_start)
-      } else if !literal_openers.contains(opener_start) {
-        links.reference_openers.insert(opener_start)
-      }
-    }
-  }
-}
-
-///|
-fn inline_link_candidate_for_opener(
-  links : InlineLinkDelimiterIndex,
-  opener_start : Int32,
-) -> InlineLinkCandidate? {
-  links.candidate_by_opener
-  .get(opener_start)
-  .map(index => links.candidates[index])
-}
-
-///|
-fn inline_link_candidate_for_label_closer(
-  links : InlineLinkDelimiterIndex,
-  label_closer_start : Int32,
-) -> InlineLinkCandidate? {
-  links.candidate_by_label_closer
-  .get(label_closer_start)
-  .map(index => links.candidates[index])
-}
-
-///|
-fn inline_link_candidate_for_suffix(
-  links : InlineLinkDelimiterIndex,
-  suffix_start : Int32,
-) -> InlineLinkCandidate? {
-  links.candidate_by_suffix
-  .get(suffix_start)
-  .map(index => links.candidates[index])
-}
-
-///|
-fn inline_autolink_candidate_index_for_opener(
-  autolinks : InlineAutolinkIndex,
-  opener_start : Int32,
-) -> Int32? {
-  match
-    autolinks.candidates[:].binary_search_by(candidate => {
-      candidate.start.compare(opener_start)
-    }) {
-    Ok(index) if autolinks.candidates[index].active => Some(index)
-    _ => None
-  }
-}
-
-///|
-/// Whether an active autolink or inline HTML starts before `offset` and ends
-/// after it.
-fn inline_autolink_spans(
-  autolinks : InlineAutolinkIndex,
+fn InlineLinkDelimiterIndex::at_opener(
+  self : InlineLinkDelimiterIndex,
   offset : Int32,
-) -> Bool {
-  match
-    autolinks.candidates[:].binary_search_by(candidate => {
-      candidate.start.compare(offset)
-    }) {
-    Err(index) if index > 0 => {
-      let candidate = autolinks.candidates[index - 1]
-      candidate.active && candidate.end > offset
-    }
-    _ => false
-  }
+) -> InlineLink? {
+  self.link_by_opener.get(offset).map(index => self.links[index])
+}
+
+///|
+fn InlineLinkDelimiterIndex::at_label_closer(
+  self : InlineLinkDelimiterIndex,
+  offset : Int32,
+) -> InlineLink? {
+  self.link_by_label_closer.get(offset).map(index => self.links[index])
+}
+
+///|
+fn InlineLinkDelimiterIndex::at_suffix(
+  self : InlineLinkDelimiterIndex,
+  offset : Int32,
+) -> InlineLink? {
+  self.link_by_suffix.get(offset).map(index => self.links[index])
 }
 
 ///|
@@ -451,9 +184,13 @@ fn inline_autolink_candidate_at(
   autolinks : InlineAutolinkIndex,
   opener_start : Int32,
 ) -> InlineAutolinkCandidate? {
-  inline_autolink_candidate_index_for_opener(autolinks, opener_start).map(index => {
-    autolinks.candidates[index]
-  })
+  match
+    autolinks.candidates[:].binary_search_by(candidate => {
+      candidate.start.compare(opener_start)
+    }) {
+    Ok(index) => Some(autolinks.candidates[index])
+    Err(_) => None
+  }
 }
 
 ///|
@@ -511,14 +248,16 @@ fn try_parse_plain_inline_container(
     while true {
       while !token_is_inline_end(ctx.peek()) {
         let token = ctx.peek()
-        if !inline_token_is_plain_text(ctx, token) {
+        // Inline content cannot define a label, so its structure can wait.
+        if !ctx.collecting_definitions() &&
+          !inline_token_is_plain_text(ctx, token) {
           raise @loom.Backtrack
         }
         ctx.bump(kind=@syntax.TextToken)
       }
       if at_line_break(ctx) {
         match decide() {
-          Continue(line) => line.apply(ctx)
+          Continue(line) => ignore(line.apply(ctx))
           stop => return stop
         }
       } else {
@@ -531,9 +270,11 @@ fn try_parse_plain_inline_container(
 }
 
 ///|
+/// `next_line` moves into the next line of the container, if there is one, and
+/// returns the offset where the line's own text begins, behind quote markers.
 fn collect_inline_analysis_tokens(
   ctx : Ctx,
-  continue_line : () -> Bool,
+  next_line : () -> Int32?,
 ) -> Array[InlineAnalysisToken] {
   let tokens : Array[InlineAnalysisToken] = []
   while true {
@@ -555,16 +296,29 @@ fn collect_inline_analysis_tokens(
       ctx.bump(kind=@syntax.TextToken)
     }
     if at_line_break(ctx) {
+      let boundary_text = ctx.current_text()
       let boundary_start = ctx.current_range().start.value
-      if continue_line() {
+      if next_line() is Some(text_start) {
         let next_start = ctx.current_range().start.value
+        let line_break_end = boundary_start + boundary_text.length()
+        // A line can start with text that would open a block elsewhere, such as
+        // `2.`. The quote markers in front of it are not text.
+        let text : StringView = if line_break_end == text_start {
+          boundary_text.data().unsafe_view(start=boundary_start, end=next_start)
+        } else {
+          boundary_text.to_owned() +
+          boundary_text
+          .data()
+          .unsafe_view(start=text_start, end=next_start)
+          .to_owned()
+        }
         tokens.push({
           kind: AnalysisLineBoundary,
-          text: "\n",
+          text,
           start: boundary_start,
           end: next_start,
           first: Some('\n'),
-          last: Some('\n'),
+          last: last_char_in_inline_text(text),
           ends_with_odd_backslashes: false,
         })
       } else {
@@ -630,105 +384,245 @@ fn contiguous_inline_analysis_source(
 }
 
 ///|
-fn index_inline_autolinks(
+/// The analyzed text as one string, in which links and inline HTML are read
+/// raw, with offsets that map back to tokens.
+priv struct InlineRawText {
+  text : String
+  tokens : Array[InlineAnalysisToken]
+  /// Start of each token in `text`, unless that is the source itself.
+  starts : Array[Int32]?
+}
+
+///|
+fn InlineRawText::InlineRawText(
+  tokens : Array[InlineAnalysisToken],
+) -> InlineRawText {
+  if contiguous_inline_analysis_source(tokens) is Some((view, _)) {
+    return { text: view.data(), tokens, starts: None, }
+  }
+  let buffer = StringBuilder()
+  let starts = []
+  let mut length = 0
+  for token in tokens {
+    starts.push(length)
+    buffer.write_stringview(token.text)
+    length += token.text.length()
+  }
+  { text: buffer.to_string(), tokens, starts: Some(starts), }
+}
+
+///|
+fn InlineRawText::start_of(self : InlineRawText, index : Int32) -> Int32 {
+  match self.starts {
+    Some(starts) => starts[index]
+    None => self.tokens[index].start
+  }
+}
+
+///|
+/// The part of `text` that belongs to the container, and where it starts.
+fn InlineRawText::container_view(self : InlineRawText) -> (StringView, Int32) {
+  match self.starts {
+    Some(_) => (self.text[:], 0)
+    None => {
+      let start = self.tokens[0].start
+      let end = self.tokens[self.tokens.length() - 1].end
+      (self.text.unsafe_view(start~, end~), start)
+    }
+  }
+}
+
+///|
+/// The token of the given kind that starts at `offset` in `text`.
+fn InlineRawText::token_at(
+  self : InlineRawText,
+  offset : Int32,
+  kind : InlineAnalysisTokenKind,
+) -> Int32? {
+  let found = match self.starts {
+    Some(starts) => starts[:].binary_search(offset)
+    None =>
+      self.tokens[:].binary_search_by(token => token.start.compare(offset))
+  }
+  match found {
+    Ok(index) if self.tokens[index].kind == kind => Some(index)
+    _ => None
+  }
+}
+
+///|
+priv struct InlineBracket {
+  index : Int32
+  is_image : Bool
+  /// Whether another bracket opened behind this one, so that the text up to
+  /// its closer is no reference label.
+  mut holds_bracket : Bool
+}
+
+///|
+/// The link that the bracket pair forms, if it is one, and the index of its
+/// last token.
+fn resolve_bracket_pair(
+  raw : InlineRawText,
+  opener : InlineBracket,
+  closer : Int32,
+  is_defined : (String) -> Bool,
+) -> (InlineLink, Int32)? {
+  let tokens = raw.tokens
+  let link = (form : InlineLinkForm, last : Int32) => {
+    let link = InlineLink::{
+      opener_start: tokens[opener.index].start,
+      label_closer_start: tokens[closer].start,
+      suffix_start: tokens[closer].end,
+      suffix_end: tokens[last].end,
+      form,
+    }
+    (link, last)
+  }
+  let is_reference = (start : Int32, end : Int32) => {
+    @link_syntax.reference_label(raw.text.unsafe_view(start~, end~).to_owned())
+    is Some(label) &&
+    is_defined(label)
+  }
+  let next = tokens.get(closer + 1).map(token => token.kind)
+  if next == Some(AnalysisLeftParen) &&
+    @link_syntax.scan_inline_link_target(raw.text, raw.start_of(closer + 1))
+    is Some(target) &&
+    raw.token_at(target.closer, AnalysisRightParen) is Some(last) {
+    return Some(link(InlineTargetForm, last))
+  }
+  let form_and_last = if next == Some(AnalysisLeftBracket) {
+    let start = raw.start_of(closer + 1)
+    match
+      @link_syntax.scan_reference_label(raw.text, start).bind(end => {
+        raw.token_at(end, AnalysisRightBracket)
+      }) {
+      Some(last) if last > closer + 2 =>
+        return if is_reference(start + 1, raw.start_of(last)) {
+          Some(link(FullReferenceForm, last))
+        } else {
+          None
+        }
+      Some(last) => (CollapsedReferenceForm, last)
+      None => (ShortcutReferenceForm, closer)
+    }
+  } else {
+    (ShortcutReferenceForm, closer)
+  }
+  let (form, last) : (InlineLinkForm, Int32) = form_and_last
+  guard !opener.holds_bracket &&
+    is_reference(raw.start_of(opener.index) + 1, raw.start_of(closer)) else {
+    return None
+  }
+  Some(link(form, last))
+}
+
+///|
+/// Decide every code span, autolink, inline HTML and link in one pass from left
+/// to right. Whatever starts first wins, and a link is decided at its `]`,
+/// where all brackets inside it are settled; so spans nest and never cross.
+fn index_inline_links(
   tokens : Array[InlineAnalysisToken],
   code_delimiters : CodeSpanDelimiterIndex,
-) -> InlineAutolinkIndex {
-  let has_exposed_angle = tokens.any(token => token.kind == AnalysisAngleOpen)
-  let raw_candidates : Array[InlineAutolinkCandidate] = []
-  let contiguous_source = if has_exposed_angle {
-    contiguous_inline_analysis_source(tokens)
-  } else {
-    None
+  is_defined~ : (String) -> Bool = _ => false,
+) -> InlineLinkDelimiterIndex {
+  let autolinks : Array[InlineAutolinkCandidate] = []
+  let result : InlineLinkDelimiterIndex = {
+    links: [],
+    autolinks: if code_delimiters.has_angle_open {
+      Some({ candidates: autolinks, })
+    } else {
+      None
+    },
+    link_by_opener: Map([]),
+    link_by_suffix: Map([]),
+    link_by_label_closer: Map([]),
+    unfinished: Set([]),
   }
-  let logical_starts : Array[Int32] = []
-  let logical_ends : Array[Int32] = []
-  let reconstructed_source = if has_exposed_angle && contiguous_source is None {
-    let buf = StringBuilder::StringBuilder()
-    let mut logical_end = 0
-    for token in tokens {
-      logical_starts.push(logical_end)
-      buf.write_stringview(token.text)
-      logical_end = logical_end + token.text.length()
-      logical_ends.push(logical_end)
-    }
-    buf.to_string()
-  } else {
-    ""
-  }
-  let source = match contiguous_source {
-    Some((view, _)) => view
-    None => reconstructed_source[:]
-  }
-  let delimiter_index = if has_exposed_angle {
-    Some(@inline_angle.build_inline_angle_delimiter_index(source))
-  } else {
-    None
-  }
-  for index, token in tokens {
-    let logical_start = match contiguous_source {
-      Some((_, source_start)) => token.start - source_start
-      None => logical_starts[index]
-    }
-    let candidate = match token.kind {
-      AnalysisAngleOpen =>
-        match
-          @inline_angle.classify_inline_angle_at(
-            source,
-            logical_start,
-            delimiter_index?,
-          ) {
-          Some({ kind, end, }) => {
-            let absolute_end = match contiguous_source {
-              Some((_, source_start)) => Some(source_start + end)
-              None =>
-                match logical_ends[:].binary_search(end) {
-                  Ok(end_index) => Some(tokens[end_index].end)
-                  Err(_) => None
-                }
-            }
-            absolute_end.map(absolute_end => {
-              (
-                { kind, start: token.start, end: absolute_end, active: true, } :
-                InlineAutolinkCandidate)
-            })
-          }
-          None => None
-        }
-      _ => None
-    }
-    match candidate {
-      Some(candidate) => raw_candidates.push(candidate)
-      None => ()
-    }
-  }
-  let candidates : Array[InlineAutolinkCandidate] = []
-  let mut raw_index = 0
+  let raw = @lazy.Lazy(() => InlineRawText(tokens))
+  let angle_delimiters = @lazy.Lazy(() => {
+    @inline_angle.build_inline_angle_delimiter_index(
+      raw.force().container_view().0,
+    )
+  })
+  let brackets : Array[InlineBracket] = []
+  // Links do not nest, so once a link closes, the `[` around it open none.
+  // Those are the first `spent` brackets; an `![` among them stays usable.
+  let mut spent = 0
+  // `](` that started no link, with no `)` behind it yet.
+  let open_targets : Array[Int32] = []
   let mut index = 0
   while index < tokens.length() {
-    while raw_index < raw_candidates.length() &&
-          raw_candidates[raw_index].start < tokens[index].start {
-      raw_index = raw_index + 1
+    if analysis_code_closer_index(tokens, index, code_delimiters)
+      is Some(closer) {
+      index = closer + 1
+      continue
     }
-    if raw_index < raw_candidates.length() &&
-      raw_candidates[raw_index].start == tokens[index].start {
-      let candidate = raw_candidates[raw_index]
-      raw_index = raw_index + 1
-      candidates.push(candidate)
-      while index < tokens.length() && tokens[index].end <= candidate.end {
-        if tokens[index].kind == AnalysisBacktick {
-          code_delimiters.eligible_openers[tokens[index].start] = false
+    let token = tokens[index]
+    match token.kind {
+      AnalysisAngleOpen => {
+        let raw = raw.force()
+        let (view, base) = raw.container_view()
+        if @inline_angle.classify_inline_angle_at(
+            view,
+            raw.start_of(index) - base,
+            delimiter_index=angle_delimiters.force(),
+          )
+          is Some({ kind, end, }) &&
+          raw.token_at(base + end - 1, AnalysisAngleClose) is Some(last) {
+          autolinks.push({ kind, start: token.start, end: tokens[last].end, })
+          if !(kind is InlineHtmlAngle) {
+            spent = brackets.length()
+          }
+          index = last
         }
-        index = index + 1
       }
-    } else {
-      match analysis_code_closer_index(tokens, index, code_delimiters) {
-        Some(closer) => index = closer + 1
-        None => index = index + 1
+      AnalysisLeftBracket => {
+        if brackets.last() is Some(outer) {
+          outer.holds_bracket = true
+        }
+        brackets.push({
+          index,
+          is_image: bracket_opens_image(tokens, index),
+          holds_bracket: false,
+        })
       }
+      AnalysisRightBracket =>
+        match brackets.pop() {
+          Some(opener) => {
+            let usable = opener.is_image || brackets.length() >= spent
+            spent = spent.min(brackets.length())
+            if usable &&
+              resolve_bracket_pair(raw.force(), opener, index, is_defined)
+              is Some((link, last)) {
+              let id = result.links.length()
+              result.links.push(link)
+              result.link_by_opener[link.opener_start] = id
+              result.link_by_label_closer[link.label_closer_start] = id
+              if last > index {
+                result.link_by_suffix[link.suffix_start] = id
+              }
+              if !opener.is_image {
+                spent = brackets.length()
+              }
+              index = last
+            } else if tokens.get(index + 1) is Some(next) &&
+              next.kind == AnalysisLeftParen {
+              open_targets.push(index)
+            }
+          }
+          None => ()
+        }
+      AnalysisRightParen => open_targets.clear()
+      _ => ()
     }
+    index += 1
   }
-  { candidates, }
+  for closer in open_targets {
+    result.unfinished.insert(tokens[closer].start)
+    result.unfinished.insert(tokens[closer + 1].start)
+  }
+  result
 }
 
 ///|
@@ -749,542 +643,6 @@ fn analysis_code_closer_index(
     }
   }
   abort("code delimiter index points outside its inline container")
-}
-
-///|
-priv enum InlineDestinationBoundary {
-  Complete(Int32)
-  Literal(Int32)
-}
-
-///|
-priv struct InlineDestinationFrame {
-  opener : Int32
-  mut prefix_pending : Bool
-  mut in_angle : Bool
-  mut angle_seen : Bool
-  mut angle_line_break : Bool
-  mut escaped : Bool
-  mut content_seen : Bool
-  mut nested_paren_count : Int32
-  mut has_backtick : Bool
-  mut literal_queued : Bool
-  mut closed : Bool
-}
-
-///|
-fn queue_inline_destination_literal_if_eligible(
-  frames : Array[InlineDestinationFrame],
-  frame_index : Int32,
-  queued : Array[Int32],
-) -> Unit {
-  let frame = frames[frame_index]
-  if !frame.literal_queued &&
-    frame.content_seen &&
-    frame.prefix_pending == false &&
-    (frame.angle_seen || frame.nested_paren_count >= 2) &&
-    !frame.has_backtick {
-    frame.literal_queued = true
-    queued.push(frame_index)
-  }
-}
-
-///|
-/// Index every destination-looking parenthesis with one forward stack pass.
-/// The result is local syntax analysis; the persistent candidate arena stores
-/// only the selected opener/label/suffix disposition.
-fn index_inline_destinations(
-  tokens : Array[InlineAnalysisToken],
-) -> Map[Int32, InlineDestinationBoundary] {
-  let boundaries : Map[Int32, InlineDestinationBoundary] = Map([])
-  let frames : Array[InlineDestinationFrame] = []
-  let open_frames : Array[Int32] = []
-  let queued_frames : Array[Int32] = []
-  let mut previous_end = 0
-  for index = 0; index < tokens.length(); index = index + 1 {
-    let token = tokens[index]
-    if token.kind == AnalysisLineBoundary {
-      match open_frames.last() {
-        Some(frame_index) if frames[frame_index].in_angle =>
-          frames[frame_index].angle_line_break = true
-        _ => ()
-      }
-      while queued_frames.pop() is Some(frame_index) {
-        let frame = frames[frame_index]
-        if !frame.closed &&
-          frame.content_seen &&
-          frame.prefix_pending == false &&
-          (frame.angle_seen || frame.nested_paren_count >= 2) &&
-          !frame.has_backtick &&
-          boundaries.get(frame.opener) is None {
-          boundaries[frame.opener] = Literal(previous_end)
-        }
-      }
-      previous_end = token.start
-      continue
-    }
-    previous_end = token.end
-    match token.kind {
-      AnalysisLeftParen =>
-        match open_frames.last() {
-          Some(parent_index) if frames[parent_index].in_angle => ()
-          Some(parent_index) => {
-            let parent = frames[parent_index]
-            parent.prefix_pending = false
-            parent.content_seen = true
-            parent.nested_paren_count = parent.nested_paren_count + 1
-            queue_inline_destination_literal_if_eligible(
-              frames, parent_index, queued_frames,
-            )
-            let frame_index = frames.length()
-            frames.push({
-              opener: index,
-              prefix_pending: true,
-              in_angle: false,
-              angle_seen: false,
-              angle_line_break: false,
-              escaped: false,
-              content_seen: false,
-              nested_paren_count: 0,
-              has_backtick: false,
-              literal_queued: false,
-              closed: false,
-            })
-            open_frames.push(frame_index)
-          }
-          None => {
-            let frame_index = frames.length()
-            frames.push({
-              opener: index,
-              prefix_pending: true,
-              in_angle: false,
-              angle_seen: false,
-              angle_line_break: false,
-              escaped: false,
-              content_seen: false,
-              nested_paren_count: 0,
-              has_backtick: false,
-              literal_queued: false,
-              closed: false,
-            })
-            open_frames.push(frame_index)
-          }
-        }
-      AnalysisRightParen =>
-        match open_frames.last() {
-          Some(frame_index) if frames[frame_index].in_angle => ()
-          Some(_) =>
-            match open_frames.pop() {
-              Some(closed_index) => {
-                let closed = frames[closed_index]
-                closed.closed = true
-                boundaries[closed.opener] = if closed.angle_line_break {
-                  Literal(token.end)
-                } else {
-                  Complete(index)
-                }
-                match open_frames.last() {
-                  Some(parent_index) => {
-                    let parent = frames[parent_index]
-                    let nested_count = closed.nested_paren_count + 1
-                    if parent.nested_paren_count < nested_count {
-                      parent.nested_paren_count = nested_count
-                    }
-                    parent.angle_seen = parent.angle_seen || closed.angle_seen
-                    parent.has_backtick = parent.has_backtick ||
-                      closed.has_backtick
-                    queue_inline_destination_literal_if_eligible(
-                      frames, parent_index, queued_frames,
-                    )
-                  }
-                  None => ()
-                }
-              }
-              None => ()
-            }
-          None => ()
-        }
-      _ =>
-        match open_frames.last() {
-          Some(frame_index) => {
-            let frame = frames[frame_index]
-            if token.kind == AnalysisBacktick {
-              frame.has_backtick = true
-            }
-            for ch in token.text {
-              if frame.in_angle {
-                if ch == '\n' || ch == '\r' {
-                  frame.angle_line_break = true
-                }
-                if frame.escaped {
-                  frame.escaped = false
-                } else if ch == '\\' {
-                  frame.escaped = true
-                } else if ch == '>' {
-                  frame.in_angle = false
-                }
-                continue
-              }
-              if frame.prefix_pending {
-                match ch {
-                  ' ' | '\t' | '\r' => continue
-                  _ => {
-                    frame.prefix_pending = false
-                    frame.content_seen = true
-                    if ch == '<' {
-                      frame.in_angle = true
-                      frame.angle_seen = true
-                    }
-                  }
-                }
-              }
-            }
-            queue_inline_destination_literal_if_eligible(
-              frames, frame_index, queued_frames,
-            )
-          }
-          None => ()
-        }
-    }
-  }
-  while queued_frames.pop() is Some(frame_index) {
-    let frame = frames[frame_index]
-    if !frame.closed &&
-      frame.content_seen &&
-      frame.prefix_pending == false &&
-      (frame.angle_seen || frame.nested_paren_count >= 2) &&
-      !frame.has_backtick &&
-      boundaries.get(frame.opener) is None {
-      boundaries[frame.opener] = Literal(previous_end)
-    }
-  }
-  for frame_index in open_frames {
-    let frame = frames[frame_index]
-    if frame.content_seen &&
-      frame.prefix_pending == false &&
-      (frame.angle_seen || frame.nested_paren_count >= 2) &&
-      !frame.has_backtick &&
-      boundaries.get(frame.opener) is None {
-      boundaries[frame.opener] = Literal(previous_end)
-    }
-  }
-  boundaries
-}
-
-///|
-fn inline_analysis_token_is_spaces(token : InlineAnalysisToken) -> Bool {
-  token.kind == AnalysisOther &&
-  token.text.length() > 0 &&
-  token.text.all(fn(ch) { ch == ' ' || ch == '\t' })
-}
-
-///|
-fn inline_link_target_disposition(
-  tokens : Array[InlineAnalysisToken],
-  content_start : Int32,
-  content_end : Int32,
-) -> InlineLinkCandidateDisposition {
-  let mut first_content = content_start
-  while first_content < content_end &&
-        inline_analysis_token_is_spaces(tokens[first_content]) {
-    first_content = first_content + 1
-  }
-  guard first_content < content_end && tokens[first_content].first == Some('<') else {
-    return ValidLinkDisposition
-  }
-  let buf = StringBuilder::StringBuilder()
-  for index = content_start; index < content_end; index = index + 1 {
-    buf.write_stringview(tokens[index].text)
-  }
-  if @link_syntax.scan_inline_link_target(buf.to_string()) is Some(_) {
-    ValidLinkDisposition
-  } else {
-    LiteralLinkDisposition
-  }
-}
-
-///|
-fn index_inline_links(
-  tokens : Array[InlineAnalysisToken],
-  code_delimiters : CodeSpanDelimiterIndex,
-) -> InlineLinkDelimiterIndex {
-  let bracket_matches : Map[Int32, InlineBracketMatch] = Map([])
-  let bracket_stack : Array[InlineBracketFrame] = []
-  // A bracket opened before an opaque code span containing `]` cannot form a
-  // valid reference label with a later closer. A generation counter records
-  // that conflict in O(1) per code span without walking open brackets; only
-  // matched, non-conflicting openers are admitted to `reference_openers`.
-  let reference_openers : Set[Int32] = Set([])
-  let code_conflict_closers : Set[Int32] = Set([])
-  let code_conflict_parens : Set[Int32] = Set([])
-  let autolinks = if code_delimiters.has_angle_open {
-    Some(index_inline_autolinks(tokens, code_delimiters))
-  } else {
-    None
-  }
-  let mut code_conflict_generation = 0
-  let mut index = 0
-  while index < tokens.length() {
-    match analysis_code_closer_index(tokens, index, code_delimiters) {
-      Some(closer) => {
-        let mut contains_right_bracket = false
-        for code_index = index + 1
-            code_index < closer
-            code_index = code_index + 1 {
-          if tokens[code_index].kind == AnalysisRightBracket {
-            contains_right_bracket = true
-            break
-          }
-        }
-        if contains_right_bracket && bracket_stack.length() > 0 {
-          code_conflict_generation = code_conflict_generation + 1
-          if closer + 1 < tokens.length() &&
-            tokens[closer + 1].kind == AnalysisRightParen {
-            code_conflict_parens.insert(tokens[closer + 1].start)
-          }
-        }
-        index = closer + 1
-      }
-      None => {
-        match tokens[index].kind {
-          AnalysisLineBoundary => ()
-          AnalysisLeftBracket =>
-            bracket_stack.push({ index, code_conflict_generation, })
-          AnalysisRightBracket =>
-            match bracket_stack.pop() {
-              Some(opener) => {
-                let code_conflict = opener.code_conflict_generation <
-                  code_conflict_generation
-                bracket_matches[opener.index] = {
-                  closer_index: index,
-                  code_conflict,
-                }
-              }
-              None => ()
-            }
-          _ => ()
-        }
-        index = index + 1
-      }
-    }
-  }
-  let links : InlineLinkDelimiterIndex = {
-    candidates: [],
-    autolinks,
-    candidate_by_opener: Map([]),
-    candidate_by_suffix: Map([]),
-    candidate_by_label_closer: Map([]),
-    reference_openers,
-    code_conflict_closers,
-    code_conflict_parens,
-  }
-  if bracket_matches.is_empty() {
-    return links
-  }
-  let destination_boundaries = index_inline_destinations(tokens)
-  index = 0
-  while index < tokens.length() {
-    match analysis_code_closer_index(tokens, index, code_delimiters) {
-      Some(closer) => index = closer + 1
-      None => {
-        match tokens[index].kind {
-          AnalysisLeftBracket =>
-            match bracket_matches.get(index) {
-              Some(label_match) => {
-                let label_closer = label_match.closer_index
-                let after_label = label_closer + 1
-                if after_label < tokens.length() &&
-                  tokens[after_label].kind == AnalysisLeftParen {
-                  match destination_boundaries.get(after_label) {
-                    Some(Complete(destination_end)) =>
-                      register_inline_link_candidate(links, {
-                        opener_start: tokens[index].start,
-                        label_closer_start: tokens[label_closer].start,
-                        suffix_start: tokens[after_label].start,
-                        suffix_end: tokens[destination_end].end,
-                        form: InlineTargetForm,
-                        disposition: inline_link_target_disposition(
-                          tokens,
-                          after_label + 1,
-                          destination_end,
-                        ),
-                        is_image: inline_link_candidate_is_image(tokens, index),
-                        active: true,
-                      })
-                    Some(Literal(literal_end)) =>
-                      register_inline_link_candidate(links, {
-                        opener_start: tokens[index].start,
-                        label_closer_start: tokens[label_closer].start,
-                        suffix_start: tokens[after_label].start,
-                        suffix_end: literal_end,
-                        form: InlineTargetForm,
-                        disposition: LiteralLinkDisposition,
-                        is_image: inline_link_candidate_is_image(tokens, index),
-                        active: true,
-                      })
-                    None => ()
-                  }
-                } else if after_label < tokens.length() &&
-                  tokens[after_label].kind == AnalysisLeftBracket &&
-                  bracket_matches.get(after_label) is Some(reference_match) {
-                  let reference_closer = reference_match.closer_index
-                  let form = if reference_closer == after_label + 1 {
-                    CollapsedReferenceForm
-                  } else {
-                    FullReferenceForm
-                  }
-                  register_inline_link_candidate(links, {
-                    opener_start: tokens[index].start,
-                    label_closer_start: tokens[label_closer].start,
-                    suffix_start: tokens[after_label].start,
-                    suffix_end: tokens[reference_closer].end,
-                    form,
-                    disposition: ValidLinkDisposition,
-                    is_image: inline_link_candidate_is_image(tokens, index),
-                    active: true,
-                  })
-                }
-              }
-              None => ()
-            }
-          _ => ()
-        }
-        index = index + 1
-      }
-    }
-  }
-  let literal_openers : Set[Int32] = Set([])
-  resolve_inline_autolink_link_conflicts(links, tokens, literal_openers)
-  finalize_inline_link_candidates(
-    links, tokens, code_delimiters, bracket_matches, literal_openers,
-  )
-  links
-}
-
-///|
-fn mark_inline_link_candidate_literal_boundaries(
-  links : InlineLinkDelimiterIndex,
-  candidate : InlineLinkCandidate,
-  literal_openers : Set[Int32],
-) -> Unit {
-  literal_openers.insert(candidate.opener_start)
-  links.code_conflict_closers.insert(candidate.label_closer_start)
-  match candidate.form {
-    InlineTargetForm => {
-      links.code_conflict_parens.insert(candidate.suffix_start)
-      links.code_conflict_parens.insert(candidate.suffix_end - 1)
-    }
-    FullReferenceForm | CollapsedReferenceForm => {
-      literal_openers.insert(candidate.suffix_start)
-      links.code_conflict_closers.insert(candidate.suffix_end - 1)
-    }
-  }
-}
-
-///|
-fn resolve_inline_autolink_link_conflicts(
-  links : InlineLinkDelimiterIndex,
-  tokens : Array[InlineAnalysisToken],
-  literal_openers : Set[Int32],
-) -> Unit {
-  guard links.autolinks is Some(autolinks) else { return }
-  guard links.candidates.length() > 0 else { return }
-  let destination_starts : Map[Int32, Int32] = Map([])
-  let destination_ends : Map[Int32, Int32] = Map([])
-  let literal_destination_starts : Map[Int32, Int32] = Map([])
-  let literal_destination_ends : Map[Int32, Int32] = Map([])
-  let candidate_by_opener : Map[Int32, Int32] = Map([])
-  let candidate_by_label_closer : Map[Int32, Int32] = Map([])
-  for index, candidate in links.candidates {
-    match candidate.disposition {
-      ValidLinkDisposition => {
-        destination_starts[candidate.suffix_start] = destination_starts
-          .get(candidate.suffix_start)
-          .unwrap_or(0) +
-          1
-        destination_ends[candidate.suffix_end] = destination_ends
-          .get(candidate.suffix_end)
-          .unwrap_or(0) +
-          1
-      }
-      LiteralLinkDisposition => {
-        literal_destination_starts[candidate.suffix_start] = literal_destination_starts
-          .get(candidate.suffix_start)
-          .unwrap_or(0) +
-          1
-        literal_destination_ends[candidate.suffix_end] = literal_destination_ends
-          .get(candidate.suffix_end)
-          .unwrap_or(0) +
-          1
-      }
-    }
-    candidate_by_opener[candidate.opener_start] = index
-    candidate_by_label_closer[candidate.label_closer_start] = index
-  }
-  let label_stack : Array[Int32] = []
-  let mut destination_coverage = 0
-  let mut literal_destination_coverage = 0
-  for token in tokens {
-    let offset = token.start
-    destination_coverage = destination_coverage -
-      destination_ends.get(offset).unwrap_or(0)
-    destination_coverage = destination_coverage +
-      destination_starts.get(offset).unwrap_or(0)
-    literal_destination_coverage = literal_destination_coverage -
-      literal_destination_ends.get(offset).unwrap_or(0)
-    literal_destination_coverage = literal_destination_coverage +
-      literal_destination_starts.get(offset).unwrap_or(0)
-    match candidate_by_opener.get(offset) {
-      Some(index) => label_stack.push(index)
-      None => ()
-    }
-    match inline_autolink_candidate_index_for_opener(autolinks, offset) {
-      Some(autolink_index) => {
-        let autolink = autolinks.candidates[autolink_index]
-        if destination_coverage > 0 ||
-          (
-            literal_destination_coverage > 0 &&
-            !(autolink.kind is InlineHtmlAngle)
-          ) {
-          autolinks.candidates[autolink_index].active = false
-        } else {
-          for stack_index = label_stack.length() - 1
-              stack_index >= 0
-              stack_index = stack_index - 1 {
-            let link_index = label_stack[stack_index]
-            let link = links.candidates[link_index]
-            // All candidates enter `active`; this break only fires for links
-            // already deactivated by an earlier autolink in this same pass,
-            // so every remaining ancestor is inactive too.
-            if !link.active {
-              break
-            }
-            if autolink.kind is InlineHtmlAngle &&
-              autolink.end <= link.label_closer_start {
-              // Inline HTML may nest in eligible link or image label content.
-              break
-            }
-            if autolink.end <= link.label_closer_start && link.is_image {
-              break
-            }
-            link.active = false
-            mark_inline_link_candidate_literal_boundaries(
-              links, link, literal_openers,
-            )
-          }
-        }
-      }
-      None => ()
-    }
-    match candidate_by_label_closer.get(offset) {
-      Some(index) =>
-        match label_stack.pop() {
-          Some(open_index) if open_index == index => ()
-          _ => abort("link label stack lost source nesting")
-        }
-      None => ()
-    }
-  }
 }
 
 ///|
@@ -1341,7 +699,7 @@ fn build_inline_delimiter_plan(
         index = closer + 1
       }
       None =>
-        match inline_link_candidate_for_suffix(links, tokens[index].start) {
+        match links.at_suffix(tokens[index].start) {
           Some(candidate) => {
             let suffix_end = candidate.suffix_end
             let start = tokens[index].start
@@ -1358,13 +716,12 @@ fn build_inline_delimiter_plan(
             )
             previous_char = match candidate.form {
               InlineTargetForm => Some(')')
-              FullReferenceForm | CollapsedReferenceForm => Some(']')
+              _ => Some(']')
             }
             index = index + 1
           }
           None => {
-            if inline_link_candidate_for_opener(links, tokens[index].start)
-              is Some(_) {
+            if links.at_opener(tokens[index].start) is Some(_) {
               events.push(@delimiter.PushLinkLabelScope)
             }
             match analysis_delimiter_marker(tokens[index].kind) {
@@ -1405,11 +762,7 @@ fn build_inline_delimiter_plan(
               }
               None => {
                 previous_char = tokens[index].last
-                if inline_link_candidate_for_label_closer(
-                    links,
-                    tokens[index].start,
-                  )
-                  is Some(_) {
+                if links.at_label_closer(tokens[index].start) is Some(_) {
                   events.push(@delimiter.ResolveLinkLabelScope)
                 }
                 index = index + 1
@@ -1690,24 +1043,23 @@ fn inline_link_decision(
   let start = token.start
   match token.kind {
     AnalysisLeftBracket =>
-      if inline_link_candidate_for_opener(links, start) is Some(link) {
+      links
+      .at_opener(start)
+      .map_or(0, link => {
         let form = match link.form {
           InlineTargetForm => 0
           FullReferenceForm => 1
           CollapsedReferenceForm => 2
+          ShortcutReferenceForm => 3
         }
-        let is_literal = link.disposition is LiteralLinkDisposition
-        let label_length = link.label_closer_start - start
-        (1, form, is_literal, label_length, link.suffix_end - start).hash()
-      } else if links.reference_openers.contains(start) {
+        (1, form, link.label_closer_start - start, link.suffix_end - start).hash()
+      })
+    AnalysisRightBracket | AnalysisLeftParen | AnalysisRightParen =>
+      if links.unfinished.contains(start) {
         2
       } else {
         0
       }
-    AnalysisRightBracket if links.code_conflict_closers.contains(start) => 3
-    AnalysisLeftParen | AnalysisRightParen if links.code_conflict_parens.contains(
-        start,
-      ) => 4
     AnalysisAngleOpen =>
       inline_autolink_candidate_for_opener(links, start).map_or(0, angle => {
         (5, angle.end - start).hash()
@@ -1793,20 +1145,20 @@ fn parse_indexed_inline_container_with_decision(
   if try_parse_plain_inline_container(ctx, decide) is Some(stop) {
     return stop
   }
-  let continue_line = () => {
+  let next_line = () => {
     match decide() {
-      Continue(line) => {
-        line.apply(ctx)
-        true
-      }
-      SetextUnderline | Stop => false
+      Continue(line) => Some(line.apply(ctx))
+      SetextUnderline | Stop => None
     }
   }
+  let continue_line = () => next_line() is Some(_)
   let analysis_tokens = ctx.lookahead(() => {
-    collect_inline_analysis_tokens(ctx, continue_line)
+    collect_inline_analysis_tokens(ctx, next_line)
   })
   let delimiters = build_code_span_delimiter_index(analysis_tokens)
-  let links = index_inline_links(analysis_tokens, delimiters)
+  let links = index_inline_links(analysis_tokens, delimiters, is_defined=label => {
+    ctx.is_defined(label)
+  })
   let delimiter_plan = build_inline_delimiter_plan(
     analysis_tokens, delimiters, links,
   )
@@ -1832,7 +1184,7 @@ fn parse_indexed_inline_container_with_decision(
     }
     guard at_line_break(ctx) else { break }
     match decide() {
-      Continue(line) => line.apply(ctx)
+      Continue(line) => ignore(line.apply(ctx))
       stop => {
         stop_reason = stop
         break
@@ -1967,31 +1319,6 @@ fn parse_indexed_inline_autolink(
 }
 
 ///|
-fn parse_indexed_inline_angles_in_literal_line(ctx : Ctx) -> Unit {
-  let analysis_tokens = ctx.lookahead(() => {
-    collect_inline_analysis_tokens(ctx, () => false)
-  })
-  let delimiters = build_code_span_delimiter_index(analysis_tokens)
-  let angles = if delimiters.has_angle_open {
-    Some(index_inline_autolinks(analysis_tokens, delimiters))
-  } else {
-    None
-  }
-  while !token_is_inline_end(ctx.peek()) {
-    let candidate = match angles {
-      Some(angles) =>
-        inline_autolink_candidate_at(angles, ctx.current_range().start.value)
-      None => None
-    }
-    match candidate {
-      Some(candidate) =>
-        parse_indexed_inline_autolink(ctx, candidate, () => false)
-      None => ctx.bump(kind=@syntax.TextToken)
-    }
-  }
-}
-
-///|
 /// Parse a single inline element.
 fn parse_inline(
   ctx : Ctx,
@@ -2016,22 +1343,17 @@ fn parse_inline(
   match ctx.peek() {
     Star | Underscore => ctx.bump(kind=@syntax.TextToken)
     Backtick => parse_indexed_inline_code(ctx, delimiters, continue_line)
-    LeftParen | RightParen if links.code_conflict_parens.contains(
-        ctx.current_range().start.value,
-      ) => ctx.bump(kind=@syntax.TextToken)
-    RightBracket if links.code_conflict_closers.contains(
-        ctx.current_range().start.value,
-      ) => ctx.bump(kind=@syntax.TextToken)
-    LeftBracket => {
-      let opener_start = ctx.current_range().start.value
-      if inline_link_candidate_for_opener(links, opener_start) is Some(_) {
-        parse_link(ctx, delimiters, links, delimiter_cursor, continue_line)
-      } else if links.reference_openers.contains(opener_start) {
-        let _ = ctx.node(@syntax.ReferenceLinkOpenerNode, () => ctx.bump())
+    LeftBracket =>
+      if links.at_opener(ctx.current_range().start.value) is Some(link) {
+        parse_link(
+          ctx, link, delimiters, links, delimiter_cursor, continue_line,
+        )
       } else {
         ctx.bump(kind=@syntax.TextToken)
       }
-    }
+    LeftParen | RightParen | RightBracket if !links.unfinished.contains(
+        ctx.current_range().start.value,
+      ) => ctx.bump(kind=@syntax.TextToken)
     // The lexer can still be in raw-block mode after an opener that the parser
     // read as indented code; the lines that follow are ordinary text.
     Text(_) | Indentation(_) | CodeText(_) | HtmlText(_) =>
@@ -2044,97 +1366,45 @@ fn parse_inline(
 }
 
 ///|
-/// Parse link: [text](url)
+/// Parse a link the analysis confirmed: its label, then its target or reference.
 fn parse_link(
   ctx : Ctx,
+  link : InlineLink,
   delimiters : CodeSpanDelimiterIndex,
   links : InlineLinkDelimiterIndex,
   delimiter_cursor : InlineDelimiterPlanCursor,
   continue_line : () -> Bool,
 ) -> Unit {
-  let opener_start = ctx.current_range().start.value
-  guard inline_link_candidate_for_opener(links, opener_start) is Some(candidate) else {
-    abort("parse_link requires a pre-indexed confirmed link")
-  }
   if at_nesting_limit(ctx) {
-    emit_span_as_text(
-      ctx,
-      candidate.suffix_end,
-      delimiter_cursor,
-      continue_line,
-    )
+    emit_span_as_text(ctx, link.suffix_end, delimiter_cursor, continue_line)
     return
   }
+  let key = delimiter_cursor.decisions.reuse_key(
+    link.opener_start,
+    link.suffix_end,
+  )
   ignore(
-    ctx.node(
-      @syntax.LinkNode,
-      key=delimiter_cursor.decisions.reuse_key(
-        opener_start,
-        candidate.suffix_end,
-      ),
-      () => {
-        ctx.bump()
-        // The link index owns bracket matching. Earlier unmatched brackets are
-        // literal label text and must not terminate a confirmed outer label.
-        emit_indexed_span(ctx, candidate.label_closer_start, continue_line, () => {
-          match ctx.peek() {
-            RightBracket => ctx.bump(kind=@syntax.TextToken)
-            LeftBracket if inline_link_candidate_for_opener(
-                links,
-                ctx.current_range().start.value,
-              )
-              is None => ctx.bump(kind=@syntax.TextToken)
-            _ =>
-              parse_inline(
-                ctx, delimiters, links, delimiter_cursor, continue_line,
-              )
-          }
-        })
-        ctx.bump()
-        let closer_start = candidate.suffix_end - 1
-        match (candidate.disposition, candidate.form) {
-          (ValidLinkDisposition, InlineTargetForm) => {
-            ctx.bump()
-            emit_indexed_span(ctx, closer_start, continue_line, () => {
-              if ctx.peek() is Star {
-                ctx.bump(kind=@syntax.TextToken)
-              } else {
-                bump_span_punctuation(ctx)
-              }
-            })
-            ctx.bump()
-          }
-          (ValidLinkDisposition, _) => {
-            ctx.bump()
-            emit_indexed_span(ctx, closer_start, continue_line, () => {
-              if ctx.peek() is (Star | LeftParen | RightParen) {
-                ctx.bump(kind=@syntax.TextToken)
-              } else {
-                bump_span_punctuation(ctx)
-              }
-            })
-            ctx.bump()
-          }
-          // A malformed-but-bounded candidate stays in one LinkNode envelope with
-          // its suffix typed as text; only its inline HTML keeps a node, which
-          // lowering preserves without recovery nodes.
-          (LiteralLinkDisposition, form) =>
-            emit_indexed_span(ctx, candidate.suffix_end, continue_line, () => {
-              match
-                inline_autolink_candidate_for_opener(
-                  links,
-                  ctx.current_range().start.value,
-                ) {
-                Some({ kind: InlineHtmlAngle, .. } as angle) if form
-                  is InlineTargetForm &&
-                  angle.end <= candidate.suffix_end =>
-                  parse_indexed_inline_autolink(ctx, angle, continue_line)
-                _ => ctx.bump(kind=@syntax.TextToken)
-              }
-            })
+    ctx.node(@syntax.LinkNode, key~, () => {
+      ctx.bump()
+      emit_indexed_span(ctx, link.label_closer_start, continue_line, () => {
+        parse_inline(ctx, delimiters, links, delimiter_cursor, continue_line)
+      })
+      ctx.bump()
+      if link.form is ShortcutReferenceForm {
+        return
+      }
+      ctx.bump()
+      let keeps_parens = link.form is InlineTargetForm
+      emit_indexed_span(ctx, link.suffix_end - 1, continue_line, () => {
+        match ctx.peek() {
+          Star => ctx.bump(kind=@syntax.TextToken)
+          LeftParen | RightParen if !keeps_parens =>
+            ctx.bump(kind=@syntax.TextToken)
+          _ => bump_span_punctuation(ctx)
         }
-      },
-    ),
+      })
+      ctx.bump()
+    }),
   )
   advance_delimiter_cursor_past(
     delimiter_cursor,

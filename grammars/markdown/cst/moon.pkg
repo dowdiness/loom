@@ -10,6 +10,7 @@ import {
   "dowdiness/markdown/internal/line_metrics",
   "dowdiness/markdown/internal/link_syntax",
   "dowdiness/markdown/internal/unicode",
+  "moonbitlang/core/lazy",
 }
 
 import {

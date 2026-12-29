@@ -165,15 +165,18 @@ fn decide_paragraph_continuation(ctx : Ctx) -> LineContinuation? {
 
 ///|
 /// Deciding and applying may both run speculatively and more than once, so they
-/// change only state that the parser's checkpoint covers.
-fn LineContinuation::apply(self : LineContinuation, ctx : Ctx) -> Unit {
+/// change only state that the parser's checkpoint covers. Returns the offset
+/// behind the quote markers, where the line's own text begins.
+fn LineContinuation::apply(self : LineContinuation, ctx : Ctx) -> Int32 {
   consume_newline(ctx)
   if self.0 is Some(quote) {
     guard quote.consume_prefix(ctx) is Some(_) else {
       abort("quote markers changed after lookahead")
     }
   }
+  let text_start = ctx.current_range().start.value
   consume_paragraph_start(ctx, ctx.peek() is Indentation(_))
+  text_start
 }
 
 ///|

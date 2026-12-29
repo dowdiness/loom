@@ -3,7 +3,7 @@
 /// cannot reach past its paragraph.
 fn current_reference_definition_scan(
   ctx : Ctx,
-) -> @link_syntax.ReferenceDefinitionScanOutcome {
+) -> @link_syntax.LinkReferenceDefinitionMatch? {
   ctx.lookahead(fn() {
     let texts : Array[StringView] = []
     let mut paragraph_ends = false
@@ -34,32 +34,14 @@ fn current_link_reference_definition(
 ) -> @link_syntax.LinkReferenceDefinitionMatch? {
   ctx.lookahead(() => {
     consume_line_prefix(ctx, ctx.peek() is Indentation(_))
-    guard ctx.peek() is LeftBracket &&
-      current_reference_definition_scan(ctx)
-      is @link_syntax.ReferenceDefinitionFound(definition) else {
-      return None
-    }
-    Some(definition)
+    guard ctx.peek() is LeftBracket else { return None }
+    current_reference_definition_scan(ctx)
   })
 }
 
 ///|
 fn current_line_is_link_reference_definition(ctx : Ctx) -> Bool {
   current_link_reference_definition(ctx) is Some(_)
-}
-
-///|
-fn current_line_has_invalid_reference_definition_angle_destination(
-  ctx : Ctx,
-) -> Bool {
-  let possible_opener = match ctx.peek() {
-    LeftBracket => true
-    Indentation(_) =>
-      current_token_leading_indent(ctx) <= 3 && ctx.peek_ahead(1) is LeftBracket
-    _ => false
-  }
-  possible_opener &&
-  current_reference_definition_scan(ctx) is InvalidAngleDestinationLiteral
 }
 
 ///|
@@ -119,17 +101,24 @@ fn parse_reference_definitions(ctx : Ctx) -> Bool {
 }
 
 ///|
-/// A malformed angle destination remains an ordinary paragraph, but block
-/// ownership emits its tokens literally so inline recovery cannot reinterpret
-/// the candidate.
-fn parse_invalid_reference_definition_angle_destination_paragraph(
-  ctx : Ctx,
-) -> Unit {
-  let _ = ctx.node(@syntax.ParagraphNode, () => {
-    parse_indexed_inline_angles_in_literal_line(ctx)
-    parse_indexed_inline_container(ctx, () => decide_paragraph_continuation(ctx))
-    if at_line_break(ctx) {
-      ctx.bump(kind=@syntax.NewlineToken)
+/// The labels that the document defines. Definitions are blocks, so only the
+/// containers of blocks are searched.
+fn defined_labels(root : @seam.CstNode) -> Set[String] {
+  let labels : Set[String] = Set([])
+  letrec visit = fn(node : @seam.CstNode) -> Unit {
+    for element in node.elements() {
+      guard element is Node(child) else { continue }
+      match @syntax.SyntaxKind::from_raw(child.kind()) {
+        LinkReferenceDefinitionNode =>
+          if @link_syntax.defined_label(child.text()) is Some(label) {
+            labels.insert(label)
+          }
+        BlockQuoteNode | UnorderedListNode | OrderedListNode | ListItemNode =>
+          visit(child)
+        _ => ()
+      }
     }
-  })
+  }
+  visit(root)
+  labels
 }

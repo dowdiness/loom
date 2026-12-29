@@ -28,7 +28,7 @@ pub fn token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
 }
 
 ///|
-/// A quote, list, emphasis or link opens only where at most this many nodes are
+/// A quote, list, emphasis or image opens only where at most this many nodes are
 /// open, which allows 256 quotes or 128 lists. Parsing, lowering and rendering
 /// all recurse per node; the deepest of them overflows Node's default stack
 /// between 400 and 600 nodes.
@@ -42,4 +42,7 @@ pub let language : @loom.Language[@token.Token, @syntax.SyntaxKind] = @loom.Lang
   parse=parse_root,
   max_depth=MAX_NESTING_DEPTH,
   reuse_threshold=0,
+  definitions=@loom.Definitions(names=defined_labels, may_occur=source => {
+    source.contains("]:")
+  }),
 )

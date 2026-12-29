@@ -217,14 +217,14 @@ test "parse cst: heading forms have distinct marker token kinds" {
 test "syntax kind: all raw kinds are contiguous and round-trip cleanly" {
   let first_node = @syntax.DocumentNode.to_raw().0
   assert_eq(first_node, 25)
-  for raw = 0; raw <= 45; raw = raw + 1 {
+  for raw = 0; raw <= 44; raw = raw + 1 {
     let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
       @seam.RawKind(raw),
     )
     assert_eq(kind.to_raw().0, raw)
     assert_eq(kind.is_token(), raw < first_node)
   }
-  assert_eq(@seam.FromRawKind::from_raw(@seam.RawKind(46)), @syntax.ErrorNode)
+  assert_eq(@seam.FromRawKind::from_raw(@seam.RawKind(45)), @syntax.ErrorNode)
 }
 
 ///|

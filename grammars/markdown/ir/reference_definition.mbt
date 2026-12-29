@@ -40,33 +40,13 @@ fn LinkReferenceDefinitionTable::insert_first(
 }
 
 ///|
-fn normalize_link_reference_label(label : String) -> String {
-  let builder = StringBuilder::StringBuilder()
-  let mut has_content = false
-  let mut pending_space = false
-  for ch in label {
-    match ch {
-      ' ' | '\t' | '\r' | '\n' => if has_content { pending_space = true }
-      _ => {
-        if pending_space {
-          builder.write_char(' ')
-        }
-        builder.write_char(ch)
-        has_content = true
-        pending_space = false
-      }
-    }
-  }
-  @casefold.casefold(builder.to_string())
-}
-
-///|
 fn link_reference_definition_from_node(
   node : @seam.SyntaxNode,
 ) -> LinkReferenceDefinition? {
   let source = node.text()
   guard @link_syntax.classify_link_reference_definition(source)
-    is Some(definition) else {
+    is Some(definition) &&
+    @link_syntax.defined_label(source) is Some(normalized_label) else {
     return None
   }
   let base = node.start()
@@ -81,9 +61,7 @@ fn link_reference_definition_from_node(
     _ => None
   }
   Some({
-    normalized_label: normalize_link_reference_label(
-      source[definition.label_start:definition.label_end].to_owned(),
-    ),
+    normalized_label,
     destination_value: decode_markdown_inline_text(
       source[definition.destination_start:definition.destination_end].to_owned(),
     ),

@@ -225,7 +225,8 @@ pub fn parse_setext_underline_depth(text : StringView) -> Int32? {
 pub fn next_char_offset(source : String, pos : Int32) -> Int32 {
   match source.get_char(pos) {
     Some(ch) => pos + ch.utf16_len()
-    None => pos
+    // Half of a surrogate pair is no character, but it is passed like one.
+    None => (pos + 1).min(source.length())
   }
 }
 

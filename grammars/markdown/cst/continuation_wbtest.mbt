@@ -196,7 +196,7 @@ test "applying a continuation rolls back with lookahead" {
       guard decide_paragraph_continuation(ctx) is Some(line) else {
         abort("expected paragraph continuation")
       }
-      line.apply(ctx)
+      ignore(line.apply(ctx))
     })
     restored = ctx.current_range() == before
   })

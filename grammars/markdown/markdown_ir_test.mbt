@@ -327,11 +327,11 @@ test "markdown ir: literal angle link unescapes split escaped closer" {
       match
         paragraph
         .children()
-        .search_by(child => ir_text_value(child) == Some("foo>")) {
+        .search_by(child => ir_text_value(child) == Some("[link](<foo>)")) {
         Some(index) =>
           inspect(
             origin_source(source, paragraph.children()[index].origin()),
-            content="foo\\>",
+            content="[link](<foo\\>)",
           )
         None => inspect("missing", content="literal angle destination text")
       }
@@ -351,11 +351,11 @@ test "markdown ir: literal link unescapes split escaped backtick" {
       match
         paragraph
         .children()
-        .search_by(child => ir_text_value(child) == Some("`")) {
+        .search_by(child => ir_text_value(child) == Some("[`x](<foo>)")) {
         Some(index) =>
           inspect(
             origin_source(source, paragraph.children()[index].origin()),
-            content="\\`",
+            content="[\\`x](<foo\\>)",
           )
         None => inspect("missing", content="literal escaped backtick text")
       }
@@ -1119,14 +1119,9 @@ test "markdown ir: unclosed link parens keep opener text and orphan raw tokens" 
   match ir.children() {
     [paragraph] =>
       match paragraph.children() {
-        [opener, text, raw_bracket, raw_paren] => {
-          inspect(ir_kind_tag(opener), content="Text")
-          match ir_text_value(opener) {
-            Some(value) => inspect(value, content="[")
-            None => inspect("missing", content="opener text value")
-          }
+        [text, raw_bracket, raw_paren] => {
           match ir_text_value(text) {
-            Some(value) => inspect(value, content="text")
+            Some(value) => inspect(value, content="[text")
             None => inspect("missing", content="text value")
           }
           inspect(ir_kind_tag(raw_bracket), content="Raw")
@@ -1136,7 +1131,7 @@ test "markdown ir: unclosed link parens keep opener text and orphan raw tokens" 
           inspect(origin_source(source, raw_paren.origin()), content="(")
           inspect(raw_paren.diagnostics().length(), content="1")
         }
-        _ => inspect("unexpected", content="opener text raw raw")
+        _ => inspect("unexpected", content="text raw raw")
       }
     _ => inspect("unexpected", content="one paragraph")
   }
@@ -1189,7 +1184,7 @@ test "markdown ir: mdast position export covers literal and raw nodes" {
   inspect(
     @ir.to_mdast_json(ir, source~).stringify(),
     content=(
-      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"[","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":2,"offset":1}}},{"type":"text","value":"text","position":{"start":{"line":1,"column":2,"offset":1},"end":{"line":1,"column":6,"offset":5}}},{"type":"mdastRaw","value":"]","origin":{"start":5,"end":6},"diagnostics":["raw recovered Markdown [5,6]"],"position":{"start":{"line":1,"column":6,"offset":5},"end":{"line":1,"column":7,"offset":6}}},{"type":"mdastRaw","value":"(","origin":{"start":6,"end":7},"diagnostics":["raw recovered Markdown [6,7]"],"position":{"start":{"line":1,"column":7,"offset":6},"end":{"line":1,"column":8,"offset":7}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":8,"offset":7}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":8}}}
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"text","value":"[text","position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":6,"offset":5}}},{"type":"mdastRaw","value":"]","origin":{"start":5,"end":6},"diagnostics":["raw recovered Markdown [5,6]"],"position":{"start":{"line":1,"column":6,"offset":5},"end":{"line":1,"column":7,"offset":6}}},{"type":"mdastRaw","value":"(","origin":{"start":6,"end":7},"diagnostics":["raw recovered Markdown [6,7]"],"position":{"start":{"line":1,"column":7,"offset":6},"end":{"line":1,"column":8,"offset":7}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":8,"offset":7}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":8}}}
     ),
   )
 }
@@ -1319,7 +1314,7 @@ test "markdown ir: adjacent malformed links preserve raw delimiters" {
   assert_malformed_link_raws_preserved("[text](url\n", "](")
   assert_malformed_link_raws_preserved("[text](\nnext\n", "](")
   assert_malformed_link_raws_preserved("[*x](url\n", "](")
-  assert_malformed_link_raws_preserved("\\[prefix [text](\n", "")
+  assert_malformed_link_raws_preserved("\\[prefix [text](\n", "](")
 }
 
 ///|
@@ -2549,12 +2544,11 @@ test "markdown ir: preserve rewrite keeps unresolved bracket text" {
   match ir.children() {
     [paragraph] =>
       match paragraph.children() {
-        [opener, text] => {
-          assert_false(ir_is_recovered(opener))
-          inspect(origin_source(source, opener.origin()), content="[")
-          inspect(origin_source(source, text.origin()), content="unclosed")
+        [text] => {
+          assert_false(ir_is_recovered(text))
+          inspect(origin_source(source, text.origin()), content="[unclosed")
         }
-        _ => inspect("unexpected", content="literal opener plus text")
+        _ => inspect("unexpected", content="one literal text")
       }
     _ => inspect("unexpected", content="one paragraph")
   }
@@ -2570,16 +2564,16 @@ test "markdown ir: local transform replaces unresolved bracket text" {
   match ir.children() {
     [paragraph] =>
       match paragraph.children() {
-        [opener, _] => {
+        [text] => {
           let local_rewrite = @ir.local_transform_rewrite(
             ir,
             source,
-            target_origin=opener.origin(),
+            target_origin=text.origin(),
             replacement_text="world",
           )
-          inspect(local_rewrite, content="worldunclosed\n")
+          inspect(local_rewrite, content="world\n")
         }
-        _ => inspect("unexpected", content="literal opener plus text")
+        _ => inspect("unexpected", content="one literal text")
       }
     _ => inspect("unexpected", content="one paragraph")
   }
@@ -2669,7 +2663,7 @@ test "markdown ir: local transform replaces raw delimiter in malformed link" {
   match ir.children() {
     [paragraph] =>
       match paragraph.children() {
-        [_, _, raw_bracket, _] if ir_is_raw(raw_bracket) => {
+        [_, raw_bracket, _] if ir_is_raw(raw_bracket) => {
           let local_rewrite = @ir.local_transform_rewrite(
             ir,
             source,
@@ -2678,11 +2672,7 @@ test "markdown ir: local transform replaces raw delimiter in malformed link" {
           )
           inspect(local_rewrite, content="[textX(\n")
         }
-        _ =>
-          inspect(
-            "unexpected paragraph children",
-            content="recovered text raw raw",
-          )
+        _ => inspect("unexpected paragraph children", content="text raw raw")
       }
     _ => inspect("unexpected child count", content="one paragraph")
   }
@@ -2698,20 +2688,16 @@ test "markdown ir: local transform replaces literal prefix in malformed link" {
   match ir.children() {
     [paragraph] =>
       match paragraph.children() {
-        [opener, _, _, _] if !ir_is_recovered(opener) => {
+        [text, _, _] if !ir_is_recovered(text) => {
           let local_rewrite = @ir.local_transform_rewrite(
             ir,
             source,
-            target_origin=opener.origin(),
+            target_origin=text.origin(),
             replacement_text="R",
           )
-          inspect(local_rewrite, content="Rtext](\n")
+          inspect(local_rewrite, content="R](\n")
         }
-        _ =>
-          inspect(
-            "unexpected paragraph children",
-            content="recovered text raw raw",
-          )
+        _ => inspect("unexpected paragraph children", content="text raw raw")
       }
     _ => inspect("unexpected child count", content="one paragraph")
   }

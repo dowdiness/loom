@@ -69,27 +69,28 @@ does not add parser-core API surface.
 
 ### Inline container completion
 
-Ordinary inline containers and direct list-item inline content share one private
-raw collector over source-ordered CST elements. Collection owns newline and
-escaped-delimiter state; its policies select structural exclusions and newline
-representation, not separate reference-resolution implementations.
+The parser decides every link. It knows which labels the document defines (see
+the [ADR](../../../docs/decisions/2026-12-29-document-wide-definitions.md)), so a
+`LinkNode` in the CST is always a real link with the extent that CommonMark gives
+it. Lowering only translates it and looks up the target of a reference. Text that
+forms no link has no node of its own.
+
+One private collector turns the source-ordered CST elements of an inline
+container into children. It owns newline and escaped-delimiter state, and it
+joins text that is next to text.
 
 Paragraph lowering first applies source whitespace rules. Blockquote paragraphs
 and list-item block paragraphs request leading trim while their children are
-still raw, rather than trimming an already completed paragraph. Direct list-item
-content also removes task-line-break syntax and filters blank content.
+still raw, rather than trimming an already completed paragraph. With the task-list
+extension, the first paragraph of a list item gives up a leading `[ ]` or `[x]`,
+also where `x` is a defined label and the parser made a link.
 
-One private paragraph completion operation computes content/full origins, runs
-the inline finalizer, and constructs the paragraph. Heading lowering likewise
-normalizes its source whitespace and computes content origins before completion.
-The finalizer either resolves the sequence immediately or records deferred work.
-Its private markers must never count as source content or hide the first text
-node from container whitespace handling.
+One private paragraph completion operation computes content/full origins, joins
+each `!` with the link behind it to an image, and constructs the paragraph.
+Heading lowering likewise normalizes its source whitespace and computes content
+origins before completion.
 
-Definition collection remains document-owned and first-wins. Local unresolved
-plans retain per-label dependencies, relative block-owned origins, and the
-established nested-link/image precedence. Do not force contextual fallback to
-mask direct/local differences. CST shape and public APIs are unchanged.
+Definition collection remains document-owned and first-wins.
 
 ### Quoted list item ownership
 
@@ -267,9 +268,8 @@ fixtures.
   surface spellings, but it must not reorder author content.
 - Diagnostics and genuine recovery are explicit nodes or side records. Target
   adapters must never infer malformed input from missing required semantic
-  fields. Parser-owned reference candidates remain private until reference
-  resolution completes and then appear as ordinary text without recovery
-  diagnostics.
+  fields. Brackets that form no link are ordinary text without recovery
+  diagnostics, except an unfinished `[text](`.
 - Diagnostic attachment is source-aware: an IR origin is owned only by a
   `Primary` label for that document's `SourceId` whose half-open range overlaps
   the origin under the language-local range policy. Foreign-source and

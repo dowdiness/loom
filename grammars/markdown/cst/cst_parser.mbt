@@ -352,10 +352,6 @@ fn execute_root_block_start(ctx : Ctx, action : BlockStartAction) -> Unit {
 ///|
 /// Parse a single block. Dispatches based on the current token.
 fn parse_block(ctx : Ctx) -> Unit {
-  if current_line_has_invalid_reference_definition_angle_destination(ctx) {
-    parse_invalid_reference_definition_angle_destination_paragraph(ctx)
-    return
-  }
   execute_root_block_start(
     ctx,
     decide_root_block_start(observe_root_block_start(ctx)),
