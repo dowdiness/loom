@@ -13,12 +13,12 @@ priv struct CachedDocumentUpdate {
 /// position-independent matches to its direct previous result and never
 /// allocates renderer keys. Callers supply snapshots from any parser
 /// (`@loom.Parser`, `@loom_reactive.Parser`, or `parse_once`).
-pub struct DocumentUpdates {
-  priv updater : @ir.IncrementalUpdater
-  priv domain : Ref[Unit]
-  priv mut next_sequence : Int32
-  priv mut previous_sequence : Int32?
-  priv mut cached : CachedDocumentUpdate?
+struct DocumentUpdates {
+  updater : @ir.IncrementalUpdater
+  domain : Ref[Unit]
+  mut next_sequence : Int32
+  mut previous_sequence : Int32?
+  mut cached : CachedDocumentUpdate?
 }
 
 ///|

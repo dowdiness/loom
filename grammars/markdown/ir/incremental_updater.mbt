@@ -87,9 +87,9 @@ pub extend IncrementalUpdate with Eq::{equal, not_equal}
 ///|
 /// Stateful incremental IR updater that reuses unchanged top-level blocks
 /// across consecutive parser snapshots and reports safe previous-block indices.
-pub struct IncrementalUpdater {
-  priv extensions : Extensions
-  priv mut previous : CachedDocument?
+struct IncrementalUpdater {
+  extensions : Extensions
+  mut previous : CachedDocument?
 }
 
 ///|

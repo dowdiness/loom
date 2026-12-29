@@ -31,10 +31,10 @@ pub fn JsonRole::export_name(self : JsonRole) -> String {
 ///|
 /// A role assigned to a UTF-16 source span.
 #derive(Eq, Debug)
-pub struct JsonRoleSpan {
-  priv role : JsonRole
-  priv start : Int32
-  priv end : Int32
+struct JsonRoleSpan {
+  role : JsonRole
+  start : Int32
+  end : Int32
 }
 
 ///|
@@ -77,10 +77,10 @@ fn JsonRoleSpan::to_export(self : JsonRoleSpan) -> JsonRoleSpanExport {
 /// `start` and `end` are UTF-16 source offsets. `role` is one of the stable
 /// lower-kebab names returned by `JsonRole::export_name`.
 #derive(Eq, Debug)
-pub struct JsonRoleSpanExport {
-  priv start : Int32
-  priv end : Int32
-  priv role : String
+struct JsonRoleSpanExport {
+  start : Int32
+  end : Int32
+  role : String
 }
 
 ///|

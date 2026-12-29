@@ -23,10 +23,10 @@ priv struct InlineAngleDelimiterSnapshot {
 }
 
 ///|
-pub struct InlineAngleDelimiterIndex {
-  priv angle_delimiters : Map[Int32, InlineAngleDelimiterSnapshot]
-  priv single_quote_closers : Map[Int32, Int32]
-  priv double_quote_closers : Map[Int32, Int32]
+struct InlineAngleDelimiterIndex {
+  angle_delimiters : Map[Int32, InlineAngleDelimiterSnapshot]
+  single_quote_closers : Map[Int32, Int32]
+  double_quote_closers : Map[Int32, Int32]
 }
 
 ///|

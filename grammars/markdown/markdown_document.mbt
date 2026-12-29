@@ -25,11 +25,11 @@ pub using @ir {
 ///
 /// The document owns source text, diagnostics, and its complete semantic root.
 /// It does not retain a parser runtime or require one for later reads.
-pub struct Document {
-  priv source_id : @diagnostic.SourceId
-  priv source : String
-  priv diagnostics : @loom.DiagnosticSet
-  priv ir : @ir.Node
+struct Document {
+  source_id : @diagnostic.SourceId
+  source : String
+  diagnostics : @loom.DiagnosticSet
+  ir : @ir.Node
 }
 
 ///|
@@ -145,9 +145,9 @@ pub(all) enum SelectionKind {
 ///|
 /// An opaque source selection retained from one `Document`.
 #valtype
-pub struct Selection {
-  priv document : Document
-  priv origin : @ir.Origin
+struct Selection {
+  document : Document
+  origin : @ir.Origin
 }
 
 ///|

@@ -492,13 +492,13 @@ pub fn build_visibility(
 /// input `syntax` Derived and runtime are unaffected by disposal; when the
 /// input comes from a parser, that parser is not disposed either. Their
 /// longer-term GC reachability belongs to whoever still owns them.
-pub struct CallersPipeline {
-  priv scope : @incr.Scope
-  priv facts_watch : @incr.Watch[
+struct CallersPipeline {
+  scope : @incr.Scope
+  facts_watch : @incr.Watch[
     (Array[Def], Array[Call], Array[(ScopeId, ScopeId)]),
   ]
-  priv callers_watch : @incr.Watch[@hashmap.HashMap[String, Array[Call]]]
-  priv visibility_watch : @incr.Watch[@hashmap.HashMap[(ScopeId, String), Unit]]
+  callers_watch : @incr.Watch[@hashmap.HashMap[String, Array[Call]]]
+  visibility_watch : @incr.Watch[@hashmap.HashMap[(ScopeId, String), Unit]]
 }
 
 ///|

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/moji"
 
 import {
@@ -65,9 +65,7 @@ pub fn AmbiguousWidth::not_equal(Self, Self) -> Bool
 pub fn AmbiguousWidth::to_repr(Self) -> @debug.Repr
 
 #derive(Eq, @debug.Debug)
-pub struct DisplayUnit {
-  // private fields
-}
+type DisplayUnit
 pub fn DisplayUnit::cell_end(Self) -> Int32
 pub fn DisplayUnit::cell_start(Self) -> Int32
 pub fn DisplayUnit::equal(Self, Self) -> Bool

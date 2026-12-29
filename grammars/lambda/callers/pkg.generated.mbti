@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/lambda/callers"
 
 import {
@@ -34,9 +34,7 @@ pub fn Call::to_repr(Self) -> @debug.Repr
 pub fn Call::to_string(Self) -> String
 pub impl Show for Call
 
-pub struct CallersPipeline {
-  // private fields
-}
+type CallersPipeline
 pub fn CallersPipeline::CallersPipeline(@cells.Runtime, @cells.Derived[@seam.SyntaxNode]) -> Self
 pub fn CallersPipeline::callers_of(Self, String) -> Array[Call]
 pub fn CallersPipeline::defs_of(Self, String) -> Array[Def]

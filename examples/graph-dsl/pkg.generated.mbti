@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/graph-dsl"
 
 import {
@@ -42,9 +42,7 @@ pub(all) enum EditVerdict {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct GraphDoc {
-  // private fields
-}
+type GraphDoc
 pub fn GraphDoc::add_connection(Self, target~ : String, source~ : String, param? : String) -> @text_change.ChangeSet raise LoweringError
 pub fn GraphDoc::add_node(Self, name~ : String, kind~ : String) -> @text_change.ChangeSet raise LoweringError
 pub fn GraphDoc::find_node(Self, String) -> GraphNode?
@@ -59,9 +57,7 @@ pub fn GraphDoc::tokens(Self) -> ReadOnlyArray[GraphToken]
 pub fn GraphDoc::tokens_for_role(Self, GraphTokenRole) -> Array[GraphToken]
 
 #derive(Eq, @debug.Debug)
-pub struct GraphNode {
-  // private fields
-}
+type GraphNode
 pub fn GraphNode::binding(Self) -> String
 pub fn GraphNode::binding_token(Self) -> GraphToken
 pub fn GraphNode::constructor_name(Self) -> String
@@ -73,9 +69,7 @@ pub fn GraphNode::params(Self) -> ReadOnlyArray[GraphParam]
 pub fn GraphNode::start(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
-pub struct GraphParam {
-  // private fields
-}
+type GraphParam
 pub fn GraphParam::input_reference(Self) -> String?
 pub fn GraphParam::name(Self) -> String
 pub fn GraphParam::name_token(Self) -> GraphToken
@@ -90,9 +84,7 @@ pub enum GraphState {
 }
 
 #derive(Eq, @debug.Debug)
-pub struct GraphToken {
-  // private fields
-}
+type GraphToken
 pub fn GraphToken::end(Self) -> Int32
 pub fn GraphToken::role(Self) -> GraphTokenRole
 pub fn GraphToken::span(Self) -> SourceSpan
@@ -123,9 +115,7 @@ pub enum GraphValueKind {
 }
 pub impl Show for GraphValueKind
 
-pub struct LiveGraph {
-  // private fields
-}
+type LiveGraph
 pub fn LiveGraph::LiveGraph(String, source_id? : @diagnostic.SourceId) -> Self
 pub fn LiveGraph::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn LiveGraph::apply_if_valid(Self, @text_change.ChangeSet) -> EditVerdict
@@ -145,9 +135,7 @@ pub fn RejectionReason::to_string(Self) -> String
 pub impl Show for RejectionReason
 
 #derive(Eq, @debug.Debug)
-pub struct SourceSpan {
-  // private fields
-}
+type SourceSpan
 pub fn SourceSpan::end(Self) -> Int32
 pub fn SourceSpan::length(Self) -> Int32
 pub fn SourceSpan::start(Self) -> Int32

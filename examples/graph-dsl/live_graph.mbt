@@ -98,9 +98,9 @@ fn build_graph_model(
 }
 
 ///|
-pub struct LiveGraph {
-  priv parser : @loom_reactive.Parser
-  priv graph : @loom_reactive.LastGood[GraphModel, RejectionReason]
+struct LiveGraph {
+  parser : @loom_reactive.Parser
+  graph : @loom_reactive.LastGood[GraphModel, RejectionReason]
 }
 
 ///|

@@ -10,7 +10,7 @@ New to the repository? Start with [`core/loom/README.mbt.md`](core/loom/README.m
 
 ## Quick Start
 
-Use MoonBit `1.0.0-rc1+3c0520448` to match CI. Clone with `--recursive` to fetch submodules, then run `moon` inside a module directory:
+Use MoonBit `1.0.0-rc3+59b6157b9` to match CI. Clone with `--recursive` to fetch submodules, then run `moon` inside a module directory:
 
 ```bash
 git clone --recursive https://github.com/dowdiness/loom.git

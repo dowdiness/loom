@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/json"
 
 import {
@@ -63,18 +63,14 @@ pub(all) enum JsonRole {
 pub fn JsonRole::export_name(Self) -> String
 
 #derive(Eq, @debug.Debug)
-pub struct JsonRoleSpan {
-  // private fields
-}
+type JsonRoleSpan
 pub fn JsonRoleSpan::JsonRoleSpan(role~ : JsonRole, start~ : Int32, end~ : Int32) -> Self
 pub fn JsonRoleSpan::end(Self) -> Int32
 pub fn JsonRoleSpan::role(Self) -> JsonRole
 pub fn JsonRoleSpan::start(Self) -> Int32
 
 #derive(Eq, @debug.Debug)
-pub struct JsonRoleSpanExport {
-  // private fields
-}
+type JsonRoleSpanExport
 pub fn JsonRoleSpanExport::end(Self) -> Int32
 pub fn JsonRoleSpanExport::role(Self) -> String
 pub fn JsonRoleSpanExport::start(Self) -> Int32
