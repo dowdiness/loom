@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-13
 **Status:** Accepted
-**Supersedes:** [2026-08-09-markdown-lexer-session-ownership.md](2026-08-09-markdown-lexer-session-ownership.md)
+**Supersedes:** 2026-08-09-markdown-lexer-session-ownership.md *(in git history)*
 **Issues:** [#972](https://github.com/dowdiness/loom/issues/972)
 
 ## Context

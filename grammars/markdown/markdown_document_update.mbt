@@ -2,9 +2,9 @@
 /// Lightweight evidence that an accepted update may be the direct previous
 /// update used to match a later result.
 #valtype
-pub struct PreviousUpdate {
-  priv domain : Ref[Unit]
-  priv sequence : Int32
+struct PreviousUpdate {
+  domain : Ref[Unit]
+  sequence : Int32
 }
 
 ///|
@@ -25,12 +25,12 @@ pub extend TopLevelBlock with Eq::{equal, not_equal}
 ///|
 /// One canonical Markdown document plus top-level matches computed against the
 /// producer's direct previous result.
-pub struct DocumentUpdate {
-  priv document : Document
-  priv blocks : Array[TopLevelBlock]
-  priv domain : Ref[Unit]
-  priv sequence : Int32
-  priv previous_sequence : Int32?
+struct DocumentUpdate {
+  document : Document
+  blocks : Array[TopLevelBlock]
+  domain : Ref[Unit]
+  sequence : Int32
+  previous_sequence : Int32?
 }
 
 ///|

@@ -171,7 +171,7 @@ Add these only as your use case grows:
 ## Guides
 
 - [Architecture Overview](../../docs/architecture/overview.md) — how the workspace modules fit together
-- [Generic Parser Core](../../docs/architecture/generic-parser.md) — stateful lexers, lookahead, recovery, typed state, and `max_depth`
+- [Generic Parser Core](../../docs/guides/writing-a-grammar.md) — stateful lexers, lookahead, recovery, typed state, and `max_depth`
 - [Parse Pipeline](../../docs/architecture/pipeline.md) — what happens step by step on an edit
-- [Choosing a Parser](../../docs/api/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `@loom_reactive.Parser`
-- [Full API Specification](../../docs/api/loom-api-specification.md) | [`pkg.generated.mbti`](pkg.generated.mbti)
+- [Choosing a Parser](../../docs/guides/choosing-a-parser.md) — `parse_once` vs. `Parser` vs. `@loom_reactive.Parser`
+- [Full API Specification](../../docs/reference/loom-api-specification.md) | [`pkg.generated.mbti`](pkg.generated.mbti)

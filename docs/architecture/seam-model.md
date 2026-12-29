@@ -42,3 +42,11 @@ When lowering a CST into an AST or IR:
 
 - `query_children(kind)` / `query_tokens(kind)` returns an `@seam.ElementQuery` (`expect_one`, `expect_optional`, `expect_many`, `expect_none`) that raises `@seam.CardinalityError` if the CST shape changes unexpectedly.
 - `split_by(separator_kind, include_trivia?)` splits delimited lists into `N + 1` `@seam.ElementGroup` slots around `N` separators, excluding policy trivia by default and preserving empty slots for diagnostics.
+
+## Three-Layer Query API
+
+`SyntaxNode` never panics on well-typed or error-recovery trees:
+
+1. **Total queries** (`start`, `end`, `kind`, `tight_span`, `elements`, `children`, `all_tokens`, `text_len`) always return a valid value.
+2. **Optional queries** (`child_of_kind`, `token_of_kind`, `first_child`, `nth_child`) return `T?` when an expected child may be absent.
+3. **Validated projection queries** (`SyntaxNode::from_cst`, typed `AstView` / `SyntaxView`) enforce kind and cardinality invariants explicitly.

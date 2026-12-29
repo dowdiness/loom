@@ -5,11 +5,11 @@
 /// Designed for direct JS object ownership (GC-managed, zero manual handle
 /// table needed on `--target js`) while keeping hot-path methods (`apply_edits`,
 /// `replace_source`, `export_tree`) free of JSON serialization.
-pub struct JsonEditorSession {
-  priv parser : @loom.Parser
-  priv spec : @seam.TreeExportSpec
-  priv mut snapshot : @loom.ParseSnapshot
-  priv flat_buf : Array[Int32]
+struct JsonEditorSession {
+  parser : @loom.Parser
+  spec : @seam.TreeExportSpec
+  mut snapshot : @loom.ParseSnapshot
+  flat_buf : Array[Int32]
 }
 
 ///|

@@ -64,7 +64,7 @@ test "SyntaxView tracks edits and composes with Derived" {
 
 ### Example: `LastGood`
 
-`candidate` gives the analyzer the new `snapshot`, the previous `last_accepted` model (if any), and `edits` (`Recorded(edits)` across `apply_changes`, or `Lost` after `replace_source` or beyond a `KeepRecent(n)` hard cap). Under the default `EditHistoryLimit::KeepWhileNeeded(recent=256)`, edits since the oldest attached handle's `last_accepted` are retained across invalid stretches and automatically compacted down to `recent` edits once all handles advance. See [Last-Good Semantic Models](../../docs/api/last-good-semantic-attachment.md) for pairing `candidate.edits` with `@projection.IdentityBaseline`.
+`candidate` gives the analyzer the new `snapshot`, the previous `last_accepted` model (if any), and `edits` (`Recorded(edits)` across `apply_changes`, or `Lost` after `replace_source` or beyond a `KeepRecent(n)` hard cap). Under the default `EditHistoryLimit::KeepWhileNeeded(recent=256)`, edits since the oldest attached handle's `last_accepted` are retained across invalid stretches and automatically compacted down to `recent` edits once all handles advance. See [Last-Good Semantic Models](../../docs/guides/last-good-semantic-attachment.md) for pairing `candidate.edits` with `@projection.IdentityBaseline`.
 
 ```mbt check
 ///|
@@ -296,7 +296,7 @@ let word_language : @loom.Language[DocToken, DocKind] = @loom.Language(
 
 ## Further Reading
 
-- [Choosing a Parser](../../docs/api/choosing-a-parser.md) — `parse_once` vs. `@loom.Parser` vs. `@loom_reactive.Parser`
-- [Last-Good Semantic Models](../../docs/api/last-good-semantic-attachment.md) — full `keep_last_good` contract, settlement order, and `EditHistory`
-- [Projection Guide](../../docs/api/projection-guide.md) — CST → IR → semantic model projection and `IdentityBaseline`
+- [Choosing a Parser](../../docs/guides/choosing-a-parser.md) — `parse_once` vs. `@loom.Parser` vs. `@loom_reactive.Parser`
+- [Last-Good Semantic Models](../../docs/guides/last-good-semantic-attachment.md) — full `keep_last_good` contract, settlement order, and `EditHistory`
+- [Projection Guide](../../docs/guides/projection-guide.md) — CST → IR → semantic model projection and `IdentityBaseline`
 - [ADR: Last-Good Model API](../../docs/decisions/2026-12-21-last-good-model-api.md) — design rationale for `keep_last_good`

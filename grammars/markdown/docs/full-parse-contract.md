@@ -70,7 +70,7 @@ moon bench --release --target wasm-gc -p dowdiness/markdown \
 
 Use `performance_residual_benchmark_test.mbt` for the mixed-corpus acceptance
 rows. Record commands, revisions, toolchain, corpus, mean and dispersion in
-`benchmark_history.md` whenever a performance change is accepted.
+the PR description and `bench-baseline.tsv` whenever a performance change is accepted.
 
 ## Correctness boundary
 

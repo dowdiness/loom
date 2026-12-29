@@ -70,7 +70,7 @@ moon test -p dowdiness/lambda -f cst_tree_test.mbt
 
 **Layered parser & reactive pipeline:** `@loom.Parser` owns the incremental parse session (`apply_changes`, `draft_changes`, `replace_source`, `snapshot`) without depending on `dowdiness/incr`. `@loom_reactive.Parser` in `core/reactive/` layers `@cells.Input` / `@cells.Derived` cells (`source`, `syntax_tree`, `diagnostics`, `state`), `Draft` staging with `O(1)` commit promotion, and `keep_last_good` semantic attachment on top.
 
-**CST traversal primitives (`core/seam/cst_traverse.mbt`; see `docs/performance/2026-03-30-cst-traversal-tiers.md`):** closure methods `transform`, `fold`, `transform_fold`, `each`, `iter`, `map`, plus `token_count`. ROADMAP tracks deferred extensions (`#59`, `#60`, `children_iter`). **Do not claim "no CST traversal abstraction exists" — it does.**
+**CST traversal primitives (`core/seam/cst_traverse.mbt`):** closure methods `transform`, `fold`, `transform_fold`, `each`, `iter`, `map`, plus `token_count`. ROADMAP tracks deferred extensions (`#59`, `#60`, `children_iter`). **Do not claim "no CST traversal abstraction exists" — it does.**
 
 **Two-tree model & coordinate-frame purity:** `CstNode` (immutable, 0-relative, position-independent, structurally shareable) + `SyntaxNode` (ephemeral positioned facade). `core/seam` and `core/loom` stay strictly 0-relative; host-document projection lives in `libs/diagnostic` (`TextProjection`, `OffsetProjection`, `Diagnostic::project`).
 
@@ -86,11 +86,13 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
 
 | Type | Location |
 |------|----------|
-| Architecture explanation | `docs/architecture/` |
-| API reference | `docs/api/` |
-| Correctness / testing | `docs/correctness/` |
-| Benchmarks / performance | `docs/performance/` |
-| Plans, investigations, and completed-work logs | GitHub Issues / PRs (not `docs/`) |
+| How-to & usage guides | `docs/guides/` |
+| Public API specification | `docs/reference/` (and package `pkg.generated.mbti`) |
+| Architecture, glossary & correctness | `docs/architecture/` |
+| Benchmarks & performance | `docs/performance/` |
+| Active ADRs | `docs/decisions/` |
+| Grammar-specific deep docs | `grammars/<lang>/` |
+| Plans, investigations & status logs | GitHub Issues / PRs (not `docs/`) |
 | Top-level navigation | `README.md` (≤60 lines) · `ROADMAP.md` (≤450 lines) |
 
 **Three rules:**

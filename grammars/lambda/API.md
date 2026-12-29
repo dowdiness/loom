@@ -221,7 +221,7 @@ for child in syntax.children() {
 
 In Loom 1.0, grammar integration and reactive caching are cleanly split across `core/loom` (`dowdiness/loom`) and `core/reactive` (`dowdiness/loom_reactive`). The retired `LanguageSpec`, `ParserContext`, `new_imperative_parser`, and `new_parser` APIs have been removed.
 
-See [choosing-a-parser.md](choosing-a-parser.md) and [loom-api-specification.md](loom-api-specification.md) for the complete specification.
+See [choosing-a-parser.md](../../docs/guides/choosing-a-parser.md) and [loom-api-specification.md](../../docs/reference/loom-api-specification.md) for the complete specification.
 
 ### `Language[T, K]` and `Lexer[T]`
 

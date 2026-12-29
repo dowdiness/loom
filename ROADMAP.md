@@ -4,7 +4,6 @@
 **Status:** Active — Loom 1.0 core purified; CodeMirror 6 bridge shipped; Coordinate-Frame Purity & Differential Verification in progress
 **Goal:** A reusable, language-agnostic incremental CST parser framework for MoonBit. Any grammar plugs in via `Language[T, K]` and `SyntaxPolicy` and gets lossless CSTs, error recovery, subtree reuse, reactive pipelines, structured diagnostics, and CodeMirror 6 editor export.
 
-> Lambda calculus example roadmap: [grammars/lambda/ROADMAP.md](grammars/lambda/ROADMAP.md)
 
 ---
 
@@ -64,7 +63,6 @@ Strengthen `incremental_parse(history) ≡ full_parse(final)` across multi-step 
 3. **GLR or Earley parsing**: Unambiguous grammars do not need generalized parsing.
 4. **Language Server Protocol (LSP)**: An LSP layer sits on top of the CST and diagnostics; out of scope for this repository.
 5. **Evaluation / type checking**: Downstream consumers build semantic passes over typed `SyntaxNode` views and `core/reactive`.
-6. **Lambda calculus grammar expansion**: Tracked separately in [grammars/lambda/ROADMAP.md](grammars/lambda/ROADMAP.md).
 
 ---
 

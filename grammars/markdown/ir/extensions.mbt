@@ -5,8 +5,8 @@
 /// whether that syntax is promoted beyond CommonMark literal semantics.
 #valtype
 #derive(Eq, @debug.Debug)
-pub struct Extensions {
-  priv task_list : Bool
+struct Extensions {
+  task_list : Bool
 }
 
 ///|

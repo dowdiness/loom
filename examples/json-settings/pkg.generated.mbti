@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/json-settings"
 
 import {
@@ -13,9 +13,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct LiveSettings {
-  // private fields
-}
+type LiveSettings
 pub fn LiveSettings::LiveSettings(String, source_id? : @diagnostic.SourceId) -> Self
 pub fn LiveSettings::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn LiveSettings::replace_source(Self, String) -> Unit
@@ -30,9 +28,7 @@ pub struct Setting {
 pub fn Setting::Setting(id~ : String, key~ : String, value~ : Double) -> Self
 
 #derive(Eq, @debug.Debug)
-pub struct SettingsDoc {
-  // private fields
-}
+type SettingsDoc
 pub fn SettingsDoc::SettingsDoc(ArrayView[Setting]) -> Self
 pub fn SettingsDoc::settings(Self) -> ReadOnlyArray[Setting]
 

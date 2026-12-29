@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "dowdiness/markdown"
 
 import {
@@ -17,9 +17,7 @@ pub fn parse(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extens
 // Errors
 
 // Types and methods
-pub struct Document {
-  // private fields
-}
+type Document
 pub fn Document::canonical_format(Self) -> String raise @ir.CanonicalFormatFailure
 pub fn Document::diagnostics(Self) -> @loom.DiagnosticSet
 pub fn Document::html(Self) -> String
@@ -34,35 +32,25 @@ pub fn Document::source_span(Self, @ir.Node) -> @diagnostic.SourceSpan?
 pub fn Document::to_mdast_json(Self) -> @json.Json
 pub impl @diagnostic.SourceResolver for Document
 
-pub struct DocumentUpdate {
-  // private fields
-}
+type DocumentUpdate
 pub fn DocumentUpdate::as_previous(Self) -> PreviousUpdate
 pub fn DocumentUpdate::document(Self) -> Document
 pub fn DocumentUpdate::top_level_blocks(Self, previous? : PreviousUpdate) -> ArrayView[TopLevelBlock]
 
-pub struct DocumentUpdates {
-  // private fields
-}
+type DocumentUpdates
 pub fn DocumentUpdates::DocumentUpdates(extensions? : @ir.Extensions) -> Self
 pub fn DocumentUpdates::update(Self, @loom.ParseSnapshot) -> DocumentUpdate
 
-pub struct IncrementalParser {
-  // private fields
-}
+type IncrementalParser
 pub fn IncrementalParser::IncrementalParser(String, source_id? : @diagnostic.SourceId, extensions? : @ir.Extensions) -> Self
 pub fn IncrementalParser::apply_changes(Self, @text_change.ChangeSet) -> Unit raise @loom.SourceMismatch
 pub fn IncrementalParser::latest_update(Self) -> DocumentUpdate
 pub fn IncrementalParser::replace_source(Self, String) -> Unit
 pub fn IncrementalParser::snapshot(Self) -> Document
 
-pub struct PreviousUpdate {
-  // private fields
-}
+type PreviousUpdate
 
-pub struct Selection {
-  // private fields
-}
+type Selection
 pub fn Selection::rewrite(Self, String) -> String
 pub fn Selection::span(Self) -> @diagnostic.SourceSpan
 pub fn Selection::text(Self) -> String

@@ -22,7 +22,7 @@ Benchmark gate (`seam/event_bench_wbtest.mbt`): matching-source `push_parser_reu
 
 ## 2026-05-30 #186 update
 
-Seam now exposes backing-source and parser-owned rebase capabilities under explicit unstable names before stabilization: `CstToken::unsafe_backing_source`, `EventBuffer::push_parser_reuse_node_rebased`, and `EventBuffer::push_parser_reuse_node_rebased_unchecked`. The older `CstToken::source` and `push_reuse_node_at*` names are deprecated compatibility aliases. See [ADR: Harden seam Source-Span Token and Parser Reuse APIs](2026-05-30-seam-source-span-api-hardening.md).
+Seam now exposes backing-source and parser-owned rebase capabilities under explicit unstable names before stabilization: `CstToken::unsafe_backing_source`, `EventBuffer::push_parser_reuse_node_rebased`, and `EventBuffer::push_parser_reuse_node_rebased_unchecked`. The older `CstToken::source` and `push_reuse_node_at*` names are deprecated compatibility aliases. See ADR: Harden seam Source-Span Token and Parser Reuse APIs *(in git history)*.
 
 ## The problem
 

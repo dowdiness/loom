@@ -4,10 +4,10 @@
 /// Delegates incremental CST reparsing to `@loom.Parser` and top-level
 /// semantic block reuse to `DocumentUpdates`, exposing both detached
 /// `Document` snapshots and `DocumentUpdate` reuse evidence.
-pub struct IncrementalParser {
-  priv parser : @loom.Parser
-  priv updates : DocumentUpdates
-  priv mut current : DocumentUpdate
+struct IncrementalParser {
+  parser : @loom.Parser
+  updates : DocumentUpdates
+  mut current : DocumentUpdate
 }
 
 ///|

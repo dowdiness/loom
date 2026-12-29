@@ -52,5 +52,5 @@ vendor/    incr
 
 - [Parse Pipeline](pipeline.md) — trace one edit from `ChangeSet` to `ParseSnapshot`
 - [Seam Two-Tree Model](seam-model.md) — green/red tree invariants and edge cases
-- [Generic Parser Core](generic-parser.md) — writing a `Language[T, K]`
-- [Choosing a Parser](../api/choosing-a-parser.md) — `parse_once` vs. `@loom.Parser` vs. `@loom_reactive.Parser`
+- [Generic Parser Core](../guides/writing-a-grammar.md) — writing a `Language[T, K]`
+- [Choosing a Parser](../guides/choosing-a-parser.md) — `parse_once` vs. `@loom.Parser` vs. `@loom_reactive.Parser`

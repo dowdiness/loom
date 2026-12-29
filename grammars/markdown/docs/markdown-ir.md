@@ -762,7 +762,7 @@ M1 is done when the current parser subset proves the contract end to end:
 - preserve-mode, local-transform, and canonical formatter smoke tests are
   visibly different where surface metadata matters;
 - eager/lazy and memoization policy is stated with an initial benchmark
-  (see [ADR 2026-06-16](../decisions/2026-06-16-markdown-ir-performance-policy.md));
+  (see [ADR 2026-06-16](../../../docs/decisions/2026-06-16-markdown-ir-performance-policy.md));
   the benchmark compares `SyntaxNode -> Block` with
   `SyntaxNode -> MarkdownIR -> Block` on a mixed document and concludes that
   MarkdownIR is built lazily on demand without `CstFold` because its absolute

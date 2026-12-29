@@ -45,9 +45,9 @@ pub fn OrderedListDelimiter::text(self : OrderedListDelimiter) -> String {
 
 ///|
 #derive(Eq, Debug)
-pub struct OrderedListMarker {
-  priv start : Int32
-  priv delimiter : OrderedListDelimiter
+struct OrderedListMarker {
+  start : Int32
+  delimiter : OrderedListDelimiter
 }
 
 ///|

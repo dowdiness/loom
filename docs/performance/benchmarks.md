@@ -2,7 +2,7 @@
 
 Performance benchmarks for the incremental parser implementation.
 
-**Last measured:** the baseline's last commit date — `git log -1 --format=%cs -- docs/performance/bench-baseline.tsv`. A weekly CI job ([`.github/workflows/bench.yml`](.github/workflows/bench.yml)) re-runs the benchmarks against that baseline and opens a tracking issue on regression.
+**Last measured:** the baseline's last commit date — `git log -1 --format=%cs -- docs/performance/bench-baseline.tsv`. A weekly CI job ([`.github/workflows/bench.yml`](../../.github/workflows/bench.yml)) re-runs the benchmarks against that baseline and opens a tracking issue on regression.
 
 ## Running Benchmarks
 
@@ -677,7 +677,7 @@ Recommended CI integration:
     moon bench --package parser --release
 ```
 
-Keep historical snapshots in `docs/benchmark_history.md` to compare trends over time.
+Track benchmark regressions with `scripts/bench-check.sh` and `docs/performance/bench-baseline.tsv` (historical markdown logs are preserved in git history).
 
 ## References
 
