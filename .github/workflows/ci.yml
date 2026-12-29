@@ -903,12 +903,19 @@ jobs:
           moon test -p dowdiness/incr/types --deny-warn
 
       - name: Native Markdown CST safety regression
-        if: matrix.name == 'examples-markdown'
+        if: matrix.name == 'grammars-markdown'
         working-directory: grammars/markdown
         run: moon test native_regression_test.mbt --target native --deny-warn
 
+      - name: Markdown nesting limit on the other targets
+        if: matrix.name == 'grammars-markdown'
+        working-directory: grammars/markdown
+        run: |
+          moon test nesting_limit_test.mbt --target native --deny-warn
+          moon test nesting_limit_test.mbt --target js --deny-warn
+
       - name: Native CommonMark audit taxonomy
-        if: matrix.name == 'examples-markdown'
+        if: matrix.name == 'grammars-markdown'
         working-directory: grammars/markdown
         run: moon test src/tools/commonmark_html_audit --target native --deny-warn
 
