@@ -974,22 +974,6 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(
 // --- Structured nodes, backtracking & recovery ---
 
 ///|
-/// Parse a node, or reuse an earlier one matching `kind`, `ctx.state()`,
-/// optional node-local `key`, lookahead span, and `max_depth`.
-///
-/// `key` applies only to this node and is never inherited by child nodes (use
-/// `with_state` for inherited context). On reuse `body` does not run, so an
-/// incremental parse matches a full parse only if:
-///
-/// - Nothing after the node depends on state that `body` writes unless it can
-///   be restored or recomputed from the position after the node (or reported
-///   inside the node).
-/// - Everything `body` reads besides `kind` and tokens read through `ctx` is
-///   determined by `ctx.state()`, `key`, or `ctx.depth_exceeded()`. Do not
-///   depend on untracked parameters, captured variables, or absolute offsets
-///   such as `ctx.current_range()`: a reused node can move.
-
-///|
 priv struct OpenNode[S, N] {
   start_pos : Int32
   start_wraps : Int32
@@ -1147,6 +1131,20 @@ fn[T, K, S, N] SyntaxContext::close_node(
 }
 
 ///|
+/// Parse a node, or reuse an earlier one matching `kind`, `ctx.state()`,
+/// optional node-local `key`, lookahead span, and `max_depth`.
+///
+/// `key` applies only to this node and is never inherited by child nodes (use
+/// `with_state` for inherited context). On reuse `body` does not run, so an
+/// incremental parse matches a full parse only if:
+///
+/// - Nothing after the node depends on state that `body` writes unless it can
+///   be restored or recomputed from the position after the node (or reported
+///   inside the node).
+/// - Everything `body` reads besides `kind` and tokens read through `ctx` is
+///   determined by `ctx.state()`, `key`, or `ctx.depth_exceeded()`. Do not
+///   depend on untracked parameters, captured variables, or absolute offsets
+///   such as `ctx.current_range()`: a reused node can move.
 pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
   self : SyntaxContext[T, K, S, N],
   kind : K,
