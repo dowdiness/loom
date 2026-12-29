@@ -1,10 +1,4 @@
 ///|
-fn is_literal_emphasis_marker_text(text : String) -> Bool {
-  text.length() > 0 &&
-  (text.code_unit_at(0) == '*' || text.code_unit_at(0) == '_')
-}
-
-///|
 /// Cut characters from the edges of a text node, keeping its origin aligned
 /// with the remaining source. Other nodes have no text edge and are unchanged.
 fn Node::cut_text(self : Node, start~ : Int32 = 0, end~ : Int32 = 0) -> Node {
@@ -136,58 +130,6 @@ fn append_inline_text_ir(
 }
 
 ///|
-/// How the previous sibling token constrains the next one.
-priv struct InlineAdjacency {
-  /// The previous text ends in an unpaired backslash, escaping what follows.
-  ends_escaped : Bool
-  /// The previous token was a literal delimiter that merges with what follows.
-  joins_next : Bool
-}
-
-///|
-let not_adjacent : InlineAdjacency = { ends_escaped: false, joins_next: false, }
-
-///|
-fn push_inline_text_token(
-  children : Array[Node],
-  token : @seam.SyntaxToken,
-  previous : InlineAdjacency,
-  can_join~ : Bool = true,
-  push~ : (Node) -> Unit,
-) -> InlineAdjacency {
-  let raw = token.text().to_owned()
-  let origin = origin_from_token(token)
-  let text = @unicode.strip_backslash_escapes(raw)
-  let literal_marker = is_literal_emphasis_marker_text(raw)
-  if can_join && (previous.joins_next || literal_marker) {
-    append_inline_text_ir(children, text, origin)
-  } else {
-    push(Node::text(text, origin))
-  }
-  {
-    ends_escaped: @line_metrics.text_ends_with_odd_backslashes(raw),
-    joins_next: literal_marker,
-  }
-}
-
-///|
-fn push_inline_backtick_token(
-  children : Array[Node],
-  token : @seam.SyntaxToken,
-  previous : InlineAdjacency,
-  push~ : (Node) -> Unit,
-) -> InlineAdjacency {
-  let text = token.text().to_owned()
-  let origin = origin_from_token(token)
-  if previous.ends_escaped {
-    append_escaped_inline_delimiter_ir(children, text, origin)
-  } else {
-    push(Node::text(text, origin))
-  }
-  { ends_escaped: false, joins_next: previous.ends_escaped, }
-}
-
-///|
 /// Remove the part of `text` that lies left of the container's content column.
 fn strip_container_columns(
   source : String,
@@ -287,25 +229,6 @@ fn lower_typed_inline_angle_node(
 }
 
 ///|
-fn lower_inline_text_token(token : @seam.SyntaxToken) -> Node {
-  Node::text(
-    @unicode.strip_backslash_escapes(token.text().to_owned()),
-    origin_from_token(token),
-  )
-}
-
-///|
-/// Context for parser-recovery delimiters that remain literal because their
-/// opener was backslash-escaped. CST recovery stays lossless; this state only
-/// controls the semantic MarkdownIR projection.
-priv enum EscapedInlineRecoveryState {
-  NoEscapedInlineRecovery
-  EscapedBracketRecovery(Int32)
-  AfterEscapedBracketRecovery(Int32)
-  EscapedParenthesisRecovery(Int32)
-}
-
-///|
 /// Immutable inputs shared by one MarkdownIR lowering pass.
 ///
 /// `source` is reconstructed once at the public boundary so nested inline
@@ -344,136 +267,6 @@ fn LoweringContext::raw(
     origin,
     (self.diagnostics_in_origin)(origin),
   )
-}
-
-///|
-fn escaped_inline_recovery_after_text(
-  state : EscapedInlineRecoveryState,
-  source : String,
-  origin : Origin,
-) -> EscapedInlineRecoveryState {
-  let mut next = match state {
-    AfterEscapedBracketRecovery(_) => NoEscapedInlineRecovery
-    _ => state
-  }
-  let mut offset = origin.start
-  while offset < origin.end {
-    match source.get_char(offset) {
-      Some('\n') | Some('\r') => next = NoEscapedInlineRecovery
-      Some('[') if @line_metrics.preceded_by_odd_backslashes(source, offset) =>
-        match next {
-          EscapedBracketRecovery(depth) =>
-            next = EscapedBracketRecovery(depth + 1)
-          EscapedParenthesisRecovery(_) => ()
-          _ => next = EscapedBracketRecovery(1)
-        }
-      _ => ()
-    }
-    offset = offset + 1
-  }
-  next
-}
-
-///|
-fn escaped_inline_recovery_after_inline(
-  state : EscapedInlineRecoveryState,
-) -> EscapedInlineRecoveryState {
-  match state {
-    AfterEscapedBracketRecovery(_) => NoEscapedInlineRecovery
-    _ => state
-  }
-}
-
-///|
-fn escaped_inline_recovery_transition(
-  state : EscapedInlineRecoveryState,
-  text : String,
-  origin : Origin,
-) -> (EscapedInlineRecoveryState, Bool) {
-  match state {
-    EscapedBracketRecovery(depth) if text == "]" =>
-      if depth == 1 {
-        (AfterEscapedBracketRecovery(origin.end), true)
-      } else {
-        (EscapedBracketRecovery(depth - 1), true)
-      }
-    AfterEscapedBracketRecovery(previous_end) if text == "(" &&
-      origin.start == previous_end => (EscapedParenthesisRecovery(1), true)
-    EscapedParenthesisRecovery(depth) if text == "(" =>
-      (EscapedParenthesisRecovery(depth + 1), true)
-    EscapedParenthesisRecovery(depth) if text == ")" =>
-      if depth == 1 {
-        (NoEscapedInlineRecovery, true)
-      } else {
-        (EscapedParenthesisRecovery(depth - 1), true)
-      }
-    _ => (NoEscapedInlineRecovery, false)
-  }
-}
-
-///|
-/// Reclassify only recovery artifacts proven to continue an escaped opener.
-/// Incoming diagnostics win over the contextual literal classification so
-/// callers never lose externally supplied recovery information.
-fn normalize_escaped_inline_recoveries(
-  children : Array[Node],
-  source : String,
-  diagnostics_in_origin : (Origin) -> Array[@diagnostic.Diagnostic],
-) -> Array[Node] {
-  let normalized : Array[Node] = []
-  let mut state = NoEscapedInlineRecovery
-  for child in children {
-    let origin = child.origin()
-    match child.node {
-      Text(value) => {
-        let continues_escaped_parentheses = state
-          is EscapedParenthesisRecovery(_)
-        if continues_escaped_parentheses {
-          append_inline_text_ir(normalized, value, origin)
-        } else {
-          normalized.push(child)
-        }
-        state = escaped_inline_recovery_after_text(state, source, origin)
-      }
-      Raw(value, _) | Recovered(value, _) => {
-        let (next, literal) = escaped_inline_recovery_transition(
-          state, value, origin,
-        )
-        if literal && diagnostics_in_origin(origin).length() == 0 {
-          state = next
-          append_inline_text_ir(normalized, value, origin)
-        } else {
-          state = if literal { NoEscapedInlineRecovery } else { next }
-          normalized.push(child)
-        }
-      }
-      SoftBreak | HardBreak(_) => {
-        state = NoEscapedInlineRecovery
-        normalized.push(child)
-      }
-      _ => {
-        state = escaped_inline_recovery_after_inline(state)
-        normalized.push(child)
-      }
-    }
-  }
-  normalized
-}
-
-///|
-fn finalize_inline_reference_children(
-  children : Array[Node],
-  context : LoweringContext,
-) -> Array[Node] {
-  children
-  |> normalize_escaped_inline_recoveries(
-    context.source,
-    context.diagnostics_in_origin,
-  )
-  |> resolve_shortcut_references(context)
-  |> resolve_emphasis_boundary_shortcuts(context)
-  |> literalize_balanced_raw_parentheses
-  |> resolve_inline_images(context.source)
 }
 
 ///|
@@ -574,282 +367,89 @@ fn contiguous_label_origin(
 }
 
 ///|
-fn lower_literal_link_token(token : @seam.SyntaxToken) -> Node? {
-  let kind = @syntax.SyntaxKind::from_raw(token.kind())
-  let origin = origin_from_token(token)
-  match kind {
-    TextToken => Some(lower_inline_text_token(token))
-    NewlineToken => Some(Node::soft_break(origin))
-    // This helper is used exclusively for the parser-confirmed
-    // LiteralLinkDisposition envelope.  Its recovery tokens spell literal
-    // Markdown, unlike recovery elsewhere in the document.
-    BacktickToken | ErrorToken | ErrorNode =>
-      Some(Node::text(token.text().to_owned(), origin))
-    _ => delimiter_text(kind).map(text => Node::text(text, origin))
-  }
-}
-
-///|
-/// Inspect only an already-lowered inline subtree. The explicit stack keeps
-/// this bounded by the subtree's MarkdownIR nodes without recursive CST or
-/// source traversal.
-fn node_contains_link(node : Node) -> Bool {
-  let pending : Array[Node] = [node]
-  while pending.length() > 0 {
-    let current = pending.pop().unwrap()
-    if current.node is Link(_, _, _, _) {
-      return true
-    }
-    for child in current.children() {
-      pending.push(child)
-    }
-  }
-  false
-}
-
-///|
-/// Hide an outer literal link opener from shortcut-reference resolution by
-/// joining it to its contiguous label prefix so nested-link precedence holds.
-fn hide_nested_link_opener(atoms : Array[Node]) -> Array[Node] {
-  if atoms
-    is [
-      { node: Text("["), origin: opener, },
-      { node: Text(prefix), origin: label, },
-      .. rest,
-    ] &&
-    opener.end == label.start {
-    let joined = Node::text(
-      "[" + prefix,
-      Origin(start=opener.start, end=label.end),
-    )
-    [joined, ..rest]
-  } else {
-    atoms
-  }
-}
-
-///|
-fn lower_literal_link_node_atoms(
-  node : @seam.SyntaxNode,
-  context : LoweringContext,
-) -> Array[Node] {
-  let atoms : Array[Node] = []
-  let mut preceding_text_ends_escaped = false
-  let mut contains_nested_link = false
-  for element in node.elements() {
-    let escaped = preceding_text_ends_escaped
-    preceding_text_ends_escaped = false
-    match element {
-      Token(token) => {
-        let kind = @syntax.SyntaxKind::from_raw(token.kind())
-        if escaped &&
-          (kind is BacktickToken || (kind is TextToken && token.text() == ">")) {
-          // The lexer may split an escaped inline delimiter from the
-          // preceding @syntax.TextToken. Reuse the normal inline recovery path so the
-          // escape is removed while the merged origin still covers both
-          // source tokens.
-          append_escaped_inline_delimiter_ir(
-            atoms,
-            token.text().to_owned(),
-            origin_from_token(token),
-          )
-          continue
-        }
-        if lower_literal_link_token(token) is Some(atom) {
-          atoms.push(atom)
-        }
-        preceding_text_ends_escaped = kind is TextToken &&
-          @line_metrics.text_ends_with_odd_backslashes(token.text())
-      }
-      Node(child) => {
-        let lowered = match @syntax.SyntaxKind::from_raw(child.kind()) {
-          // A nested candidate in a LiteralLinkDisposition envelope is
-          // literal source, but preserve every already-typed non-recovery
-          // atom (notably inline HTML and any nested image/link result).
-          LinkNode =>
-            lower_link_node_atoms(child, context).map(atom => {
-              match atom.node {
-                Raw(value, _) | Recovered(value, _) =>
-                  Node::text(value, atom.origin())
-                _ => atom
-              }
-            })
-          // See lower_literal_link_token: only this literal @syntax.LinkNode fallback
-          // has authority to turn parser recovery into visible text.
-          ErrorNode => [Node::text(child.text(), origin_from_node(child))]
-          _ => [lower_inline_node(child, context)]
-        }
-        contains_nested_link = contains_nested_link ||
-          lowered.any(node_contains_link)
-        atoms.append(lowered)
-      }
-    }
-  }
-  // The parser marks an outer candidate containing an active nested link as a
-  // literal envelope.  Hide only its primary opener from the later shortcut
-  // pass by joining it to the contiguous label prefix; any suffix `[ref]`
-  // remains a separate exact bracket atom and can resolve normally.
-  if contains_nested_link {
-    hide_nested_link_opener(atoms)
-  } else {
-    atoms
-  }
-}
-
-///|
-/// A parser-confirmed LiteralLinkDisposition keeps the label brackets
-/// structural but lowers every suffix token as @syntax.TextToken.  Valid inline and
-/// full/collapsed-reference candidates always retain a structural suffix
-/// opener, so this shape is unambiguous without rereading source text.
-fn is_literal_link_node_envelope(node : @seam.SyntaxNode) -> Bool {
-  let kinds = node
-    .direct_tokens()
-    .map(token => @syntax.SyntaxKind::from_raw(token.kind()))
-    .collect()
-  guard kinds.search(RightBracketToken) is Some(label_closer) else {
-    return false
-  }
-  let suffix = kinds[label_closer + 1:]
-  suffix.contains(TextToken) &&
-  !suffix.contains(LeftParenToken) &&
-  !suffix.contains(LeftBracketToken)
-}
-
-///|
-fn origin_between(start : Int32?, end : Int32?) -> Origin? {
-  if start is Some(start) && end is Some(end) && start <= end {
-    Some(Origin(start~, end~))
-  } else {
-    None
-  }
-}
-
-///|
-fn lower_link_node_atoms(
-  node : @seam.SyntaxNode,
-  context : LoweringContext,
-) -> Array[Node] {
-  if is_literal_link_node_envelope(node) {
-    return lower_literal_link_node_atoms(node, context)
-  }
+/// Lower a link that the parser confirmed. It has a label, then nothing, a
+/// `(target)` or a `[reference]`.
+fn lower_link_node(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
   let elements = node.elements().collect()
   // Any other bracket in the label is text, so these two are the link's own.
-  let label_length = elements
-    .search_by(element => {
+  guard elements.search_by(element => {
       element is Token(token) &&
       token.kind() == @syntax.RightBracketToken.to_raw()
     })
-    .map_or(elements.length(), closer => closer + 1)
-  let display = collect_inline_children(
-    node,
-    context,
-    elements=elements[1:label_length].iter(),
-    skip_kind=RightBracketToken,
+    is Some(closer) &&
+    elements[0] is Token(label_open) &&
+    elements[closer] is Token(label_close) else {
+    return context.recovered(node)
+  }
+  let children = resolve_inline_images(
+    collect_inline_children(
+      node,
+      context,
+      elements=elements[1:closer + 1].iter(),
+      skip_kind=RightBracketToken,
+    ),
+    context.source,
   )
-  let label = match (elements.get(0), elements.get(label_length - 1)) {
-    (Some(Token(opener)), Some(Token(closer))) if closer.kind() ==
-      @syntax.RightBracketToken.to_raw() =>
-      Some(Origin(start=opener.end(), end=closer.start()))
-    _ => None
-  }
-  let mut target_start : Int32? = None
-  let mut target_end : Int32? = None
-  let mut reference_start : Int32? = None
-  let mut reference_end : Int32? = None
-  let mut target_depth = 0
-  let mut in_angle_destination = false
-  for element in elements[label_length:] {
-    guard element is Token(token) else { continue }
-    let origin = origin_from_token(token)
-    let in_target = target_depth > 0
-    match @syntax.SyntaxKind::from_raw(token.kind()) {
-      LeftBracketToken if !in_target => reference_start = Some(origin.end)
-      RightBracketToken if !in_target && reference_start is Some(_) =>
-        reference_end = Some(origin.start)
-      LeftParenToken if !in_target => {
-        target_depth = 1
-        target_start = Some(origin.end)
-        in_angle_destination = false
-      }
-      LeftParenToken if !in_angle_destination => target_depth += 1
-      RightParenToken if in_target && !in_angle_destination => {
-        target_depth -= 1
-        if target_depth == 0 {
-          target_end = Some(origin.start)
-        }
-      }
-      TextToken if in_target => {
-        if target_start == Some(origin.start) && token.text().has_prefix("<") {
-          in_angle_destination = true
-        }
-        if in_angle_destination && token.text().has_suffix(">") {
-          in_angle_destination = false
-        }
-      }
-      _ => ()
+  let label = Origin(start=label_open.end(), end=label_close.start())
+  let label_origin = contiguous_label_origin(children, label.start, label.end)
+  let raw = (start : Int32, end : Int32) => UnquotedText(node, start~, end~)
+  let suffix = elements.get(closer + 1)
+  if suffix is Some(Token(open)) &&
+    open.kind() == @syntax.LeftParenToken.to_raw() {
+    let target = raw(open.start(), node.end())
+    guard @link_syntax.scan_inline_link_target(target.text, 0) is Some(spans) else {
+      return context.recovered(node)
     }
-  }
-  let normalized_display = finalize_inline_reference_children(display, context)
-  let label_origin = label.bind(label => {
-    contiguous_label_origin(normalized_display, label.start, label.end)
-  })
-  if origin_between(target_start, target_end)
-    is Some({ start, .. } as target_origin) {
-    guard parse_inline_link_target(source_slice(context.source, target_origin))
-      is Some(target) else {
-      return lower_literal_link_node_atoms(node, context)
+    let decode = (start : Int32, end : Int32) => {
+      decode_markdown_inline_text(target.text[start:end].to_owned())
     }
-    let link = Node::link_with_metadata(
-      normalized_display,
-      target.destination,
-      target.title,
+    let origin = (start : Int32, end : Int32) => {
+      Origin(start=target.source_offset(start), end=target.source_offset(end))
+    }
+    let title = match (spans.title_start, spans.title_end) {
+      (Some(start), Some(end)) => Some((decode(start, end), origin(start, end)))
+      _ => None
+    }
+    return Node::link_with_metadata(
+      children,
+      decode(spans.destination_start, spans.destination_end),
+      title.map(title => title.0),
       Inline,
       origin_from_node(node),
       label_origin,
       None,
-      Some(
-        Origin(
-          start=start + target.destination_start,
-          end=start + target.destination_end,
-        ),
-      ),
-      if target.title_start is Some(title_start) &&
-        target.title_end is Some(title_end) {
-        Some(Origin(start=start + title_start, end=start + title_end))
-      } else {
-        None
-      },
+      Some(origin(spans.destination_start, spans.destination_end)),
+      title.map(title => title.1),
     )
-    return [link]
   }
-  let reference_label_origin = origin_between(reference_start, reference_end)
-  guard label is Some(label) &&
-    (reference_label_origin is Some(_) || reference_start is None) else {
-    return lower_literal_link_node_atoms(node, context)
+  let reference = match suffix {
+    Some(Token(open)) => Some(Origin(start=open.end(), end=node.end() - 1))
+    _ => None
   }
-  let (lookup_origin, form) : (Origin, LinkReferenceForm) = match
-    reference_label_origin {
+  let (lookup, form) : (Origin, LinkReferenceForm) = match reference {
     None => (label, ShortcutReference)
     Some(reference) if reference.start == reference.end =>
       (label, CollapsedReference)
     Some(reference) => (reference, FullReference)
   }
-  guard lookup_bounded_link_reference_definition(context, lookup_origin)
+  // The parser found this definition before it made the node.
+  guard @link_syntax.reference_label(raw(lookup.start, lookup.end).text).bind(
+      context.reference_definition_lookup,
+    )
     is Some(definition) else {
-    return lower_literal_link_node_atoms(node, context)
+    return context.recovered(node)
   }
-  let link = Node::link_with_metadata(
-    normalized_display,
+  Node::link_with_metadata(
+    children,
     definition.destination_value,
     definition.title_value,
     form,
     origin_from_node(node),
     label_origin,
-    reference_label_origin,
+    reference,
     Some(definition.destination_value_origin),
     definition.title_value_origin,
   )
-  [link]
 }
 
 ///|
@@ -873,29 +473,15 @@ fn emphasis_content_origin_from_boundaries(
 }
 
 ///|
-/// Lower an inline child; a link that falls back to literal text spans several
-/// atoms so later passes can still pair its brackets.
-fn lower_inline_atoms(
-  node : @seam.SyntaxNode,
-  context : LoweringContext,
-) -> Array[Node] {
-  if @syntax.SyntaxKind::from_raw(node.kind()) is LinkNode {
-    lower_link_node_atoms(node, context)
-  } else {
-    [lower_inline_node(node, context)]
-  }
-}
-
-///|
 fn lower_inline_node(
   node : @seam.SyntaxNode,
   context : LoweringContext,
 ) -> Node {
   let origin = origin_from_node(node)
   let emphasis_children = () => {
-    finalize_inline_reference_children(
+    resolve_inline_images(
       collect_inline_children(node, context, skip_kind=EmphasisDelimiterToken),
-      context,
+      context.source,
     )
   }
   match @syntax.SyntaxKind::from_raw(node.kind()) {
@@ -917,8 +503,7 @@ fn lower_inline_node(
     }
     UriAutolinkNode | EmailAutolinkNode | InlineHtmlNode =>
       lower_typed_inline_angle_node(node, context.source)
-    ReferenceLinkOpenerNode => Node::text("[", origin)
-    LinkNode => lower_link_node_atoms(node, context)[0]
+    LinkNode => lower_link_node(node, context)
     ErrorNode => context.recovered(node)
     kind =>
       Node::unsupported("unsupported inline node: " + kind.to_string(), origin)
@@ -959,99 +544,54 @@ fn complete_paragraph(
 ) -> Node {
   let content_origin = span_origin_of_children(children)
   Node::paragraph(
-    finalize_inline_reference_children(children, context),
+    resolve_inline_images(children, context.source),
     origin_from_node(node),
     content_origin,
   )
 }
 
 ///|
-fn task_marker_checked_from_text(text : String) -> Bool? {
-  match text {
-    "x" | "X" => Some(true)
-    " " | "\t" => Some(false)
-    _ => None
-  }
-}
-
-///|
-fn inline_atom_is_blank_text(node : Node) -> Bool {
-  match node.node {
-    Text(value) => !@line_metrics.has_non_blank_inline_content(value)
-    _ => false
-  }
-}
-
-///|
-priv enum TaskPrefixPhase {
-  ExpectOpen
-  ExpectMarker(Int32)
-  ExpectClose(Int32, Bool)
-  ExpectSeparator(Task, Int32)
-  ExpectContent(Task, Int32)
-}
-
-///|
-/// Extract a GFM task marker from pre-reference-resolution inline atoms.
-/// Valid links like `[x](abc)` are already `Link` nodes, while escaped or
-/// entity brackets fail the exact 3-code-unit source span check.
-fn extract_task_prefix_from_inline_children(
+/// Split a GFM task marker off the inline content of a list item: `[ ]` or
+/// `[x]`, then a blank, then something else. The parser reads `[x]` as a link if
+/// the document defines `x`, and the marker still wins.
+fn split_task_marker(
   children : Array[Node],
+  source : String,
 ) -> (Task, Array[Node])? {
-  let mut phase = TaskPrefixPhase::ExpectOpen
-  for idx, atom in children {
-    match phase {
-      ExpectOpen =>
-        if !inline_atom_is_blank_text(atom) {
-          match atom.node {
-            Text("[") | Raw("[", _) => phase = ExpectMarker(atom.origin.start)
-            _ => return None
-          }
-        }
-      ExpectMarker(start) =>
-        match atom.node {
-          Text(value) =>
-            match task_marker_checked_from_text(value) {
-              Some(checked) => phase = ExpectClose(start, checked)
-              None => return None
-            }
-          _ => return None
-        }
-      ExpectClose(start, checked) =>
-        match atom.node {
-          Text("]") | Raw("]", _) if atom.origin.end - start == 3 => {
-            let task = Task(
-              checked~,
-              marker_origin=Origin(start~, end=atom.origin.end),
-            )
-            phase = ExpectSeparator(task, idx + 1)
-          }
-          _ => return None
-        }
-      ExpectSeparator(task, body_start) =>
-        match atom.node {
-          Text("") => ()
-          SoftBreak | HardBreak(TrailingSpaces(_)) =>
-            phase = ExpectContent(task, idx + 1)
-          Text(value) if value.has_prefix(" ") || value.has_prefix("\t") =>
-            if @line_metrics.has_non_blank_inline_content(value) {
-              return Some((task, children[body_start:].to_owned()))
-            } else {
-              phase = ExpectContent(task, idx + 1)
-            }
-          _ => return None
-        }
-      ExpectContent(task, body_start) =>
-        match atom.node {
-          SoftBreak | HardBreak(TrailingSpaces(_)) =>
-            phase = ExpectContent(task, idx + 1)
-          Text(value) if !@line_metrics.has_non_blank_inline_content(value) =>
-            phase = ExpectContent(task, idx + 1)
-          _ => return Some((task, children[body_start:].to_owned()))
-        }
+  let children = trim_container_inline_start(children)
+  guard children.search_by(child => child.node != Text("")) is Some(start) else {
+    return None
+  }
+  let children = children[start:].to_owned()
+  let first = children[0]
+  let start = first.origin.start
+  // Read the source, where an escaped bracket looks different.
+  guard source[start:] is ['[', ' ' | '\t' | 'x' | 'X' as mark, ']', ..] else {
+    return None
+  }
+  let marker_origin = Origin(start~, end=start + 3)
+  let body = match first.node {
+    Text(_) => update_first(children, first => first.cut_text(start=3))
+    Link(_, _, _, _) if first.origin == marker_origin => children[1:].to_owned()
+    _ => return None
+  }
+  guard body.iter().find_first(child => child.node != Text("")) is Some(next) &&
+    (
+      next.node is (SoftBreak | HardBreak(TrailingSpaces(_))) ||
+      (next.node is Text(value) && value is [' ' | '\t', ..])
+    ) else {
+    return None
+  }
+  let is_content = (child : Node) => {
+    match child.node {
+      SoftBreak | HardBreak(TrailingSpaces(_)) => false
+      Text(value) => @line_metrics.has_non_blank_inline_content(value)
+      _ => true
     }
   }
-  None
+  guard body.search_by(is_content) is Some(content) else { return None }
+  let task = Task(checked=mark is ('x' | 'X'), marker_origin~)
+  Some((task, body[content:].to_owned()))
 }
 
 ///|
@@ -1065,7 +605,7 @@ fn lower_paragraph_with_task(
     collect_inline_children(node, context),
   )
   let (children, task) = if extract_task &&
-    extract_task_prefix_from_inline_children(normalized) is Some((task, body)) {
+    split_task_marker(normalized, context.source) is Some((task, body)) {
     (body, Some(task))
   } else {
     (normalized, None)
@@ -1388,7 +928,7 @@ fn lower_node(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
       )
       Node::heading(
         depth,
-        finalize_inline_reference_children(children, context),
+        resolve_inline_images(children, context.source),
         origin,
         span_origin_of_children(children),
       )

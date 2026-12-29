@@ -108,7 +108,10 @@ test "inline analysis source fast path requires contiguous backing" {
     ]
     assert_eq(contiguous_inline_analysis_source(leading_boundary_tokens), None)
     let code = build_code_span_delimiter_index(leading_boundary_tokens)
-    let angles = index_inline_autolinks(leading_boundary_tokens, code)
+    guard index_inline_links(leading_boundary_tokens, code).autolinks
+      is Some(angles) else {
+      fail("expected autolinks")
+    }
     assert_eq(angles.candidates.length(), 1)
     assert_eq(angles.candidates[0].start, content_start)
     assert_eq(angles.candidates[0].end, content_start + 3)

@@ -944,13 +944,11 @@ test "checked canonical source-free corpus is deterministic and bounded" {
     MARKDOWN_CANONICAL_DOCUMENT_EXPANSIONS_PER_CONTAINER >=
     first.max_document_expansions * 2,
   )
-  // Reference opener candidates now finalize as typed Text instead of parser
-  // recovery, so the deterministic corpus transcript changes.
-  assert_eq(first.digest, 348457563)
-  assert_eq(first.transcript.length(), 18437)
-  assert_eq(first.max_container_candidates, 49)
-  assert_eq(first.max_container_expansions, 17)
-  assert_eq(first.max_document_candidates, 17)
-  assert_eq(first.max_document_expansions, 49)
-  assert_eq(first.max_reparses, 17)
+  assert_eq(first.digest, 1375810854)
+  assert_eq(first.transcript.length(), 18317)
+  assert_eq(first.max_container_candidates, 26)
+  assert_eq(first.max_container_expansions, 14)
+  assert_eq(first.max_document_candidates, 14)
+  assert_eq(first.max_document_expansions, 26)
+  assert_eq(first.max_reparses, 14)
 }

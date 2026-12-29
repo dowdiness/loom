@@ -70,7 +70,7 @@ fn consecutive_reference_definition_lookahead_work(
     let outcome = @link_syntax.scan_reference_definition_cursor(cursor)
     inspected = inspected + cursor.inspected
     match outcome {
-      ReferenceDefinitionFound(definition) => {
+      Some(definition) => {
         let definition_end = starts[candidate_start] + definition.end
         while token_index < tokens.length() &&
               starts[token_index] < definition_end {

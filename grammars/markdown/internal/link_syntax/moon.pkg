@@ -1,3 +1,4 @@
 import {
   "dowdiness/markdown/internal/line_metrics",
+  "moonbit-community/casefold",
 }

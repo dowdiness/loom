@@ -1,6 +1,5 @@
 ///|
-// Return raw, source-ordered inline children. Container whitespace and source
-// facts must be settled before adding deferred reference-finalization markers.
+// Return the inline children in source order. Text next to text is one node.
 //
 // `elements` narrows the node to a part of it, such as a link's label.
 // `skip_kind` drops the node's own delimiters.
@@ -12,7 +11,8 @@ fn collect_inline_children(
 ) -> Array[Node] {
   let children : Array[Node] = []
   let mut pending_newline : Origin? = None
-  let mut adjacency = not_adjacent
+  // The text before the current token ends in a backslash that escapes it.
+  let mut escapes_next = false
   fn flush_newline() -> Bool {
     guard pending_newline is Some(origin) else { return false }
     flush_pending_inline_newline(children, origin, context.source)
@@ -29,42 +29,48 @@ fn collect_inline_children(
       },
     )
   }
+  fn push_text(text : String, origin : Origin) -> Unit {
+    if pending_newline is None {
+      append_inline_text_ir(children, text, origin)
+    } else {
+      push(Node::text(text, origin))
+    }
+  }
   for element in elements {
-    let previous = adjacency
-    adjacency = not_adjacent
+    let escaped = escapes_next
+    escapes_next = false
     match element {
       Token(token) =>
         match @syntax.SyntaxKind::from_raw(token.kind()) {
           kind if skip_kind == Some(kind) => ignore(flush_newline())
-          TextToken if previous.ends_escaped && token.text() == ">" =>
+          kind if escaped &&
+            (
+              kind is BacktickToken ||
+              (kind is TextToken && token.text() == ">")
+            ) =>
             append_escaped_inline_delimiter_ir(
               children,
-              ">",
+              token.text().to_owned(),
               origin_from_token(token),
             )
-          TextToken =>
-            adjacency = push_inline_text_token(
-              children,
-              token,
-              previous,
-              can_join=pending_newline is None,
-              push~,
+          TextToken => {
+            let text = token.text().to_owned()
+            push_text(
+              @unicode.strip_backslash_escapes(text),
+              origin_from_token(token),
             )
+            escapes_next = @line_metrics.text_ends_with_odd_backslashes(text)
+          }
           BacktickToken =>
-            adjacency = push_inline_backtick_token(
-              children,
-              token,
-              previous,
-              push~,
-            )
+            push_text(token.text().to_owned(), origin_from_token(token))
           ErrorToken | ErrorNode => push(context.raw(token))
           NewlineToken => pending_newline = Some(origin_from_token(token))
           kind =>
             if delimiter_text(kind) is Some(text) {
-              push(Node::text(text, origin_from_token(token)))
+              push_text(text, origin_from_token(token))
             }
         }
-      Node(child) => lower_inline_atoms(child, context).each(push)
+      Node(child) => push(lower_inline_node(child, context))
     }
   }
   children

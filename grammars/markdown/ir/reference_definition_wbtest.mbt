@@ -359,18 +359,6 @@ test "reference definition: CommonMark 201 invalid angle destination remains dia
 }
 
 ///|
-test "reference definition: malformed angle literal detection stays line-local" {
-  assert_true(
-    @link_syntax.scan_link_reference_definition("[   ]: <bar>(baz)\n")
-    is InvalidAngleDestinationLiteral,
-  )
-  assert_true(
-    @link_syntax.scan_link_reference_definition("[foo]:\n<bar>(baz)\n")
-    is NoReferenceDefinition,
-  )
-}
-
-///|
 test "reference definition: escaped angle and punctuation remain inside angle destinations" {
   let escaped_angle = "[foo]: <bar\\>baz>\n\n[foo]\n"
   let angle_table = collect_link_reference_definitions(
@@ -405,7 +393,7 @@ test "reference definition: malformed angle candidate keeps lazy paragraph conti
         paragraph.kind(),
       )
       assert_eq(kind, @syntax.ParagraphNode)
-      inspect(paragraph.text(), content=source)
+      inspect(paragraph.text(), content="[foo]: <bar>(baz)\ncontinued")
     }
     _ => fail("malformed candidate continuation must remain one paragraph")
   }

@@ -37,11 +37,13 @@ test "deeply nested documents do not overflow the call stack" {
     let (label, source) = case
     let document = @markdown.parse(source)
     assert_eq(document.source(), source)
-    assert_true(
+    // A link cannot hold a link, so links never reach the limit.
+    assert_eq(
       document
       .diagnostics()
       .items()
       .any(d => d.message == "Maximum Markdown nesting depth exceeded"),
+      !(label is ("links" | "reference links")),
       msg=label,
     )
     assert_true(document.html().length() > 0)
@@ -84,32 +86,5 @@ test "256 quotes and 128 lists nest, and the next one is text" {
     let html = @ir.to_html(@ir.from_cst(source_id, cst, source))
     assert_eq(html.split(tag).count(), limit + 1)
     assert_true(html.contains(text), msg=html)
-  }
-}
-
-///|
-fn ir_height(node : @ir.Node) -> Int32 {
-  1 +
-  node
-  .children()
-  .iter()
-  .fold(init=0, (height, child) => height.max(ir_height(child)))
-}
-
-///|
-/// The first link makes the parser leave the brackets behind it unpaired, so
-/// only lowering nests them, and the syntax tree stays flat.
-test "references that lowering pairs do not nest without limit" {
-  let source_id = @diagnostic.SourceId("markdown-nesting-lowering")
-  // Heights include the document, the paragraph and the text.
-  for case in [(10, 13), (63, 66), (64, 66), (3000, 66)] {
-    let (n, height) = case
-    let source = "[][x]" +
-      "[".repeat(n) +
-      "x]" +
-      "][x]".repeat(n - 1) +
-      "\n\n[x]: /u\n"
-    let (cst, _) = @cst.parse(source_id, source)
-    assert_eq(ir_height(@ir.from_cst(source_id, cst, source)), height)
   }
 }

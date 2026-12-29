@@ -18,6 +18,9 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
+- Markdown decides links in the parser, which now knows the defined labels. Brackets pair as in CommonMark near undefined references, raw HTML, code spans and unclosed targets, and a `LinkNode` is always a real link, also for syntax highlighting (#1080). Editing a definition parses again the blocks that use its label.
+- Markdown lowering no longer takes exponential time on nested undefined references (#1143).
+- **Breaking:** `ReferenceLinkOpenerNode` is removed from the Markdown syntax kinds. In MarkdownIR, neighbouring pieces of literal text are one `Text` node, and the canonical formatter writes fewer backslashes.
 - Target MoonBit compiler/core `1.0.0-rc3+59b6157b9` in CI and agent setup.
   Types whose fields were all private are now declared without `pub`, as rc3
   asks. Their fields were never accessible, so callers do not change.

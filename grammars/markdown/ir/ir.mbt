@@ -706,7 +706,6 @@ fn span_origin_of_children(children : Array[Node]) -> Origin? {
 fn delimiter_text(kind : @syntax.SyntaxKind) -> String? {
   match kind {
     @syntax.StarToken => Some("*")
-    @syntax.BacktickToken => Some("`")
     @syntax.LeftBracketToken => Some("[")
     @syntax.RightBracketToken => Some("]")
     @syntax.LeftParenToken => Some("(")
@@ -731,29 +730,6 @@ fn source_slice_between(source : String, start : Int32, end : Int32) -> String {
 ///|
 fn source_slice(source : String, origin : Origin) -> String {
   source_slice_between(source, origin.start, origin.end)
-}
-
-///|
-fn source_slice_equals(
-  source : String,
-  origin : Origin,
-  expected : String,
-) -> Bool {
-  guard origin.start >= 0 &&
-    origin.start <= origin.end &&
-    origin.end <= source.length() else {
-    abort("invalid MarkdownIR origin bounds")
-  }
-  let len = expected.length()
-  if origin.end - origin.start != len {
-    return false
-  }
-  for i = 0; i < len; i = i + 1 {
-    if source.code_unit_at(origin.start + i) != expected.code_unit_at(i) {
-      return false
-    }
-  }
-  true
 }
 
 ///|

@@ -156,7 +156,8 @@ test "incremental: paragraph diagnostic text edit matches full parse" {
     TestEdit(1, "bad".length(), "good".length()),
     new_source,
   )
-  inspect(reuse_count, content="0")
+  // A `)` alone is text without a diagnostic, so the other paragraph is reused.
+  inspect(reuse_count, content="1")
 }
 
 ///|

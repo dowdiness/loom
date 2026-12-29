@@ -10,7 +10,7 @@ pub(all) struct LinkReferenceDefinitionMatch {
 }
 
 ///|
-pub fn skip_reference_spaces(input : String, start : Int32) -> Int32 {
+fn skip_reference_spaces(input : String, start : Int32) -> Int32 {
   let mut cursor = start
   while cursor < input.length() {
     match input.get_char(cursor) {
@@ -34,7 +34,8 @@ fn reference_backslash_escape_end(input : String, start : Int32) -> Int32? {
 }
 
 ///|
-pub fn consume_reference_destination(input : String, start : Int32) -> Int32? {
+/// Read the destination of an inline link; a `)` that nothing opened ends it.
+fn consume_inline_destination(input : String, start : Int32) -> Int32? {
   guard start < input.length() else { return None }
   if input.get_char(start) is Some('<') {
     let mut cursor = start + 1
@@ -70,8 +71,8 @@ pub fn consume_reference_destination(input : String, start : Int32) -> Int32? {
         depth = depth - 1
         cursor = cursor + 1
       }
-      Some(')') => return None
-      Some(' ') | Some('\t') | Some('\r') | Some('\n') | None => break
+      Some(' ') | Some(')') | Some('\t') | Some('\r') | Some('\n') | None =>
+        break
       Some(ch) if ch.to_int() < 0x20 || ch.to_int() == 0x7F => return None
       Some(_) => cursor = @line_metrics.next_char_offset(input, cursor)
     }
@@ -84,7 +85,7 @@ pub fn consume_reference_destination(input : String, start : Int32) -> Int32? {
 }
 
 ///|
-pub fn consume_reference_title(input : String, start : Int32) -> Int32? {
+fn consume_reference_title(input : String, start : Int32) -> Int32? {
   let open = match input.get_char(start) {
     Some('\"') => '\"'
     Some('\'') => '\''
@@ -292,7 +293,7 @@ fn ReferenceDefinitionCursor::consume_label(
 ///|
 fn ReferenceDefinitionCursor::consume_destination(
   self : ReferenceDefinitionCursor,
-) -> (Int32, Int32, Bool)? {
+) -> (Int32, Int32)? {
   let start = self.offset
   guard self.peek() is Some(_) else { return None }
   if self.peek() is Some('<') {
@@ -303,7 +304,7 @@ fn ReferenceDefinitionCursor::consume_destination(
         Some('>') => {
           let value_end = self.offset
           ignore(self.advance())
-          return Some((value_start, value_end, true))
+          return Some((value_start, value_end))
         }
         Some('<') | Some('\r') | Some('\n') | None => return None
         Some('\\') => ignore(self.consume_backslash_escape())
@@ -331,7 +332,7 @@ fn ReferenceDefinitionCursor::consume_destination(
     }
   }
   if self.offset > start && depth == 0 {
-    Some((start, self.offset, false))
+    Some((start, self.offset))
   } else {
     None
   }
@@ -406,16 +407,9 @@ fn reference_definition_match(
 }
 
 ///|
-pub(all) enum ReferenceDefinitionScanOutcome {
-  ReferenceDefinitionFound(LinkReferenceDefinitionMatch)
-  InvalidAngleDestinationLiteral
-  NoReferenceDefinition
-}
-
-///|
 pub fn scan_reference_definition_cursor(
   cursor : ReferenceDefinitionCursor,
-) -> ReferenceDefinitionScanOutcome {
+) -> LinkReferenceDefinitionMatch? {
   // Keep this recognizer monotonic: optional multiline labels and titles move
   // the same cursor forward instead of rebuilding and rescanning a suffix.
   let mut initial_spaces = 0
@@ -423,12 +417,12 @@ pub fn scan_reference_definition_cursor(
     ignore(cursor.advance())
     initial_spaces = initial_spaces + 1
   }
-  guard initial_spaces <= 3 else { return NoReferenceDefinition }
+  guard initial_spaces <= 3 else { return None }
   guard cursor.consume_label()
     is Some((label_start, label_end, label_has_content)) else {
-    return NoReferenceDefinition
+    return None
   }
-  guard cursor.peek() is Some(':') else { return NoReferenceDefinition }
+  guard cursor.peek() is Some(':') else { return None }
   ignore(cursor.advance())
   cursor.skip_spaces()
   let destination_on_next_line = cursor.consume_line_ending()
@@ -436,17 +430,11 @@ pub fn scan_reference_definition_cursor(
     cursor.skip_spaces()
   }
   guard cursor.consume_destination()
-    is Some((destination_start, destination_end, angle_destination)) else {
-    return NoReferenceDefinition
+    is Some((destination_start, destination_end)) else {
+    return None
   }
   let after_destination = cursor.offset
-  if angle_destination && !destination_on_next_line {
-    match cursor.peek() {
-      Some(' ' | '\t' | '\r' | '\n') | None => ()
-      Some(_) => return InvalidAngleDestinationLiteral
-    }
-  }
-  guard label_has_content else { return NoReferenceDefinition }
+  guard label_has_content else { return None }
   cursor.skip_spaces()
   let after_destination_space = cursor.offset
   if after_destination_space > after_destination {
@@ -456,7 +444,7 @@ pub fn scan_reference_definition_cursor(
           Some((title_start, title_end)) =>
             match cursor.finish_line() {
               Some(end) =>
-                return ReferenceDefinitionFound(
+                return Some(
                   reference_definition_match(
                     end,
                     label_start,
@@ -467,9 +455,9 @@ pub fn scan_reference_definition_cursor(
                     Some(title_end),
                   ),
                 )
-              None => return NoReferenceDefinition
+              None => return None
             }
-          None => return NoReferenceDefinition
+          None => return None
         }
       _ => ()
     }
@@ -483,7 +471,7 @@ pub fn scan_reference_definition_cursor(
           Some((title_start, title_end)) =>
             match cursor.finish_line() {
               Some(end) =>
-                ReferenceDefinitionFound(
+                Some(
                   reference_definition_match(
                     end,
                     label_start,
@@ -495,7 +483,7 @@ pub fn scan_reference_definition_cursor(
                   ),
                 )
               None =>
-                ReferenceDefinitionFound(
+                Some(
                   reference_definition_match(
                     definition_end,
                     label_start,
@@ -508,7 +496,7 @@ pub fn scan_reference_definition_cursor(
                 )
             }
           None =>
-            ReferenceDefinitionFound(
+            Some(
               reference_definition_match(
                 definition_end,
                 label_start,
@@ -521,7 +509,7 @@ pub fn scan_reference_definition_cursor(
             )
         }
       _ =>
-        ReferenceDefinitionFound(
+        Some(
           reference_definition_match(
             definition_end,
             label_start,
@@ -534,7 +522,7 @@ pub fn scan_reference_definition_cursor(
         )
     }
   } else if cursor.peek() is None {
-    ReferenceDefinitionFound(
+    Some(
       reference_definition_match(
         cursor.offset,
         label_start,
@@ -546,14 +534,14 @@ pub fn scan_reference_definition_cursor(
       ),
     )
   } else {
-    NoReferenceDefinition
+    None
   }
 }
 
 ///|
-pub fn scan_link_reference_definition(
+pub fn classify_link_reference_definition(
   input : String,
-) -> ReferenceDefinitionScanOutcome {
+) -> LinkReferenceDefinitionMatch? {
   let source = input[:]
   scan_reference_definition_cursor(
     new_reference_definition_cursor(index => {
@@ -567,21 +555,13 @@ pub fn scan_link_reference_definition(
 }
 
 ///|
-pub fn classify_link_reference_definition(
-  input : String,
-) -> LinkReferenceDefinitionMatch? {
-  match scan_link_reference_definition(input) {
-    ReferenceDefinitionFound(definition) => Some(definition)
-    _ => None
-  }
-}
-
-///|
+/// Where the parts of `(destination "title")` lie; `closer` is its last `)`.
 pub(all) struct InlineLinkTargetSpans {
   destination_start : Int32
   destination_end : Int32
   title_start : Int32?
   title_end : Int32?
+  closer : Int32
 }
 
 ///|
@@ -597,53 +577,116 @@ fn skip_inline_link_target_spaces(input : String, start : Int32) -> Int32 {
 }
 
 ///|
-pub fn scan_inline_link_target(input : String) -> InlineLinkTargetSpans? {
-  let destination_start = skip_inline_link_target_spaces(input, 0)
-  if destination_start == input.length() {
+/// Read an inline link target whose `(` is at `opener`.
+pub fn scan_inline_link_target(
+  input : String,
+  opener : Int32,
+) -> InlineLinkTargetSpans? {
+  let start = skip_inline_link_target_spaces(input, opener + 1)
+  if input.get_char(start) is Some(')') {
+    return Some({
+      destination_start: start,
+      destination_end: start,
+      title_start: None,
+      title_end: None,
+      closer: start,
+    })
+  }
+  guard consume_inline_destination(input, start) is Some(end) else {
+    return None
+  }
+  let angle = if input.get_char(start) is Some('<') { 1 } else { 0 }
+  let destination_start = start + angle
+  let destination_end = end - angle
+  let after_spaces = skip_inline_link_target_spaces(input, end)
+  if input.get_char(after_spaces) is Some(')') {
     return Some({
       destination_start,
-      destination_end: destination_start,
+      destination_end,
       title_start: None,
       title_end: None,
+      closer: after_spaces,
     })
   }
-  guard consume_reference_destination(input, destination_start)
-    is Some(after_destination) else {
+  guard after_spaces > end &&
+    consume_reference_title(input, after_spaces) is Some(after_title) else {
     return None
   }
-  let destination_value_start = if input.get_char(destination_start)
-    is Some('<') {
-    destination_start + 1
-  } else {
-    destination_start
-  }
-  let destination_value_end = if input.get_char(destination_start) is Some('<') {
-    after_destination - 1
-  } else {
-    after_destination
-  }
-  let after_destination_space = skip_inline_link_target_spaces(
-    input, after_destination,
-  )
-  if after_destination_space == input.length() {
-    return Some({
-      destination_start: destination_value_start,
-      destination_end: destination_value_end,
-      title_start: None,
-      title_end: None,
-    })
-  }
-  guard after_destination_space > after_destination &&
-    consume_reference_title(input, after_destination_space) is Some(after_title) else {
-    return None
-  }
-  guard skip_inline_link_target_spaces(input, after_title) == input.length() else {
-    return None
-  }
+  let closer = skip_inline_link_target_spaces(input, after_title)
+  guard input.get_char(closer) is Some(')') else { return None }
   Some({
-    destination_start: destination_value_start,
-    destination_end: destination_value_end,
-    title_start: Some(after_destination_space + 1),
+    destination_start,
+    destination_end,
+    title_start: Some(after_spaces + 1),
     title_end: Some(after_title - 1),
+    closer,
+  })
+}
+
+///|
+const REFERENCE_LABEL_MAX_CHARACTERS : Int32 = 999
+
+///|
+/// The `]` of the reference label whose `[` is at `opener`. A label holds no
+/// bracket that is not escaped.
+pub fn scan_reference_label(input : String, opener : Int32) -> Int32? {
+  let mut cursor = opener + 1
+  for _ in 0..<=REFERENCE_LABEL_MAX_CHARACTERS {
+    guard cursor < input.length() else { return None }
+    match input.code_unit_at(cursor) {
+      ']' => return Some(cursor)
+      '[' => return None
+      '\\' if input.get_char(cursor + 1) is Some('[' | ']' | '\\') =>
+        cursor += 2
+      _ => cursor = @line_metrics.next_char_offset(input, cursor)
+    }
+  }
+  None
+}
+
+///|
+/// The form in which labels are compared, or `None` for text that is blank or
+/// too long to be one. CommonMark counts Unicode characters.
+pub fn reference_label(text : String) -> String? {
+  let mut cursor = 0
+  let mut characters = 0
+  while cursor < text.length() {
+    if characters == REFERENCE_LABEL_MAX_CHARACTERS {
+      return None
+    }
+    cursor = match reference_line_ending_end(text, cursor) {
+      Some(after_line_ending) => after_line_ending
+      None => @line_metrics.next_char_offset(text, cursor)
+    }
+    characters += 1
+  }
+  let builder = StringBuilder()
+  let mut has_content = false
+  let mut pending_space = false
+  for ch in text {
+    match ch {
+      ' ' | '\t' | '\r' | '\n' => if has_content { pending_space = true }
+      _ => {
+        if pending_space {
+          builder.write_char(' ')
+        }
+        builder.write_char(ch)
+        has_content = true
+        pending_space = false
+      }
+    }
+  }
+  if has_content {
+    Some(@casefold.casefold(builder.to_string()))
+  } else {
+    None
+  }
+}
+
+///|
+/// The label that a definition's source text defines.
+pub fn defined_label(definition : String) -> String? {
+  classify_link_reference_definition(definition).bind(found => {
+    reference_label(definition[found.label_start:found.label_end].to_owned())
   })
 }

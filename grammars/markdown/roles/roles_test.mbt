@@ -456,7 +456,13 @@ test "markdown roles list item task syntax remains pure CST ListContent" {
     "- [x] foo\n",
   )
   guard markdown_test_observations(roles) ==
-    [(ListMarker, 0, 2), (ListContent, 3, 4), (ListContent, 5, 9)] else {
+    [
+      (ListMarker, 0, 2),
+      (ListContent, 2, 3),
+      (ListContent, 3, 4),
+      (ListContent, 4, 5),
+      (ListContent, 5, 9),
+    ] else {
     fail("expected pure CommonMark CST ListContent spans for task syntax")
   }
 }

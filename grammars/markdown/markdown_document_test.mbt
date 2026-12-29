@@ -398,16 +398,12 @@ test "MarkdownSemanticRead keeps an unresolved bracket as ordinary text" {
   match read.root().children() {
     [paragraph] =>
       match paragraph.children() {
-        [opener, text] => {
-          match opener.view() {
-            Text(value~) => assert_eq(value, "[")
-            _ => fail("expected literal opener text")
-          }
+        [text] => {
           match text.view() {
-            Text(value~) => assert_eq(value, "unclosed")
-            _ => fail("expected literal trailing text")
+            Text(value~) => assert_eq(value, "[unclosed")
+            _ => fail("expected literal text")
           }
-          assert_eq(opener.diagnostics().length(), 0)
+          assert_eq(text.diagnostics().length(), 0)
         }
         _ => fail("expected literal paragraph content")
       }
@@ -815,6 +811,25 @@ test "Setext heading in list continuation keeps reference link looking like task
         }
       _ => fail("expected one list")
     }
+  }
+}
+
+///|
+test "blanks between a list marker and a link do not make a task" {
+  for
+    case in [
+      ("-   [x](/u)", "<a href=\"/u\">x</a>"),
+      ("-  [ ](/u)", "<a href=\"/u\"> </a>"),
+      (
+        "-   [x] done\n\n[x]: /u", "<input type=\"checkbox\" disabled=\"\" checked=\"\" /> done",
+      ),
+    ] {
+    let (source, item) = case
+    let document = @markdown.parse(
+      source,
+      extensions=@ir.Extensions::task_list(),
+    )
+    assert_eq(document.html(), "<ul>\n<li>\{item}</li>\n</ul>\n")
   }
 }
 

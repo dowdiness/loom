@@ -4,21 +4,19 @@ package "dowdiness/markdown/internal/link_syntax"
 // Values
 pub fn classify_link_reference_definition(String) -> LinkReferenceDefinitionMatch?
 
-pub fn consume_reference_destination(String, Int32) -> Int32?
-
-pub fn consume_reference_title(String, Int32) -> Int32?
+pub fn defined_label(String) -> String?
 
 pub fn new_reference_definition_cursor((Int32) -> StringView?) -> ReferenceDefinitionCursor
 
+pub fn reference_label(String) -> String?
+
 pub fn reference_line_ending_end(String, Int32) -> Int32?
 
-pub fn scan_inline_link_target(String) -> InlineLinkTargetSpans?
+pub fn scan_inline_link_target(String, Int32) -> InlineLinkTargetSpans?
 
-pub fn scan_link_reference_definition(String) -> ReferenceDefinitionScanOutcome
+pub fn scan_reference_definition_cursor(ReferenceDefinitionCursor) -> LinkReferenceDefinitionMatch?
 
-pub fn scan_reference_definition_cursor(ReferenceDefinitionCursor) -> ReferenceDefinitionScanOutcome
-
-pub fn skip_reference_spaces(String, Int32) -> Int32
+pub fn scan_reference_label(String, Int32) -> Int32?
 
 // Errors
 
@@ -28,6 +26,7 @@ pub(all) struct InlineLinkTargetSpans {
   destination_end : Int32
   title_start : Int32?
   title_end : Int32?
+  closer : Int32
 }
 
 pub(all) struct LinkReferenceDefinitionMatch {
@@ -48,12 +47,6 @@ pub struct ReferenceDefinitionCursor {
   mut offset : Int32
   mut inspected : Int32
   mut exhausted : Bool
-}
-
-pub(all) enum ReferenceDefinitionScanOutcome {
-  ReferenceDefinitionFound(LinkReferenceDefinitionMatch)
-  InvalidAngleDestinationLiteral
-  NoReferenceDefinition
 }
 
 // Type aliases

@@ -59,7 +59,6 @@ pub(all) enum SyntaxKind {
   UriAutolinkNode
   EmailAutolinkNode
   InlineHtmlNode
-  ReferenceLinkOpenerNode
 }
 pub fn SyntaxKind::equal(Self, Self) -> Bool
 pub fn SyntaxKind::from_raw(@seam.RawKind) -> Self

@@ -511,7 +511,7 @@ test "of overlapping links, code and HTML one wins" {
       ("[a][b][r]*\n\n[r]: /u", "[a]<a href=\"/u\">b</a>*"),
       ("[]([]()[)]()", "<a href=\"%5B%5D()%5B\"></a>]()"),
       // A bracket inside HTML or an autolink cannot open a link.
-      ("[<!--[-->]()", "[<!--[-->]()"),
+      ("[<!--[-->]()", "<a href=\"\"><!--[--></a>"),
       // A link's target hides a backtick, so code starts at the next one.
       ("[](`)`[`]()", "<a href=\"%60\"></a><code>[</code>]()"),
       ("[[](`)`](u)`]", "[<a href=\"%60\"></a><code>](u)</code>]"),
