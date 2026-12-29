@@ -1820,13 +1820,13 @@ fn InlineDecisionIndex::reuse_key(
 ///|
 fn parse_indexed_inline_container_with_decision(
   ctx : Ctx,
-  decide : (Bool) -> TextLineDecision,
+  decide : () -> TextLineDecision,
 ) -> TextLineDecision {
-  if try_parse_plain_inline_container(ctx, () => decide(true)) is Some(stop) {
+  if try_parse_plain_inline_container(ctx, decide) is Some(stop) {
     return stop
   }
   let continue_line = () => {
-    match decide(false) {
+    match decide() {
       Continue(line) => {
         line.apply(ctx)
         true
@@ -1863,7 +1863,7 @@ fn parse_indexed_inline_container_with_decision(
       }
     }
     guard at_line_break(ctx) else { break }
-    match decide(true) {
+    match decide() {
       Continue(line) => line.apply(ctx)
       stop => {
         stop_reason = stop
@@ -1885,7 +1885,7 @@ fn parse_indexed_inline_container(
   decide : () -> LineContinuation?,
 ) -> Unit {
   ignore(
-    parse_indexed_inline_container_with_decision(ctx, _ => {
+    parse_indexed_inline_container_with_decision(ctx, () => {
       match decide() {
         Some(line) => Continue(line)
         None => Stop
@@ -1896,7 +1896,7 @@ fn parse_indexed_inline_container(
 
 ///|
 fn parse_indexed_inline_container_without_continuation(ctx : Ctx) -> Unit {
-  ignore(parse_indexed_inline_container_with_decision(ctx, _ => Stop))
+  ignore(parse_indexed_inline_container_with_decision(ctx, () => Stop))
 }
 
 ///|

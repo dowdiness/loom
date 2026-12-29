@@ -389,16 +389,8 @@ priv enum TextLineDecision {
 }
 
 ///|
-fn decide_text_block_line(
-  ctx : Ctx,
-  consume_setext~ : Bool = false,
-) -> TextLineDecision {
-  let is_setext = if consume_setext {
-    try_consume_setext_underline_prefix(ctx)
-  } else {
-    ctx.lookahead(() => try_consume_setext_underline_prefix(ctx))
-  }
-  if is_setext {
+fn decide_text_block_line(ctx : Ctx) -> TextLineDecision {
+  if ctx.lookahead(() => try_consume_setext_underline_prefix(ctx)) {
     SetextUnderline
   } else {
     match decide_paragraph_continuation(ctx) {
@@ -483,26 +475,17 @@ let text_block_reuse_kinds : FixedArray[@syntax.SyntaxKind] = [
 ]
 
 ///|
-fn parse_text_block_body(
-  ctx : Ctx,
-  prefixed : Bool,
-  consume_trailing_newline~ : Bool = true,
-) -> @syntax.SyntaxKind {
+fn parse_text_block_body(ctx : Ctx, prefixed : Bool) -> @syntax.SyntaxKind {
   consume_paragraph_start(ctx, prefixed)
   match
-    parse_indexed_inline_container_with_decision(ctx, consume_setext => {
-      decide_text_block_line(ctx, consume_setext~)
+    parse_indexed_inline_container_with_decision(ctx, () => {
+      decide_text_block_line(ctx)
     }) {
-    SetextUnderline => {
+    SetextUnderline if try_consume_setext_underline_prefix(ctx) => {
       emit_setext_underline_line(ctx)
       @syntax.HeadingNode
     }
-    _ => {
-      if consume_trailing_newline {
-        consume_newline(ctx)
-      }
-      @syntax.ParagraphNode
-    }
+    _ => @syntax.ParagraphNode
   }
 }
 
@@ -531,7 +514,6 @@ fn parse_paragraph_node(ctx : Ctx, prefixed~ : Bool) -> Unit {
   let _ = ctx.node(@syntax.ParagraphNode, () => {
     consume_paragraph_start(ctx, prefixed)
     parse_indexed_inline_container(ctx, () => decide_paragraph_continuation(ctx))
-    consume_newline(ctx)
   })
 }
 
@@ -1009,7 +991,7 @@ fn parse_list_item_body(
     parse_inline_thematic_break(ctx)
   } else if has_paragraph_content {
     let _ = ctx.node_as(text_block_reuse_kinds[:], () => {
-      parse_text_block_body(ctx, false, consume_trailing_newline=false)
+      parse_text_block_body(ctx, false)
     })
   } else {
     consume_empty_list_item_line(ctx)

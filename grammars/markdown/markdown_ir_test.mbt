@@ -146,7 +146,12 @@ test "markdown ir: CommonMark example 91 preserves block origins" {
         None => inspect("missing", content="first heading content origin")
       }
       inspect(ir_kind_tag(backtick_paragraph), content="Paragraph")
-      inspect(origin_source(source, backtick_paragraph.origin()), content="`\n")
+      inspect(
+        origin_source(source, backtick_paragraph.origin()),
+        content=(
+          #|`
+        ),
+      )
       inspect(ir_kind_tag(html_heading), content="Heading")
       inspect(
         origin_source(source, html_heading.origin()),
@@ -161,7 +166,9 @@ test "markdown ir: CommonMark example 91 preserves block origins" {
       inspect(ir_kind_tag(trailing_paragraph), content="Paragraph")
       inspect(
         origin_source(source, trailing_paragraph.origin()),
-        content="of dashes\"/>\n",
+        content=(
+          #|of dashes"/>
+        ),
       )
     }
     _ => inspect("unexpected child count", content="four example 91 blocks")
@@ -406,7 +413,12 @@ test "markdown ir: child syntax lowering keeps document-relative escape origins"
       )
       inspect(ir_kind_tag(ir), content="Paragraph")
       inspect(ir.origin().start, content="11")
-      inspect(ir.origin().end, content="22")
+      inspect(
+        ir.origin().end,
+        content=(
+          #|21
+        ),
+      )
       match ir.children() {
         [text] => {
           inspect(ir_kind_tag(text), content="Text")
@@ -1297,7 +1309,7 @@ test "markdown ir: mdast position export uses empty list item content range" {
   inspect(
     @ir.to_mdast_json(ir, source~).stringify(),
     content=(
-      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[],"position":{"start":{"line":1,"column":3,"offset":2},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":3}}}
+      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":1,"column":3,"offset":2}}}],"position":{"start":{"line":1,"column":1,"offset":0},"end":{"line":2,"column":1,"offset":3}}}
     ),
   )
 }
@@ -1357,7 +1369,9 @@ test "markdown ir: preserve rewrite keeps source slices" {
       inspect(@ir.preserve_rewrite(heading, source), content="# Title\n")
       inspect(
         @ir.preserve_rewrite(paragraph, source),
-        content="Paragraph text\n",
+        content=(
+          #|Paragraph text
+        ),
       )
     }
     _ => inspect("unexpected child count", content="heading and paragraph")

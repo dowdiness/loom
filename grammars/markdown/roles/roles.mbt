@@ -88,6 +88,7 @@ pub fn export_json(spans : ArrayView[RoleSpan]) -> Json {
 fn role_for_token(
   parent_kind : @syntax.SyntaxKind,
   token_kind : @syntax.SyntaxKind,
+  in_list_item~ : Bool = false,
 ) -> Role? {
   match (parent_kind, token_kind) {
     (
@@ -101,7 +102,8 @@ fn role_for_token(
       @syntax.ListMarkerToken
       | @syntax.OrderedListMarkerToken,
     ) => Some(ListMarker)
-    (@syntax.ListItemNode, @syntax.TextToken) => Some(ListContent)
+    (@syntax.ParagraphNode, @syntax.TextToken) if in_list_item =>
+      Some(ListContent)
     (
       @syntax.FencedCodeBlockNode,
       @syntax.CodeFenceOpenToken
@@ -130,6 +132,7 @@ fn role_span_for_token(
   parent_kind : @syntax.SyntaxKind,
   token : @seam.SyntaxToken,
   error_context : Bool,
+  in_list_item~ : Bool = false,
 ) -> RoleSpan? {
   let start = token.start()
   let end = token.end()
@@ -143,7 +146,7 @@ fn role_span_for_token(
       | @syntax.NewlineToken
       | @syntax.IndentationToken
       | @syntax.EofToken => None
-      _ => role_for_token(parent_kind, token_kind)
+      _ => role_for_token(parent_kind, token_kind, in_list_item~)
     }
   }
   role.map(fn(role) { RoleSpan(role~, start~, end~) })
@@ -277,11 +280,6 @@ fn role_spans_iter_with_error(
 ) -> Iter[RoleSpan] {
   let parent_kind = @syntax.SyntaxKind::from_raw(node.kind())
   let current_error = error_context || parent_kind == @syntax.ErrorNode
-  let effective_parent = if parent_kind == @syntax.ParagraphNode && in_list_item {
-    @syntax.ListItemNode
-  } else {
-    parent_kind
-  }
   let child_in_list_item = parent_kind == @syntax.ListItemNode
   if parent_kind == @syntax.LinkNode {
     link_role_spans_iter(node, current_error)
@@ -297,7 +295,7 @@ fn role_spans_iter_with_error(
             in_list_item=child_in_list_item,
           )
         Token(token) =>
-          role_span_for_token(effective_parent, token, current_error)
+          role_span_for_token(parent_kind, token, current_error, in_list_item~)
           .map(Iter::singleton)
           .unwrap_or(Iter::empty())
       }
