@@ -86,7 +86,7 @@ fn try_consume_list_item_line_prefix(
 ///|
 fn parse_list_item_reference_definitions(ctx : Ctx) -> Unit {
   if parse_reference_definitions(ctx) {
-    parse_list_item_continuation_text(ctx)
+    parse_text_block(ctx)
   }
 }
 
@@ -105,7 +105,7 @@ fn parse_list_item_flow(ctx : Ctx, cache? : QuotedLineCache) -> Unit {
     } else if current_line_is_link_reference_definition(ctx) {
       parse_list_item_reference_definitions(ctx)
     } else if !try_parse_list_item_block(ctx, columns, cache?) {
-      parse_list_item_continuation_text(ctx)
+      parse_text_block(ctx)
     }
   }
 }

@@ -1042,54 +1042,55 @@ fn element_has_non_blank_inline_content(element : @seam.SyntaxElement) -> Bool {
 }
 
 ///|
+priv enum TaskPrefixPhase {
+  ExpectOpen
+  ExpectMarker(Int32)
+  ExpectClose(Int32, Bool)
+  ExpectSeparator(Task, Int32)
+  ExpectContent(Task, Int32)
+}
+
+///|
 fn find_task_prefix_in_paragraph(node : @seam.SyntaxNode) -> (Task, Int32)? {
-  // Stream through leading elements without allocating unless the first
-  // non-blank element is `[`.
   let mut idx = 0
-  let mut open_start : Int32? = None
-  let mut checked : Bool? = None
-  let mut close_end : Int32? = None
-  let mut has_separator = false
-  let mut has_following_content = false
-  let mut body_start = 0
+  let mut phase = TaskPrefixPhase::ExpectOpen
   for element in node.elements() {
-    if open_start is None {
-      if element_is_leading_blank_space(element) {
-        idx += 1
-        continue
+    match phase {
+      ExpectOpen =>
+        if !element_is_leading_blank_space(element) {
+          guard task_open_bracket_start(element) is Some(start) else {
+            return None
+          }
+          phase = ExpectMarker(start)
+        }
+      ExpectMarker(start) => {
+        guard task_marker_checked_from_element(element) is Some(checked) else {
+          return None
+        }
+        phase = ExpectClose(start, checked)
       }
-      guard task_open_bracket_start(element) is Some(start) else { return None }
-      open_start = Some(start)
-    } else if checked is None {
-      guard task_marker_checked_from_element(element) is Some(state) else {
-        return None
+      ExpectClose(start, checked) => {
+        guard task_close_bracket_end(element) is Some(end) else { return None }
+        let task = Task(checked~, marker_origin=Origin(start~, end~))
+        phase = ExpectSeparator(task, idx + 1)
       }
-      checked = Some(state)
-    } else if close_end is None {
-      guard task_close_bracket_end(element) is Some(end) else { return None }
-      close_end = Some(end)
-      body_start = idx + 1
-    } else if !has_separator {
-      guard task_separator_starts_with_whitespace(element) else { return None }
-      has_separator = true
-      if element_has_non_blank_inline_content(element) {
-        has_following_content = true
-        break
+      ExpectSeparator(task, body_start) => {
+        guard task_separator_starts_with_whitespace(element) else {
+          return None
+        }
+        if element_has_non_blank_inline_content(element) {
+          return Some((task, body_start))
+        }
+        phase = ExpectContent(task, body_start)
       }
-    } else if element_has_non_blank_inline_content(element) {
-      has_following_content = true
-      break
+      ExpectContent(task, body_start) =>
+        if element_has_non_blank_inline_content(element) {
+          return Some((task, body_start))
+        }
     }
     idx += 1
   }
-  guard open_start is Some(start) &&
-    checked is Some(checked) &&
-    close_end is Some(end) &&
-    has_separator &&
-    has_following_content else {
-    return None
-  }
-  Some((Task(checked~, marker_origin=Origin(start~, end~)), body_start))
+  None
 }
 
 ///|
