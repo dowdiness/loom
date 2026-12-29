@@ -90,9 +90,8 @@ exposed four structural problems:
   `max_depth=512` caps JSON at 256 nested objects (arrays, HTML, and JSX remain
   at 512).
 - Markdown uses `max_depth=255` (#1093): 256 nested quotes or 128 lists. Beyond
-  it, containers, emphasis and links are plain text with a diagnostic. A
-  declined emphasis or link is one `LiteralTextNode`, because lowering would
-  otherwise pair the brackets in it as reference links and nest without limit.
+  it, containers, emphasis and links are plain text with a diagnostic. Lowering
+  pairs some reference links itself, so it bounds the height of those.
 - Markdown's block-container state is single-sourced into `S = ContainerState`
   (#1089), `CodeBlockNode` is split into `FencedCodeBlockNode` and
   `IndentedCodeBlockNode`, and its remaining node-local keys live in a

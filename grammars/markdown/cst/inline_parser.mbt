@@ -1901,27 +1901,17 @@ fn emit_indexed_span(
 }
 
 ///|
-/// Emit an emphasis or link that may not nest any deeper as one run of text,
-/// along with everything inside it. Its own node keeps lowering from pairing
-/// the brackets in it as reference links.
+/// Emit an emphasis or link that may not nest any deeper as text, along with
+/// everything inside it.
 fn emit_span_as_text(
   ctx : Ctx,
   end : Int32,
   cursor : InlineDelimiterPlanCursor,
   continue_line : () -> Bool,
 ) -> Unit {
-  let start = ctx.current_range().start.value
-  ignore(
-    ctx.node(
-      @syntax.LiteralTextNode,
-      key=cursor.decisions.reuse_key(start, end),
-      () => {
-        emit_indexed_span(ctx, end, continue_line, () => {
-          ctx.bump(kind=@syntax.TextToken)
-        })
-      },
-    ),
-  )
+  emit_indexed_span(ctx, end, continue_line, () => {
+    ctx.bump(kind=@syntax.TextToken)
+  })
   advance_delimiter_cursor_past(cursor, end)
 }
 

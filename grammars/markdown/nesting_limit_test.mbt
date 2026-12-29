@@ -88,23 +88,28 @@ test "256 quotes and 128 lists nest, and the next one is text" {
 }
 
 ///|
-/// The brackets of a declined span must not turn into reference links.
-test "a span past the limit is text throughout" {
-  let source_id = @diagnostic.SourceId("markdown-nesting-literal")
-  for
-    case in [
-      (256, "[x](u)", "[x](u)"),
-      (256, "*[x] `[x]` <a href='[x]'>*", "*[x] `[x]` &lt;a href='[x]'&gt;*"),
-      (256, "*a\n[\nx\n]*", "*a\n[\nx\n]*"),
-      (254, "*b [x](u)*", "<em>b [x](u)</em>"),
-    ] {
-    let (quotes, inline, expected) = case
-    let source = ">".repeat(quotes) + inline + "\n\n[x]: /ref\n"
+fn ir_height(node : @ir.Node) -> Int32 {
+  1 +
+  node
+  .children()
+  .iter()
+  .fold(init=0, (height, child) => height.max(ir_height(child)))
+}
+
+///|
+/// The first link makes the parser leave the brackets behind it unpaired, so
+/// only lowering nests them, and the syntax tree stays flat.
+test "references that lowering pairs do not nest without limit" {
+  let source_id = @diagnostic.SourceId("markdown-nesting-lowering")
+  // Heights include the document, the paragraph and the text.
+  for case in [(10, 13), (63, 66), (64, 66), (3000, 66)] {
+    let (n, height) = case
+    let source = "[][x]" +
+      "[".repeat(n) +
+      "x]" +
+      "][x]".repeat(n - 1) +
+      "\n\n[x]: /u\n"
     let (cst, _) = @cst.parse(source_id, source)
-    let html = @ir.to_html(@ir.from_cst(source_id, cst, source))
-    assert_true(
-      html.contains("<p>\{expected}</p>"),
-      msg=html[quotes * 13:].to_owned(),
-    )
+    assert_eq(ir_height(@ir.from_cst(source_id, cst, source)), height)
   }
 }
