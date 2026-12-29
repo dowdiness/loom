@@ -477,19 +477,6 @@ fn finalize_inline_reference_children(
 }
 
 ///|
-fn lower_direct_inline_node(
-  node : @seam.SyntaxNode,
-  context : LoweringContext,
-) -> Node? {
-  match @syntax.SyntaxKind::from_raw(node.kind()) {
-    LinkReferenceDefinitionNode => None
-    TaskListMarkerNode if context.extensions.has_task_list() => None
-    kind if is_flow_block_kind(kind) => None
-    _ => Some(lower_inline_node(node, context))
-  }
-}
-
-///|
 fn is_flow_block_kind(kind : @syntax.SyntaxKind) -> Bool {
   kind
   is (HeadingNode
@@ -930,7 +917,6 @@ fn lower_inline_node(
     }
     UriAutolinkNode | EmailAutolinkNode | InlineHtmlNode =>
       lower_typed_inline_angle_node(node, context.source)
-    TaskListMarkerNode => Node::text(node.text(), origin)
     ReferenceLinkOpenerNode => Node::text("[", origin)
     LinkNode => lower_link_node_atoms(node, context)[0]
     ErrorNode => context.recovered(node)
@@ -972,16 +958,134 @@ fn complete_paragraph(
   context : LoweringContext,
 ) -> Node {
   let content_origin = span_origin_of_children(children)
-  let origin = if node.kind() == @syntax.ListItemNode.to_raw() {
-    list_item_paragraph_origin(node, content_origin)
-  } else {
-    origin_from_node(node)
-  }
   Node::paragraph(
     finalize_inline_reference_children(children, context),
-    origin,
+    origin_from_node(node),
     content_origin,
   )
+}
+
+///|
+fn task_open_bracket_start(element : @seam.SyntaxElement) -> Int32? {
+  match element {
+    Node(child) if @syntax.SyntaxKind::from_raw(child.kind())
+      is ReferenceLinkOpenerNode &&
+      child.text() == "[" => Some(child.start())
+    Token(token) =>
+      match @syntax.SyntaxKind::from_raw(token.kind()) {
+        LeftBracketToken | TextToken if token.text() == "[" =>
+          Some(token.start())
+        _ => None
+      }
+    _ => None
+  }
+}
+
+///|
+fn task_marker_checked_from_element(element : @seam.SyntaxElement) -> Bool? {
+  guard element is Token(token) &&
+    @syntax.SyntaxKind::from_raw(token.kind()) is TextToken else {
+    return None
+  }
+  match token.text() {
+    "x" | "X" => Some(true)
+    " " | "\t" => Some(false)
+    _ => None
+  }
+}
+
+///|
+fn task_close_bracket_end(element : @seam.SyntaxElement) -> Int32? {
+  guard element is Token(token) else { return None }
+  match @syntax.SyntaxKind::from_raw(token.kind()) {
+    RightBracketToken | ErrorToken | ErrorNode | TextToken if token.text() ==
+      "]" => Some(token.end())
+    _ => None
+  }
+}
+
+///|
+fn task_separator_starts_with_whitespace(element : @seam.SyntaxElement) -> Bool {
+  guard element is Token(token) else { return false }
+  match @syntax.SyntaxKind::from_raw(token.kind()) {
+    NewlineToken | IndentationToken => true
+    TextToken => {
+      let text = token.text()
+      text.has_prefix(" ") || text.has_prefix("\t")
+    }
+    _ => false
+  }
+}
+
+///|
+fn element_is_leading_blank_space(element : @seam.SyntaxElement) -> Bool {
+  guard element is Token(token) else { return false }
+  match @syntax.SyntaxKind::from_raw(token.kind()) {
+    IndentationToken => true
+    TextToken =>
+      !@line_metrics.has_non_blank_inline_content(token.text().to_owned())
+    _ => false
+  }
+}
+
+///|
+fn try_lower_task_paragraph(
+  node : @seam.SyntaxNode,
+  context : LoweringContext,
+) -> (Node, Task)? {
+  let elements = node.elements().to_array()
+  let mut idx = 0
+  while idx < elements.length() && element_is_leading_blank_space(elements[idx]) {
+    idx += 1
+  }
+  guard idx + 3 < elements.length() &&
+    task_open_bracket_start(elements[idx]) is Some(open_start) &&
+    task_marker_checked_from_element(elements[idx + 1]) is Some(checked) &&
+    task_close_bracket_end(elements[idx + 2]) is Some(close_end) &&
+    task_separator_starts_with_whitespace(elements[idx + 3]) else {
+    return None
+  }
+  let after_close = idx + 3
+  let collected = normalize_paragraph_boundary_spaces(
+    collect_inline_children(
+      node,
+      context,
+      elements=elements[after_close:].iter(),
+    ),
+  )
+  let without_leading_break = match collected {
+    [{ node: SoftBreak, .. }, .. rest] => rest.to_owned()
+    _ => collected
+  }
+  let retained = trim_container_inline_start(without_leading_break)
+  guard retained.iter().any(has_non_blank_inline_content) else { return None }
+  let task = Task(
+    checked~,
+    marker_origin=Origin(start=open_start, end=close_end),
+  )
+  Some((complete_paragraph(node, retained, context), task))
+}
+
+///|
+fn lower_paragraph_with_task(
+  node : @seam.SyntaxNode,
+  context : LoweringContext,
+  trim_start~ : Bool = false,
+  extract_task~ : Bool = false,
+) -> (Node, Task?) {
+  if extract_task &&
+    try_lower_task_paragraph(node, context) is Some((para, task)) {
+    return (para, Some(task))
+  }
+  let normalized = normalize_paragraph_boundary_spaces(
+    collect_inline_children(node, context),
+  )
+  let trimmed = if trim_start {
+    trim_container_inline_start(normalized)
+  } else {
+    normalized
+  }
+  (complete_paragraph(node, trimmed, context), None)
 }
 
 ///|
@@ -990,18 +1094,7 @@ fn lower_paragraph(
   context : LoweringContext,
   trim_start~ : Bool = false,
 ) -> Node {
-  let children = normalize_paragraph_boundary_spaces(
-    collect_inline_children(node, context),
-  )
-  complete_paragraph(
-    node,
-    if trim_start {
-      trim_container_inline_start(children)
-    } else {
-      children
-    },
-    context,
-  )
+  lower_paragraph_with_task(node, context, trim_start~).0
 }
 
 ///|
@@ -1049,43 +1142,10 @@ fn ordered_list_marker_from_ir(ir : Node) -> @token.OrderedListMarker? {
 }
 
 ///|
-fn task_from_list_item_node(
-  node : @seam.SyntaxNode,
-  allow_prefixed~ : Bool,
-  extensions : Extensions,
-) -> Task? {
-  guard extensions.has_task_list() else { return None }
-  let task_kind = @syntax.TaskListMarkerNode.to_raw()
-  let marker = match node.child(task_kind) {
-    None if allow_prefixed &&
-      node
-      .children()
-      .find_first(child => {
-        child.kind() != @syntax.LinkReferenceDefinitionNode.to_raw()
-      })
-      is Some(first_block) &&
-      first_block.kind() == @syntax.ParagraphNode.to_raw() =>
-      first_block.child(task_kind)
-    direct => direct
-  }
-  guard marker is Some(marker) else { return None }
-  let checked = match marker.text().trim_start(chars=" ") {
-    ['[', 'x' | 'X', ']'] => true
-    ['[', ' ' | '\t', ']'] => false
-    _ => return None
-  }
-  Some(Task(checked~, marker_origin=origin_from_node(marker)))
-}
-
-///|
-fn list_item_paragraph_origin(
-  node : @seam.SyntaxNode,
-  content_origin : Origin?,
-) -> Origin {
-  match (content_origin, list_item_marker_token(node)) {
-    (Some(origin), _) => origin
-    (None, Some(marker)) => zero_width_origin_at(marker.end())
-    (None, None) => zero_width_origin_at(node.end())
+fn empty_list_item_paragraph_origin(node : @seam.SyntaxNode) -> Origin {
+  match list_item_marker_token(node) {
+    Some(marker) => zero_width_origin_at(marker.end())
+    None => zero_width_origin_at(node.end())
   }
 }
 
@@ -1101,78 +1161,6 @@ fn has_non_blank_inline_content(ir : Node) -> Bool {
     SoftBreak => false
     _ => true
   }
-}
-
-///|
-fn remove_task_marker_line_break(
-  node : @seam.SyntaxNode,
-  children : Array[Node],
-  extensions : Extensions,
-) -> Array[Node] {
-  guard task_from_list_item_node(node, allow_prefixed=false, extensions)
-    is Some(_) else {
-    return children
-  }
-  match children {
-    [{ node: SoftBreak, .. }, .. rest] => rest.to_owned()
-    _ => children
-  }
-}
-
-///|
-fn remove_selected_task_marker(
-  children : Array[Node],
-  task : Task?,
-) -> Array[Node] {
-  guard task is Some({ marker_origin, .. }) else { return children }
-  let mut prefixed = false
-  let retained_children = children.map(child => {
-    guard child.node is Paragraph([first, .. rest], _) &&
-      first.origin() == marker_origin else {
-      return child
-    }
-    prefixed = true
-    guard first.node is Text(_) else { return child }
-    let retained = trim_container_inline_start(rest.to_owned())
-    Node::paragraph(retained, child.origin(), span_origin_of_children(retained))
-  })
-  match retained_children {
-    [{ node: Paragraph([], _), .. }, .. rest] if prefixed => rest.to_owned()
-    _ => retained_children
-  }
-}
-
-///|
-fn lower_list_item_children(
-  node : @seam.SyntaxNode,
-  context : LoweringContext,
-) -> Array[Node] {
-  let collected_inline_children = normalize_paragraph_boundary_spaces(
-    remove_task_marker_line_break(
-      node,
-      collect_inline_children(node, context, direct_list_item=true),
-      context.extensions,
-    ),
-  )
-  let inline_children = trim_container_inline_start(
-    if collected_inline_children.any(has_non_blank_inline_content) {
-      collected_inline_children
-    } else {
-      []
-    },
-  )
-  [
-    complete_paragraph(node, inline_children, context),
-    ..node
-    .children()
-    .filter_map(child => {
-      if @syntax.SyntaxKind::from_raw(child.kind()) is ErrorNode {
-        None
-      } else {
-        lower_flow_child(child, context, trim_paragraph_start=true)
-      }
-    }),
-  ]
 }
 
 ///|
@@ -1478,18 +1466,43 @@ fn lower_node(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
 
 ///|
 fn lower_list_item(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
-  let children = lower_list_item_children(node, context)
-  let own_content_origin = children[0].content_origin()
-  let task = task_from_list_item_node(
-    node,
-    allow_prefixed=children[0].node is Paragraph(inlines, _) &&
-      !inlines.iter().any(has_non_blank_inline_content),
-    context.extensions,
-  )
-  let children = remove_selected_task_marker(children, task)
+  let children : Array[Node] = []
+  let mut task : Task? = None
+  let mut checked_first_block = false
+  for child in node.children() {
+    let kind = @syntax.SyntaxKind::from_raw(child.kind())
+    match kind {
+      LinkReferenceDefinitionNode | ErrorNode => ()
+      ParagraphNode if !checked_first_block => {
+        checked_first_block = true
+        let (paragraph, extracted_task) = lower_paragraph_with_task(
+          child,
+          context,
+          trim_start=true,
+          extract_task=context.extensions.has_task_list(),
+        )
+        task = extracted_task
+        children.push(paragraph)
+      }
+      _ => {
+        if is_flow_block_kind(kind) {
+          checked_first_block = true
+        }
+        if lower_flow_child(child, context, trim_paragraph_start=true)
+          is Some(lowered) {
+          children.push(lowered)
+        }
+      }
+    }
+  }
+  if children.is_empty() {
+    children.push(
+      Node::paragraph([], empty_list_item_paragraph_origin(node), None),
+    )
+  }
   let content_origin = match children {
     [first, ..] => first.content_origin()
-    [] => own_content_origin
+    [] => None
   }
   let origin = origin_from_node(node)
   let spread = list_node_has_structural_blank_line(node)

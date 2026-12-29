@@ -273,9 +273,16 @@ fn link_role_spans_iter(
 fn role_spans_iter_with_error(
   node : @seam.SyntaxNode,
   error_context : Bool,
+  in_list_item~ : Bool = false,
 ) -> Iter[RoleSpan] {
   let parent_kind = @syntax.SyntaxKind::from_raw(node.kind())
   let current_error = error_context || parent_kind == @syntax.ErrorNode
+  let effective_parent = if parent_kind == @syntax.ParagraphNode && in_list_item {
+    @syntax.ListItemNode
+  } else {
+    parent_kind
+  }
+  let child_in_list_item = parent_kind == @syntax.ListItemNode
   if parent_kind == @syntax.LinkNode {
     link_role_spans_iter(node, current_error)
   } else {
@@ -283,9 +290,14 @@ fn role_spans_iter_with_error(
     .elements()
     .flat_map(element => {
       match element {
-        Node(child) => role_spans_iter_with_error(child, current_error)
+        Node(child) =>
+          role_spans_iter_with_error(
+            child,
+            current_error,
+            in_list_item=child_in_list_item,
+          )
         Token(token) =>
-          role_span_for_token(parent_kind, token, current_error)
+          role_span_for_token(effective_parent, token, current_error)
           .map(Iter::singleton)
           .unwrap_or(Iter::empty())
       }

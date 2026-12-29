@@ -217,14 +217,14 @@ test "parse cst: heading forms have distinct marker token kinds" {
 test "syntax kind: all raw kinds are contiguous and round-trip cleanly" {
   let first_node = @syntax.DocumentNode.to_raw().0
   assert_eq(first_node, 25)
-  for raw = 0; raw <= 46; raw = raw + 1 {
+  for raw = 0; raw <= 45; raw = raw + 1 {
     let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
       @seam.RawKind(raw),
     )
     assert_eq(kind.to_raw().0, raw)
     assert_eq(kind.is_token(), raw < first_node)
   }
-  assert_eq(@seam.FromRawKind::from_raw(@seam.RawKind(47)), @syntax.ErrorNode)
+  assert_eq(@seam.FromRawKind::from_raw(@seam.RawKind(46)), @syntax.ErrorNode)
 }
 
 ///|
@@ -798,7 +798,16 @@ test "parse: list-item indented continuation remains paragraph" {
       match list.children().to_array() {
         [item] => {
           inspect(item.text(), content="- item\n      code")
-          inspect(item.children().count(), content="0")
+          match item.children().to_array() {
+            [paragraph] =>
+              inspect(
+                (
+                  @seam.FromRawKind::from_raw(paragraph.kind()) :
+                  @syntax.SyntaxKind),
+                content="ParagraphNode",
+              )
+            _ => inspect(item.children().count(), content="one paragraph")
+          }
         }
         _ => inspect(list.children().count(), content="one list item")
       }
@@ -829,7 +838,7 @@ test "parse: an empty quote after a blank line stays in the list item" {
       @seam.FromRawKind::from_raw(node.kind())
     }
   ]
-  debug_inspect(kinds, content="[BlockQuoteNode, ParagraphNode]")
+  debug_inspect(kinds, content="[ParagraphNode, BlockQuoteNode, ParagraphNode]")
 }
 
 ///|
@@ -1139,7 +1148,11 @@ fn assert_nested_list_cst_shape(
           )
           inspect(item_kind, content="ListItemNode")
           match item.children().to_array() {
-            [nested] => {
+            [paragraph, nested] => {
+              let paragraph_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
+                paragraph.kind(),
+              )
+              inspect(paragraph_kind, content="ParagraphNode")
               let nested_kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(
                 nested.kind(),
               )
@@ -1149,7 +1162,11 @@ fn assert_nested_list_cst_shape(
                 content=nested_item_count.to_string(),
               )
             }
-            _ => inspect(item.children().count(), content="one nested list")
+            _ =>
+              inspect(
+                item.children().count(),
+                content="one paragraph and one nested list",
+              )
           }
         }
         _ => inspect(list.children().count(), content="at least one item")

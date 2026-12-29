@@ -59,7 +59,6 @@ pub(all) enum SyntaxKind {
   UriAutolinkNode
   EmailAutolinkNode
   InlineHtmlNode
-  TaskListMarkerNode
   ReferenceLinkOpenerNode
 }
 pub fn SyntaxKind::equal(Self, Self) -> Bool

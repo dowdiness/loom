@@ -363,14 +363,7 @@ test "MarkdownSemanticRead does not promote a later paragraph task marker" {
           }
           match item.children() {
             [_, later] =>
-              match later.children() {
-                [marker, ..] =>
-                  match marker.view() {
-                    Text(value="[x]") => ()
-                    _ => fail("expected the later marker to remain literal")
-                  }
-                _ => fail("expected later paragraph content")
-              }
+              assert_true(@ir.to_html(later) == "<p>[x] second</p>\n")
             _ => fail("expected two ordinary paragraphs")
           }
         }
@@ -823,4 +816,66 @@ test "Setext heading in list continuation keeps reference link looking like task
       _ => fail("expected one list")
     }
   }
+}
+
+///|
+test "MarkdownSemanticRead resolves shortcut reference [x] when task_list is disabled" {
+  let source = "- [x] foo\n\n[x]: /doc\n"
+  let commonmark = @markdown.parse(
+    source,
+    source_id=@diagnostic.SourceId("markdown-ref-link-task-off"),
+  )
+  assert_eq(
+    @ir.to_html(commonmark.root()),
+    "<ul>\n<li><a href=\"/doc\">x</a> foo</li>\n</ul>\n",
+  )
+  let task_list = @markdown.parse(
+    source,
+    source_id=@diagnostic.SourceId("markdown-ref-link-task-on"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  assert_eq(
+    @ir.to_html(task_list.root()),
+    "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> foo</li>\n</ul>\n",
+  )
+}
+
+///|
+test "MarkdownSemanticRead resolves shortcut reference [x] in later list item paragraph" {
+  let source = "- first\n\n  [x] second\n\n[x]: /doc\n"
+  for extensions in [@ir.Extensions::none(), @ir.Extensions::task_list()] {
+    let document = @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-later-para-ref-link"),
+      extensions~,
+    )
+    assert_eq(
+      @ir.to_html(document.root()),
+      "<ul>\n<li>\n<p>first</p>\n<p><a href=\"/doc\">x</a> second</p>\n</li>\n</ul>\n",
+    )
+  }
+}
+
+///|
+test "MarkdownSemanticRead handles empty-first-line task item and escaped/entity brackets" {
+  let empty_lead = @markdown.parse(
+    "- \n  [x] foo\n",
+    source_id=@diagnostic.SourceId("markdown-empty-lead-task"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  let states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(empty_lead.root(), states)
+  assert_eq(states, [Some(true)])
+  assert_eq(
+    @ir.to_html(empty_lead.root()),
+    "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> foo</li>\n</ul>\n",
+  )
+  let non_tasks = @markdown.parse(
+    "- \\[x] escaped\n- [&#120;] entity\n",
+    source_id=@diagnostic.SourceId("markdown-non-task-brackets"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  let non_task_states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(non_tasks.root(), non_task_states)
+  assert_eq(non_task_states, [None, None])
 }

@@ -235,7 +235,12 @@ fn write_node_html(
     | OrderedListItem(children, spread, _, _, task) => {
       let render_paragraphs = parent_list_spread || spread
       let has_block_content = children.iter().any(list_item_has_block_content)
-      if render_paragraphs && has_block_content {
+      let starts_with_non_paragraph_block = match children {
+        [first, ..] => !child_is_paragraph(first)
+        [] => false
+      }
+      if (render_paragraphs && has_block_content) ||
+        starts_with_non_paragraph_block {
         buf <+ "<li>\n"
       } else {
         buf <+ "<li>"
