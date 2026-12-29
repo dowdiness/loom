@@ -153,7 +153,7 @@ test "from_cardinality builds diagnostic and rejects invalid offsets" {
 }
 
 ///|
-test "DiagnosticSet add, Add operator, Default, join, from_iter, and shift coexist cleanly" {
+test "DiagnosticSet add, Add operator, Default, join, from_iter, and rebase coexist cleanly" {
   let source_id = @diagnostic.SourceId("ops.min")
   let d1 = make_test_diag(source_id, 0, 1, "one")
   let d2 = make_test_diag(source_id, 2, 3, "two", severity=Warning)
@@ -188,15 +188,15 @@ test "DiagnosticSet add, Add operator, Default, join, from_iter, and shift coexi
   assert_eq(errors_only.items()[0].message, "one")
   assert_eq(errors_only.items()[1].message, "three")
 
-  // `shift` rebases offsets and is a no-op for zero shift
+  // `rebase` moves offsets and is a no-op for zero offset
   assert_eq(try! extended.rebase(source_id~, by=0), extended)
-  let shifted = try! extended.rebase(source_id~, by=10)
+  let rebased = try! extended.rebase(source_id~, by=10)
   assert_eq(
-    shifted.items()[0].labels[0].span.range,
+    rebased.items()[0].labels[0].span.range,
     try! @diagnostic.TextRange::from_offsets(10, 11),
   )
   assert_eq(
-    shifted.items()[2].labels[0].span.range,
+    rebased.items()[2].labels[0].span.range,
     try! @diagnostic.TextRange::from_offsets(14, 15),
   )
 }
@@ -358,7 +358,7 @@ test "ProjectedSnapshot::collect composes host syntax, local parse, and lowering
 }
 
 ///|
-test "CstFold memoized path preserves and shifts cached subtree diagnostics with DiagnosticSet::rebase and +" {
+test "CstFold memoized path preserves and rebases cached subtree diagnostics with DiagnosticSet::rebase and +" {
   let source_id = @diagnostic.SourceId("fold.min")
   let folder : @loom.CstFold[(Int32, @loom.DiagnosticSet)] = @loom.CstFold(fn(
     node,
