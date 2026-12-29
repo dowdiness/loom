@@ -11,7 +11,21 @@ import {
 // Values
 pub let default_source_id : @diagnostic.SourceId
 
+pub fn partition_host_changes(@text_change.ChangeSet, Int32, Int32, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> HostEditPlan raise @text_change.ChangeError
+
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror AnchorError {
+  InvalidSliceBounds(start~ : Int32, end~ : Int32, host_length~ : Int32)
+  InvalidUtf16Boundary(offset~ : Int32)
+  HostLengthMismatch(expected~ : Int32, actual~ : Int32)
+  HostSourceMismatch
+  Invalidated
+  Projection(@diagnostic.DiagnosticProjectionError)
+}
+pub fn AnchorError::to_string(Self) -> String
+pub impl Show for AnchorError
+
 pub(all) suberror Backtrack
 
 pub(all) suberror Recover
@@ -29,6 +43,42 @@ pub fn StaleDraft::to_string(Self) -> String
 pub impl Show for StaleDraft
 
 // Types and methods
+pub struct AnchoredDraft {
+  snapshot : ProjectedSnapshot[@diagnostic.OffsetProjection]
+  start : Int32
+  end : Int32
+  host_length : Int32
+  base_host_revision : Int32
+  // private fields
+}
+pub fn AnchoredDraft::commit(Self) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise StaleDraft
+pub fn AnchoredDraft::ensure_fresh(Self) -> Unit raise StaleDraft
+pub impl @diagnostic.SourceResolver for AnchoredDraft
+
+type AnchoredParser
+pub fn[T, K] AnchoredParser::AnchoredParser(String, Language[T, K], start~ : Int32, end~ : Int32, host_source_id? : @diagnostic.SourceId, local_source_id? : @diagnostic.SourceId) -> Self raise AnchorError
+pub fn AnchoredParser::apply_host_changes(Self, @text_change.ChangeSet, String, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> HostEditOutcome[ProjectedSnapshot[@diagnostic.OffsetProjection]] raise AnchorError
+pub fn AnchoredParser::draft_host_changes(Self, @text_change.ChangeSet, String, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> HostEditOutcome[AnchoredDraft] raise AnchorError
+pub fn AnchoredParser::end(Self) -> Int32
+pub fn AnchoredParser::host_length(Self) -> Int32
+pub fn AnchoredParser::host_revision(Self) -> Int32
+pub fn AnchoredParser::host_source_id(Self) -> @diagnostic.SourceId
+pub fn AnchoredParser::is_invalidated(Self) -> Bool
+pub fn AnchoredParser::projection(Self) -> @diagnostic.OffsetProjection
+pub fn AnchoredParser::reanchor(Self, String, start~ : Int32, end~ : Int32) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise AnchorError
+pub fn AnchoredParser::snapshot(Self, String) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise AnchorError
+pub fn AnchoredParser::start(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum BoundaryEvent {
+  StraddledStart(edit_start~ : Int32, edit_end~ : Int32)
+  StraddledEnd(edit_start~ : Int32, edit_end~ : Int32)
+  StraddledBoth(edit_start~ : Int32, edit_end~ : Int32)
+  TouchedStart(edit_start~ : Int32, edit_end~ : Int32)
+  TouchedEnd(edit_start~ : Int32, edit_end~ : Int32)
+  AlreadyInvalidated
+}
+
 type CompletedMarker
 
 type CstFold[Ast]
@@ -39,12 +89,14 @@ pub fn[Ast] CstFold::stats(Self[Ast]) -> FoldStats
 #derive(Eq, @debug.Debug)
 type DiagnosticSet
 pub fn DiagnosticSet::DiagnosticSet(ArrayView[@diagnostic.Diagnostic]) -> Self
+pub fn DiagnosticSet::concat(Self, Self) -> Self
 pub fn DiagnosticSet::empty() -> Self
 pub fn DiagnosticSet::format(Self, line_index? : @diagnostic.LineIndex) -> Array[String]
 pub fn DiagnosticSet::is_empty(Self) -> Bool
 pub fn DiagnosticSet::items(Self) -> ReadOnlyArray[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::iter(Self) -> Iter[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::length(Self) -> Int32
+pub fn[P : @diagnostic.TextProjection] DiagnosticSet::project(Self, local_source~ : @diagnostic.SourceId, projection~ : P) -> Self raise @diagnostic.DiagnosticProjectionError
 pub fn DiagnosticSet::remap_labels(Self, source_id~ : @diagnostic.SourceId, through~ : @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> Self raise @text_change.ChangeError
 pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(Self, R, display? : &@diagnostic.TextDisplay) -> String raise @diagnostic.DiagnosticRenderError
 
@@ -67,9 +119,26 @@ pub struct FoldStats {
   recomputed : Int32
 }
 
+#derive(Eq, @debug.Debug)
+pub(all) enum HostEditOutcome[T] {
+  Unchanged(T)
+  Shifted(T)
+  Reparsed(T)
+  BoundaryInvalidated(BoundaryEvent)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum HostEditPlan {
+  Unchanged
+  Shifted(new_start~ : Int32, new_end~ : Int32)
+  Interior(new_start~ : Int32, new_end~ : Int32, local_changes~ : @text_change.ChangeSet)
+  BoundaryInvalidated(BoundaryEvent)
+}
+
 type Language[T, K]
 pub fn[T, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], token_kind~ : (T) -> K, parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
 pub fn[T, K] Language::parse_once(Self[T, K], String, source_id? : @diagnostic.SourceId) -> ParseSnapshot
+pub fn[T, K] Language::parse_slice(Self[T, K], String, start~ : Int32, end~ : Int32, host_source_id? : @diagnostic.SourceId, local_source_id? : @diagnostic.SourceId) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise AnchorError
 pub fn[T, K] Language::policy(Self[T, K]) -> @seam.SyntaxPolicy
 pub fn[T, K : SyntaxKinds, S, N] Language::stateful(lexer~ : Lexer[T], token_kind~ : (T) -> K, initial_state~ : S, parse~ : (SyntaxContext[T, K, S, N]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
 
@@ -133,6 +202,22 @@ pub fn Parser::draft_changes(Self, @text_change.ChangeSet) -> Draft raise Source
 pub fn Parser::replace_source(Self, String) -> ParseSnapshot
 pub fn Parser::snapshot(Self) -> ParseSnapshot
 pub fn Parser::source_id(Self) -> @diagnostic.SourceId
+
+#derive(@debug.Debug)
+pub struct ProjectedSnapshot[P] {
+  inner : ParseSnapshot
+  host_source : String
+  projection : P
+  diagnostics : DiagnosticSet
+  // private fields
+}
+pub fn[P : @diagnostic.TextProjection] ProjectedSnapshot::ProjectedSnapshot(ParseSnapshot, String, P) -> Self[P] raise AnchorError
+pub fn[P] ProjectedSnapshot::cst_node(Self[P]) -> @seam.CstNode
+pub fn[P : @diagnostic.TextProjection] ProjectedSnapshot::host_source_id(Self[P]) -> @diagnostic.SourceId
+pub fn ProjectedSnapshot::shift_to(Self[@diagnostic.OffsetProjection], Int32, String) -> Self[@diagnostic.OffsetProjection] raise AnchorError
+pub fn ProjectedSnapshot::syntax(Self[@diagnostic.OffsetProjection]) -> @seam.SyntaxNode
+pub impl[P : @diagnostic.TextProjection] @diagnostic.SourceResolver for ProjectedSnapshot[P]
+pub impl[P : Eq] Eq for ProjectedSnapshot[P]
 
 type SyntaxContext[T, K, S, N]
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(Self[T, K, S, N], T, immediately? : Bool) -> Bool

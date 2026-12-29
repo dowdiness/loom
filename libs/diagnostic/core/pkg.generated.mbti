@@ -188,6 +188,7 @@ pub(open) trait TextProjection {
   fn host_source(Self) -> SourceId
   fn map_range_lossy(Self, TextRange) -> TextRange? raise DiagnosticBuildError
   fn map_edit_exact(Self, TextReplacement) -> TextReplacement? raise DiagnosticBuildError
+  fn verify_source(Self, local_source~ : StringView, host_source~ : StringView) -> Bool
 }
 
 pub(open) trait ToDiagnostic {
