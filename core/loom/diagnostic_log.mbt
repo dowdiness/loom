@@ -3,7 +3,7 @@
 /// imperative CST-to-IR lowering.
 ///
 /// For memoized `CstFold` algebras, return pure `(Ast, DiagnosticSet)` pairs
-/// and rebase cached subtree diagnostics with `DiagnosticSet::shift` and `+`
+/// and rebase cached subtree diagnostics with `DiagnosticSet::rebase` and `+`
 /// instead of mutating a `DiagnosticLog`.
 struct DiagnosticLog {
   source_id : @diagnostic.SourceId

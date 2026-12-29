@@ -189,8 +189,8 @@ test "DiagnosticSet add, Add operator, Default, join, from_iter, and shift coexi
   assert_eq(errors_only.items()[1].message, "three")
 
   // `shift` rebases offsets and is a no-op for zero shift
-  assert_eq(try! extended.shift(source_id~, by=0), extended)
-  let shifted = try! extended.shift(source_id~, by=10)
+  assert_eq(try! extended.rebase(source_id~, by=0), extended)
+  let shifted = try! extended.rebase(source_id~, by=10)
   assert_eq(
     shifted.items()[0].labels[0].span.range,
     try! @diagnostic.TextRange::from_offsets(10, 11),
@@ -358,7 +358,7 @@ test "ProjectedSnapshot::collect composes host syntax, local parse, and lowering
 }
 
 ///|
-test "CstFold memoized path preserves and shifts cached subtree diagnostics with DiagnosticSet::shift and +" {
+test "CstFold memoized path preserves and shifts cached subtree diagnostics with DiagnosticSet::rebase and +" {
   let source_id = @diagnostic.SourceId("fold.min")
   let folder : @loom.CstFold[(Int32, @loom.DiagnosticSet)] = @loom.CstFold(fn(
     node,
@@ -372,7 +372,7 @@ test "CstFold memoized path preserves and shifts cached subtree diagnostics with
         Node(child) => {
           let (child_count, child_diags) = recurse(child)
           count += child_count
-          diags = diags + (try! child_diags.shift(source_id~, by=offset))
+          diags = diags + (try! child_diags.rebase(source_id~, by=offset))
         }
         Token(tok) =>
           if tok.text() == "@" {
@@ -410,4 +410,47 @@ test "CstFold memoized path preserves and shifts cached subtree diagnostics with
     d2.items()[0].labels[0].span.range,
     try! @diagnostic.TextRange::from_offsets(6, 7),
   )
+}
+
+///|
+test "DiagnosticSet::rebase moves DiagnosticFix edits alongside labels" {
+  let source_id = @diagnostic.SourceId("fix.min")
+  let fix = try! @diagnostic.DiagnosticFix(
+    source_id,
+    title="replace a with b",
+    applicability=Always,
+    edits=[
+      @diagnostic.TextReplacement(
+        try! @diagnostic.TextRange::from_offsets(0, 1),
+        "b",
+      ),
+    ],
+  )
+  let diag = @diagnostic.Diagnostic(
+    origin=@diagnostic.DiagnosticOrigin("test"),
+    severity=Error,
+    message="replace a with b",
+    labels=[
+      @diagnostic.DiagnosticLabel(
+        Primary,
+        @diagnostic.SourceSpan(
+          source_id,
+          try! @diagnostic.TextRange::from_offsets(0, 1),
+        ),
+        message="here",
+      ),
+    ],
+    fixes=[fix],
+  )
+  let rebased = try! @loom.DiagnosticSet([diag]).rebase(source_id~, by=2)
+  let moved = rebased.items()[0]
+  assert_eq(
+    moved.labels[0].span.range,
+    try! @diagnostic.TextRange::from_offsets(2, 3),
+  )
+  assert_eq(
+    moved.fixes[0].edits[0].range,
+    try! @diagnostic.TextRange::from_offsets(2, 3),
+  )
+  assert_eq(try! moved.fixes[0].apply(source_id, "xxa"), "xxb")
 }

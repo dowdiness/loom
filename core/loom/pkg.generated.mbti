@@ -117,9 +117,9 @@ pub fn DiagnosticSet::iter(Self) -> Iter[@diagnostic.Diagnostic]
 pub fn DiagnosticSet::join(ArrayView[Self]) -> Self
 pub fn DiagnosticSet::length(Self) -> Int32
 pub fn[P : @diagnostic.TextProjection] DiagnosticSet::project(Self, local_source~ : @diagnostic.SourceId, projection~ : P) -> Self raise @diagnostic.DiagnosticProjectionError
+pub fn DiagnosticSet::rebase(Self, source_id~ : @diagnostic.SourceId, by~ : Int32) -> Self raise @diagnostic.DiagnosticProjectionError
 pub fn DiagnosticSet::remap_labels(Self, source_id~ : @diagnostic.SourceId, through~ : @text_change.ChangeSet, start_bias? : @text_change.Bias, end_bias? : @text_change.Bias) -> Self raise @text_change.ChangeError
 pub fn[R : @diagnostic.SourceResolver] DiagnosticSet::render(Self, R, display? : &@diagnostic.TextDisplay) -> String raise @diagnostic.DiagnosticRenderError
-pub fn DiagnosticSet::shift(Self, source_id~ : @diagnostic.SourceId, by~ : Int32, after? : @diagnostic.TextOffset) -> Self raise @diagnostic.DiagnosticBuildError
 pub impl Add for DiagnosticSet
 pub impl Default for DiagnosticSet
 

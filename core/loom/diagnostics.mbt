@@ -132,25 +132,27 @@ pub fn DiagnosticSet::join(sets : ArrayView[DiagnosticSet]) -> DiagnosticSet {
 }
 
 ///|
-/// Shift every label and fix targeting `source_id` by `by` UTF-16 code units.
-/// Useful for rebasing 0-relative subtree diagnostics produced inside a
-/// memoized `CstFold`.
-pub fn DiagnosticSet::shift(
+/// Rebase every label and fix targeting `source_id` from 0-relative subtree
+/// offsets by adding `by` UTF-16 code units.
+///
+/// Delegates to `project` with `@diagnostic.OffsetProjection` so both labels
+/// and `DiagnosticFix` edits move together. Useful for rebasing cached subtree
+/// diagnostics produced inside a memoized `CstFold`.
+pub fn DiagnosticSet::rebase(
   self : DiagnosticSet,
   source_id~ : @diagnostic.SourceId,
   by~ : Int32,
-  after? : @diagnostic.TextOffset,
-) -> DiagnosticSet raise @diagnostic.DiagnosticBuildError {
+) -> DiagnosticSet raise @diagnostic.DiagnosticProjectionError {
   if self.items.is_empty() || by == 0 {
     return self
   }
-  let items : Array[@diagnostic.Diagnostic] = Array(
-    capacity=self.items.length(),
-  )
-  for diag in self.items {
-    items.push(diag.shift(source_id, by, after?))
+  let base_offset = @diagnostic.TextOffset(by) catch {
+    err => raise @diagnostic.DiagnosticProjectionError::Build(err)
   }
-  DiagnosticSet::from_array(items)
+  self.project(
+    local_source=source_id,
+    projection=@diagnostic.OffsetProjection(source_id, base_offset),
+  )
 }
 
 ///|
