@@ -28,7 +28,12 @@ test "native regression: CommonMark 254 list-relative quote makes progress" {
                 quote.kind(),
               )
               inspect(quote_kind, content="BlockQuoteNode")
-              inspect(quote.text(), content="    > y\n")
+              inspect(
+                quote.text(),
+                content=(
+                  #|    > y
+                ),
+              )
             }
             _ => inspect(item.children().count(), content="one block quote")
           }

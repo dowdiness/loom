@@ -1143,38 +1143,6 @@ fn index_inline_links(
                     is_image: inline_link_candidate_is_image(tokens, index),
                     active: true,
                   })
-                } else {
-                  let mut separated = after_label
-                  while separated < tokens.length() &&
-                        inline_analysis_token_is_spaces(tokens[separated]) {
-                    separated = separated + 1
-                  }
-                  if separated > after_label &&
-                    separated < tokens.length() &&
-                    tokens[separated].kind == AnalysisLeftParen {
-                    match destination_boundaries.get(separated) {
-                      Some(boundary) => {
-                        let suffix_end = match boundary {
-                          Complete(destination_end) =>
-                            tokens[destination_end].end
-                          Literal(destination_end) => destination_end
-                        }
-                        register_inline_link_candidate(links, {
-                          opener_start: tokens[index].start,
-                          label_closer_start: tokens[label_closer].start,
-                          suffix_start: tokens[separated].start,
-                          suffix_end,
-                          form: InlineTargetForm,
-                          disposition: LiteralLinkDisposition,
-                          is_image: inline_link_candidate_is_image(
-                            tokens, index,
-                          ),
-                          active: true,
-                        })
-                      }
-                      None => ()
-                    }
-                  }
                 }
               }
               None => ()

@@ -363,14 +363,7 @@ test "MarkdownSemanticRead does not promote a later paragraph task marker" {
           }
           match item.children() {
             [_, later] =>
-              match later.children() {
-                [marker, ..] =>
-                  match marker.view() {
-                    Text(value="[x]") => ()
-                    _ => fail("expected the later marker to remain literal")
-                  }
-                _ => fail("expected later paragraph content")
-              }
+              assert_true(@ir.to_html(later) == "<p>[x] second</p>\n")
             _ => fail("expected two ordinary paragraphs")
           }
         }
@@ -823,4 +816,159 @@ test "Setext heading in list continuation keeps reference link looking like task
       _ => fail("expected one list")
     }
   }
+}
+
+///|
+test "MarkdownSemanticRead resolves shortcut reference [x] when task_list is disabled" {
+  let source = "- [x] foo\n\n[x]: /doc\n"
+  let commonmark = @markdown.parse(
+    source,
+    source_id=@diagnostic.SourceId("markdown-ref-link-task-off"),
+  )
+  assert_eq(
+    @ir.to_html(commonmark.root()),
+    "<ul>\n<li><a href=\"/doc\">x</a> foo</li>\n</ul>\n",
+  )
+  let task_list = @markdown.parse(
+    source,
+    source_id=@diagnostic.SourceId("markdown-ref-link-task-on"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  assert_eq(
+    @ir.to_html(task_list.root()),
+    "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> foo</li>\n</ul>\n",
+  )
+}
+
+///|
+test "MarkdownSemanticRead resolves shortcut reference [x] in later list item paragraph" {
+  let source = "- first\n\n  [x] second\n\n[x]: /doc\n"
+  for extensions in [@ir.Extensions::none(), @ir.Extensions::task_list()] {
+    let document = @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-later-para-ref-link"),
+      extensions~,
+    )
+    assert_eq(
+      @ir.to_html(document.root()),
+      "<ul>\n<li>\n<p>first</p>\n<p><a href=\"/doc\">x</a> second</p>\n</li>\n</ul>\n",
+    )
+  }
+}
+
+///|
+test "MarkdownSemanticRead handles empty-first-line task item and escaped/entity brackets" {
+  let empty_lead = @markdown.parse(
+    "- \n  [x] foo\n",
+    source_id=@diagnostic.SourceId("markdown-empty-lead-task"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  let states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(empty_lead.root(), states)
+  assert_eq(states, [Some(true)])
+  assert_eq(
+    @ir.to_html(empty_lead.root()),
+    "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> foo</li>\n</ul>\n",
+  )
+  let non_tasks = @markdown.parse(
+    "- \\[x] escaped\n- [&#120;] entity\n",
+    source_id=@diagnostic.SourceId("markdown-non-task-brackets"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  let non_task_states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(non_tasks.root(), non_task_states)
+  assert_eq(non_task_states, [None, None])
+}
+
+///|
+test "MarkdownSemanticRead recognizes parenthesized and linked task items" {
+  let tasks = @markdown.parse(
+    "- [x] (abc)\n- [ ] (optional) test\n- [x] [foo](bar)\n- [x] [ref]\n- [x]  \n  next\n\n[ref]: /ok\n",
+    source_id=@diagnostic.SourceId("markdown-paren-and-linked-tasks"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  let states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(tasks.root(), states)
+  assert_eq(states, [
+    Some(true),
+    Some(false),
+    Some(true),
+    Some(true),
+    Some(true),
+  ])
+  assert_eq(
+    @ir.to_html(tasks.root()),
+    "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> (abc)</li>\n<li><input type=\"checkbox\" disabled=\"\" /> (optional) test</li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> <a href=\"bar\">foo</a></li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> <a href=\"/ok\">ref</a></li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> next</li>\n</ul>\n",
+  )
+  let non_tasks = @markdown.parse(
+    "- [x](abc)\n- [x\\] escaped-close\n- [x]\\\n  after-backslash\n",
+    source_id=@diagnostic.SourceId("markdown-non-task-links-and-escapes"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  let non_task_states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(non_tasks.root(), non_task_states)
+  assert_eq(non_task_states, [None, None, None])
+}
+
+///|
+test "Document::canonical_format formats list items opening with non-paragraph blocks" {
+  for
+    source in [
+      "-\n  - nested\n", "-\n  > quote\n", "-\n  ---\n", "1.\n   - nested\n",
+    ] {
+    let doc = @markdown.parse(
+      source,
+      source_id=@diagnostic.SourceId("markdown-canonical-non-para-list-item"),
+    )
+    let formatted = doc.canonical_format()
+    let reparsed = @markdown.parse(
+      formatted,
+      source_id=@diagnostic.SourceId("markdown-canonical-non-para-reparsed"),
+    )
+    assert_eq(@ir.to_html(reparsed.root()), @ir.to_html(doc.root()))
+  }
+}
+
+///|
+test "MarkdownSemanticRead preserves inline formatting and origins inside parenthesized task items" {
+  let source = "- [x] (a *b*)\n- [x] (a `b`)\n- [x] (a [b](c))\n- [x] (a [r])\n\n[r]: /ref\n"
+  let doc = @markdown.parse(
+    source,
+    source_id=@diagnostic.SourceId("markdown-paren-inline-tasks"),
+    extensions=@ir.Extensions::task_list(),
+  )
+  let states : Array[Bool?] = []
+  markdown_document_test_collect_task_states(doc.root(), states)
+  assert_eq(states, [Some(true), Some(true), Some(true), Some(true)])
+  assert_eq(
+    @ir.to_html(doc.root()),
+    "<ul>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> (a <em>b</em>)</li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> (a <code>b</code>)</li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> (a <a href=\"c\">b</a>)</li>\n<li><input type=\"checkbox\" disabled=\"\" checked=\"\" /> (a <a href=\"/ref\">r</a>)</li>\n</ul>\n",
+  )
+  // Verify UTF-16 origins of restored inline nodes match original source offsets.
+  let em_start = source.find("*b*").unwrap()
+  let code_start = source.find("`b`").unwrap()
+  let link_start = source.find("[b](c)").unwrap()
+  let ref_start = source.find("[r]").unwrap()
+  guard doc.root().children() is [list, ..] else { fail("expected list") }
+  let items = list.children()
+  guard items.length() == 4 else { fail("expected 4 items") }
+  fn check_child_origin(
+    item : @ir.Node,
+    expected_start : Int32,
+    expected_len : Int32,
+  ) -> Unit raise {
+    guard item.children() is [para] else {
+      fail("expected single paragraph in task list item")
+    }
+    guard para.children().iter().find_first(child => !(child.view() is Text(_)))
+      is Some(target) else {
+      fail("expected formatted inline child in task paragraph")
+    }
+    assert_eq(target.origin().start, expected_start)
+    assert_eq(target.origin().end, expected_start + expected_len)
+  }
+  check_child_origin(items[0], em_start, 3)
+  check_child_origin(items[1], code_start, 3)
+  check_child_origin(items[2], link_start, 6)
+  check_child_origin(items[3], ref_start, 3)
 }

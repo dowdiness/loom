@@ -49,7 +49,6 @@ pub(all) enum SyntaxKind {
   UriAutolinkNode
   EmailAutolinkNode
   InlineHtmlNode
-  TaskListMarkerNode
   ReferenceLinkOpenerNode
 }
 
@@ -112,8 +111,7 @@ pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
       UriAutolinkNode => 42
       EmailAutolinkNode => 43
       InlineHtmlNode => 44
-      TaskListMarkerNode => 45
-      ReferenceLinkOpenerNode => 46
+      ReferenceLinkOpenerNode => 45
     },
   )
 }
@@ -166,8 +164,7 @@ pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {
     42 => UriAutolinkNode
     43 => EmailAutolinkNode
     44 => InlineHtmlNode
-    45 => TaskListMarkerNode
-    46 => ReferenceLinkOpenerNode
+    45 => ReferenceLinkOpenerNode
     _ => ErrorNode
   }
 }

@@ -3,14 +3,12 @@
 // facts must be settled before adding deferred reference-finalization markers.
 //
 // `elements` narrows the node to a part of it, such as a link's label.
-// `skip_kind` drops the node's own delimiters. `direct_list_item` leaves block
-// children to the item's flow lowering.
+// `skip_kind` drops the node's own delimiters.
 fn collect_inline_children(
   node : @seam.SyntaxNode,
   context : LoweringContext,
   elements~ : Iter[@seam.SyntaxElement] = node.elements(),
   skip_kind? : @syntax.SyntaxKind,
-  direct_list_item~ : Bool = false,
 ) -> Array[Node] {
   let children : Array[Node] = []
   let mut pending_newline : Origin? = None
@@ -66,12 +64,7 @@ fn collect_inline_children(
               push(Node::text(text, origin_from_token(token)))
             }
         }
-      Node(child) =>
-        if !direct_list_item || child.kind() == @syntax.LinkNode.to_raw() {
-          lower_inline_atoms(child, context).each(push)
-        } else if lower_direct_inline_node(child, context) is Some(inline) {
-          push(inline)
-        }
+      Node(child) => lower_inline_atoms(child, context).each(push)
     }
   }
   children

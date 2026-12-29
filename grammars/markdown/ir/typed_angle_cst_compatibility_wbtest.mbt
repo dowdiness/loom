@@ -115,7 +115,6 @@ test "typed angle nodes round-trip raw kinds as non-token nodes" {
     @syntax.UriAutolinkNode,
     @syntax.EmailAutolinkNode,
     @syntax.InlineHtmlNode,
-    @syntax.TaskListMarkerNode,
     @syntax.ReferenceLinkOpenerNode,
   ]
   for kind in nodes {

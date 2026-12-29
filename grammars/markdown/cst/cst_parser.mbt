@@ -401,52 +401,6 @@ fn decide_text_block_line(ctx : Ctx) -> TextLineDecision {
 }
 
 ///|
-/// Lightweight scan used only before backtracking Setext attempts (list-item
-/// first lines without a `ParagraphNode` wrapper, and list continuation lines
-/// starting with a task-list marker candidate) to avoid a full indexed inline
-/// parse + rollback on ordinary non-Setext items.
-fn is_plausible_setext_heading(ctx : Ctx, prefixed~ : Bool) -> Bool {
-  ctx.lookahead(() => {
-    consume_paragraph_start(ctx, prefixed)
-    while true {
-      while !token_is_inline_end(ctx.peek()) {
-        ctx.bump()
-      }
-      guard at_line_break(ctx) else { return false }
-      if try_consume_setext_underline_prefix(ctx) {
-        return true
-      }
-      guard decide_paragraph_continuation(ctx) is Some(line) else {
-        return false
-      }
-      line.apply(ctx)
-    } nobreak {
-      false
-    }
-  })
-}
-
-///|
-/// Parse the heading, or restore the context when no underline ends it. The
-/// underline stays a distinct token so lowering can recover heading depth.
-fn try_parse_setext_heading_node(ctx : Ctx, prefixed~ : Bool) -> Bool {
-  ctx.try_parse(fn() raise @loom.Backtrack {
-    let _ = ctx.node(@syntax.HeadingNode, fn() raise @loom.Backtrack {
-      consume_paragraph_start(ctx, prefixed)
-      guard parse_indexed_inline_container_with_decision(ctx, () => {
-          decide_text_block_line(ctx)
-        })
-        is SetextUnderline &&
-        try_consume_setext_underline_prefix(ctx) else {
-        raise @loom.Backtrack
-      }
-      emit_setext_underline_line(ctx)
-    })
-  })
-  is Some(_)
-}
-
-///|
 fn emit_setext_underline_line(ctx : Ctx) -> Unit {
   while !at_line_end(ctx) {
     match ctx.peek() {
@@ -521,15 +475,8 @@ let text_block_reuse_kinds : FixedArray[@syntax.SyntaxKind] = [
 ]
 
 ///|
-fn parse_text_block_body(
-  ctx : Ctx,
-  prefixed : Bool,
-  task_list_marker~ : Bool,
-) -> @syntax.SyntaxKind {
+fn parse_text_block_body(ctx : Ctx, prefixed : Bool) -> @syntax.SyntaxKind {
   consume_paragraph_start(ctx, prefixed)
-  if task_list_marker {
-    ignore(try_parse_gfm_task_list_marker(ctx))
-  }
   match
     parse_indexed_inline_container_with_decision(ctx, () => {
       decide_text_block_line(ctx)
@@ -538,10 +485,7 @@ fn parse_text_block_body(
       emit_setext_underline_line(ctx)
       @syntax.HeadingNode
     }
-    _ => {
-      consume_newline(ctx)
-      @syntax.ParagraphNode
-    }
+    _ => @syntax.ParagraphNode
   }
 }
 
@@ -550,7 +494,7 @@ fn parse_text_block_body(
 fn parse_text_block(ctx : Ctx) -> Unit {
   let prefixed = ctx.peek() is Indentation(_)
   let _ = ctx.node_as(text_block_reuse_kinds[:], () => {
-    parse_text_block_body(ctx, prefixed, task_list_marker=false)
+    parse_text_block_body(ctx, prefixed)
   })
 }
 
@@ -570,7 +514,6 @@ fn parse_paragraph_node(ctx : Ctx, prefixed~ : Bool) -> Unit {
   let _ = ctx.node(@syntax.ParagraphNode, () => {
     consume_paragraph_start(ctx, prefixed)
     parse_indexed_inline_container(ctx, () => decide_paragraph_continuation(ctx))
-    consume_newline(ctx)
   })
 }
 
@@ -811,71 +754,14 @@ fn list_item_line_starts_paragraph(ctx : Ctx) -> Bool {
 }
 
 ///|
-fn gfm_task_marker_value(text : String) -> Bool {
-  text == " " || text == "\t" || text == "x" || text == "X"
-}
 
 ///|
-fn gfm_task_has_following_content(ctx : Ctx, follow_index : Int32) -> Bool {
-  let first_is_whitespace = match ctx.peek_ahead(follow_index) {
-    Text(text) => text.has_prefix(" ") || text.has_prefix("\t")
-    Newline => true
-    _ => false
-  }
-  guard first_is_whitespace else { return false }
-  for index = follow_index {
-    let token = ctx.peek_ahead(index)
-    match token {
-      Text(text) if !@line_metrics.has_non_blank_inline_content(text) =>
-        continue index + 1
-      Indentation(_) | Newline => continue index + 1
-      CodeFenceClose | HtmlText(_) | CodeText(_) => break false
-      _ if is_block_boundary(token) => break false
-      _ => break true
-    }
-  }
-}
-
-///|
-fn try_parse_gfm_task_list_marker(ctx : Ctx) -> Bool {
-  let marker_index = match ctx.peek() {
-    LeftBracket => Some(0)
-    Text(prefix) if prefix.trim(chars=" "[:]).length() == 0 &&
-      ctx.peek_ahead(1) is LeftBracket => Some(1)
-    _ => None
-  }
-  guard marker_index is Some(marker_index) &&
-    ctx.peek_ahead(marker_index + 1) is Text(marker) &&
-    gfm_task_marker_value(marker) &&
-    ctx.peek_ahead(marker_index + 2) is RightBracket &&
-    gfm_task_has_following_content(ctx, marker_index + 3) else {
-    return false
-  }
-  let _ = ctx.node(@syntax.TaskListMarkerNode, () => {
-    if marker_index == 1 {
-      ctx.bump(kind=@syntax.TextToken)
-    }
-    ctx.bump()
+/// Consume trailing blank tokens on an empty list-item opening line without
+/// consuming the terminating line break.
+fn consume_empty_list_item_line(ctx : Ctx) -> Unit {
+  while !token_is_inline_end(ctx.peek()) {
     ctx.bump(kind=@syntax.TextToken)
-    ctx.bump()
-  })
-  true
-}
-
-///|
-/// Parse list-item paragraph content, including lazy continuation lines.
-fn parse_list_item_inline_content(
-  ctx : Ctx,
-  has_paragraph_content~ : Bool,
-) -> Unit {
-  ignore(try_parse_gfm_task_list_marker(ctx))
-  parse_indexed_inline_container(ctx, () => {
-    if has_paragraph_content {
-      decide_paragraph_continuation(ctx)
-    } else {
-      None
-    }
-  })
+  }
 }
 
 ///|
@@ -1103,35 +989,17 @@ fn parse_list_item_body(
     parse_list_item_reference_definitions(ctx)
   } else if line_at_offset_is_thematic_break(ctx, 0) {
     parse_inline_thematic_break(ctx)
-  } else if !(has_paragraph_content &&
-    is_plausible_setext_heading(ctx, prefixed=false) &&
-    try_parse_setext_heading_node(ctx, prefixed=false)) {
-    parse_list_item_inline_content(ctx, has_paragraph_content~)
+  } else if has_paragraph_content {
+    let _ = ctx.node_as(text_block_reuse_kinds[:], () => {
+      parse_text_block_body(ctx, false)
+    })
+  } else {
+    consume_empty_list_item_line(ctx)
   }
   // An item can begin with at most one blank line.
   if !(is_empty && next_list_item_line_is_blank(ctx)) {
     parse_list_item_flow(ctx, cache?)
   }
-}
-
-///|
-/// A later paragraph of the item, or the heading that its text turns out to be.
-fn parse_list_item_continuation_text(ctx : Ctx) -> Unit {
-  let prefixed = ctx.peek() is Indentation(_)
-  // A task-list marker like `[x] ` is only valid in a paragraph, not a Setext
-  // heading where `[x]` may resolve as a reference link. Probe Setext first
-  // only when the line starts with a task-list marker candidate.
-  if ctx.lookahead(() => {
-      consume_paragraph_start(ctx, prefixed)
-      try_parse_gfm_task_list_marker(ctx)
-    }) &&
-    is_plausible_setext_heading(ctx, prefixed~) &&
-    try_parse_setext_heading_node(ctx, prefixed~) {
-    return
-  }
-  let _ = ctx.node_as(text_block_reuse_kinds[:], () => {
-    parse_text_block_body(ctx, prefixed, task_list_marker=true)
-  })
 }
 
 ///|

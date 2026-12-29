@@ -88,6 +88,7 @@ pub fn export_json(spans : ArrayView[RoleSpan]) -> Json {
 fn role_for_token(
   parent_kind : @syntax.SyntaxKind,
   token_kind : @syntax.SyntaxKind,
+  in_list_item~ : Bool = false,
 ) -> Role? {
   match (parent_kind, token_kind) {
     (
@@ -101,7 +102,11 @@ fn role_for_token(
       @syntax.ListMarkerToken
       | @syntax.OrderedListMarkerToken,
     ) => Some(ListMarker)
-    (@syntax.ListItemNode, @syntax.TextToken) => Some(ListContent)
+    // Pure CommonMark CST projection: direct ParagraphNode text tokens inside
+    // a ListItemNode map to ListContent (GFM task markers are lowered in IR,
+    // so `[x]` brackets remain ordinary inline tokens in the CST).
+    (@syntax.ParagraphNode, @syntax.TextToken) if in_list_item =>
+      Some(ListContent)
     (
       @syntax.FencedCodeBlockNode,
       @syntax.CodeFenceOpenToken
@@ -130,6 +135,7 @@ fn role_span_for_token(
   parent_kind : @syntax.SyntaxKind,
   token : @seam.SyntaxToken,
   error_context : Bool,
+  in_list_item~ : Bool = false,
 ) -> RoleSpan? {
   let start = token.start()
   let end = token.end()
@@ -143,7 +149,7 @@ fn role_span_for_token(
       | @syntax.NewlineToken
       | @syntax.IndentationToken
       | @syntax.EofToken => None
-      _ => role_for_token(parent_kind, token_kind)
+      _ => role_for_token(parent_kind, token_kind, in_list_item~)
     }
   }
   role.map(fn(role) { RoleSpan(role~, start~, end~) })
@@ -273,9 +279,11 @@ fn link_role_spans_iter(
 fn role_spans_iter_with_error(
   node : @seam.SyntaxNode,
   error_context : Bool,
+  in_list_item~ : Bool = false,
 ) -> Iter[RoleSpan] {
   let parent_kind = @syntax.SyntaxKind::from_raw(node.kind())
   let current_error = error_context || parent_kind == @syntax.ErrorNode
+  let child_in_list_item = parent_kind == @syntax.ListItemNode
   if parent_kind == @syntax.LinkNode {
     link_role_spans_iter(node, current_error)
   } else {
@@ -283,9 +291,14 @@ fn role_spans_iter_with_error(
     .elements()
     .flat_map(element => {
       match element {
-        Node(child) => role_spans_iter_with_error(child, current_error)
+        Node(child) =>
+          role_spans_iter_with_error(
+            child,
+            current_error,
+            in_list_item=child_in_list_item,
+          )
         Token(token) =>
-          role_span_for_token(parent_kind, token, current_error)
+          role_span_for_token(parent_kind, token, current_error, in_list_item~)
           .map(Iter::singleton)
           .unwrap_or(Iter::empty())
       }

@@ -137,14 +137,6 @@ fn write_children_html(
 }
 
 ///|
-fn list_item_has_block_content(ir : Node) -> Bool {
-  match ir.node {
-    Paragraph(children, _) => children.length() > 0
-    _ => true
-  }
-}
-
-///|
 fn write_list_item_child_html(
   buf : StringBuilder,
   child : Node,
@@ -152,7 +144,7 @@ fn write_list_item_child_html(
   raw_html_policy~ : RawHtmlPolicy,
 ) -> Unit raise HtmlRenderError {
   match child.node {
-    Paragraph(children, _) if !render_paragraphs || children.length() == 0 =>
+    Paragraph(children, _) if !render_paragraphs =>
       write_children_html(buf, children, raw_html_policy~)
     _ => write_node_html(buf, child, false, raw_html_policy~)
   }
@@ -234,8 +226,12 @@ fn write_node_html(
     ListItem(children, spread, _, _, task)
     | OrderedListItem(children, spread, _, _, task) => {
       let render_paragraphs = parent_list_spread || spread
-      let has_block_content = children.iter().any(list_item_has_block_content)
-      if render_paragraphs && has_block_content {
+      let starts_with_non_paragraph_block = match children {
+        [first, ..] => !child_is_paragraph(first)
+        [] => false
+      }
+      if (render_paragraphs && !children.is_empty()) ||
+        starts_with_non_paragraph_block {
         buf <+ "<li>\n"
       } else {
         buf <+ "<li>"
