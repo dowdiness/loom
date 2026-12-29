@@ -523,10 +523,9 @@ fn parse_text_block_body(
 /// Text at the start of a block: a Setext heading or a paragraph.
 fn parse_text_block(ctx : Ctx) -> Unit {
   let prefixed = ctx.peek() is Indentation(_)
-  let _ = ctx.node_as(
-    text_block_reuse_kinds[:],
-    () => parse_text_block_body(ctx, prefixed, task_list_marker=false),
-  )
+  let _ = ctx.node_as(text_block_reuse_kinds[:], () => {
+    parse_text_block_body(ctx, prefixed, task_list_marker=false)
+  })
 }
 
 ///|
@@ -1073,10 +1072,9 @@ fn parse_list_item_body(
 /// A later paragraph of the item, or the heading that its text turns out to be.
 fn parse_list_item_continuation_text(ctx : Ctx) -> Unit {
   let prefixed = ctx.peek() is Indentation(_)
-  let _ = ctx.node_as(
-    text_block_reuse_kinds[:],
-    () => parse_text_block_body(ctx, prefixed, task_list_marker=true),
-  )
+  let _ = ctx.node_as(text_block_reuse_kinds[:], () => {
+    parse_text_block_body(ctx, prefixed, task_list_marker=true)
+  })
 }
 
 ///|
