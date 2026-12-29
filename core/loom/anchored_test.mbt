@@ -136,9 +136,9 @@ test "DiagnosticSet::concat and DiagnosticSet::project with linear and non-linea
     ],
   )
   let set1 = @loom.DiagnosticSet([d1])
-  assert_true(physical_equal(empty.concat(set1), set1))
-  assert_true(physical_equal(set1.concat(empty), set1))
-  assert_eq(set1.concat(set1).length(), 2)
+  assert_true(physical_equal(empty + set1, set1))
+  assert_true(physical_equal(set1 + empty, set1))
+  assert_eq((set1 + set1).length(), 2)
 
   // Non-linear blockquote projection:
   // Host: "> ab\n> cd" (line 0 content at 2, line 1 content at 7)

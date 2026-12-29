@@ -202,7 +202,7 @@ test "DiagnosticSet add, Add operator, Default, join, from_iter, and shift coexi
 }
 
 ///|
-test "DiagnosticLog supports cascade, heterogeneous also labels, capture, and max_errors" {
+test "DiagnosticLog supports cascade, heterogeneous also labels, capture, and strict build errors" {
   let source_id = @diagnostic.SourceId("log.min")
   let snap = anchored_test_lang().parse_once("a b;", source_id~)
   let root = snap.syntax
@@ -210,11 +210,10 @@ test "DiagnosticLog supports cascade, heterogeneous also labels, capture, and ma
   let first_elem = first_stmt.elements().to_array()[0]
   let custom : CustomSpan = { start: 0, end: 1, }
 
-  let log = @loom.DiagnosticLog::from(snap, origin="moondsp", max_errors=2)
+  let log = @loom.DiagnosticLog::from(snap, origin="moondsp")
   assert_true(log.is_empty())
-  assert_eq(log.error_count(), 0)
 
-  ignore(
+  try! ignore(
     log
     ..error(first_stmt, "first error", also=[
       (first_elem, "secondary token"),
@@ -223,12 +222,10 @@ test "DiagnosticLog supports cascade, heterogeneous also labels, capture, and ma
     ..warning(first_elem, "gain exceeds 1.0"),
   )
   assert_eq(log.length(), 2)
-  assert_eq(log.error_count(), 1)
   assert_eq(iter_count_diags(log.iter()), 2)
-  assert_eq(log.dropped_count(), 0)
 
   // `capture` records CardinalityError as Error and returns None
-  let captured : Int32? = log.capture(fn() raise @seam.CardinalityError {
+  let captured : Int32? = try! log.capture(fn() raise @seam.CardinalityError {
     raise @seam.CardinalityError(
       message="expected child",
       node_kind=@seam.RawKind(1),
@@ -241,29 +238,60 @@ test "DiagnosticLog supports cascade, heterogeneous also labels, capture, and ma
     )
   })
   assert_eq(captured, None)
-  assert_eq(log.error_count(), 2)
+  assert_eq(log.length(), 3)
 
-  // Third error hits max_errors=2 and is dropped, while warnings still record.
-  ignore(log..error(custom, "dropped error")..warning(custom, "kept warning"))
-  assert_eq(log.error_count(), 2)
-  assert_eq(log.dropped_count(), 1)
-  assert_eq(log.length(), 4)
-
-  // Invalid custom range omits the bad label while keeping the message.
+  // Invalid custom primary range raises DiagnosticBuildError without mutating the log.
   let bad_log = @loom.DiagnosticLog(source_id~, origin="moondsp")
   let bad_span : CustomSpan = { start: 5, end: 1, }
-  bad_log.warning(bad_span, "bad range preserved")
-  let bad_set = bad_log.finish()
-  assert_eq(bad_set.length(), 1)
-  assert_eq(bad_set.items()[0].labels.length(), 0)
-  assert_eq(bad_set.items()[0].message, "bad range preserved")
+  let primary_rejected = try {
+    bad_log.warning(bad_span, "bad primary")
+    false
+  } catch {
+    InvalidTextRange(5, 1) => true
+    _ => false
+  }
+  assert_true(primary_rejected)
+  assert_true(bad_log.is_empty())
+
+  // Invalid `also` label also raises DiagnosticBuildError without mutating the log.
+  let also_rejected = try {
+    bad_log.error(custom, "bad secondary", also=[(bad_span, "nope")])
+    false
+  } catch {
+    InvalidTextRange(5, 1) => true
+    _ => false
+  }
+  assert_true(also_rejected)
+  assert_true(bad_log.is_empty())
+
+  // Invalid CardinalityError range inside `capture` also raises DiagnosticBuildError.
+  let capture_rejected = try {
+    let _ : Int32? = bad_log.capture(fn() raise @seam.CardinalityError {
+      raise @seam.CardinalityError(
+        message="bad range",
+        node_kind=@seam.RawKind(1),
+        target_kind=@seam.RawKind(2),
+        element_kind=Child,
+        expected=ExactlyOne,
+        actual=0,
+        start=4,
+        end=1,
+      )
+    })
+    false
+  } catch {
+    InvalidTextRange(4, 1) => true
+    _ => false
+  }
+  assert_true(capture_rejected)
+  assert_true(bad_log.is_empty())
 
   // `finish` returns an immutable snapshot unaffected by later pushes.
   let finished = log.finish()
   assert_eq(finished.items()[0].labels.length(), 3)
-  log.warning(custom, "after finish")
-  assert_eq(finished.length(), 4)
-  assert_eq(log.length(), 5)
+  try! log.warning(custom, "after finish")
+  assert_eq(finished.length(), 3)
+  assert_eq(log.length(), 4)
 }
 
 ///|
@@ -273,7 +301,7 @@ test "ParseSnapshot::collect supports both non-raising and raising closures via 
 
   // Non-raising closure requires no `try`
   let (value, diags) = snap.collect(origin="moondsp", fn(log) {
-    log.warning(snap.syntax, "check style")
+    log.push(make_test_diag(source_id, 0, 1, "check style", severity=Warning))
     42
   })
   assert_eq(value, 42)
@@ -281,23 +309,12 @@ test "ParseSnapshot::collect supports both non-raising and raising closures via 
 
   // Raising closure propagates cleanly
   let raised = try {
-    let _ : (Int32, @loom.DiagnosticSet) = snap.collect(origin="moondsp", fn(
-      _log,
-    ) raise @seam.CardinalityError {
-      raise @seam.CardinalityError(
-        message="boom",
-        node_kind=@seam.RawKind(1),
-        target_kind=@seam.RawKind(2),
-        element_kind=Child,
-        expected=ExactlyOne,
-        actual=0,
-        start=0,
-        end=1,
-      )
+    let _ : (Int32, @loom.DiagnosticSet) = snap.collect(origin="moondsp", log => {
+      log.warning(snap.syntax, "check style")
+      42
     })
-    false
+    true
   } catch {
-    CardinalityError(message="boom", ..) => true
     _ => false
   }
   assert_true(raised)
@@ -318,10 +335,10 @@ test "ProjectedSnapshot::collect composes host syntax, local parse, and lowering
   let local_parse_count = projected.diagnostics.length()
   assert_true(local_parse_count >= 1)
 
-  let (ir_count, all_diags) = try! projected.collect(origin="moondsp", fn(
+  let (ir_count, all_diags) = try! projected.collect(origin="moondsp", (
     local_root,
     log,
-  ) {
+  ) => {
     log.warning(local_root, "embedded warning")
     local_root.children().count()
   })

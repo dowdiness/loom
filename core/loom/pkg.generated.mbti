@@ -91,26 +91,23 @@ pub fn[Ast] CstFold::fold(Self[Ast], @seam.CstNode) -> Ast
 pub fn[Ast] CstFold::stats(Self[Ast]) -> FoldStats
 
 type DiagnosticLog
-pub fn DiagnosticLog::DiagnosticLog(source_id~ : @diagnostic.SourceId, origin~ : String, initial? : DiagnosticSet, max_errors? : Int32) -> Self
-pub fn[T] DiagnosticLog::capture(Self, () -> T raise @seam.CardinalityError, code? : @diagnostic.DiagnosticCode, severity? : @diagnostic.DiagnosticSeverity) -> T?
-pub fn DiagnosticLog::dropped_count(Self) -> Int32
-pub fn DiagnosticLog::emit(Self, &Spanned, String, severity~ : @diagnostic.DiagnosticSeverity, code? : @diagnostic.DiagnosticCode, label_message? : String, notes? : ArrayView[String], fixes? : ArrayView[@diagnostic.DiagnosticFix], also? : ArrayView[(&Spanned, String)]) -> Unit
-pub fn DiagnosticLog::error(Self, &Spanned, String, code? : @diagnostic.DiagnosticCode, label_message? : String, notes? : ArrayView[String], fixes? : ArrayView[@diagnostic.DiagnosticFix], also? : ArrayView[(&Spanned, String)]) -> Unit
-pub fn DiagnosticLog::error_count(Self) -> Int32
+pub fn DiagnosticLog::DiagnosticLog(source_id~ : @diagnostic.SourceId, origin~ : String, initial? : DiagnosticSet) -> Self
+pub fn[T] DiagnosticLog::capture(Self, () -> T raise @seam.CardinalityError, code? : @diagnostic.DiagnosticCode, severity? : @diagnostic.DiagnosticSeverity) -> T? raise @diagnostic.DiagnosticBuildError
+pub fn DiagnosticLog::emit(Self, &Spanned, String, severity~ : @diagnostic.DiagnosticSeverity, code? : @diagnostic.DiagnosticCode, label_message? : String, notes? : ArrayView[String], fixes? : ArrayView[@diagnostic.DiagnosticFix], also? : ArrayView[(&Spanned, String)]) -> Unit raise @diagnostic.DiagnosticBuildError
+pub fn DiagnosticLog::error(Self, &Spanned, String, code? : @diagnostic.DiagnosticCode, label_message? : String, notes? : ArrayView[String], fixes? : ArrayView[@diagnostic.DiagnosticFix], also? : ArrayView[(&Spanned, String)]) -> Unit raise @diagnostic.DiagnosticBuildError
 pub fn DiagnosticLog::finish(Self) -> DiagnosticSet
-pub fn DiagnosticLog::from(ParseSnapshot, origin~ : String, max_errors? : Int32) -> Self
+pub fn DiagnosticLog::from(ParseSnapshot, origin~ : String) -> Self
 pub fn DiagnosticLog::is_empty(Self) -> Bool
 pub fn DiagnosticLog::iter(Self) -> Iter[@diagnostic.Diagnostic]
 pub fn DiagnosticLog::length(Self) -> Int32
 pub fn DiagnosticLog::merge(Self, DiagnosticSet) -> Unit
 pub fn DiagnosticLog::push(Self, @diagnostic.Diagnostic) -> Unit
-pub fn DiagnosticLog::warning(Self, &Spanned, String, code? : @diagnostic.DiagnosticCode, label_message? : String, notes? : ArrayView[String], fixes? : ArrayView[@diagnostic.DiagnosticFix], also? : ArrayView[(&Spanned, String)]) -> Unit
+pub fn DiagnosticLog::warning(Self, &Spanned, String, code? : @diagnostic.DiagnosticCode, label_message? : String, notes? : ArrayView[String], fixes? : ArrayView[@diagnostic.DiagnosticFix], also? : ArrayView[(&Spanned, String)]) -> Unit raise @diagnostic.DiagnosticBuildError
 
 #derive(Eq, @debug.Debug)
 type DiagnosticSet
 pub fn DiagnosticSet::DiagnosticSet(ArrayView[@diagnostic.Diagnostic]) -> Self
 pub fn DiagnosticSet::add(Self, @diagnostic.Diagnostic) -> Self
-pub fn DiagnosticSet::concat(Self, Self) -> Self
 pub fn DiagnosticSet::empty() -> Self
 pub fn DiagnosticSet::format(Self, line_index? : @diagnostic.LineIndex) -> Array[String]
 pub fn DiagnosticSet::from_iter(Iter[@diagnostic.Diagnostic]) -> Self
@@ -217,7 +214,7 @@ pub struct ParseSnapshot {
   revision : Int32
   // private fields
 }
-pub fn[T] ParseSnapshot::collect(Self, origin~ : String, max_errors? : Int32, (DiagnosticLog) -> T raise?) -> (T, DiagnosticSet) raise?
+pub fn[T] ParseSnapshot::collect(Self, origin~ : String, (DiagnosticLog) -> T raise?) -> (T, DiagnosticSet) raise?
 pub fn ParseSnapshot::same_owner(Self, Self) -> Bool
 pub impl @diagnostic.SourceResolver for ParseSnapshot
 pub impl Eq for ParseSnapshot
@@ -239,7 +236,7 @@ pub struct ProjectedSnapshot[P] {
   // private fields
 }
 pub fn[P : @diagnostic.TextProjection] ProjectedSnapshot::ProjectedSnapshot(ParseSnapshot, String, P) -> Self[P] raise AnchorError
-pub fn[P : @diagnostic.TextProjection, T] ProjectedSnapshot::collect(Self[P], origin~ : String, max_errors? : Int32, (@seam.SyntaxNode, DiagnosticLog) -> T) -> (T, DiagnosticSet) raise @diagnostic.DiagnosticProjectionError
+pub fn[P : @diagnostic.TextProjection, T] ProjectedSnapshot::collect(Self[P], origin~ : String, (@seam.SyntaxNode, DiagnosticLog) -> T raise @diagnostic.DiagnosticBuildError) -> (T, DiagnosticSet) raise @diagnostic.DiagnosticProjectionError
 pub fn[P] ProjectedSnapshot::cst_node(Self[P]) -> @seam.CstNode
 pub fn[P : @diagnostic.TextProjection] ProjectedSnapshot::host_source_id(Self[P]) -> @diagnostic.SourceId
 pub fn[P : @diagnostic.TextProjection] ProjectedSnapshot::merge(Self[P], DiagnosticSet) -> DiagnosticSet raise @diagnostic.DiagnosticProjectionError

@@ -76,10 +76,7 @@ pub fn DiagnosticSet::add(
 
 ///|
 /// Concatenate two diagnostic sets in order without mutating either input.
-pub fn DiagnosticSet::concat(
-  self : DiagnosticSet,
-  other : DiagnosticSet,
-) -> DiagnosticSet {
+pub impl Add for DiagnosticSet with fn add(self, other) {
   if self.items.is_empty() {
     return other
   }
@@ -96,6 +93,11 @@ pub fn DiagnosticSet::concat(
     items.push(diag)
   }
   DiagnosticSet::from_array(items)
+}
+
+///|
+pub impl Default for DiagnosticSet with fn default() {
+  DiagnosticSet::empty()
 }
 
 ///|
@@ -127,16 +129,6 @@ pub fn DiagnosticSet::join(sets : ArrayView[DiagnosticSet]) -> DiagnosticSet {
     }
   }
   DiagnosticSet::from_array(items)
-}
-
-///|
-pub impl Add for DiagnosticSet with fn add(self, other) {
-  self.concat(other)
-}
-
-///|
-pub impl Default for DiagnosticSet with fn default() {
-  DiagnosticSet::empty()
 }
 
 ///|
