@@ -216,31 +216,25 @@ pub fn partition_host_changes(
 /// re-anchoring (`shift_to`) are statically restricted to
 /// `ProjectedSnapshot[@diagnostic.OffsetProjection]`.
 ///
-/// Sealed via private fields so callers always construct instances through
-/// `ProjectedSnapshot::ProjectedSnapshot` or `ProjectedSnapshot::from_offset`,
-/// guaranteeing that `diagnostics` is eagerly projected from
-/// `inner.diagnostics` and host span bounds are validated.
+/// Sealed via a private sentinel field so callers always construct instances
+/// through `ProjectedSnapshot::ProjectedSnapshot`, guaranteeing that
+/// `inner.source` matches `host_source` under `projection` (via
+/// `TextProjection::verify_source`), host bounds and UTF-16 boundaries are
+/// valid, and `diagnostics` is eagerly projected from `inner.diagnostics`.
 #derive(@debug.Debug)
 pub struct ProjectedSnapshot[P] {
   inner : ParseSnapshot
   host_source : String
   projection : P
   diagnostics : DiagnosticSet
-  priv offset_verified : Bool
+  priv _sealed : Unit
 }
 
 ///|
 /// Wrap a 0-relative `ParseSnapshot` with `host_source` and any
-/// `P : @diagnostic.TextProjection`, eagerly projecting `inner.diagnostics`
-/// into `projection.host_source()`.
-///
-/// When `projection.map_range_lossy([0, inner.source.length()))` yields a host
-/// range, this constructor validates that the mapped range lies within
-/// `host_source` on valid UTF-16 code-unit boundaries. Non-linear projection
-/// implementors remain responsible for internal hunk/escape correspondence
-/// between `inner.source` and `host_source`. For contiguous
-/// `OffsetProjection` snapshots, prefer `ProjectedSnapshot::from_offset` to
-/// also verify exact slice text equality up front.
+/// `P : @diagnostic.TextProjection`, validating host bounds, UTF-16
+/// boundaries, and source correspondence (`projection.verify_source`) before
+/// eagerly projecting `inner.diagnostics` into `projection.host_source()`.
 pub fn[P : @diagnostic.TextProjection] ProjectedSnapshot::ProjectedSnapshot(
   inner : ParseSnapshot,
   host_source : String,
@@ -262,39 +256,19 @@ pub fn[P : @diagnostic.TextProjection] ProjectedSnapshot::ProjectedSnapshot(
       host_range.end.value,
     )
   }
+  guard projection.verify_source(
+    local_source=inner.source[:],
+    host_source=host_source[:],
+  ) else {
+    raise HostSourceMismatch
+  }
   let diagnostics = inner.diagnostics.project(
     local_source=inner.source_id,
     projection~,
   ) catch {
     err => raise Projection(err)
   }
-  { inner, host_source, projection, diagnostics, offset_verified: false, }
-}
-
-///|
-/// Construct a validated contiguous `ProjectedSnapshot[@diagnostic.OffsetProjection]`
-/// verifying `Int32` offset overflow, `host_source` bounds and UTF-16
-/// boundaries, and exact slice text equality against `inner.source`.
-pub fn ProjectedSnapshot::from_offset(
-  inner : ParseSnapshot,
-  host_source : String,
-  projection : @diagnostic.OffsetProjection,
-) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise AnchorError {
-  let cst = inner.syntax.cst_node()
-  validate_offset_projection_cst(cst, projection) catch {
-    err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
-  }
-  let start = projection.base_offset.value
-  let end = start + cst.text_len()
-  validate_slice_bounds(host_source, start, end)
-  verify_host_slice_matches(host_source, start, end, inner.source)
-  let diagnostics = inner.diagnostics.project(
-    local_source=inner.source_id,
-    projection~,
-  ) catch {
-    err => raise Projection(err)
-  }
-  { inner, host_source, projection, diagnostics, offset_verified: true, }
+  { inner, host_source, projection, diagnostics, _sealed: (), }
 }
 
 ///|
@@ -364,33 +338,24 @@ fn make_verified_offset_snapshot(
   ) catch {
     err => raise Projection(err)
   }
-  { inner, host_source, projection, diagnostics, offset_verified: true, }
+  { inner, host_source, projection, diagnostics, _sealed: (), }
 }
 
 ///|
-/// Return a host-anchored `SyntaxNode` positioned at
+/// Return an O(1) host-anchored `SyntaxNode` positioned at
 /// `self.projection.base_offset`.
 ///
 /// Statically restricted to contiguous `OffsetProjection` so non-linear
-/// projections cannot construct invalid single-offset syntax trees. Runs in
-/// O(1) for snapshots produced by `parse_slice`, `from_offset`, `shift_to`, or
-/// `AnchoredParser`; for snapshots built via the generic
-/// `ProjectedSnapshot::ProjectedSnapshot` constructor, validates host bounds,
-/// UTF-16 boundaries, and slice text equality before positioning.
+/// projections cannot construct invalid single-offset syntax trees. Infallible
+/// because `ProjectedSnapshot` validates `Int32` overflow, host bounds, UTF-16
+/// boundaries, and exact slice text equality at construction time.
 pub fn ProjectedSnapshot::syntax(
   self : ProjectedSnapshot[@diagnostic.OffsetProjection],
-) -> @seam.SyntaxNode raise AnchorError {
-  let cst = self.inner.syntax.cst_node()
-  if !self.offset_verified {
-    validate_offset_projection_cst(cst, self.projection) catch {
-      err => raise Projection(@diagnostic.DiagnosticProjectionError::Build(err))
-    }
-    let start = self.projection.base_offset.value
-    let end = start + cst.text_len()
-    validate_slice_bounds(self.host_source, start, end)
-    verify_host_slice_matches(self.host_source, start, end, self.inner.source)
-  }
-  @seam.SyntaxNode(cst, offset=self.projection.base_offset.value)
+) -> @seam.SyntaxNode {
+  @seam.SyntaxNode(
+    self.inner.syntax.cst_node(),
+    offset=self.projection.base_offset.value,
+  )
 }
 
 ///|
@@ -415,7 +380,7 @@ pub fn ProjectedSnapshot::shift_to(
     self.projection.host_source,
     offset,
   )
-  ProjectedSnapshot::from_offset(self.inner, host_source, projection)
+  ProjectedSnapshot(self.inner, host_source, projection)
 }
 
 ///|

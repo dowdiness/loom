@@ -213,10 +213,9 @@ pub struct ProjectedSnapshot[P] {
 }
 pub fn[P : @diagnostic.TextProjection] ProjectedSnapshot::ProjectedSnapshot(ParseSnapshot, String, P) -> Self[P] raise AnchorError
 pub fn[P] ProjectedSnapshot::cst_node(Self[P]) -> @seam.CstNode
-pub fn ProjectedSnapshot::from_offset(ParseSnapshot, String, @diagnostic.OffsetProjection) -> Self[@diagnostic.OffsetProjection] raise AnchorError
 pub fn[P : @diagnostic.TextProjection] ProjectedSnapshot::host_source_id(Self[P]) -> @diagnostic.SourceId
 pub fn ProjectedSnapshot::shift_to(Self[@diagnostic.OffsetProjection], Int32, String) -> Self[@diagnostic.OffsetProjection] raise AnchorError
-pub fn ProjectedSnapshot::syntax(Self[@diagnostic.OffsetProjection]) -> @seam.SyntaxNode raise AnchorError
+pub fn ProjectedSnapshot::syntax(Self[@diagnostic.OffsetProjection]) -> @seam.SyntaxNode
 pub impl[P : @diagnostic.TextProjection] @diagnostic.SourceResolver for ProjectedSnapshot[P]
 pub impl[P : Eq] Eq for ProjectedSnapshot[P]
 

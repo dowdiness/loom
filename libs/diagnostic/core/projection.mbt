@@ -31,6 +31,7 @@ pub(open) trait TextProjection {
   fn host_source(Self) -> SourceId
   fn map_range_lossy(Self, TextRange) -> TextRange? raise DiagnosticBuildError
   fn map_edit_exact(Self, TextReplacement) -> TextReplacement? raise DiagnosticBuildError
+  fn verify_source(Self, local_source~ : StringView, host_source~ : StringView) -> Bool
 }
 
 ///|
@@ -83,6 +84,37 @@ pub impl TextProjection for OffsetProjection with fn map_range_lossy(
 ///|
 pub impl TextProjection for OffsetProjection with fn map_edit_exact(self, edit) {
   Some(TextReplacement(self.map_range(edit.range), edit.replacement))
+}
+
+///|
+fn is_trailing_surrogate(cu : UInt16) -> Bool {
+  cu >= 0xDC00 && cu <= 0xDFFF
+}
+
+///|
+pub impl TextProjection for OffsetProjection with fn verify_source(
+  self,
+  local_source~,
+  host_source~,
+) {
+  let start = self.base_offset.value
+  let local_len = local_source.length()
+  let host_len = host_source.length()
+  if start < 0 || local_len < 0 || start > host_len - local_len {
+    return false
+  }
+  let end = start + local_len
+  if start > 0 &&
+    start < host_len &&
+    is_trailing_surrogate(host_source.code_unit_at(start)) {
+    return false
+  }
+  if end > 0 &&
+    end < host_len &&
+    is_trailing_surrogate(host_source.code_unit_at(end)) {
+    return false
+  }
+  host_source[start:end] == local_source
 }
 
 ///|

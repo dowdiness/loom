@@ -145,6 +145,16 @@ fn rewrite_newlines(text : String, prefix : String) -> String {
 }
 
 ///|
+impl TextProjection for BlockquoteProjection with fn verify_source(
+  _self,
+  local_source~,
+  host_source~,
+) {
+  let _ = (local_source, host_source)
+  true
+}
+
+///|
 impl TextProjection for BlockquoteProjection with fn host_source(self) {
   self.host
 }
@@ -343,6 +353,16 @@ fn escape_json_string_content(text : String) -> String {
 }
 
 ///|
+impl TextProjection for EscapedJsonStringProjection with fn verify_source(
+  _self,
+  local_source~,
+  host_source~,
+) {
+  let _ = (local_source, host_source)
+  true
+}
+
+///|
 impl TextProjection for EscapedJsonStringProjection with fn host_source(self) {
   self.host
 }
@@ -429,6 +449,16 @@ priv struct CollapsingProjection {
 }
 
 ///|
+impl TextProjection for CollapsingProjection with fn verify_source(
+  _self,
+  local_source~,
+  host_source~,
+) {
+  let _ = (local_source, host_source)
+  true
+}
+
+///|
 impl TextProjection for CollapsingProjection with fn host_source(self) {
   self.host
 }
@@ -483,6 +513,16 @@ test "broken custom TextProjection raises InvalidProjectedFix on overlapping edi
 ///|
 priv struct ReversingProjection {
   host : SourceId
+}
+
+///|
+impl TextProjection for ReversingProjection with fn verify_source(
+  _self,
+  local_source~,
+  host_source~,
+) {
+  let _ = (local_source, host_source)
+  true
 }
 
 ///|
@@ -567,5 +607,42 @@ test "OffsetProjection propagates TextOffsetOverflow via DiagnosticProjectionErr
         DiagnosticBuildError::TextOffsetOverflow(20, 2147483640),
       ),
     ),
+  )
+}
+
+///|
+test "OffsetProjection::verify_source checks bounds, UTF-16 boundaries, and exact slice equality" {
+  let proj = OffsetProjection(SourceId("host"), TextOffset(1))
+  assert_true(
+    TextProjection::verify_source(
+      proj,
+      local_source="a;"[:],
+      host_source="[a;]"[:],
+    ),
+  )
+  assert_false(
+    TextProjection::verify_source(
+      proj,
+      local_source="a;"[:],
+      host_source="[b;]"[:],
+    ),
+  )
+  assert_false(
+    TextProjection::verify_source(
+      proj,
+      local_source="a;"[:],
+      host_source="x"[:],
+    ),
+  )
+  // Empty slice splitting a surrogate pair at offset 1 in "😀"
+  assert_false(
+    TextProjection::verify_source(
+      proj,
+      local_source=""[:],
+      host_source="😀"[:],
+    ),
+  )
+  assert_true(
+    TextProjection::verify_source(proj, local_source=""[:], host_source="ab"[:]),
   )
 }

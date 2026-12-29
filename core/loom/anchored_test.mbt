@@ -27,6 +27,36 @@ fn BlockquoteTestProjection::map_offset(
 }
 
 ///|
+impl @diagnostic.TextProjection for BlockquoteTestProjection with fn verify_source(
+  self,
+  local_source~,
+  host_source~,
+) {
+  let lines = self.local_line_starts.length()
+  for i = 0; i < lines; i = i + 1 {
+    let l_start = self.local_line_starts[i]
+    let l_end = if i + 1 < lines {
+      self.local_line_starts[i + 1] - 1
+    } else {
+      local_source.length()
+    }
+    let h_start = self.line_starts[i]
+    let h_end = h_start + (l_end - l_start)
+    if l_start < 0 ||
+      l_end < l_start ||
+      l_end > local_source.length() ||
+      h_start < 0 ||
+      h_end > host_source.length() {
+      return false
+    }
+    if local_source[l_start:l_end] != host_source[h_start:h_end] {
+      return false
+    }
+  }
+  true
+}
+
+///|
 impl @diagnostic.TextProjection for BlockquoteTestProjection with fn host_source(
   self,
 ) {
@@ -801,48 +831,54 @@ test "Review regressions: invalidated snapshot, empty-slice UTF-16 boundary, and
   }
   assert_true(bad_empty_utf16)
 
-  // 3. ProjectedSnapshot public constructors enforce host bounds, UTF-16 boundaries, and slice text
-  let s = lang.parse_slice("[a;]", start=1, end=3)
+  // 3. ProjectedSnapshot public constructor enforces host bounds, UTF-16 boundaries,
+  //    AND exact source correspondence at construction time (for both linear & non-linear projections)
+  let s = lang.parse_slice(
+    "[a @ b;]",
+    start=1,
+    end=7,
+    host_source_id=@diagnostic.SourceId("host.dsl"),
+  )
   let oob_ctor = try {
     let _ = @loom.ProjectedSnapshot(s.inner, "x", s.projection)
     false
   } catch {
-    @loom.InvalidSliceBounds(start=1, end=3, host_length=1) => true
+    @loom.InvalidSliceBounds(start=1, end=7, host_length=1) => true
     _ => false
   }
   assert_true(oob_ctor)
 
-  let mismatch_from_offset = try {
-    let _ = @loom.ProjectedSnapshot::from_offset(s.inner, "[zz]", s.projection)
+  // Exact review repro: same-length host with different text MUST fail at construction
+  // so stale diagnostics can never be rendered against the wrong host document
+  let wrong_host_ctor = try {
+    let _ = @loom.ProjectedSnapshot(s.inner, "[a x b;]", s.projection)
     false
   } catch {
     @loom.HostSourceMismatch => true
     _ => false
   }
-  assert_true(mismatch_from_offset)
+  assert_true(wrong_host_ctor)
 
-  // Even when constructed via the generic constructor with matching length/bounds,
-  // syntax() verifies slice text equality before positioning.
-  let generic_wrong_text = @loom.ProjectedSnapshot(
-    s.inner,
-    "[zz]",
-    s.projection,
-  )
-  let mismatch_syntax = try {
-    let _ = generic_wrong_text.syntax()
+  // Valid construction succeeds and syntax() is infallible O(1)
+  let ok_snap = @loom.ProjectedSnapshot(s.inner, "[a @ b;]", s.projection)
+  assert_eq(ok_snap.syntax().start(), 1)
+  assert_eq(ok_snap.syntax().end(), 7)
+
+  // Non-linear TextProjection::verify_source also rejects mismatched host at construction
+  let bq_inner = lang.parse_once("a;\nb;")
+  let bq : BlockquoteTestProjection = {
+    host_source: @diagnostic.SourceId("quote.md"),
+    line_starts: [2, 7],
+    local_line_starts: [0, 3],
+  }
+  let ok_bq = @loom.ProjectedSnapshot(bq_inner, "> a;\n> b;", bq)
+  assert_eq(ok_bq.host_source_id(), @diagnostic.SourceId("quote.md"))
+  let bad_bq = try {
+    let _ = @loom.ProjectedSnapshot(bq_inner, "> a;\n> z;", bq)
     false
   } catch {
     @loom.HostSourceMismatch => true
     _ => false
   }
-  assert_true(mismatch_syntax)
-
-  // Valid from_offset succeeds and syntax() positions accurately
-  let ok_from_offset = @loom.ProjectedSnapshot::from_offset(
-    s.inner,
-    "[a;]",
-    s.projection,
-  )
-  assert_eq(ok_from_offset.syntax().start(), 1)
-  assert_eq(ok_from_offset.syntax().end(), 3)
+  assert_true(bad_bq)
 }
