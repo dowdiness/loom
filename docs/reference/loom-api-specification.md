@@ -178,6 +178,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds] Language::Language(
   reuse_threshold? : Int32,
   max_errors? : Int32,
   max_depth? : Int32,
+  definitions? : Definitions,
 ) -> Language[T, K]
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   lexer~ : Lexer[T],
@@ -187,6 +188,7 @@ pub fn[T : TokenKinds, K : SyntaxKinds, S, N] Language::stateful(
   reuse_threshold? : Int32,
   max_errors? : Int32,
   max_depth? : Int32,
+  definitions? : Definitions,
 ) -> Language[T, K]
 pub fn[T, K] Language::policy(self : Language[T, K]) -> @seam.SyntaxPolicy
 pub fn[T, K] Language::parse_once(
@@ -200,6 +202,7 @@ pub fn[T, K] Language::parse_once(
 - `reuse_threshold`: Minimum UTF-16 length for a subtree to be considered for reuse (default: `16`).
 - `max_errors`: Maximum diagnostics recorded per parse before suppressing further entries (default: `50`).
 - `max_depth`: Optional limit on simultaneously open nodes (`node` / `wrap`) checked by `SyntaxContext::depth_exceeded()` and enforced during incremental reuse. It bounds active recursion depth, not the total CST height built by iterative left-recursive `wrap` loops.
+- `definitions`: Optional `Definitions(names~ : (@seam.CstNode) -> Set[String], may_occur? : (String) -> Bool)` for grammars that ask `SyntaxContext::is_defined(name)`. A full parse then runs the parser twice, and an edit that changes the defined names parses again the nodes that asked for them and the nodes around those.
 - `policy`: Returns the immutable `@seam.SyntaxPolicy` derived from `K::trivia_kinds()`, `K::error_kinds()`, and `K::incomplete()`.
 - `parse_once`: Convenience entry point for one-shot parses when incremental state is not needed.
 
@@ -308,6 +311,7 @@ Grammar rules take a `SyntaxContext[T, K, S, N]` (`S = Unit, N = Unit` for state
 - **Scoped node construction**: Nodes are created with `node(kind, key?, body)`, `recover(kind, sync_at~, key?, body)`, and left-recursive `wrap(completed, kind, body)`. Callbacks are error-polymorphic (`raise?`), so rules that do not raise stay `noraise`.
 - **Typed context-sensitive reuse**: `state()` reads the active parser state `S` and `with_state(next, body)` replaces it for a region (restoring on exit). Optional `key? : N` on `node` / `recover` attaches a node-local `Eq` key checked only on that node without leaking to children. Every node reuses an earlier node only when both `S` and `N?` match by `Eq`.
 - **Reuse-aware nesting limits**: `depth_exceeded()` checks open CST nesting against `max_depth` and tracks the deepest depth checked inside each reusable subtree.
+- **Document-wide names**: `is_defined(name)` tells whether the document defines `name` anywhere, and `collecting_definitions()` whether this run only collects the names (see `Definitions`).
 
 ```moonbit
 pub(all) suberror Backtrack
@@ -335,6 +339,10 @@ pub fn[T, K, S, N, R] SyntaxContext::with_state(
   body : () -> R raise?,
 ) -> R raise?
 pub fn[T, K, S, N] SyntaxContext::depth_exceeded(self : SyntaxContext[T, K, S, N]) -> Bool
+
+// Names defined anywhere in the document
+pub fn[T, K, S, N] SyntaxContext::is_defined(self : SyntaxContext[T, K, S, N], name : String) -> Bool
+pub fn[T, K, S, N] SyntaxContext::collecting_definitions(self : SyntaxContext[T, K, S, N]) -> Bool
 
 // Token consumption and placeholder insertion
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump(self : SyntaxContext[T, K, S, N], kind? : K) -> Unit

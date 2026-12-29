@@ -59,7 +59,7 @@ pub let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
 )
 ```
 
-Optional tuning parameters: `reuse_threshold?`, `max_errors?`, and `max_depth?`.
+Optional tuning parameters: `reuse_threshold?`, `max_errors?`, `max_depth?`, and `definitions?`.
 
 ## When Your Grammar Needs More
 
@@ -93,7 +93,7 @@ ctx.with_state({ ..ctx.state(), allow_struct_literal: false }, () => {
 })
 ```
 
-`with_state` replaces the active state and restores the previous one on return or error. Both `S` and `N` are retained in reuse metadata across edits and must be immutable. Do not share a `SyntaxKind` between `ctx.wrap` (which always records `node_key = None`) and a `ctx.node` that uses a different key or state.
+`with_state` replaces the active state and restores the previous one on return or error. Both `S` and `N` are retained in reuse metadata across edits and must be immutable. Do not share a `SyntaxKind` between `ctx.wrap` (which always records `node_key = None`) and a `ctx.node` that uses a different key or state. The same holds if the decision to wrap depended on `ctx.is_defined` or on tokens behind the wrapper: `ctx.node` could then reuse a wrapper that is out of date.
 
 ### Nesting Limits (`max_depth` and `depth_exceeded`)
 
@@ -101,12 +101,23 @@ Pass `max_depth=512` to `Language` / `Language::stateful` and guard recursive ru
 
 Measure the limit instead of copying 512: code that walks the finished tree recurses too, and JavaScript has the smallest stack. Markdown uses 255 because its HTML and mdast output overflow Node's default stack between 400 and 600.
 
+### Names Defined Elsewhere (`Definitions` and `is_defined`)
+
+Use this when text means something else depending on whether a name is defined anywhere in the document, even further down (Markdown's reference links). Pass `definitions=Definitions(names~, may_occur?)` and ask `ctx.is_defined(name)`:
+
+- `names` lists the defined names of a finished `@seam.CstNode`. It runs after every edit, so skip nodes that cannot contain a definition.
+- `may_occur` is a quick test of the source text. Where it returns `false`, the document is parsed only once.
+
+A full parse runs your parser twice, first only to collect the names. Then `ctx.collecting_definitions()` is `true` and `is_defined` always answers `false`, so skip the structure of text that cannot contain a definition. After an edit that adds or removes a definition, the nodes that asked for its name and the nodes around them are parsed again.
+
+Whether something is a definition must not depend on `is_defined`. Error recovery can break this by accident, if it starts only for an undefined name and then skips over a definition. Test with edits that add, remove and rename definitions.
+
 ### What a Node Body May Touch
 
 A reused node's `body` does not run, so an incremental parse matches a full parse only if both rules hold. They also apply to `ctx.recover`; the body of `ctx.wrap` always runs.
 
 1. **Write nothing that later code needs.** A captured `let mut result` keeps its initial value on reuse. Only write to outer state when the caller restores or recomputes it from the position after the node (or reports errors inside the node, which disables reuse).
-2. **Read nothing untracked.** Everything `body` reads besides `kind` and tokens read through `ctx` must be determined by `ctx.state()`, `key`, or `ctx.depth_exceeded()`. Do not depend on untracked parameters, captured variables, or absolute offsets such as `ctx.current_range()` returns: a reused node can move.
+2. **Read nothing untracked.** Everything `body` reads besides `kind` and tokens read through `ctx` must be determined by `ctx.state()`, `key`, `ctx.depth_exceeded()`, or `ctx.is_defined(name)`. Do not depend on untracked parameters, captured variables, or absolute offsets such as `ctx.current_range()` returns: a reused node can move.
 
 A body can also run without its node being kept: `ctx.try_parse` rolls back parser state but not captured variables, and `ctx.lookahead` always runs the body.
 

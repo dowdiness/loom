@@ -43,6 +43,7 @@ struct CompletedMarker {
   max_checked_depth : Int32
   start_diag_events : Int32
   start_depth_events : Int32
+  asked : NameSet
 }
 
 ///|
@@ -63,6 +64,7 @@ fn CompletedMarker::lookahead(
     max_checked_depth,
     start_diag_events,
     start_depth_events,
+    asked: NameSet::empty(),
   }
 }
 
@@ -88,6 +90,7 @@ priv enum RawEvent[S, N] {
     token_count~ : Int32,
     depth_check_reach~ : Int32,
     has_diagnostics~ : Bool,
+    asked~ : NameSet,
   )
   Token(@seam.RawKind, StringView)
   SyntheticZeroWidth(@seam.RawKind)
@@ -176,6 +179,11 @@ struct SyntaxContext[T, K, S, N] {
   trivia_matcher : TriviaMatcher
   token_raw_kind : (T) -> @seam.RawKind
   reuse : ReuseCursor[S, N]?
+  defined_names : Set[String]
+  collecting : Bool
+  /// Names that the innermost open node, or anything inside it, asked for so
+  /// far. A rollback keeps them: giving up may have depended on the answers.
+  mut asked : NameSet
   mut reuse_count : Int32
   mut lookahead_depth : Int32
   mut wrap_count : Int32
@@ -206,6 +214,8 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
   trivia_matcher : TriviaMatcher,
   token_raw_kind : (T) -> @seam.RawKind,
   reuse? : ReuseCursor[S, N],
+  defined_names~ : Set[String] = Set([]),
+  collecting~ : Bool = false,
 ) -> SyntaxContext[T, K, S, N] {
   let diags : Array[@diagnostic.Diagnostic] = []
   for d in lex.diagnostics.items() {
@@ -231,6 +241,9 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
     trivia_matcher,
     token_raw_kind,
     reuse,
+    defined_names,
+    collecting,
+    asked: NameSet::empty(),
     reuse_count: 0,
     lookahead_depth: 0,
     wrap_count: 0,
@@ -260,6 +273,7 @@ fn[T, K, S, N] SyntaxContext::emit_finish(
   lookahead_end~ : Int32,
   max_checked_depth~ : Int32,
   has_diagnostics~ : Bool,
+  outer_asked~ : NameSet,
 ) -> Unit {
   let depth_check_reach = if max_checked_depth > entry_depth {
     max_checked_depth - entry_depth
@@ -274,8 +288,10 @@ fn[T, K, S, N] SyntaxContext::emit_finish(
       token_count=self.pos - start_tok_pos,
       depth_check_reach~,
       has_diagnostics~,
+      asked=self.asked,
     ),
   )
+  self.asked = self.asked.union(outer_asked)
 }
 
 ///|
@@ -294,11 +310,13 @@ fn[T, K, S, N] SyntaxContext::unwind_open_node(
   start_offset~ : Int32,
   start_tok_pos~ : Int32,
   entry_depth~ : Int32,
+  outer_asked~ : NameSet,
 ) -> Unit {
   let lookahead_end = self.pop_lookahead()
   let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
   if self.events.length() == event_pos + 1 {
     self.truncate_events(event_pos, saved_wraps)
+    self.asked = self.asked.union(outer_asked)
     self.last_completed_marker_id = saved_last_completed
   } else {
     self.emit_finish(
@@ -310,6 +328,7 @@ fn[T, K, S, N] SyntaxContext::unwind_open_node(
       lookahead_end~,
       max_checked_depth~,
       has_diagnostics=true,
+      outer_asked~,
     )
     self.last_completed_marker_id = marker_id
   }
@@ -542,6 +561,7 @@ fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::try_reuse_node(
     return None
   }
   self.record_lookahead_end(reused.lookahead_end)
+  self.asked = self.asked.union(reused.meta.asked)
   let max_checked_depth = if reused.meta.depth_check_reach > 0 {
     let propagated = current_depth + reused.meta.depth_check_reach
     self.record_depth_check(propagated)
@@ -565,6 +585,7 @@ fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::try_reuse_node(
     max_checked_depth,
     start_diag_events: self.diagnostic_events,
     start_depth_events: self.depth_limit_events,
+    asked: reused.meta.asked,
   })
 }
 
@@ -652,6 +673,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::build_syntax_tree(
           token_count~,
           depth_check_reach~,
           has_diagnostics~,
+          asked~,
         ) => {
           builder.finish_node()
           if meta_builder is Some(mb) {
@@ -662,6 +684,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::build_syntax_tree(
               token_count~,
               depth_check_reach~,
               has_diagnostics~,
+              asked~,
             )
           }
         }
@@ -987,6 +1010,7 @@ priv struct OpenNode[S, N] {
   entry_depth : Int32
   start_diag_events : Int32
   start_depth_events : Int32
+  outer_asked : NameSet
   initial_raw : @seam.RawKind
   lookahead_only : Bool
 }
@@ -1009,6 +1033,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::open_node(
   }
   let start_diag_events = self.diagnostic_events
   let start_depth_events = self.depth_limit_events
+  let outer_asked = self.asked
   let initial_raw = @seam.ToRawKind::to_raw(kind)
   if self.lookahead_depth > 0 {
     return {
@@ -1024,10 +1049,12 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::open_node(
       entry_depth,
       start_diag_events,
       start_depth_events,
+      outer_asked,
       initial_raw,
       lookahead_only: true,
     }
   }
+  self.asked = NameSet::empty()
   let start_pos = self.events.length()
   let start_wraps = self.wrap_count
   let saved_last_completed = self.last_completed_marker_id
@@ -1047,6 +1074,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::open_node(
     entry_depth,
     start_diag_events,
     start_depth_events,
+    outer_asked,
     initial_raw,
     lookahead_only: false,
   }
@@ -1075,6 +1103,7 @@ fn[T, K, S, N] SyntaxContext::unwind_node(
     start_offset=open.start_offset,
     start_tok_pos=open.start_tok_pos,
     entry_depth=open.entry_depth,
+    outer_asked=open.outer_asked,
   )
 }
 
@@ -1105,6 +1134,7 @@ fn[T, K, S, N] SyntaxContext::close_node(
       final_raw,
     )
   }
+  let asked = self.asked
   let has_diagnostics = self.diagnostic_events > open.start_diag_events ||
     self.depth_limit_events > open.start_depth_events
   self.emit_finish(
@@ -1116,6 +1146,7 @@ fn[T, K, S, N] SyntaxContext::close_node(
     lookahead_end~,
     max_checked_depth~,
     has_diagnostics~,
+    outer_asked=open.outer_asked,
   )
   self.last_completed_marker_id = open.marker_id
   {
@@ -1127,6 +1158,7 @@ fn[T, K, S, N] SyntaxContext::close_node(
     max_checked_depth,
     start_diag_events: open.start_diag_events,
     start_depth_events: open.start_depth_events,
+    asked,
   }
 }
 
@@ -1142,7 +1174,8 @@ fn[T, K, S, N] SyntaxContext::close_node(
 ///   be restored or recomputed from the position after the node (or reported
 ///   inside the node).
 /// - Everything `body` reads besides `kind` and tokens read through `ctx` is
-///   determined by `ctx.state()`, `key`, or `ctx.depth_exceeded()`. Do not
+///   determined by `ctx.state()`, `key`, `ctx.depth_exceeded()`, or
+///   `ctx.is_defined(name)`. Do not
 ///   depend on untracked parameters, captured variables, or absolute offsets
 ///   such as `ctx.current_range()`: a reused node can move.
 pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(
@@ -1192,7 +1225,10 @@ pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node_as(
 /// Wrap an already-completed child node in a new parent of `kind`.
 ///
 /// `wrap` records `ctx.state()` with `node_key = None`. Do not share `kind`
-/// between `wrap` and a `node` that carries a different `key` or state.
+/// between `wrap` and a `node` that carries a different `key` or state, or that
+/// is parsed at the same place when the decision to wrap changes. That decision
+/// is not recorded in the wrapper: if it depended on `ctx.is_defined` or on
+/// tokens behind the wrapper, `node` could reuse a wrapper that is out of date.
 ///
 /// `completed` must be the most recently completed node at the current nesting
 /// level in this `SyntaxContext` (see `CompletedMarker` for the full lifetime
@@ -1278,6 +1314,8 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
   self.last_completed_marker_id = -1
   let start_diag_events = completed.start_diag_events
   let start_depth_events = completed.start_depth_events
+  let outer_asked = self.asked
+  self.asked = completed.asked
   errdefer self.unwind_open_node(
     event_pos=new_pos,
     saved_wraps~,
@@ -1289,10 +1327,12 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     start_offset=completed.start_offset,
     start_tok_pos=completed.start_tok_pos,
     entry_depth~,
+    outer_asked~,
   )
   body()
   let lookahead_end = self.pop_lookahead()
   let max_checked_depth = if track_depth { self.pop_depth_check() } else { -1 }
+  let asked = self.asked
   let has_diagnostics = self.diagnostic_events > start_diag_events ||
     self.depth_limit_events > start_depth_events
   self.emit_finish(
@@ -1304,6 +1344,7 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     lookahead_end~,
     max_checked_depth~,
     has_diagnostics~,
+    outer_asked~,
   )
   self.last_completed_marker_id = new_marker_id
   {
@@ -1315,6 +1356,7 @@ pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::wrap(
     max_checked_depth,
     start_diag_events,
     start_depth_events,
+    asked,
   }
 }
 

@@ -53,6 +53,8 @@ Subtree reuse is permitted only when multiple checks succeed:
   left-adjacent reuse for pure deletions only.
 - Leading token kind/text matches the current token stream.
 - Trailing context must match (Option B: follow-token equality).
+- Nothing inside the node asked `is_defined` for a name whose definition
+  appeared or went away.
 
 If any check is uncertain, reuse is skipped and a fresh parse is performed.
 Correctness is never traded for reuse.
