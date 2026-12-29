@@ -6,6 +6,7 @@ import {
   "dowdiness/seam",
   "dowdiness/text_change",
   "moonbitlang/core/debug",
+  "moonbitlang/core/set",
 }
 
 // Values
@@ -90,6 +91,9 @@ pub fn[Ast] CstFold::CstFold((@seam.CstNode, (@seam.CstNode) -> Ast) -> Ast) -> 
 pub fn[Ast] CstFold::fold(Self[Ast], @seam.CstNode) -> Ast
 pub fn[Ast] CstFold::stats(Self[Ast]) -> FoldStats
 
+type Definitions
+pub fn Definitions::Definitions(names~ : (@seam.CstNode) -> @set.Set[String], may_occur? : (String) -> Bool) -> Self
+
 type DiagnosticLog
 pub fn DiagnosticLog::DiagnosticLog(source_id~ : @diagnostic.SourceId, origin~ : String, initial? : DiagnosticSet) -> Self
 pub fn[T] DiagnosticLog::capture(Self, () -> T raise @seam.CardinalityError, code? : @diagnostic.DiagnosticCode, severity? : @diagnostic.DiagnosticSeverity) -> T? raise @diagnostic.DiagnosticBuildError
@@ -159,11 +163,11 @@ pub(all) enum HostEditPlan {
 }
 
 type Language[T, K]
-pub fn[T, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], token_kind~ : (T) -> K, parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
+pub fn[T, K : SyntaxKinds] Language::Language(lexer~ : Lexer[T], token_kind~ : (T) -> K, parse~ : (SyntaxContext[T, K, Unit, Unit]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32, definitions? : Definitions) -> Self[T, K]
 pub fn[T, K] Language::parse_once(Self[T, K], String, source_id? : @diagnostic.SourceId) -> ParseSnapshot
 pub fn[T, K] Language::parse_slice(Self[T, K], String, start~ : Int32, end~ : Int32, host_source_id? : @diagnostic.SourceId, local_source_id? : @diagnostic.SourceId) -> ProjectedSnapshot[@diagnostic.OffsetProjection] raise AnchorError
 pub fn[T, K] Language::policy(Self[T, K]) -> @seam.SyntaxPolicy
-pub fn[T, K : SyntaxKinds, S, N] Language::stateful(lexer~ : Lexer[T], token_kind~ : (T) -> K, initial_state~ : S, parse~ : (SyntaxContext[T, K, S, N]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32) -> Self[T, K]
+pub fn[T, K : SyntaxKinds, S, N] Language::stateful(lexer~ : Lexer[T], token_kind~ : (T) -> K, initial_state~ : S, parse~ : (SyntaxContext[T, K, S, N]) -> Unit, reuse_threshold? : Int32, max_errors? : Int32, max_depth? : Int32, definitions? : Definitions) -> Self[T, K]
 
 type LexCursor
 pub fn LexCursor::LexCursor(String, base? : Int32) -> Self
@@ -250,6 +254,7 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(Self[T, K, S, N], T, immediate
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_eof(Self[T, K, S, N]) -> Bool
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump(Self[T, K, S, N], kind? : K) -> Unit
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::bump_as_error(Self[T, K, S, N]) -> Unit
+pub fn[T, K, S, N] SyntaxContext::collecting_definitions(Self[T, K, S, N]) -> Bool
 pub fn[T, K, S, N] SyntaxContext::current_range(Self[T, K, S, N]) -> @diagnostic.TextRange
 pub fn[T, K, S, N] SyntaxContext::current_text(Self[T, K, S, N]) -> StringView
 pub fn[T, K, S, N] SyntaxContext::depth_exceeded(Self[T, K, S, N]) -> Bool
@@ -259,6 +264,7 @@ pub fn[T, K, S, N] SyntaxContext::error_at_current(Self[T, K, S, N], String, cod
 pub fn[T, K, S, N] SyntaxContext::error_expected(Self[T, K, S, N], String, code? : @diagnostic.DiagnosticCode) -> Unit
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::expect(Self[T, K, S, N], T, kind? : K, immediately? : Bool) -> Unit
 pub fn[T, K : SyntaxKinds, S, N] SyntaxContext::insert_empty(Self[T, K, S, N], K) -> Unit
+pub fn[T, K, S, N] SyntaxContext::is_defined(Self[T, K, S, N], String) -> Bool
 pub fn[T, K, S, N, R] SyntaxContext::lookahead(Self[T, K, S, N], () -> R raise?) -> R raise?
 pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node(Self[T, K, S, N], K, key? : N, () -> Unit raise?) -> CompletedMarker raise?
 pub fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::node_as(Self[T, K, S, N], ArrayView[K], key? : N, () -> K raise?) -> CompletedMarker raise?

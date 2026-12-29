@@ -9,6 +9,12 @@ priv struct DamageRange {
 }
 
 ///|
+/// Damage before the first offset, for parsing an unchanged source again.
+fn DamageRange::none() -> DamageRange {
+  { old_start: -1, old_end: -1, new_start: -1, new_end: -1, delta: 0, }
+}
+
+///|
 fn DamageRange::from_change_set(
   changes : @text_change.ChangeSet,
 ) -> DamageRange? {

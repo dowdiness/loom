@@ -12,6 +12,8 @@ priv struct ReuseMeta[S, N] {
   token_count : Int32
   depth_check_reach : Int32
   has_diagnostics : Bool
+  /// Names that this node or anything inside it asked for.
+  asked : NameSet
   children : ReadOnlyArray[ReuseMeta[S, N]?]
 }
 
@@ -100,6 +102,7 @@ fn[S, N] ReuseMetaBuilder::close_node(
   token_count~ : Int32,
   depth_check_reach~ : Int32,
   has_diagnostics~ : Bool,
+  asked~ : NameSet,
 ) -> Unit {
   guard self.frame_starts.pop() is Some(frame_start) &&
     self.frame_byte_lens.pop() is Some(node_byte_len) else {
@@ -113,6 +116,7 @@ fn[S, N] ReuseMetaBuilder::close_node(
       token_count,
       depth_check_reach,
       has_diagnostics,
+      asked,
       children: self.snapshot_trimmed_children(frame_start),
     })
   } else {
@@ -136,6 +140,7 @@ fn[S, N] ReuseMetaBuilder::finish_root(
     token_count: total_token_count,
     depth_check_reach: 0,
     has_diagnostics: false,
+    asked: NameSet::empty(),
     children: self.snapshot_trimmed_children(0),
   }
 }
@@ -179,6 +184,8 @@ priv struct ReuseCursor[S, N] {
   old_root : @seam.CstNode
   old_meta : ReuseMeta[S, N]
   damage : DamageRange
+  /// Names whose definition appeared or went away since the previous parse.
+  changed_names : NameSet
   mut root_hint_index : Int32
   mut root_hint_offset : Int32
 }
@@ -188,8 +195,16 @@ fn[S, N] ReuseCursor::ReuseCursor(
   old_root : @seam.CstNode,
   old_meta : ReuseMeta[S, N],
   damage : DamageRange,
+  changed_names~ : NameSet = NameSet::empty(),
 ) -> ReuseCursor[S, N] {
-  { old_root, old_meta, damage, root_hint_index: 0, root_hint_offset: 0, }
+  {
+    old_root,
+    old_meta,
+    damage,
+    changed_names,
+    root_hint_index: 0,
+    root_hint_offset: 0,
+  }
 }
 
 ///|
@@ -261,7 +276,8 @@ fn[S : Eq, N : Eq] ReuseCursor::match_candidate(
     candidate_meta.effective_span_len(candidate_node.text_len())
   guard self.damage.is_old_span_clean(candidate_old_start, effective_old_end) &&
     candidate_meta.node_key == expected_key &&
-    candidate_meta.state == expected_state else {
+    candidate_meta.state == expected_state &&
+    candidate_meta.asked.is_disjoint(self.changed_names) else {
     return None
   }
   Some({
