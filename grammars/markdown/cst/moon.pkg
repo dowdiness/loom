@@ -13,5 +13,8 @@ import {
 }
 
 import {
+  "dowdiness/loom/testing",
+  "dowdiness/markdown/ir",
+  "dowdiness/text_change",
   "moonbitlang/core/bench",
 } for "wbtest"

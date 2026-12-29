@@ -28,7 +28,7 @@ pub(all) enum SyntaxKind {
   // Parser-synthesized token kinds (23..24)
   SetextHeadingUnderlineToken
   EmphasisDelimiterToken
-  // Node kinds (25..46)
+  // Node kinds (25..47)
   DocumentNode
   HeadingNode
   ParagraphNode
@@ -51,6 +51,8 @@ pub(all) enum SyntaxKind {
   InlineHtmlNode
   TaskListMarkerNode
   ReferenceLinkOpenerNode
+  /// An emphasis or link that may not nest any deeper, as one run of text.
+  LiteralTextNode
 }
 
 ///|
@@ -114,6 +116,7 @@ pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
       InlineHtmlNode => 44
       TaskListMarkerNode => 45
       ReferenceLinkOpenerNode => 46
+      LiteralTextNode => 47
     },
   )
 }
@@ -168,6 +171,7 @@ pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {
     44 => InlineHtmlNode
     45 => TaskListMarkerNode
     46 => ReferenceLinkOpenerNode
+    47 => LiteralTextNode
     _ => ErrorNode
   }
 }

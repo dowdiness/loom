@@ -1557,6 +1557,10 @@ fn try_emit_planned_delimiter(
         .unwrap_or_else(() => {
           abort("delimiter plan emitted an unbalanced emphasis open")
         })
+      if at_nesting_limit(ctx) {
+        emit_span_as_text(ctx, end, cursor, continue_line)
+        return true
+      }
       ignore(
         ctx.node(node_kind, key=cursor.decisions.reuse_key(start, end), () => {
           emit_planned_delimiter_range(
@@ -1897,6 +1901,31 @@ fn emit_indexed_span(
 }
 
 ///|
+/// Emit an emphasis or link that may not nest any deeper as one run of text,
+/// along with everything inside it. Its own node keeps lowering from pairing
+/// the brackets in it as reference links.
+fn emit_span_as_text(
+  ctx : Ctx,
+  end : Int32,
+  cursor : InlineDelimiterPlanCursor,
+  continue_line : () -> Bool,
+) -> Unit {
+  let start = ctx.current_range().start.value
+  ignore(
+    ctx.node(
+      @syntax.LiteralTextNode,
+      key=cursor.decisions.reuse_key(start, end),
+      () => {
+        emit_indexed_span(ctx, end, continue_line, () => {
+          ctx.bump(kind=@syntax.TextToken)
+        })
+      },
+    ),
+  )
+  advance_delimiter_cursor_past(cursor, end)
+}
+
+///|
 fn bump_span_punctuation(ctx : Ctx) -> Unit {
   ctx.bump(
     kind=match ctx.peek() {
@@ -2045,6 +2074,15 @@ fn parse_link(
   let opener_start = ctx.current_range().start.value
   guard inline_link_candidate_for_opener(links, opener_start) is Some(candidate) else {
     abort("parse_link requires a pre-indexed confirmed link")
+  }
+  if at_nesting_limit(ctx) {
+    emit_span_as_text(
+      ctx,
+      candidate.suffix_end,
+      delimiter_cursor,
+      continue_line,
+    )
+    return
   }
   ignore(
     ctx.node(

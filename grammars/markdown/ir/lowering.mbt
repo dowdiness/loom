@@ -900,6 +900,25 @@ fn lower_inline_atoms(
 }
 
 ///|
+/// The text of a span past the nesting limit, without the container prefixes
+/// of its later lines.
+fn literal_text_value(node : @seam.SyntaxNode) -> String {
+  let buf = StringBuilder()
+  for element in node.elements() {
+    match element {
+      Token(token) =>
+        match @syntax.SyntaxKind::from_raw(token.kind()) {
+          TextToken => buf.write_view(token.text())
+          NewlineToken => buf.write_char('\n')
+          _ => ()
+        }
+      Node(child) => buf.write_string(child.text())
+    }
+  }
+  @unicode.strip_backslash_escapes(buf.to_string())
+}
+
+///|
 fn lower_inline_node(
   node : @seam.SyntaxNode,
   context : LoweringContext,
@@ -932,6 +951,7 @@ fn lower_inline_node(
       lower_typed_inline_angle_node(node, context.source)
     TaskListMarkerNode => Node::text(node.text(), origin)
     ReferenceLinkOpenerNode => Node::text("[", origin)
+    LiteralTextNode => Node::text(literal_text_value(node), origin)
     LinkNode => lower_link_node_atoms(node, context)[0]
     ErrorNode => context.recovered(node)
     kind =>

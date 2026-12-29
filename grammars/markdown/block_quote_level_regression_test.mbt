@@ -523,7 +523,7 @@ test "of overlapping links, code and HTML one wins" {
 /// Each level used to read the closing line's markers again, measuring every
 /// marker from the start of the line. The old cost was cubic in the depth.
 test "a line that closes deep quotes is read once" {
-  let depth = 600
+  let depth = 256
   let source = ">".repeat(depth) + "a\n" + ">  ".repeat(depth / 2) + "# b"
   let html = block_quote_html(source)
   assert_eq(html.split("<blockquote>").count(), depth + 1)

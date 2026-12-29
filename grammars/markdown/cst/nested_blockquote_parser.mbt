@@ -209,7 +209,7 @@ fn parse_block_quote_level(
           guard marker is Some(current) else {
             abort("nested blockquote marker depth changed after lookahead")
           }
-          depth = if depth > level {
+          depth = if depth > level && !at_nesting_limit(ctx) {
             parse_block_quote_level(
               ctx,
               ownership,
@@ -238,6 +238,10 @@ fn parse_block_quote_level(
 /// A list item owns its content indentation, so its container state carries
 /// the indent band accepted on the quote's later physical lines.
 fn parse_block_quote(ctx : Ctx, prefixed~ : Bool = false) -> Unit {
+  if at_nesting_limit(ctx) {
+    parse_text_block(ctx)
+    return
+  }
   let ownership = match current_container(ctx) {
     { quote: Some(quote), item: Some(item), } => QuotedListOwned(quote, item)
     { quote: None, item: Some(item), } => ListOwned(item)

@@ -518,6 +518,17 @@ fn parse_text_block(ctx : Ctx) -> Unit {
 }
 
 ///|
+/// Whether the document already nests as deep as it may. Every construct that
+/// can hold itself asks before it opens a node, and is plain text when told so.
+/// Text needs no lookahead to agree: a line's prefix comes from the containers
+/// in `ctx.state()`, and one that was declined is not among them.
+fn at_nesting_limit(ctx : Ctx) -> Bool {
+  guard ctx.depth_exceeded() else { return false }
+  ctx.error_at_current("Maximum Markdown nesting depth exceeded")
+  true
+}
+
+///|
 fn parse_paragraph_node(ctx : Ctx, prefixed~ : Bool) -> Unit {
   let _ = ctx.node(@syntax.ParagraphNode, () => {
     consume_paragraph_start(ctx, prefixed)
@@ -579,6 +590,10 @@ fn parse_quoted_list(
 ) -> Unit {
   let min_indent = current_item_content_indent(ctx)
   guard current_list_kind(ctx) is Some(kind) else { return }
+  if at_nesting_limit(ctx) {
+    parse_text_block(ctx)
+    return
+  }
   let cache = cache.unwrap_or_else(() => { found_line: (-1, -1), })
   ignore(
     ctx.node(kind.node_kind(), key=QuotedList(columns~), () => {
@@ -711,6 +726,10 @@ fn parse_block_quote_block(ctx : Ctx, columns : QuoteColumns) -> Unit {
 /// content column.
 fn parse_list(ctx : Ctx) -> Unit {
   guard current_list_kind(ctx) is Some(kind) else { return }
+  if at_nesting_limit(ctx) {
+    parse_text_block(ctx)
+    return
+  }
   let item_indent = current_item_content_indent(ctx)
   let same_line_nested = current_item(ctx) is Some(_) &&
     !starts_source_line(ctx.current_text())
