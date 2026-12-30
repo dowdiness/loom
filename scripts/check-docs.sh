@@ -26,15 +26,11 @@ echo "-----------------"
 echo ""
 echo "Line limits:"
 readme_lines=$(wc -l < README.md)
-roadmap_lines=$(wc -l < ROADMAP.md)
 
 [[ "$readme_lines" -le 60 ]] \
   && ok "README.md: $readme_lines lines (≤60)" \
   || fail "README.md: $readme_lines lines (limit: 60)"
 
-[[ "$roadmap_lines" -le 450 ]] \
-  && ok "ROADMAP.md: $roadmap_lines lines (≤450)" \
-  || fail "ROADMAP.md: $roadmap_lines lines (limit: 450)"
 
 
 # 2. All docs/ files linked from docs/README.md
@@ -59,8 +55,7 @@ done < <(find docs \
 # 3. Fossil references in current docs
 #
 # Deleted/renamed public API names that must not appear in *current* docs.
-# Historical material (ADRs, ROADMAP completed-work sections,
-# ROADMAP completed-work sections) is excluded by path — it legitimately cites history.
+# Historical material (ADRs) is excluded by path — it legitimately cites history.
 #
 # When a public package/function is renamed or removed, add its old name to
 # `fossils` below in the same commit as the rename.
@@ -84,7 +79,6 @@ done < <(find . -name "*.md" \
   ! -path "*/.worktrees/*" \
   ! -path "./.claude/*" \
   ! -path "./docs/decisions/*" \
-  ! -name "ROADMAP.md" \
   -print0 | sort -z)
 [[ "$fossil_hits" -eq 0 ]] && ok "No fossil references found"
 

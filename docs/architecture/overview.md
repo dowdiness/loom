@@ -54,3 +54,16 @@ vendor/    incr
 - [Seam Two-Tree Model](seam-model.md) — green/red tree invariants and edge cases
 - [Generic Parser Core](../guides/writing-a-grammar.md) — writing a `Language[T, K]`
 - [Choosing a Parser](../guides/choosing-a-parser.md) — `parse_once` vs. `@loom.Parser` vs. `@loom_reactive.Parser`
+
+## Scope & Non-Goals
+
+- **Unambiguous incremental grammars**: Hand-written recursive descent over `SyntaxContext` is the production path; `tools/loomgen` stays scoped to mechanical code generation (`SyntaxKind::all_kinds()`, typed views, export specs). GLR/Earley generalized parsing is out of scope.
+- **No speculative CST traits**: New traversal traits require a concrete consumer with a measured performance wall.
+- **No built-in LSP or evaluator**: Language servers, type checkers, and evaluators sit downstream over typed `SyntaxNode` views, `core/reactive`, and `libs/diagnostic`.
+
+## References
+
+- **Red-Green CSTs**: [Roslyn's Red-Green Trees](https://ericlippert.com/2012/06/08/red-green-trees/) · [rust-analyzer Architecture](https://github.com/rust-lang/rust-analyzer/blob/master/docs/dev/syntax.md) · [swift-syntax](https://github.com/apple/swift-syntax)
+- **Incremental Parsing**: Wagner & Graham (1998) [Efficient and Flexible Incremental Parsing](https://harmonia.cs.berkeley.edu/papers/twagner-parsing.pdf) · [Lezer](https://lezer.codemirror.net/) · [Tree-sitter](https://tree-sitter.github.io/)
+- **Error Recovery**: [Error Recovery in Recursive Descent Parsers](https://www.cs.tufts.edu/~nr/cs257/archive/donn-seeley/repair.pdf)
+- **CRDT & Collaborative Editing**: [eg-walker](https://arxiv.org/abs/2409.14252) · [diamond-types](https://github.com/josephg/diamond-types) · [Loro](https://loro.dev)

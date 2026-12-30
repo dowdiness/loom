@@ -17,9 +17,7 @@ DOC_EXCLUDE_PREFIXES = (
     ".mooncakes",
     ".worktrees",
 )
-DOC_EXCLUDE_FILES = frozenset(
-    {"ROADMAP.md"}
-)
+DOC_EXCLUDE_FILES: frozenset[str] = frozenset()
 
 PKG_SKIP_PREFIXES = ("/_build/", "/.mooncakes/", "/.claude/", "/.worktrees/")
 
