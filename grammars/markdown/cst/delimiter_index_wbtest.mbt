@@ -6,30 +6,22 @@
 
 ///|
 fn benchmark_delimiter_index(b : @bench.T, run_count : Int32) -> Unit {
-  let starts : Array[Int32] = []
-  let lengths : Array[Int32] = []
-  for i in 0..<run_count {
-    starts.push(i)
-    lengths.push(i + 1)
+  let tokens : Array[InlineAnalysisToken] = []
+  let mut start = 0
+  for length in 1..<=run_count {
+    tokens.push({
+      kind: AnalysisBacktick,
+      text: "",
+      start,
+      end: start + length,
+      first: Some('`'),
+      last: Some('`'),
+      ends_with_odd_backslashes: false,
+    })
+    // A gap keeps the runs apart.
+    start += length + 1
   }
-  b.bench(fn() {
-    let index : CodeSpanDelimiterIndex = {
-      eligible_openers: Map([]),
-      successors: Map([]),
-      has_angle_open: false,
-    }
-    let previous_by_length : Map[Int32, Int32] = Map([])
-    for i in 0..<run_count {
-      index_code_span_delimiter_run(
-        index,
-        previous_by_length,
-        starts[i],
-        lengths[i],
-        true,
-      )
-    }
-    b.keep(index)
-  })
+  b.bench(() => b.keep(build_code_span_delimiter_index(tokens)))
 }
 
 ///|

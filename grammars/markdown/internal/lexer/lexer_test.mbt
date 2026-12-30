@@ -281,6 +281,18 @@ test "lexer: inline backtick runs are maximal and escaped runs remain visible" {
 }
 
 ///|
+test "lexer: an escaped backtick is a token apart from the rest of its run (#1149)" {
+  let lengths = (source : String) => {
+    @lexer.tokenize(source).map(token => token.len).filter(len => len > 0)
+  }
+  debug_inspect(lengths("\\```a"), content="[1, 1, 2, 1]")
+  debug_inspect(lengths("\\`"), content="[1, 1]")
+  // The first backslash escapes the second one, not the backtick.
+  debug_inspect(lengths("\\\\```a"), content="[2, 3, 1]")
+  debug_inspect(lengths("\\\\\\```a"), content="[3, 1, 2, 1]")
+}
+
+///|
 test "lines of a quoted fence have one token per quote marker" {
   let tokens = @lexer.tokenize("> - > ```\n>   > a\n")
   let kinds = tokens.map(info => @debug.to_string(info.token))

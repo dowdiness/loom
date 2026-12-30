@@ -246,3 +246,29 @@ test "edits in paragraphs with prefixes equal a full parse" {
     "> `a\n>     b` <b\n  c>", "> [a](/u 't\n>    u')\n<b>  \nc",
   ])
 }
+
+///|
+test "a code span can open right behind an escaped backtick (#1149)" {
+  assert_renders([
+    ("\\``a`", "<p>`<code>a</code></p>\n"),
+    ("\\``a`b`", "<p>`<code>a</code>b`</p>\n"),
+    ("\\```a``", "<p>`<code>a</code></p>\n"),
+    ("\\```a``b", "<p>`<code>a</code>b</p>\n"),
+    ("a\\``b``c`", "<p>a`<code>b``c</code></p>\n"),
+    ("[\\``](/u)`", "<p>[`<code>](/u)</code></p>\n"),
+    // The first backslash escapes the second one, not the backtick.
+    ("\\\\``a``", "<p>\\<code>a</code></p>\n"),
+    ("\\\\``a`", "<p>\\``a`</p>\n"),
+    ("\\`a`", "<p>`a`</p>\n"),
+  ])
+}
+
+///|
+test "a backslash in code does not split the run behind it (#1149)" {
+  assert_renders([
+    ("``a\\``", "<p><code>a\\</code></p>\n"),
+    ("``a\\`b``", "<p><code>a\\`b</code></p>\n"),
+    ("`a\\``b`", "<p><code>a\\``b</code></p>\n"),
+    ("\\``a\\`", "<p>`<code>a\\</code></p>\n"),
+  ])
+}
