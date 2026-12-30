@@ -53,4 +53,4 @@ Multi-module workflow: [docs/development/managing-modules.md](docs/development/m
 
 - [docs/api/loom-api-specification.md](docs/reference/loom-api-specification.md) — public API specification
 - [docs/README.md](docs/README.md) — full documentation index
-- [ROADMAP.md](ROADMAP.md) — active roadmap | [CHANGELOG.md](CHANGELOG.md) — release notes
+- [GitHub Issues](https://github.com/dowdiness/loom/issues?q=is%3Aissue+is%3Aopen+label%3Akind%3Atracker) — active workstreams | [CHANGELOG.md](CHANGELOG.md) — release notes

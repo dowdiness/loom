@@ -93,7 +93,7 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
 | Active ADRs | `docs/decisions/` |
 | Grammar-specific deep docs | `grammars/<lang>/` |
 | Plans, investigations & status logs | GitHub Issues / PRs (not `docs/`) |
-| Top-level navigation | `README.md` (≤60 lines) · `ROADMAP.md` (≤450 lines) |
+| Top-level navigation | `README.md` (≤60 lines) |
 
 **Three rules:**
 
@@ -110,7 +110,7 @@ Full architecture: `docs/architecture/` | Design decisions: `docs/decisions/`
 3. **Follow the agent docs protocol.** For ADR thresholds and closure workflow,
    read `docs/development/agent-docs-protocol.md`.
 
-4. **Top-level docs stay slim.** `README.md` and `ROADMAP.md` are summaries with links,
+4. **Top-level docs stay slim.** `README.md` is a summary with links,
    not detail documents. Extract any section >20 lines into a sub-doc and link to it.
 
 ## Key Design Decisions

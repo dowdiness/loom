@@ -2,13 +2,13 @@
 
 Navigation map for Loom. Package-level usage lives in each module's `README.mbt.md`; framework-wide docs live here.
 
-> **Rules:** Update this index when adding/moving/removing `.md` files · Keep plans & investigations in GitHub Issues/PRs · Keep `README.md` ≤60 lines and `ROADMAP.md` ≤450 lines.
+> **Rules:** Update this index when adding/moving/removing `.md` files · Keep plans & investigations in GitHub Issues/PRs · Keep `README.md` ≤60 lines.
 
 ## Start Here
 
 - [README.md](../README.md) — monorepo overview and Quick Start
 - [core/loom/README.mbt.md](../core/loom/README.mbt.md) · [core/seam/README.mbt.md](../core/seam/README.mbt.md) · [core/reactive/README.mbt.md](../core/reactive/README.mbt.md) — core packages
-- [ROADMAP.md](../ROADMAP.md) · [CHANGELOG.md](../CHANGELOG.md) — active workstreams and releases
+- [GitHub Issues](https://github.com/dowdiness/loom/issues?q=is%3Aissue+is%3Aopen+label%3Akind%3Atracker) · [CHANGELOG.md](../CHANGELOG.md) — active workstreams and releases
 
 ## Guides (`guides/`)
 
