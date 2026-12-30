@@ -43,32 +43,36 @@ fn LinkReferenceDefinitionTable::insert_first(
 fn link_reference_definition_from_node(
   node : @seam.SyntaxNode,
 ) -> LinkReferenceDefinition? {
-  let source = node.text()
-  guard @link_syntax.classify_link_reference_definition(source)
-    is Some(definition) &&
-    @link_syntax.defined_label(source) is Some(normalized_label) else {
+  let definition = @paragraph_text.of_definition(node)
+  let text = definition.text
+  guard @link_syntax.classify_link_reference_definition(text) is Some(spans) &&
+    @link_syntax.defined_label(text) is Some(normalized_label) else {
     return None
   }
-  let base = node.start()
-  let title_value = match (definition.title_start, definition.title_end) {
-    (Some(start), Some(end)) =>
-      Some(decode_markdown_inline_text(source[start:end].to_owned()))
-    _ => None
+  let origin = (start : Int32, end : Int32) => {
+    Origin(
+      start=definition.source_offset(start),
+      end=definition.source_offset(end),
+    )
   }
-  let title_value_origin = match
-    (definition.title_start, definition.title_end) {
-    (Some(start), Some(end)) => Some(Origin(start=base + start, end=base + end))
-    _ => None
+  let (title_value, title_value_origin) = match
+    (spans.title_start, spans.title_end) {
+    (Some(start), Some(end)) =>
+      (
+        Some(link_title_value(text[start:end].to_owned())),
+        Some(origin(start, end)),
+      )
+    _ => (None, None)
   }
   Some({
     normalized_label,
     destination_value: decode_markdown_inline_text(
-      source[definition.destination_start:definition.destination_end].to_owned(),
+      text[spans.destination_start:spans.destination_end].to_owned(),
     ),
     title_value,
-    destination_value_origin: Origin(
-      start=base + definition.destination_start,
-      end=base + definition.destination_end,
+    destination_value_origin: origin(
+      spans.destination_start,
+      spans.destination_end,
     ),
     title_value_origin,
   })

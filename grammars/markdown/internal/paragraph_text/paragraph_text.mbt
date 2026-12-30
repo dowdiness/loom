@@ -54,3 +54,10 @@ pub fn ParagraphText::source_offset(
   let (text_start, source_start) = self.pieces[index]
   source_start + (offset - text_start)
 }
+
+///|
+/// The text of a reference definition. The parser and lowering both read the
+/// label from it, so they agree on what is defined.
+pub fn of_definition(node : @seam.SyntaxNode) -> ParagraphText {
+  ParagraphText(node, starts_line=true)
+}

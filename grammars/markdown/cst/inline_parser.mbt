@@ -271,7 +271,8 @@ fn try_parse_plain_inline_container(
 
 ///|
 /// `next_line` moves into the next line of the container, if there is one, and
-/// returns the offset where the line's own text begins, behind quote markers.
+/// returns the offset where the line's own text begins, behind quote markers and
+/// indentation.
 fn collect_inline_analysis_tokens(
   ctx : Ctx,
   next_line : () -> Int32?,
@@ -302,7 +303,7 @@ fn collect_inline_analysis_tokens(
         let next_start = ctx.current_range().start.value
         let line_break_end = boundary_start + boundary_text.length()
         // A line can start with text that would open a block elsewhere, such as
-        // `2.`. The quote markers in front of it are not text.
+        // `2.`. What stands in front of it is not text.
         let text : StringView = if line_break_end == text_start {
           boundary_text.data().unsafe_view(start=boundary_start, end=next_start)
         } else {

@@ -128,3 +128,121 @@ test "the title of an inline link has no indentation of its lines (#1152)" {
     ),
   ])
 }
+
+///|
+test "a definition in a quote can span lines (#1150)" {
+  let quote = "<blockquote>\n</blockquote>\n"
+  let nested = "<blockquote>\n<blockquote>\n</blockquote>\n</blockquote>\n"
+  assert_renders([
+    (
+      "> [foo\n> bar]: /u\n\n[foo bar]",
+      quote + "<p><a href=\"/u\">foo bar</a></p>\n",
+    ),
+    ("> [foo]:\n> /u\n\n[foo]", quote + "<p><a href=\"/u\">foo</a></p>\n"),
+    (
+      "> [foo]: /u\n> 't'\n\n[foo]",
+      quote + "<p><a href=\"/u\" title=\"t\">foo</a></p>\n",
+    ),
+    (
+      "> [foo]: /u 'a\n> b'\n\n[foo]",
+      quote + "<p><a href=\"/u\" title=\"a\nb\">foo</a></p>\n",
+    ),
+    // A lazy line has no quote marker.
+    (
+      "> [foo\nbar]: /u\n\n[foo bar]",
+      quote + "<p><a href=\"/u\">foo bar</a></p>\n",
+    ),
+    (
+      "> > [foo\n> > bar]:\n> > /u\n\n[foo bar]",
+      nested + "<p><a href=\"/u\">foo bar</a></p>\n",
+    ),
+    (
+      "> > [foo]: /u 'a\n> > b'\n\n[foo]",
+      nested + "<p><a href=\"/u\" title=\"a\nb\">foo</a></p>\n",
+    ),
+    (
+      "- > [foo\n  > bar]: /u\n\n[foo bar]", "<ul>\n<li>\n<blockquote>\n</blockquote>\n</li>\n</ul>\n<p><a href=\"/u\">foo bar</a></p>\n",
+    ),
+    (
+      "> - [foo\n>   bar]: /u\n\n[foo bar]", "<blockquote>\n<ul>\n<li></li>\n</ul>\n</blockquote>\n<p><a href=\"/u\">foo bar</a></p>\n",
+    ),
+  ])
+}
+
+///|
+test "a definition ends with its paragraph (#1150)" {
+  assert_renders([
+    ("> [a]:\n>\n> /u", "<blockquote>\n<p>[a]:</p>\n<p>/u</p>\n</blockquote>\n"),
+    (
+      "[a]: /u 'b\n===\nc'\n\n[a]", "<h1>[a]: /u 'b</h1>\n<p>c'</p>\n<p>[a]</p>\n",
+    ),
+    ("[a]: /u\n===\n[a]", "<p>===\n<a href=\"/u\">a</a></p>\n"),
+  ])
+}
+
+///|
+test "a definition can stand behind a padded list marker (#1150)" {
+  assert_renders([
+    (
+      "-  [a]: /u\n\n[a]", "<ul>\n<li></li>\n</ul>\n<p><a href=\"/u\">a</a></p>\n",
+    ),
+  ])
+}
+
+///|
+test "the title of a definition has no indentation of its lines (#1152)" {
+  assert_renders([
+    ("[a]: /u 't\n   u'\n\n[a]", "<p><a href=\"/u\" title=\"t\nu\">a</a></p>\n"),
+    (
+      "[a]: /u 't\r\nu'\r\n\r\n[a]", "<p><a href=\"/u\" title=\"t\nu\">a</a></p>\n",
+    ),
+  ])
+}
+
+///|
+test "destinations and titles that span lines keep their source (#1150, #1152)" {
+  let cases = [
+    ("> [a]:\n> /u\n> 't\n>   u'\n\n[a]", "t\n>   u"),
+    ("> > [a]: /u\n> > 't'\n\n[a]", "t"),
+    ("    \n   [a]: /u 't\r\n  u'\n\n[a]", "t\r\n  u"),
+    ("[a](/u 't\n   u')", "t\n   u"),
+  ]
+  for case in cases {
+    let (source, title) = case
+    let document = @markdown.parse(source)
+    let children = document.root().children()
+    let link = children[children.length() - 1].children()[0]
+    assert_eq(
+      document.selection(link, Destination).map(part => part.text()),
+      Some("/u"),
+      msg=source.escape(),
+    )
+    assert_eq(
+      document.selection(link, Title).map(part => part.text()),
+      Some(title),
+      msg=source.escape(),
+    )
+  }
+}
+
+///|
+/// The number of characters allowed in a label does not include indentation,
+/// for a definition and for the reference to it alike.
+test "a definition and its reference measure labels the same way (#1150)" {
+  let label = "a\n" + " ".repeat(20) + "b".repeat(990)
+  let document = @markdown.parse("[" + label + "]: /u\n\n[" + label + "]")
+  assert_eq(
+    document.html().has_prefix("<p><a href=\"/u\">"),
+    true,
+    msg=document.html(),
+  )
+}
+
+///|
+test "edits in paragraphs with prefixes equal a full parse" {
+  assert_single_edits_match_full_parse([
+    "> [f\n> b]:\n> /u\n> 't\n> u'\n\n[f b]", "> > [f\n> > b]: /u\n> x\n\n[f b]",
+    "- > [f\n  > b]: /u\n\n[f b]", "[a]: /u 'b\n===\nc'\n\n[a]", "-  [a]: /u\n\n[a]",
+    "> `a\n>     b` <b\n  c>", "> [a](/u 't\n>    u')\n<b>  \nc",
+  ])
+}

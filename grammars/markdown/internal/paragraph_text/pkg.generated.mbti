@@ -6,6 +6,7 @@ import {
 }
 
 // Values
+pub fn of_definition(@seam.SyntaxNode) -> ParagraphText
 
 // Errors
 

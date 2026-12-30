@@ -164,18 +164,28 @@ fn decide_paragraph_continuation(ctx : Ctx) -> LineContinuation? {
 }
 
 ///|
+/// Move to the text of the line, behind its quote markers and indentation, and
+/// return the offset where it begins.
+///
 /// Deciding and applying may both run speculatively and more than once, so they
-/// change only state that the parser's checkpoint covers. Returns the offset
-/// behind the quote markers, where the line's own text begins.
-fn LineContinuation::apply(self : LineContinuation, ctx : Ctx) -> Int32 {
+/// change only state that the parser's checkpoint covers.
+fn LineContinuation::enter(self : LineContinuation, ctx : Ctx) -> Int32 {
   consume_newline(ctx)
   if self.0 is Some(quote) {
     guard quote.consume_prefix(ctx) is Some(_) else {
       abort("quote markers changed after lookahead")
     }
   }
-  let text_start = ctx.current_range().start.value
-  consume_paragraph_start(ctx, ctx.peek() is Indentation(_))
+  consume_line_prefix(ctx, ctx.peek() is Indentation(_))
+  ctx.current_range().start.value
+}
+
+///|
+/// Move into the line's inline text, past any block openers that are text here.
+/// Returns the offset where the text begins.
+fn LineContinuation::apply(self : LineContinuation, ctx : Ctx) -> Int32 {
+  let text_start = self.enter(ctx)
+  emit_block_openers_as_text(ctx)
   text_start
 }
 
