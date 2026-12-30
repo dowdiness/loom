@@ -10,14 +10,9 @@ fn Node::cut_text(self : Node, start~ : Int32 = 0, end~ : Int32 = 0) -> Node {
 }
 
 ///|
-fn Node::trim_text_start(
-  self : Node,
-  chars : StringView,
-  limit? : Int32,
-) -> Node {
+fn Node::trim_text_start(self : Node, chars : StringView) -> Node {
   guard self.node is Text(value) else { return self }
-  let count = value.length() - value.trim_start(chars~).length()
-  self.cut_text(start=limit.map_or(count, limit => count.min(limit)))
+  self.cut_text(start=value.length() - value.trim_start(chars~).length())
 }
 
 ///|
@@ -38,11 +33,13 @@ fn update_last(children : Array[Node], f : (Node) -> Node) -> Array[Node] {
 }
 
 ///|
+/// Remove the spaces in front of a line break, and return how many there were.
+/// A tab there is text.
 fn trim_inline_text_end_before_newline(children : Array[Node]) -> Int32 {
   guard children.last() is Some({ node: Text(value), .. } as last) else {
     return 0
   }
-  children[children.length() - 1] = last.trim_text_end(" \t")
+  children[children.length() - 1] = last.trim_text_end(" ")
   value.length() - value.trim_end(chars=" ").length()
 }
 
@@ -558,7 +555,6 @@ fn split_task_marker(
   children : Array[Node],
   source : String,
 ) -> (Task, Array[Node])? {
-  let children = trim_container_inline_start(children)
   guard children.search_by(child => child.node != Text("")) is Some(start) else {
     return None
   }
@@ -598,33 +594,21 @@ fn split_task_marker(
 fn lower_paragraph_with_task(
   node : @seam.SyntaxNode,
   context : LoweringContext,
-  trim_start~ : Bool = false,
-  extract_task~ : Bool = false,
+  extract_task~ : Bool,
 ) -> (Node, Task?) {
-  let normalized = normalize_paragraph_boundary_spaces(
-    collect_inline_children(node, context),
-  )
-  let (children, task) = if extract_task &&
-    split_task_marker(normalized, context.source) is Some((task, body)) {
-    (body, Some(task))
+  let children = trim_boundary_blanks(collect_inline_children(node, context))
+  if extract_task &&
+    split_task_marker(children, context.source) is Some((task, body)) {
+    let body = trim_boundary_blanks(body)
+    (complete_paragraph(node, body, context), Some(task))
   } else {
-    (normalized, None)
+    (complete_paragraph(node, children, context), None)
   }
-  let trimmed = if trim_start || task is Some(_) {
-    trim_container_inline_start(children)
-  } else {
-    children
-  }
-  (complete_paragraph(node, trimmed, context), task)
 }
 
 ///|
-fn lower_paragraph(
-  node : @seam.SyntaxNode,
-  context : LoweringContext,
-  trim_start~ : Bool = false,
-) -> Node {
-  lower_paragraph_with_task(node, context, trim_start~).0
+fn lower_paragraph(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
+  lower_paragraph_with_task(node, context, extract_task=false).0
 }
 
 ///|
@@ -632,11 +616,9 @@ fn lower_paragraph(
 fn lower_flow_child(
   child : @seam.SyntaxNode,
   context : LoweringContext,
-  trim_paragraph_start~ : Bool = false,
 ) -> Node? {
   match @syntax.SyntaxKind::from_raw(child.kind()) {
-    ParagraphNode =>
-      Some(lower_paragraph(child, context, trim_start=trim_paragraph_start))
+    ParagraphNode => Some(lower_paragraph(child, context))
     kind if is_flow_block_kind(kind) || kind is ErrorNode =>
       Some(lower_node(child, context))
     _ => None
@@ -672,11 +654,6 @@ fn ordered_list_marker_from_ir(ir : Node) -> @token.OrderedListMarker? {
 }
 
 ///|
-fn trim_container_inline_start(children : Array[Node]) -> Array[Node] {
-  update_first(children, first => first.trim_text_start(" \t"))
-}
-
-///|
 fn commonmark_info_string_language(info : StringView) -> String? {
   match info.to_owned().replace(old="\t", new=" ").split(" ").nth(0) {
     Some(word) if !word.is_empty() => Some(word.to_owned())
@@ -696,14 +673,11 @@ fn fenced_code_block_info(fence_token : @seam.SyntaxToken) -> String? {
 }
 
 ///|
-/// CommonMark permits up to three literal spaces of block indentation before
-/// paragraph/setext heading content, and excludes trailing literal spaces.
-/// Tabs and four-space indented-code semantics are parser concerns and
-/// intentionally stay outside this MarkdownIR normalization.
-fn normalize_paragraph_boundary_spaces(children : Array[Node]) -> Array[Node] {
+/// Blanks around the text of a paragraph or heading are not part of it.
+fn trim_boundary_blanks(children : Array[Node]) -> Array[Node] {
   children
-  |> update_first(first => first.trim_text_start(" ", limit=3))
-  |> update_last(last => last.trim_text_end(" "))
+  |> update_first(first => first.trim_text_start(" \t"))
+  |> update_last(last => last.trim_text_end(" \t"))
 }
 
 ///|
@@ -730,18 +704,12 @@ fn normalize_heading_whitespace(
   heading : @seam.SyntaxNode,
   setext~ : Bool,
 ) -> Array[Node] {
+  let children = trim_boundary_blanks(children)
   if setext {
-    // Leading indentation and trailing whitespace on content lines are not
-    // part of a Setext heading's text content.
     return children
-      |> normalize_paragraph_boundary_spaces
-      |> update_first(first => first.trim_text_start(" \t"))
-      |> update_last(last => last.trim_text_end(" \t"))
   }
   children
-  |> trim_container_inline_start
   |> update_last(last => {
-    let last = last.trim_text_end(" ")
     guard last.node is Text(value) else { return last }
     let raw = heading.text()[:last.origin().end - heading.start()]
     last.cut_text(end=atx_closing_sequence_width(value, raw))
@@ -938,9 +906,7 @@ fn lower_node(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
       Node::block_quote(
         node
         .children()
-        .filter_map(child => {
-          lower_flow_child(child, context, trim_paragraph_start=true)
-        })
+        .filter_map(child => lower_flow_child(child, context))
         .collect(),
         origin,
       )
@@ -991,7 +957,6 @@ fn lower_list_item(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
         let (paragraph, extracted_task) = lower_paragraph_with_task(
           child,
           context,
-          trim_start=true,
           extract_task=context.extensions.has_task_list(),
         )
         task = extracted_task
@@ -1001,8 +966,7 @@ fn lower_list_item(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
         if is_flow_block_kind(kind) {
           checked_first_block = true
         }
-        if lower_flow_child(child, context, trim_paragraph_start=true)
-          is Some(lowered) {
+        if lower_flow_child(child, context) is Some(lowered) {
           children.push(lowered)
         }
       }
