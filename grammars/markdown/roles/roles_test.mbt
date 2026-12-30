@@ -155,6 +155,22 @@ test "markdown roles inline code delimiter and content" {
 }
 
 ///|
+test "markdown roles inline code closed behind a backslash" {
+  let roles = markdown_test_roles(
+    @diagnostic.SourceId("markdown-roles-inline-code-backslash"),
+    "``a\\``\n",
+  )
+  let expected : Array[(@roles.Role, Int32, Int32)] = [
+    (InlineCodeDelimiter, 0, 2),
+    (InlineCodeContent, 2, 4),
+    (InlineCodeDelimiter, 4, 6),
+  ]
+  guard markdown_test_observations(roles) == expected else {
+    fail("expected one delimiter span for the whole closing run")
+  }
+}
+
+///|
 test "markdown roles bold and italic delimiters and content" {
   let roles = markdown_test_roles(
     @diagnostic.SourceId("markdown-roles-emphasis"),

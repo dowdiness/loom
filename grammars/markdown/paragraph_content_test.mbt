@@ -280,3 +280,25 @@ test "a backslash in code does not split the run behind it (#1149)" {
     ("\\``a\\`", "<p>`<code>a\\</code></p>\n"),
   ])
 }
+
+///|
+test "text that is only blanks leaves no node behind" {
+  for
+    source in [
+      "`a`\t", "`a`  ", "*a*\t", "# `a`\t", "# `a` #", "# # \t", "a\n<b>\t", "a\n<b>  ",
+      "a\n<b> \nc", "`a` \nb", "`a`  \nb", "- `a`\t",
+    ] {
+    let document = @markdown.parse(source)
+    let html = document.html_checked(Passthrough)
+    let formatted = document.canonical_format()
+    assert_eq(
+      @markdown.parse(formatted).html_checked(Passthrough),
+      html,
+      msg=source.escape(),
+    )
+    assert_false(
+      document.to_mdast_json().stringify().contains("\"value\":\"\""),
+      msg=source.escape(),
+    )
+  }
+}

@@ -22,14 +22,27 @@ fn Node::trim_text_end(self : Node, chars : StringView) -> Node {
 }
 
 ///|
+/// Replace the child at `index`, if there is one. Text that `f` leaves empty
+/// goes away: no source reads as an empty text node.
+fn update_child(
+  children : Array[Node],
+  index : Int32,
+  f : (Node) -> Node,
+) -> Array[Node] {
+  guard children.get(index) is Some(child) else { return children }
+  let updated = f(child)
+  let kept = if updated.node == Text("") { [] } else { [updated] }
+  [..children[:index], ..kept, ..children[index + 1:]]
+}
+
+///|
 fn update_first(children : Array[Node], f : (Node) -> Node) -> Array[Node] {
-  children.mapi((index, child) => if index == 0 { f(child) } else { child })
+  update_child(children, 0, f)
 }
 
 ///|
 fn update_last(children : Array[Node], f : (Node) -> Node) -> Array[Node] {
-  let last = children.length() - 1
-  children.mapi((index, child) => if index == last { f(child) } else { child })
+  update_child(children, children.length() - 1, f)
 }
 
 ///|
@@ -39,7 +52,12 @@ fn trim_inline_text_end_before_newline(children : Array[Node]) -> Int32 {
   guard children.last() is Some({ node: Text(value), .. } as last) else {
     return 0
   }
-  children[children.length() - 1] = last.trim_text_end(" ")
+  let trimmed = last.trim_text_end(" ")
+  if trimmed.node == Text("") {
+    ignore(children.pop())
+  } else {
+    children[children.length() - 1] = trimmed
+  }
   value.length() - value.trim_end(chars=" ").length()
 }
 
@@ -533,11 +551,7 @@ fn split_task_marker(
   children : Array[Node],
   source : String,
 ) -> (Task, Array[Node])? {
-  guard children.search_by(child => child.node != Text("")) is Some(start) else {
-    return None
-  }
-  let children = children[start:].to_owned()
-  let first = children[0]
+  guard children.get(0) is Some(first) else { return None }
   let start = first.origin.start
   // Read the source, where an escaped bracket looks different.
   guard source[start:] is ['[', ' ' | '\t' | 'x' | 'X' as mark, ']', ..] else {
@@ -549,7 +563,7 @@ fn split_task_marker(
     Link(_, _, _, _) if first.origin == marker_origin => children[1:].to_owned()
     _ => return None
   }
-  guard body.iter().find_first(child => child.node != Text("")) is Some(next) &&
+  guard body.get(0) is Some(next) &&
     (
       next.node is (SoftBreak | HardBreak(TrailingSpaces(_))) ||
       (next.node is Text(value) && value is [' ' | '\t', ..])

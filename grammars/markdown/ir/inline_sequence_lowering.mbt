@@ -20,14 +20,14 @@ fn collect_inline_children(
     true
   }
   fn push(child : Node) -> Unit {
-    let starts_line = flush_newline()
-    children.push(
-      if starts_line {
-        child.trim_text_start(" \t")
-      } else {
-        child
-      },
-    )
+    let child = if flush_newline() {
+      child.trim_text_start(" \t")
+    } else {
+      child
+    }
+    if child.node != Text("") {
+      children.push(child)
+    }
   }
   fn push_text(text : String, origin : Origin) -> Unit {
     if pending_newline is None {
@@ -71,8 +71,8 @@ fn collect_inline_children(
             }
         }
       Node(child) if child.kind() == @syntax.InlineHtmlNode.to_raw() => {
-        // The lexer takes a line that holds one tag whole, and the blanks at
-        // its end can still make a hard break.
+        // The lexer takes a line that looks like an HTML block whole, and the
+        // blanks at its end can still make a hard break.
         let text = child.text()
         let html_width = text.trim_end(chars=" \t").length()
         let html_end = child.start() + html_width
