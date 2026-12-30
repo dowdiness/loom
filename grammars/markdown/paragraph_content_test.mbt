@@ -181,6 +181,14 @@ test "a definition ends with its paragraph (#1150)" {
 }
 
 ///|
+test "an empty label defines nothing (#1150)" {
+  assert_renders([
+    ("[]: /u]: /v", "<p>[]: /u]: /v</p>\n"),
+    ("-  []: /u]: /v", "<ul>\n<li>[]: /u]: /v</li>\n</ul>\n"),
+  ])
+}
+
+///|
 test "a definition can stand behind a padded list marker (#1150)" {
   assert_renders([
     (

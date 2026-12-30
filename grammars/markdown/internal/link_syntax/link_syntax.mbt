@@ -258,7 +258,8 @@ fn ReferenceDefinitionCursor::consume_label(
   let mut has_non_whitespace = false
   while content_chars <= 999 {
     match self.peek() {
-      Some(']') if content_chars > 0 => {
+      Some(']') => {
+        guard content_chars > 0 else { return None }
         let label_end = self.offset
         ignore(self.advance())
         return Some((label_start, label_end, has_non_whitespace))

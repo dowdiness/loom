@@ -177,6 +177,9 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Fixed
 
+- Markdown reads the lines of a paragraph as CommonMark does, without quote markers and indentation: in code spans and inline HTML (#1151), in link titles (#1152), and in reference definitions, which can now span lines in a block quote (#1150). A line break in a title is always `\n`.
+- Markdown keeps a tab before a line break and drops blanks at the end of a paragraph or heading (#1153).
+- A Markdown code span can open right behind an escaped backtick, as in ``` \``a` ``` (#1149).
 - A non-BMP character such as an emoji inside a JSX tag no longer disappears from the tree, and later edits no longer reuse the wrong node after it. JSX reports it as one error whose range can be rendered (#1126).
 - The tree, `SyntaxContext::current_text` and `LexCursor::text` keep exactly the code units of each token, even when a lexer ends a token inside a surrogate pair (#1126).
 - Markdown decides in one place whether a line continues a paragraph or opens a
