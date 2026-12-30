@@ -146,58 +146,45 @@ fn strip_container_columns(
 }
 
 ///|
-fn typed_inline_html_semantic_text(
-  node : @seam.SyntaxNode,
-  source : String,
-) -> (String, Bool) {
-  let content_column = nearest_container_content_column(node, source)
-  if content_column == 0 {
-    return (node.text(), false)
-  }
-  let buf = StringBuilder()
-  let mut crosses_structural_prefix = false
-  for element in node.elements() {
-    match element {
-      Token(token) => {
-        let text = token.text().to_owned()
-        match @syntax.SyntaxKind::from_raw(token.kind()) {
-          BlockQuoteMarkerToken => crosses_structural_prefix = true
-          IndentationToken => {
-            let stripped = strip_container_columns(
-              source, token, content_column, text,
-            )
-            if stripped != text {
-              crosses_structural_prefix = true
-            }
-            buf.write_string(stripped)
-          }
-          _ => buf.write_string(text)
-        }
-      }
-      Node(child) => buf.write_string(child.text())
+/// Whether an inline node goes on into a line that starts with something its
+/// container owns. Its content then is not one piece of the source.
+fn crosses_container_prefix(node : @seam.SyntaxNode, source : String) -> Bool {
+  node
+  .tokens()
+  .any(token => {
+    match @syntax.SyntaxKind::from_raw(token.kind()) {
+      BlockQuoteMarkerToken => true
+      IndentationToken => nearest_container_content_column(node, source) > 0
+      _ => false
     }
-  }
-  (buf.to_string(), crosses_structural_prefix)
+  })
 }
 
 ///|
-fn lower_typed_inline_angle_node(
+/// Lower inline HTML that ends at `end`, in front of any blanks that the lexer
+/// took along with it.
+fn lower_inline_html(
   node : @seam.SyntaxNode,
   source : String,
+  end : Int32,
 ) -> Node {
-  let kind = @syntax.SyntaxKind::from_raw(node.kind())
-  let origin = origin_from_node(node)
-  if kind is InlineHtmlNode {
-    let (text, crosses_structural_prefix) = typed_inline_html_semantic_text(
-      node, source,
-    )
-    let content_origin = if crosses_structural_prefix {
+  let origin = Origin(start=node.start(), end~)
+  let text = @paragraph_text.ParagraphText(node).text
+  Node::inline_html(
+    text.trim_end(chars=" \t").to_owned(),
+    origin,
+    if crosses_container_prefix(node, source) {
       None
     } else {
       Some(origin)
-    }
-    return Node::inline_html(text, origin, content_origin)
-  }
+    },
+  )
+}
+
+///|
+fn lower_autolink(node : @seam.SyntaxNode) -> Node {
+  let kind = @syntax.SyntaxKind::from_raw(node.kind())
+  let origin = origin_from_node(node)
   let text = node.text()
   guard text.length() >= 2 else { return Node::text(text, origin) }
   let value = text[1:text.length() - 1].to_owned()
@@ -281,11 +268,19 @@ fn is_flow_block_kind(kind : @syntax.SyntaxKind) -> Bool {
 }
 
 ///|
+fn normalize_line_breaks(text : String) -> String {
+  text.replace_all(old="\r\n", new="\n").replace_all(old="\r", new="\n")
+}
+
+///|
+/// The value of a link title, from the text between its quotes.
+fn link_title_value(text : String) -> String {
+  decode_markdown_inline_text(normalize_line_breaks(text))
+}
+
+///|
 fn normalize_inline_code_value(value : String) -> String {
-  let normalized = value
-    .replace_all(old="\r\n", new=" ")
-    .replace_all(old="\r", new=" ")
-    .replace_all(old="\n", new=" ")
+  let normalized = normalize_line_breaks(value).replace_all(old="\n", new=" ")
   if normalized is [' ', .. interior, ' '] &&
     !interior.iter().all(ch => ch == ' ') {
     interior.to_owned()
@@ -295,44 +290,24 @@ fn normalize_inline_code_value(value : String) -> String {
 }
 
 ///|
-fn lower_code_span(
-  node : @seam.SyntaxNode,
-  source : String,
-) -> (String, Origin?) {
-  let mut crosses_structural_prefix = false
-  let buf = StringBuilder()
-  let content_tokens : Array[Origin] = []
-  for token in node.direct_tokens() {
-    let text = token.text().to_owned()
-    match @syntax.SyntaxKind::from_raw(token.kind()) {
-      BlockQuoteMarkerToken | ListMarkerToken | OrderedListMarkerToken =>
-        crosses_structural_prefix = true
-      IndentationToken => {
-        let stripped = strip_container_columns(
-          source,
-          token,
-          nearest_container_content_column(node, source),
-          text,
-        )
-        if stripped != text {
-          crosses_structural_prefix = true
-        }
-        buf.write_string(stripped)
-      }
-      BacktickToken if token.start() == node.start() ||
-        token.end() == node.end() => ()
-      _ => {
-        buf.write_string(text)
-        content_tokens.push(origin_from_token(token))
-      }
-    }
-  }
-  let content_origin = if crosses_structural_prefix {
-    None
-  } else {
-    span_token_origins(content_tokens)
-  }
-  (normalize_inline_code_value(buf.to_string()), content_origin)
+fn lower_code_span(node : @seam.SyntaxNode, source : String) -> Node {
+  // The opener is one token, and the closer is as wide.
+  let width = node.first_token().map_or(0, opener => opener.text().length())
+  let content = Origin(start=node.start() + width, end=node.end() - width)
+  let text = @paragraph_text.ParagraphText(
+      node,
+      start=content.start,
+      end=content.end,
+    ).text
+  Node::inline_code(
+    normalize_inline_code_value(text),
+    origin_from_node(node),
+    if crosses_container_prefix(node, source) {
+      None
+    } else {
+      Some(content)
+    },
+  )
 }
 
 ///|
@@ -389,7 +364,9 @@ fn lower_link_node(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
   )
   let label = Origin(start=label_open.end(), end=label_close.start())
   let label_origin = contiguous_label_origin(children, label.start, label.end)
-  let raw = (start : Int32, end : Int32) => UnquotedText(node, start~, end~)
+  let raw = (start : Int32, end : Int32) => {
+    @paragraph_text.ParagraphText(node, start~, end~)
+  }
   let suffix = elements.get(closer + 1)
   if suffix is Some(Token(open)) &&
     open.kind() == @syntax.LeftParenToken.to_raw() {
@@ -397,19 +374,24 @@ fn lower_link_node(node : @seam.SyntaxNode, context : LoweringContext) -> Node {
     guard @link_syntax.scan_inline_link_target(target.text, 0) is Some(spans) else {
       return context.recovered(node)
     }
-    let decode = (start : Int32, end : Int32) => {
-      decode_markdown_inline_text(target.text[start:end].to_owned())
-    }
     let origin = (start : Int32, end : Int32) => {
       Origin(start=target.source_offset(start), end=target.source_offset(end))
     }
     let title = match (spans.title_start, spans.title_end) {
-      (Some(start), Some(end)) => Some((decode(start, end), origin(start, end)))
+      (Some(start), Some(end)) =>
+        Some(
+          (
+            link_title_value(target.text[start:end].to_owned()),
+            origin(start, end),
+          ),
+        )
       _ => None
     }
     return Node::link_with_metadata(
       children,
-      decode(spans.destination_start, spans.destination_end),
+      decode_markdown_inline_text(
+        target.text[spans.destination_start:spans.destination_end].to_owned(),
+      ),
       title.map(title => title.0),
       Inline,
       origin_from_node(node),
@@ -494,12 +476,8 @@ fn lower_inline_node(
         origin,
         emphasis_content_origin_from_boundaries(node, 1),
       )
-    InlineCodeNode => {
-      let (value, content_origin) = lower_code_span(node, context.source)
-      Node::inline_code(value, origin, content_origin)
-    }
-    UriAutolinkNode | EmailAutolinkNode | InlineHtmlNode =>
-      lower_typed_inline_angle_node(node, context.source)
+    InlineCodeNode => lower_code_span(node, context.source)
+    UriAutolinkNode | EmailAutolinkNode => lower_autolink(node)
     LinkNode => lower_link_node(node, context)
     ErrorNode => context.recovered(node)
     kind =>

@@ -3159,7 +3159,7 @@ test "markdown ir: code spans normalize CRLF and carriage returns" {
 }
 
 ///|
-test "markdown ir: code spans retain root indentation and content origin" {
+test "markdown ir: code spans drop root indentation and keep their content origin" {
   let source = "`a\n  b`\n"
   let ir = markdown_ir_from_source(
     @diagnostic.SourceId("markdown-ir-test-document"),
@@ -3168,7 +3168,7 @@ test "markdown ir: code spans retain root indentation and content origin" {
   inspect(
     @ir.to_mdast_json(ir).stringify(),
     content=(
-      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"inlineCode","value":"a   b"}]}]}
+      #|{"type":"root","children":[{"type":"paragraph","children":[{"type":"inlineCode","value":"a b"}]}]}
     ),
   )
   match ir.children() {
@@ -3187,7 +3187,7 @@ test "markdown ir: code spans retain root indentation and content origin" {
 }
 
 ///|
-test "markdown ir: code spans retain excess list continuation indentation" {
+test "markdown ir: code spans drop excess list continuation indentation" {
   let ir = markdown_ir_from_source(
     @diagnostic.SourceId("markdown-ir-test-document"),
     "- `a\n    b`\n",
@@ -3195,7 +3195,7 @@ test "markdown ir: code spans retain excess list continuation indentation" {
   inspect(
     @ir.to_mdast_json(ir).stringify(),
     content=(
-      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"inlineCode","value":"a   b"}]}]}]}]}
+      #|{"type":"root","children":[{"type":"list","ordered":false,"children":[{"type":"listItem","children":[{"type":"paragraph","children":[{"type":"inlineCode","value":"a b"}]}]}]}]}
     ),
   )
 }
