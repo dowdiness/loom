@@ -302,3 +302,64 @@ test "text that is only blanks leaves no node behind" {
     )
   }
 }
+
+///|
+/// Source of the content of the first code span or inline HTML, if it is one
+/// piece of the source.
+fn first_verbatim_content(source : String) -> String? {
+  let document = @markdown.parse(source)
+  letrec find = fn(node : @markdown.Node) -> @markdown.Node? {
+    if node.view() is (InlineCode(..) | InlineHtml(..)) {
+      return Some(node)
+    }
+    node.children().iter().filter_map(find).head()
+  }
+  guard find(document.root()) is Some(node) else {
+    abort("no code span or inline HTML in \{source.escape()}")
+  }
+  node
+  .content_origin()
+  .map(origin => source[origin.start:origin.end].to_owned())
+}
+
+///|
+test "content that lost line prefixes has no origin, whatever holds it" {
+  for
+    case in [
+      ("`a\nb`", "a\nb"),
+      ("x <b\nc> y", "<b\nc>"),
+      ("x\n<b>  \ny", "<b>"),
+    ] {
+    let (source, content) = case
+    assert_eq(
+      first_verbatim_content(source),
+      Some(content),
+      msg=source.escape(),
+    )
+  }
+  for
+    source in [
+      "`a\n  b`", "- `a\n  b`", "> `a\n> b`", "> `a\n  b`", "x <b\n  c>", "- x <b\n  c>",
+      "> x <b\n> c>",
+    ] {
+    assert_eq(first_verbatim_content(source), None, msg=source.escape())
+  }
+}
+
+///|
+test "an escaped backtick or angle loses its backslash only in text" {
+  assert_renders([
+    ("a \\` \\> b", "<p>a ` &gt; b</p>\n"),
+    ("*a\\`* [\\>](/u)", "<p><em>a`</em> <a href=\"/u\">&gt;</a></p>\n"),
+    ("`a\\>b`", "<p><code>a\\&gt;b</code></p>\n"),
+    ("`` a\\`b ``", "<p><code>a\\`b</code></p>\n"),
+    ("x <a href=\"\\\">", "<p>x <a href=\"\\\"></p>\n"),
+    ("<http://a\\>", "<p><a href=\"http://a%5C\">http://a\\</a></p>\n"),
+  ])
+}
+
+///|
+test "text beyond the nesting limit still has its escapes" {
+  let document = @markdown.parse(">".repeat(255) + " [a\\`\\>](/u)\n")
+  assert_true(document.html().contains("[a`&gt;](/u)"))
+}

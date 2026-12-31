@@ -118,6 +118,7 @@ pub(all) enum Token {
   LeftParen // (
   RightParen // )
   Text(String) // plain text run (includes inter-word spaces)
+  EscapedDelimiter(Char) // ` or > behind the backslash that escapes it, which ends a Text
   CodeText(String) // line of fenced code block content
   Indentation(String) // exact leading spaces/tabs of a nonblank physical line
   Newline // \n
@@ -147,6 +148,7 @@ pub impl Show for Token with fn output(self, logger) {
       LeftParen => "("
       RightParen => ")"
       Text(s) => s
+      EscapedDelimiter(delimiter) => delimiter.to_string()
       CodeText(s) => s
       Indentation(s) => s
       Newline => "\n"

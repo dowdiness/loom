@@ -11,8 +11,6 @@ fn collect_inline_children(
 ) -> Array[Node] {
   let children : Array[Node] = []
   let mut pending_newline : Origin? = None
-  // The text before the current token ends in a backslash that escapes it.
-  let mut escapes_next = false
   fn flush_newline() -> Bool {
     guard pending_newline is Some(origin) else { return false }
     flush_pending_inline_newline(children, origin, context.source)
@@ -37,30 +35,21 @@ fn collect_inline_children(
     }
   }
   for element in elements {
-    let escaped = escapes_next
-    escapes_next = false
     match element {
       Token(token) =>
         match @syntax.SyntaxKind::from_raw(token.kind()) {
           kind if skip_kind == Some(kind) => ignore(flush_newline())
-          kind if escaped &&
-            (
-              kind is BacktickToken ||
-              (kind is TextToken && token.text() == ">")
-            ) =>
-            append_escaped_inline_delimiter_ir(
+          EscapedDelimiterToken =>
+            replace_escaping_backslash(
               children,
               token.text().to_owned(),
               origin_from_token(token),
             )
-          TextToken => {
-            let text = token.text().to_owned()
+          TextToken =>
             push_text(
-              @unicode.strip_backslash_escapes(text),
+              @unicode.strip_backslash_escapes(token.text().to_owned()),
               origin_from_token(token),
             )
-            escapes_next = @line_metrics.text_ends_with_odd_backslashes(text)
-          }
           BacktickToken =>
             push_text(token.text().to_owned(), origin_from_token(token))
           ErrorToken | ErrorNode => push(context.raw(token))

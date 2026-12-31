@@ -1,7 +1,7 @@
 ///|
 #derive(Debug, Eq)
 pub(all) enum SyntaxKind {
-  // Lexer token kinds (0..22, matching @token.Token)
+  // Lexer token kinds (0..23, matching @token.Token)
   AtxHeadingMarkerToken
   ListMarkerToken
   OrderedListMarkerToken
@@ -20,15 +20,16 @@ pub(all) enum SyntaxKind {
   LeftParenToken
   RightParenToken
   TextToken
+  EscapedDelimiterToken
   CodeTextToken
   IndentationToken
   NewlineToken
   ErrorToken
   EofToken
-  // Parser-synthesized token kinds (23..24)
+  // Parser-synthesized token kinds (24..25)
   SetextHeadingUnderlineToken
   EmphasisDelimiterToken
-  // Node kinds (25..46)
+  // Node kinds (26..45)
   DocumentNode
   HeadingNode
   ParagraphNode
@@ -83,33 +84,34 @@ pub impl @seam.ToRawKind for SyntaxKind with fn to_raw(self) {
       LeftParenToken => 15
       RightParenToken => 16
       TextToken => 17
-      CodeTextToken => 18
-      IndentationToken => 19
-      NewlineToken => 20
-      ErrorToken => 21
-      EofToken => 22
-      SetextHeadingUnderlineToken => 23
-      EmphasisDelimiterToken => 24
-      DocumentNode => 25
-      HeadingNode => 26
-      ParagraphNode => 27
-      UnorderedListNode => 28
-      OrderedListNode => 29
-      ListItemNode => 30
-      FencedCodeBlockNode => 31
-      IndentedCodeBlockNode => 32
-      BoldNode => 33
-      ItalicNode => 34
-      InlineCodeNode => 35
-      LinkNode => 36
-      ErrorNode => 37
-      BlockQuoteNode => 38
-      ThematicBreakNode => 39
-      HtmlBlockNode => 40
-      LinkReferenceDefinitionNode => 41
-      UriAutolinkNode => 42
-      EmailAutolinkNode => 43
-      InlineHtmlNode => 44
+      EscapedDelimiterToken => 18
+      CodeTextToken => 19
+      IndentationToken => 20
+      NewlineToken => 21
+      ErrorToken => 22
+      EofToken => 23
+      SetextHeadingUnderlineToken => 24
+      EmphasisDelimiterToken => 25
+      DocumentNode => 26
+      HeadingNode => 27
+      ParagraphNode => 28
+      UnorderedListNode => 29
+      OrderedListNode => 30
+      ListItemNode => 31
+      FencedCodeBlockNode => 32
+      IndentedCodeBlockNode => 33
+      BoldNode => 34
+      ItalicNode => 35
+      InlineCodeNode => 36
+      LinkNode => 37
+      ErrorNode => 38
+      BlockQuoteNode => 39
+      ThematicBreakNode => 40
+      HtmlBlockNode => 41
+      LinkReferenceDefinitionNode => 42
+      UriAutolinkNode => 43
+      EmailAutolinkNode => 44
+      InlineHtmlNode => 45
     },
   )
 }
@@ -135,33 +137,34 @@ pub impl @seam.FromRawKind for SyntaxKind with fn from_raw(raw) {
     15 => LeftParenToken
     16 => RightParenToken
     17 => TextToken
-    18 => CodeTextToken
-    19 => IndentationToken
-    20 => NewlineToken
-    21 => ErrorToken
-    22 => EofToken
-    23 => SetextHeadingUnderlineToken
-    24 => EmphasisDelimiterToken
-    25 => DocumentNode
-    26 => HeadingNode
-    27 => ParagraphNode
-    28 => UnorderedListNode
-    29 => OrderedListNode
-    30 => ListItemNode
-    31 => FencedCodeBlockNode
-    32 => IndentedCodeBlockNode
-    33 => BoldNode
-    34 => ItalicNode
-    35 => InlineCodeNode
-    36 => LinkNode
-    37 => ErrorNode
-    38 => BlockQuoteNode
-    39 => ThematicBreakNode
-    40 => HtmlBlockNode
-    41 => LinkReferenceDefinitionNode
-    42 => UriAutolinkNode
-    43 => EmailAutolinkNode
-    44 => InlineHtmlNode
+    18 => EscapedDelimiterToken
+    19 => CodeTextToken
+    20 => IndentationToken
+    21 => NewlineToken
+    22 => ErrorToken
+    23 => EofToken
+    24 => SetextHeadingUnderlineToken
+    25 => EmphasisDelimiterToken
+    26 => DocumentNode
+    27 => HeadingNode
+    28 => ParagraphNode
+    29 => UnorderedListNode
+    30 => OrderedListNode
+    31 => ListItemNode
+    32 => FencedCodeBlockNode
+    33 => IndentedCodeBlockNode
+    34 => BoldNode
+    35 => ItalicNode
+    36 => InlineCodeNode
+    37 => LinkNode
+    38 => ErrorNode
+    39 => BlockQuoteNode
+    40 => ThematicBreakNode
+    41 => HtmlBlockNode
+    42 => LinkReferenceDefinitionNode
+    43 => UriAutolinkNode
+    44 => EmailAutolinkNode
+    45 => InlineHtmlNode
     _ => ErrorNode
   }
 }

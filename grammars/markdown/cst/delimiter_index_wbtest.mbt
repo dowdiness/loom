@@ -16,7 +16,6 @@ fn benchmark_delimiter_index(b : @bench.T, run_count : Int32) -> Unit {
       end: start + length,
       first: Some('`'),
       last: Some('`'),
-      ends_with_odd_backslashes: false,
     })
     // A gap keeps the runs apart.
     start += length + 1

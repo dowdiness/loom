@@ -28,7 +28,7 @@ fn token_is_inline_end(token : @token.Token) -> Bool {
 ///|
 /// A backslash escapes the first backtick of a run, but not inside code. So a
 /// run always closes a code span as a whole, and opens one without the escaped
-/// backtick, which the lexer emits as a token of its own.
+/// backtick.
 priv struct CodeSpanDelimiterIndex {
   /// Start and end of the run that closes the code span opened at an offset.
   closers : Map[Int32, (Int32, Int32)]
@@ -78,6 +78,7 @@ priv enum InlineAnalysisTokenKind {
   AnalysisAsterisk
   AnalysisUnderscore
   AnalysisBacktick
+  AnalysisEscapedBacktick
   AnalysisLeftBracket
   AnalysisRightBracket
   AnalysisLeftParen
@@ -97,7 +98,6 @@ priv struct InlineAnalysisToken {
   end : Int32
   first : Char?
   last : Char?
-  ends_with_odd_backslashes : Bool
 }
 
 ///|
@@ -221,18 +221,20 @@ fn inline_analysis_token_kind(
     RightParen => AnalysisRightParen
     Text(_) if text == "<" => AnalysisAngleOpen
     Text(_) if text == ">" => AnalysisAngleClose
+    EscapedDelimiter('`') => AnalysisEscapedBacktick
+    EscapedDelimiter('>') => AnalysisAngleClose
     _ => AnalysisOther
   }
 }
 
 ///|
-/// True only when a token can be committed directly as `@syntax.TextToken` without
+/// True only when a token can be committed directly as text without
 /// running inline delimiter/link indexing. `LeftBracket` is included because
 /// it can only become a link or reference opener if a later `RightBracket`
 /// appears, which forces backtracking to the indexed pass.
 fn inline_token_is_plain_text(ctx : Ctx, token : @token.Token) -> Bool {
   match token {
-    LeftBracket | Indentation(_) => true
+    LeftBracket | Indentation(_) | EscapedDelimiter(_) => true
     OrderedListMarker(_) => true
     Text(_) => {
       let text = ctx.current_text()
@@ -240,6 +242,18 @@ fn inline_token_is_plain_text(ctx : Ctx, token : @token.Token) -> Bool {
     }
     _ => false
   }
+}
+
+///|
+/// Commit the current token as text. An escaped delimiter keeps its kind, which
+/// says that the backslash in front of it is not text.
+fn bump_as_text(ctx : Ctx) -> Unit {
+  ctx.bump(
+    kind=match ctx.peek() {
+      EscapedDelimiter(_) => @syntax.EscapedDelimiterToken
+      _ => @syntax.TextToken
+    },
+  )
 }
 
 ///|
@@ -256,7 +270,7 @@ fn try_parse_plain_inline_container(
           !inline_token_is_plain_text(ctx, token) {
           raise @loom.Backtrack
         }
-        ctx.bump(kind=@syntax.TextToken)
+        bump_as_text(ctx)
       }
       if at_line_break(ctx) {
         match decide() {
@@ -294,8 +308,6 @@ fn collect_inline_analysis_tokens(
         end: range.end.value,
         first: first_char_in_inline_text(text),
         last: last_char_in_inline_text(text),
-        ends_with_odd_backslashes: token is Text(_) &&
-        @line_metrics.text_ends_with_odd_backslashes(text),
       })
       ctx.bump(kind=@syntax.TextToken)
     }
@@ -323,7 +335,6 @@ fn collect_inline_analysis_tokens(
           end: next_start,
           first: Some('\n'),
           last: last_char_in_inline_text(text),
-          ends_with_odd_backslashes: false,
         })
       } else {
         break
@@ -990,17 +1001,15 @@ fn build_code_span_delimiter_index(
     if token.kind == AnalysisAngleOpen {
       has_angle_open = true
     }
+    if token.kind == AnalysisEscapedBacktick {
+      next_by_length[1] = (token.start, token.end)
+    }
     guard token.kind == AnalysisBacktick else { continue index - 1 }
-    let previous = tokens.get(index - 1)
-    let escaped = previous is Some(previous) &&
-      previous.ends_with_odd_backslashes
-    if !escaped && next_by_length.get(token.end - token.start) is Some(closer) {
+    if next_by_length.get(token.end - token.start) is Some(closer) {
       closers[token.start] = closer
     }
-    // Runs are maximal, so a backtick right in front is this run's escaped one.
-    let (run_start, next_index) = match previous {
-      Some({ kind: AnalysisBacktick, start, end, .. }) if end == token.start =>
-        (start, index - 2)
+    let (run_start, next_index) = match tokens.get(index - 1) {
+      Some({ kind: AnalysisEscapedBacktick, start, .. }) => (start, index - 2)
       _ => (token.start, index - 1)
     }
     next_by_length[token.end - run_start] = (run_start, token.end)
@@ -1240,9 +1249,7 @@ fn emit_span_as_text(
   cursor : InlineDelimiterPlanCursor,
   continue_line : () -> Bool,
 ) -> Unit {
-  emit_indexed_span(ctx, end, continue_line, () => {
-    ctx.bump(kind=@syntax.TextToken)
-  })
+  emit_indexed_span(ctx, end, continue_line, () => bump_as_text(ctx))
   advance_delimiter_cursor_past(cursor, end)
 }
 
@@ -1251,7 +1258,6 @@ fn bump_span_punctuation(ctx : Ctx) -> Unit {
   ctx.bump(
     kind=match ctx.peek() {
       Star => @syntax.StarToken
-      Backtick => @syntax.BacktickToken
       LeftBracket => @syntax.LeftBracketToken
       RightBracket => @syntax.RightBracketToken
       LeftParen => @syntax.LeftParenToken
@@ -1277,7 +1283,9 @@ fn parse_indexed_inline_code(
     emit_indexed_span(ctx, closer_start, continue_line, () => {
       bump_span_punctuation(ctx)
     })
-    emit_indexed_span(ctx, closer_end, continue_line, () => ctx.bump())
+    emit_indexed_span(ctx, closer_end, continue_line, () => {
+      ctx.bump(kind=@syntax.BacktickToken)
+    })
   })
 }
 
@@ -1298,7 +1306,8 @@ fn parse_indexed_inline_autolink(
   let _ = ctx.node(kind, () => {
     emit_indexed_span(ctx, candidate.end, continue_line, () => {
       match ctx.peek() {
-        OrderedListMarker(_) => ctx.bump(kind=@syntax.TextToken)
+        OrderedListMarker(_) | EscapedDelimiter(_) =>
+          ctx.bump(kind=@syntax.TextToken)
         _ => ctx.bump()
       }
     })
@@ -1346,6 +1355,7 @@ fn parse_inline(
     Text(_) | Indentation(_) | CodeText(_) | HtmlText(_) =>
       ctx.bump(kind=@syntax.TextToken)
     OrderedListMarker(_) => ctx.bump(kind=@syntax.TextToken)
+    EscapedDelimiter(_) => ctx.bump()
     _ =>
       // Unexpected inline token — emit as error
       ctx.bump_as_error()

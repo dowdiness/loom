@@ -109,22 +109,21 @@ fn flush_pending_inline_newline(
 }
 
 ///|
-/// Append a delimiter the lexer split from its escaping backslash: it replaces
-/// that backslash, which ends the preceding text.
-fn append_escaped_inline_delimiter_ir(
+/// Put an escaped delimiter in the place of the backslash that escapes it. The
+/// lexer ends a text in that backslash.
+fn replace_escaping_backslash(
   children : Array[Node],
-  text : String,
+  delimiter : String,
   origin : Origin,
 ) -> Unit {
-  if children.last() is Some({ node: Text(value), origin: previous, }) &&
-    value.length() > 0 {
-    children[children.length() - 1] = Node::text(
-      value[:value.length() - 1].to_owned() + text,
-      Origin(start=previous.start, end=origin.end),
-    )
-  } else {
-    children.push(Node::text(text, origin))
+  guard children.last() is Some({ node: Text(value), origin: previous, }) &&
+    value.has_suffix("\\") else {
+    abort("escaped delimiter without its backslash")
   }
+  children[children.length() - 1] = Node::text(
+    value[:value.length() - 1].to_owned() + delimiter,
+    Origin(start=previous.start, end=origin.end),
+  )
 }
 
 ///|
