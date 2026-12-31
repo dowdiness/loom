@@ -96,7 +96,8 @@ fn role_for_token(
       @syntax.AtxHeadingMarkerToken
       | @syntax.SetextHeadingUnderlineToken,
     ) => Some(HeadingMarker)
-    (@syntax.HeadingNode, @syntax.TextToken) => Some(HeadingText)
+    (@syntax.HeadingNode, @syntax.TextToken | @syntax.EscapedDelimiterToken) =>
+      Some(HeadingText)
     (
       @syntax.ListItemNode,
       @syntax.ListMarkerToken
@@ -105,7 +106,7 @@ fn role_for_token(
     // Pure CommonMark CST projection: direct ParagraphNode text tokens inside
     // a ListItemNode map to ListContent (GFM task markers are lowered in IR,
     // so `[x]` brackets remain ordinary inline tokens in the CST).
-    (@syntax.ParagraphNode, @syntax.TextToken) if in_list_item =>
+    (@syntax.ParagraphNode, @syntax.TextToken | @syntax.EscapedDelimiterToken) if in_list_item =>
       Some(ListContent)
     (
       @syntax.FencedCodeBlockNode,

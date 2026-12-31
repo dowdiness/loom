@@ -77,7 +77,8 @@ fn parse_link_reference_definition(ctx : Ctx) -> Unit {
         } else if at_line_break(ctx) {
           consume_newline(ctx)
         } else {
-          ctx.bump()
+          // Here a `>` is text, and must not read as a quote marker.
+          ctx.bump(kind=@syntax.TextToken)
         }
       }
       guard ctx.current_range().start.value == end else {
@@ -120,7 +121,7 @@ fn defined_labels(root : @seam.CstNode) -> Set[String] {
       match @syntax.SyntaxKind::from_raw(child.kind()) {
         LinkReferenceDefinitionNode =>
           labels.insert(
-            @link_syntax.LinkReferenceDefinition(
+            @link_syntax.DefinitionSyntax(
               @paragraph_text.of_definition(@seam.SyntaxNode(child)).text,
             ).label,
           )

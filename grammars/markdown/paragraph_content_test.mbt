@@ -363,3 +363,41 @@ test "text beyond the nesting limit still has its escapes" {
   let document = @markdown.parse(">".repeat(255) + " [a\\`\\>](/u)\n")
   assert_true(document.html().contains("[a`&gt;](/u)"))
 }
+
+///|
+test "a `>` indented like code is text of a definition" {
+  assert_renders([
+    ("[a]:\n    >", ""),
+    ("- [a]:\n      >\n", "<ul>\n<li></li>\n</ul>\n"),
+    (
+      "> [a]:\n>     >\n\n[a]", "<blockquote>\n</blockquote>\n<p><a href=\"%3E\">a</a></p>\n",
+    ),
+    ("[\n    >]: /u\n\n[>]", "<p><a href=\"/u\">&gt;</a></p>\n"),
+    (
+      "[a]: /u '\n    > t'\n\n[a]", "<p><a href=\"/u\" title=\"\n&gt; t\">a</a></p>\n",
+    ),
+    ("[a\n    > b]: /u\n\n[a > b]", "<p><a href=\"/u\">a &gt; b</a></p>\n"),
+  ])
+}
+
+///|
+/// An edit in UTF-16 can leave half of an emoji behind.
+test "half of a surrogate pair does not end a definition" {
+  let half = "😀".unsafe_view(start=0, end=1).to_owned()
+  let defines = (before : String, after : String) => {
+    let source = before + half + after
+    assert_eq(source.length(), before.length() + 1 + after.length())
+    @markdown.parse(source).html().contains("<a href=")
+  }
+  for
+    case in [
+      ("[a]: /u", "x\n\n[a]"),
+      ("[a]: /u", "\n\n[a]"),
+      ("[a]: /u '", "'\n\n[a]"),
+      ("[a]: <", ">\n\n[a]"),
+    ] {
+    assert_true(defines(case.0, case.1), msg=case.0.escape())
+  }
+  assert_false(defines("[a]: /u ", "\n\n[a]"))
+  assert_true(defines("[a", "]: /u\n\n[a" + half + "]"))
+}

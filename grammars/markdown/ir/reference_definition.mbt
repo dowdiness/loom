@@ -45,7 +45,7 @@ fn link_reference_definition_from_node(
 ) -> LinkReferenceDefinition {
   let definition = @paragraph_text.of_definition(node)
   let text = definition.text
-  let { label, spans, } = @link_syntax.LinkReferenceDefinition(text)
+  let { label, spans, } = @link_syntax.DefinitionSyntax(text)
   let origin = (start : Int32, end : Int32) => {
     Origin(
       start=definition.source_offset(start),

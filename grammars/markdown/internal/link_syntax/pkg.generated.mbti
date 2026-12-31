@@ -19,6 +19,12 @@ pub fn scan_reference_label(String, Int32) -> Int32?
 // Errors
 
 // Types and methods
+pub struct DefinitionSyntax {
+  label : String
+  spans : LinkReferenceDefinitionMatch
+}
+pub fn DefinitionSyntax::DefinitionSyntax(String) -> Self
+
 pub(all) struct InlineLinkTargetSpans {
   destination_start : Int32
   destination_end : Int32
@@ -26,12 +32,6 @@ pub(all) struct InlineLinkTargetSpans {
   title_end : Int32?
   closer : Int32
 }
-
-pub struct LinkReferenceDefinition {
-  label : String
-  spans : LinkReferenceDefinitionMatch
-}
-pub fn LinkReferenceDefinition::LinkReferenceDefinition(String) -> Self
 
 pub(all) struct LinkReferenceDefinitionMatch {
   end : Int32

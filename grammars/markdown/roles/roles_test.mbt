@@ -171,6 +171,28 @@ test "markdown roles inline code closed behind a backslash" {
 }
 
 ///|
+test "markdown roles escaped delimiters are text like any other" {
+  for
+    case in [
+      ("# \\>\\`\n", @roles.Role::HeadingText, 2),
+      ("- \\>\\`\n", ListContent, 2),
+    ] {
+    let (source, role, start) = case
+    let roles = markdown_test_roles(
+      @diagnostic.SourceId("markdown-roles-escaped-delimiters"),
+      source,
+    )
+    debug_inspect(
+      markdown_test_observations(roles)[1:].to_owned() ==
+      [
+        for i in 0..<4 => (role, start + i, start + i + 1)
+      ],
+      content="true",
+    )
+  }
+}
+
+///|
 test "markdown roles backticks inside inline code are content" {
   let roles = markdown_test_roles(
     @diagnostic.SourceId("markdown-roles-inline-code-backticks"),
