@@ -52,6 +52,7 @@ pub(all) enum Token {
   LeftParen
   RightParen
   Text(String)
+  EscapedDelimiter(Char)
   CodeText(String)
   Indentation(String)
   Newline

@@ -155,6 +155,60 @@ test "markdown roles inline code delimiter and content" {
 }
 
 ///|
+test "markdown roles inline code closed behind a backslash" {
+  let roles = markdown_test_roles(
+    @diagnostic.SourceId("markdown-roles-inline-code-backslash"),
+    "``a\\``\n",
+  )
+  let expected : Array[(@roles.Role, Int32, Int32)] = [
+    (InlineCodeDelimiter, 0, 2),
+    (InlineCodeContent, 2, 4),
+    (InlineCodeDelimiter, 4, 6),
+  ]
+  guard markdown_test_observations(roles) == expected else {
+    fail("expected one delimiter span for the whole closing run")
+  }
+}
+
+///|
+test "markdown roles escaped delimiters are text like any other" {
+  for
+    case in [
+      ("# \\>\\`\n", @roles.Role::HeadingText, 2),
+      ("- \\>\\`\n", ListContent, 2),
+    ] {
+    let (source, role, start) = case
+    let roles = markdown_test_roles(
+      @diagnostic.SourceId("markdown-roles-escaped-delimiters"),
+      source,
+    )
+    debug_inspect(
+      markdown_test_observations(roles)[1:].to_owned() ==
+      [
+        for i in 0..<4 => (role, start + i, start + i + 1)
+      ],
+      content="true",
+    )
+  }
+}
+
+///|
+test "markdown roles backticks inside inline code are content" {
+  let roles = markdown_test_roles(
+    @diagnostic.SourceId("markdown-roles-inline-code-backticks"),
+    "``a`b``\n",
+  )
+  let expected : Array[(@roles.Role, Int32, Int32)] = [
+    (InlineCodeDelimiter, 0, 2),
+    (InlineCodeContent, 2, 3),
+    (InlineCodeContent, 3, 4),
+    (InlineCodeContent, 4, 5),
+    (InlineCodeDelimiter, 5, 7),
+  ]
+  debug_inspect(markdown_test_observations(roles) == expected, content="true")
+}
+
+///|
 test "markdown roles bold and italic delimiters and content" {
   let roles = markdown_test_roles(
     @diagnostic.SourceId("markdown-roles-emphasis"),

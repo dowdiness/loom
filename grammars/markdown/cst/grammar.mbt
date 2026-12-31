@@ -19,6 +19,7 @@ pub fn token_kind(tok : @token.Token) -> @syntax.SyntaxKind {
     LeftParen => LeftParenToken
     RightParen => RightParenToken
     Text(_) => TextToken
+    EscapedDelimiter(_) => EscapedDelimiterToken
     CodeText(_) => CodeTextToken
     Indentation(_) => IndentationToken
     Newline => NewlineToken

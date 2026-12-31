@@ -23,9 +23,6 @@ fn inline_analysis_fixture_token(
     end,
     first: first_char_in_inline_text(text),
     last: last_char_in_inline_text(text),
-    ends_with_odd_backslashes: @line_metrics.text_ends_with_odd_backslashes(
-      text,
-    ),
   }
 }
 
@@ -133,9 +130,6 @@ fn perf_inline_push_token(
     end,
     first: first_char_in_inline_text(text[:]),
     last: last_char_in_inline_text(text[:]),
-    ends_with_odd_backslashes: @line_metrics.text_ends_with_odd_backslashes(
-      text[:],
-    ),
   })
   end
 }

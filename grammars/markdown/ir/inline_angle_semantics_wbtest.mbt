@@ -418,7 +418,7 @@ test "issue 894: container prefixes stay outside multiline HTML semantics" {
   assert_inline_angle_html(list_source, list_expected)
 
   let excess_source = "- x <a title=\"line `\n    line two\">y\n"
-  let excess_expected = "<ul>\n<li>x <a title=\"line `\n  line two\">y</li>\n</ul>\n"
+  let excess_expected = "<ul>\n<li>x <a title=\"line `\nline two\">y</li>\n</ul>\n"
   assert_inline_angle_html(excess_source, excess_expected)
   match inline_angle_ir_from_source(excess_source).children() {
     [list] =>

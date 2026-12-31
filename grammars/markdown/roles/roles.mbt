@@ -96,7 +96,8 @@ fn role_for_token(
       @syntax.AtxHeadingMarkerToken
       | @syntax.SetextHeadingUnderlineToken,
     ) => Some(HeadingMarker)
-    (@syntax.HeadingNode, @syntax.TextToken) => Some(HeadingText)
+    (@syntax.HeadingNode, @syntax.TextToken | @syntax.EscapedDelimiterToken) =>
+      Some(HeadingText)
     (
       @syntax.ListItemNode,
       @syntax.ListMarkerToken
@@ -105,7 +106,7 @@ fn role_for_token(
     // Pure CommonMark CST projection: direct ParagraphNode text tokens inside
     // a ListItemNode map to ListContent (GFM task markers are lowered in IR,
     // so `[x]` brackets remain ordinary inline tokens in the CST).
-    (@syntax.ParagraphNode, @syntax.TextToken) if in_list_item =>
+    (@syntax.ParagraphNode, @syntax.TextToken | @syntax.EscapedDelimiterToken) if in_list_item =>
       Some(ListContent)
     (
       @syntax.FencedCodeBlockNode,
@@ -312,17 +313,16 @@ fn role_spans_iter(node : @seam.SyntaxNode) -> Iter[RoleSpan] {
 }
 
 ///|
-fn coalesce_emphasis_delimiter_spans(
-  spans : Array[RoleSpan],
-) -> Array[RoleSpan] {
+/// Make one span of a delimiter that the lexer split into several tokens.
+fn coalesce_delimiter_spans(spans : Array[RoleSpan]) -> Array[RoleSpan] {
   let result : Array[RoleSpan] = []
   for span in spans {
     match result.last() {
-      Some(previous) if previous.role == EmphasisDelimiter &&
-        span.role == EmphasisDelimiter &&
+      Some(previous) if span.role is (EmphasisDelimiter | InlineCodeDelimiter) &&
+        previous.role == span.role &&
         previous.end == span.start =>
         result[result.length() - 1] = RoleSpan(
-          role=EmphasisDelimiter,
+          role=span.role,
           start=previous.start,
           end=span.end,
         )
@@ -340,6 +340,6 @@ fn coalesce_emphasis_delimiter_spans(
 /// the parser's existing error provenance without consulting diagnostics.
 pub fn project(syntax : @seam.SyntaxNode) -> ReadOnlyArray[RoleSpan] {
   ReadOnlyArray::from_array(
-    coalesce_emphasis_delimiter_spans(role_spans_iter(syntax).to_array()),
+    coalesce_delimiter_spans(role_spans_iter(syntax).to_array()),
   )
 }

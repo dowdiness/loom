@@ -98,14 +98,6 @@ fn container_indent_in_quote(node : @seam.SyntaxNode, source : String) -> Int32 
 }
 
 ///|
-fn nearest_container_content_column(
-  node : @seam.SyntaxNode,
-  source : String,
-) -> Int32 {
-  quote_content_column(node, source) + container_indent_in_quote(node, source)
-}
-
-///|
 fn enclosing_quote_depth(node : @seam.SyntaxNode) -> Int32 {
   for current = node.parent(), depth = 0 {
     guard current is Some(parent) else { break depth }

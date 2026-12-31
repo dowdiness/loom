@@ -277,7 +277,35 @@ test "lexer: inline backtick runs are maximal and escaped runs remain visible" {
 
   let escaped = @lexer.tokenize("\\`literal\n")
   inspect(escaped[0].len, content="1")
-  inspect(@debug.to_string(escaped[1].token), content="Backtick")
+  inspect(@debug.to_string(escaped[1].token), content="EscapedDelimiter('`')")
+}
+
+///|
+test "lexer: an escaped backtick is a token apart from the rest of its run (#1149)" {
+  let lengths = (source : String) => {
+    @lexer.tokenize(source).map(token => token.len).filter(len => len > 0)
+  }
+  debug_inspect(lengths("\\```a"), content="[1, 1, 2, 1]")
+  debug_inspect(lengths("\\`"), content="[1, 1]")
+  // The first backslash escapes the second one, not the backtick.
+  debug_inspect(lengths("\\\\```a"), content="[2, 3, 1]")
+  debug_inspect(lengths("\\\\\\```a"), content="[3, 1, 2, 1]")
+}
+
+///|
+test "lexer: only a delimiter behind an odd number of backslashes is escaped" {
+  let delimiters = (source : String) => {
+    @lexer.tokenize(source)
+    .map(token => token.token)
+    .filter(token => token is (EscapedDelimiter(_) | Backtick))
+  }
+  debug_inspect(delimiters("\\>a"), content="[EscapedDelimiter('>')]")
+  debug_inspect(delimiters("\\\\>a"), content="[]")
+  debug_inspect(
+    delimiters("\\``a"),
+    content="[EscapedDelimiter('`'), Backtick]",
+  )
+  debug_inspect(delimiters("\\\\``a"), content="[Backtick]")
 }
 
 ///|

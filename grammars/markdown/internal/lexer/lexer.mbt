@@ -460,8 +460,10 @@ fn is_inline_special_u16(cu : UInt16) -> Bool {
 }
 
 ///|
-/// Emit one pure inline token at `pos` (strictly before a line break / EOF)
-/// and return the next offset.
+/// Emit the pure inline token at `pos` (strictly before a line break / EOF),
+/// and return the next offset. A backtick or `>` that a backslash escapes comes
+/// along as a token of its own: it opens nothing, but can still close a code
+/// span or a tag, in which the backslash escapes nothing.
 fn emit_inline_token(
   cur : @loom.LexCursor,
   pos : Int32,
@@ -509,6 +511,7 @@ fn emit_inline_token(
     _ => {
       // Matches `^(?:(?:[^*_`\[\]()<>\r\n\\]|\\[^`>\r\n])+\\?|\\)`
       let mut i = pos
+      let mut escaped : Char? = None
       while true {
         i = cur.skip_while(i, ch => !is_inline_special_u16(ch))
         if cur.at(i) == '\\' {
@@ -518,6 +521,11 @@ fn emit_inline_token(
             next == '>' ||
             next == '\r' ||
             next == '\n' {
+            escaped = match next {
+              '`' => Some('`')
+              '>' => Some('>')
+              _ => None
+            }
             i += 1
             break
           }
@@ -527,7 +535,12 @@ fn emit_inline_token(
         }
       }
       emit.token(Text(cursor_detach_text(cur, pos, i)), len=i - pos)
-      i
+      if escaped is Some(delimiter) {
+        emit.token(EscapedDelimiter(delimiter), len=1)
+        i + 1
+      } else {
+        i
+      }
     }
   }
 }

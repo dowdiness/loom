@@ -1,0 +1,23 @@
+// Generated file, DON'T EDIT IT
+package "dowdiness/markdown/internal/paragraph_text"
+
+import {
+  "dowdiness/seam",
+}
+
+// Values
+pub fn of_definition(@seam.SyntaxNode) -> ParagraphText
+
+// Errors
+
+// Types and methods
+pub struct ParagraphText {
+  text : String
+  // private fields
+}
+pub fn ParagraphText::ParagraphText(@seam.SyntaxNode, start? : Int32, end? : Int32, starts_line? : Bool) -> Self
+pub fn ParagraphText::source_offset(Self, Int32) -> Int32
+
+// Type aliases
+
+// Traits

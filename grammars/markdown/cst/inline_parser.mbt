@@ -26,10 +26,13 @@ fn token_is_inline_end(token : @token.Token) -> Bool {
 }
 
 ///|
+/// A backslash escapes the first backtick of a run, but not inside code. So a
+/// run always closes a code span as a whole, and opens one without the escaped
+/// backtick.
 priv struct CodeSpanDelimiterIndex {
-  eligible_openers : Map[Int32, Bool]
-  successors : Map[Int32, Int32]
-  mut has_angle_open : Bool
+  /// Start and end of the run that closes the code span opened at an offset.
+  closers : Map[Int32, (Int32, Int32)]
+  has_angle_open : Bool
 }
 
 ///|
@@ -75,6 +78,7 @@ priv enum InlineAnalysisTokenKind {
   AnalysisAsterisk
   AnalysisUnderscore
   AnalysisBacktick
+  AnalysisEscapedBacktick
   AnalysisLeftBracket
   AnalysisRightBracket
   AnalysisLeftParen
@@ -94,7 +98,6 @@ priv struct InlineAnalysisToken {
   end : Int32
   first : Char?
   last : Char?
-  ends_with_odd_backslashes : Bool
 }
 
 ///|
@@ -218,18 +221,20 @@ fn inline_analysis_token_kind(
     RightParen => AnalysisRightParen
     Text(_) if text == "<" => AnalysisAngleOpen
     Text(_) if text == ">" => AnalysisAngleClose
+    EscapedDelimiter('`') => AnalysisEscapedBacktick
+    EscapedDelimiter('>') => AnalysisAngleClose
     _ => AnalysisOther
   }
 }
 
 ///|
-/// True only when a token can be committed directly as `@syntax.TextToken` without
+/// True only when a token can be committed directly as text without
 /// running inline delimiter/link indexing. `LeftBracket` is included because
 /// it can only become a link or reference opener if a later `RightBracket`
 /// appears, which forces backtracking to the indexed pass.
 fn inline_token_is_plain_text(ctx : Ctx, token : @token.Token) -> Bool {
   match token {
-    LeftBracket | Indentation(_) => true
+    LeftBracket | Indentation(_) | EscapedDelimiter(_) => true
     OrderedListMarker(_) => true
     Text(_) => {
       let text = ctx.current_text()
@@ -237,6 +242,18 @@ fn inline_token_is_plain_text(ctx : Ctx, token : @token.Token) -> Bool {
     }
     _ => false
   }
+}
+
+///|
+/// Commit the current token as text. An escaped delimiter keeps its kind, which
+/// says that the backslash in front of it is not text.
+fn bump_as_text(ctx : Ctx) -> Unit {
+  ctx.bump(
+    kind=match ctx.peek() {
+      EscapedDelimiter(_) => @syntax.EscapedDelimiterToken
+      _ => @syntax.TextToken
+    },
+  )
 }
 
 ///|
@@ -253,7 +270,7 @@ fn try_parse_plain_inline_container(
           !inline_token_is_plain_text(ctx, token) {
           raise @loom.Backtrack
         }
-        ctx.bump(kind=@syntax.TextToken)
+        bump_as_text(ctx)
       }
       if at_line_break(ctx) {
         match decide() {
@@ -271,7 +288,8 @@ fn try_parse_plain_inline_container(
 
 ///|
 /// `next_line` moves into the next line of the container, if there is one, and
-/// returns the offset where the line's own text begins, behind quote markers.
+/// returns the offset where the line's own text begins, behind quote markers and
+/// indentation.
 fn collect_inline_analysis_tokens(
   ctx : Ctx,
   next_line : () -> Int32?,
@@ -290,8 +308,6 @@ fn collect_inline_analysis_tokens(
         end: range.end.value,
         first: first_char_in_inline_text(text),
         last: last_char_in_inline_text(text),
-        ends_with_odd_backslashes: token is Text(_) &&
-        @line_metrics.text_ends_with_odd_backslashes(text),
       })
       ctx.bump(kind=@syntax.TextToken)
     }
@@ -302,7 +318,7 @@ fn collect_inline_analysis_tokens(
         let next_start = ctx.current_range().start.value
         let line_break_end = boundary_start + boundary_text.length()
         // A line can start with text that would open a block elsewhere, such as
-        // `2.`. The quote markers in front of it are not text.
+        // `2.`. What stands in front of it is not text.
         let text : StringView = if line_break_end == text_start {
           boundary_text.data().unsafe_view(start=boundary_start, end=next_start)
         } else {
@@ -319,7 +335,6 @@ fn collect_inline_analysis_tokens(
           end: next_start,
           first: Some('\n'),
           last: last_char_in_inline_text(text),
-          ends_with_odd_backslashes: false,
         })
       } else {
         break
@@ -626,6 +641,7 @@ fn index_inline_links(
 }
 
 ///|
+/// The last token of the code span that the token at `index` opens, if any.
 fn analysis_code_closer_index(
   tokens : Array[InlineAnalysisToken],
   index : Int32,
@@ -633,12 +649,11 @@ fn analysis_code_closer_index(
 ) -> Int32? {
   let token = tokens[index]
   guard token.kind == AnalysisBacktick &&
-    code_delimiters.eligible_openers.get(token.start).unwrap_or(false) &&
-    code_delimiters.successors.get(token.start) is Some(closer_start) else {
+    code_delimiters.closers.get(token.start) is Some((_, closer_end)) else {
     return None
   }
   for i = index + 1; i < tokens.length(); i = i + 1 {
-    if tokens[i].start == closer_start {
+    if tokens[i].end == closer_end {
       return Some(i)
     }
   }
@@ -974,50 +989,33 @@ fn validate_delimiter_cursor_completion(
 }
 
 ///|
-fn index_code_span_delimiter_run(
-  index : CodeSpanDelimiterIndex,
-  previous_by_length : Map[Int32, Int32],
-  start : Int32,
-  run_length : Int32,
-  eligible_opener : Bool,
-) -> Unit {
-  index.eligible_openers[start] = eligible_opener
-  match previous_by_length.get(run_length) {
-    Some(previous) => index.successors[previous] = start
-    None => ()
-  }
-  previous_by_length[run_length] = start
-}
-
-///|
 fn build_code_span_delimiter_index(
   tokens : Array[InlineAnalysisToken],
 ) -> CodeSpanDelimiterIndex {
-  let index : CodeSpanDelimiterIndex = {
-    eligible_openers: Map([]),
-    successors: Map([]),
-    has_angle_open: false,
-  }
-  let previous_by_length : Map[Int32, Int32] = Map([])
-  let mut preceding_text_ends_escaped = false
-  for token in tokens {
+  let closers : Map[Int32, (Int32, Int32)] = Map([])
+  let mut has_angle_open = false
+  // The next run of each length, from right to left.
+  let next_by_length : Map[Int32, (Int32, Int32)] = Map([])
+  for index = tokens.length() - 1; index >= 0; {
+    let token = tokens[index]
     if token.kind == AnalysisAngleOpen {
-      index.has_angle_open = true
+      has_angle_open = true
     }
-    if token.kind == AnalysisBacktick {
-      index_code_span_delimiter_run(
-        index,
-        previous_by_length,
-        token.start,
-        token.end - token.start,
-        !preceding_text_ends_escaped,
-      )
-      preceding_text_ends_escaped = false
-    } else {
-      preceding_text_ends_escaped = token.ends_with_odd_backslashes
+    if token.kind == AnalysisEscapedBacktick {
+      next_by_length[1] = (token.start, token.end)
     }
+    guard token.kind == AnalysisBacktick else { continue index - 1 }
+    if next_by_length.get(token.end - token.start) is Some(closer) {
+      closers[token.start] = closer
+    }
+    let (run_start, next_index) = match tokens.get(index - 1) {
+      Some({ kind: AnalysisEscapedBacktick, start, .. }) => (start, index - 2)
+      _ => (token.start, index - 1)
+    }
+    next_by_length[token.end - run_start] = (run_start, token.end)
+    continue next_index
   }
-  index
+  { closers, has_angle_open, }
 }
 
 ///|
@@ -1064,8 +1062,7 @@ fn inline_link_decision(
       inline_autolink_candidate_for_opener(links, start).map_or(0, angle => {
         (5, angle.end - start).hash()
       })
-    AnalysisBacktick if delimiters.eligible_openers.get_or_default(start, false) &&
-      delimiters.successors.get(start) is Some(closer) =>
+    AnalysisBacktick if delimiters.closers.get(start) is Some((closer, _)) =>
       (6, closer - start).hash()
     _ => 0
   }
@@ -1252,9 +1249,7 @@ fn emit_span_as_text(
   cursor : InlineDelimiterPlanCursor,
   continue_line : () -> Bool,
 ) -> Unit {
-  emit_indexed_span(ctx, end, continue_line, () => {
-    ctx.bump(kind=@syntax.TextToken)
-  })
+  emit_indexed_span(ctx, end, continue_line, () => bump_as_text(ctx))
   advance_delimiter_cursor_past(cursor, end)
 }
 
@@ -1263,7 +1258,6 @@ fn bump_span_punctuation(ctx : Ctx) -> Unit {
   ctx.bump(
     kind=match ctx.peek() {
       Star => @syntax.StarToken
-      Backtick => @syntax.BacktickToken
       LeftBracket => @syntax.LeftBracketToken
       RightBracket => @syntax.RightBracketToken
       LeftParen => @syntax.LeftParenToken
@@ -1280,8 +1274,7 @@ fn parse_indexed_inline_code(
   continue_line : () -> Bool,
 ) -> Unit {
   let opener_start = ctx.current_range().start.value
-  guard delimiters.eligible_openers.get_or_default(opener_start, false) &&
-    delimiters.successors.get(opener_start) is Some(closer_start) else {
+  guard delimiters.closers.get(opener_start) is Some((closer_start, closer_end)) else {
     ctx.bump()
     return
   }
@@ -1290,7 +1283,9 @@ fn parse_indexed_inline_code(
     emit_indexed_span(ctx, closer_start, continue_line, () => {
       bump_span_punctuation(ctx)
     })
-    ctx.bump()
+    emit_indexed_span(ctx, closer_end, continue_line, () => {
+      ctx.bump(kind=@syntax.BacktickToken)
+    })
   })
 }
 
@@ -1311,7 +1306,8 @@ fn parse_indexed_inline_autolink(
   let _ = ctx.node(kind, () => {
     emit_indexed_span(ctx, candidate.end, continue_line, () => {
       match ctx.peek() {
-        OrderedListMarker(_) => ctx.bump(kind=@syntax.TextToken)
+        OrderedListMarker(_) | EscapedDelimiter(_) =>
+          ctx.bump(kind=@syntax.TextToken)
         _ => ctx.bump()
       }
     })
@@ -1359,6 +1355,7 @@ fn parse_inline(
     Text(_) | Indentation(_) | CodeText(_) | HtmlText(_) =>
       ctx.bump(kind=@syntax.TextToken)
     OrderedListMarker(_) => ctx.bump(kind=@syntax.TextToken)
+    EscapedDelimiter(_) => ctx.bump()
     _ =>
       // Unexpected inline token — emit as error
       ctx.bump_as_error()

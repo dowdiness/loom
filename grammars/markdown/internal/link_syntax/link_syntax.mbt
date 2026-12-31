@@ -180,12 +180,11 @@ fn ReferenceDefinitionCursor::ensure_piece(
 }
 
 ///|
+/// The next character, or `None` at the end. Half of a surrogate pair is no
+/// character, but it is passed like one.
 fn ReferenceDefinitionCursor::peek(self : ReferenceDefinitionCursor) -> Char? {
-  if self.ensure_piece() {
-    self.piece.get_char(self.piece_offset)
-  } else {
-    None
-  }
+  guard self.ensure_piece() else { return None }
+  Some(self.piece.get_char(self.piece_offset).unwrap_or('\u{FFFD}'))
 }
 
 ///|
@@ -194,7 +193,7 @@ fn ReferenceDefinitionCursor::advance(
 ) -> Char? {
   match self.peek() {
     Some(ch) => {
-      let width = if ch.to_int() > 0xFFFF { 2 } else { 1 }
+      let width = ch.utf16_len()
       self.piece_offset = self.piece_offset + width
       self.offset = self.offset + width
       Some(ch)
@@ -256,9 +255,10 @@ fn ReferenceDefinitionCursor::consume_label(
   let label_start = self.offset
   let mut content_chars = 0
   let mut has_non_whitespace = false
-  while content_chars <= 999 {
+  while content_chars <= REFERENCE_LABEL_MAX_CHARACTERS {
     match self.peek() {
-      Some(']') if content_chars > 0 => {
+      Some(']') => {
+        guard content_chars > 0 else { return None }
         let label_end = self.offset
         ignore(self.advance())
         return Some((label_start, label_end, has_non_whitespace))
@@ -684,9 +684,20 @@ pub fn reference_label(text : String) -> String? {
 }
 
 ///|
-/// The label that a definition's source text defines.
-pub fn defined_label(definition : String) -> String? {
-  classify_link_reference_definition(definition).bind(found => {
-    reference_label(definition[found.label_start:found.label_end].to_owned())
-  })
+/// A definition that the parser found, and the label it defines.
+pub struct DefinitionSyntax {
+  label : String
+  spans : LinkReferenceDefinitionMatch
+}
+
+///|
+/// Read a definition's text again. The parser decided what is a definition, so
+/// any other text is a defect.
+pub fn DefinitionSyntax::DefinitionSyntax(text : String) -> DefinitionSyntax {
+  guard classify_link_reference_definition(text) is Some(spans) &&
+    reference_label(text[spans.label_start:spans.label_end].to_owned())
+    is Some(label) else {
+    abort("text of a reference definition does not define a label")
+  }
+  { label, spans, }
 }

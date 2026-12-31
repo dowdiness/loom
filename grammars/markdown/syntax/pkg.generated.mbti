@@ -32,6 +32,7 @@ pub(all) enum SyntaxKind {
   LeftParenToken
   RightParenToken
   TextToken
+  EscapedDelimiterToken
   CodeTextToken
   IndentationToken
   NewlineToken

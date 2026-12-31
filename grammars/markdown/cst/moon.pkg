@@ -9,6 +9,7 @@ import {
   "dowdiness/markdown/internal/lexer",
   "dowdiness/markdown/internal/line_metrics",
   "dowdiness/markdown/internal/link_syntax",
+  "dowdiness/markdown/internal/paragraph_text",
   "dowdiness/markdown/internal/unicode",
   "moonbitlang/core/lazy",
 }

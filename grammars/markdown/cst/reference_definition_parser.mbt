@@ -1,78 +1,88 @@
 ///|
-/// Scan the paragraph that starts here in the active container. A definition
-/// cannot reach past its paragraph.
-fn current_reference_definition_scan(
-  ctx : Ctx,
-) -> @link_syntax.LinkReferenceDefinitionMatch? {
-  ctx.lookahead(fn() {
+/// The source offset where the definition that starts here ends, or `None`
+/// without one. Its text is read like that of a paragraph, without the quote
+/// markers and indentation of its lines, and it cannot reach past the paragraph
+/// or over a line that underlines a Setext heading.
+fn scan_reference_definition_end(ctx : Ctx) -> Int32? {
+  ctx.lookahead(() => {
     let texts : Array[StringView] = []
+    // Where each line break ends, in that text and in the source.
+    let line_ends : Map[Int32, Int32] = Map([])
+    let mut length = 0
     let mut paragraph_ends = false
-    let cursor = @link_syntax.new_reference_definition_cursor(offset => {
-      while texts.length() <= offset {
-        match ctx.peek() {
-          EOF | BlankLine => return None
-          _ if paragraph_ends => return None
-          token => {
-            paragraph_ends = token is Newline &&
-              decide_paragraph_continuation(ctx) is None
-            texts.push(ctx.current_text())
-            ctx.bump(kind=@syntax.TextToken)
+    let cursor = @link_syntax.new_reference_definition_cursor(index => {
+      while texts.length() <= index {
+        guard !paragraph_ends && !(ctx.peek() is EOF) else { return None }
+        let text = ctx.current_text()
+        length += text.length()
+        texts.push(text)
+        if at_line_break(ctx) {
+          line_ends[length] = ctx.current_range().end.value
+          match decide_text_block_line(ctx) {
+            Continue(line) => ignore(line.enter(ctx))
+            SetextUnderline | Stop => paragraph_ends = true
           }
+        } else {
+          ctx.bump(kind=@syntax.TextToken)
         }
       }
-      Some(texts[offset])
+      Some(texts[index])
     })
-    @link_syntax.scan_reference_definition_cursor(cursor)
+    @link_syntax.scan_reference_definition_cursor(cursor).map(definition => {
+      guard line_ends.get(definition.end) is Some(end) else {
+        guard ctx.peek() is EOF else {
+          abort("reference definition ended inside a line")
+        }
+        ctx.current_range().start.value
+      }
+      end
+    })
   })
 }
 
 ///|
-/// The definition on the current line. The caller knows that the line, measured
-/// in its container, is not indented code, so any indentation is skipped.
-fn current_link_reference_definition(
-  ctx : Ctx,
-) -> @link_syntax.LinkReferenceDefinitionMatch? {
+/// The source offset where the definition on the current line ends. The caller
+/// knows that the line, measured in its container, is not indented code, so any
+/// indentation is skipped. Behind a list marker the lexer reads it as text.
+fn current_link_reference_definition_end(ctx : Ctx) -> Int32? {
   ctx.lookahead(() => {
-    consume_line_prefix(ctx, ctx.peek() is Indentation(_))
+    consume_line_prefix(ctx, token_is_blank(ctx.peek()))
     guard ctx.peek() is LeftBracket else { return None }
-    current_reference_definition_scan(ctx)
+    scan_reference_definition_end(ctx)
   })
 }
 
 ///|
 fn current_line_is_link_reference_definition(ctx : Ctx) -> Bool {
-  current_link_reference_definition(ctx) is Some(_)
+  current_link_reference_definition_end(ctx) is Some(_)
 }
 
 ///|
 fn parse_link_reference_definition(ctx : Ctx) -> Unit {
-  let indented = ctx.peek() is Indentation(_)
-  // Lowering reads the node's text by itself, where four columns are code.
-  let code_indented = indented && current_token_leading_indent(ctx) > 3
-  consume_line_prefix(ctx, code_indented)
-  // Scan inside `ctx.node` so the classifier's lookahead past the definition
+  // Scan inside `ctx.node` so the scanner's lookahead past the definition
   // (e.g. a multiline title closing delimiter) is tracked automatically by
   // `lookahead_len` without needing a separate node key.
   ignore(
     ctx.node(@syntax.LinkReferenceDefinitionNode, () => {
-      guard current_link_reference_definition(ctx) is Some(definition) else {
+      guard current_link_reference_definition_end(ctx) is Some(end) else {
         abort("reference-definition parser requires a complete definition")
       }
-      consume_line_prefix(ctx, indented && !code_indented)
-      let mut consumed = 0
-      while consumed < definition.end {
-        let token_length = ctx.current_text().length()
-        guard token_length > 0 else {
-          abort("reference-definition parser stopped before its classified end")
+      consume_line_prefix(ctx, token_is_blank(ctx.peek()))
+      while ctx.current_range().start.value < end {
+        if at_line_break(ctx) && ctx.current_range().end.value < end {
+          guard decide_paragraph_continuation(ctx) is Some(line) else {
+            abort("reference definition crossed its container boundary")
+          }
+          ignore(line.enter(ctx))
+        } else if at_line_break(ctx) {
+          consume_newline(ctx)
+        } else {
+          // Here a `>` is text, and must not read as a quote marker.
+          ctx.bump(kind=@syntax.TextToken)
         }
-        guard consumed + token_length <= definition.end else {
-          abort("reference-definition classifier ended inside a token")
-        }
-        ctx.bump()
-        consumed = consumed + token_length
       }
-      guard consumed == definition.end else {
-        abort("reference-definition parser did not reach its classified end")
+      guard ctx.current_range().start.value == end else {
+        abort("reference-definition parser did not reach its scanned end")
       }
     }),
   )
@@ -110,9 +120,11 @@ fn defined_labels(root : @seam.CstNode) -> Set[String] {
       guard element is Node(child) else { continue }
       match @syntax.SyntaxKind::from_raw(child.kind()) {
         LinkReferenceDefinitionNode =>
-          if @link_syntax.defined_label(child.text()) is Some(label) {
-            labels.insert(label)
-          }
+          labels.insert(
+            @link_syntax.DefinitionSyntax(
+              @paragraph_text.of_definition(@seam.SyntaxNode(child)).text,
+            ).label,
+          )
         BlockQuoteNode | UnorderedListNode | OrderedListNode | ListItemNode =>
           visit(child)
         _ => ()
