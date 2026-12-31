@@ -4,8 +4,6 @@ package "dowdiness/markdown/internal/link_syntax"
 // Values
 pub fn classify_link_reference_definition(String) -> LinkReferenceDefinitionMatch?
 
-pub fn defined_label(String) -> String?
-
 pub fn new_reference_definition_cursor((Int32) -> StringView?) -> ReferenceDefinitionCursor
 
 pub fn reference_label(String) -> String?
@@ -28,6 +26,12 @@ pub(all) struct InlineLinkTargetSpans {
   title_end : Int32?
   closer : Int32
 }
+
+pub struct LinkReferenceDefinition {
+  label : String
+  spans : LinkReferenceDefinitionMatch
+}
+pub fn LinkReferenceDefinition::LinkReferenceDefinition(String) -> Self
 
 pub(all) struct LinkReferenceDefinitionMatch {
   end : Int32

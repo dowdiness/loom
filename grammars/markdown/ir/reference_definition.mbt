@@ -42,13 +42,10 @@ fn LinkReferenceDefinitionTable::insert_first(
 ///|
 fn link_reference_definition_from_node(
   node : @seam.SyntaxNode,
-) -> LinkReferenceDefinition? {
+) -> LinkReferenceDefinition {
   let definition = @paragraph_text.of_definition(node)
   let text = definition.text
-  guard @link_syntax.classify_link_reference_definition(text) is Some(spans) &&
-    @link_syntax.defined_label(text) is Some(normalized_label) else {
-    return None
-  }
+  let { label, spans, } = @link_syntax.LinkReferenceDefinition(text)
   let origin = (start : Int32, end : Int32) => {
     Origin(
       start=definition.source_offset(start),
@@ -64,8 +61,8 @@ fn link_reference_definition_from_node(
       )
     _ => (None, None)
   }
-  Some({
-    normalized_label,
+  {
+    normalized_label: label,
     destination_value: decode_markdown_inline_text(
       text[spans.destination_start:spans.destination_end].to_owned(),
     ),
@@ -75,7 +72,7 @@ fn link_reference_definition_from_node(
       spans.destination_end,
     ),
     title_value_origin,
-  })
+  }
 }
 
 ///|
@@ -85,10 +82,7 @@ fn collect_link_reference_definitions_walk(
 ) -> LinkReferenceDefinitionTable {
   let kind : @syntax.SyntaxKind = @seam.FromRawKind::from_raw(node.kind())
   if kind is @syntax.LinkReferenceDefinitionNode {
-    match link_reference_definition_from_node(node) {
-      Some(definition) => table.insert_first(definition)
-      None => table
-    }
+    table.insert_first(link_reference_definition_from_node(node))
   } else {
     let mut next = table
     for child in node.children() {

@@ -29,10 +29,13 @@ fn scan_reference_definition_end(ctx : Ctx) -> Int32? {
       Some(texts[index])
     })
     @link_syntax.scan_reference_definition_cursor(cursor).map(definition => {
-      // A definition ends with its line, or at the end of the source.
-      line_ends
-      .get(definition.end)
-      .unwrap_or_else(() => ctx.current_range().start.value)
+      guard line_ends.get(definition.end) is Some(end) else {
+        guard ctx.peek() is EOF else {
+          abort("reference definition ended inside a line")
+        }
+        ctx.current_range().start.value
+      }
+      end
     })
   })
 }
@@ -116,12 +119,11 @@ fn defined_labels(root : @seam.CstNode) -> Set[String] {
       guard element is Node(child) else { continue }
       match @syntax.SyntaxKind::from_raw(child.kind()) {
         LinkReferenceDefinitionNode =>
-          if @link_syntax.defined_label(
+          labels.insert(
+            @link_syntax.LinkReferenceDefinition(
               @paragraph_text.of_definition(@seam.SyntaxNode(child)).text,
-            )
-            is Some(label) {
-            labels.insert(label)
-          }
+            ).label,
+          )
         BlockQuoteNode | UnorderedListNode | OrderedListNode | ListItemNode =>
           visit(child)
         _ => ()

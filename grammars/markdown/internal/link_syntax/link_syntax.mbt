@@ -685,9 +685,22 @@ pub fn reference_label(text : String) -> String? {
 }
 
 ///|
-/// The label that a definition's source text defines.
-pub fn defined_label(definition : String) -> String? {
-  classify_link_reference_definition(definition).bind(found => {
-    reference_label(definition[found.label_start:found.label_end].to_owned())
-  })
+/// A definition that the parser found, and the label it defines.
+pub struct LinkReferenceDefinition {
+  label : String
+  spans : LinkReferenceDefinitionMatch
+}
+
+///|
+/// Read a definition's text again. The parser decided what is a definition, so
+/// any other text is a defect.
+pub fn LinkReferenceDefinition::LinkReferenceDefinition(
+  text : String,
+) -> LinkReferenceDefinition {
+  guard classify_link_reference_definition(text) is Some(spans) &&
+    reference_label(text[spans.label_start:spans.label_end].to_owned())
+    is Some(label) else {
+    abort("text of a reference definition does not define a label")
+  }
+  { label, spans, }
 }
