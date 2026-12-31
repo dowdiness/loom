@@ -6,12 +6,25 @@ priv struct DamageRange {
   new_start : Int32
   new_end : Int32
   delta : Int32
+  /// The part of the old source that the language's lexer read again. Outside of
+  /// it, not only the tokens are the same, but also the modes in which the lexer
+  /// stood at them, and its diagnostics.
+  lexed_start : Int32
+  lexed_end : Int32
 }
 
 ///|
 /// Damage before the first offset, for parsing an unchanged source again.
 fn DamageRange::none() -> DamageRange {
-  { old_start: -1, old_end: -1, new_start: -1, new_end: -1, delta: 0, }
+  {
+    old_start: -1,
+    old_end: -1,
+    new_start: -1,
+    new_end: -1,
+    delta: 0,
+    lexed_start: -1,
+    lexed_end: -1,
+  }
 }
 
 ///|
@@ -32,6 +45,8 @@ fn DamageRange::from_change_set(
     new_start: first.start,
     new_end: max_old_end + delta,
     delta,
+    lexed_start: first.start,
+    lexed_end: max_old_end,
   })
 }
 
@@ -55,6 +70,16 @@ fn DamageRange::is_old_span_clean(
   // Strictly disjoint from the damaged interval so boundary edits
   // (e.g. extending an identifier or operator) never trigger false reuse.
   old_end < self.old_start || old_start > self.old_end
+}
+
+///|
+/// Whether the language's lexer left an old span alone.
+fn DamageRange::is_lexed_as_before(
+  self : DamageRange,
+  old_start : Int32,
+  old_end : Int32,
+) -> Bool {
+  old_end < self.lexed_start || old_start > self.lexed_end
 }
 
 ///|

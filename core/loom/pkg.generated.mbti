@@ -272,6 +272,7 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek(Self[T, K, S, N]) -> T
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_ahead(Self[T, K, S, N], Int32) -> T
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_past(Self[T, K, S, N], (T) -> Bool) -> T
 pub fn[T : TokenKinds, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::recover(Self[T, K, S, N], K, sync_at~ : (T) -> Bool, key? : N, () -> Unit raise Recover) -> CompletedMarker
+pub fn[T, K, S, N] SyntaxContext::relex(Self[T, K, S, N], Lexer[T], until? : (T) -> Bool, immediately? : Bool) -> Unit
 pub fn[T, K, S, N] SyntaxContext::report(Self[T, K, S, N], @diagnostic.Diagnostic) -> Unit
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::skip_until(Self[T, K, S, N], (T) -> Bool) -> Int32
 pub fn[T : TokenKinds, K : SyntaxKinds, S, N] SyntaxContext::skip_until_balanced(Self[T, K, S, N], (T) -> Bool, (T) -> Bool) -> Int32

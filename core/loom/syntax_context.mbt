@@ -38,6 +38,7 @@ struct CompletedMarker {
   /// Monotonic per-context node id, or `-1` when created inside `lookahead`.
   marker_id : Int32
   start_offset : Int32
+  /// Token index in the language's own tokens, or `-1` in tokens read again.
   start_tok_pos : Int32
   lookahead_end : Int32
   max_checked_depth : Int32
@@ -88,6 +89,7 @@ priv enum RawEvent[S, N] {
     node_key~ : N?,
     lookahead_len~ : Int32,
     token_count~ : Int32,
+    relexed~ : Bool,
     depth_check_reach~ : Int32,
     has_diagnostics~ : Bool,
     asked~ : NameSet,
@@ -162,14 +164,32 @@ priv enum TriviaMatcher {
 struct SyntaxContext[T, K, S, N] {
   source_id : @diagnostic.SourceId
   source : String
-  tokens : ArrayView[TokenInfo[T]]
-  starts : ArrayView[Int32]
+  /// The tokens of the language's lexer for the whole source.
+  main_tokens : ArrayView[TokenInfo[T]]
+  main_starts : ArrayView[Int32]
+  main_lexer : MainLexer[T]
+  main_diagnostics : ReadOnlyArray[@diagnostic.Diagnostic]
+  main_diagnostic_tokens : Array[Int32]
+  dropped_diagnostics : Array[Int32]
+  /// Diagnostics of other lexers, for tokens that were read again.
+  relexed_diagnostics : Array[@diagnostic.Diagnostic]
+  /// The tokens that the parser reads, and its place in them: those of `stream`,
+  /// or else the main ones. `pos` is only at the end at the end of the source.
+  mut stream : Relexed[T]?
+  remembered : Array[Remembered[T]]
+  /// How many `try_parse` and `lookahead` are open. If any, the parser can go back.
+  mut attempts : Int32
+  /// The last place where the parser had something read again, or `-1`. A node
+  /// that starts behind it did not. A rollback leaves it alone: what was parsed
+  /// since may depend on it.
+  mut relexed_at : Int32
+  mut tokens : ArrayView[TokenInfo[T]]
+  mut starts : ArrayView[Int32]
   mut pos : Int32
   events : Array[RawEvent[S, N]]
   diagnostics : Array[@diagnostic.Diagnostic]
   max_errors : Int32
   max_depth : Int32?
-  mut error_limit_reached : Bool
   mut diagnostic_events : Int32
   mut depth_limit_events : Int32
   mut state : S
@@ -217,21 +237,27 @@ fn[T, K, S, N] SyntaxContext::SyntaxContext(
   defined_names~ : Set[String] = Set([]),
   collecting~ : Bool = false,
 ) -> SyntaxContext[T, K, S, N] {
-  let diags : Array[@diagnostic.Diagnostic] = []
-  for d in lex.diagnostics.items() {
-    diags.push(d)
-  }
   {
     source_id,
     source,
+    main_tokens: lex.tokens,
+    main_starts: lex.starts,
+    main_lexer: lex.main_lexer,
+    main_diagnostics: lex.diagnostics.items(),
+    main_diagnostic_tokens: lex.diagnostic_tokens,
+    dropped_diagnostics: [],
+    relexed_diagnostics: [],
+    stream: None,
+    remembered: [],
+    attempts: 0,
+    relexed_at: -1,
     tokens: lex.tokens,
     starts: lex.starts,
     pos: 0,
     events: [],
-    diagnostics: diags,
+    diagnostics: [],
     max_errors,
     max_depth,
-    error_limit_reached: false,
     diagnostic_events: 0,
     depth_limit_events: 0,
     state: initial_state,
@@ -285,7 +311,12 @@ fn[T, K, S, N] SyntaxContext::emit_finish(
       state~,
       node_key~,
       lookahead_len=lookahead_end - start_offset,
-      token_count=self.pos - start_tok_pos,
+      token_count=if start_tok_pos >= 0 && self.stream is None {
+        self.pos - start_tok_pos
+      } else {
+        -1
+      },
+      relexed=self.relexed_at >= start_offset,
       depth_check_reach~,
       has_diagnostics~,
       asked=self.asked,
@@ -370,12 +401,12 @@ fn[T, K, S, N] SyntaxContext::record_lookahead_end(
 }
 
 ///|
-fn[T, K, S, N] SyntaxContext::record_token_peek(
+fn[T, K, S, N] SyntaxContext::record_main_peek(
   self : SyntaxContext[T, K, S, N],
   idx : Int32,
 ) -> Unit {
-  let end_offset = if idx < self.tokens.length() {
-    self.starts[idx] + self.tokens[idx].len
+  let end_offset = if idx < self.main_tokens.length() {
+    self.main_starts[idx] + self.main_tokens[idx].len
   } else {
     self.source.length()
   }
@@ -454,6 +485,18 @@ fn[T, K, S, N] SyntaxContext::advance_reused(
 }
 
 ///|
+/// Leave the current token behind.
+#inline
+fn[T, K, S, N] SyntaxContext::advance(self : SyntaxContext[T, K, S, N]) -> Unit {
+  self.pos += 1
+  guard self.stream is Some(stream) else { return }
+  self.record_lookahead_end(stream.read_end())
+  if self.pos == self.tokens.length() {
+    self.go_to({ stream: self.stream, index: self.pos, })
+  }
+}
+
+///|
 fn[T, K, S, N] SyntaxContext::is_trivia_raw(
   self : SyntaxContext[T, K, S, N],
   raw : @seam.RawKind,
@@ -478,19 +521,21 @@ fn[T, K, S, N] SyntaxContext::is_trivia_token(
 }
 
 ///|
-fn[T, K, S, N] SyntaxContext::next_non_trivia_index(
+/// The first of `tokens` from `from` on that is not trivia.
+fn[T, K, S, N] SyntaxContext::skip_trivia(
   self : SyntaxContext[T, K, S, N],
   from : Int32,
 ) -> Int32 {
   if self.trivia_matcher is NoTrivia {
     return from
   }
-  let mut i = from
-  let len = self.tokens.length()
-  while i < len && self.is_trivia_token(self.tokens[i].token) {
-    i += 1
+  for index = from {
+    if index < self.tokens.length() &&
+      self.is_trivia_token(self.tokens[index].token) {
+      continue index + 1
+    }
+    break index
   }
-  i
 }
 
 ///|
@@ -515,22 +560,16 @@ fn[T, K, S, N] SyntaxContext::flush_leading_trivia(
   if self.trivia_matcher is NoTrivia {
     return
   }
-  let len = self.tokens.length()
-  if self.lookahead_depth > 0 {
-    while self.pos < len && self.is_trivia_token(self.tokens[self.pos].token) {
-      self.pos += 1
+  while self.pos < self.tokens.length() {
+    let raw = (self.token_raw_kind)(self.tokens[self.pos].token)
+    guard self.is_trivia_raw(raw) else { break }
+    if self.lookahead_depth == 0 {
+      if self.stream is Some(stream) {
+        self.settle_diagnostics(stream)
+      }
+      self.events.push(Token(raw, self.token_text(self.pos)))
     }
-    return
-  }
-  while self.pos < len {
-    let info = self.tokens[self.pos]
-    let raw = (self.token_raw_kind)(info.token)
-    if !self.is_trivia_raw(raw) {
-      break
-    }
-    let text = self.token_text(self.pos)
-    self.events.push(Token(raw, text))
-    self.pos += 1
+    self.advance()
   }
 }
 
@@ -542,6 +581,7 @@ fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::try_reuse_node(
 ) -> CompletedMarker? {
   guard self.reuse is Some(reuse) else { return None }
   self.flush_leading_trivia()
+  guard self.stream is None else { return None }
   let start_offset = self.current_byte_offset()
   let start_tok_pos = self.pos
   let current_depth = self.lookahead_stack.length()
@@ -559,6 +599,9 @@ fn[T, K : SyntaxKinds, S : Eq, N : Eq] SyntaxContext::try_reuse_node(
   }
   guard self.advance_reused(reused.meta.token_count, reused.node.text_len()) else {
     return None
+  }
+  if reused.meta.relexed {
+    self.relexed_at = self.relexed_at.max(start_offset)
   }
   self.record_lookahead_end(reused.lookahead_end)
   self.asked = self.asked.union(reused.meta.asked)
@@ -671,6 +714,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::build_syntax_tree(
           node_key~,
           lookahead_len~,
           token_count~,
+          relexed~,
           depth_check_reach~,
           has_diagnostics~,
           asked~,
@@ -682,6 +726,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::build_syntax_tree(
               node_key~,
               lookahead_len~,
               token_count~,
+              relexed~,
               depth_check_reach~,
               has_diagnostics~,
               asked~,
@@ -715,7 +760,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::finish_once(
   self : SyntaxContext[T, K, S, N],
 ) -> (@seam.SyntaxNode, DiagnosticSet) {
   self.flush_leading_trivia()
-  (self.build_syntax_tree(None), DiagnosticSet::from_array(self.diagnostics))
+  (self.build_syntax_tree(None), self.final_diagnostics())
 }
 
 ///|
@@ -732,25 +777,49 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::finish_incremental(
       Some(meta_builder),
       interning=Tokens(interner),
     ),
-    diagnostics: DiagnosticSet::from_array(self.diagnostics),
+    diagnostics: self.final_diagnostics(),
     reuse_count: self.reuse_count,
-    reuse_meta: meta_builder.finish_root(self.state, self.tokens.length()),
+    reuse_meta: meta_builder.finish_root(self.state, self.main_tokens.length()),
   }
 }
 
 // --- Lookahead & inspection ---
 
 ///|
+fn[T : TokenKinds] token_or_eof(info : TokenInfo[T]?) -> T {
+  match info {
+    Some(info) => info.token
+    None => T::eof()
+  }
+}
+
+///|
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek(
   self : SyntaxContext[T, K, S, N],
 ) -> T {
-  let idx = self.next_non_trivia_index(self.pos)
-  self.record_token_peek(idx)
-  if idx < self.tokens.length() {
-    self.tokens[idx].token
-  } else {
+  let index = self.look_at_current()
+  if index < self.tokens.length() {
+    self.tokens[index].token
+  } else if self.stream is None {
     T::eof()
+  } else {
+    self.peek_past(_ => false)
   }
+}
+
+///|
+/// The index in `tokens` of the current token, behind any trivia. It is at their
+/// end if they hold only trivia: then the token is behind them, or there is none.
+/// Records that it was looked at.
+fn[T, K, S, N] SyntaxContext::look_at_current(
+  self : SyntaxContext[T, K, S, N],
+) -> Int32 {
+  let index = self.skip_trivia(self.pos)
+  match self.stream {
+    None => self.record_main_peek(index)
+    Some(stream) => self.record_lookahead_end(stream.read_end())
+  }
+  index
 }
 
 ///|
@@ -758,19 +827,11 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_ahead(
   self : SyntaxContext[T, K, S, N],
   offset : Int32,
 ) -> T {
-  let mut idx = self.next_non_trivia_index(self.pos)
   let mut remaining = offset
-  let len = self.tokens.length()
-  while remaining > 0 && idx < len {
-    idx = self.next_non_trivia_index(idx + 1)
+  self.peek_past(_ => {
     remaining -= 1
-  }
-  self.record_token_peek(idx)
-  if idx < len {
-    self.tokens[idx].token
-  } else {
-    T::eof()
-  }
+    remaining >= 0
+  })
 }
 
 ///|
@@ -778,14 +839,18 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::peek_past(
   self : SyntaxContext[T, K, S, N],
   skip : (T) -> Bool,
 ) -> T {
-  let mut idx = self.next_non_trivia_index(self.pos)
-  let len = self.tokens.length()
-  while idx < len && skip(self.tokens[idx].token) {
-    idx = self.next_non_trivia_index(idx + 1)
+  if self.stream is Some(_) {
+    let place = self.find_token(t => !self.is_trivia_token(t) && !skip(t))
+    return token_or_eof(self.place_token(place))
   }
-  self.record_token_peek(idx)
-  if idx < len {
-    self.tokens[idx].token
+  let len = self.main_tokens.length()
+  let mut index = self.skip_trivia(self.pos)
+  while index < len && skip(self.main_tokens[index].token) {
+    index = self.skip_trivia(index + 1)
+  }
+  self.record_main_peek(index)
+  if index < len {
+    self.main_tokens[index].token
   } else {
     T::eof()
   }
@@ -799,12 +864,7 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(
   immediately~ : Bool = false,
 ) -> Bool {
   if immediately {
-    self.record_token_peek(self.pos)
-    if self.pos < self.tokens.length() {
-      self.tokens[self.pos].token == token
-    } else {
-      token == T::eof()
-    }
+    token_or_eof(self.place_token(self.find_token(_ => true))) == token
   } else {
     self.peek() == token
   }
@@ -814,43 +874,54 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_eof(
   self : SyntaxContext[T, K, S, N],
 ) -> Bool {
-  let idx = self.next_non_trivia_index(self.pos)
-  self.record_token_peek(idx)
-  idx >= self.tokens.length() || self.tokens[idx].token == T::eof()
+  self.peek() == T::eof()
+}
+
+///|
+/// Where the token at `place` starts and ends.
+fn[T, K, S, N] SyntaxContext::place_span(
+  self : SyntaxContext[T, K, S, N],
+  place : TokenPlace[T],
+) -> (Int32, Int32) {
+  let start = self.place_start(place)
+  (start, start + self.place_token(place).map_or(0, info => info.len))
 }
 
 ///|
 pub fn[T, K, S, N] SyntaxContext::current_text(
   self : SyntaxContext[T, K, S, N],
 ) -> StringView {
-  let idx = self.next_non_trivia_index(self.pos)
-  self.record_token_peek(idx)
-  if idx < self.tokens.length() {
-    self.token_text(idx)
-  } else {
-    self.source[self.source.length():]
+  let index = self.look_at_current()
+  if index < self.tokens.length() {
+    return self.token_text(index)
   }
+  let (start, end) = self.place_span(
+    self.find_token(t => !self.is_trivia_token(t)),
+  )
+  self.source.unsafe_view(start~, end~)
 }
 
 ///|
 pub fn[T, K, S, N] SyntaxContext::current_range(
   self : SyntaxContext[T, K, S, N],
 ) -> @diagnostic.TextRange {
-  let idx = self.next_non_trivia_index(self.pos)
-  self.record_token_peek(idx)
-  let (start, end) = if idx < self.tokens.length() {
-    let s = self.starts[idx]
-    (s, s + self.tokens[idx].len)
-  } else {
-    let e = self.source.length()
-    (e, e)
+  let index = self.look_at_current()
+  if index < self.tokens.length() {
+    let start = self.starts[index]
+    return token_range(start, start + self.tokens[index].len)
   }
+  let (start, end) = self.place_span(
+    self.find_token(t => !self.is_trivia_token(t)),
+  )
+  token_range(start, end)
+}
+
+///|
+fn token_range(start : Int32, end : Int32) -> @diagnostic.TextRange {
   @diagnostic.TextRange::from_offsets(start, end) catch {
     _ => abort("unreachable: validated token range")
   }
 }
-
-// --- Parser state & nesting limit ---
 
 ///|
 /// Return the active parser state recorded for node reuse.
@@ -910,8 +981,13 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::emit_current_token(
   kind : K?,
 ) -> Unit {
   let info = self.tokens[self.pos]
-  let start = self.starts[self.pos]
-  self.record_lookahead_end(start + info.len)
+  match self.stream {
+    None => self.record_lookahead_end(self.starts[self.pos] + info.len)
+    Some(stream) =>
+      if self.lookahead_depth == 0 {
+        self.settle_diagnostics(stream)
+      }
+  }
   if self.lookahead_depth == 0 {
     let raw = match kind {
       Some(k) => @seam.ToRawKind::to_raw(k)
@@ -920,7 +996,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::emit_current_token(
     let text = self.token_text(self.pos)
     self.events.push(Token(raw, text))
   }
-  self.pos += 1
+  self.advance()
 }
 
 ///|
@@ -1023,7 +1099,7 @@ fn[T, K : SyntaxKinds, S, N] SyntaxContext::open_node(
 ) -> OpenNode[S, N] {
   self.flush_leading_trivia()
   let start_offset = self.current_byte_offset()
-  let start_tok_pos = self.pos
+  let start_tok_pos = if self.stream is None { self.pos } else { -1 }
   let entry_depth = self.lookahead_stack.length()
   let node_state = self.state
   let track_depth = self.max_depth is Some(_)
@@ -1396,21 +1472,29 @@ pub fn[T, K, S, N, R] SyntaxContext::try_parse(
   self : SyntaxContext[T, K, S, N],
   body : () -> R raise Backtrack,
 ) -> R? {
+  let saved_stream = self.stream
   let saved_pos = self.pos
   let saved_events = self.events.length()
   let saved_wraps = self.wrap_count
   let saved_last_completed = self.last_completed_marker_id
   let saved_diags = self.diagnostics.length()
-  let saved_limit = self.error_limit_reached
+  let saved_dropped = self.dropped_diagnostics.length()
+  let saved_relexed = self.relexed_diagnostics.length()
   let saved_diag_events = self.diagnostic_events
   let saved_reuse = self.reuse_count
+  self.forget_passed()
+  self.attempts += 1
+  defer {
+    self.attempts -= 1
+  }
   Some(body()) catch {
     Backtrack => {
-      self.pos = saved_pos
+      self.return_to(saved_stream, saved_pos)
+      self.dropped_diagnostics.truncate(saved_dropped)
+      self.relexed_diagnostics.truncate(saved_relexed)
       self.truncate_events(saved_events, saved_wraps)
       self.last_completed_marker_id = saved_last_completed
       self.diagnostics.truncate(saved_diags)
-      self.error_limit_reached = saved_limit
       self.diagnostic_events = saved_diag_events
       self.reuse_count = saved_reuse
       None
@@ -1423,11 +1507,15 @@ pub fn[T, K, S, N, R] SyntaxContext::lookahead(
   self : SyntaxContext[T, K, S, N],
   body : () -> R raise?,
 ) -> R raise? {
+  let saved_stream = self.stream
   let saved_pos = self.pos
+  self.forget_passed()
+  self.attempts += 1
   self.lookahead_depth += 1
   defer {
     self.lookahead_depth -= 1
-    self.pos = saved_pos
+    self.attempts -= 1
+    self.return_to(saved_stream, saved_pos)
   }
   body()
 }
@@ -1493,24 +1581,10 @@ pub fn[T, K, S, N] SyntaxContext::report(
     return
   }
   self.diagnostic_events += 1
-  if self.error_limit_reached {
-    return
+  // One more than can be shown tells `final_diagnostics` that there are too many.
+  if self.diagnostics.length() <= self.max_errors {
+    self.diagnostics.push(diagnostic)
   }
-  if self.diagnostics.length() >= self.max_errors {
-    self.error_limit_reached = true
-    let end = self.source.length()
-    self.diagnostics.push(
-      make_diagnostic(
-        self.source_id,
-        "parser",
-        end,
-        end,
-        "error limit reached; suppressing further diagnostics",
-      ),
-    )
-    return
-  }
-  self.diagnostics.push(diagnostic)
 }
 
 ///|

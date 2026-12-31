@@ -187,8 +187,9 @@ moon test grammars/html/lexer_test.mbt grammars/html/parser_test.mbt
   HTML example.** The current mode-aware lexer handles raw-text `<script>` and
   `<style>` content, with parser tests covering that behavior.
 
-  `SyntaxContext` has no parser-driven mode switching. Use `Lexer::chunked` for
-  modes that the lexer decides, as in the [Markdown grammar](../markdown/).
+  A grammar in which only the parser knows how to read some text can use
+  `SyntaxContext::relex`, described in
+  [Generic Parser Core](../../docs/guides/writing-a-grammar.md).
 
 ## See Also
 

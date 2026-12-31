@@ -35,6 +35,7 @@ At each `ctx.node(kind, body)`, Loom checks whether the old tree has a candidate
 6. Its recorded `depth_exceeded()` reach fits within `max_depth` at the current nesting depth.
 7. It produced no diagnostics and contains no error node.
 8. Nothing inside it asked `ctx.is_defined(name)` for a name whose definition just appeared or went away. (Names are compared by one of 32 bits, so a node is sometimes parsed again without need.)
+9. If the grammar called `ctx.relex` inside it, it starts and ends in the language's own tokens, and step 1 read none of it again.
 
 On a hit, Loom calls `@seam.TreeBuilder::reuse_node` and skips `body`. On a miss, `body` runs normally. Because `@seam.CstNode` stores no absolute start offset, the reused `let y = 2` node needs zero rewriting even though its offset shifted right by one code unit.
 

@@ -68,6 +68,38 @@ Optional tuning parameters: `reuse_threshold?`, `max_errors?`, `max_depth?`, and
 - **`Lexer::stateful` / `Lexer::chunked`**: thread a mode `M : Eq` across tokens (e.g. HTML tags, Markdown fences). Single-token steps take `(LexCursor, M) -> (LexStep[T], M)`. Use `Lexer::chunked` with `(LexCursor, M, LexEmitter[T]) -> M` when one step emits several tokens. Pass `can_resume` to mark safe resynchronization points.
 - **`Lexer::whole_source((String, LexEmitter[T]) -> Unit)`**: wraps an existing whole-file tokenizer via `LexEmitter[T]`.
 
+### Reading Text with Another Lexer (`relex`)
+
+Sometimes only the parser knows how to split the text that comes next. `/` divides or starts a regular expression; `>>` is a shift or closes two type arguments; the text of a template continues behind `}`. `ctx.relex(lexer)` reads it again with another `Lexer[T]` over the same token type. `peek`, `bump`, and all other methods then see the new tokens.
+
+Leave out `until` when the other lexer decides where its token ends. It reads one token, and your own lexer goes on behind it in the mode it was in:
+
+```mbt nocheck
+let single_close : @loom.Lexer[Token] = @loom.Lexer::stateless(_ => Token(Greater, len=1))
+
+// In the rule for type arguments: `>>` becomes `>` and `>`.
+if ctx.at(ShiftRight) {
+  ctx.relex(single_close)
+}
+ctx.expect(Greater)
+```
+
+Pass `until` when you know the extent but not the content, as for an embedded language. The other lexer reads everything in front of the first token that `until` accepts, as if that were a whole source:
+
+```mbt nocheck
+ctx.expect(StyleOpen)
+ctx.relex(css_lexer, until=token => token is StyleClose)
+parse_declarations(ctx)
+ctx.expect(StyleClose)
+```
+
+- The lexer starts behind leading trivia. Pass `immediately=true` where blanks are content, as in template text.
+- After an edit, a node with such text inside is reused as a whole or parsed again. Nodes that start or end in it are always parsed again. So keep the text small, or give each piece a node around it.
+- Declare the other lexer once, with a top-level `let`. If a rollback of `lookahead` or `try_parse` leads to the same call again, the tokens from the first time are used, but only for the same lexer value.
+- The text is read again on every parse that gets there. Prefer the main lexer for whatever it can decide on its own.
+- Without `until`, the lexer that is interrupted cannot be a `Lexer::whole_source`, because it has to go on in the middle of the source.
+- Inside a range, another `until` can look past the end of that range. Let it accept the end of the outer range, too.
+
 ### Lookahead and Backtracking
 
 - `ctx.peek_ahead(n)` / `ctx.peek_past(pred)` / `ctx.at(tok, immediately=true)` — bounded lookahead or trivia-sensitive checks.

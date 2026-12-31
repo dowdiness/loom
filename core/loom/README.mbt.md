@@ -163,6 +163,7 @@ let language : @loom.Language[Token, SyntaxKind] = @loom.Language(
 
 Add these only as your use case grows:
 
+- **Parser-directed lexing (`ctx.relex`)**: reads what comes next with another lexer where only the parser knows how, as for regular expression literals, `>>` in type arguments, template text, or an embedded language.
 - **Memoized AST folding (`CstFold[Ast]`)**: lowers `@seam.CstNode` to an AST bottom-up and caches results by green node equality, skipping untouched subtrees.
 - **Reactive queries (`dowdiness/loom_reactive`)**: `@loom_reactive.Parser` wraps `Parser` in `dowdiness/incr` cells (`syntax_tree()`, `diagnostics()`, `derive_ast(...)`) and adds `keep_last_good(...)` to keep a last-good model during syntax errors.
 - **Stable leaf IDs (`dowdiness/loom/projection`)**: `IdentityBaseline[Id]` preserves IDs across edits for outlines, headings, or diagram nodes.

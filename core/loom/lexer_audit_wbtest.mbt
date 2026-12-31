@@ -68,7 +68,7 @@ test "Lexer::chunked emits cursor-relative diagnostic via LexEmitter::diagnostic
   assert_eq(res.diagnostics().length(), 1)
   let diag = res.diagnostics().items()[0]
   assert_eq(diag_start(diag), 2)
-  assert_eq(diag_end(diag), 3)
+  assert_eq(diag.labels[0].span.range.end.value, 3)
   assert_eq(diag.code.unwrap().0, "E_BANG")
 }
 
@@ -127,6 +127,8 @@ test "compute_effective_damage handles zero-length tokens at boundaries and empt
     new_start: 0,
     new_end: 3,
     delta: 3,
+    lexed_start: 0,
+    lexed_end: 0,
   })
   assert_eq(eff_empty.old_start, 0)
   assert_eq(eff_empty.old_end, 0)
@@ -138,6 +140,8 @@ test "compute_effective_damage handles zero-length tokens at boundaries and empt
     new_start: 0,
     new_end: 0,
     delta: -3,
+    lexed_start: 0,
+    lexed_end: 3,
   })
   assert_eq(eff_clear.old_start, 0)
   assert_eq(eff_clear.old_end, 3)
@@ -163,6 +167,8 @@ test "compute_effective_damage handles zero-length tokens at boundaries and empt
     new_start: 2,
     new_end: 2,
     delta: 0,
+    lexed_start: 2,
+    lexed_end: 2,
   })
   assert_eq(eff_same.old_start, 2)
   assert_eq(eff_same.old_end, 2)
@@ -200,6 +206,8 @@ test "Lexer::whole_source handles empty input and zero-length tokens at start, m
     new_start: 0,
     new_end: 3,
     delta: 3,
+    lexed_start: 0,
+    lexed_end: 0,
   })
   // [Semi@0, Word@0, Space@1, Semi@2, Word@2, Semi@3]
   assert_eq(res1.tokens.length(), 6)
@@ -216,6 +224,8 @@ test "Lexer::whole_source handles empty input and zero-length tokens at start, m
     new_start: 0,
     new_end: 0,
     delta: -3,
+    lexed_start: 0,
+    lexed_end: 3,
   })
   assert_eq(res2.tokens.length(), 0)
 }
@@ -234,40 +244,48 @@ test "panic a chunked step must not emit only zero-length tokens" {
 }
 
 ///|
-test "collect_prefix_diagnostics excludes point diagnostics at relex_start without dropping non-empty ones" {
-  let source_id = @diagnostic.SourceId("diag-boundary")
-  let non_empty_ending_at_2 = make_diagnostic(
-    source_id, "lexer", 0, 2, "span 0..2",
+test "a diagnostic without a length stays with its token through edits" {
+  // Every `;` comes with a point diagnostic behind it, where the next one starts.
+  let lexer : Lexer[AuditTok] = Lexer::chunked(
+    initial_mode=(),
+    can_resume=_ => true,
+    step=(cur, _, emit) => {
+      if cur.at(0) == ';' {
+        emit.token(Semi, len=1)
+        emit.diagnostic(offset=0, len=0, message="behind")
+      } else {
+        emit.token(Word, len=1)
+      }
+    },
   )
-  let point_at_0 = make_diagnostic(source_id, "lexer", 0, 0, "point at 0")
-  let point_at_2 = make_diagnostic(source_id, "lexer", 2, 2, "point at 2")
-  let point_at_5 = make_diagnostic(source_id, "lexer", 5, 5, "point at 5")
-  let prev_diags = DiagnosticSet([
-    non_empty_ending_at_2, point_at_0, point_at_2, point_at_5,
-  ])
-
-  // At relex_start == 0, nothing is kept in prefix (prevents [0, 0) duplication).
-  assert_eq(collect_prefix_diagnostics(prev_diags, 0).length(), 0)
-
-  // At relex_start == 2, [0, 2) and [0, 0) are kept; [2, 2) and [5, 5) are excluded.
-  let prefix = collect_prefix_diagnostics(prev_diags, 2)
-  assert_eq(prefix.length(), 2)
-
-  // Even if relex_start == old_conv_pos == 2, [2, 2) is collected once (from suffix).
-  let prev_starts : Array[Int32] = [0, 2, 5]
-  append_shifted_suffix_diagnostics(
-    prefix,
-    prev_diags,
-    source_id,
-    prev_starts[:],
-    Some(1),
-    0,
-  )
-  let count_at_2 = prefix
-    .iter()
-    .filter(d => diag_start(d) == 2 && diag_end(d) == 2)
-    .count()
-  assert_eq(count_at_2, 1)
+  let source_id = @diagnostic.SourceId("diag-owner")
+  let sources = ["a;b;", ";;a;", "a;;;", "ab", ";"]
+  for source in sources {
+    for start in 0..<=source.length() {
+      for end in start..<=source.length() {
+        for text in ["", ";", "a", ";a"] {
+          let updated = source[:start].to_owned() +
+            text +
+            source[end:].to_owned()
+          let session = lexer.open_session()
+          ignore((session.lex_full)(source_id, source))
+          let (result, _) = (session.lex_incremental)(source_id, updated, {
+            old_start: start,
+            old_end: end,
+            new_start: start,
+            new_end: start + text.length(),
+            delta: updated.length() - source.length(),
+            lexed_start: start,
+            lexed_end: end,
+          })
+          let full = lexer.open_session()
+          let expected = (full.lex_full)(source_id, updated)
+          assert_true(result.diagnostics == expected.diagnostics)
+          assert_eq(result.diagnostic_tokens, expected.diagnostic_tokens)
+        }
+      }
+    }
+  }
 }
 
 ///|
@@ -293,6 +311,8 @@ test "Lexer::whole_source does not duplicate zero-length diagnostic at offset 0 
     new_start: 0,
     new_end: 2,
     delta: 1,
+    lexed_start: 0,
+    lexed_end: 1,
   })
   assert_eq(r1.diagnostics.length(), 1)
   assert_eq(r1.diagnostics.items()[0].code.unwrap().0, "E0")

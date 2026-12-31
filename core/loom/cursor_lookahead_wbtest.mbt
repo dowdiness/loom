@@ -53,6 +53,8 @@ fn assert_session_matches_full(
     new_start: start,
     new_end: start + text.length(),
     delta,
+    lexed_start: start,
+    lexed_end: end,
   }
   let full = lexer.lex(new_src, source_id=sid)
 
