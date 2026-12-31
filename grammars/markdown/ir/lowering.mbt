@@ -164,38 +164,29 @@ fn strip_container_columns(
 }
 
 ///|
-/// Whether an inline node goes on into a line that starts with something its
-/// container owns. Its content then is not one piece of the source.
-fn crosses_container_prefix(node : @seam.SyntaxNode, source : String) -> Bool {
-  node
-  .tokens()
-  .any(token => {
-    match @syntax.SyntaxKind::from_raw(token.kind()) {
-      BlockQuoteMarkerToken => true
-      IndentationToken => nearest_container_content_column(node, source) > 0
-      _ => false
-    }
-  })
+/// The origin of a value read from the source between `start` and `end`, unless
+/// line prefixes were left out of it. Such a value is not one piece of source.
+fn contiguous_value_origin(
+  value : StringView,
+  start : Int32,
+  end : Int32,
+) -> Origin? {
+  if value.length() == end - start {
+    Some(Origin(start~, end~))
+  } else {
+    None
+  }
 }
 
 ///|
 /// Lower inline HTML that ends at `end`, in front of any blanks that the lexer
 /// took along with it.
-fn lower_inline_html(
-  node : @seam.SyntaxNode,
-  source : String,
-  end : Int32,
-) -> Node {
-  let origin = Origin(start=node.start(), end~)
-  let text = @paragraph_text.ParagraphText(node).text
+fn lower_inline_html(node : @seam.SyntaxNode, end : Int32) -> Node {
+  let html = @paragraph_text.ParagraphText(node).text.trim_end(chars=" \t")
   Node::inline_html(
-    text.trim_end(chars=" \t").to_owned(),
-    origin,
-    if crosses_container_prefix(node, source) {
-      None
-    } else {
-      Some(origin)
-    },
+    html.to_owned(),
+    Origin(start=node.start(), end~),
+    contiguous_value_origin(html, node.start(), end),
   )
 }
 
@@ -204,7 +195,6 @@ fn lower_autolink(node : @seam.SyntaxNode) -> Node {
   let kind = @syntax.SyntaxKind::from_raw(node.kind())
   let origin = origin_from_node(node)
   let text = node.text()
-  guard text.length() >= 2 else { return Node::text(text, origin) }
   let value = text[1:text.length() - 1].to_owned()
   let value_origin = Some(Origin(start=origin.start + 1, end=origin.end - 1))
   match kind {
@@ -226,7 +216,7 @@ fn lower_autolink(node : @seam.SyntaxNode) -> Node {
         value_origin,
         None,
       )
-    _ => Node::text(text, origin)
+    _ => abort("autolink lowering requires an autolink node")
   }
 }
 
@@ -308,23 +298,18 @@ fn normalize_inline_code_value(value : String) -> String {
 }
 
 ///|
-fn lower_code_span(node : @seam.SyntaxNode, source : String) -> Node {
+fn lower_code_span(node : @seam.SyntaxNode) -> Node {
   // The opener is one token, and the closer is as wide.
-  let width = node.first_token().map_or(0, opener => opener.text().length())
-  let content = Origin(start=node.start() + width, end=node.end() - width)
-  let text = @paragraph_text.ParagraphText(
-      node,
-      start=content.start,
-      end=content.end,
-    ).text
+  guard node.first_token() is Some(opener) else {
+    abort("code span without an opening delimiter")
+  }
+  let start = opener.end()
+  let end = node.end() - opener.text().length()
+  let text = @paragraph_text.ParagraphText(node, start~, end~).text
   Node::inline_code(
     normalize_inline_code_value(text),
     origin_from_node(node),
-    if crosses_container_prefix(node, source) {
-      None
-    } else {
-      Some(content)
-    },
+    contiguous_value_origin(text, start, end),
   )
 }
 
@@ -494,7 +479,7 @@ fn lower_inline_node(
         origin,
         emphasis_content_origin_from_boundaries(node, 1),
       )
-    InlineCodeNode => lower_code_span(node, context.source)
+    InlineCodeNode => lower_code_span(node)
     UriAutolinkNode | EmailAutolinkNode => lower_autolink(node)
     LinkNode => lower_link_node(node, context)
     ErrorNode => context.recovered(node)

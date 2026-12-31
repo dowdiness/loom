@@ -76,7 +76,7 @@ fn collect_inline_children(
         let text = child.text()
         let html_width = text.trim_end(chars=" \t").length()
         let html_end = child.start() + html_width
-        push(lower_inline_html(child, context.source, html_end))
+        push(lower_inline_html(child, html_end))
         if html_width < text.length() {
           push_text(
             text[html_width:].to_owned(),
