@@ -33,7 +33,6 @@ Navigation map for Loom. Package-level usage lives in each module's `README.mbt.
 - [architecture/seam-model.md](architecture/seam-model.md) — `CstNode`/`SyntaxNode` two-tree model and three-layer query API
 - [architecture/glossary.md](architecture/glossary.md) — canonical parser-core ownership and CST metadata vocabulary
 - [architecture/block-reparse.md](architecture/block-reparse.md) — block reparse architecture
-- [architecture/goal-token-source.md](architecture/goal-token-source.md) — opt-in parser-directed goal tokenization overlay
 - [architecture/polymorphism-patterns.md](architecture/polymorphism-patterns.md) — generics vs. trait objects vs. closure structs
 - [architecture/correctness.md](architecture/correctness.md) — correctness invariants and differential verification
 
@@ -48,7 +47,7 @@ Navigation map for Loom. Package-level usage lives in each module's `README.mbt.
 
 Active ADRs referenced by current code and docs (older pre-1.0 ADRs remain in git history):
 
-- [2026-12-29 — Document-wide definitions](decisions/2026-12-29-document-wide-definitions.md) · [2026-12-25 — Typed parser state & max depth](decisions/2026-12-25-typed-parser-state-and-max-depth.md) · [2026-12-23 — Strict causal identity](decisions/2026-12-23-strict-causal-identity-matching.md) · [2026-12-21 — Last-good model API](decisions/2026-12-21-last-good-model-api.md)
+- [2026-12-31 — Parser-directed lexing](decisions/2026-12-31-parser-directed-lexing.md) · [2026-12-31 — Markdown block structure before inline](decisions/2026-12-31-markdown-block-structure-before-inline.md) (proposed) · [2026-12-29 — Document-wide definitions](decisions/2026-12-29-document-wide-definitions.md) · [2026-12-25 — Typed parser state & max depth](decisions/2026-12-25-typed-parser-state-and-max-depth.md) · [2026-12-23 — Strict causal identity](decisions/2026-12-23-strict-causal-identity-matching.md) · [2026-12-21 — Last-good model API](decisions/2026-12-21-last-good-model-api.md)
 - [2026-12-13 — Reactive `derive_ast` ownership](decisions/2026-12-13-reactive-derive-ast-ownership.md) · [2026-12-13 — Chunked stateful lexer](decisions/2026-12-13-chunked-stateful-lexer-and-markdown-read-extents.md)
 - [2026-07-10 — Remove `emit_grammar`](decisions/2026-07-10-remove-emit-grammar-code-generator.md) · [2026-07-06 — Markdown inline native-only](decisions/2026-07-06-markdown-inline-native-only.md) · [2026-06-16 — MarkdownIR perf policy](decisions/2026-06-16-markdown-ir-performance-policy.md)
 - [2026-06-11 — Separated-list boundary](decisions/2026-06-11-separated-list-boundary-model.md) · [2026-05-29 — Stable projection identity](decisions/2026-05-29-stable-semantic-projection-identity.md) · [2026-05-25 — Direct CST projection queries](decisions/2026-05-25-direct-cst-projection-queries.md)

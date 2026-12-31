@@ -55,6 +55,8 @@ Subtree reuse is permitted only when multiple checks succeed:
 - Trailing context must match (Option B: follow-token equality).
 - Nothing inside the node asked `is_defined` for a name whose definition
   appeared or went away.
+- A node in which the parser had text read again with `relex` starts and ends in
+  the language's own tokens, and the language's lexer read none of it again.
 
 If any check is uncertain, reuse is skipped and a fresh parse is performed.
 Correctness is never traded for reuse.

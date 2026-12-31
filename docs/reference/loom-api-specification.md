@@ -307,6 +307,7 @@ pub fn[Ast] CstFold::stats(self : CstFold[Ast]) -> FoldStats
 Grammar rules take a `SyntaxContext[T, K, S, N]` (`S = Unit, N = Unit` for stateless grammars) and compose a small set of orthogonal primitives:
 
 - **Trivia-skipping lookahead**: `peek`, `peek_ahead`, `peek_past`, and `at` inspect significant tokens; passing `immediately=true` to `at`, `eat`, or `expect` requires adjacency with no intervening trivia. Every lookahead call automatically records its reach so incremental reuse invalidates a node if tokens within its lookahead window are edited.
+- **Parser-directed lexing**: `relex(lexer, until?, immediately?)` reads what comes next with another `Lexer[T]`, where only the parser knows how the source has to be read. With `until`, the lexer gets the text in front of the first accepted token as a whole source. Without it, the lexer reads one token (or one chunk), and the interrupted lexer goes on behind it in its own mode. All other methods see the new tokens; a rollback restores the old ones. See the [ADR](../decisions/2026-12-31-parser-directed-lexing.md).
 - **Cascade-friendly actions**: Token-consuming and diagnostic methods (`bump`, `expect`, `insert_empty`) return `Unit` so they chain with MoonBit's `..` operator; predicates (`at`, `eat`) return `Bool`.
 - **Scoped node construction**: Nodes are created with `node(kind, key?, body)`, `recover(kind, sync_at~, key?, body)`, and left-recursive `wrap(completed, kind, body)`. Callbacks are error-polymorphic (`raise?`), so rules that do not raise stay `noraise`.
 - **Typed context-sensitive reuse**: `state()` reads the active parser state `S` and `with_state(next, body)` replaces it for a region (restoring on exit). Optional `key? : N` on `node` / `recover` attaches a node-local `Eq` key checked only on that node without leaking to children. Every node reuses an earlier node only when both `S` and `N?` match by `Eq`.
@@ -330,6 +331,14 @@ pub fn[T : TokenKinds, K, S, N] SyntaxContext::at(self : SyntaxContext[T, K, S, 
 pub fn[T : TokenKinds, K, S, N] SyntaxContext::at_eof(self : SyntaxContext[T, K, S, N]) -> Bool
 pub fn[T, K, S, N] SyntaxContext::current_text(self : SyntaxContext[T, K, S, N]) -> StringView
 pub fn[T, K, S, N] SyntaxContext::current_range(self : SyntaxContext[T, K, S, N]) -> @diagnostic.TextRange
+
+// Reading what comes next with another lexer
+pub fn[T, K, S, N] SyntaxContext::relex(
+  self : SyntaxContext[T, K, S, N],
+  lexer : Lexer[T],
+  until? : (T) -> Bool,
+  immediately? : Bool = false,
+) -> Unit
 
 // Parser state and nesting limit
 pub fn[T, K, S, N] SyntaxContext::state(self : SyntaxContext[T, K, S, N]) -> S

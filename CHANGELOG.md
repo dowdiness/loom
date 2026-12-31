@@ -6,6 +6,7 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Added
 
+- `SyntaxContext::relex(lexer, until?, immediately?)` reads what comes next with another `Lexer[T]`, where only the parser knows how the source has to be read: regular expression literals, the `>>` that closes two type arguments, template text, embedded languages. Nodes around such text are reused as a whole.
 - `Language::stateful` constructs a `Language[T, K]` whose `SyntaxContext[T, K, S, N]` carries a typed `Eq` inherited state `S` and optional node-local reuse key `N` (`key? : N` on `node` / `recover`), both erased from `Language[T, K]`, `Parser`, and `@loom_reactive.Parser`.
 - `Language` and `Language::stateful` accept an optional `max_depth`, paired with `SyntaxContext::depth_exceeded()`, tracking the deepest depth checked inside each reusable subtree so reuse is rejected only when nesting would exceed `max_depth` (#1084).
 - `Language` and `Language::stateful` accept optional `Definitions(names~, may_occur?)`, for grammars in which text depends on a definition anywhere in the document. The parser asks `SyntaxContext::is_defined(name)`, and an edited definition parses again only the nodes that asked for its name, and those around them. `SyntaxContext::collecting_definitions()` marks the run that only collects the names.
@@ -18,6 +19,7 @@ Notable user-facing changes to Loom and its sibling modules.
 
 ### Changed
 
+- A lexer diagnostic without a length that stands where one token ends and the next one starts is no longer lost or doubled after an edit.
 - Markdown decides links in the parser, which now knows the defined labels. Brackets pair as in CommonMark near undefined references, raw HTML, code spans and unclosed targets, and a `LinkNode` is always a real link, also for syntax highlighting (#1080). Editing a definition parses again the blocks that use its label.
 - Markdown lowering no longer takes exponential time on nested undefined references (#1143).
 - **Breaking:** the Markdown lexer emits `EscapedDelimiter`, and the CST has `EscapedDelimiterToken`, for a backtick or `>` behind the backslash that escapes it. The raw numbers of the kinds after `TextToken` moved up by one.

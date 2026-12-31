@@ -9,7 +9,11 @@ priv struct ReuseMeta[S, N] {
   state : S
   node_key : N?
   lookahead_len : Int32
+  /// Tokens of the language's lexer in this node, or `-1` if it starts or ends in
+  /// tokens that were read again. Such a node is not reused.
   token_count : Int32
+  /// Whether the parser had any of its text read again.
+  relexed : Bool
   depth_check_reach : Int32
   has_diagnostics : Bool
   /// Names that this node or anything inside it asked for.
@@ -100,6 +104,7 @@ fn[S, N] ReuseMetaBuilder::close_node(
   node_key~ : N?,
   lookahead_len~ : Int32,
   token_count~ : Int32,
+  relexed~ : Bool,
   depth_check_reach~ : Int32,
   has_diagnostics~ : Bool,
   asked~ : NameSet,
@@ -114,6 +119,7 @@ fn[S, N] ReuseMetaBuilder::close_node(
       node_key,
       lookahead_len,
       token_count,
+      relexed,
       depth_check_reach,
       has_diagnostics,
       asked,
@@ -138,6 +144,7 @@ fn[S, N] ReuseMetaBuilder::finish_root(
     node_key: None,
     lookahead_len: self.frame_byte_lens[0],
     token_count: total_token_count,
+    relexed: false,
     depth_check_reach: 0,
     has_diagnostics: false,
     asked: NameSet::empty(),
@@ -264,7 +271,8 @@ fn[S : Eq, N : Eq] ReuseCursor::match_candidate(
   guard candidate_old_start == target_old_start &&
     candidate_node.kind() == expected_kind &&
     !candidate_node.contains_error() &&
-    !candidate_meta.has_diagnostics else {
+    !candidate_meta.has_diagnostics &&
+    candidate_meta.token_count >= 0 else {
     return None
   }
   if max_depth is Some(limit) &&
@@ -275,6 +283,10 @@ fn[S : Eq, N : Eq] ReuseCursor::match_candidate(
   let effective_old_end = candidate_old_start +
     candidate_meta.effective_span_len(candidate_node.text_len())
   guard self.damage.is_old_span_clean(candidate_old_start, effective_old_end) &&
+    (
+      !candidate_meta.relexed ||
+      self.damage.is_lexed_as_before(candidate_old_start, effective_old_end)
+    ) &&
     candidate_meta.node_key == expected_key &&
     candidate_meta.state == expected_state &&
     candidate_meta.asked.is_disjoint(self.changed_names) else {

@@ -7,5 +7,6 @@ import {
 import {
   "dowdiness/seam",
   "moonbitlang/core/cmp",
+  "moonbitlang/core/debug",
   "moonbitlang/core/quickcheck",
 } for "test"
