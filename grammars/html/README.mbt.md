@@ -187,16 +187,13 @@ moon test grammars/html/lexer_test.mbt grammars/html/parser_test.mbt
   HTML example.** The current mode-aware lexer handles raw-text `<script>` and
   `<style>` content, with parser tests covering that behavior.
 
-  Parser-driven mode switching is not exposed through `SyntaxContext` (formerly `ParserContext`). Use
-  `ModeLexer`/`ModeRelexFactory` for persistent lexer-decided modes, as in the
-  [mode-aware Markdown example](../markdown/); use the explicit goal-query
-  interfaces in [GoalTokenSource](../../docs/architecture/goal-token-source.md)
-  when the parser must choose a lexical goal per query.
+  `SyntaxContext` has no parser-driven mode switching. Use `Lexer::chunked` for
+  modes that the lexer decides, as in the [Markdown grammar](../markdown/).
 
 ## See Also
 
 - [`grammars/json`](../json/) — step-based prefix lexer and incremental CST parsing
 - [`grammars/lambda`](../lambda/) — reference grammar with typed SyntaxNode views
-- [`examples/markdown`](../markdown/) — mode-aware lexing via `ModeLexer`
+- [`grammars/markdown`](../markdown/) — mode-aware lexing via `Lexer::chunked`
 - [`loomgen`](../../tools/loomgen/) — the code generator used by this example
 - [`docs/api/choosing-a-parser.md`](../../docs/guides/choosing-a-parser.md) — parser selection guide

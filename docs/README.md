@@ -33,7 +33,6 @@ Navigation map for Loom. Package-level usage lives in each module's `README.mbt.
 - [architecture/seam-model.md](architecture/seam-model.md) — `CstNode`/`SyntaxNode` two-tree model and three-layer query API
 - [architecture/glossary.md](architecture/glossary.md) — canonical parser-core ownership and CST metadata vocabulary
 - [architecture/block-reparse.md](architecture/block-reparse.md) — block reparse architecture
-- [architecture/goal-token-source.md](architecture/goal-token-source.md) — opt-in parser-directed goal tokenization overlay
 - [architecture/polymorphism-patterns.md](architecture/polymorphism-patterns.md) — generics vs. trait objects vs. closure structs
 - [architecture/correctness.md](architecture/correctness.md) — correctness invariants and differential verification
 
